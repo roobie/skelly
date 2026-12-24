@@ -1,8 +1,11 @@
 import { actionText } from '@skelly/engine/input';
 import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { boxSource, convexPiece } from '@skelly/engine/internal/core/convexQuery.ts';
+import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { bodyOverlapsBlock, bodyOverlapsVehicles } from '@skelly/engine/internal/core/physics.ts';
+import { settledEyeMetres } from '@skelly/engine/internal/core/playerLookPose.ts';
 import { rayBoxDistance } from '@skelly/engine/internal/core/rayBox.ts';
+import { vehicleContentIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
 import { boundsOf } from '@skelly/engine/internal/core/vehiclePose.ts';
 import {
@@ -41,6 +44,7 @@ import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { createPlayerBody, physicsFor, type StanceToggle } from './playerFixture.ts';
 import {
+  BLANK_PANEL,
   INNER_DOOR,
   REFITTED,
   registry,
@@ -1738,12 +1742,25 @@ describe('the doorways of a seat, worked and left by from it', () => {
     }
   });
 
-  it('opens what is still shut of a doorway two leaves close, then shuts both', () => {
+  /** A driver at the wheel of the build whose doorway two leaves shut, after `before` has been done from outside. */
+  const atPairedLeaves = (before?: (f: ReturnType<typeof fixture>, second: string) => void) => {
     const f = fixture(undefined, SEAT_BUILDS.pairedLeaves);
-    f.session.seat.sit(f.id);
-    f.run();
     const pair = driverRoute(f.session.inventory.vehicles, f.id).openings[0]!.closures;
-    expect(pair).toHaveLength(2);
+    if (pair.length !== 2) {
+      throw new Error('The fixture build no longer shuts its doorway with two leaves');
+    }
+    before?.(f, pair[1]!);
+    if (f.session.seat.sit(f.id) !== 'seated') {
+      throw new Error('The fixture could not seat the driver');
+    }
+    f.run();
+    return { f, pair };
+  };
+
+  it('opens what is still shut of a doorway two leaves close, then shuts both', () => {
+    const invalid = vehicleContentIssues(registry).filter(({ id }) => id === SEAT_BUILDS.pairedLeaves);
+    expect(invalid, 'the fixture is a build content could ship').toEqual([]);
+    const { f, pair } = atPairedLeaves();
     f.session.inventory.vehicles.setOpen(registry, f.id, pair[0]!, true);
     f.run();
 
@@ -1753,40 +1770,165 @@ describe('the doorways of a seat, worked and left by from it', () => {
     expect(openIds(f)).toEqual([]);
   });
 
-  it('admits a player on either side of a roof hatch', () => {
-    const found = seatsWithWays(1).find(
-      // A hatch a player standing on the floor looks down on, so the case needs nothing to stand on.
-      ({ routes }) => routes[0]!.openings[0]!.hatch && routes[0]!.centre[1] < blockSize + 1.65,
-    )!;
-    expect(found, 'a shipped hatch below a standing eye').toBeDefined();
-    const route = found.routes[0]!;
-    const { outward } = route.sides[0]!;
-    for (const side of [1, -1]) {
-      const f = fixture(undefined, found.blueprint);
-      f.session.inventory.vehicles.setOpen(registry, f.id, route.openings[0]!.closures[0]!, true);
-      const causes = [1, 2, 3, 4, 5, 6, 7, 8].map((out) => {
-        for (const axis of [0, 2]) {
-          f.session.body.pos[axis] = route.centre[axis]! / blockSize + outward[axis]! * out * side;
+  it('outlines a doorway with its leaf where it swings, in the frame of the car wherever that is', () => {
+    // One leaf, so that nothing but its swing can show an outline between shut and open.
+    const f = fixture();
+    f.session.seat.sit(f.id);
+    f.run();
+    expect(f.session.seat.doorway(ownDoorway(f.session))?.closures).toHaveLength(1);
+    const outline = () => f.session.seat.outline(ownDoorway(f.session));
+    const shut = outline();
+
+    expect(workDoor(f)).toBe('operating');
+    const seen = Array.from({ length: SECONDS_TO_SWING * 60 }, () => {
+      f.run(1);
+      return JSON.stringify(outline());
+    });
+    const open = outline();
+    f.carry(true);
+
+    const between = seen.filter((each) => each !== JSON.stringify(shut) && each !== JSON.stringify(open));
+    expect(between.length, 'outlined with a leaf partway, not only shut or open').toBeGreaterThan(0);
+    expect(open, 'and where it ends').not.toEqual(shut);
+    expect(outline(), 'the car moved, and its own frame with it').toEqual(open);
+  });
+
+  it('refuses a tap while a leaf of the doorway still swings, so a pair never ends half open', () => {
+    const { f, pair } = atPairedLeaves();
+    const handled = () => openIds(f).length;
+
+    expect(workDoor(f)).toBe('operating');
+    const taps = new Map<number, Set<string | object>>();
+    for (let frame = 0; handled() < pair.length && frame < SECONDS_TO_SWING * 60; frame++) {
+      const finished = handled();
+      taps.set(finished, (taps.get(finished) ?? new Set()).add(workDoor(f)));
+      f.run(1);
+    }
+    f.run(SECONDS_TO_SWING * 60);
+
+    expect([...taps.keys()], 'tapped before either leaf finished, and between the two').toEqual([0, 1]);
+    expect(new Set([...taps.values()].flatMap((outcomes) => [...outcomes]))).toEqual(new Set(['doorMoving']));
+    expect(new Set(openIds(f))).toEqual(new Set(pair));
+  });
+
+  it('queues neither leaf when the second is refused', () => {
+    const { f } = atPairedLeaves((onFoot, second) => {
+      const { inventory, crafting, sim } = onFoot.session;
+      const fitted = inventory.vehicles.get(onFoot.id)!.fittings.find(({ id }) => id === second)!;
+      const site = { id: second, ...copyVehicleWorkPlacement(fitted) };
+      const target = { kind: 'vehicle', vehicleId: onFoot.id, site } as const;
+      crafting.servicePart({ target, operation: 'remove' });
+      sim.actions.stop();
+    });
+    const { work } = f.session.inventory.vehicles.get(f.id)!;
+
+    expect(work, 'the removal of the second leaf is begun').toBeDefined();
+    expect(workDoor(f)).toEqual({ refusal: coreMessage(registry, 'inWork') });
+    f.run(SECONDS_TO_SWING * 60);
+
+    expect(openIds(f)).toEqual([]);
+  });
+
+  it('offers no way through a doorway once a part that cannot open stands where a leaf shut it', () => {
+    const { f } = atPairedLeaves((onFoot, second) => {
+      const { inventory } = onFoot.session;
+      const fitted = inventory.vehicles.get(onFoot.id)!.fittings.find(({ id }) => id === second)!;
+      const request = { vehicleId: onFoot.id, fittingId: second, placement: copyVehicleWorkPlacement(fitted) };
+      const [x, y, z] = onFoot.session.body.pos.map(Math.floor) as Vec3;
+      const output = { kind: 'pile', pos: [x, y, z] as Vec3 } as const;
+      inventory.vehicleTransfer({ ...request, itemUid: fitted.item.uid, kind: 'remove', output });
+      const panel = inventory.create(BLANK_PANEL);
+      // The door just taken off fills its cell, so the panel waits in the one beside it.
+      inventory.add(panel, { kind: 'pile', pos: [x, y, z + 1] });
+      inventory.vehicleTransfer({ ...request, itemUid: panel.uid, kind: 'install' });
+    });
+    const doorway = ownDoorway(f.session);
+    const { fittings } = f.session.inventory.vehicles.get(f.id)!;
+
+    expect(
+      fittings.map(({ item }) => item.type),
+      'the panel stands where the leaf was',
+    ).toContain(BLANK_PANEL);
+    expect(f.session.seat.doorway(doorway), 'nothing to prompt for').toBeUndefined();
+    expect(workDoor(f)).toBe('noDoor');
+    expect(leaveBy(f)).toBe('noDoor');
+  });
+
+  /**
+   * What getting into the seat under a way's open hatch answers a player on the floor in front of the hull, `side`
+   * blocks across it from the hatch.
+   */
+  const atHatch = (
+    { blueprint, seat, routes }: ReturnType<typeof seatsWithWays>[number],
+    side: number,
+    crouched: boolean,
+  ) => {
+    const route = routes[0]!;
+    const x = route.centre[0]! / blockSize + side;
+    const f = fixture(undefined, blueprint, [x, 1, placedExtent(blueprint).min[2] - 1]);
+    f.session.inventory.vehicles.setOpen(registry, f.id, route.openings[0]!.closures[0]!, true);
+    if (crouched) {
+      f.pressStance('crouch');
+    }
+    f.run();
+    const admission = f.session.seat.admission(f.id, seat);
+    return {
+      inReach: f.session.inventory.canReachVehicle(f.id, seat),
+      answer: admission.kind === 'refused' ? admission.cause : admission.kind,
+    };
+  };
+
+  it('judges a roof hatch from the eyes, from the floor: admits either side of one below them, neither of one above', () => {
+    const eye = blockSize + settledEyeMetres(claimed(registry.figures, 'player')!, registry.models, 'standing');
+    const hatches = seatsWithWays(1).filter(({ routes }) => routes[0]!.openings[0]!.hatch);
+    const below = hatches.find(({ routes }) => routes[0]!.centre[1] < eye);
+    const above = hatches.find(({ routes }) => routes[0]!.centre[1] > eye);
+    expect([below, above], 'a shipped hatch on each side of a standing eye').not.toContain(undefined);
+
+    for (const [hatch, expected] of [
+      [below!, 'admitted'],
+      [above!, 'wrongSide'],
+    ] as const) {
+      for (const side of [-1.5, 1.5]) {
+        for (const crouched of [false, true]) {
+          const where = `${hatch.blueprint}, ${side} blocks across, ${crouched ? 'crouched' : 'standing'}`;
+          expect(atHatch(hatch, side, crouched), where).toEqual({ inReach: true, answer: expected });
         }
-        const admission = f.session.seat.admission(f.id, found.seat);
-        return admission.kind === 'refused' ? admission.cause : admission.kind;
-      });
-      expect(causes, `side ${side}`).toContain('admitted');
+      }
     }
   });
 
   it('does nothing for a press naming a seat left, a doorway of another seat or another build', () => {
-    const [{ blueprint, routes }] = seatsWithWays(2) as [ReturnType<typeof seatsWithWays>[number]];
+    /** A build with a driver seat and another seat whose doorway the driver seat does not have. */
+    const [{ blueprint, other }] = sideEntryBlueprints.flatMap((each) => {
+      const probe = probeInventory();
+      const id = probe.registerVehicle({
+        blueprint: each,
+        placementKey: 'seated.probe',
+        origin: ORIGIN,
+        facing: 'n',
+      });
+      const { fittings } = probe.vehicles.get(id)!;
+      const wheel = driverSeatOf(registry, probe.vehicles.get(id)!)!.fittingId;
+      const doorwaysOf = (of: (typeof fittings)[number]) =>
+        (of.wayIn ?? []).flat().map(({ owner, opening }) => ({ owner, opening }));
+      const mine = doorwaysOf(fittings.find(({ id: fitting }) => fitting === wheel)!);
+      return fittings.flatMap((seat) => {
+        const theirs = doorwaysOf(seat).find(
+          ({ owner, opening }) => !mine.some((door) => door.owner === owner && door.opening === opening),
+        );
+        return seat.id !== wheel && theirs ? [{ blueprint: each, other: { seat: seat.id, ...theirs } }] : [];
+      });
+    }) as [{ blueprint: string; other: { seat: string; owner: string; opening: string } }];
     const f = fixture(undefined, blueprint);
-    f.session.seat.sit(f.id);
+    expect(f.session.seat.sit(f.id)).toBe('seated');
     const wheel = f.session.seat.occupied!.fittingId;
     f.run();
     const own = ownDoorway(f.session);
-    expect(routes).toHaveLength(2);
     const before = openIds(f);
     for (const [why, doorway, outcome] of [
-      ['another seat named', { ...own, seat: `${wheel}_not` }, 'noSeat'],
-      ['a doorway the seat does not have', { ...own, opening: `${own.opening}_not` }, 'noDoor'],
+      ['another seat and its doorway named', { ...own, ...other }, 'noSeat'],
+      ['the doorway of another seat', { ...own, owner: other.owner, opening: other.opening }, 'noDoor'],
       ['another build', { ...own, vehicleId: own.vehicleId + 1 }, 'noSeat'],
     ] as const) {
       expect(f.session.seat.door(doorway), why).toBe(outcome);

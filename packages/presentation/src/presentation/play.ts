@@ -2878,7 +2878,11 @@ const startPlayWith = (
    * shows it.
    */
   const partName = (vehicleId: number, fittingId: string, slot?: string): HintText | undefined => {
-    const item = projectedPiece(session.vehicleParts.partsOf(vehicleId), fittingId, slot)?.item;
+    // A fitted part is read from the build's record: projecting a moving car's parts for its name costs every frame.
+    const item =
+      slot === undefined
+        ? inventory.vehicles.get(vehicleId)?.fittings.find(({ id }) => id === fittingId)?.item
+        : projectedPiece(session.vehicleParts.partsOf(vehicleId), fittingId, slot)?.item;
     if (!item) {
       return undefined;
     }
@@ -4418,6 +4422,12 @@ const startPlayWith = (
       input.locked,
       Boolean(debugTools?.buildOn),
     );
+  /** What a seated look is on, where its car is drawn, which in motion is between the simulation's steps. */
+  const seatedOutline = (on: Parameters<typeof session.seat.outline>[0]) => {
+    const vehicle = inventory.vehicles.get(on.vehicleId);
+    const box = vehicle && view.vehicles.drawnBounds(on.vehicleId, vehicle, session.seat.outline(on));
+    return box && [box];
+  };
   const markerServices = {
     cableParts: cablePartsOf(inventory, s),
     furniture: view.furniture,
@@ -4431,18 +4441,12 @@ const startPlayWith = (
       const record = inventory.deadBodies.get(id);
       return record && inventory.deadBodySearchBody(record, s);
     },
+    // A seated player's targets are all of their own build, and outlined as the pick met them.
     vehiclePart: (vehicleId: number, fittingId: string, slot?: string) =>
-      projectedPiece(session.vehicleParts.partsOf(vehicleId), fittingId, slot)?.boxes,
-    doorway: (at: Extract<InteractionTarget, { kind: 'doorway' }>) => {
-      const found = session.seat.doorway(at);
-      const parts = found && session.vehicleParts.partsOf(at.vehicleId);
-      return (
-        found && [
-          found.bounds,
-          ...found.closures.flatMap((closure) => projectedPiece(parts!, closure, undefined)?.boxes ?? []),
-        ]
-      );
-    },
+      session.seat.occupied
+        ? seatedOutline({ vehicleId, fittingId })
+        : projectedPiece(session.vehicleParts.partsOf(vehicleId), fittingId, slot)?.boxes,
+    doorway: (at: Extract<InteractionTarget, { kind: 'doorway' }>) => seatedOutline(at),
     vehicleFiller: (vehicleId: number, fittingId: string, port: string) => {
       const vehicle = inventory.vehicles.get(vehicleId);
       const filler =

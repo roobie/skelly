@@ -1,4 +1,3 @@
-import type { ModelBox } from '@skelly/thing-core/schema';
 import type { Registry } from '../core/content.ts';
 import type { ConvexPiece } from '../core/convexQuery.ts';
 import type { Vec3 } from '../core/coords.ts';
@@ -6,8 +5,8 @@ import { hullOf, type Point2, reachesInto } from '../core/passageClearance.ts';
 import { type Body, bodyOverlapsTerrain, bodyOverlapsVehicles, vehicleBears } from '../core/physics.ts';
 import { type RayAt, raycast, type SolidAt } from '../core/raycast.ts';
 import { pickFromSeat, type SeatAim, type SeatedPick } from '../core/seatAim.ts';
-import { underRemoval, type VehicleInstances } from '../core/vehicleInstances.ts';
-import { applyPose, boundsOf } from '../core/vehiclePose.ts';
+import { underRemoval, type VehicleInstance, type VehicleInstances } from '../core/vehicleInstances.ts';
+import { applyPose, boxCorners } from '../core/vehiclePose.ts';
 import { buildFramePose, livePartBoxes } from '../core/vehicleProjection.ts';
 import {
   openingBlocked,
@@ -41,7 +40,7 @@ export type MoveRefusal = 'noSeat' | 'alreadySeated' | 'stillMoving' | 'inWork';
 /** Why a seated body did or did not move to another seat. */
 export type MoveOutcome = 'moved' | MoveRefusal;
 /** Whether the door of a doorway began to open or shut, it has none, or why it was refused. */
-export type DoorOutcome = 'operating' | 'noSeat' | 'noDoor' | { readonly refusal: string };
+export type DoorOutcome = 'operating' | 'noSeat' | 'noDoor' | 'doorMoving' | { readonly refusal: string };
 
 export interface PlayerSeatOptions {
   readonly registry: Registry;
@@ -213,18 +212,15 @@ export class PlayerSeat {
    */
   aimed(aim: SeatAim, reachMetres: number): (SeatedPick & { readonly vehicleId: number }) | undefined {
     const { seat } = this;
-    const { registry, vehicles, swingClocks } = this.options;
+    const { vehicles, swingClocks } = this.options;
     const vehicle = seat && vehicles.get(seat.vehicleId);
     if (!(seat && vehicle)) {
       return undefined;
     }
     const { vehicleId } = seat;
-    const clocks = swingClocks(vehicleId);
-    // A swinging part moves without the build changing, so only a build at rest keeps its boxes.
-    const read = () => livePartBoxes(registry, vehicle, clocks);
     const picked = pickFromSeat({
       ...aim,
-      parts: clocks.size === 0 ? this.keepBuilt(`boxes:${vehicleId}`, read) : read(),
+      parts: this.partsNow(vehicle, vehicleId, swingClocks(vehicleId)),
       seats: this.seatsByFitting(vehicleId),
       occupied: seat.fittingId,
       doorways: this.openingsOf(seat),
@@ -233,19 +229,54 @@ export class PlayerSeat {
     return picked && { vehicleId, ...picked };
   }
 
-  /**
-   * How the doorway stands now: the box along the world's axes round its clear volume, in metres, and the parts that
-   * shut it, none for a side open by design. Undefined for a doorway the occupied seat does not have.
-   */
-  doorway(at: SeatDoorway): { readonly bounds: ModelBox; readonly closures: readonly string[] } | undefined {
+  /** The parts that shut the doorway, none for a side open by design; undefined for one the occupied seat lacks. */
+  doorway(at: SeatDoorway): { readonly closures: readonly string[] } | undefined {
     const found = this.openingAt(at);
-    if (typeof found === 'string') {
-      return undefined;
+    return typeof found === 'string' ? undefined : { closures: found.closures };
+  }
+
+  /**
+   * The points of the build's own frame that outline what a seated look is on, from the geometry the pick judges it by:
+   * the corners of a doorway's clear volume and of the parts that shut it, or of the parts a seat is picked by. None for
+   * what the occupied seat cannot be aimed at. The frame leaves where the build is drawn to whoever draws it.
+   */
+  outline(on: SeatDoorway | { readonly vehicleId: number; readonly fittingId: string }): readonly Readonly<Vec3>[] {
+    const { seat } = this;
+    const { vehicles, swingClocks } = this.options;
+    const vehicle = seat && vehicles.get(seat.vehicleId);
+    if (!(seat && vehicle && on.vehicleId === seat.vehicleId)) {
+      return [];
     }
-    const { vehicles, blockSize } = this.options;
-    const frame = buildFramePose(vehicles, blockSize, at.vehicleId);
-    const bounds = boundsOf(volumeCorners(found.volume).map((corner) => applyPose(frame, corner)));
-    return { bounds, closures: found.closures };
+    const doorway = 'opening' in on ? this.openingAt(on) : undefined;
+    if (typeof doorway === 'string') {
+      return [];
+    }
+    const { vehicleId } = seat;
+    const clocks = swingClocks(vehicleId);
+    const key = 'opening' in on ? `${on.owner}:${on.opening}` : on.fittingId;
+    return this.keptAtRest(clocks, `outline:${vehicleId}:${seat.fittingId}:${key}`, () => {
+      const seats = this.seatsByFitting(vehicleId);
+      const picked = new Set(
+        doorway ? doorway.closures : [...seats].flatMap(([part, of]) => (of === key ? [part] : [])),
+      );
+      const parts = this.partsNow(vehicle, vehicleId, clocks);
+      const boxes = [...picked].flatMap((id) => [...(parts.get(id)?.boxes ?? []), ...(parts.get(id)?.kit ?? [])]);
+      return [...(doorway ? volumeCorners(doorway.volume) : []), ...boxes.flatMap(boxCorners)];
+    });
+  }
+
+  /** Each part of the occupied build in its own frame, as it stands or swings by `clocks`. */
+  private partsNow(vehicle: VehicleInstance, vehicleId: number, clocks: ReadonlyMap<string, number>) {
+    const { registry } = this.options;
+    return this.keptAtRest(clocks, `boxes:${vehicleId}`, () => livePartBoxes(registry, vehicle, clocks));
+  }
+
+  /**
+   * `work`, kept until the build changes while nothing of it swings: a swinging part moves without the build changing,
+   * so only a build at rest keeps its answers.
+   */
+  private keptAtRest<T>(clocks: ReadonlyMap<string, number>, key: string, work: () => T): T {
+    return clocks.size === 0 ? this.keepBuilt(key, work) : work();
   }
 
   /** Seats the player in build `vehicleId`'s driver's seat and places `body` there, as the debug take does: no door. */
@@ -307,12 +338,16 @@ export class PlayerSeat {
 
   /**
    * The parts that working the doorway acts on together: its shut closures, or with all open every one, so that a
-   * half-open pair never swaps.
+   * half-open pair never swaps. None while any leaf is still being worked or swinging, since a press between two leaves
+   * coming to rest would turn one of them back.
    */
-  doorParts(at: SeatDoorway): readonly string[] | 'noSeat' | 'noDoor' {
+  doorParts(at: SeatDoorway): readonly string[] | 'noSeat' | 'noDoor' | 'doorMoving' {
     const found = this.openingAt(at);
     if (typeof found === 'string') {
       return found;
+    }
+    if (found.closures.some((closure) => this.options.operating(at.vehicleId, closure))) {
+      return 'doorMoving';
     }
     const { fittings } = this.options.vehicles.get(at.vehicleId)!;
     const shut = found.closures.filter((closure) => fittings.find(({ id }) => id === closure)?.open !== true);
@@ -442,7 +477,8 @@ export class PlayerSeat {
     const { vehicleId, fittingId } = seat;
     const { registry, vehicles, blockSize, solid, otherBuildOverlaps, operating, swingClocks } = this.options;
     const clocks = swingClocks(vehicleId);
-    // A swinging part moves without the build changing, so only a build at rest keeps its answers.
+    // A swinging part moves without the build changing, so only a build at rest keeps its answers. Where the build
+    // stands counts in them, so `keptAtRest`, which holds through a move, would not do.
     const atRest = <T>(key: string, work: () => T): T => (clocks.size === 0 ? this.keep(key, work) : work());
     const moving = (closures: readonly string[]): boolean => closures.some((closure) => operating(vehicleId, closure));
     const resting = this.restingRoute(seat, way);

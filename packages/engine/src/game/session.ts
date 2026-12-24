@@ -4703,8 +4703,10 @@ export const createSession = (options: SessionOptions) => {
         const seat = playerSeat.occupied!.fittingId;
         return { kind: 'doorway', vehicleId, seat, owner, opening, distanceBlocks };
       },
-      /** The bounds of a doorway of the occupied seat and the parts that shut it. */
+      /** The parts that shut a doorway of the occupied seat. */
       doorway: (at: SeatDoorway) => playerSeat.doorway(at),
+      /** The points of the build's own frame that outline what a seated look is on. */
+      outline: (on: Parameters<PlayerSeat['outline']>[0]) => playerSeat.outline(on),
       /**
        * Seats the player in seat `fittingId` of build `vehicleId` from where they stand, if admitted again now; why
        * not, when refused. A seat with no way in is not one a player gets into from outside.
@@ -4751,11 +4753,15 @@ export const createSession = (options: SessionOptions) => {
         if (typeof parts === 'string') {
           return parts;
         }
+        // Every leaf is asked before any is queued, so a refused one does not leave the doorway half worked.
         for (const part of parts) {
-          const refusal = operateVehiclePart(at.vehicleId, part);
-          if (refusal !== undefined) {
-            return { refusal };
+          const plan = vehicleOpeningPlan(inventory, at.vehicleId, part);
+          if (!plan.ok) {
+            return { refusal: plan.reason };
           }
+        }
+        for (const part of parts) {
+          operateVehiclePart(at.vehicleId, part);
         }
         return 'operating';
       },

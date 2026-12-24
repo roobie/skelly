@@ -109,6 +109,26 @@ it('neither projects nor redraws a parked build that stands unchanged, and redra
   }
 });
 
+it('bounds points of a build where it is drawn, which a carry moves off where the simulation has it', () => {
+  const { inventory, vehicles, ids } = parked(registry, [largestBlueprint()]);
+  const [id] = ids as [number];
+  const rendered = new VehicleMeshes(
+    registry,
+    { version: 0, has: () => true, part: () => undefined } as never,
+    scale.blockSize,
+  );
+  rendered.sync(inventory, 0);
+  const points: Vec3[] = [[0, 0, 0]];
+  const bounds = () => rendered.drawnBounds(id, vehicles.get(id)!, points)!.min;
+  const stood = bounds();
+  const by = [3, 1, -2] as const;
+
+  rendered.carry(id, { body: new Matrix4().makeTranslation(...by), parts: new Map() });
+
+  expect(bounds()).toEqual(stood.map((value, axis) => expect.closeTo(value + by[axis]!)));
+  rendered.dispose();
+});
+
 it('draws a build that nothing drives where the simulation has it, as a load leaves it', () => {
   const { inventory, vehicles, ids } = parked(registry, [largestBlueprint()]);
   const [id] = ids as [number];
