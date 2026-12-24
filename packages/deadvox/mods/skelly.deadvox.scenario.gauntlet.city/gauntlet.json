@@ -994,7 +994,7 @@
       "size": [5, 7, 11],
       "vehicle": {
         "blueprint": "box_van",
-        "removed": ["box_front", "box_side_near", "box_side_far", "box_roof"],
+        "removed": ["box_front", "box_roof"],
         "solidFill": 0.40000000000000002
       }
     },
@@ -1015,7 +1015,7 @@
       "size": [5, 7, 11],
       "vehicle": {
         "blueprint": "box_van",
-        "removed": ["box_roof", "box_side_near", "box_side_far"],
+        "removed": ["box_roof"],
         "solidFill": 0.40000000000000002
       }
     },
@@ -1036,7 +1036,7 @@
       "size": [5, 7, 11],
       "vehicle": {
         "blueprint": "box_van",
-        "removed": ["box_front", "box_roof", "box_side_near", "box_side_far"],
+        "removed": ["box_front", "box_side_near", "box_side_far", "box_roof"],
         "solidFill": 0.40000000000000002
       }
     },

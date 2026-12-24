@@ -169,14 +169,20 @@ const checkWreck = (
 };
 
 it('accepts a content blueprint wreck look, and refuses one whose parts block nowhere or outside its size', () => {
-  const everyFitting = buildRegistry(vehicleFixtureSources)
-    .registry.vehicleBlueprints.get('police_car')!
-    .fittings.map(({ id }) => id);
+  // A pickup's lamp rests on nothing, so it may stand alone, and it is too small to fill a cell.
+  const allButALamp = buildRegistry(vehicleFixtureSources)
+    .registry.vehicleBlueprints.get('pickup')!
+    .fittings.map(({ id }) => id)
+    .filter((id) => id !== 'headlamp_near');
   expect(checkWreck({})).toEqual([]);
   expect(checkWreck({ removed: ['no-such-fitting'] }).length).toBeGreaterThan(0);
   expect(checkWreck({ blueprint: 'no_such_blueprint' }).length).toBeGreaterThan(0);
-  expect(checkWreck({ removed: everyFitting }).length).toBeGreaterThan(0);
-  expect(checkWreck({}, [1, 1, 1]).some(({ message }) => message.includes('must block somewhere'))).toBe(true);
+  for (const refused of [
+    checkWreck({ blueprint: 'pickup', removed: allButALamp, solidFill: 1 }),
+    checkWreck({}, [1, 1, 1]),
+  ]) {
+    expect(refused.some(({ message }) => message.includes('must block somewhere'))).toBe(true);
+  }
 });
 
 it('refuses a wreck look that takes a support and leaves what rests on it', () => {

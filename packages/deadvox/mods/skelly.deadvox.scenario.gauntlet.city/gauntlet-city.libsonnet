@@ -16,7 +16,7 @@ local tacticalFront = ['bonnet', 'brush_guard', 'grille', 'headlamp_near', 'head
 local boxSides = ['box_side_near', 'box_side_far'];
 
 // The wreck strips: what a wrecker pulled from each car on the street. `shell` pulls everything worth taking; a van
-// has no doors to take, so its strips take its box.
+// has no doors to take, so its strips take its box, whose roof goes with any wall it rests on.
 local strips(car) =
   if car == 'police_car' then [
     { id: 'intact', name: 'Police car', removed: [] },
@@ -60,9 +60,9 @@ local strips(car) =
   else [
     { id: 'intact', name: 'Box van', removed: [] },
     { id: 'sides', name: 'Stripped box van', removed: boxSides },
-    { id: 'front', name: 'Stripped box van', removed: ['box_front'] + boxSides },
-    { id: 'roof', name: 'Stripped box van', removed: ['box_roof'] + boxSides },
-    { id: 'shell', name: 'Wrecked box van', removed: ['box_front', 'box_roof'] + boxSides },
+    { id: 'front', name: 'Stripped box van', removed: ['box_front'] },
+    { id: 'roof', name: 'Stripped box van', removed: ['box_roof'] },
+    { id: 'shell', name: 'Wrecked box van', removed: ['box_front'] + boxSides },
   ];
 
 // The cars the streets hold, with the piece size each fits in: a saloon or a muscle car is a touch over four
