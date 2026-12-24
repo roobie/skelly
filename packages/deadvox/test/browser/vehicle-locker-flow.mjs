@@ -239,20 +239,30 @@ const moveAcrossAndBack = async (page, vehicleId) => {
   const inSeat = (/** @type {string} */ seat) => globalThis.skellyPlayTest.session.seat.occupied?.fittingId === seat;
   await aimFromSeat(page, car.beside);
   await tapAction(page, 'world.interact');
+  // Frames enough for a command the tap had sent to start the door swinging.
+  const door = await page.evaluate(
+    async ({ id, part }) => {
+      for (let frame = 0; frame < 5; frame++) {
+        await new Promise(requestAnimationFrame);
+      }
+      const { session } = globalThis.skellyPlayTest;
+      const { vehicles } = session.inventory;
+      return {
+        open: vehicles.get(id)?.fittings.find((fitting) => fitting.id === part)?.open === true,
+        swinging: vehicles.swingingAt(id, part, session.sim.time),
+        jobs: session.queue.jobs.length,
+      };
+    },
+    { id: vehicleId, part: car.door },
+  );
+  assert.deepEqual(door, { open: true, swinging: false, jobs: 0 }, 'a tap on another seat leaves the door alone');
   assert.ok(await page.evaluate(inSeat, car.seat), 'a tap on another seat moves nobody');
   await holdUntil(page, 'world.interact', inSeat, car.beside);
   await aimFromSeat(page, car.seat);
   await holdUntil(page, 'world.interact', inSeat, car.seat);
   assert.equal((await carAsIs(page, vehicleId)).seated, true);
-  // Looking ahead again, so the taps after this work the door by the seat.
-  await page.evaluate(() => {
-    for (let step = 0; step < 160 && globalThis.skellyPlayTest.interactionTargetAt(); step++) {
-      document.dispatchEvent(new MouseEvent('mousemove', { movementX: 25, movementY: 0 }));
-    }
-    if (globalThis.skellyPlayTest.interactionTargetAt()) {
-      throw new Error('Every look from the seat is at another seat');
-    }
-  });
+  // A move leaves the look straight ahead, so the taps after this work the door by the seat.
+  await page.waitForFunction(() => globalThis.skellyPlayTest.interactionTargetAt() === undefined);
 };
 
 /**

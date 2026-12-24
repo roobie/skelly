@@ -127,15 +127,16 @@ describe('the driving context follows the spike taking the player as driver', ()
     }
   });
 
-  it('keeps the debug gate held from the wheel to another seat, unlike a pedal', () => {
+  it('keeps the debug gate held over a move to the wheel, so a pedal pressed there is still the gate’s', () => {
     const { keyboard, session, code } = rig();
     session.seatedIn = CAR;
-    keyboard.sync();
-    keyboard.press(key(code('debug.gate')));
-    keyboard.press(key(code('drive.throttle')));
-
     session.seat = 'passenger';
     keyboard.sync();
+    keyboard.press(key(code('debug.gate')));
+
+    session.seat = WHEEL;
+    keyboard.sync();
+    keyboard.press(key(code('drive.throttle')));
 
     expect(keyboard.held('debug.gate')).toBe(true);
     expect(keyboard.held('drive.throttle')).toBe(false);

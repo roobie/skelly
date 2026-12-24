@@ -2,6 +2,7 @@ import { actionText } from '@skelly/engine/input';
 import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { boxSource, convexPiece } from '@skelly/engine/internal/core/convexQuery.ts';
 import { bodyOverlapsBlock, bodyOverlapsVehicles } from '@skelly/engine/internal/core/physics.ts';
+import { rayBoxDistance } from '@skelly/engine/internal/core/rayBox.ts';
 import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
 import { boundsOf } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { livePartBoxes, vehiclePartHullsAt, vehiclePartSwing } from '@skelly/engine/internal/core/vehicleProjection.ts';
@@ -30,7 +31,7 @@ import {
 } from '@skelly/engine/world';
 import { vehicleHeldEntries, vehiclePartHintLine } from '@skelly/presentation/internal/ui/vehicleActions.ts';
 import { contentLookup } from '@skelly/presentation/ui';
-import { seatedAim } from '@skelly/presentation/vehicles';
+import { DriveLook, seatedAim } from '@skelly/presentation/vehicles';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { createPlayerBody, physicsFor, type StanceToggle } from './playerFixture.ts';
@@ -1593,41 +1594,38 @@ describe('a seat aimed at from another seat', () => {
     const wheel = f.session.seat.occupied!.fittingId;
     const { hips } = f.session.seat.place!;
     const { eye, direction: forward } = seatedAim(hips, { yaw: 0, pitch: 0 });
-    const seats = f.session.seat.seatOf;
-    /** The points of the parts that stand for `seat`, seat and backrest alike. */
-    const points = (seat: string): Vec3[] =>
-      vehicle.fittings
-        .filter(({ id }) => seats(f.id, id) === seat)
-        .flatMap(({ id }) => boxes.get(id)?.boxes ?? [])
-        .flatMap(({ min, max }) =>
-          fractions.flatMap((x) =>
-            fractions.flatMap((y) =>
-              fractions.map(
-                (z) =>
-                  [x, y, z].map((share, axis) => min[axis]! + (max[axis]! - min[axis]!) * share) as unknown as Vec3,
-              ),
+    const seats = vehicle.fittings
+      .filter(({ item }) => registry.items.get(item.type)?.vehicle?.capabilities.includes('seat'))
+      .map(({ id }) => id);
+    const points = (fittingId: string): Vec3[] =>
+      (boxes.get(fittingId)?.boxes ?? []).flatMap(({ min, max }) =>
+        fractions.flatMap((x) =>
+          fractions.flatMap((y) =>
+            fractions.map(
+              (z) => [x, y, z].map((share, axis) => min[axis]! + (max[axis]! - min[axis]!) * share) as unknown as Vec3,
             ),
           ),
-        );
+        ),
+      );
+    /** The seated view turned as far towards `point` as the mouse turns it. */
+    const lookTo = (point: Vec3) => {
+      const [x, y, z] = point.map((value, axis) => value - eye[axis]!) as unknown as Vec3;
+      // One radian a pixel, so the movements are the angles.
+      const look = new DriveLook(1);
+      look.turn(-Math.atan2(x, z), -Math.atan2(y, Math.hypot(x, z)));
+      return seatedAim(hips, look);
+    };
+    const picks = (aim: ReturnType<typeof lookTo>, seat: string): boolean => {
+      const target = f.session.seat.aimed(aim);
+      return target?.kind === 'vehicle' && target.fittingId === seat;
+    };
     /** How far ahead of the wheel's seat `seat` is. */
     const ahead = (seat: string): number => {
       const [point] = points(seat);
       return point ? forward.reduce((sum, part, axis) => sum + part * (point[axis]! - eye[axis]!), 0) : Number.NaN;
     };
-    const others = [...new Set(vehicle.fittings.flatMap(({ id }) => seats(f.id, id) ?? []))].filter(
-      (seat) => seat !== wheel,
-    );
-    const front = others.filter((seat) => Math.abs(ahead(seat) - ahead(wheel)) <= sameRowMetres);
-    /** A look from the wheel that picks `seat`, if any does. */
-    const lookAt = (seat: string) =>
-      points(seat)
-        .map((point) => {
-          const to = point.map((value, axis) => value - eye[axis]!);
-          const length = Math.hypot(...to);
-          return f.session.seat.aimed({ eye, direction: to.map((value) => value / length) as unknown as Vec3 });
-        })
-        .find((target) => target?.kind === 'vehicle' && target.fittingId === seat);
-    return { f, wheel, front, lookAt, points };
+    const front = seats.filter((seat) => seat !== wheel && Math.abs(ahead(seat) - ahead(wheel)) <= sameRowMetres);
+    return { f, vehicle, boxes, wheel, seats, front, points, lookTo, picks };
   };
 
   const builds = shippedBlueprints.filter((blueprint) => {
@@ -1642,29 +1640,43 @@ describe('a seat aimed at from another seat', () => {
       .filter(({ front }) => front.length > 0);
     expect(withFront.length, 'builds with seats beside the wheel').toBeGreaterThan(0);
 
-    const stuck = withFront.filter(({ f, wheel, front, lookAt }) => {
-      const seat = front.find((other) => lookAt(other) !== undefined);
+    const stuck = withFront.filter(({ f, wheel, front, points, lookTo, picks }) => {
+      const seat = front.find((other) => points(other).some((point) => picks(lookTo(point), other)));
       return seat === undefined || f.session.seat.move(f.id, wheel, seat) !== undefined;
     });
 
     expect(stuck.map(({ blueprint }) => blueprint)).toEqual([]);
   });
 
-  it('counts a backrest as its seat, and never the seat looked from', () => {
+  it('counts a backrest as its seat by itself, and never the seat looked from', () => {
     const found = builds.flatMap((blueprint) => {
       const at = fromWheel(blueprint);
-      const vehicle = at.f.session.inventory.vehicles.get(at.f.id)!;
-      const backrest = vehicle.fittings.find(({ id }) => {
+      const backrests = at.vehicle.fittings.flatMap(({ id }) => {
         const seat = at.f.session.seat.seatOf(at.f.id, id);
-        return seat !== undefined && seat !== id && at.front.includes(seat);
+        return seat !== undefined && !at.seats.includes(id) ? [{ id, seat }] : [];
       });
-      return backrest ? [{ ...at, seat: at.f.session.seat.seatOf(at.f.id, backrest.id)! }] : [];
+      const beside = backrests.find(({ seat }) => at.front.includes(seat));
+      const own = backrests.find(({ seat }) => seat === at.wheel);
+      return beside && own ? [{ ...at, beside, own }] : [];
     })[0]!;
-    expect(found, 'a build with a backrest beside the wheel').toBeDefined();
-    const { f, wheel, seat, lookAt, points } = found;
+    expect(found, 'a build with backrests at the wheel and beside it').toBeDefined();
+    const { boxes, wheel, beside, own, points, lookTo, picks } = found;
+    /** Whether the look passes the seat's cushion by, wherever it ends. */
+    const clearOfCushion = ({ eye, direction }: ReturnType<typeof lookTo>): boolean => {
+      const cushion = boxes.get(beside.seat)!;
+      return [...cushion.boxes, ...cushion.kit].every(
+        ({ min, max }) =>
+          rayBoxDistance({ origin: eye, direction, low: min, high: max, maxDistance: 100 }) === undefined,
+      );
+    };
+    const backAlone = points(beside.id).map(lookTo).filter(clearOfCushion);
 
-    expect(lookAt(seat)).toMatchObject({ vehicleId: f.id, fittingId: seat });
-    expect(points(wheel).length).toBeGreaterThan(0);
-    expect(lookAt(wheel), 'its own seat and backrest').toBeUndefined();
+    expect(backAlone.some((aim) => picks(aim, beside.seat))).toBe(true);
+    const ownPoints = [...points(wheel), ...points(own.id)];
+    expect(ownPoints.length).toBeGreaterThan(0);
+    expect(
+      ownPoints.some((point) => picks(lookTo(point), wheel)),
+      'its own seat and backrest',
+    ).toBe(false);
   });
 });

@@ -826,18 +826,19 @@ describe('what a drawing reads of a car', () => {
     const f = fixture({ blueprint: SEAT_BUILDS.twoASide });
     f.seat();
     const { wheel, beside } = besideWheel(f);
-    const driver = driverOf(f, {
-      // The car as read, at speed.
-      drive: {
-        ...f.session.drive,
-        view: (id) => {
-          const read = f.session.drive.view(id);
-          return read && { ...read, velocity: { x: 0, y: 0, z: -8 } };
+    const atSpeed = () =>
+      driverOf(f, {
+        // The car as read, at speed.
+        drive: {
+          ...f.session.drive,
+          view: (id) => {
+            const read = f.session.drive.view(id);
+            return read && { ...read, velocity: { x: 0, y: 0, z: -8 } };
+          },
         },
-      },
-    });
-    /** How far a look turned behind the seat has been drawn round after a while at speed. */
-    const drawnBack = (): number => {
+      });
+    /** How far a look turned from straight ahead to behind the seat has been drawn round after a while at speed. */
+    const drawnBack = (driver: ReturnType<typeof atSpeed>): number => {
       driver.advance();
       driver.look(-1500, 0);
       f.run(STEP * 2);
@@ -848,10 +849,33 @@ describe('what a drawing reads of a car', () => {
       return Math.abs(driver.detachedView!.yaw - turned);
     };
 
-    expect(drawnBack(), 'at the wheel').toBeGreaterThan(0.1);
+    expect(drawnBack(atSpeed()), 'at the wheel').toBeGreaterThan(0.1);
     expect(f.session.seat.move(f.id, wheel, beside)).toBeUndefined();
-    expect(drawnBack(), 'beside it').toBeCloseTo(0);
-    expect(driver.seatAim).toBeDefined();
+    const passengers = atSpeed();
+    expect(drawnBack(passengers), 'beside it').toBeCloseTo(0);
+    expect(passengers.seatAim).toBeDefined();
+  });
+
+  it('looks straight ahead after a move to another seat, and keeps the look through working a door', () => {
+    const f = fixture({ blueprint: SEAT_BUILDS.twoASide });
+    f.seat();
+    const { wheel, beside } = besideWheel(f);
+    const driver = driverOf(f);
+    const yaw = (): number => {
+      f.run(STEP * 2);
+      driver.advance();
+      return driver.detachedView!.yaw;
+    };
+    const ahead = yaw();
+    driver.look(-700, 0);
+    const turned = yaw();
+    expect(Math.abs(turned - ahead)).toBeGreaterThan(1);
+
+    f.session.seat.door();
+    expect(yaw(), 'after a door').toBeCloseTo(turned);
+
+    expect(f.session.seat.move(f.id, wheel, beside)).toBeUndefined();
+    expect(yaw(), 'in the other seat').toBeCloseTo(ahead);
   });
 
   it('forgets a change of range not yet acted on when the driver moves over', () => {
