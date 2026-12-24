@@ -622,6 +622,13 @@ export const authoredLayoutIssues = (layout: SiteLayoutDef, registry: Registry):
     check([yard.x0, yard.z0], `.yards[${i}]`);
     check([yard.x1, yard.z1], `.yards[${i}]`);
   });
+  (layout.paving ?? []).forEach(({ rect, surface }, i) => {
+    check([rect.x0, rect.z0], `.paving[${i}].rect`);
+    check([rect.x1, rect.z1], `.paving[${i}].rect`);
+    if (!registry.blockIds.has(surface)) {
+      issues.push([`.paving[${i}].surface`, `no block "${surface}"`]);
+    }
+  });
   issues.push(...waterIssues(layout, footprints, standing, check));
   layout.tracks.forEach((track, i) => {
     track.points.forEach((p, j) => {

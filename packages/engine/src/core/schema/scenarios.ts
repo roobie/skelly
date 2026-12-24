@@ -328,6 +328,8 @@ const CompoundAskSchema = strictObject({
   /** Weights the choice of cell by each cell centre's distance from a placed ask; without it every free cell is as likely. */
   distance: optional(DistanceCurveSchema),
   children: pipe(array(CompoundChildSchema), nonEmpty('needs a child')),
+  /** Open ground the plan surfaces: a block, and rectangles in metres on the unturned plan. */
+  paving: optional(strictObject({ surface: Id, rects: pipe(array(LayoutRect), nonEmpty('needs a rectangle')) })),
   /** Who stands in its open ground, anywhere on the plan between its children. */
   occupants: optional(strictObject(OccupantDraw)),
 });

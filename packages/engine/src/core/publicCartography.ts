@@ -19,6 +19,11 @@ interface PublicTrack {
 
 export type PublicCartographicFeature = PublicRoad | PublicTrack;
 
+/** A layout's paving as it publishes it: a road's rectangle, since that is what it is to a traveller. */
+export const publicPaving = (
+  paving: readonly { readonly rect: Rect; readonly surface: string }[] = [],
+): PublicCartographicFeature[] => paving.map(({ rect, surface }) => ({ kind: 'road', bounds: rect, surface }));
+
 /** A layout's tracks as it publishes them. */
 export const publicTracks = (
   tracks: readonly Pick<PublicTrack, 'points' | 'width' | 'surface'>[],

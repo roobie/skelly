@@ -361,6 +361,8 @@ export const SiteLayoutSchema = strictObject({
    * `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Compound asks".
    */
   yards: optional(array(LayoutRect)),
+  /** Ground surfaced in the open, such as a compound's tarmac. It follows the land, and nothing grows on it. */
+  paving: optional(array(strictObject({ rect: LayoutRect, surface: Id }))),
   /** Observation only: playtest metrics record when the player first stands in each beat's area. */
   beats: optional(array(strictObject({ id: Id, area: LayoutRect }))),
   /** Practice's optional modules: the items each teaches and the labels its steps show. */
