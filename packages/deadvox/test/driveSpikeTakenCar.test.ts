@@ -12,7 +12,7 @@ import { CHUNK } from '@skelly/engine/world';
 import type { DebugHooks } from '@skelly/presentation/debug';
 import type { VehicleCarry } from '@skelly/presentation/internal/render/vehicles.ts';
 import { LineSegments, type Matrix4, Quaternion, Scene, Vector3 } from 'three';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { createDriveSpike } from '../src/debug/driveSpike/index.ts';
 import { storedLap } from '../src/debug/driveSpike/lap.ts';
@@ -482,6 +482,7 @@ describe('the bench asked for a car it must not take', () => {
   });
 
   it('keeps no stored lap when a replay of it is refused', async () => {
+    onTestFinished(() => void vi.unstubAllGlobals());
     const kept = new Map<string, string>();
     vi.stubGlobal('localStorage', {
       getItem: (key: string) => kept.get(key) ?? null,
@@ -507,7 +508,6 @@ describe('the bench asked for a car it must not take', () => {
     expect(spike.lapState).toBe(before);
     spike.saveLap();
     expect(offered).toEqual([]);
-    vi.unstubAllGlobals();
   });
 
   it('takes no car whose driver’s seat is being taken out', async () => {
