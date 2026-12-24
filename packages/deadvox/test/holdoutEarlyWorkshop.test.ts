@@ -1,10 +1,11 @@
 import type { Registry } from '@skelly/engine/content';
 import { CanonicalTerrain } from '@skelly/engine/internal/core/canonicalTerrain.ts';
+import { STAIR_BODY_HALF_WIDTH, STAIR_BODY_HEIGHT } from '@skelly/engine/internal/core/stairFlight.ts';
 import {
   templateGroundLootIssues,
   templateReachableStandingPositions,
 } from '@skelly/engine/internal/core/templateSpatial.ts';
-import { type CompiledTemplate, compileAssembly } from '@skelly/engine/internal/core/templates.ts';
+import { type CompiledTemplate, cellsOf, compileAssembly } from '@skelly/engine/internal/core/templates.ts';
 import { createWorldPlacement } from '@skelly/engine/internal/core/worldPlacement.ts';
 import { dropSpots, type Item } from '@skelly/engine/inventory';
 import { BLOCK_SIZE, type BlockEntity, type Facing, type Vec3 } from '@skelly/engine/world';
@@ -15,6 +16,7 @@ import { createRuntime, type Runtime } from './snapshotTestSupport.ts';
 
 const YARD_MARGIN = 4;
 const FACINGS: readonly Facing[] = ['n', 'e', 's', 'w'];
+const REQUIRED_WORKSHOP_QUALITIES = ['hammering', 'sawing'] as const;
 
 const holdoutContext = () => {
   const { registry } = startupContent();
@@ -201,6 +203,33 @@ const stampCompoundBlocks = (runtime: Runtime, groundedHome: CompiledTemplate) =
   }
 };
 
+const furnishCompiledPiece = (
+  registry: Registry,
+  runtime: Runtime,
+  piece: CompiledTemplate['pieces'][number],
+): unknown | undefined => {
+  const placed = runtime.inventory.furnish({
+    type: piece.furniture,
+    pos: [...piece.pos],
+    size: [...piece.size],
+    facing: piece.facing,
+    ...(piece.tip ? { tip: piece.tip } : {}),
+    ...(piece.lock ? { lock: { ...piece.lock } } : {}),
+    ...(piece.boarding ? { boarding: { ...piece.boarding } } : {}),
+    ...(piece.fixed ? { fixed: true as const } : {}),
+  });
+  if (!placed) {
+    throw new Error(`Could not furnish compiled home piece ${piece.furniture} at [${piece.pos.join(',')}]`);
+  }
+  if (!registry.furniture.get(placed.type)?.door) {
+    return undefined;
+  }
+  const refusal = runtime.entities.setOpen(placed, true);
+  return refusal !== undefined && !placed.lock?.locked && !placed.boarding
+    ? { type: placed.type, pos: placed.pos, refusal }
+    : undefined;
+};
+
 const stampCompiledHome = (
   registry: Registry,
   start: { skills: Readonly<Record<string, number>>; recipes: readonly string[] },
@@ -227,27 +256,49 @@ const stampCompiledHome = (
   });
   runtime.session.character.initializeProgression(start.skills, start.recipes);
 
-  // Stamp every authored piece with zero random container loot, opening unlocked doors as TemplateSpace models.
-  const doorOpenRefusals: unknown[] = [];
-  for (const piece of groundedHome.pieces) {
-    const placed = runtime.inventory.furnish({
-      type: piece.furniture,
-      pos: [...piece.pos],
-      size: [...piece.size],
-      facing: piece.facing,
-      ...(piece.fixed ? { fixed: true } : {}),
-    });
-    if (!placed) {
-      throw new Error(`Could not furnish compiled home piece ${piece.furniture} at [${piece.pos.join(',')}]`);
-    }
-    if (registry.furniture.get(placed.type)?.door && !placed.lock?.locked) {
-      const refusal = runtime.entities.setOpen(placed, true);
-      if (refusal !== undefined) {
-        doorOpenRefusals.push({ type: placed.type, pos: placed.pos, refusal });
+  // Stamp every authored piece with zero random container loot, preserving locks/boards and opening only doors
+  // that open freely by hand without keys or unboarding.
+  const doorOpenRefusals = groundedHome.pieces.flatMap((piece) => {
+    const refusal = furnishCompiledPiece(registry, runtime, piece);
+    return refusal === undefined ? [] : [refusal];
+  });
+  return { runtime, doorOpenRefusals };
+};
+
+const closedDoorCells = (registry: Registry, runtime: Runtime): Set<string> => {
+  const blocked = new Set<string>();
+  for (const entity of runtime.entities.all) {
+    if (registry.furniture.get(entity.type)?.door && !entity.open) {
+      for (const [dx, dy, dz] of cellsOf(entity.size)) {
+        blocked.add(`${entity.pos[0] + dx},${entity.pos[1] + dy},${entity.pos[2] + dz}`);
       }
     }
   }
-  return { runtime, doorOpenRefusals };
+  return blocked;
+};
+
+const bodyClearsCells = ([x, feet, z]: Vec3, blocked: ReadonlySet<string>): boolean => {
+  for (let y = Math.floor(feet); y < Math.ceil(feet + STAIR_BODY_HEIGHT); y++) {
+    for (let bz = Math.floor(z - STAIR_BODY_HALF_WIDTH); bz < Math.ceil(z + STAIR_BODY_HALF_WIDTH); bz++) {
+      for (let bx = Math.floor(x - STAIR_BODY_HALF_WIDTH); bx < Math.ceil(x + STAIR_BODY_HALF_WIDTH); bx++) {
+        if (blocked.has(`${bx},${y},${bz}`)) {
+          return false;
+        }
+      }
+    }
+  }
+  return true;
+};
+
+const reachableThroughOpenDoors = (registry: Registry, runtime: Runtime, groundedHome: CompiledTemplate): Vec3[] => {
+  const entrance = groundedHome.access?.entrance;
+  const blocked = closedDoorCells(registry, runtime);
+  if (!(entrance && bodyClearsCells(entrance, blocked))) {
+    return [];
+  }
+  return templateReachableStandingPositions(registry, groundedHome, {
+    within: (pos) => bodyClearsCells(pos, blocked),
+  });
 };
 
 const stageFixedGroundLoot = (
@@ -424,21 +475,24 @@ it('retires sawn_plank and equips Holdout starts with hand-built clamping workst
   expect(start.recipes).not.toContain('sawn_plank');
   expect(start.skills.crafting ?? 0).toBe(0);
 
-  const workshopRecipes = start.recipes
+  // Scope checks to hand-built clamping woodworking stations so unrelated future stations stay independent.
+  const clampingWorkshopRecipes = start.recipes
     .map((id) => registry.recipes.get(id))
     .filter((recipe): recipe is NonNullable<typeof recipe> => {
       if (!(recipe && 'entity' in recipe.result)) {
         return false;
       }
-      return registry.furniture.get(recipe.result.entity)?.workstation !== undefined;
+      return (registry.furniture.get(recipe.result.entity)?.workstation?.qualities.clamping ?? 0) >= 1;
     });
-  expect(workshopRecipes.length).toBeGreaterThanOrEqual(2);
+  expect(clampingWorkshopRecipes.length).toBeGreaterThanOrEqual(2);
 
   const bonuses: number[] = [];
-  for (const recipe of workshopRecipes) {
+  for (const recipe of clampingWorkshopRecipes) {
     expect(recipe.workstation).toBeUndefined();
     expect(recipe.qualities.clamping).toBeUndefined();
-    expect(Object.keys(recipe.qualities).length).toBeGreaterThan(0);
+    for (const quality of REQUIRED_WORKSHOP_QUALITIES) {
+      expect(recipe.qualities[quality] ?? 0, `${recipe.id} requires ${quality}`).toBeGreaterThanOrEqual(1);
+    }
 
     const entityId = (recipe.result as { entity: string }).entity;
     const workstation = registry.furniture.get(entityId)!.workstation!;
@@ -460,11 +514,20 @@ it('builds a workbench inside the compiled holdout_home compound from reachable 
     throw new Error('Holdout needs a build_workbench placement recipe');
   }
   const benchEntityType = benchRecipe.result.entity;
+  for (const quality of REQUIRED_WORKSHOP_QUALITIES) {
+    expect(benchRecipe.qualities[quality] ?? 0, `build_workbench requires ${quality}`).toBeGreaterThanOrEqual(1);
+  }
   const requiredQualities = Object.entries(benchRecipe.qualities);
-  expect(requiredQualities.length).toBeGreaterThan(0);
   const neededItemIds = new Set(
     benchRecipe.components.flatMap((group) => group.flatMap((choice) => ('item' in choice ? [choice.item] : []))),
   );
+  const neededBuoyancies = new Set(
+    [...neededItemIds]
+      .map((id) => registry.items.get(id)?.buoyancy)
+      .filter((kind): kind is string => kind !== undefined),
+  );
+  expect(neededBuoyancies.has('wood'), 'build_workbench consumes usable timber').toBe(true);
+  expect(neededBuoyancies.has('metal'), 'build_workbench consumes metal fasteners').toBe(true);
 
   // Fixed home ground loot supplies only worn tools (never raw material stockpiles).
   const fixedLootEntries = (compiledHome.groundLoot ?? []).flatMap((point) =>
@@ -480,11 +543,11 @@ it('builds a workbench inside the compiled holdout_home compound from reachable 
 
   const solidId = registry.blockIds.get(registry.blocks.find((block) => block.solid)!.id)!;
   const groundedHome = groundCompiledHome(compiledHome, solidId);
-  const reachable = templateReachableStandingPositions(registry, groundedHome);
-  expect(reachable.length).toBeGreaterThan(0);
 
   const { runtime, doorOpenRefusals } = stampCompiledHome(registry, start, groundedHome, solidId);
   expect(doorOpenRefusals).toEqual([]);
+  const reachable = reachableThroughOpenDoors(registry, runtime, groundedHome);
+  expect(reachable.length).toBeGreaterThan(0);
   const yardToolStands = stageFixedGroundLoot(runtime, groundedHome, reachable);
   expect(
     yardToolStands.filter((group) => group.stand === undefined).map((group) => group.pos),
@@ -552,6 +615,14 @@ it('builds a workbench inside the compiled holdout_home compound from reachable 
   });
   expect(salvageRefusals).toEqual([]);
   expect(leftoverEntityUids).toEqual([]);
+  const salvagedBuoyancies = new Set(
+    gatheredMaterials
+      .filter((item) => neededItemIds.has(item.type))
+      .map((item) => registry.items.get(item.type)?.buoyancy)
+      .filter((kind): kind is string => kind !== undefined),
+  );
+  expect(salvagedBuoyancies.has('wood'), 'salvage supplies usable timber').toBe(true);
+  expect(salvagedBuoyancies.has('metal'), 'salvage supplies metal fasteners').toBe(true);
   expect(
     recipeComponentsMet(benchRecipe.components, countAvailable(gatheredMaterials)),
     'nonessential reachable holdout_home furniture yields enough materials for build_workbench',

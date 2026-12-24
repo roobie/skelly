@@ -162,7 +162,7 @@ describe('authored disassembly yields', () => {
           {
             item: 'scrap_metal',
             count: 2,
-            fractions: [0.5],
+            fractions: [0.5, 1],
             rounding: 'floor',
             toolModifier: { quality: 'cutting', bonusByLevel: [0.5, 1] },
           },
