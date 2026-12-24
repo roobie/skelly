@@ -14,6 +14,7 @@ import type { Vec3 } from '@skelly/engine/world';
 import { createCompass } from '@skelly/presentation/internal/render/compass.ts';
 import { presentHeldDisplay } from '@skelly/presentation/internal/render/heldDisplay.ts';
 import { itemLook } from '@skelly/presentation/internal/render/itemLook.ts';
+import { applyItemStateLook } from '@skelly/presentation/internal/render/itemStateLook.ts';
 import {
   fittedPartFrame,
   groundModelFrame,
@@ -27,6 +28,7 @@ import {
   BoxGeometry,
   BufferAttribute,
   type CircleGeometry,
+  Color,
   Group,
   InstancedMesh,
   type Loader,
@@ -37,6 +39,7 @@ import {
   PerspectiveCamera,
   Quaternion,
   Raycaster,
+  SRGBColorSpace,
   Vector3,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -280,6 +283,34 @@ it.each(['right', 'left'] as const)('keeps the held oil lamp flame visible beyon
   } finally {
     held.dispose();
   }
+});
+
+it('paints every material a shipped vehicle part marks as paintable in the finish its fitting names', async () => {
+  // Vehicles share models, so each pair is its own look: one bonnet is a taxi's yellow and a police car's blue.
+  const looks = new Map(
+    [...registry.vehicleBlueprints.values()].flatMap(({ fittings }) =>
+      fittings.flatMap(({ part, finish }) => {
+        const { model } = registry.items.get(part)!;
+        return finish && model ? [[`${model} ${finish}`, { model, finishId: finish }] as const] : [];
+      }),
+    ),
+  );
+  let marked = 0;
+  await Promise.all(
+    [...looks.values()].map(async ({ model, finishId }) => {
+      const { id: _id, ...finish } = registry.finishes.get(finishId)!;
+      const { scene } = await parseGlb(modFileBytes(registry.models.get(model)!.file));
+      applyItemStateLook(scene, { model, state: { finish }, slots: [], hidden: [], key: '' }, registry);
+      const colour = new Color().setRGB(...finish.colour, SRGBColorSpace).getHex();
+      scene.traverse((object) => {
+        if (object instanceof Mesh && Object.hasOwn(object.material.userData, 'paintable')) {
+          marked += 1;
+          expect(object.material.color.getHex(), `${model}: ${object.material.name}`).toBe(colour);
+        }
+      });
+    }),
+  );
+  expect(marked).toBeGreaterThan(0);
 });
 
 it('treats clear meshes as non-occluding but opaque meshes as occluding a held flame', () => {

@@ -63,7 +63,7 @@ The eleven milestones are:
 - Heavy melee attacks, stagger and knockdown: deferred by BR to Slice 5 (`SLICE-5.md`, "Related issues and admission").
 - Fractures: deferred by BR (#277).
 - A smell trail: deferred by BR (#278).
-- Screamer and bloater types: deferred by BR (#280). The runner and crawler are the first new types.
+- Bloater (#2280) and screamer (#2286) types: deferred by BR. The runner and crawler are the first new types.
 - Shared flow fields: dropped by BR in the 3.9 ruling. Background actors use the beeline in big, cheap steps instead; the beeline attention brain (#279) is carried in. The remaining route follow-up in #244 is obsolete under that direction.
 - Legendary effects beyond vanity: effects are mostly a vanity thing unless something comes up along the way.
 
@@ -276,9 +276,9 @@ Charging makes throw distance a deliberate choice; cancellation prevents a mista
 
 ### 3.8 New zombie types
 
-The first set is the runner and the crawler, plus an apex enemy so the playtest ends with something new: an amalgamation of several shamblers the size of a car. When the screamer arrives, its scream is an attention source every actor in range beelines to; the bloater's cloud effect is deferred with it (#280).
+The first set is the runner and the crawler, plus an apex enemy so the playtest ends with something new: an amalgamation of several shamblers the size of a car. When the screamer arrives (#2286), its scream is an attention source every actor in range beelines to; the bloater's cloud effect is deferred with the bloater (#2280).
 
-**In:** Distinct movement, silhouettes and sounds should make the first enemy types readable without type-specific simulation branches. See `mods/skelly.deadvox.actors/enemies.jsonnet`, `amalgam`, and `packages/engine/src/core/fusedMassFigure.ts`, `fusedMassFigureOf`. Infection consequences depend on 3.4. Screamer and bloater are deferred (#280).
+**In:** Distinct movement, silhouettes and sounds should make the first enemy types readable without type-specific simulation branches. See `mods/skelly.deadvox.actors/enemies.jsonnet`, `amalgam`, and `packages/engine/src/core/fusedMassFigure.ts`, `fusedMassFigureOf`. Infection consequences depend on 3.4.
 **Saves:** Type identity and actor movement/body state use the existing actor snapshot. Save/fingerprint any persistent type-specific ability state introduced by implementation; do not save a second copy of shared attention state.
 **Tests:** a runner pursues by sprinting beeline; a crawler is distinguishable and interacts with body-region damage; each type has a distinct sound; type identity and state survive save/load; spawn rarity is validated as a property of the authored source, not a pinned generated count.
 **Done when:** runner, crawler and apex enemy are distinct playable threats and their persistent state round-trips.
