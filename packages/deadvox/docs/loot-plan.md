@@ -50,17 +50,13 @@ with the cabins'. The roof is not guaranteed to hold anything; it is a place tha
 
 ## Night-vision goggles
 
-NVGs take Tier4 in place of their earlier tiers. Replacing, not adding, makes "Tier4" mean what
-it says: kept at lower tiers they would stay common, which the Tier4 tag was written to end.
+Night-vision goggles are rare military kit, and rare military kit is kept to the places that are
+hard to reach: listed for easier places too, they would turn up as ordinary military loot.
 
-The NVG keeps a Tier4 row, as rare random loot in Tier4 places, and the gauntlet also places
-it by hand. In the gauntlet the NVGs are placed loot, so they do not have to spawn
-organically; the placement is extra and does not replace the row. Every loot item has a row
-so that the untabled-item check below can fail on an untabled item, and NVGs are no exception:
-placement does not stand in for the row. Fixed loot is
-admission-checked, so the placement must pass the item's new tiers and usage at its point.
-That is an implementation gate. The row must also be admitted by some Tier4 place, or the
-dead-row check below fails it.
+They keep a table row as random loot, and the gauntlet also places them by hand so that its run
+does not depend on a roll. The placement is extra: every loot item has a row so that the
+untabled-item check below can fail on an untabled item, and a placement does not stand in for it.
+Placed loot is admission-checked at its point, so that point has to admit the goggles itself.
 
 ## Checks
 
