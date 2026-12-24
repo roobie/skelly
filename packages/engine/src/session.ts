@@ -32,6 +32,8 @@ export {
   SessionRestoreError,
 } from './game/session.ts';
 export {
+  activeInputRecorder,
+  activeTickInputRecorder,
   createSimulationStepper,
   freezeInputRecording,
   type InputRecording,

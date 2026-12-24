@@ -153,8 +153,13 @@ export type ReplayColumnChange = readonly [
   simTimestamp: number | null,
   simCompression: number | null,
 ];
-export type ReplayAdvanceUpdate = readonly [simTimestamp: number, simCompression: number];
-export type ReplayAdvanceStep = readonly [tick: number, simTimestamp: number, simCompression: number];
+export type ReplayAdvanceUpdate = readonly [simTimestamp: number, simCompression: number, afterColumnChanges: number];
+export type ReplayAdvanceStep = readonly [
+  tick: number,
+  simTimestamp: number,
+  simCompression: number,
+  afterColumnChanges: number,
+];
 
 export interface ReplayInputData {
   readonly frames: readonly ReplayFrame[];
@@ -447,16 +452,19 @@ const appendAdvanceSteps = (
   if (steps.length + updates.length > limit) {
     return false;
   }
-  for (const [simTimestamp, simCompression] of updates) {
+  for (const [simTimestamp, simCompression, afterColumnChanges] of updates) {
     if (
       typeof simTimestamp !== 'number' ||
       !Number.isFinite(simTimestamp) ||
       simTimestamp < 0 ||
-      !isValidReplayCompression(simCompression)
+      !isValidReplayCompression(simCompression) ||
+      !Number.isSafeInteger(afterColumnChanges) ||
+      afterColumnChanges < 0 ||
+      afterColumnChanges > INPUT_REPLAY_MAX_COLUMN_CHANGE_EVENTS
     ) {
       throw new Error('Invalid input replay advance step');
     }
-    steps.push([tick, simTimestamp, simCompression]);
+    steps.push([tick, simTimestamp, simCompression, afterColumnChanges]);
   }
   return true;
 };
@@ -498,7 +506,10 @@ export class InputReplayRecorder {
   private readonly pendingColumnChanges: ReplayColumnUpdate[] = [];
   private readonly advanceSteps: ReplayAdvanceStep[] = [];
   private readonly pendingAdvanceSteps: ReplayAdvanceUpdate[] = [];
-  private pendingAdvance: { readonly simTimestamp: number; readonly simCompression: number } | undefined;
+  private pendingAdvance:
+    | { readonly simTimestamp: number; readonly simCompression: number; readonly afterColumnChanges: number }
+    | undefined;
+  private frameTickRecorded = false;
   private lastTickOrAdvanceSimTimestamp: number;
   readonly startSnapshot: Readonly<SaveSnapshot>;
   readonly startState: ReplayStartState;
@@ -594,7 +605,7 @@ export class InputReplayRecorder {
       this.actionPayloadBytes * 2 +
       this.generatedColumns.length * 16 +
       this.columnChanges.length * 40 +
-      this.advanceSteps.length * 24 +
+      this.advanceSteps.length * 32 +
       this.batchCosts.byteLength
     );
   }
@@ -698,13 +709,18 @@ export class InputReplayRecorder {
       this.pendingAdvance.simTimestamp > this.lastTickOrAdvanceSimTimestamp + ADVANCE_STEP_EPSILON &&
       this.advanceSteps.length + this.pendingAdvanceSteps.length < this.advanceStepLimit
     ) {
-      this.pendingAdvanceSteps.push([this.pendingAdvance.simTimestamp, this.pendingAdvance.simCompression]);
+      this.pendingAdvanceSteps.push([
+        this.pendingAdvance.simTimestamp,
+        this.pendingAdvance.simCompression,
+        this.pendingAdvance.afterColumnChanges,
+      ]);
       this.lastTickOrAdvanceSimTimestamp = this.pendingAdvance.simTimestamp;
     }
   }
 
   /** Commits the previous frame's end boundary when the next frame starts under a different compression. */
   noteFrameAdvanceStart(simTimestamp: number, simCompression: number): void {
+    this.frameTickRecorded = false;
     if (!(Number.isFinite(simTimestamp) && simTimestamp >= 0 && isValidReplayCompression(simCompression))) {
       return;
     }
@@ -717,14 +733,27 @@ export class InputReplayRecorder {
     }
   }
 
-  /** Tracks the latest frame end so an intervening compression change can preserve its scheduler boundary. */
-  noteFrameAdvanceEnd(simTimestamp: number, simCompression: number): void {
+  /** Tracks the latest frame end or zero-duration scheduler work so compression changes replay identically. */
+  noteFrameAdvanceEnd(simTimestamp: number, simCompression: number, ranTicks = false): void {
+    if (!(Number.isFinite(simTimestamp) && simTimestamp >= 0 && isValidReplayCompression(simCompression))) {
+      return;
+    }
+    if (simTimestamp > this.lastTickOrAdvanceSimTimestamp + ADVANCE_STEP_EPSILON) {
+      this.pendingAdvance = {
+        simTimestamp,
+        simCompression,
+        afterColumnChanges: this.pendingColumnChanges.length,
+      };
+      return;
+    }
     if (
-      Number.isFinite(simTimestamp) &&
-      simTimestamp > this.lastTickOrAdvanceSimTimestamp + ADVANCE_STEP_EPSILON &&
-      isValidReplayCompression(simCompression)
+      ranTicks &&
+      !this.frameTickRecorded &&
+      this.advanceSteps.length + this.pendingAdvanceSteps.length < this.advanceStepLimit
     ) {
-      this.pendingAdvance = { simTimestamp, simCompression };
+      this.pendingAdvanceSteps.push([simTimestamp, simCompression, this.pendingColumnChanges.length]);
+      this.lastTickOrAdvanceSimTimestamp = Math.max(this.lastTickOrAdvanceSimTimestamp, simTimestamp);
+      this.pendingAdvance = undefined;
     }
   }
 
@@ -741,7 +770,12 @@ export class InputReplayRecorder {
       this.pendingAdvance.simTimestamp > this.lastTickOrAdvanceSimTimestamp + ADVANCE_STEP_EPSILON &&
       this.advanceSteps.length < INPUT_REPLAY_MAX_ADVANCE_STEPS_PER_WINDOW + 2
     ) {
-      this.advanceSteps.push([this.frameCount, this.pendingAdvance.simTimestamp, this.pendingAdvance.simCompression]);
+      this.advanceSteps.push([
+        this.frameCount,
+        this.pendingAdvance.simTimestamp,
+        this.pendingAdvance.simCompression,
+        this.pendingAdvance.afterColumnChanges,
+      ]);
       this.lastTickOrAdvanceSimTimestamp = this.pendingAdvance.simTimestamp;
     }
     this.pendingAdvance = undefined;
@@ -794,6 +828,7 @@ export class InputReplayRecorder {
     );
     this.pendingAdvanceSteps.length = 0;
     this.pendingAdvance = undefined;
+    this.frameTickRecorded = true;
     if (simTimestamp !== undefined && Number.isFinite(simTimestamp)) {
       this.lastTickOrAdvanceSimTimestamp = Math.max(this.lastTickOrAdvanceSimTimestamp, simTimestamp);
     }
@@ -865,11 +900,14 @@ export class InputReplayRecorder {
     ) {
       throw new Error('Input replay column changes exceed the recording window');
     }
-    const advanceSteps: ReplayAdvanceStep[] = this.advanceSteps.map(([tick, simTimestamp, simCompression]) => [
-      tick,
-      simTimestamp,
-      simCompression,
-    ]);
+    const advanceSteps: ReplayAdvanceStep[] = this.advanceSteps.map(
+      ([tick, simTimestamp, simCompression, afterColumnChanges]) => [
+        tick,
+        simTimestamp,
+        simCompression,
+        afterColumnChanges,
+      ],
+    );
     if (
       this.pendingAdvanceSteps.length > 0 &&
       !appendAdvanceSteps(
@@ -984,10 +1022,19 @@ export function joinInputReplayWindows(
         [tick + offset, cx, cz, isGenerated, simTimestamp, simCompression] as const,
     ),
   ];
+  const prevTimedColumnChangesAtOffset = previous.columnChanges.filter(
+    ([tick, , , , simTimestamp]) => tick === offset && simTimestamp !== null,
+  ).length;
   const advanceSteps: ReplayAdvanceStep[] = [
     ...(previous.advanceSteps ?? []),
     ...(current.advanceSteps ?? []).map(
-      ([tick, simTimestamp, simCompression]) => [tick + offset, simTimestamp, simCompression] as const,
+      ([tick, simTimestamp, simCompression, afterColumnChanges]) =>
+        [
+          tick + offset,
+          simTimestamp,
+          simCompression,
+          tick === 0 ? afterColumnChanges + prevTimedColumnChangesAtOffset : afterColumnChanges,
+        ] as const,
     ),
   ];
   if (
@@ -1100,10 +1147,11 @@ export async function encodeInputReplay(
       simTimestamp,
       simCompression,
     ]),
-    advanceSteps: (inputs.advanceSteps ?? []).map(([tick, simTimestamp, simCompression]) => [
+    advanceSteps: (inputs.advanceSteps ?? []).map(([tick, simTimestamp, simCompression, afterColumnChanges]) => [
       tick,
       simTimestamp,
       simCompression,
+      afterColumnChanges,
     ]),
     endStateFingerprint: await replayStateFingerprint(endSnapshot),
     endSimTimestamp: endSnapshot.character.simulation.time,
@@ -1183,9 +1231,13 @@ const parseReplayColumnChanges = (
   });
 };
 
-const isReplayAdvanceStep = (candidate: unknown, bounds: ReplayColumnChangeBounds): candidate is ReplayAdvanceStep =>
+interface ReplayAdvanceStepBounds extends ReplayColumnChangeBounds {
+  readonly lastAfterColumnChanges: number;
+}
+
+const isReplayAdvanceStep = (candidate: unknown, bounds: ReplayAdvanceStepBounds): candidate is ReplayAdvanceStep =>
   Array.isArray(candidate) &&
-  candidate.length === 3 &&
+  candidate.length === 4 &&
   Number.isSafeInteger(candidate[0]) &&
   candidate[0] >= 0 &&
   candidate[0] >= bounds.lastTick &&
@@ -1195,7 +1247,11 @@ const isReplayAdvanceStep = (candidate: unknown, bounds: ReplayColumnChangeBound
   candidate[1] >= 0 &&
   candidate[1] >= bounds.lastSimTimestamp &&
   candidate[1] <= bounds.endSimTimestamp &&
-  isValidReplayCompression(candidate[2]);
+  isValidReplayCompression(candidate[2]) &&
+  Number.isSafeInteger(candidate[3]) &&
+  candidate[3] >= 0 &&
+  candidate[3] <= INPUT_REPLAY_MAX_COLUMN_CHANGE_EVENTS &&
+  (candidate[0] > bounds.lastTick || candidate[3] >= bounds.lastAfterColumnChanges);
 
 const parseReplayAdvanceSteps = (
   candidates: readonly unknown[],
@@ -1204,14 +1260,24 @@ const parseReplayAdvanceSteps = (
 ): ReplayAdvanceStep[] => {
   let lastTick = -1;
   let lastSimTimestamp = 0;
+  let lastAfterColumnChanges = 0;
   return candidates.map((candidate, index) => {
-    if (!isReplayAdvanceStep(candidate, { lastTick, lastSimTimestamp, frameCount, endSimTimestamp })) {
+    if (
+      !isReplayAdvanceStep(candidate, {
+        lastTick,
+        lastSimTimestamp,
+        lastAfterColumnChanges,
+        frameCount,
+        endSimTimestamp,
+      })
+    ) {
       throw new Error(`Invalid or out-of-order replay advance step ${index}`);
     }
-    const [tick, simTimestamp, simCompression] = candidate;
+    const [tick, simTimestamp, simCompression, afterColumnChanges] = candidate;
     lastTick = tick;
     lastSimTimestamp = simTimestamp;
-    return [tick, simTimestamp, simCompression];
+    lastAfterColumnChanges = afterColumnChanges;
+    return [tick, simTimestamp, simCompression, afterColumnChanges];
   });
 };
 

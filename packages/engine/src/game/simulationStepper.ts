@@ -32,6 +32,19 @@ export interface InputRecording {
   frozenEndCompression?: number | undefined;
 }
 
+/** Returns the active recorder for player-initiated commands, stopping once the character is dead or the recording is frozen. */
+export const activeInputRecorder = (
+  recording: Pick<InputRecording, 'recorder' | 'frozen'>,
+  dead: boolean,
+  deathCaptured = false,
+): InputReplayRecorder | undefined => (recording.frozen || dead || deathCaptured ? undefined : recording.recorder);
+
+/** Returns the active recorder for player ticks, allowing the terminal tick that caused death to record before freeze. */
+export const activeTickInputRecorder = (
+  recording: Pick<InputRecording, 'recorder' | 'frozen'>,
+  deathCaptured = false,
+): InputReplayRecorder | undefined => (recording.frozen || deathCaptured ? undefined : recording.recorder);
+
 /** Freezes live input recording at the death-checkpoint boundary so later streaming cannot drift past it. */
 export const freezeInputRecording = (recording: InputRecording, endCompression: number): void => {
   if (!recording.frozen) {
@@ -68,7 +81,7 @@ export const recordFrameAdvance = (
   if (event.phase === 'before') {
     recording.recorder.noteFrameAdvanceStart(event.simTimestamp, event.compression);
   } else {
-    recording.recorder.noteFrameAdvanceEnd(event.simTimestamp, event.compression);
+    recording.recorder.noteFrameAdvanceEnd(event.simTimestamp, event.compression, event.ranTicks);
   }
 };
 

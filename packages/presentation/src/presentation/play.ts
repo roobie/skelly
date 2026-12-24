@@ -67,6 +67,8 @@ import {
 } from '@skelly/engine/pose';
 import type { SaveSnapshot, SaveWorldOptions } from '@skelly/engine/save';
 import {
+  activeInputRecorder,
+  activeTickInputRecorder,
   createCommandRouter,
   createSession,
   createSimulationStepper,
@@ -1334,9 +1336,8 @@ const startPlayWith = (
     setReplaySample: (sample) => {
       replaySample = sample;
     },
-    recorder: () =>
-      inputRecording.frozen || sim.dead || deathSnapshot !== undefined ? undefined : inputRecording.recorder,
-    tickRecorder: () => (inputRecording.frozen || deathSnapshot !== undefined ? undefined : inputRecording.recorder),
+    recorder: () => activeInputRecorder(inputRecording, Boolean(sim.dead), deathSnapshot !== undefined),
+    tickRecorder: () => activeTickInputRecorder(inputRecording, deathSnapshot !== undefined),
     stopRecordingForColumnOverflow: () => stepper.stopRecordingForColumnOverflow(),
     inputContext: () => inputContext(),
     pendingPlayerTickActions,

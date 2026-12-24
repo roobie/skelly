@@ -10,6 +10,7 @@ import {
   InputReplayPlayer,
   InputReplayRecorder,
   joinInputReplayWindows,
+  PlayerControls,
   pendingInputReplay,
   type ReplayAction,
   type ReplayActionPayload,
@@ -28,6 +29,7 @@ import { SKILL_LEVEL_LEGENDARY } from '@skelly/engine/internal/core/skillLevels.
 import type { BlockBox } from '@skelly/engine/internal/core/structure.ts';
 import { gameTimeOfDay, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import type { CastResult } from '@skelly/engine/internal/game/castCommit.ts';
+import type { CommandRouterPorts } from '@skelly/engine/internal/game/commandRouter.ts';
 import { advanceLiveFrame } from '@skelly/engine/internal/game/frameDriver.ts';
 import {
   DEFAULT_REPLAY_START_STATE,
@@ -50,7 +52,10 @@ import {
 import { type Item, SLING_SLOT } from '@skelly/engine/inventory';
 import { encodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import {
+  activeInputRecorder,
+  activeTickInputRecorder,
   configFromUrl,
+  createCommandRouter,
   createSession,
   createSimulationStepper,
   IDLE,
@@ -59,6 +64,7 @@ import {
   recordFrameAdvance,
   recordStreamedColumnChange,
   restoreConfig,
+  type SessionControls,
 } from '@skelly/engine/session';
 import {
   BACKGROUND_ACTOR_SLICE_COUNT,
@@ -414,6 +420,7 @@ const playSession = (
     useDominant?: (runtime: ReturnType<typeof createRuntime>) => void;
     initialColumns?: readonly ReplayGeneratedColumn[];
     initialColumnSite?: Site;
+    onColumnLoad?: (cx: number, cz: number, replay: ReturnType<typeof createRuntime>) => void;
     onCreated?: (runtime: ReturnType<typeof createRuntime>) => void;
     throwItem?: (
       runtime: ReturnType<typeof createRuntime>,
@@ -475,7 +482,10 @@ const playSession = (
       },
       isReady: () => true,
     },
-    onColumnLoad: (cx, cz) => replay.session.onColumn(cx, cz, options.initialColumnSite ?? fixtureSite),
+    onColumnLoad: (cx, cz) => {
+      options.onColumnLoad?.(cx, cz, replay);
+      replay.session.onColumn(cx, cz, options.initialColumnSite ?? fixtureSite);
+    },
     onColumnUnload: (cx, cz) => replay.session.onColumnUnload(cx, cz),
     simulation: {
       currentSimSeconds: () => replay.sim.time,
@@ -3604,7 +3614,7 @@ describe('input replay', () => {
     const decodedRemainder = await decodeInputReplay(remainderBytes, {
       contentLookup: (...query) => lookupSaveContent(customRegistry, ...query),
     });
-    expect(decodedRemainder.inputs.advanceSteps).toEqual([[ticksAfterFrame1, t1, c1]]);
+    expect(decodedRemainder.inputs.advanceSteps).toEqual([[ticksAfterFrame1, t1, c1, 0]]);
     const replayRemainder = playSession(start, decodedRemainder.inputs, {
       endSimTimestamp: decodedRemainder.endSimTimestamp,
       endCompression: decodedRemainder.endCompression,
@@ -3640,7 +3650,7 @@ describe('input replay', () => {
     const decoded = await decodeInputReplay(bytes, {
       contentLookup: (...query) => lookupSaveContent(customRegistry, ...query),
     });
-    expect(decoded.inputs.advanceSteps).toEqual([[ticksAfterFrame1, t1, c1]]);
+    expect(decoded.inputs.advanceSteps).toEqual([[ticksAfterFrame1, t1, c1, 0]]);
     const replay = playSession(start, decoded.inputs, {
       endSimTimestamp: decoded.endSimTimestamp,
       endCompression: decoded.endCompression,
@@ -3648,6 +3658,248 @@ describe('input replay', () => {
       registry: customRegistry,
       powerDevices,
     });
+    expect(replay.sim.scheduler.snapshotState().systems).toEqual(source.sim.scheduler.snapshotState().systems);
+    expect(await replayStateFingerprint(capture(replay))).toBe(await replayStateFingerprint(sourceEnd));
+  });
+
+  it('replays zero-duration scheduler work when ramp-down makes fatal dehydration immediately due', async () => {
+    const baseBody = registry.body.get('player')!;
+    const dehydratedRegistry = registryWithPlayerBodyTuning({
+      ...baseBody,
+      needs: {
+        ...baseBody.needs,
+        spawn: { ...baseBody.needs.spawn, hydration: 0 },
+      },
+    });
+    const dehydratedLookup = (...query: Parameters<typeof contentLookup>) =>
+      lookupSaveContent(dehydratedRegistry, ...query);
+
+    const pre = createRuntime(undefined, false, undefined, { registry: dehydratedRegistry });
+    pre.sim.paused = false;
+    pre.sim.hurt(pre.sim.body.health - 0.01, 'test');
+    pre.session.frame(0.01);
+    const targetC1 = 1.005;
+    const targetRampDt1 = 0.004;
+    expect(pre.sim.compress().ok).toBe(true);
+    const minCBeforeStop = targetC1 * Math.exp((1 / 3) * targetRampDt1);
+    while (pre.sim.compression.c < minCBeforeStop) {
+      advanceLiveFrame(pre.sim, realDuration(0.0001), undefined, (simDt, until) => pre.session.frame(simDt, until));
+    }
+    pre.sim.compression.stop();
+    const expectedRampDt1 = Math.log(pre.sim.compression.c / targetC1) / (1 / 3);
+    const beforeBoundary = 1.003 - expectedRampDt1 * targetC1;
+    expect(beforeBoundary).toBeGreaterThan(59 / 60);
+    expect(beforeBoundary).toBeLessThan(1);
+    expect(pre.sim.time).toBeLessThan(beforeBoundary);
+    pre.session.frame(beforeBoundary - pre.sim.time);
+    expect(pre.sim.scheduler.tickCounts().get('needs')).toBe(0);
+    expect(pre.sim.dead).toBeUndefined();
+    const start = capture(pre);
+
+    const recorder = new InputReplayRecorder(start, undefined, [], { contentLookup: dehydratedLookup });
+    const recording: InputRecording = { recorder, previous: undefined, stoppedReason: undefined };
+    const source = createRuntime(start, false, undefined, {
+      registry: dehydratedRegistry,
+      sampleAtPlayerTick: (_tick, live, time, compression) => {
+        if (!recording.frozen) {
+          recording.recorder?.recordTick(live, compression, time);
+        }
+        return live;
+      },
+    });
+    source.sim.onFrameAdvance = (event) => recordFrameAdvance(recording, event);
+    let deathSnapshot: Readonly<SaveSnapshot> | undefined;
+    const stepper = createSimulationStepper({
+      sim: source.sim,
+      advance: (simDt, until) => source.session.frame(simDt, until),
+      worldReady: () => true,
+      gameFrozen: () => false,
+      replayPlayer: undefined,
+      replayDriver: undefined,
+      replay: undefined,
+      recording,
+      captureSnapshot: () => deathSnapshot ?? capture(source),
+      generatedColumns: () => [],
+      captureReplayStartState: () => DEFAULT_REPLAY_START_STATE,
+    });
+
+    // Frame 1 ramps down to c1 ~ 1.005: crosses player tick at 1.000 and ends around 1.004 with needs still pending.
+    const rampDt1 = Math.log(source.sim.compression.c / targetC1) / (source.sim.compression.limits.cap / 3);
+    stepper.step(realDuration(rampDt1), { menuPaused: false });
+    const c1 = source.sim.lastFrameCompression;
+    const t1 = source.sim.time;
+    const ticksAfterFrame1 = recorder.tickCount;
+    expect(ticksAfterFrame1).toBe(1);
+    expect(t1).toBeGreaterThan(1);
+    expect(c1).toBeGreaterThan(t1);
+    expect(source.sim.scheduler.tickCounts().get('needs')).toBe(0);
+    expect(source.sim.dead).toBeUndefined();
+
+    // Frame 2 drops to 1×: needs becomes immediately due at 1.000, kills the player, and halts at t1 with zero time advance.
+    const rampDt2 = Math.log(c1) / (source.sim.compression.limits.cap / 3) + 0.0005;
+    stepper.step(realDuration(rampDt2), { menuPaused: false });
+    expect(source.sim.dead).toBeDefined();
+    expect(recording.frozen).toBe(true);
+    expect(source.sim.time).toBe(t1);
+    expect(source.sim.scheduler.tickCounts().get('needs')).toBe(1);
+    expect(recorder.tickCount).toBe(ticksAfterFrame1);
+    deathSnapshot = capture(source);
+
+    const bytes = await encodeInputReplay(
+      start,
+      { ...recorder.copyInputs(), endCompression: recording.frozenEndCompression },
+      formatWorldOptions,
+      deathSnapshot,
+    );
+    const decoded = await decodeInputReplay(bytes, { contentLookup: dehydratedLookup });
+    expect(decoded.inputs.advanceSteps).toEqual([
+      [ticksAfterFrame1, t1, c1, 0],
+      [ticksAfterFrame1, t1, 1, 0],
+    ]);
+
+    const replay = playSession(start, decoded.inputs, {
+      endSimTimestamp: decoded.endSimTimestamp,
+      endCompression: decoded.endCompression,
+      registry: dehydratedRegistry,
+    });
+    expect(replay.sim.dead).toEqual(source.sim.dead);
+    expect(replay.sim.scheduler.snapshotState().systems).toEqual(source.sim.scheduler.snapshotState().systems);
+    expect(await replayStateFingerprint(capture(replay))).toBe(await replayStateFingerprint(deathSnapshot));
+  });
+
+  it('replays a coincident actors interruption and column arrival at the player tick timestamp in order', async () => {
+    const [playerCx, playerCz] = fixtureActorColumn;
+    const initialColumns: ReplayGeneratedColumn[] = [];
+    for (let dz = -1; dz <= 1; dz += 1) {
+      for (let dx = -1; dx <= 1; dx += 1) {
+        initialColumns.push([playerCx + dx, playerCz + dz]);
+      }
+    }
+    const streamColumn: ReplayGeneratedColumn = [playerCx + 2, playerCz];
+    const probe = createRuntime(
+      undefined,
+      false,
+      initialColumns.map(([cx, cz]) => [cx, cz]),
+    );
+    const site = levelSite(probe.world, [playerCx, playerCz], 4, 4);
+    const spawn: Vec3 = [site.x + 0.5, site.ground, site.z + 0.5];
+    const pre = createRuntime(
+      undefined,
+      false,
+      initialColumns.map(([cx, cz]) => [cx, cz]),
+      { spawn },
+    );
+    pre.sim.paused = false;
+    // Place a shambler immediately adjacent to the player so its melee hit interrupts compressed time on an actors tick.
+    const shamblerType = registry.actors.get('shambler')!;
+    pre.actors.add(shamblerType, [spawn[0] + 1, spawn[1], spawn[2]], [-1, 0, 0]);
+    expect(pre.sim.compress().ok).toBe(true);
+    const start = capture(pre);
+
+    const streamMarker: ActorSpawn = {
+      type: 'shambler',
+      pos: [streamColumn[0] * CHUNK + 1.5, site.ground, streamColumn[1] * CHUNK + 1.5],
+    };
+    const streamSite: Site = {
+      terrain: fixtureSite.terrain,
+      spawn: fixtureSite.spawn,
+      supplySourcesIn: (area) => fixtureSite.supplySourcesIn(area),
+      lootPointsIn: (columnX, columnZ) => fixtureSite.lootPointsIn(columnX, columnZ),
+      furnitureIn: (columnX, columnZ) => fixtureSite.furnitureIn(columnX, columnZ),
+      actorsIn: (columnX, columnZ) =>
+        columnX === streamColumn[0] && columnZ === streamColumn[1]
+          ? [streamMarker]
+          : fixtureSite.actorsIn(columnX, columnZ),
+      hordesIn: (columnX, columnZ) => fixtureSite.hordesIn(columnX, columnZ),
+    };
+
+    const recorder = new InputReplayRecorder(start, undefined, initialColumns, { contentLookup });
+    const recording: InputRecording = { recorder, previous: undefined, stoppedReason: undefined };
+    const generatedColumns = new Set(initialColumns.map(([cx, cz]) => `${cx},${cz}`));
+    const source = createRuntime(
+      start,
+      false,
+      initialColumns.map(([cx, cz]) => [cx, cz]),
+      {
+        actorReady: (x, z) => generatedColumnsReady(generatedColumns, x, z),
+        sampleAtPlayerTick: (_tick, live, time, compression) => {
+          recorder.recordTick(live, compression, time);
+          return live;
+        },
+      },
+    );
+    source.sim.onFrameAdvance = (event) => recordFrameAdvance(recording, event);
+    source.sim.paused = false;
+
+    for (let step = 0; source.sim.compression.interruption === undefined && step < 240; step += 1) {
+      advanceLiveFrame(source.sim, realDuration(1 / 60), undefined, (simDt, until) =>
+        source.session.frame(simDt, until),
+      );
+    }
+    expect(source.sim.compression.interruption).toBeDefined();
+    const haltSimTimestamp = source.sim.time;
+    const haltCompression = source.sim.lastFrameCompression;
+    const haltTickIndex = recorder.tickCount;
+    expect(haltCompression).toBeGreaterThan(1);
+    expect(source.sim.compression.c).toBe(1);
+    expect(haltSimTimestamp).toBeCloseTo(source.sim.scheduler.nextTickEnd('player', 1), 9);
+
+    // Stream a column right at the coincident halt boundary before the pending player tick resumes at 1×.
+    addFixtureColumn(source, ...streamColumn);
+    source.session.onColumn(streamColumn[0], streamColumn[1], streamSite);
+    generatedColumns.add(`${streamColumn[0]},${streamColumn[1]}`);
+    recordStreamedColumnChange(recording, {
+      cx: streamColumn[0],
+      cz: streamColumn[1],
+      generated: true,
+      simTimestamp: haltSimTimestamp,
+      simCompression: haltCompression,
+    });
+
+    // Resume live frames so the pending player tick at haltSimTimestamp runs under 1× after the column arrives.
+    for (let step = 0; step < 3; step += 1) {
+      advanceLiveFrame(source.sim, realDuration(1 / 60), undefined, (simDt, until) =>
+        source.session.frame(simDt, until),
+      );
+    }
+    expect(recorder.tickCount).toBeGreaterThan(haltTickIndex);
+    const sourceEnd = capture(source);
+
+    const bytes = await encodeInputReplay(
+      start,
+      { ...recorder.copyInputs(), endCompression: source.sim.lastFrameCompression },
+      formatWorldOptions,
+      sourceEnd,
+    );
+    const decoded = await decodeInputReplay(bytes, { contentLookup });
+    expect(decoded.inputs.columnChanges).toEqual([
+      [haltTickIndex, streamColumn[0], streamColumn[1], true, haltSimTimestamp, haltCompression],
+    ]);
+    expect(sampleFromReplayFrame(decoded.inputs.frames[haltTickIndex]!).compression).toBe(1);
+
+    let columnLoadObserved:
+      | { readonly interrupted: boolean; readonly playerTicks: number; readonly actorTicks: number }
+      | undefined;
+    const replay = playSession(start, decoded.inputs, {
+      endSimTimestamp: decoded.endSimTimestamp,
+      endCompression: decoded.endCompression,
+      initialColumnSite: streamSite,
+      onColumnLoad: (cx, cz, runtime) => {
+        if (cx === streamColumn[0] && cz === streamColumn[1]) {
+          columnLoadObserved = {
+            interrupted: runtime.sim.compression.interruption !== undefined,
+            playerTicks: runtime.sim.scheduler.tickCounts().get('player') ?? 0,
+            actorTicks: runtime.sim.scheduler.tickCounts().get('actors') ?? 0,
+          };
+        }
+      },
+    });
+    expect(columnLoadObserved).toEqual({
+      interrupted: true,
+      playerTicks: haltTickIndex,
+      actorTicks: expect.any(Number),
+    });
+    expect(replay.sim.compression.interruption).toBe(source.sim.compression.interruption);
     expect(replay.sim.scheduler.snapshotState().systems).toEqual(source.sim.scheduler.snapshotState().systems);
     expect(await replayStateFingerprint(capture(replay))).toBe(await replayStateFingerprint(sourceEnd));
   });
@@ -3757,7 +4009,7 @@ describe('input replay', () => {
     expect(await replayStateFingerprint(capture(replay))).toBe(await replayStateFingerprint(deathSnapshot));
   });
 
-  it('preserves the terminal player tick on burial suffocation death so replay verifies cleanly', async () => {
+  const makeBurialReplayFixture = () => {
     const z = 3;
     const burialScale = { blockSize: 0.5, minCy: 0, maxCy: 0 };
     const postId = 'replay_burial_post';
@@ -3796,11 +4048,92 @@ describe('input replay', () => {
       suffocationDamagePerSimSecond: 200,
     });
     const burialLookup = (...query: Parameters<typeof contentLookup>) => lookupSaveContent(burialRegistry, ...query);
-
-    const makeBurialSession = (
-      restored?: Readonly<SaveSnapshot>,
-      sampleAtPlayerTick?: Parameters<typeof createSession>[0]['controls']['sampleAtPlayerTick'],
-    ) => {
+    const unused = (): never => {
+      throw new Error('This burial replay test does not reach this router port');
+    };
+    const unusedGesture = { keyDown: unused, keyUp: unused };
+    const burialRouterPorts = (
+      getSession: () => ReturnType<typeof createSession>,
+      overrides: Partial<CommandRouterPorts>,
+    ): CommandRouterPorts => ({
+      controls: new PlayerControls({ playing: () => true, viewerInputAllowed: () => true, held: () => false }),
+      registry: burialRegistry,
+      session: getSession,
+      inventory: () => getSession().inventory,
+      sim: () => getSession().sim,
+      presentation: {
+        refusal: () => undefined,
+        noPrimaryAction: unused,
+        notice: unused,
+        closeInventoryScreen: unused,
+        syncMenuState: unused,
+        openInventory: unused,
+        openFurnitureChoices: unused,
+        beginSearch: unused,
+        weaponInspected: unused,
+        throwVisual: unused,
+        spectatorAllows: unused,
+        screenInputCommand: unused,
+        locomotionPressed: unused,
+        modal: {
+          toggleMainMenu: unused,
+          mainMenuOpen: unused,
+          readingOpen: unused,
+          readingAction: unused,
+          readingMovementAction: unused,
+          toggleInventory: unused,
+          screenOpen: unused,
+          screenAction: unused,
+        },
+        debugCommand: unused,
+        debugRelease: unused,
+        hintCommand: unused,
+      },
+      active: () => true,
+      worldReady: () => true,
+      pointerLocked: () => true,
+      menuPointer: () => false,
+      beforeSleep: unused,
+      replaying: () => false,
+      replayPlayer: () => undefined,
+      replaySample: () => undefined,
+      setReplaySample: () => undefined,
+      recorder: () => undefined,
+      stopRecordingForColumnOverflow: unused,
+      inputContext: () => 'play',
+      pendingPlayerTickActions: { enqueue: unused, applyAtNextTick: () => undefined },
+      gunPose: { active: false, readyHeld: (sample) => sample, aimingDownSights: (sample) => sample },
+      buildMode: () => false,
+      handlingBusy: () => false,
+      sprinting: () => false,
+      itemThrowTuning: {
+        maximumDistanceMetres: 0,
+        chargeSimSeconds: 0,
+        armSpeedMetresPerRealSecond: 0,
+        armEnergyJoules: 0,
+      },
+      throwMinimumHoldSimSeconds: 0,
+      scale: burialScale,
+      pick: { worldSeed: 7, isSolid: unused, isOpaque: unused },
+      advanceHeldStrip: () => undefined,
+      selectedMagazineAction: () => undefined,
+      firearmShotInput: unused,
+      fire: unused,
+      fireReason: () => undefined,
+      descending: () => false,
+      liveGestures: {
+        crouchProne: unusedGesture,
+        throwStance: unusedGesture,
+        wornLight: unusedGesture,
+        interact: unusedGesture,
+        offHandUse: { keyDown: () => false, keyUp: unused },
+        quickbar: unusedGesture,
+        emote: unusedGesture,
+        cancelHeld: unused,
+      },
+      ...overrides,
+    });
+    const makeBurialSession = (restored?: Readonly<SaveSnapshot>, controls?: SessionControls) => {
       const world = new World();
       const ground = burialRegistry.blockIds.get(groundId)!;
       const post = burialRegistry.blockIds.get(postId)!;
@@ -3856,14 +4189,13 @@ describe('input replay', () => {
         isOpaque: (x, y, zCell) => burialRegistry.blocks[world.getBlock(x, y, zCell)]!.solid,
         ready: () => true,
         actorReady: () => true,
-        controls: {
+        controls: controls ?? {
           active: () => true,
           intent: () => IDLE,
           yaw: () => 0,
           pitch: () => 0,
           walking: () => false,
           descending: () => false,
-          ...(sampleAtPlayerTick ? { sampleAtPlayerTick } : {}),
         },
         audio: { play: () => undefined },
         notice: () => undefined,
@@ -3872,6 +4204,11 @@ describe('input replay', () => {
       });
       return { session, world };
     };
+    return { z, suffocationCause, burialLookup, burialRouterPorts, makeBurialSession };
+  };
+
+  it('preserves the terminal player tick on burial suffocation death so replay verifies cleanly', async () => {
+    const { z, suffocationCause, burialLookup, burialRouterPorts, makeBurialSession } = makeBurialReplayFixture();
 
     const pre = makeBurialSession();
     expect(pre.session.strikeTerrainCell([2, 6, z], { strength: 100, kind: 'blunt' }, 'work')).toBeDefined();
@@ -3880,6 +4217,14 @@ describe('input replay', () => {
     }
     expect(pre.session.body.buried?.length).toBeGreaterThan(0);
     expect(pre.session.sim.dead).toBeUndefined();
+    // Advance until one tick of burial suffocation will be fatal, then compress so the terminal tick runs at c > 1.
+    const perTickSuffocation = 200 / PHYSICS_RATE;
+    for (let i = 0; i < 60 && pre.session.sim.body.health > perTickSuffocation && !pre.session.sim.dead; i += 1) {
+      pre.session.frame(1 / PHYSICS_RATE);
+    }
+    expect(pre.session.sim.dead).toBeUndefined();
+    expect(pre.session.sim.body.health).toBeLessThanOrEqual(perTickSuffocation);
+    expect(pre.session.sim.compress().ok).toBe(true);
     const start = pre.session.snapshot({ worldId: 'burial-world', characterId: 'burial-char' });
 
     const recording: InputRecording = {
@@ -3888,20 +4233,25 @@ describe('input replay', () => {
       stoppedReason: undefined,
     };
     let deathSnapshot: Readonly<SaveSnapshot> | undefined;
-    // Matches play.ts: tickRecorder checks frozen/deathSnapshot (not sim.dead) so a terminal burial tick records before freeze.
-    const live = makeBurialSession(start, (_tick, sample, time, compressionAtTick) => {
-      if (!(recording.frozen || deathSnapshot !== undefined)) {
-        recording.recorder?.recordTick(sample, compressionAtTick, time);
-      }
-      return sample;
-    });
+    let liveSession!: ReturnType<typeof createSession>;
+    let liveStepper!: ReturnType<typeof createSimulationStepper>;
+    // Uses production createCommandRouter + activeInputRecorder/activeTickInputRecorder just like play.ts.
+    const liveRouter = createCommandRouter(
+      burialRouterPorts(() => liveSession, {
+        recorder: () => activeInputRecorder(recording, Boolean(liveSession.sim.dead), deathSnapshot !== undefined),
+        tickRecorder: () => activeTickInputRecorder(recording, deathSnapshot !== undefined),
+        stopRecordingForColumnOverflow: () => liveStepper.stopRecordingForColumnOverflow(),
+      }),
+    );
+    const live = makeBurialSession(start, liveRouter.controls);
+    liveSession = live.session;
     live.session.sim.onFrameAdvance = (event) => {
       if (deathSnapshot === undefined) {
         recordFrameAdvance(recording, event);
       }
     };
     const ticksBeforeStart = live.session.sim.scheduler.tickCounts().get('player') ?? 0;
-    const liveStepper = createSimulationStepper({
+    liveStepper = createSimulationStepper({
       sim: live.session.sim,
       advance: (simDt, until) => live.session.frame(simDt, until),
       worldReady: () => true,
@@ -3920,9 +4270,13 @@ describe('input replay', () => {
     }
     expect(live.session.sim.dead?.cause).toBe(suffocationCause);
     expect(recording.frozen).toBe(true);
+    expect(activeInputRecorder(recording, true, false)).toBeUndefined();
     deathSnapshot = live.session.snapshot({ worldId: 'burial-world', characterId: 'burial-char' });
+    expect(deathSnapshot.character.simulation.compression.c).toBe(1);
     const livePlayerTicks = (live.session.sim.scheduler.tickCounts().get('player') ?? 0) - ticksBeforeStart;
     expect(recording.recorder!.tickCount).toBe(livePlayerTicks);
+    const recordedInputs = recording.recorder!.copyInputs();
+    expect(sampleFromReplayFrame(recordedInputs.frames.at(-1)!).compression).toBeGreaterThan(1);
 
     // Post-death streaming must still be excluded once frozen.
     recordStreamedColumnChange(recording, {
@@ -3936,25 +4290,26 @@ describe('input replay', () => {
 
     const bytes = await encodeInputReplay(
       start,
-      { ...recording.recorder!.copyInputs(), endCompression: recording.frozenEndCompression },
+      { ...recordedInputs, endCompression: recording.frozenEndCompression },
       formatWorldOptions,
       deathSnapshot,
     );
     const decoded = await decodeInputReplay(bytes, { contentLookup: burialLookup });
 
+    let replaySession!: ReturnType<typeof createSession>;
+    let currentReplaySample: ReplayControlSample | undefined;
     const replayPlayer = new InputReplayPlayer(decoded.inputs, () => undefined);
-    const replayLook = { yaw: 0, pitch: 0 };
-    let replaySession!: ReturnType<typeof makeBurialSession>['session'];
-    replaySession = makeBurialSession(
-      decoded.snapshot,
-      () =>
-        nextReplayInputSample(
-          replayPlayer,
-          replaySession.sim.compression,
-          replayLook,
-          replaySession.sim.dead !== undefined,
-        ).input,
-    ).session;
+    const replayRouter = createCommandRouter(
+      burialRouterPorts(() => replaySession, {
+        replaying: () => true,
+        replayPlayer: () => replayPlayer,
+        replaySample: () => currentReplaySample,
+        setReplaySample: (sample) => {
+          currentReplaySample = sample;
+        },
+      }),
+    );
+    replaySession = makeBurialSession(decoded.snapshot, replayRouter.controls).session;
     const replayDriver = new InputReplayDriver({
       player: replayPlayer,
       terrain: {
@@ -4001,6 +4356,7 @@ describe('input replay', () => {
       expect(replayStepper.replayVerification).toBe('matched');
     });
     expect(replaySession.sim.dead).toEqual(live.session.sim.dead);
+    expect(replaySession.sim.compression.c).toBe(1);
     expect(
       await replayStateFingerprint(replaySession.snapshot({ worldId: 'burial-world', characterId: 'burial-char' })),
     ).toBe(await replayStateFingerprint(deathSnapshot));
@@ -4008,8 +4364,17 @@ describe('input replay', () => {
 
   it('rejects an oversized or unreachable end remainder with bounded work and records replayVerificationTick', () => {
     const playerStep = 1 / PHYSICS_RATE;
-    const makeDriver = (options: { readonly paused?: boolean; readonly runIdlePlayerTickAtEnd?: boolean } = {}) => {
+    const makeDriver = (
+      options: {
+        readonly paused?: boolean;
+        readonly runIdlePlayerTickAtEnd?: boolean;
+        readonly subTickColumnAtTickEnd?: boolean;
+      } = {},
+    ) => {
       const recorder = new InputReplayRecorder({} as Readonly<SaveSnapshot>);
+      if (options.subTickColumnAtTickEnd) {
+        recorder.queueColumnChange({ cx: 1, cz: 2, generated: true, simTimestamp: playerStep, simCompression: 1 });
+      }
       recorder.recordTick(replaySample);
       const player = new InputReplayPlayer(recorder.copyInputs(), () => undefined);
       let simTime = 0;
@@ -4020,10 +4385,7 @@ describe('input replay', () => {
           return;
         }
         simTime += realSeconds;
-        if (player.next()) {
-          playerDone += playerStep;
-          playerTicks += 1;
-        } else if (options.runIdlePlayerTickAtEnd && simTime >= playerDone + playerStep - 1e-9) {
+        if (simTime >= playerDone + playerStep - 1e-9 && (player.next() || options.runIdlePlayerTickAtEnd)) {
           playerDone += playerStep;
           playerTicks += 1;
         }
@@ -4048,6 +4410,10 @@ describe('input replay', () => {
       });
       return { player, driver, frameReplay };
     };
+
+    // Sub-tick column event at tickEnd that consumes the pending player sample without halting is rejected.
+    const consumedBySubTick = makeDriver({ subTickColumnAtTickEnd: true });
+    expect(consumedBySubTick.driver.advanceFrame(playerStep).kind).toBe('unavailable');
 
     // Oversized endSimTimestamp through createSimulationStepper: zero extra frameReplay calls and defined tick count.
     const runtime = createRuntime();

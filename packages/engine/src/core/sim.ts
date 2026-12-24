@@ -97,6 +97,7 @@ export interface SimulationFrameAdvanceEvent {
   readonly phase: 'before' | 'after';
   readonly simTimestamp: number;
   readonly compression: number;
+  readonly ranTicks?: boolean;
 }
 
 export class Simulation {
@@ -635,6 +636,7 @@ export class Simulation {
     const dt = until === undefined ? wanted : Math.min(wanted, Math.max(0, until - this.time));
     const wasDead = this.dead !== undefined;
     const hadAction = !wasDead && this.actions.job !== undefined;
+    const ticksBefore = this.scheduler.totalTicks;
     const advanced = this.scheduler.advance(dt, c, () => {
       this.halted =
         (!wasDead && this.dead !== undefined) ||
@@ -642,8 +644,14 @@ export class Simulation {
         (hadAction && this.actions.job === undefined);
       return this.halted;
     });
-    if (this.time > before) {
-      this.onFrameAdvance?.({ phase: 'after', simTimestamp: this.time, compression: c });
+    const ranTicks = this.scheduler.totalTicks > ticksBefore;
+    if (this.time > before || ranTicks) {
+      this.onFrameAdvance?.({
+        phase: 'after',
+        simTimestamp: this.time,
+        compression: c,
+        ...(ranTicks ? { ranTicks: true } : {}),
+      });
     }
     this.actions.syncInterruption();
     return advanced;

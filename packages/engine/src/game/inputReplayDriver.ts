@@ -74,7 +74,7 @@ export const nextReplayInputSample = (
   };
 };
 
-type ReplayTickResult = InputReplayFrameResult;
+type ReplayTickResult = InputReplayFrameResult & { readonly progressed: boolean };
 
 export class InputReplayDriver {
   private readonly ports: InputReplayDriverPorts;
@@ -122,10 +122,10 @@ export class InputReplayDriver {
       if (tick.kind === 'unavailable') {
         return { kind: 'unavailable', simSeconds: advancedSeconds };
       }
-      if (tick.kind === 'finished' || tick.simSeconds === 0) {
+      if (tick.kind === 'finished' || !tick.progressed) {
         break;
       }
-      this.tickRemainder -= tick.simSeconds;
+      this.tickRemainder -= tick.simSeconds > 0 ? tick.simSeconds : PLAYER_TICK_SECONDS;
       advancedSeconds += tick.simSeconds;
     }
     return { kind: player.finished ? 'finished' : 'advanced', simSeconds: advancedSeconds };
@@ -151,13 +151,18 @@ export class InputReplayDriver {
     }
     const ticksBefore = simulation.playerTicks();
     if (
-      !this.applySubTickEvents(player.takePreparedColumnChanges(), player.takePreparedAdvanceSteps(), endSimTimestamp)
+      !this.applySubTickEvents(
+        player.takePreparedColumnChanges(),
+        player.takePreparedAdvanceSteps(),
+        endSimTimestamp,
+        ticksBefore,
+      )
     ) {
       return false;
     }
     if (
       simulation.playerTicks() !== ticksBefore ||
-      !this.advanceTo(endSimTimestamp, endCompression) ||
+      !this.advanceTo(endSimTimestamp, endCompression, false) ||
       simulation.playerTicks() !== ticksBefore
     ) {
       this.unavailable = true;
@@ -166,11 +171,15 @@ export class InputReplayDriver {
     return true;
   }
 
-  private advanceTo(targetSimSeconds: number, compression?: number): boolean {
+  private advanceTo(targetSimSeconds: number, compression?: number, allowZeroDuration = false): boolean {
     const { simulation, frameReplay } = this.ports;
     const maxStep = simulation.compression.limits.maxSimPerFrame;
     let remaining = targetSimSeconds - simulation.currentSimSeconds();
     if (remaining <= SUB_TICK_PROGRESS_EPSILON) {
+      if (allowZeroDuration && compression !== undefined && remaining >= -SCHEDULER_TIME_EPSILON) {
+        simulation.compression.c = compression;
+        frameReplay(0);
+      }
       return true;
     }
     if (compression !== undefined) {
@@ -191,28 +200,45 @@ export class InputReplayDriver {
     const { player, terrain, simulation, frameReplay, playerPosition } = this.ports;
     const timeBefore = simulation.currentSimSeconds();
     const tickEnd = simulation.nextPlayerTickEnd();
-    const subTickLimit = Math.max(timeBefore, tickEnd - 2 * SCHEDULER_TIME_EPSILON);
-    if (!this.applySubTickEvents(player.takePreparedColumnChanges(), player.takePreparedAdvanceSteps(), subTickLimit)) {
-      return { kind: 'unavailable', simSeconds: 0 };
+    const ticksBefore = simulation.playerTicks();
+    if (
+      !this.applySubTickEvents(
+        player.takePreparedColumnChanges(),
+        player.takePreparedAdvanceSteps(),
+        tickEnd,
+        ticksBefore,
+      )
+    ) {
+      return { kind: 'unavailable', simSeconds: 0, progressed: false };
+    }
+    if (simulation.playerTicks() !== ticksBefore) {
+      this.unavailable = true;
+      return { kind: 'unavailable', simSeconds: 0, progressed: false };
     }
     const sample: ReplayControlSample | undefined = player.peek();
     if (!sample) {
-      return { kind: 'finished', simSeconds: 0 };
+      return { kind: 'finished', simSeconds: 0, progressed: false };
     }
     const [x, , z] = playerPosition();
     if (sample.worldReady && !terrain.isReady(x, z)) {
-      return { kind: 'unavailable', simSeconds: 0 };
+      return { kind: 'unavailable', simSeconds: 0, progressed: false };
     }
     simulation.compression.c = sample.compression;
     const afterChanges = simulation.currentSimSeconds();
     frameReplay(Math.max(0, tickEnd - afterChanges) / sample.compression);
-    return { kind: 'advanced', simSeconds: simulation.currentSimSeconds() - timeBefore };
+    const simSeconds = simulation.currentSimSeconds() - timeBefore;
+    return { kind: 'advanced', simSeconds, progressed: simSeconds > 0 || simulation.playerTicks() > ticksBefore };
   }
 
-  private applyColumnChange(change: ReplayColumnChange, maxSimSeconds: number): boolean {
-    const { terrain, onColumnLoad, onColumnUnload } = this.ports;
+  private applyColumnChange(change: ReplayColumnChange, maxSimSeconds: number, ticksBefore: number): boolean {
+    const { simulation, terrain, onColumnLoad, onColumnUnload } = this.ports;
     const [, cx, cz, generated, simTimestamp, simCompression] = change;
-    if (simTimestamp !== null && !this.advanceTo(Math.min(simTimestamp, maxSimSeconds), simCompression ?? undefined)) {
+    if (
+      simTimestamp !== null &&
+      (simTimestamp > maxSimSeconds + SCHEDULER_TIME_EPSILON ||
+        !this.advanceTo(simTimestamp, simCompression ?? undefined, false) ||
+        simulation.playerTicks() !== ticksBefore)
+    ) {
       this.unavailable = true;
       return false;
     }
@@ -229,30 +255,63 @@ export class InputReplayDriver {
     return true;
   }
 
+  private applyAdvanceStep(step: ReplayAdvanceStep, maxSimSeconds: number, ticksBefore: number): boolean {
+    if (
+      step[1] > maxSimSeconds + SCHEDULER_TIME_EPSILON ||
+      !this.advanceTo(step[1], step[2], true) ||
+      this.ports.simulation.playerTicks() !== ticksBefore
+    ) {
+      this.unavailable = true;
+      return false;
+    }
+    return true;
+  }
+
   private applySubTickEvents(
     changes: readonly ReplayColumnChange[],
     advanceSteps: readonly ReplayAdvanceStep[],
     maxSimSeconds: number,
+    ticksBefore: number,
   ): boolean {
     let changeIndex = 0;
+    let timedChangeIndex = 0;
     let stepIndex = 0;
     while (changeIndex < changes.length || stepIndex < advanceSteps.length) {
       const change = changes[changeIndex];
       const step = advanceSteps[stepIndex];
-      const runStepFirst = step !== undefined && (change === undefined || (change[4] !== null && step[1] <= change[4]));
-      if (runStepFirst) {
+      if (shouldRunAdvanceStepFirst(step, change, timedChangeIndex)) {
         stepIndex += 1;
-        if (!this.advanceTo(Math.min(step[1], maxSimSeconds), step[2])) {
-          this.unavailable = true;
+        if (!this.applyAdvanceStep(step!, maxSimSeconds, ticksBefore)) {
           return false;
         }
         continue;
       }
       changeIndex += 1;
-      if (!this.applyColumnChange(change!, maxSimSeconds)) {
+      if (!this.applyColumnChange(change!, maxSimSeconds, ticksBefore)) {
         return false;
+      }
+      if (change![4] !== null) {
+        timedChangeIndex += 1;
       }
     }
     return true;
   }
 }
+
+const shouldRunAdvanceStepFirst = (
+  step: ReplayAdvanceStep | undefined,
+  change: ReplayColumnChange | undefined,
+  timedChangeIndex: number,
+): boolean => {
+  if (step === undefined) {
+    return false;
+  }
+  if (change === undefined) {
+    return true;
+  }
+  const [, , , , changeTime] = change;
+  if (changeTime === null) {
+    return false;
+  }
+  return step[1] < changeTime || (step[1] === changeTime && step[3] <= timedChangeIndex);
+};
