@@ -275,6 +275,7 @@ import type {
 } from './debugInterface.ts';
 import { debugTargetRay } from './debugTargetRay.ts';
 import { drawnFirearm } from './drawnFirearm.ts';
+import { createDriver, type Driver } from './driver.ts';
 import { isDriverCommandFor } from './driverConsumer.ts';
 import type { Engine } from './engine.ts';
 import { FrameObserver } from './frameObserver.ts';
@@ -1039,11 +1040,14 @@ const startPlayWith = (
   let debugTools: DebugRuntime | undefined;
   const framePhases = new FramePhases(() => realNow());
   const spectator = new SpectatorCamera();
+  /** The player's own drive; made once the session and the view are. */
+  let driver: Driver | undefined;
   /**
    * Whether the camera has left the player's eyes: the avatar stands whole where it was left, and every input that
    * would act for it, through the session's controls or straight from the page, is silenced.
    */
-  const cameraDetached = (): boolean => spectator.enabled || debugTools?.detachedView !== undefined;
+  const cameraDetached = (): boolean =>
+    spectator.enabled || debugTools?.detachedView !== undefined || driver?.detachedView !== undefined;
   let replayPlayer: InputReplayPlayer | undefined;
   const shouldCancelForViewerFocus = (reason: InputCancellationReason): boolean =>
     shouldCancelInputForViewerFocus(reason, replayPlayer !== undefined);
@@ -1114,8 +1118,7 @@ const startPlayWith = (
     });
   /**
    * A vehicle part's held actions besides its tap's: a fuel tank pours with a vessel in hand, and a seat that
-   * admits offers getting in. Only the debug drive spike drives a seated player or gets them out until #2402, so a page
-   * without it offers no seat.
+   * admits offers getting in, where the run lets the player drive or a debug tool can get them out again.
    */
   const vehicleMenuEntries = (
     target: Extract<InteractionTarget, { kind: 'vehicle' }>,
@@ -1123,7 +1126,9 @@ const startPlayWith = (
   ): RadialAction[] => {
     const { vehicleId, fittingId, slot } = target;
     return vehicleHeldEntries(
-      debugTools && slot === undefined ? session.seat.admission(vehicleId, fittingId).kind : undefined,
+      (drivingOpen() || debugTools) && slot === undefined
+        ? session.seat.admission(vehicleId, fittingId).kind
+        : undefined,
       screenText.vehicle.getIn,
       actionMenuTuning.directions.vehicle,
       pours.entries,
@@ -1208,7 +1213,14 @@ const startPlayWith = (
   let audio: GameAudio;
   let vehicleVoiceFeeds: readonly VehicleVoiceFeed[] = [];
   /** Nothing of a vehicle sounds while the game is paused, so an engine does not idle under the menu. */
-  const heardVehicleVoices = (): readonly VehicleVoiceFeed[] => (sim.paused ? [] : vehicleVoiceFeeds);
+  const heardVehicleVoices = (): readonly VehicleVoiceFeed[] => {
+    if (sim.paused) {
+      return [];
+    }
+    // A car the debug tools drive is theirs to sound.
+    const theirs = new Set(vehicleVoiceFeeds.map(({ key }) => key));
+    return [...vehicleVoiceFeeds, ...(driver?.voices.filter(({ key }) => !theirs.has(key)) ?? [])];
+  };
   const playSessionSound = (sound: Readonly<SoundEmission>): void =>
     audio.play(sound, sound.position.map((v) => v * s) as Vec3);
 
@@ -1257,7 +1269,8 @@ const startPlayWith = (
       beginSearch: (entity) => playtestObserver?.beginSearch(entity, nameOf(entity)),
       weaponInspected: (item) => guide?.weapons.inspected(item, registry),
       throwVisual: (launch, owner) => itemThrows.spawn(launch, owner),
-      spectatorAllows: (action) => spectator.allowsCommand(action) || isDriverCommandFor(debugTools, action),
+      spectatorAllows: (action) =>
+        spectator.allowsCommand(action) || isDriverCommandFor(debugTools, action) || isDriverCommandFor(driver, action),
       screenInputCommand: (command) => screen.onInputCommand(command),
       locomotionPressed: (action) => resetOrbitOnLocomotion(action, thirdPersonOrbit),
       modal: {
@@ -1376,6 +1389,9 @@ const startPlayWith = (
       cancelHeld: () => cancelHeldInput(),
     },
   });
+  const startDef = requireStart(config.content, config.startId, config.debug);
+  /** Driving is closed to players but for a start or a debug tool that opens it; see `StartSchema`, `driving`. */
+  const drivingOpen = (): boolean => startDef.driving === true || debugTools?.opensDriving === true;
   const session = createSession({
     registry,
     vehicleMotion: options.vehiclePhysics(engine),
@@ -1385,7 +1401,7 @@ const startPlayWith = (
       ? {}
       : {
           startState: {
-            def: requireStart(config.content, config.startId, config.debug),
+            def: startDef,
             ...sessionChildSource(engine.site),
             debugStartKit: config.debug,
             loseSupport: (cell: Vec3) => engine.simulationWorld.support.lost(registry, cell, s),
@@ -1420,9 +1436,8 @@ const startPlayWith = (
     ...(options.restore ? { restore: options.restore } : {}),
     ready: (x, z) => engine.simulationWorld.ready(x, z),
     actorReady: (x, z) => engine.simulationWorld.ready(x, z),
-    // The game samples no driving keys until the player has them; a debug drive hands its own over.
     controls: Object.assign(debugGunPose.guard(silenceAvatar(spectator.guard(router.controls), cameraDetached)), {
-      drive: () => debugTools?.driveKeys,
+      drive: () => driver?.driveKeys,
     }),
     // The session works in blocks; playback is in metres.
     audio: {
@@ -1682,6 +1697,9 @@ const startPlayWith = (
     // A debug tool's camera takes the mouse as its own look, leaving the avatar's untouched.
     if (debugTools?.detachedView) {
       debugTools.lookDetached(movementX, movementY);
+      return true;
+    }
+    if (driver?.look(movementX, movementY)) {
       return true;
     }
     return thirdPersonOrbit.rotate(
@@ -2123,6 +2141,28 @@ const startPlayWith = (
       cancelBackquoteGesture(backquoteGesture);
     },
   };
+  driver = createDriver({
+    open: drivingOpen,
+    yielded: () => debugTools?.carContext !== undefined,
+    registry,
+    blockSize: s,
+    vehicles: inventory.vehicles,
+    seat: session.seat,
+    drive: session.drive,
+    nowSimSeconds: () => sim.time,
+    // Ground not published is heard as none.
+    blockAt: (x, y, z) => {
+      const block = engine.simulationWorld.getBlock(x, y, z);
+      return block === NOT_LOADED ? 0 : block;
+    },
+    meshes: view.vehicles,
+    keyHeld: (action) => keyboardInput.held(action),
+    admitted: () => router.keyAdmitted(),
+    command: (payload) => router.dispatchScreenCommand(payload),
+    notice: showNotice,
+    lookSensitivityRadiansPerPixel: playerTuning(registry).aim.lookSensitivityRadiansPerPixel,
+    viewRadiusChunks: () => config.radiusChunks,
+  });
   debugTools = debugModule?.attachDebugTools({
     engine,
     keyboard: keyboardInput,
@@ -2156,6 +2196,7 @@ const startPlayWith = (
     actorRenderer: actorMeshes,
     seat: session.seat,
     drive: session.drive,
+    drivingOpen,
     vehicleMeshes: view.vehicles,
     vehicleAudio: {
       feed: (feeds) => {
@@ -2535,7 +2576,7 @@ const startPlayWith = (
     if (compression.interruption !== undefined) {
       return 'interrupted';
     }
-    const carContext = debugTools?.carContext;
+    const carContext = debugTools?.carContext ?? driver?.carContext;
     if (carContext) {
       return carContext;
     }
@@ -2600,16 +2641,21 @@ const startPlayWith = (
     }
   };
   const handleDebugRelease = (action: string): boolean => {
-    if (!isDriverCommandFor(debugTools, action)) {
+    const consumer = isDriverCommandFor(driver, action) ? driver : debugTools;
+    if (!isDriverCommandFor(consumer, action)) {
       return false;
     }
-    const handled = debugTools?.handleRelease(action) === true;
+    const handled = consumer?.handleRelease(action) === true;
     // A release can end the exit hold, which hands the avatar back and changes the input context.
     syncMenuState();
     return handled;
   };
-  const handleDebugCommand = (action: string, at: number): boolean =>
-    dispatchDebugCommand(action, at, {
+  const handleDebugCommand = (action: string, at: number): boolean => {
+    if (driver?.handleAction(action)) {
+      syncMenuState();
+      return true;
+    }
+    return dispatchDebugCommand(action, at, {
       backquoteGesture,
       debugTools,
       facingYaw: input.controls.yaw,
@@ -2617,6 +2663,7 @@ const startPlayWith = (
       toggleReviewMap,
       syncMenuState,
     });
+  };
   const handleHintCommand = (action: string, phase: InputCommand['phase'], at: number): boolean =>
     routeBackquoteInput(backquoteGesture, action, {
       phase,
@@ -3668,7 +3715,11 @@ const startPlayWith = (
     const held =
       pourHint({ ...sources, pours: session.pours }, target, piece) ??
       cableHint({ ...sources, cables: session.cables }, target, piece);
-    return held ?? powerControlHint(target) ?? furnitureInteractionHint(target.entity, target.part);
+    const hint = held ?? powerControlHint(target) ?? furnitureInteractionHint(target.entity, target.part);
+    // The energiser says it too: another one can keep the run live while this one is off.
+    return entities.defOf(target.entity).fence
+      ? html`${hint} · ${screenText.fence[session.fenceLive(target.entity) ? 'live' : 'dead']}`
+      : hint;
   };
   const interactionHintFor = (
     target: InteractionTarget | undefined,
@@ -3711,6 +3762,20 @@ const startPlayWith = (
       default:
         return blockHint();
     }
+  };
+  /** The prompt under the crosshair: at the wheel no use key reaches what is aimed at, so the driving keys' stands. */
+  const shownHint = (...aimed: Parameters<typeof interactionHintFor>): HintText | undefined => {
+    if (driver?.carContext !== 'driving') {
+      return interactionHintFor(...aimed);
+    }
+    const stands = driver.prompt;
+    return (
+      stands &&
+      fillHint(screenText.vehicle[stands], {
+        starter: keyCap(inputBindings, 'drive.starter'),
+        leave: keyCap(inputBindings, 'drive.leave'),
+      })
+    );
   };
   /** The things aimed at that may hold a menu open; a carried piece leaves only a body's. */
   type TargetMenu = 'furniture' | 'plug' | 'body' | 'vehicle' | 'item';
@@ -3756,7 +3821,7 @@ const startPlayWith = (
     const { target, carry, pick } = seen;
     syncTargetMenus(target, pick === undefined, carry !== undefined);
     syncHeldActionMenu(sim.paused);
-    const interactionHint = interactionHintFor(target, carry, pick);
+    const interactionHint = shownHint(target, carry, pick);
     drawActionMenu(visible.interaction && input.locked && !debugTools?.buildOn);
     return playPromptText(
       {
@@ -3794,11 +3859,11 @@ const startPlayWith = (
     }
   };
 
-  /** A debug tool's camera over the spectator's, as the tool takes the view wherever the spectator was. */
+  /** A debug tool's camera or the driver's over the spectator's, as it takes the view wherever the spectator was. */
   const detachedViewOf = (): DetachedView | undefined => {
-    const debugView = debugTools?.detachedView;
-    if (debugView) {
-      return debugView;
+    const taken = debugTools?.detachedView ?? driver?.detachedView;
+    if (taken) {
+      return taken;
     }
     return spectator.body
       ? { position: [...spectator.body.pos], yaw: input.controls.yaw, pitch: input.controls.pitch }
@@ -3827,7 +3892,7 @@ const startPlayWith = (
       soleLiftMetres: session.playerSoleLiftMetres,
       lean: session.lean,
       lie: avatarLie(),
-      seat: debugTools?.avatarSeat,
+      seat: debugTools?.avatarSeat ?? driver?.avatarSeat,
       ads: adsViewPose(),
       adsAim: adsAimShown,
       eye: eye(),
@@ -4279,7 +4344,8 @@ const startPlayWith = (
   const affordanceForFrame = (visible: Readonly<HudOptionsState>) =>
     interactionAffordance(
       interactionTargetAt,
-      visible.interaction || visible.interactionOutline,
+      // No use key reaches from the wheel, so nothing is aimed at there.
+      (visible.interaction || visible.interactionOutline) && driver?.carContext !== 'driving',
       input.locked,
       Boolean(debugTools?.buildOn),
     );
@@ -4437,7 +4503,8 @@ const startPlayWith = (
     observePlaytestFrame(elapsedReal, now);
     debugTools?.advanceRagdollSweep(dt);
     debugTools?.afterSimulationStep();
-    // The tools may have taken the avatar's seat or let go of it, which changes the input context.
+    driver?.advance();
+    // The tools and the driver may have taken the avatar's seat or let go of it, which changes the input context.
     keyboardInput.sync();
     const syncStart = framePhases.begin();
     const { sky } = view.syncWorld({

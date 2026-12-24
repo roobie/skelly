@@ -18,6 +18,7 @@ local child(id, template, at, rotation, style=null) =
       child('works', 'estate_metalworks', [46, 9], 270),
       child('scrap', 'industry_scrap_yard_build', [43, 46], 0, 'work_site_sheet'),
       child('fuel', 'industry_fuel_depot_build', [5, 42], 90, 'work_site_block'),
+      child('fencing', 'estate_fence_stock', [45, 28], 0) + { part: 'feature' },
     ] + perimeter.ring('', perimeter.chainLink, [0, 0], self.size, [
       // The main gate first, so a start stands there, and the service gate beside the works.
       perimeter.gateAt('main_gate', 's', 3),
