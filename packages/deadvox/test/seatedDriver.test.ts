@@ -4,7 +4,7 @@ import { boxSource, convexPiece } from '@skelly/engine/internal/core/convexQuery
 import { bodyOverlapsBlock, bodyOverlapsVehicles } from '@skelly/engine/internal/core/physics.ts';
 import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
 import { boundsOf } from '@skelly/engine/internal/core/vehiclePose.ts';
-import { vehiclePartHullsAt, vehiclePartSwing } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import { livePartBoxes, vehiclePartHullsAt, vehiclePartSwing } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { PlayerSeat } from '@skelly/engine/internal/game/playerSeat.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
@@ -30,6 +30,7 @@ import {
 } from '@skelly/engine/world';
 import { vehicleHeldEntries, vehiclePartHintLine } from '@skelly/presentation/internal/ui/vehicleActions.ts';
 import { contentLookup } from '@skelly/presentation/ui';
+import { seatedAim } from '@skelly/presentation/vehicles';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { createPlayerBody, physicsFor, type StanceToggle } from './playerFixture.ts';
@@ -826,15 +827,13 @@ describe('a driver who takes the wheel and drives off', () => {
     return registry.items.get(type)!.vehicle!.opening !== undefined;
   });
 
-  it('names getting in for the hold on a seat that slides exactly when the hold offers it', () => {
+  it('names getting in for the hold on a refused seat that slides too, so that the hold says why and opens nothing', () => {
     const { f, seat, door } = outsideDoor(slidingSeatBlueprints);
     const { screenText, actionMenu } = claimed(registry.ui, 'interface')!;
+    const heldFor = (admission: Parameters<typeof vehicleHeldEntries>[0]) =>
+      vehicleHeldEntries(admission, screenText.vehicle.getIn, actionMenu.directions.vehicle);
     const hinted = () => {
-      const held = vehicleHeldEntries(
-        f.session.seat.admission(f.id, seat).kind,
-        screenText.vehicle.getIn,
-        actionMenu.directions.vehicle,
-      );
+      const held = heldFor(f.session.seat.admission(f.id, seat).kind);
       const { line } = vehiclePartHintLine({
         stowed: false,
         verbs: { open: 'Forward', close: 'Back' },
@@ -844,7 +843,11 @@ describe('a driver who takes the wheel and drives off', () => {
       return { line, held: held.length > 0 };
     };
 
-    expect(hinted(), 'refused, the door shut').toEqual({ line: 'operate', held: false });
+    expect(hinted(), 'refused, the door shut').toEqual({ line: 'operateSeat', held: true });
+    expect(f.session.seat.enter(f.id, seat)).toBeDefined();
+    expect(f.session.seat.occupied).toBeUndefined();
+    expect(f.session.queue.jobs, 'no door is set swinging').toHaveLength(0);
+    expect(heldFor('noWayIn'), 'a seat nothing is authored into').toHaveLength(0);
     setDoor(f, door, true);
     expect(hinted(), 'admitted').toEqual({ line: 'operateSeat', held: true });
   });
@@ -1537,6 +1540,31 @@ describe('a seated player who changes seats, in a parked build or a moving one',
     expect(f.session.seat.leave()).toBe('left');
   });
 
+  it.each([
+    {
+      state: 'passed out',
+      fell: (f: ReturnType<typeof fixture>) => {
+        f.session.sim.body.impact(30, 'torso', { kind: 'blunt' });
+        f.session.sim.body.impact(30, 'torso', { kind: 'blunt' });
+        return f.session.sim.body.actionRefusal;
+      },
+    },
+    {
+      state: 'dead',
+      fell: (f: ReturnType<typeof fixture>) => {
+        f.session.sim.hurt(10_000, 'fixture', true);
+        return f.session.sim.dead?.cause;
+      },
+    },
+  ])('moves nobody who is $state, whatever asks', ({ fell }) => {
+    const { f, wheel, beside } = atWheel();
+    const reason = fell(f);
+    expect(reason).toBeDefined();
+
+    expect(f.session.seat.move(f.id, wheel, beside)).toBe(reason);
+    expect(f.session.seat.occupied?.fittingId).toBe(wheel);
+  });
+
   it('lets a passenger back to the wheel of a moving build, and keeps them in it either way', () => {
     const { f, wheel, beside } = atWheel();
     expect(f.session.seat.move(f.id, wheel, beside)).toBeUndefined();
@@ -1546,5 +1574,97 @@ describe('a seated player who changes seats, in a parked build or a moving one',
     expect(f.session.seat.move(f.id, beside, wheel)).toBeUndefined();
 
     expect(f.session.seat.leave()).toBe('stillMoving');
+  });
+});
+
+describe('a seat aimed at from another seat', () => {
+  /** Seats no further than this fore or aft of the driver's share the front of its cab. */
+  const sameRowMetres = 0.4;
+  /** Fractions across a part's box that are aimed at, so a part partly covering a seat does not hide it whole. */
+  const fractions = [0.2, 0.5, 0.8];
+
+  /** The build with its player at the wheel, and what each of its seats shows from there. */
+  const fromWheel = (blueprint: string) => {
+    const f = fixture(undefined, blueprint);
+    f.session.seat.sit(f.id);
+    f.run();
+    const vehicle = f.session.inventory.vehicles.get(f.id)!;
+    const boxes = livePartBoxes(registry, vehicle, new Map());
+    const wheel = f.session.seat.occupied!.fittingId;
+    const { hips } = f.session.seat.place!;
+    const { eye, direction: forward } = seatedAim(hips, { yaw: 0, pitch: 0 });
+    const seats = f.session.seat.seatOf;
+    /** The points of the parts that stand for `seat`, seat and backrest alike. */
+    const points = (seat: string): Vec3[] =>
+      vehicle.fittings
+        .filter(({ id }) => seats(f.id, id) === seat)
+        .flatMap(({ id }) => boxes.get(id)?.boxes ?? [])
+        .flatMap(({ min, max }) =>
+          fractions.flatMap((x) =>
+            fractions.flatMap((y) =>
+              fractions.map(
+                (z) =>
+                  [x, y, z].map((share, axis) => min[axis]! + (max[axis]! - min[axis]!) * share) as unknown as Vec3,
+              ),
+            ),
+          ),
+        );
+    /** How far ahead of the wheel's seat `seat` is. */
+    const ahead = (seat: string): number => {
+      const [point] = points(seat);
+      return point ? forward.reduce((sum, part, axis) => sum + part * (point[axis]! - eye[axis]!), 0) : Number.NaN;
+    };
+    const others = [...new Set(vehicle.fittings.flatMap(({ id }) => seats(f.id, id) ?? []))].filter(
+      (seat) => seat !== wheel,
+    );
+    const front = others.filter((seat) => Math.abs(ahead(seat) - ahead(wheel)) <= sameRowMetres);
+    /** A look from the wheel that picks `seat`, if any does. */
+    const lookAt = (seat: string) =>
+      points(seat)
+        .map((point) => {
+          const to = point.map((value, axis) => value - eye[axis]!);
+          const length = Math.hypot(...to);
+          return f.session.seat.aimed({ eye, direction: to.map((value) => value / length) as unknown as Vec3 });
+        })
+        .find((target) => target?.kind === 'vehicle' && target.fittingId === seat);
+    return { f, wheel, front, lookAt, points };
+  };
+
+  const builds = shippedBlueprints.filter((blueprint) => {
+    const probe = probeInventory();
+    const id = probe.registerVehicle({ blueprint, placementKey: 'seated.probe', origin: ORIGIN, facing: 'n' });
+    return driverSeatOf(registry, probe.vehicles.get(id)!) !== undefined;
+  });
+
+  it('is aimed at and moved to from the wheel of every shipped build with another seat beside it', () => {
+    const withFront = builds
+      .map((blueprint) => ({ blueprint, ...fromWheel(blueprint) }))
+      .filter(({ front }) => front.length > 0);
+    expect(withFront.length, 'builds with seats beside the wheel').toBeGreaterThan(0);
+
+    const stuck = withFront.filter(({ f, wheel, front, lookAt }) => {
+      const seat = front.find((other) => lookAt(other) !== undefined);
+      return seat === undefined || f.session.seat.move(f.id, wheel, seat) !== undefined;
+    });
+
+    expect(stuck.map(({ blueprint }) => blueprint)).toEqual([]);
+  });
+
+  it('counts a backrest as its seat, and never the seat looked from', () => {
+    const found = builds.flatMap((blueprint) => {
+      const at = fromWheel(blueprint);
+      const vehicle = at.f.session.inventory.vehicles.get(at.f.id)!;
+      const backrest = vehicle.fittings.find(({ id }) => {
+        const seat = at.f.session.seat.seatOf(at.f.id, id);
+        return seat !== undefined && seat !== id && at.front.includes(seat);
+      });
+      return backrest ? [{ ...at, seat: at.f.session.seat.seatOf(at.f.id, backrest.id)! }] : [];
+    })[0]!;
+    expect(found, 'a build with a backrest beside the wheel').toBeDefined();
+    const { f, wheel, seat, lookAt, points } = found;
+
+    expect(lookAt(seat)).toMatchObject({ vehicleId: f.id, fittingId: seat });
+    expect(points(wheel).length).toBeGreaterThan(0);
+    expect(lookAt(wheel), 'its own seat and backrest').toBeUndefined();
   });
 });

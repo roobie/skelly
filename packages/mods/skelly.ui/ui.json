@@ -1122,6 +1122,7 @@
           "engineOff": "{starter} (hold): start the engine · {leave} (hold): get out",
           "engineRunning": "{leave}: door · {leave} (hold): get out",
           "getIn": "Get in",
+          "moveSeat": "{key} (hold): move to the {part}",
           "noPart": "No part in reach fits",
           "operate": "{key}: {action} the {part} ({vehicle}) · {key} (hold): work on it",
           "operateSeat": "{key}: {action} the {part} ({vehicle}) · {key} (hold): get in",

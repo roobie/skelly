@@ -758,8 +758,6 @@ describe('what a drawing reads of a car', () => {
       blockAt: () => SOLID,
       meshes: { carry: () => undefined },
       keyHeld: () => false,
-      command: () => undefined,
-      notice: () => undefined,
       lookSensitivityRadiansPerPixel: 0.002,
       viewRadiusChunks: () => 2,
       admitted: () => true,
@@ -795,35 +793,85 @@ describe('what a drawing reads of a car', () => {
     f.seat();
     const pressed: string[] = [];
     const released: string[] = [];
-    const commands: string[] = [];
-    let admitted = true;
     const driver = driverOf(f, {
-      admitted: () => admitted,
+      admitted: () => false,
       drive: {
         ...f.session.drive,
         press: (action) => pressed.push(action) > 0,
         release: (action) => released.push(action) > 0,
       },
-      command: ({ kind }) => {
-        commands.push(kind);
-      },
     });
-    driver.handleAction('drive.leave');
-    driver.handleRelease('drive.leave');
-    expect(commands).toEqual(['vehicle.seat-door']);
-
-    // A tap begun before the keys were refused.
-    driver.handleAction('drive.leave');
-    admitted = false;
-    driver.handleRelease('drive.leave');
-    driver.handleAction('drive.leave');
-    driver.handleRelease('drive.leave');
     expect(driver.handleAction('drive.handbrake')).toBe(true);
     driver.handleRelease('drive.throttle');
 
-    expect(commands).toEqual(['vehicle.seat-door']);
     expect(pressed).toEqual([]);
     expect(released).toContain('drive.throttle');
+  });
+
+  /** A seat of the fixture's build in reach of its wheel, with the player seated at the wheel. */
+  const besideWheel = (f: ReturnType<typeof fixture>) => {
+    const wheel = f.session.seat.occupied!.fittingId;
+    const beside = f.inventory.vehicles
+      .get(f.id)!
+      .fittings.find(
+        ({ id, item }) =>
+          id !== wheel &&
+          registry.items.get(item.type)?.vehicle?.capabilities.includes('seat') &&
+          f.inventory.canReachVehicle(f.id, id),
+      )!.id;
+    return { wheel, beside };
+  };
+
+  it('gives a passenger their view, and leaves their look free at a speed that draws a driver’s back', () => {
+    const f = fixture({ blueprint: SEAT_BUILDS.twoASide });
+    f.seat();
+    const { wheel, beside } = besideWheel(f);
+    const driver = driverOf(f, {
+      // The car as read, at speed.
+      drive: {
+        ...f.session.drive,
+        view: (id) => {
+          const read = f.session.drive.view(id);
+          return read && { ...read, velocity: { x: 0, y: 0, z: -8 } };
+        },
+      },
+    });
+    /** How far a look turned behind the seat has been drawn round after a while at speed. */
+    const drawnBack = (): number => {
+      driver.advance();
+      driver.look(-1500, 0);
+      f.run(STEP * 2);
+      driver.advance();
+      const turned = driver.detachedView!.yaw;
+      f.run(1);
+      driver.advance();
+      return Math.abs(driver.detachedView!.yaw - turned);
+    };
+
+    expect(drawnBack(), 'at the wheel').toBeGreaterThan(0.1);
+    expect(f.session.seat.move(f.id, wheel, beside)).toBeUndefined();
+    expect(drawnBack(), 'beside it').toBeCloseTo(0);
+    expect(driver.seatAim).toBeDefined();
+  });
+
+  it('forgets a change of range not yet acted on when the driver moves over', () => {
+    /** Whether the range key still wakes the car, as a driver's asking does, with a move over and back where `over`. */
+    const asked = (over: boolean): boolean => {
+      const f = fixture({ blueprint: SEAT_BUILDS.twoASide });
+      f.seat();
+      const { wheel, beside } = besideWheel(f);
+      driverOf(f).handleAction('drive.range');
+      if (over) {
+        expect(f.session.seat.move(f.id, wheel, beside)).toBeUndefined();
+        f.run(STEP * 2);
+        expect(f.session.seat.move(f.id, beside, wheel)).toBeUndefined();
+      }
+      f.run(0.5);
+      return f.activations.length > 0;
+    };
+
+    expect(asked(false), 'still at the wheel').toBe(true);
+    expect(asked(true), 'over and back').toBe(false);
   });
 });
 

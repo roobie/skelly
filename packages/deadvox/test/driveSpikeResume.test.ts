@@ -359,6 +359,29 @@ describe('a car the player sits in but does not drive', () => {
     expect(strayOf(drawn()!, IDENTITY_POSE)).toBeLessThan(UNMOVED);
   });
 
+  it('drops the lap being recorded when the driver moves over', async () => {
+    const fixture = driven();
+    const { id, spike, run, getIn } = fixture;
+    await getIn(id);
+    spike.toggleRecording();
+    // The lap starts with the car set down a little above the ground, and nobody moves over until it rests.
+    await run(REST_FRAMES * 2);
+    /** The first word of the lap's state, which says whether one is being recorded. */
+    const lapWord = (): string => {
+      const [word = ''] = spike.lapState.split(' ');
+      return word;
+    };
+    const recording = lapWord();
+
+    changeSeat(fixture);
+    await run(2);
+
+    expect(lapWord()).not.toBe(recording);
+    changeSeat(fixture);
+    await run(2);
+    expect(lapWord(), 'and does not take it up again').not.toBe(recording);
+  });
+
   it('stands parked with its engine left running while the driver sits beside the wheel', async () => {
     const fixture = driven();
     const { runtime, id, run, held, drawn, getIn } = fixture;

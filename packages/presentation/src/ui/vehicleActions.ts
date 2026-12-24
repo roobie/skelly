@@ -39,12 +39,13 @@ export const tankDrawMenu = (draws: () => readonly TankDraw[], ring: RefusableRi
 };
 export type TankDrawMenu = ReturnType<typeof tankDrawMenu>;
 
-/** A seat's held action besides opening the Work on screen: getting into one that admits. */
+/** A seat's held action instead of opening the Work on screen: getting into one with a way in, refused or not. */
 export const vehicleHeldEntries = (
   admission: SeatAdmission['kind'] | undefined,
   label: string,
   directions: Parameters<typeof radialEntries>[1],
-): RadialAction[] => radialEntries(admission === 'admitted' ? [{ id: 'get_in', label }] : [], directions);
+): RadialAction[] =>
+  radialEntries(admission === undefined || admission === 'noWayIn' ? [] : [{ id: 'get_in', label }], directions);
 
 interface VehiclePartPresses {
   /** The presses are on stowed kit, whose own uses are none of the part's. */

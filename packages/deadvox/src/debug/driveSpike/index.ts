@@ -1,7 +1,7 @@
-import { createExitKey, DRIVE_KEYS, DriveControls, type DriveKeys, EXIT_ACTION } from '@skelly/engine/input';
+import { DRIVE_KEYS, DriveControls, type DriveKeys } from '@skelly/engine/input';
 import { atan2Of } from '@skelly/engine/math';
 import { getBuildRevision } from '@skelly/engine/packs';
-import { seatRefusalText } from '@skelly/engine/session';
+import type { SeatAim } from '@skelly/engine/session';
 import { playerTuning, worldGravity } from '@skelly/engine/sim';
 import { vehicleVoiceParams } from '@skelly/engine/sound';
 import { countText, decimalText, hundredthsText, percentText } from '@skelly/engine/text';
@@ -28,6 +28,7 @@ import {
   PoseTrail,
   placementOf,
   readDrawnCar,
+  seatedAim,
   seatedEyeOf,
   seatedFigureAt,
   vehicleSoundStateOf,
@@ -135,6 +136,8 @@ export interface DriveSpike {
   readonly driving: boolean;
   /** The input context of the seat the player has in the taken car, whose keys belong to the spike; undefined otherwise. */
   readonly carContext: CarContext | undefined;
+  /** What the player aims along from their seat of the taken car, in its first-person view only. */
+  readonly seatAim: SeatAim | undefined;
   /** Handles a key of the car's contexts; false for any other action. */
   handleAction: (action: string) => boolean;
   /** Handles the release of a driving key that acts on its release; false for any other action. */
@@ -527,34 +530,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     controls.reset();
     view = undefined;
     seat = undefined;
-    // The exit key's release reaches the game on foot, not the spike, so its press is dropped here.
-    exitKey.cancel();
   };
-
-  /**
-   * Gets the player out beside the car, which stays held where it stopped; refused while the car moves, while the door
-   * by the seat is shut and where there is no room to.
-   */
-  const leave = (): void => {
-    const outcome = hooks.seat.leave();
-    if (outcome === 'left') {
-      letGo();
-    } else {
-      hooks.showNotice(typeof outcome === 'string' ? seatRefusalText(registry, outcome) : outcome.refusal);
-    }
-  };
-
-  /** Opens or shuts the door by the occupied seat, as a tap on it from outside does. */
-  const door = (): void => {
-    const outcome = hooks.seat.door();
-    if (outcome === 'noDoor') {
-      hooks.showNotice('This seat has no door');
-    } else if (outcome !== 'operating') {
-      hooks.showNotice(outcome.refusal);
-    }
-  };
-
-  const exitKey = createExitKey({ held: () => hooks.keyboard.held(EXIT_ACTION), door, leave });
 
   /**
    * Takes up a seat the player got into on foot or a load restored, in a build the spike does not hold: the player stays
@@ -623,11 +599,9 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
 
   const route = createDriverRoute({
     controls,
-    exitKey,
     replaying: () => recorder.kind === 'replaying',
     reset,
     cycleCamera,
-    now: () => performance.now(),
   });
 
   /**
@@ -667,7 +641,9 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       return;
     }
     seat = seatedFigureAt(at.hips, drawn);
-    const { position, yaw, pitch, roll, ownEyes } = camera.view(drawn, seatedEyeOf(at.hips), simSeconds, pose.speed);
+    // A passenger has no road to watch, so their look is not drawn back to it at speed, as in the game's own seats.
+    const lookSpeed = driving() ? pose.speed : 0;
+    const { position, yaw, pitch, roll, ownEyes } = camera.view(drawn, seatedEyeOf(at.hips), simSeconds, lookSpeed);
     const shape = lookAheadFor(pose, simSeconds);
     view = {
       position: [position.x / blockSize, position.y / blockSize, position.z / blockSize],
@@ -744,7 +720,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       if (!showPart(car, seatedEyeOf(hooks.seat.place!.hips), viewName) && mode) {
         camera.show(mode);
       }
-      const exit = label(EXIT_ACTION);
+      const exit = label('world.interact');
       hooks.showNotice(`Driving ${car.name}; ${exit} opens the door, hold ${exit} to get out`);
     },
     cycleModel() {
@@ -834,6 +810,10 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     get carContext() {
       return carContext();
     },
+    get seatAim() {
+      const at = seated() && view?.ownEyes ? hooks.seat.place : undefined;
+      return at && seatedAim(at.hips, camera.look);
+    },
     handleAction: route.press,
     handleRelease: route.release,
     toggleWireframe() {
@@ -851,7 +831,6 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       }
     },
     advance() {
-      exitKey.update(performance.now());
       followSeat();
       if (!world) {
         return;

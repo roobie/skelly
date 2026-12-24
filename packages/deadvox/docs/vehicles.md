@@ -444,7 +444,13 @@ the build, or a long build would seat a player standing at its far end. It needs
 opening leaves by, or a body at the far window would be seated through the car.
 
 A seated player moves to another seat of the build that is empty and in reach, way in or not, since no opening is passed
-(`packages/engine/src/game/playerSeat.ts`, `PlayerSeat.move`).
+(`packages/engine/src/game/playerSeat.ts`, `PlayerSeat.move`). They pick it by looking at it from the seated eyes
+(`packages/engine/src/core/seatAim.ts`, `pickSeat`). The player's own seat and backrest are skipped and another seat's
+backrest counts as that seat, so the whole of what reads as a seat answers. Any other part in front hides it, except a
+part whose box holds the eyes: boxes are coarse, and a hatch or roof around the head would otherwise hide every seat.
+The dead or unconscious do not move, and the engine refuses it itself so that a replay does too. A passenger's look
+keeps its full turn at speed, unlike a driver's, because they have no road to watch and must be able to turn to the
+driver's seat to reach the brake (`packages/presentation/src/presentation/driver.ts`, `createDriver`).
 
 While the build is moving, nobody gets out and the driver does not leave the wheel; a passenger still changes seats,
 so one in reach of the driver's seat can get back to the brake (`packages/engine/src/game/playerSeat.ts`,

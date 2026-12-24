@@ -75,6 +75,7 @@ import {
   inputReplayStoppedStatus,
   observeRealFrame,
   requireStart,
+  type SeatAim,
 } from '@skelly/engine/session';
 import {
   ActionMenu,
@@ -1118,22 +1119,24 @@ const startPlayWith = (
     );
   /**
    * A vehicle part's held actions besides its tap's: a filler cap draws from its tank with a vessel in hand, and a seat
-   * that admits offers getting in, where the run lets the player drive or a debug tool can get them out again.
+   * with a way in, or its backrest, offers getting in, where the run lets the player drive or a debug tool can get them
+   * out again. A refused seat offers it too, so that the hold says why.
    */
   const vehicleMenuEntries = (
     target: Extract<InteractionTarget, { kind: 'vehicle' }>,
     draws: TankDrawMenu = aimedTankDraws(target),
   ): RadialAction[] => {
     const { vehicleId, fittingId, slot, filler } = target;
-    return filler
-      ? draws.entries
-      : vehicleHeldEntries(
-          (drivingOpen() || debugTools) && slot === undefined
-            ? session.seat.admission(vehicleId, fittingId).kind
-            : undefined,
-          screenText.vehicle.getIn,
-          actionMenuTuning.directions.vehicle,
-        );
+    if (filler) {
+      return draws.entries;
+    }
+    const seatId =
+      (drivingOpen() || debugTools) && slot === undefined ? session.seat.seatOf(vehicleId, fittingId) : undefined;
+    return vehicleHeldEntries(
+      seatId === undefined ? undefined : session.seat.admission(vehicleId, seatId).kind,
+      screenText.vehicle.getIn,
+      actionMenuTuning.directions.vehicle,
+    );
   };
   /** A plug's one held action, greyed out with the reason when the unplug is refused. */
   const plugMenuEntries = ({ entityUid, socket }: { entityUid: number; socket: number }): RadialAction[] => {
@@ -2157,8 +2160,6 @@ const startPlayWith = (
     meshes: view.vehicles,
     keyHeld: (action) => keyboardInput.held(action),
     admitted: () => router.keyAdmitted(),
-    command: (payload) => router.dispatchScreenCommand(payload),
-    notice: showNotice,
     lookSensitivityRadiansPerPixel: playerTuning(registry).aim.lookSensitivityRadiansPerPixel,
     viewRadiusChunks: () => config.radiusChunks,
   });
@@ -2765,8 +2766,37 @@ const startPlayWith = (
     };
   };
 
-  /** The view's pick for the affordance, the interact press and the debug ray; hand use picks from the session's eye. */
-  const interactionTargetAt = (): InteractionTarget | undefined => router.interactionTargetAt(eye(), lookDir());
+  /** What the player aims along from the seat they are in; undefined on foot and while not seeing from its eyes. */
+  const seatAim = (): SeatAim | undefined => (debugTools?.carContext ? debugTools.seatAim : driver?.seatAim);
+  /**
+   * The view's pick for the affordance, the interact press and the debug ray; hand use picks from the session's eye.
+   * From a seat it is another seat, aimed at from the seated eye.
+   */
+  const interactionTargetAt = (): InteractionTarget | undefined => {
+    if (!session.seat.occupied) {
+      return router.interactionTargetAt(eye(), lookDir());
+    }
+    const fromSeat = seatAim();
+    return fromSeat && session.seat.aimed(fromSeat);
+  };
+  /**
+   * What the use key does from a seat: aimed at another seat a hold moves there and a tap does nothing; otherwise it
+   * works the door by the seat at a tap and gets out at a hold. Nothing while the view is not the seated player's own.
+   */
+  const seatedPayload = (
+    target: InteractionTarget | undefined,
+    mode: 'pocket' | 'wield',
+  ): ReplayActionPayload | undefined => {
+    const { occupied } = session.seat;
+    if (!(occupied && seatAim())) {
+      return undefined;
+    }
+    if (target?.kind !== 'vehicle') {
+      return { kind: mode === 'wield' ? 'vehicle.leave' : 'vehicle.seat-door' };
+    }
+    const { vehicleId, fittingId } = target;
+    return mode === 'wield' ? { kind: 'vehicle.move', vehicleId, from: occupied.fittingId, to: fittingId } : undefined;
+  };
 
   /** The open cell in front of the surface in the crosshair, or at the end of reach when none is near. */
   const aimedCell = (): [number, number, number] => {
@@ -3085,7 +3115,10 @@ const startPlayWith = (
     chosen: RadialAction | undefined,
   ): ReplayActionPayload | undefined => {
     const { vehicleId, fittingId } = target;
-    return chosen?.id === 'get_in' ? { kind: 'vehicle.seat', vehicleId, fittingId } : draws.payload(chosen?.id);
+    const seatId = session.seat.seatOf(vehicleId, fittingId);
+    return chosen?.id === 'get_in' && seatId !== undefined
+      ? { kind: 'vehicle.seat', vehicleId, fittingId: seatId }
+      : draws.payload(chosen?.id);
   };
 
   /**
@@ -3127,6 +3160,20 @@ const startPlayWith = (
     }
   }
 
+  /** What the use key does on foot, a carried piece set down before anything aimed at. */
+  const footPayload = (
+    target: InteractionTarget | undefined,
+    mode: 'pocket' | 'wield',
+  ): ReplayActionPayload | undefined => {
+    if (entities.carrying()) {
+      return { kind: 'furniture.place', pos: aimedCell() };
+    }
+    if (target?.kind === 'vehicle') {
+      return vehiclePartPayload(target, mode);
+    }
+    return target && interactionPayload(target, mode);
+  };
+
   /**
    * While a piece is carried, either press sets it down wherever the crosshair points. While a spot is picked, a tap
    * confirms it and a hold leaves picking for the aimed piece's choice list, so a hold reaches every piece's actions.
@@ -3143,14 +3190,7 @@ const startPlayWith = (
       return;
     }
     placementPicking.end();
-    let payload: ReplayActionPayload | undefined;
-    if (entities.carrying()) {
-      payload = { kind: 'furniture.place', pos: aimedCell() };
-    } else if (target?.kind === 'vehicle') {
-      payload = vehiclePartPayload(target, mode);
-    } else if (target) {
-      payload = interactionPayload(target, mode);
-    }
+    const payload = session.seat.occupied ? seatedPayload(target, mode) : footPayload(target, mode);
     if (!payload) {
       return;
     }
@@ -3767,17 +3807,22 @@ const startPlayWith = (
         return blockHint();
     }
   };
-  /** The prompt under the crosshair: at the wheel no use key reaches what is aimed at, so the driving keys' stands. */
+  /** The prompt under the crosshair: from a seat the aimed seat's, else at the wheel the driving keys'. */
   const shownHint = (...aimed: Parameters<typeof interactionHintFor>): HintText | undefined => {
-    if (driver?.carContext !== 'driving') {
+    if (!session.seat.occupied) {
       return interactionHintFor(...aimed);
     }
-    const stands = driver.prompt;
+    const [target] = aimed;
+    if (target?.kind === 'vehicle') {
+      const part = partName(target.vehicleId, target.fittingId);
+      return part && fillHint(screenText.vehicle.moveSeat, { key: keyCap(inputBindings, 'world.interact'), part });
+    }
+    const stands = driver?.prompt;
     return (
       stands &&
       fillHint(screenText.vehicle[stands], {
         starter: keyCap(inputBindings, 'drive.starter'),
-        leave: keyCap(inputBindings, 'drive.leave'),
+        leave: keyCap(inputBindings, 'world.interact'),
       })
     );
   };
@@ -3808,7 +3853,8 @@ const startPlayWith = (
    */
   const syncTargetMenus = (target: InteractionTarget | undefined, unpicked: boolean, carrying: boolean): void => {
     const pressed = unpicked && (replayPlayer !== undefined || keyboardInput.held('world.interact'));
-    const aims = pressed ? menuAims(target, carrying) : {};
+    // From a seat the key's hold moves or gets out, so it opens no ring of the aimed part's actions.
+    const aims = pressed && !session.seat.occupied ? menuAims(target, carrying) : {};
     for (const source of ['furniture', 'plug', 'body', 'vehicle', 'filler', 'item'] as const) {
       actionMenu.sync(source, aims[source], sim.paused);
     }
@@ -4348,8 +4394,7 @@ const startPlayWith = (
   const affordanceForFrame = (visible: Readonly<HudOptionsState>) =>
     interactionAffordance(
       interactionTargetAt,
-      // No use key reaches from the wheel, so nothing is aimed at there.
-      (visible.interaction || visible.interactionOutline) && driver?.carContext !== 'driving',
+      visible.interaction || visible.interactionOutline,
       input.locked,
       Boolean(debugTools?.buildOn),
     );

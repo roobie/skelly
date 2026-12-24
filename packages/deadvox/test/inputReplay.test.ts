@@ -163,8 +163,17 @@ const applyCommand = (
     operateVehiclePart: runtime.session.operateVehiclePart,
     enterSeat: runtime.session.seat.enter,
     moveSeat: runtime.session.seat.move,
-    seatDoor: () => undefined,
-    leaveSeat: () => undefined,
+    seatDoor: () => {
+      const outcome = runtime.session.seat.door();
+      return typeof outcome === 'string' ? undefined : outcome.refusal;
+    },
+    leaveSeat: () => {
+      const outcome = runtime.session.seat.leave();
+      if (typeof outcome !== 'string') {
+        return outcome.refusal;
+      }
+      return outcome === 'left' ? undefined : outcome;
+    },
     craftTakeApartCell: () => undefined,
     cutCell: (cell) => runtime.session.cutCell(cell),
     search: (uid) => {
@@ -264,7 +273,11 @@ const recordActiveSession = (
     };
     initialColumns?: readonly ReplayGeneratedColumn[];
     initialColumnSite?: Site;
-    commands?: readonly { tick: number; context: 'inventory' | 'play'; payload: ReplayActionPayload }[];
+    commands?: readonly {
+      tick: number;
+      context: 'inventory' | 'play' | 'seated' | 'driving';
+      payload: ReplayActionPayload;
+    }[];
     frameDts?: number[];
     recordedTicks?: number;
     forward?: number;
@@ -759,7 +772,7 @@ describe('input replay', () => {
     }
   });
 
-  it('replays getting into a passenger seat and moving to the wheel of a standing vehicle', async () => {
+  it('replays getting into a passenger seat, moving to the wheel and getting out of a standing vehicle', async () => {
     const origin: Vec3 = [
       fixtureActorColumn[0] * CHUNK + 9,
       (scale.maxCy - 1) * CHUNK + 1,
@@ -796,9 +809,15 @@ describe('input replay', () => {
     const recorder = new InputReplayRecorder(start, undefined, [], { contentLookup });
     const source = recordActiveSession(start, recorder, {
       forward: 0,
+      // Long enough after the last command, the door's swing included.
+      recordedTicks: 300,
+      frameDts: [1 / 60, 1 / 30],
       commands: [
         { tick: 20, context: 'play', payload: { kind: 'vehicle.seat', vehicleId, fittingId: passenger } },
-        { tick: 40, context: 'play', payload: { kind: 'vehicle.move', vehicleId, from: passenger, to: driver } },
+        // As the use key records them from a seat.
+        { tick: 40, context: 'seated', payload: { kind: 'vehicle.move', vehicleId, from: passenger, to: driver } },
+        { tick: 60, context: 'driving', payload: { kind: 'vehicle.seat-door' } },
+        { tick: 270, context: 'driving', payload: { kind: 'vehicle.leave' } },
       ],
     });
 
@@ -807,7 +826,9 @@ describe('input replay', () => {
     const decoded = await decodeInputReplay(bytes, { contentLookup });
     const replay = playSession(start, decoded.inputs, { endSimTimestamp: sourceEnd.character.simulation.time });
 
-    expect(replay.session.seat.occupied).toEqual({ vehicleId, fittingId: driver });
+    expect(source.session.seat.occupied, 'got out').toBeUndefined();
+    expect(replay.session.seat.occupied).toBeUndefined();
+    expect(replay.session.body.pos).toEqual(source.session.body.pos);
     expect(replay.inventory.vehicles.carried(vehicleId)).toBeUndefined();
   });
 
