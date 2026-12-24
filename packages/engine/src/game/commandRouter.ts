@@ -82,6 +82,16 @@ const isGestureAction = (action: string): boolean =>
   action === 'drive.leave' ||
   action.startsWith('quickbar.use.');
 
+/**
+ * Whether a press or release changes what a save or a replay's start state holds as it is dispatched, ahead of the tick
+ * that records it: a recording window ending in between has to take the action with it.
+ */
+const changesStateAtOnce = (action: string): boolean =>
+  action.startsWith('drive.') ||
+  action === 'stance.ready' ||
+  action === 'aim.ads-toggle' ||
+  action === 'ui.inventory-toggle';
+
 const isPayloadBackedScreenAction = (context: InputContext, action: string): boolean =>
   (context === 'inventory' &&
     ((action.startsWith('inventory.') && !['inventory.previous', 'inventory.next'].includes(action)) ||
@@ -1373,7 +1383,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     // Gameplay records this press after toggling saved state; recording it here too duplicates the live press.
     const walkToggleHandledByGameplay = action === 'movement.walk-toggle' && phase === 'down';
     if (!(fromReplay || isGestureAction(action) || payloadBackedScreenAction || walkToggleHandledByGameplay)) {
-      ports.recorder()?.queueAction(action, phase, context);
+      ports.recorder()?.queueAction(action, phase, context, { inSnapshot: changesStateAtOnce(action) });
     }
     if (!fromReplay) {
       trackOffUseHeld(action, phase);

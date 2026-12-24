@@ -3,7 +3,6 @@
  * that take the keys, and the simulation stepper that records them and plays a recording back.
  */
 
-import { setImmediate } from 'node:timers/promises';
 import type { Registry } from '@skelly/engine/content';
 import {
   InputReplayDriver,
@@ -28,6 +27,7 @@ import { carModelOf, driverSeatOf } from '@skelly/engine/vehicles';
 import { BlockEntities, CHUNK, Chunk, makeScale, type Vec3, World } from '@skelly/engine/world';
 import { createDriver, type Driver } from '@skelly/presentation/internal/presentation/driver.ts';
 import { contentLookup } from '@skelly/presentation/ui';
+import { onTestFinished, vi } from 'vitest';
 import { createRapierPort, type RapierPort } from '../src/vehicleMotion/rapierPort.ts';
 import { simulationTerrainSource } from '../src/vehicleMotion/terrainSource.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
@@ -56,23 +56,28 @@ export const SMALLEST_DRIVABLE = (() => {
   return lightest!.blueprint;
 })();
 
-/** Flat ground well past anywhere a drive here reaches. */
-const floorWorld = (): World => {
-  const world = new World();
-  for (let cx = -2; cx <= 4; cx++) {
-    for (let cz = -4; cz <= 3; cz++) {
-      const floor = new Chunk(cx, 0, cz);
-      for (let x = 0; x < CHUNK; x++) {
-        for (let z = 0; z < CHUNK; z++) {
-          floor.set(x, 0, z, SOLID);
-        }
-      }
-      world.addChunk(floor);
-      world.addChunk(new Chunk(cx, 1, cz));
+/** A column of flat ground, unless the world has it. */
+const addColumn = (world: World, cx: number, cz: number): void => {
+  if (world.getChunk(cx, 0, cz)) {
+    return;
+  }
+  const floor = new Chunk(cx, 0, cz);
+  for (let x = 0; x < CHUNK; x++) {
+    for (let z = 0; z < CHUNK; z++) {
+      floor.set(x, 0, z, SOLID);
     }
   }
-  return world;
+  world.addChunk(floor);
+  world.addChunk(new Chunk(cx, 1, cz));
 };
+
+/** The first column of those held back, ahead of the car and a stretch of road away. */
+const HELD_FROM = Math.floor(ORIGIN[0] / CHUNK) + 2;
+
+/** Ground well past anywhere a drive here reaches. */
+const columns = Array.from({ length: 7 }, (_, x) => x - 2).flatMap((cx) =>
+  Array.from({ length: 8 }, (_, z) => [cx, z - 4] as const),
+);
 
 interface GameOptions {
   /** A replay to play back; without one the game is live and records once `startRecording` is called. */
@@ -81,16 +86,31 @@ interface GameOptions {
   readonly blueprint?: string;
   /** Put into the new world before its build is seated; a restored world has its own. */
   readonly furnish?: (session: Session) => void;
+  /** Whether the ground ahead is not there until `publishHeld`, or until a replay publishes it. */
+  readonly heldAhead?: boolean;
 }
 
-export const driveGame = ({ replay, restore, blueprint = SMALLEST_DRIVABLE, furnish }: GameOptions = {}) => {
-  const world = floorWorld();
+export const driveGame = ({
+  replay,
+  restore,
+  blueprint = SMALLEST_DRIVABLE,
+  furnish,
+  heldAhead = false,
+}: GameOptions = {}) => {
+  const world = new World();
+  const withheld = heldAhead ? columns.filter(([cx]) => cx >= HELD_FROM) : [];
+  for (const [cx, cz] of columns) {
+    if (!(heldAhead && cx >= HELD_FROM)) {
+      addColumn(world, cx, cz);
+    }
+  }
   const port: RapierPort = createRapierPort({
     api,
     registry,
     source: simulationTerrainSource({ terrain: world, blocks: registry.blocks, blockSize: scale.blockSize, minCy: 0 }),
     gravity: GRAVITY,
   });
+  onTestFinished(() => port.release());
   const held = new Set<string>();
   const controls = new PlayerControls({ playing: () => true, viewerInputAllowed: () => true, held: () => false });
   const nextTick = new PlayerTickActions();
@@ -149,7 +169,7 @@ export const driveGame = ({ replay, restore, blueprint = SMALLEST_DRIVABLE, furn
       terrain: new CanonicalTerrain(world, fixtureTerrain({ scale })),
       source: { furnitureIn: () => [], lootPointsIn: () => [], supplySourcesIn: () => [], actorsIn: () => [] },
     },
-    vehicleMotion: { port, columnPublished: () => true },
+    vehicleMotion: { port, columnPublished: (cx, cz) => world.getChunk(cx, 0, cz) !== undefined },
     controls: Object.assign(router.controls, { drive: () => driver?.driveKeys }),
     audio: { play: () => undefined },
     notice: () => undefined,
@@ -187,7 +207,14 @@ export const driveGame = ({ replay, restore, blueprint = SMALLEST_DRIVABLE, furn
     player &&
     new InputReplayDriver({
       player,
-      terrain: { publishReplayColumn: () => true, unloadForReplay: () => undefined, isReady: () => true },
+      terrain: {
+        publishReplayColumn: (cx, cz) => {
+          addColumn(world, cx, cz);
+          return true;
+        },
+        unloadForReplay: () => undefined,
+        isReady: () => true,
+      },
       onColumnLoad: () => undefined,
       onColumnUnload: () => undefined,
       simulation: {
@@ -249,17 +276,34 @@ export const driveGame = ({ replay, restore, blueprint = SMALLEST_DRIVABLE, furn
     capture,
     frame,
     frames,
+    /** Runs frames until `done`, and fails rather than run on when `limit` of them do not get there. */
+    until: (done: () => boolean, limit: number): void => {
+      for (let count = 0; !done(); count++) {
+        if (count >= limit) {
+          throw new Error(`Not reached in ${limit} frames`);
+        }
+        frame();
+      }
+    },
     press,
     release,
     tap,
+    /** Gives the world the ground held ahead, telling the recording as play's column arrival does. */
+    publishHeld: (): void => {
+      for (const [cx, cz] of withheld) {
+        addColumn(world, cx, cz);
+        recording.recorder?.queueColumnChange(cx, cz, true);
+      }
+    },
     /** Gets the driver in and starts recording, in windows of `ticksPerWindow`. */
-    startRecording: (ticksPerWindow?: number): void => {
+    startRecording: (ticksPerWindow?: number, columnChangeEventLimit?: number): void => {
       if (session.seat.occupied === undefined && session.seat.sit(id) !== 'seated') {
         throw new Error('The fixture could not seat the driver');
       }
       frames(2);
       recording.recorder = new InputReplayRecorder(capture(), ticksPerWindow, [], {
         contentLookup: (...query) => contentLookup(registry, ...query),
+        ...(columnChangeEventLimit === undefined ? {} : { columnChangeEventLimit }),
       });
     },
   };
@@ -277,8 +321,8 @@ export const exportWindow = async (
 };
 
 /** Plays `replay` to its end at `frameSeconds` a frame and returns the game it left. */
-export const playBack = async (replay: DecodedInputReplay, frameSeconds = 1 / 60) => {
-  const game = driveGame({ replay });
+export const playBack = async (replay: DecodedInputReplay, frameSeconds = 1 / 60, heldAhead = false) => {
+  const game = driveGame({ replay, heldAhead });
   let framesTaken = 0;
   while (!game.player!.finished) {
     game.frame(frameSeconds);
@@ -288,12 +332,13 @@ export const playBack = async (replay: DecodedInputReplay, frameSeconds = 1 / 60
     }
   }
   // The stepper hashes the end state off the frame.
-  const hashed = async (): Promise<void> => {
-    if (game.stepper.replayVerification === undefined) {
-      await setImmediate();
-      await hashed();
-    }
-  };
-  await hashed();
+  await vi.waitFor(
+    () => {
+      if (game.stepper.replayVerification === undefined) {
+        throw new Error('The replay has not hashed its end state');
+      }
+    },
+    { timeout: 10_000, interval: 1 },
+  );
   return { game, framesTaken };
 };

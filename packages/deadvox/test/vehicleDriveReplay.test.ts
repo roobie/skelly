@@ -32,9 +32,20 @@ const touching = ({ port }: DriveGame): boolean => {
   );
 };
 
-const travelled = (from: Readonly<SaveSnapshot>, to: Readonly<SaveSnapshot>): number => {
-  const [a, b] = [from, to].map((snapshot) => snapshot.world.vehicleMotion?.pose.position ?? { x: 0, y: 0, z: 0 });
-  return Math.hypot(b!.x - a!.x, b!.z - a!.z);
+const carView = (game: DriveGame) => game.session.drive.view(game.id)!;
+const speed = (game: DriveGame): number => {
+  const { x, z } = carView(game).velocity;
+  return Math.hypot(x, z);
+};
+type Position = Readonly<{ x: number; z: number }>;
+const distance = (from: Position, to: Position): number => Math.hypot(to.x - from.x, to.z - from.z);
+const controlsOf = (game: DriveGame) => game.capture().character.player.driver!.controls;
+const startEngineAndPullAway = (game: DriveGame): void => {
+  game.press('drive.starter');
+  game.frames(120);
+  game.release('drive.starter');
+  game.tap('drive.gear.1');
+  game.press('drive.throttle');
 };
 
 describe('a recorded drive', () => {
@@ -53,34 +64,57 @@ describe('a recorded drive', () => {
       },
     });
     game.startRecording(240);
+    const parked = carView(game).pose.position;
+    let touched = false;
+    let steered = false;
+    let braked = false;
+    const watch = (frames: number): void => {
+      for (let frame = 0; frame < frames; frame++) {
+        game.frame();
+        touched ||= touching(game);
+        steered ||= carView(game).input.steer !== 0;
+        braked ||= carView(game).input.brake > 0;
+      }
+    };
+    const steer = (key: string): void => {
+      game.press(key);
+      watch(8);
+      game.release(key);
+    };
+
     game.press('drive.starter');
-    game.frames(120);
+    watch(120);
     game.release('drive.starter');
     game.tap('drive.gear.1');
     game.press('drive.throttle');
-    let touchedInFirst = false;
-    while (!game.recording.previous) {
-      game.frame();
-      touchedInFirst ||= touching(game);
-    }
-    const first = game.recording.previous;
+    watch(40);
+    steer('drive.steer-left');
+    steer('drive.steer-right');
+    game.until(() => {
+      touched ||= touching(game);
+      return game.recording.previous !== undefined;
+    }, 240);
+    const first = game.recording.previous!;
     const second = game.recording.recorder!;
-    let touchedInSecond = false;
-    while (second.tickCount < 200 && game.recording.recorder === second) {
-      game.frame();
-      touchedInSecond ||= touching(game);
-    }
+    const cutPose = carView(game).pose.position;
+    // Not vacuous: moving at the cut, and no door met before it.
+    expect(speed(game)).toBeGreaterThan(1);
+    expect(distance(parked, cutPose)).toBeGreaterThan(1);
+    expect(touched).toBe(false);
+    expect(steered).toBe(true);
+    steered = false;
+
+    steer('drive.steer-right');
+    steer('drive.steer-left');
+    game.release('drive.throttle');
+    steer('drive.brake');
+    game.press('drive.throttle');
+    watch(120);
     expect(game.recording.recorder).toBe(second);
     const end = game.capture();
+    expect(distance(cutPose, carView(game).pose.position)).toBeGreaterThan(1);
+    expect({ touched, steered, braked }).toEqual({ touched: true, steered: true, braked: true });
 
-    // Not vacuous: the car was moving at the cut, moved in both windows and met the door in the second alone.
-    const cut = second.startSnapshot;
-    expect(cut.world.vehicleMotion).toBeDefined();
-    expect(end.world.vehicleMotion).toBeDefined();
-    expect(travelled(first.startSnapshot, cut)).toBeGreaterThan(1);
-    expect(travelled(cut, end)).toBeGreaterThan(1);
-    expect(touchedInFirst).toBe(false);
-    expect(touchedInSecond).toBe(true);
     // The fingerprint takes in the solver's own bytes, not only where the car stands.
     const motion = end.world.vehicleMotion!;
     const state = motion.port as RapierPortState;
@@ -93,7 +127,7 @@ describe('a recorded drive', () => {
     };
     expect(await replayStateFingerprint(otherSolver)).not.toBe(await replayStateFingerprint(end));
 
-    const windows = [await exportWindow(first, cut), await exportWindow(second, end)];
+    const windows = [await exportWindow(first, second.startSnapshot), await exportWindow(second, end)];
     const replays = await Promise.all(windows.map((window) => playBack(window)));
     expect(replays.map(({ game: replayed }) => replayed.stepper.replayVerification)).toEqual(['matched', 'matched']);
 
@@ -111,10 +145,63 @@ describe('a recorded drive', () => {
       ['matched', ticks],
       ['matched', ticks],
     ]);
-    for (const { game: replayed } of [...replays, slow, fast]) {
-      replayed.port.release();
-    }
-    game.port.release();
+  });
+
+  it('puts a press no tick has recorded yet in the window whose end already holds it', async () => {
+    const game = driveGame();
+    game.startRecording(undefined, 3);
+    const before = controlsOf(game).handbrake;
+    // Two columns fit the window; two more do not, and roll it over ahead of the next tick.
+    game.recording.recorder!.queueColumnChange(40, 40, true);
+    game.recording.recorder!.queueColumnChange(41, 40, true);
+    game.frames(2);
+    const first = game.recording.recorder!;
+    game.recording.recorder!.queueColumnChange(42, 40, true);
+    game.recording.recorder!.queueColumnChange(43, 40, true);
+    game.tap('drive.handbrake');
+    game.frame();
+    const second = game.recording.recorder!;
+    expect(second).not.toBe(first);
+    expect(controlsOf(game).handbrake).toBe(!before);
+    game.frames(5);
+
+    // Exported with no tick after the presses, as from a game paused straight away.
+    game.tap('drive.handbrake');
+    game.tap('drive.gear-reverse');
+    const end = game.capture();
+    const windows = [await exportWindow(first, second.startSnapshot), await exportWindow(second, end)];
+    const replays = await Promise.all(windows.map((window) => playBack(window)));
+
+    expect(replays.map(({ game: replayed }) => replayed.stepper.replayVerification)).toEqual(['matched', 'matched']);
+  });
+
+  it('replays a drive that waited for ground not yet published', async () => {
+    const game = driveGame({ heldAhead: true });
+    game.startRecording();
+    const recorder = game.recording.recorder!;
+    startEngineAndPullAway(game);
+    let last = -1;
+    game.until(() => {
+      const { time } = game.session.sim;
+      const stalled = time === last;
+      last = time;
+      return stalled;
+    }, 900);
+    // Not vacuous: it was on the move, and nothing is ticked while it waits.
+    expect(speed(game)).toBeGreaterThan(1);
+    const waitingAt = carView(game).pose.position;
+    const ticks = recorder.tickCount;
+    game.frames(30);
+    expect(recorder.tickCount).toBe(ticks);
+    game.publishHeld();
+    game.frames(120);
+    expect(distance(waitingAt, carView(game).pose.position)).toBeGreaterThan(1);
+
+    const replay = await exportWindow(recorder, game.capture());
+    const { game: replayed } = await playBack(replay, 1 / 60, true);
+
+    expect(replayed.stepper.replayVerification).toBe('matched');
+    expect(replayed.stepper.replayVerificationTick).toBe(recorder.tickCount);
   });
 
   /** Records `gesture` at a parked car and plays it back. */
@@ -125,11 +212,14 @@ describe('a recorded drive', () => {
     const recorder = game.recording.recorder!;
     const window = await exportWindow(recorder, game.capture());
     const { game: replayed } = await playBack(window);
-    replayed.port.release();
     return { game, verification: replayed.stepper.replayVerification };
   };
 
-  const pedalSetting = (game: DriveGame): number => game.capture().character.player.driver!.controls.pedal.percent;
+  const actionsOf = (game: DriveGame, name: string) =>
+    game.recording
+      .recorder!.copyInputs()
+      .actions.filter(({ action }) => action === name)
+      .map(({ phase, tick }) => ({ phase, tick }));
 
   it('replays two throttle presses made between the same two samples as full throttle', async () => {
     const { game, verification } = await replayOf((live) => {
@@ -141,13 +231,10 @@ describe('a recorded drive', () => {
     });
 
     expect(verification).toBe('matched');
-    expect(pedalSetting(game)).toBeLessThan(100);
-    expect(game.session.drive.view(game.id)!.input.throttle).toBe(1);
-    const downs = game.recording
-      .recorder!.copyInputs()
-      .actions.filter(({ action, phase }) => action === 'drive.throttle' && phase === 'down');
+    expect(controlsOf(game).pedal.percent).toBeLessThan(100);
+    expect(carView(game).input.throttle).toBe(1);
+    const downs = actionsOf(game, 'drive.throttle').filter(({ phase }) => phase === 'down');
     expect(downs.map(({ tick }) => tick)).toEqual([downs[0]!.tick, downs[0]!.tick]);
-    game.port.release();
   });
 
   it('replays a throttle raise cancelled before its release as no step of the setting', async () => {
@@ -155,30 +242,29 @@ describe('a recorded drive', () => {
     const { game, verification } = await replayOf((live) => {
       live.tap('drive.throttle-down');
       live.frames(1);
-      before = pedalSetting(live);
+      before = controlsOf(live).pedal.percent;
       // A chord takes the key: the gate sends no release for it.
       live.press('drive.throttle-up');
       live.frames(20);
     });
 
     expect(verification).toBe('matched');
-    expect(pedalSetting(game)).toBe(before);
-    game.port.release();
+    // Below its ceiling, so a raise would have shown.
+    expect(before).toBeLessThan(100);
+    expect(controlsOf(game).pedal.percent).toBe(before);
+    expect(actionsOf(game, 'drive.throttle-up').map(({ phase }) => phase)).toEqual(['down']);
   });
 
   it('replays a gear change made on a car at rest', async () => {
-    let parked: ReturnType<DriveGame['session']['drive']['view']>;
+    let parked: Position | undefined;
     const { game, verification } = await replayOf((live) => {
-      parked = live.session.drive.view(live.id);
+      parked = carView(live).pose.position;
       live.tap('drive.gear-reverse');
       live.frames(20);
     });
 
     expect(verification).toBe('matched');
     expect(game.inventory.vehicles.driven(game.id)?.powertrain?.gear).toBe(REVERSE_GEAR);
-    const { position } = game.session.drive.view(game.id)!.pose;
-    const from = parked!.pose.position;
-    expect(Math.hypot(position.x - from.x, position.z - from.z)).toBeLessThan(0.05);
-    game.port.release();
+    expect(distance(parked!, carView(game).pose.position)).toBeLessThan(0.05);
   });
 });
