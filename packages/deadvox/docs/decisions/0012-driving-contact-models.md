@@ -28,8 +28,8 @@ conveys it through suspension sway and roll at speed and through momentum under
 throttle and brake.
 
 Jointed wheels are not built. At the solver's default they gain energy at rest, so a
-parked car bounces and overturns; raising the internal passes settles every car in
-the matrix, but wheel mass and damping do not remove the gain, and the model has no
+parked car bounces and overturns; raising the internal passes settles every car
+tried, but wheel mass and damping do not remove the gain, and the model has no
 steering or suspension.
 
 ## Reasons and limits
