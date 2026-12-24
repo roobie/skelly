@@ -101,8 +101,8 @@ const fillOf = (origin: BuildingOrigin | undefined, colours: ReadonlyMap<string,
   }
 };
 
-/** A published road's or track's colour by the block it is made of: asphalt dark, anything else earthen. */
-const surfaceColour = (surface: string): string => (surface === 'asphalt' ? '#303735d9' : '#735f3dd9');
+/** A published road's or track's colour by the block it is made of: any asphalt dark, anything else earthen. */
+const surfaceColour = (surface: string): string => (surface.endsWith('asphalt') ? '#303735d9' : '#735f3dd9');
 
 /** The roads and tracks the site publishes: a road's rectangle paved, a track along its centre line. */
 export const drawTracks = (ctx: CanvasRenderingContext2D, model: SiteMapModel, view: OverlayView) => {
