@@ -28,6 +28,7 @@ import {
   actorHitFlinchDuration,
   actorHobbled,
   actorPoseInputFor,
+  actorStandsUpright,
   advanceStanceWeight,
   gaitPhaseGain,
   posedMouth,
@@ -126,7 +127,7 @@ import {
 import { proneSearchBody } from './proneBody.ts';
 import { slopeRiseAt } from './rampSurface.ts';
 import { Rng } from './random.ts';
-import { type RayAt, raycast, type SolidAt } from './raycast.ts';
+import { lineStop, type RayAt, raycast, type SolidAt } from './raycast.ts';
 import type { ActorBody } from './schema/actors.ts';
 import type { MeleeCharge, SenseDef } from './schema.ts';
 import type { SiteSpill } from './siteSpill.ts';
@@ -320,6 +321,26 @@ export interface MeleeResult {
 export interface PelletHits {
   readonly hits: number;
   readonly stops: readonly (number | undefined)[];
+}
+
+/**
+ * The cells that last stopped one observer's lines to each actor. It only spares work and belongs to the observer, so
+ * it is not saved and goes when the observer does.
+ */
+export type SightMemory = WeakMap<Actor, (Vec3 | undefined)[]>;
+
+/** What narrows one look: the points that count, and the observer's memory of what hid each actor. */
+export interface SightLook {
+  readonly admits?: ((point: Vec3) => boolean) | undefined;
+  readonly memory?: SightMemory | undefined;
+}
+
+export type Beam = Pick<PelletShot, 'origin' | 'damage' | 'damageKind' | 'rangeMetres'> & { readonly direction: Vec3 };
+
+/** What a shot that does not fly as a bullet does meets: the cells that stop it and whose bodies it can strike. */
+interface LineRule {
+  readonly isBlocked: RayAt;
+  readonly eligible: (actor: Actor) => boolean;
 }
 
 /** A blast and the fragments flying from its centre, the fragments' origin. */
@@ -855,8 +876,6 @@ export class ActorSystem {
   /** Per body: its fused mass's shape and the last facing it turned to without meeting terrain; null otherwise. */
   private readonly shapes = new WeakMap<Body, FusedMassCollider | null>();
   private readonly deadShapes = new WeakMap<Body, FusedMassShape>();
-  /** How far along each observer's lines to an actor they were last stopped. Only spares work, so it is not saved. */
-  private readonly stops = new WeakMap<Actor, Map<string, number>>();
   private readonly missing = new WeakMap<
     Actor,
     { carved: readonly number[]; severed: number; missing: MissingFlesh }
@@ -2725,16 +2744,23 @@ export class ActorSystem {
     isBlocked,
     poseCache,
     exclude,
+    eligible = () => true,
   }: {
     origin: Vec3;
     direction: Vec3;
     isBlocked: RayAt;
     poseCache?: Map<EntityId, Readonly<Record<string, readonly PosedBoneBox[]>>> | undefined;
     exclude?: EntityId;
+    eligible?: LineRule['eligible'] | undefined;
   }): RegionHit | undefined {
     let nearest: RegionHit | undefined;
     for (const [id, actor] of this.store.entries()) {
-      if (id !== exclude && !actor.incapacitated && rayMayHitActor(actor, origin, direction, this.poseScene)) {
+      if (
+        id !== exclude &&
+        !actor.incapacitated &&
+        eligible(actor) &&
+        rayMayHitActor(actor, origin, direction, this.poseScene)
+      ) {
         nearest = this.nearerRegionHit({ id, actor, origin, direction, isBlocked, poseCache }, nearest);
       }
     }
@@ -2802,14 +2828,16 @@ export class ActorSystem {
     weapon,
     isBlocked,
     poseCache,
+    eligible,
   }: {
     origin: Vec3;
     direction: Vec3;
     weapon: HitWeapon;
     isBlocked: RayAt;
     poseCache?: Map<EntityId, Readonly<Record<string, readonly PosedBoneBox[]>>> | undefined;
+    eligible?: LineRule['eligible'] | undefined;
   }): ActorAim | undefined {
-    const found = this.firstRegionHit({ origin, direction: unit(direction), isBlocked, poseCache });
+    const found = this.firstRegionHit({ origin, direction: unit(direction), isBlocked, poseCache, eligible });
     if (!found) {
       return undefined;
     }
@@ -2830,18 +2858,28 @@ export class ActorSystem {
     };
   }
 
-  /** What stops an actor's view, as a ray blocker: a shot fired by it hits what was seen through it. */
-  get sight(): RayAt {
+  /** What stops an actor's view, as a ray blocker. */
+  private get sight(): RayAt {
     return this.options.sightCells ?? this.options.isOpaque;
   }
 
+  /** Ground that is not ready has no settled cells around it, so whoever stands there is neither seen nor hit. */
+  private onReadyGround({ body }: Actor): boolean {
+    return this.options.isLoaded?.(body.pos[0], body.pos[2]) ?? true;
+  }
+
   /**
-   * The point of a standing actor's torso, or of its head if only that shows, that a ray from `origin` reaches by
-   * `sight`. A point with no limb of its own body in front of it is preferred.
+   * Where a ray from `origin` first meets a standing actor's torso, or its head if only that shows, by `sight` and at
+   * a point `admits` allows. A ray that meets no limb of the actor's own first is preferred. `fireBeam` along the
+   * same line meets the same point.
    */
-  sightPoint(origin: Vec3, id: EntityId): Vec3 | undefined {
+  sightPoint(
+    origin: Vec3,
+    id: EntityId,
+    { admits = () => true, memory = new WeakMap() }: SightLook = {},
+  ): Vec3 | undefined {
     const actor = this.store.get(id);
-    if (!actor || actor.incapacitated || !this.mayShow(origin, actor)) {
+    if (!actor || actor.incapacitated || !this.onReadyGround(actor) || !this.mayShow(origin, actor, memory)) {
       return undefined;
     }
     const poseCache = new Map<EntityId, Readonly<Record<string, readonly PosedBoneBox[]>>>();
@@ -2852,67 +2890,79 @@ export class ActorSystem {
     let behindLimb: Vec3 | undefined;
     for (const wanted of ['torso', 'head']) {
       const boxes = regions.filter((region) => actorRegionClass(region) === wanted).flatMap((region) => posed[region]!);
-      for (const { voxelCentroid: point } of boxes) {
-        const direction = unit(sub(point, origin));
-        const hit = this.nearerRegionHit({ id, actor, origin, direction, isBlocked: this.sight, poseCache }, undefined);
-        if (!hit) {
+      for (const { voxelCentroid } of boxes) {
+        const met = this.meets({ id, actor, origin, toward: voxelCentroid, poseCache });
+        if (!(met && admits(met.point))) {
           continue;
         }
-        if (actorRegionClass(hit.region) === wanted) {
-          return point;
+        if (actorRegionClass(met.region) === wanted) {
+          return met.point;
         }
-        behindLimb ??= point;
+        behindLimb ??= met.point;
       }
     }
     return behindLimb;
   }
 
-  /**
-   * Whether the sight rule reaches the body's upright axis at head or torso height: a cheap test that spares posing a
-   * hidden actor. A crawler or a fused mass keeps no such axis, so those are always posed.
-   */
-  private mayShow(origin: Vec3, actor: Actor): boolean {
-    if (actor.type.model === 'fused-mass' || this.crawls(actor)) {
-      return true;
+  /** Where the ray toward a point first meets one actor by `sight`, and in which region. */
+  private meets({
+    id,
+    actor,
+    origin,
+    toward,
+    poseCache,
+  }: {
+    id: EntityId;
+    actor: Actor;
+    origin: Vec3;
+    toward: Readonly<Vec3>;
+    poseCache: Map<EntityId, Readonly<Record<string, readonly PosedBoneBox[]>>>;
+  }): { point: Vec3; region: ActorHitRegion } | undefined {
+    const direction = unit(sub(toward as Vec3, origin));
+    const hit = rayMayHitActor(actor, origin, direction, this.poseScene)
+      ? this.nearerRegionHit({ id, actor, origin, direction, isBlocked: this.sight, poseCache }, undefined)
+      : undefined;
+    if (!hit) {
+      return undefined;
     }
-    const [x, y, z] = actor.body.pos;
-    const observer = `${Math.floor(origin[0])},${Math.floor(origin[1])},${Math.floor(origin[2])}`;
-    return [0.9, 0.65].some((share) =>
-      this.reaches(origin, [x, y + actor.body.height * share, z], actor, `${observer} ${share}`),
-    );
+    // A viewpoint inside the body still needs a point along the ray, or the shot has no direction.
+    const reach = Math.max(hit.distance, 1e-6);
+    return { point: origin.map((value, axis) => value + direction[axis]! * reach) as Vec3, region: hit.region };
   }
 
   /**
-   * `clearLine` by the sight rule, trying first the stretch where the last such line to this actor stopped. A hit on
-   * any part of a line proves it blocked, so this never changes the answer; it spares the walk to a hidden actor.
+   * An upright enemy is seen when a line to its middle, at torso or at head height, is clear; a head that a step's
+   * smoothing lifts for a moment may be missed. A figure drawn any other way has no such middle and is judged by its
+   * posed boxes alone.
    */
-  private reaches(from: Vec3, to: Vec3, actor: Actor, line: string): boolean {
-    const toward = sub(to, from);
-    const length = Math.hypot(toward[0], toward[1], toward[2]);
-    const direction = unit(toward);
-    let known = this.stops.get(actor);
-    const last = known?.get(line);
-    if (last !== undefined) {
-      const start = Math.min(length, Math.max(0, last - 0.5));
-      const at: Vec3 = [from[0] + direction[0] * start, from[1] + direction[1] * start, from[2] + direction[2] * start];
-      if (raycast(at, direction, Math.min(length - start, 2), this.sight)) {
-        return false;
-      }
+  private mayShow(origin: Vec3, actor: Actor, memory: SightMemory): boolean {
+    if (actor.type.model === 'fused-mass' || !actorStandsUpright(actor, this.figureFor(actor.type, actor.figureSeed))) {
+      return true;
     }
-    const hit = raycast(from, direction, length, this.sight);
-    if (hit) {
-      if (!known) {
-        known = new Map();
-        this.stops.set(actor, known);
-      }
-      known.set(line, hit.distance);
-    }
-    return !hit;
+    const [x, y, z] = actor.body.pos;
+    const stops = memory.get(actor) ?? [];
+    memory.set(actor, stops);
+    return [0.9, 0.65].some((share, line) => {
+      const stop = lineStop(origin, [x, y + actor.body.height * share, z], this.sight, stops[line]);
+      stops[line] = stop ?? stops[line];
+      return !stop;
+    });
+  }
+
+  /**
+   * One beam by the sight rule, struck as a pellet is, through anyone on ground that is not ready. Returns how far it
+   * went in blocks before it struck an actor, none when it struck none.
+   */
+  fireBeam({ direction, ...shot }: Beam): number | undefined {
+    return this.firePellets(
+      { ...shot, directions: [direction], impulse: 0 },
+      { isBlocked: this.sight, eligible: (actor) => this.onReadyGround(actor) },
+    ).stops[0];
   }
 
   /** Hitscan pellets use the same posed regions, solid occlusion, HP/death and dismemberment path as melee.
    * They do not consume melee stamina, advance its cooldown or emit fist/swing sounds. */
-  firePellets(shot: Omit<PelletShot, 'diameterMm'>, blocker?: RayAt): PelletHits {
+  firePellets(shot: Omit<PelletShot, 'diameterMm'>, line?: LineRule): PelletHits {
     let hits = 0;
     const stops: (number | undefined)[] = [];
     const poseCache = new Map<EntityId, Readonly<Record<string, readonly PosedBoneBox[]>>>();
@@ -2928,7 +2978,8 @@ export class ActorSystem {
         origin: shot.origin,
         direction,
         weapon,
-        isBlocked: blocker ?? this.options.rayCells ?? this.options.isSolid,
+        isBlocked: line?.isBlocked ?? this.options.rayCells ?? this.options.isSolid,
+        eligible: line?.eligible,
         poseCache,
       });
       const actor = aim && aim.distanceMetres <= shot.rangeMetres ? this.store.get(aim.id) : undefined;

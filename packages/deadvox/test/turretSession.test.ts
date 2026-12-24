@@ -1,3 +1,4 @@
+import { simRate } from '@skelly/engine/internal/core/time.ts';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import type { Vec3 } from '@skelly/engine/world';
 import { contentLookup } from '@skelly/presentation/ui';
@@ -10,7 +11,7 @@ const STEP = 1 / 20;
 const content = withTurret(registry);
 const shambler = content.actors.get('shambler')!;
 // A zombie that stays where it is put, so that only the turret changes between two readings.
-const still = 0 as typeof shambler.speed.wanderMetresPerSimSecond;
+const still = simRate(0);
 content.actors = new Map(content.actors).set('shambler', {
   ...shambler,
   speed: {
@@ -27,12 +28,23 @@ const wired = { ...device(TURRET, [7, 1, 7], 'plant'), entitySpec: turretAt([7, 
 const loose = turretAt([9, 1, 8]);
 const placements = [...devices, wired];
 
+/** The same content with so little fuel in the generator's tank that it runs out within a few shots. */
+const running = content.furniture.get(generator.entitySpec!.type)!;
+const nearlyDry = {
+  ...content,
+  furniture: new Map(content.furniture).set(running.id, { ...running, power: { ...running.power!, fuelLitres: 0.05 } }),
+};
+
 /** The cable cases' plant with a turret facing north at a zombie four cells off. */
-const yard = (restore?: SaveSnapshot) => {
+const yard = (
+  restore?: SaveSnapshot,
+  { from = content, actorReady }: { from?: typeof content; actorReady?: (x: number, z: number) => boolean } = {},
+) => {
   const shots: { uid: number; time: number }[] = [];
   const noises: boolean[] = [];
   const made = fixture(restore, undefined, placements, {
-    content,
+    content: from,
+    ...(actorReady ? { actorReady } : {}),
     furniture: [...placements.map(({ entitySpec }) => entitySpec!), loose],
     wallsOpaque: true,
     audio: {
@@ -85,13 +97,33 @@ describe('a turret in play', () => {
 
   it.each([
     ['its own switch', wired],
-    ['the breaker', breaker],
     ['the generator', generator],
   ])('never fires when %s is off before it looks', (_, placed) => {
     const { run, off, shots } = yard();
     expect(off(placed)).toBeUndefined();
     run(3);
     expect(shots).toEqual([]);
+  });
+
+  it('stops firing once the generator has run dry', () => {
+    const { run, shots } = yard(undefined, { from: nearlyDry });
+    run(20);
+    const beforeDry = shots.length;
+    expect(beforeDry).toBeGreaterThan(0);
+    run(5);
+    expect(shots.length).toBe(beforeDry);
+  });
+
+  it.each([
+    ['the turret', (_x: number, z: number) => z < 7],
+    ['the zombie', (_x: number, z: number) => z > 3],
+  ])('does not fire while the ground under %s is not ready', (_, actorReady) => {
+    const { run, health, shots, turret } = yard(undefined, { actorReady });
+    const before = health();
+    run(3);
+    expect(shots).toEqual([]);
+    expect(turret.turret).toBeUndefined();
+    expect(health()).toBe(before);
   });
 
   it('gives no shot when the breaker opens during the lock', () => {

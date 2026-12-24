@@ -2555,6 +2555,7 @@ export const createSession = (options: SessionOptions) => {
       world.blockDamage.record(context.terrain, registry, cell, damage);
     });
   };
+  const actorReady = actorReadinessFor(options);
   const traps = new BearTraps(inventory);
   const turrets = new Turrets(inventory.entities);
   const standingEnemy = (id: EntityId): Body | undefined => {
@@ -2566,25 +2567,16 @@ export const createSession = (options: SessionOptions) => {
       nowSimSeconds: time,
       blockSize: s,
       player: body,
+      ready: ({ pos }) => actorReady(pos[0] + 0.5, pos[2] + 0.5),
       powered: (piece) => power?.control(piece)?.supply === 'powered',
       enemies: () =>
         [...actorStore.entries()]
           .filter(([, actor]) => !actor.incapacitated)
           .map(([id, actor]) => [id, actor.body] as const),
       enemy: standingEnemy,
-      sight: (from, id) => actorSystem.sightPoint(from, id),
+      sight: (from, id, look) => actorSystem.sightPoint(from, id, look),
       fire: ({ from, direction, rangeBlocks, damage, kind }) =>
-        actorSystem.firePellets(
-          {
-            origin: from,
-            directions: [direction],
-            damage,
-            damageKind: kind,
-            impulse: 0,
-            rangeMetres: rangeBlocks * s,
-          },
-          actorSystem.sight,
-        ).stops[0],
+        actorSystem.fireBeam({ origin: from, direction, damage, damageKind: kind, rangeMetres: rangeBlocks * s }),
     });
     const metres = (point: Vec3): Vec3 => [point[0] * s, point[1] * s, point[2] * s];
     for (const { entityUid, from, to, beam } of shots) {
@@ -2592,7 +2584,6 @@ export const createSession = (options: SessionOptions) => {
       options.onTurretShot?.({ entityUid, from: metres(from), to: metres(to), color: beam.color });
     }
   };
-  const actorReady = actorReadinessFor(options);
   const placeActorDrop = (item: Item, pos: Vec3): 'placed' | 'discarded' => {
     const landed = freshDropTarget(inventory, item, pos);
     if (!landed) {

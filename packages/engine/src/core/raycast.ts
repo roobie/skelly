@@ -248,6 +248,31 @@ const boxContact = (
   return enter < exit && exit > 0 && enter < 1 ? enter : undefined;
 };
 
+/** How far inside a remembered cell a line must pass for that cell alone to answer for it. */
+const CELL_INSIDE = 1e-6;
+
+/**
+ * The cell that stops the straight line between two points, or none while the line is clear. `last` is a cell that
+ * stopped an earlier, similar line: it answers alone only while it still stops a ray as a whole cell and this line
+ * passes through its inside, where walking the line must meet it too. Every other line is walked from its start.
+ */
+export const lineStop = (from: Vec3, to: Vec3, blocks: RayAt, last?: Vec3): Vec3 | undefined => {
+  const delta: Vec3 = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+  const length = Math.hypot(...delta);
+  const direction: Vec3 = [delta[0] / (length || 1), delta[1] / (length || 1), delta[2] / (length || 1)];
+  if (last && blocks(...last) === true) {
+    const inside: WorldBox = {
+      min: [last[0] + CELL_INSIDE, last[1] + CELL_INSIDE, last[2] + CELL_INSIDE],
+      max: [last[0] + 1 - CELL_INSIDE, last[1] + 1 - CELL_INSIDE, last[2] + 1 - CELL_INSIDE],
+    };
+    if (rayBox(inside, from, direction, length)) {
+      return last;
+    }
+  }
+  const hit = raycast(from, direction, length, blocks);
+  return hit && (hit.shapeCell ?? hit.block);
+};
+
 /**
  * How far, as a fraction of the way from `from` to `to`, an axis-aligned cube travels before it first touches a solid
  * cell; undefined when it already overlaps one at `from`. A cube meets axis-aligned cells exactly, so the clearance

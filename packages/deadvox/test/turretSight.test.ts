@@ -1,4 +1,7 @@
 import { worldOpaque, worldSolid } from '@skelly/engine/internal/core/collision.ts';
+import type { WorldBox } from '@skelly/engine/internal/core/powerInstruments.ts';
+import { Rng } from '@skelly/engine/internal/core/random.ts';
+import { lineStop, type RayAt, rayBox } from '@skelly/engine/internal/core/raycast.ts';
 import { BlockEntities, makeScale, type Vec3, World } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { ActorSystem } from './actorSystemFixture.ts';
@@ -7,15 +10,27 @@ import { dayStateAtHour } from './dayPhaseFixture.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { barrierRegistry, standPiece } from './turretBarriers.ts';
+import { turretSpec } from './turretFixture.ts';
 
 const registry = barrierRegistry();
 
-/** A shambler 4 blocks down +z from a viewpoint, with whatever `barrier` puts between them. */
-const yard = (barrier: (world: World, entities: BlockEntities) => void, eyeHeight = 3) => {
+interface Yard {
+  readonly eyeHeight?: number;
+  readonly type?: string;
+  /** How far down +z it stands. */
+  readonly at?: number;
+  readonly isLoaded?: (x: number, z: number) => boolean;
+}
+
+/** An actor down +z from a viewpoint, 4 blocks unless a case says otherwise, with what `barrier` puts between them. */
+const yard = (
+  barrier: (world: World, entities: BlockEntities) => void,
+  { eyeHeight = 3, type = 'shambler', at = 4.5, isLoaded }: Yard = {},
+) => {
   const world = new World();
   const entities = new BlockEntities(registry);
   for (let x = -4; x < 5; x++) {
-    for (let z = -2; z < 7; z++) {
+    for (let z = -2; z < 12; z++) {
       world.setBlock(x, 0, z, registry.blockIds.get('stone')!);
     }
   }
@@ -23,6 +38,7 @@ const yard = (barrier: (world: World, entities: BlockEntities) => void, eyeHeigh
   const system = new ActorSystem({
     isSolid: worldSolid(world, registry, entities),
     isOpaque: worldOpaque(world, registry, entities),
+    isLoaded,
     player: () => ({
       pos: [-30, 1, -30],
       facing: [1, 0, 0],
@@ -39,41 +55,58 @@ const yard = (barrier: (world: World, entities: BlockEntities) => void, eyeHeigh
     hurtPlayer: () => undefined,
     actorFigureFiles: stackActorFigureFiles(registry),
   });
-  const id = system.add(registry.actors.get('shambler')!, [0.5, 1, 4.5], [0, 0, -1]);
+  const add = (z: number) => system.add(registry.actors.get(type)!, [0.5, 1, z], [0, 0, -1]);
+  const id = add(at);
   const origin: Vec3 = [0.5, eyeHeight, 0.5];
-  /** Looks, then fires at what was seen; a bullet at the same point too. */
-  const shoot = () => {
-    const seen = system.sightPoint(origin, id);
-    const at = seen ?? [0.5, 3, 4.5];
-    const delta = at.map((value, axis) => value - origin[axis]!) as Vec3;
-    const direction = delta.map((value) => value / Math.hypot(...delta)) as Vec3;
-    const shot = { damageKind: 'heat', origin, directions: [direction], damage: 1, rangeMetres: 10, impulse: 0 };
+  const health = (of = id) => ({ ...system.store.get(of)!.regions });
+  /** The regions of an actor that hold less than they did in `before`. */
+  const lost = (before: Partial<Record<string, number>>, of = id) =>
+    Object.entries(health(of)).flatMap(([region, left]) => (left < before[region]! ? [region] : []));
+  /** A beam at a point, as far as a turret sends it: to the point aimed at, or its whole range at nothing seen. */
+  const lineTo = (point: Vec3 | undefined, damage: number = turretSpec.beam.damage) => {
+    const delta = (point ?? [0.5, 3, 4.5]).map((value, axis) => value - origin[axis]!) as Vec3;
+    const length = Math.hypot(...delta);
     return {
-      seen,
-      beam: system.firePellets(shot, system.sight).hits,
-      bullet: system.firePellets(shot).hits,
+      damageKind: turretSpec.beam.kind,
+      origin,
+      direction: delta.map((value) => value / length) as Vec3,
+      damage,
+      rangeMetres: point ? length * 0.5 + 1e-6 : turretSpec.rangeMetres,
     };
   };
-  return { world, system, id, shoot };
+  /** Looks, then fires at what was seen; then a bullet along the same line. */
+  const shoot = () => {
+    const seen = system.sightPoint(origin, id);
+    const line = lineTo(seen);
+    const before = health();
+    system.fireBeam(line);
+    const beam = lost(before);
+    const bullet = system.firePellets({ ...line, directions: [line.direction], impulse: 0 }).hits;
+    return { seen, beam, bullet };
+  };
+  return { world, system, id, add, origin, health, lost, lineTo, shoot };
 };
 
-const block = (id: string, top: number) => (world: World) => {
-  for (let x = -4; x < 5; x++) {
-    for (let y = 1; y < top; y++) {
-      world.setBlock(x, y, 2, registry.blockIds.get(id)!);
+/** A wall across the way from `low` up to `top`. */
+const wall =
+  (id: string, top: number, low = 1) =>
+  (world: World) => {
+    for (let x = -4; x < 5; x++) {
+      for (let y = low; y < top; y++) {
+        world.setBlock(x, y, 2, registry.blockIds.get(id)!);
+      }
     }
-  }
-};
+  };
 
 describe('what a beam sees and hits', () => {
   it.each([
-    ['chain-link', block('chain_link', 9)],
+    ['chain-link', wall('chain_link', 9)],
     ['a window pane', standPiece('fixture_window', [-2, 1, 2])],
     ['a see-through panel', standPiece('fixture_panel', [-2, 1, 2])],
   ])('sees through %s and hits what it saw', (_, barrier) => {
     const { seen, beam } = yard(barrier).shoot();
     expect(seen).toBeDefined();
-    expect(beam).toBe(1);
+    expect(beam).toEqual(['torso']);
   });
 
   it('keeps bullets stopped by a see-through panel a beam passes', () => {
@@ -81,29 +114,128 @@ describe('what a beam sees and hits', () => {
   });
 
   it.each([
-    ['a wall', block('stone', 9)],
+    ['a wall', wall('stone', 9)],
     ['a shut door', standPiece('fixture_door', [0, 1, 2])],
   ])('neither sees nor hits through %s', (_, barrier) => {
-    expect(yard(barrier).shoot()).toEqual({ seen: undefined, beam: 0, bullet: 0 });
+    expect(yard(barrier).shoot()).toEqual({ seen: undefined, beam: [], bullet: 0 });
   });
 
   it('sees again as soon as what hid the actor is gone', () => {
-    const { world, shoot } = yard(block('stone', 9));
-    expect(shoot().seen).toBeUndefined();
-    block('air', 9)(world);
-    expect(shoot().seen).toBeDefined();
+    const { world, system, id, origin } = yard(wall('stone', 9));
+    const memory = new WeakMap();
+    expect(system.sightPoint(origin, id, { memory })).toBeUndefined();
+    wall('air', 9)(world);
+    expect(system.sightPoint(origin, id, { memory })).toBeDefined();
   });
 
   it('takes the head when a low wall hides the torso', () => {
-    const open = yard(() => undefined, 4.5).shoot().seen!;
-    const { seen, beam } = yard(block('stone', 4), 4.5).shoot();
+    const open = yard(() => undefined, { eyeHeight: 4.5 }).shoot().seen!;
+    const { seen, beam } = yard(wall('stone', 4), { eyeHeight: 4.5 }).shoot();
     expect(seen![1]).toBeGreaterThan(open[1]);
-    expect(beam).toBe(1);
+    expect(beam).toEqual(['head']);
   });
 
-  it('does not see an actor that is down', () => {
-    const { system, id, shoot } = yard(() => undefined);
-    system.store.get(id)!.incapacitated = true;
-    expect(shoot().seen).toBeUndefined();
+  // The slot under this wall hides every line to the middle of an upright figure of a shambler's size.
+  it.each([
+    ['crawls because it is made to', 'crawler', false],
+    ['has lost its legs', 'shambler', true],
+    ['is a leaper, which goes low', 'leaper', false],
+  ])('sees under a wall the actor that %s', (_, type, legless) => {
+    const { system, id, shoot } = yard(wall('stone', 9, 2), { eyeHeight: 1.8, type });
+    if (legless) {
+      system.injureLegs(id, 1000);
+    }
+    const { seen, beam } = shoot();
+    expect(seen).toBeDefined();
+    expect(beam).not.toEqual([]);
+  });
+
+  it('does not see an actor that damage has put down', () => {
+    const { system, id, origin, lineTo } = yard(() => undefined);
+    system.fireBeam(lineTo(system.sightPoint(origin, id), 1000));
+    expect(system.store.get(id)!.incapacitated).toBe(true);
+    expect(system.sightPoint(origin, id)).toBeUndefined();
+  });
+
+  it('hurts the enemy that stands in the line to the one looked at, and not that one', () => {
+    const { system, id, add, origin, health, lost, lineTo } = yard(() => undefined);
+    const inLine = add(2.5);
+    const [behind, front] = [health(id), health(inLine)];
+    system.fireBeam(lineTo(system.sightPoint(origin, id)));
+    expect(lost(front, inLine)).toEqual(['torso']);
+    expect(lost(behind, id)).toEqual([]);
+  });
+
+  it('keeps hurting a body it has carved holes in for as long as it sees it', () => {
+    // Far enough that the viewpoint is well outside its bulk.
+    const { system, id, origin, lost, health, lineTo } = yard(() => undefined, { type: 'amalgam', at: 16 });
+    let shots = 0;
+    for (; shots < 40; shots++) {
+      const seen = system.sightPoint(origin, id);
+      if (!seen || system.store.get(id)!.incapacitated) {
+        break;
+      }
+      const before = health();
+      system.fireBeam(lineTo(seen, 40));
+      expect(lost(before), `shot ${shots}`).not.toEqual([]);
+    }
+    expect(system.store.get(id)!.carved.length).toBeGreaterThan(0);
+  });
+
+  it('still aims at and hits an actor pressed into the viewpoint', () => {
+    const { seen, beam } = yard(() => undefined, { at: 0.5 }).shoot();
+    expect(seen).toBeDefined();
+    expect(beam).toEqual(['torso']);
+  });
+
+  it('neither sees nor hits an actor on ground that is not ready', () => {
+    const { system, id, add, origin, health, lost, lineTo } = yard(() => undefined, {
+      isLoaded: (_x, z) => z < 2 || z > 3,
+    });
+    const unready = add(2.5);
+    const [ready, frozen] = [health(id), health(unready)];
+    expect(system.sightPoint(origin, unready)).toBeUndefined();
+    system.fireBeam(lineTo(system.sightPoint(origin, id)));
+    expect(lost(ready, id)).toEqual(['torso']);
+    expect(lost(frozen, unready)).toEqual([]);
+  });
+});
+
+describe('the cell remembered as what stopped a line', () => {
+  it('never changes the answer of a fresh walk', () => {
+    const rng = Rng.stream(1, 'turret-line-memory');
+    const cells = new Map<string, ReturnType<RayAt>>();
+    // A tenth whole and a tenth part-filled by a slab on their floor, decided the first time a line asks.
+    const blocks: RayAt = (x, y, z) => {
+      const at = `${x},${y},${z}`;
+      let cell = cells.get(at);
+      if (cell === undefined) {
+        const roll = rng.range(0, 1);
+        const slab: WorldBox = { min: [0, 0, 0], max: [1, 0.4, 1] };
+        cell = roll < 0.1 ? (from, direction, maximum) => rayBox(slab, from, direction, maximum) : roll < 0.2;
+        cells.set(at, cell);
+      }
+      return cell;
+    };
+    // Whole and half coordinates put many lines along faces, edges and corners.
+    const near = (centre: number) => centre + rng.int(-4, 4) / 2;
+    let stopped = 0;
+    let clear = 0;
+    for (let scene = 0; scene < 400; scene++) {
+      cells.clear();
+      const from: Vec3 = [near(0), near(0), near(0)];
+      const to: Vec3 = [near(6), near(2), near(0)];
+      let last: Vec3 | undefined;
+      for (let line = 0; line < 40; line++) {
+        const end = to.map((value) => value + rng.int(-2, 2) / 2) as Vec3;
+        const fresh = lineStop(from, end, blocks);
+        const remembered = lineStop(from, end, blocks, last);
+        expect(remembered === undefined, `${from} to ${end} past ${last}`).toBe(fresh === undefined);
+        last = remembered ?? last;
+        stopped += fresh ? 1 : 0;
+        clear += fresh ? 0 : 1;
+      }
+    }
+    expect(Math.min(stopped, clear)).toBeGreaterThan(1000);
   });
 });
