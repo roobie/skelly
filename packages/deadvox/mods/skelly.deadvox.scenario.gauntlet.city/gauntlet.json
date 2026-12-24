@@ -161,7 +161,14 @@
       "size": [4, 4, 10],
       "vehicle": {
         "blueprint": "police_car",
-        "removed": ["front_door_near", "front_door_far", "rear_door_near", "rear_door_far"],
+        "removed": [
+          "front_door_near",
+          "front_door_far",
+          "rear_door_near",
+          "rear_door_far",
+          "door_mirror_near",
+          "door_mirror_far"
+        ],
         "solidFill": 0.40000000000000002
       }
     },
@@ -274,7 +281,22 @@
           "light_bar",
           "push_bar",
           "beacon_near",
-          "beacon_far"
+          "beacon_far",
+          "alternator",
+          "starter_motor",
+          "air_box",
+          "fuel_pump",
+          "drive_belt",
+          "gearbox",
+          "radiator_hose_upper",
+          "radiator_hose_lower",
+          "exhaust_front_pipe",
+          "door_mirror_near",
+          "door_mirror_far",
+          "catalytic_converter",
+          "exhaust_mid_pipe",
+          "muffler",
+          "exhaust_tailpipe"
         ],
         "solidFill": 0.40000000000000002
       }
@@ -322,6 +344,8 @@
           "front_door_far",
           "rear_door_near",
           "rear_door_far",
+          "door_mirror_near",
+          "door_mirror_far",
           "front_door_band_near",
           "front_door_band_far",
           "rear_door_band_near",
@@ -423,10 +447,6 @@
           "front_door_far",
           "rear_door_near",
           "rear_door_far",
-          "front_door_band_near",
-          "front_door_band_far",
-          "rear_door_band_near",
-          "rear_door_band_far",
           "front_wheel_near",
           "front_wheel_far",
           "rear_wheel_near",
@@ -440,7 +460,26 @@
           "rear_bumper",
           "engine",
           "battery",
-          "roof_sign"
+          "roof_sign",
+          "alternator",
+          "starter_motor",
+          "air_box",
+          "fuel_pump",
+          "drive_belt",
+          "gearbox",
+          "radiator_hose_upper",
+          "radiator_hose_lower",
+          "exhaust_front_pipe",
+          "door_mirror_near",
+          "door_mirror_far",
+          "front_door_band_near",
+          "front_door_band_far",
+          "rear_door_band_near",
+          "rear_door_band_far",
+          "catalytic_converter",
+          "exhaust_mid_pipe",
+          "muffler",
+          "exhaust_tailpipe"
         ],
         "solidFill": 0.40000000000000002
       }
@@ -483,7 +522,7 @@
       "size": [4, 4, 10],
       "vehicle": {
         "blueprint": "muscle_car",
-        "removed": ["front_door_near", "front_door_far"],
+        "removed": ["front_door_near", "front_door_far", "door_mirror_near", "door_mirror_far"],
         "solidFill": 0.40000000000000002
       }
     },
@@ -590,7 +629,16 @@
           "front_bumper",
           "rear_bumper",
           "engine",
-          "battery"
+          "battery",
+          "alternator",
+          "starter_motor",
+          "air_box",
+          "fuel_pump",
+          "drive_belt",
+          "gearbox",
+          "door_mirror_near",
+          "door_mirror_far",
+          "prop_shaft"
         ],
         "solidFill": 0.40000000000000002
       }
@@ -743,7 +791,11 @@
           "front_bumper",
           "rear_bumper",
           "engine",
-          "battery"
+          "battery",
+          "gearbox",
+          "exhaust",
+          "half_shaft_near",
+          "half_shaft_far"
         ],
         "solidFill": 0.40000000000000002
       }
@@ -865,7 +917,11 @@
           "headlamp_far",
           "tailgate",
           "engine",
-          "battery"
+          "battery",
+          "gearbox",
+          "exhaust",
+          "rear_prop_shaft",
+          "front_prop_shaft"
         ],
         "solidFill": 0.40000000000000002
       }
@@ -908,7 +964,7 @@
       "size": [5, 7, 11],
       "vehicle": {
         "blueprint": "box_van",
-        "removed": ["box_side_near", "box_side_far"],
+        "removed": ["box_side_near", "box_side_far", "box_roof"],
         "solidFill": 0.40000000000000002
       }
     },
@@ -929,7 +985,7 @@
       "size": [5, 7, 11],
       "vehicle": {
         "blueprint": "box_van",
-        "removed": ["box_front", "box_side_near", "box_side_far"],
+        "removed": ["box_front", "box_side_near", "box_side_far", "box_roof"],
         "solidFill": 0.40000000000000002
       }
     },

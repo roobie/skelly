@@ -175,9 +175,18 @@ it('accepts a content blueprint wreck look, and refuses one whose parts block no
   expect(checkWreck({})).toEqual([]);
   expect(checkWreck({ removed: ['no-such-fitting'] }).length).toBeGreaterThan(0);
   expect(checkWreck({ blueprint: 'no_such_blueprint' }).length).toBeGreaterThan(0);
-  for (const refused of [checkWreck({ removed: everyFitting }), checkWreck({}, [1, 1, 1])]) {
-    expect(refused.some(({ message }) => message.includes('must block somewhere'))).toBe(true);
-  }
+  expect(checkWreck({ removed: everyFitting }).length).toBeGreaterThan(0);
+  expect(checkWreck({}, [1, 1, 1]).some(({ message }) => message.includes('must block somewhere'))).toBe(true);
+});
+
+it('refuses a wreck look that takes a support and leaves what rests on it', () => {
+  const rider = buildRegistry(vehicleFixtureSources)
+    .registry.vehicleBlueprints.get('police_car')!
+    .fittings.find(({ supportedBy }) => supportedBy.length > 0)!;
+  const [support] = rider.supportedBy;
+  expect(checkWreck({ removed: [support!] }).map(({ message }) => message)).toContain(
+    `${rider.id} rests on absent ${support}`,
+  );
 });
 
 it('reports rather than throws when a furniture blueprint has an unsound part', () => {

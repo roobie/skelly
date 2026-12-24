@@ -48,7 +48,7 @@ import { magazineWellCalibre } from './magazine.ts';
 import { mapKitFitIssues, mapKitIssues } from './mapKit.ts';
 import { type MaterialOperation, materialCycle } from './materialCycles.ts';
 import { modelBodyMassKg } from './modelMass.ts';
-import { parkedVehicleIssues } from './parkedVehicles.ts';
+import { parkedVehicleIssues, removedIssues } from './parkedVehicles.ts';
 import { templateStockIssues } from './placementLoot.ts';
 import { POWER_UNITS, type PowerDeviceDef } from './powerContent.ts';
 import { powerInstrumentIssues } from './powerInstruments.ts';
@@ -1959,7 +1959,7 @@ const checkFurniture = (registry: Registry, report: Report) => {
   checkBoardingRecovery(registry, qualities, report);
 };
 
-/** A furniture vehicle look over a content blueprint: the blueprint must exist, `removed` must name its fittings, and its parts must block within the piece. */
+/** A furniture vehicle look over a content blueprint: the blueprint must exist, what `removed` takes must leave a vehicle that stands together, and its parts must block within the piece. */
 const checkFurnitureVehicle = (registry: Registry, furniture: FurnitureDef, report: Report) => {
   const look = furniture.vehicle;
   if (!look) {
@@ -1970,8 +1970,11 @@ const checkFurnitureVehicle = (registry: Registry, furniture: FurnitureDef, repo
     report('furniture', furniture.id, '.vehicle.blueprint', `no vehicle blueprint "${look.blueprint}"`);
     return;
   }
-  if (look.removed.some((id) => !blueprint.fittings.some((fitting) => fitting.id === id))) {
-    report('furniture', furniture.id, '.vehicle.removed', 'removed names a fitting the blueprint lacks');
+  const gone = removedIssues(look, blueprint);
+  if (gone.length > 0) {
+    for (const [path, message] of gone) {
+      report('furniture', furniture.id, `.vehicle${path}`, message);
+    }
     return;
   }
   if (

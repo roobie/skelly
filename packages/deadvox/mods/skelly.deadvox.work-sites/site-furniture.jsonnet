@@ -5,6 +5,7 @@ local shape = import 'tools/jsonnet/lib/furniture-shape.libsonnet';
 local breach = import 'tools/jsonnet/lib/furniture-breach.libsonnet';
 local socket = import 'tools/jsonnet/lib/power-socket.libsonnet';
 local vehicles = import 'packages/mods/skelly.ground-vehicles/vehicles.libsonnet';
+local stripped = import 'packages/mods/skelly.ground-vehicles/stripped.libsonnet';
 local steel = '#6f777b';
 local timber = '#8a6a48';
 local palletColour = '#9c7b4f';
@@ -17,15 +18,15 @@ local pallet(width, depth) = [
 ];
 // A searched pile holds what a crate holds, loose; the site's stock tables say what that is.
 local stock = { pockets: [{ grid: [10, 10], handlingSimSeconds: 1.2 }] };
-// A wreck keeps its wheels and loses what a stripper takes first, so every kept part still rests on what holds it.
-// Every blueprint has lamps; `removed` names the rest, since not every one has a bonnet.
+// A wreck keeps its wheels and loses what a stripper takes first. Every blueprint has lamps; `removed` names the rest,
+// since not every one has a bonnet.
 local lamps = ['headlamp_near', 'headlamp_far', 'tail_lamp_near', 'tail_lamp_far'];
 local hulk(id, name, size, color, blueprint, removed) = {
   id: id,
   name: name,
   size: size,
   color: color,
-  vehicle: vehicles { blueprint: blueprint, removed: lamps + removed },
+  vehicle: vehicles { blueprint: blueprint, removed: stripped(blueprint, lamps + removed) },
 };
 local doors(rows) = std.flattenArrays([[row + '_near', row + '_far'] for row in rows]);
 breach.breaking(shape.colliding({
