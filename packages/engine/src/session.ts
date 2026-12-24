@@ -33,9 +33,11 @@ export {
 } from './game/session.ts';
 export {
   createSimulationStepper,
+  freezeInputRecording,
   type InputRecording,
   type InputReplayVerification,
   inputReplayStoppedStatus,
+  recordStreamedColumnChange,
 } from './game/simulationStepper.ts';
 export {
   isPracticeStart,

@@ -26,7 +26,36 @@ export interface InputRecording {
   recorder: InputReplayRecorder | undefined;
   previous: InputReplayRecorder | undefined;
   stoppedReason: string | undefined;
+  /** Frozen at the death checkpoint so post-death streaming cannot outrun the checkpoint snapshot. */
+  frozen?: boolean | undefined;
+  /** Last frame compression captured when freezing at the death checkpoint. */
+  frozenEndCompression?: number | undefined;
 }
+
+/** Freezes live input recording at the death-checkpoint boundary so later streaming cannot drift past it. */
+export const freezeInputRecording = (recording: InputRecording, endCompression: number): void => {
+  if (!recording.frozen) {
+    recording.frozen = true;
+    recording.frozenEndCompression = endCompression;
+  }
+};
+
+/** Queues a streamed column transition unless playback is active or the recording is frozen at a death checkpoint. */
+export const recordStreamedColumnChange = (
+  recording: Pick<InputRecording, 'recorder' | 'frozen'>,
+  change: {
+    readonly cx: number;
+    readonly cz: number;
+    readonly generated: boolean;
+    readonly simTimestamp: number;
+    readonly simCompression: number;
+  },
+): void => {
+  if (recording.frozen || !recording.recorder) {
+    return;
+  }
+  recording.recorder.queueColumnChange(change);
+};
 
 /** What one step has to say to the player; the presentation decides how to show it. */
 interface SimulationStepEvent {
@@ -47,7 +76,9 @@ export interface SimulationStepperPorts {
   readonly gameFrozen: () => boolean;
   readonly replayPlayer: InputReplayPlayer | undefined;
   readonly replayDriver: InputReplayDriver | undefined;
-  readonly replay: { readonly endStateFingerprint: string; readonly endSimTimestamp: number } | undefined;
+  readonly replay:
+    | { readonly endStateFingerprint: string; readonly endSimTimestamp: number; readonly endCompression: number }
+    | undefined;
   readonly recording: InputRecording;
   readonly captureSnapshot: () => Readonly<SaveSnapshot>;
   readonly generatedColumns: () => readonly ReplayGeneratedColumn[];
@@ -119,19 +150,23 @@ export const createSimulationStepper = (ports: SimulationStepperPorts): Simulati
     );
   };
 
+  const markReplayUnavailable = (): void => {
+    replayVerification = 'unavailable';
+    replayVerificationTick = replayPlayer?.tickCount;
+    sim.paused = true;
+  };
+
   const stepReplaySimulation = (realDt: RealSeconds, menuPaused: boolean, gameFrozen: boolean): void => {
     sim.paused = menuPaused || gameFrozen || replayPlayer?.finished === true || replayVerification === 'unavailable';
     if (sim.paused || !replayPlayer || !replayDriver) {
       return;
     }
     if (replayDriver.advanceFrame(realDt).kind === 'unavailable') {
-      replayVerification = 'unavailable';
-      sim.paused = true;
+      markReplayUnavailable();
       return;
     }
-    if (replayPlayer.finished && !replayDriver.advanceEndRemainder(replay!.endSimTimestamp)) {
-      replayVerification = 'unavailable';
-      sim.paused = true;
+    if (replayPlayer.finished && !replayDriver.advanceEndRemainder(replay!.endSimTimestamp, replay!.endCompression)) {
+      markReplayUnavailable();
       return;
     }
     verifyReplayEndState();
@@ -162,13 +197,13 @@ export const createSimulationStepper = (ports: SimulationStepperPorts): Simulati
   };
 
   const rollFullReplayWindow = (): void => {
-    if (recording.recorder?.full) {
+    if (!(recording.frozen || sim.dead) && recording.recorder?.full) {
       rollInputRecorderWindow();
     }
   };
 
   const handleInputRecorderColumnOverflow = (): void => {
-    if (replayPlayer || !recording.recorder?.columnChangesWouldOverflow) {
+    if (replayPlayer || recording.frozen || sim.dead || !recording.recorder?.columnChangesWouldOverflow) {
       return;
     }
     if (recording.recorder.pendingColumnChangesExceedWindow) {
@@ -191,6 +226,9 @@ export const createSimulationStepper = (ports: SimulationStepperPorts): Simulati
     } else {
       sim.paused = menuPaused || gameFrozen;
       advanceLiveFrame(sim, realDt, skipUntil, ports.advance);
+      if (sim.dead) {
+        freezeInputRecording(recording, sim.lastFrameCompression);
+      }
     }
     // A running time skip simply waits out the freeze: a paused sim.frame leaves its target and compression alone.
     if (skipUntil !== undefined) {

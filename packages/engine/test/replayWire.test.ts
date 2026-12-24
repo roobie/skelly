@@ -13,6 +13,7 @@ const wire: ReplayWire = {
   columnChanges: [],
   endStateFingerprint: '0'.repeat(64),
   endSimTimestamp: 0,
+  endCompression: 1,
 };
 
 describe('replay wire', () => {
@@ -23,29 +24,40 @@ describe('replay wire', () => {
     );
   });
 
-  it('validates column-change arrival timestamps as monotonic within endSimTimestamp', () => {
+  it('validates column-change arrival timestamps, compressions, and endCompression', () => {
     const valid = {
       ...structuredClone(wire),
       endSimTimestamp: 0.5,
+      endCompression: 2.5,
       columnChanges: [
-        [0, 1, 2, true, 0.1],
-        [0, 1, 2, false, null],
-        [1, 3, 4, true, 0.5],
+        [0, 1, 2, true, 0.1, 1.25],
+        [0, 1, 2, false, null, null],
+        [1, 3, 4, true, 0.5, 2.5],
       ],
     };
     expect(parseReplayWire(valid)).toEqual(valid);
     for (const badChanges of [
       [[0, 1, 2, true]],
-      [[0, 1, 2, true, -0.1]],
-      [[0, 1, 2, true, 0.6]],
+      [[0, 1, 2, true, 0.1]],
+      [[0, 1, 2, true, -0.1, 1]],
+      [[0, 1, 2, true, 0.6, 1]],
+      [[0, 1, 2, true, 0.1, null]],
+      [[0, 1, 2, true, null, 1]],
+      [[0, 1, 2, true, 0.1, 0.5]],
+      [[0, 1, 2, true, 0.1, 1_000_001]],
       [
-        [0, 1, 2, true, 0.3],
-        [0, 3, 4, true, 0.2],
+        [0, 1, 2, true, 0.3, 1],
+        [0, 3, 4, true, 0.2, 1],
       ],
     ]) {
       expect(() =>
         parseReplayWire({ ...structuredClone(wire), endSimTimestamp: 0.5, columnChanges: badChanges }),
       ).toThrow('Invalid or out-of-order replay column change');
+    }
+    for (const badCompression of [0, 0.99, Number.NaN, Number.POSITIVE_INFINITY, 1_000_001]) {
+      expect(() => parseReplayWire({ ...structuredClone(wire), endCompression: badCompression })).toThrow(
+        'Replay is missing its starting save or input sequence',
+      );
     }
   });
 });

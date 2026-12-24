@@ -135,13 +135,20 @@ export type ReplayFrame = readonly [
 ];
 
 export type ReplayGeneratedColumn = readonly [cx: number, cz: number];
-export type ReplayColumnUpdate = readonly [cx: number, cz: number, generated: boolean, simTimestamp: number];
+export type ReplayColumnUpdate = readonly [
+  cx: number,
+  cz: number,
+  generated: boolean,
+  simTimestamp: number,
+  simCompression: number,
+];
 export type ReplayColumnChange = readonly [
   tick: number,
   cx: number,
   cz: number,
   generated: boolean,
   simTimestamp: number | null,
+  simCompression: number | null,
 ];
 
 export interface ReplayInputData {
@@ -150,6 +157,7 @@ export interface ReplayInputData {
   readonly generatedColumns: readonly ReplayGeneratedColumn[];
   readonly columnChanges: readonly ReplayColumnChange[];
   readonly startState?: ReplayStartState | undefined;
+  readonly endCompression?: number | undefined;
 }
 
 export interface ReplayStartState {
@@ -178,6 +186,7 @@ export interface DecodedInputReplay {
   readonly startState: ReplayStartState;
   readonly endStateFingerprint: string;
   readonly endSimTimestamp: number;
+  readonly endCompression: number;
 }
 
 /** Strict wire shape: old payloads with `endSimTime` are rejected by field validation, with no compatibility alias. */
@@ -192,6 +201,7 @@ export interface ReplayWire {
   columnChanges: ReplayColumnChange[];
   endStateFingerprint: string;
   endSimTimestamp: number;
+  endCompression: number;
 }
 
 const encodeBase64 = (bytes: Uint8Array): string => {
@@ -242,6 +252,7 @@ const WIRE_KEYS: ReadonlySet<string> = new Set<keyof ReplayWire>([
   'columnChanges',
   'endStateFingerprint',
   'endSimTimestamp',
+  'endCompression',
 ]);
 const START_STATE_KEYS: ReadonlySet<string> = new Set(Object.keys(DEFAULT_REPLAY_START_STATE));
 const ACTION_KEYS: ReadonlySet<string> = new Set<keyof ReplayAction>(['tick', 'action', 'phase', 'context', 'payload']);
@@ -268,17 +279,22 @@ const isReplayGeneratedColumn = (candidate: unknown): candidate is ReplayGenerat
   Number.isSafeInteger(candidate[0]) &&
   Number.isSafeInteger(candidate[1]);
 
-const isValidColumnSimTimestamp = (
-  candidate: unknown,
+const isValidReplayCompression = (candidate: unknown): candidate is number =>
+  typeof candidate === 'number' && Number.isFinite(candidate) && candidate >= 1 && candidate <= 1_000_000;
+
+const isValidColumnTiming = (
+  simTimestamp: unknown,
+  simCompression: unknown,
   lastSimTimestamp: number,
   endSimTimestamp: number,
-): candidate is number | null =>
-  candidate === null ||
-  (typeof candidate === 'number' &&
-    Number.isFinite(candidate) &&
-    candidate >= 0 &&
-    candidate >= lastSimTimestamp &&
-    candidate <= endSimTimestamp);
+): boolean =>
+  (simTimestamp === null && simCompression === null) ||
+  (typeof simTimestamp === 'number' &&
+    Number.isFinite(simTimestamp) &&
+    simTimestamp >= 0 &&
+    simTimestamp >= lastSimTimestamp &&
+    simTimestamp <= endSimTimestamp &&
+    isValidReplayCompression(simCompression));
 
 interface ReplayColumnChangeBounds {
   readonly lastTick: number;
@@ -289,7 +305,7 @@ interface ReplayColumnChangeBounds {
 
 const isReplayColumnChange = (candidate: unknown, bounds: ReplayColumnChangeBounds): candidate is ReplayColumnChange =>
   Array.isArray(candidate) &&
-  candidate.length === 5 &&
+  candidate.length === 6 &&
   Number.isSafeInteger(candidate[0]) &&
   candidate[0] >= 0 &&
   candidate[0] >= bounds.lastTick &&
@@ -297,7 +313,7 @@ const isReplayColumnChange = (candidate: unknown, bounds: ReplayColumnChangeBoun
   Number.isSafeInteger(candidate[1]) &&
   Number.isSafeInteger(candidate[2]) &&
   typeof candidate[3] === 'boolean' &&
-  isValidColumnSimTimestamp(candidate[4], bounds.lastSimTimestamp, bounds.endSimTimestamp);
+  isValidColumnTiming(candidate[4], candidate[5], bounds.lastSimTimestamp, bounds.endSimTimestamp);
 
 const isReplayActionRecord = (
   candidate: unknown,
@@ -398,17 +414,18 @@ const appendColumnChanges = (
   if (changes.length + updates.length > eventLimit) {
     return false;
   }
-  for (const [cx, cz, generated, simTimestamp] of updates) {
+  for (const [cx, cz, generated, simTimestamp, simCompression] of updates) {
     if (
       !(Number.isSafeInteger(cx) && Number.isSafeInteger(cz)) ||
       typeof generated !== 'boolean' ||
       typeof simTimestamp !== 'number' ||
       !Number.isFinite(simTimestamp) ||
-      simTimestamp < 0
+      simTimestamp < 0 ||
+      !isValidReplayCompression(simCompression)
     ) {
       throw new Error('Invalid input replay column change');
     }
-    changes.push([tick, cx, cz, generated, simTimestamp]);
+    changes.push([tick, cx, cz, generated, simTimestamp, simCompression]);
   }
   return true;
 };
@@ -633,17 +650,30 @@ export class InputReplayRecorder {
     this.pending = [];
   }
 
-  queueColumnChange(cx: number, cz: number, generated: boolean, simTimestamp: number): void {
+  queueColumnChange({
+    cx,
+    cz,
+    generated,
+    simTimestamp,
+    simCompression = 1,
+  }: {
+    readonly cx: number;
+    readonly cz: number;
+    readonly generated: boolean;
+    readonly simTimestamp: number;
+    readonly simCompression?: number;
+  }): void {
     if (
       !(Number.isSafeInteger(cx) && Number.isSafeInteger(cz)) ||
       typeof generated !== 'boolean' ||
       typeof simTimestamp !== 'number' ||
       !Number.isFinite(simTimestamp) ||
-      simTimestamp < 0
+      simTimestamp < 0 ||
+      !isValidReplayCompression(simCompression)
     ) {
       throw new Error('Invalid input replay column change');
     }
-    this.pendingColumnChanges.push([cx, cz, generated, simTimestamp]);
+    this.pendingColumnChanges.push([cx, cz, generated, simTimestamp, simCompression]);
   }
 
   recordTick(sample: Omit<ReplayControlSample, 'compression'>, compression = 1): boolean {
@@ -708,13 +738,16 @@ export class InputReplayRecorder {
         ? {}
         : { payload: JSON.parse(this.actionPayloads[index]!) as ReplayActionPayload }),
     }));
-    const columnChanges: ReplayColumnChange[] = this.columnChanges.map(([tick, cx, cz, generated, simTimestamp]) => [
-      tick,
-      cx,
-      cz,
-      generated,
-      simTimestamp,
-    ]);
+    const columnChanges: ReplayColumnChange[] = this.columnChanges.map(
+      ([tick, cx, cz, generated, simTimestamp, simCompression]) => [
+        tick,
+        cx,
+        cz,
+        generated,
+        simTimestamp,
+        simCompression,
+      ],
+    );
     if (
       this.pendingColumnChanges.length > 0 &&
       !appendColumnChanges(columnChanges, this.frameCount, this.pendingColumnChanges, this.columnChangeEventLimit)
@@ -788,13 +821,13 @@ const columnSeamChanges = (
   for (const key of [...generated].sort()) {
     if (!(nextGenerated.has(key) || explicitSeamChanges.has(key))) {
       const [cx, cz] = key.split(',').map(Number) as [number, number];
-      seamChanges.push([offset, cx, cz, false, null]);
+      seamChanges.push([offset, cx, cz, false, null, null]);
     }
   }
   for (const key of [...nextGenerated].sort()) {
     if (!(generated.has(key) || explicitSeamChanges.has(key))) {
       const [cx, cz] = key.split(',').map(Number) as [number, number];
-      seamChanges.push([offset, cx, cz, true, null]);
+      seamChanges.push([offset, cx, cz, true, null, null]);
     }
   }
   return seamChanges;
@@ -818,7 +851,8 @@ export function joinInputReplayWindows(
     ...previous.columnChanges,
     ...seamChanges,
     ...current.columnChanges.map(
-      ([tick, cx, cz, isGenerated, simTimestamp]) => [tick + offset, cx, cz, isGenerated, simTimestamp] as const,
+      ([tick, cx, cz, isGenerated, simTimestamp, simCompression]) =>
+        [tick + offset, cx, cz, isGenerated, simTimestamp, simCompression] as const,
     ),
   ];
   if (
@@ -834,6 +868,7 @@ export function joinInputReplayWindows(
     generatedColumns: previous.generatedColumns,
     columnChanges,
     startState: previous.startState ?? current.startState,
+    ...(current.endCompression === undefined ? {} : { endCompression: current.endCompression }),
   };
 }
 
@@ -907,6 +942,10 @@ export async function encodeInputReplay(
   if (inputs.frames.length === 0 || inputs.frames.length > INPUT_REPLAY_MAX_TICKS) {
     throw new Error('Replay has no input ticks or exceeds its rolling window');
   }
+  const endCompression = inputs.endCompression ?? endSnapshot.character.simulation.compression.c;
+  if (!isValidReplayCompression(endCompression)) {
+    throw new Error('Invalid replay end compression');
+  }
   const startSave = await encodeSave(snapshot, { generation: 1, worldOptions });
   const wire: ReplayWire = {
     magic: MAGIC,
@@ -916,15 +955,17 @@ export async function encodeInputReplay(
     frames: inputs.frames.map((frame) => [...frame] as ReplayFrame),
     actions: inputs.actions.map((action) => ({ ...action })),
     generatedColumns: inputs.generatedColumns.map(([cx, cz]) => [cx, cz]),
-    columnChanges: inputs.columnChanges.map(([tick, cx, cz, generated, simTimestamp]) => [
+    columnChanges: inputs.columnChanges.map(([tick, cx, cz, generated, simTimestamp, simCompression]) => [
       tick,
       cx,
       cz,
       generated,
       simTimestamp,
+      simCompression,
     ]),
     endStateFingerprint: await replayStateFingerprint(endSnapshot),
     endSimTimestamp: endSnapshot.character.simulation.time,
+    endCompression,
   };
   const bytes = canonicalJsonBytes(wire);
   if (bytes.byteLength > INPUT_REPLAY_MAX_BYTES) {
@@ -957,8 +998,7 @@ const isReplayFrame = (candidate: unknown): candidate is ReplayFrame =>
   Number.isSafeInteger(candidate[4]) &&
   candidate[4] >= 0 &&
   candidate[4] <= FRAME_FLAG_MASK &&
-  candidate[5] >= 1 &&
-  candidate[5] <= 1_000_000;
+  isValidReplayCompression(candidate[5]);
 
 const parseReplayFrames = (candidates: readonly unknown[]): ReplayFrame[] =>
   candidates.map((candidate, tick) => {
@@ -992,12 +1032,12 @@ const parseReplayColumnChanges = (
     if (!isReplayColumnChange(candidate, { lastTick, lastSimTimestamp, frameCount, endSimTimestamp })) {
       throw new Error(`Invalid or out-of-order replay column change ${index}`);
     }
-    const [tick, cx, cz, generated, simTimestamp] = candidate;
+    const [tick, cx, cz, generated, simTimestamp, simCompression] = candidate;
     lastTick = tick;
     if (simTimestamp !== null) {
       lastSimTimestamp = simTimestamp;
     }
-    return [tick, cx, cz, generated, simTimestamp];
+    return [tick, cx, cz, generated, simTimestamp, simCompression];
   });
 };
 
@@ -1046,7 +1086,8 @@ export function parseReplayWire(value: unknown): ReplayWire {
     !SHA256_HEX.test(value.endStateFingerprint) ||
     typeof value.endSimTimestamp !== 'number' ||
     !Number.isFinite(value.endSimTimestamp) ||
-    value.endSimTimestamp < 0
+    value.endSimTimestamp < 0 ||
+    !isValidReplayCompression(value.endCompression)
   ) {
     throw new Error('Replay is missing its starting save or input sequence');
   }
@@ -1074,6 +1115,7 @@ export function parseReplayWire(value: unknown): ReplayWire {
     columnChanges: parseReplayColumnChanges(value.columnChanges, frames.length, value.endSimTimestamp),
     endStateFingerprint: value.endStateFingerprint,
     endSimTimestamp: value.endSimTimestamp,
+    endCompression: value.endCompression,
   };
 }
 
@@ -1119,5 +1161,6 @@ export async function decodeInputReplay(
     startState: wire.startState,
     endStateFingerprint: wire.endStateFingerprint,
     endSimTimestamp: wire.endSimTimestamp,
+    endCompression: wire.endCompression,
   };
 }

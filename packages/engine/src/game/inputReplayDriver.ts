@@ -16,6 +16,7 @@ export interface InputReplayDriverPorts {
   readonly simulation: {
     readonly currentSimSeconds: () => number;
     readonly nextPlayerTickEnd: () => number;
+    readonly playerTicks: () => number;
     readonly compression: { c: number; limits: { maxSimPerFrame: number } };
   };
   readonly frameReplay: (realSeconds: number) => void;
@@ -27,6 +28,8 @@ export type InputReplayFrameResult =
   | { readonly kind: 'unavailable'; readonly simSeconds: number };
 
 const PLAYER_TICK_SECONDS = 1 / PHYSICS_RATE;
+const MAX_SUB_TICK_STEPS = 8;
+const SUB_TICK_PROGRESS_EPSILON = 1e-12;
 
 export const nextReplayInputSample = (
   player: Pick<InputReplayPlayer, 'next'>,
@@ -122,33 +125,58 @@ export class InputReplayDriver {
     return { kind: player.finished ? 'finished' : 'advanced', simSeconds: advancedSeconds };
   }
 
-  advanceEndRemainder(endSimTimestamp: number): boolean {
-    const { player } = this.ports;
+  advanceEndRemainder(endSimTimestamp: number, endCompression?: number): boolean {
+    const { player, simulation } = this.ports;
     if (this.unavailable) {
       return false;
     }
     if (!player.finished) {
       return true;
     }
+    const timeBefore = simulation.currentSimSeconds();
+    const tickEnd = simulation.nextPlayerTickEnd();
+    if (
+      !Number.isFinite(endSimTimestamp) ||
+      endSimTimestamp < timeBefore - SCHEDULER_TIME_EPSILON ||
+      endSimTimestamp > tickEnd + SCHEDULER_TIME_EPSILON
+    ) {
+      this.unavailable = true;
+      return false;
+    }
+    const ticksBefore = simulation.playerTicks();
     if (!this.applyColumnChanges(player.takePreparedColumnChanges(), endSimTimestamp)) {
       return false;
     }
-    this.advanceTo(endSimTimestamp);
+    if (
+      simulation.playerTicks() !== ticksBefore ||
+      !this.advanceTo(endSimTimestamp, endCompression) ||
+      simulation.playerTicks() !== ticksBefore
+    ) {
+      this.unavailable = true;
+      return false;
+    }
     return true;
   }
 
-  private advanceTo(targetSimSeconds: number): void {
+  private advanceTo(targetSimSeconds: number, compression?: number): boolean {
     const { simulation, frameReplay } = this.ports;
     const maxStep = simulation.compression.limits.maxSimPerFrame;
     let remaining = targetSimSeconds - simulation.currentSimSeconds();
-    while (remaining > 0) {
+    if (remaining <= SUB_TICK_PROGRESS_EPSILON) {
+      return true;
+    }
+    if (compression !== undefined) {
+      simulation.compression.c = compression;
+    }
+    for (let step = 0; step < MAX_SUB_TICK_STEPS && remaining > SUB_TICK_PROGRESS_EPSILON; step += 1) {
       const before = simulation.currentSimSeconds();
       frameReplay(Math.min(remaining, maxStep) / simulation.compression.c);
       if (simulation.currentSimSeconds() - before <= 0) {
-        return;
+        break;
       }
       remaining = targetSimSeconds - simulation.currentSimSeconds();
     }
+    return targetSimSeconds - simulation.currentSimSeconds() <= SCHEDULER_TIME_EPSILON;
   }
 
   private advanceTick(): ReplayTickResult {
@@ -175,9 +203,13 @@ export class InputReplayDriver {
 
   private applyColumnChanges(changes: readonly ReplayColumnChange[], maxSimSeconds: number): boolean {
     const { terrain, onColumnLoad, onColumnUnload } = this.ports;
-    for (const [, cx, cz, generated, simTimestamp] of changes) {
-      if (simTimestamp !== null) {
-        this.advanceTo(Math.min(simTimestamp, maxSimSeconds));
+    for (const [, cx, cz, generated, simTimestamp, simCompression] of changes) {
+      if (
+        simTimestamp !== null &&
+        !this.advanceTo(Math.min(simTimestamp, maxSimSeconds), simCompression ?? undefined)
+      ) {
+        this.unavailable = true;
+        return false;
       }
       if (generated) {
         if (!terrain.publishReplayColumn(cx, cz)) {
