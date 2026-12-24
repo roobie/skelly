@@ -3,11 +3,12 @@
  * decide what an overlapped, crashing, overturned or short car does.
  */
 
-import type { MotionStep, VehicleEnvelope } from '@skelly/engine/vehicles';
+import type { BodyPose, MotionStep, ObstacleSource, VehicleEnvelope, VehicleObstacle } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 import { createRapierPort } from '../src/vehicleMotion/rapierPort.ts';
+import type { TerrainSource } from '../src/vehicleMotion/terrainSurfaces.ts';
 import {
   api,
   driveSpikeRegistry,
@@ -18,6 +19,7 @@ import {
   parkedCars,
   sourceOf,
 } from './driveSpikeSupport.ts';
+import { scale } from './snapshotTestSupport.ts';
 import { sweepGroup } from './sweeps.ts';
 import {
   againstWall,
@@ -26,8 +28,10 @@ import {
   driveCar,
   flat,
   furthest,
+  GROUND_TOP,
   loadSolver,
   movedSpeed,
+  poseOfPlacement,
   throwAt,
   WALL,
   WALL_FACE,
@@ -152,19 +156,48 @@ sweepGroup('every build overlapped', () => {
   });
 });
 
+/** Faster than any build drives, in metres a second. */
+const FLAT_OUT = 65;
+
+/** A wall one block thick, as terrain and as a standing board. */
+const thinWalls = (): { kind: string; source: TerrainSource; obstacles?: ObstacleSource }[] => {
+  const board: VehicleObstacle = {
+    key: 'board',
+    signature: 'board',
+    build: false,
+    // Long enough that no car slides off its end.
+    shapes: [{ kind: 'box', centre: [WALL_FACE + 0.05, GROUND_TOP + 1.5, 0], half: [0.05, 3, 400], yaw: 0 }],
+  };
+  return [
+    { kind: 'voxels', source: sourceOf((x) => (x === WALL ? GROUND_BLOCK + 12 : GROUND_BLOCK), HARD) },
+    {
+      kind: 'board',
+      source: flat(),
+      obstacles: { changed: () => false, near: () => ({ obstacles: [board], examined: 1 }) },
+    },
+  ];
+};
+
 describe('a car hitting a wall', () => {
-  it('stops at its face at 20 metres a second', () => {
+  it('stops at the face of one block or a board, flat out, square on or at a slant', () => {
     for (const car of shapes()) {
-      const driven = driveCar(car, walled('x'), {
-        registry,
-        pose: againstWall(registry, car, { axis: 'x', overlap: -0.5 }),
-      });
-      throwAt(driven, { x: 20, y: 0, z: 0 });
-      expect.soft(driven.step().velocity.x, car.blueprint).toBeGreaterThan(19);
-      const { depth } = deepest(driven, 'x', 1 / STEP_SECONDS);
-      expect.soft(depth, car.blueprint).toBeLessThan(0.02);
-      expect.soft(depth, car.blueprint).toBeGreaterThan(-0.05);
-      driven.port.release();
+      for (const { kind, source, obstacles } of thinWalls()) {
+        for (const slant of [0, Math.PI / 6]) {
+          const rotation = yawed(car.placement.yaw + slant);
+          // A step's travel further back, so that it arrives at full speed.
+          const overlap = -0.5 - FLAT_OUT * STEP_SECONDS;
+          const pose = againstWall(registry, car, { axis: 'x', overlap, rotation });
+          const driven = driveCar(car, source, { registry, pose, ...(obstacles && { obstacles }) });
+          const level = FLAT_OUT * Math.cos(slant);
+          throwAt(driven, { x: level, y: 0, z: -FLAT_OUT * Math.sin(slant) });
+          const label = `${car.blueprint} ${kind} ${slant.toFixed(2)}`;
+          expect.soft(driven.step().velocity.x, label).toBeGreaterThan(level * 0.9);
+          const { depth } = deepest(driven, 'x', 1 / STEP_SECONDS);
+          expect.soft(depth, label).toBeLessThan(0.02);
+          expect.soft(depth, label).toBeGreaterThan(-0.05);
+          driven.port.release();
+        }
+      }
     }
   });
 
@@ -197,6 +230,61 @@ describe('a car hitting a wall', () => {
     expect(leading.slot).toBeDefined();
     expect(depth).toBeLessThan(0.02);
     expect(depth).toBeGreaterThan(-0.05);
+  });
+});
+
+/**
+ * A full-throttle run of `car` over `source` from `pose`: how far it went, and the largest share of its speed one step
+ * took off it while it moved faster than a crawl.
+ */
+const run = (car: ParkedCar, source: TerrainSource, pose: BodyPose, steer: (tick: number) => number) => {
+  const driven = driveCar(car, source, { registry, pose });
+  let speed = 0;
+  let worstShare = 0;
+  let { x } = pose.position;
+  for (let tick = 0; tick < 6 / STEP_SECONDS; tick++) {
+    const step = driven.step({ throttle: 1, steer: steer(tick) });
+    const now = Math.hypot(step.velocity.x, step.velocity.z);
+    if (speed > 3) {
+      worstShare = Math.max(worstShare, (speed - now) / speed);
+    }
+    speed = now;
+    ({ x } = step.pose.position);
+  }
+  driven.port.release();
+  return { distance: x - pose.position.x, worstShare };
+};
+
+describe('a car passing what its hull does not reach', () => {
+  it('keeps its speed over kerbs that slopes ease', () => {
+    const car = buildCar(registry, 'saloon');
+    // A raised stretch, then single raised rows.
+    const kerbs = sourceOf((x) =>
+      (x >= 16 && x < 28) || (x >= 40 && x < 72 && x % 8 === 0) ? GROUND_BLOCK + 1 : GROUND_BLOCK,
+    );
+    // Weaving from side to side, so the kerbs are met askew.
+    const weave = (tick: number) => 0.25 * (1 - Math.abs((((4 * tick) / 180) % 4) - 2));
+    const parked = poseOfPlacement(car.placement);
+    for (const x of [2.5, 3, 3.5, 4]) {
+      const { worstShare } = run(car, kerbs, { ...parked, position: { ...parked.position, x, z: 0 } }, weave);
+      // A square hit on a 45 degree slope, the steepest here, leaves half the level speed; more means a steeper face,
+      // which only the kerbs under the slopes have.
+      expect.soft(worstShare, `from ${x}`).toBeLessThan(0.5);
+    }
+  });
+
+  it('goes as far beside a row of fence posts as without them', () => {
+    const row = 8;
+    const posts = sourceOf((x, z) => (z === row && x % 8 === 0 ? GROUND_BLOCK + 12 : GROUND_BLOCK), HARD);
+    for (const car of shapes()) {
+      // A hand's breadth off the posts.
+      const pose = againstWall(registry, car, { axis: 'z', overlap: -0.2 });
+      const { position } = pose;
+      const z = position.z - (WALL - row) * scale.blockSize;
+      const beside = { ...pose, position: { ...position, x: 0, z } };
+      const alone = run(car, flat(), beside, () => 0).distance;
+      expect.soft(run(car, posts, beside, () => 0).distance, car.blueprint).toBeGreaterThan(alone * 0.99);
+    }
   });
 });
 
