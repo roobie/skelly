@@ -11,7 +11,8 @@ import {
   PlayerControls,
   type ReplayControlSample,
 } from '@skelly/engine/input';
-import { CanonicalTerrain } from '@skelly/engine/internal/core/canonicalTerrain.ts';
+import { SimulationTerrain } from '@skelly/engine/internal/core/simulationTerrain.ts';
+import { NOT_LOADED } from '@skelly/engine/internal/core/terrainRead.ts';
 import {
   DEFAULT_REPLAY_START_STATE,
   type DecodedInputReplay,
@@ -24,7 +25,7 @@ import type { SaveSnapshot } from '@skelly/engine/save';
 import { createCommandRouter, createSession, type Session } from '@skelly/engine/session';
 import { PlayerTickActions, realSeconds } from '@skelly/engine/sim';
 import { carModelOf, driverSeatOf } from '@skelly/engine/vehicles';
-import { BlockEntities, CHUNK, Chunk, makeScale, type Vec3, World } from '@skelly/engine/world';
+import { BlockEntities, CHUNK, Chunk, makeScale, type Vec3 } from '@skelly/engine/world';
 import { createDriver, type Driver } from '@skelly/presentation/internal/presentation/driver.ts';
 import { contentLookup } from '@skelly/presentation/ui';
 import { onTestFinished, vi } from 'vitest';
@@ -56,20 +57,20 @@ export const SMALLEST_DRIVABLE = (() => {
   return lightest!.blueprint;
 })();
 
-/** A column of flat ground, unless the world has it. */
-const addColumn = (world: World, cx: number, cz: number): void => {
-  if (world.getChunk(cx, 0, cz)) {
-    return;
-  }
-  const floor = new Chunk(cx, 0, cz);
-  for (let x = 0; x < CHUNK; x++) {
-    for (let z = 0; z < CHUNK; z++) {
-      floor.set(x, 0, z, SOLID);
-    }
-  }
-  world.addChunk(floor);
-  world.addChunk(new Chunk(cx, 1, cz));
-};
+/** Flat ground, which is no more there to read than play's until its column is published. */
+const flatGround = (): SimulationTerrain =>
+  new SimulationTerrain({
+    ...fixtureTerrain({ scale }),
+    generateColumn: (cx, cz) => {
+      const floor = new Chunk(cx, 0, cz);
+      for (let x = 0; x < CHUNK; x++) {
+        for (let z = 0; z < CHUNK; z++) {
+          floor.set(x, 0, z, SOLID);
+        }
+      }
+      return [floor, new Chunk(cx, 1, cz)];
+    },
+  });
 
 /** The first column of those held back, ahead of the car and a stretch of road away. */
 const HELD_FROM = Math.floor(ORIGIN[0] / CHUNK) + 2;
@@ -97,11 +98,15 @@ export const driveGame = ({
   furnish,
   heldAhead = false,
 }: GameOptions = {}) => {
-  const world = new World();
+  const world = flatGround();
+  const solidAt = (x: number, y: number, z: number): boolean => {
+    const block = world.getBlock(x, y, z);
+    return block === NOT_LOADED || registry.blocks[block]!.solid;
+  };
   const withheld = heldAhead ? columns.filter(([cx]) => cx >= HELD_FROM) : [];
   for (const [cx, cz] of columns) {
     if (!(heldAhead && cx >= HELD_FROM)) {
-      addColumn(world, cx, cz);
+      world.arrive(cx, cz);
     }
   }
   const port: RapierPort = createRapierPort({
@@ -162,14 +167,14 @@ export const driveGame = ({
     seed: 3,
     start: 43_200,
     spawn: [ORIGIN[0] + 6, 1, ORIGIN[2] + 3],
-    isSolid: (x, y, z) => registry.blocks[world.getBlock(x, y, z)]!.solid,
-    isOpaque: (x, y, z) => registry.blocks[world.getBlock(x, y, z)]!.solid,
+    isSolid: solidAt,
+    isOpaque: solidAt,
     ready: () => true,
     terrainDestruction: {
-      terrain: new CanonicalTerrain(world, fixtureTerrain({ scale })),
+      terrain: world.canonical,
       source: { furnitureIn: () => [], lootPointsIn: () => [], supplySourcesIn: () => [], actorsIn: () => [] },
     },
-    vehicleMotion: { port, columnPublished: (cx, cz) => world.getChunk(cx, 0, cz) !== undefined },
+    vehicleMotion: { port, columnPublished: (cx, cz) => world.getChunk(cx, 0, cz) !== NOT_LOADED },
     controls: Object.assign(router.controls, { drive: () => driver?.driveKeys }),
     audio: { play: () => undefined },
     notice: () => undefined,
@@ -209,7 +214,7 @@ export const driveGame = ({
       player,
       terrain: {
         publishReplayColumn: (cx, cz) => {
-          addColumn(world, cx, cz);
+          world.arrive(cx, cz);
           return true;
         },
         unloadForReplay: () => undefined,
@@ -291,7 +296,7 @@ export const driveGame = ({
     /** Gives the world the ground held ahead, telling the recording as play's column arrival does. */
     publishHeld: (): void => {
       for (const [cx, cz] of withheld) {
-        addColumn(world, cx, cz);
+        world.arrive(cx, cz);
         recording.recorder?.queueColumnChange(cx, cz, true);
       }
     },
