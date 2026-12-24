@@ -615,6 +615,8 @@ export interface FittedItemIndex {
   readonly modelDefaults: Map<ModelDef, ModelDefaultCache>;
   readonly modelFitted: Map<ModelDef, ReadonlyMap<string, bigint>>;
   readonly itemFitted: Map<ItemDef, ReadonlyMap<string, bigint>>;
+  readonly modelDistinctCount: Map<ModelDef, number>;
+  readonly itemDistinctCount: Map<ItemDef, number>;
   cachedEntries: number;
 }
 
@@ -641,6 +643,8 @@ export const createFittedItemIndex = (registry: Registry): FittedItemIndex => ({
   modelDefaults: new Map(),
   modelFitted: new Map(),
   itemFitted: new Map(),
+  modelDistinctCount: new Map(),
+  itemDistinctCount: new Map(),
   cachedEntries: 0,
 });
 
@@ -697,12 +701,16 @@ const modelDefaultCacheFor = (index: FittedItemIndex, model: ModelDef): ModelDef
 };
 
 /**
- * Fitted-slot children `ItemFactory.create` installs on each fresh instance of `def`:
- * `consumableSlot.comesWith` and any default firearm attachments declared by `def.model`.
+ * Maximum items (root plus descendants) allowed in one default-fitted tree without failing admission or factory
+ * creation.
  */
 export const MAX_DEFAULT_FITTED_NODES = 1024;
 
-/** Resolves default-fitted slot entries using a scoped immutable `FittedItemIndex`. */
+/**
+ * Resolves the fitted-slot children `ItemFactory.create` installs on each fresh instance of `def`
+ * (`consumableSlot.comesWith` and any default firearm attachments declared by `def.model`) using a scoped immutable
+ * `FittedItemIndex`.
+ */
 export const indexedDefaultFittedEntries = (index: FittedItemIndex, def: ItemDef): readonly FittedEntry[] => {
   const model = def.model === undefined ? undefined : index.registry.models.get(def.model);
   const modelCache = model ? modelDefaultCacheFor(index, model) : undefined;
@@ -844,17 +852,19 @@ const computePerInstanceFitted = (
 
 const maybeCacheFitted = <K>(
   index: FittedItemIndex,
-  cache: Map<K, ReadonlyMap<string, bigint>>,
-  key: K,
+  target: {
+    readonly cache: Map<K, ReadonlyMap<string, bigint>>;
+    readonly distinctCache: Map<K, number>;
+    readonly key: K;
+  },
   computed: { readonly counts: Map<string, bigint>; readonly hadCycle: boolean; readonly withinNodeCap: boolean },
 ): ReadonlyMap<string, bigint> => {
-  if (
-    !computed.hadCycle &&
-    computed.withinNodeCap &&
-    index.cachedEntries + computed.counts.size <= MAX_FITTED_CACHE_ENTRIES
-  ) {
-    cache.set(key, computed.counts);
-    index.cachedEntries += computed.counts.size;
+  if (!computed.hadCycle && computed.withinNodeCap) {
+    target.distinctCache.set(target.key, computed.counts.size);
+    if (index.cachedEntries + computed.counts.size <= MAX_FITTED_CACHE_ENTRIES) {
+      target.cache.set(target.key, computed.counts);
+      index.cachedEntries += computed.counts.size;
+    }
   }
   return computed.counts;
 };
@@ -874,18 +884,47 @@ const indexedPerInstanceFitted = (index: FittedItemIndex, itemId: string): Reado
     const cached = index.modelFitted.get(model);
     return (
       cached ??
-      maybeCacheFitted(index, index.modelFitted, model, computePerInstanceFitted(index.registry, itemId, index))
+      maybeCacheFitted(
+        index,
+        { cache: index.modelFitted, distinctCache: index.modelDistinctCount, key: model },
+        computePerInstanceFitted(index.registry, itemId, index),
+      )
     );
   }
   const cached = index.itemFitted.get(def);
   return (
-    cached ?? maybeCacheFitted(index, index.itemFitted, def, computePerInstanceFitted(index.registry, itemId, index))
+    cached ??
+    maybeCacheFitted(
+      index,
+      { cache: index.itemFitted, distinctCache: index.itemDistinctCount, key: def },
+      computePerInstanceFitted(index.registry, itemId, index),
+    )
   );
 };
 
 /** Count of unique descendant item ids created per instance of `itemId`, reusing a scoped `FittedItemIndex`. */
-export const indexedFittedDistinctCount = (index: FittedItemIndex, itemId: string): number =>
-  indexedPerInstanceFitted(index, itemId).size;
+export const indexedFittedDistinctCount = (index: FittedItemIndex, itemId: string): number => {
+  const def = index.registry.items.get(itemId);
+  if (!def) {
+    return 0;
+  }
+  const model = def.model === undefined ? undefined : index.registry.models.get(def.model);
+  const modelCache = model ? modelDefaultCacheFor(index, model) : undefined;
+  const usesModelOnly = !def.consumableSlot?.comesWith || modelCache?.hasConsumableSlot === true;
+  if (usesModelOnly) {
+    if (!(model && modelCache) || modelCache.entries.length === 0) {
+      return 0;
+    }
+    const cachedCount = index.modelDistinctCount.get(model);
+    return cachedCount ?? indexedPerInstanceFitted(index, itemId).size;
+  }
+  const cachedCount = index.itemDistinctCount.get(def);
+  return cachedCount ?? indexedPerInstanceFitted(index, itemId).size;
+};
+
+/** Quantity of `childId` installed as a default fitted descendant on one fresh instance of `itemId`. */
+export const indexedFittedChildQty = (index: FittedItemIndex, itemId: string, childId: string): bigint =>
+  indexedPerInstanceFitted(index, itemId).get(childId) ?? 0n;
 
 /**
  * Aggregates fitted-slot children created by `ItemFactory.create` across `instances` parent instances in O(V + E)
