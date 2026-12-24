@@ -36,14 +36,16 @@ describe('refitting a drive part', () => {
       parts.push(...vehicle().fittings.filter(({ supportedBy }) => supportedBy.includes(held.id)));
     }
     parts.reverse();
-    for (const fitted of parts) {
+    for (const [index, fitted] of parts.entries()) {
       const request = {
         vehicleId: id,
         fittingId: fitted.id,
         itemUid: fitted.item.uid,
         placement: copyVehicleWorkPlacement(fitted),
       };
-      expect(inventory.vehicleTransfer({ ...request, kind: 'remove', output: pile })).toBeUndefined();
+      // A pile has no room for all of them.
+      const output = { ...pile, pos: [index, GROUND_BLOCK + 1, 0] as [number, number, number] };
+      expect(inventory.vehicleTransfer({ ...request, kind: 'remove', output })).toBeUndefined();
     }
     expect(drivenWheels(registry, inventory, id)).toBeLessThan(driven);
 
@@ -169,9 +171,11 @@ const fourWheelRegistry = (): Registry => {
           if (fitting.id === 'rear_axle') {
             return { ...fitting, drive: { from: 'rear_shaft' } };
           }
-          return fitting.drive?.from === 'gearbox'
-            ? { ...fitting, drive: { from: 'gearbox', output: 'front' } }
-            : fitting;
+          if (fitting.drive?.from === 'gearbox') {
+            return { ...fitting, drive: { from: 'gearbox', output: 'front' } };
+          }
+          // Nothing rests on the fixture's box, which comes out on its own.
+          return { ...fitting, supportedBy: fitting.supportedBy.filter((support) => support !== 'gearbox') };
         }),
         {
           id: 'rear_shaft',

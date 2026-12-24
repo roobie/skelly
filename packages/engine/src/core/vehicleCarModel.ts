@@ -49,6 +49,18 @@ export interface WheelFitting {
    * a wheel in no track.
    */
   readonly trackSide?: -1 | 0 | 1;
+  /**
+   * The fittings at this wheel's hub, such as a brake disc and its caliper, which are drawn steering and riding with
+   * it. Absent on a wheel with none.
+   */
+  readonly hubParts?: readonly HubPart[];
+}
+
+/** A fitting at a wheel's hub. */
+export interface HubPart {
+  readonly fittingId: string;
+  /** The blueprint turns it with the wheel; a caliper or brake shoes stand still. */
+  readonly spins: boolean;
 }
 
 /** A parked build read as a rigid body at rest, in its own frame and in metres. */
@@ -142,6 +154,45 @@ export const laidTrack = (wrapped: readonly WheelFitting[], bandMassKg: number):
 };
 
 /**
+ * The parts at each wheel's hub, by the wheel's fitting id. A part is at a hub when it stands on the wheel's axle line,
+ * within the wheel's width, and rests on what the wheel rests on or on the wheel itself. Between a pair of twinned
+ * wheels it belongs to the nearer, and a wheel taken off claims none.
+ */
+const hubPartsOf = (
+  placed: readonly PlacedFitting[],
+  wheels: readonly WheelFitting[],
+  at: ReadonlyMap<string, Vec3>,
+  spinning: ReadonlySet<string>,
+): ReadonlyMap<string, readonly HubPart[]> => {
+  const byId = new Map(placed.map((fitting) => [fitting.id, fitting]));
+  const wheelIds = new Set(wheels.flatMap(({ fittingId }) => fittingId ?? []));
+  const sameLine = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+  const hubs = new Map<string, HubPart[]>();
+  for (const { id, supportedBy, capabilities } of placed) {
+    if (wheelIds.has(id) || capabilities.includes('wheel') || capabilities.includes('track')) {
+      continue;
+    }
+    const [x, y, z] = at.get(id)!;
+    const holding = wheels.filter(({ fittingId, axle, widthMetres }) => {
+      const wheel = fittingId === undefined ? undefined : byId.get(fittingId);
+      return (
+        wheel !== undefined &&
+        sameLine(y, axle[1]) &&
+        sameLine(z, axle[2]) &&
+        Math.abs(x - axle[0]) <= widthMetres / 2 &&
+        supportedBy.some((support) => support === wheel.id || wheel.supportedBy.includes(support))
+      );
+    });
+    const [nearest] = holding.sort((a, b) => Math.abs(x - a.axle[0]) - Math.abs(x - b.axle[0]));
+    if (nearest) {
+      const wheel = nearest.fittingId!;
+      hubs.set(wheel, [...(hubs.get(wheel) ?? []), { fittingId: id, spins: spinning.has(id) }]);
+    }
+  }
+  return hubs;
+};
+
+/**
  * Reads a parked build as a body at rest, in the vehicle frame: its fittings' own collision, and the mass, mass centre
  * and inertia of the build with the kit it holds.
  */
@@ -164,6 +215,7 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
     }
     return tyre;
   };
+  const spinning = new Set(authored.flatMap(({ id, spin }) => (spin === true ? [id] : [])));
   const wheelOf = (fitting: PlacedFitting, index: number, grip: PlacedFitting = fitting): WheelFitting => ({
     fittingId: fitting.id,
     tyre: tyreOf(grip),
@@ -172,17 +224,28 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
     widthMetres:
       Math.max(...fitting.collision.map(({ max }) => max[0])) - Math.min(...fitting.collision.map(({ min }) => min[0])),
     massKg: fitting.massKg,
-    spins: authored.some(({ id, spin }) => id === fitting.id && spin === true),
+    spins: spinning.has(fitting.id),
     steered: steered.has(fitting.id),
     leg: legOf(fitting.id),
     sprung: fitting.capabilities.includes('wheel'),
   });
-  const wheelsOn = (track: PlacedFitting | undefined): WheelFitting[] =>
+  const rimsOn = (track: PlacedFitting | undefined): WheelFitting[] =>
     placed.flatMap((fitting, index) =>
       trackOf.get(fitting.id) === track && (track !== undefined || fitting.capabilities.includes('wheel'))
         ? [wheelOf(fitting, index, track)]
         : [],
     );
+  const hubs = hubPartsOf(
+    placed,
+    [undefined, ...tracks].flatMap(rimsOn),
+    new Map(vehicle.fittings.map(({ id, at }) => [id, at])),
+    spinning,
+  );
+  const wheelsOn = (track: PlacedFitting | undefined): WheelFitting[] =>
+    rimsOn(track).map((rim) => {
+      const hubParts = hubs.get(rim.fittingId!);
+      return hubParts ? { ...rim, hubParts } : rim;
+    });
   const runs = tracks.flatMap((track) => {
     const rims = wheelsOn(track);
     if (rims.length === 0) {

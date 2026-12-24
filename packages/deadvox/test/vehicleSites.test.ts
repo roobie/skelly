@@ -205,7 +205,13 @@ describe("a vehicle's work sites", () => {
   });
 
   it('list no near miss where the mount only holds things up', () => {
-    const { runtime, id } = stage(['front_wheel_near', 'front_strut_near']);
+    // The brake parts rest on the strut, so a car without it lacks them too.
+    const { runtime, id } = stage([
+      'front_wheel_near',
+      'front_wheel_brake_disc_near',
+      'front_wheel_caliper_near',
+      'front_strut_near',
+    ]);
     placed(runtime, 'hatchback_rear_axle');
     placed(runtime, plateType);
     const { services } = siteOf(runtime, id, 'front_strut_near');

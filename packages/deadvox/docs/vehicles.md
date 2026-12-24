@@ -210,9 +210,14 @@ part disassembled from one host fits another; a host's own panels are pressed fo
 they sit on it. Glazing is see-through through its finish rather than a separate mechanism; see
 `packages/skelly-assets/tools/packages/thing-core/src/materials.ts`, `MaterialSchema`.
 
-The body shell carries the mass of wiring, trim and sound deadening that no part models, so the fitted car weighs what
-the reference does at the kerb without extra parts to author. The cost, accepted, is that handling may feel less
-nose-heavy than the front-engined reference.
+The car's parts, places and supports come from its skelly-assets blueprint, so the game and the assets cannot drift
+apart; the game adds only what is gameplay. See `packages/mods/skelly.ground-vehicles/vehicles.jsonnet`, `hatchback`.
+The parts carry the blueprint's dry weight and its share on each axle, with the mass no part models as ballast inside
+the suspension parts; see `packages/skelly-assets/models/vehicles/kit.libsonnet`, `ballasted`. The weight aimed at is
+that of the car's class and not the followed car's own; see
+`packages/skelly-assets/models/vehicles/hatchback.spec.libsonnet`, `kerb`. Liquids weigh nothing in the drive until
+#2436, so the car drives lighter than its kerb weight: a liquid is contents rather than a part, and the drive has no
+seat to place it by.
 
 A body panel is larger than a floor pile, so panels stay capped at the pile's size; see
 `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `pileSize`. The cap costs nothing until a carrying design
@@ -484,12 +489,46 @@ test can script what the car does (`packages/engine/src/core/vehicleMotionPort.t
 
 ### The game's vehicle physics
 
-The game's port solves a moving car as one body over the ground around it
-(`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `createRapierPort`). Furniture, doors and parked cars are no
-obstacles to it: a car passes through them. So a player drives only where a start or a debug tool opens driving
-(`packages/engine/src/core/schema/starts.ts`, `StartSchema`). The driver's side only reads the car: it draws it
-between the last two physics steps, so the frame rate shows in the picture and never in what is simulated
+The game's port solves a moving car as one body over the ground around it, among what stands there
+(`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `createRapierPort`). A player drives only where a start or a debug
+tool opens driving (`packages/engine/src/core/schema/starts.ts`, `StartSchema`). The driver's side only reads the car:
+it draws it between the last two physics steps, so the frame rate shows in the picture and never in what is simulated
 (`packages/presentation/src/presentation/driver.ts`, `createDriver`).
+
+- **What stands is solid and immovable.** Furniture, doors, windows and builds at rest, passable ones too, stop the car;
+  actors, loose items, traps and bodies have no effect on it. A passable build is solid because only a body on foot can
+  be caught inside one. Obstacles are derived from the world and take in every change before the next step, so the moving
+  car itself never changes while the world around it may (`packages/engine/src/core/vehicleObstacles.ts`,
+  `VehicleObstacles`).
+- **A car meets the open leaf of a doorway that a body on foot walks past.** A shut door fills its cells rather than the
+  thin panel drawn, to a car as on foot. Open, a doorway is a passage on foot, its swung leaf no obstacle, so that
+  opening it only ever clears the way for a body. A car gets the leaf: it is a slab that stands out of the doorway, and a
+  car driven through it would show it as not there. A build at rest has the shapes the moving car has, one envelope a
+  part, at its resting pose.
+- **A plain wall stands for what appears through the car.** The solver pushes a shape out of a solid by the shortest
+  way, which out of a thin or narrow one is often through its far side or past an end, and throws the car. So while the
+  car cuts a thing, what of it stands in the car's way out stops meeting anything, not only what the car cuts, since a
+  part met on the way out would push its own way, and one deep, wide cuboid stands for it, which a car can leave only by
+  its face. The rest of the thing stays solid: a car moving along the wall can reach it, and would drive into it if it
+  were hidden. The face is chosen among the sides of the thing and of the car, since those are what can part two boxes: a
+  corner poking into the car's side is pushed out through that side. It lies at the reach of what the wall stands for, so
+  that a door frame ahead of the car does not set how far a leaf in its side pushes it. A wall, not the thing's own hulls
+  drawn out, because a box costs the solver almost nothing to meet. It stands only while the car cuts what it stands for,
+  and then that is solid again at its own shape, so no unseen wall is left to drive into. The wheels do not stand on it
+  (`packages/deadvox/src/vehicleMotion/obstacleColliders.ts`, `ObstacleColliders`).
+- **Wheels stand on ground and builds, not on fixtures.** The suspension casts see builds at rest but pass through
+  furniture, doors and windows, so a car is stopped by a barricade rather than lifted onto it
+  (`packages/deadvox/src/vehicleMotion/collisionGroups.ts`).
+- **Only a window round the car holds colliders**, so their number does not grow with the distance driven. A save keeps
+  each obstacle's colliders in the solver's state and names them in the order of their keys, so a drive restored while it
+  touches something goes on as the one never saved. A save that names an obstacle or a collider twice, a collider for
+  work other than its own, or a wall where nothing is hidden or none where something is, or that gives the car's body
+  other colliders than it has, is refused, since it would go wrong only later.
+- **Parked builds are held closer than the ground and furniture.** The solver's state holds every hull whole, and a build
+  at rest has one a part, so parked builds dominate the save of a car among them. They are wanted only round the terrain
+  tile holding the car, as far past it as the car reaches from its body's origin and then one step at the solver's speed
+  limit: the window is asked before each step, so none the car could meet is missing. Furniture is a few boxes a piece
+  and keeps the ground's window (`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `obstacleWindow`).
 
 - **Two solver units.** The solver scales by one length unit both how hard it pushes a car out of what it overlaps and
   how fast any body may move. A unit small enough to ease a car gently out of a wall caps speed below the fastest
