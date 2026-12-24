@@ -14,6 +14,7 @@ import {
   type Destination,
   destinationAt,
   destinations,
+  listedDestinations,
   type MapAnchor,
   mapAnchors,
   type NotPlaced,
@@ -310,7 +311,8 @@ const notPlacedGroup = (entries: readonly NotPlaced[]): HTMLElement[] => {
  * Lists the shown site's destinations under their asks and, within a fill, under each value class, then what was not
  * placed; a row zooms to its footprint and pins its card.
  */
-const showDestinations = (model: SiteMapModel, list: readonly Destination[], missing: readonly NotPlaced[]) => {
+const showDestinations = (model: SiteMapModel, all: readonly Destination[], missing: readonly NotPlaced[]) => {
+  const list = listedDestinations(all);
   document.documentElement.dataset.destinations = String(list.length);
   document.documentElement.dataset.notPlaced = String(missing.length);
   const colours = valueClassColours(model.composition);

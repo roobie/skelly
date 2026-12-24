@@ -85,7 +85,7 @@ describe('production vehicle projection', () => {
     const { inventory } = createRuntime();
     const id = inventory.registerVehicle(spec('projection.finishes'));
     const finishes = { enabled: false, dress: vi.fn() };
-    const rendered = new VehicleMeshes(registry, models as never, scale.blockSize, finishes);
+    const rendered = new VehicleMeshes(registry, models as never, scale.blockSize, { finishes });
     rendered.sync(inventory, 0);
     const plain = rendered.groupFor(id);
     expect(finishes.dress).not.toHaveBeenCalled();

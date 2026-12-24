@@ -33,6 +33,7 @@ it('stamps ordered route terrain exactly once and reuses the loaded chunk', () =
     core: bounds,
     floor: 0,
     placements: [],
+    origins: [],
     underground: [],
     structures: [box(first)],
     service: undefined,

@@ -4620,6 +4620,7 @@ const startPlayWith = (
       actors: actorStore,
       frozen: debugTools !== undefined && (actorSystem.isFrozen || gameFrozen),
       perceptionLabels: perceptionLabelsEnabled,
+      seatedVehicleId: session.seat.occupied?.vehicleId,
     });
     framePhases.end('syncWorld', syncStart);
     const poseStart = framePhases.begin();
