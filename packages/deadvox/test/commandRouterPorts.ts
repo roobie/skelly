@@ -9,9 +9,16 @@ export const unused = (): never => {
 };
 export const unusedGesture = { keyDown: unused, keyUp: unused };
 
+/** Reading the base registry is slow, so the ports that bring none share one. */
+let shared: CommandRouterPorts['registry'] | undefined;
+const sharedRegistry = (): CommandRouterPorts['registry'] => {
+  shared ??= baseRegistry();
+  return shared;
+};
+
 export const routerPorts = (ports: Partial<CommandRouterPorts>): CommandRouterPorts => ({
   controls: new PlayerControls({ playing: () => true, viewerInputAllowed: () => true, held: () => false }),
-  registry: baseRegistry(),
+  registry: ports.registry ?? sharedRegistry(),
   session: unused,
   inventory: unused,
   sim: unused,
