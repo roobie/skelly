@@ -1555,6 +1555,36 @@
       "usage": []
     },
     {
+      "id": "wheel_205_55r16_steel",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "brake_disc_compact",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "brake_caliper_compact",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "brake_drum_compact",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "brake_shoe_assembly_compact",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
       "id": "front_seat",
       "notLoot": false,
       "tiers": [],
@@ -1688,6 +1718,66 @@
     },
     {
       "id": "hatchback_rear_seat",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "hatchback_engine_mount",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "hatchback_gearbox_mount",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "hatchback_torque_stay",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "hatchback_dash_beam",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "hatchback_instruments",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "hatchback_steering_column",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "hatchback_parcel_shelf",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "hatchback_half_shaft_near",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "hatchback_half_shaft_far",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "hatchback_battery_platform",
       "notLoot": false,
       "tiers": [],
       "usage": []

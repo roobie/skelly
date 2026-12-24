@@ -219,9 +219,27 @@
         },
         {
           "at": [0, 0, 0],
+          "id": "engine_mount",
+          "part": "hatchback_engine_mount",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "gearbox_mount",
+          "part": "hatchback_gearbox_mount",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "torque_stay",
+          "part": "hatchback_torque_stay",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
           "id": "engine",
           "part": "hatchback_engine",
-          "supportedBy": ["shell"]
+          "supportedBy": ["engine_mount"]
         },
         {
           "at": [0, 0, 0],
@@ -230,7 +248,7 @@
           },
           "id": "gearbox",
           "part": "hatchback_gearbox",
-          "supportedBy": ["engine"]
+          "supportedBy": ["engine", "gearbox_mount", "torque_stay"]
         },
         {
           "at": [0, 0, 0],
@@ -252,15 +270,33 @@
         },
         {
           "at": [0, 0, 0],
+          "id": "dash_beam",
+          "part": "hatchback_dash_beam",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
           "id": "dashboard",
           "part": "hatchback_dashboard",
-          "supportedBy": ["shell"]
+          "supportedBy": ["dash_beam"]
+        },
+        {
+          "at": [0, 0, 0.4375],
+          "id": "instruments",
+          "part": "hatchback_instruments",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [-0.37, 0.78000000000000003, 0.35375000000000001],
+          "id": "steering_column",
+          "part": "hatchback_steering_column",
+          "supportedBy": ["dash_beam"]
         },
         {
           "at": [-0.37, 0.78000000000000003, 0.29999999999999999],
           "id": "steering_wheel",
           "part": "steering_wheel",
-          "supportedBy": ["dashboard"]
+          "supportedBy": ["steering_column"]
         },
         {
           "at": [0, 0.55000000000000004, 0.29999999999999999],
@@ -279,6 +315,12 @@
               "owner": "shell"
             }
           ]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "parcel_shelf",
+          "part": "hatchback_parcel_shelf",
+          "supportedBy": ["shell"]
         },
         {
           "at": [0, 0, 0],
@@ -376,9 +418,21 @@
           "supportedBy": ["shell"]
         },
         {
+          "at": [0, 0, 0],
+          "id": "half_shaft_near",
+          "part": "hatchback_half_shaft_near",
+          "supportedBy": ["gearbox"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "half_shaft_far",
+          "part": "hatchback_half_shaft_far",
+          "supportedBy": ["gearbox"]
+        },
+        {
           "at": [-0.75, 0.316, 1.24],
           "id": "front_wheel_near",
-          "part": "wheel_205_55r16",
+          "part": "wheel_205_55r16_steel",
           "service": {
             "mount": "hub_5x112",
             "qualities": {
@@ -399,7 +453,7 @@
           "at": [0.75, 0.316, 1.24],
           "id": "front_wheel_far",
           "mirror": true,
-          "part": "wheel_205_55r16",
+          "part": "wheel_205_55r16_steel",
           "service": {
             "mount": "hub_5x112",
             "qualities": {
@@ -417,9 +471,85 @@
           "supportedBy": ["front_strut_far"]
         },
         {
+          "at": [-0.75, 0.316, 1.24],
+          "id": "front_wheel_brake_disc_near",
+          "part": "brake_disc_compact",
+          "service": {
+            "mount": "brake_disc_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "near",
+            "provider": "hatchback_front_strut"
+          },
+          "spin": true,
+          "supportedBy": ["front_strut_near"]
+        },
+        {
+          "at": [0.75, 0.316, 1.24],
+          "id": "front_wheel_brake_disc_far",
+          "mirror": true,
+          "part": "brake_disc_compact",
+          "service": {
+            "mount": "brake_disc_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "far",
+            "provider": "hatchback_front_strut"
+          },
+          "spin": true,
+          "supportedBy": ["front_strut_far"]
+        },
+        {
+          "at": [-0.75, 0.316, 1.24],
+          "id": "front_wheel_caliper_near",
+          "part": "brake_caliper_compact",
+          "service": {
+            "mount": "brake_caliper_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "near",
+            "provider": "hatchback_front_strut"
+          },
+          "supportedBy": ["front_strut_near"]
+        },
+        {
+          "at": [0.75, 0.316, 1.24],
+          "id": "front_wheel_caliper_far",
+          "mirror": true,
+          "part": "brake_caliper_compact",
+          "service": {
+            "mount": "brake_caliper_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "far",
+            "provider": "hatchback_front_strut"
+          },
+          "supportedBy": ["front_strut_far"]
+        },
+        {
           "at": [-0.75, 0.316, -1.27],
           "id": "rear_wheel_near",
-          "part": "wheel_205_55r16",
+          "part": "wheel_205_55r16_steel",
           "service": {
             "mount": "hub_5x112",
             "qualities": {
@@ -440,7 +570,7 @@
           "at": [0.75, 0.316, -1.27],
           "id": "rear_wheel_far",
           "mirror": true,
-          "part": "wheel_205_55r16",
+          "part": "wheel_205_55r16_steel",
           "service": {
             "mount": "hub_5x112",
             "qualities": {
@@ -455,6 +585,82 @@
             "provider": "hatchback_rear_axle"
           },
           "spin": true,
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [-0.75, 0.316, -1.27],
+          "id": "rear_wheel_brake_drum_near",
+          "part": "brake_drum_compact",
+          "service": {
+            "mount": "brake_drum_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_drum",
+            "position": "near",
+            "provider": "hatchback_rear_axle"
+          },
+          "spin": true,
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [0.75, 0.316, -1.27],
+          "id": "rear_wheel_brake_drum_far",
+          "mirror": true,
+          "part": "brake_drum_compact",
+          "service": {
+            "mount": "brake_drum_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_drum",
+            "position": "far",
+            "provider": "hatchback_rear_axle"
+          },
+          "spin": true,
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [-0.75, 0.316, -1.27],
+          "id": "rear_wheel_brake_shoes_near",
+          "part": "brake_shoe_assembly_compact",
+          "service": {
+            "mount": "brake_shoe_assembly_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_shoes",
+            "position": "near",
+            "provider": "hatchback_rear_axle"
+          },
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [0.75, 0.316, -1.27],
+          "id": "rear_wheel_brake_shoes_far",
+          "mirror": true,
+          "part": "brake_shoe_assembly_compact",
+          "service": {
+            "mount": "brake_shoe_assembly_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_shoes",
+            "position": "far",
+            "provider": "hatchback_rear_axle"
+          },
           "supportedBy": ["rear_axle"]
         },
         {
@@ -483,45 +689,45 @@
           ]
         },
         {
-          "at": [-0.86750000000000005, 0.97999999999999998, 0.66000000000000003],
+          "at": [-0.84375, 0.97999999999999998, 0.65625],
           "id": "door_mirror_near",
           "part": "door_mirror",
           "supportedBy": ["shell"]
         },
         {
-          "at": [0.86750000000000005, 0.97999999999999998, 0.66000000000000003],
+          "at": [0.84375, 0.97999999999999998, 0.65625],
           "id": "door_mirror_far",
           "mirror": true,
           "part": "door_mirror",
           "supportedBy": ["shell"]
         },
         {
-          "at": [-0.56000000000000005, 0.64000000000000001, 1.95],
+          "at": [-0.56000000000000005, 0.625, 1.96875],
           "id": "headlamp_near",
           "part": "car_headlamp",
           "supportedBy": ["shell"]
         },
         {
-          "at": [0.56000000000000005, 0.64000000000000001, 1.95],
+          "at": [0.56000000000000005, 0.625, 1.96875],
           "id": "headlamp_far",
           "mirror": true,
           "part": "car_headlamp",
           "supportedBy": ["shell"]
         },
         {
-          "at": [-0.41999999999999998, 0.55000000000000004, 1.54],
+          "at": [-0.41999999999999998, 0.53125, 1.54],
           "id": "battery_tray",
-          "part": "battery_tray",
+          "part": "hatchback_battery_platform",
           "supportedBy": ["shell"]
         },
         {
-          "at": [-0.41999999999999998, 0.58000000000000007, 1.54],
+          "at": [-0.41999999999999998, 0.5625, 1.54],
           "id": "battery",
           "part": "car_battery",
           "supportedBy": ["battery_tray"]
         },
         {
-          "at": [0, 0.29999999999999999, 1],
+          "at": [0, 0.34999999999999998, 1.2],
           "id": "ballast",
           "part": "ballast_weight",
           "supportedBy": ["shell"]
@@ -596,9 +802,27 @@
         },
         {
           "at": [0, 0, 0],
+          "id": "engine_mount",
+          "part": "hatchback_engine_mount",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "gearbox_mount",
+          "part": "hatchback_gearbox_mount",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "torque_stay",
+          "part": "hatchback_torque_stay",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
           "id": "engine",
           "part": "hatchback_engine",
-          "supportedBy": ["shell"]
+          "supportedBy": ["engine_mount"]
         },
         {
           "at": [0, 0, 0],
@@ -607,7 +831,7 @@
           },
           "id": "gearbox",
           "part": "hatchback_gearbox",
-          "supportedBy": ["engine"]
+          "supportedBy": ["engine", "gearbox_mount", "torque_stay"]
         },
         {
           "at": [0, 0, 0],
@@ -629,15 +853,33 @@
         },
         {
           "at": [0, 0, 0],
+          "id": "dash_beam",
+          "part": "hatchback_dash_beam",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
           "id": "dashboard",
           "part": "hatchback_dashboard",
-          "supportedBy": ["shell"]
+          "supportedBy": ["dash_beam"]
+        },
+        {
+          "at": [0, 0, 0.4375],
+          "id": "instruments",
+          "part": "hatchback_instruments",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [-0.37, 0.78000000000000003, 0.35375000000000001],
+          "id": "steering_column",
+          "part": "hatchback_steering_column",
+          "supportedBy": ["dash_beam"]
         },
         {
           "at": [-0.37, 0.78000000000000003, 0.29999999999999999],
           "id": "steering_wheel",
           "part": "steering_wheel",
-          "supportedBy": ["dashboard"]
+          "supportedBy": ["steering_column"]
         },
         {
           "at": [0, 0.55000000000000004, 0.29999999999999999],
@@ -656,6 +898,12 @@
               "owner": "shell"
             }
           ]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "parcel_shelf",
+          "part": "hatchback_parcel_shelf",
+          "supportedBy": ["shell"]
         },
         {
           "at": [0, 0, 0],
@@ -753,9 +1001,21 @@
           "supportedBy": ["shell"]
         },
         {
+          "at": [0, 0, 0],
+          "id": "half_shaft_near",
+          "part": "hatchback_half_shaft_near",
+          "supportedBy": ["gearbox"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "half_shaft_far",
+          "part": "hatchback_half_shaft_far",
+          "supportedBy": ["gearbox"]
+        },
+        {
           "at": [-0.75, 0.316, 1.24],
           "id": "front_wheel_near",
-          "part": "wheel_205_55r16",
+          "part": "wheel_205_55r16_steel",
           "service": {
             "mount": "hub_5x112",
             "qualities": {
@@ -776,7 +1036,7 @@
           "at": [0.75, 0.316, 1.24],
           "id": "front_wheel_far",
           "mirror": true,
-          "part": "wheel_205_55r16",
+          "part": "wheel_205_55r16_steel",
           "service": {
             "mount": "hub_5x112",
             "qualities": {
@@ -794,9 +1054,85 @@
           "supportedBy": ["front_strut_far"]
         },
         {
+          "at": [-0.75, 0.316, 1.24],
+          "id": "front_wheel_brake_disc_near",
+          "part": "brake_disc_compact",
+          "service": {
+            "mount": "brake_disc_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "near",
+            "provider": "hatchback_front_strut"
+          },
+          "spin": true,
+          "supportedBy": ["front_strut_near"]
+        },
+        {
+          "at": [0.75, 0.316, 1.24],
+          "id": "front_wheel_brake_disc_far",
+          "mirror": true,
+          "part": "brake_disc_compact",
+          "service": {
+            "mount": "brake_disc_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "far",
+            "provider": "hatchback_front_strut"
+          },
+          "spin": true,
+          "supportedBy": ["front_strut_far"]
+        },
+        {
+          "at": [-0.75, 0.316, 1.24],
+          "id": "front_wheel_caliper_near",
+          "part": "brake_caliper_compact",
+          "service": {
+            "mount": "brake_caliper_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "near",
+            "provider": "hatchback_front_strut"
+          },
+          "supportedBy": ["front_strut_near"]
+        },
+        {
+          "at": [0.75, 0.316, 1.24],
+          "id": "front_wheel_caliper_far",
+          "mirror": true,
+          "part": "brake_caliper_compact",
+          "service": {
+            "mount": "brake_caliper_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "far",
+            "provider": "hatchback_front_strut"
+          },
+          "supportedBy": ["front_strut_far"]
+        },
+        {
           "at": [-0.75, 0.316, -1.27],
           "id": "rear_wheel_near",
-          "part": "wheel_205_55r16",
+          "part": "wheel_205_55r16_steel",
           "service": {
             "mount": "hub_5x112",
             "qualities": {
@@ -817,7 +1153,7 @@
           "at": [0.75, 0.316, -1.27],
           "id": "rear_wheel_far",
           "mirror": true,
-          "part": "wheel_205_55r16",
+          "part": "wheel_205_55r16_steel",
           "service": {
             "mount": "hub_5x112",
             "qualities": {
@@ -832,6 +1168,82 @@
             "provider": "hatchback_rear_axle"
           },
           "spin": true,
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [-0.75, 0.316, -1.27],
+          "id": "rear_wheel_brake_drum_near",
+          "part": "brake_drum_compact",
+          "service": {
+            "mount": "brake_drum_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_drum",
+            "position": "near",
+            "provider": "hatchback_rear_axle"
+          },
+          "spin": true,
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [0.75, 0.316, -1.27],
+          "id": "rear_wheel_brake_drum_far",
+          "mirror": true,
+          "part": "brake_drum_compact",
+          "service": {
+            "mount": "brake_drum_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_drum",
+            "position": "far",
+            "provider": "hatchback_rear_axle"
+          },
+          "spin": true,
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [-0.75, 0.316, -1.27],
+          "id": "rear_wheel_brake_shoes_near",
+          "part": "brake_shoe_assembly_compact",
+          "service": {
+            "mount": "brake_shoe_assembly_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_shoes",
+            "position": "near",
+            "provider": "hatchback_rear_axle"
+          },
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [0.75, 0.316, -1.27],
+          "id": "rear_wheel_brake_shoes_far",
+          "mirror": true,
+          "part": "brake_shoe_assembly_compact",
+          "service": {
+            "mount": "brake_shoe_assembly_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_shoes",
+            "position": "far",
+            "provider": "hatchback_rear_axle"
+          },
           "supportedBy": ["rear_axle"]
         },
         {
@@ -860,39 +1272,39 @@
           ]
         },
         {
-          "at": [-0.86750000000000005, 0.97999999999999998, 0.66000000000000003],
+          "at": [-0.84375, 0.97999999999999998, 0.65625],
           "id": "door_mirror_near",
           "part": "door_mirror",
           "supportedBy": ["shell"]
         },
         {
-          "at": [0.86750000000000005, 0.97999999999999998, 0.66000000000000003],
+          "at": [0.84375, 0.97999999999999998, 0.65625],
           "id": "door_mirror_far",
           "mirror": true,
           "part": "door_mirror",
           "supportedBy": ["shell"]
         },
         {
-          "at": [-0.56000000000000005, 0.64000000000000001, 1.95],
+          "at": [-0.56000000000000005, 0.625, 1.96875],
           "id": "headlamp_near",
           "part": "car_headlamp",
           "supportedBy": ["shell"]
         },
         {
-          "at": [0.56000000000000005, 0.64000000000000001, 1.95],
+          "at": [0.56000000000000005, 0.625, 1.96875],
           "id": "headlamp_far",
           "mirror": true,
           "part": "car_headlamp",
           "supportedBy": ["shell"]
         },
         {
-          "at": [-0.41999999999999998, 0.55000000000000004, 1.54],
+          "at": [-0.41999999999999998, 0.53125, 1.54],
           "id": "battery_tray",
-          "part": "battery_tray",
+          "part": "hatchback_battery_platform",
           "supportedBy": ["shell"]
         },
         {
-          "at": [-0.41999999999999998, 0.58000000000000007, 1.54],
+          "at": [-0.41999999999999998, 0.5625, 1.54],
           "id": "battery",
           "part": "car_battery",
           "supportedBy": ["battery_tray"]
@@ -1594,9 +2006,27 @@
         },
         {
           "at": [0, 0, 0],
+          "id": "engine_mount",
+          "part": "hatchback_engine_mount",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "gearbox_mount",
+          "part": "hatchback_gearbox_mount",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "torque_stay",
+          "part": "hatchback_torque_stay",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
           "id": "engine",
           "part": "hatchback_engine",
-          "supportedBy": ["shell"]
+          "supportedBy": ["engine_mount"]
         },
         {
           "at": [0, 0, 0],
@@ -1605,7 +2035,7 @@
           },
           "id": "gearbox",
           "part": "hatchback_gearbox",
-          "supportedBy": ["engine"]
+          "supportedBy": ["engine", "gearbox_mount", "torque_stay"]
         },
         {
           "at": [0, 0, 0],
@@ -1627,15 +2057,33 @@
         },
         {
           "at": [0, 0, 0],
+          "id": "dash_beam",
+          "part": "hatchback_dash_beam",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
           "id": "dashboard",
           "part": "hatchback_dashboard",
-          "supportedBy": ["shell"]
+          "supportedBy": ["dash_beam"]
+        },
+        {
+          "at": [0, 0, 0.4375],
+          "id": "instruments",
+          "part": "hatchback_instruments",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [-0.37, 0.78000000000000003, 0.35375000000000001],
+          "id": "steering_column",
+          "part": "hatchback_steering_column",
+          "supportedBy": ["dash_beam"]
         },
         {
           "at": [-0.37, 0.78000000000000003, 0.29999999999999999],
           "id": "steering_wheel",
           "part": "steering_wheel",
-          "supportedBy": ["dashboard"]
+          "supportedBy": ["steering_column"]
         },
         {
           "at": [0, 0.55000000000000004, 0.29999999999999999],
@@ -1654,6 +2102,12 @@
               "owner": "shell"
             }
           ]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "parcel_shelf",
+          "part": "hatchback_parcel_shelf",
+          "supportedBy": ["shell"]
         },
         {
           "at": [0, 0, 0],
@@ -1751,9 +2205,21 @@
           "supportedBy": ["shell"]
         },
         {
+          "at": [0, 0, 0],
+          "id": "half_shaft_near",
+          "part": "hatchback_half_shaft_near",
+          "supportedBy": ["gearbox"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "half_shaft_far",
+          "part": "hatchback_half_shaft_far",
+          "supportedBy": ["gearbox"]
+        },
+        {
           "at": [-0.75, 0.316, 1.24],
           "id": "front_wheel_near",
-          "part": "wheel_205_55r16",
+          "part": "wheel_205_55r16_steel",
           "service": {
             "mount": "hub_5x112",
             "qualities": {
@@ -1774,7 +2240,7 @@
           "at": [0.75, 0.316, 1.24],
           "id": "front_wheel_far",
           "mirror": true,
-          "part": "wheel_205_55r16",
+          "part": "wheel_205_55r16_steel",
           "service": {
             "mount": "hub_5x112",
             "qualities": {
@@ -1792,9 +2258,85 @@
           "supportedBy": ["front_strut_far"]
         },
         {
+          "at": [-0.75, 0.316, 1.24],
+          "id": "front_wheel_brake_disc_near",
+          "part": "brake_disc_compact",
+          "service": {
+            "mount": "brake_disc_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "near",
+            "provider": "hatchback_front_strut"
+          },
+          "spin": true,
+          "supportedBy": ["front_strut_near"]
+        },
+        {
+          "at": [0.75, 0.316, 1.24],
+          "id": "front_wheel_brake_disc_far",
+          "mirror": true,
+          "part": "brake_disc_compact",
+          "service": {
+            "mount": "brake_disc_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "far",
+            "provider": "hatchback_front_strut"
+          },
+          "spin": true,
+          "supportedBy": ["front_strut_far"]
+        },
+        {
+          "at": [-0.75, 0.316, 1.24],
+          "id": "front_wheel_caliper_near",
+          "part": "brake_caliper_compact",
+          "service": {
+            "mount": "brake_caliper_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "near",
+            "provider": "hatchback_front_strut"
+          },
+          "supportedBy": ["front_strut_near"]
+        },
+        {
+          "at": [0.75, 0.316, 1.24],
+          "id": "front_wheel_caliper_far",
+          "mirror": true,
+          "part": "brake_caliper_compact",
+          "service": {
+            "mount": "brake_caliper_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "far",
+            "provider": "hatchback_front_strut"
+          },
+          "supportedBy": ["front_strut_far"]
+        },
+        {
           "at": [-0.75, 0.316, -1.27],
           "id": "rear_wheel_near",
-          "part": "wheel_205_55r16",
+          "part": "wheel_205_55r16_steel",
           "service": {
             "mount": "hub_5x112",
             "qualities": {
@@ -1815,7 +2357,7 @@
           "at": [0.75, 0.316, -1.27],
           "id": "rear_wheel_far",
           "mirror": true,
-          "part": "wheel_205_55r16",
+          "part": "wheel_205_55r16_steel",
           "service": {
             "mount": "hub_5x112",
             "qualities": {
@@ -1830,6 +2372,82 @@
             "provider": "hatchback_rear_axle"
           },
           "spin": true,
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [-0.75, 0.316, -1.27],
+          "id": "rear_wheel_brake_drum_near",
+          "part": "brake_drum_compact",
+          "service": {
+            "mount": "brake_drum_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_drum",
+            "position": "near",
+            "provider": "hatchback_rear_axle"
+          },
+          "spin": true,
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [0.75, 0.316, -1.27],
+          "id": "rear_wheel_brake_drum_far",
+          "mirror": true,
+          "part": "brake_drum_compact",
+          "service": {
+            "mount": "brake_drum_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_drum",
+            "position": "far",
+            "provider": "hatchback_rear_axle"
+          },
+          "spin": true,
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [-0.75, 0.316, -1.27],
+          "id": "rear_wheel_brake_shoes_near",
+          "part": "brake_shoe_assembly_compact",
+          "service": {
+            "mount": "brake_shoe_assembly_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_shoes",
+            "position": "near",
+            "provider": "hatchback_rear_axle"
+          },
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [0.75, 0.316, -1.27],
+          "id": "rear_wheel_brake_shoes_far",
+          "mirror": true,
+          "part": "brake_shoe_assembly_compact",
+          "service": {
+            "mount": "brake_shoe_assembly_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_shoes",
+            "position": "far",
+            "provider": "hatchback_rear_axle"
+          },
           "supportedBy": ["rear_axle"]
         },
         {
@@ -1858,45 +2476,45 @@
           ]
         },
         {
-          "at": [-0.86750000000000005, 0.97999999999999998, 0.66000000000000003],
+          "at": [-0.84375, 0.97999999999999998, 0.65625],
           "id": "door_mirror_near",
           "part": "door_mirror",
           "supportedBy": ["shell"]
         },
         {
-          "at": [0.86750000000000005, 0.97999999999999998, 0.66000000000000003],
+          "at": [0.84375, 0.97999999999999998, 0.65625],
           "id": "door_mirror_far",
           "mirror": true,
           "part": "door_mirror",
           "supportedBy": ["shell"]
         },
         {
-          "at": [-0.56000000000000005, 0.64000000000000001, 1.95],
+          "at": [-0.56000000000000005, 0.625, 1.96875],
           "id": "headlamp_near",
           "part": "car_headlamp",
           "supportedBy": ["shell"]
         },
         {
-          "at": [0.56000000000000005, 0.64000000000000001, 1.95],
+          "at": [0.56000000000000005, 0.625, 1.96875],
           "id": "headlamp_far",
           "mirror": true,
           "part": "car_headlamp",
           "supportedBy": ["shell"]
         },
         {
-          "at": [-0.41999999999999998, 0.55000000000000004, 1.54],
+          "at": [-0.41999999999999998, 0.53125, 1.54],
           "id": "battery_tray",
-          "part": "battery_tray",
+          "part": "hatchback_battery_platform",
           "supportedBy": ["shell"]
         },
         {
-          "at": [-0.41999999999999998, 0.58000000000000007, 1.54],
+          "at": [-0.41999999999999998, 0.5625, 1.54],
           "id": "battery",
           "part": "car_battery",
           "supportedBy": ["battery_tray"]
         },
         {
-          "at": [0, 0.29999999999999999, 1],
+          "at": [0, 0.34999999999999998, 1.2],
           "id": "ballast",
           "part": "ballast_weight",
           "supportedBy": ["shell"]
@@ -1995,9 +2613,27 @@
         },
         {
           "at": [0, 0, 0],
+          "id": "engine_mount",
+          "part": "hatchback_engine_mount",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "gearbox_mount",
+          "part": "hatchback_gearbox_mount",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "torque_stay",
+          "part": "hatchback_torque_stay",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
           "id": "engine",
           "part": "hatchback_engine",
-          "supportedBy": ["shell"]
+          "supportedBy": ["engine_mount"]
         },
         {
           "at": [0, 0, 0],
@@ -2006,7 +2642,7 @@
           },
           "id": "gearbox",
           "part": "hatchback_gearbox",
-          "supportedBy": ["engine"]
+          "supportedBy": ["engine", "gearbox_mount", "torque_stay"]
         },
         {
           "at": [0, 0, 0],
@@ -2028,15 +2664,33 @@
         },
         {
           "at": [0, 0, 0],
+          "id": "dash_beam",
+          "part": "hatchback_dash_beam",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
           "id": "dashboard",
           "part": "hatchback_dashboard",
-          "supportedBy": ["shell"]
+          "supportedBy": ["dash_beam"]
+        },
+        {
+          "at": [0, 0, 0.4375],
+          "id": "instruments",
+          "part": "hatchback_instruments",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [-0.37, 0.78000000000000003, 0.35375000000000001],
+          "id": "steering_column",
+          "part": "hatchback_steering_column",
+          "supportedBy": ["dash_beam"]
         },
         {
           "at": [-0.37, 0.78000000000000003, 0.29999999999999999],
           "id": "steering_wheel",
           "part": "steering_wheel",
-          "supportedBy": ["dashboard"]
+          "supportedBy": ["steering_column"]
         },
         {
           "at": [0, 0.55000000000000004, 0.29999999999999999],
@@ -2055,6 +2709,12 @@
               "owner": "shell"
             }
           ]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "parcel_shelf",
+          "part": "hatchback_parcel_shelf",
+          "supportedBy": ["shell"]
         },
         {
           "at": [0, 0, 0],
@@ -2152,9 +2812,21 @@
           "supportedBy": ["shell"]
         },
         {
+          "at": [0, 0, 0],
+          "id": "half_shaft_near",
+          "part": "hatchback_half_shaft_near",
+          "supportedBy": ["gearbox"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "half_shaft_far",
+          "part": "hatchback_half_shaft_far",
+          "supportedBy": ["gearbox"]
+        },
+        {
           "at": [-0.75, 0.316, 1.24],
           "id": "front_wheel_near",
-          "part": "wheel_205_55r16",
+          "part": "wheel_205_55r16_steel",
           "service": {
             "mount": "hub_5x112",
             "qualities": {
@@ -2175,7 +2847,7 @@
           "at": [0.75, 0.316, 1.24],
           "id": "front_wheel_far",
           "mirror": true,
-          "part": "wheel_205_55r16",
+          "part": "wheel_205_55r16_steel",
           "service": {
             "mount": "hub_5x112",
             "qualities": {
@@ -2193,9 +2865,85 @@
           "supportedBy": ["front_strut_far"]
         },
         {
+          "at": [-0.75, 0.316, 1.24],
+          "id": "front_wheel_brake_disc_near",
+          "part": "brake_disc_compact",
+          "service": {
+            "mount": "brake_disc_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "near",
+            "provider": "hatchback_front_strut"
+          },
+          "spin": true,
+          "supportedBy": ["front_strut_near"]
+        },
+        {
+          "at": [0.75, 0.316, 1.24],
+          "id": "front_wheel_brake_disc_far",
+          "mirror": true,
+          "part": "brake_disc_compact",
+          "service": {
+            "mount": "brake_disc_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_disc",
+            "position": "far",
+            "provider": "hatchback_front_strut"
+          },
+          "spin": true,
+          "supportedBy": ["front_strut_far"]
+        },
+        {
+          "at": [-0.75, 0.316, 1.24],
+          "id": "front_wheel_caliper_near",
+          "part": "brake_caliper_compact",
+          "service": {
+            "mount": "brake_caliper_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "near",
+            "provider": "hatchback_front_strut"
+          },
+          "supportedBy": ["front_strut_near"]
+        },
+        {
+          "at": [0.75, 0.316, 1.24],
+          "id": "front_wheel_caliper_far",
+          "mirror": true,
+          "part": "brake_caliper_compact",
+          "service": {
+            "mount": "brake_caliper_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_caliper",
+            "position": "far",
+            "provider": "hatchback_front_strut"
+          },
+          "supportedBy": ["front_strut_far"]
+        },
+        {
           "at": [-0.75, 0.316, -1.27],
           "id": "rear_wheel_near",
-          "part": "wheel_205_55r16",
+          "part": "wheel_205_55r16_steel",
           "service": {
             "mount": "hub_5x112",
             "qualities": {
@@ -2216,7 +2964,7 @@
           "at": [0.75, 0.316, -1.27],
           "id": "rear_wheel_far",
           "mirror": true,
-          "part": "wheel_205_55r16",
+          "part": "wheel_205_55r16_steel",
           "service": {
             "mount": "hub_5x112",
             "qualities": {
@@ -2231,6 +2979,82 @@
             "provider": "hatchback_rear_axle"
           },
           "spin": true,
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [-0.75, 0.316, -1.27],
+          "id": "rear_wheel_brake_drum_near",
+          "part": "brake_drum_compact",
+          "service": {
+            "mount": "brake_drum_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_drum",
+            "position": "near",
+            "provider": "hatchback_rear_axle"
+          },
+          "spin": true,
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [0.75, 0.316, -1.27],
+          "id": "rear_wheel_brake_drum_far",
+          "mirror": true,
+          "part": "brake_drum_compact",
+          "service": {
+            "mount": "brake_drum_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_drum",
+            "position": "far",
+            "provider": "hatchback_rear_axle"
+          },
+          "spin": true,
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [-0.75, 0.316, -1.27],
+          "id": "rear_wheel_brake_shoes_near",
+          "part": "brake_shoe_assembly_compact",
+          "service": {
+            "mount": "brake_shoe_assembly_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_shoes",
+            "position": "near",
+            "provider": "hatchback_rear_axle"
+          },
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [0.75, 0.316, -1.27],
+          "id": "rear_wheel_brake_shoes_far",
+          "mirror": true,
+          "part": "brake_shoe_assembly_compact",
+          "service": {
+            "mount": "brake_shoe_assembly_compact",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "brake_shoes",
+            "position": "far",
+            "provider": "hatchback_rear_axle"
+          },
           "supportedBy": ["rear_axle"]
         },
         {
@@ -2259,39 +3083,39 @@
           ]
         },
         {
-          "at": [-0.86750000000000005, 0.97999999999999998, 0.66000000000000003],
+          "at": [-0.84375, 0.97999999999999998, 0.65625],
           "id": "door_mirror_near",
           "part": "door_mirror",
           "supportedBy": ["shell"]
         },
         {
-          "at": [0.86750000000000005, 0.97999999999999998, 0.66000000000000003],
+          "at": [0.84375, 0.97999999999999998, 0.65625],
           "id": "door_mirror_far",
           "mirror": true,
           "part": "door_mirror",
           "supportedBy": ["shell"]
         },
         {
-          "at": [-0.56000000000000005, 0.64000000000000001, 1.95],
+          "at": [-0.56000000000000005, 0.625, 1.96875],
           "id": "headlamp_near",
           "part": "car_headlamp",
           "supportedBy": ["shell"]
         },
         {
-          "at": [0.56000000000000005, 0.64000000000000001, 1.95],
+          "at": [0.56000000000000005, 0.625, 1.96875],
           "id": "headlamp_far",
           "mirror": true,
           "part": "car_headlamp",
           "supportedBy": ["shell"]
         },
         {
-          "at": [-0.41999999999999998, 0.55000000000000004, 1.54],
+          "at": [-0.41999999999999998, 0.53125, 1.54],
           "id": "battery_tray",
-          "part": "battery_tray",
+          "part": "hatchback_battery_platform",
           "supportedBy": ["shell"]
         },
         {
-          "at": [-0.41999999999999998, 0.58000000000000007, 1.54],
+          "at": [-0.41999999999999998, 0.5625, 1.54],
           "id": "battery",
           "part": "car_battery",
           "supportedBy": ["battery_tray"]
