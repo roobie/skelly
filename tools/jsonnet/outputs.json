@@ -681,6 +681,14 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.forest/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.fridge-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.fridge-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.fridge-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.fridge-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.city/building-briefs.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.city/building-briefs.json"
     },

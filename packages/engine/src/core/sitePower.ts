@@ -3,12 +3,14 @@ import { BatteryChargers, type ChargerEndpoint } from './batteryChargers.ts';
 import type { BlockEntity, EntitySpec } from './blockEntities.ts';
 import { claimed } from './capabilities.ts';
 import type { ClockSettings } from './clock.ts';
+import { ColdStorage } from './coldStorage.ts';
 import { ColumnIndex, envelopeColumns } from './columnIndex.ts';
 import { batteryCharge } from './consumable.ts';
 import type { Registry } from './content.ts';
 import { toChunk, type Vec3 } from './coords.ts';
 import { coreMessage, coreRefusal, type Refusal } from './coreText.ts';
 import type { DayCycle } from './dayPhase.ts';
+import { foodMillisecondsAt, foodRateParts } from './food.ts';
 import type { FurniturePart } from './furniturePick.ts';
 import { requirementFailures } from './housing.ts';
 import type { HandSide, Inventory } from './inventory.ts';
@@ -16,7 +18,7 @@ import { type ConditionBand, conditionBand, type Item } from './items.ts';
 import type { LiquidEnd } from './liquids.ts';
 import { isMachine, MachineWork } from './machineWork.ts';
 import { type Rotation, rotatedPoint, rotatedSize, rotationOf } from './orientation.ts';
-import { type PowerDeviceState, type PowerLink, PowerNetwork, type PowerState } from './power.ts';
+import { combinedWork, type PowerDeviceState, type PowerLink, PowerNetwork, type PowerState } from './power.ts';
 import { exactUnits, POWER_UNITS, type PowerDeviceDef } from './powerContent.ts';
 import { CHARGER_START_PART, facePoint, POWER_SWITCH_PART } from './powerInstruments.ts';
 import { reachTuning } from './reach.ts';
@@ -325,6 +327,7 @@ export class SitePower {
   readonly chargers: BatteryChargers | undefined;
   private readonly chargerEndpoints = new Map<string, ChargerEndpoint>();
   private readonly machines: MachineWork;
+  private readonly cold: ColdStorage;
   /** Every powered piece the network knows, by device id: the authored ones first, in placement order. */
   private readonly members = new Map<string, Member>();
   /** The share of its capacity a furnished battery starts holding, by the identity of the piece about to arrive. */
@@ -375,6 +378,13 @@ export class SitePower {
         inventory.version += 1;
       }
     });
+    const startFood = foodMillisecondsAt(clock.start);
+    this.cold = new ColdStorage((uid, rate) => {
+      const entity = inventory?.entities.byUid(uid);
+      if (entity) {
+        inventory!.ageFurnitureFood(entity, startFood + this.network.gameMilliseconds, rate);
+      }
+    });
     this.arrived = arrived;
     this.blockSize = blockSize;
     this.regions = new ColumnIndex<Region>(
@@ -421,9 +431,15 @@ export class SitePower {
       available: (id: string) => this.available(id),
     };
     this.chargers = inventory
-      ? new BatteryChargers(inventory, { ...environment, otherWork: this.machines }, state, endpoints)
+      ? new BatteryChargers(
+          inventory,
+          { ...environment, otherWork: combinedWork(this.machines, this.cold) },
+          state,
+          endpoints,
+        )
       : undefined;
-    this.network = this.chargers?.network ?? new PowerNetwork(environment, state, this.machines);
+    this.network =
+      this.chargers?.network ?? new PowerNetwork(environment, state, combinedWork(this.machines, this.cold));
     // Service follows from the wiring, so it is balanced as soon as the wiring is built, before the first tick.
     this.network.rebalance();
   }
@@ -444,6 +460,10 @@ export class SitePower {
     this.members.set(id, member);
     if (isMachine(this.registry.furniture.get(member.type)!)) {
       this.machines.bind(id, () => this.entityOf(member)?.uid);
+    }
+    const { coldFoodRate } = this.registry.furniture.get(member.type)!;
+    if (coldFoodRate !== undefined) {
+      this.cold.bind(id, () => this.entityOf(member)?.uid, foodRateParts(coldFoodRate));
     }
     if (member.uid !== undefined) {
       this.built.set(member.uid, id);
@@ -487,6 +507,7 @@ export class SitePower {
     this.lamps.delete(member.id);
     this.hums.delete(member.id);
     this.machines.unbind(member.id);
+    this.cold.unbind(member.id);
     if (this.chargerEndpoints.delete(member.id)) {
       this.chargers!.unbind(member.id);
     }
@@ -1163,6 +1184,16 @@ export class SitePower {
 
   advance(at: SimTimestamp): void {
     this.network.advance(at);
+  }
+
+  /** `advance` where time has passed since the network stood, and otherwise nothing; see `power.ts`, `catchUp`. */
+  catchUp(at: SimTimestamp): void {
+    this.network.catchUp(at);
+  }
+
+  /** The rate food in a piece ages at, cold only while its device is served; see `ColdStorage`. */
+  foodRate(uid: number): number {
+    return this.cold.rate(uid);
   }
 
   /** Binds the running craft job, which says which machine asks for power. */

@@ -1,5 +1,5 @@
 // The workshop machines' devices and recipes; the pieces are in `site-furniture.jsonnet`. Their recipes add to hand and
-// workbench routes and replace none.
+// workbench routes and replace none. The fridge, a household piece, is built by the same pattern.
 local recipe(id, category, tags, result, minutes, unlock, skills, qualities, components, searchTerm) = {
   id: id,
   category: category,
@@ -58,6 +58,18 @@ local building(id, tags, entity, level, qualities, components, searchTerm, minut
         [{ item: 'fuse', count: 2 }],
       ],
       'furnace', 60,
+    ),
+    // Its take-apart gives back no more sheet than goes in; the starter motor serves as the compressor.
+    building(
+      'build_fridge', ['electrical', 'metal'], 'fridge', 2, { screwing: 1 },
+      [
+        [{ item: 'sheet_steel', count: 1 }],
+        [{ item: 'sheet_steel_small', count: 16 }],
+        [{ item: 'starter_motor_light', count: 1 }],
+        [{ item: 'copper_wire', count: 4 }],
+        [{ item: 'fastener_pack', count: 1 }],
+      ],
+      'fridge', 60,
     ),
   ],
 }

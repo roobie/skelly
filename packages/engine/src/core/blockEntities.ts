@@ -706,15 +706,25 @@ export class BlockEntities {
         ...leafState(entity),
         ...this.windowSnapshot(entity),
         ...(entity.charging ? { charging: { ...entity.charging } } : {}),
-        ...(entity.pockets === undefined
-          ? {}
-          : { pockets: entity.pockets.map((grid) => grid.map((placed) => snapshotPlaced(placed, foodAt))) }),
+        ...this.pocketSnapshot(entity, foodAt),
         ...(entity.work === undefined ? {} : { work: snapshotItem(entity.work, foodAt) as ItemState }),
         ...this.housingSnapshot(entity, foodAt),
         ...cablesSnapshot(entity, foodAt),
         ...plugSnapshot(entity),
       })),
     });
+  }
+
+  /**
+   * A cold store's food is copied as it stands, not settled to the copy's time: only power's own stretches know how long
+   * it has been cold, and a copy must not advance power; see `coldStorage.ts`, `ColdStorage`.
+   */
+  private pocketSnapshot(entity: BlockEntity, foodAt: number | undefined): Pick<BlockEntityState, 'pockets'> {
+    if (entity.pockets === undefined) {
+      return {};
+    }
+    const settleAt = this.registry.furniture.get(entity.type)?.coldFoodRate === undefined ? foodAt : undefined;
+    return { pockets: entity.pockets.map((grid) => grid.map((placed) => snapshotPlaced(placed, settleAt))) };
   }
 
   private housingSnapshot(entity: BlockEntity, foodAt: number | undefined): Pick<BlockEntityState, 'housing'> {

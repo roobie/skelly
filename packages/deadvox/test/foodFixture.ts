@@ -1,5 +1,7 @@
 import type { ItemDef, Registry } from '@skelly/engine/content';
+import { foodMillisecondsAt, projectFoodExposure } from '@skelly/engine/internal/core/food.ts';
 import { gameSeconds, simSeconds } from '@skelly/engine/internal/core/time.ts';
+import type { Item } from '@skelly/engine/inventory';
 
 export const fixtureFood: ItemDef = {
   id: 'fixture_food',
@@ -47,3 +49,7 @@ export const foodFixtureRegistry = (base: Registry): Registry => ({
       serving: { food: fixtureFood.id, empty: 'fixture_empty' },
     }),
 });
+
+/** An item's exposure at a calendar time, aging at the usual rate since it was last settled. */
+export const agedTo = (item: Item, calendar: number) =>
+  item.foodExposure && projectFoodExposure(item.foodExposure, foodMillisecondsAt(calendar));

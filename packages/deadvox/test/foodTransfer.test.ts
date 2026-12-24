@@ -1,12 +1,14 @@
 import type { RecipeDef } from '@skelly/engine/content';
 import { FOOD_EXPOSURE_DENOMINATOR } from '@skelly/engine/internal/core/food.ts';
 import { ruinFurniture } from '@skelly/engine/internal/core/furnitureMove.ts';
+import { restoreItem, snapshotItem } from '@skelly/engine/internal/core/items.ts';
 import { gameMinutes, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { HandlingQueue, Inventory, type Item, type Location, planCraft, type Target } from '@skelly/engine/inventory';
 import { bindReach } from '@skelly/engine/sim';
 import type { Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
+import { coldAge, coldSession, keepingFood } from './coldStorageFixture.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { FIXTURE_CHEST_METRES } from './fixtures/reacher.ts';
 import { fixtureFood, foodFixtureRegistry } from './foodFixture.ts';
@@ -41,7 +43,7 @@ const registry = {
   recipes: new Map(food.recipes).set(FOOD_RECIPE.id, FOOD_RECIPE),
 };
 
-/** A synthetic environment: no powered fridge exists yet, so these roots are cold by fixture rule alone. */
+/** A synthetic environment, so these roots are cold by fixture rule alone, apart from any powered piece. */
 const AMBIENT_RATE = FOOD_EXPOSURE_DENOMINATOR;
 const COLD_RATE = FOOD_EXPOSURE_DENOMINATOR / 4;
 const FLOOR = 1;
@@ -73,6 +75,17 @@ const pile = (pos: Vec3, at?: { x: number; y: number }): Target => ({
   ...(at ? { at: { ...at, rotated: false } } : {}),
 });
 const pocketOf = (owner: Item): Target => ({ kind: 'pocket', owner, pocket: 0 });
+/** The pile at COLD_2 is cold until power is brought to now, and has then been warm all along. */
+const losePowerAtColdPile = ({ inventory, clock }: ReturnType<typeof world>): void => {
+  let powerStandsAt = 0;
+  inventory.settlePower = () => {
+    powerStandsAt = clock.now;
+  };
+  inventory.foodRate = (root) => {
+    const lost = root.kind === 'pile' && root.pile.pos.join() === COLD_2.join() && powerStandsAt > 0;
+    return coldRoot(root) && !lost ? COLD_RATE : AMBIENT_RATE;
+  };
+};
 
 describe('food exposure across ownership changes', () => {
   it('a loaded bag crossing environments changes only the later aging of its nested food', () => {
@@ -131,6 +144,47 @@ describe('food exposure across ownership changes', () => {
     expect(plan).toMatchObject({ ok: true });
     expect(plan.ok && plan.merge).toBeUndefined();
     expect(inventory.pileAt(COLD)!.items.map(({ item }) => item.count)).toEqual([1, 1]);
+  });
+
+  it.each([
+    [
+      'a move',
+      (inventory: Inventory, moving: Item) => expect(inventory.move(moving, pile(COLD_2))).toMatchObject({ ok: true }),
+    ],
+    [
+      'an admission',
+      (inventory: Inventory, moving: Item) => {
+        // As old as the cold pile's food would be had its store never lost power.
+        const added = restoreItem(inventory.registry, {
+          ...snapshotItem(inventory.create(fixtureFood.id, 1, 1, 0)),
+          foodExposure: { gameMilliseconds: 500, remainder: 0, settledAtGameMilliseconds: 2000 },
+        });
+        expect(inventory.add(added, pile(COLD_2))).toBe(true);
+        expect(inventory.pileAt(COLD_2)!.items.map(({ item }) => item.uid)).toContain(added.uid);
+        expect(moving.count).toBe(1);
+      },
+    ],
+  ])('brings power to now before %s plans, so it never plans a merge it cannot commit', (_name, command) => {
+    const fixture = world();
+    const { inventory, clock, put } = fixture;
+    losePowerAtColdPile(fixture);
+    const kept = put(fixtureFood.id, pile(COLD_2));
+    const moving = put(fixtureFood.id, pile(COLD));
+    clock.now = 2000;
+    command(inventory, moving);
+    expect(kept.count).toBe(1);
+  });
+
+  it('brings power to now before a queued move is admitted, so it takes no job it cannot finish', () => {
+    const fixture = world();
+    const { inventory, clock, put } = fixture;
+    losePowerAtColdPile(fixture);
+    // One cell, held by the matching stack, so only joining that stack can admit the move.
+    const pouch = put('transfer_pouch', pile(COLD_2));
+    put(fixtureFood.id, pocketOf(pouch));
+    const moving = put(fixtureFood.id, pile(COLD));
+    clock.now = 2000;
+    expect(new HandlingQueue(inventory).enqueue(moving, pocketOf(pouch))).toMatchObject({ ok: false });
   });
 
   it('a queued merge revalidates at completion; a refused or cancelled move keeps ownership and aging', () => {
@@ -223,5 +277,80 @@ describe('food exposure across ownership changes', () => {
     expect(inventory.locate(apples)).toMatchObject({ kind: 'pile' });
     clock.now = 3000;
     expect(exposure(apples)).toBe(1500);
+  });
+});
+
+/** Food's clock and power's meet between two power ticks, where the generator runs dry. */
+describe('food moved between two power ticks, in one of which its store lost power', () => {
+  const DryAtMs = 90_000;
+  const between = (count = 1, alongside?: (session: ReturnType<typeof coldSession>['session']) => void) => {
+    const f = coldSession({ fuelMs: DryAtMs });
+    const kept = f.stock(count);
+    alongside?.(f.session);
+    const stocked = f.now();
+    f.run(f.simAt(DryAtMs) - 0.1);
+    // One frame past the dry instant that reaches no power tick.
+    f.run(f.simAt(DryAtMs) + 0.2, 0.3);
+    const exposure = () => coldAge(DryAtMs) + (f.now() - stocked - DryAtMs);
+    return { ...f, food: kept, exposure };
+  };
+
+  it('ages by the exact split when it is taken out and put back', () => {
+    const f = between();
+    const { inventory } = f.session;
+    const out = inventory.move(f.food, { kind: 'hand', side: 'right' });
+    expect(out.ok ? 'moved' : out.reason).toBe('moved');
+    f.run(f.simAt(DryAtMs * 2));
+    expect(f.age(f.food)).toBe(f.exposure());
+    expect(inventory.move(f.food, { kind: 'furniture', entity: f.fridge(), pocket: 0 }).ok).toBe(true);
+    f.run(f.simAt(DryAtMs * 3));
+    expect(f.age(f.food)).toBe(f.exposure());
+  });
+
+  it('takes another spot for warmer food stacked onto it, and joins again what was split from it', () => {
+    // Made together, so only their ages can keep them apart.
+    let warm!: Item;
+    const f = between(2, (session) => {
+      warm = session.inventory.create(keepingFood.id, 1, 1, session.sim.calendar);
+      expect(session.inventory.add(warm, { kind: 'pile', pos: [0, 1, 1] })).toBe(true);
+    });
+    const { inventory } = f.session;
+    const at = (x: number) => ({
+      kind: 'furniture' as const,
+      entity: f.fridge(),
+      pocket: 0,
+      at: { x, y: 0, rotated: false },
+    });
+    expect(inventory.move(f.food, at(1), 1)).toMatchObject({ ok: true });
+    expect(inventory.move(warm, { kind: 'furniture', entity: f.fridge(), pocket: 0 })).toMatchObject({ ok: true });
+    expect([f.food.count, warm.count]).toEqual([1, 1]);
+    f.run(f.simAt(DryAtMs * 2));
+    const split = f.fridge().pockets![0]!.find(({ item }) => item.uid !== f.food.uid && item.uid !== warm.uid)!.item;
+    expect(f.age(f.food)).toBe(f.exposure());
+    expect(f.age(split)).toBe(f.exposure());
+    expect(f.age(warm)).toBeGreaterThan(f.exposure());
+    expect(inventory.move(split, at(0))).toMatchObject({ ok: true });
+    expect(f.food.count).toBe(2);
+  });
+});
+
+describe('freshness of food that has sat in a cold store', () => {
+  it('is told and poisons by the cold age, without the food ever having moved', () => {
+    const f = coldSession();
+    const { inventory, sim } = f.session;
+    const cold = f.stock();
+    const warm = inventory.create(keepingFood.id, 1, 1, sim.calendar);
+    expect(inventory.add(warm, { kind: 'pile', pos: [0, 1, 1] })).toBe(true);
+    const described = f.session.survival.describe(cold);
+    // Past the food's keeping time at the usual rate, and well short of it at the store's.
+    f.run(f.simAt(keepingFood.food!.rotsAfterGameHours! * 1500));
+    expect(f.session.survival.describe(warm)).not.toEqual(described);
+    expect(f.session.survival.describe(cold)).toEqual(described);
+    const { health } = sim.body;
+    expect(inventory.move(cold, { kind: 'hand', side: 'right' }).ok).toBe(true);
+    expect(f.session.survival.use(cold)).toBeUndefined();
+    f.run(sim.time + 2);
+    expect(inventory.itemByUid(cold.uid)).toBeUndefined();
+    expect(sim.body.health).toBeGreaterThanOrEqual(health);
   });
 });

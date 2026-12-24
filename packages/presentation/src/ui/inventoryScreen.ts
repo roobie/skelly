@@ -561,7 +561,7 @@ const powerControlTemplate = (
   panel: PowerControlPanel,
   dispatch: (payload: ReplayActionPayload) => void,
 ): TemplateResult => html`<div class="inv-power-control" data-power-control=${uid}>
-  ${panel.status === undefined ? nothing : html`<div>${panel.status}</div>`}
+  ${panel.status === undefined ? nothing : html`<div>${panel.detail ? factDetail(panel.status, panel.detail) : panel.status}</div>`}
   <button type="button" class="inv-option" @click=${() => dispatch(panel.payload)}>${panel.label}</button>
 </div>`;
 

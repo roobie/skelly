@@ -1,10 +1,18 @@
+import { calendarAt } from '@skelly/engine/internal/core/clock.ts';
+import { ColdStorage } from '@skelly/engine/internal/core/coldStorage.ts';
+import {
+  type FoodExposure,
+  foodMillisecondsAt,
+  foodRateParts,
+  projectFoodExposure,
+} from '@skelly/engine/internal/core/food.ts';
 import {
   PowerNetwork,
   type PowerState,
   type PowerTransition,
   type PowerWork,
 } from '@skelly/engine/internal/core/power.ts';
-import type { PowerDeviceDef } from '@skelly/engine/internal/core/powerContent.ts';
+import { exactUnits, POWER_UNITS, type PowerDeviceDef } from '@skelly/engine/internal/core/powerContent.ts';
 import { simTimestamp } from '@skelly/engine/internal/core/time.ts';
 import { compareCodeUnits } from '@skelly/engine/packs';
 import { dayPhaseAt } from '@skelly/engine/sim';
@@ -76,6 +84,36 @@ const at = (milliseconds: number) => simTimestamp(milliseconds / 1000);
 const store = (power: PowerNetwork) => power.snapshot().devices.find((device) => device.id === 'store')!;
 
 describe('coupled power work', () => {
+  it('counts time on the food clock, so both round a half millisecond the same way', () => {
+    const clock = { start: 43_200, ratio: 1 };
+    const power = new PowerNetwork({ ...environment(), clock }, initial(), new Batches());
+    const half = simTimestamp(0.5005);
+    power.advance(half);
+    expect(foodMillisecondsAt(clock.start) + power.snapshot().atGameMilliseconds).toBe(
+      foodMillisecondsAt(calendarAt(clock, half)),
+    );
+  });
+
+  it.each([
+    ['one advance across the dry instant', [100_000]],
+    ['many short advances', Array.from({ length: 102 }, (_, i) => Math.min(100_000, i * 997))],
+  ])("ages a cold store's contents exactly as the two spans sum, in %s", (_, times) => {
+    const dryAt = 36_000;
+    const quarter = foodRateParts(0.25);
+    let food: FoodExposure = { gameMilliseconds: 0, remainder: 0, settledAtGameMilliseconds: 0 };
+    const cold: ColdStorage = new ColdStorage((_uid, rate) => {
+      food = projectFoodExposure(food, power.gameMilliseconds, rate);
+    });
+    cold.bind('a', () => 1, quarter);
+    const state = initial(exactUnits(dryAt / 3_600_000, POWER_UNITS.amount));
+    const power = new PowerNetwork(environment(), state, cold);
+    for (const time of times) {
+      power.advance(at(time));
+    }
+    const read = projectFoodExposure(food, power.gameMilliseconds, cold.rate(1));
+    expect(read.gameMilliseconds).toBe(dryAt / 4 + (100_000 - dryAt));
+  });
+
   it('releases completed demand at its deadline, serving the competitor and then charging storage', () => {
     const work = new Batches();
     const power = new PowerNetwork(environment(), initial(), work);

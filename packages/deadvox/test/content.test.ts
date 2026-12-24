@@ -12,6 +12,7 @@ import {
 import { BindingRegistry } from '@skelly/engine/input';
 import { resolveSpawnTime } from '@skelly/engine/internal/core/clock.ts';
 import { validateContent } from '@skelly/engine/internal/core/content.ts';
+import { servingDef } from '@skelly/engine/internal/core/food.ts';
 import { corpseLootPoint, lootTypeIssue, militaryLootItems } from '@skelly/engine/internal/core/loot.ts';
 import { resolveBodyStrike } from '@skelly/engine/internal/core/meleeStrike.ts';
 import { blockPatterns, blockWeatherability } from '@skelly/engine/internal/core/meshInput.ts';
@@ -4100,5 +4101,33 @@ describe('content', () => {
     for (const item of spentCases) {
       expect(item.category, item.id).toBe('material');
     }
+  });
+});
+
+describe('a furniture kind that keeps food cold', () => {
+  const { container, ...withoutStorage } = baseRegistry.furniture.get('fridge')!;
+  const reports = (def: Record<string, unknown>) =>
+    buildRegistry([
+      ...base,
+      { source: 'cold-store-fixture', data: { furniture: [{ ...def, id: 'fixture_cold_store' }] } },
+    ]).issues.map(({ message }) => message);
+
+  it('is refused without storage, or without a device that draws power', () => {
+    expect(reports({ ...withoutStorage, container })).toEqual([]);
+    expect(reports(withoutStorage)).toEqual(['a cold store needs a container']);
+    expect(reports({ ...withoutStorage, container, power: undefined })).toEqual(['a cold store draws on a consumer']);
+  });
+});
+
+describe('food that goes bad', () => {
+  const rots = (id: string) => servingDef(baseRegistry, baseRegistry.items.get(id)!).food?.rotsAfterGameHours;
+
+  it('keeps sealed in a tin and goes bad once the tin is opened, as juice does', () => {
+    const tins = [...baseRegistry.items.values()].filter(({ unpack }) => unpack?.qualities?.opening);
+    expect(tins.length).toBeGreaterThan(0);
+    for (const { id, unpack } of tins) {
+      expect([rots(id), rots(unpack!.item) !== undefined], id).toEqual([undefined, true]);
+    }
+    expect(rots('juice_carton')).toBeDefined();
   });
 });

@@ -39,6 +39,8 @@ const UiScreenTextSchema = strictObject({
   powerControl: slottedTable({ on: [], off: [] }),
   /** Whether a blow on the fence piece looked at would be shocked. */
   fence: slottedTable({ live: [], dead: [] }),
+  /** A cold store's status detail, with its food rate as a share of the usual one. */
+  coldStore: slottedTable({ detail: ['percent'] }),
   /** A consumer's supply, by `packages/engine/src/core/sitePower.ts`, `ConsumerSupply`. */
   consumerSupply: slottedTable({ powered: [], off: [], unwired: [], idle: [], overloaded: [], noSupply: [] }),
   housingFault: slottedTable({ absent: [], incompatible: [], insufficient: [], minimum: ['minimum'] }),

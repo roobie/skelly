@@ -2,6 +2,7 @@ import {
   array,
   check,
   finite,
+  gtValue,
   literal,
   ltValue,
   maxValue,
@@ -272,6 +273,11 @@ export const FurnitureSchema = pipe(
     /** What the piece hangs on: the block behind its back face, or the block over its top face. */
     mount: optional(picklist(['wall', 'ceiling'])),
     container: optional(ContainerSchema),
+    /**
+     * Food inside ages at this fraction of the usual rate while the piece's device is served; see
+     * `packages/engine/src/core/coldStorage.ts`, `ColdStorage`.
+     */
+    coldFoodRate: optional(pipe(number(), gtValue(0), maxValue(1))),
     /** Sound emitted when searching this furniture; it must alert hearing. */
     searchNoise: optional(strictObject({ sound: Id })),
     moveSounds: optional(strictObject({ lift: Id, drag: Id })),

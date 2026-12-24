@@ -3,6 +3,7 @@
 {
   powerControl: { on: 'Switch on', off: 'Switch off' },
   fence: { live: 'Live', dead: 'Dead' },
+  coldStore: { detail: 'Food inside ages at {percent}% of the usual speed while this has power.' },
   consumerSupply: {
     powered: 'Powered', off: 'Off', unwired: 'Not wired in', idle: 'Idle', overloaded: 'Overloaded',
     noSupply: 'No power',
