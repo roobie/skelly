@@ -414,12 +414,14 @@ export const createRapierPort = ({
     const rotation = body.rotation();
     const { x: vx, y: vy, z: vz } = body.linvel();
     const reading = contact.driveReading?.();
+    const roadSpeed = contact.roadSpeed?.();
     return {
       pose: { position: { x, y, z }, rotation: { x: rotation.x, y: rotation.y, z: rotation.z, w: rotation.w } },
       velocity: { x: vx, y: vy, z: vz },
       heldUp: current.bearing || pushedUp(current),
       wheels: contact.wheelPoses(),
       ...(reading && { reading }),
+      ...(roadSpeed === undefined ? {} : { roadSpeed }),
     };
   };
 

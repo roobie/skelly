@@ -2,6 +2,7 @@
 // `{name}` marks a value the screen fills in; a key cap slot is drawn as the live binding.
 {
   powerControl: { on: 'Switch on', off: 'Switch off' },
+  fence: { live: 'Live', dead: 'Dead' },
   consumerSupply: {
     powered: 'Powered', off: 'Off', unwired: 'Not wired in', idle: 'Idle', overloaded: 'Overloaded',
     noSupply: 'No power',
@@ -26,6 +27,8 @@
     operateSeat: '{key}: {action} the {part} ({vehicle}) · {key} (hold): get in',
     seat: '{key}: work on the {part} ({vehicle}) · {key} (hold): get in',
     getIn: 'Get in',
+    engineOff: '{starter} (hold): start the engine · {leave} (hold): get out',
+    engineRunning: '{leave}: door · {leave} (hold): get out',
     tank: '{key}: work on the {part} ({vehicle}) · {key} (hold): draw fuel',
     drawOut: 'Draw into {item}',
     vesselInHand: '{item} {hand}',

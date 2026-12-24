@@ -19,6 +19,7 @@ const ENGINE: VehicleEngine = {
   startSimSeconds: simSeconds(0.5),
   fuel: 'gasoline',
 };
+const STEERING = { turnPerSimSecond: 2.5, centrePerSimSecond: 4 };
 const MANUAL: VehicleGearbox = {
   shift: 'manual',
   ratios: [3.5, 2, 1.3],
@@ -89,7 +90,7 @@ interface Saved {
 }
 
 const newCar = (running: boolean): Car => ({
-  controls: new DriveControls(),
+  controls: new DriveControls(STEERING),
   powertrain: new Powertrain(PLAN, LEGS, STEP_SECONDS, { running }),
   metresPerSecond: 0,
 });
@@ -108,7 +109,7 @@ const savedAt = (script: readonly Turn[], running: boolean, at: number) => {
   const saved: Saved = { controls: car.controls.state(), powertrain: car.powertrain.state() };
   const stored: Saved = JSON.parse(JSON.stringify(saved));
   const restored: Car = {
-    controls: new DriveControls(stored.controls),
+    controls: new DriveControls(STEERING, stored.controls),
     powertrain: new Powertrain(PLAN, LEGS, STEP_SECONDS, stored.powertrain),
     metresPerSecond: car.metresPerSecond,
   };
@@ -211,7 +212,7 @@ describe('a saved drive', () => {
 
 describe('the handbrake lever', () => {
   it('stays on through everything but its own key, which lets it off', () => {
-    const controls = new DriveControls();
+    const controls = new DriveControls(STEERING);
     const held = () => controls.step({ ...NONE, throttle: true, brake: true }).handbrake;
     controls.press('drive.handbrake');
     controls.release('drive.handbrake');
@@ -223,7 +224,7 @@ describe('the handbrake lever', () => {
     }
     controls.reset();
     expect(held(), 'reset, as getting in or out does').toBe(true);
-    expect(new DriveControls(controls.state()).step(NONE).handbrake, 'restored').toBe(true);
+    expect(new DriveControls(STEERING, controls.state()).step(NONE).handbrake, 'restored').toBe(true);
 
     controls.press('drive.handbrake');
     expect(held()).toBe(false);

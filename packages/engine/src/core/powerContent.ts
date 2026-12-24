@@ -94,6 +94,11 @@ export const PowerDeviceSchema = variant('kind', [
     kind: literal('consumer'),
     demandWatts: Watts,
     hum,
+    /**
+     * While it runs, whoever strikes a piece of the fence run it is in takes this, and so does the player on starting
+     * to repair, move or take one apart (`src/core/fenceRun.ts`).
+     */
+    shock: optional(strictObject({ damage: Positive, kind: Id, sound: Id })),
   }),
   strictObject({
     ...common,

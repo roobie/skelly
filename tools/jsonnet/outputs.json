@@ -657,6 +657,14 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/vehicles.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.fence-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.fence-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.fence-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.fence-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.floodlights-look/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.floodlights-look/pack/manifest.json"
     },
@@ -2585,6 +2593,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.tutorial/tutorial.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-drive-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-drive-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-drive-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-drive-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-drive-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-drive-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-yard-look/layouts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-yard-look/layouts.json"
     },
@@ -3067,6 +3087,10 @@
     {
       "source": "packages/mods/skelly.electric-power/electric-power-sounds.jsonnet",
       "output": "packages/mods/skelly.electric-power/electric-power-sounds.json"
+    },
+    {
+      "source": "packages/mods/skelly.electric-power/fence.content.ts",
+      "output": "packages/mods/skelly.electric-power/fence.json"
     },
     {
       "source": "packages/mods/skelly.electric-power/models-electric-power.content.ts",
