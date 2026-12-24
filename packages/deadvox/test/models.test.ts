@@ -286,17 +286,18 @@ it.each(['right', 'left'] as const)('keeps the held oil lamp flame visible beyon
 });
 
 it('paints every material a shipped vehicle part marks as paintable in the finish its fitting names', async () => {
-  const painted = new Map(
+  // Vehicles share models, so each pair is its own look: one bonnet is a taxi's yellow and a police car's blue.
+  const looks = new Map(
     [...registry.vehicleBlueprints.values()].flatMap(({ fittings }) =>
       fittings.flatMap(({ part, finish }) => {
         const { model } = registry.items.get(part)!;
-        return finish && model ? [[model, finish] as const] : [];
+        return finish && model ? [[`${model} ${finish}`, { model, finishId: finish }] as const] : [];
       }),
     ),
   );
   let marked = 0;
   await Promise.all(
-    [...painted].map(async ([model, finishId]) => {
+    [...looks.values()].map(async ({ model, finishId }) => {
       const { id: _id, ...finish } = registry.finishes.get(finishId)!;
       const { scene } = await parseGlb(modFileBytes(registry.models.get(model)!.file));
       applyItemStateLook(scene, { model, state: { finish }, slots: [], hidden: [], key: '' }, registry);
