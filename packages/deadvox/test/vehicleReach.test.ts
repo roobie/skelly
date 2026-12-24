@@ -3,6 +3,7 @@ import { pickInteractionTarget } from '@skelly/engine/internal/core/interactionP
 import { vehicleInReach } from '@skelly/engine/internal/core/reach.ts';
 import { shutAway } from '@skelly/engine/internal/core/vehicleInstances.ts';
 import { reachTuning } from '@skelly/engine/sim';
+import { copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
 import { CHUNK, type Vec3 } from '@skelly/engine/world';
 import type { ModelBox } from '@skelly/thing-core/schema';
 import { expect, it, vi } from 'vitest';
@@ -46,6 +47,18 @@ it('keeps every exterior vehicle pick within the reach its surface and service s
     ({ id, service }) => service && !vehicle.fittings.some(({ supportedBy }) => supportedBy.includes(id)),
   )!;
   const tooFar = coreMessage(registry, 'tooFar');
+  // Full hands would be refused ahead of reach.
+  const { inventory } = runtime;
+  for (const held of [inventory.hands.left, inventory.hands.right]) {
+    if (held) {
+      expect(inventory.move(held, { kind: 'pile', pos: inventory.dropFeet()! }).ok).toBe(true);
+    }
+  }
+  const removalRefusal = () =>
+    runtime.session.crafting.previewPartService({
+      target: { kind: 'vehicle', vehicleId, site: { id: wheel.id, ...copyVehicleWorkPlacement(wheel) } },
+      operation: 'remove',
+    })!.refusal;
 
   const exterior = sideStands(boxes, origin[1]).flatMap(({ feet, aim }) => {
     const eye: Vec3 = [feet[0], feet[1] + runtime.session.playerEyeHeightMetres / s, feet[2]];
@@ -71,13 +84,13 @@ it('keeps every exterior vehicle pick within the reach its surface and service s
   for (const feet of exterior) {
     runtime.player.body.pos = feet;
     expect(runtime.inventory.canReachVehicle(vehicleId), `from ${feet.join(',')}`).toBe(true);
-    expect(runtime.session.vehicleWorkRefusal('remove', vehicleId, wheel, wheel.item.uid)).not.toBe(tooFar);
+    expect(removalRefusal()).not.toBe(tooFar);
   }
 
   const far = Math.max(...boxes.map(({ max }) => max[0])) + 3;
   runtime.player.body.pos = [far / s, origin[1], origin[2]];
   expect(runtime.inventory.canReachVehicle(vehicleId)).toBe(false);
-  expect(runtime.session.vehicleWorkRefusal('remove', vehicleId, wheel, wheel.item.uid)).toBe(tooFar);
+  expect(removalRefusal()).toBe(tooFar);
 });
 
 it('refuses vehicle service through a wall and allows it again once the wall is gone', () => {

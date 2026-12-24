@@ -27,6 +27,7 @@ import { CONTACT_MODELS, type ContactModelName } from '../src/vehicleMotion/cont
 import { FORWARD, LEFT } from '../src/vehicleMotion/frameAxes.ts';
 import type { TerrainSource } from '../src/vehicleMotion/terrainSurfaces.ts';
 import { brakeDecel, fixtureCar, fixtureHatch, fixtureTracked, RADIUS_METRES } from './driveSpikeFixtureCar.ts';
+import { STEERING } from './driveSpikeKeys.ts';
 import {
   api,
   cruise,
@@ -81,7 +82,7 @@ interface Outcome {
 
 const quaternionOf = ({ rotation: q }: CarPose) => new Quaternion(q.x, q.y, q.z, q.w);
 const positionOf = ({ position: p }: CarPose) => new Vector3(p.x, p.y, p.z);
-const noseOf = (pose: CarPose) => FORWARD.clone().applyQuaternion(quaternionOf(pose));
+const noseOf = (pose: CarPose) => new Vector3(...FORWARD).applyQuaternion(quaternionOf(pose));
 
 /** Parks the car on `ground`, level with its start and settled, in the spike world. */
 const park = ({
@@ -519,7 +520,7 @@ describe('the raycast model on more than four wheels', () => {
     for (let tick = 0; tick < SETTLE_SECONDS / STEP_SECONDS; tick++) {
       spike.step();
     }
-    const left = LEFT.clone().applyQuaternion(quaternionOf(spike.carPose()!));
+    const left = new Vector3(...LEFT).applyQuaternion(quaternionOf(spike.carPose()!));
     body!.setLinvel(left.clone().multiplyScalar(sideSpeed), true);
     const across: number[] = [];
     for (let tick = 0; tick < watchedSteps; tick++) {
@@ -984,7 +985,7 @@ describe('the raycast model steers about one turn centre', () => {
             .add(positionOf(pose));
         return {
           ends: [at(unsteered[0]!), at(unsteered.at(-1)!)],
-          left: LEFT.clone().applyQuaternion(quaternionOf(pose)),
+          left: new Vector3(...LEFT).applyQuaternion(quaternionOf(pose)),
         };
       };
       let before = stations();
@@ -1188,7 +1189,7 @@ describe('a raycast car tapped off its line at speed on level block ground', () 
       ({ body } = context);
       return CONTACT_MODELS.raycast(context);
     });
-    const controls = new DriveControls();
+    const controls = new DriveControls(STEERING);
     const keys = { throttle: false, brake: false, left: false, right: false, starter: false };
     const drive = (right: boolean) => {
       const pose = spike.carPose()!;

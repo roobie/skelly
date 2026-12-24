@@ -1,6 +1,7 @@
 ---
 read_if:
   - you add a vehicle part, capability or vehicle blueprint to content
+  - you add a mount, or change which parts fit a vehicle's place or why one is refused
   - you change vehicle exports, the content vehicle loader or saved vehicle state
   - you start the vehicle slice proper, such as driving, wheel roll, moving parts, wear or vehicle rendering
   - you derive vehicle behavior from its parts, such as noise, mass or storage
@@ -8,10 +9,12 @@ read_if:
   - you change the crane truck, its lifting rule or the troop carrier's crew space or stowage
   - you pick a real vehicle as the reference for a new one
   - you change what a fuel tank holds, or fill a parked vehicle's tank
+  - you fit a part that draws a fuel cap, or change which tank a cap fills
   - you stow a vessel in a vehicle's load-out, or change how full a stowed vessel comes
   - you park a vehicle in a layout, change the ground a parked vehicle stands on or park one with parts open
   - you change how a vehicle's stowed kit is drawn, where it sits in its slot, what it blocks or how it is picked
   - you change how the player gets in, rides in or gets out of a vehicle
+  - you change the physics of a moving vehicle, or the terrain colliders under it
 ---
 
 # Content vehicles
@@ -180,7 +183,7 @@ while kit is cargo. Its boxes travel with its holding part's projection, apart f
 them and occupancy, a build's bounds, reach, the sky field and removing the part read both
 (`packages/engine/src/core/vehicleProjection.ts`, `blockingBoxes`). A layout keeps clear the ground a parked
 vehicle's factory kit takes up as well as its parts' (`packages/engine/src/core/vehicleProjection.ts`, `parkedBoxes`).
-Kit is picked as itself, by its slot, and a tap on it inspects the build rather than working its holder's opening
+Kit is picked as itself, by its slot, and a press on it opens the inventory, where its holder is listed, rather than working its holder's opening
 (`packages/engine/src/core/interactionPick.ts`, `nearestVehiclePart`). Stowing or taking out kit is a change of its
 build, recorded in the store's journal, so only that build re-projects (`packages/engine/src/core/vehicleInstances.ts`,
 `restowed`). A pile resting on kit does not settle when the kit alone is taken out until #2551. Kit is not stowed
@@ -280,8 +283,41 @@ rule and the tank's contents stay on the fitted part: a removed tank takes its f
 figure can disagree. A fitted tank cannot be held, so one end of the pour must be the can, and the tank is in reach when
 its own part is; see `packages/engine/src/core/options.ts`, `pourRefusal`, and `packages/engine/src/core/inventory.ts`,
 `transferEndpointRefusal`. Crafting and recovery do not draw from a fitted tank, so work at a bench never quietly empties
-a parked vehicle. The vehicle's inspection offers each tank's pours because many tanks sit inside the body where no aim
-finds them; an exposed tank also offers them when aimed at.
+a parked vehicle. The vehicle's Work on screen offers each tank's pours at the tank's site because many tanks sit inside
+the body where no aim finds them; an exposed tank also offers them when aimed at, and so do a tank's item
+details.
+
+A tank's cap is often on another part than the tank, such as a body panel, because a tank under a floor or a body has no
+face a standing player reaches. The model that draws a cap declares its place, and the fitting of that part binds it to
+the tank it fills, or to null where it leads to none. The binding belongs to the site, as an opening's does, and
+validation refuses a drawn cap left unbound. So that a tank is not lost by omission, it also refuses a build that draws
+a cap and leaves any of its fuel tanks with none filling it; a build that draws no cap at all passes
+(`packages/skelly-assets/docs/decisions/0030-vehicle-fillers.md`, "Decision";
+`packages/engine/src/core/vehicleBlueprint.ts`, `fillerIssues`).
+
+### A mount says what fits
+
+A part goes on a place that asks for its mount. A mount is named for the interface a part meets: a hub is a shared
+standard, so its mount names no vehicle and one wheel serves every build that has it. A structural part shaped to one
+body fits no other, so its mount carries that body's name.
+
+Geometry is not measured in play, so a mount promises what its parts do and the room they take. Content validation
+holds every part of a mount to the capability, and a wheel to having a tyre. Room is checked for wheels only: a wheel
+is built about its axle, so one wheel's reach can be held against another's. No rule says what room another kind of
+part takes, so whoever gives two such parts one mount must see that each fits wherever the other goes. Grip and wear
+may differ, since that is what makes one wheel better than another. A blueprint's work site asks for the mount of the
+part it parks there, or that part could not go back. See `packages/engine/src/core/schema/items.ts`,
+`VehicleMountSchema`, and `packages/engine/src/core/vehicleBlueprint.ts`, `mountRoomIssues` and `fittingIssues`.
+
+A refusal names both mounts, so a driver learns why a part that looks right does not go on; a taken place is refused
+in general, since no other part would go there either. See `packages/engine/src/core/inventory.ts`,
+`Inventory.vehicleMountRefusal`.
+
+An empty place also shows the near misses: loose parts in reach that do the same job on another mount, each with the
+refusal. One row for each type says enough. A mount that only holds things up shows none, since its parts share nothing
+a driver would take one for another by. The engine says which parts fit and why not, and the screen shows that answer,
+so a row never disagrees with the command. See `packages/engine/src/core/craftCommands.ts`,
+`CraftCommands.vehicleFitOptions`.
 
 ### Parked vehicles hold level ground
 
@@ -401,13 +437,11 @@ opening leaves by, or a body at the far window would be seated through the car.
 A seated player moves to another seat of the build that is empty and in reach, way in or not, since no opening is passed
 (`packages/engine/src/game/playerSeat.ts`, `PlayerSeat.move`).
 
-While the build really moves, nobody gets out and the driver does not leave the wheel; a passenger still changes seats,
-so one in reach of the driver's seat can get back to the brake. Really moving means the occupied seat has travelled further than a small
-distance in the last moment of simulated time. A build's own moving mark would not do, because it stays while a driver
-holds the brake at a standstill, nor would its speed, because a car trembling on its side or roof has speed and goes
-nowhere: a driver could be held in a stopped car for good. The distance is measured over the build's own past poses at
-the seat now occupied, so changing seats neither reads as travel nor forgets it
-(`packages/engine/src/game/playerSeat.ts`, `TRAVEL_METRES`).
+While the build is moving, nobody gets out and the driver does not leave the wheel; a passenger still changes seats,
+so one in reach of the driver's seat can get back to the brake (`packages/engine/src/game/playerSeat.ts`,
+`PlayerSeat.leave`). Moving is the build's own mark, which holds until the car comes to rest, with no speed below which
+a door opens: stepping out of a slowly rolling car would leave it moving with nobody in it. A car trembling in place
+comes to rest, so nobody is held in a stopped one for good (`packages/engine/src/core/vehicleRest.ts`, `restStep`).
 
 A driver stopped against a wall, or lying on their own door, would be stuck for good with only that door, so another
 door of the cab serves when it cannot. A door that is only shut is still the driver's: opening it costs a tap, and a
@@ -423,6 +457,50 @@ ends, and walks one run of free ground: a body never steps over a part that proj
 behind it. The body clears the build's plan and only ground other than the build counts as floor, or a driver would be
 put down on the build's own roof or sill.
 
+### A moving build
+
+A build at rest is a saved pose whose cells block; a moving one is a body in the physics that moves it and blocks none.
+One engine owner holds which it is and reaches the physics through a port, so the engine depends on no solver and a
+test can script what the car does (`packages/engine/src/core/vehicleMotionPort.ts`, `VehicleMotionPort`;
+`packages/engine/src/game/vehicleMotion.ts`, `VehicleMotion`).
+
+- **It never reads ground that is not there.** The simulation waits before a vehicle step until the columns it may read
+  are published, and takes one step at a time so a car seated and throttled within one frame waits too. A slow stream
+  then slows the game rather than changing where the car goes (`packages/engine/src/game/session.ts`,
+  `advanceOnPublishedGround`).
+- **It does not change.** Its doors, parts and slotted kit are its shape and its weight, so changing them waits for rest,
+  and so does pouring, taking or using up anything in that kit. A light burning liquid fuel in a slot is the exception
+  and goes on using it, which is accepted because a start reads the shape and weight once, and the fuel one drive burns
+  weighs too little to change how the car goes. The world around it may change, and what it held up as it stood falls
+  when it leaves.
+- **It always parks.** A dead driver's car gets a bounded time to come to rest, then parks, falling back to the last pose
+  something held it up, so no save carries an endless fall and a new character's arrival is not put off for good. A
+  living driver has no limit (`packages/engine/src/game/vehicleMotion.ts`, `DEAD_DRIVER_SIM_SECONDS`).
+- **Time is not compressed**, and no car starts while it is: a long step would drive the car with nobody at the wheel.
+
+### The game's vehicle physics
+
+The game's port solves a moving car as one body over the ground around it
+(`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `createRapierPort`). Furniture, doors and parked cars are no
+obstacles to it: a car passes through them. So a player drives only where a start or a debug tool opens driving
+(`packages/engine/src/core/schema/starts.ts`, `StartSchema`). The driver's side only reads the car: it draws it
+between the last two physics steps, so the frame rate shows in the picture and never in what is simulated
+(`packages/presentation/src/presentation/driver.ts`, `createDriver`).
+
+- **Two solver units.** The solver scales by one length unit both how hard it pushes a car out of what it overlaps and
+  how fast any body may move. A unit small enough to ease a car gently out of a wall caps speed below the fastest
+  builds, and one large enough for them shoves an overlapped car. The two never matter at once, so the port picks the
+  unit before every step from the body's speed (`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `SOLVER_UNITS`).
+  On open flat ground the game handles as the drive spike does. It parts from the spike where a body meets the ground:
+  the smaller unit settles a contact a little differently, and the port's envelopes and the spike's boxes do not touch
+  the same edges.
+- **Each piece of ground has one mesh for its slopes.** A save holds the solver's state, every collider in it whole. A
+  solid hull for each slope triangle made up nearly all of a moving car's save and stalled the game at each autosave
+  (`packages/deadvox/src/vehicleMotion/terrainSurfaces.ts`, `pieceColliders`). The mesh is the slope's surface with
+  nothing solid behind it, so a body thrown at a slope can dip into it before it is pushed out, and a heavy one can
+  come to rest slightly sunk; the ground's voxel cells under it stop anything going further. Without the solver's
+  internal-edge fix a body would catch on the edges between triangles.
+
 ### Opening parts
 
 A part whose exported motion has a stop to open to says in content how it opens: its handling time, its sounds and the
@@ -435,7 +513,7 @@ wheel or a mudflap does, is moved by what drives it, not opened by hand
 
 Whether a part stands open is kept on its fitting, through the same rebuild as any fitted change, so the vehicle's
 revision moves and every derived projection follows (`VehicleInstances.setOpen`). A tap of the use key opens or shuts
-it and a hold inspects, as a building's door taps open while its other options wait in the menu
+it and a hold opens the Work on screen at it, as a building's door taps open while its other options wait in the menu
 (`packages/presentation/src/presentation/play.ts`, `vehiclePartPayload`). Handling is replanned when it completes, and
 its outcome is heard and refused through the door's own `heardSwing`, so the two families of opening cannot drift apart
 (`packages/engine/src/game/vehiclePartAction.ts`). A parked vehicle has no locks, so reach, the part still being

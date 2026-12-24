@@ -7,5 +7,8 @@ export default packManifest({
   optIn: true,
   content: ['starts'],
   dependencies: dependencies(['skelly.electric-power', 'skelly.building-blocks', 'skelly.deadvox.actors']),
-  overrides: [{ pack: 'skelly.deadvox.actors', entry: 'actors:shambler' }],
+  overrides: [
+    { pack: 'skelly.deadvox.actors', entry: 'actors:shambler' },
+    { pack: 'skelly.body', entry: 'body:player' },
+  ],
 });

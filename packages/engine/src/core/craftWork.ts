@@ -480,9 +480,23 @@ const jobPiece = (inventory: Inventory, job: Parameters<CraftActionHooks['handle
     return plan.entity;
   }
   if (plan.kind === 'partService') {
-    return plan.site.host;
+    return plan.site.kind === 'slot' ? plan.site.host : undefined;
   }
   return repair?.target.kind === 'entity' ? inventory.entities.byUid(repair.target.uid) : undefined;
+};
+
+/** The items a plan takes from where they are. */
+const plannedItems = (plan: WorkPlan): readonly Item[] => {
+  switch (plan.kind) {
+    case 'craft':
+      return plan.components.map(({ item }) => item);
+    case 'disassembly':
+      return [plan.source];
+    case 'partService':
+      return plan.spare ? [plan.spare] : [];
+    default:
+      return [];
+  }
 };
 
 export const craftActionHooks = (
@@ -512,6 +526,12 @@ export const craftActionHooks = (
     return piece && handle?.(piece);
   },
   admit: (plan, repair) => {
+    const stowed = plannedItems(plan)
+      .map((item) => inventory.stowedMovingRefusal(item))
+      .find(Boolean);
+    if (stowed) {
+      return stowed;
+    }
     const snapshot = reach();
     if (plan.kind === 'craft') {
       return craftAdmission(inventory, plan, snapshot, { character, repair });

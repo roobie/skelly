@@ -92,6 +92,26 @@ const fixtureRegistry = (): Registry => {
   return { ...base, items, vehicleBlueprints };
 };
 
+/** The command the inspection list sends to fit the item at a vehicle site, or to remove the part there. */
+const servicePayload = (
+  work: 'install' | 'remove',
+  vehicleId: number,
+  site: VehicleWorkTarget,
+  itemUid: number,
+): Extract<ReplayActionPayload, { kind: 'craft.service-part' }> => ({
+  kind: 'craft.service-part',
+  target: { kind: 'vehicle', vehicleId, site },
+  ...(work === 'install' ? { operation: 'fit', itemUid } : { operation: 'remove' }),
+});
+
+/** The refusal the inspection list shows for that command. */
+const refusalFor = (runtime: ReturnType<typeof createRuntime>, payload: ReplayActionPayload) => {
+  if (payload.kind !== 'craft.service-part') {
+    throw new Error('Not a service command');
+  }
+  return runtime.session.crafting.previewPartService(payload)?.refusal;
+};
+
 const command = (runtime: ReturnType<typeof createRuntime>, payload: ReplayActionPayload) => {
   if (!isReplayActionPayload(payload)) {
     throw new Error('Malformed fixture command');
@@ -103,10 +123,11 @@ const command = (runtime: ReturnType<typeof createRuntime>, payload: ReplayActio
     inventory: runtime.inventory,
     queue: runtime.handling,
     quickbar: runtime.quickbar,
-    vehicleWork: runtime.session.beginVehicleWork,
     operateVehiclePart: runtime.session.operateVehiclePart,
     enterSeat: runtime.session.seat.enter,
     moveSeat: runtime.session.seat.move,
+    seatDoor: () => undefined,
+    leaveSeat: () => undefined,
     craftTakeApartCell: unexpected,
     cutCell: unexpected,
     search: unexpected,
@@ -127,7 +148,7 @@ const command = (runtime: ReturnType<typeof createRuntime>, payload: ReplayActio
     craftRepairEntity: unexpected,
     craftRepairCell: unexpected,
     craftTakeApartEntity: unexpected,
-    craftServicePart: unexpected,
+    craftServicePart: (request) => runtime.session.crafting.servicePart(request),
     craftContinue: unexpected,
     craftStop: unexpected,
     wait: unexpected,
@@ -157,6 +178,14 @@ const standing = (registry: Registry) => {
       );
     }
   }
+  // A part job wants empty hands apart from the spare. Their load goes aside, to leave the feet clear for parts.
+  const { inventory } = runtime;
+  const [x, y, z] = inventory.dropFeet()!;
+  for (const held of [inventory.hands.left, inventory.hands.right]) {
+    if (held && !inventory.move(held, { kind: 'pile', pos: [x, y, z - 2] }).ok) {
+      throw new Error('Fixture hand did not empty');
+    }
+  }
   const spec = { origin: [spawn[0] + 1, spawn[1], spawn[2]] as [number, number, number], facing: 'n' as const };
   return { runtime, spawn, spec };
 };
@@ -170,18 +199,8 @@ const fixture = (registry = fixtureRegistry()) => {
     ['part'],
   );
   const part = inventory.vehicles.get(hatchback)!.fittings.find(({ id }) => id === 'part')!.item;
-  const payload = (
-    work: 'install' | 'remove',
-    vehicleId: number,
-    chosen = placement,
-  ): Extract<ReplayActionPayload, { kind: 'vehicle.work' }> => ({
-    kind: 'vehicle.work',
-    work,
-    vehicleId,
-    fittingId: 'part',
-    itemUid: part.uid,
-    ...copyVehicleWorkPlacement(chosen),
-  });
+  const payload = (work: 'install' | 'remove', vehicleId: number, chosen = placement, itemUid = part.uid) =>
+    servicePayload(work, vehicleId, { id: 'part', ...copyVehicleWorkPlacement(chosen) }, itemUid);
   return { runtime, registry, inventory, hatchback, pickup, part, payload };
 };
 
@@ -252,14 +271,8 @@ describe('placement-carrying vehicle commands', () => {
       expect(target).toBeDefined();
       return { id, ...target! };
     };
-    const payload = (kind: 'install' | 'remove', item: Item, target: VehicleWorkTarget): ReplayActionPayload => ({
-      kind: 'vehicle.work',
-      work: kind,
-      vehicleId: hatchback,
-      fittingId: target.id,
-      itemUid: item.uid,
-      ...copyVehicleWorkPlacement(target),
-    });
+    const payload = (kind: 'install' | 'remove', item: Item, target: VehicleWorkTarget) =>
+      servicePayload(kind, hatchback, target, item.uid);
     const work = (kind: 'install' | 'remove', item: Item, target: VehicleWorkTarget) => {
       expect(command(runtime, payload(kind, item, target))).toBeUndefined();
       singleOwners();
@@ -352,15 +365,18 @@ describe('placement-carrying vehicle commands', () => {
     const listed = legalAddonPlacements(inventory.registry, part, inventory.vehicles.get(hatchback)!);
     const chosen = listed.flatMap(({ cells }) => cells).find(({ at }) => at[0] !== original.at[0])!;
     expect(chosen).toBeDefined();
-    const refusals: [VehicleWorkTarget, 'partDoesNotFit' | 'partNeedsSupport'][] = [
-      [{ ...chosen, id: 'support' }, 'partDoesNotFit'],
-      [{ ...chosen, id: 'part', supportedBy: ['structure'] }, 'partNeedsSupport'],
-      [{ ...chosen, id: 'part', supportedBy: ['part'] }, 'partNeedsSupport'],
+    type Reason = 'gone' | 'partDoesNotFit' | 'partNeedsSupport';
+    // The command finds a filled site gone before the transfer can judge the part for it.
+    const refusals: [VehicleWorkTarget, command: Reason, transfer: Reason][] = [
+      [{ ...chosen, id: 'support' }, 'gone', 'partDoesNotFit'],
+      [{ ...chosen, id: 'part', supportedBy: ['structure'] }, 'partNeedsSupport', 'partNeedsSupport'],
+      [{ ...chosen, id: 'part', supportedBy: ['part'] }, 'partNeedsSupport', 'partNeedsSupport'],
     ];
-    for (const [target, reason] of refusals) {
+    for (const [target, reason, transferReason] of refusals) {
       const refusal = coreMessage(inventory.registry, reason);
-      expect(runtime.session.vehicleWorkRefusal('install', hatchback, target, part.uid)).toBe(refusal);
-      expect(command(runtime, { ...payload('install', hatchback, target), fittingId: target.id })).toBe(refusal);
+      const sent = servicePayload('install', hatchback, target, part.uid);
+      expect(refusalFor(runtime, sent)).toBe(refusal);
+      expect(command(runtime, sent)).toBe(refusal);
       expect(
         inventory.vehicleTransfer({
           kind: 'install',
@@ -369,7 +385,7 @@ describe('placement-carrying vehicle commands', () => {
           itemUid: part.uid,
           placement: target,
         }),
-      ).toBe(refusal);
+      ).toBe(coreMessage(inventory.registry, transferReason));
       expect(runtime.sim.actions.snapshotState().job).toBeNull();
       expect(inventory.locate(part)?.kind).toBe('pile');
     }
@@ -386,7 +402,7 @@ describe('placement-carrying vehicle commands', () => {
   });
   it('moves one service UID hatchback to inventory to pickup with exactly one owner, retaining placement through save', async () => {
     const { runtime, registry, inventory, hatchback, pickup, part, payload } = fixture();
-    const owner = (expected: 'vehicle' | 'pile', vehicleId?: number) => {
+    const owner = (expected: 'vehicle' | 'pile' | 'work', vehicleId?: number) => {
       const state = capture(runtime);
       // Read from the live builds, since an untouched one is saved without its parts.
       const matches = [...savedItemTree(state.character.inventory, inventory.vehicles.snapshotState())].filter(
@@ -404,11 +420,12 @@ describe('placement-carrying vehicle commands', () => {
     runtime.sim.scheduler.advance(duration + 1);
     owner('pile');
     expect(command(runtime, payload('install', pickup))).toBeUndefined();
-    owner('pile');
+    owner('work');
     runtime.sim.scheduler.advance(0.5);
     const saved = await decodeSave(await encodeFixture(capture(runtime)), { version: formatVersion, contentLookup });
     const resumed = createRuntime(saved.snapshot, false, undefined, { registry });
-    expect(resumed.sim.actions.job).toMatchObject({ jobType: 'vehicleWork', placement });
+    expect(resumed.sim.actions.job).toMatchObject({ jobType: 'craft' });
+    expect(resumed.inventory.vehicles.get(pickup)!.work).toBeDefined();
     runtime.sim.scheduler.advance(duration + 1);
     resumed.sim.scheduler.advance(duration + 1);
     owner('vehicle', pickup);
@@ -459,7 +476,7 @@ describe('placement-carrying vehicle commands', () => {
       { ...placement, mirror: undefined },
     ];
     for (const chosen of invalid) {
-      const refusal = runtime.session.vehicleWorkRefusal('install', pickup, { id: 'part', ...chosen }, part.uid);
+      const refusal = refusalFor(runtime, payload('install', pickup, chosen));
       expect(refusal).toBe(coreMessage(inventory.registry, 'partDoesNotFit'));
       expect(command(runtime, payload('install', pickup, chosen))).toBe(refusal);
       expect(
@@ -476,13 +493,8 @@ describe('placement-carrying vehicle commands', () => {
     expect(
       inventory.add(wrong, { kind: 'pile', pos: runtime.player.body.pos.map(Math.floor) as [number, number, number] }),
     ).toBe(true);
-    const wrongCommand: ReplayActionPayload = {
-      ...payload('install', pickup),
-      itemUid: wrong.uid,
-    } as ReplayActionPayload;
-    expect(command(runtime, wrongCommand)).toBe(
-      runtime.session.vehicleWorkRefusal('install', pickup, { id: 'part', ...placement }, wrong.uid),
-    );
+    const wrongCommand = payload('install', pickup, placement, wrong.uid);
+    expect(command(runtime, wrongCommand)).toBe(refusalFor(runtime, wrongCommand));
     expect(command(runtime, wrongCommand)).toBe(coreMessage(inventory.registry, 'partDoesNotFit'));
     expect(runtime.sim.actions.snapshotState().job).toBeNull();
     expect(inventory.vehicles.snapshotState()).toEqual(before);
@@ -493,48 +505,40 @@ describe('placement-carrying vehicle commands', () => {
     const { runtime, inventory, hatchback, part } = fixture();
     const fitted = inventory.vehicles.get(hatchback)!.fittings.find(({ id }) => id === 'support')!;
     expect(
-      command(runtime, {
-        kind: 'vehicle.work',
-        work: 'remove',
-        vehicleId: hatchback,
-        fittingId: fitted.id,
-        itemUid: fitted.item.uid,
-        ...copyVehicleWorkPlacement(fitted),
-      }),
+      command(
+        runtime,
+        servicePayload('remove', hatchback, { id: fitted.id, ...copyVehicleWorkPlacement(fitted) }, fitted.item.uid),
+      ),
     ).toBe(coreMessage(inventory.registry, 'partSupportsOthers'));
     expect(runtime.sim.actions.snapshotState().job).toBeNull();
-    expect(inventory.vehiclePlacementService(hatchback, { id: 'free', ...placement }, part.uid)).toBeUndefined();
+    const loose = inventory.create(part.type);
+    expect(inventory.add(loose, { kind: 'pile', pos: inventory.dropFeet()! })).toBe(true);
+    expect(inventory.vehiclePlacementService(hatchback, { id: 'free', ...placement }, loose.uid)).toBeUndefined();
     expect(
-      command(runtime, {
-        kind: 'vehicle.work',
-        work: 'install',
-        vehicleId: hatchback,
-        fittingId: 'free',
-        itemUid: part.uid,
-        ...placement,
-      }),
-    ).toBe(coreMessage(inventory.registry, 'gone'));
+      command(runtime, servicePayload('install', hatchback, { id: 'free', ...placement }, loose.uid)),
+    ).toBeDefined();
+    expect(runtime.sim.actions.snapshotState().job).toBeNull();
   });
 
   it('rejects malformed placement payloads before dispatch', () => {
-    const payload = {
-      kind: 'vehicle.work',
-      work: 'install',
-      vehicleId: 1,
-      fittingId: 'fixture',
-      itemUid: 2,
-      ...placement,
-    };
+    const site = { id: 'fixture', ...placement };
+    const payload = servicePayload('install', 1, site, 2);
     expect(isReplayActionPayload(payload)).toBe(true);
     for (const invalid of [
       { at: [1, 2] },
       { at: [0, Number.NaN, 0] },
       { supportedBy: ['a', 'a'] },
       { supportedBy: [1] },
+      { supportedBy: ['not an id!'] },
       { mirror: false },
+      { mirror: undefined },
       { at: undefined },
+      { id: '' },
+      { id: 'not an id!' },
+      { extra: 1 },
     ]) {
-      expect(isReplayActionPayload({ ...payload, ...invalid })).toBe(false);
+      const target = { kind: 'vehicle', vehicleId: 1, site: { ...site, ...invalid } };
+      expect(isReplayActionPayload({ ...payload, target })).toBe(false);
     }
   });
 });
@@ -587,14 +591,8 @@ const carPark = ({ withJack = true } = {}) => {
     { uid }: Item,
   ): ReturnType<typeof command> => {
     const site = inventory.vehicles.get(vehicleId)!.sites.find(({ id }) => id === fittingId)!;
-    const refusal = command(runtime, {
-      kind: 'vehicle.work',
-      work: kind,
-      vehicleId,
-      fittingId,
-      itemUid: uid,
-      ...copyVehicleWorkPlacement(site),
-    });
+    const target = { id: fittingId, ...copyVehicleWorkPlacement(site) };
+    const refusal = command(runtime, servicePayload(kind, vehicleId, target, uid));
     runtime.sim.scheduler.advance(duration + 1);
     return refusal;
   };
@@ -680,21 +678,26 @@ describe('swapping wheels between shipped cars', () => {
     expect(inventory.locate(wheel)).toMatchObject({ kind: 'vehicle', vehicleId: saloon });
   });
 
-  it('refuses a wheel of another hub, and fits that car its own spare from the hand', () => {
-    const { inventory, feet, park, fitted, work, takeOff } = carPark();
+  it('refuses a wheel of another hub by both mounts, and fits that car its own spare from the hand', () => {
+    const { inventory, park, fitted, work, takeOff } = carPark();
     const fieldCar = park('classic_4x4', 4);
     const saloon = park('saloon', -4);
     const own = takeOff(saloon, 'front_wheel_near');
     const foreign = takeOff(fieldCar, 'front_wheel_near');
 
+    const mount = (mountId: string) => inventory.registry.vehicleMounts.get(mountId)!.name;
     expect(work('install', saloon, 'front_wheel_near', foreign)).toBe(
+      coreMessage(inventory.registry, 'wrongMount', { part: mount('hub_5x165'), place: mount('hub_5x112') }),
+    );
+    // A taken place is refused as taken, whatever goes at it.
+    const taken = inventory.vehicles.get(saloon)!.sites.find(({ id }) => id === 'front_wheel_far')!;
+    expect(inventory.vehiclePlacementRefusal(saloon, taken, foreign.uid)).toBe(
       coreMessage(inventory.registry, 'partDoesNotFit'),
     );
     expect(inventory.locate(foreign)?.kind).toBe('pile');
     expect(work('install', saloon, 'front_wheel_near', own)).toBeUndefined();
 
     const spare = fitted(fieldCar, 'spare_wheel').item.pockets!.flat()[0]!.item;
-    expect(inventory.move(inventory.hands.left!, feet).ok).toBe(true);
     expect(inventory.move(spare, { kind: 'hand', side: 'left' }).ok).toBe(true);
     expect(work('install', fieldCar, 'front_wheel_near', spare)).toBeUndefined();
     expect(fitted(fieldCar, 'front_wheel_near').item.uid).toBe(spare.uid);

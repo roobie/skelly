@@ -48,6 +48,7 @@ import { BuildMode } from './build.ts';
 import { type CamPose, CamWriteTracker, camValue, parseCamParam } from './camUrl.ts';
 import { createDriveSpike, type DriveSpike } from './driveSpike/index.ts';
 import { fixtureShadowMeasurement } from './fixtureShadowMeasurement.ts';
+import { GAME_DRIVE, takeNearestSeat } from './gameDrive.ts';
 import { actionsByGroup, type GroupedAction, type GroupId, readClosedGroups, writeClosedGroups } from './groups.ts';
 import { KeyTrace } from './keyTrace.ts';
 import { KitOverlay } from './kitOverlay.ts';
@@ -1471,9 +1472,15 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   );
   // A look that judges a driven car opens at its wheel: the hash names the view to start driving in.
   let startingDriveView = pageUrl().hash.drive;
+  // That drive is the game's own: it opens driving, which also keeps the spike off the seat.
+  const gameDrive = startingDriveView === GAME_DRIVE;
   const afterSimulationStep = (): void => {
     if (startingDriveView !== undefined) {
-      takeNearestCar(driveSpike, hooks.showNotice, startingDriveView);
+      if (!gameDrive) {
+        takeNearestCar(driveSpike, hooks.showNotice, startingDriveView);
+      } else if (!hooks.seat.occupied) {
+        takeNearestSeat(hooks);
+      }
       startingDriveView = undefined;
     }
     driveSpike.advance();
@@ -2588,6 +2595,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       return revealActors;
     },
     handleAction,
+    opensDriving: gameDrive,
     handleRelease: (action) => driveSpike.handleRelease(action),
     closeMenus() {
       panelOpen = false;

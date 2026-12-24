@@ -69,6 +69,7 @@ export const restorePlayer = (state: PlayerState): PlayerState => ({
   handlingPausedForKnockout: state.handlingPausedForKnockout,
   ladder: state.ladder && { ...state.ladder },
   seat: state.seat && { ...state.seat },
+  ...(state.driver && { driver: structuredClone(state.driver) }),
 });
 
 export interface MoveIntent {

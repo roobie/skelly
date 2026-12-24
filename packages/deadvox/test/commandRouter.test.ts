@@ -28,6 +28,7 @@ import {
 import type { SaveSnapshot } from '@skelly/engine/save';
 import { createCommandRouter, createSession, type Session } from '@skelly/engine/session';
 import { Character, dominantSide, offSide, PlayerTickActions, realSeconds, type Simulation } from '@skelly/engine/sim';
+import { copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
 import {
   BlockEntities,
   boardableDoor,
@@ -57,6 +58,7 @@ import {
   shedLamp,
 } from './powerCableFixture.ts';
 import { COMPRESSION_CAPS_FIXTURE, Simulation as SimulationFixture } from './simulationFixture.ts';
+import { createRuntime } from './snapshotTestSupport.ts';
 
 const registry = baseRegistry();
 
@@ -219,6 +221,59 @@ describe('command router at an interruption prompt', () => {
     expect(router.modalCommand(action)).toBe(true);
     expect(inventory).toEqual({ open: true, tab });
     expect(sim.compression.interruption).toBe('test interruption');
+  });
+});
+
+describe('command router job commands', () => {
+  it.each([
+    { operation: 'continue' as const, closes: 1 },
+    { operation: 'apart' as const, closes: 0 },
+  ])('closes the inventory screen $closes times for $operation on a job a vehicle holds', ({ operation, closes }) => {
+    const runtime = createRuntime();
+    const { inventory, session } = runtime;
+    for (const held of [inventory.hands.left, inventory.hands.right]) {
+      if (held) {
+        expect(inventory.move(held, { kind: 'pile', pos: inventory.dropFeet()! }).ok).toBe(true);
+      }
+    }
+    for (const type of ['wrench', 'scissor_jack']) {
+      expect(inventory.add(inventory.create(type), { kind: 'pile', pos: inventory.dropFeet()! })).toBe(true);
+    }
+    const [x, y, z] = runtime.player.body.pos;
+    const vehicleId = inventory.registerVehicle({
+      blueprint: 'hatchback',
+      placementKey: 'router.wheel',
+      origin: [x + 1, y, z + 3],
+      facing: 'n',
+    });
+    const wheel = inventory.vehicles.get(vehicleId)!.sites.find(({ id }) => id === 'front_wheel_near')!;
+    expect(
+      session.crafting.servicePart({
+        target: { kind: 'vehicle', vehicleId, site: { id: wheel.id, ...copyVehicleWorkPlacement(wheel) } },
+        operation: 'remove',
+      }),
+    ).toBeUndefined();
+    runtime.sim.actions.stop();
+    const itemUid = inventory.vehicles.get(vehicleId)!.work!.uid;
+
+    let closed = 0;
+    const router = createCommandRouter(
+      routerPorts({
+        session: () => session,
+        inventory: () => inventory,
+        sim: () => runtime.sim,
+        presentation: {
+          ...routerPorts({}).presentation,
+          closeInventoryScreen: () => {
+            closed += 1;
+          },
+          syncMenuState: () => undefined,
+        },
+      }),
+    );
+
+    expect(router.applyScreenCommand({ kind: 'inventory.work', itemUid, operation })).toBeUndefined();
+    expect(closed).toBe(closes);
   });
 });
 

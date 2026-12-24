@@ -1,5 +1,6 @@
 import { modelMassKg } from '@skelly/thing-core/mass';
 import type { ModelParts } from '@skelly/thing-core/schema';
+import { piecesOf } from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
 import type { ModelDef } from './schema.ts';
 
@@ -30,3 +31,17 @@ export const massCentre = (
     masses.reduce((sum, { massKg, centreOfMass }) => sum + massKg * centreOfMass[axis], 0) / (total || 1);
   return [moment(0), moment(1), moment(2)];
 };
+
+/** How many of a body's boxes and pieces one model part gave, so a reader can take them part by part. */
+export interface ModelPartShape {
+  readonly part: string;
+  readonly boxes: number;
+  readonly pieces: number;
+}
+
+export const modelPartShapes = (parts: Readonly<ModelParts>): ModelPartShape[] =>
+  Object.entries(parts).map(([part, shape]) => ({
+    part,
+    boxes: shape.collision?.length ?? 0,
+    pieces: piecesOf(shape).length,
+  }));

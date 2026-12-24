@@ -4,8 +4,8 @@ import type { Vec3 } from '../core/coords.ts';
 import { hullOf, type Point2, reachesInto } from '../core/passageClearance.ts';
 import { type Body, bodyOverlapsTerrain, bodyOverlapsVehicles, vehicleBears } from '../core/physics.ts';
 import { type RayAt, raycast, type SolidAt } from '../core/raycast.ts';
-import type { VehicleInstances } from '../core/vehicleInstances.ts';
-import { applyPose, type RigidPose } from '../core/vehiclePose.ts';
+import { underRemoval, type VehicleInstances } from '../core/vehicleInstances.ts';
+import { applyPose } from '../core/vehiclePose.ts';
 import { buildFramePose, livePartBoxes } from '../core/vehicleProjection.ts';
 import { openingBlocked, openingStanding, type SeatRoute, seatRoute } from '../core/vehicleRoute.ts';
 import { driverSeatOf, type SeatPlace, seatPlaceOf, type VehicleSeat } from '../core/vehicleSeat.ts';
@@ -15,9 +15,10 @@ import type { EntryRefusal, RouteRefusal } from './seatAdmission.ts';
 /** Why a body did or did not take a build's seat; one already seated takes no other seat without getting out. */
 export type SitOutcome = 'seated' | 'noSeat' | 'alreadySeated' | EntryRefusal;
 /** Why a seated body did or did not get out. */
-export type LeaveOutcome = 'left' | 'noRoom' | 'stillMoving' | RouteRefusal;
+/** How a seat was left, or why not: the last is the session's own refusal of a player who cannot act. */
+export type LeaveOutcome = 'left' | 'noRoom' | 'stillMoving' | RouteRefusal | { readonly refusal: string };
 /** Why a seated body cannot move to another seat, reach aside. */
-export type MoveRefusal = 'noSeat' | 'alreadySeated' | 'stillMoving';
+export type MoveRefusal = 'noSeat' | 'alreadySeated' | 'stillMoving' | 'inWork';
 /** Why a seated body did or did not move to another seat. */
 export type MoveOutcome = 'moved' | MoveRefusal;
 /** Whether the door by a seat began to open or shut, the seat has none, or why it was refused. */
@@ -47,16 +48,6 @@ export interface PlayerSeatOptions {
   readonly stepMetres: number;
 }
 
-/**
- * A build is really moving when the occupied seat has travelled more than this far, start to end, in the last
- * `TRAVEL_SIM_SECONDS`. Neither its pose's own `moving` mark nor its speed would do: the mark stays while a driver holds
- * a brake at a standstill, and a car trembling on its side or roof has speed and goes nowhere.
- */
-const TRAVEL_METRES = 0.5;
-const TRAVEL_SIM_SECONDS = 0.5;
-/** Absorbs the rounding of step times, so the oldest step of the span stays in it. */
-const TIME_SLACK_SIM_SECONDS = 1e-6;
-
 /** How far a step out of a build moves before looking again, in blocks: fine beside a body half a block wide. */
 const STEP_OUT_BLOCKS = 0.25;
 
@@ -67,7 +58,7 @@ const STEP_OUT_BLOCKS = 0.25;
 interface WayOut {
   readonly fittingId: string;
   readonly usable: boolean;
-  readonly outcome: Vec3 | Exclude<LeaveOutcome, 'left'>;
+  readonly outcome: Vec3 | Exclude<Extract<LeaveOutcome, string>, 'left'>;
 }
 
 /** A body box's horizontal footprint at `x`, `z` clears the plan outline, in blocks; touching it is clear. */
@@ -156,13 +147,6 @@ export class PlayerSeat {
    */
   private readonly kept = new Map<string, unknown>();
   private keptRevision = -1;
-  /**
-   * Where the occupied build was at each physics step of the travel span, oldest first. It is the build's own poses, so
-   * changing seats neither reads as travel nor forgets it. A save is refused while a build moves, so none is saved.
-   */
-  private travel:
-    | { readonly vehicleId: number; readonly poses: { atSimSeconds: number; pose: RigidPose }[] }
-    | undefined;
 
   constructor(options: PlayerSeatOptions, restored: VehicleSeat | null = null) {
     this.options = options;
@@ -207,7 +191,9 @@ export class PlayerSeat {
     if (!seat) {
       return 'noSeat';
     }
-    return this.seatAt({ vehicleId, fittingId: seat.fittingId }, seat, body);
+    return underRemoval(this.options.vehicles.get(vehicleId), seat.fittingId)
+      ? 'inWork'
+      : this.seatAt({ vehicleId, fittingId: seat.fittingId }, seat, body);
   }
 
   /**
@@ -231,6 +217,9 @@ export class PlayerSeat {
    * acts on.
    */
   entryRefusal(vehicleId: number, fittingId: string, body: Body): EntryRefusal | 'noSeat' | undefined {
+    if (underRemoval(this.options.vehicles.get(vehicleId), fittingId)) {
+      return 'inWork';
+    }
     const route = this.routeTo({ vehicleId, fittingId });
     if (typeof route === 'string') {
       return route;
@@ -270,14 +259,14 @@ export class PlayerSeat {
    * refused while that way is not open and clear, and while no such ground can be reached through it, so a body never
    * gets out into a wall or by a side of the build no opening faces.
    */
-  leave(body: Body): LeaveOutcome {
+  leave(body: Body): Extract<LeaveOutcome, string> {
     const { seat } = this;
     const at = seat && this.placeOf(seat);
     if (!(seat && at)) {
       this.end();
       return 'left';
     }
-    if (this.travelling(seat, at)) {
+    if (this.moving(seat.vehicleId)) {
       return 'stillMoving';
     }
     const { outcome } = this.wayOut(body, seat, at);
@@ -314,7 +303,10 @@ export class PlayerSeat {
     if (!seatPlaceOf(registry, vehicle, to)) {
       return 'noSeat';
     }
-    return this.driverSeat(vehicleId)?.fittingId === from && this.travelling(seat, at) ? 'stillMoving' : undefined;
+    if (underRemoval(vehicle, to)) {
+      return 'inWork';
+    }
+    return this.driverSeat(vehicleId)?.fittingId === from && this.moving(vehicleId) ? 'stillMoving' : undefined;
   }
 
   /** Moves the seated body from seat `from` to seat `to` of its build and places `body` there, if not refused. */
@@ -326,29 +318,6 @@ export class PlayerSeat {
     const at = seatPlaceOf(this.options.registry, this.options.vehicles.get(vehicleId)!, to)!;
     this.seatAt({ vehicleId, fittingId: to }, at, body);
     return 'moved';
-  }
-
-  /** Records where the occupied build is at this physics step, at sim second `time`. */
-  trackTravel(time: number): void {
-    const { seat } = this;
-    const { vehicles, blockSize } = this.options;
-    if (!(seat && vehicles.get(seat.vehicleId))) {
-      this.forgetTravel();
-      return;
-    }
-    if (this.travel?.vehicleId !== seat.vehicleId) {
-      this.travel = { vehicleId: seat.vehicleId, poses: [] };
-    }
-    const { poses } = this.travel;
-    poses.push({ atSimSeconds: time, pose: buildFramePose(vehicles, blockSize, seat.vehicleId) });
-    while (poses[0]!.atSimSeconds < time - TRAVEL_SIM_SECONDS - TIME_SLACK_SIM_SECONDS) {
-      poses.shift();
-    }
-  }
-
-  /** Forgets where the build has been, as when something other than driving puts it down somewhere else. */
-  forgetTravel(): void {
-    this.travel = undefined;
   }
 
   /**
@@ -383,7 +352,6 @@ export class PlayerSeat {
   end(): void {
     this.seat = undefined;
     this.place = undefined;
-    this.forgetTravel();
   }
 
   private seatAt(seat: VehicleSeat, at: SeatPlace, body: Body): SitOutcome {
@@ -509,15 +477,12 @@ export class PlayerSeat {
     );
   }
 
-  /** Whether the build has really moved `seat`, by the travel rule. */
-  private travelling(seat: VehicleSeat, at: SeatPlace): boolean {
-    const travel = this.travel?.vehicleId === seat.vehicleId ? this.travel.poses : [];
-    const [from, to] = [travel[0], travel.at(-1)];
-    if (!(from && to)) {
-      return false;
-    }
-    const start = applyPose(from.pose, at.hips);
-    return Math.hypot(...applyPose(to.pose, at.hips).map((value, axis) => value - start[axis]!)) > TRAVEL_METRES;
+  /**
+   * The mark stays until the build rests, however slowly it rolls or while its driver holds the brake, so nobody
+   * leaves a car that can still roll away from them.
+   */
+  private moving(vehicleId: number): boolean {
+    return this.options.vehicles.carried(vehicleId)?.moving === true;
   }
 
   private placeOf(seat: VehicleSeat): SeatPlace | undefined {

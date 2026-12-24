@@ -231,6 +231,42 @@ export class SupportState {
    * A cell is followed once per cascade.
    */
   lost(registry: Registry, cell: Readonly<Vec3>, blockSize: number): void {
+    this.lostWith(registry, cell, blockSize, (at, lostFloor) => this.enqueue(at, lostFloor));
+  }
+
+  /**
+   * `lost` for each of `cells` in turn, asking for each neighbour they share only once: a whole build leaves at once,
+   * and its cells' neighbourhoods overlap a hundredfold, which held up the step it started on.
+   */
+  lostTogether(registry: Registry, cells: readonly Readonly<Vec3>[], blockSize: number): void {
+    const [first] = cells;
+    if (!first) {
+      return;
+    }
+    // Offsets from the first cell, which a build and its support reach keep well inside this.
+    const half = 1024;
+    const packed = ([x, y, z]: Vec3): number =>
+      ((x - first[0] + half) * 2 * half + (y - first[1] + half)) * 2 * half + (z - first[2] + half);
+    const asked = [new Set<number>(), new Set<number>()] as const;
+    const once = (at: Vec3, lostFloor: boolean): void => {
+      const seen = asked[lostFloor ? 1 : 0];
+      const key = packed(at);
+      if (!seen.has(key)) {
+        seen.add(key);
+        this.enqueue(at, lostFloor);
+      }
+    };
+    for (const cell of cells) {
+      this.lostWith(registry, cell, blockSize, once);
+    }
+  }
+
+  private lostWith(
+    registry: Registry,
+    cell: Readonly<Vec3>,
+    blockSize: number,
+    queue: (at: Vec3, lostFloor: boolean) => void,
+  ): void {
     const key = keyOf(cell);
     if (this.lostCells.has(key)) {
       return;
@@ -245,9 +281,9 @@ export class SupportState {
     }
     for (const bearing of bearings) {
       const [dx, dz] = bearing ? BEARING_OFFSETS[bearing] : [0, 0];
-      this.enqueue([cell[0] - dx!, cell[1] + 1, cell[2] - dz!], true);
+      queue([cell[0] - dx!, cell[1] + 1, cell[2] - dz!], true);
     }
-    this.enqueueSideways(registry, cell, blockSize);
+    this.sideways(registry, cell, blockSize, queue);
   }
 
   /** A material replacement may lose span without losing solidity, so judge it as well as its dependants. */
@@ -259,19 +295,28 @@ export class SupportState {
 
   /** Queues the cells whose sideways run may pass through or end at `cell`. */
   enqueueSideways(registry: Registry, cell: Readonly<Vec3>, blockSize: number): void {
+    this.sideways(registry, cell, blockSize, (at, lostFloor) => this.enqueue(at, lostFloor));
+  }
+
+  private sideways(
+    registry: Registry,
+    cell: Readonly<Vec3>,
+    blockSize: number,
+    queue: (at: Vec3, lostFloor: boolean) => void,
+  ): void {
     const reach = Math.floor(widestSpan(registry, false) / blockSize);
     for (let dx = -reach; dx <= reach; dx++) {
       const depth = reach - Math.abs(dx);
       for (let dz = -depth; dz <= depth; dz++) {
         if (dx !== 0 || dz !== 0) {
-          this.enqueue([cell[0] + dx, cell[1], cell[2] + dz], false);
+          queue([cell[0] + dx, cell[1], cell[2] + dz], false);
         }
       }
     }
     const beamReach = Math.floor(widestSpan(registry, true) / blockSize);
     for (let distance = 1; distance <= beamReach; distance++) {
       for (const [dx, dz] of SIDEWAYS) {
-        this.enqueue([cell[0] + dx * distance, cell[1], cell[2] + dz * distance], false);
+        queue([cell[0] + dx * distance, cell[1], cell[2] + dz * distance], false);
       }
     }
   }

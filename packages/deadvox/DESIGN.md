@@ -2929,7 +2929,7 @@ its bodily cues should remain diegetic. See `Body.pain` in `packages/engine/src/
   standing. See
   `packages/skelly-assets/tools/packages/gun-authoring-tool/src/gun/attachments.ts`, `suppressors`;
   `packages/engine/src/core/firearmAttachments.ts`, `firearmAttachmentResponse` and
-  `wearFirearmAttachments`; `packages/engine/src/core/agentPerception.ts`, `hearVocalNoise`;
+  `wearFirearmAttachments`; `packages/engine/src/core/agentPerception.ts`, `soundTier`;
   `packages/engine/src/game/audioPresentation.ts`, `firearmShotSound`; and
   `packages/engine/src/game/session.ts`, `createSession`.
 - **Player-owned sound playback:** Character- and held-item sounds have the
@@ -3544,7 +3544,7 @@ coefficient stands in for shape and tumbling. See
 
 ## Hand grenade
 
-A grenade thrown into the horde is meant to be the playtest's climax: the one moment the player can answer a whole crowd at once, with the gore to show it. The FOB armoury holds the grenades, and the horde outside the FOB's west wall stands within earshot of prying the armoury lock through the compound's walls, so forcing the armoury brings the crowd the grenades are for, while the key leaves the horde where it stands. It stands on the west side so the crouch passage through the east wall stays a quiet way in, away from the crowd. See `packages/mods/skelly.explosives/explosives-items.jsonnet`, `frag_grenade`; `mods/skelly.deadvox.scenario.playtest/layouts-playtest.json`, `fob_west`; and `packages/engine/src/core/agentPerception.ts`, `hearVocalNoise`, for how far a horde hears.
+A grenade thrown into the horde is meant to be the playtest's climax: the one moment the player can answer a whole crowd at once, with the gore to show it. The FOB armoury holds the grenades, and the horde outside the FOB's west wall stands within earshot of prying the armoury lock through the compound's walls, so forcing the armoury brings the crowd the grenades are for, while the key leaves the horde where it stands. It stands on the west side so the crouch passage through the east wall stays a quiet way in, away from the crowd. See `packages/mods/skelly.explosives/explosives-items.jsonnet`, `frag_grenade`; `mods/skelly.deadvox.scenario.playtest/layouts-playtest.json`, `fob_west`; and `packages/engine/src/core/agentPerception.ts`, `soundTier`, for how far a horde hears.
 
 - **Pulling the pin is an action.** The held grenade's primary action pulls the pin, or puts it back, and says which; the item's details show the pin, or a burning fuse. Arming takes a deliberate act, so a grenade is never live by accident. See `packages/engine/src/core/explosive.ts`, `Fuses.togglePin`, and `packages/engine/src/game/handUse.ts`, `togglePin`.
 - **The fuse lights when the hand lets go.** Nothing holds the lever once the grip opens; there is no cooking and a lit fuse cannot be stopped. Burial cannot pause or reset that internal burn. Fuse tracking resolves the item's current owner by UID because collapse and clearing transfer its representation: retaining the old object would burn a detached copy and resurrect the charge on clearing. Rubble remains the burial owner, not a second timer. An internal burn changes no terrain geometry, so it must not invalidate terrain caches. The fuse shares the actors system's step because the scheduler's set of systems is part of the save. See `packages/engine/src/core/explosive.ts`, `Fuses.advance`; `packages/engine/src/core/itemTree.ts`, `itemRoots`; and `packages/engine/src/game/session.ts`, `detonate`.
@@ -3872,8 +3872,15 @@ Occlusion cannot make a target beyond the maximum detection range detectable.
 Reject those targets before querying terrain, rather than reducing AI cadence or
 changing attention rules to handle dense crowds. The bound must include far
 hearing and carried-light reach; nearer targets still use ordinary occlusion and
-crouch rules. See `packages/engine/src/core/agentPerception.ts`, `hearingTier`, `hearVocalNoise` and
+crouch rules. See `packages/engine/src/core/agentPerception.ts`, `hearingTier`, `soundTier` and
 `seesPlayer`.
+
+- **Noises between two listens:** Listeners look only now and then, so every
+  running noise stays listed and a later quiet one cannot replace an earlier loud
+  one before anybody has listened. Each listener takes each noise once, follows
+  the surest of the new ones, and does not hesitate if a loud one was among them.
+  See `packages/engine/src/core/noise.ts`, `addNoise` and `surestNoise`, and
+  `packages/engine/src/core/agentPerception.ts`, `hearPulses`.
 
 - **Senses:** The base pack's late-June, mid-latitude day cycle gives long daylight;
   the opt-in winter pack gives short daylight. Neither models seasonal change within
@@ -3975,7 +3982,9 @@ Bashing follows what the actor attends to. Prey means it bashes on every attack
 cooldown; a place it heard or was sent to means it bashes intermittently, because
 interest without visible prey is less urgent; nothing means it never bashes.
 Members gathering on another member's chase, horde release, a group drawn by a light
-it sees and lone investigation all attend to a place, so they bash intermittently. This is one rule, and each
+it sees and lone investigation all attend to a place, so they bash intermittently. A source that provokes an
+attack is prey in this sense while it sounds, so the group strikes it at the prey interval (`docs/holdout.md`,
+"Waves and attention"). This is one rule, and each
 mode's interval is a content field, so changing one needs no mechanism change. See
 `mods/skelly.deadvox.actors/enemies.jsonnet`, `agent`; and
 `packages/engine/src/core/agent.ts`, `AgentController.bashObstacle`.
@@ -3997,12 +4006,13 @@ restart the hunt. See `packages/engine/src/core/agentHorde.ts`,
 `validHordeSnapshotState`; and `mods/skelly.deadvox.actors/enemies.jsonnet`, `agent`.
 
 The piece decides what a blow does (`DESIGN.md`, "Base building and electricity").
-Bashing comes from a bash strike, not movement or silhouette. An actor must leave
-passable clutter alone rather than wrecking it: only an obstruction with no local
-way past warrants a blow. A landed blow commits it to the piece instead of sliding
-away. The bash interval must survive loading so a save cannot restart noise blows.
-See `packages/engine/src/core/agent.ts`, `AgentController.bashObstacle`; and
-`packages/engine/src/core/agentSave.ts`, `snapshotAgent`.
+Bashing comes from a bash strike, not movement or silhouette. An actor must leave passable
+clutter alone rather than wrecking it: only an obstruction with no local way past warrants a
+blow, unless the piece is itself what its group attacks. A landed blow commits it to the
+piece instead of sliding away. The bash interval must survive loading so a save cannot
+restart noise blows. See `packages/engine/src/core/agent.ts`,
+`AgentController.bashObstacle`; and `packages/engine/src/core/agentSave.ts`,
+`snapshotAgent`.
 
 Way-past probes walk a body ahead, so crowds must amortize them and bare terrain
 must not trigger them. Probe waits are independent of blow timing: changing probe
@@ -4158,14 +4168,17 @@ belongs with add-ons because it proves support chains without bringing scratch-b
 forward. See `packages/mods/skelly.ground-vehicles/vehicles.jsonnet`, `mounting_plate`, and
 `packages/skelly-assets/models/kits/vehicle-parts.libsonnet`, `mounting_plate`.
 
-A stopped or refused action must not orphan or duplicate the selected item; see
-`packages/engine/src/core/inventory.ts`, `Inventory.vehicleTransfer`, and `packages/engine/src/core/vehicleWork.ts`,
-`vehicleWorkHooks`. Saved work describes the target rather than copying the part or
-an interaction closure; see `packages/engine/src/core/longAction.ts`, `LongActions.beginVehicleWork`.
+A stopped or refused job must not orphan or duplicate the selected part, so vehicle work is the
+part job a housing has, held by the vehicle: a fit takes its spare at Start, one job runs per
+vehicle, and progress stays with the vehicle until Continue or Cancel. One job, because two could
+each be valid alone and break each other's support. The job closes only its own part to other use:
+locking a whole car over one wheel would shut its owner out. Saved work names the site rather than
+holding an interaction closure; see `packages/engine/src/core/vehiclePartJob.ts`,
+`vehiclePartHosts`, and `packages/engine/src/core/inventory.ts`, `Inventory.vehicleTransfer`.
 Admission must reject a supporting part before spending work time on its removal.
 
-Inspection needs the core's own refusal because geometry cannot show service
-requirements; see `packages/presentation/src/ui/vehicleInspection.ts`, `vehicleInspectionViewModel`.
+The Work on screen needs the core's own refusal because geometry cannot show service
+requirements; see `packages/presentation/src/ui/vehicleSites.ts`, `vehicleSites`.
 Reach uses occupied part boxes rather than the vehicle origin so a touchable part
 stays reachable, and a clear line prevents working through walls without letting the
 vehicle hide its own parts; see `packages/engine/src/core/reach.ts`, `vehicleInReach`, and
@@ -4238,7 +4251,7 @@ See `packages/engine/src/core/vehicleInstances.ts`, `VehicleInstances.end`.
    identity or erase earned state. Parts are unhanded to keep recovered parts
    reusable across sides, without closing later handed content. See
    `packages/engine/src/core/inventory.ts`, `Inventory.vehicleTransfer`, and
-   `packages/engine/src/core/vehicleWork.ts`, `vehicleWorkHooks`.
+   `packages/engine/src/core/vehiclePartJob.ts`, `vehiclePartHosts`.
    Heavy recovery uses a heavy-part-hoist vehicle built and driven through the vehicle
    systems, not an equipment exception or an engine carried in a pocket.
 7. **Data-driven and moddable.** VAT assembles things whose shapes the thing tool

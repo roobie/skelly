@@ -84,6 +84,14 @@ export function canonicalJsonBytes(value: unknown, options: CanonicalJsonOptions
   return new TextEncoder().encode(canonicalJson(value, options));
 }
 
+/** The canonical JSON of an object whose values are each canonical JSON already, so a large one is written only once. */
+export function canonicalJsonObject(entries: Readonly<Record<string, string>>): string {
+  return `{${Object.keys(entries)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${entries[key]}`)
+    .join(',')}}`;
+}
+
 export function decodeCanonicalNumbers(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(decodeCanonicalNumbers);

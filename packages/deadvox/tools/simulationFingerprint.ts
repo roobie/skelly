@@ -53,7 +53,6 @@ export const SIMULATION_ENTRIES = [
   'engine/core/saveFormat.ts',
   // Fingerprint new-game initialization independently of startup caller wiring.
   'engine/core/startState.ts',
-  'engine/core/vehicleWork.ts',
   'engine/core/storage.ts',
   'engine/core/soundPicker.ts',
   // The ground surface for bodies, rays and cars, so it decides movement and hits.
@@ -78,6 +77,9 @@ export const SIMULATION_ENTRIES = [
   // The Rapier f64 supply decides physics results; its only permitted importer, the supply seam, carries the
   // binaries into simulation identity until a consumer's import reaches them on its own.
   'src/core/rapier.ts',
+  // The vehicle physics behind the motion owner's port and the ground it hands the solver, which only the presentation
+  // constructs.
+  'src/vehicleMotion/vehiclePhysics.ts',
 ] as const;
 
 export const SIMULATION_EXCLUSIONS = [
@@ -154,8 +156,9 @@ export const SIMULATION_EXCLUSIONS = [
   'presentation/ui/inventoryScreen.ts',
   // Read-only appliance projection; command admission and effects stay in session and core.
   'presentation/ui/chargerPanel.ts',
-  // Read-only vehicle service projection; work admission and transfer stay in core/vehicleWork and session.
-  'presentation/ui/vehicleInspection.ts',
+  // Read-only vehicle readouts for the Work on screen and the pours; admission and transfer stay in core and session.
+  'presentation/ui/tankPours.ts',
+  'presentation/ui/vehicleSites.ts',
   // Craft views/readouts and UI preference/event forwarding only. Native intents/admission
   // remain fingerprinted through session -> core/craftCommands and core/longAction.
   'presentation/ui/craftController.ts',

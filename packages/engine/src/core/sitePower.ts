@@ -60,6 +60,8 @@ export interface PoweredLight {
   readonly seenFrom?: number;
   /** The cells of the fixture's own body, which never stop its light (`illumination.ts`, `reaches`). */
   readonly body?: { readonly min: Vec3; readonly max: Vec3 };
+  /** The fixture's run, so a light switched off and on again is a new one to what sees it. */
+  readonly start?: number;
 }
 
 /** A running device's sound, standing at its piece's footprint centre: what actors hear and what audio loops. */
@@ -85,7 +87,7 @@ interface Lamp {
   readonly member: Member;
   /** The emitter's cell in the piece's own frame. */
   readonly offset: Readonly<Vec3>;
-  readonly shine: Omit<PoweredLight, 'pos' | 'body' | 'reachSource'>;
+  readonly shine: Omit<PoweredLight, 'pos' | 'body' | 'reachSource' | 'start'>;
   readonly lit: () => boolean;
 }
 
@@ -99,6 +101,7 @@ interface Hum {
   readonly member: Member;
   readonly radiusMetres: number;
   readonly sound: SoundId;
+  readonly provokesAttack: boolean;
 }
 
 /** Where a piece stands and how it is turned. */
@@ -336,7 +339,7 @@ export class SitePower {
   private readonly hums = new Map<string, Hum>();
   /** Every lamp where it shines from now, by its emitter's place, lit or not; rebuilt with the links. */
   private placedLamps = new Map<string, PlacedLamp[]>();
-  private placedHums: PoweredSound[] = [];
+  private placedHums: Omit<PoweredSound, 'start'>[] = [];
   /** The devices some wiring or live cable reaches; rebuilt with the links. */
   private wired = new Set<string>();
   private readonly inventory: Inventory | undefined;
@@ -492,7 +495,8 @@ export class SitePower {
     }
     const source = this.registry.powerDevices.get(spec.device)!;
     if ('hum' in source && source.hum) {
-      this.hums.set(id, { id, member, radiusMetres: source.hum.radiusMetres, sound: source.hum.sound });
+      const { radiusMetres, sound, provokesAttack = false } = source.hum;
+      this.hums.set(id, { id, member, radiusMetres, sound, provokesAttack });
     }
   }
 
@@ -525,6 +529,8 @@ export class SitePower {
       storedMicrojoules: stored,
       powered: false,
       restartBlocked: false,
+      running: false,
+      starts: 0,
     };
   }
 
@@ -650,13 +656,14 @@ export class SitePower {
       this.wired.add(from).add(to);
     }
     this.placeLamps();
-    this.placedHums = [...this.hums.values()].flatMap(({ id, member, radiusMetres, sound }) => {
+    this.placedHums = [...this.hums.values()].flatMap(({ id, member, radiusMetres, sound, provokesAttack }) => {
       const placed = this.placed(member);
       if (!placed) {
         return [];
       }
       const { min, max } = this.boxOf(member.type, placed);
-      return [{ key: id, pos: [(min[0] + max[0]) / 2, min[1], (min[2] + max[2]) / 2] as Vec3, radiusMetres, sound }];
+      const pos: Vec3 = [(min[0] + max[0]) / 2, min[1], (min[2] + max[2]) / 2];
+      return [{ key: id, pos, radiusMetres, sound, ...(provokesAttack ? { attack: { min, max } } : {}) }];
     });
     return [...buildingWires(pieces), ...cableLinks];
   }
@@ -1226,7 +1233,9 @@ export class SitePower {
   }
 
   lights(): PoweredLight[] {
-    return [...this.placedLamps.values()].flat().flatMap(({ lamp, light }) => (lamp.lit() ? [light] : []));
+    return [...this.placedLamps.values()]
+      .flat()
+      .flatMap(({ lamp, light }) => (lamp.lit() ? [{ ...light, start: this.network.starts(lamp.id) }] : []));
   }
 
   /**
@@ -1247,6 +1256,8 @@ export class SitePower {
 
   /** Both hearing and audio follow delivered power, not switch intent. */
   sounds(): PoweredSound[] {
-    return this.placedHums.filter(({ key }) => this.network.isPowered(key) || this.network.isProducing(key));
+    return this.placedHums
+      .filter(({ key }) => this.network.isPowered(key) || this.network.isProducing(key))
+      .map((hum) => ({ ...hum, start: this.network.starts(hum.key) }));
   }
 }

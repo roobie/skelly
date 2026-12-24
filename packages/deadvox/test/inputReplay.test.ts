@@ -61,7 +61,7 @@ import {
   practiceForNextLevel,
   realSeconds as realDuration,
 } from '@skelly/engine/sim';
-import { driverSeatOf, seatRoute } from '@skelly/engine/vehicles';
+import { copyVehicleWorkPlacement, driverSeatOf, seatRoute } from '@skelly/engine/vehicles';
 import { CHUNK, toChunk, type Vec3 } from '@skelly/engine/world';
 import { inputReplayStatus, restartInputRecording } from '@skelly/presentation/internal/presentation/play.ts';
 import { contentLookup as lookupSaveContent } from '@skelly/presentation/ui';
@@ -160,10 +160,11 @@ const applyCommand = (
     inventory: runtime.inventory,
     queue: runtime.handling,
     quickbar: runtime.quickbar,
-    vehicleWork: runtime.session.beginVehicleWork,
     operateVehiclePart: runtime.session.operateVehiclePart,
     enterSeat: runtime.session.seat.enter,
     moveSeat: runtime.session.seat.move,
+    seatDoor: () => undefined,
+    leaveSeat: () => undefined,
     craftTakeApartCell: () => undefined,
     cutCell: (cell) => runtime.session.cutCell(cell),
     search: (uid) => {
@@ -848,17 +849,10 @@ describe('input replay', () => {
       'inventory.cancel-handling': { kind: 'inventory.cancel-handling' },
       'firearm.attachment.fit': { kind: 'firearm.attachment.fit', firearmUid: 1, slotId: 'fixture', attachmentUid: 2 },
       'firearm.attachment.remove': { kind: 'firearm.attachment.remove', firearmUid: 1, slotId: 'fixture' },
-      'vehicle.work': {
-        kind: 'vehicle.work',
-        work: 'install',
-        vehicleId: 1,
-        fittingId: 'fixture',
-        itemUid: 1,
-        at: [0, 0, 0],
-        supportedBy: [],
-      },
       'vehicle.part': { kind: 'vehicle.part', vehicleId: 1, fittingId: 'fixture' },
       'vehicle.seat': { kind: 'vehicle.seat', vehicleId: 1, fittingId: 'fixture' },
+      'vehicle.seat-door': { kind: 'vehicle.seat-door' },
+      'vehicle.leave': { kind: 'vehicle.leave' },
       'vehicle.move': { kind: 'vehicle.move', vehicleId: 1, from: 'fixture', to: 'other' },
       'consumable.load': { kind: 'consumable.load', deviceUid: 1, consumableUid: 2 },
       'consumable.unload': { kind: 'consumable.unload', deviceUid: 1, target: { kind: 'hand', side: 'left' } },
@@ -1820,25 +1814,14 @@ describe('input replay', () => {
   it('round-trips vehicle service commands from the opened vehicle', async () => {
     const start = capture(createRuntime());
     const recorder = new InputReplayRecorder(start);
+    const target = {
+      kind: 'vehicle' as const,
+      vehicleId: 1,
+      site: { id: 'site', at: [1, 2, 3] as [number, number, number], supportedBy: ['frame'], mirror: true as const },
+    };
     const commands = [
-      {
-        kind: 'vehicle.work',
-        work: 'remove',
-        vehicleId: 1,
-        fittingId: 'site',
-        itemUid: 2,
-        at: [1, 2, 3],
-        supportedBy: ['frame'],
-      },
-      {
-        kind: 'vehicle.work',
-        work: 'install',
-        vehicleId: 1,
-        fittingId: 'site',
-        itemUid: 2,
-        at: [1, 2, 3],
-        supportedBy: ['frame'],
-      },
+      { kind: 'craft.service-part', target, operation: 'remove' },
+      { kind: 'craft.service-part', target, operation: 'fit', itemUid: 2 },
     ] satisfies ReplayActionPayload[];
     for (const command of commands) {
       recorder.queueAction(command.kind, 'down', 'inventory', { payload: command });
@@ -1848,6 +1831,75 @@ describe('input replay', () => {
     const bytes = await encodeInputReplay(recorder.startSnapshot, recorder.copyInputs(), formatWorldOptions, start);
     const decoded = await decodeInputReplay(bytes, { contentLookup });
     expect(decoded.inputs.actions.map(({ payload }) => payload)).toEqual(commands);
+  });
+
+  it('replays a vehicle part job that is started, paused and continued', async () => {
+    const origin: Vec3 = [
+      fixtureActorColumn[0] * CHUNK + 9,
+      (scale.maxCy - 1) * CHUNK + 1,
+      fixtureActorColumn[1] * CHUNK + 9,
+    ];
+    const runtime = createRuntime(undefined, false, undefined, {
+      spawn: [origin[0] - 0.5, origin[1] + 0.0001, origin[2] + 0.5],
+    });
+    for (let dx = -6; dx <= 6; dx++) {
+      for (let dz = -6; dz <= 6; dz++) {
+        runtime.world.setBlock(origin[0] + dx, origin[1] - 1, origin[2] + dz, blockId('planks'));
+      }
+    }
+    const { inventory } = runtime;
+    const feet = inventory.dropFeet()!;
+    for (const held of [inventory.hands.left, inventory.hands.right]) {
+      expect(held && inventory.move(held, { kind: 'pile', pos: [feet[0] - 1, feet[1], feet[2]] }).ok).not.toBe(false);
+    }
+    for (const type of ['wrench', 'scissor_jack']) {
+      expect(inventory.add(inventory.create(type), { kind: 'pile', pos: feet })).toBe(true);
+    }
+    const vehicleId = inventory.registerVehicle({
+      blueprint: 'hatchback',
+      placementKey: 'replay.wheel',
+      // Beside the player and clear of the feet.
+      origin: [origin[0] + 0.5, origin[1], origin[2] + 3],
+      facing: 'n',
+    });
+    const { id, at, supportedBy, mirror } = inventory.vehicles
+      .get(vehicleId)!
+      .sites.find((entry) => entry.id === 'front_wheel_near')!;
+    const site = { id, ...copyVehicleWorkPlacement({ at, supportedBy, mirror }) };
+    const start = capture(runtime);
+    const recorder = new InputReplayRecorder(start, undefined, [], { contentLookup });
+    // The job item's uid is the first the start save leaves free, so a dry run names it for Continue.
+    const dry = createRuntime(start);
+    expect(
+      applyCommand(dry, {
+        kind: 'craft.service-part',
+        target: { kind: 'vehicle', vehicleId, site },
+        operation: 'remove',
+      }),
+    ).toBeUndefined();
+    const itemUid = dry.inventory.vehicles.get(vehicleId)!.work!.uid;
+    const source = recordActiveSession(start, recorder, {
+      forward: 0,
+      commands: [
+        {
+          tick: 20,
+          context: 'inventory',
+          payload: { kind: 'craft.service-part', target: { kind: 'vehicle', vehicleId, site }, operation: 'remove' },
+        },
+        { tick: 40, context: 'play', payload: { kind: 'craft.stop' } },
+        { tick: 60, context: 'inventory', payload: { kind: 'inventory.work', itemUid, operation: 'continue' } },
+      ],
+    });
+    expect(source.inventory.vehicles.get(vehicleId)!.work!.uid).toBe(itemUid);
+    expect(source.sim.actions.job).toMatchObject({ jobType: 'craft', stopped: false });
+
+    const sourceEnd = capture(source);
+    const bytes = await encodeInputReplay(start, recorder.copyInputs(), formatWorldOptions, sourceEnd);
+    const decoded = await decodeInputReplay(bytes, { contentLookup });
+    const replay = playSession(start, decoded.inputs, { endSimTimestamp: sourceEnd.character.simulation.time });
+
+    expect(replay.inventory.vehicles.get(vehicleId)!.work).toEqual(source.inventory.vehicles.get(vehicleId)!.work);
+    expect(await replayStateFingerprint(capture(replay))).toBe(await replayStateFingerprint(sourceEnd));
   });
 
   it('round-trips the Actions tab commands: Wait and the alarm wake hour', async () => {

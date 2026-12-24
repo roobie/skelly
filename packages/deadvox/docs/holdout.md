@@ -679,10 +679,21 @@ generator hums the same way, so power away from the plant costs noise too; see
 `packages/engine/src/core/sitePower.ts`, `SitePower.sounds`.
 
 The siren sounds continuously where it stands while switched on and supplied. The player switches it from home
-with a remote, through a switch box on its cable, to choose when to draw a group away. It does not cycle by itself
-to put off habituation, so the timing stays the player's choice. It uses ordinary hearing, not a command to abandon
-a chase or forget a destination. Brief interruptions do not make a familiar sound fresh again. See
-`docs/electricity.md`, "Cable".
+with a remote, through a switch box on its cable, to choose when to draw a group away. It does not cycle by itself,
+so the timing stays the player's choice. It uses ordinary hearing, not a command to abandon a chase or forget a
+destination. See `docs/electricity.md`, "Cable".
+
+A wailing siren is something a mob would plausibly want to smash, so a group that reaches one attacks it: each member
+that gets to it strikes it with its ordinary bash strike, and the rest crowd round. A decoy left on is therefore used
+up, and switching it is how the player spends it. The group stops when the wail does, and gives up by the stall and
+resisted-blow rules when it cannot get to the siren or its blows do no harm. Which sources provoke this is content,
+not the siren's name; a hum is only something to get used to. The siren is tough enough that a group needs a while to
+wreck it, which leaves the player time to act, and it is tuned by the piece's own breach so zombies stay as they are.
+Members far from the player strike with the same blow and waits, because the player usually switches a siren on from
+home. A lamp does not draw a member away from what its group attacks: at night any lamp nearby would end the attack.
+See `packages/engine/src/core/agentHorde.ts`, `AgentHorde.attackedBy`;
+`packages/engine/src/core/agent.ts`, `AgentController.strikeAttacked`; and
+`packages/mods/skelly.electric-power/siren.content.ts`, `build_siren`.
 
 The siren's voice is a slow rise and fall that keeps its level for some metres before it fades: heard from home it
 must be recognisably a siren over the groans and a running generator, and no other sound sweeps like it. More gain
@@ -735,30 +746,35 @@ by the bashing rule in `packages/deadvox/DESIGN.md`, "Senses and AI". See
 `packages/engine/src/core/agentHorde.ts`, `AgentHorde.updateHordes`; and
 `packages/engine/src/core/agentPerception.ts`, `surerHearing`.
 
-A group follows a source until it reaches it or gains no ground for the stall time,
-even if it stalls beyond its arrival radius. Noticing a source inside the radius still
-draws the group in. A long walk is not a stall, and time with every member unloaded
-does not count because none can move. A member breaking through an obstacle keeps the
-group committed: the pause between blows is no sign the way is shut. Blows that do no
-harm count as progress only for a limited time, renewed by a harmful blow or real
-ground gained. A bash draws groups like any one-off noise the player makes. See
-`packages/engine/src/core/agentHorde.ts`, `AgentHorde.arrivedAtSource`; and
-`packages/engine/src/game/session.ts`, `playNoisyWorldSound`.
+A group follows a source until it reaches it or gains no ground for the stall time, even if
+it stalls beyond its arrival radius. Noticing a source inside the radius still draws the
+group in. A long walk is not a stall, and time with every member unloaded does not count
+because none can move. Reaching an attacked source ends nothing, so only giving up does. A
+member breaking through an obstacle keeps the group committed: the pause between blows is no
+sign the way is shut. Blows that do no harm count as progress only for a limited time,
+renewed by a harmful blow or real ground gained. A bash draws groups like any one-off noise
+the player makes. See `packages/engine/src/core/agentHorde.ts`,
+`AgentHorde.arrivedAtSource`; and `packages/engine/src/game/session.ts`,
+`playNoisyWorldSound`.
 
 Whether it arrives or gives up, a group gets used to a hum it heard near or a light
 it saw. A constant hum or a lamp left on no longer holds the group in place. It strays
 around its last attention by day and roams by night. The group never gets used to the
 player's one-off noise or a far waypoint: far hearing never located the source, so the
-wave walks on by hearing again. Getting used to a source fades once it has been silent
-or dark for the cool-off, so a restarted source catches attention again. A light is
-known by where it stands, so a flare thrown somewhere new is a new source. See
-`packages/engine/src/core/agentHorde.ts`, `forgetAbsent` and `lightKey`.
+wave walks on by hearing again. A group is used only to the run it met: a source that
+stops and starts again is new, however short the pause, since a siren starting up is an
+event and a wait before it counts again would read as the mob not caring. So the source
+keeps count of its starts instead of the group listening for silence, which a short pause
+could slip past between two looks. Lamps follow the same rule, so nothing needs a
+setting. A light is known by where it stands, so a flare thrown somewhere new is a new
+source. See `packages/engine/src/core/power.ts`, `PowerNetwork.starts`; and
+`packages/engine/src/core/agentHorde.ts`, `AgentHorde.updateHordes` and `lightKey`.
 
 A group has no home: its home is where its last attention was, and by night it roams. A
 member's sighting is attention too: it ends any source the group followed, without getting
 used to it, and once sight is lost the group strays where it last saw its prey, not back
 at the source. With several members in sight, the latest sighting counts. The arrival
-radius, stall time, resisted-blow cap, cool-off and how far the group strays are content;
+radius, stall time, resisted-blow cap and how far the group strays are content;
 see `packages/engine/src/core/schema/actors.ts`, `ActorSchema`. One radius is code,
 `packages/engine/src/core/agentHorde.ts`, `HORDE_ARRIVAL_METRES`: a wander or release point
 is a place to walk to, so it counts as reached that close, and a group that close to a

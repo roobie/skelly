@@ -36,7 +36,6 @@
         "hordeArrivalProgressMetres": 0.5,
         "hordeArrivalRadiusMetres": 30,
         "hordeArrivalStallSimSeconds": 10,
-        "hordeHabituationCoolOffSimSeconds": 300,
         "hordeResistedBashHoldSimSeconds": 30,
         "hordeRiledNearMetres": 20,
         "hordeRiledSimSeconds": 180,
@@ -759,6 +758,10 @@
         "ignitionStrength": 100,
         "reachMetres": 8,
         "stepDurabilityFraction": 0.25
+      },
+      "driveSteering": {
+        "centrePerSimSecond": 4,
+        "turnPerSimSecond": 2.5
       },
       "eye": 1.7079,
       "gravityMetresPerSimSecondSquared": 9.8100000000000005,

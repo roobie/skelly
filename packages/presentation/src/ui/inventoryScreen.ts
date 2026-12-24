@@ -82,6 +82,7 @@ import { matchesFind, queryWords } from './inventoryFind.ts';
 import { type InventoryTab, InventoryTabState, type WorldOperation } from './inventoryTabs.ts';
 import { ItemViewer, type ItemViewSource, isViewItemPress } from './itemViewer.ts';
 import { fillHint, type KeyLabels, keyCap } from './keyCap.ts';
+import type { WorkTarget } from './workSite.ts';
 
 /** One cell's rendered size in a node's document, for maths against pointer coordinates. */
 const cellPx = (node: Element): number => {
@@ -143,7 +144,7 @@ export const targetForPackedFloorDrop = (
 import type { ChargerPanel } from './chargerPanel.ts';
 import type { HousingFault } from './housingFaults.ts';
 import type { PowerControlPanel } from './powerControlPanel.ts';
-import type { VehicleInspectionViewModel, VehicleServiceAction } from './vehicleInspection.ts';
+import type { TankPourAction } from './tankPours.ts';
 
 export interface ScreenHooks {
   /** The page's key bindings: hints show their keys and inventory gestures read their commands. */
@@ -156,8 +157,8 @@ export interface ScreenHooks {
   powerControl?: (entity: BlockEntity) => PowerControlPanel | undefined;
   housingFaults?: (entity: BlockEntity) => readonly HousingFault[];
   chargerRevision?: () => number;
-  /** The vehicle the player opened by interacting with it, while it stays in reach. */
-  openedVehicle?: () => { readonly view: VehicleInspectionViewModel; readonly distanceMetres: number } | undefined;
+  /** The pours between a fitted tank and the vessels in hand, which its details offer. */
+  tankPours?: (tank: Item) => readonly TankPourAction[];
   pictures?: { readonly version: number; picture: (item: Item, size?: GridSize) => string | undefined } | undefined;
   /** Draws an item's model for the item viewer; without it the viewer does not open. */
   itemView?: ItemViewSource | undefined;
@@ -281,28 +282,11 @@ interface FurnitureViewModel {
   readonly grids: readonly { readonly label?: string | undefined; readonly grid: StorageViewModel }[];
 }
 
-interface VehicleOptionViewModel {
+interface PourOptionViewModel {
   readonly label: string;
-  /** The work's length, already worded. */
   readonly span?: string;
   readonly reason?: string;
-  readonly payload: VehicleServiceAction['payload'];
-}
-
-interface VehicleSiteViewModel {
-  readonly id: string;
-  readonly item?: ItemViewModel | undefined;
-  readonly label: string;
-  readonly site?: string | undefined;
-  readonly condition?: ConditionBand | undefined;
-  readonly options: readonly VehicleOptionViewModel[];
-  readonly noPart?: string | undefined;
-}
-
-interface VehicleViewModel {
-  readonly vehicleId: number;
-  readonly label: string;
-  readonly sites: readonly VehicleSiteViewModel[];
+  readonly payload: TankPourAction['payload'];
 }
 
 interface OptionViewModel {
@@ -341,8 +325,10 @@ interface DetailsViewModel {
   readonly description?: string | undefined;
   readonly lines: readonly string[];
   readonly options: readonly OptionViewModel[];
-  /** A fitted vehicle part goes only where its service work takes it. */
-  readonly vehicleOptions?: readonly VehicleOptionViewModel[];
+  /** A fitted vehicle part moves only by its service work, so its details offer only its pours. */
+  readonly pourOptions?: readonly PourOptionViewModel[];
+  /** The stowed kit in reach of a fitted part: none of a part shut away. */
+  readonly holds?: readonly { readonly uid: number; readonly name: string }[];
   readonly attachmentSlots?: readonly AttachmentSlotViewModel[];
   readonly consumable?: ConsumableSlotViewModel;
   readonly recovery?: RecoveryProjection;
@@ -399,7 +385,6 @@ interface InventoryScreenViewModel {
   readonly feetTarget: string;
   readonly furniture: readonly FurnitureViewModel[];
   readonly vehicleContainers: readonly BagViewModel[];
-  readonly vehicle?: VehicleViewModel | undefined;
   readonly details: DetailsViewModel;
 }
 
@@ -555,23 +540,21 @@ const optionTemplate = (
         </div>
       `;
 
-const vehicleOptionTemplate = (
-  option: VehicleOptionViewModel,
+const pourOptionTemplate = (
+  option: PourOptionViewModel,
   dispatch: (payload: ReplayActionPayload) => void,
-): TemplateResult => {
-  const work = option.payload.kind === 'vehicle.work' ? option.payload : undefined;
-  return option.reason === undefined
+): TemplateResult =>
+  option.reason === undefined
     ? html`
-        <button class="inv-option" type="button" data-vehicle-work=${work?.work ?? nothing} data-item-uid=${work?.itemUid ?? nothing} @click=${() => dispatch(option.payload)}>
+        <button class="inv-option" type="button" data-tank-pour @click=${() => dispatch(option.payload)}>
           <span>${option.label}</span><span class="inv-time">${option.span}</span>
         </button>
       `
     : html`
-        <div class="inv-option inv-option-no" data-vehicle-work=${work?.work ?? nothing} data-item-uid=${work?.itemUid ?? nothing}>
+        <div class="inv-option inv-option-no" data-tank-pour>
           <span>${option.label}</span><span class="inv-reason">${option.reason}</span>
         </div>
       `;
-};
 
 const powerControlTemplate = (
   uid: number,
@@ -597,26 +580,6 @@ const furniturePowerTemplate = (
   </div>`
       : nothing
   }`;
-
-const vehicleTemplate = (
-  vehicle: VehicleViewModel,
-  dispatch: (payload: ReplayActionPayload) => void,
-): TemplateResult => html`
-  <div class="inv-around-section inv-around-vehicle" data-around-section="vehicle" data-vehicle-id=${vehicle.vehicleId}>
-    <div class="inv-pile-label">${vehicle.label}</div>
-    ${vehicle.sites.map(
-      (site) => html`
-        <div class="inv-vehicle-site" data-vehicle-site=${site.id} data-occupied=${site.item !== undefined}>
-          ${site.item ? itemTemplate(site.item) : html`<span class="inv-muted">${site.label}</span>`}
-          ${site.site ? html`<span class="inv-muted">${site.site}</span>` : nothing}
-          ${site.condition ? html`<span class="inv-condition">${conditionMark(site.condition)}</span>` : nothing}
-          ${site.options.map((option) => vehicleOptionTemplate(option, dispatch))}
-          ${site.noPart ? html`<span class="inv-muted">${site.noPart}</span>` : nothing}
-        </div>
-      `,
-    )}
-  </div>
-`;
 
 const attachmentSlotTemplate = (
   firearm: Item,
@@ -678,10 +641,12 @@ const detailsTemplate = (
     queue,
     attachmentAction,
     changeRecovery,
+    openDetails,
   }: {
     queue: (item: Item, target?: Target, operation?: WorkOperation) => void;
     attachmentAction: (payload: ReplayActionPayload) => void;
     changeRecovery: (choices: RecoveryChoices) => void;
+    openDetails: (itemUid: number) => void;
   },
   text: InventoryText,
 ): TemplateResult => {
@@ -689,6 +654,10 @@ const detailsTemplate = (
     return html`<aside class="inv-details" data-pane="details" data-selected-uid=""><p class="inv-muted">${text.noSelection}</p></aside>`;
   }
   const item = vm.item!;
+  // A fitted part's ways are its pours, which only a tank has.
+  const destinations = vm.pourOptions
+    ? vm.pourOptions.map((option) => pourOptionTemplate(option, attachmentAction))
+    : vm.options.map((option) => optionTemplate(option, item, queue));
   return html`
     <aside class="inv-details" data-pane="details" data-selected-uid=${item.uid}>
       <div class="inv-kicker">${vm.category}</div>
@@ -701,12 +670,12 @@ const detailsTemplate = (
       ${vm.reservoir ? html`<div class="inv-line inv-service-target" data-target=${`reservoir:${item.uid}`}>${vm.reservoir}</div>` : nothing}
       ${vm.pour ? html`<button class="inv-pour" ?disabled=${vm.pour.reason !== undefined || vm.pour.receiverUid === undefined} title=${vm.pour.reason ?? ''} @click=${() => attachmentAction({ kind: 'liquid.pour', sourceUid: item.uid, receiverUid: vm.pour!.receiverUid! })}>${vm.pour.label}</button>` : nothing}
       ${vm.recovery ? recoveryTemplate(vm.recovery, changeRecovery, text) : nothing}
-      <div class="inv-kicker">${text.whereItCanGo}</div>
       ${
-        vm.vehicleOptions
-          ? vm.vehicleOptions.map((option) => vehicleOptionTemplate(option, attachmentAction))
-          : vm.options.map((option) => optionTemplate(option, item, queue))
+        vm.holds?.length
+          ? html`<div class="inv-kicker">${text.holds}</div>${vm.holds.map(({ uid, name }) => html`<button type="button" class="inv-option" data-holds=${uid} @click=${() => openDetails(uid)}>${name}</button>`)}`
+          : nothing
       }
+      ${destinations.length > 0 ? html`<div class="inv-kicker">${text.whereItCanGo}</div>${destinations}` : nothing}
       ${
         vm.attachmentSlots?.length
           ? html`<div class="inv-kicker">${text.firearmSlots}</div>${vm.attachmentSlots.map((slot) => attachmentSlotTemplate(item, slot, attachmentAction, text))}`
@@ -791,6 +760,7 @@ const inventoryTemplate = (
     chooseTarget,
     attachmentAction,
     changeRecovery,
+    openDetails,
     wait,
   }: {
     find: { query: string; change: (query: string) => void; field: (field: HTMLInputElement | undefined) => void };
@@ -799,6 +769,7 @@ const inventoryTemplate = (
     chooseTarget: (key: string) => void;
     attachmentAction: (payload: ReplayActionPayload) => void;
     changeRecovery: (choices: RecoveryChoices) => void;
+    openDetails: (itemUid: number) => void;
     wait: () => void;
   },
 ): TemplateResult => html`
@@ -808,7 +779,7 @@ const inventoryTemplate = (
       ${(['items', 'skills', 'crafting', 'actions', ...(worldOperation ? ['repair' as const] : [])] as const).map(
         (name) => html`
         <button type="button" class="inv-tab" data-tab=${name} aria-selected=${tab === name} @click=${() => selectTab(name)}>
-          ${({ items: text.tabItems, skills: text.tabSkills, crafting: text.tabCrafting, actions: text.tabActions, repair: worldOperation === 'take_apart' ? text.tabTakeApart : text.tabRepair } satisfies Record<InventoryTab, string>)[name]}
+          ${({ items: text.tabItems, skills: text.tabSkills, crafting: text.tabCrafting, actions: text.tabActions, repair: worldOperation === 'take_apart' || worldOperation === 'work_on' ? text.tabTakeApart : text.tabRepair } satisfies Record<InventoryTab, string>)[name]}
         </button>
       `,
       )}
@@ -917,10 +888,9 @@ const inventoryTemplate = (
         `,
         )}
         ${vm.vehicleContainers.map((bag) => bagTemplate(bag, chooseTarget))}
-        ${vm.vehicle ? vehicleTemplate(vm.vehicle, attachmentAction) : nothing}
       </div>
     </section>
-    ${detailsTemplate(vm.details, { queue, attachmentAction, changeRecovery }, text)}
+    ${detailsTemplate(vm.details, { queue, attachmentAction, changeRecovery, openDetails }, text)}
   </div>
   <div class="inv-body inv-skills" data-tab-panel="skills" ?hidden=${tab !== 'skills'}>
     <section class="inv-pane inv-body-panel" data-pane="body">
@@ -1045,24 +1015,6 @@ const splitFactors = (ratio: number): { readonly you: string; readonly around: s
  * layout floors can reserve exactly one per gutter. The probe has a stable gutter like the panes, not
  * `overflow: scroll`: a browser can hide scrollbars yet still reserve a stable gutter. Undefined while hidden.
  */
-/** What the opened vehicle section draws from; refusals change with reach and tools, not only with the build. */
-const openedVehicleKey = (opened: ReturnType<NonNullable<ScreenHooks['openedVehicle']>>): string =>
-  opened
-    ? `${opened.view.vehicleId}@${opened.distanceMetres.toFixed(1)}:${opened.view.sites
-        .map(
-          (site) =>
-            `${site.id}=${site.item?.uid ?? ''}/${site.condition?.word ?? ''}/${site.actions
-              .map((action) => `${JSON.stringify(action.payload)}${action.refusal ?? ''}`)
-              .join(',')}`,
-        )
-        .join(';')}`
-    : '';
-
-const vehicleOptionViewModel = (action: VehicleServiceAction, text: InventoryText): VehicleOptionViewModel =>
-  action.refusal === undefined
-    ? { label: action.label, span: secs(text, action.durationSimSeconds), payload: action.payload }
-    : { label: action.label, reason: action.refusal.toLowerCase(), payload: action.payload };
-
 const scrollbarWidth = (root: HTMLElement): number | undefined => {
   const probe = root.querySelector<HTMLElement>('.inv-gutter-probe');
   return probe && probe.offsetWidth > 0 ? probe.offsetWidth - probe.clientWidth : undefined;
@@ -1087,6 +1039,7 @@ export class InventoryScreen {
     | 'cellRepair'
     | 'rubble'
     | 'canReachEntity'
+    | 'canReachVehicle'
     | 'carried'
     | 'carriedWeight'
     | 'character'
@@ -1113,7 +1066,9 @@ export class InventoryScreen {
   private readonly bindings: BindingRegistry;
   private readonly tabs = new InventoryTabState();
   /** The pinned world-work target: Repair, Take apart or Continue of one chosen piece; Continue also pins its job. */
-  private world: { uid: number; operation: WorldOperation; workUid?: number; site?: string | undefined } | undefined;
+  private world:
+    | { kind: WorkTarget['kind']; id: number; operation: WorldOperation; workUid?: number; site?: string | undefined }
+    | undefined;
   private cellWorld: import('./cellWork.ts').CellWorldWork | undefined;
 
   get cellWork(): import('./cellWork.ts').CellWorldWork | undefined {
@@ -1132,8 +1087,6 @@ export class InventoryScreen {
   }
   private readonly byUid = new Map<number, Item>();
   private readonly entityByUid = new Map<number, BlockEntity>();
-  /** The opened vehicle's service options for each fitted part, for that part's details. */
-  private readonly vehicleOptionsByUid = new Map<number, readonly VehicleOptionViewModel[]>();
   private recoveryUid: number | undefined;
   private recoveryChoices: Pick<RecoveryChoices, 'receivers' | 'recoveryOperation'> = {};
   /** Q/E visits items and each container, but not a container's checkbox separately. */
@@ -1162,6 +1115,7 @@ export class InventoryScreen {
       | 'cellRepair'
       | 'rubble'
       | 'canReachEntity'
+      | 'canReachVehicle'
       | 'carried'
       | 'carriedWeight'
       | 'character'
@@ -1259,24 +1213,44 @@ export class InventoryScreen {
     return this.order;
   }
 
-  /** The pinned world-work target and operation, while its piece, and for Continue the same job, still exists. */
-  get worldWork(): { target: BlockEntity; operation: WorldOperation; site?: string | undefined } | undefined {
-    const target = this.world && this.inv.entities.byUid(this.world.uid);
-    if (!(target && this.world) || (this.world.operation === 'continue' && target.work?.uid !== this.world.workUid)) {
+  /** The pinned world-work target and operation, while the target, and for Continue the same job, still exists. */
+  get worldWork(): { target: WorkTarget; operation: WorldOperation; site?: string | undefined } | undefined {
+    const { world } = this;
+    const target = world && this.workTarget(world.kind, world.id);
+    if (!(target && world) || (world.operation === 'continue' && target.work?.uid !== world.workUid)) {
       return undefined;
     }
-    return { target, operation: this.world.operation, site: this.world.site };
+    return { target, operation: world.operation, site: world.site };
   }
 
+  private workTarget(kind: WorkTarget['kind'], id: number): WorkTarget | undefined {
+    if (kind === 'piece') {
+      const piece = this.inv.entities.byUid(id);
+      return piece && { kind, id, piece, work: piece.work };
+    }
+    const vehicle = this.inv.vehicles.get(id);
+    return vehicle && { kind, id, work: vehicle.work };
+  }
+
+  private canReachTarget(target: WorkTarget): boolean {
+    return target.kind === 'piece' ? this.inv.canReachEntity(target.piece) : this.inv.canReachVehicle(target.id);
+  }
+
+  /** The piece a pinned review works on. */
   get repairTarget(): BlockEntity | undefined {
-    return this.worldWork?.target;
+    const target = this.worldWork?.target;
+    return target?.kind === 'piece' ? target.piece : undefined;
   }
 
   /** Shows an item's ordinary details on the Items tab, whether or not a list there holds it. */
-  showDetails(itemUid: number): void {
+  showDetails(itemUid: number, site?: string): void {
     const item = this.inv.itemByUid(itemUid);
     if (!item) {
       return;
+    }
+    // Coming back to the pinned review shows the site the details were opened from.
+    if (this.world && site !== undefined) {
+      this.world.site = site;
     }
     this.selected = item;
     this.selectedContainer = undefined;
@@ -1285,13 +1259,24 @@ export class InventoryScreen {
 
   /** Pins the Work on review to a piece, opened at the named one of its sites if there is one. */
   openWorldWork(uid: number, operation: WorldOperation, site?: string): void {
-    const target = this.inv.entities.byUid(uid);
-    const workUid = operation === 'continue' ? target?.work?.uid : undefined;
-    if (!target || (operation === 'continue' && workUid === undefined)) {
+    const piece = this.inv.entities.byUid(uid);
+    const workUid = operation === 'continue' ? piece?.work?.uid : undefined;
+    if (!piece || (operation === 'continue' && workUid === undefined)) {
       return;
     }
+    this.pinWorld({ kind: 'piece', id: uid, operation, site, ...(workUid === undefined ? {} : { workUid }) });
+  }
+
+  /** Pins the Work on review to a vehicle, opened at the named one of its sites if there is one. */
+  openVehicleWork(vehicleId: number, site?: string): void {
+    if (this.inv.vehicles.get(vehicleId)) {
+      this.pinWorld({ kind: 'vehicle', id: vehicleId, operation: 'work_on', site });
+    }
+  }
+
+  private pinWorld(world: NonNullable<InventoryScreen['world']>): void {
     this.cellWorld = undefined;
-    this.world = { uid, operation, site, ...(workUid === undefined ? {} : { workUid }) };
+    this.world = world;
     this.drawn = '';
     this.openOnTab('repair');
   }
@@ -1351,7 +1336,7 @@ export class InventoryScreen {
   }
 
   selectTab(tab: InventoryTab): void {
-    if (tab === 'repair' && !this.repairTarget && !this.cellWorld) {
+    if (tab === 'repair' && !this.worldWork && !this.cellWorld) {
       return;
     }
     this.cancelInput();
@@ -1389,11 +1374,8 @@ export class InventoryScreen {
     if (!this.isOpen) {
       return;
     }
-    const { repairTarget } = this;
-    if (
-      this.cellTargetLost() ||
-      (this.world !== undefined && !(repairTarget && this.inv.canReachEntity(repairTarget)))
-    ) {
+    const target = this.worldWork?.target;
+    if (this.cellTargetLost() || (this.world !== undefined && !(target && this.canReachTarget(target)))) {
       this.world = undefined;
       this.cellWorld = undefined;
       if (this.tabs.active === 'repair') {
@@ -1424,7 +1406,7 @@ export class InventoryScreen {
     const bodyKey = JSON.stringify(this.bodyViewModel());
     const character = this.hooks.character();
     const characterKey = JSON.stringify({ skills: character.skills, practice: character.practice });
-    const key = `${openedVehicleKey(this.hooks.openedVehicle?.())}|${this.hooks.chargerRevision?.()}|${this.hooks.pictures?.version}|${this.findQuery}|${this.bindings.revision}|${this.inv.version}|${this.inv.entities.version}|${this.selected?.uid}|${this.drag ? `card${this.drag.card?.uid}` : ''}|${this.targetKey}|${piles}|${containers}|${vehicleContainers}|${view.origin.join(',')}|${bodyKey}|${characterKey}`;
+    const key = `${this.hooks.chargerRevision?.()}|${this.hooks.pictures?.version}|${this.findQuery}|${this.bindings.revision}|${this.inv.version}|${this.inv.entities.version}|${this.selected?.uid}|${this.drag ? `card${this.drag.card?.uid}` : ''}|${this.targetKey}|${piles}|${containers}|${vehicleContainers}|${view.origin.join(',')}|${bodyKey}|${characterKey}`;
     if (key !== this.drawn) {
       this.drawn = key;
       this.render();
@@ -1902,13 +1884,11 @@ export class InventoryScreen {
   private render(): void {
     this.byUid.clear();
     this.entityByUid.clear();
-    this.vehicleOptionsByUid.clear();
     this.order = [];
     let vm = this.viewModel();
     if (this.selectFirstMatchingItem()) {
       this.byUid.clear();
       this.entityByUid.clear();
-      this.vehicleOptionsByUid.clear();
       this.order = [];
       vm = this.viewModel();
     }
@@ -1972,6 +1952,7 @@ export class InventoryScreen {
               this.report(this.hooks.dispatch({ kind: 'inventory.search', entityUid: entity.uid }));
             }
           },
+          openDetails: (uid) => this.showDetails(uid),
           attachmentAction: (payload) => {
             const refusal = this.hooks.actionRefusal?.();
             if (refusal) {
@@ -2169,7 +2150,6 @@ export class InventoryScreen {
         grids: searchedGrids,
       };
     });
-    const vehicle = this.vehicleViewModel();
     const skills = [...this.inv.registry.skills.values()]
       // biome-ignore lint/plugin: display-only order for the player's language; it never feeds identity or simulation.
       .sort((left, right) => left.name.localeCompare(right.name))
@@ -2199,7 +2179,6 @@ export class InventoryScreen {
       feetTarget: feet.join(','),
       furniture,
       vehicleContainers,
-      vehicle,
       details: this.detailsViewModel(),
     };
   }
@@ -2233,37 +2212,6 @@ export class InventoryScreen {
       selected: this.selectedContainer === key,
       label,
       pockets: this.pocketsViewModel(item),
-    };
-  }
-
-  private vehicleViewModel(): VehicleViewModel | undefined {
-    const opened = this.hooks.openedVehicle?.();
-    if (!opened) {
-      return undefined;
-    }
-    const text = this.text();
-    const { view } = opened;
-    return {
-      vehicleId: view.vehicleId,
-      label: fillText(claimed(this.inv.registry.ui, 'interface')!.screenText.vehicle.heading, {
-        vehicle: view.name,
-        distance: decimalText(opened.distanceMetres),
-      }),
-      sites: view.sites.map((site): VehicleSiteViewModel => {
-        const siteOptions = site.actions.map((action) => vehicleOptionViewModel(action, text));
-        if (site.item) {
-          this.vehicleOptionsByUid.set(site.item.uid, siteOptions);
-        }
-        return {
-          id: site.id,
-          item: site.item && this.itemViewModel(site.item, 'inv-item inv-item-slot'),
-          label: site.label,
-          site: site.site,
-          condition: site.condition,
-          options: siteOptions,
-          noPart: site.noPart,
-        };
-      }),
     };
   }
 
@@ -2425,7 +2373,14 @@ export class InventoryScreen {
       lines: this.inspect(item),
       ...(attachmentSlots.length > 0 ? { attachmentSlots } : {}),
       ...(this.inv.locate(item)?.kind === 'vehicle'
-        ? { vehicleOptions: this.vehicleOptionsByUid.get(item.uid) ?? [] }
+        ? {
+            pourOptions: this.pourOptions(item),
+            holds: this.hooks
+              .reach()
+              .vehicleContainers.filter(({ item: container }) => container === item)
+              .flatMap(({ item: container }) => container.pockets!.flat())
+              .map(({ item: kit }) => ({ uid: kit.uid, name: workName(this.inv.registry, kit) })),
+          }
         : {}),
       options: [
         ...options(item, this.hooks.reach()).filter((option) => option.kind !== 'use'),
@@ -2452,6 +2407,15 @@ export class InventoryScreen {
             };
       }),
     };
+  }
+
+  private pourOptions(tank: Item): PourOptionViewModel[] {
+    const { length } = craftingText(this.inv.registry);
+    return (this.hooks.tankPours?.(tank) ?? []).map(({ label, payload, refusal, span }) =>
+      refusal === undefined
+        ? { label, payload, span: fillText(length, { span: span! }) }
+        : { label, payload, reason: refusal.toLowerCase() },
+    );
   }
 
   private reservoirViewModel(item: Item): Pick<DetailsViewModel, 'reservoir' | 'pour'> {

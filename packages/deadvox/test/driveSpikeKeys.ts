@@ -11,3 +11,6 @@ export const NO_KEYS: DriveKeys = {
 };
 /** Enough steps to settle any ramp the controls make. */
 export const LONG_HOLD_STEPS = Math.ceil(10 / STEP_SECONDS);
+
+/** How fast the fixture's keys turn and centre a wheel. */
+export const STEERING = { turnPerSimSecond: 2.5, centrePerSimSecond: 4 };

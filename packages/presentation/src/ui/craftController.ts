@@ -20,7 +20,7 @@ import { type CraftCatalogueView, type CraftPanelActions, type CraftPartsView, r
 import { type CraftRow, craftingText, craftRows, pieceWorkRow, takeApartRow } from './craftReadout.ts';
 import type { FindActions } from './findField.ts';
 import type { WorldOperation } from './inventoryTabs.ts';
-import type { WorkSite, WorkSiteProducer, WorkTarget } from './workSite.ts';
+import { type WorkSite, type WorkSiteProducer, type WorkTarget, workTargetKey } from './workSite.ts';
 
 const RADIANS_PER_DEGREE = Math.PI / 180;
 /** A piece's front in its own frame (`packages/engine/src/core/orientation.ts`, `Tip`). */
@@ -35,8 +35,12 @@ const frontYaw = (frame: Matrix4): number => {
 /** Draws the pinned target with the item pictures' renderer and reference lighting. */
 interface TargetView {
   pictures: Pick<ItemPictures, 'view'>;
-  /** A fresh depiction per draw, disposed once drawn. */
+  /** A depiction per draw, disposed once drawn. */
   depiction: (target: WorkTarget) => Depiction;
+  /** Changes when a depiction of the target would look different, beyond what the screen itself knows of it. */
+  version?: (target: WorkTarget) => unknown;
+  /** The yaw the view opens at in place of the target's front, such as the side the player stands at. */
+  openingYaw?: (target: WorkTarget) => number | undefined;
   /**
    * Where the target's own frame, in which its sites' anchors stand, lies in the frame its depiction stands in. The
    * view opens on the front that frame turns.
@@ -76,8 +80,8 @@ export const mountCraftPanel = (
     notice: (text: string) => void;
     dispatch: (payload: ReplayActionPayload) => ActionRefusal | undefined;
     sites: WorkSiteProducer;
-    /** Opens the ordinary details of a site's part. */
-    details: (itemUid: number) => void;
+    /** Opens the ordinary details of a site's part, from the site that shows it. */
+    details: (itemUid: number, site: string) => void;
     /** Absent in render-free play. */
     targetView?: TargetView | undefined;
     /** Enters spot picking for a placement recipe; the screen closes while the crosshair picks. */
@@ -94,7 +98,13 @@ export const mountCraftPanel = (
   let world: WorldWork | undefined;
   let cellWorld: import('./cellWork.ts').CellWorldWork | undefined;
   /** The pinned piece, for the reviews of a whole piece, which no other model has. */
-  const piece = () => session.inventory.entities.byUid(world!.target.uid)!;
+  const piece = () => {
+    const { target } = world!;
+    if (target.kind !== 'piece') {
+      throw new Error('This review takes a piece');
+    }
+    return target.piece;
+  };
   const targetName = () => {
     if (cellWorld) {
       return registry.blocks[registry.blockIds.get(cellWorld.block)!]!.name;
@@ -108,6 +118,8 @@ export const mountCraftPanel = (
   let othersOpen = false;
   /** Turn steps applied to the pinned target's view; a new target starts at the opening pose. */
   let turns = 0;
+  /** The yaw the pinned target's view opened at, kept while it is pinned. */
+  let openingYaw: number | undefined;
   let openGroup: number | undefined;
   /** The site the parts review shows; a first open sets it, then only the player's pick moves it. */
   let shownSlot: string | undefined;
@@ -138,12 +150,12 @@ export const mountCraftPanel = (
     }
     const { target, operation } = work;
     if (operation === 'take_apart') {
-      return { kind: 'craft.take-apart-entity', entityUid: target.uid };
+      return { kind: 'craft.take-apart-entity', entityUid: target.id };
     }
     return {
       kind: 'craft.repair-entity',
       recipeId: id,
-      entityUid: target.uid,
+      entityUid: target.id,
       preference: preferences[id] ?? {},
       ...(sources[id] ? { sources: sources[id] } : {}),
     };
@@ -289,11 +301,11 @@ export const mountCraftPanel = (
       revision += 1;
       refresh();
     },
-    details: (itemUid) => controls.details(itemUid),
+    details: (itemUid) => controls.details(itemUid, shownSlot!),
   };
   /** Whether the pinned target's take apart offers its parts as options of one review. */
   const servicesParts = (work: WorldWork | undefined) =>
-    work?.operation === 'take_apart' && controls.sites.serves(work.target);
+    (work?.operation === 'take_apart' || work?.operation === 'work_on') && controls.sites.serves(work.target);
   const drawTarget = (): void => {
     const canvas = panel.querySelector<HTMLCanvasElement>('.craft-target-canvas');
     if (!(world && controls.targetView && canvas)) {
@@ -307,8 +319,9 @@ export const mountCraftPanel = (
       canvas.height = height;
     }
     const frame = controls.targetView.frame(world.target);
+    openingYaw ??= controls.targetView.openingYaw?.(world.target) ?? frontYaw(frame);
     const pose = {
-      yaw: frontYaw(frame) + (viewTuning.startYawDegrees + turns * viewTuning.turnStepDegrees) * RADIANS_PER_DEGREE,
+      yaw: openingYaw + (viewTuning.startYawDegrees + turns * viewTuning.turnStepDegrees) * RADIANS_PER_DEGREE,
       pitch: viewTuning.startPitchDegrees * RADIANS_PER_DEGREE,
       framing: viewTuning.framing,
     };
@@ -385,7 +398,7 @@ export const mountCraftPanel = (
     if (operation === 'continue') {
       return target.work?.work?.kind === 'craft' ? text.repairName : text.takeApartName;
     }
-    return operation === 'take_apart' ? text.takeApartName : text.repairName;
+    return operation === 'repair' ? text.repairName : text.takeApartName;
   };
   const reviewHeading = () => {
     if (cellWorld) {
@@ -420,7 +433,7 @@ export const mountCraftPanel = (
       return [takeApartRow(registry, cellWorld, session.crafting)];
     }
     if (world?.operation === 'continue') {
-      const owned = pieceWorkRow(registry, world.target, session.crafting);
+      const owned = pieceWorkRow(registry, piece().uid, session.crafting);
       if (!owned) {
         return [];
       }
@@ -470,8 +483,9 @@ export const mountCraftPanel = (
    */
   const partsView = ({ target, site }: WorldWork): CraftPartsView => {
     const sites = controls.sites.sites(target);
-    const workable = sites.filter(({ services }) => services.length > 0);
-    const others = sites.filter(({ services }) => services.length === 0);
+    const withWork = ({ services, kept }: WorkSite) => services.length > 0 || kept === true;
+    const workable = sites.filter(withWork);
+    const others = sites.filter((entry) => !withWork(entry));
     const slots = [...workable, ...others];
     requests = new Map(
       slots.flatMap(({ services }) =>
@@ -486,7 +500,9 @@ export const mountCraftPanel = (
         slots[0]!
       ).id;
       pickedService = undefined;
-      othersOpen = (othersOpen && !firstOpen) || others.some(({ id }) => id === shownSlot);
+      // With nothing to work on, the other parts are all there is to see.
+      othersOpen =
+        (othersOpen && !firstOpen) || (firstOpen && workable.length === 0) || others.some(({ id }) => id === shownSlot);
     }
     const listed = slots.find(({ id }) => id === shownSlot)!;
     const service = shownService(listed);
@@ -514,7 +530,8 @@ export const mountCraftPanel = (
       skills,
       stations,
       revision,
-      world?.target.uid,
+      world && workTargetKey(world.target),
+      world && controls.targetView?.version?.(world.target),
       cellWorld,
       cellWorld &&
         (cellWorld.operation === 'repair'
@@ -563,7 +580,7 @@ export const mountCraftPanel = (
   };
   const updateWorldData = () => {
     if (world || cellWorld) {
-      panel.dataset.worldTarget = cellWorld ? cellWorld.cell.join(',') : String(world!.target.uid);
+      panel.dataset.worldTarget = cellWorld ? cellWorld.cell.join(',') : workTargetKey(world!.target);
       panel.dataset.worldOperation = cellWorld?.operation ?? world!.operation;
     } else {
       Reflect.deleteProperty(panel.dataset, 'worldTarget');
@@ -590,12 +607,15 @@ export const mountCraftPanel = (
     update: (isOpen: boolean, work?: WorldWork, cellWork?: import('./cellWork.ts').CellWorldWork) => {
       open = isOpen;
       const repinned =
-        work?.target.uid !== world?.target.uid || work?.operation !== world?.operation || work?.site !== world?.site;
+        (work && workTargetKey(work.target)) !== (world && workTargetKey(world.target)) ||
+        work?.operation !== world?.operation ||
+        work?.site !== world?.site;
       if (cellWork !== cellWorld || repinned) {
         openGroup = undefined;
         shownSlot = undefined;
         pickedService = undefined;
         turns = 0;
+        openingYaw = undefined;
         drawn = '';
         focusStart = open && (cellWork !== undefined || (work !== undefined && work.operation !== 'repair'));
       }

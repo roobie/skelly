@@ -107,6 +107,9 @@ export interface DebugHooks {
   readonly thirdPerson: { enabled: () => boolean; toggle: () => void };
   /** The seat the player's body rides in; the drive spike seats it in the build it takes and gets it out again. */
   readonly seat: Session['seat'];
+  readonly drive: Session['drive'];
+  /** Whether the player's own driving is open, so a tool leaves a seat the player gets into to it. */
+  readonly drivingOpen: () => boolean;
   /** The parked builds as drawn, which the drive spike carries to its car's physics pose. */
   readonly vehicleMeshes: Pick<VehicleMeshes, 'carry'>;
   /** The voices of the vehicles the debug tools drive, set each frame; the game's audio sounds them as it does its own. */
@@ -253,6 +256,8 @@ export interface DebugRuntime {
    * being taken up has none.
    */
   readonly carContext: CarContext | undefined;
+  /** Whether the tools open the player's own driving for this run, whatever its start says. */
+  readonly opensDriving: boolean;
   /** The camera while a debug tool holds the view away from the avatar, which silences the avatar; undefined otherwise. */
   readonly detachedView: DetachedView | undefined;
   /** The seat a debug tool draws the avatar in while it carries the avatar about; undefined otherwise. */

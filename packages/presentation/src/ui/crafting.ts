@@ -178,10 +178,14 @@ const startVerb = (text: CraftingText, kind: CraftRow['kind']) => {
       throw new Error('Unknown review kind');
   }
 };
-const commitLabel = (row: CraftRow, text: CraftingText) =>
-  row.placement && !row.placement.pinned && row.placement.order === 'spot-first'
+const commitLabel = (row: CraftRow, text: CraftingText) => {
+  if (row.commit !== undefined) {
+    return row.commit;
+  }
+  return row.placement && !row.placement.pinned && row.placement.order === 'spot-first'
     ? fillText(text.pickSpot, { item: row.itemName.toLowerCase() })
     : fillText(startVerb(text, row.kind), { item: row.itemName.toLowerCase() });
+};
 // A part shows its condition as the band's blip alone (`packages/deadvox/INTERFACE.md`, "Condition").
 const partLine = (text: CraftingText, item: string | TemplateResult, condition: ConditionBand | undefined) =>
   condition ? fillHint(text.slotPart, { condition: conditionMark(condition), item }) : item;
@@ -213,6 +217,12 @@ const slotList = (parts: CraftPartsView, actions: CraftPanelActions, text: Craft
 };
 const serviceLine = (row: CraftRow, text: CraftingText, item: string | TemplateResult = row.itemName) =>
   html`${partLine(text, item, row.part?.condition)}${row.where === undefined ? nothing : html` <span class="craft-where">${row.where}</span>`}${row.reason === undefined ? nothing : html`<small>${refusalText(row.reason)}</small>`}`;
+/** The rows a review reads but never chooses: condition, progress, held inputs and yield. */
+const readOnlyRows = (row: CraftRow, text: CraftingText) =>
+  html`${row.condition === undefined ? nothing : html`<div class="craft-condition">${fillHint(text.repairCondition, { now: conditionMark(row.condition.now), after: conditionMark(row.condition.after) })}</div>`}
+    ${row.progress === undefined ? nothing : html`<div class="craft-progress">${fillText(text.workDone, row.progress)}</div>`}
+    ${(row.held ?? []).map((input) => html`<div class="craft-held">${fillText(text.savedInput, { item: input.name, count: countText(input.count) })}</div>`)}
+    ${(row.yields ?? []).map((output) => html`<div class="craft-yield">${fillText(text.yieldRow, { item: output.name, count: countText(output.count) })}</div>`)}`;
 /**
  * The shown slot's services and what the chosen one needs. Only a slot offering more than one gets a selector; a
  * refused service keeps its reason. A lone remove's line names the part it takes out.
@@ -236,6 +246,7 @@ const slotServices = (
         )}</div>`
       : html`<div class=${service.reason === undefined ? '' : 'craft-gap'} data-craft-service=${service.id}>${serviceLine(service, text, part)}</div>`
   }
+    ${readOnlyRows(service, text)}
     ${toolRows(service, text)}`;
 /**
  * The shown slot: its fault, its part, and its services, a filled slot's part to remove or an empty slot's spares to
@@ -269,12 +280,6 @@ const spotRow = (row: CraftRow, actions: CraftPanelActions, text: CraftingText) 
     <button type="button" class="craft-pick-spot" @click=${() => actions.pickSpot?.(row.id)}>${placement.pinned ? text.changeSpot : text.chooseSpot}</button>
   </div>`;
 };
-/** The rows a review reads but never chooses: condition, progress, held inputs and yield. */
-const readOnlyRows = (row: CraftRow, text: CraftingText) =>
-  html`${row.condition === undefined ? nothing : html`<div class="craft-condition">${fillHint(text.repairCondition, { now: conditionMark(row.condition.now), after: conditionMark(row.condition.after) })}</div>`}
-    ${row.progress === undefined ? nothing : html`<div class="craft-progress">${fillText(text.workDone, row.progress)}</div>`}
-    ${(row.held ?? []).map((input) => html`<div class="craft-held">${fillText(text.savedInput, { item: input.name, count: countText(input.count) })}</div>`)}
-    ${(row.yields ?? []).map((output) => html`<div class="craft-yield">${fillText(text.yieldRow, { item: output.name, count: countText(output.count) })}</div>`)}`;
 /** The tools, skills and station a review needs, each gap marked. */
 const toolRows = (row: CraftRow, text: CraftingText) =>
   html`${row.qualities.map((q) => html`<div class=${q.best < q.required ? 'craft-gap' : ''}>${fillText(text.quality, { quality: q.name, best: countText(q.best), required: countText(q.required) })}</div>`)}
@@ -292,7 +297,7 @@ const stationRow = (station: CraftRow['workstation'], text: CraftingText) => {
 };
 /** The persistent strip: what Start commits, on which slot for a parts review, its length, and why it cannot start. */
 const commitment = (row: CraftRow, actions: CraftPanelActions, text: CraftingText, slot?: string) =>
-  html`<footer class="craft-commitment">${slot === undefined ? nothing : html`<div class="craft-strip-slot">${slot}</div>`}<div class="craft-time">${fillText(row.progress ? text.remaining : text.length, { span: row.length })}</div>
+  html`<footer class="craft-commitment">${slot === undefined ? nothing : html`<div class="craft-strip-slot">${slot}</div>`}${row.length === undefined ? nothing : html`<div class="craft-time">${fillText(row.progress ? text.remaining : text.length, { span: row.length })}</div>`}
       <button class="craft-start" type="button" aria-disabled=${row.reason === undefined ? 'false' : 'true'} aria-describedby=${row.reason === undefined ? nothing : `craft-reason-${row.id}`}
         @click=${() => {
           if (row.reason === undefined) {

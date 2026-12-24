@@ -121,6 +121,15 @@ const VEHICLE_CAPABILITIES = [
 
 export type VehicleCapability = (typeof VEHICLE_CAPABILITIES)[number];
 
+/** A named interface between a part and the places that take it. */
+export const VehicleMountSchema = strictObject({
+  id: Id,
+  /** What a refusal calls it. */
+  name: Name,
+  /** What every part of this mount does. */
+  capability: picklist(VEHICLE_CAPABILITIES),
+});
+
 export type WearSlot = string;
 
 export const Cells = pipe(Count, minValue(1, 'must be at least 1'));
@@ -1355,6 +1364,12 @@ const VehicleFittingSchema = strictObject({
    * (`packages/skelly-assets/docs/decisions/0028-vehicle-openings.md`).
    */
   openings: optional(record(Id, nullable(pipe(array(Id), nonEmpty('needs at least one closure fitting'))))),
+  /**
+   * Each fuel filler cap or flap the part draws, by its filler port id, bound to the fitting of the tank it fills, which
+   * may be this one, or to null for a cap that leads to no tank here
+   * (`packages/skelly-assets/docs/decisions/0030-vehicle-fillers.md`).
+   */
+  fillers: optional(record(Id, nullable(Id))),
   /**
    * On a seat, how a body gets to it from outside: the openings it passes, outermost first, each the port `opening` of
    * the fitting `owner`; an open cab's is one bound open by design. A seat without one has no way in.
