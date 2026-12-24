@@ -1720,8 +1720,10 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       }),
     heldDominantUse: (atSimSeconds, pressed, triggerHeld) => {
       advanceCast();
-      ports.session().cables.releaseUnheld(handUseHeld);
-      ports.session().pours.releaseUnheld(handUseHeld);
+      // A body that can do nothing holds nothing, though the button stays down.
+      const stillHolds = (hand: HandSide): boolean => !ports.sim().body.actionRefusal && handUseHeld(hand);
+      ports.session().cables.releaseUnheld(stillHolds);
+      ports.session().pours.releaseUnheld(stillHolds);
       if (throwingStance) {
         ports.advanceHeldStrip(undefined, atSimSeconds, false);
         if (!triggerHeld) {
