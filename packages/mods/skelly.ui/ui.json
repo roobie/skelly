@@ -468,6 +468,10 @@
         "liquidWrongKind": "It doesn't take {liquid}",
         "loadedInHardCase": "I can't put a loaded container inside a hard case",
         "locked": "It's locked",
+        "machineNoPower": "The {piece} has no power",
+        "machineNotWired": "The {piece} isn't wired in",
+        "machineOff": "The {piece} is switched off",
+        "machineOverloaded": "There isn't enough power for the {piece}",
         "materialsChanged": "My materials have changed",
         "needsBothHands": "It needs both hands",
         "needsSling": "It needs a sling to go on my shoulder",
@@ -646,6 +650,9 @@
           "stop": "Stop",
           "stopHint": "{key}: stop {name}"
         },
+        "coldStore": {
+          "detail": "Food inside ages at {percent}% of the usual speed while this has power."
+        },
         "consumerSupply": {
           "idle": "Idle",
           "noSupply": "No power",
@@ -690,6 +697,7 @@
           "pagePosition": "{first}–{last} / {total}",
           "pickSpot": "Pick a spot: {item}",
           "pickedSpareGone": "That part is out of reach",
+          "poweredStation": "Station: {station} · {watts} W",
           "previousPage": "Previous page",
           "quality": "{quality}: best {best} / needs {required}",
           "remaining": "{span} game time left",

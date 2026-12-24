@@ -48,6 +48,13 @@ interface TargetView {
   frame: (target: WorkTarget) => Matrix4;
 }
 
+/** What the panel's drawing and its catalogue answer to, besides its own choices and the reach snapshot. */
+interface Readings {
+  knowledge: string;
+  skills: string;
+  stations: string;
+}
+
 /** The pinned target and what is done to it, with the site the review was asked to open at. */
 interface WorldWork {
   target: WorkTarget;
@@ -354,8 +361,13 @@ export const mountCraftPanel = (
       pick.style.height = `${rect.height}px`;
     }
   };
-  const updateCatalogue = (reach: ReturnType<Session['reach']>, knowledge: string, skills: string): void => {
-    const filterKey = JSON.stringify([state, knowledge, skills]);
+  /** Which stations in reach can be used, and why not: power comes and goes without the reach snapshot changing. */
+  const stationStates = (reach: ReturnType<Session['reach']>): string =>
+    JSON.stringify(
+      reach.workstations.map(({ entity }) => [entity.uid, session.inventory.machineRefusal(entity)?.key ?? null]),
+    );
+  const updateCatalogue = (reach: ReturnType<Session['reach']>, { knowledge, skills, stations }: Readings): void => {
+    const filterKey = JSON.stringify([state, knowledge, skills, stations]);
     if (filterKey !== catalogueKey || reach !== lastReach) {
       const result = craftCatalogue(registry, session.character.knownRecipes, state, {
         makeable: (recipe) => 'plan' in planCraft(recipe, reach, session.character),
@@ -378,7 +390,7 @@ export const mountCraftPanel = (
           : text.all,
         activeTags: state.tags.map((id) => ({ id, name: registry.recipeTags.get(id)!.label })),
       };
-      catalogueKey = JSON.stringify([state, knowledge, skills]);
+      catalogueKey = JSON.stringify([state, knowledge, skills, stations]);
     }
   };
   /** The pinned operation as the heading names it; a continued job is the repair or take apart that began it. */
@@ -511,11 +523,12 @@ export const mountCraftPanel = (
     const canvas = panel.querySelector<HTMLCanvasElement>('.craft-target-canvas');
     return canvas && [canvas.clientWidth, canvas.clientHeight, globalThis.devicePixelRatio];
   };
-  const drawKey = (knowledge: string, skills: string) =>
+  const drawKey = ({ knowledge, skills, stations }: Readings) =>
     JSON.stringify([
       state,
       knowledge,
       skills,
+      stations,
       revision,
       world && workTargetKey(world.target),
       world && controls.targetView?.version?.(world.target),
@@ -544,13 +557,16 @@ export const mountCraftPanel = (
       return;
     }
     const reach = session.reach();
-    const knowledge = [...session.character.knownRecipes].join('\0');
-    const skills = JSON.stringify(session.character.skills);
-    if (reach === lastReach && drawKey(knowledge, skills) === drawn) {
+    const readings = {
+      knowledge: [...session.character.knownRecipes].join('\0'),
+      skills: JSON.stringify(session.character.skills),
+      stations: stationStates(reach),
+    };
+    if (reach === lastReach && drawKey(readings) === drawn) {
       return;
     }
     if (!(world || cellWorld)) {
-      updateCatalogue(reach, knowledge, skills);
+      updateCatalogue(reach, readings);
     }
     panel.setAttribute('aria-label', targetName());
     render(reach);
@@ -560,7 +576,7 @@ export const mountCraftPanel = (
       panel.querySelector<HTMLElement>('.craft-start')?.focus();
     }
     lastReach = reach;
-    drawn = drawKey(knowledge, skills);
+    drawn = drawKey(readings);
   };
   const updateWorldData = () => {
     if (world || cellWorld) {

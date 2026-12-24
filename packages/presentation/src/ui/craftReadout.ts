@@ -16,6 +16,7 @@ import {
   planCraft,
   repairCeiling,
   requirementStatus,
+  stationPiece,
 } from '@skelly/engine/inventory';
 import { compareCodeUnits } from '@skelly/engine/packs';
 import { type ClockSettings, type CraftCharacter, gameSecondsOver, type ReachSnapshot } from '@skelly/engine/sim';
@@ -92,12 +93,17 @@ export const runningCraftPresentation = (
           }),
         )
       : [];
+  // Power moves a machine's job between the job's own ticks, so its progress is only ahead of the later of the two.
+  const settled =
+    item.work.kind === 'craft' && item.work.machine !== undefined
+      ? Math.max(job.last, inventory.machinesSettledAt())
+      : job.last;
   return {
     durationGameSeconds: item.work.duration,
     elapsedGameSeconds: Math.min(
       item.work.duration,
       item.work.elapsed +
-        (compressionActive ? gameSecondsOver(clock, Math.max(0, simSeconds - job.last), simSeconds) : 0),
+        (compressionActive ? gameSecondsOver(clock, Math.max(0, simSeconds - settled), simSeconds) : 0),
     ),
     kind: 'craft',
     label: [workName(inventory.registry, item), ...draws].join(' · '),
@@ -140,7 +146,8 @@ export interface CraftRow {
   }[];
   qualities: { name: string; required: number; best: number }[];
   skills: { name: string; required: number; available: number }[];
-  workstation: string | null;
+  /** The piece that serves as the station, and what it draws if it is a machine. */
+  workstation: { readonly name: string; readonly watts?: number } | null;
 }
 /** An activation or world repair recipe never starts from the catalogue; the all-known view says where it does. */
 const startsElsewhere = (recipe: RecipeDef, text: ScreenText['crafting'], allKnown: boolean): string | undefined => {
@@ -428,7 +435,12 @@ export const craftRows = ({
           required,
           available,
         })),
-        workstation: recipe.workstation ?? null,
+        workstation: stationPiece(
+          registry,
+          recipe.workstation,
+          'plan' in result ? result.plan.workstation?.type : undefined,
+          reach,
+        ),
       };
     });
 };

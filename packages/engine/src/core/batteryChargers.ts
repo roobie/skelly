@@ -3,7 +3,7 @@ import { batteryCapacityMicrojoules, batteryEnergy, chargerCells } from './consu
 import { coreMessage } from './coreText.ts';
 import type { Inventory, Plan, Target } from './inventory.ts';
 import type { Item } from './items.ts';
-import { type PowerEnvironment, PowerNetwork, type PowerState, type PowerWork } from './power.ts';
+import { combinedWork, type PowerEnvironment, PowerNetwork, type PowerState, type PowerWork } from './power.ts';
 import { exactUnits, POWER_UNITS } from './powerContent.ts';
 import type { SimTimestamp } from './time.ts';
 
@@ -24,7 +24,7 @@ export class BatteryChargers implements PowerWork {
 
   constructor(
     inventory: Inventory,
-    environment: PowerEnvironment,
+    environment: PowerEnvironment & { readonly otherWork?: PowerWork },
     state: PowerState,
     endpoints: readonly ChargerEndpoint[],
   ) {
@@ -55,7 +55,8 @@ export class BatteryChargers implements PowerWork {
         throw new Error('Saved charger and power must share an active settlement boundary');
       }
     }
-    this.network = new PowerNetwork(environment, state, this);
+    const { otherWork } = environment;
+    this.network = new PowerNetwork(environment, state, otherWork ? combinedWork(this, otherWork) : this);
   }
 
   /** Binds a charger built in play; its device joins the network in the rewire that follows. */

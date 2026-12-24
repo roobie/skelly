@@ -487,7 +487,7 @@ export class Survival {
     const def = defOf(registry, item.type);
     const text = this.text.survival;
     const lines: string[] = [];
-    const fresh = freshnessWord(servingDef(registry, def), item, this.sim.calendar);
+    const fresh = freshnessWord(servingDef(registry, def), this.inventory.shownFood(item));
     if (fresh) {
       lines.push(fillText(text.freshnessDetail, { freshness: fresh }));
     }
@@ -513,7 +513,7 @@ export class Survival {
     const vessel = defOf(this.inventory.registry, item.type);
     const foodType = vessel.serving?.food ?? item.type;
     const def = servingDef(this.inventory.registry, vessel);
-    const rotten = isRotten(def, item, this.sim.calendar);
+    const rotten = isRotten(def, this.inventory.currentFood(item));
     if (vessel.serving) {
       this.inventory.transform(item, vessel.serving.empty, { kind: 'remove' });
     } else {

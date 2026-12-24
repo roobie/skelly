@@ -158,7 +158,7 @@ export const snapshotSession = ({
       columns: world.snapshotColumns(blockContentId) as SavedColumn[],
       blockDamage: world.blockDamage.snapshotState() as SavedBlockDamage,
       fire: world.fire.snapshotState() as SavedFire,
-      rubble: world.rubble.snapshotState() as SavedRubble,
+      rubble: world.rubble.snapshotState(foodTimestamp) as SavedRubble,
       support: world.support.snapshotState() as SavedSupport,
       dug: world.dug.snapshotState() as SavedDug,
       vehicles: inventory.vehicles.saveState(simulation.time, foodTimestamp) as SavedVehiclesState,
