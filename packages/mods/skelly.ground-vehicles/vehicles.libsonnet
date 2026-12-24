@@ -286,9 +286,14 @@ local siteName(id) =
   // `parts` fits another part than the release names at a site id, as a build whose gearbox also divides the drive.
   // How a body gets to a seat: through one opening of the fitting that owns it.
   through(owner, opening):: [{ owner: owner, opening: opening }],
+  // A skelly-assets blueprint is authored with its front on +x, where a released placement already faces +z. The turn
+  // is the one in `packages/skelly-assets/tools/packages/thing-core/src/frame.ts`, `toModelFrame`; `0 - x` keeps a
+  // centred site at 0, since -0 doesn't survive a JSON round trip.
+  blueprintSites(fittings):: [site { at: [0 - site.at[2], site.at[1], site.at[0]] } for site in fittings],
   // `wayIn` is how a body gets to each seat, by site id or stem; a release places seats but not the way to them.
   // `work` is what a site stem lets a player do: `service` to fit and remove its part, and `site`, the part-provided
   // site that names it, without its side.
+  // A null `supports` keeps each site's own, as a blueprint authors them, and a null `finish` each model's paint.
   releasedFittings(sites, supports, finish, spins=[], stowed={}, drives={}, parts={}, stowedFill={}, wayIn={}, work={})::
     local ids = std.set([site.id for site in sites]);
     // Without this, an asset release that renames a site would drop its service unnoticed.
@@ -302,13 +307,15 @@ local siteName(id) =
         local found = [candidate for candidate in [support + name.suffix, support + name.row, support + name.side] if std.setMember(candidate, ids)];
         local row = [id for id in ids if siteName(id).stem == support && siteName(id).side == name.side];
         if std.length(found) > 0 then [found[0]] else if std.setMember(support, ids) || std.length(row) == 0 then [support] else row;
-      assert std.objectHas(supports, name.stem) : 'author what holds up the released site ' + site.id;
+      assert supports == null || std.objectHas(supports, name.stem) : 'author what holds up the released site ' + site.id;
       // A site's swing says how far a part opens before it touches something, and `rides` names the swinging part a
       // site moves with; Deadvox plays no swing, so the fitting leaves both out rather than carry fields nothing reads.
       // A rider rests on the part it rides instead (its authored support). A stowage site's `stowed` is the release's
       // load-out of its own kit, which this game need not have, so the game authors its own; `behind` stays, since the
       // closure it names keeps the stowage out of reach while shut.
-      std.foldl(std.objectRemoveKey, ['swing', 'rides', 'stowed'], site) + { supportedBy: std.flattenArrays([own(support) for support in supports[name.stem]]), finish: finish }
+      std.foldl(std.objectRemoveKey, ['swing', 'rides', 'stowed'], site)
+      + (if supports == null then {} else { supportedBy: std.flattenArrays([own(support) for support in supports[name.stem]]) })
+      + (if finish == null then {} else { finish: finish })
       + (if std.objectHas(parts, site.id) then { part: parts[site.id] } else {})
       + (if std.member(spins, name.stem) then { spin: true } else {})
       + (if std.objectHas(stowed, name.stem) then { stowed: stowed[name.stem] } else {})

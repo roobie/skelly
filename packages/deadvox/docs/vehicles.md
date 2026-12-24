@@ -210,9 +210,10 @@ part disassembled from one host fits another; a host's own panels are pressed fo
 they sit on it. Glazing is see-through through its finish rather than a separate mechanism; see
 `packages/skelly-assets/tools/packages/thing-core/src/materials.ts`, `MaterialSchema`.
 
-The body shell carries the mass of wiring, trim and sound deadening that no part models, so the fitted car weighs what
-the reference does at the kerb without extra parts to author. The cost, accepted, is that handling may feel less
-nose-heavy than the front-engined reference.
+The car's parts, places and supports come from its skelly-assets blueprint, so the game and the assets cannot drift
+apart; the game adds only what is gameplay. See `packages/mods/skelly.ground-vehicles/vehicles.jsonnet`, `hatchback`.
+The mass no part models is ballast inside the suspension parts, so the car keeps its reference's kerb weight and its
+share on each axle; see `packages/skelly-assets/models/vehicles/kit.libsonnet`, `ballasted`.
 
 A body panel is larger than a floor pile, so panels stay capped at the pile's size; see
 `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `pileSize`. The cap costs nothing until a carrying design

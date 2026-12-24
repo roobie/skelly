@@ -9,6 +9,7 @@
   "cloth": "cloth",
   "cord": "cloth",
   "webbing": "cloth",
+  "felt": "cloth",
   "reflective": "polymer",
   "wood": "wood",
   "rubber": "polymer",

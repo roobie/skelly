@@ -195,6 +195,10 @@
     },
     {
       "kind": "json",
+      "path": "things/brake_caliper_compact.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/brake_caliper_heavy.model.json"
     },
     {
@@ -203,11 +207,23 @@
     },
     {
       "kind": "json",
+      "path": "things/brake_disc_compact.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/brake_disc_heavy.model.json"
     },
     {
       "kind": "json",
       "path": "things/brake_disc_light.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/brake_drum_compact.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/brake_shoe_assembly_compact.model.json"
     },
     {
       "kind": "json",
@@ -843,7 +859,15 @@
     },
     {
       "kind": "json",
+      "path": "things/hatchback_battery_platform.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/hatchback_bonnet.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/hatchback_dash_beam.model.json"
     },
     {
       "kind": "json",
@@ -852,6 +876,10 @@
     {
       "kind": "json",
       "path": "things/hatchback_engine.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/hatchback_engine_mount.model.json"
     },
     {
       "kind": "json",
@@ -883,6 +911,26 @@
     },
     {
       "kind": "json",
+      "path": "things/hatchback_gearbox_mount.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/hatchback_half_shaft_far.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/hatchback_half_shaft_near.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/hatchback_instruments.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/hatchback_parcel_shelf.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/hatchback_radiator.model.json"
     },
     {
@@ -907,11 +955,19 @@
     },
     {
       "kind": "json",
+      "path": "things/hatchback_steering_column.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/hatchback_tail_lamp.model.json"
     },
     {
       "kind": "json",
       "path": "things/hatchback_tailgate.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/hatchback_torque_stay.model.json"
     },
     {
       "kind": "json",
@@ -1559,6 +1615,10 @@
     },
     {
       "kind": "json",
+      "path": "things/wheel_205_55r16_steel.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/wheel_205r16.model.json"
     },
     {
@@ -1751,6 +1811,10 @@
     },
     {
       "kind": "asset",
+      "path": "assets/models/brake_caliper_compact.glb"
+    },
+    {
+      "kind": "asset",
       "path": "assets/models/brake_caliper_heavy.glb"
     },
     {
@@ -1759,11 +1823,23 @@
     },
     {
       "kind": "asset",
+      "path": "assets/models/brake_disc_compact.glb"
+    },
+    {
+      "kind": "asset",
       "path": "assets/models/brake_disc_heavy.glb"
     },
     {
       "kind": "asset",
       "path": "assets/models/brake_disc_light.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/brake_drum_compact.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/brake_shoe_assembly_compact.glb"
     },
     {
       "kind": "asset",
@@ -2399,7 +2475,15 @@
     },
     {
       "kind": "asset",
+      "path": "assets/models/hatchback_battery_platform.glb"
+    },
+    {
+      "kind": "asset",
       "path": "assets/models/hatchback_bonnet.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/hatchback_dash_beam.glb"
     },
     {
       "kind": "asset",
@@ -2408,6 +2492,10 @@
     {
       "kind": "asset",
       "path": "assets/models/hatchback_engine.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/hatchback_engine_mount.glb"
     },
     {
       "kind": "asset",
@@ -2439,6 +2527,26 @@
     },
     {
       "kind": "asset",
+      "path": "assets/models/hatchback_gearbox_mount.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/hatchback_half_shaft_far.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/hatchback_half_shaft_near.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/hatchback_instruments.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/hatchback_parcel_shelf.glb"
+    },
+    {
+      "kind": "asset",
       "path": "assets/models/hatchback_radiator.glb"
     },
     {
@@ -2463,11 +2571,19 @@
     },
     {
       "kind": "asset",
+      "path": "assets/models/hatchback_steering_column.glb"
+    },
+    {
+      "kind": "asset",
       "path": "assets/models/hatchback_tail_lamp.glb"
     },
     {
       "kind": "asset",
       "path": "assets/models/hatchback_tailgate.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/hatchback_torque_stay.glb"
     },
     {
       "kind": "asset",
@@ -3112,6 +3228,10 @@
     {
       "kind": "asset",
       "path": "assets/models/wheel_205_55r16.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/wheel_205_55r16_steel.glb"
     },
     {
       "kind": "asset",
