@@ -181,6 +181,27 @@ const paintedBuilds = (paints: readonly string[]) => {
   return { inventory, ids };
 };
 
+describe('first drawings', () => {
+  it('of many builds ready at once are spread over syncs', () => {
+    const { inventory, ids } = paintedBuilds(['fixture_coat_a', 'fixture_coat_a', 'fixture_coat_a']);
+    // One part model heavy enough that a build of it is all a sync takes on.
+    const bonnet = shipped.items.get(
+      shipped.vehicleBlueprints.get('hatchback')!.fittings.find(({ id }) => id === 'bonnet')!.part,
+    )!.model;
+    const heavy = new Group().add(new Mesh(new BoxGeometry(1, 1, 1, 60, 60, 60), new MeshStandardMaterial()));
+    const models = { has: () => true, part: (id: string) => (id === bonnet ? heavy.clone() : new Group()) } as never;
+    const rendered = new VehicleMeshes(shipped, models, scale.blockSize);
+    const drawn = () => ids.filter((id) => rendered.groupFor(id)).length;
+
+    rendered.sync(inventory, 0);
+    expect(drawn()).toBe(1);
+    rendered.sync(inventory, 1);
+    rendered.sync(inventory, 2);
+    expect(drawn()).toBe(ids.length);
+    rendered.dispose();
+  });
+});
+
 describe('materials shared between builds', () => {
   it('are one copy for one look, which outlives either build and is freed with the last', () => {
     const { inventory, ids } = paintedBuilds(['fixture_coat_a', 'fixture_coat_a']);

@@ -41,9 +41,9 @@ interface Kit {
  * What a build is drawn from beyond content and the renderer's own settings, which last as long as the renderer: its
  * record, which the instance store replaces on every change to the build; what the projection and the paint read of
  * its parts' items, which an item may change in place, a holder's contents included; the kit stowed in its parts'
- * slots, as of an inventory version; whether finishes show; and the part and kit models still loading. While all of
- * these stand, so does the drawing, and the build needs no projection. Other models loading leave it alone, so a build
- * is redrawn only as its own parts and kit arrive.
+ * slots, as of an inventory version; whether finishes show; and the part and kit models it lacks. A build is drawn
+ * once none of those is still to arrive (`ModelLibrary.awaiting`), so what a drawing lacks never arrives and, while the
+ * rest stands, so does the drawing, and the build needs no projection.
  */
 interface DrawnFrom {
   readonly vehicle: Vehicle;
@@ -56,8 +56,11 @@ interface DrawnFrom {
   readonly kit: readonly string[];
   readonly kitVersion: number;
   readonly finished: boolean;
-  readonly loading: readonly string[];
+  readonly lacking: readonly string[];
 }
+
+/** A sync starts no further first drawing once it has anchored this many vertices, so a ready yard stalls no frame. */
+const FIRST_DRAWING_VERTICES = 20_000;
 
 /** What one sync draws the builds as of. */
 interface Frame {
@@ -110,13 +113,13 @@ const materialsOf = (mesh: Mesh): Material[] => (Array.isArray(mesh.material) ? 
 
 const signatureOf = (
   parts: readonly VehiclePartProjection[],
-  { items, kit, finished, loading }: Pick<DrawnFrom, 'items' | 'kit' | 'finished' | 'loading'>,
+  { items, kit, finished, lacking }: Pick<DrawnFrom, 'items' | 'kit' | 'finished' | 'lacking'>,
 ): string =>
   JSON.stringify([
     items,
     kit,
     finished,
-    loading,
+    lacking,
     parts.map(({ fittingId, item, model, transform, pose }) => [
       fittingId,
       item.uid,
@@ -236,9 +239,10 @@ export class VehicleMeshes {
   private readonly drawnBox = new Box3();
   private readonly drawnPose = new Matrix4();
   private occupied: { vehicles: VehicleInstances; light: VehicleOccupancy } | undefined;
-  /** The model library's version at the last sync, and whether it has loaded anything since the one before. */
-  private modelsSeen: number | undefined;
-  private modelsLoaded = false;
+  /** What each build that waits for models to be drawn was last found to be drawn from. */
+  private readonly waiting = new Map<number, DrawnFrom>();
+  /** The vertices first drawings have anchored in this sync. */
+  private anchored = 0;
 
   constructor(
     registry: Registry,
@@ -351,8 +355,7 @@ export class VehicleMeshes {
     if (this.occupied?.vehicles !== vehicles) {
       this.occupied = { vehicles, light: VehicleOccupancy.of(this.registry, vehicles, this.blockSize, 'light') };
     }
-    this.modelsLoaded = this.models.version !== this.modelsSeen;
-    this.modelsSeen = this.models.version;
+    this.anchored = 0;
     const live = new Set<number>();
     for (const [id, vehicle] of vehicles.records) {
       live.add(id);
@@ -407,7 +410,20 @@ export class VehicleMeshes {
       this.pose(previous, id, frame);
       return;
     }
-    this.redraw(id, vehicle, project(), frame);
+    // A build never drawn waits its turn, unless a mover draws it: what the player rides in comes first.
+    const moving = this.carries.has(id) || frame.vehicles.carried(id)?.moving === true;
+    const turnSpent = !(previous || moving) && this.anchored >= FIRST_DRAWING_VERTICES;
+    const held = this.waiting.get(id);
+    const stillWaits =
+      held && this.stands(held, vehicle, frame.version) && held.lacking.some((model) => this.models.awaiting(model));
+    if (stillWaits) {
+      this.waiting.set(id, { ...held, kitVersion: frame.version });
+    }
+    if (!(turnSpent || stillWaits)) {
+      this.redraw(id, vehicle, project(), frame);
+    } else if (previous) {
+      this.pose(previous, id, frame);
+    }
   }
 
   /** Stands a drawn build's swinging parts and its place as the simulation and any mover have them. */
@@ -421,6 +437,15 @@ export class VehicleMeshes {
     const previous = this.rendered.get(id);
     const kits = parts.map(({ item }) => kitOf(this.registry, item));
     const drawnFrom = this.drawnFrom(vehicle, parts, kits, version);
+    // Until every model is in or given up, a build drawn before keeps its drawing and a new one is not drawn.
+    if (drawnFrom.lacking.some((model) => this.models.awaiting(model))) {
+      this.waiting.set(id, drawnFrom);
+      if (previous) {
+        this.pose(previous, id, frame);
+      }
+      return;
+    }
+    this.waiting.delete(id);
     const signature = signatureOf(parts, drawnFrom);
     if (previous?.signature === signature) {
       previous.drawnFrom = drawnFrom;
@@ -521,14 +546,12 @@ export class VehicleMeshes {
       kit: kits.map(kitKey),
       kitVersion: version,
       finished: this.finishes?.enabled ?? false,
-      loading: [...parts.flatMap(({ model }) => model ?? []), ...kitModels].filter((model) => !this.models.has(model)),
+      lacking: [...parts.flatMap(({ model }) => model ?? []), ...kitModels].filter((model) => !this.models.has(model)),
     };
   }
 
   /**
-   * Whether `vehicle` stands as it was drawn from `drawn`, so its drawing does too. Its loading models are asked after
-   * only once the library has loaded something since the last sync: asking requests the model, which costs a scan of
-   * the library's queue, and a model that failed would be asked after every frame. Its kit is read again only once the
+   * Whether `vehicle` stands as it was drawn from `drawn`, so its drawing does too. Its kit is read again only once the
    * inventory has changed since `drawn` was.
    */
   private stands(drawn: DrawnFrom, vehicle: Vehicle, version: number): boolean {
@@ -540,8 +563,7 @@ export class VehicleMeshes {
         return item.type === type && item.cargo === cargo && itemFinishName(this.registry, item) === finish;
       }) &&
       (drawn.kitVersion === version ||
-        vehicle.fittings.every(({ item }, index) => kitKey(kitOf(this.registry, item)) === drawn.kit[index])) &&
-      !(this.modelsLoaded && drawn.loading.some((model) => this.models.has(model)))
+        vehicle.fittings.every(({ item }, index) => kitKey(kitOf(this.registry, item)) === drawn.kit[index]))
     );
   }
 
@@ -584,8 +606,12 @@ export class VehicleMeshes {
     }
     const poses = vehiclePartPoses(this.registry, vehicle, this.blockSize, held);
     for (const [fittingId, posed] of rendered.posed) {
-      setPose(posed, poses.get(fittingId)!);
-      freezeMatrices(posed);
+      // A drawing kept while the build's new models arrive may show a part that has since come off.
+      const pose = poses.get(fittingId);
+      if (pose) {
+        setPose(posed, pose);
+        freezeMatrices(posed);
+      }
     }
     rendered.swung = new Set(held.keys());
   }
@@ -631,6 +657,7 @@ export class VehicleMeshes {
     const ownGeometry = new OwnGeometry(own);
     const geometries = meshes.map((mesh) => {
       const geometry = mesh.geometry.clone();
+      this.anchored += geometry.getAttribute('position').count;
       addSkyCellAnchors(geometry, {
         toWorld: mesh.matrixWorld,
         blocked,
@@ -659,7 +686,7 @@ export class VehicleMeshes {
       }
     }
     // A carry may outlive its build, or name one never drawn, so it goes with the builds it names.
-    for (const kept of [this.carries, this.reaches]) {
+    for (const kept of [this.carries, this.reaches, this.waiting]) {
       for (const id of kept.keys()) {
         if (!live.has(id)) {
           kept.delete(id);
@@ -676,5 +703,6 @@ export class VehicleMeshes {
     this.rendered.clear();
     this.carries.clear();
     this.reaches.clear();
+    this.waiting.clear();
   }
 }

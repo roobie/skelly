@@ -301,6 +301,8 @@ export class ModelLibrary {
   private readonly composedGround = new Map<string, Object3D>();
   private readonly pending: [ModelDef, string][];
   private next = 0;
+  /** The models with a file to load that have neither loaded nor failed for good. */
+  private readonly unsettled: Set<string>;
   private readonly cancels = new Set<Cancel>();
   private readonly loadNext: () => void;
 
@@ -318,6 +320,7 @@ export class ModelLibrary {
       }
       return [[def, url] as [ModelDef, string]];
     });
+    this.unsettled = new Set(this.pending.map(([def]) => def.id));
     const load = retrying<GLTF>(
       (target, onLoad, onError) => loader.load(target, onLoad, undefined, onError),
       loading.modelFetchRetry,
@@ -333,7 +336,10 @@ export class ModelLibrary {
         return;
       }
       const [def, url] = entry;
-      const finish = () => this.loadNext();
+      const finish = () => {
+        this.unsettled.delete(def.id);
+        this.loadNext();
+      };
       const cancel = load(
         url,
         (gltf) => {
@@ -401,6 +407,14 @@ export class ModelLibrary {
   has(id: string): boolean {
     this.request(id);
     return this.ready.has(id) || this.skins.has(id);
+  }
+
+  /**
+   * Whether a model that is not loaded may still arrive. Not so once its fetch or parse has failed past its retries,
+   * or if the pack has no file for it, so whatever waits for it draws without it.
+   */
+  awaiting(id: string): boolean {
+    return this.unsettled.has(id);
   }
 
   /** Shared geometry/material parts and their prepared-ground transforms for instanced rendering. */

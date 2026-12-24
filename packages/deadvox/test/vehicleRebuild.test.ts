@@ -49,27 +49,64 @@ const largestBlueprint = (): string =>
     next.fittings.length > most.fittings.length ? next : most,
   ).id;
 
-it('redraws a parked build when one of its own part models loads, and not when any other model does', async () => {
+it('draws a build once, when its last model arrives, and keeps that drawing until a change to it is whole', async () => {
   const { inventory, vehicles, ids } = parked(registry, [largestBlueprint()]);
   const [id] = ids as [number];
-  const own = partModels(registry, vehicles);
-  const other = [...registry.vehicleBlueprints.values()]
-    .flatMap(({ fittings }) => fittings.map(({ part }) => registry.items.get(part)?.model))
-    .find((model) => model !== undefined && !own.includes(model))!;
-  const library = landedModels(registry, [own[0]!, other]);
+  const whole = vehicles.get(id)!;
+  const modelOf = (part: string) => registry.items.get(part)?.model;
+  // A fitting whose model no other shares, taken off first so it can be fitted once the build is drawn.
+  const late = whole.fittings.findLast(
+    ({ item }) =>
+      modelOf(item.type) &&
+      whole.fittings.filter((each) => modelOf(each.item.type) === modelOf(item.type)).length === 1,
+  )!;
+  const lateModel = modelOf(late.item.type)!;
+  const own = [...new Set(partModels(registry, vehicles))];
+  vehicles.replace(registry, id, { ...whole, fittings: whole.fittings.filter((each) => each !== late) });
+  const first = own.filter((model) => model !== lateModel);
+  const library = landedModels(registry, own);
+  try {
+    const rendered = new VehicleMeshes(registry, library.models, scale.blockSize);
+    for (const model of first) {
+      rendered.sync(inventory, 0);
+      expect(rendered.groupFor(id), 'models still to arrive').toBeUndefined();
+      // biome-ignore lint/performance/noAwaitInLoops: each model arrives between two syncs.
+      await library.land(model);
+    }
+    rendered.sync(inventory, 0);
+    const drawn = rendered.groupFor(id)!;
+    expect(drawn.children.length).toBeGreaterThan(0);
+
+    vehicles.replace(registry, id, whole);
+    rendered.sync(inventory, 1);
+    expect(rendered.groupFor(id), 'the fitted part is still to arrive').toBe(drawn);
+    expect(rendered.group.children).toContain(drawn);
+
+    await library.land(lateModel);
+    rendered.sync(inventory, 2);
+    expect(rendered.groupFor(id)!.children.length).toBe(drawn.children.length + 1);
+    rendered.dispose();
+  } finally {
+    library.restore();
+  }
+});
+
+it('draws a build without a model that failed to load', async () => {
+  const { inventory, vehicles, ids } = parked(registry, [largestBlueprint()]);
+  const [id] = ids as [number];
+  const [lost, ...rest] = [...new Set(partModels(registry, vehicles))];
+  const library = landedModels(registry, [lost!, ...rest]);
   try {
     const rendered = new VehicleMeshes(registry, library.models, scale.blockSize);
     rendered.sync(inventory, 0);
-    const before = rendered.groupFor(id);
-    await library.land(other);
-    rendered.sync(inventory, 0);
+    await Promise.all(rest.map((model) => library.land(model)));
+    rendered.sync(inventory, 1);
+    expect(rendered.groupFor(id), 'one model still to arrive').toBeUndefined();
 
-    expect(rendered.groupFor(id), 'an unrelated model loaded').toBe(before);
-
-    await library.land(own[0]!);
-    rendered.sync(inventory, 0);
-
-    expect(rendered.groupFor(id), 'its own part model loaded').not.toBe(before);
+    library.fail(lost!);
+    rendered.sync(inventory, 2);
+    expect(rendered.groupFor(id)!.children.length).toBeGreaterThan(0);
+    expect(library.reports).toHaveLength(1);
     rendered.dispose();
   } finally {
     library.restore();
@@ -240,7 +277,10 @@ describe.runIf(benchmarking)('vehicle render cost benchmark', () => {
       );
       const fleet = parked(content, Array.from({ length: 5 }, () => spike).flat());
       const rendered = new VehicleMeshes(content, library.models, scale.blockSize);
-      rendered.sync(fleet.inventory, 0);
+      // A sync starts only a few first drawings, so draw the whole fleet before timing its standing frames.
+      for (const _ of fleet.ids) {
+        rendered.sync(fleet.inventory, 0);
+      }
       const start = performance.now();
       for (let frame = 1; frame <= SYNC_FRAMES; frame++) {
         rendered.sync(fleet.inventory, frame / 60);
