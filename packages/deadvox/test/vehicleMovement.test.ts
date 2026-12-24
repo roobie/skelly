@@ -265,9 +265,19 @@ describe('a body walking into a vehicle piece', () => {
     expect(airborne).not.toContain(true);
   });
 
-  it('walks off a flat edge and falls', () => {
+  it('steps down off a sill within its step height without leaving the ground', () => {
     const slab = block([0, 0, -1], [2, 0.3, 1]);
     const body = standing([1.5, 0.3, 0], true);
+    const airborne: boolean[] = [];
+    walk(body, solidsOver([slab]), { velocity: [2, 0], ticks: 60, each: () => airborne.push(!body.onGround) });
+    expect(airborne).not.toContain(true);
+    expect(body.pos[0]).toBeGreaterThan(2.3);
+    expect(body.pos[1]).toBeCloseTo(0, 3);
+  });
+
+  it('walks off a flat edge higher than its step height and falls', () => {
+    const slab = block([0, 0, -1], [2, 0.8, 1]);
+    const body = standing([1.5, 0.8, 0], true);
     const airborne: boolean[] = [];
     walk(body, solidsOver([slab]), { velocity: [2, 0], ticks: 60, each: () => airborne.push(!body.onGround) });
     expect(airborne).toContain(true);

@@ -28,6 +28,7 @@ export const updateStepOffset = (state: StepOffsetState, update: StepOffsetUpdat
   const { position, grounded, dt, stepHeightMetres, reset = false } = update;
   const { offset: initialOffset, previous } = state;
   let offset = initialOffset;
+  let walked = 0;
   if (reset) {
     return { offset: 0, previous: { position: [...position], grounded } };
   }
@@ -35,17 +36,20 @@ export const updateStepOffset = (state: StepOffsetState, update: StepOffsetUpdat
   if (previous) {
     const horizontal = Math.hypot(position[0] - previous.position[0], position[2] - previous.position[2]);
     const vertical = position[1] - previous.position[1];
-    if (horizontal > TELEPORT_METRES || Math.abs(vertical) > stepHeightMetres + EPSILON) {
-      offset = 0;
-    } else if (!(grounded && previous.grounded)) {
+    const snapped = horizontal > TELEPORT_METRES || Math.abs(vertical) > stepHeightMetres + EPSILON;
+    if (snapped || !(grounded && previous.grounded)) {
       offset = 0;
     } else if (Math.abs(vertical) >= stepHeightMetres * STEP_SNAP_FRACTION) {
-      offset = Math.max(-stepHeightMetres, Math.min(stepHeightMetres, offset - vertical));
+      // Going down, a tread reached a frame early may lag past a step by what this frame's easing takes off.
+      offset = Math.max(-stepHeightMetres, Math.min(stepHeightMetres + horizontal, offset - vertical));
     }
+    walked = horizontal;
   }
 
   if (dt > 0 && offset !== 0) {
-    const change = (stepHeightMetres / STEP_EASE_SECONDS) * dt;
+    // Going down, at least the height a flight of one-block treads loses over the ground walked: eased any slower,
+    // the lag outgrows the step height on a flight taken fast, and the clamp throws the rest away in one jolt.
+    const change = Math.max((stepHeightMetres / STEP_EASE_SECONDS) * dt, offset > 0 ? walked : 0);
     offset = Math.abs(offset) <= change + EPSILON ? 0 : offset - Math.sign(offset) * change;
   }
   return { offset, previous: { position: [...position], grounded } };

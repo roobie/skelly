@@ -1476,7 +1476,8 @@ describe('shambler scenarios', () => {
   });
 
   it('jumps a low obstacle and keeps beelining past it', () => {
-    const obstacle: SolidAt = (x, y, z) => FLOOR(x, y, z) || (x === 6 && y === 1);
+    // Above its step height, so it has to jump.
+    const obstacle: SolidAt = (x, y, z) => FLOOR(x, y, z) || (x === 6 && y >= 1 && y <= 2);
     const system = new ActorSystem(senses(() => player([24, 1, 0], [-1, 0, 0]), obstacle));
     const id = system.add(SHAMBLER, [0, 1, 0], [1, 0, 0]);
     const actor = system.store.get(id)!;

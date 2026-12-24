@@ -223,6 +223,15 @@ same view radius and re-authoring building templates. Frame cost is part of the
 chosen scale, so tune view distance against measured play rather than duplicating
 current settings here. See `BLOCK_SIZE` in `packages/engine/src/core/scale.ts`.
 
+A walkable flight must be walkable both ways, so a body that steps up a ledge
+also steps down one of the same height instead of falling: left to gravity, a
+body taken off the treads by its own pace drops the whole flight and is hurt by
+ordinary stairs. Deeper ledges and jumps stay falls. A body that water or a
+ladder holds up is not taken down, so it sinks at their pace. See
+`packages/engine/src/core/physics.ts`, `stepsDown`. The eye follows a descent no
+slower than the body walks, or a flight taken fast reads as a series of jolts;
+see `packages/engine/src/core/stepOffset.ts`, `updateStepOffset`.
+
 The player's own movement, load and aim tuning belongs in one content home,
 not split between sensory tuning and code, so mods can retune the player without
 changing mechanisms. See `packages/mods/skelly.body/player.jsonnet`, `player`;
