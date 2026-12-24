@@ -15,8 +15,9 @@ import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { meetingAnything, membershipsOf, WALL_GROUPS } from '../src/vehicleMotion/collisionGroups.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
+import type { SavedObstacle } from '../src/vehicleMotion/obstacleColliders.ts';
 import type { RapierPortState } from '../src/vehicleMotion/rapierPort.ts';
-import { driveSpikeRegistry, parkedCars } from './driveSpikeSupport.ts';
+import { driveSpikeRegistry, GROUND_BLOCK, parkedCars, sourceOf } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
 import { sweepGroup } from './sweeps.ts';
 import { FLOOR, obstacleScene } from './vehicleObstacleSupport.ts';
@@ -354,92 +355,72 @@ describe('a thing that appears through a car at rest', () => {
     driven.port.release();
   });
 
-  // Turned so far, the car's corner is at the end of the gate, which some cars miss.
-  it.each<[string, number]>([
-    ['saloon', 0.1],
-    ['saloon', 0.3],
-    ['pickup', 0.1],
-    ['pickup', 0.3],
-  ])('leaves %s at the end of a gate, %f into it, gently and free of it', (blueprint, overlap) => {
-    const { scene, pose, shut } = through('gate', { blueprint, yaw: -Math.PI / 3, overlap });
+  // Turned so far, the car's corner is at the end of the gate.
+  it.each([0.1, 0.3])('leaves a car at the end of a gate, %f into it, gently and free of it', (overlap) => {
+    const { scene, pose, shut } = through('gate', { yaw: -Math.PI / 3, overlap });
     const driven = scene.drive(pose);
     const rest = driven.run(seconds(2), { brake: 1 }).pose;
     shut();
-    const { peak, last } = easing(driven, rest, seconds(4));
-    expect(peak).toBeLessThanOrEqual(0.5);
+    const first = easing(driven, rest, 1);
+    expect(obstaclesOf(driven).filter(({ wall }) => wall !== null)).toHaveLength(1);
+    const { peak, last } = easing(driven, first.last, seconds(4));
+    expect(Math.max(first.peak, peak)).toBeLessThanOrEqual(0.5);
     expect(last.position.x).toBeLessThan(FACE);
     expect(solid(driven)).toEqual(asItStands(scene));
     expect(asItStands(scene).obstacles).toHaveLength(1);
     driven.port.release();
   });
 
+  /** How far the open leaf of a safe comes into the side of the car it is opened beside. */
+  const INTO = 0.2;
+
   /**
-   * The saloon at rest heading along +x, its box lying as `at` says from the corners it has about the origin, then what
-   * `swing` opens into its side.
+   * The saloon at rest heading along +x, its front short of a safe and its side where the leaf swings to. A safe's body
+   * reaches well past its open leaf, but stands ahead of the car, not beside it.
    */
-  const openedInto = (
-    scene: Scene,
-    at: (corners: readonly Vector3[]) => { x: number; z: number },
-    swing: () => void,
-  ) => {
+  const besideSafe = () => {
+    const scene = obstacleScene(registry);
+    const safe = scene.add('camp_hq_safe', [FACE_BLOCK, FLOOR, -1], 'w');
     const origin = facing(scene, 0, 0);
     const probe = driveCar(scene.car, flat(), { registry, pose: origin });
     const corners = worldPoints(probe, origin).map((point) => point.sub(origin.position as Vector3));
     probe.port.release();
-    const pose = { ...origin, position: { ...origin.position, ...at(corners) } };
-    const driven = scene.drive(pose);
-    const rest = driven.run(seconds(2), { brake: 1 }).pose;
-    swing();
-    const first = easing(driven, rest, 1);
-    const walls = obstaclesOf(driven).filter(({ wall }) => wall !== null).length;
-    const { peak, last } = easing(driven, first.last, seconds(4));
-    const after = solid(driven);
-    driven.port.release();
-    return {
-      walls,
-      peak: Math.max(first.peak, peak),
-      after,
-      across: last.position.z - rest.position.z,
-      along: last.position.x - rest.position.x,
+    const position = {
+      ...origin.position,
+      x: FACE - 0.1 - Math.max(...corners.map(({ x }) => x)),
+      z: -1 * scale.blockSize - INTO - Math.min(...corners.map(({ z }) => z)),
     };
+    const driven = scene.drive({ ...origin, position });
+    const rest = driven.run(seconds(2), { brake: 1 }).pose;
+    return { scene, driven, rest, open: () => void scene.entities.setOpen(safe, true) };
   };
 
-  const most = (corners: readonly Vector3[], axis: 'x' | 'z') => Math.max(...corners.map((corner) => corner[axis]));
-  const fewest = (corners: readonly Vector3[], axis: 'x' | 'z') => Math.min(...corners.map((corner) => corner[axis]));
-
-  it('moves a car no further than a gate leaf swung into its side reaches into it', () => {
-    const scene = obstacleScene(registry);
-    const gate = scene.add('camp_gate_leaf', [FACE_BLOCK, FLOOR, -1], 'w');
-    // The open leaf lies along x on the line of the doorway's near jamb; the car is beyond the shut gate's cells.
-    const jamb = -1 * scale.blockSize;
-    const { walls, peak, after, across, along } = openedInto(
-      scene,
-      (corners) => ({ x: FACE + scale.blockSize + 0.1 - fewest(corners, 'x'), z: jamb + OVERLAP - most(corners, 'z') }),
-      () => void scene.entities.setOpen(gate, true),
-    );
-    expect(walls).toBe(1);
-    expect(peak).toBeLessThanOrEqual(0.5);
-    expect(after).toEqual(asItStands(scene));
-    expect(across).toBeLessThan(0);
-    expect(Math.hypot(across, along)).toBeLessThan(OVERLAP + 0.05);
+  it('is not pushed as far as the frame reaches by a leaf swung into its side', () => {
+    const { scene, driven, rest, open } = besideSafe();
+    open();
+    const first = easing(driven, rest, 1);
+    expect(obstaclesOf(driven).filter(({ wall }) => wall !== null)).toHaveLength(1);
+    const { peak, last } = easing(driven, first.last, seconds(4));
+    expect(Math.max(first.peak, peak)).toBeLessThanOrEqual(0.5);
+    expect(solid(driven)).toEqual(asItStands(scene));
+    const across = last.position.z - rest.position.z;
+    expect(across).toBeGreaterThan(0);
+    expect(Math.hypot(across, last.position.x - rest.position.x)).toBeLessThan(INTO + 0.05);
+    driven.port.release();
   });
 
-  it('is not pushed as far as the frame reaches by a leaf swung into its side', () => {
-    const scene = obstacleScene(registry);
-    // A safe's body reaches well past its open leaf, but stands ahead of the car, not beside it.
-    const safe = scene.add('camp_hq_safe', [FACE_BLOCK, FLOOR, -1], 'w');
-    const leaf = -1 * scale.blockSize;
-    const into = 0.2;
-    const { walls, peak, after, across, along } = openedInto(
-      scene,
-      (corners) => ({ x: FACE - 0.1 - most(corners, 'x'), z: leaf - into - fewest(corners, 'z') }),
-      () => void scene.entities.setOpen(safe, true),
-    );
-    expect(walls).toBe(1);
-    expect(peak).toBeLessThanOrEqual(0.5);
-    expect(after).toEqual(asItStands(scene));
-    expect(across).toBeGreaterThan(0);
-    expect(Math.hypot(across, along)).toBeLessThan(into + 0.05);
+  it('is stopped by what it drives into along the wall', () => {
+    const { scene, driven, open } = besideSafe();
+    open();
+    driven.step();
+    expect(obstaclesOf(driven).filter(({ wall }) => wall !== null)).toHaveLength(1);
+    throwAt(driven, { x: 3, y: 0, z: 0 });
+    const { depth } = past(driven, seconds(4));
+    expect(depth).toBeLessThan(0.05);
+    // It got there, so it was stopped rather than short of it.
+    expect(depth).toBeGreaterThan(-0.05);
+    expect(solid(driven)).toEqual(asItStands(scene));
+    driven.port.release();
   });
 
   // Every way out is then as much on the thing's side as on the other, so none is on the car's.
@@ -489,6 +470,7 @@ describe('a thing that appears through a car at rest', () => {
 
 sweepGroup('a gate shut into every build', () => {
   it('eases it out on its own side', () => {
+    let tried = 0;
     for (const { blueprint, model } of parkedCars(registry)) {
       if (model.wheels.length < 3) {
         continue;
@@ -497,11 +479,15 @@ sweepGroup('a gate shut into every build', () => {
       const driven = scene.drive(pose);
       const rest = driven.run(seconds(2), { brake: 1 }).pose;
       shut();
-      const { peak, last } = easing(driven, rest, seconds(4));
-      expect.soft(peak, blueprint).toBeLessThanOrEqual(0.5);
+      const first = easing(driven, rest, 1);
+      expect.soft(obstaclesOf(driven).filter(({ wall }) => wall !== null).length, blueprint).toBe(1);
+      const { peak, last } = easing(driven, first.last, seconds(4));
+      expect.soft(Math.max(first.peak, peak), blueprint).toBeLessThanOrEqual(0.5);
       expect.soft(beyond(driven, last), blueprint).toBeLessThan(0);
       driven.port.release();
+      tried += 1;
     }
+    expect(tried).toBeGreaterThan(0);
   });
 });
 
@@ -519,15 +505,15 @@ const trace = (driven: Driven, steps: number) =>
   });
 
 /** A car saved while being eased out of a thing that appeared through it. */
-const savedAgainst = (thing: Thing) => {
+const savedAgainst = (thing: Thing, source = flat()) => {
   const { scene, pose, shut } = through(thing);
-  const driven = scene.drive(pose);
+  const driven = scene.drive(pose, source);
   driven.run(seconds(1));
   shut();
   driven.run(seconds(0.2));
   const saved = saveOf(driven);
   const restore = () => {
-    const restored = driveCar(scene.car, flat(), {
+    const restored = driveCar(scene.car, source, {
       registry,
       pose,
       obstacles: scene.obstacles,
@@ -570,44 +556,126 @@ describe('a drive saved against an obstacle', () => {
     again.port.release();
   });
 
-  type Damage = (port: RapierPortState) => RapierPortState;
-  // With no wall, so that the colliders named alone decide.
-  const obstacleNames = (port: RapierPortState, colliders: number[]): RapierPortState => ({
+  it.each<Thing>(['gate', 'parked car'])(
+    'goes on as the one never saved, into a %s that appears after the load',
+    (thing) => {
+      const { scene, pose, shut } = through(thing);
+      const driven = scene.drive(pose);
+      driven.run(seconds(1), { brake: 1 });
+      const saved = saveOf(driven);
+      shut();
+      const expected = trace(driven, seconds(3));
+      driven.port.release();
+      const restored = driveCar(scene.car, flat(), {
+        registry,
+        pose,
+        obstacles: scene.obstacles,
+        from: saved.powertrain,
+      });
+      restored.port.restore(saved.port);
+      expect(trace(restored, seconds(3))).toEqual(expected);
+      restored.port.release();
+    },
+  );
+
+  /** The save with its one obstacle changed, keeping its wall and every collider the wall stands for. */
+  type Damage = (port: RapierPortState, spare: number) => RapierPortState;
+  const changed = (port: RapierPortState, change: Partial<SavedObstacle>): RapierPortState => ({
     ...port,
-    obstacles: [{ ...port.obstacles[0]!, colliders, wall: null }],
+    obstacles: [{ ...port.obstacles[0]!, ...change }],
   });
+  /** `port`'s obstacle naming `handle` in place of `spare`, a collider the wall does not stand for. */
+  const naming = (port: RapierPortState, spare: number, handle: number): RapierPortState =>
+    changed(port, { colliders: port.obstacles[0]!.colliders.map((own) => (own === spare ? handle : own)) });
+
+  /** A save against a thing of which the wall stands for some colliders and not others, and one of each. */
+  const savedAgainstPart = (source = flat()) => {
+    const made = savedAgainst('parked car', source);
+    const world = made.driven.port.world()!;
+    const meets = (handle: number): boolean => {
+      const groups = world.getCollider(handle).collisionGroups();
+      return meetingAnything(groups) === groups;
+    };
+    const { colliders } = made.saved.port.obstacles[0]!;
+    const spare = colliders.find(meets)!;
+    const hidden = colliders.find((handle) => !meets(handle))!;
+    made.driven.port.release();
+    return { ...made, spare, hidden };
+  };
+
+  const refused = (damage: Damage, source = flat()): (() => void) => {
+    const { scene, saved, spare, hidden } = savedAgainstPart(source);
+    expect([spare, hidden]).not.toContain(undefined);
+    const restored = driveCar(scene.car, source, { registry, obstacles: scene.obstacles });
+    return () => {
+      try {
+        restored.port.restore(damage(saved.port, spare));
+      } finally {
+        restored.port.release();
+      }
+    };
+  };
 
   it.each<[string, Damage]>([
-    ['an obstacle that is not in the solver state', (port) => obstacleNames(port, [1_000_000 * Number.MIN_VALUE])],
     [
-      'a collider twice',
-      (port) => obstacleNames(port, [port.obstacles[0]!.colliders[0]!, port.obstacles[0]!.colliders[0]!]),
+      'an obstacle that is not in the solver state',
+      (port, spare) => naming(port, spare, 1_000_000 * Number.MIN_VALUE),
     ],
+    ['a collider twice', (port, spare) => naming(port, spare, port.obstacles[0]!.colliders.find((c) => c !== spare)!)],
     [
       'one of the car’s colliders for an obstacle’s, and that one for the car’s',
-      (port) => ({
-        ...obstacleNames(port, [port.colliders[0]!]),
-        colliders: [port.obstacles[0]!.colliders[0]!, ...port.colliders.slice(1)],
+      (port, spare) => ({
+        ...naming(port, spare, port.colliders[0]!),
+        colliders: [spare, ...port.colliders.slice(1)],
       }),
     ],
-    ['the ground’s collider for an obstacle’s', (port) => obstacleNames(port, [port.terrain.voxels])],
+    ['the ground’s collider for an obstacle’s', (port, spare) => naming(port, spare, port.terrain.voxels)],
     [
       'the ground’s collider and an obstacle’s, each for the other',
-      (port) => ({
-        ...obstacleNames(port, [port.terrain.voxels]),
-        terrain: { ...port.terrain, voxels: port.obstacles[0]!.colliders[0]! },
+      (port, spare) => ({
+        ...naming(port, spare, port.terrain.voxels),
+        terrain: { ...port.terrain, voxels: spare },
       }),
     ],
     [
       'a handle that differs from a collider’s only in its high bits',
-      (port) => obstacleNames(port, [port.obstacles[0]!.colliders[0]! + 2 ** 32 * Number.MIN_VALUE]),
+      (port, spare) => naming(port, spare, spare + 2 ** 32 * Number.MIN_VALUE),
     ],
+    [
+      'one obstacle twice',
+      (port) => ({ ...port, obstacles: [port.obstacles[0]!, { ...port.obstacles[0]!, colliders: [], wall: null }] }),
+    ],
+    ['a wall for no collider', (port, spare) => changed(port, { colliders: [spare] })],
+    ['a hidden collider and no wall', (port) => changed(port, { wall: null })],
   ])('is refused when it names %s', (_, damage) => {
-    const { scene, driven, saved } = savedAgainst('gate');
-    driven.port.release();
-    const restored = driveCar(scene.car, flat(), { registry, obstacles: scene.obstacles });
-    expect(() => restored.port.restore(damage(saved.port))).toThrow('does not hold what the save names');
-    restored.port.release();
+    expect(refused(damage)).toThrow('does not hold what the save names');
+  });
+
+  it('is refused when it names a slope’s ground for the voxels’ and the voxels’ for the slope’s', () => {
+    // A step up off to one side gives the ground a slope.
+    const stepped = sourceOf((_, z) => (z > 16 ? GROUND_BLOCK + 1 : GROUND_BLOCK));
+    const damage: Damage = (port) => {
+      const [piece, ...others] = port.terrain.pieces.filter(({ colliders }) => colliders.length > 0);
+      const slope = piece!.colliders[0]!;
+      return {
+        ...port,
+        terrain: {
+          ...port.terrain,
+          voxels: slope,
+          pieces: port.terrain.pieces.map((each) =>
+            each === piece ? { ...each, colliders: [port.terrain.voxels] } : each,
+          ),
+        },
+      };
+    };
+    expect(refused(damage, stepped)).toThrow('does not hold what the save names');
+  });
+
+  it.each<[string, object]>([
+    ['no collider list', { colliders: 1 }],
+    ['a wall that is no handle', { wall: 'wall' }],
+  ])('is refused when an obstacle has %s', (_, entry) => {
+    expect(refused((port) => changed(port, entry))).toThrow('does not hold the solver state');
   });
 });
 

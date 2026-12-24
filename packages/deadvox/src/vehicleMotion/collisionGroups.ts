@@ -18,6 +18,8 @@ const groups = (memberships: number, meets: number): number => memberships * 0x1
 export const membershipsOf = (interaction: number): number => Math.floor(interaction / 0x1_00_00);
 /** `interaction` groups that meet nothing, in the groups they were in. */
 export const meetingNothing = (interaction: number): number => groups(membershipsOf(interaction), 0);
+/** Whether `interaction` groups meet nothing. */
+export const meetsNothing = (interaction: number): boolean => interaction === meetingNothing(interaction);
 /** `interaction` groups that meet anything, in the groups they were in. */
 export const meetingAnything = (interaction: number): number => groups(membershipsOf(interaction), ALL);
 

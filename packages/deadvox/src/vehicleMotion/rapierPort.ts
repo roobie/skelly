@@ -26,6 +26,7 @@ import {
   BUILD_GROUPS,
   CAR_GROUPS,
   FIXTURE_GROUPS,
+  meetsNothing,
   membershipsOf,
   TERRAIN_GROUPS,
   WALL_GROUPS,
@@ -182,10 +183,10 @@ export interface RapierPort extends VehicleMotionPort {
 }
 
 /**
- * Whether `world` holds what `saved` names, each collider named once, by its own handle, and doing the work it is named
- * for.
+ * Whether `world` holds what `saved` names, each obstacle and collider named once, a collider by its own handle and
+ * doing the work it is named for, and a wall named where, and only where, colliders meet nothing for it.
  */
-const holdsNamed = (world: MotionWorld, saved: RapierPortState): boolean => {
+const holdsNamed = (api: Pick<RapierApi, 'ShapeType'>, world: MotionWorld, saved: RapierPortState): boolean => {
   const { obstacles } = saved;
   const roles: (readonly [readonly number[], readonly number[]])[] = [
     [saved.colliders, [CAR_GROUPS]],
@@ -207,7 +208,15 @@ const holdsNamed = (world: MotionWorld, saved: RapierPortState): boolean => {
   return (
     body?.handle === saved.body &&
     new Set(named).size === named.length &&
+    new Set(obstacles.map(({ key }) => key)).size === obstacles.length &&
     roles.every(([handles, work]) => handles.every((handle) => does(handle, work))) &&
+    obstacles.every(
+      ({ colliders, wall }) =>
+        (wall !== null) ===
+        colliders.some((handle) => meetsNothing(world.getCollider(handle).collisionGroups())),
+    ) &&
+    // The ground's voxels are edited as such, which no piece's collider takes.
+    world.getCollider(saved.terrain.voxels).shapeType() === api.ShapeType.Voxels &&
     body.numColliders() === car.size &&
     Array.from({ length: car.size }, (_, index) => body.collider(index).handle).every((handle) => car.has(handle))
   );
@@ -375,7 +384,7 @@ export const createRapierPort = ({
     try {
       if (world.gravity.x !== 0 || world.gravity.y !== -gravity || world.gravity.z !== 0) {
         refusal = 'A moving vehicle was saved under another gravity';
-      } else if (holdsNamed(world, saved)) {
+      } else if (holdsNamed(api, world, saved)) {
         refusal = undefined;
       }
     } finally {
@@ -399,7 +408,11 @@ export const createRapierPort = ({
         saved.terrain &&
         saved.contact &&
         Array.isArray(saved.colliders) &&
-        Array.isArray(saved.obstacles)
+        Array.isArray(saved.obstacles) &&
+        saved.obstacles.every(
+          (obstacle) =>
+            Array.isArray(obstacle?.colliders) && (obstacle.wall === null || typeof obstacle.wall === 'number'),
+        )
       )
     ) {
       throw new Error('A save of a moving vehicle does not hold the solver state');

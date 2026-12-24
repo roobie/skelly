@@ -7,7 +7,14 @@ import { sinCosOf } from '@skelly/engine/math';
 import { compareCodeUnits } from '@skelly/engine/packs';
 import type { ObstacleReach, ObstacleShape, ObstacleSource, VehicleObstacle } from '@skelly/engine/vehicles';
 import type { RapierApi } from '../core/rapier.ts';
-import { BUILD_GROUPS, FIXTURE_GROUPS, meetingAnything, meetingNothing, WALL_GROUPS } from './collisionGroups.ts';
+import {
+  BUILD_GROUPS,
+  FIXTURE_GROUPS,
+  meetingAnything,
+  meetingNothing,
+  meetsNothing,
+  WALL_GROUPS,
+} from './collisionGroups.ts';
 import type { MotionWorld } from './contactModel.ts';
 
 type MotionCollider = ReturnType<MotionWorld['createCollider']>;
@@ -17,7 +24,7 @@ export interface SavedObstacle {
   readonly key: string;
   readonly signature: string;
   readonly colliders: readonly number[];
-  /** The wall standing for the thing while the car cuts it, when its `colliders` meet nothing. */
+  /** The wall standing for those of its `colliders` that meet nothing, while the car cuts any of them. */
   readonly wall: number | null;
 }
 
@@ -84,7 +91,8 @@ const cornersOf = (shape: ObstacleShape): readonly Point[] => {
 
 const carCorners = ({ car }: MovingCar): Point[] =>
   car.flatMap((collider) => {
-    const { vertices } = collider.shape as unknown as { readonly vertices: ArrayLike<number> };
+    // The solver's own, which a restored world holds too: a collider's `shape` keeps the points it was made from.
+    const vertices = collider.vertices();
     const position = collider.translation();
     const rotation = collider.rotation();
     return Array.from({ length: vertices.length / 3 }, (_, at) =>
@@ -143,29 +151,30 @@ const midOf = (values: readonly number[]): number => {
 const meet = ([a, b]: Range, [c, d]: Range): boolean => a < d && c < b;
 
 /**
- * How far along `way` the face of a wall for `shapes` lies, and how deep behind it the car lies. The face is set by the
- * shapes that stand in the car's way out, level with it and in line with it, so that no part of the thing beside or above
- * the car pushes it further.
+ * Which of `shapes` stand in the car's way out along `way`, level with it and in line with it, how far along `way` the
+ * face of a wall for them lies, and how deep behind it the car lies.
  */
 const faceAlong = (
   shapes: readonly (readonly Point[])[],
   car: readonly Point[],
   way: Point,
-): { readonly face: number; readonly depth: number } => {
+): { readonly inWay: readonly number[]; readonly face: number; readonly depth: number } => {
   const [wx, , wz] = way;
   const across: Point = [-wz, 0, wx];
   const carAcross = rangeOf(car.map((corner) => along(corner, across)));
   const carUp = rangeOf(car.map(([, y]) => y));
   let face = Number.NEGATIVE_INFINITY;
-  for (const corners of shapes) {
+  const inWay: number[] = [];
+  for (const [index, corners] of shapes.entries()) {
     if (
       meet(rangeOf(corners.map((corner) => along(corner, across))), carAcross) &&
       meet(rangeOf(corners.map(([, y]) => y)), carUp)
     ) {
       face = Math.max(face, ...corners.map((corner) => along(corner, way)));
+      inWay.push(index);
     }
   }
-  return { face, depth: face - Math.min(...car.map((corner) => along(corner, way))) };
+  return { inWay, face, depth: face - Math.min(...car.map((corner) => along(corner, way))) };
 };
 
 export class ObstacleColliders {
@@ -276,13 +285,15 @@ export class ObstacleColliders {
     });
   }
 
-  /** Takes a wall down once the car cuts nothing of its thing, and lets the thing's colliders meet things again. */
+  /** Takes a wall down once the car cuts nothing it stands for, and lets those colliders meet things again. */
   private takeDown(obstacle: SavedObstacle, { car }: MovingCar): void {
-    const colliders = obstacle.colliders.map((handle) => this.world.getCollider(handle));
-    if (colliders.some((collider) => cuts(car, collider))) {
+    const hidden = obstacle.colliders
+      .map((handle) => this.world.getCollider(handle))
+      .filter((collider) => meetsNothing(collider.collisionGroups()));
+    if (hidden.some((collider) => cuts(car, collider))) {
       return;
     }
-    for (const collider of colliders) {
+    for (const collider of hidden) {
       collider.setCollisionGroups(meetingAnything(collider.collisionGroups()));
     }
     this.world.removeCollider(this.world.getCollider(obstacle.wall!), false);
@@ -291,8 +302,8 @@ export class ObstacleColliders {
 
   /**
    * The solver pushes a shape out of a solid by the shortest way, which out of a thin or narrow one is often through it
-   * or past its end. So while the car cuts a thing that appeared through it, a wall stands for the whole thing: a part
-   * the car had not yet cut would push it its own way as it left.
+   * or past its end. So while the car cuts a thing that appeared through it, a wall stands for what of the thing is in
+   * the car's way out: a part there that the car had not yet cut would push it its own way as it left.
    */
   private add(obstacle: VehicleObstacle, car: MovingCar): void {
     const { key, signature, build, shapes } = obstacle;
@@ -301,21 +312,30 @@ export class ObstacleColliders {
       this.world.createCollider(desc.setCollisionGroups(build ? BUILD_GROUPS : FIXTURE_GROUPS)),
     );
     const first = colliders.findIndex((collider) => cuts(car.car, collider));
-    const wall = first < 0 ? null : this.wallFor(worldCorners(shapes, descs), descs[first]!.rotation, car);
-    if (wall !== null) {
-      for (const collider of colliders) {
-        collider.setCollisionGroups(meetingNothing(collider.collisionGroups()));
-      }
+    const stood = first < 0 ? undefined : this.wallFor(worldCorners(shapes, descs), descs[first]!.rotation, car);
+    for (const index of stood?.inWay ?? []) {
+      const collider = colliders[index]!;
+      collider.setCollisionGroups(meetingNothing(collider.collisionGroups()));
     }
-    this.held.set(key, { key, signature, colliders: colliders.map(({ handle }) => handle), wall });
+    this.held.set(key, {
+      key,
+      signature,
+      colliders: colliders.map(({ handle }) => handle),
+      wall: stood?.wall ?? null,
+    });
   }
 
   /**
    * A wall for the thing whose shapes have these corners: of the level ways along the car's own axes and those of the
    * shape it cuts, turned as `cut`, it faces the one on the car's side of the thing that the car lies least deep behind,
-   * or of them all when none is on its side. It reaches past the whole thing, so nothing gets round it.
+   * or of them all when none is on its side. It reaches past the whole thing, so nothing gets round it. Returns it with
+   * the shapes it stands for, which are those in the car's way out along the way it faces.
    */
-  private wallFor(shapes: readonly (readonly Point[])[], cut: Quaternion, car: MovingCar): number {
+  private wallFor(
+    shapes: readonly (readonly Point[])[],
+    cut: Quaternion,
+    car: MovingCar,
+  ): { readonly wall: number; readonly inWay: readonly number[] } {
     const theirs = shapes.flat();
     const mx = midOf(theirs.map(([x]) => x));
     const mz = midOf(theirs.map(([, , z]) => z));
@@ -326,7 +346,7 @@ export class ObstacleColliders {
       near: out[0] * (car.from.x - mx) + out[2] * (car.from.z - mz) > 0,
     }));
     const onItsSide = candidates.filter(({ near }) => near);
-    const { way, face } = (onItsSide.length > 0 ? onItsSide : candidates).reduce((best, each) =>
+    const { way, face, inWay } = (onItsSide.length > 0 ? onItsSide : candidates).reduce((best, each) =>
       each.depth < best.depth ? each : best,
     );
     const [wx, , wz] = way;
@@ -338,11 +358,12 @@ export class ObstacleColliders {
     const side = (left + right) / 2;
     // A turn about the up axis that takes x to the way out, by half angles.
     const turn = { x: 0, y: (wz > 0 ? -1 : 1) * Math.sqrt((1 - wx) / 2), z: 0, w: Math.sqrt((1 + wx) / 2) };
-    return this.world.createCollider(
+    const { handle } = this.world.createCollider(
       this.api.ColliderDesc.cuboid(span / 2, (high - low) / 2 + span, (right - left) / 2 + span)
         .setTranslation(wx * middle + across[0] * side, (low + high) / 2, wz * middle + across[2] * side)
         .setRotation(turn)
         .setCollisionGroups(WALL_GROUPS),
-    ).handle;
+    );
+    return { wall: handle, inWay };
   }
 }

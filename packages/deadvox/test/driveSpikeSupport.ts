@@ -11,7 +11,7 @@ import {
   type VehicleInstance,
 } from '@skelly/engine/vehicles';
 import { MESH_REACH } from '@skelly/engine/world';
-import { ColliderDesc, Cylinder, Ray, RigidBodyDesc, TriMeshFlags, World } from '../src/core/rapier.ts';
+import { ColliderDesc, Cylinder, Ray, RigidBodyDesc, ShapeType, TriMeshFlags, World } from '../src/core/rapier.ts';
 import type { SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 import { type TerrainSpec, windowRange, windowTiles } from '../src/vehicleMotion/terrainColliders.ts';
@@ -27,7 +27,7 @@ import { driveSpikeSources } from './baseContentFiles.ts';
 import { createRuntime, registry, scale } from './snapshotTestSupport.ts';
 
 // biome-ignore-start lint/style/useNamingConvention: the seam's bindings are handed to the spike world under their own names.
-export const api = { World, RigidBodyDesc, ColliderDesc, TriMeshFlags, Ray, Cylinder };
+export const api = { World, RigidBodyDesc, ColliderDesc, ShapeType, TriMeshFlags, Ray, Cylinder };
 // biome-ignore-end lint/style/useNamingConvention: see above.
 
 export const GROUND_BLOCK = 10;

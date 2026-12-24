@@ -491,26 +491,30 @@ it draws it between the last two physics steps, so the frame rate shows in the p
   be caught inside one. Obstacles are derived from the world and take in every change before the next step, so the moving
   car itself never changes while the world around it may (`packages/engine/src/core/vehicleObstacles.ts`,
   `VehicleObstacles`).
-- **A piece is as solid to a car as to a body on foot.** A shut door fills its cells rather than the thin panel drawn,
-  and an open one is its leaf. A build at rest has the shapes the moving car has, one envelope a part, at its resting
-  pose.
+- **A car meets an open leaf that a body on foot walks past.** A shut door fills its cells rather than the thin panel
+  drawn, to a car as on foot. An open one is a passage on foot, its swung leaf no obstacle, so that opening a door only
+  ever clears the way for a body. A car gets the leaf: it is a slab that stands out of the doorway, and a car driven
+  through it would show it as not there. A build at rest has the shapes the moving car has, one envelope a part, at its
+  resting pose.
 - **A plain wall stands for what appears through the car.** The solver pushes a shape out of a solid by the shortest
-  way, which out of a thin or narrow one is often through its far side or past an end, and throws the car. So the whole
-  thing stops meeting anything, not only what the car cuts, since a part met on the way out would push its own way, and
-  one deep, wide cuboid stands for it, which a car can leave only by its face. The face is chosen among the sides of the
-  thing and of the car, since those are what can part two boxes: a corner poking into the car's side is pushed out
-  through that side. It lies at the reach of what stands in the car's way out, so that a door frame ahead of the car does
-  not set how far a leaf in its side pushes it. A wall, not the thing's own hulls drawn out, because a box costs the
-  solver almost nothing to meet. It stands only while the car cuts the thing, and then the thing is solid again at its
-  own shape, so no unseen wall is left to drive into. The wheels do not stand on it
+  way, which out of a thin or narrow one is often through its far side or past an end, and throws the car. So while the
+  car cuts a thing, what of it stands in the car's way out stops meeting anything, not only what the car cuts, since a
+  part met on the way out would push its own way, and one deep, wide cuboid stands for it, which a car can leave only by
+  its face. The rest of the thing stays solid: a car moving along the wall can reach it, and would drive into it if it
+  were hidden. The face is chosen among the sides of the thing and of the car, since those are what can part two boxes: a
+  corner poking into the car's side is pushed out through that side. It lies at the reach of what the wall stands for, so
+  that a door frame ahead of the car does not set how far a leaf in its side pushes it. A wall, not the thing's own hulls
+  drawn out, because a box costs the solver almost nothing to meet. It stands only while the car cuts what it stands for,
+  and then that is solid again at its own shape, so no unseen wall is left to drive into. The wheels do not stand on it
   (`packages/deadvox/src/vehicleMotion/obstacleColliders.ts`, `ObstacleColliders`).
 - **Wheels stand on ground and builds, not on fixtures.** The suspension casts see builds at rest but pass through
   furniture, doors and windows, so a car is stopped by a barricade rather than lifted onto it
   (`packages/deadvox/src/vehicleMotion/collisionGroups.ts`).
 - **Only a window round the car holds colliders**, so their number does not grow with the distance driven. A save keeps
   each obstacle's colliders in the solver's state and names them in the order of their keys, so a drive restored while it
-  touches something goes on as the one never saved. A save that names a collider twice, or for work other than its own,
-  or gives the car's body other colliders than it has, is refused, since it would go wrong only later.
+  touches something goes on as the one never saved. A save that names an obstacle or a collider twice, a collider for
+  work other than its own, or a wall where nothing is hidden or none where something is, or that gives the car's body
+  other colliders than it has, is refused, since it would go wrong only later.
 - **Parked builds are held closer than the ground and furniture.** The solver's state holds every hull whole, and a build
   at rest has one a part, so parked builds dominate the save of a car among them. They are wanted only round the terrain
   tile holding the car, as far past it as the car reaches from its body's origin and then one step at the solver's speed
