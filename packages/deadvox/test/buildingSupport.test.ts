@@ -240,6 +240,7 @@ const ADMISSION_CANDIDATES = [
   'concrete_wall_corner',
   'concrete_wall_doorway',
   'military_vehicle_park',
+  'military_guard_tower',
   'campus_specimen_pens',
   'campus_holding_pen',
   'farm_fence_pen',
