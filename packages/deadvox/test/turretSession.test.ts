@@ -32,7 +32,7 @@ const placements = [...devices, wired];
 const running = content.furniture.get(generator.entitySpec!.type)!;
 const nearlyDry = {
   ...content,
-  furniture: new Map(content.furniture).set(running.id, { ...running, power: { ...running.power!, fuelLitres: 0.05 } }),
+  furniture: new Map(content.furniture).set(running.id, { ...running, power: { ...running.power!, fuelLitres: 0.005 } }),
 };
 
 /** The cable cases' plant with a turret facing north at a zombie four cells off. */
@@ -76,7 +76,8 @@ const yard = (
   };
   /** Switches a placed device off; returns the refusal, if any. */
   const off = (placed: Parameters<typeof piece>[0]) => session.powerControl(piece(placed).uid, false);
-  return { ...made, turret, shots, noises, health, run, lock, off };
+  const standing = () => session.actorStore.get(zombie)?.incapacitated === false;
+  return { ...made, turret, shots, noises, health, standing, run, lock, off };
 };
 
 describe('a turret in play', () => {
@@ -106,12 +107,14 @@ describe('a turret in play', () => {
   });
 
   it('stops firing once the generator has run dry', () => {
-    const { run, shots } = yard(undefined, { from: nearlyDry });
-    run(20);
+    const { run, shots, standing } = yard(undefined, { from: nearlyDry });
+    run(5);
     const beforeDry = shots.length;
     expect(beforeDry).toBeGreaterThan(0);
-    run(5);
+    run(4);
     expect(shots.length).toBe(beforeDry);
+    // Otherwise the shooting would have stopped for want of a target.
+    expect(standing()).toBe(true);
   });
 
   it.each([
