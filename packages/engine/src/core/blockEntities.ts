@@ -1970,8 +1970,8 @@ export class BlockEntities {
   }
 
   /**
-   * Close an open door only when no body, piece or vehicle is where it shuts. `vehicleIn` answers for the cells the
-   * shut door stops things with, which are what a vehicle meets as its obstacle.
+   * Close an open door only when no body, piece or vehicle is where it shuts. `vehicleIn` answers for each box of
+   * cells the shut door stops things with.
    */
   closeDoor(
     entity: BlockEntity,
