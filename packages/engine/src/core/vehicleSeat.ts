@@ -49,6 +49,24 @@ const seatsIn = (placed: readonly PlacedFitting[]): readonly PlacedFitting[] =>
   placed.filter(({ capabilities }) => capabilities.includes('seat'));
 
 /**
+ * The seat each fitting of a build stands for when aimed at: a seat for itself, and a backrest, which is a fitting that
+ * rests only on one seat, for that seat. Other fittings have no entry.
+ */
+export const seatsByFitting = (registry: Registry, vehicle: VehicleInstance): ReadonlyMap<string, string> => {
+  const placed = placedFittings(registry, vehicle);
+  const seats = new Set(seatsIn(placed).map(({ id }) => id));
+  return new Map(
+    placed.flatMap(({ id, supportedBy }): [string, string][] => {
+      if (seats.has(id)) {
+        return [[id, id]];
+      }
+      const [under, ...others] = supportedBy;
+      return under !== undefined && others.length === 0 && seats.has(under) ? [[id, under]] : [];
+    }),
+  );
+};
+
+/**
  * The driver's seat: the seat nearest a steering control, as the steering wheel makes a seat the driver's. A build with
  * none seats its driver in the frontmost seat; one with no seat has no driver's seat.
  */

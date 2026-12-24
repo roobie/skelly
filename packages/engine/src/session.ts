@@ -1,4 +1,5 @@
 export { VIEW_RADIUS_BOUNDS_M } from './core/schema/graphics.ts';
+export type { SeatAim } from './core/seatAim.ts';
 export { PHYSICS_RATE } from './core/time.ts';
 export { CABLE_PLUG, CABLE_UNPLUG, REMOTE_PAIR } from './game/cableJobs.ts';
 export { createCommandRouter } from './game/commandRouter.ts';
@@ -23,7 +24,7 @@ export type { DebugNoclipStep } from './game/debugNoclipStep.ts';
 export { observeRealFrame, type RealFrameObserver } from './game/frameDriver.ts';
 export type { DoorOutcome, LeaveOutcome, SitOutcome } from './game/playerSeat.ts';
 export { fillerEndOf } from './game/pourJobs.ts';
-export { type SeatAdmission, type SeatRefusal, seatRefusalText } from './game/seatAdmission.ts';
+export type { SeatAdmission } from './game/seatAdmission.ts';
 export {
   type ActorTickPhase,
   createSession,

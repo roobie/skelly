@@ -113,6 +113,8 @@ export interface ReplayControlSample {
   readonly headPitch?: number;
   readonly freeLooking?: boolean;
   readonly drive?: DriveKeys;
+  /** Set on a press played after the recording's last tick. */
+  readonly afterLastTick?: true;
 }
 
 export interface ReplayAction {
@@ -670,6 +672,18 @@ export class InputReplayRecorder {
         ? {}
         : { payload: JSON.parse(this.actionPayloads[index]!) as ReplayActionPayload }),
     }));
+    // A snapshot taken now holds these, so the window that ends here does too.
+    for (const { action, phase, context, inSnapshot, payload } of this.pending) {
+      if (inSnapshot) {
+        actions.push({
+          tick: this.frameCount,
+          action,
+          phase,
+          context,
+          ...(payload === undefined ? {} : { payload: JSON.parse(payload) as ReplayActionPayload }),
+        });
+      }
+    }
     return {
       frames,
       actions,

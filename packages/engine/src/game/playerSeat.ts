@@ -4,11 +4,12 @@ import type { Vec3 } from '../core/coords.ts';
 import { hullOf, type Point2, reachesInto } from '../core/passageClearance.ts';
 import { type Body, bodyOverlapsTerrain, bodyOverlapsVehicles, vehicleBears } from '../core/physics.ts';
 import { type RayAt, raycast, type SolidAt } from '../core/raycast.ts';
+import { pickSeat, type SeatAim } from '../core/seatAim.ts';
 import { underRemoval, type VehicleInstances } from '../core/vehicleInstances.ts';
 import { applyPose } from '../core/vehiclePose.ts';
 import { buildFramePose, livePartBoxes } from '../core/vehicleProjection.ts';
 import { openingBlocked, openingStanding, type SeatRoute, seatRoute } from '../core/vehicleRoute.ts';
-import { driverSeatOf, type SeatPlace, seatPlaceOf, type VehicleSeat } from '../core/vehicleSeat.ts';
+import { driverSeatOf, type SeatPlace, seatPlaceOf, seatsByFitting, type VehicleSeat } from '../core/vehicleSeat.ts';
 import type { VehicleSolids } from '../core/vehicleSolids.ts';
 import type { EntryRefusal, RouteRefusal } from './seatAdmission.ts';
 
@@ -130,6 +131,22 @@ function* stepsOut(
   }
 }
 
+/** Answers to `work` by key, each worked out again only once `revision` has moved. */
+const keptUntil = (revision: () => number) => {
+  const answers = new Map<string, unknown>();
+  let at = -1;
+  return <T>(key: string, work: () => T): T => {
+    if (revision() !== at) {
+      answers.clear();
+      at = revision();
+    }
+    if (!answers.has(key)) {
+      answers.set(key, work());
+    }
+    return answers.get(key) as T;
+  };
+};
+
 /**
  * Which seat the player occupies, and the body's place while it sits there. The seat holds the body inside its build,
  * so the body follows the build wherever it is carried and stands among no other bodies; its feet hang as far below the
@@ -142,11 +159,12 @@ export class PlayerSeat {
   /** The seat's place in the vehicle frame, read again whenever the build may have changed. */
   private place: { readonly at: SeatPlace; readonly revision: number } | undefined;
   /**
-   * What has been worked out of the builds as they stand at `revision`. The hint and the offer of a seat ask every
-   * frame, and each answer costs a projection of a whole build.
+   * What has been worked out of the builds: `keep` where they stand, `keepBuilt` in a build's own frame, which a car
+   * under way, carried at every step, does not change. The hint and the offer of a seat ask every frame, and each
+   * answer costs a projection of a whole build.
    */
-  private readonly kept = new Map<string, unknown>();
-  private keptRevision = -1;
+  private readonly keep = keptUntil(() => this.options.vehicles.revision);
+  private readonly keepBuilt = keptUntil(() => this.options.vehicles.builtRevision);
 
   constructor(options: PlayerSeatOptions, restored: VehicleSeat | null = null) {
     this.options = options;
@@ -166,23 +184,41 @@ export class PlayerSeat {
   /** Build `vehicleId`'s driver's seat as it stands; undefined for a build with none, and for an unknown one. */
   driverSeat(vehicleId: number): SeatPlace | undefined {
     const { registry, vehicles } = this.options;
-    return this.keep(`driver:${vehicleId}`, () => {
+    return this.keepBuilt(`driver:${vehicleId}`, () => {
       const vehicle = vehicles.get(vehicleId);
       return vehicle && driverSeatOf(registry, vehicle);
     });
   }
 
-  /** `work`'s answer, worked out again only once a build has changed. */
-  private keep<T>(key: string, work: () => T): T {
-    const { revision } = this.options.vehicles;
-    if (this.keptRevision !== revision) {
-      this.kept.clear();
-      this.keptRevision = revision;
+  /** The seat each seat fitting and backrest of build `vehicleId` stands for; empty for an unknown build. */
+  seatsByFitting(vehicleId: number): ReadonlyMap<string, string> {
+    const { registry, vehicles } = this.options;
+    return this.keepBuilt(`seats:${vehicleId}`, () => {
+      const vehicle = vehicles.get(vehicleId);
+      return vehicle ? seatsByFitting(registry, vehicle) : new Map<string, string>();
+    });
+  }
+
+  /** The other seat of the build that a look from the occupied one meets first within `reachMetres`. */
+  aimedSeat(aim: SeatAim, reachMetres: number): (VehicleSeat & { readonly distanceMetres: number }) | undefined {
+    const { seat } = this;
+    const { registry, vehicles, swingClocks } = this.options;
+    const vehicle = seat && vehicles.get(seat.vehicleId);
+    if (!(seat && vehicle)) {
+      return undefined;
     }
-    if (!this.kept.has(key)) {
-      this.kept.set(key, work());
-    }
-    return this.kept.get(key) as T;
+    const { vehicleId } = seat;
+    const clocks = swingClocks(vehicleId);
+    // A swinging part moves without the build changing, so only a build at rest keeps its boxes.
+    const read = () => livePartBoxes(registry, vehicle, clocks);
+    const picked = pickSeat({
+      ...aim,
+      parts: clocks.size === 0 ? this.keepBuilt(`boxes:${vehicleId}`, read) : read(),
+      seats: this.seatsByFitting(vehicleId),
+      occupied: seat.fittingId,
+      reachMetres,
+    });
+    return picked && { vehicleId, ...picked };
   }
 
   /** Seats the player in build `vehicleId`'s driver's seat and places `body` there, as the debug take does: no door. */
@@ -356,7 +392,7 @@ export class PlayerSeat {
 
   private seatAt(seat: VehicleSeat, at: SeatPlace, body: Body): SitOutcome {
     this.seat = seat;
-    this.place = { at, revision: this.options.vehicles.revision };
+    this.place = { at, revision: this.options.vehicles.builtRevision };
     this.follow(body);
     return 'seated';
   }
@@ -487,10 +523,10 @@ export class PlayerSeat {
 
   private placeOf(seat: VehicleSeat): SeatPlace | undefined {
     const { registry, vehicles } = this.options;
-    if (this.place?.revision !== vehicles.revision) {
+    if (this.place?.revision !== vehicles.builtRevision) {
       const vehicle = vehicles.get(seat.vehicleId);
       const at = vehicle && seatPlaceOf(registry, vehicle, seat.fittingId);
-      this.place = at && { at, revision: vehicles.revision };
+      this.place = at && { at, revision: vehicles.builtRevision };
     }
     return this.place?.at;
   }

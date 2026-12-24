@@ -10,6 +10,7 @@ import {
   InputReplayPlayer,
   InputReplayRecorder,
   joinInputReplayWindows,
+  PlayerControls,
   pendingInputReplay,
   type ReplayAction,
   type ReplayActionPayload,
@@ -26,6 +27,7 @@ import type { ActorSpawn, Site } from '@skelly/engine/internal/core/site.ts';
 import { SKILL_LEVEL_LEGENDARY } from '@skelly/engine/internal/core/skillLevels.ts';
 import { gameTimeOfDay } from '@skelly/engine/internal/core/time.ts';
 import type { CastResult } from '@skelly/engine/internal/game/castCommit.ts';
+import type { CommandRouterPorts } from '@skelly/engine/internal/game/commandRouter.ts';
 import { advanceLiveFrame } from '@skelly/engine/internal/game/frameDriver.ts';
 import {
   DEFAULT_REPLAY_START_STATE,
@@ -49,6 +51,7 @@ import { type Item, SLING_SLOT } from '@skelly/engine/inventory';
 import { encodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import {
   configFromUrl,
+  createCommandRouter,
   createSimulationStepper,
   type InputRecording,
   PHYSICS_RATE,
@@ -163,8 +166,17 @@ const applyCommand = (
     operateVehiclePart: runtime.session.operateVehiclePart,
     enterSeat: runtime.session.seat.enter,
     moveSeat: runtime.session.seat.move,
-    seatDoor: () => undefined,
-    leaveSeat: () => undefined,
+    seatDoor: () => {
+      const outcome = runtime.session.seat.door();
+      return typeof outcome === 'string' ? undefined : outcome.refusal;
+    },
+    leaveSeat: () => {
+      const outcome = runtime.session.seat.leave();
+      if (typeof outcome !== 'string') {
+        return outcome.refusal;
+      }
+      return outcome === 'left' ? undefined : outcome;
+    },
     craftTakeApartCell: () => undefined,
     cutCell: (cell) => runtime.session.cutCell(cell),
     search: (uid) => {
@@ -224,6 +236,86 @@ const applyCommand = (
     },
   });
 
+/**
+ * Records `payload` as the use key does: a press and a release through the command router, whose gesture, standing in
+ * for play's own, sends what the press resolved to. Returns what the router queued for this player tick.
+ */
+const pressUseKey = (
+  runtime: ReturnType<typeof createRuntime>,
+  recorder: InputReplayRecorder,
+  context: SessionCommand['context'],
+  payload: ReplayActionPayload,
+): (() => void)[] => {
+  const queued: (() => void)[] = [];
+  const closed = () => false;
+  const ignored = () => undefined;
+  const router = createCommandRouter({
+    registry,
+    controls: new PlayerControls({ playing: () => true, viewerInputAllowed: () => true, held: closed }),
+    session: () => runtime.session,
+    inventory: () => runtime.inventory,
+    sim: () => runtime.sim,
+    presentation: {
+      spectatorAllows: () => true,
+      locomotionPressed: ignored,
+      debugCommand: closed,
+      debugRelease: closed,
+      hintCommand: closed,
+      modal: { readingOpen: closed, mainMenuOpen: () => false, screenOpen: closed },
+      refusal: (reason: string) => {
+        throw new Error(`Source command ${payload.kind} refused: ${reason}`);
+      },
+    },
+    worldReady: () => true,
+    active: () => true,
+    scale,
+    replaying: closed,
+    replaySample: ignored,
+    recorder: () => recorder,
+    inputContext: () => context,
+    pendingPlayerTickActions: { enqueue: (apply: () => void) => queued.push(apply) },
+    liveGestures: {
+      interact: {
+        keyDown: ignored,
+        keyUp: () => {
+          router.dispatchScreenCommand(payload);
+        },
+      },
+    },
+  } as unknown as CommandRouterPorts);
+  router.dispatchInputCommand({ action: 'world.interact', phase: 'down', at: 0 });
+  router.dispatchInputCommand({ action: 'world.interact', phase: 'up', at: 0 });
+  return queued;
+};
+
+/** A command a recorded session sends at `tick`, by a press of the use key where `byKey`. */
+interface SessionCommand {
+  tick: number;
+  context: 'inventory' | 'play' | 'seated' | 'driving';
+  payload: ReplayActionPayload;
+  byKey?: boolean;
+}
+
+/** Records `command` as play sends it; returns what applies it in this player tick. */
+const sendCommand = (
+  runtime: ReturnType<typeof createRuntime>,
+  recorder: InputReplayRecorder,
+  { context, payload, byKey }: SessionCommand,
+): (() => void)[] => {
+  if (byKey) {
+    return pressUseKey(runtime, recorder, context, payload);
+  }
+  recorder.queueAction(payload.kind, 'down', context, { payload });
+  return [
+    () => {
+      const reason = applyCommand(runtime, payload);
+      if (reason) {
+        throw new Error(`Source command ${payload.kind} refused: ${reason}`);
+      }
+    },
+  ];
+};
+
 const applyColumnUpdates = (
   updates: readonly ReplayColumnUpdate[] | undefined,
   generatedColumns: Set<string>,
@@ -264,7 +356,7 @@ const recordActiveSession = (
     };
     initialColumns?: readonly ReplayGeneratedColumn[];
     initialColumnSite?: Site;
-    commands?: readonly { tick: number; context: 'inventory' | 'play'; payload: ReplayActionPayload }[];
+    commands?: readonly SessionCommand[];
     frameDts?: number[];
     recordedTicks?: number;
     forward?: number;
@@ -281,7 +373,6 @@ const recordActiveSession = (
     forward = 1,
     useDominant = () => undefined,
   } = options;
-  const pendingCommands: ReplayActionPayload[] = [];
   const generatedColumns = new Set(columns?.initial.map(([cx, cz]) => `${cx},${cz}`) ?? []);
   let source!: ReturnType<typeof createRuntime>;
   source = createRuntime(
@@ -297,11 +388,10 @@ const recordActiveSession = (
         : {}),
       useDominant: () => useDominant(source),
       sampleAtPlayerTick: (_tick, live, _time, compression) => {
+        const due: (() => void)[] = [];
         while (commands[nextCommand]?.tick === recorder.tickCount) {
-          const { context, payload } = commands[nextCommand]!;
+          due.push(...sendCommand(source, recorder, commands[nextCommand]!));
           nextCommand += 1;
-          recorder.queueAction(payload.kind, 'down', context, { payload });
-          pendingCommands.push(payload);
         }
         recorder.recordTick(live, compression);
         const updates = columns?.updatesAtTick(recorder.tickCount) ?? [];
@@ -315,11 +405,8 @@ const recordActiveSession = (
             source.session.onColumnUnload(cx, cz);
           }
         }
-        for (const payload of pendingCommands.splice(0)) {
-          const reason = applyCommand(source, payload);
-          if (reason) {
-            throw new Error(`Source command ${payload.kind} refused: ${reason}`);
-          }
+        for (const apply of due) {
+          apply();
         }
         return live;
       },
@@ -759,7 +846,7 @@ describe('input replay', () => {
     }
   });
 
-  it('replays getting into a passenger seat and moving to the wheel of a standing vehicle', async () => {
+  it('replays getting into a passenger seat, moving to the wheel and getting out of a standing vehicle', async () => {
     const origin: Vec3 = [
       fixtureActorColumn[0] * CHUNK + 9,
       (scale.maxCy - 1) * CHUNK + 1,
@@ -796,18 +883,37 @@ describe('input replay', () => {
     const recorder = new InputReplayRecorder(start, undefined, [], { contentLookup });
     const source = recordActiveSession(start, recorder, {
       forward: 0,
+      // Long enough after the last command, the door's swing included.
+      recordedTicks: 300,
+      frameDts: [1 / 60, 1 / 30],
       commands: [
-        { tick: 20, context: 'play', payload: { kind: 'vehicle.seat', vehicleId, fittingId: passenger } },
-        { tick: 40, context: 'play', payload: { kind: 'vehicle.move', vehicleId, from: passenger, to: driver } },
+        { tick: 20, context: 'play', byKey: true, payload: { kind: 'vehicle.seat', vehicleId, fittingId: passenger } },
+        {
+          tick: 40,
+          context: 'seated',
+          byKey: true,
+          payload: { kind: 'vehicle.move', vehicleId, from: passenger, to: driver },
+        },
+        { tick: 60, context: 'driving', byKey: true, payload: { kind: 'vehicle.seat-door' } },
+        { tick: 270, context: 'driving', byKey: true, payload: { kind: 'vehicle.leave' } },
       ],
     });
+    // Each press is recorded once, as what it resolved to: a raw edge of the key would replay a second time.
+    expect(
+      recorder
+        .copyInputs()
+        .actions.map(({ action }) => action)
+        .filter((action) => action !== 'movement.walk-toggle'),
+    ).toEqual(['vehicle.seat', 'vehicle.move', 'vehicle.seat-door', 'vehicle.leave']);
 
     const sourceEnd = capture(source);
     const bytes = await encodeInputReplay(start, recorder.copyInputs(), formatWorldOptions, sourceEnd);
     const decoded = await decodeInputReplay(bytes, { contentLookup });
     const replay = playSession(start, decoded.inputs, { endSimTimestamp: sourceEnd.character.simulation.time });
 
-    expect(replay.session.seat.occupied).toEqual({ vehicleId, fittingId: driver });
+    expect(source.session.seat.occupied, 'got out').toBeUndefined();
+    expect(replay.session.seat.occupied).toBeUndefined();
+    expect(replay.session.body.pos).toEqual(source.session.body.pos);
     expect(replay.inventory.vehicles.carried(vehicleId)).toBeUndefined();
   });
 

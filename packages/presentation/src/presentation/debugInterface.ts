@@ -1,5 +1,5 @@
 import type { Inventory } from '@skelly/engine/inventory';
-import type { DebugNoclipStep, RealFrameObserver, Session } from '@skelly/engine/session';
+import type { DebugNoclipStep, RealFrameObserver, SeatAim, Session } from '@skelly/engine/session';
 import type {
   ActorAim,
   ActorSystem,
@@ -256,6 +256,8 @@ export interface DebugRuntime {
    * being taken up has none.
    */
   readonly carContext: CarContext | undefined;
+  /** What the player aims along from a seat of that car, as `DriverConsumer.seatAim`. */
+  readonly seatAim: SeatAim | undefined;
   /** Whether the tools open the player's own driving for this run, whatever its start says. */
   readonly opensDriving: boolean;
   /** The camera while a debug tool holds the view away from the avatar, which silences the avatar; undefined otherwise. */

@@ -211,7 +211,8 @@ they sit on it. Glazing is see-through through its finish rather than a separate
 `packages/skelly-assets/tools/packages/thing-core/src/materials.ts`, `MaterialSchema`.
 
 The car's parts, places and supports come from its skelly-assets blueprint, so the game and the assets cannot drift
-apart; the game adds only what is gameplay. See `packages/mods/skelly.ground-vehicles/vehicles.jsonnet`, `hatchback`.
+apart; the game adds only what is gameplay. The exception is what carries a door mirror, which the game must know to
+move it with its door. See `packages/mods/skelly.ground-vehicles/vehicles.jsonnet`, `hatchback`.
 The parts carry the blueprint's dry weight and its share on each axle, with the mass no part models as ballast inside
 the suspension parts; see `packages/skelly-assets/models/vehicles/kit.libsonnet`, `ballasted`. The weight aimed at is
 that of the car's class and not the followed car's own; see
@@ -444,7 +445,13 @@ the build, or a long build would seat a player standing at its far end. It needs
 opening leaves by, or a body at the far window would be seated through the car.
 
 A seated player moves to another seat of the build that is empty and in reach, way in or not, since no opening is passed
-(`packages/engine/src/game/playerSeat.ts`, `PlayerSeat.move`).
+(`packages/engine/src/game/playerSeat.ts`, `PlayerSeat.move`). They pick it by looking at it from the seated eyes
+(`packages/engine/src/core/seatAim.ts`, `pickSeat`). The player's own seat and backrest are skipped and another seat's
+backrest counts as that seat, so the whole of what reads as a seat answers. Any other part in front hides it, except a
+part whose box holds the eyes: boxes are coarse, and a hatch or roof around the head would otherwise hide every seat.
+The dead or unconscious do not move, and the engine refuses it itself so that a replay does too. A passenger's look
+keeps its full turn at speed, unlike a driver's, because they have no road to watch and must be able to turn to the
+driver's seat to reach the brake (`packages/presentation/src/presentation/driver.ts`, `createDriver`).
 
 While the build is moving, nobody gets out and the driver does not leave the wheel; a passenger still changes seats,
 so one in reach of the driver's seat can get back to the brake (`packages/engine/src/game/playerSeat.ts`,

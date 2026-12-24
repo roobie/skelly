@@ -242,14 +242,6 @@
       ]
     },
     {
-      "id": "drive.leave",
-      "keys": [
-        {
-          "code": "KeyF"
-        }
-      ]
-    },
-    {
       "id": "debug.drive-reset",
       "keys": [
         {

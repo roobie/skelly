@@ -66,7 +66,12 @@ const driven = (absent: readonly string[] = []) => {
     vehicleAudio: { feed: () => undefined },
     showNotice: () => undefined,
   } as unknown as DebugHooks;
-  const spike = createDriveSpike(hooks, { offer: () => undefined, choose: async () => undefined });
+  /** The files the spike offers the player to save. */
+  const offered: string[] = [];
+  const spike = createDriveSpike(hooks, {
+    offer: (name) => void offered.push(name),
+    choose: async () => undefined,
+  });
   /** Frames as the page runs them: the simulation steps, then the spike follows its clock. */
   const frame = (): void => {
     advance(runtime, 1);
@@ -94,7 +99,7 @@ const driven = (absent: readonly string[] = []) => {
     runtime.session.seat.sit(vehicleId);
     await run(2);
   };
-  return { runtime, id, spike, run, held, scene, parkHatchback, getIn, getOut, drawn: () => drawn };
+  return { runtime, id, spike, run, held, scene, offered, parkHatchback, getIn, getOut, drawn: () => drawn };
 };
 
 it('puts the body of a tipped car where the build it carries is left', () => {
@@ -357,6 +362,31 @@ describe('a car the player sits in but does not drive', () => {
     await run(90);
     expect(runtime.inventory.vehicles.carried(id)).toEqual({ pose: IDENTITY_POSE, moving: false });
     expect(strayOf(drawn()!, IDENTITY_POSE)).toBeLessThan(UNMOVED);
+  });
+
+  it('drops the lap being recorded when the driver moves over', async () => {
+    /** How many laps there are to save once the record key is pressed again, after `overAndBack` moves or not. */
+    const laps = async (overAndBack: boolean): Promise<number> => {
+      const fixture = driven();
+      const { id, spike, run, getIn, offered } = fixture;
+      await getIn(id);
+      spike.toggleRecording();
+      // The lap starts with the car set down a little above the ground, and nobody moves over until it rests.
+      await run(REST_FRAMES * 2);
+      if (overAndBack) {
+        changeSeat(fixture);
+        await run(2);
+        changeSeat(fixture);
+        await run(2);
+      }
+      // Ends a recording still running, which keeps it as a lap; with none running it starts one.
+      spike.toggleRecording();
+      spike.saveLap();
+      return offered.length;
+    };
+
+    expect(await laps(false), 'still at the wheel').toBe(1);
+    expect(await laps(true), 'over and back').toBe(0);
   });
 
   it('stands parked with its engine left running while the driver sits beside the wheel', async () => {

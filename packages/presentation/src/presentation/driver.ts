@@ -1,16 +1,14 @@
 /**
- * The driver's side of a car the game's motion owner moves: its input, its view from the seat, its drawing between
- * simulation steps, its sound and its key prompts. It reads the simulation and asks it for things by the player's own
- * commands; nothing drawn or heard here reaches a simulated result.
+ * The seated player's side of a car the game's motion owner moves: the driving input, the view from the seat, the car's
+ * drawing between simulation steps, its sound and the driver's key prompts. It only reads the simulation and passes it
+ * the driving keys; nothing drawn or heard here reaches a simulated result.
  */
 
 import type { Registry } from '@skelly/engine/content';
-import type { ReplayActionPayload } from '@skelly/engine/input';
-import { createExitKey, DRIVE_KEYS, type DriveKeys, EXIT_ACTION } from '@skelly/engine/input';
+import { DRIVE_KEYS, type DriveKeys } from '@skelly/engine/input';
 import type { Session } from '@skelly/engine/session';
 import { vehicleVoiceParams } from '@skelly/engine/sound';
-import type { ActionRefusal } from '@skelly/engine/text';
-import { driverSeatOf, type VehicleInstances } from '@skelly/engine/vehicles';
+import type { VehicleInstances } from '@skelly/engine/vehicles';
 import { CHUNK, type ViewShape } from '@skelly/engine/world';
 import type { FigureSeat } from '../render/playerFigure.ts';
 import type { DetachedView } from '../render/playView.ts';
@@ -18,7 +16,7 @@ import type { VehicleMeshes } from '../render/vehicles.ts';
 import { type DrawnCar, readDrawnCar } from '../vehicle/drawnCar.ts';
 import { DriveLook } from '../vehicle/driveLook.ts';
 import { seatedFigureAt } from '../vehicle/driverSeat.ts';
-import { firstPersonPose, seatedEyeOf } from '../vehicle/firstPersonView.ts';
+import { firstPersonPose, seatedAim, seatedEyeOf } from '../vehicle/firstPersonView.ts';
 import { LookAheadCircles } from '../vehicle/lookAhead.ts';
 import { type Placement, placementOf } from '../vehicle/poseTrail.ts';
 import { vehicleSoundStateOf } from '../vehicle/soundState.ts';
@@ -42,9 +40,6 @@ export interface DriverPorts {
   readonly keyHeld: (action: string) => boolean;
   /** Whether a key press may act now: none may while time runs compressed or a prompt waits. */
   readonly admitted: () => boolean;
-  /** Runs a command as the player's screen does, so a replay repeats it; why not, when refused. */
-  readonly command: (payload: ReplayActionPayload) => ActionRefusal | undefined;
-  readonly notice: (refusal: ActionRefusal) => void;
   readonly lookSensitivityRadiansPerPixel: number;
   readonly viewRadiusChunks: () => number;
 }
@@ -55,13 +50,13 @@ export interface Driver extends DriverConsumer {
   /** Takes a driving key's press; false for any other action, and away from a seat. */
   handleAction: (action: string) => boolean;
   handleRelease: (action: string) => boolean;
-  /** Turns the view from the wheel by raw pointer movement; false while there is none. */
+  /** Turns the view from the seat by raw pointer movement; false while there is none. */
   look: (movementX: number, movementY: number) => boolean;
   /** Draws and sounds the cars, once a frame, after the simulation has stepped. */
   advance: () => void;
-  /** The view from the wheel; undefined away from it. */
+  /** The view from the seat; undefined on foot. */
   readonly detachedView: DetachedView | undefined;
-  /** Where the player's body sits in the car as drawn; undefined away from the wheel. */
+  /** Where the player's body sits in the car as drawn; undefined on foot. */
   readonly avatarSeat: FigureSeat | undefined;
   readonly voices: readonly VehicleVoiceFeed[];
   /** What the keys do where the driver sits now; undefined while the car moves and away from the wheel. */
@@ -92,29 +87,11 @@ export const createDriver = (ports: DriverPorts): Driver => {
 
   const carContext = (): CarContext | undefined => {
     const { occupied } = seat;
-    const vehicle = occupied && vehicles.get(occupied.vehicleId);
-    if (!(ports.open() && !ports.yielded() && occupied && vehicle)) {
+    if (!(ports.open() && !ports.yielded() && occupied && vehicles.get(occupied.vehicleId))) {
       return undefined;
     }
-    return driverSeatOf(registry, vehicle)?.fittingId === occupied.fittingId ? 'driving' : 'seated';
+    return seat.driverOf(occupied.vehicleId) === occupied.fittingId ? 'driving' : 'seated';
   };
-
-  const refused = (refusal: ActionRefusal | undefined): void => {
-    if (refusal !== undefined) {
-      ports.notice(refusal);
-    }
-  };
-  /** A tap or hold may end after the keys that began it were refused. */
-  const exitCommand = (kind: 'vehicle.seat-door' | 'vehicle.leave'): void => {
-    if (ports.admitted()) {
-      refused(ports.command({ kind }));
-    }
-  };
-  const exitKey = createExitKey({
-    held: () => ports.keyHeld(EXIT_ACTION),
-    door: () => exitCommand('vehicle.seat-door'),
-    leave: () => exitCommand('vehicle.leave'),
-  });
 
   const heldDriveKeys = (): DriveKeys => {
     const held = (action: string): boolean => ports.keyHeld(action);
@@ -189,14 +166,22 @@ export const createDriver = (ports: DriverPorts): Driver => {
     };
   };
 
-  /** Takes the view and the body's place from the driver's seat of a car drawn at `drawn`. */
-  const sitAtWheel = (state: State, drawn: Placement, elapsedSimSeconds: number): void => {
+  /** How the player sits in the car shown to them, and the simulated time since the last frame. */
+  interface Aboard {
+    readonly context: CarContext;
+    readonly elapsedSimSeconds: number;
+  }
+
+  /** Takes the view and the body's place from the occupied seat of a car drawn at `drawn`. */
+  const sitIn = (state: State, drawn: Placement, { context, elapsedSimSeconds }: Aboard): void => {
     const at = seat.place;
     if (!at) {
       return;
     }
     const speed = speedOf(state);
-    look.settle(speed, elapsedSimSeconds);
+    // Only the driver's look is drawn back to the road as the car speeds up: a passenger has no road to watch, and
+    // must be able to turn to the driver's seat to reach the brake of a moving car.
+    look.settle(context === 'driving' ? speed : 0, elapsedSimSeconds);
     figure = seatedFigureAt(at.hips, drawn);
     const camera = firstPersonPose(drawn, seatedEyeOf(at.hips), look);
     const shape = lookAhead(Math.atan2(state.velocity.x, state.velocity.z), speed, elapsedSimSeconds);
@@ -208,27 +193,27 @@ export const createDriver = (ports: DriverPorts): Driver => {
       ownEyes: true,
       ...(shape ? { meshShape: shape } : {}),
     };
-    if (speed < STANDING_SPEED) {
+    if (context === 'driving' && speed < STANDING_SPEED) {
       prompt = state.reading?.stopped ? 'engineOff' : 'engineRunning';
     }
   };
 
-  /** Draws build `id` if it moves or is at the wheel, and sounds it if it runs or holds the player. */
-  const show = (id: number, { atWheel, elapsedSimSeconds }: { atWheel: boolean; elapsedSimSeconds: number }): void => {
+  /** Draws build `id` if it moves or holds the player, and sounds it if it runs or holds them. */
+  const show = (id: number, aboard: Aboard | undefined): void => {
     const car = carOf(id);
     const state = car && ports.drive.view(id);
     if (!(car && state)) {
       return;
     }
     const drawn = drawnAt(state);
-    if (atWheel || vehicles.carried(id)?.moving) {
+    if (aboard || vehicles.carried(id)?.moving) {
       carry(id, car, state, drawn);
     }
     if (seat.occupied?.vehicleId === id || state.reading?.stopped === false) {
       voices.push(voiceOf(id, car, state, drawn));
     }
-    if (atWheel) {
-      sitAtWheel(state, drawn, elapsedSimSeconds);
+    if (aboard) {
+      sitIn(state, drawn, aboard);
     }
   };
 
@@ -250,14 +235,14 @@ export const createDriver = (ports: DriverPorts): Driver => {
     }
   };
 
-  const showCars = (wheel: number | undefined, elapsedSimSeconds: number): void => {
+  const showCars = (aboard: (Aboard & { readonly vehicleId: number }) | undefined): void => {
     const before = carried;
     carried = new Set();
     voices = [];
     prompt = undefined;
     const ids = ports.open() ? [...vehicles.records].map(([id]) => id) : [];
     for (const id of ids.filter((each) => lively(each) && !theirs(each))) {
-      show(id, { atWheel: id === wheel, elapsedSimSeconds });
+      show(id, id === aboard?.vehicleId ? aboard : undefined);
     }
     standRest(before);
   };
@@ -265,6 +250,10 @@ export const createDriver = (ports: DriverPorts): Driver => {
   return {
     get carContext() {
       return carContext();
+    },
+    get seatAim() {
+      const at = seat.place;
+      return view && at && carContext() ? seatedAim(at.hips, look) : undefined;
     },
     get driveKeys() {
       return carContext() === 'driving' ? heldDriveKeys() : undefined;
@@ -274,25 +263,13 @@ export const createDriver = (ports: DriverPorts): Driver => {
         return false;
       }
       // A refused press is still the seat's: it must not reach the game on foot.
-      if (!ports.admitted()) {
-        return true;
-      }
-      if (action === EXIT_ACTION) {
-        exitKey.press(performance.now());
-      } else {
+      if (ports.admitted()) {
         ports.drive.press(action);
       }
       return true;
     },
     handleRelease(action) {
-      if (carContext() === undefined) {
-        return false;
-      }
-      if (action === EXIT_ACTION) {
-        exitKey.release(performance.now());
-        return true;
-      }
-      return ports.drive.release(action);
+      return carContext() !== undefined && ports.drive.release(action);
     },
     look(movementX, movementY) {
       if (!view) {
@@ -302,23 +279,20 @@ export const createDriver = (ports: DriverPorts): Driver => {
       return true;
     },
     advance() {
-      if (carContext() === undefined) {
-        // The exit key's release reaches the game on foot, so its press is dropped here.
-        exitKey.cancel();
-      } else {
-        exitKey.update(performance.now());
-      }
       const now = ports.nowSimSeconds();
       const elapsedSimSeconds = now - (clock ?? now);
       clock = now;
-      // Asked again, since the exit key may just have got the player out.
-      const wheel = carContext() === 'driving' ? seat.occupied?.vehicleId : undefined;
-      if (wheel === undefined) {
+      const context = carContext();
+      const vehicleId = seat.occupied?.vehicleId;
+      const aboard =
+        context === undefined || vehicleId === undefined ? undefined : { vehicleId, context, elapsedSimSeconds };
+      if (!aboard) {
         view = undefined;
         figure = undefined;
         look.reset();
       }
-      showCars(wheel, elapsedSimSeconds);
+      look.sitIn(seat.occupied?.fittingId);
+      showCars(aboard);
     },
     get detachedView() {
       return view;

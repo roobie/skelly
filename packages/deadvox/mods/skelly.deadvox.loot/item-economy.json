@@ -2083,19 +2083,7 @@
       "usage": []
     },
     {
-      "id": "engine_i4_petrol",
-      "notLoot": false,
-      "tiers": [],
-      "usage": []
-    },
-    {
-      "id": "engine_v8_petrol",
-      "notLoot": false,
-      "tiers": [],
-      "usage": []
-    },
-    {
-      "id": "exhaust_car",
+      "id": "engine_v8_petrol_core",
       "notLoot": false,
       "tiers": [],
       "usage": []
@@ -2150,6 +2138,12 @@
     },
     {
       "id": "muscle_car_bonnet",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "muscle_car_boot_lid",
       "notLoot": false,
       "tiers": [],
       "usage": []

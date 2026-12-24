@@ -25,11 +25,11 @@ const liquidIssue = (
 };
 
 /**
- * What is wrong with the parts a parked vehicle says are gone: one the blueprint lacks or names twice, one also given a
- * state only a fitted part has, none left, or one a kept part rests on.
+ * What is wrong with the parts a parked vehicle or a furniture vehicle look says are gone: one the blueprint lacks or
+ * names twice, one also given a state only a fitted part has, none left, or one a kept part rests on.
  */
-const removedIssues = (
-  vehicle: ParkedVehicle,
+export const removedIssues = (
+  vehicle: Pick<ParkedVehicle, 'wear' | 'liquids' | 'open' | 'removed'>,
   blueprint: { readonly id: string; readonly fittings: readonly VehicleFittingDef[] },
 ): [path: string, message: string][] => {
   const removed = vehicle.removed ?? [];
