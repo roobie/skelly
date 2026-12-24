@@ -6490,25 +6490,32 @@ const estimateExtraGroupPartitionWork = (
   partition: ComponentPartition,
   repPrimary: DiagYieldChunk,
   group: ExtraCompTripleGroup,
-): number => {
+): { readonly unconditionalWork: number; readonly conditionalWork: number } => {
   let deltaBaseCount = 0;
+  let conditionalWork = 0;
+  const seenNonRepPrimaries = group.extraCompCount > 0 ? new Set<DiagYieldChunk>() : undefined;
   for (const triple of group.triples) {
     const primary = triple.chunks[triple.primaryIdx]!;
-    if (primary !== repPrimary && group.extraCompCount > 0) {
-      deltaBaseCount += primary.baseFittedKeys?.length ?? 0;
+    if (seenNonRepPrimaries && primary !== repPrimary && !seenNonRepPrimaries.has(primary)) {
+      seenNonRepPrimaries.add(primary);
+      conditionalWork += primary.baseFittedKeys?.length ?? 0;
     }
+    let tripleDeltaBase = 0;
     for (let i = 0; i < triple.chunks.length; i += 1) {
       if (i !== triple.primaryIdx) {
-        deltaBaseCount += triple.chunks[i]!.baseKeys?.size ?? 0;
+        tripleDeltaBase += triple.chunks[i]!.baseKeys?.size ?? 0;
       }
     }
+    deltaBaseCount += Math.max(1, tripleDeltaBase);
   }
-  return estimateExtraRefsAndDeltaWork(partition, repPrimary, group.extraCompLayers, deltaBaseCount);
+  const unconditionalWork = estimateExtraRefsAndDeltaWork(partition, repPrimary, group.extraCompLayers, deltaBaseCount);
+  return { unconditionalWork, conditionalWork };
 };
 
 interface ExtraTriplePartitionTask {
   readonly group: ExtraCompTripleGroup;
-  readonly work: number;
+  readonly unconditionalWork: number;
+  readonly conditionalWork: number;
 }
 
 type PartitionResolutionTask =
@@ -6523,30 +6530,78 @@ type PartitionResolutionTask =
       readonly extraTasks: readonly ExtraTriplePartitionTask[];
     };
 
+const resolveExtraTripleBaseOverlap = (
+  partition: ComponentPartition,
+  cursor: PartitionStampCursor,
+  state: {
+    readonly extraMark: number;
+    readonly repBaseOverlap: number;
+    readonly primary: DiagYieldChunk;
+    readonly baseOverlapByPrimary: Map<DiagYieldChunk, number>;
+  },
+  budget: { remaining: number },
+): number | undefined => {
+  const { primary, baseOverlapByPrimary } = state;
+  if (primary === cursor.activePrimaryChunk) {
+    return state.repBaseOverlap;
+  }
+  const cached = baseOverlapByPrimary.get(primary);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const baseWork = primary.baseFittedKeys?.length ?? 0;
+  if (baseWork > budget.remaining) {
+    return undefined;
+  }
+  budget.remaining -= baseWork;
+  const overlap = countStampedBaseOverlap(partition, cursor.stamp, state.extraMark, primary.baseFittedKeys);
+  baseOverlapByPrimary.set(primary, overlap);
+  return overlap;
+};
+
 const applyPartitionToExtraGroup = (
   partition: ComponentPartition,
   cursor: PartitionStampCursor,
-  group: ExtraCompTripleGroup,
-): void => {
+  task: ExtraTriplePartitionTask,
+  budget: { remaining: number },
+): boolean => {
+  if (task.unconditionalWork > budget.remaining) {
+    return false;
+  }
+  budget.remaining -= task.unconditionalWork;
+  const { group } = task;
   const extraMark = group.extraCompCount > 0 ? nextPartitionStamp(cursor, 1) : 0;
   const extraStats =
     extraMark === 0 ? undefined : stampExtraOverActivePrimary(partition, cursor, extraMark, group.extraCompLayers);
+  const needPrimaryBase = Boolean(extraStats && extraStats.extraCompOnlySize > 0);
+  const baseOverlapByPrimary = needPrimaryBase ? new Map<DiagYieldChunk, number>() : undefined;
   for (const triple of group.triples) {
     const primary = triple.chunks[triple.primaryIdx]!;
     if (!primary.isExact) {
       continue;
     }
     let extraAdded = 0;
-    if (extraStats && extraStats.extraCompOnlySize > 0) {
-      const baseOverlap =
-        primary === cursor.activePrimaryChunk
-          ? extraStats.repBaseOverlap
-          : countStampedBaseOverlap(partition, cursor.stamp, extraMark, primary.baseFittedKeys);
-      extraAdded = extraStats.extraCompOnlySize - baseOverlap;
+    if (needPrimaryBase) {
+      const baseOverlap = resolveExtraTripleBaseOverlap(
+        partition,
+        cursor,
+        {
+          extraMark,
+          repBaseOverlap: extraStats!.repBaseOverlap,
+          primary,
+          baseOverlapByPrimary: baseOverlapByPrimary!,
+        },
+        budget,
+      );
+      if (baseOverlap === undefined) {
+        continue;
+      }
+      extraAdded = extraStats!.extraCompOnlySize - baseOverlap;
     }
     const deltaAdded = countPartitionDeltaBaseKeysWithActivePrimary(partition, cursor, extraMark, triple);
     assignExactTriple(triple, primary.distinctEntries + extraAdded + deltaAdded);
   }
+  return true;
 };
 
 const buildPrimaryBatchTask = (
@@ -6564,11 +6619,16 @@ const buildPrimaryBatchTask = (
   const extraTasks: ExtraTriplePartitionTask[] = [];
   let totalExtraWork = 0;
   for (const group of batch.extraGroups.values()) {
-    const work = estimateExtraGroupPartitionWork(partition, batch.repPrimary, group);
-    extraTasks.push({ group, work });
-    totalExtraWork += work;
+    const { unconditionalWork, conditionalWork } = estimateExtraGroupPartitionWork(partition, batch.repPrimary, group);
+    extraTasks.push({ group, unconditionalWork, conditionalWork });
+    totalExtraWork += unconditionalWork;
   }
-  extraTasks.sort((a, b) => a.work - b.work || compareCodeUnits(a.group.extraSigKey, b.group.extraSigKey));
+  extraTasks.sort(
+    (a, b) =>
+      a.unconditionalWork - b.unconditionalWork ||
+      a.conditionalWork - b.conditionalWork ||
+      compareCodeUnits(a.group.extraSigKey, b.group.extraSigKey),
+  );
   return {
     kind: 'primaryBatch',
     work: primaryResolveWork + primaryActivateWork + totalExtraWork,
@@ -6629,7 +6689,7 @@ const runPartitionPrimaryBatchTask = (
   const needPrimary = Boolean(task.primaryGroup && !task.primaryGroup.items.every((chunk) => chunk.isExact));
   const primaryCost = needPrimary ? (state.compSigWork.get(task.primaryGroup!.sigKey) ?? 0) : 0;
   const activateCost = primaryActivationCostForCursor(cursor, task.batch, task.primaryActivateWork);
-  if (primaryCost + activateCost + firstExtra.work > state.budget.remaining) {
+  if (primaryCost + activateCost + firstExtra.unconditionalWork > state.budget.remaining) {
     return;
   }
   if (needPrimary && task.primaryGroup) {
@@ -6644,11 +6704,9 @@ const runPartitionPrimaryBatchTask = (
     activatePrimaryInPartition(partition, cursor, task.batch.repPrimary);
   }
   for (const extraTask of task.extraTasks) {
-    if (extraTask.work > state.budget.remaining) {
+    if (!applyPartitionToExtraGroup(partition, cursor, extraTask, state.budget)) {
       break;
     }
-    state.budget.remaining -= extraTask.work;
-    applyPartitionToExtraGroup(partition, cursor, extraTask.group);
   }
 };
 

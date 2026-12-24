@@ -14642,6 +14642,22 @@ describe('reversible family authoring checks', () => {
     }
   });
 
+  it('defers non-representative primary base overlap charges when extra stamping adds no uncovered classes', () => {
+    const result = measureConditionalPrimaryBasePartitionAttribution({
+      baseSupportSource: baseSupport,
+      heavyGuns: buildSharedGunFixtureData('fixture_r28_f1_p', 1, 1000),
+    });
+
+    // Exact placers cost (~2.71M entries) is cheaper than sourceB (2,800 recipes ~2.81M); deferring non-rep primary
+    // base overlap checks until stamping finds uncovered classes keeps all 2,700 triples in partition budget.
+    for (const built of [result.ab, result.ba]) {
+      expect(built.issues.map((issue) => issue.source)).toEqual(['fixture_r28_f1-b.json', 'fixture_r28_f1-a.json']);
+      for (const issue of built.issues) {
+        expect(issue.message).toContain('material-cycle analysis exceeded its work limit');
+      }
+    }
+  });
+
   it('orders fitted prewarming deterministically across reversed source orders', () => {
     const result = measureDeterministicPrewarmOrder({
       baseSupportSource: baseSupport,
@@ -16462,6 +16478,206 @@ function measureSecondLayerExcludedPartitionAttribution(spec: {
     source: `${prefix}-b.json`,
     data: {
       recipes: Array.from({ length: 2100 }, (_r, i) => ({
+        id: `${prefix}_b_${i}`,
+        category: 'materials',
+        tags: [],
+        searchTerms: [],
+        result: { item: pGunId, count: 1 },
+        timeGameMinutes: 1,
+        skills: { crafting: 0 },
+        qualities: {},
+        components: [[{ item: `${prefix}_raw`, count: 1 }]],
+      })),
+    },
+  };
+  return {
+    ab: buildRegistry([baseSupportSource, support, sourceA, sourceB]),
+    ba: buildRegistry([baseSupportSource, support, sourceB, sourceA]),
+  };
+}
+
+function measureConditionalPrimaryBasePartitionAttribution(spec: {
+  readonly baseSupportSource: Parameters<typeof buildRegistry>[0][number];
+  readonly heavyGuns: {
+    readonly sounds: readonly unknown[];
+    readonly models: readonly unknown[];
+    readonly attachItems: readonly unknown[];
+    readonly gunItems: readonly unknown[];
+    readonly baseAttachAtomModel: { readonly collision?: unknown };
+    readonly baseGunAtomModel: object;
+    readonly baseGunModel: {
+      readonly gun?: { readonly attachments?: readonly { readonly node: unknown }[] | undefined } | undefined;
+    };
+    readonly firearmDonor: { readonly size: readonly [number, number]; readonly firearm?: unknown };
+  };
+}) {
+  const { baseSupportSource, heavyGuns } = spec;
+  const prefix = 'fixture_r28_f1';
+  const soundId = (heavyGuns.sounds[0] as { readonly id: string }).id;
+  const pGunId = (heavyGuns.gunItems[0] as { readonly id: string }).id;
+  const attIds = (heavyGuns.attachItems as readonly { readonly id: string }[]).map((item) => item.id);
+  const templateNode = heavyGuns.baseGunModel.gun!.attachments![0]!.node;
+  const pGunModel = heavyGuns.models[0] as {
+    readonly gun: {
+      readonly attachmentSlots: readonly { readonly id: string }[];
+      readonly attachments: readonly {
+        readonly id: string;
+        readonly kind: string;
+        readonly mount: string;
+        readonly mountFrame: unknown;
+        readonly properties: Record<string, unknown>;
+      }[];
+    };
+  };
+  // Distinct model H carrying the exact same 1,000 attachments as P so stamping H over active P adds 0 classes.
+  const hModelId = `${prefix}_h_model`;
+  const hModel = { ...(heavyGuns.models[0] as Record<string, unknown>), id: hModelId };
+  const hGunId = `${prefix}_h_gun`;
+  const hGun = {
+    ...(heavyGuns.gunItems[0] as Record<string, unknown>),
+    id: hGunId,
+    name: 'HG0',
+    groundHazard: 'sharp' as const,
+    model: hModelId,
+  };
+  // 1,000 single-attachment models yielded by a salvage item split P/H's attachments into 1,000 separate classes.
+  const smallModels = pGunModel.gun.attachments.map((att, i) => ({
+    ...heavyGuns.baseGunAtomModel,
+    id: `${prefix}_sm_model_${i}`,
+    collision: heavyGuns.baseAttachAtomModel.collision,
+    gun: {
+      ...heavyGuns.baseGunModel.gun!,
+      attachmentSlots: [pGunModel.gun.attachmentSlots[i]!],
+      attachments: [{ ...att, node: templateNode, mountedAt: pGunModel.gun.attachmentSlots[i]!.id }],
+      compatibility: undefined,
+      compatibilityPairs: undefined,
+    },
+  }));
+  const smallItems = smallModels.map((_m, i) => ({
+    id: `${prefix}_sm_gun_${i}`,
+    name: `SM${i}`,
+    category: 'weapon' as const,
+    weight: 500,
+    size: heavyGuns.firearmDonor.size,
+    firearm: heavyGuns.firearmDonor.firearm,
+    workInProgress: false,
+    model: `${prefix}_sm_model_${i}`,
+  }));
+  const splitterSalvage = {
+    id: `${prefix}_splitter`,
+    name: 'SP0',
+    category: 'misc' as const,
+    weight: 2,
+    size: [1, 1] as [number, number],
+    workInProgress: false,
+    salvageTimeGameMinutes: 1,
+    salvage: smallItems.map((item) => ({ item: item.id, count: 1 })),
+  };
+  // bp_rep has P alone (placed once, sorts first -> repPrimary); bp_heavy has P + all 1,000 explicit attachment items
+  // (same component signature as bp_rep, placed 2,699 times -> 2,699,000 skipped base checks if charged upfront).
+  const partBlueprints = [
+    {
+      id: `${prefix}_bp_rep`,
+      slots: [
+        {
+          id: 'slot_p',
+          name: 'P',
+          accepts: [pGunId],
+          initial: { item: pGunId, condition: [0.8, 1] as [number, number] },
+          service: { timeGameMinutes: 1 },
+        },
+      ],
+    },
+    {
+      id: `${prefix}_bp_heavy`,
+      slots: [
+        {
+          id: 'slot_p',
+          name: 'P',
+          accepts: [pGunId],
+          initial: { item: pGunId, condition: [0.8, 1] as [number, number] },
+          service: { timeGameMinutes: 1 },
+        },
+        ...attIds.map((attId, i) => ({
+          id: `slot_att_${i}`,
+          name: `A${i}`,
+          accepts: [attId],
+          initial: { item: attId, condition: [0.8, 1] as [number, number] },
+          service: { timeGameMinutes: 1 },
+        })),
+      ],
+    },
+  ];
+  const heavyCount = 2699;
+  const furniture = [
+    {
+      id: `aaa_${prefix}_rep`,
+      name: 'RP0',
+      size: [2, 2, 1] as [number, number, number],
+      color: '#808080',
+      massKg: 5,
+      breach: fixtureBreach(),
+      material: FIXTURE_MATERIAL,
+      takeApart: { parts: `${prefix}_bp_rep` },
+      window: buildWindowSpec(hGunId, soundId),
+    },
+    ...Array.from({ length: heavyCount }, (_f, i) => ({
+      id: `bbb_${prefix}_heavy_${String(i).padStart(4, '0')}`,
+      name: `HV${i}`,
+      size: [2, 2, 1] as [number, number, number],
+      color: '#808080',
+      massKg: 5,
+      breach: fixtureBreach(),
+      material: FIXTURE_MATERIAL,
+      takeApart: { parts: `${prefix}_bp_heavy` },
+      window: buildWindowSpec(hGunId, soundId),
+    })),
+  ];
+  const support = {
+    source: `${prefix}-support.json`,
+    data: {
+      sounds: heavyGuns.sounds,
+      models: [...heavyGuns.models, hModel, ...smallModels],
+      items: [
+        {
+          id: `${prefix}_raw`,
+          name: 'R28 F1 Raw',
+          category: 'material' as const,
+          weight: 1,
+          size: [1, 1] as [number, number],
+          workInProgress: false,
+        },
+        ...heavyGuns.attachItems,
+        ...heavyGuns.gunItems,
+        hGun,
+        ...smallItems,
+        splitterSalvage,
+      ],
+      partBlueprints,
+      furniture,
+    },
+  };
+  const sourceA = {
+    source: `${prefix}-a.json`,
+    data: {
+      recipes: furniture.map((f, idx) => ({
+        id: `${prefix}_place_${idx}`,
+        category: 'materials',
+        tags: [],
+        searchTerms: [],
+        result: { entity: f.id, count: 1 as const },
+        placementReviewOrder: 'spot-first' as const,
+        timeGameMinutes: 1,
+        skills: { crafting: 0 },
+        qualities: {},
+        components: [[{ item: `${prefix}_raw`, count: 1 }]],
+      })),
+    },
+  };
+  const sourceB = {
+    source: `${prefix}-b.json`,
+    data: {
+      recipes: Array.from({ length: 2800 }, (_r, i) => ({
         id: `${prefix}_b_${i}`,
         category: 'materials',
         tags: [],
