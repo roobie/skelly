@@ -186,7 +186,7 @@ export interface RapierPort extends VehicleMotionPort {
  * Whether `world` holds what `saved` names, each obstacle and collider named once, a collider by its own handle and
  * doing the work it is named for, and a wall named where, and only where, colliders meet nothing for it.
  */
-const holdsNamed = (api: Pick<RapierApi, 'ShapeType'>, world: MotionWorld, saved: RapierPortState): boolean => {
+const holdsNamed = (api: Pick<MotionApi, 'ShapeType'>, world: MotionWorld, saved: RapierPortState): boolean => {
   const { obstacles } = saved;
   const roles: (readonly [readonly number[], readonly number[]])[] = [
     [saved.colliders, [CAR_GROUPS]],
@@ -212,8 +212,7 @@ const holdsNamed = (api: Pick<RapierApi, 'ShapeType'>, world: MotionWorld, saved
     roles.every(([handles, work]) => handles.every((handle) => does(handle, work))) &&
     obstacles.every(
       ({ colliders, wall }) =>
-        (wall !== null) ===
-        colliders.some((handle) => meetsNothing(world.getCollider(handle).collisionGroups())),
+        (wall !== null) === colliders.some((handle) => meetsNothing(world.getCollider(handle).collisionGroups())),
     ) &&
     // The ground's voxels are edited as such, which no piece's collider takes.
     world.getCollider(saved.terrain.voxels).shapeType() === api.ShapeType.Voxels &&

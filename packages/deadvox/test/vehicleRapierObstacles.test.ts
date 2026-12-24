@@ -372,7 +372,7 @@ describe('a thing that appears through a car at rest', () => {
   });
 
   /** How far the open leaf of a safe comes into the side of the car it is opened beside. */
-  const INTO = 0.2;
+  const into = 0.2;
 
   /**
    * The saloon at rest heading along +x, its front short of a safe and its side where the leaf swings to. A safe's body
@@ -388,7 +388,7 @@ describe('a thing that appears through a car at rest', () => {
     const position = {
       ...origin.position,
       x: FACE - 0.1 - Math.max(...corners.map(({ x }) => x)),
-      z: -1 * scale.blockSize - INTO - Math.min(...corners.map(({ z }) => z)),
+      z: -1 * scale.blockSize - into - Math.min(...corners.map(({ z }) => z)),
     };
     const driven = scene.drive({ ...origin, position });
     const rest = driven.run(seconds(2), { brake: 1 }).pose;
@@ -405,7 +405,7 @@ describe('a thing that appears through a car at rest', () => {
     expect(solid(driven)).toEqual(asItStands(scene));
     const across = last.position.z - rest.position.z;
     expect(across).toBeGreaterThan(0);
-    expect(Math.hypot(across, last.position.x - rest.position.x)).toBeLessThan(INTO + 0.05);
+    expect(Math.hypot(across, last.position.x - rest.position.x)).toBeLessThan(into + 0.05);
     driven.port.release();
   });
 
@@ -605,7 +605,10 @@ describe('a drive saved against an obstacle', () => {
 
   const refused = (damage: Damage, source = flat()): (() => void) => {
     const { scene, saved, spare, hidden } = savedAgainstPart(source);
-    expect([spare, hidden]).not.toContain(undefined);
+    // Thrown outside what is returned, so that no refusal a case expects can be taken for it.
+    if (spare === undefined || hidden === undefined) {
+      throw new Error('The wall stands for all of the colliders or none');
+    }
     const restored = driveCar(scene.car, source, { registry, obstacles: scene.obstacles });
     return () => {
       try {
@@ -617,10 +620,7 @@ describe('a drive saved against an obstacle', () => {
   };
 
   it.each<[string, Damage]>([
-    [
-      'an obstacle that is not in the solver state',
-      (port, spare) => naming(port, spare, 1_000_000 * Number.MIN_VALUE),
-    ],
+    ['an obstacle that is not in the solver state', (port, spare) => naming(port, spare, 1_000_000 * Number.MIN_VALUE)],
     ['a collider twice', (port, spare) => naming(port, spare, port.obstacles[0]!.colliders.find((c) => c !== spare)!)],
     [
       'one of the car’s colliders for an obstacle’s, and that one for the car’s',
@@ -655,8 +655,8 @@ describe('a drive saved against an obstacle', () => {
     // A step up off to one side gives the ground a slope.
     const stepped = sourceOf((_, z) => (z > 16 ? GROUND_BLOCK + 1 : GROUND_BLOCK));
     const damage: Damage = (port) => {
-      const [piece, ...others] = port.terrain.pieces.filter(({ colliders }) => colliders.length > 0);
-      const slope = piece!.colliders[0]!;
+      const piece = port.terrain.pieces.find(({ colliders }) => colliders.length > 0)!;
+      const slope = piece.colliders[0]!;
       return {
         ...port,
         terrain: {
