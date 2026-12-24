@@ -1886,8 +1886,12 @@ const checkFurnitureTurret = (registry: Registry, furniture: FurnitureDef, repor
   if (!registry.damageKinds.has(turret.beam.kind)) {
     report('furniture', furniture.id, '.turret.beam.kind', `no damage kind "${turret.beam.kind}"`);
   }
-  if (!registry.sounds.has(turret.beam.sound)) {
+  const sound = registry.sounds.get(turret.beam.sound);
+  if (!sound) {
     report('furniture', furniture.id, '.turret.beam.sound', `no sound event "${turret.beam.sound}"`);
+  } else if (!sound.noise.enabled || sound.minIntervalSimSeconds !== 0) {
+    // An interval, or two turrets firing at once, would swallow a shot.
+    report('furniture', furniture.id, '.turret.beam.sound', 'every shot must play and make noise');
   }
   if (turret.pivot.some((value, axis) => value > furniture.size[axis]!)) {
     report('furniture', furniture.id, '.turret.pivot', 'must stay within the furniture size');

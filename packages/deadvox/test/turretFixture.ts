@@ -1,12 +1,27 @@
-// A turret as content: its consumer device and a one-cell piece that stands on a narrow post, the head above it.
+// A turret as content: its consumer device, the sound of its beam, a one-cell piece that stands on a narrow post with
+// the head above it, and one that hangs on a wall.
 
 import type { Registry } from '@skelly/engine/content';
 import { overlayContent } from './baseRegistry.ts';
 
 export const TURRET = 'fixture_turret';
-export const TURRET_SOUND = 'fence_zap';
+export const WALL_TURRET = 'fixture_wall_turret';
+export const TURRET_SOUND = 'fixture_turret_beam';
 
 export const turretDevice = { id: TURRET, kind: 'consumer', priority: 2, demandWatts: 100 } as const;
+
+export const turretSound = {
+  id: TURRET_SOUND,
+  description: 'A turret fires its beam.',
+  gain: 0.8,
+  referenceMetres: 3,
+  pitchJitter: [1, 1],
+  gainJitter: [1, 1],
+  minIntervalSimSeconds: 0,
+  category: 'world',
+  noise: { enabled: true, radiusMetres: 30 },
+  variants: ['assets/audio/fixture_beam.ogg'],
+};
 
 export const turretSpec = {
   pivot: [0.5, 2.5, 0.5],
@@ -35,14 +50,31 @@ export const turretPiece = (extra: object = {}) => ({
   ...extra,
 });
 
-/** `base` with the turret and its device laid over it; `base` is left as it was. */
+const wallPiece = turretPiece({
+  id: WALL_TURRET,
+  name: WALL_TURRET,
+  size: [1, 1, 1],
+  solid: false,
+  solidFill: undefined,
+  mount: 'wall',
+  shape: [{ position: [0, 0, 0.75], size: [1, 1, 0.25], color: '#555555' }],
+  turret: { ...turretSpec, pivot: [0.5, 0.5, 0.5] },
+});
+
+/** `base` with the turrets, their device and their sound laid over it; `base` is left as it was. */
 export const withTurret = (base: Registry): Registry =>
   overlayContent(
     {
       ...base,
       furniture: new Map(base.furniture),
       powerDevices: new Map(base.powerDevices),
+      sounds: new Map(base.sounds),
       contentOrigins: new Map(base.contentOrigins),
     },
-    [{ source: 'turret-fixture', data: { powerDevices: [turretDevice], furniture: [turretPiece()] } }],
+    [
+      {
+        source: 'turret-fixture',
+        data: { sounds: [turretSound], powerDevices: [turretDevice], furniture: [turretPiece(), wallPiece] },
+      },
+    ],
   );

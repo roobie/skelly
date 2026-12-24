@@ -2,8 +2,18 @@ import { FurnitureSchema } from '@skelly/engine/internal/core/schema/furniture.t
 import { safeParse } from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { baseContentSources } from './baseContentFiles.ts';
+import { baseRegistry } from './baseRegistry.ts';
 import { buildFixtureRegistry } from './economyFixtures.ts';
-import { TURRET, turretDevice, turretPiece, turretSpec } from './turretFixture.ts';
+import { TURRET, turretDevice, turretPiece, turretSound, turretSpec, withTurret } from './turretFixture.ts';
+
+const MUTE = 'fixture_mute_beam';
+const SPACED = 'fixture_spaced_beam';
+const LOSES_SHOTS = 'every shot must play and make noise';
+const sounds = [
+  turretSound,
+  { ...turretSound, id: MUTE, noise: { ...turretSound.noise, enabled: false } },
+  { ...turretSound, id: SPACED, minIntervalSimSeconds: 0.05 },
+];
 
 const spec = (change: object) => turretPiece({ turret: { ...turretSpec, ...change } });
 const beam = (change: object) => spec({ beam: { ...turretSpec.beam, ...change } });
@@ -19,6 +29,8 @@ const unfit = [
   },
   { title: 'an unknown damage kind', piece: beam({ kind: 'no_kind' }), refusal: 'no damage kind "no_kind"' },
   { title: 'an unknown sound', piece: beam({ sound: 'no_sound' }), refusal: 'no sound event "no_sound"' },
+  { title: 'a beam no actor can hear', piece: beam({ sound: MUTE }), refusal: LOSES_SHOTS },
+  { title: 'a beam that cannot sound twice at once', piece: beam({ sound: SPACED }), refusal: LOSES_SHOTS },
   {
     title: 'a head outside the piece',
     piece: spec({ pivot: [0.5, 4, 0.5] }),
@@ -37,13 +49,16 @@ describe('turret content', () => {
   const furniture = [turretPiece(), ...unfit.map(({ piece }, at) => ({ ...piece, id: `${TURRET}_${at}` }))];
   const { issues } = buildFixtureRegistry([
     ...baseContentSources(),
-    { source: 'turret-fixture', data: { powerDevices: [turretDevice], furniture } },
+    { source: 'turret-fixture', data: { sounds, powerDevices: [turretDevice], furniture } },
   ]);
   const refusals = (at: number) =>
     issues.filter(({ path }) => path.startsWith(`furniture[${at}].`)).map(({ message }) => message);
 
   it('admits a turret whose head stands clear of its own blocks', () => {
+    expect(safeParse(FurnitureSchema, turretPiece()).success).toBe(true);
     expect(refusals(0)).toEqual([]);
+    // The build above drops a source with a refusal, so the registry the other turret cases use is built of its own.
+    expect(withTurret(baseRegistry()).furniture.get(TURRET)?.turret).toBeDefined();
   });
 
   it.each(unfit.map(({ title, refusal }, at) => [title, refusal, at + 1] as const))('refuses %s', (_, refusal, at) => {
@@ -58,9 +73,5 @@ describe('turret content', () => {
     ['a beam that does no damage', beam({ damage: 0 })],
   ])('refuses %s', (_, piece) => {
     expect(safeParse(FurnitureSchema, piece).success).toBe(false);
-  });
-
-  it('parses the piece the cases above each break once', () => {
-    expect(safeParse(FurnitureSchema, turretPiece()).success).toBe(true);
   });
 });
