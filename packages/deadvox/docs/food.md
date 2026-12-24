@@ -65,6 +65,12 @@ the actual serving, not its vessel shell. See `packages/engine/src/core/inventor
 `Inventory.shownFood` and `Inventory.currentFood`, `packages/engine/src/core/food.ts`,
 `servingDef` and `spoilage`, and `packages/engine/src/game/survival.ts`, `Survival.finishConsuming`.
 
+A screen's choice of pocket is a question too: it happens outside the recorded command, so a
+change it made would be missing from a replay, while the command that follows brings power to now
+and checks that pocket again, so the player gets the pocket they were shown. A stack may
+therefore stay split at the instant a generator runs dry, which is accepted. See
+`packages/presentation/src/ui/inventoryScreen.ts`, `InventoryScreen`.
+
 Snapshots settle every saved item at one absolute calendar boundary, so restoring needs
 neither a service journal nor inferred history. A cold store's contents are the exception:
 power's own stretches keep them settled, and a snapshot copies them as they stand, because

@@ -60,6 +60,15 @@ export const PLACEMENT_RECIPE = 'fixture_placement';
 const FRIDGE: Vec3 = [-2, 1, 0];
 export const OTHER_GRID_CELL: Vec3 = [2, 1, 0];
 
+/** Fuel that runs out mid-way between two power ticks. */
+export const DRY_AT_MS = 90_000;
+
+/** Plays to a moment past the dry instant that no power tick has reached, so power still stands before it. */
+export const runPastDry = ({ run, simAt }: Pick<ReturnType<typeof coldSession>, 'run' | 'simAt'>): void => {
+  run(simAt(DRY_AT_MS) - 0.1);
+  run(simAt(DRY_AT_MS) + 0.2, 0.3);
+};
+
 export const coldSession = ({ fuelMs = 36_000_000, watts = 1000, load, restore, placement }: Options = {}) => {
   const generator: PowerDeviceDef = {
     id: 'fixture_generator',

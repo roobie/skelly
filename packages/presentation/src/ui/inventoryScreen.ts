@@ -1102,7 +1102,6 @@ export class InventoryScreen {
     | 'planBatch'
     | 'registry'
     | 'scaleHandlingTime'
-    | 'settlePower'
     | 'targetState'
     | 'vehicles'
     | 'version'
@@ -1178,7 +1177,6 @@ export class InventoryScreen {
       | 'planBatch'
       | 'registry'
       | 'scaleHandlingTime'
-      | 'settlePower'
       | 'targetState'
       | 'vehicles'
       | 'version'
@@ -1648,7 +1646,6 @@ export class InventoryScreen {
         this.report(this.tryQueue(item, { kind: 'hand', side: offSide(this.inv.character) }));
         return true;
       case 'inventory.take': {
-        this.inv.settlePower();
         const target = inventoryPocket(this.hooks.reach().player.inventory, item);
         this.report(target ? this.tryQueue(item, target) : this.text().noRoom);
         return true;
@@ -1660,7 +1657,6 @@ export class InventoryScreen {
         this.wearOrTakeOff(item);
         return true;
       case 'inventory.drop': {
-        this.inv.settlePower();
         const drop = dropTarget(this.inv, item, this.hooks.feet());
         this.report(drop.plan.ok ? this.tryQueue(item, drop.target) : drop.plan.reason);
         return true;
@@ -1669,7 +1665,6 @@ export class InventoryScreen {
         this.rotateInPlace(item);
         return true;
       case 'inventory.best-pocket': {
-        this.inv.settlePower();
         const best = bestPocket(this.inv, item);
         this.report(best ? this.tryQueue(item, best.target) : this.text().noRoom);
         return true;
@@ -1808,7 +1803,6 @@ export class InventoryScreen {
       return;
     }
     let refusal: ActionRefusal | undefined;
-    this.inv.settlePower();
     for (const target of chosen.pockets) {
       const plan = this.inv.plan(item, target);
       if (plan.ok) {
@@ -1824,8 +1818,6 @@ export class InventoryScreen {
   private takeAllLike(item: Item): void {
     const { category } = defOf(this.inv.registry, item.type);
     let queued = 0;
-    // Before the pockets are ranked; `planBatch` would be too late for them.
-    this.inv.settlePower();
     const around = [
       ...this.hooks.nearby().map((p) => p.items),
       ...this.hooks

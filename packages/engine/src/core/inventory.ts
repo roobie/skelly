@@ -2831,7 +2831,6 @@ export class Inventory {
    * `reserved`, so a spot taken meanwhile fails the move instead of swapping out what took it.
    */
   planBatch(moves: readonly { item: Item; targets: readonly Target[] }[]): { item: Item; target: Target }[] {
-    this.settlePower();
     const shadow = new Map<string, Placed[]>();
     const joined = new Map<Item, number>();
     const admitted = new Map<string, Item[]>();
