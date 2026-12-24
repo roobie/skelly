@@ -512,6 +512,9 @@ it draws it between the last two physics steps, so the frame rate shows in the p
   opening it only ever clears the way for a body. A car gets the leaf: it is a slab that stands out of the doorway, and a
   car driven through it would show it as not there. A build at rest has the shapes the moving car has, one envelope a
   part, at its resting pose.
+- **A door does not shut on a vehicle.** A car that started with the leaf through it would be eased out or held fast,
+  so shutting is refused while any build, moving or passable too, has a piece in the cells the shut door fills
+  (`packages/engine/src/core/blockEntities.ts`, `closeDoor`).
 - **A plain wall stands for what appears through the car.** The solver pushes a shape out of a solid by the shortest
   way, which out of a thin or narrow one is often through its far side or past an end, and throws the car. So while the
   car cuts a thing, what of it stands in the car's way out stops meeting anything, not only what the car cuts, since a

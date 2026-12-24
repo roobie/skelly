@@ -72,7 +72,8 @@ const fixture = () => {
     player: () => ({ pos: [0, 0, -1], vel: [0, 0, 0], halfWidth: 0.2, height: 1.8, onGround: true }),
     others: () => [],
     playWorldSound: () => undefined,
-    closeBlockedMessages: { player: 'fixture player blocks', other: 'fixture other blocks' },
+    vehicleIn: () => false,
+    closeBlockedMessages: { player: 'p', other: 'o', vehicle: 'v' },
   });
   let at = FRONT;
   inventory.actorPosition = () => at;

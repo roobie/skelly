@@ -54,7 +54,11 @@ local core = import 'ui-core-text.libsonnet';
     refusalSound: 'player_nope',
     audioVolumes: { master: 0.8, world: 0.8, body: 0.8, ui: 0.8 },
     restLabels: { rest: 'Resting', sleep: 'Sleeping' },
-    doorCloseBlockedMessages: { player: "You're in the way", other: "Something's in the way" },
+    doorCloseBlockedMessages: {
+      player: "You're in the way",
+      other: "Something's in the way",
+      vehicle: "A vehicle's in the way",
+    },
     furnitureMoveMessages: {
       tooHeavy: "It's too heavy for me to lift",
       carryInstead: 'I can carry it instead',
