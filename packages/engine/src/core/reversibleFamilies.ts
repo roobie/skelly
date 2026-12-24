@@ -39,7 +39,7 @@ interface ResetGraph {
   nextGroup: number;
 }
 
-type IntactAmount = bigint | 'unbounded';
+const MAX_INTACT_TRAVERSAL_STEPS = 2_000_000;
 
 interface IntactSccDag {
   readonly sccs: readonly (readonly string[])[];
@@ -56,7 +56,7 @@ interface ResolveContext {
   readonly rubbleIds: ReadonlySet<string>;
   readonly intactRoutes: ReadonlyMap<string, readonly ReadonlyMap<string, bigint>[]>;
   readonly intactDag: IntactSccDag;
-  readonly targetAmounts: Map<string, ReadonlyMap<number, IntactAmount>>;
+  intactStepsRemaining: number;
 }
 
 const addBigCount = (counts: Map<string, bigint>, item: string, delta: bigint): void => {
@@ -790,37 +790,35 @@ const buildIntactSccDag = (
   return { sccs, sccOf, cyclic, multipliesInside, reverseEdges };
 };
 
-const maxIntactAmount = (a: IntactAmount, b: IntactAmount): IntactAmount => {
-  if (a === 'unbounded' || b === 'unbounded') {
-    return 'unbounded';
-  }
-  return a >= b ? a : b;
-};
+const clampAmount = (value: bigint, cap: bigint): bigint => (value >= cap ? cap : value);
 
-const addScaledAmount = (current: IntactAmount, qty: bigint, childAmount: IntactAmount | undefined): IntactAmount => {
-  if (current === 'unbounded' || qty <= 0n || childAmount === undefined || childAmount === 0n) {
+const addClampedScaled = (current: bigint, qty: bigint, childAmount: bigint | undefined, cap: bigint): bigint => {
+  if (current >= cap || qty <= 0n || childAmount === undefined || childAmount <= 0n) {
     return current;
   }
-  if (childAmount === 'unbounded') {
-    return 'unbounded';
+  const remaining = cap - current;
+  // Avoid multiplying huge BigInts when qty or childAmount already exceeds the remaining threshold.
+  if (qty >= remaining || childAmount >= remaining) {
+    return cap;
   }
-  return current + qty * childAmount;
+  return clampAmount(current + qty * childAmount, cap);
 };
 
-const routeTargetAmount = (
+const routeClampedAmount = (
   route: ReadonlyMap<string, bigint>,
   sccOf: ReadonlyMap<string, number>,
-  amounts: ReadonlyMap<number, IntactAmount>,
-): IntactAmount => {
-  let total: IntactAmount = 0n;
+  amounts: ReadonlyMap<number, bigint>,
+  cap: bigint,
+): bigint => {
+  let total = 0n;
   for (const [child, qty] of route) {
     if (qty <= 0n) {
       continue;
     }
     const childScc = sccOf.get(child);
-    total = addScaledAmount(total, qty, childScc === undefined ? undefined : amounts.get(childScc));
-    if (total === 'unbounded') {
-      return 'unbounded';
+    total = addClampedScaled(total, qty, childScc === undefined ? undefined : amounts.get(childScc), cap);
+    if (total >= cap) {
+      return cap;
     }
   }
   return total;
@@ -830,7 +828,7 @@ const hasPositiveOutsideChild = (
   route: ReadonlyMap<string, bigint>,
   sccIndex: number,
   sccOf: ReadonlyMap<string, number>,
-  amounts: ReadonlyMap<number, IntactAmount>,
+  amounts: ReadonlyMap<number, bigint>,
 ): boolean => {
   for (const [child, qty] of route) {
     if (qty <= 0n) {
@@ -840,21 +838,65 @@ const hasPositiveOutsideChild = (
     if (childScc === undefined || childScc === sccIndex) {
       continue;
     }
-    const amount = amounts.get(childScc);
-    if (amount === 'unbounded' || (amount !== undefined && amount > 0n)) {
+    if ((amounts.get(childScc) ?? 0n) > 0n) {
       return true;
     }
   }
   return false;
 };
 
-const reverseReachableSccs = (targetScc: number, dag: IntactSccDag): number[] => {
+const forwardReachableIntact = (
+  seeds: Iterable<string>,
+  intactRoutes: ReadonlyMap<string, readonly ReadonlyMap<string, bigint>[]>,
+): Set<string> => {
+  const reached = new Set<string>();
+  const queue: string[] = [];
+  for (const id of seeds) {
+    if (!reached.has(id)) {
+      reached.add(id);
+      queue.push(id);
+    }
+  }
+  while (queue.length > 0) {
+    const id = queue.pop()!;
+    for (const route of intactRoutes.get(id) ?? []) {
+      for (const [child, qty] of route) {
+        if (qty > 0n && !reached.has(child)) {
+          reached.add(child);
+          queue.push(child);
+        }
+      }
+    }
+  }
+  return reached;
+};
+
+const forwardReachableSccs = (items: ReadonlySet<string>, sccOf: ReadonlyMap<string, number>): Set<number> => {
+  const sccs = new Set<number>();
+  for (const id of items) {
+    const sccIndex = sccOf.get(id);
+    if (sccIndex !== undefined) {
+      sccs.add(sccIndex);
+    }
+  }
+  return sccs;
+};
+
+const restrictedReverseReachableSccs = (
+  targetScc: number,
+  allowedSccs: ReadonlySet<number>,
+  context: ResolveContext,
+): number[] | 'limit' => {
   const visited = new Set<number>([targetScc]);
   const queue = [targetScc];
   while (queue.length > 0) {
     const current = queue.pop()!;
-    for (const parent of dag.reverseEdges.get(current) ?? []) {
-      if (!visited.has(parent)) {
+    for (const parent of context.intactDag.reverseEdges.get(current) ?? []) {
+      context.intactStepsRemaining -= 1;
+      if (context.intactStepsRemaining < 0) {
+        return 'limit';
+      }
+      if (allowedSccs.has(parent) && !visited.has(parent)) {
         visited.add(parent);
         queue.push(parent);
       }
@@ -864,85 +906,130 @@ const reverseReachableSccs = (targetScc: number, dag: IntactSccDag): number[] =>
   return [...visited].sort((a, b) => a - b);
 };
 
-const evalSccRoute = (
+interface ClampedTargetEval {
+  readonly targetScc: number;
+  readonly cap: bigint;
+  readonly amounts: ReadonlyMap<number, bigint>;
+  readonly context: ResolveContext;
+}
+
+const evalSccRouteClamped = (
   route: ReadonlyMap<string, bigint>,
   sccIndex: number,
-  dag: IntactSccDag,
-  amounts: ReadonlyMap<number, IntactAmount>,
-): IntactAmount => {
+  state: ClampedTargetEval,
+): bigint => {
+  const { intactDag: dag } = state.context;
   if (dag.cyclic[sccIndex] && countInsideScc(route, sccIndex, dag.sccOf) > 0n) {
-    return hasPositiveOutsideChild(route, sccIndex, dag.sccOf, amounts) ? 'unbounded' : 0n;
+    return hasPositiveOutsideChild(route, sccIndex, dag.sccOf, state.amounts) ? state.cap : 0n;
   }
-  return routeTargetAmount(route, dag.sccOf, amounts);
+  return routeClampedAmount(route, dag.sccOf, state.amounts, state.cap);
 };
 
-const evalSccTargetAmount = (
+const evalItemRoutesClamped = (
+  routes: readonly ReadonlyMap<string, bigint>[],
   sccIndex: number,
-  targetScc: number,
-  context: ResolveContext,
-  amounts: ReadonlyMap<number, IntactAmount>,
-): IntactAmount => {
-  const { intactDag: dag, intactRoutes } = context;
-  let best: IntactAmount = sccIndex === targetScc ? 1n : 0n;
+  initial: bigint,
+  state: ClampedTargetEval,
+): bigint | 'limit' => {
+  let best = initial;
+  for (const route of routes) {
+    state.context.intactStepsRemaining -= Math.max(1, route.size);
+    if (state.context.intactStepsRemaining < 0) {
+      return 'limit';
+    }
+    const next = evalSccRouteClamped(route, sccIndex, state);
+    if (next > best) {
+      best = next;
+    }
+    if (best >= state.cap) {
+      return state.cap;
+    }
+  }
+  return best;
+};
+
+const evalSccTargetClamped = (sccIndex: number, state: ClampedTargetEval): bigint | 'limit' => {
+  const { intactDag: dag, intactRoutes } = state.context;
+  let best = sccIndex === state.targetScc ? clampAmount(1n, state.cap) : 0n;
   for (const id of dag.sccs[sccIndex]!) {
-    for (const route of intactRoutes.get(id) ?? []) {
-      best = maxIntactAmount(best, evalSccRoute(route, sccIndex, dag, amounts));
-      if (best === 'unbounded') {
-        return 'unbounded';
-      }
+    const next = evalItemRoutesClamped(intactRoutes.get(id) ?? [], sccIndex, best, state);
+    if (next === 'limit' || next >= state.cap) {
+      return next;
     }
+    best = next;
   }
-  return dag.cyclic[sccIndex] && dag.multipliesInside[sccIndex] && best > 0n ? 'unbounded' : best;
+  return dag.cyclic[sccIndex] && dag.multipliesInside[sccIndex] && best > 0n ? state.cap : best;
 };
 
-/**
- * Computes the max intact-recoverable count of a single `target` item from every SCC that can reach it,
- * in O(V_back + E_back) time and O(V_back) space without materializing all-pairs transitive maps.
- */
-const intactAmountsForTarget = (target: string, context: ResolveContext): ReadonlyMap<number, IntactAmount> => {
-  const cached = context.targetAmounts.get(target);
-  if (cached) {
-    return cached;
+const outputItemAmount = (
+  item: string,
+  target: string,
+  amounts: ReadonlyMap<number, bigint>,
+  sccOf: ReadonlyMap<string, number>,
+): bigint | undefined => {
+  const sccIndex = sccOf.get(item);
+  if (sccIndex !== undefined) {
+    return amounts.get(sccIndex);
   }
-  const targetScc = context.intactDag.sccOf.get(target);
-  const amounts = new Map<number, IntactAmount>();
-  if (targetScc !== undefined) {
-    for (const sccIndex of reverseReachableSccs(targetScc, context.intactDag)) {
-      const value = evalSccTargetAmount(sccIndex, targetScc, context, amounts);
-      if (value === 'unbounded' || value > 0n) {
-        amounts.set(sccIndex, value);
-      }
-    }
-  }
-  context.targetAmounts.set(target, amounts);
-  return amounts;
+  return item === target ? 1n : undefined;
 };
 
-const maxIntactTargetFromOutputs = (
+const outputsExceedCap = (
   outputs: ReadonlyMap<string, bigint>,
   target: string,
-  context: ResolveContext,
-): IntactAmount => {
-  const amounts = intactAmountsForTarget(target, context);
-  const { sccOf } = context.intactDag;
-  let total: IntactAmount = 0n;
+  amounts: ReadonlyMap<number, bigint>,
+  state: { readonly cap: bigint; readonly sccOf: ReadonlyMap<string, number> },
+): boolean => {
+  let total = 0n;
   for (const [item, qty] of outputs) {
-    if (qty <= 0n) {
-      continue;
-    }
-    const sccIndex = sccOf.get(item);
-    let amount: IntactAmount | undefined;
-    if (sccIndex !== undefined) {
-      amount = amounts.get(sccIndex);
-    } else if (item === target) {
-      amount = 1n;
-    }
-    total = addScaledAmount(total, qty, amount);
-    if (total === 'unbounded') {
-      return 'unbounded';
+    const amount = outputItemAmount(item, target, amounts, state.sccOf);
+    total = addClampedScaled(total, qty, amount, state.cap);
+    if (total >= state.cap) {
+      return true;
     }
   }
-  return total;
+  return false;
+};
+
+interface IntactExceedQuery {
+  readonly outputs: ReadonlyMap<string, bigint>;
+  readonly target: string;
+  readonly guaranteed: bigint;
+  readonly allowedSccs: ReadonlySet<number>;
+}
+
+/**
+ * Checks whether intact recovery starting from `outputs` can yield strictly more than `guaranteed` units
+ * of `target`. Saturates all intermediate counts at `cap = guaranteed + 1n` and discards temporary reach
+ * state after each query so memory stays O(V_fwd) with bounded BigInt width.
+ */
+const intactExceedsGuaranteed = (
+  query: IntactExceedQuery,
+  context: ResolveContext,
+): 'exceeds' | 'bounded' | 'limit' => {
+  const cap = query.guaranteed + 1n;
+  const targetScc = context.intactDag.sccOf.get(query.target);
+  if (targetScc === undefined) {
+    return (query.outputs.get(query.target) ?? 0n) >= cap ? 'exceeds' : 'bounded';
+  }
+  const order = restrictedReverseReachableSccs(targetScc, query.allowedSccs, context);
+  if (order === 'limit') {
+    return 'limit';
+  }
+  const amounts = new Map<number, bigint>();
+  const evalState: ClampedTargetEval = { targetScc, cap, amounts, context };
+  for (const sccIndex of order) {
+    const value = evalSccTargetClamped(sccIndex, evalState);
+    if (value === 'limit') {
+      return 'limit';
+    }
+    if (value > 0n) {
+      amounts.set(sccIndex, value);
+    }
+  }
+  return outputsExceedCap(query.outputs, query.target, amounts, { cap, sccOf: context.intactDag.sccOf })
+    ? 'exceeds'
+    : 'bounded';
 };
 
 /** Every item reachable from `seeds` via any chain of item recovery routes (`disassembly`, `salvage`, `unpack`). */
@@ -984,20 +1071,47 @@ const alternativeSubstitutionIssues = (
 ): ReversibleFamilyIssue[] => {
   const { recipe, target, inputs } = member;
   const { batchOutputs, familyAlts, reported } = query;
+  if (batchOutputs.size === 0 || familyAlts.size === 0) {
+    return [];
+  }
+  const forwardReachable = forwardReachableIntact(batchOutputs.keys(), context.intactRoutes);
+  let allowedSccs: ReadonlySet<number> | undefined;
   const issues: ReversibleFamilyIssue[] = [];
   for (const yieldItem of familyAlts) {
-    if (reported.has(yieldItem)) {
+    if (reported.has(yieldItem) || !forwardReachable.has(yieldItem)) {
       continue;
     }
-    const recoverable = maxIntactTargetFromOutputs(batchOutputs, yieldItem, context);
     const guaranteed = inputs.guaranteedMin.get(yieldItem) ?? 0n;
-    if (recoverable === 'unbounded' || recoverable > guaranteed) {
+    if (guaranteed === 0n) {
       reported.add(yieldItem);
       issues.push({
         section: 'recipes',
         id: recipe.id,
         path: '.components',
         message: `intact recovery of "${target.targetId}" returns "${yieldItem}" from an alternative component binding of "${recipe.id}", allowing alternative substitution`,
+      });
+      continue;
+    }
+    allowedSccs ??= forwardReachableSccs(forwardReachable, context.intactDag.sccOf);
+    const verdict = intactExceedsGuaranteed(
+      { outputs: batchOutputs, target: yieldItem, guaranteed, allowedSccs },
+      context,
+    );
+    if (verdict === 'exceeds') {
+      reported.add(yieldItem);
+      issues.push({
+        section: 'recipes',
+        id: recipe.id,
+        path: '.components',
+        message: `intact recovery of "${target.targetId}" returns "${yieldItem}" from an alternative component binding of "${recipe.id}", allowing alternative substitution`,
+      });
+    } else if (verdict === 'limit') {
+      reported.add(yieldItem);
+      issues.push({
+        section: 'recipes',
+        id: recipe.id,
+        path: '.components',
+        message: `cannot verify alternative substitution of "${yieldItem}" for "${recipe.id}" within traversal limits`,
       });
     }
   }
@@ -1439,10 +1553,10 @@ const destructiveDominatesIntact = (
   intact: ReadonlyMap<string, bigint>,
   intactRoutes: ReadonlyMap<string, readonly ReadonlyMap<string, bigint>[]>,
 ): 'dominates' | 'safe' | 'limit' => {
-  if (destructive.size === 0 || intact.size === 0) {
+  if (destructive.size === 0) {
     return 'safe';
   }
-  if (dominatesOutputs(destructive, intact)) {
+  if (intact.size === 0 || dominatesOutputs(destructive, intact)) {
     return 'dominates';
   }
   const intactOps = collectReachableIntactOps(destructive.keys(), intactRoutes);
@@ -1593,7 +1707,7 @@ export const reversibleFamilyIssues = (registry: Registry): ReversibleFamilyIssu
     rubbleIds: rubbleBlockIds(registry),
     intactRoutes,
     intactDag: buildIntactSccDag(registry, intactRoutes),
-    targetAmounts: new Map(),
+    intactStepsRemaining: MAX_INTACT_TRAVERSAL_STEPS,
   };
   const issues: ReversibleFamilyIssue[] = [...checkExclusiveRoutes(registry, context)];
   const { families, allMembers, placedBlocks } = collectFamilyMembers(registry, context);

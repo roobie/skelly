@@ -19,7 +19,7 @@ import {
 } from '@skelly/engine/inventory';
 import { compareCodeUnits } from '@skelly/engine/packs';
 import { type ClockSettings, type CraftCharacter, gameSecondsOver, type ReachSnapshot } from '@skelly/engine/sim';
-import { type ActionRefusal, decimalText, fillText, volumeText } from '@skelly/engine/text';
+import { type ActionRefusal, decimalText, fillText, microlitresText } from '@skelly/engine/text';
 import type { WorldDestination } from '@skelly/engine/world';
 import { recipeForDestination } from '@skelly/engine/world';
 import type { TimedActionPresentation } from './hud.ts';
@@ -86,7 +86,7 @@ export const runningCraftPresentation = (
             const vessel = inventory.itemByUid(source.uid);
             return fillText(text.liquidDraw, {
               liquid: inventory.registry.liquids.get(draw.liquid)!.name,
-              volume: volumeText(source.volumeMicrolitres / 1000),
+              volume: microlitresText(source.volumeMicrolitres),
               vessel: vessel ? inventory.registry.items.get(vessel.type)!.name : decimalText(source.uid),
             });
           }),
@@ -397,8 +397,8 @@ export const craftRows = ({
             uid: item.uid,
             label: fillText(text.sourceVessel, {
               vessel: registry.items.get(item.type)!.name,
-              volume: volumeText(
-                item.liquidContents!.kind === 'filled' ? item.liquidContents!.volumeMicrolitres / 1000 : 0,
+              volume: microlitresText(
+                item.liquidContents!.kind === 'filled' ? item.liquidContents!.volumeMicrolitres : 0,
               ),
             }),
             selected: sources[id]?.[group]?.includes(item.uid) ?? false,
@@ -411,7 +411,7 @@ export const craftRows = ({
                     draw.sources.map((source) =>
                       fillText(text.liquidDraw, {
                         liquid: registry.liquids.get(draw.liquid)!.name,
-                        volume: volumeText(source.volumeMicrolitres / 1000),
+                        volume: microlitresText(source.volumeMicrolitres),
                         vessel: registry.items.get(source.item.type)!.name,
                       }),
                     ),

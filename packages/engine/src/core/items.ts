@@ -623,7 +623,7 @@ const addBigPositive = (counts: Map<string, bigint>, item: string, delta: bigint
   counts.set(item, (counts.get(item) ?? 0n) + delta);
 };
 
-/** Recursively adds fitted-slot children created by `ItemFactory.create` across `instances` parent instances. */
+/** Iteratively adds fitted-slot children created by `ItemFactory.create` across `instances` parent instances. */
 export const addFactoryFittedChildren = (
   registry: Registry,
   counts: Map<string, bigint>,
@@ -633,22 +633,33 @@ export const addFactoryFittedChildren = (
   if (instances <= 0n) {
     return;
   }
-  const walk = (id: string, seen: ReadonlySet<string>): void => {
-    if (seen.has(id)) {
-      return;
+  const rootDef = registry.items.get(itemId);
+  if (!rootDef) {
+    return;
+  }
+  const active = new Set<string>([itemId]);
+  const stack: { id: string; children: readonly { readonly slot: string; readonly item: string }[]; index: number }[] =
+    [{ id: itemId, children: defaultFittedEntries(registry, rootDef), index: 0 }];
+  while (stack.length > 0) {
+    const frame = stack.at(-1)!;
+    if (frame.index >= frame.children.length) {
+      stack.pop();
+      active.delete(frame.id);
+      continue;
     }
-    const def = registry.items.get(id);
-    if (!def) {
-      return;
+    const child = frame.children[frame.index]!.item;
+    frame.index += 1;
+    addBigPositive(counts, child, instances);
+    if (active.has(child)) {
+      continue;
     }
-    const nextSeen = new Set(seen);
-    nextSeen.add(id);
-    for (const { item: child } of defaultFittedEntries(registry, def)) {
-      addBigPositive(counts, child, instances);
-      walk(child, nextSeen);
+    const childDef = registry.items.get(child);
+    if (!childDef) {
+      continue;
     }
-  };
-  walk(itemId, new Set());
+    active.add(child);
+    stack.push({ id: child, children: defaultFittedEntries(registry, childDef), index: 0 });
+  }
 };
 
 /**

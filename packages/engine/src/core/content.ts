@@ -40,7 +40,7 @@ import {
   rolledFitIssue,
 } from './inventoryScale.ts';
 import { itemPresentationIssues } from './itemPresentation.ts';
-import { addFactoryCreatedItems, buoyancyClassOf, defaultFittedEntries, ItemFactory } from './items.ts';
+import { addFactoryCreatedItems, buoyancyClassOf, ItemFactory } from './items.ts';
 import { crawlsAfterLegLoss } from './legLoss.ts';
 import { vesselAccepts } from './liquids.ts';
 import { lootTypeIssue, militaryLootItems } from './loot.ts';
@@ -1273,7 +1273,7 @@ const checkPackaging = (
   item: ItemDef,
   registry: Registry,
   report: Report,
-  reachesFittedLoop: ReadonlySet<string>,
+  unsafeForFactory: ReadonlySet<string>,
 ): void => {
   const { packaging } = item;
   if (!packaging) {
@@ -1283,7 +1283,7 @@ const checkPackaging = (
     report('items', item.id, '.packaging.count', `a package is one stack, at most ${item.stack ?? 1}`);
     return;
   }
-  if (reachesFittedLoop.has(item.id)) {
+  if (unsafeForFactory.has(item.id)) {
     return;
   }
   const refusal = packingRefusal(
@@ -1531,83 +1531,231 @@ const checkDebugStartKits = (items: readonly ItemDef[], report: Report): void =>
   }
 };
 
-/** Follows default fitted slots (`comesWith` and gun default attachments); a cycle would recurse indefinitely. */
-const findDefaultFittedLoop = (registry: Registry, start: string): { path: string; loop: string[] } | undefined => {
-  const startDef = registry.items.get(start);
-  if (!startDef) {
-    return undefined;
-  }
-  const explored = new Set<string>();
-  const reachStart = (id: string, trail: string[]): string[] | undefined => {
-    const def = registry.items.get(id);
-    if (!def) {
-      return undefined;
-    }
-    for (const { item: child } of defaultFittedEntries(registry, def)) {
-      if (child === start) {
-        return [...trail, child];
-      }
-      if (trail.includes(child) || explored.has(child)) {
-        continue;
-      }
-      const nested = reachStart(child, [...trail, child]);
-      if (nested) {
-        return nested;
-      }
-    }
-    explored.add(id);
-    return undefined;
-  };
-  for (const { slot, item: child } of defaultFittedEntries(registry, startDef)) {
-    const loop = child === start ? [start, child] : reachStart(child, [start, child]);
-    if (loop) {
-      return { path: slot === CONSUMABLE_SLOT ? '.consumableSlot.comesWith' : '.model', loop };
+interface FittedSlotEdge {
+  readonly slot: string;
+  readonly item: string;
+}
+
+interface FittedGraph {
+  readonly edges: ReadonlyMap<string, readonly FittedSlotEdge[]>;
+  readonly directlyUnsafe: ReadonlySet<string>;
+}
+
+const MAX_FITTED_LOOP_PREVIEW = 8;
+
+const attachmentItemsById = (registry: Registry): Map<string, string> => {
+  const attachmentItems = new Map<string, string>();
+  for (const item of registry.items.values()) {
+    const attachmentId = item.model === undefined ? undefined : registry.models.get(item.model)?.gun?.attachment?.id;
+    if (attachmentId !== undefined && !attachmentItems.has(attachmentId)) {
+      attachmentItems.set(attachmentId, item.id);
     }
   }
-  return undefined;
+  return attachmentItems;
 };
 
-/** Every item on or leading into a default-fitted slot cycle or missing fitted item, so factory calls never recurse or throw. */
-const itemsUnsafeForDefaultFittedFactory = (registry: Registry): Set<string> => {
-  const state = new Map<string, 1 | 2 | 3>();
-  const unsafe = new Set<string>();
-  const childrenUnsafe = (id: string): boolean => {
-    const def = registry.items.get(id);
-    if (!def) {
-      return true;
+const itemFittedDependencies = (
+  registry: Registry,
+  item: ItemDef,
+  attachmentItems: ReadonlyMap<string, string>,
+): { outgoing: FittedSlotEdge[]; unsafe: boolean } => {
+  const outgoing: FittedSlotEdge[] = [];
+  let unsafe = item.paperMap !== undefined || (item.serving !== undefined && !registry.items.has(item.serving.food));
+  if (item.consumableSlot?.comesWith) {
+    const child = item.consumableSlot.comesWith;
+    outgoing.push({ slot: CONSUMABLE_SLOT, item: child });
+    unsafe ||= !registry.items.has(child);
+  }
+  const model = item.model === undefined ? undefined : registry.models.get(item.model);
+  for (const attachment of model?.gun?.attachments ?? []) {
+    const attachmentItem = attachmentItems.get(attachment.id);
+    if (attachmentItem === undefined) {
+      unsafe = true;
+    } else {
+      outgoing.push({ slot: attachment.mountedAt, item: attachmentItem });
     }
-    let bad = false;
-    for (const { item: child } of defaultFittedEntries(registry, def)) {
-      if (visit(child)) {
-        bad = true;
-      }
+  }
+  return { outgoing, unsafe };
+};
+
+/** Builds the default-fitted dependency graph and marks items whose factory construction would throw directly. */
+const buildDefaultFittedGraph = (registry: Registry): FittedGraph => {
+  const attachmentItems = attachmentItemsById(registry);
+  const edges = new Map<string, FittedSlotEdge[]>();
+  const directlyUnsafe = new Set<string>();
+  for (const item of registry.items.values()) {
+    const { outgoing, unsafe } = itemFittedDependencies(registry, item, attachmentItems);
+    edges.set(item.id, outgoing);
+    if (unsafe) {
+      directlyUnsafe.add(item.id);
     }
-    return bad;
-  };
-  const visit = (id: string): boolean => {
-    const current = state.get(id);
-    if (current !== undefined) {
-      return current !== 2;
+  }
+  return { edges, directlyUnsafe };
+};
+
+interface FittedTarjanFrame {
+  readonly id: string;
+  readonly selfIndex: number;
+  readonly children: readonly string[];
+  next: number;
+}
+
+interface FittedTarjanState {
+  readonly registry: Registry;
+  readonly edges: ReadonlyMap<string, readonly FittedSlotEdge[]>;
+  readonly index: Map<string, number>;
+  readonly lowlink: Map<string, number>;
+  readonly stack: string[];
+  readonly onStack: Set<string>;
+  readonly sccs: string[][];
+  nextIndex: number;
+}
+
+const popFittedScc = (state: FittedTarjanState, root: string): string[] => {
+  const component: string[] = [];
+  while (state.stack.length > 0) {
+    const member = state.stack.pop()!;
+    state.onStack.delete(member);
+    component.push(member);
+    if (member === root) {
+      break;
     }
-    state.set(id, 1);
-    const bad = childrenUnsafe(id);
-    state.set(id, bad ? 3 : 2);
-    if (bad) {
-      unsafe.add(id);
+  }
+  return component;
+};
+
+const pushFittedTarjanFrame = (state: FittedTarjanState, callStack: FittedTarjanFrame[], id: string): void => {
+  const selfIndex = state.nextIndex;
+  state.nextIndex += 1;
+  state.index.set(id, selfIndex);
+  state.lowlink.set(id, selfIndex);
+  state.stack.push(id);
+  state.onStack.add(id);
+  const children = (state.edges.get(id) ?? [])
+    .map(({ item }) => item)
+    .filter((child) => state.registry.items.has(child));
+  callStack.push({ id, selfIndex, children, next: 0 });
+};
+
+const stepFittedTarjan = (state: FittedTarjanState, callStack: FittedTarjanFrame[]): void => {
+  const frame = callStack.at(-1)!;
+  if (frame.next < frame.children.length) {
+    const child = frame.children[frame.next]!;
+    frame.next += 1;
+    if (!state.index.has(child)) {
+      pushFittedTarjanFrame(state, callStack, child);
+    } else if (state.onStack.has(child)) {
+      state.lowlink.set(frame.id, Math.min(state.lowlink.get(frame.id)!, state.index.get(child)!));
     }
-    return bad;
+    return;
+  }
+  callStack.pop();
+  if (state.lowlink.get(frame.id) === frame.selfIndex) {
+    state.sccs.push(popFittedScc(state, frame.id));
+  }
+  const parent = callStack.at(-1);
+  if (parent) {
+    state.lowlink.set(parent.id, Math.min(state.lowlink.get(parent.id)!, state.lowlink.get(frame.id)!));
+  }
+};
+
+/** Iterative Tarjan SCC over the default-fitted slot graph; emits SCCs in reverse topological order (sinks first). */
+const defaultFittedSccs = (registry: Registry, edges: ReadonlyMap<string, readonly FittedSlotEdge[]>): string[][] => {
+  const state: FittedTarjanState = {
+    registry,
+    edges,
+    index: new Map(),
+    lowlink: new Map(),
+    stack: [],
+    onStack: new Set(),
+    sccs: [],
+    nextIndex: 0,
   };
   for (const id of registry.items.keys()) {
-    visit(id);
+    if (state.index.has(id)) {
+      continue;
+    }
+    const callStack: FittedTarjanFrame[] = [];
+    pushFittedTarjanFrame(state, callStack, id);
+    while (callStack.length > 0) {
+      stepFittedTarjan(state, callStack);
+    }
   }
-  return unsafe;
+  return state.sccs;
 };
 
+/** Formats a bounded loop preview from `start` within its cyclic SCC in O(MAX_FITTED_LOOP_PREVIEW) steps. */
+const fittedLoopPreview = (
+  start: string,
+  sccIndex: number,
+  sccOf: ReadonlyMap<string, number>,
+  edges: ReadonlyMap<string, readonly FittedSlotEdge[]>,
+): { path: string; loop: string[] } => {
+  const firstEdge = (edges.get(start) ?? []).find(({ item }) => sccOf.get(item) === sccIndex)!;
+  const path = firstEdge.slot === CONSUMABLE_SLOT ? '.consumableSlot.comesWith' : '.model';
+  const loop = [start, firstEdge.item];
+  let current = firstEdge.item;
+  const visited = new Set<string>([start, current]);
+  while (current !== start && loop.length <= MAX_FITTED_LOOP_PREVIEW) {
+    const nextEdge = (edges.get(current) ?? []).find(({ item }) => sccOf.get(item) === sccIndex);
+    if (!nextEdge) {
+      break;
+    }
+    current = nextEdge.item;
+    loop.push(current);
+    if (visited.has(current)) {
+      break;
+    }
+    visited.add(current);
+  }
+  if (current !== start) {
+    loop.push('…', start);
+  }
+  return { path, loop };
+};
+
+const analyzeFittedSccs = (
+  sccs: readonly (readonly string[])[],
+  edges: ReadonlyMap<string, readonly FittedSlotEdge[]>,
+  directlyUnsafe: ReadonlySet<string>,
+): { sccOf: Map<string, number>; cyclicSccs: Set<number>; unsafe: Set<string> } => {
+  const sccOf = new Map<string, number>();
+  const cyclicSccs = new Set<number>();
+  const unsafe = new Set<string>(directlyUnsafe);
+  const reachesUnsafe = (id: string): boolean =>
+    unsafe.has(id) || (edges.get(id) ?? []).some(({ item }) => unsafe.has(item));
+  for (let i = 0; i < sccs.length; i += 1) {
+    const scc = sccs[i]!;
+    for (const id of scc) {
+      sccOf.set(id, i);
+    }
+    const isCyclic = scc.length > 1 || (edges.get(scc[0]!) ?? []).some(({ item }) => item === scc[0]!);
+    if (isCyclic) {
+      cyclicSccs.add(i);
+    }
+    // SCCs are in reverse topological order (sinks first), so child safety is already resolved.
+    if (isCyclic || scc.some(reachesUnsafe)) {
+      for (const id of scc) {
+        unsafe.add(id);
+      }
+    }
+  }
+  return { sccOf, cyclicSccs, unsafe };
+};
+
+/**
+ * Checks default-fitted slot cycles iteratively in O(V + E) and returns every item whose factory construction
+ * would recurse or throw (on or reaching a cycle, missing fitted item, unresolved gun attachment, missing serving,
+ * or paper-map coverage requirement).
+ */
 const checkDefaultFittedLoops = (registry: Registry, items: readonly ItemDef[], report: Report): Set<string> => {
-  const unsafe = itemsUnsafeForDefaultFittedFactory(registry);
+  const { edges, directlyUnsafe } = buildDefaultFittedGraph(registry);
+  const sccs = defaultFittedSccs(registry, edges);
+  const { sccOf, cyclicSccs, unsafe } = analyzeFittedSccs(sccs, edges, directlyUnsafe);
   for (const item of items) {
-    const fittedLoop = findDefaultFittedLoop(registry, item.id);
-    if (fittedLoop) {
+    const sccIndex = sccOf.get(item.id);
+    if (sccIndex !== undefined && cyclicSccs.has(sccIndex)) {
+      const fittedLoop = fittedLoopPreview(item.id, sccIndex, sccOf, edges);
       report('items', item.id, fittedLoop.path, `default fitted slots loop: ${fittedLoop.loop.join(' → ')}`);
     }
   }

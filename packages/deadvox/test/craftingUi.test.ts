@@ -415,6 +415,105 @@ describe('crafting read-only presentation', () => {
       root.remove();
     }
   });
+
+  it('formats vessel and draw microlitre labels without float division drift at MAX_SAFE_INTEGER', () => {
+    const maxSafe = Number.MAX_SAFE_INTEGER;
+    const liquidRegistry = baseRegistryWith(
+      fixtureSources([
+        {
+          source: 'craft-ui-huge-liquid-fixture',
+          data: {
+            liquids: [{ id: 'fixture_ui_water', name: 'Fixture water', densityGramsPerMillilitre: 1 }],
+            items: [
+              {
+                id: 'fixture_ui_tank',
+                name: 'Fixture tank',
+                category: 'tool',
+                size: [1, 1],
+                weight: 1,
+                vessel: {
+                  capacityMicrolitres: maxSafe,
+                  accepts: ['fixture_ui_water'],
+                  initialContents: {
+                    kind: 'filled',
+                    liquid: 'fixture_ui_water',
+                    volumeMicrolitres: maxSafe,
+                  },
+                },
+              },
+              {
+                id: 'fixture_ui_wet_result',
+                name: 'Fixture wet result',
+                category: 'material',
+                size: [1, 1],
+                weight: 1,
+              },
+            ],
+            recipes: [
+              {
+                id: 'fixture_ui_huge_liquid_craft',
+                category: [...registry.recipeCategories.keys()][0]!,
+                tags: [],
+                searchTerms: [],
+                result: { item: 'fixture_ui_wet_result', count: 1 },
+                timeGameMinutes: 5,
+                skills: {},
+                qualities: {},
+                components: [[{ liquid: 'fixture_ui_water', volumeMicrolitres: maxSafe }]],
+              },
+            ],
+          },
+        },
+      ]),
+    );
+    const character = new Character(liquidRegistry);
+    character.initializeProgression({}, ['fixture_ui_huge_liquid_craft']);
+    const inventory = new Inventory(liquidRegistry);
+    const tank = inventory.create('fixture_ui_tank');
+    expect(inventory.add(tank, { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
+    const reach = bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory,
+      position: [0, 0, 0],
+      blockSize: 0.5,
+      clock: BASE_CLOCK,
+    })();
+    const rows = craftRows({
+      registry: liquidRegistry,
+      character,
+      reach,
+      preferences: {},
+      startReason: undefined,
+      recipeIds: ['fixture_ui_huge_liquid_craft'],
+    });
+    const row = rows.find(({ id }) => id === 'fixture_ui_huge_liquid_craft')!;
+    expect(row.components[0]?.vessels[0]?.label).toContain('9007199254740.991');
+    expect(row.components[0]?.draws[0]).toContain('9007199254740.991');
+
+    const work = inventory.create('work_in_progress');
+    work.work = {
+      kind: 'craft',
+      recipe: 'fixture_ui_huge_liquid_craft',
+      elapsed: 10,
+      duration: 60,
+      components: [],
+      liquids: [
+        {
+          group: 0,
+          liquid: 'fixture_ui_water',
+          volumeMicrolitres: maxSafe,
+          sources: [{ uid: tank.uid, volumeMicrolitres: maxSafe }],
+        },
+      ],
+    };
+    expect(inventory.add(work, { kind: 'hand', side: 'right' })).toBe(true);
+    const action = runningCraftPresentation(
+      inventory,
+      { jobType: 'craft', workUid: work.uid, last: 0, stopped: false },
+      { simSeconds: 0, clock: BASE_CLOCK, compressionActive: false },
+    );
+    expect(action?.label).toContain('9007199254740.991');
+  });
   describe('craft progress in the handling HUD', () => {
     const workItem = (where: 'hand' | 'pile') => {
       const inventory = new Inventory(registry);
