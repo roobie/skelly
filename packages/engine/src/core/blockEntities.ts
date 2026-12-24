@@ -1969,12 +1969,16 @@ export class BlockEntities {
     return !entity.carried && boxIntersectsBody(entity.pos, entity.size, body);
   }
 
-  /** Close an open door only when neither the player nor any other body or piece occupies its cells. */
+  /**
+   * Close an open door only when no body, piece or vehicle is where it shuts. `vehicleIn` answers for each box of
+   * cells the shut door stops things with.
+   */
   closeDoor(
     entity: BlockEntity,
     player: Body | undefined,
     otherBodies: Iterable<Body>,
-  ): 'player' | 'other' | undefined {
+    vehicleIn: (box: BlockingBox) => boolean,
+  ): 'player' | 'other' | 'vehicle' | undefined {
     if (!(this.defOf(entity).door && entity.open) || entity.broken) {
       return undefined;
     }
@@ -1984,6 +1988,9 @@ export class BlockEntities {
     }
     if (this.inDoorway(entity) && this.covered(entity.pos, entity.size)) {
       return 'other';
+    }
+    if (this.blockingBoxesOf({ ...entity, open: false }).some(vehicleIn)) {
+      return 'vehicle';
     }
     this.setOpen(entity, false);
     return undefined;

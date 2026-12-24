@@ -255,7 +255,7 @@ import { VehicleParts } from '../core/vehicleParts.ts';
 import { applyPose } from '../core/vehiclePose.ts';
 import { buildFramePose, seatedKitHulls } from '../core/vehicleProjection.ts';
 import { completeVehicleRemoval } from '../core/vehicleRemoval.ts';
-import { vehicleRays, vehicleSolids } from '../core/vehicleSolids.ts';
+import { vehicleInCells, vehicleRays, vehicleSolids } from '../core/vehicleSolids.ts';
 import { deepWater, type LiquidAt, waterAtFeet, waterMotion } from '../core/water.ts';
 import { playerWearHooks, wearMeleeWeaponOnHit } from '../core/wear.ts';
 import { blowLandsOnPane, strikeWindowPane } from '../core/windowImpact.ts';
@@ -3981,6 +3981,7 @@ export const createSession = (options: SessionOptions) => {
       inventory,
       player: bodyAmongBodies,
       others: standingActorBodies,
+      vehicleIn: (box) => vehicleInCells(vehicleOccupancy, s, box),
       playWorldSound: playNoisyWorldSound,
       closeBlockedMessages: claimed(registry.ui, 'interface')!.doorCloseBlockedMessages,
     });

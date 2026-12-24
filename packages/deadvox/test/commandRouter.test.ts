@@ -280,7 +280,8 @@ describe('command router furniture choices', () => {
       player: unused,
       others: () => [],
       playWorldSound: () => undefined,
-      closeBlockedMessages: { player: 'fixture player blocks', other: 'fixture other blocks' },
+      vehicleIn: () => false,
+      closeBlockedMessages: { player: 'p', other: 'o', vehicle: 'v' },
     });
     const session = {
       inventory,

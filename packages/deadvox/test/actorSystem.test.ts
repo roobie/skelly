@@ -983,14 +983,14 @@ describe('shambler scenarios', () => {
     const oneMetreAway = body([5, 1, 3.56]);
 
     entities.setOpen(door, true);
-    expect(entities.closeDoor(door, playerBody, [])).toBe('player');
+    expect(entities.closeDoor(door, playerBody, [], () => false)).toBe('player');
     expect(door.open).toBe(true);
 
-    expect(entities.closeDoor(door, safePlayer, [inDoor])).toBe('other');
+    expect(entities.closeDoor(door, safePlayer, [inDoor], () => false)).toBe('other');
     expect(door.open).toBe(true);
 
     expect(entities.bodyIntersects(door, oneMetreAway)).toBe(false);
-    expect(entities.closeDoor(door, safePlayer, [oneMetreAway])).toBeUndefined();
+    expect(entities.closeDoor(door, safePlayer, [oneMetreAway], () => false)).toBeUndefined();
     expect(door.open).toBe(false);
   });
 

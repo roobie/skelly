@@ -512,6 +512,10 @@ it draws it between the last two physics steps, so the frame rate shows in the p
   opening it only ever clears the way for a body. A car gets the leaf: it is a slab that stands out of the doorway, and a
   car driven through it would show it as not there. A build at rest has the shapes the moving car has, one envelope a
   part, at its resting pose.
+- **A door does not shut on a vehicle.** A car that started with the leaf through it would be eased out or held fast,
+  so shutting is refused while any build, moving or passable too, has a piece in the cells the shut door fills
+  (`packages/engine/src/core/blockEntities.ts`, `closeDoor`). Pieces decide, so a door may shut in a hollow of a part
+  that no piece fills, and a car that starts there is eased out, as from anything that appears through it.
 - **A plain wall stands for what appears through the car.** The solver pushes a shape out of a solid by the shortest
   way, which out of a thin or narrow one is often through its far side or past an end, and throws the car. So while the
   car cuts a thing, what of it stands in the car's way out stops meeting anything, not only what the car cuts, since a
@@ -569,15 +573,16 @@ its outcome is heard and refused through the door's own `heardSwing`, so the two
 (`packages/engine/src/game/vehiclePartAction.ts`). A parked vehicle has no locks, so reach, the part still being
 fitted, and what stands in its way are all that refuse.
 
-A part is refused shutting while a body stands where it shuts, by the very rule a building's door shuts by, so the two
-cannot disagree about who is in the way (`packages/engine/src/core/blockEntities.ts`, `bodyInTheWay`). Opening is
-refused too when the swing meets terrain, a wall, another vehicle or a body, because only the end states are simulated
-and a door would otherwise open through a post it could never pass. The vehicle's own body never stops its parts, since
+A part is refused shutting while a body stands where it shuts, by the rule about bodies that a building's door shuts
+by too, so the two cannot disagree about who is in the way (`packages/engine/src/core/blockEntities.ts`,
+`bodyInTheWay`). Opening is refused too when the swing meets terrain, a wall, another vehicle or a body, because only
+the end states are simulated and a door would otherwise open through a post it could never pass. The vehicle's own body
+never stops its parts, since
 a door is built to clear its own frame. A part is in the way only where its drawn pieces are, or another vehicle
 parked beside it could keep a door shut across a gap a player can see. Looks alone would pass a thin shape between
 them, so each stretch of the swing is judged with a margin covering all its travel and halved while anything comes within
-it (`packages/engine/src/core/vehicleProjection.ts`, `vehiclePartSweep`). Shutting is checked against bodies alone, as a
-building's door is, so the two families keep one rule for it.
+it (`packages/engine/src/core/vehicleProjection.ts`, `vehiclePartSweep`). Shutting a part is checked against bodies
+alone; a building's door also heeds furniture and vehicles.
 
 ### Wheels turn at their own rate
 
