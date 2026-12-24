@@ -687,7 +687,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       }
       const exit = label('world.interact');
       hooks.showNotice(
-        `Driving ${car.name}; from the seat view (${label('debug.drive-camera')}), ${exit} opens the door, hold ${exit} to get out`,
+        `Driving ${car.name}; from the seat view (${label('debug.drive-camera')}), look at your door: ${exit} opens it, hold ${exit} to get out`,
       );
     },
     cycleModel() {

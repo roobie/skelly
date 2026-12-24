@@ -109,6 +109,18 @@ describe('a build no column of which is shown', () => {
     }
   });
 
+  it('is bounded where the simulation has it, though never drawn', () => {
+    const { inventory, id, vehicle, rendered } = revealing(nowhere);
+    rendered.sync(inventory, 0);
+    const bounds = () => rendered.drawnBounds(id, vehicle(), [[0, 0, 0]])!.min;
+    const parked = bounds();
+
+    inventory.vehicles.carry(id, { pose: carriedAbout([0, 0, 0], { yaw: 0, by: [100, 0, 0] }), moving: false });
+
+    expect(bounds()[0]).toBeCloseTo(parked[0] + 100);
+    rendered.dispose();
+  });
+
   it('is drawn once it is carried or driven from there into a shown column', () => {
     // The fixture is parked by the world's origin; only columns far east of it show.
     const { inventory, id, rendered, inScene } = revealing((x) => x > 100);

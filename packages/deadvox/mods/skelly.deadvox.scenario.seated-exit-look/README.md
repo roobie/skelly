@@ -14,21 +14,23 @@ Everything below is the world-interaction key
   step into the doorway, aim at the seat and hold: you sit at the wheel. A hold on a seat or its
   backrest that cannot be got into says why, and opens nothing. The starts listed below stand you at
   the door for the refusals a look can set up.
-- **Getting out.** Aim at no seat. Tap to shut the door and hold: a notice says the door is shut, and
-  you stay in. Tap to open it again and hold: you get out on the driver's side.
+- **Getting out.** Look at the door beside you. Tap to shut it: the prompt says it is still moving until it
+  has stopped, and then a hold says the door is shut, and you stay in. Tap to open it again, wait and hold:
+  you get out on the driver's side. Looking at nothing of the door or a seat, the key does nothing and no
+  prompt names it.
 - **Against the wall.** The 4x4 to the north stands with its driver's side against the wall. Its
   door will not swing into the wall, so its wheel is reached from the passenger's side. Open the start
   [by the wall](/?start-mod=skelly.deadvox.scenario.seated-exit-blocked-look#{debug:true}): tap the
   passenger's door, then hold on the passenger's seat once it has stopped, and you are in it, where the
-  driving keys do nothing. Look at the driver's seat and hold to move across. Look back at the
-  passenger's seat and hold to return, then look away from the seats and hold: you get out on the clear
-  side.
+  driving keys do nothing. Look at the driver's seat and hold to move across. Look at the door by the
+  wall: a tap says something is in the way, and a hold that the door is shut. Look back at the passenger's
+  seat and hold to return, then look at the door beside it and hold: you get out on the clear side.
 - **On its driver's door.** Content cannot stand a parked build on its side, so this is checked only by
   `packages/deadvox/test/seatedDriver.test.ts`.
 - **On a slope.** Drive east onto the hill's flank, stop across the slope, open the door and hold
   the key. A parked build stands on a levelled lot, so the slope is reached by driving; see
-  `layouts.content.ts`. A door that meets the slope as it swings stays shut, and keeps you in only if no
-  other door of the cab serves.
+  `layouts.content.ts`. A door that meets the slope as it swings stays shut, and you get out by moving to
+  a seat whose door opens.
 
 Why a body gets in and out by an open door and how the search for a spot goes on past the
 build's boxes is in

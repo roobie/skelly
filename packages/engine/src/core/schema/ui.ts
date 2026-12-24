@@ -75,9 +75,15 @@ const UiScreenTextSchema = strictObject({
     moveSeat: ['key', 'part'],
     /** The part's name for the seat that drives, which shares its item's name with the seat beside it. */
     driverSeat: [],
-    /** At the wheel of a car that stands, its engine stopped or running: what the keys there do. */
-    engineOff: ['starter', 'leave'],
-    engineRunning: ['leave'],
+    /** At the wheel of a car that stands with its engine stopped. */
+    engineOff: ['starter'],
+    /**
+     * A doorway of the player's own seat aimed at from it: its door shut, its door open, and a side open by design,
+     * which has none.
+     */
+    doorwayShut: ['key', 'action', 'part'],
+    doorwayOpen: ['key', 'action', 'part'],
+    doorwayBare: ['key'],
     /** A filler cap with a vessel in hand: a tap opens the Work on screen, a hold draws from its tank. */
     tank: ['key', 'part', 'vehicle'],
     drawOut: ['item'],

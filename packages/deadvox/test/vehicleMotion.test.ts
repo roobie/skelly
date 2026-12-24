@@ -28,6 +28,7 @@ import { api, GRAVITY } from './driveSpikeSupport.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
 import { registry, SEAT_BUILDS } from './seatBuildFixtures.ts';
+import { ownDoorway } from './seatDoorwaySupport.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 import { sweepGroup } from './sweeps.ts';
 import { loadSolver } from './vehicleRapierSupport.ts';
@@ -475,16 +476,16 @@ describe('when a car starts and when it rests', () => {
     f.hold({});
     f.run(0.5);
     expect(f.moving()).toBe(true);
-    expect(f.session.seat.leave()).not.toBe('left');
+    expect(f.session.seat.leave(ownDoorway(f.session))).not.toBe('left');
 
     f.run(1.5);
     expect(f.moving()).toBe(false);
     f.run(2);
     expect(f.moving()).toBe(false);
     expect(f.activations).toHaveLength(1);
-    f.session.seat.door();
+    f.session.seat.door(ownDoorway(f.session));
     f.run(3);
-    expect(f.session.seat.leave()).toBe('left');
+    expect(f.session.seat.leave(ownDoorway(f.session))).toBe('left');
   });
 
   it('leaves a car where and how it stands when its driver gets into another and drives that', () => {
@@ -493,9 +494,9 @@ describe('when a car starts and when it rests', () => {
     f.session.drive.press('drive.handbrake');
     f.hold({});
     f.run(2);
-    f.session.seat.door();
+    f.session.seat.door(ownDoorway(f.session));
     f.run(3);
-    expect(f.session.seat.leave()).toBe('left');
+    expect(f.session.seat.leave(ownDoorway(f.session))).toBe('left');
     const left = f.carried();
     expect(left?.moving).toBe(false);
     const other = f.inventory.registerVehicle({
@@ -571,10 +572,11 @@ describe('a door closing where a car has driven to', () => {
     const probe = new Inventory(registry, undefined, new BlockEntities(registry, 1));
     const probed = probe.registerVehicle({ blueprint, placementKey: 'motion.probe', origin: ORIGIN, facing: 'n' });
     const seat = driverSeatOf(registry, probe.vehicles.get(probed)!)!.fittingId;
-    const route = seatRoute(registry, probe.vehicles, blockSize, { vehicleId: probed, fittingId: seat });
+    const route = seatRoute(registry, probe.vehicles, blockSize, { vehicleId: probed, fittingId: seat, way: 0 });
     if (typeof route === 'string') {
       throw new Error(`The fixture build has no way in to its driver's seat: ${route}`);
     }
+    const { outward } = route.sides[0]!;
     const placed = VehicleParts.of(registry, probe.vehicles, blockSize)
       .hullsOf(probed)
       .map(({ bounds }) => bounds);
@@ -582,11 +584,11 @@ describe('a door closing where a car has driven to', () => {
     // The scripted car runs along -z, so a door in front of it, in line with the driver's opening, lies in its way.
     const doorDef = [...registry.furniture.values()].find((def) => def.door && !def.door.hatch && !def.shape)!;
     const pos: Vec3 = [
-      Math.floor((route.centre[0] - route.outward[0]) / blockSize),
+      Math.floor((route.centre[0] - outward[0]) / blockSize),
       ORIGIN[1],
       Math.floor(front / blockSize) - doorDef.size[2],
     ];
-    const beside = route.centre[0] / blockSize + route.outward[0];
+    const beside = route.centre[0] / blockSize + outward[0];
     const failed: string[] = [];
     const f = fixture({
       blueprint,
@@ -820,9 +822,9 @@ describe('what a drawing reads of a car', () => {
     f.run(2);
     f.hold({});
     f.run(2);
-    f.session.seat.door();
+    f.session.seat.door(ownDoorway(f.session));
     f.run(2);
-    f.session.seat.leave();
+    f.session.seat.leave(ownDoorway(f.session));
     f.run(STEP * 2);
     return [f, fixture({ solver: true, restore: await reload(f.snapshot()) })] as const;
   };
@@ -945,7 +947,7 @@ describe('what a drawing reads of a car', () => {
 
     const openParts = () => f.inventory.vehicles.get(f.id)!.fittings.flatMap(({ id, open }) => (open ? [id] : []));
     const openBefore = openParts();
-    expect(f.session.seat.door()).toBe('operating');
+    expect(f.session.seat.door(ownDoorway(f.session))).toBe('operating');
     f.run(3);
     expect(openParts(), 'the door has opened').not.toEqual(openBefore);
     expect(yaw(), 'after a door').toBeCloseTo(turned);
@@ -979,7 +981,7 @@ describe('a driver who cannot act', () => {
   it('works no door and gets out of no car while passed out, and a door job from before waits', () => {
     const f = fixture();
     f.seat();
-    expect(f.session.seat.door()).toBe('operating');
+    expect(f.session.seat.door(ownDoorway(f.session))).toBe('operating');
     f.session.sim.body.impact(30, 'torso', { kind: 'blunt' });
     f.session.sim.body.impact(30, 'torso', { kind: 'blunt' });
     const reason = f.session.sim.body.actionRefusal;
@@ -987,8 +989,8 @@ describe('a driver who cannot act', () => {
     f.run(2);
     expect(f.session.queue.jobs).toHaveLength(1);
 
-    expect(f.session.seat.door()).toEqual({ refusal: reason });
-    expect(f.session.seat.leave()).toEqual({ refusal: reason });
+    expect(f.session.seat.door(ownDoorway(f.session))).toEqual({ refusal: reason });
+    expect(f.session.seat.leave(ownDoorway(f.session))).toEqual({ refusal: reason });
     expect(f.session.seat.occupied).toBeDefined();
     expect(f.session.queue.jobs).toHaveLength(1);
   });

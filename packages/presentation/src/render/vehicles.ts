@@ -6,6 +6,7 @@ import {
   applyPose,
   blockingBoxes,
   invertPose,
+  parkedPlacementOf,
   projectVehicleParts,
   type RigidPose,
   seatedPose,
@@ -17,6 +18,7 @@ import {
   vehiclePartPoses,
 } from '@skelly/engine/vehicles';
 import { CHUNK, toChunk, type Vec3 } from '@skelly/engine/world';
+import type { ModelBox } from '@skelly/thing-core/schema';
 import { Box3, type BufferGeometry, Group, type Material, Matrix4, Mesh, type Object3D, Vector3 } from 'three';
 import { type ItemLook, itemFinishLook, itemFinishName, itemLook } from './itemLook.ts';
 import { applyItemStateLook, disposeItemStateMaterials, materialLook } from './itemStateLook.ts';
@@ -266,6 +268,27 @@ export class VehicleMeshes {
   }
 
   /**
+   * The box, along the world's axes and in metres, round points of build `id`'s own frame where the build is drawn now:
+   * parked, stood where the simulation has it, or carried. Undefined for no points.
+   */
+  drawnBounds(id: number, vehicle: Vehicle, points: readonly Readonly<Vec3>[]): ModelBox | undefined {
+    if (points.length === 0) {
+      return undefined;
+    }
+    const { position, yaw } = parkedPlacementOf(vehicle, this.blockSize);
+    const parked = new Matrix4().makeRotationY(yaw).setPosition(...position);
+    // A build not yet drawn, as one never yet in a shown column, has no matrix to read.
+    const drawn = this.rendered.get(id)?.group.matrix ?? this.movedTo(id);
+    const frame = drawn ? parked.premultiply(drawn) : parked;
+    const box = new Box3();
+    const point = new Vector3();
+    for (const at of points) {
+      box.expandByPoint(point.set(...at).applyMatrix4(frame));
+    }
+    return { min: box.min.toArray(), max: box.max.toArray() };
+  }
+
+  /**
    * Draws build `id` carried by `carry` until another call changes it, or where the simulation has it once `carry` is
    * undefined. A rebuild keeps the carry, so the build does not jump back while it is carried.
    */
@@ -322,16 +345,18 @@ export class VehicleMeshes {
     rendered.stood = pose;
   }
 
-  /**
-   * Whether any column build `id` reaches into is shown, judged by where it is drawn: carried, stood where the
-   * simulation has it, or parked.
-   */
+  /** How build `id` is drawn moved from where it is parked: carried, or stood where the simulation has it. */
+  private movedTo(id: number): Matrix4 | undefined {
+    const carried = this.occupied?.vehicles.carried(id)?.pose;
+    return this.carries.get(id)?.body ?? (carried && poseMatrix(carried, this.drawnPose));
+  }
+
+  /** Whether any column build `id` reaches into is shown, judged by where it is drawn. */
   private shows(id: number, parked: Box3, reveal: ColumnReveal): boolean {
     if (parked.isEmpty()) {
       return true;
     }
-    const carried = this.occupied?.vehicles.carried(id)?.pose;
-    const moved = this.carries.get(id)?.body ?? (carried && poseMatrix(carried, this.drawnPose));
+    const moved = this.movedTo(id);
     const box = this.drawnBox.copy(parked);
     if (moved) {
       box.applyMatrix4(moved);

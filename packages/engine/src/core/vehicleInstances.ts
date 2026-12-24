@@ -257,7 +257,7 @@ export const copyVehiclePlacement = ({
         ),
       }),
   ...(fillers === undefined ? {} : { fillers: { ...fillers } }),
-  ...(wayIn === undefined ? {} : { wayIn: wayIn.map((step) => ({ ...step })) }),
+  ...(wayIn === undefined ? {} : { wayIn: wayIn.map((way) => way.map((step) => ({ ...step }))) }),
   ...(drive === undefined ? {} : { drive: { ...drive } }),
   ...(service === undefined
     ? {}
@@ -313,7 +313,9 @@ const validPlacement = (value: VehiclePlacement, ids: Set<string>): boolean =>
     ([port, closures]) => Boolean(port) && (closures === null || (closures.length > 0 && closures.every(Boolean))),
   ) &&
   Object.entries(value.fillers ?? {}).every(([port, tank]) => Boolean(port) && (tank === null || Boolean(tank))) &&
-  (value.wayIn ?? []).every(({ owner, opening }) => Boolean(owner) && Boolean(opening)) &&
+  (value.wayIn ?? []).every(
+    (way) => way.length > 0 && way.every(({ owner, opening }) => Boolean(owner) && Boolean(opening)),
+  ) &&
   validService(value.service);
 
 /**
@@ -339,7 +341,7 @@ const namedSites = ({ behind, openings, fillers, wayIn }: VehiclePlacement): rea
   ...(behind === undefined ? [] : [behind]),
   ...Object.values(openings ?? {}).flatMap((closures) => closures ?? []),
   ...Object.values(fillers ?? {}).flatMap((tank) => tank ?? []),
-  ...(wayIn ?? []).map(({ owner }) => owner),
+  ...(wayIn ?? []).flat().map(({ owner }) => owner),
 ];
 
 const assertPlacements = (values: readonly VehiclePlacement[]): void => {

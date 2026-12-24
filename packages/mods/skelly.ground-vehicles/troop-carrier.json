@@ -659,10 +659,12 @@
           "part": "front_seat",
           "supportedBy": ["belly"],
           "wayIn": [
-            {
-              "opening": "driver_hatch",
-              "owner": "roof"
-            }
+            [
+              {
+                "opening": "driver_hatch",
+                "owner": "roof"
+              }
+            ]
           ]
         },
         {
@@ -946,10 +948,12 @@
           "part": "apc_bench",
           "supportedBy": ["belly"],
           "wayIn": [
-            {
-              "opening": "ramp",
-              "owner": "rear"
-            }
+            [
+              {
+                "opening": "ramp",
+                "owner": "rear"
+              }
+            ]
           ]
         },
         {
@@ -960,10 +964,12 @@
           "part": "apc_bench",
           "supportedBy": ["belly"],
           "wayIn": [
-            {
-              "opening": "ramp",
-              "owner": "rear"
-            }
+            [
+              {
+                "opening": "ramp",
+                "owner": "rear"
+              }
+            ]
           ]
         },
         {

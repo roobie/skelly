@@ -206,9 +206,10 @@ const doorAtRest = (page, vehicleId, open) =>
   );
 
 /**
- * Turns the seated player's look by mouse moves until the use key's target is the seat in `fittingId`.
+ * Turns the seated player's look by mouse moves until the use key's target is the seat in `fittingId`, or without one
+ * a doorway of the seat the player is in.
  * @param {Page} page
- * @param {string} fittingId
+ * @param {string} [fittingId]
  */
 const aimFromSeat = (page, fittingId) =>
   page.evaluate((wanted) => {
@@ -219,7 +220,7 @@ const aimFromSeat = (page, fittingId) =>
     for (let row = 0; row < 60; row++) {
       for (let step = 0; step < 160; step++) {
         const target = globalThis.skellyPlayTest.interactionTargetAt();
-        if (target?.kind === 'vehicle' && target.fittingId === wanted) {
+        if (wanted ? target?.kind === 'vehicle' && target.fittingId === wanted : target?.kind === 'doorway') {
           return;
         }
         turn(25, 0);
@@ -260,7 +261,7 @@ const moveAcrossAndBack = async (page, vehicleId) => {
   await aimFromSeat(page, car.seat);
   await holdUntil(page, 'world.interact', inSeat, car.seat);
   assert.equal((await carAsIs(page, vehicleId)).seated, true);
-  // A move leaves the look straight ahead, so the taps after this work the door by the seat.
+  // A move leaves the look straight ahead, on nothing the key acts on.
   await page.waitForFunction(() => globalThis.skellyPlayTest.interactionTargetAt() === undefined);
 };
 
@@ -299,6 +300,7 @@ const driveCar = async (page) => {
     vehicleId,
   );
   await moveAcrossAndBack(page, vehicleId);
+  await aimFromSeat(page);
   await tapAction(page, 'world.interact');
   await doorAtRest(page, vehicleId, false);
 
@@ -333,8 +335,11 @@ const driveCar = async (page) => {
     vehicleId,
   );
 
+  await aimFromSeat(page);
   await tapAction(page, 'world.interact');
   await doorAtRest(page, vehicleId, true);
+  // The open door may have left the look, so it is found again before the hold.
+  await aimFromSeat(page);
   await holdUntil(
     page,
     'world.interact',

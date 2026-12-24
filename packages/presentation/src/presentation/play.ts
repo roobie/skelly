@@ -252,6 +252,7 @@ import { renderRest, type WaitViewAction } from '../ui/rest.ts';
 import { contentLookup, type SaveController } from '../ui/saveController.ts';
 import { tankDraws } from '../ui/tankPours.ts';
 import {
+  doorwayHintLine,
   refusableEntries,
   type TankDrawMenu,
   tankDrawMenu,
@@ -2766,7 +2767,7 @@ const startPlayWith = (
   const seatAim = (): SeatAim | undefined => (debugTools?.carContext ? debugTools.seatAim : driver?.seatAim);
   /**
    * The view's pick for the affordance, the interact press and the debug ray; hand use picks from the session's eye.
-   * From a seat it is another seat, aimed at from the seated eye.
+   * From a seat it is another seat or a doorway of the player's own, aimed at from the seated eye.
    */
   const interactionTargetAt = (): InteractionTarget | undefined => {
     if (!session.seat.occupied) {
@@ -2778,22 +2779,26 @@ const startPlayWith = (
   const pressedFrom = (): PressPlace => pressPlace(session.seat.occupied, seatAim() !== undefined);
   const pressedNow = (): WorldPress => ({ target: interactionTargetAt(), place: pressedFrom() });
   /**
-   * What the use key does from a seat: aimed at another seat a hold moves there and a tap does nothing; otherwise it
-   * works the door by the seat at a tap and gets out at a hold.
+   * What the use key does from a seat, on what is aimed at and nothing else: at a doorway of the player's own a tap
+   * works its door, if it has one, and a hold gets out through it; at another seat a hold moves there.
    */
   const seatedPayload = (
     target: InteractionTarget | undefined,
     mode: 'pocket' | 'wield',
   ): ReplayActionPayload | undefined => {
     const { occupied } = session.seat;
-    if (!occupied) {
+    if (occupied && target?.kind === 'vehicle' && mode === 'wield') {
+      const { vehicleId, fittingId } = target;
+      return { kind: 'vehicle.move', vehicleId, from: occupied.fittingId, to: fittingId };
+    }
+    if (target?.kind !== 'doorway') {
       return undefined;
     }
-    if (target?.kind !== 'vehicle') {
-      return { kind: mode === 'wield' ? 'vehicle.leave' : 'vehicle.seat-door' };
+    const { vehicleId, seat, owner, opening } = target;
+    if (mode === 'pocket' && !session.seat.doorway(target)?.closures.length) {
+      return undefined;
     }
-    const { vehicleId, fittingId } = target;
-    return mode === 'wield' ? { kind: 'vehicle.move', vehicleId, from: occupied.fittingId, to: fittingId } : undefined;
+    return { kind: 'vehicle.doorway', vehicleId, seat, owner, opening, act: mode === 'wield' ? 'leave' : 'door' };
   };
 
   /** The open cell in front of the surface in the crosshair, or at the end of reach when none is near. */
@@ -2874,7 +2879,11 @@ const startPlayWith = (
    * shows it.
    */
   const partName = (vehicleId: number, fittingId: string, slot?: string): HintText | undefined => {
-    const item = projectedPiece(session.vehicleParts.partsOf(vehicleId), fittingId, slot)?.item;
+    // A fitted part is read from the build's record: projecting a moving car's parts for its name costs every frame.
+    const item =
+      slot === undefined
+        ? inventory.vehicles.get(vehicleId)?.fittings.find(({ id }) => id === fittingId)?.item
+        : projectedPiece(session.vehicleParts.partsOf(vehicleId), fittingId, slot)?.item;
     if (!item) {
       return undefined;
     }
@@ -3091,6 +3100,9 @@ const startPlayWith = (
         return { kind: 'body.search', bodyId: target.id };
       case 'body':
         return downedBodyPayload(target.id, mode);
+      // Only a seated look finds one; see `seatedPayload`.
+      case 'doorway':
+        return undefined;
       default:
         return furniturePayload(target, mode);
     }
@@ -3807,7 +3819,28 @@ const startPlayWith = (
         return blockHint();
     }
   };
-  /** The prompt under the crosshair: from a seat the aimed seat's, else at the wheel the driving keys'. */
+  /** What a tap and a hold on a doorway of the player's own seat do; see `doorwayHintLine`. */
+  const doorwayHint = (target: Extract<InteractionTarget, { kind: 'doorway' }>): HintText | undefined => {
+    const doorway = session.seat.doorway(target);
+    if (!doorway) {
+      return undefined;
+    }
+    const leaves = doorway.closures.flatMap((closure) => {
+      const fitted = fittedOpening(inventory, target.vehicleId, closure);
+      return fitted?.opening ? [{ closure, open: fitted.open, verbs: fitted.opening.verbs }] : [];
+    });
+    const presses = doorwayHintLine({ moving: doorway.moving, leaves });
+    if (presses.line === 'doorMoving') {
+      return lines.vehicleParts.doorMoving;
+    }
+    const key = keyCap(inputBindings, 'world.interact');
+    if (presses.line === 'doorwayBare') {
+      return fillHint(screenText.vehicle.doorwayBare, { key });
+    }
+    const part = partName(target.vehicleId, presses.closure);
+    return part && fillHint(screenText.vehicle[presses.line], { key, action: presses.action, part });
+  };
+  /** The prompt under the crosshair: from a seat what is aimed at, else at the wheel the starter's. */
   const shownHint = (...aimed: Parameters<typeof interactionHintFor>): HintText | undefined => {
     if (!session.seat.occupied) {
       return interactionHintFor(...aimed);
@@ -3817,14 +3850,11 @@ const startPlayWith = (
       const part = partName(target.vehicleId, target.fittingId);
       return part && fillHint(screenText.vehicle.moveSeat, { key: keyCap(inputBindings, 'world.interact'), part });
     }
+    if (target?.kind === 'doorway') {
+      return doorwayHint(target);
+    }
     const stands = driver?.prompt;
-    return (
-      stands &&
-      fillHint(screenText.vehicle[stands], {
-        starter: keyCap(inputBindings, 'drive.starter'),
-        leave: keyCap(inputBindings, 'world.interact'),
-      })
-    );
+    return stands && fillHint(screenText.vehicle[stands], { starter: keyCap(inputBindings, 'drive.starter') });
   };
   /** The things aimed at that may hold a menu open; a carried piece leaves only a body's. */
   type TargetMenu = 'furniture' | 'plug' | 'body' | 'vehicle' | 'filler' | 'item';
@@ -4398,6 +4428,12 @@ const startPlayWith = (
       input.locked,
       Boolean(debugTools?.buildOn),
     );
+  /** What a seated look is on, where its car is drawn, which in motion is between the simulation's steps. */
+  const seatedOutline = (on: Parameters<typeof session.seat.outline>[0]) => {
+    const vehicle = inventory.vehicles.get(on.vehicleId);
+    const box = vehicle && view.vehicles.drawnBounds(on.vehicleId, vehicle, session.seat.outline(on));
+    return box && [box];
+  };
   const markerServices = {
     cableParts: cablePartsOf(inventory, s),
     furniture: view.furniture,
@@ -4411,8 +4447,12 @@ const startPlayWith = (
       const record = inventory.deadBodies.get(id);
       return record && inventory.deadBodySearchBody(record, s);
     },
+    // A seated player's targets are all of their own build, and outlined as the pick met them.
     vehiclePart: (vehicleId: number, fittingId: string, slot?: string) =>
-      projectedPiece(session.vehicleParts.partsOf(vehicleId), fittingId, slot)?.boxes,
+      session.seat.occupied
+        ? seatedOutline({ vehicleId, fittingId })
+        : projectedPiece(session.vehicleParts.partsOf(vehicleId), fittingId, slot)?.boxes,
+    doorway: (at: Extract<InteractionTarget, { kind: 'doorway' }>) => seatedOutline(at),
     vehicleFiller: (vehicleId: number, fittingId: string, port: string) => {
       const vehicle = inventory.vehicles.get(vehicleId);
       const filler =
