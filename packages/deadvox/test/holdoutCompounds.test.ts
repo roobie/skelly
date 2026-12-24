@@ -4,25 +4,22 @@
 // composes; and each great prize stands once in every run, in its large site, and ranks a tier above the site's other
 // buildings. Why a large site is a compound: `docs/holdout.md`, "Large sites".
 import { buildingFootprint, placementOf } from '@skelly/engine/internal/core/authoredPlacement.ts';
-import { AuthoredSite } from '@skelly/engine/internal/core/authoredSite.ts';
-import type { CitySite } from '@skelly/engine/internal/core/citySite.ts';
-import { climbCertificate } from '@skelly/engine/internal/core/climbCertificate.ts';
 import { composeLayout } from '@skelly/engine/internal/core/composeLayout.ts';
-import type { Vec3 } from '@skelly/engine/internal/core/coords.ts';
 import { LOOT_TIERS, withLootDepth } from '@skelly/engine/internal/core/loot.ts';
 import { askPools, askTemplates } from '@skelly/engine/internal/core/scenarioComposition.ts';
-import { ScenarioRouteSpace } from '@skelly/engine/internal/core/scenarioRoute.ts';
 import type { ComposedSiteDef, CompoundAskDef } from '@skelly/engine/internal/core/schema/scenarios.ts';
 import type { MapAssemblyDef, MapPoolDef } from '@skelly/engine/internal/core/schema.ts';
+import { templateClimbCertificate } from '@skelly/engine/internal/core/templateSpatial.ts';
 import {
   type CompiledTemplate,
   compileAssembly,
   compileMapPiece,
   compileTemplate,
   kitSlotChoices,
+  placedPieces,
+  placedPoint,
   turned,
 } from '@skelly/engine/internal/core/templates.ts';
-import { makeScale } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { startupContent } from './baseRegistry.ts';
 import { sweepGroup } from './sweeps.ts';
@@ -107,6 +104,10 @@ const composed = (land: Land, ask: CompoundAskDef, seed: number) => {
 
 type Parity = 'as authored or a half turn' | 'a quarter turn off';
 const PARITIES: readonly Parity[] = ['as authored or a half turn', 'a quarter turn off'];
+const TURNS = [0, 1, 2, 3] as const;
+
+const TOWER = 'military_guard_tower';
+const military = compounds.find(({ children }) => children.some(({ template }) => template === TOWER))!;
 
 /** The compound of the first seed whose plan stands in a turn that `wanted` accepts, found when a case first asks. */
 const standing = (land: Land, ask: CompoundAskDef, wanted: (turn: number) => boolean, what: string) => {
@@ -401,9 +402,19 @@ describe.each(CASES)("Holdout compound %s's plan, %s", (_, parity, ask) => {
       ).toEqual([]);
     }
   });
+});
 
-  it('lets a walker through each gate alone to every building entrance', () => {
-    const world = turnedBy(planLand, ask, parity);
+/** Each plan in a turn of each parity, and the military complex in all four, as its towers are walked to in each. */
+const WALKS = compounds.flatMap((ask): (readonly [string, string, CompoundAskDef, (turn: number) => boolean])[] =>
+  ask === military
+    ? TURNS.map((turn) => [ask.id, `turn ${turn}`, ask, (seen: number) => seen === turn] as const)
+    : PARITIES.map((parity, odd) => [ask.id, parity, ask, (seen: number) => seen % 2 === odd] as const),
+);
+
+it.each(WALKS)(
+  "lets a walker through each gate of %s's plan alone to every building entrance, %s",
+  (_, what, ask, wanted) => {
+    const world = standing(planLand, ask, wanted, what);
     const { record, children } = world;
     const entrances = children
       .filter(({ origin }) => origin.part === 'building')
@@ -422,8 +433,8 @@ describe.each(CASES)("Holdout compound %s's plan, %s", (_, parity, ask) => {
         expect(reached(...cell), `${child} from ${gate.child}`).toBe(true);
       }
     }
-  });
-});
+  },
+);
 
 /** How far inside its perimeter the plan keeps the ground clear, so a walker can go all the way round. */
 const STRIP_METRES = 4;
@@ -444,77 +455,31 @@ const inStrip = (world: World): string[] => {
     .map(({ origin }) => origin.child!);
 };
 
-const TURNS = [0, 1, 2, 3] as const;
-const TOWER = 'military_guard_tower';
-
-/** The cell of a tower's entrance, under its cab at the ladder's foot, in blocks. */
-const footOf = (tower: Child): Vec3 => {
-  const { template, origin, turn } = placementOf(registry, tower.building);
-  const [x, y, z] = template.access!.entrance!;
-  const [u, v] = turned(template.size, turn, x, z);
-  const [ox, oy, oz] = origin;
-  return [ox + u, oy + y, oz + v];
-};
-
-/** The route space of the seed's land with every piece standing in `tower`'s footprint loaded. */
-const towerSpace = (ask: CompoundAskDef, seed: number, tower: Child) => {
-  const site = new AuthoredSite(seed, registry, makeScale(0.5), planLand(ask, seed).layout);
-  const space = new ScenarioRouteSpace(site as unknown as CitySite);
-  const { template, origin } = placementOf(registry, tower.building);
-  const [, height] = template.size;
-  const [, base] = origin;
-  const { x0, z0, x1, z1 } = blockFootprint(tower);
-  for (let y = base; y < base + height; y++) {
-    for (let z = z0; z < z1; z++) {
-      for (let x = x0; x < x1; x++) {
-        space.blocked(x, y, z);
-      }
-    }
-  }
-  const pieces = [...space.entities.all].filter(({ pos: [x, , z] }) => x >= x0 && x < x1 && z >= z0 && z < z1);
-  return { space, pieces, footprint: { x0, z0, x1, z1 } };
-};
-
-/** Why the player could not climb `tower` from its foot to a standing spot on its deck, if they could not. */
-const climbIssue = (ask: CompoundAskDef, seed: number, tower: Child): string | undefined => {
-  const { space, pieces, footprint } = towerSpace(ask, seed, tower);
+/** Why the player could not climb `tower` from its entrance to a standing spot on its deck, if they could not. */
+const climbIssue = (tower: Child): string | undefined => {
+  const placement = placementOf(registry, tower.building);
+  const pieces = placedPieces(placement);
   const [ladder] = pieces
-    .filter((piece) => space.entities.defOf(piece).climbable)
+    .filter((piece) => registry.furniture.get(piece.furniture)?.climbable)
     .sort(({ pos: [, a] }, { pos: [, b] }) => a - b);
-  const hatch = pieces.find((piece) => space.entities.defOf(piece).door?.hatch);
+  const hatch = pieces.find((piece) => registry.furniture.get(piece.furniture)?.door?.hatch);
   if (!(ladder && hatch)) {
     return 'no ladder under a hatch';
   }
-  const [x, y, z] = footOf(tower);
-  const lower: Vec3 = [x + 0.5, y, z + 0.5];
-  const [, hatchY] = hatch.pos;
-  const [, hatchHeight] = hatch.size;
-  const placement = placementOf(registry, tower.building);
-  const climbSpace = {
-    entities: space.entities,
-    entityAt: (at: Readonly<Vec3>) => space.entities.at(...(at as Vec3)),
-    clear: (at: Readonly<Vec3>) => space.clear(at),
-    solid: (cell: Readonly<Vec3>) => space.blocked(...(cell as Vec3)),
-    standing: (at: Readonly<Vec3>) => space.standing(at),
-    sweep: (from: Readonly<Vec3>, to: Readonly<Vec3>, supported?: boolean) => space.sweep(from, to, supported),
-    connected: (from: Readonly<Vec3>, to: Readonly<Vec3>) => space.path(from, to, { placement }) !== undefined,
-  };
-  let issue: string | undefined = 'no standing spot on the deck';
-  for (let cz = footprint.z0 + 0.5; cz < footprint.z1; cz++) {
-    for (let cx = footprint.x0 + 0.5; cx < footprint.x1; cx++) {
-      const upper: Vec3 = [cx, hatchY + hatchHeight, cz];
-      if (space.standing(upper)) {
-        issue = climbCertificate(climbSpace, { ladder: ladder.pos, upper, lower });
-        if (issue === undefined) {
-          return undefined;
-        }
+  const lower = placedPoint(placement, placement.template.access!.entrance!);
+  const deck = hatch.pos[1] + hatch.size[1];
+  const { x0, z0, x1, z1 } = blockFootprint(tower);
+  let issue: string | undefined;
+  for (let z = z0 + 0.5; z < z1; z++) {
+    for (let x = x0 + 0.5; x < x1; x++) {
+      issue = templateClimbCertificate(registry, placement, { ladder: ladder.pos, upper: [x, deck, z], lower });
+      if (issue === undefined) {
+        return undefined;
       }
     }
   }
   return issue;
 };
-
-const military = compounds.find(({ children }) => children.some(({ template }) => template === TOWER))!;
 
 describe.each(TURNS)("the military complex's plan, turn %i", (turn) => {
   const turnedWorld = () => standing(planLand, military, (seen) => seen === turn, `in turn ${turn}`);
@@ -525,17 +490,14 @@ describe.each(TURNS)("the military complex's plan, turn %i", (turn) => {
     expect(inStrip(world)).toEqual([]);
   });
 
-  it('lets each guard tower be walked to from every gate and climbed from its foot to its cab', () => {
-    const world = turnedWorld();
-    const towers = world.children.filter(({ building }) => placementOf(registry, building).template.id === TOWER);
+  it('lets each guard tower be climbed from its entrance to its cab', () => {
+    const towers = turnedWorld().children.filter(
+      ({ building }) => placementOf(registry, building).template.id === TOWER,
+    );
     expect(towers.length, 'the complex has guard towers').toBeGreaterThan(0);
     for (const tower of towers) {
-      const [x, , z] = footOf(tower);
-      for (const gate of world.record.gates) {
-        const reached = walkGrid(world, gate).reach(outsideGate(gate));
-        expect(reached(x, z), `${tower.origin.child} from ${gate.child}`).toBe(true);
-      }
-      expect(climbIssue(military, world.seed, tower), tower.origin.child!).toBeUndefined();
+      expect(tower.origin.part, 'the walk to every building entrance reaches it').toBe('building');
+      expect(climbIssue(tower), tower.origin.child!).toBeUndefined();
     }
   });
 });
