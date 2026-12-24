@@ -42,6 +42,7 @@ import { buoyancyClassOf, ItemFactory } from './items.ts';
 import { crawlsAfterLegLoss } from './legLoss.ts';
 import { vesselAccepts } from './liquids.ts';
 import { lootTypeIssue, militaryLootItems } from './loot.ts';
+import { isMachine, isMachineStation } from './machineWork.ts';
 import { magazineWellCalibre } from './magazine.ts';
 import { mapKitFitIssues, mapKitIssues } from './mapKit.ts';
 import { type MaterialOperation, materialCycle } from './materialCycles.ts';
@@ -1825,7 +1826,25 @@ const checkGeneratorStart = (
   }
 };
 
+/** A powered workstation serves the recipes that name it and nothing else, so its power gates no tool quality. */
+const checkFurnitureMachine = (registry: Registry, furniture: FurnitureDef, report: Report) => {
+  if (!isMachine(furniture)) {
+    const station = furniture.workstation?.id;
+    if (isMachineStation(registry, station)) {
+      report('furniture', furniture.id, '.workstation.id', `"${station}" is powered elsewhere, so it needs power here`);
+    }
+    return;
+  }
+  if (registry.powerDevices.get(furniture.power!.device)?.kind !== 'consumer') {
+    report('furniture', furniture.id, '.power.device', 'a powered workstation draws on a consumer');
+  }
+  if (Object.keys(furniture.workstation!.qualities).length > 0) {
+    report('furniture', furniture.id, '.workstation.qualities', 'a powered workstation lends no tool qualities');
+  }
+};
+
 const checkFurniturePower = (registry: Registry, furniture: FurnitureDef, report: Report) => {
+  checkFurnitureMachine(registry, furniture, report);
   checkFurnitureCharger(registry, furniture, report);
   for (const { path, message } of powerInstrumentIssues(registry, furniture)) {
     report('furniture', furniture.id, path, message);

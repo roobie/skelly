@@ -3,6 +3,7 @@ read_if:
   - you're implementing or reviewing electricity balance, blackout history or power saves
   - you're integrating appliances with power catch-up or changing electrical content
   - you're checking the reasons for electricity priorities, storage losses or restart behaviour
+  - you're changing a powered workshop machine, when it draws or how its job pauses
   - you're designing better solar panels and panel damage
   - you're wiring authored building devices into session power or changing player power controls
   - you're changing how a moved or built powered piece joins a grid, power cable or remote switching
@@ -44,6 +45,28 @@ charge/restart/drain oscillation without a separately tuned reserve threshold.
 Direct generation can serve a whole consumer without drawing from storage.
 A different reserve rule remains an explicit gameplay change, isolated at
 `packages/engine/src/core/power.ts`, `PowerNetwork.storageAllowed`.
+
+## Workshop machines
+
+A workshop machine is a crafting station that is also a consumer, so it turns power into things the player cannot make,
+or cannot make fast, by hand. It serves only the recipes that name it and lends no tool quality, so no other work can
+use it without drawing power. Recipes made by hand or at an unpowered station keep that route: power adds ways to make
+things and takes none away. See `packages/deadvox/mods/skelly.deadvox.work-sites/machines.jsonnet`.
+
+A machine asks for power only while a job runs on it. An idle one draws nothing and makes no sound, so owning machines
+costs no fuel, adds no switches to tend and calls no horde. A job takes a set time at the machine's wattage: watts are
+what the player runs short of, and a separate energy budget would be a second thing to manage for the same choice.
+
+A machine is the first consumer shed, and a start the grid cannot carry is refused before it takes any material.
+Starting work must never turn off a light, a siren or a fence that is protecting the home. See
+`packages/engine/src/core/power.ts`, `PowerNetwork.wouldServe`.
+
+A job advances only by the time its machine was served, so losing power pauses it with its materials and progress
+kept, at any speed of time and across a save. It does not resume by itself: working runs the clock fast, which must be
+the player's choice. See `packages/engine/src/core/longAction.ts`, `LongActions`, and
+`packages/engine/src/core/sitePower.ts`, `SitePower`.
+
+The grinding wheel stays unpowered: it sharpens without power, and making it a machine would take that away.
 
 ## Refuelling
 
@@ -184,8 +207,9 @@ player's choice; an empty one refuses to be switched on. See `packages/engine/sr
 their switch belongs on the opened inventory surface so power control cannot make their contents inaccessible.
 
 The switch shows intent, not supply. A consumer needs one status from the grid's own admission decision so a shed
-load cannot look like a blackout. A charger uses that status even without a job: moving it stops the job, but the
-player still needs to know when the new spot lacks wiring. Switching it off instead pauses the job, so remaining
+load cannot look like a blackout. An idle appliance reads idle only where asking would get it served, so a dead or
+full grid shows before the player commits work to it. A charger uses that status even without a job: moving it stops
+the job, but the player still needs to know when the new spot lacks wiring. Switching it off instead pauses the job, so remaining
 work and Stop belong to the job rather than to the supply. See `packages/engine/src/core/sitePower.ts`,
 `SitePower.control`, `packages/presentation/src/ui/powerControlPanel.ts`, `powerControlPanel`, and
 `packages/presentation/src/ui/chargerPanel.ts`, `chargerPanel`.

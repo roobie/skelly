@@ -432,8 +432,7 @@ a siren decoy, an electric fence, powered workshop machines, a fridge and turret
 one the player can obtain in play and run from the plant, so restoring the plant changes
 how the player defends and lives. The compound has a floodlight, the player can build a
 siren and an electric fence, and a found fridge moved into the compound runs on its grid; see
-`holdout.md`, "Home compound", and `electricity.md`, "Electric fence". The workshop machines and
-turrets remain to build.
+`holdout.md`, "Home compound", and `electricity.md`, "Electric fence". Turrets remain to build.
 
 Ready-made fence pieces stand only at large sites a run may lack, farms among them, and never
 where every run has a site, so a fence found whole is luck and building one is the sure way. They
@@ -442,6 +441,11 @@ carried home, and a gate is used where it stands or taken apart. They are clear 
 vehicle routes. See `mods/skelly.deadvox.scenario.holdout/farmstead.content.ts`,
 `farm_fence_pen`, and `mods/skelly.deadvox.scenario.holdout/industrial-estate.content.ts`,
 `estate_fence_stock`.
+
+Workshop machines give restored power something to build with. The plant ends power shortage on purpose: a player who
+has restored it can turn to crafting and defences instead of rationing watts. Where supply is limited, as with fuel
+generators, solar panels and batteries, the player chooses what runs, and a machine gives way to every defence; see
+`docs/electricity.md`, "Workshop machines".
 
 Restoration means finding or crafting a spare part and fitting it, rather than repairing
 an independent plant health value. The plant reports only its housings and slotted parts.
