@@ -222,23 +222,27 @@ describe('live craft commands', () => {
       expect(r.commands.act(item.uid, 'continue')).toBeUndefined();
     },
   );
-  it('refuses a door bar at a workbench without a saw, then completes it with a hand saw and workbench speed bonus', () => {
+  it('refuses a door bar when components are short or sawing is absent at a workbench, then completes with a hand saw and speed bonus', () => {
     const r = make();
     const benchDef = r.inventory.registry.furniture.get('workbench')!;
-    expect(benchDef.workstation?.qualities).toEqual({ clamping: 1 });
-    expect(benchDef.workstation?.workFactorBonus).toBeGreaterThan(0);
+    expect(benchDef.workstation?.qualities.sawing).toBeUndefined();
+    expect(benchDef.workstation?.workFactorBonus ?? 0).toBeGreaterThan(0);
 
     r.inventory.entities.add({ type: 'workbench', pos: [0, 0, 0], size: [3, 2, 2], facing: 'n' });
     const recipe = r.inventory.registry.recipes.get('door_bar')!;
     const component = recipe.components[0]!.find((part) => 'item' in part)!;
+    const saw = r.inventory.create('hand_saw');
+    expect(r.inventory.add(saw, { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
     expect(
       r.inventory.add(r.inventory.create(component!.item, component!.count - 1), { kind: 'pile', pos: [0, 0, 0] }),
     ).toBe(true);
 
-    expect(r.commands.start(recipe.id)).toBeTruthy();
+    // With the saw present, shortage of material refuses specifically on componentsShort.
+    expect(r.commands.start(recipe.id)).toMatchObject({ key: 'componentsShort' });
     expect(r.sim.actions.job).toBeUndefined();
 
     expect(r.inventory.add(r.inventory.create(component!.item), { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
+    expect(r.inventory.consume(saw)).toBe(true);
     // A workbench supplies clamping and a speed bonus, not free sawing, so door_bar refuses until a saw is in reach.
     expect(r.commands.start(recipe.id)).toMatchObject({
       key: 'toolNotInReach',
@@ -525,7 +529,7 @@ describe('live craft commands', () => {
         timeGameMinutes: gameMinutes(10),
         skill: 'crafting',
         qualities: { screwing: 1 },
-        yields: [{ item: 'scrap_metal', count: 1, fractions: [1], rounding: 'floor' }],
+        yields: [{ item: 'scrap_metal', count: 2, fractions: [0.5, 1], rounding: 'floor' }],
       },
     });
     const r = make(undefined, content);
@@ -572,7 +576,7 @@ describe('live craft commands', () => {
           timeGameMinutes: gameMinutes(10),
           skill: 'crafting',
           qualities: { [requiredQuality]: 1 },
-          yields: [{ item: 'wooden_plank', count: 2, fractions: [1], rounding: 'floor' }],
+          yields: [{ item: 'wooden_plank', count: 2, fractions: [0.5, 1], rounding: 'floor' }],
         },
       },
     });

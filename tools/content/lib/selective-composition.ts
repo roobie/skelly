@@ -130,6 +130,16 @@ const buildComponents = (spec: SharedComposition, ownerId: string): RecipeInputC
   return components;
 };
 
+const roundRecovered = (value: number, rounding: RecoverySpec['rounding']): number => {
+  if (rounding === 'ceil') {
+    return Math.ceil(value);
+  }
+  if (rounding === 'round') {
+    return Math.round(value);
+  }
+  return Math.floor(value);
+};
+
 const aggregateRecoverable = (
   fixedParts: readonly FixedPart[],
   resultCount: number,
@@ -149,10 +159,11 @@ const aggregateRecoverable = (
   }
   const maxFraction = Math.max(...recovery.fractions);
   const yields: { item: string; count: number; fractions: number[]; rounding: RecoverySpec['rounding'] }[] = [];
-  let lossless = maxFraction >= 1;
+  let lossless = totals.size > 0;
   for (const [item, { input, recoverable }] of totals) {
     const perUnit = Math.floor(recoverable / resultCount);
-    if (perUnit * resultCount < input) {
+    const maxRecoveredTotal = roundRecovered(perUnit * maxFraction, recovery.rounding) * resultCount;
+    if (maxRecoveredTotal < input) {
       lossless = false;
     }
     if (perUnit > 0) {
@@ -267,33 +278,73 @@ export function reversibleFurniture<TFurniture extends { readonly id: string }>(
   return { furniture, recipe };
 }
 
+const restoreCount = (selected: Map<string, number>, item: string, previous: number): void => {
+  if (previous === 0) {
+    selected.delete(item);
+  } else {
+    selected.set(item, previous);
+  }
+};
+
+/**
+ * True when `salvageTotals` meets or exceeds every input item of at least one complete component selection
+ * across fixed parts, alternatives, and consumables.
+ */
+const dominatesAnyCompleteSelection = (
+  components: readonly (readonly RecipeInputChoice[])[],
+  salvageTotals: ReadonlyMap<string, number>,
+): boolean => {
+  const selected = new Map<string, number>();
+  const search = (index: number): boolean => {
+    if (index === components.length) {
+      return true;
+    }
+    for (const choice of components[index]!) {
+      const previous = selected.get(choice.item) ?? 0;
+      const next = previous + choice.count;
+      if ((salvageTotals.get(choice.item) ?? 0) < next) {
+        continue;
+      }
+      selected.set(choice.item, next);
+      const dominated = search(index + 1);
+      restoreCount(selected, choice.item, previous);
+      if (dominated) {
+        return true;
+      }
+    }
+    return false;
+  };
+  return search(0);
+};
+
 /**
  * Emits an irreversible item build that has no intact `disassembly`, only destructive `salvage`
- * strictly bounded below the recipe's fixed inputs.
+ * strictly bounded below every complete component selection of the recipe.
  */
-export function irreversibleItem<TItem extends { readonly id: string }>(input: IrreversibleItemInput<TItem>) {
+export function irreversibleItem<TItem extends { readonly id: string; readonly disassembly?: never }>(
+  input: IrreversibleItemInput<TItem>,
+) {
   const resultCount = input.recipe.resultCount ?? 1;
   assertPositiveInt(resultCount, `"${input.item.id}" resultCount`);
+  if ('disassembly' in input.item && input.item.disassembly !== undefined) {
+    throw new Error(`"${input.item.id}": irreversible item cannot carry intact disassembly`);
+  }
   if (input.salvage.length === 0) {
     throw new Error(`"${input.item.id}": irreversible salvage must emit at least one output`);
   }
   const components = buildComponents(input, input.item.id);
-  const fixedTotals = new Map<string, number>();
-  for (const part of input.fixedParts) {
-    fixedTotals.set(part.item, (fixedTotals.get(part.item) ?? 0) + part.count);
+  if (components.length === 0) {
+    throw new Error(`"${input.item.id}": irreversible recipe must declare at least one component`);
   }
   const salvageTotals = new Map<string, number>();
   for (const row of input.salvage) {
     assertPositiveInt(row.count, `"${input.item.id}" salvage "${row.item}" count`);
     salvageTotals.set(row.item, (salvageTotals.get(row.item) ?? 0) + row.count * resultCount);
   }
-  const noConsumables = (input.consumables?.length ?? 0) === 0 && (input.alternatives?.length ?? 0) === 0;
-  const dominatesFixed =
-    noConsumables &&
-    fixedTotals.size > 0 &&
-    [...fixedTotals].every(([partItem, count]) => (salvageTotals.get(partItem) ?? 0) >= count);
-  if (dominatesFixed) {
-    throw new Error(`"${input.item.id}": irreversible salvage must be strictly lossy against fixed recipe inputs`);
+  if (dominatesAnyCompleteSelection(components, salvageTotals)) {
+    throw new Error(
+      `"${input.item.id}": irreversible salvage must be strictly lossy against every recipe component selection`,
+    );
   }
 
   const item = {

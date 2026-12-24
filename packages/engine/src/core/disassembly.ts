@@ -289,13 +289,22 @@ const recoverySkillLevel = (registry: Registry, character: CraftCharacter, role:
   return provider ? (character.skills[provider.id] ?? SKILL_LEVEL_MIN) : SKILL_LEVEL_MIN;
 };
 
-/** The best level within reach of each quality a recovery's rows name. */
-const reachToolLevels = (reach: ReachSnapshot, qualities: ReadonlySet<string>): Record<string, number> => {
+/** The best handheld level within reach of each quality a recovery's rows name, excluding the item being dismantled. */
+const reachToolLevels = (
+  reach: ReachSnapshot,
+  qualities: ReadonlySet<string>,
+  excludeItem?: Item,
+): Record<string, number> => {
   const reachIndex = indexCraftReach(reach);
   return Object.fromEntries(
     [...qualities].map((quality) => [
       quality,
-      Math.max(0, ...(reachIndex.qualities.get(quality) ?? []).map(({ level }) => level)),
+      Math.max(
+        0,
+        ...(reachIndex.qualities.get(quality) ?? [])
+          .filter(({ entry }) => entry.item !== excludeItem)
+          .map(({ level }) => level),
+      ),
     ]),
   );
 };
@@ -323,7 +332,7 @@ export const planDisassembly = (
   }
   const role = operation === 'disassembly' ? definition.disassembly?.skill : definition.salvageLiquidRecovery?.skill;
   const skillLevel = recoverySkillLevel(reach.player.inventory.registry, character, role);
-  const toolLevels = reachToolLevels(reach, recoveryQualities(definition, operation));
+  const toolLevels = reachToolLevels(reach, recoveryQualities(definition, operation), source);
   const work = disassemblyWorkTime(definition, operation);
   const gather = gatherGameSeconds(entry.handlingTime, reach.player.clock.ratio);
   return {

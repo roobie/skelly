@@ -30,7 +30,8 @@ registry.boardings.set(BOARDING, {
   takeApart: {
     timeGameMinutes: gameMinutes(1),
     skill: 'crafting',
-    yields: [{ item: 'rag', count: 1, fractions: [1], rounding: 'floor' }],
+    qualities: { hammering: 1 },
+    yields: [{ item: 'rag', count: 2, fractions: [0.5, 1], rounding: 'floor' }],
   },
 });
 const CHARGE = 'world_take_apart_charge';
@@ -244,13 +245,26 @@ it.each(['running', 'paused'] as const)('cancelling a %s job gives no yield and 
   expect([...uids(runtime)].filter((uid) => !before.has(uid))).toEqual([]);
 });
 
-it('keeps a paused boarding removal on its piece through a save', async () => {
+it('keeps a paused tool-gated boarding removal on its piece through a save and enforces its quality on resume', async () => {
   const { runtime, piece } = site(DOOR);
   expect(runtime.entities.board(piece, 'front', BOARDING)).toBeUndefined();
+  expect(runtime.session.crafting.previewTakeApartEntity(piece.uid).refusal).toMatchObject({
+    key: 'toolNotInReach',
+    slots: { quality: 'hammering' },
+  });
+  expect(runtime.session.crafting.takeApartEntity(piece.uid)).toMatchObject({
+    key: 'toolNotInReach',
+    slots: { quality: 'hammering' },
+  });
+
+  const hammerDef = [...registry.items.values()].find((item) => (item.tool?.qualities?.hammering ?? 0) >= 1)!;
+  const hammer = runtime.inventory.create(hammerDef.id);
+  arrange(runtime.inventory.add(hammer, { kind: 'pile', pos: [0, 1, 0] }), 'drop the required hammer in reach');
   expect(runtime.session.crafting.takeApartEntity(piece.uid)).toBeUndefined();
   const work = piece.work!;
   runtime.sim.scheduler.advance(work.work!.duration / runtime.sim.clock.ratio / 3);
   runtime.sim.actions.stop();
+  arrange(runtime.inventory.consume(hammer), 'remove the hammer before saving');
 
   const decoded = await decodeSave(await encodeFixture(capture(runtime)), {
     version: formatVersion,
@@ -262,6 +276,19 @@ it('keeps a paused boarding removal on its piece through a save', async () => {
   expect(restored.boarding?.type).toBe(BOARDING);
   expect(restored.work?.work).toEqual(work.work);
 
+  // Without the mandatory tool after restoration, Continue refuses with toolNotInReach and leaves the job stopped.
+  const beforeContinue = loaded.sim.actions.job && { ...loaded.sim.actions.job };
+  expect(loaded.session.crafting.act(work.uid, 'continue')).toMatchObject({
+    key: 'toolNotInReach',
+    slots: { quality: 'hammering' },
+  });
+  expect(loaded.sim.actions.job).toEqual(beforeContinue);
+  expect(loaded.sim.actions.job?.stopped).toBe(true);
+
+  arrange(
+    loaded.inventory.add(loaded.inventory.create(hammerDef.id), { kind: 'pile', pos: [0, 1, 0] }),
+    'restore the required hammer in reach',
+  );
   const before = uids(loaded);
   expect(loaded.session.crafting.act(work.uid, 'continue')).toBeUndefined();
   finish(loaded, restored);

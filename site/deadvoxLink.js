@@ -69,6 +69,8 @@ const START_KIT = {
     'repair_kit',
     'repair_crowbar',
     'door_bar',
+    'build_sawhorse',
+    'build_workbench',
     'make_rope',
     'grind_kitchen_knife',
     'hone_kitchen_knife',

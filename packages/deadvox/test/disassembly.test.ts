@@ -199,7 +199,7 @@ describe('authored disassembly yields', () => {
       disassembly: {
         timeGameMinutes: gameMinutes(1),
         skill: 'crafting',
-        yields: [{ item: 'scrap_metal', count: 2, fractions: [1], rounding: 'floor' }],
+        yields: [{ item: 'scrap_metal', count: 2, fractions: [0.5, 1], rounding: 'floor' }],
       },
     });
     const inventory = new Inventory(testRegistry);
@@ -249,7 +249,7 @@ describe('authored disassembly yields', () => {
       timeGameMinutes: gameMinutes(1),
       skill: 'crafting' as const,
       qualities: { cutting: 2 },
-      yields: [{ item: 'scrap_metal', count: 2, fractions: [1], rounding: 'floor' as const }],
+      yields: [{ item: 'scrap_metal', count: 2, fractions: [0.5, 1], rounding: 'floor' as const }],
     };
     testRegistry.items.set('portable_radio', {
       ...radio,
@@ -292,10 +292,10 @@ describe('authored disassembly yields', () => {
     expect(inventory.add(knife, { kind: 'pile', pos: position })).toBe(true);
     const admitted = planDisassembly(source, reach(), new Character(testRegistry));
     expect(admitted?.operation).toBe('disassembly');
-    expect(admitted?.outputs).toEqual([{ item: 'scrap_metal', count: 2 }]);
+    expect(admitted?.outputs).toEqual(disassemblyOutputs(testRegistry.items.get('portable_radio')!, 0));
   });
 
-  it('prevents an item from supplying a mandatory quality to disassemble itself', () => {
+  it('prevents an item from supplying a mandatory quality or toolModifier bonus to disassemble itself', () => {
     const testRegistry = { ...registry, items: new Map(registry.items) };
     const knifeDef = testRegistry.items.get('kitchen_knife')!;
     testRegistry.items.set('kitchen_knife', {
@@ -304,7 +304,7 @@ describe('authored disassembly yields', () => {
         timeGameMinutes: gameMinutes(1),
         skill: 'crafting' as const,
         qualities: { cutting: 1 },
-        yields: [{ item: 'scrap_metal', count: 1, fractions: [1], rounding: 'floor' as const }],
+        yields: [{ item: 'scrap_metal', count: 2, fractions: [0.5, 1], rounding: 'floor' as const }],
       },
     });
     const inventory = new Inventory(testRegistry);
@@ -323,5 +323,46 @@ describe('authored disassembly yields', () => {
     const second = inventory.create('kitchen_knife');
     expect(inventory.add(second, { kind: 'pile', pos: position })).toBe(true);
     expect(planDisassembly(first, reach(), new Character(testRegistry))?.operation).toBe('disassembly');
+
+    // Without a mandatory gate, a tool also must not supply its own toolModifier bonus.
+    const modifierRegistry = { ...registry, items: new Map(registry.items) };
+    modifierRegistry.items.set('kitchen_knife', {
+      ...knifeDef,
+      disassembly: {
+        timeGameMinutes: gameMinutes(1),
+        skill: 'crafting' as const,
+        yields: [
+          {
+            item: 'scrap_metal',
+            count: 2,
+            fractions: [0.5, 1],
+            rounding: 'floor' as const,
+            toolModifier: { quality: 'cutting', bonusByLevel: [0.5, 0.5] },
+          },
+        ],
+      },
+    });
+    const modifierInventory = new Inventory(modifierRegistry);
+    const modifierReach = bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory: modifierInventory,
+      position,
+      blockSize: 0.5,
+      clock: BASE_CLOCK,
+    });
+    const solo = modifierInventory.create('kitchen_knife');
+    expect(modifierInventory.add(solo, { kind: 'pile', pos: position })).toBe(true);
+    const soloPlan = planDisassembly(solo, modifierReach(), new Character(modifierRegistry));
+    expect(soloPlan?.toolLevels).toEqual({ cutting: 0 });
+    expect(soloPlan?.outputs).toEqual(disassemblyOutputs(modifierRegistry.items.get('kitchen_knife')!, 0, () => 0));
+
+    const helper = modifierInventory.create('kitchen_knife');
+    expect(modifierInventory.add(helper, { kind: 'pile', pos: position })).toBe(true);
+    const assistedPlan = planDisassembly(solo, modifierReach(), new Character(modifierRegistry));
+    const helperLevel = knifeDef.tool!.qualities.cutting!;
+    expect(assistedPlan?.toolLevels).toEqual({ cutting: helperLevel });
+    expect(assistedPlan?.outputs).toEqual(
+      disassemblyOutputs(modifierRegistry.items.get('kitchen_knife')!, 0, () => helperLevel),
+    );
   });
 });
