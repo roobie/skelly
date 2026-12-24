@@ -17,7 +17,7 @@ import { capabilityIssues, claimed } from './capabilities.ts';
 import { cityBenchmarkIssues, excludedPoolChoiceIssues, scenarioFitIssues, scenarioPlanIssues } from './cityPlan.ts';
 import { resolveSpawnTime, type SpawnTimeWindow } from './clock.ts';
 import { composedSiteIssues } from './composeLayout.ts';
-import { chargerCells } from './consumable.ts';
+import { CONSUMABLE_SLOT, chargerCells } from './consumable.ts';
 import { checkDamageKinds } from './damageContent.ts';
 import { maxAttainableToolLevels, maxRecoveryOutputs } from './disassembly.ts';
 import { checkDropSounds } from './dropSounds.ts';
@@ -39,7 +39,7 @@ import {
   rolledFitIssue,
 } from './inventoryScale.ts';
 import { itemPresentationIssues } from './itemPresentation.ts';
-import { addFactoryCreatedItems, buoyancyClassOf, ItemFactory } from './items.ts';
+import { addFactoryCreatedItems, buoyancyClassOf, defaultFittedEntries, ItemFactory } from './items.ts';
 import { crawlsAfterLegLoss } from './legLoss.ts';
 import { vesselAccepts } from './liquids.ts';
 import { lootTypeIssue, militaryLootItems } from './loot.ts';
@@ -1513,6 +1513,42 @@ const checkDebugStartKits = (items: readonly ItemDef[], report: Report): void =>
   }
 };
 
+/** Follows default fitted slots (`comesWith` and gun default attachments); a cycle would recurse indefinitely. */
+const findDefaultFittedLoop = (registry: Registry, start: string): { path: string; loop: string[] } | undefined => {
+  const startDef = registry.items.get(start);
+  if (!startDef) {
+    return undefined;
+  }
+  const explored = new Set<string>();
+  const reachStart = (id: string, trail: string[]): string[] | undefined => {
+    const def = registry.items.get(id);
+    if (!def) {
+      return undefined;
+    }
+    for (const { item: child } of defaultFittedEntries(registry, def)) {
+      if (child === start) {
+        return [...trail, child];
+      }
+      if (trail.includes(child) || explored.has(child)) {
+        continue;
+      }
+      const nested = reachStart(child, [...trail, child]);
+      if (nested) {
+        return nested;
+      }
+    }
+    explored.add(id);
+    return undefined;
+  };
+  for (const { slot, item: child } of defaultFittedEntries(registry, startDef)) {
+    const loop = child === start ? [start, child] : reachStart(child, [start, child]);
+    if (loop) {
+      return { path: slot === CONSUMABLE_SLOT ? '.consumableSlot.comesWith' : '.model', loop };
+    }
+  }
+  return undefined;
+};
+
 const checkItems = (registry: Registry, report: Report) => {
   const items = [...registry.items.values()];
   checkInventoryNameCollisions(items, report);
@@ -1555,6 +1591,10 @@ const checkItems = (registry: Registry, report: Report) => {
     checkWearableModels(item, registry, report);
     if (item.model !== undefined && !registry.models.has(item.model)) {
       report('items', item.id, '.model', `no model "${item.model}"`);
+    }
+    const fittedLoop = findDefaultFittedLoop(registry, item.id);
+    if (fittedLoop) {
+      report('items', item.id, fittedLoop.path, `default fitted slots loop: ${fittedLoop.loop.join(' → ')}`);
     }
     const scaleIssue = (cellMetres && footprintScaleIssue(registry, item, cellMetres)) ?? pileFitIssue(item, PILE_GRID);
     if (scaleIssue) {

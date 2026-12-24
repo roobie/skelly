@@ -4842,13 +4842,13 @@ const validateCraftWorkItem = (
     throw new Error('Invalid craft work payload');
   }
   const liquidGroups = validateCraftLiquidDraws(registry, work);
-  const actual = new Map<string, number>();
+  const actual = new Map<string, bigint>();
   for (const component of work.components) {
-    actual.set(component.type, (actual.get(component.type) ?? 0) + component.count);
+    actual.set(component.type, (actual.get(component.type) ?? 0n) + BigInt(component.count));
   }
-  const matches = (group: number, remaining: Map<string, number>): boolean => {
+  const matches = (group: number, remaining: Map<string, bigint>): boolean => {
     if (group === recipe.components.length) {
-      return [...remaining.values()].every((count) => count === 0);
+      return [...remaining.values()].every((count) => count === 0n);
     }
     return recipe.components[group]!.some((alternative) => {
       const draw = liquidGroups.get(group);
@@ -4863,12 +4863,13 @@ const validateCraftWorkItem = (
       if (draw) {
         return false;
       }
-      const available = remaining.get(alternative.item) ?? 0;
-      if (available < alternative.count) {
+      const needed = BigInt(alternative.count);
+      const available = remaining.get(alternative.item) ?? 0n;
+      if (available < needed) {
         return false;
       }
       const next = new Map(remaining);
-      next.set(alternative.item, available - alternative.count);
+      next.set(alternative.item, available - needed);
       return matches(group + 1, next);
     });
   };

@@ -594,4 +594,120 @@ describe('pure craft planner', () => {
       );
     }
   });
+
+  it('preserves exact bigint component totals above Number.MAX_SAFE_INTEGER in craft planning and escrow validation', () => {
+    const maxSafe = Number.MAX_SAFE_INTEGER;
+    const hugeRegistry = baseRegistryWith([
+      {
+        source: 'fixture-huge-craft.json',
+        data: {
+          items: [
+            {
+              id: 'fixture_huge_stock',
+              workInProgress: false,
+              name: 'Fixture huge stock',
+              category: 'material',
+              weight: 1,
+              size: [1, 1],
+              stack: maxSafe,
+            },
+            {
+              id: 'fixture_huge_bundle',
+              workInProgress: false,
+              name: 'Fixture huge bundle',
+              category: 'material',
+              weight: 1,
+              size: [1, 1],
+              salvageTimeGameMinutes: 2,
+              salvage: [
+                { item: 'fixture_huge_stock', count: maxSafe },
+                { item: 'fixture_huge_stock', count: 6 },
+              ],
+            },
+          ],
+          itemEconomy: [
+            { id: 'fixture_huge_stock', usage: [], tiers: [], notLoot: true },
+            { id: 'fixture_huge_bundle', usage: [], tiers: [], notLoot: true },
+          ],
+          recipes: [
+            {
+              id: 'fixture_make_huge_bundle',
+              category: [...registry.recipeCategories.keys()][0]!,
+              tags: [],
+              searchTerms: [],
+              result: { item: 'fixture_huge_bundle', count: 1 },
+              timeGameMinutes: 5,
+              skills: {},
+              qualities: {},
+              components: [
+                [{ item: 'fixture_huge_stock', count: 1 }],
+                [{ item: 'fixture_huge_stock', count: maxSafe }],
+                [{ item: 'fixture_huge_stock', count: 4 }],
+                [{ item: 'fixture_huge_stock', count: 1 }],
+              ],
+            },
+          ],
+        },
+      },
+    ]);
+    const hugeRecipe = hugeRegistry.recipes.get('fixture_make_huge_bundle')!;
+    const actor = { skills: {}, knownRecipes: new Set([hugeRecipe.id]) };
+    const planWithStacks = (secondCount: number) => {
+      const inv = new Inventory(hugeRegistry);
+      const first = inv.create('fixture_huge_stock', maxSafe);
+      const second = inv.create('fixture_huge_stock', secondCount);
+      expect(inv.add(first, { kind: 'hand', side: 'left' })).toBe(true);
+      expect(inv.add(second, { kind: 'hand', side: 'right' })).toBe(true);
+      const snapshot = bindReach({
+        chestHeightMetres: FIXTURE_CHEST_METRES,
+        inventory: inv,
+        position: [0, 0, 0],
+        blockSize: 0.5,
+        clock: BASE_CLOCK,
+      })();
+      return planCraft(hugeRecipe, snapshot, actor);
+    };
+
+    // In IEEE-754 number arithmetic, (((1 + M) + 4) + 1) rounds down to M + 5; exact planning must reject M + 5.
+    const shortPlan = planWithStacks(5);
+    expect('missing' in shortPlan).toBe(true);
+
+    const exactPlan = planWithStacks(6);
+    expect('plan' in exactPlan).toBe(true);
+    if ('plan' in exactPlan) {
+      expect(exactPlan.plan.components.map(({ count }) => count).sort((a, b) => a - b)).toEqual([6, maxSafe]);
+    }
+
+    // Escrow restoration must likewise enforce exact M + 6 rather than accepting M + 5 via float rounding.
+    const escrowItem = (secondCount: number) => {
+      const inv = new Inventory(hugeRegistry);
+      const saved = structuredClone(inv.snapshotState());
+      const wipItem = [...hugeRegistry.items.values()].find((item) => item.workInProgress)!;
+      return {
+        ...saved,
+        nextItemUid: 4,
+        hands: {
+          ...saved.hands,
+          right: {
+            uid: 1,
+            type: wipItem.id,
+            count: 1,
+            condition: 1,
+            work: {
+              kind: 'craft' as const,
+              recipe: hugeRecipe.id,
+              elapsed: 0,
+              duration: 60,
+              components: [
+                { uid: 2, type: 'fixture_huge_stock', count: maxSafe, condition: 1 },
+                { uid: 3, type: 'fixture_huge_stock', count: secondCount, condition: 1 },
+              ],
+            },
+          },
+        },
+      };
+    };
+    expect(() => Inventory.restoreState(hugeRegistry, escrowItem(5))).toThrow('Craft inputs do not match recipe');
+    expect(() => Inventory.restoreState(hugeRegistry, escrowItem(6))).not.toThrow();
+  });
 });

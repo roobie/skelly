@@ -188,7 +188,7 @@ export const gatherGameSeconds = (handlingTime: number, clockRatio: number): num
 /** Spec ordering within a type; retrieving a stack costs once, even for a partial count. */
 const allocate = (
   entries: readonly ReachEntry[],
-  needed: number,
+  needed: bigint,
   reserved: ReadonlySet<number>,
   clockRatio: number,
 ): Allocation | undefined => {
@@ -201,11 +201,12 @@ const allocate = (
       continue;
     }
     const { location, handlingTime } = entry;
-    const count = Math.min(item.count, remaining);
-    allocation.components.push({ item, count, from: location });
+    const available = BigInt(item.count);
+    const taken = available < remaining ? available : remaining;
+    allocation.components.push({ item, count: Number(taken), from: location });
     allocation.gather += gatherGameSeconds(handlingTime, clockRatio);
-    remaining -= count;
-    if (remaining === 0) {
+    remaining -= taken;
+    if (remaining === 0n) {
       return allocation;
     }
   }
@@ -300,7 +301,7 @@ interface CraftSelection {
 }
 interface Combination {
   group: number;
-  requirements: Map<string, number>;
+  requirements: Map<string, bigint>;
   demands: LiquidDemand[];
   selected: CraftPreference;
 }
@@ -325,7 +326,7 @@ function* componentAlternatives(
     const next = new Map(requirements);
     const choices = { ...selected, [group]: alternativeRef(alternative) };
     if ('item' in alternative) {
-      next.set(alternative.item, (next.get(alternative.item) ?? 0) + alternative.count);
+      next.set(alternative.item, (next.get(alternative.item) ?? 0n) + BigInt(alternative.count));
       yield* componentAlternatives(context, { group: group + 1, requirements: next, demands, selected: choices });
     } else {
       const candidates = index.byLiquid.get(alternative.liquid) ?? [];
@@ -349,7 +350,7 @@ function* componentAlternatives(
 function* toolSelections(
   needs: [string, number][],
   index: ReachIndex,
-  requirements: ReadonlyMap<string, number>,
+  requirements: ReadonlyMap<string, bigint>,
 ): Generator<CraftPlan['tools']> {
   const providers = needs.map(([quality, level]) =>
     (index.qualities.get(quality) ?? []).filter((provider) => provider.level >= level),
@@ -407,7 +408,7 @@ function* toolSelections(
 }
 
 const allocateCombination = (
-  requirements: ReadonlyMap<string, number>,
+  requirements: ReadonlyMap<string, bigint>,
   index: ReachIndex,
   tools: CraftPlan['tools'],
   clockRatio: number,
