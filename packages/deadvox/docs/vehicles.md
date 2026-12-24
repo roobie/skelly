@@ -424,15 +424,18 @@ the player in their build where it stands.
 
 The way between a seat and the outside is authored, not inferred: inferring it from door panels and frame depth had to
 be tuned to each vehicle's geometry. A part's model declares its clear openings, the fitting that owns one binds what
-shuts it, and the seat names the openings a body passes, outermost first. A side open by design is an opening bound to
+shuts it, and the seat names its ways in, each the openings a body passes, outermost first. A seat reached from two
+sides names two ways rather than the game guessing a second from shape, and an opening is in at most one of them, so
+aiming at an opening says which way is meant. A side open by design is an opening bound to
 nothing, so an open cab, a missing door and a sealed cab differ only in the authored data: the first is passed, the
 second lacks a fitting its opening is bound to, and the third names no way in
 (`packages/skelly-assets/docs/decisions/0028-vehicle-openings.md`; `packages/engine/src/core/vehicleRoute.ts`,
 `seatRoute`). The links belong to the site, so a refit keeps them.
 
-Each seat is got into by its own route. From a seat, the door gesture and getting out share one choice among the
-cab's routes, so a tap cannot open one door and a hold ask for another. One rule says whether any route can be passed,
-so the way in and the way out cannot disagree about it. Every part that shuts an opening must be settled open, not
+Each seat is used only through its own ways. From a seat, the player looks at the doorway to work its door or to get
+out by it, so nothing is chosen for them: a driver held by their own door gets out by moving to another seat and using
+that seat's doorway. One rule says whether any way can be passed, so the way in and the way out cannot disagree about
+it. Every part that shuts an opening must be settled open, not
 opening or closing, because a door's state flips when its handling finishes while the panel still swings. The whole
 authored volume must be clear of every fitted part and stowed kit, posed by its real swing, and of the world outside.
 A build stands at any angle, so the volume meets the world along its own axes: the box along the world's axes that holds
@@ -445,13 +448,18 @@ choices and the command itself cannot disagree, and the command asks again as it
 (`packages/engine/src/game/session.ts`, `seatAdmission`). A passenger seat no way is authored for is no target; the
 driver's seat is one even then, so that it says why. Getting in needs the seat itself in reach, not some nearer part of
 the build, or a long build would seat a player standing at its far end. It needs the player on the side the outermost
-opening leaves by, or a body at the far window would be seated through the car.
+opening faces, or a body at the far window would be seated through the car; with two ways in, the one faced is the one
+passed. That is judged in three dimensions from where a standing player's eyes are, whatever their stance: judged level,
+no hatch that faces up would admit anyone, and judged from the feet, someone on the roof would stand level with it.
 
 A seated player moves to another seat of the build that is empty and in reach, way in or not, since no opening is passed
 (`packages/engine/src/game/playerSeat.ts`, `PlayerSeat.move`). They pick it by looking at it from the seated eyes
-(`packages/engine/src/core/seatAim.ts`, `pickSeat`). The player's own seat and backrest are skipped and another seat's
-backrest counts as that seat, so the whole of what reads as a seat answers. Any other part in front hides it, except a
-part whose box holds the eyes: boxes are coarse, and a hatch or roof around the head would otherwise hide every seat.
+(`packages/engine/src/core/seatAim.ts`, `pickFromSeat`). The player's own seat and backrest are skipped and another
+seat's backrest counts as that seat, so the whole of what reads as a seat answers. Any other part in front hides it,
+except a part whose box holds the eyes: boxes are coarse, and a hatch or roof around the head would otherwise hide every
+seat. A doorway of the player's own seat answers on its clear volume and on its door, shut or open, and only another
+seat hides it, since the coarse box of a hatch over a whole bay would hide a door from every seat in it. On foot an
+opening is no target, or it would hide the seat behind it.
 The dead or unconscious do not move, and the engine refuses it itself so that a replay does too. A passenger's look
 keeps its full turn at speed, unlike a driver's, because they have no road to watch and must be able to turn to the
 driver's seat to reach the brake (`packages/presentation/src/presentation/driver.ts`, `createDriver`).
@@ -462,10 +470,7 @@ so one in reach of the driver's seat can get back to the brake (`packages/engine
 a door opens: stepping out of a slowly rolling car would leave it moving with nobody in it. A car trembling in place
 comes to rest, so nobody is held in a stopped one for good (`packages/engine/src/core/vehicleRest.ts`, `restStep`).
 
-A driver stopped against a wall, or lying on their own door, would be stuck for good with only that door, so another
-door of the cab serves when it cannot. A door that is only shut is still the driver's: opening it costs a tap, and a
-tap that went elsewhere would surprise. The cab is the part that holds the driver's doorway, so nobody crosses into a
-troop bay to reach its ramp. Squeezing past a shut door and kicking out glass are not offered.
+A player whose every way is blocked stays in: squeezing past a shut door and kicking out glass are not offered.
 
 A body gets out only onto free floor seen from the seat past nothing but the build, so it never gets out through a
 wall. Which way it goes follows where the opening faces where the build stands, not where it was authored to face,
