@@ -2031,7 +2031,7 @@ export const createSession = (options: SessionOptions) => {
   ) => {
     // The impact that injures, as the free fall that gives it: the feet may since have walked down a step.
     const fallMetres = landingSpeedMetres ** 2 / (2 * Player.gravityMetresPerSimSecondSquared);
-    if (isHardLanding(fallMetres, senseTuning.footsteps)) {
+    if (!wasGrounded && isHardLanding(fallMetres, senseTuning.footsteps)) {
       playPlayerSound(bodyTuning.sounds.landing, time);
     }
     const travelled =
