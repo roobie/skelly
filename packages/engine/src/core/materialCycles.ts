@@ -10,6 +10,8 @@ export interface MaterialOperation {
   section: 'items' | 'recipes';
   id: string;
   path: string;
+  /** Optional provenance group (such as source file) used to attribute cumulative solver limits. */
+  owner?: string | undefined;
 }
 
 export type MaterialCycleResult =
@@ -237,16 +239,108 @@ const pruneStructured = (all: readonly MaterialOperation[]): StructuredOp[] => {
 interface LinearizeState {
   operations: LinearOp[];
   virtualStocks: Set<string>;
-  originCounts: Map<MaterialOperation, number>;
   nextVirtual: number;
 }
 
-const recordOriginCount = (counts: Map<MaterialOperation, number>, origin: MaterialOperation, added = 1): void => {
-  counts.set(origin, (counts.get(origin) ?? 0) + added);
+interface OwnerLinearStats {
+  total: number;
+  heaviest: { op: MaterialOperation; count: number };
+}
+
+const structuredLinearOpCount = (structured: StructuredOp): number => {
+  if (structured.groups.length === 0) {
+    return structured.balance.size > 0 ? 1 : 0;
+  }
+  let count = 1;
+  for (const group of structured.groups) {
+    count += group.length;
+  }
+  return count;
 };
 
-const rankLinearOrigins = (counts: ReadonlyMap<MaterialOperation, number>): MaterialOperation[] =>
-  [...counts.entries()]
+const isHeavierOrigin = (
+  candidate: MaterialOperation,
+  count: number,
+  current: { op: MaterialOperation; count: number },
+): boolean => {
+  if (count !== current.count) {
+    return count > current.count;
+  }
+  return (candidate.section === 'recipes' ? 1 : 0) > (current.op.section === 'recipes' ? 1 : 0);
+};
+
+const recordOwnerStats = (
+  stats: Map<string, OwnerLinearStats>,
+  key: string,
+  op: MaterialOperation,
+  count: number,
+): void => {
+  const existing = stats.get(key);
+  if (!existing) {
+    stats.set(key, { total: count, heaviest: { op, count } });
+    return;
+  }
+  existing.total += count;
+  if (isHeavierOrigin(op, count, existing.heaviest)) {
+    existing.heaviest = { op, count };
+  }
+};
+
+const rankOwnerStats = (stats: ReadonlyMap<string, OwnerLinearStats>): MaterialOperation[] =>
+  [...stats.values()]
+    .sort((a, b) => {
+      if (b.total !== a.total) {
+        return b.total - a.total;
+      }
+      if (b.heaviest.count !== a.heaviest.count) {
+        return b.heaviest.count - a.heaviest.count;
+      }
+      return (b.heaviest.op.section === 'recipes' ? 1 : 0) - (a.heaviest.op.section === 'recipes' ? 1 : 0);
+    })
+    .map(({ heaviest }) => heaviest.op);
+
+const globalOwnerLinearTotals = (components: readonly (readonly StructuredOp[])[]): Map<string, number> => {
+  const totals = new Map<string, number>();
+  for (const component of components) {
+    for (const op of component) {
+      const { owner } = op.origin;
+      if (owner !== undefined) {
+        totals.set(owner, (totals.get(owner) ?? 0) + structuredLinearOpCount(op));
+      }
+    }
+  }
+  return totals;
+};
+
+const rankStructuredComponentOrigins = (
+  structuredComponent: readonly StructuredOp[],
+  allComponents: readonly (readonly StructuredOp[])[],
+): MaterialOperation[] => {
+  const hasOwner = structuredComponent.some(({ origin }) => origin.owner !== undefined);
+  if (hasOwner) {
+    const globalTotals = globalOwnerLinearTotals(allComponents);
+    const owners = new Map<string, OwnerLinearStats>();
+    for (const op of structuredComponent) {
+      const count = structuredLinearOpCount(op);
+      if (count <= 0) {
+        continue;
+      }
+      const key = op.origin.owner ?? `${op.origin.section}:${op.origin.id}`;
+      recordOwnerStats(owners, key, op.origin, count);
+    }
+    for (const [key, entry] of owners) {
+      entry.total = globalTotals.get(key) ?? entry.total;
+    }
+    return rankOwnerStats(owners);
+  }
+  const counts = new Map<MaterialOperation, number>();
+  for (const op of structuredComponent) {
+    const count = structuredLinearOpCount(op);
+    if (count > 0) {
+      counts.set(op.origin, (counts.get(op.origin) ?? 0) + count);
+    }
+  }
+  return [...counts.entries()]
     .sort(([opA, countA], [opB, countB]) => {
       if (countB !== countA) {
         return countB - countA;
@@ -254,13 +348,27 @@ const rankLinearOrigins = (counts: ReadonlyMap<MaterialOperation, number>): Mate
       return (opB.section === 'recipes' ? 1 : 0) - (opA.section === 'recipes' ? 1 : 0);
     })
     .map(([origin]) => origin);
+};
+
+const rankGlobalLinearOwners = (components: readonly (readonly StructuredOp[])[]): MaterialOperation[] => {
+  const owners = new Map<string, OwnerLinearStats>();
+  for (let componentIndex = 0; componentIndex < components.length; componentIndex += 1) {
+    const fallbackKey = `@comp:${componentIndex}`;
+    for (const op of components[componentIndex]!) {
+      const count = structuredLinearOpCount(op);
+      if (count > 0) {
+        recordOwnerStats(owners, op.origin.owner ?? fallbackKey, op.origin, count);
+      }
+    }
+  }
+  return rankOwnerStats(owners);
+};
 
 const appendLinearOp = (structured: StructuredOp, state: LinearizeState, maxOperations: number): boolean => {
   const { balance, groups, origin } = structured;
   if (groups.length === 0) {
     if (balance.size > 0) {
       state.operations.push({ balance, origin });
-      recordOriginCount(state.originCounts, origin);
     }
     return state.operations.length <= maxOperations;
   }
@@ -275,7 +383,6 @@ const appendLinearOp = (structured: StructuredOp, state: LinearizeState, maxOper
       addBalance(choiceBalance, choice.item, -BigInt(choice.count));
       addBalance(choiceBalance, virtualId, 1n);
       state.operations.push({ balance: choiceBalance, origin });
-      recordOriginCount(state.originCounts, origin);
       if (state.operations.length > maxOperations) {
         return false;
       }
@@ -283,7 +390,6 @@ const appendLinearOp = (structured: StructuredOp, state: LinearizeState, maxOper
   }
   if (recipeBalance.size > 0) {
     state.operations.push({ balance: recipeBalance, origin });
-    recordOriginCount(state.originCounts, origin);
   }
   return state.operations.length <= maxOperations;
 };
@@ -293,9 +399,8 @@ type LinearizeResult =
       readonly ok: true;
       readonly operations: LinearOp[];
       readonly virtualStocks: Set<string>;
-      readonly heaviest: { readonly op: MaterialOperation; readonly count: number } | undefined;
     }
-  | { readonly ok: false; readonly operations: MaterialOperation[] };
+  | { readonly ok: false };
 
 /**
  * Encodes multi-alternative groups as an exact linear extended formulation: each group j gets one
@@ -306,20 +411,17 @@ const linearizeOperations = (structured: readonly StructuredOp[], limits: Materi
   const state: LinearizeState = {
     operations: [],
     virtualStocks: new Set<string>(),
-    originCounts: new Map(),
     nextVirtual: 0,
   };
   for (const op of structured) {
     if (!appendLinearOp(op, state, limits.maxOperations)) {
-      return { ok: false, operations: rankLinearOrigins(state.originCounts) };
+      return { ok: false };
     }
   }
-  const [top] = rankLinearOrigins(state.originCounts);
   return {
     ok: true,
     operations: state.operations,
     virtualStocks: state.virtualStocks,
-    heaviest: top ? { op: top, count: state.originCounts.get(top) ?? 0 } : undefined,
   };
 };
 
@@ -944,9 +1046,55 @@ const deduplicateOrigins = (ops: readonly IndexedOp[], indices: readonly number[
   return result;
 };
 
+const ownerComponentTotals = (
+  stats: ReadonlyMap<MaterialOperation, { linearOps: number; nonZeros: number }>,
+): Map<string, { linearOps: number; nonZeros: number }> => {
+  const totals = new Map<string, { linearOps: number; nonZeros: number }>();
+  for (const [origin, stat] of stats) {
+    const key = origin.owner ?? `${origin.section}:${origin.id}`;
+    const current = totals.get(key);
+    if (current) {
+      current.linearOps += stat.linearOps;
+      current.nonZeros += stat.nonZeros;
+    } else {
+      totals.set(key, { linearOps: stat.linearOps, nonZeros: stat.nonZeros });
+    }
+  }
+  return totals;
+};
+
+const compareComponentStat = (
+  a: { readonly linearOps: number; readonly nonZeros: number },
+  b: { readonly linearOps: number; readonly nonZeros: number },
+): number => b.linearOps - a.linearOps || b.nonZeros - a.nonZeros;
+
+const compareComponentOrigin = (
+  left: readonly [MaterialOperation, { readonly linearOps: number; readonly nonZeros: number }],
+  right: readonly [MaterialOperation, { readonly linearOps: number; readonly nonZeros: number }],
+  ownerTotals: ReadonlyMap<string, { readonly linearOps: number; readonly nonZeros: number }> | undefined,
+): number => {
+  const [opA, statA] = left;
+  const [opB, statB] = right;
+  if (ownerTotals) {
+    const ownerA = ownerTotals.get(opA.owner ?? `${opA.section}:${opA.id}`)!;
+    const ownerB = ownerTotals.get(opB.owner ?? `${opB.section}:${opB.id}`)!;
+    const ownerDiff = compareComponentStat(ownerA, ownerB);
+    if (ownerDiff !== 0) {
+      return ownerDiff;
+    }
+  }
+  const statDiff = compareComponentStat(statA, statB);
+  if (statDiff !== 0) {
+    return statDiff;
+  }
+  return (opB.section === 'recipes' ? 1 : 0) - (opA.section === 'recipes' ? 1 : 0);
+};
+
 const rankComponentOrigins = (ops: readonly IndexedOp[]): MaterialOperation[] => {
   const stats = new Map<MaterialOperation, { linearOps: number; nonZeros: number }>();
+  let hasOwner = false;
   for (const op of ops) {
+    hasOwner ||= op.origin.owner !== undefined;
     const entry = stats.get(op.origin);
     const nonZeros = op.neg.length + op.pos.length;
     if (entry) {
@@ -956,16 +1104,9 @@ const rankComponentOrigins = (ops: readonly IndexedOp[]): MaterialOperation[] =>
       stats.set(op.origin, { linearOps: 1, nonZeros });
     }
   }
+  const ownerTotals = hasOwner ? ownerComponentTotals(stats) : undefined;
   return [...stats.entries()]
-    .sort(([opA, statA], [opB, statB]) => {
-      if (statB.linearOps !== statA.linearOps) {
-        return statB.linearOps - statA.linearOps;
-      }
-      if (statB.nonZeros !== statA.nonZeros) {
-        return statB.nonZeros - statA.nonZeros;
-      }
-      return (opB.section === 'recipes' ? 1 : 0) - (opA.section === 'recipes' ? 1 : 0);
-    })
+    .sort((left, right) => compareComponentOrigin(left, right, ownerTotals))
     .map(([origin]) => origin);
 };
 
@@ -1019,8 +1160,9 @@ const solveComponent = (
 
 interface StructuredSolveTracker {
   totalLinearOps: number;
-  largestOrigin?: { readonly op: MaterialOperation; readonly count: number };
+  readonly components: readonly (readonly StructuredOp[])[];
   firstLimit?: MaterialOperation[];
+  exhausted: boolean;
 }
 
 const solveStructuredComponent = (
@@ -1030,18 +1172,14 @@ const solveStructuredComponent = (
 ): MaterialCycleResult | undefined => {
   const linearized = linearizeOperations(structuredComponent, options.limits);
   if (!linearized.ok) {
-    tracker.firstLimit ??= linearized.operations;
+    tracker.firstLimit ??= rankStructuredComponentOrigins(structuredComponent, tracker.components);
+    tracker.exhausted = true;
     return undefined;
-  }
-  if (linearized.heaviest && linearized.heaviest.count > (tracker.largestOrigin?.count ?? 0)) {
-    tracker.largestOrigin = linearized.heaviest;
   }
   tracker.totalLinearOps += linearized.operations.length;
   if (tracker.totalLinearOps > options.limits.maxOperations) {
-    const blame = tracker.largestOrigin?.op ?? linearized.operations[0]?.origin;
-    if (blame) {
-      tracker.firstLimit ??= [blame];
-    }
+    tracker.firstLimit ??= rankGlobalLinearOwners(tracker.components);
+    tracker.exhausted = true;
     return undefined;
   }
   const repeatable = repeatableLinear(linearized.operations);
@@ -1078,8 +1216,12 @@ export const materialCycle = (
     return { kind: 'balanced' };
   }
   const options: ComponentSolveOptions = { limits: resolved, objectiveStocks, excludedObjectiveStocks };
-  const tracker: StructuredSolveTracker = { totalLinearOps: 0 };
-  for (const structuredComponent of structuredConnectedComponents(structured)) {
+  const components = structuredConnectedComponents(structured);
+  const tracker: StructuredSolveTracker = { totalLinearOps: 0, components, exhausted: false };
+  for (const structuredComponent of components) {
+    if (tracker.exhausted) {
+      break;
+    }
     const gain = solveStructuredComponent(structuredComponent, options, tracker);
     if (gain) {
       return gain;

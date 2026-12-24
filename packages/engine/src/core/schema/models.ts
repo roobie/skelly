@@ -408,20 +408,42 @@ const ModelMagazineSlotSchema = strictObject({
   turn: Point,
 });
 
-const attachmentRangesDoNotOverlap = (
+const railRangesNonOverlapping = (rangesByRail: ReadonlyMap<string, { min: number; max: number }[]>): boolean => {
+  for (const ranges of rangesByRail.values()) {
+    ranges.sort((a, b) => a.min - b.min || a.max - b.max);
+    for (let index = 1; index < ranges.length; index += 1) {
+      if (ranges[index - 1]!.max >= ranges[index]!.min) {
+        return false;
+      }
+    }
+  }
+  return true;
+};
+
+const fittedAttachmentsValid = (
   attachments: readonly InferOutput<typeof FittedAttachmentSchema>[],
   slots: readonly InferOutput<typeof AttachmentSlotSchema>[],
 ): boolean => {
-  const ranges = attachments.flatMap(({ mountedAt, properties }) => {
-    const slot = slots.find(({ id }) => id === mountedAt);
+  const slotById = new Map(slots.map((slot) => [slot.id, slot]));
+  const seenMountedAt = new Set<string>();
+  const rangesByRail = new Map<string, { min: number; max: number }[]>();
+  for (const { mountedAt, mount, properties } of attachments) {
+    if (seenMountedAt.has(mountedAt)) {
+      return false;
+    }
+    seenMountedAt.add(mountedAt);
+    const slot = slotById.get(mountedAt);
+    if (!slot || slot.mount !== mount) {
+      return false;
+    }
     const span = properties.railSpanNotches;
-    return slot?.railId !== undefined && slot.notchIndex !== undefined && span
-      ? [{ railId: slot.railId, min: slot.notchIndex + span.minOffset, max: slot.notchIndex + span.maxOffset }]
-      : [];
-  });
-  return ranges.every((a, index) =>
-    ranges.slice(index + 1).every((b) => a.railId !== b.railId || a.max < b.min || b.max < a.min),
-  );
+    if (slot.railId !== undefined && slot.notchIndex !== undefined && span) {
+      const list = rangesByRail.get(slot.railId) ?? [];
+      list.push({ min: slot.notchIndex + span.minOffset, max: slot.notchIndex + span.maxOffset });
+      rangesByRail.set(slot.railId, list);
+    }
+  }
+  return railRangesNonOverlapping(rangesByRail);
 };
 
 const Degrees = pipe(number(), minValue(-180), maxValue(180));
@@ -556,12 +578,7 @@ export const GunModelSchema = pipe(
   check(
     ({ attachments, attachmentSlots }) =>
       attachments === undefined ||
-      (attachmentSlots !== undefined &&
-        new Set(attachments.map(({ mountedAt }) => mountedAt)).size === attachments.length &&
-        attachments.every(({ mountedAt, mount }) =>
-          attachmentSlots.some((slot) => slot.id === mountedAt && slot.mount === mount),
-        ) &&
-        attachmentRangesDoNotOverlap(attachments, attachmentSlots)),
+      (attachmentSlots !== undefined && fittedAttachmentsValid(attachments, attachmentSlots)),
     'fitted attachments need unique matching mount slots and non-overlapping rail spans',
   ),
   check(

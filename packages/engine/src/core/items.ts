@@ -4,7 +4,6 @@ import { assertBatteryEnergy, CONSUMABLE_SLOT, consumableFields } from './consum
 import type { ItemDef, ModelDef, RecipeDef, Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import type { RecoveryOperation } from './disassembly.ts';
-import { firearmSlotIds } from './firearmFitting.ts';
 import { assertFirearmState, type FirearmState, snapshotFirearm } from './firearmState.ts';
 import {
   assertFoodExposure,
@@ -14,7 +13,13 @@ import {
   projectFoodExposure,
 } from './food.ts';
 import { type LiquidAmount, type LiquidRecoveryChoices, vesselAccepts } from './liquids.ts';
-import { magazineContentsReason, magazineSpec, magazineWellCalibre, slotsReason } from './magazine.ts';
+import {
+  itemHasFittedSlots,
+  magazineContentsReason,
+  magazineSpec,
+  magazineWellCalibre,
+  slotsReason,
+} from './magazine.ts';
 import { modelBodyMassKg } from './modelMass.ts';
 import { assertPaperMapItem, type PaperMapCoverage } from './paperMap.ts';
 import type { InventoryTuningDef, LiquidContents } from './schema.ts';
@@ -745,17 +750,13 @@ const defaultAttachmentSlots = (registry: Registry, modelId: string | undefined)
 const prepareFittedSlots = (registry: Registry, item: Item, def: ItemDef): PendingFittedSlot[] => {
   if (magazineWellCalibre(registry, def.id) !== undefined) {
     item.firearm = { chamber: 'empty' };
-    item.slots = {};
-  } else if (def.firearm && firearmSlotIds(registry, def).length > 0) {
+  }
+  if (itemHasFittedSlots(registry, def.id)) {
     item.slots = {};
   }
   const effective: Record<string, string> = Object.create(null);
-  const slot = def.consumableSlot;
-  if (slot) {
-    item.slots = { ...(item.slots ?? {}) };
-    if (slot.comesWith) {
-      effective[CONSUMABLE_SLOT] = slot.comesWith;
-    }
+  if (def.consumableSlot?.comesWith) {
+    effective[CONSUMABLE_SLOT] = def.consumableSlot.comesWith;
   }
   for (const attachment of defaultAttachmentSlots(registry, def.model)) {
     effective[attachment.slot] = attachment.itemId;

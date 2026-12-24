@@ -70,13 +70,67 @@ export const isExportedSingleFit = (
   attachmentId: string | undefined,
 ): boolean => Boolean(attachmentId && model?.gun?.compatibility?.[slotId]?.includes(attachmentId));
 
+type ModelAttachmentSlot = NonNullable<NonNullable<ModelDef['gun']>['attachmentSlots']>[number];
+
+interface ModelAttachmentIndex {
+  readonly slotsById: ReadonlyMap<string, ModelAttachmentSlot>;
+  readonly defaultsBySlot: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly notchesByRail: ReadonlyMap<string, ReadonlySet<number>>;
+}
+
+const modelAttachmentIndexes = new WeakMap<ModelDef, ModelAttachmentIndex>();
+
+const modelAttachmentIndexFor = (model: ModelDef): ModelAttachmentIndex => {
+  const cached = modelAttachmentIndexes.get(model);
+  if (cached) {
+    return cached;
+  }
+  const slotsById = new Map<string, ModelAttachmentSlot>();
+  const notchesByRail = new Map<string, Set<number>>();
+  for (const slot of model.gun?.attachmentSlots ?? []) {
+    if (!slotsById.has(slot.id)) {
+      slotsById.set(slot.id, slot);
+    }
+    if (slot.railId !== undefined && slot.notchIndex !== undefined) {
+      let notches = notchesByRail.get(slot.railId);
+      if (!notches) {
+        notches = new Set();
+        notchesByRail.set(slot.railId, notches);
+      }
+      notches.add(slot.notchIndex);
+    }
+  }
+  const defaultsBySlot = new Map<string, Set<string>>();
+  for (const attachment of model.gun?.attachments ?? []) {
+    let ids = defaultsBySlot.get(attachment.mountedAt);
+    if (!ids) {
+      ids = new Set();
+      defaultsBySlot.set(attachment.mountedAt, ids);
+    }
+    ids.add(attachment.id);
+  }
+  const index: ModelAttachmentIndex = { slotsById, defaultsBySlot, notchesByRail };
+  modelAttachmentIndexes.set(model, index);
+  return index;
+};
+
+export const attachmentSlotById = (model: ModelDef | undefined, slotId: string): ModelAttachmentSlot | undefined =>
+  model ? modelAttachmentIndexFor(model).slotsById.get(slotId) : undefined;
+
+export const isDefaultAttachment = (
+  model: ModelDef | undefined,
+  slotId: string,
+  attachmentId: string | undefined,
+): boolean =>
+  Boolean(model && attachmentId && modelAttachmentIndexFor(model).defaultsBySlot.get(slotId)?.has(attachmentId));
+
 export const railFootprint = (
   registry: Registry,
   firearmModel: ModelDef | undefined,
   slotId: string,
   child: Item,
 ): { railId: string; min: number; max: number } | undefined => {
-  const slot = firearmModel?.gun?.attachmentSlots?.find(({ id }) => id === slotId);
+  const slot = attachmentSlotById(firearmModel, slotId);
   const attachmentModelId = registry.items.get(child.type)?.model;
   const attachment =
     attachmentModelId === undefined ? undefined : registry.models.get(attachmentModelId)?.gun?.attachment;
@@ -92,12 +146,10 @@ export const footprintFitsRail = (
   firearmModel: ModelDef | undefined,
   footprint: { railId: string; min: number; max: number },
 ): boolean => {
-  const notches = new Set(
-    firearmModel?.gun?.attachmentSlots
-      ?.filter((slot) => slot.railId === footprint.railId)
-      .map((slot) => slot.notchIndex)
-      .filter((notch): notch is number => notch !== undefined),
-  );
+  const notches = firearmModel ? modelAttachmentIndexFor(firearmModel).notchesByRail.get(footprint.railId) : undefined;
+  if (!notches) {
+    return false;
+  }
   for (let notch = footprint.min; notch <= footprint.max; notch += 1) {
     if (!notches.has(notch)) {
       return false;
@@ -105,8 +157,3 @@ export const footprintFitsRail = (
   }
   return true;
 };
-
-export const railFootprintsOverlap = (
-  a: { railId: string; min: number; max: number },
-  b: { railId: string; min: number; max: number },
-): boolean => a.railId === b.railId && a.min <= b.max && b.min <= a.max;

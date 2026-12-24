@@ -1,3 +1,4 @@
+import { compareCodeUnits } from './codeUnitOrder.ts';
 import type { Registry } from './content.ts';
 import { maxAttainableToolLevels, maxRecoveryOutputs } from './disassembly.ts';
 import { isPerishableDef } from './food.ts';
@@ -36,6 +37,7 @@ interface ResetGraph {
   readonly ops: MaterialOperation[];
   readonly objective: Set<string>;
   readonly meta: Map<MaterialOperation, ResetOpMeta>;
+  readonly contentOrigins: Registry['contentOrigins'];
   nextGroup: number;
   entriesUsed: number;
   limitExceeded: boolean;
@@ -52,6 +54,10 @@ const MAX_INTACT_TRAVERSAL_STEPS = 2_000_000;
 const MAX_REVERSIBLE_FAMILY_ISSUES = 256;
 const MAX_RESET_GRAPH_OPERATIONS = 65_536;
 const MAX_AUDIT_ENTRIES = 262_144;
+const MAX_DOMINANCE_ENTRIES = 65_536;
+const MAX_DOMINANCE_SOLVER_OPS = 16_384;
+const MAX_DOMINANCE_CACHE_ENTRIES = 4096;
+const MAX_DOMINANCE_CACHE_KEY_ITEMS = 64;
 
 type AuditOrigin = Pick<ReversibleFamilyIssue, 'section' | 'id' | 'path'>;
 
@@ -80,7 +86,10 @@ interface ResolveContext {
   readonly itemTargetCache: Map<string, ResolvedTarget>;
   readonly worldTargetCache: Map<string, ResolvedTarget>;
   readonly housingSummaryCache: Map<string, SeededHousingPartSummary>;
+  readonly dominanceCache: Map<string, 'dominates' | 'safe'>;
   intactStepsRemaining: number;
+  dominanceEntriesRemaining: number;
+  dominanceSolverOpsRemaining: number;
   expandedEntriesUsed: number;
   issueCount: number;
   limitExceeded: boolean;
@@ -1654,8 +1663,10 @@ const pushResetOp = (graph: ResetGraph, op: MaterialOperation, meta: ResetOpMeta
   if (!checkResetGraphBudget(graph, entries, meta)) {
     return false;
   }
-  graph.ops.push(op);
-  graph.meta.set(op, meta);
+  const owner = graph.contentOrigins.get(`${meta.section}:${meta.id}`)?.source;
+  const ownedOp = owner === undefined ? op : { ...op, owner };
+  graph.ops.push(ownedOp);
+  graph.meta.set(ownedOp, meta);
   graph.entriesUsed += entries;
   return true;
 };
@@ -2185,6 +2196,7 @@ const globalWearResetIssues = (
     ops: [],
     objective: new Set(),
     meta: new Map(),
+    contentOrigins: registry.contentOrigins,
     nextGroup: 0,
     entriesUsed: 0,
     limitExceeded: false,
@@ -2380,43 +2392,274 @@ const checkFamilyMember = (
   return [...issues, ...replenishableResetIssues(registry, member, reachable, context)];
 };
 
-const appendIntactRouteOp = (
-  id: string,
-  route: ReadonlyMap<string, bigint>,
+const canonicalOutputsKey = (counts: ReadonlyMap<string, bigint>): string =>
+  [...counts.entries()]
+    .filter(([, qty]) => qty > 0n)
+    .sort(([a], [b]) => compareCodeUnits(a, b))
+    .map(([id, qty]) => `${id}=${qty}`)
+    .join('\0');
+
+const dominanceCacheKey = (
+  destructive: ReadonlyMap<string, bigint>,
+  intact: ReadonlyMap<string, bigint>,
+): string | undefined => {
+  if (destructive.size + intact.size > MAX_DOMINANCE_CACHE_KEY_ITEMS) {
+    return undefined;
+  }
+  return `${canonicalOutputsKey(destructive)}\u0001${canonicalOutputsKey(intact)}`;
+};
+
+const cacheDominanceVerdict = (
+  context: ResolveContext,
+  key: string | undefined,
+  verdict: 'dominates' | 'safe',
+): 'dominates' | 'safe' => {
+  if (key !== undefined && context.dominanceCache.size < MAX_DOMINANCE_CACHE_ENTRIES) {
+    context.dominanceCache.set(key, verdict);
+  }
+  return verdict;
+};
+
+const enqueueReverseParents = (
+  parents: readonly number[],
   state: {
-    readonly ops: MaterialOperation[];
-    readonly visited: Set<string>;
-    readonly queue: string[];
-    entries: number;
+    readonly visited: Set<number>;
+    readonly queue: number[];
+    readonly destructiveSccs: ReadonlySet<number>;
+    readonly context: ResolveContext;
+    reachesDestructive: boolean;
   },
 ): boolean => {
-  const balance = new Map<string, bigint>([[id, -1n]]);
-  addBigCounts(balance, route);
-  if (balance.size > 0) {
-    if (state.ops.length >= MAX_RESET_GRAPH_OPERATIONS || state.entries + balance.size > MAX_AUDIT_ENTRIES) {
+  for (const parent of parents) {
+    state.context.intactStepsRemaining -= 1;
+    if (state.context.intactStepsRemaining < 0) {
       return false;
     }
-    state.ops.push({ balance, section: 'items', id, path: '.unpack' });
-    state.entries += balance.size;
-  }
-  for (const [child, qty] of route) {
-    if (qty > 0n && !state.visited.has(child)) {
-      state.visited.add(child);
-      state.queue.push(child);
+    if (!state.visited.has(parent)) {
+      state.visited.add(parent);
+      if (state.destructiveSccs.has(parent)) {
+        state.reachesDestructive = true;
+      }
+      state.queue.push(parent);
     }
   }
   return true;
 };
 
+const reverseReachableForTarget = (
+  targetScc: number,
+  destructiveSccs: ReadonlySet<number>,
+  context: ResolveContext,
+): Set<number> | 'unreachable' | 'limit' => {
+  const state = {
+    visited: new Set<number>([targetScc]),
+    queue: [targetScc],
+    destructiveSccs,
+    context,
+    reachesDestructive: destructiveSccs.has(targetScc),
+  };
+  while (state.queue.length > 0) {
+    const current = state.queue.pop()!;
+    context.intactStepsRemaining -= 1;
+    if (context.intactStepsRemaining < 0) {
+      return 'limit';
+    }
+    const parents = context.intactDag.reverseEdges.get(current);
+    if (parents && !enqueueReverseParents(parents, state)) {
+      return 'limit';
+    }
+  }
+  return state.reachesDestructive ? state.visited : 'unreachable';
+};
+
+const positiveOutputSccs = (counts: ReadonlyMap<string, bigint>, sccOf: ReadonlyMap<string, number>): Set<number> => {
+  const sccs = new Set<number>();
+  for (const [id, qty] of counts) {
+    if (qty > 0n) {
+      const scc = sccOf.get(id);
+      if (scc !== undefined) {
+        sccs.add(scc);
+      }
+    }
+  }
+  return sccs;
+};
+
+interface ReverseTargetEval {
+  readonly target: string;
+  readonly targetScc: number;
+  readonly cap: bigint;
+  readonly reached: ReadonlySet<number>;
+  readonly destructive: ReadonlyMap<string, bigint>;
+}
+
+const evalTargetInReverseSccs = (
+  query: ReverseTargetEval,
+  context: ResolveContext,
+): 'exceeds' | 'bounded' | 'limit' => {
+  const order = [...query.reached].sort((a, b) => a - b);
+  const amounts = new Map<number, bigint>();
+  const evalState: ClampedTargetEval = { targetScc: query.targetScc, cap: query.cap, amounts, context };
+  for (const sccIndex of order) {
+    const value = evalSccTargetClamped(sccIndex, evalState);
+    if (value === 'limit') {
+      return 'limit';
+    }
+    if (value > 0n) {
+      amounts.set(sccIndex, value);
+    }
+  }
+  return outputsExceedCap(query.destructive, query.target, amounts, {
+    cap: query.cap,
+    sccOf: context.intactDag.sccOf,
+  })
+    ? 'exceeds'
+    : 'bounded';
+};
+
+type DominanceTargetScreen =
+  | { readonly kind: 'reached'; readonly sccs: ReadonlySet<number> }
+  | { readonly kind: 'impossible' }
+  | { readonly kind: 'limit' };
+
+interface SingleTargetScreen {
+  readonly target: string;
+  readonly required: bigint;
+  readonly destructive: ReadonlyMap<string, bigint>;
+  readonly destructiveSccs: ReadonlySet<number>;
+}
+
+const screenSingleTarget = (query: SingleTargetScreen, context: ResolveContext): DominanceTargetScreen => {
+  const targetScc = context.intactDag.sccOf.get(query.target);
+  if (targetScc === undefined) {
+    return { kind: 'impossible' };
+  }
+  const reached = reverseReachableForTarget(targetScc, query.destructiveSccs, context);
+  if (reached === 'unreachable') {
+    return { kind: 'impossible' };
+  }
+  if (reached === 'limit') {
+    return { kind: 'limit' };
+  }
+  const verdict = evalTargetInReverseSccs(
+    { target: query.target, targetScc, cap: query.required, reached, destructive: query.destructive },
+    context,
+  );
+  if (verdict === 'limit') {
+    return { kind: 'limit' };
+  }
+  return verdict === 'exceeds' ? { kind: 'reached', sccs: reached } : { kind: 'impossible' };
+};
+
+const addAllSccs = (target: Set<number>, source: ReadonlySet<number>): void => {
+  for (const scc of source) {
+    target.add(scc);
+  }
+};
+
+type DominanceScreen =
+  | { readonly kind: 'safe' }
+  | { readonly kind: 'dominates' }
+  | { readonly kind: 'limit' }
+  | { readonly kind: 'solve'; readonly relevant: ReadonlySet<number> };
+
+/**
+ * Screens each unsatisfied requirement in `intact` against intact recovery from `destructive` in O(V + E).
+ * Any target that cannot reach its required count even with all of `destructive` dedicated to it proves
+ * dominance impossible; a single-target requirement that succeeds proves dominance without invoking simplex.
+ */
+const screenDominanceTargets = (
+  destructive: ReadonlyMap<string, bigint>,
+  intact: ReadonlyMap<string, bigint>,
+  context: ResolveContext,
+): DominanceScreen => {
+  const destructiveSccs = positiveOutputSccs(destructive, context.intactDag.sccOf);
+  const relevant = new Set<number>();
+  let positiveTargets = 0;
+  for (const [target, required] of intact) {
+    if (required <= 0n) {
+      continue;
+    }
+    positiveTargets += 1;
+    if ((destructive.get(target) ?? 0n) >= required) {
+      continue;
+    }
+    const screened = screenSingleTarget({ target, required, destructive, destructiveSccs }, context);
+    if (screened.kind === 'impossible') {
+      return { kind: 'safe' };
+    }
+    if (screened.kind === 'limit') {
+      return { kind: 'limit' };
+    }
+    addAllSccs(relevant, screened.sccs);
+  }
+  return positiveTargets <= 1 ? { kind: 'dominates' } : { kind: 'solve', relevant };
+};
+
+interface DominanceOpBuildState {
+  readonly ops: MaterialOperation[];
+  readonly visited: Set<string>;
+  readonly queue: string[];
+  readonly relevantSccs: ReadonlySet<number>;
+  readonly intact: ReadonlyMap<string, bigint>;
+  readonly context: ResolveContext;
+}
+
+const appendIntactRouteOp = (id: string, route: ReadonlyMap<string, bigint>, state: DominanceOpBuildState): boolean => {
+  const { sccOf } = state.context.intactDag;
+  state.context.intactStepsRemaining -= Math.max(1, route.size);
+  if (state.context.intactStepsRemaining < 0) {
+    return false;
+  }
+  const balance = new Map<string, bigint>([[id, -1n]]);
+  let hasRelevantOutput = false;
+  for (const [child, qty] of route) {
+    if (qty <= 0n) {
+      continue;
+    }
+    const childScc = sccOf.get(child);
+    const inRelevant = childScc !== undefined && state.relevantSccs.has(childScc);
+    if (!(inRelevant || state.intact.has(child))) {
+      continue;
+    }
+    hasRelevantOutput = true;
+    addBigCount(balance, child, qty);
+    if (inRelevant && !state.visited.has(child)) {
+      state.visited.add(child);
+      state.queue.push(child);
+    }
+  }
+  if (!hasRelevantOutput || balance.size === 0) {
+    return true;
+  }
+  state.context.dominanceEntriesRemaining -= balance.size;
+  if (state.ops.length >= MAX_RESET_GRAPH_OPERATIONS || state.context.dominanceEntriesRemaining < 0) {
+    return false;
+  }
+  state.ops.push({ balance, section: 'items', id, path: '.unpack' });
+  return true;
+};
+
 const collectReachableIntactOps = (
   seeds: Iterable<string>,
-  intactRoutes: ReadonlyMap<string, readonly ReadonlyMap<string, bigint>[]>,
+  relevantSccs: ReadonlySet<number>,
+  intact: ReadonlyMap<string, bigint>,
+  context: ResolveContext,
 ): MaterialOperation[] | undefined => {
-  const visited = new Set<string>(seeds);
-  const state = { ops: [] as MaterialOperation[], visited, queue: [...visited], entries: 0 };
+  const { sccOf } = context.intactDag;
+  const visited = new Set<string>();
+  const queue: string[] = [];
+  for (const id of seeds) {
+    const scc = sccOf.get(id);
+    if (scc !== undefined && relevantSccs.has(scc) && !visited.has(id)) {
+      visited.add(id);
+      queue.push(id);
+    }
+  }
+  const state: DominanceOpBuildState = { ops: [], visited, queue, relevantSccs, intact, context };
   while (state.queue.length > 0) {
     const id = state.queue.pop()!;
-    for (const route of intactRoutes.get(id) ?? []) {
+    for (const route of context.intactRoutes.get(id) ?? []) {
       if (!appendIntactRouteOp(id, route, state)) {
         return undefined;
       }
@@ -2425,43 +2668,85 @@ const collectReachableIntactOps = (
   return state.ops;
 };
 
+const markDominanceLimit = (context: ResolveContext, origin: AuditOrigin): 'limit' => {
+  context.limitExceeded = true;
+  context.limitOrigin ??= origin;
+  return 'limit';
+};
+
+interface MultiTargetDominanceQuery {
+  readonly destructive: ReadonlyMap<string, bigint>;
+  readonly intact: ReadonlyMap<string, bigint>;
+  readonly relevant: ReadonlySet<number>;
+  readonly origin: AuditOrigin;
+}
+
+const solveMultiTargetDominance = (
+  query: MultiTargetDominanceQuery,
+  context: ResolveContext,
+): 'dominates' | 'safe' | 'limit' => {
+  const intactOps = collectReachableIntactOps(query.destructive.keys(), query.relevant, query.intact, context);
+  if (!intactOps) {
+    return markDominanceLimit(context, query.origin);
+  }
+  if (intactOps.length === 0) {
+    return 'safe';
+  }
+  const opCount = intactOps.length + 1;
+  if (context.dominanceSolverOpsRemaining < opCount) {
+    return markDominanceLimit(context, query.origin);
+  }
+  context.dominanceSolverOpsRemaining -= opCount;
+  const balance = new Map<string, bigint>([['@dom', 1n]]);
+  addBigCounts(balance, query.destructive);
+  for (const [item, count] of query.intact) {
+    addBigCount(balance, item, -count);
+  }
+  const result = materialCycle(
+    [{ balance, section: 'items', id: '@dom', path: '.salvage' }, ...intactOps],
+    { maxOperations: opCount },
+    new Set(['@dom']),
+  );
+  if (result.kind === 'limit') {
+    return markDominanceLimit(context, query.origin);
+  }
+  return result.kind === 'gain' ? 'dominates' : 'safe';
+};
+
 /**
  * Checks whether `destructive` can match or exceed `intact` over repeatable batches, directly or through
  * subsequent intact recovery, using the exact cone solver so mutually exclusive recovery routes on the
- * same unit are never merged.
+ * same unit are never merged. Shares traversal, entry, and solver budgets across the audit.
  */
 const destructiveDominatesIntact = (
   destructive: ReadonlyMap<string, bigint>,
   intact: ReadonlyMap<string, bigint>,
-  intactRoutes: ReadonlyMap<string, readonly ReadonlyMap<string, bigint>[]>,
+  context: ResolveContext,
+  origin: AuditOrigin,
 ): 'dominates' | 'safe' | 'limit' => {
+  if (context.limitExceeded) {
+    return 'limit';
+  }
   if (destructive.size === 0) {
     return 'safe';
   }
   if (intact.size === 0 || dominatesOutputs(destructive, intact)) {
     return 'dominates';
   }
-  const intactOps = collectReachableIntactOps(destructive.keys(), intactRoutes);
-  if (!intactOps) {
-    return 'limit';
+  const cacheKey = dominanceCacheKey(destructive, intact);
+  const cached = cacheKey === undefined ? undefined : context.dominanceCache.get(cacheKey);
+  if (cached !== undefined) {
+    return cached;
   }
-  if (intactOps.length === 0) {
-    return 'safe';
+  const screened = screenDominanceTargets(destructive, intact, context);
+  if (screened.kind === 'safe' || screened.kind === 'dominates') {
+    return cacheDominanceVerdict(context, cacheKey, screened.kind);
   }
-  const balance = new Map<string, bigint>([['@dom', 1n]]);
-  addBigCounts(balance, destructive);
-  for (const [item, count] of intact) {
-    addBigCount(balance, item, -count);
+  if (screened.kind === 'limit') {
+    return markDominanceLimit(context, origin);
   }
-  const result = materialCycle(
-    [{ balance, section: 'items', id: '@dom', path: '.salvage' }, ...intactOps],
-    {},
-    new Set(['@dom']),
-  );
-  if (result.kind === 'gain') {
-    return 'dominates';
-  }
-  return result.kind === 'limit' ? 'limit' : 'safe';
+  const verdict = solveMultiTargetDominance({ destructive, intact, relevant: screened.relevant, origin }, context);
+  return verdict === 'limit' ? verdict : cacheDominanceVerdict(context, cacheKey, verdict);
 };
 
 const exclusiveRouteIssue = (
@@ -2479,13 +2764,84 @@ const exclusiveRouteIssue = (
   };
 };
 
+const checkItemDisassemblyDominance = (
+  registry: Registry,
+  item: ItemDef,
+  destructive: ReadonlyMap<string, bigint>,
+  state: { readonly context: ResolveContext; readonly issues: ReversibleFamilyIssue[] },
+): boolean => {
+  if (!item.disassembly) {
+    return true;
+  }
+  const intact = expandedOutputsBounded(
+    registry,
+    [maxRecoveryOutputs(registry, item.disassembly, state.context.toolLevels)],
+    state.context,
+    { section: 'items', id: item.id, path: '.disassembly.yields' },
+  );
+  if (!intact) {
+    return false;
+  }
+  const issue = exclusiveRouteIssue(
+    destructiveDominatesIntact(destructive, intact, state.context, {
+      section: 'items',
+      id: item.id,
+      path: '.salvage',
+    }),
+    {
+      section: 'items',
+      id: item.id,
+      path: '.salvage',
+      dominatesMessage: `destructive salvage of "${item.id}" matches or exceeds max intact disassembly`,
+      limitMessage: `cannot verify salvage dominance for "${item.id}" within solver limits`,
+    },
+  );
+  if (issue && !pushBoundedIssue(state.issues, issue, state.context)) {
+    return false;
+  }
+  return !state.context.limitExceeded;
+};
+
+const checkItemUnpackDominance = (
+  registry: Registry,
+  item: ItemDef,
+  destructive: ReadonlyMap<string, bigint>,
+  state: { readonly context: ResolveContext; readonly issues: ReversibleFamilyIssue[] },
+): void => {
+  if (!item.unpack) {
+    return;
+  }
+  const intactRoute = unpackRoute(registry, item, state.context);
+  if (!intactRoute) {
+    return;
+  }
+  const issue = exclusiveRouteIssue(
+    destructiveDominatesIntact(destructive, intactRoute.perUnit, state.context, {
+      section: 'items',
+      id: item.id,
+      path: '.salvage',
+    }),
+    {
+      section: 'items',
+      id: item.id,
+      path: '.salvage',
+      dominatesMessage: `destructive salvage of "${item.id}" matches or exceeds intact unpack`,
+      limitMessage: `cannot verify salvage dominance for "${item.id}" within solver limits`,
+    },
+  );
+  if (issue) {
+    pushBoundedIssue(state.issues, issue, state.context);
+  }
+};
+
 const checkItemExclusiveRoutes = (
   registry: Registry,
   item: ItemDef,
   context: ResolveContext,
-): ReversibleFamilyIssue[] => {
-  if (!(item.salvage && (item.disassembly || item.unpack)) || context.limitExceeded) {
-    return [];
+  issues: ReversibleFamilyIssue[],
+): void => {
+  if (!(item.salvage && (item.disassembly || item.unpack)) || context.limitExceeded || context.issuesTruncated) {
+    return;
   }
   const destructive = expandedOutputsBounded(registry, [item.salvage], context, {
     section: 'items',
@@ -2493,50 +2849,12 @@ const checkItemExclusiveRoutes = (
     path: '.salvage',
   });
   if (!destructive) {
-    return [];
+    return;
   }
-  const issues: ReversibleFamilyIssue[] = [];
-  if (item.disassembly) {
-    const intact = expandedOutputsBounded(
-      registry,
-      [maxRecoveryOutputs(registry, item.disassembly, context.toolLevels)],
-      context,
-      { section: 'items', id: item.id, path: '.disassembly.yields' },
-    );
-    if (!intact) {
-      return issues;
-    }
-    const issue = exclusiveRouteIssue(destructiveDominatesIntact(destructive, intact, context.intactRoutes), {
-      section: 'items',
-      id: item.id,
-      path: '.salvage',
-      dominatesMessage: `destructive salvage of "${item.id}" matches or exceeds max intact disassembly`,
-      limitMessage: `cannot verify salvage dominance for "${item.id}" within solver limits`,
-    });
-    if (issue) {
-      issues.push(issue);
-    }
+  const state = { context, issues };
+  if (checkItemDisassemblyDominance(registry, item, destructive, state)) {
+    checkItemUnpackDominance(registry, item, destructive, state);
   }
-  if (item.unpack) {
-    const intactRoute = unpackRoute(registry, item, context);
-    if (!intactRoute) {
-      return issues;
-    }
-    const issue = exclusiveRouteIssue(
-      destructiveDominatesIntact(destructive, intactRoute.perUnit, context.intactRoutes),
-      {
-        section: 'items',
-        id: item.id,
-        path: '.salvage',
-        dominatesMessage: `destructive salvage of "${item.id}" matches or exceeds intact unpack`,
-        limitMessage: `cannot verify salvage dominance for "${item.id}" within solver limits`,
-      },
-    );
-    if (issue) {
-      issues.push(issue);
-    }
-  }
-  return issues;
 };
 
 const checkFurnitureExclusiveRoute = (
@@ -2547,6 +2865,7 @@ const checkFurnitureExclusiveRoute = (
   if (!(furniture.takeApart?.yield && furniture.ruin?.debris)) {
     return undefined;
   }
+  const ruinOrigin: AuditOrigin = { section: 'furniture', id: furniture.id, path: '.ruin.debris' };
   const intact = expandedOutputsBounded(
     registry,
     [maxRecoveryOutputs(registry, furniture.takeApart.yield, context.toolLevels)],
@@ -2554,16 +2873,12 @@ const checkFurnitureExclusiveRoute = (
     { section: 'furniture', id: furniture.id, path: '.takeApart.yield' },
   );
   const destructive = intact
-    ? expandedOutputsBounded(registry, [furniture.ruin.debris], context, {
-        section: 'furniture',
-        id: furniture.id,
-        path: '.ruin.debris',
-      })
+    ? expandedOutputsBounded(registry, [furniture.ruin.debris], context, ruinOrigin)
     : undefined;
   if (!(intact && destructive)) {
     return undefined;
   }
-  return exclusiveRouteIssue(destructiveDominatesIntact(destructive, intact, context.intactRoutes), {
+  return exclusiveRouteIssue(destructiveDominatesIntact(destructive, intact, context, ruinOrigin), {
     section: 'furniture',
     id: furniture.id,
     path: '.ruin.debris',
@@ -2575,18 +2890,18 @@ const checkFurnitureExclusiveRoute = (
 const checkExclusiveRoutes = (registry: Registry, context: ResolveContext): ReversibleFamilyIssue[] => {
   const issues: ReversibleFamilyIssue[] = [];
   for (const item of registry.items.values()) {
-    if (context.limitExceeded) {
+    if (context.limitExceeded || context.issuesTruncated) {
       return issues;
     }
-    appendAll(issues, checkItemExclusiveRoutes(registry, item, context));
+    checkItemExclusiveRoutes(registry, item, context, issues);
   }
   for (const furniture of registry.furniture.values()) {
-    if (context.limitExceeded) {
+    if (context.limitExceeded || context.issuesTruncated) {
       return issues;
     }
     const issue = checkFurnitureExclusiveRoute(registry, furniture, context);
-    if (issue) {
-      issues.push(issue);
+    if (issue && !pushBoundedIssue(issues, issue, context)) {
+      return issues;
     }
   }
   return issues;
@@ -2748,7 +3063,10 @@ export const reversibleFamilyIssues = (registry: Registry): ReversibleFamilyIssu
     itemTargetCache: new Map(),
     worldTargetCache: new Map(),
     housingSummaryCache: new Map(),
+    dominanceCache: new Map(),
     intactStepsRemaining: MAX_INTACT_TRAVERSAL_STEPS,
+    dominanceEntriesRemaining: MAX_DOMINANCE_ENTRIES,
+    dominanceSolverOpsRemaining: MAX_DOMINANCE_SOLVER_OPS,
     expandedEntriesUsed: intactBuild.entriesUsed,
     issueCount: 0,
     limitExceeded: false,

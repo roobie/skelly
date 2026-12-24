@@ -50,11 +50,12 @@ import { crawlsAfterLegLoss } from './legLoss.ts';
 import { vesselAccepts } from './liquids.ts';
 import { lootTypeIssue, militaryLootItems } from './loot.ts';
 import {
+  attachmentSlotsReason,
   isForbiddenAttachmentSlotId,
   isUnsafeItemSlotKey,
+  itemHasFittedSlots,
   magazineWellCalibre,
   RESERVED_ITEM_SLOTS,
-  slotsReason,
 } from './magazine.ts';
 import { mapKitFitIssues, mapKitIssues } from './mapKit.ts';
 import { type MaterialOperation, materialCycle } from './materialCycles.ts';
@@ -878,18 +879,28 @@ const checkLiquidFuel = (item: ItemDef, registry: Registry, report: Report): voi
 };
 
 /** Whether a firearm's exported mounts accept any attachment whose model is a suppressor. */
-const acceptsSuppressor = (registry: Registry, model: ModelDef | undefined): boolean => {
-  const suppressors = new Set(
-    [...registry.items.values()].flatMap((candidate) => {
-      const candidateModel = candidate.model === undefined ? undefined : registry.models.get(candidate.model);
-      return candidateModel?.gun?.attachment?.kind === 'suppressor' ? [candidateModel.gun.attachment.id] : [];
-    }),
-  );
-  return Object.values(model?.gun?.compatibility ?? {}).some((ids) => ids.some((id) => suppressors.has(id)));
+const acceptsSuppressor = (model: ModelDef | undefined, suppressors: ReadonlySet<string>): boolean =>
+  Object.values(model?.gun?.compatibility ?? {}).some((ids) => ids.some((id) => suppressors.has(id)));
+
+const suppressorAttachmentIds = (registry: Registry): Set<string> => {
+  const suppressors = new Set<string>();
+  for (const candidate of registry.items.values()) {
+    const candidateModel = candidate.model === undefined ? undefined : registry.models.get(candidate.model);
+    if (candidateModel?.gun?.attachment?.kind === 'suppressor') {
+      suppressors.add(candidateModel.gun.attachment.id);
+    }
+  }
+  return suppressors;
 };
 
 /** Authored shot selections must resolve, and a gun that can mount a suppressor must author the quiet event. */
-const checkFirearmSounds = (item: ItemDef, model: ModelDef | undefined, registry: Registry, report: Report): void => {
+const checkFirearmSounds = (
+  item: ItemDef,
+  model: ModelDef | undefined,
+  registry: Registry,
+  args: { readonly suppressors: ReadonlySet<string>; readonly report: Report },
+): void => {
+  const { suppressors, report } = args;
   const firearm = item.firearm!;
   for (const field of ['shotSound', 'shotBodySound', 'dryFireSound', 'boltOpenSound', 'boltCloseSound'] as const) {
     const sound = firearm[field];
@@ -909,7 +920,7 @@ const checkFirearmSounds = (item: ItemDef, model: ModelDef | undefined, registry
     if (!registry.sounds.has(firearm.suppressedShotSound)) {
       report('items', item.id, '.firearm.suppressedShotSound', `no sound event "${firearm.suppressedShotSound}"`);
     }
-  } else if (acceptsSuppressor(registry, model)) {
+  } else if (acceptsSuppressor(model, suppressors)) {
     report(
       'items',
       item.id,
@@ -970,48 +981,61 @@ const hasDrawnCollision = (model: ModelDef): boolean => {
   );
 };
 
+const MAX_DEFAULT_ATTACHMENT_REPORTS = 16;
+
 const checkDefaultAttachmentsFit = (
   args: {
     readonly item: ItemDef;
     readonly model: ModelDef;
-    readonly attachmentItems: ReadonlyMap<string, string>;
+    readonly modelAttachments: ReadonlyMap<string, ModelDefaultAttachmentInfo>;
   },
   registry: Registry,
   report: Report,
 ): void => {
-  const { item, model, attachmentItems } = args;
-  const attachments = model.gun?.attachments;
-  if (!attachments?.length) {
+  const { item, model, modelAttachments } = args;
+  const info = modelAttachments.get(model.id);
+  if (!info) {
     return;
   }
-  const slots: Record<string, { readonly type: string }> = Object.create(null);
-  let hasResolved = false;
-  for (const attachment of attachments) {
-    const childId = attachmentItems.get(attachment.id);
-    if (childId === undefined) {
-      report('items', item.id, '.model', `no item model registered for attachment "${attachment.id}"`);
-      continue;
-    }
-    if (!isForbiddenAttachmentSlotId(attachment.mountedAt)) {
-      slots[attachment.mountedAt] = { type: childId };
-      hasResolved = true;
-    }
+  const missingLimit = Math.min(info.missingAttachmentIds.length, MAX_DEFAULT_ATTACHMENT_REPORTS);
+  for (let index = 0; index < missingLimit; index += 1) {
+    report(
+      'items',
+      item.id,
+      '.model',
+      `no item model registered for attachment "${info.missingAttachmentIds[index]!}"`,
+    );
   }
-  if (!hasResolved) {
+  if (info.missingAttachmentIds.length > MAX_DEFAULT_ATTACHMENT_REPORTS) {
+    report(
+      'items',
+      item.id,
+      '.model',
+      `${info.missingAttachmentIds.length - MAX_DEFAULT_ATTACHMENT_REPORTS} additional default attachments have no registered item model`,
+    );
+  }
+  if (!info.hasResolved) {
     return;
   }
-  const reason = slotsReason(registry, item.id, slots);
-  if (reason) {
-    report('items', item.id, '.model', reason);
+  if (!itemHasFittedSlots(registry, item.id)) {
+    report('items', item.id, '.model', 'This item has no fitted-item slots');
+    return;
+  }
+  if (info.attachmentReason) {
+    report('items', item.id, '.model', info.attachmentReason);
   }
 };
 
 const checkItemFirearm = (
   item: ItemDef,
   registry: Registry,
-  attachmentItems: ReadonlyMap<string, string>,
-  report: Report,
+  args: {
+    readonly modelAttachments: ReadonlyMap<string, ModelDefaultAttachmentInfo>;
+    readonly suppressors: ReadonlySet<string>;
+    readonly report: Report;
+  },
 ): void => {
+  const { modelAttachments, suppressors, report } = args;
   if (item.firearm?.pump && item.firearm.dispersionRadians !== 0) {
     report('items', item.id, '.firearm.dispersionRadians', 'pump pellet spread owns its cone');
   }
@@ -1027,11 +1051,11 @@ const checkItemFirearm = (
     report('items', item.id, '.model', 'a firearm attachment or magazine needs drawn collision to guard lean');
   }
   if (item.firearm) {
-    checkFirearmSounds(item, model, registry, report);
+    checkFirearmSounds(item, model, registry, { suppressors, report });
     checkFirearmHandling(item, item.firearm, registry, report);
   }
   if (model) {
-    checkDefaultAttachmentsFit({ item, model, attachmentItems }, registry, report);
+    checkDefaultAttachmentsFit({ item, model, modelAttachments }, registry, report);
   }
 };
 
@@ -1057,21 +1081,27 @@ const addLootTableItems = (
   }
 };
 
-const addDerivedItems = (registry: Registry, item: ItemDef, items: Set<string>): void => {
+const addDerivedItems = (
+  registry: Registry,
+  item: ItemDef,
+  items: Set<string>,
+  state: { readonly attachmentItems: ReadonlyMap<string, string>; readonly seenModels: Set<string> },
+): void => {
   for (const yieldItem of item.disassembly?.yields ?? []) {
     items.add(yieldItem.item);
   }
   if (item.packaging) {
     items.add(item.packaging.holder);
   }
-  const model = item.model === undefined ? undefined : registry.models.get(item.model);
+  if (item.model === undefined || state.seenModels.has(item.model)) {
+    return;
+  }
+  state.seenModels.add(item.model);
+  const model = registry.models.get(item.model);
   for (const fitted of model?.gun?.attachments ?? []) {
-    const child = [...registry.items.values()].find((candidate) => {
-      const attachmentModel = candidate.model === undefined ? undefined : registry.models.get(candidate.model);
-      return attachmentModel?.gun?.attachment?.id === fitted.id;
-    });
-    if (child) {
-      items.add(child.id);
+    const childId = state.attachmentItems.get(fitted.id);
+    if (childId !== undefined) {
+      items.add(childId);
     }
   }
 };
@@ -1088,7 +1118,7 @@ const addFixedLootItems = (registry: Registry, items: Set<string>): void => {
   }
 };
 
-const obtainableItems = (registry: Registry): ReadonlySet<string> => {
+const obtainableItems = (registry: Registry, attachmentItems: ReadonlyMap<string, string>): ReadonlySet<string> => {
   const items = new Set<string>();
   const visitedTables = new Set<string>();
   for (const tableId of registry.loot.keys()) {
@@ -1099,8 +1129,9 @@ const obtainableItems = (registry: Registry): ReadonlySet<string> => {
       items.add(recipe.result.item);
     }
   }
+  const derivedState = { attachmentItems, seenModels: new Set<string>() };
   for (const item of registry.items.values()) {
-    addDerivedItems(registry, item, items);
+    addDerivedItems(registry, item, items, derivedState);
   }
   addFixedLootItems(registry, items);
   return items;
@@ -1572,7 +1603,7 @@ const checkStockpileStack = (item: ItemDef, registry: Registry, report: Report):
     rejectStackFields(item, report, 'per-instance liquid or explosive state cannot stack');
   }
   const hasFittedSlots =
-    item.consumableSlot !== undefined ||
+    itemHasFittedSlots(registry, item.id) ||
     item.firearm !== undefined ||
     (registry.models.get(item.model ?? '')?.gun?.attachments?.length ?? 0) > 0;
   if (hasFittedSlots) {
@@ -1666,76 +1697,179 @@ interface FittedSlotCollision {
   readonly message: string;
 }
 
-const itemFittedDependencies = (
-  registry: Registry,
-  item: ItemDef,
-  attachmentItems: ReadonlyMap<string, string>,
-): { outgoing: FittedSlotEdge[]; unresolvedFitted: boolean; collisions: FittedSlotCollision[] } => {
-  const effective: Record<string, FittedSlotEdge> = Object.create(null);
-  const collisions: FittedSlotCollision[] = [];
-  const seenAttachmentSlots = new Set<string>();
-  let unresolvedFitted = false;
-  if (item.consumableSlot?.comesWith) {
-    const child = item.consumableSlot.comesWith;
-    effective[CONSUMABLE_SLOT] = { slot: CONSUMABLE_SLOT, item: child };
-    unresolvedFitted ||= !registry.items.has(child);
+interface ModelDefaultAttachmentInfo {
+  readonly edges: readonly FittedSlotEdge[];
+  readonly collisions: readonly FittedSlotCollision[];
+  readonly missingAttachmentIds: readonly string[];
+  readonly unresolved: boolean;
+  readonly hasConsumableSlot: boolean;
+  readonly hasResolved: boolean;
+  readonly attachmentReason: string | undefined;
+}
+
+const attachmentSlotCollision = (
+  attachment: { readonly id: string; readonly mountedAt: string },
+  seenAttachmentSlots: ReadonlySet<string>,
+): FittedSlotCollision | undefined => {
+  if (RESERVED_ITEM_SLOTS.has(attachment.mountedAt)) {
+    return {
+      path: '.model',
+      message: `default attachment "${attachment.id}" collides with reserved "${attachment.mountedAt}" slot`,
+    };
   }
-  const model = item.model === undefined ? undefined : registry.models.get(item.model);
-  for (const attachment of model?.gun?.attachments ?? []) {
-    if (RESERVED_ITEM_SLOTS.has(attachment.mountedAt)) {
-      collisions.push({
-        path: '.model',
-        message: `default attachment "${attachment.id}" collides with reserved "${attachment.mountedAt}" slot`,
-      });
-    } else if (isUnsafeItemSlotKey(attachment.mountedAt)) {
-      collisions.push({
-        path: '.model',
-        message: `default attachment "${attachment.id}" uses invalid slot key "${attachment.mountedAt}"`,
-      });
-    } else if (seenAttachmentSlots.has(attachment.mountedAt)) {
-      collisions.push({
-        path: '.model',
-        message: `default attachment "${attachment.id}" duplicates slot "${attachment.mountedAt}"`,
-      });
-    }
-    seenAttachmentSlots.add(attachment.mountedAt);
-    const attachmentItem = attachmentItems.get(attachment.id);
-    if (attachmentItem === undefined) {
-      unresolvedFitted = true;
-    } else {
-      effective[attachment.mountedAt] = { slot: attachment.mountedAt, item: attachmentItem };
-    }
+  if (isUnsafeItemSlotKey(attachment.mountedAt)) {
+    return {
+      path: '.model',
+      message: `default attachment "${attachment.id}" uses invalid slot key "${attachment.mountedAt}"`,
+    };
   }
-  return { outgoing: Object.values(effective), unresolvedFitted, collisions };
+  if (seenAttachmentSlots.has(attachment.mountedAt)) {
+    return {
+      path: '.model',
+      message: `default attachment "${attachment.id}" duplicates slot "${attachment.mountedAt}"`,
+    };
+  }
+  return undefined;
 };
 
-/** Builds the default-fitted dependency graph and records unresolved references and slot-key collisions. */
-const buildDefaultFittedGraph = (
+const analyzeModelDefaultAttachments = (
   registry: Registry,
+  model: ModelDef,
   attachmentItems: ReadonlyMap<string, string>,
-): {
-  edges: Map<string, FittedSlotEdge[]>;
-  unresolvedFitted: Set<string>;
-  collisions: Map<string, FittedSlotCollision[]>;
-} => {
-  const edges = new Map<string, FittedSlotEdge[]>();
-  const unresolvedFitted = new Set<string>();
-  const collisions = new Map<string, FittedSlotCollision[]>();
-  for (const item of registry.items.values()) {
-    const {
-      outgoing,
-      unresolvedFitted: unresolved,
-      collisions: itemCollisions,
-    } = itemFittedDependencies(registry, item, attachmentItems);
-    edges.set(item.id, outgoing);
-    if (unresolved) {
-      unresolvedFitted.add(item.id);
+): ModelDefaultAttachmentInfo | undefined => {
+  const attachments = model.gun?.attachments;
+  if (!attachments?.length) {
+    return undefined;
+  }
+  const effective: Record<string, FittedSlotEdge> = Object.create(null);
+  const validSlots: Record<string, { readonly type: string }> = Object.create(null);
+  const collisions: FittedSlotCollision[] = [];
+  const missingAttachmentIds: string[] = [];
+  const seenMissing = new Set<string>();
+  const seenAttachmentSlots = new Set<string>();
+  let unresolved = false;
+  let hasResolved = false;
+  for (const attachment of attachments) {
+    const collision = attachmentSlotCollision(attachment, seenAttachmentSlots);
+    if (collision) {
+      collisions.push(collision);
     }
-    if (itemCollisions.length > 0) {
-      collisions.set(item.id, itemCollisions);
+    seenAttachmentSlots.add(attachment.mountedAt);
+    const childId = attachmentItems.get(attachment.id);
+    if (childId === undefined) {
+      unresolved = true;
+      if (!seenMissing.has(attachment.id)) {
+        seenMissing.add(attachment.id);
+        missingAttachmentIds.push(attachment.id);
+      }
+      continue;
+    }
+    effective[attachment.mountedAt] = { slot: attachment.mountedAt, item: childId };
+    if (!isForbiddenAttachmentSlotId(attachment.mountedAt)) {
+      validSlots[attachment.mountedAt] = { type: childId };
+      hasResolved = true;
     }
   }
-  return { edges, unresolvedFitted, collisions };
+  return {
+    edges: Object.values(effective),
+    collisions,
+    missingAttachmentIds,
+    unresolved,
+    hasConsumableSlot: Object.hasOwn(effective, CONSUMABLE_SLOT),
+    hasResolved,
+    attachmentReason: hasResolved ? attachmentSlotsReason(registry, model, validSlots) : undefined,
+  };
+};
+
+/** Computes per-model default attachment edges, collisions, and validation once per model across all items. */
+const buildModelDefaultAttachments = (
+  registry: Registry,
+  attachmentItems: ReadonlyMap<string, string>,
+): Map<string, ModelDefaultAttachmentInfo> => {
+  const infoByModel = new Map<string, ModelDefaultAttachmentInfo>();
+  for (const model of registry.models.values()) {
+    const info = analyzeModelDefaultAttachments(registry, model, attachmentItems);
+    if (info) {
+      infoByModel.set(model.id, info);
+    }
+  }
+  return infoByModel;
+};
+
+interface FittedGraphEdge {
+  readonly slot: string;
+  readonly target: string;
+}
+
+const itemGraphNode = (id: string): string => `i:${id}`;
+const modelGraphNode = (id: string): string => `m:${id}`;
+const isModelGraphNode = (node: string): boolean => node.startsWith('m:');
+const graphNodeRawId = (node: string): string => node.slice(2);
+
+const appendItemFittedNode = (
+  registry: Registry,
+  item: ItemDef,
+  modelAttachments: ReadonlyMap<string, ModelDefaultAttachmentInfo>,
+  graph: {
+    readonly nodes: string[];
+    readonly edges: Map<string, FittedGraphEdge[]>;
+    readonly unresolvedFitted: Set<string>;
+  },
+): void => {
+  const node = itemGraphNode(item.id);
+  graph.nodes.push(node);
+  const outgoing: FittedGraphEdge[] = [];
+  const modelInfo = item.model === undefined ? undefined : modelAttachments.get(item.model);
+  if (item.consumableSlot?.comesWith && !modelInfo?.hasConsumableSlot) {
+    const child = item.consumableSlot.comesWith;
+    outgoing.push({ slot: CONSUMABLE_SLOT, target: itemGraphNode(child) });
+    if (!registry.items.has(child)) {
+      graph.unresolvedFitted.add(item.id);
+    }
+  }
+  if (modelInfo) {
+    if (modelInfo.unresolved) {
+      graph.unresolvedFitted.add(item.id);
+    }
+    if (modelInfo.edges.length > 0) {
+      outgoing.push({ slot: '.model', target: modelGraphNode(item.model!) });
+    }
+  }
+  graph.edges.set(node, outgoing);
+};
+
+/**
+ * Builds the default-fitted dependency graph using one shared virtual node per model with default attachments,
+ * keeping total graph size O(|items| + |models| + sum |model.attachments|) even when many items share one model.
+ */
+const buildDefaultFittedGraph = (
+  registry: Registry,
+  modelAttachments: ReadonlyMap<string, ModelDefaultAttachmentInfo>,
+): {
+  nodes: string[];
+  edges: Map<string, FittedGraphEdge[]>;
+  unresolvedFitted: Set<string>;
+} => {
+  const graph = {
+    nodes: [] as string[],
+    edges: new Map<string, FittedGraphEdge[]>(),
+    unresolvedFitted: new Set<string>(),
+  };
+  for (const [modelId, info] of modelAttachments) {
+    if (info.edges.length === 0) {
+      continue;
+    }
+    const node = modelGraphNode(modelId);
+    graph.nodes.push(node);
+    graph.edges.set(
+      node,
+      info.edges.map(({ slot, item }) => ({ slot, target: itemGraphNode(item) })),
+    );
+  }
+  for (const item of registry.items.values()) {
+    appendItemFittedNode(registry, item, modelAttachments, graph);
+  }
+  return graph;
 };
 
 interface FittedTarjanFrame {
@@ -1746,8 +1880,7 @@ interface FittedTarjanFrame {
 }
 
 interface FittedTarjanState {
-  readonly registry: Registry;
-  readonly edges: ReadonlyMap<string, readonly FittedSlotEdge[]>;
+  readonly edges: ReadonlyMap<string, readonly FittedGraphEdge[]>;
   readonly index: Map<string, number>;
   readonly lowlink: Map<string, number>;
   readonly stack: string[];
@@ -1776,9 +1909,7 @@ const pushFittedTarjanFrame = (state: FittedTarjanState, callStack: FittedTarjan
   state.lowlink.set(id, selfIndex);
   state.stack.push(id);
   state.onStack.add(id);
-  const children = (state.edges.get(id) ?? [])
-    .map(({ item }) => item)
-    .filter((child) => state.registry.items.has(child));
+  const children = (state.edges.get(id) ?? []).map(({ target }) => target).filter((target) => state.edges.has(target));
   callStack.push({ id, selfIndex, children, next: 0 });
 };
 
@@ -1805,9 +1936,11 @@ const stepFittedTarjan = (state: FittedTarjanState, callStack: FittedTarjanFrame
 };
 
 /** Iterative Tarjan SCC over the default-fitted slot graph; emits SCCs in reverse topological order (sinks first). */
-const defaultFittedSccs = (registry: Registry, edges: ReadonlyMap<string, readonly FittedSlotEdge[]>): string[][] => {
+const defaultFittedSccs = (
+  nodes: readonly string[],
+  edges: ReadonlyMap<string, readonly FittedGraphEdge[]>,
+): string[][] => {
   const state: FittedTarjanState = {
-    registry,
     edges,
     index: new Map(),
     lowlink: new Map(),
@@ -1816,7 +1949,7 @@ const defaultFittedSccs = (registry: Registry, edges: ReadonlyMap<string, readon
     sccs: [],
     nextIndex: 0,
   };
-  for (const id of registry.items.keys()) {
+  for (const id of nodes) {
     if (state.index.has(id)) {
       continue;
     }
@@ -1829,32 +1962,40 @@ const defaultFittedSccs = (registry: Registry, edges: ReadonlyMap<string, readon
   return state.sccs;
 };
 
-/** Formats a bounded loop preview from `start` within its cyclic SCC in O(MAX_FITTED_LOOP_PREVIEW) steps. */
+/** Formats a bounded loop preview from `startItemId` within its cyclic SCC, omitting virtual model nodes. */
 const fittedLoopPreview = (
-  start: string,
+  startItemId: string,
   sccIndex: number,
   sccOf: ReadonlyMap<string, number>,
-  edges: ReadonlyMap<string, readonly FittedSlotEdge[]>,
+  edges: ReadonlyMap<string, readonly FittedGraphEdge[]>,
 ): { path: string; loop: string[] } => {
-  const firstEdge = (edges.get(start) ?? []).find(({ item }) => sccOf.get(item) === sccIndex)!;
+  const startNode = itemGraphNode(startItemId);
+  const firstEdge = (edges.get(startNode) ?? []).find(({ target }) => sccOf.get(target) === sccIndex)!;
   const path = firstEdge.slot === CONSUMABLE_SLOT ? '.consumableSlot.comesWith' : '.model';
-  const loop = [start, firstEdge.item];
-  let current = firstEdge.item;
-  const visited = new Set<string>([start, current]);
-  while (current !== start && loop.length <= MAX_FITTED_LOOP_PREVIEW) {
-    const nextEdge = (edges.get(current) ?? []).find(({ item }) => sccOf.get(item) === sccIndex);
-    if (!nextEdge) {
-      break;
-    }
-    current = nextEdge.item;
-    loop.push(current);
-    if (visited.has(current)) {
+  const loop = [startItemId];
+  let current = firstEdge.target;
+  const visited = new Set<string>([startNode]);
+  let steps = 0;
+  const maxSteps = MAX_FITTED_LOOP_PREVIEW * 2 + 2;
+  while (steps < maxSteps) {
+    steps += 1;
+    if (!isModelGraphNode(current)) {
+      loop.push(graphNodeRawId(current));
+      if (current === startNode || visited.has(current) || loop.length > MAX_FITTED_LOOP_PREVIEW) {
+        break;
+      }
+    } else if (visited.has(current)) {
       break;
     }
     visited.add(current);
+    const nextEdge = (edges.get(current) ?? []).find(({ target }) => sccOf.get(target) === sccIndex);
+    if (!nextEdge) {
+      break;
+    }
+    current = nextEdge.target;
   }
-  if (current !== start) {
-    loop.push('…', start);
+  if (current !== startNode) {
+    loop.push('…', startItemId);
   }
   return { path, loop };
 };
@@ -1887,7 +2028,7 @@ const safeDefaultSlotsGrams = (
   edges: readonly FittedSlotEdge[],
   fittedMass: ReadonlyMap<string, FittedItemMass>,
 ): number | undefined => {
-  // `edges` already reflects `Object.values` effective slot order from `itemFittedDependencies`.
+  // `edges` already reflects `Object.values` effective slot order.
   let total = 0;
   for (const { item: childId } of edges) {
     const child = fittedMass.get(childId);
@@ -1899,20 +2040,67 @@ const safeDefaultSlotsGrams = (
   return total;
 };
 
+const combinedSlotMassGrams = (
+  comesWith: string,
+  modelId: string,
+  modelInfo: ModelDefaultAttachmentInfo,
+  state: {
+    readonly fittedMass: ReadonlyMap<string, FittedItemMass>;
+    readonly combinedCache: Map<string, number | undefined>;
+  },
+): number | undefined => {
+  const key = `${modelId}\0${comesWith}`;
+  if (state.combinedCache.has(key)) {
+    return state.combinedCache.get(key);
+  }
+  // Reproduce `Object.values` enumeration order when an item has both `consumableSlot.comesWith` and model defaults.
+  const slots: Record<string, FittedSlotEdge> = Object.create(null);
+  slots[CONSUMABLE_SLOT] = { slot: CONSUMABLE_SLOT, item: comesWith };
+  for (const edge of modelInfo.edges) {
+    slots[edge.slot] = edge;
+  }
+  const total = safeDefaultSlotsGrams(Object.values(slots), state.fittedMass);
+  state.combinedCache.set(key, total);
+  return total;
+};
+
+const resolveItemSlotsGrams = (
+  item: ItemDef,
+  modelAttachments: ReadonlyMap<string, ModelDefaultAttachmentInfo>,
+  state: {
+    readonly fittedMass: ReadonlyMap<string, FittedItemMass>;
+    readonly modelSlotsMass: ReadonlyMap<string, number>;
+    readonly combinedCache: Map<string, number | undefined>;
+  },
+): number | undefined => {
+  const modelInfo = item.model === undefined ? undefined : modelAttachments.get(item.model);
+  const comesWith = item.consumableSlot?.comesWith;
+  if (!comesWith || modelInfo?.hasConsumableSlot) {
+    if (!modelInfo || modelInfo.edges.length === 0) {
+      return 0;
+    }
+    return state.modelSlotsMass.get(item.model!);
+  }
+  if (!modelInfo || modelInfo.edges.length === 0) {
+    return state.fittedMass.get(comesWith)?.singleUnitGrams;
+  }
+  return combinedSlotMassGrams(comesWith, item.model!, modelInfo, state);
+};
+
 const computeFittedItemMass = (
   registry: Registry,
-  id: string,
-  edges: readonly FittedSlotEdge[],
-  fittedMass: ReadonlyMap<string, FittedItemMass>,
+  item: ItemDef,
+  modelAttachments: ReadonlyMap<string, ModelDefaultAttachmentInfo>,
+  state: {
+    readonly fittedMass: ReadonlyMap<string, FittedItemMass>;
+    readonly modelSlotsMass: ReadonlyMap<string, number>;
+    readonly combinedCache: Map<string, number | undefined>;
+  },
 ): FittedItemMass | undefined => {
-  const item = registry.items.get(id);
-  if (!item) {
-    return undefined;
-  }
-  const own = safeItemTypeWeightGrams(registry, id);
+  const own = safeItemTypeWeightGrams(registry, item.id);
   const serving = item.serving ? safeItemTypeWeightGrams(registry, item.serving.food) : 0;
   const liquid = safeInitialLiquidGrams(registry, item);
-  const slots = safeDefaultSlotsGrams(edges, fittedMass);
+  const slots = resolveItemSlotsGrams(item, modelAttachments, state);
   if (own === undefined || serving === undefined || liquid === undefined || slots === undefined) {
     return undefined;
   }
@@ -1925,10 +2113,14 @@ const computeFittedItemMass = (
   };
 };
 
-const countFittedTreeNodes = (edges: readonly FittedSlotEdge[], treeNodes: ReadonlyMap<string, number>): number => {
-  let total = 1;
-  for (const { item: childId } of edges) {
-    total = Math.min(MAX_DEFAULT_FITTED_NODES + 1, total + (treeNodes.get(childId) ?? 1));
+const countFittedTreeNodes = (
+  baseCount: number,
+  edges: readonly FittedGraphEdge[],
+  treeNodes: ReadonlyMap<string, number>,
+): number => {
+  let total = baseCount;
+  for (const { target } of edges) {
+    total = Math.min(MAX_DEFAULT_FITTED_NODES + 1, total + (treeNodes.get(target) ?? 1));
     if (total > MAX_DEFAULT_FITTED_NODES) {
       return total;
     }
@@ -1936,44 +2128,108 @@ const countFittedTreeNodes = (edges: readonly FittedSlotEdge[], treeNodes: Reado
   return total;
 };
 
+const analyzeAcyclicFittedNode = (
+  registry: Registry,
+  node: string,
+  nodeEdges: readonly FittedGraphEdge[],
+  state: {
+    readonly unresolvedFitted: ReadonlySet<string>;
+    readonly modelAttachments: ReadonlyMap<string, ModelDefaultAttachmentInfo>;
+    readonly fittedMass: Map<string, FittedItemMass>;
+    readonly modelSlotsMass: Map<string, number>;
+    readonly combinedCache: Map<string, number | undefined>;
+    readonly treeNodes: Map<string, number>;
+  },
+): void => {
+  if (isModelGraphNode(node)) {
+    const modelId = graphNodeRawId(node);
+    const info = state.modelAttachments.get(modelId)!;
+    state.treeNodes.set(node, countFittedTreeNodes(0, nodeEdges, state.treeNodes));
+    if (!info.unresolved) {
+      const slotsGrams = safeDefaultSlotsGrams(info.edges, state.fittedMass);
+      if (slotsGrams !== undefined) {
+        state.modelSlotsMass.set(modelId, slotsGrams);
+      }
+    }
+    return;
+  }
+  const itemId = graphNodeRawId(node);
+  state.treeNodes.set(node, countFittedTreeNodes(1, nodeEdges, state.treeNodes));
+  if (state.unresolvedFitted.has(itemId)) {
+    return;
+  }
+  const item = registry.items.get(itemId);
+  if (!item) {
+    return;
+  }
+  // SCCs are in reverse topological order (sinks first), so fitted children and models are already resolved.
+  const mass = computeFittedItemMass(registry, item, state.modelAttachments, state);
+  if (mass !== undefined) {
+    state.fittedMass.set(itemId, mass);
+  }
+};
+
 const analyzeFittedSccs = (
   registry: Registry,
   sccs: readonly (readonly string[])[],
-  edges: ReadonlyMap<string, readonly FittedSlotEdge[]>,
-  unresolvedFitted: ReadonlySet<string>,
+  args: {
+    readonly edges: ReadonlyMap<string, readonly FittedGraphEdge[]>;
+    readonly unresolvedFitted: ReadonlySet<string>;
+    readonly modelAttachments: ReadonlyMap<string, ModelDefaultAttachmentInfo>;
+  },
 ): {
   sccOf: Map<string, number>;
   cyclicSccs: Set<number>;
   fittedMass: Map<string, FittedItemMass>;
   treeNodes: Map<string, number>;
 } => {
+  const { edges, unresolvedFitted, modelAttachments } = args;
   const sccOf = new Map<string, number>();
   const cyclicSccs = new Set<number>();
   const fittedMass = new Map<string, FittedItemMass>();
   const treeNodes = new Map<string, number>();
+  const state = {
+    unresolvedFitted,
+    modelAttachments,
+    fittedMass,
+    modelSlotsMass: new Map<string, number>(),
+    combinedCache: new Map<string, number | undefined>(),
+    treeNodes,
+  };
   for (let i = 0; i < sccs.length; i += 1) {
     const scc = sccs[i]!;
-    for (const id of scc) {
-      sccOf.set(id, i);
+    for (const node of scc) {
+      sccOf.set(node, i);
     }
-    const isCyclic = scc.length > 1 || (edges.get(scc[0]!) ?? []).some(({ item }) => item === scc[0]!);
-    if (isCyclic) {
+    const only = scc[0]!;
+    const nodeEdges = edges.get(only) ?? [];
+    if (scc.length > 1 || nodeEdges.some(({ target }) => target === only)) {
       cyclicSccs.add(i);
       continue;
     }
-    const id = scc[0]!;
-    const itemEdges = edges.get(id) ?? [];
-    treeNodes.set(id, countFittedTreeNodes(itemEdges, treeNodes));
-    if (unresolvedFitted.has(id)) {
-      continue;
-    }
-    // SCCs are in reverse topological order (sinks first), so fitted children are already resolved.
-    const mass = computeFittedItemMass(registry, id, itemEdges, fittedMass);
-    if (mass !== undefined) {
-      fittedMass.set(id, mass);
-    }
+    analyzeAcyclicFittedNode(registry, only, nodeEdges, state);
   }
   return { sccOf, cyclicSccs, fittedMass, treeNodes };
+};
+
+const reportModelCollisionsForItem = (
+  itemId: string,
+  collisions: readonly FittedSlotCollision[],
+  report: Report,
+): void => {
+  const limit = Math.min(collisions.length, MAX_DEFAULT_ATTACHMENT_REPORTS);
+  for (let index = 0; index < limit; index += 1) {
+    const collision = collisions[index]!;
+    report('items', itemId, collision.path, collision.message);
+  }
+  if (collisions.length > MAX_DEFAULT_ATTACHMENT_REPORTS) {
+    report(
+      'items',
+      itemId,
+      '.model',
+      `${collisions.length - MAX_DEFAULT_ATTACHMENT_REPORTS} additional default attachment slot collisions`,
+    );
+  }
 };
 
 /**
@@ -1983,21 +2239,27 @@ const analyzeFittedSccs = (
 const checkDefaultFittedLoops = (
   registry: Registry,
   items: readonly ItemDef[],
-  attachmentItems: ReadonlyMap<string, string>,
+  modelAttachments: ReadonlyMap<string, ModelDefaultAttachmentInfo>,
   report: Report,
 ): Map<string, FittedItemMass> => {
-  const { edges, unresolvedFitted, collisions } = buildDefaultFittedGraph(registry, attachmentItems);
-  const sccs = defaultFittedSccs(registry, edges);
-  const { sccOf, cyclicSccs, fittedMass, treeNodes } = analyzeFittedSccs(registry, sccs, edges, unresolvedFitted);
+  const { nodes, edges, unresolvedFitted } = buildDefaultFittedGraph(registry, modelAttachments);
+  const sccs = defaultFittedSccs(nodes, edges);
+  const { sccOf, cyclicSccs, fittedMass, treeNodes } = analyzeFittedSccs(registry, sccs, {
+    edges,
+    unresolvedFitted,
+    modelAttachments,
+  });
   for (const item of items) {
-    for (const collision of collisions.get(item.id) ?? []) {
-      report('items', item.id, collision.path, collision.message);
+    const modelInfo = item.model === undefined ? undefined : modelAttachments.get(item.model);
+    if (modelInfo && modelInfo.collisions.length > 0) {
+      reportModelCollisionsForItem(item.id, modelInfo.collisions, report);
     }
-    const sccIndex = sccOf.get(item.id);
+    const node = itemGraphNode(item.id);
+    const sccIndex = sccOf.get(node);
     if (sccIndex !== undefined && cyclicSccs.has(sccIndex)) {
       const fittedLoop = fittedLoopPreview(item.id, sccIndex, sccOf, edges);
       report('items', item.id, fittedLoop.path, `default fitted slots loop: ${fittedLoop.loop.join(' → ')}`);
-    } else if ((treeNodes.get(item.id) ?? 0) > MAX_DEFAULT_FITTED_NODES) {
+    } else if ((treeNodes.get(node) ?? 0) > MAX_DEFAULT_FITTED_NODES) {
       const path = item.consumableSlot?.comesWith ? '.consumableSlot.comesWith' : '.model';
       report('items', item.id, path, `default fitted slot expansion exceeds ${MAX_DEFAULT_FITTED_NODES} items`);
     }
@@ -2010,8 +2272,10 @@ const checkItems = (registry: Registry, report: Report) => {
   checkInventoryNameCollisions(items, report);
   checkDebugStartKits(items, report);
   const attachmentItems = attachmentItemsById(registry);
-  const fittedMass = checkDefaultFittedLoops(registry, items, attachmentItems, report);
-  const obtainable = obtainableItems(registry);
+  const modelAttachments = buildModelDefaultAttachments(registry, attachmentItems);
+  const suppressors = suppressorAttachmentIds(registry);
+  const fittedMass = checkDefaultFittedLoops(registry, items, modelAttachments, report);
+  const obtainable = obtainableItems(registry, attachmentItems);
   const qualities = new Set(items.flatMap((item) => Object.keys(item.tool?.qualities ?? {})));
   const hasIgniter = items.some((item) => item.igniter !== undefined);
   const cellMetres = claimed(registry.inventory, 'player')?.cellMetres;
@@ -2035,7 +2299,7 @@ const checkItems = (registry: Registry, report: Report) => {
     checkItemLightModel(item, registry, report);
     checkItemFaceMount(item, registry, report);
     checkItemHeldDisplay(item, registry, report);
-    checkItemFirearm(item, registry, attachmentItems, report);
+    checkItemFirearm(item, registry, { modelAttachments, suppressors, report });
     checkMeleeModel(item, registry, report);
     checkMeleeSounds(item, registry, report);
     checkItemOptic(item, registry, obtainable, report);
@@ -3396,12 +3660,20 @@ const MAX_RAW_MATERIAL_ENTRIES = 262_144;
 
 type MaterialOrigin = Pick<MaterialOperation, 'section' | 'id' | 'path'>;
 
+interface SourceTransformUsage {
+  entries: number;
+  ops: number;
+  readonly origin: MaterialOrigin;
+}
+
 interface WorldTransformContext {
   readonly seenWorld: Set<string>;
   readonly toolLevels: ReadonlyMap<string, number>;
   readonly rubbleIds: ReadonlySet<string>;
   readonly bookkeepingStocks: Set<string>;
   readonly housingSummaryCache: Map<string, SeededHousingPartSummary>;
+  readonly contentOrigins: Registry['contentOrigins'];
+  readonly sourceUsage: Map<string, SourceTransformUsage>;
   readonly operations: MaterialOperation[];
   entriesUsed: number;
   limitOrigin?: MaterialOrigin;
@@ -3413,6 +3685,31 @@ const operationEntryCount = (op: MaterialOperation): number => {
     count += group.length;
   }
   return count;
+};
+
+const materialOwnerOf = (context: WorldTransformContext, origin: MaterialOrigin): string | undefined =>
+  context.contentOrigins.get(`${origin.section}:${origin.id}`)?.source;
+
+const heaviestMaterialLimitOrigin = (
+  context: WorldTransformContext,
+  pendingEntries: number,
+  origin: MaterialOrigin,
+): MaterialOrigin => {
+  const pendingSource = materialOwnerOf(context, origin);
+  let bestOrigin: MaterialOrigin = { section: origin.section, id: origin.id, path: origin.path };
+  let bestEntries = pendingEntries + (pendingSource ? (context.sourceUsage.get(pendingSource)?.entries ?? 0) : 0);
+  let bestOps = 1 + (pendingSource ? (context.sourceUsage.get(pendingSource)?.ops ?? 0) : 0);
+  for (const [source, usage] of context.sourceUsage) {
+    if (source === pendingSource) {
+      continue;
+    }
+    if (usage.entries > bestEntries || (usage.entries === bestEntries && usage.ops > bestOps)) {
+      bestEntries = usage.entries;
+      bestOps = usage.ops;
+      bestOrigin = usage.origin;
+    }
+  }
+  return bestOrigin;
 };
 
 const checkRawMaterialBudget = (
@@ -3427,7 +3724,7 @@ const checkRawMaterialBudget = (
     context.operations.length >= MAX_RAW_MATERIAL_OPERATIONS ||
     context.entriesUsed + additionalEntries > MAX_RAW_MATERIAL_ENTRIES
   ) {
-    context.limitOrigin = { section: origin.section, id: origin.id, path: origin.path };
+    context.limitOrigin = heaviestMaterialLimitOrigin(context, additionalEntries, origin);
     return false;
   }
   return true;
@@ -3438,8 +3735,22 @@ const pushMaterialOperation = (context: WorldTransformContext, op: MaterialOpera
   if (!checkRawMaterialBudget(context, entries, op)) {
     return false;
   }
-  context.operations.push(op);
+  const owner = materialOwnerOf(context, op);
+  context.operations.push(owner === undefined ? op : { ...op, owner });
   context.entriesUsed += entries;
+  if (owner !== undefined) {
+    const existing = context.sourceUsage.get(owner);
+    if (existing) {
+      existing.entries += entries;
+      existing.ops += 1;
+    } else {
+      context.sourceUsage.set(owner, {
+        entries,
+        ops: 1,
+        origin: { section: op.section, id: op.id, path: op.path },
+      });
+    }
+  }
   return true;
 };
 
@@ -3843,6 +4154,8 @@ const materialTransformations = (
     rubbleIds: rubbleBlockIds(registry),
     bookkeepingStocks: new Set<string>(),
     housingSummaryCache: new Map(),
+    contentOrigins: registry.contentOrigins,
+    sourceUsage: new Map(),
     operations: [],
     entriesUsed: 0,
   };

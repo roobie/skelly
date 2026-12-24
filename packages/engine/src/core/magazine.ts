@@ -5,14 +5,15 @@ import { CONSUMABLE_SLOT, consumableFits } from './consumable.ts';
 import type { ItemDef, ModelDef, Registry } from './content.ts';
 import {
   attachmentIdFor,
+  attachmentSlotById,
   compatibilityPairCertifies,
   firearmSlotIds,
   footprintFitsRail,
+  isDefaultAttachment,
   isExportedSingleFit,
   isLongGun,
   LIGHT_MOUNT_SLOT,
   railFootprint,
-  railFootprintsOverlap,
   SLING_SLOT,
 } from './firearmFitting.ts';
 import type { Item } from './items.ts';
@@ -86,15 +87,12 @@ const fittedAttachmentFor = (
   slotId: string,
   child: { readonly type: string },
 ): FittedAttachment | string => {
-  const slot = model?.gun?.attachmentSlots?.find(({ id }) => id === slotId);
+  const slot = attachmentSlotById(model, slotId);
   const attachmentId = attachmentIdFor(registry, child as Item);
   const attachmentModelId = registry.items.get(child.type)?.model;
   const attachment =
     attachmentModelId === undefined ? undefined : registry.models.get(attachmentModelId)?.gun?.attachment;
-  const isDefault =
-    model?.gun?.attachments?.some(
-      (defaultAttachment) => defaultAttachment.mountedAt === slotId && defaultAttachment.id === attachmentId,
-    ) ?? false;
+  const isDefault = isDefaultAttachment(model, slotId, attachmentId);
   if (!(slot && attachment && attachmentId) || attachment.mount !== slot.mount) {
     return `Uncertified attachment in slot "${slotId}"`;
   }
@@ -109,32 +107,65 @@ const fittedAttachmentFor = (
   return { slotId, attachmentId, isDefault, ...(rail ? { rail } : {}) };
 };
 
-const fittedPairReason = (
-  model: ModelDef | undefined,
-  current: FittedAttachment,
-  other: FittedAttachment,
-): string | undefined => {
-  if (current.rail && other.rail && railFootprintsOverlap(current.rail, other.rail)) {
-    return `Attachment footprints overlap on rail at slots "${current.slotId}" and "${other.slotId}"`;
+const railOverlapReason = (fitted: readonly FittedAttachment[]): string | undefined => {
+  const byRail = new Map<string, (FittedAttachment & { readonly rail: NonNullable<FittedAttachment['rail']> })[]>();
+  for (const entry of fitted) {
+    if (!entry.rail) {
+      continue;
+    }
+    const list = byRail.get(entry.rail.railId);
+    if (list) {
+      list.push(entry as FittedAttachment & { readonly rail: NonNullable<FittedAttachment['rail']> });
+    } else {
+      byRail.set(entry.rail.railId, [
+        entry as FittedAttachment & { readonly rail: NonNullable<FittedAttachment['rail']> },
+      ]);
+    }
   }
-  const bothDefaults = current.isDefault && other.isDefault;
-  const pairCertified = compatibilityPairCertifies(
-    model,
-    [current.slotId, current.attachmentId],
-    [other.slotId, other.attachmentId],
-  );
-  if (!(bothDefaults || pairCertified)) {
-    return `The gun authoring tool does not certify the combined attachment fit at slots "${current.slotId}" and "${other.slotId}"`;
+  for (const entries of byRail.values()) {
+    if (entries.length < 2) {
+      continue;
+    }
+    entries.sort((a, b) => a.rail.min - b.rail.min || a.rail.max - b.rail.max);
+    for (let index = 1; index < entries.length; index += 1) {
+      const prev = entries[index - 1]!;
+      const curr = entries[index]!;
+      if (prev.rail.max >= curr.rail.min) {
+        return `Attachment footprints overlap on rail at slots "${prev.slotId}" and "${curr.slotId}"`;
+      }
+    }
   }
   return undefined;
 };
 
-const attachmentSlotsReason = (
+const pairCertificationReason = (
+  model: ModelDef | undefined,
+  fitted: readonly FittedAttachment[],
+): string | undefined => {
+  for (let index = 0; index < fitted.length; index += 1) {
+    const current = fitted[index]!;
+    for (let next = index + 1; next < fitted.length; next += 1) {
+      const other = fitted[next]!;
+      if (current.isDefault && other.isDefault) {
+        continue;
+      }
+      if (
+        !compatibilityPairCertifies(model, [current.slotId, current.attachmentId], [other.slotId, other.attachmentId])
+      ) {
+        return `The gun authoring tool does not certify the combined attachment fit at slots "${current.slotId}" and "${other.slotId}"`;
+      }
+    }
+  }
+  return undefined;
+};
+
+export const attachmentSlotsReason = (
   registry: Registry,
   model: ModelDef | undefined,
   slots: Readonly<Record<string, { readonly type: string } | undefined>>,
 ): string | undefined => {
   const fitted: FittedAttachment[] = [];
+  let hasNonDefault = false;
   for (const [slotId, child] of Object.entries(slots)) {
     if (!child || RESERVED_ITEM_SLOTS.has(slotId)) {
       continue;
@@ -143,18 +174,10 @@ const attachmentSlotsReason = (
     if (typeof result === 'string') {
       return result;
     }
+    hasNonDefault ||= !result.isDefault;
     fitted.push(result);
   }
-  for (let index = 0; index < fitted.length; index += 1) {
-    const current = fitted[index]!;
-    for (const other of fitted.slice(index + 1)) {
-      const reason = fittedPairReason(model, current, other);
-      if (reason) {
-        return reason;
-      }
-    }
-  }
-  return undefined;
+  return railOverlapReason(fitted) ?? (hasNonDefault ? pairCertificationReason(model, fitted) : undefined);
 };
 
 const consumableSlotReason = (
@@ -207,6 +230,18 @@ const lightMountSlotReason = (
     : "I can't fit this light mount to this gun";
 };
 
+/** Whether instances of `type` carry a `slots` dictionary (`slotsReason` and `ItemFactory` share this rule). */
+export const itemHasFittedSlots = (registry: Registry, type: string): boolean => {
+  const definition = registry.items.get(type);
+  const model = definition?.model === undefined ? undefined : registry.models.get(definition.model);
+  return (
+    magazineWellCalibre(registry, type) !== undefined ||
+    definition?.consumableSlot !== undefined ||
+    (model?.gun?.attachmentSlots?.length ?? 0) > 0 ||
+    isLongGun(definition)
+  );
+};
+
 /** Why `slots` can't be fitted to this item, or undefined when they can. */
 export const slotsReason = (
   registry: Registry,
@@ -216,12 +251,7 @@ export const slotsReason = (
   const definition = registry.items.get(type);
   const model = definition?.model === undefined ? undefined : registry.models.get(definition.model);
   const magazineCalibre = magazineWellCalibre(registry, type);
-  const hasSlots =
-    magazineCalibre !== undefined ||
-    definition?.consumableSlot !== undefined ||
-    (model?.gun?.attachmentSlots?.length ?? 0) > 0 ||
-    isLongGun(definition);
-  if (!hasSlots) {
+  if (!itemHasFittedSlots(registry, type)) {
     return slots === undefined ? undefined : 'This item has no fitted-item slots';
   }
   if (slots === undefined) {

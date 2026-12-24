@@ -376,6 +376,42 @@ describe('exact material cycle solver', () => {
     }
   });
 
+  it('attributes cumulative cross-component limit exhaustion to the heaviest aggregate owner regardless of order', () => {
+    // Owner A has one slightly larger operation; owner B has more total linear ops split across components.
+    const ownedA: MaterialOperation = {
+      ...op('owner_a_single', { stockA: 1 }, [Array.from({ length: 10 }, () => ({ item: 'stockA', count: 1 }))]),
+      owner: 'source-a.json',
+    };
+    const ownedB: MaterialOperation[] = [
+      {
+        ...op('owner_b_1', { stockB1: 1 }, [Array.from({ length: 9 }, () => ({ item: 'stockB1', count: 1 }))]),
+        owner: 'source-b.json',
+      },
+      {
+        ...op('owner_b_2', { stockB1: 1 }, [Array.from({ length: 9 }, () => ({ item: 'stockB1', count: 1 }))]),
+        owner: 'source-b.json',
+      },
+      {
+        ...op('owner_b_3', { stockB2: 1 }, [Array.from({ length: 9 }, () => ({ item: 'stockB2', count: 1 }))]),
+        owner: 'source-b.json',
+      },
+    ];
+    for (const ops of [
+      [ownedA, ...ownedB],
+      [...ownedB, ownedA],
+    ]) {
+      // Tested both when all of owner B is visited before crossing maxOperations (35) and when
+      // owner B's first component alone crosses the threshold while remaining components are unvisited (20).
+      for (const maxOperations of [35, 20]) {
+        const cumulative = materialCycle(ops, { maxOperations });
+        expect(cumulative.kind).toBe('limit');
+        if (cumulative.kind === 'limit') {
+          expect(cumulative.operations[0]?.owner).toBe('source-b.json');
+        }
+      }
+    }
+  });
+
   it('scales to retained reversible 500-recipe graphs and catches an injected single-unit gain', () => {
     const ops: MaterialOperation[] = [];
     for (let i = 1; i <= 500; i++) {

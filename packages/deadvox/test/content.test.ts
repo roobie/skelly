@@ -9294,4 +9294,346 @@ describe('reversible family authoring checks', () => {
     expect(Object.hasOwn(restored.slots ?? {}, protoSlotKey)).toBe(true);
     expect(restored.slots?.[protoSlotKey]?.type).toBe('fixture_proto_att_item');
   });
+
+  it('attributes cumulative cross-component linearization exhaustion to the responsible source so an earlier source survives', () => {
+    const sourceA = {
+      source: 'fixture-cumulative-source-a.json',
+      data: {
+        items: [
+          {
+            id: 'fixture_cum_stock_a',
+            name: 'Cum A',
+            category: 'material' as const,
+            weight: 10,
+            size: [1, 1] as [number, number],
+          },
+        ],
+        recipes: [
+          {
+            id: 'fixture_cum_a_single',
+            category: 'materials',
+            tags: [],
+            searchTerms: [],
+            result: { item: 'fixture_cum_stock_a', count: 1 as const },
+            timeGameMinutes: 1,
+            skills: { crafting: 0 },
+            qualities: {},
+            components: [Array.from({ length: 1000 }, () => ({ item: 'fixture_cum_stock_a', count: 1 }))],
+          },
+        ],
+      },
+    };
+    const sourceB = {
+      source: 'fixture-cumulative-source-b.json',
+      data: {
+        items: [
+          {
+            id: 'fixture_cum_stock_b1',
+            name: 'Cum B1',
+            category: 'material' as const,
+            weight: 10,
+            size: [1, 1] as [number, number],
+          },
+          {
+            id: 'fixture_cum_stock_b2',
+            name: 'Cum B2',
+            category: 'material' as const,
+            weight: 10,
+            size: [1, 1] as [number, number],
+          },
+        ],
+        recipes: Array.from({ length: 17 }, (_, i) => {
+          const stock = i < 9 ? 'fixture_cum_stock_b1' : 'fixture_cum_stock_b2';
+          return {
+            id: `fixture_cum_b_${i}`,
+            category: 'materials',
+            tags: [],
+            searchTerms: [],
+            result: { item: stock, count: 1 as const },
+            timeGameMinutes: 1,
+            skills: { crafting: 0 },
+            qualities: {},
+            components: [Array.from({ length: 999 }, () => ({ item: stock, count: 1 }))],
+          };
+        }),
+      },
+    };
+
+    for (const orderedSources of [
+      [baseSupport, sourceA, sourceB],
+      [baseSupport, sourceB, sourceA],
+    ]) {
+      const built = buildRegistry(orderedSources);
+      expect(built.issues).toEqual([
+        expect.objectContaining({
+          source: 'fixture-cumulative-source-b.json',
+          message: expect.stringContaining('material-cycle analysis exceeded its work limit'),
+        }),
+      ]);
+      expect(built.registry.items.has('fixture_cum_stock_a')).toBe(true);
+      expect(built.registry.items.has('fixture_cum_stock_b1')).toBe(false);
+    }
+  });
+
+  it('prunes irrelevant unpack chains and shares dominance work budgets across exclusive-route audits', () => {
+    const chainLen = 2000;
+    const chainItems = Array.from({ length: chainLen }, (_, i) => ({
+      id: `fixture_dom_chain_${i}`,
+      name: `DC${i}`,
+      category: 'misc' as const,
+      weight: 10,
+      size: [1, 1] as [number, number],
+      workInProgress: false,
+      ...(i + 1 < chainLen ? { unpack: { item: `fixture_dom_chain_${i + 1}`, count: 1, simSeconds: 1 } } : {}),
+    }));
+    const unrelatedTargets = Array.from({ length: 1000 }, (_, i) => ({
+      id: `fixture_dom_unrel_${i}`,
+      name: `DU${i}`,
+      category: 'material' as const,
+      weight: 5,
+      size: [1, 1] as [number, number],
+      workInProgress: false,
+    }));
+    const unrelatedSalvagers = Array.from({ length: 1000 }, (_, i) => ({
+      id: `fixture_dom_src_${i}`,
+      name: `DS${i}`,
+      category: 'misc' as const,
+      weight: 20,
+      size: [1, 1] as [number, number],
+      workInProgress: false,
+      salvageTimeGameMinutes: 1,
+      salvage: [{ item: 'fixture_dom_chain_0', count: 1 }],
+      disassembly: {
+        timeGameMinutes: 2,
+        skill: 'crafting',
+        yields: [
+          {
+            item: `fixture_dom_unrel_${i}`,
+            count: 1,
+            fractions: [0.5, 1] as [number, number],
+            rounding: 'floor' as const,
+          },
+        ],
+      },
+    }));
+    const pruned = overlayContent(cloneBaseRegistry(), [
+      {
+        source: 'fixture-dom-pruned.json',
+        data: { items: [...chainItems, ...unrelatedTargets, ...unrelatedSalvagers] },
+      },
+    ]);
+    expect(reversibleFamilyIssues(pruned)).toEqual([]);
+
+    // Distinct queries that traverse the shared chain exhaust the shared dominance traversal budget cleanly.
+    const reachableSalvagers = Array.from({ length: 600 }, (_, i) => ({
+      id: `fixture_dom_reach_${i}`,
+      name: `DR${i}`,
+      category: 'misc' as const,
+      weight: 20,
+      size: [1, 1] as [number, number],
+      workInProgress: false,
+      salvageTimeGameMinutes: 1,
+      salvage: [{ item: 'fixture_dom_chain_0', count: 1 }],
+      disassembly: {
+        timeGameMinutes: 2,
+        skill: 'crafting',
+        yields: [
+          {
+            item: `fixture_dom_chain_${chainLen - 1}`,
+            count: 2 + i,
+            fractions: [0.5, 1] as [number, number],
+            rounding: 'floor' as const,
+          },
+        ],
+      },
+    }));
+    const bounded = overlayContent(cloneBaseRegistry(), [
+      {
+        source: 'fixture-dom-budget.json',
+        data: { items: [...chainItems, ...reachableSalvagers] },
+      },
+    ]);
+    expect(reversibleFamilyIssues(bounded)).toContainEqual(
+      expect.objectContaining({
+        section: 'items',
+        path: '.salvage',
+        message: expect.stringContaining('cannot verify salvage dominance'),
+      }),
+    );
+  });
+
+  it('initializes and restores empty fitted slots on non-firearm default attachments that declare attachmentSlots', () => {
+    const firearmDonor = [...baseRegistry.items.values()].find((item) => {
+      const model = item.model ? baseRegistry.models.get(item.model) : undefined;
+      return Boolean(item.firearm && model?.gun?.attachments?.length && model.gun.attachmentSlots?.length);
+    })!;
+    const baseGunModel = baseRegistry.models.get(firearmDonor.model!)!;
+    const templateAttachment = baseGunModel.gun!.attachments![0]!;
+    const templateAttachItem = [...baseRegistry.items.values()].find(
+      (item) => item.model && baseRegistry.models.get(item.model)?.gun?.attachment?.id === templateAttachment.id,
+    )!;
+    const { parts: _attachParts, ...baseAttachAtomModel } = baseRegistry.models.get(templateAttachItem.model!)!;
+    const { parts: _gunParts, ...baseGunAtomModel } = baseGunModel;
+    const sounds = [...baseRegistry.sounds.values()];
+    const parentSlot = {
+      id: 'fixture_nested_host_muzzle',
+      mount: 'muzzle' as const,
+      position: [0, 0, 0.3] as [number, number, number],
+      direction: [0, 0, 1] as [number, number, number],
+      up: [0, 1, 0] as [number, number, number],
+    };
+    const childSlot = {
+      id: 'fixture_nested_child_muzzle',
+      mount: 'muzzle' as const,
+      position: [0, 0, 0.4] as [number, number, number],
+      direction: [0, 0, 1] as [number, number, number],
+      up: [0, 1, 0] as [number, number, number],
+    };
+    const childAttachmentMeta = {
+      id: 'fixture_nested_slot_att',
+      kind: 'muzzle-device' as const,
+      mount: 'muzzle' as const,
+      mountFrame: { normal: [0, 0, 1] as [number, number, number], up: [0, 1, 0] as [number, number, number] },
+      properties: {},
+    };
+    const built = buildRegistry([
+      baseSupport,
+      {
+        source: 'fixture-nested-slot-attachment.json',
+        data: {
+          sounds,
+          models: [
+            {
+              ...baseAttachAtomModel,
+              id: 'fixture_nested_att_model',
+              gun: { attachment: childAttachmentMeta, attachmentSlots: [childSlot] },
+            },
+            {
+              ...baseGunAtomModel,
+              id: 'fixture_nested_gun_model',
+              collision: baseAttachAtomModel.collision,
+              gun: {
+                ...baseGunModel.gun!,
+                attachmentSlots: [parentSlot],
+                attachments: [{ ...childAttachmentMeta, node: templateAttachment.node, mountedAt: parentSlot.id }],
+                compatibility: undefined,
+                compatibilityPairs: undefined,
+              },
+            },
+          ],
+          items: [
+            {
+              id: 'fixture_nested_att_item',
+              name: 'Nested att',
+              category: 'misc',
+              weight: 30,
+              size: [1, 1],
+              model: 'fixture_nested_att_model',
+              workInProgress: false,
+            },
+            {
+              id: 'fixture_nested_gun_item',
+              name: 'Nested gun',
+              category: 'weapon',
+              weight: 1000,
+              size: firearmDonor.size,
+              firearm: firearmDonor.firearm,
+              model: 'fixture_nested_gun_model',
+              workInProgress: false,
+            },
+          ],
+        },
+      },
+    ]);
+    expect(built.issues).toEqual([]);
+    const created = new ItemFactory().create(built.registry, 'fixture_nested_gun_item');
+    expect(created.slots?.[parentSlot.id]?.type).toBe('fixture_nested_att_item');
+    expect(created.slots?.[parentSlot.id]?.slots).toEqual({});
+    const restored = restoreItem(built.registry, snapshotItem(created));
+    expect(restored.slots?.[parentSlot.id]?.type).toBe('fixture_nested_att_item');
+    expect(restored.slots?.[parentSlot.id]?.slots).toEqual({});
+  });
+
+  it('validates many item definitions sharing a 1,000-slot default-attachment model via cached model analysis', () => {
+    const firearmDonor = [...baseRegistry.items.values()].find((item) => {
+      const model = item.model ? baseRegistry.models.get(item.model) : undefined;
+      return Boolean(item.firearm && model?.gun?.attachments?.length && model.gun.attachmentSlots?.length);
+    })!;
+    const baseGunModel = baseRegistry.models.get(firearmDonor.model!)!;
+    const templateAttachment = baseGunModel.gun!.attachments![0]!;
+    const templateAttachItem = [...baseRegistry.items.values()].find(
+      (item) => item.model && baseRegistry.models.get(item.model)?.gun?.attachment?.id === templateAttachment.id,
+    )!;
+    const { parts: _attachParts, ...baseAttachAtomModel } = baseRegistry.models.get(templateAttachItem.model!)!;
+    const { parts: _gunParts, ...baseGunAtomModel } = baseGunModel;
+    const sounds = [...baseRegistry.sounds.values()];
+    const slotCount = 1000;
+    const sharedSlots = Array.from({ length: slotCount }, (_, i) => ({
+      id: `fixture_m_${i}`,
+      mount: 'muzzle' as const,
+      position: [0, 0, 0.3] as [number, number, number],
+      direction: [0, 0, 1] as [number, number, number],
+      up: [0, 1, 0] as [number, number, number],
+    }));
+    const muzzleMeta = {
+      id: 'fixture_shared_muzzle_att',
+      kind: 'muzzle-device' as const,
+      mount: 'muzzle' as const,
+      mountFrame: { normal: [0, 0, 1] as [number, number, number], up: [0, 1, 0] as [number, number, number] },
+      properties: {},
+    };
+    const sharedAttachments = sharedSlots.map((slot) => ({
+      ...muzzleMeta,
+      node: templateAttachment.node,
+      mountedAt: slot.id,
+    }));
+    const sharedGuns = Array.from({ length: 1000 }, (_, i) => ({
+      id: `fixture_shared_gun_${i}`,
+      name: `G${i}`,
+      category: 'weapon' as const,
+      weight: 1000,
+      size: firearmDonor.size,
+      firearm: firearmDonor.firearm,
+      model: 'fixture_shared_1000_gun_model',
+      workInProgress: false,
+    }));
+    const built = buildRegistry([
+      baseSupport,
+      {
+        source: 'fixture-shared-1000-attachments.json',
+        data: {
+          sounds,
+          models: [
+            { ...baseAttachAtomModel, id: 'fixture_shared_muzzle_model', gun: { attachment: muzzleMeta } },
+            {
+              ...baseGunAtomModel,
+              id: 'fixture_shared_1000_gun_model',
+              collision: baseAttachAtomModel.collision,
+              gun: {
+                ...baseGunModel.gun!,
+                attachmentSlots: sharedSlots,
+                attachments: sharedAttachments,
+                compatibility: undefined,
+                compatibilityPairs: undefined,
+              },
+            },
+          ],
+          items: [
+            {
+              id: 'fixture_shared_muzzle_item',
+              name: 'Muz',
+              category: 'misc',
+              weight: 10,
+              size: [1, 1],
+              model: 'fixture_shared_muzzle_model',
+              workInProgress: false,
+            },
+            ...sharedGuns,
+          ],
+        },
+      },
+    ]);
+    expect(built.issues).toEqual([]);
+    expect(built.registry.items.has('fixture_shared_gun_999')).toBe(true);
+  });
 });
