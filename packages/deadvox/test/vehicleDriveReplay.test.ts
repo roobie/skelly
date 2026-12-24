@@ -3,12 +3,14 @@
  * the router that takes the keys and the game's own physics, together.
  */
 
+import { actionText } from '@skelly/engine/input';
 import { replayStateFingerprint } from '@skelly/engine/internal/game/inputReplay.ts';
 import type { SaveSnapshot } from '@skelly/engine/save';
 import { REVERSE_GEAR } from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { RapierPortState } from '../src/vehicleMotion/rapierPort.ts';
-import { type DriveGame, driveGame, exportWindow, ORIGIN, playBack } from './vehicleDriveReplaySupport.ts';
+import { ownDoorway } from './seatDoorwaySupport.ts';
+import { type DriveGame, driveGame, exportWindow, ORIGIN, playBack, registry } from './vehicleDriveReplaySupport.ts';
 import { loadSolver } from './vehicleRapierSupport.ts';
 
 beforeAll(async () => void (await loadSolver()));
@@ -202,6 +204,40 @@ describe('a recorded drive', () => {
 
     expect(replayed.stepper.replayVerification).toBe('matched');
     expect(replayed.stepper.replayVerificationTick).toBe(recorder.tickCount);
+  });
+
+  it('replays presses on a doorway of a moving car, which are refused and open nothing', async () => {
+    const game = driveGame();
+    game.startRecording();
+    startEngineAndPullAway(game);
+    game.frames(60);
+    expect(speed(game), 'on the move').toBeGreaterThan(1);
+    const doorway = { kind: 'vehicle.doorway', ...ownDoorway(game.session) } as const;
+    const seat = game.session.seat.occupied;
+    game.command({ ...doorway, act: 'door' });
+    game.command({ ...doorway, act: 'leave' });
+    game.frames(5);
+    expect(speed(game), 'still on the move').toBeGreaterThan(1);
+    // Not vacuous: both presses were judged while moving, which refuses them.
+    const { stillMoving } = actionText(registry).vehicleParts;
+    expect(game.session.seat.door(ownDoorway(game.session))).toEqual({ refusal: stillMoving });
+    expect(game.session.seat.leave(ownDoorway(game.session))).toBe('stillMoving');
+    expect(game.session.seat.occupied, 'still seated').toEqual(seat);
+    const openParts = (of: DriveGame): string[] =>
+      of.inventory.vehicles
+        .get(of.id)!
+        .fittings.filter(({ open }) => open)
+        .map(({ id }) => id);
+    expect(openParts(game), 'nothing opened').toEqual([]);
+
+    const recorder = game.recording.recorder!;
+    const window = await exportWindow(recorder, game.capture());
+    const { game: replayed } = await playBack(window);
+
+    expect(replayed.stepper.replayVerification).toBe('matched');
+    expect(openParts(replayed)).toEqual(openParts(game));
+    expect(replayed.session.seat.occupied).toEqual(seat);
+    expect(actionsOf(game, 'vehicle.doorway'), 'both presses are in the recording').toHaveLength(2);
   });
 
   /** Records `gesture` at a parked car and plays it back. */

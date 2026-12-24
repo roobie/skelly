@@ -23,7 +23,7 @@ const driverOf = (blueprint: string) => {
 
 const candidates = [...shipped.vehicleBlueprints.values()].flatMap((blueprint) => {
   const driver = driverOf(blueprint.id);
-  const step = driver?.wayIn?.[0];
+  const step = driver?.wayIn?.[0]?.[0];
   if (!(driver && step)) {
     return [];
   }
@@ -69,10 +69,12 @@ export const SEAT_DOOR_PARTS = [...withDependents([template.closure])];
 
 /** A shipped build whose cab has two doors a side, so a side against a wall leaves the driver more than one. */
 const fourDoored = [...shipped.vehicleBlueprints.values()].find((blueprint) => {
-  const cab = driverOf(blueprint.id)?.wayIn?.[0]?.owner;
+  const cab = driverOf(blueprint.id)?.wayIn?.[0]?.[0]?.owner;
   const owner = blueprint.fittings.find(({ id }) => id === cab);
   const doors = blueprint.fittings.flatMap(({ wayIn }) =>
-    wayIn?.[0] && wayIn[0].owner === cab ? (owner?.openings?.[wayIn[0].opening]?.slice(0, 1) ?? []) : [],
+    (wayIn ?? []).flatMap(([step]) =>
+      step && step.owner === cab ? (owner?.openings?.[step.opening]?.slice(0, 1) ?? []) : [],
+    ),
   );
   return new Set(doors).size >= 4;
 });
@@ -83,8 +85,6 @@ if (!fourDoored) {
 export const SEAT_BUILDS = {
   /** The shipped build with a cab of two doors a side. */
   twoASide: fourDoored.id,
-  /** The same build with its fittings listed last first. */
-  listedBackwards: 'fixture_seat_listed_backwards',
   /** The shipped build the others are authored from. */
   doored: template.blueprint.id,
   /** Every door gone, each doorway authored open by design. */
@@ -93,6 +93,8 @@ export const SEAT_BUILDS = {
   sealedCab: 'fixture_seat_sealed_cab',
   /** The driver's seat reached through its own door and then through a second doorway. */
   twoDoors: 'fixture_seat_two_doors',
+  /** The driver's doorway shut by two leaves, which no shipped way has: its own door and the one beyond it. */
+  pairedLeaves: 'fixture_seat_paired_leaves',
   /** The fittings in `REFITTED` take off and fit back, which no shipped seat, door or body does. */
   refittable: 'fixture_seat_refittable',
 } as const;
@@ -166,7 +168,6 @@ const source: ContentSource = {
         const { openings: _openings, wayIn: _wayIn, ...shell } = root;
         return { ...template.blueprint, id, fittings: [{ ...shell, part: id }] };
       }),
-      { ...fourDoored, id: SEAT_BUILDS.listedBackwards, fittings: fourDoored.fittings.toReversed() },
       {
         ...template.blueprint,
         id: SEAT_BUILDS.openCab,
@@ -188,7 +189,19 @@ const source: ContentSource = {
         ...template.blueprint,
         id: SEAT_BUILDS.twoDoors,
         fittings: fittings.map((fitting) =>
-          fitting.id === template.driver ? { ...fitting, wayIn: [template.step, template.inner] } : fitting,
+          fitting.id === template.driver ? { ...fitting, wayIn: [[template.step, template.inner]] } : fitting,
+        ),
+      },
+      {
+        ...template.blueprint,
+        id: SEAT_BUILDS.pairedLeaves,
+        fittings: fittings.map((fitting) =>
+          fitting.id === template.step.owner
+            ? {
+                ...fitting,
+                openings: { ...fitting.openings, [template.step.opening]: [template.closure, INNER_DOOR] },
+              }
+            : fitting,
         ),
       },
     ],

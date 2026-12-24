@@ -1,29 +1,47 @@
+import type { ModelBox } from '@skelly/thing-core/schema';
 import type { Registry } from '../core/content.ts';
 import type { ConvexPiece } from '../core/convexQuery.ts';
 import type { Vec3 } from '../core/coords.ts';
 import { hullOf, type Point2, reachesInto } from '../core/passageClearance.ts';
 import { type Body, bodyOverlapsTerrain, bodyOverlapsVehicles, vehicleBears } from '../core/physics.ts';
 import { type RayAt, raycast, type SolidAt } from '../core/raycast.ts';
-import { pickSeat, type SeatAim } from '../core/seatAim.ts';
+import { pickFromSeat, type SeatAim, type SeatedPick } from '../core/seatAim.ts';
 import { underRemoval, type VehicleInstances } from '../core/vehicleInstances.ts';
-import { applyPose } from '../core/vehiclePose.ts';
+import { applyPose, boundsOf } from '../core/vehiclePose.ts';
 import { buildFramePose, livePartBoxes } from '../core/vehicleProjection.ts';
-import { openingBlocked, openingStanding, type SeatRoute, seatRoute } from '../core/vehicleRoute.ts';
+import {
+  openingBlocked,
+  openingStanding,
+  type SeatOpening,
+  type SeatRoute,
+  seatOpenings,
+  seatRoute,
+  volumeCorners,
+} from '../core/vehicleRoute.ts';
 import { driverSeatOf, type SeatPlace, seatPlaceOf, seatsByFitting, type VehicleSeat } from '../core/vehicleSeat.ts';
 import type { VehicleSolids } from '../core/vehicleSolids.ts';
 import type { EntryRefusal, RouteRefusal } from './seatAdmission.ts';
 
 /** Why a body did or did not take a build's seat; one already seated takes no other seat without getting out. */
 export type SitOutcome = 'seated' | 'noSeat' | 'alreadySeated' | EntryRefusal;
-/** Why a seated body did or did not get out. */
+/**
+ * An opening of the ways in of the seat the player occupies, as a press on it names it: the seat too, so that a press
+ * aimed from one seat does nothing to another.
+ */
+export interface SeatDoorway {
+  readonly vehicleId: number;
+  readonly seat: string;
+  readonly owner: string;
+  readonly opening: string;
+}
 /** How a seat was left, or why not: the last is the session's own refusal of a player who cannot act. */
-export type LeaveOutcome = 'left' | 'noRoom' | 'stillMoving' | RouteRefusal | { readonly refusal: string };
+export type LeaveOutcome = 'left' | 'noSeat' | 'noRoom' | 'stillMoving' | RouteRefusal | { readonly refusal: string };
 /** Why a seated body cannot move to another seat, reach aside. */
 export type MoveRefusal = 'noSeat' | 'alreadySeated' | 'stillMoving' | 'inWork';
 /** Why a seated body did or did not move to another seat. */
 export type MoveOutcome = 'moved' | MoveRefusal;
-/** Whether the door by a seat began to open or shut, the seat has none, or why it was refused. */
-export type DoorOutcome = 'operating' | 'noDoor' | { readonly refusal: string };
+/** Whether the door of a doorway began to open or shut, it has none, or why it was refused. */
+export type DoorOutcome = 'operating' | 'noSeat' | 'noDoor' | { readonly refusal: string };
 
 export interface PlayerSeatOptions {
   readonly registry: Registry;
@@ -31,6 +49,8 @@ export interface PlayerSeatOptions {
   readonly blockSize: number;
   /** How high a standing body's hips are above its feet, in metres. */
   readonly hipHeightMetres: number;
+  /** How high a standing body's eyes are above its feet, in metres. */
+  readonly standingEyeMetres: number;
   /** The terrain a standing body may not overlap, in blocks: with `vehicleBodies`, the rule the player's own steps move by. */
   readonly solid: SolidAt;
   /** The vehicle pieces a standing body may not overlap, as the player's own steps meet them. */
@@ -41,8 +61,6 @@ export interface PlayerSeatOptions {
   readonly otherBuildOverlaps: (piece: ConvexPiece, exceptVehicleId: number) => boolean;
   /** Whether the part is being opened or shut, which the part's own operation owner knows. */
   readonly operating: (vehicleId: number, fittingId: string) => boolean;
-  /** Whether the shut part would swing open now, which the same owner judges. */
-  readonly opens: (vehicleId: number, fittingId: string) => boolean;
   /** Where each part of the build that is still swinging has reached. */
   readonly swingClocks: (vehicleId: number) => ReadonlyMap<string, number>;
   /** How far out from an opening a body may step to stand, in metres: the reach of an arm. */
@@ -51,16 +69,6 @@ export interface PlayerSeatOptions {
 
 /** How far a step out of a build moves before looking again, in blocks: fine beside a body half a block wide. */
 const STEP_OUT_BLOCKS = 0.25;
-
-/**
- * What getting out by the way to seat `fittingId` comes to: the spot to stand on, in blocks, or why not. It is `usable`
- * when it is the way to use: it can be passed now, or will once its doors have swung.
- */
-interface WayOut {
-  readonly fittingId: string;
-  readonly usable: boolean;
-  readonly outcome: Vec3 | Exclude<Extract<LeaveOutcome, string>, 'left'>;
-}
 
 /** A body box's horizontal footprint at `x`, `z` clears the plan outline, in blocks; touching it is clear. */
 const besidePlan = (body: Body, x: number, z: number, plan: readonly Point2[]): boolean => {
@@ -199,8 +207,11 @@ export class PlayerSeat {
     });
   }
 
-  /** The other seat of the build that a look from the occupied one meets first within `reachMetres`. */
-  aimedSeat(aim: SeatAim, reachMetres: number): (VehicleSeat & { readonly distanceMetres: number }) | undefined {
+  /**
+   * What a look from the occupied seat is on within `reachMetres`: another seat of the build, or an opening of the
+   * occupied seat's ways in.
+   */
+  aimed(aim: SeatAim, reachMetres: number): (SeatedPick & { readonly vehicleId: number }) | undefined {
     const { seat } = this;
     const { registry, vehicles, swingClocks } = this.options;
     const vehicle = seat && vehicles.get(seat.vehicleId);
@@ -211,14 +222,30 @@ export class PlayerSeat {
     const clocks = swingClocks(vehicleId);
     // A swinging part moves without the build changing, so only a build at rest keeps its boxes.
     const read = () => livePartBoxes(registry, vehicle, clocks);
-    const picked = pickSeat({
+    const picked = pickFromSeat({
       ...aim,
       parts: clocks.size === 0 ? this.keepBuilt(`boxes:${vehicleId}`, read) : read(),
       seats: this.seatsByFitting(vehicleId),
       occupied: seat.fittingId,
+      doorways: this.openingsOf(seat),
       reachMetres,
     });
     return picked && { vehicleId, ...picked };
+  }
+
+  /**
+   * How the doorway stands now: the box along the world's axes round its clear volume, in metres, and the parts that
+   * shut it, none for a side open by design. Undefined for a doorway the occupied seat does not have.
+   */
+  doorway(at: SeatDoorway): { readonly bounds: ModelBox; readonly closures: readonly string[] } | undefined {
+    const found = this.openingAt(at);
+    if (typeof found === 'string') {
+      return undefined;
+    }
+    const { vehicles, blockSize } = this.options;
+    const frame = buildFramePose(vehicles, blockSize, at.vehicleId);
+    const bounds = boundsOf(volumeCorners(found.volume).map((corner) => applyPose(frame, corner)));
+    return { bounds, closures: found.closures };
   }
 
   /** Seats the player in build `vehicleId`'s driver's seat and places `body` there, as the debug take does: no door. */
@@ -248,70 +275,79 @@ export class PlayerSeat {
   }
 
   /**
-   * Why `body`, outside, cannot get into seat `fittingId` of build `vehicleId` through the route to it, or undefined
-   * when it can: the route is open and clear, and the body stands on the side the route leaves by. The answer `enter`
-   * acts on.
+   * Why `body`, outside, cannot get into seat `fittingId` of build `vehicleId`, or undefined when it can: a way in is
+   * open and clear, and the body stands on the side its outermost opening faces. That is judged from where a standing
+   * body's eyes are, so that a hatch faces up to whoever stands beside or on it, whatever their stance. The answer
+   * `enter` acts on.
    */
   entryRefusal(vehicleId: number, fittingId: string, body: Body): EntryRefusal | 'noSeat' | undefined {
-    if (underRemoval(this.options.vehicles.get(vehicleId), fittingId)) {
+    const vehicle = this.options.vehicles.get(vehicleId);
+    if (underRemoval(vehicle, fittingId)) {
       return 'inWork';
     }
-    const route = this.routeTo({ vehicleId, fittingId });
+    const ways = vehicle?.fittings.find(({ id }) => id === fittingId)?.wayIn ?? [];
+    const { blockSize: s, standingEyeMetres } = this.options;
+    const eye: Vec3 = [body.pos[0] * s, body.pos[1] * s + standingEyeMetres, body.pos[2] * s];
+    const resting = ways.map((_, way) => this.restingRoute({ vehicleId, fittingId }, way));
+    const facedAt = resting.findIndex(
+      (each) =>
+        typeof each !== 'string' &&
+        eye.reduce((sum, value, axis) => sum + (value - each.centre[axis]!) * each.facing[axis]!, 0) > 0,
+    );
+    // With a choice of ways and the body outside none, no one door's state says anything about why.
+    if (facedAt < 0 && ways.length > 1 && resting.some((each) => typeof each !== 'string')) {
+      return 'wrongSide';
+    }
+    const route = this.routeTo({ vehicleId, fittingId }, Math.max(0, facedAt));
     if (typeof route === 'string') {
       return route;
     }
-    const s = this.options.blockSize;
-    const outside =
-      (body.pos[0] * s - route.centre[0]) * route.outward[0] + (body.pos[2] * s - route.centre[2]) * route.outward[2];
-    return outside > 0 ? undefined : 'wrongSide';
+    return facedAt < 0 ? 'wrongSide' : undefined;
   }
 
   /**
-   * The parts a seated body's door gesture acts on together, on the way `leave` would take: the shut closures of the
-   * opening nearest the seat that is not open, or with all open those of the outermost. None where that way has no door
-   * or is not whole.
+   * The parts that working the doorway acts on together: its shut closures, or with all open every one, so that a
+   * half-open pair never swaps.
    */
-  doorParts(body: Body): readonly string[] {
-    const { seat } = this;
-    const at = seat && this.placeOf(seat);
-    if (!(seat && at)) {
-      return [];
+  doorParts(at: SeatDoorway): readonly string[] | 'noSeat' | 'noDoor' {
+    const found = this.openingAt(at);
+    if (typeof found === 'string') {
+      return found;
     }
-    const { registry, vehicles, blockSize } = this.options;
-    const { fittingId } = this.wayOut(body, seat, at);
-    const route = seatRoute(registry, vehicles, blockSize, { vehicleId: seat.vehicleId, fittingId });
-    if (typeof route === 'string') {
-      return [];
-    }
-    const { fittings } = vehicles.get(seat.vehicleId)!;
-    const open = (closure: string): boolean => fittings.find(({ id }) => id === closure)?.open === true;
-    const doored = route.openings.filter(({ closures }) => closures.length > 0);
-    const shut = doored.findLast(({ closures }) => !closures.every(open));
-    return shut ? shut.closures.filter((closure) => !open(closure)) : (doored[0]?.closures ?? []);
+    const { fittings } = this.options.vehicles.get(at.vehicleId)!;
+    const shut = found.closures.filter((closure) => fittings.find(({ id }) => id === closure)?.open !== true);
+    const parts = shut.length > 0 ? shut : found.closures;
+    return parts.length > 0 ? parts : 'noDoor';
   }
 
   /**
-   * Stands `body` in free ground beside the seat's build, through the openings of the way out, and ends the seat. It is
-   * refused while that way is not open and clear, and while no such ground can be reached through it, so a body never
+   * Stands `body` in free ground beside the seat's build, through the way the doorway belongs to, and ends the seat. It
+   * is refused while that way is not open and clear, and while no such ground can be reached through it, so a body never
    * gets out into a wall or by a side of the build no opening faces.
    */
-  leave(body: Body): Extract<LeaveOutcome, string> {
-    const { seat } = this;
-    const at = seat && this.placeOf(seat);
-    if (!(seat && at)) {
-      this.end();
-      return 'left';
+  leave(body: Body, doorway: SeatDoorway): Extract<LeaveOutcome, string> {
+    const found = this.openingAt(doorway);
+    if (found === 'noSeat') {
+      return found;
     }
+    const seat = this.seat!;
     if (this.moving(seat.vehicleId)) {
       return 'stillMoving';
     }
-    const { outcome } = this.wayOut(body, seat, at);
-    if (typeof outcome === 'string') {
-      return outcome;
+    if (found === 'noDoor') {
+      return found;
     }
-    body.pos[0] = outcome[0];
-    body.pos[1] = outcome[1];
-    body.pos[2] = outcome[2];
+    const route = this.routeTo(seat, found.way);
+    if (typeof route === 'string') {
+      return route === 'noSeat' ? 'noDoor' : route;
+    }
+    const spot = this.exitSpot(body, seat, this.placeOf(seat)!, route);
+    if (!spot) {
+      return 'noRoom';
+    }
+    body.pos[0] = spot[0];
+    body.pos[1] = spot[1];
+    body.pos[2] = spot[2];
     body.vel[0] = 0;
     body.vel[1] = 0;
     body.vel[2] = 0;
@@ -402,15 +438,14 @@ export class PlayerSeat {
    * no whole way in to it, or one of its openings, taken from the outside in, is being opened or shut, is shut or is
    * blocked. One answer serves the way in and the way out, so they cannot disagree.
    */
-  private routeTo({ vehicleId, fittingId }: VehicleSeat): SeatRoute | RouteRefusal | 'noSeat' {
+  private routeTo(seat: VehicleSeat, way: number): SeatRoute | RouteRefusal | 'noSeat' {
+    const { vehicleId, fittingId } = seat;
     const { registry, vehicles, blockSize, solid, otherBuildOverlaps, operating, swingClocks } = this.options;
     const clocks = swingClocks(vehicleId);
     // A swinging part moves without the build changing, so only a build at rest keeps its answers.
     const atRest = <T>(key: string, work: () => T): T => (clocks.size === 0 ? this.keep(key, work) : work());
     const moving = (closures: readonly string[]): boolean => closures.some((closure) => operating(vehicleId, closure));
-    const resting = this.keep(`route:${vehicleId}:${fittingId}`, () =>
-      seatRoute(registry, vehicles, blockSize, { vehicleId, fittingId }),
-    );
+    const resting = this.restingRoute(seat, way);
     if (typeof resting === 'string') {
       return resting;
     }
@@ -420,7 +455,7 @@ export class PlayerSeat {
       return 'doorMoving';
     }
     const route =
-      clocks.size === 0 ? resting : seatRoute(registry, vehicles, blockSize, { vehicleId, fittingId, clocks });
+      clocks.size === 0 ? resting : seatRoute(registry, vehicles, blockSize, { vehicleId, fittingId, way, clocks });
     if (typeof route === 'string') {
       return route;
     }
@@ -432,7 +467,7 @@ export class PlayerSeat {
       if (closures.some((closure) => fittings.find(({ id }) => id === closure)?.open !== true)) {
         return 'doorShut';
       }
-      const standing = atRest(`opening:${vehicleId}:${fittingId}:${at}`, () =>
+      const standing = atRest(`opening:${vehicleId}:${fittingId}:${way}:${at}`, () =>
         openingStanding(registry, vehicles, blockSize, { vehicleId, volume, clocks }),
       );
       if (openingBlocked(standing, { vehicleId, solid, otherBuildOverlaps })) {
@@ -442,75 +477,28 @@ export class PlayerSeat {
     return route;
   }
 
-  /**
-   * The way a seated body gets out by: the seat's own while it can be used, otherwise the nearest other door of the
-   * cab that can. With none, the seat's own, whose reason the body is told.
-   */
-  private wayOut(body: Body, seat: VehicleSeat, at: SeatPlace): WayOut {
-    const own = this.tryWay(body, seat, at, seat.fittingId);
-    if (own.usable) {
-      return own;
-    }
-    for (const fittingId of this.otherCabWays(seat, at)) {
-      const way = this.tryWay(body, seat, at, fittingId);
-      if (way.usable) {
-        return way;
-      }
-    }
-    return own;
-  }
-
-  /**
-   * The other seats of the cab whose ways in are whole, nearest the occupied seat first: a way belongs to the cab when
-   * the part that holds its outermost opening holds the driver's too, which a roof hatch and a rear ramp do not share.
-   */
-  private otherCabWays(seat: VehicleSeat, at: SeatPlace): readonly string[] {
+  private restingRoute({ vehicleId, fittingId }: VehicleSeat, way: number) {
     const { registry, vehicles, blockSize } = this.options;
-    const { vehicleId } = seat;
-    const { fittings } = vehicles.get(vehicleId)!;
-    const cab = fittings.find(({ id }) => id === seat.fittingId)!.wayIn?.[0]?.owner;
-    const hips = this.hipsInWorld(seat, at);
-    return fittings
-      .filter(({ id, wayIn }) => cab !== undefined && id !== seat.fittingId && wayIn?.[0]?.owner === cab)
-      .flatMap(({ id }) => {
-        const route = seatRoute(registry, vehicles, blockSize, { vehicleId, fittingId: id });
-        return typeof route === 'string'
-          ? []
-          : [{ id, away: Math.hypot(...hips.map((value, axis) => route.centre[axis]! - value)) }];
-      })
-      .sort((a, b) => a.away - b.away)
-      .map(({ id }) => id);
-  }
-
-  /** What getting out by the way to seat `fittingId` of the occupied build comes to. */
-  private tryWay(body: Body, seat: VehicleSeat, at: SeatPlace, fittingId: string): WayOut {
-    const way = { vehicleId: seat.vehicleId, fittingId };
-    const route = this.routeTo(way);
-    if (typeof route === 'string') {
-      // A door that is only shut, or still swinging, is waited for and never a reason to go elsewhere.
-      const usable = route === 'doorMoving' || (route === 'doorShut' && this.wouldOpen(way));
-      return { fittingId, usable, outcome: route === 'noSeat' ? 'noDoor' : route };
-    }
-    const spot = this.exitSpot(body, seat, at, route);
-    return { fittingId, usable: spot !== undefined, outcome: spot ?? 'noRoom' };
-  }
-
-  /** Whether every part still shutting the way to a seat would swing open now. */
-  private wouldOpen({ vehicleId, fittingId }: VehicleSeat): boolean {
-    const { registry, vehicles, blockSize, operating, opens } = this.options;
-    const route = seatRoute(registry, vehicles, blockSize, { vehicleId, fittingId });
-    const { fittings } = vehicles.get(vehicleId)!;
-    return (
-      typeof route !== 'string' &&
-      route.openings
-        .flatMap(({ closures }) => closures)
-        .every(
-          (closure) =>
-            fittings.find(({ id }) => id === closure)?.open === true ||
-            operating(vehicleId, closure) ||
-            opens(vehicleId, closure),
-        )
+    return this.keep(`route:${vehicleId}:${fittingId}:${way}`, () =>
+      seatRoute(registry, vehicles, blockSize, { vehicleId, fittingId, way }),
     );
+  }
+
+  /** The openings of the seat's ways in that its build has, in the vehicle frame. */
+  private openingsOf({ vehicleId, fittingId }: VehicleSeat): readonly SeatOpening[] {
+    const { registry, vehicles } = this.options;
+    return this.keepBuilt(`doorways:${vehicleId}:${fittingId}`, () =>
+      seatOpenings(registry, vehicles.get(vehicleId)!, fittingId),
+    );
+  }
+
+  /** The opening a press named, if the player still sits where it was named from and that seat still has it. */
+  private openingAt({ vehicleId, seat, owner, opening }: SeatDoorway): SeatOpening | 'noSeat' | 'noDoor' {
+    const occupied = this.seat;
+    if (!(occupied && occupied.vehicleId === vehicleId && occupied.fittingId === seat && this.placeOf(occupied))) {
+      return 'noSeat';
+    }
+    return this.openingsOf(occupied).find((each) => each.owner === owner && each.opening === opening) ?? 'noDoor';
   }
 
   /**

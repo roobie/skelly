@@ -23036,10 +23036,12 @@
           "part": "military_truck_driver_seat",
           "supportedBy": ["cab"],
           "wayIn": [
-            {
-              "opening": "door_far",
-              "owner": "cab"
-            }
+            [
+              {
+                "opening": "door_far",
+                "owner": "cab"
+              }
+            ]
           ]
         },
         {
@@ -23049,10 +23051,12 @@
           "part": "military_truck_bench",
           "supportedBy": ["cab"],
           "wayIn": [
-            {
-              "opening": "door_near",
-              "owner": "cab"
-            }
+            [
+              {
+                "opening": "door_near",
+                "owner": "cab"
+              }
+            ]
           ]
         },
         {
@@ -23518,10 +23522,12 @@
           "part": "military_truck_driver_seat",
           "supportedBy": ["cab"],
           "wayIn": [
-            {
-              "opening": "door_far",
-              "owner": "cab"
-            }
+            [
+              {
+                "opening": "door_far",
+                "owner": "cab"
+              }
+            ]
           ]
         },
         {
@@ -23531,10 +23537,12 @@
           "part": "military_truck_bench",
           "supportedBy": ["cab"],
           "wayIn": [
-            {
-              "opening": "door_near",
-              "owner": "cab"
-            }
+            [
+              {
+                "opening": "door_near",
+                "owner": "cab"
+              }
+            ]
           ]
         },
         {

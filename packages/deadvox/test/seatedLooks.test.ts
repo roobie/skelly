@@ -9,6 +9,7 @@ import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { withReusedBuilds } from './bundledContentReuse.ts';
 import { quietMesherSource } from './fixtures/quietMesherSource.ts';
+import { ownDoorway } from './seatDoorwaySupport.ts';
 
 const SETTLE_FRAMES = 30;
 /** Frames enough for a door's handling and swing to finish. */
@@ -123,7 +124,11 @@ describe('the seated entry and exit looks, as their start links open them', () =
     const front = vehicle.fittings.find(
       ({ id, wayIn }) => id !== wheel && wayIn !== undefined && session.inventory.canReachVehicle(vehicleId, id),
     )!;
-    const door = seatRoute(registry, session.inventory.vehicles, look.blockSize, { vehicleId, fittingId: front.id });
+    const door = seatRoute(registry, session.inventory.vehicles, look.blockSize, {
+      vehicleId,
+      fittingId: front.id,
+      way: 0,
+    });
     if (typeof door === 'string') {
       throw new Error(`No way into the passenger seat: ${door}`);
     }
@@ -137,10 +142,22 @@ describe('the seated entry and exit looks, as their start links open them', () =
     expect(session.seat.move(vehicleId, front.id, wheel)).toBeUndefined();
     expect(session.seat.occupied?.fittingId).toBe(wheel);
     look.run();
+    const wallSide = ownDoorway(session);
+    const openParts = () =>
+      session.inventory.vehicles
+        .get(vehicleId)!
+        .fittings.filter(({ open }) => open)
+        .map(({ id }) => id);
+    const before = openParts();
+    // A swing is judged as its handling ends, where the wall refuses this one.
+    expect(session.seat.door(wallSide), 'a tap on the door by the wall').toBe('operating');
+    look.run(SWING_FRAMES);
+    expect(openParts(), 'the door stays shut and no other one swings').toEqual(before);
+    expect(session.seat.leave(wallSide), 'a hold on it').toBe('doorShut');
     expect(session.seat.move(vehicleId, wheel, front.id)).toBeUndefined();
     look.run();
     const [, , sat] = session.body.pos;
-    expect(session.seat.leave()).toBe('left');
+    expect(session.seat.leave(ownDoorway(session))).toBe('left');
     // The wall is on the side of lower z.
     const [, , out] = session.body.pos;
     expect(out, 'out on the passenger side').toBeGreaterThan(sat);

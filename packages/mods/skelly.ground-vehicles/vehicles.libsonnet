@@ -284,8 +284,9 @@ local siteName(id) =
   // `drives` is where a site stem takes its drive from, `{ from: stem, output }` (or the id of one site of a numbered
   // row), resolved like a support so a wheel's axle is its own side's and row's.
   // `parts` fits another part than the release names at a site id, as a build whose gearbox also divides the drive.
-  // How a body gets to a seat: through one opening of the fitting that owns it.
-  through(owner, opening):: [{ owner: owner, opening: opening }],
+  // A seat's one way in, through one opening of the fitting that owns it. A seat reached from more than one side adds
+  // these together.
+  through(owner, opening):: [[{ owner: owner, opening: opening }]],
   // A skelly-assets blueprint is authored with its front on +x, where a released placement already faces +z. The turn
   // is the one in `packages/skelly-assets/tools/packages/thing-core/src/frame.ts`, `toModelFrame`; `0 - x` keeps a
   // centred site at 0, since -0 doesn't survive a JSON round trip.
