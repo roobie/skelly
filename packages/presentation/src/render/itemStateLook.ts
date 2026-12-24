@@ -29,7 +29,8 @@ const copyMaterial = (material: Material, model: ModelDef, state: ItemStateLook,
   const tint = tintFor(material, model, state, registry);
   const glowing = state.on && state.supply !== 'absent' && material.name === model.emissiveMaterial;
   const glow = glowing ? state.glow : undefined;
-  const finish = material.userData.paintable === true ? state.finish : undefined;
+  // The mark names the material's paint area; a copy has one finish for all its areas until #2106.
+  const finish = typeof material.userData.paintable === 'string' ? state.finish : undefined;
   if (!(tint || glow || finish)) {
     return material;
   }
