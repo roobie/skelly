@@ -1,0 +1,398 @@
+{
+  "scenarios": [
+    {
+      "anchors": [
+        {
+          "clearOf": ["building"],
+          "id": "north_side",
+          "kind": "edge",
+          "minDistance": 12,
+          "side": "n",
+          "spawnMarginMetres": 10,
+          "woodlandDensityFloor": 0.1
+        },
+        {
+          "clearOf": ["building"],
+          "id": "east_side",
+          "kind": "edge",
+          "minDistance": 12,
+          "side": "e",
+          "spawnMarginMetres": 10,
+          "woodlandDensityFloor": 0.1
+        },
+        {
+          "clearOf": ["building"],
+          "id": "south_side",
+          "kind": "edge",
+          "minDistance": 12,
+          "side": "s",
+          "spawnMarginMetres": 10,
+          "woodlandDensityFloor": 0.1
+        },
+        {
+          "clearOf": ["building"],
+          "id": "west_side",
+          "kind": "edge",
+          "minDistance": 12,
+          "side": "w",
+          "spawnMarginMetres": 10,
+          "woodlandDensityFloor": 0.1
+        }
+      ],
+      "asks": [
+        {
+          "at": [0, 0],
+          "id": "tower",
+          "kind": "place",
+          "template": "military_guard_tower"
+        }
+      ],
+      "body": "player",
+      "bounds": {
+        "x0": -40,
+        "x1": 40,
+        "z0": -40,
+        "z1": 40
+      },
+      "compression": "player",
+      "decalLimit": 48,
+      "ground": 21,
+      "guarantee": {},
+      "hordeCountBudget": 8,
+      "id": "holdout_tower_encounter",
+      "kind": "composedSite",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "outbreakAgeGameHours": 24,
+      "placement": {
+        "apronMetres": 2,
+        "attempts": 100
+      },
+      "population": {
+        "authoredMarkers": false,
+        "roaming": []
+      },
+      "settlementKind": "rural",
+      "start": {
+        "ask": "tower",
+        "stand": "inside"
+      },
+      "waves": {
+        "beats": [
+          {
+            "firstSlot": 0,
+            "gaps": [
+              {
+                "slots": 1,
+                "weight": 1
+              }
+            ],
+            "id": "look",
+            "share": [0.8, 1],
+            "within": {
+              "fromGameHours": 0.05,
+              "toGameHours": 0.1
+            }
+          }
+        ],
+        "edges": ["north_side", "east_side", "south_side", "west_side"],
+        "horizonGameHours": 3,
+        "roster": [
+          {
+            "actor": "shambler",
+            "cost": 1,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "crawler",
+            "cost": 1,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "farmer_shambler",
+            "cost": 1,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "worker_shambler",
+            "cost": 1,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "medic_shambler",
+            "cost": 1,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "military_shambler",
+            "cost": 1,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "runner",
+            "cost": 2,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "acid_zombie",
+            "cost": 6,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "brute_shambler",
+            "cost": 8,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "leaper",
+            "cost": 8,
+            "unlockGameHours": 0
+          },
+          {
+            "actor": "amalgam",
+            "cost": 24,
+            "most": 2,
+            "unlockGameHours": 0
+          }
+        ],
+        "slotGameHours": 0.25,
+        "threat": [
+          {
+            "atGameHours": 0,
+            "threat": 40
+          }
+        ]
+      },
+      "woodlands": [
+        {
+          "polygon": [[-40, -40], [40, -40], [40, 40], [-40, 40]],
+          "profile": "treeless"
+        }
+      ]
+    }
+  ],
+  "starts": [
+    {
+      "allSkills": 10,
+      "debugOnly": true,
+      "density": null,
+      "id": "holdout_tower_encounter",
+      "kit": [
+        {
+          "condition": 0.7,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "jeans",
+          "item": "jeans"
+        },
+        {
+          "condition": 0.8,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "sneakers",
+          "item": "sneakers"
+        },
+        {
+          "condition": 0.8,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "hoodie",
+          "item": "hoodie"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "hoodie",
+            "pocket": 0
+          },
+          "id": "matches",
+          "item": "matches"
+        },
+        {
+          "count": 2,
+          "destination": {
+            "kind": "pocket",
+            "parent": "jeans",
+            "pocket": 2
+          },
+          "id": "bandages",
+          "item": "bandage"
+        },
+        {
+          "condition": 1,
+          "destination": {
+            "kind": "hand",
+            "role": "dominant"
+          },
+          "id": "shotgun",
+          "item": "pump_shotgun"
+        },
+        {
+          "count": 40,
+          "destination": {
+            "kind": "pocket",
+            "parent": "jeans",
+            "pocket": 0
+          },
+          "id": "buckshot",
+          "item": "shell_12_gauge_00_buck"
+        },
+        {
+          "count": 40,
+          "destination": {
+            "kind": "pocket",
+            "parent": "jeans",
+            "pocket": 1
+          },
+          "id": "buckshot_reserve",
+          "item": "shell_12_gauge_00_buck"
+        }
+      ],
+      "recipes": [
+        "torch",
+        "candle",
+        "repair_kit",
+        "repair_crowbar",
+        "repair_brick",
+        "repair_planks",
+        "sawn_plank",
+        "door_bar",
+        "make_rope",
+        "assemble_fastener_pack",
+        "rag_to_cloth_strip",
+        "build_plank_wall",
+        "build_plank_floor",
+        "build_timber_beam",
+        "build_wood_door",
+        "build_wood_shelf",
+        "board_up_door",
+        "board_up_window",
+        "panel_window",
+        "hang_window_curtain",
+        "repair_plank_wall",
+        "repair_plank_floor",
+        "repair_improvised_wood_door",
+        "repair_wood_shelf",
+        "cut_sheet_metal_torch",
+        "cut_sheet_metal_saw",
+        "cut_small_sheet_torch",
+        "cut_small_sheet_saw",
+        "grind_kitchen_knife",
+        "hone_kitchen_knife",
+        "grind_kabar",
+        "hone_kabar",
+        "grind_machete",
+        "hone_machete"
+      ],
+      "reentry": {
+        "abilities": [],
+        "allSkills": 10,
+        "attributes": {},
+        "blockedSpawnRadiusMetres": 100,
+        "id": "debug_reentry",
+        "kit": [
+          {
+            "condition": 0.7,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "jeans",
+            "item": "jeans"
+          },
+          {
+            "condition": 0.8,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "sneakers",
+            "item": "sneakers"
+          },
+          {
+            "condition": 0.8,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "hoodie",
+            "item": "hoodie"
+          },
+          {
+            "destination": {
+              "kind": "pocket",
+              "parent": "hoodie",
+              "pocket": 0
+            },
+            "id": "matches",
+            "item": "matches"
+          },
+          {
+            "count": 2,
+            "destination": {
+              "kind": "pocket",
+              "parent": "jeans",
+              "pocket": 2
+            },
+            "id": "bandages",
+            "item": "bandage"
+          }
+        ],
+        "pools": [],
+        "recipes": [
+          "torch",
+          "candle",
+          "repair_kit",
+          "repair_crowbar",
+          "repair_brick",
+          "repair_planks",
+          "sawn_plank",
+          "door_bar",
+          "make_rope",
+          "assemble_fastener_pack",
+          "rag_to_cloth_strip",
+          "build_plank_wall",
+          "build_plank_floor",
+          "build_timber_beam",
+          "build_wood_door",
+          "build_wood_shelf",
+          "board_up_door",
+          "board_up_window",
+          "panel_window",
+          "hang_window_curtain",
+          "repair_plank_wall",
+          "repair_plank_floor",
+          "repair_improvised_wood_door",
+          "repair_wood_shelf",
+          "cut_sheet_metal_torch",
+          "cut_sheet_metal_saw",
+          "cut_small_sheet_torch",
+          "cut_small_sheet_saw",
+          "grind_kitchen_knife",
+          "hone_kitchen_knife",
+          "grind_kabar",
+          "hone_kabar",
+          "grind_machete",
+          "hone_machete"
+        ],
+        "skills": {},
+        "spawnAttemptsPerFrame": 16,
+        "wounds": []
+      },
+      "seed": 1,
+      "site": "holdout_tower_encounter",
+      "skills": {},
+      "startTimeGameTimeOfDay": "12:00",
+      "storeys": 1,
+      "wounds": []
+    }
+  ]
+}

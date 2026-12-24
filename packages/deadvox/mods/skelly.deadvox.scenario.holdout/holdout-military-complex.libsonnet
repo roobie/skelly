@@ -13,6 +13,8 @@
 local perimeter = import 'holdout-perimeter.libsonnet';
 local roads = import 'holdout-roads.libsonnet';
 local context = { usage: ['Military'], tier: 'Tier1' };
+// The pack's `guard-tower.content.ts`.
+local guardTower = 'military_guard_tower';
 // The motor pool's hardstand: trucks and light vehicles left parked in two rows with a lane between, the cover on the
 // way in from the motor-pool gate. Each hulk is drawn through every course it stands in. Its entrance is in the lane
 // between the rows, where a body stands among the hulks.
@@ -208,10 +210,10 @@ local child(id, template, at, rotation, style=null) =
       ],
     },
     children: [
-      // The living half by the main gate: the guardhouse beside the road in, the watch post in the corner over the
+      // The living half by the main gate: the guardhouse beside the road in, a guard tower in the corner over the
       // gate, and the two barrack blocks facing each other across the parade square.
       child('guardhouse', 'military_checkpoint_build', [36, 82], 90, 'work_site_block'),
-      child('watch_post', 'military_checkpoint_build', [84, 82], 270, 'work_site_block'),
+      child('gate_tower', guardTower, [85, 85], 180),
       child('barrack_west', 'military_barrack_block_build', [16, 48], 90, 'work_site_block'),
       child('barrack_east', 'military_barrack_block_build', [72.5, 48], 270, 'work_site_block'),
       // The command post at the head of the square, facing down it to the main gate, over its bunker.
@@ -222,6 +224,8 @@ local child(id, template, at, rotation, style=null) =
       child('vehicle_park', vehiclePark.id, [24, 6], 0),
       child('fuel_point', 'industry_fuel_store_build', [5, 35], 90, 'work_site_block'),
       child('supply_depot', 'military_supply_depot_build', [42, 6], 180, 'work_site_block'),
+      // The back's guard tower, between the depot and the arms fence.
+      child('arms_tower', guardTower, [61, 5], 0),
       // The prize: the armoury in the far corner from the barracks, behind a fence of its own whose one gate faces the
       // square.
       child('armoury', 'military_armoury', [70, 9.5], 180),

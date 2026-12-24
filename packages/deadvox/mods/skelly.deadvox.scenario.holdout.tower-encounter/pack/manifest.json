@@ -1,0 +1,27 @@
+{
+  "debugOnly": true,
+  "dependencies": [
+    "skelly.basic-recipes",
+    "skelly.deadvox.scenario.holdout",
+    "skelly.electric-power",
+    "skelly.firearms",
+    "skelly.hand-tools",
+    "skelly.light-sources",
+    "skelly.medicine",
+    "skelly.melee",
+    "skelly.packaged-foods",
+    "skelly.wearables"
+  ],
+  "files": [
+    {
+      "kind": "content",
+      "path": "encounter.json"
+    }
+  ],
+  "id": "skelly.deadvox.scenario.holdout.tower-encounter",
+  "optIn": true,
+  "overrides": [],
+  "product": false,
+  "tier": "scenario",
+  "version": "1"
+}

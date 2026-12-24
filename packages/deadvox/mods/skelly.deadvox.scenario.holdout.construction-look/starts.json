@@ -3574,11 +3574,10 @@
               "template": "military_checkpoint_build"
             },
             {
-              "at": [84, 82],
-              "id": "watch_post",
-              "rotation": 270,
-              "style": "work_site_block",
-              "template": "military_checkpoint_build"
+              "at": [85, 85],
+              "id": "gate_tower",
+              "rotation": 180,
+              "template": "military_guard_tower"
             },
             {
               "at": [16, 48],
@@ -3625,6 +3624,12 @@
               "rotation": 180,
               "style": "work_site_block",
               "template": "military_supply_depot_build"
+            },
+            {
+              "at": [61, 5],
+              "id": "arms_tower",
+              "rotation": 0,
+              "template": "military_guard_tower"
             },
             {
               "at": [70, 9.5],

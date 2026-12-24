@@ -1129,6 +1129,14 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.surface-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.tower-encounter/encounter.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.tower-encounter/encounter.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.tower-encounter/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.tower-encounter/pack/manifest.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.waves-look/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.waves-look/pack/manifest.json"
     },
@@ -1143,6 +1151,10 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/farmstead.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/farmstead.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/guard-tower.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/guard-tower.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout.jsonnet",

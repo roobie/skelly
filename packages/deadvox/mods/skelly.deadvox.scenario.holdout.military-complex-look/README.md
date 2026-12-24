@@ -28,7 +28,8 @@ Judge these by eye:
   operations room and its plant room, and down again to the strongroom; and up the signals room's stair to the
   sandbagged roof post;
 - whether the armoury's magazine, down the railed stair in its ready store, reads as the deepest prize, and
-  the bunker's strongroom as a lesser one.
+  the bunker's strongroom as a lesser one;
+- whether the two guard towers read above the fence, and their ladders and hatches take you into the cab and back.
 
 Walk the perimeter to check that it closes everywhere but at its gates. Open the map with
 `map.html?site=holdout&seed=N` to see the complex's outline, its gates and the cell it took; reload with

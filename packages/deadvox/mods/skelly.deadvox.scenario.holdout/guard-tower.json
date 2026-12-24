@@ -1,0 +1,88 @@
+{
+  "templates": [
+    {
+      "access": {
+        "entrance": [1, 1, 4],
+        "ground": "grade",
+        "stairs": [],
+        "storeys": [
+          {
+            "floor": 1,
+            "id": "grade"
+          }
+        ]
+      },
+      "id": "military_guard_tower",
+      "layers": [
+        ["========", "========", "========", "========", "========", "========", "========", "========"],
+        ["J......J", "........", "........", "...H....", "...H....", "........", "........", "J......J"],
+        ["J......J", "........", "........", "...H....", "...H....", "........", "........", "J......J"],
+        ["J......J", "........", "........", "...H....", "...H....", "........", "........", "J......J"],
+        ["J......J", "........", "........", "...H....", "...H....", "........", "........", "J......J"],
+        ["J......J", "........", "........", "...H....", "...H....", "........", "........", "J......J"],
+        ["========", "========", "========", "==TTT===", "==TTT===", "========", "========", "========"],
+        ["J======J", "=....FF=", "=....FF=", "=......=", "=......=", "=......=", "=......=", "J======J"],
+        ["J======J", "=....FF=", "=....FF=", "=......=", "=......=", "=......=", "=......=", "J======J"],
+        ["JnnnNNNJ", "w....FFe", "w....FFe", "w......e", "W......E", "W......E", "W......E", "JsssSSSJ"],
+        ["JnnnNNNJ", "w....FFe", "w....FFe", "w......e", "W......E", "W......E", "W......E", "JsssSSSJ"],
+        ["JnnnNNNJ", "w......e", "w......e", "w......e", "W......E", "W......E", "W......E", "JsssSSSJ"],
+        ["========", "========", "========", "========", "========", "========", "========", "========"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Military"]
+      },
+      "palette": {
+        ".": "air",
+        "=": "slab_deck",
+        "E": {
+          "facing": "e",
+          "furniture": "clear_casement_window"
+        },
+        "F": {
+          "facing": "n",
+          "fixed": true,
+          "furniture": "floodlight"
+        },
+        "H": {
+          "facing": "w",
+          "furniture": "ladder"
+        },
+        "J": "steel_joist",
+        "N": {
+          "facing": "n",
+          "furniture": "clear_casement_window"
+        },
+        "S": {
+          "facing": "s",
+          "furniture": "clear_casement_window"
+        },
+        "T": {
+          "facing": "w",
+          "furniture": "roof_hatch"
+        },
+        "W": {
+          "facing": "w",
+          "furniture": "clear_casement_window"
+        },
+        "e": {
+          "facing": "e",
+          "furniture": "clear_casement_window"
+        },
+        "n": {
+          "facing": "n",
+          "furniture": "clear_casement_window"
+        },
+        "s": {
+          "facing": "s",
+          "furniture": "clear_casement_window"
+        },
+        "w": {
+          "facing": "w",
+          "furniture": "clear_casement_window"
+        }
+      },
+      "size": [8, 13, 8]
+    }
+  ]
+}
