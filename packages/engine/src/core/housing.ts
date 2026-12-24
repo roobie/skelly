@@ -80,16 +80,47 @@ export const housingBlueprint = (registry: Registry, furniture: string): PartBlu
   return id === undefined ? undefined : registry.partBlueprints.get(id);
 };
 
-/** Every seeded baseline part multiset a freshly placed housing can roll (excluding player-fitted replacements). */
-export const seededHousingPartOutcomes = (blueprint: PartBlueprintDef): { item: string; count: number }[][] => {
-  const among = blueprint.failure?.among;
-  const cases = among && among.length > 0 ? among : [undefined];
-  return cases.map((failedId) =>
-    blueprint.slots.flatMap((slot) => {
-      const seeded = slot.id === failedId ? slot.failed : slot.initial;
-      return seeded ? [{ item: seeded.item, count: 1 }] : [];
-    }),
-  );
+/** Grouped failure-eligible slots sharing the same `(initial, failed)` item pair. */
+export interface SeededHousingPartGroup {
+  readonly initial: string | undefined;
+  readonly failed: string | undefined;
+  readonly count: number;
+}
+
+/**
+ * Compact O(N) summary of every seeded baseline part multiset a freshly placed housing can roll
+ * (excluding player-fitted replacements): fixed non-failing slots plus grouped failure-eligible slots.
+ */
+export interface SeededHousingPartSummary {
+  readonly fixed: readonly { readonly item: string; readonly count: number }[];
+  readonly failureGroups: readonly SeededHousingPartGroup[];
+}
+
+export const seededHousingPartSummary = (blueprint: PartBlueprintDef): SeededHousingPartSummary => {
+  const among = new Set(blueprint.failure?.among ?? []);
+  const fixedCounts = new Map<string, number>();
+  const failureByPair = new Map<string, { initial: string | undefined; failed: string | undefined; count: number }>();
+  for (const slot of blueprint.slots) {
+    if (!among.has(slot.id)) {
+      if (slot.initial) {
+        fixedCounts.set(slot.initial.item, (fixedCounts.get(slot.initial.item) ?? 0) + 1);
+      }
+      continue;
+    }
+    const initial = slot.initial?.item;
+    const failed = slot.failed?.item;
+    const key = `${initial ?? ''}\0${failed ?? ''}`;
+    const group = failureByPair.get(key);
+    if (group) {
+      group.count += 1;
+    } else {
+      failureByPair.set(key, { initial, failed, count: 1 });
+    }
+  }
+  return {
+    fixed: [...fixedCounts.entries()].map(([item, count]) => ({ item, count })),
+    failureGroups: [...failureByPair.values()],
+  };
 };
 
 interface Assembly {

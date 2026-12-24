@@ -888,4 +888,72 @@ describe('pure craft planner', () => {
     });
     expect('missing' in forcedLiquid).toBe(true);
   });
+
+  it('plans and validates craft escrow iteratively for 12,000 single-option component groups', () => {
+    const groupCount = 12_000;
+    const deepRegistry = baseRegistryWith([
+      {
+        source: 'fixture-deep-craft-groups.json',
+        data: {
+          items: [
+            {
+              id: 'fixture_deep_group_part',
+              workInProgress: false,
+              name: 'Fixture deep group part',
+              category: 'material',
+              weight: 1,
+              size: [1, 1],
+              stack: groupCount,
+            },
+            {
+              id: 'fixture_deep_group_result',
+              workInProgress: false,
+              name: 'Fixture deep group result',
+              category: 'material',
+              weight: 10,
+              size: [1, 2],
+            },
+          ],
+          itemEconomy: [
+            { id: 'fixture_deep_group_part', usage: [], tiers: [], notLoot: true },
+            { id: 'fixture_deep_group_result', usage: [], tiers: [], notLoot: true },
+          ],
+          recipes: [
+            {
+              id: 'fixture_make_deep_group_result',
+              category: [...registry.recipeCategories.keys()][0]!,
+              tags: [],
+              searchTerms: [],
+              result: { item: 'fixture_deep_group_result', count: 1 },
+              timeGameMinutes: 5,
+              skills: {},
+              qualities: {},
+              components: Array.from({ length: groupCount }, () => [{ item: 'fixture_deep_group_part', count: 1 }]),
+            },
+          ],
+        },
+      },
+    ]);
+    const deepRecipe = deepRegistry.recipes.get('fixture_make_deep_group_result')!;
+    const inv = new Inventory(deepRegistry);
+    expect(inv.add(inv.create('fixture_deep_group_part', groupCount), { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
+    const snapshot = bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory: inv,
+      position: [0, 0, 0],
+      blockSize: 0.5,
+      clock: BASE_CLOCK,
+    })();
+    const actor = { skills: {}, knownRecipes: new Set([deepRecipe.id]) };
+
+    const planned = planCraft(deepRecipe, snapshot, actor);
+    expect('plan' in planned).toBe(true);
+    if (!('plan' in planned)) {
+      return;
+    }
+    const wip = inv.beginWork(planned.plan);
+    expect(wip?.work?.kind).toBe('craft');
+    const saved = structuredClone(inv.snapshotState());
+    expect(() => Inventory.restoreState(deepRegistry, saved)).not.toThrow();
+  });
 });

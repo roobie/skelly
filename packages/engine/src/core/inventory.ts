@@ -4833,6 +4833,79 @@ const validWorkTarget = (
   );
 };
 
+interface CraftMatchFrame {
+  group: number;
+  altIndex: number;
+  undo?: { item: string; previous: bigint };
+}
+
+const popCraftMatchFrame = (stack: CraftMatchFrame[], remaining: Map<string, bigint>): void => {
+  const popped = stack.pop();
+  if (popped?.undo) {
+    remaining.set(popped.undo.item, popped.undo.previous);
+  }
+};
+
+const tryPushCraftAlternative = (
+  recipe: RecipeDef,
+  frame: CraftMatchFrame,
+  liquidGroups: ReadonlyMap<number, { liquid: string; volumeMicrolitres: number }>,
+  remaining: Map<string, bigint>,
+): CraftMatchFrame | undefined => {
+  const { group, altIndex } = frame;
+  frame.altIndex += 1;
+  const alternative = recipe.components[group]![altIndex]!;
+  const draw = liquidGroups.get(group);
+  if ('liquid' in alternative) {
+    return draw &&
+      draw.liquid === alternative.liquid &&
+      exactLiquidVolume(recipe, group, altIndex) === BigInt(draw.volumeMicrolitres)
+      ? { group: group + 1, altIndex: 0 }
+      : undefined;
+  }
+  if (draw) {
+    return undefined;
+  }
+  const needed = exactComponentCount(recipe, group, altIndex);
+  const available = remaining.get(alternative.item) ?? 0n;
+  if (available < needed) {
+    return undefined;
+  }
+  remaining.set(alternative.item, available - needed);
+  return { group: group + 1, altIndex: 0, undo: { item: alternative.item, previous: available } };
+};
+
+const matchesRecipeComponents = (
+  recipe: RecipeDef,
+  components: readonly ItemState[],
+  liquidGroups: ReadonlyMap<number, { liquid: string; volumeMicrolitres: number }>,
+): boolean => {
+  const remaining = new Map<string, bigint>();
+  for (const component of components) {
+    remaining.set(component.type, (remaining.get(component.type) ?? 0n) + BigInt(component.count));
+  }
+  const stack: CraftMatchFrame[] = [{ group: 0, altIndex: 0 }];
+  while (stack.length > 0) {
+    const frame = stack.at(-1)!;
+    if (frame.group === recipe.components.length) {
+      if ([...remaining.values()].every((count) => count === 0n)) {
+        return true;
+      }
+      popCraftMatchFrame(stack, remaining);
+      continue;
+    }
+    if (frame.altIndex >= recipe.components[frame.group]!.length) {
+      popCraftMatchFrame(stack, remaining);
+      continue;
+    }
+    const next = tryPushCraftAlternative(recipe, frame, liquidGroups, remaining);
+    if (next) {
+      stack.push(next);
+    }
+  }
+  return false;
+};
+
 const validateCraftWorkItem = (
   registry: Registry,
   work: Extract<NonNullable<ItemState['work']>, { kind: 'craft' }>,
@@ -4855,38 +4928,7 @@ const validateCraftWorkItem = (
     throw new Error('Invalid craft work payload');
   }
   const liquidGroups = validateCraftLiquidDraws(registry, work);
-  const actual = new Map<string, bigint>();
-  for (const component of work.components) {
-    actual.set(component.type, (actual.get(component.type) ?? 0n) + BigInt(component.count));
-  }
-  const matches = (group: number, remaining: Map<string, bigint>): boolean => {
-    if (group === recipe.components.length) {
-      return [...remaining.values()].every((count) => count === 0n);
-    }
-    return recipe.components[group]!.some((alternative, altIndex) => {
-      const draw = liquidGroups.get(group);
-      if ('liquid' in alternative) {
-        return Boolean(
-          draw &&
-            draw.liquid === alternative.liquid &&
-            exactLiquidVolume(recipe, group, altIndex) === BigInt(draw.volumeMicrolitres) &&
-            matches(group + 1, remaining),
-        );
-      }
-      if (draw) {
-        return false;
-      }
-      const needed = exactComponentCount(recipe, group, altIndex);
-      const available = remaining.get(alternative.item) ?? 0n;
-      if (available < needed) {
-        return false;
-      }
-      const next = new Map(remaining);
-      next.set(alternative.item, available - needed);
-      return matches(group + 1, next);
-    });
-  };
-  if (!matches(0, actual)) {
+  if (!matchesRecipeComponents(recipe, work.components, liquidGroups)) {
     throw new Error('Craft inputs do not match recipe');
   }
 };

@@ -598,22 +598,28 @@ const defaultAttachmentItemId = (registry: Registry, attachmentId: string): stri
  * Fitted-slot children `ItemFactory.create` installs on each fresh instance of `def`:
  * `consumableSlot.comesWith` and any default firearm attachments declared by `def.model`.
  */
+export const MAX_DEFAULT_FITTED_NODES = 1024;
+
+/**
+ * Resolves an item's effective default-fitted slot entries in the exact `Object.entries` enumeration order
+ * produced by `ItemFactory.create`, deduplicating repeated slot keys with last-write-wins semantics.
+ */
 export const defaultFittedEntries = (
   registry: Registry,
   def: ItemDef,
 ): { readonly slot: string; readonly item: string }[] => {
-  const entries: { readonly slot: string; readonly item: string }[] = [];
+  const slots: Record<string, string> = {};
   if (def.consumableSlot?.comesWith) {
-    entries.push({ slot: CONSUMABLE_SLOT, item: def.consumableSlot.comesWith });
+    slots[CONSUMABLE_SLOT] = def.consumableSlot.comesWith;
   }
   const model = def.model === undefined ? undefined : registry.models.get(def.model);
   for (const attachment of model?.gun?.attachments ?? []) {
     const attachmentItemId = defaultAttachmentItemId(registry, attachment.id);
     if (attachmentItemId !== undefined) {
-      entries.push({ slot: attachment.mountedAt, item: attachmentItemId });
+      slots[attachment.mountedAt] = attachmentItemId;
     }
   }
-  return entries;
+  return Object.entries(slots).map(([slot, item]) => ({ slot, item }));
 };
 
 const addBigPositive = (counts: Map<string, bigint>, item: string, delta: bigint): void => {
@@ -623,42 +629,75 @@ const addBigPositive = (counts: Map<string, bigint>, item: string, delta: bigint
   counts.set(item, (counts.get(item) ?? 0n) + delta);
 };
 
-/** Iteratively adds fitted-slot children created by `ItemFactory.create` across `instances` parent instances. */
+interface FittedDag {
+  readonly postorder: readonly string[];
+  readonly acyclicEdges: ReadonlyMap<string, readonly string[]>;
+}
+
+const collectFittedDag = (registry: Registry, rootId: string): FittedDag => {
+  const visited = new Set<string>([rootId]);
+  const onStack = new Set<string>([rootId]);
+  const acyclicEdges = new Map<string, string[]>();
+  const postorder: string[] = [];
+  const rootDef = registry.items.get(rootId)!;
+  const stack: { id: string; children: readonly { readonly slot: string; readonly item: string }[]; index: number }[] =
+    [{ id: rootId, children: defaultFittedEntries(registry, rootDef), index: 0 }];
+  while (stack.length > 0) {
+    const frame = stack.at(-1)!;
+    if (frame.index >= frame.children.length) {
+      stack.pop();
+      onStack.delete(frame.id);
+      postorder.push(frame.id);
+      continue;
+    }
+    const child = frame.children[frame.index]!.item;
+    frame.index += 1;
+    if (onStack.has(child)) {
+      continue;
+    }
+    const edges = acyclicEdges.get(frame.id) ?? [];
+    edges.push(child);
+    acyclicEdges.set(frame.id, edges);
+    if (visited.has(child)) {
+      continue;
+    }
+    visited.add(child);
+    const childDef = registry.items.get(child);
+    if (!childDef) {
+      continue;
+    }
+    onStack.add(child);
+    stack.push({ id: child, children: defaultFittedEntries(registry, childDef), index: 0 });
+  }
+  return { postorder, acyclicEdges };
+};
+
+/**
+ * Aggregates fitted-slot children created by `ItemFactory.create` across `instances` parent instances in O(V + E)
+ * over the default-fitted DAG, avoiding exponential tree expansion on shared attachment subgraphs.
+ */
 export const addFactoryFittedChildren = (
   registry: Registry,
   counts: Map<string, bigint>,
   itemId: string,
   instances: bigint,
 ): void => {
-  if (instances <= 0n) {
+  if (instances <= 0n || !registry.items.has(itemId)) {
     return;
   }
-  const rootDef = registry.items.get(itemId);
-  if (!rootDef) {
-    return;
-  }
-  const active = new Set<string>([itemId]);
-  const stack: { id: string; children: readonly { readonly slot: string; readonly item: string }[]; index: number }[] =
-    [{ id: itemId, children: defaultFittedEntries(registry, rootDef), index: 0 }];
-  while (stack.length > 0) {
-    const frame = stack.at(-1)!;
-    if (frame.index >= frame.children.length) {
-      stack.pop();
-      active.delete(frame.id);
+  const { postorder, acyclicEdges } = collectFittedDag(registry, itemId);
+  const multiplicity = new Map<string, bigint>([[itemId, instances]]);
+  // Reverse postorder visits every DAG parent before its children.
+  for (let i = postorder.length - 1; i >= 0; i -= 1) {
+    const id = postorder[i]!;
+    const parentCount = multiplicity.get(id) ?? 0n;
+    if (parentCount <= 0n) {
       continue;
     }
-    const child = frame.children[frame.index]!.item;
-    frame.index += 1;
-    addBigPositive(counts, child, instances);
-    if (active.has(child)) {
-      continue;
+    for (const child of acyclicEdges.get(id) ?? []) {
+      addBigPositive(multiplicity, child, parentCount);
+      addBigPositive(counts, child, parentCount);
     }
-    const childDef = registry.items.get(child);
-    if (!childDef) {
-      continue;
-    }
-    active.add(child);
-    stack.push({ id: child, children: defaultFittedEntries(registry, childDef), index: 0 });
   }
 };
 
@@ -710,15 +749,18 @@ const prepareFittedSlots = (registry: Registry, item: Item, def: ItemDef): Pendi
   } else if (def.firearm && firearmSlotIds(registry, def).length > 0) {
     item.slots = {};
   }
-  const pending: PendingFittedSlot[] = [];
+  const effective: Record<string, string> = {};
   const slot = def.consumableSlot;
   if (slot) {
     item.slots = { ...(item.slots ?? {}) };
     if (slot.comesWith) {
-      pending.push({ slot: CONSUMABLE_SLOT, itemId: slot.comesWith });
+      effective[CONSUMABLE_SLOT] = slot.comesWith;
     }
   }
-  return [...pending, ...defaultAttachmentSlots(registry, def.model)];
+  for (const attachment of defaultAttachmentSlots(registry, def.model)) {
+    effective[attachment.slot] = attachment.itemId;
+  }
+  return Object.entries(effective).map(([slotId, itemId]) => ({ slot: slotId, itemId }));
 };
 
 /** Makes item instances, handing out uids. */
@@ -816,6 +858,7 @@ export class ItemFactory {
     const stack: { type: string; parent: Item; pending: PendingFittedSlot[]; next: number }[] = [
       { type, parent: root.item, pending: root.pendingSlots, next: 0 },
     ];
+    let createdNodes = 1;
     while (stack.length > 0) {
       const frame = stack.at(-1)!;
       if (frame.next >= frame.pending.length) {
@@ -827,6 +870,10 @@ export class ItemFactory {
       frame.next += 1;
       if (active.has(entry.itemId)) {
         throw new Error(`Default fitted slot loop at "${entry.itemId}"`);
+      }
+      createdNodes += 1;
+      if (createdNodes > MAX_DEFAULT_FITTED_NODES) {
+        throw new Error(`Default fitted slot expansion for "${type}" exceeds ${MAX_DEFAULT_FITTED_NODES} items`);
       }
       const child = this.createSingle(registry, entry.itemId, 1, {});
       frame.parent.slots = { ...(frame.parent.slots ?? {}), [entry.slot]: child.item };

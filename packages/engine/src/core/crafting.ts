@@ -305,29 +305,22 @@ interface CraftSelection {
   sources?: CraftSources | undefined;
 }
 interface Combination {
-  group: number;
   requirements: Map<string, bigint>;
   demands: LiquidDemand[];
-  liquidPerUnit: Map<string, bigint>;
   selected: CraftPreference;
 }
 const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
-const nextLiquidPerUnitMap = (
+const nextLiquidPerUnit = (
   liquidPerUnit: ReadonlyMap<string, bigint>,
   liquid: string,
   volumeBig: bigint,
   resultCount: bigint,
-): Map<string, bigint> | undefined => {
+): bigint | undefined => {
   if (volumeBig > MAX_SAFE_BIGINT || volumeBig % resultCount !== 0n) {
     return undefined;
   }
   const perUnit = (liquidPerUnit.get(liquid) ?? 0n) + volumeBig / resultCount;
-  if (perUnit > MAX_SAFE_BIGINT) {
-    return undefined;
-  }
-  const updated = new Map(liquidPerUnit);
-  updated.set(liquid, perUnit);
-  return updated;
+  return perUnit > MAX_SAFE_BIGINT ? undefined : perUnit;
 };
 const allowedLiquidEntries = (
   index: ReachIndex,
@@ -342,62 +335,134 @@ const allowedLiquidEntries = (
     : [...new Set(restricted)].flatMap((uid) => candidates.filter((entry) => entry.item.uid === uid));
 };
 
-function* componentAlternatives(
-  context: { recipe: RecipeDef; index: ReachIndex; prefer: CraftPreference; sources: CraftSources },
-  { group, requirements, demands, liquidPerUnit, selected }: Combination = {
-    group: 0,
+type ComponentUndo =
+  | { readonly kind: 'item'; readonly item: string; readonly previous: bigint | undefined; readonly group: number }
+  | { readonly kind: 'liquid'; readonly liquid: string; readonly previous: bigint | undefined; readonly group: number };
+
+interface ComponentSearchState {
+  requirements: Map<string, bigint>;
+  demands: LiquidDemand[];
+  liquidPerUnit: Map<string, bigint>;
+  selected: Record<number, AlternativeRef>;
+}
+
+interface ComponentSearchFrame {
+  group: number;
+  altIndex: number;
+  undo?: ComponentUndo;
+}
+
+const undoComponentChoice = (undo: ComponentUndo, state: ComponentSearchState): void => {
+  delete state.selected[undo.group];
+  if (undo.kind === 'item') {
+    if (undo.previous === undefined) {
+      state.requirements.delete(undo.item);
+    } else {
+      state.requirements.set(undo.item, undo.previous);
+    }
+    return;
+  }
+  state.demands.pop();
+  if (undo.previous === undefined) {
+    state.liquidPerUnit.delete(undo.liquid);
+  } else {
+    state.liquidPerUnit.set(undo.liquid, undo.previous);
+  }
+};
+
+const popComponentFrame = (stack: ComponentSearchFrame[], state: ComponentSearchState): void => {
+  const finished = stack.pop();
+  if (finished?.undo) {
+    undoComponentChoice(finished.undo, state);
+  }
+};
+
+const pushComponentAlternative = (
+  context: {
+    recipe: RecipeDef;
+    index: ReachIndex;
+    prefer: CraftPreference;
+    sources: CraftSources;
+    resultCount: bigint;
+  },
+  state: ComponentSearchState,
+  stack: ComponentSearchFrame[],
+  frame: ComponentSearchFrame,
+): void => {
+  const { recipe, index, prefer, sources, resultCount } = context;
+  const { group, altIndex } = frame;
+  frame.altIndex += 1;
+  const alternative = recipe.components[group]![altIndex]!;
+  const ref = alternativeRef(alternative);
+  if (prefer[group] !== undefined && !sameAlternative(prefer[group]!, ref)) {
+    return;
+  }
+  if ('item' in alternative) {
+    const previous = state.requirements.get(alternative.item);
+    state.requirements.set(alternative.item, (previous ?? 0n) + exactComponentCount(recipe, group, altIndex));
+    state.selected[group] = ref;
+    stack.push({
+      group: group + 1,
+      altIndex: 0,
+      undo: { kind: 'item', item: alternative.item, previous, group },
+    });
+    return;
+  }
+  const volumeBig = exactLiquidVolume(recipe, group, altIndex);
+  const nextPerUnit = nextLiquidPerUnit(state.liquidPerUnit, alternative.liquid, volumeBig, resultCount);
+  if (nextPerUnit === undefined) {
+    return;
+  }
+  const previous = state.liquidPerUnit.get(alternative.liquid);
+  state.liquidPerUnit.set(alternative.liquid, nextPerUnit);
+  const allowed = allowedLiquidEntries(index, sources, group, alternative.liquid);
+  state.demands.push({ group, liquid: alternative.liquid, volumeMicrolitres: Number(volumeBig), allowed });
+  state.selected[group] = ref;
+  stack.push({
+    group: group + 1,
+    altIndex: 0,
+    undo: { kind: 'liquid', liquid: alternative.liquid, previous, group },
+  });
+};
+
+function* componentAlternatives(context: {
+  recipe: RecipeDef;
+  index: ReachIndex;
+  prefer: CraftPreference;
+  sources: CraftSources;
+}): Generator<Combination> {
+  const searchContext = { ...context, resultCount: BigInt(context.recipe.result.count) };
+  const state: ComponentSearchState = {
     requirements: new Map(),
     demands: [],
     liquidPerUnit: new Map(),
     selected: {},
-  },
-): Generator<Omit<Combination, 'group' | 'liquidPerUnit'>> {
-  const { recipe, index, prefer, sources } = context;
-  if (group === recipe.components.length) {
-    yield { requirements, demands, selected };
-    return;
-  }
-  const groupAlternatives = recipe.components[group]!;
-  const resultCount = BigInt(recipe.result.count);
-  for (let altIndex = 0; altIndex < groupAlternatives.length; altIndex += 1) {
-    const alternative = groupAlternatives[altIndex]!;
-    if (prefer[group] !== undefined && !sameAlternative(prefer[group]!, alternativeRef(alternative))) {
+  };
+  const stack: ComponentSearchFrame[] = [{ group: 0, altIndex: 0 }];
+  while (stack.length > 0) {
+    const frame = stack.at(-1)!;
+    if (frame.group === context.recipe.components.length) {
+      yield {
+        requirements: new Map(state.requirements),
+        demands: [...state.demands],
+        selected: { ...state.selected },
+      };
+      popComponentFrame(stack, state);
       continue;
     }
-    const next = new Map(requirements);
-    const choices = { ...selected, [group]: alternativeRef(alternative) };
-    if ('item' in alternative) {
-      next.set(alternative.item, (next.get(alternative.item) ?? 0n) + exactComponentCount(recipe, group, altIndex));
-      yield* componentAlternatives(context, {
-        group: group + 1,
-        requirements: next,
-        demands,
-        liquidPerUnit,
-        selected: choices,
-      });
+    if (frame.altIndex >= context.recipe.components[frame.group]!.length) {
+      popComponentFrame(stack, state);
       continue;
     }
-    const volumeBig = exactLiquidVolume(recipe, group, altIndex);
-    const nextPerUnit = nextLiquidPerUnitMap(liquidPerUnit, alternative.liquid, volumeBig, resultCount);
-    if (!nextPerUnit) {
-      continue;
-    }
-    const allowed = allowedLiquidEntries(index, sources, group, alternative.liquid);
-    yield* componentAlternatives(context, {
-      group: group + 1,
-      requirements: next,
-      selected: choices,
-      liquidPerUnit: nextPerUnit,
-      demands: [...demands, { group, liquid: alternative.liquid, volumeMicrolitres: Number(volumeBig), allowed }],
-    });
+    pushComponentAlternative(searchContext, state, stack, frame);
   }
 }
 
-function* toolSelections(
+const buildToolChoices = (
   needs: [string, number][],
   index: ReachIndex,
   requirements: ReadonlyMap<string, bigint>,
-): Generator<CraftPlan['tools']> {
+): ReachEntry[][] => {
   const providers = needs.map(([quality, level]) =>
     (index.qualities.get(quality) ?? []).filter((provider) => provider.level >= level),
   );
@@ -412,7 +477,7 @@ function* toolSelections(
       limits.set(type, (limits.get(type) ?? 0) + 1);
     }
   }
-  const choices = providers.map((candidates) => {
+  return providers.map((candidates) => {
     const [free] = candidates
       .filter(({ entry }) => !requirements.has(entry.item.type))
       .sort((a, b) => a.entry.item.uid - b.entry.item.uid);
@@ -431,26 +496,55 @@ function* toolSelections(
     );
     return free ? [free.entry, ...retained] : retained;
   });
+};
+
+const popToolFrame = (stack: unknown[], selected: CraftPlan['tools']): void => {
+  stack.pop();
+  if (selected.length > 0) {
+    selected.pop();
+  }
+};
+
+function* toolSelections(
+  needs: [string, number][],
+  index: ReachIndex,
+  requirements: ReadonlyMap<string, bigint>,
+): Generator<CraftPlan['tools']> {
+  const choices = buildToolChoices(needs, index, requirements);
   // Different quality assignments with the same reserved UIDs have identical
   // future feasibility and allocation. Evaluate each reservation set only once.
   const visited = Array.from({ length: needs.length + 1 }, () => new Set<string>());
-  function* visit(selected: CraftPlan['tools']): Generator<CraftPlan['tools']> {
-    const position = selected.length;
-    const key = [...new Set(selected.map(({ item }) => item.uid))].sort((a, b) => a - b).join(',');
-    if (visited[position]!.has(key)) {
-      return;
+  const selected: CraftPlan['tools'][number][] = [];
+  const stack: { position: number; choiceIndex: number; checked: boolean }[] = [
+    { position: 0, choiceIndex: 0, checked: false },
+  ];
+  while (stack.length > 0) {
+    const frame = stack.at(-1)!;
+    if (!frame.checked) {
+      frame.checked = true;
+      const key = [...new Set(selected.map(({ item }) => item.uid))].sort((a, b) => a - b).join(',');
+      if (visited[frame.position]!.has(key)) {
+        popToolFrame(stack, selected);
+        continue;
+      }
+      visited[frame.position]!.add(key);
+      if (frame.position === needs.length) {
+        yield [...selected];
+        popToolFrame(stack, selected);
+        continue;
+      }
     }
-    visited[position]!.add(key);
-    if (position === needs.length) {
-      yield selected;
-      return;
+    const candidates = choices[frame.position]!;
+    if (frame.choiceIndex >= candidates.length) {
+      popToolFrame(stack, selected);
+      continue;
     }
-    const [quality] = needs[position]!;
-    for (const entry of choices[position]!) {
-      yield* visit([...selected, { item: entry.item, quality }]);
-    }
+    const entry = candidates[frame.choiceIndex]!;
+    frame.choiceIndex += 1;
+    const [quality] = needs[frame.position]!;
+    selected.push({ item: entry.item, quality });
+    stack.push({ position: frame.position + 1, choiceIndex: 0, checked: false });
   }
-  yield* visit([]);
 }
 
 const allocateCombination = (

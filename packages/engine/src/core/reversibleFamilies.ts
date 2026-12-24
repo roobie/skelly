@@ -1,7 +1,7 @@
 import type { Registry } from './content.ts';
 import { maxAttainableToolLevels, maxRecoveryOutputs } from './disassembly.ts';
 import { isPerishableDef } from './food.ts';
-import { housingBlueprint, seededHousingPartOutcomes } from './housing.ts';
+import { housingBlueprint, type SeededHousingPartSummary, seededHousingPartSummary } from './housing.ts';
 import { addFactoryCreatedItems, addFactoryFittedChildren, defaultFittedEntries, itemStackLimit } from './items.ts';
 import { type MaterialChoice, type MaterialOperation, materialCycle } from './materialCycles.ts';
 import { blockTransitions, rubbleBlockIds } from './rubble.ts';
@@ -40,6 +40,7 @@ interface ResetGraph {
 }
 
 const MAX_INTACT_TRAVERSAL_STEPS = 2_000_000;
+const MAX_REVERSIBLE_FAMILY_ISSUES = 256;
 
 interface IntactSccDag {
   readonly sccs: readonly (readonly string[])[];
@@ -57,6 +58,11 @@ interface ResolveContext {
   readonly intactRoutes: ReadonlyMap<string, readonly ReadonlyMap<string, bigint>[]>;
   readonly intactDag: IntactSccDag;
   intactStepsRemaining: number;
+  issueCount: number;
+  limitExceeded: boolean;
+  issuesTruncated: boolean;
+  truncatedOrigin?: Pick<ReversibleFamilyIssue, 'section' | 'id' | 'path'>;
+  limitOrigin?: Pick<ReversibleFamilyIssue, 'section' | 'id' | 'path'>;
 }
 
 const addBigCount = (counts: Map<string, bigint>, item: string, delta: bigint): void => {
@@ -388,45 +394,53 @@ const itemRoutes = (registry: Registry, item: ItemDef, context: ResolveContext):
   return routes;
 };
 
+const housingBaselineRows = (summary: SeededHousingPartSummary): { item: string; count: number }[] => {
+  const rows: { item: string; count: number }[] = summary.fixed.map(({ item, count }) => ({ item, count }));
+  for (const group of summary.failureGroups) {
+    if (group.initial !== undefined) {
+      rows.push({ item: group.initial, count: group.count });
+    }
+  }
+  return rows;
+};
+
 const furnitureRoutes = (registry: Registry, furniture: FurnitureDef, context: ResolveContext): RecoveryRoute[] => {
   const routes: RecoveryRoute[] = [];
   const blueprint = housingBlueprint(registry, furniture.id);
-  const seededOutcomes = blueprint ? seededHousingPartOutcomes(blueprint) : [[]];
+  const seeded = blueprint ? housingBaselineRows(seededHousingPartSummary(blueprint)) : [];
   const takeApart = furniture.takeApart?.yield
     ? maxRecoveryOutputs(registry, furniture.takeApart.yield, context.toolLevels)
     : undefined;
   const debris = furniture.ruin?.debris;
-  for (const seeded of seededOutcomes) {
-    if (takeApart) {
-      const perUnit = expandedOutputs(registry, [...seeded, ...takeApart]);
-      routes.push({
-        name: 'takeApart',
-        path: '.takeApart.yield',
-        intact: true,
-        perUnit,
-        resetsState: anyYieldResetsState(registry, perUnit, context),
-      });
-    }
-    if (debris) {
-      const perUnit = expandedOutputs(registry, [...seeded, ...debris]);
-      routes.push({
-        name: 'ruin.debris',
-        path: '.ruin.debris',
-        intact: false,
-        perUnit,
-        resetsState: anyYieldResetsState(registry, perUnit, context),
-      });
-    }
-    if (!takeApart && seeded.length > 0) {
-      const perUnit = expandedOutputs(registry, seeded);
-      routes.push({
-        name: 'takeApart.parts',
-        path: '.takeApart.parts',
-        intact: true,
-        perUnit,
-        resetsState: anyYieldResetsState(registry, perUnit, context),
-      });
-    }
+  if (takeApart) {
+    const perUnit = expandedOutputs(registry, [...seeded, ...takeApart]);
+    routes.push({
+      name: 'takeApart',
+      path: '.takeApart.yield',
+      intact: true,
+      perUnit,
+      resetsState: anyYieldResetsState(registry, perUnit, context),
+    });
+  }
+  if (debris) {
+    const perUnit = expandedOutputs(registry, [...seeded, ...debris]);
+    routes.push({
+      name: 'ruin.debris',
+      path: '.ruin.debris',
+      intact: false,
+      perUnit,
+      resetsState: anyYieldResetsState(registry, perUnit, context),
+    });
+  }
+  if (!takeApart && seeded.length > 0) {
+    const perUnit = expandedOutputs(registry, seeded);
+    routes.push({
+      name: 'takeApart.parts',
+      path: '.takeApart.parts',
+      intact: true,
+      perUnit,
+      resetsState: anyYieldResetsState(registry, perUnit, context),
+    });
   }
   return routes;
 };
@@ -487,7 +501,43 @@ interface ResolvedTarget {
   readonly targetId: string;
   readonly degradable: boolean;
   readonly routes: RecoveryRoute[];
+  readonly housing?: SeededHousingPartSummary | undefined;
 }
+
+const resolveEntityTarget = (registry: Registry, entityId: string, context: ResolveContext): ResolvedTarget[] => {
+  const furniture = registry.furniture.get(entityId);
+  if (!furniture) {
+    return [];
+  }
+  const blueprint = housingBlueprint(registry, furniture.id);
+  const housing = blueprint ? seededHousingPartSummary(blueprint) : undefined;
+  return [
+    {
+      key: `entity:${furniture.id}`,
+      targetId: furniture.id,
+      degradable: true,
+      routes: furnitureRoutes(registry, furniture, context),
+      ...(housing && housing.failureGroups.length > 0 ? { housing } : {}),
+    },
+  ];
+};
+
+const resolveBlockTargets = (registry: Registry, recipe: RecipeDef, context: ResolveContext): ResolvedTarget[] => {
+  const targets: ResolvedTarget[] = [];
+  for (const id of placedBlockIds(recipe)) {
+    const block = registry.blocks[registry.blockIds.get(id) ?? -1];
+    if (!block) {
+      continue;
+    }
+    targets.push({
+      key: `block:${block.id}`,
+      targetId: block.id,
+      degradable: block.solid && registry.blockMaterials.get(block.material)?.breakable === true,
+      routes: blockRoutes(registry, block.id, context),
+    });
+  }
+  return targets;
+};
 
 const resolveTargets = (registry: Registry, recipe: RecipeDef, context: ResolveContext): ResolvedTarget[] => {
   const { result } = recipe;
@@ -505,17 +555,7 @@ const resolveTargets = (registry: Registry, recipe: RecipeDef, context: ResolveC
       : [];
   }
   if ('entity' in result) {
-    const furniture = registry.furniture.get(result.entity);
-    return furniture
-      ? [
-          {
-            key: `entity:${furniture.id}`,
-            targetId: furniture.id,
-            degradable: true,
-            routes: furnitureRoutes(registry, furniture, context),
-          },
-        ]
-      : [];
+    return resolveEntityTarget(registry, result.entity, context);
   }
   if ('boarding' in result) {
     const boarding = registry.boardings.get(result.boarding);
@@ -530,20 +570,7 @@ const resolveTargets = (registry: Registry, recipe: RecipeDef, context: ResolveC
         ]
       : [];
   }
-  const targets: ResolvedTarget[] = [];
-  for (const id of placedBlockIds(recipe)) {
-    const block = registry.blocks[registry.blockIds.get(id) ?? -1];
-    if (!block) {
-      continue;
-    }
-    targets.push({
-      key: `block:${block.id}`,
-      targetId: block.id,
-      degradable: block.solid && registry.blockMaterials.get(block.material)?.breakable === true,
-      routes: blockRoutes(registry, block.id, context),
-    });
-  }
-  return targets;
+  return resolveBlockTargets(registry, recipe, context);
 };
 
 interface FamilyMember {
@@ -874,30 +901,61 @@ const hasPositiveOutsideChild = (
   return false;
 };
 
-const forwardReachableIntact = (
-  seeds: Iterable<string>,
-  intactRoutes: ReadonlyMap<string, readonly ReadonlyMap<string, bigint>[]>,
-): Set<string> => {
+interface ReachSearchState {
+  readonly reached: Set<string>;
+  readonly queue: string[];
+}
+
+const seedReachSearch = (seeds: Iterable<string>, context: ResolveContext): ReachSearchState | undefined => {
   const reached = new Set<string>();
   const queue: string[] = [];
   for (const id of seeds) {
+    context.intactStepsRemaining -= 1;
+    if (context.intactStepsRemaining < 0) {
+      context.limitExceeded = true;
+      return undefined;
+    }
     if (!reached.has(id)) {
       reached.add(id);
       queue.push(id);
     }
   }
-  while (queue.length > 0) {
-    const id = queue.pop()!;
-    for (const route of intactRoutes.get(id) ?? []) {
-      for (const [child, qty] of route) {
-        if (qty > 0n && !reached.has(child)) {
-          reached.add(child);
-          queue.push(child);
-        }
+  return { reached, queue };
+};
+
+const enqueuePositiveChildren = (
+  entries: Iterable<readonly [string, bigint]>,
+  search: ReachSearchState,
+  context: ResolveContext,
+): boolean => {
+  for (const [child, qty] of entries) {
+    context.intactStepsRemaining -= 1;
+    if (context.intactStepsRemaining < 0) {
+      context.limitExceeded = true;
+      return false;
+    }
+    if (qty > 0n && !search.reached.has(child)) {
+      search.reached.add(child);
+      search.queue.push(child);
+    }
+  }
+  return true;
+};
+
+const forwardReachableIntact = (seeds: Iterable<string>, context: ResolveContext): Set<string> | undefined => {
+  const search = seedReachSearch(seeds, context);
+  if (!search) {
+    return undefined;
+  }
+  while (search.queue.length > 0) {
+    const id = search.queue.pop()!;
+    for (const route of context.intactRoutes.get(id) ?? []) {
+      if (!enqueuePositiveChildren(route, search, context)) {
+        return undefined;
       }
     }
   }
-  return reached;
+  return search.reached;
 };
 
 const forwardReachableSccs = (items: ReadonlySet<string>, sccOf: ReadonlyMap<string, number>): Set<number> => {
@@ -1066,25 +1124,39 @@ const collectReachableRecoveryItems = (
   registry: Registry,
   seeds: Iterable<string>,
   context: ResolveContext,
-): Set<string> => {
-  const reached = new Set<string>(seeds);
-  const queue = [...reached];
-  while (queue.length > 0) {
-    const id = queue.pop()!;
+): Set<string> | undefined => {
+  const search = seedReachSearch(seeds, context);
+  if (!search) {
+    return undefined;
+  }
+  while (search.queue.length > 0) {
+    const id = search.queue.pop()!;
     const def = registry.items.get(id);
     if (!def) {
       continue;
     }
     for (const route of itemRoutes(registry, def, context)) {
-      for (const [child, qty] of route.perUnit) {
-        if (qty > 0n && !reached.has(child)) {
-          reached.add(child);
-          queue.push(child);
-        }
+      if (!enqueuePositiveChildren(route.perUnit, search, context)) {
+        return undefined;
       }
     }
   }
-  return reached;
+  return search.reached;
+};
+
+const pushBoundedIssue = (
+  issues: ReversibleFamilyIssue[],
+  issue: ReversibleFamilyIssue,
+  context: ResolveContext,
+): boolean => {
+  if (context.issueCount >= MAX_REVERSIBLE_FAMILY_ISSUES) {
+    context.truncatedOrigin ??= { section: issue.section, id: issue.id, path: issue.path };
+    context.issuesTruncated = true;
+    return false;
+  }
+  context.issueCount += 1;
+  issues.push(issue);
+  return true;
 };
 
 interface SubstitutionQuery {
@@ -1093,79 +1165,119 @@ interface SubstitutionQuery {
   readonly reported: Set<string>;
 }
 
+interface SubstitutionScanState {
+  readonly batchOutputs: ReadonlyMap<string, bigint>;
+  readonly forwardReachable: ReadonlySet<string>;
+  readonly reported: Set<string>;
+  readonly issues: ReversibleFamilyIssue[];
+  allowedSccs?: ReadonlySet<number>;
+}
+
+const substitutionIssue = (recipeId: string, targetId: string, yieldItem: string): ReversibleFamilyIssue => ({
+  section: 'recipes',
+  id: recipeId,
+  path: '.components',
+  message: `intact recovery of "${targetId}" returns "${yieldItem}" from an alternative component binding of "${recipeId}", allowing alternative substitution`,
+});
+
+const checkSubstitutionCandidate = (
+  member: FamilyMember,
+  yieldItem: string,
+  state: SubstitutionScanState,
+  context: ResolveContext,
+): boolean => {
+  const { recipe, target, inputs } = member;
+  const guaranteed = inputs.guaranteedMin.get(yieldItem) ?? 0n;
+  if (guaranteed === 0n) {
+    state.reported.add(yieldItem);
+    return pushBoundedIssue(state.issues, substitutionIssue(recipe.id, target.targetId, yieldItem), context);
+  }
+  state.allowedSccs ??= forwardReachableSccs(state.forwardReachable, context.intactDag.sccOf);
+  const verdict = intactExceedsGuaranteed(
+    { outputs: state.batchOutputs, target: yieldItem, guaranteed, allowedSccs: state.allowedSccs },
+    context,
+  );
+  if (verdict === 'limit') {
+    context.limitExceeded = true;
+    return false;
+  }
+  if (verdict === 'exceeds') {
+    state.reported.add(yieldItem);
+    return pushBoundedIssue(state.issues, substitutionIssue(recipe.id, target.targetId, yieldItem), context);
+  }
+  return true;
+};
+
 const alternativeSubstitutionIssues = (
   member: FamilyMember,
   query: SubstitutionQuery,
   context: ResolveContext,
 ): ReversibleFamilyIssue[] => {
-  const { recipe, target, inputs } = member;
   const { batchOutputs, familyAlts, reported } = query;
-  if (batchOutputs.size === 0 || familyAlts.size === 0) {
+  if (batchOutputs.size === 0 || familyAlts.size === 0 || context.limitExceeded || context.issuesTruncated) {
     return [];
   }
-  const forwardReachable = forwardReachableIntact(batchOutputs.keys(), context.intactRoutes);
-  let allowedSccs: ReadonlySet<number> | undefined;
-  const issues: ReversibleFamilyIssue[] = [];
-  for (const yieldItem of familyAlts) {
-    if (reported.has(yieldItem) || !forwardReachable.has(yieldItem)) {
+  const forwardReachable = forwardReachableIntact(batchOutputs.keys(), context);
+  if (!forwardReachable) {
+    return [];
+  }
+  // Iterate the smaller set so large inert families check O(|forwardReachable|) instead of O(|familyAlts|).
+  const [candidates, lookup] =
+    familyAlts.size <= forwardReachable.size ? [familyAlts, forwardReachable] : [forwardReachable, familyAlts];
+  const state: SubstitutionScanState = { batchOutputs, forwardReachable, reported, issues: [] };
+  for (const yieldItem of candidates) {
+    context.intactStepsRemaining -= 1;
+    if (context.intactStepsRemaining < 0) {
+      context.limitExceeded = true;
+      break;
+    }
+    if (reported.has(yieldItem) || !lookup.has(yieldItem)) {
       continue;
     }
-    const guaranteed = inputs.guaranteedMin.get(yieldItem) ?? 0n;
-    if (guaranteed === 0n) {
-      reported.add(yieldItem);
-      issues.push({
-        section: 'recipes',
-        id: recipe.id,
-        path: '.components',
-        message: `intact recovery of "${target.targetId}" returns "${yieldItem}" from an alternative component binding of "${recipe.id}", allowing alternative substitution`,
-      });
-      continue;
-    }
-    allowedSccs ??= forwardReachableSccs(forwardReachable, context.intactDag.sccOf);
-    const verdict = intactExceedsGuaranteed(
-      { outputs: batchOutputs, target: yieldItem, guaranteed, allowedSccs },
-      context,
-    );
-    if (verdict === 'exceeds') {
-      reported.add(yieldItem);
-      issues.push({
-        section: 'recipes',
-        id: recipe.id,
-        path: '.components',
-        message: `intact recovery of "${target.targetId}" returns "${yieldItem}" from an alternative component binding of "${recipe.id}", allowing alternative substitution`,
-      });
-    } else if (verdict === 'limit') {
-      reported.add(yieldItem);
-      issues.push({
-        section: 'recipes',
-        id: recipe.id,
-        path: '.components',
-        message: `cannot verify alternative substitution of "${yieldItem}" for "${recipe.id}" within traversal limits`,
-      });
+    if (!checkSubstitutionCandidate(member, yieldItem, state, context)) {
+      break;
     }
   }
-  return issues;
+  return state.issues;
 };
 
 const replenishableResetIssues = (
   registry: Registry,
   member: FamilyMember,
   reachableItems: ReadonlySet<string>,
+  context: ResolveContext,
 ): ReversibleFamilyIssue[] => {
   const { recipe, target, inputs } = member;
   const issues: ReversibleFamilyIssue[] = [];
-  for (const yieldItem of reachableItems) {
-    if (!inputs.allSolidInputs.has(yieldItem)) {
+  const [candidates, lookup] =
+    inputs.allSolidInputs.size <= reachableItems.size
+      ? [inputs.allSolidInputs, reachableItems]
+      : [reachableItems, inputs.allSolidInputs];
+  for (const yieldItem of candidates) {
+    context.intactStepsRemaining -= 1;
+    if (context.intactStepsRemaining < 0) {
+      context.limitExceeded = true;
+      break;
+    }
+    if (!lookup.has(yieldItem)) {
       continue;
     }
     const def = registry.items.get(yieldItem);
-    if (def && isReplenishableItem(registry, def)) {
-      issues.push({
-        section: 'recipes',
-        id: recipe.id,
-        path: '.result',
-        message: `recovering "${target.targetId}" returns replenishable item "${yieldItem}" consumed by "${recipe.id}", resetting its charge, fuel, burn time, fill, freshness or factory component`,
-      });
+    if (
+      def &&
+      isReplenishableItem(registry, def) &&
+      !pushBoundedIssue(
+        issues,
+        {
+          section: 'recipes',
+          id: recipe.id,
+          path: '.result',
+          message: `recovering "${target.targetId}" returns replenishable item "${yieldItem}" consumed by "${recipe.id}", resetting its charge, fuel, burn time, fill, freshness or factory component`,
+        },
+        context,
+      )
+    ) {
+      break;
     }
   }
   return issues;
@@ -1271,6 +1383,89 @@ const appendBlockResetOps = (
   }
 };
 
+const appendHousingResetOps = (input: {
+  graph: ResetGraph;
+  registry: Registry;
+  furniture: FurnitureDef;
+  summary: SeededHousingPartSummary;
+  context: ResolveContext;
+}): void => {
+  const { graph, registry, furniture, summary, context } = input;
+  const sourceStock = `@entity:${furniture.id}`;
+  const failMin = `@hfmin:${furniture.id}`;
+  const failCap = `@hfcap:${furniture.id}`;
+  const takeApart = furniture.takeApart?.yield
+    ? maxRecoveryOutputs(registry, furniture.takeApart.yield, context.toolLevels)
+    : undefined;
+  const debris = furniture.ruin?.debris;
+  const routes: { name: string; path: string; extra: readonly { item: string; count: number }[] }[] = [];
+  if (takeApart) {
+    routes.push({ name: 'takeApart', path: '.takeApart.yield', extra: takeApart });
+  }
+  if (debris) {
+    routes.push({ name: 'ruin.debris', path: '.ruin.debris', extra: debris });
+  }
+  if (routes.length === 0) {
+    routes.push({ name: 'takeApart.parts', path: '.takeApart.parts', extra: [] });
+  }
+  for (const route of routes) {
+    const fixedOutputsMap = expandedOutputs(registry, [...summary.fixed, ...route.extra]);
+    const balance = new Map<string, bigint>([
+      [sourceStock, -1n],
+      [failMin, -1n],
+      [failCap, 1n],
+    ]);
+    addBigCounts(balance, fixedOutputsMap);
+    summary.failureGroups.forEach((group, index) => {
+      addBigCount(balance, `@hslot:${furniture.id}:${index}`, BigInt(group.count));
+    });
+    if (anyYieldResetsState(registry, fixedOutputsMap, context)) {
+      addBigCount(balance, allocResetStock(graph), 1n);
+    }
+    pushResetOp(
+      graph,
+      { balance, section: 'items', id: furniture.id, path: route.path },
+      { section: 'furniture', id: furniture.id, path: route.path, role: 'recovery', routeLabel: route.name },
+    );
+  }
+  const partMeta: ResetOpMeta = {
+    section: 'furniture',
+    id: furniture.id,
+    path: '.takeApart.parts',
+    role: 'recovery',
+    routeLabel: 'takeApart.parts',
+  };
+  summary.failureGroups.forEach((group, index) => {
+    const slotToken = `@hslot:${furniture.id}:${index}`;
+    if (group.initial !== undefined) {
+      const keepOutputs = expandedOutputs(registry, [{ item: group.initial, count: 1 }]);
+      const balance = new Map<string, bigint>([[slotToken, -1n]]);
+      addBigCounts(balance, keepOutputs);
+      if (anyYieldResetsState(registry, keepOutputs, context)) {
+        addBigCount(balance, allocResetStock(graph), 1n);
+      }
+      pushResetOp(graph, { balance, section: 'items', id: furniture.id, path: '.takeApart.parts' }, partMeta);
+    }
+    const failBalance = new Map<string, bigint>([
+      [slotToken, -1n],
+      [failMin, 1n],
+      [failCap, -1n],
+    ]);
+    if (group.failed !== undefined) {
+      const failOutputs = expandedOutputs(registry, [{ item: group.failed, count: 1 }]);
+      addBigCounts(failBalance, failOutputs);
+      if (anyYieldResetsState(registry, failOutputs, context)) {
+        addBigCount(failBalance, allocResetStock(graph), 1n);
+      }
+    }
+    pushResetOp(
+      graph,
+      { balance: failBalance, section: 'items', id: furniture.id, path: '.takeApart.parts' },
+      partMeta,
+    );
+  });
+};
+
 const appendWorldResetOps = (
   graph: ResetGraph,
   registry: Registry,
@@ -1278,6 +1473,12 @@ const appendWorldResetOps = (
   placedBlocks: ReadonlySet<string>,
 ): void => {
   for (const furniture of registry.furniture.values()) {
+    const blueprint = housingBlueprint(registry, furniture.id);
+    const summary = blueprint ? seededHousingPartSummary(blueprint) : undefined;
+    if (summary && summary.failureGroups.length > 0) {
+      appendHousingResetOps({ graph, registry, furniture, summary, context });
+      continue;
+    }
     for (const route of furnitureRoutes(registry, furniture, context)) {
       pushRecoveryResetOp(graph, {
         sourceStock: `@entity:${furniture.id}`,
@@ -1486,7 +1687,61 @@ const addPositiveKeys = (target: Set<string>, counts: ReadonlyMap<string, bigint
   }
 };
 
+const addScaledSigned = (target: Map<string, bigint>, source: ReadonlyMap<string, bigint>, scale: bigint): void => {
+  for (const [item, count] of source) {
+    addBigCount(target, item, count * scale);
+  }
+};
+
+const checkHousingFailureDeltas = (
+  registry: Registry,
+  member: FamilyMember,
+  args: {
+    batchOutputs: Map<string, bigint>;
+    familyAlts: ReadonlySet<string>;
+    reported: Set<string>;
+    scale: bigint;
+    housing: SeededHousingPartSummary;
+  },
+  context: ResolveContext,
+): ReversibleFamilyIssue[] => {
+  const issues: ReversibleFamilyIssue[] = [];
+  for (const group of args.housing.failureGroups) {
+    if (context.limitExceeded || context.issuesTruncated) {
+      break;
+    }
+    if (group.failed === undefined || group.failed === group.initial) {
+      continue;
+    }
+    context.intactStepsRemaining -= 1;
+    if (context.intactStepsRemaining < 0) {
+      context.limitExceeded = true;
+      break;
+    }
+    const removed =
+      group.initial === undefined ? undefined : expandedOutputs(registry, [{ item: group.initial, count: 1 }]);
+    const added = expandedOutputs(registry, [{ item: group.failed, count: 1 }]);
+    if (removed) {
+      addScaledSigned(args.batchOutputs, removed, -args.scale);
+    }
+    addScaledSigned(args.batchOutputs, added, args.scale);
+    issues.push(
+      ...alternativeSubstitutionIssues(
+        member,
+        { batchOutputs: args.batchOutputs, familyAlts: args.familyAlts, reported: args.reported },
+        context,
+      ),
+    );
+    addScaledSigned(args.batchOutputs, added, -args.scale);
+    if (removed) {
+      addScaledSigned(args.batchOutputs, removed, args.scale);
+    }
+  }
+  return issues;
+};
+
 const checkWorldMemberIntact = (
+  registry: Registry,
   member: FamilyMember,
   familyAlts: ReadonlySet<string>,
   context: ResolveContext,
@@ -1495,15 +1750,33 @@ const checkWorldMemberIntact = (
   const issues: ReversibleFamilyIssue[] = [];
   const reportedAlt = new Set<string>();
   const seeds = new Set<string>();
+  const scale = BigInt(recipe.result.count);
   for (const route of target.routes) {
-    if (route.intact && familyAlts.size > 0) {
+    if (route.intact && familyAlts.size > 0 && !(context.limitExceeded || context.issuesTruncated)) {
       const batchOutputs = new Map<string, bigint>();
-      addBigCounts(batchOutputs, route.perUnit, BigInt(recipe.result.count));
+      addBigCounts(batchOutputs, route.perUnit, scale);
       issues.push(
         ...alternativeSubstitutionIssues(member, { batchOutputs, familyAlts, reported: reportedAlt }, context),
       );
+      if (target.housing) {
+        issues.push(
+          ...checkHousingFailureDeltas(
+            registry,
+            member,
+            { batchOutputs, familyAlts, reported: reportedAlt, scale, housing: target.housing },
+            context,
+          ),
+        );
+      }
     }
     addPositiveKeys(seeds, route.perUnit);
+  }
+  if (target.housing) {
+    for (const group of target.housing.failureGroups) {
+      if (group.failed !== undefined) {
+        addPositiveKeys(seeds, expandedOutputs(registry, [{ item: group.failed, count: 1 }]));
+      }
+    }
   }
   return { issues, seeds };
 };
@@ -1538,12 +1811,21 @@ const checkFamilyMember = (
   familyAlts: ReadonlySet<string>,
   context: ResolveContext,
 ): ReversibleFamilyIssue[] => {
+  if (context.limitExceeded || context.issuesTruncated) {
+    return [];
+  }
   const { issues, seeds } =
     'item' in member.recipe.result
       ? checkItemMemberIntact(registry, member, familyAlts, context)
-      : checkWorldMemberIntact(member, familyAlts, context);
+      : checkWorldMemberIntact(registry, member, familyAlts, context);
+  if (context.limitExceeded || context.issuesTruncated) {
+    return issues;
+  }
   const reachable = collectReachableRecoveryItems(registry, seeds, context);
-  return [...issues, ...replenishableResetIssues(registry, member, reachable)];
+  if (!reachable) {
+    return issues;
+  }
+  return [...issues, ...replenishableResetIssues(registry, member, reachable, context)];
 };
 
 const collectReachableIntactOps = (
@@ -1720,6 +2002,32 @@ const collectFamilyMembers = (
   return { families, allMembers, placedBlocks };
 };
 
+const auditLimitSummaryIssue = (
+  context: ResolveContext,
+  allMembers: readonly FamilyMember[],
+): ReversibleFamilyIssue | undefined => {
+  const fallbackOrigin =
+    allMembers.length > 0
+      ? { section: 'recipes' as const, id: allMembers[0]!.recipe.id, path: '.components' }
+      : undefined;
+  if (context.issuesTruncated) {
+    const origin = context.truncatedOrigin ?? fallbackOrigin;
+    return origin
+      ? {
+          ...origin,
+          message: `additional reversible family issues omitted beyond audit limit (${MAX_REVERSIBLE_FAMILY_ISSUES})`,
+        }
+      : undefined;
+  }
+  if (context.limitExceeded) {
+    const origin = context.limitOrigin ?? fallbackOrigin;
+    return origin
+      ? { ...origin, message: 'cannot verify remaining reversible family checks within traversal limits' }
+      : undefined;
+  }
+  return undefined;
+};
+
 /**
  * Compiled-registry authoring audit for reversible crafting and recovery families.
  * Runs in `authoringIssues` (`validate`), never in `buildRegistry`.
@@ -1737,15 +2045,31 @@ export const reversibleFamilyIssues = (registry: Registry): ReversibleFamilyIssu
     intactRoutes,
     intactDag: buildIntactSccDag(registry, intactRoutes),
     intactStepsRemaining: MAX_INTACT_TRAVERSAL_STEPS,
+    issueCount: 0,
+    limitExceeded: false,
+    issuesTruncated: false,
   };
   const issues: ReversibleFamilyIssue[] = [...checkExclusiveRoutes(registry, context)];
   const { families, allMembers, placedBlocks } = collectFamilyMembers(registry, context);
   issues.push(...globalWearResetIssues(registry, allMembers, context, placedBlocks));
   for (const family of families.values()) {
+    if (context.limitExceeded || context.issuesTruncated) {
+      break;
+    }
     const familyAlts = familyAlternativeItems(family);
     for (const member of family) {
+      if (context.limitExceeded || context.issuesTruncated) {
+        break;
+      }
       issues.push(...checkFamilyMember(registry, member, familyAlts, context));
+      if (context.limitExceeded && !context.limitOrigin) {
+        context.limitOrigin = { section: 'recipes', id: member.recipe.id, path: '.components' };
+      }
     }
+  }
+  const summary = auditLimitSummaryIssue(context, allMembers);
+  if (summary) {
+    issues.push(summary);
   }
   return issues;
 };

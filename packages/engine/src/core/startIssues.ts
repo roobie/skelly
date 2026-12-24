@@ -196,6 +196,23 @@ const assembledKitIssues = (
   }
 };
 
+const createExternalKitItems = (
+  inventory: Inventory,
+  externalParents: ReadonlyMap<string, StartKitEntry>,
+  failRow: (entry: StartKitEntry) => (suffix: string, message: string) => void,
+): Map<string, Item> | undefined => {
+  const externalItems = new Map<string, Item>();
+  for (const [id, entry] of externalParents) {
+    try {
+      externalItems.set(id, inventory.create(entry.item));
+    } catch (error) {
+      failRow(entry)('.item', error instanceof Error ? error.message : String(error));
+      return undefined;
+    }
+  }
+  return externalItems;
+};
+
 const kitIssues = (registry: Registry, start: PersonalStartDef, fail: Fail): void => {
   const failRow = (entry: StartKitEntry) => rowFail(fail, 'kit', entry.id);
   const externalParents = new Map<string, StartKitEntry>();
@@ -241,7 +258,10 @@ const kitIssues = (registry: Registry, start: PersonalStartDef, fail: Fail): voi
     return;
   }
   const inventory = new Inventory(registry);
-  const externalItems = new Map([...externalParents].map(([id, entry]) => [id, inventory.create(entry.item)]));
+  const externalItems = createExternalKitItems(inventory, externalParents, failRow);
+  if (!externalItems) {
+    return;
+  }
   const items = assembleStartKit(
     inventory,
     ordered,
