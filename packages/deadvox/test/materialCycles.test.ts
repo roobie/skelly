@@ -350,4 +350,22 @@ describe('exact material cycle solver', () => {
     const withLeak = [...ops, op('leak500', { tier500: -1, tier499: 1, fastener0: 2 })];
     expect(materialCycle(withLeak).kind).toBe('gain');
   });
+
+  it('restricts strict gain to objectiveStocks while still requiring non-negative balance on all stocks', () => {
+    // 2 crafts of (a + b -> tool + reset), 1 disassembly (tool -> 2a), 1 salvage (tool -> 2b):
+    // net item balance is 0, but @reset is strictly positive.
+    const repeatReset: MaterialOperation[] = [
+      op('craft', { a: -1, b: -1, '@target': 1, '@reset': 1 }),
+      op('dis', { '@target': -1, a: 2 }),
+      op('salv', { '@target': -1, b: 2 }),
+    ];
+    expect(materialCycle(repeatReset, {}, new Set(['@reset'])).kind).toBe('gain');
+
+    // Surplus in an excluded stock without positive @reset does not trigger an objectiveStocks gain.
+    const nonResetSurplus: MaterialOperation[] = [
+      op('craft', { a: -1, '@target': 1 }),
+      op('dis', { '@target': -1, a: 2 }),
+    ];
+    expect(materialCycle(nonResetSurplus, {}, new Set(['@reset']))).toEqual({ kind: 'balanced' });
+  });
 });

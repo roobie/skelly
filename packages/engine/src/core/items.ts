@@ -588,6 +588,83 @@ export interface SpotCheck {
   ignore?: Item | undefined;
 }
 
+const defaultAttachmentItemId = (registry: Registry, attachmentId: string): string | undefined =>
+  [...registry.items.values()].find((candidate) => {
+    const attachmentModel = candidate.model === undefined ? undefined : registry.models.get(candidate.model);
+    return attachmentModel?.gun?.attachment?.id === attachmentId;
+  })?.id;
+
+/**
+ * Fitted-slot children `ItemFactory.create` installs on each fresh instance of `def`:
+ * `consumableSlot.comesWith` and any default firearm attachments declared by `def.model`.
+ */
+export const defaultFittedEntries = (
+  registry: Registry,
+  def: ItemDef,
+): { readonly slot: string; readonly item: string }[] => {
+  const entries: { readonly slot: string; readonly item: string }[] = [];
+  if (def.consumableSlot?.comesWith) {
+    entries.push({ slot: CONSUMABLE_SLOT, item: def.consumableSlot.comesWith });
+  }
+  const model = def.model === undefined ? undefined : registry.models.get(def.model);
+  for (const attachment of model?.gun?.attachments ?? []) {
+    const attachmentItemId = defaultAttachmentItemId(registry, attachment.id);
+    if (attachmentItemId !== undefined) {
+      entries.push({ slot: attachment.mountedAt, item: attachmentItemId });
+    }
+  }
+  return entries;
+};
+
+/** Recursively adds fitted-slot children created by `ItemFactory.create` across `instances` parent instances. */
+export const addFactoryFittedChildren = (
+  registry: Registry,
+  counts: Map<string, number>,
+  itemId: string,
+  instances: number,
+): void => {
+  if (instances <= 0) {
+    return;
+  }
+  const walk = (id: string, seen: ReadonlySet<string>): void => {
+    if (seen.has(id)) {
+      return;
+    }
+    const def = registry.items.get(id);
+    if (!def) {
+      return;
+    }
+    const nextSeen = new Set(seen);
+    nextSeen.add(id);
+    for (const { item: child } of defaultFittedEntries(registry, def)) {
+      counts.set(child, (counts.get(child) ?? 0) + instances);
+      walk(child, nextSeen);
+    }
+  };
+  walk(itemId, new Set());
+};
+
+/**
+ * Adds every item `ItemFactory.createMany(registry, itemId, count)` creates (non-stockpile): `count` units of
+ * `itemId` plus recursively initialized fitted-slot children created once per distinct stack instance.
+ */
+export const addFactoryCreatedItems = (
+  registry: Registry,
+  counts: Map<string, number>,
+  itemId: string,
+  count: number,
+): void => {
+  if (count <= 0) {
+    return;
+  }
+  counts.set(itemId, (counts.get(itemId) ?? 0) + count);
+  const def = registry.items.get(itemId);
+  if (!def) {
+    return;
+  }
+  addFactoryFittedChildren(registry, counts, itemId, Math.ceil(count / itemStackLimit(def)));
+};
+
 const addDefaultAttachments = (
   factory: ItemFactory,
   registry: Registry,
@@ -596,16 +673,13 @@ const addDefaultAttachments = (
 ): void => {
   const model = modelId === undefined ? undefined : registry.models.get(modelId);
   for (const attachment of model?.gun?.attachments ?? []) {
-    const attachmentType = [...registry.items.values()].find((candidate) => {
-      const attachmentModel = candidate.model === undefined ? undefined : registry.models.get(candidate.model);
-      return attachmentModel?.gun?.attachment?.id === attachment.id;
-    });
-    if (!attachmentType?.model) {
+    const attachmentItemId = defaultAttachmentItemId(registry, attachment.id);
+    if (attachmentItemId === undefined) {
       throw new Error(`No item registered for default attachment "${attachment.id}"`);
     }
     item.slots = {
       ...(item.slots ?? {}),
-      [attachment.mountedAt]: factory.create(registry, attachmentType.id, 1),
+      [attachment.mountedAt]: factory.create(registry, attachmentItemId, 1),
     };
   }
 };

@@ -39,7 +39,7 @@ import {
   rolledFitIssue,
 } from './inventoryScale.ts';
 import { itemPresentationIssues } from './itemPresentation.ts';
-import { buoyancyClassOf, ItemFactory } from './items.ts';
+import { addFactoryCreatedItems, buoyancyClassOf, ItemFactory } from './items.ts';
 import { crawlsAfterLegLoss } from './legLoss.ts';
 import { vesselAccepts } from './liquids.ts';
 import { lootTypeIssue, militaryLootItems } from './loot.ts';
@@ -53,7 +53,7 @@ import { POWER_UNITS, type PowerDeviceDef } from './powerContent.ts';
 import { powerInstrumentIssues } from './powerInstruments.ts';
 import { RegistryReadMemo } from './registryReads.ts';
 import { reversibleFamilyIssues } from './reversibleFamilies.ts';
-import { blockBreakYields, blockFallResult, rubbleBlockIds } from './rubble.ts';
+import { blockTransitions, rubbleBlockIds } from './rubble.ts';
 import { BLOCK_SIZE } from './scale.ts';
 import { scenarioSources } from './scenarioComposition.ts';
 import {
@@ -73,7 +73,6 @@ import {
   ARM_SEGMENTS,
   type ArmSegment,
   type BlockDef,
-  type BlockMaterialDef,
   CONTENT_SECTION_KEYS,
   type ContentFile,
   ContentFileSchema,
@@ -1426,20 +1425,28 @@ const checkModelPieces = (registry: Registry, report: Report): void => {
   }
 };
 
-const checkStockpileStack = (item: ItemDef, report: Report): void => {
-  if (item.cable) {
-    for (const field of ['stack', 'stockpileStack'] as const) {
-      if (item[field] !== undefined) {
-        report('items', item.id, `.${field}`, 'a cable\u2019s length and plugs belong to one coil, so it cannot stack');
-      }
+const rejectStackFields = (item: ItemDef, report: Report, message: string, disallowSingle = true): void => {
+  for (const field of ['stack', 'stockpileStack'] as const) {
+    const limit = item[field];
+    if (limit !== undefined && (disallowSingle || limit > 1)) {
+      report('items', item.id, `.${field}`, message);
     }
   }
+};
+
+const checkStockpileStack = (item: ItemDef, registry: Registry, report: Report): void => {
+  if (item.cable) {
+    rejectStackFields(item, report, 'a cable\u2019s length and plugs belong to one coil, so it cannot stack');
+  }
   if (item.vessel || item.explosive) {
-    for (const field of ['stack', 'stockpileStack'] as const) {
-      if (item[field] !== undefined) {
-        report('items', item.id, `.${field}`, 'per-instance liquid or explosive state cannot stack');
-      }
-    }
+    rejectStackFields(item, report, 'per-instance liquid or explosive state cannot stack');
+  }
+  const hasFittedSlots =
+    item.consumableSlot !== undefined ||
+    item.firearm !== undefined ||
+    (registry.models.get(item.model ?? '')?.gun?.attachments?.length ?? 0) > 0;
+  if (hasFittedSlots) {
+    rejectStackFields(item, report, 'per-instance fitted slot state cannot stack', false);
   }
   if (item.stockpileStack !== undefined && item.stack !== undefined && item.stockpileStack < item.stack) {
     report('items', item.id, '.stockpileStack', 'a stockpile stack cannot be smaller than the carried stack');
@@ -1543,7 +1550,7 @@ const checkItems = (registry: Registry, report: Report) => {
     checkDisassembly(item, registry, qualities, report);
     checkBook(item, registry, report);
     checkPaperMap(item, report);
-    checkStockpileStack(item, report);
+    checkStockpileStack(item, registry, report);
     checkToolCut(item, registry, report);
     checkWearableModels(item, registry, report);
     if (item.model !== undefined && !registry.models.has(item.model)) {
@@ -2883,22 +2890,11 @@ const addMaterialBalance = (balance: Map<string, bigint>, item: string, count: n
 };
 
 const addCreatedItem = (registry: Registry, balance: Map<string, bigint>, item: string, count: number): void => {
-  if (count === 0) {
-    return;
+  const created = new Map<string, number>();
+  addFactoryCreatedItems(registry, created, item, count);
+  for (const [id, qty] of created) {
+    addMaterialBalance(balance, id, qty);
   }
-  const walk = (id: string, seen: ReadonlySet<string>): void => {
-    addMaterialBalance(balance, id, count);
-    if (seen.has(id)) {
-      return;
-    }
-    const comesWith = registry.items.get(id)?.consumableSlot?.comesWith;
-    if (comesWith) {
-      const nextSeen = new Set(seen);
-      nextSeen.add(id);
-      walk(comesWith, nextSeen);
-    }
-  };
-  walk(item, new Set());
 };
 
 const itemMaterialTransformations = (
@@ -2981,43 +2977,6 @@ const blockTransitionOp = (
   ...origin,
 });
 
-const blockFallStep = (
-  registry: Registry,
-  block: BlockDef,
-  isRubble: boolean,
-  origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
-): BlockTransformStep => {
-  if (!block.solid) {
-    return { operations: [], nextBlocks: [] };
-  }
-  const key = `@block:${block.id}`;
-  const fallsTo = blockFallResult(registry, block);
-  if ('yields' in fallsTo) {
-    const fallsOp = isRubble ? yieldOperation(registry, key, fallsTo.yields, origin) : undefined;
-    return { operations: fallsOp ? [fallsOp] : [], nextBlocks: [] };
-  }
-  if (fallsTo.block !== block.id && registry.blockIds.has(fallsTo.block)) {
-    return { operations: [blockTransitionOp(key, fallsTo.block, origin)], nextBlocks: [fallsTo.block] };
-  }
-  return { operations: [], nextBlocks: [] };
-};
-
-const blockBurnStep = (
-  registry: Registry,
-  block: BlockDef,
-  material: BlockMaterialDef,
-  origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
-): BlockTransformStep => {
-  if (!material.flammability) {
-    return { operations: [], nextBlocks: [] };
-  }
-  const burnTarget = block.burnsTo ?? material.flammability.burnsTo;
-  if (burnTarget !== block.id && registry.blockIds.has(burnTarget)) {
-    return { operations: [blockTransitionOp(`@block:${block.id}`, burnTarget, origin)], nextBlocks: [burnTarget] };
-  }
-  return { operations: [], nextBlocks: [] };
-};
-
 const singleBlockTransformations = (
   registry: Registry,
   id: string,
@@ -3025,23 +2984,18 @@ const singleBlockTransformations = (
   origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
 ): BlockTransformStep => {
   const key = `@block:${id}`;
-  const block = registry.blocks[registry.blockIds.get(id) ?? -1];
-  const material = registry.blockMaterials.get(block?.material ?? '');
-  if (!(block && material)) {
-    return { operations: [], nextBlocks: [] };
+  const step = blockTransitions(registry, id, rubbleIds);
+  const operations: MaterialOperation[] = [];
+  for (const { items } of step.yields) {
+    const op = yieldOperation(registry, key, items, origin);
+    if (op) {
+      operations.push(op);
+    }
   }
-  const isRubble = rubbleIds.has(id);
-  let directYields: readonly { item: string; count: number }[] | undefined = material.rubble;
-  if (!isRubble) {
-    directYields = block.solid ? blockBreakYields(registry, block) : undefined;
+  for (const next of step.nextBlocks) {
+    operations.push(blockTransitionOp(key, next, origin));
   }
-  const directOp = yieldOperation(registry, key, directYields, origin);
-  const fall = blockFallStep(registry, block, isRubble, origin);
-  const burn = blockBurnStep(registry, block, material, origin);
-  return {
-    operations: [...(directOp ? [directOp] : []), ...fall.operations, ...burn.operations],
-    nextBlocks: [...fall.nextBlocks, ...burn.nextBlocks],
-  };
+  return { operations, nextBlocks: [...step.nextBlocks] };
 };
 
 interface WorldTransformContext {

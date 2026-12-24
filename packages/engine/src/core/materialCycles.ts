@@ -292,6 +292,7 @@ interface IndexedOp {
 interface IndexedComponent {
   stockCount: number;
   isVirtual: boolean[];
+  hasObjectiveWeight: boolean[];
   ops: IndexedOp[];
   altProducers: Map<number, [number, bigint][]>;
 }
@@ -316,9 +317,14 @@ const recordAltProducer = (
   }
 };
 
-const indexComponent = (operations: readonly LinearOp[], virtualStocks: ReadonlySet<string>): IndexedComponent => {
+const indexComponent = (
+  operations: readonly LinearOp[],
+  virtualStocks: ReadonlySet<string>,
+  objectiveStocks?: ReadonlySet<string>,
+): IndexedComponent => {
   const stockIndex = new Map<string, number>();
   const isVirtual: boolean[] = [];
+  const hasObjectiveWeight: boolean[] = [];
   const indexOf = (stock: string): number => {
     const existing = stockIndex.get(stock);
     if (existing !== undefined) {
@@ -326,7 +332,9 @@ const indexComponent = (operations: readonly LinearOp[], virtualStocks: Readonly
     }
     const next = isVirtual.length;
     stockIndex.set(stock, next);
-    isVirtual.push(virtualStocks.has(stock));
+    const virtual = virtualStocks.has(stock);
+    isVirtual.push(virtual);
+    hasObjectiveWeight.push(!virtual && (objectiveStocks === undefined || objectiveStocks.has(stock)));
     return next;
   };
 
@@ -342,7 +350,7 @@ const indexComponent = (operations: readonly LinearOp[], virtualStocks: Readonly
       } else if (value > 0n) {
         pos.push([idx, value]);
       }
-      if (!isVirtual[idx]) {
+      if (hasObjectiveWeight[idx]) {
         realSum += value;
       }
     }
@@ -350,7 +358,7 @@ const indexComponent = (operations: readonly LinearOp[], virtualStocks: Readonly
     recordAltProducer(indexed, isVirtual, altProducers);
     return indexed;
   });
-  return { stockCount: isVirtual.length, isVirtual, ops, altProducers };
+  return { stockCount: isVirtual.length, isVirtual, hasObjectiveWeight, ops, altProducers };
 };
 
 const opWeightedSum = (terms: readonly [number, bigint][], prices: readonly Rational[]): Rational => {
@@ -364,11 +372,11 @@ const opWeightedSum = (terms: readonly [number, bigint][], prices: readonly Rati
 const verifyDualCertificate = (component: IndexedComponent, prices: readonly Rational[]): boolean => {
   for (let i = 0; i < component.stockCount; i++) {
     const price = prices[i]!;
-    if (component.isVirtual[i]) {
-      if (price.num < 0n) {
+    if (component.hasObjectiveWeight[i]) {
+      if (price.num < price.den) {
         return false;
       }
-    } else if (price.num < price.den) {
+    } else if (price.num < 0n) {
       return false;
     }
   }
@@ -406,7 +414,7 @@ const raiseVirtualPrices = (component: IndexedComponent, prices: Rational[]): bo
  * balancedness is proved without running simplex.
  */
 const dualPriceBalanced = (component: IndexedComponent, maxBits: number): boolean => {
-  const prices: Rational[] = component.isVirtual.map((virtual) => ({ num: virtual ? 0n : 1n, den: 1n }));
+  const prices: Rational[] = component.hasObjectiveWeight.map((weighted) => ({ num: weighted ? 1n : 0n, den: 1n }));
   const maxPasses = Math.min(component.stockCount + 2, 256);
   for (let pass = 0; pass < maxPasses; pass++) {
     let changed = raiseVirtualPrices(component, prices);
@@ -679,8 +687,9 @@ const solveComponent = (
   operations: readonly LinearOp[],
   virtualStocks: ReadonlySet<string>,
   limits: MaterialCycleLimits,
+  objectiveStocks?: ReadonlySet<string>,
 ): MaterialCycleResult => {
-  const component = indexComponent(operations, virtualStocks);
+  const component = indexComponent(operations, virtualStocks, objectiveStocks);
   if (component.stockCount > limits.maxStocks) {
     return { kind: 'limit' };
   }
@@ -716,10 +725,15 @@ const solveComponent = (
   return { kind: 'limit' };
 };
 
-/** Exact stock dominance, not a weighted exchange rate between unlike items. */
+/**
+ * Exact stock dominance, not a weighted exchange rate between unlike items.
+ * When `objectiveStocks` is provided, every stock still enforces non-negative net balance while only
+ * stocks in `objectiveStocks` count toward strict positive gain.
+ */
 export const materialCycle = (
   all: readonly MaterialOperation[],
   limits: Partial<MaterialCycleLimits> = {},
+  objectiveStocks?: ReadonlySet<string>,
 ): MaterialCycleResult => {
   const resolved: MaterialCycleLimits = { ...DEFAULT_LIMITS, ...limits };
   const structured = pruneStructured(all);
@@ -736,7 +750,7 @@ export const materialCycle = (
   }
   let sawLimit = false;
   for (const component of connectedComponents(repeatable)) {
-    const result = solveComponent(component, linearized.virtualStocks, resolved);
+    const result = solveComponent(component, linearized.virtualStocks, resolved, objectiveStocks);
     if (result.kind === 'gain') {
       return result;
     }
