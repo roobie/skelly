@@ -3208,11 +3208,16 @@ the geometry its neighbours' searches stop at, so nearly every part of a compact
 re-anchored anyway. Instead each ray tests only the boxes it can reach first, through a tree
 built once per build: a box beyond every search's reach, or behind a nearer entry, changes no
 anchor, so the pass is cheap and its anchors stay exactly those of testing every box. A
-build is drawn anew only when what it is drawn from changes, its own part models arriving
-included: the model library loads its models after the world appears, and redrawing every
-build on each of those loads held the frame rate to a crawl. For the same reason a build that
-stands unchanged is not even projected each frame. Kit stowed in its slots changes without its
-build changing, so a build is checked against its kit again only when the inventory has changed;
+build is drawn anew only when what it is drawn from changes, and not before each of its part
+models has loaded or failed: the model library loads its models after the world appears,
+redrawing every build on each of those loads held the frame rate to a crawl, and redrawing one
+as each of its own arrived froze frames. For the same reason only a few builds ready together are
+first drawn in one frame, though one a mover draws does not wait its turn, and a build that
+stands unchanged is not even projected each frame. A build none of whose columns is shown is out
+of the scene, since drawing it costs frame time nobody sees. Builds that look alike in some
+material share one copy of it, because a copy each costs a material change at every draw. Kit
+stowed in a build's slots changes without its build changing, so a build is checked against its
+kit again only when the inventory has changed;
 see `packages/presentation/src/render/vehicles.ts`, `DrawnFrom`. Each layout-parked vehicle gets
 its own field because open sky outside every field would otherwise leave a car on open
 ground unshaded; layout vehicles keep their origin in play, so their fields can be fixed
