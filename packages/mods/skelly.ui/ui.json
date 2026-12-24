@@ -16,6 +16,9 @@
           "emote": {
             "gun": 0
           },
+          "filler": {
+            "drawOut": 270
+          },
           "furniture": {
             "board_up": 315,
             "continue": 135,
@@ -56,9 +59,7 @@
             "torso": 180
           },
           "vehicle": {
-            "drawOut": 270,
-            "get_in": 0,
-            "pourIn": 90
+            "get_in": 0
           }
         },
         "entryCap": 8,
@@ -490,6 +491,7 @@
         "noRoom": "There's no room",
         "noRoomOnMe": "I've no room for it",
         "noRoomThere": "There's no room there",
+        "noTank": "There's no tank",
         "notBarred": "It isn't barred",
         "notDoor": "It isn't a door",
         "notInHands": "I'm not holding the {item}",
@@ -1123,10 +1125,9 @@
           "noPart": "No part in reach fits",
           "operate": "{key}: {action} the {part} ({vehicle}) · {key} (hold): work on it",
           "operateSeat": "{key}: {action} the {part} ({vehicle}) · {key} (hold): get in",
-          "pourIn": "Pour from {item}",
           "seat": "{key}: work on the {part} ({vehicle}) · {key} (hold): get in",
           "stowed": "{key}: open the inventory for the {part} ({vehicle})",
-          "tank": "{key}: work on the {part} ({vehicle}) · {key} (hold): pour fuel",
+          "tank": "{key}: work on the {part} ({vehicle}) · {key} (hold): draw fuel",
           "vesselInHand": "{item} {hand}",
           "work": "{key}: work on the {part} ({vehicle})"
         },

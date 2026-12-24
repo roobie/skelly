@@ -2621,18 +2621,6 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-drive-look/starts.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-fuel-look/layouts.content.ts",
-      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-fuel-look/layouts.json"
-    },
-    {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-fuel-look/pack/manifest.content.ts",
-      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-fuel-look/pack/manifest.json"
-    },
-    {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-fuel-look/starts.content.ts",
-      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-fuel-look/starts.json"
-    },
-    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-yard-look/layouts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-yard-look/layouts.json"
     },

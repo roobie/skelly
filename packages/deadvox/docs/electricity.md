@@ -92,9 +92,9 @@ scenario that means a supply to end leaves the tank out. A fill takes no more th
 room for and leaves the rest in the vessel: a generator burns in finer units than a vessel holds, and rounding up
 would overfill it. See `packages/engine/src/core/power.ts`, `PowerNetwork.refuel`.
 
-The player pours by holding the use of the hand that holds the can, aimed at the generator's filler, so fuel costs
-time spent beside the machine and the player decides how much of it to spend. A tap of the use key on the generator
-stays its switch. A piece authors its filler's box exactly when its generator has a tank; see
+The player pours by holding the use of the hand that holds the can, aimed at a filler, a generator's or a vehicle's, so
+fuel costs time spent beside the machine and the player decides how much of it to spend. A tap of the use key on the
+generator stays its switch. A piece authors its filler's box exactly when its generator has a tank; see
 `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema`, and `packages/engine/src/core/content.ts`,
 `checkFurniturePower`.
 

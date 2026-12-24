@@ -1,35 +1,50 @@
 // What a tap and a hold do to an aimed vehicle part, so the hint that names them and the press that acts agree.
 import type { SeatAdmission } from '@skelly/engine/session';
 import { type RadialAction, radialEntries } from '@skelly/engine/sim';
-import type { LiquidPourPayload, TankPourAction } from './tankPours.ts';
+import { fillText } from '@skelly/engine/text';
+import type { LiquidPourPayload, TankDraw } from './tankPours.ts';
+
+/** How a ring words and places a choice the core may refuse. */
+export interface RefusableRing {
+  /** The line with `{action}` and `{reason}` that a refused choice reads. */
+  readonly blocked: string;
+  readonly directions: Parameters<typeof radialEntries>[1];
+}
+
+/** A ring's entry for one choice, greyed out with the reason when it is refused. */
+export const refusableEntries = (
+  { id, label, refusal }: { readonly id: string; readonly label: string; readonly refusal: string | undefined },
+  { blocked, directions }: RefusableRing,
+): RadialAction[] => {
+  const refused = refusal !== undefined;
+  const entries = radialEntries(
+    [{ id, label: refused ? fillText(blocked, { action: label, reason: refusal }) : label }],
+    directions,
+  );
+  return refused ? entries.map((entry) => ({ ...entry, unavailable: true as const })) : entries;
+};
 
 /**
- * The pours a hold on a fuel tank offers, one each way by the first vessel in hand the core admits, else the first.
- * Both ends are fixed here: confirming sends the transfer the choice was shown for, whatever the hands hold by then,
- * and the core refuses one that no longer holds.
+ * The draw a hold at a filler cap offers, into the first vessel in hand the core admits, else the first. Both ends are
+ * fixed here: confirming sends the transfer the choice was shown for, whatever the hands hold by then, and the core
+ * refuses one that no longer holds.
  */
-export const tankPourMenu = (pours: () => readonly TankPourAction[]) => {
-  const all = pours();
-  const shown = (['pourIn', 'drawOut'] as const).flatMap((direction) => {
-    const ways = all.filter((pour) => pour.direction === direction);
-    return ways.find((pour) => pour.refusal === undefined) ?? ways[0] ?? [];
-  });
+export const tankDrawMenu = (draws: () => readonly TankDraw[], ring: RefusableRing) => {
+  const all = draws();
+  const shown = all.find((draw) => draw.refusal === undefined) ?? all[0];
   return {
-    entries: shown.map(({ direction, label }) => ({ id: direction, label })),
-    payload: (id: string | undefined): LiquidPourPayload | undefined =>
-      shown.find(({ direction }) => direction === id)?.payload,
+    entries: shown ? refusableEntries({ id: 'drawOut', label: shown.label, refusal: shown.refusal }, ring) : [],
+    payload: (id: string | undefined): LiquidPourPayload | undefined => (id === 'drawOut' ? shown?.payload : undefined),
   };
 };
-export type TankPourMenu = ReturnType<typeof tankPourMenu>;
+export type TankDrawMenu = ReturnType<typeof tankDrawMenu>;
 
-/** The held actions besides opening the Work on screen: a seat that admits offers getting in, a fuel tank its pours. */
+/** A seat's held action besides opening the Work on screen: getting into one that admits. */
 export const vehicleHeldEntries = (
   admission: SeatAdmission['kind'] | undefined,
   label: string,
   directions: Parameters<typeof radialEntries>[1],
-  pours: readonly { readonly id: string; readonly label: string }[] = [],
-): RadialAction[] =>
-  radialEntries([...(admission === 'admitted' ? [{ id: 'get_in', label }] : []), ...pours], directions);
+): RadialAction[] => radialEntries(admission === 'admitted' ? [{ id: 'get_in', label }] : [], directions);
 
 interface VehiclePartPresses {
   /** The presses are on stowed kit, whose own uses are none of the part's. */
@@ -82,7 +97,7 @@ export const vehiclePress = ({
   readonly mode: 'pocket' | 'wield';
   /** The part opens and shuts. */
   readonly opens: boolean;
-  /** The part has held actions to offer, such as getting into a seat or pouring into a tank. */
+  /** The part has held actions to offer, such as getting into a seat or drawing from a tank. */
   readonly held: boolean;
 }): VehiclePress => {
   if (menuOpen) {

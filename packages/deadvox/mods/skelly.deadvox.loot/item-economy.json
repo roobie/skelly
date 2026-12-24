@@ -1431,7 +1431,7 @@
     {
       "id": "night_vision_goggles",
       "notLoot": false,
-      "tiers": ["Tier2", "Tier3"],
+      "tiers": ["Tier3"],
       "usage": ["Military"]
     },
     {

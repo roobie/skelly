@@ -26,6 +26,7 @@ export {
   REVERSE_GEAR,
 } from './core/vehicleDriveline.ts';
 export { envelopesOf, type VehicleEnvelope } from './core/vehicleEnvelopes.ts';
+export { fillerBounds, vehicleFillers } from './core/vehicleFillers.ts';
 export { axlesOf, wheelbaseOf } from './core/vehicleFrame.ts';
 export {
   buildDrive,
@@ -51,6 +52,15 @@ export type {
   VehicleMotionPort,
   Velocity,
 } from './core/vehicleMotionPort.ts';
+export {
+  NO_OBSTACLES,
+  type ObstacleReach,
+  type ObstacleShape,
+  type ObstacleSource,
+  type VehicleObstacle,
+  VehicleObstacles,
+  type WorldBox,
+} from './core/vehicleObstacles.ts';
 export { VehicleOccupancy } from './core/vehicleOccupancy.ts';
 export { fittedOpening } from './core/vehicleOpening.ts';
 export { VehicleParts } from './core/vehicleParts.ts';

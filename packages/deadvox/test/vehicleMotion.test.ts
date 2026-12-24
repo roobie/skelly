@@ -1115,6 +1115,28 @@ describe('a car on the game’s own physics', () => {
     expect(carCells(loaded)).toEqual(cells);
   });
 
+  it('is stopped by doors shut across its way in the session’s own world', () => {
+    const f = fixture({ solver: true });
+    // Facing west a door stands across the car's way, two blocks of it along the row.
+    for (let z = ORIGIN[2] - 4; z <= ORIGIN[2] + 8; z += 2) {
+      const door = f.inventory.entities.add({ type: 'wood_door', pos: [kerbX, 1, z], size: [1, 4, 2], facing: 'w' });
+      expect(door).toBeDefined();
+    }
+    f.seat();
+    f.hold({ starter: true });
+    f.run(2);
+    f.hold({});
+    f.session.drive.press('drive.gear.1');
+    f.hold({ throttle: true });
+    f.run(1.5);
+    f.hold({});
+    f.run(8);
+    expect(f.moving()).toBe(false);
+    const nose = Math.max(...carCells(f).map(([x]) => x));
+    expect(nose).toBeGreaterThanOrEqual(kerbX - 1);
+    expect(nose).toBeLessThanOrEqual(kerbX);
+  });
+
   it('starts again from where the solver parked it', () => {
     const f = againstKerb();
     const parked = standsAt(f);
