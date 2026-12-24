@@ -1,4 +1,3 @@
-import type { FurnitureDef } from '@skelly/engine/content';
 import { actionText } from '@skelly/engine/input';
 import { CanonicalTerrain } from '@skelly/engine/internal/core/canonicalTerrain.ts';
 import { CONSUMABLE_SLOT } from '@skelly/engine/internal/core/consumable.ts';
@@ -14,10 +13,10 @@ import { vehicleOpeningPlan } from '@skelly/engine/internal/core/vehicleOpening.
 import type { BodyPose } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { DOOR_ACTION } from '@skelly/engine/internal/game/doorAction.ts';
 import type { DriveKeys } from '@skelly/engine/internal/game/driverControls.ts';
-import { Inventory } from '@skelly/engine/inventory';
+import { Inventory, type TickResult } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE, SessionRestoreError } from '@skelly/engine/session';
-import { carModelOf, copyVehicleWorkPlacement, driverSeatOf, VehicleParts } from '@skelly/engine/vehicles';
+import { carModelOf, copyVehicleWorkPlacement, driverSeatOf, seatRoute, VehicleParts } from '@skelly/engine/vehicles';
 import { BlockEntities, CHUNK, Chunk, makeScale, type Vec3, World } from '@skelly/engine/world';
 import { createDriver } from '@skelly/presentation/internal/presentation/driver.ts';
 import { contentLookup } from '@skelly/presentation/ui';
@@ -176,10 +175,11 @@ const fixture = ({
   content = registry,
   solver = false,
   onPort,
-  notice = () => undefined,
+  spawn = [ORIGIN[0] + 6, 1, ORIGIN[2] + 3],
+  onHandlingOutcomes,
 }: {
-  /** Told what the session tells the player. */
-  notice?: (text: unknown) => void;
+  spawn?: Vec3;
+  onHandlingOutcomes?: (result: TickResult) => void;
   restore?: SaveSnapshot;
   blueprint?: string;
   content?: typeof registry;
@@ -215,7 +215,7 @@ const fixture = ({
     scale,
     seed: 3,
     start: 43_200,
-    spawn: [ORIGIN[0] + 6, 1, ORIGIN[2] + 3],
+    spawn,
     isSolid: (x, y, z) => registry.blocks[world.getBlock(x, y, z)]!.solid,
     isOpaque: (x, y, z) => registry.blocks[world.getBlock(x, y, z)]!.solid,
     ready: () => true,
@@ -237,8 +237,9 @@ const fixture = ({
       },
     },
     audio: { play: () => undefined },
-    notice,
+    notice: () => undefined,
     onRead: () => undefined,
+    ...(onHandlingOutcomes ? { onHandlingOutcomes } : {}),
     ...(restore ? { restore } : {}),
   });
   session.sim.paused = false;
@@ -539,39 +540,50 @@ describe('when a car starts and when it rests', () => {
 
 describe('a door closing where a car has driven to', () => {
   it('stays open and says a vehicle is in the way, though the car was placed clear of it', () => {
-    const notices: unknown[] = [];
-    const f = fixture({ notice: (text) => notices.push(text) });
-    // The slowest door to shut, so the car is well on its way when the handling ends.
-    const [doorDef] = [...registry.furniture.values()]
-      .filter((def) => def.door && !def.door.hatch && !def.shape)
-      .sort((a, b) => b.door!.handlingSimSeconds - a.door!.handlingSimSeconds) as [FurnitureDef];
-    const { handlingSimSeconds } = doorDef.door!;
-    const placed = VehicleParts.of(registry, f.inventory.vehicles, blockSize)
-      .hullsOf(f.id)
+    const blueprint = SEAT_BUILDS.openCab;
+    const probe = new Inventory(registry, undefined, new BlockEntities(registry, 1));
+    const probed = probe.registerVehicle({ blueprint, placementKey: 'motion.probe', origin: ORIGIN, facing: 'n' });
+    const seat = driverSeatOf(registry, probe.vehicles.get(probed)!)!.fittingId;
+    const route = seatRoute(registry, probe.vehicles, blockSize, { vehicleId: probed, fittingId: seat });
+    if (typeof route === 'string') {
+      throw new Error(`The fixture build has no way in to its driver's seat: ${route}`);
+    }
+    const placed = VehicleParts.of(registry, probe.vehicles, blockSize)
+      .hullsOf(probed)
       .map(({ bounds }) => bounds);
-    const nearSide = Math.min(...placed.map(({ min }) => min[2]));
-    const middle = (Math.min(...placed.map(({ min }) => min[0])) + Math.max(...placed.map(({ max }) => max[0]))) / 2;
-    // The scripted car runs along -z, so this lies in its way, two metres past the side it was placed with.
-    const pos: Vec3 = [Math.floor(middle / blockSize), ORIGIN[1], Math.floor((nearSide - 2) / blockSize)];
-    expect((pos[2] + doorDef.size[2]) * blockSize).toBeLessThan(nearSide);
+    const front = Math.min(...placed.map(({ min }) => min[2]));
+    // The scripted car runs along -z, so a door in front of it, in line with the driver's opening, lies in its way.
+    const doorDef = [...registry.furniture.values()].find((def) => def.door && !def.door.hatch && !def.shape)!;
+    const pos: Vec3 = [
+      Math.floor((route.centre[0] - route.outward[0]) / blockSize),
+      ORIGIN[1],
+      Math.floor(front / blockSize) - doorDef.size[2],
+    ];
+    const beside = route.centre[0] / blockSize + route.outward[0];
+    const failed: string[] = [];
+    const f = fixture({
+      blueprint,
+      spawn: [beside, 1, (route.centre[2] / blockSize + pos[2]) / 2],
+      onHandlingOutcomes: (result) => failed.push(...result.failed.map(({ reason }) => reason)),
+    });
     const door = f.inventory.entities.add({ type: doorDef.id, pos, size: doorDef.size, facing: 'n' })!;
     f.inventory.entities.setOpen(door, true);
-    expect(door.open).toBe(true);
+    expect(f.inventory.canReachEntity(door)).toBe(true);
 
-    // Queued on foot; the handling still runs when the driver has got in and driven off.
-    f.session.queue.enqueueAction(DOOR_ACTION, 'Close door', handlingSimSeconds, {
-      entityUid: door.uid,
-      closing: true,
-    });
-    f.seat();
+    // Queued on foot; the handling still runs once the driver has got in and the car has rolled onto the door's place.
+    const seconds = 1;
+    f.session.queue.enqueueAction(DOOR_ACTION, 'fixture', seconds, { entityUid: door.uid, closing: true });
+    expect(f.session.seat.enter(f.id, seat)).toBeUndefined();
+    f.script.roll = 2;
     f.hold({ throttle: true });
-    f.run(handlingSimSeconds);
+    f.run(STEP * 2);
+    f.hold({});
+    f.run(seconds);
 
     expect(f.session.queue.jobs).toHaveLength(0);
     expect(f.moving()).toBe(true);
     expect(door.open).toBe(true);
-    const { vehicle } = registry.ui.get(fixtureIds.ui)!.doorCloseBlockedMessages;
-    expect(notices).toContain(`Close door: ${vehicle.toLowerCase()}`);
+    expect(failed).toEqual([registry.ui.get(fixtureIds.ui)!.doorCloseBlockedMessages.vehicle]);
   });
 });
 
