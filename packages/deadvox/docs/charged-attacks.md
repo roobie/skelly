@@ -12,7 +12,7 @@ Slice 5 admits charged attacks so committing to a strike has a place in defence 
 
 ## The rules
 
-**A tap stays the ordinary strike.** Only holding the attack past the wind-up charges, so existing play and every weapon's ordinary tuning are unchanged, and player breach keeps its ordinary strikes (`SLICE-5.md`, "Settled breach rules — decision items #273 and #800"). Charging uses the same control as the strike because it is the same strike committed to, not a second attack to learn.
+**A tap stays the ordinary strike.** Only holding the attack past the wind-up charges, so existing play and every weapon's ordinary tuning are unchanged, and player breach keeps its ordinary strikes (`SLICE-5.md`, "Settled breach rules"). Charging uses the same control as the strike because it is the same strike committed to, not a second attack to learn.
 
 **The swing holds at the pulled-back pose.** The charge builds only while the swing waits there, and release resumes the swing's own timing, so the strike reaches contact as late after release as an ordinary swing does after its pull. The held pose is what tells the player, and anything watching, that a heavy strike is coming. See `packages/engine/src/core/meleePose.ts`, `meleePullEnd`.
 
