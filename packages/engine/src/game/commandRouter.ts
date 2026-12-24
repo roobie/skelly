@@ -78,8 +78,6 @@ const isGestureAction = (action: string): boolean =>
   action === 'light.worn-toggle' ||
   action === 'world.interact' ||
   action === 'emote.menu' ||
-  // Its tap or hold comes to a seat door or getting out, which is recorded as that command.
-  action === 'drive.leave' ||
   action.startsWith('quickbar.use.');
 
 /**

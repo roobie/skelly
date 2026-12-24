@@ -1,3 +1,4 @@
+import type { SeatAim } from '@skelly/engine/session';
 import { Euler, Quaternion, Vector3 } from 'three';
 import type { DriveLook } from './driveLook.ts';
 import { FACING_FORWARD } from './driverSeat.ts';
@@ -27,13 +28,22 @@ export const lookOf = (rotation: Quaternion): Pick<CameraPose, 'yaw' | 'pitch' |
   return { yaw: y, pitch: x, roll: z };
 };
 
+/** How a seated player's head, turned by the look, turns a camera in the vehicle frame. */
+const headTurn = (look: Pick<DriveLook, 'yaw' | 'pitch'>): Quaternion =>
+  FACING_FORWARD.clone().multiply(new Quaternion().setFromEuler(new Euler(look.pitch, look.yaw, 0, 'YXZ')));
+
+/** What a player seated with their hips at `hips` aims along, in the vehicle frame: the middle of their drawn view. */
+export const seatedAim = (hips: Vec3, look: Pick<DriveLook, 'yaw' | 'pitch'>): SeatAim => ({
+  eye: seatedEyeOf(hips),
+  direction: new Vector3(0, 0, -1).applyQuaternion(headTurn(look)).toArray(),
+});
+
 /**
  * A seated player's eye at `eye` in the vehicle frame of a car drawn at `car`, turned by the look about the car's own axes,
  * so it rolls and pitches with the car.
  */
 export const firstPersonPose = (car: Placement, eye: Vec3, look: Pick<DriveLook, 'yaw' | 'pitch'>): CameraPose => {
-  const turn = new Quaternion().setFromEuler(new Euler(look.pitch, look.yaw, 0, 'YXZ'));
-  const rotation = car.rotation.clone().multiply(FACING_FORWARD).multiply(turn);
+  const rotation = car.rotation.clone().multiply(headTurn(look));
   return {
     position: new Vector3(...eye).applyQuaternion(car.rotation).add(car.position),
     ...lookOf(rotation),

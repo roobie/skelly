@@ -1,4 +1,5 @@
 import type { InputContext } from '@skelly/engine/input';
+import type { SeatAim } from '@skelly/engine/session';
 
 /** The input context of a player in a car: `driving` at the wheel, `seated` in any other seat of it. */
 export type CarContext = Extract<InputContext, 'driving' | 'seated'>;
@@ -11,6 +12,11 @@ export interface DriverConsumer {
    * being taken up has neither.
    */
   readonly carContext: CarContext | undefined;
+  /**
+   * What the seated player aims along from their own eye; undefined while the view is not from there, as from a camera
+   * outside the car, when nothing is aimed at and the use key does nothing.
+   */
+  readonly seatAim: SeatAim | undefined;
 }
 
 /** The action ids of the player's driving keys share this prefix. */

@@ -682,8 +682,23 @@ export class VehicleInstances {
     return this.journal.since(revision);
   }
 
+  private builds = 0;
+
+  /**
+   * Goes up only when what a build is made of may have changed, as a restore may too. What is derived from a build
+   * in its own frame keeps by this, since a car under way raises `revision` at every step it is carried.
+   */
+  get builtRevision(): number {
+    return this.builds;
+  }
+
   private changed(id: number): void {
     this.journal.record(id, this.store.size);
+  }
+
+  private rebuilt(id: number): void {
+    this.builds += 1;
+    this.changed(id);
   }
 
   get records(): IterableIterator<[number, VehicleInstance]> {
@@ -764,7 +779,7 @@ export class VehicleInstances {
   restowed(part: Item): void {
     const fitted = this.fittingOf(part);
     if (fitted) {
-      this.changed(fitted.vehicleId);
+      this.rebuilt(fitted.vehicleId);
     }
   }
 
@@ -811,7 +826,7 @@ export class VehicleInstances {
     if (factory) {
       this.factories.set(id, keepFactory(factory, vehicle));
     }
-    this.changed(id);
+    this.rebuilt(id);
     return id;
   }
 
@@ -823,7 +838,7 @@ export class VehicleInstances {
     }
     const { work: _held, ...build } = vehicle;
     this.store.replace(id, { ...build, ...(work && { work }) });
-    this.changed(id);
+    this.rebuilt(id);
   }
 
   /** Replaces one validated build without disturbing other instance identities or projections. */
@@ -847,7 +862,7 @@ export class VehicleInstances {
         swings!.delete(fittingId);
       }
     }
-    this.changed(id);
+    this.rebuilt(id);
   }
 
   /** Forgets the swings that had come to rest by sim second `time`: a part at rest is where its saved state puts it. */
@@ -963,7 +978,7 @@ export class VehicleInstances {
     this.carries.delete(id);
     this.drives.delete(id);
     this.waiting.delete(id);
-    this.changed(id);
+    this.rebuilt(id);
   }
 
   /** A whole copy of the state for planning, which keeps every swing, so a plan meets the build where it is. */
@@ -1103,6 +1118,7 @@ export class VehicleInstances {
       byFitting.set(fittingId, { ...swing });
       this.swings.set(id, byFitting);
     }
+    this.builds += 1;
     this.journal.restart();
   }
 }

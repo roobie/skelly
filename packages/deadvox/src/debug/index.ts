@@ -710,7 +710,7 @@ const panelTemplate = ({
       field.value = '';
       settleJsonChoice(file);
     }} />
-    <p>Noclip: ${labelForAction('noclip.ascend')} rises, ${labelForAction('noclip.descend')} descends. While building (${labelForAction('debug.build-toggle')}): ${Array.from({ length: 9 }, (_, i) => labelForAction(`debug.build-slot.${i + 1}`)).join(' / ')} select blocks; the wheel cycles them. Driving a taken car: ${['drive.throttle', 'drive.brake', 'drive.steer-left', 'drive.steer-right'].map(labelForAction).join(' / ')} drive and steer, ${labelForAction('drive.throttle')} twice holds full throttle, ${labelForAction('drive.throttle-up')} / ${labelForAction('drive.throttle-down')} step the throttle setting, ${labelForAction('drive.handbrake')} sets or releases the handbrake, ${Array.from({ length: DRIVE_GEAR_KEYS }, (_, i) => labelForAction(`drive.gear.${i + 1}`)).join(' / ')} gears, ${labelForAction('drive.gear-reverse')} reverse, ${labelForAction('drive.gear-neutral')} neutral, ${labelForAction('drive.range')} high or low range near a standstill, ${labelForAction('drive.starter')} held starts or stops the engine, ${labelForAction('debug.drive-reset')} rights the car, ${labelForAction('debug.drive-camera')} cycles the view, the mouse looks around, ${labelForAction('drive.leave')} opens or shuts the door and held gets out once it's open. On foot, holding ${labelForAction('world.interact')} on a seat gets in once its door is open. Panel: ${labelForAction('debug.panel-toggle')}. The wheel scrolls this panel.</p>
+    <p>Noclip: ${labelForAction('noclip.ascend')} rises, ${labelForAction('noclip.descend')} descends. While building (${labelForAction('debug.build-toggle')}): ${Array.from({ length: 9 }, (_, i) => labelForAction(`debug.build-slot.${i + 1}`)).join(' / ')} select blocks; the wheel cycles them. Driving a taken car: ${['drive.throttle', 'drive.brake', 'drive.steer-left', 'drive.steer-right'].map(labelForAction).join(' / ')} drive and steer, ${labelForAction('drive.throttle')} twice holds full throttle, ${labelForAction('drive.throttle-up')} / ${labelForAction('drive.throttle-down')} step the throttle setting, ${labelForAction('drive.handbrake')} sets or releases the handbrake, ${Array.from({ length: DRIVE_GEAR_KEYS }, (_, i) => labelForAction(`drive.gear.${i + 1}`)).join(' / ')} gears, ${labelForAction('drive.gear-reverse')} reverse, ${labelForAction('drive.gear-neutral')} neutral, ${labelForAction('drive.range')} high or low range near a standstill, ${labelForAction('drive.starter')} held starts or stops the engine, ${labelForAction('debug.drive-reset')} rights the car, ${labelForAction('debug.drive-camera')} cycles the view, the mouse looks around, ${labelForAction('world.interact')} opens or shuts the door by the seat, held gets out once it's open, and held on another seat moves there. On foot, holding it on a seat gets in once its door is open. Panel: ${labelForAction('debug.panel-toggle')}. The wheel scrolls this panel.</p>
     </div>
     <div class="debug-detail-area"><span class="debug-detail-text"></span></div>
     </section>
@@ -2574,6 +2574,9 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     },
     get carContext() {
       return driveSpike.carContext;
+    },
+    get seatAim() {
+      return driveSpike.seatAim;
     },
     get detachedView() {
       return driveSpike.view;

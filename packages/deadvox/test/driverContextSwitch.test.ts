@@ -85,15 +85,15 @@ describe('the driving context follows the spike taking the player as driver', ()
     expect(keyboard.held('drive.throttle')).toBe(false);
   });
 
-  it('gives a passenger the exit key but no pedal, and the driver both', () => {
+  it('gives a passenger the use key but no pedal, and the driver both', () => {
     const { keyboard, session, emitted, code } = rig();
     session.seatedIn = CAR;
     session.seat = 'passenger';
-    for (const action of ['drive.throttle', 'drive.brake', 'drive.leave']) {
+    for (const action of ['drive.throttle', 'drive.brake', 'world.interact']) {
       keyboard.press(key(code(action)));
       keyboard.release(key(code(action)));
     }
-    expect(emitted).toEqual(['drive.leave down', 'drive.leave up']);
+    expect(emitted).toEqual(['world.interact down', 'world.interact up']);
 
     emitted.length = 0;
     session.seat = WHEEL;
@@ -109,6 +109,36 @@ describe('the driving context follows the spike taking the player as driver', ()
 
     session.seat = 'passenger';
     keyboard.sync();
+    expect(keyboard.held('drive.throttle')).toBe(false);
+  });
+
+  it('drops the use key held into or out of the car, so its press acts on nothing there', () => {
+    const { keyboard, session, emitted, code } = rig();
+    const use = code('world.interact');
+
+    for (const seatedIn of [CAR, undefined]) {
+      keyboard.press(key(use));
+      session.seatedIn = seatedIn;
+      keyboard.sync();
+      expect(keyboard.held('world.interact')).toBe(false);
+      emitted.length = 0;
+      keyboard.release(key(use));
+      expect(emitted).toEqual([]);
+    }
+  });
+
+  it('keeps the debug gate held over a move to the wheel, so a pedal pressed there is still the gate’s', () => {
+    const { keyboard, session, code } = rig();
+    session.seatedIn = CAR;
+    session.seat = 'passenger';
+    keyboard.sync();
+    keyboard.press(key(code('debug.gate')));
+
+    session.seat = WHEEL;
+    keyboard.sync();
+    keyboard.press(key(code('drive.throttle')));
+
+    expect(keyboard.held('debug.gate')).toBe(true);
     expect(keyboard.held('drive.throttle')).toBe(false);
   });
 

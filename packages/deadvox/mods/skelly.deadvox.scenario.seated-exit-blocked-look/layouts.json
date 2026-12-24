@@ -23,8 +23,8 @@
         "usage": []
       },
       "player": {
-        "bearing": 237,
-        "position": [1.4, 21, 10.6]
+        "bearing": 303,
+        "position": [1.4, 21, 13.4]
       },
       "terrain": [],
       "tracks": [],
@@ -32,7 +32,6 @@
         {
           "blueprint": "classic_4x4",
           "facing": "n",
-          "open": ["front_door_far"],
           "placementKey": "seatedExitBlockedLook.car",
           "position": [0, 21, 12]
         }

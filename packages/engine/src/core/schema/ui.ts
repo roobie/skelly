@@ -71,6 +71,10 @@ const UiScreenTextSchema = strictObject({
     seat: ['key', 'part', 'vehicle'],
     /** Getting into the seat looked at, as the hold's choice. */
     getIn: [],
+    /** A seat aimed at from another seat of its build: a hold moves there. */
+    moveSeat: ['key', 'part'],
+    /** The part's name for the seat that drives, which shares its item's name with the seat beside it. */
+    driverSeat: [],
     /** At the wheel of a car that stands, its engine stopped or running: what the keys there do. */
     engineOff: ['starter', 'leave'],
     engineRunning: ['leave'],

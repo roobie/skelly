@@ -37,7 +37,6 @@ local digits(prefix, count) = [one(prefix + '.' + i, 'Digit' + i) for i in std.r
     one('drive.gear-neutral', 'Digit0'),
     one('drive.range', 'KeyG'),
     one('drive.starter', 'KeyE'),
-    one('drive.leave', 'KeyF'),
     one('debug.drive-reset', 'KeyT'),
     one('debug.drive-camera', 'KeyC'),
     one('hand.use-off', 'Equal'),
