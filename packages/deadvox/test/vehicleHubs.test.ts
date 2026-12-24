@@ -10,6 +10,20 @@ const spinningOf = (blueprint: string) =>
 
 const hubPartsOf = ({ model }: ParkedCar) => model.wheels.flatMap(({ hubParts = [] }) => hubParts);
 
+/** The car's parts as drawn with its wheels steered, turned by `spinRadians` and lifted. */
+const drawnParts = ({ model, placement }: ParkedCar, spinRadians: number) => {
+  // Each wheel lifted by its own amount, so a beam under them tips as well as rises.
+  const poses: WheelPose[] = model.wheels.map((_, index) => ({
+    steer: { sin: Math.sin(0.4), cos: Math.cos(0.4) },
+    spinRadians,
+    suspensionMetres: 0.02 * (index + 1),
+    inContact: true,
+  }));
+  const carry = carryOf(placement, { ...model, steeringWheels: [], pedals: [], gauges: [] });
+  const cab = { steer: 0, pedals: { clutch: 0, brake: 0, throttle: 0 }, gauges: { speed: 0 } };
+  return carry({ position: new Vector3(3, 4, 5), rotation: new Quaternion() }, poses, cab).parts;
+};
+
 describe('the parts at a wheel’s hub', () => {
   it('claims every turning part that is no wheel for exactly one wheel, on every shipped build', () => {
     const claimed = parkedCars().flatMap((car) => {
@@ -47,25 +61,13 @@ describe('the parts at a wheel’s hub', () => {
   });
 
   it('draws a turning part with its wheel and a still one with its steer and lift but no spin', () => {
-    const cab = { steer: 0, pedals: { clutch: 0, brake: 0, throttle: 0 }, gauges: { speed: 0 } };
-    const drawn = { position: new Vector3(3, 4, 5), rotation: new Quaternion() };
     const seen = new Set<boolean>();
-    for (const car of parkedCars().filter((each) => hubPartsOf(each).length > 0)) {
-      const drawnParts = (spinRadians: number) => {
-        // Each wheel lifted by its own amount, so a beam under them tips as well as rises.
-        const poses: WheelPose[] = car.model.wheels.map((_, index) => ({
-          steer: { sin: Math.sin(0.4), cos: Math.cos(0.4) },
-          spinRadians,
-          suspensionMetres: 0.02 * (index + 1),
-          inContact: true,
-        }));
-        const carry = carryOf(car.placement, { ...car.model, steeringWheels: [], pedals: [], gauges: [] });
-        return carry(drawn, poses, cab).parts;
-      };
-      const turned = drawnParts(1.3);
-      const unturned = drawnParts(0);
-      for (const { fittingId: wheel, hubParts } of car.model.wheels) {
-        for (const { fittingId, spins } of hubParts ?? []) {
+    for (const car of parkedCars()) {
+      const turned = drawnParts(car, 1.3);
+      const unturned = drawnParts(car, 0);
+      for (const { fittingId: wheel, hubParts = [] } of car.model.wheels.filter((each) => each.hubParts?.length)) {
+        expect(turned.get(wheel!)!.elements).not.toEqual(unturned.get(wheel!)!.elements);
+        for (const { fittingId, spins } of hubParts) {
           const expected = (spins ? turned : unturned).get(wheel!)!;
           expect(turned.get(fittingId)?.elements, `${car.blueprint} ${fittingId}`).toEqual(expected.elements);
           seen.add(spins);
