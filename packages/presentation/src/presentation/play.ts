@@ -252,6 +252,7 @@ import { renderRest, type WaitViewAction } from '../ui/rest.ts';
 import { contentLookup, type SaveController } from '../ui/saveController.ts';
 import { tankDraws } from '../ui/tankPours.ts';
 import {
+  doorwayHintLine,
   refusableEntries,
   type TankDrawMenu,
   tankDrawMenu,
@@ -3818,21 +3819,26 @@ const startPlayWith = (
         return blockHint();
     }
   };
-  /** What a tap and a hold on a doorway of the player's own seat do: the tap's verb is the part it works next. */
+  /** What a tap and a hold on a doorway of the player's own seat do; see `doorwayHintLine`. */
   const doorwayHint = (target: Extract<InteractionTarget, { kind: 'doorway' }>): HintText | undefined => {
-    const key = keyCap(inputBindings, 'world.interact');
-    const parts = (session.seat.doorway(target)?.closures ?? []).flatMap((closure) => {
+    const doorway = session.seat.doorway(target);
+    if (!doorway) {
+      return undefined;
+    }
+    const leaves = doorway.closures.flatMap((closure) => {
       const fitted = fittedOpening(inventory, target.vehicleId, closure);
       return fitted?.opening ? [{ closure, open: fitted.open, verbs: fitted.opening.verbs }] : [];
     });
-    const worked = parts.find(({ open }) => !open) ?? parts[0];
-    if (!worked) {
+    const presses = doorwayHintLine({ moving: doorway.moving, leaves });
+    if (presses.line === 'doorMoving') {
+      return lines.vehicleParts.doorMoving;
+    }
+    const key = keyCap(inputBindings, 'world.interact');
+    if (presses.line === 'doorwayBare') {
       return fillHint(screenText.vehicle.doorwayBare, { key });
     }
-    const part = partName(target.vehicleId, worked.closure);
-    const action = (worked.open ? worked.verbs.close : worked.verbs.open).toLowerCase();
-    const line = worked.open ? screenText.vehicle.doorwayOpen : screenText.vehicle.doorwayShut;
-    return part && fillHint(line, { key, action, part });
+    const part = partName(target.vehicleId, presses.closure);
+    return part && fillHint(screenText.vehicle[presses.line], { key, action: presses.action, part });
   };
   /** The prompt under the crosshair: from a seat what is aimed at, else at the wheel the starter's. */
   const shownHint = (...aimed: Parameters<typeof interactionHintFor>): HintText | undefined => {

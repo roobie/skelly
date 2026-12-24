@@ -161,8 +161,13 @@ const obstacleModels = Object.entries(OBSTACLE_SHAPES).map(([shape, piece]) => {
 /** The blueprints of the obstacles, by shape. */
 export const SEAT_OBSTACLES = { sloped: obstacleId('sloped'), long: obstacleId('long') } as const;
 
-const MOUNT = 'fixture_seat_mount';
-const service = { mount: MOUNT, timeGameMinutes: simToGameSeconds(BASE_CLOCK, simSeconds(1)), qualities: {} };
+/** A mount promises one thing of the parts it takes, so each part that comes off has a mount of its own. */
+const mountOf = (part: string): string => `fixture_seat_mount_${part}`;
+const serviceOf = (part: string) => ({
+  mount: mountOf(part),
+  timeGameMinutes: simToGameSeconds(BASE_CLOCK, simSeconds(1)),
+  qualities: {},
+});
 const source: ContentSource = {
   source: 'seat-builds-fixture.json',
   data: {
@@ -205,7 +210,7 @@ const source: ContentSource = {
           .filter(({ id }) => id === INNER_DOOR || !withDependents([INNER_DOOR]).has(id))
           .map((fitting) => {
             if (fitting.id === INNER_DOOR) {
-              return { ...fitting, supportedBy: [], service };
+              return { ...fitting, supportedBy: [], service: serviceOf(fitting.part) };
             }
             return fitting.id === template.step.owner
               ? {
@@ -227,17 +232,18 @@ const built = baseRegistryWith([source]);
 /** The driver's seat, its door and the fitting that holds the opening: what the refittable build takes off. */
 export const REFITTED = [template.driver, template.closure, template.step.owner];
 const parts = new Set(fittings.filter(({ id }) => [...REFITTED, INNER_DOOR].includes(id)).map(({ part }) => part));
-/** A part that goes where the driver's door does and cannot open. */
+/** A part that goes where the second of the paired leaves does and cannot open: that leaf, fixed in its frame. */
 export const BLANK_PANEL = 'fixture_seat_blank_panel';
-const door = built.items.get(fittings.find(({ id }) => id === template.closure)!.part)!;
-const { opening: _opening, ...blank } = door.vehicle!;
+const leaf = built.items.get(fittings.find(({ id }) => id === INNER_DOOR)!.part)!;
+const { opening: _opening, ...blank } = leaf.vehicle!;
+const { motion: _motion, ...fixedModel } = built.models.get(leaf.model!)!;
 // What would rest on a refitted part is left out or stands free, so each comes off alone.
 const carried = withDependents([template.driver, template.closure]);
 const refittable = fittings
   .filter(({ id }) => REFITTED.includes(id) || !carried.has(id))
   .map((fitting) =>
     REFITTED.includes(fitting.id)
-      ? { ...fitting, supportedBy: [], service }
+      ? { ...fitting, supportedBy: [], service: serviceOf(fitting.part) }
       : { ...fitting, supportedBy: fitting.supportedBy.filter((support) => !REFITTED.includes(support)) },
   );
 
@@ -247,10 +253,17 @@ export const registry: Registry = {
   items: new Map(
     [...built.items].map(([id, item]) => [
       id,
-      parts.has(id) && item.vehicle ? { ...item, vehicle: { ...item.vehicle, mount: MOUNT } } : item,
+      parts.has(id) && item.vehicle ? { ...item, vehicle: { ...item.vehicle, mount: mountOf(id) } } : item,
     ]),
-  ).set(BLANK_PANEL, { ...door, id: BLANK_PANEL, vehicle: { ...blank, mount: MOUNT } }),
-  vehicleMounts: new Map(built.vehicleMounts).set(MOUNT, { ...[...built.vehicleMounts.values()][0]!, id: MOUNT }),
+  ).set(BLANK_PANEL, { ...leaf, id: BLANK_PANEL, model: BLANK_PANEL, vehicle: { ...blank, mount: mountOf(leaf.id) } }),
+  models: new Map(built.models).set(BLANK_PANEL, { ...fixedModel, id: BLANK_PANEL }),
+  vehicleMounts: new Map([
+    ...built.vehicleMounts,
+    ...[...parts].map((part) => {
+      const id = mountOf(part);
+      return [id, { id, name: id, capability: built.items.get(part)!.vehicle!.capabilities[0]! }] as const;
+    }),
+  ]),
   vehicleBlueprints: new Map(built.vehicleBlueprints).set(SEAT_BUILDS.refittable, {
     ...template.blueprint,
     id: SEAT_BUILDS.refittable,

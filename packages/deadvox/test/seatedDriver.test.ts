@@ -37,7 +37,11 @@ import {
   type Vec3,
   World,
 } from '@skelly/engine/world';
-import { vehicleHeldEntries, vehiclePartHintLine } from '@skelly/presentation/internal/ui/vehicleActions.ts';
+import {
+  doorwayHintLine,
+  vehicleHeldEntries,
+  vehiclePartHintLine,
+} from '@skelly/presentation/internal/ui/vehicleActions.ts';
 import { contentLookup } from '@skelly/presentation/ui';
 import { DriveLook, seatedAim } from '@skelly/presentation/vehicles';
 import { describe, expect, it } from 'vitest';
@@ -1758,8 +1762,10 @@ describe('the doorways of a seat, worked and left by from it', () => {
   };
 
   it('opens what is still shut of a doorway two leaves close, then shuts both', () => {
-    const invalid = vehicleContentIssues(registry).filter(({ id }) => id === SEAT_BUILDS.pairedLeaves);
-    expect(invalid, 'the fixture is a build content could ship').toEqual([]);
+    const { id: build, fittings } = registry.vehicleBlueprints.get(SEAT_BUILDS.pairedLeaves)!;
+    const used = new Set([build, BLANK_PANEL, ...fittings.map(({ part }) => part)]);
+    const invalid = vehicleContentIssues(registry).filter(({ id }) => used.has(id));
+    expect(invalid, 'the fixture is a build of parts content could ship').toEqual([]);
     const { f, pair } = atPairedLeaves();
     f.session.inventory.vehicles.setOpen(registry, f.id, pair[0]!, true);
     f.run();
@@ -1772,10 +1778,11 @@ describe('the doorways of a seat, worked and left by from it', () => {
 
   it('outlines a doorway with its leaf where it swings, in the frame of the car wherever that is', () => {
     // One leaf, so that nothing but its swing can show an outline between shut and open.
-    const f = fixture();
+    const singleLeaf = seatedBlueprints.find((id) => shippedRoute(id)!.openings[0]!.closures.length === 1);
+    expect(singleLeaf, "a shipped driver's seat with one door").toBeDefined();
+    const f = fixture(undefined, singleLeaf);
     f.session.seat.sit(f.id);
     f.run();
-    expect(f.session.seat.doorway(ownDoorway(f.session))?.closures).toHaveLength(1);
     const outline = () => f.session.seat.outline(ownDoorway(f.session));
     const shut = outline();
 
@@ -1793,22 +1800,42 @@ describe('the doorways of a seat, worked and left by from it', () => {
     expect(outline(), 'the car moved, and its own frame with it').toEqual(open);
   });
 
-  it('refuses a tap while a leaf of the doorway still swings, so a pair never ends half open', () => {
+  /** Which line the prompt shows on the player's own doorway. */
+  const hintedLine = (f: ReturnType<typeof fixture>): string | undefined => {
+    const doorway = f.session.seat.doorway(ownDoorway(f.session));
+    const leaves = doorway?.closures.map((closure) => ({
+      closure,
+      open: openIds(f).includes(closure),
+      verbs: { open: 'Open', close: 'Close' },
+    }));
+    return doorway && leaves && doorwayHintLine({ moving: doorway.moving, leaves }).line;
+  };
+
+  it('refuses a tap, and prompts for none, until the last leaf has come to rest, so a pair never ends half open', () => {
     const { f, pair } = atPairedLeaves();
-    const handled = () => openIds(f).length;
+    const [first, second] = pair as [string, string];
+    const { vehicles } = f.session.inventory;
+    vehicles.setOpen(registry, f.id, first, true);
+    f.run();
+    expect(hintedLine(f), 'one leaf open, one shut').toBe('doorwayShut');
 
     expect(workDoor(f)).toBe('operating');
-    const taps = new Map<number, Set<string | object>>();
-    for (let frame = 0; handled() < pair.length && frame < SECONDS_TO_SWING * 60; frame++) {
-      const finished = handled();
-      taps.set(finished, (taps.get(finished) ?? new Set()).add(workDoor(f)));
+    const opened = () => openIds(f).includes(second);
+    const atRest = () => opened() && !vehicles.swingingAt(f.id, second, f.session.sim.time);
+    const seen = { handled: new Set<unknown>(), swinging: new Set<unknown>() };
+    for (let frame = 0; !atRest() && frame < SECONDS_TO_SWING * 60; frame++) {
+      seen[opened() ? 'swinging' : 'handled'].add(workDoor(f)).add(hintedLine(f));
       f.run(1);
     }
-    f.run(SECONDS_TO_SWING * 60);
 
-    expect([...taps.keys()], 'tapped before either leaf finished, and between the two').toEqual([0, 1]);
-    expect(new Set([...taps.values()].flatMap((outcomes) => [...outcomes]))).toEqual(new Set(['doorMoving']));
+    const refused = new Set(['doorMoving']);
+    expect(seen, 'before the second leaf is saved open, and while it swings').toEqual({
+      handled: refused,
+      swinging: refused,
+    });
     expect(new Set(openIds(f))).toEqual(new Set(pair));
+    expect(hintedLine(f), 'at rest').toBe('doorwayOpen');
+    expect(workDoor(f), 'at rest').toBe('operating');
   });
 
   it('queues neither leaf when the second is refused', () => {
@@ -1929,6 +1956,7 @@ describe('the doorways of a seat, worked and left by from it', () => {
     for (const [why, doorway, outcome] of [
       ['another seat and its doorway named', { ...own, ...other }, 'noSeat'],
       ['the doorway of another seat', { ...own, owner: other.owner, opening: other.opening }, 'noDoor'],
+      ['the doorway of a part that does not hold it', { ...own, owner: wheel }, 'noDoor'],
       ['another build', { ...own, vehicleId: own.vehicleId + 1 }, 'noSeat'],
     ] as const) {
       expect(f.session.seat.door(doorway), why).toBe(outcome);

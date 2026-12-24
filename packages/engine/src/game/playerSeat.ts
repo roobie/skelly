@@ -229,10 +229,15 @@ export class PlayerSeat {
     return picked && { vehicleId, ...picked };
   }
 
-  /** The parts that shut the doorway, none for a side open by design; undefined for one the occupied seat lacks. */
-  doorway(at: SeatDoorway): { readonly closures: readonly string[] } | undefined {
+  /**
+   * The parts that shut the doorway, none for a side open by design, and whether any of them is still on the move, when
+   * a press on it is refused; undefined for one the occupied seat lacks.
+   */
+  doorway(at: SeatDoorway): { readonly closures: readonly string[]; readonly moving: boolean } | undefined {
     const found = this.openingAt(at);
-    return typeof found === 'string' ? undefined : { closures: found.closures };
+    return typeof found === 'string'
+      ? undefined
+      : { closures: found.closures, moving: this.leafMoving(at.vehicleId, found.closures) };
   }
 
   /**
@@ -346,7 +351,7 @@ export class PlayerSeat {
     if (typeof found === 'string') {
       return found;
     }
-    if (found.closures.some((closure) => this.options.operating(at.vehicleId, closure))) {
+    if (this.leafMoving(at.vehicleId, found.closures)) {
       return 'doorMoving';
     }
     const { fittings } = this.options.vehicles.get(at.vehicleId)!;
@@ -475,19 +480,18 @@ export class PlayerSeat {
    */
   private routeTo(seat: VehicleSeat, way: number): SeatRoute | RouteRefusal | 'noSeat' {
     const { vehicleId, fittingId } = seat;
-    const { registry, vehicles, blockSize, solid, otherBuildOverlaps, operating, swingClocks } = this.options;
+    const { registry, vehicles, blockSize, solid, otherBuildOverlaps, swingClocks } = this.options;
     const clocks = swingClocks(vehicleId);
     // A swinging part moves without the build changing, so only a build at rest keeps its answers. Where the build
     // stands counts in them, so `keptAtRest`, which holds through a move, would not do.
     const atRest = <T>(key: string, work: () => T): T => (clocks.size === 0 ? this.keep(key, work) : work());
-    const moving = (closures: readonly string[]): boolean => closures.some((closure) => operating(vehicleId, closure));
     const resting = this.restingRoute(seat, way);
     if (typeof resting === 'string') {
       return resting;
     }
     // Which parts close the way in does not turn on where they are, so a swinging door is answered for without
     // projecting the build again on every frame of its swing.
-    if (moving(resting.openings[0]!.closures)) {
+    if (this.leafMoving(vehicleId, resting.openings[0]!.closures)) {
       return 'doorMoving';
     }
     const route =
@@ -496,7 +500,7 @@ export class PlayerSeat {
       return route;
     }
     for (const [at, { volume, closures }] of route.openings.entries()) {
-      if (moving(closures)) {
+      if (this.leafMoving(vehicleId, closures)) {
         return 'doorMoving';
       }
       const { fittings } = vehicles.get(vehicleId)!;
@@ -535,6 +539,11 @@ export class PlayerSeat {
       return 'noSeat';
     }
     return this.openingsOf(occupied).find((each) => each.owner === owner && each.opening === opening) ?? 'noDoor';
+  }
+
+  /** Whether any of the parts is still being opened or shut. */
+  private leafMoving(vehicleId: number, closures: readonly string[]): boolean {
+    return closures.some((closure) => this.options.operating(vehicleId, closure));
   }
 
   /**
