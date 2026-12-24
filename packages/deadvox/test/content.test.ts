@@ -9554,7 +9554,235 @@ describe('reversible family authoring checks', () => {
     expect(restored.slots?.[parentSlot.id]?.slots).toEqual({});
   });
 
-  it('validates many item definitions sharing a 1,000-slot default-attachment model via cached model analysis', () => {
+  it('attributes raw material budget exhaustion to the dominant source across the full registry regardless of order', () => {
+    const rawInputs = {
+      source: 'fixture-raw-budget-inputs.json',
+      data: {
+        items: [
+          {
+            id: 'fixture_raw_in_a',
+            name: 'Raw A',
+            category: 'material',
+            weight: 1,
+            size: [1, 1],
+            workInProgress: false,
+          },
+          {
+            id: 'fixture_raw_in_b',
+            name: 'Raw B',
+            category: 'material',
+            weight: 1,
+            size: [1, 1],
+            workInProgress: false,
+          },
+        ],
+      },
+    };
+    const makeRecipesSource = (source: string, prefix: string, inputItem: string, count: number) => ({
+      source,
+      data: {
+        items: [
+          {
+            id: `${prefix}_out`,
+            name: `${prefix}_out`,
+            category: 'material',
+            weight: 1,
+            size: [1, 1],
+            workInProgress: false,
+          },
+        ],
+        recipes: Array.from({ length: count }, (_, i) => ({
+          id: `${prefix}_r_${i}`,
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: `${prefix}_out`, count: 1 as const },
+          timeGameMinutes: 1,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [Array.from({ length: 1000 }, () => ({ item: inputItem, count: 1 }))],
+        })),
+      },
+    });
+    // Source A (135 × 1,001 entries) is valid alone; Source B (265 × 1,001 entries) exceeds the entry limit alone.
+    const sourceA = makeRecipesSource('fixture-raw-a.json', 'fixture_raw_a', 'fixture_raw_in_a', 135);
+    const sourceB = makeRecipesSource('fixture-raw-b.json', 'fixture_raw_b', 'fixture_raw_in_b', 265);
+    for (const ordered of [
+      [baseSupport, rawInputs, sourceA, sourceB],
+      [baseSupport, rawInputs, sourceB, sourceA],
+    ]) {
+      const built = buildRegistry(ordered);
+      expect(built.issues).toEqual([
+        expect.objectContaining({
+          source: 'fixture-raw-b.json',
+          message: expect.stringContaining('material-cycle analysis exceeded its work limit'),
+        }),
+      ]);
+      expect(built.registry.recipes.has('fixture_raw_a_r_0')).toBe(true);
+      expect(built.registry.recipes.has('fixture_raw_b_r_0')).toBe(false);
+    }
+
+    // Exhausting only the operation budget blames the op-heavy source even when another source holds more entries.
+    const entryHeavySource = makeRecipesSource(
+      'fixture-raw-entry-heavy.json',
+      'fixture_raw_eh',
+      'fixture_raw_in_a',
+      120,
+    );
+    const makeSimpleOpsSource = (source: string, prefix: string, inputItem: string, count: number) => ({
+      source,
+      data: {
+        items: [
+          {
+            id: `${prefix}_out`,
+            name: `${prefix}_out`,
+            category: 'material',
+            weight: 1,
+            size: [1, 1],
+            workInProgress: false,
+          },
+        ],
+        recipes: Array.from({ length: count }, (_, i) => ({
+          id: `${prefix}_r_${i}`,
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: `${prefix}_out`, count: 1 as const },
+          timeGameMinutes: 1,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: inputItem, count: 1 }]],
+        })),
+      },
+    });
+    // Total ops = 120 + 33,000 + 32,700 = 65,820 (> 65,536); total entries = 120,120 + 66,000 + 65,400 = 251,520 (<= 262,144).
+    const opsHeavyA = makeSimpleOpsSource('fixture-raw-ops-a.json', 'fixture_raw_oa', 'fixture_raw_in_a', 33_000);
+    const opsHeavyB = makeSimpleOpsSource('fixture-raw-ops-b.json', 'fixture_raw_ob', 'fixture_raw_in_b', 32_700);
+    for (const ordered of [
+      [baseSupport, rawInputs, entryHeavySource, opsHeavyB, opsHeavyA],
+      [baseSupport, rawInputs, opsHeavyA, opsHeavyB, entryHeavySource],
+    ]) {
+      const built = buildRegistry(ordered);
+      expect(built.issues).toEqual([
+        expect.objectContaining({
+          source: 'fixture-raw-ops-a.json',
+          message: expect.stringContaining('material-cycle analysis exceeded its work limit'),
+        }),
+      ]);
+      expect(built.registry.recipes.has('fixture_raw_eh_r_0')).toBe(true);
+      expect(built.registry.recipes.has('fixture_raw_ob_r_0')).toBe(true);
+      expect(built.registry.recipes.has('fixture_raw_oa_r_0')).toBe(false);
+    }
+  });
+
+  it('screens multi-target furniture dominance via indexed destructive SCCs without quadratic destructive scans', () => {
+    const validMaterial = [...baseRegistry.furnitureMaterials.keys()][0]!;
+    const buildMultiTargetRegistry = (count: number, lastTakeApartCount: number) => {
+      const items = Array.from({ length: count }, (_, i) => [
+        {
+          id: `fixture_mtd_b_${i}`,
+          name: `MB${i}`,
+          category: 'material' as const,
+          weight: 5,
+          size: [1, 1] as [number, number],
+          workInProgress: false,
+        },
+        {
+          id: `fixture_mtd_a_${i}`,
+          name: `MA${i}`,
+          category: 'misc' as const,
+          weight: 5,
+          size: [1, 1] as [number, number],
+          workInProgress: false,
+          unpack: { item: `fixture_mtd_b_${i}`, count: 1, simSeconds: 1 },
+        },
+      ]).flat();
+      return overlayContent(cloneBaseRegistry(), [
+        {
+          source: 'fixture-multi-target-dominance.json',
+          data: {
+            items,
+            furniture: [
+              {
+                id: 'fixture_mtd_furn',
+                name: 'MTD Furn',
+                size: [1, 1, 1],
+                color: '#808080',
+                massKg: 5,
+                breach: fixtureBreach(),
+                material: validMaterial,
+                ruin: {
+                  debris: Array.from({ length: count }, (_, i) => ({ item: `fixture_mtd_a_${i}`, count: 1 })),
+                },
+                takeApart: {
+                  yield: {
+                    timeGameMinutes: 2,
+                    skill: 'crafting',
+                    yields: Array.from({ length: count }, (_, i) => ({
+                      item: `fixture_mtd_b_${i}`,
+                      count: i + 1 === count ? lastTakeApartCount : 1,
+                      fractions: [0.5, 1] as [number, number],
+                      rounding: 'floor' as const,
+                    })),
+                  },
+                },
+              },
+            ],
+          },
+        },
+      ]);
+    };
+
+    const countMapIterations = (fn: () => void): number => {
+      const original = Map.prototype[Symbol.iterator];
+      let entriesYielded = 0;
+      Map.prototype[Symbol.iterator] = function () {
+        const inner = original.call(this);
+        const next = inner.next.bind(inner);
+        inner.next = () => {
+          const step = next();
+          if (!step.done) {
+            entriesYielded += 1;
+          }
+          return step;
+        };
+        return inner;
+      };
+      try {
+        fn();
+      } finally {
+        Map.prototype[Symbol.iterator] = original;
+      }
+      return entriesYielded;
+    };
+
+    const safe200 = buildMultiTargetRegistry(200, 2);
+    const safe400 = buildMultiTargetRegistry(400, 2);
+    let safe200Issues: ReturnType<typeof reversibleFamilyIssues> = [];
+    let safe400Issues: ReturnType<typeof reversibleFamilyIssues> = [];
+    const iters200 = countMapIterations(() => {
+      safe200Issues = reversibleFamilyIssues(safe200);
+    });
+    const iters400 = countMapIterations(() => {
+      safe400Issues = reversibleFamilyIssues(safe400);
+    });
+    expect(safe200Issues).toEqual([]);
+    expect(safe400Issues).toEqual([]);
+    // Unindexed destructive scans would add 400^2 - 200^2 = 120,000 Map iterations; indexed screening grows linearly.
+    expect(iters400 - iters200).toBeLessThan(20_000);
+
+    const dominating = buildMultiTargetRegistry(32, 1);
+    expect(reversibleFamilyIssues(dominating)).toContainEqual(
+      expect.objectContaining({
+        section: 'furniture',
+        id: 'fixture_mtd_furn',
+        path: '.ruin.debris',
+        message: expect.stringContaining('matches or exceeds max intact take-apart yield'),
+      }),
+    );
+  });
+
+  it('validates shared default-attachment models, recipes, and reversible audits with cached O(N) work', () => {
     const firearmDonor = [...baseRegistry.items.values()].find((item) => {
       const model = item.model ? baseRegistry.models.get(item.model) : undefined;
       return Boolean(item.firearm && model?.gun?.attachments?.length && model.gun.attachmentSlots?.length);
@@ -9567,73 +9795,156 @@ describe('reversible family authoring checks', () => {
     const { parts: _attachParts, ...baseAttachAtomModel } = baseRegistry.models.get(templateAttachItem.model!)!;
     const { parts: _gunParts, ...baseGunAtomModel } = baseGunModel;
     const sounds = [...baseRegistry.sounds.values()];
-    const slotCount = 1000;
-    const sharedSlots = Array.from({ length: slotCount }, (_, i) => ({
-      id: `fixture_m_${i}`,
-      mount: 'muzzle' as const,
-      position: [0, 0, 0.3] as [number, number, number],
-      direction: [0, 0, 1] as [number, number, number],
-      up: [0, 1, 0] as [number, number, number],
-    }));
-    const muzzleMeta = {
-      id: 'fixture_shared_muzzle_att',
-      kind: 'muzzle-device' as const,
-      mount: 'muzzle' as const,
-      mountFrame: { normal: [0, 0, 1] as [number, number, number], up: [0, 1, 0] as [number, number, number] },
-      properties: {},
-    };
-    const sharedAttachments = sharedSlots.map((slot) => ({
-      ...muzzleMeta,
-      node: templateAttachment.node,
-      mountedAt: slot.id,
-    }));
-    const sharedGuns = Array.from({ length: 1000 }, (_, i) => ({
-      id: `fixture_shared_gun_${i}`,
-      name: `G${i}`,
-      category: 'weapon' as const,
-      weight: 1000,
-      size: firearmDonor.size,
-      firearm: firearmDonor.firearm,
-      model: 'fixture_shared_1000_gun_model',
-      workInProgress: false,
-    }));
-    const built = buildRegistry([
-      baseSupport,
-      {
-        source: 'fixture-shared-1000-attachments.json',
-        data: {
-          sounds,
-          models: [
-            { ...baseAttachAtomModel, id: 'fixture_shared_muzzle_model', gun: { attachment: muzzleMeta } },
-            {
-              ...baseGunAtomModel,
-              id: 'fixture_shared_1000_gun_model',
-              collision: baseAttachAtomModel.collision,
-              gun: {
-                ...baseGunModel.gun!,
-                attachmentSlots: sharedSlots,
-                attachments: sharedAttachments,
-                compatibility: undefined,
-                compatibilityPairs: undefined,
+
+    const makeSharedFixture = (itemCount: number, slotCount: number, distinctAttachments: boolean) => {
+      const sharedSlots = Array.from({ length: slotCount }, (_, i) => ({
+        id: `fixture_m_${i}`,
+        mount: 'muzzle' as const,
+        position: [0, 0, 0.3] as [number, number, number],
+        direction: [0, 0, 1] as [number, number, number],
+        up: [0, 1, 0] as [number, number, number],
+      }));
+      const attachCount = distinctAttachments ? slotCount : 1;
+      const attachMetas = Array.from({ length: attachCount }, (_, i) => ({
+        id: `fixture_shared_muzzle_att_${i}`,
+        kind: 'muzzle-device' as const,
+        mount: 'muzzle' as const,
+        mountFrame: { normal: [0, 0, 1] as [number, number, number], up: [0, 1, 0] as [number, number, number] },
+        properties: {},
+      }));
+      const sharedAttachments = sharedSlots.map((slot, i) => ({
+        ...attachMetas[distinctAttachments ? i : 0]!,
+        node: templateAttachment.node,
+        mountedAt: slot.id,
+      }));
+      const attachModels = attachMetas.map((meta, i) => ({
+        ...baseAttachAtomModel,
+        id: `fixture_shared_muzzle_model_${i}`,
+        gun: { attachment: meta },
+      }));
+      const attachItems = attachMetas.map((_, i) => ({
+        id: `fixture_shared_muzzle_item_${i}`,
+        name: `Muz ${i}`,
+        category: 'misc' as const,
+        weight: 10,
+        size: [1, 1] as [number, number],
+        model: `fixture_shared_muzzle_model_${i}`,
+        workInProgress: false,
+      }));
+      const sharedGuns = Array.from({ length: itemCount }, (_, i) => ({
+        id: `fixture_shared_gun_${i}`,
+        name: `G${i}`,
+        category: 'weapon' as const,
+        weight: 1000,
+        size: firearmDonor.size,
+        firearm: firearmDonor.firearm,
+        model: 'fixture_shared_gun_model',
+        workInProgress: false,
+      }));
+      const rawInputItem = {
+        id: 'fixture_shared_raw_input',
+        name: 'Shared raw input',
+        category: 'material' as const,
+        weight: 10,
+        size: [1, 1] as [number, number],
+        workInProgress: false,
+      };
+      const recipes = Array.from({ length: itemCount }, (_, i) => ({
+        id: `fixture_craft_shared_gun_${i}`,
+        category: 'materials',
+        tags: [],
+        searchTerms: [],
+        result: { item: `fixture_shared_gun_${i}`, count: 1 as const },
+        timeGameMinutes: 1,
+        skills: { crafting: 0 },
+        qualities: {},
+        components: [[{ item: rawInputItem.id, count: 1 }]],
+      }));
+      return [
+        baseSupport,
+        {
+          source: 'fixture-shared-attachments.json',
+          data: {
+            sounds,
+            models: [
+              ...attachModels,
+              {
+                ...baseGunAtomModel,
+                id: 'fixture_shared_gun_model',
+                collision: baseAttachAtomModel.collision,
+                gun: {
+                  ...baseGunModel.gun!,
+                  attachmentSlots: sharedSlots,
+                  attachments: sharedAttachments,
+                  compatibility: undefined,
+                  compatibilityPairs: undefined,
+                },
               },
-            },
-          ],
-          items: [
-            {
-              id: 'fixture_shared_muzzle_item',
-              name: 'Muz',
-              category: 'misc',
-              weight: 10,
-              size: [1, 1],
-              model: 'fixture_shared_muzzle_model',
-              workInProgress: false,
-            },
-            ...sharedGuns,
-          ],
+            ],
+            items: [rawInputItem, ...attachItems, ...sharedGuns],
+            recipes,
+          },
         },
+      ];
+    };
+
+    const countItemMapEnumerations = <T>(fn: () => T): { result: T; itemValuesYielded: number } => {
+      const originalValues = Map.prototype.values;
+      let itemValuesYielded = 0;
+      Map.prototype.values = function () {
+        const inner = originalValues.call(this);
+        if (!this.has('fixture_shared_gun_0')) {
+          return inner;
+        }
+        const next = inner.next.bind(inner);
+        inner.next = () => {
+          const step = next();
+          if (!step.done) {
+            itemValuesYielded += 1;
+          }
+          return step;
+        };
+        return inner;
+      };
+      try {
+        const result = fn();
+        return { result, itemValuesYielded };
+      } finally {
+        Map.prototype.values = originalValues;
+      }
+    };
+
+    // Distinct-mount shared model with recipes: uncached attachment lookups would enumerate >250k entries in admission
+    // and >800k in reversible-family auditing at N=64; cached indexes stay strictly linear in item count.
+    const distinctRun = countItemMapEnumerations(() => buildRegistry(makeSharedFixture(64, 64, true)));
+    expect(distinctRun.result.issues).toEqual([]);
+    expect(distinctRun.result.registry.items.has('fixture_shared_gun_63')).toBe(true);
+    expect(distinctRun.itemValuesYielded).toBeLessThan(distinctRun.result.registry.items.size * 30);
+
+    const sharedModel = distinctRun.result.registry.models.get('fixture_shared_gun_model')!;
+    let attachmentIndexReads = 0;
+    const rawAttachments = sharedModel.gun!.attachments!;
+    sharedModel.gun!.attachments = new Proxy(rawAttachments, {
+      get(target, prop, receiver) {
+        if (typeof prop === 'string' && ARRAY_INDEX_KEY.test(prop)) {
+          attachmentIndexReads += 1;
+        }
+        return Reflect.get(target, prop, receiver);
       },
-    ]);
-    expect(built.issues).toEqual([]);
-    expect(built.registry.items.has('fixture_shared_gun_999')).toBe(true);
+    });
+    const auditRun = countItemMapEnumerations(() => reversibleFamilyIssues(distinctRun.result.registry));
+    expect(auditRun.result).toEqual([]);
+    expect(auditRun.itemValuesYielded).toBeLessThan(distinctRun.result.registry.items.size * 10);
+    // The model's attachment list was already cached during admission (0 reads) or read at most once on cache miss.
+    expect(attachmentIndexReads).toBeLessThanOrEqual(64 * 2);
+
+    // 1,000 items sharing a 1,000-slot default-attachment model with recipes also stays linearly bounded.
+    const largeRun = countItemMapEnumerations(() => buildRegistry(makeSharedFixture(1000, 1000, false)));
+    expect(largeRun.result.issues).toEqual([]);
+    expect(largeRun.result.registry.items.has('fixture_shared_gun_999')).toBe(true);
+    expect(largeRun.itemValuesYielded).toBeLessThan(largeRun.result.registry.items.size * 30);
+    const largeAudit = countItemMapEnumerations(() => reversibleFamilyIssues(largeRun.result.registry));
+    expect(largeAudit.result).toEqual([]);
+    expect(largeAudit.itemValuesYielded).toBeLessThan(largeRun.result.registry.items.size * 10);
   });
 });

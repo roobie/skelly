@@ -22,6 +22,7 @@ import {
   rawCheck,
   record,
   regex,
+  safeInteger,
   strictObject,
   string,
   tuple,
@@ -270,6 +271,8 @@ const MagazineRoundSchema = strictObject({
 
 const MagazineCapacity = pipe(number(), integer('must be a whole number'), minValue(1, 'must be at least 1'));
 
+const SafeInteger = pipe(number(), safeInteger('must be a safe whole number'));
+
 const AttachmentPropertiesSchema = strictObject({
   magnification: optional(
     pipe(
@@ -285,10 +288,13 @@ const AttachmentPropertiesSchema = strictObject({
   railSpanNotches: optional(
     pipe(
       strictObject({
-        minOffset: pipe(number(), integer('must be a whole number')),
-        maxOffset: pipe(number(), integer('must be a whole number')),
+        minOffset: SafeInteger,
+        maxOffset: SafeInteger,
       }),
-      check(({ minOffset, maxOffset }) => minOffset <= maxOffset, 'maximum notch offset cannot be below minimum'),
+      check(
+        ({ minOffset, maxOffset }) => minOffset <= maxOffset && Number.isSafeInteger(maxOffset - minOffset),
+        'maximum notch offset cannot be below minimum',
+      ),
     ),
   ),
 });
@@ -381,7 +387,7 @@ const AttachmentSlotSchema = pipe(
     direction: UnitVector,
     up: UnitVector,
     railId: optional(pipe(string(), nonEmpty('must not be empty'))),
-    notchIndex: optional(pipe(number(), integer('must be a whole number'), minValue(0, 'must be non-negative'))),
+    notchIndex: optional(pipe(SafeInteger, minValue(0, 'must be non-negative'))),
   }),
   check(
     ({ mount, railId, notchIndex }) =>
@@ -438,8 +444,13 @@ const fittedAttachmentsValid = (
     }
     const span = properties.railSpanNotches;
     if (slot.railId !== undefined && slot.notchIndex !== undefined && span) {
+      const min = slot.notchIndex + span.minOffset;
+      const max = slot.notchIndex + span.maxOffset;
+      if (!(Number.isSafeInteger(min) && Number.isSafeInteger(max) && Number.isSafeInteger(max - min))) {
+        return false;
+      }
       const list = rangesByRail.get(slot.railId) ?? [];
-      list.push({ min: slot.notchIndex + span.minOffset, max: slot.notchIndex + span.maxOffset });
+      list.push({ min, max });
       rangesByRail.set(slot.railId, list);
     }
   }

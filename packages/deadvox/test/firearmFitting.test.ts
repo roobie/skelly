@@ -1,4 +1,6 @@
 import type { FurnitureDef, GunModelDef, ItemDef, Registry } from '@skelly/engine/content';
+import { footprintFitsRail, railFootprint } from '@skelly/engine/internal/core/firearmFitting.ts';
+import { ModelSchema } from '@skelly/engine/internal/core/schema.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import {
   attachmentWorkSkill,
@@ -7,6 +9,7 @@ import {
 import { defOf, HandlingQueue, Inventory, type Item, SLING_SLOT } from '@skelly/engine/inventory';
 import { opticViewSettings } from '@skelly/engine/pose';
 import { bindReach, Character, type HandedCharacter } from '@skelly/engine/sim';
+import { safeParse } from 'valibot';
 import { describe, expect, it, vi } from 'vitest';
 import { baseRegistry as loadBaseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
@@ -533,5 +536,93 @@ describe('certified firearm fitting', () => {
     expect(() => fitAttachmentInFixture(fixture.inventory, fixture.firearm, secondSlot!, second)).toThrow(
       OVERLAP_DENIED,
     );
+  });
+
+  it('rejects unsafe rail notch indices and huge spans in schema admission and footprintFitsRail without looping', () => {
+    const fixture = makeFixture();
+    const gunModel = fixture.registry.models.get(fixture.modelId)!;
+    const railSlot = gunModel.gun!.attachmentSlots!.find((slot) => slot.railId && slot.notchIndex !== undefined)!;
+    const gripModel = fixture.registry.models.get(defOf(fixture.registry, fixture.foregrip.type).model!)!;
+
+    // 2^53 is an IEEE-754 integer whose +1 increment does not advance; schema and runtime must both reject it.
+    const unsafeNotch = Number.MAX_SAFE_INTEGER + 1;
+    expect(
+      safeParse(ModelSchema, {
+        ...gunModel,
+        gun: {
+          ...gunModel.gun!,
+          attachmentSlots: gunModel.gun!.attachmentSlots!.map((slot) =>
+            slot.id === railSlot.id ? { ...slot, notchIndex: unsafeNotch } : slot,
+          ),
+        },
+      }).success,
+    ).toBe(false);
+
+    expect(
+      safeParse(ModelSchema, {
+        ...gripModel,
+        gun: {
+          ...gripModel.gun!,
+          attachment: {
+            ...gripModel.gun!.attachment!,
+            properties: {
+              ...gripModel.gun!.attachment!.properties,
+              railSpanNotches: { minOffset: -unsafeNotch, maxOffset: 0 },
+            },
+          },
+        },
+      }).success,
+    ).toBe(false);
+
+    // Runtime rail fitting rejects unsafe endpoints and huge spans in O(1) without looping, while admitting valid MAX_SAFE_INTEGER notches.
+    const maxSafeModel = {
+      ...gunModel,
+      gun: {
+        ...gunModel.gun!,
+        attachmentSlots: [
+          ...gunModel.gun!.attachmentSlots!,
+          {
+            ...railSlot,
+            id: 'fixture_max_safe_slot',
+            railId: 'fixture_safe_rail',
+            notchIndex: Number.MAX_SAFE_INTEGER,
+          },
+        ],
+      },
+    };
+    expect(footprintFitsRail(maxSafeModel, { railId: 'fixture_safe_rail', min: unsafeNotch, max: unsafeNotch })).toBe(
+      false,
+    );
+    expect(
+      footprintFitsRail(maxSafeModel, {
+        railId: 'fixture_safe_rail',
+        min: Number.MAX_SAFE_INTEGER,
+        max: Number.MAX_SAFE_INTEGER + 2,
+      }),
+    ).toBe(false);
+    expect(footprintFitsRail(maxSafeModel, { railId: 'fixture_safe_rail', min: 0, max: 1_000_000_000 })).toBe(false);
+    expect(
+      footprintFitsRail(maxSafeModel, {
+        railId: 'fixture_safe_rail',
+        min: Number.MAX_SAFE_INTEGER,
+        max: Number.MAX_SAFE_INTEGER,
+      }),
+    ).toBe(true);
+
+    const overflowGripModelId = defOf(fixture.registry, fixture.foregrip.type).model!;
+    fixture.registry.models.set(overflowGripModelId, {
+      ...gripModel,
+      gun: {
+        ...gripModel.gun!,
+        attachment: {
+          ...gripModel.gun!.attachment!,
+          properties: {
+            ...gripModel.gun!.attachment!.properties,
+            railSpanNotches: { minOffset: 0, maxOffset: 1 },
+          },
+        },
+      },
+    });
+    expect(railFootprint(fixture.registry, maxSafeModel, 'fixture_max_safe_slot', fixture.foregrip)).toBeUndefined();
   });
 });

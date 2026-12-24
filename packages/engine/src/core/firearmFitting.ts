@@ -138,7 +138,17 @@ export const railFootprint = (
   if (!(slot?.railId && slot.notchIndex !== undefined && span)) {
     return undefined;
   }
-  return { railId: slot.railId, min: slot.notchIndex + span.minOffset, max: slot.notchIndex + span.maxOffset };
+  const { notchIndex } = slot;
+  const { minOffset, maxOffset } = span;
+  if (!(Number.isSafeInteger(notchIndex) && Number.isSafeInteger(minOffset) && Number.isSafeInteger(maxOffset))) {
+    return undefined;
+  }
+  const min = notchIndex + minOffset;
+  const max = notchIndex + maxOffset;
+  if (!(Number.isSafeInteger(min) && Number.isSafeInteger(max) && min <= max && Number.isSafeInteger(max - min))) {
+    return undefined;
+  }
+  return { railId: slot.railId, min, max };
 };
 
 /** A rail footprint is valid only when all exported notch cells exist on that rail. */
@@ -146,12 +156,21 @@ export const footprintFitsRail = (
   firearmModel: ModelDef | undefined,
   footprint: { railId: string; min: number; max: number },
 ): boolean => {
+  const { min, max } = footprint;
+  if (!(Number.isSafeInteger(min) && Number.isSafeInteger(max) && min <= max && Number.isSafeInteger(max - min))) {
+    return false;
+  }
   const notches = firearmModel ? modelAttachmentIndexFor(firearmModel).notchesByRail.get(footprint.railId) : undefined;
   if (!notches) {
     return false;
   }
-  for (let notch = footprint.min; notch <= footprint.max; notch += 1) {
-    if (!notches.has(notch)) {
+  const spanMinusOne = max - min;
+  // Pigeonhole check bounds iteration to `notches.size` and avoids unsafe endpoint increments at `MAX_SAFE_INTEGER`.
+  if (spanMinusOne >= notches.size) {
+    return false;
+  }
+  for (let offset = 0; offset <= spanMinusOne; offset += 1) {
+    if (!notches.has(min + offset)) {
       return false;
     }
   }

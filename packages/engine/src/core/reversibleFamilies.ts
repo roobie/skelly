@@ -1394,6 +1394,10 @@ const evalSccTargetClamped = (sccIndex: number, state: ClampedTargetEval): bigin
   const { intactDag: dag, intactRoutes } = state.context;
   let best = sccIndex === state.targetScc ? clampAmount(1n, state.cap) : 0n;
   for (const id of dag.sccs[sccIndex]!) {
+    state.context.intactStepsRemaining -= 1;
+    if (state.context.intactStepsRemaining < 0) {
+      return 'limit';
+    }
     const next = evalItemRoutesClamped(intactRoutes.get(id) ?? [], sccIndex, best, state);
     if (next === 'limit' || next >= state.cap) {
       return next;
@@ -1403,38 +1407,61 @@ const evalSccTargetClamped = (sccIndex: number, state: ClampedTargetEval): bigin
   return dag.cyclic[sccIndex] && dag.multipliesInside[sccIndex] && best > 0n ? state.cap : best;
 };
 
-const outputItemAmount = (
-  item: string,
-  target: string,
-  amounts: ReadonlyMap<number, bigint>,
-  sccOf: ReadonlyMap<string, number>,
-): bigint | undefined => {
-  const sccIndex = sccOf.get(item);
-  if (sccIndex !== undefined) {
-    return amounts.get(sccIndex);
+const indexPositiveSccQuantities = (
+  counts: ReadonlyMap<string, bigint>,
+  context: ResolveContext,
+): Map<number, bigint> | 'limit' => {
+  context.intactStepsRemaining -= counts.size;
+  if (context.intactStepsRemaining < 0) {
+    return 'limit';
   }
-  return item === target ? 1n : undefined;
-};
-
-const outputsExceedCap = (
-  outputs: ReadonlyMap<string, bigint>,
-  target: string,
-  amounts: ReadonlyMap<number, bigint>,
-  state: { readonly cap: bigint; readonly sccOf: ReadonlyMap<string, number> },
-): boolean => {
-  let total = 0n;
-  for (const [item, qty] of outputs) {
-    const amount = outputItemAmount(item, target, amounts, state.sccOf);
-    total = addClampedScaled(total, qty, amount, state.cap);
-    if (total >= state.cap) {
-      return true;
+  const { sccOf } = context.intactDag;
+  const byScc = new Map<number, bigint>();
+  for (const [id, qty] of counts) {
+    if (qty <= 0n) {
+      continue;
+    }
+    const scc = sccOf.get(id);
+    if (scc !== undefined) {
+      byScc.set(scc, (byScc.get(scc) ?? 0n) + qty);
     }
   }
-  return false;
+  return byScc;
+};
+
+interface OrderedSccCapQuery {
+  readonly targetScc: number;
+  readonly cap: bigint;
+  readonly order: readonly number[];
+  readonly sourceByScc: ReadonlyMap<number, bigint>;
+}
+
+const evalOrderedSccsExceedCap = (
+  query: OrderedSccCapQuery,
+  context: ResolveContext,
+): 'exceeds' | 'bounded' | 'limit' => {
+  const amounts = new Map<number, bigint>();
+  const evalState: ClampedTargetEval = { targetScc: query.targetScc, cap: query.cap, amounts, context };
+  let total = 0n;
+  for (const sccIndex of query.order) {
+    const value = evalSccTargetClamped(sccIndex, evalState);
+    if (value === 'limit') {
+      return 'limit';
+    }
+    if (value > 0n) {
+      amounts.set(sccIndex, value);
+      total = addClampedScaled(total, query.sourceByScc.get(sccIndex) ?? 0n, value, query.cap);
+      if (total >= query.cap) {
+        return 'exceeds';
+      }
+    }
+  }
+  return 'bounded';
 };
 
 interface IntactExceedQuery {
   readonly outputs: ReadonlyMap<string, bigint>;
+  readonly outputsByScc: ReadonlyMap<number, bigint>;
   readonly target: string;
   readonly guaranteed: bigint;
   readonly allowedSccs: ReadonlySet<number>;
@@ -1458,20 +1485,7 @@ const intactExceedsGuaranteed = (
   if (order === 'limit') {
     return 'limit';
   }
-  const amounts = new Map<number, bigint>();
-  const evalState: ClampedTargetEval = { targetScc, cap, amounts, context };
-  for (const sccIndex of order) {
-    const value = evalSccTargetClamped(sccIndex, evalState);
-    if (value === 'limit') {
-      return 'limit';
-    }
-    if (value > 0n) {
-      amounts.set(sccIndex, value);
-    }
-  }
-  return outputsExceedCap(query.outputs, query.target, amounts, { cap, sccOf: context.intactDag.sccOf })
-    ? 'exceeds'
-    : 'bounded';
+  return evalOrderedSccsExceedCap({ targetScc, cap, order, sourceByScc: query.outputsByScc }, context);
 };
 
 /** Every item reachable from `seeds` via any chain of item recovery routes (`disassembly`, `salvage`, `unpack`). */
@@ -1526,6 +1540,7 @@ interface SubstitutionScanState {
   readonly reported: Set<string>;
   readonly issues: ReversibleFamilyIssue[];
   allowedSccs?: ReadonlySet<number>;
+  outputsByScc?: ReadonlyMap<number, bigint>;
 }
 
 const substitutionIssue = (recipeId: string, targetId: string, yieldItem: string): ReversibleFamilyIssue => ({
@@ -1547,9 +1562,23 @@ const checkSubstitutionCandidate = (
     state.reported.add(yieldItem);
     return pushBoundedIssue(state.issues, substitutionIssue(recipe.id, target.targetId, yieldItem), context);
   }
+  if (!state.outputsByScc) {
+    const indexed = indexPositiveSccQuantities(state.batchOutputs, context);
+    if (indexed === 'limit') {
+      context.limitExceeded = true;
+      return false;
+    }
+    state.outputsByScc = indexed;
+  }
   state.allowedSccs ??= forwardReachableSccs(state.forwardReachable, context.intactDag.sccOf);
   const verdict = intactExceedsGuaranteed(
-    { outputs: state.batchOutputs, target: yieldItem, guaranteed, allowedSccs: state.allowedSccs },
+    {
+      outputs: state.batchOutputs,
+      outputsByScc: state.outputsByScc,
+      target: yieldItem,
+      guaranteed,
+      allowedSccs: state.allowedSccs,
+    },
     context,
   );
   if (verdict === 'limit') {
@@ -2425,7 +2454,7 @@ const enqueueReverseParents = (
   state: {
     readonly visited: Set<number>;
     readonly queue: number[];
-    readonly destructiveSccs: ReadonlySet<number>;
+    readonly destructiveByScc: ReadonlyMap<number, bigint>;
     readonly context: ResolveContext;
     reachesDestructive: boolean;
   },
@@ -2437,7 +2466,7 @@ const enqueueReverseParents = (
     }
     if (!state.visited.has(parent)) {
       state.visited.add(parent);
-      if (state.destructiveSccs.has(parent)) {
+      if (state.destructiveByScc.has(parent)) {
         state.reachesDestructive = true;
       }
       state.queue.push(parent);
@@ -2448,15 +2477,15 @@ const enqueueReverseParents = (
 
 const reverseReachableForTarget = (
   targetScc: number,
-  destructiveSccs: ReadonlySet<number>,
+  destructiveByScc: ReadonlyMap<number, bigint>,
   context: ResolveContext,
 ): Set<number> | 'unreachable' | 'limit' => {
   const state = {
     visited: new Set<number>([targetScc]),
     queue: [targetScc],
-    destructiveSccs,
+    destructiveByScc,
     context,
-    reachesDestructive: destructiveSccs.has(targetScc),
+    reachesDestructive: destructiveByScc.has(targetScc),
   };
   while (state.queue.length > 0) {
     const current = state.queue.pop()!;
@@ -2472,51 +2501,6 @@ const reverseReachableForTarget = (
   return state.reachesDestructive ? state.visited : 'unreachable';
 };
 
-const positiveOutputSccs = (counts: ReadonlyMap<string, bigint>, sccOf: ReadonlyMap<string, number>): Set<number> => {
-  const sccs = new Set<number>();
-  for (const [id, qty] of counts) {
-    if (qty > 0n) {
-      const scc = sccOf.get(id);
-      if (scc !== undefined) {
-        sccs.add(scc);
-      }
-    }
-  }
-  return sccs;
-};
-
-interface ReverseTargetEval {
-  readonly target: string;
-  readonly targetScc: number;
-  readonly cap: bigint;
-  readonly reached: ReadonlySet<number>;
-  readonly destructive: ReadonlyMap<string, bigint>;
-}
-
-const evalTargetInReverseSccs = (
-  query: ReverseTargetEval,
-  context: ResolveContext,
-): 'exceeds' | 'bounded' | 'limit' => {
-  const order = [...query.reached].sort((a, b) => a - b);
-  const amounts = new Map<number, bigint>();
-  const evalState: ClampedTargetEval = { targetScc: query.targetScc, cap: query.cap, amounts, context };
-  for (const sccIndex of order) {
-    const value = evalSccTargetClamped(sccIndex, evalState);
-    if (value === 'limit') {
-      return 'limit';
-    }
-    if (value > 0n) {
-      amounts.set(sccIndex, value);
-    }
-  }
-  return outputsExceedCap(query.destructive, query.target, amounts, {
-    cap: query.cap,
-    sccOf: context.intactDag.sccOf,
-  })
-    ? 'exceeds'
-    : 'bounded';
-};
-
 type DominanceTargetScreen =
   | { readonly kind: 'reached'; readonly sccs: ReadonlySet<number> }
   | { readonly kind: 'impossible' }
@@ -2525,8 +2509,7 @@ type DominanceTargetScreen =
 interface SingleTargetScreen {
   readonly target: string;
   readonly required: bigint;
-  readonly destructive: ReadonlyMap<string, bigint>;
-  readonly destructiveSccs: ReadonlySet<number>;
+  readonly destructiveByScc: ReadonlyMap<number, bigint>;
 }
 
 const screenSingleTarget = (query: SingleTargetScreen, context: ResolveContext): DominanceTargetScreen => {
@@ -2534,15 +2517,16 @@ const screenSingleTarget = (query: SingleTargetScreen, context: ResolveContext):
   if (targetScc === undefined) {
     return { kind: 'impossible' };
   }
-  const reached = reverseReachableForTarget(targetScc, query.destructiveSccs, context);
+  const reached = reverseReachableForTarget(targetScc, query.destructiveByScc, context);
   if (reached === 'unreachable') {
     return { kind: 'impossible' };
   }
   if (reached === 'limit') {
     return { kind: 'limit' };
   }
-  const verdict = evalTargetInReverseSccs(
-    { target: query.target, targetScc, cap: query.required, reached, destructive: query.destructive },
+  const order = [...reached].sort((a, b) => a - b);
+  const verdict = evalOrderedSccsExceedCap(
+    { targetScc, cap: query.required, order, sourceByScc: query.destructiveByScc },
     context,
   );
   if (verdict === 'limit') {
@@ -2564,19 +2548,28 @@ type DominanceScreen =
   | { readonly kind: 'solve'; readonly relevant: ReadonlySet<number> };
 
 /**
- * Screens each unsatisfied requirement in `intact` against intact recovery from `destructive` in O(V + E).
- * Any target that cannot reach its required count even with all of `destructive` dedicated to it proves
- * dominance impossible; a single-target requirement that succeeds proves dominance without invoking simplex.
+ * Indexes `destructive` by SCC once, then evaluates each unsatisfied requirement in `intact` over its own
+ * reverse-reachable SCC subgraph (charging every indexed item, target, and traversed SCC/edge against the
+ * shared traversal budget). Any target that cannot reach its required count even with all of `destructive`
+ * dedicated to it proves dominance impossible; a single-target requirement that succeeds proves dominance
+ * without invoking simplex.
  */
 const screenDominanceTargets = (
   destructive: ReadonlyMap<string, bigint>,
   intact: ReadonlyMap<string, bigint>,
   context: ResolveContext,
 ): DominanceScreen => {
-  const destructiveSccs = positiveOutputSccs(destructive, context.intactDag.sccOf);
+  const destructiveByScc = indexPositiveSccQuantities(destructive, context);
+  if (destructiveByScc === 'limit') {
+    return { kind: 'limit' };
+  }
   const relevant = new Set<number>();
   let positiveTargets = 0;
   for (const [target, required] of intact) {
+    context.intactStepsRemaining -= 1;
+    if (context.intactStepsRemaining < 0) {
+      return { kind: 'limit' };
+    }
     if (required <= 0n) {
       continue;
     }
@@ -2584,7 +2577,7 @@ const screenDominanceTargets = (
     if ((destructive.get(target) ?? 0n) >= required) {
       continue;
     }
-    const screened = screenSingleTarget({ target, required, destructive, destructiveSccs }, context);
+    const screened = screenSingleTarget({ target, required, destructiveByScc }, context);
     if (screened.kind === 'impossible') {
       return { kind: 'safe' };
     }

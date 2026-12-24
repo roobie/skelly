@@ -16,6 +16,7 @@ import type { BundleAdmission } from './bundleAdmission.ts';
 import { capabilityIssues, claimed } from './capabilities.ts';
 import { cityBenchmarkIssues, excludedPoolChoiceIssues, scenarioFitIssues, scenarioPlanIssues } from './cityPlan.ts';
 import { resolveSpawnTime, type SpawnTimeWindow } from './clock.ts';
+import { compareCodeUnits } from './codeUnitOrder.ts';
 import { composedSiteIssues } from './composeLayout.ts';
 import { CONSUMABLE_SLOT, chargerCells } from './consumable.ts';
 import { checkDamageKinds } from './damageContent.ts';
@@ -45,7 +46,13 @@ import {
   rolledFitIssue,
 } from './inventoryScale.ts';
 import { itemPresentationIssues } from './itemPresentation.ts';
-import { addFactoryCreatedItems, buoyancyClassOf, MAX_DEFAULT_FITTED_NODES } from './items.ts';
+import {
+  addFactoryCreatedItems,
+  attachmentItemsIndex,
+  buoyancyClassOf,
+  fittedDistinctCount,
+  MAX_DEFAULT_FITTED_NODES,
+} from './items.ts';
 import { crawlsAfterLegLoss } from './legLoss.ts';
 import { vesselAccepts } from './liquids.ts';
 import { lootTypeIssue, militaryLootItems } from './loot.ts';
@@ -1681,17 +1688,6 @@ interface FittedSlotEdge {
 
 const MAX_FITTED_LOOP_PREVIEW = 8;
 
-const attachmentItemsById = (registry: Registry): Map<string, string> => {
-  const attachmentItems = new Map<string, string>();
-  for (const item of registry.items.values()) {
-    const attachmentId = item.model === undefined ? undefined : registry.models.get(item.model)?.gun?.attachment?.id;
-    if (attachmentId !== undefined && !attachmentItems.has(attachmentId)) {
-      attachmentItems.set(attachmentId, item.id);
-    }
-  }
-  return attachmentItems;
-};
-
 interface FittedSlotCollision {
   readonly path: string;
   readonly message: string;
@@ -2271,7 +2267,7 @@ const checkItems = (registry: Registry, report: Report) => {
   const items = [...registry.items.values()];
   checkInventoryNameCollisions(items, report);
   checkDebugStartKits(items, report);
-  const attachmentItems = attachmentItemsById(registry);
+  const attachmentItems = attachmentItemsIndex(registry);
   const modelAttachments = buildModelDefaultAttachments(registry, attachmentItems);
   const suppressors = suppressorAttachmentIds(registry);
   const fittedMass = checkDefaultFittedLoops(registry, items, modelAttachments, report);
@@ -3663,8 +3659,12 @@ type MaterialOrigin = Pick<MaterialOperation, 'section' | 'id' | 'path'>;
 interface SourceTransformUsage {
   entries: number;
   ops: number;
-  readonly origin: MaterialOrigin;
+  heaviestEntries: number;
+  heaviestOps: number;
+  origin: MaterialOrigin;
 }
+
+type RawBudgetKind = 'ops' | 'entries';
 
 interface WorldTransformContext {
   readonly seenWorld: Set<string>;
@@ -3673,10 +3673,10 @@ interface WorldTransformContext {
   readonly bookkeepingStocks: Set<string>;
   readonly housingSummaryCache: Map<string, SeededHousingPartSummary>;
   readonly contentOrigins: Registry['contentOrigins'];
-  readonly sourceUsage: Map<string, SourceTransformUsage>;
   readonly operations: MaterialOperation[];
   entriesUsed: number;
-  limitOrigin?: MaterialOrigin;
+  limitKind?: RawBudgetKind;
+  fallbackLimitOrigin?: MaterialOrigin;
 }
 
 const operationEntryCount = (op: MaterialOperation): number => {
@@ -3687,44 +3687,25 @@ const operationEntryCount = (op: MaterialOperation): number => {
   return count;
 };
 
-const materialOwnerOf = (context: WorldTransformContext, origin: MaterialOrigin): string | undefined =>
-  context.contentOrigins.get(`${origin.section}:${origin.id}`)?.source;
-
-const heaviestMaterialLimitOrigin = (
-  context: WorldTransformContext,
-  pendingEntries: number,
-  origin: MaterialOrigin,
-): MaterialOrigin => {
-  const pendingSource = materialOwnerOf(context, origin);
-  let bestOrigin: MaterialOrigin = { section: origin.section, id: origin.id, path: origin.path };
-  let bestEntries = pendingEntries + (pendingSource ? (context.sourceUsage.get(pendingSource)?.entries ?? 0) : 0);
-  let bestOps = 1 + (pendingSource ? (context.sourceUsage.get(pendingSource)?.ops ?? 0) : 0);
-  for (const [source, usage] of context.sourceUsage) {
-    if (source === pendingSource) {
-      continue;
-    }
-    if (usage.entries > bestEntries || (usage.entries === bestEntries && usage.ops > bestOps)) {
-      bestEntries = usage.entries;
-      bestOps = usage.ops;
-      bestOrigin = usage.origin;
-    }
-  }
-  return bestOrigin;
-};
+const materialOwnerOf = (contentOrigins: Registry['contentOrigins'], origin: MaterialOrigin): string | undefined =>
+  contentOrigins.get(`${origin.section}:${origin.id}`)?.source;
 
 const checkRawMaterialBudget = (
   context: WorldTransformContext,
   additionalEntries: number,
   origin: MaterialOrigin,
 ): boolean => {
-  if (context.limitOrigin) {
+  if (context.limitKind) {
     return false;
   }
-  if (
-    context.operations.length >= MAX_RAW_MATERIAL_OPERATIONS ||
-    context.entriesUsed + additionalEntries > MAX_RAW_MATERIAL_ENTRIES
-  ) {
-    context.limitOrigin = heaviestMaterialLimitOrigin(context, additionalEntries, origin);
+  if (context.operations.length >= MAX_RAW_MATERIAL_OPERATIONS) {
+    context.limitKind = 'ops';
+    context.fallbackLimitOrigin = { section: origin.section, id: origin.id, path: origin.path };
+    return false;
+  }
+  if (context.entriesUsed + additionalEntries > MAX_RAW_MATERIAL_ENTRIES) {
+    context.limitKind = 'entries';
+    context.fallbackLimitOrigin = { section: origin.section, id: origin.id, path: origin.path };
     return false;
   }
   return true;
@@ -3735,22 +3716,9 @@ const pushMaterialOperation = (context: WorldTransformContext, op: MaterialOpera
   if (!checkRawMaterialBudget(context, entries, op)) {
     return false;
   }
-  const owner = materialOwnerOf(context, op);
+  const owner = materialOwnerOf(context.contentOrigins, op);
   context.operations.push(owner === undefined ? op : { ...op, owner });
   context.entriesUsed += entries;
-  if (owner !== undefined) {
-    const existing = context.sourceUsage.get(owner);
-    if (existing) {
-      existing.entries += entries;
-      existing.ops += 1;
-    } else {
-      context.sourceUsage.set(owner, {
-        entries,
-        ops: 1,
-        origin: { section: op.section, id: op.id, path: op.path },
-      });
-    }
-  }
   return true;
 };
 
@@ -3852,7 +3820,7 @@ const appendBlockMaterialTransformations = (
   origin: MaterialOrigin,
 ): void => {
   const queue = [startId];
-  while (queue.length > 0 && !context.limitOrigin) {
+  while (queue.length > 0 && !context.limitKind) {
     const id = queue.pop()!;
     const key = `@block:${id}`;
     if (context.seenWorld.has(key)) {
@@ -4058,7 +4026,7 @@ const appendWorldMaterialTransformations = (
   context: WorldTransformContext,
 ): void => {
   const { result } = recipe;
-  if ('item' in result || context.limitOrigin) {
+  if ('item' in result || context.limitKind) {
     return;
   }
   const origin: MaterialOrigin = {
@@ -4073,7 +4041,7 @@ const appendWorldMaterialTransformations = (
   if ('block' in result) {
     for (const id of placedBlockIds(recipe)) {
       appendBlockMaterialTransformations(registry, id, context, origin);
-      if (context.limitOrigin) {
+      if (context.limitKind) {
         return;
       }
     }
@@ -4109,7 +4077,7 @@ const appendRecipeMaterialTransformations = (
   recipe: RecipeDef,
   worldContext: WorldTransformContext,
 ): void => {
-  if (recipe.kind === 'repair' || worldContext.limitOrigin) {
+  if (recipe.kind === 'repair' || worldContext.limitKind) {
     return;
   }
   // Recipes requiring a liquid-only component group stay outside the solid stock-dominance rule
@@ -4141,6 +4109,340 @@ const appendRecipeMaterialTransformations = (
   appendWorldMaterialTransformations(registry, recipe, worldContext);
 };
 
+interface RawBlueprintCost {
+  readonly fixedEntries: number;
+  readonly failureGroupCount: number;
+  readonly failureGroupOps: number;
+  readonly failureGroupEntries: number;
+}
+
+interface RawUsageSurvey {
+  readonly toolLevels: ReadonlyMap<string, number>;
+  readonly rubbleIds: ReadonlySet<string>;
+  readonly housingSummaryCache: Map<string, SeededHousingPartSummary>;
+  readonly blueprintCostCache: Map<string, RawBlueprintCost>;
+  readonly seenWorld: Set<string>;
+  readonly bySource: Map<string, SourceTransformUsage>;
+  totalOps: number;
+  totalEntries: number;
+}
+
+const estimatedRowsEntries = (registry: Registry, rows: readonly { item: string; count: number }[]): number => {
+  let entries = 0;
+  for (const row of rows) {
+    entries += 1 + fittedDistinctCount(registry, row.item);
+  }
+  return entries;
+};
+
+const rawBlueprintCost = (
+  registry: Registry,
+  blueprint: PartBlueprintDef,
+  survey: RawUsageSurvey,
+): RawBlueprintCost => {
+  const cached = survey.blueprintCostCache.get(blueprint.id);
+  if (cached) {
+    return cached;
+  }
+  let summary = survey.housingSummaryCache.get(blueprint.id);
+  if (!summary) {
+    summary = seededHousingPartSummary(blueprint);
+    survey.housingSummaryCache.set(blueprint.id, summary);
+  }
+  const fixedEntries = estimatedRowsEntries(registry, summary.fixed);
+  let failureGroupOps = 0;
+  let failureGroupEntries = 0;
+  for (const group of summary.failureGroups) {
+    if (group.initial !== undefined) {
+      failureGroupOps += 1;
+      failureGroupEntries += 2 + fittedDistinctCount(registry, group.initial);
+    }
+    failureGroupOps += 1;
+    failureGroupEntries += 3 + (group.failed === undefined ? 0 : 1 + fittedDistinctCount(registry, group.failed));
+  }
+  const cost: RawBlueprintCost = {
+    fixedEntries,
+    failureGroupCount: summary.failureGroups.length,
+    failureGroupOps,
+    failureGroupEntries,
+  };
+  survey.blueprintCostCache.set(blueprint.id, cost);
+  return cost;
+};
+
+const compareOriginsDeterministic = (a: MaterialOrigin, b: MaterialOrigin): number => {
+  const sectionDiff = (a.section === 'recipes' ? 1 : 0) - (b.section === 'recipes' ? 1 : 0);
+  if (sectionDiff !== 0) {
+    return sectionDiff;
+  }
+  return compareCodeUnits(b.id, a.id) || compareCodeUnits(b.path, a.path);
+};
+
+const recordSurveyUsage = (
+  registry: Registry,
+  survey: RawUsageSurvey,
+  origin: MaterialOrigin,
+  cost: { readonly ops: number; readonly entries: number },
+): void => {
+  if (cost.ops <= 0 && cost.entries <= 0) {
+    return;
+  }
+  survey.totalOps += cost.ops;
+  survey.totalEntries += cost.entries;
+  const key = materialOwnerOf(registry.contentOrigins, origin) ?? `${origin.section}:${origin.id}`;
+  const existing = survey.bySource.get(key);
+  if (!existing) {
+    survey.bySource.set(key, {
+      ops: cost.ops,
+      entries: cost.entries,
+      heaviestEntries: cost.entries,
+      heaviestOps: cost.ops,
+      origin,
+    });
+    return;
+  }
+  existing.ops += cost.ops;
+  existing.entries += cost.entries;
+  if (
+    cost.entries > existing.heaviestEntries ||
+    (cost.entries === existing.heaviestEntries && cost.ops > existing.heaviestOps) ||
+    (cost.entries === existing.heaviestEntries &&
+      cost.ops === existing.heaviestOps &&
+      compareOriginsDeterministic(origin, existing.origin) > 0)
+  ) {
+    existing.heaviestEntries = cost.entries;
+    existing.heaviestOps = cost.ops;
+    existing.origin = origin;
+  }
+};
+
+const surveyItemRawUsage = (registry: Registry, item: ItemDef, survey: RawUsageSurvey): void => {
+  const freshRoutes: readonly (readonly [string, readonly { item: string; count: number }[] | undefined])[] = [
+    [
+      '.disassembly.yields',
+      item.disassembly ? maxRecoveryOutputs(registry, item.disassembly, survey.toolLevels) : undefined,
+    ],
+    ['.salvage', item.salvage],
+    ['.unpack', item.unpack && !item.unpack.inPlace ? [item.unpack] : undefined],
+  ];
+  for (const [path, yields] of freshRoutes) {
+    if (yields?.length) {
+      recordSurveyUsage(
+        registry,
+        survey,
+        { section: 'items', id: item.id, path },
+        { ops: 1, entries: 1 + estimatedRowsEntries(registry, yields) },
+      );
+    }
+  }
+  if (item.unpack?.inPlace) {
+    let entries = 2;
+    if (item.unpack.item === item.id) {
+      entries = item.unpack.count === 1 ? 0 : 1;
+    }
+    recordSurveyUsage(registry, survey, { section: 'items', id: item.id, path: '.unpack' }, { ops: 1, entries });
+  }
+};
+
+const surveyBlockRawUsage = (
+  registry: Registry,
+  startId: string,
+  origin: MaterialOrigin,
+  survey: RawUsageSurvey,
+): void => {
+  const queue = [startId];
+  while (queue.length > 0) {
+    const id = queue.pop()!;
+    const key = `@block:${id}`;
+    if (survey.seenWorld.has(key)) {
+      continue;
+    }
+    survey.seenWorld.add(key);
+    const step = blockTransitions(registry, id, survey.rubbleIds);
+    for (const { items } of step.yields) {
+      if (items.length > 0) {
+        recordSurveyUsage(registry, survey, origin, { ops: 1, entries: 1 + estimatedRowsEntries(registry, items) });
+      }
+    }
+    if (step.nextBlocks.length > 0) {
+      recordSurveyUsage(registry, survey, origin, { ops: step.nextBlocks.length, entries: step.nextBlocks.length * 2 });
+      for (const next of step.nextBlocks) {
+        queue.push(next);
+      }
+    }
+  }
+};
+
+const surveyEntityRawUsage = (
+  registry: Registry,
+  entityId: string,
+  origin: MaterialOrigin,
+  survey: RawUsageSurvey,
+): void => {
+  const key = `@entity:${entityId}`;
+  if (survey.seenWorld.has(key)) {
+    return;
+  }
+  survey.seenWorld.add(key);
+  const furniture = registry.furniture.get(entityId);
+  const blueprint = housingBlueprint(registry, entityId);
+  const bpCost = blueprint
+    ? rawBlueprintCost(registry, blueprint, survey)
+    : { fixedEntries: 0, failureGroupCount: 0, failureGroupOps: 0, failureGroupEntries: 0 };
+  const shardsEntries = estimatedRowsEntries(registry, windowShardYields(furniture));
+  const takeApart = furniture?.takeApart?.yield
+    ? maxRecoveryOutputs(registry, furniture.takeApart.yield, survey.toolLevels)
+    : undefined;
+  const debris = furniture?.ruin?.debris;
+  const routeAdditions: (readonly { item: string; count: number }[])[] = [
+    ...(takeApart ? [takeApart] : []),
+    ...(debris ? [debris] : []),
+  ];
+  const routes = routeAdditions.length > 0 ? routeAdditions : [[]];
+  let ops = bpCost.failureGroupOps;
+  let entries = bpCost.failureGroupEntries;
+  const baseHeader = bpCost.failureGroupCount > 0 ? 3 + bpCost.failureGroupCount : 1;
+  for (const extra of routes) {
+    const routeEntries = bpCost.fixedEntries + shardsEntries + estimatedRowsEntries(registry, extra);
+    if (bpCost.failureGroupCount > 0 || routeEntries > 0) {
+      ops += 1;
+      entries += baseHeader + routeEntries;
+    }
+  }
+  recordSurveyUsage(registry, survey, origin, { ops, entries });
+};
+
+const surveyBoardingRawUsage = (
+  registry: Registry,
+  boardingId: string,
+  origin: MaterialOrigin,
+  survey: RawUsageSurvey,
+): void => {
+  const key = `@boarding:${boardingId}`;
+  if (survey.seenWorld.has(key)) {
+    return;
+  }
+  survey.seenWorld.add(key);
+  const takeApart = registry.boardings.get(boardingId)?.takeApart;
+  if (!takeApart) {
+    return;
+  }
+  const yields = maxRecoveryOutputs(registry, takeApart, survey.toolLevels);
+  if (yields.length > 0) {
+    recordSurveyUsage(registry, survey, origin, { ops: 1, entries: 1 + estimatedRowsEntries(registry, yields) });
+  }
+};
+
+const surveyRecipeRawUsage = (registry: Registry, recipe: RecipeDef, survey: RawUsageSurvey): void => {
+  if (recipe.kind === 'repair') {
+    return;
+  }
+  const solidCount = countSolidInputs(recipe);
+  if (solidCount === undefined) {
+    return;
+  }
+  const compOrigin: MaterialOrigin = { section: 'recipes', id: recipe.id, path: '.components' };
+  const { result } = recipe;
+  if ('item' in result) {
+    recordSurveyUsage(registry, survey, compOrigin, {
+      ops: 1,
+      entries: solidCount + 1 + fittedDistinctCount(registry, result.item),
+    });
+    return;
+  }
+  const resultOrigin: MaterialOrigin = { section: 'recipes', id: recipe.id, path: '.result' };
+  if ('block' in result) {
+    const ids = placedBlockIds(recipe);
+    recordSurveyUsage(registry, survey, compOrigin, { ops: ids.length, entries: ids.length * (solidCount + 1) });
+    for (const id of ids) {
+      surveyBlockRawUsage(registry, id, resultOrigin, survey);
+    }
+    return;
+  }
+  recordSurveyUsage(registry, survey, compOrigin, { ops: 1, entries: solidCount + 1 });
+  if ('boarding' in result) {
+    surveyBoardingRawUsage(registry, result.boarding, resultOrigin, survey);
+    return;
+  }
+  surveyEntityRawUsage(registry, result.entity, resultOrigin, survey);
+};
+
+const usageScoreForLimit = (
+  usage: SourceTransformUsage,
+  mode: 'ops' | 'entries' | 'both',
+): readonly [primary: number, secondary: number] => {
+  if (mode === 'ops') {
+    return [usage.ops, usage.entries];
+  }
+  if (mode === 'entries') {
+    return [usage.entries, usage.ops];
+  }
+  return [
+    Math.max(usage.ops / MAX_RAW_MATERIAL_OPERATIONS, usage.entries / MAX_RAW_MATERIAL_ENTRIES),
+    usage.entries + usage.ops,
+  ];
+};
+
+const rawLimitMode = (survey: RawUsageSurvey, fallback: RawBudgetKind | undefined): 'ops' | 'entries' | 'both' => {
+  const opsOver = survey.totalOps > MAX_RAW_MATERIAL_OPERATIONS;
+  const entriesOver = survey.totalEntries > MAX_RAW_MATERIAL_ENTRIES;
+  if (opsOver && entriesOver) {
+    return 'both';
+  }
+  if (opsOver) {
+    return 'ops';
+  }
+  if (entriesOver) {
+    return 'entries';
+  }
+  return fallback ?? 'entries';
+};
+
+const isHigherRawUsage = (
+  candidate: SourceTransformUsage,
+  candidateScore: readonly [number, number],
+  best: SourceTransformUsage | undefined,
+  bestScore: readonly [number, number],
+): boolean => {
+  if (!best || candidateScore[0] !== bestScore[0]) {
+    return !best || candidateScore[0] > bestScore[0];
+  }
+  if (candidateScore[1] !== bestScore[1]) {
+    return candidateScore[1] > bestScore[1];
+  }
+  return compareOriginsDeterministic(candidate.origin, best.origin) > 0;
+};
+
+const blameRawMaterialLimit = (registry: Registry, worldContext: WorldTransformContext): MaterialOrigin | undefined => {
+  const survey: RawUsageSurvey = {
+    toolLevels: worldContext.toolLevels,
+    rubbleIds: worldContext.rubbleIds,
+    housingSummaryCache: worldContext.housingSummaryCache,
+    blueprintCostCache: new Map(),
+    seenWorld: new Set(),
+    bySource: new Map(),
+    totalOps: 0,
+    totalEntries: 0,
+  };
+  for (const item of registry.items.values()) {
+    surveyItemRawUsage(registry, item, survey);
+  }
+  for (const recipe of registry.recipes.values()) {
+    surveyRecipeRawUsage(registry, recipe, survey);
+  }
+  const mode = rawLimitMode(survey, worldContext.limitKind);
+  let best: SourceTransformUsage | undefined;
+  let bestScore: readonly [number, number] = [-1, -1];
+  for (const usage of survey.bySource.values()) {
+    const score = usageScoreForLimit(usage, mode);
+    if (isHigherRawUsage(usage, score, best, bestScore)) {
+      best = usage;
+      bestScore = score;
+    }
+  }
+  return best?.origin ?? worldContext.fallbackLimitOrigin;
+};
+
 const materialTransformations = (
   registry: Registry,
 ): {
@@ -4155,7 +4457,6 @@ const materialTransformations = (
     bookkeepingStocks: new Set<string>(),
     housingSummaryCache: new Map(),
     contentOrigins: registry.contentOrigins,
-    sourceUsage: new Map(),
     operations: [],
     entriesUsed: 0,
   };
@@ -4165,15 +4466,16 @@ const materialTransformations = (
     }
   }
   for (const recipe of registry.recipes.values()) {
-    if (worldContext.limitOrigin) {
+    if (worldContext.limitKind) {
       break;
     }
     appendRecipeMaterialTransformations(registry, recipe, worldContext);
   }
+  const limitOrigin = worldContext.limitKind ? blameRawMaterialLimit(registry, worldContext) : undefined;
   return {
     transformations: worldContext.operations,
     bookkeepingStocks: worldContext.bookkeepingStocks,
-    ...(worldContext.limitOrigin ? { limitOrigin: worldContext.limitOrigin } : {}),
+    ...(limitOrigin ? { limitOrigin } : {}),
   };
 };
 

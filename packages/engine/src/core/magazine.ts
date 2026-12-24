@@ -100,8 +100,11 @@ const fittedAttachmentFor = (
     return `The gun authoring tool does not certify ${attachmentId} for slot "${slotId}"`;
   }
   const rail = railFootprint(registry, model, slotId, child as Item);
+  if (slot.mount !== 'muzzle' && !rail) {
+    return `Attachment footprint does not fit the exported notches for slot "${slotId}"`;
+  }
   // Authored defaults are certified as a complete assembly; their anchor slots are not the occupied rail extent.
-  if (!isDefault && slot.mount !== 'muzzle' && !(rail && footprintFitsRail(model, rail))) {
+  if (!isDefault && rail && !footprintFitsRail(model, rail)) {
     return `Attachment footprint does not fit the exported notches for slot "${slotId}"`;
   }
   return { slotId, attachmentId, isDefault, ...(rail ? { rail } : {}) };
