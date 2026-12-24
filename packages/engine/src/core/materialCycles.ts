@@ -3,6 +3,13 @@ export interface MaterialChoice {
   count: number;
 }
 
+export interface MaterialOperationContributor {
+  readonly owner: string;
+  readonly section: 'items' | 'recipes';
+  readonly id: string;
+  readonly path: string;
+}
+
 export interface MaterialOperation {
   balance: ReadonlyMap<string, bigint>;
   /** Optional alternative input groups; each run consumes one chosen alternative from every group. */
@@ -12,6 +19,11 @@ export interface MaterialOperation {
   path: string;
   /** Optional provenance group (such as source file) used to attribute cumulative solver limits. */
   owner?: string | undefined;
+  /**
+   * Optional shared provenance contributors for world-recovery operations reached by multiple sources.
+   * Solver-limit ranking splits this operation's weight equally across every contributor.
+   */
+  sharedOwners?: readonly MaterialOperationContributor[] | undefined;
 }
 
 export type MaterialCycleResult =
@@ -258,6 +270,36 @@ const structuredLinearOpCount = (structured: StructuredOp): number => {
   return count;
 };
 
+const compareCodeUnits = (a: string, b: string): number => {
+  if (a < b) {
+    return -1;
+  }
+  return a > b ? 1 : 0;
+};
+
+const compareOriginTie = (
+  a: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
+  b: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
+): number => {
+  const sectionRank = (b.section === 'recipes' ? 1 : 0) - (a.section === 'recipes' ? 1 : 0);
+  if (sectionRank !== 0) {
+    return sectionRank;
+  }
+  return compareCodeUnits(a.section, b.section) || compareCodeUnits(a.id, b.id) || compareCodeUnits(a.path, b.path);
+};
+
+const contributorOperation = (
+  base: MaterialOperation,
+  contributor: MaterialOperationContributor,
+): MaterialOperation => ({
+  balance: base.balance,
+  ...(base.groups ? { groups: base.groups } : {}),
+  section: contributor.section,
+  id: contributor.id,
+  path: contributor.path,
+  owner: contributor.owner,
+});
+
 const isHeavierOrigin = (
   candidate: MaterialOperation,
   count: number,
@@ -266,7 +308,7 @@ const isHeavierOrigin = (
   if (count !== current.count) {
     return count > current.count;
   }
-  return (candidate.section === 'recipes' ? 1 : 0) > (current.op.section === 'recipes' ? 1 : 0);
+  return compareOriginTie(candidate, current.op) < 0;
 };
 
 const recordOwnerStats = (
@@ -286,6 +328,53 @@ const recordOwnerStats = (
   }
 };
 
+type SharedLinearAgg = Map<
+  readonly MaterialOperationContributor[],
+  { total: number; heaviest: { op: MaterialOperation; count: number } }
+>;
+
+const recordStructuredOpOwners = (
+  stats: Map<string, OwnerLinearStats>,
+  sharedAgg: SharedLinearAgg,
+  op: MaterialOperation,
+  info: { readonly count: number; readonly fallbackKey: string },
+): void => {
+  const { count, fallbackKey } = info;
+  if (op.sharedOwners && op.sharedOwners.length > 0) {
+    const existing = sharedAgg.get(op.sharedOwners);
+    if (!existing) {
+      sharedAgg.set(op.sharedOwners, { total: count, heaviest: { op, count } });
+      return;
+    }
+    existing.total += count;
+    if (isHeavierOrigin(op, count, existing.heaviest)) {
+      existing.heaviest = { op, count };
+    }
+    return;
+  }
+  recordOwnerStats(stats, op.owner ?? fallbackKey, op, count);
+};
+
+const flushSharedLinearOwners = (stats: Map<string, OwnerLinearStats>, sharedAgg: SharedLinearAgg): void => {
+  for (const [sharedOwners, agg] of sharedAgg) {
+    const divisor = sharedOwners.length;
+    const totalShare = agg.total / divisor;
+    const heaviestShare = agg.heaviest.count / divisor;
+    for (const contributor of sharedOwners) {
+      const contributorOp = contributorOperation(agg.heaviest.op, contributor);
+      const existing = stats.get(contributor.owner);
+      if (!existing) {
+        stats.set(contributor.owner, { total: totalShare, heaviest: { op: contributorOp, count: heaviestShare } });
+        continue;
+      }
+      existing.total += totalShare;
+      if (isHeavierOrigin(contributorOp, heaviestShare, existing.heaviest)) {
+        existing.heaviest = { op: contributorOp, count: heaviestShare };
+      }
+    }
+  }
+};
+
 const rankOwnerStats = (stats: ReadonlyMap<string, OwnerLinearStats>): MaterialOperation[] =>
   [...stats.values()]
     .sort((a, b) => {
@@ -295,18 +384,38 @@ const rankOwnerStats = (stats: ReadonlyMap<string, OwnerLinearStats>): MaterialO
       if (b.heaviest.count !== a.heaviest.count) {
         return b.heaviest.count - a.heaviest.count;
       }
-      return (b.heaviest.op.section === 'recipes' ? 1 : 0) - (a.heaviest.op.section === 'recipes' ? 1 : 0);
+      return compareOriginTie(a.heaviest.op, b.heaviest.op);
     })
     .map(({ heaviest }) => heaviest.op);
 
+const accumulateComponentLinearTotals = (
+  component: readonly StructuredOp[],
+  totals: Map<string, number>,
+  sharedTotals: Map<readonly MaterialOperationContributor[], number>,
+): void => {
+  for (const op of component) {
+    const count = structuredLinearOpCount(op);
+    if (count <= 0) {
+      continue;
+    }
+    if (op.origin.sharedOwners && op.origin.sharedOwners.length > 0) {
+      sharedTotals.set(op.origin.sharedOwners, (sharedTotals.get(op.origin.sharedOwners) ?? 0) + count);
+    } else if (op.origin.owner !== undefined) {
+      totals.set(op.origin.owner, (totals.get(op.origin.owner) ?? 0) + count);
+    }
+  }
+};
+
 const globalOwnerLinearTotals = (components: readonly (readonly StructuredOp[])[]): Map<string, number> => {
   const totals = new Map<string, number>();
+  const sharedTotals = new Map<readonly MaterialOperationContributor[], number>();
   for (const component of components) {
-    for (const op of component) {
-      const { owner } = op.origin;
-      if (owner !== undefined) {
-        totals.set(owner, (totals.get(owner) ?? 0) + structuredLinearOpCount(op));
-      }
+    accumulateComponentLinearTotals(component, totals, sharedTotals);
+  }
+  for (const [sharedOwners, total] of sharedTotals) {
+    const share = total / sharedOwners.length;
+    for (const contributor of sharedOwners) {
+      totals.set(contributor.owner, (totals.get(contributor.owner) ?? 0) + share);
     }
   }
   return totals;
@@ -316,18 +425,22 @@ const rankStructuredComponentOrigins = (
   structuredComponent: readonly StructuredOp[],
   allComponents: readonly (readonly StructuredOp[])[],
 ): MaterialOperation[] => {
-  const hasOwner = structuredComponent.some(({ origin }) => origin.owner !== undefined);
+  const hasOwner = structuredComponent.some(
+    ({ origin }) => origin.owner !== undefined || Boolean(origin.sharedOwners?.length),
+  );
   if (hasOwner) {
     const globalTotals = globalOwnerLinearTotals(allComponents);
     const owners = new Map<string, OwnerLinearStats>();
+    const sharedAgg: SharedLinearAgg = new Map();
     for (const op of structuredComponent) {
       const count = structuredLinearOpCount(op);
       if (count <= 0) {
         continue;
       }
-      const key = op.origin.owner ?? `${op.origin.section}:${op.origin.id}`;
-      recordOwnerStats(owners, key, op.origin, count);
+      const fallbackKey = `${op.origin.section}:${op.origin.id}`;
+      recordStructuredOpOwners(owners, sharedAgg, op.origin, { count, fallbackKey });
     }
+    flushSharedLinearOwners(owners, sharedAgg);
     for (const [key, entry] of owners) {
       entry.total = globalTotals.get(key) ?? entry.total;
     }
@@ -345,22 +458,24 @@ const rankStructuredComponentOrigins = (
       if (countB !== countA) {
         return countB - countA;
       }
-      return (opB.section === 'recipes' ? 1 : 0) - (opA.section === 'recipes' ? 1 : 0);
+      return compareOriginTie(opA, opB);
     })
     .map(([origin]) => origin);
 };
 
 const rankGlobalLinearOwners = (components: readonly (readonly StructuredOp[])[]): MaterialOperation[] => {
   const owners = new Map<string, OwnerLinearStats>();
+  const sharedAgg: SharedLinearAgg = new Map();
   for (let componentIndex = 0; componentIndex < components.length; componentIndex += 1) {
     const fallbackKey = `@comp:${componentIndex}`;
     for (const op of components[componentIndex]!) {
       const count = structuredLinearOpCount(op);
       if (count > 0) {
-        recordOwnerStats(owners, op.origin.owner ?? fallbackKey, op.origin, count);
+        recordStructuredOpOwners(owners, sharedAgg, op.origin, { count, fallbackKey });
       }
     }
   }
+  flushSharedLinearOwners(owners, sharedAgg);
   return rankOwnerStats(owners);
 };
 
@@ -1046,55 +1161,120 @@ const deduplicateOrigins = (ops: readonly IndexedOp[], indices: readonly number[
   return result;
 };
 
-const ownerComponentTotals = (
-  stats: ReadonlyMap<MaterialOperation, { linearOps: number; nonZeros: number }>,
-): Map<string, { linearOps: number; nonZeros: number }> => {
-  const totals = new Map<string, { linearOps: number; nonZeros: number }>();
-  for (const [origin, stat] of stats) {
-    const key = origin.owner ?? `${origin.section}:${origin.id}`;
-    const current = totals.get(key);
-    if (current) {
-      current.linearOps += stat.linearOps;
-      current.nonZeros += stat.nonZeros;
-    } else {
-      totals.set(key, { linearOps: stat.linearOps, nonZeros: stat.nonZeros });
-    }
-  }
-  return totals;
-};
+interface OwnerComponentStat {
+  linearOps: number;
+  nonZeros: number;
+  heaviest: { op: MaterialOperation; linearOps: number; nonZeros: number };
+}
 
 const compareComponentStat = (
   a: { readonly linearOps: number; readonly nonZeros: number },
   b: { readonly linearOps: number; readonly nonZeros: number },
 ): number => b.linearOps - a.linearOps || b.nonZeros - a.nonZeros;
 
-const compareComponentOrigin = (
-  left: readonly [MaterialOperation, { readonly linearOps: number; readonly nonZeros: number }],
-  right: readonly [MaterialOperation, { readonly linearOps: number; readonly nonZeros: number }],
-  ownerTotals: ReadonlyMap<string, { readonly linearOps: number; readonly nonZeros: number }> | undefined,
-): number => {
-  const [opA, statA] = left;
-  const [opB, statB] = right;
-  if (ownerTotals) {
-    const ownerA = ownerTotals.get(opA.owner ?? `${opA.section}:${opA.id}`)!;
-    const ownerB = ownerTotals.get(opB.owner ?? `${opB.section}:${opB.id}`)!;
-    const ownerDiff = compareComponentStat(ownerA, ownerB);
-    if (ownerDiff !== 0) {
-      return ownerDiff;
+const recordOwnerComponentStat = (
+  totals: Map<string, OwnerComponentStat>,
+  key: string,
+  op: MaterialOperation,
+  delta: { readonly linearOps: number; readonly nonZeros: number },
+): void => {
+  const current = totals.get(key);
+  if (!current) {
+    totals.set(key, {
+      linearOps: delta.linearOps,
+      nonZeros: delta.nonZeros,
+      heaviest: { op, linearOps: delta.linearOps, nonZeros: delta.nonZeros },
+    });
+    return;
+  }
+  current.linearOps += delta.linearOps;
+  current.nonZeros += delta.nonZeros;
+  const statDiff = compareComponentStat(delta, current.heaviest);
+  if (statDiff < 0 || (statDiff === 0 && compareOriginTie(op, current.heaviest.op) < 0)) {
+    current.heaviest = { op, linearOps: delta.linearOps, nonZeros: delta.nonZeros };
+  }
+};
+
+const flushSharedComponentOwners = (
+  totals: Map<string, OwnerComponentStat>,
+  sharedAgg: ReadonlyMap<readonly MaterialOperationContributor[], OwnerComponentStat>,
+): void => {
+  for (const [sharedOwners, agg] of sharedAgg) {
+    const divisor = sharedOwners.length;
+    const totalShare = { linearOps: agg.linearOps / divisor, nonZeros: agg.nonZeros / divisor };
+    const heaviestShare = {
+      linearOps: agg.heaviest.linearOps / divisor,
+      nonZeros: agg.heaviest.nonZeros / divisor,
+    };
+    for (const contributor of sharedOwners) {
+      const contributorOp = contributorOperation(agg.heaviest.op, contributor);
+      const current = totals.get(contributor.owner);
+      if (!current) {
+        totals.set(contributor.owner, {
+          linearOps: totalShare.linearOps,
+          nonZeros: totalShare.nonZeros,
+          heaviest: { op: contributorOp, ...heaviestShare },
+        });
+        continue;
+      }
+      current.linearOps += totalShare.linearOps;
+      current.nonZeros += totalShare.nonZeros;
+      const diff = compareComponentStat(heaviestShare, current.heaviest);
+      if (diff < 0 || (diff === 0 && compareOriginTie(contributorOp, current.heaviest.op) < 0)) {
+        current.heaviest = { op: contributorOp, ...heaviestShare };
+      }
     }
   }
-  const statDiff = compareComponentStat(statA, statB);
-  if (statDiff !== 0) {
-    return statDiff;
+};
+
+const rankComponentOwners = (
+  stats: ReadonlyMap<MaterialOperation, { readonly linearOps: number; readonly nonZeros: number }>,
+): MaterialOperation[] => {
+  const totals = new Map<string, OwnerComponentStat>();
+  const sharedAgg = new Map<readonly MaterialOperationContributor[], OwnerComponentStat>();
+  for (const [origin, stat] of stats) {
+    if (origin.sharedOwners && origin.sharedOwners.length > 0) {
+      const current = sharedAgg.get(origin.sharedOwners);
+      if (current) {
+        current.linearOps += stat.linearOps;
+        current.nonZeros += stat.nonZeros;
+        const diff = compareComponentStat(stat, current.heaviest);
+        if (diff < 0 || (diff === 0 && compareOriginTie(origin, current.heaviest.op) < 0)) {
+          current.heaviest = { op: origin, linearOps: stat.linearOps, nonZeros: stat.nonZeros };
+        }
+      } else {
+        sharedAgg.set(origin.sharedOwners, {
+          linearOps: stat.linearOps,
+          nonZeros: stat.nonZeros,
+          heaviest: { op: origin, linearOps: stat.linearOps, nonZeros: stat.nonZeros },
+        });
+      }
+      continue;
+    }
+    const key = origin.owner ?? `${origin.section}:${origin.id}`;
+    recordOwnerComponentStat(totals, key, origin, stat);
   }
-  return (opB.section === 'recipes' ? 1 : 0) - (opA.section === 'recipes' ? 1 : 0);
+  flushSharedComponentOwners(totals, sharedAgg);
+  return [...totals.values()]
+    .sort((a, b) => {
+      const ownerDiff = compareComponentStat(a, b);
+      if (ownerDiff !== 0) {
+        return ownerDiff;
+      }
+      const heaviestDiff = compareComponentStat(a.heaviest, b.heaviest);
+      if (heaviestDiff !== 0) {
+        return heaviestDiff;
+      }
+      return compareOriginTie(a.heaviest.op, b.heaviest.op);
+    })
+    .map(({ heaviest }) => heaviest.op);
 };
 
 const rankComponentOrigins = (ops: readonly IndexedOp[]): MaterialOperation[] => {
   const stats = new Map<MaterialOperation, { linearOps: number; nonZeros: number }>();
   let hasOwner = false;
   for (const op of ops) {
-    hasOwner ||= op.origin.owner !== undefined;
+    hasOwner ||= op.origin.owner !== undefined || Boolean(op.origin.sharedOwners?.length);
     const entry = stats.get(op.origin);
     const nonZeros = op.neg.length + op.pos.length;
     if (entry) {
@@ -1104,9 +1284,11 @@ const rankComponentOrigins = (ops: readonly IndexedOp[]): MaterialOperation[] =>
       stats.set(op.origin, { linearOps: 1, nonZeros });
     }
   }
-  const ownerTotals = hasOwner ? ownerComponentTotals(stats) : undefined;
+  if (hasOwner) {
+    return rankComponentOwners(stats);
+  }
   return [...stats.entries()]
-    .sort((left, right) => compareComponentOrigin(left, right, ownerTotals))
+    .sort(([opA, statA], [opB, statB]) => compareComponentStat(statA, statB) || compareOriginTie(opA, opB))
     .map(([origin]) => origin);
 };
 

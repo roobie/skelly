@@ -51,8 +51,12 @@ import {
   buoyancyClassOf,
   createFittedItemIndex,
   type FittedItemIndex,
+  indexedComesWithComponentFitted,
   indexedFittedChildQty,
   indexedFittedDistinctCount,
+  indexedItemFittedSignature,
+  indexedModelComponentFitted,
+  itemStackLimit,
   MAX_DEFAULT_FITTED_NODES,
 } from './items.ts';
 import { crawlsAfterLegLoss } from './legLoss.ts';
@@ -67,7 +71,7 @@ import {
   RESERVED_ITEM_SLOTS,
 } from './magazine.ts';
 import { mapKitFitIssues, mapKitIssues } from './mapKit.ts';
-import { type MaterialOperation, materialCycle } from './materialCycles.ts';
+import { type MaterialOperation, type MaterialOperationContributor, materialCycle } from './materialCycles.ts';
 import { modelBodyMassKg } from './modelMass.ts';
 import { parkedVehicleIssues } from './parkedVehicles.ts';
 import { templateStockIssues } from './placementLoot.ts';
@@ -3753,13 +3757,22 @@ const checkRawMaterialBudget = (
   return true;
 };
 
-const pushMaterialOperation = (context: WorldTransformContext, op: MaterialOperation): boolean => {
+type OperationProvenance = Pick<MaterialOperation, 'section' | 'id' | 'path' | 'owner' | 'sharedOwners'>;
+
+const pushMaterialOperation = (
+  context: WorldTransformContext,
+  op: MaterialOperation,
+  recordedIndices?: number[],
+): boolean => {
   const entries = operationEntryCount(op);
   if (!checkRawMaterialBudget(context, entries, op)) {
     return false;
   }
-  const owner = materialOwnerOf(context.contentOrigins, op);
-  context.operations.push(owner === undefined ? op : { ...op, owner });
+  const owner = op.owner ?? materialOwnerOf(context.contentOrigins, op);
+  const stored = owner === undefined ? op : { ...op, owner };
+  const index = context.operations.length;
+  context.operations.push(stored);
+  recordedIndices?.push(index);
   context.entriesUsed += entries;
   context.workUsed += entries;
   return true;
@@ -3958,11 +3971,12 @@ const appendCollapsedYieldOperation = (
   spec: {
     readonly source: string;
     readonly chunks: readonly CollapsedYield[];
-    readonly origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>;
+    readonly origin: OperationProvenance;
+    readonly recordedIndices?: number[] | undefined;
   },
   context: WorldTransformContext,
 ): boolean => {
-  const { source, chunks, origin } = spec;
+  const { source, chunks, origin, recordedIndices } = spec;
   const nonEmpty = chunks.filter((chunk) => chunk.distinctEntries > 0);
   if (nonEmpty.length === 0) {
     return true;
@@ -3974,7 +3988,7 @@ const appendCollapsedYieldOperation = (
   }
   const balance = new Map([[source, -1n]]);
   addCollapsedCounts(balance, nonEmpty);
-  return pushMaterialOperation(context, { balance, ...origin });
+  return pushMaterialOperation(context, { balance, ...origin }, recordedIndices);
 };
 
 const appendItemMaterialTransformations = (
@@ -4032,7 +4046,7 @@ const materialOutput = (result: RecipeDef['result']): string => {
 const blockTransitionOp = (
   sourceKey: string,
   targetBlockId: string,
-  origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
+  origin: OperationProvenance,
 ): MaterialOperation => ({
   balance: new Map([
     [sourceKey, -1n],
@@ -4041,11 +4055,53 @@ const blockTransitionOp = (
   ...origin,
 });
 
+interface EmittedBlockTracker {
+  readonly nextByBlock: Map<string, readonly string[]>;
+  readonly opIndicesByBlock: Map<string, number[]>;
+  readonly placeholderOrigin: OperationProvenance;
+}
+
+const emitSingleBlockTransformations = (
+  registry: Registry,
+  id: string,
+  context: WorldTransformContext,
+  tracker: EmittedBlockTracker,
+): readonly string[] | undefined => {
+  const key = `@block:${id}`;
+  const { placeholderOrigin } = tracker;
+  const step = blockTransitions(registry, id, context.rubbleIds);
+  tracker.nextByBlock.set(id, step.nextBlocks);
+  const opIndices: number[] = [];
+  for (const { items } of step.yields) {
+    const collapsed = collapseYieldArray(items, placeholderOrigin, context);
+    if (
+      !(
+        collapsed &&
+        appendCollapsedYieldOperation(
+          { source: key, chunks: [collapsed], origin: placeholderOrigin, recordedIndices: opIndices },
+          context,
+        )
+      )
+    ) {
+      return undefined;
+    }
+  }
+  for (const next of step.nextBlocks) {
+    if (!pushMaterialOperation(context, blockTransitionOp(key, next, placeholderOrigin), opIndices)) {
+      return undefined;
+    }
+  }
+  if (opIndices.length > 0) {
+    tracker.opIndicesByBlock.set(id, opIndices);
+  }
+  return step.nextBlocks;
+};
+
 const appendBlockMaterialTransformations = (
   registry: Registry,
   startId: string,
   context: WorldTransformContext,
-  origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
+  tracker: EmittedBlockTracker,
 ): void => {
   const queue = [startId];
   while (queue.length > 0 && !context.limitKind) {
@@ -4055,17 +4111,11 @@ const appendBlockMaterialTransformations = (
       continue;
     }
     context.seenWorld.add(key);
-    const step = blockTransitions(registry, id, context.rubbleIds);
-    for (const { items } of step.yields) {
-      const collapsed = collapseYieldArray(items, origin, context);
-      if (!(collapsed && appendCollapsedYieldOperation({ source: key, chunks: [collapsed], origin }, context))) {
-        return;
-      }
+    const nextBlocks = emitSingleBlockTransformations(registry, id, context, tracker);
+    if (!nextBlocks) {
+      return;
     }
-    for (const next of step.nextBlocks) {
-      if (!pushMaterialOperation(context, blockTransitionOp(key, next, origin))) {
-        return;
-      }
+    for (const next of nextBlocks) {
       queue.push(next);
     }
   }
@@ -4091,7 +4141,7 @@ interface HousingFailureTransformInput {
   readonly shardCollapsed: CollapsedYield;
   readonly routeChunks: readonly CollapsedYield[];
   readonly context: WorldTransformContext;
-  readonly origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>;
+  readonly origin: OperationProvenance;
 }
 
 const appendHousingFailureRouteOps = (input: HousingFailureTransformInput): boolean => {
@@ -4179,7 +4229,7 @@ const appendHousingFailureTransformations = (input: HousingFailureTransformInput
 const collapseEntityRoutes = (
   registry: Registry,
   furniture: FurnitureDef | undefined,
-  origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
+  origin: OperationProvenance,
   context: WorldTransformContext,
 ): CollapsedYield[] | undefined => {
   const routeChunks: CollapsedYield[] = [];
@@ -4204,7 +4254,7 @@ const appendEntityMaterialTransformations = (
   registry: Registry,
   entityId: string,
   context: WorldTransformContext,
-  origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
+  origin: OperationProvenance,
 ): void => {
   const key = `@entity:${entityId}`;
   const furniture = registry.furniture.get(entityId);
@@ -4249,7 +4299,7 @@ const appendBoardingMaterialTransformations = (
   registry: Registry,
   boardingId: string,
   context: WorldTransformContext,
-  origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
+  origin: OperationProvenance,
 ): void => {
   const key = `@boarding:${boardingId}`;
   if (context.seenWorld.has(key)) {
@@ -4264,45 +4314,6 @@ const appendBoardingMaterialTransformations = (
   if (collapsed) {
     appendCollapsedYieldOperation({ source: key, chunks: [collapsed], origin }, context);
   }
-};
-
-/**
- * Repeatable conversions from a crafted world placement back into items. Uncraftable world blocks, furniture and
- * boardings are finite harvests rather than craftable results, so they stay out of the repeatable graph.
- */
-const appendWorldMaterialTransformations = (
-  registry: Registry,
-  recipe: RecipeDef,
-  context: WorldTransformContext,
-): void => {
-  const { result } = recipe;
-  if ('item' in result || context.limitKind) {
-    return;
-  }
-  const origin = {
-    section: 'recipes' as const,
-    id: recipe.id,
-    path: '.result',
-  };
-  if ('boarding' in result) {
-    appendBoardingMaterialTransformations(registry, result.boarding, context, origin);
-    return;
-  }
-  if ('block' in result) {
-    for (const id of placedBlockIds(recipe)) {
-      appendBlockMaterialTransformations(registry, id, context, origin);
-      if (context.limitKind) {
-        return;
-      }
-    }
-    return;
-  }
-  const key = `@entity:${result.entity}`;
-  if (context.seenWorld.has(key)) {
-    return;
-  }
-  context.seenWorld.add(key);
-  appendEntityMaterialTransformations(registry, result.entity, context, origin);
 };
 
 const countSolidInputs = (recipe: RecipeDef): number | undefined => {
@@ -4326,6 +4337,7 @@ const appendRecipeMaterialTransformations = (
   registry: Registry,
   recipe: RecipeDef,
   worldContext: WorldTransformContext,
+  roots: PlacedWorldRoots,
 ): void => {
   if (recipe.kind === 'repair' || worldContext.limitKind) {
     return;
@@ -4361,27 +4373,53 @@ const appendRecipeMaterialTransformations = (
       return;
     }
   }
-  appendWorldMaterialTransformations(registry, recipe, worldContext);
+  recordRecipeWorldRoots(registry, recipe, roots);
 };
 
+interface UncertainSourceRef {
+  readonly kind: 'chunk' | 'entityTriple';
+  readonly chunk?: DiagYieldChunk | undefined;
+  readonly entityTriple?: DiagEntityTriple | undefined;
+  readonly shareMultiplier: number;
+}
+
 interface SourceTransformUsage {
+  readonly sourceKey: string;
   ops: number;
-  entries: number;
-  work: number;
+  entriesLower: number;
+  entriesUpper: number;
+  workLower: number;
+  workUpper: number;
   heaviestWeight: number;
   origin: MaterialOrigin;
+  readonly uncertainRefs: UncertainSourceRef[];
 }
+
+type FittedCompRef =
+  | { readonly kind: 'model'; readonly model: ModelDef; readonly key: string; readonly size: number }
+  | { readonly kind: 'comesWith'; readonly comesWith: string; readonly key: string; readonly size: number };
 
 interface DiagYieldChunk {
   readonly rawRows: number;
   readonly collapseWork: number;
   distinctEntries: number;
+  lowerEntries: number;
+  upperEntries: number;
+  isExact: boolean;
   readonly singleItem?: { readonly itemId: string; readonly qty: bigint } | undefined;
   /** Retained only for multi-row arrays with >= 2 distinct raw items (bounded by unique input rows, never expanded). */
   readonly rawByItem?: ReadonlyMap<string, bigint> | undefined;
+  readonly baseKeys?: ReadonlySet<string> | undefined;
+  readonly extraQty?: ReadonlyMap<string, bigint> | undefined;
+  readonly components?: readonly { readonly ref: FittedCompRef; readonly multiplicity: bigint }[] | undefined;
+  readonly customMaps?:
+    | readonly { readonly map: ReadonlyMap<string, bigint>; readonly multiplicity: bigint }[]
+    | undefined;
+  readonly compSigKey?: string | undefined;
   readonly hasFitted: boolean;
   readonly selfOversized: boolean;
   readonly expandedSum: number;
+  readonly refineWork: number;
 }
 
 interface SharedCollapseCharge {
@@ -4393,7 +4431,6 @@ interface DiagItemRoute {
   readonly itemId: string;
   readonly origin: MaterialOrigin;
   readonly chunk: DiagYieldChunk;
-  resolvedEntries?: number | undefined;
 }
 
 interface DiagBoardingRoute {
@@ -4401,13 +4438,24 @@ interface DiagBoardingRoute {
   readonly chunk: DiagYieldChunk;
 }
 
+interface DiagEntityTriple {
+  readonly chunks: readonly [DiagYieldChunk, DiagYieldChunk, DiagYieldChunk];
+  lowerEntries: number;
+  upperEntries: number;
+  isExact: boolean;
+  baseKeys?: ReadonlySet<string> | undefined;
+  components?: readonly FittedCompRef[] | undefined;
+  customMaps?: readonly ReadonlyMap<string, bigint>[] | undefined;
+  compSigKey?: string | undefined;
+  refineWork: number;
+}
+
 interface DiagEntityRoute {
   readonly placers: ReadonlyMap<string, MaterialOrigin>;
   readonly failureGroupCount: number;
   readonly failureGroupOps: number;
   readonly failureGroupEntries: number;
-  readonly chunksPerRoute: readonly (readonly [DiagYieldChunk, DiagYieldChunk, DiagYieldChunk])[];
-  unionSizes?: number[] | undefined;
+  readonly triples: DiagEntityTriple[];
 }
 
 interface DiagBlueprintSurvey {
@@ -4420,6 +4468,13 @@ interface DiagBlueprintSurvey {
 interface DiagBlockGraph {
   readonly nextByBlock: Map<string, readonly string[]>;
   readonly yieldChunksByBlock: Map<string, readonly DiagYieldChunk[]>;
+}
+
+interface SoloBlockUsage {
+  ops: number;
+  entriesLower: number;
+  heaviestWeight: number;
+  origin: MaterialOrigin;
 }
 
 interface RawUsageSurvey {
@@ -4440,27 +4495,46 @@ interface RawUsageSurvey {
   readonly boardingRoutes: DiagBoardingRoute[];
   readonly entityRoutes: DiagEntityRoute[];
   readonly bySource: Map<string, SourceTransformUsage>;
+  readonly soloBlockUsage: Map<string, SoloBlockUsage>;
+  readonly uncertainChunkConsumers: Map<
+    DiagYieldChunk,
+    { readonly usage: SourceTransformUsage; readonly mult: number }[]
+  >;
+  readonly uncertainTripleConsumers: Map<
+    DiagEntityTriple,
+    { readonly usage: SourceTransformUsage; readonly mult: number }[]
+  >;
   totalOps: number;
-  totalEntries: number;
-  totalWork: number;
+  totalEntriesLower: number;
+  totalEntriesUpper: number;
+  totalWorkLower: number;
+  totalWorkUpper: number;
 }
 
 const EMPTY_DIAG_CHUNK: DiagYieldChunk = {
   rawRows: 0,
   collapseWork: 0,
   distinctEntries: 0,
+  lowerEntries: 0,
+  upperEntries: 0,
+  isExact: true,
   hasFitted: false,
   selfOversized: false,
   expandedSum: 0,
+  refineWork: 0,
 };
 
 const oversizedDiagChunk = (rawRows: number, collapseWork: number, hasFitted = false): DiagYieldChunk => ({
   rawRows,
   collapseWork,
   distinctEntries: 1,
+  lowerEntries: 1,
+  upperEntries: 1,
+  isExact: true,
   hasFitted,
   selfOversized: true,
   expandedSum: 1,
+  refineWork: 0,
 });
 
 const compareOriginsDeterministic = (a: MaterialOrigin, b: MaterialOrigin): number =>
@@ -4486,36 +4560,82 @@ const recordPlacedWorldRoot = (
   placers.set(sourceKey, pickBetterOrigin(placers.get(sourceKey), origin));
 };
 
+const provenanceFromPlacers = (placers: ReadonlyMap<string, MaterialOrigin>): OperationProvenance => {
+  const sortedKeys = [...placers.keys()].sort(compareCodeUnits);
+  const contributors: MaterialOperationContributor[] = sortedKeys.map((sourceKey) => {
+    const origin = placers.get(sourceKey)!;
+    return {
+      owner: sourceKey,
+      section: origin.section === 'items' ? 'items' : 'recipes',
+      id: origin.id,
+      path: origin.path,
+    };
+  });
+  const first = contributors[0]!;
+  return {
+    section: first.section,
+    id: first.id,
+    path: first.path,
+    owner: first.owner,
+    ...(contributors.length > 1 ? { sharedOwners: contributors } : {}),
+  };
+};
+
+interface UsageDelta {
+  readonly ops: number;
+  readonly entriesLower: number;
+  readonly entriesUpper: number;
+  readonly workLower: number;
+  readonly workUpper: number;
+}
+
+const exactUsageDelta = (ops: number, entries: number, work: number): UsageDelta => ({
+  ops,
+  entriesLower: entries,
+  entriesUpper: entries,
+  workLower: work,
+  workUpper: work,
+});
+
 const creditSourceUsage = (
   survey: RawUsageSurvey,
   origin: MaterialOrigin,
-  cost: { readonly ops: number; readonly entries: number; readonly work: number },
+  cost: UsageDelta,
   addToTotals: boolean,
-): void => {
-  if (cost.ops <= 0 && cost.entries <= 0 && cost.work <= 0) {
-    return;
+): SourceTransformUsage | undefined => {
+  if (cost.ops <= 0 && cost.entriesUpper <= 0 && cost.workUpper <= 0) {
+    return undefined;
   }
   if (addToTotals) {
     survey.totalOps += cost.ops;
-    survey.totalEntries += cost.entries;
-    survey.totalWork += cost.work;
+    survey.totalEntriesLower += cost.entriesLower;
+    survey.totalEntriesUpper += cost.entriesUpper;
+    survey.totalWorkLower += cost.workLower;
+    survey.totalWorkUpper += cost.workUpper;
   }
   const key = sourceKeyOf(survey.registry.contentOrigins, origin);
-  const weight = cost.entries + cost.work + cost.ops;
+  const weight = cost.entriesUpper + cost.workUpper + cost.ops;
   const existing = survey.bySource.get(key);
   if (!existing) {
-    survey.bySource.set(key, {
+    const created: SourceTransformUsage = {
+      sourceKey: key,
       ops: cost.ops,
-      entries: cost.entries,
-      work: cost.work,
+      entriesLower: cost.entriesLower,
+      entriesUpper: cost.entriesUpper,
+      workLower: cost.workLower,
+      workUpper: cost.workUpper,
       heaviestWeight: weight,
       origin,
-    });
-    return;
+      uncertainRefs: [],
+    };
+    survey.bySource.set(key, created);
+    return created;
   }
   existing.ops += cost.ops;
-  existing.entries += cost.entries;
-  existing.work += cost.work;
+  existing.entriesLower += cost.entriesLower;
+  existing.entriesUpper += cost.entriesUpper;
+  existing.workLower += cost.workLower;
+  existing.workUpper += cost.workUpper;
   if (
     weight > existing.heaviestWeight ||
     (weight === existing.heaviestWeight && compareOriginsDeterministic(origin, existing.origin) > 0)
@@ -4523,21 +4643,72 @@ const creditSourceUsage = (
     existing.heaviestWeight = weight;
     existing.origin = origin;
   }
+  return existing;
+};
+
+const registerUncertainChunkConsumer = (
+  survey: RawUsageSurvey,
+  usage: SourceTransformUsage | undefined,
+  chunk: DiagYieldChunk,
+  mult: number,
+): void => {
+  if (!usage || chunk.isExact || mult <= 0) {
+    return;
+  }
+  usage.uncertainRefs.push({ kind: 'chunk', chunk, shareMultiplier: mult });
+  const list = survey.uncertainChunkConsumers.get(chunk);
+  if (list) {
+    list.push({ usage, mult });
+  } else {
+    survey.uncertainChunkConsumers.set(chunk, [{ usage, mult }]);
+  }
+};
+
+const registerUncertainTripleConsumer = (
+  survey: RawUsageSurvey,
+  usage: SourceTransformUsage | undefined,
+  triple: DiagEntityTriple,
+  mult: number,
+): void => {
+  if (!usage || triple.isExact || mult <= 0) {
+    return;
+  }
+  usage.uncertainRefs.push({ kind: 'entityTriple', entityTriple: triple, shareMultiplier: mult });
+  const list = survey.uncertainTripleConsumers.get(triple);
+  if (list) {
+    list.push({ usage, mult });
+  } else {
+    survey.uncertainTripleConsumers.set(triple, [{ usage, mult }]);
+  }
 };
 
 const creditSplitUsage = (
   survey: RawUsageSurvey,
   placers: ReadonlyMap<string, MaterialOrigin>,
-  cost: { readonly ops: number; readonly entries: number; readonly work: number },
+  cost: UsageDelta,
+  uncertain?: { readonly chunk?: DiagYieldChunk | undefined; readonly triple?: DiagEntityTriple | undefined },
 ): void => {
-  if (placers.size === 0 || (cost.ops <= 0 && cost.entries <= 0 && cost.work <= 0)) {
+  if (placers.size === 0 || (cost.ops <= 0 && cost.entriesUpper <= 0 && cost.workUpper <= 0)) {
     return;
   }
   const sortedKeys = [...placers.keys()].sort(compareCodeUnits);
   const divisor = sortedKeys.length;
-  const share = { ops: cost.ops / divisor, entries: cost.entries / divisor, work: cost.work / divisor };
+  const share: UsageDelta = {
+    ops: cost.ops / divisor,
+    entriesLower: cost.entriesLower / divisor,
+    entriesUpper: cost.entriesUpper / divisor,
+    workLower: cost.workLower / divisor,
+    workUpper: cost.workUpper / divisor,
+  };
+  const mult = 1 / divisor;
   for (const key of sortedKeys) {
-    creditSourceUsage(survey, placers.get(key)!, share, false);
+    const usage = creditSourceUsage(survey, placers.get(key)!, share, false);
+    if (uncertain?.chunk) {
+      registerUncertainChunkConsumer(survey, usage, uncertain.chunk, mult);
+    }
+    if (uncertain?.triple) {
+      registerUncertainTripleConsumer(survey, usage, uncertain.triple, mult);
+    }
   }
 };
 
@@ -4557,6 +4728,182 @@ const aggregateRawRows = (rows: readonly YieldRow[]): Map<string, bigint> => {
   return rawByItem;
 };
 
+const itemInstancesForQty = (registry: Registry, itemId: string, qty: bigint): bigint => {
+  const def = registry.items.get(itemId);
+  if (!def || qty <= 0n) {
+    return 0n;
+  }
+  const limit = BigInt(itemStackLimit(def));
+  return (qty + limit - 1n) / limit;
+};
+
+const componentMapFor = (fittedIndex: FittedItemIndex, ref: FittedCompRef): ReadonlyMap<string, bigint> =>
+  ref.kind === 'model'
+    ? indexedModelComponentFitted(fittedIndex, ref.model)
+    : indexedComesWithComponentFitted(fittedIndex, ref.comesWith);
+
+const countSetMapOverlap = (keys: ReadonlySet<string>, map: ReadonlyMap<string, bigint>): number => {
+  let overlap = 0;
+  if (keys.size <= map.size) {
+    for (const key of keys) {
+      if (map.has(key)) {
+        overlap += 1;
+      }
+    }
+    return overlap;
+  }
+  for (const key of map.keys()) {
+    if (keys.has(key)) {
+      overlap += 1;
+    }
+  }
+  return overlap;
+};
+
+const countSetOverlap = (left: ReadonlySet<string>, right: ReadonlySet<string>): number => {
+  const [smaller, larger] = left.size <= right.size ? [left, right] : [right, left];
+  let overlap = 0;
+  for (const key of smaller) {
+    if (larger.has(key)) {
+      overlap += 1;
+    }
+  }
+  return overlap;
+};
+
+const canonicalComponentKey = (components: readonly { readonly ref: FittedCompRef }[]): string =>
+  components
+    .map(({ ref }) => ref.key)
+    .sort(compareCodeUnits)
+    .join('\0');
+
+interface DecomposedChunkCollector {
+  readonly baseKeys: Set<string>;
+  readonly extraQty: Map<string, bigint>;
+  readonly modelMults: Map<ModelDef, bigint>;
+  readonly cwMults: Map<string, bigint>;
+  readonly customMaps: { readonly map: ReadonlyMap<string, bigint>; readonly multiplicity: bigint }[];
+}
+
+const collectItemSignatureIntoChunk = (
+  fittedIndex: FittedItemIndex,
+  itemId: string,
+  qty: bigint,
+  collector: DecomposedChunkCollector,
+): number => {
+  const sig = indexedItemFittedSignature(fittedIndex, itemId);
+  collector.baseKeys.add(itemId);
+  if (sig.distinctCount === 0) {
+    return 1;
+  }
+  const instances = itemInstancesForQty(fittedIndex.registry, itemId, qty);
+  if (sig.customCounts) {
+    collector.customMaps.push({ map: sig.customCounts, multiplicity: instances });
+    return 1 + sig.distinctCount;
+  }
+  for (const extra of sig.extraItems) {
+    collector.baseKeys.add(extra);
+    collector.extraQty.set(extra, (collector.extraQty.get(extra) ?? 0n) + instances);
+  }
+  for (const model of sig.models) {
+    collector.modelMults.set(model, (collector.modelMults.get(model) ?? 0n) + instances);
+  }
+  if (sig.sharedComesWith !== undefined) {
+    collector.cwMults.set(sig.sharedComesWith, (collector.cwMults.get(sig.sharedComesWith) ?? 0n) + instances);
+  }
+  return 1 + sig.distinctCount;
+};
+
+const buildChunkComponents = (
+  fittedIndex: FittedItemIndex,
+  collector: DecomposedChunkCollector,
+): { readonly ref: FittedCompRef; readonly multiplicity: bigint }[] => {
+  const components: { readonly ref: FittedCompRef; readonly multiplicity: bigint }[] = [];
+  for (const [model, multiplicity] of collector.modelMults) {
+    const size = fittedIndex.modelDistinctCount.get(model) ?? indexedModelComponentFitted(fittedIndex, model).size;
+    components.push({ ref: { kind: 'model', model, key: `m:${model.id}`, size }, multiplicity });
+  }
+  for (const [comesWith, multiplicity] of collector.cwMults) {
+    const size =
+      fittedIndex.comesWithDistinctCount.get(comesWith) ?? indexedComesWithComponentFitted(fittedIndex, comesWith).size;
+    components.push({ ref: { kind: 'comesWith', comesWith, key: `c:${comesWith}`, size }, multiplicity });
+  }
+  return components;
+};
+
+const finalizeMultiItemDiagChunk = (
+  fittedIndex: FittedItemIndex,
+  meta: {
+    readonly rawRows: number;
+    readonly collapseWork: number;
+    readonly expandedSum: number;
+    readonly hasFitted: boolean;
+    readonly rawByItem: ReadonlyMap<string, bigint>;
+  },
+  collector: DecomposedChunkCollector,
+): DiagYieldChunk => {
+  const components = buildChunkComponents(fittedIndex, collector);
+  const extraQty = collector.extraQty.size > 0 ? collector.extraQty : undefined;
+  const customMaps = collector.customMaps.length > 0 ? collector.customMaps : undefined;
+  if (components.length === 0 && !customMaps) {
+    const exact = collector.baseKeys.size;
+    return {
+      ...meta,
+      distinctEntries: exact,
+      lowerEntries: exact,
+      upperEntries: exact,
+      isExact: true,
+      baseKeys: collector.baseKeys,
+      extraQty,
+      selfOversized: false,
+      refineWork: 0,
+    };
+  }
+  if (components.length === 1 && !customMaps) {
+    const compMap = componentMapFor(fittedIndex, components[0]!.ref);
+    const exact = collector.baseKeys.size + compMap.size - countSetMapOverlap(collector.baseKeys, compMap);
+    return {
+      ...meta,
+      distinctEntries: exact,
+      lowerEntries: exact,
+      upperEntries: exact,
+      isExact: true,
+      baseKeys: collector.baseKeys,
+      extraQty,
+      components,
+      selfOversized: false,
+      refineWork: 0,
+    };
+  }
+  let maxComp = 0;
+  let sumComp = 0;
+  for (const { ref } of components) {
+    maxComp = Math.max(maxComp, ref.size);
+    sumComp += ref.size;
+  }
+  for (const { map } of collector.customMaps) {
+    maxComp = Math.max(maxComp, map.size);
+    sumComp += map.size;
+  }
+  const lowerEntries = Math.max(collector.baseKeys.size, maxComp);
+  const upperEntries = collector.baseKeys.size + sumComp;
+  const compSigKey = !customMaps && components.length >= 2 ? canonicalComponentKey(components) : undefined;
+  return {
+    ...meta,
+    distinctEntries: upperEntries,
+    lowerEntries,
+    upperEntries,
+    isExact: false,
+    baseKeys: collector.baseKeys,
+    extraQty,
+    components: components.length > 0 ? components : undefined,
+    customMaps,
+    compSigKey,
+    selfOversized: false,
+    refineWork: collector.baseKeys.size + sumComp,
+  };
+};
+
 const buildDiagChunk = (fittedIndex: FittedItemIndex, rows: readonly YieldRow[], rawRows: number): DiagYieldChunk => {
   if (rawRows === 0) {
     return EMPTY_DIAG_CHUNK;
@@ -4570,20 +4917,30 @@ const buildDiagChunk = (fittedIndex: FittedItemIndex, rows: readonly YieldRow[],
       rawRows,
       collapseWork: rawRows,
       distinctEntries: 0,
+      lowerEntries: 0,
+      upperEntries: 0,
+      isExact: true,
       hasFitted: false,
       selfOversized: false,
       expandedSum: 0,
+      refineWork: 0,
     };
   }
+  const collector: DecomposedChunkCollector = {
+    baseKeys: new Set(),
+    extraQty: new Map(),
+    modelMults: new Map(),
+    cwMults: new Map(),
+    customMaps: [],
+  };
   let arrayWork = rawRows;
   let expandedSum = 0;
   let hasFitted = false;
-  for (const itemId of rawByItem.keys()) {
-    const fitted = indexedFittedDistinctCount(fittedIndex, itemId);
-    if (fitted > 0) {
+  for (const [itemId, qty] of rawByItem) {
+    const itemWork = collectItemSignatureIntoChunk(fittedIndex, itemId, qty, collector);
+    if (itemWork > 1) {
       hasFitted = true;
     }
-    const itemWork = 1 + fitted;
     expandedSum += itemWork;
     arrayWork += itemWork;
     if (arrayWork > MAX_RAW_MATERIAL_WORK) {
@@ -4592,25 +4949,30 @@ const buildDiagChunk = (fittedIndex: FittedItemIndex, rows: readonly YieldRow[],
   }
   if (rawByItem.size === 1) {
     const [itemId, qty] = [...rawByItem.entries()][0]!;
+    const components = buildChunkComponents(fittedIndex, collector);
     return {
       rawRows,
       collapseWork: arrayWork,
       distinctEntries: expandedSum,
+      lowerEntries: expandedSum,
+      upperEntries: expandedSum,
+      isExact: true,
       singleItem: { itemId, qty },
+      baseKeys: collector.baseKeys,
+      extraQty: collector.extraQty.size > 0 ? collector.extraQty : undefined,
+      components: components.length > 0 ? components : undefined,
+      customMaps: collector.customMaps.length > 0 ? collector.customMaps : undefined,
       hasFitted,
       selfOversized: false,
       expandedSum,
+      refineWork: 0,
     };
   }
-  return {
-    rawRows,
-    collapseWork: arrayWork,
-    distinctEntries: hasFitted ? expandedSum : rawByItem.size,
-    rawByItem,
-    hasFitted,
-    selfOversized: false,
-    expandedSum,
-  };
+  return finalizeMultiItemDiagChunk(
+    fittedIndex,
+    { rawRows, collapseWork: arrayWork, expandedSum, hasFitted, rawByItem },
+    collector,
+  );
 };
 
 const recordCollapseOwner = <K>(
@@ -4676,16 +5038,31 @@ const diagCollapseSingleItem = (survey: RawUsageSurvey, row: YieldRow, ownerOrig
   const key = `${row.item}:${row.count}`;
   let chunk = survey.diagSingles.get(key);
   if (!chunk) {
-    const fitted = indexedFittedDistinctCount(survey.fittedIndex, row.item);
-    const expandedSum = 1 + fitted;
+    const collector: DecomposedChunkCollector = {
+      baseKeys: new Set(),
+      extraQty: new Map(),
+      modelMults: new Map(),
+      cwMults: new Map(),
+      customMaps: [],
+    };
+    const expandedSum = collectItemSignatureIntoChunk(survey.fittedIndex, row.item, BigInt(row.count), collector);
+    const components = buildChunkComponents(survey.fittedIndex, collector);
     chunk = {
       rawRows: 1,
       collapseWork: expandedSum,
       distinctEntries: expandedSum,
+      lowerEntries: expandedSum,
+      upperEntries: expandedSum,
+      isExact: true,
       singleItem: { itemId: row.item, qty: BigInt(row.count) },
-      hasFitted: fitted > 0,
+      baseKeys: collector.baseKeys,
+      extraQty: collector.extraQty.size > 0 ? collector.extraQty : undefined,
+      components: components.length > 0 ? components : undefined,
+      customMaps: collector.customMaps.length > 0 ? collector.customMaps : undefined,
+      hasFitted: expandedSum > 1,
       selfOversized: false,
       expandedSum,
+      refineWork: 0,
     };
     survey.diagSingles.set(key, chunk);
   }
@@ -4892,7 +5269,13 @@ const discoverEntityRoutes = (
       failureGroupCount: bp.failureGroupCount,
       failureGroupOps: bp.failureGroupOps,
       failureGroupEntries: bp.failureGroupEntries,
-      chunksPerRoute: routes.map((extra) => [bp.fixedChunk, shardChunk, extra] as const),
+      triples: routes.map((extra) => ({
+        chunks: [bp.fixedChunk, shardChunk, extra] as const,
+        lowerEntries: 0,
+        upperEntries: 0,
+        isExact: true,
+        refineWork: 0,
+      })),
     });
   }
 };
@@ -4963,172 +5346,319 @@ const sourceBalanceForQty = (distinctEntries: number, sourceQty: bigint | undefi
   return sourceQty === 1n ? distinctEntries - 1 : distinctEntries;
 };
 
-const expandRawByItemCounts = (
-  fittedIndex: FittedItemIndex,
-  rawByItem: ReadonlyMap<string, bigint>,
-): Map<string, bigint> => {
-  const counts = new Map<string, bigint>();
-  for (const [itemId, qty] of rawByItem) {
-    addIndexedFactoryCreatedItems(fittedIndex, counts, itemId, qty);
+const buildComponentUnionSet = (fittedIndex: FittedItemIndex, refs: readonly FittedCompRef[]): Set<string> => {
+  const union = new Set<string>();
+  for (const ref of refs) {
+    for (const key of componentMapFor(fittedIndex, ref).keys()) {
+      union.add(key);
+    }
   }
-  return counts;
+  return union;
 };
 
-const collectMultiFittedAndProbes = (
+const computeCustomUnionSize = (
+  fittedIndex: FittedItemIndex,
+  baseKeys: ReadonlySet<string>,
+  components: readonly FittedCompRef[] | undefined,
+  customMaps: readonly ReadonlyMap<string, bigint>[] | undefined,
+): number => {
+  const union = new Set<string>(baseKeys);
+  for (const ref of components ?? []) {
+    for (const key of componentMapFor(fittedIndex, ref).keys()) {
+      union.add(key);
+    }
+  }
+  for (const map of customMaps ?? []) {
+    for (const key of map.keys()) {
+      union.add(key);
+    }
+  }
+  return union.size;
+};
+
+const addToCompSigGroup = <T>(
+  byCompSig: Map<string, { readonly refs: readonly FittedCompRef[]; readonly items: T[] }>,
+  sigKey: string,
+  refs: readonly FittedCompRef[],
+  item: T,
+): number => {
+  let addedWork = 0;
+  let group = byCompSig.get(sigKey);
+  if (!group) {
+    group = { refs, items: [] };
+    byCompSig.set(sigKey, group);
+    for (const ref of refs) {
+      addedWork += ref.size;
+    }
+  }
+  group.items.push(item);
+  return addedWork;
+};
+
+const collectUncertainDiagChunks = (
   survey: RawUsageSurvey,
 ): {
-  readonly multiChunks: Set<DiagYieldChunk>;
-  readonly routesByMultiChunk: Map<DiagYieldChunk, DiagItemRoute[]>;
-  readonly fittedProbes: DiagItemRoute[];
+  readonly byCompSig: Map<string, { readonly refs: readonly FittedCompRef[]; readonly items: DiagYieldChunk[] }>;
+  readonly customChunks: DiagYieldChunk[];
   readonly totalWork: number;
 } => {
-  const multiChunks = new Set<DiagYieldChunk>();
+  const byCompSig = new Map<string, { readonly refs: readonly FittedCompRef[]; readonly items: DiagYieldChunk[] }>();
+  const customChunks: DiagYieldChunk[] = [];
+  const seen = new Set<DiagYieldChunk>();
   let totalWork = 0;
   for (const chunk of [...survey.diagArrays.values(), ...survey.diagDisassemblies.values()]) {
-    if (!chunk.selfOversized && chunk.hasFitted && chunk.rawByItem !== undefined && !multiChunks.has(chunk)) {
-      multiChunks.add(chunk);
-      totalWork += chunk.expandedSum;
-    }
-  }
-  const routesByMultiChunk = new Map<DiagYieldChunk, DiagItemRoute[]>();
-  const fittedProbes: DiagItemRoute[] = [];
-  for (const route of survey.itemRoutes) {
-    const { chunk } = route;
-    if (multiChunks.has(chunk)) {
-      const list = routesByMultiChunk.get(chunk) ?? [];
-      list.push(route);
-      routesByMultiChunk.set(chunk, list);
+    if (chunk.isExact || chunk.selfOversized || seen.has(chunk)) {
       continue;
     }
-    if (
-      !chunk.selfOversized &&
-      chunk.hasFitted &&
-      chunk.singleItem !== undefined &&
-      chunk.singleItem.itemId !== route.itemId &&
-      survey.fittedTargets.has(route.itemId)
-    ) {
-      fittedProbes.push(route);
-      totalWork += chunk.expandedSum;
+    seen.add(chunk);
+    if (chunk.compSigKey !== undefined && chunk.components) {
+      totalWork += addToCompSigGroup(
+        byCompSig,
+        chunk.compSigKey,
+        chunk.components.map(({ ref }) => ref),
+        chunk,
+      );
+      totalWork += chunk.baseKeys?.size ?? 0;
+    } else {
+      customChunks.push(chunk);
+      totalWork += chunk.refineWork;
     }
   }
-  return { multiChunks, routesByMultiChunk, fittedProbes, totalWork };
+  return { byCompSig, customChunks, totalWork };
 };
 
-/**
- * Resolves exact deduplicated distinct sizes for multi-fitted chunks and fitted-target item routes when the aggregate
- * expansion work across the whole registry fits within `MAX_RAW_MATERIAL_WORK`; drops temporary maps immediately.
- */
 const resolveMultiFittedDiagChunks = (survey: RawUsageSurvey): void => {
-  const { multiChunks, routesByMultiChunk, fittedProbes, totalWork } = collectMultiFittedAndProbes(survey);
+  const { byCompSig, customChunks, totalWork } = collectUncertainDiagChunks(survey);
   if (totalWork === 0 || totalWork > MAX_RAW_MATERIAL_WORK) {
     return;
   }
-  for (const chunk of multiChunks) {
-    const counts = expandRawByItemCounts(survey.fittedIndex, chunk.rawByItem!);
-    chunk.distinctEntries = counts.size;
-    for (const route of routesByMultiChunk.get(chunk) ?? []) {
-      route.resolvedEntries = sourceBalanceForQty(counts.size, counts.get(route.itemId));
+  for (const { refs, items } of byCompSig.values()) {
+    const compUnion = buildComponentUnionSet(survey.fittedIndex, refs);
+    for (const chunk of items) {
+      const baseKeys = chunk.baseKeys!;
+      const exact = baseKeys.size + compUnion.size - countSetOverlap(baseKeys, compUnion);
+      chunk.distinctEntries = exact;
+      chunk.lowerEntries = exact;
+      chunk.upperEntries = exact;
+      chunk.isExact = true;
     }
   }
-  for (const route of fittedProbes) {
-    const single = route.chunk.singleItem!;
-    const childQty = indexedFittedChildQty(survey.fittedIndex, single.itemId, route.itemId) * single.qty;
-    route.resolvedEntries = sourceBalanceForQty(route.chunk.distinctEntries, childQty > 0n ? childQty : undefined);
+  for (const chunk of customChunks) {
+    const exact = computeCustomUnionSize(
+      survey.fittedIndex,
+      chunk.baseKeys!,
+      chunk.components?.map(({ ref }) => ref),
+      chunk.customMaps?.map(({ map }) => map),
+    );
+    chunk.distinctEntries = exact;
+    chunk.lowerEntries = exact;
+    chunk.upperEntries = exact;
+    chunk.isExact = true;
   }
 };
 
-const addChunkKeysToSet = (fittedIndex: FittedItemIndex, keys: Set<string>, chunk: DiagYieldChunk): void => {
-  if (chunk.singleItem) {
-    keys.add(chunk.singleItem.itemId);
-    if (chunk.hasFitted) {
-      const tmp = new Map<string, bigint>();
-      addIndexedFactoryCreatedItems(fittedIndex, tmp, chunk.singleItem.itemId, 1n);
-      for (const id of tmp.keys()) {
-        keys.add(id);
-      }
+const collectMergedTripleParts = (
+  nonEmpty: readonly DiagYieldChunk[],
+): {
+  readonly baseKeys: Set<string>;
+  readonly components: FittedCompRef[];
+  readonly customMaps: ReadonlyMap<string, bigint>[];
+} => {
+  const baseKeys = new Set<string>();
+  const compByKey = new Map<string, FittedCompRef>();
+  const customMaps: ReadonlyMap<string, bigint>[] = [];
+  for (const chunk of nonEmpty) {
+    for (const key of chunk.baseKeys ?? []) {
+      baseKeys.add(key);
     }
-    return;
-  }
-  if (!chunk.rawByItem) {
-    return;
-  }
-  if (!chunk.hasFitted) {
-    for (const id of chunk.rawByItem.keys()) {
-      keys.add(id);
+    for (const { ref } of chunk.components ?? []) {
+      compByKey.set(ref.key, ref);
     }
-    return;
+    for (const { map } of chunk.customMaps ?? []) {
+      customMaps.push(map);
+    }
   }
-  const tmp = expandRawByItemCounts(fittedIndex, chunk.rawByItem);
-  for (const id of tmp.keys()) {
-    keys.add(id);
-  }
+  return { baseKeys, components: [...compByKey.values()], customMaps };
 };
 
-const entityCombineWork = (survey: RawUsageSurvey): number => {
-  let total = 0;
+const assignExactTriple = (triple: DiagEntityTriple, exact: number): void => {
+  triple.lowerEntries = exact;
+  triple.upperEntries = exact;
+  triple.isExact = true;
+};
+
+const assignUncertainTriple = (
+  triple: DiagEntityTriple,
+  baseKeys: ReadonlySet<string>,
+  components: readonly FittedCompRef[],
+  customMaps: readonly ReadonlyMap<string, bigint>[],
+): void => {
+  let maxComp = 0;
+  let sumComp = 0;
+  for (const ref of components) {
+    maxComp = Math.max(maxComp, ref.size);
+    sumComp += ref.size;
+  }
+  for (const map of customMaps) {
+    maxComp = Math.max(maxComp, map.size);
+    sumComp += map.size;
+  }
+  triple.lowerEntries = Math.max(baseKeys.size, maxComp);
+  triple.upperEntries = baseKeys.size + sumComp;
+  triple.isExact = false;
+  triple.baseKeys = baseKeys;
+  triple.components = components.length > 0 ? components : undefined;
+  triple.customMaps = customMaps.length > 0 ? customMaps : undefined;
+  triple.compSigKey =
+    customMaps.length === 0 && components.length >= 2
+      ? components
+          .map((ref) => ref.key)
+          .sort(compareCodeUnits)
+          .join('\0')
+      : undefined;
+  triple.refineWork = baseKeys.size + sumComp;
+};
+
+const initEntityTripleSummary = (fittedIndex: FittedItemIndex, triple: DiagEntityTriple): void => {
+  const nonEmpty = triple.chunks.filter((chunk) => chunk.upperEntries > 0);
+  if (nonEmpty.length === 0) {
+    assignExactTriple(triple, 0);
+    return;
+  }
+  if (nonEmpty.length === 1) {
+    const only = nonEmpty[0]!;
+    triple.lowerEntries = only.lowerEntries;
+    triple.upperEntries = only.upperEntries;
+    triple.isExact = only.isExact;
+    triple.baseKeys = only.baseKeys;
+    triple.components = only.components?.map(({ ref }) => ref);
+    triple.customMaps = only.customMaps?.map(({ map }) => map);
+    triple.compSigKey = only.compSigKey;
+    triple.refineWork = only.refineWork;
+    return;
+  }
+  if (nonEmpty.some((chunk) => chunk.selfOversized)) {
+    assignExactTriple(
+      triple,
+      nonEmpty.reduce((sum, chunk) => sum + chunk.upperEntries, 0),
+    );
+    return;
+  }
+  const { baseKeys, components, customMaps } = collectMergedTripleParts(nonEmpty);
+  if (components.length === 0 && customMaps.length === 0) {
+    assignExactTriple(triple, baseKeys.size);
+    return;
+  }
+  if (components.length === 1 && customMaps.length === 0) {
+    const compMap = componentMapFor(fittedIndex, components[0]!);
+    assignExactTriple(triple, baseKeys.size + compMap.size - countSetMapOverlap(baseKeys, compMap));
+    return;
+  }
+  assignUncertainTriple(triple, baseKeys, components, customMaps);
+};
+
+const collectUncertainEntityTriples = (
+  survey: RawUsageSurvey,
+): {
+  readonly byCompSig: Map<string, { readonly refs: readonly FittedCompRef[]; readonly items: DiagEntityTriple[] }>;
+  readonly customTriples: DiagEntityTriple[];
+  readonly totalWork: number;
+} => {
+  const byCompSig = new Map<string, { readonly refs: readonly FittedCompRef[]; readonly items: DiagEntityTriple[] }>();
+  const customTriples: DiagEntityTriple[] = [];
+  let totalWork = 0;
   for (const entity of survey.entityRoutes) {
-    for (const triple of entity.chunksPerRoute) {
-      const nonEmpty = triple.filter((chunk) => chunk.distinctEntries > 0);
-      if (nonEmpty.length < 2 || nonEmpty.some((chunk) => chunk.selfOversized)) {
+    for (const triple of entity.triples) {
+      initEntityTripleSummary(survey.fittedIndex, triple);
+      if (triple.isExact) {
         continue;
       }
-      for (const chunk of nonEmpty) {
-        total += chunk.expandedSum;
+      if (triple.compSigKey !== undefined && triple.components) {
+        totalWork += addToCompSigGroup(byCompSig, triple.compSigKey, triple.components, triple);
+        totalWork += triple.baseKeys?.size ?? 0;
+      } else {
+        customTriples.push(triple);
+        totalWork += triple.refineWork;
       }
     }
   }
-  return total;
+  return { byCompSig, customTriples, totalWork };
 };
 
 const resolveEntityRouteUnionSizes = (survey: RawUsageSurvey): void => {
-  const exactAllowed = entityCombineWork(survey) <= MAX_RAW_MATERIAL_WORK;
-  for (const entity of survey.entityRoutes) {
-    entity.unionSizes = entity.chunksPerRoute.map((triple) => {
-      const nonEmpty = triple.filter((chunk) => chunk.distinctEntries > 0);
-      if (nonEmpty.length <= 1) {
-        return nonEmpty[0]?.distinctEntries ?? 0;
-      }
-      if (!exactAllowed || nonEmpty.some((chunk) => chunk.selfOversized)) {
-        let sum = 0;
-        for (const chunk of nonEmpty) {
-          sum += chunk.distinctEntries;
-        }
-        return sum;
-      }
-      const keys = new Set<string>();
-      for (const chunk of nonEmpty) {
-        addChunkKeysToSet(survey.fittedIndex, keys, chunk);
-      }
-      return keys.size;
-    });
+  const { byCompSig, customTriples, totalWork } = collectUncertainEntityTriples(survey);
+  if (totalWork === 0 || totalWork > MAX_RAW_MATERIAL_WORK) {
+    return;
+  }
+  for (const { refs, items } of byCompSig.values()) {
+    const compUnion = buildComponentUnionSet(survey.fittedIndex, refs);
+    for (const triple of items) {
+      const baseKeys = triple.baseKeys!;
+      assignExactTriple(triple, baseKeys.size + compUnion.size - countSetOverlap(baseKeys, compUnion));
+    }
+  }
+  for (const triple of customTriples) {
+    assignExactTriple(
+      triple,
+      computeCustomUnionSize(survey.fittedIndex, triple.baseKeys!, triple.components, triple.customMaps),
+    );
   }
 };
 
-const diagItemRouteBalanceSize = (route: DiagItemRoute): number => {
-  if (route.resolvedEntries !== undefined) {
-    return route.resolvedEntries;
+const chunkSourceItemQty = (survey: RawUsageSurvey, chunk: DiagYieldChunk, itemId: string): bigint => {
+  let qty = 0n;
+  if (chunk.rawByItem) {
+    qty += chunk.rawByItem.get(itemId) ?? 0n;
+  } else if (chunk.singleItem?.itemId === itemId) {
+    qty += chunk.singleItem.qty;
   }
+  if (chunk.extraQty) {
+    qty += chunk.extraQty.get(itemId) ?? 0n;
+  }
+  if (!survey.fittedTargets.has(itemId)) {
+    return qty;
+  }
+  for (const { ref, multiplicity } of chunk.components ?? []) {
+    qty += (componentMapFor(survey.fittedIndex, ref).get(itemId) ?? 0n) * multiplicity;
+  }
+  for (const { map, multiplicity } of chunk.customMaps ?? []) {
+    qty += (map.get(itemId) ?? 0n) * multiplicity;
+  }
+  if (chunk.singleItem && !chunk.components && !chunk.customMaps && chunk.hasFitted) {
+    const instances = itemInstancesForQty(survey.registry, chunk.singleItem.itemId, chunk.singleItem.qty);
+    qty += indexedFittedChildQty(survey.fittedIndex, chunk.singleItem.itemId, itemId) * instances;
+  }
+  return qty;
+};
+
+const diagItemRouteBalanceRange = (
+  survey: RawUsageSurvey,
+  route: DiagItemRoute,
+): { readonly lower: number; readonly upper: number } => {
   const { chunk, itemId } = route;
   if (chunk.selfOversized) {
-    return 1 + chunk.distinctEntries;
+    const size = 1 + chunk.distinctEntries;
+    return { lower: size, upper: size };
   }
-  if (chunk.singleItem) {
-    return sourceBalanceForQty(
-      chunk.distinctEntries,
-      chunk.singleItem.itemId === itemId ? chunk.singleItem.qty : undefined,
-    );
-  }
-  if (!chunk.hasFitted && chunk.rawByItem) {
-    return sourceBalanceForQty(chunk.distinctEntries, chunk.rawByItem.get(itemId));
-  }
-  return 1 + chunk.distinctEntries;
+  const qty = chunkSourceItemQty(survey, chunk, itemId);
+  const effectiveQty = qty > 0n ? qty : undefined;
+  return {
+    lower: sourceBalanceForQty(chunk.lowerEntries, effectiveQty),
+    upper: sourceBalanceForQty(chunk.upperEntries, effectiveQty),
+  };
 };
 
 const creditItemRoutes = (survey: RawUsageSurvey): void => {
   for (const route of survey.itemRoutes) {
-    if (route.chunk.distinctEntries > 0) {
-      const entries = diagItemRouteBalanceSize(route);
-      creditSourceUsage(survey, route.origin, { ops: 1, entries, work: entries }, true);
+    if (route.chunk.upperEntries > 0) {
+      const { lower, upper } = diagItemRouteBalanceRange(survey, route);
+      const usage = creditSourceUsage(
+        survey,
+        route.origin,
+        { ops: 1, entriesLower: lower, entriesUpper: upper, workLower: lower, workUpper: upper },
+        true,
+      );
+      registerUncertainChunkConsumer(survey, usage, route.chunk, 1);
     }
   }
   for (const itemId of [...survey.registry.items.keys()].sort(compareCodeUnits)) {
@@ -5143,7 +5673,7 @@ const creditItemRoutes = (survey: RawUsageSurvey): void => {
     creditSourceUsage(
       survey,
       { section: 'items', id: item.id, path: '.unpack' },
-      { ops: 1, entries, work: entries },
+      exactUsageDelta(1, entries, entries),
       true,
     );
   }
@@ -5163,43 +5693,69 @@ const creditRecipeComponents = (survey: RawUsageSurvey): void => {
     const { result } = recipe;
     if ('item' in result) {
       const entries = solidCount + 1 + indexedFittedDistinctCount(survey.fittedIndex, result.item);
-      creditSourceUsage(survey, compOrigin, { ops: 1, entries, work: entries }, true);
+      creditSourceUsage(survey, compOrigin, exactUsageDelta(1, entries, entries), true);
       continue;
     }
     const ops = 'block' in result ? placedBlockIds(recipe).length : 1;
     const entries = ops * (solidCount + 1);
-    creditSourceUsage(survey, compOrigin, { ops, entries, work: entries }, true);
+    creditSourceUsage(survey, compOrigin, exactUsageDelta(ops, entries, entries), true);
   }
 };
 
 const creditBoardingRoutes = (survey: RawUsageSurvey): void => {
   for (const { placers, chunk } of survey.boardingRoutes) {
-    if (chunk.distinctEntries === 0) {
+    if (chunk.upperEntries === 0) {
       continue;
     }
-    const entries = 1 + chunk.distinctEntries;
+    const lower = 1 + chunk.lowerEntries;
+    const upper = 1 + chunk.upperEntries;
     survey.totalOps += 1;
-    survey.totalEntries += entries;
-    survey.totalWork += entries;
-    creditSplitUsage(survey, placers, { ops: 1, entries, work: entries });
+    survey.totalEntriesLower += lower;
+    survey.totalEntriesUpper += upper;
+    survey.totalWorkLower += lower;
+    survey.totalWorkUpper += upper;
+    creditSplitUsage(
+      survey,
+      placers,
+      { ops: 1, entriesLower: lower, entriesUpper: upper, workLower: lower, workUpper: upper },
+      { chunk },
+    );
   }
 };
 
 const creditEntityRoutes = (survey: RawUsageSurvey): void => {
   for (const entity of survey.entityRoutes) {
-    let ops = entity.failureGroupOps;
-    let entries = entity.failureGroupEntries;
     const baseHeader = entity.failureGroupCount > 0 ? 3 + entity.failureGroupCount : 1;
-    for (const unionSize of entity.unionSizes ?? []) {
-      if (entity.failureGroupCount > 0 || unionSize > 0) {
-        ops += 1;
-        entries += baseHeader + unionSize;
-      }
+    if (entity.failureGroupOps > 0 || entity.failureGroupEntries > 0) {
+      survey.totalOps += entity.failureGroupOps;
+      survey.totalEntriesLower += entity.failureGroupEntries;
+      survey.totalEntriesUpper += entity.failureGroupEntries;
+      survey.totalWorkLower += entity.failureGroupEntries;
+      survey.totalWorkUpper += entity.failureGroupEntries;
+      creditSplitUsage(
+        survey,
+        entity.placers,
+        exactUsageDelta(entity.failureGroupOps, entity.failureGroupEntries, entity.failureGroupEntries),
+      );
     }
-    survey.totalOps += ops;
-    survey.totalEntries += entries;
-    survey.totalWork += entries;
-    creditSplitUsage(survey, entity.placers, { ops, entries, work: entries });
+    for (const triple of entity.triples) {
+      if (entity.failureGroupCount === 0 && triple.upperEntries === 0) {
+        continue;
+      }
+      const lower = baseHeader + triple.lowerEntries;
+      const upper = baseHeader + triple.upperEntries;
+      survey.totalOps += 1;
+      survey.totalEntriesLower += lower;
+      survey.totalEntriesUpper += upper;
+      survey.totalWorkLower += lower;
+      survey.totalWorkUpper += upper;
+      creditSplitUsage(
+        survey,
+        entity.placers,
+        { ops: 1, entriesLower: lower, entriesUpper: upper, workLower: lower, workUpper: upper },
+        { triple },
+      );
+    }
   }
 };
 
@@ -5293,123 +5849,165 @@ const tarjanBlockSccs = (
   return { sccOf: state.sccOf, sccs: state.sccs };
 };
 
+interface BlockSccCost {
+  readonly ops: number;
+  readonly entriesLower: number;
+  readonly entriesUpper: number;
+  readonly uncertainChunks?: readonly DiagYieldChunk[] | undefined;
+}
+
 interface BlockSccDag {
   readonly count: number;
+  readonly sccs: readonly (readonly string[])[];
   readonly minBlockId: readonly string[];
   readonly ops: readonly number[];
-  readonly entries: readonly number[];
+  readonly entriesLower: readonly number[];
+  readonly entriesUpper: readonly number[];
+  readonly uncertainChunks: readonly (readonly DiagYieldChunk[])[];
   readonly directPlacers: readonly Map<string, MaterialOrigin>[];
   readonly prevSccs: readonly (readonly number[])[];
-  readonly directOriginBySource: ReadonlyMap<string, MaterialOrigin>;
 }
+
+const recordBlockSccEdges = (
+  id: string,
+  sccIdx: number,
+  nextByBlock: ReadonlyMap<string, readonly string[]>,
+  state: { readonly sccOf: ReadonlyMap<string, number>; readonly prevSets: readonly Set<number>[] },
+): void => {
+  for (const next of nextByBlock.get(id) ?? []) {
+    const nextScc = state.sccOf.get(next);
+    if (nextScc !== undefined && nextScc !== sccIdx) {
+      state.prevSets[nextScc]!.add(sccIdx);
+    }
+  }
+};
 
 const summarizeBlockSccMembers = (
   sccIdx: number,
   members: readonly string[],
   context: {
-    readonly graph: DiagBlockGraph;
+    readonly nextByBlock: ReadonlyMap<string, readonly string[]>;
     readonly sccOf: ReadonlyMap<string, number>;
-    readonly costByBlock: ReadonlyMap<string, { readonly ops: number; readonly entries: number }>;
+    readonly costByBlock: ReadonlyMap<string, BlockSccCost>;
     readonly placedBlocks: ReadonlyMap<string, ReadonlyMap<string, MaterialOrigin>>;
     readonly prevSets: readonly Set<number>[];
-    readonly directOriginBySource: Map<string, MaterialOrigin>;
   },
 ): {
   readonly bestId: string;
   readonly ops: number;
-  readonly entries: number;
+  readonly entriesLower: number;
+  readonly entriesUpper: number;
+  readonly uncertain: DiagYieldChunk[];
   readonly placers: Map<string, MaterialOrigin>;
 } => {
   let bestId = members[0]!;
   let ops = 0;
-  let entries = 0;
+  let entriesLower = 0;
+  let entriesUpper = 0;
+  const uncertain: DiagYieldChunk[] = [];
   const placers = new Map<string, MaterialOrigin>();
   for (const id of members) {
     if (compareCodeUnits(id, bestId) < 0) {
       bestId = id;
     }
-    const cost = context.costByBlock.get(id)!;
-    ops += cost.ops;
-    entries += cost.entries;
+    const cost = context.costByBlock.get(id);
+    if (cost) {
+      ops += cost.ops;
+      entriesLower += cost.entriesLower;
+      entriesUpper += cost.entriesUpper;
+      appendAll(uncertain, cost.uncertainChunks ?? []);
+    }
     for (const [sourceKey, origin] of context.placedBlocks.get(id) ?? []) {
       placers.set(sourceKey, pickBetterOrigin(placers.get(sourceKey), origin));
-      context.directOriginBySource.set(
-        sourceKey,
-        pickBetterOrigin(context.directOriginBySource.get(sourceKey), origin),
-      );
     }
-    for (const next of context.graph.nextByBlock.get(id) ?? []) {
-      const nextScc = context.sccOf.get(next);
-      if (nextScc !== undefined && nextScc !== sccIdx) {
-        context.prevSets[nextScc]!.add(sccIdx);
-      }
-    }
+    recordBlockSccEdges(id, sccIdx, context.nextByBlock, context);
   }
-  return { bestId, ops, entries, placers };
+  return { bestId, ops, entriesLower, entriesUpper, uncertain, placers };
 };
 
 const buildBlockSccDag = (
-  graph: DiagBlockGraph,
-  costByBlock: ReadonlyMap<string, { readonly ops: number; readonly entries: number }>,
+  nextByBlock: ReadonlyMap<string, readonly string[]>,
+  costByBlock: ReadonlyMap<string, BlockSccCost>,
   placedBlocks: ReadonlyMap<string, ReadonlyMap<string, MaterialOrigin>>,
 ): BlockSccDag => {
-  const { sccOf, sccs } = tarjanBlockSccs(graph.nextByBlock);
+  const { sccOf, sccs } = tarjanBlockSccs(nextByBlock);
   const count = sccs.length;
   const minBlockId: string[] = [];
   const ops: number[] = [];
-  const entries: number[] = [];
+  const entriesLower: number[] = [];
+  const entriesUpper: number[] = [];
+  const uncertainChunks: DiagYieldChunk[][] = [];
   const directPlacers: Map<string, MaterialOrigin>[] = [];
   const prevSets = Array.from({ length: count }, () => new Set<number>());
-  const directOriginBySource = new Map<string, MaterialOrigin>();
-  const summaryContext = { graph, sccOf, costByBlock, placedBlocks, prevSets, directOriginBySource };
+  const summaryContext = { nextByBlock, sccOf, costByBlock, placedBlocks, prevSets };
   for (let s = 0; s < count; s += 1) {
     const summary = summarizeBlockSccMembers(s, sccs[s]!, summaryContext);
     minBlockId.push(summary.bestId);
     ops.push(summary.ops);
-    entries.push(summary.entries);
+    entriesLower.push(summary.entriesLower);
+    entriesUpper.push(summary.entriesUpper);
+    uncertainChunks.push(summary.uncertain);
     directPlacers.push(summary.placers);
   }
   return {
     count,
+    sccs,
     minBlockId,
     ops,
-    entries,
+    entriesLower,
+    entriesUpper,
+    uncertainChunks,
     directPlacers,
     prevSccs: prevSets.map((set) => [...set]),
-    directOriginBySource,
   };
 };
 
-const mergeSccPlacerState = (
-  current: string | 'shared' | undefined,
-  incoming: string | 'shared' | undefined,
-): string | 'shared' | undefined => {
-  if (incoming === undefined) {
-    return current;
+interface SccPlacerReach {
+  state: string | 'shared' | undefined;
+  origin: MaterialOrigin | undefined;
+}
+
+const mergeSccPlacerReach = (current: SccPlacerReach, incoming: SccPlacerReach): void => {
+  if (incoming.state === undefined) {
+    return;
   }
-  if (current === undefined) {
-    return incoming;
+  if (current.state === undefined) {
+    current.state = incoming.state;
+    current.origin = incoming.origin;
+    return;
   }
-  return current === incoming ? current : 'shared';
+  if (current.state === incoming.state && current.state !== 'shared') {
+    current.origin = pickBetterOrigin(current.origin, incoming.origin!);
+    return;
+  }
+  current.state = 'shared';
+  current.origin = undefined;
 };
 
-const propagateSccPlacers = (dag: BlockSccDag): (string | 'shared' | undefined)[] => {
+/** Propagates single-placer ownership and a guaranteed-reachable origin along directed SCC paths. */
+const propagateSccPlacers = (
+  dag: BlockSccDag,
+): { readonly states: (string | 'shared' | undefined)[]; readonly singleOrigins: (MaterialOrigin | undefined)[] } => {
   const states: (string | 'shared' | undefined)[] = new Array(dag.count);
+  const singleOrigins: (MaterialOrigin | undefined)[] = new Array(dag.count);
   // Tarjan emits sinks first and roots last, so descending index order visits every predecessor before its successors.
   for (let s = dag.count - 1; s >= 0; s -= 1) {
     const direct = dag.directPlacers[s]!;
-    let state: string | 'shared' | undefined;
+    const acc: SccPlacerReach = { state: undefined, origin: undefined };
     if (direct.size === 1) {
-      state = [...direct.keys()][0]!;
+      const [sourceKey, origin] = [...direct.entries()][0]!;
+      acc.state = sourceKey;
+      acc.origin = origin;
     } else if (direct.size > 1) {
-      state = 'shared';
+      acc.state = 'shared';
     }
     for (const prev of dag.prevSccs[s]!) {
-      state = mergeSccPlacerState(state, states[prev]);
+      mergeSccPlacerReach(acc, { state: states[prev], origin: singleOrigins[prev] });
     }
-    states[s] = state;
+    states[s] = acc.state;
+    singleOrigins[s] = acc.origin;
   }
-  return states;
+  return { states, singleOrigins };
 };
 
 const SHARED_BITSET_CHUNK_SOURCES = 2048;
@@ -5447,35 +6045,189 @@ const collectActiveAncestorSccs = (dag: BlockSccDag, costlySharedSccs: readonly 
   return [...active].sort((a, b) => b - a);
 };
 
-interface SharedBlockBitsetPlan {
-  readonly activeOrder: readonly number[];
-  readonly activeIndexOf: ReadonlyMap<number, number>;
-  readonly activePrevs: readonly (readonly number[])[];
-  readonly activeDirectSourceIds: readonly (readonly number[])[];
-  readonly sortedSources: readonly string[];
-  readonly activeSourceOrigins: ReadonlyMap<string, MaterialOrigin>;
+interface CompressedBlockNode {
+  ops: number;
+  entriesLower: number;
+  entriesUpper: number;
+  minBlockId: string;
+  readonly prevs: readonly number[];
+  readonly directPlacers: Map<string, MaterialOrigin>;
+  readonly memberSccs: number[];
+  readonly uncertainChunks: DiagYieldChunk[];
 }
 
-const buildSharedBlockBitsetPlan = (dag: BlockSccDag, costlySharedSccs: readonly number[]): SharedBlockBitsetPlan => {
-  const activeOrder = collectActiveAncestorSccs(dag, costlySharedSccs);
-  const activeIndexOf = new Map<number, number>();
-  const activeSourceOrigins = new Map<string, MaterialOrigin>();
-  activeOrder.forEach((scc, idx) => {
-    activeIndexOf.set(scc, idx);
-    for (const [sourceKey, origin] of dag.directPlacers[scc]!) {
-      activeSourceOrigins.set(sourceKey, pickBetterOrigin(activeSourceOrigins.get(sourceKey), origin));
+interface CompressedBlockDag {
+  readonly nodes: readonly CompressedBlockNode[];
+  readonly costlyNodeIndices: readonly number[];
+  readonly sortedSources: readonly string[];
+  readonly directSourceIds: readonly (readonly number[])[];
+}
+
+const mergeIntoCompressedNode = (
+  target: CompressedBlockNode,
+  dag: BlockSccDag,
+  scc: number,
+  includeCost: boolean,
+): void => {
+  if (includeCost) {
+    target.ops += dag.ops[scc]!;
+    target.entriesLower += dag.entriesLower[scc]!;
+    target.entriesUpper += dag.entriesUpper[scc]!;
+    for (const chunk of dag.uncertainChunks[scc]!) {
+      target.uncertainChunks.push(chunk);
     }
-  });
-  const sortedSources = [...activeSourceOrigins.keys()].sort(compareCodeUnits);
+  }
+  if (compareCodeUnits(dag.minBlockId[scc]!, target.minBlockId) < 0) {
+    target.minBlockId = dag.minBlockId[scc]!;
+  }
+  for (const [sourceKey, origin] of dag.directPlacers[scc]!) {
+    target.directPlacers.set(sourceKey, pickBetterOrigin(target.directPlacers.get(sourceKey), origin));
+  }
+  target.memberSccs.push(scc);
+};
+
+const compressedSignatureFor = (
+  mappedPrevs: readonly number[],
+  direct: ReadonlyMap<string, MaterialOrigin>,
+): string | undefined => {
+  if (direct.size === 0) {
+    return `p:${mappedPrevs.join(',')}`;
+  }
+  if (mappedPrevs.length === 0) {
+    return `d:${[...direct.keys()].sort(compareCodeUnits).join('\0')}`;
+  }
+  return undefined;
+};
+
+const finalizeCompressedBlockDag = (nodes: readonly CompressedBlockNode[]): CompressedBlockDag => {
+  const allSources = new Set<string>();
+  for (const node of nodes) {
+    for (const sourceKey of node.directPlacers.keys()) {
+      allSources.add(sourceKey);
+    }
+  }
+  const sortedSources = [...allSources].sort(compareCodeUnits);
   const sourceIndexOf = new Map<string, number>();
   sortedSources.forEach((sourceKey, idx) => {
     sourceIndexOf.set(sourceKey, idx);
   });
-  const activePrevs = activeOrder.map((scc) => dag.prevSccs[scc]!.map((prev) => activeIndexOf.get(prev)!));
-  const activeDirectSourceIds = activeOrder.map((scc) =>
-    [...dag.directPlacers[scc]!.keys()].map((sourceKey) => sourceIndexOf.get(sourceKey)!),
+  const directSourceIds = nodes.map((node) =>
+    [...node.directPlacers.keys()].map((sourceKey) => sourceIndexOf.get(sourceKey)!),
   );
-  return { activeOrder, activeIndexOf, activePrevs, activeDirectSourceIds, sortedSources, activeSourceOrigins };
+  const costlyNodeIndices = nodes
+    .map((_, idx) => idx)
+    .filter((idx) => nodes[idx]!.ops > 0 || nodes[idx]!.entriesUpper > 0)
+    .sort((a, b) => compareCodeUnits(nodes[a]!.minBlockId, nodes[b]!.minBlockId));
+  return { nodes, costlyNodeIndices, sortedSources, directSourceIds };
+};
+
+const mappedCompressedPrevs = (prevSccs: readonly number[], compressedOfScc: ReadonlyMap<number, number>): number[] => {
+  const prevSet = new Set<number>();
+  for (const prev of prevSccs) {
+    prevSet.add(compressedOfScc.get(prev)!);
+  }
+  return [...prevSet].sort((a, b) => a - b);
+};
+
+const createCompressedBlockNode = (
+  dag: BlockSccDag,
+  scc: number,
+  includeCost: boolean,
+  prevs: readonly number[],
+): CompressedBlockNode => ({
+  ops: includeCost ? dag.ops[scc]! : 0,
+  entriesLower: includeCost ? dag.entriesLower[scc]! : 0,
+  entriesUpper: includeCost ? dag.entriesUpper[scc]! : 0,
+  minBlockId: dag.minBlockId[scc]!,
+  prevs,
+  directPlacers: new Map(dag.directPlacers[scc]!),
+  memberSccs: [scc],
+  uncertainChunks: includeCost ? [...dag.uncertainChunks[scc]!] : [],
+});
+
+/**
+ * Compresses the active shared-block SCC DAG by contracting single-predecessor zero-placer chains/fanouts and
+ * identical-signature parallel roots/merges before bitset propagation, keeping chains and parallel cohorts O(1) rows.
+ */
+const compressActiveBlockDag = (dag: BlockSccDag, costlySharedSccs: readonly number[]): CompressedBlockDag => {
+  const costlySet = new Set<number>(costlySharedSccs);
+  const activeOrder = collectActiveAncestorSccs(dag, costlySharedSccs);
+  const compressedOfScc = new Map<number, number>();
+  const nodes: CompressedBlockNode[] = [];
+  const bySignature = new Map<string, number>();
+
+  for (const scc of activeOrder) {
+    const includeCost = costlySet.has(scc);
+    const mappedPrevs = mappedCompressedPrevs(dag.prevSccs[scc]!, compressedOfScc);
+    const direct = dag.directPlacers[scc]!;
+    if (direct.size === 0 && mappedPrevs.length === 1) {
+      const parentIdx = mappedPrevs[0]!;
+      mergeIntoCompressedNode(nodes[parentIdx]!, dag, scc, includeCost);
+      compressedOfScc.set(scc, parentIdx);
+      continue;
+    }
+    const signature = compressedSignatureFor(mappedPrevs, direct);
+    const existingIdx = signature === undefined ? undefined : bySignature.get(signature);
+    if (existingIdx !== undefined) {
+      mergeIntoCompressedNode(nodes[existingIdx]!, dag, scc, includeCost);
+      compressedOfScc.set(scc, existingIdx);
+      continue;
+    }
+    const nodeIdx = nodes.length;
+    nodes.push(createCompressedBlockNode(dag, scc, includeCost, mappedPrevs));
+    compressedOfScc.set(scc, nodeIdx);
+    if (signature !== undefined) {
+      bySignature.set(signature, nodeIdx);
+    }
+  }
+  return finalizeCompressedBlockDag(nodes);
+};
+
+const mergeAncestorOrigins = (
+  origins: Map<string, MaterialOrigin>,
+  incoming: ReadonlyMap<string, MaterialOrigin>,
+): void => {
+  for (const [sourceKey, origin] of incoming) {
+    origins.set(sourceKey, pickBetterOrigin(origins.get(sourceKey), origin));
+  }
+};
+
+const resolveCompressedAncestorOrigins = (
+  nodes: readonly CompressedBlockNode[],
+  targetIdx: number,
+  cache: Map<number, Map<string, MaterialOrigin>>,
+): Map<string, MaterialOrigin> => {
+  const cached = cache.get(targetIdx);
+  if (cached) {
+    return cached;
+  }
+  const target = nodes[targetIdx]!;
+  if (target.prevs.length === 0) {
+    cache.set(targetIdx, target.directPlacers);
+    return target.directPlacers;
+  }
+  const origins = new Map<string, MaterialOrigin>();
+  const visited = new Set<number>([targetIdx]);
+  const queue = [targetIdx];
+  while (queue.length > 0) {
+    const idx = queue.pop()!;
+    const node = nodes[idx]!;
+    mergeAncestorOrigins(origins, node.directPlacers);
+    for (const prev of node.prevs) {
+      if (visited.has(prev)) {
+        continue;
+      }
+      visited.add(prev);
+      const prevCached = cache.get(prev);
+      if (prevCached) {
+        mergeAncestorOrigins(origins, prevCached);
+      } else {
+        queue.push(prev);
+      }
+    }
+  }
+  cache.set(targetIdx, origins);
+  return origins;
 };
 
 interface BitsetChunkSlice {
@@ -5485,19 +6237,19 @@ interface BitsetChunkSlice {
   readonly bits: Uint32Array;
 }
 
-const propagateBitsetChunk = (plan: SharedBlockBitsetPlan, slice: BitsetChunkSlice): void => {
-  const rows = plan.activeOrder.length;
+const propagateCompressedBitsetChunk = (plan: CompressedBlockDag, slice: BitsetChunkSlice): void => {
+  const rows = plan.nodes.length;
   const { start, end, words, bits } = slice;
   bits.fill(0, 0, rows * words);
   for (let idx = 0; idx < rows; idx += 1) {
     const rowOffset = idx * words;
-    for (const sourceIdx of plan.activeDirectSourceIds[idx]!) {
+    for (const sourceIdx of plan.directSourceIds[idx]!) {
       if (sourceIdx >= start && sourceIdx < end) {
         const bit = sourceIdx - start;
         bits[rowOffset + (bit >>> 5)]! |= 1 << (bit & 31);
       }
     }
-    for (const prevIdx of plan.activePrevs[idx]!) {
+    for (const prevIdx of plan.nodes[idx]!.prevs) {
       const prevOffset = prevIdx * words;
       for (let w = 0; w < words; w += 1) {
         bits[rowOffset + w]! |= bits[prevOffset + w]!;
@@ -5506,68 +6258,193 @@ const propagateBitsetChunk = (plan: SharedBlockBitsetPlan, slice: BitsetChunkSli
   }
 };
 
-const distributeSharedSccChunk = (
-  shared: {
-    readonly dag: BlockSccDag;
-    readonly plan: SharedBlockBitsetPlan;
-    readonly costlySharedSccs: readonly number[];
-    readonly reachCounts: Int32Array;
-  },
-  chunk: {
-    readonly start: number;
-    readonly words: number;
-    readonly bits: Uint32Array;
-    readonly sourceOps: Float64Array;
-    readonly sourceEntries: Float64Array;
-  },
-): void => {
-  const { dag, plan, costlySharedSccs, reachCounts } = shared;
-  for (let c = 0; c < costlySharedSccs.length; c += 1) {
+interface BitsetRowGroup {
+  readonly rowOffset: number;
+  shareOps: number;
+  shareEntriesLower: number;
+  shareEntriesUpper: number;
+  rawOps: number;
+  rawEntriesLower: number;
+  heaviestNode: number;
+  heaviestWeight: number;
+  readonly uncertainShares: { readonly chunk: DiagYieldChunk; readonly mult: number }[];
+}
+
+const bitsetSliceKey = (bits: Uint32Array, rowOffset: number, words: number): string | undefined => {
+  let anyNonZero = false;
+  let key = '';
+  for (let w = 0; w < words; w += 1) {
+    const word = bits[rowOffset + w]!;
+    if (word !== 0) {
+      anyNonZero = true;
+    }
+    key += `${word.toString(36)},`;
+  }
+  return anyNonZero ? key : undefined;
+};
+
+const groupCostlyBitsetRows = (
+  plan: CompressedBlockDag,
+  reachCounts: Int32Array,
+  bits: Uint32Array,
+  words: number,
+): Map<string, BitsetRowGroup> => {
+  const groups = new Map<string, BitsetRowGroup>();
+  for (let c = 0; c < plan.costlyNodeIndices.length; c += 1) {
     const reachCount = reachCounts[c]!;
     if (reachCount <= 0) {
       continue;
     }
-    const scc = costlySharedSccs[c]!;
-    const shareOps = dag.ops[scc]! / reachCount;
-    const shareEntries = dag.entries[scc]! / reachCount;
-    const rowOffset = plan.activeIndexOf.get(scc)! * chunk.words;
+    const nodeIdx = plan.costlyNodeIndices[c]!;
+    const rowOffset = nodeIdx * words;
+    const key = bitsetSliceKey(bits, rowOffset, words);
+    if (key === undefined) {
+      continue;
+    }
+    const node = plan.nodes[nodeIdx]!;
+    const weight = node.entriesUpper * 2 + node.ops;
+    const invReach = 1 / reachCount;
+    const existing = groups.get(key);
+    if (!existing) {
+      groups.set(key, {
+        rowOffset,
+        shareOps: node.ops * invReach,
+        shareEntriesLower: node.entriesLower * invReach,
+        shareEntriesUpper: node.entriesUpper * invReach,
+        rawOps: node.ops,
+        rawEntriesLower: node.entriesLower,
+        heaviestNode: nodeIdx,
+        heaviestWeight: weight,
+        uncertainShares: node.uncertainChunks.map((chunk) => ({ chunk, mult: invReach })),
+      });
+      continue;
+    }
+    existing.shareOps += node.ops * invReach;
+    existing.shareEntriesLower += node.entriesLower * invReach;
+    existing.shareEntriesUpper += node.entriesUpper * invReach;
+    existing.rawOps += node.ops;
+    existing.rawEntriesLower += node.entriesLower;
+    if (
+      weight > existing.heaviestWeight ||
+      (weight === existing.heaviestWeight &&
+        compareCodeUnits(node.minBlockId, plan.nodes[existing.heaviestNode]!.minBlockId) < 0)
+    ) {
+      existing.heaviestNode = nodeIdx;
+      existing.heaviestWeight = weight;
+    }
+    for (const chunk of node.uncertainChunks) {
+      existing.uncertainShares.push({ chunk, mult: invReach });
+    }
+  }
+  return groups;
+};
+
+interface SharedBlockAccumulators {
+  readonly sourceOps: Float64Array;
+  readonly sourceEntriesLower: Float64Array;
+  readonly sourceEntriesUpper: Float64Array;
+  readonly soloOps: Float64Array;
+  readonly soloEntriesLower: Float64Array;
+  readonly heaviestNode: Int32Array;
+  readonly heaviestWeight: Float64Array;
+  readonly uncertainBySource: Map<number, { readonly chunk: DiagYieldChunk; readonly mult: number }[]>;
+}
+
+const applyBitsetGroupToSource = (
+  plan: CompressedBlockDag,
+  group: BitsetRowGroup,
+  sourceIdx: number,
+  acc: SharedBlockAccumulators,
+): void => {
+  acc.sourceOps[sourceIdx]! += group.shareOps;
+  acc.sourceEntriesLower[sourceIdx]! += group.shareEntriesLower;
+  acc.sourceEntriesUpper[sourceIdx]! += group.shareEntriesUpper;
+  acc.soloOps[sourceIdx]! += group.rawOps;
+  acc.soloEntriesLower[sourceIdx]! += group.rawEntriesLower;
+  const curNode = acc.heaviestNode[sourceIdx]!;
+  if (
+    curNode < 0 ||
+    group.heaviestWeight > acc.heaviestWeight[sourceIdx]! ||
+    (group.heaviestWeight === acc.heaviestWeight[sourceIdx]! &&
+      compareCodeUnits(plan.nodes[group.heaviestNode]!.minBlockId, plan.nodes[curNode]!.minBlockId) < 0)
+  ) {
+    acc.heaviestNode[sourceIdx] = group.heaviestNode;
+    acc.heaviestWeight[sourceIdx] = group.heaviestWeight;
+  }
+  if (group.uncertainShares.length > 0) {
+    const list = acc.uncertainBySource.get(sourceIdx) ?? [];
+    appendAll(list, group.uncertainShares);
+    acc.uncertainBySource.set(sourceIdx, list);
+  }
+};
+
+const distributeSharedSccChunk = (
+  plan: CompressedBlockDag,
+  reachCounts: Int32Array,
+  chunk: { readonly start: number; readonly words: number; readonly bits: Uint32Array },
+  acc: SharedBlockAccumulators,
+): void => {
+  const groups = groupCostlyBitsetRows(plan, reachCounts, chunk.bits, chunk.words);
+  for (const group of groups.values()) {
     for (let w = 0; w < chunk.words; w += 1) {
-      let word = chunk.bits[rowOffset + w]!;
+      let word = chunk.bits[group.rowOffset + w]!;
       while (word !== 0) {
         const lowest = word & -word;
         const sourceIdx = chunk.start + (w << 5) + (31 - Math.clz32(lowest));
-        chunk.sourceOps[sourceIdx]! += shareOps;
-        chunk.sourceEntries[sourceIdx]! += shareEntries;
+        applyBitsetGroupToSource(plan, group, sourceIdx, acc);
         word ^= lowest;
       }
     }
   }
 };
 
-const accumulateMultiChunkSharedBlocks = (
-  shared: {
-    readonly dag: BlockSccDag;
-    readonly plan: SharedBlockBitsetPlan;
-    readonly costlySharedSccs: readonly number[];
-    readonly reachCounts: Int32Array;
-  },
-  buffers: { readonly bits: Uint32Array; readonly sourceOps: Float64Array; readonly sourceEntries: Float64Array },
+const recordSoloBlockUsage = (
+  survey: RawUsageSurvey,
+  sourceKey: string,
+  origin: MaterialOrigin,
+  cost: { readonly ops: number; readonly entriesLower: number; readonly weight: number },
 ): void => {
-  const { plan, costlySharedSccs, reachCounts } = shared;
+  const existing = survey.soloBlockUsage.get(sourceKey);
+  if (!existing) {
+    survey.soloBlockUsage.set(sourceKey, {
+      ops: cost.ops,
+      entriesLower: cost.entriesLower,
+      heaviestWeight: cost.weight,
+      origin,
+    });
+    return;
+  }
+  existing.ops += cost.ops;
+  existing.entriesLower += cost.entriesLower;
+  if (
+    cost.weight > existing.heaviestWeight ||
+    (cost.weight === existing.heaviestWeight && compareOriginsDeterministic(origin, existing.origin) > 0)
+  ) {
+    existing.heaviestWeight = cost.weight;
+    existing.origin = origin;
+  }
+};
+
+const accumulateMultiChunkSharedBlocks = (
+  plan: CompressedBlockDag,
+  reachCounts: Int32Array,
+  bits: Uint32Array,
+  acc: SharedBlockAccumulators,
+): void => {
   const sourceCount = plan.sortedSources.length;
   for (let start = 0; start < sourceCount; start += SHARED_BITSET_CHUNK_SOURCES) {
     const end = Math.min(sourceCount, start + SHARED_BITSET_CHUNK_SOURCES);
     const words = Math.ceil((end - start) / 32);
-    propagateBitsetChunk(plan, { start, end, words, bits: buffers.bits });
-    for (let c = 0; c < costlySharedSccs.length; c += 1) {
-      reachCounts[c]! += popcountBitsetRow(buffers.bits, plan.activeIndexOf.get(costlySharedSccs[c]!)! * words, words);
+    propagateCompressedBitsetChunk(plan, { start, end, words, bits });
+    for (let c = 0; c < plan.costlyNodeIndices.length; c += 1) {
+      reachCounts[c]! += popcountBitsetRow(bits, plan.costlyNodeIndices[c]! * words, words);
     }
   }
   for (let start = 0; start < sourceCount; start += SHARED_BITSET_CHUNK_SOURCES) {
     const end = Math.min(sourceCount, start + SHARED_BITSET_CHUNK_SOURCES);
     const words = Math.ceil((end - start) / 32);
-    propagateBitsetChunk(plan, { start, end, words, bits: buffers.bits });
-    distributeSharedSccChunk(shared, { start, words, ...buffers });
+    propagateCompressedBitsetChunk(plan, { start, end, words, bits });
+    distributeSharedSccChunk(plan, reachCounts, { start, words, bits }, acc);
   }
 };
 
@@ -5577,61 +6454,93 @@ const creditDirectedSharedBlockSccs = (
   dag: BlockSccDag,
   costlySharedSccs: readonly number[],
 ): void => {
-  const sortedCostly = [...costlySharedSccs].sort((a, b) => compareCodeUnits(dag.minBlockId[a]!, dag.minBlockId[b]!));
-  const plan = buildSharedBlockBitsetPlan(dag, sortedCostly);
+  const plan = compressActiveBlockDag(dag, costlySharedSccs);
   const sourceCount = plan.sortedSources.length;
-  if (sourceCount === 0) {
+  if (sourceCount === 0 || plan.costlyNodeIndices.length === 0) {
     return;
   }
   const maxWords = Math.ceil(Math.min(sourceCount, SHARED_BITSET_CHUNK_SOURCES) / 32);
-  const bits = new Uint32Array(plan.activeOrder.length * maxWords);
-  const reachCounts = new Int32Array(sortedCostly.length);
-  const sourceOps = new Float64Array(sourceCount);
-  const sourceEntries = new Float64Array(sourceCount);
-  const shared = { dag, plan, costlySharedSccs: sortedCostly, reachCounts };
+  const bits = new Uint32Array(plan.nodes.length * maxWords);
+  const reachCounts = new Int32Array(plan.costlyNodeIndices.length);
+  const acc: SharedBlockAccumulators = {
+    sourceOps: new Float64Array(sourceCount),
+    sourceEntriesLower: new Float64Array(sourceCount),
+    sourceEntriesUpper: new Float64Array(sourceCount),
+    soloOps: new Float64Array(sourceCount),
+    soloEntriesLower: new Float64Array(sourceCount),
+    heaviestNode: new Int32Array(sourceCount).fill(-1),
+    heaviestWeight: new Float64Array(sourceCount),
+    uncertainBySource: new Map(),
+  };
 
   if (sourceCount <= SHARED_BITSET_CHUNK_SOURCES) {
-    propagateBitsetChunk(plan, { start: 0, end: sourceCount, words: maxWords, bits });
-    for (let c = 0; c < sortedCostly.length; c += 1) {
-      reachCounts[c] = popcountBitsetRow(bits, plan.activeIndexOf.get(sortedCostly[c]!)! * maxWords, maxWords);
+    propagateCompressedBitsetChunk(plan, { start: 0, end: sourceCount, words: maxWords, bits });
+    for (let c = 0; c < plan.costlyNodeIndices.length; c += 1) {
+      reachCounts[c] = popcountBitsetRow(bits, plan.costlyNodeIndices[c]! * maxWords, maxWords);
     }
-    distributeSharedSccChunk(shared, { start: 0, words: maxWords, bits, sourceOps, sourceEntries });
+    distributeSharedSccChunk(plan, reachCounts, { start: 0, words: maxWords, bits }, acc);
   } else {
-    accumulateMultiChunkSharedBlocks(shared, { bits, sourceOps, sourceEntries });
+    accumulateMultiChunkSharedBlocks(plan, reachCounts, bits, acc);
   }
+
+  const ancestorOriginCache = new Map<number, Map<string, MaterialOrigin>>();
   for (let i = 0; i < sourceCount; i += 1) {
-    const ops = sourceOps[i]!;
-    const entries = sourceEntries[i]!;
-    if (ops > 0 || entries > 0) {
-      creditSourceUsage(
-        survey,
-        plan.activeSourceOrigins.get(plan.sortedSources[i]!)!,
-        { ops, entries, work: entries },
-        false,
-      );
+    const ops = acc.sourceOps[i]!;
+    const entriesLower = acc.sourceEntriesLower[i]!;
+    const entriesUpper = acc.sourceEntriesUpper[i]!;
+    if (ops <= 0 && entriesUpper <= 0) {
+      continue;
     }
+    const sourceKey = plan.sortedSources[i]!;
+    const origin = resolveCompressedAncestorOrigins(plan.nodes, acc.heaviestNode[i]!, ancestorOriginCache).get(
+      sourceKey,
+    )!;
+    const usage = creditSourceUsage(
+      survey,
+      origin,
+      { ops, entriesLower, entriesUpper, workLower: entriesLower, workUpper: entriesUpper },
+      false,
+    );
+    for (const { chunk, mult } of acc.uncertainBySource.get(i) ?? []) {
+      registerUncertainChunkConsumer(survey, usage, chunk, mult);
+    }
+    recordSoloBlockUsage(survey, sourceKey, origin, {
+      ops: acc.soloOps[i]!,
+      entriesLower: acc.soloEntriesLower[i]!,
+      weight: acc.heaviestWeight[i]!,
+    });
   }
 };
 
-const computeBlockCostMap = (
-  survey: RawUsageSurvey,
-  graph: DiagBlockGraph,
-): Map<string, { readonly ops: number; readonly entries: number }> => {
-  const costByBlock = new Map<string, { readonly ops: number; readonly entries: number }>();
+const computeBlockCostMap = (survey: RawUsageSurvey, graph: DiagBlockGraph): Map<string, BlockSccCost> => {
+  const costByBlock = new Map<string, BlockSccCost>();
   for (const id of [...graph.nextByBlock.keys()].sort(compareCodeUnits)) {
     const nextCount = graph.nextByBlock.get(id)!.length;
     let ops = nextCount;
-    let entries = nextCount * 2;
+    let entriesLower = nextCount * 2;
+    let entriesUpper = nextCount * 2;
+    const uncertainChunks: DiagYieldChunk[] = [];
     for (const chunk of graph.yieldChunksByBlock.get(id) ?? []) {
-      if (chunk.distinctEntries > 0) {
+      if (chunk.upperEntries > 0) {
         ops += 1;
-        entries += 1 + chunk.distinctEntries;
+        entriesLower += 1 + chunk.lowerEntries;
+        entriesUpper += 1 + chunk.upperEntries;
+        if (!chunk.isExact) {
+          uncertainChunks.push(chunk);
+        }
       }
     }
-    costByBlock.set(id, { ops, entries });
+    costByBlock.set(id, {
+      ops,
+      entriesLower,
+      entriesUpper,
+      ...(uncertainChunks.length > 0 ? { uncertainChunks } : {}),
+    });
     survey.totalOps += ops;
-    survey.totalEntries += entries;
-    survey.totalWork += entries;
+    survey.totalEntriesLower += entriesLower;
+    survey.totalEntriesUpper += entriesUpper;
+    survey.totalWorkLower += entriesLower;
+    survey.totalWorkUpper += entriesUpper;
   }
   return costByBlock;
 };
@@ -5645,27 +6554,117 @@ const creditPlacedBlocks = (
     return;
   }
   const costByBlock = computeBlockCostMap(survey, graph);
-  const dag = buildBlockSccDag(graph, costByBlock, placedBlocks);
-  const placerStates = propagateSccPlacers(dag);
+  const dag = buildBlockSccDag(graph.nextByBlock, costByBlock, placedBlocks);
+  const { states, singleOrigins } = propagateSccPlacers(dag);
   const costlySharedSccs: number[] = [];
   const sccsByBlockId = Array.from({ length: dag.count }, (_, idx) => idx).sort((a, b) =>
     compareCodeUnits(dag.minBlockId[a]!, dag.minBlockId[b]!),
   );
   for (const s of sccsByBlockId) {
     const ops = dag.ops[s]!;
-    const entries = dag.entries[s]!;
-    if (ops <= 0 && entries <= 0) {
+    const entriesLower = dag.entriesLower[s]!;
+    const entriesUpper = dag.entriesUpper[s]!;
+    if (ops <= 0 && entriesUpper <= 0) {
       continue;
     }
-    const state = placerStates[s];
+    const state = states[s];
     if (state === 'shared') {
       costlySharedSccs.push(s);
     } else if (state !== undefined) {
-      creditSourceUsage(survey, dag.directOriginBySource.get(state)!, { ops, entries, work: entries }, false);
+      const origin = singleOrigins[s]!;
+      const usage = creditSourceUsage(
+        survey,
+        origin,
+        { ops, entriesLower, entriesUpper, workLower: entriesLower, workUpper: entriesUpper },
+        false,
+      );
+      for (const chunk of dag.uncertainChunks[s]!) {
+        registerUncertainChunkConsumer(survey, usage, chunk, 1);
+      }
+      recordSoloBlockUsage(survey, state, origin, { ops, entriesLower, weight: entriesUpper * 2 + ops });
     }
   }
   if (costlySharedSccs.length > 0) {
     creditDirectedSharedBlockSccs(survey, dag, costlySharedSccs);
+  }
+};
+
+const stampBlockOpsForScc = (
+  operations: MaterialOperation[],
+  members: readonly string[],
+  opIndicesByBlock: ReadonlyMap<string, readonly number[]>,
+  provenance: OperationProvenance,
+): void => {
+  for (const blockId of members) {
+    for (const opIdx of opIndicesByBlock.get(blockId) ?? []) {
+      const existing = operations[opIdx]!;
+      operations[opIdx] = {
+        balance: existing.balance,
+        ...(existing.groups ? { groups: existing.groups } : {}),
+        ...provenance,
+      };
+    }
+  }
+};
+
+const stampSharedCompressedBlocks = (
+  context: WorldTransformContext,
+  dag: BlockSccDag,
+  opIndicesByBlock: ReadonlyMap<string, readonly number[]>,
+  sharedSccs: readonly number[],
+): void => {
+  const plan = compressActiveBlockDag(dag, sharedSccs);
+  const ancestorCache = new Map<number, Map<string, MaterialOrigin>>();
+  let contributorRefs = 0;
+  for (const nodeIdx of plan.costlyNodeIndices) {
+    const origins = resolveCompressedAncestorOrigins(plan.nodes, nodeIdx, ancestorCache);
+    contributorRefs += origins.size;
+    if (contributorRefs > MAX_RAW_MATERIAL_WORK) {
+      markRawLimit(context, 'work', context.fallbackLimitOrigin ?? { section: 'recipes', id: '', path: '.result' });
+      return;
+    }
+    const provenance = provenanceFromPlacers(origins);
+    for (const scc of plan.nodes[nodeIdx]!.memberSccs) {
+      stampBlockOpsForScc(context.operations, dag.sccs[scc]!, opIndicesByBlock, provenance);
+    }
+  }
+};
+
+/**
+ * Stamps every emitted block operation with deterministic single-placer or shared-placer provenance derived from
+ * directed reachability over the condensed block SCC DAG.
+ */
+const stampEmittedBlockOrigins = (
+  context: WorldTransformContext,
+  tracker: EmittedBlockTracker,
+  placedBlocks: ReadonlyMap<string, ReadonlyMap<string, MaterialOrigin>>,
+): void => {
+  const costByBlock = new Map<string, BlockSccCost>();
+  for (const [id, indices] of tracker.opIndicesByBlock) {
+    costByBlock.set(id, { ops: indices.length, entriesLower: 0, entriesUpper: 0 });
+  }
+  const dag = buildBlockSccDag(tracker.nextByBlock, costByBlock, placedBlocks);
+  const { states, singleOrigins } = propagateSccPlacers(dag);
+  const sharedSccs: number[] = [];
+  for (let s = 0; s < dag.count; s += 1) {
+    if (dag.ops[s]! <= 0) {
+      continue;
+    }
+    const state = states[s];
+    if (state === 'shared') {
+      sharedSccs.push(s);
+    } else if (state !== undefined) {
+      const origin = singleOrigins[s]!;
+      stampBlockOpsForScc(context.operations, dag.sccs[s]!, tracker.opIndicesByBlock, {
+        section: origin.section === 'items' ? 'items' : 'recipes',
+        id: origin.id,
+        path: origin.path,
+        owner: state,
+      });
+    }
+  }
+  if (sharedSccs.length > 0) {
+    stampSharedCompressedBlocks(context, dag, tracker.opIndicesByBlock, sharedSccs);
   }
 };
 
@@ -5681,8 +6680,9 @@ const creditSharedCollapseCharges = (survey: RawUsageSurvey, charges: Iterable<S
     .map((charge) => ({ sortKey: collapseChargeSortKey(charge), charge }))
     .sort((a, b) => compareCodeUnits(a.sortKey, b.sortKey));
   for (const { charge } of ordered) {
-    survey.totalWork += charge.collapseWork;
-    creditSplitUsage(survey, charge.owners, { ops: 0, entries: 0, work: charge.collapseWork });
+    survey.totalWorkLower += charge.collapseWork;
+    survey.totalWorkUpper += charge.collapseWork;
+    creditSplitUsage(survey, charge.owners, exactUsageDelta(0, 0, charge.collapseWork));
   }
 };
 
@@ -5694,8 +6694,8 @@ interface ActiveRawLimits {
 
 const activeRawLimits = (survey: RawUsageSurvey, fallback: RawBudgetKind | undefined): ActiveRawLimits => {
   const ops = survey.totalOps > MAX_RAW_MATERIAL_OPERATIONS;
-  const entries = survey.totalEntries > MAX_RAW_MATERIAL_ENTRIES;
-  const work = survey.totalWork > MAX_RAW_MATERIAL_WORK;
+  const entries = survey.totalEntriesUpper > MAX_RAW_MATERIAL_ENTRIES;
+  const work = survey.totalWorkUpper > MAX_RAW_MATERIAL_WORK;
   if (ops || entries || work) {
     return { ops, entries, work };
   }
@@ -5706,13 +6706,15 @@ const activeRawLimits = (survey: RawUsageSurvey, fallback: RawBudgetKind | undef
   };
 };
 
-const usageScoreForLimit = (
-  usage: SourceTransformUsage,
+const scoreForUsageNumbers = (
+  ops: number,
+  entries: number,
+  work: number,
   active: ActiveRawLimits,
 ): readonly [primary: number, secondary: number] => {
-  const opsRatio = usage.ops / MAX_RAW_MATERIAL_OPERATIONS;
-  const entriesRatio = usage.entries / MAX_RAW_MATERIAL_ENTRIES;
-  const workRatio = usage.work / MAX_RAW_MATERIAL_WORK;
+  const opsRatio = ops / MAX_RAW_MATERIAL_OPERATIONS;
+  const entriesRatio = entries / MAX_RAW_MATERIAL_ENTRIES;
+  const workRatio = work / MAX_RAW_MATERIAL_WORK;
   let primary = 0;
   if (active.ops) {
     primary = Math.max(primary, opsRatio);
@@ -5726,19 +6728,282 @@ const usageScoreForLimit = (
   return [primary, opsRatio + entriesRatio + workRatio];
 };
 
-const isHigherRawUsage = (
-  candidate: SourceTransformUsage,
-  candidateScore: readonly [number, number],
-  best: SourceTransformUsage | undefined,
-  bestScore: readonly [number, number],
+const compareScores = (
+  aScore: readonly [number, number],
+  aOrigin: MaterialOrigin,
+  bScore: readonly [number, number],
+  bOrigin: MaterialOrigin,
+): number => {
+  if (aScore[0] !== bScore[0]) {
+    return aScore[0] - bScore[0];
+  }
+  if (aScore[1] !== bScore[1]) {
+    return aScore[1] - bScore[1];
+  }
+  return compareOriginsDeterministic(aOrigin, bOrigin);
+};
+
+const applyExactChunkResolution = (survey: RawUsageSurvey, chunk: DiagYieldChunk, exact: number): void => {
+  const lowerDelta = exact - chunk.lowerEntries;
+  const upperDelta = exact - chunk.upperEntries;
+  chunk.distinctEntries = exact;
+  chunk.lowerEntries = exact;
+  chunk.upperEntries = exact;
+  chunk.isExact = true;
+  if (lowerDelta === 0 && upperDelta === 0) {
+    return;
+  }
+  let totalMult = 0;
+  for (const { usage, mult } of survey.uncertainChunkConsumers.get(chunk) ?? []) {
+    usage.entriesLower += lowerDelta * mult;
+    usage.entriesUpper += upperDelta * mult;
+    usage.workLower += lowerDelta * mult;
+    usage.workUpper += upperDelta * mult;
+    totalMult += mult;
+  }
+  survey.totalEntriesLower += lowerDelta * totalMult;
+  survey.totalEntriesUpper += upperDelta * totalMult;
+  survey.totalWorkLower += lowerDelta * totalMult;
+  survey.totalWorkUpper += upperDelta * totalMult;
+};
+
+const applyExactTripleResolution = (survey: RawUsageSurvey, triple: DiagEntityTriple, exact: number): void => {
+  const lowerDelta = exact - triple.lowerEntries;
+  const upperDelta = exact - triple.upperEntries;
+  triple.lowerEntries = exact;
+  triple.upperEntries = exact;
+  triple.isExact = true;
+  if (lowerDelta === 0 && upperDelta === 0) {
+    return;
+  }
+  let totalMult = 0;
+  for (const { usage, mult } of survey.uncertainTripleConsumers.get(triple) ?? []) {
+    usage.entriesLower += lowerDelta * mult;
+    usage.entriesUpper += upperDelta * mult;
+    usage.workLower += lowerDelta * mult;
+    usage.workUpper += upperDelta * mult;
+    totalMult += mult;
+  }
+  survey.totalEntriesLower += lowerDelta * totalMult;
+  survey.totalEntriesUpper += upperDelta * totalMult;
+  survey.totalWorkLower += lowerDelta * totalMult;
+  survey.totalWorkUpper += upperDelta * totalMult;
+};
+
+const applyResolvedRef = (survey: RawUsageSurvey, ref: UncertainSourceRef, exact: number): void => {
+  if (ref.kind === 'chunk') {
+    applyExactChunkResolution(survey, ref.chunk!, exact);
+  } else {
+    applyExactTripleResolution(survey, ref.entityTriple!, exact);
+  }
+};
+
+const refComponentLists = (
+  ref: UncertainSourceRef,
+): {
+  readonly compRefs?: readonly FittedCompRef[] | undefined;
+  readonly customMaps?: readonly ReadonlyMap<string, bigint>[] | undefined;
+} =>
+  ref.kind === 'chunk'
+    ? {
+        compRefs: ref.chunk!.components?.map((entry) => entry.ref),
+        customMaps: ref.chunk!.customMaps?.map((entry) => entry.map),
+      }
+    : { compRefs: ref.entityTriple!.components, customMaps: ref.entityTriple!.customMaps };
+
+const refineCompSigTarget = (
+  survey: RawUsageSurvey,
+  spec: {
+    readonly baseKeys: ReadonlySet<string>;
+    readonly compSigKey: string;
+    readonly refs: readonly FittedCompRef[];
+  },
+  compUnionCache: Map<string, Set<string>>,
+  budget: { remaining: number },
+): number | undefined => {
+  let compUnion = compUnionCache.get(spec.compSigKey);
+  let cost = spec.baseKeys.size;
+  if (!compUnion) {
+    for (const compRef of spec.refs) {
+      cost += compRef.size;
+    }
+  }
+  if (cost > budget.remaining) {
+    return undefined;
+  }
+  budget.remaining -= cost;
+  if (!compUnion) {
+    compUnion = buildComponentUnionSet(survey.fittedIndex, spec.refs);
+    compUnionCache.set(spec.compSigKey, compUnion);
+  }
+  return spec.baseKeys.size + compUnion.size - countSetOverlap(spec.baseKeys, compUnion);
+};
+
+const refineSingleUncertainRef = (
+  survey: RawUsageSurvey,
+  ref: UncertainSourceRef,
+  compUnionCache: Map<string, Set<string>>,
+  budget: { remaining: number },
 ): boolean => {
-  if (!best || candidateScore[0] !== bestScore[0]) {
-    return !best || candidateScore[0] > bestScore[0];
+  const target = ref.kind === 'chunk' ? ref.chunk : ref.entityTriple;
+  if (!target || target.isExact) {
+    return true;
   }
-  if (candidateScore[1] !== bestScore[1]) {
-    return candidateScore[1] > bestScore[1];
+  const baseKeys = target.baseKeys!;
+  const { compRefs, customMaps } = refComponentLists(ref);
+  if (target.compSigKey !== undefined && compRefs) {
+    const exact = refineCompSigTarget(
+      survey,
+      { baseKeys, compSigKey: target.compSigKey, refs: compRefs },
+      compUnionCache,
+      budget,
+    );
+    if (exact === undefined) {
+      return false;
+    }
+    applyResolvedRef(survey, ref, exact);
+    return true;
   }
-  return compareOriginsDeterministic(candidate.origin, best.origin) > 0;
+  if (target.refineWork > budget.remaining) {
+    return false;
+  }
+  budget.remaining -= target.refineWork;
+  applyResolvedRef(survey, ref, computeCustomUnionSize(survey.fittedIndex, baseKeys, compRefs, customMaps));
+  return true;
+};
+
+const pickHighestUpperSource = (survey: RawUsageSurvey, active: ActiveRawLimits): SourceTransformUsage | undefined => {
+  let best: SourceTransformUsage | undefined;
+  let bestScore: readonly [number, number] = [-1, -1];
+  for (const usage of survey.bySource.values()) {
+    const score = scoreForUsageNumbers(usage.ops, usage.entriesUpper, usage.workUpper, active);
+    if (!best || compareScores(score, usage.origin, bestScore, best.origin) > 0) {
+      best = usage;
+      bestScore = score;
+    }
+  }
+  return best;
+};
+
+const topBeatsAllUpperBounds = (
+  survey: RawUsageSurvey,
+  top: SourceTransformUsage,
+  active: ActiveRawLimits,
+): boolean => {
+  const topLower = scoreForUsageNumbers(top.ops, top.entriesLower, top.workLower, active);
+  for (const other of survey.bySource.values()) {
+    if (other === top) {
+      continue;
+    }
+    const otherUpper = scoreForUsageNumbers(other.ops, other.entriesUpper, other.workUpper, active);
+    if (compareScores(topLower, top.origin, otherUpper, other.origin) <= 0) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const refineCandidateRefs = (
+  survey: RawUsageSurvey,
+  top: SourceTransformUsage,
+  compUnionCache: Map<string, Set<string>>,
+  budget: { remaining: number },
+): 'refined' | 'none' | 'exhausted' => {
+  let refinedAny = false;
+  for (const ref of top.uncertainRefs) {
+    const target = ref.kind === 'chunk' ? ref.chunk : ref.entityTriple;
+    if (!target || target.isExact) {
+      continue;
+    }
+    if (!refineSingleUncertainRef(survey, ref, compUnionCache, budget)) {
+      return 'exhausted';
+    }
+    refinedAny = true;
+  }
+  return refinedAny ? 'refined' : 'none';
+};
+
+/**
+ * Deterministically refines uncertain top-ranked candidates before blaming so an inflated fitted-union upper bound
+ * never discards a valid source whose exact retained-entry cost is smaller.
+ */
+const selectRawLimitWinner = (
+  survey: RawUsageSurvey,
+  fallbackKind: RawBudgetKind | undefined,
+): { readonly best: SourceTransformUsage | undefined; readonly active: ActiveRawLimits } => {
+  const compUnionCache = new Map<string, Set<string>>();
+  const budget = { remaining: MAX_RAW_MATERIAL_WORK * 2 };
+  for (;;) {
+    const active = activeRawLimits(survey, fallbackKind);
+    const top = pickHighestUpperSource(survey, active);
+    if (!top) {
+      return { best: undefined, active };
+    }
+    const isExact = top.entriesLower === top.entriesUpper && top.workLower === top.workUpper;
+    if (isExact || topBeatsAllUpperBounds(survey, top, active)) {
+      return { best: top, active };
+    }
+    if (refineCandidateRefs(survey, top, compUnionCache, budget) !== 'refined') {
+      return { best: top, active: activeRawLimits(survey, fallbackKind) };
+    }
+  }
+};
+
+const collectBlockGraphDefSources = (registry: Registry): Set<string> => {
+  const sources = new Set<string>();
+  const addOwner = (section: ContentSection, id: string): void => {
+    const owner = registry.contentOrigins.get(`${section}:${id}`)?.source;
+    if (owner !== undefined) {
+      sources.add(owner);
+    }
+  };
+  for (const block of registry.blocks) {
+    if (block.id !== AIR.id) {
+      addOwner('blocks', block.id);
+    }
+  }
+  for (const materialId of registry.blockMaterials.keys()) {
+    addOwner('blockMaterials', materialId);
+  }
+  for (const modelId of registry.models.keys()) {
+    addOwner('models', modelId);
+  }
+  for (const itemId of registry.items.keys()) {
+    addOwner('items', itemId);
+  }
+  return sources;
+};
+
+const soloBlockOffenderOrigins = (
+  survey: RawUsageSurvey,
+  best: SourceTransformUsage,
+  active: ActiveRawLimits,
+): MaterialOrigin[] | undefined => {
+  const offenders: { readonly sourceKey: string; readonly origin: MaterialOrigin }[] = [];
+  let bestIncluded = false;
+  for (const [sourceKey, solo] of survey.soloBlockUsage) {
+    const exceedsSolo =
+      (active.ops && solo.ops > MAX_RAW_MATERIAL_OPERATIONS) ||
+      (active.entries && solo.entriesLower > MAX_RAW_MATERIAL_ENTRIES) ||
+      (active.work && solo.entriesLower > MAX_RAW_MATERIAL_WORK);
+    if (!exceedsSolo) {
+      continue;
+    }
+    offenders.push({ sourceKey, origin: solo.origin });
+    if (sourceKey === best.sourceKey) {
+      bestIncluded = true;
+    }
+  }
+  if (offenders.length <= 1 || !bestIncluded) {
+    return undefined;
+  }
+  const defSources = collectBlockGraphDefSources(survey.registry);
+  for (const { sourceKey } of offenders) {
+    if (defSources.has(sourceKey)) {
+      return undefined;
+    }
+  }
+  return offenders.sort((a, b) => compareCodeUnits(a.sourceKey, b.sourceKey)).map(({ origin }) => origin);
 };
 
 interface RawLimitBlameContext {
@@ -5752,7 +7017,7 @@ interface RawLimitBlameContext {
  * Computes source-order-independent raw-budget blame from a fresh diagnostic state (never reusing admission's partial
  * collapse or fitted caches) while keeping memory and fitted-union expansion bounded.
  */
-const blameRawMaterialLimit = (registry: Registry, context: RawLimitBlameContext): MaterialOrigin | undefined => {
+const blameRawMaterialLimit = (registry: Registry, context: RawLimitBlameContext): MaterialOrigin[] => {
   const fittedIndex = createFittedItemIndex(registry);
   const roots = collectPlacedWorldRoots(registry);
   const survey: RawUsageSurvey = {
@@ -5773,9 +7038,14 @@ const blameRawMaterialLimit = (registry: Registry, context: RawLimitBlameContext
     boardingRoutes: [],
     entityRoutes: [],
     bySource: new Map(),
+    soloBlockUsage: new Map(),
+    uncertainChunkConsumers: new Map(),
+    uncertainTripleConsumers: new Map(),
     totalOps: 0,
-    totalEntries: 0,
-    totalWork: 0,
+    totalEntriesLower: 0,
+    totalEntriesUpper: 0,
+    totalWorkLower: 0,
+    totalWorkUpper: 0,
   };
   discoverItemRoutes(survey);
   discoverBoardingRoutes(survey, roots.boardings);
@@ -5791,17 +7061,67 @@ const blameRawMaterialLimit = (registry: Registry, context: RawLimitBlameContext
   creditSharedCollapseCharges(survey, survey.singleOwners.values());
   creditSharedCollapseCharges(survey, survey.arrayOwners.values());
   creditSharedCollapseCharges(survey, survey.disassemblyOwners.values());
-  const active = activeRawLimits(survey, context.limitKind);
-  let best: SourceTransformUsage | undefined;
-  let bestScore: readonly [number, number] = [-1, -1];
-  for (const usage of survey.bySource.values()) {
-    const score = usageScoreForLimit(usage, active);
-    if (isHigherRawUsage(usage, score, best, bestScore)) {
-      best = usage;
-      bestScore = score;
+  const { best, active } = selectRawLimitWinner(survey, context.limitKind);
+  if (best) {
+    const batch = soloBlockOffenderOrigins(survey, best, active);
+    if (batch) {
+      return batch;
     }
+    return [best.origin];
   }
-  return best?.origin ?? context.fallbackLimitOrigin;
+  return context.fallbackLimitOrigin ? [context.fallbackLimitOrigin] : [];
+};
+
+const emitWorldMaterialTransformations = (
+  registry: Registry,
+  roots: PlacedWorldRoots,
+  worldContext: WorldTransformContext,
+): void => {
+  for (const boardingId of [...roots.boardings.keys()].sort(compareCodeUnits)) {
+    if (worldContext.limitKind) {
+      return;
+    }
+    appendBoardingMaterialTransformations(
+      registry,
+      boardingId,
+      worldContext,
+      provenanceFromPlacers(roots.boardings.get(boardingId)!),
+    );
+  }
+  for (const entityId of [...roots.entities.keys()].sort(compareCodeUnits)) {
+    if (worldContext.limitKind) {
+      return;
+    }
+    const key = `@entity:${entityId}`;
+    if (worldContext.seenWorld.has(key)) {
+      continue;
+    }
+    worldContext.seenWorld.add(key);
+    appendEntityMaterialTransformations(
+      registry,
+      entityId,
+      worldContext,
+      provenanceFromPlacers(roots.entities.get(entityId)!),
+    );
+  }
+  const sortedBlockSeeds = [...roots.blocks.keys()].sort(compareCodeUnits);
+  if (sortedBlockSeeds.length === 0 || worldContext.limitKind) {
+    return;
+  }
+  const blockTracker: EmittedBlockTracker = {
+    nextByBlock: new Map(),
+    opIndicesByBlock: new Map(),
+    placeholderOrigin: provenanceFromPlacers(roots.blocks.get(sortedBlockSeeds[0]!)!),
+  };
+  for (const blockId of sortedBlockSeeds) {
+    if (worldContext.limitKind) {
+      return;
+    }
+    appendBlockMaterialTransformations(registry, blockId, worldContext, blockTracker);
+  }
+  if (!worldContext.limitKind && blockTracker.opIndicesByBlock.size > 0) {
+    stampEmittedBlockOrigins(worldContext, blockTracker, roots.blocks);
+  }
 };
 
 const materialTransformations = (
@@ -5810,7 +7130,7 @@ const materialTransformations = (
 ): {
   transformations: MaterialOperation[];
   bookkeepingStocks: Set<string>;
-  limitOrigin?: MaterialOrigin;
+  limitOrigins?: MaterialOrigin[];
 } => {
   const worldContext: WorldTransformContext = {
     fittedIndex,
@@ -5829,25 +7149,29 @@ const materialTransformations = (
     entriesUsed: 0,
     workUsed: 0,
   };
-  for (const item of registry.items.values()) {
-    if (!appendItemMaterialTransformations(registry, item, worldContext)) {
+  for (const itemId of [...registry.items.keys()].sort(compareCodeUnits)) {
+    if (!appendItemMaterialTransformations(registry, registry.items.get(itemId)!, worldContext)) {
       break;
     }
   }
-  for (const recipe of registry.recipes.values()) {
+  const roots: PlacedWorldRoots = { blocks: new Map(), entities: new Map(), boardings: new Map() };
+  for (const recipeId of [...registry.recipes.keys()].sort(compareCodeUnits)) {
     if (worldContext.limitKind) {
       break;
     }
-    appendRecipeMaterialTransformations(registry, recipe, worldContext);
+    appendRecipeMaterialTransformations(registry, registry.recipes.get(recipeId)!, worldContext, roots);
   }
-  let limitOrigin: MaterialOrigin | undefined;
+  if (!worldContext.limitKind) {
+    emitWorldMaterialTransformations(registry, roots, worldContext);
+  }
+  let limitOrigins: MaterialOrigin[] | undefined;
   if (worldContext.limitKind) {
     worldContext.operations.length = 0;
     worldContext.collapseCache.byArray.clear();
     worldContext.collapseCache.byDisassembly.clear();
     worldContext.collapseCache.bySingle.clear();
     worldContext.collapseCache.housingSummary.clear();
-    limitOrigin = blameRawMaterialLimit(registry, {
+    limitOrigins = blameRawMaterialLimit(registry, {
       toolLevels: worldContext.toolLevels,
       rubbleIds: worldContext.rubbleIds,
       limitKind: worldContext.limitKind,
@@ -5857,19 +7181,21 @@ const materialTransformations = (
   return {
     transformations: worldContext.operations,
     bookkeepingStocks: worldContext.bookkeepingStocks,
-    ...(limitOrigin ? { limitOrigin } : {}),
+    ...(limitOrigins && limitOrigins.length > 0 ? { limitOrigins } : {}),
   };
 };
 
 const checkMaterialCycles = (registry: Registry, report: Report, fittedIndex: FittedItemIndex): void => {
-  const { transformations, bookkeepingStocks, limitOrigin } = materialTransformations(registry, fittedIndex);
-  if (limitOrigin) {
-    report(
-      limitOrigin.section,
-      limitOrigin.id,
-      limitOrigin.path,
-      'material-cycle analysis exceeded its work limit; item stock could not be validated',
-    );
+  const { transformations, bookkeepingStocks, limitOrigins } = materialTransformations(registry, fittedIndex);
+  if (limitOrigins && limitOrigins.length > 0) {
+    for (const limitOrigin of limitOrigins) {
+      report(
+        limitOrigin.section,
+        limitOrigin.id,
+        limitOrigin.path,
+        'material-cycle analysis exceeded its work limit; item stock could not be validated',
+      );
+    }
     return;
   }
   const result = materialCycle(transformations, {}, undefined, bookkeepingStocks);

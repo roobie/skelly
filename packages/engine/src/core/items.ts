@@ -612,41 +612,61 @@ interface ModelDefaultCache {
 export interface FittedItemIndex {
   readonly registry: Registry;
   readonly attachmentItems: ReadonlyMap<string, string>;
+  readonly comesWithRefCount: ReadonlyMap<string, number>;
   readonly modelDefaults: Map<ModelDef, ModelDefaultCache>;
   readonly modelFitted: Map<ModelDef, ReadonlyMap<string, bigint>>;
-  readonly itemFitted: Map<ItemDef, ReadonlyMap<string, bigint>>;
   readonly modelDistinctCount: Map<ModelDef, number>;
-  readonly itemDistinctCount: Map<ItemDef, number>;
+  readonly modelInvalid: Set<ModelDef>;
+  readonly comesWithFitted: Map<string, ReadonlyMap<string, bigint>>;
+  readonly comesWithDistinctCount: Map<string, number>;
+  readonly comesWithInvalid: Set<string>;
+  readonly pairDistinctCount: Map<ModelDef, Map<string, number>>;
   cachedEntries: number;
 }
 
 const EMPTY_FITTED_ENTRIES: readonly FittedEntry[] = [];
+const EMPTY_STRINGS: readonly string[] = [];
+const EMPTY_MODELS: readonly ModelDef[] = [];
 const EMPTY_BIGINT_MAP: ReadonlyMap<string, bigint> = new Map();
 const MAX_FITTED_CACHE_ENTRIES = 65_536;
 
-const buildAttachmentItemsMap = (registry: Registry): Map<string, string> => {
-  const byId = new Map<string, string>();
+const buildFittedIndexMaps = (
+  registry: Registry,
+): { readonly attachmentItems: Map<string, string>; readonly comesWithRefCount: Map<string, number> } => {
+  const attachmentItems = new Map<string, string>();
+  const comesWithRefCount = new Map<string, number>();
   for (const candidate of registry.items.values()) {
     const attachmentId =
       candidate.model === undefined ? undefined : registry.models.get(candidate.model)?.gun?.attachment?.id;
-    if (attachmentId !== undefined && !byId.has(attachmentId)) {
-      byId.set(attachmentId, candidate.id);
+    if (attachmentId !== undefined && !attachmentItems.has(attachmentId)) {
+      attachmentItems.set(attachmentId, candidate.id);
+    }
+    const comesWith = candidate.consumableSlot?.comesWith;
+    if (comesWith !== undefined) {
+      comesWithRefCount.set(comesWith, (comesWithRefCount.get(comesWith) ?? 0) + 1);
     }
   }
-  return byId;
+  return { attachmentItems, comesWithRefCount };
 };
 
 /** Builds a scoped default-fitted index for one immutable pass over `registry`. */
-export const createFittedItemIndex = (registry: Registry): FittedItemIndex => ({
-  registry,
-  attachmentItems: buildAttachmentItemsMap(registry),
-  modelDefaults: new Map(),
-  modelFitted: new Map(),
-  itemFitted: new Map(),
-  modelDistinctCount: new Map(),
-  itemDistinctCount: new Map(),
-  cachedEntries: 0,
-});
+export const createFittedItemIndex = (registry: Registry): FittedItemIndex => {
+  const { attachmentItems, comesWithRefCount } = buildFittedIndexMaps(registry);
+  return {
+    registry,
+    attachmentItems,
+    comesWithRefCount,
+    modelDefaults: new Map(),
+    modelFitted: new Map(),
+    modelDistinctCount: new Map(),
+    modelInvalid: new Set(),
+    comesWithFitted: new Map(),
+    comesWithDistinctCount: new Map(),
+    comesWithInvalid: new Set(),
+    pairDistinctCount: new Map(),
+    cachedEntries: 0,
+  };
+};
 
 const resolveNeededAttachmentItems = (
   registry: Registry,
@@ -767,7 +787,12 @@ interface FittedDag {
   readonly hadCycle: boolean;
 }
 
-const collectFittedDag = (registry: Registry, rootId: string, index?: FittedItemIndex): FittedDag => {
+const collectFittedDagFromEntries = (
+  registry: Registry,
+  rootId: string,
+  rootEntries: readonly FittedEntry[],
+  index?: FittedItemIndex,
+): FittedDag => {
   let localIndex = index;
   const entriesFor = (def: ItemDef): readonly FittedEntry[] => {
     if (localIndex) {
@@ -787,9 +812,8 @@ const collectFittedDag = (registry: Registry, rootId: string, index?: FittedItem
   const acyclicEdges = new Map<string, string[]>();
   const postorder: string[] = [];
   let hadCycle = false;
-  const rootDef = registry.items.get(rootId)!;
   const stack: { id: string; children: readonly FittedEntry[]; index: number }[] = [
-    { id: rootId, children: entriesFor(rootDef), index: 0 },
+    { id: rootId, children: rootEntries, index: 0 },
   ];
   while (stack.length > 0) {
     const frame = stack.at(-1)!;
@@ -822,13 +846,14 @@ const collectFittedDag = (registry: Registry, rootId: string, index?: FittedItem
   return { postorder, acyclicEdges, hadCycle };
 };
 
-const computePerInstanceFitted = (
+const computePerInstanceFittedFromEntries = (
   registry: Registry,
-  itemId: string,
+  rootId: string,
+  rootEntries: readonly FittedEntry[],
   index?: FittedItemIndex,
 ): { readonly counts: Map<string, bigint>; readonly hadCycle: boolean; readonly withinNodeCap: boolean } => {
-  const { postorder, acyclicEdges, hadCycle } = collectFittedDag(registry, itemId, index);
-  const multiplicity = new Map<string, bigint>([[itemId, 1n]]);
+  const { postorder, acyclicEdges, hadCycle } = collectFittedDagFromEntries(registry, rootId, rootEntries, index);
+  const multiplicity = new Map<string, bigint>([[rootId, 1n]]);
   const counts = new Map<string, bigint>();
   let totalNodes = 1n;
   const nodeCap = BigInt(MAX_DEFAULT_FITTED_NODES);
@@ -850,85 +875,430 @@ const computePerInstanceFitted = (
   return { counts, hadCycle, withinNodeCap: totalNodes <= nodeCap };
 };
 
-const maybeCacheFitted = <K>(
+const computePerInstanceFitted = (
+  registry: Registry,
+  itemId: string,
+  index?: FittedItemIndex,
+): { readonly counts: Map<string, bigint>; readonly hadCycle: boolean; readonly withinNodeCap: boolean } => {
+  const def = registry.items.get(itemId)!;
+  const rootEntries = index ? indexedDefaultFittedEntries(index, def) : defaultFittedEntries(registry, def);
+  return computePerInstanceFittedFromEntries(registry, itemId, rootEntries, index);
+};
+
+const MODEL_SENTINEL_ROOT = '\0model';
+const COMES_WITH_SENTINEL_ROOT = '\0cw';
+
+interface ComponentFittedResult {
+  readonly counts: ReadonlyMap<string, bigint>;
+  readonly valid: boolean;
+}
+
+const cacheComponentFitted = <K>(
   index: FittedItemIndex,
   target: {
     readonly cache: Map<K, ReadonlyMap<string, bigint>>;
     readonly distinctCache: Map<K, number>;
+    readonly invalid: Set<K>;
     readonly key: K;
   },
   computed: { readonly counts: Map<string, bigint>; readonly hadCycle: boolean; readonly withinNodeCap: boolean },
-): ReadonlyMap<string, bigint> => {
+): ComponentFittedResult => {
   if (!computed.hadCycle && computed.withinNodeCap) {
     target.distinctCache.set(target.key, computed.counts.size);
     if (index.cachedEntries + computed.counts.size <= MAX_FITTED_CACHE_ENTRIES) {
       target.cache.set(target.key, computed.counts);
       index.cachedEntries += computed.counts.size;
     }
+    return { counts: computed.counts, valid: true };
   }
-  return computed.counts;
+  target.invalid.add(target.key);
+  return { counts: computed.counts, valid: false };
 };
 
-const indexedPerInstanceFitted = (index: FittedItemIndex, itemId: string): ReadonlyMap<string, bigint> => {
-  const def = index.registry.items.get(itemId);
-  if (!def) {
-    return EMPTY_BIGINT_MAP;
+const indexedModelOnlyFitted = (
+  index: FittedItemIndex,
+  model: ModelDef,
+  modelCache: ModelDefaultCache,
+): ComponentFittedResult => {
+  if (modelCache.entries.length === 0) {
+    return { counts: EMPTY_BIGINT_MAP, valid: true };
   }
-  const model = def.model === undefined ? undefined : index.registry.models.get(def.model);
-  const modelCache = model ? modelDefaultCacheFor(index, model) : undefined;
-  const usesModelOnly = !def.consumableSlot?.comesWith || modelCache?.hasConsumableSlot === true;
-  if (usesModelOnly) {
-    if (!(model && modelCache) || modelCache.entries.length === 0) {
-      return EMPTY_BIGINT_MAP;
-    }
-    const cached = index.modelFitted.get(model);
-    return (
-      cached ??
-      maybeCacheFitted(
-        index,
-        { cache: index.modelFitted, distinctCache: index.modelDistinctCount, key: model },
-        computePerInstanceFitted(index.registry, itemId, index),
-      )
-    );
+  const cached = index.modelFitted.get(model);
+  if (cached) {
+    return { counts: cached, valid: true };
   }
-  const cached = index.itemFitted.get(def);
-  return (
-    cached ??
-    maybeCacheFitted(
-      index,
-      { cache: index.itemFitted, distinctCache: index.itemDistinctCount, key: def },
-      computePerInstanceFitted(index.registry, itemId, index),
-    )
+  if (index.modelInvalid.has(model)) {
+    return { counts: EMPTY_BIGINT_MAP, valid: false };
+  }
+  return cacheComponentFitted(
+    index,
+    { cache: index.modelFitted, distinctCache: index.modelDistinctCount, invalid: index.modelInvalid, key: model },
+    computePerInstanceFittedFromEntries(index.registry, MODEL_SENTINEL_ROOT, modelCache.entries, index),
   );
 };
 
-/** Count of unique descendant item ids created per instance of `itemId`, reusing a scoped `FittedItemIndex`. */
-export const indexedFittedDistinctCount = (index: FittedItemIndex, itemId: string): number => {
-  const def = index.registry.items.get(itemId);
-  if (!def) {
-    return 0;
+const indexedComesWithOnlyFitted = (index: FittedItemIndex, comesWith: string): ComponentFittedResult => {
+  const cached = index.comesWithFitted.get(comesWith);
+  if (cached) {
+    return { counts: cached, valid: true };
   }
-  const model = def.model === undefined ? undefined : index.registry.models.get(def.model);
-  const modelCache = model ? modelDefaultCacheFor(index, model) : undefined;
-  const usesModelOnly = !def.consumableSlot?.comesWith || modelCache?.hasConsumableSlot === true;
-  if (usesModelOnly) {
-    if (!(model && modelCache) || modelCache.entries.length === 0) {
-      return 0;
-    }
-    const cachedCount = index.modelDistinctCount.get(model);
-    return cachedCount ?? indexedPerInstanceFitted(index, itemId).size;
+  if (index.comesWithInvalid.has(comesWith)) {
+    return { counts: EMPTY_BIGINT_MAP, valid: false };
   }
-  const cachedCount = index.itemDistinctCount.get(def);
-  return cachedCount ?? indexedPerInstanceFitted(index, itemId).size;
+  return cacheComponentFitted(
+    index,
+    {
+      cache: index.comesWithFitted,
+      distinctCache: index.comesWithDistinctCount,
+      invalid: index.comesWithInvalid,
+      key: comesWith,
+    },
+    computePerInstanceFittedFromEntries(
+      index.registry,
+      COMES_WITH_SENTINEL_ROOT,
+      [{ slot: CONSUMABLE_SLOT, item: comesWith }],
+      index,
+    ),
+  );
 };
 
+const recordPairDistinctCount = (index: FittedItemIndex, model: ModelDef, comesWith: string, count: number): void => {
+  let byComesWith = index.pairDistinctCount.get(model);
+  if (!byComesWith) {
+    byComesWith = new Map();
+    index.pairDistinctCount.set(model, byComesWith);
+  }
+  byComesWith.set(comesWith, count);
+};
+
+/**
+ * Decomposed default-fitted signature for an item: shares model and shared `comesWith` descendant maps across all
+ * variants without copying model maps per item.
+ */
+export interface ItemFittedSignature {
+  readonly extraItems: readonly string[];
+  readonly models: readonly ModelDef[];
+  readonly sharedComesWith?: string | undefined;
+  readonly distinctCount: number;
+  readonly customCounts?: ReadonlyMap<string, bigint> | undefined;
+}
+
+const EMPTY_FITTED_SIGNATURE: ItemFittedSignature = {
+  extraItems: EMPTY_STRINGS,
+  models: EMPTY_MODELS,
+  distinctCount: 0,
+};
+
+const customFittedSignature = (index: FittedItemIndex, itemId: string): ItemFittedSignature => {
+  const { counts } = computePerInstanceFitted(index.registry, itemId, index);
+  return {
+    extraItems: EMPTY_STRINGS,
+    models: EMPTY_MODELS,
+    distinctCount: counts.size,
+    customCounts: counts,
+  };
+};
+
+const itemDirectFittedSlots = (
+  index: FittedItemIndex,
+  def: ItemDef,
+): {
+  readonly model?: ModelDef | undefined;
+  readonly modelCache?: ModelDefaultCache | undefined;
+  readonly comesWith?: string | undefined;
+} => {
+  const model = def.model === undefined ? undefined : index.registry.models.get(def.model);
+  const modelCache = model ? modelDefaultCacheFor(index, model) : undefined;
+  const hasModel = Boolean(model && modelCache && modelCache.entries.length > 0);
+  const comesWith =
+    !def.consumableSlot?.comesWith || modelCache?.hasConsumableSlot ? undefined : def.consumableSlot.comesWith;
+  return {
+    model: hasModel ? model : undefined,
+    modelCache: hasModel ? modelCache : undefined,
+    comesWith,
+  };
+};
+
+const isLeafFittedItem = (index: FittedItemIndex, itemId: string): boolean => {
+  const def = index.registry.items.get(itemId);
+  if (!def) {
+    return true;
+  }
+  const slots = itemDirectFittedSlots(index, def);
+  return slots.model === undefined && slots.comesWith === undefined;
+};
+
+const countExtraNotInMap = (extraItems: readonly string[], map: ReadonlyMap<string, bigint>): number => {
+  let added = 0;
+  for (const extra of extraItems) {
+    if (!map.has(extra)) {
+      added += 1;
+    }
+  }
+  return added;
+};
+
+const unionCountWithLargestMap = (
+  extraItems: readonly string[],
+  uniqueMaps: readonly ReadonlyMap<string, bigint>[],
+): number => {
+  let largest = uniqueMaps[0]!;
+  for (let i = 1; i < uniqueMaps.length; i += 1) {
+    if (uniqueMaps[i]!.size > largest.size) {
+      largest = uniqueMaps[i]!;
+    }
+  }
+  const added = new Set<string>();
+  for (const extra of extraItems) {
+    if (!largest.has(extra)) {
+      added.add(extra);
+    }
+  }
+  for (const map of uniqueMaps) {
+    if (map === largest) {
+      continue;
+    }
+    for (const key of map.keys()) {
+      if (!largest.has(key)) {
+        added.add(key);
+      }
+    }
+  }
+  return largest.size + added.size;
+};
+
+const resolveDistinctCountForComponents = (
+  index: FittedItemIndex,
+  itemId: string,
+  parts: {
+    readonly extraItems: readonly string[];
+    readonly models: readonly ModelDef[];
+    readonly sharedComesWith?: string | undefined;
+  },
+): number | undefined => {
+  const uniqueMaps: ReadonlyMap<string, bigint>[] = [];
+  const seenModels = new Set<ModelDef>();
+  for (const model of parts.models) {
+    if (seenModels.has(model)) {
+      continue;
+    }
+    seenModels.add(model);
+    const res = indexedModelOnlyFitted(index, model, modelDefaultCacheFor(index, model));
+    if (!res.valid || res.counts.has(itemId)) {
+      return undefined;
+    }
+    uniqueMaps.push(res.counts);
+  }
+  if (parts.sharedComesWith !== undefined) {
+    const res = indexedComesWithOnlyFitted(index, parts.sharedComesWith);
+    if (!res.valid || res.counts.has(itemId)) {
+      return undefined;
+    }
+    uniqueMaps.push(res.counts);
+  }
+  if (uniqueMaps.length === 0) {
+    return parts.extraItems.length;
+  }
+  if (uniqueMaps.length === 1) {
+    return uniqueMaps[0]!.size + countExtraNotInMap(parts.extraItems, uniqueMaps[0]!);
+  }
+  return unionCountWithLargestMap(parts.extraItems, uniqueMaps);
+};
+
+interface DecomposedComesWithChain {
+  readonly extraItems: readonly string[];
+  readonly models: readonly ModelDef[];
+  readonly sharedComesWith?: string | undefined;
+}
+
+const isSharedComesWithHub = (index: FittedItemIndex, id: string): boolean =>
+  (index.comesWithRefCount.get(id) ?? 0) >= 2 || index.comesWithFitted.has(id);
+
+const decomposeComesWithChain = (
+  index: FittedItemIndex,
+  itemId: string,
+  startComesWith: string,
+  initialModels: readonly ModelDef[],
+): DecomposedComesWithChain | undefined => {
+  const extraItems: string[] = [];
+  const models: ModelDef[] = [...initialModels];
+  const seen = new Set<string>([itemId]);
+  let cur: string | undefined = startComesWith;
+  while (cur !== undefined) {
+    if (seen.has(cur) || extraItems.length >= MAX_DEFAULT_FITTED_NODES) {
+      return undefined;
+    }
+    if (isSharedComesWithHub(index, cur)) {
+      return { extraItems, models, sharedComesWith: cur };
+    }
+    seen.add(cur);
+    extraItems.push(cur);
+    const curDef = index.registry.items.get(cur);
+    if (!curDef) {
+      break;
+    }
+    const slots = itemDirectFittedSlots(index, curDef);
+    if (slots.model) {
+      models.push(slots.model);
+    }
+    cur = slots.comesWith;
+  }
+  if (extraItems.length > 8) {
+    const cached = indexedComesWithOnlyFitted(index, startComesWith);
+    if (cached.valid && !cached.counts.has(itemId)) {
+      return { extraItems: EMPTY_STRINGS, models: initialModels, sharedComesWith: startComesWith };
+    }
+  }
+  return { extraItems, models };
+};
+
+const signatureForModelOnly = (
+  index: FittedItemIndex,
+  itemId: string,
+  model: ModelDef,
+  modelCache: ModelDefaultCache,
+): ItemFittedSignature => {
+  const cachedCount = index.modelDistinctCount.get(model);
+  const cachedMap = index.modelFitted.get(model);
+  if (cachedCount !== undefined && cachedMap && !cachedMap.has(itemId)) {
+    return { extraItems: EMPTY_STRINGS, models: [model], distinctCount: cachedCount };
+  }
+  const res = indexedModelOnlyFitted(index, model, modelCache);
+  if (!res.valid || res.counts.has(itemId)) {
+    return customFittedSignature(index, itemId);
+  }
+  return { extraItems: EMPTY_STRINGS, models: [model], distinctCount: res.counts.size };
+};
+
+const signatureForModelWithLeafComesWith = (
+  index: FittedItemIndex,
+  itemId: string,
+  model: ModelDef,
+  comesWith: string,
+): ItemFittedSignature => {
+  if (comesWith === itemId) {
+    return customFittedSignature(index, itemId);
+  }
+  const pairCount = index.pairDistinctCount.get(model)?.get(comesWith);
+  const cachedModel = index.modelFitted.get(model);
+  if (pairCount !== undefined && cachedModel && !cachedModel.has(itemId)) {
+    return { extraItems: [comesWith], models: [model], distinctCount: pairCount };
+  }
+  const res = indexedModelOnlyFitted(index, model, modelDefaultCacheFor(index, model));
+  if (!res.valid || res.counts.has(itemId)) {
+    return customFittedSignature(index, itemId);
+  }
+  const distinctCount = res.counts.size + (res.counts.has(comesWith) ? 0 : 1);
+  recordPairDistinctCount(index, model, comesWith, distinctCount);
+  return { extraItems: [comesWith], models: [model], distinctCount };
+};
+
+const cachedModelComesWithPairCount = (
+  index: FittedItemIndex,
+  itemId: string,
+  model: ModelDef,
+  sharedComesWith: string,
+): number | undefined => {
+  const pairCount = index.pairDistinctCount.get(model)?.get(sharedComesWith);
+  if (pairCount === undefined) {
+    return undefined;
+  }
+  const cachedModel = index.modelFitted.get(model);
+  const cachedCw = index.comesWithFitted.get(sharedComesWith);
+  if (cachedModel && cachedCw && !cachedModel.has(itemId) && !cachedCw.has(itemId)) {
+    return pairCount;
+  }
+  return undefined;
+};
+
+const signatureForDecomposedChain = (
+  index: FittedItemIndex,
+  itemId: string,
+  chain: DecomposedComesWithChain,
+): ItemFittedSignature => {
+  const canCachePair =
+    chain.extraItems.length === 0 && chain.models.length === 1 && chain.sharedComesWith !== undefined;
+  const cachedPair = canCachePair
+    ? cachedModelComesWithPairCount(index, itemId, chain.models[0]!, chain.sharedComesWith!)
+    : undefined;
+  const distinctCount = cachedPair ?? resolveDistinctCountForComponents(index, itemId, chain);
+  if (distinctCount === undefined) {
+    return customFittedSignature(index, itemId);
+  }
+  if (canCachePair && cachedPair === undefined) {
+    recordPairDistinctCount(index, chain.models[0]!, chain.sharedComesWith!, distinctCount);
+  }
+  return {
+    extraItems: chain.extraItems,
+    models: chain.models,
+    sharedComesWith: chain.sharedComesWith,
+    distinctCount,
+  };
+};
+
+/** Resolves an item's decomposed fitted signature and exact descendant distinct count in O(1) on cached components. */
+export const indexedItemFittedSignature = (index: FittedItemIndex, itemId: string): ItemFittedSignature => {
+  const def = index.registry.items.get(itemId);
+  if (!def) {
+    return EMPTY_FITTED_SIGNATURE;
+  }
+  const { model, modelCache, comesWith } = itemDirectFittedSlots(index, def);
+  if (!(model || comesWith)) {
+    return EMPTY_FITTED_SIGNATURE;
+  }
+  if (model && !comesWith) {
+    return signatureForModelOnly(index, itemId, model, modelCache!);
+  }
+  if (comesWith && isLeafFittedItem(index, comesWith)) {
+    if (model) {
+      return signatureForModelWithLeafComesWith(index, itemId, model, comesWith);
+    }
+    return comesWith === itemId
+      ? customFittedSignature(index, itemId)
+      : { extraItems: [comesWith], models: EMPTY_MODELS, distinctCount: 1 };
+  }
+  const chain = decomposeComesWithChain(index, itemId, comesWith!, model ? [model] : EMPTY_MODELS);
+  return chain ? signatureForDecomposedChain(index, itemId, chain) : customFittedSignature(index, itemId);
+};
+
+/** Returns the cached descendant map for a single valid model component on `index`. */
+export const indexedModelComponentFitted = (index: FittedItemIndex, model: ModelDef): ReadonlyMap<string, bigint> =>
+  indexedModelOnlyFitted(index, model, modelDefaultCacheFor(index, model)).counts;
+
+/** Returns the cached descendant map (including the root consumable itself) for a single valid `comesWith` component. */
+export const indexedComesWithComponentFitted = (
+  index: FittedItemIndex,
+  comesWith: string,
+): ReadonlyMap<string, bigint> => indexedComesWithOnlyFitted(index, comesWith).counts;
+
+/** Count of unique descendant item ids created per instance of `itemId`, reusing a scoped `FittedItemIndex`. */
+export const indexedFittedDistinctCount = (index: FittedItemIndex, itemId: string): number =>
+  indexedItemFittedSignature(index, itemId).distinctCount;
+
 /** Quantity of `childId` installed as a default fitted descendant on one fresh instance of `itemId`. */
-export const indexedFittedChildQty = (index: FittedItemIndex, itemId: string, childId: string): bigint =>
-  indexedPerInstanceFitted(index, itemId).get(childId) ?? 0n;
+export const indexedFittedChildQty = (index: FittedItemIndex, itemId: string, childId: string): bigint => {
+  const sig = indexedItemFittedSignature(index, itemId);
+  if (sig.customCounts) {
+    return sig.customCounts.get(childId) ?? 0n;
+  }
+  let total = 0n;
+  for (const extra of sig.extraItems) {
+    if (extra === childId) {
+      total += 1n;
+    }
+  }
+  for (const model of sig.models) {
+    total += indexedModelComponentFitted(index, model).get(childId) ?? 0n;
+  }
+  if (sig.sharedComesWith !== undefined) {
+    total += indexedComesWithComponentFitted(index, sig.sharedComesWith).get(childId) ?? 0n;
+  }
+  return total;
+};
 
 /**
  * Aggregates fitted-slot children created by `ItemFactory.create` across `instances` parent instances in O(V + E)
- * over the default-fitted DAG, reusing bounded root/model maps on `index` for one immutable analysis pass.
+ * over the default-fitted DAG, reusing bounded model/`comesWith` maps on `index` for one immutable analysis pass.
  */
 export const addIndexedFactoryFittedChildren = (
   index: FittedItemIndex,
@@ -939,8 +1309,25 @@ export const addIndexedFactoryFittedChildren = (
   if (instances <= 0n || !index.registry.items.has(itemId)) {
     return;
   }
-  for (const [child, qty] of indexedPerInstanceFitted(index, itemId)) {
-    addBigPositive(counts, child, qty * instances);
+  const sig = indexedItemFittedSignature(index, itemId);
+  if (sig.customCounts) {
+    for (const [child, qty] of sig.customCounts) {
+      addBigPositive(counts, child, qty * instances);
+    }
+    return;
+  }
+  for (const extra of sig.extraItems) {
+    addBigPositive(counts, extra, instances);
+  }
+  for (const model of sig.models) {
+    for (const [child, qty] of indexedModelComponentFitted(index, model)) {
+      addBigPositive(counts, child, qty * instances);
+    }
+  }
+  if (sig.sharedComesWith !== undefined) {
+    for (const [child, qty] of indexedComesWithComponentFitted(index, sig.sharedComesWith)) {
+      addBigPositive(counts, child, qty * instances);
+    }
   }
 };
 
