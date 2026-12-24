@@ -1093,7 +1093,7 @@ describe('a car on the game’s own physics', () => {
             port = made as RapierPort;
           },
         }),
-      ).toThrow(SessionRestoreError);
+      ).toThrow(expect.toSatisfy((error) => error instanceof SessionRestoreError && error.message.trim() !== ''));
       expect(port!.world()).toBeUndefined();
     }
   });

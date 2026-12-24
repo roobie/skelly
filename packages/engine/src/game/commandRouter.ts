@@ -82,6 +82,12 @@ const isGestureAction = (action: string): boolean =>
   action === 'drive.leave' ||
   action.startsWith('quickbar.use.');
 
+/**
+ * A driving key changes the saved driving controls as it is dispatched, ahead of the tick that records it, so a
+ * recording window ending in between has to take the action with it.
+ */
+const isDrivingKey = (action: string): boolean => action.startsWith('drive.');
+
 const isPayloadBackedScreenAction = (context: InputContext, action: string): boolean =>
   (context === 'inventory' &&
     ((action.startsWith('inventory.') && !['inventory.previous', 'inventory.next'].includes(action)) ||
@@ -1364,18 +1370,30 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       controls.releaseOffUse();
     }
   };
+  const recordInputCommand = (action: string, phase: InputCommand['phase'], context: InputContext): void => {
+    // Gameplay records this press after toggling saved state; recording it here too duplicates the live press.
+    const walkToggleHandledByGameplay = action === 'movement.walk-toggle' && phase === 'down';
+    const drivingKey = isDrivingKey(action);
+    // A running action refuses the press here, but the last tick's sample, taken before it began, would admit it.
+    const refused = drivingKey && phase === 'down' && ports.session().sim.compression.refusesKeys;
+    if (
+      !(
+        isGestureAction(action) ||
+        isPayloadBackedScreenAction(context, action) ||
+        walkToggleHandledByGameplay ||
+        refused
+      )
+    ) {
+      ports.recorder()?.queueAction(action, phase, context, { inSnapshot: drivingKey });
+    }
+  };
   const dispatchInputCommand = ({ action, phase, at }: InputCommand, fromReplay = false): void => {
     if (!ports.worldReady() || (ports.replaying() && !fromReplay) || !presentation.spectatorAllows(action)) {
       return;
     }
     const context = ports.inputContext();
-    const payloadBackedScreenAction = isPayloadBackedScreenAction(context, action);
-    // Gameplay records this press after toggling saved state; recording it here too duplicates the live press.
-    const walkToggleHandledByGameplay = action === 'movement.walk-toggle' && phase === 'down';
-    if (!(fromReplay || isGestureAction(action) || payloadBackedScreenAction || walkToggleHandledByGameplay)) {
-      ports.recorder()?.queueAction(action, phase, context);
-    }
     if (!fromReplay) {
+      recordInputCommand(action, phase, context);
       trackOffUseHeld(action, phase);
     }
     const slot = quickbarSlotFor(action);
@@ -1627,8 +1645,11 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     }
   };
   const dispatchReplayAction = (action: ReplayAction, sample: ReplayControlSample): void => {
-    ports.setReplaySample(sample);
-    applyReplayLook(controls, sample);
+    // The last tick's sample and look stand for a press made after it: that tick may have moved the look.
+    if (!sample.afterLastTick) {
+      ports.setReplaySample(sample);
+      applyReplayLook(controls, sample);
+    }
     if (action.payload) {
       const reason = applyScreenCommand(action.payload);
       if (reason) {
