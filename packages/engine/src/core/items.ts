@@ -633,7 +633,6 @@ export interface FittedItemIndex {
   readonly pairDistinctCount: Map<ModelDef, Map<string, number>>;
   readonly modelSetDistinctCount: Map<string, number>;
   readonly modelCompIds: Map<ModelDef, number>;
-  readonly comesWithCompIds: Map<string, number>;
   nextCompId: number;
   readonly itemSignatures: Map<string, ItemFittedSignature>;
   cachedEntries: number;
@@ -741,7 +740,6 @@ export const createFittedItemIndex = (registry: Registry): FittedItemIndex => {
     pairDistinctCount: new Map(),
     modelSetDistinctCount: new Map(),
     modelCompIds: new Map(),
-    comesWithCompIds: new Map(),
     nextCompId: 0,
     itemSignatures: new Map(),
     cachedEntries: 0,
@@ -1397,14 +1395,11 @@ const internModelCompId = (index: FittedItemIndex, model: ModelDef): number => {
   return index.nextCompId;
 };
 
-const internComesWithCompId = (index: FittedItemIndex, comesWith: string): number => {
-  const existing = index.comesWithCompIds.get(comesWith);
-  if (existing !== undefined) {
-    return existing;
+const compareCodeUnitStrings = (a: string, b: string): number => {
+  if (a < b) {
+    return -1;
   }
-  index.nextCompId += 1;
-  index.comesWithCompIds.set(comesWith, index.nextCompId);
-  return index.nextCompId;
+  return a > b ? 1 : 0;
 };
 
 const disjointMultiModelSetKey = (index: FittedItemIndex, chain: DecomposedComesWithChain): string | undefined => {
@@ -1476,7 +1471,6 @@ const tryResolveDisjointChainCount = (
 
 interface PrewarmCompKey {
   readonly comp: ModelDef | string;
-  readonly key: number;
   readonly size: number;
 }
 
@@ -1493,9 +1487,7 @@ const prewarmComponentsForItem = (index: FittedItemIndex, itemId: string): reado
     if (!index.modelReachableTargets.has(comesWith)) {
       return undefined;
     }
-    return [
-      { comp: model, key: internModelCompId(index, model), size: modelDefaultCacheFor(index, model).entries.length },
-    ];
+    return [{ comp: model, size: modelDefaultCacheFor(index, model).entries.length }];
   }
   const chain = decomposeComesWithChain(index, {
     itemId,
@@ -1508,22 +1500,43 @@ const prewarmComponentsForItem = (index: FittedItemIndex, itemId: string): reado
   }
   const comps: PrewarmCompKey[] = [];
   for (const m of uniqueChainModels(chain.models)) {
-    comps.push({ comp: m, key: internModelCompId(index, m), size: modelDefaultCacheFor(index, m).entries.length });
+    comps.push({ comp: m, size: modelDefaultCacheFor(index, m).entries.length });
   }
   if (chain.sharedComesWith !== undefined) {
     comps.push({
       comp: chain.sharedComesWith,
-      key: internComesWithCompId(index, chain.sharedComesWith),
       size: index.comesWithDistinctCount.get(chain.sharedComesWith) ?? 1,
     });
   }
   return comps.length > 0 ? comps : undefined;
 };
 
+const comparePrewarmCompIdentity = (a: ModelDef | string, b: ModelDef | string): number => {
+  if (a === b) {
+    return 0;
+  }
+  const aIsModel = typeof a !== 'string';
+  const bIsModel = typeof b !== 'string';
+  if (aIsModel !== bIsModel) {
+    return aIsModel ? 1 : -1;
+  }
+  return compareCodeUnitStrings(aIsModel ? a.id : a, bIsModel ? b.id : b);
+};
+
+const buildDeterministicCompRanks = (comps: Iterable<ModelDef | string>): ReadonlyMap<ModelDef | string, number> => {
+  const ordered = [...comps].sort(comparePrewarmCompIdentity);
+  const ranks = new Map<ModelDef | string, number>();
+  for (let i = 0; i < ordered.length; i += 1) {
+    ranks.set(ordered[i]!, i);
+  }
+  return ranks;
+};
+
 const comparePrewarmCompOrder = (
   a: PrewarmCompKey,
   b: PrewarmCompKey,
   compFreq: ReadonlyMap<ModelDef | string, number>,
+  compRank: ReadonlyMap<ModelDef | string, number>,
 ): number => {
   const freqDiff = (compFreq.get(b.comp) ?? 0) - (compFreq.get(a.comp) ?? 0);
   if (freqDiff !== 0) {
@@ -1532,7 +1545,7 @@ const comparePrewarmCompOrder = (
   if (b.size !== a.size) {
     return b.size - a.size;
   }
-  return a.key - b.key;
+  return (compRank.get(a.comp) ?? 0) - (compRank.get(b.comp) ?? 0);
 };
 
 const comparePrewarmTuples = (a: readonly number[], b: readonly number[]): number => {
@@ -1546,8 +1559,8 @@ const comparePrewarmTuples = (a: readonly number[], b: readonly number[]): numbe
 };
 
 /**
- * Orders uncached fitted-signature queries by decomposed component frequency and identity so shared heavy models
- * stay hot in the LRU descendant cache while varying secondary models run consecutively without thrashing.
+ * Orders uncached fitted-signature queries by decomposed component frequency and deterministic component identity so
+ * shared heavy models stay hot in the LRU descendant cache independently of source insertion order.
  */
 export const prewarmFittedItemSignatures = (index: FittedItemIndex, itemIds: Iterable<string>): void => {
   const seen = new Set<string>();
@@ -1567,11 +1580,12 @@ export const prewarmFittedItemSignatures = (index: FittedItemIndex, itemIds: Ite
     }
     candidates.push({ itemId, comps: [...comps], tuple: [] });
   }
+  const compRank = buildDeterministicCompRanks(compFreq.keys());
   for (const candidate of candidates) {
-    candidate.comps.sort((a, b) => comparePrewarmCompOrder(a, b, compFreq));
-    candidate.tuple = candidate.comps.map(({ key }) => key);
+    candidate.comps.sort((a, b) => comparePrewarmCompOrder(a, b, compFreq, compRank));
+    candidate.tuple = candidate.comps.map(({ comp }) => compRank.get(comp)!);
   }
-  candidates.sort((a, b) => comparePrewarmTuples(a.tuple, b.tuple));
+  candidates.sort((a, b) => comparePrewarmTuples(a.tuple, b.tuple) || compareCodeUnitStrings(a.itemId, b.itemId));
   for (const { itemId } of candidates) {
     indexedItemFittedSignature(index, itemId);
   }

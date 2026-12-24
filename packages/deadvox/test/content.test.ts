@@ -14582,6 +14582,92 @@ describe('reversible family authoring checks', () => {
     expect(run20Cycles.heavyOverlapSetHas).toBeLessThanOrEqual(run10Cycles.heavyOverlapSetHas + 70);
     expect(run20Cycles.heavyOverlapSetHas).toBeLessThan(500);
   });
+
+  it('does not poison shared component-union caches when delta overlap budget exhausts before direct refinement', () => {
+    const run = measureDirectUnionCacheAfterOverlapExhaustion({
+      baseSupportSource: baseSupport,
+      heavyGuns: buildSharedGunFixtureData('fixture_r26_f1_heavy', 1, 1000),
+      pGuns: buildSharedGunFixtureData('fixture_r26_f1_p', 1, 500),
+      qGuns: buildSharedGunFixtureData('fixture_r26_f1_q', 1, 20),
+    });
+
+    // Both source orderings must blame sourceA first (higher exact entry count once unpoisoned p_att items are
+    // counted) instead of undercounting sourceA via a stale union cache entry and wrongly blaming sourceB first.
+    for (const built of [run.ab, run.ba]) {
+      expect(built.issues.length).toBeGreaterThanOrEqual(2);
+      expect(built.issues[0]).toEqual(
+        expect.objectContaining({
+          source: 'fixture_r26_f1-a.json',
+          message: expect.stringContaining('material-cycle analysis exceeded its work limit'),
+        }),
+      );
+      expect(built.issues[1]).toEqual(
+        expect.objectContaining({
+          source: 'fixture_r26_f1-b.json',
+          message: expect.stringContaining('material-cycle analysis exceeded its work limit'),
+        }),
+      );
+    }
+  });
+
+  it('excludes skipped primary classes when estimating shared partition work', () => {
+    const result = measurePrimaryExcludedPartitionAttribution({
+      baseSupportSource: baseSupport,
+      heavyGuns: buildSharedGunFixtureData('fixture_r26_f2_p', 1, 1000),
+    });
+
+    // Exact placers cost (~4.01M entries) is cheaper than sourceB (4,100 recipes ~4.11M); excluding skipped primary
+    // classes keeps all 3,984 extra groups inside partition budget so both orderings blame sourceB first, not placers.
+    for (const built of [result.ab, result.ba]) {
+      expect(built.issues.map((issue) => issue.source)).toEqual(['fixture_r26_f2-b.json', 'fixture_r26_f2-a.json']);
+      for (const issue of built.issues) {
+        expect(issue.message).toContain('material-cycle analysis exceeded its work limit');
+      }
+    }
+  });
+
+  it('orders fitted prewarming deterministically across reversed source orders', () => {
+    const result = measureDeterministicPrewarmOrder({
+      baseSupportSource: baseSupport,
+      guns: buildSharedGunFixtureData('fixture_r26_f3', 67, 1000),
+    });
+
+    expect(result.ab.issues.length).toBeGreaterThanOrEqual(1);
+    expect(result.ba.issues.length).toBeGreaterThanOrEqual(1);
+    expect(result.orderAB.length).toBeGreaterThanOrEqual(67);
+    expect(result.orderBA).toEqual(result.orderAB);
+  });
+
+  it('avoids re-enumerating a shared heavy component across two extra delta layers during direct refinement', () => {
+    const heavyGuns = buildSharedGunFixtureData('fixture_r26_f4_h', 1, 1000);
+    const primaryGuns = buildSharedGunFixtureData('fixture_r26_f4_q', 6, 1000);
+    const combos = pickCombinations([0, 1, 2, 3, 4, 5], 3, 12);
+    const run2 = measureTwoLayerSharedComponentDirectRefinement({
+      baseSupportSource: baseSupport,
+      heavyGuns,
+      primaryGuns,
+      primaryCombos: combos.slice(0, 2),
+    });
+    const run12 = measureTwoLayerSharedComponentDirectRefinement({
+      baseSupportSource: baseSupport,
+      heavyGuns,
+      primaryGuns,
+      primaryCombos: combos,
+    });
+
+    for (const run of [run2, run12]) {
+      expect(run.built.issues.length).toBeGreaterThanOrEqual(1);
+      expect(run.built.issues[0]).toEqual(
+        expect.objectContaining({
+          source: `${run.prefix}-a.json`,
+          message: expect.stringContaining('material-cycle analysis exceeded its work limit'),
+        }),
+      );
+      expect(run.hMapKeysCalls).toBeGreaterThanOrEqual(run.tripleCount);
+    }
+    // Each additional distinct-primary triple sharing [H, A] and [H, B] enumerates H once instead of twice.
+    expect(run12.hMapKeysCalls - run2.hMapKeysCalls).toBe(10);
+  });
 });
 
 const COMPACT_PAIR_SIG_PATTERN = /^\d+,\d+$/;
@@ -15171,7 +15257,7 @@ function measureDenseAlternatingPrimaryBitsets(spec: {
 }) {
   const { baseSupportSource, guns, combos } = spec;
   const prefix = 'fixture_r24_f3_dense';
-  // Two dense 44-model blueprints sharing 43 models (including bitmask models 36..44 so each covers many classes).
+  // Two dense blueprints sharing all but their final model, including the bitmask models so each covers many classes.
   const makeDenseBp = (id: string, lastModel: number) => ({
     id,
     slots: [
@@ -15582,6 +15668,948 @@ function measureHeavyDebrisSharedBlueprint(spec: {
     };
   } finally {
     Map.prototype.set = originalSet;
+  }
+}
+
+function buildModelPartitionSkipper(
+  prefix: string,
+  donor: {
+    readonly models: readonly unknown[];
+    readonly baseAttachAtomModel: { readonly collision?: unknown };
+    readonly baseGunAtomModel: object;
+    readonly baseGunModel: {
+      readonly gun?: { readonly attachments?: readonly { readonly node: unknown }[] | undefined } | undefined;
+    };
+    readonly firearmDonor: { readonly size: readonly [number, number]; readonly firearm?: unknown };
+  },
+  sourceCount: number,
+  pairsPerSource: number,
+) {
+  const modelCount = sourceCount * pairsPerSource * 2;
+  const templateNode = donor.baseGunModel.gun!.attachments![0]!.node;
+  const heavyModel = donor.models[0] as {
+    readonly gun: {
+      readonly attachmentSlots: readonly unknown[];
+      readonly attachments: readonly unknown[];
+    };
+  };
+  const hubAttMeta = {
+    id: `${prefix}_hub_att`,
+    kind: 'muzzle-device' as const,
+    mount: 'muzzle' as const,
+    mountFrame: { normal: [0, 0, 1] as [number, number, number], up: [0, 1, 0] as [number, number, number] },
+    properties: {},
+  };
+  const hubSlot = {
+    id: `${prefix}_hub_slot`,
+    mount: 'muzzle' as const,
+    position: [0, 0, 0.3] as [number, number, number],
+    direction: [0, 0, 1] as [number, number, number],
+    up: [0, 1, 0] as [number, number, number],
+  };
+  // One attachment model carrying 1,000 nested attachments lets 1,050 tiny 1-slot models exceed MAX_RAW_MATERIAL_WORK
+  // in totalCompSize (1,050 × 1,001 > 1,048,576), forcing direct triple refinement without a component partition.
+  const models: unknown[] = [
+    {
+      ...donor.baseAttachAtomModel,
+      id: `${prefix}_hub_att_model`,
+      gun: {
+        attachment: hubAttMeta,
+        attachmentSlots: heavyModel.gun.attachmentSlots,
+        attachments: heavyModel.gun.attachments,
+      },
+    },
+    ...Array.from({ length: modelCount }, (_m, h) => ({
+      ...donor.baseGunAtomModel,
+      id: `${prefix}_skip_model_${h}`,
+      collision: donor.baseAttachAtomModel.collision,
+      gun: {
+        ...donor.baseGunModel.gun!,
+        attachmentSlots: [hubSlot],
+        attachments: [{ ...hubAttMeta, node: templateNode, mountedAt: hubSlot.id }],
+        compatibility: undefined,
+        compatibilityPairs: undefined,
+      },
+    })),
+  ];
+  const items: unknown[] = [
+    {
+      id: `${prefix}_hub_att_item`,
+      name: 'HBA',
+      category: 'misc' as const,
+      weight: 10,
+      size: [1, 1] as [number, number],
+      workInProgress: false,
+      model: `${prefix}_hub_att_model`,
+    },
+    ...Array.from({ length: modelCount }, (_m, h) => ({
+      id: `${prefix}_skip_gun_${h}`,
+      name: `HG${h}`,
+      category: 'weapon' as const,
+      weight: 500,
+      size: donor.firearmDonor.size,
+      firearm: donor.firearmDonor.firearm,
+      workInProgress: false,
+      model: `${prefix}_skip_model_${h}`,
+    })),
+  ];
+  const sources = Array.from({ length: sourceCount }, (_s, s) => ({
+    source: `${prefix}-skip-${s}.json`,
+    data: {
+      items: Array.from({ length: pairsPerSource }, (_p, p) => {
+        const startModel = (s * pairsPerSource + p) * 2;
+        return {
+          id: `${prefix}_skip_${s}_${p}`,
+          name: `SK${s}_${p}`,
+          category: 'misc' as const,
+          weight: 2,
+          size: [1, 1] as [number, number],
+          workInProgress: false,
+          salvageTimeGameMinutes: 1,
+          salvage: [
+            { item: `${prefix}_skip_gun_${startModel}`, count: 1 },
+            { item: `${prefix}_skip_gun_${startModel + 1}`, count: 1 },
+          ],
+        };
+      }),
+    },
+  }));
+  return { models, items, sources };
+}
+
+function retagItemNames(items: readonly unknown[], tag: string): unknown[] {
+  return items.map((item, i) => ({ ...(item as Record<string, unknown>), name: `${tag}${i}` }));
+}
+
+function measureDirectUnionCacheAfterOverlapExhaustion(spec: {
+  readonly baseSupportSource: Parameters<typeof buildRegistry>[0][number];
+  readonly heavyGuns: {
+    readonly sounds: readonly unknown[];
+    readonly models: readonly unknown[];
+    readonly attachItems: readonly unknown[];
+    readonly gunItems: readonly unknown[];
+    readonly baseAttachAtomModel: { readonly collision?: unknown };
+    readonly baseGunAtomModel: object;
+    readonly baseGunModel: {
+      readonly gun?: { readonly attachments?: readonly { readonly node: unknown }[] | undefined } | undefined;
+    };
+    readonly firearmDonor: { readonly size: readonly [number, number]; readonly firearm?: unknown };
+  };
+  readonly pGuns: {
+    readonly models: readonly unknown[];
+    readonly attachItems: readonly unknown[];
+    readonly gunItems: readonly unknown[];
+  };
+  readonly qGuns: {
+    readonly models: readonly unknown[];
+    readonly attachItems: readonly unknown[];
+    readonly gunItems: readonly unknown[];
+  };
+}) {
+  const { baseSupportSource, heavyGuns, pGuns, qGuns } = spec;
+  const prefix = 'fixture_r26_f1';
+  const soundId = (heavyGuns.sounds[0] as { readonly id: string }).id;
+  const heavyGunId = (heavyGuns.gunItems[0] as { readonly id: string }).id;
+  const pGun = { ...(pGuns.gunItems[0] as { readonly id: string }), name: 'PG0', groundHazard: 'sharp' as const };
+  const pGunId = pGun.id;
+  const qGunId = (qGuns.gunItems[0] as { readonly id: string }).id;
+  const pAttIds = (pGuns.attachItems as readonly { readonly id: string }[]).map((item) => item.id);
+
+  // Small helper guns: X (paired with P in aaa_t1's primary) and D0, D1 (shared delta D).
+  const smallGuns = buildOneAttGunArrays(`${prefix}_sm`, 3, heavyGuns, { shortTag: 'S' });
+  const xGunId = `${prefix}_sm_gun_0`;
+  const xAttId = `${prefix}_sm_att_item_0`;
+  const d0GunId = `${prefix}_sm_gun_1`;
+  const d1GunId = `${prefix}_sm_gun_2`;
+
+  // 1 × 525 2-model salvage items total 1,050 distinct 1,001-fitted models > MAX_RAW_MATERIAL_WORK (skips partition).
+  const skipper = buildModelPartitionSkipper(prefix, heavyGuns, 1, 525);
+
+  // 33 distinct 1,024-slot blueprints × 32 1,024-row debris arrays = 1,056 × 1,024 = 1,081,344 overlap checks,
+  // split across 2 exhaust files (528 entities each -> ~2.16M upper entries, well below sourceA/sourceB ~3.0M).
+  const exhaustPool = buildOneAttGunArrays(`${prefix}_ex`, 1090, heavyGuns, { shortTag: 'E' });
+  const exhaustBps = Array.from({ length: 33 }, (_b, b) => ({
+    id: `${prefix}_ebp_${b}`,
+    slots: Array.from({ length: 1024 }, (_s, s) => {
+      const gunIdx = s >= b ? s + 1 : s;
+      return {
+        id: `slot_${s}`,
+        name: `Slot ${s}`,
+        accepts: [`${prefix}_ex_gun_${gunIdx}`],
+        initial: { item: `${prefix}_ex_gun_${gunIdx}`, condition: [0.8, 1] as [number, number] },
+        service: { timeGameMinutes: 1 },
+      };
+    }),
+  }));
+  const debrisArrays = Array.from({ length: 32 }, (_d, d) =>
+    Array.from({ length: 1024 }, (_s, s) => ({ item: `${prefix}_ex_gun_${34 + d + s}`, count: 1 })),
+  );
+  const exhaustFurniture: {
+    readonly id: string;
+    readonly name: string;
+    readonly size: [number, number, number];
+    readonly color: string;
+    readonly massKg: number;
+    readonly breach: ReturnType<typeof fixtureBreach>;
+    readonly material: string;
+    readonly takeApart: { readonly parts: string };
+    readonly ruin: { readonly debris: { readonly item: string; readonly count: number }[] };
+  }[] = [];
+  for (let b = 0; b < 33; b += 1) {
+    for (let d = 0; d < 32; d += 1) {
+      const idx = b * 32 + d;
+      exhaustFurniture.push({
+        id: `mmm_${prefix}_ex_${String(idx).padStart(4, '0')}`,
+        name: `EX${idx}`,
+        size: [1, 1, 1] as [number, number, number],
+        color: '#808080',
+        massKg: 5,
+        breach: fixtureBreach(),
+        material: FIXTURE_MATERIAL,
+        takeApart: { parts: `${prefix}_ebp_${b}` },
+        ruin: { debris: debrisArrays[d]! },
+      });
+    }
+  }
+  const exhaustSources = Array.from({ length: 2 }, (_s, s) => {
+    const slice = exhaustFurniture.slice(s * 528, (s + 1) * 528);
+    return {
+      source: `${prefix}-ex-${s}.json`,
+      data: {
+        furniture: slice,
+        recipes: slice.map((f) => ({
+          id: `${f.id}_place`,
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { entity: f.id, count: 1 as const },
+          placementReviewOrder: 'spot-first' as const,
+          timeGameMinutes: 1,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: `${prefix}_raw`, count: 1 }]],
+        })),
+      },
+    };
+  });
+
+  // aaa_t1 sorts before mmm_* (overlap budget intact -> resolves redundant P shard during summarization) and refines
+  // first after budget exhaustion (recomputing layers [D, P]). zzz_t2_* share D with explicit P attachments in debris.
+  const t2Count = 20;
+  const support = {
+    source: `${prefix}-support.json`,
+    data: {
+      sounds: heavyGuns.sounds,
+      models: [
+        ...heavyGuns.models,
+        ...pGuns.models,
+        ...qGuns.models,
+        ...smallGuns.models,
+        ...exhaustPool.models,
+        ...skipper.models,
+      ],
+      items: [
+        {
+          id: `${prefix}_raw`,
+          name: 'R26 F1 Raw',
+          category: 'material' as const,
+          weight: 1,
+          size: [1, 1] as [number, number],
+          workInProgress: false,
+        },
+        ...retagItemNames(heavyGuns.attachItems, 'ZA'),
+        ...retagItemNames(heavyGuns.gunItems, 'ZG'),
+        ...retagItemNames(pGuns.attachItems, 'PA'),
+        pGun,
+        ...retagItemNames(qGuns.attachItems, 'QA'),
+        ...retagItemNames(qGuns.gunItems, 'QG'),
+        ...smallGuns.items,
+        ...exhaustPool.items,
+        ...skipper.items,
+      ],
+      partBlueprints: [
+        ...exhaustBps,
+        {
+          id: `${prefix}_bp_t1`,
+          slots: [
+            {
+              id: 'slot_p',
+              name: 'P',
+              accepts: [pGunId],
+              initial: { item: pGunId, condition: [0.8, 1] as [number, number] },
+              service: { timeGameMinutes: 1 },
+            },
+            {
+              id: 'slot_x',
+              name: 'X',
+              accepts: [xGunId],
+              initial: { item: xGunId, condition: [0.8, 1] as [number, number] },
+              service: { timeGameMinutes: 1 },
+            },
+          ],
+        },
+        {
+          id: `${prefix}_bp_q`,
+          slots: [
+            {
+              id: 'slot_q',
+              name: 'Q',
+              accepts: [qGunId],
+              initial: { item: qGunId, condition: [0.8, 1] as [number, number] },
+              service: { timeGameMinutes: 1 },
+            },
+          ],
+        },
+      ],
+      furniture: [
+        {
+          id: `aaa_${prefix}_t1`,
+          name: 'T1',
+          size: [2, 2, 1] as [number, number, number],
+          color: '#808080',
+          massKg: 5,
+          breach: fixtureBreach(),
+          material: FIXTURE_MATERIAL,
+          takeApart: { parts: `${prefix}_bp_t1` },
+          window: buildWindowSpec(pGunId, soundId),
+          ruin: {
+            debris: [
+              { item: d0GunId, count: 1 },
+              { item: d1GunId, count: 1 },
+              { item: xAttId, count: 1 },
+            ],
+          },
+        },
+        ...Array.from({ length: t2Count }, (_t, i) => ({
+          id: `zzz_${prefix}_t2_${String(i).padStart(2, '0')}`,
+          name: `T2_${i}`,
+          size: [1, 1, 1] as [number, number, number],
+          color: '#808080',
+          massKg: 5,
+          breach: fixtureBreach(),
+          material: FIXTURE_MATERIAL,
+          takeApart: { parts: `${prefix}_bp_q` },
+          ruin: {
+            debris: [
+              { item: d0GunId, count: 1 },
+              { item: d1GunId, count: 1 },
+              ...pAttIds.map((item) => ({ item, count: 1 })),
+            ],
+          },
+        })),
+      ],
+    },
+  };
+  const sourceA = {
+    source: `${prefix}-a.json`,
+    data: {
+      recipes: [
+        {
+          id: `${prefix}_place_t1`,
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { entity: `aaa_${prefix}_t1`, count: 1 as const },
+          placementReviewOrder: 'spot-first' as const,
+          timeGameMinutes: 1,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: `${prefix}_raw`, count: 1 }]],
+        },
+        ...Array.from({ length: t2Count }, (_t, i) => ({
+          id: `${prefix}_place_t2_${i}`,
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { entity: `zzz_${prefix}_t2_${String(i).padStart(2, '0')}`, count: 1 as const },
+          placementReviewOrder: 'spot-first' as const,
+          timeGameMinutes: 1,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: `${prefix}_raw`, count: 1 }]],
+        })),
+        ...Array.from({ length: 2985 }, (_r, i) => ({
+          id: `${prefix}_a_pad_${i}`,
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: heavyGunId, count: 1 },
+          timeGameMinutes: 1,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: `${prefix}_raw`, count: 1 }]],
+        })),
+      ],
+    },
+  };
+  const sourceB = {
+    source: `${prefix}-b.json`,
+    data: {
+      recipes: Array.from({ length: 2990 }, (_r, i) => ({
+        id: `${prefix}_b_${i}`,
+        category: 'materials',
+        tags: [],
+        searchTerms: [],
+        result: { item: heavyGunId, count: 1 },
+        timeGameMinutes: 1,
+        skills: { crafting: 0 },
+        qualities: {},
+        components: [[{ item: `${prefix}_raw`, count: 1 }]],
+      })),
+    },
+  };
+
+  return {
+    ab: buildRegistry([baseSupportSource, support, ...skipper.sources, ...exhaustSources, sourceA, sourceB]),
+    ba: buildRegistry([baseSupportSource, support, ...skipper.sources, ...exhaustSources, sourceB, sourceA]),
+  };
+}
+
+function measurePrimaryExcludedPartitionAttribution(spec: {
+  readonly baseSupportSource: Parameters<typeof buildRegistry>[0][number];
+  readonly heavyGuns: {
+    readonly sounds: readonly unknown[];
+    readonly models: readonly unknown[];
+    readonly attachItems: readonly unknown[];
+    readonly gunItems: readonly unknown[];
+    readonly baseAttachAtomModel: { readonly collision?: unknown };
+    readonly baseGunAtomModel: object;
+    readonly baseGunModel: {
+      readonly gun?: { readonly attachments?: readonly { readonly node: unknown }[] | undefined } | undefined;
+    };
+    readonly firearmDonor: { readonly size: readonly [number, number]; readonly firearm?: unknown };
+  };
+}) {
+  const { baseSupportSource, heavyGuns } = spec;
+  const prefix = 'fixture_r26_f2';
+  const soundId = (heavyGuns.sounds[0] as { readonly id: string }).id;
+  const pGun = { ...(heavyGuns.gunItems[0] as { readonly id: string }), groundHazard: 'sharp' as const };
+  const pGunId = pGun.id;
+  const templateNode = heavyGuns.baseGunModel.gun!.attachments![0]!.node;
+  const pGunModel = heavyGuns.models[0] as {
+    readonly gun: {
+      readonly attachmentSlots: readonly { readonly id: string }[];
+      readonly attachments: readonly {
+        readonly id: string;
+        readonly kind: string;
+        readonly mount: string;
+        readonly mountFrame: unknown;
+        readonly properties: Record<string, unknown>;
+      }[];
+    };
+  };
+  // 1,000 single-att guns each sharing a distinct attachment from P -> 1,000 partition classes inside P.
+  const smallModels = pGunModel.gun.attachments.map((att, i) => ({
+    ...heavyGuns.baseGunAtomModel,
+    id: `${prefix}_sm_model_${i}`,
+    collision: heavyGuns.baseAttachAtomModel.collision,
+    gun: {
+      ...heavyGuns.baseGunModel.gun!,
+      attachmentSlots: [pGunModel.gun.attachmentSlots[i]!],
+      attachments: [{ ...att, node: templateNode, mountedAt: pGunModel.gun.attachmentSlots[i]!.id }],
+      compatibility: undefined,
+      compatibilityPairs: undefined,
+    },
+  }));
+  const smallItems = smallModels.map((_m, i) => ({
+    id: `${prefix}_sm_gun_${i}`,
+    name: `SG${i}`,
+    category: 'weapon' as const,
+    weight: 500,
+    size: heavyGuns.firearmDonor.size,
+    firearm: heavyGuns.firearmDonor.firearm,
+    workInProgress: false,
+    model: `${prefix}_sm_model_${i}`,
+  }));
+  const bpCount = 4;
+  const debrisCount = 996;
+  const partBlueprints = Array.from({ length: bpCount }, (_b, k) => ({
+    id: `${prefix}_bp_${k}`,
+    slots: [
+      {
+        id: 'slot_p',
+        name: 'P',
+        accepts: [pGunId],
+        initial: { item: pGunId, condition: [0.8, 1] as [number, number] },
+        service: { timeGameMinutes: 1 },
+      },
+      {
+        id: 'slot_g',
+        name: 'G',
+        accepts: [`${prefix}_sm_gun_${k}`],
+        initial: { item: `${prefix}_sm_gun_${k}`, condition: [0.8, 1] as [number, number] },
+        service: { timeGameMinutes: 1 },
+      },
+    ],
+  }));
+  const furniture: {
+    readonly id: string;
+    readonly name: string;
+    readonly size: [number, number, number];
+    readonly color: string;
+    readonly massKg: number;
+    readonly breach: ReturnType<typeof fixtureBreach>;
+    readonly material: string;
+    readonly takeApart: { readonly parts: string };
+    readonly window: ReturnType<typeof buildWindowSpec>;
+    readonly ruin: { readonly debris: { readonly item: string; readonly count: number }[] };
+  }[] = [];
+  for (let k = 0; k < bpCount; k += 1) {
+    for (let j = 0; j < debrisCount; j += 1) {
+      const idx = k * debrisCount + j;
+      furniture.push({
+        id: `${prefix}_furn_${idx}`,
+        name: `PF${idx}`,
+        size: [2, 2, 1] as [number, number, number],
+        color: '#808080',
+        massKg: 5,
+        breach: fixtureBreach(),
+        material: FIXTURE_MATERIAL,
+        takeApart: { parts: `${prefix}_bp_${k}` },
+        window: buildWindowSpec(pGunId, soundId),
+        ruin: { debris: [{ item: `${prefix}_sm_gun_${bpCount + j}`, count: 1 }] },
+      });
+    }
+  }
+  const support = {
+    source: `${prefix}-support.json`,
+    data: {
+      sounds: heavyGuns.sounds,
+      models: [...heavyGuns.models, ...smallModels],
+      items: [
+        {
+          id: `${prefix}_raw`,
+          name: 'R26 F2 Raw',
+          category: 'material' as const,
+          weight: 1,
+          size: [1, 1] as [number, number],
+          workInProgress: false,
+        },
+        ...heavyGuns.attachItems,
+        pGun,
+        ...smallItems,
+      ],
+      partBlueprints,
+      furniture,
+    },
+  };
+  const sourceA = {
+    source: `${prefix}-a.json`,
+    data: {
+      recipes: furniture.map((f, idx) => ({
+        id: `${prefix}_place_${idx}`,
+        category: 'materials',
+        tags: [],
+        searchTerms: [],
+        result: { entity: f.id, count: 1 as const },
+        placementReviewOrder: 'spot-first' as const,
+        timeGameMinutes: 1,
+        skills: { crafting: 0 },
+        qualities: {},
+        components: [[{ item: `${prefix}_raw`, count: 1 }]],
+      })),
+    },
+  };
+  const sourceB = {
+    source: `${prefix}-b.json`,
+    data: {
+      recipes: Array.from({ length: 4100 }, (_r, i) => ({
+        id: `${prefix}_b_${i}`,
+        category: 'materials',
+        tags: [],
+        searchTerms: [],
+        result: { item: pGunId, count: 1 },
+        timeGameMinutes: 1,
+        skills: { crafting: 0 },
+        qualities: {},
+        components: [[{ item: `${prefix}_raw`, count: 1 }]],
+      })),
+    },
+  };
+  return {
+    ab: buildRegistry([baseSupportSource, support, sourceA, sourceB]),
+    ba: buildRegistry([baseSupportSource, support, sourceB, sourceA]),
+  };
+}
+
+function measureDeterministicPrewarmOrder(spec: {
+  readonly baseSupportSource: Parameters<typeof buildRegistry>[0][number];
+  readonly guns: {
+    readonly sounds: readonly unknown[];
+    readonly models: readonly unknown[];
+    readonly attachItems: readonly unknown[];
+    readonly gunItems: readonly unknown[];
+    readonly baseAttachAtomModel: { readonly collision?: unknown };
+    readonly baseGunAtomModel: object;
+    readonly baseGunModel: {
+      readonly gun?: { readonly attachments?: readonly { readonly node: unknown }[] | undefined } | undefined;
+    };
+    readonly firearmDonor: { readonly size: readonly [number, number]; readonly firearm?: unknown };
+  };
+}) {
+  const { baseSupportSource, guns } = spec;
+  const prefix = 'fixture_r26_f3';
+  const modelCount = 67;
+  const templateNode = guns.baseGunModel.gun!.attachments![0]!.node;
+  const batteries = Array.from({ length: modelCount }, (_b, i) => ({
+    id: `${prefix}_bat_${String(i).padStart(2, '0')}`,
+    name: `BT${i}`,
+    category: 'material' as const,
+    weight: 1,
+    size: [1, 1] as [number, number],
+    workInProgress: false,
+    consumable: { capacity: 10 },
+  }));
+  const holderSlots = batteries.map((_b, i) => ({
+    id: `${prefix}_hslot_${i}`,
+    mount: 'muzzle' as const,
+    position: [0, 0, 0.3] as [number, number, number],
+    direction: [0, 0, 1] as [number, number, number],
+    up: [0, 1, 0] as [number, number, number],
+  }));
+  const holderMetas = batteries.map((_b, i) => ({
+    id: `${prefix}_hatt_${i}`,
+    kind: 'muzzle-device' as const,
+    mount: 'muzzle' as const,
+    mountFrame: { normal: [0, 0, 1] as [number, number, number], up: [0, 1, 0] as [number, number, number] },
+    properties: {},
+  }));
+  const holderModels = [
+    ...holderMetas.map((meta, i) => ({
+      ...guns.baseAttachAtomModel,
+      id: `${prefix}_hatt_model_${i}`,
+      gun: { attachment: meta },
+    })),
+    {
+      ...guns.baseGunAtomModel,
+      id: `${prefix}_holder_model`,
+      collision: guns.baseAttachAtomModel.collision,
+      gun: {
+        ...guns.baseGunModel.gun!,
+        attachmentSlots: holderSlots,
+        attachments: holderSlots.map((slot, i) => ({
+          ...holderMetas[i]!,
+          node: templateNode,
+          mountedAt: slot.id,
+        })),
+        compatibility: undefined,
+        compatibilityPairs: undefined,
+      },
+    },
+  ];
+  const holderItems = holderMetas.map((_m, i) => ({
+    id: `${prefix}_hatt_item_${i}`,
+    name: `HA${i}`,
+    category: 'misc' as const,
+    weight: 5,
+    size: [1, 1] as [number, number],
+    workInProgress: false,
+    model: `${prefix}_hatt_model_${i}`,
+    consumableSlot: {
+      accepts: [batteries[i]!.id],
+      comesWith: batteries[i]!.id,
+      swapSimSeconds: 5,
+      drainPerGameHour: 1,
+    },
+  }));
+  const variants = Array.from({ length: modelCount }, (_v, i) => ({
+    id: `${prefix}_var_${String(i).padStart(2, '0')}`,
+    name: `VR${i}`,
+    category: 'weapon' as const,
+    weight: 1000,
+    size: guns.firearmDonor.size,
+    firearm: guns.firearmDonor.firearm,
+    workInProgress: false,
+    model: `${prefix}_model_${i}`,
+    consumableSlot: {
+      accepts: [batteries[i]!.id],
+      comesWith: batteries[i]!.id,
+      swapSimSeconds: 5,
+      drainPerGameHour: 1,
+    },
+  }));
+  const support = {
+    source: `${prefix}-support.json`,
+    data: {
+      sounds: guns.sounds,
+      models: [...guns.models, ...holderModels],
+      items: [
+        {
+          id: `${prefix}_raw`,
+          name: 'R26 F3 Raw',
+          category: 'material' as const,
+          weight: 1,
+          size: [1, 1] as [number, number],
+          workInProgress: false,
+        },
+        ...guns.attachItems,
+        ...batteries,
+        ...holderItems,
+        ...variants,
+      ],
+    },
+  };
+  const makeHalf = (label: string, start: number, end: number) => ({
+    source: `${prefix}-${label}.json`,
+    data: {
+      items: Array.from({ length: end - start }, (_x, offset) => {
+        const i = start + offset;
+        return {
+          id: `${prefix}_salv_${String(i).padStart(2, '0')}`,
+          name: `SV${i}`,
+          category: 'misc' as const,
+          weight: 2,
+          size: [1, 1] as [number, number],
+          workInProgress: false,
+          salvageTimeGameMinutes: 1,
+          salvage: [{ item: `${prefix}_var_${String(i).padStart(2, '0')}`, count: 1 }],
+        };
+      }),
+    },
+  });
+  const srcA = makeHalf('a', 0, 34);
+  const srcB = makeHalf('b', 34, modelCount);
+  const pushOver = {
+    source: `${prefix}-push.json`,
+    data: {
+      recipes: Array.from({ length: 300 }, (_r, i) => ({
+        id: `${prefix}_push_${i}`,
+        category: 'materials',
+        tags: [],
+        searchTerms: [],
+        result: { item: `${prefix}_var_00`, count: 1 },
+        timeGameMinutes: 1,
+        skills: { crafting: 0 },
+        qualities: {},
+        components: [[{ item: `${prefix}_raw`, count: 1 }]],
+      })),
+    },
+  };
+
+  const runOrdered = (sources: Parameters<typeof buildRegistry>[0]) => {
+    const originalSet = Map.prototype.set;
+    const order: string[] = [];
+    const seen = new Set<string>();
+    Map.prototype.set = function (key, value) {
+      if (
+        typeof key === 'object' &&
+        key !== null &&
+        'id' in key &&
+        typeof (key as { readonly id?: unknown }).id === 'string' &&
+        (key as { readonly id: string }).id.startsWith(`${prefix}_model_`) &&
+        value instanceof Map
+      ) {
+        const { id } = key as { readonly id: string };
+        if (!seen.has(id)) {
+          seen.add(id);
+          order.push(id);
+        }
+      }
+      return originalSet.call(this, key, value);
+    };
+    try {
+      return { built: buildRegistry(sources), order };
+    } finally {
+      Map.prototype.set = originalSet;
+    }
+  };
+
+  const ab = runOrdered([baseSupportSource, support, srcA, srcB, pushOver]);
+  const ba = runOrdered([baseSupportSource, support, srcB, srcA, pushOver]);
+  return { ab: ab.built, ba: ba.built, orderAB: ab.order, orderBA: ba.order };
+}
+
+function measureTwoLayerSharedComponentDirectRefinement(spec: {
+  readonly baseSupportSource: Parameters<typeof buildRegistry>[0][number];
+  readonly heavyGuns: {
+    readonly sounds: readonly unknown[];
+    readonly models: readonly unknown[];
+    readonly attachItems: readonly unknown[];
+    readonly gunItems: readonly unknown[];
+    readonly baseAttachAtomModel: { readonly collision?: unknown };
+    readonly baseGunAtomModel: object;
+    readonly baseGunModel: {
+      readonly gun?: { readonly attachments?: readonly { readonly node: unknown }[] | undefined } | undefined;
+    };
+    readonly firearmDonor: { readonly size: readonly [number, number]; readonly firearm?: unknown };
+  };
+  readonly primaryGuns: {
+    readonly models: readonly unknown[];
+    readonly attachItems: readonly unknown[];
+    readonly gunItems: readonly unknown[];
+  };
+  readonly primaryCombos: readonly (readonly number[])[];
+}) {
+  const { baseSupportSource, heavyGuns, primaryGuns, primaryCombos } = spec;
+  const tripleCount = primaryCombos.length;
+  const prefix = `fixture_r26_f4_k${tripleCount}`;
+  const soundId = (heavyGuns.sounds[0] as { readonly id: string }).id;
+  const hGunId = (heavyGuns.gunItems[0] as { readonly id: string }).id;
+  const hModelId = (heavyGuns.gunItems[0] as { readonly model: string }).model;
+  const hAtt0Id = (heavyGuns.attachItems[0] as { readonly id: string }).id;
+  const qGunIds = (primaryGuns.gunItems as readonly { readonly id: string }[]).map((g) => g.id);
+
+  const smallGuns = buildOneAttGunArrays(`${prefix}_sm`, 2, heavyGuns, { shortTag: 'D' });
+  const aGunId = `${prefix}_sm_gun_0`;
+  const bGunId = `${prefix}_sm_gun_1`;
+  const shardId = `${prefix}_shard`;
+  const shardItem = {
+    id: shardId,
+    name: 'SH0',
+    category: 'weapon' as const,
+    weight: 1000,
+    size: heavyGuns.firearmDonor.size,
+    firearm: heavyGuns.firearmDonor.firearm,
+    workInProgress: false,
+    groundHazard: 'sharp' as const,
+    model: hModelId,
+    consumableSlot: {
+      accepts: [bGunId],
+      comesWith: bGunId,
+      swapSimSeconds: 5,
+      drainPerGameHour: 1,
+    },
+  };
+
+  const skipper = buildModelPartitionSkipper(prefix, heavyGuns, 5, 105);
+  const support = {
+    source: `${prefix}-support.json`,
+    data: {
+      sounds: heavyGuns.sounds,
+      models: [...heavyGuns.models, ...primaryGuns.models, ...smallGuns.models, ...skipper.models],
+      items: [
+        {
+          id: `${prefix}_raw`,
+          name: 'R26 F4 Raw',
+          category: 'material' as const,
+          weight: 1,
+          size: [1, 1] as [number, number],
+          workInProgress: false,
+        },
+        {
+          id: `${prefix}_token`,
+          name: 'R26 F4 Token',
+          category: 'material' as const,
+          weight: 1,
+          size: [1, 1] as [number, number],
+          workInProgress: false,
+        },
+        ...retagItemNames(heavyGuns.attachItems, 'FA'),
+        ...retagItemNames(heavyGuns.gunItems, 'FG'),
+        ...retagItemNames(primaryGuns.attachItems, 'QA'),
+        ...retagItemNames(primaryGuns.gunItems, 'QG'),
+        ...smallGuns.items.map((item) => ({ ...item, consumable: { capacity: 10 } })),
+        shardItem,
+        ...skipper.items,
+      ],
+      partBlueprints: primaryCombos.map((combo, idx) => ({
+        id: `${prefix}_bp_${idx}`,
+        slots: combo.map((gunIdx, s) => ({
+          id: `slot_${s}`,
+          name: `Q${s}`,
+          accepts: [qGunIds[gunIdx]!],
+          initial: { item: qGunIds[gunIdx]!, condition: [0.8, 1] as [number, number] },
+          service: { timeGameMinutes: 1 },
+        })),
+      })),
+      furniture: primaryCombos.map((_combo, idx) => ({
+        id: `${prefix}_furn_${idx}`,
+        name: `F4_${idx}`,
+        size: [2, 2, 1] as [number, number, number],
+        color: '#808080',
+        massKg: 5,
+        breach: fixtureBreach(),
+        material: FIXTURE_MATERIAL,
+        takeApart: { parts: `${prefix}_bp_${idx}` },
+        window: buildWindowSpec(shardId, soundId),
+        ruin: {
+          debris: [
+            { item: hGunId, count: 1 },
+            { item: aGunId, count: 1 },
+            { item: hAtt0Id, count: 1 },
+          ],
+        },
+      })),
+    },
+  };
+  const aPadCount = 260 - tripleCount * 2;
+  const sourceA = {
+    source: `${prefix}-a.json`,
+    data: {
+      recipes: [
+        ...primaryCombos.map((_combo, idx) => ({
+          id: `${prefix}_place_${idx}`,
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { entity: `${prefix}_furn_${idx}`, count: 1 as const },
+          placementReviewOrder: 'spot-first' as const,
+          timeGameMinutes: 1,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: `${prefix}_raw`, count: 1 }]],
+        })),
+        ...Array.from({ length: aPadCount }, (_r, i) => ({
+          id: `${prefix}_a_pad_${i}`,
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: qGunIds[0]!, count: 1 },
+          timeGameMinutes: 1,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: `${prefix}_raw`, count: 1 }]],
+        })),
+      ],
+    },
+  };
+  const sourceB = {
+    source: `${prefix}-b.json`,
+    data: {
+      recipes: [
+        ...Array.from({ length: 259 }, (_r, i) => ({
+          id: `${prefix}_b_${i}`,
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: qGunIds[0]!, count: 1 },
+          timeGameMinutes: 1,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: `${prefix}_raw`, count: 1 }]],
+        })),
+        ...Array.from({ length: 250 }, (_r, i) => ({
+          id: `${prefix}_b_tok_${i}`,
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: `${prefix}_token`, count: 1 },
+          timeGameMinutes: 1,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: `${prefix}_raw`, count: 1 }]],
+        })),
+      ],
+    },
+  };
+
+  const originalMapKeys = Map.prototype.keys;
+  let hMapKeysCalls = 0;
+  Map.prototype.keys = function () {
+    if (this.size >= 1000 && this.size <= 1002 && this.has(hAtt0Id)) {
+      hMapKeysCalls += 1;
+    }
+    return originalMapKeys.call(this);
+  };
+  try {
+    return {
+      prefix,
+      tripleCount,
+      built: buildRegistry([baseSupportSource, support, ...skipper.sources, sourceA, sourceB]),
+      hMapKeysCalls,
+    };
+  } finally {
+    Map.prototype.keys = originalMapKeys;
   }
 }
 

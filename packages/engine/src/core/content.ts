@@ -4471,7 +4471,6 @@ interface DiagEntityTriple {
   readonly chunks: readonly [DiagYieldChunk, DiagYieldChunk, DiagYieldChunk];
   primaryIdx: number;
   primaryBatchKey?: string | undefined;
-  extraCompSigKey?: string | undefined;
   lowerEntries: number;
   upperEntries: number;
   isExact: boolean;
@@ -4513,7 +4512,7 @@ interface BlockDagUncertainty {
 }
 
 interface CachedExtraCompDelta {
-  readonly extraCompLayers: readonly (readonly FittedCompRef[])[];
+  readonly extraCompLayers: readonly DiagYieldChunk[];
   readonly extraCompCount: number;
   readonly extraCompSigKey: string;
   readonly extraCompSize: number;
@@ -5631,8 +5630,10 @@ interface ComponentPartition {
   readonly keyToClass: Map<string, number>;
   readonly classWeight: number[];
   readonly compToClasses: number[][];
-  readonly layerAllPresent: Map<readonly FittedCompRef[], boolean>;
-  readonly layerClassWork: Map<readonly FittedCompRef[], number>;
+  readonly layerAllPresent: Map<DiagYieldChunk, boolean>;
+  readonly layerClassWork: Map<DiagYieldChunk, number>;
+  readonly primaryLayerWork: Map<string, number>;
+  overlapChecksRemaining: number;
 }
 
 interface PartitionBuildState {
@@ -5710,6 +5711,8 @@ const buildComponentPartition = (
     compToClasses: buildPartitionCompToClasses(compList.length, state),
     layerAllPresent: new Map(),
     layerClassWork: new Map(),
+    primaryLayerWork: new Map(),
+    overlapChecksRemaining: MAX_RAW_MATERIAL_WORK,
   };
 };
 
@@ -5721,7 +5724,7 @@ interface CompSigGroup {
 
 interface ExtraCompTripleGroup {
   readonly extraSigKey: string;
-  readonly extraCompLayers: readonly (readonly FittedCompRef[])[];
+  readonly extraCompLayers: readonly DiagYieldChunk[];
   readonly extraCompCount: number;
   readonly triples: DiagEntityTriple[];
 }
@@ -5801,7 +5804,7 @@ const chunkCompSizeSum = (chunk: DiagYieldChunk): number => {
 const addBatchComponentsToPartition = (
   batch: PrimaryTripleBatch,
   addRef: (ref: FittedCompRef) => void,
-  seenLayers: Set<readonly FittedCompRef[]>,
+  seenLayers: Set<DiagYieldChunk>,
 ): void => {
   for (const { ref } of batch.repPrimary.components ?? []) {
     addRef(ref);
@@ -5812,7 +5815,7 @@ const addBatchComponentsToPartition = (
         continue;
       }
       seenLayers.add(layer);
-      for (const ref of layer) {
+      for (const { ref } of layer.components ?? []) {
         addRef(ref);
       }
     }
@@ -5842,7 +5845,7 @@ const collectPartitionComponents = (
       addRef(ref);
     }
   }
-  const seenLayers = new Set<readonly FittedCompRef[]>();
+  const seenLayers = new Set<DiagYieldChunk>();
   for (const batch of primaryBatches) {
     addBatchComponentsToPartition(batch, addRef, seenLayers);
   }
@@ -5892,17 +5895,17 @@ const applyPartitionToCompSigGroup = (
   }
 };
 
-const partitionHasLayerRefs = (partition: ComponentPartition, layer: readonly FittedCompRef[]): boolean => {
+const partitionHasLayerRefs = (partition: ComponentPartition, layer: DiagYieldChunk): boolean => {
   const cached = partition.layerAllPresent.get(layer);
   if (cached !== undefined) {
     return cached;
   }
-  const present = layer.every((ref) => partition.compIndex.has(ref));
+  const present = (layer.components ?? []).every(({ ref }) => partition.compIndex.has(ref));
   partition.layerAllPresent.set(layer, present);
   return present;
 };
 
-const partitionHasAllLayers = (partition: ComponentPartition, layers: readonly (readonly FittedCompRef[])[]): boolean =>
+const partitionHasAllLayers = (partition: ComponentPartition, layers: readonly DiagYieldChunk[]): boolean =>
   layers.every((layer) => partitionHasLayerRefs(partition, layer));
 
 const partitionHasAllRefs = (partition: ComponentPartition, refs: readonly FittedCompRef[]): boolean =>
@@ -6192,24 +6195,48 @@ const stampExtraRefOverActivePrimary = (
   return { extraCompOnlySize, repBaseOverlap };
 };
 
+const stampExtraLayerOverActivePrimary = (
+  partition: ComponentPartition,
+  cursor: PartitionStampCursor,
+  opts: {
+    readonly extraMark: number;
+    readonly layer: DiagYieldChunk;
+    readonly primaryRefs?: ReadonlySet<FittedCompRef> | undefined;
+    readonly prevRefs?: ReadonlySet<FittedCompRef> | undefined;
+  },
+): { readonly extraCompOnlySize: number; readonly repBaseOverlap: number } => {
+  let extraCompOnlySize = 0;
+  let repBaseOverlap = 0;
+  for (const { ref } of opts.layer.components ?? []) {
+    if (opts.primaryRefs?.has(ref) || opts.prevRefs?.has(ref)) {
+      continue;
+    }
+    const stats = stampExtraRefOverActivePrimary(partition, cursor, opts.extraMark, ref);
+    extraCompOnlySize += stats.extraCompOnlySize;
+    repBaseOverlap += stats.repBaseOverlap;
+  }
+  return { extraCompOnlySize, repBaseOverlap };
+};
+
 const stampExtraOverActivePrimary = (
   partition: ComponentPartition,
   cursor: PartitionStampCursor,
   extraMark: number,
-  extraCompLayers: readonly (readonly FittedCompRef[])[],
+  extraCompLayers: readonly DiagYieldChunk[],
 ): { readonly extraCompOnlySize: number; readonly repBaseOverlap: number } => {
   const primaryRefs = cursor.activePrimaryChunk ? getChunkCompRefSet(cursor.activePrimaryChunk) : undefined;
+  const firstRefs = extraCompLayers.length > 1 ? getChunkCompRefSet(extraCompLayers[0]!) : undefined;
   let extraCompOnlySize = 0;
   let repBaseOverlap = 0;
-  for (const layer of extraCompLayers) {
-    for (const ref of layer) {
-      if (primaryRefs?.has(ref)) {
-        continue;
-      }
-      const stats = stampExtraRefOverActivePrimary(partition, cursor, extraMark, ref);
-      extraCompOnlySize += stats.extraCompOnlySize;
-      repBaseOverlap += stats.repBaseOverlap;
-    }
+  for (let i = 0; i < extraCompLayers.length; i += 1) {
+    const stats = stampExtraLayerOverActivePrimary(partition, cursor, {
+      extraMark,
+      layer: extraCompLayers[i]!,
+      primaryRefs,
+      prevRefs: i > 0 ? firstRefs : undefined,
+    });
+    extraCompOnlySize += stats.extraCompOnlySize;
+    repBaseOverlap += stats.repBaseOverlap;
   }
   return { extraCompOnlySize, repBaseOverlap };
 };
@@ -6283,27 +6310,97 @@ const estimatePrimaryActivationWork = (partition: ComponentPartition, primary: D
   return Math.max(1, work);
 };
 
-const layerClassPartitionWork = (partition: ComponentPartition, layer: readonly FittedCompRef[]): number => {
+const layerClassPartitionWork = (partition: ComponentPartition, layer: DiagYieldChunk): number => {
   const cached = partition.layerClassWork.get(layer);
   if (cached !== undefined) {
     return cached;
   }
   let work = 0;
-  for (const ref of layer) {
+  for (const { ref } of layer.components ?? []) {
     work += partition.compToClasses[partition.compIndex.get(ref)!]!.length;
   }
   partition.layerClassWork.set(layer, work);
   return work;
 };
 
+const primaryLayerWorkCacheKey = (primary: DiagYieldChunk, layer: DiagYieldChunk): string => {
+  const primaryId = primary.compSigId ?? 0;
+  const layerId = layer.compSigId ?? 0;
+  return primaryId > 0 && layerId > 0 ? `${primaryId}:${layerId}` : `c:${primary.chunkId}:${layer.chunkId}`;
+};
+
+const measurePrimaryLayerOverlapWork = (
+  partition: ComponentPartition,
+  primary: DiagYieldChunk,
+  layer: DiagYieldChunk,
+): { readonly overlapCount: number; readonly overlapClassWork: number } | undefined => {
+  const primaryComps = primary.components;
+  const layerComps = layer.components;
+  if (!(primaryComps?.length && layerComps?.length)) {
+    return { overlapCount: 0, overlapClassWork: 0 };
+  }
+  const [smaller, larger] = primaryComps.length <= layerComps.length ? [primary, layer] : [layer, primary];
+  const cost = smaller.components!.length;
+  if (cost > partition.overlapChecksRemaining) {
+    return undefined;
+  }
+  partition.overlapChecksRemaining -= cost;
+  const largerRefs = getChunkCompRefSet(larger)!;
+  let overlapCount = 0;
+  let overlapClassWork = 0;
+  for (const { ref } of smaller.components!) {
+    if (largerRefs.has(ref)) {
+      overlapCount += 1;
+      const compIdx = partition.compIndex.get(ref);
+      if (compIdx !== undefined) {
+        overlapClassWork += partition.compToClasses[compIdx]!.length;
+      }
+    }
+  }
+  return { overlapCount, overlapClassWork };
+};
+
+const layerWorkOverPrimary = (
+  partition: ComponentPartition,
+  primary: DiagYieldChunk,
+  layer: DiagYieldChunk,
+): number => {
+  const total = layerClassPartitionWork(partition, layer);
+  if (!primary.components?.length) {
+    return total;
+  }
+  if (primary === layer) {
+    return layer.components?.length ?? 0;
+  }
+  const key = primaryLayerWorkCacheKey(primary, layer);
+  const cached = partition.primaryLayerWork.get(key);
+  if (cached !== undefined) {
+    partition.primaryLayerWork.delete(key);
+    partition.primaryLayerWork.set(key, cached);
+    return cached;
+  }
+  const overlap = measurePrimaryLayerOverlapWork(partition, primary, layer);
+  const work = overlap ? overlap.overlapCount + (total - overlap.overlapClassWork) : total;
+  while (partition.primaryLayerWork.size >= MAX_TRIPLE_DELTA_CACHE_ENTRIES) {
+    const oldest = partition.primaryLayerWork.keys().next();
+    if (oldest.done) {
+      break;
+    }
+    partition.primaryLayerWork.delete(oldest.value);
+  }
+  partition.primaryLayerWork.set(key, work);
+  return work;
+};
+
 const estimateExtraRefsAndDeltaWork = (
   partition: ComponentPartition,
-  extraCompLayers: readonly (readonly FittedCompRef[])[],
+  primary: DiagYieldChunk,
+  extraCompLayers: readonly DiagYieldChunk[],
   deltaBaseCount: number,
 ): number => {
   let work = deltaBaseCount;
   for (const layer of extraCompLayers) {
-    work += layerClassPartitionWork(partition, layer);
+    work += layerWorkOverPrimary(partition, primary, layer);
   }
   return Math.max(1, work);
 };
@@ -6325,7 +6422,7 @@ const estimateExtraGroupPartitionWork = (
       }
     }
   }
-  return estimateExtraRefsAndDeltaWork(partition, group.extraCompLayers, deltaBaseCount);
+  return estimateExtraRefsAndDeltaWork(partition, repPrimary, group.extraCompLayers, deltaBaseCount);
 };
 
 interface ExtraTriplePartitionTask {
@@ -6631,16 +6728,6 @@ const measureSmallDeltaOverlap = (
   return { overlapCount, overlapSize };
 };
 
-const singleCompDeltaCacheKey = (survey: RawUsageSurvey, primary: DiagYieldChunk, delta: DiagYieldChunk): string =>
-  `${chunkCompSigId(survey, primary)}:${chunkCompSigId(survey, delta)}`;
-
-const twoCompDeltaCacheKey = (
-  survey: RawUsageSurvey,
-  primary: DiagYieldChunk,
-  big: DiagYieldChunk,
-  small: DiagYieldChunk,
-): string => `${chunkCompSigId(survey, primary)}:${chunkCompSigId(survey, big)}:${chunkCompSigId(survey, small)}`;
-
 const chunkDeltaSigKey = (survey: RawUsageSurvey, chunk: DiagYieldChunk): string => {
   const sigId = chunkCompSigId(survey, chunk);
   return sigId > 0 ? String(sigId) : `c:${chunk.chunkId}`;
@@ -6671,7 +6758,12 @@ const resolveSingleCompDelta = (
   primary: DiagYieldChunk,
   delta: DiagYieldChunk,
 ): CachedExtraCompDelta => {
-  const cacheKey = singleCompDeltaCacheKey(survey, primary, delta);
+  const primarySig = chunkCompSigId(survey, primary);
+  const deltaSig = chunkCompSigId(survey, delta);
+  if (delta === primary || (deltaSig > 0 && deltaSig === primarySig)) {
+    return EMPTY_EXTRA_COMP_DELTA;
+  }
+  const cacheKey = `${primarySig}:${deltaSig}`;
   const cached = touchCachedExtraCompDelta(survey, cacheKey);
   if (cached) {
     return cached;
@@ -6683,13 +6775,32 @@ const resolveSingleCompDelta = (
     return EMPTY_EXTRA_COMP_DELTA;
   }
   const computed: CachedExtraCompDelta = {
-    extraCompLayers: [chunkCompRefs(delta)],
+    extraCompLayers: [delta],
     extraCompCount: deltaLen - (overlap?.overlapCount ?? 0),
     extraCompSigKey: chunkDeltaSigKey(survey, delta),
     extraCompSize: chunkCompSizeSum(delta) - (overlap?.overlapSize ?? 0),
   };
   cacheExtraCompDelta(survey, cacheKey, computed);
   return computed;
+};
+
+const combineExtraCompDeltas = (
+  survey: RawUsageSurvey,
+  baseDelta: CachedExtraCompDelta,
+  small: DiagYieldChunk,
+  overlap: { readonly overlapCount: number; readonly overlapSize: number } | undefined,
+): CachedExtraCompDelta => {
+  const smallLen = small.components!.length;
+  if (overlap && overlap.overlapCount === smallLen) {
+    return baseDelta;
+  }
+  const smallSigKey = chunkDeltaSigKey(survey, small);
+  return {
+    extraCompLayers: baseDelta.extraCompLayers.length === 0 ? [small] : [...baseDelta.extraCompLayers, small],
+    extraCompCount: baseDelta.extraCompCount + (smallLen - (overlap?.overlapCount ?? 0)),
+    extraCompSigKey: baseDelta.extraCompSigKey === '' ? smallSigKey : `${baseDelta.extraCompSigKey}+${smallSigKey}`,
+    extraCompSize: baseDelta.extraCompSize + (chunkCompSizeSum(small) - (overlap?.overlapSize ?? 0)),
+  };
 };
 
 const resolveTwoCompDeltas = (
@@ -6699,35 +6810,24 @@ const resolveTwoCompDeltas = (
   second: DiagYieldChunk,
 ): CachedExtraCompDelta => {
   const [big, small] = first.components!.length >= second.components!.length ? [first, second] : [second, first];
-  const cacheableSmall = small.components!.length > 1;
-  const twoKey = cacheableSmall ? twoCompDeltaCacheKey(survey, primary, big, small) : undefined;
-  if (twoKey !== undefined) {
-    const cached = touchCachedExtraCompDelta(survey, twoKey);
-    if (cached) {
-      return cached;
-    }
+  const primarySig = chunkCompSigId(survey, primary);
+  const bigSig = chunkCompSigId(survey, big);
+  const smallSig = chunkCompSigId(survey, small);
+  if (small === primary || small === big || (smallSig > 0 && (smallSig === primarySig || smallSig === bigSig))) {
+    return resolveSingleCompDelta(survey, primary, big);
+  }
+  const twoKey = small.components!.length > 1 ? `${primarySig}:${bigSig}:${smallSig}` : undefined;
+  const cached = twoKey === undefined ? undefined : touchCachedExtraCompDelta(survey, twoKey);
+  if (cached) {
+    return cached;
   }
   const baseDelta = resolveSingleCompDelta(survey, primary, big);
-  const smallLen = small.components!.length;
   const overlap = measureSmallDeltaOverlap(survey, primary, big, small);
-  if (overlap && overlap.overlapCount === smallLen) {
-    if (twoKey !== undefined) {
-      cacheExtraCompDelta(survey, twoKey, baseDelta);
-    }
-    return baseDelta;
-  }
-  const smallRefs = chunkCompRefs(small);
-  const smallSigKey = chunkDeltaSigKey(survey, small);
-  const combined: CachedExtraCompDelta = {
-    extraCompLayers: baseDelta.extraCompLayers.length === 0 ? [smallRefs] : [...baseDelta.extraCompLayers, smallRefs],
-    extraCompCount: baseDelta.extraCompCount + (smallLen - (overlap?.overlapCount ?? 0)),
-    extraCompSigKey: baseDelta.extraCompSigKey === '' ? smallSigKey : `${baseDelta.extraCompSigKey}+${smallSigKey}`,
-    extraCompSize: baseDelta.extraCompSize + (chunkCompSizeSum(small) - (overlap?.overlapSize ?? 0)),
-  };
+  const resolved = combineExtraCompDeltas(survey, baseDelta, small, overlap);
   if (twoKey !== undefined) {
-    cacheExtraCompDelta(survey, twoKey, combined);
+    cacheExtraCompDelta(survey, twoKey, resolved);
   }
-  return combined;
+  return resolved;
 };
 
 const resolveExtraCompDelta = (
@@ -6747,7 +6847,7 @@ const resolveExtraCompDelta = (
 interface TripleDeltaInfo {
   readonly primary: DiagYieldChunk;
   readonly deltas: DiagYieldChunk[];
-  readonly extraCompLayers: readonly (readonly FittedCompRef[])[];
+  readonly extraCompLayers: readonly DiagYieldChunk[];
   readonly extraCompCount: number;
   readonly extraCompSigKey: string;
   readonly extraCompSize: number;
@@ -6885,7 +6985,7 @@ const initEntityTripleSummary = (
   survey: RawUsageSurvey,
   triple: DiagEntityTriple,
   reuseByKey: ReadonlyMap<string, number>,
-): void => {
+): TripleDeltaInfo | undefined => {
   const { fittedIndex } = survey;
   const nonEmptyIndices: number[] = [];
   for (let i = 0; i < triple.chunks.length; i += 1) {
@@ -6895,7 +6995,7 @@ const initEntityTripleSummary = (
   }
   if (nonEmptyIndices.length === 0) {
     assignExactTriple(triple, 0);
-    return;
+    return undefined;
   }
   if (nonEmptyIndices.length === 1) {
     const onlyIdx = nonEmptyIndices[0]!;
@@ -6905,14 +7005,14 @@ const initEntityTripleSummary = (
     triple.upperEntries = only.upperEntries;
     triple.isExact = only.isExact;
     triple.refineWork = only.refineWork;
-    return;
+    return undefined;
   }
   if (nonEmptyIndices.some((idx) => triple.chunks[idx]!.selfOversized)) {
     assignExactTriple(
       triple,
       nonEmptyIndices.reduce((sum, idx) => sum + triple.chunks[idx]!.upperEntries, 0),
     );
-    return;
+    return undefined;
   }
   triple.primaryIdx = selectPrimaryTripleChunkIndex(survey, triple, nonEmptyIndices, reuseByKey);
   triple.primaryBatchKey = chunkPrimaryBatchKey(survey, triple.chunks[triple.primaryIdx]!);
@@ -6922,15 +7022,13 @@ const initEntityTripleSummary = (
       triple,
       info.primary.distinctEntries + countDeltaKeysAddedOverPrimary(fittedIndex, info.primary, info.deltas),
     );
-    return;
-  }
-  if (!info.primary.customMaps && info.extraCustomMaps.length === 0) {
-    triple.extraCompSigKey = info.extraCompSigKey;
+    return undefined;
   }
   triple.lowerEntries = Math.max(...nonEmptyIndices.map((idx) => triple.chunks[idx]!.lowerEntries));
   triple.upperEntries = nonEmptyIndices.reduce((sum, idx) => sum + triple.chunks[idx]!.upperEntries, 0);
   triple.isExact = false;
   triple.refineWork = estimateTripleRefineWork(info.primary, info);
+  return info;
 };
 
 const MAX_DIAG_UNION_CACHE_ENTRIES = 65_536;
@@ -6947,24 +7045,32 @@ const createBoundedCompUnionCache = (): BoundedCompUnionCache => ({
   retainedEntries: 0,
 });
 
-const buildComponentUnionSetFromLayers = (
-  fittedIndex: FittedItemIndex,
-  layers: readonly (readonly FittedCompRef[])[],
-): Set<string> => {
-  const union = new Set<string>();
-  for (const layer of layers) {
-    for (const ref of layer) {
-      for (const key of componentMapFor(fittedIndex, ref).keys()) {
-        union.add(key);
-      }
+const layerUnionBuildCost = (layers: readonly DiagYieldChunk[]): number => {
+  const firstRefs = layers.length > 1 ? getChunkCompRefSet(layers[0]!) : undefined;
+  let buildCost = 0;
+  for (let i = 0; i < layers.length; i += 1) {
+    const prevRefs = i > 0 ? firstRefs : undefined;
+    for (const { ref } of layers[i]!.components ?? []) {
+      buildCost += prevRefs?.has(ref) ? 1 : ref.size;
     }
   }
+  return buildCost;
+};
+
+const buildComponentUnionSetFromLayers = (
+  fittedIndex: FittedItemIndex,
+  layers: readonly DiagYieldChunk[],
+): Set<string> => {
+  const union = new Set<string>();
+  visitExtraLayerKeys(fittedIndex, layers, undefined, (key) => {
+    union.add(key);
+  });
   return union;
 };
 
 const getOrBuildBoundedCompUnion = (
   fittedIndex: FittedItemIndex,
-  spec: { readonly key: string; readonly layers: readonly (readonly FittedCompRef[])[] },
+  spec: { readonly key: string; readonly layers: readonly DiagYieldChunk[] },
   cache: BoundedCompUnionCache,
   budget: { remaining: number },
 ): Set<string> | undefined => {
@@ -6974,12 +7080,7 @@ const getOrBuildBoundedCompUnion = (
     cache.maps.set(spec.key, cached);
     return cached;
   }
-  let buildCost = 0;
-  for (const layer of spec.layers) {
-    for (const ref of layer) {
-      buildCost += ref.size;
-    }
-  }
+  const buildCost = layerUnionBuildCost(spec.layers);
   if (buildCost > budget.remaining) {
     return undefined;
   }
@@ -7100,7 +7201,8 @@ const tryComputeTripleWithPartition = (
   if (primaryWork === undefined) {
     return undefined;
   }
-  const work = primaryWork + estimateExtraRefsAndDeltaWork(partition, info.extraCompLayers, info.deltaBaseCount);
+  const work =
+    primaryWork + estimateExtraRefsAndDeltaWork(partition, info.primary, info.extraCompLayers, info.deltaBaseCount);
   if (work > budget.remaining) {
     return undefined;
   }
@@ -7116,23 +7218,25 @@ const tryComputeTripleWithPartition = (
   return info.primary.distinctEntries + extraAdded + deltaAdded;
 };
 
-const totalLayerRefCount = (layers: readonly (readonly FittedCompRef[])[]): number => {
+const totalLayerRefCount = (layers: readonly DiagYieldChunk[]): number => {
   let count = 0;
   for (const layer of layers) {
-    count += layer.length;
+    count += layer.components?.length ?? 0;
   }
   return count;
 };
 
 const visitExtraLayerKeys = (
   fittedIndex: FittedItemIndex,
-  layers: readonly (readonly FittedCompRef[])[],
+  layers: readonly DiagYieldChunk[],
   primaryRefs: ReadonlySet<FittedCompRef> | undefined,
   onKey: (key: string) => void,
 ): void => {
-  for (const layer of layers) {
-    for (const ref of layer) {
-      if (primaryRefs?.has(ref)) {
+  const firstRefs = layers.length > 1 ? getChunkCompRefSet(layers[0]!) : undefined;
+  for (let i = 0; i < layers.length; i += 1) {
+    const prevRefs = i > 0 ? firstRefs : undefined;
+    for (const { ref } of layers[i]!.components ?? []) {
+      if (primaryRefs?.has(ref) || prevRefs?.has(ref)) {
         continue;
       }
       for (const key of componentMapFor(fittedIndex, ref).keys()) {
@@ -7146,7 +7250,7 @@ const computeDisjointExtraCompAdded = (
   survey: RawUsageSurvey,
   spec: {
     readonly primary: DiagYieldChunk;
-    readonly extraCompLayers: readonly (readonly FittedCompRef[])[];
+    readonly extraCompLayers: readonly DiagYieldChunk[];
     readonly extraCompSize: number;
     readonly extraCompKey: string;
     readonly primaryCompUnion?: ReadonlySet<string> | undefined;
@@ -7183,12 +7287,7 @@ const resolvePrimaryCompUnion = (
     return { ok: true };
   }
   const compKey = String(chunkCompSigId(survey, primary));
-  const union = getOrBuildBoundedCompUnion(
-    survey.fittedIndex,
-    { key: compKey, layers: [chunkCompRefs(primary)] },
-    cache,
-    budget,
-  );
+  const union = getOrBuildBoundedCompUnion(survey.fittedIndex, { key: compKey, layers: [primary] }, cache, budget);
   return union ? { ok: true, union } : { ok: false };
 };
 
@@ -7219,7 +7318,6 @@ const countDeltaKeysAddedOverPrimaryAndExtra = (
 
 const computeTripleViaCachedExtraComp = (
   survey: RawUsageSurvey,
-  triple: DiagEntityTriple,
   info: TripleDeltaInfo,
   opts: {
     readonly primaryCompUnion?: ReadonlySet<string> | undefined;
@@ -7227,8 +7325,7 @@ const computeTripleViaCachedExtraComp = (
     readonly budget: { remaining: number };
   },
 ): number | undefined => {
-  const { primary, deltas, extraCompLayers, extraCompCount, extraCompSize } = info;
-  const extraSig = triple.extraCompSigKey ?? info.extraCompSigKey;
+  const { primary, deltas, extraCompLayers, extraCompCount, extraCompSize, extraCompSigKey } = info;
   const extraCompAdded =
     extraCompCount === 0
       ? 0
@@ -7238,7 +7335,7 @@ const computeTripleViaCachedExtraComp = (
             primary,
             extraCompLayers,
             extraCompSize,
-            extraCompKey: `${primary.chunkId}\0${extraSig}`,
+            extraCompKey: `${primary.chunkId}\0${extraCompSigKey}`,
             primaryCompUnion: opts.primaryCompUnion,
           },
           opts.cache,
@@ -7251,7 +7348,7 @@ const computeTripleViaCachedExtraComp = (
   if (info.deltaFittedBaseCount > 0 && extraCompCount > 0) {
     extraCompUnion = getOrBuildBoundedCompUnion(
       survey.fittedIndex,
-      { key: extraSig, layers: extraCompLayers },
+      { key: extraCompSigKey, layers: extraCompLayers },
       opts.cache,
       opts.budget,
     );
@@ -7330,7 +7427,7 @@ const computeTripleExactSizeBudgeted = (
     return undefined;
   }
   if (info.extraCustomMaps.length === 0 && !info.primary.customMaps) {
-    return computeTripleViaCachedExtraComp(survey, triple, info, {
+    return computeTripleViaCachedExtraComp(survey, info, {
       primaryCompUnion: primaryUnion.union,
       cache: ctx.cache,
       budget: ctx.budget,
@@ -7376,9 +7473,10 @@ const countTriplePrimaryKeyReuse = (survey: RawUsageSurvey): Map<string, number>
 const addTripleToPrimaryBatch = (
   survey: RawUsageSurvey,
   byPrimaryKey: Map<string, PrimaryTripleBatch>,
-  primary: DiagYieldChunk,
   triple: DiagEntityTriple,
+  info: TripleDeltaInfo,
 ): void => {
+  const { primary, extraCompSigKey } = info;
   const primaryKey = chunkPrimaryBatchKey(survey, primary);
   let batch = byPrimaryKey.get(primaryKey);
   if (!batch) {
@@ -7391,17 +7489,15 @@ const addTripleToPrimaryBatch = (
     };
     byPrimaryKey.set(primaryKey, batch);
   }
-  const extraSigKey = triple.extraCompSigKey!;
-  let group = batch.extraGroups.get(extraSigKey);
+  let group = batch.extraGroups.get(extraCompSigKey);
   if (!group) {
-    const info = collectTripleDeltas(survey, triple);
     group = {
-      extraSigKey,
+      extraSigKey: extraCompSigKey,
       extraCompLayers: info.extraCompLayers,
       extraCompCount: info.extraCompCount,
       triples: [],
     };
-    batch.extraGroups.set(extraSigKey, group);
+    batch.extraGroups.set(extraCompSigKey, group);
   }
   group.triples.push(triple);
 };
@@ -7419,21 +7515,19 @@ const collectUncertainTripleBatches = (
   const customTriples: DiagEntityTriple[] = [];
   for (const entity of survey.entityRoutes) {
     for (const triple of entity.triples) {
-      initEntityTripleSummary(survey, triple, reuseByKey);
+      const info = initEntityTripleSummary(survey, triple, reuseByKey);
       if (triple.isExact) {
         continue;
       }
-      const primary = triple.chunks[triple.primaryIdx]!;
-      const hasOther = triple.chunks.some((chunk, idx) => idx !== triple.primaryIdx && chunk.upperEntries > 0);
-      if (!hasOther) {
+      if (!info) {
         singleChunkTriples.push(triple);
         continue;
       }
-      if (triple.extraCompSigKey === undefined) {
+      if (info.primary.customMaps || info.extraCustomMaps.length > 0) {
         customTriples.push(triple);
         continue;
       }
-      addTripleToPrimaryBatch(survey, byPrimaryKey, primary, triple);
+      addTripleToPrimaryBatch(survey, byPrimaryKey, triple, info);
     }
   }
   return { primaryBatches: [...byPrimaryKey.values()], singleChunkTriples, customTriples };
@@ -9341,7 +9435,7 @@ const refineCompSigChunk = (
   }
   const compUnion = getOrBuildBoundedCompUnion(
     survey.fittedIndex,
-    { key: String(chunkCompSigId(survey, chunk)), layers: [chunkCompRefs(chunk)] },
+    { key: String(chunkCompSigId(survey, chunk)), layers: [chunk] },
     ctx.cache,
     ctx.budget,
   );
