@@ -11,6 +11,7 @@ import { actorWearFrame } from './actorWearFit.ts';
 import { aftermathIssues } from './aftermathOdds.ts';
 import { authoredLayoutIssues } from './authoredLayout.ts';
 import { boardingFits } from './blockEntities.ts';
+import { isFullCube } from './blockShape.ts';
 import { buildingBriefIssues } from './buildingBriefs.ts';
 import type { BundleAdmission } from './bundleAdmission.ts';
 import { capabilityIssues, claimed } from './capabilities.ts';
@@ -3675,7 +3676,7 @@ const checkBeamShape = (registry: Registry, block: BlockDef, report: Report): vo
   if (!registry.blockMaterials.get(block.material)?.structural) {
     report('blocks', block.id, '.loadPath', 'beams require a structural material');
   }
-  if (!block.solid || block.strut || block.wireMesh || block.fencePosts || block.liquid) {
+  if (!isFullCube(block)) {
     report('blocks', block.id, '.loadPath', 'beams require solid bodies and no other shape');
   }
 };
@@ -3719,7 +3720,7 @@ const checkRampLength = (block: BlockDef, report: Report): void => {
   if (length > MESH_REACH) {
     report('blocks', block.id, '.rampLength', `ramp lengths reach at most ${MESH_REACH} cells, the mesh border`);
   }
-  if (length > 0 && (!block.solid || block.liquid || block.strut || block.wireMesh || block.fencePosts)) {
+  if (length > 0 && !isFullCube(block)) {
     report('blocks', block.id, '.rampLength', 'ramps require solid bodies and no other shape');
   }
   const [eases, stated] = [length > 0, block.slopesFrom !== undefined];

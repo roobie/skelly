@@ -9,6 +9,7 @@ import {
   placementOf,
 } from './authoredPlacement.ts';
 import { groundIndex, LOT_APRON_M, LOT_REACH_M, lotHeight, lotOf, surfaceFoundation } from './authoredTerrain.mjs';
+import { isFullCube } from './blockShape.ts';
 import { claimed } from './capabilities.ts';
 import type { Registry } from './content.ts';
 import { CHUNK, type Vec3 } from './coords.ts';
@@ -410,6 +411,15 @@ const vehicleClearanceIssues = ({
   });
 };
 
+/** Why a block cannot pave: paving replaces the land's top block, so it must be ground. */
+export const pavingSurfaceProblem = (registry: Registry, surface: string): string | undefined => {
+  const index = registry.blockIds.get(surface);
+  if (index === undefined) {
+    return `no block "${surface}"`;
+  }
+  return isFullCube(registry.blocks[index]!) ? undefined : `block "${surface}" is not ground: paving takes a full cube`;
+};
+
 export const authoredLayoutIssues = (layout: SiteLayoutDef, registry: Registry): [string, string][] => {
   const issues: [string, string][] = [];
   if (['city', 'forest'].includes(layout.id)) {
@@ -625,8 +635,9 @@ export const authoredLayoutIssues = (layout: SiteLayoutDef, registry: Registry):
   (layout.paving ?? []).forEach(({ rect, surface }, i) => {
     check([rect.x0, rect.z0], `.paving[${i}].rect`);
     check([rect.x1, rect.z1], `.paving[${i}].rect`);
-    if (!registry.blockIds.has(surface)) {
-      issues.push([`.paving[${i}].surface`, `no block "${surface}"`]);
+    const problem = pavingSurfaceProblem(registry, surface);
+    if (problem) {
+      issues.push([`.paving[${i}].surface`, problem]);
     }
   });
   issues.push(...waterIssues(layout, footprints, standing, check));

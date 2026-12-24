@@ -5,6 +5,7 @@ import {
   type GroundLot,
   type GroundProfile,
   levelledFloor,
+  pavingSurfaceProblem,
   walkableAround,
 } from './authoredLayout.ts';
 import { buildingFootprint, buildingSource, layoutBuildingSite, parkedLots, placementOf } from './authoredPlacement.ts';
@@ -542,8 +543,9 @@ const compoundIssues = (
   const plan: Rect = { x0: 0, z0: 0, x1: w, z1: d };
   if (ask.paving) {
     const { surface, rects } = ask.paving;
-    if (!registry.blockIds.has(surface)) {
-      issues.push([`${path}.paving.surface`, `no block "${surface}"`]);
+    const problem = pavingSurfaceProblem(registry, surface);
+    if (problem) {
+      issues.push([`${path}.paving.surface`, problem]);
     }
     rects.forEach((rect, i) => {
       if (!rectContains(plan, rect)) {

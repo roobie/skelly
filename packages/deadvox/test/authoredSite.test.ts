@@ -439,6 +439,14 @@ const layoutValidationBase = [
             }) => block,
           ),
         { id: 'validation_water', name: 'Water', color: '#123456', solid: false, opaque: false, liquid: fixtureLiquid },
+        {
+          id: 'validation_posts',
+          name: 'Posts',
+          color: '#123456',
+          solid: true,
+          opaque: false,
+          fencePosts: { widthBlocks: 0.2, spacingBlocks: 1 },
+        },
       ],
       layouts: baseLayoutIds.map(validationLayout),
     },
@@ -1163,6 +1171,20 @@ describe('authored layout acceptance', () => {
     const paving = (rect: typeof fixture.bounds, surface: string) => ({ ...fixture, paving: [{ rect, surface }] });
     invalid(paving({ x0, z0, x1: x1 + 1, z1 }, fixture.tracks[0]?.surface ?? 'asphalt'), 'outside site bounds');
     invalid(paving({ x0, z0, x1, z1 }, 'no_such_block'), 'no block "no_such_block"');
+  });
+  it.each(['air', 'validation_water', 'validation_posts'])('rejects paving surfaced in %s, as no ground', (surface) => {
+    const fixture = acceptedSiteFixture();
+    const data = { ...fixture, paving: [{ rect: fixture.bounds, surface }] };
+    const { issues } = buildRegistry([
+      ...layoutValidationBase,
+      { source: 'layout-test.json', data: { layouts: [data] } },
+    ]);
+    expect(issues.filter(({ source }) => source === 'layout-test.json')).toEqual([
+      expect.objectContaining({
+        path: expect.stringContaining('.paving[0].surface'),
+        message: expect.stringContaining('not ground'),
+      }),
+    ]);
   });
   it('checks the track width, not only its centreline, against bounds', () => {
     const fixture = acceptedSiteFixture();

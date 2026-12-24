@@ -34,6 +34,7 @@ import { parse, safeParse } from 'valibot';
 import { expect, it } from 'vitest';
 import { compileJsonnetFile } from '../../../tools/jsonnet/index.mjs';
 import { buildFixtureRegistry, fixtureLootContext } from './economyFixtures.ts';
+import { fixtureLiquid } from './fixtures/liquidBlock.ts';
 import { parkedVehicleSources } from './fixtures/parkedVehicles.ts';
 import { quietMesherSource } from './fixtures/quietMesherSource.ts';
 import { fixtureScenario, fixtureScenarioSources, fixtureStartRow } from './fixtures/scenario.ts';
@@ -1664,7 +1665,33 @@ it.each([
   );
 });
 
+/** The fixture's content with two blocks that are no ground: a liquid, and posts with open air between them. */
+const loadWithOpenBlocks = (scenario: ComposedSiteDef) => {
+  const sources = scenarioSources(scenario);
+  const blocks = sources
+    .map((source) => (source.data as ContentFile).blocks)
+    .find((rows) => rows?.some(({ id }) => id === 'asphalt'))!;
+  const asphalt = blocks.find(({ id }) => id === 'asphalt')!;
+  blocks.push(
+    { ...asphalt, id: 'fixture_pond', solid: false, opaque: false, liquid: fixtureLiquid },
+    { ...asphalt, id: 'fixture_posts', opaque: false, fencePosts: { widthBlocks: 0.2, spacingBlocks: 1 } },
+  );
+  return buildRegistry(sources);
+};
+
+it.each(['air', 'fixture_pond', 'fixture_posts'])('refuses at load paving surfaced in %s, as no ground', (surface) => {
+  const patch = yardPaving(surface, { x0: 2, z0: 2, x1: 4, z1: 4 });
+  // The refused site takes its start with it, so this is one issue among the ones that follow from it.
+  expect(loadWithOpenBlocks(withAsks([yardAsk(patch)])).issues).toContainEqual(
+    expect.objectContaining({
+      path: expect.stringContaining('.paving.surface'),
+      message: expect.stringContaining('not ground'),
+    }),
+  );
+});
+
 it.each([
+  ['an edge off the placement grid', yardPaving('asphalt', { x0: 2, z0: 2, x1: 4.25, z1: 4 }), 'paving.rects.0.x1'],
   ['an empty rectangle', yardPaving('asphalt', { x0: 2, z0: 2, x1: 2, z1: 4 }), 'paving.rects.0'],
   ['no rectangle', yardPaving('asphalt'), 'paving.rects'],
 ])('refuses paving with %s, naming its path', (_label, patch, path) => {

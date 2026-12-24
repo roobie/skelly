@@ -233,6 +233,12 @@ const OnPlacementGrid = pipe(
   check(onPlacementGrid, `must be a multiple of ${PLACEMENT_GRID_METRES} m, the placement grid`),
 );
 
+// A rectangle turned with its plan covers the same block centres only when every edge lies on the grid.
+const GridRect = pipe(
+  strictObject({ x0: OnPlacementGrid, z0: OnPlacementGrid, x1: OnPlacementGrid, z1: OnPlacementGrid }),
+  LayoutRect,
+);
+
 const DistanceCurveSchema = strictObject({
   from: Id,
   curve: pipe(
@@ -329,7 +335,7 @@ const CompoundAskSchema = strictObject({
   distance: optional(DistanceCurveSchema),
   children: pipe(array(CompoundChildSchema), nonEmpty('needs a child')),
   /** Open ground the plan surfaces: a block, and rectangles in metres on the unturned plan. */
-  paving: optional(strictObject({ surface: Id, rects: pipe(array(LayoutRect), nonEmpty('needs a rectangle')) })),
+  paving: optional(strictObject({ surface: Id, rects: pipe(array(GridRect), nonEmpty('needs a rectangle')) })),
   /** Who stands in its open ground, anywhere on the plan between its children. */
   occupants: optional(strictObject(OccupantDraw)),
 });
