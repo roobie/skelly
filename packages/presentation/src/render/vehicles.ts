@@ -19,12 +19,13 @@ import {
 import { CHUNK, toChunk, type Vec3 } from '@skelly/engine/world';
 import { Box3, type BufferGeometry, Group, type Material, Matrix4, Mesh, type Object3D, Vector3 } from 'three';
 import { type ItemLook, itemFinishLook, itemFinishName, itemLook } from './itemLook.ts';
-import { applyItemStateLook, disposeItemStateMaterials } from './itemStateLook.ts';
+import { applyItemStateLook, disposeItemStateMaterials, materialLook } from './itemStateLook.ts';
 import type { ModelLibrary } from './models.ts';
 import { setShadowCasterClass } from './shadowCasterClasses.ts';
-import { addSkyCellAnchors, OwnGeometry, skyAnchoredCopy } from './skyAnchor.ts';
+import { type SharedCopy, SharedSkyMaterials } from './sharedSkyMaterials.ts';
+import { addSkyCellAnchors, OwnGeometry } from './skyAnchor.ts';
 import { freezeMatrices } from './staticMatrices.ts';
-import type { VehicleFinishes } from './vehicleFinishes.ts';
+import { isFinished, type VehicleFinishes } from './vehicleFinishes.ts';
 
 type Vehicle = NonNullable<ReturnType<VehicleInstances['get']>>;
 type PartPose = VehiclePartProjection['pose'];
@@ -71,8 +72,8 @@ interface RenderedVehicle {
   /** What the drawing was last found to stand for; a change that leaves the signature alone updates it. */
   drawnFrom: DrawnFrom;
   readonly group: Group;
-  /** The anchored geometry and material copies made for this build alone, freed with it. */
-  readonly owned: readonly (BufferGeometry | Material)[];
+  /** The geometry anchored for this build alone and its holds on shared materials, given up with it. */
+  readonly owned: readonly Pick<BufferGeometry, 'dispose'>[];
   /** Each drawn part's posing group by fitting id, which a swing moves without a rebuild. */
   readonly posed: ReadonlyMap<string, Group>;
   /** The parts posed off where they are saved at the last frame, which the next frame stands right once they rest. */
@@ -231,6 +232,7 @@ export class VehicleMeshes {
   private readonly reveal: ColumnReveal | undefined;
   /** Each build's `parkedReach`, as of the record it was projected from. */
   private readonly reaches = new Map<number, { readonly vehicle: Vehicle; readonly box: Box3 }>();
+  private readonly materials = new SharedSkyMaterials();
   private readonly drawnBox = new Box3();
   private readonly drawnPose = new Matrix4();
   private occupied: { vehicles: VehicleInstances; light: VehicleOccupancy } | undefined;
@@ -434,9 +436,6 @@ export class VehicleMeshes {
         posed.set(part.fittingId, partPose);
       }
     }
-    if (previous) {
-      this.drop(previous);
-    }
     // A vehicle stands where it is built until its render signature changes and it is rebuilt whole; only a swing
     // moves a part in place meanwhile.
     freezeMatrices(group);
@@ -459,6 +458,10 @@ export class VehicleMeshes {
           })),
       }),
     };
+    // Dropped only now, so what the two drawings share is not freed and made again between them.
+    if (previous) {
+      this.drop(previous);
+    }
     this.rendered.set(id, rendered);
     this.pose(rendered, id, frame);
   }
@@ -606,7 +609,7 @@ export class VehicleMeshes {
   private anchorToSky(
     group: Group,
     { blocked, own }: { blocked: (x: number, y: number, z: number) => boolean; own: readonly SkyBounds[] },
-  ): (BufferGeometry | Material)[] {
+  ): RenderedVehicle['owned'] {
     group.updateWorldMatrix(true, true);
     const meshes: Mesh[] = [];
     group.traverse((object) => {
@@ -614,15 +617,17 @@ export class VehicleMeshes {
         meshes.push(object);
       }
     });
-    const copies = new Map<Material, Material>();
+    const copies = new Map<Material, SharedCopy>();
     for (const material of meshes.flatMap(materialsOf)) {
       if (!copies.has(material)) {
-        copies.set(material, skyAnchoredCopy(material));
+        // A finished copy of a state copy carries the state's mark, so the coat is part of the look too.
+        const look = `${materialLook(material)}:${isFinished(material)}`;
+        copies.set(material, this.materials.take(look, material));
       }
     }
     // The anchored copies stand in for any state-owned material, which nothing draws once they do.
     disposeItemStateMaterials(group);
-    const anchored = (material: Material): Material => copies.get(material) ?? material;
+    const anchored = (material: Material): Material => copies.get(material)!.material;
     const ownGeometry = new OwnGeometry(own);
     const geometries = meshes.map((mesh) => {
       const geometry = mesh.geometry.clone();

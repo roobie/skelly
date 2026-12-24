@@ -1,10 +1,12 @@
 import type { Inventory } from '@skelly/engine/inventory';
+import { applyItemStateLook, materialLook } from '@skelly/presentation/internal/render/itemStateLook.ts';
 import type { ModelLibrary } from '@skelly/presentation/internal/render/models.ts';
+import { VehicleFinishes } from '@skelly/presentation/internal/render/vehicleFinishes.ts';
 import { VehicleMeshes } from '@skelly/presentation/internal/render/vehicles.ts';
-import { Group, Matrix4, type Object3D } from 'three';
+import { BoxGeometry, Group, type Material, Matrix4, Mesh, MeshStandardMaterial, type Object3D, Texture } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { carriedAbout } from './parkedPoseSupport.ts';
-import { scale } from './snapshotTestSupport.ts';
+import { createRuntime, scale, registry as shipped } from './snapshotTestSupport.ts';
 import { near, parkedFixture, registry } from './stowedKitSupport.ts';
 
 /** Model copies as empty groups named for their model, so the drawing is read without any file loaded. */
@@ -126,5 +128,144 @@ describe('a build no column of which is shown', () => {
     rendered.sync(inventory, 3);
     expect(inScene(), 'where a mover draws it').toBe(true);
     rendered.dispose();
+  });
+});
+
+/** A shipped build with a painted and an unpainted material in every part's model, and its sharing told apart. */
+const paintedModels = () => {
+  const paint = new MeshStandardMaterial();
+  paint.userData = { paintable: 'paint', itemMaterialIndex: 0 };
+  const glass = new MeshStandardMaterial();
+  glass.userData = { itemMaterialIndex: 0 };
+  const scene = new Group().add(new Mesh(new BoxGeometry(), paint), new Mesh(new BoxGeometry(), glass));
+  return { has: () => true, part: () => scene.clone() } as never;
+};
+
+/** The materials build `id` draws with. */
+const materialsOf = (rendered: VehicleMeshes, id: number): Set<Material> => {
+  const materials = new Set<Material>();
+  rendered.groupFor(id)!.traverse((node) => {
+    if (node instanceof Mesh) {
+      materials.add(node.material as Material);
+    }
+  });
+  return materials;
+};
+
+/** Test-owned builds, one for each paint named, each the shipped hatchback with its bonnet painted so. */
+const paintedBuilds = (paints: readonly string[]) => {
+  const hatchback = shipped.vehicleBlueprints.get('hatchback')!;
+  const [first] = [...shipped.finishes.values()];
+  const coat = { amount: 1, roughness: 0.1, metallic: 0 };
+  for (const [index, id] of ['fixture_coat_a', 'fixture_coat_b'].entries()) {
+    const colour = [index, 0.5, 0.5] as [number, number, number];
+    shipped.finishes.set(id, { ...first!, id, colour, finish: { ...first!.finish, clearcoat: coat } });
+  }
+  const { inventory } = createRuntime();
+  const ids = paints.map((paint, index) => {
+    const blueprint = `fixture_painted_${index}`;
+    shipped.vehicleBlueprints.set(blueprint, {
+      ...hatchback,
+      id: blueprint,
+      fittings: hatchback.fittings.map((fitting) =>
+        fitting.id === 'bonnet' ? { ...fitting, finish: paint } : fitting,
+      ),
+    });
+    return inventory.registerVehicle({
+      placementKey: `cheap.${index}`,
+      blueprint,
+      origin: [index * 100, 11, 0],
+      facing: 'n',
+    });
+  });
+  return { inventory, ids };
+};
+
+describe('materials shared between builds', () => {
+  it('are one copy for one look, which outlives either build and is freed with the last', () => {
+    const { inventory, ids } = paintedBuilds(['fixture_coat_a', 'fixture_coat_a']);
+    const [one, two] = ids as [number, number];
+    const rendered = new VehicleMeshes(shipped, paintedModels(), scale.blockSize);
+    rendered.sync(inventory, 0);
+    const materials = [...materialsOf(rendered, one)];
+    expect([...materialsOf(rendered, two)], 'the same paint and glass').toEqual(materials);
+    const freed = materials.map((material) => vi.spyOn(material, 'dispose'));
+
+    inventory.vehicles.end(one);
+    rendered.sync(inventory, 1);
+    for (const spy of freed) {
+      expect(spy, 'still drawn by the other').not.toHaveBeenCalled();
+    }
+    expect([...materialsOf(rendered, two)]).toEqual(materials);
+
+    inventory.vehicles.end(two);
+    rendered.sync(inventory, 2);
+    for (const spy of freed) {
+      expect(spy).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('are never one copy for two paints', () => {
+    const { inventory, ids } = paintedBuilds(['fixture_coat_a', 'fixture_coat_b']);
+    const [one, two] = ids as [number, number];
+    const rendered = new VehicleMeshes(shipped, paintedModels(), scale.blockSize);
+    rendered.sync(inventory, 0);
+    const other = materialsOf(rendered, two);
+    const unshared = [...materialsOf(rendered, one)].filter((material) => !other.has(material));
+
+    expect(unshared, "the first build's paint").toHaveLength(1);
+    rendered.dispose();
+  });
+
+  it('are never one copy for a paint with its coat and without', () => {
+    const { inventory, ids } = paintedBuilds(['fixture_coat_a', 'fixture_coat_a']);
+    const [one, two] = ids as [number, number];
+    const finishes = new VehicleFinishes({ texture: new Texture(), update: () => undefined }, 0.25, {
+      add: () => undefined,
+    } as never);
+    let columns = 0;
+    const rendered = new VehicleMeshes(shipped, paintedModels(), scale.blockSize, {
+      finishes,
+      reveal: {
+        get revealVersion() {
+          return columns;
+        },
+        // The second build stands 100 blocks east, so it can be left drawn as it was while the first is redrawn.
+        isRevealed: (x) => columns === 0 || x < 50,
+      },
+    });
+    rendered.sync(inventory, 0);
+    columns = 1;
+    finishes.setEnabled(true);
+    rendered.sync(inventory, 1);
+    const plain = materialsOf(rendered, two);
+    const coated = [...materialsOf(rendered, one)].filter((material) => !plain.has(material));
+
+    expect(coated, 'the coated paint').toHaveLength(1);
+    expect((coated[0] as MeshStandardMaterial & { clearcoat: number }).clearcoat).toBe(1);
+    rendered.dispose();
+  });
+
+  it('are told apart by wear, and alike for the same wear', () => {
+    const [model, wear] = [...shipped.models.values()]
+      .flatMap((def) => {
+        const presentation = def.itemPresentation;
+        const bands = presentation && shipped.itemWear.get(presentation.wear)?.bands;
+        const tints = bands?.map((band) => JSON.stringify(band.tints[presentation!.materials[0]!]));
+        const worn = tints?.flatMap((tint, band) => (tint === undefined ? [] : [band])) ?? [];
+        const other = worn.find((band) => tints![band] !== tints![worn[0]!]);
+        return other === undefined ? [] : [[def, [worn[0]!, other]] as const];
+      })
+      .at(0)!;
+    const library = new MeshStandardMaterial();
+    library.userData = { itemMaterialIndex: 0 };
+    const look = (band: number): string => {
+      const mesh = new Mesh(new BoxGeometry(), library);
+      applyItemStateLook(mesh, { model: model.id, state: { wear: band }, slots: [], hidden: [], key: '' }, shipped);
+      return materialLook(mesh.material as Material);
+    };
+
+    expect(look(wear[0])).toBe(look(wear[0]));
+    expect(look(wear[0])).not.toBe(look(wear[1]));
   });
 });
