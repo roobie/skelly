@@ -39,7 +39,7 @@ import {
 } from './items.ts';
 import { type Pose, rotatedSize, rotationOf, type Tip } from './orientation.ts';
 import { type Body, bodyOverlapsBlock } from './physics.ts';
-import type { WorldBox } from './powerInstruments.ts';
+import { socketPoints, type WorldBox } from './powerInstruments.ts';
 import { BLOCK_SIZE } from './scale.ts';
 import type { BoardingDef, DoorLockDef, InventoryTuningDef, PartBlueprintDef } from './schema.ts';
 import { shapeBlocks } from './shapeSolid.ts';
@@ -54,14 +54,36 @@ interface ChargingState {
   atGameMilliseconds: number;
 }
 
-/**
- * A power cable plugged into the piece it was paid out from. `to` is the uid of the piece its other end is connected
- * at, which no later piece can take; absent, its free end is with the player paying it out
- * (`src/core/sitePower.ts`, `SitePower.cablesAt`).
- */
-export interface LaidCable<Node> {
+/** One socket of a powered piece. */
+export interface CableEnd {
+  readonly piece: number;
+  readonly socket: number;
+}
+
+/** A cable plugged in at both ends: its host's socket and the socket of the piece its other end is in. */
+export interface LinkedCable<Node> {
   readonly item: Node;
-  readonly to?: number;
+  /** The socket of the piece that holds the record. */
+  readonly socket: number;
+  readonly to: CableEnd;
+}
+
+/**
+ * A cable that came out of both sockets and waits for floor to lie on (`packages/deadvox/docs/electricity.md`,
+ * "Cable"). Its socket only places it on the piece; it claims none and links nothing.
+ */
+export interface PendingCoil<Node> {
+  readonly item: Node;
+  readonly socket: number;
+  readonly to?: undefined;
+}
+
+export type LaidCable<Node> = LinkedCable<Node> | PendingCoil<Node>;
+
+/** One end of a cable plugged in while the coil stays in the controlled character's hand. */
+export interface CableLead {
+  readonly socket: number;
+  readonly itemUid: number;
 }
 
 export interface BlockEntity {
@@ -93,8 +115,12 @@ export interface BlockEntity {
    */
   housing?: readonly HousingOverride<Item>[] | undefined;
   charging?: ChargingState | undefined;
-  /** The cables paid out from this piece. Only `BlockEntities` writes them. */
+  /** The cables whose first plug is in this piece. Only `BlockEntities` writes them. */
   cables?: readonly LaidCable<Item>[] | undefined;
+  /** The controlled character's lead plugged into this piece. Only `BlockEntities` writes it. */
+  lead?: CableLead | undefined;
+  /** The uid of the remote a switch box answers. Only `BlockEntities` writes it. */
+  pairedRemote?: number | undefined;
   /** A container's contents show once it's been searched. */
   searched: boolean;
   window?: WindowState | undefined;
@@ -153,6 +179,40 @@ export interface BlockEntityState {
   housing?: HousingOverride<ItemState>[];
   charging?: ChargingState;
   cables?: LaidCable<ItemState>[];
+  lead?: CableLead;
+  pairedRemote?: number;
+}
+
+/** A cable transition the picture and the sound follow. */
+export interface CableEvent {
+  readonly kind: 'plug' | 'unplug' | 'snap' | 'relay' | 'paired';
+  /** The piece it happened at. */
+  readonly entityUid: number;
+  /** The cable or remote. */
+  readonly itemUid: number;
+  readonly itemType: string;
+  /** Where to hear it, in blocks. */
+  readonly pos: Vec3;
+}
+
+/** What is plugged into one socket. */
+export type CablePlug =
+  | { readonly kind: 'lead'; readonly itemUid: number }
+  | {
+      readonly kind: 'laid';
+      readonly host: BlockEntity;
+      readonly cable: LinkedCable<Item>;
+      /** Which end of the record the socket holds. */
+      readonly end: 'host' | 'far';
+    };
+
+/**
+ * The cables and lead that leave with departing pieces (`BlockEntities.planRelease`), by uid, so a plan made on a
+ * projection applies to the live owner.
+ */
+export interface EndpointRelease {
+  readonly drops: readonly { readonly owner: number; readonly host: number; readonly item: Item }[];
+  readonly leadPiece?: number;
 }
 
 export type DoorOperation = 'open' | 'close' | 'lock' | 'unlock' | 'bar' | 'unbar';
@@ -433,14 +493,28 @@ const cablesSnapshot = (entity: BlockEntity, foodAt: number | undefined): Pick<B
   entity.cables === undefined
     ? {}
     : {
-        cables: entity.cables.map(({ item, to }) => ({
+        cables: entity.cables.map(({ item, socket, to }) => ({
           item: snapshotItem(item, foodAt) as ItemState,
-          ...(to === undefined ? {} : { to }),
+          socket,
+          ...(to === undefined ? {} : { to: { ...to } }),
         })),
       };
 
+const plugSnapshot = (entity: BlockEntity): Pick<BlockEntityState, 'lead' | 'pairedRemote'> => ({
+  ...(entity.lead ? { lead: { ...entity.lead } } : {}),
+  ...(entity.pairedRemote === undefined ? {} : { pairedRemote: entity.pairedRemote }),
+});
+
+const isIndex = (value: number, size: number): boolean => Number.isSafeInteger(value) && value >= 0 && value < size;
+
 export class BlockEntities {
   beforeSupportLoss: (entity: BlockEntity, part?: 'leaf') => boolean = () => true;
+  /** Cable transitions for presentation to read. */
+  readonly cableEvents = new EventQueue<CableEvent>();
+  /** What a session does with a cable transition as it happens; planning copies stay silent. */
+  onCableEvent: (event: CableEvent) => void = () => undefined;
+  /** The pieces that hold a cable record or the lead. */
+  private readonly plugged = new Set<BlockEntity>();
   liftRefusal: (entity: BlockEntity) => string | undefined = () => undefined;
   readonly registry: Registry;
   private readonly byOrigin = new Map<string, BlockEntity>();
@@ -503,8 +577,8 @@ export class BlockEntities {
   }
 
   /**
-   * Goes up when the standing pieces' cells, poses or blocking change. Turning the carried piece, searching or a
-   * lock leaves it, so collision and sky light don't rebuild for what can't change them.
+   * Goes up when the standing pieces' cells, poses or blocking change, and when one is ruined. Turning the carried
+   * piece, searching or a lock leaves it, so collision and sky light don't rebuild for what can't change them.
    */
   get standing(): number {
     return this.journal.stamp;
@@ -592,9 +666,13 @@ export class BlockEntities {
     return this.stateOf([...this.byOrigin.values()], foodAt);
   }
 
-  /** The pieces claiming these origins, as a state that restores on its own with the live allocator. */
+  /**
+   * The pieces claiming these origins, as a state that restores on its own with the live allocator. Every piece that
+   * holds a cable's record or the lead comes too, so a projection knows every cable that touches what it plans to take
+   * away.
+   */
   snapshotAt(origins: readonly Readonly<Vec3>[]): Readonly<BlockEntitiesState> {
-    const found = new Set<BlockEntity>();
+    const found = new Set<BlockEntity>(this.plugged);
     for (const origin of origins) {
       const entity = this.byOrigin.get(key(...origin));
       if (entity) {
@@ -634,6 +712,7 @@ export class BlockEntities {
         ...(entity.work === undefined ? {} : { work: snapshotItem(entity.work, foodAt) as ItemState }),
         ...this.housingSnapshot(entity, foodAt),
         ...cablesSnapshot(entity, foodAt),
+        ...plugSnapshot(entity),
       })),
     });
   }
@@ -697,6 +776,7 @@ export class BlockEntities {
   private reindex(): void {
     this.uids.clear();
     this.sequence.clear();
+    this.plugged.clear();
     this.held = undefined;
     for (const entity of this.byOrigin.values()) {
       this.track(entity);
@@ -711,6 +791,7 @@ export class BlockEntities {
     this.uids.set(entity.uid, entity);
     this.sequence.set(entity, this.sequenced);
     this.sequenced += 1;
+    this.trackCabled(entity);
     if (entity.carried) {
       this.held = entity;
     }
@@ -787,64 +868,257 @@ export class BlockEntities {
     if (saved.cables) {
       this.restoreCables(entity, saved.cables);
     }
+    this.restorePlugs(entity, saved);
+    this.trackCabled(entity);
+  }
+
+  /** How many sockets a piece's content authors; none takes no cable. */
+  socketCount(entity: BlockEntity): number {
+    return this.defOf(entity).power?.sockets?.length ?? 0;
   }
 
   private restoreCables(entity: BlockEntity, saved: readonly LaidCable<ItemState>[]): void {
+    const sockets = this.socketCount(entity);
     if (
       saved.length === 0 ||
-      !this.defOf(entity).power ||
+      sockets === 0 ||
       saved.some(
-        ({ item, to }) =>
-          !this.registry.items.get(item.type)?.cable ||
-          (to !== undefined && !(Number.isSafeInteger(to) && to > 0 && to !== entity.uid)),
+        ({ item, socket, to }) =>
+          !(this.registry.items.get(item.type)?.cable && isIndex(socket, sockets)) ||
+          (to !== undefined &&
+            !(
+              Number.isSafeInteger(to.piece) &&
+              to.piece > 0 &&
+              to.piece !== entity.uid &&
+              isIndex(to.socket, Number.POSITIVE_INFINITY)
+            )),
       )
     ) {
       throw new Error('Invalid saved cable');
     }
-    entity.cables = saved.map(({ item, to }) => ({
+    entity.cables = saved.map(({ item, socket, to }) => ({
       item: restoreItem(this.registry, item),
-      ...(to === undefined ? {} : { to }),
+      socket,
+      ...(to === undefined ? {} : { to: { ...to } }),
     }));
   }
 
-  /** Plugs a cable its caller has taken from its owner into a powered piece, paid out with its free end in hand. */
-  plugCable(entity: BlockEntity, item: Item): void {
-    if (!(this.registry.items.get(item.type)?.cable && this.defOf(entity).power)) {
-      throw new Error(`"${entity.type}" cannot take cable "${item.type}"`);
+  private restorePlugs(entity: BlockEntity, saved: BlockEntityState): void {
+    if (saved.lead) {
+      if (!isIndex(saved.lead.socket, this.socketCount(entity))) {
+        throw new Error('Invalid saved cable lead');
+      }
+      entity.lead = { ...saved.lead };
     }
-    this.changeCables(entity, [...(entity.cables ?? []), { item }]);
+    if (saved.pairedRemote !== undefined) {
+      if (!this.isSwitchBox(entity)) {
+        throw new Error('Only a switch box pairs a remote');
+      }
+      entity.pairedRemote = saved.pairedRemote;
+    }
   }
 
-  /** Connects the free end of a cable paid out from a piece at the piece whose uid is `to`. */
-  connectCable(entity: BlockEntity, uid: number, to: number): void {
-    const cables = entity.cables ?? [];
-    const cable = cables.find(({ item }) => item.uid === uid);
-    if (!cable || cable.to !== undefined || to === entity.uid) {
-      throw new Error(`No paid-out cable ${uid} on "${entity.type}"`);
+  /** The world point, in blocks, a cable meets a standing piece's socket at. */
+  socketPoint(entity: BlockEntity, socket: number): Vec3 | undefined {
+    return this.stands(entity) ? socketPoints(entity, this.defOf(entity))[socket] : undefined;
+  }
+
+  /** Tells a transition at a piece's socket, or at its middle when it has none. */
+  emitCable(
+    kind: CableEvent['kind'],
+    entity: BlockEntity,
+    socket: number | undefined,
+    { uid, type }: Pick<Item, 'uid' | 'type'>,
+  ): void {
+    const pos =
+      (socket === undefined ? undefined : socketPoints(entity, this.defOf(entity))[socket]) ??
+      (entity.pos.map((value, axis) => value + entity.size[axis]! / 2) as Vec3);
+    const event = { kind, entityUid: entity.uid, itemUid: uid, itemType: type, pos };
+    this.cableEvents.emit(event);
+    this.onCableEvent(event);
+  }
+
+  /** A cable-only switch: the piece a remote pairs with. */
+  isSwitchBox(entity: BlockEntity): boolean {
+    const id = this.defOf(entity).power?.device;
+    const device = id === undefined ? undefined : this.registry.powerDevices.get(id);
+    return device?.kind === 'switch' && device.cableOnly === true;
+  }
+
+  /** Every piece that holds a cable record or the lead, in the order `all` lists them. */
+  cabled(): BlockEntity[] {
+    return this.listed(this.plugged);
+  }
+
+  private trackCabled(entity: BlockEntity): void {
+    if (entity.cables || entity.lead) {
+      this.plugged.add(entity);
+    } else {
+      this.plugged.delete(entity);
     }
-    this.changeCables(
-      entity,
-      cables.map((laid) => (laid === cable ? { item: cable.item, to } : laid)),
+  }
+
+  /** The one lead, and the piece it is plugged into. */
+  leadPiece(): { entity: BlockEntity; lead: CableLead } | undefined {
+    for (const entity of this.plugged) {
+      if (entity.lead) {
+        return { entity, lead: entity.lead };
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * What is plugged into a socket: the lead, or one end of a laid cable as its host holds it. A pending coil claims
+   * no socket.
+   */
+  plugAt(entity: BlockEntity, socket: number): CablePlug | undefined {
+    if (entity.lead?.socket === socket) {
+      return { kind: 'lead', itemUid: entity.lead.itemUid };
+    }
+    return this.laidPlugAt(entity, socket);
+  }
+
+  private laidPlugAt(entity: BlockEntity, socket: number): CablePlug | undefined {
+    for (const host of this.plugged) {
+      const end = host === entity ? 'host' : 'far';
+      const at = ({ socket: near, to }: LaidCable<Item>): boolean =>
+        to !== undefined && (end === 'host' ? near === socket : to.piece === entity.uid && to.socket === socket);
+      const cable = host.cables?.find(at);
+      if (cable) {
+        return { kind: 'laid', host, cable: cable as LinkedCable<Item>, end };
+      }
+    }
+    return undefined;
+  }
+
+  /** The cable records and lead that stop a piece being taken out: every end at it, and every coil it holds. */
+  private holdsCable(entity: BlockEntity): boolean {
+    return (
+      entity.cables !== undefined ||
+      entity.lead !== undefined ||
+      [...this.plugged].some((host) => host.cables?.some(({ to }) => to?.piece === entity.uid))
     );
   }
 
-  /** Takes a cable out of the piece it was paid out from, whichever end it is taken up at; its caller places it. */
-  unplugCable(entity: BlockEntity, uid: number): Item {
-    const cable = entity.cables?.find(({ item }) => item.uid === uid);
+  /** Plugs the lead's end into a socket. The coil stays with its owner. */
+  setLead(entity: BlockEntity, lead: CableLead): void {
+    if (this.leadPiece() || this.plugAt(entity, lead.socket) || !isIndex(lead.socket, this.socketCount(entity))) {
+      throw new Error(`"${entity.type}" cannot take a lead in socket ${lead.socket}`);
+    }
+    entity.lead = { ...lead };
+    this.trackCabled(entity);
+    this.version += 1;
+  }
+
+  clearLead(entity: BlockEntity): CableLead | undefined {
+    const { lead } = entity;
+    if (!lead) {
+      return undefined;
+    }
+    entity.lead = undefined;
+    this.trackCabled(entity);
+    this.version += 1;
+    return lead;
+  }
+
+  /** Lays a cable its caller has taken from its owner: its host's socket, and the far piece's. */
+  layCable(host: BlockEntity, item: Item, socket: number, to: CableEnd): void {
+    const far = this.byUid(to.piece);
+    if (
+      !(this.registry.items.get(item.type)?.cable && far && far !== host) ||
+      this.plugAt(host, socket) ||
+      this.plugAt(far, to.socket) ||
+      !(isIndex(socket, this.socketCount(host)) && isIndex(to.socket, this.socketCount(far)))
+    ) {
+      throw new Error(`Cannot lay cable ${item.uid} from "${host.type}"`);
+    }
+    this.changeCables(host, [...(host.cables ?? []), { item, socket, to: { ...to } }]);
+  }
+
+  /** Pulls a laid cable out of both sockets, leaving it a pending coil on its host. */
+  loosenCable(host: BlockEntity, uid: number): void {
+    const cables = host.cables ?? [];
+    const cable = cables.find(({ item, to }) => item.uid === uid && to !== undefined);
     if (!cable) {
-      throw new Error(`No cable ${uid} on "${entity.type}"`);
+      throw new Error(`No laid cable ${uid} on "${host.type}"`);
     }
     this.changeCables(
-      entity,
-      entity.cables!.filter((laid) => laid !== cable),
+      host,
+      cables.map((laid) => (laid === cable ? { item: cable.item, socket: cable.socket } : laid)),
+    );
+  }
+
+  /** Takes a cable record, laid or pending, out of its host; its caller places the item. */
+  takeCable(host: BlockEntity, uid: number): Item {
+    const cable = host.cables?.find(({ item }) => item.uid === uid);
+    if (!cable) {
+      throw new Error(`No cable ${uid} on "${host.type}"`);
+    }
+    this.changeCables(
+      host,
+      host.cables!.filter((laid) => laid !== cable),
     );
     return cable.item;
+  }
+
+  /**
+   * What leaves with a set of departing pieces: every cable touching it, once, and the lead if its piece departs.
+   * Each cable falls with one owner, its host if that departs and otherwise its receiving end, so a cable with both
+   * ends in the set is not dropped twice. It reads only; `commitRelease` applies it.
+   */
+  planRelease(departing: ReadonlySet<BlockEntity>): EndpointRelease {
+    const drops: EndpointRelease['drops'][number][] = [];
+    for (const host of this.cabled()) {
+      for (const { item, to } of host.cables ?? []) {
+        const owner = [host, to && this.byUid(to.piece)].find((end) => end && departing.has(end));
+        if (owner) {
+          drops.push({ owner: owner.uid, host: host.uid, item });
+        }
+      }
+    }
+    const lead = this.leadPiece();
+    return { drops, ...(lead && departing.has(lead.entity) ? { leadPiece: lead.entity.uid } : {}) };
+  }
+
+  /** Removes the records a release named, from surviving hosts too. The caller owns the dropped items. */
+  commitRelease({ drops, leadPiece }: EndpointRelease): void {
+    for (const { host, item } of drops) {
+      this.takeCable(this.byUid(host)!, item.uid);
+    }
+    if (leadPiece !== undefined) {
+      this.clearLead(this.byUid(leadPiece)!);
+    }
+  }
+
+  /** The switch box a remote is paired with. */
+  boxPairedTo(remoteUid: number): BlockEntity | undefined {
+    for (const entity of this.records) {
+      if (entity.pairedRemote === remoteUid) {
+        return entity;
+      }
+    }
+    return undefined;
+  }
+
+  /** Pairs a switch box, replacing its earlier remote and the remote's earlier box; `undefined` unties it. */
+  pairRemote(box: BlockEntity, remoteUid: number | undefined): void {
+    if (!this.isSwitchBox(box)) {
+      throw new Error(`"${box.type}" pairs no remote`);
+    }
+    const earlier = remoteUid === undefined ? undefined : this.boxPairedTo(remoteUid);
+    if (earlier) {
+      earlier.pairedRemote = undefined;
+    }
+    box.pairedRemote = remoteUid;
+    this.version += 1;
   }
 
   /** A cable change is a parts change, so power settles before it and rewires after. */
   private changeCables(entity: BlockEntity, cables: readonly LaidCable<Item>[]): void {
     this.changeParts(entity, () => {
       entity.cables = cables.length > 0 ? cables : undefined;
+      this.trackCabled(entity);
     });
     this.version += 1;
   }
@@ -1272,8 +1546,8 @@ export class BlockEntities {
 
   /**
    * Why a standing piece can't be taken out of the world by itself: it holds items, in its pockets or its housing
-   * slots, untouched baseline parts included, a cable was paid out from it, or it is a door with a piece barricading
-   * its doorway. What rests on it is the mover's to check (`src/core/furnitureMove.ts`, `removalRefusal`). See
+   * slots, untouched baseline parts included, a cable or the lead is plugged into it, at either end, or it is a door
+   * with a piece barricading its doorway. What rests on it is the mover's to check (`src/core/furnitureMove.ts`, `removalRefusal`). See
    * `packages/deadvox/DESIGN.md`, "Edits persist".
    */
   removalRefusal(entity: BlockEntity): string | undefined {
@@ -1281,7 +1555,7 @@ export class BlockEntities {
     if (entity.pockets?.some((grid) => grid.length > 0) || this.housingView(entity).some(({ part }) => part)) {
       return messages.holdsItems;
     }
-    if (entity.cables) {
+    if (this.holdsCable(entity)) {
       return messages.cabled;
     }
     const barricaded = this.inDoorway(entity) && [...placementCells(entity)].some((pos) => this.cells.has(key(...pos)));
@@ -1338,6 +1612,7 @@ export class BlockEntities {
   private unlink(entity: BlockEntity): void {
     this.occupy(entity, false);
     this.byOrigin.delete(key(...entity.origin));
+    this.plugged.delete(entity);
     this.uids.delete(entity.uid);
     this.sequence.delete(entity);
     this.version += 1;
@@ -1555,6 +1830,10 @@ export class BlockEntities {
     return entity !== undefined && !entity.window && this.blocks(entity);
   }
 
+  private stopsSight(entity: BlockEntity | undefined): boolean {
+    return this.nonWindowBlocks(entity) && !this.defOf(entity!).seeThrough;
+  }
+
   obstructs(x: number, y: number, z: number, _channel: 'sight' | 'light'): boolean {
     if (this.windowLightAt !== this.standing) {
       this.rebuildWindowLight();
@@ -1590,14 +1869,13 @@ export class BlockEntities {
     const doorway = this.doorways.get(cell);
     const entity = piece ?? doorway;
     // The covering piece owns the shape test even when the doorway behind it supplies the obstruction.
-    return (
-      (this.nonWindowBlocks(piece) || this.nonWindowBlocks(doorway)) &&
-      entity !== undefined &&
-      this.partAt(entity, x, y, z)
-    );
+    return (this.stopsSight(piece) || this.stopsSight(doorway)) && entity !== undefined && this.partAt(entity, x, y, z);
   }
 
   lightBlockingBoxes(entity: BlockEntity): readonly BlockingBox[] {
+    if (this.defOf(entity).seeThrough) {
+      return [];
+    }
     if (!entity.window) {
       return this.blockingBoxes(entity);
     }
@@ -2176,14 +2454,12 @@ export class BlockEntities {
     }
     this.version += 1;
     if (!this.breachable(entity)) {
-      const worn = this.wearOf(entity);
       // A ruined housing produces nothing, even while its drops have no room and it stands.
       this.changeParts(entity, () => {
         entity.damage = this.defOf(entity).breach.durability;
       });
-      if (this.wearOf(entity) !== worn) {
-        this.standingChanged(entity);
-      }
+      // A `standing` step even if its look holds: a ruined piece stops conducting (`src/core/fenceRun.ts`).
+      this.standingChanged(entity);
       return 'ruined';
     }
     entity.damage = undefined;

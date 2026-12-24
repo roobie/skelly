@@ -8,7 +8,7 @@ import type { CellRepair } from './blockDamage.ts';
 import { BlockEntities, type BlockEntity, type EntitySpec } from './blockEntities.ts';
 import { claimed } from './capabilities.ts';
 import { cargoGrid, cargoSpaceItem, fitIssue } from './cargoSpace.ts';
-import { DEFAULT_HANDED_CHARACTER, dominantSide, type HandedCharacter } from './character.ts';
+import { DEFAULT_HANDED_CHARACTER, dominantSide, type HandedCharacter, offSide } from './character.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import type { ItemDef, RecipeDef, Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
@@ -96,6 +96,7 @@ import {
 } from './itemTree.ts';
 import {
   type LiquidAmount,
+  type LiquidEnd,
   type LiquidRecoveryChoices,
   type LiquidTransferPlan,
   type LiquidTransferRefusal,
@@ -103,6 +104,7 @@ import {
   planLiquidReceive,
   planLiquidTransfer,
   validLiquidRecoveryChoices,
+  vesselEnd,
   vesselEnds,
 } from './liquids.ts';
 import type { Rolled } from './loot.ts';
@@ -115,6 +117,7 @@ import type { SolidAt } from './raycast.ts';
 import { type CellDisassemblyPlan, type RubbleClearing, rubbleClearWork } from './rubble.ts';
 import type { VehicleFittingDef, WearSlot } from './schema.ts';
 import type { FurnitureSpawn } from './site.ts';
+import type { UnplugPlan } from './sitePower.ts';
 import { SKILL_LEVEL_LEGENDARY, SKILL_LEVEL_MIN } from './skillLevels.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import { humanBodyDimensions } from './spawnClearance.ts';
@@ -1009,45 +1012,67 @@ export class Inventory {
     this.quickbarOrigins.delete(item.uid);
     this.entities.fitHousingPart(entity, slot, item);
     this.version += 1;
+    this.settleLead();
     return undefined;
   }
 
   /**
-   * Plugs a loose cable into the powered piece it is paid out from. Its source is admitted as a fitting's is, so a
-   * refusal changes nothing; the power rules that admit the piece are its caller's (`src/core/sitePower.ts`,
-   * `SitePower.payOutCable`).
+   * Plugs the second end of the lead's own coil: it leaves the hand for the lead piece's record and the lead ends in
+   * the same change. The power rules that admit it are the caller's (`src/core/sitePower.ts`, `SitePower.plug`).
    */
-  plugCable(entity: BlockEntity, item: Item): string | undefined {
-    const held = this.fittingSourceRefusal(item);
-    if (held) {
-      return held;
+  layCable(from: BlockEntity, item: Item, far: BlockEntity, socket: number): void {
+    const at = this.locate(item);
+    const { lead } = from;
+    if (!(at?.kind === 'hand' && lead?.itemUid === item.uid)) {
+      throw new Error('Only the lead\u2019s held coil can be laid');
     }
-    this.remove(this.locate(item)!);
+    this.remove(at);
     this.quickbarOrigins.delete(item.uid);
-    this.entities.plugCable(entity, item);
+    this.entities.clearLead(from);
+    this.entities.layCable(from, item, lead.socket, { piece: far.uid, socket });
     this.version += 1;
-    return undefined;
   }
 
-  /** Takes a cable out of the piece it was paid out from into `output`, admitted before either owner changes. */
-  unplugCable(entity: BlockEntity, uid: number, output: Target): string | undefined {
-    const cable = entity.cables?.find(({ item }) => item.uid === uid);
-    if (!cable) {
-      return coreMessage(this.registry, 'gone');
+  /** The hand a coil coming off a piece would enter, the dominant one first; why neither takes it. */
+  cableHand(item: Item): { hand: HandSide } | { refusal: string } {
+    const from = this.locate(item)!;
+    const first = dominantSide(this.character);
+    let refusal: string | undefined;
+    for (const side of [first, offSide(this.character)]) {
+      const placement = this.handPlacement(item, side, from);
+      const held = this.handMoveRefusal(item, from, { kind: 'hand', side });
+      if (placement.ok && !held) {
+        return { hand: side };
+      }
+      refusal ??= held ?? (placement.ok ? undefined : placement.reason);
     }
-    const placement = this.planAdd(cable.item, output);
-    if (!placement.ok) {
-      return placement.reason;
-    }
-    this.settleFood(cable.item, this.locate(cable.item));
-    const unplugged = this.entities.unplugCable(entity, uid);
-    if (placement.merge) {
-      this.mergeStack(placement.merge, unplugged);
-    } else {
-      this.put(unplugged, output, placement.at);
-    }
+    return { refusal: refusal! };
+  }
+
+  /** Takes one end of a laid cable off: the coil enters the hand and the other end becomes the lead. */
+  takeCableToHand({ host, itemUid, hand, remaining }: Extract<UnplugPlan, { kind: 'laid' }>): void {
+    const item = this.entities.takeCable(host, itemUid);
+    this.put(item, { kind: 'hand', side: hand });
+    this.entities.setLead(remaining.entity, { socket: remaining.socket, itemUid });
     this.version += 1;
-    return undefined;
+  }
+
+  /** A coil that left both hands can't stay plugged: the lead ends in the change that let it go. */
+  private settleLead(left?: Item): void {
+    const plugged = this.entities.leadPiece();
+    if (!plugged) {
+      return;
+    }
+    const { entity, lead } = plugged;
+    if (Object.values(this.hands).some((item) => item?.uid === lead.itemUid)) {
+      return;
+    }
+    this.entities.clearLead(entity);
+    // A used-up coil is no longer owned here: the caller that used it up names it.
+    const coil = this.itemByUid(lead.itemUid) ?? left;
+    if (coil) {
+      this.entities.emitCable('unplug', entity, lead.socket, coil);
+    }
   }
 
   /**
@@ -1159,6 +1184,7 @@ export class Inventory {
       this.remove(from);
     }
     this.version += 1;
+    this.settleLead();
     return undefined;
   }
 
@@ -2000,9 +2026,11 @@ export class Inventory {
     this.version += 1;
     if (placement.merge) {
       this.mergeStack(placement.merge, item);
+      this.settleLead();
       return { ok: true, item: placement.merge };
     }
     this.put(item, target, placement.at);
+    this.settleLead();
     return { ok: true, item };
   }
 
@@ -2229,6 +2257,27 @@ export class Inventory {
     return plan;
   }
 
+  /** Plans a pour from a vessel into an end kept elsewhere, such as a generator's tank. */
+  planPourOut(sourceUid: number, receiver: LiquidEnd, limitMicrolitres?: number): LiquidTransferPlan {
+    const source = this.itemByUid(sourceUid);
+    const end = vesselEnd(this.registry, source);
+    if (!end.ok) {
+      return end;
+    }
+    const reason = this.transferEndpointRefusal(source!);
+    return reason ? { ok: false, reason } : planLiquidTransfer(end.end, receiver, limitMicrolitres);
+  }
+
+  /** Takes a planned pour's volume out of the vessel; the caller owns the receiving end and must add the same. */
+  pourOut(sourceUid: number, receiver: LiquidEnd, limitMicrolitres?: number): LiquidTransferPlan {
+    const plan = this.planPourOut(sourceUid, receiver, limitMicrolitres);
+    if (plan.ok) {
+      this.itemByUid(sourceUid)!.liquidContents = { ...plan.sourceContents };
+      this.version += 1;
+    }
+    return plan;
+  }
+
   /** Checks a move and works out its handling time, without changing anything. */
   plan(item: Item, target: Target, wanted = item.count): Plan {
     const count = this.fitCount(item, target, wanted);
@@ -2312,6 +2361,12 @@ export class Inventory {
 
   /** Makes a move now if it's possible. Returns the plan it followed, or why not. */
   move(item: Item, target: Target, wanted = item.count): Plan {
+    const plan = this.moveHeld(item, target, wanted);
+    this.settleLead();
+    return plan;
+  }
+
+  private moveHeld(item: Item, target: Target, wanted: number): Plan {
     const count = this.fitCount(item, target, wanted);
     if (this.leavesAsSingles(item, target, count)) {
       return this.moveSingles(item, target, count);
@@ -2759,6 +2814,7 @@ export class Inventory {
     }
     this.holdWork(plan, work, { repair, parts });
     this.version += 1;
+    this.settleLead();
     return work;
   }
 
@@ -4141,6 +4197,12 @@ export class Inventory {
 
   /** Uses up `count` of an item wherever it is, for a command: eaten, burnt, loaded into something. */
   consume(item: Item, count = 1): boolean {
+    const consumed = this.consumeItem(item, count);
+    this.settleLead(item);
+    return consumed;
+  }
+
+  private consumeItem(item: Item, count: number): boolean {
     const at = this.locate(item);
     return !(at && this.inJobPart(this.rootOf(at))) && this.useUp(item, count);
   }

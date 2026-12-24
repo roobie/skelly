@@ -1423,6 +1423,13 @@ const checkModelPieces = (registry: Registry, report: Report): void => {
 };
 
 const checkStockpileStack = (item: ItemDef, report: Report): void => {
+  if (item.cable) {
+    for (const field of ['stack', 'stockpileStack'] as const) {
+      if (item[field] !== undefined) {
+        report('items', item.id, `.${field}`, 'a cable\u2019s length and plugs belong to one coil, so it cannot stack');
+      }
+    }
+  }
   if (item.vessel || item.explosive) {
     for (const field of ['stack', 'stockpileStack'] as const) {
       if (item[field] !== undefined) {
@@ -1836,8 +1843,14 @@ const checkFurniturePower = (registry: Registry, furniture: FurnitureDef, report
   if (device?.kind === 'generator') {
     checkGeneratorStart(furniture.id, power, device, report);
   }
+  if (device && (device.kind === 'generator' && device.tank !== undefined) !== (power.filler !== undefined)) {
+    report('furniture', furniture.id, '.power.filler', 'a generator tank and a filler come together');
+  }
   if (power.light && device?.kind !== 'consumer') {
     report('furniture', furniture.id, '.power.light', 'a light must be a consumer');
+  }
+  if (device?.kind === 'consumer' && device.shock && !furniture.fence) {
+    report('furniture', furniture.id, '.power.device', `"${device.id}" shocks only from a piece marked fence`);
   }
 };
 
@@ -1851,6 +1864,12 @@ const checkBoardingRecovery = (registry: Registry, qualities: ReadonlySet<string
         report,
       );
     }
+  }
+};
+
+const checkSeeThroughDoor = ({ id, seeThrough, door, shape }: FurnitureDef, report: Report) => {
+  if (seeThrough && door && !shape && !door.detail) {
+    report('furniture', id, '.shape', 'a see-through door draws only its shape or door detail');
   }
 };
 
@@ -1876,6 +1895,7 @@ const checkFurniture = (registry: Registry, report: Report) => {
     checkSearchNoise(registry, furniture, report);
     checkMaterial(registry, furniture, report);
     checkDoorForcing(registry, furniture, report);
+    checkSeeThroughDoor(furniture, report);
     if (furniture.window) {
       const shards = registry.items.get(furniture.window.shards.item);
       if (shards?.groundHazard !== 'sharp') {
@@ -3920,6 +3940,16 @@ const checkGoreChunkModels = (registry: Registry, report: Report): void => {
   }
 };
 
+const checkShock = (registry: Registry, report: Report, device: PowerDeviceDef): void => {
+  const shock = device.kind === 'consumer' ? device.shock : undefined;
+  if (shock && !registry.sounds.has(shock.sound)) {
+    report('powerDevices', device.id, '.shock.sound', `no sound event "${shock.sound}"`);
+  }
+  if (shock && !registry.damageKinds.has(shock.kind)) {
+    report('powerDevices', device.id, '.shock.kind', `no damage kind "${shock.kind}"`);
+  }
+};
+
 const checkPowerDevices = (registry: Registry, report: Report): void => {
   for (const device of registry.powerDevices.values()) {
     const liquid = device.kind === 'generator' ? device.tank?.liquid : undefined;
@@ -3930,6 +3960,7 @@ const checkPowerDevices = (registry: Registry, report: Report): void => {
     if (sound !== undefined && !registry.sounds.has(sound)) {
       report('powerDevices', device.id, '.hum.sound', `no sound event "${sound}"`);
     }
+    checkShock(registry, report, device);
   }
 };
 
@@ -3987,9 +4018,20 @@ const checkActionSounds = (registry: Registry, report: Report): void => {
       group('meleeClasses', meleeClass.id, '.unarmed', { swingSound, hitSound });
     }
   }
+  const checkCableSounds = ({ id, cable, remote }: ItemDef): void => {
+    if (cable) {
+      const { plugSound, unplugSound, snapSound } = cable;
+      group('items', id, '.cable', { plugSound, unplugSound, snapSound });
+    }
+    if (remote) {
+      const { clickSound, relaySound } = remote;
+      group('items', id, '.remote', { clickSound, relaySound });
+    }
+  };
   const checkItem = (item: ItemDef): void => {
     selected('items', item.id, '.container.takeSound', item.container?.takeSound);
     selected('items', item.id, '.explosive.sound', item.explosive?.sound);
+    checkCableSounds(item);
     if (item.ammo) {
       const { loadSound, stripSound } = item.ammo;
       group('items', item.id, '.ammo', { loadSound, stripSound });

@@ -1,4 +1,5 @@
 import {
+  boolean,
   check,
   finite,
   type InferOutput,
@@ -50,10 +51,11 @@ const Efficiency = pipe(Positive, maxValue(1), exact(POWER_UNITS.efficiency));
 const Identity = pipe(string(), nonEmpty());
 const common = { id: Identity, priority: pipe(number(), finite()) };
 /**
- * What a source sounds like while it produces, and how far an actor of hearing 1 hears it; without one it is silent.
- * Its output never scales it (`packages/deadvox/docs/holdout.md`, "Waves and attention").
+ * What a running device sounds like and how far an actor of hearing 1 hears it; without one it is silent.
+ * Its output never scales it (`packages/deadvox/docs/holdout.md`, "Waves and attention"). A group that reaches a hum
+ * with `provokesAttack` strikes the piece making it (same doc and section).
  */
-const hum = optional(strictObject({ sound: Id, radiusMetres: Positive }));
+const hum = optional(strictObject({ sound: Id, radiusMetres: Positive, provokesAttack: optional(boolean()) }));
 
 export const PowerDeviceSchema = variant('kind', [
   strictObject({
@@ -87,8 +89,26 @@ export const PowerDeviceSchema = variant('kind', [
     outputWatts: Watts,
     hum,
   }),
-  strictObject({ ...common, kind: literal('consumer'), demandWatts: Watts }),
-  strictObject({ ...common, kind: literal('switch') }),
+  strictObject({
+    ...common,
+    kind: literal('consumer'),
+    demandWatts: Watts,
+    hum,
+    /**
+     * While it runs, whoever strikes a piece of the fence run it is in takes this, and so does the player on starting
+     * to repair, move or take one apart (`src/core/fenceRun.ts`).
+     */
+    shock: optional(strictObject({ damage: Positive, kind: Id, sound: Id })),
+  }),
+  strictObject({
+    ...common,
+    kind: literal('switch'),
+    /**
+     * A switch that joins only the cable line it is plugged into, never a building's wiring, so it cuts nothing but what
+     * lies beyond it on that line (`src/core/sitePower.ts`, `SitePower.wiredPieces`).
+     */
+    cableOnly: optional(literal(true)),
+  }),
 ]);
 
 import { capabilityField } from './schema/capability.ts';

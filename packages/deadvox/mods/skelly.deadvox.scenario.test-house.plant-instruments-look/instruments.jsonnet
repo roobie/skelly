@@ -1,5 +1,7 @@
 local breach = import 'tools/jsonnet/lib/furniture-breach.libsonnet';
 local policy = import 'tools/jsonnet/lib/item-policy.libsonnet';
+local furnitureShape = import 'tools/jsonnet/lib/furniture-shape.libsonnet';
+local socket = import 'tools/jsonnet/lib/power-socket.libsonnet';
 local plant = import 'packages/mods/skelly.electric-power/plant-instruments.libsonnet';
 // No slot anchors, so the flags stand on the panel above their slots' labels.
 local slots = [
@@ -18,7 +20,6 @@ local states = [
   { id: 'badly_damaged', name: 'Badly damaged running module', condition: 0.2 },
   { id: 'failed', name: 'Failed part', condition: 0.1, critical: true },
   { id: 'off', name: 'Switched off module', condition: 1, enabled: false },
-  { id: 'empty', name: 'Out of fuel module', condition: 1, device: 'instrument_fixture_generator', enabled: false },
   { id: 'ruined', name: 'Ruined housing', condition: 1 },
 ];
 local id(state) = 'instrument_fixture_' + state.id;
@@ -30,7 +31,6 @@ breach.breaking(policy.itemPack({
   ],
   powerDevices: [
     { id: 'instrument_fixture_source', kind: 'inexhaustible', priority: 0, outputWatts: 100 },
-    { id: 'instrument_fixture_generator', kind: 'generator', priority: 0, outputWatts: 100, burnLitresPerGameHour: 1 },
   ],
   partBlueprints: [
     {
@@ -46,8 +46,12 @@ breach.breaking(policy.itemPack({
     {
       id: id(state), name: state.name, size: [2, 4, 2], color: '#29483f', material: 'steel',
       takeApart: { parts: id(state) },
+      // The housing is set back on its +X side, so the outlets there stand proud of it, away from the panel.
+      shape: [{ position: [0, 0, 0], size: [1.88, 4, 2] }],
+      solidFill: furnitureShape.solidFill,
       power: {
-        device: if std.objectHas(state, 'device') then state.device else 'instrument_fixture_source',
+        sockets: [socket.mount([1.88, 1, z], '+x') for z in [0.7, 1.3]],
+        device: 'instrument_fixture_source',
         fuelLitres: 0,
         enabled: if std.objectHas(state, 'enabled') then state.enabled else true,
         instruments: instrument,

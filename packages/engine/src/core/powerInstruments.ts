@@ -4,6 +4,7 @@ import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { type Pose, rotatedPoint, rotationOf } from './orientation.ts';
 import type { InstrumentFace } from './schema/powerInstruments.ts';
+import { type PowerSocketDef, socketCorners, socketOutward } from './schema/powerSockets.ts';
 import type { FurnitureDef } from './schema.ts';
 import { shapeAtStep, stockShapeStep } from './stockShape.ts';
 
@@ -116,15 +117,67 @@ export const chargerStartBoxes = (piece: Piece, furniture: FurnitureDef): WorldB
     : [];
 };
 
+export const FILLER_PART = 'filler';
+
+/** The world box, in blocks, a generator's filler picks on; a piece without a tank has none. */
+export const fillerBoxes = (piece: Piece, furniture: FurnitureDef): WorldBox[] => {
+  const filler = furniture.power?.filler;
+  return filler
+    ? [worldBox(piece, furniture, [...filler.position], filler.position.map((v, i) => v + filler.size[i]!) as Vec3)]
+    : [];
+};
+
+/**
+ * The world boxes, in blocks, the piece's sockets pick on, by socket index, in either pose. They come from content and
+ * the pose alone, as `powerSwitchBoxes` does, so what is picked never depends on what is drawn.
+ */
+export const socketBoxes = (piece: Piece, furniture: FurnitureDef): WorldBox[] =>
+  (furniture.power?.sockets ?? []).map((socket) => worldBox(piece, furniture, ...socketCorners(socket)));
+
+/** The world points, in blocks, a cable meets the piece's sockets at, by socket index: the centre of each pick box. */
+export const socketPoints = (piece: Piece, furniture: FurnitureDef): Vec3[] =>
+  socketBoxes(piece, furniture).map(({ min, max }) => min.map((value, axis) => (value + max[axis]!) / 2) as Vec3);
+
+/** The world direction each of the piece's sockets faces, by socket index: the way a plug leaves it. */
+export const socketDirections = (piece: Piece, furniture: FurnitureDef): Vec3[] =>
+  (furniture.power?.sockets ?? []).map((socket) => {
+    const { axis, sign } = socketOutward(socket);
+    return rotationOf(piece)[axis].map((value) => value * sign) as Vec3;
+  });
+
+/**
+ * The world box, in blocks, each socket's plug picks on: the socket's pick box carried out along the way the plug
+ * leaves, `length` long and at least `half` to each side of its middle, both in blocks.
+ */
+export const plugBoxes = (piece: Piece, furniture: FurnitureDef, length: number, half: number): WorldBox[] =>
+  (furniture.power?.sockets ?? []).map((socket) => {
+    const [low, high] = socketCorners(socket);
+    const { axis, sign } = socketOutward(socket);
+    for (const other of [0, 1, 2].filter((index) => index !== axis)) {
+      const middle = (low[other]! + high[other]!) / 2;
+      low[other] = Math.min(low[other]!, middle - half);
+      high[other] = Math.max(high[other]!, middle + half);
+    }
+    if (sign > 0) {
+      high[axis] += length;
+    } else {
+      low[axis] -= length;
+    }
+    return worldBox(piece, furniture, low, high);
+  });
+
+/** The world boxes, in blocks, a body shape fills in the piece's pose; the whole piece's box when there is no shape. */
+const bodyBoxes = (piece: Piece, furniture: FurnitureDef, shape: readonly Row[] | undefined): WorldBox[] =>
+  (shape ?? [{ position: [0, 0, 0] as const, size: furniture.size }]).map(({ position, size }) =>
+    worldBox(piece, furniture, [...position], position.map((value, axis) => value + size[axis]!) as Vec3),
+  );
+
 /**
  * The world boxes, in blocks, a piece's drawn body fills: the shape it is drawn with at its current stock look, or its
  * whole box when it has none. A held cell that stands over a control hides it from a ray as it does from sight.
  */
 export const casingBoxes = (entity: BlockEntity, furniture: FurnitureDef): WorldBox[] =>
-  (shapeAtStep(furniture, stockShapeStep(entity, furniture)) ?? [{ position: [0, 0, 0], size: furniture.size }]).map(
-    ({ position, size }) =>
-      worldBox(entity, furniture, [...position], position.map((value, axis) => value + size[axis]!) as Vec3),
-  );
+  bodyBoxes(entity, furniture, shapeAtStep(furniture, stockShapeStep(entity, furniture)));
 
 interface Issue {
   path: string;
@@ -144,6 +197,71 @@ const flagMountIssues = (furniture: FurnitureDef): Issue[] =>
       : `slot "${slot}" has no flag`;
     return [{ path: `.slotAnchors[${index}].flagMount`, message }];
   });
+
+/**
+ * The box, lower then upper corner in the piece's cell coordinates, that a socket shows the player: its drawn shape,
+ * or its pick box when it draws nothing of its own.
+ */
+const drawnSocketCorners = (socket: PowerSocketDef): [Vec3, Vec3] => {
+  if (socket.shape === undefined || socket.shape.length === 0) {
+    return socketCorners(socket);
+  }
+  const corners = socket.shape.map(
+    ({ position, size }) => [position, position.map((value, axis) => value + size[axis]!)] as const,
+  );
+  return [
+    [0, 1, 2].map((axis) => Math.min(...corners.map(([low]) => low[axis]!))) as Vec3,
+    [0, 1, 2].map((axis) => Math.max(...corners.map(([, high]) => high[axis]!))) as Vec3,
+  ];
+};
+
+/**
+ * A socket must be seen and reached, and the two can fail apart, because content does not tie the drawn socket to its
+ * pick box. Seen: a casing box that fills any of the drawn socket's outward face, or stands beyond it, hides it; the
+ * drawn socket decides, so casing that buries it short of the pick box's face is refused while a box grazing only the
+ * pick box's margin is not. Reached: a casing box over the centre of the pick box's outward face, at or beyond it,
+ * wins the straight pick at the socket's point (`src/core/furniturePick.ts`, `pickFurnitureHit`). The piece is checked
+ * unturned, where its own axes are the world's.
+ */
+const socketExposureIssues = (furniture: FurnitureDef): Issue[] => {
+  const unturned = { facing: 'n', pos: [0, 0, 0] } satisfies Piece;
+  // Every stock look the piece can draw, so a socket stays exposed however full the piece is.
+  const casing = (furniture.stockAppearance?.steps.map(({ shape }) => shape) ?? [furniture.shape]).flatMap((shape) =>
+    bodyBoxes(unturned, furniture, shape),
+  );
+  return (furniture.power?.sockets ?? []).flatMap((socket, index) => {
+    const { axis, sign } = socketOutward(socket);
+    const lateral = [0, 1, 2].filter((other) => other !== axis);
+    const outward = (low: Vec3, high: Vec3) => (sign > 0 ? high[axis]! : low[axis]!);
+    const atOrBeyond = ({ min, max }: WorldBox, plane: number) =>
+      sign > 0 ? max[axis]! >= plane : min[axis]! <= plane;
+    const [drawnLow, drawnHigh] = drawnSocketCorners(socket);
+    const hidden = casing.some(
+      (box) =>
+        atOrBeyond(box, outward(drawnLow, drawnHigh)) &&
+        lateral.every(
+          (other) => Math.min(box.max[other]!, drawnHigh[other]!) > Math.max(box.min[other]!, drawnLow[other]!),
+        ),
+    );
+    const [pickLow, pickHigh] = socketCorners(socket);
+    const blocked = casing.some(
+      (box) =>
+        atOrBeyond(box, outward(pickLow, pickHigh)) &&
+        lateral.every((other) => {
+          const centre = (pickLow[other]! + pickHigh[other]!) / 2;
+          return box.min[other]! < centre && centre < box.max[other]!;
+        }),
+    );
+    const path = `.power.sockets[${index}]`;
+    if (hidden) {
+      return [{ path, message: "the socket's drawn outward face is covered by the piece's casing" }];
+    }
+    if (blocked) {
+      return [{ path, message: "the piece's casing stands over the socket's pick box, so a cable cannot reach it" }];
+    }
+    return [];
+  });
+};
 
 /** A needle turns up from empty through full (and past it to overload on a gauge) within one turn. */
 const needleIssues = (path: string, stops: readonly number[]): Issue[] =>
@@ -225,7 +343,7 @@ const chargerIssues = (furniture: FurnitureDef, look: Extract<Look, { kind: 'cha
 
 export const powerInstrumentIssues = (registry: Registry, furniture: FurnitureDef): Issue[] => {
   const look = furniture.power?.instruments;
-  const issues = flagMountIssues(furniture);
+  const issues = [...flagMountIssues(furniture), ...socketExposureIssues(furniture)];
   if (!look) {
     return issues;
   }

@@ -100,7 +100,23 @@ local batteryBeam = lights.batteryBeam;
       category: 'misc',
       model: 'copper_wire',
       size: [2, 2],
-      cable: { lengthMetres: 30 },
+      cable: {
+        lengthMetres: 30,
+        plugSimSeconds: 1,
+        unplugSimSeconds: 1,
+        plugSound: 'cable_plug',
+        unplugSound: 'cable_unplug',
+        snapSound: 'cable_snap',
+        // The plug's body runs along +Z away from its tip, which seats in the socket.
+        look: {
+          color: '#1e2124',
+          thickness: 0.012,
+          plug: [
+            { position: [-0.012, -0.012, 0], size: [0.024, 0.024, 0.03], color: '#b8b2a6' },
+            { position: [-0.016, -0.016, 0.03], size: [0.032, 0.032, 0.05], color: '#2a2d31' },
+          ],
+        },
+      },
     },
   ],
   recipes: [

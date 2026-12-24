@@ -1622,6 +1622,89 @@
         "g": "gravel"
       },
       "size": [12, 1, 12]
+    },
+    {
+      "id": "farm_fence_pen",
+      "layers": [
+        [
+          "dddddddddddddd",
+          "dddddddddddddd",
+          "dddddddddddddd",
+          "dddddddddddddd",
+          "dddddddddddddd",
+          "dddddddddddddd",
+          "dddddddddddddd",
+          "dddddddddddddd",
+          "dddddddddddddd"
+        ],
+        [
+          "EPPPPPPPPPPPPQ",
+          "Q............Q",
+          "Q............Q",
+          "Q............Q",
+          "Q............Q",
+          "Q............Q",
+          "Q............Q",
+          "Q............Q",
+          "QPPPPGGPPPP..."
+        ],
+        [
+          "EPPPPPPPPPPPPQ",
+          "Q............Q",
+          "Q............Q",
+          "Q............Q",
+          "Q............Q",
+          "Q............Q",
+          "Q............Q",
+          "Q............Q",
+          "QPPPPGGPPPP..."
+        ],
+        [
+          "EPPPPPPPPPPPPQ",
+          "Q............Q",
+          "Q............Q",
+          "Q............Q",
+          "Q............Q",
+          "Q............Q",
+          "Q............Q",
+          "Q............Q",
+          "QPPPPGGPPPP..."
+        ],
+        [
+          ".PPPPPPPPPPPPQ",
+          "Q............Q",
+          "Q............Q",
+          "Q............Q",
+          "Q............Q",
+          "Q............Q",
+          "Q............Q",
+          "Q............Q",
+          "QPPPPGGPPPP..."
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": "air",
+        "E": {
+          "facing": "s",
+          "furniture": "fence_energiser"
+        },
+        "G": {
+          "furniture": "fence_gate"
+        },
+        "P": {
+          "furniture": "fence_panel"
+        },
+        "Q": {
+          "facing": "e",
+          "furniture": "fence_panel"
+        },
+        "d": "dirt"
+      },
+      "size": [14, 5, 9]
     }
   ]
 }

@@ -8,6 +8,7 @@ export {
   type BlockEntity,
   boardableDoor,
   boardingFits,
+  type CableEvent,
   type DoorOperation,
   type DoorPanelBox,
   doorBarBox,
@@ -18,6 +19,7 @@ export {
   searchTime,
 } from './core/blockEntities.ts';
 export { clearBodyPoint } from './core/bodyPointClearance.ts';
+export { cablePartsOf } from './core/cableState.ts';
 export { CanonicalTerrain, installColumn } from './core/canonicalTerrain.ts';
 export { Chunk } from './core/chunk.ts';
 export { StressCity } from './core/city.ts';
@@ -35,6 +37,7 @@ export { CHUNK, chunkKey, compassBearing, toChunk, toLocal, type Vec3, yawFromBe
 export { DECAL_KINDS } from './core/decalKinds.ts';
 export { pickFace } from './core/facePicking.ts';
 export type { FallRecord } from './core/fall.ts';
+export { fenceRun } from './core/fenceRun.ts';
 export { Forest } from './core/forest.ts';
 export {
   advanceFloorLockedPlacement,
@@ -56,6 +59,7 @@ export {
   tipCarried,
   turnCarried,
 } from './core/furnitureMove.ts';
+export { type CableParts, socketOf } from './core/furniturePick.ts';
 export { GENERATED_SITES } from './core/generatedSites.ts';
 export { climb, LadderHold } from './core/ladders.ts';
 export { type LampReach, LampReachCache, type LampReachTuning } from './core/lampReach.ts';
@@ -73,9 +77,14 @@ export {
 export {
   CHARGER_START_PART,
   chargerStartBoxes,
+  FILLER_PART,
   faceAxes,
+  fillerBoxes,
   POWER_SWITCH_PART,
   powerSwitchBoxes,
+  socketBoxes,
+  socketDirections,
+  socketPoints,
   type WorldBox,
 } from './core/powerInstruments.ts';
 export { type PublicCartographicFeature, publicTracks } from './core/publicCartography.ts';
@@ -105,7 +114,6 @@ export { placementLootContext } from './core/site.ts';
 export { siteGenerationOf, sitePalette, terrainShapeOf } from './core/sitePalette.ts';
 export {
   type CableOperation,
-  type CableView,
   type ChargerReading,
   type ConsumerSupply,
   type PlacedPowerDevice,

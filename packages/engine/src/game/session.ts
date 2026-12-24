@@ -46,6 +46,7 @@ import type { Blow } from '../core/blow.ts';
 import { type BodyPointRole, clearBodyPoint } from '../core/bodyPointClearance.ts';
 import { bodySkeleton } from '../core/bones.ts';
 import { bookReadingHooks } from '../core/bookReading.ts';
+import { assertCableReferences } from '../core/cableState.ts';
 import type { CanonicalTerrain } from '../core/canonicalTerrain.ts';
 import { claimed, claimedId } from '../core/capabilities.ts';
 import type { CastShotEnd } from '../core/castVolleys.ts';
@@ -85,6 +86,7 @@ import {
   inSight,
 } from '../core/explosive.ts';
 import { type FacePosition, solidPiecesInCell } from '../core/faceAnchor.ts';
+import { fenceRun } from '../core/fenceRun.ts';
 import { isLongGun } from '../core/firearmFitting.ts';
 import {
   type FirearmsCombatTuning,
@@ -106,6 +108,7 @@ import {
   liftFurniture,
   placeFurniture,
   placement,
+  releaseEndpoints,
   releaseFaceSupports,
   releaseFurniture,
   removalRefusal,
@@ -205,7 +208,7 @@ import type { EventRuleDef } from '../core/schema.ts';
 import { severedItem } from '../core/severedItem.ts';
 import { sharpGroundContact, soleLeg } from '../core/sharpGround.ts';
 import { type ShotTrace, traceShot } from '../core/shotTrace.ts';
-import { type SimEvent, Simulation, type Timed } from '../core/sim.ts';
+import { type HitEffects, type SimEvent, Simulation, type Timed } from '../core/sim.ts';
 import type { SimulationWorld } from '../core/simulationTerrain.ts';
 import type { ColumnSource } from '../core/site.ts';
 import { siteGenerationOf } from '../core/sitePalette.ts';
@@ -260,6 +263,8 @@ import { actorVoiceLaw, type VoicePitchOverrides } from './actorAudio.ts';
 import { applyActorPlayerHit } from './actorPlayerHit.ts';
 import { firearmShotSound } from './audioPresentation.ts';
 import { interruptDisarm, registerTrapActions } from './bearTrapActions.ts';
+import { createCableJobs } from './cableJobs.ts';
+import { createCableSpans } from './cableSpans.ts';
 import { CastCharge, type CastStart } from './castCharge.ts';
 import {
   type CastAttempt,
@@ -308,6 +313,7 @@ import {
   steer,
 } from './player.ts';
 import { type DoorOutcome, type LeaveOutcome, PlayerSeat, type SitOutcome } from './playerSeat.ts';
+import { createPourJobs } from './pourJobs.ts';
 import { selectPrimaryAction } from './primaryAction.ts';
 import { Quickbar } from './quickbar.ts';
 import { RestController } from './rest.ts';
@@ -318,7 +324,7 @@ import { StanceController } from './stance.ts';
 import { Survival } from './survival.ts';
 import { ThrowCharge } from './throwCharge.ts';
 import { UNPACK_ACTION, Unpacking } from './unpacking.ts';
-import { VehicleMotion } from './vehicleMotion.ts';
+import { type DriveView, VehicleMotion } from './vehicleMotion.ts';
 import {
   judgeVehiclePart,
   partOperating,
@@ -955,25 +961,6 @@ const sessionClock = ({ restore, start }: SessionOptions, ratio: number): ClockS
   return saved ? continueClock(saved.clock, saved.time, ratio) : { ratio, start };
 };
 
-/** A cable operation at a piece the player reaches and may use. */
-const workCable = (
-  power: SitePower,
-  inventory: Inventory,
-  entity: BlockEntity,
-  operation: CableOperation,
-): string | undefined => {
-  const { registry } = inventory;
-  if (operation.operation === 'connect') {
-    return power.connectCable(entity);
-  }
-  if (operation.operation === 'payOut') {
-    // The cable is paid out from what the player carries, never from a pile or another piece.
-    const item = inventory.carriedByUid(operation.itemUid);
-    return item ? power.payOutCable(entity, item) : coreMessage(registry, 'gone');
-  }
-  return power.takeUpCable(entity, operation.itemUid);
-};
-
 const createSessionPower = (
   options: SessionOptions,
   sim: Simulation,
@@ -1045,6 +1032,7 @@ const restoreInventory = (
     });
     // Only now are the parts the save left out there to be checked.
     assertLivePartReferences(restored, inventory.vehicles);
+    assertCableReferences(inventory, restored);
     return inventory;
   } catch (error) {
     throw restoreRefused(error);
@@ -1754,6 +1742,7 @@ export const createSession = (options: SessionOptions) => {
       },
       reach,
       feet: (item) => freshDropTarget(inventory, item, feet()),
+      pour: (sourceUid, receiverUid) => pours.pour(sourceUid, receiverUid),
       notice: options.notice,
       read: options.onRead,
       readingLight: () => readingLight(),
@@ -1814,6 +1803,7 @@ export const createSession = (options: SessionOptions) => {
         vehicle: vehiclePartHosts(inventory, transferVehiclePart),
       }),
       rubble: { clear: clearRubbleCell },
+      handle: (piece) => handlePiece(piece),
     });
     sim.actions.reading = bookReadingHooks(inventory, character, () => readingLight());
     sim.actions.treatment = playerTreatmentHooks(inventory, sim);
@@ -2133,7 +2123,9 @@ export const createSession = (options: SessionOptions) => {
       sunlit: isSunExposedAt(playerLightHeight, hour),
       lightSources,
       lightPlace: lightPlaceQuery(lightSources),
-      soundSources: power?.sounds().map(({ key, pos, radiusMetres }) => ({ key, pos, radiusMetres })),
+      soundSources: power
+        ?.sounds()
+        .map(({ key, pos, radiusMetres, start, attack }) => ({ key, pos, radiusMetres, start, attack })),
     };
   };
   // A spawn batch and its active actor step read the same inputs; outside that step commands read live state.
@@ -2253,17 +2245,57 @@ export const createSession = (options: SessionOptions) => {
     }
     return outcome;
   };
+  /** A powered device's shock. Power is asked at each blow, never kept with the run. */
+  const poweredShock = (piece: BlockEntity) => {
+    const id = registry.furniture.get(piece.type)!.power?.device;
+    const device = id === undefined ? undefined : registry.powerDevices.get(id);
+    return device?.kind === 'consumer' && power?.control(piece)?.supply === 'powered' ? device.shock : undefined;
+  };
+  /** The shock a blow on `target`, or the player's hands on it, takes from a powered device in its fence run. */
+  const fenceShock = (target: BlockEntity) =>
+    fenceRun(entities, target)
+      .map(poweredShock)
+      .find((shock) => shock !== undefined);
+  /** A live fence's shock to the player, on either arm. */
+  const shockPlayer = (shock: NonNullable<ReturnType<typeof fenceShock>>, effects: HitEffects = {}): void => {
+    const arm = sim.rng(`fence-shock-arm:${sim.time}`).next() < 0.5 ? 'leftArm' : 'rightArm';
+    sim.hit(shock.damage, text.causes.fence, arm, { ...effects, kind: shock.kind });
+  };
+  /**
+   * The player takes hold of a piece to repair, move or take it apart, which a live one shocks once. Returns why they
+   * can't go on: the shock killed them or knocked them out.
+   */
+  const handlePiece = (piece: BlockEntity): string | undefined => {
+    const shock = fenceShock(piece);
+    if (!shock) {
+      return undefined;
+    }
+    playNoisyWorldSound(shock.sound, boxCentre(piece.pos, piece.size));
+    // An interrupt would pause the very job taken up, and Continue would shock again, without end.
+    shockPlayer(shock, { interrupts: false });
+    return sim.dead?.cause ?? sim.body.actionRefusal;
+  };
   /**
    * A direct blow on a piece, the player's strike or an actor's bash: its damage, then apart from it a shove of the
-   * piece the damage left standing (`packages/deadvox/DESIGN.md`, "A blow shoves"). Blasts and tearing have no striker
-   * to shove away from, so they stay with `bashPiece`.
+   * piece the damage left standing (`packages/deadvox/DESIGN.md`, "A blow shoves"), and a live fence's shock to the
+   * striker. Blasts and tearing have no striker to shove away from or shock, so they stay with `bashPiece`.
    */
   const strikeStandingPiece = (target: BlockEntity, blow: Blow, striker: Body): ObstacleBlow | undefined => {
+    // Asked before the blow lands, so the blow that breaks the run is punished too.
+    const shock = fenceShock(target);
     const outcome = bashPiece(target, blow);
     if (!outcome) {
       return undefined;
     }
     const shoved = entities.byUid(target.uid) === target && shoveFurniture(furnitureMover(), target, blow, striker);
+    if (!shock) {
+      return { outcome, shoved };
+    }
+    playNoisyWorldSound(shock.sound, boxCentre(target.pos, target.size));
+    if (striker !== body) {
+      return { outcome, shoved, harm: { damage: shock.damage, kind: shock.kind } };
+    }
+    shockPlayer(shock);
     return { outcome, shoved };
   };
   /** A climber a piece can't bear tears it off: the load decides it, so it ruins with no blow, as loud as one. */
@@ -2610,6 +2642,10 @@ export const createSession = (options: SessionOptions) => {
       const outcome = applyTerrainStrike(cell, blow, 'force')?.outcome;
       // A refused terrain break leaves the obstacle intact without a landed blow, so the actor keeps looking for a way.
       return outcome === undefined || outcome === 'refused' ? undefined : { outcome, shoved: false };
+    },
+    strikePiece: (cell, blow, striker) => {
+      const piece = entities.at(...cell);
+      return piece && strikeStandingPiece(piece, blow, striker);
     },
     bashableAhead: (ahead) => entities.pieceTouching(ahead) !== undefined || terrainCellTouching(ahead) !== undefined,
     standingChanges: {
@@ -3097,7 +3133,7 @@ export const createSession = (options: SessionOptions) => {
       return text.common.gone;
     }
     const centre = boxCentre(entity.pos, entity.size);
-    const reason = liftFurniture(furnitureMover(), entity, floorLocked);
+    const reason = liftFurniture(furnitureMover(), entity, floorLocked, () => handlePiece(entity));
     if (reason) {
       return reason;
     }
@@ -3141,7 +3177,7 @@ export const createSession = (options: SessionOptions) => {
     if (queue.busy) {
       return coreMessage(registry, 'handsBusy');
     }
-    const reason = slideFurniture(furnitureMover(), entity, way, { commit: false });
+    const reason = slideFurniture(furnitureMover(), entity, way, { commit: false }) ?? handlePiece(entity);
     if (reason) {
       return reason;
     }
@@ -3203,6 +3239,7 @@ export const createSession = (options: SessionOptions) => {
       attempts,
     );
     if (!found) {
+      releaseEndpoints(inventory, entities.planRelease(new Set([carried])));
       forgetPiece(carried);
       entities.destroy(carried);
     }
@@ -3213,6 +3250,12 @@ export const createSession = (options: SessionOptions) => {
    */
   const releaseDeadCharacterHolds = (dead: NonNullable<Simulation['dead']>): void => {
     traps.releasePlayer();
+    // The coil leaves the world with the dead character's hands, so its lead ends first.
+    const plugged = entities.leadPiece();
+    if (plugged) {
+      entities.clearLead(plugged.entity);
+      entities.emitCable('unplug', plugged.entity, plugged.lead.socket, inventory.itemByUid(plugged.lead.itemUid)!);
+    }
     const carried = entities.carrying();
     if (!carried || (!carried.floorLocked && setCarriedDownBeside())) {
       return;
@@ -3813,6 +3856,14 @@ export const createSession = (options: SessionOptions) => {
       (options.refusal ?? options.notice)(`${job.label}: ${reason.toLowerCase()}`);
     }
   };
+  // Set once the power it measures with exists. After the player's movement, before a queued plug can complete.
+  let cableSpans: (() => void) | undefined;
+  sim.scheduler.register({
+    id: 'cable-spans',
+    enabled: () => !sim.dead,
+    rate: PHYSICS_RATE,
+    tick: () => cableSpans?.(),
+  });
   sim.scheduler.register({ id: 'handling', enabled: () => !sim.dead, rate: HANDLING_RATE, tick: tickHandling });
 
   sim.scheduler.register({
@@ -4028,6 +4079,36 @@ export const createSession = (options: SessionOptions) => {
   const throwSwitch = (site: SitePower, control: PowerControl, enabled: boolean): void => {
     site.network.setEnabled(simTimestamp(sim.time), control.id, enabled);
   };
+  const cables = createCableJobs({
+    inventory,
+    power,
+    blockSize: s,
+    feet: () => body.pos,
+    handRefusal: (hand) => sim.body.actionRefusal ?? ladderHold.refusal(hand),
+    playOwnSound: (event) => playPlayerSound(event),
+    playWorldSound: (event, pos) => playNoisyWorldSound(event, pos),
+    setSwitch: (control, enabled) => throwSwitch(power!, control, enabled),
+  });
+  const bindCables = () => cables.bind(queue);
+  bindCables();
+  const pours = createPourJobs({
+    inventory,
+    power,
+    reach,
+    now: () => simTimestamp(sim.time),
+    bodyRefusal: () => sim.body.actionRefusal,
+    handRefusal: (hand) => ladderHold.refusal(hand),
+  });
+  const bindPours = () => pours.bind(queue);
+  bindPours();
+  cableSpans = createCableSpans({
+    power,
+    mover: () => {
+      const mover = furnitureMover();
+      return { ...mover, terrainSolid: (x, y, z) => !options.ready(x, z) || mover.terrainSolid(x, y, z) };
+    },
+    anchor: () => cables.anchor(),
+  });
   const lampReach = new LampReachCache(
     { world, entities, occluders: vehicleLight, isSightBlocking: isOpaque },
     isLightBlocking,
@@ -4178,6 +4259,8 @@ export const createSession = (options: SessionOptions) => {
       bindWorldActions();
       bindForcing();
       bindCutting();
+      bindCables();
+      bindPours();
       crafting = new CraftCommands({ inventory, character, sim, queue, reach });
       applyPersonalStartState(inventory, start, { character, body: sim.body, calendar: sim.calendar, debugStartKit });
       aim = makeAim();
@@ -4212,22 +4295,12 @@ export const createSession = (options: SessionOptions) => {
       throwSwitch(power, control, enabled);
       return undefined;
     },
-    /**
-     * Pays a cable out from a piece, connects the one being paid out at another, or takes one up at either end; each
-     * at a piece the player reaches, so connecting needs both. A cable taken up goes to the first pocket with room,
-     * else a free hand.
-     */
-    cableControl: (operation: CableOperation): string | undefined => {
-      const entity = entities.byUid(operation.entityUid);
-      if (!(entity && power && inventory.canReachEntity(entity))) {
-        return coreMessage(registry, 'tooFar');
-      }
-      const refusal = entities.useRefusal(entity) ?? sim.body.actionRefusal;
-      if (refusal) {
-        return refusal;
-      }
-      return workCable(power, inventory, entity, operation);
-    },
+    /** Queues the unplug a plug's ring picked. */
+    cableControl: (operation: CableOperation): string | undefined => cables.unplug(operation),
+    cables,
+    pours,
+    /** Whether this piece would shock a blow or the player's hands. */
+    fenceLive: (entity: BlockEntity): boolean => fenceShock(entity) !== undefined,
     chargerControl: (uid: number, operation: 'start' | 'stop'): string | undefined => {
       const entity = entities.byUid(uid);
       const id = entity && power?.chargerId(entity);
@@ -4558,6 +4631,20 @@ export const createSession = (options: SessionOptions) => {
     drive: {
       press: (action: string): boolean => vehicleMotion.press(action),
       release: (action: string): boolean => vehicleMotion.release(action),
+      /**
+       * What a drawing reads of build `vehicleId`, with the `share` of the physics step the clock is through, from 0 to 1,
+       * to draw a moving build between its last two steps.
+       */
+      view: (vehicleId: number): (DriveView & { readonly share: number }) | undefined => {
+        const view = vehicleMotion.driveView(vehicleId);
+        if (!view) {
+          return undefined;
+        }
+        const { c } = sim.compression;
+        const left = sim.scheduler.nextTickEnd('vehicle-motion', c) - sim.time;
+        const share = 1 - left / sim.scheduler.stepOf('vehicle-motion', c);
+        return { ...view, share: Math.min(1, Math.max(0, share)) };
+      },
     },
     /**
      * The vehicle seat the player rides in. While seated the body follows the seat wherever its build is carried, and
@@ -4600,10 +4687,17 @@ export const createSession = (options: SessionOptions) => {
         const outcome = playerSeat.move(vehicleId, from, to, body);
         return outcome === 'moved' ? undefined : seatRefusalText(registry, outcome);
       },
-      /** Gets the player out beside the seat's build. */
-      leave: (): LeaveOutcome => playerSeat.leave(body),
+      /** Gets the player out beside the seat's build, unless they cannot act. */
+      leave: (): LeaveOutcome => {
+        const refusal = sim.body.actionRefusal;
+        return refusal ? { refusal } : playerSeat.leave(body);
+      },
       /** Starts opening or shutting the door by the seat, as a tap on it does. */
       door: (): DoorOutcome => {
+        // The driver's keys come here past the router's own refusal of input, as a replay's and the spike's do.
+        if (sim.body.actionRefusal) {
+          return { refusal: sim.body.actionRefusal };
+        }
         const { occupied } = playerSeat;
         const parts = playerSeat.doorParts(body);
         if (!occupied || parts.length === 0) {

@@ -22,6 +22,10 @@
         "reachMetres": 8,
         "stepDurabilityFraction": 0.25
       },
+      "driveSteering": {
+        "centrePerSimSecond": 4,
+        "turnPerSimSecond": 2.5
+      },
       "eye": 1.7079,
       "gravityMetresPerSimSecondSquared": 9.8100000000000005,
       "halfWidth": 0.29999999999999999,

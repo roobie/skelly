@@ -5,6 +5,8 @@ import {
   CHARGER_START_PART,
   casingBoxes,
   chargerStartBoxes,
+  FILLER_PART,
+  fillerBoxes,
   POWER_SWITCH_PART,
   powerSwitchBoxes,
   type WorldBox,
@@ -14,7 +16,26 @@ import type { FurnitureDef } from './schema.ts';
 import { type WindowPart, windowParts } from './windowParts.ts';
 
 /** A part of a piece picked by its own boxes, so a use can name it. */
-export type FurniturePart = WindowPart['kind'] | typeof POWER_SWITCH_PART | typeof CHARGER_START_PART;
+export type FurniturePart =
+  | WindowPart['kind']
+  | typeof POWER_SWITCH_PART
+  | typeof CHARGER_START_PART
+  | typeof FILLER_PART
+  | CablePart;
+
+/** A powered piece's socket, or the plug standing in it. */
+export type CablePart = `socket:${number}` | `plug:${number}`;
+
+/** The boxes, in blocks, a piece's sockets and plugs pick on (`src/core/cableState.ts`, `cablePartsOf`). */
+export type CableParts = (entity: BlockEntity) => readonly { readonly part: CablePart; readonly box: WorldBox }[];
+
+const CABLE_PART = /^(?:socket|plug):(\d+)$/;
+
+/** The socket a part names, when it names one. */
+export const socketOf = (part: FurniturePart | undefined): number | undefined => {
+  const match = CABLE_PART.exec(part ?? '');
+  return match ? Number(match[1]) : undefined;
+};
 
 const rotateToPanel = ([x, y, z]: Vec3, angle: number): Vec3 => {
   const c = Math.cos(angle);
@@ -71,6 +92,7 @@ export interface FurniturePickOptions {
   isSolid: RayAt;
   /** A climber's ray passes through ladders, an open frame, to reach the hatch above. */
   throughLadders?: boolean;
+  readonly cableParts?: CableParts | undefined;
 }
 
 const swings = new WeakMap<BlockEntities['registry'], number>();
@@ -107,7 +129,7 @@ interface PanelRay {
 }
 
 /**
- * How far a ray travels to one of a housing's controls (its power switch or a charger's START button), unless the
+ * How far a ray travels to one of a housing's controls (its power switch, a charger's START button or a filler), unless the
  * housing's casing comes first. A control can stand inside the housing's own cells, so only the drawn casing tells a ray
  * at its face from one through the housing.
  */
@@ -132,7 +154,11 @@ const controlDistance = (
   return distance < nearest(casingBoxes(entity, definition)) ? distance : undefined;
 };
 
-const nearestPanelHit = ({ entities, ...ray }: PanelRay & { entities: BlockEntities }): PanelHit | undefined => {
+const nearestPanelHit = ({
+  entities,
+  cableParts,
+  ...ray
+}: PanelRay & { entities: BlockEntities; cableParts?: CableParts | undefined }): PanelHit | undefined => {
   const { originMetres, direction, maxDistanceMetres, blockSize } = ray;
   let nearest: PanelHit | undefined;
   // An open leaf swings out of its cells by up to its width, so the ray's box grows by the widest door.
@@ -151,6 +177,10 @@ const nearestPanelHit = ({ entities, ...ray }: PanelRay & { entities: BlockEntit
       panels.push({ box: panelFor(entity, definition, blockSize) });
     }
     const hits: { part?: FurniturePart | undefined; distance: number | undefined }[] = [
+      // Plugs come first, so a plug wins a tie with a socket.
+      ...[...(cableParts?.(entity) ?? [])]
+        .sort((a, b) => Number(a.part.startsWith('socket')) - Number(b.part.startsWith('socket')))
+        .map(({ part, box }) => ({ part, distance: controlDistance(entity, definition, [box], ray) })),
       ...panels.map(({ kind, box }) => ({
         part: kind,
         distance: rayPanelDistance(box, originMetres, direction, maxDistanceMetres),
@@ -159,6 +189,7 @@ const nearestPanelHit = ({ entities, ...ray }: PanelRay & { entities: BlockEntit
         part: POWER_SWITCH_PART,
         distance: controlDistance(entity, definition, powerSwitchBoxes(entity, definition), ray),
       },
+      { part: FILLER_PART, distance: controlDistance(entity, definition, fillerBoxes(entity, definition), ray) },
       {
         part: CHARGER_START_PART,
         distance: controlDistance(entity, definition, chargerStartBoxes(entity, definition), ray),
@@ -253,6 +284,7 @@ export const pickFurnitureAndObstruction = ({
   blockSize,
   isSolid,
   throughLadders = false,
+  cableParts,
 }: FurniturePickOptions): FurnitureAndObstructionHit => {
   const magnitude = Math.hypot(...direction);
   if (magnitude === 0 || maxDistance < 0 || blockSize <= 0) {
@@ -263,6 +295,7 @@ export const pickFurnitureAndObstruction = ({
   const originMetres: Vec3 = origin.map((coordinate) => coordinate * blockSize) as Vec3;
   const panelHit = nearestPanelHit({
     entities,
+    cableParts,
     originMetres,
     direction: dir,
     maxDistanceMetres: maxMetres,

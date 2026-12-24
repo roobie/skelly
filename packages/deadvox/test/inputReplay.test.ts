@@ -163,6 +163,8 @@ const applyCommand = (
     operateVehiclePart: runtime.session.operateVehiclePart,
     enterSeat: runtime.session.seat.enter,
     moveSeat: runtime.session.seat.move,
+    seatDoor: () => undefined,
+    leaveSeat: () => undefined,
     craftTakeApartCell: () => undefined,
     cutCell: (cell) => runtime.session.cutCell(cell),
     search: (uid) => {
@@ -836,9 +838,7 @@ describe('input replay', () => {
       'power.set': { kind: 'power.set', entityUid: 1, enabled: true },
       'charger.start': { kind: 'charger.start', entityUid: 1 },
       'charger.stop': { kind: 'charger.stop', entityUid: 1 },
-      'cable.pay-out': { kind: 'cable.pay-out', entityUid: 1, itemUid: 2 },
-      'cable.connect': { kind: 'cable.connect', entityUid: 1 },
-      'cable.take-up': { kind: 'cable.take-up', entityUid: 1, itemUid: 2 },
+      'cable.unplug': { kind: 'cable.unplug', entityUid: 1, itemUid: 2, socket: 0 },
       'furniture.turn': { kind: 'furniture.turn' },
       'furniture.tip': { kind: 'furniture.tip' },
       'actor.downed': { kind: 'actor.downed', actorId: 1, way: 'finish-off' },
@@ -851,6 +851,8 @@ describe('input replay', () => {
       'firearm.attachment.remove': { kind: 'firearm.attachment.remove', firearmUid: 1, slotId: 'fixture' },
       'vehicle.part': { kind: 'vehicle.part', vehicleId: 1, fittingId: 'fixture' },
       'vehicle.seat': { kind: 'vehicle.seat', vehicleId: 1, fittingId: 'fixture' },
+      'vehicle.seat-door': { kind: 'vehicle.seat-door' },
+      'vehicle.leave': { kind: 'vehicle.leave' },
       'vehicle.move': { kind: 'vehicle.move', vehicleId: 1, from: 'fixture', to: 'other' },
       'consumable.load': { kind: 'consumable.load', deviceUid: 1, consumableUid: 2 },
       'consumable.unload': { kind: 'consumable.unload', deviceUid: 1, target: { kind: 'hand', side: 'left' } },
@@ -1957,6 +1959,16 @@ describe('input replay', () => {
     ['an extra field', { volleys: 1 }],
   ])('refuses a cast commit with %s', (_case, change) => {
     expect(isReplayActionPayload({ ...castCommit, ...change })).toBe(false);
+  });
+
+  it.each([
+    ['no coil', { itemUid: 0 }],
+    ['a socket before the first', { socket: -1 }],
+    ['an extra field', { farUid: 3 }],
+  ])('refuses an unplug with %s', (_case, change) => {
+    const unplug = { kind: 'cable.unplug', entityUid: 1, itemUid: 2, socket: 0 };
+    expect(isReplayActionPayload(unplug)).toBe(true);
+    expect(isReplayActionPayload({ ...unplug, ...change })).toBe(false);
   });
 
   it('rejects an invalid inventory payload while decoding a replay', async () => {

@@ -83,6 +83,11 @@ export const InventoryTuningSchema = pipe(
     reachMetres: Positive,
     /** Metres within which a looked-at furniture piece can be used. */
     useReachMetres: Positive,
+    /**
+     * Metres above the sim body's position where a cable's lead anchors, fixed so replay and the cross-engine check see
+     * the same distance; never the drawn hand.
+     */
+    leadAnchorHeightMetres: Positive,
     /** Searching a container takes `minSimSeconds` for an empty one, rising linearly to `maxSimSeconds` at `cellsForMax` pocket cells. */
     search: strictObject({ minSimSeconds: SimSeconds, maxSimSeconds: SimSeconds, cellsForMax: Cells }),
     /** Sim seconds a thrown item takes from the hand to where it lands. */

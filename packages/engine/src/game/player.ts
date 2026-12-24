@@ -91,6 +91,8 @@ export interface MoveIntent {
   useDominantHeld?: boolean;
   /** Edge-triggered off-hand use; the player tick consumes this once. */
   useOff?: boolean;
+  /** The off hand's use is held, as `useDominantHeld` is for the dominant one. */
+  useOffHeld?: boolean;
   /** Speed factor from load and handling (paceFactor); 1 when absent. */
   pace?: number;
   /** On a ladder: not airborne, and `climb` reads the steered velocity. */

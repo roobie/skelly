@@ -849,7 +849,8 @@ export class FurnitureMeshes {
     pivot.rotation.y = box.rotationY;
     if (body.door?.detail) {
       pivot.add(this.detailedLeaf(entity, body, box));
-    } else {
+    } else if (!body.seeThrough) {
+      // A see-through leaf is only its shape, the bars.
       const panel = new Mesh(this.geometry, panelMaterial);
       panel.scale.set(...box.size);
       panel.position.set(...box.center);
@@ -952,10 +953,11 @@ export class FurnitureMeshes {
   }
 }
 
-/** The boxes a shaped piece is drawn as at stock `step`, with its slot sockets on them. */
+/** The boxes a shaped piece is drawn as at stock `step`, with its slot sockets and cable sockets on them. */
 const drawnShape = (def: FurnitureDef, step: number): readonly ShapeBox[] => [
   ...(shapeAtStep(def, step) ?? []),
   ...(def.slotAnchors ?? []).flatMap(({ socketShape }) => socketShape ?? []),
+  ...(def.power?.sockets ?? []).flatMap(({ shape }) => shape ?? []),
 ];
 
 const tintedShape = (shape: readonly ShapeBox[]): boolean => shape.some((box) => box.color);

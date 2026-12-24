@@ -126,6 +126,8 @@ const command = (runtime: ReturnType<typeof createRuntime>, payload: ReplayActio
     operateVehiclePart: runtime.session.operateVehiclePart,
     enterSeat: runtime.session.seat.enter,
     moveSeat: runtime.session.seat.move,
+    seatDoor: () => undefined,
+    leaveSeat: () => undefined,
     craftTakeApartCell: unexpected,
     cutCell: unexpected,
     search: unexpected,

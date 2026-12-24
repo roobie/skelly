@@ -13,6 +13,7 @@
     foodPoisoning: 'food poisoning',
     grenade: 'a grenade',
     bearTrap: 'a bear trap',
+    fence: 'an electric fence',
     actor: 'an attacker',
   },
   play: {
@@ -34,6 +35,12 @@
     noRoomToCrouch: 'No room to crouch',
     search: 'Search the {furniture}',
     focusUnknown: 'No showroom prop "{focus}"',
+  },
+  cables: {
+    plug: 'Plug in',
+    unplug: 'Unplug',
+    pair: 'Pair',
+    untie: 'Untie',
   },
   doors: {
     operate: '{action} the {door}',

@@ -210,8 +210,7 @@ const routeVoice = (
   const panner = context.createPanner();
   panner.panningModel = 'HRTF';
   panner.distanceModel = 'inverse';
-  panner.refDistance = 1;
-  panner.maxDistance = 64;
+  panner.refDistance = heard.audibility.referenceMetres;
   panner.rolloffFactor = 1;
   const route = { filter, wallGain, panner };
   aimRoute(route, heard);

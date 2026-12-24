@@ -18,6 +18,8 @@ type PrimaryItemAction =
   | 'firearm'
   | 'key'
   | 'bar'
+  | 'cable'
+  | 'remote'
   | 'unpack'
   | 'open-can'
   | 'sharpen'
@@ -38,6 +40,8 @@ export type PrimaryActionSelection =
         | 'firearm'
         | 'key'
         | 'bar'
+        | 'cable'
+        | 'remote'
         | 'unpack'
         | 'open-can'
         | 'sharpen'
@@ -83,6 +87,8 @@ const CAPABILITY_DISPATCH: readonly CapabilityDispatch[] = [
   { kind: 'firearm', supports: (definition) => definition.firearm !== undefined },
   { kind: 'key', supports: (definition) => definition.key !== undefined },
   { kind: 'bar', supports: (definition) => definition.doorBar !== undefined },
+  { kind: 'cable', supports: (definition) => definition.cable !== undefined },
+  { kind: 'remote', supports: (definition) => definition.remote !== undefined },
   { kind: 'unpack', supports: (definition) => definition.unpack !== undefined },
   { kind: 'pin', supports: (definition) => definition.explosive !== undefined },
   { kind: 'read', supports: isReadableItem },

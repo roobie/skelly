@@ -24,7 +24,7 @@ export interface TankPourSource {
     'registry' | 'name' | 'hands' | 'character' | 'planLiquidTransfer' | 'locate' | 'vehicles'
   >;
   readonly clock: ClockSettings;
-  /** The core admission for one pour; see `packages/engine/src/game/survival.ts`, `Survival.pourRefusal`. */
+  /** The core admission for one pour; see `packages/engine/src/game/pourJobs.ts`, `createPourJobs`. */
   readonly pourRefusal: (sourceUid: number, receiverUid: number) => string | undefined;
 }
 

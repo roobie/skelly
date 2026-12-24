@@ -28,6 +28,18 @@
     },
     {
       "kind": "content",
+      "path": "siren.json"
+    },
+    {
+      "kind": "content",
+      "path": "fence.json"
+    },
+    {
+      "kind": "content",
+      "path": "remote-switching.json"
+    },
+    {
+      "kind": "content",
       "path": "thermal-plant.json"
     },
     {

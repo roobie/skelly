@@ -1,7 +1,7 @@
 // Each move is worked out on a shadow of the cells before anything changes,
 // so a refusal leaves the world as it was (`packages/deadvox/DESIGN.md`, "Moving furniture").
 
-import { type BlockEntities, type BlockEntity, boxIntersectsBody } from './blockEntities.ts';
+import { type BlockEntities, type BlockEntity, boxIntersectsBody, type EndpointRelease } from './blockEntities.ts';
 import type { Blow } from './blow.ts';
 import { claimed } from './capabilities.ts';
 import type { FurnitureDef } from './content.ts';
@@ -565,6 +565,25 @@ const spreadFrom = (shadow: Shadow, cells: readonly Vec3[]): Iterable<Vec3> => {
   };
 };
 
+/**
+ * Where a coil that came out of both sockets can lie beside its host: the drop a ruin uses, seeded only with the free
+ * cells that share a side with the host's lowest layer, so it never passes through a wall the host stands against.
+ */
+export const coilDrop = (mover: FurnitureMover, host: BlockEntity, item: Item): PileMove | undefined => {
+  const { inventory } = mover;
+  const shadow = new Shadow(mover.terrainSolid, inventory.entities, mover.readBox, mover.minY);
+  const own = footprint(host.pos, host.size);
+  const seeds = own
+    .flatMap((cell) => dropSpots(cell).slice(1))
+    .filter((cell) => !(shadow.occupied(cell) || shadow.occupant(cell)));
+  return fitPlaced(
+    mover,
+    spreadFrom(shadow, seeds),
+    (cell) => [...(inventory.pileAt(cell)?.items ?? []), ...inventory.reservedPlacements(cell)],
+    { item, x: 0, y: 0, rotated: false },
+  );
+};
+
 /** Only generated neighbours of a ready body may participate; the boundary acts as a wall, not a new seed. */
 export const spreadActorDrop = (
   inventory: Inventory,
@@ -757,6 +776,8 @@ export interface RuinPlan {
   readonly dropped: ReadonlySet<Placed>;
   /** Parts split off a dropped stockpile stack at commit, each naming the placement of the stack it leaves. */
   readonly splits: ReadonlyMap<Placed, { source: Placed; count: number }>;
+  /** The cable ends that go with the destroyed pieces. */
+  readonly release: EndpointRelease;
 }
 
 /**
@@ -766,9 +787,9 @@ export interface RuinPlan {
 const jobInputs = (piece: BlockEntity): Placed[] =>
   (piece.work?.work?.components ?? []).map((item) => ({ item, x: 0, y: 0, rotated: false }));
 
-/** The cables paid out from a ruined piece fall with it, whole, wherever their far ends were connected. */
-const laidCables = (piece: BlockEntity): Placed[] =>
-  (piece.cables ?? []).map(({ item }) => ({ item, x: 0, y: 0, rotated: false }));
+/** The cables a departing piece owns in a release fall with it, whole (`BlockEntities.planRelease`). */
+const releasedCables = (release: EndpointRelease, piece: BlockEntity): Placed[] =>
+  release.drops.filter(({ owner }) => owner === piece.uid).map(({ item }) => ({ item, x: 0, y: 0, rotated: false }));
 
 /**
  * The parts a ruined housing holds fall with it, in slot order. A fitted or changed part is its real item; an untouched
@@ -810,6 +831,7 @@ export const planRuin = (
   const ordered = [...new Set(roots)].sort(ruinOrder);
   const { falls, ruined } = settle(mover, shadow, ordered, { ruin: true }) as Settled;
   const destroyed = [...ordered, ...ruined];
+  const release = inventory.entities.planRelease(new Set(destroyed));
   const losses = [...supportLosses, ...destroyed.map(({ uid }): FaceSupportLoss => ({ kind: 'piece', uid }))];
   const mounted = [...new Set(losses.flatMap((loss) => inventory.mountsOn(loss)))];
   for (const loss of supportLosses) {
@@ -828,7 +850,7 @@ export const planRuin = (
         ...carriedContents(inventory, piece, splits),
         ...housedParts(inventory, piece, standIns),
         ...jobInputs(piece),
-        ...laidCables(piece),
+        ...releasedCables(release, piece),
       ],
       yields: inventory.entities.defOf(piece).ruin?.debris ?? [],
       cells: footprint(piece.pos, piece.size),
@@ -872,6 +894,7 @@ export const planRuin = (
     standIns,
     dropped,
     splits,
+    release,
   };
 };
 
@@ -907,6 +930,17 @@ const resolveRuinPlacement = (
   return inPile;
 };
 
+/** Applies a release; a lead whose piece goes is pulled out with its snap. */
+export const releaseEndpoints = (inventory: Inventory, release: EndpointRelease): void => {
+  const { entities } = inventory;
+  const leadPiece = release.leadPiece === undefined ? undefined : entities.byUid(release.leadPiece);
+  const lead = leadPiece?.lead;
+  entities.commitRelease(release);
+  if (leadPiece && lead) {
+    entities.emitCable('snap', leadPiece, lead.socket, inventory.itemByUid(lead.itemUid)!);
+  }
+};
+
 /** Apply only an admitted plan, resolving private owner references after supply publication. */
 export const commitRuin = (mover: FurnitureMover, plan: RuinPlan): BlockEntity[] => {
   const { inventory } = mover;
@@ -931,6 +965,7 @@ export const commitRuin = (mover: FurnitureMover, plan: RuinPlan): BlockEntity[]
     }
   }
   beforeRelocating(mover, [...destroyed, ...falls.map((fall) => fall.entity)]);
+  releaseEndpoints(inventory, plan.release);
   for (const piece of destroyed) {
     inventory.entities.destroy(piece);
   }
@@ -958,11 +993,8 @@ export const releaseFaceSupports = (mover: FurnitureMover, loss: FaceSupportLoss
   return true;
 };
 
-/**
- * Lifts a piece into both hands, letting what stood on it settle; returns why not,
- * leaving everything as it was. The caller charges the stamina.
- */
-export const liftFurniture = (mover: FurnitureMover, entity: BlockEntity, floorLocked = false): string | undefined => {
+/** Why this piece can't be taken up as it stands, before anything is worked out about what would settle. */
+const liftCheck = (mover: FurnitureMover, entity: BlockEntity, floorLocked: boolean): string | undefined => {
   const { inventory } = mover;
   const messages = messagesOf(inventory);
   const refusal =
@@ -986,9 +1018,25 @@ export const liftFurniture = (mover: FurnitureMover, entity: BlockEntity, floorL
   if (mover.stamina < furnitureMoveStamina(inventory, entity, floorLocked ? 'drag' : 'lift')) {
     return messages.tired;
   }
-  const supported = supportRefusal(mover, entity, true);
-  if (supported) {
-    return supported;
+  return supportRefusal(mover, entity, true);
+};
+
+/**
+ * Lifts a piece into both hands, letting what stood on it settle; returns why not,
+ * leaving everything as it was. The caller charges the stamina.
+ */
+export const liftFurniture = (
+  mover: FurnitureMover,
+  entity: BlockEntity,
+  floorLocked = false,
+  /** Asked once every check has passed, with the piece still standing: why the hands can't go through with it. */
+  admitted?: () => string | undefined,
+): string | undefined => {
+  const { inventory } = mover;
+  const messages = messagesOf(inventory);
+  const blocked = liftCheck(mover, entity, floorLocked);
+  if (blocked) {
+    return blocked;
   }
   const shadow = new Shadow(mover.terrainSolid, inventory.entities);
   const settled = settle(mover, shadow, entity);
@@ -1004,6 +1052,10 @@ export const liftFurniture = (mover: FurnitureMover, entity: BlockEntity, floorL
   const moves = resettlePiles(mover, shadow, pilesOver(inventory, [...left, ...landed]));
   if (!moves) {
     return messages.nowhereToLand;
+  }
+  const stopped = admitted?.();
+  if (stopped) {
+    return stopped;
   }
   beforeRelocating(mover, [entity, ...falls.map((fall) => fall.entity)]);
   inventory.entities.lift(entity, floorLocked);

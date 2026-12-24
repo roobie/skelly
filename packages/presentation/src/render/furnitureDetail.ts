@@ -126,16 +126,6 @@ export function furnitureDetail(def: FurnitureDef): BufferGeometry {
       }
       break;
     }
-    case 'fridge':
-      body();
-      face(0, h * 0.825, w - 2 * margin, h * 0.35 - 2 * margin);
-      face(0, h * 0.325, w - 2 * margin, h * 0.65 - 2 * margin);
-      handle(-w * 0.32, h * 0.8, h * 0.13, true);
-      handle(-w * 0.32, h * 0.45, h * 0.22, true);
-      for (let row = 0; row < 3; row++) {
-        box([0, h * (0.04 + row * 0.02), front + relief * 0.68], [w * 0.65, h * 0.008, relief * 0.03], dark);
-      }
-      break;
     case 'door': {
       // One full-height leaf hinged on the left: handle and lock plate sit by the free edge.
       body();

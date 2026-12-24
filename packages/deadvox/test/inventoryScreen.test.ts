@@ -5,11 +5,13 @@ import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { toHands, wieldOrPocket } from '@skelly/engine/internal/core/options.ts';
 import { worldRubbleClearing } from '@skelly/engine/internal/core/rubble.ts';
 import { SKILL_LEVEL_LEGENDARY } from '@skelly/engine/internal/core/skillLevels.ts';
+import { simTimestamp } from '@skelly/engine/internal/core/time.ts';
 import {
   attachmentWorkSkill,
   FirearmAttachmentHandling,
 } from '@skelly/engine/internal/game/firearmAttachmentHandling.ts';
 import { routeModalCommand } from '@skelly/engine/internal/game/modalCommand.ts';
+import { createPourJobs } from '@skelly/engine/internal/game/pourJobs.ts';
 import {
   applyReplayActionPayload,
   isReplayActionPayload,
@@ -328,6 +330,8 @@ function setup(contentRegistry = registry, handedness: 'left' | 'right' = 'right
     operateVehiclePart: () => undefined,
     enterSeat: () => undefined,
     moveSeat: () => undefined,
+    seatDoor: () => undefined,
+    leaveSeat: () => undefined,
     craftTakeApartCell: () => undefined,
     cutCell: () => undefined,
     search: (uid) => {
@@ -1406,14 +1410,24 @@ describe('inventory screen Lit rendering', () => {
     expect(t.inv.consume(t.beans)).toBe(true);
     expect(t.inv.add(source, { kind: 'hand', side: 'left' })).toBe(true);
     expect(t.inv.add(receiver, { kind: 'hand', side: 'right' })).toBe(true);
+    const jobs = createPourJobs({
+      inventory: t.inv,
+      power: undefined,
+      reach: t.hooks.reach,
+      now: () => simTimestamp(0),
+      bodyRefusal: () => undefined,
+      handRefusal: () => undefined,
+    });
+    jobs.bind(t.queue);
     const survival = new Survival(new Simulation({ seed: 1 }), t.inv, t.queue, {
       reach: t.hooks.reach,
       feet: () => ({ kind: 'pile', pos: [0, 0, 0] }),
+      pour: jobs.pour,
       notice: () => undefined,
       read: () => undefined,
       readingLight: () => undefined,
     });
-    const pours = vi.fn((from: number, to: number) => survival.pour(from, to));
+    const pours = vi.fn(jobs.pour);
     t.commandOwners.pour = pours;
     const owners = [t.inv.locate(source), t.inv.locate(receiver)];
     const finish = () => {
@@ -1605,6 +1619,8 @@ describe('inventory screen Lit rendering', () => {
         operateVehiclePart: () => undefined,
         enterSeat: () => undefined,
         moveSeat: () => undefined,
+        seatDoor: () => undefined,
+        leaveSeat: () => undefined,
         loadConsumable: () => undefined,
         unloadConsumable: () => undefined,
         toHands: () => undefined,

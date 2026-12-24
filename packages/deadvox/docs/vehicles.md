@@ -481,8 +481,10 @@ test can script what the car does (`packages/engine/src/core/vehicleMotionPort.t
 ### The game's vehicle physics
 
 The game's port solves a moving car as one body over the ground around it, among what stands there
-(`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `createRapierPort`). Only a debug start reaches it
-(`packages/deadvox/src/debug/gameDrive.ts`, `createGameDrive`).
+(`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `createRapierPort`). A player drives only where a start or a debug
+tool opens driving (`packages/engine/src/core/schema/starts.ts`, `StartSchema`). The driver's side only reads the car:
+it draws it between the last two physics steps, so the frame rate shows in the picture and never in what is simulated
+(`packages/presentation/src/presentation/driver.ts`, `createDriver`).
 
 - **What stands is solid and immovable.** Furniture, doors, windows and builds at rest, passable ones too, stop the car;
   actors, loose items, traps and bodies have no effect on it. A passable build is solid because only a body on foot can
