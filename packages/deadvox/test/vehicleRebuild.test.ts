@@ -9,7 +9,7 @@ import {
   SKY_ANCHOR_ATTRIBUTE,
 } from '@skelly/presentation/internal/render/skyAnchor.ts';
 import { VehicleMeshes } from '@skelly/presentation/internal/render/vehicles.ts';
-import { Matrix4, Mesh, Vector3 } from 'three';
+import { Matrix4, Mesh, SkinnedMesh, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { driveSpikeRegistry } from './driveSpikeSupport.ts';
 import { landedModels } from './landedModels.ts';
@@ -146,6 +146,54 @@ it.each(['sat in', 'driven by a mover'] as const)(
     }
   },
 );
+
+it('draws a build in use whole in the end, though the drawing with its last model first failed', async () => {
+  const { inventory, vehicles, ids } = parked(registry, [largestBlueprint()]);
+  const [id] = ids as [number];
+  const [late, ...first] = [...new Set(partModels(registry, vehicles))];
+  const library = landedModels(registry, [late!, ...first]);
+  try {
+    const rendered = new VehicleMeshes(registry, library.models, scale.blockSize);
+    await Promise.all(first.map((model) => library.land(model)));
+    rendered.sync(inventory, 0, id);
+    const partial = rendered.groupFor(id)!;
+    await library.land(late!);
+    vi.spyOn(library.models, 'part').mockImplementationOnce(() => {
+      throw new Error('no copy');
+    });
+
+    expect(() => rendered.sync(inventory, 0, id)).toThrow('no copy');
+    expect(rendered.groupFor(id), 'the failed drawing').toBe(partial);
+    rendered.sync(inventory, 0, id);
+
+    expect(rendered.groupFor(id)!.children.length).toBeGreaterThan(partial.children.length);
+    rendered.dispose();
+  } finally {
+    library.restore();
+  }
+});
+
+it('draws a build in use from its first rigid part, not from a skinned model no part is drawn with', async () => {
+  const { inventory, vehicles, ids } = parked(registry, [largestBlueprint()]);
+  const [id] = ids as [number];
+  const [skin, rigid, ...late] = [...new Set(partModels(registry, vehicles))];
+  expect(late.length).toBeGreaterThan(0);
+  const library = landedModels(registry, [skin!, rigid!, ...late]);
+  try {
+    const rendered = new VehicleMeshes(registry, library.models, scale.blockSize);
+    await library.land(skin!, ({ scene }) => scene.add(new SkinnedMesh()));
+    expect(library.models.has(skin!)).toBe(true);
+    rendered.sync(inventory, 0, id);
+
+    await library.land(rigid!);
+    rendered.sync(inventory, 0, id);
+
+    expect(rendered.groupFor(id)!.children.length).toBeGreaterThan(0);
+    rendered.dispose();
+  } finally {
+    library.restore();
+  }
+});
 
 it('draws a build whose model was still loading when the page was hidden and play went on', async () => {
   const { inventory, vehicles, ids } = parked(registry, [largestBlueprint()]);

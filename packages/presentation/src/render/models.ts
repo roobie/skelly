@@ -460,6 +460,12 @@ export class ModelLibrary {
     return prepared ? cloneHeldModel(prepared.held, prepared.actionParts) : undefined;
   }
 
+  /** Whether `part` has a copy to give: not until the model loads, and never for a skinned one. */
+  hasPart(id: string): boolean {
+    this.request(id);
+    return this.ready.has(id);
+  }
+
   /** A copy of a model in its own file frame, as another model's part; undefined until it loads. */
   part(id: string): Object3D | undefined {
     this.request(id);

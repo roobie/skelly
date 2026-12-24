@@ -508,25 +508,32 @@ export class VehicleMeshes {
     const awaited = drawnFrom.lacking.some((model) => this.models.awaiting(model));
     if (awaited) {
       this.waiting.set(id, drawnFrom);
-    } else {
-      this.waiting.delete(id);
-    }
-    // With no part model in there is nothing to draw yet, and an empty drawing would pass for the one drawn at once.
-    const atOnce = !previous && this.inUse(id, frame) && parts.some(({ model }) => model && this.models.has(model));
-    if (awaited && !atOnce) {
-      if (previous) {
-        this.pose(previous, id, frame);
+      // With no part to draw yet, an empty drawing would pass for the one drawn at once.
+      const atOnce =
+        !previous && this.inUse(id, frame) && parts.some(({ model }) => model && this.models.hasPart(model));
+      if (!atOnce) {
+        if (previous) {
+          this.pose(previous, id, frame);
+        }
+        return;
       }
-      return;
     }
+    // A build that waits for nothing more is forgotten only once it is drawn, so a drawing that fails is tried again.
+    const settle = () => {
+      if (!awaited) {
+        this.waiting.delete(id);
+      }
+    };
     const signature = signatureOf(parts, drawnFrom);
     if (previous?.signature === signature) {
+      settle();
       previous.drawnFrom = drawnFrom;
       this.pose(previous, id, frame);
       return;
     }
     const { vertices, ...drawing } = this.assemble(id, parts, kits, light);
     const rendered: RenderedVehicle = { signature, drawnFrom, ...drawing, swung: new Set(previous?.swung) };
+    settle();
     // Dropped only now, so what the two drawings share is not freed and made again between them.
     if (previous) {
       this.drop(previous);

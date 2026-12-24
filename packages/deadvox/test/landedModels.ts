@@ -37,9 +37,11 @@ export const landedModels = (registry: Registry, ids: Iterable<string>) => {
   return {
     models,
     reports,
-    async land(id: string): Promise<void> {
+    /** `change` may alter what the file holds before the library has it. */
+    async land(id: string, change?: (file: GLTF) => void): Promise<void> {
       const { file } = registry.models.get(id)!;
       const gltf = await parser.parseAsync(Uint8Array.from(modFileBytes(file)).buffer, '');
+      change?.(gltf);
       fetching.get(file)!(gltf);
     },
     fail(id: string): void {
