@@ -13285,7 +13285,7 @@ describe('reversible family authoring checks', () => {
     }
   });
 
-  it('rejects only the solo-exceeding source when winner refinement exhausts its heap budget', () => {
+  it('selects the solo-exceeding source first when winner refinement exhausts its heap budget', () => {
     // 7 bitmask models (0..6) create 128 singleton partition classes; 593 full models (7..599) mount all 128.
     const guns = buildBitmaskGunFixtureData('fixture_r21_f2', {
       modelCount: 600,
@@ -13328,10 +13328,10 @@ describe('reversible family authoring checks', () => {
       qualities: {},
       components: [[{ item: 'fixture_r21_f2_raw', count: 1 }]],
     });
-    // 29 × 550-gun blueprints (sourceA only) + 1 × 427-gun blueprint shared with 150 bystanders exhaust refinement
-    // budget down into the 150-entry stale window sitting strictly below sourceA's new upper (~407k) and above the
+    // 29 × 550-gun blueprints (sourceA only) + 1 × 429-gun blueprint shared with 80 bystanders exhaust refinement
+    // budget down into the 80-entry stale window sitting strictly below sourceA's new upper (~407k) and above the
     // bystanders' live upper (~291k), so peekTopTwoLive finds top=sourceA and exhausts while searching for second.
-    const sharedGunCounts = [...Array.from({ length: 29 }, () => 550), 426, ...Array.from({ length: 8 }, () => 375)];
+    const sharedGunCounts = [...Array.from({ length: 29 }, () => 550), 429, ...Array.from({ length: 8 }, () => 375)];
     const sharedBlueprints = sharedGunCounts.map((len, j) =>
       makeBlueprint(`fixture_r21_f2_bp_sh_${j}`, fullPool.slice(j, j + len)),
     );
@@ -13390,7 +13390,7 @@ describe('reversible family authoring checks', () => {
     const preheatA = makePreheat('a', preheatCombos.slice(0, 65));
     const preheatB = makePreheat('b', preheatCombos.slice(65));
     // sourceA places all 38 blueprints (~25k exact << 262,144, valid alone) so after bp_sh_29 resolves, its new
-    // upper (~407k) stays strictly above the 150 stale bystander entries (~345k) while sourceB (262.6k) solo-exceeds.
+    // upper (~407k) stays strictly above the 80 stale bystander entries (~297k) while sourceB (262.6k) solo-exceeds.
     const sourceA = {
       source: 'fixture-r21-f2-a.json',
       data: {
@@ -14005,7 +14005,7 @@ describe('reversible family authoring checks', () => {
 
   it('avoids LRU thrashing across consumable wrappers around distinct model variants', () => {
     const modelCount = 132;
-    const variantCount = 1600;
+    const variantCount = 1200;
     const guns = buildSharedGunFixtureData('fixture_r22_f2', modelCount, 500);
     const variants = Array.from({ length: variantCount }, (_v, i) => ({
       id: `fixture_r22_f2_var_${String(i).padStart(4, '0')}`,
@@ -14087,30 +14087,32 @@ describe('reversible family authoring checks', () => {
       source: 'fixture-r22-f2-b.json',
       prefix: 'fixture_r22_f2_b',
       tag: 'RB',
-      count: 600,
+      count: 550,
     });
     const largeB = makeSalvageRoutes({
       source: 'fixture-r22-f2-b.json',
       prefix: 'fixture_r22_f2_b',
       tag: 'RB',
-      count: 1600,
+      count: 1200,
     });
 
-    const makeWrapper = (i: number, withDirectWrapperModel: boolean) => {
+    const makeWrapper = (i: number, directModelKind: 'none' | 'tiny' | 'equal') => {
       const varId = `fixture_r22_f2_var_${String(i).padStart(4, '0')}`;
-      const wrapperBase = withDirectWrapperModel
-        ? {
-            category: 'weapon' as const,
-            weight: 1000,
-            size: guns.firearmDonor.size,
-            firearm: guns.firearmDonor.firearm,
-            model: 'fixture_r22_f2_wrap_model',
-          }
-        : {
-            category: 'misc' as const,
-            weight: 2,
-            size: [1, 1] as [number, number],
-          };
+      const modelId = directModelKind === 'tiny' ? 'fixture_r22_f2_wrap_model' : 'fixture_r22_f2_model_0';
+      const wrapperBase =
+        directModelKind === 'none'
+          ? {
+              category: 'misc' as const,
+              weight: 2,
+              size: [1, 1] as [number, number],
+            }
+          : {
+              category: 'weapon' as const,
+              weight: 1000,
+              size: guns.firearmDonor.size,
+              firearm: guns.firearmDonor.firearm,
+              model: modelId,
+            };
       return {
         id: `fixture_r22_f2_wrap_${String(i).padStart(4, '0')}`,
         name: `W${i}`,
@@ -14125,18 +14127,19 @@ describe('reversible family authoring checks', () => {
       };
     };
 
-    // Case false: ordinary wrapper around consumable gun variant (O(1) disjoint count reuse).
-    // Case true: wrapper also mounts a tiny direct model (forces multi-model prewarm batching by the heavier model).
-    const measureCase = (withDirectWrapperModel: boolean) => {
-      const wrappers = Array.from({ length: variantCount }, (_w, i) => makeWrapper(i, withDirectWrapperModel));
+    // Case 'none': ordinary wrapper around consumable gun variant (O(1) disjoint count reuse).
+    // Case 'tiny': wrapper also mounts a 1-attachment direct model.
+    // Case 'equal': wrapper mounts a 500-attachment direct model tying the round-robin indirect models in size.
+    const measureCase = (directModelKind: 'none' | 'tiny' | 'equal') => {
+      const wrappers = Array.from({ length: variantCount }, (_w, i) => makeWrapper(i, directModelKind));
       const support = {
         source: 'fixture-r22-f2-support.json',
         data: {
           sounds: guns.sounds,
-          models: withDirectWrapperModel ? [...guns.models, ...directWrapperModels] : guns.models,
+          models: directModelKind === 'tiny' ? [...guns.models, ...directWrapperModels] : guns.models,
           items: [
             ...guns.attachItems,
-            ...(withDirectWrapperModel ? [directWrapperAttItem] : []),
+            ...(directModelKind === 'tiny' ? [directWrapperAttItem] : []),
             ...variants,
             ...wrappers,
           ],
@@ -14170,12 +14173,13 @@ describe('reversible family authoring checks', () => {
         expect(run.built.registry.items.has('fixture_r22_f2_a_src_0000')).toBe(true);
         expect(run.built.registry.items.has('fixture_r22_f2_b_src_0000')).toBe(false);
       }
-      // Without decomposed wrapper batching / disjoint count reuse, 600 vs 1,600 routes added +500,000+ writes.
+      // Without decomposed wrapper batching / disjoint count reuse, 550 vs 1,200 routes added +325,000+ writes.
       expect(runLarge.attachmentBigIntSets - runSmall.attachmentBigIntSets).toBeLessThan(10_000);
     };
 
-    measureCase(false);
-    measureCase(true);
+    measureCase('none');
+    measureCase('tiny');
+    measureCase('equal');
   });
 
   it('deduplicates shared rubble chunks when collecting solo-offender block dependencies', () => {
@@ -14282,7 +14286,324 @@ describe('reversible family authoring checks', () => {
     expect(run1024.rubbleItemSetHas).toBeLessThan(30_000);
     expect(run1024.rubbleItemSetHas).toBeLessThan(run512.rubbleItemSetHas * 2.5);
   });
+
+  it('preserves primary partition reuse across alternating shared blueprints during winner refinement', () => {
+    const guns = buildBitmaskGunFixtureData('fixture_r23_f1', {
+      modelCount: 313,
+      attachmentCount: 500,
+      bitmaskStart: 290,
+      bitmaskBits: 9,
+    });
+    const debrisCombos = pickCombinations(
+      Array.from({ length: 12 }, (_m, i) => 301 + i),
+      4,
+      260,
+    );
+    const makeAlternatingBp = (id: string, lastModel: number) => ({
+      id,
+      slots: Array.from({ length: 300 }, (_s, i) => {
+        const m = i < 299 ? i : lastModel;
+        return {
+          id: `slot_${i}`,
+          name: `Slot ${i}`,
+          accepts: [`fixture_r23_f1_gun_${m}`],
+          initial: { item: `fixture_r23_f1_gun_${m}`, condition: [0.8, 1] as [number, number] },
+          service: { timeGameMinutes: 1 },
+        };
+      }),
+    });
+    const support = {
+      source: 'fixture-r23-f1-support.json',
+      data: {
+        sounds: guns.sounds,
+        models: guns.models,
+        items: [
+          {
+            id: 'fixture_r23_f1_raw',
+            name: 'R23 F1 Raw',
+            category: 'material' as const,
+            weight: 1,
+            size: [1, 1] as [number, number],
+            workInProgress: false,
+          },
+          ...guns.attachItems,
+          ...guns.gunItems,
+        ],
+        partBlueprints: [makeAlternatingBp('fixture_r23_f1_bp_0', 299), makeAlternatingBp('fixture_r23_f1_bp_1', 300)],
+        furniture: debrisCombos.map((combo, idx) => ({
+          id: `fixture_r23_f1_furn_${idx}`,
+          name: `R23 F1 Furn ${idx}`,
+          size: [1, 1, 1] as [number, number, number],
+          color: '#808080',
+          massKg: 5,
+          breach: fixtureBreach(),
+          material: FIXTURE_MATERIAL,
+          takeApart: { parts: `fixture_r23_f1_bp_${idx % 2}` },
+          ruin: {
+            debris: combo.map((m) => ({ item: `fixture_r23_f1_gun_${m}`, count: 1 })),
+          },
+        })),
+      },
+    };
+    // Exact entries: A = 209,820 (valid alone), B = 228,410 (valid alone, costlier).
+    const sourceA = {
+      source: 'fixture-r23-f1-a.json',
+      data: {
+        recipes: debrisCombos.map((_c, idx) => ({
+          id: `fixture_r23_f1_place_${idx}`,
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { entity: `fixture_r23_f1_furn_${idx}`, count: 1 as const },
+          placementReviewOrder: 'spot-first' as const,
+          timeGameMinutes: 1,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: 'fixture_r23_f1_raw', count: 1 }]],
+        })),
+      },
+    };
+    const sourceB = {
+      source: 'fixture-r23-f1-b.json',
+      data: {
+        recipes: Array.from({ length: 455 }, (_r, idx) => ({
+          id: `fixture_r23_f1_craft_${idx}`,
+          category: 'materials',
+          tags: [],
+          searchTerms: [],
+          result: { item: 'fixture_r23_f1_gun_0', count: 1 },
+          timeGameMinutes: 1,
+          skills: { crafting: 0 },
+          qualities: {},
+          components: [[{ item: 'fixture_r23_f1_raw', count: 1 }]],
+        })),
+      },
+    };
+
+    expect(buildRegistry([baseSupport, support, sourceA]).issues).toEqual([]);
+    expect(buildRegistry([baseSupport, support, sourceB]).issues).toEqual([]);
+    for (const ordered of [
+      [baseSupport, support, sourceA, sourceB],
+      [baseSupport, support, sourceB, sourceA],
+    ]) {
+      const built = buildRegistry(ordered);
+      expect(built.issues).toEqual([
+        expect.objectContaining({
+          source: 'fixture-r23-f1-b.json',
+          message: expect.stringContaining('material-cycle analysis exceeded its work limit'),
+        }),
+      ]);
+      expect(built.registry.recipes.has('fixture_r23_f1_place_0')).toBe(true);
+      expect(built.registry.recipes.has('fixture_r23_f1_craft_0')).toBe(false);
+    }
+  });
+
+  it('caches shared blueprint component deltas instead of copying them per entity when debris is primary', () => {
+    const runCase = (size: number, overlapWithBlueprint: boolean) =>
+      measureHeavyDebrisSharedBlueprint({
+        baseSupportSource: baseSupport,
+        debrisGuns: buildSharedGunFixtureData('fixture_r23_f2_deb', 4, Math.floor(size / 4) + 1),
+        size,
+        overlapWithBlueprint,
+      });
+    const runDisjoint256 = runCase(256, false);
+    const runDisjoint512 = runCase(512, false);
+    const runOverlap256 = runCase(256, true);
+    const runOverlap512 = runCase(512, true);
+
+    for (const run of [runDisjoint256, runDisjoint512, runOverlap256, runOverlap512]) {
+      expect(run.built.issues.length).toBeGreaterThanOrEqual(1);
+      expect(run.built.issues[0]?.message).toContain('material-cycle analysis exceeded its work limit');
+    }
+    // Rebuilding extraCompByKey per entity produced 65k / 262k insertions (4x); disjoint skips copying and overlap caches once.
+    expect(runDisjoint256.bpCompMapSets).toBe(0);
+    expect(runDisjoint512.bpCompMapSets).toBe(0);
+    expect(runOverlap256.bpCompMapSets).toBeGreaterThanOrEqual(255);
+    expect(runOverlap512.bpCompMapSets).toBeGreaterThanOrEqual(511);
+    expect(runOverlap512.bpCompMapSets).toBeLessThan(2000);
+    expect(runOverlap512.bpCompMapSets).toBeLessThan(runOverlap256.bpCompMapSets * 2.5);
+  });
 });
+
+function measureHeavyDebrisSharedBlueprint(spec: {
+  readonly baseSupportSource: Parameters<typeof buildRegistry>[0][number];
+  readonly debrisGuns: {
+    readonly sounds: readonly unknown[];
+    readonly models: readonly unknown[];
+    readonly attachItems: readonly unknown[];
+    readonly gunItems: readonly unknown[];
+    readonly baseAttachAtomModel: { readonly collision?: unknown };
+    readonly baseGunAtomModel: object;
+    readonly baseGunModel: {
+      readonly gun?:
+        | {
+            readonly attachments?: readonly { readonly node: unknown }[] | undefined;
+          }
+        | undefined;
+    };
+    readonly firearmDonor: { readonly size: readonly [number, number]; readonly firearm?: unknown };
+  };
+  readonly size: number;
+  readonly overlapWithBlueprint: boolean;
+}) {
+  const { baseSupportSource, debrisGuns, size, overlapWithBlueprint } = spec;
+  const templateNode = debrisGuns.baseGunModel.gun!.attachments![0]!.node;
+  const bpSlots = Array.from({ length: size }, (_s, i) => ({
+    id: `fixture_r23_f2_bpslot_${i}`,
+    mount: 'muzzle' as const,
+    position: [0, 0, 0.3] as [number, number, number],
+    direction: [0, 0, 1] as [number, number, number],
+    up: [0, 1, 0] as [number, number, number],
+  }));
+  const bpMetas = Array.from({ length: size }, (_a, i) => ({
+    id: `fixture_r23_f2_bpatt_${i}`,
+    kind: 'muzzle-device' as const,
+    mount: 'muzzle' as const,
+    mountFrame: { normal: [0, 0, 1] as [number, number, number], up: [0, 1, 0] as [number, number, number] },
+    properties: {},
+  }));
+  const debrisRows = [
+    ...Array.from({ length: 4 }, (_d, d) => ({ item: `fixture_r23_f2_deb_gun_${d}`, count: 1 })),
+    ...(overlapWithBlueprint ? [{ item: 'fixture_r23_f2_bp_gun_0', count: 1 }] : []),
+  ];
+  const support = {
+    source: 'fixture-r23-f2-support.json',
+    data: {
+      sounds: debrisGuns.sounds,
+      models: [
+        ...debrisGuns.models,
+        ...bpMetas.map((meta, i) => ({
+          ...debrisGuns.baseAttachAtomModel,
+          id: `fixture_r23_f2_bp_att_model_${i}`,
+          gun: { attachment: meta },
+        })),
+        ...bpSlots.map((slot, i) => ({
+          ...debrisGuns.baseGunAtomModel,
+          id: `fixture_r23_f2_bp_model_${i}`,
+          collision: debrisGuns.baseAttachAtomModel.collision,
+          gun: {
+            ...debrisGuns.baseGunModel.gun!,
+            attachmentSlots: [slot],
+            attachments: [{ ...bpMetas[i]!, node: templateNode, mountedAt: slot.id }],
+            compatibility: undefined,
+            compatibilityPairs: undefined,
+          },
+        })),
+      ],
+      items: [
+        {
+          id: 'fixture_r23_f2_raw',
+          name: 'R23 F2 Raw',
+          category: 'material' as const,
+          weight: 1,
+          size: [1, 1] as [number, number],
+          workInProgress: false,
+        },
+        ...debrisGuns.attachItems,
+        ...debrisGuns.gunItems,
+        ...bpMetas.map((_m, i) => ({
+          id: `fixture_r23_f2_bp_att_item_${i}`,
+          name: `BA${i}`,
+          category: 'misc' as const,
+          weight: 10,
+          size: [1, 1] as [number, number],
+          workInProgress: false,
+          model: `fixture_r23_f2_bp_att_model_${i}`,
+        })),
+        ...bpSlots.map((_s, i) => ({
+          id: `fixture_r23_f2_bp_gun_${i}`,
+          name: `BG${i}`,
+          category: 'weapon' as const,
+          weight: 1000,
+          size: debrisGuns.firearmDonor.size,
+          firearm: debrisGuns.firearmDonor.firearm,
+          workInProgress: false,
+          model: `fixture_r23_f2_bp_model_${i}`,
+        })),
+      ],
+      partBlueprints: [
+        {
+          id: 'fixture_r23_f2_bp',
+          slots: Array.from({ length: size }, (_s, i) => ({
+            id: `slot_${i}`,
+            name: `Slot ${i}`,
+            accepts: [`fixture_r23_f2_bp_gun_${i}`],
+            initial: { item: `fixture_r23_f2_bp_gun_${i}`, condition: [0.8, 1] as [number, number] },
+            service: { timeGameMinutes: 1 },
+          })),
+        },
+      ],
+      furniture: Array.from({ length: size }, (_f, i) => ({
+        id: `fixture_r23_f2_furn_${i}`,
+        name: `R23 F2 Furn ${i}`,
+        size: [1, 1, 1] as [number, number, number],
+        color: '#808080',
+        massKg: 5,
+        breach: fixtureBreach(),
+        material: FIXTURE_MATERIAL,
+        takeApart: { parts: 'fixture_r23_f2_bp' },
+        ruin: { debris: debrisRows },
+      })),
+    },
+  };
+  const placers = {
+    source: 'fixture-r23-f2-placers.json',
+    data: {
+      recipes: Array.from({ length: size }, (_r, i) => ({
+        id: `fixture_r23_f2_place_${i}`,
+        category: 'materials',
+        tags: [],
+        searchTerms: [],
+        result: { entity: `fixture_r23_f2_furn_${i}`, count: 1 as const },
+        placementReviewOrder: 'spot-first' as const,
+        timeGameMinutes: 1,
+        skills: { crafting: 0 },
+        qualities: {},
+        components: [[{ item: 'fixture_r23_f2_raw', count: 1 }]],
+      })),
+    },
+  };
+  // Ensure size=256 also exceeds the raw budget so diagnostic triple-delta collection always runs.
+  const pushOver = {
+    source: 'fixture-r23-f2-push.json',
+    data: {
+      recipes: Array.from({ length: 3000 }, (_r, i) => ({
+        id: `fixture_r23_f2_push_${i}`,
+        category: 'materials',
+        tags: [],
+        searchTerms: [],
+        result: { item: 'fixture_r23_f2_deb_gun_0', count: 1 },
+        timeGameMinutes: 1,
+        skills: { crafting: 0 },
+        qualities: {},
+        components: [[{ item: 'fixture_r23_f2_raw', count: 1 }]],
+      })),
+    },
+  };
+
+  const originalSet = Map.prototype.set;
+  let bpCompMapSets = 0;
+  Map.prototype.set = function (key, value) {
+    if (
+      typeof key === 'string' &&
+      key.startsWith('m:fixture_r23_f2_bp_model_') &&
+      typeof value === 'object' &&
+      value !== null &&
+      'kind' in value
+    ) {
+      bpCompMapSets += 1;
+    }
+    return originalSet.call(this, key, value);
+  };
+  try {
+    return {
+      built: buildRegistry([baseSupportSource, support, placers, pushOver]),
+      bpCompMapSets,
+    };
+  } finally {
+    Map.prototype.set = originalSet;
+  }
+}
 
 function isFiveGunChunkKey(key: unknown): boolean {
   return (

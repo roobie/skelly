@@ -1020,16 +1020,83 @@ interface Rational {
   den: bigint;
 }
 
-const ratReduce = (num: bigint, den: bigint): Rational => {
-  if (num === 0n) {
-    return { num: 0n, den: 1n };
+const exceedsRatBits = (num: bigint, den: bigint, maxBits: number): boolean =>
+  bitLength(num) > maxBits || bitLength(den) > maxBits;
+
+const ratScaleBounded = (right: Rational, factor: bigint, maxBits: number): Rational | undefined => {
+  if (bitLength(factor) > maxBits) {
+    return undefined;
   }
-  const divisor = gcd(num, den);
-  return { num: num / divisor, den: den / divisor };
+  if (factor === 1n) {
+    return right;
+  }
+  const fG = gcd(factor, right.den);
+  const num = right.num * (factor / fG);
+  const den = right.den / fG;
+  return exceedsRatBits(num, den, maxBits) ? undefined : { num, den };
 };
 
-const ratAddScaled = (left: Rational, right: Rational, factor: bigint): Rational =>
-  ratReduce(left.num * right.den + right.num * factor * left.den, left.den * right.den);
+const ratAddCoprimeBounded = (left: Rational, right: Rational, maxBits: number): Rational | undefined => {
+  const rawDen = left.den * right.den;
+  if (bitLength(rawDen) > maxBits) {
+    return undefined;
+  }
+  const rawNum = left.num * right.den + right.num * left.den;
+  if (rawNum === 0n) {
+    return { num: 0n, den: 1n };
+  }
+  return bitLength(rawNum) > maxBits ? undefined : { num: rawNum, den: rawDen };
+};
+
+const ratAddReducedBounded = (left: Rational, right: Rational, maxBits: number): Rational | undefined => {
+  const g = gcd(left.den, right.den);
+  if (g === 1n) {
+    return ratAddCoprimeBounded(left, right, maxBits);
+  }
+  const b1 = left.den / g;
+  const d1 = right.den / g;
+  const rawDen = left.den * d1;
+  if (bitLength(rawDen) > maxBits + bitLength(g)) {
+    return undefined;
+  }
+  const rawNum = left.num * d1 + right.num * b1;
+  if (rawNum === 0n) {
+    return { num: 0n, den: 1n };
+  }
+  const k = gcd(rawNum, g);
+  const num = rawNum / k;
+  const den = rawDen / k;
+  return exceedsRatBits(num, den, maxBits) ? undefined : { num, den };
+};
+
+const ratAddScaledBounded = (
+  left: Rational,
+  right: Rational,
+  factor: bigint,
+  maxBits: number,
+): Rational | undefined => {
+  if (right.num === 0n || factor === 0n) {
+    return left;
+  }
+  const scaled = ratScaleBounded(right, factor, maxBits);
+  if (!scaled) {
+    return undefined;
+  }
+  return left.num === 0n ? scaled : ratAddReducedBounded(left, scaled, maxBits);
+};
+
+const ratDivIntBounded = (value: Rational, divisor: bigint, maxBits: number): Rational | undefined => {
+  if (value.num === 0n) {
+    return { num: 0n, den: 1n };
+  }
+  if (bitLength(divisor) > maxBits) {
+    return undefined;
+  }
+  const g = gcd(value.num, divisor);
+  const num = value.num / g;
+  const den = value.den * (divisor / g);
+  return exceedsRatBits(num, den, maxBits) ? undefined : { num, den };
+};
 
 const ratCompare = (left: Rational, right: Rational): bigint => left.num * right.den - right.num * left.den;
 
@@ -1117,15 +1184,23 @@ const indexComponent = (
   return { stockCount: isVirtual.length, isVirtual, hasObjectiveWeight, ops, altProducers };
 };
 
-const opWeightedSum = (terms: readonly [number, bigint][], prices: readonly Rational[]): Rational => {
+const opWeightedSum = (
+  terms: readonly [number, bigint][],
+  prices: readonly Rational[],
+  maxBits: number,
+): Rational | undefined => {
   let sum: Rational = { num: 0n, den: 1n };
   for (const [stock, coeff] of terms) {
-    sum = ratAddScaled(sum, prices[stock]!, coeff);
+    const next = ratAddScaledBounded(sum, prices[stock]!, coeff, maxBits);
+    if (!next) {
+      return undefined;
+    }
+    sum = next;
   }
   return sum;
 };
 
-const verifyDualCertificate = (component: IndexedComponent, prices: readonly Rational[]): boolean => {
+const verifyDualCertificate = (component: IndexedComponent, prices: readonly Rational[], maxBits: number): boolean => {
   for (let i = 0; i < component.stockCount; i++) {
     const price = prices[i]!;
     if (component.hasObjectiveWeight[i]) {
@@ -1137,20 +1212,28 @@ const verifyDualCertificate = (component: IndexedComponent, prices: readonly Rat
     }
   }
   for (const op of component.ops) {
-    if (ratCompare(opWeightedSum(op.pos, prices), opWeightedSum(op.neg, prices)) > 0n) {
+    const posSum = opWeightedSum(op.pos, prices, maxBits);
+    const negSum = posSum ? opWeightedSum(op.neg, prices, maxBits) : undefined;
+    if (!(posSum && negSum) || ratCompare(posSum, negSum) > 0n) {
       return false;
     }
   }
   return true;
 };
 
-const raiseVirtualPrices = (component: IndexedComponent, prices: Rational[]): boolean => {
+const raiseVirtualPrices = (
+  component: IndexedComponent,
+  prices: Rational[],
+  maxBits: number,
+): 'changed' | 'unchanged' | 'exceeded' => {
   let changed = false;
   for (const [virtualIdx, producers] of component.altProducers) {
     let minChoice: Rational | undefined;
     for (const [itemIdx, coeff] of producers) {
-      const p = prices[itemIdx]!;
-      const cost = ratReduce(p.num * coeff, p.den);
+      const cost = ratScaleBounded(prices[itemIdx]!, coeff, maxBits);
+      if (!cost) {
+        return 'exceeded';
+      }
       if (minChoice === undefined || ratCompare(cost, minChoice) < 0n) {
         minChoice = cost;
       }
@@ -1160,7 +1243,31 @@ const raiseVirtualPrices = (component: IndexedComponent, prices: Rational[]): bo
       changed = true;
     }
   }
-  return changed;
+  return changed ? 'changed' : 'unchanged';
+};
+
+const relaxSingleInputOp = (
+  op: IndexedOp,
+  prices: Rational[],
+  maxBits: number,
+): 'changed' | 'unchanged' | 'exceeded' => {
+  if (op.neg.length !== 1) {
+    return 'unchanged';
+  }
+  const [inputIdx, inputCount] = op.neg[0]!;
+  const outputValue = opWeightedSum(op.pos, prices, maxBits);
+  if (!outputValue) {
+    return 'exceeded';
+  }
+  const needed = ratDivIntBounded(outputValue, inputCount, maxBits);
+  if (!needed) {
+    return 'exceeded';
+  }
+  if (ratCompare(needed, prices[inputIdx]!) > 0n) {
+    prices[inputIdx] = needed;
+    return 'changed';
+  }
+  return 'unchanged';
 };
 
 /**
@@ -1173,24 +1280,22 @@ const dualPriceBalanced = (component: IndexedComponent, maxBits: number): boolea
   const prices: Rational[] = component.hasObjectiveWeight.map((weighted) => ({ num: weighted ? 1n : 0n, den: 1n }));
   const maxPasses = Math.min(component.stockCount + 2, 256);
   for (let pass = 0; pass < maxPasses; pass++) {
-    let changed = raiseVirtualPrices(component, prices);
+    const virtualStatus = raiseVirtualPrices(component, prices, maxBits);
+    if (virtualStatus === 'exceeded') {
+      return false;
+    }
+    let changed = virtualStatus === 'changed';
     for (const op of component.ops) {
-      if (op.neg.length !== 1) {
-        continue;
-      }
-      const [inputIdx, inputCount] = op.neg[0]!;
-      const outputValue = opWeightedSum(op.pos, prices);
-      const needed = ratReduce(outputValue.num, outputValue.den * inputCount);
-      if (bitLength(needed.num) > maxBits || bitLength(needed.den) > maxBits) {
+      const opStatus = relaxSingleInputOp(op, prices, maxBits);
+      if (opStatus === 'exceeded') {
         return false;
       }
-      if (ratCompare(needed, prices[inputIdx]!) > 0n) {
-        prices[inputIdx] = needed;
+      if (opStatus === 'changed') {
         changed = true;
       }
     }
     if (!changed) {
-      return verifyDualCertificate(component, prices);
+      return verifyDualCertificate(component, prices, maxBits);
     }
   }
   return false;

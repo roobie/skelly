@@ -631,6 +631,7 @@ export interface FittedItemIndex {
   readonly comesWithInvalid: Set<string>;
   readonly lruMaps: Map<ModelDef | string, LruFittedEntry>;
   readonly pairDistinctCount: Map<ModelDef, Map<string, number>>;
+  readonly modelSetDistinctCount: Map<string, number>;
   readonly itemSignatures: Map<string, ItemFittedSignature>;
   cachedEntries: number;
 }
@@ -735,6 +736,7 @@ export const createFittedItemIndex = (registry: Registry): FittedItemIndex => {
     comesWithInvalid: new Set(),
     lruMaps: new Map(),
     pairDistinctCount: new Map(),
+    modelSetDistinctCount: new Map(),
     itemSignatures: new Map(),
     cachedEntries: 0,
   };
@@ -1364,8 +1366,47 @@ const signatureForModelWithLeafComesWith = (
   return { extraItems: [comesWith], models: [model], distinctCount };
 };
 
+const uniqueChainModels = (models: readonly ModelDef[]): readonly ModelDef[] => {
+  if (models.length <= 1) {
+    return models;
+  }
+  const seen = new Set<ModelDef>();
+  const unique: ModelDef[] = [];
+  for (const model of models) {
+    if (!seen.has(model)) {
+      seen.add(model);
+      unique.push(model);
+    }
+  }
+  return unique;
+};
+
+const compareStrings = (a: string, b: string): number => {
+  if (a < b) {
+    return -1;
+  }
+  return a > b ? 1 : 0;
+};
+
+const disjointMultiModelSetKey = (index: FittedItemIndex, chain: DecomposedComesWithChain): string | undefined => {
+  if (chain.sharedComesWith !== undefined || chain.models.length < 2) {
+    return undefined;
+  }
+  if (!chain.extraItems.every((extra) => !index.modelReachableTargets.has(extra))) {
+    return undefined;
+  }
+  const unique = uniqueChainModels(chain.models);
+  if (unique.length < 2) {
+    return undefined;
+  }
+  return unique
+    .map((model) => model.id)
+    .sort(compareStrings)
+    .join('\0');
+};
+
 const isChainDisjointFromSingleModel = (index: FittedItemIndex, chain: DecomposedComesWithChain): boolean => {
-  if (chain.models.length !== 1) {
+  if (uniqueChainModels(chain.models).length !== 1) {
     return false;
   }
   if (
@@ -1377,7 +1418,11 @@ const isChainDisjointFromSingleModel = (index: FittedItemIndex, chain: Decompose
   return chain.extraItems.every((extra) => !index.modelReachableTargets.has(extra));
 };
 
-const tryResolveDisjointChainCount = (index: FittedItemIndex, chain: DecomposedComesWithChain): number | undefined => {
+const tryResolveDisjointChainCount = (
+  index: FittedItemIndex,
+  chain: DecomposedComesWithChain,
+  multiModelKey: string | undefined,
+): number | undefined => {
   if (chain.extraItems.length === 0 && chain.models.length === 0 && chain.sharedComesWith !== undefined) {
     // An acyclic shared `comesWith` root cannot contain an item whose direct `comesWith` is that root.
     const cachedCwCount = index.comesWithDistinctCount.get(chain.sharedComesWith);
@@ -1386,6 +1431,13 @@ const tryResolveDisjointChainCount = (index: FittedItemIndex, chain: DecomposedC
         touchFittedLru(index, chain.sharedComesWith);
       }
       return cachedCwCount;
+    }
+    return undefined;
+  }
+  if (multiModelKey !== undefined) {
+    const cachedSetCount = index.modelSetDistinctCount.get(multiModelKey);
+    if (cachedSetCount !== undefined) {
+      return cachedSetCount + chain.extraItems.length;
     }
     return undefined;
   }
@@ -1403,20 +1455,13 @@ const tryResolveDisjointChainCount = (index: FittedItemIndex, chain: DecomposedC
   return cachedModelCount + chain.extraItems.length + (chain.sharedComesWith === undefined ? 0 : 1);
 };
 
-const largestChainModel = (index: FittedItemIndex, models: readonly ModelDef[]): ModelDef | undefined => {
-  let best: ModelDef | undefined;
-  let bestSize = -1;
-  for (const model of models) {
-    const size = modelDefaultCacheFor(index, model).entries.length;
-    if (size > bestSize) {
-      best = model;
-      bestSize = size;
-    }
-  }
-  return best;
-};
+interface PrewarmCompKey {
+  readonly comp: ModelDef | string;
+  readonly key: string;
+  readonly size: number;
+}
 
-const prewarmTargetComponentForItem = (index: FittedItemIndex, itemId: string): ModelDef | string | undefined => {
+const prewarmComponentsForItem = (index: FittedItemIndex, itemId: string): readonly PrewarmCompKey[] | undefined => {
   const def = index.registry.items.get(itemId);
   if (!def) {
     return undefined;
@@ -1426,7 +1471,10 @@ const prewarmTargetComponentForItem = (index: FittedItemIndex, itemId: string): 
     return undefined;
   }
   if (model && isLeafFittedItem(index, comesWith)) {
-    return index.modelReachableTargets.has(comesWith) ? model : undefined;
+    if (!index.modelReachableTargets.has(comesWith)) {
+      return undefined;
+    }
+    return [{ comp: model, key: `m:${model.id}`, size: modelDefaultCacheFor(index, model).entries.length }];
   }
   const chain = decomposeComesWithChain(index, {
     itemId,
@@ -1437,41 +1485,74 @@ const prewarmTargetComponentForItem = (index: FittedItemIndex, itemId: string): 
   if (!chain || isChainDisjointFromSingleModel(index, chain)) {
     return undefined;
   }
-  return largestChainModel(index, chain.models) ?? chain.sharedComesWith;
+  const comps: PrewarmCompKey[] = [];
+  for (const m of uniqueChainModels(chain.models)) {
+    comps.push({ comp: m, key: `m:${m.id}`, size: modelDefaultCacheFor(index, m).entries.length });
+  }
+  if (chain.sharedComesWith !== undefined) {
+    comps.push({
+      comp: chain.sharedComesWith,
+      key: `c:${chain.sharedComesWith}`,
+      size: index.comesWithDistinctCount.get(chain.sharedComesWith) ?? 1,
+    });
+  }
+  return comps.length > 0 ? comps : undefined;
+};
+
+const comparePrewarmCompOrder = (
+  a: PrewarmCompKey,
+  b: PrewarmCompKey,
+  compFreq: ReadonlyMap<ModelDef | string, number>,
+): number => {
+  const freqDiff = (compFreq.get(b.comp) ?? 0) - (compFreq.get(a.comp) ?? 0);
+  if (freqDiff !== 0) {
+    return freqDiff;
+  }
+  if (b.size !== a.size) {
+    return b.size - a.size;
+  }
+  return compareStrings(a.key, b.key);
+};
+
+const comparePrewarmTuples = (a: readonly string[], b: readonly string[]): number => {
+  const len = Math.min(a.length, b.length);
+  for (let i = 0; i < len; i += 1) {
+    if (a[i]! !== b[i]!) {
+      return a[i]! < b[i]! ? -1 : 1;
+    }
+  }
+  return a.length - b.length;
 };
 
 /**
- * Batches uncached fitted-signature queries by decomposed model or shared `comesWith` hub for reachable candidate
- * items so round-robin variant and wrapper ordering never thrashes the LRU descendant cache.
+ * Orders uncached fitted-signature queries by decomposed component frequency and identity so shared heavy models
+ * stay hot in the LRU descendant cache while varying secondary models run consecutively without thrashing.
  */
 export const prewarmFittedItemSignatures = (index: FittedItemIndex, itemIds: Iterable<string>): void => {
   const seen = new Set<string>();
-  const byComponent = new Map<ModelDef | string, string[]>();
+  const compFreq = new Map<ModelDef | string, number>();
+  const candidates: { readonly itemId: string; readonly comps: PrewarmCompKey[]; tuple: string[] }[] = [];
   for (const itemId of itemIds) {
     if (seen.has(itemId) || index.itemSignatures.has(itemId)) {
       continue;
     }
     seen.add(itemId);
-    const target = prewarmTargetComponentForItem(index, itemId);
-    if (target === undefined) {
+    const comps = prewarmComponentsForItem(index, itemId);
+    if (!comps) {
       continue;
     }
-    let ids = byComponent.get(target);
-    if (!ids) {
-      ids = [];
-      byComponent.set(target, ids);
+    for (const { comp } of comps) {
+      compFreq.set(comp, (compFreq.get(comp) ?? 0) + 1);
     }
-    ids.push(itemId);
+    candidates.push({ itemId, comps: [...comps], tuple: [] });
   }
-  for (const [target, ids] of byComponent) {
-    if (typeof target === 'string') {
-      indexedComesWithOnlyFitted(index, target);
-    } else {
-      indexedModelOnlyFitted(index, target, modelDefaultCacheFor(index, target));
-    }
-    for (const itemId of ids) {
-      indexedItemFittedSignature(index, itemId);
-    }
+  for (const candidate of candidates) {
+    candidate.comps.sort((a, b) => comparePrewarmCompOrder(a, b, compFreq));
+    candidate.tuple = candidate.comps.map(({ key }) => key);
+  }
+  candidates.sort((a, b) => comparePrewarmTuples(a.tuple, b.tuple));
+  for (const { itemId } of candidates) {
+    indexedItemFittedSignature(index, itemId);
   }
 };
 
@@ -1504,7 +1585,8 @@ const signatureForDecomposedChain = (
   itemId: string,
   chain: DecomposedComesWithChain,
 ): ItemFittedSignature => {
-  const disjointCount = tryResolveDisjointChainCount(index, chain);
+  const multiModelKey = disjointMultiModelSetKey(index, chain);
+  const disjointCount = tryResolveDisjointChainCount(index, chain, multiModelKey);
   if (disjointCount !== undefined) {
     return {
       extraItems: chain.extraItems,
@@ -1524,6 +1606,8 @@ const signatureForDecomposedChain = (
   }
   if (canCachePair && cachedPair === undefined) {
     recordPairDistinctCount(index, chain.models[0]!, chain.sharedComesWith!, distinctCount);
+  } else if (multiModelKey !== undefined) {
+    index.modelSetDistinctCount.set(multiModelKey, distinctCount - chain.extraItems.length);
   }
   return {
     extraItems: chain.extraItems,

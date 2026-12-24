@@ -527,4 +527,81 @@ describe('exact material cycle solver', () => {
     expect(materialCycle(survivingOps(1))).toEqual({ kind: 'balanced' });
     expect(materialCycle(survivingOps(2)).kind).toBe('gain');
   });
+
+  it('aborts dual-price propagation cleanly when coprime denominators exceed maxBigIntBits', () => {
+    const isPrime = (n: number): boolean => {
+      if (n < 2 || n % 2 === 0) {
+        return n === 2;
+      }
+      for (let d = 3; d * d <= n; d += 2) {
+        if (n % d === 0) {
+          return false;
+        }
+      }
+      return true;
+    };
+    const nextPrimesAbove = (start: number, count: number): number[] => {
+      const primes: number[] = [];
+      for (let cand = start % 2 === 0 ? start + 1 : start; primes.length < count; cand += 2) {
+        if (isPrime(cand)) {
+          primes.push(cand);
+        }
+      }
+      return primes;
+    };
+    const buildCoprimeGraph = (count: number): MaterialOperation[] => {
+      const primes = nextPrimesAbove(1_000_000, count);
+      const salvageBalance: Record<string, number> = { drain: -1 };
+      const ops: MaterialOperation[] = [];
+      for (let i = 0; i < count; i += 1) {
+        const p = primes[i]!;
+        const stock = `s_${i}`;
+        ops.push(op(`refine_${i}`, { [stock]: -p, raw: p + 1 }));
+        salvageBalance[stock] = 1;
+      }
+      ops.push(op('make_drain', { raw: -(count + 1), drain: 1 }));
+      ops.push(op('salvage_drain', salvageBalance));
+      return ops;
+    };
+    const measureCoprime = (count: number) => {
+      const ops = buildCoprimeGraph(count);
+      const originalToString = BigInt.prototype.toString;
+      let maxObservedBits = 0;
+      let largeBitChecks = 0;
+      BigInt.prototype.toString = function (radix?: number) {
+        const str = originalToString.call(this, radix);
+        if (radix === 2) {
+          if (str.length > maxObservedBits) {
+            maxObservedBits = str.length;
+          }
+          if (str.length > 64) {
+            largeBitChecks += 1;
+          }
+        }
+        return str;
+      };
+      try {
+        return {
+          result: materialCycle(ops, { maxPivots: 0 }),
+          maxObservedBits,
+          largeBitChecks,
+        };
+      } finally {
+        BigInt.prototype.toString = originalToString;
+      }
+    };
+
+    // Small coprime graphs still prove balanced via the dual-price shortcut even with maxPivots: 0.
+    expect(measureCoprime(16).result).toEqual({ kind: 'balanced' });
+
+    const run512 = measureCoprime(512);
+    const run1024 = measureCoprime(1024);
+    expect(run512.result.kind).toBe('limit');
+    expect(run1024.result.kind).toBe('limit');
+    // Unbounded accumulation reached 10,208 / 20,420 denominator bits; bounded accumulation stops at maxBigIntBits.
+    expect(run512.maxObservedBits).toBeLessThanOrEqual(8192 + 64);
+    expect(run1024.maxObservedBits).toBeLessThanOrEqual(8192 + 64);
+    expect(run512.largeBitChecks).toBeGreaterThan(200);
+    expect(run1024.largeBitChecks).toBe(run512.largeBitChecks);
+  });
 });

@@ -4434,6 +4434,8 @@ interface DiagYieldChunk {
   readonly components?: readonly { readonly ref: FittedCompRef; readonly multiplicity: bigint }[] | undefined;
   /** Lazily cached set of `ref.key` across `components`, computed once per chunk when needed by entity delta checks. */
   compKeySet?: ReadonlySet<string> | undefined;
+  /** Lazily cached array of `ref` across `components`, reused when a delta chunk is disjoint from a triple's primary. */
+  compRefs?: readonly FittedCompRef[] | undefined;
   /** Lazily cached sum of `ref.size` across `components`, used to score primary reuse across entity triples. */
   compSizeSum?: number | undefined;
   readonly customMaps?:
@@ -4507,6 +4509,12 @@ interface BlockDagUncertainty {
   readonly chunkNodes: Map<DiagYieldChunk, { readonly nodeIdx: number; readonly shareMult: number }[]>;
 }
 
+interface CachedExtraCompDelta {
+  readonly extraComps: readonly FittedCompRef[];
+  readonly extraCompSigKey: string;
+  readonly extraCompSize: number;
+}
+
 interface RawUsageSurvey {
   readonly registry: Registry;
   readonly fittedIndex: FittedItemIndex;
@@ -4516,6 +4524,8 @@ interface RawUsageSurvey {
   nextChunkId: number;
   nextTripleId: number;
   partition?: ComponentPartition | undefined;
+  readonly extraCompDeltaCache: Map<string, CachedExtraCompDelta>;
+  extraCompDeltaCachedRefs: number;
   readonly housingSummaries: Map<string, SeededHousingPartSummary>;
   readonly blueprintCache: Map<string, DiagBlueprintSurvey>;
   readonly diagArrays: Map<readonly YieldRow[], DiagYieldChunk>;
@@ -5669,6 +5679,16 @@ interface PrimaryTripleBatch {
 const chunkPrimaryBatchKey = (chunk: DiagYieldChunk): string =>
   chunk.compSigKey === undefined ? `c:${chunk.chunkId}` : `s:${chunk.compSigKey}`;
 
+const chunkCompRefs = (chunk: DiagYieldChunk): readonly FittedCompRef[] => {
+  if (!chunk.components?.length) {
+    return [];
+  }
+  if (!chunk.compRefs) {
+    chunk.compRefs = chunk.components.map(({ ref }) => ref);
+  }
+  return chunk.compRefs;
+};
+
 const chunkCompSizeSum = (chunk: DiagYieldChunk): number => {
   if (chunk.compSizeSum !== undefined) {
     return chunk.compSizeSum;
@@ -5795,11 +5815,19 @@ const resolveChunkExactWithPartition = (
   return chunk.baseKeys!.size + compUnionSize - overlap;
 };
 
+const MAX_PRIMARY_BITSET_WORDS = 65_536;
+const MAX_PRIMARY_BASE_ONLY_ENTRIES = 16_384;
+
 interface PartitionStampCursor {
   readonly stamp: Int32Array;
   curStamp: number;
   readonly primaryStamp: Int32Array;
   primaryMark: number;
+  readonly primaryBitsets: Map<string, Uint32Array>;
+  bitsetWords: number;
+  readonly primaryBaseOnly: Map<DiagYieldChunk, Map<number, number> | undefined>;
+  baseOnlyEntries: number;
+  activePrimaryBitset?: Uint32Array | undefined;
   activePrimaryCompSig?: string | undefined;
   activePrimaryChunk?: DiagYieldChunk | undefined;
   activePrimaryBaseOnlyInClass?: Map<number, number> | undefined;
@@ -5810,6 +5838,10 @@ const createPartitionStampCursor = (partition: ComponentPartition): PartitionSta
   curStamp: 0,
   primaryStamp: new Int32Array(partition.classWeight.length),
   primaryMark: 0,
+  primaryBitsets: new Map(),
+  bitsetWords: 0,
+  primaryBaseOnly: new Map(),
+  baseOnlyEntries: 0,
 });
 
 const nextPartitionStamp = (cursor: PartitionStampCursor, count: number): number => {
@@ -5831,18 +5863,68 @@ const nextPrimaryMark = (cursor: PartitionStampCursor): number => {
   return cursor.primaryMark;
 };
 
+const isPrimaryClassStamped = (cursor: PartitionStampCursor, cls: number): boolean =>
+  cursor.activePrimaryBitset === undefined
+    ? cursor.primaryStamp[cls] === cursor.primaryMark
+    : ((cursor.activePrimaryBitset[cls >>> 5]! >>> (cls & 31)) & 1) !== 0;
+
+const touchPrimaryBitset = (cursor: PartitionStampCursor, compSig: string): Uint32Array | undefined => {
+  const cached = cursor.primaryBitsets.get(compSig);
+  if (cached) {
+    cursor.primaryBitsets.delete(compSig);
+    cursor.primaryBitsets.set(compSig, cached);
+  }
+  return cached;
+};
+
+const cachePrimaryBitset = (cursor: PartitionStampCursor, compSig: string, bitset: Uint32Array): void => {
+  while (cursor.bitsetWords + bitset.length > MAX_PRIMARY_BITSET_WORDS) {
+    const oldest = cursor.primaryBitsets.entries().next();
+    if (oldest.done) {
+      break;
+    }
+    cursor.primaryBitsets.delete(oldest.value[0]);
+    cursor.bitsetWords -= oldest.value[1].length;
+  }
+  cursor.primaryBitsets.set(compSig, bitset);
+  cursor.bitsetWords += bitset.length;
+};
+
+const buildPrimaryBitset = (partition: ComponentPartition, primary: DiagYieldChunk, words: number): Uint32Array => {
+  const bitset = new Uint32Array(words);
+  for (const { ref } of primary.components ?? []) {
+    for (const cls of partition.compToClasses[partition.compIndex.get(ref.key)!]!) {
+      bitset[cls >>> 5] = bitset[cls >>> 5]! | (1 << (cls & 31));
+    }
+  }
+  return bitset;
+};
+
 const stampPrimaryComponentsInPartition = (
   partition: ComponentPartition,
   cursor: PartitionStampCursor,
   primary: DiagYieldChunk,
 ): void => {
+  const compSig = primary.compSigKey;
+  const words = Math.ceil(partition.classWeight.length / 32);
+  if (compSig !== undefined && words <= MAX_PRIMARY_BITSET_WORDS) {
+    const cached = touchPrimaryBitset(cursor, compSig);
+    const bitset = cached ?? buildPrimaryBitset(partition, primary, words);
+    if (!cached) {
+      cachePrimaryBitset(cursor, compSig, bitset);
+    }
+    cursor.activePrimaryBitset = bitset;
+    cursor.activePrimaryCompSig = compSig;
+    return;
+  }
+  cursor.activePrimaryBitset = undefined;
   const mark = nextPrimaryMark(cursor);
   for (const { ref } of primary.components ?? []) {
     for (const cls of partition.compToClasses[partition.compIndex.get(ref.key)!]!) {
       cursor.primaryStamp[cls] = mark;
     }
   }
-  cursor.activePrimaryCompSig = primary.compSigKey;
+  cursor.activePrimaryCompSig = compSig;
 };
 
 const collectActivePrimaryBaseOnlyInClass = (
@@ -5853,7 +5935,7 @@ const collectActivePrimaryBaseOnlyInClass = (
   let baseOnlyInClass: Map<number, number> | undefined;
   for (const key of primary.baseFittedKeys ?? []) {
     const cls = partition.keyToClass.get(key);
-    if (cls !== undefined && cursor.primaryStamp[cls] !== cursor.primaryMark) {
+    if (cls !== undefined && !isPrimaryClassStamped(cursor, cls)) {
       if (!baseOnlyInClass) {
         baseOnlyInClass = new Map();
       }
@@ -5861,6 +5943,27 @@ const collectActivePrimaryBaseOnlyInClass = (
     }
   }
   return baseOnlyInClass;
+};
+
+const cachePrimaryBaseOnly = (
+  cursor: PartitionStampCursor,
+  primary: DiagYieldChunk,
+  entry: Map<number, number> | undefined,
+): void => {
+  const weight = (entry?.size ?? 0) + 1;
+  if (weight > MAX_PRIMARY_BASE_ONLY_ENTRIES) {
+    return;
+  }
+  while (cursor.baseOnlyEntries + weight > MAX_PRIMARY_BASE_ONLY_ENTRIES) {
+    const oldest = cursor.primaryBaseOnly.entries().next();
+    if (oldest.done) {
+      break;
+    }
+    cursor.primaryBaseOnly.delete(oldest.value[0]);
+    cursor.baseOnlyEntries -= (oldest.value[1]?.size ?? 0) + 1;
+  }
+  cursor.primaryBaseOnly.set(primary, entry);
+  cursor.baseOnlyEntries += weight;
 };
 
 const activatePrimaryInPartition = (
@@ -5876,7 +5979,16 @@ const activatePrimaryInPartition = (
     stampPrimaryComponentsInPartition(partition, cursor, primary);
   }
   cursor.activePrimaryChunk = primary;
-  cursor.activePrimaryBaseOnlyInClass = collectActivePrimaryBaseOnlyInClass(partition, cursor, primary);
+  if (cursor.primaryBaseOnly.has(primary)) {
+    const cached = cursor.primaryBaseOnly.get(primary);
+    cursor.primaryBaseOnly.delete(primary);
+    cursor.primaryBaseOnly.set(primary, cached);
+    cursor.activePrimaryBaseOnlyInClass = cached;
+    return;
+  }
+  const baseOnly = collectActivePrimaryBaseOnlyInClass(partition, cursor, primary);
+  cachePrimaryBaseOnly(cursor, primary, baseOnly);
+  cursor.activePrimaryBaseOnlyInClass = baseOnly;
 };
 
 const countStampedBaseOverlap = (
@@ -5901,12 +6013,12 @@ const stampExtraOverActivePrimary = (
   extraMark: number,
   extraComps: readonly FittedCompRef[],
 ): { readonly extraCompOnlySize: number; readonly repBaseOverlap: number } => {
-  const { primaryStamp, primaryMark, stamp, activePrimaryBaseOnlyInClass } = cursor;
+  const { stamp, activePrimaryBaseOnlyInClass } = cursor;
   let extraCompOnlySize = 0;
   let repBaseOverlap = 0;
   for (const ref of extraComps) {
     for (const cls of partition.compToClasses[partition.compIndex.get(ref.key)!]!) {
-      if (primaryStamp[cls] !== primaryMark && stamp[cls] !== extraMark) {
+      if (!isPrimaryClassStamped(cursor, cls) && stamp[cls] !== extraMark) {
         stamp[cls] = extraMark;
         extraCompOnlySize += partition.classWeight[cls]!;
         repBaseOverlap += activePrimaryBaseOnlyInClass?.get(cls) ?? 0;
@@ -5936,7 +6048,7 @@ const isKeyCoveredByPrimaryOrExtraStamp = (
   if (cls === undefined) {
     return false;
   }
-  return cursor.primaryStamp[cls] === cursor.primaryMark || (extraMark !== 0 && cursor.stamp[cls] === extraMark);
+  return isPrimaryClassStamped(cursor, cls) || (extraMark !== 0 && cursor.stamp[cls] === extraMark);
 };
 
 const countUnseenDeltaBaseKeys = (
@@ -6254,37 +6366,127 @@ const chunkContainsKey = (
   return (chunk.customMaps ?? []).some(({ map }) => map.has(key));
 };
 
-const collectChunkExtraRefs = (
-  chunk: DiagYieldChunk,
-  primaryCompKeys: ReadonlySet<string> | undefined,
-  extraCompByKey: Map<string, FittedCompRef>,
-  extraCustomMaps: ReadonlyMap<string, bigint>[],
-): void => {
-  for (const { ref } of chunk.components ?? []) {
-    if (!primaryCompKeys?.has(ref.key)) {
-      extraCompByKey.set(ref.key, ref);
+const MAX_TRIPLE_DELTA_CACHE_REFS = 65_536;
+const EMPTY_EXTRA_COMP_DELTA: CachedExtraCompDelta = {
+  extraComps: [],
+  extraCompSigKey: '',
+  extraCompSize: 0,
+};
+
+const isPrimaryDisjointFromDeltaComps = (primary: DiagYieldChunk, delta: DiagYieldChunk): boolean => {
+  if (!primary.components?.length) {
+    return true;
+  }
+  const deltaKeys = getChunkCompKeySet(delta);
+  if (!deltaKeys) {
+    return true;
+  }
+  for (const { ref } of primary.components) {
+    if (deltaKeys.has(ref.key)) {
+      return false;
     }
   }
-  for (const { map } of chunk.customMaps ?? []) {
-    extraCustomMaps.push(map);
+  return true;
+};
+
+const compDeltaCacheKey = (primary: DiagYieldChunk, compDeltas: readonly DiagYieldChunk[]): string => {
+  const primaryKey = primary.compSigKey ?? (primary.components?.length ? `#${primary.chunkId}` : '');
+  if (compDeltas.length === 1) {
+    const delta = compDeltas[0]!;
+    return `${primaryKey}\x01${delta.compSigKey ?? `#${delta.chunkId}`}`;
   }
+  const deltaKeys = compDeltas.map((delta) => delta.compSigKey ?? `#${delta.chunkId}`).sort(compareCodeUnits);
+  return `${primaryKey}\x01${deltaKeys.join('\x02')}`;
+};
+
+const cacheExtraCompDelta = (survey: RawUsageSurvey, key: string, value: CachedExtraCompDelta): void => {
+  const weight = value.extraComps.length + 1;
+  if (weight > MAX_TRIPLE_DELTA_CACHE_REFS) {
+    return;
+  }
+  while (survey.extraCompDeltaCachedRefs + weight > MAX_TRIPLE_DELTA_CACHE_REFS) {
+    const oldest = survey.extraCompDeltaCache.entries().next();
+    if (oldest.done) {
+      break;
+    }
+    survey.extraCompDeltaCache.delete(oldest.value[0]);
+    survey.extraCompDeltaCachedRefs -= oldest.value[1].extraComps.length + 1;
+  }
+  survey.extraCompDeltaCache.set(key, value);
+  survey.extraCompDeltaCachedRefs += weight;
+};
+
+const resolveExtraCompDelta = (
+  survey: RawUsageSurvey,
+  primary: DiagYieldChunk,
+  compDeltas: readonly DiagYieldChunk[],
+): CachedExtraCompDelta => {
+  if (compDeltas.length === 0) {
+    return EMPTY_EXTRA_COMP_DELTA;
+  }
+  const cacheKey = compDeltaCacheKey(primary, compDeltas);
+  const cached = survey.extraCompDeltaCache.get(cacheKey);
+  if (cached) {
+    survey.extraCompDeltaCache.delete(cacheKey);
+    survey.extraCompDeltaCache.set(cacheKey, cached);
+    return cached;
+  }
+  if (
+    compDeltas.length === 1 &&
+    compDeltas[0]!.compSigKey !== undefined &&
+    (primary.components?.length ?? 0) <= compDeltas[0]!.components!.length &&
+    isPrimaryDisjointFromDeltaComps(primary, compDeltas[0]!)
+  ) {
+    const delta = compDeltas[0]!;
+    const direct: CachedExtraCompDelta = {
+      extraComps: chunkCompRefs(delta),
+      extraCompSigKey: delta.compSigKey!,
+      extraCompSize: chunkCompSizeSum(delta),
+    };
+    cacheExtraCompDelta(survey, cacheKey, direct);
+    return direct;
+  }
+  const primaryCompKeys = getChunkCompKeySet(primary);
+  const extraCompByKey = new Map<string, FittedCompRef>();
+  for (const chunk of compDeltas) {
+    for (const { ref } of chunk.components ?? []) {
+      if (!primaryCompKeys?.has(ref.key)) {
+        extraCompByKey.set(ref.key, ref);
+      }
+    }
+  }
+  const extraComps = [...extraCompByKey.values()];
+  let extraCompSize = 0;
+  for (const ref of extraComps) {
+    extraCompSize += ref.size;
+  }
+  const computed: CachedExtraCompDelta = {
+    extraComps,
+    extraCompSigKey: extraComps.length > 0 ? canonicalRefListKey(extraComps) : '',
+    extraCompSize,
+  };
+  cacheExtraCompDelta(survey, cacheKey, computed);
+  return computed;
 };
 
 interface TripleDeltaInfo {
   readonly primary: DiagYieldChunk;
   readonly deltas: DiagYieldChunk[];
-  readonly extraComps: FittedCompRef[];
+  readonly extraComps: readonly FittedCompRef[];
+  readonly extraCompSigKey: string;
+  readonly extraCompSize: number;
   readonly extraCustomMaps: ReadonlyMap<string, bigint>[];
   readonly deltaBaseCount: number;
   readonly deltaFittedBaseCount: number;
 }
 
-const collectTripleDeltas = (triple: DiagEntityTriple): TripleDeltaInfo => {
+const collectTripleDeltas = (survey: RawUsageSurvey, triple: DiagEntityTriple): TripleDeltaInfo => {
   const primary = triple.chunks[triple.primaryIdx]!;
   const deltas: DiagYieldChunk[] = [];
+  const compDeltas: DiagYieldChunk[] = [];
+  const extraCustomMaps: ReadonlyMap<string, bigint>[] = [];
   let deltaBaseCount = 0;
   let deltaFittedBaseCount = 0;
-  let anyDeltaHasComps = false;
   for (let i = 0; i < triple.chunks.length; i += 1) {
     if (i === triple.primaryIdx) {
       continue;
@@ -6297,20 +6499,19 @@ const collectTripleDeltas = (triple: DiagEntityTriple): TripleDeltaInfo => {
     deltaBaseCount += chunk.baseKeys?.size ?? 0;
     deltaFittedBaseCount += chunk.baseFittedKeys?.length ?? 0;
     if (chunk.components?.length) {
-      anyDeltaHasComps = true;
+      compDeltas.push(chunk);
+    }
+    for (const { map } of chunk.customMaps ?? []) {
+      extraCustomMaps.push(map);
     }
   }
-  // Cache primary component membership once per chunk and skip it altogether when deltas introduce no components.
-  const primaryCompKeys = anyDeltaHasComps ? getChunkCompKeySet(primary) : undefined;
-  const extraCompByKey = new Map<string, FittedCompRef>();
-  const extraCustomMaps: ReadonlyMap<string, bigint>[] = [];
-  for (const chunk of deltas) {
-    collectChunkExtraRefs(chunk, primaryCompKeys, extraCompByKey, extraCustomMaps);
-  }
+  const { extraComps, extraCompSigKey, extraCompSize } = resolveExtraCompDelta(survey, primary, compDeltas);
   return {
     primary,
     deltas,
-    extraComps: [...extraCompByKey.values()],
+    extraComps,
+    extraCompSigKey,
+    extraCompSize,
     extraCustomMaps,
     deltaBaseCount,
     deltaFittedBaseCount,
@@ -6336,10 +6537,7 @@ const countDeltaKeysAddedOverPrimary = (
 
 const estimateTripleRefineWork = (primary: DiagYieldChunk, deltaInfo: TripleDeltaInfo): number => {
   const primaryCost = primary.isExact ? 0 : primary.refineWork;
-  let extraCompSize = 0;
-  for (const ref of deltaInfo.extraComps) {
-    extraCompSize += ref.size;
-  }
+  let { extraCompSize } = deltaInfo;
   for (const map of deltaInfo.extraCustomMaps) {
     extraCompSize += map.size;
   }
@@ -6407,10 +6605,11 @@ const canonicalRefListKey = (refs: readonly FittedCompRef[]): string =>
     .join('\0');
 
 const initEntityTripleSummary = (
-  fittedIndex: FittedItemIndex,
+  survey: RawUsageSurvey,
   triple: DiagEntityTriple,
   reuseByKey: ReadonlyMap<string, number>,
 ): void => {
+  const { fittedIndex } = survey;
   const nonEmptyIndices: number[] = [];
   for (let i = 0; i < triple.chunks.length; i += 1) {
     if (triple.chunks[i]!.upperEntries > 0) {
@@ -6439,7 +6638,7 @@ const initEntityTripleSummary = (
     return;
   }
   triple.primaryIdx = selectPrimaryTripleChunkIndex(triple, nonEmptyIndices, reuseByKey);
-  const info = collectTripleDeltas(triple);
+  const info = collectTripleDeltas(survey, triple);
   if (canFastExactTriple(fittedIndex, info.primary, info)) {
     assignExactTriple(
       triple,
@@ -6448,7 +6647,7 @@ const initEntityTripleSummary = (
     return;
   }
   if (!info.primary.customMaps && info.extraCustomMaps.length === 0) {
-    triple.extraCompSigKey = info.extraComps.length > 0 ? canonicalRefListKey(info.extraComps) : '';
+    triple.extraCompSigKey = info.extraCompSigKey;
   }
   triple.lowerEntries = Math.max(...nonEmptyIndices.map((idx) => triple.chunks[idx]!.lowerEntries));
   triple.upperEntries = nonEmptyIndices.reduce((sum, idx) => sum + triple.chunks[idx]!.upperEntries, 0);
@@ -6575,10 +6774,13 @@ const estimateTriplePrimaryPartitionWork = (
   if (stampCursor.activePrimaryChunk === primary) {
     return 0;
   }
-  if (primary.compSigKey !== undefined && stampCursor.activePrimaryCompSig === primary.compSigKey) {
-    return primary.baseFittedKeys?.length ?? 0;
+  const hasCachedComp =
+    primary.compSigKey !== undefined &&
+    (stampCursor.activePrimaryCompSig === primary.compSigKey || stampCursor.primaryBitsets.has(primary.compSigKey));
+  if (hasCachedComp) {
+    return stampCursor.primaryBaseOnly.has(primary) ? 0 : (primary.baseFittedKeys?.length ?? 0);
   }
-  const primaryRefs = (primary.components ?? []).map(({ ref }) => ref);
+  const primaryRefs = chunkCompRefs(primary);
   if (!partitionHasAllRefs(partition, primaryRefs)) {
     return undefined;
   }
@@ -6797,7 +6999,7 @@ const computeTripleExactSizeBudgeted = (
   triple: DiagEntityTriple,
   ctx: TripleRefineContext,
 ): number | undefined => {
-  const info = collectTripleDeltas(triple);
+  const info = collectTripleDeltas(survey, triple);
   if (!ensurePrimaryChunkExact(survey, info.primary, ctx)) {
     return undefined;
   }
@@ -6853,6 +7055,7 @@ const countTriplePrimaryKeyReuse = (survey: RawUsageSurvey): Map<string, number>
 };
 
 const addTripleToPrimaryBatch = (
+  survey: RawUsageSurvey,
   byPrimaryKey: Map<string, PrimaryTripleBatch>,
   primary: DiagYieldChunk,
   triple: DiagEntityTriple,
@@ -6871,7 +7074,7 @@ const addTripleToPrimaryBatch = (
   const extraSigKey = triple.extraCompSigKey!;
   let group = batch.extraGroups.get(extraSigKey);
   if (!group) {
-    const info = collectTripleDeltas(triple);
+    const info = collectTripleDeltas(survey, triple);
     group = { extraSigKey, extraComps: info.extraComps, triples: [] };
     batch.extraGroups.set(extraSigKey, group);
   }
@@ -6891,7 +7094,7 @@ const collectUncertainTripleBatches = (
   const customTriples: DiagEntityTriple[] = [];
   for (const entity of survey.entityRoutes) {
     for (const triple of entity.triples) {
-      initEntityTripleSummary(survey.fittedIndex, triple, reuseByKey);
+      initEntityTripleSummary(survey, triple, reuseByKey);
       if (triple.isExact) {
         continue;
       }
@@ -6905,19 +7108,20 @@ const collectUncertainTripleBatches = (
         customTriples.push(triple);
         continue;
       }
-      addTripleToPrimaryBatch(byPrimaryKey, primary, triple);
+      addTripleToPrimaryBatch(survey, byPrimaryKey, primary, triple);
     }
   }
   return { primaryBatches: [...byPrimaryKey.values()], singleChunkTriples, customTriples };
 };
 
-const resolveFastExactBatchTriples = (fittedIndex: FittedItemIndex, batch: PrimaryTripleBatch): void => {
+const resolveFastExactBatchTriples = (survey: RawUsageSurvey, batch: PrimaryTripleBatch): void => {
+  const { fittedIndex } = survey;
   for (const group of batch.extraGroups.values()) {
     for (const triple of group.triples) {
       if (triple.isExact || !triple.chunks[triple.primaryIdx]!.isExact) {
         continue;
       }
-      const info = collectTripleDeltas(triple);
+      const info = collectTripleDeltas(survey, triple);
       if (canFastExactTriple(fittedIndex, info.primary, info)) {
         assignExactTriple(
           triple,
@@ -6929,7 +7133,7 @@ const resolveFastExactBatchTriples = (fittedIndex: FittedItemIndex, batch: Prima
 };
 
 const resolveFastExactTriples = (
-  fittedIndex: FittedItemIndex,
+  survey: RawUsageSurvey,
   singleChunkTriples: readonly DiagEntityTriple[],
   primaryBatches: readonly PrimaryTripleBatch[],
 ): void => {
@@ -6940,7 +7144,7 @@ const resolveFastExactTriples = (
     }
   }
   for (const batch of primaryBatches) {
-    resolveFastExactBatchTriples(fittedIndex, batch);
+    resolveFastExactBatchTriples(survey, batch);
   }
 };
 
@@ -7047,7 +7251,7 @@ const resolveUncertainChunksAndTriples = (survey: RawUsageSurvey): void => {
   } else if (byCompSig.size > 0) {
     resolveCompSigsDirectWithinBudget(survey.fittedIndex, byCompSig, Math.floor(MAX_RAW_MATERIAL_WORK / 4));
   }
-  resolveFastExactTriples(survey.fittedIndex, singleChunkTriples, primaryBatches);
+  resolveFastExactTriples(survey, singleChunkTriples, primaryBatches);
   resolveCustomChunksAndTriples(survey, customChunks, customTriples);
   tightenAndIndexUnresolvedTriples(survey);
 };
@@ -9021,6 +9225,14 @@ const compareUncertainRefs = (a: UncertainSourceRef, b: UncertainSourceRef): num
   if (a.kind !== b.kind) {
     return a.kind === 'chunk' ? -1 : 1;
   }
+  if (a.kind === 'entityTriple' && b.kind === 'entityTriple') {
+    const aPrimary = chunkPrimaryBatchKey(a.entityTriple!.chunks[a.entityTriple!.primaryIdx]!);
+    const bPrimary = chunkPrimaryBatchKey(b.entityTriple!.chunks[b.entityTriple!.primaryIdx]!);
+    const primaryDiff = compareCodeUnits(aPrimary, bPrimary);
+    if (primaryDiff !== 0) {
+      return primaryDiff;
+    }
+  }
   return a.sortId - b.sortId;
 };
 
@@ -9626,6 +9838,8 @@ const blameRawMaterialLimit = (registry: Registry, context: RawLimitBlameContext
     rubbleIds: context.rubbleIds,
     nextChunkId: 0,
     nextTripleId: 0,
+    extraCompDeltaCache: new Map(),
+    extraCompDeltaCachedRefs: 0,
     housingSummaries: new Map(),
     blueprintCache: new Map(),
     diagArrays: new Map(),
