@@ -1,0 +1,62 @@
+import { FurnitureSchema } from '@skelly/engine/internal/core/schema/furniture.ts';
+import { safeParse } from 'valibot';
+import { describe, expect, it } from 'vitest';
+import { baseContentSources } from './baseContentFiles.ts';
+import { buildFixtureRegistry } from './economyFixtures.ts';
+import { TURRET, turretDevice, turretPiece, turretSpec } from './turretFixture.ts';
+
+const spec = (change: object) => turretPiece({ turret: { ...turretSpec, ...change } });
+const beam = (change: object) => spec({ beam: { ...turretSpec.beam, ...change } });
+const OWN_VIEW = 'the piece blocks its own view from there';
+
+/** Pieces that name something wrong elsewhere, so only the assembled content can refuse them. */
+const unfit = [
+  { title: 'no power', piece: turretPiece({ power: undefined }), refusal: 'a turret draws on a consumer' },
+  {
+    title: 'a source for a device',
+    piece: turretPiece({ power: { device: 'fuel_generator', fuelLitres: 0, enabled: false } }),
+    refusal: 'a turret draws on a consumer',
+  },
+  { title: 'an unknown damage kind', piece: beam({ kind: 'no_kind' }), refusal: 'no damage kind "no_kind"' },
+  { title: 'an unknown sound', piece: beam({ sound: 'no_sound' }), refusal: 'no sound event "no_sound"' },
+  { title: 'a head inside its own post', piece: spec({ pivot: [0.5, 1.5, 0.5] }), refusal: OWN_VIEW },
+  {
+    title: 'a head inside a whole-box piece',
+    piece: turretPiece({ shape: undefined, solidFill: undefined }),
+    refusal: OWN_VIEW,
+  },
+];
+
+describe('turret content', () => {
+  // One build holds every case, since each build validates the whole base content.
+  const furniture = [turretPiece(), ...unfit.map(({ piece }, at) => ({ ...piece, id: `${TURRET}_${at}` }))];
+  const issues = buildFixtureRegistry([
+    ...baseContentSources(),
+    { source: 'turret-fixture', data: { powerDevices: [turretDevice], furniture } },
+  ]).issues;
+  const refusals = (at: number) =>
+    issues.filter(({ path }) => path.startsWith(`furniture[${at}].`)).map(({ message }) => message);
+
+  it('admits a turret whose head stands clear of its own blocks', () => {
+    expect(refusals(0)).toEqual([]);
+  });
+
+  it.each(unfit.map(({ title, refusal }, at) => [title, refusal, at + 1] as const))('refuses %s', (_, refusal, at) => {
+    expect(refusals(at)).toContain(refusal);
+  });
+
+  it.each([
+    ['a head outside the piece', spec({ pivot: [0.5, 4, 0.5] })],
+    ['no range', spec({ rangeMetres: 0 })],
+    ['a wedge past a circle', spec({ wedge: { ...turretSpec.wedge, widthDegrees: 400 } })],
+    ['a head that cannot turn', spec({ turnDegreesPerSimSecond: 0 })],
+    ['no interval between shots', spec({ intervalSimSeconds: 0 })],
+    ['a beam that does no damage', beam({ damage: 0 })],
+  ])('refuses %s', (_, piece) => {
+    expect(safeParse(FurnitureSchema, piece).success).toBe(false);
+  });
+
+  it('parses the piece the cases above each break once', () => {
+    expect(safeParse(FurnitureSchema, turretPiece()).success).toBe(true);
+  });
+});

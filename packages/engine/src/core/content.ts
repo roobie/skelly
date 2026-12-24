@@ -56,6 +56,7 @@ import { powerInstrumentIssues } from './powerInstruments.ts';
 import { RegistryReadMemo } from './registryReads.ts';
 import { BLOCK_SIZE } from './scale.ts';
 import { scenarioSources } from './scenarioComposition.ts';
+import { shapeBlocks } from './shapeSolid.ts';
 import {
   type ActorBody,
   ActorBodySchema,
@@ -1861,8 +1862,41 @@ const checkFurnitureColdStore = (registry: Registry, furniture: FurnitureDef, re
   }
 };
 
+/** Whether the piece stops a view through the cell its turret's head turns in. */
+const turretSeesNothing = ({ turret, solid, seeThrough, shape, solidFill }: FurnitureDef): boolean => {
+  if (solid === false || seeThrough) {
+    return false;
+  }
+  const cell = turret!.pivot.map(Math.floor);
+  return (
+    shape === undefined ||
+    solidFill === undefined ||
+    shapeBlocks(shape, solidFill).some((block) => block.every((value, axis) => value === cell[axis]))
+  );
+};
+
+const checkFurnitureTurret = (registry: Registry, furniture: FurnitureDef, report: Report) => {
+  const { turret, power } = furniture;
+  if (!turret) {
+    return;
+  }
+  if (registry.powerDevices.get(power?.device ?? '')?.kind !== 'consumer') {
+    report('furniture', furniture.id, '.turret', 'a turret draws on a consumer');
+  }
+  if (!registry.damageKinds.has(turret.beam.kind)) {
+    report('furniture', furniture.id, '.turret.beam.kind', `no damage kind "${turret.beam.kind}"`);
+  }
+  if (!registry.sounds.has(turret.beam.sound)) {
+    report('furniture', furniture.id, '.turret.beam.sound', `no sound event "${turret.beam.sound}"`);
+  }
+  if (turretSeesNothing(furniture)) {
+    report('furniture', furniture.id, '.turret.pivot', 'the piece blocks its own view from there');
+  }
+};
+
 const checkFurniturePower = (registry: Registry, furniture: FurnitureDef, report: Report) => {
   checkFurnitureMachine(registry, furniture, report);
+  checkFurnitureTurret(registry, furniture, report);
   checkFurnitureColdStore(registry, furniture, report);
   checkFurnitureCharger(registry, furniture, report);
   for (const { path, message } of powerInstrumentIssues(registry, furniture)) {
