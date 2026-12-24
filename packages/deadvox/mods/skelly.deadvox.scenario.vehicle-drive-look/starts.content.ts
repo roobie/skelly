@@ -11,4 +11,4 @@ const { debugOnly: _, ...start } = notSiteDefault(
   }),
 );
 
-export default { starts: [{ ...start, driving: true }] };
+export default { starts: [start] };

@@ -747,7 +747,6 @@ describe('what a drawing reads of a car', () => {
   /** The driver's side of a run, as the page makes it, drawing nowhere. */
   const driverOf = (f: ReturnType<typeof fixture>, ports: Partial<Parameters<typeof createDriver>[0]> = {}) =>
     createDriver({
-      open: () => true,
       yielded: () => false,
       registry,
       blockSize,
@@ -776,16 +775,6 @@ describe('what a drawing reads of a car', () => {
       expect(run.session.seat.occupied).toBeUndefined();
       expect(driver.voices).toMatchObject([{ occupied: false }]);
     }
-  });
-
-  it('gives a seated player the wheel only in a run that lets them drive', () => {
-    const f = fixture();
-    f.seat();
-
-    const closed = driverOf(f, { open: () => false });
-    expect(closed.carContext).toBeUndefined();
-    expect(closed.handleAction('drive.handbrake')).toBe(false);
-    expect(driverOf(f).carContext).toBe('driving');
   });
 
   it('works nothing from the seat while keys are refused, and still lets held keys up', () => {

@@ -8,8 +8,7 @@ read_if:
 
 Open the [drive start](/?start-mod=skelly.deadvox.scenario.vehicle-drive-look). The link leaves debug off. You stand
 at the driver's door of a hatchback on open ground with gentle rises and room to turn; a cargo truck stands behind
-you, its driver's door towards you. The start opens driving for itself; see
-`packages/engine/src/core/schema/starts.ts`, `driving`.
+you, its driver's door towards you.
 
 - **Get in.** Aim at the driver's door and tap the world-interaction key
   (`packages/mods/skelly.controls/controls.jsonnet`, "world.interact") to open it; then aim at the seat behind it

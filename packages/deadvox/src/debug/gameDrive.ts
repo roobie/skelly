@@ -1,7 +1,4 @@
-/**
- * A drive of the game's own, on a page whose hash asks for it, from a start that does not open driving itself: opens it
- * and seats the player at a wheel.
- */
+/** A drive of the game's own, on a page whose hash asks for it: seats the player at a wheel, with no spike world. */
 
 import { driverSeatOf } from '@skelly/engine/vehicles';
 import type { DebugHooks } from '@skelly/presentation/debug';

@@ -69,13 +69,10 @@ describe('a save of the drive', () => {
 
   it('brings a held car back held, so that it can still be let go', () => {
     const from = world();
-    const [x, y, z] = car.placement.position;
+    const [, y] = car.placement.position;
     // In the air, where only the hold keeps it.
-    from.addHeldCar(
-      car.model,
-      { position: { x, y: y + 2, z }, rotation: { x: 0, y: 0, z: 0, w: 1 } },
-      CONTACT_MODELS.raycast,
-    );
+    from.addStoppedCar(car.model, car.placement, 2, CONTACT_MODELS.raycast);
+    from.refit(car.model, true, CONTACT_MODELS.raycast);
     from.step();
     const into = world();
     into.restoreCar(car.model, from.snapshot()!, CONTACT_MODELS.raycast);

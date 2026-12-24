@@ -14,7 +14,6 @@ import {
   NEUTRAL_GEAR,
   type ParkedPlacement,
   REVERSE_GEAR,
-  type RigidPose,
   type VehicleInstance,
   vehicleName,
 } from '@skelly/engine/vehicles';
@@ -39,7 +38,7 @@ import * as rapier from '../../core/rapier.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from '../../vehicleMotion/contactModels.ts';
 import type { TerrainSource } from '../../vehicleMotion/terrainSurfaces.ts';
 import { skyRendererIdentity } from '../skyRouteObserver.ts';
-import { bodyCarriedBy, CarRest } from './carRest.ts';
+import { CarRest } from './carRest.ts';
 import { DRIVE_CAMERA_MODES, DriveCamera, pedalsVantage } from './driveCamera.ts';
 import { PARKED_INPUT } from './driveInput.ts';
 import { createDriverRoute } from './driverRoute.ts';
@@ -191,8 +190,6 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   let taken: TakenCar | undefined;
   let view: DetachedView | undefined;
   let seat: FigureSeat | undefined;
-  /** A seat a load restored is being taken up again, which waits for Rapier. */
-  let resuming = false;
   let clock: number | undefined;
   let recorder: Recorder = IDLE;
   let lap: Lap | undefined;
@@ -257,50 +254,31 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     }
   };
 
-  /**
-   * Gives up the car held until now, meshes and all: `leave` keeps its build where the car is, and `park` hands it
-   * back to where it is parked, as the debug commands that move cars about do.
-   */
-  const giveUp = (id: number, previous: 'leave' | 'park'): void => {
-    const carried = hooks.inventory.vehicles.carried(id);
-    if (previous === 'park') {
-      carryBuild(id, undefined);
-    } else if (carried) {
-      carryBuild(id, { pose: carried.pose, moving: false });
-    }
+  /** Gives up the car held until now, meshes and all, and hands its build back to where it is parked. */
+  const giveUp = (id: number): void => {
+    carryBuild(id, undefined);
     hooks.vehicleMeshes.carry(id, undefined);
-  };
-
-  /**
-   * Makes `build` the taken car, driven from the seat `driverSeatId`, leaving the player in whatever seat they have.
-   */
-  const adopt = (
-    { id, vehicle }: { id: number; vehicle: VehicleInstance },
-    previous: 'leave' | 'park',
-    driverSeatId: string,
-  ): TakenCar => {
-    if (taken && taken.id !== id) {
-      giveUp(taken.id, previous);
-      // The lever is the car's own: one newly taken has its handbrake off, not as the last car's was left.
-      if (controls.state().handbrake) {
-        controls.press('drive.handbrake');
-      }
-    }
-    taken = readBuild({ id, vehicle }, driverSeatId);
-    return taken;
   };
 
   /**
    * The debug take: makes `build` the taken car and seats the player at its wheel; undefined, with a notice, for a
    * build with no driver's seat.
    */
-  const take = (build: { id: number; vehicle: VehicleInstance }, previous: 'leave' | 'park'): TakenCar | undefined => {
+  const take = (build: { id: number; vehicle: VehicleInstance }): TakenCar | undefined => {
     const driverSeat = driverSeatOf(registry, build.vehicle);
     if (!driverSeat || hooks.seat.sit(build.id) === 'noSeat') {
       hooks.showNotice('This build has no seat to drive from');
       return undefined;
     }
-    return adopt(build, previous, driverSeat.fittingId);
+    if (taken && taken.id !== build.id) {
+      giveUp(taken.id);
+      // The lever is the car's own: one newly taken has its handbrake off, not as the last car's was left.
+      if (controls.state().handbrake) {
+        controls.press('drive.handbrake');
+      }
+    }
+    taken = readBuild(build, driverSeat.fittingId);
+    return taken;
   };
 
   /** What the spike reads off build `id` as it is now, driven from the seat `driverSeatId`. */
@@ -349,11 +327,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   });
 
   /** What follows the car starts over from wherever the car has been set down, the simulation's build with it. */
-  const followAfresh = (spike: SpikeWorld, car: TakenCar, keptAt?: RigidPose): void => {
+  const followAfresh = (spike: SpikeWorld, car: TakenCar): void => {
     rest.clear();
-    if (keptAt) {
-      rest.keep(keptAt);
-    }
     carry(spike, car);
     trail.clear();
     controls.reset();
@@ -533,35 +508,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   };
 
   /**
-   * Takes up a seat the player got into on foot or a load restored, in a build the spike does not hold: the player stays
-   * in that seat, and the car is held exactly where and how the build stands, until the driver asks it to start.
-   */
-  const resume = async (id: number): Promise<void> => {
-    const vehicle = hooks.inventory.vehicles.get(id);
-    if (!vehicle) {
-      return;
-    }
-    await rapier.awaitRapier();
-    // The wait can outlast the seat or the build, which a load or a death replaces.
-    if (hooks.seat.occupied?.vehicleId !== id || hooks.inventory.vehicles.get(id) !== vehicle) {
-      return;
-    }
-    world ??= openWorld();
-    interrupt();
-    const stands = hooks.inventory.vehicles.carried(id)?.pose ?? IDENTITY_POSE;
-    const driverSeat = driverSeatOf(registry, vehicle);
-    if (!driverSeat) {
-      return;
-    }
-    const car = adopt({ id, vehicle }, 'leave', driverSeat.fittingId);
-    world.addHeldCar(car.model, bodyCarriedBy(car.parked, stands), CONTACT_MODELS[contact]);
-    followAfresh(world, car, stands);
-  };
-
-  /**
-   * Drops what only a driver holds once the player leaves the wheel, lets go of the view once they no longer sit in the
-   * car, as when they die or the seat's build is gone, so the game gets the input back, and takes up a seat the player
-   * got into on foot or a load restored.
+   * Drops what only a driver holds once the player leaves the wheel, and lets go of the view once they no longer sit in
+   * the car, as when they die or the seat's build is gone, so the game gets the input back.
    */
   const followSeat = (): void => {
     const drives = driving();
@@ -573,15 +521,6 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     camera.look.sitIn(hooks.seat.occupied?.fittingId);
     if (!seated() && view) {
       letGo();
-    }
-    const { occupied } = hooks.seat;
-    // Where the player's own driving is open, a seat got into is theirs to drive, and the spike takes only what its
-    // take command asks for.
-    if (occupied && !hooks.drivingOpen() && occupied.vehicleId !== taken?.id && !resuming) {
-      resuming = true;
-      void resume(occupied.vehicleId).finally(() => {
-        resuming = false;
-      });
     }
   };
 
@@ -711,7 +650,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       interrupt();
       // Taking the car already held is getting back in, which leaves its engine as it was.
       const running = taken?.id === build.id && world.powertrain?.state().running === true;
-      const car = take(build, 'park');
+      const car = take(build);
       if (!car) {
         return;
       }
@@ -748,7 +687,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         hooks.showNotice('Take a car before recording a lap');
         return;
       }
-      const car = driving() ? taken : take({ id: taken.id, vehicle: build }, 'park');
+      const car = driving() ? taken : take({ id: taken.id, vehicle: build });
       if (!car) {
         return;
       }
@@ -779,7 +718,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         return;
       }
       await rapier.awaitRapier();
-      const car = take(build, 'park');
+      const car = take(build);
       if (!car) {
         return;
       }

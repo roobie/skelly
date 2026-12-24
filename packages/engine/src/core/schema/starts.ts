@@ -119,11 +119,6 @@ export const StartSchema = strictObject({
   reentry: ReentrySchema,
   site: Name,
   defaultForSite: optional(literal(true)),
-  /**
-   * The start's player may get into a vehicle and drive it. Driving stays closed elsewhere until moving cars meet the
-   * world around them and replays reproduce a drive (#2392), which removes this.
-   */
-  driving: optional(literal(true)),
   debugOnly: optional(literal(true)),
   seed: optional(pipe(number(), integer())),
   storeys: optional(pipe(Count, minValue(1))),

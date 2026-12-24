@@ -28,7 +28,6 @@ export const vehicleLockerStart = {
     debugOnly: true,
     density: null,
     id: 'vehicle_locker_start',
-    driving: true,
     kit: [],
     recipes: [],
     seed: 1,

@@ -192,7 +192,6 @@ export const driveGame = ({
     ? [...inventory.vehicles.records][0]![0]
     : inventory.registerVehicle({ blueprint, placementKey: 'drive', origin: ORIGIN, facing: 'n' });
   driver = createDriver({
-    open: () => true,
     yielded: () => false,
     registry,
     blockSize: scale.blockSize,

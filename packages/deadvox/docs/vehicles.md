@@ -173,9 +173,10 @@ of mass and inertia, because a loaded locker or a stowed spare is real weight ou
 (`packages/engine/src/core/stowage.ts`, `stowedBodies`). A stowable item must have model parts, since they are what
 place its mass in the slot. Mass is read from a build as it stands, so it follows kit stowed or taken out
 (`packages/engine/src/core/vehicleProjection.ts`, `assembledBuild`); a blueprint claims none, because its load-out is
-filled when it spawns. A car being driven reads its mass once, when it is taken, until #2391 moves driving out of the
-spike. A tank's liquid, what a fitted container holds outside its slots, a cargo space's contents and the people
-aboard do not count until #2436, since none has a seat to place it by. See `test/stowedMass.test.ts`.
+filled when it spawns. A moving car keeps the mass it started with and reads it again at its next start; see
+`docs/vehicles.md`, "A moving build". A tank's liquid, what a fitted container holds outside its slots, a cargo space's
+contents and the people aboard do not count until #2436, since none has a seat to place it by. See
+`test/stowedMass.test.ts`.
 
 Kit in a slot blocks with what its model bakes, at that same seat, on every channel its holding part blocks and with
 that part's share, because a spare in an open carrier is as solid as the carrier and obstruction is authored per part
@@ -409,8 +410,9 @@ seated figure's. A seat that slides carries whoever sits on it
 
 A save keeps where a build stands as one rigid move from its placement, beside its origin and facing. Those stay as
 placed, because the placement is how the world knows it has already put that build there and must not put a second
-(`packages/engine/src/core/inventory.ts`, `registerVehicle`). A moving build is refused, as a save holds no velocity
-for a load to go on with; driving as a simulation system saves one (#322). A save also names the builds still waiting
+(`packages/engine/src/core/inventory.ts`, `registerVehicle`). A moving build is saved only as the one the save's
+motion record names, since that record holds what a load needs to go on with it
+(`packages/engine/src/core/vehicleInstances.ts`, `assertSavedVehicleState`). A save also names the builds still waiting
 for a body to leave, so a load has a solid build solid at once and a passable one passable
 (`packages/engine/src/core/vehicleInstances.ts`, `VehicleInstancesState`). Making every build wait on a load would be
 simpler, but a build that stood around a body when saved would then come back passable, and a resumed game must go on
@@ -497,9 +499,8 @@ test can script what the car does (`packages/engine/src/core/vehicleMotionPort.t
 ### The game's vehicle physics
 
 The game's port solves a moving car as one body over the ground around it, among what stands there
-(`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `createRapierPort`). A player drives only where a start or a debug
-tool opens driving (`packages/engine/src/core/schema/starts.ts`, `StartSchema`). The driver's side only reads the car:
-it draws it between the last two physics steps, so the frame rate shows in the picture and never in what is simulated
+(`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `createRapierPort`). The driver's side only reads the car: it
+draws it between the last two physics steps, so the frame rate shows in the picture and never in what is simulated
 (`packages/presentation/src/presentation/driver.ts`, `createDriver`).
 
 - **What stands is solid and immovable.** Furniture, doors, windows and builds at rest, passable ones too, stop the car;

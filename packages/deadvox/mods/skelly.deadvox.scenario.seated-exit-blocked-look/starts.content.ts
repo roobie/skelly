@@ -10,5 +10,4 @@ const start = notSiteDefault(
   }),
 );
 
-// Driving is open so the seats are the game's own to drive; a debug run would otherwise hand a taken seat to the spike.
-export default { starts: [{ ...start, driving: true }] };
+export default { starts: [start] };

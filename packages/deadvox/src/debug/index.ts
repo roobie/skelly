@@ -1472,11 +1472,9 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   );
   // A look that judges a driven car opens at its wheel: the hash names the view to start driving in.
   let startingDriveView = pageUrl().hash.drive;
-  // That drive is the game's own: it opens driving, which also keeps the spike off the seat.
-  const gameDrive = startingDriveView === GAME_DRIVE;
   const afterSimulationStep = (): void => {
     if (startingDriveView !== undefined) {
-      if (!gameDrive) {
+      if (startingDriveView !== GAME_DRIVE) {
         takeNearestCar(driveSpike, hooks.showNotice, startingDriveView);
       } else if (!hooks.seat.occupied) {
         takeNearestSeat(hooks);
@@ -2598,7 +2596,6 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       return revealActors;
     },
     handleAction,
-    opensDriving: gameDrive,
     handleRelease: (action) => driveSpike.handleRelease(action),
     closeMenus() {
       panelOpen = false;
