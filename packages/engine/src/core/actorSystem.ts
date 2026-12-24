@@ -855,6 +855,8 @@ export class ActorSystem {
   /** Per body: its fused mass's shape and the last facing it turned to without meeting terrain; null otherwise. */
   private readonly shapes = new WeakMap<Body, FusedMassCollider | null>();
   private readonly deadShapes = new WeakMap<Body, FusedMassShape>();
+  /** How far along each observer's lines to an actor they were last stopped. Only spares work, so it is not saved. */
+  private readonly stops = new WeakMap<Actor, Map<string, number>>();
   private readonly missing = new WeakMap<
     Actor,
     { carved: readonly number[]; severed: number; missing: MissingFlesh }
@@ -2852,10 +2854,7 @@ export class ActorSystem {
       const boxes = regions.filter((region) => actorRegionClass(region) === wanted).flatMap((region) => posed[region]!);
       for (const { voxelCentroid: point } of boxes) {
         const direction = unit(sub(point, origin));
-        const hit = this.nearerRegionHit(
-          { id, actor, origin, direction, isBlocked: this.sight, poseCache },
-          undefined,
-        );
+        const hit = this.nearerRegionHit({ id, actor, origin, direction, isBlocked: this.sight, poseCache }, undefined);
         if (!hit) {
           continue;
         }
@@ -2877,7 +2876,38 @@ export class ActorSystem {
       return true;
     }
     const [x, y, z] = actor.body.pos;
-    return [0.9, 0.65].some((share) => clearLine(origin, [x, y + actor.body.height * share, z], this.sight));
+    const observer = `${Math.floor(origin[0])},${Math.floor(origin[1])},${Math.floor(origin[2])}`;
+    return [0.9, 0.65].some((share) =>
+      this.reaches(origin, [x, y + actor.body.height * share, z], actor, `${observer} ${share}`),
+    );
+  }
+
+  /**
+   * `clearLine` by the sight rule, trying first the stretch where the last such line to this actor stopped. A hit on
+   * any part of a line proves it blocked, so this never changes the answer; it spares the walk to a hidden actor.
+   */
+  private reaches(from: Vec3, to: Vec3, actor: Actor, line: string): boolean {
+    const toward = sub(to, from);
+    const length = Math.hypot(toward[0], toward[1], toward[2]);
+    const direction = unit(toward);
+    let known = this.stops.get(actor);
+    const last = known?.get(line);
+    if (last !== undefined) {
+      const start = Math.min(length, Math.max(0, last - 0.5));
+      const at: Vec3 = [from[0] + direction[0] * start, from[1] + direction[1] * start, from[2] + direction[2] * start];
+      if (raycast(at, direction, Math.min(length - start, 2), this.sight)) {
+        return false;
+      }
+    }
+    const hit = raycast(from, direction, length, this.sight);
+    if (hit) {
+      if (!known) {
+        known = new Map();
+        this.stops.set(actor, known);
+      }
+      known.set(line, hit.distance);
+    }
+    return !hit;
   }
 
   /** Hitscan pellets use the same posed regions, solid occlusion, HP/death and dismemberment path as melee.

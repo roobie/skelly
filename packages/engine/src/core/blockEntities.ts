@@ -882,9 +882,7 @@ export class BlockEntities {
     if (saved.charging) {
       this.restoreCharging(entity, saved.charging);
     }
-    if (saved.turret) {
-      this.restoreTurret(entity, saved.turret);
-    }
+    this.restoreTurret(entity, saved.turret);
     if (saved.housing) {
       this.restoreHousing(entity, saved.housing);
     }
@@ -1304,7 +1302,10 @@ export class BlockEntities {
     }
   }
 
-  private restoreTurret(entity: BlockEntity, turret: TurretState): void {
+  private restoreTurret(entity: BlockEntity, turret: TurretState | undefined): void {
+    if (!turret) {
+      return;
+    }
     const { yaw, pitch, lock, wait } = turret;
     if (!this.defOf(entity).turret || entity.carried || ![yaw, pitch, lock, wait].every(Number.isFinite)) {
       throw new Error('Invalid saved turret');

@@ -54,7 +54,7 @@ const yard = (barrier: (world: World, entities: BlockEntities) => void, eyeHeigh
       bullet: system.firePellets(shot).hits,
     };
   };
-  return { system, id, shoot };
+  return { world, system, id, shoot };
 };
 
 const block = (id: string, top: number) => (world: World) => {
@@ -85,6 +85,13 @@ describe('what a beam sees and hits', () => {
     ['a shut door', standPiece('fixture_door', [0, 1, 2])],
   ])('neither sees nor hits through %s', (_, barrier) => {
     expect(yard(barrier).shoot()).toEqual({ seen: undefined, beam: 0, bullet: 0 });
+  });
+
+  it('sees again as soon as what hid the actor is gone', () => {
+    const { world, shoot } = yard(block('stone', 9));
+    expect(shoot().seen).toBeUndefined();
+    block('air', 9)(world);
+    expect(shoot().seen).toBeDefined();
   });
 
   it('takes the head when a low wall hides the torso', () => {

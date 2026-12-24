@@ -24,7 +24,7 @@ const unfit = [
     piece: spec({ pivot: [0.5, 4, 0.5] }),
     refusal: 'must stay within the furniture size',
   },
-  { title: 'a head inside its own post',piece: spec({ pivot: [0.5, 1.5, 0.5] }), refusal: OWN_VIEW },
+  { title: 'a head inside its own post', piece: spec({ pivot: [0.5, 1.5, 0.5] }), refusal: OWN_VIEW },
   {
     title: 'a head inside a whole-box piece',
     piece: turretPiece({ shape: undefined, solidFill: undefined }),
@@ -35,10 +35,10 @@ const unfit = [
 describe('turret content', () => {
   // One build holds every case, since each build validates the whole base content.
   const furniture = [turretPiece(), ...unfit.map(({ piece }, at) => ({ ...piece, id: `${TURRET}_${at}` }))];
-  const issues = buildFixtureRegistry([
+  const { issues } = buildFixtureRegistry([
     ...baseContentSources(),
     { source: 'turret-fixture', data: { powerDevices: [turretDevice], furniture } },
-  ]).issues;
+  ]);
   const refusals = (at: number) =>
     issues.filter(({ path }) => path.startsWith(`furniture[${at}].`)).map(({ message }) => message);
 

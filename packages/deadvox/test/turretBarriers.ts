@@ -56,7 +56,7 @@ export const barrierRegistry = (): Registry => {
     ],
   );
   const door = [...base.furniture.values()].find(
-    ({ door, size }) => door && !door.hatch && size[0] === 2 && size[2] === 1,
+    ({ door: leaf, size }) => leaf && !leaf.hatch && size[0] === 2 && size[2] === 1,
   )!;
   registry.furniture.set('fixture_door', { ...door, id: 'fixture_door' });
   return registry;

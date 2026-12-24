@@ -56,7 +56,6 @@ import { powerInstrumentIssues } from './powerInstruments.ts';
 import { RegistryReadMemo } from './registryReads.ts';
 import { BLOCK_SIZE } from './scale.ts';
 import { scenarioSources } from './scenarioComposition.ts';
-import { shapeBlocks } from './shapeSolid.ts';
 import {
   type ActorBody,
   ActorBodySchema,
@@ -100,6 +99,7 @@ import {
   type SiteLayoutDef,
   type TemplateDef,
 } from './schema.ts';
+import { shapeBlocks } from './shapeSolid.ts';
 import { rivalDefaultStarts, startRowIssues } from './startIssues.ts';
 import { stowageSlot } from './stowage.ts';
 import { ownershipShapeIssues } from './templateOwnership.ts';

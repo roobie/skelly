@@ -1,4 +1,3 @@
-import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import type { Vec3 } from '@skelly/engine/world';
 import { contentLookup } from '@skelly/presentation/ui';
@@ -11,13 +10,14 @@ const STEP = 1 / 20;
 const content = withTurret(registry);
 const shambler = content.actors.get('shambler')!;
 // A zombie that stays where it is put, so that only the turret changes between two readings.
+const still = 0 as typeof shambler.speed.wanderMetresPerSimSecond;
 content.actors = new Map(content.actors).set('shambler', {
   ...shambler,
   speed: {
     ...shambler.speed,
-    wanderMetresPerSimSecond: simSeconds(0) as number,
-    chaseMetresPerSimSecond: simSeconds(0) as number,
-    crawlMetresPerSimSecond: simSeconds(0) as number,
+    wanderMetresPerSimSecond: still,
+    chaseMetresPerSimSecond: still,
+    crawlMetresPerSimSecond: still,
   },
 });
 
@@ -55,16 +55,15 @@ const yard = (restore?: SaveSnapshot) => {
       session.sim.scheduler.advance(STEP);
     }
   };
-  /** Runs until the head has begun to lock and not yet fired. */
+  /** Runs until the head has begun to lock; returns how long it has, and the shots so far. */
   const lock = () => {
     for (let step = 0; step < 100 && !((turret.turret?.lock ?? 0) > 0); step++) {
       run(STEP);
     }
-    expect(turret.turret?.lock).toBeGreaterThan(0);
-    expect(shots).toEqual([]);
+    return { held: turret.turret?.lock ?? 0, fired: shots.length };
   };
-  const off = (placed: Parameters<typeof piece>[0]) =>
-    expect(session.powerControl(piece(placed).uid, false)).toBeUndefined();
+  /** Switches a placed device off; returns the refusal, if any. */
+  const off = (placed: Parameters<typeof piece>[0]) => session.powerControl(piece(placed).uid, false);
   return { ...made, turret, shots, noises, health, run, lock, off };
 };
 
@@ -90,22 +89,26 @@ describe('a turret in play', () => {
     ['the generator', generator],
   ])('never fires when %s is off before it looks', (_, placed) => {
     const { run, off, shots } = yard();
-    off(placed);
+    expect(off(placed)).toBeUndefined();
     run(3);
     expect(shots).toEqual([]);
   });
 
   it('gives no shot when the breaker opens during the lock', () => {
     const { run, lock, off, shots } = yard();
-    lock();
-    off(breaker);
+    const { held, fired } = lock();
+    expect(held).toBeGreaterThan(0);
+    expect(fired).toBe(0);
+    expect(off(breaker)).toBeUndefined();
     run(3);
     expect(shots).toEqual([]);
   });
 
   it('gives no shot when something closes the view during the lock', () => {
     const { run, lock, wall, shots } = yard();
-    lock();
+    const { held, fired } = lock();
+    expect(held).toBeGreaterThan(0);
+    expect(fired).toBe(0);
     for (let x = 4; x < 12; x++) {
       for (let y = 1; y < 6; y++) {
         wall([x, y, 4], true);
@@ -117,10 +120,14 @@ describe('a turret in play', () => {
 
   it('fires the same next shot after a save in the middle of a lock and a reload', async () => {
     const first = yard();
-    first.lock();
+    expect(first.lock().held).toBeGreaterThan(0);
     first.run(STEP * 4);
+    expect(first.shots).toEqual([]);
     const bytes = await encodeFixture(first.snapshot());
-    const { snapshot } = await decodeSave(bytes, { version: formatVersion, contentLookup: contentLookup(content) });
+    const { snapshot } = await decodeSave(bytes, {
+      version: formatVersion,
+      contentLookup: (...query) => contentLookup(content, ...query),
+    });
     const second = yard(snapshot);
     expect(second.turret.turret).toEqual(first.turret.turret);
     first.run(turretSpec.lockSimSeconds);
@@ -132,7 +139,7 @@ describe('a turret in play', () => {
 
   it('forgets its target when it is picked up', () => {
     const { session, lock, turret } = yard();
-    lock();
+    expect(lock().held).toBeGreaterThan(0);
     expect(session.liftFurniture(turret.uid)).toBeUndefined();
     expect(turret.turret).toBeUndefined();
   });

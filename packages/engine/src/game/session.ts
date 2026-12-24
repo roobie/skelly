@@ -32,7 +32,6 @@ import {
 } from '../core/aim.ts';
 import { apertureShapes } from '../core/apertureCollision.ts';
 import { BearTraps } from '../core/bearTrap.ts';
-import { Turrets } from '../core/turret.ts';
 import { worldCellRepair } from '../core/blockDamage.ts';
 import {
   type BashOutcome,
@@ -246,6 +245,7 @@ import {
   type TerrainStrikeResult,
 } from '../core/terrainStrike.ts';
 import { gameSecondsOver, PHYSICS_RATE, simSeconds, simTimestamp } from '../core/time.ts';
+import { Turrets } from '../core/turret.ts';
 import { assertSavedVehicleState } from '../core/vehicleInstances.ts';
 import type { VehicleMotionPort } from '../core/vehicleMotionPort.ts';
 import { VehicleObstacles } from '../core/vehicleObstacles.ts';
@@ -2563,7 +2563,7 @@ export const createSession = (options: SessionOptions) => {
   };
   const stepTurrets = (dt: number, time: number): void => {
     const shots = turrets.step(dt, {
-      time,
+      nowSimSeconds: time,
       blockSize: s,
       player: body,
       powered: (piece) => power?.control(piece)?.supply === 'powered',

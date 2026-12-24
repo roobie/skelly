@@ -52,7 +52,7 @@ const range = (facing: Facing = 'n', origins: Vec3[] = [[0, 0, 0]]) => {
   let time = 0;
   let aimedAt = 0;
   const contacts: TurretContacts = {
-    get time() {
+    get nowSimSeconds() {
       return time;
     },
     blockSize: BLOCK,
@@ -62,14 +62,13 @@ const range = (facing: Facing = 'n', origins: Vec3[] = [[0, 0, 0]]) => {
     enemy: (id) => enemies.get(id),
     sight: (_from, id) => {
       if (hidden.has(id)) {
-        return undefined;
+        return;
       }
       aimedAt = id;
       return bodyCentre(enemies.get(id)!);
     },
     fire: () => {
       shot.push({ id: aimedAt, time });
-      return undefined;
     },
   };
   return {
@@ -84,7 +83,7 @@ const range = (facing: Facing = 'n', origins: Vec3[] = [[0, 0, 0]]) => {
       powered = on;
     },
     run: (seconds: number) => {
-      const fired = [];
+      const fired: ReturnType<Turrets['step']> = [];
       for (let step = 0; step < Math.round(seconds / DT); step++) {
         time += DT;
         fired.push(...turrets.step(DT, contacts));

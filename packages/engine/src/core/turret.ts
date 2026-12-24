@@ -24,8 +24,8 @@ export interface TurretState {
 }
 
 export interface TurretContacts {
-  /** The simulation's time at the end of this step, in sim seconds. */
-  time: number;
+  /** The simulation's clock at the end of this step. */
+  nowSimSeconds: number;
   blockSize: number;
   player: Body;
   powered: (piece: BlockEntity) => boolean;
@@ -58,7 +58,10 @@ const DEGREES = Math.PI / 180;
 /** Slack for sums of step lengths that should reach a whole number of steps exactly. */
 const EPSILON = 1e-9;
 
+/** A turret as it stands for one step. */
 interface Mount {
+  readonly uid: number;
+  readonly def: TurretDef;
   readonly pivot: Vec3;
   readonly rotation: Rotation;
 }
@@ -73,16 +76,26 @@ interface Aim {
   readonly pitch: number;
 }
 
+const distanceBetween = (from: Readonly<Vec3>, to: Readonly<Vec3>): number =>
+  Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+
 const between = (from: Readonly<Vec3>, to: Readonly<Vec3>): { direction: Vec3; distance: number } => {
-  const delta = to.map((value, axis) => value - from[axis]!) as Vec3;
-  const distance = Math.hypot(...delta);
-  return { direction: delta.map((value) => value / (distance || 1)) as Vec3, distance };
+  const distance = distanceBetween(from, to);
+  const scale = 1 / (distance || 1);
+  return {
+    direction: [(to[0] - from[0]) * scale, (to[1] - from[1]) * scale, (to[2] - from[2]) * scale],
+    distance,
+  };
 };
+
+const along = (axis: readonly number[], [x, y, z]: Vec3): number => axis[0]! * x + axis[1]! * y + axis[2]! * z;
 
 /** A world direction's turn and elevation in the piece's own axes, whose front is -z. */
 const anglesOf = ({ rotation }: Mount, direction: Vec3): { yaw: number; pitch: number } => {
-  const [x, y, z] = rotation.map((axis) => axis.reduce((sum, value, at) => sum + value * direction[at]!, 0));
-  return { yaw: Math.atan2(x!, -z!), pitch: Math.atan2(y!, Math.hypot(x!, z!)) };
+  const x = along(rotation[0]!, direction);
+  const y = along(rotation[1]!, direction);
+  const z = along(rotation[2]!, direction);
+  return { yaw: Math.atan2(x, -z), pitch: Math.atan2(y, Math.hypot(x, z)) };
 };
 
 const inWedge = ({ widthDegrees, downDegrees, upDegrees }: TurretDef['wedge'], yaw: number, pitch: number): boolean =>
@@ -101,7 +114,8 @@ const playerInLine = (player: Body, clearance: number, { from, direction, distan
 };
 
 /** The aim at an enemy, or none while it is down, out of range or wedge, hidden, or behind the player. */
-const aimAt = (def: TurretDef, mount: Mount, id: EntityId, contacts: TurretContacts): Aim | undefined => {
+const aimAt = (mount: Mount, id: EntityId, contacts: TurretContacts): Aim | undefined => {
+  const { def } = mount;
   const body = contacts.enemy(id);
   if (!body) {
     return undefined;
@@ -122,12 +136,12 @@ const aimAt = (def: TurretDef, mount: Mount, id: EntityId, contacts: TurretConta
 };
 
 /** The nearest enemy it can fire on, equal distances settled by the lower id. */
-const choose = (def: TurretDef, mount: Mount, contacts: TurretContacts): Aim | undefined => {
+const choose = (mount: Mount, contacts: TurretContacts): Aim | undefined => {
   const nearestFirst = [...contacts.enemies()]
-    .map(([id, body]) => ({ id, distance: between(mount.pivot, bodyCentre(body)).distance }))
+    .map(([id, body]) => ({ id, distance: distanceBetween(mount.pivot, bodyCentre(body)) }))
     .sort((a, b) => a.distance - b.distance || a.id - b.id);
   for (const { id } of nearestFirst) {
-    const aim = aimAt(def, mount, id, contacts);
+    const aim = aimAt(mount, id, contacts);
     if (aim) {
       return aim;
     }
@@ -152,21 +166,14 @@ const looks = (uid: number, time: number, dt: number): boolean =>
   (Math.round(time / dt) + uid) % Math.max(1, Math.round(1 / (dt * LOOKS_PER_SIM_SECOND))) === 0;
 
 /** The aim for this step: at the held target while it can still be fired on, else at one found on a look. */
-const track = (
-  { uid }: BlockEntity,
-  def: TurretDef,
-  state: TurretState,
-  mount: Mount,
-  contacts: TurretContacts,
-  dt: number,
-): Aim | undefined => {
-  const held = state.target === undefined ? undefined : aimAt(def, mount, state.target, contacts);
+const track = (mount: Mount, state: TurretState, contacts: TurretContacts, dt: number): Aim | undefined => {
+  const held = state.target === undefined ? undefined : aimAt(mount, state.target, contacts);
   if (held) {
     return held;
   }
   state.target = undefined;
   state.lock = 0;
-  const found = looks(uid, contacts.time, dt) ? choose(def, mount, contacts) : undefined;
+  const found = looks(mount.uid, contacts.nowSimSeconds, dt) ? choose(mount, contacts) : undefined;
   state.target = found?.id;
   return found;
 };
@@ -200,7 +207,7 @@ export class Turrets {
     ) as Vec3;
     let aim: Aim | undefined;
     if (contacts.powered(piece)) {
-      aim = track(piece, def, state, { pivot, rotation }, contacts, dt);
+      aim = track({ uid: piece.uid, def, pivot, rotation }, state, contacts, dt);
     } else {
       state.target = undefined;
       state.lock = 0;
