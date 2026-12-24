@@ -391,12 +391,17 @@ describe('a thing that appears through a car at rest', () => {
     const rest = driven.run(seconds(2), { brake: 1 }).pose;
     swing();
     const first = easing(driven, rest, 1);
-    expect(obstaclesOf(driven).filter(({ wall }) => wall !== null)).toHaveLength(1);
+    const walls = obstaclesOf(driven).filter(({ wall }) => wall !== null).length;
     const { peak, last } = easing(driven, first.last, seconds(4));
-    expect(Math.max(first.peak, peak)).toBeLessThanOrEqual(0.5);
-    expect(solid(driven)).toEqual(asItStands(scene));
+    const after = solid(driven);
     driven.port.release();
-    return { across: last.position.z - rest.position.z, along: last.position.x - rest.position.x };
+    return {
+      walls,
+      peak: Math.max(first.peak, peak),
+      after,
+      across: last.position.z - rest.position.z,
+      along: last.position.x - rest.position.x,
+    };
   };
 
   const most = (corners: readonly Vector3[], axis: 'x' | 'z') => Math.max(...corners.map((corner) => corner[axis]));
@@ -407,11 +412,14 @@ describe('a thing that appears through a car at rest', () => {
     const gate = scene.add('camp_gate_leaf', [FACE_BLOCK, FLOOR, -1], 'w');
     // The open leaf lies along x on the line of the doorway's near jamb; the car is beyond the shut gate's cells.
     const jamb = -1 * scale.blockSize;
-    const { across, along } = openedInto(
+    const { walls, peak, after, across, along } = openedInto(
       scene,
       (corners) => ({ x: FACE + scale.blockSize + 0.1 - fewest(corners, 'x'), z: jamb + OVERLAP - most(corners, 'z') }),
       () => void scene.entities.setOpen(gate, true),
     );
+    expect(walls).toBe(1);
+    expect(peak).toBeLessThanOrEqual(0.5);
+    expect(after).toEqual(asItStands(scene));
     expect(across).toBeLessThan(0);
     expect(Math.hypot(across, along)).toBeLessThan(OVERLAP + 0.05);
   });
@@ -422,11 +430,14 @@ describe('a thing that appears through a car at rest', () => {
     const safe = scene.add('camp_hq_safe', [FACE_BLOCK, FLOOR, -1], 'w');
     const leaf = -1 * scale.blockSize;
     const into = 0.2;
-    const { across, along } = openedInto(
+    const { walls, peak, after, across, along } = openedInto(
       scene,
-      (corners) => ({ x: FACE - 0.1 - most(corners, 'x'), z: leaf + -into - fewest(corners, 'z') }),
+      (corners) => ({ x: FACE - 0.1 - most(corners, 'x'), z: leaf - into - fewest(corners, 'z') }),
       () => void scene.entities.setOpen(safe, true),
     );
+    expect(walls).toBe(1);
+    expect(peak).toBeLessThanOrEqual(0.5);
+    expect(after).toEqual(asItStands(scene));
     expect(across).toBeGreaterThan(0);
     expect(Math.hypot(across, along)).toBeLessThan(into + 0.05);
   });
