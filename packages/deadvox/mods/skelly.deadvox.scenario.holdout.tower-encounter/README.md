@@ -8,8 +8,8 @@ read_if:
 
 Open `/?start-mod=skelly.deadvox.scenario.holdout.tower-encounter#{debug:true,seed:73}` and press Play.
 
-You start at the foot of one guard tower on bare, treeless flat ground, facing its ladder, holding a shotgun with
-two pockets of shells. Mixed waves arrive from the four sides and keep coming for a long session; see
+You start at the foot of one guard tower on bare, treeless ground, level under the tower and as uneven as the
+terrain noise makes it round about, facing its ladder, holding a shotgun with two pockets of shells. Mixed waves arrive from the four sides and keep coming for a long session; see
 `encounter.content.ts`, `horizonGameHours`. They use Holdout's roster and prices with every kind
 unlocked, so leapers, acid zombies and brutes come too.
 

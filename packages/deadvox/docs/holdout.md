@@ -183,11 +183,11 @@ until #1128 accepts its first item, so until then it rolls the same stock as the
 
 Two guard towers stand on the complex's perimeter, one in the corner over the main gate and one by the arms fence,
 because a garrison watches its gate and its arms, and they give a besieged player a place to fight from. Only the
-player climbs a ladder, so the cab is a refuge the dead must answer from the ground: it sits just above a leaper's
-pounce and within reach of acid, so height buys room without making the fight free. The hatch shuts the way up
-behind a climber, and the cab's casement windows stay: closed they stop shots, open they let the player shoot
-out. Its floodlight starts dark, so lighting a corner of the camp is work the player chooses, by cabling it. The
-towers stand in from the fence, leaving the strip inside the perimeter clear to walk. See
+player climbs a ladder, and the cab is a refuge: it stands above a leaper's jump, its floor and sill walls block
+acid's line from the ground round it, and no enemy's blows break its steel legs. The hatch is worked by hand: the
+player can shut it behind them. The cab's casement windows stay: closed they stop shots, open they let the player
+shoot out. Its floodlight starts dark, so lighting a corner of the camp is work the player chooses, by cabling
+it. The towers stand in from the fence, leaving the strip inside the perimeter clear to walk. See
 `mods/skelly.deadvox.scenario.holdout/guard-tower.content.ts`; to judge them against enemies, use
 `mods/skelly.deadvox.scenario.holdout.tower-encounter/README.md`, "Holdout tower encounter".
 
