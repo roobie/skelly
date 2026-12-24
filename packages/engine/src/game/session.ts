@@ -877,7 +877,6 @@ const restoreSessionAudio = (restored: Readonly<SaveSnapshot> | undefined, sound
       },
       footstepClock: initialFootstepClock(),
       rustleClock: initialRustleClock(),
-      airbornePeakY: undefined as number | undefined,
     };
   }
   const saved = restorePlayerAudioState(restored.character.playerAudio);
@@ -890,7 +889,6 @@ const restoreSessionAudio = (restored: Readonly<SaveSnapshot> | undefined, sound
     },
     footstepClock: saved.footstepClock,
     rustleClock: { cells: new Set(saved.rustleClock.cells), nextSimTimestamp: saved.rustleClock.nextSimTimestamp },
-    airbornePeakY: saved.airbornePeakY ?? undefined,
   };
 };
 
@@ -1513,7 +1511,6 @@ export const createSession = (options: SessionOptions) => {
     playerAudio,
     footstepClock: savedFootstepClock,
     rustleClock: restoredRustleClock,
-    airbornePeakY: restoredAirbornePeakY,
   } = restoreSessionAudio(restored, soundPicker);
 
   const makeNoise = (position: Vec3, radiusMetres: number, nowSimSeconds: number): WorldNoise => {
@@ -1939,7 +1936,6 @@ export const createSession = (options: SessionOptions) => {
     );
   let footstepClock = savedFootstepClock;
   let rustleClock = restoredRustleClock;
-  let airbornePeakY = restoredAirbornePeakY;
   /** `packages/deadvox/DESIGN.md`, "Ladders and hatches". */
   const makeLadderHold = (saved?: ConstructorParameters<typeof LadderHold>[0]['restored']) =>
     new LadderHold({
@@ -2027,18 +2023,16 @@ export const createSession = (options: SessionOptions) => {
       aim.applyViewPitchShift(requested, controls.adjustPitch?.(requested) ?? 0);
     }
   };
-  const updatePlayerSounds = (wasGrounded: boolean, previousPosition: Vec3, time: number) => {
-    if (body.onGround) {
-      if (
-        !wasGrounded &&
-        airbornePeakY !== undefined &&
-        isHardLanding((airbornePeakY - body.pos[1]) * s, senseTuning.footsteps)
-      ) {
-        playPlayerSound(bodyTuning.sounds.landing, time);
-      }
-      airbornePeakY = undefined;
-    } else {
-      airbornePeakY = Math.max(airbornePeakY ?? previousPosition[1], body.pos[1]);
+  const updatePlayerSounds = (
+    wasGrounded: boolean,
+    previousPosition: Vec3,
+    time: number,
+    landingSpeedMetres: number,
+  ) => {
+    // The impact that injures, as the free fall that gives it: the feet may since have walked down a step.
+    const fallMetres = landingSpeedMetres ** 2 / (2 * Player.gravityMetresPerSimSecondSquared);
+    if (!wasGrounded && isHardLanding(fallMetres, senseTuning.footsteps)) {
+      playPlayerSound(bodyTuning.sounds.landing, time);
     }
     const travelled =
       wasGrounded && body.onGround
@@ -3465,11 +3459,7 @@ export const createSession = (options: SessionOptions) => {
       calendar: sim.calendar,
     });
     observeDiscovery(climbing, previousPosition);
-    updatePlayerSounds(wasGrounded, previousPosition, time);
-    if (climbing || water) {
-      // Neither a climb down nor a descent through water is a fall.
-      [, airbornePeakY] = body.pos;
-    }
+    updatePlayerSounds(wasGrounded, previousPosition, time, landingSpeed * s);
     const rustle = foliageRustle(rustleClock, {
       body,
       world,
@@ -3802,7 +3792,6 @@ export const createSession = (options: SessionOptions) => {
       return false;
     }
     footstepClock = advanceFootsteps(footstepClock, 'still', 0, senseTuning.footsteps).clock;
-    airbornePeakY = undefined;
     if (!playerSeat.occupied) {
       tools?.stepNoclip({
         body,
@@ -4253,7 +4242,6 @@ export const createSession = (options: SessionOptions) => {
       playerAudio.noises = [];
       footstepClock = initialFootstepClock();
       rustleClock = initialRustleClock();
-      airbornePeakY = undefined;
       playerInput = undefined;
       warnedAboutLoad = false;
       sprinting = false;
@@ -4901,7 +4889,6 @@ export const createSession = (options: SessionOptions) => {
         noiseId: playerAudio.noiseId,
         noises: playerAudio.noises,
         footstepClock,
-        airbornePeakY,
         rustleClock,
         audio: soundPicker,
       });

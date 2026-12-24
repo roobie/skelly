@@ -27,7 +27,7 @@ export interface PhysicsParams {
   onGroundEntry?: ((cell: Vec3) => void) | undefined;
   /** Blocks per second squared. */
   gravity: number;
-  /** Tallest ledge a grounded body walks up without jumping, in blocks. 0 disables. */
+  /** Tallest ledge a grounded body walks up or down without jumping or falling, in blocks. 0 disables. */
   stepHeight: number;
   /** The body stands on a hold that isn't ground, such as a ladder's rungs, so it steps up a ledge as if grounded. */
   braced?: boolean;
@@ -513,6 +513,8 @@ interface MoveContext extends CollisionContext {
   stepHeight: number;
   grounded: boolean;
   bodies: readonly Body[];
+  /** No gravity acts on the body, as in deep water or climbing down, so nothing takes it down a ledge it leaves. */
+  weightless?: boolean;
   /** Pieces a step up may not pass through where the move's own axes are not stopped by them, as `walkOverBlocks` moves. */
   stepVehicles?: VehicleSolids | undefined;
 }
@@ -789,7 +791,10 @@ const groundProbe = (
   return met && (vehicle === undefined || supports(vehicles!, vehicle));
 };
 
-/** A face this close to level is no incline: a body that walks off its edge falls rather than follows it down. */
+/**
+ * A face this close to level is no incline: following one down would pull a body off its edge as far as a slope falls,
+ * step height or none, where only `stepsDown` may take it off a level face.
+ */
 const LEVEL_NORMAL_Y = 1 - 1e-6;
 
 /**
@@ -819,7 +824,7 @@ const restsOnIncline = (body: Body, { slopes, vehicles }: CollisionContext): boo
 /**
  * Whether a grounded body that walked from `x`, `z`, and so left the ground, follows a slope down to it: it drops as far
  * as the steepest slope falls over that walk, so it stays on a slope it walks down and steps off its foot. Only a slope
- * under it before or after the walk carries it down, so it still walks off a ledge, a strut or a sill and falls.
+ * under it before or after the walk carries it down: what else is below is for `stepsDown`, within a step height.
  */
 const followsSlopeDown = (
   body: Body,
@@ -848,6 +853,38 @@ const followsSlopeDown = (
   return false;
 };
 
+/**
+ * The counterpart of `tryStepUp`: a grounded body that walked from `x`, `z`, and so left the ground, goes down to
+ * ground it can stand on within its step height, so a flight is walked down rather than fallen down.
+ */
+const stepsDown = (
+  body: Body,
+  [x, z]: readonly [number, number],
+  { stepHeight, weightless, isSolid, shapeOf, terrainShapeOf, clear, slopes, vehicles }: MoveContext,
+): boolean => {
+  if (weightless || stepHeight <= 0 || (body.pos[0] === x && body.pos[2] === z)) {
+    return false;
+  }
+  const collision: CollisionContext = { isSolid, shapeOf, terrainShapeOf, clear, slopes, vehicles };
+  const [, y] = body.pos;
+  const [, fall] = body.vel;
+  // The skins reach into ground exactly a step down, from a body resting a skin above the ledge it left.
+  let rest = stepHeight + 2 * CONTACT_SKIN;
+  let outcome: AxisOutcome = { met: false };
+  // In bounded moves, as a step can span two block layers and a contact is found for one.
+  while (!outcome.met && rest > 0) {
+    const drop = Math.min(rest, MAX_STEP);
+    outcome = moveAxisOutcome(body, 1, -drop, collision);
+    rest -= drop;
+  }
+  if (outcome.met && (outcome.vehicle === undefined || supports(vehicles!, outcome.vehicle))) {
+    return true;
+  }
+  body.pos[1] = y;
+  body.vel[1] = fall;
+  return false;
+};
+
 /** Moves a substep along both horizontal axes; a grounded body stays grounded only where ground still holds it. */
 const walkSubstep = (ctx: MoveContext, shape: BodyShape | undefined, dx: number, dz: number): void => {
   const { body, vehicles } = ctx;
@@ -858,7 +895,7 @@ const walkSubstep = (ctx: MoveContext, shape: BodyShape | undefined, dx: number,
     moveBothAxes(ctx, dx, dz);
   }
   if (body.onGround) {
-    body.onGround = groundProbe(body, shape, ctx) || followsSlopeDown(body, from, ctx);
+    body.onGround = groundProbe(body, shape, ctx) || followsSlopeDown(body, from, ctx) || stepsDown(body, from, ctx);
   }
 };
 
@@ -960,6 +997,7 @@ export const stepBody = (body: Body, dt: number, isSolid: SolidAt, params: Physi
     isSolid,
     stepHeight: params.stepHeight,
     grounded: false,
+    weightless: params.gravity === 0,
     bodies: obstacles,
     shapeOf,
     terrainShapeOf,
