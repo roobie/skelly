@@ -10,6 +10,26 @@ export interface MaterialOperationContributor {
   readonly path: string;
 }
 
+export interface SharedOperationWeight {
+  readonly groupKey: string;
+  readonly linearOps: number;
+  readonly nonZeros: number;
+  readonly heaviestOp: MaterialOperation;
+}
+
+export interface SharedOperationAttribution {
+  readonly owner: string;
+  readonly linearOps: number;
+  readonly nonZeros: number;
+  readonly heaviestLinearOps: number;
+  readonly heaviestNonZeros: number;
+  readonly resolveOrigin: () => MaterialOperation;
+}
+
+export type SharedOperationDistributor = (
+  weights: readonly SharedOperationWeight[],
+) => readonly SharedOperationAttribution[];
+
 export interface MaterialOperation {
   balance: ReadonlyMap<string, bigint>;
   /** Optional alternative input groups; each run consumes one chosen alternative from every group. */
@@ -24,6 +44,11 @@ export interface MaterialOperation {
    * Solver-limit ranking splits this operation's weight equally across every contributor.
    */
   sharedOwners?: readonly MaterialOperationContributor[] | undefined;
+  /**
+   * Optional lazy shared-provenance group key resolved only when a solver limit is actually hit via
+   * `MaterialCycleLimits.distributeShared`, avoiding upfront contributor materialization.
+   */
+  sharedGroupKey?: string | undefined;
 }
 
 export type MaterialCycleResult =
@@ -37,6 +62,7 @@ export interface MaterialCycleLimits {
   maxPivots: number;
   maxNonZeros: number;
   maxBigIntBits: number;
+  distributeShared?: SharedOperationDistributor | undefined;
 }
 
 const DEFAULT_LIMITS: MaterialCycleLimits = {
@@ -254,9 +280,21 @@ interface LinearizeState {
   nextVirtual: number;
 }
 
+interface LazyOriginRef {
+  op?: MaterialOperation | undefined;
+  resolveOrigin?: (() => MaterialOperation) | undefined;
+}
+
+const resolveLazyOrigin = (ref: LazyOriginRef): MaterialOperation => {
+  if (!ref.op) {
+    ref.op = ref.resolveOrigin!();
+  }
+  return ref.op;
+};
+
 interface OwnerLinearStats {
   total: number;
-  heaviest: { op: MaterialOperation; count: number };
+  heaviest: LazyOriginRef & { count: number };
 }
 
 const structuredLinearOpCount = (structured: StructuredOp): number => {
@@ -301,30 +339,30 @@ const contributorOperation = (
 });
 
 const isHeavierOrigin = (
-  candidate: MaterialOperation,
+  candidate: LazyOriginRef,
   count: number,
-  current: { op: MaterialOperation; count: number },
+  current: LazyOriginRef & { count: number },
 ): boolean => {
   if (count !== current.count) {
     return count > current.count;
   }
-  return compareOriginTie(candidate, current.op) < 0;
+  return compareOriginTie(resolveLazyOrigin(candidate), resolveLazyOrigin(current)) < 0;
 };
 
 const recordOwnerStats = (
   stats: Map<string, OwnerLinearStats>,
   key: string,
-  op: MaterialOperation,
+  ref: LazyOriginRef,
   count: number,
 ): void => {
   const existing = stats.get(key);
   if (!existing) {
-    stats.set(key, { total: count, heaviest: { op, count } });
+    stats.set(key, { total: count, heaviest: { ...ref, count } });
     return;
   }
   existing.total += count;
-  if (isHeavierOrigin(op, count, existing.heaviest)) {
-    existing.heaviest = { op, count };
+  if (isHeavierOrigin(ref, count, existing.heaviest)) {
+    existing.heaviest = { ...ref, count };
   }
 };
 
@@ -333,72 +371,151 @@ type SharedLinearAgg = Map<
   { total: number; heaviest: { op: MaterialOperation; count: number } }
 >;
 
+type GroupLinearAgg = Map<string, { total: number; heaviest: { op: MaterialOperation; count: number } }>;
+
+interface LinearOwnerCollector {
+  readonly stats: Map<string, OwnerLinearStats>;
+  readonly sharedAgg: SharedLinearAgg;
+  readonly groupAgg: GroupLinearAgg;
+}
+
 const recordStructuredOpOwners = (
-  stats: Map<string, OwnerLinearStats>,
-  sharedAgg: SharedLinearAgg,
+  collector: LinearOwnerCollector,
   op: MaterialOperation,
   info: { readonly count: number; readonly fallbackKey: string },
 ): void => {
   const { count, fallbackKey } = info;
-  if (op.sharedOwners && op.sharedOwners.length > 0) {
-    const existing = sharedAgg.get(op.sharedOwners);
+  if (op.sharedGroupKey !== undefined) {
+    const existing = collector.groupAgg.get(op.sharedGroupKey);
     if (!existing) {
-      sharedAgg.set(op.sharedOwners, { total: count, heaviest: { op, count } });
+      collector.groupAgg.set(op.sharedGroupKey, { total: count, heaviest: { op, count } });
       return;
     }
     existing.total += count;
-    if (isHeavierOrigin(op, count, existing.heaviest)) {
+    if (isHeavierOrigin({ op }, count, existing.heaviest)) {
       existing.heaviest = { op, count };
     }
     return;
   }
-  recordOwnerStats(stats, op.owner ?? fallbackKey, op, count);
+  if (op.sharedOwners && op.sharedOwners.length > 0) {
+    const existing = collector.sharedAgg.get(op.sharedOwners);
+    if (!existing) {
+      collector.sharedAgg.set(op.sharedOwners, { total: count, heaviest: { op, count } });
+      return;
+    }
+    existing.total += count;
+    if (isHeavierOrigin({ op }, count, existing.heaviest)) {
+      existing.heaviest = { op, count };
+    }
+    return;
+  }
+  recordOwnerStats(collector.stats, op.owner ?? fallbackKey, { op }, count);
 };
 
-const flushSharedLinearOwners = (stats: Map<string, OwnerLinearStats>, sharedAgg: SharedLinearAgg): void => {
-  for (const [sharedOwners, agg] of sharedAgg) {
-    const divisor = sharedOwners.length;
-    const totalShare = agg.total / divisor;
-    const heaviestShare = agg.heaviest.count / divisor;
-    for (const contributor of sharedOwners) {
-      const contributorOp = contributorOperation(agg.heaviest.op, contributor);
-      const existing = stats.get(contributor.owner);
-      if (!existing) {
-        stats.set(contributor.owner, { total: totalShare, heaviest: { op: contributorOp, count: heaviestShare } });
-        continue;
-      }
-      existing.total += totalShare;
-      if (isHeavierOrigin(contributorOp, heaviestShare, existing.heaviest)) {
-        existing.heaviest = { op: contributorOp, count: heaviestShare };
-      }
-    }
+const mergeOwnerLinearShare = (
+  stats: Map<string, OwnerLinearStats>,
+  owner: string,
+  ref: LazyOriginRef,
+  share: { readonly total: number; readonly heaviestCount: number },
+): void => {
+  const existing = stats.get(owner);
+  if (!existing) {
+    stats.set(owner, { total: share.total, heaviest: { ...ref, count: share.heaviestCount } });
+    return;
+  }
+  existing.total += share.total;
+  if (isHeavierOrigin(ref, share.heaviestCount, existing.heaviest)) {
+    existing.heaviest = { ...ref, count: share.heaviestCount };
   }
 };
 
-const rankOwnerStats = (stats: ReadonlyMap<string, OwnerLinearStats>): MaterialOperation[] =>
-  [...stats.values()]
-    .sort((a, b) => {
-      if (b.total !== a.total) {
-        return b.total - a.total;
+const flushGroupLinearOwners = (
+  stats: Map<string, OwnerLinearStats>,
+  groupAgg: GroupLinearAgg,
+  distributeShared?: SharedOperationDistributor,
+): boolean => {
+  if (groupAgg.size === 0 || !distributeShared) {
+    return false;
+  }
+  const weights: SharedOperationWeight[] = [];
+  for (const [groupKey, agg] of groupAgg) {
+    weights.push({ groupKey, linearOps: agg.total, nonZeros: agg.total, heaviestOp: agg.heaviest.op });
+  }
+  for (const entry of distributeShared(weights)) {
+    mergeOwnerLinearShare(
+      stats,
+      entry.owner,
+      { resolveOrigin: entry.resolveOrigin },
+      { total: entry.linearOps, heaviestCount: entry.heaviestLinearOps },
+    );
+  }
+  return true;
+};
+
+const flushSharedLinearOwners = (
+  collector: LinearOwnerCollector,
+  distributeShared?: SharedOperationDistributor,
+): boolean => {
+  for (const [sharedOwners, agg] of collector.sharedAgg) {
+    const divisor = sharedOwners.length;
+    const share = { total: agg.total / divisor, heaviestCount: agg.heaviest.count / divisor };
+    for (const contributor of sharedOwners) {
+      mergeOwnerLinearShare(
+        collector.stats,
+        contributor.owner,
+        { op: contributorOperation(agg.heaviest.op, contributor) },
+        share,
+      );
+    }
+  }
+  return flushGroupLinearOwners(collector.stats, collector.groupAgg, distributeShared);
+};
+
+const compareOwnerLinearStats = (a: OwnerLinearStats, b: OwnerLinearStats): number => {
+  if (b.total !== a.total) {
+    return b.total - a.total;
+  }
+  if (b.heaviest.count !== a.heaviest.count) {
+    return b.heaviest.count - a.heaviest.count;
+  }
+  return compareOriginTie(resolveLazyOrigin(a.heaviest), resolveLazyOrigin(b.heaviest));
+};
+
+const rankOwnerStats = (
+  stats: ReadonlyMap<string, OwnerLinearStats>,
+  singleLazyWinner: boolean,
+): MaterialOperation[] => {
+  if (singleLazyWinner) {
+    let best: OwnerLinearStats | undefined;
+    for (const candidate of stats.values()) {
+      if (!best || compareOwnerLinearStats(candidate, best) < 0) {
+        best = candidate;
       }
-      if (b.heaviest.count !== a.heaviest.count) {
-        return b.heaviest.count - a.heaviest.count;
-      }
-      return compareOriginTie(a.heaviest.op, b.heaviest.op);
-    })
-    .map(({ heaviest }) => heaviest.op);
+    }
+    return best ? [resolveLazyOrigin(best.heaviest)] : [];
+  }
+  return [...stats.values()].sort(compareOwnerLinearStats).map(({ heaviest }) => resolveLazyOrigin(heaviest));
+};
 
 const accumulateComponentLinearTotals = (
   component: readonly StructuredOp[],
   totals: Map<string, number>,
   sharedTotals: Map<readonly MaterialOperationContributor[], number>,
+  groupTotals: Map<string, { total: number; op: MaterialOperation }>,
 ): void => {
   for (const op of component) {
     const count = structuredLinearOpCount(op);
     if (count <= 0) {
       continue;
     }
-    if (op.origin.sharedOwners && op.origin.sharedOwners.length > 0) {
+    if (op.origin.sharedGroupKey !== undefined) {
+      const existing = groupTotals.get(op.origin.sharedGroupKey);
+      if (existing) {
+        existing.total += count;
+      } else {
+        groupTotals.set(op.origin.sharedGroupKey, { total: count, op: op.origin });
+      }
+    } else if (op.origin.sharedOwners && op.origin.sharedOwners.length > 0) {
       sharedTotals.set(op.origin.sharedOwners, (sharedTotals.get(op.origin.sharedOwners) ?? 0) + count);
     } else if (op.origin.owner !== undefined) {
       totals.set(op.origin.owner, (totals.get(op.origin.owner) ?? 0) + count);
@@ -406,11 +523,15 @@ const accumulateComponentLinearTotals = (
   }
 };
 
-const globalOwnerLinearTotals = (components: readonly (readonly StructuredOp[])[]): Map<string, number> => {
+const globalOwnerLinearTotals = (
+  components: readonly (readonly StructuredOp[])[],
+  distributeShared?: SharedOperationDistributor,
+): Map<string, number> => {
   const totals = new Map<string, number>();
   const sharedTotals = new Map<readonly MaterialOperationContributor[], number>();
+  const groupTotals = new Map<string, { total: number; op: MaterialOperation }>();
   for (const component of components) {
-    accumulateComponentLinearTotals(component, totals, sharedTotals);
+    accumulateComponentLinearTotals(component, totals, sharedTotals, groupTotals);
   }
   for (const [sharedOwners, total] of sharedTotals) {
     const share = total / sharedOwners.length;
@@ -418,33 +539,42 @@ const globalOwnerLinearTotals = (components: readonly (readonly StructuredOp[])[
       totals.set(contributor.owner, (totals.get(contributor.owner) ?? 0) + share);
     }
   }
+  if (groupTotals.size > 0 && distributeShared) {
+    const weights: SharedOperationWeight[] = [];
+    for (const [groupKey, { total, op }] of groupTotals) {
+      weights.push({ groupKey, linearOps: total, nonZeros: total, heaviestOp: op });
+    }
+    for (const entry of distributeShared(weights)) {
+      totals.set(entry.owner, (totals.get(entry.owner) ?? 0) + entry.linearOps);
+    }
+  }
   return totals;
 };
+
+const hasExplicitProvenance = (origin: MaterialOperation): boolean =>
+  origin.owner !== undefined || Boolean(origin.sharedOwners?.length) || origin.sharedGroupKey !== undefined;
 
 const rankStructuredComponentOrigins = (
   structuredComponent: readonly StructuredOp[],
   allComponents: readonly (readonly StructuredOp[])[],
+  distributeShared?: SharedOperationDistributor,
 ): MaterialOperation[] => {
-  const hasOwner = structuredComponent.some(
-    ({ origin }) => origin.owner !== undefined || Boolean(origin.sharedOwners?.length),
-  );
-  if (hasOwner) {
-    const globalTotals = globalOwnerLinearTotals(allComponents);
-    const owners = new Map<string, OwnerLinearStats>();
-    const sharedAgg: SharedLinearAgg = new Map();
+  if (structuredComponent.some(({ origin }) => hasExplicitProvenance(origin))) {
+    const globalTotals = globalOwnerLinearTotals(allComponents, distributeShared);
+    const collector: LinearOwnerCollector = { stats: new Map(), sharedAgg: new Map(), groupAgg: new Map() };
     for (const op of structuredComponent) {
       const count = structuredLinearOpCount(op);
       if (count <= 0) {
         continue;
       }
       const fallbackKey = `${op.origin.section}:${op.origin.id}`;
-      recordStructuredOpOwners(owners, sharedAgg, op.origin, { count, fallbackKey });
+      recordStructuredOpOwners(collector, op.origin, { count, fallbackKey });
     }
-    flushSharedLinearOwners(owners, sharedAgg);
-    for (const [key, entry] of owners) {
+    const usedLazy = flushSharedLinearOwners(collector, distributeShared);
+    for (const [key, entry] of collector.stats) {
       entry.total = globalTotals.get(key) ?? entry.total;
     }
-    return rankOwnerStats(owners);
+    return rankOwnerStats(collector.stats, usedLazy);
   }
   const counts = new Map<MaterialOperation, number>();
   for (const op of structuredComponent) {
@@ -463,20 +593,22 @@ const rankStructuredComponentOrigins = (
     .map(([origin]) => origin);
 };
 
-const rankGlobalLinearOwners = (components: readonly (readonly StructuredOp[])[]): MaterialOperation[] => {
-  const owners = new Map<string, OwnerLinearStats>();
-  const sharedAgg: SharedLinearAgg = new Map();
+const rankGlobalLinearOwners = (
+  components: readonly (readonly StructuredOp[])[],
+  distributeShared?: SharedOperationDistributor,
+): MaterialOperation[] => {
+  const collector: LinearOwnerCollector = { stats: new Map(), sharedAgg: new Map(), groupAgg: new Map() };
   for (let componentIndex = 0; componentIndex < components.length; componentIndex += 1) {
     const fallbackKey = `@comp:${componentIndex}`;
     for (const op of components[componentIndex]!) {
       const count = structuredLinearOpCount(op);
       if (count > 0) {
-        recordStructuredOpOwners(owners, sharedAgg, op.origin, { count, fallbackKey });
+        recordStructuredOpOwners(collector, op.origin, { count, fallbackKey });
       }
     }
   }
-  flushSharedLinearOwners(owners, sharedAgg);
-  return rankOwnerStats(owners);
+  const usedLazy = flushSharedLinearOwners(collector, distributeShared);
+  return rankOwnerStats(collector.stats, usedLazy);
 };
 
 const appendLinearOp = (structured: StructuredOp, state: LinearizeState, maxOperations: number): boolean => {
@@ -1148,23 +1280,35 @@ const sparsePivot = (state: SparseTableau, entering: number, leaving: number, li
   return true;
 };
 
+const isSharedWorldOp = (origin: MaterialOperation): boolean =>
+  Boolean(origin.sharedOwners?.length) || origin.sharedGroupKey !== undefined;
+
+/**
+ * Deduplicates witness operations while placing directly participating (non-shared) operations before shared
+ * world-recovery operations so a gain witness never blames an unparticipating pruned contributor.
+ */
 const deduplicateOrigins = (ops: readonly IndexedOp[], indices: readonly number[]): MaterialOperation[] => {
   const seen = new Set<MaterialOperation>();
-  const result: MaterialOperation[] = [];
+  const direct: MaterialOperation[] = [];
+  const shared: MaterialOperation[] = [];
   for (const index of indices) {
     const { origin } = ops[index]!;
     if (!seen.has(origin)) {
       seen.add(origin);
-      result.push(origin);
+      if (isSharedWorldOp(origin)) {
+        shared.push(origin);
+      } else {
+        direct.push(origin);
+      }
     }
   }
-  return result;
+  return [...direct, ...shared];
 };
 
 interface OwnerComponentStat {
   linearOps: number;
   nonZeros: number;
-  heaviest: { op: MaterialOperation; linearOps: number; nonZeros: number };
+  heaviest: LazyOriginRef & { linearOps: number; nonZeros: number };
 }
 
 const compareComponentStat = (
@@ -1172,10 +1316,19 @@ const compareComponentStat = (
   b: { readonly linearOps: number; readonly nonZeros: number },
 ): number => b.linearOps - a.linearOps || b.nonZeros - a.nonZeros;
 
+const isHeavierComponentOrigin = (
+  candidate: LazyOriginRef,
+  stat: { readonly linearOps: number; readonly nonZeros: number },
+  current: LazyOriginRef & { readonly linearOps: number; readonly nonZeros: number },
+): boolean => {
+  const diff = compareComponentStat(stat, current);
+  return diff < 0 || (diff === 0 && compareOriginTie(resolveLazyOrigin(candidate), resolveLazyOrigin(current)) < 0);
+};
+
 const recordOwnerComponentStat = (
   totals: Map<string, OwnerComponentStat>,
   key: string,
-  op: MaterialOperation,
+  ref: LazyOriginRef,
   delta: { readonly linearOps: number; readonly nonZeros: number },
 ): void => {
   const current = totals.get(key);
@@ -1183,98 +1336,164 @@ const recordOwnerComponentStat = (
     totals.set(key, {
       linearOps: delta.linearOps,
       nonZeros: delta.nonZeros,
-      heaviest: { op, linearOps: delta.linearOps, nonZeros: delta.nonZeros },
+      heaviest: { ...ref, linearOps: delta.linearOps, nonZeros: delta.nonZeros },
     });
     return;
   }
   current.linearOps += delta.linearOps;
   current.nonZeros += delta.nonZeros;
-  const statDiff = compareComponentStat(delta, current.heaviest);
-  if (statDiff < 0 || (statDiff === 0 && compareOriginTie(op, current.heaviest.op) < 0)) {
-    current.heaviest = { op, linearOps: delta.linearOps, nonZeros: delta.nonZeros };
+  if (isHeavierComponentOrigin(ref, delta, current.heaviest)) {
+    current.heaviest = { ...ref, linearOps: delta.linearOps, nonZeros: delta.nonZeros };
   }
+};
+
+const recordAggregatedComponentStat = <K>(
+  aggMap: Map<K, OwnerComponentStat>,
+  key: K,
+  origin: MaterialOperation,
+  stat: { readonly linearOps: number; readonly nonZeros: number },
+): void => {
+  const current = aggMap.get(key);
+  if (!current) {
+    aggMap.set(key, {
+      linearOps: stat.linearOps,
+      nonZeros: stat.nonZeros,
+      heaviest: { op: origin, linearOps: stat.linearOps, nonZeros: stat.nonZeros },
+    });
+    return;
+  }
+  current.linearOps += stat.linearOps;
+  current.nonZeros += stat.nonZeros;
+  if (isHeavierComponentOrigin({ op: origin }, stat, current.heaviest)) {
+    current.heaviest = { op: origin, linearOps: stat.linearOps, nonZeros: stat.nonZeros };
+  }
+};
+
+const mergeOwnerComponentShare = (
+  totals: Map<string, OwnerComponentStat>,
+  owner: string,
+  ref: LazyOriginRef,
+  share: {
+    readonly total: { readonly linearOps: number; readonly nonZeros: number };
+    readonly heaviest: { readonly linearOps: number; readonly nonZeros: number };
+  },
+): void => {
+  const current = totals.get(owner);
+  if (!current) {
+    totals.set(owner, { ...share.total, heaviest: { ...ref, ...share.heaviest } });
+    return;
+  }
+  current.linearOps += share.total.linearOps;
+  current.nonZeros += share.total.nonZeros;
+  if (isHeavierComponentOrigin(ref, share.heaviest, current.heaviest)) {
+    current.heaviest = { ...ref, ...share.heaviest };
+  }
+};
+
+const flushGroupComponentOwners = (
+  totals: Map<string, OwnerComponentStat>,
+  groupAgg: ReadonlyMap<string, OwnerComponentStat>,
+  distributeShared?: SharedOperationDistributor,
+): boolean => {
+  if (groupAgg.size === 0 || !distributeShared) {
+    return false;
+  }
+  const weights: SharedOperationWeight[] = [];
+  for (const [groupKey, agg] of groupAgg) {
+    weights.push({
+      groupKey,
+      linearOps: agg.linearOps,
+      nonZeros: agg.nonZeros,
+      heaviestOp: resolveLazyOrigin(agg.heaviest),
+    });
+  }
+  for (const entry of distributeShared(weights)) {
+    mergeOwnerComponentShare(
+      totals,
+      entry.owner,
+      { resolveOrigin: entry.resolveOrigin },
+      {
+        total: { linearOps: entry.linearOps, nonZeros: entry.nonZeros },
+        heaviest: { linearOps: entry.heaviestLinearOps, nonZeros: entry.heaviestNonZeros },
+      },
+    );
+  }
+  return true;
 };
 
 const flushSharedComponentOwners = (
   totals: Map<string, OwnerComponentStat>,
   sharedAgg: ReadonlyMap<readonly MaterialOperationContributor[], OwnerComponentStat>,
-): void => {
+  groupAgg: ReadonlyMap<string, OwnerComponentStat>,
+  distributeShared?: SharedOperationDistributor,
+): boolean => {
   for (const [sharedOwners, agg] of sharedAgg) {
     const divisor = sharedOwners.length;
-    const totalShare = { linearOps: agg.linearOps / divisor, nonZeros: agg.nonZeros / divisor };
-    const heaviestShare = {
-      linearOps: agg.heaviest.linearOps / divisor,
-      nonZeros: agg.heaviest.nonZeros / divisor,
+    const share = {
+      total: { linearOps: agg.linearOps / divisor, nonZeros: agg.nonZeros / divisor },
+      heaviest: { linearOps: agg.heaviest.linearOps / divisor, nonZeros: agg.heaviest.nonZeros / divisor },
     };
+    const baseOp = resolveLazyOrigin(agg.heaviest);
     for (const contributor of sharedOwners) {
-      const contributorOp = contributorOperation(agg.heaviest.op, contributor);
-      const current = totals.get(contributor.owner);
-      if (!current) {
-        totals.set(contributor.owner, {
-          linearOps: totalShare.linearOps,
-          nonZeros: totalShare.nonZeros,
-          heaviest: { op: contributorOp, ...heaviestShare },
-        });
-        continue;
-      }
-      current.linearOps += totalShare.linearOps;
-      current.nonZeros += totalShare.nonZeros;
-      const diff = compareComponentStat(heaviestShare, current.heaviest);
-      if (diff < 0 || (diff === 0 && compareOriginTie(contributorOp, current.heaviest.op) < 0)) {
-        current.heaviest = { op: contributorOp, ...heaviestShare };
-      }
+      mergeOwnerComponentShare(totals, contributor.owner, { op: contributorOperation(baseOp, contributor) }, share);
     }
   }
+  return flushGroupComponentOwners(totals, groupAgg, distributeShared);
+};
+
+const compareOwnerComponentStats = (a: OwnerComponentStat, b: OwnerComponentStat): number => {
+  const ownerDiff = compareComponentStat(a, b);
+  if (ownerDiff !== 0) {
+    return ownerDiff;
+  }
+  const heaviestDiff = compareComponentStat(a.heaviest, b.heaviest);
+  if (heaviestDiff !== 0) {
+    return heaviestDiff;
+  }
+  return compareOriginTie(resolveLazyOrigin(a.heaviest), resolveLazyOrigin(b.heaviest));
+};
+
+const selectBestComponentOwner = (totals: ReadonlyMap<string, OwnerComponentStat>): MaterialOperation[] => {
+  let best: OwnerComponentStat | undefined;
+  for (const candidate of totals.values()) {
+    if (!best || compareOwnerComponentStats(candidate, best) < 0) {
+      best = candidate;
+    }
+  }
+  return best ? [resolveLazyOrigin(best.heaviest)] : [];
 };
 
 const rankComponentOwners = (
   stats: ReadonlyMap<MaterialOperation, { readonly linearOps: number; readonly nonZeros: number }>,
+  distributeShared?: SharedOperationDistributor,
 ): MaterialOperation[] => {
   const totals = new Map<string, OwnerComponentStat>();
   const sharedAgg = new Map<readonly MaterialOperationContributor[], OwnerComponentStat>();
+  const groupAgg = new Map<string, OwnerComponentStat>();
   for (const [origin, stat] of stats) {
-    if (origin.sharedOwners && origin.sharedOwners.length > 0) {
-      const current = sharedAgg.get(origin.sharedOwners);
-      if (current) {
-        current.linearOps += stat.linearOps;
-        current.nonZeros += stat.nonZeros;
-        const diff = compareComponentStat(stat, current.heaviest);
-        if (diff < 0 || (diff === 0 && compareOriginTie(origin, current.heaviest.op) < 0)) {
-          current.heaviest = { op: origin, linearOps: stat.linearOps, nonZeros: stat.nonZeros };
-        }
-      } else {
-        sharedAgg.set(origin.sharedOwners, {
-          linearOps: stat.linearOps,
-          nonZeros: stat.nonZeros,
-          heaviest: { op: origin, linearOps: stat.linearOps, nonZeros: stat.nonZeros },
-        });
-      }
-      continue;
+    if (origin.sharedGroupKey !== undefined) {
+      recordAggregatedComponentStat(groupAgg, origin.sharedGroupKey, origin, stat);
+    } else if (origin.sharedOwners && origin.sharedOwners.length > 0) {
+      recordAggregatedComponentStat(sharedAgg, origin.sharedOwners, origin, stat);
+    } else {
+      const key = origin.owner ?? `${origin.section}:${origin.id}`;
+      recordOwnerComponentStat(totals, key, { op: origin }, stat);
     }
-    const key = origin.owner ?? `${origin.section}:${origin.id}`;
-    recordOwnerComponentStat(totals, key, origin, stat);
   }
-  flushSharedComponentOwners(totals, sharedAgg);
-  return [...totals.values()]
-    .sort((a, b) => {
-      const ownerDiff = compareComponentStat(a, b);
-      if (ownerDiff !== 0) {
-        return ownerDiff;
-      }
-      const heaviestDiff = compareComponentStat(a.heaviest, b.heaviest);
-      if (heaviestDiff !== 0) {
-        return heaviestDiff;
-      }
-      return compareOriginTie(a.heaviest.op, b.heaviest.op);
-    })
-    .map(({ heaviest }) => heaviest.op);
+  if (flushSharedComponentOwners(totals, sharedAgg, groupAgg, distributeShared)) {
+    return selectBestComponentOwner(totals);
+  }
+  return [...totals.values()].sort(compareOwnerComponentStats).map(({ heaviest }) => resolveLazyOrigin(heaviest));
 };
 
-const rankComponentOrigins = (ops: readonly IndexedOp[]): MaterialOperation[] => {
+const rankComponentOrigins = (
+  ops: readonly IndexedOp[],
+  distributeShared?: SharedOperationDistributor,
+): MaterialOperation[] => {
   const stats = new Map<MaterialOperation, { linearOps: number; nonZeros: number }>();
   let hasOwner = false;
   for (const op of ops) {
-    hasOwner ||= op.origin.owner !== undefined || Boolean(op.origin.sharedOwners?.length);
+    hasOwner ||= hasExplicitProvenance(op.origin);
     const entry = stats.get(op.origin);
     const nonZeros = op.neg.length + op.pos.length;
     if (entry) {
@@ -1285,7 +1504,7 @@ const rankComponentOrigins = (ops: readonly IndexedOp[]): MaterialOperation[] =>
     }
   }
   if (hasOwner) {
-    return rankComponentOwners(stats);
+    return rankComponentOwners(stats, distributeShared);
   }
   return [...stats.entries()]
     .sort(([opA, statA], [opB, statB]) => compareComponentStat(statA, statB) || compareOriginTie(opA, opB))
@@ -1306,7 +1525,7 @@ const solveComponent = (
   const { limits, objectiveStocks, excludedObjectiveStocks } = options;
   const component = indexComponent(operations, virtualStocks, objectiveStocks, excludedObjectiveStocks);
   if (component.stockCount > limits.maxStocks) {
-    return { kind: 'limit', operations: rankComponentOrigins(component.ops) };
+    return { kind: 'limit', operations: rankComponentOrigins(component.ops, limits.distributeShared) };
   }
   const immediateGain = component.ops.find(({ neg, realSum }) => neg.length === 0 && realSum > 0n);
   if (immediateGain) {
@@ -1317,7 +1536,7 @@ const solveComponent = (
   }
   const state = buildSparseTableau(component, limits);
   if (!state) {
-    return { kind: 'limit', operations: rankComponentOrigins(component.ops) };
+    return { kind: 'limit', operations: rankComponentOrigins(component.ops, limits.distributeShared) };
   }
   // Bland's entering/leaving rules avoid degenerate cycling. Explicit work and coefficient bounds
   // fail validation closed rather than silently accepting unchecked stock.
@@ -1334,10 +1553,10 @@ const solveComponent = (
     }
     const leaving = sparseLeavingRow(state, entering);
     if (leaving < 0 || !sparsePivot(state, entering, leaving, limits)) {
-      return { kind: 'limit', operations: rankComponentOrigins(component.ops) };
+      return { kind: 'limit', operations: rankComponentOrigins(component.ops, limits.distributeShared) };
     }
   }
-  return { kind: 'limit', operations: rankComponentOrigins(component.ops) };
+  return { kind: 'limit', operations: rankComponentOrigins(component.ops, limits.distributeShared) };
 };
 
 interface StructuredSolveTracker {
@@ -1354,13 +1573,17 @@ const solveStructuredComponent = (
 ): MaterialCycleResult | undefined => {
   const linearized = linearizeOperations(structuredComponent, options.limits);
   if (!linearized.ok) {
-    tracker.firstLimit ??= rankStructuredComponentOrigins(structuredComponent, tracker.components);
+    tracker.firstLimit ??= rankStructuredComponentOrigins(
+      structuredComponent,
+      tracker.components,
+      options.limits.distributeShared,
+    );
     tracker.exhausted = true;
     return undefined;
   }
   tracker.totalLinearOps += linearized.operations.length;
   if (tracker.totalLinearOps > options.limits.maxOperations) {
-    tracker.firstLimit ??= rankGlobalLinearOwners(tracker.components);
+    tracker.firstLimit ??= rankGlobalLinearOwners(tracker.components, options.limits.distributeShared);
     tracker.exhausted = true;
     return undefined;
   }

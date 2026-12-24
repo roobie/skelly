@@ -609,10 +609,19 @@ interface ModelDefaultCache {
  * cannot leave fitted counts stale; descendant maps are bounded to valid tree sizes and a
  * fixed entry cap to avoid quadratic memory growth on long chains.
  */
+interface LruFittedEntry {
+  readonly kind: 'model' | 'comesWith';
+  readonly size: number;
+}
+
 export interface FittedItemIndex {
   readonly registry: Registry;
   readonly attachmentItems: ReadonlyMap<string, string>;
   readonly comesWithRefCount: ReadonlyMap<string, number>;
+  /** Exact set of item ids that appear as a mounted default attachment or a `comesWith` child anywhere in `registry`. */
+  readonly fittedTargets: ReadonlySet<string>;
+  /** Subset of `fittedTargets` referenced directly by a model's `gun.attachments`. */
+  readonly mountedAttachmentItems: ReadonlySet<string>;
   readonly modelDefaults: Map<ModelDef, ModelDefaultCache>;
   readonly modelFitted: Map<ModelDef, ReadonlyMap<string, bigint>>;
   readonly modelDistinctCount: Map<ModelDef, number>;
@@ -620,6 +629,7 @@ export interface FittedItemIndex {
   readonly comesWithFitted: Map<string, ReadonlyMap<string, bigint>>;
   readonly comesWithDistinctCount: Map<string, number>;
   readonly comesWithInvalid: Set<string>;
+  readonly lruMaps: Map<ModelDef | string, LruFittedEntry>;
   readonly pairDistinctCount: Map<ModelDef, Map<string, number>>;
   cachedEntries: number;
 }
@@ -630,11 +640,35 @@ const EMPTY_MODELS: readonly ModelDef[] = [];
 const EMPTY_BIGINT_MAP: ReadonlyMap<string, bigint> = new Map();
 const MAX_FITTED_CACHE_ENTRIES = 65_536;
 
+const collectMountedAttachmentTargets = (
+  registry: Registry,
+  attachmentItems: ReadonlyMap<string, string>,
+  fittedTargets: Set<string>,
+): Set<string> => {
+  const mountedAttachmentItems = new Set<string>();
+  for (const model of registry.models.values()) {
+    for (const attachment of model.gun?.attachments ?? []) {
+      const attachmentItemId = attachmentItems.get(attachment.id);
+      if (attachmentItemId !== undefined) {
+        fittedTargets.add(attachmentItemId);
+        mountedAttachmentItems.add(attachmentItemId);
+      }
+    }
+  }
+  return mountedAttachmentItems;
+};
+
 const buildFittedIndexMaps = (
   registry: Registry,
-): { readonly attachmentItems: Map<string, string>; readonly comesWithRefCount: Map<string, number> } => {
+): {
+  readonly attachmentItems: Map<string, string>;
+  readonly comesWithRefCount: Map<string, number>;
+  readonly fittedTargets: Set<string>;
+  readonly mountedAttachmentItems: Set<string>;
+} => {
   const attachmentItems = new Map<string, string>();
   const comesWithRefCount = new Map<string, number>();
+  const fittedTargets = new Set<string>();
   for (const candidate of registry.items.values()) {
     const attachmentId =
       candidate.model === undefined ? undefined : registry.models.get(candidate.model)?.gun?.attachment?.id;
@@ -644,18 +678,22 @@ const buildFittedIndexMaps = (
     const comesWith = candidate.consumableSlot?.comesWith;
     if (comesWith !== undefined) {
       comesWithRefCount.set(comesWith, (comesWithRefCount.get(comesWith) ?? 0) + 1);
+      fittedTargets.add(comesWith);
     }
   }
-  return { attachmentItems, comesWithRefCount };
+  const mountedAttachmentItems = collectMountedAttachmentTargets(registry, attachmentItems, fittedTargets);
+  return { attachmentItems, comesWithRefCount, fittedTargets, mountedAttachmentItems };
 };
 
 /** Builds a scoped default-fitted index for one immutable pass over `registry`. */
 export const createFittedItemIndex = (registry: Registry): FittedItemIndex => {
-  const { attachmentItems, comesWithRefCount } = buildFittedIndexMaps(registry);
+  const { attachmentItems, comesWithRefCount, fittedTargets, mountedAttachmentItems } = buildFittedIndexMaps(registry);
   return {
     registry,
     attachmentItems,
     comesWithRefCount,
+    fittedTargets,
+    mountedAttachmentItems,
     modelDefaults: new Map(),
     modelFitted: new Map(),
     modelDistinctCount: new Map(),
@@ -663,6 +701,7 @@ export const createFittedItemIndex = (registry: Registry): FittedItemIndex => {
     comesWithFitted: new Map(),
     comesWithDistinctCount: new Map(),
     comesWithInvalid: new Set(),
+    lruMaps: new Map(),
     pairDistinctCount: new Map(),
     cachedEntries: 0,
   };
@@ -893,9 +932,35 @@ interface ComponentFittedResult {
   readonly valid: boolean;
 }
 
-const cacheComponentFitted = <K>(
+const touchFittedLru = (index: FittedItemIndex, key: ModelDef | string): void => {
+  const entry = index.lruMaps.get(key);
+  if (entry) {
+    index.lruMaps.delete(key);
+    index.lruMaps.set(key, entry);
+  }
+};
+
+const evictFittedLruFor = (index: FittedItemIndex, incomingSize: number): void => {
+  while (index.cachedEntries + incomingSize > MAX_FITTED_CACHE_ENTRIES) {
+    const oldest = index.lruMaps.entries().next();
+    if (oldest.done) {
+      break;
+    }
+    const [evictKey, entry] = oldest.value;
+    index.lruMaps.delete(evictKey);
+    if (entry.kind === 'model') {
+      index.modelFitted.delete(evictKey as ModelDef);
+    } else {
+      index.comesWithFitted.delete(evictKey as string);
+    }
+    index.cachedEntries -= entry.size;
+  }
+};
+
+const cacheComponentFitted = <K extends ModelDef | string>(
   index: FittedItemIndex,
   target: {
+    readonly kind: 'model' | 'comesWith';
     readonly cache: Map<K, ReadonlyMap<string, bigint>>;
     readonly distinctCache: Map<K, number>;
     readonly invalid: Set<K>;
@@ -904,10 +969,13 @@ const cacheComponentFitted = <K>(
   computed: { readonly counts: Map<string, bigint>; readonly hadCycle: boolean; readonly withinNodeCap: boolean },
 ): ComponentFittedResult => {
   if (!computed.hadCycle && computed.withinNodeCap) {
-    target.distinctCache.set(target.key, computed.counts.size);
-    if (index.cachedEntries + computed.counts.size <= MAX_FITTED_CACHE_ENTRIES) {
+    const { size } = computed.counts;
+    target.distinctCache.set(target.key, size);
+    if (size <= MAX_FITTED_CACHE_ENTRIES) {
+      evictFittedLruFor(index, size);
       target.cache.set(target.key, computed.counts);
-      index.cachedEntries += computed.counts.size;
+      index.lruMaps.set(target.key, { kind: target.kind, size });
+      index.cachedEntries += size;
     }
     return { counts: computed.counts, valid: true };
   }
@@ -925,6 +993,7 @@ const indexedModelOnlyFitted = (
   }
   const cached = index.modelFitted.get(model);
   if (cached) {
+    touchFittedLru(index, model);
     return { counts: cached, valid: true };
   }
   if (index.modelInvalid.has(model)) {
@@ -932,7 +1001,13 @@ const indexedModelOnlyFitted = (
   }
   return cacheComponentFitted(
     index,
-    { cache: index.modelFitted, distinctCache: index.modelDistinctCount, invalid: index.modelInvalid, key: model },
+    {
+      kind: 'model',
+      cache: index.modelFitted,
+      distinctCache: index.modelDistinctCount,
+      invalid: index.modelInvalid,
+      key: model,
+    },
     computePerInstanceFittedFromEntries(index.registry, MODEL_SENTINEL_ROOT, modelCache.entries, index),
   );
 };
@@ -940,6 +1015,7 @@ const indexedModelOnlyFitted = (
 const indexedComesWithOnlyFitted = (index: FittedItemIndex, comesWith: string): ComponentFittedResult => {
   const cached = index.comesWithFitted.get(comesWith);
   if (cached) {
+    touchFittedLru(index, comesWith);
     return { counts: cached, valid: true };
   }
   if (index.comesWithInvalid.has(comesWith)) {
@@ -948,6 +1024,7 @@ const indexedComesWithOnlyFitted = (index: FittedItemIndex, comesWith: string): 
   return cacheComponentFitted(
     index,
     {
+      kind: 'comesWith',
       cache: index.comesWithFitted,
       distinctCache: index.comesWithDistinctCount,
       invalid: index.comesWithInvalid,
@@ -1152,6 +1229,12 @@ const decomposeComesWithChain = (
   return { extraItems, models };
 };
 
+const isGuaranteedNonSelf = (
+  index: FittedItemIndex,
+  itemId: string,
+  cachedMap: ReadonlyMap<string, bigint> | undefined,
+): boolean => !index.fittedTargets.has(itemId) || (cachedMap !== undefined && !cachedMap.has(itemId));
+
 const signatureForModelOnly = (
   index: FittedItemIndex,
   itemId: string,
@@ -1160,7 +1243,10 @@ const signatureForModelOnly = (
 ): ItemFittedSignature => {
   const cachedCount = index.modelDistinctCount.get(model);
   const cachedMap = index.modelFitted.get(model);
-  if (cachedCount !== undefined && cachedMap && !cachedMap.has(itemId)) {
+  if (cachedCount !== undefined && isGuaranteedNonSelf(index, itemId, cachedMap)) {
+    if (cachedMap) {
+      touchFittedLru(index, model);
+    }
     return { extraItems: EMPTY_STRINGS, models: [model], distinctCount: cachedCount };
   }
   const res = indexedModelOnlyFitted(index, model, modelCache);
@@ -1179,10 +1265,25 @@ const signatureForModelWithLeafComesWith = (
   if (comesWith === itemId) {
     return customFittedSignature(index, itemId);
   }
-  const pairCount = index.pairDistinctCount.get(model)?.get(comesWith);
   const cachedModel = index.modelFitted.get(model);
-  if (pairCount !== undefined && cachedModel && !cachedModel.has(itemId)) {
+  const safeNonSelf = isGuaranteedNonSelf(index, itemId, cachedModel);
+  const pairCount = index.pairDistinctCount.get(model)?.get(comesWith);
+  if (pairCount !== undefined && safeNonSelf) {
+    if (cachedModel) {
+      touchFittedLru(index, model);
+    }
     return { extraItems: [comesWith], models: [model], distinctCount: pairCount };
+  }
+  const cachedModelCount = index.modelDistinctCount.get(model);
+  if (
+    cachedModelCount !== undefined &&
+    safeNonSelf &&
+    !index.mountedAttachmentItems.has(comesWith) &&
+    (index.comesWithRefCount.get(comesWith) ?? 0) <= 1
+  ) {
+    const distinctCount = cachedModelCount + 1;
+    recordPairDistinctCount(index, model, comesWith, distinctCount);
+    return { extraItems: [comesWith], models: [model], distinctCount };
   }
   const res = indexedModelOnlyFitted(index, model, modelDefaultCacheFor(index, model));
   if (!res.valid || res.counts.has(itemId)) {
@@ -1205,7 +1306,13 @@ const cachedModelComesWithPairCount = (
   }
   const cachedModel = index.modelFitted.get(model);
   const cachedCw = index.comesWithFitted.get(sharedComesWith);
-  if (cachedModel && cachedCw && !cachedModel.has(itemId) && !cachedCw.has(itemId)) {
+  if (isGuaranteedNonSelf(index, itemId, cachedModel) && isGuaranteedNonSelf(index, itemId, cachedCw)) {
+    if (cachedModel) {
+      touchFittedLru(index, model);
+    }
+    if (cachedCw) {
+      touchFittedLru(index, sharedComesWith);
+    }
     return pairCount;
   }
   return undefined;
