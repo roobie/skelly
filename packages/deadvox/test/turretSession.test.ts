@@ -32,7 +32,10 @@ const placements = [...devices, wired];
 const running = content.furniture.get(generator.entitySpec!.type)!;
 const nearlyDry = {
   ...content,
-  furniture: new Map(content.furniture).set(running.id, { ...running, power: { ...running.power!, fuelLitres: 0.005 } }),
+  furniture: new Map(content.furniture).set(running.id, {
+    ...running,
+    power: { ...running.power!, fuelLitres: 0.005 },
+  }),
 };
 
 /** The cable cases' plant with a turret facing north at a zombie four cells off. */

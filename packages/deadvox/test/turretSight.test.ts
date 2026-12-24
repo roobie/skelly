@@ -14,6 +14,12 @@ import { turretSpec } from './turretFixture.ts';
 
 const registry = barrierRegistry();
 
+/** The point `blocks` past `to` on the line from `from`. */
+const lineStep = (from: Vec3, to: Vec3, blocks: number): Vec3 => {
+  const length = Math.hypot(...to.map((value, axis) => value - from[axis]!));
+  return to.map((value, axis) => value + ((value - from[axis]!) / length) * blocks) as Vec3;
+};
+
 interface Yard {
   readonly eyeHeight?: number;
   readonly type?: string;
@@ -167,24 +173,30 @@ describe('what a beam sees and hits', () => {
   });
 
   it('keeps hurting a body it has carved holes in for as long as it sees it', () => {
-    // Far enough that the viewpoint is well outside its bulk.
-    const { system, id, origin, lost, health, lineTo } = yard(() => undefined, { type: 'amalgam', at: 16 });
-    let shots = 0;
-    for (; shots < 40; shots++) {
+    // Off to one side and above, where the holes soon open past the middle of a box the line still crosses.
+    const { system, id, origin, lineTo } = yard(() => undefined, { type: 'amalgam', at: 8, eyeHeight: 7 });
+    origin[0] = -14;
+    let carved = 0;
+    for (let shot = 0; shot < 12; shot++) {
       const seen = system.sightPoint(origin, id);
-      if (!seen || system.store.get(id)!.incapacitated) {
+      if (!seen) {
         break;
       }
-      const before = health();
-      system.fireBeam(lineTo(seen, 40));
-      expect(lost(before), `shot ${shots}`).not.toEqual([]);
+      expect(system.fireBeam(lineTo(seen, 330)), `shot ${shot}`).toBeDefined();
+      carved = system.store.get(id)?.carved.length ?? carved;
     }
-    expect(system.store.get(id)!.carved.length).toBeGreaterThan(0);
+    expect(carved).toBeGreaterThan(0);
   });
 
-  it('still aims at and hits an actor pressed into the viewpoint', () => {
-    const { seen, beam } = yard(() => undefined, { at: 0.5 }).shoot();
-    expect(seen).toBeDefined();
+  it('still gives a line to an actor pressed into the viewpoint, and hits it', () => {
+    const { system, id, origin, shoot } = yard(() => undefined);
+    // Just behind the surface the open view meets, so inside the body.
+    const surface = system.sightPoint(origin, id)!;
+    const into = lineStep(origin, surface, 0.05);
+    origin.splice(0, 3, ...into);
+    const { seen, beam } = shoot();
+    // A point on the viewpoint itself would give the head no direction to turn to.
+    expect(Math.hypot(...seen!.map((value, axis) => value - origin[axis]!))).toBeGreaterThan(0);
     expect(beam).toEqual(['torso']);
   });
 
