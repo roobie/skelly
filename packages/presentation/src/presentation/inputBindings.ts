@@ -449,7 +449,18 @@ export class KeyboardInput {
     if (!Number.isInteger(button) || button < 0 || button > 4) {
       return false;
     }
-    return this.press({ code: `Mouse${button}`, ...event, repeat: false, isComposing: false });
+    // A native event's fields are inherited getters, which a spread would drop.
+    const { shiftKey, altKey, ctrlKey, metaKey, timeStamp } = event;
+    return this.press({
+      code: `Mouse${button}`,
+      shiftKey,
+      altKey,
+      ctrlKey,
+      metaKey,
+      timeStamp,
+      repeat: false,
+      isComposing: false,
+    });
   }
   releasePointer(button: number, timeStamp: number): void {
     if (Number.isInteger(button) && button >= 0 && button <= 4) {
