@@ -973,11 +973,14 @@ const askListIssues = (context: Pick<LinkContext, 'registry' | 'compile'>, scena
   } else if (child !== undefined) {
     issues.push(...compoundTargetIssues(context.registry, scenario, { ask: startAsk, child }, '.start'));
   }
+  if (scenario.start.stand === 'inside' && start?.kind !== 'place') {
+    issues.push(['.start.stand', 'standing inside needs a place start ask, whose door the player stands at']);
+  }
   return issues;
 };
 
 /** Whether the start stands on a relief crest rather than at a door. */
-const startsOnCrest = ({ start }: ComposedSiteDef): boolean => start.stand !== 'door';
+const startsOnCrest = ({ start }: ComposedSiteDef): boolean => start.stand !== 'door' && start.stand !== 'inside';
 
 /** The one kind of crest a start names, none when it takes any. */
 const crestKindOf = ({ start }: ComposedSiteDef): CrestKind | undefined =>
@@ -1815,13 +1818,13 @@ const planLink = (
 /** The compass bearing of a horizontal facing. */
 const BEARING: Record<Exclude<KitPort['facing'], 'up' | 'down'>, number> = { n: 0, e: 90, s: 180, w: 270 };
 
-const entrancePlayer = (placement: Placement, start: LayoutBuilding): SiteLayoutDef['player'] => {
+const entrancePlayer = (placement: Placement, start: LayoutBuilding, inward = false): SiteLayoutDef['player'] => {
   const { template } = placement;
   const { entrance } = template.access!;
   const position = placedPoint(placement, entrance).map((v) => v * 0.5) as [number, number, number];
   const [x, , z] = entrance;
   const sides = [z, template.size[0] - 1 - x, template.size[2] - 1 - z, x];
-  const facing = sides.indexOf(Math.min(...sides));
+  const facing = sides.indexOf(Math.min(...sides)) + (inward ? 2 : 0);
   return { position, bearing: (facing * 90 + start.rotation) % 360 };
 };
 
@@ -1875,7 +1878,10 @@ const startPlayer = ({
     layoutBuildingSite(seed, scenario, buildings.indexOf(start)),
   );
   const road = scenario.links.find((link) => link.from.ask === scenario.start.ask);
-  return (road && gatePlayer(placement, road.from.port)) ?? entrancePlayer(placement, start);
+  const inward = scenario.start.stand === 'inside';
+  return (
+    (road && gatePlayer(placement, road.from.port, inward ? 'in' : 'out')) ?? entrancePlayer(placement, start, inward)
+  );
 };
 
 interface PlacementState {

@@ -633,10 +633,11 @@ export const ComposedSiteSchema = strictObject({
     ask: Id,
     child: optional(Id),
     /**
-     * Where the player starts: at the start ask's door, or on the relief's crest nearest its water, looking at it; `ridge`
-     * and `hill` take only that kind of landform for crests.
+     * Where the player starts: at the start ask's door facing out of its nearest side; at the same door facing into
+     * the building, for a building whose entrance cell stands in front of what the start is about; or on the relief's
+     * crest nearest its water, looking at it. `ridge` and `hill` take only that kind of landform for crests.
      */
-    stand: optional(picklist(['door', 'overlook', 'ridge', 'hill']), 'door'),
+    stand: optional(picklist(['door', 'inside', 'overlook', 'ridge', 'hill']), 'door'),
   }),
   placement: strictObject({
     apronMetres: NonnegativeFinite,

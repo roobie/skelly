@@ -161,6 +161,28 @@ it.each([11, 73])(
   },
 );
 
+/** The player's start as the scenario puts it, and as standing inside does. */
+const playerBothWays = (
+  scenario: ComposedSiteDef,
+  registryOf: (site: ComposedSiteDef) => ReturnType<typeof buildRegistry>['registry'],
+) =>
+  [scenario, { ...scenario, start: { ...scenario.start, stand: 'inside' as const } }].map(
+    (site) => composeLayout(11, registryOf(site), site).layout.player,
+  );
+
+it('a start that stands inside opens at the same door turned to face into the building', () => {
+  const [facingOut, facingIn] = playerBothWays(scenarioFixture(), (site) => load(site).registry);
+  expect(facingIn!.position).toEqual(facingOut!.position);
+  expect(facingIn!.bearing).toBe((facingOut!.bearing + 180) % 360);
+});
+
+it('refuses to stand inside at a start ask with no door to stand at', () => {
+  const scenario = scenarioFixture();
+  const inside: ComposedSiteDef = { ...scenario, start: { ask: 'no_such_place', stand: 'inside' } };
+  const { registry } = load(scenario);
+  expect(composedSiteIssues(registry, inside)).toContainEqual(['.start.stand', expect.any(String)]);
+});
+
 it.each([11, 73])('a fixed ask stands at its own position whatever the seed (seed %s)', (seed) => {
   const scenario = scenarioFixture();
   scenario.asks[0] = { ...placeAt(scenario, 0), at: [10, -20] };
@@ -1068,6 +1090,12 @@ const passageSampleFindings = ({
   }
   return { findings, kind };
 };
+
+it('a start that stands inside faces into its building even when a road leaves its gate', () => {
+  const [facingOut, facingIn] = playerBothWays(roadScenario(LANE), (site) => composeRoads(site, true).registry);
+  expect(facingIn!.position).toEqual(facingOut!.position);
+  expect(facingIn!.bearing).toBe((facingOut!.bearing + 180) % 360);
+});
 
 it('proves a continuous standing passage along the joined road across gates, transitions and terrain', () => {
   const { scenario, registry } = roadFixture();
