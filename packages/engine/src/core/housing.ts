@@ -185,7 +185,7 @@ export const housingOverridesIssue = (
 type LocalIssue = Omit<HousingIssue, 'section' | 'id'>;
 
 /** A slot accepts only real items, and its seeded parts are ones it accepts; only a failure slot has a failed part. */
-const slotIssues = (registry: Registry, blueprint: PartBlueprintDef, slot: SlotDef, at: string): LocalIssue[] => [
+const slotIssues = (registry: Registry, failureIds: ReadonlySet<string>, slot: SlotDef, at: string): LocalIssue[] => [
   ...slot.accepts.flatMap((type, entry) =>
     registry.items.has(type) ? [] : [{ path: `${at}.accepts[${entry}]`, message: `no item "${type}"` }],
   ),
@@ -195,17 +195,15 @@ const slotIssues = (registry: Registry, blueprint: PartBlueprintDef, slot: SlotD
       ? [{ path: `${at}.${key}.item`, message: `slot "${slot.id}" does not accept its ${key} part "${part}"` }]
       : [];
   }),
-  ...(slot.failed && !blueprint.failure?.among.includes(slot.id)
+  ...(slot.failed && !failureIds.has(slot.id)
     ? [{ path: `${at}.failed`, message: `slot "${slot.id}" has a failed part but is not among the failure slots` }]
     : []),
 ];
 
 /** A failure falls only on real slots. */
-const failureIssues = (blueprint: PartBlueprintDef): LocalIssue[] =>
+const failureIssues = (blueprint: PartBlueprintDef, slotIds: ReadonlySet<string>): LocalIssue[] =>
   (blueprint.failure?.among ?? []).flatMap((slot, index) =>
-    blueprint.slots.some(({ id }) => id === slot)
-      ? []
-      : [{ path: `.failure.among[${index}]`, message: `no slot "${slot}" in the blueprint` }],
+    slotIds.has(slot) ? [] : [{ path: `.failure.among[${index}]`, message: `no slot "${slot}" in the blueprint` }],
   );
 
 /** Only these kinds produce (`packages/engine/src/core/power.ts`, `production`), so only they can need parts to. */
@@ -227,9 +225,10 @@ const requirementIssues = (registry: Registry, furniture: FurnitureDef): LocalIs
     return [{ path: '.power.requires', message: 'only a producing source with a parts blueprint has required parts' }];
   }
   const { slots } = blueprint;
+  const slotById = new Map(slots.map((slot) => [slot.id, slot]));
   const issues = requires.flatMap((requirement, index) => {
     const at = `.power.requires[${index}]`;
-    const slot = slots.find(({ id }) => id === requirement.slot);
+    const slot = slotById.get(requirement.slot);
     if (!slot) {
       return [{ path: `${at}.slot`, message: `no slot "${requirement.slot}" in its parts blueprint` }];
     }
@@ -244,7 +243,7 @@ const requirementIssues = (registry: Registry, furniture: FurnitureDef): LocalIs
       ? [...unfit, { path: at, message: `a non-critical requirement's seeded part can start ${cause}` }]
       : unfit;
   });
-  return [...issues, ...seededFailureIssues(requires, slots, blueprint.failure?.among ?? [])];
+  return [...issues, ...seededFailureIssues(requires, slotById, blueprint.failure?.among ?? [])];
 };
 
 /**
@@ -254,12 +253,21 @@ const requirementIssues = (registry: Registry, furniture: FurnitureDef): LocalIs
  */
 const seededFailureIssues = (
   requires: readonly PartRequirementDef[],
-  slots: readonly SlotDef[],
+  slotById: ReadonlyMap<string, SlotDef>,
   among: readonly string[],
-): LocalIssue[] =>
-  among.flatMap((id) => {
-    const slot = slots.find((entry) => entry.id === id);
-    const held = requires.filter((requirement) => requirement.slot === id);
+): LocalIssue[] => {
+  const requiresBySlot = new Map<string, PartRequirementDef[]>();
+  for (const requirement of requires) {
+    const list = requiresBySlot.get(requirement.slot);
+    if (list) {
+      list.push(requirement);
+    } else {
+      requiresBySlot.set(requirement.slot, [requirement]);
+    }
+  }
+  return among.flatMap((id) => {
+    const slot = slotById.get(id);
+    const held = requiresBySlot.get(id) ?? [];
     if (!slot) {
       return [];
     }
@@ -277,6 +285,7 @@ const seededFailureIssues = (
         : [{ path: '.power.requires', message: `failure slot "${id}"'s initial part can start failed` }]),
     ];
   });
+};
 
 /** Slot anchors are all or nothing: a housing that places its slots on the model places every one of them. */
 const anchorIssues = (registry: Registry, furniture: FurnitureDef): LocalIssue[] => {
@@ -292,14 +301,16 @@ const anchorIssues = (registry: Registry, furniture: FurnitureDef): LocalIssue[]
   if (!slots) {
     return [];
   }
+  const slotIds = new Set(slots.map(({ id }) => id));
+  const anchorIds = new Set(anchors.map(({ slot }) => slot));
   return [
     ...anchors.flatMap(({ slot }, index) =>
-      slots.some(({ id }) => id === slot)
+      slotIds.has(slot)
         ? []
         : [{ path: `.slotAnchors[${index}].slot`, message: `no slot "${slot}" in its parts blueprint` }],
     ),
     ...slots.flatMap(({ id }) =>
-      anchors.some(({ slot }) => slot === id) ? [] : [{ path: '.slotAnchors', message: `slot "${id}" has no anchor` }],
+      anchorIds.has(id) ? [] : [{ path: '.slotAnchors', message: `slot "${id}" has no anchor` }],
     ),
   ];
 };
@@ -311,9 +322,11 @@ const anchorIssues = (registry: Registry, furniture: FurnitureDef): LocalIssue[]
 export const housingContentIssues = (registry: Registry): HousingIssue[] => {
   const issues: HousingIssue[] = [];
   for (const blueprint of registry.partBlueprints.values()) {
+    const slotIds = new Set(blueprint.slots.map(({ id }) => id));
+    const failureIds = new Set(blueprint.failure?.among ?? []);
     const local = [
-      ...blueprint.slots.flatMap((slot, index) => slotIssues(registry, blueprint, slot, `.slots[${index}]`)),
-      ...failureIssues(blueprint),
+      ...blueprint.slots.flatMap((slot, index) => slotIssues(registry, failureIds, slot, `.slots[${index}]`)),
+      ...failureIssues(blueprint, slotIds),
     ];
     for (const issue of local) {
       issues.push({ section: 'partBlueprints', id: blueprint.id, ...issue });

@@ -368,4 +368,28 @@ describe('exact material cycle solver', () => {
     ];
     expect(materialCycle(nonResetSurplus, {}, new Set(['@reset']))).toEqual({ kind: 'balanced' });
   });
+
+  it('excludes bookkeeping stocks from the gain objective while keeping their feasibility constraints', () => {
+    // 2 empty housing-slot tokens produced, 1 spent on failure yielding `a`, recipe spends `a` for `@entity`.
+    const emptySlotSurplus: MaterialOperation[] = [
+      op('craft', { a: -1, '@entity': 1 }),
+      op('open', { '@entity': -1, '@hfmin': -1, '@hfcap': 1, '@hslot': 2 }),
+      op('fail', { '@hslot': -1, '@hfmin': 1, '@hfcap': -1, a: 1 }),
+    ];
+    const bookkeeping = new Set(['@hfmin', '@hfcap', '@hslot']);
+    expect(materialCycle(emptySlotSurplus).kind).toBe('gain');
+    expect(materialCycle(emptySlotSurplus, {}, undefined, bookkeeping)).toEqual({ kind: 'balanced' });
+
+    // A genuine real-item surplus alongside bookkeeping surplus is still caught.
+    const realGainWithBookkeeping: MaterialOperation[] = [
+      op('craft', { a: -1, '@entity': 1 }),
+      op('open', { '@entity': -1, '@hfmin': -1, '@hfcap': 1, '@hslot': 2 }),
+      op('fail', { '@hslot': -1, '@hfmin': 1, '@hfcap': -1, a: 2 }),
+    ];
+    expect(materialCycle(realGainWithBookkeeping, {}, undefined, bookkeeping).kind).toBe('gain');
+
+    // Bookkeeping stocks still enforce non-negative net balance (cannot spend unproduced tokens for real gain).
+    const unbackedBookkeeping: MaterialOperation[] = [op('cheat', { '@hslot': -1, a: 1 })];
+    expect(materialCycle(unbackedBookkeeping, {}, undefined, bookkeeping)).toEqual({ kind: 'balanced' });
+  });
 });

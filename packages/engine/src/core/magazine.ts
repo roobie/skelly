@@ -17,6 +17,14 @@ import {
 } from './firearmFitting.ts';
 import type { Item } from './items.ts';
 
+/** Slot keys with dedicated engine semantics in `slotsReason`; firearm attachment slots cannot reuse them. */
+export const RESERVED_ITEM_SLOTS: ReadonlySet<string> = new Set([
+  'magazine',
+  CONSUMABLE_SLOT,
+  SLING_SLOT,
+  LIGHT_MOUNT_SLOT,
+]);
+
 export const knownItemSlot = (registry: Registry, type: string, slot: string): boolean => {
   const def = registry.items.get(type);
   return (
@@ -121,13 +129,7 @@ const attachmentSlotsReason = (
 ): string | undefined => {
   const fitted: FittedAttachment[] = [];
   for (const [slotId, child] of Object.entries(slots)) {
-    if (
-      !child ||
-      slotId === 'magazine' ||
-      slotId === CONSUMABLE_SLOT ||
-      slotId === SLING_SLOT ||
-      slotId === LIGHT_MOUNT_SLOT
-    ) {
+    if (!child || RESERVED_ITEM_SLOTS.has(slotId)) {
       continue;
     }
     const result = fittedAttachmentFor(registry, model, slotId, child);

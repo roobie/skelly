@@ -44,7 +44,7 @@ import { addFactoryCreatedItems, buoyancyClassOf, MAX_DEFAULT_FITTED_NODES } fro
 import { crawlsAfterLegLoss } from './legLoss.ts';
 import { vesselAccepts } from './liquids.ts';
 import { lootTypeIssue, militaryLootItems } from './loot.ts';
-import { magazineWellCalibre } from './magazine.ts';
+import { magazineWellCalibre, RESERVED_ITEM_SLOTS } from './magazine.ts';
 import { mapKitFitIssues, mapKitIssues } from './mapKit.ts';
 import { type MaterialOperation, materialCycle } from './materialCycles.ts';
 import { modelBodyMassKg } from './modelMass.ts';
@@ -1479,6 +1479,11 @@ const checkModelPieces = (registry: Registry, report: Report): void => {
         report('models', model.id, `.pieces[${index}]`, `region "${piece}" is also a part`);
       }
     }
+    for (const [index, slot] of (model.gun?.attachmentSlots ?? []).entries()) {
+      if (RESERVED_ITEM_SLOTS.has(slot.id)) {
+        report('models', model.id, `.gun.attachmentSlots[${index}].id`, `attachment slot "${slot.id}" is reserved`);
+      }
+    }
   }
 };
 
@@ -1609,10 +1614,10 @@ const itemFittedDependencies = (
   }
   const model = item.model === undefined ? undefined : registry.models.get(item.model);
   for (const attachment of model?.gun?.attachments ?? []) {
-    if (attachment.mountedAt === CONSUMABLE_SLOT && item.consumableSlot) {
+    if (RESERVED_ITEM_SLOTS.has(attachment.mountedAt)) {
       collisions.push({
         path: '.model',
-        message: `default attachment "${attachment.id}" collides with reserved "${CONSUMABLE_SLOT}" slot`,
+        message: `default attachment "${attachment.id}" collides with reserved "${attachment.mountedAt}" slot`,
       });
     } else if (seenAttachmentSlots.has(attachment.mountedAt)) {
       collisions.push({
@@ -3416,6 +3421,7 @@ interface WorldTransformContext {
   readonly seenWorld: Set<string>;
   readonly toolLevels: ReadonlyMap<string, number>;
   readonly rubbleIds: ReadonlySet<string>;
+  readonly bookkeepingStocks: Set<string>;
 }
 
 const blockMaterialTransformations = (
@@ -3463,12 +3469,15 @@ const housingFailureTransformations = (input: {
   entityId: string;
   summary: ReturnType<typeof seededHousingPartSummary>;
   routeAdditions: readonly (readonly { item: string; count: number }[])[];
+  bookkeepingStocks: Set<string>;
   origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>;
 }): MaterialOperation[] => {
-  const { registry, entityId, summary, routeAdditions, origin } = input;
+  const { registry, entityId, summary, routeAdditions, bookkeepingStocks, origin } = input;
   const key = `@entity:${entityId}`;
   const failMin = `@hfmin:${entityId}`;
   const failCap = `@hfcap:${entityId}`;
+  bookkeepingStocks.add(failMin);
+  bookkeepingStocks.add(failCap);
   const operations: MaterialOperation[] = [];
   for (const routeYields of routeAdditions) {
     const balance = new Map<string, bigint>([
@@ -3483,12 +3492,15 @@ const housingFailureTransformations = (input: {
       addCreatedItem(registry, balance, item, count);
     }
     summary.failureGroups.forEach((group, index) => {
-      addMaterialBalance(balance, `@hslot:${entityId}:${index}`, group.count);
+      const slotToken = `@hslot:${entityId}:${index}`;
+      bookkeepingStocks.add(slotToken);
+      addMaterialBalance(balance, slotToken, group.count);
     });
     operations.push({ balance, ...origin });
   }
   summary.failureGroups.forEach((group, index) => {
     const slotToken = `@hslot:${entityId}:${index}`;
+    bookkeepingStocks.add(slotToken);
     if (group.initial !== undefined) {
       const keep = new Map<string, bigint>([[slotToken, -1n]]);
       addCreatedItem(registry, keep, group.initial, 1);
@@ -3510,7 +3522,7 @@ const housingFailureTransformations = (input: {
 const entityMaterialTransformations = (
   registry: Registry,
   entityId: string,
-  toolLevels: ReadonlyMap<string, number>,
+  context: Pick<WorldTransformContext, 'toolLevels' | 'bookkeepingStocks'>,
   origin: Pick<MaterialOperation, 'section' | 'id' | 'path'>,
 ): MaterialOperation[] => {
   const key = `@entity:${entityId}`;
@@ -3518,7 +3530,7 @@ const entityMaterialTransformations = (
   const blueprint = housingBlueprint(registry, entityId);
   const summary = blueprint ? seededHousingPartSummary(blueprint) : { fixed: [], failureGroups: [] };
   const takeApart = furniture?.takeApart?.yield
-    ? maxRecoveryOutputs(registry, furniture.takeApart.yield, toolLevels)
+    ? maxRecoveryOutputs(registry, furniture.takeApart.yield, context.toolLevels)
     : undefined;
   const debris = furniture?.ruin?.debris;
   if (summary.failureGroups.length === 0) {
@@ -3540,6 +3552,7 @@ const entityMaterialTransformations = (
     entityId,
     summary,
     routeAdditions: routeAdditions.length > 0 ? routeAdditions : [[]],
+    bookkeepingStocks: context.bookkeepingStocks,
     origin,
   });
 };
@@ -3582,14 +3595,17 @@ const worldMaterialTransformations = (
     return [];
   }
   context.seenWorld.add(key);
-  return entityMaterialTransformations(registry, result.entity, context.toolLevels, origin);
+  return entityMaterialTransformations(registry, result.entity, context, origin);
 };
 
-const materialTransformations = (registry: Registry): MaterialOperation[] => {
+const materialTransformations = (
+  registry: Registry,
+): { transformations: MaterialOperation[]; bookkeepingStocks: Set<string> } => {
   const worldContext: WorldTransformContext = {
     seenWorld: new Set<string>(),
     toolLevels: maxAttainableToolLevels(registry),
     rubbleIds: rubbleBlockIds(registry),
+    bookkeepingStocks: new Set<string>(),
   };
   const transformations = [...registry.items.values()].flatMap((item) =>
     itemMaterialTransformations(registry, item, worldContext.toolLevels),
@@ -3631,12 +3647,12 @@ const materialTransformations = (registry: Registry): MaterialOperation[] => {
     }
     transformations.push(...worldMaterialTransformations(registry, recipe, worldContext));
   }
-  return transformations;
+  return { transformations, bookkeepingStocks: worldContext.bookkeepingStocks };
 };
 
 const checkMaterialCycles = (registry: Registry, report: Report): void => {
-  const transformations = materialTransformations(registry);
-  const result = materialCycle(transformations);
+  const { transformations, bookkeepingStocks } = materialTransformations(registry);
+  const result = materialCycle(transformations, {}, undefined, bookkeepingStocks);
   if (result.kind === 'balanced') {
     return;
   }
@@ -4494,8 +4510,8 @@ const checkStarts = (registry: Registry, reused: Reused): void => {
   for (const startId of registry.starts.keys()) {
     const rival = rivals.has(startId);
     reused(`checkStarts:${startId}:${rival}`, (reading, note) => {
-      for (const { id, path, message } of startRowIssues(reading, reading.starts.get(startId)!, rival)) {
-        note('starts', id, path, message);
+      for (const { section, id, path, message } of startRowIssues(reading, reading.starts.get(startId)!, rival)) {
+        note(section ?? 'starts', id, path, message);
       }
     });
   }

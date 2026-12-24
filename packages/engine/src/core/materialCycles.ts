@@ -470,6 +470,7 @@ const indexComponent = (
   operations: readonly LinearOp[],
   virtualStocks: ReadonlySet<string>,
   objectiveStocks?: ReadonlySet<string>,
+  excludedObjectiveStocks?: ReadonlySet<string>,
 ): IndexedComponent => {
   const stockIndex = new Map<string, number>();
   const isVirtual: boolean[] = [];
@@ -483,7 +484,11 @@ const indexComponent = (
     stockIndex.set(stock, next);
     const virtual = virtualStocks.has(stock);
     isVirtual.push(virtual);
-    hasObjectiveWeight.push(!virtual && (objectiveStocks === undefined || objectiveStocks.has(stock)));
+    hasObjectiveWeight.push(
+      !virtual &&
+        (objectiveStocks === undefined || objectiveStocks.has(stock)) &&
+        !(excludedObjectiveStocks?.has(stock) ?? false),
+    );
     return next;
   };
 
@@ -832,13 +837,19 @@ const deduplicateOrigins = (ops: readonly IndexedOp[], indices: readonly number[
   return result;
 };
 
+interface ComponentSolveOptions {
+  readonly limits: MaterialCycleLimits;
+  readonly objectiveStocks?: ReadonlySet<string> | undefined;
+  readonly excludedObjectiveStocks?: ReadonlySet<string> | undefined;
+}
+
 const solveComponent = (
   operations: readonly LinearOp[],
   virtualStocks: ReadonlySet<string>,
-  limits: MaterialCycleLimits,
-  objectiveStocks?: ReadonlySet<string>,
+  options: ComponentSolveOptions,
 ): MaterialCycleResult => {
-  const component = indexComponent(operations, virtualStocks, objectiveStocks);
+  const { limits, objectiveStocks, excludedObjectiveStocks } = options;
+  const component = indexComponent(operations, virtualStocks, objectiveStocks, excludedObjectiveStocks);
   if (component.stockCount > limits.maxStocks) {
     return { kind: 'limit' };
   }
@@ -877,12 +888,14 @@ const solveComponent = (
 /**
  * Exact stock dominance, not a weighted exchange rate between unlike items.
  * When `objectiveStocks` is provided, every stock still enforces non-negative net balance while only
- * stocks in `objectiveStocks` count toward strict positive gain.
+ * stocks in `objectiveStocks` count toward strict positive gain. Stocks in `excludedObjectiveStocks`
+ * retain their feasibility constraints without counting toward gain.
  */
 export const materialCycle = (
   all: readonly MaterialOperation[],
   limits: Partial<MaterialCycleLimits> = {},
   objectiveStocks?: ReadonlySet<string>,
+  excludedObjectiveStocks?: ReadonlySet<string>,
 ): MaterialCycleResult => {
   const resolved: MaterialCycleLimits = { ...DEFAULT_LIMITS, ...limits };
   const structured = pruneStructured(all);
@@ -898,8 +911,9 @@ export const materialCycle = (
     return { kind: 'balanced' };
   }
   let sawLimit = false;
+  const options: ComponentSolveOptions = { limits: resolved, objectiveStocks, excludedObjectiveStocks };
   for (const component of connectedComponents(repeatable)) {
-    const result = solveComponent(component, linearized.virtualStocks, resolved, objectiveStocks);
+    const result = solveComponent(component, linearized.virtualStocks, options);
     if (result.kind === 'gain') {
       return result;
     }

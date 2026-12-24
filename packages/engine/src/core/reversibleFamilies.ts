@@ -57,6 +57,10 @@ interface ResolveContext {
   readonly rubbleIds: ReadonlySet<string>;
   readonly intactRoutes: ReadonlyMap<string, readonly ReadonlyMap<string, bigint>[]>;
   readonly intactDag: IntactSccDag;
+  readonly itemRoutesCache: Map<string, readonly RecoveryRoute[]>;
+  readonly itemTargetCache: Map<string, ResolvedTarget>;
+  readonly worldTargetCache: Map<string, ResolvedTarget>;
+  readonly housingSummaryCache: Map<string, SeededHousingPartSummary>;
   intactStepsRemaining: number;
   issueCount: number;
   limitExceeded: boolean;
@@ -394,6 +398,26 @@ const itemRoutes = (registry: Registry, item: ItemDef, context: ResolveContext):
   return routes;
 };
 
+const cachedItemRoutes = (registry: Registry, item: ItemDef, context: ResolveContext): readonly RecoveryRoute[] => {
+  const existing = context.itemRoutesCache.get(item.id);
+  if (existing) {
+    return existing;
+  }
+  const routes = itemRoutes(registry, item, context);
+  context.itemRoutesCache.set(item.id, routes);
+  return routes;
+};
+
+const cachedHousingSummary = (blueprint: PartBlueprintDef, context: ResolveContext): SeededHousingPartSummary => {
+  const existing = context.housingSummaryCache.get(blueprint.id);
+  if (existing) {
+    return existing;
+  }
+  const summary = seededHousingPartSummary(blueprint);
+  context.housingSummaryCache.set(blueprint.id, summary);
+  return summary;
+};
+
 const housingBaselineRows = (summary: SeededHousingPartSummary): { item: string; count: number }[] => {
   const rows: { item: string; count: number }[] = summary.fixed.map(({ item, count }) => ({ item, count }));
   for (const group of summary.failureGroups) {
@@ -404,10 +428,19 @@ const housingBaselineRows = (summary: SeededHousingPartSummary): { item: string;
   return rows;
 };
 
-const furnitureRoutes = (registry: Registry, furniture: FurnitureDef, context: ResolveContext): RecoveryRoute[] => {
+const hasAnyHousingPart = (summary: SeededHousingPartSummary | undefined): boolean =>
+  summary !== undefined &&
+  (summary.fixed.length > 0 ||
+    summary.failureGroups.some((group) => group.initial !== undefined || group.failed !== undefined));
+
+const furnitureRoutes = (
+  registry: Registry,
+  furniture: FurnitureDef,
+  context: ResolveContext,
+  summary: SeededHousingPartSummary | undefined,
+): RecoveryRoute[] => {
   const routes: RecoveryRoute[] = [];
-  const blueprint = housingBlueprint(registry, furniture.id);
-  const seeded = blueprint ? housingBaselineRows(seededHousingPartSummary(blueprint)) : [];
+  const seeded = summary ? housingBaselineRows(summary) : [];
   const takeApart = furniture.takeApart?.yield
     ? maxRecoveryOutputs(registry, furniture.takeApart.yield, context.toolLevels)
     : undefined;
@@ -432,7 +465,7 @@ const furnitureRoutes = (registry: Registry, furniture: FurnitureDef, context: R
       resetsState: anyYieldResetsState(registry, perUnit, context),
     });
   }
-  if (!takeApart && seeded.length > 0) {
+  if (!takeApart && hasAnyHousingPart(summary)) {
     const perUnit = expandedOutputs(registry, seeded);
     routes.push({
       name: 'takeApart.parts',
@@ -443,6 +476,37 @@ const furnitureRoutes = (registry: Registry, furniture: FurnitureDef, context: R
     });
   }
   return routes;
+};
+
+const housingAchievableSeeds = (
+  registry: Registry,
+  furniture: FurnitureDef,
+  summary: SeededHousingPartSummary,
+  context: ResolveContext,
+): Set<string> => {
+  const seeds = new Set<string>();
+  const addRows = (rows: readonly { item: string; count: number }[]) => {
+    if (rows.length > 0) {
+      addPositiveKeys(seeds, expandedOutputs(registry, rows));
+    }
+  };
+  addRows(summary.fixed);
+  if (furniture.takeApart?.yield) {
+    addRows(maxRecoveryOutputs(registry, furniture.takeApart.yield, context.toolLevels));
+  }
+  if (furniture.ruin?.debris) {
+    addRows(furniture.ruin.debris);
+  }
+  for (const group of summary.failureGroups) {
+    // An initial item appears in some achievable outcome iff another slot can take the mandatory failure.
+    if (group.initial !== undefined && (group.count > 1 || summary.failureGroups.length > 1)) {
+      addRows([{ item: group.initial, count: 1 }]);
+    }
+    if (group.failed !== undefined) {
+      addRows([{ item: group.failed, count: 1 }]);
+    }
+  }
+  return seeds;
 };
 
 const boardingRoutes = (registry: Registry, boarding: BoardingDef, context: ResolveContext): RecoveryRoute[] => {
@@ -500,41 +564,58 @@ interface ResolvedTarget {
   readonly key: string;
   readonly targetId: string;
   readonly degradable: boolean;
-  readonly routes: RecoveryRoute[];
+  readonly routes: readonly RecoveryRoute[];
   readonly housing?: SeededHousingPartSummary | undefined;
+  readonly achievableSeeds?: ReadonlySet<string> | undefined;
 }
 
 const resolveEntityTarget = (registry: Registry, entityId: string, context: ResolveContext): ResolvedTarget[] => {
+  const key = `entity:${entityId}`;
+  const cached = context.worldTargetCache.get(key);
+  if (cached) {
+    return [cached];
+  }
   const furniture = registry.furniture.get(entityId);
   if (!furniture) {
     return [];
   }
   const blueprint = housingBlueprint(registry, furniture.id);
-  const housing = blueprint ? seededHousingPartSummary(blueprint) : undefined;
-  return [
-    {
-      key: `entity:${furniture.id}`,
-      targetId: furniture.id,
-      degradable: true,
-      routes: furnitureRoutes(registry, furniture, context),
-      ...(housing && housing.failureGroups.length > 0 ? { housing } : {}),
-    },
-  ];
+  const summary = blueprint ? cachedHousingSummary(blueprint, context) : undefined;
+  const hasFailure = summary !== undefined && summary.failureGroups.length > 0;
+  const resolved: ResolvedTarget = {
+    key,
+    targetId: furniture.id,
+    degradable: true,
+    routes: furnitureRoutes(registry, furniture, context, summary),
+    ...(hasFailure
+      ? { housing: summary, achievableSeeds: housingAchievableSeeds(registry, furniture, summary, context) }
+      : {}),
+  };
+  context.worldTargetCache.set(key, resolved);
+  return [resolved];
 };
 
 const resolveBlockTargets = (registry: Registry, recipe: RecipeDef, context: ResolveContext): ResolvedTarget[] => {
   const targets: ResolvedTarget[] = [];
   for (const id of placedBlockIds(recipe)) {
+    const key = `block:${id}`;
+    const cached = context.worldTargetCache.get(key);
+    if (cached) {
+      targets.push(cached);
+      continue;
+    }
     const block = registry.blocks[registry.blockIds.get(id) ?? -1];
     if (!block) {
       continue;
     }
-    targets.push({
-      key: `block:${block.id}`,
+    const resolved: ResolvedTarget = {
+      key,
       targetId: block.id,
       degradable: block.solid && registry.blockMaterials.get(block.material)?.breakable === true,
       routes: blockRoutes(registry, block.id, context),
-    });
+    };
+    context.worldTargetCache.set(key, resolved);
+    targets.push(resolved);
   }
   return targets;
 };
@@ -542,33 +623,44 @@ const resolveBlockTargets = (registry: Registry, recipe: RecipeDef, context: Res
 const resolveTargets = (registry: Registry, recipe: RecipeDef, context: ResolveContext): ResolvedTarget[] => {
   const { result } = recipe;
   if ('item' in result) {
+    const cached = context.itemTargetCache.get(result.item);
+    if (cached) {
+      return [cached];
+    }
     const item = registry.items.get(result.item);
-    return item
-      ? [
-          {
-            key: `item:${item.id}`,
-            targetId: item.id,
-            degradable: context.conditionYielding.has(item.id) || isPerishableItem(registry, item),
-            routes: itemRoutes(registry, item, context),
-          },
-        ]
-      : [];
+    if (!item) {
+      return [];
+    }
+    const resolved: ResolvedTarget = {
+      key: `item:${item.id}`,
+      targetId: item.id,
+      degradable: context.conditionYielding.has(item.id) || isPerishableItem(registry, item),
+      routes: [],
+    };
+    context.itemTargetCache.set(item.id, resolved);
+    return [resolved];
   }
   if ('entity' in result) {
     return resolveEntityTarget(registry, result.entity, context);
   }
   if ('boarding' in result) {
+    const key = `boarding:${result.boarding}`;
+    const cached = context.worldTargetCache.get(key);
+    if (cached) {
+      return [cached];
+    }
     const boarding = registry.boardings.get(result.boarding);
-    return boarding
-      ? [
-          {
-            key: `boarding:${boarding.id}`,
-            targetId: boarding.id,
-            degradable: true,
-            routes: boardingRoutes(registry, boarding, context),
-          },
-        ]
-      : [];
+    if (!boarding) {
+      return [];
+    }
+    const resolved: ResolvedTarget = {
+      key,
+      targetId: boarding.id,
+      degradable: true,
+      routes: boardingRoutes(registry, boarding, context),
+    };
+    context.worldTargetCache.set(key, resolved);
+    return [resolved];
   }
   return resolveBlockTargets(registry, recipe, context);
 };
@@ -1135,7 +1227,7 @@ const collectReachableRecoveryItems = (
     if (!def) {
       continue;
     }
-    for (const route of itemRoutes(registry, def, context)) {
+    for (const route of cachedItemRoutes(registry, def, context)) {
       if (!enqueuePositiveChildren(route.perUnit, search, context)) {
         return undefined;
       }
@@ -1320,7 +1412,7 @@ const pushRecoveryResetOp = (
 
 const appendItemResetOps = (graph: ResetGraph, registry: Registry, context: ResolveContext): void => {
   for (const item of registry.items.values()) {
-    for (const route of itemRoutes(registry, item, context)) {
+    for (const route of cachedItemRoutes(registry, item, context)) {
       pushRecoveryResetOp(graph, {
         sourceStock: item.id,
         route,
@@ -1474,12 +1566,12 @@ const appendWorldResetOps = (
 ): void => {
   for (const furniture of registry.furniture.values()) {
     const blueprint = housingBlueprint(registry, furniture.id);
-    const summary = blueprint ? seededHousingPartSummary(blueprint) : undefined;
+    const summary = blueprint ? cachedHousingSummary(blueprint, context) : undefined;
     if (summary && summary.failureGroups.length > 0) {
       appendHousingResetOps({ graph, registry, furniture, summary, context });
       continue;
     }
-    for (const route of furnitureRoutes(registry, furniture, context)) {
+    for (const route of furnitureRoutes(registry, furniture, context, summary)) {
       pushRecoveryResetOp(graph, {
         sourceStock: `@entity:${furniture.id}`,
         route,
@@ -1693,7 +1785,44 @@ const addScaledSigned = (target: Map<string, bigint>, source: ReadonlyMap<string
   }
 };
 
-const checkHousingFailureDeltas = (
+const evaluateHousingFailureGroup = (
+  registry: Registry,
+  member: FamilyMember,
+  args: {
+    batchOutputs: Map<string, bigint>;
+    familyAlts: ReadonlySet<string>;
+    reported: Set<string>;
+    scale: bigint;
+    group: SeededHousingPartSummary['failureGroups'][number];
+  },
+  context: ResolveContext,
+): ReversibleFamilyIssue[] => {
+  const removed =
+    args.group.initial === undefined ? undefined : expandedOutputs(registry, [{ item: args.group.initial, count: 1 }]);
+  const added =
+    args.group.failed === undefined ? undefined : expandedOutputs(registry, [{ item: args.group.failed, count: 1 }]);
+  if (removed) {
+    addScaledSigned(args.batchOutputs, removed, -args.scale);
+  }
+  if (added) {
+    addScaledSigned(args.batchOutputs, added, args.scale);
+  }
+  const issues = alternativeSubstitutionIssues(
+    member,
+    { batchOutputs: args.batchOutputs, familyAlts: args.familyAlts, reported: args.reported },
+    context,
+  );
+  if (added) {
+    addScaledSigned(args.batchOutputs, added, -args.scale);
+  }
+  if (removed) {
+    addScaledSigned(args.batchOutputs, removed, args.scale);
+  }
+  return issues;
+};
+
+/** Evaluates only achievable mandatory-failure outcomes (never the unachievable all-initial baseline). */
+const checkHousingFailureOutcomes = (
   registry: Registry,
   member: FamilyMember,
   args: {
@@ -1710,32 +1839,12 @@ const checkHousingFailureDeltas = (
     if (context.limitExceeded || context.issuesTruncated) {
       break;
     }
-    if (group.failed === undefined || group.failed === group.initial) {
-      continue;
-    }
     context.intactStepsRemaining -= 1;
     if (context.intactStepsRemaining < 0) {
       context.limitExceeded = true;
       break;
     }
-    const removed =
-      group.initial === undefined ? undefined : expandedOutputs(registry, [{ item: group.initial, count: 1 }]);
-    const added = expandedOutputs(registry, [{ item: group.failed, count: 1 }]);
-    if (removed) {
-      addScaledSigned(args.batchOutputs, removed, -args.scale);
-    }
-    addScaledSigned(args.batchOutputs, added, args.scale);
-    issues.push(
-      ...alternativeSubstitutionIssues(
-        member,
-        { batchOutputs: args.batchOutputs, familyAlts: args.familyAlts, reported: args.reported },
-        context,
-      ),
-    );
-    addScaledSigned(args.batchOutputs, added, -args.scale);
-    if (removed) {
-      addScaledSigned(args.batchOutputs, removed, args.scale);
-    }
+    issues.push(...evaluateHousingFailureGroup(registry, member, { ...args, group }, context));
   }
   return issues;
 };
@@ -1749,33 +1858,29 @@ const checkWorldMemberIntact = (
   const { recipe, target } = member;
   const issues: ReversibleFamilyIssue[] = [];
   const reportedAlt = new Set<string>();
-  const seeds = new Set<string>();
+  const seeds = target.housing ? new Set<string>(target.achievableSeeds ?? []) : new Set<string>();
   const scale = BigInt(recipe.result.count);
   for (const route of target.routes) {
     if (route.intact && familyAlts.size > 0 && !(context.limitExceeded || context.issuesTruncated)) {
       const batchOutputs = new Map<string, bigint>();
       addBigCounts(batchOutputs, route.perUnit, scale);
-      issues.push(
-        ...alternativeSubstitutionIssues(member, { batchOutputs, familyAlts, reported: reportedAlt }, context),
-      );
       if (target.housing) {
         issues.push(
-          ...checkHousingFailureDeltas(
+          ...checkHousingFailureOutcomes(
             registry,
             member,
             { batchOutputs, familyAlts, reported: reportedAlt, scale, housing: target.housing },
             context,
           ),
         );
+      } else {
+        issues.push(
+          ...alternativeSubstitutionIssues(member, { batchOutputs, familyAlts, reported: reportedAlt }, context),
+        );
       }
     }
-    addPositiveKeys(seeds, route.perUnit);
-  }
-  if (target.housing) {
-    for (const group of target.housing.failureGroups) {
-      if (group.failed !== undefined) {
-        addPositiveKeys(seeds, expandedOutputs(registry, [{ item: group.failed, count: 1 }]));
-      }
+    if (!target.housing) {
+      addPositiveKeys(seeds, route.perUnit);
     }
   }
   return { issues, seeds };
@@ -2044,6 +2149,10 @@ export const reversibleFamilyIssues = (registry: Registry): ReversibleFamilyIssu
     rubbleIds: rubbleBlockIds(registry),
     intactRoutes,
     intactDag: buildIntactSccDag(registry, intactRoutes),
+    itemRoutesCache: new Map(),
+    itemTargetCache: new Map(),
+    worldTargetCache: new Map(),
+    housingSummaryCache: new Map(),
     intactStepsRemaining: MAX_INTACT_TRAVERSAL_STEPS,
     issueCount: 0,
     limitExceeded: false,

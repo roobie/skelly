@@ -32,6 +32,7 @@ import {
 import { wornOccupancyIssue, wornSlotOf } from './wornState.ts';
 
 interface StartIssue {
+  section?: 'starts' | 'items';
   id: string;
   /** A keyed row's issue is addressed by the row, since a patch may have added it from another file. */
   path: string | ElementPath;
@@ -39,6 +40,7 @@ interface StartIssue {
 }
 
 type Fail = (path: string | ElementPath, message: string) => void;
+type FailExternal = (itemId: string, message: string) => void;
 
 /** Reports at a path within one keyed row of the start. */
 const rowFail =
@@ -199,21 +201,39 @@ const assembledKitIssues = (
 const createExternalKitItems = (
   inventory: Inventory,
   externalParents: ReadonlyMap<string, StartKitEntry>,
-  failRow: (entry: StartKitEntry) => (suffix: string, message: string) => void,
+  failExternal: FailExternal,
 ): Map<string, Item> | undefined => {
   const externalItems = new Map<string, Item>();
   for (const [id, entry] of externalParents) {
     try {
       externalItems.set(id, inventory.create(entry.item));
     } catch (error) {
-      failRow(entry)('.item', error instanceof Error ? error.message : String(error));
+      failExternal(entry.item, error instanceof Error ? error.message : String(error));
       return undefined;
     }
   }
   return externalItems;
 };
 
-const kitIssues = (registry: Registry, start: PersonalStartDef, fail: Fail): void => {
+const placeAssembledKit = (
+  inventory: Inventory,
+  entries: readonly StartKitEntry[],
+  items: ReadonlyMap<string, Item[]>,
+  failEntry: (entry: StartKitEntry, message: string) => void,
+): void => {
+  for (const entry of entries) {
+    try {
+      for (const item of items.get(entry.id)!) {
+        placeEntry(inventory, entry, item, items);
+      }
+    } catch (error) {
+      failEntry(entry, `kit entry "${entry.id}": ${String(error)}`);
+      return;
+    }
+  }
+};
+
+const kitIssues = (registry: Registry, start: PersonalStartDef, fail: Fail, failExternal: FailExternal): void => {
   const failRow = (entry: StartKitEntry) => rowFail(fail, 'kit', entry.id);
   const externalParents = new Map<string, StartKitEntry>();
   const debugKit = debugStartKitFor(registry, start);
@@ -258,7 +278,7 @@ const kitIssues = (registry: Registry, start: PersonalStartDef, fail: Fail): voi
     return;
   }
   const inventory = new Inventory(registry);
-  const externalItems = createExternalKitItems(inventory, externalParents, failRow);
+  const externalItems = createExternalKitItems(inventory, externalParents, failExternal);
   if (!externalItems) {
     return;
   }
@@ -278,16 +298,13 @@ const kitIssues = (registry: Registry, start: PersonalStartDef, fail: Fail): voi
   if (!valid) {
     return;
   }
-  for (const entry of [...externalParents.values(), ...ordered]) {
-    try {
-      for (const item of items.get(entry.id)!) {
-        placeEntry(inventory, entry, item, items);
-      }
-    } catch (error) {
-      failRow(entry)('.destination', `kit entry "${entry.id}": ${String(error)}`);
-      return;
+  placeAssembledKit(inventory, [...externalParents.values(), ...ordered], items, (entry, message) => {
+    if (externalParents.has(entry.id)) {
+      failExternal(entry.item, message);
+    } else {
+      failRow(entry)('.destination', message);
     }
-  }
+  });
 };
 
 /** Granted abilities and pools must exist, and a level must be one the ability reaches. */
@@ -431,6 +448,9 @@ export const startRowIssues = (registry: Registry, start: StartDef, rival: boole
   const fail: Fail = (path, message) => {
     issues.push({ id: start.id, path, message });
   };
+  const failExternal: FailExternal = (itemId, message) => {
+    issues.push({ section: 'items', id: itemId, path: '.debugStartKit', message });
+  };
   const scenario = registry.scenarios.get(start.site);
   if (!(scenario || registry.layouts.has(start.site) || GENERATED_SITES.has(start.site))) {
     fail('.site', `no scenario or layout "${start.site}"`);
@@ -459,7 +479,7 @@ export const startRowIssues = (registry: Registry, start: StartDef, rival: boole
     [start, fail],
     [start.reentry, reentryFail],
   ] as const) {
-    kitIssues(registry, personal, personalFail);
+    kitIssues(registry, personal, personalFail, failExternal);
     magicIssues(registry, personal, personalFail);
     unknownIds(registry, personal, 'skills', personalFail);
     unknownIds(registry, personal, 'attributes', personalFail);

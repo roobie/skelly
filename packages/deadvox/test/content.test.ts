@@ -20,8 +20,10 @@ import {
   defaultFittedEntries,
   ItemFactory,
   MAX_DEFAULT_FITTED_NODES,
+  weightOf,
 } from '@skelly/engine/internal/core/items.ts';
 import { corpseLootPoint, lootTypeIssue, militaryLootItems } from '@skelly/engine/internal/core/loot.ts';
+import { slotsReason } from '@skelly/engine/internal/core/magazine.ts';
 import { resolveBodyStrike } from '@skelly/engine/internal/core/meleeStrike.ts';
 import { blockPatterns, blockWeatherability } from '@skelly/engine/internal/core/meshInput.ts';
 import { checkReachability } from '@skelly/engine/internal/core/reachability.ts';
@@ -7828,12 +7830,26 @@ describe('reversible family authoring checks', () => {
   });
 
   it('matches runtime IEEE-754 mass accumulation for packaged vessels with initial liquid and fitted slots', () => {
-    const liquidId = [...baseRegistry.liquids.keys()][0]!;
-    const density = baseRegistry.liquids.get(liquidId)!.densityGramsPerMillilitre;
-    const volumeMicrolitres = Math.round((0.2 * 1000) / density);
-    const liquidGrams = (volumeMicrolitres * density) / 1000;
-    expect(0.1 + liquidGrams).toBeGreaterThan(0.3);
-    expect(0.1 + 0.2).toBeGreaterThan(0.3);
+    const firearmDonor = [...baseRegistry.items.values()].find((item) => {
+      const attachments = item.model ? baseRegistry.models.get(item.model)?.gun?.attachments : undefined;
+      return (attachments?.length ?? 0) >= 1;
+    });
+    expect(firearmDonor).toBeDefined();
+    const baseGunModel = baseRegistry.models.get(firearmDonor!.model!)!;
+    const templateAttachment = baseGunModel.gun!.attachments![0]!;
+    const templateSlot = baseGunModel.gun!.attachmentSlots!.find((slot) => slot.id === templateAttachment.mountedAt)!;
+    const templateAttachItem = [...baseRegistry.items.values()].find(
+      (item) =>
+        item.model !== undefined && baseRegistry.models.get(item.model)?.gun?.attachment?.id === templateAttachment.id,
+    )!;
+    const baseAttachModel = baseRegistry.models.get(templateAttachItem.model!)!;
+    const { parts: _gunParts, ...baseGunAtomModel } = baseGunModel;
+    const { parts: _attachParts, ...baseAttachAtomModel } = baseAttachModel;
+
+    const liquidGrams = (200 * 1) / 1000;
+    const expectedMassGrams = 0.1 + liquidGrams + 0.3;
+    expect(expectedMassGrams).toBeGreaterThan(0.6);
+    expect(0.1 + (liquidGrams + 0.3)).toBe(0.6);
 
     const buildWithLimit = (maxMassGrams: number) =>
       buildRegistry([
@@ -7841,15 +7857,40 @@ describe('reversible family authoring checks', () => {
         {
           source: `fixture-float-mass-${maxMassGrams}.json`,
           data: {
+            liquids: [{ id: 'fixture_float_liquid', name: 'Fixture float liquid', densityGramsPerMillilitre: 1 }],
             forms: [{ id: 'fixture_float_form', name: 'Float unit', countLine: '{count} units' }],
+            models: [
+              {
+                ...baseAttachAtomModel,
+                id: 'fixture_float_attach_model',
+                gun: {
+                  ...baseAttachModel.gun!,
+                  attachment: { ...baseAttachModel.gun!.attachment!, id: 'fixture_float_attach' },
+                },
+              },
+              {
+                ...baseGunAtomModel,
+                id: 'fixture_float_vessel_model',
+                gun: {
+                  ...baseGunModel.gun!,
+                  attachmentSlots: [templateSlot],
+                  attachments: [{ ...templateAttachment, id: 'fixture_float_attach', mountedAt: templateSlot.id }],
+                  compatibilityPairs: undefined,
+                  ...(baseGunModel.gun!.compatibility === undefined
+                    ? {}
+                    : { compatibility: { [templateSlot.id]: ['fixture_float_attach'] } }),
+                },
+              },
+            ],
             items: [
               {
-                id: 'fixture_float_cell',
-                name: 'Fixture float cell',
+                id: 'fixture_float_attach_item',
+                name: 'Fixture float attach',
                 category: 'misc',
-                weight: 0.2,
+                weight: 0.3,
                 size: [1, 1],
-                consumable: { capacity: 10 },
+                model: 'fixture_float_attach_model',
+                workInProgress: false,
               },
               {
                 id: 'fixture_float_holder',
@@ -7871,25 +7912,12 @@ describe('reversible family authoring checks', () => {
                 weight: 0.1,
                 size: [1, 2],
                 form: 'fixture_float_form',
+                model: 'fixture_float_vessel_model',
+                workInProgress: false,
                 vessel: {
-                  capacityMicrolitres: Math.max(volumeMicrolitres, 1000),
-                  accepts: [liquidId],
-                  initialContents: { kind: 'filled' as const, liquid: liquidId, volumeMicrolitres },
-                },
-                packaging: { holder: 'fixture_float_holder', count: 1 },
-              },
-              {
-                id: 'fixture_float_device',
-                name: 'Fixture float device',
-                category: 'light',
-                weight: 0.1,
-                size: [1, 2],
-                form: 'fixture_float_form',
-                consumableSlot: {
-                  accepts: ['fixture_float_cell'],
-                  comesWith: 'fixture_float_cell',
-                  swapSimSeconds: 1,
-                  drainPerGameHour: 1,
+                  capacityMicrolitres: 1000,
+                  accepts: ['fixture_float_liquid'],
+                  initialContents: { kind: 'filled' as const, liquid: 'fixture_float_liquid', volumeMicrolitres: 200 },
                 },
                 packaging: { holder: 'fixture_float_holder', count: 1 },
               },
@@ -7898,34 +7926,26 @@ describe('reversible family authoring checks', () => {
         },
       ]);
 
-    const boundary = buildWithLimit(0.3);
+    const boundary = buildWithLimit(0.6);
     expect(boundary.issues).toContainEqual(
       expect.objectContaining({
         path: 'items[2].packaging.count',
         message: expect.stringContaining('holds fewer than 1'),
       }),
     );
-    expect(boundary.issues).toContainEqual(
-      expect.objectContaining({
-        path: 'items[3].packaging.count',
-        message: expect.stringContaining('holds fewer than 1'),
-      }),
-    );
 
-    const roomy = buildWithLimit(0.31);
-    expect(roomy.issues.filter(({ path }) => path.endsWith('.packaging.count'))).toEqual([]);
+    const roomy = buildWithLimit(expectedMassGrams);
+    expect(roomy.issues.filter(({ source }) => source === `fixture-float-mass-${expectedMassGrams}.json`)).toEqual([]);
     const factory = new ItemFactory();
     const holderContainerRoomy = roomy.registry.items.get('fixture_float_holder')!.container!;
-    const holderContainerAtBoundary = { ...holderContainerRoomy, maxMassGrams: 0.3 };
+    const holderContainerAtBoundary = { ...holderContainerRoomy, maxMassGrams: 0.6 };
     const vesselRoomy = factory.create(roomy.registry, 'fixture_float_vessel');
-    const deviceRoomy = factory.create(roomy.registry, 'fixture_float_device');
+    expect(weightOf(roomy.registry, vesselRoomy)).toBe(expectedMassGrams);
     expect(containerRoom(roomy.registry, holderContainerAtBoundary, [], vesselRoomy)).toBe(0);
-    expect(containerRoom(roomy.registry, holderContainerAtBoundary, [], deviceRoomy)).toBe(0);
     expect(containerRoom(roomy.registry, holderContainerRoomy, [], vesselRoomy)).toBeGreaterThanOrEqual(1);
-    expect(containerRoom(roomy.registry, holderContainerRoomy, [], deviceRoomy)).toBeGreaterThanOrEqual(1);
   });
 
-  it('rejects default-fitted slot-key collisions and aligns defaultFittedEntries with effective runtime slots', () => {
+  it('rejects every engine-reserved firearm attachment slot even without consumableSlot and validates base firearms', () => {
     const firearmDonor = [...baseRegistry.items.values()].find((item) => {
       const attachments = item.model ? baseRegistry.models.get(item.model)?.gun?.attachments : undefined;
       return (attachments?.length ?? 0) >= 1;
@@ -7939,89 +7959,353 @@ describe('reversible family authoring checks', () => {
       attachmentFields.mount !== 'muzzle' && attachmentFields.properties.railSpanNotches === undefined
         ? { ...attachmentFields.properties, railSpanNotches: { minOffset: 0, maxOffset: 0 } }
         : attachmentFields.properties;
-    const collisionFixture = {
-      source: 'fixture-slot-collision.json',
-      data: {
-        models: [
-          {
-            ...baseGunModel,
-            id: 'fixture_slot_attach_a_model',
-            gun: {
-              ...baseGunModel.gun!,
-              attachment: { ...attachmentFields, id: 'fixture_slot_attach_a', properties: attachProperties },
-              attachmentSlots: [],
-              attachments: [],
-              compatibility: undefined,
-              compatibilityPairs: undefined,
+
+    for (const reservedSlot of ['consumable', 'magazine', 'sling', 'light-mount'] as const) {
+      const collisionFixture = {
+        source: `fixture-slot-collision-${reservedSlot}.json`,
+        data: {
+          models: [
+            {
+              ...baseGunModel,
+              id: 'fixture_slot_attach_a_model',
+              gun: {
+                ...baseGunModel.gun!,
+                attachment: { ...attachmentFields, id: 'fixture_slot_attach_a', properties: attachProperties },
+                attachmentSlots: [],
+                attachments: [],
+                compatibility: undefined,
+                compatibilityPairs: undefined,
+              },
             },
-          },
-          {
-            ...baseGunModel,
-            id: 'fixture_slot_collider_model',
-            gun: {
-              ...baseGunModel.gun!,
-              attachmentSlots: [{ ...templateSlot, id: 'consumable' }],
-              attachments: [{ ...templateAttachment, id: 'fixture_slot_attach_a', mountedAt: 'consumable' }],
-              compatibilityPairs: undefined,
-              ...(baseGunModel.gun!.compatibility === undefined
-                ? {}
-                : {
-                    compatibility: {
-                      consumable: ['fixture_slot_attach_a'],
-                    },
-                  }),
+            {
+              ...baseGunModel,
+              id: 'fixture_slot_collider_model',
+              gun: {
+                ...baseGunModel.gun!,
+                attachmentSlots: [{ ...templateSlot, id: reservedSlot }],
+                attachments: [{ ...templateAttachment, id: 'fixture_slot_attach_a', mountedAt: reservedSlot }],
+                compatibilityPairs: undefined,
+                ...(baseGunModel.gun!.compatibility === undefined
+                  ? {}
+                  : {
+                      compatibility: {
+                        [reservedSlot]: ['fixture_slot_attach_a'],
+                      },
+                    }),
+              },
             },
-          },
-        ],
-        items: [
-          {
-            id: 'fixture_slot_cell',
-            name: 'Fixture slot cell',
-            category: 'misc',
-            weight: 10,
-            size: [1, 1],
-            consumable: { capacity: 10 },
-            workInProgress: false,
-          },
-          {
-            id: 'fixture_slot_attach_a_item',
-            name: 'Fixture attach A',
-            category: 'misc',
-            weight: 20,
-            size: [1, 2],
-            model: 'fixture_slot_attach_a_model',
-            workInProgress: false,
-          },
-          {
-            id: 'fixture_slot_collider',
-            name: 'Fixture slot collider',
-            category: 'weapon',
-            weight: firearmDonor!.weight,
-            size: firearmDonor!.size,
-            firearm: firearmDonor!.firearm,
-            model: 'fixture_slot_collider_model',
-            workInProgress: false,
-            consumableSlot: {
-              accepts: ['fixture_slot_cell'],
-              comesWith: 'fixture_slot_cell',
-              swapSimSeconds: 1,
-              drainPerGameHour: 1,
+          ],
+          items: [
+            {
+              id: 'fixture_slot_attach_a_item',
+              name: 'Fixture attach A',
+              category: 'misc',
+              weight: 20,
+              size: [1, 2],
+              model: 'fixture_slot_attach_a_model',
+              workInProgress: false,
             },
-          },
-        ],
+            {
+              id: 'fixture_slot_collider',
+              name: 'Fixture slot collider',
+              category: 'weapon',
+              weight: firearmDonor!.weight,
+              size: firearmDonor!.size,
+              firearm: firearmDonor!.firearm,
+              model: 'fixture_slot_collider_model',
+              workInProgress: false,
+            },
+          ],
+        },
+      };
+      const built = buildRegistry([...base, collisionFixture]);
+      expect(built.issues, reservedSlot).toContainEqual(
+        expect.objectContaining({
+          path: 'models[1].gun.attachmentSlots[0].id',
+          message: expect.stringContaining(`attachment slot "${reservedSlot}" is reserved`),
+        }),
+      );
+      expect(built.issues, reservedSlot).toContainEqual(
+        expect.objectContaining({
+          path: 'items[1].model',
+          message: expect.stringContaining(`collides with reserved "${reservedSlot}" slot`),
+        }),
+      );
+
+      const unvalidated = overlayContent(cloneBaseRegistry(), [collisionFixture]);
+      const created = new ItemFactory().create(unvalidated, 'fixture_slot_collider');
+      const runtimeEntries = Object.entries(created.slots ?? {}).map(([slot, child]) => ({ slot, item: child.type }));
+      expect(defaultFittedEntries(unvalidated, unvalidated.items.get('fixture_slot_collider')!)).toEqual(
+        runtimeEntries,
+      );
+    }
+
+    const validCreated = new ItemFactory().create(baseRegistry, firearmDonor!.id);
+    expect(slotsReason(baseRegistry, firearmDonor!.id, validCreated.slots)).toBeUndefined();
+  });
+
+  it('reports a clean content issue without crashing when an automatic debugStartKit item has cyclic comesWith', () => {
+    const wearSlot = [...baseRegistry.wearSlots.keys()][0]!;
+    const templateStart = [...baseRegistry.starts.values()][0]!;
+    const built = buildRegistry([
+      ...base,
+      {
+        source: 'fixture-cyclic-debug-kit.json',
+        data: {
+          items: [
+            {
+              id: 'fixture_cyclic_debug_kit',
+              name: 'Cyclic debug kit',
+              category: 'clothing',
+              weight: 50,
+              size: [1, 1],
+              wearable: { slot: wearSlot, encumbrance: 0 },
+              debugStartKit: true,
+              consumable: { capacity: 10 },
+              consumableSlot: {
+                accepts: ['fixture_cyclic_debug_cell'],
+                comesWith: 'fixture_cyclic_debug_cell',
+                swapSimSeconds: 1,
+                drainPerGameHour: 1,
+              },
+            },
+            {
+              id: 'fixture_cyclic_debug_cell',
+              name: 'Cyclic debug cell',
+              category: 'misc',
+              weight: 10,
+              size: [1, 1],
+              consumable: { capacity: 10 },
+              consumableSlot: {
+                accepts: ['fixture_cyclic_debug_kit'],
+                comesWith: 'fixture_cyclic_debug_kit',
+                swapSimSeconds: 1,
+                drainPerGameHour: 1,
+              },
+            },
+          ],
+          starts: [
+            {
+              ...templateStart,
+              id: 'fixture_empty_debug_start',
+              defaultForSite: undefined,
+              startTimeGameTimeOfDay: '10:00',
+              kit: [],
+              reentry: { ...templateStart.reentry, kit: [] },
+            },
+          ],
+        },
       },
-    };
-    const built = buildRegistry([...base, collisionFixture]);
+    ]);
     expect(built.issues).toContainEqual(
       expect.objectContaining({
-        path: 'items[2].model',
-        message: expect.stringContaining('collides with reserved "consumable" slot'),
+        source: 'fixture-cyclic-debug-kit.json',
+        path: 'items[0].consumableSlot.comesWith',
+        message: expect.stringContaining('default fitted slots loop'),
       }),
     );
+    expect(built.issues).toContainEqual(
+      expect.objectContaining({
+        source: 'fixture-cyclic-debug-kit.json',
+        path: 'items[0].debugStartKit',
+        message: expect.stringContaining('Default fitted slot loop'),
+      }),
+    );
+  });
 
-    const unvalidated = overlayContent(cloneBaseRegistry(), [collisionFixture]);
-    const created = new ItemFactory().create(unvalidated, 'fixture_slot_collider');
-    const runtimeEntries = Object.entries(created.slots ?? {}).map(([slot, child]) => ({ slot, item: child.type }));
-    expect(defaultFittedEntries(unvalidated, unvalidated.items.get('fixture_slot_collider')!)).toEqual(runtimeEntries);
+  it('evaluates only achievable housing failure outcomes for alternative substitution and replenishable resets', () => {
+    // Part A: single failure-eligible slot (initial: A, failed: empty) can never yield A at runtime.
+    const vanishesOnFailure = check({
+      items: [
+        {
+          id: 'fixture_vanish_cell',
+          name: 'Fixture vanish cell',
+          category: 'misc',
+          weight: 20,
+          size: [1, 1],
+          consumable: { capacity: 10 },
+        },
+        { id: 'fixture_vanish_alt', name: 'Fixture vanish alt', category: 'material', weight: 20, size: [1, 1] },
+      ],
+      partBlueprints: [
+        {
+          id: 'fixture_vanish_bp',
+          failure: { among: ['slot_0'] },
+          slots: [
+            {
+              id: 'slot_0',
+              name: 'Slot 0',
+              accepts: ['fixture_vanish_cell'],
+              initial: { item: 'fixture_vanish_cell', condition: [0.8, 1] },
+              service: { timeGameMinutes: 2 },
+            },
+          ],
+        },
+      ],
+      furniture: [
+        {
+          id: 'fixture_vanish_housing',
+          name: 'Fixture vanish housing',
+          size: [1, 1, 1],
+          color: '#808080',
+          massKg: 5,
+          breach: fixtureBreach(),
+          material: FIXTURE_MATERIAL,
+          takeApart: { parts: 'fixture_vanish_bp' },
+        },
+      ],
+      recipeCategories: [{ id: 'fixture_vanish_cat', label: 'Vanish Housing', order: 1 }],
+      recipes: [
+        {
+          id: 'fixture_build_vanish_housing',
+          category: 'fixture_vanish_cat',
+          tags: [],
+          searchTerms: [],
+          placementReviewOrder: 'spot-first',
+          result: { entity: 'fixture_vanish_housing', count: 1 },
+          timeGameMinutes: 5,
+          skills: {},
+          qualities: {},
+          components: [
+            [
+              { item: 'fixture_vanish_cell', count: 1 },
+              { item: 'fixture_vanish_alt', count: 1 },
+            ],
+          ],
+        },
+      ],
+    });
+    expect(vanishesOnFailure.buildIssues).toEqual([]);
+    expect(vanishesOnFailure.authoring).toEqual([]);
+
+    // Part B: single failure-eligible slot (initial: empty, failed: A) with no takeApart.yield DOES yield A.
+    const spawnsOnFailure = check({
+      items: [
+        { id: 'fixture_spawn_part', name: 'Fixture spawn part', category: 'material', weight: 20, size: [1, 1] },
+        { id: 'fixture_spawn_alt', name: 'Fixture spawn alt', category: 'material', weight: 20, size: [1, 1] },
+      ],
+      partBlueprints: [
+        {
+          id: 'fixture_spawn_bp',
+          failure: { among: ['slot_0'] },
+          slots: [
+            {
+              id: 'slot_0',
+              name: 'Slot 0',
+              accepts: ['fixture_spawn_part'],
+              failed: { item: 'fixture_spawn_part', condition: [0.1, 0.2] },
+              service: { timeGameMinutes: 2 },
+            },
+          ],
+        },
+      ],
+      furniture: [
+        {
+          id: 'fixture_spawn_housing',
+          name: 'Fixture spawn housing',
+          size: [1, 1, 1],
+          color: '#808080',
+          massKg: 5,
+          breach: fixtureBreach(),
+          material: FIXTURE_MATERIAL,
+          takeApart: { parts: 'fixture_spawn_bp' },
+        },
+      ],
+      recipeCategories: [{ id: 'fixture_spawn_cat', label: 'Spawn Housing', order: 1 }],
+      recipes: [
+        {
+          id: 'fixture_build_spawn_housing',
+          category: 'fixture_spawn_cat',
+          tags: [],
+          searchTerms: [],
+          placementReviewOrder: 'spot-first',
+          result: { entity: 'fixture_spawn_housing', count: 1 },
+          timeGameMinutes: 5,
+          skills: {},
+          qualities: {},
+          components: [
+            [
+              { item: 'fixture_spawn_part', count: 1 },
+              { item: 'fixture_spawn_alt', count: 1 },
+            ],
+            [{ item: 'fastener', count: 1 }],
+          ],
+        },
+      ],
+    });
+    expect(spawnsOnFailure.buildIssues).toEqual([]);
+    expect(spawnsOnFailure.authoring.map(({ message }) => message)).toContainEqual(
+      expect.stringContaining('alternative substitution'),
+    );
+  });
+
+  it('does not treat empty-to-item housing slot bookkeeping tokens as material gain when real items balance', () => {
+    const emptyDualFailure = check({
+      items: [
+        {
+          id: 'fixture_dual_fail_part',
+          name: 'Fixture dual fail part',
+          category: 'material',
+          weight: 20,
+          size: [1, 1],
+        },
+      ],
+      partBlueprints: [
+        {
+          id: 'fixture_dual_fail_bp',
+          failure: { among: ['slot_0', 'slot_1'] },
+          slots: [
+            {
+              id: 'slot_0',
+              name: 'Slot 0',
+              accepts: ['fixture_dual_fail_part'],
+              failed: { item: 'fixture_dual_fail_part', condition: [0.1, 0.2] },
+              service: { timeGameMinutes: 2 },
+            },
+            {
+              id: 'slot_1',
+              name: 'Slot 1',
+              accepts: ['fixture_dual_fail_part'],
+              failed: { item: 'fixture_dual_fail_part', condition: [0.1, 0.2] },
+              service: { timeGameMinutes: 2 },
+            },
+          ],
+        },
+      ],
+      furniture: [
+        {
+          id: 'fixture_dual_fail_housing',
+          name: 'Fixture dual fail housing',
+          size: [1, 1, 1],
+          color: '#808080',
+          massKg: 5,
+          breach: fixtureBreach(),
+          material: FIXTURE_MATERIAL,
+          takeApart: { parts: 'fixture_dual_fail_bp' },
+        },
+      ],
+      recipeCategories: [{ id: 'fixture_dual_fail_cat', label: 'Dual Fail Housing', order: 1 }],
+      recipes: [
+        {
+          id: 'fixture_build_dual_fail_housing',
+          category: 'fixture_dual_fail_cat',
+          tags: [],
+          searchTerms: [],
+          placementReviewOrder: 'spot-first',
+          result: { entity: 'fixture_dual_fail_housing', count: 1 },
+          timeGameMinutes: 5,
+          skills: {},
+          qualities: {},
+          components: [[{ item: 'fixture_dual_fail_part', count: 1 }]],
+        },
+      ],
+    });
+    expect(emptyDualFailure.buildIssues).toEqual([]);
+    expect(emptyDualFailure.authoring).toContainEqual(
+      expect.objectContaining({
+        path: 'recipes[0].result',
+        message: expect.stringContaining('lossless wear or charge reset'),
+      }),
+    );
   });
 });
