@@ -6,7 +6,6 @@ import { readFileSync } from 'node:fs';
 import type { CarModel, DriveRange, GearTraction, TractionLimit } from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { HAND_SHIFTED_CAR } from '../src/debug/driveSpike/contactReplay.ts';
 import { LAP_LIFT_METRES } from '../src/debug/driveSpike/lap.ts';
 import { GROUND_BLOCK } from './driveSpikeSupport.ts';
 import {
@@ -18,6 +17,7 @@ import {
   predictionOf,
   readLaunch,
 } from './driveSpikeTraction.ts';
+import { HAND_SHIFTED_CAR } from './fixtures/vehicleContactReplay.ts';
 import { scale } from './snapshotTestSupport.ts';
 
 /** The test's own build, shifted by hand: the tyres bind its first gear, and the engine and the clutch its third. */

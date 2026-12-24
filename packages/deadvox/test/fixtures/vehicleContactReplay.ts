@@ -1,29 +1,37 @@
+import { sinCosOf } from '@skelly/engine/math';
 import { simSeconds } from '@skelly/engine/sim';
-import type { CarModel, DriveInput, WheelFitting } from '@skelly/engine/vehicles';
 import {
+  type BodyPose,
+  type CarModel,
+  type DriveInput,
   type DrivePlan,
   type DriveRange,
+  type MotionStep,
+  NO_OBSTACLES,
   type PlacedFitting,
   REVERSE_GEAR,
   suspensionOf,
   type WheelBrake,
+  type WheelFitting,
 } from '@skelly/engine/vehicles';
 import { MESH_REACH } from '@skelly/engine/world';
-import { fieldTrace, type Trace } from '../../feasibility/trace.ts';
-import type { MotionApi } from '../../vehicleMotion/contactModel.ts';
-import { CONTACT_MODELS, type ContactModelName } from '../../vehicleMotion/contactModels.ts';
-import type { TerrainSource } from '../../vehicleMotion/terrainSurfaces.ts';
-import { LAP_LIFT_METRES } from './lap.ts';
-import { SpikeWorld } from './spikeWorld.ts';
+import { fieldTrace, type Trace } from '../../src/feasibility/trace.ts';
+import type { MotionApi } from '../../src/vehicleMotion/contactModel.ts';
+import type { ContactModelName } from '../../src/vehicleMotion/contactModels.ts';
+import { createRapierPort } from '../../src/vehicleMotion/rapierPort.ts';
+import type { TerrainSource } from '../../src/vehicleMotion/terrainSurfaces.ts';
+import { hullEnvelopes, madeUpBuild, powertrainFor, stepAsOwner } from './vehicleOnPort.ts';
 
 /**
- * The drive spike's contact models replayed from fixed input sequences over block-scale ground, traced every step, so
- * two engines that run the same Rapier build can be compared field by field. The cars and the ground are made here
+ * The contact models replayed on the game's port from fixed input sequences over block-scale ground, traced every step,
+ * so two engines that run the same Rapier build can be compared field by field. The cars and the ground are made here
  * rather than read from content, so the replay loads in a bare page.
  */
 
 const BLOCK_METRES = 0.5;
 const GROUND_BLOCK = 10;
+/** How far above the ground each car starts, so that it comes down onto its wheels. */
+const START_LIFT_METRES = 0.2;
 
 /** Flat ground with a one-block step and then a row of one-block kerbs across the way along +x, and flat the other way. */
 const groundBlock = (x: number): number => {
@@ -355,14 +363,19 @@ export interface ContactReplay {
 }
 
 /** Whether the car stands still with every driven wheel on the ground and pressed onto it, as the contact model left it. */
-const standing = (spike: SpikeWorld, car: CarModel): boolean => {
-  const poses = spike.wheelPoses();
+const standing = ({ wheels, velocity: { x, y, z } }: MotionStep, car: CarModel): boolean => {
   const grounded = car.wheels.every(({ leg }, index) => {
-    const { inContact, loadNewtons } = poses[index]!;
+    const { inContact, loadNewtons } = wheels[index]!;
     // A model that springs no wheel states no load, and its contact is all there is to read.
     return leg === undefined || (inContact && loadNewtons !== 0);
   });
-  return grounded && spike.carPose()!.speed < STANDSTILL_METRES_PER_SECOND;
+  return grounded && Math.sqrt(x * x + y * y + z * z) < STANDSTILL_METRES_PER_SECOND;
+};
+
+/** A body upright at `position`, turned by `yaw`; exactly rounded, so every engine starts from the same bits. */
+const startPose = ([x, y, z]: readonly [number, number, number], yaw: number): BodyPose => {
+  const { sin, cos } = sinCosOf(yaw / 2);
+  return { position: { x, y: y + START_LIFT_METRES, z }, rotation: { x: 0, y: sin, z: 0, w: cos } };
 };
 
 const replayOf = (
@@ -370,9 +383,17 @@ const replayOf = (
   { yaw, car, drive, steps, launch }: Scenario,
   contact: ContactModelName,
 ): ContactReplay => {
-  const spike = new SpikeWorld({ api, source: ground, gravity, handShifted: true });
-  const start = { position: [1, (GROUND_BLOCK + 1) * BLOCK_METRES, 0], yaw } as const;
-  spike.addCar(car, start, LAP_LIFT_METRES, CONTACT_MODELS[contact]);
+  const port = createRapierPort({
+    api,
+    source: ground,
+    gravity,
+    contactModel: contact,
+    envelopes: hullEnvelopes,
+  });
+  const start = [1, (GROUND_BLOCK + 1) * BLOCK_METRES, 0] as const;
+  port.activate(madeUpBuild(car, { position: [...start], yaw }), startPose(start, yaw), NO_OBSTACLES);
+  const powertrain = powertrainFor(car, { running: true });
+  let last: MotionStep | undefined;
   const trace: Trace[] = [];
   const gears = new Set<number>();
   const rangesWhenAsked: (DriveRange | undefined)[] = [];
@@ -381,15 +402,17 @@ const replayOf = (
   let launched: Launch | undefined;
   for (let tick = 0; tick < steps; tick++) {
     if (launch && tick === launch.fromTick) {
-      launched = { ...launch, standing: standing(spike, car) };
+      launched = { ...launch, standing: standing(last!, car) };
     }
-    spike.driveInput = drive(tick);
-    if (spike.driveInput.changeRange) {
-      rangesWhenAsked.push(spike.driveReading()?.range);
+    const input = drive(tick);
+    if (input.changeRange) {
+      rangesWhenAsked.push(last?.reading?.range);
     }
-    spike.step();
-    const { position, rotation } = spike.carPose()!;
-    const reading = spike.driveReading();
+    last = stepAsOwner(port, powertrain, input);
+    const {
+      pose: { position, rotation },
+      reading,
+    } = last;
     if (reading) {
       gears.add(reading.gear);
       // No replay switches its engine off, so a stopped one has stalled.
@@ -397,7 +420,7 @@ const replayOf = (
         stalledAt = tick;
       }
     }
-    const [dx, dz] = [position.x - start.position[0], position.z - start.position[2]];
+    const [dx, dz] = [position.x - start[0], position.z - start[2]];
     farthestSquared = Math.max(farthestSquared, dx * dx + dz * dz);
     trace.push(
       fieldTrace(tick, [
@@ -415,8 +438,8 @@ const replayOf = (
       ]),
     );
   }
-  rangesWhenAsked.push(spike.driveReading()?.range);
-  spike.dispose();
+  rangesWhenAsked.push(last?.reading?.range);
+  port.release();
   return {
     trace,
     movedMetres: Math.sqrt(farthestSquared),

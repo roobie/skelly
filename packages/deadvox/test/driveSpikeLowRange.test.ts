@@ -3,12 +3,12 @@ import type { CarModel } from '@skelly/engine/vehicles';
 import { type DriveInput, type DriveRange, IDLE_INPUT } from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { HAND_SHIFTED_CAR } from '../src/debug/driveSpike/contactReplay.ts';
 import { LAP_LIFT_METRES } from '../src/debug/driveSpike/lap.ts';
 import { SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 import { CONTACT_MODELS } from '../src/vehicleMotion/contactModels.ts';
 import { api, FLAT, GRAVITY, GROUND_BLOCK, sourceOf } from './driveSpikeSupport.ts';
+import { HAND_SHIFTED_CAR } from './fixtures/vehicleContactReplay.ts';
 import { scale } from './snapshotTestSupport.ts';
 
 /** On the brake while the car comes down: wheels in the air would spin up freely and read as a car at speed. */
