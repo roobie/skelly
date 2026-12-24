@@ -12953,7 +12953,7 @@ describe('reversible family authoring checks', () => {
     const originalAdd = Set.prototype.add;
     let compKeySetAdds = 0;
     Set.prototype.add = function (value) {
-      if (typeof value === 'string' && value.startsWith('m:fixture_r20_f4_omodel_')) {
+      if (isFixtureModelCompRef(value, 'fixture_r20_f4_omodel_')) {
         compKeySetAdds += 1;
       }
       return originalAdd.call(this, value);
@@ -13581,7 +13581,7 @@ describe('reversible family authoring checks', () => {
       const originalGet = Map.prototype.get;
       let primaryKeyGets = 0;
       Map.prototype.get = function (key) {
-        if (typeof key === 'string' && key.startsWith('m:fixture_r21_f3_omodel_')) {
+        if (isFixtureModelCompRef(key, 'fixture_r21_f3_omodel_')) {
           primaryKeyGets += 1;
         }
         return originalGet.call(this, key);
@@ -14433,7 +14433,8 @@ describe('reversible family authoring checks', () => {
       expect(run.built.issues.length).toBeGreaterThanOrEqual(1);
       expect(run.built.issues[0]?.message).toContain('material-cycle analysis exceeded its work limit');
       expect(run.deltaCacheSets).toBeGreaterThanOrEqual(1);
-      // Both 2-chunk and 3-chunk (window shards) paths avoid copying the shared blueprint's component map per entity.
+      // Proves the component-ref spy observes per-model interning once per model while zero string-keyed copies occur.
+      expect(run.modelCompInternSets).toBe(run.size);
       expect(run.bpCompMapSets).toBe(0);
     }
   });
@@ -14517,12 +14518,421 @@ describe('reversible family authoring checks', () => {
       expect(run.uint32AllocCount).toBe(0);
       expect(run.uint32AllocWords).toBe(0);
     }
-    // Genuinely reused dense primaries (alternating activations across two 64-model blueprints) still promote once each.
+    // Genuinely reused dense primaries (alternating activations across two dense blueprints) still promote once each.
     expect(runReusedDense.built.issues.length).toBeGreaterThanOrEqual(1);
     expect(runReusedDense.built.issues[0]?.message).toContain('material-cycle analysis exceeded its work limit');
     expect(runReusedDense.uint32AllocCount).toBe(2);
   });
+
+  it('interns component identities before building canonical blueprint signatures with long model ids', () => {
+    const run256 = measureLongModelIdBlueprintSignatures({
+      baseSupportSource: baseSupport,
+      guns: buildSharedGunFixtureData('fixture_r25_f1_256', 1, 129),
+      blueprintCount: 256,
+      longModelIdLen: 2048,
+    });
+    const run512 = measureLongModelIdBlueprintSignatures({
+      baseSupportSource: baseSupport,
+      guns: buildSharedGunFixtureData('fixture_r25_f1_512', 1, 129),
+      blueprintCount: 512,
+      longModelIdLen: 4096,
+    });
+
+    for (const run of [run256, run512]) {
+      expect(run.built.issues.length).toBeGreaterThanOrEqual(1);
+      expect(run.built.issues[0]?.message).toContain('material-cycle analysis exceeded its work limit');
+      // Confirms all distinct blueprint signatures were interned into compact integer-list keys.
+      expect(run.internedSigCount).toBeGreaterThanOrEqual(run.blueprintCount);
+      expect(run.internedSigChars).toBeLessThan(run.blueprintCount * 20);
+      // Zero composite map keys ever embed the long model id.
+      expect(run.longModelCompSigKeys).toBe(0);
+    }
+    // Without per-component interning, copying a 4096-char model id across 512 signatures wrote 4M+ chars (4x).
+    expect(run512.longModelKeyChars).toBeLessThan(150_000);
+    expect(run512.longModelKeyChars).toBeLessThan(run256.longModelKeyChars * 2.5);
+  });
+
+  it('avoids copying or rebuilding high-overlap blueprint differences under cyclic access', () => {
+    const guns = buildSharedGunFixtureData('fixture_r25_f2_heavy', 1, 1000);
+    const run10Cycles = measureCyclicHighOverlapBlueprints({
+      baseSupportSource: baseSupport,
+      heavyGuns: guns,
+      blueprintCount: 70,
+      poolSize: 1000,
+      cycles: 10,
+    });
+    const run20Cycles = measureCyclicHighOverlapBlueprints({
+      baseSupportSource: baseSupport,
+      heavyGuns: guns,
+      blueprintCount: 70,
+      poolSize: 1000,
+      cycles: 20,
+    });
+
+    for (const run of [run10Cycles, run20Cycles]) {
+      expect(run.built.issues.length).toBeGreaterThanOrEqual(1);
+      expect(run.built.issues[0]?.message).toContain('material-cycle analysis exceeded its work limit');
+      expect(run.distinctDeltaCacheKeys).toBe(70);
+      // Each pool model is interned once; zero-copy delta layers never allocate per-entity string-keyed component maps.
+      expect(run.modelCompInternSets).toBe(1000);
+      expect(run.bpCompMapSets).toBe(0);
+      expect(run.heavyOverlapSetHas).toBeGreaterThanOrEqual(70);
+    }
+    // Cyclic access past the old 65-entry ref-weighted LRU stays cached without per-cycle overlap rescans.
+    expect(run20Cycles.heavyOverlapSetHas).toBeLessThanOrEqual(run10Cycles.heavyOverlapSetHas + 70);
+    expect(run20Cycles.heavyOverlapSetHas).toBeLessThan(500);
+  });
 });
+
+const COMPACT_PAIR_SIG_PATTERN = /^\d+,\d+$/;
+const COMPACT_MULTI_SIG_PATTERN = /^\d+(?:,\d+)+$/;
+
+function isFixtureModelCompRef(value: unknown, modelIdPrefix: string): boolean {
+  if (typeof value !== 'object' || value === null || !('kind' in value) || value.kind !== 'model') {
+    return false;
+  }
+  const { model } = value as { readonly model?: unknown };
+  return (
+    typeof model === 'object' &&
+    model !== null &&
+    'id' in model &&
+    typeof (model as { readonly id?: unknown }).id === 'string' &&
+    (model as { readonly id: string }).id.startsWith(modelIdPrefix)
+  );
+}
+
+function measureLongModelIdBlueprintSignatures(spec: {
+  readonly baseSupportSource: Parameters<typeof buildRegistry>[0][number];
+  readonly guns: {
+    readonly sounds: readonly unknown[];
+    readonly models: readonly unknown[];
+    readonly attachItems: readonly unknown[];
+    readonly gunItems: readonly unknown[];
+    readonly baseAttachAtomModel: { readonly collision?: unknown };
+    readonly baseGunAtomModel: object;
+    readonly baseGunModel: {
+      readonly gun?: { readonly attachments?: readonly { readonly node: unknown }[] | undefined } | undefined;
+    };
+    readonly firearmDonor: { readonly size: readonly [number, number]; readonly firearm?: unknown };
+  };
+  readonly blueprintCount: number;
+  readonly longModelIdLen: number;
+}) {
+  const { baseSupportSource, guns, blueprintCount, longModelIdLen } = spec;
+  const prefix = `fixture_r25_f1_n${blueprintCount}`;
+  const longModelMarker = `${prefix}_long_m_`;
+  const longModelId = `${longModelMarker}${'x'.repeat(longModelIdLen)}`;
+  const uniqueGuns = buildOneAttGunArrays(prefix, blueprintCount, guns, { shortTag: 'U' });
+  const templateNode = guns.baseGunModel.gun!.attachments![0]!.node;
+  const commonSlot = {
+    id: `${prefix}_cslot`,
+    mount: 'muzzle' as const,
+    position: [0, 0, 0.3] as [number, number, number],
+    direction: [0, 0, 1] as [number, number, number],
+    up: [0, 1, 0] as [number, number, number],
+  };
+  const commonMeta = {
+    id: `${prefix}_catt`,
+    kind: 'muzzle-device' as const,
+    mount: 'muzzle' as const,
+    mountFrame: { normal: [0, 0, 1] as [number, number, number], up: [0, 1, 0] as [number, number, number] },
+    properties: {},
+  };
+  const support = {
+    source: `${prefix}-support.json`,
+    data: {
+      sounds: guns.sounds,
+      models: [
+        ...guns.models,
+        ...uniqueGuns.models,
+        {
+          ...guns.baseAttachAtomModel,
+          id: `${prefix}_catt_model`,
+          gun: { attachment: commonMeta },
+        },
+        {
+          ...guns.baseGunAtomModel,
+          id: longModelId,
+          collision: guns.baseAttachAtomModel.collision,
+          gun: {
+            ...guns.baseGunModel.gun!,
+            attachmentSlots: [commonSlot],
+            attachments: [{ ...commonMeta, node: templateNode, mountedAt: commonSlot.id }],
+            compatibility: undefined,
+            compatibilityPairs: undefined,
+          },
+        },
+      ],
+      items: [
+        {
+          id: `${prefix}_raw`,
+          name: 'R25 F1 Raw',
+          category: 'material' as const,
+          weight: 1,
+          size: [1, 1] as [number, number],
+          workInProgress: false,
+        },
+        ...guns.attachItems,
+        ...guns.gunItems,
+        ...uniqueGuns.items,
+        {
+          id: `${prefix}_catt_item`,
+          name: 'CA0',
+          category: 'misc' as const,
+          weight: 10,
+          size: [1, 1] as [number, number],
+          workInProgress: false,
+          model: `${prefix}_catt_model`,
+        },
+        {
+          id: `${prefix}_cgun`,
+          name: 'CG0',
+          category: 'weapon' as const,
+          weight: 1000,
+          size: guns.firearmDonor.size,
+          firearm: guns.firearmDonor.firearm,
+          workInProgress: false,
+          model: longModelId,
+        },
+      ],
+      partBlueprints: Array.from({ length: blueprintCount }, (_b, i) => ({
+        id: `${prefix}_bp_${i}`,
+        slots: [
+          {
+            id: 'slot_common',
+            name: 'Common',
+            accepts: [`${prefix}_cgun`],
+            initial: { item: `${prefix}_cgun`, condition: [0.8, 1] as [number, number] },
+            service: { timeGameMinutes: 1 },
+          },
+          {
+            id: 'slot_unique',
+            name: 'Unique',
+            accepts: [`${prefix}_gun_${i}`],
+            initial: { item: `${prefix}_gun_${i}`, condition: [0.8, 1] as [number, number] },
+            service: { timeGameMinutes: 1 },
+          },
+        ],
+      })),
+      furniture: Array.from({ length: blueprintCount }, (_f, i) => ({
+        id: `${prefix}_furn_${i}`,
+        name: `R25 F1 Furn ${i}`,
+        size: [1, 1, 1] as [number, number, number],
+        color: '#808080',
+        massKg: 5,
+        breach: fixtureBreach(),
+        material: FIXTURE_MATERIAL,
+        takeApart: { parts: `${prefix}_bp_${i}` },
+        ruin: { debris: [{ item: `${prefix}_cgun`, count: 1 }] },
+      })),
+    },
+  };
+  const placers = {
+    source: `${prefix}-placers.json`,
+    data: {
+      recipes: Array.from({ length: blueprintCount }, (_r, i) => ({
+        id: `${prefix}_place_${i}`,
+        category: 'materials',
+        tags: [],
+        searchTerms: [],
+        result: { entity: `${prefix}_furn_${i}`, count: 1 as const },
+        placementReviewOrder: 'spot-first' as const,
+        timeGameMinutes: 1,
+        skills: { crafting: 0 },
+        qualities: {},
+        components: [[{ item: `${prefix}_raw`, count: 1 }]],
+      })),
+    },
+  };
+  const heavyGunId = (guns.gunItems[0] as { readonly id: string }).id;
+  const pushOver = {
+    source: `${prefix}-push.json`,
+    data: {
+      recipes: Array.from({ length: 2200 }, (_r, i) => ({
+        id: `${prefix}_push_${i}`,
+        category: 'materials',
+        tags: [],
+        searchTerms: [],
+        result: { item: heavyGunId, count: 1 },
+        timeGameMinutes: 1,
+        skills: { crafting: 0 },
+        qualities: {},
+        components: [[{ item: `${prefix}_raw`, count: 1 }]],
+      })),
+    },
+  };
+
+  const originalSet = Map.prototype.set;
+  let longModelKeyChars = 0;
+  let longModelCompSigKeys = 0;
+  let internedSigCount = 0;
+  let internedSigChars = 0;
+  Map.prototype.set = function (key, value) {
+    if (typeof key === 'string') {
+      if (key.includes(longModelMarker)) {
+        longModelKeyChars += key.length;
+        if (key.includes(',') || key.includes('\0')) {
+          longModelCompSigKeys += 1;
+        }
+      }
+      if (typeof value === 'number' && COMPACT_PAIR_SIG_PATTERN.test(key)) {
+        internedSigCount += 1;
+        internedSigChars += key.length;
+      }
+    }
+    return originalSet.call(this, key, value);
+  };
+  try {
+    return {
+      built: buildRegistry([baseSupportSource, support, placers, pushOver]),
+      blueprintCount,
+      longModelKeyChars,
+      longModelCompSigKeys,
+      internedSigCount,
+      internedSigChars,
+    };
+  } finally {
+    Map.prototype.set = originalSet;
+  }
+}
+
+function measureCyclicHighOverlapBlueprints(spec: {
+  readonly baseSupportSource: Parameters<typeof buildRegistry>[0][number];
+  readonly heavyGuns: {
+    readonly sounds: readonly unknown[];
+    readonly models: readonly unknown[];
+    readonly attachItems: readonly unknown[];
+    readonly gunItems: readonly unknown[];
+    readonly baseAttachAtomModel: { readonly collision?: unknown };
+    readonly baseGunAtomModel: object;
+    readonly baseGunModel: {
+      readonly gun?: { readonly attachments?: readonly { readonly node: unknown }[] | undefined } | undefined;
+    };
+    readonly firearmDonor: { readonly size: readonly [number, number]; readonly firearm?: unknown };
+  };
+  readonly blueprintCount: number;
+  readonly poolSize: number;
+  readonly cycles: number;
+}) {
+  const { baseSupportSource, heavyGuns, blueprintCount, poolSize, cycles } = spec;
+  const prefix = `fixture_r25_f2_c${cycles}`;
+  const poolGuns = buildOneAttGunArrays(prefix, poolSize, heavyGuns, { shortTag: 'P' });
+  const heavyGunId = (heavyGuns.gunItems[0] as { readonly id: string }).id;
+  // Each blueprint pairs the 1,000-att heavy gun (weight > half the blueprint) with poolSize - 1 pool guns,
+  // omitting one distinct gun per blueprint so all blueprintCount blueprints are distinct.
+  const partBlueprints = Array.from({ length: blueprintCount }, (_b, b) => {
+    const slots = [
+      {
+        id: 'slot_heavy',
+        name: 'Heavy',
+        accepts: [heavyGunId],
+        initial: { item: heavyGunId, condition: [0.8, 1] as [number, number] },
+        service: { timeGameMinutes: 1 },
+      },
+    ];
+    for (let p = 0; p < poolSize; p += 1) {
+      if (p === b) {
+        continue;
+      }
+      slots.push({
+        id: `slot_${p}`,
+        name: `Slot ${p}`,
+        accepts: [`${prefix}_gun_${p}`],
+        initial: { item: `${prefix}_gun_${p}`, condition: [0.8, 1] as [number, number] },
+        service: { timeGameMinutes: 1 },
+      });
+    }
+    return { id: `${prefix}_bp_${b}`, slots };
+  });
+  const entityCount = blueprintCount * cycles;
+  const support = {
+    source: `${prefix}-support.json`,
+    data: {
+      sounds: heavyGuns.sounds,
+      models: [...heavyGuns.models, ...poolGuns.models],
+      items: [
+        {
+          id: `${prefix}_raw`,
+          name: 'R25 F2 Raw',
+          category: 'material' as const,
+          weight: 1,
+          size: [1, 1] as [number, number],
+          workInProgress: false,
+        },
+        ...heavyGuns.attachItems,
+        ...heavyGuns.gunItems,
+        ...poolGuns.items,
+      ],
+      partBlueprints,
+      furniture: Array.from({ length: entityCount }, (_f, idx) => ({
+        id: `${prefix}_furn_${idx}`,
+        name: `R25 F2 Furn ${idx}`,
+        size: [1, 1, 1] as [number, number, number],
+        color: '#808080',
+        massKg: 5,
+        breach: fixtureBreach(),
+        material: FIXTURE_MATERIAL,
+        takeApart: { parts: `${prefix}_bp_${idx % blueprintCount}` },
+        ruin: { debris: [{ item: heavyGunId, count: 1 }] },
+      })),
+    },
+  };
+  const placers = {
+    source: `${prefix}-placers.json`,
+    data: {
+      recipes: Array.from({ length: entityCount }, (_r, idx) => ({
+        id: `${prefix}_place_${idx}`,
+        category: 'materials',
+        tags: [],
+        searchTerms: [],
+        result: { entity: `${prefix}_furn_${idx}`, count: 1 as const },
+        placementReviewOrder: 'spot-first' as const,
+        timeGameMinutes: 1,
+        skills: { crafting: 0 },
+        qualities: {},
+        components: [[{ item: `${prefix}_raw`, count: 1 }]],
+      })),
+    },
+  };
+
+  const originalMapSet = Map.prototype.set;
+  const originalSetHas = Set.prototype.has;
+  const distinctDeltaCacheKeys = new Set<string>();
+  let modelCompInternSets = 0;
+  let bpCompMapSets = 0;
+  let heavyOverlapSetHas = 0;
+  Map.prototype.set = function (key, value) {
+    if (typeof key === 'string' && typeof value === 'object' && value !== null && 'extraCompSigKey' in value) {
+      distinctDeltaCacheKeys.add(key);
+    }
+    if (isFixtureModelCompRef(value, `${prefix}_model_`)) {
+      if (typeof key === 'string') {
+        bpCompMapSets += 1;
+      } else {
+        modelCompInternSets += 1;
+      }
+    }
+    return originalMapSet.call(this, key, value);
+  };
+  Set.prototype.has = function (value) {
+    if (isFixtureModelCompRef(value, 'fixture_r25_f2_heavy_model_')) {
+      heavyOverlapSetHas += 1;
+    }
+    return originalSetHas.call(this, value);
+  };
+  try {
+    return {
+      built: buildRegistry([baseSupportSource, support, placers]),
+      distinctDeltaCacheKeys: distinctDeltaCacheKeys.size,
+      modelCompInternSets,
+      bpCompMapSets,
+      heavyOverlapSetHas,
+    };
+  } finally {
+    Map.prototype.set = originalMapSet;
+    Set.prototype.has = originalSetHas;
+  }
+}
 
 function buildWindowSpec(shardItemId: string, soundId: string) {
   return {
@@ -14725,14 +15135,13 @@ function measureSharedBlueprintDeltaCacheKeys(spec: {
   const distinctDeltaCacheKeys = new Set<string>();
   let deltaCacheKeyChars = 0;
   let longSigMapKeyChars = 0;
-  const modelTag = `m:${prefix}_model_`;
   Map.prototype.set = function (key, value) {
     if (typeof key === 'string') {
       if (typeof value === 'object' && value !== null && 'extraCompSigKey' in value) {
         distinctDeltaCacheKeys.add(key);
         deltaCacheKeyChars += key.length;
       }
-      if (key.length > 500 && key.includes(modelTag)) {
+      if (key.length > 500 && COMPACT_MULTI_SIG_PATTERN.test(key)) {
         longSigMapKeyChars += key.length;
       }
     }
@@ -15145,14 +15554,19 @@ function measureHeavyDebrisSharedBlueprint(spec: {
   };
 
   const originalSet = Map.prototype.set;
+  let modelCompInternSets = 0;
   let bpCompMapSets = 0;
   let deltaCacheSets = 0;
   Map.prototype.set = function (key, value) {
-    if (typeof key === 'string' && typeof value === 'object' && value !== null) {
-      if (key.startsWith('m:fixture_r23_f2_bp_model_') && 'kind' in value) {
-        bpCompMapSets += 1;
+    if (typeof value === 'object' && value !== null) {
+      if (isFixtureModelCompRef(value, 'fixture_r23_f2_bp_model_')) {
+        if (typeof key === 'string') {
+          bpCompMapSets += 1;
+        } else {
+          modelCompInternSets += 1;
+        }
       }
-      if ('extraCompSigKey' in value) {
+      if (typeof key === 'string' && 'extraCompSigKey' in value) {
         deltaCacheSets += 1;
       }
     }
@@ -15161,6 +15575,8 @@ function measureHeavyDebrisSharedBlueprint(spec: {
   try {
     return {
       built: buildRegistry([baseSupportSource, support, placers, pushOver]),
+      size,
+      modelCompInternSets,
       bpCompMapSets,
       deltaCacheSets,
     };
