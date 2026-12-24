@@ -1437,19 +1437,12 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       operateVehiclePart: session.operateVehiclePart,
       enterSeat: (vehicleId, fittingId) => session.seat.enter(vehicleId, fittingId),
       moveSeat: (vehicleId, from, to) => session.seat.move(vehicleId, from, to),
-      leaveSeat: () => {
-        const outcome = session.seat.leave();
-        if (outcome === 'left') {
+      seatDoorway: (at, act) => {
+        const outcome = act === 'leave' ? session.seat.leave(at) : session.seat.door(at);
+        if (outcome === 'left' || outcome === 'operating') {
           return;
         }
         return typeof outcome === 'string' ? seatRefusalText(registry, outcome) : outcome.refusal;
-      },
-      seatDoor: () => {
-        const outcome = session.seat.door();
-        if (outcome === 'operating') {
-          return;
-        }
-        return outcome === 'noDoor' ? lines.vehicleParts.noDoor : outcome.refusal;
       },
       fitAttachment: (firearmUid, slotId, attachmentUid) =>
         session.firearmAttachments.fit(firearmUid, slotId, attachmentUid),

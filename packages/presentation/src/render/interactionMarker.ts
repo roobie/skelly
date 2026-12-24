@@ -30,6 +30,8 @@ export const markInteractionTarget = (
      * A fitted part's pick boxes in world metres, or the kit's in its `slot`: the same boxes the pick used.
      */
     readonly vehiclePart?: (vehicleId: number, fittingId: string, slot?: string) => readonly ModelBox[] | undefined;
+    /** A doorway of the player's own seat in world metres: its clear volume and the parts that shut it. */
+    readonly doorway?: (target: Extract<InteractionTarget, { kind: 'doorway' }>) => readonly ModelBox[] | undefined;
     /** The bounds of a filler cap in world metres. */
     readonly vehicleFiller?: (vehicleId: number, fittingId: string, port: string) => ModelBox | undefined;
     /** The sockets and plugs of a piece, as the pick saw them. */
@@ -86,6 +88,11 @@ export const markInteractionTarget = (
     return;
   }
   if (target?.kind === 'vehicle' && markVehicleTarget(target, services)) {
+    return;
+  }
+  const opening = target?.kind === 'doorway' ? services.doorway?.(target) : undefined;
+  if (target?.kind === 'doorway' && opening) {
+    markBoxes(furniture, `doorway:${target.vehicleId}:${target.owner}:${target.opening}`, opening, 1);
     return;
   }
   furniture.mark(undefined);

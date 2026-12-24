@@ -23,7 +23,7 @@ const driverOf = (blueprint: string) => {
 
 const candidates = [...shipped.vehicleBlueprints.values()].flatMap((blueprint) => {
   const driver = driverOf(blueprint.id);
-  const step = driver?.wayIn?.[0];
+  const step = driver?.wayIn?.[0]?.[0];
   if (!(driver && step)) {
     return [];
   }
@@ -69,10 +69,12 @@ export const SEAT_DOOR_PARTS = [...withDependents([template.closure])];
 
 /** A shipped build whose cab has two doors a side, so a side against a wall leaves the driver more than one. */
 const fourDoored = [...shipped.vehicleBlueprints.values()].find((blueprint) => {
-  const cab = driverOf(blueprint.id)?.wayIn?.[0]?.owner;
+  const cab = driverOf(blueprint.id)?.wayIn?.[0]?.[0]?.owner;
   const owner = blueprint.fittings.find(({ id }) => id === cab);
   const doors = blueprint.fittings.flatMap(({ wayIn }) =>
-    wayIn?.[0] && wayIn[0].owner === cab ? (owner?.openings?.[wayIn[0].opening]?.slice(0, 1) ?? []) : [],
+    (wayIn ?? []).flatMap(([step]) =>
+      step && step.owner === cab ? (owner?.openings?.[step.opening]?.slice(0, 1) ?? []) : [],
+    ),
   );
   return new Set(doors).size >= 4;
 });
@@ -83,8 +85,6 @@ if (!fourDoored) {
 export const SEAT_BUILDS = {
   /** The shipped build with a cab of two doors a side. */
   twoASide: fourDoored.id,
-  /** The same build with its fittings listed last first. */
-  listedBackwards: 'fixture_seat_listed_backwards',
   /** The shipped build the others are authored from. */
   doored: template.blueprint.id,
   /** Every door gone, each doorway authored open by design. */
@@ -93,6 +93,11 @@ export const SEAT_BUILDS = {
   sealedCab: 'fixture_seat_sealed_cab',
   /** The driver's seat reached through its own door and then through a second doorway. */
   twoDoors: 'fixture_seat_two_doors',
+  /**
+   * The driver's doorway shut by two leaves, which no shipped way has: its own door and the one beyond it, whose own
+   * doorway is left open. The second leaf takes off and fits back.
+   */
+  pairedLeaves: 'fixture_seat_paired_leaves',
   /** The fittings in `REFITTED` take off and fit back, which no shipped seat, door or body does. */
   refittable: 'fixture_seat_refittable',
 } as const;
@@ -156,6 +161,13 @@ const obstacleModels = Object.entries(OBSTACLE_SHAPES).map(([shape, piece]) => {
 /** The blueprints of the obstacles, by shape. */
 export const SEAT_OBSTACLES = { sloped: obstacleId('sloped'), long: obstacleId('long') } as const;
 
+/** A mount promises one thing of the parts it takes, so each part that comes off has a mount of its own. */
+const mountOf = (part: string): string => `fixture_seat_mount_${part}`;
+const serviceOf = (part: string) => ({
+  mount: mountOf(part),
+  timeGameMinutes: simToGameSeconds(BASE_CLOCK, simSeconds(1)),
+  qualities: {},
+});
 const source: ContentSource = {
   source: 'seat-builds-fixture.json',
   data: {
@@ -166,7 +178,6 @@ const source: ContentSource = {
         const { openings: _openings, wayIn: _wayIn, ...shell } = root;
         return { ...template.blueprint, id, fittings: [{ ...shell, part: id }] };
       }),
-      { ...fourDoored, id: SEAT_BUILDS.listedBackwards, fittings: fourDoored.fittings.toReversed() },
       {
         ...template.blueprint,
         id: SEAT_BUILDS.openCab,
@@ -188,26 +199,51 @@ const source: ContentSource = {
         ...template.blueprint,
         id: SEAT_BUILDS.twoDoors,
         fittings: fittings.map((fitting) =>
-          fitting.id === template.driver ? { ...fitting, wayIn: [template.step, template.inner] } : fitting,
+          fitting.id === template.driver ? { ...fitting, wayIn: [[template.step, template.inner]] } : fitting,
         ),
+      },
+      {
+        ...template.blueprint,
+        id: SEAT_BUILDS.pairedLeaves,
+        // What rests on the second leaf is left out, so it comes off alone.
+        fittings: fittings
+          .filter(({ id }) => id === INNER_DOOR || !withDependents([INNER_DOOR]).has(id))
+          .map((fitting) => {
+            if (fitting.id === INNER_DOOR) {
+              return { ...fitting, supportedBy: [], service: serviceOf(fitting.part) };
+            }
+            return fitting.id === template.step.owner
+              ? {
+                  ...fitting,
+                  openings: {
+                    ...fitting.openings,
+                    [template.inner.opening]: null,
+                    [template.step.opening]: [template.closure, INNER_DOOR],
+                  },
+                }
+              : fitting;
+          }),
       },
     ],
   },
 };
 
 const built = baseRegistryWith([source]);
-const MOUNT = 'fixture_seat_mount';
-const service = { mount: MOUNT, timeGameMinutes: simToGameSeconds(BASE_CLOCK, simSeconds(1)), qualities: {} };
 /** The driver's seat, its door and the fitting that holds the opening: what the refittable build takes off. */
 export const REFITTED = [template.driver, template.closure, template.step.owner];
-const parts = new Set(fittings.filter(({ id }) => REFITTED.includes(id)).map(({ part }) => part));
+const parts = new Set(fittings.filter(({ id }) => [...REFITTED, INNER_DOOR].includes(id)).map(({ part }) => part));
+/** A part that goes where the second of the paired leaves does and cannot open: that leaf, fixed in its frame. */
+export const BLANK_PANEL = 'fixture_seat_blank_panel';
+const leaf = built.items.get(fittings.find(({ id }) => id === INNER_DOOR)!.part)!;
+const { opening: _opening, ...blank } = leaf.vehicle!;
+const { motion: _motion, ...fixedModel } = built.models.get(leaf.model!)!;
 // What would rest on a refitted part is left out or stands free, so each comes off alone.
 const carried = withDependents([template.driver, template.closure]);
 const refittable = fittings
   .filter(({ id }) => REFITTED.includes(id) || !carried.has(id))
   .map((fitting) =>
     REFITTED.includes(fitting.id)
-      ? { ...fitting, supportedBy: [], service }
+      ? { ...fitting, supportedBy: [], service: serviceOf(fitting.part) }
       : { ...fitting, supportedBy: fitting.supportedBy.filter((support) => !REFITTED.includes(support)) },
   );
 
@@ -217,9 +253,17 @@ export const registry: Registry = {
   items: new Map(
     [...built.items].map(([id, item]) => [
       id,
-      parts.has(id) && item.vehicle ? { ...item, vehicle: { ...item.vehicle, mount: MOUNT } } : item,
+      parts.has(id) && item.vehicle ? { ...item, vehicle: { ...item.vehicle, mount: mountOf(id) } } : item,
     ]),
-  ),
+  ).set(BLANK_PANEL, { ...leaf, id: BLANK_PANEL, model: BLANK_PANEL, vehicle: { ...blank, mount: mountOf(leaf.id) } }),
+  models: new Map(built.models).set(BLANK_PANEL, { ...fixedModel, id: BLANK_PANEL }),
+  vehicleMounts: new Map([
+    ...built.vehicleMounts,
+    ...[...parts].map((part) => {
+      const id = mountOf(part);
+      return [id, { id, name: id, capability: built.items.get(part)!.vehicle!.capabilities[0]! }] as const;
+    }),
+  ]),
   vehicleBlueprints: new Map(built.vehicleBlueprints).set(SEAT_BUILDS.refittable, {
     ...template.blueprint,
     id: SEAT_BUILDS.refittable,

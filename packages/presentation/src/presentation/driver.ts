@@ -57,8 +57,8 @@ export interface Driver extends DriverConsumer {
   /** Where the player's body sits in the car as drawn; undefined on foot. */
   readonly avatarSeat: FigureSeat | undefined;
   readonly voices: readonly VehicleVoiceFeed[];
-  /** What the keys do where the driver sits now; undefined while the car moves and away from the wheel. */
-  readonly prompt: 'engineOff' | 'engineRunning' | undefined;
+  /** The key prompt at the wheel: of the starter while the car stands with its engine stopped. */
+  readonly prompt: 'engineOff' | undefined;
 }
 
 /** How fast a car at rest may still read, in metres a second, and be prompted as standing. */
@@ -191,8 +191,8 @@ export const createDriver = (ports: DriverPorts): Driver => {
       ownEyes: true,
       ...(shape ? { meshShape: shape } : {}),
     };
-    if (context === 'driving' && speed < STANDING_SPEED) {
-      prompt = state.reading?.stopped ? 'engineOff' : 'engineRunning';
+    if (context === 'driving' && speed < STANDING_SPEED && state.reading?.stopped) {
+      prompt = 'engineOff';
     }
   };
 

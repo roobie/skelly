@@ -176,7 +176,9 @@ local hoist = pair('frame_rail', 'hoist_frame_rail', origin, on()) + [
   fitting('steering_wheel', 'steering_wheel', [-0.4375, 1.55, 2.51], ['dashboard']),
   fitting('engine_cover', 'hoist_engine_cover', origin, ['cab_floor']),
   fitting('gear_lever', 'gear_lever', [0, 1.25, 2.09375], ['engine_cover']),
-  seatedBy(fitting('bench', 'hoist_bench', origin, ['cab_floor']), 'door_near', 'cab_floor'),
+  // The bench spans the cab, so a body gets to it from either door.
+  seatedBy(fitting('bench', 'hoist_bench', origin, ['cab_floor']), 'door_near', 'cab_floor')
+  + { wayIn+: through('cab_floor', 'door_far') },
   fitting('deck_floor', 'hoist_deck_floor', origin, rails),
   fitting('headboard', 'hoist_headboard', origin, ['deck_floor']),
   fitting('rear_underrun', 'hoist_rear_underrun', origin, rails),

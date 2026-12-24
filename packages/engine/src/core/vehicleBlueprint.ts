@@ -420,8 +420,9 @@ const fittingIssues = (registry: Registry, fittings: readonly VehicleFittingDef[
 ];
 
 /**
- * A way in belongs to a seat and names openings the build has, each once, that only parts a body enters by shut. That
- * the owner binds each of its openings is `openingIssues`' rule.
+ * A way in belongs to a seat and names openings the build has that only parts a body enters by shut. A seat names each
+ * opening once over all its ways, so an opening a player aims at names its way. That the owner binds each of its
+ * openings is `openingIssues`' rule.
  */
 const wayInIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] =>
   fittings.flatMap(({ part, wayIn }, i): PathIssue[] => {
@@ -433,23 +434,26 @@ const wayInIssues = (registry: Registry, fittings: readonly VehicleFittingDef[])
       return [[path, 'only a seat has a way in']];
     }
     const named = new Set<string>();
-    return wayIn.flatMap(({ owner, opening }, j): PathIssue[] => {
-      const holder = fittings.find((other) => other.id === owner);
-      const model = registry.models.get(registry.items.get(holder?.part ?? '')?.model ?? '');
-      if (!(holder && model?.openings?.some(({ id }) => id === opening))) {
-        return [[`${path}[${j}]`, `no fitting "${owner}" with an opening "${opening}"`]];
-      }
-      if (named.has(`${owner}/${opening}`)) {
-        return [[`${path}[${j}]`, `opening "${opening}" of "${owner}" is passed twice`]];
-      }
-      named.add(`${owner}/${opening}`);
-      return (holder.openings?.[opening] ?? []).flatMap((closureId): PathIssue[] => {
-        const closure = fittings.find((other) => other.id === closureId);
-        return registry.items.get(closure?.part ?? '')?.vehicle?.capabilities.includes('entry')
-          ? []
-          : [[`${path}[${j}]`, `closure "${closureId}" is not a part a body enters by`]];
-      });
-    });
+    return wayIn.flatMap((way, k) =>
+      way.flatMap(({ owner, opening }, j): PathIssue[] => {
+        const step = `${path}[${k}][${j}]`;
+        const holder = fittings.find((other) => other.id === owner);
+        const model = registry.models.get(registry.items.get(holder?.part ?? '')?.model ?? '');
+        if (!(holder && model?.openings?.some(({ id }) => id === opening))) {
+          return [[step, `no fitting "${owner}" with an opening "${opening}"`]];
+        }
+        if (named.has(`${owner}/${opening}`)) {
+          return [[step, `opening "${opening}" of "${owner}" is passed twice`]];
+        }
+        named.add(`${owner}/${opening}`);
+        return (holder.openings?.[opening] ?? []).flatMap((closureId): PathIssue[] => {
+          const closure = fittings.find((other) => other.id === closureId);
+          return registry.items.get(closure?.part ?? '')?.vehicle?.capabilities.includes('entry')
+            ? []
+            : [[step, `closure "${closureId}" is not a part a body enters by`]];
+        });
+      }),
+    );
   });
 
 /**

@@ -204,7 +204,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 107;
+export const SAVE_SCHEMA_VERSION = 108;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -789,7 +789,7 @@ const vehiclePlacementFields = {
   drive: opt(obj({ from: str({ id: true }), output: opt(str({ id: true })) })),
   openings: opt(record(nullable(arr(str({ id: true }), 1)))),
   fillers: opt(record(nullable(str({ id: true })))),
-  wayIn: opt(arr(obj({ owner: str({ id: true }), opening: str({ id: true }) }), 1)),
+  wayIn: opt(arr(arr(obj({ owner: str({ id: true }), opening: str({ id: true }) }), 1), 1)),
   service: opt(
     obj({
       mount: str({ id: true }),

@@ -166,16 +166,12 @@ const applyCommand = (
     operateVehiclePart: runtime.session.operateVehiclePart,
     enterSeat: runtime.session.seat.enter,
     moveSeat: runtime.session.seat.move,
-    seatDoor: () => {
-      const outcome = runtime.session.seat.door();
-      return typeof outcome === 'string' ? undefined : outcome.refusal;
-    },
-    leaveSeat: () => {
-      const outcome = runtime.session.seat.leave();
+    seatDoorway: (at, act) => {
+      const outcome = act === 'leave' ? runtime.session.seat.leave(at) : runtime.session.seat.door(at);
       if (typeof outcome !== 'string') {
         return outcome.refusal;
       }
-      return outcome === 'left' ? undefined : outcome;
+      return outcome === 'left' || outcome === 'operating' ? undefined : outcome;
     },
     craftTakeApartCell: () => undefined,
     cutCell: (cell) => runtime.session.cutCell(cell),
@@ -856,18 +852,24 @@ describe('input replay', () => {
     const probe = createRuntime();
     const probed = probe.inventory.registerVehicle(parked);
     const driver = driverSeatOf(registry, probe.inventory.vehicles.get(probed)!)!.fittingId;
-    const [passenger, route] = probe.inventory.vehicles.get(probed)!.fittings.flatMap(({ id, wayIn }) => {
+    const { fittings } = probe.inventory.vehicles.get(probed)!;
+    const [passenger, route] = fittings.flatMap(({ id, wayIn }) => {
       const found =
         id !== driver && wayIn
-          ? seatRoute(registry, probe.inventory.vehicles, scale.blockSize, { vehicleId: probed, fittingId: id })
+          ? seatRoute(registry, probe.inventory.vehicles, scale.blockSize, {
+              vehicleId: probed,
+              fittingId: id,
+              way: 0,
+            })
           : undefined;
       return typeof found === 'object' ? [[id, found] as const] : [];
     })[0]!;
+    const own = fittings.find(({ id }) => id === driver)!.wayIn![0]![0]!;
     const beside = [0, 1, 2].map((axis) =>
       axis === 1
         ? origin[1] + 0.0001
         : // Clear of the door's swing.
-          route.centre[axis]! / scale.blockSize + route.outward[axis]! * 3,
+          route.centre[axis]! / scale.blockSize + route.sides[0]!.outward[axis]! * 3,
     ) as Vec3;
     const runtime = createRuntime(undefined, false, undefined, { spawn: beside });
     for (let dx = -8; dx <= 8; dx++) {
@@ -881,6 +883,7 @@ describe('input replay', () => {
     advance(runtime, 180);
     const start = capture(runtime);
     const recorder = new InputReplayRecorder(start, undefined, [], { contentLookup });
+    const doorway = { kind: 'vehicle.doorway', vehicleId, seat: driver, ...own } as const;
     const source = recordActiveSession(start, recorder, {
       forward: 0,
       // Long enough after the last command, the door's swing included.
@@ -894,8 +897,8 @@ describe('input replay', () => {
           byKey: true,
           payload: { kind: 'vehicle.move', vehicleId, from: passenger, to: driver },
         },
-        { tick: 60, context: 'driving', byKey: true, payload: { kind: 'vehicle.seat-door' } },
-        { tick: 270, context: 'driving', byKey: true, payload: { kind: 'vehicle.leave' } },
+        { tick: 60, context: 'driving', byKey: true, payload: { ...doorway, act: 'door' } },
+        { tick: 270, context: 'driving', byKey: true, payload: { ...doorway, act: 'leave' } },
       ],
     });
     // Each press is recorded once, as what it resolved to: a raw edge of the key would replay a second time.
@@ -904,7 +907,7 @@ describe('input replay', () => {
         .copyInputs()
         .actions.map(({ action }) => action)
         .filter((action) => action !== 'movement.walk-toggle'),
-    ).toEqual(['vehicle.seat', 'vehicle.move', 'vehicle.seat-door', 'vehicle.leave']);
+    ).toEqual(['vehicle.seat', 'vehicle.move', 'vehicle.doorway', 'vehicle.doorway']);
 
     const sourceEnd = capture(source);
     const bytes = await encodeInputReplay(start, recorder.copyInputs(), formatWorldOptions, sourceEnd);
@@ -957,8 +960,14 @@ describe('input replay', () => {
       'firearm.attachment.remove': { kind: 'firearm.attachment.remove', firearmUid: 1, slotId: 'fixture' },
       'vehicle.part': { kind: 'vehicle.part', vehicleId: 1, fittingId: 'fixture' },
       'vehicle.seat': { kind: 'vehicle.seat', vehicleId: 1, fittingId: 'fixture' },
-      'vehicle.seat-door': { kind: 'vehicle.seat-door' },
-      'vehicle.leave': { kind: 'vehicle.leave' },
+      'vehicle.doorway': {
+        kind: 'vehicle.doorway',
+        vehicleId: 1,
+        seat: 'fixture',
+        owner: 'fixture',
+        opening: 'fixture',
+        act: 'door',
+      },
       'vehicle.move': { kind: 'vehicle.move', vehicleId: 1, from: 'fixture', to: 'other' },
       'consumable.load': { kind: 'consumable.load', deviceUid: 1, consumableUid: 2 },
       'consumable.unload': { kind: 'consumable.unload', deviceUid: 1, target: { kind: 'hand', side: 'left' } },
