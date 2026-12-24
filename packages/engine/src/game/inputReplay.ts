@@ -1297,35 +1297,80 @@ const isReplayAdvanceStep = (candidate: unknown, bounds: ReplayAdvanceStepBounds
   candidate[3] <= INPUT_REPLAY_MAX_COLUMN_CHANGE_EVENTS &&
   (candidate[0] > bounds.lastTick || candidate[3] >= bounds.lastAfterColumnChanges);
 
-const timedColumnChangesByTick = (columnChanges: readonly ReplayColumnChange[]): Map<number, number[]> => {
-  const byTick = new Map<number, number[]>();
+interface TimedColumnTick {
+  readonly tick: number;
+  readonly atSimSeconds: number[];
+}
+
+const timedColumnTicks = (columnChanges: readonly ReplayColumnChange[]): TimedColumnTick[] => {
+  const ticks: TimedColumnTick[] = [];
   for (const [tick, , , , simTimestamp] of columnChanges) {
     if (simTimestamp === null) {
       continue;
     }
-    let list = byTick.get(tick);
-    if (!list) {
-      list = [];
-      byTick.set(tick, list);
+    const tail = ticks.at(-1);
+    if (tail && tail.tick === tick) {
+      tail.atSimSeconds.push(simTimestamp);
+    } else {
+      ticks.push({ tick, atSimSeconds: [simTimestamp] });
     }
-    list.push(simTimestamp);
   }
-  return byTick;
+  return ticks;
 };
 
-const advanceStepMatchesTimedChanges = (
-  step: ReplayAdvanceStep,
-  timedChanges: readonly number[] | undefined,
-): boolean => {
-  const [, simTimestamp, , afterColumnChanges] = step;
-  const timedCount = timedChanges?.length ?? 0;
-  if (afterColumnChanges > timedCount) {
+interface StreamOrderState {
+  readonly colTicks: readonly TimedColumnTick[];
+  colTickIdx: number;
+  emittedInTick: number;
+  lastEventTs: number;
+}
+
+const flushTimedChangesUpTo = (state: StreamOrderState, limit: number): boolean => {
+  const current = state.colTicks[state.colTickIdx]!;
+  while (state.emittedInTick < limit) {
+    const ts = current.atSimSeconds[state.emittedInTick]!;
+    if (ts < state.lastEventTs) {
+      return false;
+    }
+    state.lastEventTs = ts;
+    state.emittedInTick += 1;
+  }
+  return true;
+};
+
+const advanceStepMatchesTimedStream = (state: StreamOrderState, step: ReplayAdvanceStep): boolean => {
+  const [stepTick, stepTs, , afterColumnChanges] = step;
+  while (state.colTickIdx < state.colTicks.length && state.colTicks[state.colTickIdx]!.tick < stepTick) {
+    if (!flushTimedChangesUpTo(state, state.colTicks[state.colTickIdx]!.atSimSeconds.length)) {
+      return false;
+    }
+    state.colTickIdx += 1;
+    state.emittedInTick = 0;
+  }
+  const sameTick = state.colTicks[state.colTickIdx];
+  if (sameTick?.tick === stepTick) {
+    if (afterColumnChanges > sameTick.atSimSeconds.length || !flushTimedChangesUpTo(state, afterColumnChanges)) {
+      return false;
+    }
+  } else if (afterColumnChanges > 0) {
     return false;
   }
-  if (afterColumnChanges > 0 && timedChanges![afterColumnChanges - 1]! > simTimestamp) {
+  if (stepTs < state.lastEventTs) {
     return false;
   }
-  return !(afterColumnChanges < timedCount && simTimestamp > timedChanges![afterColumnChanges]!);
+  state.lastEventTs = stepTs;
+  return true;
+};
+
+const flushRemainingTimedStream = (state: StreamOrderState): boolean => {
+  while (state.colTickIdx < state.colTicks.length) {
+    if (!flushTimedChangesUpTo(state, state.colTicks[state.colTickIdx]!.atSimSeconds.length)) {
+      return false;
+    }
+    state.colTickIdx += 1;
+    state.emittedInTick = 0;
+  }
+  return true;
 };
 
 const parseReplayAdvanceSteps = (
@@ -1334,11 +1379,16 @@ const parseReplayAdvanceSteps = (
   endSimTimestamp: number,
   columnChanges: readonly ReplayColumnChange[],
 ): ReplayAdvanceStep[] => {
-  const timedByTick = timedColumnChangesByTick(columnChanges);
+  const streamState: StreamOrderState = {
+    colTicks: timedColumnTicks(columnChanges),
+    colTickIdx: 0,
+    emittedInTick: 0,
+    lastEventTs: 0,
+  };
   let lastTick = -1;
   let lastSimTimestamp = 0;
   let lastAfterColumnChanges = 0;
-  return candidates.map((candidate, index) => {
+  const steps = candidates.map((candidate, index): ReplayAdvanceStep => {
     if (
       !(
         isReplayAdvanceStep(candidate, {
@@ -1347,7 +1397,7 @@ const parseReplayAdvanceSteps = (
           lastAfterColumnChanges,
           frameCount,
           endSimTimestamp,
-        }) && advanceStepMatchesTimedChanges(candidate, timedByTick.get(candidate[0]))
+        }) && advanceStepMatchesTimedStream(streamState, candidate)
       )
     ) {
       throw new Error(`Invalid or out-of-order replay advance step ${index}`);
@@ -1358,6 +1408,10 @@ const parseReplayAdvanceSteps = (
     lastAfterColumnChanges = afterColumnChanges;
     return [tick, simTimestamp, simCompression, afterColumnChanges];
   });
+  if (!flushRemainingTimedStream(streamState)) {
+    throw new Error('Invalid or out-of-order replay advance step');
+  }
+  return steps;
 };
 
 const parseReplayActions = (candidates: readonly unknown[], frameCount: number): ReplayAction[] => {

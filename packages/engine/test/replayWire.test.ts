@@ -152,6 +152,35 @@ describe('replay wire', () => {
         }),
       ).toThrow('Invalid or out-of-order replay advance step');
     }
+    // Cross-tick timestamp inversions in both directions between advanceSteps and timed columnChanges.
+    expect(() =>
+      parseReplayWire({
+        ...structuredClone(wire),
+        endSimTimestamp: 0.5,
+        columnChanges: [[1, 3, 4, true, 0.005, 1]],
+        advanceSteps: [[0, 0.01, 1, 0]],
+      }),
+    ).toThrow('Invalid or out-of-order replay advance step');
+    expect(() =>
+      parseReplayWire({
+        ...structuredClone(wire),
+        endSimTimestamp: 0.5,
+        columnChanges: [[0, 3, 4, true, 0.01, 1]],
+        advanceSteps: [[1, 0.005, 1, 0]],
+      }),
+    ).toThrow('Invalid or out-of-order replay advance step');
+    // Synthetic seam entries at later ticks do not affect cross-tick chronological validation.
+    expect(
+      parseReplayWire({
+        ...structuredClone(wire),
+        endSimTimestamp: 0.5,
+        columnChanges: [
+          [0, 3, 4, true, 0.01, 1],
+          [1, 1, 2, false, null, null],
+        ],
+        advanceSteps: [[1, 0.01, 1, 0]],
+      }).advanceSteps,
+    ).toEqual([[1, 0.01, 1, 0]]);
     for (const badCompression of [0, 0.99, Number.NaN, Number.POSITIVE_INFINITY, 1_000_001]) {
       expect(() => parseReplayWire({ ...structuredClone(wire), endCompression: badCompression })).toThrow(
         'Replay is missing its starting save or input sequence',
