@@ -42,6 +42,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry, baseRegistryWith } from './baseRegistry.ts';
+import { routerPorts, unused } from './commandRouterPorts.ts';
 import { fixtureSources } from './economyFixtures.ts';
 import { FIXTURE_WAND, fixtureMagicGrants, fixtureMagicSource } from './fixtures/magic.ts';
 import {
@@ -87,91 +88,6 @@ const automaticRifleInHand = () => {
   }
   throw new Error('No authored automatic firearm');
 };
-
-const unused = (): never => {
-  throw new Error('This path does not reach this port');
-};
-const unusedGesture = { keyDown: unused, keyUp: unused };
-
-/** Every port refuses to be reached unless a test supplies it. */
-const routerPorts = (ports: Partial<CommandRouterPorts>): CommandRouterPorts => ({
-  controls: new PlayerControls({ playing: () => true, viewerInputAllowed: () => true, held: () => false }),
-  registry,
-  session: unused,
-  inventory: unused,
-  sim: unused,
-  presentation: {
-    refusal: () => undefined,
-    noPrimaryAction: unused,
-    notice: unused,
-    closeInventoryScreen: unused,
-    syncMenuState: unused,
-    openInventory: unused,
-    openFurnitureChoices: unused,
-    beginSearch: unused,
-    weaponInspected: unused,
-    throwVisual: unused,
-    spectatorAllows: unused,
-    screenInputCommand: unused,
-    locomotionPressed: unused,
-    modal: {
-      toggleMainMenu: unused,
-      mainMenuOpen: unused,
-      readingOpen: unused,
-      readingAction: unused,
-      readingMovementAction: unused,
-      toggleInventory: unused,
-      screenOpen: unused,
-      screenAction: unused,
-    },
-    debugCommand: unused,
-    debugRelease: unused,
-    hintCommand: unused,
-  },
-  active: () => true,
-  worldReady: unused,
-  pointerLocked: unused,
-  menuPointer: unused,
-  beforeSleep: unused,
-  replaying: () => false,
-  replayPlayer: () => undefined,
-  replaySample: () => undefined,
-  setReplaySample: () => undefined,
-  recorder: () => undefined,
-  stopRecordingForColumnOverflow: unused,
-  inputContext: unused,
-  pendingPlayerTickActions: { enqueue: unused, applyAtNextTick: () => undefined },
-  gunPose: { active: false, readyHeld: (live) => live, aimingDownSights: (live) => live },
-  buildMode: () => false,
-  handlingBusy: () => false,
-  sprinting: () => false,
-  itemThrowTuning: {
-    maximumDistanceMetres: 0,
-    chargeSimSeconds: 0,
-    armSpeedMetresPerRealSecond: 0,
-    armEnergyJoules: 0,
-  },
-  throwMinimumHoldSimSeconds: 0,
-  scale: { blockSize: 1, minCy: 0 },
-  pick: { worldSeed: 0, isSolid: unused, isOpaque: unused },
-  advanceHeldStrip: () => undefined,
-  selectedMagazineAction: () => undefined,
-  firearmShotInput: unused,
-  fire: unused,
-  fireReason: () => undefined,
-  descending: () => false,
-  liveGestures: {
-    crouchProne: unusedGesture,
-    throwStance: unusedGesture,
-    wornLight: unusedGesture,
-    interact: unusedGesture,
-    offHandUse: { keyDown: () => false, keyUp: unused },
-    quickbar: unusedGesture,
-    emote: unusedGesture,
-    cancelHeld: unused,
-  },
-  ...ports,
-});
 
 describe('command router at an interruption prompt', () => {
   /** A wait stopped by an emitted interruption, its prompt waiting, and a router over a closed inventory. */
