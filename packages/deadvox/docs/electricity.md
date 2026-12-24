@@ -14,6 +14,7 @@ read_if:
   - you're changing charger status, endpoint binding or powered furniture arrival
   - you're changing whether a found generator starts running, or what a dry one does
   - you're changing whether a running generator makes noise, or how far it is heard
+  - you're changing the electric fence, what joins its runs, who it shocks and when, or what its pieces cost
 ---
 
 # Electricity
@@ -352,3 +353,37 @@ find it already empty; an authored battery carries its share from the start. See
 `packages/engine/src/core/batteryChargers.ts`, `BatteryChargers.preload`, and
 `packages/engine/src/core/sitePower.ts`, `SitePower.startFoundJob`, `SitePower.expectStored` and
 `SitePower.initialState`.
+
+## Electric fence
+
+The energiser is an ordinary powered piece and takes its supply as any other does; panels and gates are furniture
+marked as fence, because a run needs pieces with their own damage, place and power. Pieces join where their footprints
+share a side at one floor level; meeting at a corner is not joining. A gate passes the run on open or shut, since an
+open gate is already a way in, while a smashed one is a gap. A run is worked out from the standing pieces and, like
+link membership, is never saved; its power is asked at each contact, because a blackout changes no piece. It is live
+while any energiser on it is powered, and more than one adds no shock: a spare guards against losing the first. See
+`packages/engine/src/core/fenceRun.ts`, `fenceRun`.
+
+A melee blow on a live piece shocks the attacker, player or zombie, and still wears the piece. Liveness is asked before
+the blow lands, so the blow that breaks a run is punished too. A zombie's shock is applied once every zombie has moved,
+so a killing shock cannot let a dead one finish its move. Shots, thrown items and blasts never shock, as nobody is
+touching the fence. A shock does not stagger (`docs/stagger.md`, "Only melee staggers"). Zombies do not recognise a
+live fence: they find a way round or bash. The pieces stay weak enough against blows and heavy enough against shoves
+that a group gets through at a price rather than never.
+
+The player starting to repair, move or take apart a live piece is shocked once, as by a blow. The work is not refused: a
+refusal would switch the fence off in all but name, whereas a shock makes switching it off first a choice with a price,
+the time the fence is down. Each start counts: going on with a running job gives no more, a paused job taken up again
+shocks again, and a start refused for any reason gives none. The handling shock does not interrupt the job it started,
+or continuing would shock without end. A shock that kills the player or knocks them out leaves nothing begun and nothing
+in their hands. A gate has a door, and a door is never carried, dragged or pushed: a gate is used where it stands or
+taken apart. See `packages/engine/src/core/longAction.ts`, `takeUp`, and `packages/engine/src/game/session.ts`,
+`handlePiece`.
+
+A live and a dead run look alike from afar, and only a look within use reach tells them apart, so a fence gives no
+distant sign of whether the home has power. The zap is loud enough to draw others: fighting at the fence has a cost.
+
+A player can build and repair every piece from common parts, the energiser with a circuit board besides, so the fence
+is earned by salvage rather than by reaching a rare site. Taking a piece apart returns less than it cost. See
+`packages/mods/skelly.electric-power/fence.content.ts`. To check it by eye and by play, use
+`mods/skelly.deadvox.scenario.fence-look/README.md`.

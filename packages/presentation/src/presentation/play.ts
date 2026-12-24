@@ -3668,7 +3668,11 @@ const startPlayWith = (
     const held =
       pourHint({ ...sources, pours: session.pours }, target, piece) ??
       cableHint({ ...sources, cables: session.cables }, target, piece);
-    return held ?? powerControlHint(target) ?? furnitureInteractionHint(target.entity, target.part);
+    const hint = held ?? powerControlHint(target) ?? furnitureInteractionHint(target.entity, target.part);
+    // The energiser says it too: another one can keep the run live while this one is off.
+    return entities.defOf(target.entity).fence
+      ? html`${hint} · ${screenText.fence[session.fenceLive(target.entity) ? 'live' : 'dead']}`
+      : hint;
   };
   const interactionHintFor = (
     target: InteractionTarget | undefined,

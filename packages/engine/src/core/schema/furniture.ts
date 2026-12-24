@@ -262,6 +262,10 @@ export const FurnitureSchema = pipe(
     /** A debug practice surface; hits may receive a profile-specific presentation ping. */
     shotTarget: optional(literal(true)),
     scenarioGoal: optional(literal(true)),
+    /** A piece of fence: it joins the fence pieces beside it into one run (`src/core/fenceRun.ts`). */
+    fence: optional(literal(true)),
+    /** Bars or wire: it stops no sight or light, and everything else still stops at it. */
+    seeThrough: optional(literal(true)),
     /** Carried, it turns but won't tip over (`packages/deadvox/DESIGN.md`, "Moving furniture"). */
     upright: optional(literal(true)),
     readable: optional(ReadableSchema),

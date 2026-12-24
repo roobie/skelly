@@ -353,6 +353,8 @@ export interface ActorSystemState {
 export interface ObstacleBlow {
   outcome: BashOutcome;
   shoved: boolean;
+  /** What the obstacle did back to the actor that struck it. */
+  harm?: { readonly damage: number; readonly kind: DamageKind };
 }
 
 export interface ActorSystemOptions {
@@ -830,6 +832,16 @@ export class ActorSystem {
     return this.options.onGroundEntry ? (cell: Vec3) => this.groundEntries.push({ cell, id }) : undefined;
   }
 
+  private readonly bashHarms: { id: EntityId; harm: NonNullable<ObstacleBlow['harm']> }[] = [];
+
+  /** A bash lands mid-turn, so its harm waits for every turn to end: an actor it kills never finishes a move dead. */
+  private resolveBashHarms(): void {
+    for (const { id, harm } of this.bashHarms) {
+      this.injureVitals(id, harm.damage, harm.kind);
+    }
+    this.bashHarms.length = 0;
+  }
+
   private resolveGroundEntries(): void {
     for (const { cell, id } of this.groundEntries) {
       if (id === undefined || this.store.get(id)) {
@@ -867,6 +879,7 @@ export class ActorSystem {
       store: this.store,
       agentHorde: this.agentHorde,
       holdSpitGround,
+      queueHarm: (id, harm) => this.bashHarms.push({ id, harm }),
     });
     this.options.watchChunks?.((cx, cy, cz) => {
       this.changedChunks.set(`${cx},${cy},${cz}`, [cx, cy, cz]);
@@ -1677,6 +1690,7 @@ export class ActorSystem {
       actor.gaitPhase += this.gaitPhaseGain(actor, travelled);
       this.agent.finishBackgroundStroll(actor);
     }
+    this.resolveBashHarms();
     this.resolveGroundEntries();
   }
 
@@ -2340,8 +2354,10 @@ export class ActorSystem {
       this.resolveActorAttack();
       this.finishActorTick();
     }
-    this.separateActorBodies(entries, dt, player);
-    this.emitFootsteps(entries, groundedAtTickStart, player, blockSize);
+    this.resolveBashHarms();
+    const living = entries.filter(([id, actor]) => this.store.get(id) === actor);
+    this.separateActorBodies(living, dt, player);
+    this.emitFootsteps(living, groundedAtTickStart, player, blockSize);
     this.resolveGroundEntries();
   }
 

@@ -234,6 +234,8 @@ export const fixture = (
     furniture = placements.map(({ entitySpec }) => entitySpec!),
     input,
     content = registry,
+    audio = { play: () => undefined },
+    piecesSolid = false,
   }: {
     powerRegions?: typeof regions;
     furniture?: NonNullable<PlacedPowerDevice['entitySpec']>[];
@@ -241,6 +243,10 @@ export const fixture = (
     input?: Parameters<typeof createSession>[0]['controls'];
     /** Content other than the cable cases', for a case that needs pieces at their real size. */
     content?: Registry;
+    /** For a case that listens. */
+    audio?: Parameters<typeof createSession>[0]['audio'];
+    /** Bodies stop at furniture, as in play; the cable cases walk through it. */
+    piecesSolid?: boolean;
   } = {},
 ) => {
   const world = new World();
@@ -267,6 +273,7 @@ export const fixture = (
       walls.delete(`${x},${y},${z}`);
     }
   };
+  let stands: BlockEntities | undefined;
   const session = createSession({
     registry: { ...content, dayCycle: BASE_DAY_CYCLE },
     actorFigureFiles: stackActorFigureFiles(content),
@@ -279,7 +286,7 @@ export const fixture = (
     ...(start ? { startState: { def: start } } : {}),
     spawn: [5, 1, 5],
     ready: () => true,
-    isSolid: (x, y, z) => y === 0 || walls.has(`${x},${y},${z}`),
+    isSolid: (x, y, z) => y === 0 || walls.has(`${x},${y},${z}`) || (piecesSolid && stands?.isSolid(x, y, z) === true),
     isOpaque: () => false,
     powerDevices: placements,
     powerRegions,
@@ -291,10 +298,11 @@ export const fixture = (
       walking: () => true,
       descending: () => false,
     },
-    audio: { play: () => undefined },
+    audio,
     notice: () => undefined,
     onRead: () => undefined,
   });
+  stands = session.entities;
   if (!restore) {
     session.onColumn(0, 0, source);
   }

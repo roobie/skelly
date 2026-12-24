@@ -25,6 +25,7 @@ local gravel = [
       child('cart', 'rural_garage', [41, 50], 0),
       child('cross', 'cross_barn', [14, 18], 180),
       child('stock', 'stock_barn', [48, 15], 270),
+      child('pen', 'farm_fence_pen', [6, 5], 0) + { part: 'feature' },
     ] + gravel + perimeter.ring('', perimeter.woodFence, [0, 0], self.size, [
       perimeter.gateAt('house_gate', 's', 3, opening=perimeter.woodGate),
       perimeter.gateAt('drove_gate', 'n', 5, opening=perimeter.woodGate),
