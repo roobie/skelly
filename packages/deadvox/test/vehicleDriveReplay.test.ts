@@ -255,6 +255,22 @@ describe('a recorded drive', () => {
     expect(actionsOf(game, 'drive.throttle-up').map(({ phase }) => phase)).toEqual(['down']);
   });
 
+  it('replays a handbrake press that a wait begun on the last tick refused as no change', async () => {
+    let before: boolean | undefined;
+    const { game, verification } = await replayOf((live) => {
+      live.frames(1);
+      before = controlsOf(live).handbrake;
+      expect(live.command({ kind: 'action.wait' })).toBeUndefined();
+      live.frames(1);
+      // Not vacuous: the wait is what refuses the press.
+      expect(live.session.sim.compression.refusesKeys).toBe(true);
+      live.tap('drive.handbrake');
+    });
+
+    expect(verification).toBe('matched');
+    expect(controlsOf(game).handbrake).toBe(before);
+  });
+
   it('replays a gear change made on a car at rest', async () => {
     let parked: Position | undefined;
     const { game, verification } = await replayOf((live) => {

@@ -1370,18 +1370,30 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       controls.releaseOffUse();
     }
   };
+  const recordInputCommand = (action: string, phase: InputCommand['phase'], context: InputContext): void => {
+    // Gameplay records this press after toggling saved state; recording it here too duplicates the live press.
+    const walkToggleHandledByGameplay = action === 'movement.walk-toggle' && phase === 'down';
+    const drivingKey = isDrivingKey(action);
+    // A running action refuses the press here, but the last tick's sample, taken before it began, would admit it.
+    const refused = drivingKey && phase === 'down' && ports.session().sim.compression.refusesKeys;
+    if (
+      !(
+        isGestureAction(action) ||
+        isPayloadBackedScreenAction(context, action) ||
+        walkToggleHandledByGameplay ||
+        refused
+      )
+    ) {
+      ports.recorder()?.queueAction(action, phase, context, { inSnapshot: drivingKey });
+    }
+  };
   const dispatchInputCommand = ({ action, phase, at }: InputCommand, fromReplay = false): void => {
     if (!ports.worldReady() || (ports.replaying() && !fromReplay) || !presentation.spectatorAllows(action)) {
       return;
     }
     const context = ports.inputContext();
-    const payloadBackedScreenAction = isPayloadBackedScreenAction(context, action);
-    // Gameplay records this press after toggling saved state; recording it here too duplicates the live press.
-    const walkToggleHandledByGameplay = action === 'movement.walk-toggle' && phase === 'down';
-    if (!(fromReplay || isGestureAction(action) || payloadBackedScreenAction || walkToggleHandledByGameplay)) {
-      ports.recorder()?.queueAction(action, phase, context, { inSnapshot: isDrivingKey(action) });
-    }
     if (!fromReplay) {
+      recordInputCommand(action, phase, context);
       trackOffUseHeld(action, phase);
     }
     const slot = quickbarSlotFor(action);

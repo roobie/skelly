@@ -151,6 +151,9 @@ export const driveGame = ({
         spectatorAllows: () => true,
         locomotionPressed: () => undefined,
         hintCommand: () => false,
+        // A command that starts a long action leaves the inventory, which is never open here.
+        closeInventoryScreen: () => undefined,
+        syncMenuState: () => undefined,
         // The driving keys reach the driver where play hands them to its debug consumers.
         debugCommand: (action) => driver?.handleAction(action) === true,
         debugRelease: (action) => driver?.handleRelease(action) === true,
@@ -293,6 +296,7 @@ export const driveGame = ({
     press,
     release,
     tap,
+    command: router.dispatchScreenCommand,
     /** Gives the world the ground held ahead, telling the recording as play's column arrival does. */
     publishHeld: (): void => {
       for (const [cx, cz] of withheld) {
