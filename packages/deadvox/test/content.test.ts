@@ -7122,7 +7122,12 @@ describe('reversible family authoring checks', () => {
         },
       ],
     });
-    expect(packagedUnresolvedGun.buildIssues.length).toBeGreaterThan(0);
+    expect(packagedUnresolvedGun.buildIssues).toContainEqual(
+      expect.objectContaining({
+        path: 'items[1].model',
+        message: expect.stringContaining('no item model registered for attachment'),
+      }),
+    );
   });
 
   it('rejects a packaged serving whose food item is missing without throwing', () => {
@@ -7160,22 +7165,24 @@ describe('reversible family authoring checks', () => {
     );
   });
 
-  it('validates a packaged paper map without throwing during factory creation', () => {
-    const packagedPaperMap = check({
+  it('validates packaged paper map holder admission and capacity without throwing', () => {
+    const mapHolder = {
+      id: 'fixture_map_tube',
+      name: 'Map tube',
+      category: 'misc' as const,
+      weight: 50,
+      size: [2, 2] as [number, number],
+      container: {
+        holds: { forms: ['fixture_map_unit'] },
+        pockets: [{ layout: 'pile' as const, handlingSimSeconds: 1 }],
+        maxCount: 2,
+        maxMassGrams: 15,
+      },
+    };
+    const validMap = check({
       forms: [{ id: 'fixture_map_unit', name: 'Unit', countLine: '{count} units' }],
       items: [
-        {
-          id: 'fixture_map_tube',
-          name: 'Map tube',
-          category: 'misc',
-          weight: 50,
-          size: [2, 2],
-          container: {
-            holds: { forms: ['fixture_map_unit'] },
-            pockets: [{ layout: 'pile', handlingSimSeconds: 1 }],
-            maxCount: 2,
-          },
-        },
+        mapHolder,
         {
           id: 'fixture_packaged_map',
           name: 'Packaged map',
@@ -7188,7 +7195,181 @@ describe('reversible family authoring checks', () => {
         },
       ],
     });
-    expect(packagedPaperMap.buildIssues).toEqual([]);
+    expect(validMap.buildIssues).toEqual([]);
+
+    const wrongHolder = check({
+      forms: [{ id: 'fixture_map_unit', name: 'Unit', countLine: '{count} units' }],
+      items: [
+        {
+          id: 'fixture_packaged_map_bad_holder',
+          name: 'Packaged map',
+          category: 'misc',
+          weight: 10,
+          size: [1, 1],
+          paperMap: true,
+          form: 'fixture_map_unit',
+          packaging: { holder: 'nonexistent_map_tube', count: 1 },
+        },
+      ],
+    });
+    expect(wrongHolder.buildIssues).toContainEqual(expect.objectContaining({ path: 'items[0].packaging.holder' }));
+
+    const heavyMap = check({
+      forms: [{ id: 'fixture_map_unit', name: 'Unit', countLine: '{count} units' }],
+      items: [
+        mapHolder,
+        {
+          id: 'fixture_packaged_heavy_map',
+          name: 'Heavy map',
+          category: 'misc',
+          weight: 20,
+          size: [1, 1],
+          paperMap: true,
+          form: 'fixture_map_unit',
+          packaging: { holder: 'fixture_map_tube', count: 1 },
+        },
+      ],
+    });
+    expect(heavyMap.buildIssues).toContainEqual(expect.objectContaining({ path: 'items[1].packaging.count' }));
+  });
+
+  it('reports malformed packaging capacity dependencies as validation issues without throwing', () => {
+    const missingVolume = check({
+      forms: [{ id: 'fixture_vol_unit', name: 'Unit', countLine: '{count} units' }],
+      items: [
+        {
+          id: 'fixture_vol_holder',
+          name: 'Volume holder',
+          category: 'misc',
+          weight: 50,
+          size: [2, 2],
+          container: {
+            holds: { forms: ['fixture_vol_unit'] },
+            pockets: [{ layout: 'pile', handlingSimSeconds: 1 }],
+            maxVolumeCm3: 100,
+          },
+        },
+        {
+          id: 'fixture_no_volume_item',
+          name: 'No volume item',
+          category: 'material',
+          weight: 10,
+          size: [1, 1],
+          form: 'fixture_vol_unit',
+          packaging: { holder: 'fixture_vol_holder', count: 1 },
+        },
+      ],
+    });
+    expect(missingVolume.buildIssues).toContainEqual(
+      expect.objectContaining({
+        path: 'items[0].container.maxVolumeCm3',
+        message: expect.stringContaining('fixture_no_volume_item'),
+      }),
+    );
+
+    const missingMassDeps = check({
+      forms: [{ id: 'fixture_mass_unit', name: 'Unit', countLine: '{count} units' }],
+      items: [
+        {
+          id: 'fixture_mass_holder',
+          name: 'Mass holder',
+          category: 'misc',
+          weight: 50,
+          size: [2, 2],
+          container: {
+            holds: { forms: ['fixture_mass_unit'] },
+            pockets: [{ layout: 'pile', handlingSimSeconds: 1 }],
+            maxMassGrams: 100,
+          },
+        },
+        {
+          id: 'fixture_no_weight_item',
+          name: 'No weight item',
+          category: 'material',
+          size: [1, 1],
+          form: 'fixture_mass_unit',
+          packaging: { holder: 'fixture_mass_holder', count: 1 },
+        },
+        {
+          id: 'fixture_missing_model_item',
+          name: 'Missing model item',
+          category: 'material',
+          weight: 10,
+          model: 'nonexistent_fixture_model',
+          size: [1, 2],
+          form: 'fixture_mass_unit',
+          packaging: { holder: 'fixture_mass_holder', count: 1 },
+        },
+        {
+          id: 'fixture_missing_liquid_vessel',
+          name: 'Missing liquid vessel',
+          category: 'misc',
+          weight: 10,
+          size: [2, 1],
+          vessel: {
+            capacityMicrolitres: 500_000,
+            accepts: 'any',
+            initialContents: { kind: 'filled', liquid: 'nonexistent_fixture_liquid', volumeMicrolitres: 100_000 },
+          },
+          form: 'fixture_mass_unit',
+          packaging: { holder: 'fixture_mass_holder', count: 1 },
+        },
+      ],
+    });
+    expect(missingMassDeps.buildIssues).toContainEqual(expect.objectContaining({ path: 'items[1].weight' }));
+    expect(missingMassDeps.buildIssues).toContainEqual(expect.objectContaining({ path: 'items[2].model' }));
+    expect(missingMassDeps.buildIssues).toContainEqual(
+      expect.objectContaining({ path: 'items[3].vessel.initialContents' }),
+    );
+  });
+
+  it('validates deep acyclic default-fitted chains iteratively without overflowing the call stack', () => {
+    const count = 12_000;
+    const chainItems = Array.from({ length: count }, (_, index) => {
+      const next = index + 1 < count ? `fixture_deep_chain_${index + 1}` : undefined;
+      return {
+        id: `fixture_deep_chain_${index}`,
+        name: `DC${index.toString(36)}`,
+        category: 'light' as const,
+        weight: 10,
+        size: [1 + (index % 120), 1 + Math.floor(index / 120)] as [number, number],
+        ...(index > 0 ? { consumable: { capacity: 10 } } : {}),
+        ...(next
+          ? { consumableSlot: { accepts: [next], comesWith: next, swapSimSeconds: 1, drainPerGameHour: 1 } }
+          : {}),
+        ...(index === 0 ? { form: 'fixture_chain_unit', packaging: { holder: 'fixture_chain_holder', count: 1 } } : {}),
+      };
+    });
+    const built = check({
+      forms: [{ id: 'fixture_chain_unit', name: 'Unit', countLine: '{count} units' }],
+      items: [
+        {
+          id: 'fixture_chain_holder',
+          name: 'Chain holder',
+          category: 'misc',
+          weight: 50,
+          size: [2, 2],
+          container: {
+            holds: { forms: ['fixture_chain_unit'] },
+            pockets: [{ layout: 'pile', handlingSimSeconds: 1 }],
+            maxMassGrams: 100,
+          },
+        },
+        ...chainItems,
+      ],
+    });
+    expect(built.buildIssues).toContainEqual(
+      expect.objectContaining({
+        path: 'items[1].packaging.count',
+        message: expect.stringContaining('holds fewer than 1'),
+      }),
+    );
+    expect(built.buildIssues).toContainEqual(
+      expect.objectContaining({
+        path: 'items[2].consumableSlot',
+        message: expect.stringContaining('a consumable cannot draw on a consumable of its own'),
+      }),
+    );
   });
 
   it('rejects deep default-fitted slot cycles iteratively without overflowing the call stack', () => {
@@ -7289,9 +7470,40 @@ describe('reversible family authoring checks', () => {
     expect(deepUnpack.authoring).toEqual([
       expect.objectContaining({
         path: 'recipes[1].components',
-        message: expect.stringContaining('alternative'),
+        message: expect.stringContaining('allowing alternative substitution'),
       }),
     ]);
+  });
+
+  it('computes family alternative items in linear time for large single-target inert families', () => {
+    const recipeCount = 2000;
+    const inputItems = Array.from({ length: recipeCount }, (_, index) => ({
+      id: `fixture_inert_in_${index}`,
+      name: `I${index.toString(36)}`,
+      category: 'material' as const,
+      weight: 10,
+      size: [1 + (index % 4), 1 + (Math.floor(index / 4) % 4)] as [number, number],
+    }));
+    const recipes = Array.from({ length: recipeCount }, (_, index) => ({
+      id: `fixture_inert_make_${index}`,
+      category: 'materials',
+      tags: [],
+      searchTerms: [],
+      result: { item: 'fixture_shared_inert', count: 1 },
+      timeGameMinutes: 2,
+      skills: { crafting: 0 },
+      qualities: {},
+      components: [[{ item: `fixture_inert_in_${index}`, count: 1 }]],
+    }));
+    const largeFamily = check({
+      items: [
+        { id: 'fixture_shared_inert', name: 'Shared inert', category: 'material', weight: 10, size: [1, 1] },
+        ...inputItems,
+      ],
+      recipes,
+    });
+    expect(largeFamily.buildIssues).toEqual([]);
+    expect(largeFamily.authoring).toEqual([]);
   });
 
   it('catches destructive salvage dominating a zero-yield intact disassembly route', () => {

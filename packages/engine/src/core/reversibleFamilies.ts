@@ -552,29 +552,58 @@ interface FamilyMember {
   readonly inputs: AnalyzedInputs;
 }
 
+interface NormalizedRequirementRange {
+  seen: number;
+  maxNum: bigint;
+  maxDen: bigint;
+  minNum: bigint;
+  minDen: bigint;
+}
+
+const recordRequirementRange = (
+  ranges: Map<string, NormalizedRequirementRange>,
+  item: string,
+  bounds: { readonly max: bigint; readonly min: bigint; readonly count: bigint },
+): void => {
+  const { max, min, count } = bounds;
+  const range = ranges.get(item);
+  if (!range) {
+    ranges.set(item, { seen: 1, maxNum: max, maxDen: count, minNum: min, minDen: count });
+    return;
+  }
+  range.seen += 1;
+  if (max * range.maxDen > range.maxNum * count) {
+    range.maxNum = max;
+    range.maxDen = count;
+  }
+  if (min * range.minDen < range.minNum * count) {
+    range.minNum = min;
+    range.minDen = count;
+  }
+};
+
 /**
  * Items whose per-unit input requirement varies across a target's producing recipes or alternative slots.
  * Single-recipe fixed inputs (such as a bounded fastener exchange) are excluded.
  */
 const familyAlternativeItems = (family: readonly FamilyMember[]): Set<string> => {
-  const items = new Set<string>();
-  const allSolid = new Set<string>();
-  for (const { inputs } of family) {
+  const ranges = new Map<string, NormalizedRequirementRange>();
+  for (const { recipe, inputs } of family) {
+    const count = BigInt(recipe.result.count);
     for (const item of inputs.allSolidInputs) {
-      allSolid.add(item);
+      recordRequirementRange(ranges, item, {
+        max: inputs.maxInput.get(item) ?? 0n,
+        min: inputs.guaranteedMin.get(item) ?? 0n,
+        count,
+      });
     }
   }
-  for (const item of allSolid) {
-    const varying = family.some((a) => {
-      const aMax = a.inputs.maxInput.get(item) ?? 0n;
-      const aCount = BigInt(a.recipe.result.count);
-      return family.some((b) => {
-        const bMin = b.inputs.guaranteedMin.get(item) ?? 0n;
-        const bCount = BigInt(b.recipe.result.count);
-        return aMax * bCount > bMin * aCount;
-      });
-    });
-    if (varying) {
+  const items = new Set<string>();
+  for (const [item, range] of ranges) {
+    // Any recipe in the family that omits this input has guaranteed minimum 0 per unit.
+    const trueMinNum = range.seen < family.length ? 0n : range.minNum;
+    const trueMinDen = range.seen < family.length ? 1n : range.minDen;
+    if (range.maxNum * trueMinDen > trueMinNum * range.maxDen) {
       items.add(item);
     }
   }

@@ -685,40 +685,40 @@ export const addFactoryCreatedItems = (
   addFactoryFittedChildren(registry, counts, itemId, (total + limit - 1n) / limit);
 };
 
-const addDefaultAttachments = (
-  factory: ItemFactory,
-  registry: Registry,
-  item: Item,
-  modelId: string | undefined,
-): void => {
+interface PendingFittedSlot {
+  readonly slot: string;
+  readonly itemId: string;
+}
+
+const defaultAttachmentSlots = (registry: Registry, modelId: string | undefined): PendingFittedSlot[] => {
   const model = modelId === undefined ? undefined : registry.models.get(modelId);
+  const pending: PendingFittedSlot[] = [];
   for (const attachment of model?.gun?.attachments ?? []) {
     const attachmentItemId = defaultAttachmentItemId(registry, attachment.id);
     if (attachmentItemId === undefined) {
       throw new Error(`No item registered for default attachment "${attachment.id}"`);
     }
-    item.slots = {
-      ...(item.slots ?? {}),
-      [attachment.mountedAt]: factory.create(registry, attachmentItemId, 1),
-    };
+    pending.push({ slot: attachment.mountedAt, itemId: attachmentItemId });
   }
+  return pending;
 };
 
-const initializeFittedSlots = (factory: ItemFactory, registry: Registry, item: Item, def: ItemDef): void => {
+const prepareFittedSlots = (registry: Registry, item: Item, def: ItemDef): PendingFittedSlot[] => {
   if (magazineWellCalibre(registry, def.id) !== undefined) {
     item.firearm = { chamber: 'empty' };
     item.slots = {};
   } else if (def.firearm && firearmSlotIds(registry, def).length > 0) {
     item.slots = {};
   }
+  const pending: PendingFittedSlot[] = [];
   const slot = def.consumableSlot;
   if (slot) {
-    item.slots = {
-      ...(item.slots ?? {}),
-      ...(slot.comesWith ? { [CONSUMABLE_SLOT]: factory.create(registry, slot.comesWith, 1) } : {}),
-    };
+    item.slots = { ...(item.slots ?? {}) };
+    if (slot.comesWith) {
+      pending.push({ slot: CONSUMABLE_SLOT, itemId: slot.comesWith });
+    }
   }
-  addDefaultAttachments(factory, registry, item, def.model);
+  return [...pending, ...defaultAttachmentSlots(registry, def.model)];
 };
 
 /** Makes item instances, handing out uids. */
@@ -734,10 +734,10 @@ export class ItemFactory {
     return this.nextUid;
   }
 
-  create(
+  private createSingle(
     registry: Registry,
     type: string,
-    count = 1,
+    count: number,
     {
       condition = 1,
       paperMap,
@@ -748,8 +748,8 @@ export class ItemFactory {
       paperMap?: PaperMapCoverage;
       madeAt?: number;
       stockpile?: boolean;
-    } = {},
-  ): Item {
+    },
+  ): { item: Item; pendingSlots: PendingFittedSlot[] } {
     const def = defOf(registry, type);
     assertPaperMapItem(def, count, paperMap);
     assertItemCount(def, count, stockpile);
@@ -787,14 +787,55 @@ export class ItemFactory {
         },
       };
     }
-    initializeFittedSlots(this, registry, item, def);
+    const pendingSlots = prepareFittedSlots(registry, item, def);
     if (magazineSpec(registry, type)) {
       item.cartridges = [];
     }
     if (def.igniter) {
       item.charges = def.igniter.capacity;
     }
-    return item;
+    return { item, pendingSlots };
+  }
+
+  create(
+    registry: Registry,
+    type: string,
+    count = 1,
+    options: {
+      condition?: number;
+      paperMap?: PaperMapCoverage;
+      madeAt?: number;
+      stockpile?: boolean;
+    } = {},
+  ): Item {
+    const root = this.createSingle(registry, type, count, options);
+    if (root.pendingSlots.length === 0) {
+      return root.item;
+    }
+    const active = new Set<string>([type]);
+    const stack: { type: string; parent: Item; pending: PendingFittedSlot[]; next: number }[] = [
+      { type, parent: root.item, pending: root.pendingSlots, next: 0 },
+    ];
+    while (stack.length > 0) {
+      const frame = stack.at(-1)!;
+      if (frame.next >= frame.pending.length) {
+        active.delete(frame.type);
+        stack.pop();
+        continue;
+      }
+      const entry = frame.pending[frame.next]!;
+      frame.next += 1;
+      if (active.has(entry.itemId)) {
+        throw new Error(`Default fitted slot loop at "${entry.itemId}"`);
+      }
+      const child = this.createSingle(registry, entry.itemId, 1, {});
+      frame.parent.slots = { ...(frame.parent.slots ?? {}), [entry.slot]: child.item };
+      if (child.pendingSlots.length > 0) {
+        active.add(entry.itemId);
+        stack.push({ type: entry.itemId, parent: child.item, pending: child.pendingSlots, next: 0 });
+      }
+    }
+    return root.item;
   }
 
   createMany(

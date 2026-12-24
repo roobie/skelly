@@ -28,7 +28,7 @@ import { BLOCK_FOOTSTEP_FAMILY, footstepEventForBlock } from './footsteps.ts';
 import { liftableFurniture } from './furnitureMove.ts';
 import { FUSED_MASS_FIGURE_SEED, fusedMassCollisionEnvelope } from './fusedMassFigure.ts';
 import { guidanceIssues } from './guidance.ts';
-import { admitsType, packingRefusal } from './holders.ts';
+import { admitsType, holderRefusal } from './holders.ts';
 import { housingBlueprint, housingContentIssues, seededHousingPartOutcomes } from './housing.ts';
 import { visibleGridName } from './inventoryGridName.ts';
 import {
@@ -40,7 +40,7 @@ import {
   rolledFitIssue,
 } from './inventoryScale.ts';
 import { itemPresentationIssues } from './itemPresentation.ts';
-import { addFactoryCreatedItems, buoyancyClassOf, ItemFactory } from './items.ts';
+import { addFactoryCreatedItems, buoyancyClassOf } from './items.ts';
 import { crawlsAfterLegLoss } from './legLoss.ts';
 import { vesselAccepts } from './liquids.ts';
 import { lootTypeIssue, militaryLootItems } from './loot.ts';
@@ -1268,12 +1268,43 @@ const checkBuoyancyClaims = (registry: Registry, report: Report): void => {
   }
 };
 
-// A full package is one stack, so spawning fills a holder exactly as a move of that stack would.
+interface FittedItemMass {
+  readonly perUnitGrams: number;
+  readonly fixedGrams: number;
+}
+
+const exceedsPackagingCapacity = (
+  item: ItemDef,
+  count: number,
+  container: NonNullable<ItemDef['container']>,
+  fittedMass: ReadonlyMap<string, FittedItemMass>,
+): boolean => {
+  if (container.maxCount !== undefined && count > container.maxCount) {
+    return true;
+  }
+  if (
+    container.maxVolumeCm3 !== undefined &&
+    item.volumeCm3 !== undefined &&
+    item.volumeCm3 * count > container.maxVolumeCm3
+  ) {
+    return true;
+  }
+  if (container.maxMassGrams !== undefined) {
+    const mass = fittedMass.get(item.id);
+    if (mass !== undefined && mass.perUnitGrams * count + mass.fixedGrams > container.maxMassGrams) {
+      return true;
+    }
+  }
+  return false;
+};
+
+// A full package is one stack, so spawning fills a holder as moving that stack would, validated statically without
+// constructing item trees or throwing on malformed dependencies reported elsewhere.
 const checkPackaging = (
   item: ItemDef,
   registry: Registry,
   report: Report,
-  unsafeForFactory: ReadonlySet<string>,
+  fittedMass: ReadonlyMap<string, FittedItemMass>,
 ): void => {
   const { packaging } = item;
   if (!packaging) {
@@ -1283,17 +1314,12 @@ const checkPackaging = (
     report('items', item.id, '.packaging.count', `a package is one stack, at most ${item.stack ?? 1}`);
     return;
   }
-  if (unsafeForFactory.has(item.id)) {
+  const container = registry.items.get(packaging.holder)?.container;
+  if (!container?.holds || holderRefusal(registry, container.holds, { type: item.id }, [])) {
+    report('items', item.id, '.packaging.holder', `"${packaging.holder}" is no holder for form "${item.form}"`);
     return;
   }
-  const refusal = packingRefusal(
-    registry,
-    packaging.holder,
-    new ItemFactory().create(registry, item.id, packaging.count),
-  );
-  if (refusal === 'holder') {
-    report('items', item.id, '.packaging.holder', `"${packaging.holder}" is no holder for form "${item.form}"`);
-  } else if (refusal === 'capacity') {
+  if (exceedsPackagingCapacity(item, packaging.count, container, fittedMass)) {
     report('items', item.id, '.packaging.count', `"${packaging.holder}" holds fewer than ${packaging.count}`);
   }
 };
@@ -1536,11 +1562,6 @@ interface FittedSlotEdge {
   readonly item: string;
 }
 
-interface FittedGraph {
-  readonly edges: ReadonlyMap<string, readonly FittedSlotEdge[]>;
-  readonly directlyUnsafe: ReadonlySet<string>;
-}
-
 const MAX_FITTED_LOOP_PREVIEW = 8;
 
 const attachmentItemsById = (registry: Registry): Map<string, string> => {
@@ -1558,39 +1579,41 @@ const itemFittedDependencies = (
   registry: Registry,
   item: ItemDef,
   attachmentItems: ReadonlyMap<string, string>,
-): { outgoing: FittedSlotEdge[]; unsafe: boolean } => {
+): { outgoing: FittedSlotEdge[]; unresolvedFitted: boolean } => {
   const outgoing: FittedSlotEdge[] = [];
-  let unsafe = item.paperMap !== undefined || (item.serving !== undefined && !registry.items.has(item.serving.food));
+  let unresolvedFitted = false;
   if (item.consumableSlot?.comesWith) {
     const child = item.consumableSlot.comesWith;
     outgoing.push({ slot: CONSUMABLE_SLOT, item: child });
-    unsafe ||= !registry.items.has(child);
+    unresolvedFitted ||= !registry.items.has(child);
   }
   const model = item.model === undefined ? undefined : registry.models.get(item.model);
   for (const attachment of model?.gun?.attachments ?? []) {
     const attachmentItem = attachmentItems.get(attachment.id);
     if (attachmentItem === undefined) {
-      unsafe = true;
+      unresolvedFitted = true;
     } else {
       outgoing.push({ slot: attachment.mountedAt, item: attachmentItem });
     }
   }
-  return { outgoing, unsafe };
+  return { outgoing, unresolvedFitted };
 };
 
-/** Builds the default-fitted dependency graph and marks items whose factory construction would throw directly. */
-const buildDefaultFittedGraph = (registry: Registry): FittedGraph => {
+/** Builds the default-fitted dependency graph and marks items whose fitted slot references do not resolve. */
+const buildDefaultFittedGraph = (
+  registry: Registry,
+): { edges: Map<string, FittedSlotEdge[]>; unresolvedFitted: Set<string> } => {
   const attachmentItems = attachmentItemsById(registry);
   const edges = new Map<string, FittedSlotEdge[]>();
-  const directlyUnsafe = new Set<string>();
+  const unresolvedFitted = new Set<string>();
   for (const item of registry.items.values()) {
-    const { outgoing, unsafe } = itemFittedDependencies(registry, item, attachmentItems);
+    const { outgoing, unresolvedFitted: unresolved } = itemFittedDependencies(registry, item, attachmentItems);
     edges.set(item.id, outgoing);
-    if (unsafe) {
-      directlyUnsafe.add(item.id);
+    if (unresolved) {
+      unresolvedFitted.add(item.id);
     }
   }
-  return { edges, directlyUnsafe };
+  return { edges, unresolvedFitted };
 };
 
 interface FittedTarjanFrame {
@@ -1714,16 +1737,79 @@ const fittedLoopPreview = (
   return { path, loop };
 };
 
+const safeItemTypeWeightGrams = (registry: Registry, itemId: string): number | undefined => {
+  const def = registry.items.get(itemId);
+  if (!def) {
+    return undefined;
+  }
+  const model = def.model === undefined ? undefined : registry.models.get(def.model);
+  if (def.model !== undefined && model === undefined) {
+    return undefined;
+  }
+  if (model?.parts !== undefined) {
+    return def.weight === undefined ? modelBodyMassKg(model) * 1000 : undefined;
+  }
+  return def.weight;
+};
+
+const safeInitialLiquidGrams = (registry: Registry, item: ItemDef): number | undefined => {
+  const initial = item.vessel?.initialContents;
+  if (!initial || initial.kind === 'empty') {
+    return 0;
+  }
+  const liquid = registry.liquids.get(initial.liquid);
+  return liquid ? (initial.volumeMicrolitres / 1000) * liquid.densityGramsPerMillilitre : undefined;
+};
+
+const safeDefaultSlotsGrams = (
+  edges: readonly FittedSlotEdge[],
+  fittedMass: ReadonlyMap<string, FittedItemMass>,
+): number | undefined => {
+  // Mirror `initializeFittedSlots` overwriting a repeated slot key with the last entry.
+  const finalSlotItem = new Map<string, string>();
+  for (const { slot, item } of edges) {
+    finalSlotItem.set(slot, item);
+  }
+  let total = 0;
+  for (const childId of finalSlotItem.values()) {
+    const child = fittedMass.get(childId);
+    if (!child) {
+      return undefined;
+    }
+    total += child.perUnitGrams + child.fixedGrams;
+  }
+  return total;
+};
+
+const computeFittedItemMass = (
+  registry: Registry,
+  id: string,
+  edges: readonly FittedSlotEdge[],
+  fittedMass: ReadonlyMap<string, FittedItemMass>,
+): FittedItemMass | undefined => {
+  const item = registry.items.get(id);
+  if (!item) {
+    return undefined;
+  }
+  const own = safeItemTypeWeightGrams(registry, id);
+  const serving = item.serving ? safeItemTypeWeightGrams(registry, item.serving.food) : 0;
+  const liquid = safeInitialLiquidGrams(registry, item);
+  const slots = safeDefaultSlotsGrams(edges, fittedMass);
+  if (own === undefined || serving === undefined || liquid === undefined || slots === undefined) {
+    return undefined;
+  }
+  return { perUnitGrams: own + serving, fixedGrams: liquid + slots };
+};
+
 const analyzeFittedSccs = (
+  registry: Registry,
   sccs: readonly (readonly string[])[],
   edges: ReadonlyMap<string, readonly FittedSlotEdge[]>,
-  directlyUnsafe: ReadonlySet<string>,
-): { sccOf: Map<string, number>; cyclicSccs: Set<number>; unsafe: Set<string> } => {
+  unresolvedFitted: ReadonlySet<string>,
+): { sccOf: Map<string, number>; cyclicSccs: Set<number>; fittedMass: Map<string, FittedItemMass> } => {
   const sccOf = new Map<string, number>();
   const cyclicSccs = new Set<number>();
-  const unsafe = new Set<string>(directlyUnsafe);
-  const reachesUnsafe = (id: string): boolean =>
-    unsafe.has(id) || (edges.get(id) ?? []).some(({ item }) => unsafe.has(item));
+  const fittedMass = new Map<string, FittedItemMass>();
   for (let i = 0; i < sccs.length; i += 1) {
     const scc = sccs[i]!;
     for (const id of scc) {
@@ -1732,26 +1818,33 @@ const analyzeFittedSccs = (
     const isCyclic = scc.length > 1 || (edges.get(scc[0]!) ?? []).some(({ item }) => item === scc[0]!);
     if (isCyclic) {
       cyclicSccs.add(i);
+      continue;
     }
-    // SCCs are in reverse topological order (sinks first), so child safety is already resolved.
-    if (isCyclic || scc.some(reachesUnsafe)) {
-      for (const id of scc) {
-        unsafe.add(id);
-      }
+    const id = scc[0]!;
+    if (unresolvedFitted.has(id)) {
+      continue;
+    }
+    // SCCs are in reverse topological order (sinks first), so fitted children are already resolved.
+    const mass = computeFittedItemMass(registry, id, edges.get(id) ?? [], fittedMass);
+    if (mass !== undefined) {
+      fittedMass.set(id, mass);
     }
   }
-  return { sccOf, cyclicSccs, unsafe };
+  return { sccOf, cyclicSccs, fittedMass };
 };
 
 /**
- * Checks default-fitted slot cycles iteratively in O(V + E) and returns every item whose factory construction
- * would recurse or throw (on or reaching a cycle, missing fitted item, unresolved gun attachment, missing serving,
- * or paper-map coverage requirement).
+ * Checks default-fitted slot cycles iteratively in O(V + E) and computes each acyclic item's static factory mass
+ * without constructing instances or throwing on malformed dependencies.
  */
-const checkDefaultFittedLoops = (registry: Registry, items: readonly ItemDef[], report: Report): Set<string> => {
-  const { edges, directlyUnsafe } = buildDefaultFittedGraph(registry);
+const checkDefaultFittedLoops = (
+  registry: Registry,
+  items: readonly ItemDef[],
+  report: Report,
+): Map<string, FittedItemMass> => {
+  const { edges, unresolvedFitted } = buildDefaultFittedGraph(registry);
   const sccs = defaultFittedSccs(registry, edges);
-  const { sccOf, cyclicSccs, unsafe } = analyzeFittedSccs(sccs, edges, directlyUnsafe);
+  const { sccOf, cyclicSccs, fittedMass } = analyzeFittedSccs(registry, sccs, edges, unresolvedFitted);
   for (const item of items) {
     const sccIndex = sccOf.get(item.id);
     if (sccIndex !== undefined && cyclicSccs.has(sccIndex)) {
@@ -1759,14 +1852,14 @@ const checkDefaultFittedLoops = (registry: Registry, items: readonly ItemDef[], 
       report('items', item.id, fittedLoop.path, `default fitted slots loop: ${fittedLoop.loop.join(' → ')}`);
     }
   }
-  return unsafe;
+  return fittedMass;
 };
 
 const checkItems = (registry: Registry, report: Report) => {
   const items = [...registry.items.values()];
   checkInventoryNameCollisions(items, report);
   checkDebugStartKits(items, report);
-  const reachesFittedLoop = checkDefaultFittedLoops(registry, items, report);
+  const fittedMass = checkDefaultFittedLoops(registry, items, report);
   const obtainable = obtainableItems(registry);
   const qualities = new Set(items.flatMap((item) => Object.keys(item.tool?.qualities ?? {})));
   const hasIgniter = items.some((item) => item.igniter !== undefined);
@@ -1782,7 +1875,7 @@ const checkItems = (registry: Registry, report: Report) => {
     }
     checkHolder(item, registry, report);
     checkBuoyancy(item, registry, report);
-    checkPackaging(item, registry, report, reachesFittedLoop);
+    checkPackaging(item, registry, report, fittedMass);
     checkItemMass(item, registry, report);
     checkVessel(item, registry, report);
     checkFuelTank(item, report);

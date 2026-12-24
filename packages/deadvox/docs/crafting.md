@@ -56,7 +56,7 @@ Reading a recipe book progresses only while its page is open. Closing the page p
 
 ## Conservation and reversible families
 
-Admission rejects any repeatable chain of crafting, unpacking, disassembly, salvage, boarding removal or world destruction that returns net material gain, using exact rational conservation over all solid and liquid paths rather than single-recipe heuristics. See `packages/engine/src/core/materialCycles.ts`, `materialCycle`, and `packages/engine/src/core/content.ts`, `checkMaterialCycles`.
+Admission rejects any repeatable chain of solid-stock crafting, unpacking, disassembly, salvage, boarding removal or world destruction that returns net material gain, using exact rational conservation over solid transformations rather than single-recipe heuristics; recipes with liquid-only requirements and liquid alternatives within mixed groups stay outside the solid-stock solver, while crafting itself plans liquid draws and solid stock in exact integers so rounding cannot silently lose or mint stock. See `packages/engine/src/core/materialCycles.ts`, `materialCycle`; `packages/engine/src/core/content.ts`, `checkMaterialCycles`; and `packages/engine/src/core/crafting.ts`, `planCraft`.
 
 Authoring validation enforces three additional safety policies across every reversible family:
 

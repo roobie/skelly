@@ -490,26 +490,16 @@ describe('crafting read-only presentation', () => {
     expect(row.components[0]?.vessels[0]?.label).toContain('9007199254740.991');
     expect(row.components[0]?.draws[0]).toContain('9007199254740.991');
 
-    const work = inventory.create('work_in_progress');
-    work.work = {
-      kind: 'craft',
-      recipe: 'fixture_ui_huge_liquid_craft',
-      elapsed: 10,
-      duration: 60,
-      components: [],
-      liquids: [
-        {
-          group: 0,
-          liquid: 'fixture_ui_water',
-          volumeMicrolitres: maxSafe,
-          sources: [{ uid: tank.uid, volumeMicrolitres: maxSafe }],
-        },
-      ],
-    };
-    expect(inventory.add(work, { kind: 'hand', side: 'right' })).toBe(true);
+    const planned = planCraft(liquidRegistry.recipes.get('fixture_ui_huge_liquid_craft')!, reach, character);
+    expect('plan' in planned).toBe(true);
+    if (!('plan' in planned)) {
+      return;
+    }
+    const work = inventory.beginWork(planned.plan);
+    expect(work).toBeDefined();
     const action = runningCraftPresentation(
       inventory,
-      { jobType: 'craft', workUid: work.uid, last: 0, stopped: false },
+      { jobType: 'craft', workUid: work!.uid, last: 0, stopped: false },
       { simSeconds: 0, clock: BASE_CLOCK, compressionActive: false },
     );
     expect(action?.label).toContain('9007199254740.991');
