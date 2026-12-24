@@ -1,9 +1,13 @@
 // What the drive spike does with a car it has taken: a build that changes under it, a driver who moves over, and the
 // collision wireframe.
 import { readFileSync } from 'node:fs';
+import type { Registry } from '@skelly/engine/content';
 import { DRIVE_KEYS } from '@skelly/engine/input';
+import { CanonicalTerrain } from '@skelly/engine/internal/core/canonicalTerrain.ts';
+import { gameMinutes } from '@skelly/engine/internal/core/time.ts';
+import type { MotionStep, VehicleMotionPort } from '@skelly/engine/internal/core/vehicleMotionPort.ts';
 import { applyPose, IDENTITY_POSE, type RigidPose } from '@skelly/engine/internal/core/vehiclePose.ts';
-import { carModelOf, IDLE_INPUT } from '@skelly/engine/vehicles';
+import { carModelOf, copyVehicleWorkPlacement, IDLE_INPUT } from '@skelly/engine/vehicles';
 import { CHUNK } from '@skelly/engine/world';
 import type { DebugHooks } from '@skelly/presentation/debug';
 import type { VehicleCarry } from '@skelly/presentation/internal/render/vehicles.ts';
@@ -15,6 +19,7 @@ import { SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
 import { CONTACT_MODELS } from '../src/vehicleMotion/contactModels.ts';
 import { fixtureHatch } from './driveSpikeFixtureCar.ts';
 import { api, FLAT, GRAVITY, sourceOf } from './driveSpikeSupport.ts';
+import { fixtureTerrain } from './fixtures/terrain.ts';
 import { advance, blockId, createRuntime, fixtureActorColumn, registry, scale } from './snapshotTestSupport.ts';
 
 /** Simulated frames enough for a car put down a metre up to come to rest. */
@@ -35,9 +40,40 @@ beforeAll(async () => {
   await awaitRapier(readFileSync(rapierWasmUrl()));
 });
 
+/** A vehicle physics port for the game's own motion, whose car stands wherever it was started. */
+const standingPort = (): VehicleMotionPort => {
+  let pose: MotionStep['pose'];
+  let wheels = 0;
+  return {
+    contactModel: 'standing',
+    activate: (build, at) => {
+      pose = at;
+      wheels = build.car.wheels.length;
+    },
+    step: () => ({ pose, velocity: { x: 0, y: 0, z: 0 }, heldUp: true, wheels: [] }),
+    wheelSpeeds: () => new Array<number>(wheels).fill(0),
+    snapshot: () => ({}),
+    restore: () => undefined,
+    groundNeeded: () => [],
+    release: () => undefined,
+  };
+};
+
 /** A session on a floor with one car, short of the wheels `absent` names, and a drive spike on it as a page makes one. */
-const driven = (absent: readonly string[] = []) => {
-  const runtime = createRuntime(undefined, false, undefined, { spawn });
+const driven = (absent: readonly string[] = [], content: Registry = registry) => {
+  /** The driving keys a player holds at a wheel the game drives. */
+  const gameKeys = { throttle: false, brake: false, left: false, right: false, starter: false };
+  const runtime = createRuntime(undefined, false, undefined, {
+    spawn,
+    registry: content,
+    vehicleMotion: { port: standingPort(), columnPublished: () => true },
+    // The cells a car leaves are judged for what rested on them.
+    terrainDestruction: (world) => ({
+      terrain: new CanonicalTerrain(world, fixtureTerrain({ scale })),
+      source: { furnitureIn: () => [], lootPointsIn: () => [], supplySourcesIn: () => [], actorsIn: () => [] },
+    }),
+    sampleAtPlayerTick: (_tick, live) => ({ ...live, drive: gameKeys }),
+  });
   for (let dx = -FLOOR_BLOCKS; dx <= FLOOR_BLOCKS; dx++) {
     for (let dz = -FLOOR_BLOCKS; dz <= FLOOR_BLOCKS; dz++) {
       const [x, y, z] = ORIGIN.map(Math.floor) as [number, number, number];
@@ -52,11 +88,12 @@ const driven = (absent: readonly string[] = []) => {
   let drawn: VehicleCarry | undefined;
   const scene = new Scene();
   const hooks = {
-    engine: { scene, config: { scale, radiusChunks: 2 }, registry, world: runtime.world },
+    engine: { scene, config: { scale, radiusChunks: 2 }, registry: content, world: runtime.world },
     keyboard: { held: (code: string) => held.has(code), registry: { label: (action: string) => action } },
     sim: runtime.sim,
     seat: runtime.session.seat,
     inventory: runtime.inventory,
+    drive: runtime.session.drive,
     body: runtime.session.body,
     vehicleMeshes: {
       carry: (_id: number, carry: VehicleCarry | undefined) => {
@@ -99,7 +136,7 @@ const driven = (absent: readonly string[] = []) => {
     runtime.session.seat.sit(id);
     run(2);
   };
-  return { runtime, id, spike, run, held, scene, offered, take, getIn, getOut, drawn: () => drawn };
+  return { runtime, id, spike, run, held, gameKeys, scene, offered, take, getIn, getOut, drawn: () => drawn };
 };
 
 /** Starts the engine, puts the car in first and holds the throttle for `frames`, as a driver does. */
@@ -164,6 +201,72 @@ const takeOff = ({ runtime, id }: ReturnType<typeof driven>, fittingId: string) 
     removed,
     fitBack: () => runtime.inventory.vehicleTransfer({ ...target, kind: 'install' }),
   };
+};
+
+/** The driver's seat of the car `driven` registers. */
+const DRIVER_SEAT = 'front_seat_near';
+
+/** The shipped content, changed as a pack may author it so that work can take out that seat. */
+const serviceableSeat = (): Registry => {
+  const items = new Map(registry.items);
+  const blueprint = registry.vehicleBlueprints.get('hatchback')!;
+  const seat = blueprint.fittings.find(({ id }) => id === DRIVER_SEAT)!;
+  const provider = blueprint.fittings.find(({ id }) => id === seat.supportedBy[0])!.part;
+  const [seatDef, providerDef] = [items.get(seat.part)!, items.get(provider)!];
+  const mount = seatDef.vehicle!.mount ?? 'fixture_mount';
+  items.set(seat.part, { ...seatDef, vehicle: { ...seatDef.vehicle!, mount } });
+  items.set(provider, {
+    ...providerDef,
+    vehicle: { ...providerDef.vehicle!, sites: { ...providerDef.vehicle!.sites, [seat.id]: 'Fixture site' } },
+  });
+  const worked = {
+    ...seat,
+    service: { mount, timeGameMinutes: gameMinutes(1), qualities: {} },
+    site: seat.site ?? { provider, key: seat.id },
+  };
+  const fittings = blueprint.fittings.map((fitting) => (fitting === seat ? worked : fitting));
+  const vehicleBlueprints = new Map(registry.vehicleBlueprints).set(blueprint.id, { ...blueprint, fittings });
+  return { ...registry, items, vehicleBlueprints };
+};
+
+/**
+ * Starts the work that takes the part in `fittingId` out of the build, with the player's hands emptied for it, as a
+ * player does from beside the build.
+ */
+const startRemoval = ({ runtime, id }: ReturnType<typeof driven>, fittingId: string): void => {
+  const { inventory, sim } = runtime;
+  for (const held of [inventory.hands.left, inventory.hands.right]) {
+    if (held && !inventory.move(held, { kind: 'pile', pos: inventory.dropFeet()! }).ok) {
+      throw new Error('The hand did not empty');
+    }
+  }
+  for (const tool of ['scissor_jack', 'wrench']) {
+    if (!inventory.add(inventory.create(tool), { kind: 'pile', pos: inventory.dropFeet()! })) {
+      throw new Error(`The ${tool} did not fit`);
+    }
+  }
+  const { fittings, sites } = inventory.vehicles.get(id)!;
+  const part = fittings.find((fitting) => fitting.id === fittingId)!.item.type;
+  const site = sites.find((candidate) => candidate.id === fittingId)!;
+  const refusal = sim.actions.beginCraft({
+    kind: 'partService',
+    site: { kind: 'vehicle', vehicleId: id, target: { id: fittingId, ...copyVehicleWorkPlacement(site) } },
+    operation: 'remove',
+    part,
+    timeGameMinutes: (site.service ?? runtime.inventory.registry.items.get(part)!.vehicle!.service)!.timeGameMinutes,
+  });
+  if (refusal !== undefined) {
+    throw new Error(`The removal did not start: ${JSON.stringify(refusal)}`);
+  }
+};
+
+/** Works the started removal through to its end. */
+const finishRemoval = ({ runtime, id }: ReturnType<typeof driven>): void => {
+  const { duration, elapsed } = runtime.inventory.vehicles.get(id)!.work!.work!;
+  runtime.sim.scheduler.advance((duration - elapsed) / runtime.sim.clock.ratio + 1);
+  if (runtime.inventory.vehicles.get(id)!.work) {
+    throw new Error(`The removal did not finish: ${JSON.stringify(runtime.sim.actions.job)}`);
+  }
 };
 
 const wheelAt = (side: 'front' | 'rear'): [string, string] => {
@@ -233,17 +336,19 @@ describe('a car the drive holds, whose parts have changed', () => {
     expect(leanOf(drawn()!)).toBeLessThan(0.05);
   });
 
-  it('drives on without a wheel taken off while the driver sits, its engine still running', async () => {
+  it('drives on without a wheel the driver got out to take off, its engine still running', async () => {
     const [wheel] = wheelAt('rear');
     const fixture = driven();
-    const { run, held, drawn, take, id, runtime } = fixture;
+    const { run, held, drawn, take, getIn, getOut, id, runtime } = fixture;
     await take();
     driveOff(fixture, 60);
     stop(fixture);
     const stopped = strayOf(hullOf(drawn()!), IDENTITY_POSE);
 
-    const work = takeOff(fixture, wheel);
-    expect(work.removed).toBeUndefined();
+    expect(getOut()).toBe(true);
+    startRemoval(fixture, wheel);
+    finishRemoval(fixture);
+    getIn();
     run(2);
     expect(drawn()!.parts.has(wheel)).toBe(false);
     expect(strayOf(hullOf(drawn()!), IDENTITY_POSE)).toBeCloseTo(stopped, 1);
@@ -325,6 +430,56 @@ describe('a car the player sits in but does not drive', () => {
     run(90);
     expect(runtime.inventory.vehicles.carried(id)?.moving).toBe(true);
     expect(strayOf(hullOf(drawn()!), IDENTITY_POSE) - stood).toBeGreaterThan(1);
+  });
+});
+
+describe('the bench asked for a car it must not take', () => {
+  it('takes no car by any command while the game itself moves one', async () => {
+    const fixture = driven();
+    const { runtime, id, spike, run, gameKeys, take, getOut } = fixture;
+    await take();
+    // A lap to replay.
+    spike.toggleRecording();
+    run(10);
+    spike.toggleRecording();
+    stop(fixture);
+    expect(getOut()).toBe(true);
+    const other = runtime.inventory.registerVehicle({
+      placementKey: 'taken.other',
+      blueprint: 'hatchback',
+      origin: [ORIGIN[0], ORIGIN[1], ORIGIN[2] + 8],
+      facing: 'e',
+    });
+    runtime.session.seat.sit(other);
+    run(2);
+    gameKeys.throttle = true;
+    run(10);
+    expect(runtime.session.drive.moving()).toBe(true);
+    const left = runtime.inventory.vehicles.carried(id);
+
+    const refused = (command: string) => {
+      run(2);
+      expect(runtime.session.seat.occupied?.vehicleId, command).toBe(other);
+      expect(spike.driving, command).toBe(false);
+      expect(runtime.inventory.vehicles.carried(id), command).toEqual(left);
+    };
+    await spike.takeNearestCar();
+    refused('take');
+    spike.toggleRecording();
+    refused('record');
+    await spike.replay();
+    refused('replay');
+  });
+
+  it('takes no car whose driver’s seat is being taken out', async () => {
+    const fixture = driven([], serviceableSeat());
+    const { runtime, spike, take } = fixture;
+    startRemoval(fixture, DRIVER_SEAT);
+
+    await take();
+
+    expect(runtime.session.seat.occupied).toBeUndefined();
+    expect(spike.car).toBeUndefined();
   });
 });
 

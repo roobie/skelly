@@ -173,8 +173,8 @@ of mass and inertia, because a loaded locker or a stowed spare is real weight ou
 (`packages/engine/src/core/stowage.ts`, `stowedBodies`). A stowable item must have model parts, since they are what
 place its mass in the slot. Mass is read from a build as it stands, so it follows kit stowed or taken out
 (`packages/engine/src/core/vehicleProjection.ts`, `assembledBuild`); a blueprint claims none, because its load-out is
-filled when it spawns. A moving car keeps the mass it started with and reads it again at its next start; see
-`docs/vehicles.md`, "A moving build". A tank's liquid, what a fitted container holds outside its slots, a cargo space's
+filled when it spawns. A moving car keeps the mass it started with and reads it again at its next start, or when a
+save that holds it moving is loaded; see `docs/vehicles.md`, "A moving build". A tank's liquid, what a fitted container holds outside its slots, a cargo space's
 contents and the people aboard do not count until #2436, since none has a seat to place it by. See
 `test/stowedMass.test.ts`.
 
@@ -403,7 +403,8 @@ build is, so it is hit, heard and reaches from there, and nothing of the player 
 (`packages/engine/src/game/playerSeat.ts`, `PlayerSeat`). A seated body is among no other bodies, because its build
 is the obstacle where it sits: actors pass through it, and a build, a door or a part shuts without waiting for it, or
 a build that stopped with its driver aboard would never stand. Nor are its feet on the ground, so a trap under
-the build does not catch it, and it sits upright whatever stance it got in from, so its hit box and reach are the
+the build does not catch it. A player a trap already holds gets into no seat, since the car would carry
+them off from it. A seated body sits upright whatever stance it got in from, so its hit box and reach are the
 seated figure's. A seat that slides carries whoever sits on it
 (`packages/engine/src/core/vehicleSeat.ts`, `seatPlaceOf`). A driver takes the seat nearest a steering control
 (`packages/engine/src/core/vehicleSeat.ts`, `driverSeatOf`).

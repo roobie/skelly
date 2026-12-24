@@ -977,6 +977,29 @@ describe('a driver who takes the wheel and drives off', () => {
     expect(causeOf(f, seat), 'with the block gone').toBe('admitted');
   });
 
+  it('refuses a seat to a player a trap holds, and admits them once it lets go', () => {
+    const { f, seat, door } = outsideDoor();
+    setDoor(f, door, true);
+    const trapDef = [...registry.items.values()].find((def) => def.trap !== undefined)!;
+    const trap = f.session.inventory.create(trapDef.id);
+    expect(f.session.inventory.add(trap, { kind: 'hand', side: 'right' })).toBe(true);
+    const beside = [...f.session.body.pos] as Vec3;
+    // Set from a step back, so that it lies where the seat is in reach from; a trap goes down a block ahead.
+    f.session.body.pos = [beside[0], beside[1], beside[2] + 1];
+    expect(f.session.survival.use(trap), 'the player sets the trap').toBeUndefined();
+    f.run(SECONDS_TO_SET * 60);
+    f.session.body.pos = beside;
+    f.run();
+    expect(trap.trap?.state).toBe('holding');
+    expect(causeOf(f, seat)).toBe('trapped');
+    expect(f.session.seat.enter(f.id, seat)).toBe(actionText(registry).vehicleParts.trapped);
+    expect(f.session.seat.occupied).toBeUndefined();
+
+    f.run(trapDef.trap!.holdSimSeconds * 60);
+
+    expect(causeOf(f, seat)).toBe('admitted');
+  });
+
   it('refuses a driver seat to a player on the other side of its door from the one it opens to', () => {
     const { f, blueprint, seat, door } = outsideDoor();
     setDoor(f, door, true);

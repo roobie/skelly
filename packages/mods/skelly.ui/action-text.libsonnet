@@ -63,6 +63,7 @@
     noRoom: 'No room to get out here',
     wrongSide: "The door's on the other side",
     seated: "I'm already sitting",
+    trapped: 'The trap has my leg',
     stillMoving: "It's still moving",
   },
   hints: {

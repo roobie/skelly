@@ -305,6 +305,7 @@
           "operate": "{action} the {part}",
           "seated": "I'm already sitting",
           "stillMoving": "It's still moving",
+          "trapped": "The trap has my leg",
           "wrongSide": "The door's on the other side"
         }
       },

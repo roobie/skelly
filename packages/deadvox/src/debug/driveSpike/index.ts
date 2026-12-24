@@ -260,14 +260,28 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     hooks.vehicleMeshes.carry(id, undefined);
   };
 
-  /**
-   * The debug take: makes `build` the taken car and seats the player at its wheel; undefined, with a notice, for a
-   * build with no driver's seat.
-   */
+  /** Seats the player at the wheel of `build`: its driver's seat, or undefined with a notice and nothing changed. */
+  const sitAtWheel = ({ id, vehicle }: { id: number; vehicle: VehicleInstance }): string | undefined => {
+    // Both would write one car's pose, or the game's would go on with nobody left in it.
+    if (hooks.drive.moving()) {
+      hooks.showNotice('A car is still moving');
+      return undefined;
+    }
+    const driverSeat = driverSeatOf(registry, vehicle);
+    const outcome = driverSeat ? hooks.seat.sit(id) : 'noSeat';
+    if (outcome === 'seated') {
+      return driverSeat?.fittingId;
+    }
+    hooks.showNotice(
+      outcome === 'inWork' ? "Its driver's seat is being taken out" : 'This build has no seat to drive from',
+    );
+    return undefined;
+  };
+
+  /** The debug take: makes `build` the taken car with the player at its wheel; undefined where they cannot sit there. */
   const take = (build: { id: number; vehicle: VehicleInstance }): TakenCar | undefined => {
-    const driverSeat = driverSeatOf(registry, build.vehicle);
-    if (!driverSeat || hooks.seat.sit(build.id) === 'noSeat') {
-      hooks.showNotice('This build has no seat to drive from');
+    const driverSeatId = sitAtWheel(build);
+    if (driverSeatId === undefined) {
       return undefined;
     }
     if (taken && taken.id !== build.id) {
@@ -277,7 +291,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         controls.press('drive.handbrake');
       }
     }
-    taken = readBuild(build, driverSeat.fittingId);
+    taken = readBuild(build, driverSeatId);
     return taken;
   };
 
@@ -646,14 +660,14 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         return;
       }
       await rapier.awaitRapier();
-      world ??= openWorld();
-      interrupt();
       // Taking the car already held is getting back in, which leaves its engine as it was.
-      const running = taken?.id === build.id && world.powertrain?.state().running === true;
+      const running = taken?.id === build.id && world?.powertrain?.state().running === true;
       const car = take(build);
       if (!car) {
         return;
       }
+      world ??= openWorld();
+      interrupt();
       putDown(world, car, { placement: car.parked, liftMetres: LIFT_METRES, running });
       const mode = DRIVE_CAMERA_MODES.find((known) => known === viewName);
       // The take has just seated the player at the wheel.
