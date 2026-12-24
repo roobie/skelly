@@ -113,6 +113,65 @@ it('draws a build without a model that failed to load', async () => {
   }
 });
 
+it.each(['sat in', 'driven by a mover'] as const)(
+  'draws a build %s at once from the models that are in, and once more when the rest are',
+  async (use) => {
+    const { inventory, vehicles, ids } = parked(registry, [largestBlueprint()]);
+    const [id] = ids as [number];
+    const own = [...new Set(partModels(registry, vehicles))];
+    const [held, alsoHeld, ...first] = own;
+    const library = landedModels(registry, own);
+    try {
+      const rendered = new VehicleMeshes(registry, library.models, scale.blockSize);
+      const sync = () => rendered.sync(inventory, 0, use === 'sat in' ? id : undefined);
+      if (use === 'driven by a mover') {
+        rendered.carry(id, { body: new Matrix4(), parts: new Map() });
+      }
+      sync();
+      await Promise.all(first.map((model) => library.land(model)));
+      sync();
+      const partial = rendered.groupFor(id)!;
+      expect(partial.children.length).toBeGreaterThan(0);
+
+      await library.land(held!);
+      sync();
+      expect(rendered.groupFor(id), 'one model still to arrive').toBe(partial);
+
+      await library.land(alsoHeld!);
+      sync();
+      expect(rendered.groupFor(id)!.children.length).toBeGreaterThan(partial.children.length);
+      rendered.dispose();
+    } finally {
+      library.restore();
+    }
+  },
+);
+
+it('draws a build whose model was still loading when the page was hidden and play went on', async () => {
+  const { inventory, vehicles, ids } = parked(registry, [largestBlueprint()]);
+  const [id] = ids as [number];
+  const [late, ...rest] = [...new Set(partModels(registry, vehicles))];
+  const library = landedModels(registry, [late!, ...rest]);
+  try {
+    const rendered = new VehicleMeshes(registry, library.models, scale.blockSize);
+    rendered.sync(inventory, 0);
+    await Promise.all(rest.map((model) => library.land(model)));
+    rendered.sync(inventory, 1);
+    // What the view does on `pagehide`, after which the same view may play on.
+    library.models.dispose();
+    rendered.dispose();
+
+    rendered.sync(inventory, 2);
+    await library.land(late!);
+    rendered.sync(inventory, 3);
+
+    expect(rendered.groupFor(id)!.children.length).toBeGreaterThan(0);
+    rendered.dispose();
+  } finally {
+    library.restore();
+  }
+});
+
 it('neither projects nor redraws a parked build that stands unchanged, and redraws it once its record changes', () => {
   const { inventory, vehicles, ids } = parked(registry, [largestBlueprint()]);
   const [id] = ids as [number];

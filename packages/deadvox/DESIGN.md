@@ -3211,9 +3211,12 @@ anchor, so the pass is cheap and its anchors stay exactly those of testing every
 build is drawn anew only when what it is drawn from changes, and not before each of its part
 models has loaded or failed: the model library loads its models after the world appears,
 redrawing every build on each of those loads held the frame rate to a crawl, and redrawing one
-as each of its own arrived froze frames. For the same reason only a few builds ready together are
-first drawn in one frame, though one a mover draws does not wait its turn, and a build that
-stands unchanged is not even projected each frame. A build none of whose columns is shown is out
+as each of its own arrived froze frames. A build the player sits in or a mover draws is never
+left undrawn for one slow model: it is first drawn as soon as any of its parts can be, from what is
+in, and once more when the rest has arrived or failed. To limit first-drawing work, a frame starts no further first drawing
+once its first drawings have done a set amount of it, which does not shorten any one drawing, and
+a build in use does not wait its turn. A build that stands unchanged is not even projected each
+frame. A build none of whose columns is shown is out
 of the scene, since drawing it costs frame time nobody sees. Builds that look alike in some
 material share one copy of it, because a copy each costs a material change at every draw. Kit
 stowed in a build's slots changes without its build changing, so a build is checked against its

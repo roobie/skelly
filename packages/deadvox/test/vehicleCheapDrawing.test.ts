@@ -1,13 +1,27 @@
-import type { Inventory } from '@skelly/engine/inventory';
+import type { Registry } from '@skelly/engine/content';
+import { Inventory } from '@skelly/engine/inventory';
+import { blockingBoxes, projectVehicleParts } from '@skelly/engine/vehicles';
+import { CHUNK, type Vec3 } from '@skelly/engine/world';
 import { applyItemStateLook, materialLook } from '@skelly/presentation/internal/render/itemStateLook.ts';
-import type { ModelLibrary } from '@skelly/presentation/internal/render/models.ts';
+import { indexModelMaterials, type ModelLibrary } from '@skelly/presentation/internal/render/models.ts';
 import { VehicleFinishes } from '@skelly/presentation/internal/render/vehicleFinishes.ts';
 import { VehicleMeshes } from '@skelly/presentation/internal/render/vehicles.ts';
-import { BoxGeometry, Group, type Material, Matrix4, Mesh, MeshStandardMaterial, type Object3D, Texture } from 'three';
+import {
+  Box3,
+  BoxGeometry,
+  Group,
+  type Material,
+  Matrix4,
+  Mesh,
+  MeshStandardMaterial,
+  type Object3D,
+  Texture,
+  Vector3,
+} from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { carriedAbout } from './parkedPoseSupport.ts';
-import { createRuntime, scale, registry as shipped } from './snapshotTestSupport.ts';
-import { near, parkedFixture, registry } from './stowedKitSupport.ts';
+import { scale, registry as shipped } from './snapshotTestSupport.ts';
+import { far, kitType, near, parkedFixture, registry } from './stowedKitSupport.ts';
 
 /** Model copies as empty groups named for their model, so the drawing is read without any file loaded. */
 const named = (name: string): Group => Object.assign(new Group(), { name });
@@ -28,19 +42,41 @@ const drawing = (build: Object3D): string[] => {
   return nodes;
 };
 
-/** A renderer of the fixture build over columns that `shows` picks by their lowest corner, in blocks. */
-const revealing = (shows: (x: number) => boolean) => {
-  const fixture = parkedFixture();
+/** The box round what the fixture build draws where it is parked, in world metres. */
+const reachOf = ({ id, vehicle }: ReturnType<typeof parkedFixture>): Box3 => {
+  const reach = new Box3();
+  for (const { min, max } of projectVehicleParts(registry, id, vehicle(), scale.blockSize).flatMap(blockingBoxes)) {
+    reach.expandByPoint(new Vector3(...min)).expandByPoint(new Vector3(...max));
+  }
+  return reach;
+};
+
+/** The fixture's two racks and nothing else, so the kit stowed in them reaches well past what they reach bare. */
+const racks = {
+  ...registry,
+  vehicleBlueprints: new Map(registry.vehicleBlueprints).set('fixture_racks', {
+    ...registry.vehicleBlueprints.get('fixture_kit')!,
+    id: 'fixture_racks',
+    fittings: registry.vehicleBlueprints
+      .get('fixture_kit')!
+      .fittings.filter(({ id }) => id === near.id || id === far.id)
+      .map((fitting) => ({ ...fitting, supportedBy: [] })),
+  }),
+};
+const parkedRacks = (origin?: Vec3) => parkedFixture('fixture_racks', origin, racks);
+
+/** A renderer of a fixture build over columns that `shows` picks by their lowest corner, in blocks. */
+const revealing = (shows: (x: number, z: number) => boolean, fixture = parkedFixture()) => {
   const columns = { revealVersion: 0, shows };
   const rendered = new VehicleMeshes(registry, loaded, scale.blockSize, {
     reveal: {
       get revealVersion() {
         return columns.revealVersion;
       },
-      isRevealed: (x) => columns.shows(x),
+      isRevealed: (x, z) => columns.shows(x, z),
     },
   });
-  const show = (next: (x: number) => boolean) => {
+  const show = (next: typeof shows) => {
     columns.shows = next;
     columns.revealVersion += 1;
   };
@@ -68,7 +104,7 @@ describe('a build no column of which is shown', () => {
     rendered.sync(inventory, 1);
     expect(inScene(), 'hidden').toBe(false);
 
-    // Kit taken, which changes an item in place and leaves the record; then a part off and a door open.
+    // Kit taken, which changes an item in place; then a part off and a door open.
     const [{ item }] = fitting(near.id).item.pockets![0]! as [{ item: Parameters<Inventory['move']>[0] }];
     expect(inventory.move(item, { kind: 'hand', side: 'right' }).ok).toBe(true);
     rendered.sync(inventory, 2);
@@ -79,27 +115,64 @@ describe('a build no column of which is shown', () => {
     show(nowhere);
     rendered.sync(inventory, 4);
     const build = vehicle();
-    const wheel = build.fittings.findLast((each) => each.id.includes('wheel'))!;
-    inventory.vehicles.replace(registry, id, { ...build, fittings: build.fittings.filter((each) => each !== wheel) });
+    const gone = build.fittings.findLast((each) => each.id !== near.id && registry.items.get(each.item.type)?.model)!;
+    inventory.vehicles.replace(registry, id, { ...build, fittings: build.fittings.filter((each) => each !== gone) });
     inventory.vehicles.setOpen(registry, id, near.id, true);
     rendered.sync(inventory, 5);
     show(everywhere);
     rendered.sync(inventory, 1e3);
 
     expect(inScene(), 'shown again').toBe(true);
-    expect(drawing(rendered.groupFor(id)!), 'wheel off, door open').toEqual(freshDrawing(inventory, id));
+    expect(drawing(rendered.groupFor(id)!), 'part off, door open').toEqual(freshDrawing(inventory, id));
     expect(drawing(rendered.groupFor(id)!)).not.toEqual(before);
+    rendered.dispose();
+  });
+
+  it('is shown or left out by the kit stowed in it now, which no new record tells of', () => {
+    const takeKit = (from: ReturnType<typeof parkedFixture>) =>
+      [near.id, far.id].map((rack, index) => {
+        const item = from.kitIn(rack);
+        expect(from.inventory.move(item, { kind: 'hand', side: index === 0 ? 'right' : 'left' }).ok).toBe(true);
+        return item;
+      });
+    const stowedReach = reachOf(parkedRacks()).max.z / scale.blockSize;
+    const bare = parkedRacks();
+    takeKit(bare);
+    // Stood so that a column edge falls inside what only the kit reaches.
+    const edge = CHUNK * 10;
+    const shift = Math.ceil(edge - stowedReach);
+    expect(reachOf(bare).max.z / scale.blockSize + shift, 'the racks alone stop short of the edge').toBeLessThan(edge);
+    const fixture = parkedRacks([3, 7, -2 + shift]);
+    const { inventory, fitting, rendered, inScene } = revealing((_x, z) => z >= edge, fixture);
+
+    rendered.sync(inventory, 0);
+    expect(inScene(), 'the kit reaches into the shown column').toBe(true);
+
+    const kit = takeKit(fixture);
+    rendered.sync(inventory, 1);
+    expect(inScene(), 'taken out').toBe(false);
+
+    for (const [index, rack] of [near.id, far.id].entries()) {
+      expect(inventory.move(kit[index]!, { kind: 'pocket', owner: fitting(rack).item, pocket: 0 }).ok).toBe(true);
+    }
+    rendered.sync(inventory, 2);
+    expect(inScene(), 'stowed again').toBe(true);
     rendered.dispose();
   });
 
   it('is not projected again while it stands unchanged', () => {
     const { inventory, rendered } = revealing(nowhere);
+    const loose = inventory.create(kitType);
+    expect(inventory.add(loose, { kind: 'hand', side: 'right' })).toBe(true);
     rendered.sync(inventory, 0);
     // A projection reads each fitting's item definition, and so does reading its kit or signing its drawing.
     const read = vi.spyOn(registry.items, 'get');
     try {
       rendered.sync(inventory, 1);
-      inventory.version += 1;
+      const before = inventory.version;
+      expect(inventory.move(loose, { kind: 'hand', side: 'left' }).ok).toBe(true);
+      expect(inventory.version).not.toBe(before);
+      read.mockClear();
       rendered.sync(inventory, 2);
 
       expect(read).not.toHaveBeenCalled();
@@ -164,24 +237,27 @@ const materialsOf = (rendered: VehicleMeshes, id: number): Set<Material> => {
   return materials;
 };
 
-/** Test-owned builds, one for each paint named, each the shipped hatchback with its bonnet painted so. */
+/** Test-owned builds, one for each paint named, each a shipped car with every part painted so. */
 const paintedBuilds = (paints: readonly string[]) => {
-  const hatchback = shipped.vehicleBlueprints.get('hatchback')!;
+  const car = shipped.vehicleBlueprints.get('hatchback')!;
   const [first] = [...shipped.finishes.values()];
   const coat = { amount: 1, roughness: 0.1, metallic: 0 };
+  const content = {
+    ...shipped,
+    finishes: new Map(shipped.finishes),
+    vehicleBlueprints: new Map(shipped.vehicleBlueprints),
+  };
   for (const [index, id] of ['fixture_coat_a', 'fixture_coat_b'].entries()) {
     const colour = [index, 0.5, 0.5] as [number, number, number];
-    shipped.finishes.set(id, { ...first!, id, colour, finish: { ...first!.finish, clearcoat: coat } });
+    content.finishes.set(id, { ...first!, id, colour, finish: { ...first!.finish, clearcoat: coat } });
   }
-  const { inventory } = createRuntime();
+  const inventory = new Inventory(content);
   const ids = paints.map((paint, index) => {
     const blueprint = `fixture_painted_${index}`;
-    shipped.vehicleBlueprints.set(blueprint, {
-      ...hatchback,
+    content.vehicleBlueprints.set(blueprint, {
+      ...car,
       id: blueprint,
-      fittings: hatchback.fittings.map((fitting) =>
-        fitting.id === 'bonnet' ? { ...fitting, finish: paint } : fitting,
-      ),
+      fittings: car.fittings.map((fitting) => ({ ...fitting, finish: paint })),
     });
     return inventory.registerVehicle({
       placementKey: `cheap.${index}`,
@@ -190,19 +266,22 @@ const paintedBuilds = (paints: readonly string[]) => {
       facing: 'n',
     });
   });
-  return { inventory, ids };
+  return { content, inventory, ids };
+};
+
+/** Models of which one of `content`'s first build's is heavy enough that a build drawing it is all a sync takes on. */
+const heavyModels = (content: Registry, inventory: Inventory, id: number) => {
+  const [heavyId] = inventory.vehicles
+    .get(id)!
+    .fittings.flatMap(({ item }) => content.items.get(item.type)?.model ?? []);
+  const heavy = new Group().add(new Mesh(new BoxGeometry(1, 1, 1, 60, 60, 60), new MeshStandardMaterial()));
+  return { has: () => true, part: (model: string) => (model === heavyId ? heavy.clone() : new Group()) } as never;
 };
 
 describe('first drawings', () => {
   it('of many builds ready at once are spread over syncs', () => {
-    const { inventory, ids } = paintedBuilds(['fixture_coat_a', 'fixture_coat_a', 'fixture_coat_a']);
-    // One part model heavy enough that a build of it is all a sync takes on.
-    const bonnet = shipped.items.get(
-      shipped.vehicleBlueprints.get('hatchback')!.fittings.find(({ id }) => id === 'bonnet')!.part,
-    )!.model;
-    const heavy = new Group().add(new Mesh(new BoxGeometry(1, 1, 1, 60, 60, 60), new MeshStandardMaterial()));
-    const models = { has: () => true, part: (id: string) => (id === bonnet ? heavy.clone() : new Group()) } as never;
-    const rendered = new VehicleMeshes(shipped, models, scale.blockSize);
+    const { content, inventory, ids } = paintedBuilds(['fixture_coat_a', 'fixture_coat_a', 'fixture_coat_a']);
+    const rendered = new VehicleMeshes(content, heavyModels(content, inventory, ids[0]!), scale.blockSize);
     const drawn = () => ids.filter((id) => rendered.groupFor(id)).length;
 
     rendered.sync(inventory, 0);
@@ -212,16 +291,76 @@ describe('first drawings', () => {
     expect(drawn()).toBe(ids.length);
     rendered.dispose();
   });
+
+  it('are not held back by a build drawn before that is drawn again', () => {
+    const { content, inventory, ids } = paintedBuilds(['fixture_coat_a', 'fixture_coat_a']);
+    const [one, two] = ids as [number, number];
+    const rendered = new VehicleMeshes(content, heavyModels(content, inventory, one), scale.blockSize);
+    rendered.sync(inventory, 0);
+    const before = rendered.groupFor(one);
+    const build = inventory.vehicles.get(one)!;
+    const [x, y, z] = build.origin;
+    inventory.vehicles.replace(content, one, { ...build, origin: [x + 1, y, z] });
+
+    rendered.sync(inventory, 1);
+
+    expect(rendered.groupFor(one), 'drawn again').not.toBe(before);
+    expect(rendered.groupFor(two), 'and the newcomer in the same sync').toBeDefined();
+    rendered.dispose();
+  });
+});
+
+describe('a drawing that fails half way', () => {
+  it('leaves the drawing before it, and holds no material', () => {
+    const { content, inventory, ids } = paintedBuilds(['fixture_coat_a']);
+    const [id] = ids as [number];
+    const fine = new Group().add(new Mesh(new BoxGeometry(), new MeshStandardMaterial()));
+    // A material only the failing drawing takes, ahead of a mesh no anchor can be worked out for.
+    const source = new MeshStandardMaterial();
+    const freed = vi.fn();
+    vi.spyOn(source, 'clone').mockImplementation(() => {
+      const copy = new MeshStandardMaterial();
+      copy.addEventListener('dispose', freed);
+      return copy as never;
+    });
+    const unanchorable = new BoxGeometry();
+    unanchorable.deleteAttribute('normal');
+    const broken = new Group().add(new Mesh(new BoxGeometry(), source), new Mesh(unanchorable, source));
+    let scene = fine;
+    const rendered = new VehicleMeshes(
+      content,
+      { has: () => true, part: () => scene.clone() } as never,
+      scale.blockSize,
+    );
+    rendered.sync(inventory, 0);
+    const before = rendered.groupFor(id)!;
+    const build = inventory.vehicles.get(id)!;
+    const [x, y, z] = build.origin;
+    inventory.vehicles.replace(content, id, { ...build, origin: [x + 1, y, z] });
+    scene = broken;
+
+    expect(() => rendered.sync(inventory, 1)).toThrow();
+
+    expect(rendered.group.children).toEqual([before]);
+    expect(rendered.groupFor(id)).toBe(before);
+    expect(freed, 'the copy it took').toHaveBeenCalledTimes(1);
+    rendered.dispose();
+  });
 });
 
 describe('materials shared between builds', () => {
-  it('are one copy for one look, which outlives either build and is freed with the last', () => {
-    const { inventory, ids } = paintedBuilds(['fixture_coat_a', 'fixture_coat_a']);
+  it('are one copy for one look, which outlives either build and is freed once, with the last', () => {
+    const { content, inventory, ids } = paintedBuilds(['fixture_coat_a', 'fixture_coat_a']);
     const [one, two] = ids as [number, number];
-    const rendered = new VehicleMeshes(shipped, paintedModels(), scale.blockSize);
+    const rendered = new VehicleMeshes(content, paintedModels(), scale.blockSize);
     rendered.sync(inventory, 0);
     const materials = [...materialsOf(rendered, one)];
-    expect([...materialsOf(rendered, two)], 'the same paint and glass').toEqual(materials);
+    const sameCopies = () => {
+      const other = materialsOf(rendered, two);
+      return other.size === materials.length && materials.every((material) => other.has(material));
+    };
+    expect(materials.length).toBeGreaterThan(0);
+    expect(sameCopies(), 'the same paint and glass').toBe(true);
     const freed = materials.map((material) => vi.spyOn(material, 'dispose'));
 
     inventory.vehicles.end(one);
@@ -229,7 +368,7 @@ describe('materials shared between builds', () => {
     for (const spy of freed) {
       expect(spy, 'still drawn by the other').not.toHaveBeenCalled();
     }
-    expect([...materialsOf(rendered, two)]).toEqual(materials);
+    expect(sameCopies()).toBe(true);
 
     inventory.vehicles.end(two);
     rendered.sync(inventory, 2);
@@ -238,10 +377,24 @@ describe('materials shared between builds', () => {
     }
   });
 
+  it('are never one copy for two materials that a loaded file marks as one look', () => {
+    const claims = [0, 1].map(() => {
+      const material = new MeshStandardMaterial();
+      // What a file's own material extras leave in the user data.
+      material.userData = { stateLook: 'claimed' };
+      return material;
+    });
+    const scene = new Group().add(...claims.map((material) => new Mesh(new BoxGeometry(), material)));
+
+    indexModelMaterials({ scene, parser: { associations: new Map(), json: {} } } as never);
+
+    expect(materialLook(claims[0]!)).not.toBe(materialLook(claims[1]!));
+  });
+
   it('are never one copy for two paints', () => {
-    const { inventory, ids } = paintedBuilds(['fixture_coat_a', 'fixture_coat_b']);
+    const { content, inventory, ids } = paintedBuilds(['fixture_coat_a', 'fixture_coat_b']);
     const [one, two] = ids as [number, number];
-    const rendered = new VehicleMeshes(shipped, paintedModels(), scale.blockSize);
+    const rendered = new VehicleMeshes(content, paintedModels(), scale.blockSize);
     rendered.sync(inventory, 0);
     const other = materialsOf(rendered, two);
     const unshared = [...materialsOf(rendered, one)].filter((material) => !other.has(material));
@@ -251,13 +404,13 @@ describe('materials shared between builds', () => {
   });
 
   it('are never one copy for a paint with its coat and without', () => {
-    const { inventory, ids } = paintedBuilds(['fixture_coat_a', 'fixture_coat_a']);
+    const { content, inventory, ids } = paintedBuilds(['fixture_coat_a', 'fixture_coat_a']);
     const [one, two] = ids as [number, number];
     const finishes = new VehicleFinishes({ texture: new Texture(), update: () => undefined }, 0.25, {
       add: () => undefined,
     } as never);
     let columns = 0;
-    const rendered = new VehicleMeshes(shipped, paintedModels(), scale.blockSize, {
+    const rendered = new VehicleMeshes(content, paintedModels(), scale.blockSize, {
       finishes,
       reveal: {
         get revealVersion() {

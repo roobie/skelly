@@ -27,7 +27,7 @@ import { bundledAssetUrl, type PackAssetFiles } from '../presentation/bundledAss
 import { asParseFailure, type Cancel, type FetchRetry, retrying } from './fetchRetry.ts';
 import { type ActionPartPath, actionPartPaths, cloneHeldModel, type HeldModel, namedNodes } from './firearmModel.ts';
 import type { ItemLook, ItemLookSlot } from './itemLook.ts';
-import { fittedStateGroup } from './itemStateLook.ts';
+import { fittedStateGroup, forgetStateLook } from './itemStateLook.ts';
 import { applyModelMaterials } from './modelMaterials.ts';
 
 /**
@@ -146,6 +146,7 @@ export const indexModelMaterials = (gltf: GLTF): GLTF => {
     }
     if (node instanceof Mesh) {
       for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+        forgetStateLook(material);
         material.userData.itemMaterialIndex =
           gltf.parser.associations.get(material)?.materials ?? gltf.parser.json.materials?.length ?? 0;
       }
@@ -305,6 +306,9 @@ export class ModelLibrary {
   private readonly unsettled: Set<string>;
   private readonly cancels = new Set<Cancel>();
   private readonly loadNext: () => void;
+  /** Starts as many loads as run at once. */
+  private readonly start: () => void;
+  private stopped = false;
 
   /** `report` hears about models that can't be drawn; it's never called during construction. */
   constructor(registry: Registry, report: (message: string) => void, files: ModelFiles, loading: ModelLoading) {
@@ -374,20 +378,39 @@ export class ModelLibrary {
       );
       this.cancels.add(cancel);
     };
-    for (let slot = 0; slot < loading.modelLoadConcurrency; slot += 1) {
-      this.loadNext();
-    }
+    this.start = (): void => {
+      for (let slot = 0; slot < loading.modelLoadConcurrency; slot += 1) {
+        this.loadNext();
+      }
+    };
+    this.start();
   }
 
-  /** Stops loading: pending retries are dropped, and late loader callbacks neither publish, report nor load on. */
+  /**
+   * Stops loading until a model is next asked for: pending retries are dropped, and late loader callbacks neither
+   * publish, report nor load on.
+   */
   dispose(): void {
     for (const cancel of this.cancels) {
       cancel();
     }
     this.cancels.clear();
+    this.stopped = true;
+  }
+
+  /** Loads again what `dispose` left unsettled: a `pagehide` disposes of a view that may play on. */
+  private resume(): void {
+    if (!this.stopped) {
+      return;
+    }
+    this.stopped = false;
+    this.pending.splice(0, this.pending.length, ...this.pending.filter(([def]) => this.unsettled.has(def.id)));
+    this.next = 0;
+    this.start();
   }
 
   private request(id: string): void {
+    this.resume();
     const index = this.pending.findIndex(([def]) => def.id === id);
     if (index >= this.next) {
       const [entry] = this.pending.splice(index, 1);
@@ -414,6 +437,7 @@ export class ModelLibrary {
    * or if the pack has no file for it, so whatever waits for it draws without it.
    */
   awaiting(id: string): boolean {
+    this.request(id);
     return this.unsettled.has(id);
   }
 
