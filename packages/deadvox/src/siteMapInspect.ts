@@ -1,19 +1,12 @@
 // What the map says about what it draws: each building's label, where it stands from the start, its loot context and
-// who stands around it, and each anchor's releases. Everything here reads the built site and its composition record;
+// who stands around it, and each anchor's releases. Everything here reads the built site and its placement record;
 // see `docs/review-map.md`, "Destinations", and `docs/review-map.md`, "Layers".
 
 import type { EventRuleDef } from '@skelly/engine/content';
 import { compareCodeUnits } from '@skelly/engine/packs';
 import { type GameSeconds, gameSecondsToMinutes } from '@skelly/engine/sim';
-import {
-  BLOCK_SIZE,
-  type BuildingOrigin,
-  buildingSource,
-  compassBearing,
-  type FillRowId,
-  type SiteComposition,
-} from '@skelly/engine/world';
-import type { SiteMapModel } from './siteMapModel.ts';
+import { BLOCK_SIZE, buildingSource, compassBearing, type FillRowId, type SiteComposition } from '@skelly/engine/world';
+import type { MapOrigin, SiteMapModel } from './siteMapModel.ts';
 
 type Rect = NonNullable<SiteMapModel['layout']>['buildings'][number]['rect'];
 
@@ -38,11 +31,8 @@ export interface MapBuilding {
   /** Its index in the layout's buildings. */
   index: number;
   rect: Rect;
-  origin: BuildingOrigin | undefined;
-  /**
-   * What placed it: a place ask's id, a compound ask with its child, a fill ask with its cell, a link, or for a site
-   * with no composition its index.
-   */
+  origin: MapOrigin | undefined;
+  /** What placed it, or for a layout nothing composed its index. */
   ask: string;
   /** The template or assembly standing there. */
   template: string;
@@ -52,8 +42,28 @@ export interface MapBuilding {
   valueClass?: string;
 }
 
-const originLabel = (origin: BuildingOrigin | undefined, index: number): Pick<MapBuilding, 'ask' | 'valueClass'> => {
+const originLabel = (origin: MapOrigin | undefined, index: number): Pick<MapBuilding, 'ask' | 'valueClass'> => {
   switch (origin?.role) {
+    case 'lot':
+      return { ask: origin.lot };
+    case 'service':
+    case 'start':
+      return { ask: origin.role };
+    case 'lead':
+    case 'landmark':
+      return { ask: `${origin.role} ${origin.index}` };
+    case 'event':
+      return { ask: `event ${origin.index} ${origin.lot}` };
+    case 'fill':
+      return { ask: `fill ${origin.cell.join(',')} row ${origin.row}` };
+    case 'ring':
+      return { ask: `ring ${origin.side} ${origin.cell}` };
+    case 'streetProp':
+      return { ask: `street prop ${origin.prop}` };
+    case 'perimeter':
+      return { ask: `${origin.side} ${origin.part}` };
+    case 'underground':
+      return { ask: `underground ${origin.element}` };
     case 'ask':
       return origin.pool === undefined ? { ask: origin.ask } : { ask: origin.ask, valueClass: origin.pool };
     case 'compound': {
@@ -73,11 +83,10 @@ const originLabel = (origin: BuildingOrigin | undefined, index: number): Pick<Ma
 };
 
 /** The drawn site's buildings, each labelled by what placed it. */
-export const mapBuildings = (model: Pick<SiteMapModel, 'content' | 'layout' | 'composition'>): MapBuilding[] =>
-  (model.layout?.buildings ?? []).map(({ template, style, rect }, index) => {
+export const mapBuildings = (model: Pick<SiteMapModel, 'content' | 'layout'>): MapBuilding[] =>
+  (model.layout?.buildings ?? []).map(({ template, style, origin, rect }, index) => {
     const source = buildingSource(model.content.registry, { template });
     const brief = source?.kind === 'assembly' ? source.definition.brief : undefined;
-    const origin = model.composition?.buildings[index];
     return {
       index,
       rect,
@@ -104,11 +113,11 @@ export const compassPoint = (bearing: number): CompassPoint =>
   COMPASS_POINTS[Math.round(bearing / 45) % COMPASS_POINTS.length]!;
 
 /**
- * A building a review walks to: every building but a road's transitions and a compound's perimeter, measured from the
- * player's start when the site has one; a refused site's partial layout has none.
+ * A building a review walks to: every building but what `isDestination` leaves out, measured from the player's start
+ * when the site has one; a refused site's partial layout has none.
  */
 export interface Destination extends MapBuilding {
-  /** What the list groups it under: its ask, or the layout for a site with no composition. */
+  /** What the list groups it under: its ask, its role in a city, or the layout for a site with no record. */
   group: string;
   /** The value class its footprint is coloured by: a fill cell's pool. */
   pool: string | undefined;
@@ -116,6 +125,27 @@ export interface Destination extends MapBuilding {
 }
 
 const centre = ({ x0, z0, x1, z1 }: Rect): [number, number] => [(x0 + x1) / 2, (z0 + z1) / 2];
+
+/** A road's transitions, fences, gates, walls and street props are passed on the way, not walked to. */
+const isDestination = (origin: MapOrigin | undefined): boolean => {
+  switch (origin?.role) {
+    case 'transition':
+    case 'streetProp':
+    case 'perimeter':
+      return false;
+    case 'compound':
+      return origin.part === 'building';
+    default:
+      return true;
+  }
+};
+
+const groupOf = (origin: MapOrigin | undefined): string => {
+  if (origin === undefined) {
+    return 'layout';
+  }
+  return 'ask' in origin ? origin.ask : origin.role;
+};
 
 /**
  * The destinations grouped by ask in the order they were placed, then by value class in the legend's order, nearest
@@ -125,15 +155,13 @@ export const destinations = (model: Pick<SiteMapModel, 'content' | 'layout' | 'c
   const start = model.layout?.player?.position;
   const from: [number, number] | undefined = start && [start[0], start[2]];
   const listed = mapBuildings(model)
-    .filter(
-      ({ origin }) => origin?.role !== 'transition' && !(origin?.role === 'compound' && origin.part !== 'building'),
-    )
+    .filter(({ origin }) => isDestination(origin))
     .map((building) => {
       const to = centre(building.rect);
       const { origin } = building;
       return {
         ...building,
-        group: origin?.role === 'ask' || origin?.role === 'compound' || origin?.role === 'cell' ? origin.ask : 'layout',
+        group: groupOf(origin),
         pool: origin?.role === 'cell' ? origin.pool : undefined,
         fromStart: from && {
           distance: Math.hypot(to[0] - from[0], to[1] - from[1]),
@@ -160,7 +188,7 @@ export const whereFromStart = ({ distance, bearing }: NonNullable<Destination['f
   `${Math.round(distance)} m · ${compassPoint(bearing)}`;
 
 /** The occupants a fill row wanted around this building and how many found a spot, when its row stood any. */
-const occupantsOf = (model: Pick<SiteMapModel, 'composition'>, origin: BuildingOrigin | undefined) => {
+const occupantsOf = (model: Pick<SiteMapModel, 'composition'>, origin: MapOrigin | undefined) => {
   if (origin?.role !== 'cell') {
     return;
   }

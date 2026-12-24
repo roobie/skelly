@@ -1,8 +1,8 @@
 // The map's vector layer: the built site's roads, tracks and footprints, labelled and coloured by what placed them.
-// Why the map reads the composer's own record: `docs/review-map.md`, "Destinations".
-import { BLOCK_SIZE, type BuildingOrigin, type SiteComposition } from '@skelly/engine/world';
+// Why the map reads the placer's own record: `docs/review-map.md`, "Destinations".
+import { BLOCK_SIZE, type SiteComposition } from '@skelly/engine/world';
 import { type MapAnchor, type MapBuilding, mapBuildings, valueClasses } from './siteMapInspect.ts';
-import type { SiteMapModel } from './siteMapModel.ts';
+import type { MapOrigin, SiteMapModel } from './siteMapModel.ts';
 import type { MapLayer } from './siteMapUrl.ts';
 
 /** On-map text: grid, building and player labels, sized for reading at a glance over the terrain. */
@@ -88,7 +88,7 @@ export const destinationLegend = (composition: SiteComposition | undefined, fail
   ];
 };
 
-const fillOf = (origin: BuildingOrigin | undefined, colours: ReadonlyMap<string, string>): string => {
+const fillOf = (origin: MapOrigin | undefined, colours: ReadonlyMap<string, string>): string => {
   switch (origin?.role) {
     case 'cell':
       return colours.get(origin.pool) ?? PLAIN_COLOUR;
@@ -297,7 +297,10 @@ export const LAYER_LEGEND: Record<MapLayer, { label: string; swatches: LegendEnt
   occupants: {
     label: 'Occupants',
     swatches: [
-      { colour: LAYOUT_ACTOR_COLOUR, label: "layout actors: a fill row's or a compound yard's occupants" },
+      {
+        colour: LAYOUT_ACTOR_COLOUR,
+        label: "layout actors: a fill row's or a compound yard's occupants, or a city's street actors",
+      },
       { colour: MARKER_COLOUR, label: 'building spawn markers' },
     ],
   },
@@ -386,7 +389,10 @@ export const drawRoaming = (ctx: CanvasRenderingContext2D, model: SiteMapModel, 
     ctx.strokeStyle = '#fff8e7';
     ctx.lineWidth = 2;
     ctx.stroke();
-    const size = members ? `${members[0]}–${members[1]} members` : 'settlement horde size';
+    const size =
+      members === undefined
+        ? 'settlement horde size'
+        : `${typeof members === 'number' ? members : `${members[0]}–${members[1]}`} members`;
     smallLabel(ctx, `${id} · ${size}`, [px + 12, py + 6], ROAMING_COLOUR);
   }
 };
