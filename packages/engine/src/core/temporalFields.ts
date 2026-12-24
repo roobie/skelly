@@ -317,6 +317,8 @@ export const TEMPORAL_FIELDS = [
   { path: 'combatPolicy[].melee.joltRealSeconds', clock: 'Real', unit: 'Seconds', dimension: 'duration' },
   { path: 'combatPolicy[].melee.deflectRealSeconds', clock: 'Real', unit: 'Seconds', dimension: 'duration' },
   { path: 'player.jumpEffects.maximumMetresPerSimSecond', clock: 'Sim', unit: 'PerSecond', dimension: 'rate' },
+  { path: 'player.driveSteering.turnPerSimSecond', clock: 'Sim', unit: 'PerSecond', dimension: 'rate' },
+  { path: 'player.driveSteering.centrePerSimSecond', clock: 'Sim', unit: 'PerSecond', dimension: 'rate' },
   { path: 'player.crouch.speedMetresPerSimSecond', clock: 'Sim', unit: 'PerSecond', dimension: 'rate' },
   { path: 'player.prone.speedMetresPerSimSecond', clock: 'Sim', unit: 'PerSecond', dimension: 'rate' },
   { path: 'player.aim.freeLook.returnRadiansPerRealSecond', clock: 'Real', unit: 'PerSecond', dimension: 'rate' },

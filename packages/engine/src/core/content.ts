@@ -1887,6 +1887,9 @@ const checkFurniturePower = (registry: Registry, furniture: FurnitureDef, report
   if (power.light && device?.kind !== 'consumer') {
     report('furniture', furniture.id, '.power.light', 'a light must be a consumer');
   }
+  if (device?.kind === 'consumer' && device.shock && !furniture.fence) {
+    report('furniture', furniture.id, '.power.device', `"${device.id}" shocks only from a piece marked fence`);
+  }
 };
 
 const checkBoardingRecovery = (registry: Registry, qualities: RecoveryQualitySets, report: Report) => {
@@ -1899,6 +1902,12 @@ const checkBoardingRecovery = (registry: Registry, qualities: RecoveryQualitySet
         report,
       );
     }
+  }
+};
+
+const checkSeeThroughDoor = ({ id, seeThrough, door, shape }: FurnitureDef, report: Report) => {
+  if (seeThrough && door && !shape && !door.detail) {
+    report('furniture', id, '.shape', 'a see-through door draws only its shape or door detail');
   }
 };
 
@@ -1924,6 +1933,7 @@ const checkFurniture = (registry: Registry, report: Report) => {
     checkSearchNoise(registry, furniture, report);
     checkMaterial(registry, furniture, report);
     checkDoorForcing(registry, furniture, report);
+    checkSeeThroughDoor(furniture, report);
     if (furniture.window) {
       const shards = registry.items.get(furniture.window.shards.item);
       if (shards?.groundHazard !== 'sharp') {
@@ -3968,6 +3978,16 @@ const checkGoreChunkModels = (registry: Registry, report: Report): void => {
   }
 };
 
+const checkShock = (registry: Registry, report: Report, device: PowerDeviceDef): void => {
+  const shock = device.kind === 'consumer' ? device.shock : undefined;
+  if (shock && !registry.sounds.has(shock.sound)) {
+    report('powerDevices', device.id, '.shock.sound', `no sound event "${shock.sound}"`);
+  }
+  if (shock && !registry.damageKinds.has(shock.kind)) {
+    report('powerDevices', device.id, '.shock.kind', `no damage kind "${shock.kind}"`);
+  }
+};
+
 const checkPowerDevices = (registry: Registry, report: Report): void => {
   for (const device of registry.powerDevices.values()) {
     const liquid = device.kind === 'generator' ? device.tank?.liquid : undefined;
@@ -3978,6 +3998,7 @@ const checkPowerDevices = (registry: Registry, report: Report): void => {
     if (sound !== undefined && !registry.sounds.has(sound)) {
       report('powerDevices', device.id, '.hum.sound', `no sound event "${sound}"`);
     }
+    checkShock(registry, report, device);
   }
 };
 

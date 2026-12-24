@@ -90,6 +90,11 @@ export const PlayerSchema = strictObject({
   ),
   /** The most net pull down, in grams, of carried gear a swimmer can still keep their head up against. */
   swim: strictObject({ pullLimitGrams: Positive }),
+  /**
+   * How fast held keys turn a car's wheel towards full lock, and centre it once let go, in locks a sim second: a tap
+   * then makes a small correction, and letting go centres faster than turning, as a self-centring wheel does.
+   */
+  driveSteering: strictObject({ turnPerSimSecond: Positive, centrePerSimSecond: Positive }),
   aim: strictObject({
     lookSensitivityRadiansPerPixel: Positive,
     freeLook: strictObject({
