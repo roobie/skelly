@@ -209,6 +209,14 @@ open ground is its parade square and its vehicle park, not woodland. See
 anywhere on that open ground between its children; markers in the children's own buildings stay the
 way to put occupants inside.
 
+A plan may also pave its open ground. Paving is a field of the ask, not a `ground` child, because a
+child's template lays a flat floor on a levelled lot, while a square or a drive follows the land it
+crosses. It only replaces the top block, so it yields to whatever has a better claim on a spot: a
+building's own floor, water and its shore, steps, and a road or a track that crosses it. It clears
+vegetation by a road's rule, and is published to the maps as a road's surface. See
+`packages/engine/src/core/schema/scenarios.ts`, `CompoundAskSchema`, and
+`packages/engine/src/core/authoredTerrainEvaluator.ts`, `createAuthoredTerrain`.
+
 ## Occasional compounds
 
 A compound ask may carry a chance, so that the seed decides whether the run has it at all. The land a player learns

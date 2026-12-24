@@ -224,6 +224,8 @@ export interface PlayWorldFrame {
   readonly castProjectiles: readonly Readonly<CastProjectileState>[];
   readonly frozen: boolean;
   readonly perceptionLabels: boolean;
+  /** The build the player sits in, which is drawn whatever it waits for. */
+  readonly seatedVehicleId: number | undefined;
 }
 
 const THIRD_PERSON_ORBIT_DISTANCE = Math.hypot(THIRD_PERSON_CAMERA.followDistance, THIRD_PERSON_CAMERA.followHeight);
@@ -405,7 +407,7 @@ export const createPlayView = (
   const weather: Weather = { ...dayCycle.weather.defaults };
   const playerFigure = claimed(registry.figures, 'player')!;
   const piles = new PileMeshes(s, models, config.seed, meshes);
-  const vehicles = new VehicleMeshes(registry, models, s, engine.vehicleFinishes);
+  const vehicles = new VehicleMeshes(registry, models, s, { finishes: engine.vehicleFinishes, reveal: meshes });
   /** The vehicle the Work on screen last depicted, and what it was drawn from. */
   let depicted: { drawnFrom: readonly unknown[]; depiction: ReturnType<VehicleMeshes['depict']> } | undefined;
   const caseEffects = new CaseEffects(s, gravityMetresPerSimSecondSquared, models);
@@ -830,6 +832,7 @@ export const createPlayView = (
       castProjectiles,
       frozen,
       perceptionLabels,
+      seatedVehicleId,
     }: PlayWorldFrame) => {
       itemThrows.update(time, inventory);
       blastFlashes.update(dt);
@@ -841,7 +844,7 @@ export const createPlayView = (
       const sky = skyInWeather(skyAt(hour, dayCycle), weather, dayCycle.weather);
       piles.sync(inventory, new Set([...itemThrows.hiddenItemUids, ...fallDrops.hiddenItemUids]), pileGround);
       leverProps.launchLit((uid) => itemThrows.drawn(uid) ?? piles.drawnModel(uid));
-      vehicles.sync(inventory, time);
+      vehicles.sync(inventory, time, seatedVehicleId);
       fallDrops.read([...pieceFalls.read(), ...terrainFalls.read()]);
       fallDrops.update(dt);
       piles.sync(inventory, new Set([...itemThrows.hiddenItemUids, ...fallDrops.hiddenItemUids]), pileGround);

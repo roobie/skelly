@@ -425,7 +425,7 @@ export function createBaselineCover(data: BaselineCoverData) {
     const id = classAt(x, z);
     return id === undefined ? undefined : vegetation.regionProfiles[id];
   };
-  /** Whether a point is free of what trees keep clear of: the bounds' edge, sand, outlines, tracks, spawns, the catalogue. */
+  /** Whether a point is free of what trees keep clear of: the bounds' edge, sand, outlines, tracks, paving, spawns, the catalogue. */
   const clearAt = (x: number, z: number): boolean => {
     const margin = vegetation.obstacleMarginMetres + vegetation.crownMarginMetres;
     const s = inputs.blockSize;
@@ -436,7 +436,7 @@ export function createBaselineCover(data: BaselineCoverData) {
       z >= inputs.layout.bounds.z1 ||
       ground.sandy(Math.floor(x / s), Math.floor(z / s)) ||
       inputs.protectedOutlines.some((rect) => rectDistance(rect, x, z, s) <= margin) ||
-      ground.nearTrack(x, z, margin) ||
+      ground.nearSurfaced(x, z, margin) ||
       inputs.spawnPoints.some(([sx, sz]) => Math.hypot(x - sx, z - sz) <= margin) ||
       (inputs.catalogue && rectDistance(inputs.catalogue.rect, x, z, s) <= margin)
     );

@@ -80,6 +80,7 @@ export const layoutGround = (
       width: track.width,
       surface: registry.blockIds.get(track.surface),
     })),
+    paving: (layout.paving ?? []).map(({ rect, surface }) => ({ rect, surface: registry.blockIds.get(surface) })),
     approaches: ways.steps.map(({ surface, ...step }) => ({ ...step, surface: registry.blockIds.get(surface) })),
   };
 };

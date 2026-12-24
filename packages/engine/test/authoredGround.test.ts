@@ -41,6 +41,7 @@ const data = (
     water: [],
   },
   tracks,
+  paving: [],
   approaches: [],
   ...held,
   lots: [],
