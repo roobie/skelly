@@ -5,6 +5,14 @@ import type { ItemLook, ItemStateLook } from './itemLook.ts';
 import { paintedCopy } from './modelMaterials.ts';
 
 const owned = new WeakSet<Material>();
+/** Marks a state copy in its user data, which three.js carries into every clone of the copy. */
+const STATE_LOOK = 'stateLook';
+/** What `material` draws: the same for copies a state look made alike, and any other material's own. */
+export const materialLook = (material: Material): string => material.userData[STATE_LOOK] ?? material.uuid;
+/** A loaded file's own extras land in the user data too, so a material is loaded without the mark. */
+export const forgetStateLook = (material: Material): void => {
+  delete material.userData[STATE_LOOK];
+};
 export const fittedStateGroup = (slot: string): string => `item-slot:${slot}`;
 
 const tintFor = (material: Material, model: ModelDef, state: ItemStateLook, registry: Registry) => {
@@ -45,6 +53,8 @@ const copyMaterial = (material: Material, model: ModelDef, state: ItemStateLook,
   if (tint) {
     copy.color.lerp(new Color(tint.color), tint.mix);
   }
+  // Everything done to `material` above, so copies that come out alike can be told (`materialLook`).
+  copy.userData = { ...copy.userData, [STATE_LOOK]: JSON.stringify([materialLook(material), finish, glow, tint]) };
   owned.add(copy);
   return copy;
 };
