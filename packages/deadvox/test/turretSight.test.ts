@@ -1,3 +1,4 @@
+import type { SightLine } from '@skelly/engine/internal/core/actorSystem.ts';
 import { worldOpaque, worldSolid } from '@skelly/engine/internal/core/collision.ts';
 import type { WorldBox } from '@skelly/engine/internal/core/powerInstruments.ts';
 import { Rng } from '@skelly/engine/internal/core/random.ts';
@@ -26,12 +27,17 @@ interface Yard {
   /** How far down +z it stands. */
   readonly at?: number;
   readonly isLoaded?: (x: number, z: number) => boolean;
+  /** Stands in for the world's own answer to what stops a view. */
+  readonly sightCells?: RayAt;
 }
+
+const pointOf = (from: Vec3, { direction, distance }: SightLine): Vec3 =>
+  from.map((value, axis) => value + direction[axis]! * distance) as Vec3;
 
 /** An actor down +z from a viewpoint, 4 blocks unless a case says otherwise, with what `barrier` puts between them. */
 const yard = (
   barrier: (world: World, entities: BlockEntities) => void,
-  { eyeHeight = 3, type = 'shambler', at = 4.5, isLoaded }: Yard = {},
+  { eyeHeight = 3, type = 'shambler', at = 4.5, isLoaded, sightCells }: Yard = {},
 ) => {
   const world = new World();
   const entities = new BlockEntities(registry);
@@ -45,6 +51,7 @@ const yard = (
     isSolid: worldSolid(world, registry, entities),
     isOpaque: worldOpaque(world, registry, entities),
     isLoaded,
+    ...(sightCells ? { sightCells } : {}),
     player: () => ({
       pos: [-30, 1, -30],
       facing: [1, 0, 0],
@@ -68,29 +75,29 @@ const yard = (
   /** The regions of an actor that hold less than they did in `before`. */
   const lost = (before: Partial<Record<string, number>>, of = id) =>
     Object.entries(health(of)).flatMap(([region, left]) => (left < before[region]! ? [region] : []));
-  /** A beam at a point, as far as a turret sends it: to the point aimed at, or its whole range at nothing seen. */
-  const lineTo = (point: Vec3 | undefined, damage: number = turretSpec.beam.damage) => {
-    const delta = (point ?? [0.5, 3, 4.5]).map((value, axis) => value - origin[axis]!) as Vec3;
+  /** A beam along a line, as far as a turret sends it: to what was seen, or its whole range at nothing seen. */
+  const along = (line: SightLine | undefined, damage: number = turretSpec.beam.damage) => {
+    const delta = [0.5, 3, 4.5].map((value, axis) => value - origin[axis]!) as Vec3;
     const length = Math.hypot(...delta);
     return {
       damageKind: turretSpec.beam.kind,
       origin,
-      direction: delta.map((value) => value / length) as Vec3,
+      direction: line?.direction ?? (delta.map((value) => value / length) as Vec3),
       damage,
-      rangeMetres: point ? length * 0.5 + 1e-6 : turretSpec.rangeMetres,
+      rangeMetres: line ? line.distance * 0.5 : turretSpec.rangeMetres,
     };
   };
   /** Looks, then fires at what was seen; then a bullet along the same line. */
   const shoot = () => {
-    const seen = system.sightPoint(origin, id);
-    const line = lineTo(seen);
+    const seen = system.sightLine(origin, id);
+    const line = along(seen);
     const before = health();
     system.fireBeam(line);
     const beam = lost(before);
     const bullet = system.firePellets({ ...line, directions: [line.direction], impulse: 0 }).hits;
     return { seen, beam, bullet };
   };
-  return { world, system, id, add, origin, health, lost, lineTo, shoot };
+  return { world, system, id, add, origin, health, lost, along, shoot };
 };
 
 /** A wall across the way from `low` up to `top`. */
@@ -129,15 +136,15 @@ describe('what a beam sees and hits', () => {
   it('sees again as soon as what hid the actor is gone', () => {
     const { world, system, id, origin } = yard(wall('stone', 9));
     const memory = new WeakMap();
-    expect(system.sightPoint(origin, id, { memory })).toBeUndefined();
+    expect(system.sightLine(origin, id, { memory })).toBeUndefined();
     wall('air', 9)(world);
-    expect(system.sightPoint(origin, id, { memory })).toBeDefined();
+    expect(system.sightLine(origin, id, { memory })).toBeDefined();
   });
 
   it('takes the head when a low wall hides the torso', () => {
     const open = yard(() => undefined, { eyeHeight: 4.5 }).shoot().seen!;
     const { seen, beam } = yard(wall('stone', 4), { eyeHeight: 4.5 }).shoot();
-    expect(seen![1]).toBeGreaterThan(open[1]);
+    expect(seen!.direction[1]).toBeGreaterThan(open.direction[1]);
     expect(beam).toEqual(['head']);
   });
 
@@ -157,57 +164,88 @@ describe('what a beam sees and hits', () => {
   });
 
   it('does not see an actor that damage has put down', () => {
-    const { system, id, origin, lineTo } = yard(() => undefined);
-    system.fireBeam(lineTo(system.sightPoint(origin, id), 1000));
+    const { system, id, origin, along } = yard(() => undefined);
+    system.fireBeam(along(system.sightLine(origin, id), 1000));
     expect(system.store.get(id)!.incapacitated).toBe(true);
-    expect(system.sightPoint(origin, id)).toBeUndefined();
+    expect(system.sightLine(origin, id)).toBeUndefined();
   });
 
   it('hurts the enemy that stands in the line to the one looked at, and not that one', () => {
-    const { system, id, add, origin, health, lost, lineTo } = yard(() => undefined);
+    const { system, id, add, origin, health, lost, along } = yard(() => undefined);
     const inLine = add(2.5);
     const [behind, front] = [health(id), health(inLine)];
-    system.fireBeam(lineTo(system.sightPoint(origin, id)));
+    system.fireBeam(along(system.sightLine(origin, id)));
     expect(lost(front, inLine)).toEqual(['torso']);
     expect(lost(behind, id)).toEqual([]);
   });
 
   it('keeps hurting a body it has carved holes in for as long as it sees it', () => {
     // Off to one side and above, where the holes soon open past the middle of a box the line still crosses.
-    const { system, id, origin, lineTo } = yard(() => undefined, { type: 'amalgam', at: 8, eyeHeight: 7 });
+    const { system, id, origin, health, lost, along } = yard(() => undefined, {
+      type: 'amalgam',
+      at: 8,
+      eyeHeight: 7,
+    });
     origin[0] = -14;
-    let carved = 0;
+    let hurtWhenCarved = 0;
     for (let shot = 0; shot < 12; shot++) {
-      const seen = system.sightPoint(origin, id);
+      const seen = system.sightLine(origin, id);
       if (!seen) {
         break;
       }
-      expect(system.fireBeam(lineTo(seen, 330)), `shot ${shot}`).toBeDefined();
-      carved = system.store.get(id)?.carved.length ?? carved;
+      const carved = system.store.get(id)!.carved.length > 0;
+      const before = health();
+      expect(system.fireBeam(along(seen, 330)), `shot ${shot}`).toBeDefined();
+      // The shot that finishes it leaves no regions to read.
+      if (!system.store.get(id)) {
+        break;
+      }
+      expect(lost(before), `shot ${shot}`).not.toEqual([]);
+      hurtWhenCarved += carved ? 1 : 0;
     }
-    expect(carved).toBeGreaterThan(0);
+    expect(hurtWhenCarved).toBeGreaterThan(0);
+  });
+
+  it('walks to fire the very line it walked to look', () => {
+    const walked: Vec3[] = [];
+    // Every cell reports the ray that crosses it and stops none.
+    const sightCells: RayAt = () => (_from, direction) => {
+      walked.push([...direction]);
+    };
+    const { system, id, origin, along } = yard(() => undefined, { sightCells });
+    // Several viewpoints, so that some give a direction that normalising a second time would alter.
+    for (let step = 0; step < 8; step++) {
+      origin[0] = 0.1 + step * 0.13;
+      const seen = system.sightLine(origin, id)!;
+      walked.length = 0;
+      system.fireBeam(along(seen, 0));
+      expect(walked.length).toBeGreaterThan(0);
+      for (const direction of walked) {
+        expect(direction).toEqual(seen.direction);
+      }
+    }
   });
 
   it('still gives a line to an actor pressed into the viewpoint, and hits it', () => {
     const { system, id, origin, shoot } = yard(() => undefined);
     // Just behind the surface the open view meets, so inside the body.
-    const surface = system.sightPoint(origin, id)!;
+    const surface = pointOf(origin, system.sightLine(origin, id)!);
     const into = lineStep(origin, surface, 0.05);
     origin.splice(0, 3, ...into);
     const { seen, beam } = shoot();
-    // A point on the viewpoint itself would give the head no direction to turn to.
-    expect(Math.hypot(...seen!.map((value, axis) => value - origin[axis]!))).toBeGreaterThan(0);
+    // A point met on the viewpoint itself would give the head no direction to turn to.
+    expect(seen!.distance).toBeGreaterThan(0);
     expect(beam).toEqual(['torso']);
   });
 
   it('neither sees nor hits an actor on ground that is not ready', () => {
-    const { system, id, add, origin, health, lost, lineTo } = yard(() => undefined, {
+    const { system, id, add, origin, health, lost, along } = yard(() => undefined, {
       isLoaded: (_x, z) => z < 2 || z > 3,
     });
     const unready = add(2.5);
     const [ready, frozen] = [health(id), health(unready)];
-    expect(system.sightPoint(origin, unready)).toBeUndefined();
-    system.fireBeam(lineTo(system.sightPoint(origin, id)));
+    expect(system.sightLine(origin, unready)).toBeUndefined();
+    system.fireBeam(along(system.sightLine(origin, id)));
     expect(lost(ready, id)).toEqual(['torso']);
     expect(lost(frozen, unready)).toEqual([]);
   });

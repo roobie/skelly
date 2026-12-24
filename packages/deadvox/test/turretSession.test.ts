@@ -1,26 +1,44 @@
-import { simRate } from '@skelly/engine/internal/core/time.ts';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import type { Vec3 } from '@skelly/engine/world';
 import { contentLookup } from '@skelly/presentation/ui';
 import { describe, expect, it } from 'vitest';
+import { baseContentSources } from './baseContentFiles.ts';
+import { overlayContent } from './baseRegistry.ts';
 import { breaker, device, devices, fixture, generator, registry } from './powerCableFixture.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 import { TURRET, TURRET_SOUND, turretSpec, withTurret } from './turretFixture.ts';
 
 const STEP = 1 / 20;
-const content = withTurret(registry);
-const shambler = content.actors.get('shambler')!;
-// A zombie that stays where it is put, so that only the turret changes between two readings.
-const still = simRate(0);
-content.actors = new Map(content.actors).set('shambler', {
-  ...shambler,
-  speed: {
-    ...shambler.speed,
-    wanderMetresPerSimSecond: still,
-    chaseMetresPerSimSecond: still,
-    crawlMetresPerSimSecond: still,
+
+interface RawActor {
+  readonly id: string;
+  readonly speed: object;
+}
+
+const rawShambler = baseContentSources()
+  .flatMap(({ data }) => (data as { actors?: RawActor[] }).actors ?? [])
+  .findLast(({ id }) => id === 'shambler')!;
+// A zombie that all but stays where it is put, so that only the turret changes between two readings. A speed must be
+// more than none, and at this one it takes years to cross a cell.
+const STILL = 1e-9;
+const content = overlayContent({ ...withTurret(registry), actors: new Map(registry.actors) }, [
+  {
+    source: 'still-zombie',
+    data: {
+      actors: [
+        {
+          ...rawShambler,
+          speed: {
+            ...rawShambler.speed,
+            wanderMetresPerSimSecond: STILL,
+            chaseMetresPerSimSecond: STILL,
+            crawlMetresPerSimSecond: STILL,
+          },
+        },
+      ],
+    },
   },
-});
+]);
 
 const turretAt = (pos: Vec3) => ({ type: TURRET, pos, size: [1, 3, 1] as Vec3, facing: 'n' as const });
 const wired = { ...device(TURRET, [7, 1, 7], 'plant'), entitySpec: turretAt([7, 1, 7]) };

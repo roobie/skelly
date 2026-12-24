@@ -1,3 +1,4 @@
+import type { SightLine } from '@skelly/engine/internal/core/actorSystem.ts';
 import { BlockEntities } from '@skelly/engine/internal/core/blockEntities.ts';
 import { bodyCentre } from '@skelly/engine/internal/core/explosive.ts';
 import { rotatedPoint, rotatedSize, rotationOf, type Tip } from '@skelly/engine/internal/core/orientation.ts';
@@ -36,6 +37,9 @@ const range = ({ type = TURRET, facing = 'n', tip }: Placing = {}, origins: Vec3
   const hidden = new Set<number>();
   const shot: { id: number; time: number }[] = [];
   const origin: { sight: Vec3[]; fire: Vec3[] } = { sight: [], fire: [] };
+  /** The line the last look walked, and what each shot was given to fly. */
+  let walked: SightLine | undefined;
+  const flown: SightLine[] = [];
   const player = bodyAt([100, 0, 100]);
   /** What a case changes while it runs: where an enemy shows, what a shot meets and what a shot does. */
   const world = {
@@ -63,10 +67,14 @@ const range = ({ type = TURRET, facing = 'n', tip }: Placing = {}, origins: Vec3
         return;
       }
       aimedAt = id;
-      return world.point(id);
+      const to = world.point(id).map((value, axis) => value - from[axis]!) as Vec3;
+      const distance = Math.hypot(...to);
+      walked = { direction: to.map((value) => value / distance) as Vec3, distance };
+      return walked;
     },
-    fire: ({ from }) => {
+    fire: ({ from, direction, rangeBlocks }) => {
       origin.fire.push(from);
+      flown.push({ direction, distance: rangeBlocks });
       shot.push({ id: aimedAt, time });
       world.onFire(aimedAt);
       return world.struck;
@@ -82,6 +90,8 @@ const range = ({ type = TURRET, facing = 'n', tip }: Placing = {}, origins: Vec3
     origin,
     player,
     world,
+    flown,
+    walked: () => walked,
     add: (id: number, pos: Vec3) => enemies.set(id, bodyAt(pos)),
     /** An enemy whose middle stands this far from the pivot in the piece's own axes, whose front is -z. */
     place: (id: number, { ahead, right = 0, up = 0 }: { ahead: number; right?: number; up?: number }) => {
@@ -180,6 +190,15 @@ describe('the line a turret looks and fires along', () => {
     yard.world.struck = turretSpec.lensBlocks / 2;
     const close = yard.run(2)[0]!;
     expect(close.from).toEqual(close.to);
+  });
+
+  it('gives a shot the direction and distance the look walked, to the last bit', () => {
+    // Far from the origin, where a direction worked out again from the point met rounds differently.
+    const yard = range({}, [[1000, 0, 0]]);
+    yard.add(1, [1003.7, 0, -7.5]);
+    yard.run(3);
+    expect(yard.flown.length).toBeGreaterThan(0);
+    expect(yard.flown.at(-1)).toEqual(yard.walked());
   });
 
   it('leaves an enemy that shows only outside the wedge, though its middle is inside', () => {
@@ -286,11 +305,9 @@ describe('holding fire for the player', () => {
   const clearance = turretSpec.holdFireClearanceMetres / BLOCK;
   const { halfWidth } = bodyAt([0, 0, 0]);
 
-  it('holds when the body is in the line though the feet are far below it', () => {
+  it('holds while the line passes through the body or within its clearance, and fires just past it', () => {
+    // Straight ahead, the line crosses the body far above its feet.
     expect(fires(6, 0)).toBe(false);
-  });
-
-  it('holds while the line passes within the clearance of the body, and fires just past it', () => {
     expect(fires(6, halfWidth + clearance - 0.1)).toBe(false);
     expect(fires(6, halfWidth + clearance + 0.1)).toBe(true);
   });

@@ -4,7 +4,7 @@
 // point on that line where the beam is drawn and heard from, so it can neither stand past a wall nor bend the aim.
 
 import { rayBoxEntry } from './actorRegions.ts';
-import type { SightLook, SightMemory } from './actorSystem.ts';
+import type { SightLine, SightLook, SightMemory } from './actorSystem.ts';
 import type { BlockEntities, BlockEntity } from './blockEntities.ts';
 import type { Vec3 } from './coords.ts';
 import type { EntityId } from './entities.ts';
@@ -38,11 +38,11 @@ export interface TurretContacts {
   enemies: () => Iterable<readonly [EntityId, Body]>;
   /** A standing enemy's body; none for one that is down or gone. */
   enemy: (id: EntityId) => Body | undefined;
-  /** The point where a beam from `from` meets an enemy, among those admitted; none when it is hidden. */
-  sight: (from: Vec3, id: EntityId, look: Required<SightLook>) => Vec3 | undefined;
+  /** The line from `from` to where it meets an enemy, among points admitted; none when the enemy is hidden. */
+  sight: (from: Vec3, id: EntityId, look: Required<SightLook>) => SightLine | undefined;
   /**
-   * Fires along a unit direction by the same rule as `sight`; returns how far the beam went before it struck, none
-   * when it struck nothing.
+   * Fires along a line by the same rule as `sight`; returns how far the beam went before it struck, none when it
+   * struck nothing.
    */
   fire: (shot: {
     from: Vec3;
@@ -65,8 +65,6 @@ const LOOKS_PER_SIM_SECOND = 4;
 const DEGREES = Math.PI / 180;
 /** Slack for sums of step lengths that should reach a whole number of steps exactly. */
 const EPSILON = 1e-9;
-/** How far past the point aimed at the beam may go, so that rounding never stops it short of that point. */
-const REACH_SLACK_BLOCKS = 1e-6;
 
 /** A turret as it stands for one step. */
 interface Mount {
@@ -78,10 +76,8 @@ interface Mount {
 }
 
 /** A target the head can fire on now: the line from the pivot and the head's angles along it. */
-interface Aim {
+interface Aim extends SightLine {
   readonly id: EntityId;
-  readonly direction: Vec3;
-  readonly distance: number;
   readonly yaw: number;
   readonly pitch: number;
 }
@@ -91,15 +87,6 @@ interface Enemy {
   readonly id: EntityId;
   readonly centre: Vec3;
 }
-
-const between = (from: Readonly<Vec3>, to: Readonly<Vec3>): { direction: Vec3; distance: number } => {
-  const distance = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
-  const scale = 1 / (distance || 1);
-  return {
-    direction: [(to[0] - from[0]) * scale, (to[1] - from[1]) * scale, (to[2] - from[2]) * scale],
-    distance,
-  };
-};
 
 const along = (axis: readonly number[], [x, y, z]: Vec3): number => axis[0]! * x + axis[1]! * y + axis[2]! * z;
 
@@ -142,11 +129,10 @@ const covered = ({ def, pivot, rotation }: Mount, point: Vec3, blockSize: number
 const aimAt = (mount: Mount, id: EntityId, contacts: TurretContacts): Aim | undefined => {
   const { def, pivot, rotation, memory } = mount;
   const admits = (met: Vec3): boolean => covered(mount, met, contacts.blockSize) !== undefined;
-  const point = contacts.sight(pivot, id, { admits, memory });
-  if (!point) {
+  const line = contacts.sight(pivot, id, { admits, memory });
+  if (!line) {
     return undefined;
   }
-  const line = between(pivot, point);
   const aim = { id, ...line, ...anglesOf(rotation, line.direction) };
   return playerInLine(contacts.player, def.holdFireClearanceMetres / contacts.blockSize, pivot, aim) ? undefined : aim;
 };
@@ -299,7 +285,7 @@ export class Turrets {
     const struck = contacts.fire({
       from: pivot,
       direction,
-      rangeBlocks: distance + REACH_SLACK_BLOCKS,
+      rangeBlocks: distance,
       damage: beam.damage,
       kind: beam.kind,
     });

@@ -2574,7 +2574,7 @@ export const createSession = (options: SessionOptions) => {
           .filter(([, actor]) => !actor.incapacitated)
           .map(([id, actor]) => [id, actor.body] as const),
       enemy: standingEnemy,
-      sight: (from, id, look) => actorSystem.sightPoint(from, id, look),
+      sight: (from, id, look) => actorSystem.sightLine(from, id, look),
       fire: ({ from, direction, rangeBlocks, damage, kind }) =>
         actorSystem.fireBeam({ origin: from, direction, damage, damageKind: kind, rangeMetres: rangeBlocks * s }),
     });

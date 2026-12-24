@@ -335,7 +335,17 @@ export interface SightLook {
   readonly memory?: SightMemory | undefined;
 }
 
-export type Beam = Pick<PelletShot, 'origin' | 'damage' | 'damageKind' | 'rangeMetres'> & { readonly direction: Vec3 };
+/**
+ * A line from a viewpoint, a unit direction and a distance in blocks. A shot takes both as the look walked them:
+ * worked out again from a rounded point, the line can cross a grid edge on the other side and meet another cell.
+ */
+export interface SightLine {
+  readonly direction: Vec3;
+  readonly distance: number;
+}
+
+/** A beam's `direction` is of unit length and flies as given, so that it is the very line a look walked. */
+export type Beam = Pick<PelletShot, 'origin' | 'damage' | 'damageKind' | 'rangeMetres'> & Pick<SightLine, 'direction'>;
 
 /** What a shot that does not fly as a bullet does meets: the cells that stop it and whose bodies it can strike. */
 interface LineRule {
@@ -2815,13 +2825,14 @@ export class ActorSystem {
   aimAt(origin: Vec3, direction: Vec3, weapon: HitWeapon): ActorAim | undefined {
     return this.targetAt({
       origin,
-      direction,
+      direction: unit(direction),
       weapon,
       isBlocked: (x, y, z) =>
         (this.options.rayCells ?? this.options.isSolid)(x, y, z) || this.options.isOpaque(x, y, z),
     });
   }
 
+  /** `direction` is of unit length. */
   private targetAt({
     origin,
     direction,
@@ -2837,7 +2848,7 @@ export class ActorSystem {
     poseCache?: Map<EntityId, Readonly<Record<string, readonly PosedBoneBox[]>>> | undefined;
     eligible?: LineRule['eligible'] | undefined;
   }): ActorAim | undefined {
-    const found = this.firstRegionHit({ origin, direction: unit(direction), isBlocked, poseCache, eligible });
+    const found = this.firstRegionHit({ origin, direction, isBlocked, poseCache, eligible });
     if (!found) {
       return undefined;
     }
@@ -2869,15 +2880,15 @@ export class ActorSystem {
   }
 
   /**
-   * Where a ray from `origin` first meets a standing actor's torso, or its head if only that shows, by `sight` and at
-   * a point `admits` allows. A ray that meets no limb of the actor's own first is preferred. `fireBeam` along the
-   * same line meets the same point.
+   * The line from `origin` to where it first meets a standing actor's torso, or its head if only that shows, by
+   * `sight` and at a point `admits` allows. A line that meets no limb of the actor's own first is preferred.
+   * `fireBeam` along it, that far, meets the same point.
    */
-  sightPoint(
+  sightLine(
     origin: Vec3,
     id: EntityId,
     { admits = () => true, memory = new WeakMap() }: SightLook = {},
-  ): Vec3 | undefined {
+  ): SightLine | undefined {
     const actor = this.store.get(id);
     if (!actor || actor.incapacitated || !this.onReadyGround(actor) || !this.mayShow(origin, actor, memory)) {
       return undefined;
@@ -2887,18 +2898,22 @@ export class ActorSystem {
     const regions = (Object.keys(actor.regions) as ActorHitRegion[]).filter((region) =>
       isActiveHitRegion(actor, region),
     );
-    let behindLimb: Vec3 | undefined;
+    let behindLimb: SightLine | undefined;
     for (const wanted of ['torso', 'head']) {
       const boxes = regions.filter((region) => actorRegionClass(region) === wanted).flatMap((region) => posed[region]!);
       for (const { voxelCentroid } of boxes) {
         const met = this.meets({ id, actor, origin, toward: voxelCentroid, poseCache });
-        if (!(met && admits(met.point))) {
+        if (!met) {
           continue;
         }
-        if (actorRegionClass(met.region) === wanted) {
-          return met.point;
+        const { line, region } = met;
+        if (!admits(origin.map((value, axis) => value + line.direction[axis]! * line.distance) as Vec3)) {
+          continue;
         }
-        behindLimb ??= met.point;
+        if (actorRegionClass(region) === wanted) {
+          return line;
+        }
+        behindLimb ??= line;
       }
     }
     return behindLimb;
@@ -2917,7 +2932,7 @@ export class ActorSystem {
     origin: Vec3;
     toward: Readonly<Vec3>;
     poseCache: Map<EntityId, Readonly<Record<string, readonly PosedBoneBox[]>>>;
-  }): { point: Vec3; region: ActorHitRegion } | undefined {
+  }): { line: SightLine; region: ActorHitRegion } | undefined {
     const direction = unit(sub(toward as Vec3, origin));
     const hit = rayMayHitActor(actor, origin, direction, this.poseScene)
       ? this.nearerRegionHit({ id, actor, origin, direction, isBlocked: this.sight, poseCache }, undefined)
@@ -2925,9 +2940,8 @@ export class ActorSystem {
     if (!hit) {
       return undefined;
     }
-    // A viewpoint inside the body still needs a point along the ray, or the shot has no direction.
-    const reach = Math.max(hit.distance, 1e-6);
-    return { point: origin.map((value, axis) => value + direction[axis]! * reach) as Vec3, region: hit.region };
+    // A viewpoint inside the body still needs a distance along the ray: the point met gives the head its direction.
+    return { line: { direction, distance: Math.max(hit.distance, 1e-6) }, region: hit.region };
   }
 
   /**
@@ -2976,7 +2990,7 @@ export class ActorSystem {
     for (const direction of shot.directions) {
       const aim = this.targetAt({
         origin: shot.origin,
-        direction,
+        direction: line ? direction : unit(direction),
         weapon,
         isBlocked: line?.isBlocked ?? this.options.rayCells ?? this.options.isSolid,
         eligible: line?.eligible,
@@ -3086,7 +3100,7 @@ export class ActorSystem {
     { isFist, stopAtBlocks = Number.POSITIVE_INFINITY }: { isFist: boolean; stopAtBlocks?: number },
   ): EntityId | undefined {
     const isBlocked = this.options.meleeBlocker?.({ kind: 'player', motion: weapon.motion }) ?? this.options.isSolid;
-    const aim = this.targetAt({ origin, direction, weapon, isBlocked });
+    const aim = this.targetAt({ origin, direction: unit(direction), weapon, isBlocked });
     if (!aim?.inReach || aim.distanceMetres >= stopAtBlocks * this.options.blockSize) {
       this.options.onMeleeResult?.({ damage: 0, outcome: 'nothing' });
       return undefined;
