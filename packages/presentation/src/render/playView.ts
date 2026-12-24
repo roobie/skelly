@@ -405,7 +405,7 @@ export const createPlayView = (
   const weather: Weather = { ...dayCycle.weather.defaults };
   const playerFigure = claimed(registry.figures, 'player')!;
   const piles = new PileMeshes(s, models, config.seed, meshes);
-  const vehicles = new VehicleMeshes(registry, models, s, engine.vehicleFinishes);
+  const vehicles = new VehicleMeshes(registry, models, s, { finishes: engine.vehicleFinishes, reveal: meshes });
   /** The vehicle the Work on screen last depicted, and what it was drawn from. */
   let depicted: { drawnFrom: readonly unknown[]; depiction: ReturnType<VehicleMeshes['depict']> } | undefined;
   const caseEffects = new CaseEffects(s, gravityMetresPerSimSecondSquared, models);

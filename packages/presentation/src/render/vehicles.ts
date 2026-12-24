@@ -1,5 +1,6 @@
 import type { Registry } from '@skelly/engine/content';
 import type { Inventory, Item } from '@skelly/engine/inventory';
+import type { ColumnReveal } from '@skelly/engine/mesh';
 import type { SkyBounds } from '@skelly/engine/sky';
 import {
   applyPose,
@@ -15,8 +16,8 @@ import {
   type VehiclePartProjection,
   vehiclePartPoses,
 } from '@skelly/engine/vehicles';
-import type { Vec3 } from '@skelly/engine/world';
-import { type BufferGeometry, Group, type Material, Matrix4, Mesh, type Object3D } from 'three';
+import { CHUNK, toChunk, type Vec3 } from '@skelly/engine/world';
+import { Box3, type BufferGeometry, Group, type Material, Matrix4, Mesh, type Object3D, Vector3 } from 'three';
 import { type ItemLook, itemFinishLook, itemFinishName, itemLook } from './itemLook.ts';
 import { applyItemStateLook, disposeItemStateMaterials } from './itemStateLook.ts';
 import type { ModelLibrary } from './models.ts';
@@ -55,6 +56,14 @@ interface DrawnFrom {
   readonly kitVersion: number;
   readonly finished: boolean;
   readonly loading: readonly string[];
+}
+
+/** What one sync draws the builds as of. */
+interface Frame {
+  readonly vehicles: VehicleInstances;
+  readonly light: VehicleOccupancy;
+  readonly simSeconds: number;
+  readonly version: number;
 }
 
 interface RenderedVehicle {
@@ -118,11 +127,23 @@ const signatureOf = (
     ]),
   ]);
 
+const poseMatrix = ({ rotation: r, translation: t }: PartPose | RigidPose, into: Matrix4): Matrix4 =>
+  into.set(r[0], r[1], r[2], t[0], r[3], r[4], r[5], t[1], r[6], r[7], r[8], t[2], 0, 0, 0, 1);
+
 /** Stands a part's posing group at `pose`; a rigid pose decomposes with unit scale. */
-const setPose = (posed: Group, { rotation: r, translation: t }: PartPose): void => {
-  new Matrix4()
-    .set(r[0], r[1], r[2], t[0], r[3], r[4], r[5], t[1], r[6], r[7], r[8], t[2], 0, 0, 0, 1)
-    .decompose(posed.position, posed.quaternion, posed.scale);
+const setPose = (posed: Group, pose: PartPose): void => {
+  poseMatrix(pose, new Matrix4()).decompose(posed.position, posed.quaternion, posed.scale);
+};
+
+/** The box round everything `parts` draw where the build is parked, in world metres. */
+const parkedReach = (parts: readonly VehiclePartProjection[]): Box3 => {
+  const reach = new Box3();
+  const corner = new Vector3();
+  for (const { min, max } of parts.flatMap(blockingBoxes)) {
+    reach.expandByPoint(corner.set(...min));
+    reach.expandByPoint(corner.set(...max));
+  }
+  return reach;
 };
 
 /** A part's pose as a three.js parent of its placed model, or a stowed item's as the parent of its model. */
@@ -207,6 +228,11 @@ export class VehicleMeshes {
   private readonly models: ModelLibrary;
   private readonly blockSize: number;
   private readonly finishes: Pick<VehicleFinishes, 'enabled' | 'dress'> | undefined;
+  private readonly reveal: ColumnReveal | undefined;
+  /** Each build's `parkedReach`, as of the record it was projected from. */
+  private readonly reaches = new Map<number, { readonly vehicle: Vehicle; readonly box: Box3 }>();
+  private readonly drawnBox = new Box3();
+  private readonly drawnPose = new Matrix4();
   private occupied: { vehicles: VehicleInstances; light: VehicleOccupancy } | undefined;
   /** The model library's version at the last sync, and whether it has loaded anything since the one before. */
   private modelsSeen: number | undefined;
@@ -216,13 +242,17 @@ export class VehicleMeshes {
     registry: Registry,
     models: ModelLibrary,
     blockSize: number,
-    finishes?: Pick<VehicleFinishes, 'enabled' | 'dress'>,
+    {
+      finishes,
+      reveal,
+    }: { finishes?: Pick<VehicleFinishes, 'enabled' | 'dress'> | undefined; reveal?: ColumnReveal | undefined } = {},
   ) {
     setShadowCasterClass(this.group, 'vehicles');
     this.registry = registry;
     this.models = models;
     this.blockSize = blockSize;
     this.finishes = finishes;
+    this.reveal = reveal;
   }
 
   groupFor(id: number): Object3D | undefined {
@@ -278,13 +308,37 @@ export class VehicleMeshes {
     }
     const { group } = rendered;
     if (pose) {
-      const { rotation: r, translation: t } = pose;
-      group.matrix.set(r[0], r[1], r[2], t[0], r[3], r[4], r[5], t[1], r[6], r[7], r[8], t[2], 0, 0, 0, 1);
+      poseMatrix(pose, group.matrix);
     } else {
       group.updateMatrix();
     }
     group.matrixWorldNeedsUpdate = true;
     rendered.stood = pose;
+  }
+
+  /**
+   * Whether any column build `id` reaches into is shown, judged by where it is drawn: carried, stood where the
+   * simulation has it, or parked.
+   */
+  private shows(id: number, parked: Box3, reveal: ColumnReveal): boolean {
+    if (parked.isEmpty()) {
+      return true;
+    }
+    const carried = this.occupied?.vehicles.carried(id)?.pose;
+    const moved = this.carries.get(id)?.body ?? (carried && poseMatrix(carried, this.drawnPose));
+    const box = this.drawnBox.copy(parked);
+    if (moved) {
+      box.applyMatrix4(moved);
+    }
+    const column = (metres: number) => toChunk(Math.floor(metres / this.blockSize));
+    for (let x = column(box.min.x); x <= column(box.max.x); x++) {
+      for (let z = column(box.min.z); z <= column(box.max.z); z++) {
+        if (reveal.isRevealed(x * CHUNK, z * CHUNK)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /**
@@ -305,37 +359,70 @@ export class VehicleMeshes {
     this.removeMissing(live);
   }
 
-  private syncVehicle(
-    id: number,
-    vehicle: ReturnType<VehicleInstances['get']>,
-    {
-      vehicles,
-      light,
-      simSeconds,
-      version,
-    }: { vehicles: VehicleInstances; light: VehicleOccupancy; simSeconds: number; version: number },
-  ): void {
+  /**
+   * Takes build `id` out of the scene, or puts it back, as its columns are shown; false while it is hidden, when it is
+   * left as last drawn.
+   */
+  private showInScene(id: number, vehicle: Vehicle, project: () => readonly VehiclePartProjection[]): boolean {
+    let reach = this.reaches.get(id);
+    if (this.reveal && reach?.vehicle !== vehicle) {
+      reach = { vehicle, box: parkedReach(project()) };
+      this.reaches.set(id, reach);
+    }
+    const shown = !this.reveal || this.shows(id, reach!.box, this.reveal);
+    const previous = this.rendered.get(id);
+    if (!previous) {
+      return shown;
+    }
+    if (!shown) {
+      this.group.remove(previous.group);
+      this.applyCarry(id, previous);
+    } else if (previous.group.parent !== this.group) {
+      this.group.add(previous.group);
+      previous.group.matrixWorldNeedsUpdate = true;
+    }
+    return shown;
+  }
+
+  private syncVehicle(id: number, vehicle: ReturnType<VehicleInstances['get']>, frame: Frame): void {
     if (!vehicle) {
       return;
     }
-    const previous = this.rendered.get(id);
-    if (previous && this.stands(previous.drawnFrom, vehicle, version)) {
-      // Its kit was read again and found standing, so it is not read again until the inventory next changes.
-      if (previous.drawnFrom.kitVersion !== version) {
-        previous.drawnFrom = { ...previous.drawnFrom, kitVersion: version };
-      }
-      this.swing(previous, id, vehicles, simSeconds);
-      this.applyCarry(id, previous);
+    let projected: readonly VehiclePartProjection[] | undefined;
+    const project = () => {
+      projected ??= projectVehicleParts(this.registry, id, vehicle, this.blockSize);
+      return projected;
+    };
+    if (!this.showInScene(id, vehicle, project)) {
       return;
     }
-    const parts = projectVehicleParts(this.registry, id, vehicle, this.blockSize);
+    const previous = this.rendered.get(id);
+    if (previous && this.stands(previous.drawnFrom, vehicle, frame.version)) {
+      // Its kit was read again and found standing, so it is not read again until the inventory next changes.
+      if (previous.drawnFrom.kitVersion !== frame.version) {
+        previous.drawnFrom = { ...previous.drawnFrom, kitVersion: frame.version };
+      }
+      this.pose(previous, id, frame);
+      return;
+    }
+    this.redraw(id, vehicle, project(), frame);
+  }
+
+  /** Stands a drawn build's swinging parts and its place as the simulation and any mover have them. */
+  private pose(rendered: RenderedVehicle, id: number, { vehicles, simSeconds }: Frame): void {
+    this.swing(rendered, id, vehicles, simSeconds);
+    this.applyCarry(id, rendered);
+  }
+
+  private redraw(id: number, vehicle: Vehicle, parts: readonly VehiclePartProjection[], frame: Frame): void {
+    const { light, version } = frame;
+    const previous = this.rendered.get(id);
     const kits = parts.map(({ item }) => kitOf(this.registry, item));
     const drawnFrom = this.drawnFrom(vehicle, parts, kits, version);
     const signature = signatureOf(parts, drawnFrom);
     if (previous?.signature === signature) {
       previous.drawnFrom = drawnFrom;
-      this.swing(previous, id, vehicles, simSeconds);
-      this.applyCarry(id, previous);
+      this.pose(previous, id, frame);
       return;
     }
     const posed = new Map<string, Group>();
@@ -373,8 +460,7 @@ export class VehicleMeshes {
       }),
     };
     this.rendered.set(id, rendered);
-    this.swing(rendered, id, vehicles, simSeconds);
-    this.applyCarry(id, rendered);
+    this.pose(rendered, id, frame);
   }
 
   /**
@@ -568,9 +654,11 @@ export class VehicleMeshes {
       }
     }
     // A carry may outlive its build, or name one never drawn, so it goes with the builds it names.
-    for (const id of this.carries.keys()) {
-      if (!live.has(id)) {
-        this.carries.delete(id);
+    for (const kept of [this.carries, this.reaches]) {
+      for (const id of kept.keys()) {
+        if (!live.has(id)) {
+          kept.delete(id);
+        }
       }
     }
   }
@@ -582,5 +670,6 @@ export class VehicleMeshes {
     this.group.clear();
     this.rendered.clear();
     this.carries.clear();
+    this.reaches.clear();
   }
 }
