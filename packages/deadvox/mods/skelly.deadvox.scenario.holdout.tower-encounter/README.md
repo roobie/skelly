@@ -25,5 +25,5 @@ ground in one run and from the deck in the next. Dying also means reloading the 
 The fixture places the military complex's own tower and uses the waves of the waves look, so each stays the one
 source of the silhouette and the mix. The fence, floodlight supply and damaged supports are not in play: the check
 is the tower against enemies, not Holdout's site. To see the towers where Holdout stands them, use
-`packages/deadvox/mods/skelly.deadvox.scenario.holdout.military-complex-look/README.md`, "Holdout military complex
-look".
+`packages/deadvox/mods/skelly.deadvox.scenario.holdout.military-complex-look/README.md`,
+"Holdout military complex look".
