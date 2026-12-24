@@ -202,7 +202,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 105;
+export const SAVE_SCHEMA_VERSION = 106;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -610,6 +610,7 @@ const workSchemas = {
     ),
     ...workProgress,
     destination: opt(union(...Object.values(destinationSchemas))),
+    machine: opt(positiveInt),
     repairTarget: opt(
       union(
         obj({ kind: enumeration(['item', 'entity']), uid: positiveInt }),

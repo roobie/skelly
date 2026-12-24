@@ -994,6 +994,17 @@ const createSessionPower = (
     tick: (_dt, time) => power.advance(simTimestamp(time)),
   });
   inventory.entities.aroundPartsChange = (entity, change) => power.aroundChange(simTimestamp(sim.time), entity, change);
+  inventory.machineRefusal = (entity) => power.machineRefusal(entity);
+  inventory.settleMachines = () => power.advance(simTimestamp(sim.time));
+  inventory.machinesSettledAt = () => power.network.time;
+  power.bindMachineJob(() => {
+    const { job } = sim.actions;
+    if (job?.jobType !== 'craft' || job.stopped || !(sim.compression.active || sim.actions.runsUncompressed('craft'))) {
+      return;
+    }
+    const work = inventory.itemByUid(job.workUid)?.work;
+    return work?.kind === 'craft' ? work : undefined;
+  });
   columnSupply.bindFound({
     job: (entity) => power.startFoundJob(simTimestamp(sim.time), entity),
     stored: (spec, share) => power.expectStored(spec, share),
@@ -4150,6 +4161,8 @@ export const createSession = (options: SessionOptions) => {
     backgroundSliceIndex = (backgroundState?.ticks ?? 0) % BACKGROUND_ACTOR_SLICE_COUNT;
     lastPlayerStep = schedulerState.systems.find(({ id }) => id === 'player')?.done ?? sim.time;
     sim.actions.restoreState(restored.character.longAction);
+    // A machine draws for the job just restored, which the balance at load could not yet see.
+    power?.network.rebalance();
     survival.restoreState(restored.character.lightUid === null ? {} : { litUid: restored.character.lightUid });
     quickbar.restoreState(restored.character.quickbar, inventory);
   }

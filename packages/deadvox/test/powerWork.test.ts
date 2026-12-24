@@ -190,3 +190,46 @@ describe('coupled power work', () => {
     }
   });
 });
+
+describe('asking whether a consumer would be served', () => {
+  const grid = (state: PowerState, remaining: Record<string, number>) => {
+    const work = new Batches(0, remaining);
+    const power = new PowerNetwork(environment(), state, work);
+    power.rebalance();
+    return { power, work };
+  };
+  /** The answer, then what the balance does once the consumer asks. */
+  const askThenStart = (state: PowerState, remaining: Record<string, number>, id: string) => {
+    const { power, work } = grid(state, remaining);
+    const answer = power.wouldServe(id);
+    work.remaining[id] = 500;
+    power.rebalance();
+    return { answer, served: power.isPowered(id) };
+  };
+  const onBattery = (stored: number, blocked = false): PowerState => {
+    const state = initial(0, stored);
+    state.devices.find((device) => device.id === 'a')!.restartBlocked = blocked;
+    return state;
+  };
+
+  it('agrees with admission on direct supply, with and without room beside a running consumer', () => {
+    expect(askThenStart(initial(), { a: 0, b: 0 }, 'b')).toEqual({ answer: true, served: true });
+    expect(askThenStart(initial(), { a: 500, b: 0 }, 'b')).toEqual({ answer: false, served: false });
+  });
+
+  it('agrees with admission on battery supply', () => {
+    expect(askThenStart(onBattery(36_000_000), { a: 0, b: 0 }, 'a')).toEqual({ answer: true, served: true });
+    expect(askThenStart(onBattery(0), { a: 0, b: 0 }, 'a')).toEqual({ answer: false, served: false });
+  });
+
+  it('agrees with admission where storage blocks a restart until it is full', () => {
+    expect(askThenStart(onBattery(1_000_000, true), { a: 0, b: 0 }, 'a')).toEqual({ answer: false, served: false });
+    expect(askThenStart(onBattery(36_000_000, true), { a: 0, b: 0 }, 'a')).toEqual({ answer: true, served: true });
+  });
+
+  it('says no where asking would take the place of a served consumer of the same priority', () => {
+    const { power } = grid(initial(), { a: 0, b: 500 });
+    expect(power.wouldServe('a')).toBe(false);
+    expect(power.isPowered('b')).toBe(true);
+  });
+});

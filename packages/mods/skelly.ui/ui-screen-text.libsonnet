@@ -174,6 +174,7 @@
     quality: '{quality}: best {best} / needs {required}',
     skill: '{skill}: level {level} / needs {required}',
     station: 'Station: {station}',
+    poweredStation: 'Station: {station} · {watts} W',
     craft: 'Craft {item}',
     repair: 'Repair {item}',
     repairName: 'Repair: {item}',

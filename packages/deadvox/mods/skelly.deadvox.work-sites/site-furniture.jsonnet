@@ -3,6 +3,7 @@
 // see `tools/jsonnet/lib/furniture-breach.libsonnet`, `kindOf`.
 local shape = import 'tools/jsonnet/lib/furniture-shape.libsonnet';
 local breach = import 'tools/jsonnet/lib/furniture-breach.libsonnet';
+local socket = import 'tools/jsonnet/lib/power-socket.libsonnet';
 local vehicles = import 'packages/mods/skelly.ground-vehicles/vehicles.libsonnet';
 local steel = '#6f777b';
 local timber = '#8a6a48';
@@ -136,6 +137,10 @@ breach.breaking(shape.colliding({
       name: 'Saw bench',
       size: [4, 2, 2],
       color: timber,
+      // The blade's motor is the station, so it serves only the recipes that name it (`machines.jsonnet`).
+      workstation: { id: 'saw_bench', qualities: {}, workFactorBonus: 0 },
+      // The inlet is on the motor casing's face.
+      power: { device: 'saw_bench', fuelLitres: 0, enabled: true, sockets: [socket.mount([2, 0.9, 0.4], '-z')] },
       shape: [
         { position: [x, 0, z], size: [0.2, 1.6, 0.2] }
         for x in [0.1, 3.7]
@@ -192,10 +197,14 @@ breach.breaking(shape.colliding({
       color: '#7d4a36',
       material: 'steel',
       breach: breach.sturdy,
+      // As the saw bench's, its heating is a station for the recipes that name it only.
+      workstation: { id: 'furnace', qualities: {}, workFactorBonus: 0 },
+      // Beside the door; the body stands back from the front to take the socket.
+      power: { device: 'furnace', fuelLitres: 0, enabled: true, sockets: [socket.mount([0.4, 0.9, 0.1], '-z')] },
       shape: [
-        { position: [0, 0, 0], size: [3, 2.6, 3] },
-        { position: [0.8, 0.6, 0], size: [1.4, 1, 0.05], color: '#2a2524' },
-        { position: [0.9, 0.7, 0], size: [1.2, 0.2, 0.06], color: '#c5541d' },
+        { position: [0, 0, 0.1], size: [3, 2.6, 2.9] },
+        { position: [0.8, 0.6, 0.05], size: [1.4, 1, 0.05], color: '#2a2524' },
+        { position: [0.9, 0.7, 0.04], size: [1.2, 0.2, 0.06], color: '#c5541d' },
         { position: [0.1, 2.6, 0.1], size: [2.8, 0.3, 2.8], color: steel },
         { position: [1.1, 2.9, 1.6], size: [0.8, 2.1, 0.8], color: '#3c3c3c' },
       ],

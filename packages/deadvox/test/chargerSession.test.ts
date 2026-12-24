@@ -416,6 +416,9 @@ describe('placed charger session', () => {
     restored.advance(20);
     expect(restored.entity!.charging).toBeUndefined();
     expect(panel().status).toBe(charger.ready);
+    restored.blackout(true);
+    expect(panel().status, 'a full cell waits to be collected, supply or none').toBe(charger.ready);
+    restored.blackout(false);
     expect(batteryEnergy(restored.registry, restoredCell)).toBe(9_000_000_000);
     const id = restored.session.power!.chargerId(restored.entity!)!;
     const target = { kind: 'hand' as const, side: 'left' as const };

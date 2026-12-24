@@ -7,13 +7,14 @@ import { ColumnIndex, envelopeColumns } from './columnIndex.ts';
 import { batteryCharge } from './consumable.ts';
 import type { Registry } from './content.ts';
 import { toChunk, type Vec3 } from './coords.ts';
-import { coreMessage } from './coreText.ts';
+import { coreMessage, coreRefusal, type Refusal } from './coreText.ts';
 import type { DayCycle } from './dayPhase.ts';
 import type { FurniturePart } from './furniturePick.ts';
 import { requirementFailures } from './housing.ts';
 import type { HandSide, Inventory } from './inventory.ts';
 import { type ConditionBand, conditionBand, type Item } from './items.ts';
 import type { LiquidEnd } from './liquids.ts';
+import { isMachine, MachineWork } from './machineWork.ts';
 import { type Rotation, rotatedPoint, rotatedSize, rotationOf } from './orientation.ts';
 import { type PowerDeviceState, type PowerLink, PowerNetwork, type PowerState } from './power.ts';
 import { exactUnits, POWER_UNITS, type PowerDeviceDef } from './powerContent.ts';
@@ -276,10 +277,17 @@ const chainGrid = (grid: readonly Wired[], wires: PowerLink[]): void => {
 
 /**
  * What a consumer receives, or why it receives nothing: switched off, standing where no wiring or live cable reaches it,
- * on but asking for nothing (a charger without a job), shed by a grid whose sources cannot carry its load, or a grid
- * with nothing to give.
+ * on and asking for nothing (a charger without a job) where it would be served if it asked, too much for a grid whose
+ * sources cannot carry its load, or a grid with nothing to give.
  */
 export type ConsumerSupply = 'powered' | 'off' | 'unwired' | 'idle' | 'overloaded' | 'noSupply';
+
+const MACHINE_REFUSALS = {
+  off: 'machineOff',
+  unwired: 'machineNotWired',
+  noSupply: 'machineNoPower',
+  overloaded: 'machineOverloaded',
+} as const;
 
 export interface PowerControl {
   readonly id: string;
@@ -316,6 +324,7 @@ export class SitePower {
   readonly network: PowerNetwork;
   readonly chargers: BatteryChargers | undefined;
   private readonly chargerEndpoints = new Map<string, ChargerEndpoint>();
+  private readonly machines: MachineWork;
   /** Every powered piece the network knows, by device id: the authored ones first, in placement order. */
   private readonly members = new Map<string, Member>();
   /** The share of its capacity a furnished battery starts holding, by the identity of the piece about to arrive. */
@@ -361,6 +370,11 @@ export class SitePower {
   }) {
     this.registry = registry;
     this.inventory = inventory;
+    this.machines = new MachineWork(() => {
+      if (inventory) {
+        inventory.version += 1;
+      }
+    });
     this.arrived = arrived;
     this.blockSize = blockSize;
     this.regions = new ColumnIndex<Region>(
@@ -406,8 +420,10 @@ export class SitePower {
       tuning: claimed(registry.powerTuning, 'power')!,
       available: (id: string) => this.available(id),
     };
-    this.chargers = inventory ? new BatteryChargers(inventory, environment, state, endpoints) : undefined;
-    this.network = this.chargers?.network ?? new PowerNetwork(environment, state);
+    this.chargers = inventory
+      ? new BatteryChargers(inventory, { ...environment, otherWork: this.machines }, state, endpoints)
+      : undefined;
+    this.network = this.chargers?.network ?? new PowerNetwork(environment, state, this.machines);
     // Service follows from the wiring, so it is balanced as soon as the wiring is built, before the first tick.
     this.network.rebalance();
   }
@@ -426,6 +442,9 @@ export class SitePower {
     const spec = this.registry.furniture.get(member.type)!.power!;
     const { id } = member;
     this.members.set(id, member);
+    if (isMachine(this.registry.furniture.get(member.type)!)) {
+      this.machines.bind(id, () => this.entityOf(member)?.uid);
+    }
     if (member.uid !== undefined) {
       this.built.set(member.uid, id);
     }
@@ -467,6 +486,7 @@ export class SitePower {
     this.modules.delete(member.id);
     this.lamps.delete(member.id);
     this.hums.delete(member.id);
+    this.machines.unbind(member.id);
     if (this.chargerEndpoints.delete(member.id)) {
       this.chargers!.unbind(member.id);
     }
@@ -824,6 +844,18 @@ export class SitePower {
     return this.network.isDry(id) ? { id, enabled, refusal: coreMessage(this.registry, 'noFuel') } : { id, enabled };
   }
 
+  /** A machine counts as a station only switched on, wired, and served now or able to be if it asked. */
+  machineRefusal(entity: BlockEntity): Refusal | undefined {
+    const def = this.registry.furniture.get(entity.type)!;
+    if (!isMachine(def)) {
+      return undefined;
+    }
+    const supply = this.control(entity)?.supply ?? 'unwired';
+    return supply === 'powered' || supply === 'idle'
+      ? undefined
+      : coreRefusal(this.registry, MACHINE_REFUSALS[supply], { piece: def.name.toLowerCase() });
+  }
+
   private supply(id: string, enabled: boolean): ConsumerSupply {
     if (this.working(id)) {
       return 'powered';
@@ -834,7 +866,7 @@ export class SitePower {
     if (!(this.wired.has(id) && this.available(id))) {
       return 'unwired';
     }
-    if (!this.network.requests(id)) {
+    if (!this.network.requests(id) && this.network.wouldServe(id)) {
       return 'idle';
     }
     return nothingToGive(this.network.load(id)) ? 'noSupply' : 'overloaded';
@@ -1131,6 +1163,11 @@ export class SitePower {
 
   advance(at: SimTimestamp): void {
     this.network.advance(at);
+  }
+
+  /** Binds the running craft job, which says which machine asks for power. */
+  bindMachineJob(job: MachineWork['job']): void {
+    this.machines.job = job;
   }
 
   /**
