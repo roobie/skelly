@@ -4,7 +4,7 @@ import type { Registry } from '@skelly/engine/content';
 import { overlayContent } from './baseRegistry.ts';
 
 export const TURRET = 'fixture_turret';
-export const TURRET_SOUND = 'siren_wail';
+export const TURRET_SOUND = 'fence_zap';
 
 export const turretDevice = { id: TURRET, kind: 'consumer', priority: 2, demandWatts: 100 } as const;
 

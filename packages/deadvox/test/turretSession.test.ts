@@ -1,0 +1,139 @@
+import { simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
+import type { Vec3 } from '@skelly/engine/world';
+import { contentLookup } from '@skelly/presentation/ui';
+import { describe, expect, it } from 'vitest';
+import { breaker, device, devices, fixture, generator, registry } from './powerCableFixture.ts';
+import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
+import { TURRET, TURRET_SOUND, turretSpec, withTurret } from './turretFixture.ts';
+
+const STEP = 1 / 20;
+const content = withTurret(registry);
+const shambler = content.actors.get('shambler')!;
+// A zombie that stays where it is put, so that only the turret changes between two readings.
+content.actors = new Map(content.actors).set('shambler', {
+  ...shambler,
+  speed: {
+    ...shambler.speed,
+    wanderMetresPerSimSecond: simSeconds(0) as number,
+    chaseMetresPerSimSecond: simSeconds(0) as number,
+    crawlMetresPerSimSecond: simSeconds(0) as number,
+  },
+});
+
+const turretAt = (pos: Vec3) => ({ type: TURRET, pos, size: [1, 3, 1] as Vec3, facing: 'n' as const });
+const wired = { ...device(TURRET, [7, 1, 7], 'plant'), entitySpec: turretAt([7, 1, 7]) };
+/** The same piece in front of the same zombie, that no wiring or cable reaches. */
+const loose = turretAt([9, 1, 8]);
+const placements = [...devices, wired];
+
+/** The cable cases' plant with a turret facing north at a zombie four cells off. */
+const yard = (restore?: SaveSnapshot) => {
+  const shots: { uid: number; time: number }[] = [];
+  const noises: boolean[] = [];
+  const made = fixture(restore, undefined, placements, {
+    content,
+    furniture: [...placements.map(({ entitySpec }) => entitySpec!), loose],
+    wallsOpaque: true,
+    audio: {
+      play: ({ event, emittedAsNoise }) => {
+        if (event === TURRET_SOUND) {
+          noises.push(emittedAsNoise);
+        }
+      },
+    },
+    onTurretShot: ({ entityUid }) => shots.push({ uid: entityUid, time: made.session.sim.time }),
+  });
+  const { session, piece } = made;
+  const zombie = restore
+    ? [...session.actorStore.entries()][0]![0]
+    : session.actors.add(content.actors.get('shambler')!, [7.5, 1, 2.5], [0, 0, 1]);
+  const turret = piece(wired);
+  const health = () => Object.values(session.actorStore.get(zombie)?.regions ?? {}).reduce((sum, v) => sum + v, 0);
+  const run = (seconds: number) => {
+    for (let at = 0; at < Math.round(seconds / STEP); at++) {
+      session.sim.scheduler.advance(STEP);
+    }
+  };
+  /** Runs until the head has begun to lock and not yet fired. */
+  const lock = () => {
+    for (let step = 0; step < 100 && !((turret.turret?.lock ?? 0) > 0); step++) {
+      run(STEP);
+    }
+    expect(turret.turret?.lock).toBeGreaterThan(0);
+    expect(shots).toEqual([]);
+  };
+  const off = (placed: Parameters<typeof piece>[0]) =>
+    expect(session.powerControl(piece(placed).uid, false)).toBeUndefined();
+  return { ...made, turret, shots, noises, health, run, lock, off };
+};
+
+describe('a turret in play', () => {
+  it('hurts the zombie while wired and powered, and the unwired one beside it never fires', () => {
+    const { run, health, shots, turret } = yard();
+    const before = health();
+    run(3);
+    expect(health()).toBeLessThan(before);
+    expect(new Set(shots.map(({ uid }) => uid))).toEqual(new Set([turret.uid]));
+  });
+
+  it('gives every shot as a noise that actors hear', () => {
+    const { run, shots, noises } = yard();
+    run(3);
+    expect(shots.length).toBeGreaterThan(1);
+    expect(noises).toEqual(shots.map(() => true));
+  });
+
+  it.each([
+    ['its own switch', wired],
+    ['the breaker', breaker],
+    ['the generator', generator],
+  ])('never fires when %s is off before it looks', (_, placed) => {
+    const { run, off, shots } = yard();
+    off(placed);
+    run(3);
+    expect(shots).toEqual([]);
+  });
+
+  it('gives no shot when the breaker opens during the lock', () => {
+    const { run, lock, off, shots } = yard();
+    lock();
+    off(breaker);
+    run(3);
+    expect(shots).toEqual([]);
+  });
+
+  it('gives no shot when something closes the view during the lock', () => {
+    const { run, lock, wall, shots } = yard();
+    lock();
+    for (let x = 4; x < 12; x++) {
+      for (let y = 1; y < 6; y++) {
+        wall([x, y, 4], true);
+      }
+    }
+    run(3);
+    expect(shots).toEqual([]);
+  });
+
+  it('fires the same next shot after a save in the middle of a lock and a reload', async () => {
+    const first = yard();
+    first.lock();
+    first.run(STEP * 4);
+    const bytes = await encodeFixture(first.snapshot());
+    const { snapshot } = await decodeSave(bytes, { version: formatVersion, contentLookup: contentLookup(content) });
+    const second = yard(snapshot);
+    expect(second.turret.turret).toEqual(first.turret.turret);
+    first.run(turretSpec.lockSimSeconds);
+    second.run(turretSpec.lockSimSeconds);
+    expect(first.shots.length).toBeGreaterThan(0);
+    expect(second.shots.map(({ time }) => time)).toEqual(first.shots.map(({ time }) => time));
+    expect(second.health()).toBe(first.health());
+  });
+
+  it('forgets its target when it is picked up', () => {
+    const { session, lock, turret } = yard();
+    lock();
+    expect(session.liftFurniture(turret.uid)).toBeUndefined();
+    expect(turret.turret).toBeUndefined();
+  });
+});

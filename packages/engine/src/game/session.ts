@@ -32,6 +32,7 @@ import {
 } from '../core/aim.ts';
 import { apertureShapes } from '../core/apertureCollision.ts';
 import { BearTraps } from '../core/bearTrap.ts';
+import { Turrets } from '../core/turret.ts';
 import { worldCellRepair } from '../core/blockDamage.ts';
 import {
   type BashOutcome,
@@ -734,6 +735,8 @@ export interface SessionOptions {
     readonly begin: (phase: ActorTickPhase) => void;
     readonly end: (phase: ActorTickPhase) => void;
   };
+  /** Presentation-only: a turret fired a beam of this colour between these points, in metres. */
+  onTurretShot?: (shot: { entityUid: number; from: Vec3; to: Vec3; color: string }) => void;
   /** Presentation-only: a released explosive's fuse lit, so it sheds its lever (`packages/deadvox/DESIGN.md`, "Hand grenade"). */
   onFuseLit?: (item: Item) => void;
   /** Presentation-only: a melee block absorbed damage. */
@@ -2553,6 +2556,42 @@ export const createSession = (options: SessionOptions) => {
     });
   };
   const traps = new BearTraps(inventory);
+  const turrets = new Turrets(inventory.entities);
+  const standingEnemy = (id: EntityId): Body | undefined => {
+    const actor = actorStore.get(id);
+    return actor && !actor.incapacitated ? actor.body : undefined;
+  };
+  const stepTurrets = (dt: number, time: number): void => {
+    const shots = turrets.step(dt, {
+      time,
+      blockSize: s,
+      player: body,
+      powered: (piece) => power?.control(piece)?.supply === 'powered',
+      enemies: () =>
+        [...actorStore.entries()]
+          .filter(([, actor]) => !actor.incapacitated)
+          .map(([id, actor]) => [id, actor.body] as const),
+      enemy: standingEnemy,
+      sight: (from, id) => actorSystem.sightPoint(from, id),
+      fire: ({ from, direction, rangeBlocks, damage, kind }) =>
+        actorSystem.firePellets(
+          {
+            origin: from,
+            directions: [direction],
+            damage,
+            damageKind: kind,
+            impulse: 0,
+            rangeMetres: rangeBlocks * s,
+          },
+          actorSystem.sight,
+        ).stops[0],
+    });
+    const metres = (point: Vec3): Vec3 => [point[0] * s, point[1] * s, point[2] * s];
+    for (const { entityUid, from, to, beam } of shots) {
+      playNoisyWorldSound(beam.sound, from);
+      options.onTurretShot?.({ entityUid, from: metres(from), to: metres(to), color: beam.color });
+    }
+  };
   const actorReady = actorReadinessFor(options);
   const placeActorDrop = (item: Item, pos: Vec3): 'placed' | 'discarded' => {
     const landed = freshDropTarget(inventory, item, pos);
@@ -3068,6 +3107,7 @@ export const createSession = (options: SessionOptions) => {
         hurtPlayer: ({ region, damage, kind }) => sim.hit(damage, text.causes.bearTrap, region, { kind }),
         injureActor: (id, damage) => actorSystem.injureLegs(id, damage),
       });
+      stepTurrets(dt, time);
       lastActorStep = time;
     },
   });
