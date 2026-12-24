@@ -748,7 +748,9 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         return;
       }
       stopRecording();
-      const replayed = (lap ??= candidate);
+      // A recording just stopped is the newer lap.
+      lap ??= candidate;
+      const replayed = lap;
       restartAt(car, replayed.start);
       recorder = { kind: 'replaying', lap: replayed, at: 0 };
       // The keys are held and pressed before the lap takes the car, which they must not act on afterwards.

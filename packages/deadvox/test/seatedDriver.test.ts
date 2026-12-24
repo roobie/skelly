@@ -197,7 +197,7 @@ const fixture = (
   /** The stance key's next press, as the player makes it. */
   let toggle: StanceToggle | undefined;
   /** The movement keys the player holds. */
-  let moving = IDLE;
+  let steps = IDLE;
   const session = createSession({
     registry,
     actorFigureFiles: stackActorFigureFiles(registry),
@@ -211,7 +211,7 @@ const fixture = (
     ready: () => true,
     controls: {
       active: () => true,
-      intent: () => moving,
+      intent: () => steps,
       consumeStanceToggle: () => {
         const pressed = toggle;
         toggle = undefined;
@@ -257,7 +257,7 @@ const fixture = (
   };
   /** Holds the forward key, or lets it go. */
   const walk = (forward: boolean): void => {
-    moving = forward ? { ...IDLE, forward: 1 } : IDLE;
+    steps = forward ? { ...IDLE, forward: 1 } : IDLE;
   };
   return { session, world, id, parts, run, carry, blocked, near, start, parked, snapshot, pressStance, walk };
 };

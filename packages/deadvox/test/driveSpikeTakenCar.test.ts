@@ -249,9 +249,7 @@ const startRemoval = ({ runtime, id }: ReturnType<typeof driven>, fittingId: str
   const site = sites.find((candidate) => candidate.id === fittingId)!;
   const service = (site.service ?? inventory.registry.items.get(part)!.vehicle!.service)!;
   for (const [quality, level] of Object.entries(service.qualities)) {
-    const tool = [...inventory.registry.items.values()].find(
-      (def) => (def.tool?.qualities[quality] ?? 0) >= level,
-    )!.id;
+    const tool = [...inventory.registry.items.values()].find((def) => (def.tool?.qualities[quality] ?? 0) >= level)!.id;
     if (!inventory.add(inventory.create(tool), { kind: 'pile', pos: inventory.dropFeet()! })) {
       throw new Error(`The ${tool} did not fit`);
     }
