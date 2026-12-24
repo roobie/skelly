@@ -21,7 +21,7 @@ import { launchLookBrowser } from './lookBrowser.mjs';
  * The mod content sections this probe reads; the registry it builds validates them.
  * @typedef {{ furniture?: FurnitureDef[] } & Partial<Record<PassedSection, unknown[]>>} ProbeContent
  */
-/** @typedef {'sounds' | 'soundFamilies' | 'damageKinds' | 'furnitureMaterials' | 'powerDevices'} PassedSection */
+/** @typedef {'sounds' | 'soundFamilies' | 'damageKinds' | 'furnitureMaterials' | 'liquids' | 'powerDevices'} PassedSection */
 
 const [out, ...rest] = process.argv.slice(2);
 const compare = rest[0] === '--compare';
@@ -141,6 +141,8 @@ try {
             // Materials name a resistance for every damage kind, so they need the kinds.
             damageKinds: gather('damageKinds'),
             furnitureMaterials: gather('furnitureMaterials'),
+            // A generator's tank names its fuel.
+            liquids: gather('liquids'),
             powerDevices: gather('powerDevices'),
             furniture: [...plain, ...definitions],
           },
