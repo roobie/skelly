@@ -126,7 +126,7 @@ local hatchbackSites = vehicles.blueprintSites([
 local brakeService(mount) = service(mount, 4, { wrenching: 1 });
 // The rear has no struts: one beam axle carries both wheels, so it is the rear's serviceable suspension part. A disc or
 // drum turns with its wheel; the caliper and shoes stay put.
-local hatchback = releasedFittings(hatchbackSites, null, null, ['front_wheel', 'rear_wheel', 'front_wheel_brake_disc', 'rear_wheel_brake_drum'], drives={
+local hatchbackFittings = releasedFittings(hatchbackSites, null, null, ['front_wheel', 'rear_wheel', 'front_wheel_brake_disc', 'rear_wheel_brake_drum'], drives={
   gearbox: { from: 'engine' },
   // The half shafts stay out of the drive: only wheel ends may share it through an open differential.
   front_strut: { from: 'gearbox' },
@@ -144,6 +144,12 @@ local hatchback = releasedFittings(hatchbackSites, null, null, ['front_wheel', '
   rear_wheel_brake_drum: { service: brakeService('brake_drum_compact'), site: site('hatchback_rear_axle', 'brake_drum') },
   rear_wheel_brake_shoes: { service: brakeService('brake_shoe_assembly_compact'), site: site('hatchback_rear_axle', 'brake_shoes') },
 });
+// The blueprint rests each door mirror on the shell, where it would stay behind as its door opens or comes off.
+local hatchbackDoorsOfMirrors = { door_mirror_near: 'front_door_near', door_mirror_far: 'front_door_far' };
+local hatchback = [
+  if std.objectHas(hatchbackDoorsOfMirrors, fitting.id) then fitting { supportedBy: [hatchbackDoorsOfMirrors[fitting.id]] } else fitting
+  for fitting in hatchbackFittings
+];
 // The crane truck's parts are authored where they sit on it, near-side ones for their `pair`; the
 // crossmembers and wheels repeat, so they are placed by their own frames.
 local rails = ['frame_rail_near', 'frame_rail_far'];

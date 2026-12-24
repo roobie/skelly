@@ -211,7 +211,8 @@ they sit on it. Glazing is see-through through its finish rather than a separate
 `packages/skelly-assets/tools/packages/thing-core/src/materials.ts`, `MaterialSchema`.
 
 The car's parts, places and supports come from its skelly-assets blueprint, so the game and the assets cannot drift
-apart; the game adds only what is gameplay. See `packages/mods/skelly.ground-vehicles/vehicles.jsonnet`, `hatchback`.
+apart; the game adds only what is gameplay. The exception is what carries a door mirror, which the game must know to
+move it with its door. See `packages/mods/skelly.ground-vehicles/vehicles.jsonnet`, `hatchback`.
 The parts carry the blueprint's dry weight and its share on each axle, with the mass no part models as ballast inside
 the suspension parts; see `packages/skelly-assets/models/vehicles/kit.libsonnet`, `ballasted`. The weight aimed at is
 that of the car's class and not the followed car's own; see
