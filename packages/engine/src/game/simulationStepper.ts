@@ -17,6 +17,8 @@ import type { InputReplayPlayer } from './inputReplayPlayer.ts';
 export type InputReplayVerification = 'matched' | 'diverged' | 'unavailable' | undefined;
 const INPUT_REPLAY_COLUMN_OVERFLOW_STOP_REASON =
   'a streamed-column batch exceeded the recording window; the recent replay was discarded';
+const INPUT_REPLAY_ADVANCE_STEP_OVERFLOW_STOP_REASON =
+  'advance-step boundaries exceeded the recording window; the recent replay was discarded';
 export const inputReplayStoppedStatus = (reason: string): string => `Recording stopped: ${reason}`;
 /** Sim seconds of slack for a debug time skip "reaching its target"; the clamped last frame lands within float error of it. */
 const SKIP_SLACK = 1e-6;
@@ -200,14 +202,18 @@ export const createSimulationStepper = (ports: SimulationStepperPorts): Simulati
     verifyReplayEndState();
   };
 
-  const stopInputRecordingForColumnOverflow = (): void => {
-    recording.stoppedReason = INPUT_REPLAY_COLUMN_OVERFLOW_STOP_REASON;
+  const stopInputRecording = (reason: string): void => {
+    recording.stoppedReason = reason;
     recording.recorder = undefined;
     recording.previous = undefined;
     events.push({
       kind: 'notice',
-      text: `Replay ${inputReplayStoppedStatus(recording.stoppedReason).toLowerCase()}.`,
+      text: `Replay ${inputReplayStoppedStatus(reason).toLowerCase()}.`,
     });
+  };
+
+  const stopInputRecordingForColumnOverflow = (): void => {
+    stopInputRecording(INPUT_REPLAY_COLUMN_OVERFLOW_STOP_REASON);
   };
 
   const rollInputRecorderWindow = (): void => {
@@ -222,6 +228,9 @@ export const createSimulationStepper = (ports: SimulationStepperPorts): Simulati
       ports.generatedColumns(),
       ports.captureReplayStartState(),
     );
+    if (previousRecorder.advanceStepsOverflowed) {
+      stopInputRecording(INPUT_REPLAY_ADVANCE_STEP_OVERFLOW_STOP_REASON);
+    }
   };
 
   const rollFullReplayWindow = (): void => {
@@ -254,7 +263,9 @@ export const createSimulationStepper = (ports: SimulationStepperPorts): Simulati
     } else {
       sim.paused = menuPaused || gameFrozen;
       advanceLiveFrame(sim, realDt, skipUntil, ports.advance);
-      if (sim.dead) {
+      if (recording.recorder?.advanceStepsOverflowed) {
+        stopInputRecording(INPUT_REPLAY_ADVANCE_STEP_OVERFLOW_STOP_REASON);
+      } else if (sim.dead) {
         freezeInputRecording(recording, sim.lastFrameCompression);
       }
     }

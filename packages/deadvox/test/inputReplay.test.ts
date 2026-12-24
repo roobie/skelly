@@ -27,7 +27,7 @@ import { pocketGroundItem, stowTarget, toHands } from '@skelly/engine/internal/c
 import type { ActorSpawn, ColumnSource, Site } from '@skelly/engine/internal/core/site.ts';
 import { SKILL_LEVEL_LEGENDARY } from '@skelly/engine/internal/core/skillLevels.ts';
 import type { BlockBox } from '@skelly/engine/internal/core/structure.ts';
-import { gameTimeOfDay, simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { gameTimeOfDay, simRate, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import type { CastResult } from '@skelly/engine/internal/game/castCommit.ts';
 import type { CommandRouterPorts } from '@skelly/engine/internal/game/commandRouter.ts';
 import { advanceLiveFrame } from '@skelly/engine/internal/game/frameDriver.ts';
@@ -3662,7 +3662,7 @@ describe('input replay', () => {
     expect(await replayStateFingerprint(capture(replay))).toBe(await replayStateFingerprint(sourceEnd));
   });
 
-  it('replays zero-duration scheduler work when ramp-down makes fatal dehydration immediately due', async () => {
+  const prepareRampDownDehydration = () => {
     const baseBody = registry.body.get('player')!;
     const dehydratedRegistry = registryWithPlayerBodyTuning({
       ...baseBody,
@@ -3680,7 +3680,9 @@ describe('input replay', () => {
     pre.session.frame(0.01);
     const targetC1 = 1.005;
     const targetRampDt1 = 0.004;
-    expect(pre.sim.compress().ok).toBe(true);
+    if (!pre.sim.compress().ok) {
+      throw new Error('Expected compression to start for dehydration fixture');
+    }
     const minCBeforeStop = targetC1 * Math.exp((1 / 3) * targetRampDt1);
     while (pre.sim.compression.c < minCBeforeStop) {
       advanceLiveFrame(pre.sim, realDuration(0.0001), undefined, (simDt, until) => pre.session.frame(simDt, until));
@@ -3688,13 +3690,18 @@ describe('input replay', () => {
     pre.sim.compression.stop();
     const expectedRampDt1 = Math.log(pre.sim.compression.c / targetC1) / (1 / 3);
     const beforeBoundary = 1.003 - expectedRampDt1 * targetC1;
-    expect(beforeBoundary).toBeGreaterThan(59 / 60);
-    expect(beforeBoundary).toBeLessThan(1);
-    expect(pre.sim.time).toBeLessThan(beforeBoundary);
+    if (!(beforeBoundary > 59 / 60 && beforeBoundary < 1 && pre.sim.time < beforeBoundary)) {
+      throw new Error(`Invalid dehydration fixture boundary ${beforeBoundary} at sim time ${pre.sim.time}`);
+    }
     pre.session.frame(beforeBoundary - pre.sim.time);
-    expect(pre.sim.scheduler.tickCounts().get('needs')).toBe(0);
-    expect(pre.sim.dead).toBeUndefined();
-    const start = capture(pre);
+    if (pre.sim.scheduler.tickCounts().get('needs') !== 0 || pre.sim.dead !== undefined) {
+      throw new Error('Expected player alive before first needs tick');
+    }
+    return { dehydratedRegistry, dehydratedLookup, targetC1, start: capture(pre) };
+  };
+
+  it('replays zero-duration scheduler work when ramp-down makes fatal dehydration immediately due', async () => {
+    const { dehydratedRegistry, dehydratedLookup, targetC1, start } = prepareRampDownDehydration();
 
     const recorder = new InputReplayRecorder(start, undefined, [], { contentLookup: dehydratedLookup });
     const recording: InputRecording = { recorder, previous: undefined, stoppedReason: undefined };
@@ -3723,7 +3730,7 @@ describe('input replay', () => {
       captureReplayStartState: () => DEFAULT_REPLAY_START_STATE,
     });
 
-    // Frame 1 ramps down to c1 ~ 1.005: crosses player tick at 1.000 and ends around 1.004 with needs still pending.
+    // Frame 1 ramps down to c1 ~ 1.005: crosses player tick at 1.000 and ends around 1.003 with needs still pending.
     const rampDt1 = Math.log(source.sim.compression.c / targetC1) / (source.sim.compression.limits.cap / 3);
     stepper.step(realDuration(rampDt1), { menuPaused: false });
     const c1 = source.sim.lastFrameCompression;
@@ -3765,6 +3772,223 @@ describe('input replay', () => {
     expect(replay.sim.dead).toEqual(source.sim.dead);
     expect(replay.sim.scheduler.snapshotState().systems).toEqual(source.sim.scheduler.snapshotState().systems);
     expect(await replayStateFingerprint(capture(replay))).toBe(await replayStateFingerprint(deathSnapshot));
+  });
+
+  it('replays consecutive same-compression halts when a 1× job finishes at the same timestamp as a fatal body tick', async () => {
+    const baseBody = registry.body.get('player')!;
+    const bleedRegistry = registryWithPlayerBodyTuning({
+      ...baseBody,
+      bleeding: {
+        ...baseBody.bleeding,
+        blockCompressionAtLossPerSimSecond: simRate(0),
+        tiers: baseBody.bleeding.tiers.map((tier, index) => ({
+          ...tier,
+          bloodLossPerSimSecond: simRate((index + 1) * 100),
+        })),
+      },
+    });
+    const bleedLookup = (...query: Parameters<typeof contentLookup>) => lookupSaveContent(bleedRegistry, ...query);
+    const dressingDef = [...bleedRegistry.items.values()].find((item) => item.treatment?.bleeding !== undefined);
+    expect(dressingDef).toBeDefined();
+
+    const pre = createRuntime(undefined, false, undefined, { registry: bleedRegistry });
+    pre.sim.paused = false;
+    if (pre.inventory.hands.right) {
+      expect(pre.inventory.move(pre.inventory.hands.right, { kind: 'pile', pos: pre.player.body.pos }).ok).toBe(true);
+    }
+    const dressing = pre.inventory.create(dressingDef!.id);
+    expect(pre.inventory.add(dressing, { kind: 'hand', side: 'right' })).toBe(true);
+    pre.sim.body.impact(1, 'leftArm', { bleeding: 1 });
+    pre.sim.body.impact(1, 'rightArm', { bleeding: 1 });
+    expect(pre.sim.actions.beginTreatment('rightArm', dressing.uid, dressing.type, 1)).toBeUndefined();
+    expect(pre.sim.compression.c).toBe(1);
+    pre.session.frame(0.98);
+    expect(pre.sim.scheduler.tickCounts().get('long-action')).toBe(0);
+    expect(pre.sim.scheduler.tickCounts().get('body')).toBe(0);
+    expect(pre.sim.dead).toBeUndefined();
+    const start = capture(pre);
+
+    const recorder = new InputReplayRecorder(start, undefined, [], { contentLookup: bleedLookup });
+    const recording: InputRecording = { recorder, previous: undefined, stoppedReason: undefined };
+    const source = createRuntime(start, false, undefined, {
+      registry: bleedRegistry,
+      sampleAtPlayerTick: (_tick, live, time, compression) => {
+        if (!recording.frozen) {
+          recording.recorder?.recordTick(live, compression, time);
+        }
+        return live;
+      },
+    });
+    source.sim.onFrameAdvance = (event) => recordFrameAdvance(recording, event);
+    let deathSnapshot: Readonly<SaveSnapshot> | undefined;
+    const stepper = createSimulationStepper({
+      sim: source.sim,
+      advance: (simDt, until) => source.session.frame(simDt, until),
+      worldReady: () => true,
+      gameFrozen: () => false,
+      replayPlayer: undefined,
+      replayDriver: undefined,
+      replay: undefined,
+      recording,
+      captureSnapshot: () => deathSnapshot ?? capture(source),
+      generatedColumns: () => [],
+      captureReplayStartState: () => DEFAULT_REPLAY_START_STATE,
+    });
+
+    // Frame 1 at 1×: crosses player tick at 59/60, then completes the rightArm treatment at t = 1 and halts before body runs.
+    stepper.step(realDuration(0.03), { menuPaused: false });
+    const ticksAfterFrame1 = recorder.tickCount;
+    expect(ticksAfterFrame1).toBe(1);
+    expect(source.sim.time).toBe(1);
+    expect(source.sim.lastFrameCompression).toBe(1);
+    expect(source.sim.actions.job).toBeUndefined();
+    expect(source.sim.scheduler.tickCounts().get('body')).toBe(0);
+    expect(source.sim.dead).toBeUndefined();
+
+    // Frame 2 at 1× (same compression): runs the coincident fatal body tick at t = 1 with zero time advance.
+    stepper.step(realDuration(0.02), { menuPaused: false });
+    expect(source.sim.dead).toBeDefined();
+    expect(recording.frozen).toBe(true);
+    expect(source.sim.time).toBe(1);
+    expect(source.sim.lastFrameCompression).toBe(1);
+    expect(source.sim.scheduler.tickCounts().get('body')).toBe(1);
+    expect(recorder.tickCount).toBe(ticksAfterFrame1);
+    deathSnapshot = capture(source);
+
+    const bytes = await encodeInputReplay(
+      start,
+      { ...recorder.copyInputs(), endCompression: recording.frozenEndCompression },
+      formatWorldOptions,
+      deathSnapshot,
+    );
+    const decoded = await decodeInputReplay(bytes, { contentLookup: bleedLookup });
+    expect(decoded.inputs.advanceSteps).toEqual([
+      [ticksAfterFrame1, 1, 1, 0],
+      [ticksAfterFrame1, 1, 1, 0],
+    ]);
+
+    const replay = playSession(start, decoded.inputs, {
+      endSimTimestamp: decoded.endSimTimestamp,
+      endCompression: decoded.endCompression,
+      registry: bleedRegistry,
+    });
+    expect(replay.sim.dead).toEqual(source.sim.dead);
+    expect(replay.sim.scheduler.snapshotState().systems).toEqual(source.sim.scheduler.snapshotState().systems);
+    expect(await replayStateFingerprint(capture(replay))).toBe(await replayStateFingerprint(deathSnapshot));
+  });
+
+  it('uses per-window advance-step headroom on terminal frames and stops recording on hard overflow', async () => {
+    const { dehydratedRegistry, dehydratedLookup, targetC1, start } = prepareRampDownDehydration();
+
+    // Part A: 1 nominal slot remaining (advanceStepLimit: 1). Frame 2's compression change takes slot 1 and its
+    // fatal zero-duration tick uses the per-window headroom instead of being silently discarded before death freeze.
+    const recorder = new InputReplayRecorder(start, undefined, [], {
+      contentLookup: dehydratedLookup,
+      advanceStepLimit: 1,
+    });
+    const recording: InputRecording = { recorder, previous: undefined, stoppedReason: undefined };
+    const source = createRuntime(start, false, undefined, {
+      registry: dehydratedRegistry,
+      sampleAtPlayerTick: (_tick, live, time, compression) => {
+        if (!recording.frozen) {
+          recording.recorder?.recordTick(live, compression, time);
+        }
+        return live;
+      },
+    });
+    source.sim.onFrameAdvance = (event) => recordFrameAdvance(recording, event);
+    let deathSnapshot: Readonly<SaveSnapshot> | undefined;
+    const stepper = createSimulationStepper({
+      sim: source.sim,
+      advance: (simDt, until) => source.session.frame(simDt, until),
+      worldReady: () => true,
+      gameFrozen: () => false,
+      replayPlayer: undefined,
+      replayDriver: undefined,
+      replay: undefined,
+      recording,
+      captureSnapshot: () => deathSnapshot ?? capture(source),
+      generatedColumns: () => [],
+      captureReplayStartState: () => DEFAULT_REPLAY_START_STATE,
+    });
+
+    const rampDt1 = Math.log(source.sim.compression.c / targetC1) / (source.sim.compression.limits.cap / 3);
+    stepper.step(realDuration(rampDt1), { menuPaused: false });
+    const c1 = source.sim.lastFrameCompression;
+    const t1 = source.sim.time;
+    expect(recorder.full).toBe(false);
+
+    const rampDt2 = Math.log(c1) / (source.sim.compression.limits.cap / 3) + 0.0005;
+    stepper.step(realDuration(rampDt2), { menuPaused: false });
+    expect(source.sim.dead).toBeDefined();
+    expect(recording.frozen).toBe(true);
+    expect(recording.stoppedReason).toBeUndefined();
+    expect(recorder.advanceStepsOverflowed).toBe(false);
+    deathSnapshot = capture(source);
+
+    const bytes = await encodeInputReplay(
+      start,
+      { ...recorder.copyInputs(), endCompression: recording.frozenEndCompression },
+      formatWorldOptions,
+      deathSnapshot,
+    );
+    const decoded = await decodeInputReplay(bytes, { contentLookup: dehydratedLookup });
+    expect(decoded.inputs.advanceSteps).toEqual([
+      [1, t1, c1, 0],
+      [1, t1, 1, 0],
+    ]);
+    const replay = playSession(start, decoded.inputs, {
+      endSimTimestamp: decoded.endSimTimestamp,
+      endCompression: decoded.endCompression,
+      registry: dehydratedRegistry,
+    });
+    expect(replay.sim.dead).toEqual(source.sim.dead);
+    expect(await replayStateFingerprint(capture(replay))).toBe(await replayStateFingerprint(deathSnapshot));
+
+    // Part B: exhausting the hard headroom explicitly stops recording rather than freezing a truncated replay.
+    const overflowRecorder = new InputReplayRecorder(start, undefined, [], {
+      contentLookup: dehydratedLookup,
+      advanceStepLimit: 1,
+    });
+    // Exhaust all 3 buffer slots (advanceStepLimit + 2) without rolling over.
+    for (let i = 0; i < 3; i += 1) {
+      overflowRecorder.noteFrameAdvanceStart(start.character.simulation.time, 1);
+      overflowRecorder.noteFrameAdvanceEnd(start.character.simulation.time, 1, true);
+    }
+    expect(overflowRecorder.advanceStepsOverflowed).toBe(false);
+    const overflowRecording: InputRecording = {
+      recorder: overflowRecorder,
+      previous: undefined,
+      stoppedReason: undefined,
+    };
+    const overflowSource = createRuntime(start, false, undefined, {
+      registry: dehydratedRegistry,
+      sampleAtPlayerTick: (_tick, live, time, compression) => {
+        if (!overflowRecording.frozen) {
+          overflowRecording.recorder?.recordTick(live, compression, time);
+        }
+        return live;
+      },
+    });
+    overflowSource.sim.onFrameAdvance = (event) => recordFrameAdvance(overflowRecording, event);
+    const overflowStepper = createSimulationStepper({
+      sim: overflowSource.sim,
+      advance: (simDt, until) => overflowSource.session.frame(simDt, until),
+      worldReady: () => true,
+      gameFrozen: () => false,
+      replayPlayer: undefined,
+      replayDriver: undefined,
+      replay: undefined,
+      recording: overflowRecording,
+      captureSnapshot: () => capture(overflowSource),
+      generatedColumns: () => [],
+      captureReplayStartState: () => DEFAULT_REPLAY_START_STATE,
+    });
+    const overflowResult = overflowStepper.step(realDuration(rampDt1), { menuPaused: false });
+    expect(overflowRecorder.advanceStepsOverflowed).toBe(true);
+    expect(overflowRecording.recorder).toBeUndefined();
+    expect(overflowRecording.stoppedReason).toContain('advance-step boundaries');
+    expect(overflowResult.events.some(({ text }) => text.includes('advance-step boundaries'))).toBe(true);
   });
 
   it('replays a coincident actors interruption and column arrival at the player tick timestamp in order', async () => {
