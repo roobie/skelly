@@ -7,13 +7,14 @@ import {
   COLD_FRACTION,
   coldAge,
   coldSession,
+  DRY_AT_MS,
   keepingFood,
   OTHER_GRID_CELL,
   PLACEMENT_RECIPE,
+  runPastDry,
 } from './coldStorageFixture.ts';
+import { fixtureFood } from './foodFixture.ts';
 
-/** Mid-way between two power ticks. */
-const DRY_AT_MS = 90_000;
 const CORNER = { x: 0, y: 0, rotated: false };
 
 describe('food in a powered cold store', () => {
@@ -75,18 +76,23 @@ describe('food in a powered cold store', () => {
   });
 });
 
-/** A moment past the dry instant that no power tick has reached, so power still stands before it. */
 const dryBetweenTicks = () => {
   const f = coldSession({ fuelMs: DRY_AT_MS, placement: true });
   const food = f.stock();
-  // Made with the stored food, so only their ages can keep the two apart.
-  const loose = f.session.inventory.create(keepingFood.id, 1, 1, f.session.sim.calendar);
-  if (!f.session.inventory.add(loose, { kind: 'pile', pos: [0, 1, 1] })) {
-    throw new Error('Loose fixture food did not fit');
+  // A second stack of the same age in the same store, for a drag to join to the first.
+  const second = f.session.inventory.create(keepingFood.id, 1, 1, f.session.sim.calendar);
+  const apart = { x: 1, y: 0, rotated: false };
+  if (!f.session.inventory.add(second, { kind: 'furniture', entity: f.fridge(), pocket: 0, at: apart })) {
+    throw new Error('Second fixture food did not fit');
   }
-  f.run(f.simAt(DRY_AT_MS) - 0.1);
-  f.run(f.simAt(DRY_AT_MS) + 0.2, 0.3);
-  return { ...f, food, loose };
+  // The placement recipe and what it consumes.
+  f.session.character.learnRecipes([PLACEMENT_RECIPE]);
+  const component = f.session.inventory.create(fixtureFood.id, 1, 1, f.session.sim.calendar);
+  if (!f.session.inventory.add(component, { kind: 'pile', pos: [0, 1, 1] })) {
+    throw new Error('Fixture component did not fit');
+  }
+  runPastDry(f);
+  return { ...f, food, second };
 };
 
 describe('looking at food when its store is about to lose power', () => {
@@ -100,22 +106,22 @@ describe('looking at food when its store is about to lose power', () => {
   it.each([
     [
       'a placement preview',
-      (f: ReturnType<typeof dryBetweenTicks>) => {
-        f.session.crafting.previewPlacement(PLACEMENT_RECIPE, { kind: 'cell', pos: [1, 1, 1] });
-      },
+      (f: ReturnType<typeof dryBetweenTicks>) =>
+        f.session.crafting.previewPlacement(PLACEMENT_RECIPE, { kind: 'cell', pos: [1, 1, 1] }),
+      () => ({ refusal: undefined }),
     ],
     [
       'a drag over a stack',
-      (f: ReturnType<typeof dryBetweenTicks>) => {
-        f.session.inventory.plan(f.loose, { kind: 'furniture', entity: f.fridge(), pocket: 0, at: CORNER });
-      },
+      (f: ReturnType<typeof dryBetweenTicks>) =>
+        f.session.inventory.plan(f.second, { kind: 'furniture', entity: f.fridge(), pocket: 0, at: CORNER }),
+      (f: ReturnType<typeof dryBetweenTicks>) => ({ ok: true, merge: f.food }),
     ],
-  ])('advances nothing: %s', (_name, look) => {
+  ])('answers and advances nothing: %s', (_name, look, answer) => {
     const f = dryBetweenTicks();
     expect(f.session.power!.network.time).toBeLessThan(f.simAt(DRY_AT_MS));
     expect(f.session.sim.time).toBeGreaterThan(f.simAt(DRY_AT_MS));
     const before = world(f);
-    look(f);
+    expect(look(f)).toMatchObject(answer(f));
     expect(world(f)).toEqual(before);
   });
 });

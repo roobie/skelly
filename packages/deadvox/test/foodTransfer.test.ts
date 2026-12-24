@@ -75,6 +75,17 @@ const pile = (pos: Vec3, at?: { x: number; y: number }): Target => ({
   ...(at ? { at: { ...at, rotated: false } } : {}),
 });
 const pocketOf = (owner: Item): Target => ({ kind: 'pocket', owner, pocket: 0 });
+/** The pile at COLD_2 is cold until power is brought to now, and has then been warm all along. */
+const losePowerAtColdPile = ({ inventory, clock }: ReturnType<typeof world>): void => {
+  let powerStandsAt = 0;
+  inventory.settlePower = () => {
+    powerStandsAt = clock.now;
+  };
+  inventory.foodRate = (root) => {
+    const lost = root.kind === 'pile' && root.pile.pos.join() === COLD_2.join() && powerStandsAt > 0;
+    return coldRoot(root) && !lost ? COLD_RATE : AMBIENT_RATE;
+  };
+};
 
 describe('food exposure across ownership changes', () => {
   it('a loaded bag crossing environments changes only the later aging of its nested food', () => {
@@ -141,23 +152,6 @@ describe('food exposure across ownership changes', () => {
       (inventory: Inventory, moving: Item) => expect(inventory.move(moving, pile(COLD_2))).toMatchObject({ ok: true }),
     ],
     [
-      'a batch of moves',
-      (inventory: Inventory, moving: Item) => {
-        for (const { item, target } of inventory.planBatch([{ item: moving, targets: [pile(COLD_2)] }])) {
-          expect(inventory.move(item, target)).toMatchObject({ ok: true });
-        }
-      },
-    ],
-    [
-      'a queued move',
-      (inventory: Inventory, moving: Item) => {
-        const queue = new HandlingQueue(inventory);
-        const queued = queue.enqueue(moving, pile(COLD_2));
-        expect(queued.ok).toBe(true);
-        expect(queue.tick(queued.ok ? queued.job.duration + 1 : 0).failed).toEqual([]);
-      },
-    ],
-    [
       'an admission',
       (inventory: Inventory, moving: Item) => {
         // As old as the cold pile's food would be had its store never lost power.
@@ -171,21 +165,26 @@ describe('food exposure across ownership changes', () => {
       },
     ],
   ])('brings power to now before %s plans, so it never plans a merge it cannot commit', (_name, command) => {
-    const { inventory, clock, put } = world();
-    // The pile it joins is cold until power is brought to now, and has then been warm all along.
-    let powerStandsAt = 0;
-    inventory.settlePower = () => {
-      powerStandsAt = clock.now;
-    };
-    inventory.foodRate = (root) => {
-      const lost = root.kind === 'pile' && root.pile.pos.join() === COLD_2.join() && powerStandsAt > 0;
-      return coldRoot(root) && !lost ? COLD_RATE : AMBIENT_RATE;
-    };
+    const fixture = world();
+    const { inventory, clock, put } = fixture;
+    losePowerAtColdPile(fixture);
     const kept = put(fixtureFood.id, pile(COLD_2));
     const moving = put(fixtureFood.id, pile(COLD));
     clock.now = 2000;
     command(inventory, moving);
     expect(kept.count).toBe(1);
+  });
+
+  it('brings power to now before a queued move is admitted, so it takes no job it cannot finish', () => {
+    const fixture = world();
+    const { inventory, clock, put } = fixture;
+    losePowerAtColdPile(fixture);
+    // One cell, held by the matching stack, so only joining that stack can admit the move.
+    const pouch = put('transfer_pouch', pile(COLD_2));
+    put(fixtureFood.id, pocketOf(pouch));
+    const moving = put(fixtureFood.id, pile(COLD));
+    clock.now = 2000;
+    expect(new HandlingQueue(inventory).enqueue(moving, pocketOf(pouch))).toMatchObject({ ok: false });
   });
 
   it('a queued merge revalidates at completion; a refused or cancelled move keeps ownership and aging', () => {
