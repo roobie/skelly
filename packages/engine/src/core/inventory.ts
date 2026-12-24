@@ -145,7 +145,13 @@ import {
   type VehicleWorkTarget,
   validVehicleWorkPlacement,
 } from './vehicleInstances.ts';
-import { copyWorldDestination, recipeForDestination, validWorldDestination } from './worldDestination.ts';
+import {
+  copyWorldDestination,
+  exactComponentCount,
+  exactLiquidVolume,
+  recipeForDestination,
+  validWorldDestination,
+} from './worldDestination.ts';
 import type { WorldPlacement } from './worldPlacement.ts';
 import { validateWornState, wornOccupancyIssue, wornSlotOf } from './wornState.ts';
 
@@ -4768,10 +4774,10 @@ const validateCraftLiquidDraws = (
       !Number.isSafeInteger(draw.volumeMicrolitres) ||
       draw.volumeMicrolitres <= 0 ||
       !recipe.components[draw.group]?.some(
-        (alternative) =>
+        (alternative, altIndex) =>
           'liquid' in alternative &&
           alternative.liquid === draw.liquid &&
-          alternative.volumeMicrolitres === draw.volumeMicrolitres,
+          exactLiquidVolume(recipe, draw.group, altIndex) === BigInt(draw.volumeMicrolitres),
       ) ||
       !Array.isArray(draw.sources) ||
       draw.sources.length === 0 ||
@@ -4850,20 +4856,20 @@ const validateCraftWorkItem = (
     if (group === recipe.components.length) {
       return [...remaining.values()].every((count) => count === 0n);
     }
-    return recipe.components[group]!.some((alternative) => {
+    return recipe.components[group]!.some((alternative, altIndex) => {
       const draw = liquidGroups.get(group);
       if ('liquid' in alternative) {
         return Boolean(
           draw &&
             draw.liquid === alternative.liquid &&
-            draw.volumeMicrolitres === alternative.volumeMicrolitres &&
+            exactLiquidVolume(recipe, group, altIndex) === BigInt(draw.volumeMicrolitres) &&
             matches(group + 1, remaining),
         );
       }
       if (draw) {
         return false;
       }
-      const needed = BigInt(alternative.count);
+      const needed = exactComponentCount(recipe, group, altIndex);
       const available = remaining.get(alternative.item) ?? 0n;
       if (available < needed) {
         return false;

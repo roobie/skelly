@@ -39,13 +39,18 @@ interface ResetGraph {
   nextGroup: number;
 }
 
+interface IntactReach {
+  readonly counts: ReadonlyMap<string, bigint>;
+  readonly unbounded: ReadonlySet<string>;
+}
+
 interface ResolveContext {
-  readonly conditionItems: ReadonlySet<string>;
   readonly conditionCarrying: ReadonlySet<string>;
   readonly conditionYielding: ReadonlySet<string>;
   readonly toolLevels: ReadonlyMap<string, number>;
   readonly rubbleIds: ReadonlySet<string>;
-  readonly intactMemo: Map<string, ReadonlyMap<string, bigint>>;
+  readonly intactRoutes: ReadonlyMap<string, readonly ReadonlyMap<string, bigint>[]>;
+  readonly intactReach: ReadonlyMap<string, IntactReach>;
 }
 
 const addBigCount = (counts: Map<string, bigint>, item: string, delta: bigint): void => {
@@ -334,14 +339,14 @@ const unpackRoute = (registry: Registry, item: ItemDef, context: ResolveContext)
   const sourcePerishable = isPerishableItem(registry, item);
   const payloadPerishable = isPerishableItemId(registry, unpack.item);
   if (unpack.inPlace) {
-    // In-place opening keeps the instance (condition, slots, and matching perishable exposure),
-    // minting or dropping exposure only when perishability changes (`packages/engine/src/game/unpacking.ts`, `Unpacking`).
+    // In-place opening keeps the instance (condition, slots, and matching perishable exposure).
+    // Admission rejects dropping perishability (`content.ts`, `checkVessels`), so only non-perishable -> perishable mints state.
     return {
       name: 'unpack',
       path: '.unpack',
       intact: true,
       perUnit: fixedOutputs(payload),
-      resetsState: sourcePerishable !== payloadPerishable,
+      resetsState: !sourcePerishable && payloadPerishable,
     };
   }
   // Non-in-place unpack creates fresh condition=1 instances and fresh fitted children,
@@ -578,69 +583,239 @@ const familyAlternativeItems = (family: readonly FamilyMember[]): Set<string> =>
   return items;
 };
 
-/**
- * Maximum intact-recoverable counts from one bare unit of `itemId` across intact recovery chains
- * (`disassembly`, `unpack`), cycle-safely. Fitted children of `itemId` itself are accounted for at creation time.
- */
-const maxIntactFromBareItem = (
+const buildIntactRouteMap = (
   registry: Registry,
-  itemId: string,
-  context: ResolveContext,
-  visiting: ReadonlySet<string>,
-): { readonly counts: ReadonlyMap<string, bigint>; readonly cyclic: boolean } => {
-  const cached = context.intactMemo.get(itemId);
-  if (cached) {
-    return { counts: cached, cyclic: false };
-  }
-  const best = new Map<string, bigint>([[itemId, 1n]]);
-  const def = registry.items.get(itemId);
-  if (!def) {
-    return { counts: best, cyclic: false };
-  }
-  const nextVisiting = new Set(visiting);
-  nextVisiting.add(itemId);
-  let cyclic = false;
-  for (const route of itemRoutes(registry, def, context)) {
-    if (!route.intact) {
-      continue;
+  toolLevels: ReadonlyMap<string, number>,
+): Map<string, ReadonlyMap<string, bigint>[]> => {
+  const routes = new Map<string, ReadonlyMap<string, bigint>[]>();
+  for (const item of registry.items.values()) {
+    const list: ReadonlyMap<string, bigint>[] = [];
+    if (item.disassembly) {
+      list.push(expandedOutputs(registry, maxRecoveryOutputs(registry, item.disassembly, toolLevels)));
     }
-    const routeTotals = new Map<string, bigint>();
-    for (const [child, qty] of route.perUnit) {
-      if (qty <= 0n) {
-        continue;
-      }
-      if (nextVisiting.has(child)) {
-        cyclic = true;
-        addBigCount(routeTotals, child, qty);
-      } else {
-        const sub = maxIntactFromBareItem(registry, child, context, nextVisiting);
-        cyclic ||= sub.cyclic;
-        addBigCounts(routeTotals, sub.counts, qty);
-      }
+    if (item.unpack) {
+      const payload = [{ item: item.unpack.item, count: item.unpack.count }];
+      list.push(item.unpack.inPlace ? fixedOutputs(payload) : expandedOutputs(registry, payload));
     }
-    maxBigCounts(best, routeTotals);
+    if (list.length > 0) {
+      routes.set(item.id, list);
+    }
   }
-  if (!cyclic) {
-    context.intactMemo.set(itemId, best);
-  }
-  return { counts: best, cyclic };
+  return routes;
 };
 
-const expandIntactOutputs = (
-  registry: Registry,
-  outputs: ReadonlyMap<string, bigint>,
-  context: ResolveContext,
-): Map<string, bigint> => {
-  const totals = new Map<string, bigint>();
-  for (const [item, qty] of outputs) {
+const positiveRouteChildren = (
+  id: string,
+  routeMap: ReadonlyMap<string, readonly ReadonlyMap<string, bigint>[]>,
+): string[] => {
+  const children: string[] = [];
+  for (const route of routeMap.get(id) ?? []) {
+    for (const [child, qty] of route) {
+      if (qty > 0n) {
+        children.push(child);
+      }
+    }
+  }
+  return children;
+};
+
+/** Strongly connected components in reverse topological order (sinks first), via Tarjan's algorithm. */
+const tarjanSccs = (
+  nodes: readonly string[],
+  routeMap: ReadonlyMap<string, readonly ReadonlyMap<string, bigint>[]>,
+): string[][] => {
+  let nextIndex = 0;
+  const index = new Map<string, number>();
+  const lowlink = new Map<string, number>();
+  const onStack = new Set<string>();
+  const stack: string[] = [];
+  const sccs: string[][] = [];
+
+  const popScc = (root: string): string[] => {
+    const scc: string[] = [];
+    while (stack.length > 0) {
+      const member = stack.pop()!;
+      onStack.delete(member);
+      scc.push(member);
+      if (member === root) {
+        break;
+      }
+    }
+    return scc;
+  };
+
+  const strongConnect = (id: string): void => {
+    const selfIndex = nextIndex;
+    nextIndex += 1;
+    index.set(id, selfIndex);
+    lowlink.set(id, selfIndex);
+    stack.push(id);
+    onStack.add(id);
+
+    for (const child of positiveRouteChildren(id, routeMap)) {
+      if (!index.has(child)) {
+        strongConnect(child);
+        lowlink.set(id, Math.min(lowlink.get(id)!, lowlink.get(child)!));
+      } else if (onStack.has(child)) {
+        lowlink.set(id, Math.min(lowlink.get(id)!, index.get(child)!));
+      }
+    }
+
+    if (lowlink.get(id) === selfIndex) {
+      sccs.push(popScc(id));
+    }
+  };
+
+  for (const id of nodes) {
+    if (!index.has(id)) {
+      strongConnect(id);
+    }
+  }
+  return sccs;
+};
+
+const combineRouteReach = (
+  route: ReadonlyMap<string, bigint>,
+  reachMap: ReadonlyMap<string, IntactReach>,
+): { counts: Map<string, bigint>; unbounded: Set<string> } => {
+  const counts = new Map<string, bigint>();
+  const unbounded = new Set<string>();
+  for (const [child, qty] of route) {
     if (qty <= 0n) {
       continue;
     }
-    const sub = maxIntactFromBareItem(registry, item, context, new Set());
-    addBigCounts(totals, sub.counts, qty);
+    const sub = reachMap.get(child);
+    if (!sub) {
+      addBigCount(counts, child, qty);
+      continue;
+    }
+    addBigCounts(counts, sub.counts, qty);
+    for (const item of sub.unbounded) {
+      unbounded.add(item);
+    }
   }
-  return totals;
+  return { counts, unbounded };
 };
+
+const markReachableUnbounded = (
+  target: Set<string>,
+  child: string,
+  reachMap: ReadonlyMap<string, IntactReach>,
+): void => {
+  target.add(child);
+  const sub = reachMap.get(child);
+  if (!sub) {
+    return;
+  }
+  for (const item of sub.counts.keys()) {
+    target.add(item);
+  }
+  for (const item of sub.unbounded) {
+    target.add(item);
+  }
+};
+
+const mergeReachMax = (
+  target: { counts: Map<string, bigint>; unbounded: Set<string> },
+  candidate: { counts: ReadonlyMap<string, bigint>; unbounded: ReadonlySet<string> },
+): void => {
+  maxBigCounts(target.counts, candidate.counts);
+  for (const item of candidate.unbounded) {
+    target.unbounded.add(item);
+  }
+};
+
+const hasSelfIntactLoop = (
+  id: string,
+  routeMap: ReadonlyMap<string, readonly ReadonlyMap<string, bigint>[]>,
+): boolean => (routeMap.get(id) ?? []).some((route) => (route.get(id) ?? 0n) > 0n);
+
+const countInsideMembers = (route: ReadonlyMap<string, bigint>, members: ReadonlySet<string>): bigint => {
+  let total = 0n;
+  for (const [child, qty] of route) {
+    if (qty > 0n && members.has(child)) {
+      total += qty;
+    }
+  }
+  return total;
+};
+
+const applyCyclicRoute = (
+  route: ReadonlyMap<string, bigint>,
+  members: ReadonlySet<string>,
+  shared: { counts: Map<string, bigint>; unbounded: Set<string> },
+  reachMap: ReadonlyMap<string, IntactReach>,
+): boolean => {
+  const inCount = countInsideMembers(route, members);
+  if (inCount === 0n) {
+    mergeReachMax(shared, combineRouteReach(route, reachMap));
+    return false;
+  }
+  for (const [child, qty] of route) {
+    if (qty > 0n && !members.has(child)) {
+      markReachableUnbounded(shared.unbounded, child, reachMap);
+    }
+  }
+  return inCount >= 2n;
+};
+
+const solveCyclicScc = (
+  scc: readonly string[],
+  routeMap: ReadonlyMap<string, readonly ReadonlyMap<string, bigint>[]>,
+  reachMap: Map<string, IntactReach>,
+): void => {
+  const members = new Set(scc);
+  const shared = {
+    counts: new Map<string, bigint>(scc.map((id) => [id, 1n])),
+    unbounded: new Set<string>(),
+  };
+  let multipliesInside = false;
+  for (const id of scc) {
+    for (const route of routeMap.get(id) ?? []) {
+      if (applyCyclicRoute(route, members, shared, reachMap)) {
+        multipliesInside = true;
+      }
+    }
+  }
+  if (multipliesInside) {
+    for (const item of shared.counts.keys()) {
+      shared.unbounded.add(item);
+    }
+  }
+  for (const id of scc) {
+    reachMap.set(id, shared);
+  }
+};
+
+/**
+ * Computes maximum intact-recoverable counts from one bare unit of every item in linear time over the SCC DAG,
+ * collapsing stock-neutral recovery components instead of re-traversing shared cyclic suffixes.
+ */
+const computeIntactReach = (
+  registry: Registry,
+  routeMap: ReadonlyMap<string, readonly ReadonlyMap<string, bigint>[]>,
+): Map<string, IntactReach> => {
+  const reachMap = new Map<string, IntactReach>();
+  const sccs = tarjanSccs([...registry.items.keys()], routeMap);
+  for (const scc of sccs) {
+    if (scc.length > 1 || hasSelfIntactLoop(scc[0]!, routeMap)) {
+      solveCyclicScc(scc, routeMap, reachMap);
+      continue;
+    }
+    const id = scc[0]!;
+    const acc = { counts: new Map<string, bigint>([[id, 1n]]), unbounded: new Set<string>() };
+    for (const route of routeMap.get(id) ?? []) {
+      mergeReachMax(acc, combineRouteReach(route, reachMap));
+    }
+    reachMap.set(id, acc);
+  }
+  return reachMap;
+};
+
+const expandIntactOutputs = (
+  outputs: ReadonlyMap<string, bigint>,
+  context: ResolveContext,
+): { counts: Map<string, bigint>; unbounded: Set<string> } => combineRouteReach(outputs, context.intactReach);
 
 /** Every item reachable from `seeds` via any chain of item recovery routes (`disassembly`, `salvage`, `unpack`). */
 const collectReachableRecoveryItems = (
@@ -670,17 +845,19 @@ const collectReachableRecoveryItems = (
 
 const alternativeSubstitutionIssues = (
   member: FamilyMember,
-  batchOutputs: ReadonlyMap<string, bigint>,
+  batchOutputs: { readonly counts: ReadonlyMap<string, bigint>; readonly unbounded: ReadonlySet<string> },
   familyAlts: ReadonlySet<string>,
   reported: Set<string>,
 ): ReversibleFamilyIssue[] => {
   const { recipe, target, inputs } = member;
   const issues: ReversibleFamilyIssue[] = [];
-  for (const [yieldItem, batchCount] of batchOutputs) {
+  const candidates = new Set<string>([...batchOutputs.counts.keys(), ...batchOutputs.unbounded]);
+  for (const yieldItem of candidates) {
+    const batchCount = batchOutputs.counts.get(yieldItem) ?? 0n;
     if (
       !reported.has(yieldItem) &&
       familyAlts.has(yieldItem) &&
-      batchCount > (inputs.guaranteedMin.get(yieldItem) ?? 0n)
+      (batchOutputs.unbounded.has(yieldItem) || batchCount > (inputs.guaranteedMin.get(yieldItem) ?? 0n))
     ) {
       reported.add(yieldItem);
       issues.push({
@@ -1034,7 +1211,6 @@ const addPositiveKeys = (target: Set<string>, counts: ReadonlyMap<string, bigint
 };
 
 const checkWorldMemberIntact = (
-  registry: Registry,
   member: FamilyMember,
   familyAlts: ReadonlySet<string>,
   context: ResolveContext,
@@ -1045,10 +1221,17 @@ const checkWorldMemberIntact = (
   const seeds = new Set<string>();
   for (const route of target.routes) {
     if (route.intact) {
-      const expanded = expandIntactOutputs(registry, route.perUnit, context);
+      const expanded = expandIntactOutputs(route.perUnit, context);
       const scaled = new Map<string, bigint>();
-      addBigCounts(scaled, expanded, BigInt(recipe.result.count));
-      issues.push(...alternativeSubstitutionIssues(member, scaled, familyAlts, reportedAlt));
+      addBigCounts(scaled, expanded.counts, BigInt(recipe.result.count));
+      issues.push(
+        ...alternativeSubstitutionIssues(
+          member,
+          { counts: scaled, unbounded: expanded.unbounded },
+          familyAlts,
+          reportedAlt,
+        ),
+      );
     }
     addPositiveKeys(seeds, route.perUnit);
   }
@@ -1066,9 +1249,16 @@ const checkItemMemberIntact = (
     return { issues: [], seeds: new Set() };
   }
   const batchFactory = targetBatchFactoryOutputs(registry, recipe);
-  const intactTotals = expandIntactOutputs(registry, batchFactory, context);
-  const bareSub = maxIntactFromBareItem(registry, recipe.result.item, context, new Set());
-  addBigCounts(intactTotals, bareSub.counts, BigInt(recipe.result.count));
+  const intactTotals = expandIntactOutputs(batchFactory, context);
+  const bareReach = context.intactReach.get(recipe.result.item);
+  if (bareReach) {
+    addBigCounts(intactTotals.counts, bareReach.counts, BigInt(recipe.result.count));
+    for (const item of bareReach.unbounded) {
+      intactTotals.unbounded.add(item);
+    }
+  } else {
+    addBigCount(intactTotals.counts, recipe.result.item, BigInt(recipe.result.count));
+  }
   const seeds = new Set([recipe.result.item]);
   addPositiveKeys(seeds, batchFactory);
   return {
@@ -1086,41 +1276,124 @@ const checkFamilyMember = (
   const { issues, seeds } =
     'item' in member.recipe.result
       ? checkItemMemberIntact(registry, member, familyAlts, context)
-      : checkWorldMemberIntact(registry, member, familyAlts, context);
+      : checkWorldMemberIntact(member, familyAlts, context);
   const reachable = collectReachableRecoveryItems(registry, seeds, context);
   return [...issues, ...replenishableResetIssues(registry, member, reachable)];
 };
 
-const checkExclusiveRoutes = (registry: Registry, toolLevels: ReadonlyMap<string, number>): ReversibleFamilyIssue[] => {
+const collectReachableIntactOps = (
+  seeds: Iterable<string>,
+  intactRoutes: ReadonlyMap<string, readonly ReadonlyMap<string, bigint>[]>,
+): MaterialOperation[] => {
+  const visited = new Set<string>(seeds);
+  const queue = [...visited];
+  const ops: MaterialOperation[] = [];
+  while (queue.length > 0) {
+    const id = queue.pop()!;
+    for (const route of intactRoutes.get(id) ?? []) {
+      const balance = new Map<string, bigint>([[id, -1n]]);
+      addBigCounts(balance, route);
+      if (balance.size > 0) {
+        ops.push({ balance, section: 'items', id, path: '.unpack' });
+      }
+      for (const [child, qty] of route) {
+        if (qty > 0n && !visited.has(child)) {
+          visited.add(child);
+          queue.push(child);
+        }
+      }
+    }
+  }
+  return ops;
+};
+
+/**
+ * Checks whether `destructive` can match or exceed `intact` directly or through subsequent intact recovery,
+ * using the exact cone solver so mutually exclusive recovery routes on the same unit are never merged.
+ */
+const destructiveDominatesIntact = (
+  destructive: ReadonlyMap<string, bigint>,
+  intact: ReadonlyMap<string, bigint>,
+  intactRoutes: ReadonlyMap<string, readonly ReadonlyMap<string, bigint>[]>,
+): 'dominates' | 'safe' | 'limit' => {
+  if (destructive.size === 0 || intact.size === 0) {
+    return 'safe';
+  }
+  if (dominatesOutputs(destructive, intact)) {
+    return 'dominates';
+  }
+  const intactOps = collectReachableIntactOps(destructive.keys(), intactRoutes);
+  if (intactOps.length === 0) {
+    return 'safe';
+  }
+  const balance = new Map<string, bigint>([['@dom', 1n]]);
+  addBigCounts(balance, destructive);
+  for (const [item, count] of intact) {
+    addBigCount(balance, item, -count);
+  }
+  const result = materialCycle(
+    [{ balance, section: 'items', id: '@dom', path: '.salvage' }, ...intactOps],
+    {},
+    new Set(['@dom']),
+  );
+  if (result.kind === 'gain') {
+    return 'dominates';
+  }
+  return result.kind === 'limit' ? 'limit' : 'safe';
+};
+
+const exclusiveRouteIssue = (
+  verdict: 'dominates' | 'safe' | 'limit',
+  meta: { section: ContentSection; id: string; path: string; dominatesMessage: string; limitMessage: string },
+): ReversibleFamilyIssue | undefined => {
+  if (verdict === 'safe') {
+    return undefined;
+  }
+  return {
+    section: meta.section,
+    id: meta.id,
+    path: meta.path,
+    message: verdict === 'dominates' ? meta.dominatesMessage : meta.limitMessage,
+  };
+};
+
+const checkExclusiveRoutes = (registry: Registry, context: ResolveContext): ReversibleFamilyIssue[] => {
   const issues: ReversibleFamilyIssue[] = [];
   for (const item of registry.items.values()) {
     if (!(item.disassembly && item.salvage)) {
       continue;
     }
-    const intact = expandedOutputs(registry, maxRecoveryOutputs(registry, item.disassembly, toolLevels));
+    const intact = expandedOutputs(registry, maxRecoveryOutputs(registry, item.disassembly, context.toolLevels));
     const destructive = expandedOutputs(registry, item.salvage);
-    if (dominatesOutputs(destructive, intact)) {
-      issues.push({
-        section: 'items',
-        id: item.id,
-        path: '.salvage',
-        message: `destructive salvage of "${item.id}" matches or exceeds max intact disassembly`,
-      });
+    const issue = exclusiveRouteIssue(destructiveDominatesIntact(destructive, intact, context.intactRoutes), {
+      section: 'items',
+      id: item.id,
+      path: '.salvage',
+      dominatesMessage: `destructive salvage of "${item.id}" matches or exceeds max intact disassembly`,
+      limitMessage: `cannot verify salvage dominance for "${item.id}" within solver limits`,
+    });
+    if (issue) {
+      issues.push(issue);
     }
   }
   for (const furniture of registry.furniture.values()) {
     if (!(furniture.takeApart?.yield && furniture.ruin?.debris)) {
       continue;
     }
-    const intact = expandedOutputs(registry, maxRecoveryOutputs(registry, furniture.takeApart.yield, toolLevels));
+    const intact = expandedOutputs(
+      registry,
+      maxRecoveryOutputs(registry, furniture.takeApart.yield, context.toolLevels),
+    );
     const destructive = expandedOutputs(registry, furniture.ruin.debris);
-    if (dominatesOutputs(destructive, intact)) {
-      issues.push({
-        section: 'furniture',
-        id: furniture.id,
-        path: '.ruin.debris',
-        message: `ruin debris of "${furniture.id}" matches or exceeds max intact take-apart yield`,
-      });
+    const issue = exclusiveRouteIssue(destructiveDominatesIntact(destructive, intact, context.intactRoutes), {
+      section: 'furniture',
+      id: furniture.id,
+      path: '.ruin.debris',
+      dominatesMessage: `ruin debris of "${furniture.id}" matches or exceeds max intact take-apart yield`,
+      limitMessage: `cannot verify ruin-debris dominance for "${furniture.id}" within solver limits`,
+    });
+    if (issue) {
+      issues.push(issue);
     }
   }
   return issues;
@@ -1163,15 +1436,17 @@ const collectFamilyMembers = (
 export const reversibleFamilyIssues = (registry: Registry): ReversibleFamilyIssue[] => {
   const conditionItems = collectConditionItems(registry);
   const { conditionCarrying, conditionYielding } = computeConditionReach(registry, conditionItems);
+  const toolLevels = maxAttainableToolLevels(registry);
+  const intactRoutes = buildIntactRouteMap(registry, toolLevels);
   const context: ResolveContext = {
-    conditionItems,
     conditionCarrying,
     conditionYielding,
-    toolLevels: maxAttainableToolLevels(registry),
+    toolLevels,
     rubbleIds: rubbleBlockIds(registry),
-    intactMemo: new Map(),
+    intactRoutes,
+    intactReach: computeIntactReach(registry, intactRoutes),
   };
-  const issues: ReversibleFamilyIssue[] = [...checkExclusiveRoutes(registry, context.toolLevels)];
+  const issues: ReversibleFamilyIssue[] = [...checkExclusiveRoutes(registry, context)];
   const { families, allMembers, placedBlocks } = collectFamilyMembers(registry, context);
   issues.push(...globalWearResetIssues(registry, allMembers, context, placedBlocks));
   for (const family of families.values()) {

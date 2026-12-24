@@ -23,6 +23,7 @@ import { maxAttainableToolLevels, maxRecoveryOutputs } from './disassembly.ts';
 import { checkDropSounds } from './dropSounds.ts';
 import { hordeMemberIssues } from './eventRules.ts';
 import { isBoltAction } from './firearmAction.ts';
+import { isPerishableDef } from './food.ts';
 import { BLOCK_FOOTSTEP_FAMILY, footstepEventForBlock } from './footsteps.ts';
 import { liftableFurniture } from './furnitureMove.ts';
 import { FUSED_MASS_FIGURE_SEED, fusedMassCollisionEnvelope } from './fusedMassFigure.ts';
@@ -598,6 +599,9 @@ const vesselHasState = (item: ItemDef, registry: Registry): boolean =>
     item.model && registry.models.get(item.model)?.gun,
   ].some(Boolean);
 
+const isSafePerishable = (registry: Registry, def: ItemDef): boolean =>
+  !(def.serving && !registry.items.has(def.serving.food)) && isPerishableDef(registry, def);
+
 const checkVessels = (item: ItemDef, registry: Registry, report: Report): void => {
   const transitions = [
     ...(item.unpack?.inPlace ? [[item.unpack.item, '.unpack.item'] as const] : []),
@@ -613,6 +617,12 @@ const checkVessels = (item: ItemDef, registry: Registry, report: Report): void =
       item.size.some((value, index) => value !== next.size[index])
     ) {
       report('items', item.id, path, 'in-place vessels require stateless, unstacked items with matching size and grip');
+    }
+  }
+  if (item.unpack?.inPlace) {
+    const next = registry.items.get(item.unpack.item);
+    if (next && isSafePerishable(registry, item) && !isSafePerishable(registry, next)) {
+      report('items', item.id, '.unpack.item', 'in-place opening cannot drop perishability');
     }
   }
   if (item.serving && !registry.items.get(item.serving.food)?.food) {
@@ -1259,13 +1269,21 @@ const checkBuoyancyClaims = (registry: Registry, report: Report): void => {
 };
 
 // A full package is one stack, so spawning fills a holder exactly as a move of that stack would.
-const checkPackaging = (item: ItemDef, registry: Registry, report: Report): void => {
+const checkPackaging = (
+  item: ItemDef,
+  registry: Registry,
+  report: Report,
+  reachesFittedLoop: ReadonlySet<string>,
+): void => {
   const { packaging } = item;
   if (!packaging) {
     return;
   }
   if (packaging.count > (item.stack ?? 1)) {
     report('items', item.id, '.packaging.count', `a package is one stack, at most ${item.stack ?? 1}`);
+    return;
+  }
+  if (reachesFittedLoop.has(item.id)) {
     return;
   }
   const refusal = packingRefusal(
@@ -1549,10 +1567,58 @@ const findDefaultFittedLoop = (registry: Registry, start: string): { path: strin
   return undefined;
 };
 
+/** Every item on or leading into a default-fitted slot cycle, so factory calls never recurse infinitely. */
+const itemsReachingDefaultFittedLoop = (registry: Registry): Set<string> => {
+  const state = new Map<string, 1 | 2 | 3>();
+  const reaches = new Set<string>();
+  const childrenLoop = (id: string): boolean => {
+    const def = registry.items.get(id);
+    if (!def) {
+      return false;
+    }
+    let loops = false;
+    for (const { item: child } of defaultFittedEntries(registry, def)) {
+      if (visit(child)) {
+        loops = true;
+      }
+    }
+    return loops;
+  };
+  const visit = (id: string): boolean => {
+    const current = state.get(id);
+    if (current !== undefined) {
+      return current !== 2;
+    }
+    state.set(id, 1);
+    const loops = childrenLoop(id);
+    state.set(id, loops ? 3 : 2);
+    if (loops) {
+      reaches.add(id);
+    }
+    return loops;
+  };
+  for (const id of registry.items.keys()) {
+    visit(id);
+  }
+  return reaches;
+};
+
+const checkDefaultFittedLoops = (registry: Registry, items: readonly ItemDef[], report: Report): Set<string> => {
+  const reaches = itemsReachingDefaultFittedLoop(registry);
+  for (const item of items) {
+    const fittedLoop = findDefaultFittedLoop(registry, item.id);
+    if (fittedLoop) {
+      report('items', item.id, fittedLoop.path, `default fitted slots loop: ${fittedLoop.loop.join(' → ')}`);
+    }
+  }
+  return reaches;
+};
+
 const checkItems = (registry: Registry, report: Report) => {
   const items = [...registry.items.values()];
   checkInventoryNameCollisions(items, report);
   checkDebugStartKits(items, report);
+  const reachesFittedLoop = checkDefaultFittedLoops(registry, items, report);
   const obtainable = obtainableItems(registry);
   const qualities = new Set(items.flatMap((item) => Object.keys(item.tool?.qualities ?? {})));
   const hasIgniter = items.some((item) => item.igniter !== undefined);
@@ -1568,7 +1634,7 @@ const checkItems = (registry: Registry, report: Report) => {
     }
     checkHolder(item, registry, report);
     checkBuoyancy(item, registry, report);
-    checkPackaging(item, registry, report);
+    checkPackaging(item, registry, report, reachesFittedLoop);
     checkItemMass(item, registry, report);
     checkVessel(item, registry, report);
     checkFuelTank(item, report);
@@ -1591,10 +1657,6 @@ const checkItems = (registry: Registry, report: Report) => {
     checkWearableModels(item, registry, report);
     if (item.model !== undefined && !registry.models.has(item.model)) {
       report('items', item.id, '.model', `no model "${item.model}"`);
-    }
-    const fittedLoop = findDefaultFittedLoop(registry, item.id);
-    if (fittedLoop) {
-      report('items', item.id, fittedLoop.path, `default fitted slots loop: ${fittedLoop.loop.join(' → ')}`);
     }
     const scaleIssue = (cellMetres && footprintScaleIssue(registry, item, cellMetres)) ?? pileFitIssue(item, PILE_GRID);
     if (scaleIssue) {

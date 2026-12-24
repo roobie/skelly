@@ -16,7 +16,7 @@ import { recipeSkillRequirements } from './recipeSkills.ts';
 import type { CellDisassemblyPlan } from './rubble.ts';
 import { SKILL_LEVEL_MIN } from './skillLevels.ts';
 import { gameSeconds } from './time.ts';
-import type { WorldDestination } from './worldDestination.ts';
+import { exactComponentCount, exactLiquidVolume, type WorldDestination } from './worldDestination.ts';
 
 interface CraftComponent {
   item: Item;
@@ -269,25 +269,31 @@ export const requirementStatus = (
   const index = indexCraftReach(snapshot, recipe.consumeFitted);
   return {
     ...equipmentStatus(recipe, snapshot, character),
-    components: recipe.components.map((group, number) => ({
-      group: number,
-      alternatives: group.map((alternative) =>
+    components: recipe.components.map((group, groupIndex) => ({
+      group: groupIndex,
+      alternatives: group.map((alternative, altIndex) =>
         'item' in alternative
           ? {
               kind: 'item' as const,
               item: alternative.item,
-              needed: alternative.count,
-              available: (index.byType.get(alternative.item) ?? []).reduce((sum, entry) => sum + entry.item.count, 0),
+              needed: Number(exactComponentCount(recipe, groupIndex, altIndex)),
+              available: Number(
+                (index.byType.get(alternative.item) ?? []).reduce((sum, entry) => sum + BigInt(entry.item.count), 0n),
+              ),
             }
           : {
               kind: 'liquid' as const,
               liquid: alternative.liquid,
-              needed: alternative.volumeMicrolitres,
-              available: (index.byLiquid.get(alternative.liquid) ?? []).reduce(
-                (sum, entry) =>
-                  sum +
-                  (entry.item.liquidContents!.kind === 'filled' ? entry.item.liquidContents!.volumeMicrolitres : 0),
-                0,
+              needed: Number(exactLiquidVolume(recipe, groupIndex, altIndex)),
+              available: Number(
+                (index.byLiquid.get(alternative.liquid) ?? []).reduce(
+                  (sum, entry) =>
+                    sum +
+                    BigInt(
+                      entry.item.liquidContents!.kind === 'filled' ? entry.item.liquidContents!.volumeMicrolitres : 0,
+                    ),
+                  0n,
+                ),
               ),
             },
       ),
@@ -305,6 +311,19 @@ interface Combination {
   demands: LiquidDemand[];
   selected: CraftPreference;
 }
+const allowedLiquidEntries = (
+  index: ReachIndex,
+  sources: CraftSources,
+  group: number,
+  liquid: string,
+): ReachEntry[] => {
+  const candidates = index.byLiquid.get(liquid) ?? [];
+  const restricted = sources[group];
+  return restricted === undefined
+    ? candidates
+    : [...new Set(restricted)].flatMap((uid) => candidates.filter((entry) => entry.item.uid === uid));
+};
+
 function* componentAlternatives(
   context: { recipe: RecipeDef; index: ReachIndex; prefer: CraftPreference; sources: CraftSources },
   { group, requirements, demands, selected }: Combination = {
@@ -319,31 +338,30 @@ function* componentAlternatives(
     yield { requirements, demands, selected };
     return;
   }
-  for (const alternative of recipe.components[group]!) {
+  const groupAlternatives = recipe.components[group]!;
+  for (let altIndex = 0; altIndex < groupAlternatives.length; altIndex += 1) {
+    const alternative = groupAlternatives[altIndex]!;
     if (prefer[group] !== undefined && !sameAlternative(prefer[group]!, alternativeRef(alternative))) {
       continue;
     }
     const next = new Map(requirements);
     const choices = { ...selected, [group]: alternativeRef(alternative) };
     if ('item' in alternative) {
-      next.set(alternative.item, (next.get(alternative.item) ?? 0n) + BigInt(alternative.count));
+      next.set(alternative.item, (next.get(alternative.item) ?? 0n) + exactComponentCount(recipe, group, altIndex));
       yield* componentAlternatives(context, { group: group + 1, requirements: next, demands, selected: choices });
-    } else {
-      const candidates = index.byLiquid.get(alternative.liquid) ?? [];
-      const allowed =
-        sources[group] === undefined
-          ? candidates
-          : [...new Set(sources[group])].flatMap((uid) => candidates.filter((entry) => entry.item.uid === uid));
-      yield* componentAlternatives(context, {
-        group: group + 1,
-        requirements: next,
-        selected: choices,
-        demands: [
-          ...demands,
-          { group, liquid: alternative.liquid, volumeMicrolitres: alternative.volumeMicrolitres, allowed },
-        ],
-      });
+      continue;
     }
+    const volumeBig = exactLiquidVolume(recipe, group, altIndex);
+    if (volumeBig > BigInt(Number.MAX_SAFE_INTEGER)) {
+      continue;
+    }
+    const allowed = allowedLiquidEntries(index, sources, group, alternative.liquid);
+    yield* componentAlternatives(context, {
+      group: group + 1,
+      requirements: next,
+      selected: choices,
+      demands: [...demands, { group, liquid: alternative.liquid, volumeMicrolitres: Number(volumeBig), allowed }],
+    });
   }
 }
 
@@ -493,14 +511,35 @@ const refusalReason = (
   return undefined;
 };
 
-const componentRefusal = (snapshot: ReachSnapshot, status: CraftRequirements, prefer: CraftPreference): Refusal => {
+const exactAlternativeMet = (recipe: RecipeDef, index: ReachIndex, groupIndex: number, altIndex: number): boolean => {
+  const alternative = recipe.components[groupIndex]![altIndex]!;
+  if ('item' in alternative) {
+    const available = (index.byType.get(alternative.item) ?? []).reduce(
+      (sum, entry) => sum + BigInt(entry.item.count),
+      0n,
+    );
+    return available >= exactComponentCount(recipe, groupIndex, altIndex);
+  }
+  const available = (index.byLiquid.get(alternative.liquid) ?? []).reduce(
+    (sum, entry) =>
+      sum + BigInt(entry.item.liquidContents!.kind === 'filled' ? entry.item.liquidContents!.volumeMicrolitres : 0),
+    0n,
+  );
+  return available >= exactLiquidVolume(recipe, groupIndex, altIndex);
+};
+
+const componentRefusal = (
+  { snapshot, recipe, index }: { snapshot: ReachSnapshot; recipe: RecipeDef; index: ReachIndex },
+  status: CraftRequirements,
+  prefer: CraftPreference,
+): Refusal => {
   const { registry } = snapshot.player.inventory;
   const shortage = status.components.find(
     ({ group, alternatives }) =>
       !alternatives.some(
-        (candidate) =>
+        (candidate, altIndex) =>
           (prefer[group] === undefined || sameAlternative(prefer[group]!, candidate)) &&
-          candidate.available >= candidate.needed,
+          exactAlternativeMet(recipe, index, group, altIndex),
       ),
   );
   const alternative = shortage?.alternatives.find(
@@ -599,7 +638,7 @@ export const planCraft = (
     Object.entries(sources).sort(([a], [b]) => Number(a) - Number(b)),
     skillKey,
   ]);
-  const componentReason = componentRefusal(snapshot, status, prefer);
+  const componentReason = componentRefusal({ snapshot, recipe, index }, status, prefer);
   const componentFailure = (): CraftResult => {
     // Blame the selected vessels only if the craft is feasible without that restriction.
     const sourcesShort =
