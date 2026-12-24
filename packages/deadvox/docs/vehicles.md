@@ -491,11 +491,11 @@ it draws it between the last two physics steps, so the frame rate shows in the p
   be caught inside one. Obstacles are derived from the world and take in every change before the next step, so the moving
   car itself never changes while the world around it may (`packages/engine/src/core/vehicleObstacles.ts`,
   `VehicleObstacles`).
-- **A car meets an open leaf that a body on foot walks past.** A shut door fills its cells rather than the thin panel
-  drawn, to a car as on foot. An open one is a passage on foot, its swung leaf no obstacle, so that opening a door only
-  ever clears the way for a body. A car gets the leaf: it is a slab that stands out of the doorway, and a car driven
-  through it would show it as not there. A build at rest has the shapes the moving car has, one envelope a part, at its
-  resting pose.
+- **A car meets the open leaf of a doorway that a body on foot walks past.** A shut door fills its cells rather than the
+  thin panel drawn, to a car as on foot. Open, a doorway is a passage on foot, its swung leaf no obstacle, so that
+  opening it only ever clears the way for a body. A car gets the leaf: it is a slab that stands out of the doorway, and a
+  car driven through it would show it as not there. A build at rest has the shapes the moving car has, one envelope a
+  part, at its resting pose.
 - **A plain wall stands for what appears through the car.** The solver pushes a shape out of a solid by the shortest
   way, which out of a thin or narrow one is often through its far side or past an end, and throws the car. So while the
   car cuts a thing, what of it stands in the car's way out stops meeting anything, not only what the car cuts, since a

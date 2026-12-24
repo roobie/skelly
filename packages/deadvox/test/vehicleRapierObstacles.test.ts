@@ -564,7 +564,12 @@ describe('a drive saved against an obstacle', () => {
       driven.run(seconds(1), { brake: 1 });
       const saved = saveOf(driven);
       shut();
-      const expected = trace(driven, seconds(3));
+      const traceFromTheWall = (car: Driven) => {
+        const first = trace(car, 1);
+        expect(obstaclesOf(car)[0]!.wall).not.toBeNull();
+        return [...first, ...trace(car, seconds(3) - 1)];
+      };
+      const expected = traceFromTheWall(driven);
       driven.port.release();
       const restored = driveCar(scene.car, flat(), {
         registry,
@@ -573,7 +578,7 @@ describe('a drive saved against an obstacle', () => {
         from: saved.powertrain,
       });
       restored.port.restore(saved.port);
-      expect(trace(restored, seconds(3))).toEqual(expected);
+      expect(traceFromTheWall(restored)).toEqual(expected);
       restored.port.release();
     },
   );
