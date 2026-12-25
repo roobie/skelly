@@ -17,13 +17,20 @@ export default {
       woodlands: [],
       // Facing north puts the nose along world +x, with the whole site ahead of it to turn in.
       vehicles: [
-        { blueprint: 'hatchback', placementKey: 'vehicleDriveLook.car', position: [0, top, 0], facing: 'n' },
+        {
+          blueprint: 'hatchback',
+          placementKey: 'vehicleDriveLook.car',
+          position: [0, top, 0],
+          facing: 'n',
+          liquids: { fuel_tank: { liquid: 'gasoline', volumeMicrolitres: 20_000_000 } },
+        },
         // Its driver's side, the far one, faces the tester.
         {
           blueprint: 'military_cargo_truck',
           placementKey: 'vehicleDriveLook.truck',
           position: [0, top, 8],
           facing: 'n',
+          liquids: { fuel_tank: { liquid: 'diesel', volumeMicrolitres: 100_000_000 } },
         },
       ],
       actors: [],

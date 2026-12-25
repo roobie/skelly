@@ -1,0 +1,42 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "bounds": {
+        "x0": -100,
+        "x1": 100,
+        "z0": -100,
+        "z1": 100
+      },
+      "buildings": [],
+      "demo": true,
+      "ground": 20.5,
+      "id": "lastDropsLook",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "player": {
+        "bearing": 180,
+        "position": [-1.4, 21, -2.4]
+      },
+      "terrain": [],
+      "tracks": [],
+      "vehicles": [
+        {
+          "blueprint": "classic_4x4",
+          "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 25000
+            }
+          },
+          "placementKey": "lastDropsLook.car",
+          "position": [0, 21, 0]
+        }
+      ],
+      "woodlands": []
+    }
+  ]
+}

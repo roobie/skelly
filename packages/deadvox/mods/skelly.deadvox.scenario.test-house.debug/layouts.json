@@ -947,12 +947,24 @@
         {
           "blueprint": "hatchback",
           "facing": "e",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 20000000
+            }
+          },
           "placementKey": "testHouse.parked-hatchback",
           "position": [-19, 21, -7]
         },
         {
           "blueprint": "military_cargo_truck_bogie",
           "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "diesel",
+              "volumeMicrolitres": 100000000
+            }
+          },
           "placementKey": "testHouse.bogie-truck",
           "position": [-30, 21, 5]
         }
@@ -1924,12 +1936,24 @@
         {
           "blueprint": "hatchback",
           "facing": "e",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 20000000
+            }
+          },
           "placementKey": "testHouse.parked-hatchback",
           "position": [-19, 21, -7]
         },
         {
           "blueprint": "military_cargo_truck_bogie",
           "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "diesel",
+              "volumeMicrolitres": 100000000
+            }
+          },
           "placementKey": "testHouse.bogie-truck",
           "position": [-30, 21, 5]
         }
@@ -2896,24 +2920,48 @@
         {
           "blueprint": "hatchback",
           "facing": "e",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 20000000
+            }
+          },
           "placementKey": "testHouse.parked-hatchback",
           "position": [-19, 21, -7]
         },
         {
           "blueprint": "military_cargo_truck_bogie",
           "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "diesel",
+              "volumeMicrolitres": 100000000
+            }
+          },
           "placementKey": "testHouse.bogie-truck",
           "position": [-30, 21, 5]
         },
         {
           "blueprint": "hatchback",
           "facing": "e",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 20000000
+            }
+          },
           "placementKey": "testHouse.finishes-gloss",
           "position": [-8, 21, 14]
         },
         {
           "blueprint": "light_tactical_vehicle",
           "facing": "e",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "diesel",
+              "volumeMicrolitres": 40000000
+            }
+          },
           "placementKey": "testHouse.finishes-flat",
           "position": [-8, 21, 20]
         }

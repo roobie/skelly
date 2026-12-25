@@ -114,6 +114,12 @@
         {
           "blueprint": "classic_4x4",
           "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 30000000
+            }
+          },
           "placementKey": "driveSpike.classic4x4",
           "position": [6, 21, 14]
         },
