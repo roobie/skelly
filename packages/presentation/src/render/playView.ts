@@ -865,7 +865,7 @@ export const createPlayView = (
       fallDrops.update(dt);
       piles.sync(inventory, new Set([...itemThrows.hiddenItemUids, ...fallDrops.hiddenItemUids]), pileGround);
       furniture.sync(entities, poweredLights(), fallDrops.hiddenPieceUids);
-      instruments.sync(entities, instrumentRead, time);
+      instruments.sync(entities, instrumentRead, time, fallDrops.hiddenPieceUids);
       cables.sync(dt, fallDrops.hiddenPieceUids);
       corpses.sync(inventory);
       decals?.sync(entities);

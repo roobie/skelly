@@ -1,3 +1,4 @@
+import { BlockEntities } from '@skelly/engine/internal/core/blockEntities.ts';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import type { Facing, Vec3 } from '@skelly/engine/world';
 import { PowerInstruments } from '@skelly/presentation/internal/render/powerInstruments.ts';
@@ -156,6 +157,40 @@ describe('a turret in play', () => {
     expect(turning.angleTo(front)).toBeGreaterThan(0);
     expect(turning.angleTo(shot)).toBeGreaterThan(0.05);
     expect(turning.angleTo(front) + turning.angleTo(shot)).toBeCloseTo(front.angleTo(shot), 1);
+  });
+
+  /** A turret standing by itself, as a view is given it. */
+  const standingAlone = () => {
+    const entities = new BlockEntities(content);
+    const piece = entities.add(turretAt([0, 0, 0]))!;
+    const instruments = new PowerInstruments(0.5, []);
+    const reading = () => ({ kind: 'turret', powered: true, yaw: 0, pitch: 0, lock: 0 }) as const;
+    const sync = (hidden?: ReadonlySet<number>) => instruments.sync(entities, reading, 0, hidden);
+    const shown = () => instruments.group.children.filter(({ visible }) => visible).length;
+    sync();
+    return { entities, piece, instruments, sync, shown };
+  };
+
+  it('draws no head on a piece that is drawn elsewhere, as a falling one is', () => {
+    const { piece, sync, shown } = standingAlone();
+    expect(shown()).toBe(1);
+    sync(new Set([piece.uid]));
+    expect(shown()).toBe(0);
+    sync();
+    expect(shown()).toBe(1);
+  });
+
+  it('drops the head of a piece that went longer ago than the journal reaches', () => {
+    const { entities, piece, instruments, sync } = standingAlone();
+    expect(instruments.group.children).toHaveLength(1);
+    const drawn = entities.standing;
+    entities.remove(piece);
+    for (let at = 0; at < 4 && entities.standingChangesSince(drawn); at++) {
+      entities.remove(entities.add(turretAt([4, 0, 0]))!);
+    }
+    expect(entities.standingChangesSince(drawn)).toBeUndefined();
+    sync();
+    expect(instruments.group.children).toEqual([]);
   });
 
   it('hurts the zombie while wired and powered, and the unwired one beside it never fires', () => {

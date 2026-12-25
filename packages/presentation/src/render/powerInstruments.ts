@@ -375,12 +375,18 @@ export class PowerInstruments {
     this.reveal = reveal;
   }
 
-  sync(entities: BlockEntities, read: (entity: BlockEntity) => PowerReading | undefined, time: number): void {
+  sync(
+    entities: BlockEntities,
+    read: (entity: BlockEntity) => PowerReading | undefined,
+    time: number,
+    hiddenPieceUids: ReadonlySet<number> = new Set(),
+  ): void {
     if (this.entities !== entities) {
       this.dispose();
       this.entities = entities;
     }
-    const changes = entities.standingChangesSince(this.drawn) ?? entities.all;
+    // Past what the journal holds, a piece that went is found only among the drawn ones.
+    const changes = entities.standingChangesSince(this.drawn) ?? new Set([...this.entries.keys(), ...entities.all]);
     this.drawn = entities.standing;
     for (const entity of changes) {
       this.restage(entities, entity);
@@ -388,8 +394,11 @@ export class PowerInstruments {
     this.syncedSimSeconds = time;
     for (const [entity, staged] of this.entries) {
       staged.reading = read(entity);
+      // A piece drawn elsewhere, as a falling one is, takes its instrument's place too.
       staged.instrument.group.visible =
-        staged.reading !== undefined && (this.reveal?.isRevealed(entity.pos[0], entity.pos[2]) ?? true);
+        staged.reading !== undefined &&
+        !hiddenPieceUids.has(entity.uid) &&
+        (this.reveal?.isRevealed(entity.pos[0], entity.pos[2]) ?? true);
       if (staged.reading) {
         staged.instrument.update(staged.reading, time);
       }
