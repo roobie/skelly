@@ -3157,6 +3157,8 @@ describe('content references', () => {
               hordeWanderLeashMetres: 18,
               hordeRiledSimSeconds: 180,
               hordeRiledNearMetres: 20,
+              hordeSiegeLegMetres: 4,
+              hordeSiegeRefusalSimSeconds: 180,
               obstacleBashIntervalSimSeconds: { chase: 0, noise: 4, release: 0, investigate: 0 },
               hordeArrivalRadiusMetres: 30,
               hordeArrivalStallSimSeconds: 10,

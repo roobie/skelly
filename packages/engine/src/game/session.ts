@@ -194,7 +194,6 @@ import {
 } from '../core/reach.ts';
 import type { ReadRequest } from '../core/readable.ts';
 import { standingRubble, worldRubbleClearing } from '../core/rubble.ts';
-import { NOT_LOADED } from '../core/terrainRead.ts';
 import {
   assertLivePartReferences,
   restorePlayerAudioState,
@@ -238,7 +237,9 @@ import type { SoundId } from '../core/soundEvents.ts';
 import { type SoundEmission, type SoundEmissionMeta, SoundPicker } from '../core/soundPicker.ts';
 import { applyPersonalStartState, applyStartState } from '../core/startState.ts';
 import { type Placement, placedPieces } from '../core/templates.ts';
+import { NOT_LOADED } from '../core/terrainRead.ts';
 import {
+  type CrowdBlow,
   cascadeSupport,
   releaseRestingOn,
   type StrikeOrigin,
@@ -2327,9 +2328,9 @@ export const createSession = (options: SessionOptions) => {
   /** Lands one blow on a terrain cell; undefined when nothing there takes it. */
   const applyTerrainStrike = (
     cell: Vec3,
-    blow: Blow,
+    blow: CrowdBlow,
     origin: StrikeOrigin,
-    { sound = true, together }: { readonly sound?: boolean; readonly together?: readonly Blow[] } = {},
+    { sound = true }: { readonly sound?: boolean } = {},
   ): TerrainStrikeResult | undefined => {
     const context = options.terrainDestruction;
     if (!context) {
@@ -2346,7 +2347,6 @@ export const createSession = (options: SessionOptions) => {
       cell,
       blow,
       origin,
-      together,
     );
     if (!result) {
       return undefined;
@@ -2699,7 +2699,7 @@ export const createSession = (options: SessionOptions) => {
       return piece && strikeStandingPiece(piece, blow, striker);
     },
     strikeLeg: (cell, blow, together) => {
-      const outcome = applyTerrainStrike(cell, blow, 'force', { together })?.outcome;
+      const outcome = applyTerrainStrike(cell, { ...blow, together }, 'force')?.outcome;
       return outcome === undefined || outcome === 'refused' ? undefined : { outcome, shoved: false };
     },
     legTerrain: {
@@ -2707,7 +2707,7 @@ export const createSession = (options: SessionOptions) => {
         const id = world.getBlock(...cell);
         const block = id === NOT_LOADED ? undefined : registry.blocks[id];
         if (!block) {
-          return undefined;
+          return;
         }
         if (block.siegeLeg) {
           return 'leg';

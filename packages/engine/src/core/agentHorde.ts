@@ -59,7 +59,7 @@ const legTarget = ([x, y, z]: Vec3): StrikeTarget => ({
   attack: { min: [x, y, z], max: [x + 1, y + 1, z + 1] },
   siege: true,
 });
-export const HORDE_MODES =['stray', 'roam', 'noise', 'light', 'release'] as const;
+export const HORDE_MODES = ['stray', 'roam', 'noise', 'light', 'release'] as const;
 export interface HordeState {
   id: string;
   type: string;

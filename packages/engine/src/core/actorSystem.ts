@@ -153,11 +153,11 @@ import {
   snapshotHorde,
   validHordeSnapshotState,
 } from './agentHorde.ts';
-import type { LegTerrain } from './siegeLegs.ts';
 import { savedAttributesMatch } from './attributes.ts';
 import { blastShare, bodyCentre, type ExplosiveSpec, inSight } from './explosive.ts';
 import type { Inventory } from './inventory.ts';
 import type { PelletShot } from './pellets.ts';
+import type { LegTerrain } from './siegeLegs.ts';
 
 const hasEquipment = (actor: Pick<Actor, 'worn' | 'carry'>): boolean =>
   Object.values(actor.worn).some(Boolean) || actor.carry.length > 0;

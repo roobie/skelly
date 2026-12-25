@@ -23,7 +23,6 @@ import {
   WalkingSpeedOwner,
 } from './actorMotion.ts';
 import type { ContinuousSound, PlayerSense } from './actorSense.ts';
-import type { Blow } from './blow.ts';
 import { type Actor, type AgentMode, copy } from './actorState.ts';
 import type { ActorSystemOptions, ObstacleBlow } from './actorSystem.ts';
 import type { ActorTickScratch } from './actorTickScratch.ts';
@@ -37,6 +36,7 @@ import {
   seesSpotDark,
   visibleLightTarget,
 } from './agentPerception.ts';
+import type { Blow } from './blow.ts';
 import type { Vec3 } from './coords.ts';
 import type { EntityId, EntityStore } from './entities.ts';
 import { acceptGlass, type GlassOrigin, suppressGlass } from './glassHearing.ts';
@@ -759,21 +759,29 @@ export class AgentController {
     }
   }
 
-  private selectTravelIntent(): void {
+  /** Sets where a member travels to, and says whether that is its prey. */
+  private aimTravel(): boolean {
     const scratch = this.tickScratch;
-    const { actor, type, player, blockSize, pos, obstacleDirection, dt } = scratch;
-    if (actor.agent!.mode === 'chase') {
+    const { actor, player } = scratch;
+    const { mode } = actor.agent!;
+    if (mode === 'chase') {
       scratch.target = player.pos;
-    } else if (actor.agent!.mode === 'investigate') {
+    } else if (mode === 'investigate') {
       scratch.target = actor.agent!.lastPerceived ?? actor.agent!.home;
     }
-    scratch.seeking = actor.agent!.mode === 'chase' || actor.agent!.mode === 'investigate';
+    scratch.seeking = mode === 'chase' || mode === 'investigate';
     const goal = scratch.seeking ? this.goesFor(actor, player) : undefined;
     // A besieged leg comes before whatever else the member saw or heard.
     if (goal?.siege) {
       scratch.target = goal.pos;
     }
-    const afterPrey = actor.agent!.mode === 'chase' && !goal?.siege;
+    return mode === 'chase' && !goal?.siege;
+  }
+
+  private selectTravelIntent(): void {
+    const scratch = this.tickScratch;
+    const { actor, type, blockSize, pos, obstacleDirection, dt } = scratch;
+    const afterPrey = this.aimTravel();
     scratch.metresToTarget = horizontalDistance(scratch.target, pos) * blockSize;
     scratch.returnArrived = actor.agent!.mode === 'return' && scratch.metresToTarget < 0.4;
     scratch.inReach = afterPrey && reachableActorMoves(actor, pos, scratch.target, this.options).length > 0;
@@ -1109,6 +1117,19 @@ export class AgentController {
     }
   }
 
+  /** Where a distant member heads, if it heads anywhere. */
+  private backgroundTarget(actor: Actor, player: PlayerSense): Vec3 | undefined {
+    const { mode, lastPerceived } = actor.agent!;
+    if (mode === 'idle' || mode === 'stroll') {
+      return;
+    }
+    // A besieged leg, which the group's target already is, comes before prey out of the member's reach.
+    if (mode === 'chase' && !this.goesFor(actor, player)?.siege) {
+      return player.pos;
+    }
+    return mode === 'hesitate' ? undefined : (this.agentHorde.hordeTarget(actor, player.soundSources) ?? lastPerceived);
+  }
+
   /** The distant tier's whole walking and striking decision; it strikes with the active tier's blow and waits. */
   backgroundIntent(scratch: ActorTickScratch): { direction: Vec3; speed: number } {
     const { actor, player, blockSize, dt } = scratch;
@@ -1117,19 +1138,8 @@ export class AgentController {
       this.holdBackgroundStrike(actor, struck);
       return { direction: [0, 0, 0], speed: 0 };
     }
-    const calm = actor.agent!.mode === 'idle' || actor.agent!.mode === 'stroll';
-    let target =
-      actor.agent!.mode === 'hesitate' || calm
-        ? undefined
-        : (this.agentHorde.hordeTarget(actor, player.soundSources) ?? actor.agent!.lastPerceived);
     scratch.sees = actor.agent!.mode === 'chase';
-    if (scratch.sees) {
-      target = player.pos;
-    }
-    const goal = calm ? undefined : this.goesFor(actor, player);
-    if (goal?.siege) {
-      target = goal.pos;
-    }
+    const target = this.backgroundTarget(actor, player);
     let direction: Vec3;
     let speed: number;
     if (target) {
