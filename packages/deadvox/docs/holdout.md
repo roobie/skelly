@@ -249,10 +249,9 @@ size and cell size are content. See `packages/engine/src/core/schema/scenarios.t
 `PlaceAskSchema`, for a fixed spot, and `packages/deadvox/test/composedHoldout.test.ts` for the properties that the
 home stands at the centre and the start lies on its kit sheet.
 
-The start offers a worn 4x4 parked beside the shelter on a few litres of fuel. It is a resource made to fail: it
-carries the player out and back a few times rather than becoming the run's transport. Its fuel runs out once engines
-burn fuel (#2299), and its worn parts give out once condition and collisions act on driving (#2301); until both land
-it drives as a new vehicle would. See
+The start offers a worn 4x4 parked beside the shelter on a few litres of fuel. It is a resource made to fail rather
+than the run's transport: the engine burns what is in the tank, and nothing promises more. Its worn parts give out once
+condition and collisions act on driving (#2301); until then they drive as new ones would. See
 `packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `worn4x4`, and
 `packages/deadvox/test/composedHoldout.test.ts` for the property that it starts short of fuel and worn.
 
