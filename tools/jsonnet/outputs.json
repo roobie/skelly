@@ -173,6 +173,10 @@
       "output": "packages/deadvox/mods/skelly.deadvox.labs.underground/pack/manifest.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.loot/item-economy-ts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.loot/item-economy-ts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.loot/item-economy.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.loot/item-economy.json"
     },
@@ -2979,6 +2983,10 @@
     {
       "source": "packages/mods/skelly.basic-recipes/pack/manifest.content.ts",
       "output": "packages/mods/skelly.basic-recipes/pack/manifest.json"
+    },
+    {
+      "source": "packages/mods/skelly.basic-recipes/workshop-family.content.ts",
+      "output": "packages/mods/skelly.basic-recipes/workshop-family.json"
     },
     {
       "source": "packages/mods/skelly.body/assets/manifest.content.ts",

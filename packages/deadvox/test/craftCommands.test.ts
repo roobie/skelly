@@ -3,6 +3,7 @@ import { craftActionHooks } from '@skelly/engine/internal/core/craftWork.ts';
 import { disassemblyOutputs } from '@skelly/engine/internal/core/disassembly.ts';
 import { repairCeiling } from '@skelly/engine/internal/core/items.ts';
 import { SKILL_LEVEL_LEGENDARY } from '@skelly/engine/internal/core/skillLevels.ts';
+import { gameMinutes } from '@skelly/engine/internal/core/time.ts';
 import { FirearmAttachmentHandling } from '@skelly/engine/internal/game/firearmAttachmentHandling.ts';
 import {
   CraftCommands,
@@ -221,21 +222,38 @@ describe('live craft commands', () => {
       expect(r.commands.act(item.uid, 'continue')).toBeUndefined();
     },
   );
-  it('refuses an understocked door bar before starting, then completes it at a workbench', () => {
+  it('refuses a door bar when components are short or sawing is absent at a workbench, then completes with a hand saw and speed bonus', () => {
     const r = make();
+    const benchDef = r.inventory.registry.furniture.get('workbench')!;
+    expect(benchDef.workstation?.qualities.sawing).toBeUndefined();
+    expect(benchDef.workstation?.workFactorBonus ?? 0).toBeGreaterThan(0);
+
     r.inventory.entities.add({ type: 'workbench', pos: [0, 0, 0], size: [3, 2, 2], facing: 'n' });
     const recipe = r.inventory.registry.recipes.get('door_bar')!;
     const component = recipe.components[0]!.find((part) => 'item' in part)!;
+    const saw = r.inventory.create('hand_saw');
+    expect(r.inventory.add(saw, { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
     expect(
       r.inventory.add(r.inventory.create(component!.item, component!.count - 1), { kind: 'pile', pos: [0, 0, 0] }),
     ).toBe(true);
 
-    expect(r.commands.start(recipe.id)).toBeTruthy();
+    // With the saw present, shortage of material refuses specifically on componentsShort.
+    expect(r.commands.start(recipe.id)).toMatchObject({ key: 'componentsShort' });
     expect(r.sim.actions.job).toBeUndefined();
 
     expect(r.inventory.add(r.inventory.create(component!.item), { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
+    expect(r.inventory.consume(saw)).toBe(true);
+    // A workbench supplies clamping and a speed bonus, not free sawing, so door_bar refuses until a saw is in reach.
+    expect(r.commands.start(recipe.id)).toMatchObject({
+      key: 'toolNotInReach',
+      slots: { quality: 'sawing' },
+    });
+    expect(r.sim.actions.job).toBeUndefined();
+
+    expect(r.inventory.add(r.inventory.create('hand_saw'), { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
     expect(r.commands.start(recipe.id)).toBeUndefined();
     const work = workOf(r);
+    expect(work.duration).toBeLessThan(recipe.timeGameMinutes);
     r.sim.scheduler.advance(Math.ceil(work.duration / r.sim.clock.ratio) + 1);
 
     expect(r.sim.actions.job).toBeUndefined();
@@ -500,5 +518,102 @@ describe('live craft commands', () => {
     r.position[0] = 0;
     expect(r.commands.act(item.uid, 'apart')).toBeUndefined();
     expect(r.inventory.itemByUid(item.uid)).toBeUndefined();
+  });
+
+  it('refuses item disassembly with toolNotInReach on start and resume when mandatory qualities are missing', () => {
+    const content = { ...registry, items: new Map(registry.items) };
+    const radioDef = content.items.get('portable_radio')!;
+    content.items.set('portable_radio', {
+      ...radioDef,
+      disassembly: {
+        timeGameMinutes: gameMinutes(10),
+        skill: 'crafting',
+        qualities: { screwing: 1 },
+        yields: [{ item: 'scrap_steel', count: 2, fractions: [0.5, 1], rounding: 'floor' }],
+      },
+    });
+    const r = make(undefined, content);
+    const radio = r.inventory.create('portable_radio');
+    expect(r.inventory.add(radio, { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
+
+    const refusedOption = r.commands.options(radio.uid)[0]!;
+    expect(refusedOption.plan.ok).toBe(false);
+    if (!refusedOption.plan.ok) {
+      expect(refusedOption.plan.refusal).toMatchObject({ key: 'toolNotInReach', slots: { quality: 'screwing' } });
+    }
+    expect(r.commands.act(radio.uid, 'disassemble')).toMatchObject({
+      key: 'toolNotInReach',
+      slots: { quality: 'screwing' },
+    });
+
+    const driver = r.inventory.create('screwdriver');
+    expect(r.inventory.add(driver, { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
+    expect(r.commands.act(radio.uid, 'disassemble')).toBeUndefined();
+    const work = r.inventory.hands.right!;
+    r.sim.actions.stop();
+
+    // Walking away from the mandatory tool on the ground refuses Continue.
+    r.position[0] = 20;
+    const pausedContinue = r.commands.options(work.uid).find(({ operation }) => operation === 'continue')!;
+    expect(pausedContinue.plan.ok).toBe(false);
+    if (!pausedContinue.plan.ok) {
+      expect(pausedContinue.plan.refusal).toMatchObject({ key: 'toolNotInReach', slots: { quality: 'screwing' } });
+    }
+    expect(r.commands.act(work.uid, 'continue')).toMatchObject({
+      key: 'toolNotInReach',
+      slots: { quality: 'screwing' },
+    });
+  });
+
+  it('gates furniture take-apart on mandatory qualities and excludes the piece from supplying its own workstation quality', () => {
+    const content = { ...registry, furniture: new Map(registry.furniture) };
+    const benchDef = content.furniture.get('workbench')!;
+    const requiredQuality = Object.keys(benchDef.workstation!.qualities)[0]!;
+    content.furniture.set('workbench', {
+      ...benchDef,
+      takeApart: {
+        yield: {
+          timeGameMinutes: gameMinutes(10),
+          skill: 'crafting',
+          qualities: { [requiredQuality]: 1 },
+          yields: [{ item: 'wooden_plank', count: 2, fractions: [0.5, 1], rounding: 'floor' }],
+        },
+      },
+    });
+    const r = make(undefined, content);
+    r.sim.actions.craft = craftActionHooks(r.inventory, r.character, r.reach, {
+      feet: () => r.position,
+      calendar: () => r.sim.calendar,
+      pieces: {
+        removalRefusal: () => undefined,
+        remove: (entity) => {
+          r.inventory.entities.remove(entity);
+        },
+      },
+    });
+    const bench = r.inventory.entities.add({ type: 'workbench', pos: [1, 0, 0], size: [3, 2, 2], facing: 'n' })!;
+
+    // The workbench being taken apart cannot supply its own mandatory workstation quality.
+    const refused = r.commands.previewTakeApartEntity(bench.uid);
+    expect(refused.plan).toBeDefined();
+    expect(refused.refusal).toMatchObject({ key: 'toolNotInReach', slots: { quality: requiredQuality } });
+    expect(r.commands.takeApartEntity(bench.uid)).toMatchObject({
+      key: 'toolNotInReach',
+      slots: { quality: requiredQuality },
+    });
+
+    // A second separate workbench (or tool) in reach satisfies the mandatory quality.
+    const otherBench = r.inventory.entities.add({ type: 'workbench', pos: [1, 0, 2], size: [3, 2, 2], facing: 'n' })!;
+    expect(r.commands.previewTakeApartEntity(bench.uid).refusal).toBeUndefined();
+    expect(r.commands.takeApartEntity(bench.uid)).toBeUndefined();
+    r.sim.actions.stop();
+
+    // Removing the external provider refuses Continue on the hosted piece work.
+    r.inventory.entities.remove(otherBench);
+    const work = bench.work!;
+    expect(r.commands.act(work.uid, 'continue')).toMatchObject({
+      key: 'toolNotInReach',
+      slots: { quality: requiredQuality },
+    });
   });
 });
