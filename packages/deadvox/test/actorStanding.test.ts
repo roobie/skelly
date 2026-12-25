@@ -138,6 +138,20 @@ describe('where the members of a release stand', () => {
     expect(faults(members, isSolid)).toEqual({ inside: 0, hanging: 0 });
   });
 
+  it('brings a fused mass down onto a slope, where the flesh that meets the ground is not at its foot', () => {
+    const isSolid: Solid = (x, y) => y < 2 + Math.floor(x / 2);
+    const system = systemOn(isSolid, { floor: () => 40 });
+    system.releaseHordes('fixture', [{ type: mass, count: 4 }], { center: [0, 40, 0], target: [200, 10, 0] });
+    system.tick(TICK);
+    // Its flesh, not its box, is what meets the ground.
+    const faulty = membersOf(system).filter(({ body }) => {
+      const shape = system.shapeOf(body)!;
+      const [x, y, z] = body.pos;
+      return shape.overlapsTerrain(body.pos) || ![1e-3, 0.5, 1.001].some((d) => shape.overlapsTerrain([x, y - d, z]));
+    });
+    expect(faulty.map(({ body }) => body.pos)).toEqual([]);
+  });
+
   it('puts no member into water too deep to stand in', () => {
     const [tx, tz] = [Math.floor(FIRST[0]), Math.floor(FIRST[2])];
     // The bed under the water is nearer than the nearest dry ground.

@@ -39,11 +39,12 @@ const supported = ({ clear }: Footing, [x, y, z]: Readonly<Vec3>, within: number
 export const standsClear = (footing: Footing, pos: Vec3, grounded: boolean): boolean =>
   footing.clear(pos) && (!grounded || supported(footing, pos, footing.step));
 
+// Places are tried at whole heights, but a fused mass on uneven ground meets it with flesh above its foot and so rests
+// between them. Just short of a block down, each surface still answers for one height only.
+const SEATED = 1 - 2 * CONTACT_SKIN;
+
 const holds = (footing: Footing, pos: Vec3): boolean =>
-  footing.ready(pos[0], pos[2]) &&
-  footing.clear(pos) &&
-  supported(footing, pos, 2 * CONTACT_SKIN) &&
-  !footing.drowned(pos);
+  footing.ready(pos[0], pos[2]) && footing.clear(pos) && supported(footing, pos, SEATED) && !footing.drowned(pos);
 
 /** Whether the body, standing at `pos`, could walk on to a place beside it: a gap it fills is a trap. */
 const hasExit = (footing: Footing, [x, y, z]: Vec3): boolean => {
@@ -87,7 +88,7 @@ const onTop = (footing: Footing, [x, , z]: Readonly<Vec3>): Vec3 | undefined => 
   const [lowest, highest] = footing.heights;
   for (let y = highest; y >= lowest; y -= 1) {
     const pos: Vec3 = [x, y, z];
-    if (footing.clear(pos) && supported(footing, pos, 2 * CONTACT_SKIN)) {
+    if (footing.clear(pos) && supported(footing, pos, SEATED)) {
       return pos;
     }
   }
