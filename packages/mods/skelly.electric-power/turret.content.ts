@@ -1,8 +1,8 @@
 import { mountSocket } from '../../../tools/content/lib/power-socket.ts';
 
 // Painted metal: the post, the arms and the foot read as dark grey by day, not as black.
-const steel = '#6c757b';
-const foot = '#4d565b';
+const steel = '#81878b';
+const foot = '#6c757b';
 const dark = '#252b33';
 const casing = '#6f7a6a';
 

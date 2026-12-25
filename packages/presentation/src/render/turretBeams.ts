@@ -169,7 +169,8 @@ export class TurretBeams {
     this.lines.setColorAt(index, color);
 
     const flash = look.flashRadiusMetres * Math.max(0, 1 - age / look.flashLifeRealSeconds);
-    this.dummy.position.copy(to);
+    // Its own radius short of the hit, or what was struck buries half of it.
+    this.dummy.position.lerpVectors(to, from, length > 0 ? Math.min(1, flash / length) : 0);
     this.dummy.scale.setScalar(flash * POINT_SHARE);
     this.dummy.updateMatrix();
     this.points.setMatrixAt(index, this.dummy.matrix);

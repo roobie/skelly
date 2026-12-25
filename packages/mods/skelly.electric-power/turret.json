@@ -5,7 +5,7 @@
         "durability": 1300,
         "minimumStrength": 2
       },
-      "color": "#6c757b",
+      "color": "#81878b",
       "id": "laser_turret",
       "massKg": 18,
       "material": "steel",
@@ -67,17 +67,17 @@
               "size": [0.34, 0.14, 0.34]
             },
             {
-              "color": "#6c757b",
+              "color": "#81878b",
               "position": [0, -0.32, 0.05],
               "size": [0.76, 0.08, 0.16]
             },
             {
-              "color": "#6c757b",
+              "color": "#81878b",
               "position": [-0.34, -0.14, 0.05],
               "size": [0.08, 0.36, 0.16]
             },
             {
-              "color": "#6c757b",
+              "color": "#81878b",
               "position": [0.34, -0.14, 0.05],
               "size": [0.08, 0.36, 0.16]
             }
@@ -122,7 +122,7 @@
       },
       "shape": [
         {
-          "color": "#4d565b",
+          "color": "#6c757b",
           "position": [0.08, 0, 0.08],
           "size": [0.84, 0.1, 0.84]
         },
