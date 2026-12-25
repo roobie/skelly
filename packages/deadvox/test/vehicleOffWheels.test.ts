@@ -308,6 +308,18 @@ describe('a car that may not come down', () => {
     expect(state(stage)).toBe(before);
   });
 
+  it.each(BLOCKERS)('is refused at the end when %s by then, and nothing changes', (_name, reason, block) => {
+    const stage = oneWheelLeft();
+    expect(begin(stage)).toBeUndefined();
+    work(stage, 0.5);
+    block(stage);
+    const before = state(stage);
+    work(stage, 1);
+    expect(stage.runtime.sim.compression.interruption).toBe(reason);
+    expect(state(stage)).toBe(before);
+    expect(stage.inventory.vehicles.get(stage.id)!.work).toBeDefined();
+  });
+
   it('pauses at the end with its wheel on when something came to lie under it, and comes down once that is gone', () => {
     const stage = oneWheelLeft();
     const { inventory, id, runtime } = stage;
