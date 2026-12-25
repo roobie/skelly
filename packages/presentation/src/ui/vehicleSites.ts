@@ -144,10 +144,8 @@ export const vehicleSiteSource = (
       };
     },
     refusal: (vehicleId) => {
-      if (inventory.vehicles.driven(vehicleId)?.powertrain?.running) {
-        return undefined;
-      }
-      const refusal = starterRefusal(registry, inventory.vehicles.get(vehicleId)!);
+      const running = inventory.vehicles.driven(vehicleId)?.powertrain?.running;
+      const refusal = running ? undefined : starterRefusal(registry, inventory.vehicles.get(vehicleId)!);
       return refusal && coreMessage(registry, refusal);
     },
     version: (vehicleId) => [

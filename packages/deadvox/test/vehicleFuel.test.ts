@@ -3,6 +3,7 @@
  * (`packages/deadvox/docs/vehicles.md`, "An engine burns its car's fuel").
  */
 
+import type { ItemDef } from '@skelly/engine/content';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { engineOf, fuelHeld, tanksFor } from '@skelly/engine/internal/core/vehicleFuel.ts';
 import { decodeSave } from '@skelly/engine/save';
@@ -16,6 +17,7 @@ import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 import { capFaceOf } from './vehicleCapSupport.ts';
 import { type DriveGame, driveGame, ORIGIN, registry, SMALLEST_DRIVABLE, scale } from './vehicleDriveReplaySupport.ts';
 import { loadSolver } from './vehicleRapierSupport.ts';
+import { listedVehicle } from './vehicleSitesSupport.ts';
 
 beforeAll(async () => void (await loadSolver()));
 
@@ -208,14 +210,31 @@ describe('a running engine burns its car’s fuel', () => {
   });
 });
 
+/** The build's fittings whose part passes the test. */
+const fittingsOf = (test: (part: NonNullable<ItemDef['vehicle']>) => boolean): string[] => {
+  const ids = registry.vehicleBlueprints
+    .get(SMALLEST_DRIVABLE)!
+    .fittings.filter(({ part }) => test(registry.items.get(part)!.vehicle!))
+    .map(({ id }) => id);
+  if (ids.length === 0) {
+    throw new Error('The fixture build has no such part to leave out');
+  }
+  return ids;
+};
+
 /** The build's fittings whose part has one of the capabilities. */
 const fittingsWith = (...capabilities: string[]): string[] =>
-  registry.vehicleBlueprints
-    .get(SMALLEST_DRIVABLE)!
-    .fittings.filter(({ part }) =>
-      registry.items.get(part)!.vehicle!.capabilities.some((each) => capabilities.includes(each)),
-    )
-    .map(({ id }) => id);
+  fittingsOf((part) => part.capabilities.some((each) => capabilities.includes(each)));
+
+/** The fittings and all that rests on them, as a build can leave none behind. */
+const withAllThatRests = (ids: readonly string[]): string[] => {
+  const all = [...ids];
+  const { fittings } = registry.vehicleBlueprints.get(SMALLEST_DRIVABLE)!;
+  for (const id of all) {
+    all.push(...fittings.filter((each) => each.supportedBy.includes(id) && !all.includes(each.id)).map((f) => f.id));
+  }
+  return all;
+};
 
 /** Takes the fittings off, and all that rests on them, as part work does. */
 const takeOff = (game: DriveGame, ids: readonly string[]): void => {
@@ -259,16 +278,26 @@ describe('parts taken off a car whose engine runs', () => {
   const driveStruts = having(({ drive, service }) => drive !== undefined && service !== undefined);
 
   it.each([
-    { lost: 'every wheel', ids: wheels, gone: (car: CarModel) => car.wheels.length === 0 },
-    { lost: 'every link from its gearbox to a wheel', ids: driveStruts, gone: (car: CarModel) => !car.drive },
-  ])('leave the starter able to switch it off, on a car that lost $lost', ({ ids, gone }) => {
+    { lost: 'every wheel', ids: wheels, gone: (car: CarModel) => car.wheels.length === 0, reason: 'noWheels' },
+    {
+      lost: 'every link from its gearbox to a wheel',
+      ids: driveStruts,
+      gone: (car: CarModel) => !car.drive,
+      reason: 'noDrive',
+    },
+  ])('leave the starter able to switch it off, on a car that lost $lost', ({ ids, gone, reason }) => {
     const game = runningUnattended();
     takeOff(game, ids);
     expect(gone(carModelOf(registry, vehicleOf(game)))).toBe(true);
     sit(game);
     expect(running(game)).toBe(true);
+    // A running engine is never refused: the key only switches it off.
+    expect(promptOf(game)).toBeUndefined();
+    expect(listedVehicle(game.inventory, game.id).status).toBeUndefined();
     holdStarter(game);
     expect(running(game)).toBe(false);
+    expect(game.notices).toEqual([]);
+    expect(promptOf(game)).toBe(reason);
     expect(game.inventory.vehicles.carried(game.id)?.moving ?? false).toBe(false);
     const after = left(game);
     game.frames(120);
@@ -351,6 +380,20 @@ describe('an idling engine', () => {
     expect(after.session.sim.time - began).toBeCloseTo(IDLE_SECONDS, 1);
     expect(running(after)).toBe(true);
     expect(Math.abs(before - left(after) - expected(game))).toBeLessThanOrEqual(1);
+  });
+
+  it('shows on Work on what its tank holds as it goes down, and redraws for it', () => {
+    const game = driveGame({ litres: 10 });
+    sit(game);
+    holdStarter(game);
+    const tankRows = (listed: ReturnType<typeof listedVehicle>) =>
+      listed.sites.flatMap(({ holds }) => (holds === undefined ? [] : [holds]));
+    const before = listedVehicle(game.inventory, game.id);
+    idleFor(game, IDLE_SECONDS);
+    const after = listedVehicle(game.inventory, game.id);
+    expect(tankRows(before)).toHaveLength(1);
+    expect(tankRows(after)).not.toEqual(tankRows(before));
+    expect(after.drawState).not.toEqual(before.drawState);
   });
 
   it('burns its idle rate with its driver out of the car and asleep in compressed time', () => {
@@ -437,13 +480,42 @@ describe('a starter the car refuses', () => {
     expect(game.inventory.vehicles.carried(game.id)?.moving ?? false).toBe(false);
   });
 
-  it('refuses a car with no tank for its fuel', () => {
-    const game = driveGame({ absent: fittingsWith('fuel'), litres: 0 });
+  const wheels = fittingsWith('wheel', 'track');
+  const engines = withAllThatRests(fittingsOf((part) => part.engine !== undefined));
+  const gearboxes = withAllThatRests(fittingsOf((part) => part.gearbox !== undefined));
+  const tanks = fittingsWith('fuel');
+
+  it.each([
+    { car: 'whole, with fuel', absent: [], litres: undefined, reason: undefined },
+    { car: 'no wheels, engine or fuel', absent: [...wheels, ...engines], litres: 0, reason: 'noWheels' },
+    { car: 'no engine or fuel', absent: engines, litres: 0, reason: 'noEngine' },
+    { car: 'no gearbox or tank', absent: [...gearboxes, ...tanks], litres: 0, reason: 'noDrive' },
+    { car: 'no tank', absent: tanks, litres: 0, reason: 'noFuelTank' },
+    { car: 'no fuel', absent: [], litres: 0, reason: 'outOfFuel' },
+  ] as const)(
+    'gives the wheel, the press and Work on one answer for the first thing missing: $car',
+    ({ absent, litres, reason }) => {
+      const game = driveGame({ absent, ...(litres === undefined ? {} : { litres }) });
+      sit(game);
+      const words = reason && coreMessage(registry, reason);
+      expect(promptOf(game)).toBe(reason ?? 'engineOff');
+      expect(listedVehicle(game.inventory, game.id).status).toBe(words);
+      holdStarter(game);
+      expect(game.notices).toEqual(words === undefined ? [] : [words]);
+      expect(running(game)).toBe(reason === undefined);
+    },
+  );
+
+  it('is offered no starter at the wheel while time runs compressed', () => {
+    const game = driveGame();
     sit(game);
-    expect(promptOf(game)).toBe('noFuelTank');
-    holdStarter(game);
-    expect(game.notices).toEqual([coreMessage(registry, 'noFuelTank')]);
-    expect(running(game)).toBe(false);
+    expect(promptOf(game)).toBe('engineOff');
+    const { sim } = game.session;
+    const wakeAtGameTimestamp = sim.calendar + 600 * sim.clock.ratio;
+    expect(sim.actions.startRest('sleep', -10, 1, { wakeAtGameTimestamp })).toBeUndefined();
+    game.frames(30);
+    expect(sim.compression.refusesKeys).toBe(true);
+    expect(promptOf(game)).toBeUndefined();
   });
 
   it('keeps one refusal for one press across a save and a load with the key down', async () => {

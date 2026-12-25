@@ -345,8 +345,8 @@ export class VehicleMotion {
     }
     if (!this.starterRefused) {
       const { registry, vehicles, refuse } = this.options;
-      const state =
-        this.moving?.vehicleId === vehicleId ? this.moving.powertrain?.state() : vehicles.driven(vehicleId)?.powertrain;
+      // Every step keeps it, a moving build with no drive train's too.
+      const state = vehicles.driven(vehicleId)?.powertrain;
       // A running engine takes the key to stop, and a press that has already started or stopped it asks nothing.
       if (state && (state.running || state.starterHeld === undefined)) {
         return sampled;
