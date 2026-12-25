@@ -262,6 +262,7 @@ export const planSettling = (
     frame: buildFramePose(vehicles, blockSize, vehicleId),
     standing: sourcesOf(registry, vehicle, vehicle.fittings),
     sources,
+    onWheels: had > 0 && !taking,
     resting: () =>
       restingFrame(
         { solid: lies ? sources : sourcesOf(registry, vehicle, wheelsOf(registry, after)), hubs },
@@ -292,6 +293,8 @@ interface Tried {
   /** The solid parts of the car as it stands, and as it will move. */
   readonly standing: readonly ConvexSource[];
   readonly sources: readonly ConvexSource[];
+  /** It takes a wheel while it already stands on one. */
+  readonly onWheels: boolean;
   readonly resting: () => RigidPose | undefined;
 }
 
@@ -310,7 +313,8 @@ const movedTo = (inventory: Inventory, around: SettleSurroundings, tried: Tried)
   const { vehicleId, blockSize, frame, sources } = tried;
   const next = tried.resting();
   if (!next) {
-    return { refusal: coreMessage(registry, 'carGroundWontHold') };
+    // A car already on a wheel is held as it is, wherever its other hubs hang.
+    return tried.onWheels ? {} : { refusal: coreMessage(registry, 'carGroundWontHold') };
   }
   const cells = coveredAt(tried, next);
   const keepClear: SolidAt = (x, y, z) => cells.has(`${x},${y},${z}`);

@@ -601,7 +601,8 @@ a slope, and what falls off the roof may land under it.
   on level ground.
 - **While one wheel is left it stands as it did,** as if on the jack; driving it lets the bare corners down by the
   physics.
-- **A wheel going on raises it, and never lowers it.**
+- **A wheel going on raises it, and never lowers it.** A car already on a wheel takes another as it is where no ground
+  lies under its hubs: something else is holding it, so there is nothing to clear.
 - **The job refuses where the car cannot move:** see `packages/engine/src/core/vehicleSettling.ts`, `planSettling`. The
   wheel taken off is laid clear of the car as it will lie, so the game never puts a thing where the next job complains of
   it.
