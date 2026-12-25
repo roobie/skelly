@@ -68,9 +68,10 @@ const holding = (registry: Registry, item: ReadonlyView<Item>): string | undefin
     return undefined;
   }
   const contents = item.liquidContents;
+  const capacity = vessel.capacityMicrolitres / 1000;
   const amounts = {
-    volume: tankText((contents?.kind === 'filled' ? contents.volumeMicrolitres : 0) / 1000),
-    capacity: volumeText(vessel.capacityMicrolitres / 1000),
+    volume: tankText((contents?.kind === 'filled' ? contents.volumeMicrolitres : 0) / 1000, capacity),
+    capacity: volumeText(capacity),
   };
   return contents?.kind === 'filled'
     ? coreLabel(registry, 'reservoirHolding', { liquid: registry.liquids.get(contents.liquid)!.name, ...amounts })

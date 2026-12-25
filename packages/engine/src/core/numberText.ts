@@ -17,8 +17,12 @@ export const hundredthsText = (value: number): string => value.toFixed(2);
 /** Liquid volumes in millilitres: three decimals at most, trailing zeros dropped, so reservoir amounts as small as a sip stay readable. */
 export const volumeText = (value: number): string => String(Math.round(value * 1000) / 1000);
 
-/** A fitted tank's millilitres: whole, as a running engine changes them all the time, and any fuel at all shows. */
-export const tankText = (millilitres: number): string => String(Math.ceil(millilitres));
+/**
+ * A fitted tank's millilitres: whole, as a running engine changes them all the time, and any fuel at all shows. Never
+ * past the capacity, which need not be whole.
+ */
+export const tankText = (millilitres: number, capacity: number): string =>
+  volumeText(Math.min(Math.ceil(millilitres), capacity));
 
 const TRAILING_ZEROS = /0+$/;
 
