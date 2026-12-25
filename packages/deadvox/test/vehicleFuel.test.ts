@@ -105,7 +105,7 @@ const walkToCap = (game: DriveGame) => {
     throw new Error('The fixture could not take the can');
   }
   const [filler] = vehicleFillers(registry, vehicleOf(game), session.vehicleParts.partsOf(game.id));
-  const { face, out } = capFaceOf(session, registry, game.id, filler!.tankId);
+  const { face, out } = capFaceOf(session, registry, game.id, filler!.tankId!);
   // On the ground beside the cap, clear of the car's body.
   const { pos } = session.body;
   pos[0] = (face[0] + out[0] * CAP_STAND_METRES) / scale.blockSize;
