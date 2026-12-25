@@ -1,4 +1,4 @@
-// The real guard tower under a horde: what stands on its legs, what its slot lets through and what a horde goes for.
+// The real guard tower under a horde: what stands on its legs, how the cab comes down and what a horde goes for.
 // Why it is built so: `packages/deadvox/docs/holdout.md`, "Large sites".
 import { CanonicalTerrain } from '@skelly/engine/internal/core/canonicalTerrain.ts';
 import type { ColumnSource } from '@skelly/engine/internal/core/site.ts';
@@ -6,11 +6,10 @@ import type { BlockBox } from '@skelly/engine/internal/core/structure.ts';
 import { cellsOf, placedBlockAt, placedCell, placedPieces, type Turn } from '@skelly/engine/internal/core/templates.ts';
 import { PILE_GRID } from '@skelly/engine/inventory';
 import { createSession, IDLE } from '@skelly/engine/session';
-import { createTerrainEvaluator, stepBody, type TerrainPlan, type Vec3, World } from '@skelly/engine/world';
+import { createTerrainEvaluator, type TerrainPlan, type Vec3, World } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { furnishedTower, isLeg, registry, scale, tower, towerCells } from './fixtures/furnishedTower.ts';
-import { createPlayerBody, physicsFor } from './playerFixture.ts';
 
 const blockAt = (cell: Vec3, turn: Turn = 0) => placedBlockAt({ template: tower, origin: [0, 0, 0], turn }, cell);
 const solidAt = (cell: Vec3, turn: Turn = 0) => registry.blocks[blockAt(cell, turn) ?? 0]?.solid === true;
@@ -118,27 +117,6 @@ it('leaves nothing hanging and loses nothing when the fall lands on a crowded fl
   breakLegs(standing, feetIn(0));
   expect(hanging(standing)).toEqual([]);
   expect(filled.filter((uid) => !inventory.itemByUid(uid))).toEqual([]);
-});
-
-it('keeps the player from falling through the slot beside the hatch', () => {
-  const inHatch = ([x, , z]: Vec3) =>
-    x >= hatch!.pos[0] &&
-    x < hatch!.pos[0] + hatch!.size[0] &&
-    z >= hatch!.pos[2] &&
-    z < hatch!.pos[2] + hatch!.size[2];
-  const slot = [...cellsOf(tower.size)].filter((cell) => cell[1] === deck && !solidAt(cell) && !inHatch(cell));
-  expect(slot.length).toBeGreaterThan(0);
-  const dropped = (x: number, z: number) => {
-    const body = createPlayerBody(scale, x, deck + 1.5, z);
-    for (let frame = 0; frame < 120; frame++) {
-      stepBody(body, 1 / 60, (cx, cy, cz) => solidAt([cx, cy, cz]), physicsFor(scale));
-    }
-    return body.pos[1];
-  };
-  const middle = (axis: 0 | 2) => slot.reduce((sum, cell) => sum + cell[axis] + 0.5, 0) / slot.length;
-  expect(dropped(middle(0), middle(2))).toBeGreaterThanOrEqual(deck + 1);
-  // The hatch's own opening, its lid left out of this solid, is wide enough to fall through.
-  expect(dropped(hatch!.pos[0] + hatch!.size[0] / 2, hatch!.pos[2] + hatch!.size[2] / 2)).toBeLessThan(deck);
 });
 
 const blockId = (id: string) => registry.blockIds.get(id)!;

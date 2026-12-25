@@ -3,8 +3,6 @@
 const repeat = <T>(n: number, row: T) => Array.from({ length: n }, () => row);
 const windowBay = (facing: string) => ({ furniture: 'clear_casement_window', facing });
 const legs = ['L......L', '........', '........', '...H....', '...H....', '........', '........', 'L......L'];
-// The slot beside the hatch: half a metre of open floor, too narrow to fall through, to shoot down to the legs by.
-const slot = '===..===';
 const sill = ['J======J', ...repeat(6, '=......='), 'J======J'];
 const glass = ['JnnnNNNJ', ...repeat(3, 'w......e'), ...repeat(3, 'W......E'), 'JsssSSSJ'];
 const light = (row: string) => `${row.slice(0, 5)}FF${row.slice(7)}`;
@@ -37,7 +35,7 @@ export default {
       layers: [
         repeat(8, '========'),
         ...repeat(5, legs),
-        [...repeat(2, '========'), slot, '==TTT===', '==TTT===', ...repeat(3, '========')],
+        [...repeat(3, '========'), '==TTT===', '==TTT===', ...repeat(3, '========')],
         litCorner(sill),
         litCorner(glass),
         litCorner(glass),

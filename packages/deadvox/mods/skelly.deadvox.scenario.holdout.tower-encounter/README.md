@@ -17,8 +17,8 @@ Check, in order:
 
 1. Climb in sight of the first wave and wait: whether the horde goes for the legs, how long you have, and whether
    the tower's fall reads as something you let happen.
-2. Shoot down, crouched, through the slot beside the hatch and through the hatch: whether thinning the crowd at a
-   leg saves it, for a leg on each side.
+2. Open the hatch and shoot down through it, crouched: whether thinning the crowd at a leg saves it, for a leg on
+   each side.
 3. Slip away while they are at a leg, down the far side: whether they let you go.
 4. Height: whether the deck sits out of a leaper's pounce and what acid zombies do from below.
 
