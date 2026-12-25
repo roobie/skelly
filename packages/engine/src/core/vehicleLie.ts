@@ -4,10 +4,18 @@
  * Computed, never left to the physics: see `packages/deadvox/docs/vehicles.md`, "A car without wheels".
  */
 import type { ModelBox } from '@skelly/thing-core/schema';
-import { type ConvexPiece, type ConvexSource, carriedPiece, convexPiece, rayConvex } from './convexQuery.ts';
+import {
+  type ConvexPiece,
+  type ConvexSource,
+  carriedPiece,
+  convexPiece,
+  piecesOverlap,
+  rayConvex,
+  transformSource,
+} from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
 import type { SlopeAt } from './rampGround.ts';
-import { slopeRiseAt } from './rampSurface.ts';
+import { rampWedges, slopeRiseAt } from './rampSurface.ts';
 import { cross, lengthOf } from './spatial.ts';
 import { applyPose, type RigidPose } from './vehiclePose.ts';
 
@@ -46,6 +54,8 @@ export interface LieBuild {
 const HUB_REACH_DOWN = 2.5;
 const HUB_REACH_UP = 0.5;
 /** How far off the plane a surface is still the car's ground; higher, it is an obstacle, which the job refuses. */
+/** How far off a hub its ground is read on each side, in metres. */
+const BESIDE_HUB = 1e-6;
 const GROUND_ABOVE_PLANE = 0.3;
 const GROUND_BELOW_PLANE = 2;
 /** The steepest ground that holds a car with no brake on the ground: rise over run. */
@@ -105,19 +115,10 @@ export const rampStandsIn = (
   slope: NonNullable<ReturnType<SlopeAt>>,
   { blockSize, deeper }: { blockSize: number; deeper: number },
 ): boolean => {
-  const floor = cy * blockSize;
-  const from = piece.bounds.min[1] - blockSize;
-  const corners = piece.vertices
-    .filter(([x, , z]) => Math.floor(x / blockSize) === cx && Math.floor(z / blockSize) === cz)
-    .map(([x, , z]): Point => [x, z]);
-  const samples = SAMPLES.map(([u, v]): Point => [(cx + u) * blockSize, (cz + v) * blockSize]);
-  return [...samples, ...corners].some(([x, z]) => {
-    const hit = rayConvex([x, from, z], [0, 1, 0], piece);
-    if (!hit) {
-      return false;
-    }
-    const surface = floor + slopeRiseAt(slope, x / blockSize, z / blockSize) * blockSize;
-    return Math.min(from + hit.exit, surface) - Math.max(from + hit.distance, floor) > deeper;
+  const [x, floor, z] = [cx * blockSize, cy * blockSize, cz * blockSize];
+  return rampWedges(slope, blockSize).some((wedge) => {
+    const placed = transformSource(wedge, ([a, up, b]) => [x + a, floor + up, z + b]);
+    return piecesOverlap(piece, convexPiece(placed), -deeper);
   });
 };
 
@@ -185,12 +186,25 @@ function* samplesUnder({ min, max }: ModelBox, blockSize: number): Generator<Poi
   }
 }
 
-/** How far the lowest of `solid`, moved by `frame`, stands above its ground; negative when it is in it. */
+/**
+ * How far the lowest of `solid`, moved by `frame`, stands above its ground; negative when it is in it. The ground is
+ * read at `hubs` too, so a wheel over a hub whose ground is the car's always meets ground.
+ */
 const lowestGap = (
   solid: readonly ConvexSource[],
   frame: RigidPose,
-  { plane, ground, blockSize }: { plane: Plane; ground: GroundAt; blockSize: number },
+  {
+    plane,
+    ground,
+    blockSize,
+    hubs,
+  }: { plane: Plane; ground: GroundAt; blockSize: number; hubs: readonly Readonly<Vec3>[] },
 ): number => {
+  // A wheel's pieces can meet exactly over its hub, and a ray along a face meets neither, so it is read beside the hub.
+  const atHubs = hubs.flatMap((hub): Point[] => {
+    const [x, , z] = applyPose(frame, hub);
+    return [-BESIDE_HUB, BESIDE_HUB].flatMap((dx) => [-BESIDE_HUB, BESIDE_HUB].map((dz): Point => [x + dx, z + dz]));
+  });
   const groundUnder = (x: number, z: number) => {
     const height = plane.height(x, z);
     return ground(x, z, height + GROUND_ABOVE_PLANE, height - GROUND_BELOW_PLANE);
@@ -230,6 +244,12 @@ const lowestGap = (
     for (const [x, z] of samplesUnder(part.bounds, blockSize)) {
       gap = Math.min(gap, gapAt(piece, x, z, sampledUnder(x, z)));
     }
+    const { min, max } = part.bounds;
+    for (const [x, z] of atHubs) {
+      if (x > min[0] && x < max[0] && z > min[2] && z < max[2]) {
+        gap = Math.min(gap, gapAt(piece, x, z, sampledUnder(x, z)));
+      }
+    }
   }
   return gap;
 };
@@ -244,31 +264,54 @@ const gapAt = (piece: ConvexPiece, x: number, z: number, under: number | undefin
   return hit ? from + hit.distance - under : Number.POSITIVE_INFINITY;
 };
 
-/** Why no ground holds the car: a hub hangs over none, or what is there is too steep or too uneven. */
+/**
+ * Why no ground holds the car: `noGround` is a hub over ground that is there to read and has none in its reach, a hole
+ * a car on a wheel is held over. Anything else is `noHold`.
+ */
 export type Unheld = 'noGround' | 'noHold';
 
 interface Grounds {
   readonly ground: GroundAt;
   readonly blockSize: number;
   readonly onlyRaise: boolean;
+  /** Whether the ground at (`x`, `z`), in metres, is there to read. */
+  readonly loaded: (x: number, z: number) => boolean;
 }
 
-/** One pose of `build` on the ground under its hubs as they stand at `frame`; `frame` itself when that is no move. */
-const settledOn = (
-  { solid, hubs }: LieBuild,
-  frame: RigidPose,
-  { ground, blockSize, onlyRaise }: Grounds,
-): RigidPose | Unheld => {
+/** The ground under each of `points`, or why it can't be said. */
+const groundsUnder = (points: readonly Readonly<Vec3>[], { ground, loaded }: Grounds): Vec3[] | Unheld => {
+  if (!points.every(([x, , z]) => loaded(x, z))) {
+    return 'noHold';
+  }
   const under: Vec3[] = [];
-  for (const hub of hubs) {
-    const [x, y, z] = applyPose(frame, hub);
+  for (const [x, y, z] of points) {
     const height = ground(x, z, y + HUB_REACH_UP, y - HUB_REACH_DOWN);
     if (height === undefined) {
       return 'noGround';
     }
     under.push([x, height, z]);
   }
+  return under;
+};
+
+/** One pose of `build` on the ground under its hubs as they stand at `frame`; `frame` itself when that is no move. */
+const settledOn = ({ solid, hubs }: LieBuild, frame: RigidPose, grounds: Grounds): RigidPose | Unheld => {
+  const { ground, blockSize, onlyRaise } = grounds;
+  const under = groundsUnder(
+    hubs.map((hub) => applyPose(frame, hub)),
+    grounds,
+  );
+  if (typeof under === 'string') {
+    return under;
+  }
   const plane = planeThrough(under);
+  const uneven = under.some(([x, height, z]) => {
+    const over = height - plane.height(x, z);
+    return over > GROUND_ABOVE_PLANE || over < -GROUND_BELOW_PLANE;
+  });
+  if (uneven) {
+    return 'noHold';
+  }
   const [gx, gz] = plane.gradient;
   const [hx, hz] = [frame.rotation[2], frame.rotation[8]];
   if (lengthOf(gx, gz) > STEEPEST || lengthOf(hx, hz) < 0.5) {
@@ -295,9 +338,9 @@ const settledOn = (
     rotation,
     translation: [stood[0] - turned[0], height - turned[1], stood[2] - turned[2]],
   });
-  const gap = lowestGap(solid, at(stood[1]), { plane, ground, blockSize });
+  const gap = lowestGap(solid, at(stood[1]), { plane, ground, blockSize, hubs });
   if (!Number.isFinite(gap)) {
-    return 'noGround';
+    return 'noHold';
   }
   const next = at(onlyRaise ? stood[1] - Math.min(gap, 0) : stood[1] - gap);
   const moved = hubs.some((hub) => {
@@ -321,12 +364,17 @@ const SETTLES = 2;
 export const restingFrame = (
   build: LieBuild,
   frame: RigidPose,
-  { ground, blockSize, onlyRaise = false }: { ground: GroundAt; blockSize: number; onlyRaise?: boolean },
+  {
+    ground,
+    blockSize,
+    onlyRaise = false,
+    loaded = () => true,
+  }: { ground: GroundAt; blockSize: number; onlyRaise?: boolean; loaded?: Grounds['loaded'] },
 ): RigidPose | Unheld => {
   if (build.hubs.length === 0 || build.solid.length === 0) {
-    return 'noGround';
+    return 'noHold';
   }
-  const grounds: Grounds = { ground, blockSize, onlyRaise };
+  const grounds: Grounds = { ground, blockSize, onlyRaise, loaded };
   let pose = settledOn(build, frame, grounds);
   for (let again = 0; again < SETTLES && typeof pose !== 'string' && pose !== frame; again++) {
     const next = settledOn(build, pose, grounds);

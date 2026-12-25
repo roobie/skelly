@@ -134,6 +134,35 @@ describe('a wheel going on a car that stays where it is', () => {
     expect(hanging(stage, world(placeOf(stage, PLACE))).refusal).toBe(reason);
   });
 
+  it('is not put where its tyre would reach over a column that is not there to read', () => {
+    const stage = car([PLACE]);
+    const { inventory, id } = stage;
+    const after = fittingsWith(stage, PLACE);
+    const wheel = after.at(-1)!;
+    const frame = buildFramePose(inventory.vehicles, s, id);
+    const boxes = livePartBoxes(
+      registry,
+      { ...inventory.vehicles.get(id)!, fittings: [{ ...wheel, supportedBy: [] }] },
+      new Map(),
+    );
+    const reach = Math.max(
+      ...boxes.get(PLACE)!.pieces.flatMap(({ vertices }) => vertices.map((vertex) => applyPose(frame, vertex)[2])),
+    );
+    // A real car's body covers every column its wheels do, so this one goes on set out, its tyre alone over the next.
+    const column = Math.ceil(reach / s);
+    const along = Math.floor(applyPose(frame, wheel.at)[0] / s);
+    const out = column * s - reach + 0.08;
+    const { rotation: r } = frame;
+    const set = {
+      ...wheel,
+      at: [wheel.at[0] + r[6] * out, wheel.at[1] + r[7] * out, wheel.at[2] + r[8] * out] as Vec3,
+    };
+    const put = (world: World = {}) =>
+      planSettling(inventory, around(world), { vehicleId: id, after: [...after.slice(0, -1), set], blockSize: s });
+    expect(put().refusal).toBeUndefined();
+    expect(put({ over: { loaded: (x, z) => !(x === along && z === column) } }).refusal).toBe(unheld);
+  });
+
   it('is refused while the ground is not there to read, or too steep to hold it', () => {
     const stage = car([PLACE]);
     const [hole] = [placeOf(stage, HOLE)];
@@ -169,6 +198,25 @@ describe('a car coming off its last wheel', () => {
       onGround: true,
     };
     expect(taking(stage, PLACE, { over: { player: () => onTyre } }).refusal).toBe(inTheWay.player);
+  });
+
+  it('is not let down on ground too uneven under its hubs to hold it', () => {
+    const stage = car(ON_ONE);
+    const { inventory, id } = stage;
+    const frame = buildFramePose(inventory.vehicles, s, id);
+    const hubsAt = ['front_wheel_near', 'front_wheel_far', 'rear_wheel_near', 'rear_wheel_far'].map((place) =>
+      applyPose(frame, inventory.vehicles.get(id)!.sites.find((site) => site.id === place)!.at),
+    );
+    const floor = ROW * s;
+    // Opposite hubs a metre up and on the floor, with ground halfway between everywhere else.
+    const terraces: SettleSurroundings['ground'] = (x, z) => {
+      const under = hubsAt.findIndex(([a, , c]) => Math.abs(x - a) < 0.2 && Math.abs(z - c) < 0.2);
+      if (under < 0) {
+        return floor + 0.5;
+      }
+      return under === 0 || under === 3 ? floor + 1 : floor;
+    };
+    expect(taking(stage, PLACE, { over: { ground: terraces } }).refusal).toBe(unheld);
   });
 
   it('does not come down through furniture it already reaches over', () => {
