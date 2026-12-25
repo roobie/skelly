@@ -394,15 +394,28 @@ describe('an idling engine', () => {
     const game = driveGame({ litres: 10 });
     sit(game);
     holdStarter(game);
-    const tankRows = (listed: ReturnType<typeof listedVehicle>) =>
-      listed.sites.flatMap(({ holds }) => (holds === undefined ? [] : [holds]));
-    const before = listedVehicle(game.inventory, game.id);
+    // The car settles on its wheels, which the vehicles' revision follows.
+    game.frames(600);
+    const [tank] = tanksFor(registry, vehicleOf(game), engine(game).fuel);
+    const read = () => {
+      const listed = listedVehicle(game.inventory, game.id);
+      return {
+        revisions: [game.inventory.version, game.inventory.vehicles.revision],
+        row: listed.sites.find(({ id }) => id === tank!.id)?.holds,
+        drawState: listed.drawState,
+        held: inTanks(game),
+      };
+    };
+    const before = read();
     idleFor(game, IDLE_SECONDS);
-    const after = listedVehicle(game.inventory, game.id);
-    expect(tankRows(before)).toHaveLength(1);
-    expect(tankRows(after)).not.toEqual(tankRows(before));
+    const after = read();
+    expect(before.row).toBeDefined();
+    expect(after.row).toBeDefined();
+    expect(after.held).toBeLessThan(before.held);
+    expect(after.row).not.toBe(before.row);
     // The screen redraws when this state changes, and no revision moves for a burn alone.
-    expect(after.drawState).toContain(tankRows(after)[0]);
+    expect(after.revisions).toEqual(before.revisions);
+    expect(after.drawState).not.toEqual(before.drawState);
   });
 
   it('burns its idle rate with its driver out of the car and asleep in compressed time', () => {
