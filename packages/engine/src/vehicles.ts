@@ -1,5 +1,6 @@
 export type { VehicleTyre } from './core/schema.ts';
 export { seatedPose, stowedKit } from './core/stowage.ts';
+export { startMicrojoules } from './core/vehicleBattery.ts';
 export {
   type AssembledVehicle,
   PEDAL_CONTROLS,
@@ -29,7 +30,6 @@ export {
 export { envelopesOf, type VehicleEnvelope } from './core/vehicleEnvelopes.ts';
 export { fillerBounds, vehicleFillers } from './core/vehicleFillers.ts';
 export { axlesOf, wheelbaseOf } from './core/vehicleFrame.ts';
-export { startMicrojoules } from './core/vehicleBattery.ts';
 export { engineOf } from './core/vehicleFuel.ts';
 export { type StarterRefusal, starterRefusal } from './core/vehicleIgnition.ts';
 export {

@@ -282,7 +282,8 @@ describe('parts taken off a car whose engine runs', () => {
     const battery = registry.items.get('car_battery')!;
     const mount = 'fixture_battery_clamp';
     const car = registry.vehicleBlueprints.get('hatchback')!;
-    const service = { mount, timeGameMinutes: 1, qualities: {} };
+    // Any shipped site's service rule, under the mount the fixture's battery names.
+    const service = { ...car.fittings.find((each) => each.service)!.service!, mount };
     const tray = registry.items.get('hatchback_battery_platform')!;
     const site = { key: 'battery', provider: tray.id };
     return {
@@ -313,7 +314,12 @@ describe('parts taken off a car whose engine runs', () => {
   const modelOf = (game: DriveGame): CarModel => carModelOf(registry, vehicleOf(game));
 
   it.each([
-    { lost: 'every wheel', ids: wheels, gone: (game: DriveGame) => modelOf(game).wheels.length === 0, reason: 'noWheels' },
+    {
+      lost: 'every wheel',
+      ids: wheels,
+      gone: (game: DriveGame) => modelOf(game).wheels.length === 0,
+      reason: 'noWheels',
+    },
     {
       lost: 'every link from its gearbox to a wheel',
       ids: driveStruts,
@@ -761,7 +767,7 @@ describe('a car starts on its battery', () => {
 
   it('gives a battery what its engine says for each simulation second, awake, asleep and across a load', async () => {
     // Long enough for a stretch of each, and for a remainder dropped each step to show.
-    const SECONDS = 2 * IDLE_SECONDS;
+    const span = 2 * IDLE_SECONDS;
     const game = driveGame({ charge: { [batteryId!]: 0.5 } });
     sit(game);
     startEngine(game);
@@ -775,18 +781,18 @@ describe('a car starts on its battery', () => {
       }
     };
     game.press('drive.brake');
-    run(game, SECONDS / 3);
+    run(game, span / 3);
     game.release('drive.brake');
     game.frames(600);
     getOut(game);
     const { sim } = game.session;
-    const wakeAtGameTimestamp = sim.calendar + SECONDS * sim.clock.ratio;
+    const wakeAtGameTimestamp = sim.calendar + span * sim.clock.ratio;
     expect(sim.actions.startRest('sleep', -10, 1, { wakeAtGameTimestamp })).toBeUndefined();
-    game.until(() => sim.time >= at + SECONDS / 2, SECONDS * 60);
+    game.until(() => sim.time >= at + span / 2, span * 60);
     expect(sim.actions.asleep).toBe(true);
     const resumed = await reload(game);
-    run(resumed, SECONDS);
-    resumed.until(() => steps.mock.calls.length >= SECONDS * PHYSICS_RATE, 600);
+    run(resumed, span);
+    resumed.until(() => steps.mock.calls.length >= span * PHYSICS_RATE, 600);
     const seconds = steps.mock.calls.length / PHYSICS_RATE;
     const given = charges(resumed)[0]! + (driven(resumed)!.chargeRemainder ?? 0) - caught;
     expect(Math.abs(given - engine(resumed).chargingWatts * seconds * 1_000_000)).toBeLessThanOrEqual(1);
