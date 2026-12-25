@@ -122,7 +122,7 @@ export default {
           // pocket, the only pocket the cable fits.
           { id: 'filler_plank_a', item: 'wooden_plank', destination: filler },
           { id: 'filler_plank_b', item: 'wooden_plank', destination: filler },
-          { id: 'filler_sheet', item: 'sheet_metal_small', destination: filler },
+          { id: 'filler_sheet', item: 'sheet_steel_small', destination: filler },
           ...inputs,
         ],
       }),

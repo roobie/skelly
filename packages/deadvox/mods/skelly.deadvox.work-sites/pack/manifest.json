@@ -30,6 +30,10 @@
   "files": [
     {
       "kind": "content",
+      "path": "machines.json"
+    },
+    {
+      "kind": "content",
       "path": "site-furniture.json"
     },
     {

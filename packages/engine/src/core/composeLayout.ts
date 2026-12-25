@@ -5,6 +5,7 @@ import {
   type GroundLot,
   type GroundProfile,
   levelledFloor,
+  pavingSurfaceProblem,
   walkableAround,
 } from './authoredLayout.ts';
 import { buildingFootprint, buildingSource, layoutBuildingSite, parkedLots, placementOf } from './authoredPlacement.ts';
@@ -242,11 +243,12 @@ interface RefusedAsk {
  */
 export class ComposedSiteRefusal extends Error {
   readonly refused: RefusedAsk;
-  /** The site's bounds, the layout's buildings and tracks placed before the refusal, and their record. */
+  /** The site's bounds, the layout's buildings, tracks and paving placed before the refusal, and their record. */
   readonly partial: {
     bounds: SiteLayoutDef['bounds'];
     buildings: LayoutBuilding[];
     tracks: SiteLayoutDef['tracks'];
+    paving: NonNullable<SiteLayoutDef['paving']>;
     composition: SiteComposition;
   };
 
@@ -540,6 +542,18 @@ const compoundIssues = (
   }
   issues.push(...occupantIssues(registry, ask, path));
   const plan: Rect = { x0: 0, z0: 0, x1: w, z1: d };
+  if (ask.paving) {
+    const { surface, rects } = ask.paving;
+    const problem = pavingSurfaceProblem(registry, surface);
+    if (problem) {
+      issues.push([`${path}.paving.surface`, problem]);
+    }
+    rects.forEach((rect, i) => {
+      if (!rectContains(plan, rect)) {
+        issues.push([`${path}.paving.rects[${i}]`, `overhangs the plan of ${w} by ${d} m`]);
+      }
+    });
+  }
   const placed: { child: string; rect: Rect }[] = [];
   const childIds = new Set<string>();
   ask.children.forEach((child, index) => {
@@ -1878,6 +1892,8 @@ interface PlacementState {
   readonly tracks: SiteLayoutDef['tracks'];
   readonly vehicles: LayoutVehicle[];
   readonly compounds: CompoundRecord[];
+  /** The ground every standing compound paves, on the land. */
+  readonly paving: NonNullable<SiteLayoutDef['paving']>;
   readonly absent: string[];
   /** The land's raw shape, which every foundation is levelled against. */
   readonly profile: GroundProfile;
@@ -2370,6 +2386,15 @@ const standCompound = (
   // The whole cell, not the plan, so nothing placed after it shares its cell.
   reservations.push(askReservation(scenario, ask, cell.rect, 0));
   compounds.push({ ask: ask.id, rect, turn, gates });
+  if (ask.paving) {
+    const { surface, rects } = ask.paving;
+    state.paving.push(
+      ...rects.map((planRect) => {
+        const { x0, z0, x1, z1 } = turnedPlanRect(ask.size, turn, planRect);
+        return { rect: { x0: rect.x0 + x0, z0: rect.z0 + z0, x1: rect.x0 + x1, z1: rect.z0 + z1 }, surface };
+      }),
+    );
+  }
   if (ask.occupants) {
     const stream = Rng.stream(seed, `site:${scenario.id}:ask:${ask.id}:occupants`);
     // Off each child by the placement apron, as a fill's occupants keep off reservations, so no body grazes a wall.
@@ -2709,11 +2734,12 @@ const layRoads = (state: PlacementState, ask: RoadsAskDef): RefusedAsk | undefin
 
 /** Refuses the site over an ask that could not stand, with what was placed before it. */
 const refuseSite = (state: PlacementState, refused: RefusedAsk, message: string): never => {
-  const { scenario, buildings, tracks, origins, compounds, absent, relief, roads } = state;
+  const { scenario, buildings, tracks, paving, origins, compounds, absent, relief, roads } = state;
   throw new ComposedSiteRefusal(`Composed site "${scenario.id}": ${message}`, refused, {
     bounds: scenario.bounds,
     buildings: [...buildings],
     tracks: [...tracks],
+    paving: [...paving],
     // Every fill follows every place and compound ask (see `composedSiteIssues`), and anchors resolve after the asks.
     composition: {
       buildings: [...origins],
@@ -2877,6 +2903,7 @@ export const composeLayout = (
   const tracks: SiteLayoutDef['tracks'] = [];
   const vehicles: LayoutVehicle[] = [];
   const compounds: CompoundRecord[] = [];
+  const paving: NonNullable<SiteLayoutDef['paving']> = [];
   const absent: string[] = [];
   const relief = drawRelief(seed, registry, scenario);
   for (const { row, reserved } of relief.water) {
@@ -2896,6 +2923,7 @@ export const composeLayout = (
     tracks,
     vehicles,
     compounds,
+    paving,
     absent,
     profile: groundIndex(
       { bounds: scenario.bounds, ground: scenario.ground, terrain: relief.terrain },
@@ -2926,6 +2954,7 @@ export const composeLayout = (
     ...(scenario.knobs ? { knobs: scenario.knobs } : {}),
     tracks,
     ...(compounds.length > 0 ? { yards: compounds.map(({ rect }) => rect) } : {}),
+    ...(paving.length > 0 ? { paving } : {}),
     ...(vehicles.length > 0 ? { vehicles } : {}),
   };
   const { layout, anchors } = settleOnGround({

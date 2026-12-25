@@ -11,6 +11,7 @@
 // The plan is drawn unturned with the main gate to the south: metres from its minimum corner, each child's footprint
 // corner and its own turn. A child is its own building, so it is its own lot when the ground has relief.
 local perimeter = import 'holdout-perimeter.libsonnet';
+local roads = import 'holdout-roads.libsonnet';
 local context = { usage: ['Military'], tier: 'Tier1' };
 // The motor pool's hardstand: trucks and light vehicles left parked in two rows with a lane between, the cover on the
 // way in from the motor-pool gate. Each hulk is drawn through every course it stands in. Its entrance is in the lane
@@ -182,6 +183,30 @@ local child(id, template, at, rotation, style=null) =
     size: [96, 96],
     distance: distance,
     occupants: $.garrison,
+    // The camp's tarmac, in the paved road's own surface, so it reads as that road carried in: the way in from the main
+    // gate, the parade square and its ways to the barracks and the command post, the roads to the vehicle park, the
+    // shed and the fuel point, and the aprons before the depot and the armoury.
+    paving: {
+      surface: roads.profiles.paved.surface,
+      rects: [
+        { x0: r[0], z0: r[1], x1: r[2], z1: r[3] }
+        for r in [
+          [45, 66, 51, 94],
+          [33, 48, 63, 66],
+          [45, 44.5, 51, 48],
+          [24, 54, 33, 58],
+          [63, 53, 72, 57],
+          [33, 33, 39, 48],
+          [20.5, 28, 39, 33],
+          [20.5, 6, 24, 28],
+          [29, 2, 35, 6],
+          [39, 14.5, 42, 28],
+          [42, 19.5, 58, 25],
+          [17, 33, 23, 41],
+          [11, 37, 17, 41],
+        ]
+      ],
+    },
     children: [
       // The living half by the main gate: the guardhouse beside the road in, the watch post in the corner over the
       // gate, and the two barrack blocks facing each other across the parade square.

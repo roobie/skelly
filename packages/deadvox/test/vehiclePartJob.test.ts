@@ -589,7 +589,8 @@ describe('the part under work', () => {
   });
 
   it('keeps a door under removal shut while another opens', () => {
-    const { runtime, id } = stage();
+    // A door comes off only once its mirror is gone.
+    const { runtime, id } = stage({ absent: ['door_mirror_near'] });
     started(runtime, id, 'front_door_near');
     runtime.sim.actions.stop();
 

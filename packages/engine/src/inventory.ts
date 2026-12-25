@@ -33,6 +33,7 @@ export {
   indexCraftReach,
   planCraft,
   requirementStatus,
+  stationPiece,
 } from './core/crafting.ts';
 export { craftActionHooks } from './core/craftWork.ts';
 export type { DeadBody, DeadBodyState } from './core/deadBody.ts';
@@ -155,7 +156,6 @@ export {
   playerPockets,
   pocketGroundItem,
   pourRefusal,
-  pourTuning,
   quickbarPutAway,
   quickbarTake,
   quickestPockets,

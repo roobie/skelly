@@ -529,7 +529,7 @@ describe('live craft commands', () => {
         timeGameMinutes: gameMinutes(10),
         skill: 'crafting',
         qualities: { screwing: 1 },
-        yields: [{ item: 'scrap_metal', count: 2, fractions: [0.5, 1], rounding: 'floor' }],
+        yields: [{ item: 'scrap_steel', count: 2, fractions: [0.5, 1], rounding: 'floor' }],
       },
     });
     const r = make(undefined, content);

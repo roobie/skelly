@@ -72,6 +72,8 @@ export type SaveContentKind =
   | 'block'
   | 'item'
   | 'furniture'
+  /** A furniture type that keeps food cold. */
+  | 'coldStore'
   | 'boarding'
   | 'climbable'
   | 'actor'
@@ -202,7 +204,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 105;
+export const SAVE_SCHEMA_VERSION = 109;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -610,6 +612,7 @@ const workSchemas = {
     ),
     ...workProgress,
     destination: opt(union(...Object.values(destinationSchemas))),
+    machine: opt(positiveInt),
     repairTarget: opt(
       union(
         obj({ kind: enumeration(['item', 'entity']), uid: positiveInt }),
@@ -765,6 +768,7 @@ const blockEntitySchema = obj({
   work: opt(lazy(() => itemSchema)),
   housing: opt(arr(obj({ slot: str({ id: true }), item: opt(lazy(() => itemSchema)) }))),
   charging: opt(obj({ batteryUid: positiveInt, atGameMilliseconds: nonNegativeInt })),
+  turret: opt(obj({ yaw: num(), pitch: num(), target: opt(nonNegativeInt), lock: nonNegative, wait: nonNegative })),
   cables: opt(
     arr(
       obj({
@@ -786,7 +790,7 @@ const vehiclePlacementFields = {
   drive: opt(obj({ from: str({ id: true }), output: opt(str({ id: true })) })),
   openings: opt(record(nullable(arr(str({ id: true }), 1)))),
   fillers: opt(record(nullable(str({ id: true })))),
-  wayIn: opt(arr(obj({ owner: str({ id: true }), opening: str({ id: true }) }), 1)),
+  wayIn: opt(arr(arr(obj({ owner: str({ id: true }), opening: str({ id: true }) }), 1), 1)),
   service: opt(
     obj({
       mount: str({ id: true }),
@@ -991,7 +995,6 @@ const playerAudio = obj({
     stridePhase: num({ min: 0, max: 0.999_999_999_999_999_9 }),
     stepIndex: nonNegativeInt,
   }),
-  airbornePeakY: nullable(finite),
   rustleClock: obj({ cells: arr(str()), nextSimTimestamp: finite }),
   soundPicker,
 });
@@ -2167,7 +2170,7 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
   assertAimState(snapshot.character.aim);
   assertAimWobbleNoiseState(snapshot.character.aim.wobbleNoise);
   assertBreathHoldState(snapshot.character.aim.breath);
-  validateActionReferences(snapshot);
+  validateActionReferences(snapshot, lookup);
   assertCastState(snapshot);
   collectItemIds(savedForest(snapshot), snapshot.character.inventory.nextItemUid);
   for (const { item, path } of savedForest(snapshot)) {
@@ -2259,11 +2262,30 @@ function ownsLongActionItem(
   return true;
 }
 
-function validateFoodWatermarks(snapshot: SaveSnapshot, tree: readonly { item: ItemState }[]): void {
+/** What furniture holds, capturing the piece's index among the saved ones. */
+const IN_FURNITURE_PATH = /\.entities\[(\d+)\]\.pockets\[/;
+
+/**
+ * A cold store's food is saved as power last settled it, so it may trail the save; everything else is settled by the
+ * capture. Which pieces are cold stores is content, so without `lookup` any piece's food may trail.
+ */
+function validateFoodWatermarks(
+  snapshot: SaveSnapshot,
+  tree: readonly { item: ItemState; path: string }[],
+  lookup?: SaveContentLookup,
+): void {
   const { clock: savedClock, time } = snapshot.character.simulation;
   const foodTimestamp = foodMillisecondsAt(calendarAt(savedClock, time));
-  for (const { item } of tree) {
-    if (item.foodExposure && item.foodExposure.settledAtGameMilliseconds !== foodTimestamp) {
+  const mayTrail = (path: string): boolean => {
+    const piece = IN_FURNITURE_PATH.exec(path);
+    if (!piece) {
+      return false;
+    }
+    return !lookup || lookup('coldStore', snapshot.character.inventory.entities.entities[Number(piece[1])]!.type);
+  };
+  for (const { item, path } of tree) {
+    const behind = item.foodExposure && foodTimestamp - item.foodExposure.settledAtGameMilliseconds;
+    if (behind !== undefined && (behind < 0 || (behind > 0 && !mayTrail(path)))) {
       throw new Error('Food exposure watermark differs from snapshot');
     }
   }
@@ -2300,7 +2322,7 @@ function missingJobItem(job: SaveSnapshot['character']['longAction']['job']): st
   return job?.jobType === 'treatment' ? 'Missing treatment item' : 'Missing craft work item';
 }
 
-function validateActionReferences(snapshot: SaveSnapshot): void {
+function validateActionReferences(snapshot: SaveSnapshot, lookup?: SaveContentLookup): void {
   validateSnipingAcquisition(snapshot);
   const { job } = snapshot.character.longAction;
   validateLongJob(job, snapshot.character.simulation.time);
@@ -2313,7 +2335,7 @@ function validateActionReferences(snapshot: SaveSnapshot): void {
     throw new Error('Running forcing action cannot use compression');
   }
   const tree = [...savedForest(snapshot)];
-  validateFoodWatermarks(snapshot, tree);
+  validateFoodWatermarks(snapshot, tree, lookup);
   const itemsByUid = new Map(tree.map(({ item }) => [item.uid, item]));
   const hidden = partsHidden(snapshot);
   validateWorkItems(tree, itemsByUid, hidden);

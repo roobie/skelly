@@ -40,7 +40,7 @@ local repair(id, target, minutes) = work(id, { item: 'wooden_plank' }, minutes, 
     work('board_up_window', { boarding: 'wood_window_boarding' }, 25, [planks(4), nails(16)], 'spot-first'),
     // Planks sawn into battens carry the sheet clear of the frame.
     work('panel_window', { boarding: 'sheet_window_panel' }, 30, [
-      [{ item: 'sheet_metal', count: 1 }], planks(2), nails(16),
+      [{ item: 'sheet_steel', count: 1 }], planks(2), nails(16),
     ], 'spot-first') + { tags: ['metal', 'wood'] },
     work('hang_window_curtain', { boarding: 'window_curtain' }, 10, [
       [{ item: 'rag', count: 6 }], [{ item: 'nylon_cord', count: 1 }], nails(2),

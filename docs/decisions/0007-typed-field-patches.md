@@ -177,7 +177,7 @@ identity to the evaluated content, as
 - **Near-miss: tags limit what a place can hold.** An economy-eligibility tag stops an item
   from reaching a place that excludes it however a table is patched, so a broken loot patch
   gives wrong odds and never absurd loot. This stops holding when an operation lets a mod
-  override tags per row: #1436. Tags describe items and tables tune odds, so no such
+  override tags per row: #1544. Tags describe items and tables tune odds, so no such
   operation is added.
 - **Order independence of patch admission.** When #1395 moves save identity to the evaluated
   content, an order-only difference stops showing in identity. Add a test of order

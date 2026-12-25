@@ -1,3 +1,4 @@
+import type { PlacedActorSpawn } from './authoredSite.ts';
 import type { CityPlan } from './cityPlan.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
@@ -7,7 +8,7 @@ import { PlacementColumns } from './placementColumns.ts';
 import type { PublicCartographicFeature } from './publicCartography.ts';
 import type { Scale } from './scale.ts';
 import { TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
-import { type ActorSpawn, type FurnitureSpawn, lootSourcesOf, type Rect, type Site } from './site.ts';
+import { type ActorSpawn, type FurnitureSpawn, type HordeSpawn, lootSourcesOf, type Rect, type Site } from './site.ts';
 import { siteGenerationOf, sitePalette } from './sitePalette.ts';
 import type { Placement } from './templates.ts';
 import { type SiteTerrainPlan, terrainPlacements } from './terrainPlan.ts';
@@ -121,6 +122,19 @@ export class CitySite implements Site {
 
   furnitureIn(cx: number, cz: number): FurnitureSpawn[] {
     return this.columns.furnitureIn(this, [cx, cz], this.lootPointsIn(cx, cz));
+  }
+
+  /**
+   * Every actor the site starts with, as `actorsIn` hands them to the game, with the placement whose marker stood it.
+   * A city with no population starts with none.
+   */
+  get actorSpawns(): readonly PlacedActorSpawn[] {
+    return [];
+  }
+
+  /** Every horde the site starts with, as `hordesIn` hands them to the game. */
+  get hordeSpawns(): readonly HordeSpawn[] {
+    return [];
   }
 
   actorsIn(_cx: number, _cz: number): ActorSpawn[] {

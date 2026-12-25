@@ -267,6 +267,21 @@ export class VehicleOccupancy {
     return this.overlapping(box, except).map(({ piece }) => piece);
   }
 
+  /**
+   * Whether the box strictly overlaps a piece of any build where it is now. Unlike a body, what shuts must also heed
+   * the moving and passable builds: it would be left through them.
+   */
+  anyBuildOverlaps(box: TurnedBox): boolean {
+    return (
+      this.overlapping(box).length > 0 ||
+      [...this.vehicles.records].some(
+        ([id]) =>
+          !this.vehicles.stands(id) &&
+          this.parts.hullsOf(id).some((piece) => boxRelation(box, piece) === 'penetrating'),
+      )
+    );
+  }
+
   private overlapping(box: TurnedBox, except?: number): PlacedHull[] {
     const { min, max } = turnedBoxBounds(box);
     return this.standingHulls(min, max, except).filter(({ piece }) => boxRelation(box, piece) === 'penetrating');

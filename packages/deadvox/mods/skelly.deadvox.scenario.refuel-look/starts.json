@@ -165,6 +165,32 @@
       },
       "terrain": [],
       "tracks": [],
+      "vehicles": [
+        {
+          "blueprint": "classic_4x4",
+          "facing": "s",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 4000000
+            }
+          },
+          "placementKey": "refuel_look.classic_4x4",
+          "position": [-4.5, 21.5, 2.5]
+        },
+        {
+          "blueprint": "hoist",
+          "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "diesel",
+              "volumeMicrolitres": 5000000
+            }
+          },
+          "placementKey": "refuel_look.hoist",
+          "position": [4.5, 21.5, 2.5]
+        }
+      ],
       "woodlands": []
     }
   ],
@@ -280,10 +306,10 @@
         "repair_plank_floor",
         "repair_improvised_wood_door",
         "repair_wood_shelf",
-        "cut_sheet_metal_torch",
-        "cut_sheet_metal_saw",
-        "cut_small_sheet_torch",
-        "cut_small_sheet_saw",
+        "cut_sheet_steel_torch",
+        "cut_sheet_steel_saw",
+        "cut_small_sheet_steel_torch",
+        "cut_small_sheet_steel_saw",
         "grind_kitchen_knife",
         "hone_kitchen_knife",
         "grind_kabar",
@@ -380,10 +406,10 @@
           "repair_plank_floor",
           "repair_improvised_wood_door",
           "repair_wood_shelf",
-          "cut_sheet_metal_torch",
-          "cut_sheet_metal_saw",
-          "cut_small_sheet_torch",
-          "cut_small_sheet_saw",
+          "cut_sheet_steel_torch",
+          "cut_sheet_steel_saw",
+          "cut_small_sheet_steel_torch",
+          "cut_small_sheet_steel_saw",
           "grind_kitchen_knife",
           "hone_kitchen_knife",
           "grind_kabar",

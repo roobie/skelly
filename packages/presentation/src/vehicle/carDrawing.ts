@@ -82,6 +82,22 @@ const wheelMatrix = (
     .multiply(new Matrix4().makeTranslation(-centre.x, -centre.y, -centre.z));
 };
 
+/** A wheel's matrix and those of the parts at its hub, which steer and lift with it whether or not they turn. */
+const wheelCarries = (
+  wheel: CarModel['wheels'][number],
+  pose: WheelPose | undefined,
+): (readonly [string, Matrix4 | undefined])[] => {
+  const { fittingId, hubParts = [] } = wheel;
+  if (fittingId === undefined) {
+    return [];
+  }
+  const turning = wheelMatrix(wheel, pose);
+  const still = hubParts.some(({ spins }) => !spins)
+    ? wheelMatrix(wheel, pose && { ...pose, spinRadians: 0 })
+    : undefined;
+  return [[fittingId, turning], ...hubParts.map((part) => [part.fittingId, part.spins ? turning : still] as const)];
+};
+
 /**
  * A suspension part lifted at its pivot and tipped along its axis so it runs through its wheels' hubs. A bogie's two
  * walking beams are drawn as the one part, at their mean.
@@ -157,7 +173,12 @@ export const carryOf = (
     ...pedals.map(moving((pedal, cab) => pedalClock(pedal, cab.pedals))),
     ...gauges.map(moving((gauge, { gauges: reading }) => gaugeClock(gauge, reading))),
   ];
-  const suspension = Array.from(beamsByPart(beams), ([id, group]) => ({ ids: [id, ...group[0]!.riders], group }));
+  // A hub part follows its wheel, which lifts it already, so it does not also ride a beam.
+  const atHubs = new Set(wheels.flatMap(({ hubParts = [] }) => hubParts.map(({ fittingId }) => fittingId)));
+  const suspension = Array.from(beamsByPart(beams), ([id, group]) => ({
+    ids: [id, ...group[0]!.riders.filter((rider) => !atHubs.has(rider))],
+    group,
+  }));
   return (drawn: Placement, poses: readonly WheelPose[], cab: CabState): VehicleCarry => {
     carry.body.compose(drawn.position, drawn.rotation, UNIT).multiply(toParked);
     for (const column of columns) {
@@ -167,9 +188,8 @@ export const carryOf = (
       pose(cab);
     }
     for (let index = 0; index < wheels.length; index++) {
-      const wheel = wheels[index]!;
-      if (wheel.fittingId !== undefined) {
-        carried(wheel.fittingId, wheelMatrix(wheel, poses[index]));
+      for (const [id, local] of wheelCarries(wheels[index]!, poses[index])) {
+        carried(id, local);
       }
     }
     for (const { ids, group } of suspension) {

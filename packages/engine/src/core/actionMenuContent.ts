@@ -11,8 +11,10 @@ export const ACTION_MENU_ACTIONS = {
   cell: ['cut', 'repair', 'take_apart'],
   /** What a hold offers on an actor that cannot resist; a tap searches it. */
   body: ['finish-off', 'dismember'],
-  /** A vehicle part's held actions, besides the tap's: a seat's is getting in, a fuel tank's are pouring. */
-  vehicle: ['get_in', 'pourIn', 'drawOut'],
+  /** A vehicle part's held actions, besides the tap's: a seat's is getting in. */
+  vehicle: ['get_in'],
+  /** A filler cap's held action: its own ring, so it takes no place on a part's ring. */
+  filler: ['drawOut'],
   /** What a hold offers on an item in the world with more than wielding to it, such as pulling a placed charge's pin; a tap pockets it. */
   item: ['wield', 'pull-pin'],
   /** A plug's one held action: the part's own ring, so it takes no place on the piece's ring. */
@@ -53,6 +55,7 @@ export const ActionMenuTuningSchema = strictObject({
     cell: directionsFor(ACTION_MENU_ACTIONS.cell),
     body: directionsFor(ACTION_MENU_ACTIONS.body),
     vehicle: directionsFor(ACTION_MENU_ACTIONS.vehicle),
+    filler: directionsFor(ACTION_MENU_ACTIONS.filler),
     item: directionsFor(ACTION_MENU_ACTIONS.item),
     plug: directionsFor(ACTION_MENU_ACTIONS.plug),
     held: directionsFor(ACTION_MENU_ACTIONS.held),

@@ -227,6 +227,7 @@ export const pocketGroundItem = (inv: Inventory, queue: HandlingQueue, item: Ite
   if (from !== 'pile' && from !== 'face') {
     return coreMessage(inv.registry, 'gone');
   }
+  inv.settlePower();
   const carrySlot = claimed(inv.registry.wearSlots, 'preferredCarry')?.id;
   const target: Target | undefined =
     carrySlot !== undefined &&
@@ -300,7 +301,7 @@ const pourEndRefusal = (view: ReachSnapshot, item: Item): string | undefined => 
   const inv = view.player.inventory;
   const at = inv.locate(item);
   if (at?.kind === 'vehicle') {
-    return inv.canReachVehicle(at.vehicleId, at.fittingId) ? undefined : inv.unreachedReason(at);
+    return inv.canReachFiller(at.vehicleId, at.fittingId) ? undefined : inv.unreachedReason(at);
   }
   return view.entries.some((entry) => entry.item === item) &&
     (at?.kind === 'hand' || at?.kind === 'pile' || at?.kind === 'furniture')
@@ -332,10 +333,12 @@ export const pourRefusal = (view: ReachSnapshot, sourceUid: number, receiverUid:
   const inv = view.player.inventory;
   const source = inv.itemByUid(sourceUid);
   const receiver = inv.itemByUid(receiverUid);
-  // A fitted tank stays where it is, so drawing from one is worked by the vessel that receives.
+  // A fitted tank stays where it is, so drawing from one is worked by the vessel that receives. It is filled only at
+  // its cap (`src/game/pourJobs.ts`), so between two vessels it never receives.
   const fromFitted = source && inv.locate(source)?.kind === 'vehicle';
   const held = fromFitted ? receiver : source;
-  if (!(source && receiver && held && defOf(inv.registry, held.type).vessel?.pour)) {
+  const intoFitted = receiver && inv.locate(receiver)?.kind === 'vehicle';
+  if (intoFitted || !(source && receiver && held && defOf(inv.registry, held.type).vessel?.pour)) {
     return coreMessage(inv.registry, 'liquidTransferRefused');
   }
   if (inv.locate(held)?.kind !== 'hand') {
@@ -666,6 +669,7 @@ const planningCopy = (inv: Inventory): Inventory => {
   copy.canReach = inv.canReach;
   copy.canReachEntity = inv.canReachEntity;
   copy.canReachVehicle = inv.canReachVehicle;
+  copy.canReachFiller = inv.canReachFiller;
   copy.handHold = inv.handHold;
   return copy;
 };
@@ -703,6 +707,7 @@ const queueQuickbarStows = (
 
 /** Quickbar tap: stow what fits without dropping anything, then take only with free hands. */
 export const quickbarTake = (inv: Inventory, queue: HandlingQueue, item: Item): string | undefined => {
+  inv.settlePower();
   const def = defOf(inv.registry, item.type);
   const side = quickbarHand(inv, item);
   const needs: HandSide[] = def.twoHanded ? [...SIDES] : [side];
@@ -726,6 +731,7 @@ export const quickbarTake = (inv: Inventory, queue: HandlingQueue, item: Item): 
 
 /** Put a held quickbar item back at its captured location, or in the best pocket if that no longer fits. */
 export const quickbarPutAway = (inv: Inventory, queue: HandlingQueue, item: Item): string | undefined => {
+  inv.settlePower();
   const origin = inv.quickbarOrigin(item);
   const remembered = origin && inv.resolveTarget(origin);
   const target =
@@ -870,6 +876,7 @@ const wieldTwoHanded = (inv: Inventory, queue: HandlingQueue, item: Item, feet: 
 
 /** Probe without queuing displacements: a failed wield must not move anything before the pocket fallback. */
 export const wieldOrPocket = (inv: Inventory, queue: HandlingQueue, item: Item, feet: Vec3): string | undefined => {
+  inv.settlePower();
   const planned = planningCopy(inv);
   const candidate = planned.itemByUid(item.uid)!;
   const wieldRefusal = toHands(planned, new HandlingQueue(planned), candidate, feet);
@@ -886,6 +893,7 @@ export const wieldOrPocket = (inv: Inventory, queue: HandlingQueue, item: Item, 
 
 /** Ordinary to-hands behavior, including moving an occupied hand away first. */
 export const toHands = (inv: Inventory, queue: HandlingQueue, item: Item, feet: Vec3): string | undefined => {
+  inv.settlePower();
   if (defOf(inv.registry, item.type).twoHanded) {
     return wieldTwoHanded(inv, queue, item, feet);
   }

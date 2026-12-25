@@ -59,6 +59,7 @@ export class DriveLook {
   /** Positive looks up. */
   pitch = 0;
   private centring = false;
+  private seat: string | undefined;
   private readonly radiansPerPixel: number;
 
   /** `radiansPerPixel` is the game's look sensitivity. */
@@ -98,6 +99,17 @@ export class DriveLook {
     if (this.offset < CENTRED_RADIANS) {
       this.reset();
     }
+  }
+
+  /**
+   * Follows the seat the head is in, undefined out of the car. A move to another seat looks straight ahead, as getting
+   * in does: the look that picked the seat points at nothing in particular from it.
+   */
+  sitIn(seat: string | undefined): void {
+    if (this.seat !== undefined && seat !== undefined && seat !== this.seat) {
+      this.reset();
+    }
+    this.seat = seat;
   }
 
   /** Looks straight ahead. */

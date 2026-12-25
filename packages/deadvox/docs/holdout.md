@@ -167,7 +167,9 @@ The military complex is the army's camp behind a chain-link fence. Its plan foll
 compounds are laid out: a living half by the main gate, with a guardhouse beside the road in,
 barracks round an open square and the command post at its head; a working half at the back, with the motor pool's shed, its vehicle
 park and fuel point, and the depot; the arms behind a fence of their own in the corner farthest from
-the barracks; and a vehicle gate of its own into the motor pool. The sight line from the main gate
+the barracks; and a vehicle gate of its own into the motor pool. Its way in, parade square and aprons
+are tarmac in the paved road's own surface, because a garrison is built for vehicles and the camp
+reads as that road carried inside the fence. The sight line from the main gate
 crosses open ground to the armoury's inner fence, so the prize is seen before it is reached. The parked
 vehicles give cover on the way in from the motor-pool gate. The command post is a blockhouse over a
 bunker of two levels: the operations room, with lamps on a generator of its own that is found off,
@@ -434,9 +436,9 @@ worthwhile.
 a siren decoy, an electric fence, powered workshop machines, a fridge and turrets. Each is
 one the player can obtain in play and run from the plant, so restoring the plant changes
 how the player defends and lives. The compound has a floodlight, the player can build a
-siren and an electric fence, and a found fridge moved into the compound runs on its grid; see
-`holdout.md`, "Home compound", and `electricity.md`, "Electric fence". The workshop machines and
-turrets remain to build.
+siren, an electric fence and a fridge, and a fridge in the compound runs on its grid and keeps food longer there; see
+`holdout.md`, "Home compound", `electricity.md`, "Electric fence", and `electricity.md`, "Cold stores".
+Turrets remain to build.
 
 Ready-made fence pieces stand only at large sites a run may lack, farms among them, and never
 where every run has a site, so a fence found whole is luck and building one is the sure way. They
@@ -445,6 +447,11 @@ carried home, and a gate is used where it stands or taken apart. They are clear 
 vehicle routes. See `mods/skelly.deadvox.scenario.holdout/farmstead.content.ts`,
 `farm_fence_pen`, and `mods/skelly.deadvox.scenario.holdout/industrial-estate.content.ts`,
 `estate_fence_stock`.
+
+Workshop machines give restored power something to build with. The plant ends power shortage on purpose: a player who
+has restored it can turn to crafting and defences instead of rationing watts. Where supply is limited, as with fuel
+generators, solar panels and batteries, the player chooses what runs, and a machine gives way to every defence; see
+`docs/electricity.md`, "Workshop machines".
 
 Restoration means finding or crafting a spare part and fitting it, rather than repairing
 an independent plant health value. The plant reports only its housings and slotted parts.

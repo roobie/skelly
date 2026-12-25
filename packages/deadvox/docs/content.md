@@ -625,7 +625,7 @@ The initial torch, candle, and repair-kit recipes consume whole solid items and 
 
 ## Static reachability
 
-Content acceptance checks that authored world sources can provide declared item types through loot, map-kit alternatives, crafting, disassembly, packages, teaching books, fixed loot, and firing output. It also checks required qualities and training sources. This catches content that validates structurally but cannot be reached in play; `npm run validate` reports the result without maintaining a second content list here. Type-source reachability does not prove that a particular authored container can be reached and looted. Fixed-loot tests use the same standing traversal as template validation; see `templateReachableStandingPositions` in `packages/engine/src/core/templateSpatial.ts` and `test/authoredFixedLoot.test.ts`.
+Content acceptance checks that authored world sources can provide declared item types through loot, map-kit alternatives, crafting, disassembly, packages, teaching books, fixed loot, parts fitted to parked vehicles (not furniture that only looks like one), and firing output. It also checks required qualities and training sources. This catches content that validates structurally but cannot be reached in play; `npm run validate` reports the result without maintaining a second content list here. Type-source reachability does not prove that a particular authored container can be reached and looted. Fixed-loot tests use the same standing traversal as template validation; see `templateReachableStandingPositions` in `packages/engine/src/core/templateSpatial.ts` and `test/authoredFixedLoot.test.ts`.
 
 Reachability is a type-source contract, not a quantity, seed, or whole-game solver. A site can lack item types the whole game has, so `tools/site-never-spawn-report.mjs`, `report`, compares site and whole-stack sources with the same selected start's roots rather than gating each site. A recipe cycle without a found source cannot make itself reachable. Knowledge from a skill must be grounded just like knowledge from a book, because a dead unlock must stay red. An authored skill level grants only that level; a reachable practice source makes higher levels attainable for this static check. Training ceilings and non-crafting practice are outside this contract. Level-zero unlocks are starting knowledge and need no practice source. Disassembly assumes the required skill is attainable, unlike recipe requirements and positive-level unlocks, which need reachable practice. Showcase and demo layouts are fixtures, not sources for playable-world reachability. See `packages/engine/src/core/reachability.ts`, `checkReachability` and `reachableKnowledgeAndSkills`, and `packages/engine/src/core/schema/layouts.ts`, `SiteLayoutSchema.demo`.
 
@@ -699,7 +699,7 @@ Pieces without a drawn shape keep the whole box: doors and hatches (an open door
 
 Open:
 
-- **What may stand in a piece's open blocks.** Placing takes the whole box, so nothing can be set under a table or on a frame's open floor; decided with movable furniture (#758).
+- **What may stand in a piece's open blocks.** Placing takes the whole box, so nothing can be set under a table or on a frame's open floor; decided with sub-block collision (#960), which gives those blocks their shape.
 
 Authored corpse definitions create saved body owners, not furniture instances, because
 a dead person must share placement, search and lifetime with killed people. Bodies do

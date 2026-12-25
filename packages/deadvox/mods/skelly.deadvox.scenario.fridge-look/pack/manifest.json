@@ -1,0 +1,32 @@
+{
+  "dependencies": [
+    "skelly.basic-foods",
+    "skelly.basic-recipes",
+    "skelly.building-blocks",
+    "skelly.deadvox.work-sites",
+    "skelly.electric-power",
+    "skelly.electronics",
+    "skelly.ground-vehicles",
+    "skelly.hand-tools",
+    "skelly.household-electrical",
+    "skelly.light-sources",
+    "skelly.materials",
+    "skelly.medicine",
+    "skelly.melee",
+    "skelly.packaged-foods",
+    "skelly.structures",
+    "skelly.wearables"
+  ],
+  "files": [
+    {
+      "kind": "content",
+      "path": "starts.json"
+    }
+  ],
+  "id": "skelly.deadvox.scenario.fridge-look",
+  "optIn": true,
+  "overrides": [],
+  "product": false,
+  "tier": "scenario",
+  "version": "1"
+}

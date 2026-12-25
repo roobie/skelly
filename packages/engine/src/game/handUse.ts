@@ -14,10 +14,10 @@ import type { Item } from '../core/items.ts';
 import type { MeleeProfile } from '../core/meleePose.ts';
 import { isSwungMeleeClass } from '../core/meleeStrike.ts';
 import { doorPlan } from '../core/options.ts';
-import { FILLER_PART } from '../core/powerInstruments.ts';
 import type { RayAt, SolidAt } from '../core/raycast.ts';
 import { reachTuning } from '../core/reach.ts';
 import type { Simulation } from '../core/sim.ts';
+import { pickVehicleFiller } from '../core/vehicleFillers.ts';
 import { openingTargetForHand } from './canOpening.ts';
 import { castingAbility, castRefusalText } from './castCommit.ts';
 import { DOOR_ACTION } from './doorAction.ts';
@@ -31,6 +31,7 @@ import {
   unarmedMeleeWeapon,
 } from './melee.ts';
 import type { PlayerControls } from './playerControls.ts';
+import { fillerEndOf } from './pourJobs.ts';
 import {
   ignitionTargetForHand,
   type PrimaryActionSelection,
@@ -104,6 +105,7 @@ export function createHandUse(deps: HandUseDeps): HandUse {
     const corner = (pick: (a: number, b: number) => number) =>
       origin.map((value, axis) => pick(value, end[axis]!) * s) as Vec3;
     const { vehicleParts } = session;
+    const nearVehicles = vehicleParts.near(corner(Math.min), corner(Math.max));
     return pickInteractionTarget({
       inventory: deps.inventory(),
       entities: session.entities,
@@ -116,7 +118,18 @@ export function createHandUse(deps: HandUseDeps): HandUse {
       // Vehicles take part through their part boxes, so the cell queries leave them out.
       isSolid: deps.pick.isSolid,
       isOpaque: deps.pick.isOpaque,
-      vehicleParts: vehicleParts.near(corner(Math.min), corner(Math.max)).flatMap((id) => vehicleParts.partsOf(id)),
+      vehicleParts: nearVehicles.flatMap((id) => vehicleParts.partsOf(id)),
+      vehicleFiller: (unit) =>
+        pickVehicleFiller({
+          registry,
+          vehicles: deps.inventory().vehicles,
+          parts: vehicleParts,
+          vehicleIds: nearVehicles,
+          blockSize: s,
+          origin: origin.map((value) => value * s) as Vec3,
+          direction: unit,
+          maxDistanceMetres: maxDistance * s,
+        }),
       throughLadders: session.ladderHold.on,
       // Piles lay out as drawn once their content's models load, never by load timing (`packages/deadvox/CONTROLS.md`, "Replay boundary").
       hasModel: (id) => registry.models.has(id),
@@ -132,9 +145,12 @@ export function createHandUse(deps: HandUseDeps): HandUse {
     });
   };
   /** The furniture in the crosshair from the session's eye, if the pick found furniture. */
-  const lookedAtPart = () => {
+  const lookedAtTarget = (): InteractionTarget | undefined => {
     const session = deps.session();
-    const target = interactionTargetAt(session.playerEye(), session.playerLookDirection());
+    return interactionTargetAt(session.playerEye(), session.playerLookDirection());
+  };
+  const lookedAtPart = () => {
+    const target = lookedAtTarget();
     return target?.kind === 'furniture' ? target : undefined;
   };
   const lookedAt = (): BlockEntity | undefined => lookedAtPart()?.entity;
@@ -173,17 +189,17 @@ export function createHandUse(deps: HandUseDeps): HandUse {
 
   // ---- pouring ----
 
-  /** True when the press was spent on a generator's filler; `pours` says whose press it is. */
+  /** True when the press was spent on a filler, a generator's or a vehicle's; `pours` says whose press it is. */
   const pressFiller = (hand: HandSide, item: Item): boolean => {
-    const target = registry.items.get(item.type)?.vessel?.pour && lookedAtPart();
-    if (!(target && target.part === FILLER_PART)) {
+    const end = registry.items.get(item.type)?.vessel?.pour && fillerEndOf(lookedAtTarget());
+    if (!end) {
       return false;
     }
     const { pours } = deps.session();
-    if (!pours.fillerAdmission(hand, target.entity)) {
+    if (!pours.fillerAdmission(hand, end)) {
       return false;
     }
-    const reason = pours.pressFiller(hand, target.entity);
+    const reason = pours.pressFiller(hand, end);
     if (reason) {
       showRefusal(reason, deps.sim().time);
     }

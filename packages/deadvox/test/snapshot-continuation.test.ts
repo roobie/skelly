@@ -244,11 +244,8 @@ describe('fixture save/load continuation', () => {
     advance(uninterrupted, 1);
     advance(loadedWalking, 1);
     const jumpSnapshot = capture(uninterrupted);
-    expect(jumpSnapshot.character.playerAudio.airbornePeakY).not.toBeNull();
+    expect(uninterrupted.player.body.onGround).toBe(false);
     const loadedJumping = await load(jumpSnapshot);
-    expect(capture(loadedJumping).character.playerAudio.airbornePeakY).toBe(
-      jumpSnapshot.character.playerAudio.airbornePeakY,
-    );
     intent = { ...IDLE, forward: 1, walk: true };
     const soundCountAtJump = uninterrupted.heardSounds.length;
     advance(uninterrupted, 45);
@@ -422,7 +419,6 @@ describe('fixture save/load continuation', () => {
     split = prepareAudioContinuation(split);
     const snapshot = capture(split);
     expect(Object.keys(snapshot.character.playerAudio).sort()).toEqual([
-      'airbornePeakY',
       'footstepClock',
       'glassPulses',
       'noiseId',

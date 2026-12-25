@@ -85,7 +85,7 @@ describe('production vehicle projection', () => {
     const { inventory } = createRuntime();
     const id = inventory.registerVehicle(spec('projection.finishes'));
     const finishes = { enabled: false, dress: vi.fn() };
-    const rendered = new VehicleMeshes(registry, models as never, scale.blockSize, finishes);
+    const rendered = new VehicleMeshes(registry, models as never, scale.blockSize, { finishes });
     rendered.sync(inventory, 0);
     const plain = rendered.groupFor(id);
     expect(finishes.dress).not.toHaveBeenCalled();
@@ -207,7 +207,7 @@ describe('production vehicle projection', () => {
     const colourOf = ({ colour }: typeof first) => new Color().setRGB(...colour, SRGBColorSpace);
     const library = () => {
       const paint = new MeshStandardMaterial({ color: '#123456' });
-      paint.userData = { paintable: true, itemMaterialIndex: 0 };
+      paint.userData = { paintable: 'paint', itemMaterialIndex: 0 };
       const glass = new MeshStandardMaterial({ color: '#abcdef' });
       glass.userData = { itemMaterialIndex: 0 };
       const scene = new Group().add(new Mesh(new BoxGeometry(), paint), new Mesh(new BoxGeometry(), glass));
@@ -280,7 +280,7 @@ describe('production vehicle projection', () => {
       });
       const authored = (id: string, materials: Readonly<Record<string, MaterialDef>>) => {
         const loaded = new MeshStandardMaterial();
-        loaded.userData = { materialId: id, colourMultiplier: [1, 1, 1], paintable: true };
+        loaded.userData = { materialId: id, colourMultiplier: [1, 1, 1], paintable: 'paint' };
         const mesh = new Mesh(new BoxGeometry(), loaded);
         applyModelMaterials(mesh, materials);
         return mesh.material as MeshStandardMaterial;
@@ -306,7 +306,7 @@ describe('production vehicle projection', () => {
       it('for every shipped finish, as its model material', () => {
         for (const finish of finishes) {
           const start = new MeshStandardMaterial();
-          start.userData = { paintable: true };
+          start.userData = { paintable: 'paint' };
           expect(surface(painted(start, finish)), finish.id).toEqual(surface(authored(finish.id, MATERIALS)));
         }
       });

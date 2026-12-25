@@ -95,7 +95,7 @@ export default {
         // A repair's tool and parts, by the worn panel.
         kit: [
           ...fixtureBase.kit,
-          ...(['screwdriver', 'scrap_metal', 'copper_wire'] as const).map((item) => ({
+          ...(['screwdriver', 'scrap_steel', 'copper_wire'] as const).map((item) => ({
             id: `repair_${item}`,
             item,
             destination: { kind: 'pile' as const, pos: block(8, 1, 3) },

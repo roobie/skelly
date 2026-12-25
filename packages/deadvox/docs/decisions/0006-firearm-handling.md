@@ -38,6 +38,6 @@ The model contract is defined by the gun authoring tool's `packages/skelly-asset
 
 ## Open questions
 
-- Future independently coloured instances need instance-owned appearance data that survives saves under #502. Which items get variants and whether loot rolls colours or placement authors them remain open; the current per-item-type model lookup does not implement this direction.
+- Independently coloured instances wait for #2106. Two copies of one item, an attachment and its host gun included, differ on their own, so the appearance belongs to the instance and survives saves; a model looked up by item type cannot do that. Loot rolls a weighted value and authored placement may pin one, else the type's default holds. Which items get variants remains open.
 - Whether physical recoil affects more than presentation remains open.
 - Whether piles keep steel-cased and brass cases separate remains open.

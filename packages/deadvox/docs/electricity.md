@@ -3,6 +3,8 @@ read_if:
   - you're implementing or reviewing electricity balance, blackout history or power saves
   - you're integrating appliances with power catch-up or changing electrical content
   - you're checking the reasons for electricity priorities, storage losses or restart behaviour
+  - you're changing a powered workshop machine, when it draws or how its job pauses
+  - you're changing a powered cold store, when it cools or what it yields power to
   - you're designing better solar panels and panel damage
   - you're wiring authored building devices into session power or changing player power controls
   - you're changing how a moved or built powered piece joins a grid, power cable or remote switching
@@ -45,6 +47,44 @@ Direct generation can serve a whole consumer without drawing from storage.
 A different reserve rule remains an explicit gameplay change, isolated at
 `packages/engine/src/core/power.ts`, `PowerNetwork.storageAllowed`.
 
+## Workshop machines
+
+A workshop machine is a crafting station that is also a consumer, so it turns power into things the player cannot make,
+or cannot make fast, by hand. It serves only the recipes that name it and lends no tool quality, so no other work can
+use it without drawing power. Recipes made by hand or at an unpowered station keep that route: power adds ways to make
+things and takes none away. See `packages/deadvox/mods/skelly.deadvox.work-sites/machines.jsonnet`.
+
+A machine asks for power only while a job runs on it. An idle one draws nothing and makes no sound, so owning machines
+costs no fuel, adds no switches to tend and calls no horde. A job takes a set time at the machine's wattage: watts are
+what the player runs short of, and a separate energy budget would be a second thing to manage for the same choice.
+
+A machine is the first consumer shed, and a start the grid cannot carry is refused before it takes any material.
+Starting work must never turn off a light, a siren or a fence that is protecting the home. See
+`packages/engine/src/core/power.ts`, `PowerNetwork.wouldServe`.
+
+A job advances only by the time its machine was served, so losing power pauses it with its materials and progress
+kept, at any speed of time and across a save. It does not resume by itself: working runs the clock fast, which must be
+the player's choice. See `packages/engine/src/core/longAction.ts`, `LongActions`, and
+`packages/engine/src/core/sitePower.ts`, `SitePower`.
+
+The grinding wheel stays unpowered: it sharpens without power, and making it a machine would take that away.
+
+## Cold stores
+
+A fridge keeps food only while its device is served: food there ages at a fraction of the usual rate, and at the usual
+rate from the instant service stops, with no warm-up. The grid gives all or nothing, and a delay would be state to save
+for a difference nobody sees. It draws whether full or empty and yields to every defence, but not to a workshop
+machine: a stopped job keeps its progress, while food never gets its freshness back.
+
+The network tells `packages/engine/src/core/coldStorage.ts`, `ColdStorage`, when service changes and how long each
+stretch of it lasts, and the contents are settled at both, so no history of rates is kept or saved. A piece whose column
+has not arrived cools nothing. What furniture may be a cold store is content: its `coldFoodRate` needs storage and a
+consumer. The opened piece's status carries the rate in a detail, read from that content; see
+`packages/presentation/src/ui/powerControlPanel.ts`, `powerControlPanel`. See `food.md`, "Environments".
+
+The fridge is built at home from parts, as the furnace is, and its take-apart gives back no more than went into it; see
+`packages/deadvox/mods/skelly.deadvox.work-sites/machines.jsonnet`, `build_fridge`.
+
 ## Refuelling
 
 A generator can be refilled only when its content gives it a tank, which holds one liquid up to a capacity, so a
@@ -52,9 +92,9 @@ scenario that means a supply to end leaves the tank out. A fill takes no more th
 room for and leaves the rest in the vessel: a generator burns in finer units than a vessel holds, and rounding up
 would overfill it. See `packages/engine/src/core/power.ts`, `PowerNetwork.refuel`.
 
-The player pours by holding the use of the hand that holds the can, aimed at the generator's filler, so fuel costs
-time spent beside the machine and the player decides how much of it to spend. A tap of the use key on the generator
-stays its switch. A piece authors its filler's box exactly when its generator has a tank; see
+The player pours by holding the use of the hand that holds the can, aimed at a filler, a generator's or a vehicle's, so
+fuel costs time spent beside the machine and the player decides how much of it to spend. A tap of the use key on the
+generator stays its switch. A piece authors its filler's box exactly when its generator has a tank; see
 `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema`, and `packages/engine/src/core/content.ts`,
 `checkFurniturePower`.
 
@@ -184,8 +224,9 @@ player's choice; an empty one refuses to be switched on. See `packages/engine/sr
 their switch belongs on the opened inventory surface so power control cannot make their contents inaccessible.
 
 The switch shows intent, not supply. A consumer needs one status from the grid's own admission decision so a shed
-load cannot look like a blackout. A charger uses that status even without a job: moving it stops the job, but the
-player still needs to know when the new spot lacks wiring. Switching it off instead pauses the job, so remaining
+load cannot look like a blackout. An idle appliance reads idle only where asking would get it served, so a dead or
+full grid shows before the player commits work to it. A charger uses that status even without a job: moving it stops
+the job, but the player still needs to know when the new spot lacks wiring. Switching it off instead pauses the job, so remaining
 work and Stop belong to the job rather than to the supply. See `packages/engine/src/core/sitePower.ts`,
 `SitePower.control`, `packages/presentation/src/ui/powerControlPanel.ts`, `powerControlPanel`, and
 `packages/presentation/src/ui/chargerPanel.ts`, `chargerPanel`.

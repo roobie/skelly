@@ -12,7 +12,7 @@ import { DEFAULT_HANDED_CHARACTER, dominantSide, type HandedCharacter, offSide }
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import type { ItemDef, RecipeDef, Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
-import { type CoreMessageKey, coreLabel, coreMessage, coreRefusal, RefusalError } from './coreText.ts';
+import { type CoreMessageKey, coreLabel, coreMessage, coreRefusal, type Refusal, RefusalError } from './coreText.ts';
 import type { WorkPlan } from './crafting.ts';
 import {
   authoredBodyPos,
@@ -108,6 +108,7 @@ import {
   vesselEnds,
 } from './liquids.ts';
 import type { Rolled } from './loot.ts';
+import { isMachine, isMachineStation } from './machineWork.ts';
 import { knownItemSlot, slotsReason } from './magazine.ts';
 import { type Modifier, modified } from './modifiers.ts';
 import { countText, volumeText } from './numberText.ts';
@@ -641,6 +642,8 @@ export class Inventory {
    * player's position and the vehicle's parts.
    */
   canReachVehicle: (vehicleId: number, fittingId?: string) => boolean = () => true;
+  /** Whether a cap that fills the fitted tank `tankId` is within reach; a fitted tank is reached only there. */
+  canReachFiller: (vehicleId: number, tankId: string) => boolean = () => true;
   /** Whether a piece of furniture is within reach. */
   canReachEntity: (entity: BlockEntity) => boolean = () => true;
   /** Whether a terrain cell is within reach; the game sets it from the player's position. */
@@ -652,6 +655,12 @@ export class Inventory {
   cellRepair: CellRepair | undefined;
   buried: () => boolean = () => false;
   worldPlacement: WorldPlacement | undefined;
+  /** Why a powered workstation can't serve a job now, asked live; the game binds it to its power. */
+  machineRefusal: (entity: BlockEntity) => Refusal | undefined = () => undefined;
+  /** Brings the machines' power, and the work it moves, to now; the game binds it with `machineRefusal`. */
+  settleMachines: () => void = () => undefined;
+  /** The simulation time machines' work stands at, which can be later than the job's last tick. */
+  machinesSettledAt: () => number = () => 0;
   /** The world's say over clearing a rubble cell; the game binds it to its world, so cell work refuses without it. */
   rubble: RubbleClearing | undefined;
   burial: import('./rubble.ts').Rubble | undefined;
@@ -677,9 +686,14 @@ export class Inventory {
   /** The command's absolute food-calendar milliseconds; the game sets it. Undefined leaves aging to lazy projection. */
   foodClock: () => number | undefined = () => undefined;
   /**
+   * Brings power to now, so that a place's rate is the one in force and no later change to it is dated before food
+   * settled here; does nothing once power stands there. The game binds it to its power.
+   */
+  settlePower: () => void = () => undefined;
+  /**
    * Exposure rate, in parts of `FOOD_EXPOSURE_DENOMINATOR`, for food in the tree rooted at a location; the whole
    * denominator is ambient. Every descendant shares its root's rate, so a bag inside a cold pocket is not a second
-   * environment.
+   * environment. A save settles food at the usual rate everywhere but in a cold store, so no other root may age at another one.
    */
   foodRate: (root: Location, food: Item) => number = () => FOOD_EXPOSURE_DENOMINATOR;
 
@@ -710,13 +724,16 @@ export class Inventory {
     });
   }
 
-  /** Planning gets independent owners and allocators, including vehicle-owned item trees. */
+  /**
+   * Planning gets independent owners and allocators, including vehicle-owned item trees. Taking one is a question: a
+   * command that commits what it planned on the copy brings power to now before taking it.
+   */
   project(): Inventory {
+    const foodAt = this.foodClock();
     const projected = Inventory.restoreState(this.registry, this.snapshotState(), undefined, {
       character: this.character,
       vehicles: this.vehicles.snapshotState(),
     });
-    const foodAt = this.foodClock();
     projected.foodClock = () => foodAt;
     projected.foodRate = this.foodRate;
     projected.faceEnvironment = this.faceEnvironment;
@@ -729,6 +746,7 @@ export class Inventory {
    * a slice of valid owners may hold one end of a cross-owner reference.
    */
   projectAt(blocks: readonly Readonly<Vec3>[]): Inventory {
+    const foodAt = this.foodClock();
     const projected = new Inventory(
       this.registry,
       new ItemFactory(this.factory.next),
@@ -756,7 +774,6 @@ export class Inventory {
         });
       }
     }
-    const foodAt = this.foodClock();
     projected.foodClock = () => foodAt;
     projected.foodRate = this.foodRate;
     projected.faceEnvironment = this.faceEnvironment;
@@ -903,6 +920,7 @@ export class Inventory {
    */
   vehicleTransfer(request: VehicleTransfer): string | undefined {
     const { kind, vehicleId, fittingId, itemUid, placement } = request;
+    this.settlePower();
     const refusal = this.vehiclePlacementRefusal(vehicleId, { id: fittingId, ...placement }, itemUid);
     if (refusal) {
       return refusal;
@@ -946,6 +964,7 @@ export class Inventory {
    * owner changes, so a refusal changes neither and allocates nothing.
    */
   housingTransfer(request: HousingTransfer): string | undefined {
+    this.settlePower();
     const entity = this.entities.byUid(request.entityUid);
     const view =
       entity && this.entities.stands(entity)
@@ -1849,7 +1868,7 @@ export class Inventory {
     if (!pile) {
       return [];
     }
-    const buried = pile.items.map((placed) => snapshotPlaced(placed, this.foodClock()));
+    const buried = pile.items.map((placed) => snapshotPlaced(placed, this.foodTime()));
     for (const placed of [...pile.items]) {
       this.remove({ kind: 'pile', pile, placed });
     }
@@ -1933,9 +1952,32 @@ export class Inventory {
     return root ? this.foodRate(root, food) : FOOD_EXPOSURE_DENOMINATOR;
   }
 
-  /** Food's exposure at the command time where it now is, without settling it; a pure query. */
-  currentFood(item: Item): FoodExposure | undefined {
+  /**
+   * The command's food time, with power brought to it, for what settles or reads food to act on it. A question reads
+   * `foodClock` alone, so that looking advances nothing.
+   */
+  private foodTime(): number | undefined {
     const at = this.foodClock();
+    if (at !== undefined) {
+      this.settlePower();
+    }
+    return at;
+  }
+
+  /**
+   * Food's exposure for a description: no power is brought forward, so looking changes nothing. A change of rate since
+   * power's last tick is not in it yet; a command reads `currentFood`.
+   */
+  shownFood(item: Item): FoodExposure | undefined {
+    return this.foodAsAt(item, this.foodClock());
+  }
+
+  /** Food's exposure at the command time where it now is, without settling it. */
+  currentFood(item: Item): FoodExposure | undefined {
+    return this.foodAsAt(item, this.foodTime());
+  }
+
+  private foodAsAt(item: Item, at: number | undefined): FoodExposure | undefined {
     if (!item.foodExposure || at === undefined) {
       return item.foodExposure && { ...item.foodExposure };
     }
@@ -1943,17 +1985,16 @@ export class Inventory {
     return projectFoodExposure(item.foodExposure, at, this.foodRateAt(from && this.rootOf(from), item));
   }
 
+  /** A question, asked by plans and previews alike: a command has brought power to now before it plans. */
   private readonly sameFood = (a: Item, b: Item): boolean =>
-    this.foodClock() === undefined
-      ? equalFoodExposure(a, b)
-      : sameFoodExposure(this.currentFood(a), this.currentFood(b));
+    this.foodClock() === undefined ? equalFoodExposure(a, b) : sameFoodExposure(this.shownFood(a), this.shownFood(b));
 
   /**
    * Delivers the old environment's aging to a subtree before its ownership changes, so the new environment affects
    * only later aging. `from` is where the subtree is, or undefined while it is in no place.
    */
   private settleFood(item: Item, from: Location | undefined): void {
-    const at = this.foodClock();
+    const at = this.foodTime();
     if (at === undefined) {
       return;
     }
@@ -1964,6 +2005,24 @@ export class Inventory {
     const root = from && this.rootOf(from);
     for (const node of food) {
       node.foodExposure = projectFoodExposure(node.foodExposure!, at, this.foodRateAt(root, node));
+    }
+  }
+
+  /**
+   * Settles what a piece's pockets hold up to `at` at `rate`, for a place whose rate changed at that time. The time is
+   * given, and power is not brought to now, because power's own work calls this. Food already settled later stays as it
+   * is: only a debug calendar jump puts the food clock ahead of power's.
+   */
+  ageFurnitureFood(entity: BlockEntity, at: number, rate: number): void {
+    for (const grid of entity.pockets ?? []) {
+      for (const placed of grid) {
+        for (const node of subtreeItems(placed.item)) {
+          if (node.foodExposure) {
+            const to = Math.max(at, node.foodExposure.settledAtGameMilliseconds);
+            node.foodExposure = projectFoodExposure(node.foodExposure, to, rate);
+          }
+        }
+      }
     }
   }
 
@@ -2016,6 +2075,7 @@ export class Inventory {
     if (this.hands[side] !== item) {
       return { ok: false, reason: coreMessage(this.registry, 'leftHand') };
     }
+    this.settlePower();
     const placement = this.planAdd(item, target);
     if (!placement.ok) {
       return placement;
@@ -2054,14 +2114,14 @@ export class Inventory {
 
   /**
    * A transfer also admits a fitted part's vessel: the liquid moves while the part stays fitted, so what holds the part
-   * in place does not apply, and reach is to that part alone. Craft draws and recovery receipts do not admit one.
+   * in place does not apply, and reach is to its filler cap. Craft draws and recovery receipts do not admit one.
    */
   private transferEndpointRefusal(item: Item): LiquidTransferRefusal | undefined {
     const at = this.locate(item);
     if (at?.kind !== 'vehicle') {
       return this.liquidEndpointRefusal(item);
     }
-    if (!this.canReachVehicle(at.vehicleId, at.fittingId)) {
+    if (!this.canReachFiller(at.vehicleId, at.fittingId)) {
       return 'unreachable';
     }
     return this.accessRefusal(this.placeOf(at), undefined) ? 'inaccessible' : undefined;
@@ -2361,6 +2421,7 @@ export class Inventory {
 
   /** Makes a move now if it's possible. Returns the plan it followed, or why not. */
   move(item: Item, target: Target, wanted = item.count): Plan {
+    this.settlePower();
     const plan = this.moveHeld(item, target, wanted);
     this.settleLead();
     return plan;
@@ -2429,6 +2490,7 @@ export class Inventory {
 
   /** Places a new item that isn't anywhere yet (spawning, loot). Returns false when it doesn't fit. */
   add(item: Item, target: Target): boolean {
+    this.settlePower();
     const placement = this.planAdd(item, target);
     if (!placement.ok) {
       return false;
@@ -2688,9 +2750,11 @@ export class Inventory {
         components,
       };
     }
+    const station = plan.workstation;
     return {
       kind: 'craft',
       recipe: plan.recipe,
+      ...(station && isMachine(this.registry.furniture.get(station.type)!) ? { machine: station.uid } : {}),
       ...(plan.destination ? { destination: copyWorldDestination(plan.destination) } : {}),
       liquids: plan.liquids.map((draw) => ({
         group: draw.group,
@@ -4831,6 +4895,7 @@ const validateCraftWorkItem = (
   }
   if (
     !recipe ||
+    (work.machine !== undefined) !== isMachineStation(registry, recipe.workstation) ||
     (recipe.kind === 'repair') !== (work.repairTarget !== undefined && work.repairAmount !== undefined) ||
     (work.repairTarget === undefined) !== (work.repairAmount === undefined) ||
     !validWorkTarget(work.repairTarget, recipe) ||

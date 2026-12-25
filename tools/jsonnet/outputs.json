@@ -685,6 +685,14 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.forest/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.fridge-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.fridge-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.fridge-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.fridge-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.city/building-briefs.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.city/building-briefs.json"
     },
@@ -1235,6 +1243,14 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.look-world-saves/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.look-world-saves/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.machine-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.machine-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.machine-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.machine-look/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.map-search-look/layouts.content.ts",
@@ -2609,18 +2625,6 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-drive-look/starts.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-fuel-look/layouts.content.ts",
-      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-fuel-look/layouts.json"
-    },
-    {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-fuel-look/pack/manifest.content.ts",
-      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-fuel-look/pack/manifest.json"
-    },
-    {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-fuel-look/starts.content.ts",
-      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-fuel-look/starts.json"
-    },
-    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-yard-look/layouts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-yard-look/layouts.json"
     },
@@ -2823,6 +2827,10 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.woods/templates.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.woods/templates.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.work-sites/machines.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.work-sites/machines.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.work-sites/pack/manifest.content.ts",

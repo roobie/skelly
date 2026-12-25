@@ -85,7 +85,7 @@ local tenths = [0.5, 0.6, 0.7, 0.8, 0.9, 1];
         timeGameMinutes: 8,
         skill: 'mechanics',
         yields: [
-          { item: 'scrap_metal', count: 1, fractions: halves, rounding: 'floor' },
+          { item: 'scrap_steel', count: 1, fractions: halves, rounding: 'floor' },
           { item: 'rubber_strip', count: 1, fractions: halves, rounding: 'floor' },
         ],
       },
@@ -99,7 +99,7 @@ local tenths = [0.5, 0.6, 0.7, 0.8, 0.9, 1];
       model: 'hacksaw',
       tool: { qualities: { metal_sawing: 1 } },
       salvageTimeGameMinutes: 5,
-      salvage: [{ item: 'scrap_metal', count: 1 }],
+      salvage: [{ item: 'scrap_steel', count: 1 }],
     },
     {
       id: 'adjustable_pliers',
@@ -109,7 +109,7 @@ local tenths = [0.5, 0.6, 0.7, 0.8, 0.9, 1];
       model: 'adjustable_pliers',
       tool: { qualities: { wrenching: 1, cutting: 1 } },
       salvageTimeGameMinutes: 5,
-      salvage: [{ item: 'scrap_metal', count: 1 }, { item: 'rubber_strip', count: 1 }],
+      salvage: [{ item: 'scrap_steel', count: 1 }, { item: 'rubber_strip', count: 1 }],
     },
     {
       id: 'sewing_kit',
@@ -155,7 +155,7 @@ local tenths = [0.5, 0.6, 0.7, 0.8, 0.9, 1];
       model: 'screwdriver',
       tool: { qualities: { screwing: 1 } },
       salvageTimeGameMinutes: 5,
-      salvage: [{ item: 'scrap_metal', count: 1 }],
+      salvage: [{ item: 'scrap_steel', count: 1 }],
     },
     {
       id: 'wrench',
@@ -165,7 +165,7 @@ local tenths = [0.5, 0.6, 0.7, 0.8, 0.9, 1];
       model: 'wrench',
       tool: { qualities: { wrenching: 1 } },
       salvageTimeGameMinutes: 5,
-      salvage: [{ item: 'scrap_metal', count: 1 }],
+      salvage: [{ item: 'scrap_steel', count: 1 }],
     },
     {
       id: 'repair_kit',
@@ -178,7 +178,7 @@ local tenths = [0.5, 0.6, 0.7, 0.8, 0.9, 1];
         timeGameMinutes: 15,
         skill: 'crafting',
         yields: [
-          { item: 'scrap_metal', count: 2, fractions: tenths, rounding: 'floor' },
+          { item: 'scrap_steel', count: 2, fractions: tenths, rounding: 'floor' },
           { item: 'duct_tape', count: 1, fractions: tenths, rounding: 'floor' },
           { item: 'rag', count: 2, fractions: tenths, rounding: 'floor' },
         ],

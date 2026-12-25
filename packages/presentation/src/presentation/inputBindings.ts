@@ -338,14 +338,15 @@ export class KeyboardInput {
     if (next.context !== this.state.context || next.debug !== this.state.debug) {
       // Movement remains valid across the reading-to-play transition, so its initiating key must pass through. A
       // world-interaction hold itself moves between play, picking and carrying, so cancelling it there would drop the
-      // hold that keeps its choice list open.
+      // hold that keeps its choice list open. Into or out of a car it is dropped, as what it was pressed on is no
+      // longer what it would act on.
       // A debug gate held into or out of a car is dropped with the rest: the car's keys must not wait on a gate
       // taken before the car, nor the gate outlive it.
       const inCar = (context: InputContext): boolean => context === 'driving' || context === 'seated';
       const crossesCar = inCar(next.context) !== inCar(this.state.context);
       const continues = (action: string): boolean =>
         (!crossesCar && keepsGate(action)) ||
-        ((action.startsWith('movement.') || action === 'world.interact') &&
+        ((action.startsWith('movement.') || (!crossesCar && action === 'world.interact')) &&
           this.registry.binding(action)?.contexts.includes(next.context) === true);
       this.cancel(continues, false, 'context-change');
       this.state = next;
@@ -448,7 +449,18 @@ export class KeyboardInput {
     if (!Number.isInteger(button) || button < 0 || button > 4) {
       return false;
     }
-    return this.press({ code: `Mouse${button}`, ...event, repeat: false, isComposing: false });
+    // A native event's fields are inherited getters, which a spread would drop.
+    const { shiftKey, altKey, ctrlKey, metaKey, timeStamp } = event;
+    return this.press({
+      code: `Mouse${button}`,
+      shiftKey,
+      altKey,
+      ctrlKey,
+      metaKey,
+      timeStamp,
+      repeat: false,
+      isComposing: false,
+    });
   }
   releasePointer(button: number, timeStamp: number): void {
     if (Number.isInteger(button) && button >= 0 && button <= 4) {

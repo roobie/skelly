@@ -14,6 +14,7 @@ import { copyVehicleWorkPlacement, VehicleParts } from '@skelly/engine/vehicles'
 import { CHUNK } from '@skelly/engine/world';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { carriedAbout } from './parkedPoseSupport.ts';
+import { ownDoorway } from './seatDoorwaySupport.ts';
 import {
   advance,
   blockId,
@@ -291,7 +292,7 @@ const carryOn = (runtime: Runtime, world: World) => {
   swing(runtime, world.opened, 'front_door_near', false);
   swing(runtime, world.swinging, 'front_door_near', true);
   advance(runtime, 60 * SWING_SECONDS);
-  runtime.session.seat.leave();
+  runtime.session.seat.leave(ownDoorway(runtime.session));
   advance(runtime, 30);
 };
 

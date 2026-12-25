@@ -8,7 +8,7 @@
       "salvage": [
         {
           "count": 1,
-          "item": "scrap_metal"
+          "item": "scrap_steel"
         },
         {
           "count": 1,
@@ -211,7 +211,7 @@
         [
           {
             "count": 1,
-            "item": "scrap_metal"
+            "item": "scrap_steel"
           }
         ],
         [
@@ -255,7 +255,7 @@
         [
           {
             "count": 1,
-            "item": "scrap_metal"
+            "item": "scrap_steel"
           }
         ]
       ],
@@ -280,7 +280,7 @@
         [
           {
             "count": 1,
-            "item": "scrap_metal"
+            "item": "scrap_steel"
           }
         ],
         [
@@ -694,7 +694,7 @@
         [
           {
             "count": 2,
-            "item": "scrap_metal"
+            "item": "scrap_steel"
           }
         ],
         [
@@ -731,7 +731,7 @@
         [
           {
             "count": 1,
-            "item": "scrap_metal"
+            "item": "scrap_steel"
           }
         ],
         [
@@ -768,7 +768,7 @@
         [
           {
             "count": 1,
-            "item": "scrap_metal"
+            "item": "scrap_steel"
           }
         ]
       ],
@@ -785,7 +785,7 @@
       },
       "result": {
         "count": 1,
-        "item": "scrap_metal"
+        "item": "scrap_steel"
       },
       "searchTerms": [],
       "skills": {
@@ -832,17 +832,17 @@
         [
           {
             "count": 1,
-            "item": "sheet_metal"
+            "item": "sheet_steel"
           }
         ]
       ],
-      "id": "cut_sheet_metal_torch",
+      "id": "cut_sheet_steel_torch",
       "qualities": {
         "flame_cutting": 1
       },
       "result": {
         "count": 24,
-        "item": "sheet_metal_small"
+        "item": "sheet_steel_small"
       },
       "searchTerms": [],
       "skills": {
@@ -857,17 +857,17 @@
         [
           {
             "count": 1,
-            "item": "sheet_metal"
+            "item": "sheet_steel"
           }
         ]
       ],
-      "id": "cut_sheet_metal_saw",
+      "id": "cut_sheet_steel_saw",
       "qualities": {
         "metal_sawing": 1
       },
       "result": {
         "count": 24,
-        "item": "sheet_metal_small"
+        "item": "sheet_steel_small"
       },
       "searchTerms": [],
       "skills": {
@@ -882,17 +882,17 @@
         [
           {
             "count": 1,
-            "item": "sheet_metal_small"
+            "item": "sheet_steel_small"
           }
         ]
       ],
-      "id": "cut_small_sheet_torch",
+      "id": "cut_small_sheet_steel_torch",
       "qualities": {
         "flame_cutting": 1
       },
       "result": {
         "count": 5,
-        "item": "scrap_metal"
+        "item": "scrap_steel"
       },
       "searchTerms": [],
       "skills": {
@@ -907,17 +907,17 @@
         [
           {
             "count": 1,
-            "item": "sheet_metal_small"
+            "item": "sheet_steel_small"
           }
         ]
       ],
-      "id": "cut_small_sheet_saw",
+      "id": "cut_small_sheet_steel_saw",
       "qualities": {
         "metal_sawing": 1
       },
       "result": {
         "count": 5,
-        "item": "scrap_metal"
+        "item": "scrap_steel"
       },
       "searchTerms": [],
       "skills": {

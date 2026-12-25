@@ -11,11 +11,11 @@ local layout = (import '../skelly.deadvox.scenario.test-house/layouts-test-house
         slots: [
           {
             furniture: 'sheet_metal_stack', placement: { position: [-11.5, 21.5, 0.5], facing: 'n' },
-            items: [{ item: 'sheet_metal', count: 24 }, { item: 'sheet_metal_small', count: 7 }],
+            items: [{ item: 'sheet_steel', count: 24 }, { item: 'sheet_steel_small', count: 7 }],
           },
           {
             furniture: 'crate', placement: { position: [-6, 21.5, 0.5], facing: 'n' },
-            items: [{ item: 'sheet_metal', placement: 'surface' }, { item: 'sheet_metal_small', placement: 'surface' }],
+            items: [{ item: 'sheet_steel', placement: 'surface' }, { item: 'sheet_steel_small', placement: 'surface' }],
           },
           { furniture: 'fridge', placement: { position: [-6, 21.5, -2], facing: 'n' } },
           {

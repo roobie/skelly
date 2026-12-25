@@ -60,6 +60,9 @@
       "food": {
         "calories": 350,
         "consumeSimSeconds": 3,
+        "goingOffFraction": 0.5,
+        "poisonHealth": 15,
+        "rotsAfterGameHours": 72,
         "water": 100
       },
       "id": "beans",
@@ -92,6 +95,9 @@
       "food": {
         "calories": 200,
         "consumeSimSeconds": 3,
+        "goingOffFraction": 0.5,
+        "poisonHealth": 15,
+        "rotsAfterGameHours": 48,
         "water": 250
       },
       "id": "soup",
@@ -196,6 +202,9 @@
       "food": {
         "calories": 450,
         "consumeSimSeconds": 2,
+        "goingOffFraction": 0.5,
+        "poisonHealth": 15,
+        "rotsAfterGameHours": 480,
         "water": 900
       },
       "id": "juice_carton",

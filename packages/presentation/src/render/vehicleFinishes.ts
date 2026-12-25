@@ -53,6 +53,8 @@ const finished = (loaded: MeshStandardMaterial, coat: Coat, reflection: Reflecti
   return material;
 };
 
+export const isFinished = (material: Material): boolean => material.userData[FINISHED] === true;
+
 /** Any coat compiles the same program; its amounts are uniforms. */
 const STAND_IN_COAT: Coat = { amount: 1, roughness: 1, metallic: 0 };
 

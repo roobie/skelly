@@ -1081,6 +1081,7 @@ describe('play presentation ownership', () => {
       castProjectiles: [],
       frozen: false,
       perceptionLabels: false,
+      seatedVehicleId: undefined,
     });
     expect(view.leverProps.group.children.filter((holder) => holder.visible)).toHaveLength(1);
     view.dispose();

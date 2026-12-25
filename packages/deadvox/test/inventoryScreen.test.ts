@@ -98,6 +98,8 @@ Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value
 const { InventoryScreen, targetForPackedFloorDrop } = await import(
   '@skelly/presentation/internal/ui/inventoryScreen.ts'
 );
+// Its imports load Lit, which takes the document it finds, so it waits for the one above.
+const { coldSession, DRY_AT_MS, runPastDry } = await import('./coldStorageFixture.ts');
 
 afterAll(() => dom.happyDOM.abort());
 
@@ -284,10 +286,13 @@ const groundDevice = (inv: Inventory, device: string, consumable: string) => {
   return { item, fitted: item.slots!.consumable! };
 };
 
-function setup(contentRegistry = registry, handedness: 'left' | 'right' = 'right') {
+function setup(
+  contentRegistry = registry,
+  handedness: 'left' | 'right' = 'right',
+  character = new Character(contentRegistry, { handedness }),
+  inv = new Inventory(contentRegistry, undefined, undefined, character),
+) {
   document.body.innerHTML = '<div id="inventory" hidden></div><div id="inventory-drag-root"></div>';
-  const character = new Character(contentRegistry, { handedness });
-  const inv = new Inventory(contentRegistry, undefined, undefined, character);
   const queue = new HandlingQueue(inv);
   const quickbar = new Quickbar();
   const jeans = inv.create('jeans');
@@ -330,8 +335,7 @@ function setup(contentRegistry = registry, handedness: 'left' | 'right' = 'right
     operateVehiclePart: () => undefined,
     enterSeat: () => undefined,
     moveSeat: () => undefined,
-    seatDoor: () => undefined,
-    leaveSeat: () => undefined,
+    seatDoorway: () => undefined,
     craftTakeApartCell: () => undefined,
     cutCell: () => undefined,
     search: (uid) => {
@@ -1619,8 +1623,7 @@ describe('inventory screen Lit rendering', () => {
         operateVehiclePart: () => undefined,
         enterSeat: () => undefined,
         moveSeat: () => undefined,
-        seatDoor: () => undefined,
-        leaveSeat: () => undefined,
+        seatDoorway: () => undefined,
         loadConsumable: () => undefined,
         unloadConsumable: () => undefined,
         toHands: () => undefined,
@@ -2093,35 +2096,6 @@ describe('inventory screen Lit rendering', () => {
     expect(t.screen.worldWork?.site).toBe('front_wheel_near');
   });
 
-  it("offers a fitted tank's pours in its details, with no list open that holds it", () => {
-    const t = setup();
-    const vehicleId = t.inv.registerVehicle({
-      blueprint: 'hatchback',
-      placementKey: 'fixture.screen',
-      origin: [0, 0, 0],
-      facing: 'n',
-    });
-    const tank = t.inv.vehicles.get(vehicleId)!.fittings.find(({ id }) => id === 'fuel_tank')!.item;
-    const payload = { kind: 'liquid.pour' as const, sourceUid: t.beans.uid, receiverUid: tank.uid };
-    const asked: number[] = [];
-    const sent: ReplayActionPayload[] = [];
-    Object.assign(t.hooks, {
-      dispatch: (command: ReplayActionPayload) => sent.push(command),
-      tankPours: (item: { uid: number }) => {
-        asked.push(item.uid);
-        return [{ direction: 'pourIn' as const, label: 'Pour', span: 'a while', payload, refusal: undefined }];
-      },
-    });
-    t.screen.showDetails(tank.uid);
-    t.screen.update();
-    expect(asked).toContain(tank.uid);
-    const pour = t.root.querySelector<HTMLButtonElement>('.inv-details button[data-tank-pour]')!;
-    // The pour's own time, as its tank's site shows it, not one worked out again here.
-    expect(pour.textContent).toContain('a while');
-    pour.click();
-    expect(sent).toContainEqual(payload);
-  });
-
   it('lists the kit a fitted part holds only once nothing shuts it away, and opens its details', () => {
     const t = setup();
     const [blueprint, locker] = [...t.inv.registry.vehicleBlueprints.values()].flatMap((candidate) =>
@@ -2145,7 +2119,7 @@ describe('inventory screen Lit rendering', () => {
     expect(t.screen.selected).toBe(kit);
   });
 
-  it('heads no list of destinations on a fitted part that has none', () => {
+  it("shows a fitted tank's litres with nothing to drop a can on and no way to move or fill it", () => {
     const t = setup();
     const vehicleId = t.inv.registerVehicle({
       blueprint: 'hatchback',
@@ -2154,19 +2128,11 @@ describe('inventory screen Lit rendering', () => {
       facing: 'n',
     });
     const { item } = t.inv.vehicles.get(vehicleId)!.fittings.find(({ id }) => id === 'fuel_tank')!;
-    const headings = () => t.root.querySelectorAll('.inv-details .inv-kicker').length;
-    Object.assign(t.hooks, { tankPours: () => [] });
     t.screen.showDetails(item.uid);
     t.screen.update();
-    const bare = headings();
-    Object.assign(t.hooks, {
-      tankPours: () => [
-        { direction: 'pourIn' as const, label: 'Pour', span: 'a while', payload: {}, refusal: undefined },
-      ],
-    });
-    t.screen.showDetails(item.uid);
-    t.screen.update();
-    expect(headings()).toBe(bare + 1);
+    expect(t.root.querySelector('.inv-details')!.getAttribute('data-selected-uid')).toBe(String(item.uid));
+    expect(t.root.querySelector(`[data-target="reservoir:${item.uid}"]`)).toBeNull();
+    expect(t.root.querySelectorAll('.inv-details .inv-option, .inv-details .inv-pour')).toHaveLength(0);
   });
 
   it("shows a band word only in the selected item's card, and a container title's condition as its blip alone", () => {
@@ -2643,6 +2609,28 @@ describe('inventory screen Lit rendering', () => {
       expect.soft(t.queue.jobs).toHaveLength(1);
       expect(t.refusals).toHaveLength(attempts - 1);
       expect(t.refusals.every((refusal) => refusal.length > 0)).toBe(true);
+    } finally {
+      t.screen.close();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('a take that finds no room leaves a generator about to run dry as it was', () => {
+    const cold = coldSession({ fuelMs: DRY_AT_MS });
+    const { inventory, character } = cold.session;
+    const t = setup(inventory.registry, 'right', character, inventory);
+    try {
+      // Too long for any pocket the fixture wears.
+      const rifle = t.inv.create(FOREGRIP_RIFLE);
+      expect(t.inv.add(rifle, { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
+      runPastDry(cold);
+      t.screen.update();
+      const before = cold.session.power!.network.snapshot();
+      t.screen.selected = rifle;
+      expect(t.screen.onAction('inventory.take')).toBe(true);
+      expect(t.refusals).toHaveLength(1);
+      expect(t.lastPayload()).toBeUndefined();
+      expect(cold.session.power!.network.snapshot()).toEqual(before);
     } finally {
       t.screen.close();
       vi.unstubAllGlobals();

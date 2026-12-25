@@ -57,6 +57,9 @@ export const assertFoodExposure = (registry: Registry, item: Item | ItemState, a
   }
 };
 
+/** A content rate, a fraction of the usual one, in whole parts of the denominator. */
+export const foodRateParts = (fraction: number): number => Math.round(fraction * FOOD_EXPOSURE_DENOMINATOR);
+
 /**
  * Pure projection over one span at one rate, in parts of `FOOD_EXPOSURE_DENOMINATOR` per elapsed millisecond; the
  * whole denominator is ordinary ambient aging. Absence from the loaded world does not pause aging. The product is
@@ -102,23 +105,23 @@ export const settleFoodExposure = (item: Item, at: number, rate = FOOD_EXPOSURE_
   }
 };
 
-export const spoilage = (def: ItemDef, item: Item, calendar: number): number | undefined => {
+/** How much of its keeping time food has used, at its exposure now (`inventory.ts`, `Inventory.currentFood`). */
+export const spoilage = (def: ItemDef, exposure: FoodExposure | undefined): number | undefined => {
   const rotsAfter = def.food?.rotsAfterGameHours;
   if (rotsAfter === undefined) {
     return undefined;
   }
-  if (!item.foodExposure) {
+  if (!exposure) {
     throw new Error('Perishable food has no exposure');
   }
-  const state = projectFoodExposure(item.foodExposure, foodMillisecondsAt(calendar));
-  return (state.gameMilliseconds + state.remainder / FOOD_EXPOSURE_DENOMINATOR) / (rotsAfter * 1000);
+  return (exposure.gameMilliseconds + exposure.remainder / FOOD_EXPOSURE_DENOMINATOR) / (rotsAfter * 1000);
 };
 
-export const isRotten = (def: ItemDef, item: Item, calendar: number): boolean =>
-  (spoilage(def, item, calendar) ?? 0) >= 1;
+export const isRotten = (def: ItemDef, exposure: FoodExposure | undefined): boolean =>
+  (spoilage(def, exposure) ?? 0) >= 1;
 
-export const freshnessWord = (def: ItemDef, item: Item, calendar: number): string | undefined => {
-  const used = spoilage(def, item, calendar);
+export const freshnessWord = (def: ItemDef, exposure: FoodExposure | undefined): string | undefined => {
+  const used = spoilage(def, exposure);
   if (used === undefined) {
     return undefined;
   }

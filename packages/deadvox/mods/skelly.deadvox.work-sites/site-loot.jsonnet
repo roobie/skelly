@@ -7,15 +7,15 @@ local item = rows.item, table = rows.table, nothing = rows.nothing;
     {
       id: 'site_construction_stock', rolls: [2, 4],
       entries: [
-        item('wooden_plank', 4, count=[2, 6]), item('nail_box', 3), item('sheet_metal', 2, count=[1, 3]),
-        item('sheet_metal_small', 2, count=[1, 4]), item('fastener_pack', 2), item('door_bar', 1),
+        item('wooden_plank', 4, count=[2, 6]), item('nail_box', 3), item('sheet_steel', 2, count=[1, 3]),
+        item('sheet_steel_small', 2, count=[1, 4]), item('fastener_pack', 2), item('door_bar', 1),
         item('hinge_set', 1), item('rope', 1), item('duct_tape', 1), table('building_materials', 3), nothing(2),
       ],
     },
     {
       id: 'site_machine_stock', rolls: [1, 3],
       entries: [
-        item('scrap_metal', 4, count=[2, 5]), item('sheet_metal_small', 2, count=[1, 3]), item('small_spring', 2, count=[1, 3]),
+        item('scrap_steel', 4, count=[2, 5]), item('sheet_steel_small', 2, count=[1, 3]), item('small_spring', 2, count=[1, 3]),
         item('fastener_pack', 3), item('hacksaw', 1, condition=[0.5, 1]), item('wrench', 1, condition=[0.5, 1]),
         item('scissor_jack', 1, condition=[0.5, 1]), item('bottle_jack', 0.5, condition=[0.5, 1]),
         item('whetstone', 1), item('repair_kit', 1), item('blowtorch', 0.5, condition=[0.5, 1]),

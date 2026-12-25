@@ -110,7 +110,11 @@
           "front_wheel_far",
           "rear_wheel_near",
           "rear_wheel_far",
-          "tow_hitch"
+          "tow_hitch",
+          "door_mirror_near",
+          "door_mirror_far",
+          "front_lamp_near",
+          "front_lamp_far"
         ],
         "solidFill": 0.40000000000000002
       }

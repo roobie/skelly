@@ -87,8 +87,6 @@ const NON_RUNTIME_SOURCE_RULES: Record<string, string> = {
   'engine/core/vehicleTyres.ts': 'Tyre force law read only by the drive spike; no simulation module imports it.',
   'engine/core/vehicleFrame.ts':
     'Axle grouping and wheelbase read only by the drive spike; no simulation module imports it.',
-  'engine/game/driverExitKey.ts':
-    'Live-input tap-or-hold of the exit key; the spike applies the door or exit it triggers, not the press.',
   'engine/core/vehicleSteering.ts': 'Steering geometry read only by the drive spike; no simulation module imports it.',
   'engine/core/vehicleWeight.ts': 'Wheel load shares read only by the drive spike; no simulation module imports it.',
   'engine/core/vehicleTraction.ts':

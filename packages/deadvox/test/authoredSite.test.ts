@@ -439,6 +439,14 @@ const layoutValidationBase = [
             }) => block,
           ),
         { id: 'validation_water', name: 'Water', color: '#123456', solid: false, opaque: false, liquid: fixtureLiquid },
+        {
+          id: 'validation_posts',
+          name: 'Posts',
+          color: '#123456',
+          solid: true,
+          opaque: false,
+          fencePosts: { widthBlocks: 0.2, spacingBlocks: 1 },
+        },
       ],
       layouts: baseLayoutIds.map(validationLayout),
     },
@@ -1157,6 +1165,27 @@ describe('authored layout acceptance', () => {
     const { x0, z0, x1, z1 } = fixture.bounds;
     invalid({ ...fixture, yards: [{ x0, z0, x1: x1 + 1, z1 }] }, 'outside site bounds');
   });
+  it('rejects paving reaching outside the bounds or surfaced in no block', () => {
+    const fixture = acceptedSiteFixture();
+    const { x0, z0, x1, z1 } = fixture.bounds;
+    const paving = (rect: typeof fixture.bounds, surface: string) => ({ ...fixture, paving: [{ rect, surface }] });
+    invalid(paving({ x0, z0, x1: x1 + 1, z1 }, fixture.tracks[0]?.surface ?? 'asphalt'), 'outside site bounds');
+    invalid(paving({ x0, z0, x1, z1 }, 'no_such_block'), 'no block "no_such_block"');
+  });
+  it.each(['air', 'validation_water', 'validation_posts'])('rejects paving surfaced in %s, as no ground', (surface) => {
+    const fixture = acceptedSiteFixture();
+    const data = { ...fixture, paving: [{ rect: fixture.bounds, surface }] };
+    const { issues } = buildRegistry([
+      ...layoutValidationBase,
+      { source: 'layout-test.json', data: { layouts: [data] } },
+    ]);
+    expect(issues.filter(({ source }) => source === 'layout-test.json')).toEqual([
+      expect.objectContaining({
+        path: expect.stringContaining('.paving[0].surface'),
+        message: expect.stringContaining('not ground'),
+      }),
+    ]);
+  });
   it('checks the track width, not only its centreline, against bounds', () => {
     const fixture = acceptedSiteFixture();
     const { x1, z0, z1 } = fixture.bounds;
@@ -1751,6 +1780,72 @@ it('changes surface at the covering region’s metre edge, falling back where it
   const z = 44 / scale.blockSize;
   expect(terrain.top(edge - 1, z)).toBe(terrain.plan.blocks.dirt);
   expect(terrain.top(edge, z)).toBeUndefined();
+});
+
+it('grows nothing on paving that dense woodland would otherwise cover', () => {
+  const { local, plot, tuning } = coverFixture();
+  tuning.vegetation.regionProfiles.forest!.surface = tuning.palette.terrain.dirt;
+  const rect = { x0: 8, z0: 16, x1: 40, z1: 72 };
+  const blocks = grow(rect, 0);
+  blocks.x0 /= scale.blockSize;
+  blocks.x1 /= scale.blockSize;
+  blocks.z0 /= scale.blockSize;
+  blocks.z1 /= scale.blockSize;
+  const grown = (data: SiteLayoutDef) => {
+    const site = new AuthoredSite(7, local, scale, data);
+    return {
+      terrain: terrainFor(site, local, scale, 7),
+      trees: site.trees.filter((tree) => rectsOverlap(blocks, tree.bounds)),
+    };
+  };
+  const bare = grown(plot);
+  const paved = grown({ ...plot, paving: [{ rect, surface: tuning.palette.paving }] });
+  const [x, z] = [(blocks.x0 + blocks.x1) / 2, (blocks.z0 + blocks.z1) / 2];
+  // Without the paving the forest stands there, on its own floor, so only the paving clears it.
+  expect(bare.trees.length).toBeGreaterThan(0);
+  expect(bare.terrain.densityAt(24, 44)).toBeGreaterThan(0);
+  expect(paved.trees).toEqual([]);
+  expect(paved.terrain.densityAt(24, 44)).toBe(0);
+  expect(paved.terrain.top(x, z)).toBe(local.blockIds.get(tuning.palette.paving));
+});
+
+it('leaves a crossing track its surface, and water its shore and bed, where paving lies over them', () => {
+  const { local, tuning } = coverFixture();
+  const surface = tuning.palette.paving;
+  const plot: SiteLayoutDef = {
+    ...validationLayout('paving-order'),
+    bounds: { x0: 0, z0: 0, x1: 40, z1: 40 },
+    paving: [{ rect: { x0: 8, z0: 8, x1: 38, z1: 38 }, surface }],
+    tracks: [
+      {
+        points: [
+          [0, 16],
+          [40, 16],
+        ],
+        width: 4,
+        surface: tuning.palette.terrain.dirt,
+      },
+    ],
+    water: [
+      {
+        level: 1,
+        polygon: [
+          [26, 26],
+          [34, 26],
+          [34, 34],
+          [26, 34],
+        ],
+        shore: 1,
+      },
+    ],
+  };
+  const terrain = terrainFor(new AuthoredSite(7, local, scale, plot), local, scale, 7);
+  const topAt = (x: number, z: number) => terrain.top(x / scale.blockSize, z / scale.blockSize);
+  expect(topAt(20, 24)).toBe(local.blockIds.get(surface));
+  expect(topAt(20, 16)).toBe(terrain.plan.blocks.dirt);
+  expect(terrain.water(30 / scale.blockSize, 30 / scale.blockSize)).toBeDefined();
+  expect(topAt(30, 30)).toBe(terrain.plan.blocks.sand);
+  expect(topAt(25, 30)).toBe(terrain.plan.blocks.sand);
 });
 
 it('uses the vegetation density query for cloneable baseline cover and mandatory clearances', () => {
