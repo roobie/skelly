@@ -20,6 +20,11 @@ export interface TurretState {
   yaw: number;
   pitch: number;
   target?: EntityId | undefined;
+  /**
+   * Where on the target the last look aimed, from its feet; present exactly when `target` is. Between looks the head
+   * follows it, so it decides when the turret fires.
+   */
+  aimOffset?: Vec3 | undefined;
   /** Sim seconds the head has been on the target. */
   lock: number;
   /** Sim seconds until it may fire again. */
@@ -72,24 +77,17 @@ interface Mount {
   readonly def: TurretDef;
   readonly pivot: Vec3;
   readonly rotation: Rotation;
-  readonly memory: Memory;
+  readonly memory: SightMemory;
 }
 
-/** Where on the held target a look last aimed, from that target's feet. */
+/** A target and the point on it that a look aimed at, as `TurretState` holds them. */
 interface Held {
   readonly id: EntityId;
-  readonly offset: Vec3;
-}
-
-/** What a turret keeps between steps and does not save. */
-interface Memory {
-  readonly sight: SightMemory;
-  held?: Held;
+  readonly aimOffset: Vec3;
 }
 
 /** A target the head can fire on now: the line from the pivot and the head's angles along it. */
-interface Aim extends SightLine {
-  readonly id: EntityId;
+interface Aim extends SightLine, Held {
   readonly yaw: number;
   readonly pitch: number;
 }
@@ -141,51 +139,38 @@ const covered = ({ def, pivot, rotation }: Mount, point: Vec3, blockSize: number
 const aimAt = (mount: Mount, id: EntityId, contacts: TurretContacts): Aim | undefined => {
   const { def, pivot, rotation, memory } = mount;
   const admits = (met: Vec3): boolean => covered(mount, met, contacts.blockSize) !== undefined;
-  const line = contacts.sight(pivot, id, { admits, memory: memory.sight });
+  const line = contacts.sight(pivot, id, { admits, memory });
   if (!line) {
     return undefined;
   }
-  const aim = { id, ...line, ...anglesOf(rotation, line.direction) };
+  const feet = contacts.enemy(id)!.pos;
+  const aimOffset = pivot.map((value, axis) => value + line.direction[axis]! * line.distance - feet[axis]!) as Vec3;
+  const aim = { id, aimOffset, ...line, ...anglesOf(rotation, line.direction) };
   if (playerInLine(contacts.player, def.holdFireClearanceMetres / contacts.blockSize, pivot, aim)) {
     return undefined;
   }
-  const feet = contacts.enemy(id)!.pos;
-  const offset = pivot.map((value, axis) => value + aim.direction[axis]! * aim.distance - feet[axis]!) as Vec3;
-  memory.held = { id, offset };
   return aim;
 };
 
 /** The aim between looks: at the same point of the target wherever that has moved, asking neither sight nor player. */
-const follow = (mount: Mount, { id, offset }: Held, body: Body, blockSize: number): Aim | undefined => {
-  const point = body.pos.map((value, axis) => value + offset[axis]!) as Vec3;
+const follow = (mount: Mount, { id, aimOffset }: Held, body: Body, blockSize: number): Aim | undefined => {
+  const point = body.pos.map((value, axis) => value + aimOffset[axis]!) as Vec3;
   if (covered(mount, point, blockSize) === undefined) {
     return undefined;
   }
   const toward = point.map((value, axis) => value - mount.pivot[axis]!) as Vec3;
   const distance = Math.hypot(...toward);
   const direction = toward.map((value) => value / distance) as Vec3;
-  return { id, direction, distance, ...anglesOf(mount.rotation, direction) };
+  return { id, aimOffset, direction, distance, ...anglesOf(mount.rotation, direction) };
 };
 
 /** The aim at the target a turret already holds: looked at when a look is due, else followed. */
-const aimAtHeld = (mount: Mount, id: EntityId, contacts: TurretContacts, due: boolean): Aim | undefined => {
-  const body = contacts.enemy(id);
-  if (!body) {
+const aimAtHeld = (mount: Mount, held: Held, contacts: TurretContacts, due: boolean): Aim | undefined => {
+  const body = contacts.enemy(held.id);
+  if (!body || covered(mount, bodyCentre(body), contacts.blockSize) === undefined) {
     return undefined;
   }
-  const middle = bodyCentre(body);
-  if (covered(mount, middle, contacts.blockSize) === undefined) {
-    return undefined;
-  }
-  if (due) {
-    return aimAt(mount, id, contacts);
-  }
-  // No point is held after a load, and looking off its turn would let a loaded turret drop a target an unloaded one keeps.
-  const held =
-    mount.memory.held?.id === id
-      ? mount.memory.held
-      : { id, offset: middle.map((value, axis) => value - body.pos[axis]!) as Vec3 };
-  return follow(mount, held, body, contacts.blockSize);
+  return due ? aimAt(mount, held.id, contacts) : follow(mount, held, body, contacts.blockSize);
 };
 
 /** The nearest enemy it can fire on, equal distances settled by the lower id. */
@@ -232,22 +217,28 @@ const track = (
   const lookStep = looks(mount.uid, contacts.nowSimSeconds, dt);
   // A step that could fire is a look step too: a shot goes only at what is seen then, with the player clear then.
   const due = lookStep || (state.wait === 0 && state.lock + dt >= mount.def.lockSimSeconds - EPSILON);
-  const held = state.target === undefined ? undefined : aimAtHeld(mount, state.target, contacts, due);
-  if (held) {
-    return held;
+  const held =
+    state.target === undefined
+      ? undefined
+      : aimAtHeld(mount, { id: state.target, aimOffset: state.aimOffset! }, contacts, due);
+  let aim = held;
+  if (!aim) {
+    state.lock = 0;
+    aim = lookStep ? choose(mount, contacts, enemies()) : undefined;
   }
-  state.target = undefined;
-  state.lock = 0;
-  const found = lookStep ? choose(mount, contacts, enemies()) : undefined;
-  state.target = found?.id;
-  return found;
+  state.target = aim?.id;
+  state.aimOffset = aim?.aimOffset;
+  return aim;
 };
 
 export class Turrets {
   private readonly entities: Pick<BlockEntities, 'turretPieces' | 'defOf'>;
 
-  /** What hid each actor from each turret and where it last aimed, gone with the turret's piece. */
-  private readonly memories = new WeakMap<BlockEntity, Memory>();
+  /**
+   * What hid each actor from each turret, gone with the turret's piece. It is not saved: it only spares work, and a
+   * look answers the same without it.
+   */
+  private readonly memories = new WeakMap<BlockEntity, SightMemory>();
 
   constructor(entities: Pick<BlockEntities, 'turretPieces' | 'defOf'>) {
     this.entities = entities;
@@ -270,8 +261,8 @@ export class Turrets {
     return shots;
   }
 
-  private memoryOf(piece: BlockEntity): Memory {
-    const memory: Memory = this.memories.get(piece) ?? { sight: new WeakMap() };
+  private memoryOf(piece: BlockEntity): SightMemory {
+    const memory: SightMemory = this.memories.get(piece) ?? new WeakMap();
     this.memories.set(piece, memory);
     return memory;
   }
@@ -294,6 +285,7 @@ export class Turrets {
       aim = track({ uid: piece.uid, def, pivot, rotation, memory: this.memoryOf(piece) }, state, step);
     } else {
       state.target = undefined;
+      state.aimOffset = undefined;
       state.lock = 0;
     }
     const onTarget = turn(
@@ -315,7 +307,7 @@ export class Turrets {
       piece.turret = undefined;
     } else {
       // A save holds no key without a value.
-      const { target, ...head } = state;
+      const { target, aimOffset, ...head } = state;
       piece.turret = target === undefined ? head : state;
     }
     return shot;

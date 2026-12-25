@@ -26,7 +26,7 @@ const feet = (ahead: number, right = 0): Vec3 => [0.5 + right, 0, 0.5 - ahead];
 
 /** Turrets and enemies with no world between them; an enemy is hidden or down only when a case says so. */
 const range = ({ type = TURRET, facing = 'n', tip }: Placing = {}, origins: Vec3[] = [[0, 0, 0]]) => {
-  const entities = new BlockEntities(registry);
+  let entities = new BlockEntities(registry);
   const def = registry.furniture.get(type)!;
   const rotation = rotationOf({ facing, tip });
   const size = rotatedSize(def.size, rotation);
@@ -83,8 +83,10 @@ const range = ({ type = TURRET, facing = 'n', tip }: Placing = {}, origins: Vec3
   return {
     pieces,
     pivot,
-    /** What a load does to the turrets: what each piece saves stays, and nothing else. */
+    /** A save and a load of the pieces; `pieces` then holds the loaded ones. */
     reload: () => {
+      entities = BlockEntities.restoreState(registry, structuredClone(entities.snapshotState()));
+      pieces.splice(0, pieces.length, ...entities.turretPieces().sort((a, b) => a.uid - b.uid));
       turrets = new Turrets(entities);
     },
     enemies,
@@ -216,6 +218,19 @@ describe('the line a turret looks and fires along', () => {
   });
 });
 
+/** Runs to the end of a look on which the lock has begun, so that the next step is no look step. */
+const stopAfterALook = (yard: ReturnType<typeof range>): number => {
+  for (let step = 0; step < (2 * turretSpec.lockSimSeconds) / DT; step++) {
+    const sights = yard.origin.sight.length;
+    yard.run(DT);
+    const lock = yard.pieces[0]!.turret?.lock ?? 0;
+    if (lock > 0 && yard.origin.sight.length > sights) {
+      return lock;
+    }
+  }
+  throw new Error('No look found the head on a target');
+};
+
 describe('turning, locking and firing', () => {
   it('fires only after a whole lock, later when the head has to turn, then once an interval', () => {
     const firstShot = (right: number) => {
@@ -267,22 +282,33 @@ describe('turning, locking and firing', () => {
   it('keeps its lock through a load on a target that is behind a post between two looks', () => {
     const yard = range();
     yard.place(1, { ahead: 8 });
-    const lock = () => yard.pieces[0]!.turret?.lock ?? 0;
-    // Stopped just after a look, so that the next step is no look step.
-    let looked = false;
-    for (let step = 0; step < (2 * turretSpec.lockSimSeconds) / DT && !looked; step++) {
-      const sights = yard.origin.sight.length;
-      yard.run(DT);
-      looked = lock() > 0 && yard.origin.sight.length > sights;
-    }
-    expect(looked).toBe(true);
-    const held = lock();
+    const held = stopAfterALook(yard);
     expect(held).toBeLessThan(turretSpec.lockSimSeconds - DT);
     yard.hidden.add(1);
     yard.reload();
     yard.run(DT);
     expect(yard.pieces[0]!.turret?.target).toBe(1);
-    expect(lock()).toBeGreaterThan(held);
+    expect(yard.pieces[0]!.turret?.lock).toBeGreaterThan(held);
+  });
+
+  it('fires no later for a load between two looks when only a point well off the middle of its target shows', () => {
+    const firstShot = (load: boolean) => {
+      const yard = range();
+      yard.place(1, { ahead: 8 });
+      // Above the middle by more than one step of turning, so a head that left for the middle would lose the step.
+      yard.world.point = (id) => {
+        const [x, y, z] = bodyCentre(yard.enemies.get(id)!);
+        return [x, y + 1.2, z];
+      };
+      stopAfterALook(yard);
+      expect(yard.shot).toEqual([]);
+      if (load) {
+        yard.reload();
+      }
+      yard.run(3);
+      return yard.shot[0]!.time;
+    };
+    expect(firstShot(true)).toBe(firstShot(false));
   });
 
   it('does nothing while its ground is not ready: no look, no shot, no turn', () => {
