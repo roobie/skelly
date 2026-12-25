@@ -344,3 +344,35 @@ it('counts a buried member neither in the blows on a leg nor as one still gettin
   expect(horde().refused).toBeDefined();
   expect(horde().siege).toBeUndefined();
 });
+
+it.each(['open', 'broken'])('breaks the whole sill under the %s window, whose frame goes with it', (state) => {
+  const standing = furnishedTower({ spawn: clear });
+  const { world } = standing;
+  const { entities } = standing.session.inventory;
+  const { type, size, facing } = [...entities.records].find((piece) => piece.window)!;
+  // A sill on open ground, one block of it under each column of the window.
+  const sill = [...cellsOf([size[0], 1, size[2]])].map(([x, y, z]): Vec3 => [20 + x, 1 + y, 20 + z]);
+  for (const cell of sill) {
+    world.setBlock(...cell, blockId('concrete'));
+  }
+  const window = entities.add({ type, pos: [20, 2, 20], size: [...size], facing })!;
+  if (state === 'open') {
+    // Only the side the latch is on answers.
+    for (const beside of [-3, 3]) {
+      const from: Vec3 = size[0] > size[2] ? [21, 3, 20 + beside] : [20 + beside, 3, 21];
+      if (entities.operateWindow(window, 'unlatch', from, []) === undefined) {
+        entities.operateWindow(window, 'open', from, []);
+      }
+    }
+    expect(window.window!.open).toBe(true);
+  } else {
+    entities.hitWindowPane(window, { force: 1000, continuation: 0 });
+    expect(window.window!.pane).toBe('missing');
+  }
+  for (const cell of sill) {
+    standing.strike(cell);
+  }
+  standing.settle();
+  expect(sill.filter((cell) => solidIn(standing, cell))).toEqual([]);
+  expect([...entities.records]).not.toContain(window);
+});
