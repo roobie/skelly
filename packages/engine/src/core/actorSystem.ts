@@ -101,6 +101,7 @@ import { FUSED_MASS_FIGURE_SEED, type FusedMassFigure } from './fusedMassFigure.
 import { FusedMassShape } from './fusedMassShape.ts';
 import { copyGlassMemory, emptyGlassMemory } from './glassHearing.ts';
 import { type HordeKind, hordeSpread } from './hordeSpread.ts';
+import { hordeStanding, type SpawnGround } from './hordeStanding.ts';
 import { HUMANOID_REGION_NAMES } from './humanoidRegionNames.ts';
 import { restoreItem } from './items.ts';
 import { copySpentLights, lightSpotOf } from './lightMemory.ts';
@@ -397,6 +398,8 @@ export interface ActorSystemOptions {
   actorFigureFiles: ActorFigureFiles;
   store?: EntityStore<Actor>;
   terrainFloor?: TerrainFloorAt | undefined;
+  /** What a release is stood on. Absent, `isSolid` and `liquid`, for a world that holds all its own blocks. */
+  spawnGround?: SpawnGround | undefined;
   seed?: number;
   /** Whole-cell body blockers. */
   isSolid: SolidAt;
@@ -1513,7 +1516,12 @@ export class ActorSystem {
   // biome-ignore lint/complexity/useMaxParams: Horde identity and creation parameters remain distinct from actor state.
   addHorde(id: string, type: ActorDef, center: Vec3, count: number, outfitMix?: string): void {
     this.assertHordeFree(id, type, count, center);
-    this.placeHorde(id, type, center, hordeSpread([{ type, count }], this.options.blockSize)[0]!, outfitMix);
+    this.placeHorde(id, type, center, this.spreadOnGround([{ type, count }], center)[0]!, outfitMix);
+  }
+
+  private spreadOnGround(kinds: readonly HordeKind[], center: Vec3): Vec3[][] {
+    const { blockSize, isSolid, liquid, spawnGround = { isSolid, liquid }, terrainFloor: floor } = this.options;
+    return hordeSpread(kinds, blockSize, hordeStanding(center, spawnGround, { floor, blockSize }));
   }
 
   /** A horde sent from `center` to `target`, which also becomes its last attention. */
@@ -1543,7 +1551,7 @@ export class ActorSystem {
     kinds.forEach(({ type, count }, index) => {
       this.assertHordeFree(`${id}:${index}`, type, count, center);
     });
-    const offsets = hordeSpread(kinds, this.options.blockSize);
+    const offsets = this.spreadOnGround(kinds, center);
     kinds.forEach(({ type }, index) => {
       this.placeHorde(`${id}:${index}`, type, center, offsets[index]!, outfitMix);
       this.sendHorde(`${id}:${index}`, target);
@@ -1578,11 +1586,12 @@ export class ActorSystem {
     const rng = Rng.stream(this.options.seed ?? 0, `horde:${id}`);
     this.agentHorde.hordes.set(id, { state, rng });
     for (const offset of offsets) {
-      const position: Vec3 = [center[0] + offset[0], center[1], center[2] + offset[2]];
+      const position: Vec3 = [center[0] + offset[0], center[1] + offset[1], center[2] + offset[2]];
       const memberId = this.add(type, position, [center[0] - position[0], 0, center[2] - position[2]], outfitMix);
       const member = this.store.get(memberId)!;
       member.agent!.hordeId = id;
-      member.agent!.hordeOffset = copy(offset);
+      // The group's target is shared level ground: a member's place in the group is across it, not above it.
+      member.agent!.hordeOffset = [offset[0], 0, offset[2]];
       member.agent!.home = copy(position);
       member.body.onGround = true;
       this.agentHorde.join(memberId, member);

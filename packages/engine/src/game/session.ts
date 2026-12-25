@@ -125,6 +125,7 @@ import { type FurniturePart, pickFurniture, pickFurnitureHit } from '../core/fur
 import type { GlassPulse } from '../core/glassHearing.ts';
 import { type GroundLie, groundLie, LEVEL_LIE } from '../core/groundLie.ts';
 import { HandlingQueue, type Job, type MoveStart, type TickResult } from '../core/handling.ts';
+import type { SpawnGround } from '../core/hordeStanding.ts';
 import { housingPartHosts } from '../core/housingPartJob.ts';
 import { type IlluminationScene, illuminationAt, readingLightRefusal } from '../core/illumination.ts';
 import type { InteractionTarget } from '../core/interactionPick.ts';
@@ -2616,6 +2617,22 @@ export const createSession = (options: SessionOptions) => {
     const id = world.getBlock(x, y, z);
     return typeof id === 'number' ? registry.blocks[id]?.liquid : undefined;
   };
+  /** A release reads resident blocks, or what the generator will put there, so it needs no column loaded. */
+  const spawnGroundOf = ({ terrainDestruction }: SessionOptions): SpawnGround | undefined => {
+    if (!terrainDestruction) {
+      return;
+    }
+    const { terrain: canonical } = terrainDestruction;
+    const { minCy, maxCy } = canonical.terrain.scale;
+    const [floor, ceiling] = [minCy * CHUNK, (maxCy + 1) * CHUNK];
+    const blockAt = (x: number, y: number, z: number) =>
+      y >= floor && y < ceiling ? registry.blocks[canonical.getBlock(x, y, z)] : undefined;
+    return {
+      isSolid: (x, y, z) =>
+        y < floor || blockAt(x, y, z)?.solid === true || entities.isSolid(x, y, z) || vehicleOccupancy.isSolid(x, y, z),
+      liquid: (x, y, z) => blockAt(x, y, z)?.liquid,
+    };
+  };
   const enterGround = (cell: Vec3, actor?: EntityId): void => {
     if (!actorReady(cell[0], cell[2]) || (actor === undefined && sim.dead)) {
       return;
@@ -2669,6 +2686,7 @@ export const createSession = (options: SessionOptions) => {
     seed: sim.seed,
     isLoaded: actorReady,
     terrainFloor: options.terrainFloor,
+    spawnGround: spawnGroundOf(options),
     isSolid: physicalSolid,
     bodySolid: isSolid,
     solidBricks: solidBricksFor(world, registry, inventory, s),

@@ -13,7 +13,7 @@ export const waterDepth = (wetBelow: (layers: number) => boolean): 1 | 2 | 3 => 
 
 export const deepWater = (depth: number): boolean => depth >= 3;
 
-export const waterAtFeet = (body: Body, liquid: LiquidAt) => {
+export const waterAtFeet = (body: Pick<Body, 'pos'>, liquid: LiquidAt) => {
   const x = Math.floor(body.pos[0]);
   const feet = Math.floor(body.pos[1]);
   const z = Math.floor(body.pos[2]);
