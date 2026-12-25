@@ -644,6 +644,10 @@ export class AgentHorde {
         continue;
       }
       loaded = true;
+      // A member that cannot act keeps the wait it had, which must not speak for the horde.
+      if (actor.incapacitated || actor.body.buried) {
+        continue;
+      }
       if (actor.attackWait > 0 || actor.agent!.obstacleBashWait > 0) {
         if (!actor.agent!.bashResisted) {
           return 'harmful';

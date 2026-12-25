@@ -1,5 +1,6 @@
 // The real guard tower under a horde: what stands on its legs, how the cab comes down and what a horde goes for.
 // Why it is built so: `packages/deadvox/docs/holdout.md`, "Large sites".
+import { boxIntersectsBody } from '@skelly/engine/internal/core/blockEntities.ts';
 import { CanonicalTerrain } from '@skelly/engine/internal/core/canonicalTerrain.ts';
 import { chunkLegs } from '@skelly/engine/internal/core/siegeLegs.ts';
 import type { ColumnSource } from '@skelly/engine/internal/core/site.ts';
@@ -279,4 +280,67 @@ it('leaves a tower on plain joists alone', () => {
   const { hurt, besieging } = sentAt('steel_joist');
   expect(besieging).toBe(false);
   expect(hurt).toEqual([]);
+});
+
+it('counts a buried member neither in the blows on a leg nor as one still getting somewhere', () => {
+  const standing = furnishedTower({ spawn: [3.5, deck + 1, 1.5] });
+  const { session, world, step } = standing;
+  // Three: what it takes to hurt a leg.
+  session.actors.releaseHorde('wave', registry.actors.get('shambler')!, {
+    center: [3.5, 1, -12],
+    count: 3,
+    target: [3.5, 1, 3.5],
+  });
+  const damage = () => feet.reduce((sum, cell) => sum + (world.blockDamage.get(cell)?.damage ?? 0), 0);
+  for (let frame = 0; frame < 1200 && damage() === 0; frame++) {
+    step(0.05);
+  }
+  expect(damage()).toBeGreaterThan(0);
+  const members = [...session.actors.store.entries()].map(([, actor]) => actor);
+  // A member in its cooldown, which burial freezes, and a column that it alone stands in.
+  const [x, z, striker] = members
+    .filter(({ attackWait, agent }) => attackWait > 0 || agent!.obstacleBashWait > 0)
+    .flatMap((member) =>
+      [-1, 0, 1].flatMap((dx) =>
+        [-1, 0, 1].map((dz) => {
+          const [mx, , mz] = member.body.pos;
+          return [Math.floor(mx) + dx, Math.floor(mz) + dz, member] as const;
+        }),
+      ),
+    )
+    .find(
+      ([cx, cz, member]) =>
+        !solidIn(standing, [cx, 1, cz]) &&
+        members.every((each) => boxIntersectsBody([cx, 1, cz], [1, 8, 1], each.body) === (each === member)),
+    )!;
+  // Kerbs round it wherever no other member stands, so that the fall finds it no way out.
+  for (const [dx, dz] of [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ] as const) {
+    const kerb: Vec3 = [x + dx, 1, z + dz];
+    if (
+      !(
+        solidIn(standing, kerb) ||
+        members.some((each) => each !== striker && boxIntersectsBody(kerb, [1, 1, 1], each.body))
+      )
+    ) {
+      world.setBlock(...kerb, blockId('dirt'));
+    }
+  }
+  world.setBlock(x, 7, z, blockId('dirt'));
+  world.setBlock(x, 8, z, blockId('dirt'));
+  standing.strike([x, 7, z]);
+  step(0.2);
+  expect(members.filter(({ body }) => body.buried)).toEqual([striker]);
+  const then = damage();
+  const horde = () => session.actors.snapshotState().hordes[0]!;
+  for (let second = 0; second < 180 && !horde().refused; second++) {
+    step(1);
+  }
+  expect(damage()).toBe(then);
+  expect(horde().refused).toBeDefined();
+  expect(horde().siege).toBeUndefined();
 });

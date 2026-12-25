@@ -1002,7 +1002,8 @@ export class AgentController {
     const blows: Blow[] = [];
     for (const actor of this.agentHorde.besiegers()) {
       const { bashStrike } = actor.type;
-      if (actor.tier !== 'unloaded' && bashStrike !== undefined && withinReach(actor.body, cell, reach)) {
+      const acts = actor.tier !== 'unloaded' && !actor.incapacitated && !actor.body.buried;
+      if (acts && bashStrike !== undefined && withinReach(actor.body, cell, reach)) {
         const strike = resolveBodyStrike(this.options, bashStrike, actor);
         blows.push({ strength: strike.impulse, kind: strike.kind });
       }
