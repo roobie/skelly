@@ -47,12 +47,12 @@ local tidyLaidAsphalt = laidAsphalt + { id: 'tidy_laid_asphalt', name: 'Tidy asp
     block('steel_leg', 'Steel tower leg', '#6e4436', 'stone', {
       weatherable: false,
       siegeLeg: true,
-      fallsTo: { yields: [{ item: 'scrap_metal', count: 1 }] },
+      fallsTo: { yields: [{ item: 'scrap_steel', count: 1 }] },
     }),
     // The corner posts of such a tower's cab. Loose scrap too: rubble from a post re-anchors the wreck in the air.
     block('steel_post', 'Steel tower post', '#6e4436', 'stone', {
       weatherable: false,
-      fallsTo: { yields: [{ item: 'scrap_metal', count: 1 }] },
+      fallsTo: { yields: [{ item: 'scrap_steel', count: 1 }] },
     }),
     // A modern storey floor is a reinforced-concrete slab spanning wall to wall; the boarded one wears
     // floorboards over it, so it looks and sounds like planks underfoot but holds as the slab.

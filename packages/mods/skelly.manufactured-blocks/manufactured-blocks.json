@@ -188,7 +188,7 @@
         "yields": [
           {
             "count": 1,
-            "item": "scrap_metal"
+            "item": "scrap_steel"
           }
         ]
       },
@@ -212,7 +212,7 @@
         "yields": [
           {
             "count": 1,
-            "item": "scrap_metal"
+            "item": "scrap_steel"
           }
         ]
       },
