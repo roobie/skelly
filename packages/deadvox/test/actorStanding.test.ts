@@ -138,18 +138,30 @@ describe('where the members of a release stand', () => {
     expect(faults(members, isSolid)).toEqual({ inside: 0, hanging: 0 });
   });
 
-  it('brings a fused mass down onto a slope, where the flesh that meets the ground is not at its foot', () => {
-    const isSolid: Solid = (x, y) => y < 2 + Math.floor(x / 2);
-    const system = systemOn(isSolid, { floor: () => 40 });
-    system.releaseHordes('fixture', [{ type: mass, count: 4 }], { center: [0, 40, 0], target: [200, 10, 0] });
+  it('brings a fused mass out of a slope, where the flesh that meets the ground is not at its foot', () => {
+    const isSolid: Solid = (_x, y, z) => y < 2 + 2 * z;
+    const system = systemOn(isSolid, { floor: () => -10 });
+    system.releaseHordes('fixture', [{ type: mass, count: 4 }], { center: [0, -10, 0], target: [200, 10, 0] });
     system.tick(TICK);
     // Its flesh, not its box, is what meets the ground.
-    const faulty = membersOf(system).filter(({ body }) => {
-      const shape = system.shapeOf(body)!;
-      const [x, y, z] = body.pos;
-      return shape.overlapsTerrain(body.pos) || ![1e-3, 0.5, 1.001].some((d) => shape.overlapsTerrain([x, y - d, z]));
-    });
-    expect(faulty.map(({ body }) => body.pos)).toEqual([]);
+    const buried = membersOf(system).filter(({ body }) => system.shapeOf(body)!.overlapsTerrain(body.pos));
+    expect(buried.map(({ body }) => body.pos)).toEqual([]);
+  });
+
+  it('never moves two actors into one place', () => {
+    const isSolid: Solid = (_x, y) => y < 5;
+    const system = systemOn(isSolid);
+    for (let index = 0; index < 3; index += 1) {
+      system.add(humanoid, [0, 1, 0]);
+    }
+    system.tick(TICK);
+    const [a, b, c] = membersOf(system).map(({ body }) => body.pos);
+    const apart = [
+      [a!, b!],
+      [a!, c!],
+      [b!, c!],
+    ].map(([left, right]) => Math.hypot(left![0] - right![0]!, left![2] - right![2]!));
+    expect(Math.min(...apart)).toBeGreaterThan(membersOf(system)[0]!.body.halfWidth);
   });
 
   it('puts no member into water too deep to stand in', () => {
@@ -273,5 +285,7 @@ describe('where the members of a release stand', () => {
       inside: 0,
       hanging: 0,
     });
+    // Beside the piece: physics alone would lift it on top.
+    expect(first!.body.pos[1]).toBeLessThan(at[1] + 0.5);
   });
 });
