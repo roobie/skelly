@@ -1545,7 +1545,7 @@ const withAsks = (asks: unknown[], start = 'home'): ComposedSiteDef =>
     asks: [...scenarioFixture().asks, ...asks],
   });
 
-it('refuses to stand inside at a gated compound, which starts a run only at its gate', () => {
+it('refuses to stand inside at a gated compound', () => {
   const atGate = withAsks([yardAsk()], 'yard');
   const { registry, issues } = load(atGate);
   expect(issues).toEqual([]);
