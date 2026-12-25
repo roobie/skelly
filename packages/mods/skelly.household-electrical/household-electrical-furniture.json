@@ -130,13 +130,13 @@
             {
               "count": 1,
               "fractions": [0.5, 0.59999999999999998, 0.69999999999999996, 0.80000000000000004, 0.90000000000000002, 1],
-              "item": "sheet_metal",
+              "item": "sheet_steel",
               "rounding": "floor"
             },
             {
               "count": 16,
               "fractions": [0.5, 0.59999999999999998, 0.69999999999999996, 0.80000000000000004, 0.90000000000000002, 1],
-              "item": "sheet_metal_small",
+              "item": "sheet_steel_small",
               "rounding": "floor"
             }
           ]

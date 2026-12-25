@@ -55,7 +55,7 @@ local mendClothing(item, minutes, patch=[{ item: 'sewing_thread', count: 1 }]) =
       model: 'hand_saw',
       tool: { qualities: { sawing: 1 } },
       salvageTimeGameMinutes: 5,
-      salvage: [{ item: 'scrap_metal', count: 1 }, { item: 'wooden_plank', count: 1 }],
+      salvage: [{ item: 'scrap_steel', count: 1 }, { item: 'wooden_plank', count: 1 }],
     },
   ],
   recipes: [
@@ -77,16 +77,16 @@ local mendClothing(item, minutes, patch=[{ item: 'sewing_thread', count: 1 }]) =
       [{ item: 'duct_tape', count: 1 }],
     ]),
     recipe('make_wire_strippers', 'tools', ['metal', 'electrical'], 'wire_strippers', 1, 18, mechanics, { hammering: 1 }, [
-      [{ item: 'scrap_metal', count: 1 }],
+      [{ item: 'scrap_steel', count: 1 }],
       [{ item: 'rubber_strip', count: 1 }],
       [{ item: 'fastener_pack', count: 1 }],
     ]) + bench,
     recipe('assemble_fastener_pack', 'materials', ['metal'], 'fastener_pack', 2, 6, crafting, { hammering: 1 }, [
       [{ item: 'nails', count: 5 }],
-      [{ item: 'scrap_metal', count: 1 }],
+      [{ item: 'scrap_steel', count: 1 }],
     ]),
     repair('repair_hammer', 'repair_tools', ['metal'], 'hammer', 'mechanics', 12, { repairing: 1 }, [
-      [{ item: 'scrap_metal', count: 1 }],
+      [{ item: 'scrap_steel', count: 1 }],
       [{ item: 'duct_tape', count: 1 }],
     ]),
     mendClothing('jeans', 10),
@@ -104,23 +104,23 @@ local mendClothing(item, minutes, patch=[{ item: 'sewing_thread', count: 1 }]) =
       [{ item: 'duct_tape', count: 2 }],
     ]),
     recipe('repair_kit', 'tools', ['metal', 'textile'], 'repair_kit', 1, 30, { crafting: 1 }, { hammering: 1 }, [
-      [{ item: 'scrap_metal', count: 2 }],
+      [{ item: 'scrap_steel', count: 2 }],
       [{ item: 'duct_tape', count: 1 }],
       [{ item: 'rag', count: 2 }],
     ]),
     repair('repair_crowbar', 'repair_tools', ['metal'], 'crowbar', 'crafting', 15, { repairing: 1 }, [
-      [{ item: 'scrap_metal', count: 1 }],
+      [{ item: 'scrap_steel', count: 1 }],
       [{ item: 'duct_tape', count: 1 }],
     ]),
-    repairBlock('repair_brick', ['metal'], 'brick', 'scrap_metal', 60, 30, 20, [[{ item: 'scrap_metal', count: 1 }]]),
+    repairBlock('repair_brick', ['metal'], 'brick', 'scrap_steel', 60, 30, 20, [[{ item: 'scrap_steel', count: 1 }]]),
     repairBlock('repair_planks', ['wood'], 'planks', 'wooden_plank', 20, 10, 15, [[{ item: 'wooden_plank', count: 1 }]]),
     recipe('sawn_plank', 'materials', ['wood'], 'wooden_plank', 1, 4, crafting, { sawing: 1 }, [[{ item: 'stick', count: 2 }]]) + bench + { searchTerms: ['saw'] },
     // Cutting sheet takes a metal tool, a torch or a metal saw, so each cut is one recipe per tool
     // (`packages/deadvox/SLICE-5.md`, "Bulk stock"). The ratios follow Cataclysm: DDA's sheet metal uncraft.
-    recipe('cut_sheet_metal_torch', 'materials', ['metal'], 'sheet_metal_small', 24, 3, crafting, { flame_cutting: 1 }, [[{ item: 'sheet_metal', count: 1 }]]),
-    recipe('cut_sheet_metal_saw', 'materials', ['metal'], 'sheet_metal_small', 24, 3, crafting, { metal_sawing: 1 }, [[{ item: 'sheet_metal', count: 1 }]]),
-    recipe('cut_small_sheet_torch', 'materials', ['metal'], 'scrap_metal', 5, 1, crafting, { flame_cutting: 1 }, [[{ item: 'sheet_metal_small', count: 1 }]]),
-    recipe('cut_small_sheet_saw', 'materials', ['metal'], 'scrap_metal', 5, 1, crafting, { metal_sawing: 1 }, [[{ item: 'sheet_metal_small', count: 1 }]]),
+    recipe('cut_sheet_steel_torch', 'materials', ['metal'], 'sheet_steel_small', 24, 3, crafting, { flame_cutting: 1 }, [[{ item: 'sheet_steel', count: 1 }]]),
+    recipe('cut_sheet_steel_saw', 'materials', ['metal'], 'sheet_steel_small', 24, 3, crafting, { metal_sawing: 1 }, [[{ item: 'sheet_steel', count: 1 }]]),
+    recipe('cut_small_sheet_steel_torch', 'materials', ['metal'], 'scrap_steel', 5, 1, crafting, { flame_cutting: 1 }, [[{ item: 'sheet_steel_small', count: 1 }]]),
+    recipe('cut_small_sheet_steel_saw', 'materials', ['metal'], 'scrap_steel', 5, 1, crafting, { metal_sawing: 1 }, [[{ item: 'sheet_steel_small', count: 1 }]]),
     recipe('door_bar', 'fixtures', ['wood'], 'door_bar', 1, 10, crafting, { sawing: 1 }, [[{ item: 'wooden_plank', count: 2 }]]) + bench,
   ] + (import 'tools/jsonnet/lib/sharpen-recipes.libsonnet').sharpenRecipes(
     (import 'packages/mods/skelly.hand-tools/hand-tools-items.jsonnet').items,

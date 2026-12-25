@@ -40,7 +40,7 @@ local building(id, tags, entity, level, qualities, components, searchTerm, minut
       [
         [{ item: 'starter_motor_light', count: 1 }],
         [{ item: 'wooden_plank', count: 4 }],
-        [{ item: 'sheet_metal_small', count: 1 }],
+        [{ item: 'sheet_steel_small', count: 1 }],
         [{ item: 'copper_wire', count: 1 }],
         [{ item: 'fastener_pack', count: 1 }],
       ],
@@ -48,12 +48,12 @@ local building(id, tags, entity, level, qualities, components, searchTerm, minut
     ),
     // A nail a scrap is the most that closes no loop: assembled fastener packs, taken apart, give scrap for nails.
     recipe('furnace_nails', 'materials', ['metal'], { item: 'nails', count: 10 }, 10, { skill: 'crafting', level: 0 },
-           { crafting: 0 }, {}, [[{ item: 'scrap_metal', count: 10 }]], 'furnace') + { workstation: 'furnace' },
+           { crafting: 0 }, {}, [[{ item: 'scrap_steel', count: 10 }]], 'furnace') + { workstation: 'furnace' },
     building(
       'build_furnace', ['electrical', 'metal'], 'site_furnace', 2, { screwing: 1 },
       [
-        [{ item: 'sheet_metal', count: 1 }],
-        [{ item: 'scrap_metal', count: 8 }],
+        [{ item: 'sheet_steel', count: 1 }],
+        [{ item: 'scrap_steel', count: 8 }],
         [{ item: 'copper_wire', count: 4 }],
         [{ item: 'fuse', count: 2 }],
       ],
@@ -63,8 +63,8 @@ local building(id, tags, entity, level, qualities, components, searchTerm, minut
     building(
       'build_fridge', ['electrical', 'metal'], 'fridge', 2, { screwing: 1 },
       [
-        [{ item: 'sheet_metal', count: 1 }],
-        [{ item: 'sheet_metal_small', count: 16 }],
+        [{ item: 'sheet_steel', count: 1 }],
+        [{ item: 'sheet_steel_small', count: 16 }],
         [{ item: 'starter_motor_light', count: 1 }],
         [{ item: 'copper_wire', count: 4 }],
         [{ item: 'fastener_pack', count: 1 }],

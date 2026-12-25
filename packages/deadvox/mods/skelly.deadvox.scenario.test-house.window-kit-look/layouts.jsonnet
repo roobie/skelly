@@ -38,7 +38,7 @@ local window(furniture) = { furniture: 'clear_casement_window', facing: 'n', fix
           { item: 'nylon_cord', count: 2, placement: 'surface' },
         ],
       },
-      K: { furniture: 'sheet_metal_stack', facing: 'n', items: [{ item: 'sheet_metal', count: 4 }] },
+      K: { furniture: 'sheet_metal_stack', facing: 'n', items: [{ item: 'sheet_steel', count: 4 }] },
       B: { furniture: 'board_stack', facing: 'n', items: [{ item: 'wooden_plank', count: 18 }] },
     },
     layers: [

@@ -557,16 +557,16 @@ it('the sheet-metal stack accepts both sheet sizes but not scrap, and a sheet-me
   const piece = inventory.furnish({ type: stack.id, pos: [0, 0, 0], size: [...stack.size], facing: 'n' })!;
   inventory.entities.markSearched(piece);
   const target = { kind: 'furniture', entity: piece, pocket: 0 } as const;
-  expect(inventory.add(inventory.create('sheet_metal'), target)).toBe(true);
-  expect(inventory.add(inventory.create('sheet_metal_small'), target)).toBe(true);
-  expect(inventory.add(inventory.create('scrap_metal'), target)).toBe(false);
+  expect(inventory.add(inventory.create('sheet_steel'), target)).toBe(true);
+  expect(inventory.add(inventory.create('sheet_steel_small'), target)).toBe(true);
+  expect(inventory.add(inventory.create('scrap_steel'), target)).toBe(false);
   const yields = registry.furniture.get('fridge')!.takeApart!.yield!.yields.map(({ item }) => item);
-  expect(yields).toEqual(expect.arrayContaining(['sheet_metal', 'sheet_metal_small']));
-  expect(yields).not.toContain('scrap_metal');
+  expect(yields).toEqual(expect.arrayContaining(['sheet_steel', 'sheet_steel_small']));
+  expect(yields).not.toContain('scrap_steel');
 });
 
 it('each sheet cut is reachable with a torch and with a metal saw, and a tool item provides each', () => {
-  const sheets = ['sheet_metal', 'sheet_metal_small'];
+  const sheets = ['sheet_steel', 'sheet_steel_small'];
   const tools = ['flame_cutting', 'metal_sawing'];
   const recipes = [...registry.recipes.values()];
   for (const sheet of sheets) {

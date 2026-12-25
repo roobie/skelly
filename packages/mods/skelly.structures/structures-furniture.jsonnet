@@ -106,7 +106,7 @@ local bulkStock = [
     ] + [sheetBox(layer) for layer in std.range(0, sheetLayers - 1)],
     container: {
       stockpile: true,
-      accepts: ['sheet_metal', 'sheet_metal_small'],
+      accepts: ['sheet_steel', 'sheet_steel_small'],
       maxCount: sheetLayers,
       pockets: [{ layout: 'pile', handlingSimSeconds: 1.2 }],
     },
