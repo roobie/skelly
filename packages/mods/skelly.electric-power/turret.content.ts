@@ -49,7 +49,7 @@ const jfxr = (name: string, overrides: Record<string, number | string | boolean>
 
 const parts = (counts: Record<string, number>) => Object.entries(counts).map(([item, count]) => [{ item, count }]);
 
-// Any hand with some mechanical practice can put one together: the missing thing is the emitter, not a secret.
+// Any hand with some mechanical practice can mend one, as with the siren: the rare thing is the emitter, not a secret.
 const work = (id: string, timeGameMinutes: number, components: Record<string, number>) => ({
   id,
   category: 'fixtures',
@@ -62,7 +62,7 @@ const work = (id: string, timeGameMinutes: number, components: Record<string, nu
   components: parts(components),
 });
 
-// The emitter always comes out whole; the rest is a skill-rolled share, always less than it cost to build.
+// The emitter always comes out whole; the rest is a skill-rolled share.
 const recovered = (item: string, count: number) => ({
   item,
   count,

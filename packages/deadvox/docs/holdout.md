@@ -435,7 +435,8 @@ one the player can obtain in play and run from the plant, so restoring the plant
 how the player defends and lives. The compound has a floodlight, the player can build a
 siren, an electric fence and a fridge, and a fridge in the compound runs on its grid and keeps food longer there; see
 `holdout.md`, "Home compound", `electricity.md`, "Electric fence", and `electricity.md`, "Cold stores".
-Turrets remain to build.
+The turret is a piece that no run yields until the laser emitter has a loot row (#2320); see `electricity.md`,
+"Laser turret".
 
 Ready-made fence pieces stand only at large sites a run may lack, farms among them, and never
 where every run has a site, so a fence found whole is luck and building one is the sure way. They

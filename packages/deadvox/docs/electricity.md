@@ -17,6 +17,7 @@ read_if:
   - you're changing whether a found generator starts running, or what a dry one does
   - you're changing whether a running generator makes noise, or how far it is heard
   - you're changing the electric fence, what joins its runs, who it shocks and when, or what its pieces cost
+  - you're changing the laser turret, what it may fire on, what it costs to come by or what gives it away
 ---
 
 # Electricity
@@ -428,3 +429,23 @@ A player can build and repair every piece from common parts, the energiser with 
 is earned by salvage rather than by reaching a rare site. Taking a piece apart returns less than it cost. See
 `packages/mods/skelly.electric-power/fence.content.ts`. To check it by eye and by play, use
 `mods/skelly.deadvox.scenario.fence-look/README.md`.
+
+## Laser turret
+
+The turret is the defence that fights unattended, so what bounds it is where it is stood and what it costs to run, not
+the player's attention. It covers a wedge in front of it, which makes aiming it at a way in a choice, and it draws
+enough that running turrets competes with the rest of the home. It fires only where its beam can reach, so a fence or a
+window that stops zombies and not the beam is a place to stand it behind. It holds fire while its owner is near the
+line: a defence that can shoot the player would be one to switch off before going home. See
+`packages/engine/src/core/turret.ts`, `Turrets`.
+
+Each shot is heard far off and draws more, as fighting at a fence does, so the guard is not free. The hum is for the
+player alone, to tell a live turret from a dead one without giving the home away.
+
+The emitter is the rare part, and the rest is common salvage that any mechanic can mend. Taking a turret apart always
+gives the emitter back, so moving or rebuilding a defence never destroys the find. The turret has no build recipe
+until the emitter has a loot row (#2320): with no way to find the part, the recipe could never be made. A turret takes
+as much breaking as a siren, so zombies can put it out only by working at it.
+
+See `packages/mods/skelly.electric-power/turret.content.ts`. To check it by eye and by play, use
+`mods/skelly.deadvox.scenario.turret-look/README.md`.
