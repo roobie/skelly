@@ -54,6 +54,8 @@ export interface WorkSite {
     readonly itemUid?: number;
   };
   readonly fault?: SiteFault;
+  /** What the fitted part holds, in words. */
+  readonly holds?: string;
   /** Lists a site that offers no work now with those that do, and numbers it on the model. */
   readonly kept?: boolean;
   /** What the player can do at the site; none where it offers no work. */
@@ -67,6 +69,8 @@ export interface WorkSiteProducer {
   /** The name the review's heading gives a served target. */
   readonly name: (target: WorkTarget) => string;
   readonly sites: (target: WorkTarget) => WorkSite[];
+  /** One line about the whole model, over its sites; none says nothing. */
+  readonly status?: (target: WorkTarget) => string | undefined;
   /** What the target's sites show beyond the screen's own choices, so a change to it redraws the review. */
   readonly drawState: (target: WorkTarget) => unknown;
 }
@@ -81,6 +85,7 @@ export const eitherSites = (...producers: readonly WorkSiteProducer[]): WorkSite
     serves: (target) => serving(target) !== undefined,
     name: (target) => serving(target)?.name(target) ?? '',
     sites: (target) => serving(target)?.sites(target) ?? [],
+    status: (target) => serving(target)?.status?.(target),
     drawState: (target) => serving(target)?.drawState(target),
   };
 };

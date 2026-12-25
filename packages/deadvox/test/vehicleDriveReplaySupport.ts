@@ -185,6 +185,13 @@ export const driveGame = ({
         spectatorAllows: () => true,
         locomotionPressed: () => undefined,
         hintCommand: () => false,
+        // Nothing is open, so a key that could belong to a screen goes on to play.
+        modal: {
+          ...routerPorts({}).presentation.modal,
+          readingOpen: () => false,
+          screenOpen: () => false,
+          mainMenuOpen: () => false,
+        },
         // A command that starts a long action leaves the inventory, which is never open here.
         closeInventoryScreen: () => undefined,
         syncMenuState: () => undefined,
@@ -241,6 +248,7 @@ export const driveGame = ({
     meshes: { carry: () => undefined },
     keyHeld: (action) => held.has(action),
     admitted: () => router.keyAdmitted(),
+    keysRefused: () => !router.admitsKey(),
     lookSensitivityRadiansPerPixel: 0.002,
     viewRadiusChunks: () => 2,
   });

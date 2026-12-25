@@ -537,6 +537,34 @@ it('draws the live turn and tip keys as key caps in the carry hint, follows a re
   }
 });
 
+it.each([
+  { prompt: 'the reason itself', hint: 'reason', messages: true, interaction: true, marked: true },
+  { prompt: 'the reason, messages off', hint: 'reason', messages: false, interaction: true, marked: true },
+  { prompt: 'something else, as at a doorway', hint: 'F: open the door', messages: true, interaction: true },
+  { prompt: 'nothing, as rolling', hint: undefined, messages: true, interaction: true },
+  { prompt: 'hidden, interaction hints off', hint: 'reason', messages: true, interaction: false },
+])('says a refused press’s reason exactly once, the prompt being $prompt', ({ hint, marked = false, ...options }) => {
+  const reason = 'fixture refusal reason';
+  const prompt = drawn(
+    playPromptText(
+      {
+        now: 1,
+        notice: reason,
+        noticeUntil: 2,
+        interactionHint: hint === 'reason' ? reason : hint,
+        itemActionHint: undefined,
+        interruption: undefined,
+        resting: false,
+      },
+      hudVisibility({ ...DEFAULT_HUD_OPTIONS, shown: true, ...options }),
+      text.prompt,
+      inputBindings,
+    ),
+  );
+  expect(prompt.textContent!.split(reason)).toHaveLength(2);
+  expect(prompt.querySelector('.prompt-answer') !== null).toBe(marked);
+});
+
 it('shows a refusal reason only when the messages option is on', () => {
   const reason = 'fixture refusal reason';
   const state = Object.freeze({
