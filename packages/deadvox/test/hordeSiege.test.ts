@@ -277,6 +277,7 @@ it.each([
 ])('ends a siege once its prey is %s', (_, move) => {
   const tower = siege(FIVE);
   tower.run(30, () => tower.damaged().length > 0);
+  expect(tower.besieging()).toBe(1);
   move(tower);
   tower.run(15, () => tower.besieging() === 0);
   expect(tower.besieging()).toBe(0);
@@ -298,7 +299,17 @@ it('carries a refusal across a save and load', () => {
   const tower = siege(TWO);
   tower.run(120, () => tower.refusals() === 1);
   expect(tower.refusals()).toBe(1);
-  tower.reload();
   tower.run(REFUSAL_SIM_SECONDS / 2);
+  const left = () => tower.hordes()[0]!.refused!.remainingSimSeconds;
+  const saved = left();
+  expect(saved).toBeLessThan(REFUSAL_SIM_SECONDS * 0.6);
+  tower.reload();
+  expect(left()).toBe(saved);
+  // Both sides of its end: still refused just before the time left has passed, gone for again just after.
+  tower.run(saved - 2);
+  expect(tower.refusals()).toBe(1);
   expect(tower.besieging()).toBe(0);
+  tower.run(4, () => tower.besieging() === 1);
+  expect(tower.refusals()).toBe(0);
+  expect(tower.besieging()).toBe(1);
 });
