@@ -604,8 +604,8 @@ a slope, and what falls off the roof may land under it.
 - **While one wheel is left it stands as it did,** as if on the jack; driving it lets the bare corners down by the
   physics.
 - **A wheel going on raises it, and never lowers it.** A car already on a wheel takes another as it is where a hub hangs
-  over a hole, loaded ground with none in reach: something else is holding it. Ground not loaded or too steep refuses as
-  for any car.
+  over a hole, loaded ground with none in reach: something else is holding it. Ground not loaded, too steep or too
+  uneven under the hubs is not a hole, and refuses as for any car.
 - **No pose strands it.** A pose is taken only if the ground under the hubs as they would then lie holds it, so a wheel
   can always be put back.
 - **The job refuses where the car cannot move:** see `packages/engine/src/core/vehicleSettling.ts`, `planSettling`. It
@@ -617,7 +617,8 @@ a slope, and what falls off the roof may land under it.
 - **The wheel taken off is laid clear of the car as it will lie,** so the game never puts a thing where the next job
   complains of it.
 - **The Work on screen judges the shown site alone, and its rows share verdicts until reach changes,** because
-  judging where a car would go takes long enough to stall the screen. Start, and the job, judge for themselves.
+  judging where a car would go takes long enough to stall the screen. Start, and the job, judge for themselves. A
+  refusal for somebody in the way is asked again while it shows, since they can leave without reach changing.
 
 ### Opening parts
 

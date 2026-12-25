@@ -65,6 +65,7 @@ interface WorldWork {
 export const mountCraftPanel = (
   panel: HTMLElement,
   session: Pick<Session, 'inventory' | 'character' | 'reach'> & {
+    sim: Pick<Session['sim'], 'time'>;
     crafting: Pick<
       Session['crafting'],
       | 'startReason'
@@ -543,6 +544,8 @@ export const mountCraftPanel = (
       placement?.recipeId,
       placement?.destination,
       world && controls.sites.drawState(world.target),
+      // Somebody in the way of the shown row leaves unannounced, so it is asked again twice a second.
+      shownParts?.service?.somebody && Math.floor(session.sim.time * 2),
       surface(),
     ]);
   const render = (reach: ReturnType<Session['reach']>): void => {

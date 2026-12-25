@@ -5,7 +5,6 @@
 
 import process from 'node:process';
 import { actionText } from '@skelly/engine/input';
-import { CanonicalTerrain } from '@skelly/engine/internal/core/canonicalTerrain.ts';
 import { coreMessage, refusalText } from '@skelly/engine/internal/core/coreText.ts';
 import { dropTarget } from '@skelly/engine/internal/core/options.ts';
 import { bodyOverlapsPieces } from '@skelly/engine/internal/core/physics.ts';
@@ -13,22 +12,23 @@ import { applyPose, invertPose } from '@skelly/engine/internal/core/vehiclePose.
 import { buildFramePose, projectBuild } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import type { Item } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
-import { CHUNK, type Vec3 } from '@skelly/engine/world';
+import type { Vec3 } from '@skelly/engine/world';
 import { contentLookup } from '@skelly/presentation/ui';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { fixtureTerrain } from './fixtures/terrain.ts';
-import {
-  blockId,
-  capture,
-  createRuntime,
-  encodeFixture,
-  fixtureActorColumn,
-  formatVersion,
-  type Runtime,
-  scale,
-} from './snapshotTestSupport.ts';
+import { capture, createRuntime, encodeFixture, formatVersion, scale } from './snapshotTestSupport.ts';
 import { sweepGroup } from './sweeps.ts';
 import { registry } from './vehicleDriveReplaySupport.ts';
+import {
+  boundsOf,
+  FLOOR_ROW,
+  floorTop,
+  jobOf,
+  LAST,
+  oneWheelLeft,
+  onRoof,
+  placeFloor,
+  type Stage,
+} from './vehicleLyingSupport.ts';
 import {
   type CarGame,
   carGame,
@@ -115,6 +115,9 @@ const leftAs = (blueprint: string, start: 'flat' | 'slope' | 'leaning'): Stood =
   game.frames(120);
   game.release('drive.brake');
   if (start === 'leaning') {
+    if (wheelsOn(game) !== 2) {
+      throw new Error(`Fixture would drive on ${wheelsOn(game)} wheels, not two`);
+    }
     startEngine(game);
     figures.droveLeaning = driveFor(game, { metres: LIMPED, seconds: 20 }).distance;
     stop(game);
@@ -157,10 +160,8 @@ const beside = (game: CarGame, plan: ReturnType<typeof planFor>) => {
   const pieces = projectBuild(game.inventory.registry, game.inventory.vehicles, scale.blockSize, game.id).flatMap(
     ({ hulls }) => hulls,
   );
-  const inside = (x: number, z: number) => {
-    body.pos = [x, game.session.body.pos[1], z];
-    return bodyOverlapsPieces(body, pieces, scale.blockSize);
-  };
+  const at = (x: number, z: number): Vec3 => [x, game.session.body.pos[1], z];
+  const inside = (x: number, z: number) => bodyOverlapsPieces({ ...body, pos: at(x, z) }, pieces, scale.blockSize);
   const sides = [
     [Math.min(...zs!) - 1, 0.02],
     [Math.max(...zs!) + 1, -0.02],
@@ -171,8 +172,12 @@ const beside = (game: CarGame, plan: ReturnType<typeof planFor>) => {
       for (let steps = 0; steps < 100 && !inside(x, z + inward); steps++) {
         z += inward;
       }
+      if (inside(x, z)) {
+        continue;
+      }
       // As close as they can stand without being in it.
-      const refusal = inside(x, z) ? undefined : sim.actions.craft!.admit(plan);
+      body.pos = at(x, z);
+      const refusal = sim.actions.craft!.admit(plan);
       if (refusal !== undefined) {
         return refusalText(refusal);
       }
@@ -258,65 +263,8 @@ describe('taking a car off its wheels and putting it back', () => {
   });
 });
 
-const spawn: Vec3 = [
-  fixtureActorColumn[0] * CHUNK + 8.5,
-  (scale.maxCy - 1) * CHUNK + 1.0001,
-  fixtureActorColumn[1] * CHUNK + 8.5,
-];
-/** The row of cells the floor fills, and the height of its surface in metres. */
-const FLOOR_ROW = Math.floor(spawn[1]) - 1;
-const floorTop = (FLOOR_ROW + 1) * scale.blockSize;
-const LAST = 'rear_wheel_near';
 const { inTheWay } = actionText(registry).vehicleParts;
 
-const placeFloor = (runtime: Runtime) => {
-  for (let dx = -8; dx <= 14; dx++) {
-    for (let dz = -8; dz <= 12; dz++) {
-      runtime.world.setBlock(Math.floor(spawn[0]) + dx, FLOOR_ROW, Math.floor(spawn[2]) + dz, blockId('planks'));
-    }
-  }
-};
-
-/** A hatchback on its last wheel beside the player, with the tools at the feet and empty hands. */
-const oneWheelLeft = () => {
-  const runtime = createRuntime(undefined, false, undefined, {
-    spawn,
-    // As in play: what rested on the cells a car leaves is judged.
-    terrainDestruction: (world) => ({
-      terrain: new CanonicalTerrain(world, fixtureTerrain({ scale })),
-      source: { furnitureIn: () => [], lootPointsIn: () => [], supplySourcesIn: () => [], actorsIn: () => [] },
-    }),
-  });
-  placeFloor(runtime);
-  const { inventory } = runtime;
-  const feet = () => ({ kind: 'pile' as const, pos: inventory.dropFeet()! });
-  for (const held of [inventory.hands.left, inventory.hands.right]) {
-    if (held && !inventory.move(held, feet()).ok) {
-      throw new Error('Fixture hand did not empty');
-    }
-  }
-  // Beside the feet, which stay free for the wheel.
-  const [x, y, z] = inventory.dropFeet()!;
-  for (const tool of ['scissor_jack', 'wrench']) {
-    if (!inventory.add(inventory.create(tool), { kind: 'pile', pos: [x - 1, y, z] })) {
-      throw new Error(`Fixture ${tool} did not fit`);
-    }
-  }
-  const id = inventory.registerVehicle(
-    { blueprint: 'hatchback', placementKey: 'off.wheels', origin: [spawn[0] + 1, spawn[1], spawn[2] + 3], facing: 'n' },
-    ['front_wheel_near', 'front_wheel_far', 'rear_wheel_far'],
-  );
-  return { runtime, inventory, id };
-};
-type Stage = ReturnType<typeof oneWheelLeft>;
-
-const boundsOf = ({ inventory, id }: Stage) => {
-  const points = corners({ inventory, id } as CarGame);
-  return [0, 1, 2].map((axis) => {
-    const along = points.map((point) => point[axis]!);
-    return { min: Math.min(...along), max: Math.max(...along) };
-  }) as [{ min: number; max: number }, { min: number; max: number }, { min: number; max: number }];
-};
 /** The cell under the middle of the car. */
 const under = (stage: Stage): Vec3 => {
   const [x, , z] = boundsOf(stage);
@@ -328,17 +276,7 @@ const under = (stage: Stage): Vec3 => {
 };
 /** Stands the player on the middle of the roof. */
 const climb = (stage: Stage) => {
-  const [x, , z] = boundsOf(stage);
-  const [middleX, middleZ] = [(x.min + x.max) / 2, (z.min + z.max) / 2];
-  const reach = stage.runtime.session.body.halfWidth * scale.blockSize;
-  const roof = corners({ inventory: stage.inventory, id: stage.id } as CarGame)
-    .filter(([across, , along]) => Math.abs(across - middleX) < reach && Math.abs(along - middleZ) < reach)
-    .reduce((top, [, up]) => Math.max(top, up), 0);
-  stage.runtime.session.body.pos = [
-    middleX / scale.blockSize,
-    roof / scale.blockSize + 0.001,
-    middleZ / scale.blockSize,
-  ];
+  stage.runtime.session.body.pos = onRoof(stage);
 };
 
 /** The tools go on the player's back, where they are in reach wherever the player is. */
@@ -385,7 +323,6 @@ const dropFromRoof = (stage: Stage) => {
 
 const begin = (stage: Stage, fittingId = LAST, spare?: Item) =>
   stage.runtime.sim.actions.beginCraft(planFor(stage, fittingId, spare));
-const jobOf = ({ inventory, id }: Stage) => inventory.vehicles.get(id)!.work!;
 /** Runs a share of the job's remaining time; the whole of it ends the job. */
 const work = (stage: Stage, share: number) => {
   const { duration, elapsed } = jobOf(stage).work!;
@@ -404,6 +341,8 @@ const state = ({ inventory, id }: Stage) => {
     vehicle.fittings.map(({ item }) => item.uid),
     [...inventory.piles.values()],
     [inventory.hands.left?.uid, inventory.hands.right?.uid],
+    // What is in hand and worn, with all it holds, as the tools on a back.
+    inventory.carried(),
     vehicle.work && { uid: vehicle.work.uid, work: { ...vehicle.work.work, elapsed: undefined, stopped: undefined } },
   ]);
 };
@@ -514,6 +453,7 @@ describe('a job on a car that was paused', () => {
     answer: resume(stage),
     left: state(stage),
     elapsed: jobOf(stage).work!.elapsed,
+    job: stage.runtime.sim.actions.job,
   });
   /** As `tried` finds a job turned away for `reason`: nothing of it spent. */
   const turnedAway = (stage: Stage, reason: string) => ({
@@ -521,6 +461,7 @@ describe('a job on a car that was paused', () => {
     answer: reason,
     left: state(stage),
     elapsed: jobOf(stage).work!.elapsed,
+    job: expect.objectContaining({ workUid: jobOf(stage).uid, stopped: true }),
   });
 
   it('is not resumed while something lies under the car, and finishes once that is gone', () => {

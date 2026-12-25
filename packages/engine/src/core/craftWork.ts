@@ -608,7 +608,7 @@ export const craftActionHooks = (
       inventory.version += 1;
     }
   },
-  validate: (uid, running) => {
+  validate: (uid, running, judged) => {
     const item = inventory.itemByUid(uid);
     const work = item?.work;
     if (!(item && work)) {
@@ -625,7 +625,7 @@ export const craftActionHooks = (
       );
     }
     if (work.kind === 'partService') {
-      const context = { snapshot: reach(), character, work: item, running };
+      const context = { snapshot: reach(), character, work: item, running, judged };
       return partJobRefusal(inventory, parts, parts?.hosted(item, work), context);
     }
     if (!handsReady(inventory, item, host !== undefined)) {

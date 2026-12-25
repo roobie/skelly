@@ -127,12 +127,21 @@ const judgedOnce = (
   vehicleId: number,
   after: Parameters<SettleJob>[1],
 ): string | undefined => {
-  const key = `${vehicleId} ${after.map(({ id, item }) => `${id}:${item.type}`).join()}`;
-  if (judged?.has(key)) {
-    return judged.get(key);
+  if (!judged) {
+    return settle(vehicleId, after).refusal;
   }
-  const { refusal } = settle(vehicleId, after);
-  judged?.set(key, refusal);
+  const key = `${vehicleId} ${after.map(({ id, item }) => `${id}:${item.type}`).join()}`;
+  if (judged.kept.has(key)) {
+    return judged.kept.get(key);
+  }
+  const passing = judged.passing.get(key);
+  const { refusal, somebody } = passing === undefined ? settle(vehicleId, after) : { refusal: passing, somebody: true };
+  if (somebody && refusal !== undefined) {
+    judged.passing.set(key, refusal);
+    judged.somebody = true;
+  } else {
+    judged.kept.set(key, refusal);
+  }
   return refusal;
 };
 

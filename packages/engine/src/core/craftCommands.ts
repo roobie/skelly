@@ -36,6 +36,7 @@ import {
   type PartServiceRequest,
   type PartServiceTarget,
   type PartServiceWork,
+  type PreviewVerdicts,
   planPartService,
   planVehiclePartService,
   type ServiceSlot,
@@ -140,6 +141,8 @@ export interface PartServiceOption {
   qualities: { quality: string; required: number; best: number }[];
   skills: { skill: string; required: number; available: number }[];
   refusal: ActionRefusal | undefined;
+  /** The refusal is for somebody in the way, so it is worth asking again. */
+  somebody?: true;
 }
 
 /** The job a piece hosts, as its Continue would resume it: the same job and progress, read-only. */
@@ -155,6 +158,8 @@ export interface PieceWorkProjection {
   /** What finishing gives: a take apart's snapshotted yield. */
   outputs: { item: string; count: number }[];
   refusal: ActionRefusal | undefined;
+  /** As on `PartServiceOption`. */
+  somebody?: true;
 }
 
 export interface EntityRepairProjection {
@@ -189,11 +194,12 @@ export class CraftCommands {
   private readonly reach: () => ReachSnapshot;
   /** What the previews have judged since reach last changed, which is when what they show is read again. */
   private judged: { of: ReachSnapshot; verdicts: Map<string, string | undefined> } | undefined;
-  private verdictsAt(of: ReachSnapshot): Map<string, string | undefined> {
+  /** For one question's rows. */
+  private verdictsAt(of: ReachSnapshot): PreviewVerdicts {
     if (this.judged?.of !== of) {
       this.judged = { of, verdicts: new Map() };
     }
-    return this.judged.verdicts;
+    return { kept: this.judged.verdicts, passing: new Map() };
   }
   constructor({
     inventory,
@@ -625,11 +631,9 @@ export class CraftCommands {
   } {
     const snapshot = this.reach();
     const { fits, nearMisses } = this.vehicleSpares(target, snapshot);
+    const verdicts = this.verdictsAt(snapshot);
     const options = (items: readonly Item[]) =>
-      items.map(
-        ({ uid }) =>
-          this.vehiclePlan(target, { target, operation: 'fit', itemUid: uid }, this.verdictsAt(snapshot))!.option,
-      );
+      items.map(({ uid }) => this.vehiclePlan(target, { target, operation: 'fit', itemUid: uid }, verdicts)!.option);
     return { fits: options(fits), nearMisses: options(nearMisses) };
   }
   /** The item of each fit `vehicleFitOptions` offers, in its order, with none of them judged. */
@@ -677,10 +681,7 @@ export class CraftCommands {
     }
     return planned.option.refusal ?? this.sim.actions.beginCraft(planned.plan);
   }
-  private servicePlan(
-    request: PartServiceRequest,
-    judged?: Map<string, string | undefined>,
-  ): PlannedService | undefined {
+  private servicePlan(request: PartServiceRequest, judged?: PreviewVerdicts): PlannedService | undefined {
     const { target } = request;
     return target.kind === 'piece' ? this.slotPlan(target, request) : this.vehiclePlan(target, request, judged);
   }
@@ -704,7 +705,7 @@ export class CraftCommands {
   private vehiclePlan(
     target: Extract<PartServiceTarget, { kind: 'vehicle' }>,
     request: PartServiceRequest,
-    judged?: Map<string, string | undefined>,
+    judged?: PreviewVerdicts,
   ): PlannedService | undefined {
     const { vehicleId, site } = target;
     const spare = request.operation === 'fit' ? this.inventory.itemByUid(request.itemUid) : undefined;
@@ -753,12 +754,18 @@ export class CraftCommands {
       slot: string;
       housed: { condition: number } | undefined;
       never?: string | undefined;
-      judged?: Map<string, string | undefined> | undefined;
+      judged?: PreviewVerdicts | undefined;
     },
   ): PlannedService {
     const location = plan.spare && this.inventory.locate(plan.spare);
     const where = location && spareWhere(this.inventory.registry, location);
     const { craft } = this.sim.actions;
+    // This row's own, so what is heard of it is said of no other.
+    const heard = judged && { ...judged };
+    const refusal =
+      never ??
+      this.startReason(plan.spare) ??
+      (craft ? craft.admit(plan, undefined, heard) : 'Missing craft action owner');
     return {
       plan,
       option: {
@@ -770,10 +777,8 @@ export class CraftCommands {
         timeGameMinutes: plan.timeGameMinutes,
         qualities: status.qualities.map(({ quality, required, available }) => ({ quality, required, best: available })),
         skills: status.skills.map(({ skill, required, available }) => ({ skill, required, available })),
-        refusal:
-          never ??
-          this.startReason(plan.spare) ??
-          (craft ? craft.admit(plan, undefined, judged) : 'Missing craft action owner'),
+        refusal,
+        ...(heard?.somebody ? { somebody: true } : {}),
       },
     };
   }
@@ -790,7 +795,10 @@ export class CraftCommands {
     if (!(item && work)) {
       return undefined;
     }
-    const resume = this.existingWorkOptions(item.uid, item).find(({ operation }) => operation === 'continue')!.plan;
+    // Nothing is kept: this only hears whether it is somebody in the way.
+    const heard: PreviewVerdicts = { kept: new Map(), passing: new Map() };
+    const options = this.existingWorkOptions(item.uid, item, heard);
+    const resume = options.find(({ operation }) => operation === 'continue')!.plan;
     return {
       workUid: item.uid,
       name: jobName(this.inventory.registry, work),
@@ -799,6 +807,7 @@ export class CraftCommands {
       held: work.components.map(({ type, count }) => ({ item: type, count })),
       outputs: 'outputs' in work ? work.outputs.map((output) => ({ ...output })) : [],
       refusal: resume.ok ? undefined : (resume.refusal ?? resume.reason),
+      ...(heard.somebody ? { somebody: true } : {}),
     };
   }
   private repairTarget(type: string, ceiling: number): Item | undefined {
@@ -855,7 +864,7 @@ export class CraftCommands {
       },
     ];
   }
-  private existingWorkOptions(uid: number, item: Item): WorkOption[] {
+  private existingWorkOptions(uid: number, item: Item, judged?: PreviewVerdicts): WorkOption[] {
     const { work } = item;
     if (!work) {
       return [];
@@ -868,7 +877,7 @@ export class CraftCommands {
       (this.queue.busy ? coreMessage(registry, 'handsBusy') : undefined) ??
       (crafting && job.workUid !== uid ? coreMessage(registry, 'otherCraft') : undefined) ??
       (crafting ? coreMessage(registry, 'alreadyWorking') : undefined) ??
-      this.sim.actions.craft?.validate(uid);
+      this.sim.actions.craft?.validate(uid, false, judged);
     const name = jobName(registry, work).toLowerCase();
     const apart = this.reachable(uid);
     return [

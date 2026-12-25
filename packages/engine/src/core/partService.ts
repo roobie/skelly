@@ -65,8 +65,17 @@ export interface PartJobContext {
   readonly character: Character;
   readonly work?: Item;
   readonly running?: boolean | undefined;
-  /** What a preview has already judged, by what the job would leave; see `craftCommands.ts`, `verdictsAt`. */
-  readonly judged?: Map<string, string | undefined> | undefined;
+  readonly judged?: PreviewVerdicts | undefined;
+}
+
+/** What previews have judged, by what the job would leave; see `craftCommands.ts`, `verdictsAt`. */
+export interface PreviewVerdicts {
+  /** Kept while reach stands. */
+  readonly kept: Map<string, string | undefined>;
+  /** Refusals for a body in the way, which can leave with reach unchanged, so shared by one question's rows alone. */
+  readonly passing: Map<string, string>;
+  /** Set by the judge where the refusal it gave is one of those. */
+  somebody?: true;
 }
 
 /**

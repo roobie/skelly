@@ -9,6 +9,7 @@ import type { Vec3 } from './coords.ts';
 import { type ActionRefusal, coreMessage, RefusalError, refusalText } from './coreText.ts';
 import type { WorkPlan } from './crafting.ts';
 import type { WorkTarget } from './items.ts';
+import type { PreviewVerdicts } from './partService.ts';
 import { SCHEDULER_TIME_EPSILON } from './scheduler.ts';
 import type { CompressionCaps } from './schema.ts';
 import type { Simulation } from './sim.ts';
@@ -192,11 +193,11 @@ export interface CraftRepair {
 }
 export interface CraftActionHooks {
   /** `judged` lets a preview share verdicts between plans; a command passes none. */
-  admit: (plan: WorkPlan, repair?: CraftRepair, judged?: Map<string, string | undefined>) => ActionRefusal | undefined;
+  admit: (plan: WorkPlan, repair?: CraftRepair, judged?: PreviewVerdicts) => ActionRefusal | undefined;
   begin: (plan: WorkPlan, repair?: CraftRepair) => number | undefined;
   owns: (uid: number) => boolean;
   /** `running` asks about the job as it goes; without it, about starting or continuing it. */
-  validate: (uid: number, running?: boolean) => ActionRefusal | undefined;
+  validate: (uid: number, running?: boolean, judged?: PreviewVerdicts) => ActionRefusal | undefined;
   /** Brings whatever moves work besides the worker to now. */
   settle: () => void;
   /** Chooses what a continued job runs on. */
