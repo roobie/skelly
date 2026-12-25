@@ -53,9 +53,9 @@ export interface LieBuild {
 /** How far below a hub its ground may be: a car on two wheels holds a bare corner well up. */
 const HUB_REACH_DOWN = 2.5;
 const HUB_REACH_UP = 0.5;
-/** How far off the plane a surface is still the car's ground; higher, it is an obstacle, which the job refuses. */
 /** How far off a hub its ground is read on each side, in metres. */
 const BESIDE_HUB = 1e-6;
+/** How far off the plane a surface is still the car's ground; higher, it is an obstacle, which the job refuses. */
 const GROUND_ABOVE_PLANE = 0.3;
 const GROUND_BELOW_PLANE = 2;
 /** The steepest ground that holds a car with no brake on the ground: rise over run. */
