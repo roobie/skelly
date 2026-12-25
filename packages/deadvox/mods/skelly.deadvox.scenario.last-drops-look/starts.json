@@ -50,14 +50,6 @@
           },
           "id": "bandages",
           "item": "bandage"
-        },
-        {
-          "destination": {
-            "kind": "pile",
-            "pos": [-6, 42, -5]
-          },
-          "id": "last_drops_can",
-          "item": "jerry_can"
         }
       ],
       "recipes": [

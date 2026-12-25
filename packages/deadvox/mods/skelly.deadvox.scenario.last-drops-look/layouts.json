@@ -4,7 +4,7 @@
       "actors": [],
       "bounds": {
         "x0": -100,
-        "x1": 100,
+        "x1": 150,
         "z0": -100,
         "z1": 100
       },
@@ -18,22 +18,22 @@
       },
       "player": {
         "bearing": 180,
-        "position": [-1.4, 21, -2.4]
+        "position": [-78.6, 21, -2.4]
       },
       "terrain": [],
       "tracks": [],
       "vehicles": [
         {
-          "blueprint": "classic_4x4",
+          "blueprint": "cab_over_field_car",
           "facing": "n",
           "liquids": {
             "fuel_tank": {
               "liquid": "gasoline",
-              "volumeMicrolitres": 25000
+              "volumeMicrolitres": 80000
             }
           },
-          "placementKey": "lastDropsLook.car",
-          "position": [0, 21, 0]
+          "placementKey": "lastDropsLook.ride",
+          "position": [-80, 21, 0]
         }
       ],
       "woodlands": []
