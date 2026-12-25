@@ -118,6 +118,11 @@ const leftAs = (blueprint: string, start: 'flat' | 'slope' | 'leaning'): Stood =
     startEngine(game);
     figures.droveLeaning = driveFor(game, { metres: LIMPED, seconds: 20 }).distance;
     stop(game);
+    // Parked for good, so it is the starter that first wakes it once its wheels are back.
+    game.press('drive.starter');
+    game.frames(120);
+    game.release('drive.starter');
+    game.frames(600);
   } else {
     game.tap('drive.handbrake');
     game.frames(600);
