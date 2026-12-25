@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { CarModel } from '@skelly/engine/vehicles';
 import { type DriveInput, type DriveRange, IDLE_INPUT } from '@skelly/engine/vehicles';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 import { HAND_SHIFTED_CAR } from './fixtures/vehicleContactReplay.ts';
@@ -23,9 +23,19 @@ const MODELS = ['raycast', 'arcade'] as const;
 const HILL: Ground = (_x, z) => GROUND_BLOCK + Math.max(0, Math.floor((z - 4) / 6));
 const CLIMB_SECONDS = 10;
 
+/** The benches a case stood up, whose solver worlds are freed after it. */
+const benches: VehicleBench[] = [];
+
+afterEach(() => {
+  for (const bench of benches.splice(0)) {
+    bench.dispose();
+  }
+});
+
 /** Stands the car on level ground on the brake, in first gear with its driver shifting. */
 const stand = (contact: (typeof MODELS)[number], ground: Ground = FLAT) => {
   const bench = new VehicleBench({ source: sourceOf(ground), handShifted: true });
+  benches.push(bench);
   const onTheGround = { position: [0, (GROUND_BLOCK + 1) * scale.blockSize, 0], yaw: 0 } as const;
   bench.addCar(
     { blueprint: 'fixture', model: TWO_RANGE_CAR, placement: onTheGround },
@@ -34,8 +44,8 @@ const stand = (contact: (typeof MODELS)[number], ground: Ground = FLAT) => {
   const start = bench.carPose()!.position;
   /** Holds `held` for a while, asking for what `once` holds on the first step alone. */
   const run = (held: Partial<DriveInput>, forSeconds: number, once: Partial<DriveInput> = {}) => {
+    bench.driveInput = { ...IDLE_INPUT, ...held, ...once };
     for (let tick = 0; tick < forSeconds / STEP_SECONDS; tick++) {
-      bench.driveInput = { ...IDLE_INPUT, ...held, ...(tick === 0 ? once : {}) };
       bench.step();
     }
     const { position } = bench.carPose()!;

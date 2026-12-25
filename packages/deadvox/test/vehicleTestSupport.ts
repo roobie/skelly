@@ -98,8 +98,16 @@ export const driveSpikeRegistry = (): Registry => {
   return built;
 };
 
+let shared: Registry | undefined;
+
+/** `driveSpikeRegistry`, built once, for callers that only read it: building it validates the whole pack stack. */
+export const sharedRegistry = (): Registry => {
+  shared ??= driveSpikeRegistry();
+  return shared;
+};
+
 /** The gravity content states, as the bench's world takes it. */
-export const GRAVITY = worldGravity(driveSpikeRegistry());
+export const GRAVITY = worldGravity(sharedRegistry());
 
 /** Every parked build of `content`, read as a car; `filter` picks by property. */
 export const parkedCars = (content: Registry = registry): ParkedCar[] => {

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { type DriveInput, IDLE_INPUT } from '@skelly/engine/vehicles';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 import { runSweeps } from './sweeps.ts';
@@ -31,10 +31,20 @@ interface Outcome {
   readonly gear: number;
 }
 
+/** The benches a case drove, whose solver worlds are freed after it. */
+const benches: VehicleBench[] = [];
+
+afterEach(() => {
+  for (const bench of benches.splice(0)) {
+    bench.dispose();
+  }
+});
+
 /** Stands `car` on `ground` with its driver shifting, selects `gear` and holds `held` for a while. */
 const drive = (car: ParkedCar, ground: Ground, gear: number, held: Partial<DriveInput>) => {
   // Ramps, so the hill is a slope to pull up and not a flight of lips to climb.
   const bench = new VehicleBench({ source: sourceOf(ground), handShifted: true });
+  benches.push(bench);
   const placement = { ...car.placement, yaw: 0 };
   bench.addCar(car, { placement, lift: LIFT_METRES });
   bench.driveInput = { ...IDLE_INPUT, brake: 1 };
@@ -47,9 +57,9 @@ const drive = (car: ParkedCar, ground: Ground, gear: number, held: Partial<Drive
     const { position } = bench.carPose()!;
     return { stalled, moved: Math.hypot(position.x - start.x, position.z - start.z), gear: bench.driveReading()!.gear };
   };
-  const run = ({ shift, ...keys }: Partial<DriveInput>, forSeconds: number): Outcome => {
+  const run = (keys: Partial<DriveInput>, forSeconds: number): Outcome => {
+    bench.driveInput = { ...IDLE_INPUT, ...keys };
     for (let tick = 0; tick < forSeconds / STEP_SECONDS; tick++) {
-      bench.driveInput = { ...IDLE_INPUT, ...keys, ...(tick === 0 && shift !== undefined ? { shift } : {}) };
       bench.step();
       // Nothing here holds the starter on a running engine, so a stopped one has stalled.
       stalled ||= bench.driveReading()!.stopped;

@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 import { scale } from './snapshotTestSupport.ts';
-import { driveSpikeRegistry, GROUND_BLOCK, type Ground, type ParkedCar, parkedCars } from './vehicleTestSupport.ts';
+import { sharedRegistry, GROUND_BLOCK, type Ground, type ParkedCar, parkedCars } from './vehicleTestSupport.ts';
 import { noseOf, park } from './vehicleTrials.ts';
 
 beforeAll(async () => {
@@ -12,7 +12,7 @@ beforeAll(async () => {
 });
 
 describe('the raycast model sizes its springs to the weight placement of the build', () => {
-  const pair = parkedCars(driveSpikeRegistry()).filter(({ blueprint }) => blueprint.startsWith('hatchback'));
+  const pair = parkedCars(sharedRegistry()).filter(({ blueprint }) => blueprint.startsWith('hatchback'));
   const [centred, aft] = ['hatchback_ballast_front', 'hatchback_ballast_aft'].map(
     (blueprint) => pair.find((car) => car.blueprint === blueprint)!,
   );

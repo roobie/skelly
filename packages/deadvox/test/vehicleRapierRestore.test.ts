@@ -16,6 +16,7 @@ import { fixtureHatch } from './fixtureCar.ts';
 import { scale } from './snapshotTestSupport.ts';
 import {
   againstWall,
+  bodyOf,
   type Driven,
   driveCar,
   flat,
@@ -26,9 +27,9 @@ import {
   walled,
 } from './vehicleRapierSupport.ts';
 import { DRIVES, type Drive, type DriveName, editableGround, voxelCells } from './vehicleRestoreDrives.ts';
-import { driveSpikeRegistry, GROUND_BLOCK, HARD, parkedCars, sourceOf } from './vehicleTestSupport.ts';
+import { sharedRegistry, GROUND_BLOCK, HARD, parkedCars, sourceOf } from './vehicleTestSupport.ts';
 
-const registry = driveSpikeRegistry();
+const registry = sharedRegistry();
 const carOf = (id: string) => parkedCars(registry).find(({ blueprint }) => blueprint === id)!;
 const saloon = () => carOf('saloon');
 
@@ -224,10 +225,38 @@ describe('ground under a moving car', () => {
   });
 });
 
-/** The bit-for-bit facts of one step of `driven`, and its drivetrain's. */
+/** `value` with every negative zero made zero, which no file keeps apart. */
+const unsigned = (value: unknown): unknown => {
+  if (Array.isArray(value)) {
+    return value.map(unsigned);
+  }
+  if (typeof value === 'object' && value !== null) {
+    return Object.fromEntries(Object.entries(value).map(([key, held]) => [key, unsigned(held)]));
+  }
+  return value === 0 ? 0 : value;
+};
+
+/**
+ * What the next step of `driven` reads beside the solver's own world, as it is in memory: the port's kept state, the
+ * drivetrain's and the body's turning. The world is not encoded for it, which would cost more than the step.
+ */
+const keptBy = (driven: Driven) => {
+  const world = driven.port.world()!;
+  const take = world.takeSnapshot;
+  world.takeSnapshot = () => new Uint8Array();
+  try {
+    const { solver: _unread, ...port } = driven.port.snapshot() as RapierPortState;
+    const { x, y, z } = bodyOf(driven).angvel();
+    return unsigned({ port, powertrain: driven.powertrain!.state(), turning: { x, y, z } });
+  } finally {
+    world.takeSnapshot = take;
+  }
+};
+
+/** The bit-for-bit facts of one step of `driven`, and what it leaves kept. */
 const factsAfter = (driven: Driven, input: Partial<DriveInput>) => {
   const [step] = trace(driven, input, 1);
-  return { step: step!, powertrain: driven.powertrain!.state() };
+  return { step: step!, kept: keptBy(driven) };
 };
 
 const fixture = fixtureHatch(1200);
@@ -261,17 +290,12 @@ const goOn = (drive: Drive, driven: Driven, ground: ReturnType<typeof editableGr
   return { steps, voxelCellsAtEnd: voxelCells(driven) };
 };
 
-/** A save's plain facts, without the solver's bytes, which a restored world writes its own way. */
-const factsSaved = ({ port: { solver: _solver, ...port }, powertrain }: ReturnType<typeof saveOf>) => ({
-  port,
-  powertrain,
-});
-
 describe.each(CONTACT_MODEL_NAMES)('a drive under the %s model, restored into a fresh world', (contactModel) => {
   it.each(Object.keys(DRIVES) as DriveName[])('goes on bit for bit, saved during %s', (name) => {
     const drive: Drive = DRIVES[name];
     const original = upToSave(drive, contactModel);
     const saved = saveOf(original.driven);
+    const atSave = keptBy(original.driven);
     const expected = goOn(drive, original.driven, original.ground, original.savedAt);
     original.driven.port.release();
 
@@ -283,7 +307,7 @@ describe.each(CONTACT_MODEL_NAMES)('a drive under the %s model, restored into a 
     const restored = driveCar(original.driven.car, ground.source, { contactModel, from: saved.powertrain });
     restored.port.restore(saved.port);
     // Before the first step, which would write over a field the restore had left out.
-    expect(factsSaved(saveOf(restored))).toEqual(factsSaved(saved));
+    expect(keptBy(restored)).toEqual(atSave);
     expect(goOn(drive, restored, ground, original.savedAt)).toEqual(expected);
     restored.port.release();
   });

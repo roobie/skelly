@@ -11,7 +11,7 @@ import { type CarPose, VehicleBench } from './vehicleBench.ts';
 import type { DrivableCar } from './vehicleRapierSupport.ts';
 import {
   cruise,
-  driveSpikeRegistry,
+  sharedRegistry,
   FLAT,
   GRAVITY,
   GROUND_BLOCK,
@@ -267,31 +267,39 @@ describe('the arcade model over rolling ground', () => {
   const speed = 10;
   const runUpBlocks = 80;
   const rollingBlocks = 80;
+  /** Far longer than either stretch takes, so a car that stops getting on fails rather than hangs. */
+  const limitSeconds = 30;
   /** What the springs may hand back of what they stored on the way in, as a share of the energy the car came with. */
   const allowance = 0.1;
   /** One-block rises and dips a few blocks apart, past a flat run-up. */
   const rolling: Ground = (_x, z) =>
     GROUND_BLOCK + (z >= 0 && z < rollingBlocks ? Math.round(Math.sin(z * 0.7) + Math.sin(z * 0.23)) : 0);
-  const car = parkedCars(driveSpikeRegistry()).find(({ blueprint }) => blueprint === 'classic_4x4')!;
+  const car = parkedCars(sharedRegistry()).find(({ blueprint }) => blueprint === 'classic_4x4')!;
 
   it('comes out of it with no more energy than it went in with, coasting over it', () => {
     const bench = new VehicleBench({ source: sourceOf(rolling) });
     const start = -runUpBlocks * scale.blockSize;
     const placement = { position: [0, car.placement.position[1], start], yaw: 0 } as const;
     bench.addCar(car, { placement, lift: LIFT_METRES, contactModel: 'arcade' });
-    while (bench.carPose()!.position.z < 0) {
+    for (let tick = 0; tick < limitSeconds / STEP_SECONDS && bench.carPose()!.position.z < 0; tick++) {
       bench.driveInput = { ...IDLE_INPUT, ...cruise(bench.carPose()!.speed, speed) };
       bench.step();
     }
     const energyOf = ({ speed: moving, position }: CarPose) => moving ** 2 / 2 + GRAVITY * position.y;
     const entry = bench.carPose()!;
     let most = energyOf(entry);
+    let along = entry.position.z;
+    const length = rollingBlocks * scale.blockSize;
     bench.driveInput = IDLE_INPUT;
-    while (bench.carPose()!.position.z < rollingBlocks * scale.blockSize && bench.carPose()!.speed > 1) {
+    for (let tick = 0; tick < limitSeconds / STEP_SECONDS && along < length && bench.carPose()!.speed > 1; tick++) {
       bench.step();
+      along = bench.carPose()!.position.z;
       most = Math.max(most, energyOf(bench.carPose()!));
     }
     bench.dispose();
+    expect(entry.position.z, 'it reached the rolling ground').toBeGreaterThanOrEqual(0);
+    // A quarter of it holds two of its short rises and dips; how much further the car coasts is the tuning's.
+    expect(along, 'it coasted over the rolling ground').toBeGreaterThan(length / 4);
     expect(most - energyOf(entry)).toBeLessThan((allowance * entry.speed ** 2) / 2);
   });
 });
@@ -300,7 +308,7 @@ describe('full throttle on the flat', () => {
   const motorwaySpeed = 100 / 3.6;
   /** Long enough to pass 100 km/h, short of the slow approach to the top speed, which would cost the default run. */
   const seconds = 20;
-  const fourByFour = parkedCars(driveSpikeRegistry()).find(({ blueprint }) => blueprint === 'classic_4x4')!;
+  const fourByFour = parkedCars(sharedRegistry()).find(({ blueprint }) => blueprint === 'classic_4x4')!;
 
   for (const contact of ['arcade', 'raycast'] as const) {
     it(`${contact}: takes the 4x4 past 100 km/h through its gears`, () => {

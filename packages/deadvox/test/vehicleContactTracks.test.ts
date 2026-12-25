@@ -11,7 +11,7 @@ import { scale } from './snapshotTestSupport.ts';
 import { type CarPose, VehicleBench } from './vehicleBench.ts';
 import type { DrivableCar } from './vehicleRapierSupport.ts';
 import {
-  driveSpikeRegistry,
+  sharedRegistry,
   FLAT,
   GROUND_BLOCK,
   type Ground,
@@ -29,7 +29,7 @@ let tracked: ParkedCar;
 
 beforeAll(async () => {
   await awaitRapier(readFileSync(rapierWasmUrl()));
-  const found = parkedCars(driveSpikeRegistry()).find(({ model }) => steersByTracks(model));
+  const found = parkedCars(sharedRegistry()).find(({ model }) => steersByTracks(model));
   if (!found) {
     throw new Error('No shipped build steers by its tracks.');
   }

@@ -21,15 +21,7 @@ import { createRapierPort, type RapierPort } from '../src/vehicleMotion/rapierPo
 import type { PatchReach, TerrainSource } from '../src/vehicleMotion/terrainSurfaces.ts';
 import { contactModelNamed, hullEnvelopes, madeUpBuild, powertrainFor, stepAsOwner } from './fixtures/vehicleOnPort.ts';
 import { createRuntime, scale } from './snapshotTestSupport.ts';
-import {
-  api,
-  driveSpikeRegistry,
-  GRAVITY,
-  GROUND_BLOCK,
-  HARD,
-  type ParkedCar,
-  sourceOf,
-} from './vehicleTestSupport.ts';
+import { api, GRAVITY, GROUND_BLOCK, HARD, type ParkedCar, sharedRegistry, sourceOf } from './vehicleTestSupport.ts';
 
 export const loadSolver = () => awaitRapier(readFileSync(rapierWasmUrl()));
 
@@ -81,7 +73,7 @@ export const driveCar = (
   source: TerrainSource,
   {
     pose = poseOfPlacement(car.placement),
-    registry = driveSpikeRegistry(),
+    registry,
     reach,
     from = { running: true },
     obstacles = NO_OBSTACLES,
@@ -90,7 +82,8 @@ export const driveCar = (
       api,
       source,
       gravity: GRAVITY,
-      ...(car.vehicle ? { registry } : { envelopes: hullEnvelopes }),
+      // Only a real build's shape is read from content.
+      ...(car.vehicle ? { registry: registry ?? sharedRegistry() } : { envelopes: hullEnvelopes }),
       ...(reach && { reach }),
       ...(contactModel && { contactModel: contactModelNamed(contactModel) }),
     }),
@@ -119,10 +112,12 @@ export const driveCar = (
     car,
     powertrain,
     step,
-    run: (steps, input) => {
+    run: (steps, input = {}) => {
       let last = step(input);
+      // A shift or a range change is one press; what else is asked stays held.
+      const { shift: _shift, changeRange: _changeRange, ...held } = input;
       for (let done = 1; done < steps; done++) {
-        last = step(input);
+        last = step(held);
       }
       return last;
     },

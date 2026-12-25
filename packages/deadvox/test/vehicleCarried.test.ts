@@ -2,10 +2,15 @@ import { readFileSync } from 'node:fs';
 import { Inventory } from '@skelly/engine/inventory';
 import { pickInteractionTarget, vehicleStanding } from '@skelly/engine/sim';
 import {
+  asksToStart,
+  atRest,
   carriedPose,
   IDLE_INPUT,
   type ParkedPlacement,
   parkedPlacementOf,
+  type RestState,
+  restStep,
+  steersByTracks,
   VehicleOccupancy,
   type VehiclePartProjection,
   VehicleParts,
@@ -27,8 +32,6 @@ const DRIVEN_METRES = 30;
 /** A car that has not covered the distance by then never will, and a held one that does not stop never will. */
 const DRIVE_SECONDS = 60;
 const REST_SECONDS = 30;
-/** A car held this slow has stopped. */
-const STOPPED_SPEED = 0.05;
 /** How far a probe looks for the build, from above its highest box, in blocks. */
 const PROBE_BLOCKS = 4;
 /** Blocks from every build of the fixture, so a body there is in nobody's way. */
@@ -71,16 +74,20 @@ const takenBuild = () => {
   /** What the session does each step for builds that stopped. */
   const settle = vehicleStanding({ inventory, blockSize, player: () => body, others: () => [] });
 
+  let rest: RestState | undefined;
+  let handbrakeOn = false;
+
   /**
-   * Steps the car, handing the simulation its pose after each step, moving until it is braked to a stop; the body rides
-   * if asked.
+   * Steps the car, handing the simulation its pose after each step, moving until it has come to rest by the motion
+   * owner's rule; the body rides if asked.
    */
   const step = (riding = false): void => {
+    const asked = asksToStart(bench.driveInput, { handbrakeOn, steersByTracks: steersByTracks(car.model) });
+    handbrakeOn = bench.driveInput.handbrake;
     bench.step();
     const pose = bench.carPose();
-    // Over the ground: a car at rest on its springs ends each step with gravity's fall in its velocity.
-    const moving = !(bench.driveInput.brake === 1 && Math.hypot(pose.velocity.x, pose.velocity.z) < STOPPED_SPEED);
-    vehicles.carry(id, { pose: carriedPose(parked, pose), moving });
+    rest = restStep(rest, pose, asked);
+    vehicles.carry(id, { pose: carriedPose(parked, pose), moving: !atRest(rest, STEP_SECONDS) });
     if (riding) {
       standBody(boxes());
     }
@@ -128,7 +135,7 @@ const takenBuild = () => {
     }
   };
 
-  /** Drives off under full throttle, then holds the car on its brakes until it stops. */
+  /** Drives off under full throttle, then holds the car on its handbrake, asking nothing of it, until it parks. */
   const driveAway = (riding = false): void => {
     const start = bench.carPose()!.position;
     const travelled = (): number => {
@@ -137,7 +144,7 @@ const takenBuild = () => {
     };
     bench.driveInput = { ...IDLE_INPUT, throttle: 1 };
     stepUntil(() => travelled() >= DRIVEN_METRES, DRIVE_SECONDS, riding);
-    bench.driveInput = { ...IDLE_INPUT, brake: 1, handbrake: true };
+    bench.driveInput = { ...IDLE_INPUT, handbrake: true };
     stepUntil(stopped, REST_SECONDS, riding);
   };
 

@@ -13,6 +13,7 @@ import {
 } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { Ray, World } from '../src/core/rapier.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 import { CONTACT_MODEL_NAMES, type ContactModelName } from '../src/vehicleMotion/contactModels.ts';
 import type { RapierPortState } from '../src/vehicleMotion/rapierPort.ts';
@@ -30,16 +31,20 @@ import {
   poseOfPlacement,
   WALL_FACE,
   walled,
+  worldPoints,
   yawed,
 } from './vehicleRapierSupport.ts';
 import {
-  driveSpikeRegistry,
+  colliderDescsOf,
   GRAVITY,
   GROUND_BLOCK,
   HARD,
   type ParkedCar,
   parkedCars,
+  sharedRegistry,
   sourceOf,
+  TERRACED,
+  windowPatches,
 } from './vehicleTestSupport.ts';
 
 /** The longest a car may take to come to rest. */
@@ -57,8 +62,14 @@ const STOPPED_SPEED = 0.05;
 const LEAN_RADIANS = 0.95;
 /** How far the solver lets a hull that rests on the ground sink into it or hover over it. */
 const TOUCHING_METRES = 0.02;
+/** What the solver may let a landing car sink into its terrain, and how far its lowest point may hover. */
+const CONTACT_METRES = 0.05;
+/** How long a dropped build is given before its landing is judged. */
+const LANDING_SECONDS = 8;
+/** How far a car that does not drive may be shuffled by what is asked of it. */
+const STAYS_METRES = 0.1;
 
-const registry = driveSpikeRegistry();
+const registry = sharedRegistry();
 
 const PARKED: Partial<DriveInput> = { handbrake: true };
 
@@ -128,6 +139,94 @@ describe('each kind of running gear comes to rest', () => {
   });
 });
 
+/** A ray that lands on the seam between two terrain shapes can slip through, so a miss is retried aside. */
+const SEAM_RETRY_METRES = 1e-3;
+
+/** The top of the ground around `centre`, probed in a world of its own holding nothing but its terrain. */
+const groundAround = (source: TerrainSource, centre: BodyPose['position']) => {
+  const world = new World({ x: 0, y: 0, z: 0 });
+  const reach = { halfMetres: 8, belowMetres: 6, aboveMetres: 8 };
+  for (const desc of colliderDescsOf(windowPatches(source, { centre, reach }))) {
+    world.createCollider(desc);
+  }
+  // Rays see only what a step has put in the query pipeline.
+  world.step();
+  const from = centre.y + 4;
+  const top = (x: number, z: number): number => {
+    for (const aside of [0, SEAM_RETRY_METRES]) {
+      const hit = world.castRay(
+        new Ray({ x: x + aside, y: from, z: z + aside }, { x: 0, y: -1, z: 0 }),
+        100,
+        true,
+      );
+      if (hit) {
+        return from - hit.timeOfImpact;
+      }
+    }
+    throw new Error(`no ground at ${x}, ${z}`);
+  };
+  return { top, free: () => world.free() };
+};
+
+/** Where each wheel reaches down to the ground as `step` leaves it: a radius below its centre, down the body's axis. */
+const wheelBottoms = (driven: Driven, { pose, wheels }: MotionStep): Vector3[] =>
+  driven.car.model.wheels.map(({ axle, rollingRadiusMetres }, index) =>
+    new Vector3(...axle)
+      .add(new Vector3(0, wheels[index]!.suspensionMetres - rollingRadiusMetres, 0))
+      .applyQuaternion(new Quaternion().copy(pose.rotation))
+      .add(new Vector3().copy(pose.position)),
+  );
+
+describe('a build dropped on terraced ground', () => {
+  it('lands without passing through it, comes to rest on it and stops turning', () => {
+    const car = builds().find(({ blueprint }) => blueprint === 'classic_4x4')!;
+    // Ramps, over a corner where terraces meet, so the build lands on ground at more than one height.
+    const source = sourceOf(TERRACED);
+    const parked = poseOfPlacement(car.placement);
+    const over = { ...parked, position: { ...parked.position, x: 0, z: 0 } };
+    const pose = standing(car, source, over, { height: GROUND_TOP + 2 * scale.blockSize, clear: 1 });
+    const driven = driveCar(car, source, { registry, pose });
+    const ground = groundAround(source, pose.position);
+    const clearances = (points: readonly Vector3[]): number[] => points.map(({ x, y, z }) => y - ground.top(x, z));
+    let deepest = Number.POSITIVE_INFINITY;
+    let centreAbove = Number.POSITIVE_INFINITY;
+    const watch = (step: MotionStep): void => {
+      const centre = new Vector3(...car.model.centreOfMass)
+        .applyQuaternion(new Quaternion().copy(step.pose.rotation))
+        .add(new Vector3().copy(step.pose.position));
+      centreAbove = Math.min(centreAbove, centre.y - ground.top(centre.x, centre.z));
+      // The shape alone: a sprung wheel is a ray, and its drawn tyre may dip while a landing bottoms its spring out.
+      deepest = Math.min(deepest, ...clearances(worldPoints(driven, step.pose)));
+    };
+    for (let tick = 0; tick < LANDING_SECONDS / STEP_SECONDS; tick++) {
+      watch(driven.step(PARKED));
+    }
+    const rested = settles(driven, watch);
+    // Read from where the car goes: a resting body's own velocity keeps what gravity gives it each step.
+    const before = driven.step(PARKED);
+    watch(before);
+    let last = before;
+    for (let tick = 0; tick < 1 / STEP_SECONDS; tick++) {
+      last = driven.step(PARKED);
+      watch(last);
+    }
+    const bottoms = wheelBottoms(driven, last);
+    const heights = bottoms.map(({ x, z }) => ground.top(x, z));
+    const resting = Math.min(...clearances([...worldPoints(driven, last.pose), ...bottoms]));
+    driven.port.release();
+    ground.free();
+
+    expect(rested).toBe(true);
+    expect(Math.max(...heights) - Math.min(...heights), 'its wheels found one level').toBeGreaterThan(0.1);
+    expect(centreAbove, 'the body passed through the terrain').toBeGreaterThan(0);
+    expect(deepest, 'it sank into the terrain').toBeGreaterThan(-CONTACT_METRES);
+    expect(resting, 'it rests sunk in the terrain').toBeGreaterThan(-CONTACT_METRES);
+    expect(resting, 'it hangs above the terrain').toBeLessThan(CONTACT_METRES);
+    expect(placeOf(last).distanceTo(placeOf(before)), 'it still moves').toBeLessThan(STOPPED_SPEED);
+    expect(turnOf(last).angleTo(turnOf(before)), 'it still turns').toBeLessThan(STOPPED_SPEED);
+  });
+});
+
 describe('a car on its side with its wheels against a wall', () => {
   it('is not held up while it falls', () => {
     for (const car of builds()) {
@@ -191,8 +290,10 @@ const shortOf = (blueprint: string, lost: Lost): ParkedCar => {
     all: wheels,
   }[lost];
   const car = buildCar(registry, blueprint, { absent: gone.map(({ fittingId }) => fittingId!) });
-  if (gone.length === 0 || car.model.wheels.length !== wheels.length - gone.length) {
-    throw new Error(`${blueprint} did not lose its wheels`);
+  const removed = new Set(gone.map(({ fittingId }) => fittingId));
+  const kept = wheels.map(({ fittingId }) => fittingId).filter((id) => !removed.has(id));
+  if (gone.length === 0 || car.model.wheels.map(({ fittingId }) => fittingId).join() !== kept.join()) {
+    throw new Error(`${blueprint} did not lose just the wheels asked for`);
   }
   return car;
 };
@@ -213,11 +314,12 @@ const dropped = (car: ParkedCar, contactModel: ContactModelName, engine: 'runnin
 };
 
 /** Whether every number of the car's motion and of its wheels is one. */
-const finite = ({ pose, velocity, wheels }: MotionStep): boolean =>
+const finite = (driven: Driven, { pose, velocity, wheels }: MotionStep): boolean =>
   [
     ...Object.values(pose.position),
     ...Object.values(pose.rotation),
     ...Object.values(velocity),
+    ...Object.values(bodyOf(driven).angvel()),
     ...wheels.flatMap(({ steer, spinRadians, suspensionMetres, loadNewtons, slip }) => [
       steer.sin,
       steer.cos,
@@ -279,16 +381,18 @@ describe.each(CONTACT_MODEL_NAMES)('a car short of wheels under the %s model', (
       let allFinite = true;
       const rested = settles(parked, (step) => {
         most = Math.max(most, energyOf(parked));
-        allFinite &&= finite(step);
+        allFinite &&= finite(parked, step);
       });
       expect(rested).toBe(true);
       const settled = energyOf(parked);
       const at = parked.step(PARKED);
+      allFinite &&= finite(parked, at);
       let regained = 0;
       let moved = 0;
       let turned = 0;
       for (let tick = 0; tick < STAYS_SECONDS / STEP_SECONDS; tick++) {
         const last = parked.step(PARKED);
+        allFinite &&= finite(parked, last);
         regained = Math.max(regained, energyOf(parked) - settled);
         moved = Math.max(moved, placeOf(last).distanceTo(placeOf(at)));
         turned = Math.max(turned, turnOf(last).angleTo(turnOf(at)));
@@ -297,7 +401,8 @@ describe.each(CONTACT_MODEL_NAMES)('a car short of wheels under the %s model', (
 
       const driven = dropped(car, contact, 'running');
       for (let tick = 0; tick < DRIVE_SECONDS / STEP_SECONDS; tick++) {
-        allFinite &&= finite(driven.step({ throttle: 1, steer: 1 }));
+        const last = driven.step({ throttle: 1, steer: 1 });
+        allFinite &&= finite(driven, last);
       }
       driven.port.release();
 
@@ -328,7 +433,7 @@ describe.each(CONTACT_MODEL_NAMES)('a car short of wheels under the %s model', (
     driven.port.release();
     expect(Math.abs(clearance)).toBeLessThan(TOUCHING_METRES);
     expect(fastest).toBeLessThan(STOPPED_SPEED);
-    expect(placeOf(last).distanceTo(placeOf(rested))).toBeLessThan(STOPPED_SPEED * DRIVE_SECONDS);
+    expect(placeOf(last).distanceTo(placeOf(rested))).toBeLessThan(STAYS_METRES);
   });
 
   it('that drives on without its steered wheels goes the same way whatever is steered', () => {

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { type CarModel, IDLE_INPUT, NEUTRAL_GEAR } from '@skelly/engine/vehicles';
+import { atRest, type CarModel, IDLE_INPUT, NEUTRAL_GEAR, type RestState, restStep } from '@skelly/engine/vehicles';
 import { Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
@@ -57,24 +57,27 @@ describe('the raycast model rides a wheel up the lip of a step', () => {
     const stepBlock = Math.ceil((car.placement.position[2] + approachMetres) / block);
     const ground: Ground = (_x, z) => GROUND_BLOCK + (z >= stepBlock ? 1 : 0);
     const bench = park({ car, contact: 'raycast', ground });
-    const start = bench.carPose()!.position;
+    const front = car.model.wheels.reduce((far, wheel) => (wheel.axle[2] > far.axle[2] ? wheel : far));
+    const frontAxle = () => {
+      const pose = bench.carPose()!;
+      return new Vector3(...front.axle).applyQuaternion(quaternionOf(pose)).add(positionOf(pose));
+    };
+    const start = frontAxle().y;
     bench.driveInput = { ...IDLE_INPUT, throttle: 1 };
-    let highest = start.y;
-    // The furthest it got: a car that cannot push its rear wheels up rolls back and tries again.
-    let furthest = start.z;
+    // How high the front axle rose while it was at the lip or past it: a bounce on the way there counts for nothing.
+    let rose: number | undefined;
     for (let tick = 0; tick < climbSeconds / STEP_SECONDS; tick++) {
       bench.step();
-      const { position } = bench.carPose();
-      highest = Math.max(highest, position.y);
-      furthest = Math.max(furthest, position.z);
+      const { y, z } = frontAxle();
+      if (z >= stepBlock * block) {
+        rose = Math.max(rose ?? 0, y - start);
+      }
     }
     bench.dispose();
     // Only that the front wheels ride up the lip, not the hull striking the face and stopping the car: a tyre pushes
     // along the ground, so a lip about as high as a wheel's radius is no climb for a car, whatever its run-up.
-    expect(furthest).toBeGreaterThan(
-      stepBlock * block - car.model.wheels.reduce((far, { axle }) => Math.max(far, axle[2]), 0) - block,
-    );
-    expect(highest - start.y, 'the front wheels rode up the lip').toBeGreaterThan(block / 2);
+    expect(rose, 'the front axle reached the lip').toBeDefined();
+    expect(rose, 'the front wheels rode up the lip').toBeGreaterThan(block / 2);
   });
 });
 
@@ -196,15 +199,26 @@ describe('a car standing still', () => {
   const restSeconds = 10;
   const pullingSteps = 10;
   const jumpSpeed = 0.05;
+  const pullSeconds = 2;
+  /** Far past what a car at rest moves by, well short of what any build covers in that time. */
+  const movedMetres = 0.5;
+
+  /** Steps the car just set down, and says whether it then stands still by the rule a car is parked by. */
+  const comesToStand = (bench: VehicleBench): boolean => {
+    let rest: RestState | undefined;
+    for (let tick = 0; tick < restSeconds / STEP_SECONDS; tick++) {
+      bench.step();
+      rest = restStep(rest, bench.carPose()!, false);
+    }
+    return atRest(rest!, STEP_SECONDS);
+  };
 
   for (const contact of ['arcade', 'raycast'] as const) {
     it(`${contact}: shows a shift of its hand-shifted box on its clutch`, () => {
       const car = extremes().find(({ model }) => model.drive?.gearbox.shift === 'manual')!;
       const bench = new VehicleBench({ source: sourceOf(FLAT), handShifted: true });
       bench.addCar(car, { placement: { ...car.placement, yaw: 0 }, lift: LIFT_METRES, contactModel: contact });
-      for (let tick = 0; tick < restSeconds / STEP_SECONDS; tick++) {
-        bench.step();
-      }
+      expect(comesToStand(bench), `${car.blueprint} still`).toBe(true);
       const shifted = (shift: number) => {
         bench.driveInput = { ...IDLE_INPUT, shift };
         bench.step();
@@ -223,9 +237,8 @@ describe('a car standing still', () => {
       for (const car of extremes()) {
         const bench = new VehicleBench({ source: sourceOf(FLAT) });
         bench.addCar(car, { placement: { ...car.placement, yaw: 0 }, lift: LIFT_METRES, contactModel: contact });
-        for (let tick = 0; tick < restSeconds / STEP_SECONDS; tick++) {
-          bench.step();
-        }
+        expect(comesToStand(bench), `${car.blueprint} still`).toBe(true);
+        const stood = positionOf(bench.carPose()!);
         bench.driveInput = { ...IDLE_INPUT, steer: 1 };
         bench.step();
         const steered = bench.wheelPoses().filter((_, index) => car.model.wheels[index]!.steered);
@@ -240,8 +253,14 @@ describe('a car standing still', () => {
           bench.step();
           rising = Math.max(rising, bench.carPose().velocity.y);
         }
+        for (let tick = pullingSteps; tick < pullSeconds / STEP_SECONDS; tick++) {
+          bench.step();
+        }
+        // The car was set down with its nose along z.
+        const along = positionOf(bench.carPose()!).z - stood.z;
         bench.dispose();
         expect(rising, car.blueprint).toBeLessThan(jumpSpeed);
+        expect(along, `${car.blueprint} pulled away`).toBeGreaterThan(movedMetres);
       }
     });
   }
