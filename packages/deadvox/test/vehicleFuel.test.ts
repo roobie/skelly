@@ -7,12 +7,14 @@ import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { engineOf, fuelHeld, tanksFor } from '@skelly/engine/internal/core/vehicleFuel.ts';
 import { decodeSave } from '@skelly/engine/save';
 import { offSide } from '@skelly/engine/sim';
-import { fillerBounds, vehicleFillers } from '@skelly/engine/vehicles';
+import { type CarModel, carModelOf, copyVehicleWorkPlacement, vehicleFillers } from '@skelly/engine/vehicles';
+import type { Vec3 } from '@skelly/engine/world';
 import { contentLookup } from '@skelly/presentation/ui';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ownDoorway } from './seatDoorwaySupport.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
-import { type DriveGame, driveGame, registry, SMALLEST_DRIVABLE, scale } from './vehicleDriveReplaySupport.ts';
+import { capFaceOf } from './vehicleCapSupport.ts';
+import { type DriveGame, driveGame, ORIGIN, registry, SMALLEST_DRIVABLE, scale } from './vehicleDriveReplaySupport.ts';
 import { loadSolver } from './vehicleRapierSupport.ts';
 
 beforeAll(async () => void (await loadSolver()));
@@ -81,7 +83,10 @@ const getOut = (game: DriveGame): void => {
   }
 };
 
-/** A full can in hand, at the car's filler cap, with the engine as it is. */
+/** How far out of the cap's face a player stands to pour. */
+const CAP_STAND_METRES = 0.6;
+
+/** A full can in hand, beside the car's filler cap, with the engine as it is. */
 const walkToCap = (game: DriveGame) => {
   const { inventory, session } = game;
   const { fuel } = engine(game);
@@ -100,10 +105,16 @@ const walkToCap = (game: DriveGame) => {
     throw new Error('The fixture could not take the can');
   }
   const [filler] = vehicleFillers(registry, vehicleOf(game), session.vehicleParts.partsOf(game.id));
-  const { min, max } = fillerBounds(filler!);
+  const { face, out } = capFaceOf(session, registry, game.id, filler!.tankId);
+  // On the ground beside the cap, clear of the car's body.
   const { pos } = session.body;
-  pos[0] = (min[0] + max[0]) / 2 / scale.blockSize;
-  pos[2] = (min[2] + max[2]) / 2 / scale.blockSize;
+  pos[0] = (face[0] + out[0] * CAP_STAND_METRES) / scale.blockSize;
+  pos[2] = (face[2] + out[2] * CAP_STAND_METRES) / scale.blockSize;
+  const cell: Vec3 = [Math.floor(pos[0]), Math.floor(pos[1]), Math.floor(pos[2])];
+  if (session.physicalSolid(...cell)) {
+    throw new Error('The fixture would stand the player inside something');
+  }
+  game.frames(30);
   /** Holds the hand's use at the cap, as a pour at a filler is held, until it has done what it can. */
   const pour = (): void => {
     // The hold alone: the fixture's router has no press gestures, so the pour is asked of the session.
@@ -188,6 +199,93 @@ describe('a running engine burns its car’s fuel', () => {
   });
 });
 
+/** The build's fittings whose part has one of the capabilities. */
+const fittingsWith = (...capabilities: string[]): string[] =>
+  registry.vehicleBlueprints
+    .get(SMALLEST_DRIVABLE)!
+    .fittings.filter(({ part }) =>
+      registry.items.get(part)!.vehicle!.capabilities.some((each) => capabilities.includes(each)),
+    )
+    .map(({ id }) => id);
+
+/** Takes the fittings off, and all that rests on them, as part work does. */
+const takeOff = (game: DriveGame, ids: readonly string[]): void => {
+  const parts = vehicleOf(game).fittings.filter(({ id }) => ids.includes(id));
+  for (const held of parts) {
+    parts.push(
+      ...vehicleOf(game).fittings.filter((each) => each.supportedBy.includes(held.id) && !parts.includes(each)),
+    );
+  }
+  // What rests on a part was found after it, so the last found comes off first.
+  for (const [index, { id }] of parts.toReversed().entries()) {
+    const fitting = vehicleOf(game).fittings.find((each) => each.id === id)!;
+    const refusal = game.inventory.vehicleTransfer({
+      vehicleId: game.id,
+      fittingId: id,
+      itemUid: fitting.item.uid,
+      placement: copyVehicleWorkPlacement(fitting),
+      kind: 'remove',
+      // Each to a pile of its own, as a pile has no room for all of them.
+      output: { kind: 'pile', pos: [index, ORIGIN[1], 0] },
+    });
+    if (refusal !== undefined) {
+      throw new Error(`The fixture could not take ${id} off: ${refusal}`);
+    }
+  }
+};
+
+describe('parts taken off a car whose engine runs', () => {
+  const runningUnattended = (): DriveGame => {
+    // A build whose wheels, and the struts that carry its drive, are all worked off by hand.
+    const game = driveGame({ blueprint: 'hatchback' });
+    sit(game);
+    holdStarter(game);
+    stopCar(game);
+    getOut(game);
+    return game;
+  };
+  const fitted = registry.vehicleBlueprints.get('hatchback')!.fittings;
+  const having = (test: (fitting: (typeof fitted)[number]) => boolean) => fitted.filter(test).map(({ id }) => id);
+  const wheels = having(({ part }) => registry.items.get(part)!.vehicle!.capabilities.includes('wheel'));
+  const driveStruts = having(({ drive, service }) => drive !== undefined && service !== undefined);
+
+  it.each([
+    { lost: 'every wheel', ids: wheels, gone: (car: CarModel) => car.wheels.length === 0 },
+    { lost: 'every link from its gearbox to a wheel', ids: driveStruts, gone: (car: CarModel) => !car.drive },
+  ])('leave the starter able to switch it off, on a car that lost $lost', ({ ids, gone }) => {
+    const game = runningUnattended();
+    takeOff(game, ids);
+    expect(gone(carModelOf(registry, vehicleOf(game)))).toBe(true);
+    sit(game);
+    expect(running(game)).toBe(true);
+    holdStarter(game);
+    expect(running(game)).toBe(false);
+    expect(game.inventory.vehicles.carried(game.id)?.moving ?? false).toBe(false);
+    const after = left(game);
+    game.frames(120);
+    expect(left(game)).toBe(after);
+  });
+
+  it('take its running with them when one is the engine, so the engine fitted next stands stopped', () => {
+    const game = runningUnattended();
+    expect(running(game)).toBe(true);
+    // No shipped engine is worked off by hand, so the build is given another one directly.
+    const build = vehicleOf(game);
+    game.inventory.vehicles.replace(registry, game.id, {
+      ...build,
+      fittings: build.fittings.map((each) =>
+        registry.items.get(each.item.type)!.vehicle!.engine
+          ? { ...each, item: game.inventory.create(each.item.type) }
+          : each,
+      ),
+    });
+    expect(running(game)).toBe(false);
+    const after = left(game);
+    game.frames(600);
+    expect(left(game)).toBe(after);
+  });
+});
+
 /** Long enough that rounding each step would be out by far more than the microlitre asked. */
 const IDLE_SECONDS = 46;
 
@@ -224,6 +322,30 @@ describe('an idling engine', () => {
     expect(after.session.sim.time - began).toBeCloseTo(IDLE_SECONDS, 1);
     expect(running(after)).toBe(true);
     expect(Math.abs(before - left(after) - expected(game))).toBeLessThanOrEqual(1);
+  });
+
+  it('burns its idle rate with its driver out of the car and asleep in compressed time', () => {
+    const game = driveGame();
+    sit(game);
+    holdStarter(game);
+    game.frames(600);
+    getOut(game);
+    expect(running(game)).toBe(true);
+    const { sim } = game.session;
+    const [before, began] = [left(game), sim.time];
+    const wakeAtGameTimestamp = sim.calendar + IDLE_SECONDS * sim.clock.ratio;
+    expect(sim.actions.startRest('sleep', -10, 1, { wakeAtGameTimestamp })).toBeUndefined();
+    expect(sim.compress()).toEqual({ ok: true });
+    let fastest = 1;
+    game.until(() => {
+      fastest = Math.max(fastest, sim.compression.c);
+      return sim.time >= began + IDLE_SECONDS / 2;
+    }, IDLE_SECONDS * 60);
+    expect(fastest).toBeGreaterThan(1);
+    expect(game.session.seat.occupied).toBeUndefined();
+    expect(running(game)).toBe(true);
+    const idled = (engine(game).idleLitresPerSimHour * (sim.time - began) * 1_000_000) / 3600;
+    expect(Math.abs(before - left(game) - idled)).toBeLessThanOrEqual(1);
   });
 });
 
@@ -270,15 +392,6 @@ describe('a starter the car refuses', () => {
     expect(game.notices).toHaveLength(2);
   });
 
-  /** The build's fittings whose part has one of the capabilities. */
-  const fittingsWith = (...capabilities: string[]): string[] =>
-    registry.vehicleBlueprints
-      .get(SMALLEST_DRIVABLE)!
-      .fittings.filter(({ part }) =>
-        registry.items.get(part)!.vehicle!.capabilities.some((each) => capabilities.includes(each)),
-      )
-      .map(({ id }) => id);
-
   it('refuses a car with nothing to roll on, and lets no pedal wake its body', () => {
     const game = driveGame({ absent: fittingsWith('wheel', 'track') });
     sit(game);
@@ -302,6 +415,23 @@ describe('a starter the car refuses', () => {
     holdStarter(game);
     expect(game.notices).toEqual([coreMessage(registry, 'noFuelTank')]);
     expect(running(game)).toBe(false);
+  });
+
+  it('keeps one refusal for one press through a spell when nobody can read the keys', () => {
+    const game = driveGame({ litres: 0 });
+    sit(game);
+    game.press('drive.starter');
+    game.frames(10);
+    expect(game.notices).toHaveLength(1);
+    expect(game.session.sim.compress()).toEqual({ ok: true });
+    game.frames(10);
+    game.session.sim.compression.stop();
+    game.frames(10);
+    expect(game.notices).toHaveLength(1);
+    game.release('drive.starter');
+    game.frames(2);
+    holdStarter(game);
+    expect(game.notices).toHaveLength(2);
   });
 
   it('keeps one refusal for one press across a save and a load with the key down', async () => {

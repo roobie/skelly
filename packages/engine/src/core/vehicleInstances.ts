@@ -787,14 +787,19 @@ export class VehicleInstances {
     return this.drives.entries();
   }
 
-  /** A changed engine starts with no fuel owed: the remainder was the one before's. */
-  private forgetRemainder(registry: Registry, id: number, before: VehicleInstance, after: VehicleInstance): void {
+  /** A changed engine starts stopped and owing no fuel: what ran and what was owed were the one before's. */
+  private forgetEngineState(registry: Registry, id: number, before: VehicleInstance, after: VehicleInstance): void {
     const engineUid = ({ fittings }: VehicleInstance) =>
       fittings.find(({ item }) => registry.items.get(item.type)?.vehicle?.engine)?.item.uid;
     const state = this.drives.get(id);
-    if (state?.fuelRemainder && engineUid(before) !== engineUid(after)) {
-      const { fuelRemainder: _, ...kept } = state;
-      this.drives.set(id, kept);
+    if (state && engineUid(before) !== engineUid(after)) {
+      const { fuelRemainder: _, powertrain, ...kept } = state;
+      this.drives.set(id, {
+        ...kept,
+        ...(powertrain && {
+          powertrain: { ...powertrain, running: false, starterHeld: 0, engagement: 0, pullingAway: false },
+        }),
+      });
     }
   }
 
@@ -883,7 +888,7 @@ export class VehicleInstances {
     if (!this.store.replace(id, vehicle)) {
       throw new Error(`Unknown vehicle ${id}`);
     }
-    this.forgetRemainder(registry, id, before, vehicle);
+    this.forgetEngineState(registry, id, before, vehicle);
     // A part that is no longer fitted has nothing left to swing, and a save of its swing would name a part not there.
     const swings = this.swings.get(id);
     for (const fittingId of swings?.keys() ?? []) {

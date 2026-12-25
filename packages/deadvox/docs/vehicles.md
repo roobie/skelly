@@ -287,7 +287,9 @@ with every one. See `packages/engine/src/game/vehicleMotion.ts`, `VehicleMotion`
 An engine that runs dry stays stopped until the starter is held again, as a generator stays off, so pouring fuel in
 never sets a car moving by itself. The starter and the prompt at the wheel refuse for the same reasons from one check,
 so neither offers what the other refuses; see `packages/engine/src/core/vehicleIgnition.ts`, `starterRefusal`. A build
-with nothing that rolls is refused before anything wakes its body, which would otherwise drop on its belly.
+with nothing that rolls is refused before anything wakes its body, which would otherwise drop on its belly. Parts taken
+off never trap a running engine: the starter still switches it off where nothing can carry or drive the build, and an
+engine fitted in another's place has not been started.
 
 ### Fuel tanks hold liquid
 

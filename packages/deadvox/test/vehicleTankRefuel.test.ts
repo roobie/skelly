@@ -26,6 +26,7 @@ import {
   registry,
   scale,
 } from './snapshotTestSupport.ts';
+import { capFaceOf } from './vehicleCapSupport.ts';
 
 const s = scale.blockSize;
 
@@ -167,23 +168,8 @@ const emptyOut = ({ inventory }: Runtime, can: Item) => {
 
 type Point = Parameters<typeof applyPose>[1];
 
-/** The middle of a cap's face, and which ways are out of it and up, in world metres. */
-const capFace = ({ runtime, content, vehicleId, fittingId, caps }: ReturnType<typeof beside>) => {
-  const cap = caps().find(({ tankId }) => tankId === fittingId)!;
-  const part = runtime.session.vehicleParts.partsOf(vehicleId).find((own) => own.fittingId === cap.fittingId)!;
-  const { frame, envelope } = content.models.get(part.model!)!.fillers!.find(({ id }) => id === cap.port)!;
-  const mirrored = ([x, y, z]: Readonly<Point>): Point => [part.transform.mirror ? -x : x, y, z];
-  const turned = (axis: Readonly<Point>): Vec3 => {
-    const [from, to] = [applyPose(cap.pose, [0, 0, 0]), applyPose(cap.pose, mirrored(axis))];
-    return to.map((value, i) => value - from[i]!) as Vec3;
-  };
-  return {
-    face: applyPose(cap.pose, mirrored(frame.position)),
-    out: turned(frame.normal),
-    up: turned(frame.up),
-    height: envelope.max[1] - envelope.min[1],
-  };
-};
+const capFace = ({ runtime, content, vehicleId, fittingId }: ReturnType<typeof beside>) =>
+  capFaceOf(runtime.session, content, vehicleId, fittingId);
 
 /** What the player would aim at from `from` in metres, among these vehicles' parts and caps. */
 const aimAt = (
