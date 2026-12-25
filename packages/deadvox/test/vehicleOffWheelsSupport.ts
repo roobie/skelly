@@ -1,0 +1,281 @@
+/**
+ * A car's wheels taken off and put back by the player's own jobs, in the driven game on its own physics
+ * (`packages/deadvox/docs/vehicles.md`, "A car without wheels").
+ */
+
+import { refusalText } from '@skelly/engine/internal/core/coreText.ts';
+import { applyPose } from '@skelly/engine/internal/core/vehiclePose.ts';
+import { buildFramePose, parkedBoxes, projectBuild } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import type { Item } from '@skelly/engine/inventory';
+import { copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
+import type { Vec3 } from '@skelly/engine/world';
+import { Ray, World } from '../src/core/rapier.ts';
+import { patchOf } from '../src/vehicleMotion/terrainSurfaces.ts';
+import { ownDoorway } from './seatDoorwaySupport.ts';
+import { type DriveGame, driveGame, type Floor, ORIGIN, registry, scale } from './vehicleDriveReplaySupport.ts';
+import { colliderDescsOf } from './vehicleTestSupport.ts';
+
+const s = scale.blockSize;
+/** Ground that eases its steps into slopes. */
+const soil = registry.blocks.findIndex(({ rampLength, solid }) => solid && rampLength !== undefined);
+
+/** A block up in every `RUN` cells toward the car's front: a little over ten degrees. */
+const RUN = 5;
+export const SLOPE: Floor = {
+  block: soil,
+  top: (_x, z) => Math.min(50, Math.max(0, 10 + Math.floor((ORIGIN[2] - z) / RUN))),
+};
+export const FLAT: Floor = { block: soil, top: () => 0 };
+
+/** The cell a player stands in behind a parked `blueprint`, where a drive forward leaves their things clear of it. */
+const beside = (blueprint: string, origin: Vec3, floor: Floor): Vec3 => {
+  const position = origin.map((value) => value * s) as Vec3;
+  const boxes = parkedBoxes(registry, { blueprint, position, facing: 'n' });
+  const x = Math.floor(Math.min(...boxes.map(({ min }) => min[0])) / s) - 2;
+  const [, , z] = origin;
+  return [x + 0.5, floor.top(x, z) + 1.001, z + 0.5];
+};
+
+export const carGame = (blueprint: string, floor: Floor = FLAT) => {
+  // Above the slope under the whole car, so it comes down onto it as the physics wakes it.
+  const origin: Vec3 = floor === SLOPE ? [ORIGIN[0], 13, ORIGIN[2]] : ORIGIN;
+  const game = driveGame({ blueprint, floor, origin, spawn: beside(blueprint, origin, floor) });
+  const { inventory } = game;
+  const feet = () => ({ kind: 'pile' as const, pos: inventory.dropFeet()! });
+  for (const held of [inventory.hands.left, inventory.hands.right]) {
+    if (held && !inventory.move(held, feet()).ok) {
+      throw new Error('Fixture hand did not empty');
+    }
+  }
+  /** Lays the tools `away` cells to the side of the feet. */
+  const layTools = (away = 0): void => {
+    const [x, y, z] = inventory.dropFeet()!;
+    for (const type of ['scissor_jack', 'wrench']) {
+      if (!inventory.add(inventory.create(type), { kind: 'pile', pos: [x, y, z + away] })) {
+        throw new Error(`Fixture ${type} did not fit`);
+      }
+    }
+  };
+  layTools();
+  /** A new part in hand, where a pile at the feet may hold no more. */
+  const inHand = (type: string): Item => {
+    const item = inventory.create(type);
+    if (!inventory.add(item, { kind: 'hand', side: 'right' })) {
+      throw new Error(`Fixture ${type} did not fit the hand`);
+    }
+    return item;
+  };
+  return { ...game, layTools, inHand };
+};
+export type CarGame = ReturnType<typeof carGame>;
+
+const vehicleOf = (game: Pick<DriveGame, 'inventory' | 'id'>) => game.inventory.vehicles.get(game.id)!;
+
+export const wheelSites = (game: DriveGame) =>
+  vehicleOf(game).sites.filter(
+    ({ service }) => service && registry.vehicleMounts.get(service.mount)?.capability === 'wheel',
+  );
+
+/** The plan for moving the part at `fittingId`: a removal, or the fit of `spare`. */
+export const planFor = (game: Pick<DriveGame, 'inventory' | 'id'>, fittingId: string, spare?: Item) => {
+  const vehicle = vehicleOf(game);
+  const place = vehicle.sites.find(({ id }) => id === fittingId)!;
+  const part = spare ?? vehicle.fittings.find(({ id }) => id === fittingId)!.item;
+  return {
+    kind: 'partService' as const,
+    site: {
+      kind: 'vehicle' as const,
+      vehicleId: game.id,
+      target: { id: fittingId, ...copyVehicleWorkPlacement(place) },
+    },
+    operation: spare ? ('fit' as const) : ('remove' as const),
+    part: part.type,
+    ...(spare && { spare }),
+    timeGameMinutes: place.service!.timeGameMinutes,
+  };
+};
+
+/** Frames of a tenth of a second until `done`. */
+export const run = (game: DriveGame, done: () => boolean, limit = 3000): void => {
+  for (let count = 0; !done(); count++) {
+    if (count >= limit) {
+      throw new Error(
+        `Not reached: ${game.session.crafting.previewVehicleWork(game.id)?.refusal ?? game.notices.at(-1)}`,
+      );
+    }
+    game.frame(0.1);
+  }
+};
+
+/** Runs the job through; throws with the refusal where it may not start or end. */
+export const job = (game: DriveGame, fittingId: string, spare?: Item): void => {
+  // A car just moved stands again on the next step.
+  run(game, () => game.inventory.vehicles.stands(game.id));
+  const refusal = game.session.sim.actions.beginCraft(planFor(game, fittingId, spare));
+  if (refusal !== undefined) {
+    throw new Error(refusalText(refusal));
+  }
+  run(game, () => vehicleOf(game).work === undefined);
+};
+
+/** Takes every wheel of `sites` off; returns what came off each. */
+export const takeOff = (game: DriveGame, sites: readonly string[]): Map<string, Item> =>
+  new Map(
+    sites.map((id) => {
+      const { item } = vehicleOf(game).fittings.find((fitting) => fitting.id === id)!;
+      job(game, id);
+      return [id, item] as const;
+    }),
+  );
+
+export const putOn = (game: CarGame, sites: readonly string[], wheels: ReadonlyMap<string, Item>): void => {
+  for (const id of sites) {
+    const taken = wheels.get(id)!;
+    // A wheel left behind a drive is out of reach: a new one of its kind stands in.
+    run(game, () => game.inventory.vehicles.stands(game.id));
+    const refused = game.session.sim.actions.craft!.admit(planFor(game, id, taken));
+    job(game, id, refused === undefined ? taken : game.inHand(taken.type));
+  }
+};
+
+/** The ground's surface as the physics has it, read by rays from above. */
+export const surfaceOf = (floor: Floor) => {
+  const world = new World({ x: 0, y: 0, z: 0 });
+  const source = {
+    blockSize: s,
+    minBlockY: 0,
+    blocks: registry.blocks,
+    blockAt: (x: number, y: number, z: number) => (y <= floor.top(x, z) ? floor.block : 0),
+    watch: () => () => undefined,
+  };
+  for (const desc of colliderDescsOf([patchOf(source, { min: [-16, 0, -80], max: [32, 40, 40] })])) {
+    world.createCollider(desc);
+  }
+  world.step();
+  return (x: number, z: number) =>
+    40 - world.castRay(new Ray({ x, y: 40, z }, { x: 0, y: -1, z: 0 }), 80, true)!.timeOfImpact;
+};
+
+const unit = ([x, y, z]: Vec3): Vec3 => {
+  const length = Math.hypot(x, y, z);
+  return [x / length, y / length, z / length];
+};
+
+/** The normal of the least-squares plane through the ground under the car's wheel places. */
+export const groundNormal = (game: DriveGame, ground: (x: number, z: number) => number): Vec3 => {
+  const frame = buildFramePose(game.inventory.vehicles, s, game.id);
+  const points = wheelSites(game).map(({ at }) => {
+    const [x, , z] = applyPose(frame, at);
+    return [x, ground(x, z), z] as const;
+  });
+  const mean = [0, 1, 2].map((axis) => points.reduce((sum, p) => sum + p[axis]!, 0) / points.length) as Vec3;
+  let [xx, xz, zz, xy, zy] = [0, 0, 0, 0, 0];
+  for (const [x, y, z] of points) {
+    const [dx, dy, dz] = [x - mean[0], y - mean[1], z - mean[2]];
+    [xx, xz, zz, xy, zy] = [xx + dx * dx, xz + dx * dz, zz + dz * dz, xy + dx * dy, zy + dz * dy];
+  }
+  const determinant = xx * zz - xz * xz;
+  return unit([-(xy * zz - zy * xz) / determinant, 1, -(zy * xx - xy * xz) / determinant]);
+};
+
+/** Degrees between the car's own up and the ground's normal. */
+export const lean = (game: DriveGame, ground: (x: number, z: number) => number): number => {
+  const { rotation } = buildFramePose(game.inventory.vehicles, s, game.id);
+  const up: Vec3 = [rotation[1], rotation[4], rotation[7]];
+  const normal = groundNormal(game, ground);
+  const cos = up[0] * normal[0] + up[1] * normal[1] + up[2] * normal[2];
+  return (Math.acos(Math.min(1, cos)) * 180) / Math.PI;
+};
+
+/** Every corner of the parts `pick` names, in the world. */
+export const corners = (game: DriveGame, pick: (fittingId: string) => boolean = () => true): Vec3[] =>
+  projectBuild(registry, game.inventory.vehicles, s, game.id)
+    .filter(({ fittingId }) => pick(fittingId))
+    .flatMap(({ hulls }) => hulls.flatMap(({ vertices }) => [...vertices]));
+
+/** How high the lowest corner stands above the ground; negative when it is in it. */
+export const gap = (points: readonly Vec3[], ground: (x: number, z: number) => number): number =>
+  Math.min(...points.map(([x, y, z]) => y - ground(x, z)));
+
+export const carried = (game: DriveGame) => game.inventory.vehicles.carried(game.id);
+
+export const speed = (game: DriveGame): number => {
+  const view = game.session.drive.view(game.id);
+  return view ? Math.hypot(view.velocity.x, view.velocity.z) : 0;
+};
+
+export const sit = (game: DriveGame): void => {
+  if (game.session.seat.sit(game.id) !== 'seated') {
+    throw new Error('The fixture could not seat the driver');
+  }
+  game.frames(2);
+};
+
+const driven = (game: DriveGame) => game.inventory.vehicles.driven(game.id);
+
+export const startEngine = (game: DriveGame): void => {
+  // The key on a running engine switches it off.
+  if (driven(game)?.powertrain?.running) {
+    return;
+  }
+  game.press('drive.starter');
+  game.frames(120);
+  game.release('drive.starter');
+  game.frames(2);
+};
+
+/** Where the car is, by the middle of its corners. */
+export const middle = (game: DriveGame): [number, number] => {
+  const points = corners(game);
+  return [
+    points.reduce((sum, [x]) => sum + x, 0) / points.length,
+    points.reduce((sum, [, , z]) => sum + z, 0) / points.length,
+  ];
+};
+
+/** Full throttle in first until `metres` are behind the car or `seconds` are up; the distance and the top speed. */
+export const driveFor = (
+  game: DriveGame,
+  { metres, seconds }: { metres: number; seconds: number },
+): { distance: number; top: number; took: number } => {
+  const from = middle(game);
+  const distance = () => {
+    const [x, z] = middle(game);
+    return Math.hypot(x - from[0], z - from[1]);
+  };
+  if (driven(game)?.handbrake) {
+    game.tap('drive.handbrake');
+  }
+  game.tap('drive.gear.1');
+  game.press('drive.throttle');
+  let [top, frames] = [0, 0];
+  while (frames < seconds * 60 && distance() < metres) {
+    game.frames(6);
+    frames += 6;
+    top = Math.max(top, speed(game));
+  }
+  game.release('drive.throttle');
+  return { distance: distance(), top, took: frames / 60 };
+};
+
+export const stop = (game: DriveGame): void => {
+  game.press('drive.brake');
+  game.until(() => speed(game) < 0.05, 2400);
+  // Parked: the lever on before the pedal comes up, so a slope does not take the car.
+  game.tap('drive.handbrake');
+  game.release('drive.brake');
+  game.tap('drive.gear-neutral');
+  game.frames(600);
+};
+
+export const getOut = (game: DriveGame): void => {
+  const doorway = ownDoorway(game.session);
+  if (game.session.seat.door(doorway) !== 'operating') {
+    throw new Error('The fixture door did not open');
+  }
+  game.frames(180);
+  const outcome = game.session.seat.leave(doorway);
+  if (outcome !== 'left') {
+    throw new Error(`The fixture driver did not get out: ${JSON.stringify(outcome)}`);
+  }
+};
