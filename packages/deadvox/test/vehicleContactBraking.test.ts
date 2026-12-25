@@ -266,7 +266,8 @@ describe('a raycast tracked build under full throttle', () => {
 describe('the arcade model over rolling ground', () => {
   const speed = 10;
   const runUpBlocks = 80;
-  const rollingBlocks = 80;
+  /** Holds two of the short rises and dips. */
+  const rollingBlocks = 20;
   /** Far longer than either stretch takes, so a car that stops getting on fails rather than hangs. */
   const limitSeconds = 30;
   /** What the springs may hand back of what they stored on the way in, as a share of the energy the car came with. */
@@ -298,8 +299,7 @@ describe('the arcade model over rolling ground', () => {
     }
     bench.dispose();
     expect(entry.position.z, 'it reached the rolling ground').toBeGreaterThanOrEqual(0);
-    // A quarter of it holds two of its short rises and dips; how much further the car coasts is the tuning's.
-    expect(along, 'it coasted over the rolling ground').toBeGreaterThan(length / 4);
+    expect(along, 'it came out of the rolling ground').toBeGreaterThanOrEqual(length);
     expect(most - energyOf(entry)).toBeLessThan((allowance * entry.speed ** 2) / 2);
   });
 });

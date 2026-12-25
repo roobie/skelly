@@ -256,7 +256,7 @@ const keptBy = (driven: Driven) => {
 /** The bit-for-bit facts of one step of `driven`, and what it leaves kept. */
 const factsAfter = (driven: Driven, input: Partial<DriveInput>) => {
   const [step] = trace(driven, input, 1);
-  return { step: step!, kept: keptBy(driven) };
+  return { step: unsigned(step!), kept: keptBy(driven) };
 };
 
 const fixture = fixtureHatch(1200);

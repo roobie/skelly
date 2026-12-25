@@ -194,32 +194,37 @@ describe('a build dropped on terraced ground', () => {
       // The shape alone: a sprung wheel is a ray, and its drawn tyre may dip while a landing bottoms its spring out.
       deepest = Math.min(deepest, ...clearances(worldPoints(driven, step.pose)));
     };
-    for (let tick = 0; tick < LANDING_SECONDS / STEP_SECONDS; tick++) {
-      watch(driven.step(PARKED));
-    }
-    const rested = settles(driven, watch);
     // Read from where the car goes: a resting body's own velocity keeps what gravity gives it each step.
-    const before = driven.step(PARKED);
-    watch(before);
-    let last = before;
-    for (let tick = 0; tick < 1 / STEP_SECONDS; tick++) {
+    const steps = LANDING_SECONDS / STEP_SECONDS;
+    const secondAgo = steps - 1 - 1 / STEP_SECONDS;
+    let rest: RestState | undefined;
+    let before: MotionStep | undefined;
+    let last: MotionStep | undefined;
+    for (let tick = 0; tick < steps; tick++) {
       last = driven.step(PARKED);
       watch(last);
+      rest = restStep(rest, last.pose, false);
+      if (tick === secondAgo) {
+        before = last;
+      }
     }
-    const bottoms = wheelBottoms(driven, last);
+    const rested = atRest(rest!, STEP_SECONDS) && last!.heldUp;
+    const spin = bodyOf(driven).angvel();
+    const bottoms = wheelBottoms(driven, last!);
     const heights = bottoms.map(({ x, z }) => ground.top(x, z));
-    const resting = Math.min(...clearances([...worldPoints(driven, last.pose), ...bottoms]));
+    const resting = Math.min(...clearances([...worldPoints(driven, last!.pose), ...bottoms]));
     driven.port.release();
     ground.free();
 
-    expect(rested).toBe(true);
+    expect(rested, 'it has not come to rest').toBe(true);
     expect(Math.max(...heights) - Math.min(...heights), 'its wheels found one level').toBeGreaterThan(0.1);
     expect(centreAbove, 'the body passed through the terrain').toBeGreaterThan(0);
     expect(deepest, 'it sank into the terrain').toBeGreaterThan(-CONTACT_METRES);
     expect(resting, 'it rests sunk in the terrain').toBeGreaterThan(-CONTACT_METRES);
     expect(resting, 'it hangs above the terrain').toBeLessThan(CONTACT_METRES);
-    expect(placeOf(last).distanceTo(placeOf(before)), 'it still moves').toBeLessThan(STOPPED_SPEED);
-    expect(turnOf(last).angleTo(turnOf(before)), 'it still turns').toBeLessThan(STOPPED_SPEED);
+    expect(placeOf(last!).distanceTo(placeOf(before!)), 'it still moves').toBeLessThan(STOPPED_SPEED);
+    expect(turnOf(last!).angleTo(turnOf(before!)), 'it still turns').toBeLessThan(STOPPED_SPEED);
+    expect(Math.hypot(spin.x, spin.y, spin.z), 'its body still spins').toBeLessThan(STOPPED_SPEED);
   });
 });
 
