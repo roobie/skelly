@@ -245,6 +245,20 @@ describe('turning, locking and firing', () => {
     expect(yard.shot[0]!.time - restored).toBeGreaterThanOrEqual(turretSpec.lockSimSeconds - 1e-6);
   });
 
+  it('never fires on a target that goes behind a wall between two looks', () => {
+    const yard = range();
+    // Level with the pivot, so the head is on it from the first look and its lock fills between two looks.
+    yard.place(1, { ahead: 8 });
+    // Stopped one step short of the shot, which a turret that looked only on its look steps would still give.
+    while ((yard.pieces[0]!.turret?.lock ?? 0) < turretSpec.lockSimSeconds - 1.5 * DT) {
+      yard.run(DT);
+    }
+    expect(yard.shot).toEqual([]);
+    yard.hidden.add(1);
+    yard.run(3);
+    expect(yard.shot).toEqual([]);
+  });
+
   it('does nothing while its ground is not ready: no look, no shot, no turn', () => {
     const yard = range();
     yard.add(1, feet(8, 6));

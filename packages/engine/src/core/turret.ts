@@ -72,7 +72,19 @@ interface Mount {
   readonly def: TurretDef;
   readonly pivot: Vec3;
   readonly rotation: Rotation;
-  readonly memory: SightMemory;
+  readonly memory: Memory;
+}
+
+/** Where on the held target a look last aimed, from that target's feet. */
+interface Held {
+  readonly id: EntityId;
+  readonly offset: Vec3;
+}
+
+/** What a turret keeps between steps and does not save: without the point held it looks again at once. */
+interface Memory {
+  readonly sight: SightMemory;
+  held?: Held;
 }
 
 /** A target the head can fire on now: the line from the pivot and the head's angles along it. */
@@ -129,20 +141,40 @@ const covered = ({ def, pivot, rotation }: Mount, point: Vec3, blockSize: number
 const aimAt = (mount: Mount, id: EntityId, contacts: TurretContacts): Aim | undefined => {
   const { def, pivot, rotation, memory } = mount;
   const admits = (met: Vec3): boolean => covered(mount, met, contacts.blockSize) !== undefined;
-  const line = contacts.sight(pivot, id, { admits, memory });
+  const line = contacts.sight(pivot, id, { admits, memory: memory.sight });
   if (!line) {
     return undefined;
   }
   const aim = { id, ...line, ...anglesOf(rotation, line.direction) };
-  return playerInLine(contacts.player, def.holdFireClearanceMetres / contacts.blockSize, pivot, aim) ? undefined : aim;
+  if (playerInLine(contacts.player, def.holdFireClearanceMetres / contacts.blockSize, pivot, aim)) {
+    return undefined;
+  }
+  const feet = contacts.enemy(id)!.pos;
+  const offset = pivot.map((value, axis) => value + aim.direction[axis]! * aim.distance - feet[axis]!) as Vec3;
+  memory.held = { id, offset };
+  return aim;
 };
 
-/** The aim at the target a turret already holds. */
-const aimAtHeld = (mount: Mount, id: EntityId, contacts: TurretContacts): Aim | undefined => {
+/** The aim between looks: at the same point of the target wherever that has moved, asking neither sight nor player. */
+const follow = (mount: Mount, { id, offset }: Held, body: Body, blockSize: number): Aim | undefined => {
+  const point = body.pos.map((value, axis) => value + offset[axis]!) as Vec3;
+  if (covered(mount, point, blockSize) === undefined) {
+    return undefined;
+  }
+  const toward = point.map((value, axis) => value - mount.pivot[axis]!) as Vec3;
+  const distance = Math.hypot(...toward);
+  const direction = toward.map((value) => value / distance) as Vec3;
+  return { id, direction, distance, ...anglesOf(mount.rotation, direction) };
+};
+
+/** The aim at the target a turret already holds: looked at when a look is due, else followed. */
+const aimAtHeld = (mount: Mount, id: EntityId, contacts: TurretContacts, due: boolean): Aim | undefined => {
   const body = contacts.enemy(id);
-  return body && covered(mount, bodyCentre(body), contacts.blockSize) !== undefined
-    ? aimAt(mount, id, contacts)
-    : undefined;
+  if (!body || covered(mount, bodyCentre(body), contacts.blockSize) === undefined) {
+    return undefined;
+  }
+  const { held } = mount.memory;
+  return !due && held?.id === id ? follow(mount, held, body, contacts.blockSize) : aimAt(mount, id, contacts);
 };
 
 /** The nearest enemy it can fire on, equal distances settled by the lower id. */
@@ -186,13 +218,16 @@ const track = (
   state: TurretState,
   { contacts, dt, enemies }: { contacts: TurretContacts; dt: number; enemies: () => readonly Enemy[] },
 ): Aim | undefined => {
-  const held = state.target === undefined ? undefined : aimAtHeld(mount, state.target, contacts);
+  const lookStep = looks(mount.uid, contacts.nowSimSeconds, dt);
+  // A step that could fire is a look step too: a shot goes only at what is seen then, with the player clear then.
+  const due = lookStep || (state.wait === 0 && state.lock + dt >= mount.def.lockSimSeconds - EPSILON);
+  const held = state.target === undefined ? undefined : aimAtHeld(mount, state.target, contacts, due);
   if (held) {
     return held;
   }
   state.target = undefined;
   state.lock = 0;
-  const found = looks(mount.uid, contacts.nowSimSeconds, dt) ? choose(mount, contacts, enemies()) : undefined;
+  const found = lookStep ? choose(mount, contacts, enemies()) : undefined;
   state.target = found?.id;
   return found;
 };
@@ -200,8 +235,8 @@ const track = (
 export class Turrets {
   private readonly entities: Pick<BlockEntities, 'turretPieces' | 'defOf'>;
 
-  /** What hid each actor from each turret, gone with the turret's piece. */
-  private readonly memories = new WeakMap<BlockEntity, SightMemory>();
+  /** What hid each actor from each turret and where it last aimed, gone with the turret's piece. */
+  private readonly memories = new WeakMap<BlockEntity, Memory>();
 
   constructor(entities: Pick<BlockEntities, 'turretPieces' | 'defOf'>) {
     this.entities = entities;
@@ -224,8 +259,8 @@ export class Turrets {
     return shots;
   }
 
-  private memoryOf(piece: BlockEntity): SightMemory {
-    const memory: SightMemory = this.memories.get(piece) ?? new WeakMap();
+  private memoryOf(piece: BlockEntity): Memory {
+    const memory: Memory = this.memories.get(piece) ?? { sight: new WeakMap() };
     this.memories.set(piece, memory);
     return memory;
   }
