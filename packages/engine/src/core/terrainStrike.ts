@@ -377,10 +377,9 @@ const fallBlock = (
       if (fallingBoxRefusal(clearing, landing, [1, cell[1] - landing[1] + 1, 1])) {
         return stopped;
       }
-      const unheld = [
-        ...floorLossRoots(clearing, [cell[0], cell[1] + 1, cell[2]]),
-        ...hostLossRoots(clearing, [cell[0], cell[1] - 1, cell[2]]),
-      ];
+      const above: Vec3 = [cell[0], cell[1] + 1, cell[2]];
+      const unheld = [...floorLossRoots(clearing, above), ...hostLossRoots(clearing, [cell[0], cell[1] - 1, cell[2]])];
+      const pile = clearing.inventory.pileAt(above);
       const landed = provisionalMover(
         {
           ...strike,
@@ -397,8 +396,8 @@ const fallBlock = (
           ...cells.flatMap((at) => [entities.filling(...at), entities.windowAt(...at)]),
           ...unheld,
         ].filter((root): root is BlockEntity => root !== undefined);
-        return roots.length > 0 || clearing.inventory.mountsOn({ kind: 'cell', cell }).length > 0
-          ? planRuin(landed, roots, [], { supportLosses: [{ kind: 'cell', cell }], burying: landing })
+        return roots.length > 0 || pile || clearing.inventory.mountsOn({ kind: 'cell', cell }).length > 0
+          ? planRuin(landed, roots, pile ? [pile] : [], { supportLosses: [{ kind: 'cell', cell }], burying: landing })
           : null;
       };
       const through = ruinOf(

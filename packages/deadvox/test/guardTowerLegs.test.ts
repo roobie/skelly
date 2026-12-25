@@ -1,12 +1,13 @@
 // The real guard tower under a horde: what stands on its legs, how the cab comes down and what a horde goes for.
 // Why it is built so: `packages/deadvox/docs/holdout.md`, "Large sites".
 import { CanonicalTerrain } from '@skelly/engine/internal/core/canonicalTerrain.ts';
+import { chunkLegs } from '@skelly/engine/internal/core/siegeLegs.ts';
 import type { ColumnSource } from '@skelly/engine/internal/core/site.ts';
 import type { BlockBox } from '@skelly/engine/internal/core/structure.ts';
 import { cellsOf, placedBlockAt, placedCell, placedPieces, type Turn } from '@skelly/engine/internal/core/templates.ts';
 import { PILE_GRID } from '@skelly/engine/inventory';
 import { createSession, IDLE } from '@skelly/engine/session';
-import { createTerrainEvaluator, type TerrainPlan, type Vec3, World } from '@skelly/engine/world';
+import { Chunk, createTerrainEvaluator, type TerrainPlan, type Vec3, World } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { furnishedTower, isLeg, registry, scale, tower, towerCells } from './fixtures/furnishedTower.ts';
@@ -138,7 +139,49 @@ it('leaves nothing hanging and loses nothing when the fall lands on a crowded fl
   expect(filled.filter((uid) => !inventory.itemByUid(uid))).toEqual([]);
 });
 
+it('brings what lies on the cab floor down with it, in a pile or buried in the rubble', () => {
+  const standing = furnishedTower({ turn: 1, spawn: clear });
+  const { inventory } = standing.session;
+  const { world } = standing;
+  const laid = around.flatMap(([x, z]) => {
+    const cell: Vec3 = [x, deck + 1, z];
+    if (!solidIn(standing, [x, deck, z]) || solidIn(standing, cell) || inventory.entities.at(...cell)) {
+      return [];
+    }
+    const item = inventory.createRolled({ type: 'rag', count: 1, condition: 1 });
+    expect(inventory.add(item, { kind: 'pile', pos: cell })).toBeTruthy();
+    return [item.uid];
+  });
+  expect(laid.length).toBeGreaterThan(8);
+  breakLegs(standing, feetIn(1));
+  expect(cabStanding(standing, 1)).toEqual([]);
+  const columns = around.flatMap(([x, z]) => Array.from({ length: tower.size[1] + 2 }, (_, y): Vec3 => [x, y, z]));
+  const piled = columns.filter((cell) => inventory.pileAt(cell));
+  expect(
+    piled.filter(([x, y, z]) => !(solidIn(standing, [x, y - 1, z]) || inventory.entities.at(x, y - 1, z))),
+  ).toEqual([]);
+  const found = new Set([
+    ...piled.flatMap((cell) => inventory.pileAt(cell)!.items.map(({ item }) => item.uid)),
+    ...columns.flatMap((cell) => world.rubble.contents(cell).map(({ item }) => item.uid)),
+  ]);
+  expect(laid.filter((uid) => !found.has(uid))).toEqual([]);
+});
+
 const blockId = (id: string) => registry.blockIds.get(id)!;
+
+it('finds a leg put into ground it has already read through', () => {
+  const world = new World();
+  const mayHoldLeg = chunkLegs(world, registry);
+  world.addChunk(new Chunk(0, 0, 0));
+  world.setBlock(1, 0, 1, blockId('concrete'));
+  const box: [Vec3, Vec3] = [
+    [-4, 0, -4],
+    [8, 8, 8],
+  ];
+  expect(mayHoldLeg(...box)).toBe(false);
+  world.setBlock(2, 1, 2, blockId('steel_leg'));
+  expect(mayHoldLeg(...box)).toBe(true);
+});
 
 /** The tower on flat ground in a session, its legs built of `legs`, with the player in the cab and a wave sent at it. */
 const sentAt = (legs: string) => {
