@@ -276,6 +276,11 @@ export const BlockSchema = strictObject({
    * most `BLEND_CLASS_LIMIT` looks (pattern and colour) may do so; see `packages/engine/src/core/softEdge.ts`.
    */
   softEdge: optional(vBoolean()),
+  /**
+   * Whether this block is a leg: a horde that notices its prey up there strikes a column of it to bring down what it
+   * carries (`packages/deadvox/DESIGN.md`, "Hordes at a tower's legs").
+   */
+  siegeLeg: optional(vBoolean()),
   /** A tree's part: a trunk that carries canopy refuses a blow, so felling stays a separate system. */
   tree: optional(picklist(['trunk', 'canopy'])),
   /** Four-colour palette read only by the `camo` surface pattern. */

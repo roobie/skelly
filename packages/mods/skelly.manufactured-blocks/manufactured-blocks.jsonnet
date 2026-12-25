@@ -11,7 +11,7 @@ local materials = {
   siding_red: 'timber', siding_blue: 'timber',
   galvanized: 'metal', bitumen_felt: 'masonry',
   hazard_yellow: 'metal', chain_link: 'metal', camo_woodland: 'timber',
-  steel_joist: 'metal',
+  steel_joist: 'metal', steel_leg: 'metal',
   slab_floor: 'reinforced_concrete', slab_deck: 'reinforced_concrete',
 };
 local block(id, name, color, surface, extra={}) =
@@ -42,6 +42,8 @@ local tidyLaidAsphalt = laidAsphalt + { id: 'tidy_laid_asphalt', name: 'Tidy asp
     block('hazard_yellow', 'Hazard paint', '#c9a43a', 'stone', { weatherable: false }),
     // A rolled steel section in red-oxide primer: a beam that carries a slab across a room wider than masonry spans.
     block('steel_joist', 'Steel joist', '#6e4436', 'stone', { weatherable: false }),
+    // The same section standing as a tower's leg, a block of its own because joists also carry house floors.
+    block('steel_leg', 'Steel tower leg', '#6e4436', 'stone', { weatherable: false, siegeLeg: true }),
     // A modern storey floor is a reinforced-concrete slab spanning wall to wall; the boarded one wears
     // floorboards over it, so it looks and sounds like planks underfoot but holds as the slab.
     block('slab_floor', 'Boarded slab floor', '#a0763f', 'wood', { pattern: 'planks', weatherable: true }),

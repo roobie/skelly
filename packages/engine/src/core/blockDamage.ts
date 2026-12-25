@@ -10,12 +10,22 @@ import { freezeSnapshot, warnRestoreIssue } from './snapshotData.ts';
 import { NOT_LOADED, type TerrainRead } from './terrainRead.ts';
 import type { World } from './world.ts';
 
+const STRENGTH_ROUNDING = 1e-9;
+
 export interface BlockBash {
   outcome: 'resisted' | 'damaged' | 'broken';
   damage: number;
 }
 
-export const bashBlock = (cell: { material: BlockMaterialDef; damage: number }, blow: Blow): BlockBash => {
+/**
+ * A material gives to a blow that gets its minimum strength past its resistance. `together`, the blows of a crowd with
+ * the striker's own among them, asks that of their sum instead; the cell is still hurt by `blow` alone.
+ */
+export const bashBlock = (
+  cell: { material: BlockMaterialDef; damage: number },
+  blow: Blow,
+  together?: readonly Blow[],
+): BlockBash => {
   const { material, damage } = cell;
   if (
     !(
@@ -33,14 +43,17 @@ export const bashBlock = (cell: { material: BlockMaterialDef; damage: number }, 
   if (!material.breakable) {
     return { outcome: 'resisted', damage };
   }
-  if (strength <= 0 || strength < material.minimumStrength) {
+  const asked = together?.reduce((sum, each) => sum + strengthPast(each, material.resistance), 0) ?? strength;
+  // Blows that add up to the minimum on paper must not fall short of it by a rounding error.
+  if (strength <= 0 || asked < material.minimumStrength - STRENGTH_ROUNDING) {
     return { outcome: 'resisted', damage };
   }
   const result = resolveDestructibleHit(
     damage,
     { force: strength, continuation: 0 },
     {
-      minimumForce: material.minimumStrength,
+      // The minimum is asked above, of the sum where there is one.
+      minimumForce: 0,
       breakForce: material.durability,
       forceTaken: material.durability,
     },
