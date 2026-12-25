@@ -12,7 +12,9 @@ A hatchback and the military cargo truck stand side by side ahead, and a second 
 behind the truck. A wrench and a scissor jack lie beside each. The rule under judgement is
 `packages/deadvox/docs/vehicles.md`, "A car without wheels".
 
-Keep your hands free for the wheels. Aim at a wheel to take it off, or at its empty place to put one on.
+Keep your hands free for the wheels. Aim at a wheel and press F: **Work on** opens, with **Remove** and the wheel's
+name. An empty wheel place has nothing to aim at, so press F on the car where the wheel was (the brake disc behind it,
+say) or on any other part that doesn't open, then pick the wheel place marked **Empty** in the list.
 
 1. Take every wheel off the hatchback, one by one. With the last one it comes down.
 2. Put them back. With the first one it comes up.
