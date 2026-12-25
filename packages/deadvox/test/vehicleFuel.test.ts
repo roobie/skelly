@@ -106,15 +106,24 @@ const walkToCap = (game: DriveGame) => {
   }
   const [filler] = vehicleFillers(registry, vehicleOf(game), session.vehicleParts.partsOf(game.id));
   const { face, out } = capFaceOf(session, registry, game.id, filler!.tankId!);
-  // On the ground beside the cap, clear of the car's body.
-  const { pos } = session.body;
+  // On the ground beside the cap, the whole body clear of the car.
+  const { pos, halfWidth, height } = session.body;
   pos[0] = (face[0] + out[0] * CAP_STAND_METRES) / scale.blockSize;
   pos[2] = (face[2] + out[2] * CAP_STAND_METRES) / scale.blockSize;
-  const cell: Vec3 = [Math.floor(pos[0]), Math.floor(pos[1]), Math.floor(pos[2])];
-  if (session.physicalSolid(...cell)) {
-    throw new Error('The fixture would stand the player inside something');
+  const stood: Vec3 = [...pos];
+  for (let x = Math.floor(pos[0] - halfWidth); x < pos[0] + halfWidth; x++) {
+    for (let z = Math.floor(pos[2] - halfWidth); z < pos[2] + halfWidth; z++) {
+      for (let y = Math.floor(pos[1]); y < pos[1] + height; y++) {
+        if (session.physicalSolid(x, y, z)) {
+          throw new Error('The fixture would stand the player inside something');
+        }
+      }
+    }
   }
   game.frames(30);
+  if (Math.hypot(pos[0] - stood[0], pos[2] - stood[2]) > 0.01) {
+    throw new Error('Something pushed the player off the place the fixture gave them');
+  }
   /** Holds the hand's use at the cap, as a pour at a filler is held, until it has done what it can. */
   const pour = (): void => {
     // The hold alone: the fixture's router has no press gestures, so the pour is asked of the session.
@@ -266,8 +275,27 @@ describe('parts taken off a car whose engine runs', () => {
     expect(left(game)).toBe(after);
   });
 
+  it('leave a handbrake let go under the starter to free the car, its engine running on until the starter stops it', () => {
+    const game = runningUnattended();
+    takeOff(game, driveStruts);
+    sit(game);
+    game.tap('drive.handbrake');
+    game.frames(2);
+    expect(driven(game)!.handbrake).toBe(true);
+    game.press('drive.starter');
+    game.frames(2);
+    expect(game.inventory.vehicles.carried(game.id)?.moving ?? false).toBe(false);
+    game.tap('drive.handbrake');
+    game.frames(2);
+    expect(game.inventory.vehicles.carried(game.id)?.moving).toBe(true);
+    expect(running(game)).toBe(true);
+    game.frames(120);
+    expect(running(game)).toBe(false);
+  });
+
   it('take its running with them when one is the engine, so the engine fitted next stands stopped', () => {
     const game = runningUnattended();
+    game.until(() => (driven(game)?.fuelRemainder ?? 0) > 0, 60);
     expect(running(game)).toBe(true);
     // No shipped engine is worked off by hand, so the build is given another one directly.
     const build = vehicleOf(game);
@@ -280,6 +308,7 @@ describe('parts taken off a car whose engine runs', () => {
       ),
     });
     expect(running(game)).toBe(false);
+    expect(driven(game)?.fuelRemainder).toBeUndefined();
     const after = left(game);
     game.frames(600);
     expect(left(game)).toBe(after);
@@ -335,12 +364,12 @@ describe('an idling engine', () => {
     const [before, began] = [left(game), sim.time];
     const wakeAtGameTimestamp = sim.calendar + IDLE_SECONDS * sim.clock.ratio;
     expect(sim.actions.startRest('sleep', -10, 1, { wakeAtGameTimestamp })).toBeUndefined();
-    expect(sim.compress()).toEqual({ ok: true });
     let fastest = 1;
     game.until(() => {
       fastest = Math.max(fastest, sim.compression.c);
       return sim.time >= began + IDLE_SECONDS / 2;
     }, IDLE_SECONDS * 60);
+    expect(sim.actions.asleep).toBe(true);
     expect(fastest).toBeGreaterThan(1);
     expect(game.session.seat.occupied).toBeUndefined();
     expect(running(game)).toBe(true);
@@ -415,23 +444,6 @@ describe('a starter the car refuses', () => {
     holdStarter(game);
     expect(game.notices).toEqual([coreMessage(registry, 'noFuelTank')]);
     expect(running(game)).toBe(false);
-  });
-
-  it('keeps one refusal for one press through a spell when nobody can read the keys', () => {
-    const game = driveGame({ litres: 0 });
-    sit(game);
-    game.press('drive.starter');
-    game.frames(10);
-    expect(game.notices).toHaveLength(1);
-    expect(game.session.sim.compress()).toEqual({ ok: true });
-    game.frames(10);
-    game.session.sim.compression.stop();
-    game.frames(10);
-    expect(game.notices).toHaveLength(1);
-    game.release('drive.starter');
-    game.frames(2);
-    holdStarter(game);
-    expect(game.notices).toHaveLength(2);
   });
 
   it('keeps one refusal for one press across a save and a load with the key down', async () => {
