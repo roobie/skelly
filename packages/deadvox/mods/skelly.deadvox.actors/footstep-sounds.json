@@ -247,6 +247,12 @@
       "sound": "shambler_step_stone"
     },
     {
+      "block": "steel_leg",
+      "family": "shambler",
+      "id": "8_shambler_steel_leg",
+      "sound": "shambler_step_stone"
+    },
+    {
       "block": "reinforced_concrete_rubble",
       "family": "shambler",
       "id": "8_shambler_reinforced_concrete_rubble",

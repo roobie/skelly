@@ -3778,6 +3778,34 @@ only way a wave learns where the plant is; see
 `EPIC.md`, "4b. The region", moves it. See `packages/engine/src/core/actorSystem.ts`,
 `ActorSystem.releaseHordes`, and `packages/engine/src/core/hordeSpread.ts`, `hordeSpread`.
 
+### Hordes at a tower's legs
+
+Height that no enemy can answer turns a fight into a wait, so a horde that notices its prey up on a
+tower goes for what holds it up, one leg after another, until none stands. The tower is then a
+position to hold rather than a place to sit out a wave. Only blocks that content marks as a siege leg
+are gone for: a horde that took down whatever its prey stood on would wreck any building. Only prey
+seen up there, or heard near from above a leg, starts it. Prey on the ground is hunted as ever, and a
+wave merely sent to a tower knows nothing of who is in it.
+
+A siege stands beside the horde's mode rather than as one of them, because what the horde sees and
+hears keeps changing its mode under a siege that must not be lost by it. Blows on the legs and
+whatever else sounds at their foot do not call the horde off its own work; prey seen or heard near
+anywhere but up on the tower does. A member that can strike the player does that instead.
+
+A crowd is asked together only at a besieged leg. Everywhere else a material's minimum strength is
+what one striker must have, and walls and doors are tuned on that: summed there, any crowd would
+breach anything. At a leg the sum is what makes numbers matter, and so makes thinning the crowd a
+defence. Each blow still hurts the leg by its own striker's strength. Every besieging horde picks the
+same leg, so two that arrive from opposite sides count together.
+
+Blows that do a leg no harm hold a horde only as long as they hold it at any source it cannot hurt,
+and it then leaves that tower alone for a while, or the same sight would start it again at once. The
+siege and the refusal are saved, so loading restarts neither. See
+`packages/engine/src/core/agentHorde.ts`, `AgentHorde.updateHordes` and `AgentHorde.attendSighting`;
+`packages/engine/src/core/siegeLegs.ts`; `packages/engine/src/core/agent.ts`,
+`AgentController.goesFor` and `AgentController.crowdAt`; and
+`packages/engine/src/core/blockDamage.ts`, `bashBlock`.
+
 ### Amalgam body and damage (#308)
 
 Authored pitch lets the fused creature keep a distinct low voice without requiring separate recordings. See `mods/skelly.deadvox.actors/enemies.jsonnet`, `soundPitchMultiplier`, `packages/engine/src/core/schema/actors.ts`, `ActorSchema`, and `packages/engine/src/game/session.ts`, `admitSound`. The built body's manifest must remain the anatomy authority, avoiding a second hand-written list. A conservative envelope suffices where only overall size matters; visible contact needs flesh geometry instead. Authored jumping rules keep blocking independent of the jump probe's position within that envelope. See `mods/skelly.deadvox.actors/enemies.jsonnet`, `amalgam`; `packages/engine/src/core/schema/actors.ts`, `ActorSchema`; `packages/engine/src/core/actorSystem.ts`, `ActorSystem.stepActorBody` and `terrainStance`; `packages/engine/src/core/fusedMassFigure.ts`, `fusedMassFigureOf` and `fusedMassCollisionEnvelope`; `packages/engine/src/core/spawnClearance.ts`, `actorBodyDimensions`; and `packages/engine/src/core/physics.ts`, `Body` and `separateBodies`.

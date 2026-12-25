@@ -15,12 +15,15 @@ unlocked, so leapers, acid zombies and brutes come too.
 
 Check, in order:
 
-1. Climb: grab the ladder, open the hatch and reach the deck as the first wave closes in.
-2. Height: whether the deck sits out of a leaper's pounce and what acid zombies do from below.
-3. Fighting from the deck against the same opening wave you fight on the ground, through open windows.
+1. Climb in sight of the first wave and wait: whether the horde goes for the legs, how long you have, and whether
+   the tower's fall reads as something you let happen.
+2. Shoot down, crouched, through the slot beside the hatch and through the hatch: whether thinning the crowd at a
+   leg saves it, for a leg on each side.
+3. Slip away while they are at a leg, down the far side: whether they let you go.
+4. Height: whether the deck sits out of a leaper's pounce and what acid zombies do from below.
 
-To repeat, reload the link. The same seed gives the same waves, sides and timing, so fight the first wave on the
-ground in one run and from the deck in the next. Dying also means reloading the link.
+To repeat, reload the link. The same seed gives the same waves, sides and timing. Dying also means reloading the
+link.
 
 The fixture places the military complex's own tower and uses the waves of the waves look, so each stays the one
 source of the silhouette and the mix. The fence, floodlight supply and damaged supports are not in play: the check
