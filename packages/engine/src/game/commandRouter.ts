@@ -248,6 +248,8 @@ export interface CommandRouter {
   readonly controls: SessionControls;
   /** Whether a key press may act now; one that may ends a ramp-down of compressed time. */
   keyAdmitted: (action?: string) => boolean;
+  /** Whether `keyAdmitted` would admit a press, asked without its effect on the clock. */
+  admitsKey: (action?: string) => boolean;
   fireWeapon: (item: Item, atSimSeconds: number) => boolean;
   cancelItemThrow: () => void;
   /** Cancels a held cast at the next player tick, as a replay of this recording does too. */
@@ -881,10 +883,10 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
   // ---- key admission ----
 
   /**
-   * A key press ends a ramp-down; replay never snaps, the recorded sample decides. A waiting prompt admits only
-   * `PROMPT_ADMITTED_COMMANDS`, and leaves the prompt waiting.
+   * Replay follows the recorded sample, not the clock. A waiting prompt admits only `PROMPT_ADMITTED_COMMANDS`, and
+   * leaves the prompt waiting.
    */
-  const keyAdmitted = (action?: string): boolean => {
+  const admitsKey = (action?: string): boolean => {
     const { compression } = ports.session().sim;
     if (action !== undefined && compression.waitsOnPrompt && PROMPT_ADMITTED_COMMANDS.has(action)) {
       return true;
@@ -892,7 +894,16 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     if (ports.replaying()) {
       return !(ports.replaySample()?.inputLocked ?? compression.locksInput);
     }
-    return compression.admitKey();
+    return !compression.refusesKeys;
+  };
+  /** A key press ends a ramp-down; replay never snaps. */
+  const keyAdmitted = (action?: string): boolean => {
+    const admitted = admitsKey(action);
+    if (admitted && !ports.replaying()) {
+      // Does nothing under a waiting prompt, which refuses keys.
+      ports.session().sim.compression.admitKey();
+    }
+    return admitted;
   };
 
   // ---- reload and press check ----
@@ -1806,6 +1817,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
   return {
     controls: sessionControls,
     keyAdmitted,
+    admitsKey,
     fireWeapon,
     cancelItemThrow,
     cancelCast,

@@ -479,6 +479,8 @@
         "noActivation": "There's nothing to activate on the {item}",
         "noConsumable": "There's no {item} in it",
         "noCurtain": "There's no curtain",
+        "noDrive": "The engine doesn't reach the wheels",
+        "noEngine": "There's no engine",
         "noFittingPart": "I have nothing that fits there",
         "noFreeSocket": "No free socket",
         "noFuel": "No fuel",
