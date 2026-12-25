@@ -17,6 +17,7 @@ import {
   steer,
   sub,
   type TerrainFloorAt,
+  terrainStance,
   unit,
   wrapAngle,
 } from './actorMotion.ts';
@@ -46,6 +47,7 @@ import {
   posedRegionHit,
   rayBoxEntry,
 } from './actorRegions.ts';
+import { type Footing, standingSpot, standsClear } from './actorStanding.ts';
 import {
   type Actor,
   type ActorState,
@@ -101,7 +103,6 @@ import { FUSED_MASS_FIGURE_SEED, type FusedMassFigure } from './fusedMassFigure.
 import { FusedMassShape } from './fusedMassShape.ts';
 import { copyGlassMemory, emptyGlassMemory } from './glassHearing.ts';
 import { type HordeKind, hordeSpread } from './hordeSpread.ts';
-import { hordeStanding, type SpawnGround } from './hordeStanding.ts';
 import { HUMANOID_REGION_NAMES } from './humanoidRegionNames.ts';
 import { restoreItem } from './items.ts';
 import { copySpentLights, lightSpotOf } from './lightMemory.ts';
@@ -112,6 +113,7 @@ import { OccluderBoundsView, type VehicleOccluders } from './occluderBounds.ts';
 import {
   type Body,
   type BodyShape,
+  bodyOverlapsTerrain,
   bodyOverlapsVehicles,
   type ClearCells,
   CONTACT_SKIN,
@@ -135,10 +137,10 @@ import type { SiteSpill } from './siteSpill.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import { type SolidBricks, testedBricks } from './solidBricks.ts';
 import type { SoundId } from './soundEvents.ts';
-import { humanBodyDimensions } from './spawnClearance.ts';
+import { footprintsTouch, humanBodyDimensions, spawnFootprint } from './spawnClearance.ts';
 import { updateStepOffset } from './stepOffset.ts';
 import type { VehicleSolids } from './vehicleSolids.ts';
-import { type LiquidAt, waterAtFeet } from './water.ts';
+import { deepWater, type LiquidAt, waterAtFeet } from './water.ts';
 
 export const BACKGROUND_ACTOR_RATE = 2;
 export const BACKGROUND_ACTOR_SLICE_COUNT = 30;
@@ -398,8 +400,8 @@ export interface ActorSystemOptions {
   actorFigureFiles: ActorFigureFiles;
   store?: EntityStore<Actor>;
   terrainFloor?: TerrainFloorAt | undefined;
-  /** What a release is stood on. Absent, `isSolid` and `liquid`, for a world that holds all its own blocks. */
-  spawnGround?: SpawnGround | undefined;
+  /** The lowest and highest the world's feet can be, in blocks. */
+  heightRange?: readonly [number, number] | undefined;
   seed?: number;
   /** Whole-cell body blockers. */
   isSolid: SolidAt;
@@ -885,6 +887,8 @@ export class ActorSystem {
     this.groundEntries.length = 0;
   }
   private frozen = false;
+  /** Actors already asked whether they stand clear, since their ground last became ready. */
+  private readonly stood = new WeakSet<Actor>();
   private readonly solidBricks: SolidBricks;
   /** Per body: its fused mass's shape and the last facing it turned to without meeting terrain; null otherwise. */
   private readonly shapes = new WeakMap<Body, FusedMassCollider | null>();
@@ -1516,12 +1520,7 @@ export class ActorSystem {
   // biome-ignore lint/complexity/useMaxParams: Horde identity and creation parameters remain distinct from actor state.
   addHorde(id: string, type: ActorDef, center: Vec3, count: number, outfitMix?: string): void {
     this.assertHordeFree(id, type, count, center);
-    this.placeHorde(id, type, center, this.spreadOnGround([{ type, count }], center)[0]!, outfitMix);
-  }
-
-  private spreadOnGround(kinds: readonly HordeKind[], center: Vec3): Vec3[][] {
-    const { blockSize, isSolid, liquid, spawnGround = { isSolid, liquid }, terrainFloor: floor } = this.options;
-    return hordeSpread(kinds, blockSize, hordeStanding(center, spawnGround, { floor, blockSize }));
+    this.placeHorde(id, type, center, hordeSpread([{ type, count }], this.options.blockSize)[0]!, outfitMix);
   }
 
   /** A horde sent from `center` to `target`, which also becomes its last attention. */
@@ -1551,7 +1550,7 @@ export class ActorSystem {
     kinds.forEach(({ type, count }, index) => {
       this.assertHordeFree(`${id}:${index}`, type, count, center);
     });
-    const offsets = this.spreadOnGround(kinds, center);
+    const offsets = hordeSpread(kinds, this.options.blockSize);
     kinds.forEach(({ type }, index) => {
       this.placeHorde(`${id}:${index}`, type, center, offsets[index]!, outfitMix);
       this.sendHorde(`${id}:${index}`, target);
@@ -1586,16 +1585,116 @@ export class ActorSystem {
     const rng = Rng.stream(this.options.seed ?? 0, `horde:${id}`);
     this.agentHorde.hordes.set(id, { state, rng });
     for (const offset of offsets) {
-      const position: Vec3 = [center[0] + offset[0], center[1] + offset[1], center[2] + offset[2]];
+      const position = this.onGeneratedFloor(type, center, offset);
       const memberId = this.add(type, position, [center[0] - position[0], 0, center[2] - position[2]], outfitMix);
       const member = this.store.get(memberId)!;
       member.agent!.hordeId = id;
-      // The group's target is shared level ground: a member's place in the group is across it, not above it.
-      member.agent!.hordeOffset = [offset[0], 0, offset[2]];
+      member.agent!.hordeOffset = [...offset];
       member.agent!.home = copy(position);
       member.body.onGround = true;
       this.agentHorde.join(memberId, member);
     }
+  }
+
+  /**
+   * Where a member of a release is placed: over the generator's floor under its body, keeping the centre's height
+   * over its own, such as a storey's. It reads no blocks, so it can't follow what is loaded.
+   */
+  private onGeneratedFloor(type: ActorDef, center: Vec3, [dx, , dz]: Vec3): Vec3 {
+    const { terrainFloor: floor, blockSize } = this.options;
+    const [x, z] = [center[0] + dx, center[2] + dz];
+    if (!floor) {
+      return [x, center[1], z];
+    }
+    const { halfWidth, halfDepth = halfWidth } = actorBodyDimensions(type, blockSize);
+    const rise =
+      terrainStance(x, z, floor, { halfWidth, halfDepth }) -
+      Math.round(floor(Math.floor(center[0]), Math.floor(center[2])));
+    return [x, center[1] + rise, z];
+  }
+
+  /**
+   * Asks each actor whose ground has become ready, one at a time in id order, whether it stands clear, and moves one
+   * that doesn't before anything ticks it. Placement can't know the blocks, so this is where they are read.
+   */
+  private standReadyActors(entries: readonly (readonly [EntityId, Actor])[]): void {
+    for (const [id, actor] of entries) {
+      if (actor.tier === 'unloaded') {
+        this.stood.delete(actor);
+      } else if (!this.stood.has(actor)) {
+        this.stood.add(actor);
+        if (!(actor.incapacitated || actor.body.buried || this.options.restrained?.(id) === true)) {
+          this.standClear(actor);
+        }
+      }
+    }
+  }
+
+  private standClear(actor: Actor): void {
+    const { body } = actor;
+    const footing = this.footingOf(actor);
+    if (standsClear(footing, body.pos, body.onGround)) {
+      return;
+    }
+    const spot = standingSpot(footing, body.pos);
+    if (!spot) {
+      return;
+    }
+    // A home that was where the actor was put is as wrong as that place.
+    if (actor.agent?.home.every((value, axis) => value === body.pos[axis])) {
+      actor.agent.home = copy(spot);
+    }
+    body.pos = copy(spot);
+    body.vel = [0, 0, 0];
+    body.onGround = true;
+    actor.renderPrevious.pos = copy(spot);
+  }
+
+  private footingOf(actor: Actor): Footing {
+    const { body, type } = actor;
+    const { blockSize, physics, liquid, isLoaded, heightRange = [body.pos[1] - 64, body.pos[1] + 64] } = this.options;
+    const shape = this.shapeOf(body) ?? physics.terrainShapeOf?.(body);
+    const at = (pos: Vec3): Body => ({ ...body, pos });
+    return {
+      halfWidth: body.halfWidth,
+      halfDepth: body.halfDepth ?? body.halfWidth,
+      step: physics.stepHeight + CONTACT_SKIN * 2,
+      heights: heightRange,
+      clear: (pos) =>
+        shape
+          ? !shape.overlapsTerrain(pos)
+          : !(bodyOverlapsTerrain(at(pos), this.bodySolid) || bodyOverlapsVehicles(at(pos), physics.vehicles)),
+      ready: (x, z) => isLoaded?.(x, z) ?? true,
+      drowned: (pos) => {
+        const water = liquid && waterAtFeet(at(pos), liquid);
+        return water !== undefined && deepWater(water.depth);
+      },
+      occupied: (pos) => {
+        const mine = spawnFootprint(type, blockSize, pos[0], pos[2]);
+        const meets = (other: Body): boolean =>
+          pos[1] < other.pos[1] + other.height && other.pos[1] < pos[1] + body.height;
+        const player = playerObstacles(this.options.player()).some(
+          (other) =>
+            meets(other) &&
+            footprintsTouch(mine, {
+              x: other.pos[0],
+              z: other.pos[2],
+              halfWidth: other.halfWidth,
+              halfDepth: other.halfDepth ?? other.halfWidth,
+              turned: false,
+            }),
+        );
+        return (
+          player ||
+          [...this.store.entries()].some(
+            ([, other]) =>
+              other !== actor &&
+              meets(other.body) &&
+              footprintsTouch(mine, spawnFootprint(other.type, blockSize, other.body.pos[0], other.body.pos[2])),
+          )
+        );
+      },
+    };
   }
 
   private sendHorde(id: string, target: Vec3): void {
@@ -1659,6 +1758,8 @@ export class ActorSystem {
     const entries = [...this.store.entries()].filter(
       ([id, actor]) => actor.tier === 'background' && id % sliceCount === sliceIndex,
     );
+    // One placed since the last tick has not been asked yet.
+    this.standReadyActors(entries);
     this.agent.indexIdleSoundDensity();
     for (const [id, actor] of entries) {
       this.captureRenderPrevious(actor, time);
@@ -2313,6 +2414,7 @@ export class ActorSystem {
       this.tickFrozen(dt, selected);
       return;
     }
+    this.standReadyActors(classified);
     this.syncObstructionChanges();
     this.tickAcidPuddles(dt, player);
     this.tickAcidGlobs(dt, player);
