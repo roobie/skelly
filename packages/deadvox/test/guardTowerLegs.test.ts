@@ -108,19 +108,21 @@ it('takes a window down with the wall under it, whether its sash is open or its 
   expect(entities.operateWindow(opened!, 'open', inside, [])).toBeUndefined();
   entities.hitWindowPane(broken!, { force: 1000, continuation: 0 });
   expect(broken!.window!.pane).toBe('missing');
-  // Furniture standing in the open window goes the way its floor's loss takes it, not left in the air. Its origin
-  // is its own, since the window keeps the one it was built at.
+  // Furniture resting on the open sill goes the way its floor's loss takes it, not left in the air. Its origin is its
+  // own, since the window keeps the one it was built at.
   const [x, y, z] = opened!.pos;
-  const [width, height, depth] = opened!.size;
-  const inOpening = entities.add({
-    type: 'ladder',
-    pos: [x, y + 1, z],
-    size: [width, height - 1, depth],
+  const sill: Vec3 = [x, y, z + 1];
+  const resting = entities.add({
+    type: 'key_box',
+    pos: sill,
+    size: registry.furniture.get('key_box')!.size,
     facing: opened!.facing,
   })!;
-  expect([...entities.records]).toEqual(expect.arrayContaining([opened, inOpening]));
+  expect(resting.size).toEqual([1, 1, 1]);
+  expect(entities.windowAt(...sill)).toBe(opened);
+  expect(entities.filling(...sill)).toBe(resting);
   breakLegs(standing, feetIn(0));
-  expect([...entities.records]).not.toContain(inOpening);
+  expect([...entities.records]).not.toContain(resting);
   expect(windows()).toEqual([]);
   expect(unsupported(standing)).toEqual([]);
 });
