@@ -160,7 +160,8 @@ export default {
       kind: 'consumer',
       priority: 2,
       demandWatts: 600,
-      hum: { sound: 'laser_turret_hum', radiusMetres: 8 },
+      // For the player to tell a live turret from a dead one, without giving the home away.
+      hum: { sound: 'laser_turret_hum', radiusMetres: null },
     },
   ],
   recipes: [

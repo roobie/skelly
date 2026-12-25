@@ -2145,7 +2145,7 @@ export const createSession = (options: SessionOptions) => {
       lightSources,
       lightPlace: lightPlaceQuery(lightSources),
       soundSources: power
-        ?.sounds()
+        ?.heardSounds()
         .map(({ key, pos, radiusMetres, start, attack }) => ({ key, pos, radiusMetres, start, attack })),
     };
   };

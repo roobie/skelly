@@ -64,10 +64,15 @@ export interface PoweredLight {
   readonly start?: number;
 }
 
-/** A running device's sound, standing at its piece's footprint centre: what actors hear and what audio loops. */
-export interface PoweredSound extends ContinuousSound {
+/** A running device's sound, standing at its piece's footprint centre: what audio loops. */
+export interface PoweredSound extends Omit<ContinuousSound, 'radiusMetres'> {
   readonly sound: SoundId;
+  /** None where only the player hears it. */
+  readonly radiusMetres: number | null;
 }
+
+/** A running device's sound that actors hear too. */
+export type HeardSound = PoweredSound & ContinuousSound;
 
 /**
  * A powered piece the network knows: one a placement authored, which keeps its identity before its column streams in,
@@ -99,7 +104,7 @@ interface PlacedLamp {
 interface Hum {
   readonly id: string;
   readonly member: Member;
-  readonly radiusMetres: number;
+  readonly radiusMetres: number | null;
   readonly sound: SoundId;
   readonly provokesAttack: boolean;
 }
@@ -1274,5 +1279,10 @@ export class SitePower {
     return this.placedHums
       .filter(({ key }) => this.network.isPowered(key) || this.network.isProducing(key))
       .map((hum) => ({ ...hum, start: this.network.starts(hum.key) }));
+  }
+
+  /** The running sounds that actors hear. */
+  heardSounds(): HeardSound[] {
+    return this.sounds().filter((hum): hum is HeardSound => hum.radiusMetres !== null);
   }
 }

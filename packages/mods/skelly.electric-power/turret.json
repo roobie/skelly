@@ -203,7 +203,7 @@
     {
       "demandWatts": 600,
       "hum": {
-        "radiusMetres": 8,
+        "radiusMetres": null,
         "sound": "laser_turret_hum"
       },
       "id": "laser_turret",
