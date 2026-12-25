@@ -145,7 +145,15 @@ export const BACKGROUND_ACTOR_SLICE_RATE = BACKGROUND_ACTOR_RATE * BACKGROUND_AC
 
 import type { PlayerSense } from './actorSense.ts';
 import { AgentController } from './agent.ts';
-import { AgentHorde, type HordeState, snapshotHorde, validHordeSnapshotState } from './agentHorde.ts';
+import {
+  AgentHorde,
+  copyRefusal,
+  copySiege,
+  type HordeState,
+  snapshotHorde,
+  validHordeSnapshotState,
+} from './agentHorde.ts';
+import type { LegTerrain } from './siegeLegs.ts';
 import { savedAttributesMatch } from './attributes.ts';
 import { blastShare, bodyCentre, type ExplosiveSpec, inSight } from './explosive.ts';
 import type { Inventory } from './inventory.ts';
@@ -476,6 +484,10 @@ export interface ActorSystemOptions {
   bashObstacle?: (ahead: Body, blow: Blow, striker: Body) => ObstacleBlow | undefined;
   /** One blow on the piece at a cell, which an actor attacks by name rather than as what stands in its way. */
   strikePiece?: (cell: Vec3, blow: Blow, striker: Body) => ObstacleBlow | undefined;
+  /** One blow on a besieged leg's cell; `together` is its crowd, whose blows its material is asked about as a sum. */
+  strikeLeg?: (cell: Vec3, blow: Blow, together: readonly Blow[]) => ObstacleBlow | undefined;
+  /** What a horde's search for a tower's legs reads of the world; without it no horde besieges anything. */
+  legTerrain?: LegTerrain;
   /**
    * Whether a bashable terrain cell or piece stands in the box moved the obstacle lookahead along an aim. A held-up
    * actor asks this before probing for a way past (#1957), so open air never starts a probe.
@@ -1153,6 +1165,8 @@ export class ActorSystem {
           riledUntilSimSeconds: horde.riledUntilSimSeconds,
           ...(horde.followed === undefined ? {} : { followed: { ...horde.followed } }),
           ...(horde.approach === undefined ? {} : { approach: { ...horde.approach } }),
+          ...(horde.siege === undefined ? {} : { siege: copySiege(horde.siege) }),
+          ...(horde.refused === undefined ? {} : { refused: copyRefusal(horde.refused) }),
           habituated: horde.habituated.map((habituation) => ({ ...habituation })),
           glass: copyGlassMemory(horde.glass),
           lastNoiseId: horde.lastNoiseId,

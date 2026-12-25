@@ -204,7 +204,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 109;
+export const SAVE_SCHEMA_VERSION = 110;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -999,6 +999,11 @@ const playerAudio = obj({
   soundPicker,
 });
 const handling = obj({ jobs: arr(anyJson) });
+const hordeApproach = obj({
+  closestMetres: nonNegative,
+  stalledSimSeconds: nonNegative,
+  resistedSimSeconds: nonNegative,
+});
 const horde = obj({
   id: str({ nonEmpty: true }),
   type: str({ id: true }),
@@ -1008,7 +1013,9 @@ const horde = obj({
   roamTimer: nonNegative,
   riledUntilSimSeconds: opt(nonNegative),
   followed: opt(obj({ tier: enumeration(['near', 'far']), source: str({ nonEmpty: true }) })),
-  approach: opt(obj({ closestMetres: nonNegative, stalledSimSeconds: nonNegative, resistedSimSeconds: nonNegative })),
+  approach: opt(hordeApproach),
+  siege: opt(obj({ leg: vec3, approach: hordeApproach })),
+  refused: opt(obj({ leg: vec3, remainingSimSeconds: positive })),
   habituated: arr(obj({ source: str({ nonEmpty: true }), start: nonNegativeInt })),
   glass: glassMemory,
   lastNoiseId: nonNegativeInt,

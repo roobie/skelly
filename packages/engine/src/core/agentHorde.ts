@@ -14,9 +14,10 @@ import {
   heardGlass,
   validGlassMemory,
 } from './glassHearing.ts';
-import { newNoises, surestNoise } from './noise.ts';
+import { liveNoises, newNoises, surestNoise } from './noise.ts';
 import type { Rng, RngState } from './random.ts';
 import type { ActorDef } from './schema.ts';
+import { legStands, legsNear, legTop, metresBeside, pickLeg, towerLegs } from './siegeLegs.ts';
 
 /** A committed source and its certainty; a seen light is exact, so it takes the near tier and sound's pursuit. */
 export interface HordeFollowed {
@@ -37,7 +38,28 @@ export interface HordeHabituation {
   source: string;
   start: number;
 }
-export const HORDE_MODES = ['stray', 'roam', 'noise', 'light', 'release'] as const;
+/** A horde going for a tower's legs, one at a time; `leg` is the lowest cell of the one it strikes. */
+export interface HordeSiege {
+  leg: Vec3;
+  approach: HordeApproach;
+}
+/** A tower, known by a leg of it, that a horde leaves alone for a while because it could not hurt it. */
+export interface HordeRefusal {
+  leg: Vec3;
+  remainingSimSeconds: number;
+}
+/** What a member walks to and strikes: a sounding piece, or with `siege` the cell of a tower's leg. */
+export interface StrikeTarget {
+  readonly pos: Vec3;
+  readonly attack?: ContinuousSound['attack'];
+  readonly siege?: boolean;
+}
+const legTarget = ([x, y, z]: Vec3): StrikeTarget => ({
+  pos: [x + 0.5, y, z + 0.5],
+  attack: { min: [x, y, z], max: [x + 1, y + 1, z + 1] },
+  siege: true,
+});
+export const HORDE_MODES =['stray', 'roam', 'noise', 'light', 'release'] as const;
 export interface HordeState {
   id: string;
   type: string;
@@ -52,6 +74,9 @@ export interface HordeState {
   followed?: HordeFollowed | undefined;
   /** Present while pursuing a sound or light. */
   approach?: HordeApproach | undefined;
+  /** Present while it goes for a tower's legs, beside its mode. */
+  siege?: HordeSiege | undefined;
+  refused?: HordeRefusal | undefined;
   /** World sources the horde got used to; they no longer draw it. */
   habituated: HordeHabituation[];
   glass: GlassMemory;
@@ -59,18 +84,21 @@ export interface HordeState {
   rng: RngState;
 }
 const hearingTiers: readonly HearingTier[] = ['near', 'far'];
+const validApproach = (approach: HordeApproach): boolean =>
+  [approach.closestMetres, approach.stalledSimSeconds, approach.resistedSimSeconds].every(
+    (value) => Number.isFinite(value) && value >= 0,
+  );
+const validCell = (cell: Vec3): boolean => validVec3State(cell) && cell.every(Number.isSafeInteger);
+const validSiege = ({ siege, refused }: HordeState): boolean =>
+  (siege === undefined || (validCell(siege.leg) && validApproach(siege.approach))) &&
+  (refused === undefined || (validCell(refused.leg) && refused.remainingSimSeconds > 0));
 const validFollowed = (horde: HordeState): boolean =>
   horde.followed === undefined || horde.approach === undefined
     ? horde.mode !== 'noise' && horde.mode !== 'light' && horde.followed === undefined && horde.approach === undefined
     : (horde.mode === 'noise' || horde.mode === 'light') &&
       hearingTiers.includes(horde.followed.tier) &&
       horde.followed.source.length > 0 &&
-      Number.isFinite(horde.approach.closestMetres) &&
-      horde.approach.closestMetres >= 0 &&
-      Number.isFinite(horde.approach.stalledSimSeconds) &&
-      horde.approach.stalledSimSeconds >= 0 &&
-      Number.isFinite(horde.approach.resistedSimSeconds) &&
-      horde.approach.resistedSimSeconds >= 0;
+      validApproach(horde.approach);
 const validHabituated = (habituated: readonly HordeHabituation[]): boolean =>
   Array.isArray(habituated) &&
   habituated.every(({ source, start }) => source.length > 0 && Number.isSafeInteger(start) && start >= 0) &&
@@ -94,6 +122,7 @@ export const validHordeSnapshotState = (
   Number.isSafeInteger(horde.lastNoiseId) &&
   horde.lastNoiseId >= 0 &&
   validFollowed(horde) &&
+  validSiege(horde) &&
   validHabituated(horde.habituated) &&
   validRngState(horde.rng);
 const hordeSnapshotFields = [
@@ -106,6 +135,8 @@ const hordeSnapshotFields = [
   'riledUntilSimSeconds',
   'followed',
   'approach',
+  'siege',
+  'refused',
   'habituated',
   'glass',
   'lastNoiseId',
@@ -121,6 +152,14 @@ interface HordeSnapshotInput {
 export type HordeSnapshotProjectors = {
   [K in HordeSnapshotField]-?: (input: HordeSnapshotInput) => HordeSnapshot[K];
 } & Record<Exclude<keyof HordeState, HordeSnapshotField>, never>;
+export const copySiege = ({ leg, approach }: HordeSiege): HordeSiege => ({
+  leg: copy(leg),
+  approach: { ...approach },
+});
+export const copyRefusal = ({ leg, remainingSimSeconds }: HordeRefusal): HordeRefusal => ({
+  leg: copy(leg),
+  remainingSimSeconds,
+});
 const hordeSnapshotProjectors = {
   id: ({ horde }) => horde.id,
   type: ({ horde }) => horde.type,
@@ -131,6 +170,8 @@ const hordeSnapshotProjectors = {
   riledUntilSimSeconds: ({ horde }) => horde.riledUntilSimSeconds,
   followed: ({ horde }) => horde.followed && { ...horde.followed },
   approach: ({ horde }) => horde.approach && { ...horde.approach },
+  siege: ({ horde }) => horde.siege && copySiege(horde.siege),
+  refused: ({ horde }) => horde.refused && copyRefusal(horde.refused),
   habituated: ({ horde }) => horde.habituated.map((habituation) => ({ ...habituation })),
   glass: ({ horde }) => copyGlassMemory(horde.glass),
   lastNoiseId: ({ horde }) => horde.lastNoiseId,
@@ -173,6 +214,18 @@ const movesHorde = ({
   surerTier(tier, horde.followed.tier) ||
   (tier === 'near' && source === horde.followed.source);
 
+const freshApproach = (from: Vec3, target: Vec3, blockSize: number): HordeApproach => ({
+  closestMetres: horizontalDistance(from, target) * blockSize,
+  stalledSimSeconds: 0,
+  resistedSimSeconds: 0,
+});
+
+/** A place someone noticed their prey at, and whether it is up, as seen from a leg's lowest cell. */
+interface NoticedPlace {
+  readonly place: Vec3;
+  readonly isUp: (leg: Vec3) => boolean;
+}
+
 /** Sends a horde to a seeded point within a band around `around`, and draws how long it walks there before re-picking. */
 const wanderAround = ({
   horde,
@@ -213,7 +266,7 @@ const takesPart = (actor: Actor): boolean => actor.agent?.hordeId !== undefined 
 export class AgentHorde {
   private readonly options: Pick<
     ActorSystemOptions,
-    'blockSize' | 'isSoundBlocking' | 'isSolid' | 'isOpaque' | 'isSunExposedAt' | 'tuning'
+    'blockSize' | 'isSoundBlocking' | 'isSolid' | 'isOpaque' | 'isSunExposedAt' | 'tuning' | 'legTerrain'
   >;
   private readonly store: EntityStore<Actor>;
   constructor(options: AgentHorde['options'], store: EntityStore<Actor>) {
@@ -311,10 +364,145 @@ export class AgentHorde {
     return sounds?.find(({ key, attack }) => attack && key === followed.source);
   }
 
-  /** The source a member's horde is attacking. */
-  attackedBy(actor: Actor, sounds: PlayerSense['soundSources']): ContinuousSound | undefined {
-    const horde = actor.agent?.hordeId === undefined ? undefined : this.hordes.get(actor.agent.hordeId)?.state;
+  /** What a member's horde is attacking: the leg it besieges, or else the source that provokes it. */
+  attackedBy(actor: Actor, sounds: PlayerSense['soundSources']): StrikeTarget | undefined {
+    const horde = this.hordeOf(actor);
+    if (horde?.siege) {
+      return legTarget(horde.siege.leg);
+    }
     return horde && this.attacked(horde, sounds);
+  }
+
+  private hordeOf(actor: Actor): Omit<HordeState, 'rng'> | undefined {
+    return actor.agent?.hordeId === undefined ? undefined : this.hordes.get(actor.agent.hordeId)?.state;
+  }
+
+  /** Every member of every horde that besieges a leg. */
+  *besiegers(): Generator<Actor> {
+    for (const { state } of this.hordes.values()) {
+      if (state.siege) {
+        for (const [, actor] of this.members(state.id)) {
+          yield actor;
+        }
+      }
+    }
+  }
+
+  private towerOf(leg: Vec3, def: ActorDef): Vec3[] {
+    const { legTerrain, blockSize } = this.options;
+    return legTerrain ? towerLegs(legTerrain, leg, { metres: def.agent!.hordeSiegeLegMetres, blockSize }) : [];
+  }
+
+  /** Whether a place is within a leg's reach, sideways, of the tower a leg belongs to. */
+  private besideTower(leg: Vec3, def: ActorDef, place: Vec3, isUp: NoticedPlace['isUp'] = () => true): boolean {
+    const { blockSize } = this.options;
+    const metres = def.agent!.hordeSiegeLegMetres;
+    return this.towerOf(leg, def).some((each) => metresBeside(each, place, blockSize) <= metres && isUp(each));
+  }
+
+  /** Sets a horde on the leg to strike next and starts its approach over. */
+  private besiege(horde: Omit<HordeState, 'rng'>, leg: Vec3, from: Vec3): void {
+    horde.target = legTarget(leg).pos;
+    horde.siege = { leg, approach: freshApproach(from, horde.target, this.options.blockSize) };
+  }
+
+  /**
+   * Starts a siege if the noticed place is up beside a standing leg of a tower the horde has not refused. Sideways
+   * reach finds the tower; from then on all its legs count, wherever on it the prey is.
+   */
+  private startSiege(
+    horde: Omit<HordeState, 'rng'>,
+    { def, from, night }: { def: ActorDef; from: Vec3; night: boolean },
+    { place, isUp }: NoticedPlace,
+  ): boolean {
+    const { legTerrain, blockSize } = this.options;
+    if (!legTerrain) {
+      return false;
+    }
+    const metres = def.agent!.hordeSiegeLegMetres;
+    const [beside] = legsNear(legTerrain, place, { metres, blockSize })
+      .filter(isUp)
+      .sort((a, b) => metresBeside(a, place, blockSize) - metresBeside(b, place, blockSize));
+    if (!beside) {
+      return false;
+    }
+    const tower = this.towerOf(beside, def);
+    const span = metres / blockSize;
+    const { refused } = horde;
+    if (
+      refused &&
+      tower.some(([x, , z]) => Math.abs(x - refused.leg[0]) <= span && Math.abs(z - refused.leg[2]) <= span)
+    ) {
+      return false;
+    }
+    settle(horde, night);
+    horde.attention = copy(place);
+    this.besiege(horde, pickLeg(legTerrain, tower)!, from);
+    return true;
+  }
+
+  /** A sound heard near from up beside a leg starts a siege; the noise is left for the horde's other hearing. */
+  private hearSiege(
+    horde: Omit<HordeState, 'rng'>,
+    { def, from, night, nowSimSeconds }: { def: ActorDef; from: Vec3; night: boolean; nowSimSeconds: number },
+    player: PlayerSense,
+  ): boolean {
+    const { legTerrain } = this.options;
+    if (!legTerrain) {
+      return false;
+    }
+    const sources: SoundSource[] = [
+      ...liveNoises(player.noises ?? [], nowSimSeconds),
+      ...(player.soundSources ?? []).filter(({ key }) => !horde.habituated.some(({ source }) => source === key)),
+    ];
+    return sources.some(
+      (source) =>
+        this.hears(def, from, source)?.tier === 'near' &&
+        this.startSiege(
+          horde,
+          { def, from, night },
+          { place: source.pos, isUp: (leg) => source.pos[1] > legTop(legTerrain, leg) },
+        ),
+    );
+  }
+
+  /**
+   * Keeps a siege going: the next leg of the tower once one has fallen, until none stands, and no longer once blows
+   * that do no harm have held the horde there, or it cannot get there, as for any source it follows.
+   */
+  private siegeOn(
+    horde: Omit<HordeState, 'rng'>,
+    { def, from, night, dt }: { def: ActorDef; from: Vec3; night: boolean; dt: number },
+  ): void {
+    const { legTerrain } = this.options;
+    const siege = horde.siege!;
+    if (!legTerrain || this.bash(horde) === 'unloaded') {
+      return;
+    }
+    if (!legStands(legTerrain, siege.leg)) {
+      const next = pickLeg(legTerrain, this.towerOf(siege.leg, def));
+      if (next) {
+        this.besiege(horde, next, from);
+      } else {
+        horde.siege = undefined;
+      }
+      return;
+    }
+    const { approach } = siege;
+    if (this.arrivedAtSource({ horde, approach, center: from, dt, agent: def.agent!, attacking: true })) {
+      horde.refused = { leg: siege.leg, remainingSimSeconds: def.agent!.hordeSiegeRefusalSimSeconds };
+      horde.siege = undefined;
+      settle(horde, night);
+    }
+  }
+
+  /** A refusal wears off in the horde's own time, so none passes while it is unloaded. */
+  private wearRefusal(horde: Omit<HordeState, 'rng'>, dt: number): void {
+    if (!horde.refused || this.bash(horde) === 'unloaded') {
+      return;
+    }
+    const remainingSimSeconds = horde.refused.remainingSimSeconds - dt;
+    horde.refused = remainingSimSeconds > 0 ? { leg: horde.refused.leg, remainingSimSeconds } : undefined;
   }
 
   /** Where a member heads with its horde: its place in the formation, or the source itself while the horde attacks it. */
@@ -341,8 +529,8 @@ export class AgentHorde {
   }
 
   wanderHome(actor: Actor): Vec3 | undefined {
-    const horde = actor.agent?.hordeId === undefined ? undefined : this.hordes.get(actor.agent.hordeId)?.state;
-    return horde && (horde.mode === 'stray' || horde.mode === 'roam') && !this.chasing(horde.id)
+    const horde = this.hordeOf(actor);
+    return horde && !horde.siege && (horde.mode === 'stray' || horde.mode === 'roam') && !this.chasing(horde.id)
       ? this.hordeTarget(actor)
       : undefined;
   }
@@ -356,14 +544,27 @@ export class AgentHorde {
   /**
    * A member's sighting becomes its horde's last attention the moment it is seen, replacing any source or release the
    * horde followed, so losing sight before the next horde update still leaves the group where it last saw its prey.
+   * Prey seen up on a tower is gone for by its legs instead, and prey seen off the besieged one ends the siege.
    */
   attendSighting(actor: Actor, seen: Vec3, dayPhase: DayPhase): void {
-    const horde = actor.agent?.hordeId === undefined ? undefined : this.hordes.get(actor.agent.hordeId)?.state;
+    const horde = this.hordeOf(actor);
     if (!horde) {
       return;
     }
     horde.attention = copy(seen);
     horde.glass.interest = null;
+    const def = actor.type;
+    // Up is out of a grab's reach from the leg's foot.
+    const grabBandMetres = def.attack?.grabBandMetres ?? Number.POSITIVE_INFINITY;
+    const isUp = (leg: Vec3): boolean => (seen[1] - leg[1]) * this.options.blockSize > grabBandMetres;
+    if (horde.siege && this.besideTower(horde.siege.leg, def, seen, isUp)) {
+      return;
+    }
+    horde.siege = undefined;
+    const from = this.hordeCenter(horde.id);
+    if (from && this.startSiege(horde, { def, from, night: dayPhase !== 'day' }, { place: seen, isUp })) {
+      return;
+    }
     horde.target = copy(seen);
     if (horde.riledUntilSimSeconds === undefined) {
       settle(horde, dayPhase !== 'day');
@@ -378,19 +579,21 @@ export class AgentHorde {
    */
   private arrivedAtSource({
     horde,
+    approach,
     center,
     dt,
     agent,
     attacking,
   }: {
     horde: Omit<HordeState, 'rng'>;
+    /** The approach to the horde's target: to the source it follows, or to the leg it besieges. */
+    approach: HordeApproach;
     center: Vec3;
     dt: number;
     agent: NonNullable<ActorDef['agent']>;
     /** Being there does not end it: only giving up does, by stall or by blows that do no harm. */
     attacking: boolean;
   }): boolean {
-    const approach = horde.approach!;
     const metres = horizontalDistance(center, horde.target) * this.options.blockSize;
     const bash = this.bash(horde);
     if (bash === 'unloaded') {
@@ -447,7 +650,10 @@ export class AgentHorde {
     from,
     nowSimSeconds,
     player,
+    deafTo,
   }: {
+    /** Places whose sounds are passed over. */
+    deafTo?: ((place: Vec3) => boolean) | undefined;
     horde: Omit<HordeState, 'rng'>;
     rng: Rng;
     def: ActorDef;
@@ -461,7 +667,7 @@ export class AgentHorde {
     const noises = newNoises(player.noises, horde.lastNoiseId);
     horde.lastNoiseId = noises.at(-1)?.id ?? horde.lastNoiseId;
     const noise = surestNoise(noises, { from, nowSimSeconds }, (source) => {
-      const hearing = this.hears(def, from, source);
+      const hearing = deafTo?.(source.pos) ? undefined : this.hears(def, from, source);
       return hearing && movesHorde({ horde, tier: hearing.tier, source: PLAYER_NOISE_SOURCE }) ? hearing : undefined;
     });
     if (noise) {
@@ -484,6 +690,7 @@ export class AgentHorde {
     for (const { source, key, hearing, glass } of candidates) {
       if (
         hearing &&
+        !deafTo?.(source.pos) &&
         movesHorde({ horde, tier: hearing.tier, source: key }) &&
         (!surest || surerHearing(hearing, surest.hearing) < 0)
       ) {
@@ -567,6 +774,31 @@ export class AgentHorde {
         sources.some(({ key, start }) => key === used.source && start === used.start),
       );
       const night = dayPhase !== 'day';
+      this.wearRefusal(horde, dt);
+      const chasing = this.chasing(horde.id);
+      let heard: ReturnType<AgentHorde['surestSound']>;
+      if (horde.siege) {
+        // Blows on the legs and whatever else sounds at their foot must not call the horde off its own work.
+        const { leg } = horde.siege;
+        heard = chasing
+          ? undefined
+          : this.surestSound({
+              horde,
+              rng,
+              def,
+              from: center,
+              nowSimSeconds: time,
+              player,
+              deafTo: (place) => this.besideTower(leg, def, place),
+            });
+        if (heard?.followed.tier !== 'near') {
+          this.siegeOn(horde, { def, from: center, night, dt });
+          continue;
+        }
+        horde.siege = undefined;
+      } else if (!chasing && this.hearSiege(horde, { def, from: center, night, nowSimSeconds: time }, player)) {
+        continue;
+      }
       if (horde.riledUntilSimSeconds !== undefined) {
         if (time < horde.riledUntilSimSeconds) {
           if (reached(center, player.pos, blockSize, agent.hordeRiledNearMetres)) {
@@ -578,10 +810,10 @@ export class AgentHorde {
         settle(horde, night);
       }
       // A chase holds the sighting `attendSighting` recorded; no source or wander may move it until sight is lost.
-      if (this.chasing(horde.id)) {
+      if (chasing) {
         continue;
       }
-      const sound = this.surestSound({ horde, rng, def, from: center, nowSimSeconds: time, player });
+      const sound = heard ?? this.surestSound({ horde, rng, def, from: center, nowSimSeconds: time, player });
       // A released wave is sent to where the player is; a lamp beside them must not turn that hunt into a search.
       const light =
         horde.mode === 'release' || sound?.followed.tier === 'near'
@@ -594,11 +826,7 @@ export class AgentHorde {
         const sameApproach =
           horde.followed?.source === noticed.followed.source && samePlace(horde.target, noticed.target);
         if (!(sameApproach && horde.approach)) {
-          horde.approach = {
-            closestMetres: horizontalDistance(center, noticed.target) * blockSize,
-            stalledSimSeconds: 0,
-            resistedSimSeconds: 0,
-          };
+          horde.approach = freshApproach(center, noticed.target, blockSize);
         }
         horde.target = noticed.target;
         horde.mode = light ? 'light' : 'noise';
@@ -609,7 +837,7 @@ export class AgentHorde {
       const attacking = this.attacked(horde, player.soundSources) !== undefined;
       if (
         (horde.mode === 'noise' || horde.mode === 'light') &&
-        this.arrivedAtSource({ horde, center, dt, agent, attacking })
+        this.arrivedAtSource({ horde, approach: horde.approach!, center, dt, agent, attacking })
       ) {
         const { tier, source } = horde.followed!;
         // Only a located source was found to hold nothing; a bearing waypoint must hear the source again.

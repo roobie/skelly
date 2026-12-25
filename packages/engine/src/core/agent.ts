@@ -23,10 +23,11 @@ import {
   WalkingSpeedOwner,
 } from './actorMotion.ts';
 import type { ContinuousSound, PlayerSense } from './actorSense.ts';
+import type { Blow } from './blow.ts';
 import { type Actor, type AgentMode, copy } from './actorState.ts';
 import type { ActorSystemOptions, ObstacleBlow } from './actorSystem.ts';
 import type { ActorTickScratch } from './actorTickScratch.ts';
-import type { AgentHorde } from './agentHorde.ts';
+import type { AgentHorde, StrikeTarget } from './agentHorde.ts';
 import {
   farBearingTarget,
   hearingTier,
@@ -75,6 +76,7 @@ export class AgentController {
     | 'physics'
     | 'bashObstacle'
     | 'strikePiece'
+    | 'strikeLeg'
     | 'meleeClasses'
     | 'damageKinds'
     | 'bashableAhead'
@@ -765,11 +767,16 @@ export class AgentController {
     } else if (actor.agent!.mode === 'investigate') {
       scratch.target = actor.agent!.lastPerceived ?? actor.agent!.home;
     }
+    scratch.seeking = actor.agent!.mode === 'chase' || actor.agent!.mode === 'investigate';
+    const goal = scratch.seeking ? this.goesFor(actor, player) : undefined;
+    // A besieged leg comes before whatever else the member saw or heard.
+    if (goal?.siege) {
+      scratch.target = goal.pos;
+    }
+    const afterPrey = actor.agent!.mode === 'chase' && !goal?.siege;
     scratch.metresToTarget = horizontalDistance(scratch.target, pos) * blockSize;
     scratch.returnArrived = actor.agent!.mode === 'return' && scratch.metresToTarget < 0.4;
-    scratch.seeking = actor.agent!.mode === 'chase' || actor.agent!.mode === 'investigate';
-    scratch.inReach =
-      actor.agent!.mode === 'chase' && reachableActorMoves(actor, pos, scratch.target, this.options).length > 0;
+    scratch.inReach = afterPrey && reachableActorMoves(actor, pos, scratch.target, this.options).length > 0;
     const toward = unit([scratch.target[0] - pos[0], 0, scratch.target[2] - pos[2]]);
     scratch.direction = obstacleDirection ?? toward;
     const struck = this.strikingPlace();
@@ -778,7 +785,7 @@ export class AgentController {
       turnActorBodyLook(actor, type, dt, angleOf(unit([struck.pos[0] - pos[0], 0, struck.pos[2] - pos[2]])));
     }
     scratch.moving = !struck && this.travels();
-    this.holdSpitGround(scratch, toward, actor.agent!.mode === 'chase');
+    this.holdSpitGround(scratch, toward, afterPrey);
     if (scratch.moving) {
       scratch.aimDirection = scratch.direction;
       if (scratch.seeking) {
@@ -914,7 +921,7 @@ export class AgentController {
       (actor.agent!.mode !== 'chase' && actor.agent!.mode !== 'investigate') ||
       actor.attackWait > 0 ||
       actor.attackWindup > 0 ||
-      this.strikeAttacked(this.agentHorde.attackedBy(actor, player.soundSources))
+      this.strikeAttacked(this.goesFor(actor, player))
     ) {
       return;
     }
@@ -958,24 +965,62 @@ export class AgentController {
    * A member within reach of what its group attacks strikes it, once it faces it, as urgently as it would prey. No way
    * past is looked for, since the piece is the target and not something in the way. True when the blow landed.
    */
-  private strikeAttacked(source: ContinuousSound | undefined): boolean {
+  private strikeAttacked(target: StrikeTarget | undefined): boolean {
     const { actor, type } = this.tickScratch;
-    const { strikePiece } = this.options;
     const interval = type.agent!.obstacleBashIntervalSimSeconds.chase;
     if (
-      !(source && strikePiece && this.canStrike(source) && this.faces(source)) ||
+      !(target && this.canStrike(target) && this.faces(target)) ||
       interval === null ||
       (interval > 0 && actor.agent!.obstacleBashWait > 0)
     ) {
       return false;
     }
     const strike = resolveBodyStrike(this.options, type.bashStrike!, actor);
-    const landed = strikePiece(source.attack!.min, { strength: strike.impulse, kind: strike.kind }, actor.body);
+    const blow: Blow = { strength: strike.impulse, kind: strike.kind };
+    const { min } = target.attack!;
+    const landed = target.siege
+      ? this.options.strikeLeg?.(min, blow, this.crowdAt(target.attack!))
+      : this.options.strikePiece?.(min, blow, actor.body);
     if (!landed) {
       return false;
     }
     this.commitBlow(landed, interval);
     return true;
+  }
+
+  /** The blows of every loaded member of a besieging horde that stands within strike reach of a leg's cell. */
+  private crowdAt(cell: NonNullable<StrikeTarget['attack']>): Blow[] {
+    const reach = STRIKE_REACH_METRES / this.tickScratch.blockSize;
+    const blows: Blow[] = [];
+    for (const actor of this.agentHorde.besiegers()) {
+      const { bashStrike } = actor.type;
+      if (actor.tier !== 'unloaded' && bashStrike !== undefined && withinReach(actor.body, cell, reach)) {
+        const strike = resolveBodyStrike(this.options, bashStrike, actor);
+        blows.push({ strength: strike.impulse, kind: strike.kind });
+      }
+    }
+    return blows;
+  }
+
+  /**
+   * What a member goes to strike with its horde: the source that provokes it, or the besieged leg unless it can strike
+   * the prey itself from where it stands.
+   */
+  private goesFor(actor: Actor, player: PlayerSense): StrikeTarget | undefined {
+    const target = this.agentHorde.attackedBy(actor, player.soundSources);
+    return target?.siege && this.canReachPrey(actor, player) ? undefined : target;
+  }
+
+  private canReachPrey(actor: Actor, player: PlayerSense): boolean {
+    if (actor.agent!.mode !== 'chase') {
+      return false;
+    }
+    const band = actor.type.acidSpit?.rangeBand;
+    const metres = horizontalDistance(actor.body.pos, player.pos) * this.options.blockSize;
+    return (
+      (band !== undefined && metres >= band.nearMetres && metres <= band.farMetres) ||
+      reachableActorMoves(actor, actor.body.pos, player.pos, this.options).length > 0
+    );
   }
 
   private travels(): boolean {
@@ -984,15 +1029,15 @@ export class AgentController {
   }
 
   /** What a member holds still to strike, instead of sliding off along it: its group's target, once within reach. */
-  private strikingPlace(): ContinuousSound | undefined {
+  private strikingPlace(): StrikeTarget | undefined {
     const { actor, player } = this.tickScratch;
-    const attacked =
-      actor.agent!.mode === 'investigate' ? this.agentHorde.attackedBy(actor, player.soundSources) : undefined;
-    return attacked && this.canStrike(attacked) ? attacked : undefined;
+    const { mode } = actor.agent!;
+    const target = mode === 'investigate' || mode === 'chase' ? this.goesFor(actor, player) : undefined;
+    return target && this.canStrike(target) ? target : undefined;
   }
 
   /** Whether a member stands where its bash strike reaches an attacked source. */
-  private canStrike(source: ContinuousSound): boolean {
+  private canStrike(source: StrikeTarget): boolean {
     const { actor, type, blockSize } = this.tickScratch;
     return type.bashStrike !== undefined && withinReach(actor.body, source.attack!, STRIKE_REACH_METRES / blockSize);
   }
@@ -1001,7 +1046,7 @@ export class AgentController {
    * A blow is thrown along the facing, so it lands only where the line a member faces along meets what is struck.
    * Turning toward the source's middle always gets there.
    */
-  private faces(source: ContinuousSound): boolean {
+  private faces(source: StrikeTarget): boolean {
     const { body, facing } = this.tickScratch.actor;
     const { min, max } = source.attack!;
     const level: Vec3 = [body.pos[0], (min[1] + max[1]) / 2, body.pos[2]];
@@ -1081,6 +1126,10 @@ export class AgentController {
     if (scratch.sees) {
       target = player.pos;
     }
+    const goal = calm ? undefined : this.goesFor(actor, player);
+    if (goal?.siege) {
+      target = goal.pos;
+    }
     let direction: Vec3;
     let speed: number;
     if (target) {
@@ -1107,7 +1156,7 @@ export class AgentController {
     return { direction, speed };
   }
 
-  private holdBackgroundStrike(actor: Actor, struck: ContinuousSound): void {
+  private holdBackgroundStrike(actor: Actor, struck: StrikeTarget): void {
     const direction = unit([struck.pos[0] - actor.body.pos[0], 0, struck.pos[2] - actor.body.pos[2]]);
     faceActorDirection(actor, direction);
     if (actor.attackWait <= 0) {

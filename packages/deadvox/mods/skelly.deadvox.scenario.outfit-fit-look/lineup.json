@@ -437,6 +437,8 @@
         "hordeResistedBashHoldSimSeconds": 30,
         "hordeRiledNearMetres": 20,
         "hordeRiledSimSeconds": 180,
+        "hordeSiegeLegMetres": 4,
+        "hordeSiegeRefusalSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0,
           "stepMetres": 0.1
@@ -1221,6 +1223,8 @@
         "hordeResistedBashHoldSimSeconds": 30,
         "hordeRiledNearMetres": 20,
         "hordeRiledSimSeconds": 180,
+        "hordeSiegeLegMetres": 4,
+        "hordeSiegeRefusalSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0,
           "stepMetres": 0.1
@@ -2006,6 +2010,8 @@
         "hordeResistedBashHoldSimSeconds": 30,
         "hordeRiledNearMetres": 20,
         "hordeRiledSimSeconds": 180,
+        "hordeSiegeLegMetres": 4,
+        "hordeSiegeRefusalSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0,
           "stepMetres": 0.1
@@ -2792,6 +2798,8 @@
         "hordeResistedBashHoldSimSeconds": 30,
         "hordeRiledNearMetres": 20,
         "hordeRiledSimSeconds": 180,
+        "hordeSiegeLegMetres": 4,
+        "hordeSiegeRefusalSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0,
           "stepMetres": 0.1
@@ -3578,6 +3586,8 @@
         "hordeResistedBashHoldSimSeconds": 30,
         "hordeRiledNearMetres": 20,
         "hordeRiledSimSeconds": 180,
+        "hordeSiegeLegMetres": 4,
+        "hordeSiegeRefusalSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0,
           "stepMetres": 0.1
@@ -4367,6 +4377,8 @@
         "hordeResistedBashHoldSimSeconds": 30,
         "hordeRiledNearMetres": 20,
         "hordeRiledSimSeconds": 180,
+        "hordeSiegeLegMetres": 4,
+        "hordeSiegeRefusalSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0,
           "stepMetres": 0.1
@@ -5159,6 +5171,8 @@
         "hordeResistedBashHoldSimSeconds": 30,
         "hordeRiledNearMetres": 20,
         "hordeRiledSimSeconds": 180,
+        "hordeSiegeLegMetres": 4,
+        "hordeSiegeRefusalSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0,
           "stepMetres": 0.1
@@ -5951,6 +5965,8 @@
         "hordeResistedBashHoldSimSeconds": 30,
         "hordeRiledNearMetres": 20,
         "hordeRiledSimSeconds": 180,
+        "hordeSiegeLegMetres": 4,
+        "hordeSiegeRefusalSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0,
           "stepMetres": 0.1
@@ -6699,6 +6715,8 @@
         "hordeResistedBashHoldSimSeconds": 30,
         "hordeRiledNearMetres": 20,
         "hordeRiledSimSeconds": 180,
+        "hordeSiegeLegMetres": 4,
+        "hordeSiegeRefusalSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0,
           "stepMetres": 0.1
@@ -7403,6 +7421,8 @@
         "hordeResistedBashHoldSimSeconds": 30,
         "hordeRiledNearMetres": 20,
         "hordeRiledSimSeconds": 180,
+        "hordeSiegeLegMetres": 4,
+        "hordeSiegeRefusalSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0,
           "stepMetres": 0.1
@@ -8349,6 +8369,8 @@
         "hordeResistedBashHoldSimSeconds": 30,
         "hordeRiledNearMetres": 20,
         "hordeRiledSimSeconds": 180,
+        "hordeSiegeLegMetres": 4,
+        "hordeSiegeRefusalSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0,
           "stepMetres": 0.1
@@ -9127,6 +9149,8 @@
         "hordeResistedBashHoldSimSeconds": 30,
         "hordeRiledNearMetres": 20,
         "hordeRiledSimSeconds": 180,
+        "hordeSiegeLegMetres": 4,
+        "hordeSiegeRefusalSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0,
           "stepMetres": 0.1

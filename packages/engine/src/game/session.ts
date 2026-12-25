@@ -194,6 +194,7 @@ import {
 } from '../core/reach.ts';
 import type { ReadRequest } from '../core/readable.ts';
 import { standingRubble, worldRubbleClearing } from '../core/rubble.ts';
+import { NOT_LOADED } from '../core/terrainRead.ts';
 import {
   assertLivePartReferences,
   restorePlayerAudioState,
@@ -2328,7 +2329,7 @@ export const createSession = (options: SessionOptions) => {
     cell: Vec3,
     blow: Blow,
     origin: StrikeOrigin,
-    sound = true,
+    { sound = true, together }: { readonly sound?: boolean; readonly together?: readonly Blow[] } = {},
   ): TerrainStrikeResult | undefined => {
     const context = options.terrainDestruction;
     if (!context) {
@@ -2345,6 +2346,7 @@ export const createSession = (options: SessionOptions) => {
       cell,
       blow,
       origin,
+      together,
     );
     if (!result) {
       return undefined;
@@ -2373,7 +2375,7 @@ export const createSession = (options: SessionOptions) => {
     origin: StrikeOrigin,
     { sound = true, refusal = true }: { readonly sound?: boolean; readonly refusal?: boolean } = {},
   ): boolean => {
-    const result = applyTerrainStrike(cell, blow, origin, sound);
+    const result = applyTerrainStrike(cell, blow, origin, { sound });
     if (refusal && result?.cause === 'canopy') {
       (options.refusal ?? options.notice)(coreMessage(registry, 'trunkHoldsCanopy'));
     }
@@ -2695,6 +2697,24 @@ export const createSession = (options: SessionOptions) => {
     strikePiece: (cell, blow, striker) => {
       const piece = entities.at(...cell);
       return piece && strikeStandingPiece(piece, blow, striker);
+    },
+    strikeLeg: (cell, blow, together) => {
+      const outcome = applyTerrainStrike(cell, blow, 'force', { together })?.outcome;
+      return outcome === undefined || outcome === 'refused' ? undefined : { outcome, shoved: false };
+    },
+    legTerrain: {
+      kind: (cell) => {
+        const id = world.getBlock(...cell);
+        const block = id === NOT_LOADED ? undefined : registry.blocks[id];
+        if (!block) {
+          return undefined;
+        }
+        if (block.siegeLeg) {
+          return 'leg';
+        }
+        return block.solid && !standingRubble(world, registry, cell) ? 'footing' : 'other';
+      },
+      damage: (cell) => world.blockDamage.get(cell)?.damage ?? 0,
     },
     bashableAhead: (ahead) => entities.pieceTouching(ahead) !== undefined || terrainCellTouching(ahead) !== undefined,
     standingChanges: {
@@ -4100,7 +4120,7 @@ export const createSession = (options: SessionOptions) => {
         return { stop: plan.reason };
       }
       spendConsumable(inventory, plan.tool, plan.strikeFuel);
-      const result = applyTerrainStrike([...cell], plan.blow, 'work', false);
+      const result = applyTerrainStrike([...cell], plan.blow, 'work', { sound: false });
       if (!result) {
         return { stop: coreMessage(registry, 'gone') };
       }
