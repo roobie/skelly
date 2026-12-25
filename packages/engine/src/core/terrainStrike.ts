@@ -6,7 +6,14 @@ import { claimed } from './capabilities.ts';
 import type { createColumnSupply } from './columnSupply.ts';
 import type { Registry } from './content.ts';
 import { CHUNK, toChunk, type Vec3 } from './coords.ts';
-import { commitRuin, type FurnitureMover, fallingBoxRefusal, hungOnTerrain, planRuin } from './furnitureMove.ts';
+import {
+  commitRuin,
+  type FurnitureMover,
+  fallingBoxRefusal,
+  hungOnTerrain,
+  planRuin,
+  type RuinPlan,
+} from './furnitureMove.ts';
 import { blockBreakYields, blockFallResult, rubbleBlockIds } from './rubble.ts';
 import type { BlockMaterialDef } from './schema.ts';
 import { createSupport, terrainSupportView } from './structureSupport.ts';
@@ -352,6 +359,26 @@ const fallCell = (
   return { destroyed: broken.destroyed, edited: broken.edited, fell: broken.outcome === 'broken' };
 };
 
+/**
+ * The ruin that makes way for a fall, and the cells whose piles it buries. A fall never stops for want of room: with
+ * none to ruin what it passes, it breaks only what stands where it lands; with none for the pile it carries either,
+ * that pile is buried there with it.
+ */
+const fallPlan = (
+  ruinOf: (cells: readonly Vec3[], burying: readonly Vec3[]) => RuinPlan | null | undefined,
+  path: readonly Vec3[],
+  landing: Vec3,
+  above: Vec3,
+): { plan: RuinPlan | null | undefined; buried: readonly Vec3[] } => {
+  const through = ruinOf(path, [landing]);
+  const plan = through === undefined ? ruinOf([landing], [landing]) : through;
+  if (plan !== undefined) {
+    return { plan, buried: [landing] };
+  }
+  const buried = [landing, above];
+  return { plan: ruinOf([landing], buried), buried };
+};
+
 const fallBlock = (
   context: TerrainEventContext,
   cell: Vec3,
@@ -392,7 +419,7 @@ const fallBlock = (
        * The ruin of what stands in `cells` with what lost its hold; null for nothing to ruin, undefined for no room.
        * The piles of the `burying` cells are left where they are and need no room.
        */
-      const ruinOf = (cells: readonly Vec3[], burying: readonly Vec3[] = [landing]) => {
+      const ruinOf = (cells: readonly Vec3[], burying: readonly Vec3[]) => {
         const { entities } = clearing.inventory;
         const roots = [
           // Also an open window: rubble left standing in its opening leaves its later ruin nowhere to drop to.
@@ -404,19 +431,11 @@ const fallBlock = (
           ? planRuin(landed, roots, moving, { supportLosses: [{ kind: 'cell', cell }], burying })
           : null;
       };
-      // A fall never stops for want of room. With none to ruin what it passes, it breaks only what stands where it
-      // lands; with none for the pile it carries either, that pile is buried there with it.
-      let buried: readonly Vec3[] = [landing];
-      let plan = ruinOf(
-        Array.from({ length: cell[1] - landing[1] + 1 }, (_, up): Vec3 => [landing[0], landing[1] + up, landing[2]]),
+      const path = Array.from(
+        { length: cell[1] - landing[1] + 1 },
+        (_, up): Vec3 => [landing[0], landing[1] + up, landing[2]],
       );
-      if (plan === undefined) {
-        plan = ruinOf([landing]);
-      }
-      if (plan === undefined && pile) {
-        buried = [landing, above];
-        plan = ruinOf([landing], buried);
-      }
+      const { plan, buried } = fallPlan(ruinOf, path, landing, above);
       if (plan === undefined) {
         return stopped;
       }
