@@ -38,7 +38,10 @@ export default {
       vehicles: [
         parked('hatchback', 'hatchback', [0, top, 0]),
         parked('military_cargo_truck', 'militaryCargoTruck', [0, top, 6]),
-        parked('hatchback', 'crownHatchback', [hill.centre[0]!, top + hill.rise, hill.centre[1]!]),
+        {
+          ...parked('hatchback', 'crownHatchback', [hill.centre[0]!, top + hill.rise, hill.centre[1]!]),
+          liquids: { fuel_tank: { liquid: 'gasoline', volumeMicrolitres: 20_000_000 } },
+        },
       ],
       actors: [],
       player: { position: [-6, top, 2.5], bearing: 90 },

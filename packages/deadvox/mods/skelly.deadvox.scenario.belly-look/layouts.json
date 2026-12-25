@@ -52,6 +52,12 @@
         {
           "blueprint": "hatchback",
           "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 20000000
+            }
+          },
           "placementKey": "bellyLook.crownHatchback",
           "position": [30, 24, -20]
         }
