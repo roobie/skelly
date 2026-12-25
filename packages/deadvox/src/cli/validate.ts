@@ -223,29 +223,19 @@ const isProductionStart = (registry: Registry, packs: readonly PackSummary[], st
   return !packOfContent(packs, siteOrigin?.source)?.manifest.debugOnly;
 };
 
-const collectProductionSites = (
-  registry: Registry,
-  packs: readonly PackSummary[],
-  productionStarts: readonly StartDef[],
-): Set<string> => {
-  const sites = new Set<string>();
-  for (const layout of registry.layouts.values()) {
-    const owner = packOfContent(packs, registry.contentOrigins.get(`layouts:${layout.id}`)?.source);
-    if (!(layout.demo || owner?.manifest.debugOnly)) {
-      sites.add(layout.id);
+const hasDebugOverriddenProductionSite = (registry: Registry, packs: readonly PackSummary[]): boolean =>
+  [...registry.starts.values()].some((start) => {
+    if (start.debugOnly || registry.layouts.get(start.site)?.demo) {
+      return false;
     }
-  }
-  for (const scenario of registry.scenarios.values()) {
-    const owner = packOfContent(packs, registry.contentOrigins.get(`scenarios:${scenario.id}`)?.source);
-    if (!owner?.manifest.debugOnly) {
-      sites.add(scenario.id);
+    const startOwner = packOfContent(packs, registry.contentOrigins.get(`starts:${start.id}`)?.source);
+    if (startOwner?.manifest.debugOnly) {
+      return false;
     }
-  }
-  for (const start of productionStarts) {
-    sites.add(start.site);
-  }
-  return sites;
-};
+    const siteOrigin =
+      registry.contentOrigins.get(`layouts:${start.site}`) ?? registry.contentOrigins.get(`scenarios:${start.site}`);
+    return packOfContent(packs, siteOrigin?.source)?.manifest.debugOnly === true;
+  });
 
 const recipeScopeKey = (recipes: ReadonlySet<string> | undefined): string =>
   recipes === undefined ? '*' : [...recipes].sort().join(',');
@@ -285,7 +275,10 @@ const checkSingleStartCapability = (ctx: ReachabilityRunContext, start: StartDef
   const { registry, packs, write, described, reuse, getIndex, recipeScope } = ctx;
   const isProd = isProductionStart(registry, packs, start);
   const startOwner = packOfContent(packs, registry.contentOrigins.get(`starts:${start.id}`)?.source)?.manifest.id;
-  const isHoldout = start.id === 'holdout' && startOwner === HOLDOUT_PACK_ID;
+  const scenarioOwner = packOfContent(packs, registry.contentOrigins.get(`scenarios:${start.site}`)?.source)?.manifest
+    .id;
+  const isHoldout =
+    isProd && start.id === 'holdout' && startOwner === HOLDOUT_PACK_ID && scenarioOwner === HOLDOUT_PACK_ID;
   const recipes = recipeScope(start);
   const id = JSON.stringify([
     'startReachability',
@@ -356,11 +349,11 @@ const collectProductionRecipes = (
 };
 
 const checkCatalogueLints = (ctx: ReachabilityRunContext, productionStarts: readonly StartDef[]): ContentIssue[] => {
-  if (productionStarts.length === 0) {
+  const { registry, packs, reuse, getIndex, recipeScope } = ctx;
+  if (productionStarts.length === 0 || hasDebugOverriddenProductionSite(registry, packs)) {
     return [];
   }
-  const { registry, packs, reuse, getIndex, recipeScope } = ctx;
-  const productionSites = collectProductionSites(registry, packs, productionStarts);
+  const productionSites = new Set(productionStarts.map((start) => start.site));
   const productionRecipes = collectProductionRecipes(productionStarts, recipeScope);
   const sortedStarts = productionStarts.map((start) => start.id).sort();
   const cacheId = JSON.stringify([
@@ -457,7 +450,10 @@ const playableStartIssues = (
     described: options.described,
     reuse: options.reuse,
     getIndex: () => {
-      selectionIndex ??= buildStaticIndex(registry);
+      selectionIndex ??= options.reuse.run(registry, 'reachability:staticIndex', (reading) => {
+        touchStaticIndexSections(reading);
+        return buildStaticIndex(reading);
+      });
       return selectionIndex;
     },
     recipeScope: startRecipeScope(registry, packs),

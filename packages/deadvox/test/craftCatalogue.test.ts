@@ -40,7 +40,7 @@ const ACTIVATION_ID = 'catalogue_activation';
 const CELL_REPAIR_ID = 'catalogue_cell_repair';
 const ids = Array.from({ length: 12 }, (_, i) => `catalogue_recipe_${i}`);
 const setup = (recipes = ids) => {
-  const registry = baseRegistryWith(
+  const fullRegistry = baseRegistryWith(
     fixtureSources([
       {
         source: 'catalogue-fixture',
@@ -145,6 +145,10 @@ const setup = (recipes = ids) => {
       },
     ]),
   );
+  const registry = {
+    ...fullRegistry,
+    recipes: new Map([...fullRegistry.recipes].filter(([id]) => id.startsWith('catalogue_'))),
+  };
   const inventory = new Inventory(registry);
   const character = new Character(registry);
   character.initializeProgression({}, recipes);
@@ -351,7 +355,14 @@ describe('craft catalogue', () => {
     };
     try {
       controller.update(true);
-      // Other known recipes may sort first and take the review.
+      // Other known recipes may sort first and span earlier pages before taking the review.
+      while (!listed()) {
+        const [, next] = root.querySelectorAll<HTMLButtonElement>('.craft-catalogue .craft-pages button');
+        if (!next || next.disabled) {
+          break;
+        }
+        next.click();
+      }
       root.querySelector<HTMLButtonElement>(`[data-craft-result="${MILL}"]`)!.click();
       expect(startRefused()).toBe(false);
       power(false);

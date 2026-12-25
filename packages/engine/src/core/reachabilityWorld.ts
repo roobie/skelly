@@ -27,7 +27,9 @@ import {
   type TemplateGroundLootSummary,
   type TemplatePieceSummary,
   type TemplateSummary,
+  touchStaticIndexSections,
   vehicleFittingPlan,
+  withIndexRegistry,
 } from './reachabilityIndex.ts';
 import type { PowerWorldSummary, StaticPowerNode } from './reachabilityPower.ts';
 import type { RegistryReadMemo } from './registryReads.ts';
@@ -1643,6 +1645,137 @@ const finalizeWorldSources = (index: StaticReachabilityIndex, world: WorldSource
   );
 };
 
+interface SiteWorldFragment {
+  readonly world: WorldSources;
+  readonly actorOutfits: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly replenishingActors: ReadonlySet<string>;
+}
+
+const mergeSet = <T>(target: Set<T>, source: ReadonlySet<T>): void => {
+  for (const item of source) {
+    target.add(item);
+  }
+};
+
+const mergeMaxMap = (target: Map<string, number>, source: ReadonlyMap<string, number>): void => {
+  for (const [id, value] of source) {
+    const prev = target.get(id) ?? 0;
+    if (value > prev) {
+      target.set(id, value);
+    }
+  }
+};
+
+const mergeWorldMaps = (target: WorldSources, src: WorldSources): void => {
+  for (const [id, cap] of src.finiteItemCaps) {
+    addFiniteCap(target.finiteItemCaps, id, cap);
+  }
+  mergeMaxMap(target.maxConsumableFill, src.maxConsumableFill);
+  mergeMaxMap(target.workstationQualities, src.workstationQualities);
+  mergeMaxMap(target.workstationBonuses, src.workstationBonuses);
+  for (const [id, count] of src.placedFurnitureCounts) {
+    target.placedFurnitureCounts.set(id, (target.placedFurnitureCounts.get(id) ?? 0) + count);
+  }
+};
+
+const mergeSiteFragment = (target: WorldSources, env: ExtractionEnv, fragment: SiteWorldFragment): void => {
+  const { world: src } = fragment;
+  mergeSet(target.placed, src.placed);
+  mergeSet(target.rolled, src.rolled);
+  mergeSet(target.replenishingItems, src.replenishingItems);
+  mergeSet(target.filledLiquids, src.filledLiquids);
+  mergeSet(target.startCartridges, src.startCartridges);
+  mergeSet(target.startCaseItems, src.startCaseItems);
+  mergeSet(target.placedFurniture, src.placedFurniture);
+  mergeSet(target.workstations, src.workstations);
+  mergeSet(target.placedBoardings, src.placedBoardings);
+  mergeSet(target.placedDoorLocks, src.placedDoorLocks);
+  mergeSet(target.placedBlocks, src.placedBlocks);
+  mergeSet(target.actorTypes, src.actorTypes);
+  mergeSet(target.powerWorld.wiredGrids as Set<string>, src.powerWorld.wiredGrids);
+  mergeWorldMaps(target, src);
+  (target.powerWorld.nodes as StaticPowerNode[]).push(...src.powerWorld.nodes);
+  target.vehicles.push(...src.vehicles);
+  if (src.hasSolidWorld) {
+    (target as { hasSolidWorld: boolean }).hasSolidWorld = true;
+  }
+  if (src.hasFires) {
+    (target as { hasFires: boolean }).hasFires = true;
+  }
+  for (const [actorId, mixes] of fragment.actorOutfits) {
+    const dest = env.actorOutfits.get(actorId) ?? new Set<string>();
+    mergeSet(dest, mixes);
+    env.actorOutfits.set(actorId, dest);
+  }
+  mergeSet(env.replenishingActors, fragment.replenishingActors);
+};
+
+const extractSiteWithMemo = (
+  index: StaticReachabilityIndex,
+  world: WorldSources,
+  env: ExtractionEnv,
+  site: {
+    readonly cacheKey: string | undefined;
+    readonly run: (siteIndex: StaticReachabilityIndex, siteWorld: WorldSources, siteEnv: ExtractionEnv) => void;
+  },
+): void => {
+  const { reuse, compiled } = env.leafResolver;
+  if (!(reuse && site.cacheKey) || compiled || env.switchOverrides.size > 0) {
+    site.run(index, world, env);
+    return;
+  }
+  const fragment = reuse.run(index.registry, site.cacheKey, (reading): SiteWorldFragment => {
+    touchStaticIndexSections(reading);
+    const localWorld = createWorldAccumulator();
+    const localEnv: ExtractionEnv = {
+      leafResolver: { reuse, localSummaries: new Map() },
+      memo: new Map(),
+      actorOutfits: new Map(),
+      replenishingActors: new Set(),
+      switchOverrides: new Map(),
+      placementCounter: { value: 0 },
+      starts: [],
+    };
+    site.run(withIndexRegistry(index, reading), localWorld, localEnv);
+    return {
+      world: localWorld,
+      actorOutfits: localEnv.actorOutfits,
+      replenishingActors: localEnv.replenishingActors,
+    };
+  });
+  mergeSiteFragment(world, env, fragment);
+};
+
+const extractScenarioSite = (
+  index: StaticReachabilityIndex,
+  world: WorldSources,
+  scenario: ScenarioDef,
+  env: ExtractionEnv,
+): void => {
+  if (scenario.kind === 'composedSite') {
+    extractSiteWithMemo(index, world, env, {
+      cacheKey: `reachability:site:composed:${scenario.id}`,
+      run: (siteIndex, siteWorld, siteEnv) => {
+        const current = siteIndex.registry.scenarios.get(scenario.id);
+        if (current?.kind === 'composedSite') {
+          extractComposedSiteSources(siteIndex, siteWorld, current, siteEnv);
+        }
+      },
+    });
+    return;
+  }
+  const hasStartPlacement = (env.starts ?? []).some((s) => s.site === scenario.id && s.placement !== undefined);
+  extractSiteWithMemo(index, world, env, {
+    cacheKey: hasStartPlacement ? undefined : `reachability:site:city:${scenario.id}`,
+    run: (siteIndex, siteWorld, siteEnv) => {
+      const current = siteIndex.registry.scenarios.get(scenario.id);
+      if (current && current.kind !== 'composedSite') {
+        extractCityScenarioSources(siteIndex, siteWorld, current, siteEnv);
+      }
+    },
+  });
+};
+
 export const extractWorldSources = (index: StaticReachabilityIndex, scope: WorldExtractionScope = {}): WorldSources => {
   const { registry } = index;
   const world = createWorldAccumulator();
@@ -1658,17 +1791,24 @@ export const extractWorldSources = (index: StaticReachabilityIndex, scope: World
 
   const { layouts, scenarios } = collectSelectedSites(registry, scope);
   for (const layout of layouts) {
-    extractLayoutSources(index, world, layout, env);
+    extractSiteWithMemo(index, world, env, {
+      cacheKey: `reachability:site:layout:${layout.id}`,
+      run: (siteIndex, siteWorld, siteEnv) => {
+        const current = siteIndex.registry.layouts.get(layout.id);
+        if (current) {
+          extractLayoutSources(siteIndex, siteWorld, current, siteEnv);
+        }
+      },
+    });
   }
   for (const scenario of scenarios) {
-    if (scenario.kind === 'composedSite') {
-      extractComposedSiteSources(index, world, scenario, env);
-    } else {
-      extractCityScenarioSources(index, world, scenario, env);
-    }
+    extractScenarioSite(index, world, scenario, env);
   }
   if (wantsBuiltinSite(registry, scope, 'city')) {
-    extractStressCitySources(index, world, env);
+    extractSiteWithMemo(index, world, env, {
+      cacheKey: 'reachability:site:stressCity',
+      run: (siteIndex, siteWorld, siteEnv) => extractStressCitySources(siteIndex, siteWorld, siteEnv),
+    });
   }
   if (wantsBuiltinSite(registry, scope, 'forest')) {
     addNaturalPaletteBlocks(registry, world, { includeTrees: true });
