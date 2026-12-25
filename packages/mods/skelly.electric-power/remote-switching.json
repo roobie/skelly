@@ -155,6 +155,7 @@
           }
         ]
       ],
+      "coreStage": 2,
       "id": "build_switch_box",
       "placementReviewOrder": "review-first",
       "qualities": {
@@ -197,6 +198,7 @@
           }
         ]
       ],
+      "coreStage": 2,
       "id": "make_remote_control",
       "qualities": {
         "screwing": 1

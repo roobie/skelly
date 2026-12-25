@@ -2,6 +2,7 @@
   "layouts": [
     {
       "id": "lone_house",
+      "demo": true,
       "lootContext": {
         "usage": ["Residential"],
         "tier": "Tier1"

@@ -25,6 +25,12 @@
           "weight": 1
         },
         {
+          "condition": [0.5, 1],
+          "id": "bear_trap",
+          "item": "bear_trap",
+          "weight": 0.5
+        },
+        {
           "id": "nothing",
           "nothing": true,
           "weight": 4
@@ -1084,6 +1090,12 @@
           "id": "sledgehammer",
           "item": "sledgehammer",
           "weight": 1
+        },
+        {
+          "condition": [0.40000000000000002, 1],
+          "id": "blowtorch",
+          "item": "blowtorch",
+          "weight": 0.5
         },
         {
           "id": "gas_canister",

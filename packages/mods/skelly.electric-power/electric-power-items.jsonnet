@@ -146,9 +146,14 @@ local batteryBeam = lights.batteryBeam;
       result: { item: 'flashlight', count: 1 },
       repair: { skill: 'mechanics', amount: 0.2, perSkill: 0.1 },
       timeGameMinutes: 14,
+      coreStage: 2,
+      skillUnlock: { skill: 'mechanics', level: 0 },
       skills: { mechanics: 0 },
       qualities: { screwing: 1 },
-      components: [[{ item: 'fuse', count: 1 }], [{ item: 'electrical_tape', count: 1 }]],
+      components: [
+        [{ item: 'fuse', count: 1 }],
+        [{ item: 'electrical_tape', count: 1 }, { item: 'field_patch', count: 1 }],
+      ],
     },
     // A built floodlight joins the grid of the building it stands in, or takes a cable, like any powered piece
     // (`packages/deadvox/docs/electricity.md`, "Wiring"). Any hand with some mechanical practice knows it, as the plant's
@@ -161,6 +166,7 @@ local batteryBeam = lights.batteryBeam;
       result: { entity: 'floodlight', count: 1 },
       placementReviewOrder: 'review-first',
       timeGameMinutes: 40,
+      coreStage: 2,
       skillUnlock: { skill: 'mechanics', level: 1 },
       skills: { mechanics: 1 },
       qualities: { wrenching: 1 },

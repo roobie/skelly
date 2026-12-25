@@ -64,20 +64,6 @@
       "woodlands": []
     }
   ],
-  "loot": [
-    {
-      "entries": [
-        {
-          "count": [1, 1],
-          "id": "shed_key",
-          "item": "shed_key",
-          "weight": 1
-        }
-      ],
-      "id": "shed_key_nearby",
-      "rolls": [1, 1]
-    }
-  ],
   "templates": [
     {
       "id": "locked_shed",
@@ -106,7 +92,11 @@
         },
         "K": {
           "furniture": "key_box",
-          "loot": "shed_key_nearby"
+          "items": [
+            {
+              "item": "shed_key"
+            }
+          ]
         },
         "R": "roof",
         "W": "siding_blue"

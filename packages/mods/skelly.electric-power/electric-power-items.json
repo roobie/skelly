@@ -273,9 +273,14 @@
           {
             "count": 1,
             "item": "electrical_tape"
+          },
+          {
+            "count": 1,
+            "item": "field_patch"
           }
         ]
       ],
+      "coreStage": 2,
       "id": "repair_flashlight",
       "kind": "repair",
       "qualities": {
@@ -291,6 +296,10 @@
         "item": "flashlight"
       },
       "searchTerms": [],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "mechanics"
+      },
       "skills": {
         "mechanics": 0
       },
@@ -331,6 +340,7 @@
           }
         ]
       ],
+      "coreStage": 2,
       "id": "build_floodlight",
       "placementReviewOrder": "review-first",
       "qualities": {

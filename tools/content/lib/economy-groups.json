@@ -55,7 +55,8 @@
     "sample_note",
     "police_armoury_key",
     "rifle_anti_materiel",
-    "rail_peep_rear_sight"
+    "rail_peep_rear_sight",
+    "shed_key"
   ],
   "notSpawnable": [
     "pistol_service",
@@ -214,7 +215,6 @@
     "fanny_pack",
     "school_backpack",
     "hiking_backpack",
-    "shed_key",
     "pump_shotgun",
     "regional_map",
     "stick",

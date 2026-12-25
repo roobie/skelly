@@ -2,6 +2,7 @@
   "layouts": [
     {
       "id": "hunting_cabins",
+      "demo": true,
       "lootContext": {
         "usage": ["Residential"],
         "tier": "Tier1"

@@ -109,6 +109,8 @@ local burns(ignition, douse, sprint, stow, drop, relight) = {
       searchTerms: [],
       result: { item: 'torch', count: 1 },
       timeGameMinutes: 20,
+      coreStage: 0,
+      skillUnlock: { skill: 'crafting', level: 0 },
       skills: { crafting: 0 },
       qualities: { cutting: 1 },
       components: [
@@ -124,6 +126,8 @@ local burns(ignition, douse, sprint, stow, drop, relight) = {
       searchTerms: [],
       result: { item: 'candle', count: 1 },
       timeGameMinutes: 10,
+      coreStage: 0,
+      skillUnlock: { skill: 'crafting', level: 0 },
       skills: { crafting: 0 },
       qualities: { cutting: 1 },
       components: [[{ item: 'wax', count: 2 }], [{ item: 'rag', count: 1 }]],

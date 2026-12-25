@@ -9,7 +9,7 @@
         ".": "air",
         "^": "roof",
         "D": { "furniture": "wood_door" },
-        "C": { "furniture": "crate", "loot": "d41_empty" },
+        "C": { "furniture": "crate", "loot": "building_tools" },
         "W": { "furniture": "workbench" },
         "z": { "spawn": "shambler", "chance": 0.3 }
       },

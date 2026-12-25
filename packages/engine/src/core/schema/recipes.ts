@@ -87,6 +87,8 @@ export const RecipeSchema = pipe(
         level: pipe(number(), integer(), minValue(SKILL_LEVEL_MIN), maxValue(SKILL_LEVEL_LEGENDARY)),
       }),
     ),
+    /** Core progression stage (0-3) that must remain reachable without books; omitted for optional and book-only recipes. */
+    coreStage: optional(picklist([0, 1, 2, 3])),
     skills: record(capabilitySelection('skills'), SkillLevel),
     qualities: record(Id, pipe(Count, minValue(1), maxValue(5))),
     components: array(pipe(array(RecipeInputSchema), nonEmpty('needs at least one alternative'))),

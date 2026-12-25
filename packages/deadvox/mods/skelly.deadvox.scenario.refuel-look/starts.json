@@ -153,6 +153,7 @@
           "template": "refuel_look_nearly_dry_station"
         }
       ],
+      "demo": true,
       "ground": 21,
       "id": "refuel_look",
       "lootContext": {

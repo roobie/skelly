@@ -157,6 +157,8 @@ local yield(item) = { item: item, count: 1, fractions: halfOrWhole, rounding: 'f
       searchTerms: [],
       result: { item: 'electrical_repair_kit', count: 1 },
       timeGameMinutes: 20,
+      coreStage: 2,
+      skillUnlock: { skill: 'mechanics', level: 0 },
       skills: { mechanics: 0 },
       qualities: { screwing: 1 },
       components: [
@@ -173,6 +175,8 @@ local yield(item) = { item: item, count: 1, fractions: halfOrWhole, rounding: 'f
       searchTerms: ['strip'],
       result: { item: 'copper_wire', count: 1 },
       timeGameMinutes: 8,
+      coreStage: 1,
+      skillUnlock: { skill: 'mechanics', level: 0 },
       skills: { mechanics: 0 },
       qualities: { cutting: 1 },
       components: [[{ item: 'scrap_steel', count: 1 }]],

@@ -1271,6 +1271,11 @@
           "weight": 1
         },
         {
+          "id": "rail_rear_sight",
+          "item": "rail_rear_sight",
+          "weight": 1
+        },
+        {
           "id": "real_suppressor",
           "item": "real_suppressor",
           "weight": 1

@@ -3842,6 +3842,21 @@
           "turn": 0
         },
         {
+          "at": [15, 33, 13],
+          "choices": [
+            {
+              "ref": {
+                "id": "gauntlet_start_grinding_wheel",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "furn_33_14",
+          "size": [2, 2, 2],
+          "turn": 0
+        },
+        {
           "at": [8, 33, 19],
           "choices": [
             {
@@ -3852,7 +3867,7 @@
               "weight": 1
             }
           ],
-          "id": "furn_33_14",
+          "id": "furn_33_15",
           "size": [4, 1, 3],
           "turn": 0
         },
@@ -3867,7 +3882,7 @@
               "weight": 1
             }
           ],
-          "id": "furn_33_15",
+          "id": "furn_33_16",
           "size": [2, 2, 2],
           "turn": 0
         },
@@ -3882,7 +3897,7 @@
               "weight": 1
             }
           ],
-          "id": "furn_33_16",
+          "id": "furn_33_17",
           "size": [2, 4, 1],
           "turn": 2
         },
@@ -3897,7 +3912,7 @@
               "weight": 1
             }
           ],
-          "id": "furn_33_17",
+          "id": "furn_33_18",
           "size": [1, 7, 1],
           "turn": 0
         },
@@ -9525,6 +9540,27 @@
     },
     {
       "anchors": {},
+      "id": "gauntlet_start_grinding_wheel",
+      "layers": [["GG", "GG"], ["GG", "GG"]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "ownership": {
+        "layers": [["SS", "SS"], ["SS", "SS"]]
+      },
+      "palette": {
+        "G": {
+          "facing": "s",
+          "furniture": "grinding_wheel"
+        }
+      },
+      "ports": [],
+      "size": [2, 2, 2],
+      "style": "brick_townhouse"
+    },
+    {
+      "anchors": {},
       "id": "gauntlet_start_scrap",
       "layers": [["pppp", "pppp", "pppp"]],
       "lootContext": {
@@ -10935,8 +10971,8 @@
             "................RRRRRRRRRR....R.",
             "..................RRRRRRRRRRRRR.",
             ".RRRRRRRRRRRRRR.RRRRRRRRRRRRRRR.",
-            ".R...R..RRRRRRR.................",
-            ".R...R..RRRRRRR.RRRRRRRRRRRRRRR.",
+            ".R...R..R..RRRR.................",
+            ".R...R..R..RRRR.RRRRRRRRRRRRRRR.",
             ".RRRRRRRRRRRRRR.R....RRRRRRRR...",
             ".RRRRRRRRRRRRRR.R....RRRRRRRR...",
             ".RRRRRRRRRRRRRR.RRRRRRRRRRRRR...",
@@ -10961,8 +10997,8 @@
             "................RRRRRRRRRR....R.",
             "..................RRRRRRRRRRRRR.",
             ".RRRRRRRRRRRRRR.RRRRRRRRRRRRRRR.",
-            ".R...R..RRRRRRR.................",
-            ".R...R..RRRRRRR.RRRRRRRRRRRRRRR.",
+            ".R...R..R..RRRR.................",
+            ".R...R..R..RRRR.RRRRRRRRRRRRRRR.",
             ".RRRRRRRRRRRRRR.R....RRRRRRRR...",
             ".RRRRRRRRRRRRRR.R....RRRRRRRR...",
             ".RRRRRRRRRRRRRR.RRRRRRRRRRRRR...",
@@ -10987,8 +11023,8 @@
             "................RRRRRRRRRR....R.",
             "..................RRRRRRRRRRRRR.",
             ".RRRRRRRRRRRRRR.RRRRRRRRRRRRRRR.",
-            ".R...R..RRRRRRR.................",
-            ".R...R..RRRRRRR.RRRRRRRRRRRRRRR.",
+            ".R...R..R..RRRR.................",
+            ".R...R..R..RRRR.RRRRRRRRRRRRRRR.",
             ".RRRRRRRRRRRRRR.R....RRRRRRRR...",
             ".RRRRRRRRRRRRRR.R....RRRRRRRR...",
             ".RRRRRRRRRRRRRR.RRRRRRRRRRRRR...",
@@ -11013,8 +11049,8 @@
             "................RRRRRRRRRR....R.",
             "..................RRRRRRRRRRRRR.",
             ".RRRRRRRRRRRRRR.RRRRRRRRRRRRRRR.",
-            ".R...R..RRRRRRR.................",
-            ".R...R..RRRRRRR.RRRRRRRRRRRRRRR.",
+            ".R...R..R..RRRR.................",
+            ".R...R..R..RRRR.RRRRRRRRRRRRRRR.",
             ".RRRRRRRRRRRRRR.R....RRRRRRRR...",
             ".RRRRRRRRRRRRRR.R....RRRRRRRR...",
             ".RRRRRRRRRRRRRR.RRRRRRRRRRRRR...",
@@ -11039,8 +11075,8 @@
             "................RRRRRRRRRR....R.",
             "..................RRRRRRRRRRRRR.",
             ".RRRRRRRRRRRRRR.RRRRRRRRRRRRRRR.",
-            ".R...R..RRRRRRR.................",
-            ".R...R..RRRRRRR.RRRRRRRRRRRRRRR.",
+            ".R...R..R..RRRR.................",
+            ".R...R..R..RRRR.RRRRRRRRRRRRRRR.",
             ".RRRRRRRRRRRRRR.R....RRRRRRRR...",
             ".RRRRRRRRRRRRRR.R....RRRRRRRR...",
             ".RRRRRRRRRRRRRR.RRRRRRRRRRRRR...",
@@ -11065,8 +11101,8 @@
             "................RRRRRRRRRR....R.",
             "..................RRRRRRRRRRRRR.",
             ".RRRRRRRRRRRRRR.RRRRRRRRRRRRRRR.",
-            ".R...R..RRRRRRR.................",
-            ".R...R..RRRRRRR.RRRRRRRRRRRRRRR.",
+            ".R...R..R..RRRR.................",
+            ".R...R..R..RRRR.RRRRRRRRRRRRRRR.",
             ".RRRRRRRRRRRRRR.R....RRRRRRRR...",
             ".RRRRRRRRRRRRRR.R....RRRRRRRR...",
             ".RRRRRRRRRRRRRR.RRRRRRRRRRRRR...",
@@ -11091,8 +11127,8 @@
             "................RRRRRRRRRR....R.",
             "..................RRRRRRRRRRRRR.",
             ".RRRRRRRRRRRRRR.RRRRRRRRRRRRRRR.",
-            ".R...R..RRRRRRR.................",
-            ".R...R..RRRRRRR.RRRRRRRRRRRRRRR.",
+            ".R...R..R..RRRR.................",
+            ".R...R..R..RRRR.RRRRRRRRRRRRRRR.",
             ".RRRRRRRRRRRRRR.R....RRRRRRRR...",
             ".RRRRRRRRRRRRRR.R....RRRRRRRR...",
             ".RRRRRRRRRRRRRR.RRRRRRRRRRRRR...",

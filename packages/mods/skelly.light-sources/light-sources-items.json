@@ -207,6 +207,7 @@
           }
         ]
       ],
+      "coreStage": 0,
       "id": "torch",
       "qualities": {
         "cutting": 1
@@ -216,6 +217,10 @@
         "item": "torch"
       },
       "searchTerms": [],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -238,6 +243,7 @@
           }
         ]
       ],
+      "coreStage": 0,
       "id": "candle",
       "qualities": {
         "cutting": 1
@@ -247,6 +253,10 @@
         "item": "candle"
       },
       "searchTerms": [],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
