@@ -7,6 +7,7 @@ export {
   percentText,
   savedTimeText,
   statText,
+  tankText,
   volumeText,
 } from './core/numberText.ts';
 export { fillParts, fillText } from './core/textTemplate.ts';

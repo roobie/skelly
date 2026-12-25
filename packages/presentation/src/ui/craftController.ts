@@ -511,6 +511,7 @@ export const mountCraftPanel = (
       : listed;
     const withShown = (entry: WorkSite) => (entry === listed ? slot : entry);
     return {
+      status: controls.sites.status?.(target),
       workable: workable.map(withShown),
       others: others.map(withShown),
       othersOpen,

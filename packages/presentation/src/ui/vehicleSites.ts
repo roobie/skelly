@@ -9,11 +9,12 @@ import {
   type PieceWorkProjection,
 } from '@skelly/engine/inventory';
 import type { Session } from '@skelly/engine/session';
-import { coreMessage, fillText } from '@skelly/engine/text';
+import { coreLabel, coreMessage, fillText, tankText, volumeText } from '@skelly/engine/text';
 import {
   copyVehicleWorkPlacement,
   projectVehicleParts,
   type ReadonlyView,
+  starterRefusal,
   type VehicleView,
   type VehicleWorkPlacement,
   vehicleName,
@@ -54,9 +55,27 @@ export interface VehicleSiteSource {
     placement: Placement,
     part: { readonly itemUid: number } | { readonly type: string } | { readonly mount: string },
   ) => { readonly position: Triple; readonly size: Triple } | undefined;
-  /** Changes whenever what the sites show may have. */
-  readonly version: () => unknown;
+  /** Why the starter would be refused, in words; a running engine never is. */
+  readonly refusal: (vehicleId: number) => string | undefined;
+  /** Changes whenever what a vehicle's sites show may have, a tank's burnt fuel included. */
+  readonly version: (vehicleId: number) => unknown;
 }
+
+/** What a fitted vessel holds, as its row says it; none for any other part. */
+const holding = (registry: Registry, item: ReadonlyView<Item>): string | undefined => {
+  const { vessel } = registry.items.get(item.type)!;
+  if (!vessel) {
+    return undefined;
+  }
+  const contents = item.liquidContents;
+  const amounts = {
+    volume: tankText((contents?.kind === 'filled' ? contents.volumeMicrolitres : 0) / 1000),
+    capacity: volumeText(vessel.capacityMicrolitres / 1000),
+  };
+  return contents?.kind === 'filled'
+    ? coreLabel(registry, 'reservoirHolding', { liquid: registry.liquids.get(contents.liquid)!.name, ...amounts })
+    : coreLabel(registry, 'reservoir', amounts);
+};
 
 type SiteSession = Pick<Session, 'inventory'> & {
   crafting: Pick<Session['crafting'], 'previewPartService' | 'previewVehicleWork' | 'vehicleFitOptions' | 'options'>;
@@ -124,7 +143,18 @@ export const vehicleSiteSource = (
         size: min.map((value, axis) => max[axis]! - value) as unknown as Triple,
       };
     },
-    version: () => [inventory.version, inventory.vehicles.revision],
+    refusal: (vehicleId) => {
+      if (inventory.vehicles.driven(vehicleId)?.powertrain?.running) {
+        return undefined;
+      }
+      const refusal = starterRefusal(registry, inventory.vehicles.get(vehicleId)!);
+      return refusal && coreMessage(registry, refusal);
+    },
+    version: (vehicleId) => [
+      inventory.version,
+      inventory.vehicles.revision,
+      ...inventory.vehicles.get(vehicleId)!.fittings.map(({ item }) => holding(registry, item)),
+    ],
   };
 };
 
@@ -232,7 +262,7 @@ const filledSite = (
     name: name ?? part.name,
     ...anchorAt(context, placement, { itemUid }),
     part,
-    ...(registry.items.get(type)?.vessel ? { kept: true } : {}),
+    ...(registry.items.get(type)?.vessel ? { kept: true, holds: holding(registry, fitted.item)! } : {}),
     services,
   };
 };
@@ -353,6 +383,7 @@ export const vehicleSites = (source: VehicleSiteSource): WorkSiteProducer => {
     serves: (target) => contextOf(target) !== undefined,
     name: (target) => vehicleName(source.registry, contextOf(target)!.vehicle),
     sites: (target) => sitesOf(contextOf(target)!),
-    drawState: () => source.version(),
+    status: (target) => source.refusal(contextOf(target)!.vehicleId),
+    drawState: (target) => source.version(contextOf(target)!.vehicleId),
   };
 };
