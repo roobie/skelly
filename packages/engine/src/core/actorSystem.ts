@@ -2958,7 +2958,8 @@ export class ActorSystem {
     memory.set(actor, stops);
     return [0.9, 0.65].some((share, line) => {
       const stop = lineStop(origin, [x, y + actor.body.height * share, z], this.sight, stops[line]);
-      stops[line] = stop ?? stops[line];
+      // A clear line forgets the cell, or every later look would ask for it in vain before walking.
+      stops[line] = stop;
       return !stop;
     });
   }

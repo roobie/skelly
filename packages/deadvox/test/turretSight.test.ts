@@ -288,4 +288,19 @@ describe('the cell remembered as what stopped a line', () => {
     }
     expect(Math.min(stopped, clear)).toBeGreaterThan(1000);
   });
+
+  it('answers a line running backwards from beside the cell it remembers, without walking to it', () => {
+    const asked: string[] = [];
+    // Only x=2 stands; the remembered cell at x=3 is gone.
+    const blocks: RayAt = (x, y, z) => {
+      asked.push(`${x},${y},${z}`);
+      return x === 2;
+    };
+    const from: Vec3 = [6.5, 0.5, 0.5];
+    const gone: Vec3 = [3, 0, 0];
+
+    expect(lineStop(from, [0.5, 0.5, 0.5], blocks, gone)).toBeDefined();
+    expect(asked).not.toContain('6,0,0');
+    expect(lineStop(from, [4.5, 0.5, 0.5], blocks, gone)).toBeUndefined();
+  });
 });
