@@ -1,7 +1,7 @@
 import { DriveControls } from '@skelly/engine/input';
 import { describe, expect, it } from 'vitest';
 import { createDriverRoute } from '../src/debug/driveSpike/driverRoute.ts';
-import { NO_KEYS, STEERING } from './driveSpikeKeys.ts';
+import { NO_KEYS, STEERING } from './driveKeys.ts';
 
 const rig = () => {
   const controls = new DriveControls(STEERING);

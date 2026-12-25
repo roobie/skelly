@@ -779,6 +779,7 @@ export const createRaycastModel = (context: ContactContext): ContactModel => {
         slips[contact.index] = slipLeft(frame, contact, motions[at]!.across);
       });
     },
+    wheelSpeeds: () => [...spinRates],
     bearing: () => bearing,
     driveReading: () => readingNow(context.powertrain, reading),
     roadSpeed: () => context.powertrain?.roadSpeed(spinRates, radii),

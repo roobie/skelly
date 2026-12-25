@@ -24,7 +24,6 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { createRapierPort, type RapierPort, type RapierPortState } from '../src/vehicleMotion/rapierPort.ts';
 import { simulationTerrainSource } from '../src/vehicleMotion/terrainSource.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
-import { api, GRAVITY } from './driveSpikeSupport.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
 import { registry, SEAT_BUILDS } from './seatBuildFixtures.ts';
@@ -32,6 +31,7 @@ import { ownDoorway } from './seatDoorwaySupport.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 import { sweepGroup } from './sweeps.ts';
 import { loadSolver } from './vehicleRapierSupport.ts';
+import { api, GRAVITY } from './vehicleTestSupport.ts';
 
 const scale = { ...makeScale(0.5), minCy: 0, maxCy: 1 };
 const { blockSize } = scale;
