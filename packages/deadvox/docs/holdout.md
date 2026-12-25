@@ -430,12 +430,12 @@ output. The value of the installation, not an arbitrary home designation, makes 
 worthwhile.
 
 **PROVISIONAL (#2279).** Six powered consumers serve the home, in this order: floodlights,
-a siren decoy, an electric fence, powered workshop machines, a fridge and turrets. Each is
-one the player can obtain in play and run from the plant, so restoring the plant changes
-how the player defends and lives. The compound has a floodlight, the player can build a
+a siren decoy, an electric fence, powered workshop machines, a fridge and turrets. Each but
+the turret is one the player can obtain in play and run from the plant, so restoring the plant
+changes how the player defends and lives. The compound has a floodlight, the player can build a
 siren, an electric fence and a fridge, and a fridge in the compound runs on its grid and keeps food longer there; see
 `holdout.md`, "Home compound", `electricity.md`, "Electric fence", and `electricity.md`, "Cold stores".
-The turret is a piece that no run yields until the laser emitter has a loot row (#2320); see `electricity.md`,
+No run yields a turret until the laser emitter has a loot row (#2320); see `electricity.md`,
 "Laser turret".
 
 Ready-made fence pieces stand only at large sites a run may lack, farms among them, and never

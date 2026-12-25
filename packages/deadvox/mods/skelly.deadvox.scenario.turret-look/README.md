@@ -9,10 +9,10 @@ read_if:
 Start with `/?start-mod=skelly.deadvox.scenario.turret-look#{debug:true,save:true}`; no debug key is needed. You stand in
 a small yard in the early evening, facing north; it gets dark as you play. One wired turret watches the gap in the
 fence, one stands right behind the big window to the left, looking out to the group's side, and a third stands loose
-behind you with a power cable beside it. The breaker and the generators are along the south wall, the siren in its
-south-east corner.
+behind you with a power cable beside it. The yard has no south wall: the breaker and the generators stand along its open
+south side, the siren toward the east end.
 
-The group stands far out to the north and waits. Look round first:
+The group starts far out to the north and roams, so it may drift in on its own; the siren brings it. Look round first:
 
 - Watch the two wired turrets on guard: the lens glows a dim red and the generators feed them.
 - Walk to the siren and tap **F** to call the group; tap again to silence it. The turrets turn, the lens brightens and
