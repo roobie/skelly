@@ -392,6 +392,11 @@ describe('pouring a held can into a vehicle', () => {
         setup: beside({ tankFuel: 'gasoline', inTank: capacityMicrolitres }),
         reason: coreMessage(registry, 'liquidReceiverFull'),
       },
+      // Room for less than a step, which a running engine's tank has a moment after it was full.
+      {
+        setup: beside({ tankFuel: 'gasoline', inTank: capacityMicrolitres - 1 }),
+        reason: coreMessage(registry, 'liquidReceiverFull'),
+      },
       { setup: beside({ tankFuel: 'gasoline' }), reason: coreMessage(registry, 'liquidSourceEmpty'), empty: true },
     ];
     for (const { setup, reason, empty } of cases) {

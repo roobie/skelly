@@ -1,0 +1,318 @@
+/**
+ * An engine burns its own car's fuel: the recorder's game, driven by the player's own keys on the game's own physics
+ * (`packages/deadvox/docs/vehicles.md`, "An engine burns its car's fuel").
+ */
+
+import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
+import { engineOf, fuelHeld, tanksFor } from '@skelly/engine/internal/core/vehicleFuel.ts';
+import { decodeSave } from '@skelly/engine/save';
+import { offSide } from '@skelly/engine/sim';
+import { fillerBounds, vehicleFillers } from '@skelly/engine/vehicles';
+import { contentLookup } from '@skelly/presentation/ui';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { ownDoorway } from './seatDoorwaySupport.ts';
+import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
+import { type DriveGame, driveGame, registry, SMALLEST_DRIVABLE, scale } from './vehicleDriveReplaySupport.ts';
+import { loadSolver } from './vehicleRapierSupport.ts';
+
+beforeAll(async () => void (await loadSolver()));
+
+const vehicleOf = (game: DriveGame) => game.inventory.vehicles.get(game.id)!;
+const engine = (game: DriveGame) => engineOf(registry, vehicleOf(game))!;
+const inTanks = (game: DriveGame): number => {
+  const { fuel } = engine(game);
+  return fuelHeld(tanksFor(registry, vehicleOf(game), fuel), fuel);
+};
+const driven = (game: DriveGame) => game.inventory.vehicles.driven(game.id);
+const running = (game: DriveGame): boolean => driven(game)?.powertrain?.running === true;
+/** The fuel the car still has for its engine: what the tanks hold, less what is owed them. */
+const left = (game: DriveGame): number => inTanks(game) - (driven(game)?.fuelRemainder ?? 0);
+const speed = (game: DriveGame): number => {
+  const { x, z } = game.session.drive.view(game.id)!.velocity;
+  return Math.hypot(x, z);
+};
+
+/** What the wheel says once a frame is drawn. */
+const promptOf = (game: DriveGame) => {
+  game.driver.advance();
+  return game.driver.prompt;
+};
+
+const sit = (game: DriveGame): void => {
+  if (game.session.seat.sit(game.id) !== 'seated') {
+    throw new Error('The fixture could not seat the driver');
+  }
+  game.frames(2);
+};
+
+const holdStarter = (game: DriveGame, frames = 120): void => {
+  game.press('drive.starter');
+  game.frames(frames);
+  game.release('drive.starter');
+  game.frames(2);
+};
+
+const pullAway = (game: DriveGame, frames: number): void => {
+  game.tap('drive.gear.1');
+  game.press('drive.throttle');
+  game.frames(frames);
+};
+
+const stopCar = (game: DriveGame): void => {
+  game.release('drive.throttle');
+  game.press('drive.brake');
+  game.until(() => speed(game) < 0.05, 1200);
+  game.release('drive.brake');
+  game.tap('drive.gear-neutral');
+  game.frames(600);
+};
+
+/** Gets out through the driver's own door, as a player does. */
+const getOut = (game: DriveGame): void => {
+  const doorway = ownDoorway(game.session);
+  if (game.session.seat.door(doorway) !== 'operating') {
+    throw new Error('The fixture door did not open');
+  }
+  // The door swings open over its own simulated time.
+  game.frames(180);
+  const outcome = game.session.seat.leave(doorway);
+  if (outcome !== 'left') {
+    throw new Error(`The fixture driver did not get out: ${JSON.stringify(outcome)}`);
+  }
+};
+
+/** A full can in hand, at the car's filler cap, with the engine as it is. */
+const walkToCap = (game: DriveGame) => {
+  const { inventory, session } = game;
+  const { fuel } = engine(game);
+  const canType = [...registry.items.values()].find(({ vehicle, vessel }) => {
+    const contents = vessel?.initialContents;
+    return !vehicle && vessel?.pour && contents?.kind === 'filled' && contents.liquid === fuel;
+  })!.id;
+  for (const item of Object.values(inventory.hands)) {
+    if (item) {
+      inventory.move(item, { kind: 'pile', pos: session.reach().feet });
+    }
+  }
+  const can = inventory.create(canType);
+  const side = offSide(session.character);
+  if (!inventory.add(can, { kind: 'hand', side })) {
+    throw new Error('The fixture could not take the can');
+  }
+  const [filler] = vehicleFillers(registry, vehicleOf(game), session.vehicleParts.partsOf(game.id));
+  const { min, max } = fillerBounds(filler!);
+  const { pos } = session.body;
+  pos[0] = (min[0] + max[0]) / 2 / scale.blockSize;
+  pos[2] = (min[2] + max[2]) / 2 / scale.blockSize;
+  /** Holds the hand's use at the cap, as a pour at a filler is held, until it has done what it can. */
+  const pour = (): void => {
+    // The hold alone: the fixture's router has no press gestures, so the pour is asked of the session.
+    game.controls.holdOffUse();
+    const refusal = session.pours.pressFiller(side, {
+      kind: 'vehicle',
+      vehicleId: game.id,
+      fittingId: filler!.fittingId,
+      port: filler!.port,
+    });
+    if (refusal !== undefined) {
+      throw new Error(`The fixture could not pour: ${refusal}`);
+    }
+    game.frames(2);
+    game.until(() => !session.queue.busy, 3600);
+    game.controls.releaseOffUse();
+  };
+  const held = (): number => (can.liquidContents?.kind === 'filled' ? can.liquidContents.volumeMicrolitres : 0);
+  return { pour, held };
+};
+
+const reload = async (game: DriveGame) => {
+  const bytes = await encodeFixture(game.capture());
+  const { snapshot } = await decodeSave(bytes, {
+    version: formatVersion,
+    contentLookup: (...query) => contentLookup(registry, ...query),
+  });
+  return driveGame({ restore: snapshot });
+};
+
+/** What two games must agree on about a car's fuel and engine. */
+const carState = (game: DriveGame) => ({ tanks: inTanks(game), driven: driven(game) });
+
+describe('a running engine burns its car’s fuel', () => {
+  it('keeps start plus poured minus burnt in the tank, to the microlitre, with a pour into the running engine', () => {
+    const drive = (pour: boolean) => {
+      const game = driveGame({ litres: 10 });
+      sit(game);
+      const start = inTanks(game);
+      holdStarter(game);
+      pullAway(game, 240);
+      stopCar(game);
+      getOut(game);
+      const cap = walkToCap(game);
+      const canBefore = cap.held();
+      expect(running(game)).toBe(true);
+      // The same simulated time passes with and without the pour, so the engine's burn is the same.
+      const until = game.session.sim.time + 30;
+      if (pour) {
+        cap.pour();
+      }
+      game.until(() => game.session.sim.time >= until - 1e-9, 3600);
+      sit(game);
+      pullAway(game, 240);
+      return { start, end: inTanks(game), poured: canBefore - cap.held(), remainder: driven(game)!.fuelRemainder };
+    };
+    const dry = drive(false);
+    const poured = drive(true);
+    expect(poured.poured).toBeGreaterThan(0);
+    const burnt = dry.start - dry.end;
+    expect(burnt).toBeGreaterThan(0);
+    expect(poured.end).toBe(poured.start + poured.poured - burnt);
+    expect(poured.remainder).toBe(dry.remainder);
+  });
+
+  it('goes on the same after a save and a load in the middle of a drive', async () => {
+    const game = driveGame({ litres: 10 });
+    sit(game);
+    holdStarter(game);
+    pullAway(game, 200);
+    game.release('drive.throttle');
+    game.frames(2);
+    expect(driven(game)!.fuelRemainder).toBeGreaterThan(0);
+    const resumed = await reload(game);
+    expect(carState(resumed)).toEqual(carState(game));
+    for (const each of [game, resumed]) {
+      each.press('drive.throttle');
+      each.frames(300);
+    }
+    expect(speed(game)).toBeGreaterThan(1);
+    expect(carState(resumed)).toEqual(carState(game));
+  });
+});
+
+/** Long enough that rounding each step would be out by far more than the microlitre asked. */
+const IDLE_SECONDS = 46;
+
+describe('an idling engine', () => {
+  const expected = (game: DriveGame) => (engine(game).idleLitresPerSimHour * IDLE_SECONDS * 1_000_000) / 3600;
+  const idleFor = (game: DriveGame, seconds: number): void => {
+    for (let second = 0; second < seconds; second++) {
+      game.session.frame(1);
+    }
+  };
+  const threeTimesAsFast = {
+    ...registry,
+    dayCycle: { ...registry.dayCycle!, clockRatio: registry.dayCycle!.clockRatio * 3 },
+  };
+
+  it.each([
+    { car: 'awake, the brake held', content: registry, awake: true, loadHalfWay: false },
+    { car: 'asleep', content: registry, awake: false, loadHalfWay: false },
+    { car: 'asleep, loaded half way', content: registry, awake: false, loadHalfWay: true },
+    { car: 'asleep, days three times as fast', content: threeTimesAsFast, awake: false, loadHalfWay: false },
+  ])('burns its idle rate by the simulation’s clock: $car', async ({ content, awake, loadHalfWay }) => {
+    const game = driveGame({ content });
+    sit(game);
+    holdStarter(game);
+    if (awake) {
+      game.press('drive.brake');
+    }
+    game.frames(600);
+    expect(game.inventory.vehicles.carried(game.id)?.moving === true).toBe(awake);
+    const [before, began] = [left(game), game.session.sim.time];
+    idleFor(game, IDLE_SECONDS / 2);
+    const after = loadHalfWay ? await reload(game) : game;
+    idleFor(after, IDLE_SECONDS / 2);
+    expect(after.session.sim.time - began).toBeCloseTo(IDLE_SECONDS, 1);
+    expect(running(after)).toBe(true);
+    expect(Math.abs(before - left(after) - expected(game))).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('an engine out of fuel', () => {
+  it('stops and coasts, says so once, and stays stopped after a refill until the starter is held', () => {
+    const game = driveGame({ litres: 0.008 });
+    sit(game);
+    holdStarter(game);
+    pullAway(game, 1);
+    game.until(() => !running(game), 3600);
+    const dryAt = speed(game);
+    expect(dryAt).toBeGreaterThan(1);
+    expect(inTanks(game)).toBe(0);
+    game.frames(30);
+    // Coasting: still rolling, and nothing drives it on though the throttle stays held.
+    expect(speed(game)).toBeGreaterThan(0);
+    expect(speed(game)).toBeLessThan(dryAt);
+    expect(game.notices).toEqual([coreMessage(registry, 'outOfFuel')]);
+    stopCar(game);
+    expect(promptOf(game)).toBe('outOfFuel');
+
+    getOut(game);
+    walkToCap(game).pour();
+    expect(inTanks(game)).toBeGreaterThan(0);
+    sit(game);
+    game.frames(120);
+    expect(running(game)).toBe(false);
+    expect(promptOf(game)).toBe('engineOff');
+    holdStarter(game);
+    expect(running(game)).toBe(true);
+    expect(game.notices).toHaveLength(1);
+  });
+});
+
+describe('a starter the car refuses', () => {
+  it('says why once for each press, at the wheel and in the prompt, and leaves the engine stopped', () => {
+    const game = driveGame({ litres: 0 });
+    sit(game);
+    expect(promptOf(game)).toBe('outOfFuel');
+    holdStarter(game);
+    expect(game.notices).toEqual([coreMessage(registry, 'outOfFuel')]);
+    expect(running(game)).toBe(false);
+    holdStarter(game);
+    expect(game.notices).toHaveLength(2);
+  });
+
+  /** The build's fittings whose part has one of the capabilities. */
+  const fittingsWith = (...capabilities: string[]): string[] =>
+    registry.vehicleBlueprints
+      .get(SMALLEST_DRIVABLE)!
+      .fittings.filter(({ part }) =>
+        registry.items.get(part)!.vehicle!.capabilities.some((each) => capabilities.includes(each)),
+      )
+      .map(({ id }) => id);
+
+  it('refuses a car with nothing to roll on, and lets no pedal wake its body', () => {
+    const game = driveGame({ absent: fittingsWith('wheel', 'track') });
+    sit(game);
+    expect(promptOf(game)).toBe('noWheels');
+    holdStarter(game);
+    for (const pedal of ['drive.throttle', 'drive.brake']) {
+      game.press(pedal);
+      game.frames(30);
+      game.release(pedal);
+    }
+    game.tap('drive.gear.1');
+    game.frames(30);
+    expect(game.notices).toEqual([coreMessage(registry, 'noWheels')]);
+    expect(game.inventory.vehicles.carried(game.id)?.moving ?? false).toBe(false);
+  });
+
+  it('refuses a car with no tank for its fuel', () => {
+    const game = driveGame({ absent: fittingsWith('fuel'), litres: 0 });
+    sit(game);
+    expect(promptOf(game)).toBe('noFuelTank');
+    holdStarter(game);
+    expect(game.notices).toEqual([coreMessage(registry, 'noFuelTank')]);
+    expect(running(game)).toBe(false);
+  });
+
+  it('keeps one refusal for one press across a save and a load with the key down', async () => {
+    const game = driveGame({ litres: 0 });
+    sit(game);
+    game.press('drive.starter');
+    game.frames(10);
+    expect(game.notices).toHaveLength(1);
+    const resumed = await reload(game);
+    resumed.press('drive.starter');
+    resumed.frames(10);
+    expect(resumed.notices).toHaveLength(0);
+  });
+});
