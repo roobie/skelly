@@ -631,7 +631,8 @@ under it but not its ceiling. A fitted cupboard stands on its floor and goes wit
 A fitted window goes with the wall under it, and with rubble falling into or through its opening,
 whatever its pane and sash leave open, so no frame hangs in the air; rubble lying in an
 opening would also leave the window's own drops nowhere to go. A pile where rubble lands
-is buried by it, so it asks for no room elsewhere.
+is buried by it, so it asks for no room elsewhere, and so is the pile a falling cell
+carries when there is no room to set that down: a full floor must not hold a beam in the air.
 See `packages/engine/src/core/furnitureMove.ts`, `planRuin`, `commitRuin` and
 `hungOnTerrain`; `packages/engine/src/core/terrainStrike.ts`, `strikeTerrain`; and
 `packages/engine/src/core/blockEntities.ts`, `BlockEntities.destroy`.

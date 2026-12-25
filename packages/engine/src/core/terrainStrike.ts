@@ -388,23 +388,35 @@ const fallBlock = (
         },
         cell,
       );
-      /** The ruin of what stands in `cells` with what lost its hold; null for nothing to ruin, undefined for no room. */
-      const ruinOf = (cells: readonly Vec3[]) => {
+      /**
+       * The ruin of what stands in `cells` with what lost its hold; null for nothing to ruin, undefined for no room.
+       * The piles of the `burying` cells are left where they are and need no room.
+       */
+      const ruinOf = (cells: readonly Vec3[], burying: readonly Vec3[] = [landing]) => {
         const { entities } = clearing.inventory;
         const roots = [
           // Also an open window: rubble left standing in its opening leaves its later ruin nowhere to drop to.
           ...cells.flatMap((at) => [entities.filling(...at), entities.windowAt(...at)]),
           ...unheld,
         ].filter((root): root is BlockEntity => root !== undefined);
-        return roots.length > 0 || pile || clearing.inventory.mountsOn({ kind: 'cell', cell }).length > 0
-          ? planRuin(landed, roots, pile ? [pile] : [], { supportLosses: [{ kind: 'cell', cell }], burying: landing })
+        const moving = pile && !burying.includes(above) ? [pile] : [];
+        return roots.length > 0 || moving.length > 0 || clearing.inventory.mountsOn({ kind: 'cell', cell }).length > 0
+          ? planRuin(landed, roots, moving, { supportLosses: [{ kind: 'cell', cell }], burying })
           : null;
       };
-      const through = ruinOf(
+      // A fall never stops for want of room. With none to ruin what it passes, it breaks only what stands where it
+      // lands; with none for the pile it carries either, that pile is buried there with it.
+      let buried: readonly Vec3[] = [landing];
+      let plan = ruinOf(
         Array.from({ length: cell[1] - landing[1] + 1 }, (_, up): Vec3 => [landing[0], landing[1] + up, landing[2]]),
       );
-      // A fall never stops for what it passes: with no room to ruin that, it breaks only what stands where it lands.
-      const plan = through === undefined ? ruinOf([landing]) : through;
+      if (plan === undefined) {
+        plan = ruinOf([landing]);
+      }
+      if (plan === undefined && pile) {
+        buried = [landing, above];
+        plan = ruinOf([landing], buried);
+      }
       if (plan === undefined) {
         return stopped;
       }
@@ -417,10 +429,10 @@ const fallBlock = (
         followBurial(mover, cell, landing);
         const block = terrain.world.getBlock(...cell);
         const carried = terrain.world.rubble.release(cell);
-        const buried = live.buryPile(landing);
+        const piled = buried.flatMap((at) => live.buryPile(at));
         edited = terrain.world.setBlock(...cell, 0);
         edited.push(...terrain.world.setBlock(...landing, rubbleId));
-        terrain.world.rubble.bury(landing, [...carried, ...buried]);
+        terrain.world.rubble.bury(landing, [...carried, ...piled]);
         terrain.world.falls.emit({ kind: 'terrain', block, from: [...cell], to: [...landing] });
       });
       return { destroyed: [...impact.destroyed, ...destroyed], edited: [...impact.edited, ...edited], fell: true };

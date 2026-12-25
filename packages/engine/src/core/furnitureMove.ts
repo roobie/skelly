@@ -838,8 +838,8 @@ export const planRuin = (
   }: {
     drops?: readonly RuinDrop[];
     supportLosses?: readonly FaceSupportLoss[];
-    /** A cell what falls is about to fill: its pile stays, to be buried, and needs no room elsewhere. */
-    burying?: Readonly<Vec3>;
+    /** Cells whose piles stay, to be buried by what falls, and need no room elsewhere. */
+    burying?: readonly Readonly<Vec3>[];
   } = {},
 ): RuinPlan | undefined => {
   const { inventory } = mover;
@@ -897,7 +897,7 @@ export const planRuin = (
     size: fallen.size,
   }));
   const piles = [...new Set([...affectedPiles, ...pilesOver(inventory, [...left, ...landed])])]
-    .filter(({ pos }) => !burying?.every((value, axis) => value === pos[axis]))
+    .filter(({ pos }) => !burying?.some((cell) => cell.every((value, axis) => value === pos[axis])))
     .sort((a, b) => cellOrder(a.pos, b.pos));
   const moves = resettlePiles(mover, shadow, piles, { loose });
   if (!moves) {

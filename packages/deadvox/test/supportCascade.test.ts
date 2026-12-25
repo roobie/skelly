@@ -600,6 +600,34 @@ describe('support cascade', () => {
     expect([...f.session.inventory.items()].some(({ item }) => item.type === STOCK)).toBe(true);
   });
 
+  it('drops a beam whose pile finds no room, burying the pile with what lay where it lands', async () => {
+    const f = fixture(undefined, undefined, false, {
+      layout: (registry) => [column(2, 5, registry.blockIds.get(POST)!), row(3, 3, 5, registry.blockIds.get(BEAM)!)],
+    });
+    const { inventory } = f.session;
+    inventory.entities.add({ type: PIECE, pos: [3, 1, Z], size: [1, 1, 1], facing: 'n' });
+    const stack = (pos: Vec3) => {
+      const item = inventory.create(STOCK, 2);
+      return inventory.add(item, { kind: 'pile', pos }) ? item.uid : undefined;
+    };
+    // A full pile on the piece, where no neighbouring cell has a supported spot for what the beam carries.
+    const below: number[] = [];
+    for (let uid = stack([3, 2, Z]); uid !== undefined; uid = stack([3, 2, Z])) {
+      below.push(uid);
+    }
+    expect(below.length).toBeGreaterThan(1);
+    const carried = stack([3, 6, Z])!;
+    expect(f.strike([2, 4, Z])).toBe(true);
+    settle(f);
+    expect(f.canonical.getBlock(3, 5, Z)).toBe(0);
+    expect(f.block([3, 1, Z])).toBe(RUBBLE);
+    const where = (uid: number) => inventory.locate(inventory.itemByUid(uid)!)?.kind;
+    expect(where(carried)).toBe('buried');
+    expect(below.filter((uid) => !where(uid))).toEqual([]);
+    // Encoding refuses an item held twice.
+    await expect(encodeFixture(f.snapshot())).resolves.toBeDefined();
+  });
+
   it('hurts and displaces a victim before rubble lands rather than refusing the collapse', () => {
     const f = fixture(undefined, undefined, false, {
       layout: (registry) => [column(2, 6, registry.blockIds.get(POST)!), row(3, 4, 6, registry.blockIds.get(BEAM)!)],
