@@ -11,10 +11,16 @@ import {
   authoringIssues,
   authoringReuse,
   buildRegistry,
+  buildStaticIndex,
+  type CapabilityDiagnostic,
   CONTENT_SECTION_KEYS,
   CONTENT_SECTIONS,
   type ContentIssue,
   type ContentSource,
+  checkCatalogueReachability,
+  checkHoldoutStructuralFloor,
+  checkHoldoutZeroBook,
+  checkSourceSinkLints,
   checkStartReachability,
   cursorFileIssues,
   fontFileIssues,
@@ -25,9 +31,13 @@ import {
   parsedFiles,
   type Registry,
   requiredContentIssues,
+  type StartDef,
+  type StaticReachabilityIndex,
   soundFileIssues,
+  touchStaticIndexSections,
   validateManifest,
   wieldMotionFileIssues,
+  withIndexRegistry,
 } from '@skelly/engine/content';
 import { bundledModCatalogueIssues } from '@skelly/engine/modCatalogue';
 import { admitPacks, type PackInput, packStartIssues } from '@skelly/engine/packs';
@@ -149,13 +159,23 @@ const wieldFileIssues = (registry: Registry, files: DeclaredFiles, reuse: Author
     ),
   );
 
+interface PackSummary {
+  readonly source: string;
+  readonly manifest: {
+    readonly id: string;
+    readonly dependencies: readonly string[];
+    readonly debugOnly?: boolean | undefined;
+  };
+}
+
+const HOLDOUT_PACK_ID = 'skelly.deadvox.scenario.holdout';
+const ORIGIN_PATH_PREFIX = /^([a-zA-Z]+:[^.]+)(.*)$/;
+
+const packOfContent = (packs: readonly PackSummary[], source: string | undefined): PackSummary | undefined =>
+  packs.find(({ source: root }) => source === root || source?.startsWith(`${root}/`));
+
 /** Each start is diagnosed against the recipes its own pack's dependency closure offers, not the whole stack. */
-const startRecipeScope = (
-  registry: Registry,
-  packs: readonly { source: string; manifest: { id: string; dependencies: readonly string[] } }[],
-) => {
-  const packOfContent = (source: string | undefined): string | undefined =>
-    packs.find(({ source: root }) => source === root || source?.startsWith(`${root}/`))?.manifest.id;
+const startRecipeScope = (registry: Registry, packs: readonly PackSummary[]) => {
   const closures = new Map<string, ReadonlySet<string>>();
   const closureOf = (id: string): ReadonlySet<string> => {
     const cached = closures.get(id);
@@ -172,7 +192,7 @@ const startRecipeScope = (
     return closure;
   };
   return (start: { id: string }): ReadonlySet<string> | undefined => {
-    const owner = packOfContent(registry.contentOrigins.get(`starts:${start.id}`)?.source);
+    const owner = packOfContent(packs, registry.contentOrigins.get(`starts:${start.id}`)?.source)?.manifest.id;
     if (!owner) {
       // A start outside every pack is diagnosed against every recipe, as a directly supplied fragment is.
       return undefined;
@@ -180,44 +200,279 @@ const startRecipeScope = (
     const closure = closureOf(owner);
     return new Set(
       [...registry.recipes.keys()].filter((id) => {
-        const pack = packOfContent(registry.contentOrigins.get(`recipes:${id}`)?.source);
+        const pack = packOfContent(packs, registry.contentOrigins.get(`recipes:${id}`)?.source)?.manifest.id;
         return pack === undefined || closure.has(pack);
       }),
     );
   };
 };
 
-const playableStartIssues = (
+const isProductionStart = (registry: Registry, packs: readonly PackSummary[], start: StartDef): boolean => {
+  if (start.debugOnly) {
+    return false;
+  }
+  const startOwner = packOfContent(packs, registry.contentOrigins.get(`starts:${start.id}`)?.source);
+  if (startOwner?.manifest.debugOnly) {
+    return false;
+  }
+  if (registry.layouts.get(start.site)?.demo) {
+    return false;
+  }
+  const siteOrigin =
+    registry.contentOrigins.get(`layouts:${start.site}`) ?? registry.contentOrigins.get(`scenarios:${start.site}`);
+  return !packOfContent(packs, siteOrigin?.source)?.manifest.debugOnly;
+};
+
+const collectProductionSites = (
   registry: Registry,
-  packs: readonly { source: string; manifest: { id: string; dependencies: readonly string[] } }[],
-  write: (line: string) => void,
-  described: ReadonlySet<string>,
-): ContentIssue[] => {
-  const recipeScope = startRecipeScope(registry, packs);
-  const compiled = new Map();
-  return [...registry.starts.values()].flatMap((start) => {
-    const recipes = recipeScope(start);
-    const reachable = checkStartReachability(
-      registry,
-      start,
-      recipes === undefined ? { compiled } : { recipes, compiled },
-    );
-    if (!described.has(start.id)) {
-      write(
-        `Start "${start.id}": component closure ${reachable.components.size} item types (${reachable.found.size} found)`,
-      );
-      write(`Content count: ${reachable.count} reachable / ${reachable.defined} defined eligible types`);
-      write(`Defined but unreachable: ${reachable.unreachable.join(', ') || 'none'}`);
+  packs: readonly PackSummary[],
+  productionStarts: readonly StartDef[],
+): Set<string> => {
+  const sites = new Set<string>();
+  for (const layout of registry.layouts.values()) {
+    const owner = packOfContent(packs, registry.contentOrigins.get(`layouts:${layout.id}`)?.source);
+    if (!(layout.demo || owner?.manifest.debugOnly)) {
+      sites.add(layout.id);
     }
-    return reachable.issues.map((issue) => {
-      const origin = registry.contentOrigins.get(`recipes:${issue.recipe}`)!;
-      return {
-        source: origin.source,
-        path: origin.path + issue.path,
-        message: `Start "${start.id}": ${issue.message}`,
-      };
+  }
+  for (const scenario of registry.scenarios.values()) {
+    const owner = packOfContent(packs, registry.contentOrigins.get(`scenarios:${scenario.id}`)?.source);
+    if (!owner?.manifest.debugOnly) {
+      sites.add(scenario.id);
+    }
+  }
+  for (const start of productionStarts) {
+    sites.add(start.site);
+  }
+  return sites;
+};
+
+const recipeScopeKey = (recipes: ReadonlySet<string> | undefined): string =>
+  recipes === undefined ? '*' : [...recipes].sort().join(',');
+
+const capabilityToContentIssue = (
+  registry: Registry,
+  fallbackOriginKey: string,
+  diagnostic: CapabilityDiagnostic,
+  prefix: string,
+): ContentIssue => {
+  const match = ORIGIN_PATH_PREFIX.exec(diagnostic.path);
+  if (match) {
+    const origin = registry.contentOrigins.get(match[1]!);
+    if (origin) {
+      return { source: origin.source, path: origin.path + match[2]!, message: `${prefix}${diagnostic.message}` };
+    }
+  }
+  const fallback = registry.contentOrigins.get(fallbackOriginKey);
+  return {
+    source: fallback?.source ?? fallbackOriginKey,
+    path: (fallback?.path ?? '') + diagnostic.path,
+    message: `${prefix}${diagnostic.message}`,
+  };
+};
+
+interface ReachabilityRunContext {
+  readonly registry: Registry;
+  readonly packs: readonly PackSummary[];
+  readonly write: (line: string) => void;
+  readonly described: ReadonlySet<string>;
+  readonly reuse: AuthoringReuse;
+  readonly getIndex: () => StaticReachabilityIndex;
+  readonly recipeScope: (start: { id: string }) => ReadonlySet<string> | undefined;
+}
+
+const checkSingleStartCapability = (ctx: ReachabilityRunContext, start: StartDef): ContentIssue[] => {
+  const { registry, packs, write, described, reuse, getIndex, recipeScope } = ctx;
+  const isProd = isProductionStart(registry, packs, start);
+  const startOwner = packOfContent(packs, registry.contentOrigins.get(`starts:${start.id}`)?.source)?.manifest.id;
+  const isHoldout = start.id === 'holdout' && startOwner === HOLDOUT_PACK_ID;
+  const recipes = recipeScope(start);
+  const id = JSON.stringify([
+    'startReachability',
+    start.id,
+    isProd ? start.site : '*',
+    isHoldout,
+    recipeScopeKey(recipes),
+  ]);
+
+  const summary = reuse.run(registry, id, (reading) => {
+    touchStaticIndexSections(reading);
+    const currentStart = reading.starts.get(start.id)!;
+    const index = withIndexRegistry(getIndex(), reading);
+    const reachable = checkStartReachability(reading, currentStart, {
+      ...(isProd ? { sites: new Set([currentStart.site]) } : {}),
+      ...(recipes === undefined ? {} : { recipes }),
+      index,
+      reuse,
+    });
+    const lints = isHoldout
+      ? checkSourceSinkLints(reading, reachable, { index, ...(recipes === undefined ? {} : { recipes }) })
+      : [];
+    return {
+      issues: reachable.issues,
+      lints,
+      componentsSize: reachable.components.size,
+      foundSize: reachable.found.size,
+      count: reachable.count,
+      defined: reachable.defined,
+      unreachable: reachable.unreachable,
+    };
+  });
+
+  if (!described.has(start.id)) {
+    write(`Start "${start.id}": component closure ${summary.componentsSize} item types (${summary.foundSize} found)`);
+    write(`Content count: ${summary.count} reachable / ${summary.defined} defined eligible types`);
+    write(`Defined but unreachable: ${summary.unreachable.join(', ') || 'none'}`);
+  }
+  const issues: ContentIssue[] = summary.issues.map((issue) => {
+    const origin = registry.contentOrigins.get(`recipes:${issue.recipe}`)!;
+    return {
+      source: origin.source,
+      path: origin.path + issue.path,
+      message: `Start "${start.id}": ${issue.message}`,
+    };
+  });
+  for (const lint of summary.lints) {
+    issues.push(capabilityToContentIssue(registry, `starts:${start.id}`, lint, `Start "${start.id}": `));
+  }
+  return issues;
+};
+
+const collectProductionRecipes = (
+  productionStarts: readonly StartDef[],
+  recipeScope: (start: { id: string }) => ReadonlySet<string> | undefined,
+): ReadonlySet<string> | undefined => {
+  const union = new Set<string>();
+  for (const start of productionStarts) {
+    const scoped = recipeScope(start);
+    if (scoped === undefined) {
+      return undefined;
+    }
+    for (const id of scoped) {
+      union.add(id);
+    }
+  }
+  return union;
+};
+
+const checkCatalogueLints = (ctx: ReachabilityRunContext, productionStarts: readonly StartDef[]): ContentIssue[] => {
+  if (productionStarts.length === 0) {
+    return [];
+  }
+  const { registry, packs, reuse, getIndex, recipeScope } = ctx;
+  const productionSites = collectProductionSites(registry, packs, productionStarts);
+  const productionRecipes = collectProductionRecipes(productionStarts, recipeScope);
+  const sortedStarts = productionStarts.map((start) => start.id).sort();
+  const cacheId = JSON.stringify([
+    'catalogueSourceSinkLints',
+    sortedStarts,
+    [...productionSites].sort(),
+    recipeScopeKey(productionRecipes),
+  ]);
+
+  const lints = reuse.run(registry, cacheId, (reading) => {
+    touchStaticIndexSections(reading);
+    const starts = sortedStarts.map((startId) => reading.starts.get(startId)!);
+    const index = withIndexRegistry(getIndex(), reading);
+    const reachable = checkCatalogueReachability(reading, starts, {
+      sites: productionSites,
+      ...(productionRecipes === undefined ? {} : { recipes: productionRecipes }),
+      index,
+      reuse,
+    });
+    return checkSourceSinkLints(reading, reachable, {
+      index,
+      ...(productionRecipes === undefined ? {} : { recipes: productionRecipes }),
     });
   });
+  return lints.map((lint) => capabilityToContentIssue(registry, `starts:${sortedStarts[0]!}`, lint, 'Catalogue: '));
+};
+
+const checkHoldoutInvariants = (ctx: ReachabilityRunContext): ContentIssue[] => {
+  const { registry, packs, reuse, getIndex, recipeScope } = ctx;
+  const holdoutStart = registry.starts.get('holdout');
+  const holdoutScenario = registry.scenarios.get('holdout');
+  if (!(holdoutStart && holdoutScenario && holdoutScenario.kind === 'composedSite')) {
+    return [];
+  }
+  const startOwner = packOfContent(packs, registry.contentOrigins.get('starts:holdout')?.source)?.manifest.id;
+  const scenarioOwner = packOfContent(packs, registry.contentOrigins.get('scenarios:holdout')?.source)?.manifest.id;
+  if (startOwner !== HOLDOUT_PACK_ID || scenarioOwner !== HOLDOUT_PACK_ID) {
+    return [];
+  }
+  const recipes = recipeScope(holdoutStart);
+  const scopeKey = recipeScopeKey(recipes);
+
+  const floorIssues = reuse.run(registry, JSON.stringify(['holdoutStructuralFloor', scopeKey]), (reading) => {
+    touchStaticIndexSections(reading);
+    const currentStart = reading.starts.get('holdout')!;
+    const currentScenario = reading.scenarios.get('holdout')!;
+    if (currentScenario.kind !== 'composedSite') {
+      return [];
+    }
+    const index = withIndexRegistry(getIndex(), reading);
+    return checkHoldoutStructuralFloor(reading, currentScenario, currentStart, {
+      index,
+      ...(recipes === undefined ? {} : { recipes }),
+      reuse,
+    }).issues;
+  });
+
+  const zeroBookIssues = reuse.run(registry, JSON.stringify(['holdoutZeroBook', scopeKey]), (reading) => {
+    touchStaticIndexSections(reading);
+    const currentStart = reading.starts.get('holdout')!;
+    const index = withIndexRegistry(getIndex(), reading);
+    return checkHoldoutZeroBook(reading, currentStart, {
+      index,
+      ...(recipes === undefined ? {} : { recipes }),
+      reuse,
+    }).issues;
+  });
+
+  return [
+    ...floorIssues.map((issue) => capabilityToContentIssue(registry, 'scenarios:holdout', issue, 'Holdout floor: ')),
+    ...zeroBookIssues.map((issue) =>
+      capabilityToContentIssue(registry, 'starts:holdout', issue, 'Holdout zero-book: '),
+    ),
+  ];
+};
+
+const playableStartIssues = (
+  registry: Registry,
+  packs: readonly PackSummary[],
+  options: {
+    readonly write: (line: string) => void;
+    readonly described: ReadonlySet<string>;
+    readonly reuse: AuthoringReuse;
+  },
+): ContentIssue[] => {
+  if (registry.starts.size === 0) {
+    return [];
+  }
+  let selectionIndex: StaticReachabilityIndex | undefined;
+  const ctx: ReachabilityRunContext = {
+    registry,
+    packs,
+    write: options.write,
+    described: options.described,
+    reuse: options.reuse,
+    getIndex: () => {
+      selectionIndex ??= buildStaticIndex(registry);
+      return selectionIndex;
+    },
+    recipeScope: startRecipeScope(registry, packs),
+  };
+
+  const issues: ContentIssue[] = [];
+  const productionStarts: StartDef[] = [];
+  for (const start of registry.starts.values()) {
+    if (isProductionStart(registry, packs, start)) {
+      productionStarts.push(start);
+    }
+    issues.push(...checkSingleStartCapability(ctx, start));
+  }
+  issues.push(...checkCatalogueLints(ctx, productionStarts), ...checkHoldoutInvariants(ctx));
+  return issues;
 };
 
 interface SelectionReport {
@@ -306,7 +561,7 @@ const checkSelection = (
   }
   const { registry, issues, origins } = buildRegistry(sources, { reuse, parsed });
   issues.unshift(...admitted.issues, ...packStartIssues(admitted.packs, registry));
-  issues.push(...playableStartIssues(registry, admitted.packs, write, described));
+  issues.push(...playableStartIssues(registry, admitted.packs, { write, described, reuse }));
   issues.push(
     ...requiredContentIssues(registry),
     ...authoringIssues(registry, { reuse }),

@@ -46,7 +46,7 @@ export interface PowerEvaluation {
   /** Charger furniture types that `PowerNetwork.wouldServe` admits on a live component. */
   readonly operationalChargers: ReadonlySet<string>;
   /** Maximum continuous game-second cover per served consumer furniture type (Infinity when grid-supplied). */
-  readonly maxCoverSecondsByFurniture: ReadonlyMap<string, number>;
+  readonly maxCoverGameSecondsByFurniture: ReadonlyMap<string, number>;
 }
 
 /**
@@ -411,15 +411,15 @@ const bestCraftedTargetCover = (
 export const evaluatePowerState = (input: PowerEvaluationInput): PowerEvaluation => {
   const operationalMachines = new Set<string>();
   const operationalChargers = new Set<string>();
-  const maxCoverSecondsByFurniture = new Map<string, number>();
+  const maxCoverGameSecondsByFurniture = new Map<string, number>();
 
-  const recordCover = (node: ResolvedNode, coverSeconds: number) => {
-    if (coverSeconds <= 0) {
+  const recordCover = (node: ResolvedNode, coverGameSeconds: number) => {
+    if (coverGameSeconds <= 0) {
       return;
     }
-    const previous = maxCoverSecondsByFurniture.get(node.furniture) ?? 0;
-    if (coverSeconds > previous) {
-      maxCoverSecondsByFurniture.set(node.furniture, coverSeconds);
+    const previous = maxCoverGameSecondsByFurniture.get(node.furniture) ?? 0;
+    if (coverGameSeconds > previous) {
+      maxCoverGameSecondsByFurniture.set(node.furniture, coverGameSeconds);
     }
     if (node.isMachine) {
       operationalMachines.add(node.furniture);
@@ -455,11 +455,11 @@ export const evaluatePowerState = (input: PowerEvaluationInput): PowerEvaluation
     if (!(target && (target.isMachine || target.isCharger))) {
       continue;
     }
-    const best = bestCraftedTargetCover(target, input, built, maxCoverSecondsByFurniture.get(furnitureId) ?? 0);
+    const best = bestCraftedTargetCover(target, input, built, maxCoverGameSecondsByFurniture.get(furnitureId) ?? 0);
     recordCover(target, best);
   }
 
-  return { operationalMachines, operationalChargers, maxCoverSecondsByFurniture };
+  return { operationalMachines, operationalChargers, maxCoverGameSecondsByFurniture };
 };
 
 export const recipeWorkDurationSeconds = (

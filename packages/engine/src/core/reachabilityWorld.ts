@@ -23,12 +23,14 @@ import {
   type StaticReachabilityIndex,
   spentCaseId,
   summarizeTemplate,
+  summarizeTemplateDirect,
   type TemplateGroundLootSummary,
   type TemplatePieceSummary,
   type TemplateSummary,
   vehicleFittingPlan,
 } from './reachabilityIndex.ts';
 import type { PowerWorldSummary, StaticPowerNode } from './reachabilityPower.ts';
+import type { RegistryReadMemo } from './registryReads.ts';
 import { scenarioSources } from './scenarioComposition.ts';
 import type { ComposedSiteDef } from './schema/scenarios.ts';
 import type { StartDef } from './schema/starts.ts';
@@ -79,6 +81,7 @@ export interface WorldExtractionScope {
   readonly starts?: readonly StartDef[] | undefined;
   readonly items?: ReadonlySet<string> | undefined;
   readonly compiled?: Map<string, CompiledTemplate | undefined> | undefined;
+  readonly reuse?: RegistryReadMemo | undefined;
 }
 
 interface LootTableWalkResult {
@@ -87,8 +90,14 @@ interface LootTableWalkResult {
   readonly cartridges: Set<string>;
 }
 
-interface ExtractionEnv {
+interface LeafSummaryResolver {
   readonly compiled?: Map<string, CompiledTemplate | undefined> | undefined;
+  readonly reuse?: RegistryReadMemo | undefined;
+  readonly localSummaries: Map<string, TemplateSummary | undefined>;
+}
+
+interface ExtractionEnv {
+  readonly leafResolver: LeafSummaryResolver;
   readonly memo: Map<string, LootTableWalkResult>;
   readonly actorOutfits: Map<string, Set<string>>;
   readonly replenishingActors: Set<string>;
@@ -128,24 +137,41 @@ const noteConsumableFill = (registry: Registry, fills: Map<string, number>, item
   }
 };
 
-const compileLeafSource = (
-  registry: Registry,
-  id: string,
-  compiled: Map<string, CompiledTemplate | undefined> | undefined,
-): CompiledTemplate | undefined => {
-  if (compiled?.has(id)) {
-    return compiled.get(id);
-  }
+const compileLeafDirect = (registry: Registry, id: string): CompiledTemplate | undefined => {
   const template = registry.templates.get(id);
-  let resolved: CompiledTemplate | undefined;
   if (template) {
-    resolved = compileTemplate(registry, template);
-  } else {
-    const piece = registry.mapPieces.get(id);
-    resolved = piece ? compileMapPiece(registry, piece) : undefined;
+    return compileTemplate(registry, template);
   }
-  compiled?.set(id, resolved);
-  return resolved;
+  const piece = registry.mapPieces.get(id);
+  return piece ? compileMapPiece(registry, piece) : undefined;
+};
+
+const resolveLeafSummary = (
+  index: StaticReachabilityIndex,
+  id: string,
+  resolver: LeafSummaryResolver,
+): TemplateSummary | undefined => {
+  if (resolver.localSummaries.has(id)) {
+    return resolver.localSummaries.get(id);
+  }
+  let summary: TemplateSummary | undefined;
+  if (resolver.reuse) {
+    summary = resolver.reuse.run(index.registry, `reachability:leafSummary:${id}`, (reading) => {
+      const leaf = compileLeafDirect(reading, id);
+      return leaf ? summarizeTemplateDirect(reading, leaf) : undefined;
+    });
+  } else {
+    let leaf: CompiledTemplate | undefined;
+    if (resolver.compiled?.has(id)) {
+      leaf = resolver.compiled.get(id);
+    } else {
+      leaf = compileLeafDirect(index.registry, id);
+      resolver.compiled?.set(id, leaf);
+    }
+    summary = leaf ? summarizeTemplate(index, leaf) : undefined;
+  }
+  resolver.localSummaries.set(id, summary);
+  return summary;
 };
 
 interface LeafTemplateVisit {
@@ -190,7 +216,7 @@ const collectAssemblyChildren = (
 const expandSourceLeaves = (
   index: StaticReachabilityIndex,
   rootId: string,
-  compiled: Map<string, CompiledTemplate | undefined> | undefined,
+  resolver: LeafSummaryResolver,
   odds?: AftermathOdds,
 ): readonly LeafTemplateVisit[] => {
   const { registry } = index;
@@ -207,9 +233,9 @@ const expandSourceLeaves = (
       return;
     }
     visited.add(key);
-    const leaf = compileLeafSource(registry, id, compiled);
-    if (leaf) {
-      leaves.push({ summary: summarizeTemplate(index, leaf), inheritedDepth });
+    const summary = resolveLeafSummary(index, id, resolver);
+    if (summary) {
+      leaves.push({ summary, inheritedDepth });
       return;
     }
     const { childIds, nextDepth, nextOdds } = collectAssemblyChildren(registry, id, inheritedDepth, activeOdds);
@@ -734,7 +760,7 @@ interface BuildingVisitContext {
   readonly includeSpawns: boolean;
   readonly aftermathOdds?: AftermathOdds | undefined;
   readonly buildingOutfitMix?: string | undefined;
-  readonly compiled?: Map<string, CompiledTemplate | undefined> | undefined;
+  readonly leafResolver: LeafSummaryResolver;
   readonly memo: Map<string, LootTableWalkResult>;
   readonly actorOutfits: Map<string, Set<string>>;
   readonly switchOverrides: ReadonlyMap<string, boolean>;
@@ -838,7 +864,7 @@ const visitBuildingPlacement = (ctx: BuildingVisitContext): void => {
   for (const override of fixedLoot ?? []) {
     overridesByPos.set(override.at.join(','), override);
   }
-  const leaves = expandSourceLeaves(index, rootId, ctx.compiled, ctx.aftermathOdds);
+  const leaves = expandSourceLeaves(index, rootId, ctx.leafResolver, ctx.aftermathOdds);
   const serial = { value: 0 };
   for (const { summary, inheritedDepth } of leaves) {
     if (summary.hasSolid) {
@@ -1023,7 +1049,7 @@ const extractLayoutSources = (
       includeSpawns: layout.authoredMarkers !== false,
       aftermathOdds: innerAftermathOdds(layout.aftermathOdds, building.aftermathOdds),
       buildingOutfitMix: building.outfitMix ?? layout.population?.defaultOutfitMix,
-      compiled: env.compiled,
+      leafResolver: env.leafResolver,
       memo: env.memo,
       actorOutfits: env.actorOutfits,
       switchOverrides: env.switchOverrides,
@@ -1195,7 +1221,7 @@ const extractComposedSiteSources = (
       fixture: false,
       includeSpawns: scenario.population.authoredMarkers,
       aftermathOdds: scenario.aftermathOdds,
-      compiled: env.compiled,
+      leafResolver: env.leafResolver,
       memo: env.memo,
       actorOutfits: env.actorOutfits,
       switchOverrides: env.switchOverrides,
@@ -1350,7 +1376,7 @@ const extractCityScenarioSources = (
       includeSpawns: scenario.population.authoredMarkers,
       aftermathOdds: scenario.aftermathOdds,
       buildingOutfitMix: scenario.population.outfit?.defaultOutfitMix,
-      compiled: env.compiled,
+      leafResolver: env.leafResolver,
       memo: env.memo,
       actorOutfits: env.actorOutfits,
       switchOverrides: env.switchOverrides,
@@ -1398,7 +1424,7 @@ const extractStressCitySources = (index: StaticReachabilityIndex, world: WorldSo
       fixture: false,
       // `StressCity` (`CitySite`) spawns no actors.
       includeSpawns: false,
-      compiled: env.compiled,
+      leafResolver: env.leafResolver,
       memo: env.memo,
       actorOutfits: env.actorOutfits,
       switchOverrides: env.switchOverrides,
@@ -1621,7 +1647,7 @@ export const extractWorldSources = (index: StaticReachabilityIndex, scope: World
   const { registry } = index;
   const world = createWorldAccumulator();
   const env: ExtractionEnv = {
-    compiled: scope.compiled,
+    leafResolver: { compiled: scope.compiled, reuse: scope.reuse, localSummaries: new Map() },
     memo: new Map(),
     actorOutfits: new Map(),
     replenishingActors: new Set(),
@@ -1667,7 +1693,7 @@ interface GuaranteedBundle {
 
 interface GuaranteedWalkEnv {
   readonly index: StaticReachabilityIndex;
-  readonly compiled?: Map<string, CompiledTemplate | undefined> | undefined;
+  readonly leafResolver: LeafSummaryResolver;
   readonly memo: Map<string, GuaranteedBundle>;
   readonly activeStack: Set<string>;
 }
@@ -1825,10 +1851,9 @@ const addGuaranteedPieceToBundle = (
 
 const guaranteedLeafBundle = (
   index: StaticReachabilityIndex,
-  leaf: CompiledTemplate,
+  summary: TemplateSummary,
   buildingLootContext: LootContext,
 ): GuaranteedBundle => {
-  const summary = summarizeTemplate(index, leaf);
   const bundle = emptyBundle();
   for (const piece of summary.pieces) {
     addGuaranteedPieceToBundle(index, bundle, piece, buildingLootContext);
@@ -1862,14 +1887,10 @@ const guaranteedSourceBundle = (
     return emptyBundle();
   }
   env.activeStack.add(rootId);
-  const { registry } = env.index;
-  const leaf = compileLeafSource(registry, rootId, env.compiled);
-  let result: GuaranteedBundle;
-  if (leaf) {
-    result = guaranteedLeafBundle(env.index, leaf, buildingLootContext);
-  } else {
-    result = guaranteedAssemblyBundle(env, rootId, buildingLootContext, odds);
-  }
+  const summary = resolveLeafSummary(env.index, rootId, env.leafResolver);
+  const result = summary
+    ? guaranteedLeafBundle(env.index, summary, buildingLootContext)
+    : guaranteedAssemblyBundle(env, rootId, buildingLootContext, odds);
   env.activeStack.delete(rootId);
   env.memo.set(key, result);
   return result;
@@ -1963,11 +1984,19 @@ export const extractGuaranteedComposedSite = (
   index: StaticReachabilityIndex,
   scenario: ComposedSiteDef,
   start: StartDef,
-  compiled?: Map<string, CompiledTemplate | undefined>,
+  options: {
+    readonly compiled?: Map<string, CompiledTemplate | undefined> | undefined;
+    readonly reuse?: RegistryReadMemo | undefined;
+  } = {},
 ): WorldSources => {
   const { registry } = index;
   const world = createWorldAccumulator();
-  const env: GuaranteedWalkEnv = { index, compiled, memo: new Map(), activeStack: new Set() };
+  const env: GuaranteedWalkEnv = {
+    index,
+    leafResolver: { compiled: options.compiled, reuse: options.reuse, localSummaries: new Map() },
+    memo: new Map(),
+    activeStack: new Set(),
+  };
   const askBundles: GuaranteedBundle[] = [];
 
   for (const ask of scenario.asks) {

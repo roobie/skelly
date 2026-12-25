@@ -544,12 +544,7 @@ const summarizeTemplatePiece = (
   };
 };
 
-export const summarizeTemplate = (index: StaticReachabilityIndex, template: CompiledTemplate): TemplateSummary => {
-  const cached = index.templateSummaries.get(template);
-  if (cached) {
-    return cached;
-  }
-  const { registry } = index;
+export const summarizeTemplateDirect = (registry: Registry, template: CompiledTemplate): TemplateSummary => {
   const { blockIds, hasSolid: blockSolid } = summarizeTemplateBlocks(registry, template.blocks);
   let hasSolid = blockSolid;
   const pieces: TemplatePieceSummary[] = [];
@@ -571,7 +566,7 @@ export const summarizeTemplate = (index: StaticReachabilityIndex, template: Comp
       actor: spawn.actor,
       ...(spawn.outfitMix === undefined ? {} : { outfitMix: spawn.outfitMix }),
     }));
-  const summary: TemplateSummary = {
+  return {
     id: template.id,
     lootContext: template.lootContext,
     pieces,
@@ -580,6 +575,14 @@ export const summarizeTemplate = (index: StaticReachabilityIndex, template: Comp
     blocks: blockIds,
     hasSolid,
   };
+};
+
+export const summarizeTemplate = (index: StaticReachabilityIndex, template: CompiledTemplate): TemplateSummary => {
+  const cached = index.templateSummaries.get(template);
+  if (cached) {
+    return cached;
+  }
+  const summary = summarizeTemplateDirect(index.registry, template);
   index.templateSummaries.set(template, summary);
   return summary;
 };

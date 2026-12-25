@@ -22,6 +22,7 @@ import {
   recipeWorkDurationSeconds,
 } from './reachabilityPower.ts';
 import { extractGuaranteedComposedSite, extractWorldSources, type WorldSources } from './reachabilityWorld.ts';
+import type { RegistryReadMemo } from './registryReads.ts';
 import type { ComposedSiteDef } from './schema/scenarios.ts';
 import type { StartDef } from './schema/starts.ts';
 import { SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from './skillLevels.ts';
@@ -63,6 +64,8 @@ export interface ReachabilityScope {
    * Checking each start compiles the same sources again, which dominates a validate run without it.
    */
   readonly compiled?: Map<string, CompiledTemplate | undefined> | undefined;
+  /** Optional `RegistryReadMemo` for reusing compiled leaf template summaries across selections. */
+  readonly reuse?: RegistryReadMemo | undefined;
 }
 
 /** Walk only positive-probability, positive-count loot, once per table (context-agnostic legacy helper). */
@@ -336,7 +339,7 @@ const hasMachineEnergyCover = (
   if (!anyMachine) {
     return true;
   }
-  return providers.some((id) => (state.power.maxCoverSecondsByFurniture.get(id) ?? 0) >= duration);
+  return providers.some((id) => (state.power.maxCoverGameSecondsByFurniture.get(id) ?? 0) >= duration);
 };
 
 const canExecuteRecipe = (
@@ -1308,7 +1311,7 @@ const createClosureState = (params: {
     power: {
       operationalMachines: new Set(),
       operationalChargers: new Set(),
-      maxCoverSecondsByFurniture: new Map(),
+      maxCoverGameSecondsByFurniture: new Map(),
     },
     hasIgniter: false,
     hasPowerCable: false,
@@ -1691,6 +1694,28 @@ export const checkStartReachability = (registry: Registry, start: StartDef, scop
     ),
   });
 
+/** Checks reachability across the union of several starts' kits, starting recipes, and peak starting skills. */
+export const checkCatalogueReachability = (
+  registry: Registry,
+  starts: readonly StartDef[],
+  scope: ReachabilityScope = {},
+) => {
+  const known = new Set<string>();
+  const skills = new Map<string, number>();
+  for (const start of starts) {
+    for (const recipeId of start.recipes) {
+      known.add(recipeId);
+    }
+    for (const [id, level] of Object.entries(startSkills(registry.skills, start))) {
+      const role = registry.skills.get(id)?.capability;
+      if (role) {
+        skills.set(role, Math.max(skills.get(role) ?? 0, level));
+      }
+    }
+  }
+  return checkReachability(registry, known, { ...scope, starts, skills });
+};
+
 /**
  * Production Holdout Stage 0–2 zero-random-loot structural floor:
  * proves that guaranteed non-essential placements alone close physical hand saw, hammering tool,
@@ -1704,11 +1729,15 @@ export const checkHoldoutStructuralFloor = (
     readonly index?: StaticReachabilityIndex | undefined;
     readonly recipes?: ReadonlySet<string> | undefined;
     readonly compiled?: Map<string, CompiledTemplate | undefined> | undefined;
+    readonly reuse?: RegistryReadMemo | undefined;
   } = {},
 ) => {
   const index = options.index ?? buildStaticIndex(registry);
   const recipes = selectRecipes(registry, options.recipes);
-  const world = extractGuaranteedComposedSite(index, scenario, start, options.compiled);
+  const world = extractGuaranteedComposedSite(index, scenario, start, {
+    compiled: options.compiled,
+    reuse: options.reuse,
+  });
   const startingSkills = new Map(
     Object.entries(startSkills(registry.skills, start)).flatMap(([id, level]) => {
       const role = registry.skills.get(id)?.capability;
@@ -1929,6 +1958,7 @@ export const checkHoldoutZeroBook = (
     readonly index?: StaticReachabilityIndex | undefined;
     readonly recipes?: ReadonlySet<string> | undefined;
     readonly compiled?: Map<string, CompiledTemplate | undefined> | undefined;
+    readonly reuse?: RegistryReadMemo | undefined;
   } = {},
 ) => {
   const index = options.index ?? buildStaticIndex(registry);
@@ -1937,6 +1967,7 @@ export const checkHoldoutZeroBook = (
     sites: new Set([start.site]),
     starts: [start],
     compiled: options.compiled,
+    reuse: options.reuse,
   });
 
   const toolState = runClosure({
