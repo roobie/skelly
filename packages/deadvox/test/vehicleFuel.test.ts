@@ -393,7 +393,8 @@ describe('an idling engine', () => {
     const after = listedVehicle(game.inventory, game.id);
     expect(tankRows(before)).toHaveLength(1);
     expect(tankRows(after)).not.toEqual(tankRows(before));
-    expect(after.drawState).not.toEqual(before.drawState);
+    // The screen redraws when this state changes, and no revision moves for a burn alone.
+    expect(after.drawState).toContain(tankRows(after)[0]);
   });
 
   it('burns its idle rate with its driver out of the car and asleep in compressed time', () => {
