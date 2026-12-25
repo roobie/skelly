@@ -172,7 +172,6 @@ export const INPUT_ACTIONS: readonly Action[] = [
   row('drive.gear-neutral', 'Drive: neutral', driving),
   row('drive.range', 'Drive: change between high and low range', driving),
   row('drive.starter', 'Drive: hold to start or stop the engine', driving, 'held-state'),
-  row('drive.leave', 'Drive: tap to open or shut the door by the seat; hold to get out', inCar, 'tap-or-hold'),
   // Only the drive bench rights a car or cycles its camera, so a player run neither lists nor binds them. They take no
   // gate: pressing the gate cancels the held pedal and steering keys, which a driver must keep while switching view.
   row('debug.drive-reset', 'Drive: set the car upright where it is', inCar, 'press', { debug: true }),
@@ -181,8 +180,8 @@ export const INPUT_ACTIONS: readonly Action[] = [
   row('light.worn-toggle', 'Hold to switch worn lights on or off', world, 'hold'),
   row(
     'world.interact',
-    'Tap to interact or pocket a ground item; hold to wield it or lift furniture',
-    world,
+    'Tap to interact or pocket a ground item; hold to wield it or lift furniture. In a vehicle seat: tap the door, hold to get out, or hold on another seat to move there',
+    [...world, ...inCar],
     'tap-or-hold',
   ),
   row('emote.menu', 'Hold to choose an emote; release to perform it', ['play', 'picking', 'noclip'], 'held-state'),

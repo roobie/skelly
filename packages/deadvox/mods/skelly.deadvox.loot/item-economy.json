@@ -31,19 +31,19 @@
       "usage": ["Residential", "Industrial", "Medical", "Hunting", "Police", "Military", "Infected"]
     },
     {
-      "id": "scrap_metal",
+      "id": "scrap_steel",
       "notLoot": false,
       "tiers": ["Tier1", "Tier2", "Tier3"],
       "usage": ["Residential", "Industrial", "Medical", "Hunting", "Police", "Military", "Infected"]
     },
     {
-      "id": "sheet_metal_small",
+      "id": "sheet_steel_small",
       "notLoot": false,
       "tiers": ["Tier1", "Tier2", "Tier3"],
       "usage": ["Residential", "Industrial", "Medical", "Hunting", "Police", "Military", "Infected"]
     },
     {
-      "id": "sheet_metal",
+      "id": "sheet_steel",
       "notLoot": false,
       "tiers": ["Tier1", "Tier2", "Tier3"],
       "usage": ["Residential", "Industrial", "Medical", "Hunting", "Police", "Military", "Infected"]
@@ -1261,12 +1261,6 @@
       "usage": ["Residential", "Industrial", "Medical", "Hunting", "Police", "Military", "Infected"]
     },
     {
-      "id": "door_bar",
-      "notLoot": false,
-      "tiers": ["Tier1", "Tier2", "Tier3"],
-      "usage": ["Residential", "Industrial", "Medical", "Hunting", "Police", "Military", "Infected"]
-    },
-    {
       "id": "hand_saw",
       "notLoot": false,
       "tiers": ["Tier1", "Tier2", "Tier3"],
@@ -1431,7 +1425,7 @@
     {
       "id": "night_vision_goggles",
       "notLoot": false,
-      "tiers": ["Tier2", "Tier3"],
+      "tiers": ["Tier3"],
       "usage": ["Military"]
     },
     {
@@ -1550,6 +1544,36 @@
     },
     {
       "id": "wheel_205_55r16",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "wheel_205_55r16_steel",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "brake_disc_compact",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "brake_caliper_compact",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "brake_drum_compact",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "brake_shoe_assembly_compact",
       "notLoot": false,
       "tiers": [],
       "usage": []
@@ -1688,6 +1712,66 @@
     },
     {
       "id": "hatchback_rear_seat",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "hatchback_engine_mount",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "hatchback_gearbox_mount",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "hatchback_torque_stay",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "hatchback_dash_beam",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "hatchback_instruments",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "hatchback_steering_column",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "hatchback_parcel_shelf",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "hatchback_half_shaft_near",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "hatchback_half_shaft_far",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "hatchback_battery_platform",
       "notLoot": false,
       "tiers": [],
       "usage": []
@@ -1993,19 +2077,7 @@
       "usage": []
     },
     {
-      "id": "engine_i4_petrol",
-      "notLoot": false,
-      "tiers": [],
-      "usage": []
-    },
-    {
-      "id": "engine_v8_petrol",
-      "notLoot": false,
-      "tiers": [],
-      "usage": []
-    },
-    {
-      "id": "exhaust_car",
+      "id": "engine_v8_petrol_core",
       "notLoot": false,
       "tiers": [],
       "usage": []
@@ -2060,6 +2132,12 @@
     },
     {
       "id": "muscle_car_bonnet",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "muscle_car_boot_lid",
       "notLoot": false,
       "tiers": [],
       "usage": []

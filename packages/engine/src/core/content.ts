@@ -11,6 +11,7 @@ import { actorWearFrame } from './actorWearFit.ts';
 import { aftermathIssues } from './aftermathOdds.ts';
 import { authoredLayoutIssues } from './authoredLayout.ts';
 import { boardingFits } from './blockEntities.ts';
+import { isFullCube } from './blockShape.ts';
 import { buildingBriefIssues } from './buildingBriefs.ts';
 import type { BundleAdmission } from './bundleAdmission.ts';
 import { capabilityIssues, claimed } from './capabilities.ts';
@@ -24,7 +25,7 @@ import { maxAttainableToolLevels, maxRecoveryOutputs } from './disassembly.ts';
 import { checkDropSounds } from './dropSounds.ts';
 import { hordeMemberIssues } from './eventRules.ts';
 import { isBoltAction } from './firearmAction.ts';
-import { isPerishableDef } from './food.ts';
+import { foodRateParts, isPerishableDef } from './food.ts';
 import { BLOCK_FOOTSTEP_FAMILY, footstepEventForBlock } from './footsteps.ts';
 import { liftableFurniture } from './furnitureMove.ts';
 import { FUSED_MASS_FIGURE_SEED, fusedMassCollisionEnvelope } from './fusedMassFigure.ts';
@@ -62,6 +63,7 @@ import {
 import { crawlsAfterLegLoss } from './legLoss.ts';
 import { vesselAccepts } from './liquids.ts';
 import { lootTypeIssue, militaryLootItems } from './loot.ts';
+import { isMachine, isMachineStation } from './machineWork.ts';
 import {
   attachmentSlotsReason,
   isForbiddenAttachmentSlotId,
@@ -80,7 +82,7 @@ import {
   type SharedOperationWeight,
 } from './materialCycles.ts';
 import { modelBodyMassKg } from './modelMass.ts';
-import { parkedVehicleIssues } from './parkedVehicles.ts';
+import { parkedVehicleIssues, removedIssues } from './parkedVehicles.ts';
 import { templateStockIssues } from './placementLoot.ts';
 import { POWER_UNITS, type PowerDeviceDef } from './powerContent.ts';
 import { powerInstrumentIssues } from './powerInstruments.ts';
@@ -133,6 +135,7 @@ import {
   type SiteLayoutDef,
   type TemplateDef,
 } from './schema.ts';
+import { shapeBlocks } from './shapeSolid.ts';
 import { rivalDefaultStarts, startRowIssues } from './startIssues.ts';
 import { stowageSlot } from './stowage.ts';
 import { ownershipShapeIssues } from './templateOwnership.ts';
@@ -720,10 +723,48 @@ const checkRecoveryYields = (
   });
 };
 
-const checkDisassembly = (item: ItemDef, registry: Registry, qualities: ReadonlySet<string>, report: Report) => {
+interface RecoveryQualitySets {
+  readonly mandatory: ReadonlySet<string>;
+  readonly modifier: ReadonlySet<string>;
+}
+
+const declaredQualitySets = (registry: Registry): RecoveryQualitySets => {
+  const modifier = new Set([...registry.items.values()].flatMap((item) => Object.keys(item.tool?.qualities ?? {})));
+  const mandatory = new Set([
+    ...modifier,
+    ...[...registry.furniture.values()].flatMap((furniture) => Object.keys(furniture.workstation?.qualities ?? {})),
+  ]);
+  return { mandatory, modifier };
+};
+
+const checkRecoveryWork = (
+  {
+    section,
+    id,
+    path,
+    work,
+  }: { section: 'items' | 'furniture' | 'boardings'; id: string; path: string; work: RecoveryWork },
+  registry: Registry,
+  qualities: RecoveryQualitySets,
+  report: Report,
+) => {
+  for (const quality of Object.keys(work.qualities ?? {})) {
+    if (!qualities.mandatory.has(quality)) {
+      report(section, id, `${path}.qualities.${quality}`, `no tool quality "${quality}"`);
+    }
+  }
+  checkRecoveryYields(
+    { section, id, path: `${path}.yields`, yields: work.yields },
+    registry,
+    qualities.modifier,
+    report,
+  );
+};
+
+const checkDisassembly = (item: ItemDef, registry: Registry, qualities: RecoveryQualitySets, report: Report) => {
   if (item.disassembly) {
-    checkRecoveryYields(
-      { section: 'items', id: item.id, path: '.disassembly.yields', yields: item.disassembly.yields },
+    checkRecoveryWork(
+      { section: 'items', id: item.id, path: '.disassembly', work: item.disassembly },
       registry,
       qualities,
       report,
@@ -740,7 +781,7 @@ const checkDisassembly = (item: ItemDef, registry: Registry, qualities: Readonly
   if (!item.salvage && item.salvageTimeGameMinutes !== undefined) {
     report('items', item.id, '.salvageTimeGameMinutes', 'a salvage work time needs a salvage list');
   }
-  checkLiquidRecovery(item, registry, qualities, report);
+  checkLiquidRecovery(item, registry, qualities.modifier, report);
 };
 
 const checkLiquidRecovery = (item: ItemDef, registry: Registry, qualities: ReadonlySet<string>, report: Report) => {
@@ -2288,7 +2329,7 @@ const checkItems = (registry: Registry, report: Report): boolean => {
   const suppressors = suppressorAttachmentIds(registry);
   const { fittedMass, hasInvalidFitted } = checkDefaultFittedLoops(registry, items, modelAttachments, report);
   const obtainable = obtainableItems(registry, attachmentItems);
-  const qualities = new Set(items.flatMap((item) => Object.keys(item.tool?.qualities ?? {})));
+  const qualities = declaredQualitySets(registry);
   const hasIgniter = items.some((item) => item.igniter !== undefined);
   const cellMetres = claimed(registry.inventory, 'player')?.cellMetres;
   for (const item of items) {
@@ -2316,7 +2357,7 @@ const checkItems = (registry: Registry, report: Report): boolean => {
     checkMeleeSounds(item, registry, report);
     checkItemOptic(item, registry, obtainable, report);
     checkItemAttachmentEffects(item, registry, report);
-    checkUnpacking(item, registry, qualities, report);
+    checkUnpacking(item, registry, qualities.modifier, report);
     checkDisassembly(item, registry, qualities, report);
     checkBook(item, registry, report);
     checkPaperMap(item, report);
@@ -2607,7 +2648,82 @@ const checkGeneratorStart = (
   }
 };
 
+/** A powered workstation serves the recipes that name it and nothing else, so its power gates no tool quality. */
+const checkFurnitureMachine = (registry: Registry, furniture: FurnitureDef, report: Report) => {
+  if (!isMachine(furniture)) {
+    const station = furniture.workstation?.id;
+    if (isMachineStation(registry, station)) {
+      report('furniture', furniture.id, '.workstation.id', `"${station}" is powered elsewhere, so it needs power here`);
+    }
+    return;
+  }
+  if (registry.powerDevices.get(furniture.power!.device)?.kind !== 'consumer') {
+    report('furniture', furniture.id, '.power.device', 'a powered workstation draws on a consumer');
+  }
+  if (Object.keys(furniture.workstation!.qualities).length > 0) {
+    report('furniture', furniture.id, '.workstation.qualities', 'a powered workstation lends no tool qualities');
+  }
+};
+
+/** A cold store holds food, and a served device is what keeps it cold. */
+const checkFurnitureColdStore = (registry: Registry, furniture: FurnitureDef, report: Report) => {
+  if (furniture.coldFoodRate === undefined) {
+    return;
+  }
+  if (!furniture.container) {
+    report('furniture', furniture.id, '.coldFoodRate', 'a cold store needs a container');
+  }
+  if (registry.powerDevices.get(furniture.power?.device ?? '')?.kind !== 'consumer') {
+    report('furniture', furniture.id, '.coldFoodRate', 'a cold store draws on a consumer');
+  }
+  if (foodRateParts(furniture.coldFoodRate) === 0) {
+    report('furniture', furniture.id, '.coldFoodRate', 'the rate is below the smallest food rate');
+  }
+};
+
+/** Whether the piece stops a view through the cell its turret's head turns in. */
+const turretSeesNothing = ({ turret, solid, seeThrough, shape, solidFill }: FurnitureDef): boolean => {
+  if (solid === false || seeThrough) {
+    return false;
+  }
+  const cell = turret!.pivot.map(Math.floor);
+  return (
+    shape === undefined ||
+    solidFill === undefined ||
+    shapeBlocks(shape, solidFill).some((block) => block.every((value, axis) => value === cell[axis]))
+  );
+};
+
+const checkFurnitureTurret = (registry: Registry, furniture: FurnitureDef, report: Report) => {
+  const { turret, power } = furniture;
+  if (!turret) {
+    return;
+  }
+  if (registry.powerDevices.get(power?.device ?? '')?.kind !== 'consumer') {
+    report('furniture', furniture.id, '.turret', 'a turret draws on a consumer');
+  }
+  if (!registry.damageKinds.has(turret.beam.kind)) {
+    report('furniture', furniture.id, '.turret.beam.kind', `no damage kind "${turret.beam.kind}"`);
+  }
+  const sound = registry.sounds.get(turret.beam.sound);
+  if (!sound) {
+    report('furniture', furniture.id, '.turret.beam.sound', `no sound event "${turret.beam.sound}"`);
+  } else if (!sound.noise.enabled || sound.minIntervalSimSeconds !== 0) {
+    // An interval, or two turrets firing at once, would swallow a shot.
+    report('furniture', furniture.id, '.turret.beam.sound', 'every shot must play and make noise');
+  }
+  if (turret.pivot.some((value, axis) => value > furniture.size[axis]!)) {
+    report('furniture', furniture.id, '.turret.pivot', 'must stay within the furniture size');
+  }
+  if (turretSeesNothing(furniture)) {
+    report('furniture', furniture.id, '.turret.pivot', 'the piece blocks its own view from there');
+  }
+};
+
 const checkFurniturePower = (registry: Registry, furniture: FurnitureDef, report: Report) => {
+  checkFurnitureMachine(registry, furniture, report);
+  checkFurnitureTurret(registry, furniture, report);
+  checkFurnitureColdStore(registry, furniture, report);
   checkFurnitureCharger(registry, furniture, report);
   for (const { path, message } of powerInstrumentIssues(registry, furniture)) {
     report('furniture', furniture.id, path, message);
@@ -2631,13 +2747,16 @@ const checkFurniturePower = (registry: Registry, furniture: FurnitureDef, report
   if (power.light && device?.kind !== 'consumer') {
     report('furniture', furniture.id, '.power.light', 'a light must be a consumer');
   }
+  if (device?.kind === 'consumer' && device.shock && !furniture.fence) {
+    report('furniture', furniture.id, '.power.device', `"${device.id}" shocks only from a piece marked fence`);
+  }
 };
 
-const checkBoardingRecovery = (registry: Registry, qualities: ReadonlySet<string>, report: Report) => {
+const checkBoardingRecovery = (registry: Registry, qualities: RecoveryQualitySets, report: Report) => {
   for (const boarding of registry.boardings.values()) {
     if (boarding.takeApart) {
-      checkRecoveryYields(
-        { section: 'boardings', id: boarding.id, path: '.takeApart.yields', yields: boarding.takeApart.yields },
+      checkRecoveryWork(
+        { section: 'boardings', id: boarding.id, path: '.takeApart', work: boarding.takeApart },
         registry,
         qualities,
         report,
@@ -2646,10 +2765,16 @@ const checkBoardingRecovery = (registry: Registry, qualities: ReadonlySet<string
   }
 };
 
+const checkSeeThroughDoor = ({ id, seeThrough, door, shape }: FurnitureDef, report: Report) => {
+  if (seeThrough && door && !shape && !door.detail) {
+    report('furniture', id, '.shape', 'a see-through door draws only its shape or door detail');
+  }
+};
+
 const checkFurniture = (registry: Registry, report: Report) => {
   const cellMetres = claimed(registry.inventory, 'player')?.cellMetres;
   checkBlowSounds(registry, report, 'furnitureMaterials');
-  const qualities = new Set([...registry.items.values()].flatMap((item) => Object.keys(item.tool?.qualities ?? {})));
+  const qualities = declaredQualitySets(registry);
   for (const furniture of registry.furniture.values()) {
     if (liftableFurniture(furniture) && furniture.massKg === undefined) {
       report('furniture', furniture.id, '.massKg', 'liftable furniture needs an estimated mass');
@@ -2668,6 +2793,7 @@ const checkFurniture = (registry: Registry, report: Report) => {
     checkSearchNoise(registry, furniture, report);
     checkMaterial(registry, furniture, report);
     checkDoorForcing(registry, furniture, report);
+    checkSeeThroughDoor(furniture, report);
     if (furniture.window) {
       const shards = registry.items.get(furniture.window.shards.item);
       if (shards?.groundHazard !== 'sharp') {
@@ -2677,8 +2803,8 @@ const checkFurniture = (registry: Registry, report: Report) => {
     checkFurnitureVehicle(registry, furniture, report);
     const takeApart = furniture.takeApart?.yield;
     if (takeApart) {
-      checkRecoveryYields(
-        { section: 'furniture', id: furniture.id, path: '.takeApart.yield.yields', yields: takeApart.yields },
+      checkRecoveryWork(
+        { section: 'furniture', id: furniture.id, path: '.takeApart.yield', work: takeApart },
         registry,
         qualities,
         report,
@@ -2694,7 +2820,7 @@ const checkFurniture = (registry: Registry, report: Report) => {
   checkBoardingRecovery(registry, qualities, report);
 };
 
-/** A furniture vehicle look over a content blueprint: the blueprint must exist, `removed` must name its fittings, and its parts must block within the piece. */
+/** A furniture vehicle look over a content blueprint: the blueprint must exist, what `removed` takes must leave a vehicle that stands together, and its parts must block within the piece. */
 const checkFurnitureVehicle = (registry: Registry, furniture: FurnitureDef, report: Report) => {
   const look = furniture.vehicle;
   if (!look) {
@@ -2705,8 +2831,11 @@ const checkFurnitureVehicle = (registry: Registry, furniture: FurnitureDef, repo
     report('furniture', furniture.id, '.vehicle.blueprint', `no vehicle blueprint "${look.blueprint}"`);
     return;
   }
-  if (look.removed.some((id) => !blueprint.fittings.some((fitting) => fitting.id === id))) {
-    report('furniture', furniture.id, '.vehicle.removed', 'removed names a fitting the blueprint lacks');
+  const gone = removedIssues(look, blueprint);
+  if (gone.length > 0) {
+    for (const [path, message] of gone) {
+      report('furniture', furniture.id, `.vehicle${path}`, message);
+    }
     return;
   }
   if (
@@ -11420,7 +11549,7 @@ const checkBeamShape = (registry: Registry, block: BlockDef, report: Report): vo
   if (!registry.blockMaterials.get(block.material)?.structural) {
     report('blocks', block.id, '.loadPath', 'beams require a structural material');
   }
-  if (!block.solid || block.strut || block.wireMesh || block.fencePosts || block.liquid) {
+  if (!isFullCube(block)) {
     report('blocks', block.id, '.loadPath', 'beams require solid bodies and no other shape');
   }
 };
@@ -11464,7 +11593,7 @@ const checkRampLength = (block: BlockDef, report: Report): void => {
   if (length > MESH_REACH) {
     report('blocks', block.id, '.rampLength', `ramp lengths reach at most ${MESH_REACH} cells, the mesh border`);
   }
-  if (length > 0 && (!block.solid || block.liquid || block.strut || block.wireMesh || block.fencePosts)) {
+  if (length > 0 && !isFullCube(block)) {
     report('blocks', block.id, '.rampLength', 'ramps require solid bodies and no other shape');
   }
   const [eases, stated] = [length > 0, block.slopesFrom !== undefined];
@@ -11733,6 +11862,16 @@ const checkGoreChunkModels = (registry: Registry, report: Report): void => {
   }
 };
 
+const checkShock = (registry: Registry, report: Report, device: PowerDeviceDef): void => {
+  const shock = device.kind === 'consumer' ? device.shock : undefined;
+  if (shock && !registry.sounds.has(shock.sound)) {
+    report('powerDevices', device.id, '.shock.sound', `no sound event "${shock.sound}"`);
+  }
+  if (shock && !registry.damageKinds.has(shock.kind)) {
+    report('powerDevices', device.id, '.shock.kind', `no damage kind "${shock.kind}"`);
+  }
+};
+
 const checkPowerDevices = (registry: Registry, report: Report): void => {
   for (const device of registry.powerDevices.values()) {
     const liquid = device.kind === 'generator' ? device.tank?.liquid : undefined;
@@ -11743,6 +11882,7 @@ const checkPowerDevices = (registry: Registry, report: Report): void => {
     if (sound !== undefined && !registry.sounds.has(sound)) {
       report('powerDevices', device.id, '.hum.sound', `no sound event "${sound}"`);
     }
+    checkShock(registry, report, device);
   }
 };
 

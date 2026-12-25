@@ -232,13 +232,13 @@ unbuilt. Unanswered gates block only their dependent work.
   cancellation releases ownership without producing the completion yield. Partial
   salvage is not implied.
 
-### Settled breach rules — decision items #273 and #800
+### Settled breach rules
 
-- **Strength and damage (#273):** minimum strength gates cumulative door damage,
+- **Strength and damage:** minimum strength gates cumulative door damage,
   so insufficient actors cannot grind through every material merely by waiting.
   Every door must yield to sufficient strength; partial damage persists. Richer
   material deformation is outside this rule.
-- **Player breach (#800):** repeated strikes share actor bash resolution, so
+- **Player breach:** repeated strikes share actor bash resolution, so
   player and actor force meet the same material/strength boundary. Charged
   attacks remain a separate admitted combat mechanism, not a prerequisite for
   ordinary strikes.
@@ -294,8 +294,8 @@ trousers are no substitute for soles. Creature resistance applies independently.
 Zombie footwear must protect and wear only when it is visible under #2568. See `packages/engine/src/core/physics.ts`,
 `observeGroundEntries`, and `packages/engine/src/core/wear.ts`, `wornItemMet`.
 
-The #2593 trial lets a crowd recruit fresh listeners without calling the same
-listeners back indefinitely. Each listener and group remembers the crossing, not
+A crowd recruits fresh listeners without calling the same listeners back
+indefinitely. Each listener and group remembers the crossing, not
 the caller, so nearby steps and relays cannot restart the search until traffic stops.
 Player crossings remain alarms. See `packages/engine/src/core/glassHearing.ts`,
 `heardGlass`, and `packages/deadvox/mods/skelly.deadvox.scenario.holdout.glass-look/layouts.content.ts`, `crowd`.
@@ -486,7 +486,7 @@ The base-building playtest, the third playtest round, is scoped in #1332.
   is an authored drawn value chosen for readability, not a measured one. Taking
   apart sheet-metal furniture yields sheet where that game's equivalent does. Scrap
   and sheet both stay because some items need scrap and some need sheet; see
-  `packages/mods/skelly.materials/materials-items.jsonnet`, `sheet_metal`, and
+  `packages/mods/skelly.materials/materials-items.jsonnet`, `sheet_steel`, and
   `packages/mods/skelly.structures/structures-furniture.jsonnet`, `sheetThickness`.
   Sheet cutting accepts either a torch or a metal saw so either tool can serve a
   stock-gathering trip. Metal repair uses scrap, leaving sheet as crafting stock.
@@ -735,7 +735,7 @@ at rate changes so refrigeration or a blackout cannot rewrite earlier time.
   fixture with a mid-run rate change and wire split. Compare partitioned ticking,
   one catch-up and save/resume through depletion. Include the chosen deficit policy.
   `packages/engine/src/core/needs.ts`, `stepNeeds`, demonstrates boundary splitting;
-  `packages/engine/src/core/food.ts`, `spoilage`, does not establish refrigeration history. Failure
+  `packages/engine/src/core/coldStorage.ts`, `ColdStorage`, owns refrigeration history. Failure
   blocks appliance integration, not a relaxation of the deterministic contract.
 - **Fire cost and light invalidation:** the cost spike admits the per-cell owner:
   repeated fire-off/on pairs isolate a small incremental fire cost in the Chromium

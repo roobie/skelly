@@ -6,7 +6,7 @@ import type { Registry } from './content.ts';
 import { toChunk, type Vec3 } from './coords.ts';
 import { coreRefusal, type Refusal } from './coreText.ts';
 import type { DisassemblyOutput } from './disassembly.ts';
-import type { PlacedState } from './items.ts';
+import { type PlacedState, snapshotPlaced } from './items.ts';
 import type { BlockDef, BlockMaterialDef } from './schema.ts';
 import { freezeSnapshot, warnRestoreIssue } from './snapshotData.ts';
 import { NOT_LOADED, type TerrainRead } from './terrainRead.ts';
@@ -238,11 +238,12 @@ export class Rubble {
     this.nextEpoch += 1;
   }
 
-  snapshotState(): Readonly<SavedRubble> {
+  /** `foodAt` settles the copy's food to that game millisecond, as `snapshotItem` does. */
+  snapshotState(foodAt?: number): Readonly<SavedRubble> {
     const entries = [...this.entries].map(([key, entry]) => ({
       cell: key.split(',').map(Number) as Vec3,
       epoch: entry.epoch,
-      ...(entry.buried ? { buried: structuredClone(entry.buried) } : {}),
+      ...(entry.buried ? { buried: entry.buried.map((placed) => snapshotPlaced(placed, foodAt)) } : {}),
     }));
     entries.sort((a, b) => a.cell[1] - b.cell[1] || a.cell[0] - b.cell[0] || a.cell[2] - b.cell[2]);
     return freezeSnapshot({ nextEpoch: this.nextEpoch, entries });

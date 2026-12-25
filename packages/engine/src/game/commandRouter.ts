@@ -57,6 +57,7 @@ import {
 } from './replayCommands.ts';
 import { restKindForFurniture } from './rest.ts';
 import { createScreenCommandDispatcher } from './screenCommandDispatcher.ts';
+import { seatRefusalText } from './seatAdmission.ts';
 import type { PlayerInputSample, Session, SessionControls } from './session.ts';
 import { WINDOW_ACTION, windowHandlingSimSeconds, windowOperation } from './windowAction.ts';
 
@@ -78,6 +79,12 @@ const isGestureAction = (action: string): boolean =>
   action === 'world.interact' ||
   action === 'emote.menu' ||
   action.startsWith('quickbar.use.');
+
+/**
+ * A driving key changes the saved driving controls as it is dispatched, ahead of the tick that records it, so a
+ * recording window ending in between has to take the action with it.
+ */
+const isDrivingKey = (action: string): boolean => action.startsWith('drive.');
 
 const isPayloadBackedScreenAction = (context: InputContext, action: string): boolean =>
   (context === 'inventory' &&
@@ -207,6 +214,8 @@ export interface CommandRouterPorts {
   replaySample: () => ReplayControlSample | undefined;
   setReplaySample: (sample: ReplayControlSample | undefined) => void;
   recorder: () => Pick<InputReplayRecorder, 'queueAction' | 'recordTick'> | undefined;
+  /** Optional recorder lookup for player-tick sampling so a terminal tick (e.g. burial suffocation) still records before freeze. */
+  tickRecorder?: () => Pick<InputReplayRecorder, 'recordTick'> | undefined;
   /** The recording ran out of room for generated columns. */
   stopRecordingForColumnOverflow: () => void;
   inputContext: () => InputContext;
@@ -237,6 +246,8 @@ export interface CommandRouterPorts {
 export interface CommandRouter {
   /** The session's controls, before any presentation guard wraps them. */
   readonly controls: SessionControls;
+  /** Whether a key press may act now; one that may ends a ramp-down of compressed time. */
+  keyAdmitted: (action?: string) => boolean;
   fireWeapon: (item: Item, atSimSeconds: number) => boolean;
   cancelItemThrow: () => void;
   /** Cancels a held cast at the next player tick, as a replay of this recording does too. */
@@ -694,6 +705,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     if (!item) {
       return;
     }
+    inventory.settlePower();
     const drop = dropTarget(inventory, item, session.feet());
     const result = drop.plan.ok ? inventory.move(item, drop.target) : drop.plan;
     if (!result.ok) {
@@ -1358,18 +1370,30 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       controls.releaseOffUse();
     }
   };
+  const recordInputCommand = (action: string, phase: InputCommand['phase'], context: InputContext): void => {
+    // Gameplay records this press after toggling saved state; recording it here too duplicates the live press.
+    const walkToggleHandledByGameplay = action === 'movement.walk-toggle' && phase === 'down';
+    const drivingKey = isDrivingKey(action);
+    // A running action refuses the press here, but the last tick's sample, taken before it began, would admit it.
+    const refused = drivingKey && phase === 'down' && ports.session().sim.compression.refusesKeys;
+    if (
+      !(
+        isGestureAction(action) ||
+        isPayloadBackedScreenAction(context, action) ||
+        walkToggleHandledByGameplay ||
+        refused
+      )
+    ) {
+      ports.recorder()?.queueAction(action, phase, context, { inSnapshot: drivingKey });
+    }
+  };
   const dispatchInputCommand = ({ action, phase, at }: InputCommand, fromReplay = false): void => {
     if (!ports.worldReady() || (ports.replaying() && !fromReplay) || !presentation.spectatorAllows(action)) {
       return;
     }
     const context = ports.inputContext();
-    const payloadBackedScreenAction = isPayloadBackedScreenAction(context, action);
-    // Gameplay records this press after toggling saved state; recording it here too duplicates the live press.
-    const walkToggleHandledByGameplay = action === 'movement.walk-toggle' && phase === 'down';
-    if (!(fromReplay || isGestureAction(action) || payloadBackedScreenAction || walkToggleHandledByGameplay)) {
-      ports.recorder()?.queueAction(action, phase, context);
-    }
     if (!fromReplay) {
+      recordInputCommand(action, phase, context);
       trackOffUseHeld(action, phase);
     }
     const slot = quickbarSlotFor(action);
@@ -1415,6 +1439,13 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       operateVehiclePart: session.operateVehiclePart,
       enterSeat: (vehicleId, fittingId) => session.seat.enter(vehicleId, fittingId),
       moveSeat: (vehicleId, from, to) => session.seat.move(vehicleId, from, to),
+      seatDoorway: (at, act) => {
+        const outcome = act === 'leave' ? session.seat.leave(at) : session.seat.door(at);
+        if (outcome === 'left' || outcome === 'operating') {
+          return;
+        }
+        return typeof outcome === 'string' ? seatRefusalText(registry, outcome) : outcome.refusal;
+      },
       fitAttachment: (firearmUid, slotId, attachmentUid) =>
         session.firearmAttachments.fit(firearmUid, slotId, attachmentUid),
       removeAttachment: (firearmUid, slotId) => session.firearmAttachments.remove(firearmUid, slotId),
@@ -1607,8 +1638,11 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     }
   };
   const dispatchReplayAction = (action: ReplayAction, sample: ReplayControlSample): void => {
-    ports.setReplaySample(sample);
-    applyReplayLook(controls, sample);
+    // The last tick's sample and look stand for a press made after it: that tick may have moved the look.
+    if (!sample.afterLastTick) {
+      ports.setReplaySample(sample);
+      applyReplayLook(controls, sample);
+    }
     if (action.payload) {
       const reason = applyScreenCommand(action.payload);
       if (reason) {
@@ -1628,7 +1662,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
   const sampleAtPlayerTick = (
     _tick: number,
     live: PlayerInputSample,
-    _time: number,
+    time: number,
     compressionAtTick: number,
   ): PlayerInputSample => {
     const replayPlayer = ports.replayPlayer();
@@ -1640,14 +1674,19 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
         headPitch: controls.freeLook.pitch,
         freeLooking: controls.freeLooking,
       };
-      const recorder = ports.recorder();
-      if (recorder && !recorder.recordTick(sample, compressionAtTick)) {
+      const recorder = ports.tickRecorder ? ports.tickRecorder() : ports.recorder();
+      if (recorder && !recorder.recordTick(sample, compressionAtTick, time)) {
         ports.stopRecordingForColumnOverflow();
       }
       ports.pendingPlayerTickActions.applyAtNextTick();
       return live;
     }
-    const replayInput = nextReplayInputSample(replayPlayer, ports.session().sim.compression, controls);
+    const replayInput = nextReplayInputSample(
+      replayPlayer,
+      ports.session().sim.compression,
+      controls,
+      ports.session().sim.dead !== undefined,
+    );
     ports.setReplaySample(replayInput.recordedSample);
     return replayInput.input;
   };
@@ -1700,8 +1739,10 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       }),
     heldDominantUse: (atSimSeconds, pressed, triggerHeld) => {
       advanceCast();
-      ports.session().cables.releaseUnheld(handUseHeld);
-      ports.session().pours.releaseUnheld(handUseHeld);
+      // A body that can do nothing holds nothing, though the button stays down.
+      const stillHolds = (hand: HandSide): boolean => !ports.sim().body.actionRefusal && handUseHeld(hand);
+      ports.session().cables.releaseUnheld(stillHolds);
+      ports.session().pours.releaseUnheld(stillHolds);
       if (throwingStance) {
         ports.advanceHeldStrip(undefined, atSimSeconds, false);
         if (!triggerHeld) {
@@ -1764,6 +1805,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
   };
   return {
     controls: sessionControls,
+    keyAdmitted,
     fireWeapon,
     cancelItemThrow,
     cancelCast,

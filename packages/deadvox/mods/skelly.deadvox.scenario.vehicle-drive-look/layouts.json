@@ -1,0 +1,42 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "bounds": {
+        "x0": -100,
+        "x1": 100,
+        "z0": -100,
+        "z1": 100
+      },
+      "buildings": [],
+      "demo": true,
+      "ground": 20.5,
+      "id": "vehicleDriveLook",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "player": {
+        "bearing": 0,
+        "position": [0, 21, 2.25]
+      },
+      "terrain": [],
+      "tracks": [],
+      "vehicles": [
+        {
+          "blueprint": "hatchback",
+          "facing": "n",
+          "placementKey": "vehicleDriveLook.car",
+          "position": [0, 21, 0]
+        },
+        {
+          "blueprint": "military_cargo_truck",
+          "facing": "n",
+          "placementKey": "vehicleDriveLook.truck",
+          "position": [0, 21, 8]
+        }
+      ],
+      "woodlands": []
+    }
+  ]
+}

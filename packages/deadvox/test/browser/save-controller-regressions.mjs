@@ -77,7 +77,6 @@ const WEATHERING_TEST_START = inlineStartMod('fixture.save-controller-regression
     'candle',
     'repair_kit',
     'repair_crowbar',
-    'sawn_plank',
     'door_bar',
     'make_rope',
     'grind_kitchen_knife',

@@ -44,7 +44,6 @@ const houseStart = {
     'candle',
     'repair_kit',
     'repair_crowbar',
-    'sawn_plank',
     'door_bar',
     'make_rope',
     'grind_kitchen_knife',
@@ -2605,8 +2604,8 @@ try {
         'inventory-scroll',
         gameUrl(`http://127.0.0.1:${serverPort}`, {
           startMod: vehicleLockerStart,
-          harness: { 'play-test': 1 },
-          hash: { debug: true, radius: 32 },
+          harness: { 'play-test': 1, 'save-test': 1 },
+          hash: { debug: true, radius: 32, save: true },
         }),
         'render-free',
       ),

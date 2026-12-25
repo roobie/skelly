@@ -77,11 +77,11 @@ export const chargerPanel = (
   } else {
     actions = loadActions(entity, def, reach, text);
   }
-  const idleStatus = full ? text.ready : text.idle;
-  const status = supply === 'powered' ? text.running : consumerSupply[supply];
+  const supplied = { ...consumerSupply, powered: text.running, idle: text.idle };
   return {
     kind: 'meta',
-    status: supply === 'idle' ? idleStatus : status,
+    // A full cell waits to be collected, whatever the supply.
+    status: full ? text.ready : supplied[supply],
     ...(active && remaining !== undefined
       ? { remaining: fillText(text.remaining, { gameSeconds: decimalText(remaining / 1000) }) }
       : {}),

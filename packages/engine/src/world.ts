@@ -23,6 +23,7 @@ export { cablePartsOf } from './core/cableState.ts';
 export { CanonicalTerrain, installColumn } from './core/canonicalTerrain.ts';
 export { Chunk } from './core/chunk.ts';
 export { StressCity } from './core/city.ts';
+export type { CityOrigin } from './core/cityPlan.ts';
 export { CitySite } from './core/citySite.ts';
 export { terrainSolid, worldMeleeBlocker, worldOpaque, worldSolid, worldSoundBlocking } from './core/collision.ts';
 export { createColumnSupply } from './core/columnSupply.ts';
@@ -37,6 +38,7 @@ export { CHUNK, chunkKey, compassBearing, toChunk, toLocal, type Vec3, yawFromBe
 export { DECAL_KINDS } from './core/decalKinds.ts';
 export { pickFace } from './core/facePicking.ts';
 export type { FallRecord } from './core/fall.ts';
+export { fenceRun } from './core/fenceRun.ts';
 export { Forest } from './core/forest.ts';
 export {
   advanceFloorLockedPlacement,
@@ -86,7 +88,7 @@ export {
   socketPoints,
   type WorldBox,
 } from './core/powerInstruments.ts';
-export { type PublicCartographicFeature, publicTracks } from './core/publicCartography.ts';
+export { layoutCartography, type PublicCartographicFeature } from './core/publicCartography.ts';
 export { RampGround, type SlopeAt, slopeRays } from './core/rampGround.ts';
 export {
   type RampCell,

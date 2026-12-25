@@ -32,6 +32,10 @@
     },
     {
       "kind": "content",
+      "path": "fence.json"
+    },
+    {
+      "kind": "content",
       "path": "remote-switching.json"
     },
     {

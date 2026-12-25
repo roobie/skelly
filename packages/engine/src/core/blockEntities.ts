@@ -45,6 +45,7 @@ import type { BoardingDef, DoorLockDef, InventoryTuningDef, PartBlueprintDef } f
 import { shapeBlocks } from './shapeSolid.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import { cellsOf, type Facing } from './templates.ts';
+import type { TurretState } from './turret.ts';
 import { contentVehicleBlocks } from './vehicleShapeSolid.ts';
 import { type WindowOperation, type WindowState, windowParts } from './windowParts.ts';
 import { type DoorSide, placementCells } from './worldDestination.ts';
@@ -115,6 +116,8 @@ export interface BlockEntity {
    */
   housing?: readonly HousingOverride<Item>[] | undefined;
   charging?: ChargingState | undefined;
+  /** A turret's head while it is not at rest. */
+  turret?: TurretState | undefined;
   /** The cables whose first plug is in this piece. Only `BlockEntities` writes them. */
   cables?: readonly LaidCable<Item>[] | undefined;
   /** The controlled character's lead plugged into this piece. Only `BlockEntities` writes it. */
@@ -178,6 +181,7 @@ export interface BlockEntityState {
   work?: ItemState;
   housing?: HousingOverride<ItemState>[];
   charging?: ChargingState;
+  turret?: TurretState;
   cables?: LaidCable<ItemState>[];
   lead?: CableLead;
   pairedRemote?: number;
@@ -515,6 +519,7 @@ export class BlockEntities {
   onCableEvent: (event: CableEvent) => void = () => undefined;
   /** The pieces that hold a cable record or the lead. */
   private readonly plugged = new Set<BlockEntity>();
+  private readonly turrets = new Set<BlockEntity>();
   liftRefusal: (entity: BlockEntity) => string | undefined = () => undefined;
   readonly registry: Registry;
   private readonly byOrigin = new Map<string, BlockEntity>();
@@ -577,8 +582,8 @@ export class BlockEntities {
   }
 
   /**
-   * Goes up when the standing pieces' cells, poses or blocking change. Turning the carried piece, searching or a
-   * lock leaves it, so collision and sky light don't rebuild for what can't change them.
+   * Goes up when the standing pieces' cells, poses or blocking change, and when one is ruined. Turning the carried
+   * piece, searching or a lock leaves it, so collision and sky light don't rebuild for what can't change them.
    */
   get standing(): number {
     return this.journal.stamp;
@@ -706,15 +711,26 @@ export class BlockEntities {
         ...leafState(entity),
         ...this.windowSnapshot(entity),
         ...(entity.charging ? { charging: { ...entity.charging } } : {}),
-        ...(entity.pockets === undefined
-          ? {}
-          : { pockets: entity.pockets.map((grid) => grid.map((placed) => snapshotPlaced(placed, foodAt))) }),
+        ...(entity.turret ? { turret: { ...entity.turret } } : {}),
+        ...this.pocketSnapshot(entity, foodAt),
         ...(entity.work === undefined ? {} : { work: snapshotItem(entity.work, foodAt) as ItemState }),
         ...this.housingSnapshot(entity, foodAt),
         ...cablesSnapshot(entity, foodAt),
         ...plugSnapshot(entity),
       })),
     });
+  }
+
+  /**
+   * A cold store's food is copied as it stands, not settled to the copy's time: only power's own stretches know how long
+   * it has been cold, and a copy must not advance power; see `coldStorage.ts`, `ColdStorage`.
+   */
+  private pocketSnapshot(entity: BlockEntity, foodAt: number | undefined): Pick<BlockEntityState, 'pockets'> {
+    if (entity.pockets === undefined) {
+      return {};
+    }
+    const settleAt = this.registry.furniture.get(entity.type)?.coldFoodRate === undefined ? foodAt : undefined;
+    return { pockets: entity.pockets.map((grid) => grid.map((placed) => snapshotPlaced(placed, settleAt))) };
   }
 
   private housingSnapshot(entity: BlockEntity, foodAt: number | undefined): Pick<BlockEntityState, 'housing'> {
@@ -777,6 +793,7 @@ export class BlockEntities {
     this.uids.clear();
     this.sequence.clear();
     this.plugged.clear();
+    this.turrets.clear();
     this.held = undefined;
     for (const entity of this.byOrigin.values()) {
       this.track(entity);
@@ -792,6 +809,9 @@ export class BlockEntities {
     this.sequence.set(entity, this.sequenced);
     this.sequenced += 1;
     this.trackCabled(entity);
+    if (this.defOf(entity).turret) {
+      this.turrets.add(entity);
+    }
     if (entity.carried) {
       this.held = entity;
     }
@@ -862,6 +882,7 @@ export class BlockEntities {
     if (saved.charging) {
       this.restoreCharging(entity, saved.charging);
     }
+    this.restoreTurret(entity, saved.turret);
     if (saved.housing) {
       this.restoreHousing(entity, saved.housing);
     }
@@ -943,6 +964,11 @@ export class BlockEntities {
     const id = this.defOf(entity).power?.device;
     const device = id === undefined ? undefined : this.registry.powerDevices.get(id);
     return device?.kind === 'switch' && device.cableOnly === true;
+  }
+
+  /** Every standing turret, so their step need not walk every piece. */
+  turretPieces(): BlockEntity[] {
+    return [...this.turrets].filter((entity) => !entity.carried);
   }
 
   /** Every piece that holds a cable record or the lead, in the order `all` lists them. */
@@ -1276,6 +1302,17 @@ export class BlockEntities {
     }
   }
 
+  private restoreTurret(entity: BlockEntity, turret: TurretState | undefined): void {
+    if (!turret) {
+      return;
+    }
+    const { yaw, pitch, lock, wait } = turret;
+    if (!this.defOf(entity).turret || entity.carried || ![yaw, pitch, lock, wait].every(Number.isFinite)) {
+      throw new Error('Invalid saved turret');
+    }
+    entity.turret = { ...turret };
+  }
+
   private restoreDamage(entity: BlockEntity, { damage, broken }: BlockEntityState): void {
     if (damage !== undefined && !(Number.isFinite(damage) && damage > 0)) {
       throw new Error('Invalid furniture damage');
@@ -1458,6 +1495,8 @@ export class BlockEntities {
     this.changeParts(entity, () => {
       this.occupy(entity, false);
       entity.carried = true;
+      // A moved turret aims from nowhere it has looked at, here and in `slide` and `drop`.
+      entity.turret = undefined;
       this.held = entity;
       entity.floorLocked = floorLocked ? true : undefined;
     });
@@ -1525,6 +1564,7 @@ export class BlockEntities {
     this.changeParts(entity, () => {
       this.occupy(entity, false);
       entity.pos = [...pos];
+      entity.turret = undefined;
       this.occupy(entity, true);
     });
     this.version += 1;
@@ -1537,6 +1577,7 @@ export class BlockEntities {
     this.changeParts(entity, () => {
       this.occupy(entity, false);
       entity.pos = [entity.pos[0], y, entity.pos[2]];
+      entity.turret = undefined;
       this.occupy(entity, true);
     });
     this.version += 1;
@@ -1613,6 +1654,7 @@ export class BlockEntities {
     this.occupy(entity, false);
     this.byOrigin.delete(key(...entity.origin));
     this.plugged.delete(entity);
+    this.turrets.delete(entity);
     this.uids.delete(entity.uid);
     this.sequence.delete(entity);
     this.version += 1;
@@ -1830,6 +1872,10 @@ export class BlockEntities {
     return entity !== undefined && !entity.window && this.blocks(entity);
   }
 
+  private stopsSight(entity: BlockEntity | undefined): boolean {
+    return this.nonWindowBlocks(entity) && !this.defOf(entity!).seeThrough;
+  }
+
   obstructs(x: number, y: number, z: number, _channel: 'sight' | 'light'): boolean {
     if (this.windowLightAt !== this.standing) {
       this.rebuildWindowLight();
@@ -1865,14 +1911,13 @@ export class BlockEntities {
     const doorway = this.doorways.get(cell);
     const entity = piece ?? doorway;
     // The covering piece owns the shape test even when the doorway behind it supplies the obstruction.
-    return (
-      (this.nonWindowBlocks(piece) || this.nonWindowBlocks(doorway)) &&
-      entity !== undefined &&
-      this.partAt(entity, x, y, z)
-    );
+    return (this.stopsSight(piece) || this.stopsSight(doorway)) && entity !== undefined && this.partAt(entity, x, y, z);
   }
 
   lightBlockingBoxes(entity: BlockEntity): readonly BlockingBox[] {
+    if (this.defOf(entity).seeThrough) {
+      return [];
+    }
     if (!entity.window) {
       return this.blockingBoxes(entity);
     }
@@ -1956,12 +2001,16 @@ export class BlockEntities {
     return !entity.carried && boxIntersectsBody(entity.pos, entity.size, body);
   }
 
-  /** Close an open door only when neither the player nor any other body or piece occupies its cells. */
+  /**
+   * Close an open door only when no body, piece or vehicle is where it shuts. `vehicleIn` answers for each box of
+   * cells the shut door stops things with.
+   */
   closeDoor(
     entity: BlockEntity,
     player: Body | undefined,
     otherBodies: Iterable<Body>,
-  ): 'player' | 'other' | undefined {
+    vehicleIn: (box: BlockingBox) => boolean,
+  ): 'player' | 'other' | 'vehicle' | undefined {
     if (!(this.defOf(entity).door && entity.open) || entity.broken) {
       return undefined;
     }
@@ -1971,6 +2020,9 @@ export class BlockEntities {
     }
     if (this.inDoorway(entity) && this.covered(entity.pos, entity.size)) {
       return 'other';
+    }
+    if (this.blockingBoxesOf({ ...entity, open: false }).some(vehicleIn)) {
+      return 'vehicle';
     }
     this.setOpen(entity, false);
     return undefined;
@@ -2451,14 +2503,12 @@ export class BlockEntities {
     }
     this.version += 1;
     if (!this.breachable(entity)) {
-      const worn = this.wearOf(entity);
       // A ruined housing produces nothing, even while its drops have no room and it stands.
       this.changeParts(entity, () => {
         entity.damage = this.defOf(entity).breach.durability;
       });
-      if (this.wearOf(entity) !== worn) {
-        this.standingChanged(entity);
-      }
+      // A `standing` step even if its look holds: a ruined piece stops conducting (`src/core/fenceRun.ts`).
+      this.standingChanged(entity);
       return 'ruined';
     }
     entity.damage = undefined;

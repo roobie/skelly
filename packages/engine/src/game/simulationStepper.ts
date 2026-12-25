@@ -1,7 +1,7 @@
 import { skipTarget } from '../core/clock.ts';
 import { SKIP_COMPRESSION } from '../core/compression.ts';
 import type { SaveSnapshot } from '../core/saveState.ts';
-import type { Simulation } from '../core/sim.ts';
+import type { Simulation, SimulationFrameAdvanceEvent } from '../core/sim.ts';
 import type { RealSeconds, SimSeconds } from '../core/time.ts';
 import { advanceLiveFrame } from './frameDriver.ts';
 import {
@@ -17,6 +17,8 @@ import type { InputReplayPlayer } from './inputReplayPlayer.ts';
 export type InputReplayVerification = 'matched' | 'diverged' | 'unavailable' | undefined;
 const INPUT_REPLAY_COLUMN_OVERFLOW_STOP_REASON =
   'a streamed-column batch exceeded the recording window; the recent replay was discarded';
+const INPUT_REPLAY_ADVANCE_STEP_OVERFLOW_STOP_REASON =
+  'advance-step boundaries exceeded the recording window; the recent replay was discarded';
 export const inputReplayStoppedStatus = (reason: string): string => `Recording stopped: ${reason}`;
 /** Sim seconds of slack for a debug time skip "reaching its target"; the clamped last frame lands within float error of it. */
 const SKIP_SLACK = 1e-6;
@@ -26,7 +28,64 @@ export interface InputRecording {
   recorder: InputReplayRecorder | undefined;
   previous: InputReplayRecorder | undefined;
   stoppedReason: string | undefined;
+  /** Frozen at the death checkpoint so post-death streaming cannot outrun the checkpoint snapshot. */
+  frozen?: boolean | undefined;
+  /** Last frame compression captured when freezing at the death checkpoint. */
+  frozenEndCompression?: number | undefined;
 }
+
+/** Returns the active recorder for player-initiated commands, stopping once the character is dead or the recording is frozen. */
+export const activeInputRecorder = (
+  recording: Pick<InputRecording, 'recorder' | 'frozen'>,
+  dead: boolean,
+  deathCaptured = false,
+): InputReplayRecorder | undefined => (recording.frozen || dead || deathCaptured ? undefined : recording.recorder);
+
+/** Returns the active recorder for player ticks, allowing the terminal tick that caused death to record before freeze. */
+export const activeTickInputRecorder = (
+  recording: Pick<InputRecording, 'recorder' | 'frozen'>,
+  deathCaptured = false,
+): InputReplayRecorder | undefined => (recording.frozen || deathCaptured ? undefined : recording.recorder);
+
+/** Freezes live input recording at the death-checkpoint boundary so later streaming cannot drift past it. */
+export const freezeInputRecording = (recording: InputRecording, endCompression: number): void => {
+  if (!recording.frozen) {
+    recording.frozen = true;
+    recording.frozenEndCompression = endCompression;
+  }
+};
+
+/** Queues a streamed column transition unless playback is active or the recording is frozen at a death checkpoint. */
+export const recordStreamedColumnChange = (
+  recording: Pick<InputRecording, 'recorder' | 'frozen'>,
+  change: {
+    readonly cx: number;
+    readonly cz: number;
+    readonly generated: boolean;
+    readonly simTimestamp: number;
+    readonly simCompression: number;
+  },
+): void => {
+  if (recording.frozen || !recording.recorder) {
+    return;
+  }
+  recording.recorder.queueColumnChange(change);
+};
+
+/** Forwards live frame advance boundaries to the active recorder so compression changes replay identically. */
+export const recordFrameAdvance = (
+  recording: Pick<InputRecording, 'recorder' | 'frozen'>,
+  event: SimulationFrameAdvanceEvent,
+): void => {
+  if (recording.frozen || !recording.recorder) {
+    return;
+  }
+  if (event.phase === 'before') {
+    recording.recorder.noteFrameAdvanceStart(event.simTimestamp, event.compression);
+  } else {
+    recording.recorder.noteFrameAdvanceEnd(event.simTimestamp, event.compression, event.ranTicks);
+  }
+};
 
 /** What one step has to say to the player; the presentation decides how to show it. */
 interface SimulationStepEvent {
@@ -47,7 +106,9 @@ export interface SimulationStepperPorts {
   readonly gameFrozen: () => boolean;
   readonly replayPlayer: InputReplayPlayer | undefined;
   readonly replayDriver: InputReplayDriver | undefined;
-  readonly replay: { readonly endStateFingerprint: string; readonly endSimTimestamp: number } | undefined;
+  readonly replay:
+    | { readonly endStateFingerprint: string; readonly endSimTimestamp: number; readonly endCompression: number }
+    | undefined;
   readonly recording: InputRecording;
   readonly captureSnapshot: () => Readonly<SaveSnapshot>;
   readonly generatedColumns: () => readonly ReplayGeneratedColumn[];
@@ -119,30 +180,40 @@ export const createSimulationStepper = (ports: SimulationStepperPorts): Simulati
     );
   };
 
+  const markReplayUnavailable = (): void => {
+    replayVerification = 'unavailable';
+    replayVerificationTick = replayPlayer?.tickCount;
+    sim.paused = true;
+  };
+
   const stepReplaySimulation = (realDt: RealSeconds, menuPaused: boolean, gameFrozen: boolean): void => {
     sim.paused = menuPaused || gameFrozen || replayPlayer?.finished === true || replayVerification === 'unavailable';
     if (sim.paused || !replayPlayer || !replayDriver) {
       return;
     }
     if (replayDriver.advanceFrame(realDt).kind === 'unavailable') {
-      replayVerification = 'unavailable';
-      sim.paused = true;
+      markReplayUnavailable();
       return;
     }
-    if (replayPlayer.finished) {
-      replayDriver.advanceEndRemainder(replay!.endSimTimestamp);
+    if (replayPlayer.finished && !replayDriver.advanceEndRemainder(replay!.endSimTimestamp, replay!.endCompression)) {
+      markReplayUnavailable();
+      return;
     }
     verifyReplayEndState();
   };
 
-  const stopInputRecordingForColumnOverflow = (): void => {
-    recording.stoppedReason = INPUT_REPLAY_COLUMN_OVERFLOW_STOP_REASON;
+  const stopInputRecording = (reason: string): void => {
+    recording.stoppedReason = reason;
     recording.recorder = undefined;
     recording.previous = undefined;
     events.push({
       kind: 'notice',
-      text: `Replay ${inputReplayStoppedStatus(recording.stoppedReason).toLowerCase()}.`,
+      text: `Replay ${inputReplayStoppedStatus(reason).toLowerCase()}.`,
     });
+  };
+
+  const stopInputRecordingForColumnOverflow = (): void => {
+    stopInputRecording(INPUT_REPLAY_COLUMN_OVERFLOW_STOP_REASON);
   };
 
   const rollInputRecorderWindow = (): void => {
@@ -157,16 +228,19 @@ export const createSimulationStepper = (ports: SimulationStepperPorts): Simulati
       ports.generatedColumns(),
       ports.captureReplayStartState(),
     );
+    if (previousRecorder.advanceStepsOverflowed) {
+      stopInputRecording(INPUT_REPLAY_ADVANCE_STEP_OVERFLOW_STOP_REASON);
+    }
   };
 
   const rollFullReplayWindow = (): void => {
-    if (recording.recorder?.full) {
+    if (!(recording.frozen || sim.dead) && recording.recorder?.full) {
       rollInputRecorderWindow();
     }
   };
 
   const handleInputRecorderColumnOverflow = (): void => {
-    if (replayPlayer || !recording.recorder?.columnChangesWouldOverflow) {
+    if (replayPlayer || recording.frozen || sim.dead || !recording.recorder?.columnChangesWouldOverflow) {
       return;
     }
     if (recording.recorder.pendingColumnChangesExceedWindow) {
@@ -189,6 +263,11 @@ export const createSimulationStepper = (ports: SimulationStepperPorts): Simulati
     } else {
       sim.paused = menuPaused || gameFrozen;
       advanceLiveFrame(sim, realDt, skipUntil, ports.advance);
+      if (recording.recorder?.advanceStepsOverflowed) {
+        stopInputRecording(INPUT_REPLAY_ADVANCE_STEP_OVERFLOW_STOP_REASON);
+      } else if (sim.dead) {
+        freezeInputRecording(recording, sim.lastFrameCompression);
+      }
     }
     // A running time skip simply waits out the freeze: a paused sim.frame leaves its target and compression alone.
     if (skipUntil !== undefined) {

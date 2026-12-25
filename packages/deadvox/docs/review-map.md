@@ -5,7 +5,7 @@ read_if:
   - you're deciding whether a layout property belongs in a test or in an authoring check
   - you're iterating on a site's layout or seeds, or change how the map picks its content, site or seed
   - you change how the map follows content edits or its game link
-  - you change how the map labels or colours a composed site's destinations
+  - you change how the map labels or colours a composed site's or a city's destinations
   - you change how the map draws a compound's outline, perimeter or gates
   - you change the map's destination list, hover card or what the card says about loot and occupants
   - you change the map's layers, sampled cover overview, ground inspection or class share estimates and rounding
@@ -43,12 +43,14 @@ colour over the height tint, so a site's ponds read where its relief holds them.
 
 ## Destinations
 
-A composed site's footprints are labelled and coloured from the composer's own record of
-the seed: what placed each building, and what became of every fill cell. The map derives
-none of it again, so a label cannot disagree with what the game composed, and the record
-is plain data so a seed sweep can read the same outcomes. See
-`packages/engine/src/core/composeLayout.ts`, `SiteComposition`, and
-`src/siteMapModel.ts`, `drawnSite`.
+Footprints are labelled from the record of whoever placed them, the composer's for a
+composed site and the planner's for a city, each written as it places. The map derives
+none of it again, so a label cannot disagree with what the game built, and the record is
+plain data so a seed sweep can read the same outcomes. The two records stay separate
+types because neither site can stand what the other's roles name. See
+`packages/engine/src/core/composeLayout.ts`, `SiteComposition`,
+`packages/engine/src/core/cityPlan.ts`, `CityOrigin`, and `src/siteMapModel.ts`,
+`drawnSite`.
 
 A value class is the pool its fill row draws from, since content already names value
 through pools and a second label would have to be kept in step with them. Colours follow
@@ -56,13 +58,18 @@ the order in which the fill rows name their pools, so content can add or rename 
 without a code change. See `src/siteMapInspect.ts`, `valueClasses`, and
 `src/siteMapOverlay.ts`, `destinationLegend`.
 
-The destination list and the hover card are how a review walks a seed: each building but
-a road's transitions and a compound's perimeter, grouped by the ask that placed it and, within a fill, by value class
-under the legend's swatch and order, with its distance and compass point from the
-player's start. An authored layout or a city has no composition record, so its buildings
-go by their index in the site. Bearings follow the game's compass, north at −z, so a card
-reads the same as the player's heading. See `src/siteMapInspect.ts`, `destinations` and
-`bearingBetween`.
+The sidebar's destination list, the hover card and the pinned panel are how a review walks
+a seed. The card, the pin, the item search and requirement checks, and the whole-site
+report read every footprint but a composed site's road transitions and what a compound
+places that is no building, because a stocked thing anyone can loot must be findable. The
+sidebar list also leaves out a city's street props and wall pieces: they are passed on the
+way to somewhere, and would bury the places to go. Entries are grouped by what placed them
+and, within a composed site's fill, by value class under the legend's swatch and order,
+with distance and compass point from the player's start. An authored layout nothing
+composed goes by the index in the site. Where footprints overlap, the card is of the one
+drawn on top. Bearings follow the game's compass, north at −z, so a card reads the same as
+the player's heading. See `src/siteMapInspect.ts`, `destinations`, `listedDestinations`,
+`destinationAt` and `bearingBetween`.
 
 A compound's perimeter is drawn, not listed: its outline dashed, its fence pieces in the outline's
 colour and its gates as white bars across their openings, because a review of a large site needs to
@@ -71,11 +78,9 @@ see where its fence lets the player in, and a list of fence panels would bury it
 
 The card's loot context and points come from the built site through the accessors its
 own constructor stocks the game with, and its marker spawns from the actors the site
-starts with, so the card cannot drift from what a run holds. A city's card names no
-loot or markers: `CitySite.buildingLoot` exists, but the map's `drawnSite` gives a city
-no inspection, so the card has nothing to read from, and its plan keeps no marker
-spawns. A city's occupant and roaming layers wait on #2341. See
-`packages/engine/src/core/authoredSite.ts`, `buildingLoot` and `actorSpawns`, and
+starts with, so the card cannot drift from what a run holds. See
+`packages/engine/src/core/authoredSite.ts`, `buildingLoot` and `actorSpawns`,
+`packages/engine/src/core/citySite.ts`, `actorSpawns` and `hordeSpawns`, and
 `src/siteMapInspect.ts`, `cardLines`.
 
 ## Stock
@@ -183,8 +188,8 @@ so a link reproduces what a review looked at without fixing
 where it ended up. See `src/siteMapUrl.ts`, `MAP_LAYERS`.
 
 Each layer draws what the built site already holds: the fill cells' outcomes from the
-composition record, the roaming groups from the layout, the occupants from the actors
-the site starts with, and the releases from the event rules the session runs, wave
+composition record, the roaming groups from the layout or the city's hordes, the occupants
+from the actors the site starts with, and the releases from the event rules the session runs, wave
 director's included. A release names its anchor only by cell, and anchors never share
 a cell because each reserves its ground (see
 `packages/engine/src/core/composeLayout.ts`, `anchorCleared`), so the cell finds its

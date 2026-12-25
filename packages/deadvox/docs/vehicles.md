@@ -173,9 +173,10 @@ of mass and inertia, because a loaded locker or a stowed spare is real weight ou
 (`packages/engine/src/core/stowage.ts`, `stowedBodies`). A stowable item must have model parts, since they are what
 place its mass in the slot. Mass is read from a build as it stands, so it follows kit stowed or taken out
 (`packages/engine/src/core/vehicleProjection.ts`, `assembledBuild`); a blueprint claims none, because its load-out is
-filled when it spawns. A car being driven reads its mass once, when it is taken, until #2391 moves driving out of the
-spike. A tank's liquid, what a fitted container holds outside its slots, a cargo space's contents and the people
-aboard do not count until #2436, since none has a seat to place it by. See `test/stowedMass.test.ts`.
+filled when it spawns. A moving car keeps the mass it started with and reads it again at its next start, or when a
+save that holds it moving is loaded; see `docs/vehicles.md`, "A moving build". A tank's liquid, what a fitted container holds outside its slots, a cargo space's
+contents and the people aboard do not count until #2436, since none has a seat to place it by. See
+`test/stowedMass.test.ts`.
 
 Kit in a slot blocks with what its model bakes, at that same seat, on every channel its holding part blocks and with
 that part's share, because a spare in an open carrier is as solid as the carrier and obstruction is authored per part
@@ -210,9 +211,15 @@ part disassembled from one host fits another; a host's own panels are pressed fo
 they sit on it. Glazing is see-through through its finish rather than a separate mechanism; see
 `packages/skelly-assets/tools/packages/thing-core/src/materials.ts`, `MaterialSchema`.
 
-The body shell carries the mass of wiring, trim and sound deadening that no part models, so the fitted car weighs what
-the reference does at the kerb without extra parts to author. The cost, accepted, is that handling may feel less
-nose-heavy than the front-engined reference.
+The car's parts, places and supports come from its skelly-assets blueprint, so the game and the assets cannot drift
+apart; the game adds only what is gameplay. The exception is what carries a door mirror, which the game must know to
+move it with its door. See `packages/mods/skelly.ground-vehicles/vehicles.jsonnet`, `hatchback`.
+The parts carry the blueprint's dry weight and its share on each axle, with the mass no part models as ballast inside
+the suspension parts; see `packages/skelly-assets/models/vehicles/kit.libsonnet`, `ballasted`. The weight aimed at is
+that of the car's class and not the followed car's own; see
+`packages/skelly-assets/models/vehicles/hatchback.spec.libsonnet`, `kerb`. Liquids weigh nothing in the drive until
+#2436, so the car drives lighter than its kerb weight: a liquid is contents rather than a part, and the drive has no
+seat to place it by.
 
 A body panel is larger than a floor pile, so panels stay capped at the pile's size; see
 `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `pileSize`. The cap costs nothing until a carrying design
@@ -280,12 +287,16 @@ consumption lands (#2299), so a fill changes no driving.
 
 A player fills and drains a fitted tank with a held can, by the same pour as between two cans, so fuel has one transfer
 rule and the tank's contents stay on the fitted part: a removed tank takes its fuel with it, and no vehicle-wide fuel
-figure can disagree. A fitted tank cannot be held, so one end of the pour must be the can, and the tank is in reach when
-its own part is; see `packages/engine/src/core/options.ts`, `pourRefusal`, and `packages/engine/src/core/inventory.ts`,
-`transferEndpointRefusal`. Crafting and recovery do not draw from a fitted tank, so work at a bench never quietly empties
-a parked vehicle. The vehicle's Work on screen offers each tank's pours at the tank's site because many tanks sit inside
-the body where no aim finds them; an exposed tank also offers them when aimed at, and so do a tank's item
-details.
+figure can disagree. A fitted tank cannot be held, so one end of the pour must be the can. Crafting and recovery do not
+draw from a fitted tank, so work at a bench never quietly empties a parked vehicle.
+
+The player fills or drains a fitted tank only at its filler cap, and the cap is what must be in reach: many tanks sit
+inside a body where no aim finds them, and a way in from the Work on screen or the inventory would let a can be emptied
+into a vehicle from any side of it. Filling is the held press that fills a generator
+(`packages/deadvox/docs/electricity.md`, "Refuelling"). Drawing out is chosen from a ring that always shows, so one press
+never drains a tank unasked. See `packages/engine/src/core/vehicleFillers.ts`, `pickVehicleFiller`,
+`packages/engine/src/game/pourJobs.ts`, `createPourJobs`, and `packages/engine/src/game/actionMenu.ts`,
+`LONE_ENTRY_ACTS`.
 
 A tank's cap is often on another part than the tank, such as a body panel, because a tank under a floor or a body has no
 face a standing player reaches. The model that draws a cap declares its place, and the fitting of that part binds it to
@@ -392,15 +403,17 @@ build is, so it is hit, heard and reaches from there, and nothing of the player 
 (`packages/engine/src/game/playerSeat.ts`, `PlayerSeat`). A seated body is among no other bodies, because its build
 is the obstacle where it sits: actors pass through it, and a build, a door or a part shuts without waiting for it, or
 a build that stopped with its driver aboard would never stand. Nor are its feet on the ground, so a trap under
-the build does not catch it, and it sits upright whatever stance it got in from, so its hit box and reach are the
+the build does not catch it. Getting into a seat as a player does is refused while a trap holds them,
+since the car would carry them off from it. A seated body sits upright whatever stance it got in from, so its hit box and reach are the
 seated figure's. A seat that slides carries whoever sits on it
 (`packages/engine/src/core/vehicleSeat.ts`, `seatPlaceOf`). A driver takes the seat nearest a steering control
 (`packages/engine/src/core/vehicleSeat.ts`, `driverSeatOf`).
 
 A save keeps where a build stands as one rigid move from its placement, beside its origin and facing. Those stay as
 placed, because the placement is how the world knows it has already put that build there and must not put a second
-(`packages/engine/src/core/inventory.ts`, `registerVehicle`). A moving build is refused, as a save holds no velocity
-for a load to go on with; driving as a simulation system saves one (#322). A save also names the builds still waiting
+(`packages/engine/src/core/inventory.ts`, `registerVehicle`). A moving build is saved only as the one the save's
+motion record names, since that record holds what a load needs to go on with it
+(`packages/engine/src/core/vehicleInstances.ts`, `assertSavedVehicleState`). A save also names the builds still waiting
 for a body to leave, so a load has a solid build solid at once and a passable one passable
 (`packages/engine/src/core/vehicleInstances.ts`, `VehicleInstancesState`). Making every build wait on a load would be
 simpler, but a build that stood around a body when saved would then come back passable, and a resumed game must go on
@@ -411,15 +424,18 @@ the player in their build where it stands.
 
 The way between a seat and the outside is authored, not inferred: inferring it from door panels and frame depth had to
 be tuned to each vehicle's geometry. A part's model declares its clear openings, the fitting that owns one binds what
-shuts it, and the seat names the openings a body passes, outermost first. A side open by design is an opening bound to
+shuts it, and the seat names its ways in, each the openings a body passes, outermost first. A seat reached from two
+sides names two ways rather than the game guessing a second from shape, and an opening is in at most one of them, so
+aiming at an opening says which way is meant. A side open by design is an opening bound to
 nothing, so an open cab, a missing door and a sealed cab differ only in the authored data: the first is passed, the
 second lacks a fitting its opening is bound to, and the third names no way in
 (`packages/skelly-assets/docs/decisions/0028-vehicle-openings.md`; `packages/engine/src/core/vehicleRoute.ts`,
 `seatRoute`). The links belong to the site, so a refit keeps them.
 
-Each seat is got into by its own route. From a seat, the door gesture and getting out share one choice among the
-cab's routes, so a tap cannot open one door and a hold ask for another. One rule says whether any route can be passed,
-so the way in and the way out cannot disagree about it. Every part that shuts an opening must be settled open, not
+Each seat is used only through its own ways. From a seat, the player looks at the doorway to work its door or to get
+out by it, so nothing is chosen for them: a driver held by their own door gets out by moving to another seat and using
+that seat's doorway. One rule says whether any way can be passed, so the way in and the way out cannot disagree about
+it. Every part that shuts an opening must be settled open, not
 opening or closing, because a door's state flips when its handling finishes while the panel still swings. The whole
 authored volume must be clear of every fitted part and stowed kit, posed by its real swing, and of the world outside.
 A build stands at any angle, so the volume meets the world along its own axes: the box along the world's axes that holds
@@ -432,10 +448,21 @@ choices and the command itself cannot disagree, and the command asks again as it
 (`packages/engine/src/game/session.ts`, `seatAdmission`). A passenger seat no way is authored for is no target; the
 driver's seat is one even then, so that it says why. Getting in needs the seat itself in reach, not some nearer part of
 the build, or a long build would seat a player standing at its far end. It needs the player on the side the outermost
-opening leaves by, or a body at the far window would be seated through the car.
+opening faces, or a body at the far window would be seated through the car; with two ways in, the one faced is the one
+passed. That is judged in three dimensions from where a standing player's eyes are, whatever their stance: judged level,
+no hatch that faces up would admit anyone, and judged from the feet, someone on the roof would stand level with it.
 
 A seated player moves to another seat of the build that is empty and in reach, way in or not, since no opening is passed
-(`packages/engine/src/game/playerSeat.ts`, `PlayerSeat.move`).
+(`packages/engine/src/game/playerSeat.ts`, `PlayerSeat.move`). They pick it by looking at it from the seated eyes
+(`packages/engine/src/core/seatAim.ts`, `pickFromSeat`). The player's own seat and backrest are skipped and another
+seat's backrest counts as that seat, so the whole of what reads as a seat answers. Any other part in front hides it,
+except a part whose box holds the eyes: boxes are coarse, and a hatch or roof around the head would otherwise hide every
+seat. A doorway of the player's own seat answers on its clear volume and on its door, shut or open, and only another
+seat hides it, since the coarse box of a hatch over a whole bay would hide a door from every seat in it. On foot an
+opening is no target, or it would hide the seat behind it.
+The dead or unconscious do not move, and the engine refuses it itself so that a replay does too. A passenger's look
+keeps its full turn at speed, unlike a driver's, because they have no road to watch and must be able to turn to the
+driver's seat to reach the brake (`packages/presentation/src/presentation/driver.ts`, `createDriver`).
 
 While the build is moving, nobody gets out and the driver does not leave the wheel; a passenger still changes seats,
 so one in reach of the driver's seat can get back to the brake (`packages/engine/src/game/playerSeat.ts`,
@@ -443,10 +470,7 @@ so one in reach of the driver's seat can get back to the brake (`packages/engine
 a door opens: stepping out of a slowly rolling car would leave it moving with nobody in it. A car trembling in place
 comes to rest, so nobody is held in a stopped one for good (`packages/engine/src/core/vehicleRest.ts`, `restStep`).
 
-A driver stopped against a wall, or lying on their own door, would be stuck for good with only that door, so another
-door of the cab serves when it cannot. A door that is only shut is still the driver's: opening it costs a tap, and a
-tap that went elsewhere would surprise. The cab is the part that holds the driver's doorway, so nobody crosses into a
-troop bay to reach its ramp. Squeezing past a shut door and kicking out glass are not offered.
+A player whose every way is blocked stays in: squeezing past a shut door and kicking out glass are not offered.
 
 A body gets out only onto free floor seen from the seat past nothing but the build, so it never gets out through a
 wall. Which way it goes follows where the opening faces where the build stands, not where it was authored to face,
@@ -480,10 +504,49 @@ test can script what the car does (`packages/engine/src/core/vehicleMotionPort.t
 
 ### The game's vehicle physics
 
-The game's port solves a moving car as one body over the ground around it
-(`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `createRapierPort`). Furniture, doors and parked cars are no
-obstacles to it: a car passes through them. Only a debug start reaches it
-(`packages/deadvox/src/debug/gameDrive.ts`, `createGameDrive`).
+The game's port solves a moving car as one body over the ground around it, among what stands there
+(`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `createRapierPort`). The driver's side only reads the car: it
+draws it between the last two physics steps, so the frame rate shows in the picture and never in what is simulated
+(`packages/presentation/src/presentation/driver.ts`, `createDriver`).
+
+- **What stands is solid and immovable.** Furniture, doors, windows and builds at rest, passable ones too, stop the car;
+  actors, loose items, traps and bodies have no effect on it. A passable build is solid because only a body on foot can
+  be caught inside one. Obstacles are derived from the world and take in every change before the next step, so the moving
+  car itself never changes while the world around it may (`packages/engine/src/core/vehicleObstacles.ts`,
+  `VehicleObstacles`).
+- **A car meets the open leaf of a doorway that a body on foot walks past.** A shut door fills its cells rather than the
+  thin panel drawn, to a car as on foot. Open, a doorway is a passage on foot, its swung leaf no obstacle, so that
+  opening it only ever clears the way for a body. A car gets the leaf: it is a slab that stands out of the doorway, and a
+  car driven through it would show it as not there. A build at rest has the shapes the moving car has, one envelope a
+  part, at its resting pose.
+- **A door does not shut on a vehicle.** A car that started with the leaf through it would be eased out or held fast,
+  so shutting is refused while any build, moving or passable too, has a piece in the cells the shut door fills
+  (`packages/engine/src/core/blockEntities.ts`, `closeDoor`). Pieces decide, so a door may shut in a hollow of a part
+  that no piece fills, and a car that starts there is eased out, as from anything that appears through it.
+- **A plain wall stands for what appears through the car.** The solver pushes a shape out of a solid by the shortest
+  way, which out of a thin or narrow one is often through its far side or past an end, and throws the car. So while the
+  car cuts a thing, what of it stands in the car's way out stops meeting anything, not only what the car cuts, since a
+  part met on the way out would push its own way, and one deep, wide cuboid stands for it, which a car can leave only by
+  its face. The rest of the thing stays solid: a car moving along the wall can reach it, and would drive into it if it
+  were hidden. The face is chosen among the sides of the thing and of the car, since those are what can part two boxes: a
+  corner poking into the car's side is pushed out through that side. It lies at the reach of what the wall stands for, so
+  that a door frame ahead of the car does not set how far a leaf in its side pushes it. A wall, not the thing's own hulls
+  drawn out, because a box costs the solver almost nothing to meet. It stands only while the car cuts what it stands for,
+  and then that is solid again at its own shape, so no unseen wall is left to drive into. The wheels do not stand on it
+  (`packages/deadvox/src/vehicleMotion/obstacleColliders.ts`, `ObstacleColliders`).
+- **Wheels stand on ground and builds, not on fixtures.** The suspension casts see builds at rest but pass through
+  furniture, doors and windows, so a car is stopped by a barricade rather than lifted onto it
+  (`packages/deadvox/src/vehicleMotion/collisionGroups.ts`).
+- **Only a window round the car holds colliders**, so their number does not grow with the distance driven. A save keeps
+  each obstacle's colliders in the solver's state and names them in the order of their keys, so a drive restored while it
+  touches something goes on as the one never saved. A save that names an obstacle or a collider twice, a collider for
+  work other than its own, or a wall where nothing is hidden or none where something is, or that gives the car's body
+  other colliders than it has, is refused, since it would go wrong only later.
+- **Parked builds are held closer than the ground and furniture.** The solver's state holds every hull whole, and a build
+  at rest has one a part, so parked builds dominate the save of a car among them. They are wanted only round the terrain
+  tile holding the car, as far past it as the car reaches from its body's origin and then one step at the solver's speed
+  limit: the window is asked before each step, so none the car could meet is missing. Furniture is a few boxes a piece
+  and keeps the ground's window (`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `obstacleWindow`).
 
 - **Two solver units.** The solver scales by one length unit both how hard it pushes a car out of what it overlaps and
   how fast any body may move. A unit small enough to ease a car gently out of a wall caps speed below the fastest
@@ -498,6 +561,11 @@ obstacles to it: a car passes through them. Only a debug start reaches it
   nothing solid behind it, so a body thrown at a slope can dip into it before it is pushed out, and a heavy one can
   come to rest slightly sunk; the ground's voxel cells under it stop anything going further. Without the solver's
   internal-edge fix a body would catch on the edges between triangles.
+- **Nothing further is predicted at speed.** The solver can act on a contact a car has not reached yet (soft CCD),
+  which holds the car to a plane through the nearest features and so pushes it by things its path misses: the side of a
+  kerb that a slope covers, a fence post it passes. Walls stop a car without it
+  (`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `createRapierPort`). The solver's own contact margin, a couple
+  of centimetres, still reaches ahead of the hull, and walls and resting cars rely on it.
 
 ### Opening parts
 
@@ -517,15 +585,16 @@ its outcome is heard and refused through the door's own `heardSwing`, so the two
 (`packages/engine/src/game/vehiclePartAction.ts`). A parked vehicle has no locks, so reach, the part still being
 fitted, and what stands in its way are all that refuse.
 
-A part is refused shutting while a body stands where it shuts, by the very rule a building's door shuts by, so the two
-cannot disagree about who is in the way (`packages/engine/src/core/blockEntities.ts`, `bodyInTheWay`). Opening is
-refused too when the swing meets terrain, a wall, another vehicle or a body, because only the end states are simulated
-and a door would otherwise open through a post it could never pass. The vehicle's own body never stops its parts, since
+A part is refused shutting while a body stands where it shuts, by the rule about bodies that a building's door shuts
+by too, so the two cannot disagree about who is in the way (`packages/engine/src/core/blockEntities.ts`,
+`bodyInTheWay`). Opening is refused too when the swing meets terrain, a wall, another vehicle or a body, because only
+the end states are simulated and a door would otherwise open through a post it could never pass. The vehicle's own body
+never stops its parts, since
 a door is built to clear its own frame. A part is in the way only where its drawn pieces are, or another vehicle
 parked beside it could keep a door shut across a gap a player can see. Looks alone would pass a thin shape between
 them, so each stretch of the swing is judged with a margin covering all its travel and halved while anything comes within
-it (`packages/engine/src/core/vehicleProjection.ts`, `vehiclePartSweep`). Shutting is checked against bodies alone, as a
-building's door is, so the two families keep one rule for it.
+it (`packages/engine/src/core/vehicleProjection.ts`, `vehiclePartSweep`). Shutting a part is checked against bodies
+alone; a building's door also heeds furniture and vehicles.
 
 ### Wheels turn at their own rate
 

@@ -166,8 +166,10 @@ Each child is its own layout building at a literal spot on the plan, so each kee
 lot: a fence panel or a hall levels only its own ground, where one assembly of the whole plan would be
 one flat pad a cell wide that no cell of a relief could level. A child names its building as a place
 ask does, a template, an assembly with a style or a pool, and is admitted as a place ask's building
-is. A child is a building to walk into, a stretch of perimeter, a gate or ground laid in the open, so the
-review map lists only the first and draws the perimeter and gates as the compound's outline.
+is. A child is a building to walk into, a stretch of perimeter, a gate, ground laid in the open or a feature,
+things left standing there, so the review map lists only the first and draws the perimeter and gates as the
+compound's outline. A feature is a kind of its own because a fence pen or a stack of stock has no inside: as a
+building it would owe an entrance and be listed as a destination, and it is not a surface as ground is.
 
 The plan takes a whole cell that no earlier reservation reaches into, centred in it, in a seeded
 quarter turn, and its cell is drawn by a distance curve as a fill row's cells are. Taking whole cells
@@ -206,6 +208,14 @@ open ground is its parade square and its vehicle park, not woodland. See
 `packages/engine/src/core/schema/layouts.ts`, `SiteLayoutSchema`, `yards`. Its occupants stand
 anywhere on that open ground between its children; markers in the children's own buildings stay the
 way to put occupants inside.
+
+A plan may also pave its open ground. Paving is a field of the ask, not a `ground` child, because a
+child's template lays a flat floor on a levelled lot, while a square or a drive follows the land it
+crosses. It only replaces the top block, so it yields to whatever has a better claim on a spot: a
+building's own floor, water and its shore, steps, and a road or a track that crosses it. It clears
+vegetation by a road's rule, and is published to the maps as a road's surface. See
+`packages/engine/src/core/schema/scenarios.ts`, `CompoundAskSchema`, and
+`packages/engine/src/core/authoredTerrainEvaluator.ts`, `createAuthoredTerrain`.
 
 ## Occasional compounds
 

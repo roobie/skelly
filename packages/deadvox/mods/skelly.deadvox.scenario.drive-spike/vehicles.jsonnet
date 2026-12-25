@@ -107,7 +107,8 @@ local independent = classic4x4 + {
 local cargoTruck = blueprintOf('military_cargo_truck');
 local bogieTruck = blueprintOf('military_cargo_truck_bogie');
 
-local ballastFront = carrying('hatchback_ballast_front', 'Hatchback, ballast forward', [0, 0.3, 1]);
+// The weight fills the engine bay from floor to bonnet, so it cuts into the engine block and into nothing else.
+local ballastFront = carrying('hatchback_ballast_front', 'Hatchback, ballast forward', [0, 0.35, 1.2]);
 local ballastAft = carrying('hatchback_ballast_aft', 'Hatchback, ballast aft', [0, 0.5, -1.5]);
 // Where each build carries a load, by the first weight's front-most place. Each is a place the build leaves empty: the
 // cars carry theirs on the roof as a top-heavy stress case, because both twins of the ballast pair must carry the same

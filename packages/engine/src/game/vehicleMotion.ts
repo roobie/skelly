@@ -6,17 +6,20 @@
 import type { Registry } from '../core/content.ts';
 import type { Vec3 } from '../core/coords.ts';
 import type { Body } from '../core/physics.ts';
+import { playerTuning } from '../core/playerTuning.ts';
 import { type CarModel, carModelOf, parkedPlacementOf } from '../core/vehicleCarModel.ts';
-import { type DriveInput, IDLE_INPUT } from '../core/vehicleDriveInput.ts';
-import { Powertrain, type PowertrainState } from '../core/vehicleDriveline.ts';
-import type { VehicleInstances } from '../core/vehicleInstances.ts';
+import { type DriveInput, IDLE_INPUT, type WheelPose } from '../core/vehicleDriveInput.ts';
+import { type DriveReading, Powertrain, type PowertrainState } from '../core/vehicleDriveline.ts';
+import type { VehicleInstance, VehicleInstances } from '../core/vehicleInstances.ts';
 import type {
   DriverState,
+  MotionStep,
   MovingBuild,
   VehicleMotionPort,
   VehicleMotionState,
   Velocity,
 } from '../core/vehicleMotionPort.ts';
+import type { ObstacleSource } from '../core/vehicleObstacles.ts';
 import { type BodyPose, bodyPoseOf, carriedPose, IDENTITY_POSE } from '../core/vehiclePose.ts';
 import { asksToStart, atRest, type RestState, restStep } from '../core/vehicleRest.ts';
 import { passCommands, steersByTracks } from '../core/vehicleWheelDrive.ts';
@@ -38,6 +41,8 @@ export interface VehicleMotionOptions {
   readonly body: () => Body;
   /** Without one no build starts, and a save of a moving build is refused. */
   readonly port: VehicleMotionPort | undefined;
+  /** What a moving build meets besides the ground. */
+  readonly obstacles: ObstacleSource;
   readonly dead: () => boolean;
   readonly unconscious: () => boolean;
   readonly compressed: () => boolean;
@@ -47,6 +52,27 @@ export interface VehicleMotionOptions {
   readonly vacated: (cells: readonly Readonly<Vec3>[]) => void;
 }
 
+/** What a drawing and a sound read of a build a driver may work. Reading it changes nothing. */
+export interface DriveView {
+  /** Where the body stood as the last physics step began; `pose` for a build at rest. */
+  readonly from: BodyPose;
+  readonly pose: BodyPose;
+  readonly velocity: Velocity;
+  /** The wheels as the last step posed them; none for a build at rest, whose wheels stand as built. */
+  readonly wheels: readonly WheelPose[];
+  /** What the driver asked of the last step, or asks of the next one of a build at rest. */
+  readonly input: DriveInput;
+  /** None for a build with no drive. */
+  readonly reading: DriveReading | undefined;
+  /** The speed a speedometer shows, in metres a second, below none astern. */
+  readonly roadSpeed: number;
+  readonly clutchEngagement: number;
+}
+
+/** The body's speed along its nose, which is `+z` in its own frame. */
+const alongNose = ({ x, y, z, w }: BodyPose['rotation'], velocity: Velocity): number =>
+  velocity.x * 2 * (x * z + w * y) + velocity.y * 2 * (y * z - w * x) + velocity.z * (1 - 2 * (x * x + y * y));
+
 interface Moving extends MovingBuild {
   readonly powertrain: Powertrain | undefined;
   pose: BodyPose;
@@ -54,6 +80,8 @@ interface Moving extends MovingBuild {
   rest: RestState | undefined;
   lastHeldUp: BodyPose;
   deadSteps: number;
+  /** What the last step was asked and gave, for `driveView`; nothing until a step has run. */
+  stepped: { readonly from: BodyPose; readonly input: DriveInput; readonly step: MotionStep } | undefined;
 }
 
 export class VehicleMotion {
@@ -62,6 +90,8 @@ export class VehicleMotion {
   private atWheel: number | undefined;
   private pending: DriveInput | undefined;
   private moving: Moving | undefined;
+  /** Each build's car model, read once for `driveView`; a changed build is another instance. */
+  private readonly drawnModels = new WeakMap<VehicleInstance, CarModel>();
 
   constructor(
     options: VehicleMotionOptions,
@@ -69,7 +99,7 @@ export class VehicleMotion {
   ) {
     this.options = options;
     const { motion, driver } = saved;
-    this.controls = new DriveControls(driver?.controls);
+    this.controls = new DriveControls(playerTuning(options.registry).driveSteering, driver?.controls);
     this.atWheel = driver?.atWheel;
     this.pending = driver?.pending && { ...driver.pending };
     if (motion) {
@@ -124,6 +154,43 @@ export class VehicleMotion {
     }
   }
 
+  driveView(vehicleId: number): DriveView | undefined {
+    const { registry, vehicles } = this.options;
+    const vehicle = vehicles.get(vehicleId);
+    if (!vehicle) {
+      return undefined;
+    }
+    let car = this.drawnModels.get(vehicle);
+    if (!car) {
+      car = carModelOf(registry, vehicle);
+      this.drawnModels.set(vehicle, car);
+    }
+    const moving = this.moving?.vehicleId === vehicleId ? this.moving : undefined;
+    const powertrain = moving ? moving.powertrain : this.powertrainOf(vehicleId, car);
+    const pose = moving?.pose ?? this.parkedPose(vehicleId);
+    const velocity = moving?.velocity ?? AT_REST;
+    const stepped = moving?.stepped;
+    const asked = this.driverVehicle() === vehicleId ? this.pending : undefined;
+    const clutchEngagement = powertrain?.selected.clutchEngagement ?? 1;
+    const atIdle = powertrain &&
+      car.drive && {
+        ...powertrain.selected,
+        revs: powertrain.stopped ? 0 : car.drive.engine.idleRevs,
+        stopped: powertrain.stopped,
+        torques: [],
+      };
+    return {
+      from: stepped?.from ?? pose,
+      pose,
+      velocity,
+      wheels: stepped?.step.wheels ?? [],
+      input: stepped?.input ?? asked ?? this.idle(vehicleId),
+      reading: stepped?.step.reading ?? atIdle,
+      roadSpeed: stepped?.step.roadSpeed ?? alongNose(pose.rotation, velocity),
+      clutchEngagement,
+    };
+  }
+
   /** The chunk columns the next step may read: none unless a build moves or a living driver is at a wheel. */
   groundNeeded(): readonly (readonly [number, number])[] {
     const { port, dead, vehicles } = this.options;
@@ -144,7 +211,10 @@ export class VehicleMotion {
     const { moving, atWheel, pending } = this;
     const controls = this.controls.state();
     const untouched =
-      atWheel === undefined && !pending && JSON.stringify(controls) === JSON.stringify(new DriveControls().state());
+      atWheel === undefined &&
+      !pending &&
+      JSON.stringify(controls) ===
+        JSON.stringify(new DriveControls(playerTuning(this.options.registry).driveSteering).state());
     return {
       ...(moving && {
         motion: {
@@ -273,7 +343,7 @@ export class VehicleMotion {
     const pose = this.parkedPose(vehicleId);
     // Read while the build still stands: a moving one blocks no cells.
     const cells = [...cellsOf(vehicleId)];
-    port!.activate(build, pose);
+    port!.activate(build, pose, this.options.obstacles);
     vehicles.carry(vehicleId, { pose: kept, moving: true });
     vacated(cells);
     this.moving = {
@@ -284,6 +354,7 @@ export class VehicleMotion {
       rest: undefined,
       lastHeldUp: pose,
       deadSteps: 0,
+      stepped: undefined,
     };
     return this.moving;
   }
@@ -296,7 +367,9 @@ export class VehicleMotion {
     const asked = this.asks(vehicleId, () => car, sampled);
     passCommands(powertrain, input, () => port.wheelSpeeds());
     const { shift: _shift, changeRange: _changeRange, ...held } = input;
-    const { pose, velocity, heldUp } = port.step({ input: held, powertrain, stepSimSeconds });
+    const step = port.step({ input: held, powertrain, stepSimSeconds });
+    const { pose, velocity, heldUp } = step;
+    moving.stepped = { from: moving.pose, input, step };
     this.keep(vehicleId, { handbrake: input.handbrake, powertrain: powertrain?.state() });
     vehicles.carry(vehicleId, { pose: carriedPose(parked, pose), moving: true });
     moving.pose = pose;
@@ -335,7 +408,7 @@ export class VehicleMotion {
     }
     const car = carModelOf(registry, vehicles.get(vehicleId)!);
     const build = this.build(vehicleId, car);
-    port.activate(build, motion.pose);
+    port.activate(build, motion.pose, this.options.obstacles);
     port.restore(motion.port);
     this.moving = {
       ...build,
@@ -345,6 +418,7 @@ export class VehicleMotion {
       rest: motion.rest,
       lastHeldUp: motion.lastHeldUp,
       deadSteps: motion.deadSteps,
+      stepped: undefined,
     };
   }
 }

@@ -102,6 +102,17 @@ breach.breaking(shape.colliding({
         box([0.15, 0, 1.7], [0.15, 1.4, 0.15]),
         box([2.7, 0, 1.7], [0.15, 1.4, 0.15]),
       ],
+      takeApart: {
+        yield: {
+          timeGameMinutes: 20,
+          skill: 'crafting',
+          qualities: { hammering: 1 },
+          yields: [
+            { item: 'wooden_plank', count: 4, fractions: [0.5, 0.6, 0.7, 0.8, 0.9, 1], rounding: 'floor' },
+            { item: 'nails', count: 8, fractions: [0.5, 0.6, 0.7, 0.8, 0.9, 1], rounding: 'floor' },
+          ],
+        },
+      },
     },
     {
       id: 'panel_radiator', name: 'Radiator', size: [2, 2, 1], color: '#e4e1d6', material: 'steel', serves: ['heating'],
@@ -199,7 +210,7 @@ breach.breaking(shape.colliding({
       // pack; the shallow curve keeps light wear harmless, so only a segment worn deep into its range tears under a
       // light climber, while the steel's first darker look already warns off a full kit.
       climbable: { speedMetresPerSimSecond: 0.75, load: { limitKg: 100, conditionExponent: 0.25 } },
-      ruin: { debris: [{ item: 'scrap_metal', count: 1 }] },
+      ruin: { debris: [{ item: 'scrap_steel', count: 1 }] },
       shape: [
         box([0.4, 0, 0.7], [0.2, 1, 0.2]),
         box([0.37, 0.48, 0.67], [0.26, 0.04, 0.33]) + { color: bracket },

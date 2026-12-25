@@ -28,6 +28,7 @@ import {
   actorHitFlinchDuration,
   actorHobbled,
   actorPoseInputFor,
+  actorStandsUpright,
   advanceStanceWeight,
   gaitPhaseGain,
   posedMouth,
@@ -126,7 +127,7 @@ import {
 import { proneSearchBody } from './proneBody.ts';
 import { slopeRiseAt } from './rampSurface.ts';
 import { Rng } from './random.ts';
-import { type RayAt, raycast, type SolidAt } from './raycast.ts';
+import { lineStop, type RayAt, raycast, type SolidAt } from './raycast.ts';
 import type { ActorBody } from './schema/actors.ts';
 import type { MeleeCharge, SenseDef } from './schema.ts';
 import type { SiteSpill } from './siteSpill.ts';
@@ -322,6 +323,36 @@ export interface PelletHits {
   readonly stops: readonly (number | undefined)[];
 }
 
+/**
+ * The cells that last stopped one observer's lines to each actor. It only spares work and belongs to the observer, so
+ * it is not saved and goes when the observer does.
+ */
+export type SightMemory = WeakMap<Actor, (Vec3 | undefined)[]>;
+
+/** What narrows one look: the points that count, and the observer's memory of what hid each actor. */
+export interface SightLook {
+  readonly admits?: ((point: Vec3) => boolean) | undefined;
+  readonly memory?: SightMemory | undefined;
+}
+
+/**
+ * A line from a viewpoint, a unit direction and a distance in blocks. A shot takes both as the look walked them:
+ * worked out again from a rounded point, the line can cross a grid edge on the other side and meet another cell.
+ */
+export interface SightLine {
+  readonly direction: Vec3;
+  readonly distance: number;
+}
+
+/** A beam's `direction` is of unit length and flies as given, so that it is the very line a look walked. */
+export type Beam = Pick<PelletShot, 'origin' | 'damage' | 'damageKind' | 'rangeMetres'> & Pick<SightLine, 'direction'>;
+
+/** What a shot that does not fly as a bullet does meets: the cells that stop it and whose bodies it can strike. */
+interface LineRule {
+  readonly isBlocked: RayAt;
+  readonly eligible: (actor: Actor) => boolean;
+}
+
 /** A blast and the fragments flying from its centre, the fragments' origin. */
 export interface Detonation {
   readonly blast: ExplosiveSpec['blast'];
@@ -353,6 +384,8 @@ export interface ActorSystemState {
 export interface ObstacleBlow {
   outcome: BashOutcome;
   shoved: boolean;
+  /** What the obstacle did back to the actor that struck it. */
+  harm?: { readonly damage: number; readonly kind: DamageKind };
 }
 
 export interface ActorSystemOptions {
@@ -830,6 +863,16 @@ export class ActorSystem {
     return this.options.onGroundEntry ? (cell: Vec3) => this.groundEntries.push({ cell, id }) : undefined;
   }
 
+  private readonly bashHarms: { id: EntityId; harm: NonNullable<ObstacleBlow['harm']> }[] = [];
+
+  /** A bash lands mid-turn, so its harm waits for every turn to end: an actor it kills never finishes a move dead. */
+  private resolveBashHarms(): void {
+    for (const { id, harm } of this.bashHarms) {
+      this.injureVitals(id, harm.damage, harm.kind);
+    }
+    this.bashHarms.length = 0;
+  }
+
   private resolveGroundEntries(): void {
     for (const { cell, id } of this.groundEntries) {
       if (id === undefined || this.store.get(id)) {
@@ -867,6 +910,7 @@ export class ActorSystem {
       store: this.store,
       agentHorde: this.agentHorde,
       holdSpitGround,
+      queueHarm: (id, harm) => this.bashHarms.push({ id, harm }),
     });
     this.options.watchChunks?.((cx, cy, cz) => {
       this.changedChunks.set(`${cx},${cy},${cz}`, [cx, cy, cz]);
@@ -1677,6 +1721,7 @@ export class ActorSystem {
       actor.gaitPhase += this.gaitPhaseGain(actor, travelled);
       this.agent.finishBackgroundStroll(actor);
     }
+    this.resolveBashHarms();
     this.resolveGroundEntries();
   }
 
@@ -2340,8 +2385,10 @@ export class ActorSystem {
       this.resolveActorAttack();
       this.finishActorTick();
     }
-    this.separateActorBodies(entries, dt, player);
-    this.emitFootsteps(entries, groundedAtTickStart, player, blockSize);
+    this.resolveBashHarms();
+    const living = entries.filter(([id, actor]) => this.store.get(id) === actor);
+    this.separateActorBodies(living, dt, player);
+    this.emitFootsteps(living, groundedAtTickStart, player, blockSize);
     this.resolveGroundEntries();
   }
 
@@ -2707,16 +2754,23 @@ export class ActorSystem {
     isBlocked,
     poseCache,
     exclude,
+    eligible = () => true,
   }: {
     origin: Vec3;
     direction: Vec3;
     isBlocked: RayAt;
     poseCache?: Map<EntityId, Readonly<Record<string, readonly PosedBoneBox[]>>> | undefined;
     exclude?: EntityId;
+    eligible?: LineRule['eligible'] | undefined;
   }): RegionHit | undefined {
     let nearest: RegionHit | undefined;
     for (const [id, actor] of this.store.entries()) {
-      if (id !== exclude && !actor.incapacitated && rayMayHitActor(actor, origin, direction, this.poseScene)) {
+      if (
+        id !== exclude &&
+        !actor.incapacitated &&
+        eligible(actor) &&
+        rayMayHitActor(actor, origin, direction, this.poseScene)
+      ) {
         nearest = this.nearerRegionHit({ id, actor, origin, direction, isBlocked, poseCache }, nearest);
       }
     }
@@ -2771,27 +2825,30 @@ export class ActorSystem {
   aimAt(origin: Vec3, direction: Vec3, weapon: HitWeapon): ActorAim | undefined {
     return this.targetAt({
       origin,
-      direction,
+      direction: unit(direction),
       weapon,
       isBlocked: (x, y, z) =>
         (this.options.rayCells ?? this.options.isSolid)(x, y, z) || this.options.isOpaque(x, y, z),
     });
   }
 
+  /** `direction` is of unit length. */
   private targetAt({
     origin,
     direction,
     weapon,
     isBlocked,
     poseCache,
+    eligible,
   }: {
     origin: Vec3;
     direction: Vec3;
     weapon: HitWeapon;
     isBlocked: RayAt;
     poseCache?: Map<EntityId, Readonly<Record<string, readonly PosedBoneBox[]>>> | undefined;
+    eligible?: LineRule['eligible'] | undefined;
   }): ActorAim | undefined {
-    const found = this.firstRegionHit({ origin, direction: unit(direction), isBlocked, poseCache });
+    const found = this.firstRegionHit({ origin, direction, isBlocked, poseCache, eligible });
     if (!found) {
       return undefined;
     }
@@ -2812,9 +2869,114 @@ export class ActorSystem {
     };
   }
 
+  /** What stops an actor's view, as a ray blocker. */
+  private get sight(): RayAt {
+    return this.options.sightCells ?? this.options.isOpaque;
+  }
+
+  /** Ground that is not ready has no settled cells around it, so whoever stands there is neither seen nor hit. */
+  private onReadyGround({ body }: Actor): boolean {
+    return this.options.isLoaded?.(body.pos[0], body.pos[2]) ?? true;
+  }
+
+  /**
+   * The line from `origin` to where it first meets a standing actor's torso, or its head if only that shows, by
+   * `sight` and at a point `admits` allows. A line that meets no limb of the actor's own first is preferred.
+   * `fireBeam` along it, that far, meets the same point.
+   */
+  sightLine(
+    origin: Vec3,
+    id: EntityId,
+    { admits = () => true, memory = new WeakMap() }: SightLook = {},
+  ): SightLine | undefined {
+    const actor = this.store.get(id);
+    if (!actor || actor.incapacitated || !this.onReadyGround(actor) || !this.mayShow(origin, actor, memory)) {
+      return undefined;
+    }
+    const poseCache = new Map<EntityId, Readonly<Record<string, readonly PosedBoneBox[]>>>();
+    const posed = posedRegionsForActor({ id, actor, scene: this.poseScene, poseCache });
+    const regions = (Object.keys(actor.regions) as ActorHitRegion[]).filter((region) =>
+      isActiveHitRegion(actor, region),
+    );
+    let behindLimb: SightLine | undefined;
+    for (const wanted of ['torso', 'head']) {
+      const boxes = regions.filter((region) => actorRegionClass(region) === wanted).flatMap((region) => posed[region]!);
+      for (const { voxelCentroid } of boxes) {
+        const met = this.meets({ id, actor, origin, toward: voxelCentroid, poseCache });
+        if (!met) {
+          continue;
+        }
+        const { line, region } = met;
+        if (!admits(origin.map((value, axis) => value + line.direction[axis]! * line.distance) as Vec3)) {
+          continue;
+        }
+        if (actorRegionClass(region) === wanted) {
+          return line;
+        }
+        behindLimb ??= line;
+      }
+    }
+    return behindLimb;
+  }
+
+  /** Where the ray toward a point first meets one actor by `sight`, and in which region. */
+  private meets({
+    id,
+    actor,
+    origin,
+    toward,
+    poseCache,
+  }: {
+    id: EntityId;
+    actor: Actor;
+    origin: Vec3;
+    toward: Readonly<Vec3>;
+    poseCache: Map<EntityId, Readonly<Record<string, readonly PosedBoneBox[]>>>;
+  }): { line: SightLine; region: ActorHitRegion } | undefined {
+    const direction = unit(sub(toward as Vec3, origin));
+    const hit = rayMayHitActor(actor, origin, direction, this.poseScene)
+      ? this.nearerRegionHit({ id, actor, origin, direction, isBlocked: this.sight, poseCache }, undefined)
+      : undefined;
+    if (!hit) {
+      return undefined;
+    }
+    // A viewpoint inside the body still needs a distance along the ray: the point met gives the head its direction.
+    return { line: { direction, distance: Math.max(hit.distance, 1e-6) }, region: hit.region };
+  }
+
+  /**
+   * An upright enemy is seen when a line to its middle, at torso or at head height, is clear; a head that a step's
+   * smoothing lifts for a moment may be missed. A figure drawn any other way has no such middle and is judged by its
+   * posed boxes alone.
+   */
+  private mayShow(origin: Vec3, actor: Actor, memory: SightMemory): boolean {
+    if (actor.type.model === 'fused-mass' || !actorStandsUpright(actor, this.figureFor(actor.type, actor.figureSeed))) {
+      return true;
+    }
+    const [x, y, z] = actor.body.pos;
+    const stops = memory.get(actor) ?? [];
+    memory.set(actor, stops);
+    return [0.9, 0.65].some((share, line) => {
+      const stop = lineStop(origin, [x, y + actor.body.height * share, z], this.sight, stops[line]);
+      stops[line] = stop ?? stops[line];
+      return !stop;
+    });
+  }
+
+  /**
+   * One beam by the sight rule, struck as a pellet is, through anyone on ground that is not ready. Returns how far it
+   * went in blocks before it struck an actor, none when it struck none.
+   */
+  fireBeam({ direction, ...shot }: Beam): number | undefined {
+    return this.firePellets(
+      { ...shot, directions: [direction], impulse: 0 },
+      { isBlocked: this.sight, eligible: (actor) => this.onReadyGround(actor) },
+    ).stops[0];
+  }
+
   /** Hitscan pellets use the same posed regions, solid occlusion, HP/death and dismemberment path as melee.
    * They do not consume melee stamina, advance its cooldown or emit fist/swing sounds. */
-  firePellets(shot: Omit<PelletShot, 'diameterMm'>): PelletHits {
+  firePellets(shot: Omit<PelletShot, 'diameterMm'>, line?: LineRule): PelletHits {
     let hits = 0;
     const stops: (number | undefined)[] = [];
     const poseCache = new Map<EntityId, Readonly<Record<string, readonly PosedBoneBox[]>>>();
@@ -2828,9 +2990,10 @@ export class ActorSystem {
     for (const direction of shot.directions) {
       const aim = this.targetAt({
         origin: shot.origin,
-        direction,
+        direction: line ? direction : unit(direction),
         weapon,
-        isBlocked: this.options.rayCells ?? this.options.isSolid,
+        isBlocked: line?.isBlocked ?? this.options.rayCells ?? this.options.isSolid,
+        eligible: line?.eligible,
         poseCache,
       });
       const actor = aim && aim.distanceMetres <= shot.rangeMetres ? this.store.get(aim.id) : undefined;
@@ -2937,7 +3100,7 @@ export class ActorSystem {
     { isFist, stopAtBlocks = Number.POSITIVE_INFINITY }: { isFist: boolean; stopAtBlocks?: number },
   ): EntityId | undefined {
     const isBlocked = this.options.meleeBlocker?.({ kind: 'player', motion: weapon.motion }) ?? this.options.isSolid;
-    const aim = this.targetAt({ origin, direction, weapon, isBlocked });
+    const aim = this.targetAt({ origin, direction: unit(direction), weapon, isBlocked });
     if (!aim?.inReach || aim.distanceMetres >= stopAtBlocks * this.options.blockSize) {
       this.options.onMeleeResult?.({ damage: 0, outcome: 'nothing' });
       return undefined;

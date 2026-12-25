@@ -119,12 +119,15 @@ const fixtureCityWithUnderground = ({ belowFirst = false } = {}) => {
     turn: 0,
     origin: [200, floor, 200],
   };
+  const buried = { role: 'underground', element: definition.id } as const;
+  const lotOrigin = { role: 'lot', lot: 'fixture_house_lot' } as const;
   const site = new CitySite(8, registry, makeScale(TEMPLATE_BLOCK_SIZE), {
     ...plan,
     placements: belowFirst ? [below, house, ...plan.placements] : [...plan.placements, below],
+    origins: belowFirst ? [buried, lotOrigin, ...plan.origins] : [...plan.origins, buried],
     underground: [{ definition, placement: below }],
   });
-  return { site, registry, above: plan.placements };
+  return { site, registry, above: plan.placements, origins: plan.origins };
 };
 
 describe('site map model', () => {
@@ -143,14 +146,18 @@ describe('site map model', () => {
   });
 
   it("draws a city's footprints in metres from its placements, leaving out those below ground", () => {
-    const { site, registry, above } = fixtureCityWithUnderground();
+    const { site, registry, above, origins } = fixtureCityWithUnderground();
     expect(above.length).toBeGreaterThan(0);
 
     const { layout, composition } = drawnSite(site, registry);
 
     expect(composition).toBeUndefined();
     expect(layout?.buildings).toEqual(
-      above.map((placement) => ({ template: placement.template.id, rect: metres(placedRect(placement)) })),
+      above.map((placement, index) => ({
+        template: placement.template.id,
+        origin: origins[index],
+        rect: metres(placedRect(placement)),
+      })),
     );
     expect(layout?.bounds).toEqual(metres(site.bounds));
     expect(layout?.cartography).toBe(site.publicCartography);

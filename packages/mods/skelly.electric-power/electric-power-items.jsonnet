@@ -37,7 +37,7 @@ local batteryBeam = lights.batteryBeam;
       size: [2, 2],
       description: 'A battered handheld radio. Its battery and metal casing can be salvaged.',
       salvageTimeGameMinutes: 5,
-      salvage: [{ item: 'scrap_metal', count: 1 }, { item: 'aa_battery', count: 1 }],
+      salvage: [{ item: 'scrap_steel', count: 1 }, { item: 'aa_battery', count: 1 }],
     },
     {
       id: 'flashlight',
@@ -165,8 +165,8 @@ local batteryBeam = lights.batteryBeam;
       skills: { mechanics: 1 },
       qualities: { wrenching: 1 },
       components: [
-        [{ item: 'scrap_metal', count: 4 }],
-        [{ item: 'sheet_metal_small', count: 1 }],
+        [{ item: 'scrap_steel', count: 4 }],
+        [{ item: 'sheet_steel_small', count: 1 }],
         [{ item: 'glass_lens', count: 1 }],
         [{ item: 'glass_bulb', count: 1 }],
         [{ item: 'copper_wire', count: 2 }],

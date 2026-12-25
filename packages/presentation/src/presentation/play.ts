@@ -67,14 +67,20 @@ import {
 } from '@skelly/engine/pose';
 import type { SaveSnapshot, SaveWorldOptions } from '@skelly/engine/save';
 import {
+  activeInputRecorder,
+  activeTickInputRecorder,
   createCommandRouter,
   createSession,
   createSimulationStepper,
+  freezeInputRecording,
   type InputRecording,
   type InputReplayVerification,
   inputReplayStoppedStatus,
   observeRealFrame,
+  recordFrameAdvance,
+  recordStreamedColumnChange,
   requireStart,
+  type SeatAim,
 } from '@skelly/engine/session';
 import {
   ActionMenu,
@@ -140,7 +146,7 @@ import {
   type Refusal,
   refusalText,
 } from '@skelly/engine/text';
-import { fittedOpening, projectedPiece, vehicleName } from '@skelly/engine/vehicles';
+import { fillerBounds, fittedOpening, projectedPiece, vehicleFillers, vehicleName } from '@skelly/engine/vehicles';
 import {
   AuthoredSite,
   type BlockEntity,
@@ -249,10 +255,12 @@ import { primaryActionHint } from '../ui/primaryActionHint.ts';
 import { mountReading } from '../ui/reading.ts';
 import { renderRest, type WaitViewAction } from '../ui/rest.ts';
 import { contentLookup, type SaveController } from '../ui/saveController.ts';
-import { type TankPourSource, tankPourActions } from '../ui/tankPours.ts';
+import { tankDraws } from '../ui/tankPours.ts';
 import {
-  type TankPourMenu,
-  tankPourMenu,
+  doorwayHintLine,
+  refusableEntries,
+  type TankDrawMenu,
+  tankDrawMenu,
   vehicleHeldEntries,
   vehiclePartHintLine,
   vehiclePress,
@@ -275,6 +283,7 @@ import type {
 } from './debugInterface.ts';
 import { debugTargetRay } from './debugTargetRay.ts';
 import { drawnFirearm } from './drawnFirearm.ts';
+import { createDriver, type Driver } from './driver.ts';
 import { isDriverCommandFor } from './driverConsumer.ts';
 import type { Engine } from './engine.ts';
 import { FrameObserver } from './frameObserver.ts';
@@ -304,6 +313,7 @@ import {
 } from './thirdPersonOrbit.ts';
 import { TierNotice } from './tierNotice.ts';
 import { finishLoadingFrame, WorldLoading } from './worldLoading.ts';
+import { type PressPlace, pressPlace, pressStands, type WorldPress } from './worldPress.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -547,18 +557,20 @@ const encodeRecentInputReplay = (
     readonly previousRecorder: InputReplayRecorder | undefined;
     readonly recorder: InputReplayRecorder | undefined;
     readonly stoppedReason: string | undefined;
+    readonly endCompression?: number | undefined;
   },
   worldOptions: SaveWorldOptions,
   endSnapshot: Readonly<SaveSnapshot>,
 ): Promise<Uint8Array> => {
-  const { previousRecorder, recorder, stoppedReason } = recording;
+  const { previousRecorder, recorder, stoppedReason, endCompression } = recording;
   if (stoppedReason) {
     throw new Error(inputReplayStoppedStatus(stoppedReason));
   }
   if (!recorder) {
     throw new Error('Input recording has not started');
   }
-  const inputs = joinInputReplayWindows(previousRecorder?.copyInputs(), recorder.copyInputs());
+  const joined = joinInputReplayWindows(previousRecorder?.copyInputs(), recorder.copyInputs());
+  const inputs = endCompression === undefined ? joined : { ...joined, endCompression };
   return encodeInputReplay(
     previousRecorder?.startSnapshot ?? recorder.startSnapshot,
     inputs,
@@ -605,11 +617,16 @@ export const restartInputRecording = (
   if (replaying) {
     return 'Recording cannot restart while a replay plays';
   }
+  if (recording.frozen) {
+    return 'Recording cannot restart while dead';
+  }
   if (!worldReady) {
     return INPUT_RECORDING_IDLE_STATUS;
   }
   recording.previous = undefined;
   recording.stoppedReason = undefined;
+  recording.frozen = false;
+  recording.frozenEndCompression = undefined;
   recording.recorder = startRecorder();
   return undefined;
 };
@@ -778,6 +795,14 @@ export interface PlayPage {
 const restoredDeathCheckpoint = (snapshot: Readonly<SaveSnapshot> | undefined): Readonly<SaveSnapshot> | undefined =>
   snapshot?.character.simulation.dead ? snapshot : undefined;
 
+const createInitialInputRecording = (deathSnapshot: Readonly<SaveSnapshot> | undefined): InputRecording => {
+  const recording: InputRecording = { recorder: undefined, previous: undefined, stoppedReason: undefined };
+  if (deathSnapshot !== undefined) {
+    freezeInputRecording(recording, deathSnapshot.character.simulation.compression.c);
+  }
+  return recording;
+};
+
 /** The physics that drives a run's vehicles, as the product makes it for an engine; its binary is loaded already. */
 export type VehiclePhysics = (engine: Engine) => NonNullable<Parameters<typeof createSession>[0]['vehicleMotion']>;
 
@@ -801,6 +826,7 @@ export interface StartPlayOptions {
     readonly inputs: ReplayInputData;
     readonly endStateFingerprint: string;
     readonly endSimTimestamp: number;
+    readonly endCompression: number;
     readonly startState: ReplayStartState;
   };
 }
@@ -1039,11 +1065,14 @@ const startPlayWith = (
   let debugTools: DebugRuntime | undefined;
   const framePhases = new FramePhases(() => realNow());
   const spectator = new SpectatorCamera();
+  /** The player's own drive; made once the session and the view are. */
+  let driver: Driver | undefined;
   /**
    * Whether the camera has left the player's eyes: the avatar stands whole where it was left, and every input that
    * would act for it, through the session's controls or straight from the page, is silenced.
    */
-  const cameraDetached = (): boolean => spectator.enabled || debugTools?.detachedView !== undefined;
+  const cameraDetached = (): boolean =>
+    spectator.enabled || debugTools?.detachedView !== undefined || driver?.detachedView !== undefined;
   let replayPlayer: InputReplayPlayer | undefined;
   const shouldCancelForViewerFocus = (reason: InputCancellationReason): boolean =>
     shouldCancelInputForViewerFocus(reason, replayPlayer !== undefined);
@@ -1073,7 +1102,7 @@ const startPlayWith = (
     armEnergyJoules: throwArmEnergyJoules,
   };
   const pendingPlayerTickActions = new PlayerTickActions();
-  let interactionPressTarget: InteractionTarget | undefined;
+  let interactionPress: WorldPress | undefined;
   const actionMenu = new ActionMenu();
   const furnitureActions = (entity: BlockEntity): ItemAction[] =>
     furnitureActionsFor(inventory, entity, session.character.knownRecipes);
@@ -1095,38 +1124,39 @@ const startPlayWith = (
       actionMenuTuning.directions.body,
     ).map((entry, index) => (plans[index]!.ok ? entry : { ...entry, unavailable: true }));
   };
-  const tankPourSource = (): TankPourSource => ({
-    inventory,
-    clock: sim.clock,
-    pourRefusal: (sourceUid, receiverUid) => session.pours.vesselRefusal(sourceUid, receiverUid),
-  });
-  const aimedTankPours = ({
-    vehicleId,
-    fittingId,
-    slot,
-  }: Extract<InteractionTarget, { kind: 'vehicle' }>): TankPourMenu =>
-    tankPourMenu(() => {
-      const tank =
-        slot === undefined
-          ? inventory.vehicles.get(vehicleId)?.fittings.find(({ id }) => id === fittingId)?.item
-          : undefined;
-      return tank ? tankPourActions(tankPourSource(), tank) : [];
-    });
+  const aimedTankDraws = ({ vehicleId, filler }: Extract<InteractionTarget, { kind: 'vehicle' }>): TankDrawMenu =>
+    tankDrawMenu(
+      () => {
+        const tank = inventory.vehicles.get(vehicleId)?.fittings.find(({ id }) => id === filler?.tankId)?.item;
+        return tank
+          ? tankDraws(
+              {
+                inventory,
+                pourRefusal: (sourceUid, receiverUid) => session.pours.vesselRefusal(sourceUid, receiverUid),
+              },
+              tank,
+            )
+          : [];
+      },
+      { blocked: screenText.interaction.blocked, directions: actionMenuTuning.directions.filler },
+    );
   /**
-   * A vehicle part's held actions besides its tap's: a fuel tank pours with a vessel in hand, and a seat that
-   * admits offers getting in. Only the debug drive spike drives a seated player or gets them out until #2402, so a page
-   * without it offers no seat.
+   * A vehicle part's held actions besides its tap's: a filler cap draws from its tank with a vessel in hand, and a seat
+   * with a way in, or its backrest, offers getting in. A refused seat offers it too, so that the hold says why.
    */
   const vehicleMenuEntries = (
     target: Extract<InteractionTarget, { kind: 'vehicle' }>,
-    pours: TankPourMenu = aimedTankPours(target),
+    draws: TankDrawMenu = aimedTankDraws(target),
   ): RadialAction[] => {
-    const { vehicleId, fittingId, slot } = target;
+    const { vehicleId, fittingId, slot, filler } = target;
+    if (filler) {
+      return draws.entries;
+    }
+    const seatId = slot === undefined ? session.seat.seatOf(vehicleId, fittingId) : undefined;
     return vehicleHeldEntries(
-      debugTools && slot === undefined ? session.seat.admission(vehicleId, fittingId).kind : undefined,
+      seatId === undefined ? undefined : session.seat.admission(vehicleId, seatId).kind,
       screenText.vehicle.getIn,
       actionMenuTuning.directions.vehicle,
-      pours.entries,
     );
   };
   /** A plug's one held action, greyed out with the reason when the unplug is refused. */
@@ -1136,19 +1166,19 @@ const startPlayWith = (
       return [];
     }
     const work = session.cables.unplugAdmission(entity, socket);
-    const label = actionText(registry).cables.unplug;
-    const action =
-      'refusal' in work
-        ? fillScreenText(screenText.interaction.blocked, { action: label, reason: work.refusal })
-        : label;
-    return radialEntries([{ id: 'unplug', label: action }], actionMenuTuning.directions.plug).map((entry) =>
-      'refusal' in work ? { ...entry, unavailable: true as const } : entry,
+    return refusableEntries(
+      {
+        id: 'unplug',
+        label: actionText(registry).cables.unplug,
+        refusal: 'refusal' in work ? work.refusal : undefined,
+      },
+      { blocked: screenText.interaction.blocked, directions: actionMenuTuning.directions.plug },
     );
   };
   /** The plug whose ring is open. */
   let plugMenu: { entityUid: number; socket: number } | undefined;
-  /** The part whose held actions the open vehicle menu offers, and the pours as it shows them. */
-  let vehicleMenu: { part: Extract<InteractionTarget, { kind: 'vehicle' }>; pours: TankPourMenu } | undefined;
+  /** The part or filler cap whose held actions the open ring offers, and the draw as it shows it. */
+  let vehicleMenu: { part: Extract<InteractionTarget, { kind: 'vehicle' }>; draws: TankDrawMenu } | undefined;
   /**
    * A world item's held actions when it has more than wielding: a placed charge with its pin in offers pulling it.
    * Without that, the hold wields at once and no ring opens.
@@ -1168,7 +1198,9 @@ const startPlayWith = (
     entries: emoteMenuEntries,
     perform: (emote) => router.emotes.perform(emote),
   });
-  const openTarget = (source: 'furniture' | 'held' | 'body' | 'vehicle' | 'item' | 'plug'): number | undefined => {
+  const openTarget = (
+    source: 'furniture' | 'held' | 'body' | 'vehicle' | 'filler' | 'item' | 'plug',
+  ): number | undefined => {
     const { opened } = actionMenu;
     return opened?.source === source ? opened.uid : undefined;
   };
@@ -1193,8 +1225,8 @@ const startPlayWith = (
     if (openTarget('plug') !== undefined) {
       return plugMenu && plugMenuEntries(plugMenu);
     }
-    if (openTarget('vehicle') !== undefined) {
-      return vehicleMenu && vehicleMenuEntries(vehicleMenu.part, vehicleMenu.pours);
+    if (openTarget('vehicle') !== undefined || openTarget('filler') !== undefined) {
+      return vehicleMenu && vehicleMenuEntries(vehicleMenu.part, vehicleMenu.draws);
     }
     const itemUid = openTarget('item');
     if (itemUid !== undefined) {
@@ -1208,7 +1240,14 @@ const startPlayWith = (
   let audio: GameAudio;
   let vehicleVoiceFeeds: readonly VehicleVoiceFeed[] = [];
   /** Nothing of a vehicle sounds while the game is paused, so an engine does not idle under the menu. */
-  const heardVehicleVoices = (): readonly VehicleVoiceFeed[] => (sim.paused ? [] : vehicleVoiceFeeds);
+  const heardVehicleVoices = (): readonly VehicleVoiceFeed[] => {
+    if (sim.paused) {
+      return [];
+    }
+    // A car the debug tools drive is theirs to sound.
+    const theirs = new Set(vehicleVoiceFeeds.map(({ key }) => key));
+    return [...vehicleVoiceFeeds, ...(driver?.voices.filter(({ key }) => !theirs.has(key)) ?? [])];
+  };
   const playSessionSound = (sound: Readonly<SoundEmission>): void =>
     audio.play(sound, sound.position.map((v) => v * s) as Vec3);
 
@@ -1216,7 +1255,9 @@ const startPlayWith = (
 
   let playtestObserver: PlaytestObserver | undefined;
   let debugLaserEnabled = true;
-  const inputRecording: InputRecording = { recorder: undefined, previous: undefined, stoppedReason: undefined };
+  /** World activity before successor entry must not rewrite the death checkpoint. */
+  let deathSnapshot = restoredDeathCheckpoint(options.restore);
+  const inputRecording = createInitialInputRecording(deathSnapshot);
   let replaySample: ReplayControlSample | undefined;
   let dispatchReplayAction: (action: ReplayAction, sample: ReplayControlSample) => void = () => undefined;
   replayPlayer = createInputReplayPlayer(options.replay?.inputs, (action, sample) =>
@@ -1257,7 +1298,12 @@ const startPlayWith = (
       beginSearch: (entity) => playtestObserver?.beginSearch(entity, nameOf(entity)),
       weaponInspected: (item) => guide?.weapons.inspected(item, registry),
       throwVisual: (launch, owner) => itemThrows.spawn(launch, owner),
-      spectatorAllows: (action) => spectator.allowsCommand(action) || isDriverCommandFor(debugTools, action),
+      spectatorAllows: (action) =>
+        spectator.allowsCommand(action) ||
+        isDriverCommandFor(debugTools, action) ||
+        isDriverCommandFor(driver, action) ||
+        // In a car the use key is the seat's, as the driving keys are.
+        (action === 'world.interact' && (debugTools?.carContext ?? driver?.carContext) !== undefined),
       screenInputCommand: (command) => screen.onInputCommand(command),
       locomotionPressed: (action) => resetOrbitOnLocomotion(action, thirdPersonOrbit),
       modal: {
@@ -1300,7 +1346,8 @@ const startPlayWith = (
     setReplaySample: (sample) => {
       replaySample = sample;
     },
-    recorder: () => inputRecording.recorder,
+    recorder: () => activeInputRecorder(inputRecording, Boolean(sim.dead), deathSnapshot !== undefined),
+    tickRecorder: () => activeTickInputRecorder(inputRecording, deathSnapshot !== undefined),
     stopRecordingForColumnOverflow: () => stepper.stopRecordingForColumnOverflow(),
     inputContext: () => inputContext(),
     pendingPlayerTickActions,
@@ -1340,9 +1387,10 @@ const startPlayWith = (
           actionMenu.sync('furniture', undefined);
           actionMenu.sync('body', undefined);
           actionMenu.sync('vehicle', undefined);
+          actionMenu.sync('filler', undefined);
           actionMenu.sync('item', undefined);
           actionMenu.sync('plug', undefined);
-          interactionPressTarget = interactionTargetAt();
+          interactionPress = pressedNow();
           interactInput.keyDown(action, at);
         },
         keyUp: (action, at) => {
@@ -1351,14 +1399,15 @@ const startPlayWith = (
             openTarget('furniture') !== undefined ||
             openTarget('body') !== undefined ||
             openTarget('vehicle') !== undefined ||
+            openTarget('filler') !== undefined ||
             openTarget('item') !== undefined ||
             openTarget('plug') !== undefined;
           interactInput.keyUp(action, at);
           if (confirming) {
-            interactionPressTarget = interactionTargetAt();
+            interactionPress = pressedNow();
             completeWorldInteraction('pocket');
           }
-          interactionPressTarget = undefined;
+          interactionPress = undefined;
         },
       },
       offHandUse: {
@@ -1376,6 +1425,7 @@ const startPlayWith = (
       cancelHeld: () => cancelHeldInput(),
     },
   });
+  const startDef = requireStart(config.content, config.startId, config.debug);
   const session = createSession({
     registry,
     vehicleMotion: options.vehiclePhysics(engine),
@@ -1385,7 +1435,7 @@ const startPlayWith = (
       ? {}
       : {
           startState: {
-            def: requireStart(config.content, config.startId, config.debug),
+            def: startDef,
             ...sessionChildSource(engine.site),
             debugStartKit: config.debug,
             loseSupport: (cell: Vec3) => engine.simulationWorld.support.lost(registry, cell, s),
@@ -1420,9 +1470,8 @@ const startPlayWith = (
     ...(options.restore ? { restore: options.restore } : {}),
     ready: (x, z) => engine.simulationWorld.ready(x, z),
     actorReady: (x, z) => engine.simulationWorld.ready(x, z),
-    // The game samples no driving keys until the player has them; a debug drive hands its own over.
     controls: Object.assign(debugGunPose.guard(silenceAvatar(spectator.guard(router.controls), cameraDetached)), {
-      drive: () => debugTools?.driveKeys,
+      drive: () => driver?.driveKeys,
     }),
     // The session works in blocks; playback is in metres.
     audio: {
@@ -1539,6 +1588,11 @@ const startPlayWith = (
   document.addEventListener('pointerdown', () => audio.unlock(), { once: true });
 
   const { sim, inventory, entities, feet, pileDistance, entityDistance, nameOf } = session;
+  sim.onFrameAdvance = (event) => {
+    if (!replayPlayer && deathSnapshot === undefined) {
+      recordFrameAdvance(inputRecording, event);
+    }
+  };
   let { queue, firearms, magazines, aim, quickbar, survival, rest, body, playerCombat } = session;
   /** A new character after death brings its own owners, while the world's owners above stay. */
   const bindControlledCharacter = (): void => {
@@ -1602,8 +1656,6 @@ const startPlayWith = (
     worldId: options.restore?.world.id ?? '',
     characterId: options.restore?.character.id ?? '',
   };
-  /** World activity before successor entry must not rewrite the death checkpoint. */
-  let deathSnapshot = restoredDeathCheckpoint(options.restore);
   const captureSnapshot = () => deathSnapshot ?? session.snapshot(snapshotIds);
   const snapshotHistory = createSnapshotHistory();
   if (!(options.saveController || options.restore)) {
@@ -1628,6 +1680,7 @@ const startPlayWith = (
         }
         return player.done + sim.scheduler.stepOf('player', sim.compression.c);
       },
+      playerTicks: () => sim.scheduler.tickCounts().get('player') ?? 0,
       compression: sim.compression,
     },
     frameReplay: (realSeconds) => session.frameReplay(realSeconds),
@@ -1638,8 +1691,14 @@ const startPlayWith = (
       return;
     }
     applyColumnLoad(cx, cz);
-    if (inputRecording.recorder) {
-      inputRecording.recorder.queueColumnChange(cx, cz, true);
+    if (!(deathSnapshot || sim.dead)) {
+      recordStreamedColumnChange(inputRecording, {
+        cx,
+        cz,
+        generated: true,
+        simTimestamp: sim.time,
+        simCompression: sim.lastFrameCompression,
+      });
     }
   };
   streamer.onColumnUnload = (cx, cz) => {
@@ -1647,8 +1706,14 @@ const startPlayWith = (
       return;
     }
     applyColumnUnload(cx, cz);
-    if (inputRecording.recorder) {
-      inputRecording.recorder.queueColumnChange(cx, cz, false);
+    if (!(deathSnapshot || sim.dead)) {
+      recordStreamedColumnChange(inputRecording, {
+        cx,
+        cz,
+        generated: false,
+        simTimestamp: sim.time,
+        simCompression: sim.lastFrameCompression,
+      });
     }
   };
   streamer.warmColumn = session.warmGround;
@@ -1682,6 +1747,9 @@ const startPlayWith = (
     // A debug tool's camera takes the mouse as its own look, leaving the avatar's untouched.
     if (debugTools?.detachedView) {
       debugTools.lookDetached(movementX, movementY);
+      return true;
+    }
+    if (driver?.look(movementX, movementY)) {
       return true;
     }
     return thirdPersonOrbit.rotate(
@@ -1794,7 +1862,6 @@ const startPlayWith = (
     powerControl: (entity) => powerControlPanel(entity, session.power, inventory),
     housingFaults: (entity) => housingFaults(registry, entity, session.power),
     chargerRevision: () => Math.floor(sim.time),
-    tankPours: (tank) => tankPourActions(tankPourSource(), tank),
     pictures: view.pictures,
     itemView: view.pictures,
     feet,
@@ -1864,12 +1931,7 @@ const startPlayWith = (
     dispatch: router.dispatchScreenCommand,
     sites: eitherSites(
       housingSites(session),
-      vehicleSites(
-        vehicleSiteSource(
-          { inventory, crafting: session.crafting },
-          { blockSize: s, pours: (tank) => tankPourActions(tankPourSource(), tank) },
-        ),
-      ),
+      vehicleSites(vehicleSiteSource({ inventory, crafting: session.crafting }, { blockSize: s })),
     ),
     details: (itemUid, site) => screen.showDetails(itemUid, site),
     targetView: worldTargetView(),
@@ -2019,6 +2081,7 @@ const startPlayWith = (
             previousRecorder: inputRecording.previous,
             recorder: inputRecording.recorder,
             stoppedReason: inputRecording.stoppedReason,
+            endCompression: inputRecording.frozen ? inputRecording.frozenEndCompression : sim.lastFrameCompression,
           },
           worldOptions,
           captureSnapshot(),
@@ -2123,6 +2186,25 @@ const startPlayWith = (
       cancelBackquoteGesture(backquoteGesture);
     },
   };
+  driver = createDriver({
+    yielded: () => debugTools?.carContext !== undefined,
+    registry,
+    blockSize: s,
+    vehicles: inventory.vehicles,
+    seat: session.seat,
+    drive: session.drive,
+    nowSimSeconds: () => sim.time,
+    // Ground not published is heard as none.
+    blockAt: (x, y, z) => {
+      const block = engine.simulationWorld.getBlock(x, y, z);
+      return block === NOT_LOADED ? 0 : block;
+    },
+    meshes: view.vehicles,
+    keyHeld: (action) => keyboardInput.held(action),
+    admitted: () => router.keyAdmitted(),
+    lookSensitivityRadiansPerPixel: playerTuning(registry).aim.lookSensitivityRadiansPerPixel,
+    viewRadiusChunks: () => config.radiusChunks,
+  });
   debugTools = debugModule?.attachDebugTools({
     engine,
     keyboard: keyboardInput,
@@ -2364,7 +2446,9 @@ const startPlayWith = (
       keyboardInput.cancel();
       sim.paused = syncMenuState().paused || (debugTools?.frozen ?? false);
       replayPlayState.restore(options.replay?.startState);
-      inputRecording.recorder = startInputRecorder();
+      if (!inputRecording.frozen) {
+        inputRecording.recorder = startInputRecorder();
+      }
     }
   };
   const resume = () => {
@@ -2527,7 +2611,7 @@ const startPlayWith = (
     heldActionPress.cancel();
     emotePress.cancel();
     wornLightInput.cancel();
-    interactionPressTarget = undefined;
+    interactionPress = undefined;
     cancelBackquoteGesture(backquoteGesture);
   });
 
@@ -2535,7 +2619,7 @@ const startPlayWith = (
     if (compression.interruption !== undefined) {
       return 'interrupted';
     }
-    const carContext = debugTools?.carContext;
+    const carContext = debugTools?.carContext ?? driver?.carContext;
     if (carContext) {
       return carContext;
     }
@@ -2573,7 +2657,7 @@ const startPlayWith = (
     // A dropped press never sees its release, and a press left pending refuses the key's next press.
     if (!keyboardInput.held('world.interact')) {
       interactInput.cancel();
-      interactionPressTarget = undefined;
+      interactionPress = undefined;
     }
   };
   const escapeClosesDebugMenu = (): boolean =>
@@ -2600,16 +2684,18 @@ const startPlayWith = (
     }
   };
   const handleDebugRelease = (action: string): boolean => {
-    if (!isDriverCommandFor(debugTools, action)) {
+    const consumer = isDriverCommandFor(driver, action) ? driver : debugTools;
+    if (!isDriverCommandFor(consumer, action)) {
       return false;
     }
-    const handled = debugTools?.handleRelease(action) === true;
-    // A release can end the exit hold, which hands the avatar back and changes the input context.
-    syncMenuState();
-    return handled;
+    return consumer?.handleRelease(action) === true;
   };
-  const handleDebugCommand = (action: string, at: number): boolean =>
-    dispatchDebugCommand(action, at, {
+  const handleDebugCommand = (action: string, at: number): boolean => {
+    if (driver?.handleAction(action)) {
+      syncMenuState();
+      return true;
+    }
+    return dispatchDebugCommand(action, at, {
       backquoteGesture,
       debugTools,
       facingYaw: input.controls.yaw,
@@ -2617,6 +2703,7 @@ const startPlayWith = (
       toggleReviewMap,
       syncMenuState,
     });
+  };
   const handleHintCommand = (action: string, phase: InputCommand['phase'], at: number): boolean =>
     routeBackquoteInput(backquoteGesture, action, {
       phase,
@@ -2637,7 +2724,7 @@ const startPlayWith = (
     heldActionPress.cancel();
     emotePress.cancel();
     wornLightInput.cancel();
-    interactionPressTarget = undefined;
+    interactionPress = undefined;
     cancelBackquoteGesture(backquoteGesture);
   };
   keyboardInput.command = (command) => router.dispatchInputCommand(command);
@@ -2719,8 +2806,43 @@ const startPlayWith = (
     };
   };
 
-  /** The view's pick for the affordance, the interact press and the debug ray; hand use picks from the session's eye. */
-  const interactionTargetAt = (): InteractionTarget | undefined => router.interactionTargetAt(eye(), lookDir());
+  /** What the player aims along from the seat they are in; undefined on foot and while not seeing from its eyes. */
+  const seatAim = (): SeatAim | undefined => (debugTools?.carContext ? debugTools.seatAim : driver?.seatAim);
+  /**
+   * The view's pick for the affordance, the interact press and the debug ray; hand use picks from the session's eye.
+   * From a seat it is another seat or a doorway of the player's own, aimed at from the seated eye.
+   */
+  const interactionTargetAt = (): InteractionTarget | undefined => {
+    if (!session.seat.occupied) {
+      return router.interactionTargetAt(eye(), lookDir());
+    }
+    const fromSeat = seatAim();
+    return fromSeat && session.seat.aimed(fromSeat);
+  };
+  const pressedFrom = (): PressPlace => pressPlace(session.seat.occupied, seatAim() !== undefined);
+  const pressedNow = (): WorldPress => ({ target: interactionTargetAt(), place: pressedFrom() });
+  /**
+   * What the use key does from a seat, on what is aimed at and nothing else: at a doorway of the player's own a tap
+   * works its door, if it has one, and a hold gets out through it; at another seat a hold moves there.
+   */
+  const seatedPayload = (
+    target: InteractionTarget | undefined,
+    mode: 'pocket' | 'wield',
+  ): ReplayActionPayload | undefined => {
+    const { occupied } = session.seat;
+    if (occupied && target?.kind === 'vehicle' && mode === 'wield') {
+      const { vehicleId, fittingId } = target;
+      return { kind: 'vehicle.move', vehicleId, from: occupied.fittingId, to: fittingId };
+    }
+    if (target?.kind !== 'doorway') {
+      return undefined;
+    }
+    const { vehicleId, seat, owner, opening } = target;
+    if (mode === 'pocket' && !session.seat.doorway(target)?.closures.length) {
+      return undefined;
+    }
+    return { kind: 'vehicle.doorway', vehicleId, seat, owner, opening, act: mode === 'wield' ? 'leave' : 'door' };
+  };
 
   /** The open cell in front of the surface in the crosshair, or at the end of reach when none is near. */
   const aimedCell = (): [number, number, number] => {
@@ -2800,14 +2922,20 @@ const startPlayWith = (
    * shows it.
    */
   const partName = (vehicleId: number, fittingId: string, slot?: string): HintText | undefined => {
-    const item = projectedPiece(session.vehicleParts.partsOf(vehicleId), fittingId, slot)?.item;
-    return (
-      item &&
-      conditionedName(
-        screenText.interaction,
-        conditionBand(registry, item.condition),
-        inventory.name(item).toLowerCase(),
-      )
+    // A fitted part is read from the build's record: projecting a moving car's parts for its name costs every frame.
+    const item =
+      slot === undefined
+        ? inventory.vehicles.get(vehicleId)?.fittings.find(({ id }) => id === fittingId)?.item
+        : projectedPiece(session.vehicleParts.partsOf(vehicleId), fittingId, slot)?.item;
+    if (!item) {
+      return undefined;
+    }
+    // Two front seats share one item, so the seat that drives is named for what it does.
+    const drives = slot === undefined && session.seat.driverOf(vehicleId) === fittingId;
+    return conditionedName(
+      screenText.interaction,
+      conditionBand(registry, item.condition),
+      drives ? screenText.vehicle.driverSeat : inventory.name(item).toLowerCase(),
     );
   };
 
@@ -3015,6 +3143,9 @@ const startPlayWith = (
         return { kind: 'body.search', bodyId: target.id };
       case 'body':
         return downedBodyPayload(target.id, mode);
+      // Only a seated look finds one; see `seatedPayload`.
+      case 'doorway':
+        return undefined;
       default:
         return furniturePayload(target, mode);
     }
@@ -3035,27 +3166,31 @@ const startPlayWith = (
   /** What a choice from a vehicle part's held actions does. */
   const vehicleChoicePayload = (
     target: Extract<InteractionTarget, { kind: 'vehicle' }>,
-    pours: TankPourMenu,
+    draws: TankDrawMenu,
     chosen: RadialAction | undefined,
   ): ReplayActionPayload | undefined => {
     const { vehicleId, fittingId } = target;
-    return chosen?.id === 'get_in' ? { kind: 'vehicle.seat', vehicleId, fittingId } : pours.payload(chosen?.id);
+    const seatId = session.seat.seatOf(vehicleId, fittingId);
+    return chosen?.id === 'get_in' && seatId !== undefined
+      ? { kind: 'vehicle.seat', vehicleId, fittingId: seatId }
+      : draws.payload(chosen?.id);
   };
 
   /**
    * A press on stowed kit opens the inventory, where the locker or rack that holds it is listed. A tap opens or shuts a
    * part that opens, as a building's door does; a hold offers the part's own held actions, such as getting into a seat
-   * or pouring into a tank, through the action menu. Any other press opens the Work on screen at the part.
+   * or drawing from a tank at its cap, through the action menu. Any other press opens the Work on screen at the part.
    */
   function vehiclePartPayload(
     target: Extract<InteractionTarget, { kind: 'vehicle' }>,
     mode: 'pocket' | 'wield',
   ): ReplayActionPayload | undefined {
     const { vehicleId, fittingId, slot } = target;
-    const pours = aimedTankPours(target);
-    const held = vehicleMenuEntries(target, pours);
+    const draws = aimedTankDraws(target);
+    const held = vehicleMenuEntries(target, draws);
+    const source = target.filler ? 'filler' : 'vehicle';
     const press = vehiclePress({
-      menuOpen: actionMenu.isOpen('vehicle', vehicleId) && vehicleMenu !== undefined,
+      menuOpen: actionMenu.isOpen(source, vehicleId) && vehicleMenu !== undefined,
       stowed: slot !== undefined,
       mode,
       opens: fittedOpening(inventory, vehicleId, fittingId)?.opening !== undefined,
@@ -3063,7 +3198,7 @@ const startPlayWith = (
     });
     switch (press) {
       case 'confirm': {
-        const { part, pours: shown } = vehicleMenu!;
+        const { part, draws: shown } = vehicleMenu!;
         return vehicleChoicePayload(part, shown, actionMenu.confirm(vehicleMenuEntries(part, shown)));
       }
       case 'inventory':
@@ -3072,38 +3207,45 @@ const startPlayWith = (
       case 'operate':
         return { kind: 'vehicle.part', vehicleId, fittingId };
       case 'menu':
-        vehicleMenu = { part: target, pours };
-        return vehicleChoicePayload(target, pours, actionMenu.open('vehicle', { uid: vehicleId }, held));
+        vehicleMenu = { part: target, draws };
+        return vehicleChoicePayload(target, draws, actionMenu.open(source, { uid: vehicleId }, held));
       default:
         openVehicle(vehicleId, fittingId);
         return undefined;
     }
   }
 
+  /** What the use key does on foot, a carried piece set down before anything aimed at. */
+  const footPayload = (
+    target: InteractionTarget | undefined,
+    mode: 'pocket' | 'wield',
+  ): ReplayActionPayload | undefined => {
+    if (entities.carrying()) {
+      return { kind: 'furniture.place', pos: aimedCell() };
+    }
+    if (target?.kind === 'vehicle') {
+      return vehiclePartPayload(target, mode);
+    }
+    return target && interactionPayload(target, mode);
+  };
+
   /**
    * While a piece is carried, either press sets it down wherever the crosshair points. While a spot is picked, a tap
    * confirms it and a hold leaves picking for the aimed piece's choice list, so a hold reaches every piece's actions.
    */
   function completeWorldInteraction(mode: 'pocket' | 'wield'): void {
-    if (input.controls.freeLooking) {
-      interactionPressTarget = undefined;
+    const press = interactionPress;
+    interactionPress = undefined;
+    if (input.controls.freeLooking || !(press && pressStands(press.place, pressedFrom()))) {
       return;
     }
-    const target = interactionPressTarget;
-    interactionPressTarget = undefined;
-    if (placementPicking.current && mode === 'pocket') {
+    const { target } = press;
+    if (!session.seat.occupied && placementPicking.current && mode === 'pocket') {
       confirmPlacementPicking();
       return;
     }
     placementPicking.end();
-    let payload: ReplayActionPayload | undefined;
-    if (entities.carrying()) {
-      payload = { kind: 'furniture.place', pos: aimedCell() };
-    } else if (target?.kind === 'vehicle') {
-      payload = vehiclePartPayload(target, mode);
-    } else if (target) {
-      payload = interactionPayload(target, mode);
-    }
+    const payload = session.seat.occupied ? seatedPayload(target, mode) : footPayload(target, mode);
     if (!payload) {
       return;
     }
@@ -3666,9 +3808,13 @@ const startPlayWith = (
     const sources = { inventory, text: screenText.interaction, keys: inputBindings };
     const piece = { name: () => pieceName(target.entity), switchHint: () => powerControlHint(target) };
     const held =
-      pourHint({ ...sources, pours: session.pours }, target, piece) ??
+      pourHint({ ...sources, pours: session.pours }, target, () => piece.switchHint() ?? piece.name()) ??
       cableHint({ ...sources, cables: session.cables }, target, piece);
-    return held ?? powerControlHint(target) ?? furnitureInteractionHint(target.entity, target.part);
+    const hint = held ?? powerControlHint(target) ?? furnitureInteractionHint(target.entity, target.part);
+    // The energiser says it too: another one can keep the run live while this one is off.
+    return entities.defOf(target.entity).fence
+      ? html`${hint} · ${screenText.fence[session.fenceLive(target.entity) ? 'live' : 'dead']}`
+      : hint;
   };
   const interactionHintFor = (
     target: InteractionTarget | undefined,
@@ -3698,7 +3844,11 @@ const startPlayWith = (
       case 'body':
         return downedBodyHint(target.id);
       case 'vehicle':
-        return vehiclePartHint(key, target);
+        return (
+          pourHint({ inventory, text: screenText.interaction, keys: inputBindings, pours: session.pours }, target, () =>
+            vehiclePartHint(key, target),
+          ) ?? vehiclePartHint(key, target)
+        );
       case 'cell': {
         const [action] = cellActionsFor(inventory, engine.simulationWorld, target.cell, {
           knownRecipes: session.character.knownRecipes,
@@ -3712,8 +3862,45 @@ const startPlayWith = (
         return blockHint();
     }
   };
+  /** What a tap and a hold on a doorway of the player's own seat do; see `doorwayHintLine`. */
+  const doorwayHint = (target: Extract<InteractionTarget, { kind: 'doorway' }>): HintText | undefined => {
+    const doorway = session.seat.doorway(target);
+    if (!doorway) {
+      return undefined;
+    }
+    const leaves = doorway.closures.flatMap((closure) => {
+      const fitted = fittedOpening(inventory, target.vehicleId, closure);
+      return fitted?.opening ? [{ closure, open: fitted.open, verbs: fitted.opening.verbs }] : [];
+    });
+    const presses = doorwayHintLine({ moving: doorway.moving, leaves });
+    if (presses.line === 'doorMoving') {
+      return lines.vehicleParts.doorMoving;
+    }
+    const key = keyCap(inputBindings, 'world.interact');
+    if (presses.line === 'doorwayBare') {
+      return fillHint(screenText.vehicle.doorwayBare, { key });
+    }
+    const part = partName(target.vehicleId, presses.closure);
+    return part && fillHint(screenText.vehicle[presses.line], { key, action: presses.action, part });
+  };
+  /** The prompt under the crosshair: from a seat what is aimed at, else at the wheel the starter's. */
+  const shownHint = (...aimed: Parameters<typeof interactionHintFor>): HintText | undefined => {
+    if (!session.seat.occupied) {
+      return interactionHintFor(...aimed);
+    }
+    const [target] = aimed;
+    if (target?.kind === 'vehicle') {
+      const part = partName(target.vehicleId, target.fittingId);
+      return part && fillHint(screenText.vehicle.moveSeat, { key: keyCap(inputBindings, 'world.interact'), part });
+    }
+    if (target?.kind === 'doorway') {
+      return doorwayHint(target);
+    }
+    const stands = driver?.prompt;
+    return stands && fillHint(screenText.vehicle[stands], { starter: keyCap(inputBindings, 'drive.starter') });
+  };
   /** The things aimed at that may hold a menu open; a carried piece leaves only a body's. */
-  type TargetMenu = 'furniture' | 'plug' | 'body' | 'vehicle' | 'item';
+  type TargetMenu = 'furniture' | 'plug' | 'body' | 'vehicle' | 'filler' | 'item';
   const menuAims = (
     target: InteractionTarget | undefined,
     carrying: boolean,
@@ -3726,7 +3913,7 @@ const startPlayWith = (
       case 'furniture':
         return { furniture: target.entity.window ? undefined : target.entity.uid, plug: target.entity.uid };
       case 'vehicle':
-        return { vehicle: target.vehicleId };
+        return target.filler ? { filler: target.vehicleId } : { vehicle: target.vehicleId };
       case 'item':
         return { item: target.item.uid };
       default:
@@ -3739,8 +3926,9 @@ const startPlayWith = (
    */
   const syncTargetMenus = (target: InteractionTarget | undefined, unpicked: boolean, carrying: boolean): void => {
     const pressed = unpicked && (replayPlayer !== undefined || keyboardInput.held('world.interact'));
-    const aims = pressed ? menuAims(target, carrying) : {};
-    for (const source of ['furniture', 'plug', 'body', 'vehicle', 'item'] as const) {
+    // From a seat the key's hold moves or gets out, so it opens no ring of the aimed part's actions.
+    const aims = pressed && !session.seat.occupied ? menuAims(target, carrying) : {};
+    for (const source of ['furniture', 'plug', 'body', 'vehicle', 'filler', 'item'] as const) {
       actionMenu.sync(source, aims[source], sim.paused);
     }
   };
@@ -3756,7 +3944,7 @@ const startPlayWith = (
     const { target, carry, pick } = seen;
     syncTargetMenus(target, pick === undefined, carry !== undefined);
     syncHeldActionMenu(sim.paused);
-    const interactionHint = interactionHintFor(target, carry, pick);
+    const interactionHint = shownHint(target, carry, pick);
     drawActionMenu(visible.interaction && input.locked && !debugTools?.buildOn);
     return playPromptText(
       {
@@ -3794,11 +3982,11 @@ const startPlayWith = (
     }
   };
 
-  /** A debug tool's camera over the spectator's, as the tool takes the view wherever the spectator was. */
+  /** A debug tool's camera or the driver's over the spectator's, as it takes the view wherever the spectator was. */
   const detachedViewOf = (): DetachedView | undefined => {
-    const debugView = debugTools?.detachedView;
-    if (debugView) {
-      return debugView;
+    const taken = debugTools?.detachedView ?? driver?.detachedView;
+    if (taken) {
+      return taken;
     }
     return spectator.body
       ? { position: [...spectator.body.pos], yaw: input.controls.yaw, pitch: input.controls.pitch }
@@ -3827,7 +4015,7 @@ const startPlayWith = (
       soleLiftMetres: session.playerSoleLiftMetres,
       lean: session.lean,
       lie: avatarLie(),
-      seat: debugTools?.avatarSeat,
+      seat: debugTools?.avatarSeat ?? driver?.avatarSeat,
       ads: adsViewPose(),
       adsAim: adsAimShown,
       eye: eye(),
@@ -4156,7 +4344,7 @@ const startPlayWith = (
       quickbarInput.cancel();
       interactInput.cancel();
       heldActionPress.cancel();
-      interactionPressTarget = undefined;
+      interactionPress = undefined;
     } else {
       input.controls.reload.advance(now, router.reloadBinding());
     }
@@ -4165,7 +4353,7 @@ const startPlayWith = (
       quickbarInput.cancel();
       interactInput.cancel();
       wornLightInput.cancel();
-      interactionPressTarget = undefined;
+      interactionPress = undefined;
       heldActionPress.cancel();
       emotePress.cancel();
     } else {
@@ -4283,6 +4471,12 @@ const startPlayWith = (
       input.locked,
       Boolean(debugTools?.buildOn),
     );
+  /** What a seated look is on, where its car is drawn, which in motion is between the simulation's steps. */
+  const seatedOutline = (on: Parameters<typeof session.seat.outline>[0]) => {
+    const vehicle = inventory.vehicles.get(on.vehicleId);
+    const box = vehicle && view.vehicles.drawnBounds(on.vehicleId, vehicle, session.seat.outline(on));
+    return box && [box];
+  };
   const markerServices = {
     cableParts: cablePartsOf(inventory, s),
     furniture: view.furniture,
@@ -4296,8 +4490,21 @@ const startPlayWith = (
       const record = inventory.deadBodies.get(id);
       return record && inventory.deadBodySearchBody(record, s);
     },
+    // A seated player's targets are all of their own build, and outlined as the pick met them.
     vehiclePart: (vehicleId: number, fittingId: string, slot?: string) =>
-      projectedPiece(session.vehicleParts.partsOf(vehicleId), fittingId, slot)?.boxes,
+      session.seat.occupied
+        ? seatedOutline({ vehicleId, fittingId })
+        : projectedPiece(session.vehicleParts.partsOf(vehicleId), fittingId, slot)?.boxes,
+    doorway: (at: Extract<InteractionTarget, { kind: 'doorway' }>) => seatedOutline(at),
+    vehicleFiller: (vehicleId: number, fittingId: string, port: string) => {
+      const vehicle = inventory.vehicles.get(vehicleId);
+      const filler =
+        vehicle &&
+        vehicleFillers(registry, vehicle, session.vehicleParts.partsOf(vehicleId)).find(
+          (cap) => cap.fittingId === fittingId && cap.port === port,
+        );
+      return filler && fillerBounds(filler);
+    },
     blockSize: s,
   };
 
@@ -4437,7 +4644,8 @@ const startPlayWith = (
     observePlaytestFrame(elapsedReal, now);
     debugTools?.advanceRagdollSweep(dt);
     debugTools?.afterSimulationStep();
-    // The tools may have taken the avatar's seat or let go of it, which changes the input context.
+    driver?.advance();
+    // The tools and the driver may have taken the avatar's seat or let go of it, which changes the input context.
     keyboardInput.sync();
     const syncStart = framePhases.begin();
     const { sky } = view.syncWorld({
@@ -4455,6 +4663,7 @@ const startPlayWith = (
       actors: actorStore,
       frozen: debugTools !== undefined && (actorSystem.isFrozen || gameFrozen),
       perceptionLabels: perceptionLabelsEnabled,
+      seatedVehicleId: session.seat.occupied?.vehicleId,
     });
     framePhases.end('syncWorld', syncStart);
     const poseStart = framePhases.begin();
@@ -4680,6 +4889,11 @@ const startPlayWith = (
     input.controls.walking = false;
     snapshotIds = { ...snapshotIds, characterId: crypto.randomUUID() };
     deathSnapshot = undefined;
+    inputRecording.frozen = false;
+    inputRecording.frozenEndCompression = undefined;
+    inputRecording.previous = undefined;
+    inputRecording.stoppedReason = undefined;
+    inputRecording.recorder = startInputRecorder();
     options.saveController?.enterCharacter(snapshotIds.characterId);
     presentedDeath = undefined;
     sim.paused = syncMenuState().paused || (debugTools?.frozen ?? false);
@@ -4694,6 +4908,7 @@ const startPlayWith = (
     const { cause, time } = dead;
     const survived = elapsedGameSeconds(sim.clock, time) - elapsedGameSeconds(sim.clock, sim.enteredAt);
     if (deathSnapshot === undefined) {
+      freezeInputRecording(inputRecording, sim.lastFrameCompression);
       deathSnapshot = session.snapshot(snapshotIds);
       options.saveController?.finishDeath();
       recording?.metrics.recordDeath(cause, survived);

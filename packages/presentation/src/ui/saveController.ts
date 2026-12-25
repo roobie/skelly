@@ -57,6 +57,8 @@ export const contentLookup = (registry: Registry, ...[kind, id, item]: SaveConte
       return wornOccupancyIssue(registry, id, item) === undefined;
     case 'furniture':
       return registry.furniture.has(id);
+    case 'coldStore':
+      return registry.furniture.get(id)?.coldFoodRate !== undefined;
     case 'boarding':
       return registry.boardings.has(id);
     case 'climbable':

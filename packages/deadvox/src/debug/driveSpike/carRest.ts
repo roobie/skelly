@@ -1,9 +1,7 @@
-import { sinCosOf } from '@skelly/engine/math';
 import type { CarModel } from '@skelly/engine/vehicles';
 import {
   asksToStart,
   atRest,
-  type BodyPose,
   type CarriedVehicle,
   carriedPose,
   type DriveInput,
@@ -13,22 +11,9 @@ import {
   restStep,
   steersByTracks,
 } from '@skelly/engine/vehicles';
-import { Matrix4, Quaternion, Vector3 } from 'three';
 import { STEP_SECONDS } from '../../vehicleMotion/contactModel.ts';
 import { PARKED_INPUT } from './driveInput.ts';
 import type { CarPose } from './spikeWorld.ts';
-
-/** Where the car of the build parked at `parked` has its body when the build is carried by `carry`. */
-export const bodyCarriedBy = (
-  { position, yaw }: ParkedPlacement,
-  { rotation: r, translation: t }: RigidPose,
-): BodyPose => {
-  const move = new Matrix4().set(r[0], r[1], r[2], t[0], r[3], r[4], r[5], t[1], r[6], r[7], r[8], t[2], 0, 0, 0, 1);
-  const { x, y, z } = new Vector3(...position).applyMatrix4(move);
-  const { sin, cos } = sinCosOf(yaw / 2);
-  const turn = new Quaternion().setFromRotationMatrix(move).multiply(new Quaternion(0, sin, 0, cos));
-  return { position: { x, y, z }, rotation: { x: turn.x, y: turn.y, z: turn.z, w: turn.w } };
-};
 
 /**
  * Reads the spike's car as the simulation is to carry its build. The car's body is the one owner of where the build

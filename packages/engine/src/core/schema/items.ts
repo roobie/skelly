@@ -764,6 +764,8 @@ export const RecoveryWorkSchema = strictObject({
   timeGameMinutes: PositiveGameMinutes,
   /** Mechanism role; the provider's skill scales the yields, and a role with no provider adds no requirement. */
   skill: capabilitySelection('skills'),
+  /** Mandatory tool qualities required for this recovery; missing any refuses recovery rather than degrading to salvage. */
+  qualities: optional(record(Id, QualityLevel)),
   yields: pipe(array(DisassemblyYieldSchema), nonEmpty('needs at least one yield')),
 });
 
@@ -1371,11 +1373,14 @@ const VehicleFittingSchema = strictObject({
    */
   fillers: optional(record(Id, nullable(Id))),
   /**
-   * On a seat, how a body gets to it from outside: the openings it passes, outermost first, each the port `opening` of
-   * the fitting `owner`; an open cab's is one bound open by design. A seat without one has no way in.
+   * On a seat, the ways a body gets to it from outside, each the openings it passes, outermost first, as the port
+   * `opening` of the fitting `owner`; an open cab's is one bound open by design. A seat without one has no way in.
    */
   wayIn: optional(
-    pipe(array(strictObject({ owner: Id, opening: Id })), nonEmpty('a way in passes at least one opening')),
+    pipe(
+      array(pipe(array(strictObject({ owner: Id, opening: Id })), nonEmpty('a way in passes at least one opening'))),
+      nonEmpty('a seat with a way in has at least one'),
+    ),
   ),
 });
 

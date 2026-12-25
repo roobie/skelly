@@ -16,6 +16,9 @@
           "emote": {
             "gun": 0
           },
+          "filler": {
+            "drawOut": 270
+          },
           "furniture": {
             "board_up": 315,
             "continue": 135,
@@ -56,9 +59,7 @@
             "torso": 180
           },
           "vehicle": {
-            "drawOut": 270,
-            "get_in": 0,
-            "pourIn": 90
+            "get_in": 0
           }
         },
         "entryCap": 8,
@@ -102,6 +103,7 @@
         "causes": {
           "actor": "an attacker",
           "bearTrap": "a bear trap",
+          "fence": "an electric fence",
           "foodPoisoning": "food poisoning",
           "grenade": "a grenade"
         },
@@ -303,6 +305,7 @@
           "operate": "{action} the {part}",
           "seated": "I'm already sitting",
           "stillMoving": "It's still moving",
+          "trapped": "The trap has my leg",
           "wrongSide": "The door's on the other side"
         }
       },
@@ -466,6 +469,10 @@
         "liquidWrongKind": "It doesn't take {liquid}",
         "loadedInHardCase": "I can't put a loaded container inside a hard case",
         "locked": "It's locked",
+        "machineNoPower": "The {piece} has no power",
+        "machineNotWired": "The {piece} isn't wired in",
+        "machineOff": "The {piece} is switched off",
+        "machineOverloaded": "There isn't enough power for the {piece}",
         "materialsChanged": "My materials have changed",
         "needsBothHands": "It needs both hands",
         "needsSling": "It needs a sling to go on my shoulder",
@@ -485,6 +492,7 @@
         "noRoom": "There's no room",
         "noRoomOnMe": "I've no room for it",
         "noRoomThere": "There's no room there",
+        "noTank": "There's no tank",
         "notBarred": "It isn't barred",
         "notDoor": "It isn't a door",
         "notInHands": "I'm not holding the {item}",
@@ -570,7 +578,8 @@
       },
       "doorCloseBlockedMessages": {
         "other": "Something's in the way",
-        "player": "You're in the way"
+        "player": "You're in the way",
+        "vehicle": "A vehicle's in the way"
       },
       "furnitureMoveMessages": {
         "barricaded": "Something's in the doorway",
@@ -643,6 +652,9 @@
           "stop": "Stop",
           "stopHint": "{key}: stop {name}"
         },
+        "coldStore": {
+          "detail": "Food inside ages at {percent}% of the usual speed while this has power."
+        },
         "consumerSupply": {
           "idle": "Idle",
           "noSupply": "No power",
@@ -687,6 +699,7 @@
           "pagePosition": "{first}–{last} / {total}",
           "pickSpot": "Pick a spot: {item}",
           "pickedSpareGone": "That part is out of reach",
+          "poweredStation": "Station: {station} · {watts} W",
           "previousPage": "Previous page",
           "quality": "{quality}: best {best} / needs {required}",
           "remaining": "{span} game time left",
@@ -747,6 +760,10 @@
           "gun": "Gun",
           "press-check": "Press-check",
           "shut-cover": "Shut cover"
+        },
+        "fence": {
+          "dead": "Dead",
+          "live": "Live"
         },
         "handling": {
           "castPreparing": "Preparing {spell}",
@@ -1102,16 +1119,21 @@
         "vehicle": {
           "assembly": "Vehicle",
           "cancel": "Cancel",
+          "doorwayBare": "{key} (hold): get out",
+          "doorwayOpen": "{key}: {action} the {part} · {key} (hold): get out",
+          "doorwayShut": "{key}: {action} the {part}",
           "drawOut": "Draw into {item}",
+          "driverSeat": "driver's seat",
           "empty": "{site}: empty",
+          "engineOff": "{starter} (hold): start the engine",
           "getIn": "Get in",
+          "moveSeat": "{key} (hold): move to the {part}",
           "noPart": "No part in reach fits",
           "operate": "{key}: {action} the {part} ({vehicle}) · {key} (hold): work on it",
           "operateSeat": "{key}: {action} the {part} ({vehicle}) · {key} (hold): get in",
-          "pourIn": "Pour from {item}",
           "seat": "{key}: work on the {part} ({vehicle}) · {key} (hold): get in",
           "stowed": "{key}: open the inventory for the {part} ({vehicle})",
-          "tank": "{key}: work on the {part} ({vehicle}) · {key} (hold): pour fuel",
+          "tank": "{key}: work on the {part} ({vehicle}) · {key} (hold): draw fuel",
           "vesselInHand": "{item} {hand}",
           "work": "{key}: work on the {part} ({vehicle})"
         },

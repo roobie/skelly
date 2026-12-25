@@ -12,18 +12,20 @@ import {
 import {
   AuthoredSite,
   BLOCK_SIZE,
+  type BuildingOrigin,
   buildingFootprint,
   buildRunSite,
+  type CityOrigin,
   CitySite,
   ComposedSiteRefusal,
   createTerrainEvaluator,
   footprint,
   type LootContext,
   type LootPointSource,
+  layoutCartography,
   type PlacedActorSpawn,
   type PublicCartographicFeature,
   placementLootContext,
-  publicTracks,
   type SiteComposition,
   sitePalette,
   TEMPLATE_BLOCK_SIZE,
@@ -43,12 +45,24 @@ const UNFRAMED_HALF_METRES = 128;
 type BuiltLayout = AuthoredSite['layout'];
 type Rect = ReturnType<typeof buildingFootprint>;
 
+/** What placed a building, from the record of whoever placed it: the composer's or the city planner's. */
+export type MapOrigin = BuildingOrigin | CityOrigin;
+
 /** A building the map draws: what stands there and the ground it covers, in metres. */
 interface SiteMapBuilding {
   /** The template or assembly id; a stress city's stacked building has its compiled `id×N`. */
   template: string;
   style?: string | undefined;
+  /** Undefined for a layout nothing composed. */
+  origin?: MapOrigin | undefined;
   rect: Rect;
+}
+
+/** A roaming group at its start, in metres: the range a layout draws its size from, or the size a city drew. */
+interface SiteMapHorde {
+  id: string;
+  position: readonly [number, number, number];
+  members?: number | readonly [number, number] | undefined;
 }
 
 /**
@@ -61,7 +75,7 @@ interface SiteMapLayout {
   /** In the order the site holds them, so an index names the same building to its composition and inspection. */
   buildings: readonly SiteMapBuilding[];
   cartography: readonly PublicCartographicFeature[];
-  hordes?: BuiltLayout['hordes'];
+  hordes?: readonly SiteMapHorde[] | undefined;
   player?: Pick<BuiltLayout['player'], 'position'>;
 }
 
@@ -172,10 +186,12 @@ const framedBounds = (layout: SiteMapLayout | undefined, state: SiteMapState): S
 const layoutBuildings = (
   registry: StartupContent['registry'],
   buildings: BuiltLayout['buildings'],
+  origins: SiteComposition['buildings'] | undefined,
 ): SiteMapBuilding[] =>
-  buildings.map((building) => ({
+  buildings.map((building, index) => ({
     template: building.template,
     style: building.style,
+    origin: origins?.[index],
     rect: buildingFootprint(registry, building),
   }));
 
@@ -190,7 +206,7 @@ const shownPlacements = (city: CitySite): number[] => {
 };
 
 /** A city's footprints are those placements, its tracks the streets it publishes. */
-const cityLayout = (city: CitySite): SiteMapLayout => {
+const cityLayout = (city: CitySite, shown: readonly number[]): SiteMapLayout => {
   const metres = ({ x0, z0, x1, z1 }: Rect): Rect => ({
     x0: x0 * TEMPLATE_BLOCK_SIZE,
     z0: z0 * TEMPLATE_BLOCK_SIZE,
@@ -199,14 +215,42 @@ const cityLayout = (city: CitySite): SiteMapLayout => {
   });
   return {
     bounds: metres(city.bounds),
-    buildings: shownPlacements(city).map((index) => {
+    buildings: shown.map((index) => {
       const placement = city.placements[index]!;
+      const origin = city.plan.origins[index]!;
       const [width, depth] = footprint(placement);
       const [x, , z] = placement.origin;
-      return { template: placement.template.id, rect: metres({ x0: x, z0: z, x1: x + width, z1: z + depth }) };
+      return {
+        template: placement.template.id,
+        style: 'style' in origin ? origin.style : undefined,
+        origin,
+        rect: metres({ x0: x, z0: z, x1: x + width, z1: z + depth }),
+      };
     }),
     cartography: city.publicCartography,
+    hordes: city.hordeSpawns.map(({ id, pos: [x, y, z], members }) => ({
+      id,
+      position: [x * TEMPLATE_BLOCK_SIZE, y * TEMPLATE_BLOCK_SIZE, z * TEMPLATE_BLOCK_SIZE],
+      members,
+    })),
     player: { position: city.spawn.pos },
+  };
+};
+
+/** The city's accessors, addressed by the index of a drawn building. */
+const cityInspection = (city: CitySite, shown: readonly number[]): SiteMapInspection => {
+  const drawnAt = new Map(shown.map((placement, index) => [placement, index]));
+  return {
+    loot: (index) => ({
+      context: placementLootContext(city.placements[shown[index]!]!),
+      points: city.buildingLoot(shown[index]!),
+    }),
+    // A marker under an undrawn placement gets -1: still a marker spawn, on no drawn building's card.
+    actorSpawns: city.actorSpawns.map(({ spawn, building }) => ({
+      spawn,
+      building: building === undefined ? undefined : (drawnAt.get(building) ?? -1),
+    })),
+    eventRules: [],
   };
 };
 
@@ -220,9 +264,13 @@ export const drawnSite = (
   registry: StartupContent['registry'],
 ): Pick<SiteMapModel, 'layout' | 'composition' | 'inspection' | 'refusal' | 'stock'> => {
   if (built instanceof ComposedSiteRefusal) {
-    const { bounds, buildings, tracks, composition } = built.partial;
+    const { bounds, buildings, composition } = built.partial;
     return {
-      layout: { bounds, buildings: layoutBuildings(registry, buildings), cartography: publicTracks(tracks) },
+      layout: {
+        bounds,
+        buildings: layoutBuildings(registry, buildings, composition.buildings),
+        cartography: layoutCartography(built.partial),
+      },
       composition,
       inspection: undefined,
       refusal: { ...built.refused, message: built.message },
@@ -232,9 +280,9 @@ export const drawnSite = (
   if (built instanceof CitySite) {
     const shown = shownPlacements(built);
     return {
-      layout: cityLayout(built),
+      layout: cityLayout(built, shown),
       composition: undefined,
-      inspection: undefined,
+      inspection: cityInspection(built, shown),
       refusal: undefined,
       stock: projectedStock(built, (index) =>
         withCorpseStock(registry, 'city', built.placements[shown[index]!]!, built.buildingLoot(shown[index]!)),
@@ -246,7 +294,7 @@ export const drawnSite = (
     return {
       layout: {
         bounds,
-        buildings: layoutBuildings(registry, buildings),
+        buildings: layoutBuildings(registry, buildings, built.composition?.buildings),
         cartography: built.publicCartography,
         hordes,
         player: { position: player.position },

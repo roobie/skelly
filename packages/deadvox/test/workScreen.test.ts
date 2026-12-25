@@ -66,7 +66,7 @@ const open = (initial: readonly WorkSite[], site?: string) => {
   const session = {
     inventory: { registry },
     character: { knownRecipes: new Set<string>(), skills: {} },
-    reach: () => ({}),
+    reach: () => ({ workstations: [] }),
     crafting: { startReason: () => undefined },
   } as unknown as Session;
   const dispatch = vi.fn(() => undefined);
@@ -167,7 +167,7 @@ describe('a Work on review of another model', () => {
     const root = document.createElement('section');
     document.body.append(root);
     // One reach throughout, so only the target can ask for the redraw.
-    const reach = {};
+    const reach = { workstations: [] };
     const session = {
       inventory: { registry },
       character: { knownRecipes: new Set<string>(), skills: {} },
@@ -207,7 +207,7 @@ describe('a Work on review of a piece no producer serves', () => {
     const session = {
       inventory: { registry, entities: { defOf: () => type } },
       character: { knownRecipes: new Set<string>(), skills: {} },
-      reach: () => ({}),
+      reach: () => ({ workstations: [] }),
       crafting: {
         startReason: () => undefined,
         previewTakeApartEntity: () => ({ plan: undefined, refusal: undefined }),

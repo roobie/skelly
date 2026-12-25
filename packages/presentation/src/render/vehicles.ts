@@ -1,10 +1,12 @@
 import type { Registry } from '@skelly/engine/content';
 import type { Inventory, Item } from '@skelly/engine/inventory';
+import type { ColumnReveal } from '@skelly/engine/mesh';
 import type { SkyBounds } from '@skelly/engine/sky';
 import {
   applyPose,
   blockingBoxes,
   invertPose,
+  parkedPlacementOf,
   projectVehicleParts,
   type RigidPose,
   seatedPose,
@@ -15,15 +17,17 @@ import {
   type VehiclePartProjection,
   vehiclePartPoses,
 } from '@skelly/engine/vehicles';
-import type { Vec3 } from '@skelly/engine/world';
-import { type BufferGeometry, Group, type Material, Matrix4, Mesh, type Object3D } from 'three';
+import { CHUNK, toChunk, type Vec3 } from '@skelly/engine/world';
+import type { ModelBox } from '@skelly/thing-core/schema';
+import { Box3, type BufferGeometry, Group, type Material, Matrix4, Mesh, type Object3D, Vector3 } from 'three';
 import { type ItemLook, itemFinishLook, itemFinishName, itemLook } from './itemLook.ts';
-import { applyItemStateLook, disposeItemStateMaterials } from './itemStateLook.ts';
+import { applyItemStateLook, disposeItemStateMaterials, materialLook } from './itemStateLook.ts';
 import type { ModelLibrary } from './models.ts';
 import { setShadowCasterClass } from './shadowCasterClasses.ts';
-import { addSkyCellAnchors, OwnGeometry, skyAnchoredCopy } from './skyAnchor.ts';
+import { type SharedCopy, SharedSkyMaterials } from './sharedSkyMaterials.ts';
+import { addSkyCellAnchors, OwnGeometry } from './skyAnchor.ts';
 import { freezeMatrices } from './staticMatrices.ts';
-import type { VehicleFinishes } from './vehicleFinishes.ts';
+import { isFinished, type VehicleFinishes } from './vehicleFinishes.ts';
 
 type Vehicle = NonNullable<ReturnType<VehicleInstances['get']>>;
 type PartPose = VehiclePartProjection['pose'];
@@ -39,9 +43,9 @@ interface Kit {
  * What a build is drawn from beyond content and the renderer's own settings, which last as long as the renderer: its
  * record, which the instance store replaces on every change to the build; what the projection and the paint read of
  * its parts' items, which an item may change in place, a holder's contents included; the kit stowed in its parts'
- * slots, as of an inventory version; whether finishes show; and the part and kit models still loading. While all of
- * these stand, so does the drawing, and the build needs no projection. Other models loading leave it alone, so a build
- * is redrawn only as its own parts and kit arrive.
+ * slots, as of an inventory version; whether finishes show; and the part and kit models it lacks. A build is drawn
+ * once none of those is still to arrive (`ModelLibrary.awaiting`; `VehicleMeshes.inUse` says when it cannot wait), so
+ * while the build waits for none and the rest stands, so does its drawing, and it needs no projection.
  */
 interface DrawnFrom {
   readonly vehicle: Vehicle;
@@ -54,7 +58,19 @@ interface DrawnFrom {
   readonly kit: readonly string[];
   readonly kitVersion: number;
   readonly finished: boolean;
-  readonly loading: readonly string[];
+  readonly lacking: readonly string[];
+}
+
+/** A sync starts no further first drawing once its first drawings have anchored this many vertices. */
+const FIRST_DRAWING_VERTICES = 20_000;
+
+/** What one sync draws the builds as of. */
+interface Frame {
+  readonly vehicles: VehicleInstances;
+  readonly light: VehicleOccupancy;
+  readonly simSeconds: number;
+  readonly version: number;
+  readonly seatedIn: number | undefined;
 }
 
 interface RenderedVehicle {
@@ -62,8 +78,8 @@ interface RenderedVehicle {
   /** What the drawing was last found to stand for; a change that leaves the signature alone updates it. */
   drawnFrom: DrawnFrom;
   readonly group: Group;
-  /** The anchored geometry and material copies made for this build alone, freed with it. */
-  readonly owned: readonly (BufferGeometry | Material)[];
+  /** The geometry anchored for this build alone and its holds on shared materials, given up with it. */
+  readonly owned: readonly Pick<BufferGeometry, 'dispose'>[];
   /** Each drawn part's posing group by fitting id, which a swing moves without a rebuild. */
   readonly posed: ReadonlyMap<string, Group>;
   /** The parts posed off where they are saved at the last frame, which the next frame stands right once they rest. */
@@ -100,13 +116,13 @@ const materialsOf = (mesh: Mesh): Material[] => (Array.isArray(mesh.material) ? 
 
 const signatureOf = (
   parts: readonly VehiclePartProjection[],
-  { items, kit, finished, loading }: Pick<DrawnFrom, 'items' | 'kit' | 'finished' | 'loading'>,
+  { items, kit, finished, lacking }: Pick<DrawnFrom, 'items' | 'kit' | 'finished' | 'lacking'>,
 ): string =>
   JSON.stringify([
     items,
     kit,
     finished,
-    loading,
+    lacking,
     parts.map(({ fittingId, item, model, transform, pose }) => [
       fittingId,
       item.uid,
@@ -118,11 +134,23 @@ const signatureOf = (
     ]),
   ]);
 
+const poseMatrix = ({ rotation: r, translation: t }: PartPose | RigidPose, into: Matrix4): Matrix4 =>
+  into.set(r[0], r[1], r[2], t[0], r[3], r[4], r[5], t[1], r[6], r[7], r[8], t[2], 0, 0, 0, 1);
+
 /** Stands a part's posing group at `pose`; a rigid pose decomposes with unit scale. */
-const setPose = (posed: Group, { rotation: r, translation: t }: PartPose): void => {
-  new Matrix4()
-    .set(r[0], r[1], r[2], t[0], r[3], r[4], r[5], t[1], r[6], r[7], r[8], t[2], 0, 0, 0, 1)
-    .decompose(posed.position, posed.quaternion, posed.scale);
+const setPose = (posed: Group, pose: PartPose): void => {
+  poseMatrix(pose, new Matrix4()).decompose(posed.position, posed.quaternion, posed.scale);
+};
+
+/** The box round everything `parts` draw where the build is parked, in world metres. */
+const parkedReach = (parts: readonly VehiclePartProjection[]): Box3 => {
+  const reach = new Box3();
+  const corner = new Vector3();
+  for (const { min, max } of parts.flatMap(blockingBoxes)) {
+    reach.expandByPoint(corner.set(...min));
+    reach.expandByPoint(corner.set(...max));
+  }
+  return reach;
 };
 
 /** A part's pose as a three.js parent of its placed model, or a stowed item's as the parent of its model. */
@@ -207,26 +235,61 @@ export class VehicleMeshes {
   private readonly models: ModelLibrary;
   private readonly blockSize: number;
   private readonly finishes: Pick<VehicleFinishes, 'enabled' | 'dress'> | undefined;
+  private readonly reveal: ColumnReveal | undefined;
+  /** Each build's `parkedReach`, as of the record it was projected from. */
+  private readonly reaches = new Map<number, { readonly vehicle: Vehicle; readonly box: Box3 }>();
+  private readonly materials = new SharedSkyMaterials();
+  private readonly drawnBox = new Box3();
+  private readonly drawnPose = new Matrix4();
   private occupied: { vehicles: VehicleInstances; light: VehicleOccupancy } | undefined;
-  /** The model library's version at the last sync, and whether it has loaded anything since the one before. */
-  private modelsSeen: number | undefined;
-  private modelsLoaded = false;
+  /** What each build that waits for models to be drawn was last found to be drawn from. */
+  private readonly waiting = new Map<number, DrawnFrom>();
+  /** The vertices first drawings have anchored in this sync. */
+  private anchored = 0;
+  /** The vehicles' `revision` and `builtRevision` as the reaches were last checked against them. */
+  private reachRevision = 0;
+  private reachBuilt = 0;
 
   constructor(
     registry: Registry,
     models: ModelLibrary,
     blockSize: number,
-    finishes?: Pick<VehicleFinishes, 'enabled' | 'dress'>,
+    {
+      finishes,
+      reveal,
+    }: { finishes?: Pick<VehicleFinishes, 'enabled' | 'dress'> | undefined; reveal?: ColumnReveal | undefined } = {},
   ) {
     setShadowCasterClass(this.group, 'vehicles');
     this.registry = registry;
     this.models = models;
     this.blockSize = blockSize;
     this.finishes = finishes;
+    this.reveal = reveal;
   }
 
   groupFor(id: number): Object3D | undefined {
     return this.rendered.get(id)?.group;
+  }
+
+  /**
+   * The box, along the world's axes and in metres, round points of build `id`'s own frame where the build is drawn now:
+   * parked, stood where the simulation has it, or carried. Undefined for no points.
+   */
+  drawnBounds(id: number, vehicle: Vehicle, points: readonly Readonly<Vec3>[]): ModelBox | undefined {
+    if (points.length === 0) {
+      return undefined;
+    }
+    const { position, yaw } = parkedPlacementOf(vehicle, this.blockSize);
+    const parked = new Matrix4().makeRotationY(yaw).setPosition(...position);
+    // A build not yet drawn, as one never yet in a shown column, has no matrix to read.
+    const drawn = this.rendered.get(id)?.group.matrix ?? this.movedTo(id);
+    const frame = drawn ? parked.premultiply(drawn) : parked;
+    const box = new Box3();
+    const point = new Vector3();
+    for (const at of points) {
+      box.expandByPoint(point.set(...at).applyMatrix4(frame));
+    }
+    return { min: box.min.toArray(), max: box.max.toArray() };
   }
 
   /**
@@ -278,8 +341,7 @@ export class VehicleMeshes {
     }
     const { group } = rendered;
     if (pose) {
-      const { rotation: r, translation: t } = pose;
-      group.matrix.set(r[0], r[1], r[2], t[0], r[3], r[4], r[5], t[1], r[6], r[7], r[8], t[2], 0, 0, 0, 1);
+      poseMatrix(pose, group.matrix);
     } else {
       group.updateMatrix();
     }
@@ -287,81 +349,225 @@ export class VehicleMeshes {
     rendered.stood = pose;
   }
 
+  /** How build `id` is drawn moved from where it is parked: carried, or stood where the simulation has it. */
+  private movedTo(id: number): Matrix4 | undefined {
+    const carried = this.occupied?.vehicles.carried(id)?.pose;
+    return this.carries.get(id)?.body ?? (carried && poseMatrix(carried, this.drawnPose));
+  }
+
+  /** Whether any column build `id` reaches into is shown, judged by where it is drawn. */
+  private shows(id: number, parked: Box3, reveal: ColumnReveal): boolean {
+    if (parked.isEmpty()) {
+      return true;
+    }
+    const moved = this.movedTo(id);
+    const box = this.drawnBox.copy(parked);
+    if (moved) {
+      box.applyMatrix4(moved);
+    }
+    const column = (metres: number) => toChunk(Math.floor(metres / this.blockSize));
+    for (let x = column(box.min.x); x <= column(box.max.x); x++) {
+      for (let z = column(box.min.z); z <= column(box.max.z); z++) {
+        if (reveal.isRevealed(x * CHUNK, z * CHUNK)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   /**
    * Draws the inventory's vehicles as they stand at sim second `time`, which a part swinging open or shut is timed by,
-   * with the kit stowed in them as the inventory's `version` says it last changed.
+   * with the kit stowed in them as the inventory's `version` says it last changed. `seatedIn` is the build the player
+   * sits in.
    */
-  sync({ vehicles, version }: Pick<Inventory, 'vehicles' | 'version'>, time: number): void {
-    if (this.occupied?.vehicles !== vehicles) {
+  sync({ vehicles, version }: Pick<Inventory, 'vehicles' | 'version'>, time: number, seatedIn?: number): void {
+    if (this.occupied?.vehicles === vehicles) {
+      this.forgetRestowedReaches(vehicles);
+    } else {
       this.occupied = { vehicles, light: VehicleOccupancy.of(this.registry, vehicles, this.blockSize, 'light') };
+      this.reaches.clear();
+      this.reachRevision = vehicles.revision;
+      this.reachBuilt = vehicles.builtRevision;
     }
-    this.modelsLoaded = this.models.version !== this.modelsSeen;
-    this.modelsSeen = this.models.version;
+    this.anchored = 0;
     const live = new Set<number>();
+    const frame = { vehicles, light: this.occupied.light, simSeconds: time, version, seatedIn };
     for (const [id, vehicle] of vehicles.records) {
       live.add(id);
-      this.syncVehicle(id, vehicle, { vehicles, light: this.occupied.light, simSeconds: time, version });
+      this.syncVehicle(id, vehicle, frame);
     }
     this.removeMissing(live);
   }
 
-  private syncVehicle(
-    id: number,
-    vehicle: ReturnType<VehicleInstances['get']>,
-    {
-      vehicles,
-      light,
-      simSeconds,
-      version,
-    }: { vehicles: VehicleInstances; light: VehicleOccupancy; simSeconds: number; version: number },
-  ): void {
+  /**
+   * Forgets the reach of each build whose kit may have changed (`VehicleInstances.restowed`), which no new record tells
+   * of. A build under way is named at every step too, which builds nothing and so is passed over.
+   */
+  private forgetRestowedReaches(vehicles: VehicleInstances): void {
+    if (vehicles.builtRevision !== this.reachBuilt) {
+      this.reachBuilt = vehicles.builtRevision;
+      const changed = vehicles.changesSince(this.reachRevision);
+      if (changed) {
+        for (const id of changed) {
+          this.reaches.delete(id);
+        }
+      } else {
+        this.reaches.clear();
+      }
+    }
+    this.reachRevision = vehicles.revision;
+  }
+
+  /**
+   * Whether build `id` is in use, sat in or drawn by a mover. Such a build is never left undrawn: its first drawing
+   * waits for no turn, it is made as soon as any part model is in, and it is drawn once more when the rest have arrived
+   * or failed.
+   */
+  private inUse(id: number, { vehicles, seatedIn }: Frame): boolean {
+    return id === seatedIn || this.carries.has(id) || vehicles.carried(id)?.moving === true;
+  }
+
+  /**
+   * Takes build `id` out of the scene, or puts it back, as its columns are shown; false while it is hidden, when it is
+   * left as last drawn.
+   */
+  private showInScene(id: number, vehicle: Vehicle, project: () => readonly VehiclePartProjection[]): boolean {
+    let reach = this.reaches.get(id);
+    if (this.reveal && reach?.vehicle !== vehicle) {
+      reach = { vehicle, box: parkedReach(project()) };
+      this.reaches.set(id, reach);
+    }
+    const shown = !this.reveal || this.shows(id, reach!.box, this.reveal);
+    const previous = this.rendered.get(id);
+    if (!previous) {
+      return shown;
+    }
+    if (!shown) {
+      this.group.remove(previous.group);
+      this.applyCarry(id, previous);
+    } else if (previous.group.parent !== this.group) {
+      this.group.add(previous.group);
+      previous.group.matrixWorldNeedsUpdate = true;
+    }
+    return shown;
+  }
+
+  private syncVehicle(id: number, vehicle: ReturnType<VehicleInstances['get']>, frame: Frame): void {
     if (!vehicle) {
       return;
     }
-    const previous = this.rendered.get(id);
-    if (previous && this.stands(previous.drawnFrom, vehicle, version)) {
-      // Its kit was read again and found standing, so it is not read again until the inventory next changes.
-      if (previous.drawnFrom.kitVersion !== version) {
-        previous.drawnFrom = { ...previous.drawnFrom, kitVersion: version };
-      }
-      this.swing(previous, id, vehicles, simSeconds);
-      this.applyCarry(id, previous);
+    let projected: readonly VehiclePartProjection[] | undefined;
+    const project = () => {
+      projected ??= projectVehicleParts(this.registry, id, vehicle, this.blockSize);
+      return projected;
+    };
+    if (!this.showInScene(id, vehicle, project)) {
       return;
     }
-    const parts = projectVehicleParts(this.registry, id, vehicle, this.blockSize);
+    const previous = this.rendered.get(id);
+    const held = this.waiting.get(id);
+    if (!held && previous && this.stands(previous.drawnFrom, vehicle, frame.version)) {
+      // Its kit was read again and found standing, so it is not read again until the inventory next changes.
+      if (previous.drawnFrom.kitVersion !== frame.version) {
+        previous.drawnFrom = { ...previous.drawnFrom, kitVersion: frame.version };
+      }
+      this.pose(previous, id, frame);
+      return;
+    }
+    const needed = !previous && this.inUse(id, frame);
+    const turnSpent = !(previous || needed) && this.anchored >= FIRST_DRAWING_VERTICES;
+    const stillWaits =
+      !needed &&
+      held &&
+      this.stands(held, vehicle, frame.version) &&
+      held.lacking.some((model) => this.models.awaiting(model));
+    if (stillWaits) {
+      this.waiting.set(id, { ...held, kitVersion: frame.version });
+    }
+    if (!(turnSpent || stillWaits)) {
+      this.redraw(id, vehicle, project(), frame);
+    } else if (previous) {
+      this.pose(previous, id, frame);
+    }
+  }
+
+  /** Stands a drawn build's swinging parts and its place as the simulation and any mover have them. */
+  private pose(rendered: RenderedVehicle, id: number, { vehicles, simSeconds }: Frame): void {
+    this.swing(rendered, id, vehicles, simSeconds);
+    this.applyCarry(id, rendered);
+  }
+
+  private redraw(id: number, vehicle: Vehicle, parts: readonly VehiclePartProjection[], frame: Frame): void {
+    const { light, version } = frame;
+    const previous = this.rendered.get(id);
     const kits = parts.map(({ item }) => kitOf(this.registry, item));
     const drawnFrom = this.drawnFrom(vehicle, parts, kits, version);
-    const signature = signatureOf(parts, drawnFrom);
-    if (previous?.signature === signature) {
-      previous.drawnFrom = drawnFrom;
-      this.swing(previous, id, vehicles, simSeconds);
-      this.applyCarry(id, previous);
-      return;
-    }
-    const posed = new Map<string, Group>();
-    const group = new Group();
-    for (const [index, part] of parts.entries()) {
-      const partPose = this.drawPart(drawnPart(this.registry, part, kits[index]!));
-      if (partPose) {
-        group.add(partPose);
-        posed.set(part.fittingId, partPose);
+    // Until every model is in or given up, a build drawn before keeps its drawing and a new one is not drawn, unless
+    // it is in use.
+    const awaited = drawnFrom.lacking.some((model) => this.models.awaiting(model));
+    if (awaited) {
+      this.waiting.set(id, drawnFrom);
+      // With no part to draw yet, an empty drawing would pass for the one drawn at once.
+      const atOnce =
+        !previous && this.inUse(id, frame) && parts.some(({ model }) => model && this.models.hasPart(model));
+      if (!atOnce) {
+        if (previous) {
+          this.pose(previous, id, frame);
+        }
+        return;
       }
     }
+    // A build that waits for nothing more is forgotten only once it is drawn, so a drawing that fails is tried again.
+    const settle = () => {
+      if (!awaited) {
+        this.waiting.delete(id);
+      }
+    };
+    const signature = signatureOf(parts, drawnFrom);
+    if (previous?.signature === signature) {
+      settle();
+      previous.drawnFrom = drawnFrom;
+      this.pose(previous, id, frame);
+      return;
+    }
+    const { vertices, ...drawing } = this.assemble(id, parts, kits, light);
+    const rendered: RenderedVehicle = { signature, drawnFrom, ...drawing, swung: new Set(previous?.swung) };
+    settle();
+    // Dropped only now, so what the two drawings share is not freed and made again between them.
     if (previous) {
       this.drop(previous);
+    } else {
+      this.anchored += vertices;
     }
-    // A vehicle stands where it is built until its render signature changes and it is rebuilt whole; only a swing
-    // moves a part in place meanwhile.
-    freezeMatrices(group);
-    this.group.add(group);
-    const rendered: RenderedVehicle = {
-      signature,
-      drawnFrom,
-      group,
-      posed,
-      swung: new Set(previous?.swung),
+    this.group.add(rendered.group);
+    this.rendered.set(id, rendered);
+    this.pose(rendered, id, frame);
+  }
+
+  /** A drawing of build `id`, finished outside the scene; one that fails gives up all it took. */
+  private assemble(
+    id: number,
+    parts: readonly VehiclePartProjection[],
+    kits: readonly (readonly Kit[])[],
+    light: VehicleOccupancy,
+  ): Pick<RenderedVehicle, 'group' | 'posed' | 'owned'> & { readonly vertices: number } {
+    const posed = new Map<string, Group>();
+    const group = new Group();
+    const owned: Pick<BufferGeometry, 'dispose'>[] = [];
+    try {
+      for (const [index, part] of parts.entries()) {
+        const partPose = this.drawPart(drawnPart(this.registry, part, kits[index]!));
+        if (partPose) {
+          group.add(partPose);
+          posed.set(part.fittingId, partPose);
+        }
+      }
+      // A vehicle stands where it is built until its render signature changes and it is rebuilt whole; only a swing
+      // moves a part in place meanwhile.
+      freezeMatrices(group);
       // Anchored as the build stands saved, so a swinging part samples the sky from where it comes to rest.
-      owned: this.anchorToSky(group, {
+      const vertices = this.anchorToSky(group, owned, {
         blocked: (x, y, z) => light.isSolidFor(id, x, y, z),
         own: parts
           .filter((part) => light.shareOf(part) > 0)
@@ -370,11 +576,15 @@ export class VehicleMeshes {
             min: min.map((value) => value / this.blockSize) as Vec3,
             max: max.map((value) => value / this.blockSize) as Vec3,
           })),
-      }),
-    };
-    this.rendered.set(id, rendered);
-    this.swing(rendered, id, vehicles, simSeconds);
-    this.applyCarry(id, rendered);
+      });
+      return { group, posed, owned, vertices };
+    } catch (error) {
+      disposeItemStateMaterials(group);
+      for (const resource of owned) {
+        resource.dispose();
+      }
+      throw error;
+    }
   }
 
   /**
@@ -432,14 +642,12 @@ export class VehicleMeshes {
       kit: kits.map(kitKey),
       kitVersion: version,
       finished: this.finishes?.enabled ?? false,
-      loading: [...parts.flatMap(({ model }) => model ?? []), ...kitModels].filter((model) => !this.models.has(model)),
+      lacking: [...parts.flatMap(({ model }) => model ?? []), ...kitModels].filter((model) => !this.models.has(model)),
     };
   }
 
   /**
-   * Whether `vehicle` stands as it was drawn from `drawn`, so its drawing does too. Its loading models are asked after
-   * only once the library has loaded something since the last sync: asking requests the model, which costs a scan of
-   * the library's queue, and a model that failed would be asked after every frame. Its kit is read again only once the
+   * Whether `vehicle` stands as it was drawn from `drawn`, so its drawing does too. Its kit is read again only once the
    * inventory has changed since `drawn` was.
    */
   private stands(drawn: DrawnFrom, vehicle: Vehicle, version: number): boolean {
@@ -451,8 +659,7 @@ export class VehicleMeshes {
         return item.type === type && item.cargo === cargo && itemFinishName(this.registry, item) === finish;
       }) &&
       (drawn.kitVersion === version ||
-        vehicle.fittings.every(({ item }, index) => kitKey(kitOf(this.registry, item)) === drawn.kit[index])) &&
-      !(this.modelsLoaded && drawn.loading.some((model) => this.models.has(model)))
+        vehicle.fittings.every(({ item }, index) => kitKey(kitOf(this.registry, item)) === drawn.kit[index]))
     );
   }
 
@@ -495,8 +702,12 @@ export class VehicleMeshes {
     }
     const poses = vehiclePartPoses(this.registry, vehicle, this.blockSize, held);
     for (const [fittingId, posed] of rendered.posed) {
-      setPose(posed, poses.get(fittingId)!);
-      freezeMatrices(posed);
+      // A drawing kept while the build's new models arrive may show a part that has since come off.
+      const pose = poses.get(fittingId);
+      if (pose) {
+        setPose(posed, pose);
+        freezeMatrices(posed);
+      }
     }
     rendered.swung = new Set(held.keys());
   }
@@ -519,8 +730,9 @@ export class VehicleMeshes {
    */
   private anchorToSky(
     group: Group,
+    owned: Pick<BufferGeometry, 'dispose'>[],
     { blocked, own }: { blocked: (x: number, y: number, z: number) => boolean; own: readonly SkyBounds[] },
-  ): (BufferGeometry | Material)[] {
+  ): number {
     group.updateWorldMatrix(true, true);
     const meshes: Mesh[] = [];
     group.traverse((object) => {
@@ -528,18 +740,25 @@ export class VehicleMeshes {
         meshes.push(object);
       }
     });
-    const copies = new Map<Material, Material>();
+    const copies = new Map<Material, SharedCopy>();
     for (const material of meshes.flatMap(materialsOf)) {
       if (!copies.has(material)) {
-        copies.set(material, skyAnchoredCopy(material));
+        // A finished copy of a state copy carries the state's mark, so the coat is part of the look too.
+        const look = `${materialLook(material)}:${isFinished(material)}`;
+        const copy = this.materials.take(look, material);
+        owned.push(copy);
+        copies.set(material, copy);
       }
     }
     // The anchored copies stand in for any state-owned material, which nothing draws once they do.
     disposeItemStateMaterials(group);
-    const anchored = (material: Material): Material => copies.get(material) ?? material;
+    const anchored = (material: Material): Material => copies.get(material)!.material;
     const ownGeometry = new OwnGeometry(own);
-    const geometries = meshes.map((mesh) => {
+    let vertices = 0;
+    for (const mesh of meshes) {
       const geometry = mesh.geometry.clone();
+      owned.push(geometry);
+      vertices += geometry.getAttribute('position').count;
       addSkyCellAnchors(geometry, {
         toWorld: mesh.matrixWorld,
         blocked,
@@ -548,9 +767,8 @@ export class VehicleMeshes {
       });
       mesh.geometry = geometry;
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map(anchored) : anchored(mesh.material);
-      return geometry;
-    });
-    return [...geometries, ...copies.values()];
+    }
+    return vertices;
   }
 
   private drop(rendered: RenderedVehicle): void {
@@ -568,9 +786,11 @@ export class VehicleMeshes {
       }
     }
     // A carry may outlive its build, or name one never drawn, so it goes with the builds it names.
-    for (const id of this.carries.keys()) {
-      if (!live.has(id)) {
-        this.carries.delete(id);
+    for (const kept of [this.carries, this.reaches, this.waiting]) {
+      for (const id of kept.keys()) {
+        if (!live.has(id)) {
+          kept.delete(id);
+        }
       }
     }
   }
@@ -582,5 +802,7 @@ export class VehicleMeshes {
     this.group.clear();
     this.rendered.clear();
     this.carries.clear();
+    this.reaches.clear();
+    this.waiting.clear();
   }
 }

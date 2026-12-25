@@ -983,14 +983,14 @@ describe('shambler scenarios', () => {
     const oneMetreAway = body([5, 1, 3.56]);
 
     entities.setOpen(door, true);
-    expect(entities.closeDoor(door, playerBody, [])).toBe('player');
+    expect(entities.closeDoor(door, playerBody, [], () => false)).toBe('player');
     expect(door.open).toBe(true);
 
-    expect(entities.closeDoor(door, safePlayer, [inDoor])).toBe('other');
+    expect(entities.closeDoor(door, safePlayer, [inDoor], () => false)).toBe('other');
     expect(door.open).toBe(true);
 
     expect(entities.bodyIntersects(door, oneMetreAway)).toBe(false);
-    expect(entities.closeDoor(door, safePlayer, [oneMetreAway])).toBeUndefined();
+    expect(entities.closeDoor(door, safePlayer, [oneMetreAway], () => false)).toBeUndefined();
     expect(door.open).toBe(false);
   });
 
@@ -1476,7 +1476,8 @@ describe('shambler scenarios', () => {
   });
 
   it('jumps a low obstacle and keeps beelining past it', () => {
-    const obstacle: SolidAt = (x, y, z) => FLOOR(x, y, z) || (x === 6 && y === 1);
+    // Above its step height, so it has to jump.
+    const obstacle: SolidAt = (x, y, z) => FLOOR(x, y, z) || (x === 6 && y >= 1 && y <= 2);
     const system = new ActorSystem(senses(() => player([24, 1, 0], [-1, 0, 0]), obstacle));
     const id = system.add(SHAMBLER, [0, 1, 0], [1, 0, 0]);
     const actor = system.store.get(id)!;

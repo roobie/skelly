@@ -22,7 +22,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { KeyTrace } from '../src/debug/keyTrace.ts';
 import { INPUT_BINDINGS } from '../src/product/controls.ts';
-import { LONG_HOLD_STEPS, NO_KEYS } from './driveSpikeKeys.ts';
+import { LONG_HOLD_STEPS, NO_KEYS, STEERING } from './driveKeys.ts';
 
 const fixture: readonly Binding[] = [
   {
@@ -509,6 +509,45 @@ describe('keyboard registry', () => {
     expect(bindings.rebind('aim.ads-toggle', [{ code: 'KeyU' }])).toBeUndefined();
     expect(keyboard.press(event('KeyU'))).toBe(true);
     expect(commands).toEqual([{ action: 'aim.ads-toggle', phase: 'down', at: 0 }]);
+  });
+  it('keeps the time and modifiers of a native mouse event, which the event only inherits', () => {
+    const keyboard = new KeyboardInput(new BindingRegistry(INPUT_BINDINGS, storage()));
+    keyboard.context = () => ({ context: 'play', debug: false });
+    const commands: InputCommand[] = [];
+    keyboard.command = (command) => commands.push(command);
+    const captured: (Chord | string | undefined)[] = [];
+    // As on a MouseEvent, every field is a getter on the prototype.
+    class Native {
+      readonly shift: boolean;
+      constructor(shift: boolean) {
+        this.shift = shift;
+      }
+      get shiftKey() {
+        return this.shift;
+      }
+      get altKey() {
+        return false;
+      }
+      get ctrlKey() {
+        return false;
+      }
+      get metaKey() {
+        return false;
+      }
+      get timeStamp() {
+        return 7;
+      }
+    }
+
+    const ready = pointerButton(keyboard.registry.chords('stance.ready')[0]!);
+    keyboard.pressPointer(ready, new Native(false));
+    expect(commands).toEqual([{ action: 'stance.ready', phase: 'down', at: 7 }]);
+    keyboard.releasePointer(ready, 8);
+
+    keyboard.context = () => ({ context: 'menu', debug: false });
+    keyboard.capture = (chord) => captured.push(chord);
+    keyboard.pressPointer(4, new Native(true));
+    expect(captured).toEqual([{ code: 'Mouse4', modifier: 'shift' }]);
   });
   it('routes ready stance through a rebindable held pointer action', () => {
     const keyboard = new KeyboardInput(new BindingRegistry(INPUT_BINDINGS, storage()));
@@ -1133,7 +1172,7 @@ describe('drive spike throttle keys', () => {
     const bindings = new BindingRegistry(INPUT_BINDINGS, storage());
     const keyboard = new KeyboardInput(bindings);
     keyboard.context = () => ({ context: 'driving', debug: true });
-    const controls = new DriveControls();
+    const controls = new DriveControls(STEERING);
     const commands: InputCommand[] = [];
     keyboard.command = (command) => {
       commands.push(command);

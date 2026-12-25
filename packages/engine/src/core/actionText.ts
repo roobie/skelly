@@ -54,6 +54,7 @@ export const ActionTextSchema = strictObject({
     foodPoisoning: Line,
     grenade: Line,
     bearTrap: Line,
+    fence: Line,
     /** An actor that is gone by the time its hit lands, so its type's own cause can't be read. */
     actor: Line,
   }),
@@ -109,6 +110,8 @@ export const ActionTextSchema = strictObject({
     noRoom: Line,
     /** Why the player will not get into a seat: they already sit in one. */
     seated: Line,
+    /** Why the player will not get into a seat: a trap holds them. */
+    trapped: Line,
     /** Why the player will not get out of a seat, or leave the driver's: the vehicle is moving. */
     stillMoving: Line,
   }),

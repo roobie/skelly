@@ -2,6 +2,8 @@
 // `{name}` marks a value the screen fills in; a key cap slot is drawn as the live binding.
 {
   powerControl: { on: 'Switch on', off: 'Switch off' },
+  fence: { live: 'Live', dead: 'Dead' },
+  coldStore: { detail: 'Food inside ages at {percent}% of the usual speed while this has power.' },
   consumerSupply: {
     powered: 'Powered', off: 'Off', unwired: 'Not wired in', idle: 'Idle', overloaded: 'Overloaded',
     noSupply: 'No power',
@@ -26,8 +28,13 @@
     operateSeat: '{key}: {action} the {part} ({vehicle}) · {key} (hold): get in',
     seat: '{key}: work on the {part} ({vehicle}) · {key} (hold): get in',
     getIn: 'Get in',
-    tank: '{key}: work on the {part} ({vehicle}) · {key} (hold): pour fuel',
-    pourIn: 'Pour from {item}',
+    moveSeat: '{key} (hold): move to the {part}',
+    driverSeat: "driver's seat",
+    engineOff: '{starter} (hold): start the engine',
+    doorwayShut: '{key}: {action} the {part}',
+    doorwayOpen: '{key}: {action} the {part} · {key} (hold): get out',
+    doorwayBare: '{key} (hold): get out',
+    tank: '{key}: work on the {part} ({vehicle}) · {key} (hold): draw fuel',
     drawOut: 'Draw into {item}',
     vesselInHand: '{item} {hand}',
     empty: '{site}: empty',
@@ -171,6 +178,7 @@
     quality: '{quality}: best {best} / needs {required}',
     skill: '{skill}: level {level} / needs {required}',
     station: 'Station: {station}',
+    poweredStation: 'Station: {station} · {watts} W',
     craft: 'Craft {item}',
     repair: 'Repair {item}',
     repairName: 'Repair: {item}',

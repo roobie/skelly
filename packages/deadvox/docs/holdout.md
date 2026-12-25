@@ -167,7 +167,9 @@ The military complex is the army's camp behind a chain-link fence. Its plan foll
 compounds are laid out: a living half by the main gate, with a guardhouse beside the road in,
 barracks round an open square and the command post at its head; a working half at the back, with the motor pool's shed, its vehicle
 park and fuel point, and the depot; the arms behind a fence of their own in the corner farthest from
-the barracks; and a vehicle gate of its own into the motor pool. The sight line from the main gate
+the barracks; and a vehicle gate of its own into the motor pool. Its way in, parade square and aprons
+are tarmac in the paved road's own surface, because a garrison is built for vehicles and the camp
+reads as that road carried inside the fence. The sight line from the main gate
 crosses open ground to the armoury's inner fence, so the prize is seen before it is reached. The parked
 vehicles give cover on the way in from the motor-pool gate. The command post is a blockhouse over a
 bunker of two levels: the operations room, with lamps on a generator of its own that is found off,
@@ -395,9 +397,11 @@ player defends. It also draws waves, so lighting the yard trades seeing for bein
 `holdout.md`, "Waves and attention". It is mounted fixed, so the yard always has its light. The player can build
 more; one set down in the open stands outside every building and takes a cable to light, as any piece does; see
 `docs/electricity.md`, "Cable", and `packages/mods/skelly.electric-power/electric-power-items.jsonnet`,
-`build_floodlight`. See
-`mods/skelly.deadvox.scenario.holdout/holdout-home.libsonnet`, `floodlight`, for where it stands, and
-`mods/skelly.deadvox.scenario.holdout/holdout-plant.libsonnet`, `floodlightPad`, for the piece.
+`build_floodlight`. Beside it, a concrete apron holds a worn hand saw and hammer, so every run can reach basic
+carpentry tools and break down household furniture into usable planks for a first workbench without promising bulk
+materials or spares. See
+`mods/skelly.deadvox.scenario.holdout/holdout-home.libsonnet`, `floodlight` and `yard_tools`, and
+`mods/skelly.deadvox.scenario.holdout/holdout-plant.libsonnet`, `floodlightPad` and `yardToolsPad`.
 
 ## Supplies and progression
 
@@ -407,8 +411,9 @@ defences require military or laboratory access. Separating bulk essentials from 
 specialities keeps excursions worthwhile as the home improves. Automated defences are
 part of that ambition, not a reason to turn every supply site into a universal stockroom.
 
-Supplies come from loot tables, and no place holds a promised one, so that runs differ and searching matters. A
-guaranteed pile would make every run's first days the same. Construction sites are drawn like any other destination, so
+Supplies come from loot tables, and no place holds a promised stockpile, so that runs differ and searching matters. Beyond
+the worn hand saw and hammer on the home compound's yard apron, a guaranteed pile would make every run's first days the
+same. Construction sites are drawn like any other destination, so
 a run may have no building materials near home or no construction site at all, and the rest comes from salvage and
 loot; a run short of planks is variation to play around. The plant's stores are stocked the same way: they make spares
 and their materials likely without promising them. A run may therefore offer no spare and not the materials to craft
@@ -431,9 +436,22 @@ worthwhile.
 a siren decoy, an electric fence, powered workshop machines, a fridge and turrets. Each is
 one the player can obtain in play and run from the plant, so restoring the plant changes
 how the player defends and lives. The compound has a floodlight, the player can build a
-siren, and a found fridge moved into the compound runs on its grid; see `holdout.md`,
-"Home compound", and `packages/mods/skelly.electric-power/siren.content.ts`, `build_siren`.
-The fence, workshop machines and turrets remain to build.
+siren, an electric fence and a fridge, and a fridge in the compound runs on its grid and keeps food longer there; see
+`holdout.md`, "Home compound", `electricity.md`, "Electric fence", and `electricity.md`, "Cold stores".
+Turrets remain to build.
+
+Ready-made fence pieces stand only at large sites a run may lack, farms among them, and never
+where every run has a site, so a fence found whole is luck and building one is the sure way. They
+stand unpowered, a defence to salvage rather than one already working: panels and the energiser can be
+carried home, and a gate is used where it stands or taken apart. They are clear of each site's ways in and
+vehicle routes. See `mods/skelly.deadvox.scenario.holdout/farmstead.content.ts`,
+`farm_fence_pen`, and `mods/skelly.deadvox.scenario.holdout/industrial-estate.content.ts`,
+`estate_fence_stock`.
+
+Workshop machines give restored power something to build with. The plant ends power shortage on purpose: a player who
+has restored it can turn to crafting and defences instead of rationing watts. Where supply is limited, as with fuel
+generators, solar panels and batteries, the player chooses what runs, and a machine gives way to every defence; see
+`docs/electricity.md`, "Workshop machines".
 
 Restoration means finding or crafting a spare part and fitting it, rather than repairing
 an independent plant health value. The plant reports only its housings and slotted parts.

@@ -1,8 +1,8 @@
 // The map's vector layer: the built site's roads, tracks and footprints, labelled and coloured by what placed them.
-// Why the map reads the composer's own record: `docs/review-map.md`, "Destinations".
-import { BLOCK_SIZE, type BuildingOrigin, type SiteComposition } from '@skelly/engine/world';
+// Why the map reads the placer's own record: `docs/review-map.md`, "Destinations".
+import { BLOCK_SIZE, type SiteComposition } from '@skelly/engine/world';
 import { type MapAnchor, type MapBuilding, mapBuildings, valueClasses } from './siteMapInspect.ts';
-import type { SiteMapModel } from './siteMapModel.ts';
+import type { MapOrigin, SiteMapModel } from './siteMapModel.ts';
 import type { MapLayer } from './siteMapUrl.ts';
 
 /** On-map text: grid, building and player labels, sized for reading at a glance over the terrain. */
@@ -88,7 +88,7 @@ export const destinationLegend = (composition: SiteComposition | undefined, fail
   ];
 };
 
-const fillOf = (origin: BuildingOrigin | undefined, colours: ReadonlyMap<string, string>): string => {
+const fillOf = (origin: MapOrigin | undefined, colours: ReadonlyMap<string, string>): string => {
   switch (origin?.role) {
     case 'cell':
       return colours.get(origin.pool) ?? PLAIN_COLOUR;
@@ -101,8 +101,8 @@ const fillOf = (origin: BuildingOrigin | undefined, colours: ReadonlyMap<string,
   }
 };
 
-/** A published road's or track's colour by the block it is made of: asphalt dark, anything else earthen. */
-const surfaceColour = (surface: string): string => (surface === 'asphalt' ? '#303735d9' : '#735f3dd9');
+/** A published road's or track's colour by the block it is made of: any asphalt dark, anything else earthen. */
+const surfaceColour = (surface: string): string => (surface.endsWith('asphalt') ? '#303735d9' : '#735f3dd9');
 
 /** The roads and tracks the site publishes: a road's rectangle paved, a track along its centre line. */
 export const drawTracks = (ctx: CanvasRenderingContext2D, model: SiteMapModel, view: OverlayView) => {
@@ -292,12 +292,15 @@ export const LAYER_LEGEND: Record<MapLayer, { label: string; swatches: LegendEnt
   },
   roaming: {
     label: 'Roaming groups',
-    swatches: [{ colour: ROAMING_COLOUR, label: 'start, with fewest–most members' }],
+    swatches: [{ colour: ROAMING_COLOUR, label: 'start, with its member count or fewest–most' }],
   },
   occupants: {
     label: 'Occupants',
     swatches: [
-      { colour: LAYOUT_ACTOR_COLOUR, label: "layout actors: a fill row's or a compound yard's occupants" },
+      {
+        colour: LAYOUT_ACTOR_COLOUR,
+        label: "layout actors: a fill row's or a compound yard's occupants, or a city's street actors",
+      },
       { colour: MARKER_COLOUR, label: 'building spawn markers' },
     ],
   },
@@ -376,7 +379,13 @@ export const drawAnchors = (ctx: CanvasRenderingContext2D, anchors: readonly Map
 };
 
 /** The roaming groups at their starts, with the member range they draw from. */
-export const drawRoaming = (ctx: CanvasRenderingContext2D, model: SiteMapModel, view: OverlayView) => {
+export const drawRoaming = (
+  ctx: CanvasRenderingContext2D,
+  model: Pick<SiteMapModel, 'layout' | 'bounds'>,
+  view: OverlayView,
+) => {
+  // The map is clipped to its own bounds, which end before the canvas does when the whole site is in view.
+  const rightEdge = Math.min(ctx.canvas.clientWidth, view.point(model.bounds.maxX, model.bounds.minZ)[0]);
   for (const { id, position, members } of model.layout?.hordes ?? []) {
     const [px, py] = view.point(position[0], position[2]);
     ctx.beginPath();
@@ -386,8 +395,16 @@ export const drawRoaming = (ctx: CanvasRenderingContext2D, model: SiteMapModel, 
     ctx.strokeStyle = '#fff8e7';
     ctx.lineWidth = 2;
     ctx.stroke();
-    const size = members ? `${members[0]}–${members[1]} members` : 'settlement horde size';
-    smallLabel(ctx, `${id} · ${size}`, [px + 12, py + 6], ROAMING_COLOUR);
+    const size =
+      members === undefined
+        ? 'settlement horde size'
+        : `${typeof members === 'number' ? members : `${members[0]}–${members[1]}`} members`;
+    const text = `${id} · ${size}`;
+    ctx.font = labelFont;
+    const { width } = ctx.measureText(text);
+    // A label that would run off the map goes left of its dot, or the member count at its end is lost.
+    const x = px + 12 + width > rightEdge ? px - 12 - width : px + 12;
+    smallLabel(ctx, text, [x, py + 6], ROAMING_COLOUR);
   }
 };
 

@@ -284,7 +284,17 @@ const spotRow = (row: CraftRow, actions: CraftPanelActions, text: CraftingText) 
 const toolRows = (row: CraftRow, text: CraftingText) =>
   html`${row.qualities.map((q) => html`<div class=${q.best < q.required ? 'craft-gap' : ''}>${fillText(text.quality, { quality: q.name, best: countText(q.best), required: countText(q.required) })}</div>`)}
     ${row.skills.map((s) => html`<div class=${s.available < s.required ? 'craft-gap' : ''}>${fillText(text.skill, { skill: s.name, level: countText(s.available), required: countText(s.required) })}</div>`)}
-    ${row.workstation ? html`<div>${fillText(text.station, { station: row.workstation })}</div>` : nothing}`;
+    ${stationRow(row.workstation, text)}`;
+const stationRow = (station: CraftRow['workstation'], text: CraftingText) => {
+  if (!station) {
+    return nothing;
+  }
+  const line =
+    station.watts === undefined
+      ? fillText(text.station, { station: station.name })
+      : fillText(text.poweredStation, { station: station.name, watts: countText(station.watts) });
+  return html`<div>${line}</div>`;
+};
 /** The persistent strip: what Start commits, on which slot for a parts review, its length, and why it cannot start. */
 const commitment = (row: CraftRow, actions: CraftPanelActions, text: CraftingText, slot?: string) =>
   html`<footer class="craft-commitment">${slot === undefined ? nothing : html`<div class="craft-strip-slot">${slot}</div>`}${row.length === undefined ? nothing : html`<div class="craft-time">${fillText(row.progress ? text.remaining : text.length, { span: row.length })}</div>`}

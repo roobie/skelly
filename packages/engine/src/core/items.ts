@@ -106,6 +106,8 @@ type CraftWork<Node> =
       recipe: string;
       liquids?: RecordedLiquidDraw[];
       destination?: WorldDestination;
+      /** The powered workstation whose power moves this job; without one the worker's time does. */
+      machine?: number;
     })
   | (WorkProgress<Node> & {
       kind: 'disassembly';

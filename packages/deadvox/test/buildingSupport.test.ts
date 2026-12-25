@@ -242,6 +242,8 @@ const ADMISSION_CANDIDATES = [
   'military_vehicle_park',
   'campus_specimen_pens',
   'campus_holding_pen',
+  'farm_fence_pen',
+  'estate_fence_stock',
   'shed',
   'small_house',
   'bungalow',

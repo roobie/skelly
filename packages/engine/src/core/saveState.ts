@@ -73,7 +73,6 @@ export interface PlayerAudioSnapshot {
   noiseId: number;
   noises: WorldNoise[];
   footstepClock: FootstepClock;
-  airbornePeakY: number | null;
   rustleClock: { cells: readonly string[]; nextSimTimestamp: number };
   soundPicker: SoundPickerState;
 }
@@ -103,7 +102,6 @@ export interface SnapshotSessionInput {
   noises?: readonly WorldNoise[] | undefined;
   glassPulses?: GlassPulse[];
   footstepClock: FootstepClock;
-  airbornePeakY?: number | undefined;
   rustleClock: RustleClock;
   audio: { snapshotState: () => Readonly<SoundPickerState> };
 }
@@ -136,7 +134,6 @@ export const snapshotSession = ({
   glassPulses = [],
   noises = [],
   footstepClock,
-  airbornePeakY,
   rustleClock,
   audio,
 }: SnapshotSessionInput): Readonly<SaveSnapshot> => {
@@ -158,7 +155,7 @@ export const snapshotSession = ({
       columns: world.snapshotColumns(blockContentId) as SavedColumn[],
       blockDamage: world.blockDamage.snapshotState() as SavedBlockDamage,
       fire: world.fire.snapshotState() as SavedFire,
-      rubble: world.rubble.snapshotState() as SavedRubble,
+      rubble: world.rubble.snapshotState(foodTimestamp) as SavedRubble,
       support: world.support.snapshotState() as SavedSupport,
       dug: world.dug.snapshotState() as SavedDug,
       vehicles: inventory.vehicles.saveState(simulation.time, foodTimestamp) as SavedVehiclesState,
@@ -186,7 +183,6 @@ export const snapshotSession = ({
         noiseId,
         noises: structuredClone(liveNoises(noises, simulation.time)),
         footstepClock: structuredClone(footstepClock),
-        airbornePeakY: airbornePeakY ?? null,
         rustleClock: { cells: [...rustleClock.cells].sort(), nextSimTimestamp: rustleClock.nextSimTimestamp },
         soundPicker: audio.snapshotState() as SoundPickerState,
       },
@@ -218,7 +214,6 @@ export const restorePlayerAudioState = (state: PlayerAudioSnapshot): Readonly<Pl
     state.footstepClock.stridePhase >= 1 ||
     !Number.isSafeInteger(state.footstepClock.stepIndex) ||
     state.footstepClock.stepIndex < 0 ||
-    (state.airbornePeakY !== null && !Number.isFinite(state.airbornePeakY)) ||
     !state.rustleClock ||
     !Array.isArray(state.rustleClock.cells) ||
     state.rustleClock.cells.some((cell) => typeof cell !== 'string') ||
@@ -268,7 +263,6 @@ export const restorePlayerAudioState = (state: PlayerAudioSnapshot): Readonly<Pl
     noiseId: state.noiseId,
     noises: structuredClone(state.noises),
     footstepClock: { ...state.footstepClock },
-    airbornePeakY: state.airbornePeakY,
     rustleClock: { cells: [...state.rustleClock.cells], nextSimTimestamp: state.rustleClock.nextSimTimestamp },
     soundPicker: structuredClone(state.soundPicker),
   });

@@ -41,11 +41,8 @@ export interface RouteSide {
 
 /** How a body passes between a seat and the outside, in the build's frame and in the world where it stands now. */
 export interface SeatRoute {
-  /**
-   * The horizontal unit direction the outermost opening is authored to be left by, which is where a body gets in from;
-   * zero where it has none.
-   */
-  readonly outward: Readonly<Vec3>;
+  /** The unit direction the outermost opening faces, out of the build, which is the side a body gets in from. */
+  readonly facing: Readonly<Vec3>;
   /** The build the route belongs to. */
   readonly vehicleId: number;
   /** The openings passed, outermost first. */
@@ -81,7 +78,7 @@ const turnedBy = ({ rotation: r }: RigidPose, [x, y, z]: Readonly<Vec3>): Vec3 =
 ];
 
 /** The corners of a volume in the vehicle frame. */
-const volumeCorners = ({ origin, axes, box }: OpeningVolume): Vec3[] =>
+export const volumeCorners = ({ origin, axes, box }: OpeningVolume): Vec3[] =>
   boxCorners(box).map(
     (corner) =>
       [0, 1, 2].map((i) => origin[i]! + corner.reduce((sum, along, a) => sum + along * axes[a]![i]!, 0)) as Vec3,
@@ -94,7 +91,8 @@ interface PlacedOpening extends RouteOpening {
 
 /**
  * The opening `opening` of the fitting `owner` as the build stands, or undefined when the build no longer has it whole:
- * the owner is gone or is another part, or a fitting that shuts it is missing.
+ * the owner is gone or is another part, or a fitting that shuts it is missing or is a part that cannot open. A mount may
+ * take such a part, and it would read as a side open by design, or as a door with no way to work it.
  */
 const placedOpening = (
   registry: Registry,
@@ -109,7 +107,11 @@ const placedOpening = (
   if (!(fitting && authored) || closures === undefined) {
     return undefined;
   }
-  if (closures?.some((closure) => !vehicle.fittings.some(({ id }) => id === closure))) {
+  const opens = (closure: string): boolean => {
+    const type = vehicle.fittings.find(({ id }) => id === closure)?.item.type;
+    return registry.items.get(type ?? '')?.vehicle?.opening !== undefined;
+  };
+  if (closures && !closures.every(opens)) {
     return undefined;
   }
   const placed = ([x, y, z]: Readonly<Vec3>): Vec3 => [fitting.mirror ? -x : x, y, z];
@@ -130,30 +132,58 @@ const placedOpening = (
   };
 };
 
-/** Which seat's route is asked for, with any part held partway along its swing by `clocks`. */
+/** One opening of one of a seat's ways in, under the names content gives it. */
+export interface SeatOpening extends RouteOpening {
+  readonly owner: string;
+  readonly opening: string;
+  /** The way that passes it; a seat names each opening once, so it has one. */
+  readonly way: number;
+}
+
+const waysOf = (vehicle: VehicleInstance, fittingId: string) =>
+  vehicle.fittings.find(({ id }) => id === fittingId)?.wayIn ?? [];
+
+/** Every opening of seat `fittingId`'s ways in that the build still has whole, placed in the vehicle frame. */
+export const seatOpenings = (registry: Registry, vehicle: VehicleInstance, fittingId: string): SeatOpening[] => {
+  const poses = fittingPosesOf(registry, vehicle, new Map());
+  return waysOf(vehicle, fittingId).flatMap((steps, way) =>
+    steps.flatMap((step): SeatOpening[] => {
+      const placed = placedOpening(registry, vehicle, poses, step);
+      if (!placed) {
+        return [];
+      }
+      const { volume, closures, hatch } = placed;
+      return [{ owner: step.owner, opening: step.opening, way, volume, closures, hatch }];
+    }),
+  );
+};
+
+/** Which way to or from which seat is asked for, with any part held partway along its swing by `clocks`. */
 interface RouteQuery {
   readonly vehicleId: number;
   readonly fittingId: string;
+  /** Which of the seat's ways in. */
+  readonly way: number;
   readonly clocks?: ReadonlyMap<string, number>;
 }
 
 /**
- * How the seat `fittingId` of build `vehicleId` is passed to and from, as content says: through the openings of its way
- * in, the way out going through the outermost.
+ * How the seat `fittingId` of build `vehicleId` is passed to and from by one of its ways in, as content says: through
+ * the openings of that way, the way out going through the outermost.
  */
 export const seatRoute = (
   registry: Registry,
   vehicles: VehicleInstances,
   blockSize: number,
-  { vehicleId, fittingId, clocks = new Map() }: RouteQuery,
+  { vehicleId, fittingId, way, clocks = new Map() }: RouteQuery,
 ): SeatRoute | NoRoute => {
   const vehicle = vehicles.get(vehicleId);
   if (!(vehicle && seatPlaceOf(registry, vehicle, fittingId))) {
     return 'noSeat';
   }
-  const wayIn = vehicle.fittings.find(({ id }) => id === fittingId)!.wayIn ?? [];
+  const steps = waysOf(vehicle, fittingId)[way] ?? [];
   const poses = fittingPosesOf(registry, vehicle, clocks);
-  const openings = wayIn.map((step) => placedOpening(registry, vehicle, poses, step));
+  const openings = steps.map((step) => placedOpening(registry, vehicle, poses, step));
   const [outermost] = openings;
   if (!outermost || openings.includes(undefined)) {
     return 'noDoor';
@@ -190,7 +220,7 @@ export const seatRoute = (
     centre: [0, 1, 2].map((axis) => (bounds.min[axis]! + bounds.max[axis]!) / 2) as unknown as Vec3,
     overOrUnder,
     sides: overOrUnder ? sidesOfSteep() : [sideTowards(facing!)],
-    outward: level(leaveBy),
+    facing: facing!,
   };
 };
 

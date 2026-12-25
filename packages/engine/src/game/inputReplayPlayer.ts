@@ -1,6 +1,7 @@
 import { toChunk } from '../core/coords.ts';
 import type {
   ReplayAction,
+  ReplayAdvanceStep,
   ReplayColumnChange,
   ReplayControlSample,
   ReplayGeneratedColumn,
@@ -25,8 +26,10 @@ export class InputReplayPlayer {
   private tickIndex = 0;
   private actionIndex = 0;
   private columnChangeIndex = 0;
+  private advanceStepIndex = 0;
   private readonly generated: Set<string>;
   private preparedColumnChanges: ReplayColumnChange[] = [];
+  private preparedAdvanceSteps: ReplayAdvanceStep[] = [];
   readonly inputs: ReplayInputData;
   private readonly dispatch: (action: ReplayAction, sample: ReplayControlSample) => void;
 
@@ -35,6 +38,7 @@ export class InputReplayPlayer {
     this.dispatch = dispatch;
     this.generated = new Set(inputs.generatedColumns.map(([cx, cz]) => `${cx},${cz}`));
     this.preparedColumnChanges = this.prepareColumnChangesForNextTick();
+    this.preparedAdvanceSteps = this.prepareAdvanceStepsForNextTick();
   }
 
   get finished(): boolean {
@@ -75,6 +79,22 @@ export class InputReplayPlayer {
     return changes;
   }
 
+  private prepareAdvanceStepsForNextTick(): ReplayAdvanceStep[] {
+    const steps: ReplayAdvanceStep[] = [];
+    const all = this.inputs.advanceSteps ?? [];
+    while (this.advanceStepIndex < all.length && all[this.advanceStepIndex]![0] === this.tickIndex) {
+      steps.push(all[this.advanceStepIndex]!);
+      this.advanceStepIndex += 1;
+    }
+    return steps;
+  }
+
+  takePreparedAdvanceSteps(): readonly ReplayAdvanceStep[] {
+    const steps = this.preparedAdvanceSteps;
+    this.preparedAdvanceSteps = [];
+    return steps;
+  }
+
   generatedColumns(): ReplayGeneratedColumn[] {
     return [...this.generated]
       .map((key) => key.split(',').map(Number) as [number, number])
@@ -102,6 +122,17 @@ export class InputReplayPlayer {
     }
   }
 
+  /**
+   * Plays the presses made after the last recorded tick. They wait until that tick has been simulated: live, its drive
+   * input was sampled before them.
+   */
+  dispatchEndActions(): void {
+    const last = this.inputs.frames.at(-1);
+    if (this.finished && last) {
+      this.dispatchActionsAtTick(this.tickIndex, { ...sampleFromReplayFrame(last), afterLastTick: true });
+    }
+  }
+
   next(): ReplayControlSample | undefined {
     if (this.finished) {
       return;
@@ -109,10 +140,8 @@ export class InputReplayPlayer {
     const sample = sampleFromReplayFrame(this.inputs.frames[this.tickIndex]!);
     this.dispatchActionsAtTick(this.tickIndex, sample);
     this.tickIndex += 1;
-    if (this.finished) {
-      this.dispatchActionsAtTick(this.tickIndex, sample);
-    }
     this.preparedColumnChanges = this.prepareColumnChangesForNextTick();
+    this.preparedAdvanceSteps = this.prepareAdvanceStepsForNextTick();
     return sample;
   }
 }

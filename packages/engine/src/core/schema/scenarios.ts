@@ -233,6 +233,13 @@ const OnPlacementGrid = pipe(
   check(onPlacementGrid, `must be a multiple of ${PLACEMENT_GRID_METRES} m, the placement grid`),
 );
 
+// A rectangle turned with its plan covers the same block centres only when every edge lies on the grid, and so does the
+// corner of the bounds the plan stands from.
+const GridRect = pipe(
+  strictObject({ x0: OnPlacementGrid, z0: OnPlacementGrid, x1: OnPlacementGrid, z1: OnPlacementGrid }),
+  LayoutRect,
+);
+
 const DistanceCurveSchema = strictObject({
   from: Id,
   curve: pipe(
@@ -301,10 +308,10 @@ const CompoundChildSchema = strictObject({
   /**
    * What the child is to the compound: a building to walk into; a stretch of its perimeter, which closes the plan but
    * is no destination; a gate, a stretch of perimeter whose road ports on the plan's edge are the compound's ways in;
-   * or ground, a surface laid in the open, which is no destination either. A gate is an assembly, since only an
-   * assembly carries ports.
+   * ground, a surface laid in the open, which is no destination either; or a feature, things left standing in the
+   * open, no destination either. A gate is an assembly, since only an assembly carries ports.
    */
-  part: optional(picklist(['building', 'perimeter', 'gate', 'ground']), 'building'),
+  part: optional(picklist(['building', 'perimeter', 'gate', 'ground', 'feature']), 'building'),
 });
 
 /**
@@ -328,6 +335,8 @@ const CompoundAskSchema = strictObject({
   /** Weights the choice of cell by each cell centre's distance from a placed ask; without it every free cell is as likely. */
   distance: optional(DistanceCurveSchema),
   children: pipe(array(CompoundChildSchema), nonEmpty('needs a child')),
+  /** Open ground the plan surfaces: a block, and rectangles in metres on the unturned plan. */
+  paving: optional(strictObject({ surface: Id, rects: pipe(array(GridRect), nonEmpty('needs a rectangle')) })),
   /** Who stands in its open ground, anywhere on the plan between its children. */
   occupants: optional(strictObject(OccupantDraw)),
 });
@@ -611,7 +620,7 @@ export const ComposedSiteSchema = strictObject({
   decalLimit: CityScenarioSchema.entries.decalLimit,
   body: Id,
   compression: Id,
-  bounds: LayoutRect,
+  bounds: GridRect,
   ground: SiteLayoutSchema.entries.ground,
   lootContext: SiteLayoutSchema.entries.lootContext,
   aftermathOdds: SiteLayoutSchema.entries.aftermathOdds,

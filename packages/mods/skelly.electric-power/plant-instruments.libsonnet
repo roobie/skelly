@@ -30,12 +30,15 @@ local from(at, offset) = [at[axis] + offset[axis] for axis in std.range(0, 2)];
     panel: [
       box([0.5, 0.55, -0.55], [1.65, 1.65, 0.12], brass),
       box([0.5, 0.55, -0.62], [1.57, 1.57, 0.04], enamel),
+    ] + self.dialPlate,
+    dialPlate:: [
       box([0.5, 0.58, -0.65], [1.24, 0.93, 0.04], brass),
       box([0.5, 0.58, -0.68], [1.16, 0.85, 0.03], ivory),
     ],
+    dialLabel:: $.label('CONDITION', [0.5, 0.32, -0.72], [0.63, 0.08]) + { color: ink },
     labels: [
       $.label('RUN', [0.54, 1.16, -0.72], [0.32, 0.10]),
-      $.label('CONDITION', [0.5, 0.32, -0.72], [0.63, 0.08]) + { color: ink },
+      self.dialLabel,
     ] + labels,
     run: { position: [0.83, 1.16, -0.72], size: [0.15, 0.15, 0.09], color: '#b9f2d0', emissive: 2, intensity: 0.8, radius: 4 },
     dial: {
@@ -73,24 +76,31 @@ local from(at, offset) = [at[axis] + offset[axis] for axis in std.range(0, 2)];
       $.label('OFF', [0.76, -0.12, -0.66], [0.18, 0.07]),
     ],
   },
-  // `look` with its grid load gauge on a plate below the dial, beside the switch plate; the red mark is the overload
-  // stop. The plate takes the panel's lower corner, where a panel without slot anchors stands its flags.
+  // Slot-mounted flags leave the corner beside the switch free for condition, so grid load can take the main face.
   gauged(look): look + {
+    dialPlate:: [box([0.05, -0.06, -0.655], [0.5, 0.32, 0.03], brass), box([0.05, -0.06, -0.675], [0.44, 0.26, 0.01], ivory)],
+    dialLabel:: $.label('CONDITION', [0.05, -0.155, -0.69], [0.40, 0.06]) + { color: ink },
+    dial+: {
+      pivot: [0.05, -0.075, -0.69],
+      tickRadius: 0.115,
+      tickSize: [0.016, 0.04, 0.01],
+      pin: [box([0, 0.05, -0.012], [0.013, 0.11, 0.01], ink), box([0, 0, -0.018], [0.038, 0.038, 0.01], brass)],
+    },
     gauge: {
-      plate: [box([0.05, -0.06, -0.655], [0.5, 0.32, 0.03], brass), box([0.05, -0.06, -0.675], [0.44, 0.26, 0.01], ivory)],
-      pivot: [0.05, -0.17, -0.69],
+      plate: look.dialPlate,
+      pivot: look.dial.pivot,
       emptyDegrees: -50,
       fullDegrees: 30,
       overloadDegrees: 50,
-      markRadius: 0.19,
+      markRadius: look.dial.tickRadius,
       marks: [
-        { degrees: -50, size: [0.015, 0.05, 0.01], color: ink },
-        { degrees: -10, size: [0.012, 0.035, 0.01], color: ink },
-        { degrees: 30, size: [0.015, 0.05, 0.01], color: ink },
-        { degrees: 50, size: [0.03, 0.05, 0.01], color: red },
+        { degrees: -50, size: look.dial.tickSize, color: ink },
+        { degrees: -10, size: [0.022, 0.06, 0.012], color: ink },
+        { degrees: 30, size: look.dial.tickSize, color: ink },
+        { degrees: 50, size: [0.06, 0.08, 0.012], color: red },
       ],
-      pin: [box([0, 0.085, -0.01], [0.015, 0.17, 0.012], ink), box([0, 0, -0.015], [0.05, 0.05, 0.015], brass)],
+      pin: look.dial.pin,
     },
-    labels+: [$.label('LOAD', [0.05, -0.1, -0.69], [0.16, 0.05]) + { color: ink }],
+    labels+: [$.label('LOAD', look.dialLabel.position, [0.4, 0.10]) + { color: ink }],
   },
 }

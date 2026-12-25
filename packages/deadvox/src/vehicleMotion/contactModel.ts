@@ -7,7 +7,7 @@ import type { RaycastState } from './raycastModel.ts';
 /** What vehicle motion takes from the Rapier seam: the world, bodies, shapes and rays a contact model builds with. */
 export type MotionApi = Pick<
   RapierApi,
-  'World' | 'RigidBodyDesc' | 'ColliderDesc' | 'TriMeshFlags' | 'Ray' | 'Cylinder'
+  'World' | 'RigidBodyDesc' | 'ColliderDesc' | 'ShapeType' | 'TriMeshFlags' | 'Ray' | 'Cylinder'
 >;
 export type MotionWorld = InstanceType<MotionApi['World']>;
 export type MotionBody = ReturnType<MotionWorld['createRigidBody']>;
@@ -59,6 +59,8 @@ export const stateOfModel = <Name extends ContactState['model']>(
  */
 export interface ContactModel {
   step: (input: DriveInput) => void;
+  /** How fast each wheel turns, in radians a second, indexed like `CarModel.wheels`; a shift is judged by it. */
+  wheelSpeeds: () => readonly number[];
   /** Whether a loaded wheel's ground on the last step pushed the car more up than sideways. */
   bearing?: () => boolean;
   /** Where each wheel is drawn, indexed like `CarModel.wheels`. */

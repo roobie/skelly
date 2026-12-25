@@ -42,9 +42,17 @@ import {
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry, baseRegistryWith } from './baseRegistry.ts';
+import { routerPorts, unused } from './commandRouterPorts.ts';
 import { fixtureSources } from './economyFixtures.ts';
 import { FIXTURE_WAND, fixtureMagicGrants, fixtureMagicSource } from './fixtures/magic.ts';
-import { GENERATOR, pourFixture, placements as pourPlacements, volumeOf } from './pourFixture.ts';
+import {
+  DIESEL_CAN,
+  GENERATOR,
+  parkAtFiller,
+  pourFixture,
+  placements as pourPlacements,
+  volumeOf,
+} from './pourFixture.ts';
 import {
   arrange,
   authoredBox,
@@ -80,91 +88,6 @@ const automaticRifleInHand = () => {
   }
   throw new Error('No authored automatic firearm');
 };
-
-const unused = (): never => {
-  throw new Error('This path does not reach this port');
-};
-const unusedGesture = { keyDown: unused, keyUp: unused };
-
-/** Every port refuses to be reached unless a test supplies it. */
-const routerPorts = (ports: Partial<CommandRouterPorts>): CommandRouterPorts => ({
-  controls: new PlayerControls({ playing: () => true, viewerInputAllowed: () => true, held: () => false }),
-  registry,
-  session: unused,
-  inventory: unused,
-  sim: unused,
-  presentation: {
-    refusal: () => undefined,
-    noPrimaryAction: unused,
-    notice: unused,
-    closeInventoryScreen: unused,
-    syncMenuState: unused,
-    openInventory: unused,
-    openFurnitureChoices: unused,
-    beginSearch: unused,
-    weaponInspected: unused,
-    throwVisual: unused,
-    spectatorAllows: unused,
-    screenInputCommand: unused,
-    locomotionPressed: unused,
-    modal: {
-      toggleMainMenu: unused,
-      mainMenuOpen: unused,
-      readingOpen: unused,
-      readingAction: unused,
-      readingMovementAction: unused,
-      toggleInventory: unused,
-      screenOpen: unused,
-      screenAction: unused,
-    },
-    debugCommand: unused,
-    debugRelease: unused,
-    hintCommand: unused,
-  },
-  active: () => true,
-  worldReady: unused,
-  pointerLocked: unused,
-  menuPointer: unused,
-  beforeSleep: unused,
-  replaying: () => false,
-  replayPlayer: () => undefined,
-  replaySample: () => undefined,
-  setReplaySample: () => undefined,
-  recorder: () => undefined,
-  stopRecordingForColumnOverflow: unused,
-  inputContext: unused,
-  pendingPlayerTickActions: { enqueue: unused, applyAtNextTick: () => undefined },
-  gunPose: { active: false, readyHeld: (live) => live, aimingDownSights: (live) => live },
-  buildMode: () => false,
-  handlingBusy: () => false,
-  sprinting: () => false,
-  itemThrowTuning: {
-    maximumDistanceMetres: 0,
-    chargeSimSeconds: 0,
-    armSpeedMetresPerRealSecond: 0,
-    armEnergyJoules: 0,
-  },
-  throwMinimumHoldSimSeconds: 0,
-  scale: { blockSize: 1, minCy: 0 },
-  pick: { worldSeed: 0, isSolid: unused, isOpaque: unused },
-  advanceHeldStrip: () => undefined,
-  selectedMagazineAction: () => undefined,
-  firearmShotInput: unused,
-  fire: unused,
-  fireReason: () => undefined,
-  descending: () => false,
-  liveGestures: {
-    crouchProne: unusedGesture,
-    throwStance: unusedGesture,
-    wornLight: unusedGesture,
-    interact: unusedGesture,
-    offHandUse: { keyDown: () => false, keyUp: unused },
-    quickbar: unusedGesture,
-    emote: unusedGesture,
-    cancelHeld: unused,
-  },
-  ...ports,
-});
 
 describe('command router at an interruption prompt', () => {
   /** A wait stopped by an emitted interruption, its prompt waiting, and a router over a closed inventory. */
@@ -357,7 +280,8 @@ describe('command router furniture choices', () => {
       player: unused,
       others: () => [],
       playWorldSound: () => undefined,
-      closeBlockedMessages: { player: 'fixture player blocks', other: 'fixture other blocks' },
+      vehicleIn: () => false,
+      closeBlockedMessages: { player: 'p', other: 'o', vehicle: 'v' },
     });
     const session = {
       inventory,
@@ -669,6 +593,67 @@ describe('command router', () => {
     router.dispatchReplayAction({ tick: 1, action: 'player.crouch-toggle', phase: 'down', context: 'play' }, sample);
     expect(controls.consumeStanceToggle()).toBe('crouch');
     expect(recogniserPresses).toEqual([]);
+  });
+
+  it('plays a press made after the last tick without undoing the look that tick left', () => {
+    const controls = new PlayerControls({ playing: () => true, viewerInputAllowed: () => true, held: () => false });
+    // Only the recorder's inputs are played, so it needs no real start state.
+    const recorder = new InputReplayRecorder({} as SaveSnapshot, 10);
+    const intent = { forward: 0, right: 0, jump: false, sprint: false, walk: false };
+    recorder.recordTick({
+      active: true,
+      inputLocked: false,
+      intent: { ...intent, useDominant: false, useDominantHeld: false, useOff: false, useOffHeld: false },
+      yaw: 0,
+      pitch: 0.5,
+      walking: false,
+      descending: false,
+      worldReady: true,
+    });
+    recorder.queueAction('movement.walk-toggle', 'down', 'play', { inSnapshot: true });
+    let sample: ReplayControlSample | undefined;
+    const session = {
+      sim: { compression: { c: 1 }, actions: { cancelWaitForMovement: () => undefined }, dead: false },
+    } as unknown as Session;
+    const player: InputReplayPlayer = new InputReplayPlayer(recorder.copyInputs(), (action, at) =>
+      router.dispatchReplayAction(action, at),
+    );
+    const router = createCommandRouter(
+      routerPorts({
+        controls,
+        session: () => session,
+        sim: () => ({ time: 0, body: { actionRefusal: undefined } }) as unknown as Pick<Simulation, 'time' | 'body'>,
+        replaying: () => true,
+        replayPlayer: () => player,
+        replaySample: () => sample,
+        setReplaySample: (next) => {
+          sample = next;
+        },
+        worldReady: () => true,
+        inputContext: () => 'play',
+        presentation: {
+          ...routerPorts({}).presentation,
+          spectatorAllows: () => true,
+          locomotionPressed: () => undefined,
+          modal: {
+            ...routerPorts({}).presentation.modal,
+            readingOpen: () => false,
+            screenOpen: () => false,
+            mainMenuOpen: () => false,
+          },
+          debugCommand: () => false,
+          hintCommand: () => false,
+        },
+      }),
+    );
+
+    router.controls.sampleAtPlayerTick!(0, {} as never, 0, 1);
+    // The tick moves the view, as recoil past the aim's own range does.
+    router.controls.adjustPitch!(0.25);
+    player.dispatchEndActions();
+
+    expect(controls.walking).toBe(true);
+    expect(controls.pitch).toBeCloseTo(0.75);
   });
 
   it('records no raw emote key, so a replay cannot reopen the ring and perform an emote the run never chose', () => {
@@ -1401,7 +1386,8 @@ describe('command router cables', () => {
     live.look(filler(live.f));
     live.frames(1);
     expect(live.aimed()).toMatchObject({ part: FILLER_PART });
-    expect(live.f.session.pours.fillerAdmission(lampHand, live.f.piece(pourPlacements[0]!))).toBeUndefined();
+    const atFiller = { kind: 'generator', entity: live.f.piece(pourPlacements[0]!) } as const;
+    expect(live.f.session.pours.fillerAdmission(lampHand, atFiller)).toBeUndefined();
     live.command('down');
     live.frames(1);
     expect(Boolean(held().on)).toBe(!lit);
@@ -1495,4 +1481,132 @@ describe('command router cables', () => {
       expect(await replayStateFingerprint(again.f.snapshot())).toBe(await replayStateFingerprint(live.f.snapshot()));
     },
   );
+
+  it("replays a held pour at a vehicle's filler cap to the same contents", () => {
+    const setup = pourFixture();
+    const side = offSide(setup.session.character);
+    setup.holdCan(DIESEL_CAN, side);
+    const parked = parkAtFiller(setup);
+    const start = setup.snapshot();
+    const recorder = new InputReplayRecorder(start);
+    const options = { coilHand: side, lookAt: () => parked.cap } as const;
+    const live = pourRouter({ ...options, restore: structuredClone(start), recorder });
+    const contents = (f: ReturnType<typeof cableFixture>) => {
+      const { inventory } = f.session;
+      const fitted = inventory.vehicles.get(parked.vehicleId)!.fittings.map(({ item }) => item);
+      return [volumeOf(inventory.hands[side]!), ...fitted.map(volumeOf)];
+    };
+    live.frames(1);
+    // The eye moves in the first frame, so aim again from where it settles.
+    for (let settle = 0; settle < 2; settle++) {
+      live.look(parked.cap);
+      live.frames(1);
+    }
+    expect(live.aimed()).toMatchObject({ kind: 'vehicle', filler: {} });
+    const before = contents(live.f);
+    live.command('down');
+    live.frames(60);
+    live.command('up');
+    live.frames(2);
+    expect(contents(live.f)).not.toEqual(before);
+
+    const again = pourRouter({ ...options, restore: structuredClone(start), replay: recorder.copyInputs() });
+    for (let frame = 0; !again.player!.finished && frame < 900; frame++) {
+      again.frames(1);
+    }
+    expect(again.player!.finished).toBe(true);
+    expect(contents(again.f)).toEqual(contents(live.f));
+  });
+
+  /** Puts the body out, whatever its hands were doing. */
+  const knockOut = (f: ReturnType<typeof cableFixture>) => {
+    f.session.sim.body.impact(30, 'torso', { kind: 'blunt' });
+    f.session.sim.body.impact(30, 'torso', { kind: 'blunt' });
+    if (!f.session.sim.body.actionRefusal) {
+      throw new Error('The blows did not knock the player out');
+    }
+  };
+  const wake = (f: ReturnType<typeof cableFixture>, frames: (count: number) => void) => {
+    for (let frame = 0; f.session.sim.body.actionRefusal && frame < 20_000; frame++) {
+      frames(1);
+    }
+    if (f.session.sim.body.actionRefusal) {
+      throw new Error('The player did not wake');
+    }
+  };
+
+  it('lets go of a pour when knocked out, pouring no more until a new press, and replays', async () => {
+    const setup = pourFixture();
+    const side = offSide(setup.session.character);
+    setup.holdCan(undefined, side);
+    const start = setup.snapshot();
+    const recorder = new InputReplayRecorder(start);
+    const live = pourRouter({ coilHand: side, restore: structuredClone(start), recorder });
+    let ran = 0;
+    const frames = (count: number) => {
+      ran += count;
+      live.frames(count);
+    };
+    const poured = () => volumeOf(live.f.session.inventory.hands[side]!);
+    frames(1);
+    live.look(filler(live.f));
+    frames(1);
+    const full = poured();
+    live.command('down');
+    frames(60);
+    const struck = poured();
+    expect(struck).toBeLessThan(full);
+    expect(live.f.session.queue.busy).toBe(true);
+    const knockedOutAt = ran;
+    knockOut(live.f);
+    wake(live.f, frames);
+    frames(120);
+    expect(poured()).toBe(struck);
+    expect(live.f.session.queue.busy).toBe(false);
+    live.command('up');
+    // The fall leaves the body prone, under the filler: stand and aim again.
+    for (const toggle of ['player.prone-toggle', 'player.crouch-toggle'] as const) {
+      live.router.requestStanceAction(toggle);
+      frames(300);
+    }
+    expect(live.f.session.stance).toBe('standing');
+    live.look(filler(live.f));
+    frames(2);
+    live.command('down');
+    frames(60);
+    expect(poured()).toBeLessThan(struck);
+    live.command('up');
+    frames(2);
+
+    const again = pourRouter({ restore: structuredClone(start), replay: recorder.copyInputs() });
+    for (let frame = 0; !again.player!.finished && frame < ran * 2; frame++) {
+      if (frame === knockedOutAt) {
+        knockOut(again.f);
+      }
+      again.frames(1);
+    }
+    expect(again.player!.finished).toBe(true);
+    expect(await replayStateFingerprint(again.f.snapshot())).toBe(await replayStateFingerprint(live.f.snapshot()));
+  });
+
+  it('lets go of a plug when knocked out, plugging nothing until a new press', () => {
+    const { f, target, look, command, frames } = cableRouter();
+    const aim = () =>
+      look([0, 1, 2].map((axis) => target.pos[axis]! + target.size[axis]! / 2) as [number, number, number]);
+    command('down');
+    frames(1);
+    expect(f.session.queue.jobs.length).toBe(1);
+    knockOut(f);
+    wake(f, frames);
+    frames(PlugFrames);
+    expect(f.session.entities.leadPiece()).toBeUndefined();
+    command('up');
+    frames(2);
+    // The fall leaves the eye low, so aim again.
+    aim();
+    frames(1);
+    command('down');
+    frames(PlugFrames);
+    expect(f.session.entities.leadPiece()).toBeDefined();
+  });
 });

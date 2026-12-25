@@ -13,6 +13,7 @@ breach.breaking(shape.colliding({
       },
       name: 'Fridge',
       serves: ['cold_storage'],
+      coldFoodRate: 0.25,
       size: [2, 4, 2],
       color: '#d8dcd8',
       material: 'steel',
@@ -42,8 +43,8 @@ breach.breaking(shape.colliding({
         timeGameMinutes: 30,
         skill: 'mechanics',
         yields: [
-          { item: 'sheet_metal', count: 1, fractions: recovered, rounding: 'floor' },
-          { item: 'sheet_metal_small', count: 16, fractions: recovered, rounding: 'floor' },
+          { item: 'sheet_steel', count: 1, fractions: recovered, rounding: 'floor' },
+          { item: 'sheet_steel_small', count: 16, fractions: recovered, rounding: 'floor' },
         ],
       } },
       container: {

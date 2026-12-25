@@ -117,7 +117,7 @@ export default itemPack({
       skills: { mechanics: 1 },
       qualities: { screwing: 1 },
       components: [
-        [{ item: 'scrap_metal', count: 1 }],
+        [{ item: 'scrap_steel', count: 1 }],
         [{ item: 'copper_wire', count: 1 }],
         [{ item: 'fastener_pack', count: 1 }],
       ],
@@ -135,7 +135,7 @@ export default itemPack({
       components: [
         [{ item: 'circuit_board', count: 1 }],
         [{ item: 'aa_battery', count: 1 }],
-        [{ item: 'scrap_metal', count: 1 }],
+        [{ item: 'scrap_steel', count: 1 }],
       ],
     },
   ],

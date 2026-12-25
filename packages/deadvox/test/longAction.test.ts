@@ -121,7 +121,7 @@ const startRepair = () => {
   for (const [type, pos] of [
     ['crowbar', [0, 0, 0]],
     ['repair_kit', [1, 0, 0]],
-    ['scrap_metal', [2, 0, 0]],
+    ['scrap_steel', [2, 0, 0]],
     ['duct_tape', [3, 0, 0]],
   ] as const) {
     const item = type === 'crowbar' ? target : runtime.inv.create(type);
@@ -193,9 +193,12 @@ describe('core long actions', () => {
           (sim) => {
             sim.actions.craft = {
               admit: () => undefined,
+              handle: () => undefined,
               begin: () => 1,
               owns: () => true,
               validate: () => undefined,
+              settle: () => undefined,
+              resume: () => undefined,
               advance: () => false,
               finish: () => undefined,
               cancel: () => undefined,

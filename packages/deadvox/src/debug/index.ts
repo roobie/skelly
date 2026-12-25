@@ -48,7 +48,7 @@ import { BuildMode } from './build.ts';
 import { type CamPose, CamWriteTracker, camValue, parseCamParam } from './camUrl.ts';
 import { createDriveSpike, type DriveSpike } from './driveSpike/index.ts';
 import { fixtureShadowMeasurement } from './fixtureShadowMeasurement.ts';
-import { createGameDrive, GAME_DRIVE } from './gameDrive.ts';
+import { GAME_DRIVE, takeNearestSeat } from './gameDrive.ts';
 import { actionsByGroup, type GroupedAction, type GroupId, readClosedGroups, writeClosedGroups } from './groups.ts';
 import { KeyTrace } from './keyTrace.ts';
 import { KitOverlay } from './kitOverlay.ts';
@@ -710,7 +710,7 @@ const panelTemplate = ({
       field.value = '';
       settleJsonChoice(file);
     }} />
-    <p>Noclip: ${labelForAction('noclip.ascend')} rises, ${labelForAction('noclip.descend')} descends. While building (${labelForAction('debug.build-toggle')}): ${Array.from({ length: 9 }, (_, i) => labelForAction(`debug.build-slot.${i + 1}`)).join(' / ')} select blocks; the wheel cycles them. Driving a taken car: ${['drive.throttle', 'drive.brake', 'drive.steer-left', 'drive.steer-right'].map(labelForAction).join(' / ')} drive and steer, ${labelForAction('drive.throttle')} twice holds full throttle, ${labelForAction('drive.throttle-up')} / ${labelForAction('drive.throttle-down')} step the throttle setting, ${labelForAction('drive.handbrake')} sets or releases the handbrake, ${Array.from({ length: DRIVE_GEAR_KEYS }, (_, i) => labelForAction(`drive.gear.${i + 1}`)).join(' / ')} gears, ${labelForAction('drive.gear-reverse')} reverse, ${labelForAction('drive.gear-neutral')} neutral, ${labelForAction('drive.range')} high or low range near a standstill, ${labelForAction('drive.starter')} held starts or stops the engine, ${labelForAction('debug.drive-reset')} rights the car, ${labelForAction('debug.drive-camera')} cycles the view, the mouse looks around, ${labelForAction('drive.leave')} opens or shuts the door and held gets out once it's open. On foot, holding ${labelForAction('world.interact')} on a seat gets in once its door is open. Panel: ${labelForAction('debug.panel-toggle')}. The wheel scrolls this panel.</p>
+    <p>Noclip: ${labelForAction('noclip.ascend')} rises, ${labelForAction('noclip.descend')} descends. While building (${labelForAction('debug.build-toggle')}): ${Array.from({ length: 9 }, (_, i) => labelForAction(`debug.build-slot.${i + 1}`)).join(' / ')} select blocks; the wheel cycles them. Driving a taken car: ${['drive.throttle', 'drive.brake', 'drive.steer-left', 'drive.steer-right'].map(labelForAction).join(' / ')} drive and steer, ${labelForAction('drive.throttle')} twice holds full throttle, ${labelForAction('drive.throttle-up')} / ${labelForAction('drive.throttle-down')} step the throttle setting, ${labelForAction('drive.handbrake')} sets or releases the handbrake, ${Array.from({ length: DRIVE_GEAR_KEYS }, (_, i) => labelForAction(`drive.gear.${i + 1}`)).join(' / ')} gears, ${labelForAction('drive.gear-reverse')} reverse, ${labelForAction('drive.gear-neutral')} neutral, ${labelForAction('drive.range')} high or low range near a standstill, ${labelForAction('drive.starter')} held starts or stops the engine, ${labelForAction('debug.drive-reset')} rights the car, ${labelForAction('debug.drive-camera')} cycles the view, the mouse looks around, on your own door ${labelForAction('world.interact')} opens or shuts it and held gets out by it, and held on another seat moves there. On foot, holding it on a seat gets in once its door is open. Panel: ${labelForAction('debug.panel-toggle')}. The wheel scrolls this panel.</p>
     </div>
     <div class="debug-detail-area"><span class="debug-detail-text"></span></div>
     </section>
@@ -1472,19 +1472,13 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   );
   // A look that judges a driven car opens at its wheel: the hash names the view to start driving in.
   let startingDriveView = pageUrl().hash.drive;
-  // That drive leaves the spike's bench alone, which would otherwise take up any seat it finds occupied.
-  const gameDrive = startingDriveView === GAME_DRIVE ? createGameDrive(hooks) : undefined;
   const afterSimulationStep = (): void => {
-    if (gameDrive) {
-      if (startingDriveView !== undefined && !hooks.seat.occupied) {
-        gameDrive.takeNearestCar();
-      }
-      startingDriveView = undefined;
-      gameDrive.advance();
-      return;
-    }
     if (startingDriveView !== undefined) {
-      takeNearestCar(driveSpike, hooks.showNotice, startingDriveView);
+      if (startingDriveView !== GAME_DRIVE) {
+        takeNearestCar(driveSpike, hooks.showNotice, startingDriveView);
+      } else if (!hooks.seat.occupied) {
+        takeNearestSeat(hooks);
+      }
       startingDriveView = undefined;
     }
     driveSpike.advance();
@@ -2485,7 +2479,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       drawShell();
       return true;
     }
-    if (gameDrive?.handleAction(action) || driveSpike.handleAction(action)) {
+    if (driveSpike.handleAction(action)) {
       return true;
     }
     const built = handleBuildAction(action);
@@ -2577,10 +2571,10 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       return hooks.spectatorCamera.enabled();
     },
     get carContext() {
-      return gameDrive ? gameDrive.carContext : driveSpike.carContext;
+      return driveSpike.carContext;
     },
-    get driveKeys() {
-      return gameDrive?.driveKeys;
+    get seatAim() {
+      return driveSpike.seatAim;
     },
     get detachedView() {
       return driveSpike.view;
@@ -2602,7 +2596,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       return revealActors;
     },
     handleAction,
-    handleRelease: (action) => (gameDrive ?? driveSpike).handleRelease(action),
+    handleRelease: (action) => driveSpike.handleRelease(action),
     closeMenus() {
       panelOpen = false;
       spawnMenu.close();

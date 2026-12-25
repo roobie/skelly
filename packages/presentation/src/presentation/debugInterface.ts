@@ -1,6 +1,5 @@
-import type { DriveKeys } from '@skelly/engine/input';
 import type { Inventory } from '@skelly/engine/inventory';
-import type { DebugNoclipStep, RealFrameObserver, Session } from '@skelly/engine/session';
+import type { DebugNoclipStep, RealFrameObserver, SeatAim, Session } from '@skelly/engine/session';
 import type {
   ActorAim,
   ActorSystem,
@@ -251,12 +250,12 @@ export interface DebugRuntime {
   readonly spectatorCamera: boolean;
   /**
    * How the avatar sits in a car a debug tool holds, right now. It is the one answer both for routing `drive.*`
-   * commands to the tool and for choosing the input context, so no car key shows without a consumer; a seat still
-   * being taken up has none.
+   * commands to the tool and for choosing the input context, so no car key shows without a consumer; a seat in a car
+   * the tool does not hold has none.
    */
   readonly carContext: CarContext | undefined;
-  /** The driving keys the tools ask the player tick to drive by; undefined for none. */
-  readonly driveKeys: DriveKeys | undefined;
+  /** What the player aims along from a seat of that car, as `DriverConsumer.seatAim`. */
+  readonly seatAim: SeatAim | undefined;
   /** The camera while a debug tool holds the view away from the avatar, which silences the avatar; undefined otherwise. */
   readonly detachedView: DetachedView | undefined;
   /** The seat a debug tool draws the avatar in while it carries the avatar about; undefined otherwise. */

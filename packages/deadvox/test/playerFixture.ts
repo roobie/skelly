@@ -33,6 +33,7 @@ export const PLAYER: PlayerDef = {
     movementSpeedScale: 0.65,
     wallMarginMetres: 0.02,
   },
+  driveSteering: { turnPerSimSecond: 2.5, centrePerSimSecond: 4 },
   stanceChange: {
     standing: { crouching: simSeconds(0), prone: simSeconds(0) },
     crouching: { standing: simSeconds(0), prone: simSeconds(0) },

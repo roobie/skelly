@@ -6,6 +6,7 @@ import type { CarModel } from './vehicleCarModel.ts';
 import type { DriveControlsState, DriveInput, WheelPose } from './vehicleDriveInput.ts';
 import type { DriveReading, Powertrain } from './vehicleDriveline.ts';
 import type { VehicleInstance } from './vehicleInstances.ts';
+import type { ObstacleSource } from './vehicleObstacles.ts';
 import type { BodyPose, ParkedPlacement } from './vehiclePose.ts';
 import type { RestState } from './vehicleRest.ts';
 
@@ -42,13 +43,15 @@ export interface MotionStep {
   readonly heldUp: boolean;
   readonly wheels: readonly WheelPose[];
   readonly reading?: DriveReading;
+  /** What the driven wheels turn the gearbox at, as a road speed; none where the model spins no wheels. */
+  readonly roadSpeed?: number;
 }
 
 export interface VehicleMotionPort {
   /** Names the model, so a save is continued only by the model that took it. */
   readonly contactModel: string;
-  /** Builds the body at rest at `pose`. */
-  readonly activate: (build: MovingBuild, pose: BodyPose) => void;
+  /** Builds the body at rest at `pose`, among `obstacles`. */
+  readonly activate: (build: MovingBuild, pose: BodyPose, obstacles: ObstacleSource) => void;
   /** Moves the active build by one physics step. */
   readonly step: (request: MotionStepRequest) => MotionStep;
   /** How fast each wheel of the active build turns, indexed like its car model's, which a shift is judged by. */
