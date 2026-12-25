@@ -38,6 +38,8 @@ export interface DriverPorts {
   readonly keyHeld: (action: string) => boolean;
   /** Whether a key press may act now: none may while time runs compressed or a prompt waits. */
   readonly admitted: () => boolean;
+  /** Whether `admitted` would refuse, asked without its effect on the clock. */
+  readonly keysRefused: () => boolean;
   readonly lookSensitivityRadiansPerPixel: number;
   readonly viewRadiusChunks: () => number;
 }
@@ -196,12 +198,19 @@ export const createDriver = (ports: DriverPorts): Driver => {
     };
   };
 
-  /** A build with no drive has no reading, and can still say why its starter does nothing. */
+  /**
+   * Answered by the press's own check, not by the last reading: a build with no drive has none. A running engine is
+   * never refused, as the starter only switches it off.
+   */
   const promptFor = (id: number, state: State, context: CarContext): Driver['prompt'] => {
-    if (!(context === 'driving' && speedOf(state) < STANDING_SPEED) || state.reading?.stopped === false) {
+    if (
+      !(context === 'driving' && speedOf(state) < STANDING_SPEED) ||
+      vehicles.driven(id)?.powertrain?.running === true
+    ) {
       return undefined;
     }
-    return starterRefusal(registry, vehicles.get(id)!) ?? (state.reading?.stopped ? 'engineOff' : undefined);
+    // A key is offered only while one could act.
+    return starterRefusal(registry, vehicles.get(id)!) ?? (ports.keysRefused() ? undefined : 'engineOff');
   };
 
   /** Draws build `id` if it moves or holds the player, and sounds it if it runs or holds them. */

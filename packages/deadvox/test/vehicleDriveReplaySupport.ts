@@ -223,6 +223,7 @@ export const driveGame = ({
     meshes: { carry: () => undefined },
     keyHeld: (action) => held.has(action),
     admitted: () => router.keyAdmitted(),
+    keysRefused: () => sim.compression.refusesKeys,
     lookSensitivityRadiansPerPixel: 0.002,
     viewRadiusChunks: () => 2,
   });

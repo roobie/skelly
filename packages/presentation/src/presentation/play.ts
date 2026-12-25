@@ -2203,6 +2203,7 @@ const startPlayWith = (
     meshes: view.vehicles,
     keyHeld: (action) => keyboardInput.held(action),
     admitted: () => router.keyAdmitted(),
+    keysRefused: () => sim.compression.refusesKeys,
     lookSensitivityRadiansPerPixel: playerTuning(registry).aim.lookSensitivityRadiansPerPixel,
     viewRadiusChunks: () => config.radiusChunks,
   });
