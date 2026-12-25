@@ -3792,10 +3792,9 @@ are gone for: a horde that took down whatever its prey stood on would wreck any 
 seen up there, or heard near from above a leg, starts it. Prey on the ground is hunted as ever, and a
 wave merely sent to a tower knows nothing of who is in it.
 
-A siege stands beside the horde's mode rather than as one of them, because what the horde sees and
-hears keeps changing its mode under a siege that must not be lost by it. Blows on the legs and
-whatever else sounds at their foot do not call the horde off its own work; prey seen or heard near
-anywhere but up on the tower does. A member that can strike the player does that instead.
+Blows on the legs and whatever else sounds at their foot do not call the horde off its own work, or
+it would keep interrupting itself; prey seen or heard near anywhere but up on the tower does. A member
+that can strike the player does that instead.
 
 A crowd is asked together only at a besieged leg. Everywhere else a material's minimum strength is
 what one striker must have, and walls and doors are tuned on that: summed there, any crowd would
