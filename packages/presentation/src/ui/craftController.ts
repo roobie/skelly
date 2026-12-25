@@ -483,15 +483,11 @@ export const mountCraftPanel = (
    */
   const partsView = ({ target, site }: WorldWork): CraftPartsView => {
     const sites = controls.sites.sites(target);
-    const withWork = ({ services, kept }: WorkSite) => services.length > 0 || kept === true;
+    // `kept` first: reading a site's services may judge them.
+    const withWork = (entry: WorkSite) => entry.kept === true || entry.services.length > 0;
     const workable = sites.filter(withWork);
     const others = sites.filter((entry) => !withWork(entry));
     const slots = [...workable, ...others];
-    requests = new Map(
-      slots.flatMap(({ services }) =>
-        services.flatMap(({ row, start }): [string, ReplayActionPayload][] => (start ? [[row.id, start]] : [])),
-      ),
-    );
     if (!slots.some(({ id }) => id === shownSlot)) {
       const firstOpen = shownSlot === undefined;
       shownSlot = (
@@ -505,6 +501,9 @@ export const mountCraftPanel = (
         (othersOpen && !firstOpen) || (firstOpen && workable.length === 0) || others.some(({ id }) => id === shownSlot);
     }
     const listed = slots.find(({ id }) => id === shownSlot)!;
+    requests = new Map(
+      listed.services.flatMap(({ row, start }): [string, ReplayActionPayload][] => (start ? [[row.id, start]] : [])),
+    );
     const service = shownService(listed);
     const slot = service.gone
       ? { ...listed, services: [...listed.services, { row: service.row!, start: undefined }] }

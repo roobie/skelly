@@ -3,6 +3,7 @@
  *
  * Computed, never left to the physics: see `packages/deadvox/docs/vehicles.md`, "A car without wheels".
  */
+import type { ModelBox } from '@skelly/thing-core/schema';
 import { type ConvexPiece, type ConvexSource, carriedPiece, convexPiece, rayConvex } from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
 import type { SlopeAt } from './rampGround.ts';
@@ -97,27 +98,6 @@ const SAMPLES = [
 
 type Point = readonly [number, number];
 
-/** The points the ground is read at in every cell the pieces stand over. */
-const samplesUnder = (pieces: readonly ConvexPiece[], blockSize: number): Iterable<Point> => {
-  const samples = new Map<string, Point>();
-  const cells = ([low, high]: Point): number[] =>
-    Array.from(
-      { length: Math.ceil(high / blockSize) - Math.floor(low / blockSize) },
-      (_, at) => Math.floor(low / blockSize) + at,
-    );
-  for (const { bounds } of pieces) {
-    for (const cx of cells([bounds.min[0], bounds.max[0]])) {
-      for (const cz of cells([bounds.min[2], bounds.max[2]])) {
-        for (const [u, v] of SAMPLES) {
-          const [x, z] = [(cx + u) * blockSize, (cz + v) * blockSize];
-          samples.set(`${x},${z}`, [x, z]);
-        }
-      }
-    }
-  }
-  return samples.values();
-};
-
 /** Whether the ramp over the floor of cell `at` stands more than `deeper` metres into `piece`. */
 export const rampStandsIn = (
   piece: ConvexPiece,
@@ -144,16 +124,66 @@ export const rampStandsIn = (
 /** A part's source never changes, so it is proven a piece once and only carried from then on. */
 const prepared = new WeakMap<ConvexSource, ConvexPiece>();
 
-/** The pieces of `sources`, where `frame` puts them. */
-export const posedPieces = (sources: readonly ConvexSource[], frame: RigidPose): ConvexPiece[] =>
+/**
+ * A part's source where a frame puts it. Its bounds come cheaply and the piece only on asking: of the hundreds of parts
+ * of a car, few are ever near anything.
+ */
+export interface PosedPart {
+  readonly bounds: ModelBox;
+  readonly piece: () => ConvexPiece;
+}
+
+const boundsAt = ({ vertices }: ConvexSource, { rotation: r, translation: t }: RigidPose): ModelBox => {
+  let [x0, y0, z0] = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
+  let [x1, y1, z1] = [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY];
+  // Number by number, as `applyPose` rounds them, with no array made for each vertex.
+  for (const vertex of vertices) {
+    const [vx, vy, vz] = vertex;
+    const x = r[0] * vx + r[1] * vy + r[2] * vz + t[0];
+    const y = r[3] * vx + r[4] * vy + r[5] * vz + t[1];
+    const z = r[6] * vx + r[7] * vy + r[8] * vz + t[2];
+    x0 = x < x0 ? x : x0;
+    y0 = y < y0 ? y : y0;
+    z0 = z < z0 ? z : z0;
+    x1 = x > x1 ? x : x1;
+    y1 = y > y1 ? y : y1;
+    z1 = z > z1 ? z : z1;
+  }
+  return { min: [x0, y0, z0], max: [x1, y1, z1] };
+};
+
+const pieceAt = (source: ConvexSource, frame: RigidPose): ConvexPiece => {
+  let piece = prepared.get(source);
+  if (!piece) {
+    piece = convexPiece(source);
+    prepared.set(source, piece);
+  }
+  return carriedPiece(piece, (vertex) => applyPose(frame, vertex));
+};
+
+/** The parts of `sources`, where `frame` puts them. */
+export const posedParts = (sources: readonly ConvexSource[], frame: RigidPose): PosedPart[] =>
   sources.map((source) => {
-    let piece = prepared.get(source);
-    if (!piece) {
-      piece = convexPiece(source);
-      prepared.set(source, piece);
-    }
-    return carriedPiece(piece, (vertex) => applyPose(frame, vertex));
+    let piece: ConvexPiece | undefined;
+    return {
+      bounds: boundsAt(source, frame),
+      piece: () => {
+        piece ??= pieceAt(source, frame);
+        return piece;
+      },
+    };
   });
+
+/** The points the ground is read at in the cells a part stands over. */
+function* samplesUnder({ min, max }: ModelBox, blockSize: number): Generator<Point> {
+  for (let cx = Math.floor(min[0] / blockSize); cx < Math.ceil(max[0] / blockSize); cx++) {
+    for (let cz = Math.floor(min[2] / blockSize); cz < Math.ceil(max[2] / blockSize); cz++) {
+      for (const [u, v] of SAMPLES) {
+        yield [(cx + u) * blockSize, (cz + v) * blockSize];
+      }
+    }
+  }
+}
 
 /** How far the lowest of `solid`, moved by `frame`, stands above its ground; negative when it is in it. */
 const lowestGap = (
@@ -161,28 +191,57 @@ const lowestGap = (
   frame: RigidPose,
   { plane, ground, blockSize }: { plane: Plane; ground: GroundAt; blockSize: number },
 ): number => {
-  let gap = Number.POSITIVE_INFINITY;
   const groundUnder = (x: number, z: number) => {
     const height = plane.height(x, z);
     return ground(x, z, height + GROUND_ABOVE_PLANE, height - GROUND_BELOW_PLANE);
   };
-  const pieces = posedPieces(solid, frame);
-  for (const [x, y, z] of pieces.flatMap(({ vertices }) => vertices)) {
-    gap = Math.min(gap, y - (groundUnder(x, z) ?? Number.NEGATIVE_INFINITY));
-  }
-  // Ground that stands between a piece's corners, as a crest or a step does under a flat belly.
-  for (const [x, z] of samplesUnder(pieces, blockSize)) {
-    const under = groundUnder(x, z);
-    if (under === undefined) {
-      continue;
+  // No ground under a part stands higher than the plane's highest corner over it, so the lowest parts are asked first
+  // and the rest only while one of them could still come nearer.
+  const nearest = posedParts(solid, frame)
+    .map((part) => {
+      const { min, max } = part.bounds;
+      const highest = Math.max(
+        plane.height(min[0], min[2]),
+        plane.height(min[0], max[2]),
+        plane.height(max[0], min[2]),
+        plane.height(max[0], max[2]),
+      );
+      return { part, least: min[1] - highest - GROUND_ABOVE_PLANE };
+    })
+    .sort((a, b) => a.least - b.least);
+  const read = new Map<string, number | undefined>();
+  const sampledUnder = (x: number, z: number) => {
+    const key = `${x},${z}`;
+    if (!read.has(key)) {
+      read.set(key, groundUnder(x, z));
     }
-    const from = under - GROUND_BELOW_PLANE;
-    for (const piece of pieces) {
-      const hit = rayConvex([x, from, z], [0, 1, 0], piece);
-      gap = Math.min(gap, hit ? from + hit.distance - under : gap);
+    return read.get(key);
+  };
+  let gap = Number.POSITIVE_INFINITY;
+  for (const { part, least } of nearest) {
+    if (least >= gap) {
+      break;
+    }
+    const piece = part.piece();
+    for (const [x, y, z] of piece.vertices) {
+      gap = Math.min(gap, y - (groundUnder(x, z) ?? Number.NEGATIVE_INFINITY));
+    }
+    // Ground that stands between a piece's corners, as a crest or a step does under a flat belly.
+    for (const [x, z] of samplesUnder(part.bounds, blockSize)) {
+      gap = Math.min(gap, gapAt(piece, x, z, sampledUnder(x, z)));
     }
   }
   return gap;
+};
+
+/** How far `piece` stands above the ground `under` (`x`, `z`), where that is below it. */
+const gapAt = (piece: ConvexPiece, x: number, z: number, under: number | undefined): number => {
+  if (under === undefined) {
+    return Number.POSITIVE_INFINITY;
+  }
+  const from = under - GROUND_BELOW_PLANE;
+  const hit = rayConvex([x, from, z], [0, 1, 0], piece);
+  return hit ? from + hit.distance - under : Number.POSITIVE_INFINITY;
 };
 
 /** Why no ground holds the car: a hub hangs over none, or what is there is too steep or too uneven. */

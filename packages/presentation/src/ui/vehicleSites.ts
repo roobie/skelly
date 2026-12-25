@@ -40,6 +40,8 @@ export interface VehicleSiteSource {
   readonly partName: (itemUid: number) => string;
   /** The command owner's fits for a vacant site, and the parts that nearly fit. */
   readonly fits: Session['crafting']['vehicleFitOptions'];
+  /** The items of those fits, which nothing has to judge to mark the place. */
+  readonly spares: Session['crafting']['vehicleFitSpares'];
   /** The command owner's judgement of one part service. */
   readonly service: (request: PartServiceRequest) => PartServiceOption | undefined;
   /** The job a vehicle holds. */
@@ -79,7 +81,10 @@ const holding = (registry: Registry, item: ReadonlyView<Item>): string | undefin
 };
 
 type SiteSession = Pick<Session, 'inventory'> & {
-  crafting: Pick<Session['crafting'], 'previewPartService' | 'previewVehicleWork' | 'vehicleFitOptions' | 'options'>;
+  crafting: Pick<
+    Session['crafting'],
+    'previewPartService' | 'previewVehicleWork' | 'vehicleFitOptions' | 'vehicleFitSpares' | 'options'
+  >;
 };
 
 /** The questions of `VehicleSiteSource` as a live session answers them. */
@@ -108,6 +113,7 @@ export const vehicleSiteSource = (
     vehicle: (vehicleId) => inventory.vehicles.get(vehicleId),
     partName: (itemUid) => inventory.name(inventory.itemByUid(itemUid)!),
     fits: (target) => crafting.vehicleFitOptions(target),
+    spares: (target) => crafting.vehicleFitSpares(target),
     service: (request) => crafting.previewPartService(request),
     job: (vehicleId) => crafting.previewVehicleWork(vehicleId),
     cancelRefusal: (workUid) => {
@@ -232,6 +238,21 @@ const heldServices = ({ source, vehicleId }: Context): SiteService[] => {
   ];
 };
 
+/**
+ * A site whose services are asked for when first read: judging a service tries the whole build against the world, and
+ * the screen reads the shown site's alone.
+ */
+const judgedWhenRead = (site: Omit<WorkSite, 'services'>, judge: () => readonly SiteService[]): WorkSite => {
+  let services: readonly SiteService[] | undefined;
+  return {
+    ...site,
+    get services() {
+      services ??= judge();
+      return services;
+    },
+  };
+};
+
 type Fitting = VehicleView['fittings'][number];
 /** The part a site holds, as the site shows it. */
 const shownPart = ({ source }: Context, { item }: Fitting): NonNullable<WorkSite['part']> => ({
@@ -254,16 +275,21 @@ const filledSite = (
   const { registry } = context.source;
   const part = shownPart(context, fitted);
   const { uid: itemUid, type } = fitted.item;
-  const own = workable ? [removal(context, placement, itemUid)] : [];
-  const services = held ? heldServices(context) : own;
-  return {
+  const { vessel } = registry.items.get(type)!;
+  const site = {
     id: placement.id,
     name: name ?? part.name,
     ...anchorAt(context, placement, { itemUid }),
     part,
-    ...(registry.items.get(type)?.vessel ? { kept: true, holds: holding(registry, fitted.item)! } : {}),
-    services,
+    ...(vessel ? { holds: holding(registry, fitted.item)! } : {}),
+    ...(vessel || workable || held ? { kept: true } : {}),
   };
+  return judgedWhenRead(site, () => {
+    if (held) {
+      return heldServices(context);
+    }
+    return workable ? [removal(context, placement, itemUid)] : [];
+  });
 };
 
 /** An empty place that takes parts: what the command owner offers there, else one that says there is nothing. */
@@ -278,34 +304,35 @@ const vacantSite = (
 ): WorkSite => {
   const { source } = context;
   const target = targetAt(context, placement);
-  const { fits, nearMisses } = source.fits(target);
-  const services = [...fits, ...nearMisses].map(
-    (option): SiteService => ({
-      row: partServiceRow(source.registry, option),
-      start: { kind: 'craft.service-part', target, operation: 'fit', itemUid: option.itemUid! },
-    }),
-  );
-  const first = fits[0]?.itemUid;
-  if (services.length === 0) {
-    const { registry } = source;
-    services.push({
-      row: plainRow({
-        id: `part:${placement.id}:fit`,
-        itemName: name,
-        kind: 'fit_part',
-        length: craftTime(timeGameMinutes, craftingText(registry)),
-        reason: claimed(registry.ui, 'interface')!.screenText.vehicle.noPart,
-      }),
-      start: undefined,
-    });
-  }
-  return {
+  const [first] = source.spares(target);
+  const site = {
     id: placement.id,
     name,
     // A near miss has another part's shape, so it never marks the place.
     ...anchorAt(context, placement, first === undefined ? { mount } : { itemUid: first }),
-    services,
+    kept: true,
   };
+  return judgedWhenRead(site, () => {
+    const { fits, nearMisses } = source.fits(target);
+    const services = [...fits, ...nearMisses].map(
+      (option): SiteService => ({
+        row: partServiceRow(source.registry, option),
+        start: { kind: 'craft.service-part', target, operation: 'fit', itemUid: option.itemUid! },
+      }),
+    );
+    if (services.length > 0) {
+      return services;
+    }
+    const { registry } = source;
+    const row = plainRow({
+      id: `part:${placement.id}:fit`,
+      itemName: name,
+      kind: 'fit_part',
+      length: craftTime(timeGameMinutes, craftingText(registry)),
+      reason: claimed(registry.ui, 'interface')!.screenText.vehicle.noPart,
+    });
+    return [{ row, start: undefined }];
+  });
 };
 
 /**
@@ -331,12 +358,9 @@ const sitesOf = (context: Context): WorkSite[] => {
     }
     if (isHeld) {
       return [
-        {
-          id: site.id,
-          name,
-          ...anchorAt(context, site, { type: held.part }),
-          services: heldServices(context),
-        },
+        judgedWhenRead({ id: site.id, name, ...anchorAt(context, site, { type: held.part }), kept: true }, () =>
+          heldServices(context),
+        ),
       ];
     }
     return [
@@ -360,14 +384,15 @@ const sitesOf = (context: Context): WorkSite[] => {
     );
   const sites = [...authored, ...addOns];
   if (held && !sites.some(({ id }) => id === held.target.id)) {
-    sites.push({
+    const site = {
       id: held.target.id,
       name: fillText(claimed(registry.ui, 'interface')!.screenText.vehicle.empty, {
         site: registry.items.get(held.part)!.name,
       }),
       ...anchorAt(context, held.target, { type: held.part }),
-      services: heldServices(context),
-    });
+      kept: true,
+    };
+    sites.push(judgedWhenRead(site, () => heldServices(context)));
   }
   return sites.sort((a, b) => Number(b.id === held?.target.id) - Number(a.id === held?.target.id));
 };

@@ -2,17 +2,25 @@
  * Whether the car may move where a part job would put it: down onto its belly as it loses its wheels, or up as it takes
  * one. See `packages/deadvox/docs/vehicles.md`, "A car without wheels".
  */
+import type { ModelBox } from '@skelly/thing-core/schema';
 import { actionText } from './actionText.ts';
 import { bodyInTheWay } from './blockEntities.ts';
 import type { Registry } from './content.ts';
-import { boxWithin, type ConvexPiece, type ConvexSource, type TurnedBox } from './convexQuery.ts';
+import {
+  boxSource,
+  boxWithin,
+  type ConvexPiece,
+  type ConvexSource,
+  convexPiece,
+  type TurnedBox,
+} from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
 import { coreMessage } from './coreText.ts';
 import type { Inventory } from './inventory.ts';
-import { type Body, bodyOverlapsPieces } from './physics.ts';
+import { type Body, bodyBounds, bodyOverlapsPieces } from './physics.ts';
 import type { SlopeAt } from './rampGround.ts';
 import type { VehicleInstance } from './vehicleInstances.ts';
-import { type GroundAt, posedPieces, rampStandsIn, restingFrame, type Unheld } from './vehicleLie.ts';
+import { type GroundAt, type PosedPart, posedParts, rampStandsIn, restingFrame, type Unheld } from './vehicleLie.ts';
 import { VehicleOccupancy } from './vehicleOccupancy.ts';
 import {
   applyPose,
@@ -98,7 +106,7 @@ const sourcesOf = (
   return of.flatMap(({ id }) => boxes.get(id)!.pieces);
 };
 
-function* cellsUnder({ bounds }: ConvexPiece, blockSize: number): Generator<Vec3> {
+function* cellsUnder({ bounds }: Pick<PosedPart, 'bounds'>, blockSize: number): Generator<Vec3> {
   const [low, high] = [bounds.min, bounds.max].map((corner) => corner.map((value) => value / blockSize));
   for (let x = Math.floor(low![0]!); x < Math.ceil(high![0]!); x++) {
     for (let y = Math.floor(low![1]!); y < Math.ceil(high![1]!); y++) {
@@ -116,19 +124,34 @@ const cellBox = (cell: Readonly<Vec3>, blockSize: number): TurnedBox => ({
 });
 
 /**
+ * Whether two boxes overlap by more than `deeper` on every axis. No piece is nearer a thing than its bounds are, so
+ * a part this turns down is never built to be asked.
+ */
+const overlaps = (a: ModelBox, b: ModelBox, deeper = 0): boolean =>
+  ([0, 1, 2] as const).every(
+    (axis) => Math.min(a.max[axis], b.max[axis]) - Math.max(a.min[axis], b.min[axis]) > deeper,
+  );
+
+/** The smallest box holding every part. */
+const enclosing = (parts: readonly PosedPart[]): ModelBox => ({
+  min: [0, 1, 2].map((axis) => Math.min(...parts.map(({ bounds }) => bounds.min[axis]!))) as Vec3,
+  max: [0, 1, 2].map((axis) => Math.max(...parts.map(({ bounds }) => bounds.max[axis]!))) as Vec3,
+});
+
+/**
  * The cells in the columns the pieces cover, from under the car's lowest point to the first row free above what each
  * column holds, which is where a thing on the car lies. `occupied` adds the cells the standing build claims.
  */
 const shadowOf = (
-  pieces: readonly ConvexPiece[],
+  parts: readonly PosedPart[],
   blockSize: number,
   into: Map<string, Vec3>,
   occupied: readonly Readonly<Vec3>[] = [],
 ): void => {
-  if (pieces.length === 0) {
+  if (parts.length === 0) {
     return;
   }
-  const lowest = Math.min(...pieces.map(({ bounds }) => bounds.min[1]));
+  const lowest = Math.min(...parts.map(({ bounds }) => bounds.min[1]));
   const floor = Math.floor((lowest - UNDER_IT) / blockSize);
   const tops = new Map<string, readonly [number, number, number]>();
   const reach = (x: number, z: number, top: number) => {
@@ -141,7 +164,7 @@ const shadowOf = (
   // By each piece's bounds: its own outline differs little while the car leans no more than ground holds it.
   for (const {
     bounds: { min, max },
-  } of pieces) {
+  } of parts) {
     for (let x = Math.floor((min[0] + ON_IT) / blockSize); x * blockSize < max[0] - ON_IT; x++) {
       for (let z = Math.floor((min[2] + ON_IT) / blockSize); z * blockSize < max[2] - ON_IT; z++) {
         reach(x, z, Math.ceil(max[1] / blockSize));
@@ -178,7 +201,7 @@ const between = (a: RigidPose, b: RigidPose, share: number): RigidPose => {
 
 interface Way {
   /** The solid parts of the car as it stands, and as it moves. */
-  readonly standing: readonly ConvexSource[];
+  readonly standing: readonly PosedPart[];
   readonly sources: readonly ConvexSource[];
   readonly from: RigidPose;
   readonly to: RigidPose;
@@ -195,38 +218,72 @@ const stepsOf = ({ sources, from, to }: Way): number => {
   return Math.max(1, Math.ceil(farthest / SWEEP_STEP));
 };
 
-/** The solid cells the pieces reach into. */
-function* solidCells(pieces: readonly ConvexPiece[], solid: SolidAt, blockSize: number): Generator<Vec3> {
-  for (const piece of pieces) {
-    for (const cell of cellsUnder(piece, blockSize)) {
-      if (solid(...cell) && boxWithin(cellBox(cell, blockSize), piece, -TOUCHING)) {
+/** The solid cells the parts reach into. */
+function* solidCells(parts: readonly PosedPart[], solid: SolidAt, blockSize: number): Generator<Vec3> {
+  for (const part of parts) {
+    for (const cell of cellsDeepIn(part.bounds, blockSize)) {
+      if (solid(...cell) && boxWithin(cellBox(cell, blockSize), part.piece(), -TOUCHING)) {
         yield cell;
       }
     }
   }
 }
 
-/** Whether a body is in the pieces, or with `standingOn` also just on top of them. */
+/**
+ * The cells the bounds reach more than `TOUCHING` into along every axis: a part is never deeper in a cell than its
+ * bounds are.
+ */
+function* cellsDeepIn({ min, max }: ModelBox, blockSize: number): Generator<Vec3> {
+  if (([0, 1, 2] as const).some((axis) => max[axis] - min[axis] <= TOUCHING)) {
+    return;
+  }
+  const first = (axis: 0 | 1 | 2) => Math.floor((min[axis] + TOUCHING) / blockSize);
+  const end = (axis: 0 | 1 | 2) => Math.ceil((max[axis] - TOUCHING) / blockSize);
+  for (let x = first(0); x < end(0); x++) {
+    for (let y = first(1); y < end(1); y++) {
+      for (let z = first(2); z < end(2); z++) {
+        yield [x, y, z];
+      }
+    }
+  }
+}
+
+/** Whether a body is in the parts, or with `standingOn` also just on top of them. */
 const meets = (
   body: Body,
-  pieces: readonly ConvexPiece[],
+  parts: readonly PosedPart[],
   { standingOn, blockSize }: { standingOn: boolean; blockSize: number },
 ): boolean => {
   const [x, y, z] = body.pos;
-  return (
-    bodyOverlapsPieces(body, pieces, blockSize) ||
-    (standingOn && bodyOverlapsPieces({ ...body, pos: [x, y - ON_IT / blockSize, z] }, pieces, blockSize))
-  );
+  const at = (stood: Body): boolean => {
+    const box = bodyBounds(stood, blockSize);
+    const near = parts.filter(({ bounds }) => overlaps(bounds, box));
+    return (
+      near.length > 0 &&
+      bodyOverlapsPieces(
+        stood,
+        near.map(({ piece }) => piece()),
+        blockSize,
+      )
+    );
+  };
+  return at(body) || (standingOn && at({ ...body, pos: [x, y - ON_IT / blockSize, z] }));
 };
 
-/** Whether a ramp stands in one of the pieces, at any height: what is in a car is not ground it rests on. */
-const rampIn = (pieces: readonly ConvexPiece[], slopes: SlopeAt, blockSize: number): boolean =>
-  pieces.some((piece) =>
-    [...cellsUnder(piece, blockSize)].some((cell) => {
+/** Whether a ramp stands in one of the parts, at any height: what is in a car is not ground it rests on. */
+const rampIn = (parts: readonly PosedPart[], slopes: SlopeAt, blockSize: number): boolean =>
+  parts.some((part) =>
+    [...cellsUnder(part, blockSize)].some((cell) => {
       const slope = slopes(...cell);
-      return slope !== undefined && rampStandsIn(piece, cell, slope, { blockSize, deeper: TOUCHING });
+      return slope !== undefined && rampStandsIn(part.piece(), cell, slope, { blockSize, deeper: TOUCHING });
     }),
   );
+
+/** Whether another build is in one of the parts: asked of the box around them all first, as most have none near. */
+const otherBuildIn = (parts: readonly PosedPart[], around: SettleSurroundings, vehicleId: number): boolean =>
+  parts.length > 0 &&
+  around.otherBuildOverlaps(convexPiece(boxSource(enclosing(parts))), vehicleId, -TOUCHING) &&
+  parts.some(({ piece }) => around.otherBuildOverlaps(piece(), vehicleId, -TOUCHING));
 
 /** How pieces of build `vehicleId` are looked at: which solid cells let them by, and whether ramps count. */
 interface Look {
@@ -240,12 +297,12 @@ interface Look {
 const foundIn = (
   registry: Registry,
   around: SettleSurroundings,
-  pieces: readonly ConvexPiece[],
+  parts: readonly PosedPart[],
   { vehicleId, blockSize, passes, ramps }: Look,
 ): string | undefined => {
   const messages = actionText(registry).vehicleParts.inTheWay;
   const body = bodyInTheWay(
-    (standing) => meets(standing, pieces, { standingOn: false, blockSize }),
+    (standing) => meets(standing, parts, { standingOn: false, blockSize }),
     around.player(),
     around.others(),
   );
@@ -253,9 +310,9 @@ const foundIn = (
     return messages[body];
   }
   const blocked =
-    pieces.some((piece) => around.otherBuildOverlaps(piece, vehicleId, -TOUCHING)) ||
-    [...solidCells(pieces, around.solid, blockSize)].some((cell) => !passes(cell)) ||
-    (ramps && rampIn(pieces, around.slopes, blockSize));
+    otherBuildIn(parts, around, vehicleId) ||
+    [...solidCells(parts, around.solid, blockSize)].some((cell) => !passes(cell)) ||
+    (ramps && rampIn(parts, around.slopes, blockSize));
   return blocked ? messages.other : undefined;
 };
 
@@ -268,7 +325,7 @@ const inTheWay = (
   way: Way,
   { vehicleId, blockSize }: { vehicleId: number; blockSize: number },
 ): string | undefined => {
-  const standing = posedPieces(way.standing, way.from);
+  const { standing } = way;
   const on = bodyInTheWay(
     (body) => meets(body, standing, { standingOn: true, blockSize }),
     around.player(),
@@ -279,7 +336,7 @@ const inTheWay = (
   }
   // Ground the car or its incoming tyre is in where it starts, as a bare hub on the earth, is left on the way and
   // never ended in.
-  const start = [...standing, ...posedPieces(way.sources, way.from)];
+  const start = [...standing, ...posedParts(way.sources, way.from)];
   const left = new Set(
     [...solidCells(start, around.solid, blockSize)]
       .filter((cell) => around.terrain(...cell))
@@ -288,9 +345,9 @@ const inTheWay = (
   const steps = stepsOf(way);
   for (let step = 0; step <= steps; step++) {
     const end = step === steps;
-    const pieces = posedPieces(way.sources, end ? way.to : between(way.from, way.to, step / steps));
+    const parts = posedParts(way.sources, end ? way.to : between(way.from, way.to, step / steps));
     const passes = end ? NOTHING_PASSES : (cell: Vec3) => left.has(cell.join());
-    const found = foundIn(registry, around, pieces, { vehicleId, blockSize, passes, ramps: end });
+    const found = foundIn(registry, around, parts, { vehicleId, blockSize, passes, ramps: end });
     if (found) {
       return found;
     }
@@ -316,11 +373,12 @@ export const planSettling = (
   const taking = has < had;
   const lies = has === 0 || taking;
   const sources = sourcesOf(registry, vehicle, taking ? bare : after);
+  const frame = buildFramePose(vehicles, blockSize, vehicleId);
   const tried: Tried = {
     vehicleId,
     blockSize,
-    frame: buildFramePose(vehicles, blockSize, vehicleId),
-    standing: sourcesOf(registry, vehicle, vehicle.fittings),
+    frame,
+    standing: posedParts(sourcesOf(registry, vehicle, vehicle.fittings), frame),
     sources,
     incoming: sourcesOf(registry, vehicle, after, incomingWheels(registry, vehicle, after)),
     hubs,
@@ -354,7 +412,7 @@ interface Tried {
   readonly blockSize: number;
   readonly frame: RigidPose;
   /** The solid parts of the car as it stands, and as it will move. */
-  readonly standing: readonly ConvexSource[];
+  readonly standing: readonly PosedPart[];
   readonly sources: readonly ConvexSource[];
   /** The wheels the job puts on, and where every wheel sits or can sit. */
   readonly incoming: readonly ConvexSource[];
@@ -366,14 +424,14 @@ interface Tried {
 
 /** The cells on and under the car as it stands, which `occupied` claims, and as it will at `next`. */
 const coveredAt = (
-  { standing, sources, frame, blockSize }: Tried,
+  { standing, sources, blockSize }: Tried,
   next: RigidPose | undefined,
   occupied: readonly Readonly<Vec3>[] = [],
 ): Cells => {
   const cells = new Map<string, Vec3>();
-  shadowOf(posedPieces(standing, frame), blockSize, cells, occupied);
+  shadowOf(standing, blockSize, cells, occupied);
   if (next) {
-    shadowOf(posedPieces(sources, next), blockSize, cells);
+    shadowOf(posedParts(sources, next), blockSize, cells);
   }
   return cells;
 };
@@ -385,7 +443,7 @@ const closingRefusal = (
   { incoming, frame, vehicleId, blockSize }: Tried,
   look: Pick<Look, 'passes' | 'ramps'>,
 ): Settling => {
-  const refusal = foundIn(registry, around, posedPieces(incoming, frame), { vehicleId, blockSize, ...look });
+  const refusal = foundIn(registry, around, posedParts(incoming, frame), { vehicleId, blockSize, ...look });
   return refusal ? { refusal } : {};
 };
 

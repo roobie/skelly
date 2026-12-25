@@ -2,6 +2,7 @@
 // shape (`BodyShape`), which terrain and other bodies meet instead of its box. Slopes over the ground meet a
 // body's box, shaped or not.
 
+import type { ModelBox } from '@skelly/thing-core/schema';
 import { boxWithin, type ConvexPiece, type TurnedBox } from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
 import type { SlopeAt } from './rampGround.ts';
@@ -236,6 +237,12 @@ export const bodyOverlapsPieces = (
   };
   return pieces.some((piece) => boxWithin(box, piece, margin));
 };
+
+/** The body's box in metres where blocks are `blockSize`. */
+export const bodyBounds = (body: Body, blockSize: number): ModelBox => ({
+  min: boxMin(body).map((at) => at * blockSize) as Vec3,
+  max: boxMax(body).map((at) => at * blockSize) as Vec3,
+});
 
 /** Whether a body's box strictly overlaps a vehicle's piece, but of the build `except` names; touching is not overlap. */
 export const bodyOverlapsVehicles = (body: Body, vehicles: BoxSolids | undefined, except?: number): boolean =>

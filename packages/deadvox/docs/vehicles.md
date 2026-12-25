@@ -616,8 +616,8 @@ a slope, and what falls off the roof may land under it.
   and a corner clipped on the way costs nothing.
 - **The wheel taken off is laid clear of the car as it will lie,** so the game never puts a thing where the next job
   complains of it.
-- **The rows of the Work on screen share their verdicts until reach changes,** because judging where a car would go
-  takes long enough to stall the screen. Start, and the job, judge for themselves.
+- **The Work on screen judges the shown site alone, and its rows share verdicts until reach changes,** because
+  judging where a car would go takes long enough to stall the screen. Start, and the job, judge for themselves.
 
 ### Opening parts
 

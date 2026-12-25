@@ -623,12 +623,28 @@ export class CraftCommands {
     fits: PartServiceOption[];
     nearMisses: PartServiceOption[];
   } {
+    const snapshot = this.reach();
+    const { fits, nearMisses } = this.vehicleSpares(target, snapshot);
+    const options = (items: readonly Item[]) =>
+      items.map(
+        ({ uid }) =>
+          this.vehiclePlan(target, { target, operation: 'fit', itemUid: uid }, this.verdictsAt(snapshot))!.option,
+      );
+    return { fits: options(fits), nearMisses: options(nearMisses) };
+  }
+  /** The item of each fit `vehicleFitOptions` offers, in its order, with none of them judged. */
+  vehicleFitSpares(target: Extract<PartServiceTarget, { kind: 'vehicle' }>): number[] {
+    return this.vehicleSpares(target, this.reach()).fits.map(({ uid }) => uid);
+  }
+  private vehicleSpares(
+    target: Extract<PartServiceTarget, { kind: 'vehicle' }>,
+    snapshot: ReturnType<CraftCommands['reach']>,
+  ): { fits: Item[]; nearMisses: Item[] } {
     const { registry, vehicles } = this.inventory;
     const mount = vehicles.get(target.vehicleId)?.sites.find(({ id }) => id === target.site.id)?.service?.mount;
     if (mount === undefined) {
       return { fits: [], nearMisses: [] };
     }
-    const snapshot = this.reach();
     const spares = (takes: (part: NonNullable<ItemDef['vehicle']>) => boolean) =>
       looseSpares(
         snapshot,
@@ -644,14 +660,9 @@ export class CraftCommands {
       job === undefined || job === 'structure'
         ? []
         : spares((part) => part.mount !== undefined && part.mount !== mount && part.capabilities.includes(job));
-    const options = (items: readonly Item[]) =>
-      items.map(
-        ({ uid }) =>
-          this.vehiclePlan(target, { target, operation: 'fit', itemUid: uid }, this.verdictsAt(snapshot))!.option,
-      );
     return {
-      fits: options(spares((part) => part.mount === mount)),
-      nearMisses: options(near.filter(({ type }, index) => near.findIndex((item) => item.type === type) === index)),
+      fits: spares((part) => part.mount === mount),
+      nearMisses: near.filter(({ type }, index) => near.findIndex((item) => item.type === type) === index),
     };
   }
   /** The one service a request names, judged live; a fit's request names its spare. */
