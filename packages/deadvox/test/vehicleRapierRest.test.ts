@@ -154,11 +154,7 @@ const groundAround = (source: TerrainSource, centre: BodyPose['position']) => {
   const from = centre.y + 4;
   const top = (x: number, z: number): number => {
     for (const aside of [0, SEAM_RETRY_METRES]) {
-      const hit = world.castRay(
-        new Ray({ x: x + aside, y: from, z: z + aside }, { x: 0, y: -1, z: 0 }),
-        100,
-        true,
-      );
+      const hit = world.castRay(new Ray({ x: x + aside, y: from, z: z + aside }, { x: 0, y: -1, z: 0 }), 100, true);
       if (hit) {
         return from - hit.timeOfImpact;
       }

@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 import { scale } from './snapshotTestSupport.ts';
-import { sharedRegistry, GROUND_BLOCK, type Ground, type ParkedCar, parkedCars } from './vehicleTestSupport.ts';
+import { GROUND_BLOCK, type Ground, type ParkedCar, parkedCars, sharedRegistry } from './vehicleTestSupport.ts';
 import { noseOf, park } from './vehicleTrials.ts';
 
 beforeAll(async () => {

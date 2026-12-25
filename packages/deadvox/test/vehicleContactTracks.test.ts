@@ -11,13 +11,13 @@ import { scale } from './snapshotTestSupport.ts';
 import { type CarPose, VehicleBench } from './vehicleBench.ts';
 import type { DrivableCar } from './vehicleRapierSupport.ts';
 import {
-  sharedRegistry,
   FLAT,
   GROUND_BLOCK,
   type Ground,
   HARD,
   type ParkedCar,
   parkedCars,
+  sharedRegistry,
   sourceOf,
 } from './vehicleTestSupport.ts';
 

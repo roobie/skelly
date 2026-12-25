@@ -27,7 +27,7 @@ import {
   walled,
 } from './vehicleRapierSupport.ts';
 import { DRIVES, type Drive, type DriveName, editableGround, voxelCells } from './vehicleRestoreDrives.ts';
-import { sharedRegistry, GROUND_BLOCK, HARD, parkedCars, sourceOf } from './vehicleTestSupport.ts';
+import { GROUND_BLOCK, HARD, parkedCars, sharedRegistry, sourceOf } from './vehicleTestSupport.ts';
 
 const registry = sharedRegistry();
 const carOf = (id: string) => parkedCars(registry).find(({ blueprint }) => blueprint === id)!;

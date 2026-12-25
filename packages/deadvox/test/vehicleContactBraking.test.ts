@@ -11,13 +11,13 @@ import { type CarPose, VehicleBench } from './vehicleBench.ts';
 import type { DrivableCar } from './vehicleRapierSupport.ts';
 import {
   cruise,
-  sharedRegistry,
   FLAT,
   GRAVITY,
   GROUND_BLOCK,
   type Ground,
   type ParkedCar,
   parkedCars,
+  sharedRegistry,
   sourceOf,
 } from './vehicleTestSupport.ts';
 import { extremes, LIFT_METRES, park, positionOf, run } from './vehicleTrials.ts';
