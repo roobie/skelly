@@ -16,11 +16,16 @@ const locker = { shutter: 'locker_shutter_mid_near', stowed: 'crowbar' };
 /** The car the flow drives: its driver's seat, the door beside it, and how far it is driven, in metres. */
 const car = { seat: 'front_seat_near', beside: 'front_seat_far', door: 'front_door_near', metres: 3 };
 
+/** A second hatchback, its tank empty, whose starter is only ever refused. */
+const emptyCar = 'fixture.vehicle-locker.empty-car';
+const drivenCar = 'fixture.vehicle-locker.car';
+
 const ground = 20;
 
 /**
- * A quiet flat site with a fire engine and a hatchback on it, and the player standing between the engine's near mid
- * locker and the hatchback's driver's door, so neither looting nor getting in needs a walk or world work first.
+ * A quiet flat site with a fire engine and two hatchbacks on it, and the player standing between the engine's near mid
+ * locker and the driven car's door, so neither looting nor getting in needs a walk or world work first. The empty car
+ * is a step aside.
  */
 export const vehicleLockerStart = {
   ...inlineStartMod('fixture.vehicle-locker', {
@@ -61,12 +66,14 @@ export const vehicleLockerStart = {
         // Behind the player, its driver's door towards them and clear of its swing; its nose has open ground ahead.
         {
           blueprint: 'hatchback',
-          placementKey: 'fixture.vehicle-locker.car',
+          placementKey: drivenCar,
           position: [0, ground + 0.5, -5.25],
           facing: 'n',
           // biome-ignore lint/style/useNamingConvention: a fitting id of the vehicle's blueprint.
           liquids: { fuel_tank: { liquid: 'gasoline', volumeMicrolitres: 20_000_000 } },
         },
+        // Beside the player, its driver's door towards them.
+        { blueprint: 'hatchback', placementKey: emptyCar, position: [-3.1, ground + 0.5, -3.65], facing: 'e' },
       ],
     },
   ],
@@ -188,24 +195,28 @@ const holdUntil = async (page, action, reached, argument) => {
 };
 
 /**
- * Waits for the driver's door to have swung to `open`.
+ * Taps the use key on the driver's door and waits for it to have swung to `open`.
  * @param {Page} page
  * @param {number} vehicleId
  * @param {boolean} open
  */
-const doorAtRest = (page, vehicleId, open) =>
-  page.waitForFunction(
-    ({ id, door, want }) => {
+const useDoor = async (page, vehicleId, open) => {
+  // The play notice outlives its line on screen, so only a new one is the door's refusal.
+  const earlier = await page.evaluate(() => globalThis.skellyPlayTest.notice);
+  await tapAction(page, 'world.interact');
+  await page.waitForFunction(
+    ({ id, door, want, stale }) => {
       const { session, notice } = globalThis.skellyPlayTest;
       const { vehicles } = session.inventory;
       const is = vehicles.get(id)?.fittings.find((fitting) => fitting.id === door)?.open === true;
-      if (!is && want && notice) {
+      if (!is && want && notice && notice !== stale) {
         throw new Error(`the door did not open: ${notice}`);
       }
       return is === want && !vehicles.swingingAt(id, door, session.sim.time);
     },
-    { id: vehicleId, door: car.door, want: open },
+    { id: vehicleId, door: car.door, want: open, stale: earlier },
   );
+};
 
 /**
  * Turns the seated player's look by mouse moves until the use key's target is the seat in `fittingId`, or without one
@@ -284,16 +295,101 @@ const carAsIs = (page, vehicleId) =>
   }, vehicleId);
 
 /**
+ * Walks the player in a straight line until level with `to`, in blocks across the ground.
+ * @param {Page} page
+ * @param {[number, number]} to
+ */
+const walkTo = async (page, to) => {
+  const along = await page.evaluate(([x, z]) => {
+    const { session, input } = globalThis.skellyPlayTest;
+    const [fromX, , fromZ] = session.body.pos;
+    input.controls.yaw = Math.atan2(fromX - x, fromZ - z);
+    const length = Math.hypot(x - fromX, z - fromZ);
+    return /** @type {[number, number]} */ ([(x - fromX) / length, (z - fromZ) / length]);
+  }, to);
+  await holdUntil(
+    page,
+    'movement.forward',
+    (/** @type {{ to: [number, number]; along: [number, number] }} */ { to: [x, z], along: [dx, dz] }) => {
+      const [atX, , atZ] = globalThis.skellyPlayTest.session.body.pos;
+      return (x - atX) * dx + (z - atZ) * dz <= 0;
+    },
+    { to, along },
+  );
+};
+
+/**
+ * The build the fixture placed as `placementKey`.
+ * @param {Page} page
+ * @param {string} placementKey
+ */
+const buildOf = async (page, placementKey) => {
+  const id = await page.evaluate(
+    (key) => globalThis.skellyPlayTest.session.inventory.vehicles.idForPlacementKey(key),
+    placementKey,
+  );
+  assert.ok(id !== undefined, `the fixture has ${placementKey}`);
+  return id;
+};
+
+/**
+ * From the wheel of the car with no fuel, looking at its doorway: the refused starter's reason shows once, and the
+ * doorway's key stays offered beside it.
+ * @param {Page} page
+ */
+const refusedAtTheDoorway = async (page) => {
+  const id = await buildOf(page, emptyCar);
+  const stood = await page.evaluate(() => {
+    const [x, , z] = globalThis.skellyPlayTest.session.body.pos;
+    return /** @type {[number, number]} */ ([x, z]);
+  });
+  // Its seat is out of reach from here, so a step towards it.
+  await walkTo(page, [stood[0] - 1.8, stood[1]]);
+  await aimVehiclePart(page, { fittingId: car.door, vehicleId: id });
+  await useDoor(page, id, true);
+  await aimVehiclePart(page, { fittingId: car.seat, vehicleId: id });
+  const inIt = (/** @type {number} */ vehicleId) =>
+    globalThis.skellyPlayTest.session.seat.occupied?.vehicleId === vehicleId;
+  await holdUntil(page, 'world.interact', inIt, id);
+  await aimFromSeat(page);
+  const prompt = page.locator('#prompt');
+  await page.waitForFunction(() => document.querySelector('#prompt')?.textContent?.trim());
+  const offered = (await prompt.textContent()) ?? '';
+  const earlier = await page.evaluate(() => globalThis.skellyPlayTest.notice);
+  await holdUntil(
+    page,
+    'drive.starter',
+    (/** @type {string | null} */ was) => {
+      const { notice } = globalThis.skellyPlayTest;
+      return notice && notice !== was && document.querySelector('#prompt')?.textContent?.includes(notice);
+    },
+    earlier,
+  );
+  const reason = await page.evaluate(() => globalThis.skellyPlayTest.notice ?? '');
+  const shown = (await prompt.textContent()) ?? '';
+  assert.equal(shown.split(reason).length - 1, 1, `the refusal shows once: ${shown}`);
+  // What the doorway offered before the press, which was no copy of the reason, is offered still.
+  assert.ok(!offered.includes(reason) && shown.includes(offered.trim()), `the doorway's key stays offered: ${shown}`);
+  await holdUntil(
+    page,
+    'world.interact',
+    () => globalThis.skellyPlayTest.session.seat.occupied === undefined,
+    undefined,
+  );
+  await walkTo(page, stood);
+};
+
+/**
  * Gets into the hatchback by its door, starts it, drives it a few metres, stops it and gets out, all by the player's
  * keys, leaving the engine running.
  * @param {Page} page
  * @returns {Promise<number>} the build driven
  */
 const driveCar = async (page) => {
-  const { vehicleId } = await aimVehiclePart(page, { fittingId: car.door });
-  await tapAction(page, 'world.interact');
-  await doorAtRest(page, vehicleId, true);
-  await aimVehiclePart(page, { fittingId: car.seat });
+  const vehicleId = await buildOf(page, drivenCar);
+  await aimVehiclePart(page, { fittingId: car.door, vehicleId });
+  await useDoor(page, vehicleId, true);
+  await aimVehiclePart(page, { fittingId: car.seat, vehicleId });
   // Getting in is the seat's one held action, so the hold takes it without a menu to pick from.
   await holdUntil(
     page,
@@ -303,8 +399,7 @@ const driveCar = async (page) => {
   );
   await moveAcrossAndBack(page, vehicleId);
   await aimFromSeat(page);
-  await tapAction(page, 'world.interact');
-  await doorAtRest(page, vehicleId, false);
+  await useDoor(page, vehicleId, false);
 
   const from = (await carAsIs(page, vehicleId)).at;
   assert.ok(from, 'the car the player sits in is read');
@@ -338,8 +433,7 @@ const driveCar = async (page) => {
   );
 
   await aimFromSeat(page);
-  await tapAction(page, 'world.interact');
-  await doorAtRest(page, vehicleId, true);
+  await useDoor(page, vehicleId, true);
   // The open door may have left the look, so it is found again before the hold.
   await aimFromSeat(page);
   await holdUntil(
@@ -358,6 +452,9 @@ const driveCar = async (page) => {
 const driveAndLoad = async ({ page, reached }) => {
   await pressAction(page, 'ui.inventory-toggle');
   await page.evaluate(() => globalThis.skellyPlayTest.input.lock());
+  // Only now: that car takes the player out of the locker's reach.
+  await refusedAtTheDoorway(page);
+  reached('refused at the doorway');
   const vehicleId = await driveCar(page);
   const left = await carAsIs(page, vehicleId);
   assert.deepEqual({ running: left.running, seated: left.seated }, { running: true, seated: false });

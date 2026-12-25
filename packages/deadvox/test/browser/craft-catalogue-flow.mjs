@@ -691,7 +691,8 @@ const partsPathFlow = async ({ page, activate, openWorldWork, aim, resizeViewpor
  * Turns the crosshair onto the nearest vehicle part that `want` picks and that nothing hides, and names it as the HUD
  * shows it.
  * @param {Page} page
- * @param {{ readonly worn: boolean } | { readonly fittingId: string }} want a worn or intact part, or one fitting
+ * @param {{ readonly worn: boolean } | { readonly fittingId: string; readonly vehicleId?: number }} want a worn or intact
+ *   part, or one fitting, of any build or the given one
  */
 export const aimVehiclePart = (page, want) =>
   page.evaluate((wanted) => {
@@ -731,7 +732,9 @@ export const aimVehiclePart = (page, want) =>
     const aims = [...session.vehicles.records]
       .flatMap(([id]) => session.vehicleParts.partsOf(id))
       .filter((part) =>
-        'fittingId' in wanted ? part.fittingId === wanted.fittingId : part.item.condition < 1 === wanted.worn,
+        'fittingId' in wanted
+          ? part.fittingId === wanted.fittingId && (wanted.vehicleId ?? part.vehicleId) === part.vehicleId
+          : part.item.condition < 1 === wanted.worn,
       )
       .flatMap((part) => part.boxes.map((box) => ({ part, at: offsetOf(box) })))
       .sort((a, b) => distance(a.at) - distance(b.at));
