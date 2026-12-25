@@ -58,8 +58,9 @@ that reason once. Prompt keys must describe commands the owner would accept, not
 See `packages/engine/src/core/craftCommands.ts`, `CraftCommands.pickingAdmission`, and
 `packages/presentation/src/presentation/placementPicking.ts`, `PlacementPicking`.
 
-A reason the prompt already says is shown once. A press it refuses keeps the sound and marks that line, with no
-second copy in the notice, as the same words twice read as two faults. See
+A reason the prompt already says is shown once. A notice of the same reason marks that line instead of adding a
+second copy, as the same words twice read as two faults. A refused press is one such notice and keeps its sound; an
+engine running dry at rest is another, and the mark sends the player's eye to the line when it matters. See
 `packages/presentation/src/ui/playHud.ts`, `playPromptText`.
 
 Picking has one exception: a confirm tap on a refused spot shows the reason and keeps picking. The tap was denied,
