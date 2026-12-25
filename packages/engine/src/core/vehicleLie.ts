@@ -1,0 +1,201 @@
+/**
+ * Where a build stands when its wheels go: on its belly along the ground, and back up on them.
+ *
+ * Computed, never left to the physics: see `packages/deadvox/docs/vehicles.md`, "A car without wheels".
+ */
+import { type ConvexSource, convexPiece, rayConvex } from './convexQuery.ts';
+import type { Vec3 } from './coords.ts';
+import type { SlopeAt } from './rampGround.ts';
+import { slopeRiseAt } from './rampSurface.ts';
+import { cross, lengthOf } from './spatial.ts';
+import { applyPose, type RigidPose } from './vehiclePose.ts';
+
+/** The height in metres of the ground under (`x`, `z`) between `low` and `high`, or none. */
+export type GroundAt = (x: number, z: number, high: number, low: number) => number | undefined;
+
+export const groundOf =
+  (solid: (x: number, y: number, z: number) => boolean, slopes: SlopeAt, blockSize: number): GroundAt =>
+  (x, z, high, low) => {
+    const [bx, bz] = [x / blockSize, z / blockSize];
+    const [cx, cz] = [Math.floor(bx), Math.floor(bz)];
+    // A ground block's top, not a wall that rises past `high`.
+    for (let y = Math.floor(high / blockSize); y >= Math.floor(low / blockSize) - 1; y--) {
+      if (solid(cx, y, cz) && !solid(cx, y + 1, cz)) {
+        const slope = slopes(cx, y + 1, cz);
+        const surface = (y + 1 + (slope ? slopeRiseAt(slope, bx, bz) : 0)) * blockSize;
+        if (surface <= high && surface >= low) {
+          return surface;
+        }
+      }
+    }
+    return undefined;
+  };
+
+export interface LieBuild {
+  /** What must not be in the ground, in the vehicle frame: every solid part to lie, the tyres to stand. */
+  readonly solid: readonly ConvexSource[];
+  /** Where the wheels sit or sat, in the vehicle frame. The plane is that of the ground under them. */
+  readonly hubs: readonly Readonly<Vec3>[];
+}
+
+/** How far below a hub its ground may be: a car on two wheels holds a bare corner well up. */
+const HUB_REACH_DOWN = 2.5;
+const HUB_REACH_UP = 0.5;
+/** How far off the plane a surface is still the car's ground; higher, it is an obstacle, which the job refuses. */
+const GROUND_ABOVE_PLANE = 0.3;
+const GROUND_BELOW_PLANE = 2;
+/** The steepest ground that holds a car with no brake on the ground: rise over run. */
+const STEEPEST = 0.7;
+/** A move smaller than this leaves the car where it is. */
+const STILL = 0.005;
+/** Ground samples stand this far inside their cell, so each reads that cell's surface. */
+const INSET = 1e-4;
+
+interface Plane {
+  readonly height: (x: number, z: number) => number;
+  readonly gradient: readonly [number, number];
+}
+
+/** The least-squares plane through `points`; a ridge keeps hubs in one line, as a two-wheeler's, solvable. */
+const planeThrough = (points: readonly Readonly<Vec3>[]): Plane => {
+  const mean = [0, 1, 2].map((axis) => points.reduce((sum, p) => sum + p[axis]!, 0) / points.length) as Vec3;
+  let [xx, xz, zz, xy, zy] = [0, 0, 0, 0, 0];
+  for (const [x, y, z] of points) {
+    const [dx, dy, dz] = [x - mean[0], y - mean[1], z - mean[2]];
+    xx += dx * dx;
+    xz += dx * dz;
+    zz += dz * dz;
+    xy += dx * dy;
+    zy += dz * dy;
+  }
+  const ridge = (xx + zz) * 1e-9 + 1e-12;
+  const [a, b] = [xx + ridge, zz + ridge];
+  const determinant = a * b - xz * xz;
+  const gradient = [(xy * b - zy * xz) / determinant, (zy * a - xy * xz) / determinant] as const;
+  return {
+    gradient,
+    height: (x, z) => mean[1] + gradient[0] * (x - mean[0]) + gradient[1] * (z - mean[2]),
+  };
+};
+
+const unit = ([x, y, z]: Readonly<Vec3>): Vec3 => {
+  const length = lengthOf(x, lengthOf(y, z));
+  return [x / length, y / length, z / length];
+};
+
+/** How far the lowest of `solid`, moved by `frame`, stands above its ground; negative when it is in it. */
+const lowestGap = (
+  solid: readonly ConvexSource[],
+  frame: RigidPose,
+  { plane, ground, blockSize }: { plane: Plane; ground: GroundAt; blockSize: number },
+): number => {
+  let gap = Number.POSITIVE_INFINITY;
+  const groundUnder = (x: number, z: number) => {
+    const height = plane.height(x, z);
+    return ground(x, z, height + GROUND_ABOVE_PLANE, height - GROUND_BELOW_PLANE);
+  };
+  const pieces = solid.map((source) =>
+    convexPiece({ faces: source.faces, vertices: source.vertices.map((vertex) => applyPose(frame, vertex)) }),
+  );
+  for (const piece of pieces) {
+    for (const [x, y, z] of piece.vertices) {
+      const under = groundUnder(x, z);
+      if (under !== undefined) {
+        gap = Math.min(gap, y - under);
+      }
+    }
+  }
+  // Ground that stands between a piece's corners, as a crest or a step does under a flat belly.
+  const samples = new Map<string, readonly [number, number]>();
+  for (const { bounds } of pieces) {
+    for (let cx = Math.floor(bounds.min[0] / blockSize); cx * blockSize < bounds.max[0]; cx++) {
+      for (let cz = Math.floor(bounds.min[2] / blockSize); cz * blockSize < bounds.max[2]; cz++) {
+        for (const [u, v] of [
+          [INSET, INSET],
+          [INSET, 1 - INSET],
+          [1 - INSET, INSET],
+          [1 - INSET, 1 - INSET],
+          [0.5, 0.5],
+        ] as const) {
+          const [x, z] = [(cx + u) * blockSize, (cz + v) * blockSize];
+          samples.set(`${x},${z}`, [x, z]);
+        }
+      }
+    }
+  }
+  for (const [x, z] of samples.values()) {
+    const under = groundUnder(x, z);
+    if (under === undefined) {
+      continue;
+    }
+    const from = under - GROUND_BELOW_PLANE;
+    for (const piece of pieces) {
+      const hit = rayConvex([x, from, z], [0, 1, 0], piece);
+      if (hit) {
+        gap = Math.min(gap, from + hit.distance - under);
+      }
+    }
+  }
+  return gap;
+};
+
+/**
+ * The vehicle frame, in the world, that `build` takes on the ground under its hubs: turned to their plane with its
+ * heading kept, then moved straight up or down until the lowest of `solid` meets the ground. With `onlyRaise` it never
+ * goes down, as a car taking a wheel does. `frame` itself when that is no move, and none where no ground holds it.
+ */
+export const restingFrame = (
+  { solid, hubs }: LieBuild,
+  frame: RigidPose,
+  { ground, blockSize, onlyRaise = false }: { ground: GroundAt; blockSize: number; onlyRaise?: boolean },
+): RigidPose | undefined => {
+  if (hubs.length === 0 || solid.length === 0) {
+    return undefined;
+  }
+  const under: Vec3[] = [];
+  for (const hub of hubs) {
+    const [x, y, z] = applyPose(frame, hub);
+    const height = ground(x, z, y + HUB_REACH_UP, y - HUB_REACH_DOWN);
+    if (height === undefined) {
+      return undefined;
+    }
+    under.push([x, height, z]);
+  }
+  const plane = planeThrough(under);
+  const [gx, gz] = plane.gradient;
+  const [hx, hz] = [frame.rotation[2], frame.rotation[8]];
+  if (lengthOf(gx, gz) > STEEPEST || lengthOf(hx, hz) < 0.5) {
+    return undefined;
+  }
+  const up = unit([-gx, 1, -gz]);
+  const ahead = unit([hx, gx * hx + gz * hz, hz]);
+  const left = cross(up, ahead);
+  const rotation: RigidPose['rotation'] = [
+    left[0],
+    up[0],
+    ahead[0],
+    left[1],
+    up[1],
+    ahead[1],
+    left[2],
+    up[2],
+    ahead[2],
+  ];
+  const middle = [0, 1, 2].map((axis) => hubs.reduce((sum, hub) => sum + hub[axis]!, 0) / hubs.length) as Vec3;
+  const stood = applyPose(frame, middle);
+  const turned = applyPose({ rotation, translation: [0, 0, 0] }, middle);
+  const at = (height: number): RigidPose => ({
+    rotation,
+    translation: [stood[0] - turned[0], height - turned[1], stood[2] - turned[2]],
+  });
+  const gap = lowestGap(solid, at(stood[1]), { plane, ground, blockSize });
+  if (!Number.isFinite(gap)) {
+    return undefined;
+  }
+  const next = at(onlyRaise ? stood[1] - Math.min(gap, 0) : stood[1] - gap);
+  const moved = hubs.some((hub) => {
+    const [a, b] = [applyPose(frame, hub), applyPose(next, hub)];
+    return lengthOf(a[0] - b[0], lengthOf(a[1] - b[1], a[2] - b[2])) > STILL;
+  });
+  return moved ? next : frame;
+};

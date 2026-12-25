@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest';
+import { boxSource, type ConvexSource } from '../src/core/convexQuery.ts';
+import type { Vec3 } from '../src/core/coords.ts';
+import { type GroundAt, groundOf, restingFrame } from '../src/core/vehicleLie.ts';
+import { applyPose, type RigidPose } from '../src/core/vehiclePose.ts';
+
+const BLOCK = 0.5;
+
+/** A body from axle height down to `under` below it, between four hubs. */
+const belly: ConvexSource = boxSource({ min: [-0.8, -0.1, -1.5], max: [0.8, 0.6, 1.5] });
+const hubs: Vec3[] = [-1.2, 1.2].flatMap((z) => [-0.8, 0.8].map((x): Vec3 => [x, 0, z]));
+const tyres = hubs.map(([x, y, z]) =>
+  boxSource({ min: [x - 0.1, y - 0.3, z - 0.3], max: [x + 0.1, y + 0.3, z + 0.3] }),
+);
+
+const flat: GroundAt = () => 0;
+/** Ground rising a sixth of a metre in each metre along +z. */
+const RISE = 1 / 6;
+const hill: GroundAt = (_x, z) => RISE * z;
+
+const at = (height: number, pitch = 0): RigidPose => {
+  const [sin, cos] = [Math.sin(pitch), Math.cos(pitch)];
+  return { rotation: [1, 0, 0, 0, cos, -sin, 0, sin, cos], translation: [0, height, 0] };
+};
+
+/** How high the lowest corner of `solid` stands above `ground`. */
+const gapOf = (solid: ConvexSource, frame: RigidPose, ground: GroundAt): number =>
+  Math.min(
+    ...solid.vertices.map((vertex) => {
+      const [x, y, z] = applyPose(frame, vertex);
+      return y - ground(x, z, y + 1, y - 1)!;
+    }),
+  );
+
+const upOf = ({ rotation }: RigidPose): Vec3 => [rotation[1], rotation[4], rotation[7]];
+
+const lie = (frame: RigidPose, ground: GroundAt) =>
+  restingFrame({ solid: [belly], hubs }, frame, { ground, blockSize: BLOCK });
+
+describe('a car without wheels', () => {
+  it('lies level on flat ground with its belly on it, however nose-down it stood', () => {
+    const lying = lie(at(0.3, 0.2), flat)!;
+    expect(gapOf(belly, lying, flat)).toBeCloseTo(0, 6);
+    expect(upOf(lying)[1]).toBeCloseTo(1, 9);
+  });
+
+  it('lies along a slope, not level', () => {
+    const lying = lie(at(0.5), hill)!;
+    const up = upOf(lying);
+    expect(-up[2] / up[1]).toBeCloseTo(RISE, 6);
+    expect(gapOf(belly, lying, hill)).toBeCloseTo(0, 6);
+  });
+
+  it('rests on a crest that rises between its corners', () => {
+    const crest: GroundAt = (_x, z) => (Math.abs(z) < BLOCK ? 0.2 : 0);
+    const lying = lie(at(0.6), crest)!;
+    const [, y] = applyPose(lying, [0, -0.1, 0]);
+    expect(y).toBeCloseTo(0.2, 6);
+  });
+
+  it('has nowhere to lie where a hub has no ground under it', () => {
+    const edge: GroundAt = (_x, z) => (z > 0 ? undefined : 0);
+    expect(lie(at(0.5), edge)).toBeUndefined();
+  });
+});
+
+describe('a car taking a wheel', () => {
+  const stand = (frame: RigidPose, ground: GroundAt) =>
+    restingFrame({ solid: tyres, hubs }, frame, { ground, blockSize: BLOCK, onlyRaise: true });
+
+  it('is raised until its tyres are clear of the ground', () => {
+    const stood = stand(lie(at(0.5), flat)!, flat)!;
+    for (const tyre of tyres) {
+      expect(gapOf(tyre, stood, flat)).toBeCloseTo(0, 6);
+    }
+  });
+
+  it('does not move where it already stands on them', () => {
+    const standing = at(0.3);
+    expect(stand(standing, flat)).toBe(standing);
+  });
+
+  it('is never lowered', () => {
+    const high = at(0.8);
+    expect(stand(high, flat)).toBe(high);
+  });
+});
+
+describe('the ground a car reads', () => {
+  const slope = { x: 0, y: 0, z: 0, rises: [0, 0, 1, 1], diagonal: 0, raised: 1 } as const;
+
+  it('is a ramp surface above its ground block, and not the top of a wall beside it', () => {
+    const solid = (x: number, y: number) => y === 0 || (x === 2 && y < 8);
+    const ground = groundOf(solid, (x, y) => (x === 0 && y === 1 ? slope : undefined), BLOCK);
+    expect(ground(0.25, 0.25, 1, -1)).toBeCloseTo(0.75, 9);
+    expect(ground(1.25, 0.25, 1, -1)).toBeUndefined();
+  });
+});
