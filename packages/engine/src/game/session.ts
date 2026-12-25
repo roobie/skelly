@@ -1298,6 +1298,11 @@ export const createSession = (options: SessionOptions) => {
     inventory.settlePower();
     return columnSupply.project(source);
   };
+  /** Whether such a projection would have nothing to furnish in a column, with power brought to now just the same. */
+  const commandColumnTakenIn = (source: ColumnSource, cx: number, cz: number): boolean => {
+    inventory.settlePower();
+    return columnSupply.takenIn(cx, cz, source);
+  };
   inventory.burial = world.rubble;
   const fuses = new Fuses(
     registry,
@@ -2341,6 +2346,7 @@ export const createSession = (options: SessionOptions) => {
       {
         terrain: context.terrain,
         project: () => commandSupply(context.source),
+        takenIn: (cx, cz) => commandColumnTakenIn(context.source, cx, cz),
         mover: furnitureMover(),
         obstructed: (x, y, z) => vehicleOccupancy.isSolid(x, y, z),
       },

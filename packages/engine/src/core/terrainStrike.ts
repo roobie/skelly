@@ -179,8 +179,14 @@ export type StrikeOrigin = 'work' | 'force';
 /** A blow that may land beside others, whose sum its material is then asked about. */
 export type CrowdBlow = Blow & { readonly together?: readonly Blow[] };
 
+/** What a single blow needs besides an event's context. */
+type BlowContext = TerrainEventContext & {
+  /** Whether a projection reading this column would furnish nothing. Power is brought to now first, as for one. */
+  readonly takenIn: (cx: number, cz: number) => boolean;
+};
+
 export const strikeTerrain = (
-  context: TerrainEventContext,
+  context: BlowContext,
   cell: Vec3,
   blow: CrowdBlow,
   origin: StrikeOrigin,
@@ -201,16 +207,22 @@ export const strikeTerrain = (
   if (bash.outcome === 'resisted') {
     return { outcome: 'resisted', recordedDamage: false, destroyed: [], edited: [] };
   }
-  const supply = context.project();
-  const ensure = (cx: number, cz: number): void => terrain.ensureColumn(cx, cz);
-  supply.readColumn(toChunk(cell[0]), toChunk(cell[2]));
   if (bash.outcome === 'damaged') {
-    supply.publish(supply.revision, ensure, () => {
+    const record = (): undefined => {
       world.blockDamage.record(terrain, registry, cell, bash.damage);
-    });
+    };
+    const [cx, cz] = [toChunk(cell[0]), toChunk(cell[2])];
+    // A projection copies every owner, which would buy nothing here: there is no supply for it to publish.
+    if (context.takenIn(cx, cz)) {
+      record();
+    } else {
+      const supply = context.project();
+      supply.readColumn(cx, cz);
+      supply.publish(supply.revision, (x, z) => terrain.ensureColumn(x, z), record);
+    }
     return { outcome: 'damaged', recordedDamage: true, destroyed: [], edited: [] };
   }
-  return breakCell({ ...context, supply }, cell, {
+  return breakCell({ ...context, supply: context.project() }, cell, {
     origin,
     yields: blockBreakYields(registry, block),
     damage: bash.damage,

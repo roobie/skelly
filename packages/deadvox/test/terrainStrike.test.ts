@@ -262,6 +262,8 @@ const fixture = (
       {
         terrain: canonical,
         project: () => session.projectSupply(source),
+        // Every blow through here plans on a projection, the way a column not yet taken in does.
+        takenIn: () => false,
         mover: {
           inventory,
           terrainSolid: worldSolid(world, registry, inventory.entities),
@@ -750,6 +752,7 @@ describe('supply-aware terrain destruction', () => {
       {
         terrain: canonical,
         project: () => f.session.projectSupply(source),
+        takenIn: () => false,
         mover: {
           inventory: f.inventory,
           terrainSolid: () => false,
@@ -804,6 +807,25 @@ describe('supply-aware terrain destruction', () => {
     const after = restored.inventory.snapshotState();
     restored.arrive();
     expect(restored.inventory.snapshotState()).toEqual(after);
+  });
+  it('records a blow that only damages without copying the world when its column has no supply left', () => {
+    const [copied, direct] = [fixture({ arrived: true }), fixture({ arrived: true })];
+    expect(copied.strike(4, 'cut')?.outcome).toBe('damaged');
+    const project = vi.spyOn(direct.inventory, 'project');
+    expect(direct.session.strikeTerrainCell(cell, { strength: 4, kind: 'cut' }, 'work', { sound: false })).toBe(true);
+    expect(project).not.toHaveBeenCalled();
+    expect(direct.world.blockDamage.get(cell)).toEqual(copied.world.blockDamage.get(cell));
+    expect(direct.snapshot()).toEqual(copied.snapshot());
+  });
+  it('takes a neighbour’s supply that reaches a column in before recording damage there', () => {
+    const f = fixture();
+    f.session.onColumn(1, 0, f.source);
+    const wall: Vec3 = [CHUNK + 3, 3, 3];
+    const shelf = f.spawns[0]!.spec.pos;
+    expect(f.inventory.entities.at(...shelf)).toBeUndefined();
+    expect(f.session.strikeTerrainCell(wall, { strength: 4, kind: 'cut' }, 'work', { sound: false })).toBe(true);
+    expect(f.world.blockDamage.get(wall)?.damage).toBeGreaterThan(0);
+    expect(f.inventory.entities.at(...shelf)).toBeDefined();
   });
   describe('tree trunks', () => {
     /** The struck cell is a trunk joined upward to a trunk column; `canopy` ends that column in a canopy block. */
@@ -958,6 +980,7 @@ describe('supply-aware terrain destruction', () => {
       {
         terrain: f.canonical,
         project: () => projection,
+        takenIn: () => false,
         mover: {
           inventory: f.inventory,
           terrainSolid: () => false,

@@ -176,6 +176,8 @@ export const createColumnSupply = (stock: Omit<SupplyOwner, 'found'>) => {
   const { consumed, inventory } = owner;
   // Arrival is never undone, so a block once furnished stays furnished.
   const furnished = new Set<string>();
+  const nothingLeftFor = (source: ColumnSource, area: Rect): boolean =>
+    supplyColumns(source, area).every((supply) => consumed.has(keyOf(supply)));
   return {
     /** Gives a live supply the owner that applies the state its stock was authored with. */
     bindFound(found: FoundState): void {
@@ -189,15 +191,15 @@ export const createColumnSupply = (stock: Omit<SupplyOwner, 'found'>) => {
         return true;
       }
       const [x0, z0] = column;
-      const complete = supplyColumns(source, { x0, z0, x1: x0 + 1, z1: z0 + 1 }).every((supply) =>
-        consumed.has(keyOf(supply)),
-      );
+      const complete = nothingLeftFor(source, { x0, z0, x1: x0 + 1, z1: z0 + 1 });
       if (complete) {
         furnished.add(key);
       }
       return complete;
     },
     project: (source: ColumnSource) => new SupplyProjection(owner, source),
+    /** Whether a projection reading this column would have nothing to furnish. */
+    takenIn: (cx: number, cz: number, source: ColumnSource): boolean => nothingLeftFor(source, columnArea(cx, cz)),
     /** Whether the column a piece's origin belongs to has been furnished, so the piece exists unless something removed it. */
     arrived: (origin: Readonly<Vec3>): boolean => consumed.has(keyOf([toChunk(origin[0]), toChunk(origin[2])])),
     /**
