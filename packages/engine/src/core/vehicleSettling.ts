@@ -243,29 +243,39 @@ export const planSettling = (
     return {};
   }
   const frame = buildFramePose(vehicles, blockSize, vehicleId);
-  const under = sourcesOf(registry, vehicle, vehicle.fittings);
   const taking = has < had;
   const lies = has === 0 || taking;
-  const fittings = taking ? bare : after;
-  const sources = sourcesOf(registry, vehicle, fittings);
-  const next = restingFrame(
-    { solid: lies ? sources : sourcesOf(registry, vehicle, wheelsOf(registry, after)), hubs },
-    frame,
-    { ground: around.ground, blockSize, onlyRaise: !lies },
-  );
-  const cells = new Map<string, Vec3>();
-  shadowOf(posed(under, frame), blockSize, cells);
-  if (next) {
-    shadowOf(posed(sources, next), blockSize, cells);
-  }
-  const keepClear: SolidAt = (x, y, z) => cells.has(`${x},${y},${z}`);
-  // A car with a wheel left stays as it stands.
+  const sources = sourcesOf(registry, vehicle, taking ? bare : after);
+  const resting = () =>
+    restingFrame({ solid: lies ? sources : sourcesOf(registry, vehicle, wheelsOf(registry, after)), hubs }, frame, {
+      ground: around.ground,
+      blockSize,
+      onlyRaise: !lies,
+    });
+  const coveredAt = (next: RigidPose | undefined): Map<string, Vec3> => {
+    const cells = new Map<string, Vec3>();
+    shadowOf(posed(sourcesOf(registry, vehicle, vehicle.fittings), frame), blockSize, cells);
+    if (next) {
+      shadowOf(posed(sources, next), blockSize, cells);
+    }
+    return cells;
+  };
+  // A car with a wheel left stays as it stands. Where its part may not lie is worked out only as the part is laid.
   if (taking && has > 0) {
-    return { keepClear };
+    let cells: Map<string, Vec3> | undefined;
+    return {
+      keepClear: (x, y, z) => {
+        cells ??= coveredAt(resting());
+        return cells.has(`${x},${y},${z}`);
+      },
+    };
   }
+  const next = resting();
   if (!next) {
     return { refusal: coreMessage(registry, 'carGroundWontHold') };
   }
+  const cells = coveredAt(next);
+  const keepClear: SolidAt = (x, y, z) => cells.has(`${x},${y},${z}`);
   if (next === frame) {
     return { keepClear };
   }

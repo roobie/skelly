@@ -106,8 +106,11 @@ const partServiceRefusal = (
   }
   const { qualities } = inventory.vehiclePlacementService(vehicleId, target, item.uid)!;
   const status = toolSkillStatus({ skills: {}, qualities: { ...qualities } }, context.snapshot, context.character);
+  // Whether the car may move is asked before the job and, by `finish`, as it ends; a job under way is not held up by
+  // somebody passing.
   return (
-    equipmentRefusal(registry, status)?.reason ?? settle?.(vehicleId, fittingsAfter(inventory, job, item)).refusal
+    equipmentRefusal(registry, status)?.reason ??
+    (context.work ? undefined : settle?.(vehicleId, fittingsAfter(inventory, job, item)).refusal)
   );
 };
 
