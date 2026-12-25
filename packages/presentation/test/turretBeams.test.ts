@@ -30,13 +30,43 @@ it('draws every shot of one step once, however long the frame, and adds nothing 
   expect(beams.glows()).toEqual([]);
 });
 
-it('frees every mesh, geometry and material it made', () => {
+it('ages only a shot it has drawn, so a long frame drops that one and shows the new one whole', () => {
   const beams = new TurretBeams();
-  const owned = new Set(meshesOf(beams).flatMap((mesh) => [mesh, mesh.geometry, mesh.material as Material]));
-  const freed = new Set<unknown>();
-  for (const resource of owned) {
-    (resource as Material).addEventListener('dispose', () => freed.add(resource));
+  const shot = { from: [0, 0, 0], to: [0, 0, -4], color: '#ff0000' } as const;
+  beams.fired({ ...shot, from: [...shot.from], to: [...shot.to] }, look);
+  beams.sync(0.01);
+  beams.fired({ ...shot, from: [...shot.from], to: [...shot.to] }, look);
+  beams.sync(1);
+  expect(beams.glows().map(({ intensity }) => intensity)).toEqual([look.light.intensity]);
+});
+
+it('draws shots again after a disposal that play goes on from', () => {
+  const beams = new TurretBeams();
+  const made = [...meshesOf(beams)];
+  expect(made.length).toBeGreaterThan(0);
+  const fire = () => beams.fired({ from: [0, 0, 0], to: [0, 0, -4], color: '#ff0000' }, look);
+  fire();
+  beams.sync(0.01);
+  beams.dispose();
+  fire();
+  beams.sync(0.01);
+  expect(meshesOf(beams)).toEqual(made);
+  expect(meshesOf(beams).map(({ count }) => count)).toEqual(made.map(() => 1));
+  expect(beams.glows()).toHaveLength(1);
+});
+
+it('frees every mesh, geometry and material it made, each once', () => {
+  const beams = new TurretBeams();
+  const owned = [
+    ...new Set(meshesOf(beams).flatMap((mesh) => [mesh, mesh.geometry, mesh.material as Material])),
+  ] as Material[];
+  expect(owned.length).toBeGreaterThan(0);
+  const freed = owned.map(() => 0);
+  for (const [at, resource] of owned.entries()) {
+    resource.addEventListener('dispose', () => {
+      freed[at]! += 1;
+    });
   }
   beams.dispose();
-  expect(freed).toEqual(owned);
+  expect(freed).toEqual(owned.map(() => 1));
 });

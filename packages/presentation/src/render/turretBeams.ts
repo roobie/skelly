@@ -29,7 +29,8 @@ interface Beam {
   readonly to: Vector3;
   readonly color: Color;
   look: BeamLook;
-  age: number;
+  /** Real seconds since its first draw; none before it. */
+  age: number | undefined;
 }
 
 // The draw budget: a shot past it takes the oldest one's place.
@@ -73,7 +74,7 @@ const softEdge = () =>
 
 /**
  * Turret shots: a line from the lens to where it ends, a small hot point with a soft edge there and a glow for the
- * light pool's free slots, so no light comes or goes with a shot. Every mesh and record is made once and reused.
+ * light pool's free slots, so no light comes or goes with a shot. The meshes are made once.
  */
 export class TurretBeams {
   readonly group = new Group();
@@ -108,7 +109,7 @@ export class TurretBeams {
       to: new Vector3(),
       color: new Color(),
       look,
-      age: 0,
+      age: undefined,
     };
     this.beams[this.next] = beam;
     this.next = (this.next + 1) % BEAMS;
@@ -116,20 +117,24 @@ export class TurretBeams {
     beam.to.set(...to);
     beam.color.set(color);
     beam.look = look;
-    beam.age = 0;
+    beam.age = undefined;
   }
 
-  /** Draws the live shots and then ages them by `dt` real seconds, so a slow frame still shows each once. */
+  /**
+   * Ages the shots an earlier call drew by `dt` real seconds and draws what still lives; a new shot is drawn at age
+   * nought, so a slow frame still shows each once.
+   */
   sync(dt: number): void {
     this.lights.length = 0;
     let drawn = 0;
     for (const beam of this.beams) {
-      if (beam.age >= beam.look.lifeRealSeconds) {
+      const age = beam.age === undefined ? 0 : beam.age + dt;
+      beam.age = age;
+      if (age >= beam.look.lifeRealSeconds) {
         continue;
       }
-      this.draw(beam, drawn);
+      this.draw(beam, age, drawn);
       drawn += 1;
-      beam.age += dt;
     }
     for (const mesh of this.meshes) {
       mesh.count = drawn;
@@ -145,19 +150,24 @@ export class TurretBeams {
     return this.lights;
   }
 
+  /**
+   * A `pagehide` disposes of a view that may play on, so the meshes stay in the group for the next draw to upload
+   * again, and the shots start over.
+   */
   dispose(): void {
     this.lineGeometry.dispose();
     this.flashGeometry.dispose();
     for (const mesh of this.meshes) {
       mesh.material.dispose();
       mesh.dispose();
+      mesh.count = 0;
     }
     this.beams.length = 0;
     this.lights.length = 0;
-    this.group.clear();
+    this.next = 0;
   }
 
-  private draw({ from, to, color, look, age }: Beam, index: number): void {
+  private draw({ from, to, color, look }: Beam, age: number, index: number): void {
     const left = 1 - age / look.lifeRealSeconds;
     const length = from.distanceTo(to);
     const width = look.widthMetres * left;
