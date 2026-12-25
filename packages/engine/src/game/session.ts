@@ -3669,7 +3669,7 @@ export const createSession = (options: SessionOptions) => {
     return water;
   };
 
-  const preparePlayerStep = (dt: number, time: number) => {
+  const preparePlayerStep = (dt: number, time: number, compressionAtTick: number) => {
     const live: PlayerInputSample = {
       freeLooking: controls.freeLooking?.() ?? false,
       active: controls.active(),
@@ -3684,7 +3684,7 @@ export const createSession = (options: SessionOptions) => {
     };
     const tick = playerTick;
     playerTick += 1;
-    playerInput = controls.sampleAtPlayerTick?.(tick, live, time, sim.compression.c) ?? live;
+    playerInput = controls.sampleAtPlayerTick?.(tick, live, time, compressionAtTick) ?? live;
     updateStance();
     const moving =
       playerInput.active &&
@@ -3849,12 +3849,13 @@ export const createSession = (options: SessionOptions) => {
     rate: PHYSICS_RATE,
     tick: (dt, time) => {
       lastPlayerStep = time;
+      const compressionAtTick = sim.compression.c;
       const tuning = claimed(registry.supportTuning, 'support');
       playerSeat.follow(body);
       if (refreshBurial(body, collapseSolid)) {
         sim.hurt(tuning!.suffocationDamagePerSimSecond * dt, tuning!.suffocationCause, true);
       }
-      const step = preparePlayerStep(dt, time);
+      const step = preparePlayerStep(dt, time, compressionAtTick);
       const sampled = sampledInput();
       vehicleMotion.sample(
         sampled.active && !sampled.inputLocked && !sim.body.actionRefusal ? sampled.drive : undefined,

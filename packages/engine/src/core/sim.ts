@@ -93,6 +93,13 @@ export interface SimOptions {
 const NEEDS_RATE = 1;
 const NEEDS_MAX_STEP = 30;
 
+export interface SimulationFrameAdvanceEvent {
+  readonly phase: 'before' | 'after';
+  readonly simTimestamp: number;
+  readonly compression: number;
+  readonly ranTicks?: boolean;
+}
+
 export class Simulation {
   readonly seed: number;
   readonly registry: Pick<Registry, 'ui'>;
@@ -112,6 +119,10 @@ export class Simulation {
   paused = false;
   /** Terminal for the controlled character, not the world scheduler. */
   dead: { cause: string; time: number } | undefined;
+  /** Compression multiplier used by the latest `frame` step, preserved across halts that snap `compression.c`. */
+  lastFrameCompression = 1;
+  /** Optional observer notified before and after each live `frame` advance so recordings capture compression boundaries. */
+  onFrameAdvance?: (event: SimulationFrameAdvanceEvent) => void;
   enteredAt = 0;
   /** Debug-only control is owned by the game; damage sources still run normally. */
   godMode = false;
@@ -211,6 +222,7 @@ export class Simulation {
     this.interrupts.read();
     this.compression.stop();
     this.compression.snap();
+    this.lastFrameCompression = 1;
     this.godMode = false;
     this.dead = undefined;
     this.enteredAt = this.time;
@@ -337,6 +349,7 @@ export class Simulation {
       throw new Error('Exposure cursor exceeds simulation time');
     }
     this.compression.c = state.compression.c;
+    this.lastFrameCompression = state.compression.c;
     this.compression.active = state.compression.active;
     this.compression.interruption = state.compression.interruption;
     this.compression.owner = state.compression.owner;
@@ -376,6 +389,7 @@ export class Simulation {
     this.pendingInterrupt = undefined;
     this.compression.stop();
     this.compression.snap();
+    this.lastFrameCompression = 1;
   }
 
   /** The random stream for a system. */
@@ -614,11 +628,15 @@ export class Simulation {
     }
     // Events emitted between frames (input, debug keys) count too.
     this.checkInterruptions();
+    const before = this.time;
     const { c } = this.compression;
+    this.lastFrameCompression = c;
+    this.onFrameAdvance?.({ phase: 'before', simTimestamp: before, compression: c });
     const wanted = Math.min(simDt, this.compression.limits.maxSimPerFrame ?? Number.POSITIVE_INFINITY);
     const dt = until === undefined ? wanted : Math.min(wanted, Math.max(0, until - this.time));
     const wasDead = this.dead !== undefined;
     const hadAction = !wasDead && this.actions.job !== undefined;
+    const ticksBefore = this.scheduler.totalTicks;
     const advanced = this.scheduler.advance(dt, c, () => {
       this.halted =
         (!wasDead && this.dead !== undefined) ||
@@ -626,6 +644,15 @@ export class Simulation {
         (hadAction && this.actions.job === undefined);
       return this.halted;
     });
+    const ranTicks = this.scheduler.totalTicks > ticksBefore;
+    if (this.time > before || ranTicks) {
+      this.onFrameAdvance?.({
+        phase: 'after',
+        simTimestamp: this.time,
+        compression: c,
+        ...(ranTicks ? { ranTicks: true } : {}),
+      });
+    }
     this.actions.syncInterruption();
     return advanced;
   }

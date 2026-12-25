@@ -211,6 +211,13 @@ export const createColumnSupply = (stock: Omit<SupplyOwner, 'found'>) => {
         return;
       }
       const supply = authoredSupply(owner, source, column);
+      if (supply.furniture.length === 0 && supply.ground.every(({ loot }) => loot.length === 0)) {
+        for (const pile of supply.ground) {
+          observer?.pile(pile, []);
+        }
+        consumed.add(keyOf(column));
+        return;
+      }
       // Stock can join a pile already here, so the validating and the live pass must see one food rate.
       inventory.settlePower();
       furnish(inventory.projectAt(touchedBlocks(supply)), supply, observer);

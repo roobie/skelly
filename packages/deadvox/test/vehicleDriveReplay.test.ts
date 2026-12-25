@@ -153,13 +153,22 @@ describe('a recorded drive', () => {
     const game = driveGame();
     game.startRecording(undefined, 3);
     const before = controlsOf(game).handbrake;
+    const queueColumn = (cx: number, cz: number): void => {
+      game.recording.recorder!.queueColumnChange({
+        cx,
+        cz,
+        generated: true,
+        simTimestamp: game.session.sim.time,
+        simCompression: game.session.sim.compression.c,
+      });
+    };
     // Two columns fit the window; two more do not, and roll it over ahead of the next tick.
-    game.recording.recorder!.queueColumnChange(40, 40, true);
-    game.recording.recorder!.queueColumnChange(41, 40, true);
+    queueColumn(40, 40);
+    queueColumn(41, 40);
     game.frames(2);
     const first = game.recording.recorder!;
-    game.recording.recorder!.queueColumnChange(42, 40, true);
-    game.recording.recorder!.queueColumnChange(43, 40, true);
+    queueColumn(42, 40);
+    queueColumn(43, 40);
     game.tap('drive.handbrake');
     game.frame();
     const second = game.recording.recorder!;
