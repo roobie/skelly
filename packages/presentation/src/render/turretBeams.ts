@@ -95,6 +95,8 @@ export class TurretBeams {
     for (const mesh of this.meshes) {
       // Instances move with each shot, so a bounding sphere computed once would cull them wrongly.
       mesh.frustumCulled = false;
+      // A program compiles for the colours a mesh has at its first draw, so they are there before any shot.
+      mesh.setColorAt(0, WHITE);
       mesh.count = 0;
       this.group.add(mesh);
     }
