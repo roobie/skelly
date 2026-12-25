@@ -65,6 +65,8 @@ export interface PartJobContext {
   readonly character: Character;
   readonly work?: Item;
   readonly running?: boolean | undefined;
+  /** What a preview has already judged, by what the job would leave; see `craftCommands.ts`, `verdictsAt`. */
+  readonly judged?: Map<string, string | undefined> | undefined;
 }
 
 /**

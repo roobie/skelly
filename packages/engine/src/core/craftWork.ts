@@ -566,7 +566,7 @@ export const craftActionHooks = (
     const piece = jobPiece(inventory, job);
     return piece && handle?.(piece);
   },
-  admit: (plan, repair) => {
+  admit: (plan, repair, judged) => {
     const stowed = plannedItems(plan)
       .map((item) => inventory.stowedMovingRefusal(item))
       .find(Boolean);
@@ -589,7 +589,7 @@ export const craftActionHooks = (
       return cellDisassemblyAdmission(inventory, plan);
     }
     if (plan.kind === 'partService') {
-      return partJobRefusal(inventory, parts, plan, { snapshot, character });
+      return partJobRefusal(inventory, parts, plan, { snapshot, character, judged });
     }
     return disassemblyAdmission(inventory, plan, snapshot, character);
   },

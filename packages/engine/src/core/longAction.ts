@@ -191,7 +191,8 @@ export interface CraftRepair {
   amount: number;
 }
 export interface CraftActionHooks {
-  admit: (plan: WorkPlan, repair?: CraftRepair) => ActionRefusal | undefined;
+  /** `judged` lets a preview share verdicts between plans; a command passes none. */
+  admit: (plan: WorkPlan, repair?: CraftRepair, judged?: Map<string, string | undefined>) => ActionRefusal | undefined;
   begin: (plan: WorkPlan, repair?: CraftRepair) => number | undefined;
   owns: (uid: number) => boolean;
   /** `running` asks about the job as it goes; without it, about starting or continuing it. */

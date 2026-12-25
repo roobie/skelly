@@ -187,6 +187,14 @@ export class CraftCommands {
   private readonly sim: Simulation;
   private readonly queue: HandlingQueue;
   private readonly reach: () => ReachSnapshot;
+  /** What the previews have judged since reach last changed, which is when what they show is read again. */
+  private judged: { of: ReachSnapshot; verdicts: Map<string, string | undefined> } | undefined;
+  private verdictsAt(of: ReachSnapshot): Map<string, string | undefined> {
+    if (this.judged?.of !== of) {
+      this.judged = { of, verdicts: new Map() };
+    }
+    return this.judged.verdicts;
+  }
   constructor({
     inventory,
     character,
@@ -637,7 +645,10 @@ export class CraftCommands {
         ? []
         : spares((part) => part.mount !== undefined && part.mount !== mount && part.capabilities.includes(job));
     const options = (items: readonly Item[]) =>
-      items.map(({ uid }) => this.vehiclePlan(target, { target, operation: 'fit', itemUid: uid })!.option);
+      items.map(
+        ({ uid }) =>
+          this.vehiclePlan(target, { target, operation: 'fit', itemUid: uid }, this.verdictsAt(snapshot))!.option,
+      );
     return {
       fits: options(spares((part) => part.mount === mount)),
       nearMisses: options(near.filter(({ type }, index) => near.findIndex((item) => item.type === type) === index)),
@@ -645,18 +656,22 @@ export class CraftCommands {
   }
   /** The one service a request names, judged live; a fit's request names its spare. */
   previewPartService(request: PartServiceRequest): PartServiceOption | undefined {
-    return this.servicePlan(request)?.option;
+    return this.servicePlan(request, this.verdictsAt(this.reach()))?.option;
   }
   servicePart(request: PartServiceRequest): ActionRefusal | undefined {
+    // A command judges afresh: somebody may have walked up since the rows were read.
     const planned = this.servicePlan(request);
     if (!planned) {
       return coreMessage(this.inventory.registry, 'gone');
     }
     return planned.option.refusal ?? this.sim.actions.beginCraft(planned.plan);
   }
-  private servicePlan(request: PartServiceRequest): PlannedService | undefined {
+  private servicePlan(
+    request: PartServiceRequest,
+    judged?: Map<string, string | undefined>,
+  ): PlannedService | undefined {
     const { target } = request;
-    return target.kind === 'piece' ? this.slotPlan(target, request) : this.vehiclePlan(target, request);
+    return target.kind === 'piece' ? this.slotPlan(target, request) : this.vehiclePlan(target, request, judged);
   }
   private slotPlan(
     target: Extract<PartServiceTarget, { kind: 'piece' }>,
@@ -678,6 +693,7 @@ export class CraftCommands {
   private vehiclePlan(
     target: Extract<PartServiceTarget, { kind: 'vehicle' }>,
     request: PartServiceRequest,
+    judged?: Map<string, string | undefined>,
   ): PlannedService | undefined {
     const { vehicleId, site } = target;
     const spare = request.operation === 'fit' ? this.inventory.itemByUid(request.itemUid) : undefined;
@@ -697,7 +713,7 @@ export class CraftCommands {
     const status = toolSkillStatus({ skills: {}, qualities: { ...service?.qualities } }, this.reach(), this.character);
     // A wrong mount stays wrong, so it is said ahead of anything the player could change.
     const never = spare && this.inventory.vehicleMountRefusal(vehicleId, site, spare.uid);
-    return this.servicePlanned(plan, status, { slot: site.id, housed: moved, never });
+    return this.servicePlanned(plan, status, { slot: site.id, housed: moved, never, judged });
   }
   private serviceOption(
     entity: BlockEntity,
@@ -717,7 +733,17 @@ export class CraftCommands {
   private servicePlanned(
     plan: PartServicePlan,
     status: Pick<CraftRequirements, 'skills' | 'qualities'>,
-    { slot, housed, never }: { slot: string; housed: { condition: number } | undefined; never?: string | undefined },
+    {
+      slot,
+      housed,
+      never,
+      judged,
+    }: {
+      slot: string;
+      housed: { condition: number } | undefined;
+      never?: string | undefined;
+      judged?: Map<string, string | undefined> | undefined;
+    },
   ): PlannedService {
     const location = plan.spare && this.inventory.locate(plan.spare);
     const where = location && spareWhere(this.inventory.registry, location);
@@ -733,7 +759,10 @@ export class CraftCommands {
         timeGameMinutes: plan.timeGameMinutes,
         qualities: status.qualities.map(({ quality, required, available }) => ({ quality, required, best: available })),
         skills: status.skills.map(({ skill, required, available }) => ({ skill, required, available })),
-        refusal: never ?? this.startReason(plan.spare) ?? (craft ? craft.admit(plan) : 'Missing craft action owner'),
+        refusal:
+          never ??
+          this.startReason(plan.spare) ??
+          (craft ? craft.admit(plan, undefined, judged) : 'Missing craft action owner'),
       },
     };
   }

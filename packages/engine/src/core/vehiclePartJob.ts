@@ -114,8 +114,26 @@ const partServiceRefusal = (
   // not held up by somebody passing.
   return (
     equipmentRefusal(registry, status)?.reason ??
-    (context.running ? undefined : settle?.(vehicleId, fittingsAfter(inventory, job, item)).refusal)
+    (context.running || !settle
+      ? undefined
+      : judgedOnce(context.judged, settle, vehicleId, fittingsAfter(inventory, job, item)))
   );
+};
+
+/** The settling refusal, which parts of one type at one place share. */
+const judgedOnce = (
+  judged: PartJobContext['judged'],
+  settle: SettleJob,
+  vehicleId: number,
+  after: Parameters<SettleJob>[1],
+): string | undefined => {
+  const key = `${vehicleId} ${after.map(({ id, item }) => `${id}:${item.type}`).join()}`;
+  if (judged?.has(key)) {
+    return judged.get(key);
+  }
+  const { refusal } = settle(vehicleId, after);
+  judged?.set(key, refusal);
+  return refusal;
 };
 
 /** The transfer that ends a part job: a fit, or with `output` a removal landing there. */
