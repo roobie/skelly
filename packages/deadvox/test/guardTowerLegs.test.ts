@@ -376,3 +376,16 @@ it.each(['open', 'broken'])('breaks the whole sill under the %s window, whose fr
   expect(sill.filter((cell) => solidIn(standing, cell))).toEqual([]);
   expect([...entities.records]).not.toContain(window);
 });
+
+it('lands no blow of a siege on a cell that no leg stands in any more', () => {
+  const standing = furnishedTower({ spawn: clear });
+  const { session, world } = standing;
+  const [leg] = feetIn(0);
+  const blow = { strength: 1000, kind: 'blunt' } as const;
+  world.setBlock(...leg!, blockId('concrete'));
+  // Asked of the seam: a member only strikes a fallen leg's cell in the half second before its horde looks again.
+  // biome-ignore lint/complexity/useLiteralKeys: the literal key reaches the private member
+  expect(session.actors['options'].strikeLeg!(leg!, blow, [blow])).toBeUndefined();
+  expect(world.getBlock(...leg!)).toBe(blockId('concrete'));
+  expect(world.blockDamage.get(leg!)).toBeUndefined();
+});

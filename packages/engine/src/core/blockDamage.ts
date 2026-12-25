@@ -44,8 +44,8 @@ export const bashBlock = (
     return { outcome: 'resisted', damage };
   }
   const asked = together?.reduce((sum, each) => sum + strengthPast(each, material.resistance), 0) ?? strength;
-  // Blows that add up to the minimum on paper must not fall short of it by a rounding error.
-  if (strength <= 0 || asked < material.minimumStrength - STRENGTH_ROUNDING) {
+  // A crowd's blows that add up to the minimum on paper must not fall short of it by a rounding error.
+  if (strength <= 0 || asked < material.minimumStrength - (together ? STRENGTH_ROUNDING : 0)) {
     return { outcome: 'resisted', damage };
   }
   const result = resolveDestructibleHit(
