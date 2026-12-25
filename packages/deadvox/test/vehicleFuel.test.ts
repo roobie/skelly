@@ -15,7 +15,15 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { ownDoorway } from './seatDoorwaySupport.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 import { capFaceOf } from './vehicleCapSupport.ts';
-import { type DriveGame, driveGame, ORIGIN, registry, SMALLEST_DRIVABLE, scale } from './vehicleDriveReplaySupport.ts';
+import {
+  type DriveGame,
+  driveGame,
+  exportWindow,
+  ORIGIN,
+  registry,
+  SMALLEST_DRIVABLE,
+  scale,
+} from './vehicleDriveReplaySupport.ts';
 import { loadSolver } from './vehicleRapierSupport.ts';
 import { listedVehicle } from './vehicleSitesSupport.ts';
 
@@ -511,12 +519,38 @@ describe('a starter the car refuses', () => {
     const game = driveGame();
     sit(game);
     expect(promptOf(game)).toBe('engineOff');
-    const { sim } = game.session;
-    const wakeAtGameTimestamp = sim.calendar + 600 * sim.clock.ratio;
-    expect(sim.actions.startRest('sleep', -10, 1, { wakeAtGameTimestamp })).toBeUndefined();
+    expect(game.command({ kind: 'action.wait' })).toBeUndefined();
     game.frames(30);
-    expect(sim.compression.refusesKeys).toBe(true);
+    const { compression } = game.session.sim;
+    expect(compression.active).toBe(true);
+    expect(compression.c).toBeGreaterThan(1);
     expect(promptOf(game)).toBeUndefined();
+  });
+
+  it('is offered no starter in a replay while a press would be refused, as a stopped wait ramps down', async () => {
+    const live = driveGame();
+    live.startRecording();
+    expect(live.command({ kind: 'action.wait' })).toBeUndefined();
+    live.frames(120);
+    live.tap('handling.stop');
+    live.frames(120);
+    const recorded = await exportWindow(live.recording.recorder!, live.capture());
+
+    const replayed = driveGame({ replay: recorded });
+    let rampingDown = 0;
+    // Only the prompt is asked: an admitted press would snap the clock and end the ramp-down under test.
+    replayed.until(() => {
+      const { active, c } = replayed.session.sim.compression;
+      if (!active && c > 1) {
+        rampingDown += 1;
+        expect(promptOf(replayed)).toBeUndefined();
+      }
+      return replayed.player!.finished;
+    }, 2000);
+    expect(rampingDown).toBeGreaterThan(0);
+    // The end state is fingerprinted off the frame loop.
+    await expect.poll(() => replayed.stepper.replayVerification).toBe('matched');
+    expect(promptOf(replayed)).toBe('engineOff');
   });
 
   it('keeps one refusal for one press across a save and a load with the key down', async () => {
