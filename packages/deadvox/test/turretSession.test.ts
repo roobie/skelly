@@ -92,7 +92,8 @@ const yard = (
         }
       },
     },
-    onTurretShot: ({ entityUid, from, to }) => shots.push({ uid: entityUid, time: made.session.sim.time, from, to }),
+    onTurretShot: (shot) =>
+      shots.push({ uid: shot.entityUid, time: made.session.sim.time, from: shot.from, to: shot.to }),
   });
   const { session, piece } = made;
   const zombie = restore

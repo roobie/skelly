@@ -34,6 +34,9 @@ export const TEMPORAL_FIELDS = [
   { path: 'powerTuning[].tickSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'supportTuning[].suffocationDamagePerSimSecond', clock: 'Sim', unit: 'PerSecond', dimension: 'rate' },
   { path: 'blocks[].liquid.verticalMetresPerSimSecond', clock: 'Sim', unit: 'PerSecond', dimension: 'rate' },
+  { path: 'furniture[].turret.turnDegreesPerSimSecond', clock: 'Sim', unit: 'PerSecond', dimension: 'rate' },
+  { path: 'furniture[].turret.lockSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
+  { path: 'furniture[].turret.intervalSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   {
     path: 'supportTuning[].buriedVignette.pulsePeriodRealSeconds',
     clock: 'Real',
