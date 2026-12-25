@@ -11,8 +11,8 @@ at the driver's door of a 4x4 with the last drops in its tank, on open flat grou
 ground beside you. The engine dies within a minute of starting, so get going at once.
 
 - **Get in.** Aim at the driver's door and tap the world-interaction key
-  (`packages/mods/skelly.controls/controls.jsonnet`, "world.interact") to open it; then aim at the seat behind it
-  and hold the same key.
+  (`packages/mods/skelly.controls/controls.jsonnet`, "world.interact") to open it; then step up to the doorway, aim
+  at the seat behind it and hold the same key.
 - **Drive until it dies.** Hold the starter (`packages/mods/skelly.controls/controls.jsonnet`, "drive.starter"), press
   the first gear (`packages/mods/skelly.controls/controls.jsonnet`, "drive.gear") and hold the throttle
   (`packages/mods/skelly.controls/controls.jsonnet`, "drive.throttle").
