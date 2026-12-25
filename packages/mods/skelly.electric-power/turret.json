@@ -1,0 +1,375 @@
+{
+  "furniture": [
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#4d565b",
+      "id": "laser_turret",
+      "massKg": 18,
+      "material": "steel",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Laser turret",
+      "power": {
+        "device": "laser_turret",
+        "enabled": false,
+        "fuelLitres": 0,
+        "instruments": {
+          "beam": {
+            "flashRadiusMetres": 0.14,
+            "lifeRealSeconds": 0.12,
+            "light": {
+              "intensity": 4,
+              "radiusMetres": 5
+            },
+            "widthMetres": 0.035
+          },
+          "head": [
+            {
+              "color": "#6f7a6a",
+              "position": [0, 0, 0.04],
+              "size": [0.56, 0.38, 0.62]
+            },
+            {
+              "color": "#252b33",
+              "position": [0, 0.22, 0.1],
+              "size": [0.42, 0.07, 0.4]
+            },
+            {
+              "color": "#252b33",
+              "position": [0, 0, -0.35],
+              "size": [0.3, 0.3, 0.16]
+            },
+            {
+              "color": "#252b33",
+              "position": [0, 0, 0.39],
+              "size": [0.4, 0.26, 0.08]
+            }
+          ],
+          "kind": "turret",
+          "lens": {
+            "color": "#2a0d0d",
+            "glow": "#ff2a1a",
+            "guard": 0.45,
+            "locked": 3,
+            "position": [0, 0, -0.44],
+            "size": [0.2, 0.2, 0.1]
+          },
+          "yoke": [
+            {
+              "color": "#252b33",
+              "position": [0, -0.43, 0],
+              "size": [0.34, 0.14, 0.34]
+            },
+            {
+              "color": "#4d565b",
+              "position": [0, -0.32, 0.05],
+              "size": [0.76, 0.08, 0.16]
+            },
+            {
+              "color": "#4d565b",
+              "position": [-0.34, -0.14, 0.05],
+              "size": [0.08, 0.36, 0.16]
+            },
+            {
+              "color": "#4d565b",
+              "position": [0.34, -0.14, 0.05],
+              "size": [0.08, 0.36, 0.16]
+            }
+          ]
+        },
+        "sockets": [
+          {
+            "pickSize": [0.3, 0.3, 0.1],
+            "position": [0, 0.44999999999999996, 0.27],
+            "shape": [
+              {
+                "color": "#26282a",
+                "position": [0.38, 0.83, 0.74],
+                "size": [0.24, 0.24, 0.04]
+              },
+              {
+                "color": "#2f5f9e",
+                "position": [0.42, 0.87, 0.78],
+                "size": [0.16, 0.16, 0.019999999999999997]
+              },
+              {
+                "color": "#0e0f10",
+                "position": [0.45, 0.9249999999999999, 0.8],
+                "size": [0.03, 0.05, 0.0050000000000000044]
+              },
+              {
+                "color": "#0e0f10",
+                "position": [0.52, 0.9249999999999999, 0.8],
+                "size": [0.03, 0.05, 0.0050000000000000044]
+              }
+            ]
+          }
+        ]
+      },
+      "ruin": {
+        "debris": [
+          {
+            "count": 2,
+            "item": "scrap_metal"
+          }
+        ]
+      },
+      "shape": [
+        {
+          "color": "#252b33",
+          "position": [0.08, 0, 0.08],
+          "size": [0.84, 0.1, 0.84]
+        },
+        {
+          "position": [0.4, 0.1, 0.4],
+          "size": [0.2, 1.9, 0.2]
+        },
+        {
+          "color": "#6f7a6a",
+          "position": [0.3, 0.7, 0.55],
+          "size": [0.4, 0.5, 0.19]
+        }
+      ],
+      "size": [1, 3, 1],
+      "solidFill": 0.01,
+      "takeApart": {
+        "yield": {
+          "skill": "mechanics",
+          "timeGameMinutes": 15,
+          "yields": [
+            {
+              "count": 1,
+              "fractions": [0.9, 1],
+              "item": "laser_emitter",
+              "rounding": "ceil"
+            },
+            {
+              "count": 2,
+              "fractions": [0.5, 0.6, 0.7, 0.8, 0.9, 1],
+              "item": "circuit_board",
+              "rounding": "floor"
+            },
+            {
+              "count": 1,
+              "fractions": [0.5, 0.6, 0.7, 0.8, 0.9, 1],
+              "item": "glass_lens",
+              "rounding": "floor"
+            },
+            {
+              "count": 4,
+              "fractions": [0.5, 0.6, 0.7, 0.8, 0.9, 1],
+              "item": "scrap_metal",
+              "rounding": "floor"
+            },
+            {
+              "count": 3,
+              "fractions": [0.5, 0.6, 0.7, 0.8, 0.9, 1],
+              "item": "copper_wire",
+              "rounding": "floor"
+            }
+          ]
+        }
+      },
+      "turret": {
+        "beam": {
+          "color": "#ff2a1a",
+          "damage": 30,
+          "kind": "heat",
+          "sound": "laser_turret_shot"
+        },
+        "holdFireClearanceMetres": 0.5,
+        "intervalSimSeconds": 1,
+        "lensBlocks": 0.5,
+        "lockSimSeconds": 0.8,
+        "pivot": [0.5, 2.5, 0.5],
+        "rangeMetres": 20,
+        "turnDegreesPerSimSecond": 120,
+        "wedge": {
+          "downDegrees": 60,
+          "upDegrees": 45,
+          "widthDegrees": 120
+        }
+      },
+      "upright": true
+    }
+  ],
+  "powerDevices": [
+    {
+      "demandWatts": 600,
+      "hum": {
+        "radiusMetres": 8,
+        "sound": "laser_turret_hum"
+      },
+      "id": "laser_turret",
+      "kind": "consumer",
+      "priority": 2
+    }
+  ],
+  "recipes": [
+    {
+      "category": "repair_electrical",
+      "components": [
+        [
+          {
+            "count": 1,
+            "item": "circuit_board"
+          }
+        ],
+        [
+          {
+            "count": 1,
+            "item": "copper_wire"
+          }
+        ]
+      ],
+      "id": "repair_laser_turret",
+      "kind": "repair",
+      "qualities": {
+        "screwing": 1
+      },
+      "repair": {
+        "amount": 20,
+        "entity": "laser_turret",
+        "perSkill": 10,
+        "skill": "mechanics"
+      },
+      "result": {
+        "count": 1,
+        "item": "scrap_metal"
+      },
+      "searchTerms": ["turret", "laser"],
+      "skillUnlock": {
+        "level": 1,
+        "skill": "mechanics"
+      },
+      "skills": {
+        "mechanics": 1
+      },
+      "tags": ["electrical", "metal"],
+      "timeGameMinutes": 15
+    }
+  ],
+  "sounds": [
+    {
+      "category": "world",
+      "description": "A laser turret fires with a sharp electric crack.",
+      "gain": 0.7,
+      "gainJitter": [0.9, 1],
+      "id": "laser_turret_shot",
+      "minIntervalSimSeconds": 0,
+      "noise": {
+        "enabled": true,
+        "radiusMetres": 60
+      },
+      "pitchJitter": [0.96, 1.04],
+      "referenceMetres": 4,
+      "variants": [
+        {
+          "jfxr": {
+            "_locked": [],
+            "_name": "Laser crack",
+            "_version": 1,
+            "amplification": 100,
+            "attack": 0,
+            "bitCrush": 16,
+            "bitCrushSweep": 0,
+            "compression": 1,
+            "decay": 0.16,
+            "flangerOffset": 0,
+            "flangerOffsetSweep": 0,
+            "frequency": 2400,
+            "frequencyDeltaSweep": 0,
+            "frequencyJump1Amount": 0,
+            "frequencyJump1Onset": 33,
+            "frequencyJump2Amount": 0,
+            "frequencyJump2Onset": 66,
+            "frequencySweep": -2100,
+            "harmonics": 0,
+            "harmonicsFalloff": 0.5,
+            "highPassCutoff": 300,
+            "highPassCutoffSweep": 0,
+            "interpolateNoise": true,
+            "lowPassCutoff": 9000,
+            "lowPassCutoffSweep": 0,
+            "normalization": true,
+            "repeatFrequency": 0,
+            "sampleRate": 44100,
+            "squareDuty": 50,
+            "squareDutySweep": 0,
+            "sustain": 0.02,
+            "sustainPunch": 60,
+            "tremoloDepth": 0,
+            "tremoloFrequency": 10,
+            "vibratoDepth": 0,
+            "vibratoFrequency": 10,
+            "waveform": "sawtooth"
+          },
+          "recipe": "one_shot"
+        }
+      ]
+    },
+    {
+      "category": "world",
+      "description": "A laser turret on guard hums faintly.",
+      "gain": 0.12,
+      "gainJitter": [1, 1],
+      "id": "laser_turret_hum",
+      "minIntervalSimSeconds": 0,
+      "noise": {
+        "enabled": false,
+        "radiusMetres": 1
+      },
+      "pitchJitter": [1, 1],
+      "referenceMetres": 1,
+      "variants": [
+        {
+          "jfxr": {
+            "_locked": [],
+            "_name": "Laser hum",
+            "_version": 1,
+            "amplification": 100,
+            "attack": 0,
+            "bitCrush": 16,
+            "bitCrushSweep": 0,
+            "compression": 1,
+            "decay": 0,
+            "flangerOffset": 0,
+            "flangerOffsetSweep": 0,
+            "frequency": 120,
+            "frequencyDeltaSweep": 0,
+            "frequencyJump1Amount": 0,
+            "frequencyJump1Onset": 33,
+            "frequencyJump2Amount": 0,
+            "frequencyJump2Onset": 66,
+            "frequencySweep": 0,
+            "harmonics": 0,
+            "harmonicsFalloff": 0.5,
+            "highPassCutoff": 0,
+            "highPassCutoffSweep": 0,
+            "interpolateNoise": true,
+            "lowPassCutoff": 900,
+            "lowPassCutoffSweep": 0,
+            "normalization": true,
+            "repeatFrequency": 0,
+            "sampleRate": 44100,
+            "squareDuty": 50,
+            "squareDutySweep": 0,
+            "sustain": 1,
+            "sustainPunch": 0,
+            "tremoloDepth": 0,
+            "tremoloFrequency": 10,
+            "vibratoDepth": 0,
+            "vibratoFrequency": 10,
+            "waveform": "triangle"
+          },
+          "recipe": "hum"
+        }
+      ]
+    }
+  ]
+}

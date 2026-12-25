@@ -1,0 +1,23 @@
+---
+read_if:
+  - you're checking the laser turret by eye and by play
+  - you're changing the turret look's yard or the distance to its group
+---
+
+# Laser turret look
+
+Start with `/?start-mod=skelly.deadvox.scenario.turret-look#{debug:true,save:true}`; no debug key is needed. You stand in
+a small yard at dusk, facing north. One wired turret watches the gap in the fence, one looks out through the window to the
+left, and a third stands loose behind you with a power cable beside it. The breaker and the generators are along the
+south wall, the siren in its south-east corner.
+
+The group stands far out to the north and waits. Look round first:
+
+- Watch the two wired turrets on guard: the lens glows a dim red and the generators feed them.
+- Walk to the siren and tap **F** to call the group; tap again to silence it. The turrets turn, the lens brightens and
+  they fire through the gap and through the window.
+- While one is about to fire, stand in its line: it holds fire until you step out.
+- Tap **F** on the breaker: the lenses go dark and nothing fires. Tap again to power them.
+- Wire the loose turret with the cable and switch it on with **F**.
+- It is worn: hold **F** on it, choose Repair and start it, with the screwdriver, circuit board and wire on the ground by
+  the cable.
