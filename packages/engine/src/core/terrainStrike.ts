@@ -110,23 +110,33 @@ const provisionalMover = ({ terrain, supply, mover, obstructed }: TerrainStrike,
   },
 });
 
-const floorLossRoots = (mover: FurnitureMover, above: Vec3): BlockEntity[] => {
+/** Whether anything under a piece's footprint still carries it. */
+const restsOnSomething = (mover: FurnitureMover, piece: BlockEntity): boolean => {
   const { entities } = mover.inventory;
-  const piece = entities.filling(...above);
-  if (!piece || piece.pos[1] !== above[1]) {
-    return [];
-  }
   mover.readBox?.(piece.pos, piece.size);
   const [x0, y0, z0] = piece.pos;
   const [width, , depth] = piece.size;
   for (let x = x0; x < x0 + width; x++) {
     for (let z = z0; z < z0 + depth; z++) {
-      if (mover.terrainSolid(x, y0 - 1, z) || entities.filling(x, y0 - 1, z)) {
-        return [];
+      const under = [x, y0 - 1, z] as const;
+      if (mover.terrainSolid(...under) || entities.filling(...under) || (piece.window && entities.windowAt(...under))) {
+        return true;
       }
     }
   }
-  return [piece];
+  return false;
+};
+
+/**
+ * What loses its floor with a cell: the piece filling the cell above, and a window fitted there, which goes with the
+ * wall under it whether or not its pane and sash leave the cell open.
+ */
+const floorLossRoots = (mover: FurnitureMover, above: Vec3): BlockEntity[] => {
+  const { entities } = mover.inventory;
+  return [...new Set([entities.filling(...above), entities.windowAt(...above)])].filter(
+    (piece): piece is BlockEntity =>
+      piece !== undefined && piece.pos[1] === above[1] && !restsOnSomething(mover, piece),
+  );
 };
 
 /** What stood on cells that have stopped holding anything, as under a vehicle that has driven off, falls. */
@@ -369,6 +379,8 @@ const fallBlock = (
       }
       const roots = [
         clearing.inventory.entities.filling(...landing),
+        // Also an open one: rubble left standing in a window's opening leaves its later ruin nowhere to drop to.
+        clearing.inventory.entities.windowAt(...landing),
         ...floorLossRoots(clearing, [cell[0], cell[1] + 1, cell[2]]),
         ...hostLossRoots(clearing, [cell[0], cell[1] - 1, cell[2]]),
       ].filter((root): root is BlockEntity => root !== undefined);
@@ -381,7 +393,9 @@ const fallBlock = (
         cell,
       );
       const needsRuin = roots.length > 0 || clearing.inventory.mountsOn({ kind: 'cell', cell }).length > 0;
-      const plan = needsRuin ? planRuin(landed, roots, [], { supportLosses: [{ kind: 'cell', cell }] }) : undefined;
+      const plan = needsRuin
+        ? planRuin(landed, roots, [], { supportLosses: [{ kind: 'cell', cell }], burying: landing })
+        : undefined;
       if (needsRuin && !plan) {
         return stopped;
       }

@@ -1543,6 +1543,12 @@ export class BlockEntities {
     return door !== undefined && this.fills(door) ? door : undefined;
   }
 
+  /** The window fitted in a cell, whatever its pane and sash do and whatever stands in its opening. */
+  windowAt(x: number, y: number, z: number): BlockEntity | undefined {
+    const door = this.doorways.get(key(x, y, z));
+    return door?.window ? door : undefined;
+  }
+
   /** Stands the carried piece with its lowest corner at a cell; callers check the world there first. */
   place(entity: BlockEntity, pos: Readonly<Vec3>): void {
     if (!entity.carried || this.covered(pos, entity.size)) {

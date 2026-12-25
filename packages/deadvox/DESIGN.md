@@ -626,6 +626,10 @@ what stands under it goes, and goes with what holds it up: a climbable piece han
 the wall behind it, so a downspout torn off at one segment keeps the segments above,
 and a ceiling mount hangs from the block over it, so a lamp outlasts the cupboard
 under it but not its ceiling. A fitted cupboard stands on its floor and goes with it.
+A fitted window goes with the wall under it, and with rubble falling into its opening,
+whatever its pane and sash leave open, so no frame hangs in the air; rubble lying in an
+opening would also leave the window's own drops nowhere to go. A pile where rubble lands
+is buried by it, so it asks for no room elsewhere.
 See `packages/engine/src/core/furnitureMove.ts`, `planRuin`, `commitRuin` and
 `hungOnTerrain`; `packages/engine/src/core/terrainStrike.ts`, `strikeTerrain`; and
 `packages/engine/src/core/blockEntities.ts`, `BlockEntities.destroy`.
