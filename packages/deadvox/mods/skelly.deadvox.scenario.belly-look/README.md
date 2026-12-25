@@ -1,0 +1,29 @@
+---
+read_if:
+  - you review by eye or by play a car that lies on its belly without wheels
+  - you check taking a car's wheels off and putting them on
+---
+
+# Belly look
+
+Open the [start](/?start-mod=skelly.deadvox.scenario.belly-look#{debug:true}). It starts at noon.
+
+A hatchback and the military cargo truck stand side by side ahead, and a second hatchback stands on the crown of a hill
+behind the truck. A wrench and a scissor jack lie beside each. The rule under judgement is
+`packages/deadvox/docs/vehicles.md`, "A car without wheels".
+
+Keep your hands free for the wheels. Aim at a wheel to take it off, or at its empty place to put one on.
+
+1. Take every wheel off the hatchback, one by one. With the last one it comes down.
+2. Put them back. With the first one it comes up.
+3. Do the same to the truck.
+4. Get into the car on the crown, start it, let it roll onto the flank of the hill and stop there. Get out, take the
+   wrench and the jack down with you, and take its wheels off.
+
+Judge:
+
+- whether a car without wheels reads as flat on its belly, from the side and at ground height: no gap under it, no hub
+  in the ground, no lean on flat ground;
+- whether on the slope it lies along the ground;
+- whether the step down and the step up read as the jack's work, or as a jump;
+- whether it is clear why a wheel is refused when something lies under the car or somebody is in the way.

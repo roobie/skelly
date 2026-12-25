@@ -1,0 +1,62 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "authoredMarkers": false,
+      "bounds": {
+        "x0": -32,
+        "x1": 72,
+        "z0": -48,
+        "z1": 32
+      },
+      "buildings": [],
+      "demo": true,
+      "ground": 20.5,
+      "id": "bellyLook",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "player": {
+        "bearing": 90,
+        "position": [-6, 21, 2.5]
+      },
+      "terrain": [
+        {
+          "centre": [30, -20],
+          "kind": "hill",
+          "radii": [20, 14],
+          "rise": 3
+        }
+      ],
+      "tracks": [
+        {
+          "points": [[-10, 2.5], [10, 2.5]],
+          "surface": "asphalt",
+          "width": 14
+        }
+      ],
+      "vehicles": [
+        {
+          "blueprint": "hatchback",
+          "facing": "n",
+          "placementKey": "bellyLook.hatchback",
+          "position": [0, 21, 0]
+        },
+        {
+          "blueprint": "military_cargo_truck",
+          "facing": "n",
+          "placementKey": "bellyLook.militaryCargoTruck",
+          "position": [0, 21, 6]
+        },
+        {
+          "blueprint": "hatchback",
+          "facing": "n",
+          "placementKey": "bellyLook.crownHatchback",
+          "position": [30, 24, -20]
+        }
+      ],
+      "woodlands": []
+    }
+  ]
+}
