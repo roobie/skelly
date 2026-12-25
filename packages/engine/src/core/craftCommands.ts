@@ -48,7 +48,12 @@ import type { ReachSnapshot } from './reach.ts';
 import { recipeSkillLevel } from './recipeSkills.ts';
 import { type CellDisassemblyPlan, type RubbleClearWork, rubbleClearWork } from './rubble.ts';
 import type { Simulation } from './sim.ts';
-import { copyWorldDestination, recipeForDestination, type WorldDestination } from './worldDestination.ts';
+import {
+  copyWorldDestination,
+  recipeForDestination,
+  validWorldDestination,
+  type WorldDestination,
+} from './worldDestination.ts';
 
 const reachableRepairTarget = (reach: ReachSnapshot, type: string, ceiling: number): Item | undefined =>
   reach.entries
@@ -314,7 +319,7 @@ export class CraftCommands {
   ): { result: CraftResult | undefined; refusal: Refusal | undefined } {
     const recipe = this.inventory.registry.recipes.get(recipeId);
     const result =
-      recipe && !recipe.activation
+      recipe && !recipe.activation && validWorldDestination(destination, recipe)
         ? planCraft(recipeForDestination(recipe, destination), this.reach(), this.character, { prefer, sources })
         : undefined;
     return {
@@ -340,6 +345,9 @@ export class CraftCommands {
     const recipe = this.inventory.registry.recipes.get(recipeId);
     if (!recipe || 'item' in recipe.result) {
       return coreRefusal(this.inventory.registry, 'placementTargetRequired');
+    }
+    if (!validWorldDestination(destination, recipe)) {
+      return placementRefusal(this.inventory, recipeId, destination);
     }
     const result = planCraft(recipeForDestination(recipe, destination), this.reach(), this.character, {
       prefer,

@@ -82,7 +82,8 @@ local items = [
     model: 'steel_pipe',
     twoHanded: true,
     description: 'A sharpened wooden shaft bound at the tip.',
-    disassembly: disassembly(8, [yield('stick', 1), yield('nylon_cord', 1)]),
+    salvageTimeGameMinutes: 5,
+    salvage: [{ item: 'stick', count: 1 }],
     weapon: melee('pierce', 'thrust', damage=14, reach=1.1, cooldownSimSeconds=1, stamina=7, impulse=6, wearPerHit=0.02) + lightSwing,
   },
 ];

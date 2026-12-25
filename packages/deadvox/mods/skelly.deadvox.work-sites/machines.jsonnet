@@ -34,7 +34,6 @@ local building(id, tags, entity, level, qualities, components, searchTerm, minut
   ],
   recipes: [
     sawing('saw_bench_planks', 6, 4, [[{ item: 'stick', count: 12 }]]),
-    sawing('saw_bench_offcuts', 2, 5, [[{ item: 'wood_offcut', count: 6 }], [{ item: 'nails', count: 4 }]]),
     building(
       'build_saw_bench', ['electrical', 'wood'], 'site_saw_bench', 1, { wrenching: 1 },
       [

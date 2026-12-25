@@ -51,40 +51,6 @@
       "workstation": "saw_bench"
     },
     {
-      "category": "materials",
-      "components": [
-        [
-          {
-            "count": 6,
-            "item": "wood_offcut"
-          }
-        ],
-        [
-          {
-            "count": 4,
-            "item": "nails"
-          }
-        ]
-      ],
-      "id": "saw_bench_offcuts",
-      "qualities": {},
-      "result": {
-        "count": 2,
-        "item": "wooden_plank"
-      },
-      "searchTerms": ["saw"],
-      "skillUnlock": {
-        "level": 0,
-        "skill": "crafting"
-      },
-      "skills": {
-        "crafting": 0
-      },
-      "tags": ["wood"],
-      "timeGameMinutes": 5,
-      "workstation": "saw_bench"
-    },
-    {
       "category": "fixtures",
       "components": [
         [
