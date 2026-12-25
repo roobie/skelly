@@ -8,7 +8,7 @@ import type { HandlingQueue, Job, JobParams } from '../core/handling.ts';
 import type { InteractionTarget } from '../core/interactionPick.ts';
 import type { HandSide, Inventory } from '../core/inventory.ts';
 import { defOf, type Item } from '../core/items.ts';
-import type { LiquidEnd, LiquidTransferPlan } from '../core/liquids.ts';
+import { type LiquidEnd, type LiquidTransferPlan, vesselEnd } from '../core/liquids.ts';
 import { liquidPlanRefusal, pourRefusal, pourTuning } from '../core/options.ts';
 import { FILLER_PART } from '../core/powerInstruments.ts';
 import type { ReachSnapshot } from '../core/reach.ts';
@@ -200,7 +200,11 @@ export const createPourJobs = ({ inventory, power, reach, now, bodyRefusal, hand
       commit: (item, limit) => {
         inventory.transferLiquid(item.uid, tank.item.uid, limit);
       },
-      brimmed: () => false,
+      // A running engine makes a sliver of room at once, as a running generator does.
+      brimmed: (step) => {
+        const end = vesselEnd(registry, tank.item);
+        return end.ok && roomOf(end.end) < step;
+      },
     };
   };
 
