@@ -255,9 +255,12 @@ describe('craft catalogue', () => {
           hasTarget: () => false,
         },
       ).results.map(({ id }) => id);
-    const hidden = [REPAIR_ID, WORLD_REPAIR_ID, ACTIVATION_ID];
-
-    expect(listed({})).not.toEqual(expect.arrayContaining([hidden[1]]));
+    const hidden = [REPAIR_ID, WORLD_REPAIR_ID, CELL_REPAIR_ID, ACTIVATION_ID];
+    const defaultList = listed({});
+    for (const id of hidden) {
+      expect(defaultList).not.toContain(id);
+    }
+    expect(listed({ query: registry.blocks[registry.blockIds.get('planks')!]!.name })).not.toContain(CELL_REPAIR_ID);
     expect(listed({ allKnown: true, category: 'catalogue_child', tags: ['catalogue_tag'], makeable: true })).toEqual(
       expect.arrayContaining(hidden),
     );
