@@ -2,13 +2,17 @@
 // the job, and its site or the add-on's part says what fits and what the work takes.
 import { actionText } from './actionText.ts';
 import { claimed } from './capabilities.ts';
-import type { Character } from './character.ts';
 import { coreMessage } from './coreText.ts';
 import { equipmentRefusal, toolSkillStatus } from './crafting.ts';
 import type { Inventory, VehicleTransfer } from './inventory.ts';
 import type { Item } from './items.ts';
-import { type PartHosts, type PartJob, type PlannedVehicleSite, startSpareRefusal } from './partService.ts';
-import type { ReachSnapshot } from './reach.ts';
+import {
+  type PartHosts,
+  type PartJob,
+  type PartJobContext,
+  type PlannedVehicleSite,
+  startSpareRefusal,
+} from './partService.ts';
 import { copyVehicleWorkPlacement, siteWiring, type VehicleInstance } from './vehicleInstances.ts';
 import type { Settling } from './vehicleSettling.ts';
 
@@ -73,7 +77,7 @@ const movedPart = (
 const partServiceRefusal = (
   inventory: Inventory,
   job: PartJob<PlannedVehicleSite>,
-  context: { snapshot: ReachSnapshot; character: Character; work?: Item },
+  context: PartJobContext,
   settle: SettleJob | undefined,
 ): string | undefined => {
   const { registry, vehicles } = inventory;
@@ -106,11 +110,11 @@ const partServiceRefusal = (
   }
   const { qualities } = inventory.vehiclePlacementService(vehicleId, target, item.uid)!;
   const status = toolSkillStatus({ skills: {}, qualities: { ...qualities } }, context.snapshot, context.character);
-  // Whether the car may move is asked before the job and, by `finish`, as it ends; a job under way is not held up by
-  // somebody passing.
+  // Whether the car may move is asked before the job, at each resume and, by `finish`, as it ends; a job under way is
+  // not held up by somebody passing.
   return (
     equipmentRefusal(registry, status)?.reason ??
-    (context.work ? undefined : settle?.(vehicleId, fittingsAfter(inventory, job, item)).refusal)
+    (context.running ? undefined : settle?.(vehicleId, fittingsAfter(inventory, job, item)).refusal)
   );
 };
 

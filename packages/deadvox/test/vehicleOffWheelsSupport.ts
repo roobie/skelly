@@ -7,6 +7,7 @@ import { refusalText } from '@skelly/engine/internal/core/coreText.ts';
 import { applyPose } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { buildFramePose, parkedBoxes, projectBuild } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import type { Item } from '@skelly/engine/inventory';
+import type { SaveSnapshot } from '@skelly/engine/save';
 import { copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
 import type { Vec3 } from '@skelly/engine/world';
 import { Ray, World } from '../src/core/rapier.ts';
@@ -36,10 +37,11 @@ const beside = (blueprint: string, origin: Vec3, floor: Floor): Vec3 => {
   return [x + 0.5, floor.top(x, z) + 1.001, z + 0.5];
 };
 
-export const carGame = (blueprint: string, floor: Floor = FLAT) => {
+export const carGame = (blueprint: string, floor: Floor = FLAT, restore?: Readonly<SaveSnapshot>) => {
   // Above the slope under the whole car, so it comes down onto it as the physics wakes it.
   const origin: Vec3 = floor === SLOPE ? [ORIGIN[0], 13, ORIGIN[2]] : ORIGIN;
-  const game = driveGame({ blueprint, floor, origin, spawn: beside(blueprint, origin, floor) });
+  const spawn = beside(blueprint, origin, floor);
+  const game = driveGame({ blueprint, floor, origin, spawn, ...(restore && { restore }) });
   const { inventory } = game;
   const feet = () => ({ kind: 'pile' as const, pos: inventory.dropFeet()! });
   for (const held of [inventory.hands.left, inventory.hands.right]) {
@@ -56,7 +58,9 @@ export const carGame = (blueprint: string, floor: Floor = FLAT) => {
       }
     }
   };
-  layTools();
+  if (!restore) {
+    layTools();
+  }
   /** A new part in hand, where a pile at the feet may hold no more. */
   const inHand = (type: string): Item => {
     const item = inventory.create(type);
@@ -213,15 +217,22 @@ export const sit = (game: DriveGame): void => {
 
 const driven = (game: DriveGame) => game.inventory.vehicles.driven(game.id);
 
-export const startEngine = (game: DriveGame): void => {
+/** `watch` is called after every step of the physics. */
+export const startEngine = (game: DriveGame, watch: () => void = () => undefined): void => {
   // The key on a running engine switches it off.
   if (driven(game)?.powertrain?.running) {
     return;
   }
+  const watched = (frames: number) => {
+    for (let done = 0; done < frames; done++) {
+      game.frame();
+      watch();
+    }
+  };
   game.press('drive.starter');
-  game.frames(120);
+  watched(120);
   game.release('drive.starter');
-  game.frames(2);
+  watched(2);
 };
 
 /** Where the car is, by the middle of its corners. */

@@ -601,11 +601,19 @@ a slope, and what falls off the roof may land under it.
   on level ground.
 - **While one wheel is left it stands as it did,** as if on the jack; driving it lets the bare corners down by the
   physics.
-- **A wheel going on raises it, and never lowers it.** A car already on a wheel takes another as it is where no ground
-  lies under its hubs: something else is holding it, so there is nothing to clear.
-- **The job refuses where the car cannot move:** see `packages/engine/src/core/vehicleSettling.ts`, `planSettling`. The
-  wheel taken off is laid clear of the car as it will lie, so the game never puts a thing where the next job complains of
-  it.
+- **A wheel going on raises it, and never lowers it.** A car already on a wheel takes another as it is where a hub hangs
+  over a hole, loaded ground with none in reach: something else is holding it. Ground not loaded or too steep refuses as
+  for any car.
+- **No pose strands it.** A pose is taken only if the ground under the hubs as they would then lie holds it, so a wheel
+  can always be put back.
+- **The job refuses where the car cannot move:** see `packages/engine/src/core/vehicleSettling.ts`, `planSettling`. It
+  is asked at Start, at each resume and as the job ends. The car the player sits in does not move under them.
+- **A wheel never closes around anything,** whether or not the car moves: a body, furniture or another build.
+- **What the car is in as it starts, it may pass through only if it is ground,** which it leaves; where it ends it
+  overlaps nothing solid, a ramp at any height included. The way there is tried in steps, not swept: the end is exact,
+  and a corner clipped on the way costs nothing.
+- **The wheel taken off is laid clear of the car as it will lie,** so the game never puts a thing where the next job
+  complains of it.
 
 ### Opening parts
 
