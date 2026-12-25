@@ -138,17 +138,10 @@ export class VehicleMotion {
     return this.moving?.vehicleId;
   }
 
-  /**
-   * Takes the drive keys held on this player tick, or none where nobody could read them; the next physics step drives
-   * by them.
-   */
-  sample(keys?: DriveKeys): void {
+  /** Takes the drive keys held on this player tick; the next physics step drives by them. */
+  sample(keys: DriveKeys = NO_KEYS): void {
     if (this.sync() !== undefined) {
-      this.pending = this.controls.step(keys ?? NO_KEYS);
-      // A refused press is over when the key is seen up, which keys nobody could read don't show.
-      if (keys && !keys.starter) {
-        this.starterRefused = false;
-      }
+      this.pending = this.controls.step(keys);
     }
   }
 
@@ -346,6 +339,8 @@ export class VehicleMotion {
    */
   private admitStarter(vehicleId: number, sampled: DriveInput | undefined): DriveInput | undefined {
     if (!sampled?.starter) {
+      // A step nobody sampled says nothing of the key.
+      this.starterRefused &&= sampled === undefined;
       return sampled;
     }
     if (!this.starterRefused) {
@@ -372,29 +367,34 @@ export class VehicleMotion {
     const car = () => carModelOf(registry, vehicles.get(vehicleId)!);
     const input = sampled ?? this.idle(vehicleId);
     const asked = this.asks(vehicleId, car, sampled);
-    // Asked before anything wakes a body: one with no wheels would drop on its belly, and a starter with no drive train
-    // to turn it is answered where the build stands.
-    if (asked && port && hasWheels(registry, vehicles.get(vehicleId)!) && !(input.starter && !car().drive)) {
+    // A starter with no drive train to turn it moves nothing, so by itself it wakes no body.
+    const moves = () =>
+      !input.starter || car().drive !== undefined || this.asks(vehicleId, car, { ...input, starter: false });
+    // Asked of wheels before anything wakes a body: one with none would drop on its belly.
+    if (asked && port && hasWheels(registry, vehicles.get(vehicleId)!) && moves()) {
       return this.advance(this.start(vehicleId, car()), sampled);
     }
     // Commands reach the powertrain whether or not there is a body for it to move.
     const powertrain = asked ? this.powertrainOf(vehicleId, car()) : undefined;
     passCommands(powertrain, input, () => car().wheels.map(() => 0));
-    const state = powertrain?.state() ?? vehicles.driven(vehicleId)?.powertrain;
     this.keep(vehicleId, {
       handbrake: input.handbrake,
-      powertrain: state && this.keyAtRest(vehicleId, state, input.starter),
+      powertrain: this.undriven(vehicleId, input.starter, powertrain?.state()),
     });
     return undefined;
   }
 
   /**
-   * One step of the starter on a build no body carries, which no drive step turns: held for the engine's start time it
-   * still switches a running engine off. Only a drive step starts one.
+   * One step of an engine no drive step turns, `state` being what the step's commands left, if they reached it: the
+   * starter held for the engine's start time still switches a running one off. Only a drive step starts one.
    */
-  private keyAtRest(vehicleId: number, state: PowertrainState, starter: boolean): PowertrainState {
-    if (!starter) {
-      return { ...state, starterHeld: 0 };
+  private undriven(
+    vehicleId: number,
+    starter: boolean,
+    state = this.options.vehicles.driven(vehicleId)?.powertrain,
+  ): PowertrainState | undefined {
+    if (!(state && starter)) {
+      return state && { ...state, starterHeld: 0 };
     }
     const { registry, vehicles, stepSimSeconds } = this.options;
     const engine = engineOf(registry, vehicles.get(vehicleId)!);
@@ -504,7 +504,10 @@ export class VehicleMotion {
     const drove = { vehicleId, work: powertrain?.takeWork() };
     const { pose, velocity, heldUp } = step;
     moving.stepped = { from: moving.pose, input, step };
-    this.keep(vehicleId, { handbrake: input.handbrake, powertrain: powertrain?.state() });
+    this.keep(vehicleId, {
+      handbrake: input.handbrake,
+      powertrain: powertrain ? powertrain.state() : this.undriven(vehicleId, input.starter),
+    });
     vehicles.carry(vehicleId, { pose: carriedPose(parked, pose), moving: true });
     moving.pose = pose;
     moving.velocity = velocity;

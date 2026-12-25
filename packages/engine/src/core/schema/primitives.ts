@@ -8,6 +8,7 @@ import {
   number,
   pipe,
   regex,
+  safeInteger,
   strictObject,
   string,
   transform,
@@ -43,7 +44,12 @@ export const NonNegative = pipe(number(), finite('must be finite'), minValue(0, 
 
 export const Positive = pipe(number(), finite('must be finite'), minValue(Number.MIN_VALUE, 'must be more than 0'));
 
-export const Count = pipe(number(), integer('must be a whole number'), minValue(0, 'must be 0 or more'));
+export const Count = pipe(
+  number(),
+  integer('must be a whole number'),
+  safeInteger('must be a safe integer'),
+  minValue(0, 'must be 0 or more'),
+);
 
 export const SkillLevel = pipe(
   number(),

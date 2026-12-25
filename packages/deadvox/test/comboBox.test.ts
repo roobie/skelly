@@ -160,8 +160,8 @@ it('sends a crafting material choice to the recipe preference', () => {
         automatic: true,
         vessels: [],
         alternatives: [
-          { kind: 'item', id: 'rag', name: 'Rag', needed: 1, found: 1 },
-          { kind: 'item', id: 'cloth_strip', name: 'Cloth strip', needed: 1, found: 2 },
+          { kind: 'item', id: 'rag', name: 'Rag', needed: 1n, found: 1n },
+          { kind: 'item', id: 'cloth_strip', name: 'Cloth strip', needed: 1n, found: 2n },
         ],
       },
     ],

@@ -179,7 +179,6 @@ local tenths = [0.5, 0.6, 0.7, 0.8, 0.9, 1];
         skill: 'crafting',
         yields: [
           { item: 'scrap_steel', count: 2, fractions: tenths, rounding: 'floor' },
-          { item: 'duct_tape', count: 1, fractions: tenths, rounding: 'floor' },
           { item: 'rag', count: 2, fractions: tenths, rounding: 'floor' },
         ],
       },

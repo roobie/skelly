@@ -27,17 +27,21 @@ export const servingDef = (registry: Registry, def: ItemDef): ItemDef => {
   return serving;
 };
 
+/** Whether an item owns food exposure: either directly perishable food or a filled vessel of one. */
+export const isPerishableDef = (registry: Registry, def: ItemDef): boolean =>
+  servingDef(registry, def).food?.rotsAfterGameHours !== undefined;
+
 export const initialFoodExposure = (registry: Registry, def: ItemDef, madeAt: number): FoodExposure | undefined =>
-  servingDef(registry, def).food?.rotsAfterGameHours === undefined
-    ? undefined
-    : { gameMilliseconds: 0, remainder: 0, settledAtGameMilliseconds: foodMillisecondsAt(madeAt) };
+  isPerishableDef(registry, def)
+    ? { gameMilliseconds: 0, remainder: 0, settledAtGameMilliseconds: foodMillisecondsAt(madeAt) }
+    : undefined;
 
 export const assertFoodExposure = (registry: Registry, item: Item | ItemState, at?: number): void => {
   const def = registry.items.get(item.type);
   if (!def) {
     throw new Error('Unknown food item');
   }
-  const perishable = servingDef(registry, def).food?.rotsAfterGameHours !== undefined;
+  const perishable = isPerishableDef(registry, def);
   const state = item.foodExposure;
   if (perishable !== (state !== undefined)) {
     throw new Error('Missing or unexpected food exposure');
