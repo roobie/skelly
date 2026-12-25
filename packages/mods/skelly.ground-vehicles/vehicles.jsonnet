@@ -34,6 +34,8 @@ local site(provider, key) = { provider: provider, key: key };
 local sided(site, side) = if site == null then null else site + { position: side };
 // A wheel fits wherever its hub does, so a mount is named for the hub's bolt pattern, never for a vehicle.
 local wheelService(hub) = service(hub, 4, { wrenching: 1, jacking: 1 });
+local starterService = service('starter_motor_light', 6, { wrenching: 1 });
+local starterSite = { vehicle+: { sites+: { starter_motor: 'Starter motor' } } };
 local carHub = 'hub_5x112';
 local fieldHub = 'hub_5x165';
 // A refusal reads each name inside a sentence.
@@ -401,6 +403,7 @@ local classic4x4 = releasedFittings(classic4x4Sites, classic4x4Supports, 'paint-
 }, work={
   front_wheel: { service: wheelService(fieldHub), site: site('classic_4x4_front_axle', 'wheel') },
   rear_wheel: { service: wheelService(fieldHub), site: site('classic_4x4_rear_axle', 'wheel') },
+  starter_motor: { service: starterService, site: site('classic_4x4_engine', 'starter_motor') },
 });
 // The fuel tank hangs in its straps; the exhaust runs pipe to pipe from the engine, each section on the one before.
 local saloonSites = (import 'packages/skelly-assets/built/skelly.ground-vehicles/vehicles/saloon.placements.json').sites;
@@ -466,6 +469,7 @@ local saloonBody(sites, finish=null, supports={}, parts={}) =
   }, work={
     front_wheel: { service: wheelService(carHub), site: site('front_strut', 'wheel') },
     rear_wheel: { service: wheelService(carHub), site: site('twist_beam', 'wheel') },
+    starter_motor: { service: starterService, site: site('engine_i4_petrol_core', 'starter_motor') },
   });
 local saloon = saloonBody(saloonSites, 'paint-silver');
 // Patrol cars and cabs shift by themselves.
@@ -526,6 +530,8 @@ local muscleCar = releasedFittings(muscleCarSites, muscleCarSupports, null, ['fr
 }, wayIn={
   front_seat_near: through('shell', 'front_door_near'),
   front_seat_far: through('shell', 'front_door_far'),
+}, work={
+  starter_motor: { service: starterService, site: site('engine_v8_petrol_core', 'starter_motor') },
 });
 // The cab-over 4×4 is body-on-frame on two portal axles, with a transfer case of its own behind the gearbox. Its forward
 // air box sits between the rails under the cab floor; the jerry can's bracket hangs outboard of the rear door on the
@@ -598,6 +604,8 @@ local cabOverFieldCar = releasedFittings(cabOverSites, cabOverSupports, 'paint-o
   front_seat_far: through('hull', 'cab_door_far'),
   crew_seat_near: through('hull', 'side_door_near'),
   crew_seat_far: through('hull', 'side_door_far'),
+}, work={
+  starter_motor: { service: starterService, site: site('engine_i6_petrol_core', 'starter_motor') },
 });
 local cabOverSpareCarrier = import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_spare_wheel_carrier.model.json';
 local cabOverCanBracket = import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_jerry_can_bracket.model.json';
@@ -613,7 +621,7 @@ local i6PetrolCore = engine('engine_i6_petrol_core', 'Six-cylinder petrol engine
   fuel: 'gasoline',
   idleLitresPerSimHour: 1.1,
   litresPerKilowattHour: 0.34,
-});
+}) + starterSite;
 // The revs at which a torque curve, straight between its points, gives its most power: at a point, or inside a falling
 // stretch where revs times torque turns over.
 local peakPowerRevs(curve) =
@@ -1024,6 +1032,7 @@ local cabOverBeam(wheel, arch) = {
     mount('brake_shoe_assembly_compact', 'compact brake shoes mount', 'structure'),
     mount('cargo_space', 'cargo space mount', 'storage'),
     mount('mounting_plate', 'mounting plate mount', 'structure'),
+    mount('starter_motor_light', 'light starter motor mount', 'electricity'),
   ],
   items: [
     part('car_battery', 'Car battery', [3, 2], ['electricity'], 'Twelve volts, if it still holds a charge.'),
@@ -1186,7 +1195,7 @@ local cabOverBeam(wheel, arch) = {
       fuel: 'gasoline',
       idleLitresPerSimHour: 1.5,
       litresPerKilowattHour: 0.32,
-    }),
+    }) + starterSite,
     part('exhaust_small', 'Twin exhaust', [4, 2], []),
     frontStrut,
     // A full-size car's tank, 55 to 70 L; only full-size cars may share it.
@@ -1352,9 +1361,9 @@ local cabOverBeam(wheel, arch) = {
       fuel: 'gasoline',
       idleLitresPerSimHour: 1.5,
       litresPerKilowattHour: 0.34,
-    }),
+    }) + starterSite,
     part('alternator_light', 'Alternator', [2, 3], []),
-    part('starter_motor_light', 'Starter motor', [3, 2], []),
+    part('starter_motor_light', 'Starter motor', [3, 2], ['electricity']) + { vehicle+: { mount: 'starter_motor_light' } },
     part('air_box_light', 'Air box', [4, 3], []),
     part('fuel_pump_light', 'Fuel pump', [2, 2], []),
     part('drive_belt_light', 'Drive belt', [6, 4], []),
@@ -1400,7 +1409,7 @@ local cabOverBeam(wheel, arch) = {
       fuel: 'gasoline',
       idleLitresPerSimHour: 0.7,
       litresPerKilowattHour: 0.28,
-    }),
+    }) + starterSite,
     part('radiator_car_core', 'Radiator core', [8, 3], []),
     part('cooling_fan_light', 'Cooling fan', [4, 4], []),
     part('radiator_hose_light', 'Radiator hose', [4, 1], []),

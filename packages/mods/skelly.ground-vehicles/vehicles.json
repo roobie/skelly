@@ -6554,6 +6554,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "starter_motor": "Starter motor"
         }
       },
       "workInProgress": false
@@ -10172,6 +10175,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "starter_motor": "Starter motor"
         }
       },
       "workInProgress": false
@@ -10206,11 +10212,12 @@
       "name": "Starter motor",
       "size": [3, 2],
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["electricity"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "starter_motor_light",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -11188,6 +11195,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "starter_motor": "Starter motor"
         }
       },
       "workInProgress": false
@@ -13718,6 +13728,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "starter_motor": "Starter motor"
         }
       },
       "workInProgress": false
@@ -183938,6 +183951,17 @@
           "at": [-0.27500000000000002, 0.43500000000000005, 1.2899999999999998],
           "id": "starter_motor",
           "part": "starter_motor_light",
+          "service": {
+            "mount": "starter_motor_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "starter_motor",
+            "provider": "engine_i4_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -184460,6 +184484,17 @@
           "at": [-0.27500000000000002, 0.43500000000000005, 1.2899999999999998],
           "id": "starter_motor",
           "part": "starter_motor_light",
+          "service": {
+            "mount": "starter_motor_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "starter_motor",
+            "provider": "engine_i4_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -184984,6 +185019,17 @@
           "at": [-0.27539999999999998, 0.40100000000000002, 1.0800000000000001],
           "id": "starter_motor",
           "part": "starter_motor_light",
+          "service": {
+            "mount": "starter_motor_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "starter_motor",
+            "provider": "engine_v8_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -186509,6 +186555,17 @@
           "finish": "paint-sand",
           "id": "starter_motor",
           "part": "starter_motor_light",
+          "service": {
+            "mount": "starter_motor_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "starter_motor",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -187138,6 +187195,17 @@
           "finish": "paint-silver",
           "id": "starter_motor",
           "part": "starter_motor_light",
+          "service": {
+            "mount": "starter_motor_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "starter_motor",
+            "provider": "engine_i4_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -187629,6 +187697,17 @@
           "finish": "paint-olive",
           "id": "starter_motor",
           "part": "starter_motor_light",
+          "service": {
+            "mount": "starter_motor_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "starter_motor",
+            "provider": "engine_i6_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -188136,6 +188215,11 @@
       "capability": "structure",
       "id": "mounting_plate",
       "name": "mounting plate mount"
+    },
+    {
+      "capability": "electricity",
+      "id": "starter_motor_light",
+      "name": "light starter motor mount"
     }
   ]
 }

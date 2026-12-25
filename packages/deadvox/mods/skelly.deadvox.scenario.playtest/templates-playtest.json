@@ -20,7 +20,7 @@
         "=": "concrete",
         "C": {
           "furniture": "crate",
-          "loot": "building_tools"
+          "loot": "hardware_store_stock"
         },
         "D": {
           "furniture": "wood_door"

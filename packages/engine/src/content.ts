@@ -52,7 +52,22 @@ export {
 } from './core/content.ts';
 export type { HandlingFact } from './core/guidanceFacts.ts';
 export { modelPresentationAssetIssues } from './core/itemPresentation.ts';
-export { checkStartReachability } from './core/reachability.ts';
+export {
+  type CapabilityDiagnostic,
+  checkHoldoutStructuralFloor,
+  checkHoldoutZeroBook,
+  checkReachability,
+  checkSourceSinkLints,
+  checkStartReachability,
+  type ReachabilityScope,
+  type RecipeDiagnostic,
+} from './core/reachability.ts';
+export {
+  buildStaticIndex,
+  type StaticReachabilityIndex,
+  touchStaticIndexSections,
+  withIndexRegistry,
+} from './core/reachabilityIndex.ts';
 export type { AbilityDef } from './core/schema/abilities.ts';
 export {
   type ActorBody,
