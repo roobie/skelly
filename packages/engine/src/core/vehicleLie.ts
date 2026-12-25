@@ -3,7 +3,7 @@
  *
  * Computed, never left to the physics: see `packages/deadvox/docs/vehicles.md`, "A car without wheels".
  */
-import { type ConvexPiece, type ConvexSource, convexPiece, rayConvex } from './convexQuery.ts';
+import { type ConvexPiece, type ConvexSource, carriedPiece, convexPiece, rayConvex } from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
 import type { SlopeAt } from './rampGround.ts';
 import { slopeRiseAt } from './rampSurface.ts';
@@ -141,6 +141,20 @@ export const rampStandsIn = (
   });
 };
 
+/** A part's source never changes, so it is proven a piece once and only carried from then on. */
+const prepared = new WeakMap<ConvexSource, ConvexPiece>();
+
+/** The pieces of `sources`, where `frame` puts them. */
+export const posedPieces = (sources: readonly ConvexSource[], frame: RigidPose): ConvexPiece[] =>
+  sources.map((source) => {
+    let piece = prepared.get(source);
+    if (!piece) {
+      piece = convexPiece(source);
+      prepared.set(source, piece);
+    }
+    return carriedPiece(piece, (vertex) => applyPose(frame, vertex));
+  });
+
 /** How far the lowest of `solid`, moved by `frame`, stands above its ground; negative when it is in it. */
 const lowestGap = (
   solid: readonly ConvexSource[],
@@ -152,9 +166,7 @@ const lowestGap = (
     const height = plane.height(x, z);
     return ground(x, z, height + GROUND_ABOVE_PLANE, height - GROUND_BELOW_PLANE);
   };
-  const pieces = solid.map((source) =>
-    convexPiece({ faces: source.faces, vertices: source.vertices.map((vertex) => applyPose(frame, vertex)) }),
-  );
+  const pieces = posedPieces(solid, frame);
   for (const [x, y, z] of pieces.flatMap(({ vertices }) => vertices)) {
     gap = Math.min(gap, y - (groundUnder(x, z) ?? Number.NEGATIVE_INFINITY));
   }

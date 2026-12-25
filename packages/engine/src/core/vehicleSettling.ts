@@ -5,14 +5,14 @@
 import { actionText } from './actionText.ts';
 import { bodyInTheWay } from './blockEntities.ts';
 import type { Registry } from './content.ts';
-import { boxWithin, type ConvexPiece, type ConvexSource, convexPiece, type TurnedBox } from './convexQuery.ts';
+import { boxWithin, type ConvexPiece, type ConvexSource, type TurnedBox } from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
 import { coreMessage } from './coreText.ts';
 import type { Inventory } from './inventory.ts';
 import { type Body, bodyOverlapsPieces } from './physics.ts';
 import type { SlopeAt } from './rampGround.ts';
 import type { VehicleInstance } from './vehicleInstances.ts';
-import { type GroundAt, rampStandsIn, restingFrame, type Unheld } from './vehicleLie.ts';
+import { type GroundAt, posedPieces, rampStandsIn, restingFrame, type Unheld } from './vehicleLie.ts';
 import { VehicleOccupancy } from './vehicleOccupancy.ts';
 import {
   applyPose,
@@ -98,11 +98,6 @@ const sourcesOf = (
   return of.flatMap(({ id }) => boxes.get(id)!.pieces);
 };
 
-const posed = (sources: readonly ConvexSource[], frame: RigidPose): ConvexPiece[] =>
-  sources.map(({ faces, vertices }) =>
-    convexPiece({ faces, vertices: vertices.map((vertex) => applyPose(frame, vertex)) }),
-  );
-
 function* cellsUnder({ bounds }: ConvexPiece, blockSize: number): Generator<Vec3> {
   const [low, high] = [bounds.min, bounds.max].map((corner) => corner.map((value) => value / blockSize));
   for (let x = Math.floor(low![0]!); x < Math.ceil(high![0]!); x++) {
@@ -134,7 +129,6 @@ const shadowOf = (
     return;
   }
   const lowest = Math.min(...pieces.map(({ bounds }) => bounds.min[1]));
-  const highest = Math.max(...pieces.map(({ bounds }) => bounds.max[1]));
   const floor = Math.floor((lowest - UNDER_IT) / blockSize);
   const tops = new Map<string, readonly [number, number, number]>();
   const reach = (x: number, z: number, top: number) => {
@@ -144,18 +138,12 @@ const shadowOf = (
   for (const [x, y, z] of occupied) {
     reach(x, z, y + 1);
   }
-  for (const piece of pieces) {
-    const { min, max } = piece.bounds;
-    for (let x = Math.floor(min[0] / blockSize); x * blockSize < max[0]; x++) {
-      for (let z = Math.floor(min[2] / blockSize); z * blockSize < max[2]; z++) {
-        const column: TurnedBox = {
-          centre: [(x + 0.5) * blockSize, (lowest + highest) / 2, (z + 0.5) * blockSize],
-          half: [blockSize / 2, highest - lowest, blockSize / 2],
-          yaw: 0,
-        };
-        if (!boxWithin(column, piece, -ON_IT)) {
-          continue;
-        }
+  // By each piece's bounds: its own outline differs little while the car leans no more than ground holds it.
+  for (const {
+    bounds: { min, max },
+  } of pieces) {
+    for (let x = Math.floor((min[0] + ON_IT) / blockSize); x * blockSize < max[0] - ON_IT; x++) {
+      for (let z = Math.floor((min[2] + ON_IT) / blockSize); z * blockSize < max[2] - ON_IT; z++) {
         reach(x, z, Math.ceil(max[1] / blockSize));
       }
     }
@@ -280,7 +268,7 @@ const inTheWay = (
   way: Way,
   { vehicleId, blockSize }: { vehicleId: number; blockSize: number },
 ): string | undefined => {
-  const standing = posed(way.standing, way.from);
+  const standing = posedPieces(way.standing, way.from);
   const on = bodyInTheWay(
     (body) => meets(body, standing, { standingOn: true, blockSize }),
     around.player(),
@@ -291,7 +279,7 @@ const inTheWay = (
   }
   // Ground the car or its incoming tyre is in where it starts, as a bare hub on the earth, is left on the way and
   // never ended in.
-  const start = [...standing, ...posed(way.sources, way.from)];
+  const start = [...standing, ...posedPieces(way.sources, way.from)];
   const left = new Set(
     [...solidCells(start, around.solid, blockSize)]
       .filter((cell) => around.terrain(...cell))
@@ -300,7 +288,7 @@ const inTheWay = (
   const steps = stepsOf(way);
   for (let step = 0; step <= steps; step++) {
     const end = step === steps;
-    const pieces = posed(way.sources, end ? way.to : between(way.from, way.to, step / steps));
+    const pieces = posedPieces(way.sources, end ? way.to : between(way.from, way.to, step / steps));
     const passes = end ? NOTHING_PASSES : (cell: Vec3) => left.has(cell.join());
     const found = foundIn(registry, around, pieces, { vehicleId, blockSize, passes, ramps: end });
     if (found) {
@@ -383,9 +371,9 @@ const coveredAt = (
   occupied: readonly Readonly<Vec3>[] = [],
 ): Cells => {
   const cells = new Map<string, Vec3>();
-  shadowOf(posed(standing, frame), blockSize, cells, occupied);
+  shadowOf(posedPieces(standing, frame), blockSize, cells, occupied);
   if (next) {
-    shadowOf(posed(sources, next), blockSize, cells);
+    shadowOf(posedPieces(sources, next), blockSize, cells);
   }
   return cells;
 };
@@ -397,7 +385,7 @@ const closingRefusal = (
   { incoming, frame, vehicleId, blockSize }: Tried,
   look: Pick<Look, 'passes' | 'ramps'>,
 ): Settling => {
-  const refusal = foundIn(registry, around, posed(incoming, frame), { vehicleId, blockSize, ...look });
+  const refusal = foundIn(registry, around, posedPieces(incoming, frame), { vehicleId, blockSize, ...look });
   return refusal ? { refusal } : {};
 };
 
