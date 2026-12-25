@@ -10,8 +10,10 @@ import { type ActionRefusal, coreMessage, coreRefusal, type Refusal, RefusalErro
 import { admissionRefusal, craftFuel, usableStations, type WorkPlan } from './crafting.ts';
 import {
   type DisassemblyPlan,
+  pieceRecoveryWork,
   planDisassembly,
   planPieceDisassembly,
+  recoveryQualityRefusal,
   sameDisassemblyOutputs,
   samePieceDisassembly,
 } from './disassembly.ts';
@@ -275,12 +277,48 @@ const hostOf = (inventory: Inventory, item: Item): BlockEntity | undefined => {
   return at?.kind === 'pieceWork' ? at.entity : undefined;
 };
 
+const disassemblyToolRefusal = (
+  inventory: Inventory,
+  work: NonNullable<Item['work']>,
+  snapshot: ReachSnapshot,
+): ActionRefusal | undefined => {
+  if (work.kind !== 'disassembly' || work.operation !== 'disassembly') {
+    return undefined;
+  }
+  const disassembly = inventory.registry.items.get(work.source)?.disassembly;
+  return disassembly ? recoveryQualityRefusal(inventory.registry, disassembly, snapshot) : undefined;
+};
+
+const pieceQualityRefusal = (
+  inventory: Inventory,
+  entity: BlockEntity | undefined,
+  boarding: string | undefined,
+  snapshot: ReachSnapshot,
+): ActionRefusal | undefined => {
+  if (!entity) {
+    return undefined;
+  }
+  const work = pieceRecoveryWork(inventory.registry, entity.type, boarding);
+  return work
+    ? recoveryQualityRefusal(inventory.registry, work, snapshot, { excludeEntity: boarding ? undefined : entity })
+    : undefined;
+};
+
 const disassemblyAdmission = (
   inventory: Inventory,
   plan: DisassemblyPlan,
   snapshot: ReachSnapshot,
   character: Character,
-): string | undefined => {
+): ActionRefusal | undefined => {
+  if (plan.operation === 'disassembly') {
+    const disassembly = inventory.registry.items.get(plan.source.type)?.disassembly;
+    const missingTool = disassembly
+      ? recoveryQualityRefusal(inventory.registry, disassembly, snapshot, { excludeItem: plan.source })
+      : undefined;
+    if (missingTool) {
+      return missingTool;
+    }
+  }
   const current = planDisassembly(plan.source, snapshot, character, plan);
   const sameTools =
     current &&
@@ -453,7 +491,7 @@ const worldWorkRefusal = (inventory: Inventory, item: Item): Refusal | undefined
   return work.kind === 'craft' ? placementRefusal(inventory, work.recipe, work.destination, item) : undefined;
 };
 
-/** Why a job held in the hand can't go on: its place in the world, what it repairs and, for a craft, its admission. */
+/** Why a job held in the hand can't go on: its place in the world, what it repairs, disassembly tools and craft admission. */
 const heldWorkRefusal = (
   inventory: Inventory,
   item: Item,
@@ -464,6 +502,7 @@ const heldWorkRefusal = (
   return (
     worldWorkRefusal(inventory, item) ??
     repairTargetRefusal(inventory, item, snapshot) ??
+    disassemblyToolRefusal(inventory, work, snapshot) ??
     (work.kind === 'craft' ? craftWorkRefusal(inventory, work, snapshot, character) : undefined)
   );
 };
@@ -540,6 +579,7 @@ export const craftActionHooks = (
       const current = planPieceDisassembly(plan.entity, snapshot, character);
       return (
         pieceTakeApartRefusal(inventory, plan.entity, pieces, { boarding: plan.boarding }) ??
+        pieceQualityRefusal(inventory, plan.entity, plan.boarding, snapshot) ??
         (current && samePieceDisassembly(current, plan) ? undefined : coreMessage(inventory.registry, 'yieldChanged'))
       );
     }
@@ -577,7 +617,10 @@ export const craftActionHooks = (
     }
     const host = hostOf(inventory, item);
     if (work.kind === 'pieceDisassembly') {
-      return pieceTakeApartRefusal(inventory, host, pieces, { work: item, boarding: work.boarding });
+      return (
+        pieceTakeApartRefusal(inventory, host, pieces, { work: item, boarding: work.boarding }) ??
+        pieceQualityRefusal(inventory, host, work.boarding, reach())
+      );
     }
     if (work.kind === 'partService') {
       const context = { snapshot: reach(), character, work: item };
@@ -586,9 +629,10 @@ export const craftActionHooks = (
     if (!handsReady(inventory, item, host !== undefined)) {
       return coreMessage(inventory.registry, 'workNeedsBothHands');
     }
+    const snapshot = reach();
     return (
-      runningMachineRefusal(inventory, running ? work : undefined, reach()) ??
-      heldWorkRefusal(inventory, item, reach(), character)
+      runningMachineRefusal(inventory, running ? work : undefined, snapshot) ??
+      heldWorkRefusal(inventory, item, snapshot, character)
     );
   },
   advance: (uid, seconds) => {

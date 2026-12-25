@@ -82,7 +82,7 @@ export default {
       breach: { durability: 1300, minimumStrength: 2 },
       upright: true,
       moveSounds: { drag: 'furniture_drag', lift: 'furniture_scrape' },
-      ruin: { debris: [{ item: 'scrap_metal', count: 2 }] },
+      ruin: { debris: [{ item: 'scrap_steel', count: 2 }] },
       takeApart: {
         yield: {
           timeGameMinutes: 15,
@@ -92,7 +92,7 @@ export default {
             { item: 'laser_emitter', count: 1, fractions: [0.9, 1], rounding: 'ceil' },
             recovered('circuit_board', 2),
             recovered('glass_lens', 1),
-            recovered('scrap_metal', 4),
+            recovered('scrap_steel', 4),
             recovered('copper_wire', 3),
           ],
         },
@@ -169,7 +169,7 @@ export default {
       ...work('repair_laser_turret', 15, { circuit_board: 1, copper_wire: 1 }),
       category: 'repair_electrical',
       kind: 'repair',
-      result: { item: 'scrap_metal', count: 1 },
+      result: { item: 'scrap_steel', count: 1 },
       repair: { entity: 'laser_turret', skill: 'mechanics', amount: 20, perSkill: 10 },
     },
   ],

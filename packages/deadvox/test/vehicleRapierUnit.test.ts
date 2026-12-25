@@ -8,7 +8,6 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { shiftedByBench } from '../src/debug/driveSpike/spikeWorld.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 import { createRapierPort, SOLVER_UNITS, type SolverUnits } from '../src/vehicleMotion/rapierPort.ts';
-import { api, driveSpikeRegistry, GRAVITY, parkedCars } from './driveSpikeSupport.ts';
 import {
   againstWall,
   bodyOf,
@@ -24,6 +23,7 @@ import {
   WALL_FACE,
   walled,
 } from './vehicleRapierSupport.ts';
+import { api, driveSpikeRegistry, GRAVITY, parkedCars } from './vehicleTestSupport.ts';
 
 const registry = driveSpikeRegistry();
 const carOf = (id: string) => parkedCars(registry).find(({ blueprint }) => blueprint === id)!;

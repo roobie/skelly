@@ -67,13 +67,18 @@ import {
 } from '@skelly/engine/pose';
 import type { SaveSnapshot, SaveWorldOptions } from '@skelly/engine/save';
 import {
+  activeInputRecorder,
+  activeTickInputRecorder,
   createCommandRouter,
   createSession,
   createSimulationStepper,
+  freezeInputRecording,
   type InputRecording,
   type InputReplayVerification,
   inputReplayStoppedStatus,
   observeRealFrame,
+  recordFrameAdvance,
+  recordStreamedColumnChange,
   requireStart,
   type SeatAim,
 } from '@skelly/engine/session';
@@ -137,6 +142,7 @@ import {
 import {
   type ActionRefusal,
   coreLabel,
+  coreMessage,
   fillText as fillScreenText,
   type Refusal,
   refusalText,
@@ -552,18 +558,20 @@ const encodeRecentInputReplay = (
     readonly previousRecorder: InputReplayRecorder | undefined;
     readonly recorder: InputReplayRecorder | undefined;
     readonly stoppedReason: string | undefined;
+    readonly endCompression?: number | undefined;
   },
   worldOptions: SaveWorldOptions,
   endSnapshot: Readonly<SaveSnapshot>,
 ): Promise<Uint8Array> => {
-  const { previousRecorder, recorder, stoppedReason } = recording;
+  const { previousRecorder, recorder, stoppedReason, endCompression } = recording;
   if (stoppedReason) {
     throw new Error(inputReplayStoppedStatus(stoppedReason));
   }
   if (!recorder) {
     throw new Error('Input recording has not started');
   }
-  const inputs = joinInputReplayWindows(previousRecorder?.copyInputs(), recorder.copyInputs());
+  const joined = joinInputReplayWindows(previousRecorder?.copyInputs(), recorder.copyInputs());
+  const inputs = endCompression === undefined ? joined : { ...joined, endCompression };
   return encodeInputReplay(
     previousRecorder?.startSnapshot ?? recorder.startSnapshot,
     inputs,
@@ -610,11 +618,16 @@ export const restartInputRecording = (
   if (replaying) {
     return 'Recording cannot restart while a replay plays';
   }
+  if (recording.frozen) {
+    return 'Recording cannot restart while dead';
+  }
   if (!worldReady) {
     return INPUT_RECORDING_IDLE_STATUS;
   }
   recording.previous = undefined;
   recording.stoppedReason = undefined;
+  recording.frozen = false;
+  recording.frozenEndCompression = undefined;
   recording.recorder = startRecorder();
   return undefined;
 };
@@ -783,6 +796,14 @@ export interface PlayPage {
 const restoredDeathCheckpoint = (snapshot: Readonly<SaveSnapshot> | undefined): Readonly<SaveSnapshot> | undefined =>
   snapshot?.character.simulation.dead ? snapshot : undefined;
 
+const createInitialInputRecording = (deathSnapshot: Readonly<SaveSnapshot> | undefined): InputRecording => {
+  const recording: InputRecording = { recorder: undefined, previous: undefined, stoppedReason: undefined };
+  if (deathSnapshot !== undefined) {
+    freezeInputRecording(recording, deathSnapshot.character.simulation.compression.c);
+  }
+  return recording;
+};
+
 /** The physics that drives a run's vehicles, as the product makes it for an engine; its binary is loaded already. */
 export type VehiclePhysics = (engine: Engine) => NonNullable<Parameters<typeof createSession>[0]['vehicleMotion']>;
 
@@ -806,6 +827,7 @@ export interface StartPlayOptions {
     readonly inputs: ReplayInputData;
     readonly endStateFingerprint: string;
     readonly endSimTimestamp: number;
+    readonly endCompression: number;
     readonly startState: ReplayStartState;
   };
 }
@@ -1234,7 +1256,9 @@ const startPlayWith = (
 
   let playtestObserver: PlaytestObserver | undefined;
   let debugLaserEnabled = true;
-  const inputRecording: InputRecording = { recorder: undefined, previous: undefined, stoppedReason: undefined };
+  /** World activity before successor entry must not rewrite the death checkpoint. */
+  let deathSnapshot = restoredDeathCheckpoint(options.restore);
+  const inputRecording = createInitialInputRecording(deathSnapshot);
   let replaySample: ReplayControlSample | undefined;
   let dispatchReplayAction: (action: ReplayAction, sample: ReplayControlSample) => void = () => undefined;
   replayPlayer = createInputReplayPlayer(options.replay?.inputs, (action, sample) =>
@@ -1323,7 +1347,8 @@ const startPlayWith = (
     setReplaySample: (sample) => {
       replaySample = sample;
     },
-    recorder: () => inputRecording.recorder,
+    recorder: () => activeInputRecorder(inputRecording, Boolean(sim.dead), deathSnapshot !== undefined),
+    tickRecorder: () => activeTickInputRecorder(inputRecording, deathSnapshot !== undefined),
     stopRecordingForColumnOverflow: () => stepper.stopRecordingForColumnOverflow(),
     inputContext: () => inputContext(),
     pendingPlayerTickActions,
@@ -1565,6 +1590,11 @@ const startPlayWith = (
   document.addEventListener('pointerdown', () => audio.unlock(), { once: true });
 
   const { sim, inventory, entities, feet, pileDistance, entityDistance, nameOf } = session;
+  sim.onFrameAdvance = (event) => {
+    if (!replayPlayer && deathSnapshot === undefined) {
+      recordFrameAdvance(inputRecording, event);
+    }
+  };
   let { queue, firearms, magazines, aim, quickbar, survival, rest, body, playerCombat } = session;
   /** A new character after death brings its own owners, while the world's owners above stay. */
   const bindControlledCharacter = (): void => {
@@ -1628,8 +1658,6 @@ const startPlayWith = (
     worldId: options.restore?.world.id ?? '',
     characterId: options.restore?.character.id ?? '',
   };
-  /** World activity before successor entry must not rewrite the death checkpoint. */
-  let deathSnapshot = restoredDeathCheckpoint(options.restore);
   const captureSnapshot = () => deathSnapshot ?? session.snapshot(snapshotIds);
   const snapshotHistory = createSnapshotHistory();
   if (!(options.saveController || options.restore)) {
@@ -1654,6 +1682,7 @@ const startPlayWith = (
         }
         return player.done + sim.scheduler.stepOf('player', sim.compression.c);
       },
+      playerTicks: () => sim.scheduler.tickCounts().get('player') ?? 0,
       compression: sim.compression,
     },
     frameReplay: (realSeconds) => session.frameReplay(realSeconds),
@@ -1664,8 +1693,14 @@ const startPlayWith = (
       return;
     }
     applyColumnLoad(cx, cz);
-    if (inputRecording.recorder) {
-      inputRecording.recorder.queueColumnChange(cx, cz, true);
+    if (!(deathSnapshot || sim.dead)) {
+      recordStreamedColumnChange(inputRecording, {
+        cx,
+        cz,
+        generated: true,
+        simTimestamp: sim.time,
+        simCompression: sim.lastFrameCompression,
+      });
     }
   };
   streamer.onColumnUnload = (cx, cz) => {
@@ -1673,8 +1708,14 @@ const startPlayWith = (
       return;
     }
     applyColumnUnload(cx, cz);
-    if (inputRecording.recorder) {
-      inputRecording.recorder.queueColumnChange(cx, cz, false);
+    if (!(deathSnapshot || sim.dead)) {
+      recordStreamedColumnChange(inputRecording, {
+        cx,
+        cz,
+        generated: false,
+        simTimestamp: sim.time,
+        simCompression: sim.lastFrameCompression,
+      });
     }
   };
   streamer.warmColumn = session.warmGround;
@@ -2042,6 +2083,7 @@ const startPlayWith = (
             previousRecorder: inputRecording.previous,
             recorder: inputRecording.recorder,
             stoppedReason: inputRecording.stoppedReason,
+            endCompression: inputRecording.frozen ? inputRecording.frozenEndCompression : sim.lastFrameCompression,
           },
           worldOptions,
           captureSnapshot(),
@@ -2406,7 +2448,9 @@ const startPlayWith = (
       keyboardInput.cancel();
       sim.paused = syncMenuState().paused || (debugTools?.frozen ?? false);
       replayPlayState.restore(options.replay?.startState);
-      inputRecording.recorder = startInputRecorder();
+      if (!inputRecording.frozen) {
+        inputRecording.recorder = startInputRecorder();
+      }
     }
   };
   const resume = () => {
@@ -3841,7 +3885,7 @@ const startPlayWith = (
     const part = partName(target.vehicleId, presses.closure);
     return part && fillHint(screenText.vehicle[presses.line], { key, action: presses.action, part });
   };
-  /** The prompt under the crosshair: from a seat what is aimed at, else at the wheel the starter's. */
+  /** The prompt under the crosshair: from a seat what is aimed at, else what the wheel says of the starter. */
   const shownHint = (...aimed: Parameters<typeof interactionHintFor>): HintText | undefined => {
     if (!session.seat.occupied) {
       return interactionHintFor(...aimed);
@@ -3855,7 +3899,10 @@ const startPlayWith = (
       return doorwayHint(target);
     }
     const stands = driver?.prompt;
-    return stands && fillHint(screenText.vehicle[stands], { starter: keyCap(inputBindings, 'drive.starter') });
+    if (stands !== 'engineOff') {
+      return stands && coreMessage(registry, stands);
+    }
+    return fillHint(screenText.vehicle[stands], { starter: keyCap(inputBindings, 'drive.starter') });
   };
   /** The things aimed at that may hold a menu open; a carried piece leaves only a body's. */
   type TargetMenu = 'furniture' | 'plug' | 'body' | 'vehicle' | 'filler' | 'item';
@@ -4847,6 +4894,11 @@ const startPlayWith = (
     input.controls.walking = false;
     snapshotIds = { ...snapshotIds, characterId: crypto.randomUUID() };
     deathSnapshot = undefined;
+    inputRecording.frozen = false;
+    inputRecording.frozenEndCompression = undefined;
+    inputRecording.previous = undefined;
+    inputRecording.stoppedReason = undefined;
+    inputRecording.recorder = startInputRecorder();
     options.saveController?.enterCharacter(snapshotIds.characterId);
     presentedDeath = undefined;
     sim.paused = syncMenuState().paused || (debugTools?.frozen ?? false);
@@ -4861,6 +4913,7 @@ const startPlayWith = (
     const { cause, time } = dead;
     const survived = elapsedGameSeconds(sim.clock, time) - elapsedGameSeconds(sim.clock, sim.enteredAt);
     if (deathSnapshot === undefined) {
+      freezeInputRecording(inputRecording, sim.lastFrameCompression);
       deathSnapshot = session.snapshot(snapshotIds);
       options.saveController?.finishDeath();
       recording?.metrics.recordDeath(cause, survived);

@@ -573,12 +573,24 @@
         {
           "blueprint": "hatchback",
           "facing": "e",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 20000000
+            }
+          },
           "placementKey": "testHouse.parked-hatchback",
           "position": [-19, 21, -7]
         },
         {
           "blueprint": "military_cargo_truck_bogie",
           "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "diesel",
+              "volumeMicrolitres": 100000000
+            }
+          },
           "placementKey": "testHouse.bogie-truck",
           "position": [-30, 21, 5]
         }
@@ -740,8 +752,8 @@
         "repair_crowbar",
         "repair_brick",
         "repair_planks",
-        "sawn_plank",
         "door_bar",
+        "build_sawhorse",
         "make_rope",
         "assemble_fastener_pack",
         "rag_to_cloth_strip",
@@ -750,6 +762,7 @@
         "build_timber_beam",
         "build_wood_door",
         "build_wood_shelf",
+        "build_workbench",
         "board_up_door",
         "board_up_window",
         "panel_window",
@@ -758,10 +771,10 @@
         "repair_plank_floor",
         "repair_improvised_wood_door",
         "repair_wood_shelf",
-        "cut_sheet_metal_torch",
-        "cut_sheet_metal_saw",
-        "cut_small_sheet_torch",
-        "cut_small_sheet_saw",
+        "cut_sheet_steel_torch",
+        "cut_sheet_steel_saw",
+        "cut_small_sheet_steel_torch",
+        "cut_small_sheet_steel_saw",
         "grind_kitchen_knife",
         "hone_kitchen_knife",
         "grind_kabar",
@@ -831,8 +844,8 @@
           "repair_crowbar",
           "repair_brick",
           "repair_planks",
-          "sawn_plank",
           "door_bar",
+          "build_sawhorse",
           "make_rope",
           "assemble_fastener_pack",
           "rag_to_cloth_strip",
@@ -841,6 +854,7 @@
           "build_timber_beam",
           "build_wood_door",
           "build_wood_shelf",
+          "build_workbench",
           "board_up_door",
           "board_up_window",
           "panel_window",
@@ -849,10 +863,10 @@
           "repair_plank_floor",
           "repair_improvised_wood_door",
           "repair_wood_shelf",
-          "cut_sheet_metal_torch",
-          "cut_sheet_metal_saw",
-          "cut_small_sheet_torch",
-          "cut_small_sheet_saw",
+          "cut_sheet_steel_torch",
+          "cut_sheet_steel_saw",
+          "cut_small_sheet_steel_torch",
+          "cut_small_sheet_steel_saw",
           "grind_kitchen_knife",
           "hone_kitchen_knife",
           "grind_kabar",

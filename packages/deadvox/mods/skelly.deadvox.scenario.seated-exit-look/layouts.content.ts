@@ -9,6 +9,7 @@ const parked = (key: string, x: number, z: number) => ({
   placementKey: `seatedExitLook.${key}`,
   position: [x, top, z],
   facing: 'n',
+  liquids: { fuel_tank: { liquid: 'gasoline', volumeMicrolitres: 30_000_000 } },
 });
 const hill = { kind: 'hill', centre: [40, 0], radii: [18, 14], rise: 3 };
 

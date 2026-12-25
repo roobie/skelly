@@ -35,9 +35,10 @@ import { simulationTerrainSource } from '../src/vehicleMotion/terrainSource.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { routerPorts } from './commandRouterPorts.ts';
-import { api, GRAVITY } from './driveSpikeSupport.ts';
+import { registerFuelled } from './fixtures/fuelledVehicle.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
 import { formatWorldOptions } from './snapshotTestSupport.ts';
+import { api, GRAVITY } from './vehicleTestSupport.ts';
 
 export const registry: Registry = baseRegistry();
 export const scale = { ...makeScale(0.5), minCy: 0, maxCy: 1 };
@@ -90,6 +91,12 @@ interface GameOptions {
   readonly furnish?: (session: Session) => void;
   /** Whether the ground ahead is not there until `publishHeld`, or until a replay publishes it. */
   readonly heldAhead?: boolean;
+  /** What each fuel tank of a new world's build holds; full without one. */
+  readonly litres?: number;
+  /** The content the game runs on, where it differs from the base content. */
+  readonly content?: Registry;
+  /** Fittings a new world's build comes without. */
+  readonly absent?: readonly string[];
 }
 
 export const driveGame = ({
@@ -98,6 +105,9 @@ export const driveGame = ({
   blueprint = SMALLEST_DRIVABLE,
   furnish,
   heldAhead = false,
+  litres,
+  content = registry,
+  absent,
 }: GameOptions = {}) => {
   const world = flatGround();
   const solidAt = (x: number, y: number, z: number): boolean => {
@@ -168,9 +178,11 @@ export const driveGame = ({
   );
   player =
     replay && new InputReplayPlayer(replay.inputs, (action, sample) => router.dispatchReplayAction(action, sample));
+  /** What the game told the player: completion notices, and what it refused on its own. */
+  const notices: ActionRefusal[] = [];
   session = createSession({
-    registry,
-    actorFigureFiles: stackActorFigureFiles(registry),
+    registry: content,
+    actorFigureFiles: stackActorFigureFiles(content),
     world,
     scale,
     seed: 3,
@@ -186,7 +198,9 @@ export const driveGame = ({
     vehicleMotion: { port, columnPublished: (cx, cz) => world.getChunk(cx, 0, cz) !== NOT_LOADED },
     controls: Object.assign(router.controls, { drive: () => driver?.driveKeys }),
     audio: { play: () => undefined },
-    notice: () => undefined,
+    notice: (notice) => {
+      notices.push(notice);
+    },
     onRead: () => undefined,
     ...(start ? { restore: start } : {}),
   });
@@ -196,7 +210,7 @@ export const driveGame = ({
   const { inventory, sim } = session;
   const id = start
     ? [...inventory.vehicles.records][0]![0]
-    : inventory.registerVehicle({ blueprint, placementKey: 'drive', origin: ORIGIN, facing: 'n' });
+    : registerFuelled(inventory, { blueprint, placementKey: 'drive', origin: ORIGIN, facing: 'n' }, { litres, absent });
   driver = createDriver({
     yielded: () => false,
     registry,
@@ -234,6 +248,7 @@ export const driveGame = ({
           const cursor = sim.scheduler.snapshotState().systems.find((system) => system.id === 'player')!;
           return cursor.done + sim.scheduler.stepOf('player', sim.compression.c);
         },
+        playerTicks: () => sim.scheduler.tickCounts().get('player') ?? 0,
         compression: sim.compression,
       },
       frameReplay: (seconds) => session.frameReplay(seconds),
@@ -285,6 +300,9 @@ export const driveGame = ({
     stepper,
     player,
     refusals,
+    notices,
+    driver,
+    controls,
     capture,
     frame,
     frames,
@@ -305,7 +323,13 @@ export const driveGame = ({
     publishHeld: (): void => {
       for (const [cx, cz] of withheld) {
         world.arrive(cx, cz);
-        recording.recorder?.queueColumnChange(cx, cz, true);
+        recording.recorder?.queueColumnChange({
+          cx,
+          cz,
+          generated: true,
+          simTimestamp: sim.time,
+          simCompression: sim.compression.c,
+        });
       }
     },
     /** Gets the driver in and starts recording, in windows of `ticksPerWindow`. */

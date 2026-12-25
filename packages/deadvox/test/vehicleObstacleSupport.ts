@@ -3,9 +3,9 @@ import type { Registry } from '@skelly/engine/content';
 import type { Facing } from '@skelly/engine/internal/core/templates.ts';
 import { type BodyPose, carModelOf, carriedPose, parkedPlacementOf, VehicleObstacles } from '@skelly/engine/vehicles';
 import type { Vec3 } from '@skelly/engine/world';
-import { GROUND_BLOCK, type ParkedCar } from './driveSpikeSupport.ts';
 import { createRuntime, scale } from './snapshotTestSupport.ts';
 import { type Driven, driveCar, flat, poseOfPlacement } from './vehicleRapierSupport.ts';
+import { GROUND_BLOCK, type ParkedCar } from './vehicleTestSupport.ts';
 
 /** The block row standing on the ground. */
 export const FLOOR = GROUND_BLOCK + 1;

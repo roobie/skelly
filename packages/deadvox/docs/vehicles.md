@@ -9,6 +9,7 @@ read_if:
   - you change the crane truck, its lifting rule or the troop carrier's crew space or stowage
   - you pick a real vehicle as the reference for a new one
   - you change what a fuel tank holds, or fill a parked vehicle's tank
+  - you change what an engine burns, when it stops, or why a car refuses to start
   - you fit a part that draws a fuel cap, or change which tank a cap fills
   - you stow a vessel in a vehicle's load-out, or change how full a stowed vessel comes
   - you park a vehicle in a layout, change the ground a parked vehicle stands on or park one with parts open
@@ -269,6 +270,27 @@ one blueprint without storing anything. Wear changes only finishes, never shape,
 the part keeps its look through disassembly and refitting. A worn fitting can no longer share its part type's mesh, so
 wear detail stays bounded by mesh cost.
 
+### An engine burns its car's fuel
+
+Fuel is what a drive costs, so it follows what the engine did: turning itself over, which grows with the revs, plus the
+work it gave at the crank. A heavy build, a hard foot or a low gear then cost more without a consumption figure per
+vehicle that could disagree with how the car drives. With the pedal up and the wheels turning the engine, it is fed
+nothing, as real injection does. The rates are content, on the engine, and on the simulation clock the car drives by: a
+car's range must not change with the pace of days. See `packages/engine/src/core/vehicleFuel.ts`, `fuelOwed`, and
+`packages/engine/src/core/schema/items.ts`, `VehicleEngineSchema`.
+
+Every running engine is charged once a step, from the work that step really gave, whether or not anyone sits in the car
+or its body is awake. An engine left idling in an empty yard runs dry. The tanks are one pool, and the part of a
+microlitre a step leaves over is kept with the engine's state and saved, as rounding each step would let the error grow
+with every one. See `packages/engine/src/game/vehicleMotion.ts`, `VehicleMotion`.
+
+An engine that runs dry stays stopped until the starter is held again, as a generator stays off, so pouring fuel in
+never sets a car moving by itself. The starter and the prompt at the wheel refuse for the same reasons from one check,
+so neither offers what the other refuses; see `packages/engine/src/core/vehicleIgnition.ts`, `starterRefusal`. A build
+with nothing that rolls is refused before anything wakes its body, which would otherwise drop on its belly. Parts taken
+off never trap a running engine: the starter still switches it off where nothing can carry or drive the build, and an
+engine fitted in another's place has not been started.
+
 ### Fuel tanks hold liquid
 
 A part with the fuel capability is a liquid vessel, and only such a part is one, so a placement that fills a vehicle can
@@ -282,8 +304,7 @@ says which parts stand worn.
 Each engine names the liquid it burns, petrol or diesel as the real engine does, and each tank takes only its engine's
 fuel, so a diesel truck cannot be filled from a petrol can. Validation refuses a blueprint whose tank does not take what
 its engine burns, and an engine whose fuel no pack registers, so a misspelt fuel is caught at the engine; see
-`packages/engine/src/core/vehicleBlueprint.ts`, `fuelIssues` and `engineFuelIssues`. Engines burn nothing until
-consumption lands (#2299), so a fill changes no driving.
+`packages/engine/src/core/vehicleBlueprint.ts`, `fuelIssues` and `engineFuelIssues`.
 
 A player fills and drains a fitted tank with a held can, by the same pour as between two cans, so fuel has one transfer
 rule and the tank's contents stay on the fitted part: a removed tank takes its fuel with it, and no vehicle-wide fuel

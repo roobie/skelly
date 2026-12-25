@@ -530,6 +530,48 @@ describe('site launchers track the games’ URL parameters', () => {
     assert.equal(shambler.site, 'forest', 'the shambler benchmark runs in the forest whatever site was chosen');
   });
 
+  it('grants every ordinary workshop recipe in launcher-generated starts and omits retired sawn_plank', () => {
+    const baseMods = readdirSync(join(ROOT, 'packages/mods'), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .flatMap((entry) =>
+        readdirSync(join(ROOT, 'packages/mods', entry.name))
+          .filter((name) => name.endsWith('.json'))
+          .map((name) => JSON.parse(read(`packages/mods/${entry.name}/${name}`))),
+      );
+    const workstations = new Set(
+      baseMods
+        .flatMap((content) => content.furniture ?? [])
+        .filter((piece) => piece.workstation !== undefined)
+        .map((piece) => piece.id),
+    );
+    const workstationRecipes = new Set(
+      baseMods
+        .flatMap((content) => content.recipes ?? [])
+        .filter((recipe) => recipe.result?.entity !== undefined && workstations.has(recipe.result.entity))
+        .map((recipe) => recipe.id),
+    );
+    const ordinaryStart = JSON.parse(read(`${DEADVOX_MODS}/skelly.deadvox.scenario.city/starts.json`)).starts.find(
+      (/** @type {{ defaultForSite?: boolean }} */ row) => row.defaultForSite === true,
+    );
+    const ordinaryWorkshopRecipes = ordinaryStart.recipes.filter((/** @type {string} */ id) =>
+      workstationRecipes.has(id),
+    );
+    assert.ok(ordinaryWorkshopRecipes.length > 0, 'ordinary starts grant at least one workstation recipe');
+
+    for (const choice of [{ site: 'city' }, { site: 'forest' }, { site: '', time: '08:00' }]) {
+      const startModText = urlOf(choice).searchParams.get('start-mod');
+      assert.ok(startModText, `choice ${JSON.stringify(choice)} serializes an inline launcher start`);
+      const [launcherStart] = JSON.parse(startModText).starts;
+      assert.equal(launcherStart.recipes.includes('sawn_plank'), false, 'launcher starts omit retired sawn_plank');
+      for (const recipeId of ordinaryWorkshopRecipes) {
+        assert.ok(
+          launcherStart.recipes.includes(recipeId),
+          `launcher start for ${JSON.stringify(choice)} grants ordinary workshop recipe ${recipeId}`,
+        );
+      }
+    }
+  });
+
   it('runs each benchmark on its own workload when no site or time is chosen', () => {
     /** @type {[Partial<LinkState>, string, string][]} */
     const workloads = [

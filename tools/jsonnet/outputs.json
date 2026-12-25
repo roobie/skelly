@@ -173,6 +173,10 @@
       "output": "packages/deadvox/mods/skelly.deadvox.labs.underground/pack/manifest.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.loot/item-economy-ts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.loot/item-economy-ts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.loot/item-economy.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.loot/item-economy.json"
     },
@@ -1171,6 +1175,18 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.hunting-cabins/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.hunting-cabins/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.last-drops-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.last-drops-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.last-drops-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.last-drops-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.last-drops-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.last-drops-look/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.loading-slow-look/content.jsonnet",
@@ -2987,6 +3003,10 @@
     {
       "source": "packages/mods/skelly.basic-recipes/pack/manifest.content.ts",
       "output": "packages/mods/skelly.basic-recipes/pack/manifest.json"
+    },
+    {
+      "source": "packages/mods/skelly.basic-recipes/workshop-family.content.ts",
+      "output": "packages/mods/skelly.basic-recipes/workshop-family.json"
     },
     {
       "source": "packages/mods/skelly.body/assets/manifest.content.ts",

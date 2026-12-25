@@ -16,6 +16,7 @@ import {
   REVS_PER_RADIAN,
   type StepWheels,
 } from '../src/core/vehicleDriveline.ts';
+import { fuelOwed } from '../src/core/vehicleFuel.ts';
 
 const ENGINE: VehicleEngine = {
   idleRevs: 800,
@@ -28,6 +29,8 @@ const ENGINE: VehicleEngine = {
   brakingNm: 40,
   startSimSeconds: simSeconds(0.5),
   fuel: 'gasoline',
+  idleLitresPerSimHour: 1,
+  litresPerKilowattHour: 0.3,
 };
 const RATIOS = { ratios: [3.5, 2, 1.3, 0.9], reverseRatio: 3.2 };
 const GEARBOX: VehicleGearbox = { shift: 'automatic', ...RATIOS, shiftMargin: 0.05 };
@@ -1099,5 +1102,55 @@ describe('the starter', () => {
       expect(held(powertrain, STARTER, ENGINE.startSimSeconds).stopped, gearbox.shift).toBe(true);
       expect(held(powertrain, STARTER, 4 * Past).stopped, `${gearbox.shift} held on`).toBe(true);
     }
+  });
+});
+
+describe('what a step of work burns', () => {
+  const flat: VehicleEngine = {
+    ...ENGINE,
+    torqueCurve: [
+      [800, 100],
+      [6000, 100],
+    ],
+  };
+  const plan = drivePlanOf(
+    admitted(
+      rearDrive([], MANUAL).map((fitting) => (fitting.id === 'engine' ? { ...fitting, engine: flat } : fitting)),
+    ),
+  )!;
+  /** The wheel speeds that turn the engine at `revs` in first gear. */
+  const turningAt = (revs: number) => ahead().map(() => revs / REVS_PER_RADIAN / (FINAL_DRIVE * RATIOS.ratios[0]!));
+  /** The formula by hand: idle burn by the revs and the share firing, and each kilowatt hour at the crank. */
+  const microlitres = (revs: number, firing: number, crankNm: number) => {
+    const kilowatts = (crankNm * revs * 2 * Math.PI) / 60 / 1000;
+    const litresPerHour = 1 * (revs / 800) * firing + 0.3 * kilowatts;
+    return (litresPerHour * 1_000_000 * STEP) / 3600;
+  };
+  const owed = (powertrain: Powertrain) => fuelOwed(flat, powertrain.takeWork()!, STEP);
+  const driving = () => new Powertrain(plan, [0, 0], STEP);
+
+  it('is the crank work and the turning over of a step that drives, taken once', () => {
+    const powertrain = driving();
+    powertrain.step(THROTTLE, unmoved(turningAt(3000), [0.5, 0.5]));
+    expect(owed(powertrain)).toBeCloseTo(microlitres(3000, 1, 100), 6);
+    expect(powertrain.takeWork()).toBeUndefined();
+  });
+
+  it('is at the redline for the share of a step the limiter lets through', () => {
+    const powertrain = driving();
+    // Half the drive holds the redline and more would pass it: the two wheels' torques sum to 700 Nm with the whole of
+    // the drive through and -560 Nm with none, so to 70 Nm with half.
+    powertrain.step(THROTTLE, {
+      speeds: turningAt(5900),
+      weights: [0.5, 0.5],
+      answer: (torques) => turningAt(torques[0]! + torques[1]! > 70.001 ? 6100 : 5900),
+    });
+    expect(owed(powertrain)).toBeCloseTo(microlitres(6000, 0.5, 0.5 * 100), 4);
+  });
+
+  it('is nothing on the overrun', () => {
+    const powertrain = driving();
+    powertrain.step(LIFTED, unmoved(turningAt(3000), [0.5, 0.5]));
+    expect(owed(powertrain)).toBe(0);
   });
 });

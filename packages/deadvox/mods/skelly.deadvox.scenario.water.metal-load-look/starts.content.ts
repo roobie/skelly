@@ -14,7 +14,7 @@ export default {
           { id: 'ballast', item: 'hiking_backpack', destination: { kind: 'worn' } },
           {
             id: 'scrap',
-            item: 'scrap_metal',
+            item: 'scrap_steel',
             count: 40,
             destination: { kind: 'pocket', parent: 'ballast', pocket: 0 },
           },

@@ -38,8 +38,11 @@ export const machineContent: Registry = overlayContent(
     furniture: new Map(registry.furniture),
     powerDevices: new Map(registry.powerDevices),
     recipes: new Map(registry.recipes).set(MILL, {
-      ...base.recipes.get('sawn_plank')!,
       id: MILL,
+      category: 'materials',
+      tags: ['wood'],
+      searchTerms: [],
+      result: { item: 'wooden_plank', count: 1 },
       workstation: MACHINE,
       qualities: {},
       skills: {},

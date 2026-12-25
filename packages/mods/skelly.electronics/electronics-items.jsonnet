@@ -10,7 +10,7 @@ local yield(item) = { item: item, count: 1, fractions: halfOrWhole, rounding: 'f
       buoyancy: 'metal',
       size: [1, 2],
       model: 'copper_wire',
-      disassembly: { timeGameMinutes: 8, skill: 'mechanics', yields: [yield('scrap_metal')] },
+      disassembly: { timeGameMinutes: 8, skill: 'mechanics', yields: [yield('scrap_steel')] },
     },
     {
       id: 'field_patch',
@@ -79,7 +79,7 @@ local yield(item) = { item: item, count: 1, fractions: halfOrWhole, rounding: 'f
       salvage: [
         { item: 'circuit_board', count: 1 },
         { item: 'fuse', count: 1 },
-        { item: 'scrap_metal', count: 1 },
+        { item: 'scrap_steel', count: 1 },
         { item: 'copper_wire', count: 1 },
       ],
     },
@@ -94,7 +94,7 @@ local yield(item) = { item: item, count: 1, fractions: halfOrWhole, rounding: 'f
         { item: 'glass_bulb', count: 1 },
         { item: 'glass_lens', count: 1 },
         { item: 'copper_wire', count: 1 },
-        { item: 'scrap_metal', count: 1 },
+        { item: 'scrap_steel', count: 1 },
       ],
     },
     {
@@ -109,7 +109,7 @@ local yield(item) = { item: item, count: 1, fractions: halfOrWhole, rounding: 'f
       salvage: [
         { item: 'small_spring', count: 1 },
         { item: 'copper_wire', count: 1 },
-        { item: 'scrap_metal', count: 1 },
+        { item: 'scrap_steel', count: 1 },
       ],
     },
     {
@@ -183,7 +183,7 @@ local yield(item) = { item: item, count: 1, fractions: halfOrWhole, rounding: 'f
       timeGameMinutes: 8,
       skills: { mechanics: 0 },
       qualities: { cutting: 1 },
-      components: [[{ item: 'scrap_metal', count: 1 }]],
+      components: [[{ item: 'scrap_steel', count: 1 }]],
     },
     {
       id: 'field_patch',

@@ -1,37 +1,6 @@
 {
   "items": [
     {
-      "buoyancy": "wood",
-      "category": "tool",
-      "description": "A length of timber that drops across a shut door and bars it from the other side.",
-      "disassembly": {
-        "skill": "crafting",
-        "timeGameMinutes": 5,
-        "yields": [
-          {
-            "count": 2,
-            "fractions": [0.5, 0.59999999999999998, 0.69999999999999996, 0.80000000000000004, 0.90000000000000002, 1],
-            "item": "wooden_plank",
-            "rounding": "floor"
-          }
-        ]
-      },
-      "doorBar": {
-        "liftSimSeconds": 2,
-        "look": {
-          "color": "#7a5532",
-          "thickness": 0.089999999999999997
-        },
-        "setSimSeconds": 3
-      },
-      "id": "door_bar",
-      "name": "Door bar",
-      "size": [1, 6],
-      "twoHanded": true,
-      "weight": 3000,
-      "workInProgress": false
-    },
-    {
       "category": "tool",
       "id": "hand_saw",
       "model": "hand_saw",
@@ -39,7 +8,7 @@
       "salvage": [
         {
           "count": 1,
-          "item": "scrap_metal"
+          "item": "scrap_steel"
         },
         {
           "count": 1,
@@ -242,7 +211,7 @@
         [
           {
             "count": 1,
-            "item": "scrap_metal"
+            "item": "scrap_steel"
           }
         ],
         [
@@ -286,7 +255,7 @@
         [
           {
             "count": 1,
-            "item": "scrap_metal"
+            "item": "scrap_steel"
           }
         ]
       ],
@@ -311,7 +280,7 @@
         [
           {
             "count": 1,
-            "item": "scrap_metal"
+            "item": "scrap_steel"
           }
         ],
         [
@@ -725,7 +694,7 @@
         [
           {
             "count": 2,
-            "item": "scrap_metal"
+            "item": "scrap_steel"
           }
         ],
         [
@@ -762,7 +731,7 @@
         [
           {
             "count": 1,
-            "item": "scrap_metal"
+            "item": "scrap_steel"
           }
         ],
         [
@@ -799,7 +768,7 @@
         [
           {
             "count": 1,
-            "item": "scrap_metal"
+            "item": "scrap_steel"
           }
         ]
       ],
@@ -816,7 +785,7 @@
       },
       "result": {
         "count": 1,
-        "item": "scrap_metal"
+        "item": "scrap_steel"
       },
       "searchTerms": [],
       "skills": {
@@ -862,44 +831,18 @@
       "components": [
         [
           {
-            "count": 2,
-            "item": "stick"
-          }
-        ]
-      ],
-      "id": "sawn_plank",
-      "qualities": {
-        "sawing": 1
-      },
-      "result": {
-        "count": 1,
-        "item": "wooden_plank"
-      },
-      "searchTerms": ["saw"],
-      "skills": {
-        "crafting": 0
-      },
-      "tags": ["wood"],
-      "timeGameMinutes": 4,
-      "workstation": "workbench"
-    },
-    {
-      "category": "materials",
-      "components": [
-        [
-          {
             "count": 1,
-            "item": "sheet_metal"
+            "item": "sheet_steel"
           }
         ]
       ],
-      "id": "cut_sheet_metal_torch",
+      "id": "cut_sheet_steel_torch",
       "qualities": {
         "flame_cutting": 1
       },
       "result": {
         "count": 24,
-        "item": "sheet_metal_small"
+        "item": "sheet_steel_small"
       },
       "searchTerms": [],
       "skills": {
@@ -914,17 +857,17 @@
         [
           {
             "count": 1,
-            "item": "sheet_metal"
+            "item": "sheet_steel"
           }
         ]
       ],
-      "id": "cut_sheet_metal_saw",
+      "id": "cut_sheet_steel_saw",
       "qualities": {
         "metal_sawing": 1
       },
       "result": {
         "count": 24,
-        "item": "sheet_metal_small"
+        "item": "sheet_steel_small"
       },
       "searchTerms": [],
       "skills": {
@@ -939,17 +882,17 @@
         [
           {
             "count": 1,
-            "item": "sheet_metal_small"
+            "item": "sheet_steel_small"
           }
         ]
       ],
-      "id": "cut_small_sheet_torch",
+      "id": "cut_small_sheet_steel_torch",
       "qualities": {
         "flame_cutting": 1
       },
       "result": {
         "count": 5,
-        "item": "scrap_metal"
+        "item": "scrap_steel"
       },
       "searchTerms": [],
       "skills": {
@@ -964,17 +907,17 @@
         [
           {
             "count": 1,
-            "item": "sheet_metal_small"
+            "item": "sheet_steel_small"
           }
         ]
       ],
-      "id": "cut_small_sheet_saw",
+      "id": "cut_small_sheet_steel_saw",
       "qualities": {
         "metal_sawing": 1
       },
       "result": {
         "count": 5,
-        "item": "scrap_metal"
+        "item": "scrap_steel"
       },
       "searchTerms": [],
       "skills": {
@@ -982,32 +925,6 @@
       },
       "tags": ["metal"],
       "timeGameMinutes": 1
-    },
-    {
-      "category": "fixtures",
-      "components": [
-        [
-          {
-            "count": 2,
-            "item": "wooden_plank"
-          }
-        ]
-      ],
-      "id": "door_bar",
-      "qualities": {
-        "sawing": 1
-      },
-      "result": {
-        "count": 1,
-        "item": "door_bar"
-      },
-      "searchTerms": [],
-      "skills": {
-        "crafting": 0
-      },
-      "tags": ["wood"],
-      "timeGameMinutes": 10,
-      "workstation": "workbench"
     },
     {
       "activation": "sharpen",

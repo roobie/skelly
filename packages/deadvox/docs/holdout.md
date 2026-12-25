@@ -249,10 +249,9 @@ size and cell size are content. See `packages/engine/src/core/schema/scenarios.t
 `PlaceAskSchema`, for a fixed spot, and `packages/deadvox/test/composedHoldout.test.ts` for the properties that the
 home stands at the centre and the start lies on its kit sheet.
 
-The start offers a worn 4x4 parked beside the shelter on a few litres of fuel. It is a resource made to fail: it
-carries the player out and back a few times rather than becoming the run's transport. Its fuel runs out once engines
-burn fuel (#2299), and its worn parts give out once condition and collisions act on driving (#2301); until both land
-it drives as a new vehicle would. See
+The start offers a worn 4x4 parked beside the shelter on a few litres of fuel. It is a resource made to fail rather
+than the run's transport: the engine burns what is in the tank, and nothing promises more. Its worn parts give out once
+condition and collisions act on driving (#2301); until then they drive as new ones would. See
 `packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `worn4x4`, and
 `packages/deadvox/test/composedHoldout.test.ts` for the property that it starts short of fuel and worn.
 
@@ -397,9 +396,11 @@ player defends. It also draws waves, so lighting the yard trades seeing for bein
 `holdout.md`, "Waves and attention". It is mounted fixed, so the yard always has its light. The player can build
 more; one set down in the open stands outside every building and takes a cable to light, as any piece does; see
 `docs/electricity.md`, "Cable", and `packages/mods/skelly.electric-power/electric-power-items.jsonnet`,
-`build_floodlight`. See
-`mods/skelly.deadvox.scenario.holdout/holdout-home.libsonnet`, `floodlight`, for where it stands, and
-`mods/skelly.deadvox.scenario.holdout/holdout-plant.libsonnet`, `floodlightPad`, for the piece.
+`build_floodlight`. Beside it, a concrete apron holds a worn hand saw and hammer, so every run can reach basic
+carpentry tools and break down household furniture into usable planks for a first workbench without promising bulk
+materials or spares. See
+`mods/skelly.deadvox.scenario.holdout/holdout-home.libsonnet`, `floodlight` and `yard_tools`, and
+`mods/skelly.deadvox.scenario.holdout/holdout-plant.libsonnet`, `floodlightPad` and `yardToolsPad`.
 
 ## Supplies and progression
 
@@ -409,8 +410,9 @@ defences require military or laboratory access. Separating bulk essentials from 
 specialities keeps excursions worthwhile as the home improves. Automated defences are
 part of that ambition, not a reason to turn every supply site into a universal stockroom.
 
-Supplies come from loot tables, and no place holds a promised one, so that runs differ and searching matters. A
-guaranteed pile would make every run's first days the same. Construction sites are drawn like any other destination, so
+Supplies come from loot tables, and no place holds a promised stockpile, so that runs differ and searching matters. Beyond
+the worn hand saw and hammer on the home compound's yard apron, a guaranteed pile would make every run's first days the
+same. Construction sites are drawn like any other destination, so
 a run may have no building materials near home or no construction site at all, and the rest comes from salvage and
 loot; a run short of planks is variation to play around. The plant's stores are stocked the same way: they make spares
 and their materials likely without promising them. A run may therefore offer no spare and not the materials to craft

@@ -848,6 +848,7 @@ const driverSchema = obj({
   }),
   atWheel: opt(positiveInt),
   pending: opt(driveInputSchema),
+  starterRefused: opt(enumeration([true])),
 });
 const xyz = { x: finite, y: finite, z: finite };
 const bodyPoseSchema = obj({ position: obj(xyz), rotation: obj({ ...xyz, w: finite }) });
@@ -894,7 +895,13 @@ const vehicleSchema = obj({
   ),
   // `assertSavedVehicleState` admits it only on the build the motion record names.
   moving: opt(enumeration([true])),
-  driven: opt(obj({ handbrake: bool, powertrain: opt(lazy(() => powertrainSchema)) })),
+  driven: opt(
+    obj({
+      handbrake: bool,
+      powertrain: opt(lazy(() => powertrainSchema)),
+      fuelRemainder: opt(nonNegative),
+    }),
+  ),
   factory: opt(
     obj({
       firstUid: positiveInt,

@@ -68,8 +68,8 @@ export default {
         m: {
           furniture: 'sheet_metal_stack',
           items: [
-            { item: 'sheet_metal', count: sheetsPerStack.large },
-            { item: 'sheet_metal_small', count: sheetsPerStack.small },
+            { item: 'sheet_steel', count: sheetsPerStack.large },
+            { item: 'sheet_steel_small', count: sheetsPerStack.small },
           ],
         },
       },

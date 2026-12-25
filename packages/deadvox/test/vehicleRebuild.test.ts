@@ -11,10 +11,10 @@ import {
 import { VehicleMeshes } from '@skelly/presentation/internal/render/vehicles.ts';
 import { Matrix4, Mesh, SkinnedMesh, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { driveSpikeRegistry } from './driveSpikeSupport.ts';
 import { landedModels } from './landedModels.ts';
 import { carriedAbout } from './parkedPoseSupport.ts';
 import { createRuntime, registry, scale } from './snapshotTestSupport.ts';
+import { driveSpikeRegistry } from './vehicleTestSupport.ts';
 
 // biome-ignore lint/style/noProcessEnv: the costs are timed only under the bench script.
 const benchmarking = process.env.SKELLY_BENCH === '1';

@@ -114,7 +114,7 @@ local recipes = [
     [{ item: 'small_spring', count: 1 }, { item: 'fastener_pack', count: 1 }],
   ]),
   spare('governor_linkage', 30, { mechanics: 1 }, { wrenching: 1 }, [
-    [{ item: 'scrap_metal', count: 2 }, { item: 'sheet_metal_small', count: 1 }],
+    [{ item: 'scrap_steel', count: 2 }, { item: 'sheet_steel_small', count: 1 }],
     [{ item: 'small_spring', count: 1 }],
     [{ item: 'fastener_pack', count: 1 }],
   ]),

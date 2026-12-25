@@ -40,7 +40,11 @@ local bounds = { x0: -40, z0: -80, x1: straightEnd + 40, z1: 80 };
     // Facing north puts a vehicle's nose along world +x, down the lanes.
     vehicles: [
       { blueprint: 'hatchback_ballast_front', placementKey: 'driveSpike.hatchbackBallastFront', position: [-8, 21, 14], facing: 'n' },
-      { blueprint: 'classic_4x4', placementKey: 'driveSpike.classic4x4', position: [6, 21, 14], facing: 'n' },
+      {
+        // Fuelled, since it is also driven on the game's own physics, where an engine burns its tank.
+        blueprint: 'classic_4x4', placementKey: 'driveSpike.classic4x4', position: [6, 21, 14], facing: 'n',
+        liquids: { fuel_tank: { liquid: 'gasoline', volumeMicrolitres: 30000000 } },
+      },
       // The hatchback's mass-placement twin, beside it on the pad and clear of the lanes.
       { blueprint: 'hatchback_ballast_aft', placementKey: 'driveSpike.hatchbackBallastAft', position: [-8, 21, 10], facing: 'n' },
       // The 4x4's twin on independent supports, with the same mass and wheels, clear of the lanes beside the pad's far edge.

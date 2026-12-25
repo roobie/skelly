@@ -40,7 +40,7 @@
     },
     {
       "buoyancy": "metal",
-      "category": "misc",
+      "category": "material",
       "id": "spent_case_308_h_winchester",
       "model": "case_308_h_winchester",
       "name": "Spent .308 Winchester case",

@@ -10,7 +10,7 @@
           {
             "count": 1,
             "fractions": [0.5, 1],
-            "item": "scrap_metal",
+            "item": "scrap_steel",
             "rounding": "floor"
           }
         ]
@@ -116,7 +116,7 @@
         },
         {
           "count": 1,
-          "item": "scrap_metal"
+          "item": "scrap_steel"
         },
         {
           "count": 1,
@@ -148,7 +148,7 @@
         },
         {
           "count": 1,
-          "item": "scrap_metal"
+          "item": "scrap_steel"
         }
       ],
       "salvageTimeGameMinutes": 5,
@@ -172,7 +172,7 @@
         },
         {
           "count": 1,
-          "item": "scrap_metal"
+          "item": "scrap_steel"
         }
       ],
       "salvageTimeGameMinutes": 5,
@@ -315,7 +315,7 @@
         [
           {
             "count": 1,
-            "item": "scrap_metal"
+            "item": "scrap_steel"
           }
         ]
       ],
