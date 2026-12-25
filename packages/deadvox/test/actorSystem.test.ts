@@ -1582,8 +1582,9 @@ describe('shambler scenarios', () => {
   });
 
   it('does not separate a player standing two metres above a shambler footprint', () => {
-    const platform: SolidAt = (x, y, z) => FLOOR(x, y, z) || (x === 0 && y === 4 && z === 0);
-    const playerBody = createPlayerBody(SCALE, 0.5, 5, 0.5);
+    // High enough that the shambler under the platform stands clear of it.
+    const platform: SolidAt = (x, y, z) => FLOOR(x, y, z) || (x === 0 && y === 5 && z === 0);
+    const playerBody = createPlayerBody(SCALE, 0.5, 6, 0.5);
     settle(playerBody, platform);
     const target = () => ({ ...player(playerBody.pos), body: playerBody });
     const stillShambler = { ...SHAMBLER, speed: speedRates(0, 0) };
@@ -1601,11 +1602,11 @@ describe('shambler scenarios', () => {
   });
 
   it('does not separate overlapping shambler footprints when one stands two metres above the other', () => {
-    const ledge: SolidAt = (x, y, z) => FLOOR(x, y, z) || (x === 0 && y === 4 && z === 0);
+    const ledge: SolidAt = (x, y, z) => FLOOR(x, y, z) || (x === 0 && y === 5 && z === 0);
     const stillShambler = { ...SHAMBLER, speed: speedRates(0, 0) };
     const system = new ActorSystem(senses(() => player([100, 1, 100]), ledge));
     const lowerId = system.add(stillShambler, [0.5, 1, 0.5]);
-    const upperId = system.add(stillShambler, [0.5, 5, 0.5]);
+    const upperId = system.add(stillShambler, [0.5, 6, 0.5]);
     const lower = system.store.get(lowerId)!.body;
     const upper = system.store.get(upperId)!.body;
     settle(lower, ledge);
