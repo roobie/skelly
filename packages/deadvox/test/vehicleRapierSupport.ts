@@ -16,10 +16,10 @@ import {
 import { Quaternion, Vector3 } from 'three';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
-import { type ContactModelName, contactModelNamed } from '../src/vehicleMotion/contactModels.ts';
+import type { ContactModelName } from '../src/vehicleMotion/contactModels.ts';
 import { createRapierPort, type RapierPort } from '../src/vehicleMotion/rapierPort.ts';
 import type { PatchReach, TerrainSource } from '../src/vehicleMotion/terrainSurfaces.ts';
-import { hullEnvelopes, madeUpBuild, powertrainFor, stepAsOwner } from './fixtures/vehicleOnPort.ts';
+import { contactModelNamed, hullEnvelopes, madeUpBuild, powertrainFor, stepAsOwner } from './fixtures/vehicleOnPort.ts';
 import { createRuntime, scale } from './snapshotTestSupport.ts';
 import {
   api,

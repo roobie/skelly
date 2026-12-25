@@ -16,6 +16,17 @@ import {
   type VehicleMotionPort,
 } from '@skelly/engine/vehicles';
 import { STEP_SECONDS } from '../../src/vehicleMotion/contactModel.ts';
+import {
+  CONTACT_MODELS,
+  type ContactModelName,
+  type NamedContactModel,
+} from '../../src/vehicleMotion/contactModels.ts';
+
+/** A contact model as the port takes one. */
+export const contactModelNamed = (name: ContactModelName): NamedContactModel => ({
+  name,
+  create: CONTACT_MODELS[name],
+});
 
 /** `car`'s gearbox and engine as `from` leaves them; none for a build whose links reach no wheel. */
 export const powertrainFor = (

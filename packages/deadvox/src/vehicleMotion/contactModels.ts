@@ -17,8 +17,3 @@ export interface NamedContactModel {
   readonly name: ContactModelName;
   readonly create: ContactModelFactory;
 }
-
-export const contactModelNamed = (name: ContactModelName): NamedContactModel => ({
-  name,
-  create: CONTACT_MODELS[name],
-});

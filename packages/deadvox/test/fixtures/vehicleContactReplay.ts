@@ -17,10 +17,10 @@ import {
 import { MESH_REACH } from '@skelly/engine/world';
 import { fieldTrace, type Trace } from '../../src/feasibility/trace.ts';
 import type { MotionApi } from '../../src/vehicleMotion/contactModel.ts';
-import { type ContactModelName, contactModelNamed } from '../../src/vehicleMotion/contactModels.ts';
+import type { ContactModelName } from '../../src/vehicleMotion/contactModels.ts';
 import { createRapierPort } from '../../src/vehicleMotion/rapierPort.ts';
 import type { TerrainSource } from '../../src/vehicleMotion/terrainSurfaces.ts';
-import { hullEnvelopes, madeUpBuild, powertrainFor, stepAsOwner } from './vehicleOnPort.ts';
+import { contactModelNamed, hullEnvelopes, madeUpBuild, powertrainFor, stepAsOwner } from './vehicleOnPort.ts';
 
 /**
  * The contact models replayed on the game's port from fixed input sequences over block-scale ground, traced every step,
