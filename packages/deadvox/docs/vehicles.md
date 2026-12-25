@@ -10,6 +10,7 @@ read_if:
   - you pick a real vehicle as the reference for a new one
   - you change what a fuel tank holds, or fill a parked vehicle's tank
   - you change what an engine burns, when it stops, or why a car refuses to start
+  - you change what a start takes from a battery, or how a running engine charges it
   - you fit a part that draws a fuel cap, or change which tank a cap fills
   - you stow a vessel in a vehicle's load-out, or change how full a stowed vessel comes
   - you park a vehicle in a layout, change the ground a parked vehicle stands on or park one with parts open
@@ -292,6 +293,21 @@ only switches it off. A build
 with nothing that rolls is refused before anything wakes its body, which would otherwise drop on its belly. Parts taken
 off never trap a running engine: the starter still switches it off where nothing can carry or drive the build, and an
 engine fitted in another's place has not been started.
+
+### A car starts on its battery
+
+A car that has fuel and a flat or missing battery does not start, so a battery is part of what a player salvages and
+looks after. It is a rechargeable item like a smaller cell, so it keeps its charge when it leaves a car. The batteries
+of one vehicle are one pool, and a start is taken from them as the engine catches, so a starter let go early costs
+nothing. See `packages/engine/src/core/vehicleBattery.ts`, `payStart`.
+
+A running engine gives the charge back on the simulation clock, as it burns, whether or not anyone sits in the car; it
+needs no battery to go on running, so a battery taken out stops nothing until the engine is next off. See
+`packages/engine/src/core/vehicleBattery.ts`, `chargeBatteries`. What a start takes and what a running engine gives are
+content, on the engine (`packages/engine/src/core/schema/items.ts`, `VehicleEngineSchema`).
+
+A parked vehicle's battery is full unless its placement gives it a share
+(`packages/engine/src/core/schema/layouts.ts`, `ParkedVehicleFields`).
 
 ### Fuel tanks hold liquid
 

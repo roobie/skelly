@@ -1,17 +1,23 @@
 /**
- * An engine burns its own car's fuel: the recorder's game, driven by the player's own keys on the game's own physics
- * (`packages/deadvox/docs/vehicles.md`, "An engine burns its car's fuel").
+ * An engine burns its own car's fuel, and starts on its battery: the recorder's game, driven by the player's own keys on
+ * the game's own physics (`packages/deadvox/docs/vehicles.md`, "An engine burns its car's fuel"; "A car starts on its
+ * battery").
  */
 
 import type { ItemDef } from '@skelly/engine/content';
+import { batteryCapacityMicrojoules, batteryEnergy } from '@skelly/engine/internal/core/consumable.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
+import { batteriesOf, startMicrojoules } from '@skelly/engine/internal/core/vehicleBattery.ts';
 import { engineOf, fuelHeld, tanksFor } from '@skelly/engine/internal/core/vehicleFuel.ts';
+import { registerLayoutVehicles } from '@skelly/engine/internal/game/layoutVehicles.ts';
+import { VehicleMotion } from '@skelly/engine/internal/game/vehicleMotion.ts';
 import { decodeSave } from '@skelly/engine/save';
+import { PHYSICS_RATE } from '@skelly/engine/session';
 import { offSide } from '@skelly/engine/sim';
 import { type CarModel, carModelOf, copyVehicleWorkPlacement, vehicleFillers } from '@skelly/engine/vehicles';
 import type { Vec3 } from '@skelly/engine/world';
 import { contentLookup } from '@skelly/presentation/ui';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ownDoorway } from './seatDoorwaySupport.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 import { capFaceOf } from './vehicleCapSupport.ts';
@@ -271,9 +277,28 @@ const takeOff = (game: DriveGame, ids: readonly string[]): void => {
 };
 
 describe('parts taken off a car whose engine runs', () => {
-  const runningUnattended = (): DriveGame => {
+  /** Content whose batteries part work can take out, which no shipped vehicle's can. */
+  const removableBattery = (() => {
+    const battery = registry.items.get('car_battery')!;
+    const mount = 'fixture_battery_clamp';
+    const car = registry.vehicleBlueprints.get('hatchback')!;
+    const service = { mount, timeGameMinutes: 1, qualities: {} };
+    const tray = registry.items.get('hatchback_battery_platform')!;
+    const site = { key: 'battery', provider: tray.id };
+    return {
+      ...registry,
+      items: new Map(registry.items)
+        .set(battery.id, { ...battery, vehicle: { ...battery.vehicle!, mount } })
+        .set(tray.id, { ...tray, vehicle: { ...tray.vehicle!, sites: { battery: 'Battery' } } }),
+      vehicleBlueprints: new Map(registry.vehicleBlueprints).set(car.id, {
+        ...car,
+        fittings: car.fittings.map((each) => (each.part === battery.id ? { ...each, service, site } : each)),
+      }),
+    };
+  })();
+  const runningUnattended = (content = registry): DriveGame => {
     // A build whose wheels, and the struts that carry its drive, are all worked off by hand.
-    const game = driveGame({ blueprint: 'hatchback' });
+    const game = driveGame({ blueprint: 'hatchback', content });
     sit(game);
     holdStarter(game);
     stopCar(game);
@@ -284,19 +309,28 @@ describe('parts taken off a car whose engine runs', () => {
   const having = (test: (fitting: (typeof fitted)[number]) => boolean) => fitted.filter(test).map(({ id }) => id);
   const wheels = having(({ part }) => registry.items.get(part)!.vehicle!.capabilities.includes('wheel'));
   const driveStruts = having(({ drive, service }) => drive !== undefined && service !== undefined);
+  const batteries = having(({ part }) => registry.items.get(part)!.vehicle!.capabilities.includes('electricity'));
+  const modelOf = (game: DriveGame): CarModel => carModelOf(registry, vehicleOf(game));
 
   it.each([
-    { lost: 'every wheel', ids: wheels, gone: (car: CarModel) => car.wheels.length === 0, reason: 'noWheels' },
+    { lost: 'every wheel', ids: wheels, gone: (game: DriveGame) => modelOf(game).wheels.length === 0, reason: 'noWheels' },
     {
       lost: 'every link from its gearbox to a wheel',
       ids: driveStruts,
-      gone: (car: CarModel) => !car.drive,
+      gone: (game: DriveGame) => !modelOf(game).drive,
       reason: 'noDrive',
     },
-  ])('leave the starter able to switch it off, on a car that lost $lost', ({ ids, gone, reason }) => {
-    const game = runningUnattended();
+    {
+      lost: 'its battery',
+      ids: batteries,
+      gone: (game: DriveGame) => batteriesOf(registry, vehicleOf(game)).length === 0,
+      reason: 'noBattery',
+      content: removableBattery,
+    },
+  ])('leave the starter able to switch it off, on a car that lost $lost', ({ ids, gone, reason, content }) => {
+    const game = runningUnattended(content);
     takeOff(game, ids);
-    expect(gone(carModelOf(registry, vehicleOf(game)))).toBe(true);
+    expect(gone(game)).toBe(true);
     sit(game);
     expect(running(game)).toBe(true);
     // A running engine is never refused: the key only switches it off.
@@ -306,7 +340,8 @@ describe('parts taken off a car whose engine runs', () => {
     expect(running(game)).toBe(false);
     expect(game.notices).toEqual([]);
     expect(promptOf(game)).toBe(reason);
-    expect(game.inventory.vehicles.carried(game.id)?.moving ?? false).toBe(false);
+    // With its engine off, the car comes to rest.
+    game.until(() => !(game.inventory.vehicles.carried(game.id)?.moving ?? false), 600);
     const after = left(game);
     game.frames(120);
     expect(left(game)).toBe(after);
@@ -506,18 +541,23 @@ describe('a starter the car refuses', () => {
   const engines = withAllThatRests(fittingsOf((part) => part.engine !== undefined));
   const gearboxes = withAllThatRests(fittingsOf((part) => part.gearbox !== undefined));
   const tanks = fittingsWith('fuel');
+  const batteries = fittingsWith('electricity');
+  const flat = Object.fromEntries(batteries.map((id) => [id, 0]));
 
   it.each([
     { car: 'whole, with fuel', absent: [], litres: undefined, reason: undefined },
     { car: 'no wheels, engine or fuel', absent: [...wheels, ...engines], litres: 0, reason: 'noWheels' },
     { car: 'no engine or fuel', absent: engines, litres: 0, reason: 'noEngine' },
-    { car: 'no gearbox or tank', absent: [...gearboxes, ...tanks], litres: 0, reason: 'noDrive' },
+    { car: 'no gearbox or battery', absent: [...gearboxes, ...batteries], litres: 0, reason: 'noDrive' },
+    { car: 'no battery or tank', absent: [...batteries, ...tanks], litres: 0, reason: 'noBattery' },
+    { car: 'a flat battery and no tank', absent: tanks, charge: flat, litres: 0, reason: 'flatBattery' },
     { car: 'no tank', absent: tanks, litres: 0, reason: 'noFuelTank' },
     { car: 'no fuel', absent: [], litres: 0, reason: 'outOfFuel' },
   ] as const)(
     'gives the wheel, the press and Work on one answer for the first thing missing: $car',
-    ({ absent, litres, reason }) => {
-      const game = driveGame({ absent, ...(litres === undefined ? {} : { litres }) });
+    ({ absent, litres, reason, ...car }) => {
+      const charge = 'charge' in car ? car.charge : undefined;
+      const game = driveGame({ absent, ...(charge && { charge }), ...(litres === undefined ? {} : { litres }) });
       sit(game);
       const words = reason && coreMessage(registry, reason);
       expect(promptOf(game)).toBe(reason ?? 'engineOff');
@@ -576,5 +616,197 @@ describe('a starter the car refuses', () => {
     resumed.press('drive.starter');
     resumed.frames(10);
     expect(resumed.notices).toHaveLength(0);
+  });
+});
+
+/** The charge each fitted battery holds, in build order. */
+const charges = (game: DriveGame): number[] =>
+  batteriesOf(registry, vehicleOf(game)).map(({ item }) => batteryEnergy(registry, item));
+const [batteryId] = fittingsWith('electricity');
+const parts = registry.vehicleBlueprints.get(SMALLEST_DRIVABLE)!.fittings;
+const partOf = (test: (fitting: (typeof parts)[number]) => boolean): string => parts.find(test)!.part;
+const CAPACITY = batteryCapacityMicrojoules(
+  registry,
+  partOf(({ id }) => id === batteryId),
+)!;
+const START = startMicrojoules(
+  registry.items.get(partOf(({ part }) => registry.items.get(part)!.vehicle!.engine !== undefined))!.vehicle!.engine!,
+);
+/** The share of a battery's capacity that leaves it `microjoules`, which a factory build rounds down to them. */
+const share = (microjoules: number): number => (microjoules + 0.5) / CAPACITY;
+
+/** Holds the starter until the engine catches, and lets it go on that step. */
+const startEngine = (game: DriveGame): void => {
+  game.press('drive.starter');
+  game.until(() => running(game), 600);
+  game.release('drive.starter');
+};
+
+/** A car with a second battery, which no shipped build has. */
+const twoBatteries = (() => {
+  const blueprint = registry.vehicleBlueprints.get(SMALLEST_DRIVABLE)!;
+  const first = blueprint.fittings.find(({ id }) => id === batteryId)!;
+  return {
+    ...registry,
+    vehicleBlueprints: new Map(registry.vehicleBlueprints).set(SMALLEST_DRIVABLE, {
+      ...blueprint,
+      fittings: [...blueprint.fittings, { ...first, id: 'second_battery' }],
+    }),
+  };
+})();
+
+describe('a car starts on its battery', () => {
+  it.each([
+    { held: 'one microjoule short of a start', charge: START - 1, starts: false },
+    { held: 'exactly a start', charge: START, starts: true },
+  ])('takes a whole start or refuses it, with $held', ({ charge, starts }) => {
+    const game = driveGame({ charge: { [batteryId!]: share(charge) } });
+    sit(game);
+    expect(charges(game)).toEqual([charge]);
+    expect(promptOf(game)).toBe(starts ? 'engineOff' : 'flatBattery');
+    if (starts) {
+      startEngine(game);
+    } else {
+      holdStarter(game);
+    }
+    expect(running(game)).toBe(starts);
+    expect(charges(game)).toEqual([starts ? 0 : charge]);
+    game.frames(60);
+    expect(running(game)).toBe(starts);
+  });
+
+  it('stands a parked car with the charge its placement gives it', () => {
+    const { inventory } = driveGame();
+    registerLayoutVehicles(
+      inventory,
+      [
+        {
+          blueprint: SMALLEST_DRIVABLE,
+          placementKey: 'parked',
+          position: [20, 1, 20],
+          facing: 'n',
+          charge: { [batteryId!]: 0 },
+        },
+      ],
+      scale.blockSize,
+    );
+    const vehicle = inventory.vehicles.get(inventory.vehicles.idForPlacementKey('parked')!)!;
+    expect(batteriesOf(registry, vehicle).map(({ item }) => batteryEnergy(registry, item))).toEqual([0]);
+  });
+
+  it('pays one start once, as the engine catches, across a save and a load while cranking', async () => {
+    const game = driveGame({ charge: { [batteryId!]: 0.5 } });
+    sit(game);
+    const before = charges(game)[0]!;
+    // Let go before it catches: nothing is paid.
+    holdStarter(game, 10);
+    expect([running(game), charges(game)[0]]).toEqual([false, before]);
+    game.press('drive.starter');
+    game.frames(10);
+    const resumed = await reload(game);
+    expect([running(resumed), charges(resumed)[0]]).toEqual([false, before]);
+    startEngine(resumed);
+    expect(charges(resumed)).toEqual([before - START]);
+  });
+
+  it('ends at the same charge in a replay of a drive with a start', async () => {
+    const live = driveGame({ charge: { [batteryId!]: 0.5 } });
+    sit(live);
+    live.startRecording();
+    holdStarter(live);
+    live.frames(120);
+    const recorded = await exportWindow(live.recording.recorder!, live.capture());
+    const replayed = driveGame({ replay: recorded });
+    replayed.until(() => replayed.player!.finished, 2000);
+    await expect.poll(() => replayed.stepper.replayVerification).toBe('matched');
+    expect(charges(replayed)).toEqual(charges(live));
+    expect(running(replayed)).toBe(true);
+  });
+
+  it('pays across two batteries and charges them back in build order, never past full', () => {
+    const first = START * 0.75;
+    const game = driveGame({ content: twoBatteries, charge: { [batteryId!]: share(first) } });
+    sit(game);
+    startEngine(game);
+    expect(charges(game)).toEqual([0, CAPACITY - (START - first)]);
+    game.frames(60);
+    const [a, b] = charges(game);
+    expect(a).toBeGreaterThan(0);
+    expect(b).toBe(CAPACITY - (START - first));
+    // The first nearly full at the start: it fills, the second takes what is left over, and both stop at full.
+    const topped = driveGame({ content: twoBatteries });
+    sit(topped);
+    startEngine(topped);
+    expect(charges(topped)).toEqual([CAPACITY - START, CAPACITY]);
+    for (let second = 0; second < (2 * START) / 1_000_000 / engine(topped).chargingWatts; second++) {
+      topped.session.frame(1);
+    }
+    expect(charges(topped)).toEqual([CAPACITY, CAPACITY]);
+    expect(driven(topped)!.chargeRemainder).toBeUndefined();
+  });
+
+  it('gives a battery what its engine says for each simulation second, awake, asleep and across a load', async () => {
+    const SECONDS = 450;
+    const game = driveGame({ charge: { [batteryId!]: 0.5 } });
+    sit(game);
+    startEngine(game);
+    const [caught, at] = [charges(game)[0]!, game.session.sim.time];
+    // Time is counted in the steps the motion's owner takes, which alone charge, from the one that caught.
+    const steps = vi.spyOn(VehicleMotion.prototype, 'tick');
+    onTestFinished(() => steps.mockRestore());
+    const run = (on: DriveGame, until: number): void => {
+      while (on.session.sim.time < at + until - 2) {
+        on.session.frame(1);
+      }
+    };
+    game.press('drive.brake');
+    run(game, SECONDS / 3);
+    game.release('drive.brake');
+    game.frames(600);
+    getOut(game);
+    const { sim } = game.session;
+    const wakeAtGameTimestamp = sim.calendar + SECONDS * sim.clock.ratio;
+    expect(sim.actions.startRest('sleep', -10, 1, { wakeAtGameTimestamp })).toBeUndefined();
+    game.until(() => sim.time >= at + SECONDS / 2, SECONDS * 60);
+    expect(sim.actions.asleep).toBe(true);
+    const resumed = await reload(game);
+    run(resumed, SECONDS);
+    resumed.until(() => steps.mock.calls.length >= SECONDS * PHYSICS_RATE, 600);
+    const seconds = steps.mock.calls.length / PHYSICS_RATE;
+    const given = charges(resumed)[0]! + (driven(resumed)!.chargeRemainder ?? 0) - caught;
+    expect(Math.abs(given - engine(resumed).chargingWatts * seconds * 1_000_000)).toBeLessThanOrEqual(1);
+    expect(charges(resumed)[0]).toBeLessThan(CAPACITY);
+  });
+
+  it('shows on Work on a charge that agrees with the wheel, and redraws as it goes up', () => {
+    const row = (charge: number) => {
+      const game = driveGame({ charge: { [batteryId!]: share(charge) } });
+      return listedVehicle(game.inventory, game.id).sites.find(({ id }) => id === batteryId)!.holds;
+    };
+    expect(row(START - 1)).toBe(row(0));
+    expect(row(START)).not.toBe(row(0));
+
+    const game = driveGame({ charge: { [batteryId!]: share(START) } });
+    sit(game);
+    startEngine(game);
+    // The car settles on its wheels, which the vehicles' revision follows.
+    game.frames(600);
+    const read = () => {
+      const listed = listedVehicle(game.inventory, game.id);
+      return {
+        revisions: [game.inventory.version, game.inventory.vehicles.revision],
+        row: listed.sites.find(({ id }) => id === batteryId)!.holds,
+        drawState: listed.drawState,
+      };
+    };
+    const before = read();
+    for (let second = 0; second < (2 * START) / 1_000_000 / engine(game).chargingWatts; second++) {
+      game.session.frame(1);
+    }
+    const after = read();
+    expect(after.row).not.toBe(before.row);
+    // The screen redraws when this state changes, and no revision moves for a charge alone.
+    expect(after.revisions).toEqual(before.revisions);
+    expect(after.drawState).not.toEqual(before.drawState);
   });
 });

@@ -97,6 +97,8 @@ interface GameOptions {
   readonly content?: Registry;
   /** Fittings a new world's build comes without. */
   readonly absent?: readonly string[];
+  /** The share of charge a new world's build has in each named battery; full where unnamed. */
+  readonly charge?: Readonly<Record<string, number>>;
 }
 
 export const driveGame = ({
@@ -108,6 +110,7 @@ export const driveGame = ({
   litres,
   content = registry,
   absent,
+  charge,
 }: GameOptions = {}) => {
   const world = flatGround();
   const solidAt = (x: number, y: number, z: number): boolean => {
@@ -217,7 +220,11 @@ export const driveGame = ({
   const { inventory, sim } = session;
   const id = start
     ? [...inventory.vehicles.records][0]![0]
-    : registerFuelled(inventory, { blueprint, placementKey: 'drive', origin: ORIGIN, facing: 'n' }, { litres, absent });
+    : registerFuelled(
+        inventory,
+        { blueprint, placementKey: 'drive', origin: ORIGIN, facing: 'n' },
+        { litres, absent, charge },
+      );
   driver = createDriver({
     yielded: () => false,
     registry,

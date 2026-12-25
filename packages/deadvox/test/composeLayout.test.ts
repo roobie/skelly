@@ -1369,6 +1369,13 @@ it("refuses an ask's vehicle standing on its building, a fill its blueprint lack
     'scenarios[0].asks[0].vehicles[0].liquids.fixture_missing_fitting',
     'no fitting "fixture_missing_fitting" on the blueprint',
   ]);
+  // A share past full, and one on a part that holds no charge.
+  const { registry: subset } = buildFixtureRegistry(parkedVehicleSources());
+  const uncharged = subset.vehicleBlueprints.values().next().value!.fittings[0]!.id;
+  for (const share of [1.5, 1]) {
+    const refused = refusals(parkingScenario({ charge: { [uncharged]: share } })).map(([path]) => path);
+    expect(refused).toContain(`scenarios[0].asks[0].vehicles[0].charge.${uncharged}`);
+  }
   const { template: _template, ...pooled } = placeAt(onBuilding.scenario, 0);
   const result = safeParse(ComposedSiteSchema, {
     ...onBuilding.scenario,
