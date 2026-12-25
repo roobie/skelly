@@ -17,7 +17,7 @@ export default {
           { id: 'planks', item: 'wooden_plank', count: 4, destination: { kind: 'pile', pos: [-17, 42, 37] } },
           { id: 'planks_spare', item: 'wooden_plank', count: 4, destination: { kind: 'pile', pos: [-16, 42, 37] } },
           { id: 'nails', item: 'nails', count: 40, destination: { kind: 'pile', pos: [-18, 42, 37] } },
-          { id: 'sheet', item: 'sheet_metal', destination: { kind: 'pile', pos: [-18, 42, 37] } },
+          { id: 'sheet', item: 'sheet_steel', destination: { kind: 'pile', pos: [-18, 42, 37] } },
           { id: 'rags', item: 'rag', count: 6, destination: { kind: 'pile', pos: [-18, 42, 37] } },
           { id: 'cord', item: 'nylon_cord', destination: { kind: 'pile', pos: [-18, 42, 37] } },
         ],

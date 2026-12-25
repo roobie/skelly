@@ -7,7 +7,8 @@ local plot = import 'holdout-house.libsonnet';
 local plant = import 'holdout-plant.libsonnet';
 local gap = 2;
 local plantAt = [plot.size[0] + gap, 0, 18];
-local floodlightAt = [plantAt[0] + 2, 0, plantAt[2] - 4];
+local floodlightAt = [plantAt[0], 0, plantAt[2] - 4];
+local yardToolsAt = [plantAt[0] + 3, 0, plantAt[2] - 4];
 local slot(id, at, turn, size, ref) = { id: id, at: at, size: size, turn: turn, choices: [{ ref: ref, weight: 1 }] };
 {
   id: 'holdout_home',
@@ -17,6 +18,7 @@ local slot(id, at, turn, size, ref) = { id: id, at: at, size: size, turn: turn, 
   slots: [
     slot('plot', [0, 0, 0], 0, plot.size, { kind: 'assembly', id: plot.id }),
     slot('plant', plantAt, 2, plant.plant.size, { kind: 'assembly', id: plant.plant.id }),
+    slot('yard_tools', yardToolsAt, 0, plant.yardToolsPad.size, { kind: 'piece', id: plant.yardToolsPad.id }),
     slot('floodlight', floodlightAt, 0, plant.floodlightPad.size, { kind: 'piece', id: plant.floodlightPad.id }),
   ],
   joins: [],

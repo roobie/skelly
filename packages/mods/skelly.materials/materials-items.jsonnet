@@ -37,19 +37,19 @@
       unpack: { item: 'nails', count: 100, simSeconds: 1.2 },
     },
     {
-      id: 'scrap_metal',
-      name: 'Scrap metal',
+      id: 'scrap_steel',
+      name: 'Scrap steel',
       category: 'material',
       buoyancy: 'metal',
       model: 'scrap_metal',
       size: [1, 2],
       stack: 5,
     },
-    // Sheet metal follows Cataclysm: DDA's `sheet_metal_small` (about 20 cm square, 250 g) and `sheet_metal`
+    // Sheet steel follows Cataclysm: DDA's `sheet_metal_small` (about 20 cm square, 250 g) and `sheet_metal`
     // (up to 1 m square, 6 kg, rolled to carry). No model exists for either yet, so they draw as plain items.
     {
-      id: 'sheet_metal_small',
-      name: 'Small sheet metal',
+      id: 'sheet_steel_small',
+      name: 'Small sheet steel',
       category: 'material',
       buoyancy: 'metal',
       weight: 250,
@@ -59,8 +59,8 @@
       description: 'A hand-sized sheet of mild steel.',
     },
     {
-      id: 'sheet_metal',
-      name: 'Sheet metal',
+      id: 'sheet_steel',
+      name: 'Sheet steel',
       category: 'material',
       buoyancy: 'metal',
       weight: 6000,
@@ -111,7 +111,7 @@
         skill: 'crafting',
         yields: [
           { item: 'nails', count: 2, fractions: [0.5, 1], rounding: 'floor' },
-          { item: 'scrap_metal', count: 1, fractions: [0.5, 1], rounding: 'floor' },
+          { item: 'scrap_steel', count: 1, fractions: [0.5, 1], rounding: 'floor' },
         ],
       },
     },

@@ -1,6 +1,7 @@
 import { toChunk } from '../core/coords.ts';
 import type {
   ReplayAction,
+  ReplayAdvanceStep,
   ReplayColumnChange,
   ReplayControlSample,
   ReplayGeneratedColumn,
@@ -25,8 +26,10 @@ export class InputReplayPlayer {
   private tickIndex = 0;
   private actionIndex = 0;
   private columnChangeIndex = 0;
+  private advanceStepIndex = 0;
   private readonly generated: Set<string>;
   private preparedColumnChanges: ReplayColumnChange[] = [];
+  private preparedAdvanceSteps: ReplayAdvanceStep[] = [];
   readonly inputs: ReplayInputData;
   private readonly dispatch: (action: ReplayAction, sample: ReplayControlSample) => void;
 
@@ -35,6 +38,7 @@ export class InputReplayPlayer {
     this.dispatch = dispatch;
     this.generated = new Set(inputs.generatedColumns.map(([cx, cz]) => `${cx},${cz}`));
     this.preparedColumnChanges = this.prepareColumnChangesForNextTick();
+    this.preparedAdvanceSteps = this.prepareAdvanceStepsForNextTick();
   }
 
   get finished(): boolean {
@@ -73,6 +77,22 @@ export class InputReplayPlayer {
     const changes = this.preparedColumnChanges;
     this.preparedColumnChanges = [];
     return changes;
+  }
+
+  private prepareAdvanceStepsForNextTick(): ReplayAdvanceStep[] {
+    const steps: ReplayAdvanceStep[] = [];
+    const all = this.inputs.advanceSteps ?? [];
+    while (this.advanceStepIndex < all.length && all[this.advanceStepIndex]![0] === this.tickIndex) {
+      steps.push(all[this.advanceStepIndex]!);
+      this.advanceStepIndex += 1;
+    }
+    return steps;
+  }
+
+  takePreparedAdvanceSteps(): readonly ReplayAdvanceStep[] {
+    const steps = this.preparedAdvanceSteps;
+    this.preparedAdvanceSteps = [];
+    return steps;
   }
 
   generatedColumns(): ReplayGeneratedColumn[] {
@@ -121,6 +141,7 @@ export class InputReplayPlayer {
     this.dispatchActionsAtTick(this.tickIndex, sample);
     this.tickIndex += 1;
     this.preparedColumnChanges = this.prepareColumnChangesForNextTick();
+    this.preparedAdvanceSteps = this.prepareAdvanceStepsForNextTick();
     return sample;
   }
 }

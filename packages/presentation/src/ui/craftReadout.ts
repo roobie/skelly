@@ -225,7 +225,9 @@ export const takeApartRow = (
     yields: (plan?.outputs ?? []).map(({ item, count }) => ({ name: registry.items.get(item)!.name, count })),
     reason: refusal,
     components: [],
-    qualities: [],
+    qualities: ('qualities' in projection ? (projection.qualities ?? []) : []).map(
+      ({ quality, required, available }) => ({ name: quality, required, best: available }),
+    ),
     skills: [],
     workstation: null,
   };

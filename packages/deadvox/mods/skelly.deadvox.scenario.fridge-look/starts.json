@@ -273,7 +273,7 @@
             "pos": [-1, 43, -3]
           },
           "id": "sheet",
-          "item": "sheet_metal"
+          "item": "sheet_steel"
         },
         {
           "count": 10,
@@ -282,7 +282,7 @@
             "pos": [0, 43, -3]
           },
           "id": "small_sheets",
-          "item": "sheet_metal_small"
+          "item": "sheet_steel_small"
         },
         {
           "count": 6,
@@ -291,7 +291,7 @@
             "pos": [0, 43, -3]
           },
           "id": "more_small_sheets",
-          "item": "sheet_metal_small"
+          "item": "sheet_steel_small"
         },
         {
           "count": 1,
@@ -328,8 +328,8 @@
         "repair_crowbar",
         "repair_brick",
         "repair_planks",
-        "sawn_plank",
         "door_bar",
+        "build_sawhorse",
         "make_rope",
         "assemble_fastener_pack",
         "rag_to_cloth_strip",
@@ -338,6 +338,7 @@
         "build_timber_beam",
         "build_wood_door",
         "build_wood_shelf",
+        "build_workbench",
         "board_up_door",
         "board_up_window",
         "panel_window",
@@ -346,10 +347,10 @@
         "repair_plank_floor",
         "repair_improvised_wood_door",
         "repair_wood_shelf",
-        "cut_sheet_metal_torch",
-        "cut_sheet_metal_saw",
-        "cut_small_sheet_torch",
-        "cut_small_sheet_saw",
+        "cut_sheet_steel_torch",
+        "cut_sheet_steel_saw",
+        "cut_small_sheet_steel_torch",
+        "cut_small_sheet_steel_saw",
         "grind_kitchen_knife",
         "hone_kitchen_knife",
         "grind_kabar",
@@ -419,8 +420,8 @@
           "repair_crowbar",
           "repair_brick",
           "repair_planks",
-          "sawn_plank",
           "door_bar",
+          "build_sawhorse",
           "make_rope",
           "assemble_fastener_pack",
           "rag_to_cloth_strip",
@@ -429,6 +430,7 @@
           "build_timber_beam",
           "build_wood_door",
           "build_wood_shelf",
+          "build_workbench",
           "board_up_door",
           "board_up_window",
           "panel_window",
@@ -437,10 +439,10 @@
           "repair_plank_floor",
           "repair_improvised_wood_door",
           "repair_wood_shelf",
-          "cut_sheet_metal_torch",
-          "cut_sheet_metal_saw",
-          "cut_small_sheet_torch",
-          "cut_small_sheet_saw",
+          "cut_sheet_steel_torch",
+          "cut_sheet_steel_saw",
+          "cut_small_sheet_steel_torch",
+          "cut_small_sheet_steel_saw",
           "grind_kitchen_knife",
           "hone_kitchen_knife",
           "grind_kabar",

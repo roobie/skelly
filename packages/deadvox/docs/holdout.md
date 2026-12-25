@@ -396,9 +396,11 @@ player defends. It also draws waves, so lighting the yard trades seeing for bein
 `holdout.md`, "Waves and attention". It is mounted fixed, so the yard always has its light. The player can build
 more; one set down in the open stands outside every building and takes a cable to light, as any piece does; see
 `docs/electricity.md`, "Cable", and `packages/mods/skelly.electric-power/electric-power-items.jsonnet`,
-`build_floodlight`. See
-`mods/skelly.deadvox.scenario.holdout/holdout-home.libsonnet`, `floodlight`, for where it stands, and
-`mods/skelly.deadvox.scenario.holdout/holdout-plant.libsonnet`, `floodlightPad`, for the piece.
+`build_floodlight`. Beside it, a concrete apron holds a worn hand saw and hammer, so every run can reach basic
+carpentry tools and break down household furniture into usable planks for a first workbench without promising bulk
+materials or spares. See
+`mods/skelly.deadvox.scenario.holdout/holdout-home.libsonnet`, `floodlight` and `yard_tools`, and
+`mods/skelly.deadvox.scenario.holdout/holdout-plant.libsonnet`, `floodlightPad` and `yardToolsPad`.
 
 ## Supplies and progression
 
@@ -408,8 +410,9 @@ defences require military or laboratory access. Separating bulk essentials from 
 specialities keeps excursions worthwhile as the home improves. Automated defences are
 part of that ambition, not a reason to turn every supply site into a universal stockroom.
 
-Supplies come from loot tables, and no place holds a promised one, so that runs differ and searching matters. A
-guaranteed pile would make every run's first days the same. Construction sites are drawn like any other destination, so
+Supplies come from loot tables, and no place holds a promised stockpile, so that runs differ and searching matters. Beyond
+the worn hand saw and hammer on the home compound's yard apron, a guaranteed pile would make every run's first days the
+same. Construction sites are drawn like any other destination, so
 a run may have no building materials near home or no construction site at all, and the rest comes from salvage and
 loot; a run short of planks is variation to play around. The plant's stores are stocked the same way: they make spares
 and their materials likely without promising them. A run may therefore offer no spare and not the materials to craft

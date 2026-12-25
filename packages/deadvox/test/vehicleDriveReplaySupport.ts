@@ -248,6 +248,7 @@ export const driveGame = ({
           const cursor = sim.scheduler.snapshotState().systems.find((system) => system.id === 'player')!;
           return cursor.done + sim.scheduler.stepOf('player', sim.compression.c);
         },
+        playerTicks: () => sim.scheduler.tickCounts().get('player') ?? 0,
         compression: sim.compression,
       },
       frameReplay: (seconds) => session.frameReplay(seconds),
@@ -322,7 +323,13 @@ export const driveGame = ({
     publishHeld: (): void => {
       for (const [cx, cz] of withheld) {
         world.arrive(cx, cz);
-        recording.recorder?.queueColumnChange(cx, cz, true);
+        recording.recorder?.queueColumnChange({
+          cx,
+          cz,
+          generated: true,
+          simTimestamp: sim.time,
+          simCompression: sim.compression.c,
+        });
       }
     },
     /** Gets the driver in and starts recording, in windows of `ticksPerWindow`. */

@@ -204,13 +204,13 @@
                 {
                   "condition": 1,
                   "count": 5,
-                  "item": "scrap_metal",
+                  "item": "scrap_steel",
                   "placement": "container"
                 },
                 {
                   "condition": 1,
                   "count": 5,
-                  "item": "scrap_metal",
+                  "item": "scrap_steel",
                   "placement": "container"
                 },
                 {
@@ -1193,13 +1193,13 @@
                 {
                   "condition": 1,
                   "count": 5,
-                  "item": "scrap_metal",
+                  "item": "scrap_steel",
                   "placement": "container"
                 },
                 {
                   "condition": 1,
                   "count": 5,
-                  "item": "scrap_metal",
+                  "item": "scrap_steel",
                   "placement": "container"
                 },
                 {
@@ -2177,13 +2177,13 @@
                 {
                   "condition": 1,
                   "count": 5,
-                  "item": "scrap_metal",
+                  "item": "scrap_steel",
                   "placement": "container"
                 },
                 {
                   "condition": 1,
                   "count": 5,
-                  "item": "scrap_metal",
+                  "item": "scrap_steel",
                   "placement": "container"
                 },
                 {

@@ -34,10 +34,15 @@ export {
   SessionRestoreError,
 } from './game/session.ts';
 export {
+  activeInputRecorder,
+  activeTickInputRecorder,
   createSimulationStepper,
+  freezeInputRecording,
   type InputRecording,
   type InputReplayVerification,
   inputReplayStoppedStatus,
+  recordFrameAdvance,
+  recordStreamedColumnChange,
 } from './game/simulationStepper.ts';
 export {
   isPracticeStart,

@@ -23,7 +23,10 @@ local materials = {
 };
 local asPiece(template) = {
   local blocks = template.palette,
-  local claim(mark) = if mark == '_' then 'R' else if blocks[mark] == 'air' then 'A' else 'S',
+  local claim(mark) =
+    if mark == '_' then 'R'
+    else if blocks[mark] == 'air' || (std.isObject(blocks[mark]) && std.objectHas(blocks[mark], 'groundLoot')) then 'A'
+    else 'S',
   id: template.id,
   size: template.size,
   style: style,
@@ -115,6 +118,27 @@ local floodlightPad = asPiece({
   palette: { k: 'concrete', F: { furniture: 'floodlight', facing: 'n', fixed: true } },
   layers: [['kk', 'kk']] + [['FF', 'FF'] for _ in std.range(1, 4)],
 });
+// Worn hand saw and hammer left on a concrete apron beside the hall door, so every Holdout run can reach basic
+// carpentry tools without promising bulk stock (`packages/deadvox/docs/holdout.md`, "Home compound").
+local yardToolsPad = asPiece({
+  id: 'holdout_yard_tools',
+  lootContext: context,
+  size: [3, 5, 3],
+  palette: {
+    k: 'concrete',
+    '.': 'air',
+    T: {
+      groundLoot: {
+        kind: 'fixed',
+        items: [
+          { item: 'hand_saw', condition: 0.45 },
+          { item: 'hammer', condition: 0.45 },
+        ],
+      },
+    },
+  },
+  layers: [['kkk', 'kkk', 'kkk'], ['...', '.T.', '...']] + [['...', '...', '...'] for _ in std.range(2, 4)],
+});
 // The hall alone, for a site that places the plant without the home around it.
 local plant = {
   id: 'holdout_power_plant',
@@ -176,6 +200,7 @@ local stores = storesOf('holdout_plant_stores', stocked);
   },
   plantHall: plantHall,
   floodlightPad: floodlightPad,
+  yardToolsPad: yardToolsPad,
   plant: plant,
   hall: hall,
   stocked: stocked,

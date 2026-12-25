@@ -122,11 +122,11 @@
             "items": [
               {
                 "count": 24,
-                "item": "sheet_metal"
+                "item": "sheet_steel"
               },
               {
                 "count": 7,
-                "item": "sheet_metal_small"
+                "item": "sheet_steel_small"
               }
             ],
             "placement": {
@@ -138,11 +138,11 @@
             "furniture": "crate",
             "items": [
               {
-                "item": "sheet_metal",
+                "item": "sheet_steel",
                 "placement": "surface"
               },
               {
-                "item": "sheet_metal_small",
+                "item": "sheet_steel_small",
                 "placement": "surface"
               }
             ],

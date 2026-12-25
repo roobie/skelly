@@ -1279,6 +1279,184 @@ describe('content', () => {
     expect(neitherRoute.registry.furniture.has('fixture_piece')).toBe(false);
   });
 
+  it('validates mandatory recovery tool qualities against tools and workstations while keeping unpack and yield modifiers handheld-only', () => {
+    const source = 'recovery-qualities-fixture.json';
+    const baseData = {
+      items: [
+        { id: 'fixture_part', name: 'Part', category: 'material', weight: 1, size: [1, 1], stack: 4 },
+        {
+          id: 'fixture_tool',
+          name: 'Tool',
+          category: 'tool',
+          weight: 1,
+          size: [1, 1],
+          tool: { qualities: { screwing: 1 } },
+        },
+        {
+          id: 'fixture_device',
+          name: 'Device',
+          category: 'misc',
+          weight: 1,
+          size: [1, 1],
+          disassembly: {
+            timeGameMinutes: 2,
+            skill: 'crafting',
+            qualities: { screwing: 1, clamping: 1 },
+            yields: [
+              {
+                item: 'fixture_part',
+                count: 1,
+                fractions: [0.5, 1],
+                rounding: 'floor',
+                toolModifier: { quality: 'screwing', bonusByLevel: [0.25] },
+              },
+            ],
+            liquidRecovery: {
+              fractions: [0.5, 1],
+              rounding: 'floor',
+              toolModifier: { quality: 'screwing', bonusByLevel: [0.25] },
+            },
+          },
+        },
+        {
+          id: 'fixture_pack',
+          name: 'Pack',
+          category: 'misc',
+          weight: 1,
+          size: [1, 1],
+          unpack: { item: 'fixture_part', count: 1, simSeconds: 1, qualities: { screwing: 1 } },
+        },
+      ],
+      furniture: [
+        {
+          id: 'fixture_bench',
+          name: 'Bench',
+          size: [1, 1, 1],
+          color: '#123456',
+          massKg: 5,
+          breach: fixtureBreach(),
+          material: FIXTURE_MATERIAL,
+          workstation: { id: 'fixture_bench', qualities: { clamping: 1 }, workFactorBonus: 0.1 },
+          takeApart: {
+            yield: {
+              timeGameMinutes: 2,
+              skill: 'crafting',
+              qualities: { screwing: 1, clamping: 1 },
+              yields: [
+                {
+                  item: 'fixture_part',
+                  count: 1,
+                  fractions: [0.5, 1],
+                  rounding: 'floor',
+                  toolModifier: { quality: 'screwing', bonusByLevel: [0.25] },
+                },
+              ],
+            },
+          },
+        },
+      ],
+      boardings: [
+        {
+          id: 'fixture_boarding',
+          name: 'Fixture boarding',
+          fits: 'door',
+          color: '#654321',
+          thicknessBlocks: 0.1,
+          boards: [{ from: 0, height: 1 }],
+          takeApart: {
+            timeGameMinutes: 2,
+            skill: 'crafting',
+            qualities: { screwing: 1, clamping: 1 },
+            yields: [
+              {
+                item: 'fixture_part',
+                count: 1,
+                fractions: [0.5, 1],
+                rounding: 'floor',
+                toolModifier: { quality: 'screwing', bonusByLevel: [0.25] },
+              },
+            ],
+          },
+        },
+      ],
+    };
+    expect(buildRegistry([{ source, data: baseData }]).issues).toEqual([]);
+
+    const badItem = structuredClone(baseData);
+    badItem.items[2]!.disassembly!.qualities = { welding: 1 } as never;
+    expect(buildRegistry([{ source, data: badItem }]).issues).toContainEqual({
+      source,
+      path: 'items[2].disassembly.qualities.welding',
+      message: 'no tool quality "welding"',
+    });
+
+    const badPiece = structuredClone(baseData);
+    badPiece.furniture[0]!.takeApart!.yield!.qualities = { milling: 1 } as never;
+    expect(buildRegistry([{ source, data: badPiece }]).issues).toContainEqual({
+      source,
+      path: 'furniture[0].takeApart.yield.qualities.milling',
+      message: 'no tool quality "milling"',
+    });
+
+    const badBoarding = structuredClone(baseData);
+    badBoarding.boardings[0]!.takeApart!.qualities = { forging: 1 } as never;
+    expect(buildRegistry([{ source, data: badBoarding }]).issues).toContainEqual({
+      source,
+      path: 'boardings[0].takeApart.qualities.forging',
+      message: 'no tool quality "forging"',
+    });
+
+    // Workstation-only quality (`clamping`) must be rejected by handheld-only consumers.
+    const badUnpack = structuredClone(baseData);
+    badUnpack.items[3]!.unpack!.qualities = { clamping: 1 } as never;
+    expect(buildRegistry([{ source, data: badUnpack }]).issues).toContainEqual({
+      source,
+      path: 'items[3].unpack.qualities.clamping',
+      message: 'no tool quality "clamping"',
+    });
+
+    const badItemModifier = structuredClone(baseData);
+    badItemModifier.items[2]!.disassembly!.yields[0]!.toolModifier = { quality: 'clamping', bonusByLevel: [0.25] };
+    expect(buildRegistry([{ source, data: badItemModifier }]).issues).toContainEqual({
+      source,
+      path: 'items[2].disassembly.yields[0].toolModifier.quality',
+      message: 'no tool quality "clamping"',
+    });
+
+    const badLiquidModifier = structuredClone(baseData);
+    badLiquidModifier.items[2]!.disassembly!.liquidRecovery!.toolModifier = {
+      quality: 'clamping',
+      bonusByLevel: [0.25],
+    };
+    expect(buildRegistry([{ source, data: badLiquidModifier }]).issues).toContainEqual({
+      source,
+      path: 'items[2].disassembly.liquidRecovery.toolModifier.quality',
+      message: 'no tool quality "clamping"',
+    });
+
+    const badFurnitureModifier = structuredClone(baseData);
+    badFurnitureModifier.furniture[0]!.takeApart!.yield!.yields[0]!.toolModifier = {
+      quality: 'clamping',
+      bonusByLevel: [0.25],
+    };
+    expect(buildRegistry([{ source, data: badFurnitureModifier }]).issues).toContainEqual({
+      source,
+      path: 'furniture[0].takeApart.yield.yields[0].toolModifier.quality',
+      message: 'no tool quality "clamping"',
+    });
+
+    const badBoardingModifier = structuredClone(baseData);
+    badBoardingModifier.boardings[0]!.takeApart!.yields[0]!.toolModifier = {
+      quality: 'clamping',
+      bonusByLevel: [0.25],
+    };
+    expect(buildRegistry([{ source, data: badBoardingModifier }]).issues).toContainEqual({
+      source,
+      path: 'boardings[0].takeApart.yields[0].toolModifier.quality',
+      message: 'no tool quality "clamping"',
+    });
+  });
+
   it('keeps every sleep surface that is carried like a rug poorer than every fixed one', () => {
     const sleepers = [...baseRegistry.furniture.values()].filter((def) => def.rest?.sleep === true);
     const carried = sleepers.filter((def) => def.cover === true);
@@ -4092,6 +4270,14 @@ describe('content', () => {
     expect(patternOf('fixture_unpatterned')).toBe('none');
     for (const pattern of authored) {
       expect(patternOf(`fixture_${pattern}`)).toBe(pattern);
+    }
+  });
+
+  it('keeps every spent case in the material category', () => {
+    const spentCases = [...baseRegistry.items.values()].filter(({ id }) => id.startsWith('spent_case_'));
+    expect(spentCases.length).toBeGreaterThan(0);
+    for (const item of spentCases) {
+      expect(item.category, item.id).toBe('material');
     }
   });
 });

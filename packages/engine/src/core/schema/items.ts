@@ -764,6 +764,8 @@ export const RecoveryWorkSchema = strictObject({
   timeGameMinutes: PositiveGameMinutes,
   /** Mechanism role; the provider's skill scales the yields, and a role with no provider adds no requirement. */
   skill: capabilitySelection('skills'),
+  /** Mandatory tool qualities required for this recovery; missing any refuses recovery rather than degrading to salvage. */
+  qualities: optional(record(Id, QualityLevel)),
   yields: pipe(array(DisassemblyYieldSchema), nonEmpty('needs at least one yield')),
 });
 

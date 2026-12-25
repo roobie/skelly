@@ -102,7 +102,7 @@ local spentCase(id, name, weight, description, model, soundsLike=null, buoyancy=
         "timeGameMinutes": 7,
         "skill": "mechanics",
         "yields": [
-          { "item": "scrap_metal", "count": 1, "fractions": [0.5, 1], "rounding": "floor" },
+          { "item": "scrap_steel", "count": 1, "fractions": [0.5, 1], "rounding": "floor" },
           { "item": "electrical_tape", "count": 1, "fractions": [0.5, 1], "rounding": "floor" }
         ]
       }
@@ -135,7 +135,7 @@ local spentCase(id, name, weight, description, model, soundsLike=null, buoyancy=
       "disassembly": {
         "timeGameMinutes": 8,
         "skill": "mechanics",
-        "yields": [{ "item": "scrap_metal", "count": 1, "fractions": [0.5, 1], "rounding": "floor" }]
+        "yields": [{ "item": "scrap_steel", "count": 1, "fractions": [0.5, 1], "rounding": "floor" }]
       },
       "firearmAttachmentEffects": {
         "kind": "suppressor",
@@ -183,7 +183,7 @@ local spentCase(id, name, weight, description, model, soundsLike=null, buoyancy=
       "qualities": { "screwing": 1 },
       "components": [
         [{ "item": "flashlight", "count": 1 }],
-        [{ "item": "scrap_metal", "count": 1 }],
+        [{ "item": "scrap_steel", "count": 1 }],
         [{ "item": "electrical_tape", "count": 1 }],
         [{ "item": "fastener_pack", "count": 1 }]
       ],
