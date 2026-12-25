@@ -1,7 +1,7 @@
 /**
  * The motion owner's port on a Rapier world: one moving car made of envelopes over terrain colliders that follow it,
- * among fixed colliders for what stands in its window, driven by the raycast contact model. A step is a function of the
- * world, the car and the input alone, and a save takes the solver's own bytes, so a restored drive goes on as the one it
+ * among fixed colliders for what stands in its window, driven by a contact model. A step is a function of the world,
+ * the car and the input alone, and a save takes the solver's own bytes, so a restored drive goes on as the one it
  * was taken from.
  */
 
@@ -40,6 +40,7 @@ import {
   type MotionWorld,
   STEP_SECONDS,
 } from './contactModel.ts';
+import type { NamedContactModel } from './contactModels.ts';
 import { ObstacleColliders, type ObstacleCounts, type SavedObstacle } from './obstacleColliders.ts';
 import { createRaycastModel } from './raycastModel.ts';
 import {
@@ -83,16 +84,27 @@ const reachOf = (envelopes: readonly VehicleEnvelope[], { wheels }: MovingBuild[
   Math.sqrt(Math.max(...envelopes.flatMap(({ points }) => points.map(([x, y, z]) => x * x + y * y + z * z)))) +
   Math.max(0, ...wheels.map(({ rollingRadiusMetres }) => rollingRadiusMetres));
 
-export interface RapierPortOptions {
+/**
+ * Where a build's solid shape comes from: content, or, for a test's made-up car that no content describes, the caller.
+ */
+type ShapeSource =
+  | { readonly registry: Registry; readonly envelopes?: never }
+  | { readonly registry?: never; readonly envelopes: (build: MovingBuild) => readonly VehicleEnvelope[] };
+
+export type RapierPortOptions = ShapeSource & {
   readonly api: MotionApi;
-  readonly registry: Registry;
   readonly source: TerrainSource;
   /** The downward acceleration content states; see `worldGravity`. */
   readonly gravity: number;
   readonly reach?: PatchReach;
+  /**
+   * How the car meets the ground; the game's is the default. Handed in rather than looked up by name, because another
+   * model's imports would join the simulation's sources, which its fingerprint keeps free of presentation libraries.
+   */
+  readonly contactModel?: NamedContactModel;
   /** @internal For tests, which hold the choice against the solver's own unit. */
   readonly units?: SolverUnits;
-}
+};
 
 /** What the port gives a save: the solver's bytes and everything beside them that the next step reads. @internal Exported for tests. */
 export interface RapierPortState {
@@ -242,14 +254,11 @@ export const groundColumns = (
   return [...columns.values()];
 };
 
-export const createRapierPort = ({
-  api,
-  registry,
-  source,
-  gravity,
-  reach = DEFAULT_REACH,
-  units = SOLVER_UNITS,
-}: RapierPortOptions): RapierPort => {
+export const createRapierPort = (options: RapierPortOptions): RapierPort => {
+  const { api, source, gravity, reach = DEFAULT_REACH, units = SOLVER_UNITS } = options;
+  const model = options.contactModel ?? { name: 'raycast', create: createRaycastModel };
+  const shapeOf = (build: MovingBuild): readonly VehicleEnvelope[] =>
+    options.envelopes ? options.envelopes(build) : envelopesOf(options.registry, build.vehicle, build.car);
   let active: Active | undefined;
   /** The solver's own settings, which a restored world no longer holds, read from the first world made. */
   let stock: { readonly unit: number; readonly allowed: number; readonly prediction: number } | undefined;
@@ -289,7 +298,7 @@ export const createRapierPort = ({
     active = undefined;
   };
 
-  const contactOf = (context: Active['context']): ContactModel => createRaycastModel(context);
+  const contactOf = (context: Active['context']): ContactModel => model.create(context);
 
   const contextOf = (world: MotionWorld, body: MotionBody, build: MovingBuild): Active['context'] => ({
     api,
@@ -313,7 +322,7 @@ export const createRapierPort = ({
     const world = newWorld();
     try {
       const body = world.createRigidBody(carBodyDesc(api, build.car, pose).setCcdEnabled(true).setCanSleep(false));
-      const envelopes = envelopesOf(registry, build.vehicle, build.car);
+      const envelopes = shapeOf(build);
       const colliders = envelopes.map(({ fittingId, slot, part, points }) => {
         const desc = api.ColliderDesc.convexHull(Float64Array.from(points.flat()));
         if (!desc) {
@@ -552,13 +561,10 @@ export const createRapierPort = ({
     );
 
   return {
-    contactModel: 'raycast',
+    contactModel: model.name,
     activate,
     step,
-    wheelSpeeds: () => {
-      const state = required().contact.state();
-      return state.model === 'raycast' ? state.wheels.map(({ spinRate }) => spinRate) : [];
-    },
+    wheelSpeeds: () => required().contact.wheelSpeeds(),
     snapshot,
     restore,
     groundNeeded,

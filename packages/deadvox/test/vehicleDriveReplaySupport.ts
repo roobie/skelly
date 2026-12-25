@@ -35,10 +35,10 @@ import { simulationTerrainSource } from '../src/vehicleMotion/terrainSource.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { routerPorts } from './commandRouterPorts.ts';
-import { api, GRAVITY } from './driveSpikeSupport.ts';
 import { registerFuelled } from './fixtures/fuelledVehicle.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
 import { formatWorldOptions } from './snapshotTestSupport.ts';
+import { api, GRAVITY } from './vehicleTestSupport.ts';
 
 export const registry: Registry = baseRegistry();
 export const scale = { ...makeScale(0.5), minCy: 0, maxCy: 1 };
