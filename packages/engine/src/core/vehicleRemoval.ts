@@ -74,12 +74,9 @@ const attemptRemoval = (context: RemovalContext, request: VehicleTransfer): stri
         if (supply.readColumn(toChunk(x), toChunk(z))) {
           throw expanded;
         }
-        return (
-          inventory.registry.blocks[terrain.getBlock(x, y, z)]!.solid ||
-          occupancy.isSolid(x, y, z) ||
-          request.keepClear?.(x, y, z) === true
-        );
+        return inventory.registry.blocks[terrain.getBlock(x, y, z)]!.solid || occupancy.isSolid(x, y, z);
       },
+      ...(request.keepClear ? { keepClear: request.keepClear } : {}),
     },
     boxes,
     fitting.item,
