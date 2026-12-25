@@ -377,13 +377,10 @@ const fallBlock = (
       if (fallingBoxRefusal(clearing, landing, [1, cell[1] - landing[1] + 1, 1])) {
         return stopped;
       }
-      const roots = [
-        clearing.inventory.entities.filling(...landing),
-        // Also an open one: rubble left standing in a window's opening leaves its later ruin nowhere to drop to.
-        clearing.inventory.entities.windowAt(...landing),
+      const unheld = [
         ...floorLossRoots(clearing, [cell[0], cell[1] + 1, cell[2]]),
         ...hostLossRoots(clearing, [cell[0], cell[1] - 1, cell[2]]),
-      ].filter((root): root is BlockEntity => root !== undefined);
+      ];
       const landed = provisionalMover(
         {
           ...strike,
@@ -392,11 +389,24 @@ const fallBlock = (
         },
         cell,
       );
-      const needsRuin = roots.length > 0 || clearing.inventory.mountsOn({ kind: 'cell', cell }).length > 0;
-      const plan = needsRuin
-        ? planRuin(landed, roots, [], { supportLosses: [{ kind: 'cell', cell }], burying: landing })
-        : undefined;
-      if (needsRuin && !plan) {
+      /** The ruin of what stands in `cells` with what lost its hold; null for nothing to ruin, undefined for no room. */
+      const ruinOf = (cells: readonly Vec3[]) => {
+        const { entities } = clearing.inventory;
+        const roots = [
+          // Also an open window: rubble left standing in its opening leaves its later ruin nowhere to drop to.
+          ...cells.flatMap((at) => [entities.filling(...at), entities.windowAt(...at)]),
+          ...unheld,
+        ].filter((root): root is BlockEntity => root !== undefined);
+        return roots.length > 0 || clearing.inventory.mountsOn({ kind: 'cell', cell }).length > 0
+          ? planRuin(landed, roots, [], { supportLosses: [{ kind: 'cell', cell }], burying: landing })
+          : null;
+      };
+      const through = ruinOf(
+        Array.from({ length: cell[1] - landing[1] + 1 }, (_, up): Vec3 => [landing[0], landing[1] + up, landing[2]]),
+      );
+      // A fall never stops for what it passes: with no room to ruin that, it breaks only what stands where it lands.
+      const plan = through === undefined ? ruinOf([landing]) : through;
+      if (plan === undefined) {
         return stopped;
       }
       let destroyed: BlockEntity[] = [];

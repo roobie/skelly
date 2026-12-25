@@ -62,8 +62,26 @@ const breakLegs = (standing: Standing, legs: readonly Vec3[]) => {
 };
 const feetIn = (turn: Turn) => feet.map((cell) => placedCell({ size: tower.size, origin: [0, 0, 0], turn }, cell));
 
-it.each([0, 1, 2, 3] as const)('brings the whole cab to the ground with its last leg, in turn %i', (turn) => {
+/** The ladder and the hatch over it, the way up the tower. */
+const wayUp = ({ session }: Standing) => {
+  const { entities } = session.inventory;
+  return [...entities.records].filter((piece) => {
+    const { climbable, door } = entities.defOf(piece);
+    return climbable || door?.hatch;
+  });
+};
+
+it.each([
+  [0, 'shut'],
+  [1, 'open'],
+  [2, 'shut'],
+  [3, 'open'],
+] as const)('brings the whole cab to the ground with its last leg, in turn %i with the hatch %s', (turn, lid) => {
   const standing = furnishedTower({ turn, spawn: clear });
+  const [hatchPiece] = wayUp(standing).filter((piece) => standing.session.entities.defOf(piece).door);
+  if (lid === 'open') {
+    expect(standing.session.entities.setOpen(hatchPiece!, true)).toBeUndefined();
+  }
   const legs = feetIn(turn);
   const cab = cabStanding(standing, turn).length;
   expect(legs).toHaveLength(4);
@@ -71,6 +89,7 @@ it.each([0, 1, 2, 3] as const)('brings the whole cab to the ground with its last
   expect(cabStanding(standing, turn).length).toBeGreaterThan(cab / 2);
   breakLegs(standing, legs.slice(0, 1));
   expect(cabStanding(standing, turn)).toEqual([]);
+  expect(wayUp(standing)).toEqual([]);
   expect(hanging(standing)).toEqual([]);
   expect(unsupported(standing)).toEqual([]);
   // The wreck lies on the ground: fallen legs that bear weight leave pillars up to where the floor was.

@@ -6,7 +6,7 @@ import { paddedIndex } from '@skelly/engine/internal/core/meshInput.ts';
 import { playerWork } from '@skelly/engine/internal/core/rampSurface.ts';
 import { type ColumnSource, type FurnitureSpawn, SupplyFootprints } from '@skelly/engine/internal/core/site.ts';
 import type { BlockBox } from '@skelly/engine/internal/core/structure.ts';
-import { strikeTerrain } from '@skelly/engine/internal/core/terrainStrike.ts';
+import { cascadeSupport, strikeTerrain } from '@skelly/engine/internal/core/terrainStrike.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { affectedChunks } from '@skelly/engine/internal/core/world.ts';
 import type { MesherHandlers } from '@skelly/engine/internal/game/mesherProtocol.ts';
@@ -113,6 +113,12 @@ const fixtureRegistry = () => {
     shape: [{ position: [0.4, 0.5, 0.4], size: [0.2, 0.5, 0.2] }],
     ruin: { debris: [{ item: stock, count: 1 }] },
   });
+  registry.furniture.set(rungType, {
+    ...registry.furniture.get('ladder')!,
+    id: rungType,
+    size: [1, 1, 1],
+    ruin: { debris: [{ item: stock, count: rungDebris }] },
+  });
   return registry;
 };
 interface Variant {
@@ -124,7 +130,30 @@ interface Variant {
   leaf?: boolean;
   collision?: boolean;
   lamp?: boolean;
+  /**
+   * A lone block in the air with a rung hung half way down under it. Debris falls to the cell over the landing and
+   * from there only onto floor beside it: `open` has such floor, `shaft` walls the rung in.
+   */
+  fall?: 'open' | 'shaft';
 }
+/** The lone block and, under it, the rung on the wall behind it and where the block lands. */
+const falling: Vec3 = [4, 6, 12];
+const rungPos: Vec3 = [4, 3, 12];
+const landed: Vec3 = [4, 1, 12];
+const rungType = 'terrain_fixture_rung';
+/** More than the one pile there is room for over the landing. */
+const rungDebris = 2;
+const pillar = ([x, , z]: Vec3, block: number): BlockBox => ({ min: [x, 1, z], max: [x + 1, 5, z + 1], block });
+const fallStructures = (fall: Variant['fall'], block: number): BlockBox[] => {
+  if (!fall) {
+    return [];
+  }
+  const [x, y, z] = falling;
+  const behind = pillar([x - 1, y, z], block);
+  const sides = [pillar([x + 1, y, z], block), pillar([x, y, z - 1], block), pillar([x, y, z + 1], block)];
+  const floorBeside: BlockBox = { min: [x + 1, 1, z], max: [x + 2, 2, z + 1], block };
+  return [{ min: falling, max: [x + 1, y + 1, z + 1], block }, behind, ...(fall === 'shaft' ? sides : [floorBeside])];
+};
 const fixtureSpawns = (variant: Variant): FurnitureSpawn[] => [
   {
     spec: {
@@ -146,6 +175,9 @@ const fixtureSpawns = (variant: Variant): FurnitureSpawn[] => [
   },
   ...(variant.lamp
     ? [{ spec: { type: lampType, pos: lampPos, size: [1, 1, 1] as Vec3, facing: 'n' as const }, loot: [] }]
+    : []),
+  ...(variant.fall
+    ? [{ spec: { type: rungType, pos: rungPos, size: [1, 1, 1] as Vec3, facing: 'e' as const }, loot: [] }]
     : []),
 ];
 const fixtureGround = (full: boolean | undefined) =>
@@ -171,6 +203,7 @@ const fixture = (
     { min: [CHUNK - 2, 1, 2], max: [CHUNK + 3, 8, 3], block: floor },
     { min: [CHUNK - 2, 1, 4], max: [CHUNK + 3, 8, 5], block: floor },
     { min: [CHUNK + 4, 1, 8], max: [CHUNK + 5, 2, 9], block: floor },
+    ...fallStructures(variant.fall, floor),
   ];
   const terrain: TerrainPlan = {
     seed: 7,
@@ -257,26 +290,27 @@ const fixture = (
     }
   }
   const snapshot = () => session.snapshot({ worldId: 'terrain-fixture', characterId: 'terrain-character' });
+  const context = () => ({
+    terrain: canonical,
+    project: () => session.projectSupply(source),
+    // Every blow through here plans on a projection, the way a column not yet taken in does.
+    takenIn: () => false,
+    mover: {
+      inventory,
+      terrainSolid: worldSolid(world, registry, inventory.entities),
+      blockSize: scale.blockSize,
+      player: session.body,
+      others: [],
+      stamina: 100,
+    },
+  });
   const strike = (strength = 20, kind: 'blunt' | 'cut' | 'pierce' = 'blunt') =>
-    strikeTerrain(
-      {
-        terrain: canonical,
-        project: () => session.projectSupply(source),
-        // Every blow through here plans on a projection, the way a column not yet taken in does.
-        takenIn: () => false,
-        mover: {
-          inventory,
-          terrainSolid: worldSolid(world, registry, inventory.entities),
-          blockSize: scale.blockSize,
-          player: session.body,
-          others: [],
-          stamina: 100,
-        },
-      },
-      cell,
-      { strength, kind },
-      'work',
-    );
+    strikeTerrain(context(), cell, { strength, kind }, 'work');
+  /** Lets the lone block find that nothing holds it. */
+  const drop = () => {
+    world.support.lost(registry, [falling[0], falling[1] - 1, falling[2]], scale.blockSize);
+    return cascadeSupport(context(), 100);
+  };
   const playerStrike = (strength: number) => {
     const hands = { right: null, left: null };
     const started = session.playerCombat.beginMeleeSwing({
@@ -307,6 +341,7 @@ const fixture = (
     source,
     snapshot,
     strike,
+    drop,
     playerStrike,
     arrive,
     floor,
@@ -1050,6 +1085,19 @@ describe('supply-aware terrain destruction', () => {
     expect(f.playerStrike(20)).toBe(true);
     const restored = await restore(f, variant);
     expect(restored.world.dug.has(...cell)).toBe(true);
+  });
+
+  it.each([
+    ['open', 'breaks a piece hung half way down the path of a falling block', false],
+    ['shaft', 'brings a block down past a piece whose things have no room, and leaves the piece', true],
+  ] as const)('%s: %s', (fall, _name, stays) => {
+    const f = fixture({ arrived: true, fall });
+    const rung = () => f.inventory.entities.at(...rungPos);
+    expect(rung()).toBeDefined();
+    f.drop();
+    expect(f.canonical.getBlock(...falling)).toBe(0);
+    expect(f.canonical.getBlock(...landed)).toBe(f.registry.blockIds.get(rubbleType));
+    expect(rung() !== undefined).toBe(stays);
   });
 
   it('removes a floorless fixed leaf instead of merely opening it', () => {

@@ -626,7 +626,7 @@ what stands under it goes, and goes with what holds it up: a climbable piece han
 the wall behind it, so a downspout torn off at one segment keeps the segments above,
 and a ceiling mount hangs from the block over it, so a lamp outlasts the cupboard
 under it but not its ceiling. A fitted cupboard stands on its floor and goes with it.
-A fitted window goes with the wall under it, and with rubble falling into its opening,
+A fitted window goes with the wall under it, and with rubble falling into or through its opening,
 whatever its pane and sash leave open, so no frame hangs in the air; rubble lying in an
 opening would also leave the window's own drops nowhere to go. A pile where rubble lands
 is buried by it, so it asks for no room elsewhere.
@@ -3069,8 +3069,9 @@ application rather than weapon-class special cases. See `packages/engine/src/cor
   `TerrainCracks` and `crackStrokes`.
 - **Unheld cells fall as rubble.** A structure cell left unheld when the cell that
   held it breaks drops straight down and lands as its material's rubble, so no wall
-  floats after its support goes. The fall crushes bodies in its path and buries what
-  it lands on, because collapse is danger, not deletion. The rules and their reasons
+  floats after its support goes. The fall crushes bodies and breaks furniture along its
+  path, and buries what it lands on, because collapse is danger, not deletion; furniture
+  whose things have no room is passed rather than leaving the cell hanging. The rules and their reasons
   are under `SLICE-5.md`, "Support"; see `packages/engine/src/core/terrainStrike.ts`,
   `fallCell` and `cascadeSupport`, `packages/engine/src/core/collapse.ts`,
   `refreshBurial`, and `packages/engine/src/game/session.ts`, `crushBodies`.
