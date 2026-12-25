@@ -1,5 +1,6 @@
 import { requireDayCycle } from '@skelly/engine/content';
 import { bashBlock } from '@skelly/engine/internal/core/blockDamage.ts';
+import { LegSearches } from '@skelly/engine/internal/core/siegeLegs.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { type Actor, dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
 import { makeScale, type SolidAt, type Vec3 } from '@skelly/engine/world';
@@ -67,7 +68,7 @@ const siege = (
     }
   };
   let standing = built;
-  let probes = 0;
+  let searches = 0;
   const isLeg = ([x, y, z]: Vec3) =>
     standing && column(x, z) !== undefined && y >= 1 && y < DECK && !(y === 1 && fallen.has(`${x},${z}`));
   // A ledge half a metre high, north of the legs.
@@ -104,8 +105,12 @@ const siege = (
         hurts += 1;
       },
       legTerrain: {
+        // Asked once by every search around a place, before it reads any cell.
+        mayHoldLeg: () => {
+          searches += 1;
+          return true;
+        },
         kind: (cell) => {
-          probes += 1;
           if (isLeg(cell)) {
             return 'leg';
           }
@@ -157,7 +162,7 @@ const siege = (
     struck,
     fallen,
     hurts: () => hurts,
-    probes: () => probes,
+    searches: () => searches,
     build: () => {
       standing = true;
       for (const leg of LEGS) {
@@ -210,15 +215,42 @@ it.each([
 
 it('searches a place once for all who notice their prey there, until terrain near it changes', () => {
   const tower = siege(FIVE, { built: false });
-  tower.run(30, () => tower.probes() > 0);
-  const oneSearch = tower.probes();
-  expect(oneSearch).toBeGreaterThan(0);
   // All five have the player in sight, in one cell.
   tower.run(5);
-  expect(tower.probes()).toBe(oneSearch);
+  expect(tower.searches()).toBe(1);
   tower.build();
   tower.run(30, () => tower.besieging() === 1);
   expect(tower.besieging()).toBe(1);
+  expect(tower.searches()).toBe(2);
+});
+
+it('finds a leg in the outermost cell that a place in the searched cell can reach, on every side', () => {
+  const legs: Vec3[] = [
+    [31, 1, 23],
+    [15, 1, 23],
+    [23, 1, 31],
+    [23, 1, 15],
+  ];
+  const searches = new LegSearches(
+    {
+      kind: ([x, y, z]) => {
+        if (y === 1 && legs.some((leg) => leg[0] === x && leg[2] === z)) {
+          return 'leg';
+        }
+        return y <= 0 ? 'footing' : 'other';
+      },
+      damage: () => 0,
+    },
+    { blockSize: 0.5, keeps: false },
+  );
+  // Four places in one cell, each against the side that faces its leg.
+  const places: Vec3[] = [
+    [23.9, DECK, 23.5],
+    [23.1, DECK, 23.5],
+    [23.5, DECK, 23.9],
+    [23.5, DECK, 23.1],
+  ];
+  expect(places.map((place) => searches.near(place, 4))).toEqual(legs.map((leg) => [leg]));
 });
 
 it('lets two hordes of two, from opposite sides, hurt one leg together', () => {

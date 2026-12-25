@@ -153,12 +153,12 @@ export class LegSearches {
     return made.legs;
   }
 
-  /** Every leg that any place in a cell could be within `metres` of. */
+  /** Every leg that any place in a cell could be within `metres` of, going by its middle. */
   private aroundCell([cx, top, cz]: Vec3, metres: number): Search {
     const radius = metres / this.blockSize;
     const bottom = top - Math.ceil(SEARCH_DEPTH_METRES / this.blockSize);
-    const min: Vec3 = [Math.floor(cx - radius), bottom - 1, Math.floor(cz - radius)];
-    const max: Vec3 = [Math.floor(cx + 1 + radius), top, Math.floor(cz + 1 + radius)];
+    const min: Vec3 = [Math.ceil(cx - radius - 0.5), bottom - 1, Math.ceil(cz - radius - 0.5)];
+    const max: Vec3 = [Math.floor(cx + radius + 0.5), top, Math.floor(cz + radius + 0.5)];
     const legs: Vec3[] = [];
     if (this.terrain.mayHoldLeg?.(min, max) === false) {
       return { min, max, legs };
