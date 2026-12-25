@@ -1,6 +1,8 @@
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
-import type { Vec3 } from '@skelly/engine/world';
+import type { Facing, Vec3 } from '@skelly/engine/world';
+import { PowerInstruments } from '@skelly/presentation/internal/render/powerInstruments.ts';
 import { contentLookup } from '@skelly/presentation/ui';
+import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { baseContentSources } from './baseContentFiles.ts';
 import { overlayContent } from './baseRegistry.ts';
@@ -40,11 +42,15 @@ const content = overlayContent({ ...withTurret(registry), actors: new Map(regist
   },
 ]);
 
-const turretAt = (pos: Vec3) => ({ type: TURRET, pos, size: [1, 3, 1] as Vec3, facing: 'n' as const });
-const wired = { ...device(TURRET, [7, 1, 7], 'plant'), entitySpec: turretAt([7, 1, 7]) };
+const turretAt = (pos: Vec3, facing: Facing = 'n') => ({ type: TURRET, pos, size: [1, 3, 1] as Vec3, facing });
+const wiredFacing = (facing: Facing) => ({
+  ...device(TURRET, [7, 1, 7], 'plant'),
+  entitySpec: turretAt([7, 1, 7], facing),
+});
+/** As most cases stand it; the other facings stand on the same cell. */
+const wired = wiredFacing('n');
 /** The same piece in front of the same zombie, that no wiring or cable reaches. */
 const loose = turretAt([9, 1, 8]);
-const placements = [...devices, wired];
 
 /** The same content with so little fuel in the generator's tank that it runs out within a few shots. */
 const running = content.furniture.get(generator.entitySpec!.type)!;
@@ -59,10 +65,21 @@ const nearlyDry = {
 /** The cable cases' plant with a turret facing north at a zombie four cells off. */
 const yard = (
   restore?: SaveSnapshot,
-  { from = content, actorReady }: { from?: typeof content; actorReady?: (x: number, z: number) => boolean } = {},
+  {
+    from = content,
+    actorReady,
+    facing = 'n',
+    zombieAt = [7.5, 1, 2.5],
+  }: {
+    from?: typeof content;
+    actorReady?: (x: number, z: number) => boolean;
+    facing?: Facing;
+    zombieAt?: Vec3;
+  } = {},
 ) => {
-  const shots: { uid: number; time: number }[] = [];
+  const shots: { uid: number; time: number; from: Vec3; to: Vec3 }[] = [];
   const noises: boolean[] = [];
+  const placements = [...devices, wiredFacing(facing)];
   const made = fixture(restore, undefined, placements, {
     content: from,
     ...(actorReady ? { actorReady } : {}),
@@ -75,12 +92,12 @@ const yard = (
         }
       },
     },
-    onTurretShot: ({ entityUid }) => shots.push({ uid: entityUid, time: made.session.sim.time }),
+    onTurretShot: ({ entityUid, from, to }) => shots.push({ uid: entityUid, time: made.session.sim.time, from, to }),
   });
   const { session, piece } = made;
   const zombie = restore
     ? [...session.actorStore.entries()][0]![0]
-    : session.actors.add(content.actors.get('shambler')!, [7.5, 1, 2.5], [0, 0, 1]);
+    : session.actors.add(content.actors.get('shambler')!, zombieAt, [0, 0, 1]);
   const turret = piece(wired);
   const health = () => Object.values(session.actorStore.get(zombie)?.regions ?? {}).reduce((sum, v) => sum + v, 0);
   const run = (seconds: number) => {
@@ -102,6 +119,44 @@ const yard = (
 };
 
 describe('a turret in play', () => {
+  it('points its drawn head to the piece front at rest, part of the way mid-turn and along its shot', () => {
+    // Turned to face east, with the zombie ahead and off to one side so that the head has to turn to it.
+    const { session, turret, shots, run } = yard(undefined, { facing: 'e', zombieAt: [12.5, 1, 10.5] });
+    const instruments = new PowerInstruments(0.5, []);
+    const pivot = new Vector3(...turretSpec.pivot.map((value, axis) => (turret.pos[axis]! + value) * 0.5));
+    /** Where the head over this turret's pivot points, as drawn. */
+    const head = () => {
+      instruments.sync(session.entities, (piece) => session.power!.instruments(piece), session.sim.time);
+      instruments.group.updateMatrixWorld(true);
+      const [nearest] = instruments.group.children
+        .map((group) => group.getObjectByName('turret:pitch')!)
+        .sort(
+          (a, b) =>
+            a.getWorldPosition(new Vector3()).distanceTo(pivot) - b.getWorldPosition(new Vector3()).distanceTo(pivot),
+        );
+      return new Vector3(0, 0, -1).applyQuaternion(nearest!.getWorldQuaternion(new Quaternion()));
+    };
+    const front = new Vector3(1, 0, 0);
+    expect(head().angleTo(front)).toBeCloseTo(0);
+
+    for (let step = 0; step < 100 && turret.turret?.target === undefined; step++) {
+      run(STEP);
+    }
+    run(STEP);
+    const turning = head();
+    expect(shots).toEqual([]);
+
+    for (let step = 0; step < 100 && shots.length === 0; step++) {
+      run(STEP);
+    }
+    const [{ from, to }] = shots as [(typeof shots)[number]];
+    const shot = new Vector3(...to).sub(new Vector3(...from)).normalize();
+    expect(head().angleTo(shot)).toBeCloseTo(0, 1);
+    expect(turning.angleTo(front)).toBeGreaterThan(0);
+    expect(turning.angleTo(shot)).toBeGreaterThan(0.05);
+    expect(turning.angleTo(front) + turning.angleTo(shot)).toBeCloseTo(front.angleTo(shot), 1);
+  });
+
   it('hurts the zombie while wired and powered, and the unwired one beside it never fires', () => {
     const { run, health, shots, turret } = yard();
     const before = health();

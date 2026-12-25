@@ -40,7 +40,13 @@ export const turretLook = {
   yoke: [{ position: [0, -0.3, 0], size: [0.4, 0.1, 0.2], color: '#555555' }],
   head: [{ position: [0, 0, 0], size: [0.4, 0.3, 0.5], color: '#777777' }],
   lens: { position: [0, 0, -0.3], size: [0.2, 0.2, 0.1], color: '#220000', glow: '#ff0000', guard: 0.5, locked: 2 },
-  beam: { widthMetres: 0.05, lifeRealSeconds: 0.2, flashRadiusMetres: 0.2, light: { intensity: 2, radiusMetres: 3 } },
+  beam: {
+    widthMetres: 0.05,
+    lifeRealSeconds: 0.2,
+    flashRadiusMetres: 0.2,
+    flashLifeRealSeconds: 0.1,
+    light: { intensity: 2, radiusMetres: 3 },
+  },
 };
 
 export const turretPiece = (extra: object = {}) => ({

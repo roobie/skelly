@@ -27,6 +27,11 @@ const unfit = [
     piece: turretPiece({ power: { device: 'fuel_generator', fuelLitres: 0, enabled: false } }),
     refusal: 'a turret draws on a consumer',
   },
+  {
+    title: 'no look for its head',
+    piece: turretPiece({ power: { device: TURRET, fuelLitres: 0, enabled: true } }),
+    refusal: 'a turret needs a turret look for its head',
+  },
   { title: 'an unknown damage kind', piece: beam({ kind: 'no_kind' }), refusal: 'no damage kind "no_kind"' },
   { title: 'an unknown sound', piece: beam({ sound: 'no_sound' }), refusal: 'no sound event "no_sound"' },
   { title: 'a beam no actor can hear', piece: beam({ sound: MUTE }), refusal: LOSES_SHOTS },
