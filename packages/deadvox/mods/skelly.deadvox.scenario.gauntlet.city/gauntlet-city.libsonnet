@@ -3,10 +3,9 @@
 // the world seed. Each car names its own strip vocabulary, because its parts are its blueprint's fittings.
 local decals = import 'decals.libsonnet';
 local vehicles = import 'packages/mods/skelly.ground-vehicles/vehicles.libsonnet';
+local stripped = import 'packages/mods/skelly.ground-vehicles/stripped.libsonnet';
 
 local saloonDoors = ['front_door_near', 'front_door_far', 'rear_door_near', 'rear_door_far'];
-// The taxi's door bands ride its doors, so they come off with them.
-local taxiDoors = saloonDoors + ['front_door_band_near', 'front_door_band_far', 'rear_door_band_near', 'rear_door_band_far'];
 local saloonWheels = ['front_wheel_near', 'front_wheel_far', 'rear_wheel_near', 'rear_wheel_far'];
 local saloonFront = ['bonnet', 'front_wing_near', 'front_wing_far', 'headlamp_near', 'headlamp_far'];
 local muscleDoors = ['front_door_near', 'front_door_far'];
@@ -16,8 +15,8 @@ local hatchFront = ['bonnet', 'front_wing_near', 'front_wing_far', 'headlamp_nea
 local tacticalFront = ['bonnet', 'brush_guard', 'grille', 'headlamp_near', 'headlamp_far'];
 local boxSides = ['box_side_near', 'box_side_far'];
 
-// The wreck strips: what each leaves on the street. `shell` takes everything a wrecker would pull, leaving the
-// body standing on its wheels' worth of shell; a van has no doors to take, so its strips take its box.
+// The wreck strips: what a wrecker pulled from each car on the street. `shell` pulls everything worth taking; a van
+// has no doors to take, so its strips take its box, whose roof goes with any wall it rests on.
 local strips(car) =
   if car == 'police_car' then [
     { id: 'intact', name: 'Police car', removed: [] },
@@ -29,11 +28,11 @@ local strips(car) =
   ]
   else if car == 'taxi' then [
     { id: 'intact', name: 'Taxi', removed: [] },
-    { id: 'doors', name: 'Stripped taxi', removed: taxiDoors },
+    { id: 'doors', name: 'Stripped taxi', removed: saloonDoors },
     { id: 'wheels', name: 'Stripped taxi', removed: saloonWheels },
     { id: 'front', name: 'Stripped taxi', removed: saloonFront + ['front_bumper', 'rear_bumper'] },
     { id: 'rear', name: 'Stripped taxi', removed: ['front_bumper', 'rear_bumper', 'rear_wheel_near', 'rear_wheel_far'] },
-    { id: 'shell', name: 'Wrecked taxi', removed: taxiDoors + saloonWheels + saloonFront + ['front_bumper', 'rear_bumper', 'engine', 'battery', 'roof_sign'] },
+    { id: 'shell', name: 'Wrecked taxi', removed: saloonDoors + saloonWheels + saloonFront + ['front_bumper', 'rear_bumper', 'engine', 'battery', 'roof_sign'] },
   ]
   else if car == 'muscle_car' then [
     { id: 'intact', name: 'Muscle car', removed: [] },
@@ -61,9 +60,9 @@ local strips(car) =
   else [
     { id: 'intact', name: 'Box van', removed: [] },
     { id: 'sides', name: 'Stripped box van', removed: boxSides },
-    { id: 'front', name: 'Stripped box van', removed: ['box_front'] + boxSides },
-    { id: 'roof', name: 'Stripped box van', removed: ['box_roof'] + boxSides },
-    { id: 'shell', name: 'Wrecked box van', removed: ['box_front', 'box_roof'] + boxSides },
+    { id: 'front', name: 'Stripped box van', removed: ['box_front'] },
+    { id: 'roof', name: 'Stripped box van', removed: ['box_roof'] },
+    { id: 'shell', name: 'Wrecked box van', removed: ['box_front'] + boxSides },
   ];
 
 // The cars the streets hold, with the piece size each fits in: a saloon or a muscle car is a touch over four
@@ -81,7 +80,7 @@ local variants = [
     id: 'gauntlet_car_wreck_%s_%s' % [car.id, strip.id],
     name: strip.name,
     size: car.size,
-    vehicle: vehicles { blueprint: car.id, removed: strip.removed },
+    vehicle: vehicles { blueprint: car.id, removed: stripped(car.id, strip.removed) },
   }
   for car in cars
   for strip in strips(car.id)

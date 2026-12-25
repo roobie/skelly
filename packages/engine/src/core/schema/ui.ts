@@ -71,12 +71,21 @@ const UiScreenTextSchema = strictObject({
     seat: ['key', 'part', 'vehicle'],
     /** Getting into the seat looked at, as the hold's choice. */
     getIn: [],
-    /** At the wheel of a car that stands, its engine stopped or running: what the keys there do. */
-    engineOff: ['starter', 'leave'],
-    engineRunning: ['leave'],
-    /** A fuel tank with a vessel in hand: a tap opens the Work on screen, a hold pours. */
+    /** A seat aimed at from another seat of its build: a hold moves there. */
+    moveSeat: ['key', 'part'],
+    /** The part's name for the seat that drives, which shares its item's name with the seat beside it. */
+    driverSeat: [],
+    /** At the wheel of a car that stands with its engine stopped. */
+    engineOff: ['starter'],
+    /**
+     * A doorway of the player's own seat aimed at from it: its door shut, its door open, and a side open by design,
+     * which has none.
+     */
+    doorwayShut: ['key', 'action', 'part'],
+    doorwayOpen: ['key', 'action', 'part'],
+    doorwayBare: ['key'],
+    /** A filler cap with a vessel in hand: a tap opens the Work on screen, a hold draws from its tank. */
     tank: ['key', 'part', 'vehicle'],
-    pourIn: ['item'],
     drawOut: ['item'],
     /** A vessel in one hand while the other holds one too, as the item of a pour. */
     vesselInHand: ['item', 'hand'],
@@ -612,8 +621,8 @@ export const UiTuningSchema = strictObject({
   audioVolumes: strictObject({ master: Fraction, world: Fraction, body: Fraction, ui: Fraction }),
   /** What the rest card calls each kind of rest. */
   restLabels: strictObject({ rest: Name, sleep: Name }),
-  /** Why a door will not close: the player, or something else, is standing in its way. */
-  doorCloseBlockedMessages: strictObject({ player: Name, other: Name }),
+  /** Why a door will not close: the player, a vehicle, or something else, is standing in its way. */
+  doorCloseBlockedMessages: strictObject({ player: Name, other: Name, vehicle: Name }),
   /**
    * Why a piece of furniture can't be lifted, turned, put down or removed, and what the player says on dropping it
    * worn out.

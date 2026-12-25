@@ -156,7 +156,6 @@ export {
   playerPockets,
   pocketGroundItem,
   pourRefusal,
-  pourTuning,
   quickbarPutAway,
   quickbarTake,
   quickestPockets,

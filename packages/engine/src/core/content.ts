@@ -11,6 +11,7 @@ import { actorWearFrame } from './actorWearFit.ts';
 import { aftermathIssues } from './aftermathOdds.ts';
 import { authoredLayoutIssues } from './authoredLayout.ts';
 import { boardingFits } from './blockEntities.ts';
+import { isFullCube } from './blockShape.ts';
 import { buildingBriefIssues } from './buildingBriefs.ts';
 import type { BundleAdmission } from './bundleAdmission.ts';
 import { capabilityIssues, claimed } from './capabilities.ts';
@@ -48,7 +49,7 @@ import { magazineWellCalibre } from './magazine.ts';
 import { mapKitFitIssues, mapKitIssues } from './mapKit.ts';
 import { type MaterialOperation, materialCycle } from './materialCycles.ts';
 import { modelBodyMassKg } from './modelMass.ts';
-import { parkedVehicleIssues } from './parkedVehicles.ts';
+import { parkedVehicleIssues, removedIssues } from './parkedVehicles.ts';
 import { templateStockIssues } from './placementLoot.ts';
 import { POWER_UNITS, type PowerDeviceDef } from './powerContent.ts';
 import { powerInstrumentIssues } from './powerInstruments.ts';
@@ -98,6 +99,7 @@ import {
   type SiteLayoutDef,
   type TemplateDef,
 } from './schema.ts';
+import { shapeBlocks } from './shapeSolid.ts';
 import { rivalDefaultStarts, startRowIssues } from './startIssues.ts';
 import { stowageSlot } from './stowage.ts';
 import { ownershipShapeIssues } from './templateOwnership.ts';
@@ -1860,8 +1862,48 @@ const checkFurnitureColdStore = (registry: Registry, furniture: FurnitureDef, re
   }
 };
 
+/** Whether the piece stops a view through the cell its turret's head turns in. */
+const turretSeesNothing = ({ turret, solid, seeThrough, shape, solidFill }: FurnitureDef): boolean => {
+  if (solid === false || seeThrough) {
+    return false;
+  }
+  const cell = turret!.pivot.map(Math.floor);
+  return (
+    shape === undefined ||
+    solidFill === undefined ||
+    shapeBlocks(shape, solidFill).some((block) => block.every((value, axis) => value === cell[axis]))
+  );
+};
+
+const checkFurnitureTurret = (registry: Registry, furniture: FurnitureDef, report: Report) => {
+  const { turret, power } = furniture;
+  if (!turret) {
+    return;
+  }
+  if (registry.powerDevices.get(power?.device ?? '')?.kind !== 'consumer') {
+    report('furniture', furniture.id, '.turret', 'a turret draws on a consumer');
+  }
+  if (!registry.damageKinds.has(turret.beam.kind)) {
+    report('furniture', furniture.id, '.turret.beam.kind', `no damage kind "${turret.beam.kind}"`);
+  }
+  const sound = registry.sounds.get(turret.beam.sound);
+  if (!sound) {
+    report('furniture', furniture.id, '.turret.beam.sound', `no sound event "${turret.beam.sound}"`);
+  } else if (!sound.noise.enabled || sound.minIntervalSimSeconds !== 0) {
+    // An interval, or two turrets firing at once, would swallow a shot.
+    report('furniture', furniture.id, '.turret.beam.sound', 'every shot must play and make noise');
+  }
+  if (turret.pivot.some((value, axis) => value > furniture.size[axis]!)) {
+    report('furniture', furniture.id, '.turret.pivot', 'must stay within the furniture size');
+  }
+  if (turretSeesNothing(furniture)) {
+    report('furniture', furniture.id, '.turret.pivot', 'the piece blocks its own view from there');
+  }
+};
+
 const checkFurniturePower = (registry: Registry, furniture: FurnitureDef, report: Report) => {
   checkFurnitureMachine(registry, furniture, report);
+  checkFurnitureTurret(registry, furniture, report);
   checkFurnitureColdStore(registry, furniture, report);
   checkFurnitureCharger(registry, furniture, report);
   for (const { path, message } of powerInstrumentIssues(registry, furniture)) {
@@ -1959,7 +2001,7 @@ const checkFurniture = (registry: Registry, report: Report) => {
   checkBoardingRecovery(registry, qualities, report);
 };
 
-/** A furniture vehicle look over a content blueprint: the blueprint must exist, `removed` must name its fittings, and its parts must block within the piece. */
+/** A furniture vehicle look over a content blueprint: the blueprint must exist, what `removed` takes must leave a vehicle that stands together, and its parts must block within the piece. */
 const checkFurnitureVehicle = (registry: Registry, furniture: FurnitureDef, report: Report) => {
   const look = furniture.vehicle;
   if (!look) {
@@ -1970,8 +2012,11 @@ const checkFurnitureVehicle = (registry: Registry, furniture: FurnitureDef, repo
     report('furniture', furniture.id, '.vehicle.blueprint', `no vehicle blueprint "${look.blueprint}"`);
     return;
   }
-  if (look.removed.some((id) => !blueprint.fittings.some((fitting) => fitting.id === id))) {
-    report('furniture', furniture.id, '.vehicle.removed', 'removed names a fitting the blueprint lacks');
+  const gone = removedIssues(look, blueprint);
+  if (gone.length > 0) {
+    for (const [path, message] of gone) {
+      report('furniture', furniture.id, `.vehicle${path}`, message);
+    }
     return;
   }
   if (
@@ -3672,7 +3717,7 @@ const checkBeamShape = (registry: Registry, block: BlockDef, report: Report): vo
   if (!registry.blockMaterials.get(block.material)?.structural) {
     report('blocks', block.id, '.loadPath', 'beams require a structural material');
   }
-  if (!block.solid || block.strut || block.wireMesh || block.fencePosts || block.liquid) {
+  if (!isFullCube(block)) {
     report('blocks', block.id, '.loadPath', 'beams require solid bodies and no other shape');
   }
 };
@@ -3716,7 +3761,7 @@ const checkRampLength = (block: BlockDef, report: Report): void => {
   if (length > MESH_REACH) {
     report('blocks', block.id, '.rampLength', `ramp lengths reach at most ${MESH_REACH} cells, the mesh border`);
   }
-  if (length > 0 && (!block.solid || block.liquid || block.strut || block.wireMesh || block.fencePosts)) {
+  if (length > 0 && !isFullCube(block)) {
     report('blocks', block.id, '.rampLength', 'ramps require solid bodies and no other shape');
   }
   const [eases, stated] = [length > 0, block.slopesFrom !== undefined];

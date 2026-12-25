@@ -122,6 +122,17 @@ export class InputReplayPlayer {
     }
   }
 
+  /**
+   * Plays the presses made after the last recorded tick. They wait until that tick has been simulated: live, its drive
+   * input was sampled before them.
+   */
+  dispatchEndActions(): void {
+    const last = this.inputs.frames.at(-1);
+    if (this.finished && last) {
+      this.dispatchActionsAtTick(this.tickIndex, { ...sampleFromReplayFrame(last), afterLastTick: true });
+    }
+  }
+
   next(): ReplayControlSample | undefined {
     if (this.finished) {
       return;
@@ -129,9 +140,6 @@ export class InputReplayPlayer {
     const sample = sampleFromReplayFrame(this.inputs.frames[this.tickIndex]!);
     this.dispatchActionsAtTick(this.tickIndex, sample);
     this.tickIndex += 1;
-    if (this.finished) {
-      this.dispatchActionsAtTick(this.tickIndex, sample);
-    }
     this.preparedColumnChanges = this.prepareColumnChangesForNextTick();
     this.preparedAdvanceSteps = this.prepareAdvanceStepsForNextTick();
     return sample;

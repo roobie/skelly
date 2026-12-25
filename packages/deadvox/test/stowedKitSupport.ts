@@ -124,8 +124,8 @@ for (const model of built.registry.models.values()) {
 export const { registry } = built;
 
 /** The fixture parked in a fresh inventory, and a way to reach one of its fittings as it stands. */
-export const parkedFixture = (blueprint = 'fixture_kit', origin: Vec3 = [3, 7, -2]) => {
-  const inventory = new Inventory(registry);
+export const parkedFixture = (blueprint = 'fixture_kit', origin: Vec3 = [3, 7, -2], content = registry) => {
+  const inventory = new Inventory(content);
   const id = inventory.registerVehicle({ placementKey: 'fixture.kit', blueprint, origin, facing: 'e' });
   const vehicle = () => inventory.vehicles.get(id)!;
   const fitting = (fittingId: string) => vehicle().fittings.find((each) => each.id === fittingId)!;

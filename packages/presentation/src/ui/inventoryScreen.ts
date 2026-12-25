@@ -144,7 +144,6 @@ export const targetForPackedFloorDrop = (
 import type { ChargerPanel } from './chargerPanel.ts';
 import type { HousingFault } from './housingFaults.ts';
 import type { PowerControlPanel } from './powerControlPanel.ts';
-import type { TankPourAction } from './tankPours.ts';
 
 export interface ScreenHooks {
   /** The page's key bindings: hints show their keys and inventory gestures read their commands. */
@@ -157,8 +156,6 @@ export interface ScreenHooks {
   powerControl?: (entity: BlockEntity) => PowerControlPanel | undefined;
   housingFaults?: (entity: BlockEntity) => readonly HousingFault[];
   chargerRevision?: () => number;
-  /** The pours between a fitted tank and the vessels in hand, which its details offer. */
-  tankPours?: (tank: Item) => readonly TankPourAction[];
   pictures?: { readonly version: number; picture: (item: Item, size?: GridSize) => string | undefined } | undefined;
   /** Draws an item's model for the item viewer; without it the viewer does not open. */
   itemView?: ItemViewSource | undefined;
@@ -282,13 +279,6 @@ interface FurnitureViewModel {
   readonly grids: readonly { readonly label?: string | undefined; readonly grid: StorageViewModel }[];
 }
 
-interface PourOptionViewModel {
-  readonly label: string;
-  readonly span?: string;
-  readonly reason?: string;
-  readonly payload: TankPourAction['payload'];
-}
-
 interface OptionViewModel {
   readonly label: string;
   readonly button: boolean;
@@ -325,8 +315,8 @@ interface DetailsViewModel {
   readonly description?: string | undefined;
   readonly lines: readonly string[];
   readonly options: readonly OptionViewModel[];
-  /** A fitted vehicle part moves only by its service work, so its details offer only its pours. */
-  readonly pourOptions?: readonly PourOptionViewModel[];
+  /** A fitted vehicle part moves only by its service work, and is filled only at its cap. */
+  readonly fitted?: boolean;
   /** The stowed kit in reach of a fitted part: none of a part shut away. */
   readonly holds?: readonly { readonly uid: number; readonly name: string }[];
   readonly attachmentSlots?: readonly AttachmentSlotViewModel[];
@@ -540,22 +530,6 @@ const optionTemplate = (
         </div>
       `;
 
-const pourOptionTemplate = (
-  option: PourOptionViewModel,
-  dispatch: (payload: ReplayActionPayload) => void,
-): TemplateResult =>
-  option.reason === undefined
-    ? html`
-        <button class="inv-option" type="button" data-tank-pour @click=${() => dispatch(option.payload)}>
-          <span>${option.label}</span><span class="inv-time">${option.span}</span>
-        </button>
-      `
-    : html`
-        <div class="inv-option inv-option-no" data-tank-pour>
-          <span>${option.label}</span><span class="inv-reason">${option.reason}</span>
-        </div>
-      `;
-
 const powerControlTemplate = (
   uid: number,
   panel: PowerControlPanel,
@@ -635,6 +609,16 @@ const recoveryTemplate = (
   </div>`;
   })}</div>`;
 
+/** A fitted tank's line takes no dropped can: it is filled at its cap. */
+const reservoirTemplate = ({ reservoir, fitted }: DetailsViewModel, item: Item): TemplateResult | typeof nothing => {
+  if (!reservoir) {
+    return nothing;
+  }
+  return fitted
+    ? html`<div class="inv-line">${reservoir}</div>`
+    : html`<div class="inv-line inv-service-target" data-target=${`reservoir:${item.uid}`}>${reservoir}</div>`;
+};
+
 const detailsTemplate = (
   vm: DetailsViewModel,
   {
@@ -654,10 +638,7 @@ const detailsTemplate = (
     return html`<aside class="inv-details" data-pane="details" data-selected-uid=""><p class="inv-muted">${text.noSelection}</p></aside>`;
   }
   const item = vm.item!;
-  // A fitted part's ways are its pours, which only a tank has.
-  const destinations = vm.pourOptions
-    ? vm.pourOptions.map((option) => pourOptionTemplate(option, attachmentAction))
-    : vm.options.map((option) => optionTemplate(option, item, queue));
+  const destinations = vm.options.map((option) => optionTemplate(option, item, queue));
   return html`
     <aside class="inv-details" data-pane="details" data-selected-uid=${item.uid}>
       <div class="inv-kicker">${vm.category}</div>
@@ -667,7 +648,7 @@ const detailsTemplate = (
       <div class="inv-kicker">${text.inspect}</div>
       ${vm.lines.map((line) => html`<div class="inv-line">${line}</div>`)}
       ${vm.consumable ? consumableSlotTemplate(vm.consumable, text) : nothing}
-      ${vm.reservoir ? html`<div class="inv-line inv-service-target" data-target=${`reservoir:${item.uid}`}>${vm.reservoir}</div>` : nothing}
+      ${reservoirTemplate(vm, item)}
       ${vm.pour ? html`<button class="inv-pour" ?disabled=${vm.pour.reason !== undefined || vm.pour.receiverUid === undefined} title=${vm.pour.reason ?? ''} @click=${() => attachmentAction({ kind: 'liquid.pour', sourceUid: item.uid, receiverUid: vm.pour!.receiverUid! })}>${vm.pour.label}</button>` : nothing}
       ${vm.recovery ? recoveryTemplate(vm.recovery, changeRecovery, text) : nothing}
       ${
@@ -2360,6 +2341,7 @@ export class InventoryScreen {
       this.recoveryChoices = {};
     }
     const recovery = this.hooks.recovery?.(item.uid, this.recoveryChoices);
+    const isFitted = this.inv.locate(item)?.kind === 'vehicle';
     return {
       ...(recovery ? { recovery } : {}),
       ...this.reservoirViewModel(item),
@@ -2372,9 +2354,9 @@ export class InventoryScreen {
       description: def.description,
       lines: this.inspect(item),
       ...(attachmentSlots.length > 0 ? { attachmentSlots } : {}),
-      ...(this.inv.locate(item)?.kind === 'vehicle'
+      ...(isFitted
         ? {
-            pourOptions: this.pourOptions(item),
+            fitted: true,
             holds: this.hooks
               .reach()
               .vehicleContainers.filter(({ item: container }) => container === item)
@@ -2382,10 +2364,13 @@ export class InventoryScreen {
               .map(({ item: kit }) => ({ uid: kit.uid, name: workName(this.inv.registry, kit) })),
           }
         : {}),
-      options: [
-        ...options(item, this.hooks.reach()).filter((option) => option.kind !== 'use'),
-        ...this.hooks.workOptions(item.uid),
-      ].map((option): OptionViewModel => {
+      options: (isFitted
+        ? []
+        : [
+            ...options(item, this.hooks.reach()).filter((option) => option.kind !== 'use'),
+            ...this.hooks.workOptions(item.uid),
+          ]
+      ).map((option): OptionViewModel => {
         const label =
           'operation' in option && option.operation !== 'apart' && recovery?.spillLabel
             ? fillText(text.recoveryAction, { action: option.label, spill: recovery.spillLabel })
@@ -2407,15 +2392,6 @@ export class InventoryScreen {
             };
       }),
     };
-  }
-
-  private pourOptions(tank: Item): PourOptionViewModel[] {
-    const { length } = craftingText(this.inv.registry);
-    return (this.hooks.tankPours?.(tank) ?? []).map(({ label, payload, refusal, span }) =>
-      refusal === undefined
-        ? { label, payload, span: fillText(length, { span: span! }) }
-        : { label, payload, reason: refusal.toLowerCase() },
-    );
   }
 
   private reservoirViewModel(item: Item): Pick<DetailsViewModel, 'reservoir' | 'pour'> {

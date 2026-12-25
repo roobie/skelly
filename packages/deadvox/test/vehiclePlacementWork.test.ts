@@ -126,8 +126,7 @@ const command = (runtime: ReturnType<typeof createRuntime>, payload: ReplayActio
     operateVehiclePart: runtime.session.operateVehiclePart,
     enterSeat: runtime.session.seat.enter,
     moveSeat: runtime.session.seat.move,
-    seatDoor: () => undefined,
-    leaveSeat: () => undefined,
+    seatDoorway: () => undefined,
     craftTakeApartCell: unexpected,
     cutCell: unexpected,
     search: unexpected,
@@ -576,9 +575,9 @@ const carPark = ({ withJack = true } = {}) => {
     inventory.add(inventory.create('scissor_jack'), feet);
   }
   // Side by side with the player between them, so neither build stands on the player or the tools.
-  const park = (blueprint: string, dz: number, absent: readonly string[] = []) =>
+  const park = (blueprint: string, dz: number, absent: readonly string[] = [], placementKey = `fixture.${blueprint}`) =>
     inventory.registerVehicle(
-      { ...spec, origin: [spawn[0], spawn[1], spawn[2] + dz], blueprint, placementKey: `fixture.${blueprint}` },
+      { ...spec, origin: [spawn[0], spawn[1], spawn[2] + dz], blueprint, placementKey },
       absent,
     );
   const fitted = (vehicleId: number, fittingId: string) =>
@@ -636,7 +635,8 @@ describe('swapping wheels between shipped cars', () => {
 
   it('moves a wheel onto another car with its hub, under one owner, leaving that car the physics it had', () => {
     const { runtime, inventory, park, fitted, work, takeOff } = carPark();
-    const donor = park('hatchback', 4);
+    // The same physics can only be asked of a donor that rolls on the same wheel, so a second saloon gives it.
+    const donor = park('saloon', 4, [], 'fixture.donor');
     const saloon = park('saloon', -4);
     const before = assembledBuild(runtime.inventory.registry, inventory.vehicles.get(saloon)!);
 
@@ -747,7 +747,11 @@ describe('vehicle part opening command', () => {
     const registry = baseRegistry();
     const { runtime, spec } = standing(registry);
     const { inventory } = runtime;
-    const vehicleId = inventory.registerVehicle({ ...spec, blueprint: 'hatchback', placementKey: 'fixture.hatchback' });
+    // Without the parcel shelf, which lies under the tailgate, the tailgate has cells to itself in each pose.
+    const vehicleId = inventory.registerVehicle(
+      { ...spec, blueprint: 'hatchback', placementKey: 'fixture.hatchback' },
+      ['parcel_shelf'],
+    );
     const fittingId = inventory.vehicles
       .get(vehicleId)!
       .fittings.find(

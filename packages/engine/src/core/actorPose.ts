@@ -645,6 +645,11 @@ const posedAcid = (input: ActorPoseInput): PosedActor => {
   };
 };
 
+/** Whether an actor is drawn upright on two legs: neither on a crawl set nor a leaper, which goes low. */
+export const actorStandsUpright = (actor: Actor, figure: LocomotionInput['figure']): boolean =>
+  figure.body.bodyPlan !== 'leaper' &&
+  locomotionOf({ figure, crawling: actorCrawls(actor, figure.body) }) === 'standing';
+
 /** Whether a body lies along the ground under it: a humanoid on its crawl set. */
 const liesAlongGround = (input: LocomotionInput): boolean =>
   input.figure.body.bodyPlan === 'humanoid' && locomotionOf(input) === 'crawling';

@@ -7,7 +7,7 @@ import { applyReplayLook } from './inputReplayPlayer.ts';
 export interface InputReplayDriverPorts {
   readonly player: Pick<
     InputReplayPlayer,
-    'finished' | 'inputs' | 'peek' | 'takePreparedAdvanceSteps' | 'takePreparedColumnChanges'
+    'dispatchEndActions' | 'finished' | 'inputs' | 'peek' | 'takePreparedAdvanceSteps' | 'takePreparedColumnChanges'
   >;
   readonly terrain: {
     publishReplayColumn: (cx: number, cz: number) => boolean;
@@ -168,6 +168,7 @@ export class InputReplayDriver {
       this.unavailable = true;
       return false;
     }
+    player.dispatchEndActions();
     return true;
   }
 

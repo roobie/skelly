@@ -1,3 +1,4 @@
+import type { PlacedActorSpawn } from './authoredSite.ts';
 import { lotRect } from './cityLots.ts';
 import { buildCityPlan, type CityGrid, cityGridOf } from './cityPlan.ts';
 import { CitySite } from './citySite.ts';
@@ -19,6 +20,8 @@ export class ScenarioCitySite extends CitySite {
   override readonly outfitMixAt: NonNullable<CitySite['outfitMixAt']>;
   private readonly population: ColumnIndex<ActorSpawn>;
   private readonly hordes: ColumnIndex<HordeSpawn>;
+  private readonly spawns: readonly PlacedActorSpawn[];
+  private readonly hordeList: readonly HordeSpawn[];
 
   constructor({
     seed,
@@ -55,8 +58,18 @@ export class ScenarioCitySite extends CitySite {
     this.outfitMixAt = (position, explicitMix) =>
       populationOutfitMix(position, scenario.population.outfit, populationSources, explicitMix);
     const population = scenarioCityPopulation(this, scenario);
+    this.spawns = population.spawns;
+    this.hordeList = population.hordes;
     this.population = new ColumnIndex(population.actors, ({ pos }) => ownerColumn(pos));
     this.hordes = new ColumnIndex(population.hordes, ({ pos }) => ownerColumn(pos));
+  }
+
+  override get actorSpawns(): readonly PlacedActorSpawn[] {
+    return this.spawns;
+  }
+
+  override get hordeSpawns(): readonly HordeSpawn[] {
+    return this.hordeList;
   }
 
   override actorsIn(cx: number, cz: number): ActorSpawn[] {
@@ -150,6 +163,16 @@ export const scenarioCityPopulation = (site: CitySite, { id: scenarioId, populat
     return outfitMix === undefined ? spawn : { ...spawn, outfitMix };
   };
   const ordinary = ordinaryBuildings(site);
+  // A marker's spawn keeps its marker's position object, which is how a spawn is traced to the building that stood it.
+  const planIndex = new Map(site.placements.map((placement, index) => [placement, index]));
+  const markerBuildings = new Map<ActorSpawn['pos'], number>();
+  const markersOf = (placement: Placement) => {
+    const markers = placedSpawns(placement);
+    for (const { pos } of markers) {
+      markerBuildings.set(pos, planIndex.get(placement)!);
+    }
+    return markers;
+  };
   const weights = ordinarySpawnWeights(site.registry);
   // Scale the ordinary settlement population by buildings, not by empty reserved-campus area.
   const { groupSize, roadsideOffset, extraStragglers, settlementPressure, authoredMarkers } = population;
@@ -160,7 +183,7 @@ export const scenarioCityPopulation = (site: CitySite, { id: scenarioId, populat
     const road = groupRoad(group, grid);
     const seed = Math.floor(hash3(site.seed, start, 0, 601) * 0x7f_ff_ff_ff);
     for (const spawn of settlementActorSpawns(site.registry, seed, road, {
-      markers: group.flatMap(placedSpawns),
+      markers: group.flatMap(markersOf),
       roadHeightAt: () => floor,
       spawnWeights: weights,
       roadsideOffset,
@@ -183,7 +206,7 @@ export const scenarioCityPopulation = (site: CitySite, { id: scenarioId, populat
     hordes.push(outfitSpawn(spawn));
   }
   const authored = authoredMarkers ? site.placements.filter((placement) => !ordinary.includes(placement)) : [];
-  for (const marker of authored.flatMap(placedSpawns)) {
+  for (const marker of authored.flatMap(markersOf)) {
     if (Rng.stream(site.seed, `scenario:${scenarioId}:spawn:${marker.pos.join(',')}`).chance(marker.chance)) {
       actors.push(
         outfitSpawn({
@@ -195,5 +218,6 @@ export const scenarioCityPopulation = (site: CitySite, { id: scenarioId, populat
       );
     }
   }
-  return { actors, hordes };
+  const spawns: PlacedActorSpawn[] = actors.map((spawn) => ({ spawn, building: markerBuildings.get(spawn.pos) }));
+  return { actors, hordes, spawns };
 };

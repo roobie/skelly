@@ -1,7 +1,8 @@
 // A real-size generator on the cable cases' floor, and the cans a player pours into it from.
 
-import type { BlockEntity } from '@skelly/engine/world';
-import { arrange, base, device, fixture, registry } from './powerCableFixture.ts';
+import { fillerBounds, vehicleFillers } from '@skelly/engine/vehicles';
+import type { BlockEntity, Vec3 } from '@skelly/engine/world';
+import { arrange, base, blockSize, device, fixture, registry } from './powerCableFixture.ts';
 
 export const GENERATOR = 'fuel_generator';
 export const GASOLINE_CAN = 'jerry_can';
@@ -36,6 +37,46 @@ const thirstyContent = {
   ),
 };
 
+/**
+ * Parks a diesel vehicle whose tank draws its own cap, turned so the cap faces the spawn a couple of blocks ahead of
+ * it; answers the cap's middle in blocks and the fitted tank.
+ */
+export const parkAtFiller = ({ session }: ReturnType<typeof fixture>) => {
+  const { inventory } = session;
+  const [blueprint, tankId] = [...registry.vehicleBlueprints.values()].flatMap((build) =>
+    build.fittings.flatMap(({ id, part, fillers }) => {
+      const accepts = registry.items.get(part)?.vessel?.accepts;
+      const own = Object.values(fillers ?? {}).includes(id);
+      return own && accepts !== 'any' && accepts?.includes('diesel') ? [[build.id, id] as const] : [];
+    }),
+  )[0]!;
+  const park = (origin: Vec3, heading: 'n' | 'e' | 's' | 'w', key: string) => {
+    const vehicleId = inventory.registerVehicle({ blueprint, placementKey: key, origin, facing: heading }, []);
+    const parts = session.vehicleParts.partsOf(vehicleId);
+    const cap = vehicleFillers(registry, inventory.vehicles.get(vehicleId)!, parts).find((c) => c.tankId === tankId)!;
+    const { min, max } = fillerBounds(cap);
+    const middle = min.map((value, axis) => (value + max[axis]!) / 2 / blockSize) as Vec3;
+    // How far towards the spawn's side of the build the cap stands.
+    const zs = parts.flatMap(({ boxes }) => boxes.flatMap((box) => [box.min[2] / blockSize, box.max[2] / blockSize]));
+    return { vehicleId, middle, proud: middle[2] - (Math.min(...zs) + Math.max(...zs)) / 2 };
+  };
+  // Tried far off, so none stands where the one that is kept goes.
+  const tried = (['n', 'e', 's', 'w'] as const).map((compass, i) => {
+    const origin: Vec3 = [1000 + 100 * i, 1, 1000];
+    const { middle, proud } = park(origin, compass, `fixture.try.${compass}`);
+    return { compass, proud, offset: middle.map((value, axis) => value - origin[axis]!) as Vec3 };
+  });
+  const { compass: toward, offset } = tried.reduce((best, next) => (next.proud > best.proud ? next : best));
+  const [x, , z] = session.reach().feet;
+  const { vehicleId, middle } = park(
+    [Math.round(x - offset[0]), 1, Math.round(z - 2 - offset[2])],
+    toward,
+    'fixture.fill',
+  );
+  const tank = () => inventory.vehicles.get(vehicleId)!.fittings.find(({ id }) => id === tankId)!.item;
+  return { vehicleId, cap: middle, tank };
+};
+
 export const pourFixture = (
   options: Parameters<typeof fixture>[3] & { restore?: Parameters<typeof fixture>[0]; thirsty?: boolean } = {},
 ) => {
@@ -62,7 +103,8 @@ export const pourFixture = (
     fuel: (): number => volumeOf({ liquidContents: power.tank(piece())!.contents }),
     /** The tank's fuel in the network's own units. */
     units: (): number => power.network.snapshot().devices.find((entry) => entry.id === id())!.fuelUnits,
-    press: (side: 'left' | 'right' = 'right') => session.pours.pressFiller(side, piece()),
+    press: (side: 'left' | 'right' = 'right') =>
+      session.pours.pressFiller(side, { kind: 'generator', entity: piece() }),
     seconds: (count: number) => session.sim.scheduler.advance(count),
   };
 };

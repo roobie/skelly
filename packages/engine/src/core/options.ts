@@ -301,7 +301,7 @@ const pourEndRefusal = (view: ReachSnapshot, item: Item): string | undefined => 
   const inv = view.player.inventory;
   const at = inv.locate(item);
   if (at?.kind === 'vehicle') {
-    return inv.canReachVehicle(at.vehicleId, at.fittingId) ? undefined : inv.unreachedReason(at);
+    return inv.canReachFiller(at.vehicleId, at.fittingId) ? undefined : inv.unreachedReason(at);
   }
   return view.entries.some((entry) => entry.item === item) &&
     (at?.kind === 'hand' || at?.kind === 'pile' || at?.kind === 'furniture')
@@ -333,10 +333,12 @@ export const pourRefusal = (view: ReachSnapshot, sourceUid: number, receiverUid:
   const inv = view.player.inventory;
   const source = inv.itemByUid(sourceUid);
   const receiver = inv.itemByUid(receiverUid);
-  // A fitted tank stays where it is, so drawing from one is worked by the vessel that receives.
+  // A fitted tank stays where it is, so drawing from one is worked by the vessel that receives. It is filled only at
+  // its cap (`src/game/pourJobs.ts`), so between two vessels it never receives.
   const fromFitted = source && inv.locate(source)?.kind === 'vehicle';
   const held = fromFitted ? receiver : source;
-  if (!(source && receiver && held && defOf(inv.registry, held.type).vessel?.pour)) {
+  const intoFitted = receiver && inv.locate(receiver)?.kind === 'vehicle';
+  if (intoFitted || !(source && receiver && held && defOf(inv.registry, held.type).vessel?.pour)) {
     return coreMessage(inv.registry, 'liquidTransferRefused');
   }
   if (inv.locate(held)?.kind !== 'hand') {
@@ -667,6 +669,7 @@ const planningCopy = (inv: Inventory): Inventory => {
   copy.canReach = inv.canReach;
   copy.canReachEntity = inv.canReachEntity;
   copy.canReachVehicle = inv.canReachVehicle;
+  copy.canReachFiller = inv.canReachFiller;
   copy.handHold = inv.handHold;
   return copy;
 };

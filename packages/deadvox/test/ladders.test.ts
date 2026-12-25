@@ -1,4 +1,5 @@
 import { blockId } from '@skelly/engine/content';
+import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { pickFurniture } from '@skelly/engine/internal/core/furniturePick.ts';
 import { typeWeightGrams } from '@skelly/engine/internal/core/items.ts';
 import { bearableKg } from '@skelly/engine/internal/core/ladders.ts';
@@ -177,6 +178,62 @@ const resume = (original: Runtime): Runtime => {
   resumed.session.sim.paused = false;
   return resumed;
 };
+
+describe('landing sounds', () => {
+  const hardLanding = claimed(registry.body, 'player')!.sounds.landing;
+  const ledgeBlocks = 2;
+  const jumpMetres = PLAYER.jump ** 2 / (2 * PLAYER.gravityMetresPerSimSecondSquared);
+  const senses = claimed(registry.senses, 'player')!;
+  // A jump off that ledge lands softly on the tread, and hard one block further down or from one block higher.
+  const content = {
+    ...registry,
+    senses: new Map(registry.senses).set(senses.id, {
+      ...senses,
+      footsteps: { ...senses.footsteps, hardLandingMetres: (ledgeBlocks + 0.5) * scale.blockSize + jumpMetres },
+    }),
+  };
+  /**
+   * Jumps east, walking, off a ledge `rise` blocks above a tread one block above the floor; says whether it first came
+   * down on the tread, and whether it stepped off it in that same tick.
+   */
+  const jumpOntoTread = (start: number, rise: number) => {
+    const terrain: SolidAt = (x, y) => y === 0 || (x < 3 && y === 1) || (x < 0 && y < 2 + rise);
+    const runtime = makeRuntime(terrain, [start, 2 + rise, 1], new BlockEntities(content), { content });
+    const { body } = runtime.session;
+    runtime.advance(10);
+    runtime.set({ ...IDLE, forward: 1, walk: true, jump: true });
+    runtime.advance(1);
+    runtime.set({ ...IDLE, forward: 1, walk: true });
+    let onTread = false;
+    let inOneTick = false;
+    for (let frame = 0; frame < 120; frame++) {
+      const [, before] = body.pos;
+      const wasGrounded = body.onGround;
+      runtime.advance(1);
+      if (!wasGrounded && body.onGround && before >= 2 && before < 2 + rise) {
+        onTread = true;
+        inOneTick ||= body.pos[1] < 1.5;
+      }
+    }
+    return { onTread, inOneTick, sounds: runtime.sounds };
+  };
+  // Where the jump starts, swept finely enough that some walks cross the tread's edge in the tick they land in.
+  const starts = Array.from({ length: 40 }, (_, i) => -1 + i * 0.03);
+
+  it('measures a fall to where it lands, not to the step the feet then walk down', () => {
+    const jumps = starts.map((start) => jumpOntoTread(start, ledgeBlocks)).filter(({ onTread }) => onTread);
+    expect(jumps.some(({ inOneTick }) => inOneTick)).toBe(true);
+    for (const { sounds } of jumps) {
+      expect(sounds).not.toContain(hardLanding);
+    }
+  });
+
+  it('sounds a fall deeper than a hard landing', () => {
+    const { onTread, sounds } = jumpOntoTread(starts[0]!, ledgeBlocks + 1);
+    expect(onTread).toBe(true);
+    expect(sounds).toContain(hardLanding);
+  });
+});
 
 describe('ladders', () => {
   it('keeps caller terrain solid while adding and removing vehicle occupancy', () => {

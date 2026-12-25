@@ -1,13 +1,22 @@
 import { worldGravity } from '@skelly/engine/sim';
 import { CHUNK, NOT_LOADED } from '@skelly/engine/world';
 import type { VehiclePhysics } from '@skelly/presentation/play';
-import { awaitRapier, ColliderDesc, Cylinder, Ray, RigidBodyDesc, TriMeshFlags, World } from '../core/rapier.ts';
+import {
+  awaitRapier,
+  ColliderDesc,
+  Cylinder,
+  Ray,
+  RigidBodyDesc,
+  ShapeType,
+  TriMeshFlags,
+  World,
+} from '../core/rapier.ts';
 import { createRapierPort, groundColumns } from './rapierPort.ts';
 import { DEFAULT_REACH } from './terrainColliders.ts';
 import { simulationTerrainSource } from './terrainSource.ts';
 
 // biome-ignore lint/style/useNamingConvention: the port takes the solver's bindings under their own names.
-const api = { World, RigidBodyDesc, ColliderDesc, TriMeshFlags, Ray, Cylinder };
+const api = { World, RigidBodyDesc, ColliderDesc, ShapeType, TriMeshFlags, Ray, Cylinder };
 
 const physics: VehiclePhysics = ({ simulationWorld, registry, config }) => {
   const { blockSize, minCy } = config.scale;

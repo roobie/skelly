@@ -261,5 +261,8 @@ export const boxUnderSlope = (slopes: SlopeAt, low: Readonly<Vec3>, high: Readon
 /** Ray cells that meet slopes in the open cells `cells` leaves clear. */
 export const slopeRays =
   (cells: RayAt, ground: RampGround): RayAt =>
-  (x, y, z) =>
-    nearerOf(cells(x, y, z), ground.rayShapeAt(x, y, z) ?? false);
+  (x, y, z) => {
+    const cell = cells(x, y, z);
+    // A whole cell stops a ray whatever slope it holds, so the ground is not asked.
+    return cell === true || nearerOf(cell, ground.rayShapeAt(x, y, z) ?? false);
+  };
