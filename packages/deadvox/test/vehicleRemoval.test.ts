@@ -362,7 +362,7 @@ it('lays no part in a cell kept clear, and none on top of one as if it were floo
   if (typeof plan !== 'object') {
     throw new Error('The part has nowhere to land');
   }
-  const [{ to }] = plan as [{ to: Vec3 }];
+  const { to } = plan[0]!;
   expect(to[1]).toBe(1);
   expect(keepClear(...to)).toBe(false);
 });
