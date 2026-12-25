@@ -1,5 +1,6 @@
 import { type TerrainFloorAt, terrainStance } from './actorMotion.ts';
-import type { Vec3 } from './coords.ts';
+import type { CanonicalTerrain } from './canonicalTerrain.ts';
+import { toChunk, type Vec3 } from './coords.ts';
 import type { SolidAt } from './raycast.ts';
 import type { ActorDef } from './schema.ts';
 import { actorBodyDimensions, type SpawnBodyDimensions, spawnOverlappingSolidBlock } from './spawnClearance.ts';
@@ -13,6 +14,24 @@ export interface SpawnGround {
   readonly isSolid: SolidAt;
   readonly liquid?: LiquidAt | undefined;
 }
+
+/**
+ * Generates the columns round each release's centre ahead of it. A wave fires far from the player, where nothing has
+ * generated them, and generating them as it fires would stall that frame.
+ */
+export const warmReleaseGround = (terrain: CanonicalTerrain, centers: readonly Readonly<Vec3>[]): void => {
+  const { minCy } = terrain.terrain.scale;
+  for (const [x, , z] of centers) {
+    for (let dx = -WARM_COLUMNS; dx <= WARM_COLUMNS; dx += 1) {
+      for (let dz = -WARM_COLUMNS; dz <= WARM_COLUMNS; dz += 1) {
+        terrain.getChunk(toChunk(Math.floor(x)) + dx, minCy, toChunk(Math.floor(z)) + dz);
+      }
+    }
+  }
+};
+
+/** Columns each way from a centre's own, which holds a wave's usual spread. */
+const WARM_COLUMNS = 1;
 
 /** A block over or under the ground's own level: what a member can still climb, or step back up from. */
 const STEP_BLOCKS = 1;
@@ -31,38 +50,38 @@ export const hordeStanding = (
   { floor, blockSize }: { floor?: TerrainFloorAt | undefined; blockSize: number },
 ): Standing => {
   const centerFloor = floor ? Math.round(floor(Math.floor(center[0]), Math.floor(center[2]))) : 0;
-  const bodyOf = (type: ActorDef): SpawnBodyDimensions => {
+  /** The box a body rests on, and the room it takes however it turns to face. */
+  const bodyOf = (type: ActorDef) => {
     const { halfWidth, halfDepth = halfWidth, height } = actorBodyDimensions(type, blockSize);
-    // A fused mass turns to face the centre, so either half extent may lie along either axis.
     const half = Math.max(halfWidth, halfDepth);
-    return { halfWidth: half, height };
+    return { box: { halfWidth, halfDepth, height }, room: { halfWidth: half, height } };
   };
   /** The ground's level under a body, keeping the centre's own height over it, such as a storey's. */
-  const levelAt = (x: number, z: number, { halfWidth }: SpawnBodyDimensions): number =>
-    floor ? center[1] + terrainStance(x, z, floor, { halfWidth, halfDepth: halfWidth }) - centerFloor : center[1];
+  const levelAt = (x: number, z: number, box: Required<SpawnBodyDimensions>): number =>
+    floor ? center[1] + terrainStance(x, z, floor, box) - centerFloor : center[1];
   const overlaps = (position: Vec3, dimensions: SpawnBodyDimensions): boolean =>
     spawnOverlappingSolidBlock(position, dimensions, ground.isSolid) !== undefined;
   const drowned = (pos: Vec3): boolean => {
     const water = ground.liquid && waterAtFeet({ pos }, ground.liquid);
     return water !== undefined && deepWater(water.depth);
   };
-  const holds = (position: Vec3, dimensions: SpawnBodyDimensions): boolean =>
-    !(overlaps(position, dimensions) || drowned(position)) &&
-    overlaps([position[0], position[1] - 1, position[2]], { ...dimensions, height: 1 });
+  const holds = (position: Vec3, { box, room }: ReturnType<typeof bodyOf>): boolean =>
+    !(overlaps(position, room) || drowned(position)) &&
+    overlaps([position[0], position[1] - 1, position[2]], { ...box, height: 1 });
 
   return {
     rise: (type, x, z) => {
-      const dimensions = bodyOf(type);
+      const body = bodyOf(type);
       const [px, pz] = [center[0] + x, center[2] + z];
-      const level = levelAt(px, pz, dimensions);
-      const feet = [level, level + STEP_BLOCKS, level - STEP_BLOCKS].find((y) => holds([px, y, pz], dimensions));
+      const level = levelAt(px, pz, body.box);
+      const feet = [level, level + STEP_BLOCKS, level - STEP_BLOCKS].find((y) => holds([px, y, pz], body));
       return feet === undefined ? undefined : feet - center[1];
     },
     lifted: (type, x, z) => {
-      const dimensions = bodyOf(type);
+      const { box, room } = bodyOf(type);
       const [px, pz] = [center[0] + x, center[2] + z];
-      let feet = levelAt(px, pz, dimensions);
-      while (overlaps([px, feet, pz], dimensions)) {
+      let feet = levelAt(px, pz, box);
+      while (overlaps([px, feet, pz], room)) {
         feet += 1;
       }
       return feet - center[1];

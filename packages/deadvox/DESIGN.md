@@ -3769,16 +3769,24 @@ point, the largest bodies placed first, and a point is skipped while a member
 there could touch one already placed, judged as the bodies collide: boxes for
 bodies that never turn, and a fused mass's reach whichever way it faces. Mixing
 kinds would otherwise put a fused mass over its smaller neighbours, while a
-single kind whose spacing keeps its boxes apart keeps every spiral point. The
-scenario's horde count budget bounds the whole release, the sum of its members,
-because that is what arrives at once. Where a release arrives is content, an
-anchor; the spread only lays its members out around it. A released horde keeps its target until it
+single kind whose spacing keeps its boxes apart keeps every spiral point on open
+flat ground. The scenario's horde count budget bounds the whole release, the sum
+of its members, because that is what arrives at once. Where a release arrives is
+content, an anchor; the spread lays its members out around it, each on the ground
+under its own body, because land is not flat and a member placed inside a
+hillside, a trunk or a wall never moves. A spot that can't hold a body is passed
+over, and where none in reach can, the member is lifted clear rather than lost,
+since a wave that arrives short has silently broken its budget. The ground is
+read from resident blocks or from the generator, never from what happens to be
+loaded, as `docs/decisions/0008-deterministic-world.md`, "Decision", asks. A
+released horde keeps its target until it
 arrives, so a wave sent from far away still comes; that point then becomes its
 home. A sound it hears on the way replaces that target, because hearing is the
 only way a wave learns where the plant is; see
 `docs/holdout.md`, "Waves and attention". Released into unloaded terrain, it waits like any unloaded actor until the abstract tier of
 `EPIC.md`, "4b. The region", moves it. See `packages/engine/src/core/actorSystem.ts`,
-`ActorSystem.releaseHordes`, and `packages/engine/src/core/hordeSpread.ts`, `hordeSpread`.
+`ActorSystem.releaseHordes`, `packages/engine/src/core/hordeSpread.ts`, `hordeSpread`, and
+`packages/engine/src/core/hordeStanding.ts`, `hordeStanding`.
 
 ### Amalgam body and damage (#308)
 

@@ -125,7 +125,7 @@ import { type FurniturePart, pickFurniture, pickFurnitureHit } from '../core/fur
 import type { GlassPulse } from '../core/glassHearing.ts';
 import { type GroundLie, groundLie, LEVEL_LIE } from '../core/groundLie.ts';
 import { HandlingQueue, type Job, type MoveStart, type TickResult } from '../core/handling.ts';
-import type { SpawnGround } from '../core/hordeStanding.ts';
+import { type SpawnGround, warmReleaseGround } from '../core/hordeStanding.ts';
 import { housingPartHosts } from '../core/housingPartJob.ts';
 import { type IlluminationScene, illuminationAt, readingLightRefusal } from '../core/illumination.ts';
 import type { InteractionTarget } from '../core/interactionPick.ts';
@@ -2618,11 +2618,16 @@ export const createSession = (options: SessionOptions) => {
     return typeof id === 'number' ? registry.blocks[id]?.liquid : undefined;
   };
   /** A release reads resident blocks, or what the generator will put there, so it needs no column loaded. */
-  const spawnGroundOf = ({ terrainDestruction }: SessionOptions): SpawnGround | undefined => {
+  const spawnGroundOf = ({ terrainDestruction, scenario }: SessionOptions): SpawnGround | undefined => {
     if (!terrainDestruction) {
       return;
     }
     const { terrain: canonical } = terrainDestruction;
+    const effects = (scenario?.eventRules ?? []).flatMap((rule) => rule.effects);
+    warmReleaseGround(
+      canonical,
+      effects.map(({ at }) => at),
+    );
     const { minCy, maxCy } = canonical.terrain.scale;
     const [floor, ceiling] = [minCy * CHUNK, (maxCy + 1) * CHUNK];
     const blockAt = (x: number, y: number, z: number) =>

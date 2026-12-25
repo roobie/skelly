@@ -1,3 +1,4 @@
+import { requireDayCycle } from '@skelly/engine/content';
 import type { Actor } from '@skelly/engine/internal/core/actorState.ts';
 import { hordeSpread } from '@skelly/engine/internal/core/hordeSpread.ts';
 import { SimulationTerrain } from '@skelly/engine/internal/core/simulationTerrain.ts';
@@ -5,7 +6,7 @@ import type { ColumnSource } from '@skelly/engine/internal/core/site.ts';
 import { spawnOverlappingSolidBlock } from '@skelly/engine/internal/core/spawnClearance.ts';
 import { createTerrainEvaluator } from '@skelly/engine/internal/core/terrainEvaluator.ts';
 import { createSession, IDLE } from '@skelly/engine/session';
-import type { ActorSystem as CoreActorSystem, PlayerSense } from '@skelly/engine/sim';
+import { type ActorSystem as CoreActorSystem, dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
 import { BlockEntities, CHUNK, makeScale, toChunk, type Vec3, worldSolid } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { ActorSystem } from './actorSystemFixture.ts';
@@ -58,7 +59,9 @@ const released = (
     isOpaque: () => false,
     blockSize: scale.blockSize,
     physics: physicsFor(scale),
-    senseTuning: TEST_SENSE_TUNING,
+    tuning: TEST_SENSE_TUNING,
+    dayPhase: () => dayPhaseAt(requireDayCycle(registry), 43_200),
+    hurtPlayer: () => undefined,
     actorFigureFiles: stackActorFigureFiles(registry),
     seed: 1,
   });
