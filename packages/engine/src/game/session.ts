@@ -210,6 +210,7 @@ import type { SeatAim } from '../core/seatAim.ts';
 import { severedItem } from '../core/severedItem.ts';
 import { sharpGroundContact, soleLeg } from '../core/sharpGround.ts';
 import { type ShotTrace, traceShot } from '../core/shotTrace.ts';
+import { chunkLegs } from '../core/siegeLegs.ts';
 import { type HitEffects, type SimEvent, Simulation, type Timed } from '../core/sim.ts';
 import type { SimulationWorld } from '../core/simulationTerrain.ts';
 import type { ColumnSource } from '../core/site.ts';
@@ -2721,6 +2722,7 @@ export const createSession = (options: SessionOptions) => {
         return block.solid && !standingRubble(world, registry, cell) ? 'footing' : 'other';
       },
       damage: (cell) => world.blockDamage.get(cell)?.damage ?? 0,
+      mayHoldLeg: chunkLegs(world, registry),
     },
     bashableAhead: (ahead) => entities.pieceTouching(ahead) !== undefined || terrainCellTouching(ahead) !== undefined,
     standingChanges: {

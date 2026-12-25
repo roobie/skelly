@@ -44,7 +44,12 @@ interface Group {
 /** Legs standing on flat ground, and hordes released at them with a player the test places and sounds. */
 const siege = (
   groups: readonly Group[],
-  { player = ON_DECK, noiseAt, ledge = false }: { player?: Vec3; noiseAt?: Vec3; ledge?: boolean } = {},
+  {
+    player = ON_DECK,
+    noiseAt,
+    ledge = false,
+    built = true,
+  }: { player?: Vec3; noiseAt?: Vec3; ledge?: boolean; built?: boolean } = {},
 ) => {
   const type: typeof SHAMBLER = {
     ...SHAMBLER,
@@ -54,8 +59,17 @@ const siege = (
   const damage = new Map<string, number>();
   const fallen = new Set<string>();
   const column = (x: number, z: number) => LEGS.find((leg) => leg[0] === x && leg[2] === z);
+  // The world reports its changes, as the game's does; `build` puts up legs that were not there.
+  const watchers: ((cx: number, cy: number, cz: number, cell?: Readonly<Vec3>) => void)[] = [];
+  const report = ([x, y, z]: Vec3) => {
+    for (const changed of watchers) {
+      changed(x >> 5, y >> 5, z >> 5, [x, y, z]);
+    }
+  };
+  let standing = built;
+  let probes = 0;
   const isLeg = ([x, y, z]: Vec3) =>
-    column(x, z) !== undefined && y >= 1 && y < DECK && !(y === 1 && fallen.has(`${x},${z}`));
+    standing && column(x, z) !== undefined && y >= 1 && y < DECK && !(y === 1 && fallen.has(`${x},${z}`));
   // A ledge half a metre high, north of the legs.
   const solid: SolidAt = (x, y, z) => y <= 0 || isLeg([x, y, z]) || (ledge && y === 1 && z < -1);
   let noiseId = 0;
@@ -91,12 +105,17 @@ const siege = (
       },
       legTerrain: {
         kind: (cell) => {
+          probes += 1;
           if (isLeg(cell)) {
             return 'leg';
           }
           return cell[1] <= 0 ? 'footing' : 'other';
         },
         damage: (cell) => damage.get(cell.join(',')) ?? 0,
+      },
+      watchChunks: (changed) => {
+        watchers.push(changed);
+        return () => undefined;
       },
       strikeLeg: (cell, blow, together) => {
         const key = cell.join(',');
@@ -106,6 +125,7 @@ const siege = (
         }
         if (hit.outcome === 'broken') {
           fallen.add(`${cell[0]},${cell[2]}`);
+          report([cell[0], cell[1], cell[2]]);
         } else {
           damage.set(key, hit.damage);
         }
@@ -137,6 +157,13 @@ const siege = (
     struck,
     fallen,
     hurts: () => hurts,
+    probes: () => probes,
+    build: () => {
+      standing = true;
+      for (const leg of LEGS) {
+        report(leg);
+      }
+    },
     members: () => [...system.store.entries()].map(([, actor]) => actor as Actor),
     besieging: () => hordes().filter((horde) => horde.siege).length,
     refusals: () => hordes().filter((horde) => horde.refused).length,
@@ -179,6 +206,19 @@ it.each([
   tower.run(40);
   expect(tower.besieging()).toBe(0);
   expect(tower.struck).toEqual([]);
+});
+
+it('searches a place once for all who notice their prey there, until terrain near it changes', () => {
+  const tower = siege(FIVE, { built: false });
+  tower.run(30, () => tower.probes() > 0);
+  const oneSearch = tower.probes();
+  expect(oneSearch).toBeGreaterThan(0);
+  // All five have the player in sight, in one cell.
+  tower.run(5);
+  expect(tower.probes()).toBe(oneSearch);
+  tower.build();
+  tower.run(30, () => tower.besieging() === 1);
+  expect(tower.besieging()).toBe(1);
 });
 
 it('lets two hordes of two, from opposite sides, hurt one leg together', () => {

@@ -511,7 +511,7 @@ export interface ActorSystemOptions {
    * near those chunks too (#1957). Notifications coalesce per chunk, so a freeze or any drain-less stretch holds
    * at most one pending entry per distinct changed chunk.
    */
-  watchChunks?: (changed: (cx: number, cy: number, cz: number) => void) => () => void;
+  watchChunks?: (changed: (cx: number, cy: number, cz: number, cell?: Readonly<Vec3>) => void) => () => void;
   /**
    * The vehicles' solid boxes on the physical channel (`src/core/vehicleOccupancy.ts`, `VehicleOccupancy`), read
    * through the occluder cursor the light caches share, so vehicle obstruction ends a wait only where it changed
@@ -924,8 +924,9 @@ export class ActorSystem {
       holdSpitGround,
       queueHarm: (id, harm) => this.bashHarms.push({ id, harm }),
     });
-    this.options.watchChunks?.((cx, cy, cz) => {
+    this.options.watchChunks?.((cx, cy, cz, cell) => {
       this.changedChunks.set(`${cx},${cy},${cz}`, [cx, cy, cz]);
+      this.agentHorde.terrainChanged(cx, cy, cz, cell);
     });
     if (options.vehicleObstruction) {
       this.vehicleBoxes = new OccluderBoundsView(options.vehicleObstruction);

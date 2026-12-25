@@ -21,15 +21,24 @@ export const blockBreakYields = (registry: Registry, block: BlockDef): BlockMate
   return 'yields' in result ? result.yields : registry.blockMaterials.get(block.material)!.rubble;
 };
 
+/** A registry's content is fixed, and searches ask this of every cell they read. */
+const RUBBLE_IDS = new WeakMap<Registry, ReadonlySet<string>>();
+
 /** Fallen and burnt remnants share clearing, even when burning and falling name different results. */
-export const rubbleBlockIds = (registry: Registry): ReadonlySet<string> =>
-  new Set([
-    ...[...registry.blockMaterials.values()].flatMap(({ fallsTo, flammability }) => [
-      ...('block' in fallsTo ? [fallsTo.block] : []),
-      ...(flammability ? [flammability.burnsTo] : []),
-    ]),
-    ...registry.blocks.flatMap(({ fallsTo }) => (fallsTo && 'block' in fallsTo ? [fallsTo.block] : [])),
-  ]);
+export const rubbleBlockIds = (registry: Registry): ReadonlySet<string> => {
+  let ids = RUBBLE_IDS.get(registry);
+  if (!ids) {
+    ids = new Set([
+      ...[...registry.blockMaterials.values()].flatMap(({ fallsTo, flammability }) => [
+        ...('block' in fallsTo ? [fallsTo.block] : []),
+        ...(flammability ? [flammability.burnsTo] : []),
+      ]),
+      ...registry.blocks.flatMap(({ fallsTo }) => (fallsTo && 'block' in fallsTo ? [fallsTo.block] : [])),
+    ]);
+    RUBBLE_IDS.set(registry, ids);
+  }
+  return ids;
+};
 
 /** The rubble block standing at a cell, when rubble stands there in a loaded column. */
 export const standingRubble = (world: TerrainRead, registry: Registry, cell: Readonly<Vec3>): string | undefined => {

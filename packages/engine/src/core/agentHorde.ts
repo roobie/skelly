@@ -17,7 +17,7 @@ import {
 import { liveNoises, newNoises, surestNoise } from './noise.ts';
 import type { Rng, RngState } from './random.ts';
 import type { ActorDef } from './schema.ts';
-import { legStands, legsNear, legTop, metresBeside, pickLeg, towerLegs } from './siegeLegs.ts';
+import { LegSearches, legStands, legTop, metresBeside, pickLeg } from './siegeLegs.ts';
 
 /** A committed source and its certainty; a seen light is exact, so it takes the near tier and sound's pursuit. */
 export interface HordeFollowed {
@@ -266,12 +266,27 @@ const takesPart = (actor: Actor): boolean => actor.agent?.hordeId !== undefined 
 export class AgentHorde {
   private readonly options: Pick<
     ActorSystemOptions,
-    'blockSize' | 'isSoundBlocking' | 'isSolid' | 'isOpaque' | 'isSunExposedAt' | 'tuning' | 'legTerrain'
+    | 'blockSize'
+    | 'isSoundBlocking'
+    | 'isSolid'
+    | 'isOpaque'
+    | 'isSunExposedAt'
+    | 'tuning'
+    | 'legTerrain'
+    | 'watchChunks'
   >;
   private readonly store: EntityStore<Actor>;
+  private readonly legSearches: LegSearches | undefined;
   constructor(options: AgentHorde['options'], store: EntityStore<Actor>) {
     this.options = options;
     this.store = store;
+    const { legTerrain, blockSize, watchChunks } = options;
+    this.legSearches = legTerrain && new LegSearches(legTerrain, { blockSize, keeps: watchChunks !== undefined });
+  }
+
+  /** The owner of the world's chunk watcher passes on what it reports. */
+  terrainChanged(cx: number, cy: number, cz: number, cell?: Readonly<Vec3>): void {
+    this.legSearches?.changed(cx, cy, cz, cell);
   }
 
   readonly hordes = new Map<string, { state: Omit<HordeState, 'rng'>; rng: Rng }>();
@@ -388,9 +403,8 @@ export class AgentHorde {
     }
   }
 
-  private towerOf(leg: Vec3, def: ActorDef): Vec3[] {
-    const { legTerrain, blockSize } = this.options;
-    return legTerrain ? towerLegs(legTerrain, leg, { metres: def.agent!.hordeSiegeLegMetres, blockSize }) : [];
+  private towerOf(leg: Vec3, def: ActorDef): readonly Vec3[] {
+    return this.legSearches?.tower(leg, def.agent!.hordeSiegeLegMetres) ?? [];
   }
 
   /** Whether a place is within a leg's reach, sideways, of the tower a leg belongs to. */
@@ -403,7 +417,7 @@ export class AgentHorde {
   /** Sets a horde on the leg to strike next and starts its approach over. */
   private besiege(horde: Omit<HordeState, 'rng'>, leg: Vec3, from: Vec3): void {
     horde.target = legTarget(leg).pos;
-    horde.siege = { leg, approach: freshApproach(from, horde.target, this.options.blockSize) };
+    horde.siege = { leg: copy(leg), approach: freshApproach(from, horde.target, this.options.blockSize) };
   }
 
   /**
@@ -412,7 +426,7 @@ export class AgentHorde {
    */
   private startSiege(
     horde: Omit<HordeState, 'rng'>,
-    { def, from, night }: { def: ActorDef; from: Vec3; night: boolean },
+    { def, night }: { def: ActorDef; night: boolean },
     { place, isUp }: NoticedPlace,
   ): boolean {
     const { legTerrain, blockSize } = this.options;
@@ -420,10 +434,12 @@ export class AgentHorde {
       return false;
     }
     const metres = def.agent!.hordeSiegeLegMetres;
-    const [beside] = legsNear(legTerrain, place, { metres, blockSize })
+    const [beside] = this.legSearches!.near(place, metres)
       .filter(isUp)
       .sort((a, b) => metresBeside(a, place, blockSize) - metresBeside(b, place, blockSize));
-    if (!beside) {
+    // The centre walks every member, and each member asks this of each sighting, so it is asked only beside a leg.
+    const from = beside && this.hordeCenter(horde.id);
+    if (!(beside && from)) {
       return false;
     }
     const tower = this.towerOf(beside, def);
@@ -460,7 +476,7 @@ export class AgentHorde {
         this.hears(def, from, source)?.tier === 'near' &&
         this.startSiege(
           horde,
-          { def, from, night },
+          { def, night },
           { place: source.pos, isUp: (leg) => source.pos[1] > legTop(legTerrain, leg) },
         ),
     );
@@ -561,8 +577,7 @@ export class AgentHorde {
       return;
     }
     horde.siege = undefined;
-    const from = this.hordeCenter(horde.id);
-    if (from && this.startSiege(horde, { def, from, night: dayPhase !== 'day' }, { place: seen, isUp })) {
+    if (this.startSiege(horde, { def, night: dayPhase !== 'day' }, { place: seen, isUp })) {
       return;
     }
     horde.target = copy(seen);
