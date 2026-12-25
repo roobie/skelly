@@ -251,11 +251,13 @@ import type { VehicleMotionPort } from '../core/vehicleMotionPort.ts';
 import { VehicleObstacles } from '../core/vehicleObstacles.ts';
 import { VehicleOccupancy } from '../core/vehicleOccupancy.ts';
 import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
-import { vehiclePartHosts } from '../core/vehiclePartJob.ts';
+import { groundOf } from '../core/vehicleLie.ts';
+import { type SettleJob, vehiclePartHosts } from '../core/vehiclePartJob.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
 import { applyPose } from '../core/vehiclePose.ts';
 import { buildFramePose, seatedKitHulls } from '../core/vehicleProjection.ts';
 import { completeVehicleRemoval } from '../core/vehicleRemoval.ts';
+import { planSettling } from '../core/vehicleSettling.ts';
 import { vehicleInCells, vehicleRays, vehicleSolids } from '../core/vehicleSolids.ts';
 import { deepWater, type LiquidAt, waterAtFeet, waterMotion } from '../core/water.ts';
 import { playerWearHooks, wearMeleeWeaponOnHit } from '../core/wear.ts';
@@ -1816,6 +1818,20 @@ export const createSession = (options: SessionOptions) => {
         )
       : inventory.vehicleTransfer(request);
   };
+  /** A car loses its wheels down onto the ground, and takes one up off it. */
+  const settleVehicleJob: SettleJob = (vehicleId, after) =>
+    planSettling(
+      inventory,
+      {
+        solid: isSolid,
+        ground: groundOf((x, y, z) => isSolid(x, y, z) && !inventory.entities.isSolid(x, y, z), ground.slopeAt, s),
+        loaded: (x, z) => options.vehicleMotion?.columnPublished(toChunk(x), toChunk(z)) ?? true,
+        otherBuildOverlaps,
+        player: bodyAmongBodies,
+        others: standingActorBodies,
+      },
+      { vehicleId, after, blockSize: s },
+    );
   const bindPersonalActions = () => {
     sim.actions.craft = craftActionHooks(inventory, character, reach, {
       feet,
@@ -1826,7 +1842,7 @@ export const createSession = (options: SessionOptions) => {
       },
       parts: partHostsBySite({
         slot: housingPartHosts(inventory),
-        vehicle: vehiclePartHosts(inventory, transferVehiclePart),
+        vehicle: vehiclePartHosts(inventory, transferVehiclePart, settleVehicleJob),
       }),
       rubble: { clear: clearRubbleCell },
       handle: (piece) => handlePiece(piece),

@@ -16,6 +16,7 @@ read_if:
   - you change how a vehicle's stowed kit is drawn, where it sits in its slot, what it blocks or how it is picked
   - you change how the player gets in, rides in or gets out of a vehicle
   - you change the physics of a moving vehicle, or the terrain colliders under it
+  - you change what taking a car's wheels off or putting them on does to where it stands
 ---
 
 # Content vehicles
@@ -587,6 +588,23 @@ draws it between the last two physics steps, so the frame rate shows in the pict
   kerb that a slope covers, a fence post it passes. Walls stop a car without it
   (`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `createRapierPort`). The solver's own contact margin, a couple
   of centimetres, still reaches ahead of the hull, and walls and resting cars rely on it.
+
+### A car without wheels
+
+A car with no wheels left lies flat on its belly, since a car left hanging on nothing reads as broken. The pose is
+computed from the build and the ground, and only the saved pose changes; see
+`packages/engine/src/core/vehicleLie.ts`, `restingFrame`. Waking the car and letting the physics settle it is ruled out:
+a save refuses a moving car with nobody in it, its ground would have to load without the player, a free car rolls away on
+a slope, and what falls off the roof may land under it.
+
+- **It takes the plane of the ground under its hubs, not its old tilt.** A car driven on two wheels can stand nose-down
+  on level ground.
+- **While one wheel is left it stands as it did,** as if on the jack; driving it lets the bare corners down by the
+  physics.
+- **A wheel going on raises it, and never lowers it.**
+- **The job refuses where the car cannot move:** see `packages/engine/src/core/vehicleSettling.ts`, `planSettling`. The
+  wheel taken off is laid clear of the car as it will lie, so the game never puts a thing where the next job complains of
+  it.
 
 ### Opening parts
 

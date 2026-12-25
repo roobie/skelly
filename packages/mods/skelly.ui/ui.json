@@ -430,6 +430,8 @@
         "cantTakeApart": "It can't be taken apart",
         "cantUse": "I can't use the {item}",
         "cantWear": "I can't wear that",
+        "carClearFirst": "Clear what lies on and under it first",
+        "carGroundWontHold": "The ground won't hold it",
         "causeBloodLoss": "blood loss",
         "causeHunger": "hunger",
         "causeInjuries": "your injuries",

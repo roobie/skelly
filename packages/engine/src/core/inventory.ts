@@ -126,6 +126,7 @@ import { slotRefusal } from './stowage.ts';
 import type { GameSeconds } from './time.ts';
 import { placeFitting } from './vehicleBlueprint.ts';
 import { admitDrive } from './vehicleDriveline.ts';
+import type { RigidPose } from './vehiclePose.ts';
 import {
   copyVehicleFitting,
   copyVehiclePlacement,
@@ -235,6 +236,10 @@ export interface VehicleTransfer {
   output?: Target;
   /** The vehicle's part job this transfer finishes; only that job's own part at its own site, and the job ends with it. */
   workUid?: number;
+  /** Where the transfer leaves the build carried to, when it moves the build. */
+  carried?: RigidPose;
+  /** Cells a removed part must not be laid in, beyond what already blocks. */
+  keepClear?: (x: number, y: number, z: number) => boolean;
 }
 
 /** One part between a housing slot (`BlockEntities.housingView`) and an ordinary owner. */
@@ -933,14 +938,20 @@ export class Inventory {
     const item = this.itemByUid(itemUid)!;
     // The work placement says where a part goes; what it is wired to is the site's own.
     const site = vehicle.sites.find(({ id }) => id === fittingId);
-    return kind === 'install'
-      ? this.installVehiclePart(
-          vehicle,
-          { id: fittingId, ...copyVehicleWorkPlacement(placement), ...(site ? siteWiring(site) : {}) },
-          item,
-          { vehicleId, finishes },
-        )
-      : this.removeVehiclePart(vehicle, item, request);
+    const refused =
+      kind === 'install'
+        ? this.installVehiclePart(
+            vehicle,
+            { id: fittingId, ...copyVehicleWorkPlacement(placement), ...(site ? siteWiring(site) : {}) },
+            item,
+            { vehicleId, finishes },
+          )
+        : this.removeVehiclePart(vehicle, item, request);
+    // The last part out ends the build, which then has nowhere to be carried.
+    if (refused === undefined && request.carried && this.vehicles.get(vehicleId)) {
+      this.vehicles.carry(vehicleId, { pose: request.carried, moving: false });
+    }
+    return refused;
   }
 
   /** Whether the transfer is exactly what the job it names does: that job's part, to or from that job's site. */

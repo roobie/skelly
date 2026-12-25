@@ -56,6 +56,11 @@ const attemptRemoval = (context: RemovalContext, request: VehicleTransfer): stri
   } catch {
     return coreMessage(inventory.registry, 'partSupportsOthers');
   }
+  if (request.carried && kept.length > 0) {
+    // The part lands clear of the car as it will lie.
+    after.vehicles.carry(request.vehicleId, { pose: request.carried, moving: false });
+    after.vehicles.settle(() => true);
+  }
   const occupancy = VehicleOccupancy.of(inventory.registry, after.vehicles, blockSize);
   const plan = planVehicleRemovalPiles(
     {
@@ -69,7 +74,11 @@ const attemptRemoval = (context: RemovalContext, request: VehicleTransfer): stri
         if (supply.readColumn(toChunk(x), toChunk(z))) {
           throw expanded;
         }
-        return inventory.registry.blocks[terrain.getBlock(x, y, z)]!.solid || occupancy.isSolid(x, y, z);
+        return (
+          inventory.registry.blocks[terrain.getBlock(x, y, z)]!.solid ||
+          occupancy.isSolid(x, y, z) ||
+          request.keepClear?.(x, y, z) === true
+        );
       },
     },
     boxes,

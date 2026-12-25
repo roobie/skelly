@@ -84,6 +84,8 @@
     noFittingPart: 'I have nothing that fits there',
     partNeedsSupport: 'Nothing holds it there',
     partSupportsOthers: 'Another part rests on it',
+    carClearFirst: 'Clear what lies on and under it first',
+    carGroundWontHold: "The ground won't hold it",
     leftHand: "It's not in my hand any more",
     partCount: "I can't move {count} of {total}",
     stillLit: "It's still lit",
