@@ -34,6 +34,7 @@ export interface PowerEvaluationInput {
   readonly powerWorld: PowerWorldSummary;
   readonly craftableEntities: ReadonlySet<string>;
   readonly reachableItems: ReadonlySet<string>;
+  readonly soleHousingSource?: ReadonlyMap<string, string> | undefined;
   readonly filledLiquids: ReadonlySet<string>;
   readonly skills: ReadonlyMap<string, number>;
   readonly canMeetQualities: (qualities: Readonly<Record<string, number>>) => boolean;
@@ -69,25 +70,30 @@ const requirementSkillsMet = (
 
 const housingRequirementMet = (
   input: PowerEvaluationInput,
-  blueprint: NonNullable<ReturnType<typeof housingBlueprint>>,
-  failureSlots: ReadonlySet<string>,
+  housing: {
+    readonly furnitureId: string;
+    readonly blueprint: NonNullable<ReturnType<typeof housingBlueprint>>;
+    readonly failureSlots: ReadonlySet<string>;
+  },
   requirement: NonNullable<
     NonNullable<NonNullable<ReturnType<Registry['furniture']['get']>>['power']>['requires']
   >[number],
 ): boolean => {
-  const slot = blueprint.slots.find(({ id }) => id === requirement.slot);
+  const slot = housing.blueprint.slots.find(({ id }) => id === requirement.slot);
   if (!slot) {
     return false;
   }
   const initialOk =
-    !(requirement.critical || failureSlots.has(requirement.slot)) &&
+    !(requirement.critical || housing.failureSlots.has(requirement.slot)) &&
     slot.initial !== undefined &&
     !partFailure(requirement, { type: slot.initial.item, condition: slot.initial.condition[0] });
   if (initialOk) {
     return true;
   }
   return (
-    requirement.parts.some((part) => input.reachableItems.has(part)) &&
+    requirement.parts.some(
+      (part) => input.reachableItems.has(part) && input.soleHousingSource?.get(part) !== housing.furnitureId,
+    ) &&
     input.canMeetQualities(slot.service.qualities) &&
     requirementSkillsMet(input.registry, slot.service.skills, input.skills)
   );
@@ -107,7 +113,9 @@ const sourceRequirementsMet = (input: PowerEvaluationInput, furnitureId: string)
     return false;
   }
   const failureSlots = new Set(blueprint.failure?.among ?? []);
-  return requires.every((requirement) => housingRequirementMet(input, blueprint, failureSlots, requirement));
+  return requires.every((requirement) =>
+    housingRequirementMet(input, { furnitureId, blueprint, failureSlots }, requirement),
+  );
 };
 
 interface ResolvedNode {

@@ -1,5 +1,6 @@
 import { checkStartReachability, type RecipeDef } from '@skelly/engine/content';
 import { checkReachability } from '@skelly/engine/internal/core/reachability.ts';
+import { vehicleFittingPlan } from '@skelly/engine/internal/core/reachabilityIndex.ts';
 import type { StartDef } from '@skelly/engine/internal/core/schema/starts.ts';
 import type { SiteLayoutDef } from '@skelly/engine/internal/core/schema.ts';
 import { gameMinutes, simSeconds } from '@skelly/engine/internal/core/time.ts';
@@ -62,13 +63,37 @@ const knowledgeFixture = (
 const noWorldSources = { sites: new Set<string>() };
 
 describe('static reachability', () => {
-  it('takes a part fitted to a placed vehicle as a source, and not one the vehicle lacks', () => {
+  /** Picks a vehicle blueprint with at least two distinct serviceable (removable) fittings. */
+  const serviceableBlueprint = () => {
+    for (const blueprint of baseline.vehicleBlueprints.values()) {
+      const plan = vehicleFittingPlan(baseline, blueprint.id);
+      const removable = plan.filter(
+        (fitting, at, all) =>
+          fitting.removable &&
+          !plan.some((other) => other.supportedBy.includes(fitting.id)) &&
+          all.findIndex(({ part }) => part === fitting.part) === at,
+      );
+      if (removable.length >= 2) {
+        const qualities = Object.fromEntries(removable[0]!.qualities);
+        return { blueprint, kept: removable[0]!, gone: removable[1]!, qualities };
+      }
+    }
+    throw new Error('Expected at least one vehicle blueprint with two removable root fittings');
+  };
+
+  it('takes a serviceable part fitted to a placed vehicle as a source, and not one the vehicle lacks', () => {
     const registry = knowledgeFixture([{ id: 'fixture_from_vehicle', skills: {} }]);
-    const blueprint = baseline.vehicleBlueprints.values().next().value!;
-    const [kept, gone] = blueprint.fittings.filter(
-      (fitting, at, all) => all.findIndex(({ part }) => part === fitting.part) === at,
-    );
-    const removed = blueprint.fittings.filter(({ part }) => part === gone!.part).map(({ id }) => id);
+    const { blueprint, kept, gone, qualities } = serviceableBlueprint();
+    registry.items.set('fixture_service_tool', {
+      id: 'fixture_service_tool',
+      workInProgress: false,
+      name: 'Fixture service tool',
+      category: 'tool',
+      weight: 1,
+      size: [1, 1],
+      tool: { qualities },
+    });
+    const removed = blueprint.fittings.filter(({ part }) => part === gone.part).map(({ id }) => id);
     const home = structuredClone(baseline.layouts.values().next().value!);
     registry.layouts.clear();
     registry.layouts.set(home.id, {
@@ -79,15 +104,27 @@ describe('static reachability', () => {
         { blueprint: blueprint.id, placementKey: 'fixture.parked', position: [0, 0, 0], facing: 'n', removed },
       ],
     });
-    const { placed } = checkReachability(registry, new Set(), { sites: new Set([home.id]) });
-    expect(placed.has(kept!.part)).toBe(true);
-    expect(placed.has(gone!.part)).toBe(false);
+    const { toolReachable } = checkReachability(registry, new Set(), {
+      sites: new Set([home.id]),
+      items: new Set(['fixture_service_tool']),
+    });
+    expect(toolReachable.has(kept.part)).toBe(true);
+    expect(toolReachable.has(gone.part)).toBe(false);
   });
 
   /** A composed site whose one ask stands a building holding furniture that looks like a vehicle, and parks `parked`. */
   const carSite = (parked: boolean) => {
     const registry = knowledgeFixture([]);
-    const blueprint = baseline.vehicleBlueprints.values().next().value!;
+    const { blueprint, kept, gone, qualities } = serviceableBlueprint();
+    registry.items.set('fixture_service_tool', {
+      id: 'fixture_service_tool',
+      workInProgress: false,
+      name: 'Fixture service tool',
+      category: 'tool',
+      weight: 1,
+      size: [1, 1],
+      tool: { qualities },
+    });
     const [template, piece] = [...baseline.templates.values()]
       .flatMap((candidate) =>
         Object.values(candidate.palette).flatMap((entry) =>
@@ -100,10 +137,7 @@ describe('static reachability', () => {
       vehicle: { blueprint: blueprint.id, removed: [], solidFill: 1 },
     });
     const scenario = [...baseline.scenarios.values()].find((candidate) => candidate.kind === 'composedSite')!;
-    const [kept, gone] = blueprint.fittings.filter(
-      (fitting, at, all) => all.findIndex(({ part }) => part === fitting.part) === at,
-    );
-    const removed = blueprint.fittings.filter(({ part }) => part === gone!.part).map(({ id }) => id);
+    const removed = blueprint.fittings.filter(({ part }) => part === gone.part).map(({ id }) => id);
     registry.layouts.clear();
     registry.scenarios.set(scenario.id, {
       ...structuredClone(scenario),
@@ -123,19 +157,23 @@ describe('static reachability', () => {
         },
       ],
     });
-    const { placed } = checkReachability(registry, new Set(), { sites: new Set([scenario.id]), starts: [] });
-    return { placed, kept: kept!.part, gone: gone!.part };
+    const { toolReachable } = checkReachability(registry, new Set(), {
+      sites: new Set([scenario.id]),
+      starts: [],
+      items: new Set(['fixture_service_tool']),
+    });
+    return { toolReachable, kept: kept.part, gone: gone.part };
   };
 
   it('gets no part from furniture that only looks like a vehicle', () => {
-    const { placed, kept } = carSite(false);
-    expect(placed.has(kept)).toBe(false);
+    const { toolReachable, kept } = carSite(false);
+    expect(toolReachable.has(kept)).toBe(false);
   });
 
-  it("takes the parts fitted to a vehicle a scenario's ask parks, and not one it lacks", () => {
-    const { placed, kept, gone } = carSite(true);
-    expect(placed.has(kept)).toBe(true);
-    expect(placed.has(gone)).toBe(false);
+  it("takes the serviceable parts fitted to a vehicle a scenario's ask parks, and not one it lacks", () => {
+    const { toolReachable, kept, gone } = carSite(true);
+    expect(toolReachable.has(kept)).toBe(true);
+    expect(toolReachable.has(gone)).toBe(false);
   });
 
   it('keeps a start recipe and kit root out of another start in the same stack', () => {
@@ -243,7 +281,7 @@ describe('static reachability', () => {
       recipes: ['fixture_home_recipe'],
       kit: [],
     };
-    const reachable = checkStartReachability(registry, start, noWorldSources);
+    const reachable = checkStartReachability(registry, start, { sites: new Set([home.id]) });
     expect(reachable.issues).toEqual([]);
     expect(reachable.toolReachable.has('fixture_home_result')).toBe(true);
     const away = checkStartReachability(
@@ -354,7 +392,7 @@ describe('static reachability', () => {
     expect(unplaced.issues).toContainEqual({
       recipe: 'fixture_recipe',
       path: '.workstation',
-      message: 'workstation "fixture_station" is not placed in a playable world',
+      message: 'workstation "fixture_station" is neither placed nor craftable in a playable world',
     });
 
     registry.furniture.get('crate')!.workstation = {
@@ -491,15 +529,18 @@ describe('static reachability', () => {
     expect(known.toolReachable.has('torch')).toBe(true);
   });
 
-  it('learns every unlock level once its skill has a reachable level-zero practice source', () => {
+  it('advances skill unlocks step-by-step through tier ceilings without jumping past the practice cap', () => {
     const registry = knowledgeFixture([
-      { id: 'fixture_practice', skills: { crafting: 0 } },
-      { id: 'fixture_unlock', skills: {}, skillUnlock: { skill: 'crafting', level: 11 } },
+      { id: 'fixture_tier0', skills: { crafting: 0 } },
+      { id: 'fixture_tier1', skills: { crafting: 1 }, skillUnlock: { skill: 'crafting', level: 1 } },
+      { id: 'fixture_tier2', skills: {}, skillUnlock: { skill: 'crafting', level: 2 } },
+      { id: 'fixture_too_high', skills: {}, skillUnlock: { skill: 'crafting', level: 3 } },
     ]);
-    const result = checkReachability(registry, new Set(['fixture_practice']), noWorldSources);
-    expect(result.issues).toEqual([]);
-    expect(result.components.has('fixture_unlock_result')).toBe(true);
-    expect(result.toolReachable.has('fixture_unlock_result')).toBe(true);
+    const result = checkReachability(registry, new Set(['fixture_tier0']), noWorldSources);
+    expect(result.toolReachable.has('fixture_tier1_result')).toBe(true);
+    expect(result.toolReachable.has('fixture_tier2_result')).toBe(true);
+    expect(result.toolReachable.has('fixture_too_high_result')).toBe(false);
+    expect(result.issues).toContainEqual(expect.objectContaining({ recipe: 'fixture_too_high', path: '.skillUnlock' }));
   });
 
   it('rejects an unlock that is its own skill practice source and identifies that skill', () => {
@@ -618,6 +659,7 @@ describe('static reachability', () => {
         weight: 1,
         size: [1, 1],
       });
+      registry.itemEconomy.set(id, { id, ...fixtureEconomy(), notLoot: false });
       registry.loot.set(id, { id, rolls: [1, 1], entries: [{ id, item: id, weight: 1 }] });
     }
     registry.loot.set('nested', {
@@ -743,6 +785,11 @@ describe('static reachability', () => {
       weight: 1,
       size: [1, 1],
     });
+    registry.itemEconomy.set('fixture_demo_table_item', {
+      id: 'fixture_demo_table_item',
+      ...fixtureEconomy(),
+      notLoot: false,
+    });
     registry.loot.set('fixture_demo_table', {
       id: 'fixture_demo_table',
       rolls: [1, 1],
@@ -811,6 +858,7 @@ describe('static reachability', () => {
         weight: 1,
         size: [1, 1],
       });
+      registry.itemEconomy.set(id, { id, ...fixtureEconomy(), notLoot: false });
     }
     registry.items.set('fixture_yield_source', {
       ...registry.items.get('fixture_yield_source')!,
@@ -863,6 +911,7 @@ describe('static reachability', () => {
           ? { food: { calories: 1, water: 0, consumeSimSeconds: simSeconds(1) } }
           : {}),
       });
+      registry.itemEconomy.set(id, { id, ...fixtureEconomy(), notLoot: false });
     }
     registry.items.set('fixture_unpacked_payload', {
       ...registry.items.get('fixture_unpacked_payload')!,
@@ -875,9 +924,9 @@ describe('static reachability', () => {
     });
 
     const result = checkReachability(registry);
+    expect(result.found.has('fixture_outer_box')).toBe(true);
     expect(result.components.has('fixture_retained_food')).toBe(false);
     for (const id of ['fixture_outer_box', 'fixture_inner_box', 'fixture_unpacked_payload', 'fixture_empty_vessel']) {
-      expect(result.found.has(id)).toBe(true);
       expect(result.components.has(id)).toBe(true);
       expect(result.toolReachable.has(id)).toBe(true);
     }
@@ -892,6 +941,11 @@ describe('static reachability', () => {
       category: 'material',
       weight: 1,
       size: [1, 1],
+    });
+    registry.itemEconomy.set('fixture_package_input', {
+      id: 'fixture_package_input',
+      ...fixtureEconomy(),
+      notLoot: false,
     });
     registry.items.set('fixture_crafted_package', {
       id: 'fixture_crafted_package',
@@ -951,6 +1005,7 @@ describe('static reachability', () => {
         yields: [{ item: output, count: 1, fractions: [0.9], rounding: 'floor' }],
       },
     });
+    registry.itemEconomy.set(source, { id: source, ...fixtureEconomy(), notLoot: false });
     registry.items.set(output, {
       id: output,
       workInProgress: false,

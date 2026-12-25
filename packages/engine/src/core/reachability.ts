@@ -142,6 +142,8 @@ const topTwoExcluding = (map: ReadonlyMap<string, TopTwoTracker>, quality: strin
 
 interface ClosureState {
   readonly items: Set<string>;
+  readonly freshlyProducedItems: Set<string>;
+  readonly soleHousingSource: Map<string, string>;
   readonly filledLiquids: Set<string>;
   readonly maxConsumableFill: Map<string, number>;
   readonly cartridges: Set<string>;
@@ -194,20 +196,7 @@ const applyCraftOrRecoveryFills = (
   }
 };
 
-const addItemToState = (
-  index: StaticReachabilityIndex,
-  state: ClosureState,
-  itemId: string,
-  options: { readonly allowBooks: boolean; readonly fromCraftOrRecovery?: boolean },
-): boolean => {
-  if (state.items.has(itemId)) {
-    return false;
-  }
-  const def = index.registry.items.get(itemId);
-  state.items.add(itemId);
-  if (!def) {
-    return true;
-  }
+const recordItemCapabilities = (state: ClosureState, itemId: string, def: ItemDef, allowBooks: boolean): void => {
   if (def.igniter !== undefined) {
     state.hasIgniter = true;
   }
@@ -217,10 +206,7 @@ const addItemToState = (
   if (def.ammo !== undefined) {
     state.cartridges.add(itemId);
   }
-  if (options.fromCraftOrRecovery) {
-    applyCraftOrRecoveryFills(index, state, itemId, def);
-  }
-  if (options.allowBooks && def.book) {
+  if (allowBooks && def.book) {
     for (const recipeId of def.book.recipes) {
       state.knowledge.add(recipeId);
     }
@@ -228,6 +214,51 @@ const addItemToState = (
   for (const [quality, level] of Object.entries(def.tool?.qualities ?? {})) {
     recordTopTwo(state.handheldTopTwo, quality, { owner: itemId, level });
   }
+};
+
+const noteItemHousingSource = (state: ClosureState, itemId: string, housingOwner: string | undefined): boolean => {
+  const prev = state.soleHousingSource.get(itemId);
+  const next = housingOwner === undefined || (prev !== undefined && prev !== housingOwner) ? '' : housingOwner;
+  if (prev === next) {
+    return false;
+  }
+  state.soleHousingSource.set(itemId, next);
+  return prev !== undefined;
+};
+
+const addItemToState = (
+  index: StaticReachabilityIndex,
+  state: ClosureState,
+  itemId: string,
+  options: {
+    readonly allowBooks: boolean;
+    readonly fromCraftOrRecovery?: boolean;
+    readonly housingOwner?: string | undefined;
+  },
+): boolean => {
+  const def = index.registry.items.get(itemId);
+  const sourceWidened = noteItemHousingSource(state, itemId, options.housingOwner);
+  if (state.items.has(itemId)) {
+    if (!options.fromCraftOrRecovery || state.freshlyProducedItems.has(itemId)) {
+      return sourceWidened;
+    }
+    state.freshlyProducedItems.add(itemId);
+    if (def) {
+      applyCraftOrRecoveryFills(index, state, itemId, def);
+    }
+    return true;
+  }
+  state.items.add(itemId);
+  if (options.fromCraftOrRecovery) {
+    state.freshlyProducedItems.add(itemId);
+  }
+  if (!def) {
+    return true;
+  }
+  if (options.fromCraftOrRecovery) {
+    applyCraftOrRecoveryFills(index, state, itemId, def);
+  }
+  recordItemCapabilities(state, itemId, def, options.allowBooks);
   return true;
 };
 
@@ -447,10 +478,12 @@ const propagateSingleItemDerivation = (
   }
   add(def.serving?.empty);
   add(def.packaging?.holder);
-  for (const fitted of index.defaultFittedByItem.get(itemId) ?? []) {
-    add(fitted.item);
+  if (state.freshlyProducedItems.has(itemId)) {
+    for (const fitted of index.defaultFittedByItem.get(itemId) ?? []) {
+      add(fitted.item);
+    }
+    add(def.consumableSlot?.comesWith);
   }
-  add(def.consumableSlot?.comesWith);
   if (def.unpack && (!tools || recoveryQualitiesMet(state, def.unpack.qualities, { item: itemId }))) {
     add(def.unpack.item);
   }
@@ -476,21 +509,25 @@ const propagateSpentCases = (ctx: DerivationCtx, add: (id: string | undefined) =
 const propagateFurnitureParts = (
   ctx: DerivationCtx,
   furnitureId: string,
-  add: (id: string | undefined) => void,
+  add: (id: string | undefined, housingOwner?: string) => void,
 ): void => {
   const { index, world, state, tools } = ctx;
   if (!world.placedFurniture.has(furnitureId)) {
     return;
   }
   const blueprint = index.partBlueprintByFurniture.get(furnitureId);
+  const among = blueprint?.failure?.among ?? [];
+  const housingOwner = (world.placedFurnitureCounts.get(furnitureId) ?? 0) >= 2 ? undefined : furnitureId;
   for (const slot of blueprint?.slots ?? []) {
     if (
       !tools ||
       (recoveryQualitiesMet(state, slot.service.qualities) &&
         skillsReady(index.registry, slot.service.skills, state.skills))
     ) {
-      add(slot.initial?.item);
-      add(slot.failed?.item);
+      if (!(among.length === 1 && among[0] === slot.id)) {
+        add(slot.initial?.item, housingOwner);
+      }
+      add(slot.failed?.item, housingOwner);
     }
   }
 };
@@ -524,7 +561,7 @@ const propagateFurnitureTakeApart = (
 const propagateSingleFurnitureDerivation = (
   ctx: DerivationCtx,
   furnitureId: string,
-  add: (id: string | undefined) => void,
+  add: (id: string | undefined, housingOwner?: string) => void,
 ): void => {
   const def = ctx.index.registry.furniture.get(furnitureId);
   if (!def) {
@@ -616,8 +653,8 @@ const propagateSingleVehiclePeeling = (
 const propagateDerivations = (ctx: DerivationCtx): boolean => {
   const { index, world, state, allowBooks } = ctx;
   let changed = false;
-  const add = (id: string | undefined) => {
-    if (id !== undefined && addItemToState(index, state, id, { allowBooks, fromCraftOrRecovery: true })) {
+  const add = (id: string | undefined, housingOwner?: string) => {
+    if (id !== undefined && addItemToState(index, state, id, { allowBooks, fromCraftOrRecovery: true, housingOwner })) {
       changed = true;
     }
   };
@@ -1294,6 +1331,8 @@ const createClosureState = (params: {
   const { index, world, known, startingSkills, allowBooks } = params;
   const state: ClosureState = {
     items: new Set(),
+    freshlyProducedItems: new Set(),
+    soleHousingSource: new Map(),
     filledLiquids: new Set(world.filledLiquids),
     maxConsumableFill: new Map(world.maxConsumableFill),
     cartridges: new Set(world.startCartridges),
@@ -1371,6 +1410,7 @@ const stepClosurePower = (index: StaticReachabilityIndex, world: WorldSources, s
     powerWorld: world.powerWorld,
     craftableEntities: state.craftableEntities,
     reachableItems: state.items,
+    soleHousingSource: state.soleHousingSource,
     filledLiquids: state.filledLiquids,
     skills: state.skills,
     canMeetQualities: (qualities) => recoveryQualitiesMet(state, qualities),
