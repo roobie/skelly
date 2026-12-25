@@ -47,6 +47,30 @@ import { skillFeeds } from './skillFeeds.ts';
 
 const FiniteBlocks = pipe(number(), finite());
 
+const Elevation = pipe(NonNegative, maxValue(90, 'must be at most 90 degrees'));
+
+/** A head that watches and fires while its consumer device is served; see `src/core/turret.ts`, `Turrets.step`. */
+const TurretSchema = strictObject({
+  /** The point the head turns about, in the piece's cell coordinates like `shape`. */
+  pivot: tuple([NonNegative, NonNegative, NonNegative]),
+  /** How far along the line of aim the beam is drawn and heard from; the head looks and fires from its pivot. */
+  lensBlocks: NonNegative,
+  rangeMetres: Positive,
+  /** What it watches, about the piece's front. */
+  wedge: strictObject({
+    widthDegrees: pipe(Positive, maxValue(360, 'must be at most 360 degrees')),
+    downDegrees: Elevation,
+    upDegrees: Elevation,
+  }),
+  turnDegreesPerSimSecond: Positive,
+  /** How long the head rests on a target before the first shot. */
+  lockSimSeconds: SimSeconds,
+  intervalSimSeconds: PositiveSimSeconds,
+  /** It holds fire while the player's body, widened by this much on every side, is in the line to its target. */
+  holdFireClearanceMetres: NonNegative,
+  beam: strictObject({ damage: Positive, kind: Id, sound: Id, color: Color }),
+});
+
 // ---- furniture ----
 
 export const FurnitureMaterialSchema = pipe(
@@ -490,6 +514,7 @@ export const FurnitureSchema = pipe(
         efficiency: pipe(Positive, maxValue(1)),
       }),
     ),
+    turret: optional(TurretSchema),
     /** Comfort scales fatigue recovery; sleepable pieces also enable the sleep rate. */
     rest: optional(strictObject({ quality: Fraction, sleep: optional(literal(true)) })),
     /**
