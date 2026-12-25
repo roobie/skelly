@@ -6,12 +6,12 @@ const site = 'turret_look';
 const lootContext = { usage: ['Residential'], tier: 'Tier1' };
 
 // A yard in blocks, -Z north, open to the south: a window and a gap in the fence face the group.
-const size: Vec3 = [25, 6, 14];
+const size: Vec3 = [25, 7, 14];
 const palette: Record<string, unknown> = {
   '=': 'concrete',
   '.': 'air',
   P: { furniture: 'fence_panel' },
-  K: { furniture: 'clear_casement_window', fixed: true },
+  K: { furniture: 'clear_hinged_window', fixed: true },
   T: { furniture: 'laser_turret' },
   B: { furniture: 'main_breaker', fixed: true },
   F: { furniture: 'fuel_generator', fixed: true },
@@ -34,14 +34,17 @@ const fill = (char: string, [x, y, z]: Vec3, [width, height, depth]: Vec3) => {
 fill('=', [0, 1, 1], [1, 4, 13]);
 fill('=', [24, 1, 1], [1, 4, 13]);
 // The north side: the window's wall, then two panels with the gap between them.
-fill('=', [1, 1, 1], [8, 5, 1]);
-fill('K', [3, 3, 1], [3, 3, 1]);
+fill('=', [1, 1, 1], [8, 6, 1]);
+// The big window: a frame stops the whole block it stands in, so a house casement leaves one block to see through.
+// On a sill, so a broken pane is no doorway.
+fill('K', [3, 2, 1], [4, 5, 1]);
 fill('P', [9, 1, 1], [4, 4, 1]);
 fill('P', [17, 1, 1], [4, 4, 1]);
 fill('=', [21, 1, 1], [3, 4, 1]);
 
 const gapTurret: Vec3 = [14, 1, 6];
-const windowTurret: Vec3 = [4, 1, 3];
+// Right behind the glass, where the frame hides least.
+const windowTurret: Vec3 = [4, 1, 2];
 fill('T', gapTurret, [1, 3, 1]);
 fill('T', windowTurret, [1, 3, 1]);
 fill('B', [1, 1, 12], [1, 2, 1]);
@@ -102,7 +105,7 @@ export default {
       fixture({
         id: site,
         site,
-        startTimeGameTimeOfDay: '19:00',
+        startTimeGameTimeOfDay: '18:15',
         // A cable and a repair's tool and parts, by the loose turret.
         kit: [
           ...fixtureBase.kit,

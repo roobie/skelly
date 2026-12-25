@@ -7,9 +7,10 @@ read_if:
 # Laser turret look
 
 Start with `/?start-mod=skelly.deadvox.scenario.turret-look#{debug:true,save:true}`; no debug key is needed. You stand in
-a small yard at dusk, facing north. One wired turret watches the gap in the fence, one looks out through the window to the
-left, and a third stands loose behind you with a power cable beside it. The breaker and the generators are along the
-south wall, the siren in its south-east corner.
+a small yard in the early evening, facing north; it gets dark as you play. One wired turret watches the gap in the
+fence, one stands right behind the big window to the left, looking out to the group's side, and a third stands loose
+behind you with a power cable beside it. The breaker and the generators are along the south wall, the siren in its
+south-east corner.
 
 The group stands far out to the north and waits. Look round first:
 

@@ -435,7 +435,9 @@ is earned by salvage rather than by reaching a rare site. Taking a piece apart r
 The turret is the defence that fights unattended, so what bounds it is where it is stood and what it costs to run, not
 the player's attention. It covers a wedge in front of it, which makes aiming it at a way in a choice, and it draws
 enough that running turrets competes with the rest of the home. It fires only where its beam can reach, so a fence or a
-window that stops zombies and not the beam is a place to stand it behind. It holds fire while its owner is near the
+window that stops zombies and not the beam is a place to stand it behind. A window's frame stops the beam in the whole
+block it stands in, as it stops sight, so a large window serves and a house casement leaves a turret very little to
+see. It holds fire while its owner is near the
 line: a defence that can shoot the player would be one to switch off before going home. See
 `packages/engine/src/core/turret.ts`, `Turrets`.
 
