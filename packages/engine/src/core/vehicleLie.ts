@@ -118,6 +118,29 @@ const samplesUnder = (pieces: readonly ConvexPiece[], blockSize: number): Iterab
   return samples.values();
 };
 
+/** Whether the ramp over the floor of cell `at` stands more than `deeper` metres into `piece`. */
+export const rampStandsIn = (
+  piece: ConvexPiece,
+  [cx, cy, cz]: Readonly<Vec3>,
+  slope: NonNullable<ReturnType<SlopeAt>>,
+  { blockSize, deeper }: { blockSize: number; deeper: number },
+): boolean => {
+  const floor = cy * blockSize;
+  const from = piece.bounds.min[1] - blockSize;
+  const corners = piece.vertices
+    .filter(([x, , z]) => Math.floor(x / blockSize) === cx && Math.floor(z / blockSize) === cz)
+    .map(([x, , z]): Point => [x, z]);
+  const samples = SAMPLES.map(([u, v]): Point => [(cx + u) * blockSize, (cz + v) * blockSize]);
+  return [...samples, ...corners].some(([x, z]) => {
+    const hit = rayConvex([x, from, z], [0, 1, 0], piece);
+    if (!hit) {
+      return false;
+    }
+    const surface = floor + slopeRiseAt(slope, x / blockSize, z / blockSize) * blockSize;
+    return Math.min(from + hit.exit, surface) - Math.max(from + hit.distance, floor) > deeper;
+  });
+};
+
 /** How far the lowest of `solid`, moved by `frame`, stands above its ground; negative when it is in it. */
 const lowestGap = (
   solid: readonly ConvexSource[],
@@ -150,25 +173,27 @@ const lowestGap = (
   return gap;
 };
 
-/**
- * The vehicle frame, in the world, that `build` takes on the ground under its hubs: turned to their plane with its
- * heading kept, then moved straight up or down until the lowest of `solid` meets the ground. With `onlyRaise` it never
- * goes down, as a car taking a wheel does. `frame` itself when that is no move, and none where no ground holds it.
- */
-export const restingFrame = (
+/** Why no ground holds the car: a hub hangs over none, or what is there is too steep or too uneven. */
+export type Unheld = 'noGround' | 'noHold';
+
+interface Grounds {
+  readonly ground: GroundAt;
+  readonly blockSize: number;
+  readonly onlyRaise: boolean;
+}
+
+/** One pose of `build` on the ground under its hubs as they stand at `frame`; `frame` itself when that is no move. */
+const settledOn = (
   { solid, hubs }: LieBuild,
   frame: RigidPose,
-  { ground, blockSize, onlyRaise = false }: { ground: GroundAt; blockSize: number; onlyRaise?: boolean },
-): RigidPose | undefined => {
-  if (hubs.length === 0 || solid.length === 0) {
-    return undefined;
-  }
+  { ground, blockSize, onlyRaise }: Grounds,
+): RigidPose | Unheld => {
   const under: Vec3[] = [];
   for (const hub of hubs) {
     const [x, y, z] = applyPose(frame, hub);
     const height = ground(x, z, y + HUB_REACH_UP, y - HUB_REACH_DOWN);
     if (height === undefined) {
-      return undefined;
+      return 'noGround';
     }
     under.push([x, height, z]);
   }
@@ -176,7 +201,7 @@ export const restingFrame = (
   const [gx, gz] = plane.gradient;
   const [hx, hz] = [frame.rotation[2], frame.rotation[8]];
   if (lengthOf(gx, gz) > STEEPEST || lengthOf(hx, hz) < 0.5) {
-    return undefined;
+    return 'noHold';
   }
   const up = unit([-gx, 1, -gz]);
   const ahead = unit([hx, gx * hx + gz * hz, hz]);
@@ -201,7 +226,7 @@ export const restingFrame = (
   });
   const gap = lowestGap(solid, at(stood[1]), { plane, ground, blockSize });
   if (!Number.isFinite(gap)) {
-    return undefined;
+    return 'noGround';
   }
   const next = at(onlyRaise ? stood[1] - Math.min(gap, 0) : stood[1] - gap);
   const moved = hubs.some((hub) => {
@@ -209,4 +234,35 @@ export const restingFrame = (
     return lengthOf(a[0] - b[0], lengthOf(a[1] - b[1], a[2] - b[2])) > STILL;
   });
   return moved ? next : frame;
+};
+
+/** How many times a pose is settled again on the ground under its own hubs before the ground is given up on. */
+const SETTLES = 2;
+
+/**
+ * The vehicle frame, in the world, that `build` takes on the ground under its hubs: turned to their plane with its
+ * heading kept, then moved straight up or down until the lowest of `solid` meets the ground. With `onlyRaise` it never
+ * goes down, as a car taking a wheel does. `frame` itself when that is no move.
+ *
+ * Turning carries the hubs a little, so the pose is settled again where they end up: a car is never left where the next
+ * job would find a hub over nothing.
+ */
+export const restingFrame = (
+  build: LieBuild,
+  frame: RigidPose,
+  { ground, blockSize, onlyRaise = false }: { ground: GroundAt; blockSize: number; onlyRaise?: boolean },
+): RigidPose | Unheld => {
+  if (build.hubs.length === 0 || build.solid.length === 0) {
+    return 'noGround';
+  }
+  const grounds: Grounds = { ground, blockSize, onlyRaise };
+  let pose = settledOn(build, frame, grounds);
+  for (let again = 0; again < SETTLES && typeof pose !== 'string' && pose !== frame; again++) {
+    const next = settledOn(build, pose, grounds);
+    if (next === pose || typeof next === 'string') {
+      return next;
+    }
+    pose = next;
+  }
+  return typeof pose === 'string' || pose === frame ? pose : 'noHold';
 };

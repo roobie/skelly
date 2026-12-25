@@ -1818,17 +1818,22 @@ export const createSession = (options: SessionOptions) => {
         )
       : inventory.vehicleTransfer(request);
   };
+  const terrainAlone = (x: number, y: number, z: number): boolean =>
+    isSolid(x, y, z) && !inventory.entities.isSolid(x, y, z);
   /** A car loses its wheels down onto the ground, and takes one up off it. */
   const settleVehicleJob: SettleJob = (vehicleId, after) =>
     planSettling(
       inventory,
       {
         solid: isSolid,
-        ground: groundOf((x, y, z) => isSolid(x, y, z) && !inventory.entities.isSolid(x, y, z), ground.slopeAt, s),
+        terrain: terrainAlone,
+        ground: groundOf(terrainAlone, ground.slopeAt, s),
+        slopes: ground.slopeAt,
         loaded: (x, z) => options.vehicleMotion?.columnPublished(toChunk(x), toChunk(z)) ?? true,
         otherBuildOverlaps,
         player: bodyAmongBodies,
         others: standingActorBodies,
+        seatedIn: () => playerSeat.occupied?.vehicleId,
       },
       { vehicleId, after, blockSize: s },
     );

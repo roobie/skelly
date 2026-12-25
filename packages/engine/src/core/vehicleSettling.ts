@@ -10,8 +10,10 @@ import type { Vec3 } from './coords.ts';
 import { coreMessage } from './coreText.ts';
 import type { Inventory } from './inventory.ts';
 import { type Body, bodyOverlapsPieces } from './physics.ts';
+import type { SlopeAt } from './rampGround.ts';
 import type { VehicleInstance } from './vehicleInstances.ts';
-import { type GroundAt, restingFrame } from './vehicleLie.ts';
+import { type GroundAt, rampStandsIn, restingFrame, type Unheld } from './vehicleLie.ts';
+import { VehicleOccupancy } from './vehicleOccupancy.ts';
 import {
   applyPose,
   bodyPoseOf,
@@ -31,14 +33,19 @@ type SolidAt = (x: number, y: number, z: number) => boolean;
 export interface SettleSurroundings {
   /** Terrain and furniture. */
   readonly solid: SolidAt;
+  /** Terrain alone: what the car may be in where it starts, and into the earth of which a held car's tyre may go. */
+  readonly terrain: SolidAt;
   /** The terrain's surface, with its slopes. */
   readonly ground: GroundAt;
+  readonly slopes: SlopeAt;
   /** Whether the column over the block (`x`, `z`) is there to be read. */
   readonly loaded: (x: number, z: number) => boolean;
   readonly otherBuildOverlaps: (piece: ConvexPiece, exceptVehicleId: number, margin: number) => boolean;
   /** The player's body; undefined while it sits in a seat. */
   readonly player: () => Body | undefined;
   readonly others: () => Iterable<Body>;
+  /** The build the player sits in; undefined on foot. */
+  readonly seatedIn: () => number | undefined;
 }
 
 export interface Settling {
@@ -67,6 +74,9 @@ const rolls = (registry: Registry, type: string | undefined): boolean => {
 const wheelsOf = (registry: Registry, fittings: Fittings): Fittings =>
   fittings.filter(({ item }) => rolls(registry, item.type));
 
+const incomingWheels = (registry: Registry, vehicle: VehicleInstance, after: Fittings): Fittings =>
+  wheelsOf(registry, after).filter(({ id }) => !vehicle.fittings.some((fitting) => fitting.id === id));
+
 /** Where the build's wheels sit or can sit, in the vehicle frame. */
 const hubsOf = (registry: Registry, vehicle: VehicleInstance, after: Fittings): readonly Readonly<Vec3>[] => {
   const hubSites = vehicle.sites.filter(({ service }) => {
@@ -77,9 +87,15 @@ const hubsOf = (registry: Registry, vehicle: VehicleInstance, after: Fittings): 
   return [...new Map([...wheels, ...hubSites].map(({ at }) => [at.join(), at])).values()];
 };
 
-const sourcesOf = (registry: Registry, vehicle: VehicleInstance, fittings: Fittings): readonly ConvexSource[] => {
+/** The solid pieces of `of` among the `fittings` the build has. */
+const sourcesOf = (
+  registry: Registry,
+  vehicle: VehicleInstance,
+  fittings: Fittings,
+  of: Fittings = fittings,
+): readonly ConvexSource[] => {
   const boxes = livePartBoxes(registry, { ...vehicle, fittings }, new Map());
-  return fittings.flatMap(({ id }) => boxes.get(id)!.pieces);
+  return of.flatMap(({ id }) => boxes.get(id)!.pieces);
 };
 
 const posed = (sources: readonly ConvexSource[], frame: RigidPose): ConvexPiece[] =>
@@ -104,8 +120,16 @@ const cellBox = (cell: Readonly<Vec3>, blockSize: number): TurnedBox => ({
   yaw: 0,
 });
 
-/** The cells in the columns the pieces cover, from under the car's lowest point to just above what each column holds. */
-const shadowOf = (pieces: readonly ConvexPiece[], blockSize: number, into: Map<string, Vec3>): void => {
+/**
+ * The cells in the columns the pieces cover, from under the car's lowest point to the first row free above what each
+ * column holds, which is where a thing on the car lies. `occupied` adds the cells the standing build claims.
+ */
+const shadowOf = (
+  pieces: readonly ConvexPiece[],
+  blockSize: number,
+  into: Map<string, Vec3>,
+  occupied: readonly Readonly<Vec3>[] = [],
+): void => {
   if (pieces.length === 0) {
     return;
   }
@@ -113,6 +137,13 @@ const shadowOf = (pieces: readonly ConvexPiece[], blockSize: number, into: Map<s
   const highest = Math.max(...pieces.map(({ bounds }) => bounds.max[1]));
   const floor = Math.floor((lowest - UNDER_IT) / blockSize);
   const tops = new Map<string, readonly [number, number, number]>();
+  const reach = (x: number, z: number, top: number) => {
+    const key = `${x},${z}`;
+    tops.set(key, [x, z, Math.max(tops.get(key)?.[2] ?? top, top)]);
+  };
+  for (const [x, y, z] of occupied) {
+    reach(x, z, y + 1);
+  }
   for (const piece of pieces) {
     const { min, max } = piece.bounds;
     for (let x = Math.floor(min[0] / blockSize); x * blockSize < max[0]; x++) {
@@ -125,9 +156,7 @@ const shadowOf = (pieces: readonly ConvexPiece[], blockSize: number, into: Map<s
         if (!boxWithin(column, piece, -ON_IT)) {
           continue;
         }
-        const top = Math.floor((max[1] + ON_IT) / blockSize);
-        const key = `${x},${z}`;
-        tops.set(key, [x, z, Math.max(tops.get(key)?.[2] ?? top, top)]);
+        reach(x, z, Math.ceil(max[1] / blockSize));
       }
     }
   }
@@ -160,6 +189,8 @@ const between = (a: RigidPose, b: RigidPose, share: number): RigidPose => {
 };
 
 interface Way {
+  /** The solid parts of the car as it stands, and as it moves. */
+  readonly standing: readonly ConvexSource[];
   readonly sources: readonly ConvexSource[];
   readonly from: RigidPose;
   readonly to: RigidPose;
@@ -200,39 +231,80 @@ const meets = (
   );
 };
 
-/** Who or what is in the space the car moves through, or on or in it where it is. */
+/** Whether a ramp stands in one of the pieces, at any height: what is in a car is not ground it rests on. */
+const rampIn = (pieces: readonly ConvexPiece[], slopes: SlopeAt, blockSize: number): boolean =>
+  pieces.some((piece) =>
+    [...cellsUnder(piece, blockSize)].some((cell) => {
+      const slope = slopes(...cell);
+      return slope !== undefined && rampStandsIn(piece, cell, slope, { blockSize, deeper: TOUCHING });
+    }),
+  );
+
+/** How pieces of build `vehicleId` are looked at: which solid cells let them by, and whether ramps count. */
+interface Look {
+  readonly vehicleId: number;
+  readonly blockSize: number;
+  readonly passes: (cell: Vec3) => boolean;
+  readonly ramps: boolean;
+}
+
+/** Who or what the pieces would be in, in the player's words. */
+const foundIn = (
+  registry: Registry,
+  around: SettleSurroundings,
+  pieces: readonly ConvexPiece[],
+  { vehicleId, blockSize, passes, ramps }: Look,
+): string | undefined => {
+  const messages = actionText(registry).vehicleParts.inTheWay;
+  const body = bodyInTheWay(
+    (standing) => meets(standing, pieces, { standingOn: false, blockSize }),
+    around.player(),
+    around.others(),
+  );
+  if (body) {
+    return messages[body];
+  }
+  const blocked =
+    pieces.some((piece) => around.otherBuildOverlaps(piece, vehicleId, -TOUCHING)) ||
+    [...solidCells(pieces, around.solid, blockSize)].some((cell) => !passes(cell)) ||
+    (ramps && rampIn(pieces, around.slopes, blockSize));
+  return blocked ? messages.other : undefined;
+};
+
+const NOTHING_PASSES = (): boolean => false;
+
+/** Who or what is on the car as it stands, in the space it moves through, or in it where it ends. */
 const inTheWay = (
   registry: Registry,
   around: SettleSurroundings,
   way: Way,
   { vehicleId, blockSize }: { vehicleId: number; blockSize: number },
 ): string | undefined => {
-  const messages = actionText(registry).vehicleParts.inTheWay;
-  const { solid } = around;
-  const steps = stepsOf(way);
-  const piecesAt = (step: number) =>
-    posed(way.sources, step === steps ? way.to : between(way.from, way.to, step / steps));
-  // Ground the car is in where it starts, as a bare hub on the earth, is not in the way of its leaving.
-  const startedIn = new Set(
-    [...solidCells(piecesAt(0), solid, blockSize)]
-      .filter(([x, y, z]) => !solid(x, y + 1, z))
+  const standing = posed(way.standing, way.from);
+  const on = bodyInTheWay(
+    (body) => meets(body, standing, { standingOn: true, blockSize }),
+    around.player(),
+    around.others(),
+  );
+  if (on) {
+    return actionText(registry).vehicleParts.inTheWay[on];
+  }
+  // Ground the car or its incoming tyre is in where it starts, as a bare hub on the earth, is left on the way and
+  // never ended in.
+  const start = [...standing, ...posed(way.sources, way.from)];
+  const left = new Set(
+    [...solidCells(start, around.solid, blockSize)]
+      .filter((cell) => around.terrain(...cell))
       .map((cell) => cell.join()),
   );
+  const steps = stepsOf(way);
   for (let step = 0; step <= steps; step++) {
-    const pieces = piecesAt(step);
-    const body = bodyInTheWay(
-      (standing) => meets(standing, pieces, { standingOn: step === 0, blockSize }),
-      around.player(),
-      around.others(),
-    );
-    if (body) {
-      return messages[body];
-    }
-    const blocked =
-      pieces.some((piece) => around.otherBuildOverlaps(piece, vehicleId, -TOUCHING)) ||
-      [...solidCells(pieces, solid, blockSize)].some((cell) => !startedIn.has(cell.join()));
-    if (blocked) {
-      return messages.other;
+    const end = step === steps;
+    const pieces = posed(way.sources, end ? way.to : between(way.from, way.to, step / steps));
+    const passes = end ? NOTHING_PASSES : (cell: Vec3) => left.has(cell.join());
+    const found = foundIn(registry, around, pieces, { vehicleId, blockSize, passes, ramps: end });
+    if (found) {
+      return found;
     }
   }
   return undefined;
@@ -262,6 +334,8 @@ export const planSettling = (
     frame: buildFramePose(vehicles, blockSize, vehicleId),
     standing: sourcesOf(registry, vehicle, vehicle.fittings),
     sources,
+    incoming: sourcesOf(registry, vehicle, after, incomingWheels(registry, vehicle, after)),
+    hubs,
     onWheels: had > 0 && !taking,
     resting: () =>
       restingFrame(
@@ -275,7 +349,8 @@ export const planSettling = (
     let cells: Cells | undefined;
     return {
       keepClear: (x, y, z) => {
-        cells ??= coveredAt(tried, tried.resting());
+        const next = tried.resting();
+        cells ??= coveredAt(tried, typeof next === 'string' ? undefined : next);
         return cells.has(`${x},${y},${z}`);
       },
     };
@@ -293,41 +368,74 @@ interface Tried {
   /** The solid parts of the car as it stands, and as it will move. */
   readonly standing: readonly ConvexSource[];
   readonly sources: readonly ConvexSource[];
+  /** The wheels the job puts on, and where every wheel sits or can sit. */
+  readonly incoming: readonly ConvexSource[];
+  readonly hubs: readonly Readonly<Vec3>[];
   /** It takes a wheel while it already stands on one. */
   readonly onWheels: boolean;
-  readonly resting: () => RigidPose | undefined;
+  readonly resting: () => RigidPose | Unheld;
 }
 
-/** The cells on and under the car as it stands, and as it will at `next`. */
-const coveredAt = ({ standing, sources, frame, blockSize }: Tried, next: RigidPose | undefined): Cells => {
+/** The cells on and under the car as it stands, which `occupied` claims, and as it will at `next`. */
+const coveredAt = (
+  { standing, sources, frame, blockSize }: Tried,
+  next: RigidPose | undefined,
+  occupied: readonly Readonly<Vec3>[] = [],
+): Cells => {
   const cells = new Map<string, Vec3>();
-  shadowOf(posed(standing, frame), blockSize, cells);
+  shadowOf(posed(standing, frame), blockSize, cells, occupied);
   if (next) {
     shadowOf(posed(sources, next), blockSize, cells);
   }
   return cells;
 };
 
+/** Why an incoming wheel may not go on a car that stays where it is. */
+const closingRefusal = (
+  registry: Registry,
+  around: SettleSurroundings,
+  { incoming, frame, vehicleId, blockSize }: Tried,
+  look: Pick<Look, 'passes' | 'ramps'>,
+): Settling => {
+  const refusal = foundIn(registry, around, posed(incoming, frame), { vehicleId, blockSize, ...look });
+  return refusal ? { refusal } : {};
+};
+
 const movedTo = (inventory: Inventory, around: SettleSurroundings, tried: Tried): Settling => {
   const { registry, vehicles } = inventory;
-  const { vehicleId, blockSize, frame, sources } = tried;
-  const next = tried.resting();
-  if (!next) {
-    // A car already on a wheel is held as it is, wherever its other hubs hang.
-    return tried.onWheels ? {} : { refusal: coreMessage(registry, 'carGroundWontHold') };
+  const { vehicleId, blockSize, frame, sources, standing } = tried;
+  const unheld = { refusal: coreMessage(registry, 'carGroundWontHold') };
+  const published = (columns: Iterable<Readonly<Vec3>>) => [...columns].every(([x, , z]) => around.loaded(x, z));
+  const occupied = VehicleOccupancy.of(registry, vehicles, blockSize).cellsOf(vehicleId);
+  const hubCells = tried.hubs.map((hub) => applyPose(frame, hub).map((at) => Math.floor(at / blockSize)) as Vec3);
+  if (!(published(coveredAt(tried, undefined, occupied).values()) && published(hubCells))) {
+    return unheld;
   }
-  const cells = coveredAt(tried, next);
+  const next = tried.resting();
+  if (typeof next === 'string') {
+    // A car already on a wheel is held as it is where a hub hangs over a hole, and its tyre may go into the earth.
+    if (!(tried.onWheels && next === 'noGround')) {
+      return unheld;
+    }
+    return closingRefusal(registry, around, tried, { passes: (cell) => around.terrain(...cell), ramps: false });
+  }
+  const cells = coveredAt(tried, next, occupied);
   const keepClear: SolidAt = (x, y, z) => cells.has(`${x},${y},${z}`);
   if (next === frame) {
-    return { keepClear };
+    const { refusal } = closingRefusal(registry, around, tried, { passes: NOTHING_PASSES, ramps: true });
+    return refusal ? { refusal } : { keepClear };
   }
-  if ([...cells.values()].some(([x, , z]) => !around.loaded(x, z))) {
-    return { refusal: coreMessage(registry, 'carGroundWontHold') };
+  if (around.seatedIn() === vehicleId) {
+    return { refusal: actionText(registry).vehicleParts.inTheWay.player };
+  }
+  if (!published(cells.values())) {
+    return unheld;
   }
   if ([...cells.values()].some((cell) => inventory.pileAt(cell))) {
     return { refusal: coreMessage(registry, 'carClearFirst') };
   }
-  const refusal = inTheWay(registry, around, { sources, from: frame, to: next }, { vehicleId, blockSize });
+  const way = { standing, sources, from: frame, to: next };
+  const refusal = inTheWay(registry, around, way, { vehicleId, blockSize });
   if (refusal) {
     return { refusal };
   }

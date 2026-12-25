@@ -34,18 +34,26 @@ const gapOf = (solid: ConvexSource, frame: RigidPose, ground: GroundAt): number 
 
 const upOf = ({ rotation }: RigidPose): Vec3 => [rotation[1], rotation[4], rotation[7]];
 
+/** The pose of a case whose ground holds the car. */
+const held = (pose: ReturnType<typeof restingFrame>): RigidPose => {
+  if (typeof pose === 'string') {
+    throw new Error(`The ground does not hold the car: ${pose}`);
+  }
+  return pose;
+};
+
 const lie = (frame: RigidPose, ground: GroundAt) =>
   restingFrame({ solid: [belly], hubs }, frame, { ground, blockSize: BLOCK });
 
 describe('a car without wheels', () => {
   it('lies level on flat ground with its belly on it, however nose-down it stood', () => {
-    const lying = lie(at(0.3, 0.2), flat)!;
+    const lying = held(lie(at(0.3, 0.2), flat));
     expect(gapOf(belly, lying, flat)).toBeCloseTo(0, 6);
     expect(upOf(lying)[1]).toBeCloseTo(1, 9);
   });
 
   it('lies along a slope, not level', () => {
-    const lying = lie(at(0.5), hill)!;
+    const lying = held(lie(at(0.5), hill));
     const up = upOf(lying);
     expect(-up[2] / up[1]).toBeCloseTo(RISE, 6);
     expect(gapOf(belly, lying, hill)).toBeCloseTo(0, 6);
@@ -53,14 +61,29 @@ describe('a car without wheels', () => {
 
   it('rests on a crest that rises between its corners', () => {
     const crest: GroundAt = (_x, z) => (Math.abs(z) < BLOCK ? 0.2 : 0);
-    const lying = lie(at(0.6), crest)!;
+    const lying = held(lie(at(0.6), crest));
     const [, y] = applyPose(lying, [0, -0.1, 0]);
     expect(y).toBeCloseTo(0.2, 6);
   });
 
   it('has nowhere to lie where a hub has no ground under it', () => {
     const edge: GroundAt = (_x, z) => (z > 0 ? undefined : 0);
-    expect(lie(at(0.5), edge)).toBeUndefined();
+    expect(lie(at(0.5), edge)).toBe('noGround');
+  });
+
+  it('is never laid where it could not take a wheel again', () => {
+    // Levelling a nose-down car carries its front hubs a little forward, past where the ground may end.
+    for (const end of [1.19, 1.21]) {
+      const edge: GroundAt = (_x, z) => (z > end ? undefined : 0);
+      const lying = lie(at(0.6, 0.2), edge);
+      if (typeof lying === 'string') {
+        expect(end).toBe(1.19);
+      } else {
+        const wheeled = { solid: tyres, hubs };
+        const stood = restingFrame(wheeled, lying, { ground: edge, blockSize: BLOCK, onlyRaise: true });
+        expect(stood).not.toBeTypeOf('string');
+      }
+    }
   });
 });
 
@@ -69,7 +92,7 @@ describe('a car taking a wheel', () => {
     restingFrame({ solid: tyres, hubs }, frame, { ground, blockSize: BLOCK, onlyRaise: true });
 
   it('is raised until its tyres are clear of the ground', () => {
-    const stood = stand(lie(at(0.5), flat)!, flat)!;
+    const stood = held(stand(held(lie(at(0.5), flat)), flat));
     for (const tyre of tyres) {
       expect(gapOf(tyre, stood, flat)).toBeCloseTo(0, 6);
     }
