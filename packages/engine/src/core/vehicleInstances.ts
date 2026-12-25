@@ -153,6 +153,8 @@ export interface VehicleFactory {
   readonly absent?: readonly string[];
   readonly wear?: Readonly<Record<string, number>>;
   readonly liquids?: Readonly<Record<string, LiquidAmount>>;
+  /** The share of its capacity each named battery starts with. */
+  readonly charge?: Readonly<Record<string, number>>;
   readonly open?: readonly string[];
 }
 
@@ -181,16 +183,24 @@ export interface DrivenState {
    * (`packages/engine/src/core/vehicleFuel.ts`, `burnFuel`). Absent when it owes nothing.
    */
   readonly fuelRemainder?: number;
+  /**
+   * The charge the engine has given that no battery has taken yet, below one microjoule
+   * (`packages/engine/src/core/vehicleBattery.ts`, `chargeBatteries`). Absent when it owes nothing.
+   */
+  readonly chargeRemainder?: number;
 }
 
-const copyDriven = ({ handbrake, powertrain, fuelRemainder }: DrivenState): DrivenState => ({
+const copyDriven = ({ handbrake, powertrain, fuelRemainder, chargeRemainder }: DrivenState): DrivenState => ({
   handbrake,
   ...(powertrain && { powertrain: { ...powertrain } }),
   ...(fuelRemainder && { fuelRemainder }),
+  ...(chargeRemainder && { chargeRemainder }),
 });
 
-const validDriven = ({ handbrake, powertrain, fuelRemainder = 0 }: DrivenState): boolean => {
-  if (!(fuelRemainder >= 0 && fuelRemainder < 1)) {
+const belowOne = (remainder: number): boolean => remainder >= 0 && remainder < 1;
+
+const validDriven = ({ handbrake, powertrain, fuelRemainder = 0, chargeRemainder = 0 }: DrivenState): boolean => {
+  if (!(belowOne(fuelRemainder) && belowOne(chargeRemainder))) {
     return false;
   }
   if (typeof handbrake !== 'boolean' || !powertrain) {
@@ -793,7 +803,7 @@ export class VehicleInstances {
       fittings.find(({ item }) => registry.items.get(item.type)?.vehicle?.engine)?.item.uid;
     const state = this.drives.get(id);
     if (state && engineUid(before) !== engineUid(after)) {
-      const { fuelRemainder: _, powertrain, ...kept } = state;
+      const { fuelRemainder: _, chargeRemainder: __, powertrain, ...kept } = state;
       this.drives.set(id, {
         ...kept,
         ...(powertrain && {

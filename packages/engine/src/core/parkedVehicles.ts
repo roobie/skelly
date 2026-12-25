@@ -1,9 +1,13 @@
+import { batteryCapacityMicrojoules } from './consumable.ts';
 import type { Registry } from './content.ts';
 import { vesselAccepts } from './liquids.ts';
 import type { LayoutVehicle, VehicleFittingDef } from './schema.ts';
 import { supportProblems } from './vehicleBlueprint.ts';
 
-type ParkedVehicle = Pick<LayoutVehicle, 'blueprint' | 'placementKey' | 'wear' | 'liquids' | 'open' | 'removed'>;
+type ParkedVehicle = Pick<
+  LayoutVehicle,
+  'blueprint' | 'placementKey' | 'wear' | 'liquids' | 'charge' | 'open' | 'removed'
+>;
 
 /** Why a parked vehicle's fitted vessel cannot hold what its placement fills it with, if it cannot. */
 const liquidIssue = (
@@ -29,13 +33,14 @@ const liquidIssue = (
  * names twice, one also given a state only a fitted part has, none left, or one a kept part rests on.
  */
 export const removedIssues = (
-  vehicle: Pick<ParkedVehicle, 'wear' | 'liquids' | 'open' | 'removed'>,
+  vehicle: Pick<ParkedVehicle, 'wear' | 'liquids' | 'charge' | 'open' | 'removed'>,
   blueprint: { readonly id: string; readonly fittings: readonly VehicleFittingDef[] },
 ): [path: string, message: string][] => {
   const removed = vehicle.removed ?? [];
   const states = [
     ['worn', Object.keys(vehicle.wear ?? {})],
     ['filled', Object.keys(vehicle.liquids ?? {})],
+    ['charged', Object.keys(vehicle.charge ?? {})],
     ['open', vehicle.open ?? []],
   ] as const;
   const issues = removed.flatMap((fittingId, index): [string, string][] => {
@@ -76,6 +81,15 @@ const vehicleIssues = (registry: Registry, vehicle: ParkedVehicle): [path: strin
       const part = partOf(fittingId);
       const issue = part === undefined ? missing(fittingId) : liquidIssue(registry, part, amount);
       return issue ? [[`.liquids.${fittingId}`, issue]] : [];
+    }),
+    ...Object.keys(vehicle.charge ?? {}).flatMap((fittingId): [string, string][] => {
+      const part = partOf(fittingId);
+      if (part === undefined) {
+        return [[`.charge.${fittingId}`, missing(fittingId)]];
+      }
+      return batteryCapacityMicrojoules(registry, part) === undefined
+        ? [[`.charge.${fittingId}`, `"${part}" holds no charge`]]
+        : [];
     }),
     ...(vehicle.open ?? []).flatMap((fittingId, index): [string, string][] => {
       const part = partOf(fittingId);

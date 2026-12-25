@@ -93,6 +93,8 @@
     noWheels: 'There are no wheels',
     noEngine: "There's no engine",
     noDrive: "The engine doesn't reach the wheels",
+    noBattery: "There's no battery",
+    flatBattery: "The battery's flat",
     noFuelTank: "There's no fuel tank",
     liquidSourceEmpty: "It's empty",
     liquidWrongKind: "It doesn't take {liquid}",

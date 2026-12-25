@@ -1,6 +1,9 @@
 // A vehicle's work sites, as the Work on screen lists, picks and services them.
 import type { Registry } from '@skelly/engine/content';
+import { actionText } from '@skelly/engine/input';
 import {
+  batteryCapacityMicrojoules,
+  batteryEnergy,
   claimed,
   conditionBand,
   type Item,
@@ -9,12 +12,14 @@ import {
   type PieceWorkProjection,
 } from '@skelly/engine/inventory';
 import type { Session } from '@skelly/engine/session';
-import { coreLabel, coreMessage, fillText, tankText, volumeText } from '@skelly/engine/text';
+import { coreLabel, coreMessage, countText, fillText, tankText, volumeText } from '@skelly/engine/text';
 import {
   copyVehicleWorkPlacement,
+  engineOf,
   projectVehicleParts,
   type ReadonlyView,
   starterRefusal,
+  startMicrojoules,
   type VehicleView,
   type VehicleWorkPlacement,
   vehicleName,
@@ -61,11 +66,27 @@ export interface VehicleSiteSource {
   readonly version: (vehicleId: number) => unknown;
 }
 
-/** What a fitted vessel holds, as its row says it; none for any other part. */
-const holding = (registry: Registry, item: ReadonlyView<Item>): string | undefined => {
+/**
+ * A battery's charge as its row says it; none for any other part. It reads none only while the battery holds less than
+ * `start`, one start of this car's engine, so the row agrees with the wheel.
+ */
+const charged = (registry: Registry, item: ReadonlyView<Item>, start: number): string | undefined => {
+  const capacity = batteryCapacityMicrojoules(registry, item.type);
+  if (capacity === undefined) {
+    return undefined;
+  }
+  const energy = batteryEnergy(registry, item);
+  const percent = energy < start ? 0 : Math.max(1, Math.floor((energy / capacity) * 100));
+  return fillText(actionText(registry).survival.fillDetail, { percent: countText(percent) });
+};
+
+/** What a fitted vessel or battery holds, as its row says it; none for any other part. */
+const holding = (registry: Registry, item: ReadonlyView<Item>, vehicle: VehicleView): string | undefined => {
   const { vessel } = registry.items.get(item.type)!;
   if (!vessel) {
-    return undefined;
+    const engine = engineOf(registry, vehicle);
+    // A car with no engine has no start to fall short of, so any charge at all reads as some.
+    return charged(registry, item, engine ? startMicrojoules(engine) : 1);
   }
   const contents = item.liquidContents;
   const capacity = vessel.capacityMicrolitres / 1000;
@@ -149,11 +170,14 @@ export const vehicleSiteSource = (
       const refusal = running ? undefined : starterRefusal(registry, inventory.vehicles.get(vehicleId)!);
       return refusal && coreMessage(registry, refusal);
     },
-    version: (vehicleId) => [
-      inventory.version,
-      inventory.vehicles.revision,
-      ...inventory.vehicles.get(vehicleId)!.fittings.map(({ item }) => holding(registry, item)),
-    ],
+    version: (vehicleId) => {
+      const vehicle = inventory.vehicles.get(vehicleId)!;
+      return [
+        inventory.version,
+        inventory.vehicles.revision,
+        ...vehicle.fittings.map(({ item }) => holding(registry, item, vehicle)),
+      ];
+    },
   };
 };
 
@@ -253,15 +277,16 @@ const filledSite = (
 ): WorkSite => {
   const { registry } = context.source;
   const part = shownPart(context, fitted);
-  const { uid: itemUid, type } = fitted.item;
+  const { uid: itemUid } = fitted.item;
   const own = workable ? [removal(context, placement, itemUid)] : [];
   const services = held ? heldServices(context) : own;
+  const holds = holding(registry, fitted.item, context.vehicle);
   return {
     id: placement.id,
     name: name ?? part.name,
     ...anchorAt(context, placement, { itemUid }),
     part,
-    ...(registry.items.get(type)?.vessel ? { kept: true, holds: holding(registry, fitted.item)! } : {}),
+    ...(holds === undefined ? {} : { kept: true, holds }),
     services,
   };
 };

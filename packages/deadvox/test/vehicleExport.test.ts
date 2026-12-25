@@ -145,6 +145,8 @@ const fixtureEngine = (fuel: string) =>
       fuel,
       idleLitresPerSimHour: 1,
       litresPerKilowattHour: 0.3,
+      startWattHours: 1,
+      chargingWatts: 100,
     },
   });
 

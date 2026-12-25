@@ -964,6 +964,10 @@ const VehicleEngineSchema = pipe(
     idleLitresPerSimHour: Positive,
     /** What each kilowatt-hour of work at the crank costs on top. */
     litresPerKilowattHour: Positive,
+    /** The charge a start takes from the vehicle's batteries, as the engine catches. */
+    startWattHours: Positive,
+    /** The power a running engine gives back to them, on the simulation clock. */
+    chargingWatts: Positive,
   }),
   check(({ idleRevs, redlineRevs }) => idleRevs < redlineRevs, 'idle must be below the redline'),
   check(

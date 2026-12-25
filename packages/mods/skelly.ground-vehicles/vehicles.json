@@ -3738,6 +3738,12 @@
     {
       "buoyancy": "metal",
       "category": "misc",
+      "consumable": {
+        "capacity": 1,
+        "rechargeable": {
+          "microjoulesPerCharge": 2592000000000
+        }
+      },
       "description": "Twelve volts, if it still holds a charge.",
       "id": "car_battery",
       "model": "car_battery",
@@ -4577,12 +4583,14 @@
         },
         "engine": {
           "brakingNm": 30,
+          "chargingWatts": 500,
           "fuel": "gasoline",
           "idleLitresPerSimHour": 0.59999999999999998,
           "idleRevs": 850,
           "litresPerKilowattHour": 0.28000000000000003,
           "redlineRevs": 6000,
           "startSimSeconds": 0.80000000000000004,
+          "startWattHours": 7.2000000000000002,
           "torqueCurve": [[850, 80], [2000, 100], [3500, 118], [5000, 110], [6000, 90]]
         },
         "engineVoice": {
@@ -5271,12 +5279,14 @@
         },
         "engine": {
           "brakingNm": 110,
+          "chargingWatts": 500,
           "fuel": "diesel",
           "idleLitresPerSimHour": 1.8,
           "idleRevs": 700,
           "litresPerKilowattHour": 0.23499999999999999,
           "redlineRevs": 2900,
           "startSimSeconds": 1.2,
+          "startWattHours": 7.2000000000000002,
           "torqueCurve": [[700, 380], [1200, 560], [1800, 640], [2400, 580], [2900, 430]]
         },
         "engineVoice": {
@@ -6442,12 +6452,14 @@
         },
         "engine": {
           "brakingNm": 75,
+          "chargingWatts": 500,
           "fuel": "gasoline",
           "idleLitresPerSimHour": 1.5,
           "idleRevs": 750,
           "litresPerKilowattHour": 0.32000000000000001,
           "redlineRevs": 6200,
           "startSimSeconds": 0.80000000000000004,
+          "startWattHours": 7.2000000000000002,
           "torqueCurve": [[750, 300], [2000, 400], [3500, 460], [5000, 430], [6200, 330]]
         },
         "engineVoice": {
@@ -8129,12 +8141,14 @@
         },
         "engine": {
           "brakingNm": 90,
+          "chargingWatts": 500,
           "fuel": "diesel",
           "idleLitresPerSimHour": 1.2,
           "idleRevs": 750,
           "litresPerKilowattHour": 0.25,
           "redlineRevs": 3600,
           "startSimSeconds": 1.2,
+          "startWattHours": 7.2000000000000002,
           "torqueCurve": [[750, 260], [1400, 380], [2200, 420], [3000, 360], [3600, 280]]
         },
         "engineVoice": {
@@ -8837,12 +8851,14 @@
         },
         "engine": {
           "brakingNm": 300,
+          "chargingWatts": 500,
           "fuel": "diesel",
           "idleLitresPerSimHour": 5,
           "idleRevs": 700,
           "litresPerKilowattHour": 0.23999999999999999,
           "redlineRevs": 2600,
           "startSimSeconds": 1.2,
+          "startWattHours": 7.2000000000000002,
           "torqueCurve": [[700, 1400], [1200, 2100], [1800, 2400], [2200, 2200], [2600, 1700]]
         },
         "engineVoice": {
@@ -10060,12 +10076,14 @@
         },
         "engine": {
           "brakingNm": 70,
+          "chargingWatts": 500,
           "fuel": "gasoline",
           "idleLitresPerSimHour": 1.5,
           "idleRevs": 700,
           "litresPerKilowattHour": 0.34000000000000002,
           "redlineRevs": 5200,
           "startSimSeconds": 0.80000000000000004,
+          "startWattHours": 7.2000000000000002,
           "torqueCurve": [[700, 280], [1800, 360], [3000, 400], [4200, 370], [5200, 290]]
         },
         "engineVoice": {
@@ -11077,12 +11095,14 @@
         },
         "engine": {
           "brakingNm": 40,
+          "chargingWatts": 500,
           "fuel": "gasoline",
           "idleLitresPerSimHour": 0.69999999999999996,
           "idleRevs": 800,
           "litresPerKilowattHour": 0.28000000000000003,
           "redlineRevs": 6500,
           "startSimSeconds": 0.80000000000000004,
+          "startWattHours": 7.2000000000000002,
           "torqueCurve": [[800, 110], [2000, 150], [4000, 180], [5500, 165], [6500, 130]]
         },
         "engineVoice": {
@@ -11910,12 +11930,14 @@
         },
         "engine": {
           "brakingNm": 160,
+          "chargingWatts": 500,
           "fuel": "diesel",
           "idleLitresPerSimHour": 2.5,
           "idleRevs": 700,
           "litresPerKilowattHour": 0.23000000000000001,
           "redlineRevs": 3200,
           "startSimSeconds": 1.2,
+          "startWattHours": 7.2000000000000002,
           "torqueCurve": [[700, 600], [1300, 900], [2000, 1000], [2700, 900], [3200, 700]]
         },
         "engineVoice": {
@@ -12454,12 +12476,14 @@
         },
         "engine": {
           "brakingNm": 220,
+          "chargingWatts": 500,
           "fuel": "diesel",
           "idleLitresPerSimHour": 2.3999999999999999,
           "idleRevs": 650,
           "litresPerKilowattHour": 0.23000000000000001,
           "redlineRevs": 2800,
           "startSimSeconds": 1.2,
+          "startWattHours": 7.2000000000000002,
           "torqueCurve": [[650, 700], [1200, 1100], [1700, 1250], [2300, 1050], [2800, 800]]
         },
         "engineVoice": {
@@ -13607,12 +13631,14 @@
         },
         "engine": {
           "brakingNm": 50,
+          "chargingWatts": 500,
           "fuel": "gasoline",
           "idleLitresPerSimHour": 1.1000000000000001,
           "idleRevs": 750,
           "litresPerKilowattHour": 0.34000000000000002,
           "redlineRevs": 5000,
           "startSimSeconds": 0.80000000000000004,
+          "startWattHours": 7.2000000000000002,
           "torqueCurve": [[750, 150], [1500, 195], [2500, 220], [3800, 205], [5000, 160]]
         },
         "engineVoice": {

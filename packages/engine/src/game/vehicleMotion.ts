@@ -8,6 +8,7 @@ import type { Vec3 } from '../core/coords.ts';
 import { coreMessage } from '../core/coreText.ts';
 import type { Body } from '../core/physics.ts';
 import { playerTuning } from '../core/playerTuning.ts';
+import { chargeBatteries, payStart } from '../core/vehicleBattery.ts';
 import { type CarModel, carModelOf, parkedPlacementOf } from '../core/vehicleCarModel.ts';
 import { type DriveInput, IDLE_INPUT, type WheelPose } from '../core/vehicleDriveInput.ts';
 import { type DriveReading, type EngineWork, Powertrain, type PowertrainState } from '../core/vehicleDriveline.ts';
@@ -84,6 +85,8 @@ const alongNose = ({ x, y, z, w }: BodyPose['rotation'], velocity: Velocity): nu
 interface Drove {
   readonly vehicleId: number;
   readonly work: EngineWork | undefined;
+  /** Whether its engine caught on this step. */
+  readonly caught: boolean;
 }
 
 /**
@@ -412,8 +415,23 @@ export class VehicleMotion {
   private burn(drove: Drove | undefined): void {
     for (const [vehicleId, driven] of this.options.vehicles.drivenRecords) {
       if (driven.powertrain?.running) {
-        this.payFuel(vehicleId, driven, drove?.vehicleId === vehicleId ? drove.work : undefined);
+        const own = drove?.vehicleId === vehicleId ? drove : undefined;
+        if (!own?.caught) {
+          this.charge(vehicleId, driven);
+        }
+        this.payFuel(vehicleId, driven, own?.work);
       }
+    }
+  }
+
+  /** One running engine's step of charging. */
+  private charge(vehicleId: number, { handbrake, powertrain, chargeRemainder = 0 }: DrivenState): void {
+    const { registry, vehicles, stepSimSeconds } = this.options;
+    const vehicle = vehicles.get(vehicleId)!;
+    const engine = engineOf(registry, vehicle);
+    if (engine) {
+      const remainder = chargeBatteries(registry, vehicle, { engine, stepSimSeconds, remainder: chargeRemainder });
+      this.keep(vehicleId, { handbrake, powertrain, chargeRemainder: remainder });
     }
   }
 
@@ -451,7 +469,13 @@ export class VehicleMotion {
       handbrake,
       powertrain,
       fuelRemainder = this.options.vehicles.driven(vehicleId)?.fuelRemainder,
-    }: { handbrake: boolean; powertrain: PowertrainState | undefined; fuelRemainder?: DrivenState['fuelRemainder'] },
+      chargeRemainder = this.options.vehicles.driven(vehicleId)?.chargeRemainder,
+    }: {
+      handbrake: boolean;
+      powertrain: PowertrainState | undefined;
+      fuelRemainder?: DrivenState['fuelRemainder'];
+      chargeRemainder?: DrivenState['chargeRemainder'];
+    },
   ): void {
     const { vehicles } = this.options;
     if (handbrake || powertrain || vehicles.driven(vehicleId)) {
@@ -459,6 +483,7 @@ export class VehicleMotion {
         handbrake,
         ...(powertrain && { powertrain }),
         ...(fuelRemainder && { fuelRemainder }),
+        ...(chargeRemainder && { chargeRemainder }),
       });
     }
   }
@@ -500,8 +525,14 @@ export class VehicleMotion {
     const asked = this.asks(vehicleId, () => car, sampled);
     passCommands(powertrain, input, () => port.wheelSpeeds());
     const { shift: _shift, changeRange: _changeRange, ...held } = input;
+    const stopped = powertrain?.stopped === true;
     const step = port.step({ input: held, powertrain, stepSimSeconds });
-    const drove = { vehicleId, work: powertrain?.takeWork() };
+    // The step that catches pays, here where every catch happens, so none goes unpaid.
+    const caught = stopped && !powertrain.stopped;
+    if (caught) {
+      payStart(this.options.registry, vehicles.get(vehicleId)!, car.drive!.engine);
+    }
+    const drove = { vehicleId, work: powertrain?.takeWork(), caught };
     const { pose, velocity, heldUp } = step;
     moving.stepped = { from: moving.pose, input, step };
     this.keep(vehicleId, {

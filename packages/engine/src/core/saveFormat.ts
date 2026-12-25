@@ -204,7 +204,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 111;
+export const SAVE_SCHEMA_VERSION = 115;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -891,6 +891,7 @@ const vehicleSchema = obj({
       handbrake: bool,
       powertrain: opt(lazy(() => powertrainSchema)),
       fuelRemainder: opt(nonNegative),
+      chargeRemainder: opt(nonNegative),
     }),
   ),
   factory: opt(
@@ -900,6 +901,7 @@ const vehicleSchema = obj({
       // As authored wear is bounded (`schema/layouts.ts`, `FixtureWear`): a part's condition is what it leaves.
       wear: opt(record(num({ min: 0, max: 1 - Number.EPSILON }))),
       liquids: opt(record(obj({ liquid: str({ id: true }), volumeMicrolitres: nonNegativeInt }))),
+      charge: opt(record(num({ min: 0, max: 1 }))),
       open: opt(arr(str({ id: true }))),
     }),
   ),

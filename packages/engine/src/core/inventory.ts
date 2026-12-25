@@ -10,6 +10,7 @@ import { claimed } from './capabilities.ts';
 import { cargoGrid, cargoSpaceItem, fitIssue } from './cargoSpace.ts';
 import { DEFAULT_HANDED_CHARACTER, dominantSide, type HandedCharacter, offSide } from './character.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
+import { batteryCapacityMicrojoules } from './consumable.ts';
 import type { ItemDef, RecipeDef, Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { type CoreMessageKey, coreLabel, coreMessage, coreRefusal, type Refusal, RefusalError } from './coreText.ts';
@@ -409,7 +410,7 @@ export type FactoryVehicleSpec = Pick<VehicleInstance, 'placementKey' | 'origin'
   readonly blueprint: string;
 };
 /** What a caller may ask of a factory build beyond leaving fittings off. */
-export type FactoryVehicleInputs = Pick<VehicleFactory, 'wear' | 'liquids' | 'open'>;
+export type FactoryVehicleInputs = Pick<VehicleFactory, 'wear' | 'liquids' | 'charge' | 'open'>;
 
 export class Inventory {
   readonly registry: Registry;
@@ -1383,13 +1384,14 @@ export class Inventory {
     }
     const firstUid = this.factory.next;
     const vehicle = this.factoryVehicle(spec, { ...inputs, absent, firstUid });
-    const { wear, liquids, open } = inputs;
+    const { wear, liquids, charge, open } = inputs;
     const vehicleId = this.vehicles.add(this.registry, vehicle, {
       firstUid,
       // Copied, since what is kept is frozen and these belong to the caller.
       ...(absent.length > 0 && { absent: [...absent] }),
       ...(wear && Object.keys(wear).length > 0 && { wear: { ...wear } }),
       ...(liquids && Object.keys(liquids).length > 0 && { liquids: structuredClone(liquids) }),
+      ...(charge && Object.keys(charge).length > 0 && { charge: { ...charge } }),
       ...(open && open.length > 0 && { open: [...open] }),
     });
     this.version += 1;
@@ -1403,10 +1405,10 @@ export class Inventory {
    */
   factoryVehicle(
     spec: FactoryVehicleSpec,
-    { firstUid, absent = [], wear = {}, liquids = {}, open = [] }: VehicleFactory,
+    { firstUid, absent = [], wear = {}, liquids = {}, charge = {}, open = [] }: VehicleFactory,
   ): VehicleInstance {
     const blueprint = this.registry.vehicleBlueprints.get(spec.blueprint);
-    const named = [...absent, ...Object.keys(wear), ...Object.keys(liquids), ...open];
+    const named = [...absent, ...Object.keys(wear), ...Object.keys(liquids), ...Object.keys(charge), ...open];
     if (!blueprint || named.some((id) => !blueprint.fittings.some((fitting) => fitting.id === id))) {
       throw new Error('Invalid vehicle factory build');
     }
@@ -1431,6 +1433,10 @@ export class Inventory {
           const held = liquids[fitting.id];
           if (held !== undefined) {
             item.liquidContents = { kind: 'filled', ...held };
+          }
+          const share = charge[fitting.id];
+          if (share !== undefined) {
+            item.batteryMicrojoules = Math.floor(share * batteryCapacityMicrojoules(this.registry, item.type)!);
           }
           this.stowLoadOut(item, fitting, { placementKey: spec.placementKey, factory });
           return { ...copyVehiclePlacement(fitting), ...(open.includes(fitting.id) && { open: true as const }), item };

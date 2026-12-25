@@ -29,6 +29,9 @@ local siteName(id) =
   // `packages/engine/src/core/inventoryScale.ts`, `PILE_GRID`. A body panel is larger than a floor pile; the cap costs
   // nothing until a carrying design gives oversized parts their own class. Hidden like the shade.
   pileSize:: [12, 6],
+  // What every engine takes from the battery to start and gives back while it runs, a car starter's and alternator's
+  // figures.
+  engineElectrics:: { startWattHours: 7.2, chargingWatts: 500 },
   // How each family of moving part is opened by hand. A part names its family rather than its own timing and sounds,
   // so every door handles alike and one change retunes them all; a part unlike its family authors its own.
   opens:: {

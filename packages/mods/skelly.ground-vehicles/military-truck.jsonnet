@@ -131,7 +131,7 @@ local bogieTruck = cargoTruck + {
   items: [
     part('engine_v8_diesel', 'V8 diesel engine', pileSize, ['power'], engineVoice=vehicles.voices.engines.dieselV8) + {
       vehicle+: {
-        engine: {
+        engine: vehicles.engineElectrics {
           idleRevs: 700,
           redlineRevs: 3000,
           torqueCurve: [[700, 700], [1300, 950], [1900, 1050], [2500, 900], [3000, 700]],
