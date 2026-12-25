@@ -14,7 +14,7 @@ import { type LootContext, type LootPointSource, type LootSpawnPoint, lootPoints
 import { PlacementColumns } from './placementColumns.ts';
 import { placementKeyLoot } from './placementLoot.ts';
 import { populationOutfitMix } from './populationOutfits.ts';
-import { type PublicCartographicFeature, publicTracks } from './publicCartography.ts';
+import { layoutCartography, type PublicCartographicFeature } from './publicCartography.ts';
 import { Rng } from './random.ts';
 import type { Scale } from './scale.ts';
 import type { SiteLayoutDef } from './schema.ts';
@@ -212,7 +212,7 @@ export class AuthoredSite implements Site {
     this.placements = [...pieces.buildings, ...(pieces.slots ? [pieces.slots] : [])];
     const groundData = layoutGround(registry, seed, layout, pieces);
     const { protectedOutlines, spawnPoints } = groundData;
-    this.publicCartography = publicTracks(layout.tracks);
+    this.publicCartography = layoutCartography(layout);
     this.lootColumns = lootPointsByColumn(this.placements.flatMap((_, i) => this.buildingLoot(i)));
     this.columns = new PlacementColumns(this.placements, [...this.lootColumns.values()].flat());
     this.playtestMarks = {
@@ -268,19 +268,19 @@ export class AuthoredSite implements Site {
         }),
       ],
     };
-    // The trails a building declares keep the roads' tree clearance, so no tree or knob stands on a way.
-    const offTracks = (item: { readonly bounds: Rect }): boolean => {
+    // Paving and the trails a building declares keep the roads' tree clearance, so no tree or knob stands on them.
+    const offSurfaced = (item: { readonly bounds: Rect }): boolean => {
       const { bounds } = item;
       const centreX = ((bounds.x0 + bounds.x1) / 2) * s;
       const centreZ = ((bounds.z0 + bounds.z1) / 2) * s;
       const radius = (Math.hypot(bounds.x1 - bounds.x0, bounds.z1 - bounds.z0) * s) / 2;
-      return !ground.nearTrack(centreX, centreZ, radius);
+      return !ground.nearSurfaced(centreX, centreZ, radius);
     };
     const trees = vegetationPlacements({
       ...placed,
       density: baseline.densityAt,
       shapeMix: baseline.treeMixAt,
-    }).filter(offTracks);
+    }).filter(offSurfaced);
     this.terrainTrees = trees;
     const profiles = tuning.vegetation.regionProfiles;
     const surfaceBlock = (surface: string): number => registry.blockIds.get(surface)!;
@@ -295,7 +295,7 @@ export class AuthoredSite implements Site {
     );
     const knobs = layout.knobs
       ? standKnobs({ ...placed, baseline, mixSurfaces })
-          .filter(offTracks)
+          .filter(offSurfaced)
           .filter((knob) => knobStands({ knob, scale, ground, heightAt: placed.ground, baseline, profiles, trees }))
       : [];
     const { leafLitter: litter, terrain } = sitePalette(registry);

@@ -232,13 +232,13 @@ unbuilt. Unanswered gates block only their dependent work.
   cancellation releases ownership without producing the completion yield. Partial
   salvage is not implied.
 
-### Settled breach rules — decision items #273 and #800
+### Settled breach rules
 
-- **Strength and damage (#273):** minimum strength gates cumulative door damage,
+- **Strength and damage:** minimum strength gates cumulative door damage,
   so insufficient actors cannot grind through every material merely by waiting.
   Every door must yield to sufficient strength; partial damage persists. Richer
   material deformation is outside this rule.
-- **Player breach (#800):** repeated strikes share actor bash resolution, so
+- **Player breach:** repeated strikes share actor bash resolution, so
   player and actor force meet the same material/strength boundary. Charged
   attacks remain a separate admitted combat mechanism, not a prerequisite for
   ordinary strikes.
@@ -294,8 +294,8 @@ trousers are no substitute for soles. Creature resistance applies independently.
 Zombie footwear must protect and wear only when it is visible under #2568. See `packages/engine/src/core/physics.ts`,
 `observeGroundEntries`, and `packages/engine/src/core/wear.ts`, `wornItemMet`.
 
-The #2593 trial lets a crowd recruit fresh listeners without calling the same
-listeners back indefinitely. Each listener and group remembers the crossing, not
+A crowd recruits fresh listeners without calling the same listeners back
+indefinitely. Each listener and group remembers the crossing, not
 the caller, so nearby steps and relays cannot restart the search until traffic stops.
 Player crossings remain alarms. See `packages/engine/src/core/glassHearing.ts`,
 `heardGlass`, and `packages/deadvox/mods/skelly.deadvox.scenario.holdout.glass-look/layouts.content.ts`, `crowd`.

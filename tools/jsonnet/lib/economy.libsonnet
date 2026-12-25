@@ -48,7 +48,7 @@ local authorEconomy(item) =
   assert !spawnsLoose(item) || std.member(commonItems + militaryItems + medicalItems + policeItems + huntingItems, item.id) : 'author economy metadata for ' + item.id;
   { id: item.id, notLoot: viewUnavailable(item) || std.member(placedOnly, item.id) } +
     if !spawnsLoose(item) then { usage: [], tiers: [] }
-    else if std.member(militaryItems, item.id) then { usage: ['Military'], tiers: ['Tier2', 'Tier3'] }
+    else if std.member(militaryItems, item.id) then { usage: ['Military'], tiers: if item.id == 'night_vision_goggles' then ['Tier3'] else ['Tier2', 'Tier3'] }
     else if std.member(medicalItems, item.id) then { usage: ['Medical'], tiers: tiers }
     else if std.member(policeItems, item.id) then { usage: ['Police'], tiers: tiers }
     else if std.member(huntingItems, item.id) then { usage: ['Hunting'], tiers: if item.id == 'optic_hunting_3_9x' then ['Tier2'] else tiers }

@@ -41,7 +41,8 @@ local core = import 'ui-core-text.libsonnet';
         furniture: { push: 0, drag: 180, lift: 225, lift_bar: 45, repair: 90, continue: 135, take_apart: 270, board_up: 315 },
         cell: { cut: 45, repair: 90, take_apart: 270 },
         body: { 'finish-off': 90, dismember: 270 },
-        vehicle: { get_in: 0, pourIn: 90, drawOut: 270 },
+        vehicle: { get_in: 0 },
+        filler: { drawOut: 270 },
         item: { wield: 0, 'pull-pin': 180 },
         plug: { unplug: 0 },
         held: { own: 0, sharpen: 45, 'open-can': 90, 'magazine:strip': 135, 'consumable:unload': 180, 'continue-work': 225, treat: 270, place: 315 },
@@ -53,7 +54,11 @@ local core = import 'ui-core-text.libsonnet';
     refusalSound: 'player_nope',
     audioVolumes: { master: 0.8, world: 0.8, body: 0.8, ui: 0.8 },
     restLabels: { rest: 'Resting', sleep: 'Sleeping' },
-    doorCloseBlockedMessages: { player: "You're in the way", other: "Something's in the way" },
+    doorCloseBlockedMessages: {
+      player: "You're in the way",
+      other: "Something's in the way",
+      vehicle: "A vehicle's in the way",
+    },
     furnitureMoveMessages: {
       tooHeavy: "It's too heavy for me to lift",
       carryInstead: 'I can carry it instead',

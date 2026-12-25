@@ -9,12 +9,12 @@ import {
   SKY_ANCHOR_ATTRIBUTE,
 } from '@skelly/presentation/internal/render/skyAnchor.ts';
 import { VehicleMeshes } from '@skelly/presentation/internal/render/vehicles.ts';
-import { Matrix4, Mesh, Vector3 } from 'three';
+import { Matrix4, Mesh, SkinnedMesh, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { driveSpikeRegistry } from './driveSpikeSupport.ts';
 import { landedModels } from './landedModels.ts';
 import { carriedAbout } from './parkedPoseSupport.ts';
 import { createRuntime, registry, scale } from './snapshotTestSupport.ts';
+import { driveSpikeRegistry } from './vehicleTestSupport.ts';
 
 // biome-ignore lint/style/noProcessEnv: the costs are timed only under the bench script.
 const benchmarking = process.env.SKELLY_BENCH === '1';
@@ -49,27 +49,171 @@ const largestBlueprint = (): string =>
     next.fittings.length > most.fittings.length ? next : most,
   ).id;
 
-it('redraws a parked build when one of its own part models loads, and not when any other model does', async () => {
+it('draws a build once, when its last model arrives, and keeps that drawing until a change to it is whole', async () => {
   const { inventory, vehicles, ids } = parked(registry, [largestBlueprint()]);
   const [id] = ids as [number];
-  const own = partModels(registry, vehicles);
-  const other = [...registry.vehicleBlueprints.values()]
-    .flatMap(({ fittings }) => fittings.map(({ part }) => registry.items.get(part)?.model))
-    .find((model) => model !== undefined && !own.includes(model))!;
-  const library = landedModels(registry, [own[0]!, other]);
+  const whole = vehicles.get(id)!;
+  const modelOf = (part: string) => registry.items.get(part)?.model;
+  // A fitting whose model no other shares, taken off first so it can be fitted once the build is drawn.
+  const late = whole.fittings.findLast(
+    ({ item }) =>
+      modelOf(item.type) &&
+      whole.fittings.filter((each) => modelOf(each.item.type) === modelOf(item.type)).length === 1,
+  )!;
+  const lateModel = modelOf(late.item.type)!;
+  const own = [...new Set(partModels(registry, vehicles))];
+  vehicles.replace(registry, id, { ...whole, fittings: whole.fittings.filter((each) => each !== late) });
+  const first = own.filter((model) => model !== lateModel);
+  const library = landedModels(registry, own);
+  try {
+    const rendered = new VehicleMeshes(registry, library.models, scale.blockSize);
+    for (const model of first) {
+      rendered.sync(inventory, 0);
+      expect(rendered.groupFor(id), 'models still to arrive').toBeUndefined();
+      // biome-ignore lint/performance/noAwaitInLoops: each model arrives between two syncs.
+      await library.land(model);
+    }
+    rendered.sync(inventory, 0);
+    const drawn = rendered.groupFor(id)!;
+    expect(drawn.children.length).toBeGreaterThan(0);
+
+    vehicles.replace(registry, id, whole);
+    rendered.sync(inventory, 1);
+    expect(rendered.groupFor(id), 'the fitted part is still to arrive').toBe(drawn);
+    expect(rendered.group.children).toContain(drawn);
+
+    await library.land(lateModel);
+    rendered.sync(inventory, 2);
+    expect(rendered.groupFor(id)!.children.length).toBe(drawn.children.length + 1);
+    rendered.dispose();
+  } finally {
+    library.restore();
+  }
+});
+
+it('draws a build without a model that failed to load', async () => {
+  const { inventory, vehicles, ids } = parked(registry, [largestBlueprint()]);
+  const [id] = ids as [number];
+  const [lost, ...rest] = [...new Set(partModels(registry, vehicles))];
+  const library = landedModels(registry, [lost!, ...rest]);
   try {
     const rendered = new VehicleMeshes(registry, library.models, scale.blockSize);
     rendered.sync(inventory, 0);
-    const before = rendered.groupFor(id);
-    await library.land(other);
+    await Promise.all(rest.map((model) => library.land(model)));
+    rendered.sync(inventory, 1);
+    expect(rendered.groupFor(id), 'one model still to arrive').toBeUndefined();
+
+    library.fail(lost!);
+    rendered.sync(inventory, 2);
+    expect(rendered.groupFor(id)!.children.length).toBeGreaterThan(0);
+    expect(library.reports).toHaveLength(1);
+    rendered.dispose();
+  } finally {
+    library.restore();
+  }
+});
+
+it.each(['sat in', 'driven by a mover'] as const)(
+  'draws a build %s at once from the models that are in, and once more when the rest are',
+  async (use) => {
+    const { inventory, vehicles, ids } = parked(registry, [largestBlueprint()]);
+    const [id] = ids as [number];
+    const own = [...new Set(partModels(registry, vehicles))];
+    const [held, alsoHeld, ...first] = own;
+    const library = landedModels(registry, own);
+    try {
+      const rendered = new VehicleMeshes(registry, library.models, scale.blockSize);
+      const sync = () => rendered.sync(inventory, 0, use === 'sat in' ? id : undefined);
+      if (use === 'driven by a mover') {
+        rendered.carry(id, { body: new Matrix4(), parts: new Map() });
+      }
+      sync();
+      await Promise.all(first.map((model) => library.land(model)));
+      sync();
+      const partial = rendered.groupFor(id)!;
+      expect(partial.children.length).toBeGreaterThan(0);
+
+      await library.land(held!);
+      sync();
+      expect(rendered.groupFor(id), 'one model still to arrive').toBe(partial);
+
+      await library.land(alsoHeld!);
+      sync();
+      expect(rendered.groupFor(id)!.children.length).toBeGreaterThan(partial.children.length);
+      rendered.dispose();
+    } finally {
+      library.restore();
+    }
+  },
+);
+
+it('draws a build in use whole in the end, though the drawing with its last model first failed', async () => {
+  const { inventory, vehicles, ids } = parked(registry, [largestBlueprint()]);
+  const [id] = ids as [number];
+  const [late, ...first] = [...new Set(partModels(registry, vehicles))];
+  const library = landedModels(registry, [late!, ...first]);
+  try {
+    const rendered = new VehicleMeshes(registry, library.models, scale.blockSize);
+    await Promise.all(first.map((model) => library.land(model)));
+    rendered.sync(inventory, 0, id);
+    const partial = rendered.groupFor(id)!;
+    await library.land(late!);
+    vi.spyOn(library.models, 'part').mockImplementationOnce(() => {
+      throw new Error('no copy');
+    });
+
+    expect(() => rendered.sync(inventory, 0, id)).toThrow('no copy');
+    expect(rendered.groupFor(id), 'the failed drawing').toBe(partial);
+    rendered.sync(inventory, 0, id);
+
+    expect(rendered.groupFor(id)!.children.length).toBeGreaterThan(partial.children.length);
+    rendered.dispose();
+  } finally {
+    library.restore();
+  }
+});
+
+it('draws a build in use from its first rigid part, not from a skinned model no part is drawn with', async () => {
+  const { inventory, vehicles, ids } = parked(registry, [largestBlueprint()]);
+  const [id] = ids as [number];
+  const [skin, rigid, ...late] = [...new Set(partModels(registry, vehicles))];
+  expect(late.length).toBeGreaterThan(0);
+  const library = landedModels(registry, [skin!, rigid!, ...late]);
+  try {
+    const rendered = new VehicleMeshes(registry, library.models, scale.blockSize);
+    await library.land(skin!, ({ scene }) => scene.add(new SkinnedMesh()));
+    expect(library.models.has(skin!)).toBe(true);
+    rendered.sync(inventory, 0, id);
+
+    await library.land(rigid!);
+    rendered.sync(inventory, 0, id);
+
+    expect(rendered.groupFor(id)!.children.length).toBeGreaterThan(0);
+    rendered.dispose();
+  } finally {
+    library.restore();
+  }
+});
+
+it('draws a build whose model was still loading when the page was hidden and play went on', async () => {
+  const { inventory, vehicles, ids } = parked(registry, [largestBlueprint()]);
+  const [id] = ids as [number];
+  const [late, ...rest] = [...new Set(partModels(registry, vehicles))];
+  const library = landedModels(registry, [late!, ...rest]);
+  try {
+    const rendered = new VehicleMeshes(registry, library.models, scale.blockSize);
     rendered.sync(inventory, 0);
+    await Promise.all(rest.map((model) => library.land(model)));
+    rendered.sync(inventory, 1);
+    // What the view does on `pagehide`, after which the same view may play on.
+    library.models.dispose();
+    rendered.dispose();
 
-    expect(rendered.groupFor(id), 'an unrelated model loaded').toBe(before);
+    rendered.sync(inventory, 2);
+    await library.land(late!);
+    rendered.sync(inventory, 3);
 
-    await library.land(own[0]!);
-    rendered.sync(inventory, 0);
-
-    expect(rendered.groupFor(id), 'its own part model loaded').not.toBe(before);
+    expect(rendered.groupFor(id)!.children.length).toBeGreaterThan(0);
     rendered.dispose();
   } finally {
     library.restore();
@@ -107,6 +251,26 @@ it('neither projects nor redraws a parked build that stands unchanged, and redra
     signed.mockRestore();
     rendered.dispose();
   }
+});
+
+it('bounds points of a build where it is drawn, which a carry moves off where the simulation has it', () => {
+  const { inventory, vehicles, ids } = parked(registry, [largestBlueprint()]);
+  const [id] = ids as [number];
+  const rendered = new VehicleMeshes(
+    registry,
+    { version: 0, has: () => true, part: () => undefined } as never,
+    scale.blockSize,
+  );
+  rendered.sync(inventory, 0);
+  const points: Vec3[] = [[0, 0, 0]];
+  const bounds = () => rendered.drawnBounds(id, vehicles.get(id)!, points)!.min;
+  const stood = bounds();
+  const by = [3, 1, -2] as const;
+
+  rendered.carry(id, { body: new Matrix4().makeTranslation(...by), parts: new Map() });
+
+  expect(bounds()).toEqual(stood.map((value, axis) => expect.closeTo(value + by[axis]!)));
+  rendered.dispose();
 });
 
 it('draws a build that nothing drives where the simulation has it, as a load leaves it', () => {
@@ -240,7 +404,10 @@ describe.runIf(benchmarking)('vehicle render cost benchmark', () => {
       );
       const fleet = parked(content, Array.from({ length: 5 }, () => spike).flat());
       const rendered = new VehicleMeshes(content, library.models, scale.blockSize);
-      rendered.sync(fleet.inventory, 0);
+      // A sync starts only a few first drawings, so draw the whole fleet before timing its standing frames.
+      for (const _ of fleet.ids) {
+        rendered.sync(fleet.inventory, 0);
+      }
       const start = performance.now();
       for (let frame = 1; frame <= SYNC_FRAMES; frame++) {
         rendered.sync(fleet.inventory, frame / 60);

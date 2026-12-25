@@ -12,7 +12,7 @@ import { withEngine } from './vehicle-feasibility-browser.mjs';
  * @import { ViteDevServer } from 'vite'
  * @import { RapierApi } from '../../src/core/rapier.ts'
  * @import * as Driving from '../../src/feasibility/driving.ts'
- * @import * as ContactReplay from '../../src/debug/driveSpike/contactReplay.ts'
+ * @import * as ContactReplay from '../fixtures/vehicleContactReplay.ts'
  * @import { ContactModelName } from '../../src/vehicleMotion/contactModels.ts'
  * @import * as Trace from '../../src/feasibility/trace.ts'
  * @import * as RawRapier from '../../vendor/rapier-f64/rapier_wasm3d.js'
@@ -238,7 +238,7 @@ export async function runContactReplays(vite, engines, selected, contact) {
   await mkdir(artifacts, { recursive: true });
   const { api } = await nodeRapier(vite);
   const { runContactReplay } = /** @type {typeof ContactReplay} */ (
-    await vite.ssrLoadModule('/src/debug/driveSpike/contactReplay.ts')
+    await vite.ssrLoadModule('/test/fixtures/vehicleContactReplay.ts')
   );
   const { firstDivergence } = /** @type {typeof Trace} */ (await vite.ssrLoadModule('/src/feasibility/trace.ts'));
   // The gravity content states, as the bench's world takes it.
@@ -274,7 +274,7 @@ export async function runContactReplays(vite, engines, selected, contact) {
           },
           {
             ...RAPIER_URLS,
-            replayUrl: '/src/debug/driveSpike/contactReplay.ts',
+            replayUrl: '/test/fixtures/vehicleContactReplay.ts',
             worldGravity: gravity,
             model: contact,
           },

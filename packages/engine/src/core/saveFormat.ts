@@ -204,7 +204,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 106;
+export const SAVE_SCHEMA_VERSION = 109;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -768,6 +768,7 @@ const blockEntitySchema = obj({
   work: opt(lazy(() => itemSchema)),
   housing: opt(arr(obj({ slot: str({ id: true }), item: opt(lazy(() => itemSchema)) }))),
   charging: opt(obj({ batteryUid: positiveInt, atGameMilliseconds: nonNegativeInt })),
+  turret: opt(obj({ yaw: num(), pitch: num(), target: opt(nonNegativeInt), lock: nonNegative, wait: nonNegative })),
   cables: opt(
     arr(
       obj({
@@ -789,7 +790,7 @@ const vehiclePlacementFields = {
   drive: opt(obj({ from: str({ id: true }), output: opt(str({ id: true })) })),
   openings: opt(record(nullable(arr(str({ id: true }), 1)))),
   fillers: opt(record(nullable(str({ id: true })))),
-  wayIn: opt(arr(obj({ owner: str({ id: true }), opening: str({ id: true }) }), 1)),
+  wayIn: opt(arr(arr(obj({ owner: str({ id: true }), opening: str({ id: true }) }), 1), 1)),
   service: opt(
     obj({
       mount: str({ id: true }),
@@ -994,7 +995,6 @@ const playerAudio = obj({
     stridePhase: num({ min: 0, max: 0.999_999_999_999_999_9 }),
     stepIndex: nonNegativeInt,
   }),
-  airbornePeakY: nullable(finite),
   rustleClock: obj({ cells: arr(str()), nextSimTimestamp: finite }),
   soundPicker,
 });

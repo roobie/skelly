@@ -167,7 +167,9 @@ The military complex is the army's camp behind a chain-link fence. Its plan foll
 compounds are laid out: a living half by the main gate, with a guardhouse beside the road in,
 barracks round an open square and the command post at its head; a working half at the back, with the motor pool's shed, its vehicle
 park and fuel point, and the depot; the arms behind a fence of their own in the corner farthest from
-the barracks; and a vehicle gate of its own into the motor pool. The sight line from the main gate
+the barracks; and a vehicle gate of its own into the motor pool. Its way in, parade square and aprons
+are tarmac in the paved road's own surface, because a garrison is built for vehicles and the camp
+reads as that road carried inside the fence. The sight line from the main gate
 crosses open ground to the armoury's inner fence, so the prize is seen before it is reached. The parked
 vehicles give cover on the way in from the motor-pool gate. The command post is a blockhouse over a
 bunker of two levels: the operations room, with lamps on a generator of its own that is found off,

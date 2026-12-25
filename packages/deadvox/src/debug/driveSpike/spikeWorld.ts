@@ -170,7 +170,7 @@ export class SpikeWorld {
   private readonly parked: MotionBody[] = [];
   private contact: ContactModel | undefined;
   private contactSteer = 0;
-  /** The car's body is locked where it was found; see `addHeldCar`. */
+  /** The car's body is locked where it was found; see `refit`. */
   private held = false;
   private readonly solverRealMs: number[] = [];
   private clock: number | undefined;
@@ -304,19 +304,9 @@ export class SpikeWorld {
   }
 
   /**
-   * `addStoppedCar` for a car its driver gets into where it stands: locked in the very pose `at` until `release`. A
-   * standing build need not be in balance on its springs (one short of a wheel is drawn level), so a free body would
-   * move under a driver who has asked nothing of it.
-   */
-  addHeldCar(model: CarModel, at: BodyPose, contact?: ContactModelFactory): void {
-    this.car = this.carOf(model, { running: false });
-    this.setDown(this.car, at, contact);
-    this.lock(true);
-  }
-
-  /**
    * The driven car's build has changed under it: the same car as `model` now has it, where it is and moving as it was,
-   * its powertrain carrying on. `hold` locks it there, as `addHeldCar` does.
+   * its powertrain carrying on. `hold` locks it there until `release`: a standing build need not be in balance on its
+   * springs (one short of a wheel is drawn level), so a free body would move under a driver who has asked nothing of it.
    */
   refit(model: CarModel, hold: boolean, contact?: ContactModelFactory): void {
     const pose = this.carPose();

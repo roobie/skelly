@@ -21,6 +21,7 @@ const siteWithCorpse = () => {
     core: bounds,
     floor: 0,
     placements: [],
+    origins: [],
     underground: [],
     structures: [],
     service: undefined,

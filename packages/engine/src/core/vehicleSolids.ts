@@ -1,3 +1,4 @@
+import type { BlockingBox } from './blockEntities.ts';
 import type { ConvexPiece, TurnedBox } from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
 import { sinCosOf } from './exactTrig.ts';
@@ -51,6 +52,10 @@ const boxInMetres = (min: Readonly<Vec3>, max: Readonly<Vec3>, blockSize: number
   half: min.map((low, axis) => ((max[axis]! - low) / 2) * blockSize) as Vec3,
   yaw: 0,
 });
+
+/** Whether any build, standing or not, has a piece in a box of cells; touching does not count. */
+export const vehicleInCells = (occupancy: VehicleOccupancy, blockSize: number, { pos, size }: BlockingBox): boolean =>
+  occupancy.anyBuildOverlaps(boxInMetres(pos, pos.map((low, axis) => low + size[axis]!) as Vec3, blockSize));
 
 /**
  * The standing builds' pieces as a body's solid. `walkableSlopeDegrees` is the steepest face a body can stand on,

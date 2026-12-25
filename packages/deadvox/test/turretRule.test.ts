@@ -1,0 +1,348 @@
+import type { SightLine } from '@skelly/engine/internal/core/actorSystem.ts';
+import { BlockEntities } from '@skelly/engine/internal/core/blockEntities.ts';
+import { bodyCentre } from '@skelly/engine/internal/core/explosive.ts';
+import { rotatedPoint, rotatedSize, rotationOf, type Tip } from '@skelly/engine/internal/core/orientation.ts';
+import type { Body } from '@skelly/engine/internal/core/physics.ts';
+import { type TurretContacts, Turrets } from '@skelly/engine/internal/core/turret.ts';
+import type { Facing, Vec3 } from '@skelly/engine/world';
+import { describe, expect, it } from 'vitest';
+import { baseRegistry } from './baseRegistry.ts';
+import { TURRET, turretSpec, WALL_TURRET, withTurret } from './turretFixture.ts';
+
+const registry = withTurret(baseRegistry());
+const BLOCK = 0.5;
+const DT = 1 / 20;
+
+const bodyAt = (pos: Vec3): Body => ({ pos, vel: [0, 0, 0], halfWidth: 0.6, height: 3.4, onGround: true });
+
+interface Placing {
+  readonly type?: string;
+  readonly facing?: Facing;
+  readonly tip?: Tip;
+}
+
+/** Feet `ahead` and `right` blocks from the middle of the cell of a turret that faces north, on its floor. */
+const feet = (ahead: number, right = 0): Vec3 => [0.5 + right, 0, 0.5 - ahead];
+
+/** Turrets and enemies with no world between them; an enemy is hidden or down only when a case says so. */
+const range = ({ type = TURRET, facing = 'n', tip }: Placing = {}, origins: Vec3[] = [[0, 0, 0]]) => {
+  const entities = new BlockEntities(registry);
+  const def = registry.furniture.get(type)!;
+  const rotation = rotationOf({ facing, tip });
+  const size = rotatedSize(def.size, rotation);
+  const pieces = origins.map((pos) => entities.add({ type, pos, size, facing, ...(tip ? { tip } : {}) })!);
+  const pivot = rotatedPoint(def.turret!.pivot, def.size, rotation).map((value, axis) => value + origins[0]![axis]!);
+  const turrets = new Turrets(entities);
+  const enemies = new Map<number, Body>();
+  const hidden = new Set<number>();
+  const shot: { id: number; time: number }[] = [];
+  const origin: { sight: Vec3[]; fire: Vec3[] } = { sight: [], fire: [] };
+  /** What each shot was given to fly. */
+  const flown: SightLine[] = [];
+  const player = bodyAt([100, 0, 100]);
+  /** What a case changes while it runs: where an enemy shows, what a shot meets and what a shot does. */
+  const world = {
+    powered: true,
+    ready: true,
+    point: (id: number): Vec3 => bodyCentre(enemies.get(id)!),
+    struck: undefined as number | undefined,
+    onFire: (_id: number): void => undefined,
+    /** The line a look walks, where a case sets one; else the line to the point shown. */
+    line: undefined as SightLine | undefined,
+  };
+  let time = 0;
+  let aimedAt = 0;
+  const contacts: TurretContacts = {
+    get nowSimSeconds() {
+      return time;
+    },
+    blockSize: BLOCK,
+    player,
+    ready: () => world.ready,
+    powered: () => world.powered,
+    enemies: () => enemies,
+    enemy: (id) => enemies.get(id),
+    sight: (from, id, { admits }) => {
+      origin.sight.push(from);
+      if (hidden.has(id) || !enemies.has(id) || !admits!(world.point(id))) {
+        return;
+      }
+      aimedAt = id;
+      const to = world.point(id).map((value, axis) => value - from[axis]!) as Vec3;
+      const distance = Math.hypot(...to);
+      return world.line ?? { direction: to.map((value) => value / distance) as Vec3, distance };
+    },
+    fire: ({ from, direction, rangeBlocks }) => {
+      origin.fire.push(from);
+      flown.push({ direction, distance: rangeBlocks });
+      shot.push({ id: aimedAt, time });
+      world.onFire(aimedAt);
+      return world.struck;
+    },
+  };
+  return {
+    pieces,
+    pivot,
+    turrets,
+    enemies,
+    hidden,
+    shot,
+    origin,
+    player,
+    world,
+    flown,
+    add: (id: number, pos: Vec3) => enemies.set(id, bodyAt(pos)),
+    /** An enemy whose middle stands this far from the pivot in the piece's own axes, whose front is -z. */
+    place: (id: number, { ahead, right = 0, up = 0 }: { ahead: number; right?: number; up?: number }) => {
+      const [x, y, z] = rotation;
+      const centre = pivot.map((value, axis) => value + x[axis]! * right + y[axis]! * up - z[axis]! * ahead) as Vec3;
+      enemies.set(id, bodyAt([centre[0], centre[1] - 1.7, centre[2]]));
+    },
+    run: (seconds: number) => {
+      const fired: ReturnType<Turrets['step']> = [];
+      for (let step = 0; step < Math.round(seconds / DT); step++) {
+        time += DT;
+        fired.push(...turrets.step(DT, contacts));
+      }
+      return fired;
+    },
+    now: () => time,
+  };
+};
+
+describe('choosing a target', () => {
+  it.each([
+    ['faces north', {}],
+    ['faces east', { facing: 'e' }],
+    ['faces south', { facing: 's' }],
+    ['faces west', { facing: 'w' }],
+    ['lies tipped onto its front', { facing: 'e', tip: 'front' }],
+    ['hangs on a wall', { type: WALL_TURRET, facing: 'w' }],
+  ] as const)('fires into its own wedge when it %s, and nowhere else', (_, placing) => {
+    const fires = (at: { ahead: number; right?: number; up?: number }) => {
+      const yard = range(placing);
+      yard.place(1, at);
+      yard.run(3);
+      return yard.shot.length > 0;
+    };
+    expect(fires({ ahead: 8 })).toBe(true);
+    expect(fires({ ahead: 8, right: 6 })).toBe(true);
+    expect(fires({ ahead: 8, right: 10 })).toBe(false);
+    expect(fires({ ahead: -8 })).toBe(false);
+    expect(fires({ ahead: 0, right: 8 })).toBe(false);
+    // The wedge reaches further below the head than above it, as the piece counts below and above.
+    expect(fires({ ahead: 8, up: -7 })).toBe(true);
+    expect(fires({ ahead: 8, up: 7 })).toBe(false);
+  });
+
+  it('leaves what is beyond its range or too far below its wedge', () => {
+    const limit = turretSpec.rangeMetres / BLOCK;
+    for (const [pos, fired] of [
+      [feet(limit - 2), true],
+      [feet(limit + 2), false],
+      [[0.5, -8, -3.5], false],
+    ] as const) {
+      const yard = range();
+      yard.add(1, [...pos]);
+      yard.run(3);
+      expect(yard.shot.length > 0).toBe(fired);
+    }
+  });
+
+  it('takes the nearest, and of equals the lower id', () => {
+    const nearer = range();
+    nearer.add(1, feet(10));
+    nearer.add(2, feet(6));
+    nearer.run(1);
+    expect(nearer.shot[0]!.id).toBe(2);
+    const equal = range();
+    equal.add(9, feet(8, 2));
+    equal.add(4, feet(8, -2));
+    equal.run(2);
+    expect(equal.shot[0]!.id).toBe(4);
+  });
+
+  it('passes over any number of hidden nearer enemies for one it can see', () => {
+    const yard = range();
+    for (let id = 1; id <= 12; id++) {
+      yard.add(id, feet(4 + id / 4));
+      yard.hidden.add(id);
+    }
+    yard.add(20, feet(14));
+    yard.run(2);
+    expect(yard.shot[0]?.id).toBe(20);
+  });
+});
+
+describe('the line a turret looks and fires along', () => {
+  it('starts at the pivot, and draws the beam from the lens on it, short of whatever it struck', () => {
+    const yard = range();
+    yard.add(1, feet(8));
+    const first = yard.run(2)[0]!;
+    for (const from of [...yard.origin.sight, ...yard.origin.fire]) {
+      expect(from).toEqual(yard.pivot);
+    }
+    const share = turretSpec.lensBlocks / Math.hypot(...first.to.map((value, axis) => value - yard.pivot[axis]!));
+    for (const [axis, value] of first.from.entries()) {
+      expect(value).toBeCloseTo(yard.pivot[axis]! + (first.to[axis]! - yard.pivot[axis]!) * share, 9);
+    }
+    yard.world.struck = turretSpec.lensBlocks / 2;
+    const close = yard.run(2)[0]!;
+    expect(close.from).toEqual(close.to);
+  });
+
+  it('gives a shot the direction and distance the look walked, to the last bit', () => {
+    // Far from the origin, where a line worked out again from the point it met rounds differently: along this
+    // diagonal that decides which of two cells a shot enters first.
+    const yard = range({}, [[1000, 0, 0]]);
+    yard.add(1, [1004.5, 0, -3.5]);
+    const line: SightLine = { direction: [Math.SQRT1_2, 0, -Math.SQRT1_2], distance: 3.7 * Math.SQRT2 };
+    yard.world.line = line;
+    yard.run(3);
+    expect(yard.flown.length).toBeGreaterThan(0);
+    expect(yard.flown.at(-1)).toEqual(line);
+  });
+
+  it('leaves an enemy that shows only outside the wedge, though its middle is inside', () => {
+    const yard = range();
+    yard.add(1, feet(8));
+    yard.world.point = () => [0.5, 12, -7.5];
+    yard.run(3);
+    expect(yard.shot).toEqual([]);
+    expect(yard.origin.sight.length).toBeGreaterThan(0);
+  });
+});
+
+describe('turning, locking and firing', () => {
+  it('fires only after a whole lock, later when the head has to turn, then once an interval', () => {
+    const firstShot = (right: number) => {
+      const yard = range();
+      yard.add(1, feet(8, right));
+      yard.run(5);
+      return yard.shot.map(({ time }) => time);
+    };
+    const ahead = firstShot(0);
+    const aside = firstShot(6);
+    expect(ahead[0]).toBeGreaterThanOrEqual(turretSpec.lockSimSeconds - 1e-6);
+    const turnSeconds = (Math.atan2(6, 8) * 180) / Math.PI / turretSpec.turnDegreesPerSimSecond;
+    expect(aside[0]! - ahead[0]!).toBeGreaterThan(turnSeconds - 0.3);
+    expect(ahead.length).toBeGreaterThan(2);
+    for (let at = 1; at < ahead.length; at++) {
+      expect(ahead[at]! - ahead[at - 1]!).toBeCloseTo(turretSpec.intervalSimSeconds, 6);
+    }
+  });
+
+  it('gives no shot when power is cut in the wind-up, and locks from the start again', () => {
+    const yard = range();
+    yard.add(1, feet(8));
+    yard.run(turretSpec.lockSimSeconds - 0.1);
+    yard.world.powered = false;
+    yard.run(2);
+    expect(yard.shot).toEqual([]);
+    const restored = yard.now();
+    yard.world.powered = true;
+    yard.run(2);
+    expect(yard.shot[0]!.time - restored).toBeGreaterThanOrEqual(turretSpec.lockSimSeconds - 1e-6);
+  });
+
+  it('does nothing while its ground is not ready: no look, no shot, no turn', () => {
+    const yard = range();
+    yard.add(1, feet(8, 6));
+    yard.run(0.6);
+    const head = structuredClone(yard.pieces[0]!.turret);
+    expect(head?.lock).toBeDefined();
+    yard.world.ready = false;
+    const looked = yard.origin.sight.length;
+    yard.run(3);
+    expect(yard.shot).toEqual([]);
+    expect(yard.origin.sight.length).toBe(looked);
+    expect(yard.pieces[0]!.turret).toEqual(head);
+  });
+
+  it('lets the head sink to rest and keeps no state there once it has nothing to do', () => {
+    const yard = range();
+    yard.add(1, feet(8, 6));
+    yard.run(2);
+    expect(yard.pieces[0]!.turret).toBeDefined();
+    yard.world.powered = false;
+    yard.run(2);
+    expect(yard.pieces[0]!.turret).toBeUndefined();
+  });
+
+  it('gives a target that one turret kills to no other turret ready in the same step', () => {
+    // The first to look has further to turn, so both locks fill on the same step.
+    const bothReady = (kills: boolean) => {
+      const yard = range({}, [
+        [0, 0, 0],
+        [2, 0, 0],
+      ]);
+      yard.add(1, feet(16));
+      yard.world.onFire = (id) => {
+        if (kills) {
+          yard.enemies.delete(id);
+        }
+      };
+      let fired: ReturnType<Turrets['step']> = [];
+      for (let step = 0; step < 40 && fired.length === 0; step++) {
+        fired = yard.run(DT);
+      }
+      return { fired: fired.map(({ entityUid }) => entityUid), uids: yard.pieces.map(({ uid }) => uid) };
+    };
+    const spared = bothReady(false);
+    expect(spared.fired).toEqual(spared.uids);
+    const killed = bothReady(true);
+    expect(killed.fired).toEqual([killed.uids[0]]);
+  });
+});
+
+describe('holding fire for the player', () => {
+  /**
+   * The target stands 12 blocks ahead, its feet `high` above the floor; the player `ahead` and `right` of the turret,
+   * feet on that floor.
+   */
+  const fires = (ahead: number, right: number, high = 0) => {
+    const yard = range();
+    yard.add(1, [0.5, high, -11.5]);
+    yard.player.pos = feet(ahead, right);
+    yard.run(3);
+    return yard.shot.length > 0;
+  };
+  const clearance = turretSpec.holdFireClearanceMetres / BLOCK;
+  const { halfWidth } = bodyAt([0, 0, 0]);
+
+  it('holds while the line passes through the body or within its clearance, and fires just past it', () => {
+    // Toward a target on higher ground the line passes the player's middle and head, well above the feet.
+    expect(fires(6, 0, 2)).toBe(false);
+    expect(fires(6, halfWidth + clearance - 0.1)).toBe(false);
+    expect(fires(6, halfWidth + clearance + 0.1)).toBe(true);
+  });
+
+  it('holds when the player steps into a line already locked', () => {
+    const yard = range();
+    yard.add(1, feet(12));
+    yard.run(2);
+    const fired = yard.shot.length;
+    expect(fired).toBeGreaterThan(0);
+    yard.player.pos = feet(6);
+    yard.run(3);
+    expect(yard.shot.length).toBe(fired);
+  });
+
+  it('fires with the player behind the target, the beam ending there', () => {
+    expect(fires(16, 0)).toBe(true);
+  });
+
+  it('picks another target while the player is in the line to the nearest, and returns after the player leaves', () => {
+    const yard = range();
+    yard.add(1, feet(8));
+    yard.add(2, feet(10, 5));
+    yard.player.pos = feet(5);
+    yard.run(3);
+    expect(new Set(yard.shot.map(({ id }) => id))).toEqual(new Set([2]));
+    yard.player.pos = [100, 0, 100];
+    yard.enemies.delete(2);
+    yard.shot.length = 0;
+    yard.run(3);
+    expect(yard.shot[0]?.id).toBe(1);
+  });
+});

@@ -642,6 +642,8 @@ export class Inventory {
    * player's position and the vehicle's parts.
    */
   canReachVehicle: (vehicleId: number, fittingId?: string) => boolean = () => true;
+  /** Whether a cap that fills the fitted tank `tankId` is within reach; a fitted tank is reached only there. */
+  canReachFiller: (vehicleId: number, tankId: string) => boolean = () => true;
   /** Whether a piece of furniture is within reach. */
   canReachEntity: (entity: BlockEntity) => boolean = () => true;
   /** Whether a terrain cell is within reach; the game sets it from the player's position. */
@@ -2112,14 +2114,14 @@ export class Inventory {
 
   /**
    * A transfer also admits a fitted part's vessel: the liquid moves while the part stays fitted, so what holds the part
-   * in place does not apply, and reach is to that part alone. Craft draws and recovery receipts do not admit one.
+   * in place does not apply, and reach is to its filler cap. Craft draws and recovery receipts do not admit one.
    */
   private transferEndpointRefusal(item: Item): LiquidTransferRefusal | undefined {
     const at = this.locate(item);
     if (at?.kind !== 'vehicle') {
       return this.liquidEndpointRefusal(item);
     }
-    if (!this.canReachVehicle(at.vehicleId, at.fittingId)) {
+    if (!this.canReachFiller(at.vehicleId, at.fittingId)) {
       return 'unreachable';
     }
     return this.accessRefusal(this.placeOf(at), undefined) ? 'inaccessible' : undefined;

@@ -14,7 +14,7 @@ import { holdAction, pressAction, tapAction } from './input-actions.mjs';
 const locker = { shutter: 'locker_shutter_mid_near', stowed: 'crowbar' };
 
 /** The car the flow drives: its driver's seat, the door beside it, and how far it is driven, in metres. */
-const car = { seat: 'front_seat_near', door: 'front_door_near', metres: 3 };
+const car = { seat: 'front_seat_near', beside: 'front_seat_far', door: 'front_door_near', metres: 3 };
 
 const ground = 20;
 
@@ -28,7 +28,6 @@ export const vehicleLockerStart = {
     debugOnly: true,
     density: null,
     id: 'vehicle_locker_start',
-    driving: true,
     kit: [],
     recipes: [],
     seed: 1,
@@ -207,6 +206,66 @@ const doorAtRest = (page, vehicleId, open) =>
   );
 
 /**
+ * Turns the seated player's look by mouse moves until the use key's target is the seat in `fittingId`, or without one
+ * a doorway of the seat the player is in.
+ * @param {Page} page
+ * @param {string} [fittingId]
+ */
+const aimFromSeat = (page, fittingId) =>
+  page.evaluate((wanted) => {
+    const turn = (/** @type {number} */ movementX, /** @type {number} */ movementY) =>
+      document.dispatchEvent(new MouseEvent('mousemove', { movementX, movementY }));
+    // Up to the top of the look, then down row by row, each row round a full circle.
+    turn(0, -10_000);
+    for (let row = 0; row < 60; row++) {
+      for (let step = 0; step < 160; step++) {
+        const target = globalThis.skellyPlayTest.interactionTargetAt();
+        if (wanted ? target?.kind === 'vehicle' && target.fittingId === wanted : target?.kind === 'doorway') {
+          return;
+        }
+        turn(25, 0);
+      }
+      turn(0, 25);
+    }
+    throw new Error(`No look from the seat finds ${wanted}`);
+  }, fittingId);
+
+/**
+ * From the wheel: a tap on the seat beside does nothing, a hold moves there, and a hold on the driver's seat comes back.
+ * @param {Page} page
+ * @param {number} vehicleId
+ */
+const moveAcrossAndBack = async (page, vehicleId) => {
+  const inSeat = (/** @type {string} */ seat) => globalThis.skellyPlayTest.session.seat.occupied?.fittingId === seat;
+  await aimFromSeat(page, car.beside);
+  await tapAction(page, 'world.interact');
+  // Frames enough for a command the tap had sent to start the door swinging.
+  const door = await page.evaluate(
+    async ({ id, part }) => {
+      for (let frame = 0; frame < 5; frame++) {
+        await new Promise(requestAnimationFrame);
+      }
+      const { session } = globalThis.skellyPlayTest;
+      const { vehicles } = session.inventory;
+      return {
+        open: vehicles.get(id)?.fittings.find((fitting) => fitting.id === part)?.open === true,
+        swinging: vehicles.swingingAt(id, part, session.sim.time),
+        jobs: session.queue.jobs.length,
+      };
+    },
+    { id: vehicleId, part: car.door },
+  );
+  assert.deepEqual(door, { open: true, swinging: false, jobs: 0 }, 'a tap on another seat leaves the door alone');
+  assert.ok(await page.evaluate(inSeat, car.seat), 'a tap on another seat moves nobody');
+  await holdUntil(page, 'world.interact', inSeat, car.beside);
+  await aimFromSeat(page, car.seat);
+  await holdUntil(page, 'world.interact', inSeat, car.seat);
+  assert.equal((await carAsIs(page, vehicleId)).seated, true);
+  // A move leaves the look straight ahead, on nothing the key acts on.
+  await page.waitForFunction(() => globalThis.skellyPlayTest.interactionTargetAt() === undefined);
+};
+
+/**
  * Where build `id` stands, in metres, and whether its engine turns and the player sits in it.
  * @param {Page} page
  * @param {number} vehicleId
@@ -240,7 +299,9 @@ const driveCar = async (page) => {
     (/** @type {number} */ id) => globalThis.skellyPlayTest.session.seat.occupied?.vehicleId === id,
     vehicleId,
   );
-  await tapAction(page, 'drive.leave');
+  await moveAcrossAndBack(page, vehicleId);
+  await aimFromSeat(page);
+  await tapAction(page, 'world.interact');
   await doorAtRest(page, vehicleId, false);
 
   const from = (await carAsIs(page, vehicleId)).at;
@@ -274,9 +335,17 @@ const driveCar = async (page) => {
     vehicleId,
   );
 
-  await tapAction(page, 'drive.leave');
+  await aimFromSeat(page);
+  await tapAction(page, 'world.interact');
   await doorAtRest(page, vehicleId, true);
-  await holdUntil(page, 'drive.leave', () => globalThis.skellyPlayTest.session.seat.occupied === undefined, undefined);
+  // The open door may have left the look, so it is found again before the hold.
+  await aimFromSeat(page);
+  await holdUntil(
+    page,
+    'world.interact',
+    () => globalThis.skellyPlayTest.session.seat.occupied === undefined,
+    undefined,
+  );
   return vehicleId;
 };
 

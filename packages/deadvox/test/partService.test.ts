@@ -98,8 +98,7 @@ const command = (runtime: Runtime, payload: ReplayActionPayload) => {
     operateVehiclePart: unexpected,
     enterSeat: unexpected,
     moveSeat: unexpected,
-    seatDoor: unexpected,
-    leaveSeat: unexpected,
+    seatDoorway: unexpected,
   });
 };
 

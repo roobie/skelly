@@ -1,25 +1,17 @@
-import { DriveControls, EXIT_ACTION, type ExitKey } from '@skelly/engine/input';
+import { DriveControls } from '@skelly/engine/input';
 import { describe, expect, it } from 'vitest';
 import { createDriverRoute } from '../src/debug/driveSpike/driverRoute.ts';
-import { NO_KEYS, STEERING } from './driveSpikeKeys.ts';
+import { NO_KEYS, STEERING } from './driveKeys.ts';
 
 const rig = () => {
   const controls = new DriveControls(STEERING);
   const calls: string[] = [];
   const state = { replaying: false };
-  const exitKey: ExitKey = {
-    press: (at) => void calls.push(`exit down ${at}`),
-    release: (at) => void calls.push(`exit up ${at}`),
-    update: () => undefined,
-    cancel: () => undefined,
-  };
   const route = createDriverRoute({
     controls,
-    exitKey,
     replaying: () => state.replaying,
     reset: () => void calls.push('reset'),
     cycleCamera: () => void calls.push('camera'),
-    now: () => 7,
   });
   return { controls, calls, state, route };
 };
@@ -49,18 +41,17 @@ describe('the driver route', () => {
     const { route } = rig();
 
     expect(route.press('debug.gate')).toBe(false);
+    expect(route.press('world.interact')).toBe(false);
     expect(route.release('debug.gate')).toBe(false);
   });
 
-  it('still lets a replay be righted, its view cycled and the car left', () => {
+  it('still lets a replay be righted and its view cycled', () => {
     const { calls, state, route } = rig();
     state.replaying = true;
 
     route.press('debug.drive-reset');
     route.press('debug.drive-camera');
-    route.press(EXIT_ACTION);
-    route.release(EXIT_ACTION);
 
-    expect(calls).toEqual(['reset', 'camera', 'exit down 7', 'exit up 7']);
+    expect(calls).toEqual(['reset', 'camera']);
   });
 });

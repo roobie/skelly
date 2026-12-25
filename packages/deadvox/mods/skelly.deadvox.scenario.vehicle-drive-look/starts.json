@@ -3,7 +3,6 @@
     {
       "allSkills": 10,
       "density": null,
-      "driving": true,
       "id": "vehicledrivelook",
       "kit": [
         {

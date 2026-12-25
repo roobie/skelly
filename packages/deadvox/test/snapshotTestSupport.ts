@@ -143,6 +143,9 @@ export function createRuntime(
     fixtureFigures?: Readonly<Record<string, string>>;
     powerDevices?: import('@skelly/engine/internal/core/sitePower.ts').PlacedPowerDevice[];
     skyBoxes?: readonly import('@skelly/engine/internal/core/skylight.ts').SkyBounds[];
+    vehicleMotion?: Parameters<typeof createSession>[0]['vehicleMotion'];
+    /** Owns the terrain under the world, for what settles when something leaves its cells. */
+    terrainDestruction?: (world: World) => NonNullable<Parameters<typeof createSession>[0]['terrainDestruction']>;
   } = {},
 ) {
   const { sampleAtPlayerTick } = options;
@@ -222,6 +225,8 @@ export function createRuntime(
     wobbleNoiseScaleOverride: options.wobbleNoiseScaleOverride,
     ready: options.ready ?? (() => true),
     ...(options.actorReady ? { actorReady: options.actorReady } : {}),
+    ...(options.vehicleMotion ? { vehicleMotion: options.vehicleMotion } : {}),
+    ...(options.terrainDestruction ? { terrainDestruction: options.terrainDestruction(world) } : {}),
     controls: {
       active: () => options.active ?? Boolean(sampleAtPlayerTick),
       intent: options.intent ?? (() => view.intent),

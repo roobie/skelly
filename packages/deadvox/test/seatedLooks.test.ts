@@ -1,6 +1,6 @@
 import { bundledModIdsFromUrl, selectBundledMods } from '@skelly/engine/packs';
 import { configFromUrl, createSession, IDLE } from '@skelly/engine/session';
-import { driverSeatOf } from '@skelly/engine/vehicles';
+import { driverSeatOf, seatRoute } from '@skelly/engine/vehicles';
 import { createWorldSetup, registerLayoutVehicles, toChunk, type Vec3 } from '@skelly/engine/world';
 import { ChunkMeshes } from '@skelly/presentation/render';
 import { describe, expect, it } from 'vitest';
@@ -9,6 +9,7 @@ import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { withReusedBuilds } from './bundledContentReuse.ts';
 import { quietMesherSource } from './fixtures/quietMesherSource.ts';
+import { ownDoorway } from './seatDoorwaySupport.ts';
 
 const SETTLE_FRAMES = 30;
 /** Frames enough for a door's handling and swing to finish. */
@@ -89,7 +90,7 @@ const openLook = (look: string) => {
     const found = session.seat.admission(vehicleId!, seat);
     return found.kind === 'refused' ? found.cause : found.kind;
   };
-  return { session, vehicleId: vehicleId!, seat, admission, run, registry };
+  return { session, vehicleId: vehicleId!, seat, admission, run, registry, blockSize };
 };
 
 describe('the seated entry and exit looks, as their start links open them', () => {
@@ -115,14 +116,50 @@ describe('the seated entry and exit looks, as their start links open them', () =
     expect(look.admission(), 'with the kit taken out').toBe('admitted');
   });
 
-  it('admits a driver seat from the start by a wall, and gets the driver out by a tap and a hold', () => {
+  it('gets the player by a wall into the passenger seat, across to the wheel, and out on the clear side', () => {
     const look = openLook('seated-exit-blocked-look');
+    const { session, vehicleId, seat: wheel, registry } = look;
+    const vehicle = session.inventory.vehicles.get(vehicleId)!;
+    // The seat that is got into from where the player starts, once its door is open.
+    const front = vehicle.fittings.find(
+      ({ id, wayIn }) => id !== wheel && wayIn !== undefined && session.inventory.canReachVehicle(vehicleId, id),
+    )!;
+    const door = seatRoute(registry, session.inventory.vehicles, look.blockSize, {
+      vehicleId,
+      fittingId: front.id,
+      way: 0,
+    });
+    if (typeof door === 'string') {
+      throw new Error(`No way into the passenger seat: ${door}`);
+    }
 
-    expect(look.admission()).toBe('admitted');
-    expect(look.session.seat.enter(look.vehicleId, look.seat)).toBeUndefined();
-    expect(look.session.seat.leave(), 'the only door to use is shut').toBe('doorShut');
-    expect(look.session.seat.door()).toBe('operating');
+    expect(look.admission(), 'the wheel from outside').not.toBe('admitted');
+    expect(session.seat.enter(vehicleId, front.id), 'by a shut door').toBeDefined();
+    expect(session.operateVehiclePart(vehicleId, door.openings[0]!.closures[0]!)).toBeUndefined();
     look.run(SWING_FRAMES);
-    expect(look.session.seat.leave()).toBe('left');
+    expect(session.seat.enter(vehicleId, front.id)).toBeUndefined();
+    look.run();
+    expect(session.seat.move(vehicleId, front.id, wheel)).toBeUndefined();
+    expect(session.seat.occupied?.fittingId).toBe(wheel);
+    look.run();
+    const wallSide = ownDoorway(session);
+    const openParts = () =>
+      session.inventory.vehicles
+        .get(vehicleId)!
+        .fittings.filter(({ open }) => open)
+        .map(({ id }) => id);
+    const before = openParts();
+    // A swing is judged as its handling ends, where the wall refuses this one.
+    expect(session.seat.door(wallSide), 'a tap on the door by the wall').toBe('operating');
+    look.run(SWING_FRAMES);
+    expect(openParts(), 'the door stays shut and no other one swings').toEqual(before);
+    expect(session.seat.leave(wallSide), 'a hold on it').toBe('doorShut');
+    expect(session.seat.move(vehicleId, wheel, front.id)).toBeUndefined();
+    look.run();
+    const [, , sat] = session.body.pos;
+    expect(session.seat.leave(ownDoorway(session))).toBe('left');
+    // The wall is on the side of lower z.
+    const [, , out] = session.body.pos;
+    expect(out, 'out on the passenger side').toBeGreaterThan(sat);
   });
 });

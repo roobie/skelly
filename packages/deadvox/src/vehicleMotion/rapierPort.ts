@@ -1,7 +1,8 @@
 /**
  * The motion owner's port on a Rapier world: one moving car made of envelopes over terrain colliders that follow it,
- * driven by the raycast contact model. A step is a function of the world, the car and the input alone, and a save
- * takes the solver's own bytes, so a restored drive goes on as the one it was taken from.
+ * among fixed colliders for what stands in its window, driven by a contact model. A step is a function of the world,
+ * the car and the input alone, and a save takes the solver's own bytes, so a restored drive goes on as the one it
+ * was taken from.
  */
 
 import type { Registry } from '@skelly/engine/content';
@@ -12,6 +13,8 @@ import {
   type MotionStep,
   type MotionStepRequest,
   type MovingBuild,
+  type ObstacleReach,
+  type ObstacleSource,
   type Powertrain,
   type VehicleEnvelope,
   type VehicleMotionPort,
@@ -19,7 +22,15 @@ import {
 } from '@skelly/engine/vehicles';
 import { toChunk } from '@skelly/engine/world';
 import { carBodyDesc } from './carBody.ts';
-import { CAR_GROUPS } from './collisionGroups.ts';
+import {
+  BUILD_GROUPS,
+  CAR_GROUPS,
+  FIXTURE_GROUPS,
+  meetsNothing,
+  membershipsOf,
+  TERRAIN_GROUPS,
+  WALL_GROUPS,
+} from './collisionGroups.ts';
 import {
   type ContactContext,
   type ContactModel,
@@ -29,6 +40,8 @@ import {
   type MotionWorld,
   STEP_SECONDS,
 } from './contactModel.ts';
+import type { NamedContactModel } from './contactModels.ts';
+import { ObstacleColliders, type ObstacleCounts, type SavedObstacle } from './obstacleColliders.ts';
 import { createRaycastModel } from './raycastModel.ts';
 import {
   DEFAULT_REACH,
@@ -60,20 +73,38 @@ export interface SolverUnits {
 
 /** @internal Exported for tests. */
 export const SOLVER_UNITS: SolverUnits = { slow: 0.1, fast: 0.22, fromSpeed: 20 };
-/** Above this speed the body also predicts its contacts ahead, so a single large shape stops at a wall's face. */
-const SOFT_CCD_SPEED = 6;
-const SOFT_CCD_METRES = 0.6;
+/** Rapier lets no body move faster than this many of its length units a second. */
+const SPEED_LIMIT_UNITS = 400;
 
-export interface RapierPortOptions {
+/**
+ * How far from its body's origin the car can touch or stand on a thing: its furthest corner, and the wheel below it that
+ * an envelope leaves out.
+ */
+const reachOf = (envelopes: readonly VehicleEnvelope[], { wheels }: MovingBuild['car']): number =>
+  Math.sqrt(Math.max(...envelopes.flatMap(({ points }) => points.map(([x, y, z]) => x * x + y * y + z * z)))) +
+  Math.max(0, ...wheels.map(({ rollingRadiusMetres }) => rollingRadiusMetres));
+
+/**
+ * Where a build's solid shape comes from: content, or, for a test's made-up car that no content describes, the caller.
+ */
+type ShapeSource =
+  | { readonly registry: Registry; readonly envelopes?: never }
+  | { readonly registry?: never; readonly envelopes: (build: MovingBuild) => readonly VehicleEnvelope[] };
+
+export type RapierPortOptions = ShapeSource & {
   readonly api: MotionApi;
-  readonly registry: Registry;
   readonly source: TerrainSource;
   /** The downward acceleration content states; see `worldGravity`. */
   readonly gravity: number;
   readonly reach?: PatchReach;
+  /**
+   * How the car meets the ground; the game's is the default. Handed in rather than looked up by name, because another
+   * model's imports would join the simulation's sources, which its fingerprint keeps free of presentation libraries.
+   */
+  readonly contactModel?: NamedContactModel;
   /** @internal For tests, which hold the choice against the solver's own unit. */
   readonly units?: SolverUnits;
-}
+};
 
 /** What the port gives a save: the solver's bytes and everything beside them that the next step reads. @internal Exported for tests. */
 export interface RapierPortState {
@@ -83,6 +114,8 @@ export interface RapierPortState {
   /** The car's colliders, in the order of its envelopes. */
   readonly colliders: readonly number[];
   readonly terrain: TerrainState;
+  /** The fixed colliders of what stood in the car's window, ordered by key. */
+  readonly obstacles: readonly SavedObstacle[];
   readonly contact: ContactState;
   readonly bearing: boolean;
 }
@@ -95,6 +128,10 @@ interface Active {
   world: MotionWorld;
   body: MotionBody;
   colliders: number[];
+  readonly source: ObstacleSource;
+  obstacles: ObstacleColliders;
+  /** How far from the body's origin the car reaches, in metres. */
+  readonly reachMetres: number;
   contact: ContactModel;
   /** None between a restore and the first step, when the ground the save read may not be published yet. */
   terrain: TerrainColliders | undefined;
@@ -148,7 +185,50 @@ export interface RapierPort extends VehicleMotionPort {
   readonly world: () => MotionWorld | undefined;
   /** The moving car's colliders by the envelope each covers. */
   readonly envelopes: () => readonly (VehicleEnvelope & { readonly collider: number })[];
+  /** What the obstacle colliders cost, or nothing without a moving car. */
+  readonly obstacleCounts: () => ObstacleCounts | undefined;
+  /** The handles of the obstacle colliders, in the save's order. */
+  readonly obstacleHandles: () => readonly number[];
 }
+
+/**
+ * Whether `world` holds what `saved` names, each obstacle and collider named once, a collider by its own handle and
+ * doing the work it is named for, and a wall named where, and only where, colliders meet nothing for it.
+ */
+const holdsNamed = (api: Pick<MotionApi, 'ShapeType'>, world: MotionWorld, saved: RapierPortState): boolean => {
+  const { obstacles } = saved;
+  const roles: (readonly [readonly number[], readonly number[]])[] = [
+    [saved.colliders, [CAR_GROUPS]],
+    [[saved.terrain.voxels, ...saved.terrain.pieces.flatMap((piece) => piece.colliders)], [TERRAIN_GROUPS]],
+    [obstacles.flatMap((obstacle) => obstacle.colliders), [BUILD_GROUPS, FIXTURE_GROUPS]],
+    [obstacles.flatMap(({ wall }) => (wall === null ? [] : [wall])), [WALL_GROUPS]],
+  ];
+  // A lookup reads only part of a handle, so what it finds must answer to the whole of it.
+  const does = (handle: number, work: readonly number[]): boolean => {
+    const collider = world.getCollider(handle);
+    return (
+      collider?.handle === handle &&
+      work.some((groups) => membershipsOf(groups) === membershipsOf(collider.collisionGroups()))
+    );
+  };
+  const named = roles.flatMap(([handles]) => handles);
+  const body = world.getRigidBody(saved.body);
+  const car = new Set(saved.colliders);
+  return (
+    body?.handle === saved.body &&
+    new Set(named).size === named.length &&
+    new Set(obstacles.map(({ key }) => key)).size === obstacles.length &&
+    roles.every(([handles, work]) => handles.every((handle) => does(handle, work))) &&
+    obstacles.every(
+      ({ colliders, wall }) =>
+        (wall !== null) === colliders.some((handle) => meetsNothing(world.getCollider(handle).collisionGroups())),
+    ) &&
+    // The ground's voxels are edited as such, which no piece's collider takes.
+    world.getCollider(saved.terrain.voxels).shapeType() === api.ShapeType.Voxels &&
+    body.numColliders() === car.size &&
+    Array.from({ length: car.size }, (_, index) => body.collider(index).handle).every((handle) => car.has(handle))
+  );
+};
 
 /** The chunk columns read by the pieces a car at `centre` needs, and by those filling `boxes`. */
 export const groundColumns = (
@@ -174,14 +254,11 @@ export const groundColumns = (
   return [...columns.values()];
 };
 
-export const createRapierPort = ({
-  api,
-  registry,
-  source,
-  gravity,
-  reach = DEFAULT_REACH,
-  units = SOLVER_UNITS,
-}: RapierPortOptions): RapierPort => {
+export const createRapierPort = (options: RapierPortOptions): RapierPort => {
+  const { api, source, gravity, reach = DEFAULT_REACH, units = SOLVER_UNITS } = options;
+  const model = options.contactModel ?? { name: 'raycast', create: createRaycastModel };
+  const shapeOf = (build: MovingBuild): readonly VehicleEnvelope[] =>
+    options.envelopes ? options.envelopes(build) : envelopesOf(options.registry, build.vehicle, build.car);
   let active: Active | undefined;
   /** The solver's own settings, which a restored world no longer holds, read from the first world made. */
   let stock: { readonly unit: number; readonly allowed: number; readonly prediction: number } | undefined;
@@ -221,7 +298,7 @@ export const createRapierPort = ({
     active = undefined;
   };
 
-  const contactOf = (context: Active['context']): ContactModel => createRaycastModel(context);
+  const contactOf = (context: Active['context']): ContactModel => model.create(context);
 
   const contextOf = (world: MotionWorld, body: MotionBody, build: MovingBuild): Active['context'] => ({
     api,
@@ -233,12 +310,19 @@ export const createRapierPort = ({
     groundKnownAt: (point) => active?.terrain?.covers(point) ?? false,
   });
 
-  const activate = (build: MovingBuild, pose: BodyPose): void => {
+  const obstaclesOf = (
+    world: MotionWorld,
+    obstacles: ObstacleSource,
+    build: MovingBuild,
+    saved?: readonly SavedObstacle[],
+  ): ObstacleColliders => new ObstacleColliders({ api, world, source: obstacles, moving: build.vehicleId }, saved);
+
+  const activate = (build: MovingBuild, pose: BodyPose, obstacles: ObstacleSource): void => {
     release();
     const world = newWorld();
     try {
       const body = world.createRigidBody(carBodyDesc(api, build.car, pose).setCcdEnabled(true).setCanSleep(false));
-      const envelopes = envelopesOf(registry, build.vehicle, build.car);
+      const envelopes = shapeOf(build);
       const colliders = envelopes.map(({ fittingId, slot, part, points }) => {
         const desc = api.ColliderDesc.convexHull(Float64Array.from(points.flat()));
         if (!desc) {
@@ -254,6 +338,9 @@ export const createRapierPort = ({
         world,
         body,
         colliders,
+        source: obstacles,
+        obstacles: obstaclesOf(world, obstacles, build),
+        reachMetres: reachOf(envelopes, build.car),
         contact: contactOf(context),
         terrain: new TerrainColliders(api, world, source),
         saved: undefined,
@@ -280,12 +367,13 @@ export const createRapierPort = ({
 
   const snapshot = (): RapierPortState => {
     const current = required();
-    const { world, body, colliders, terrain, contact, bearing } = current;
+    const { world, body, colliders, terrain, obstacles, contact, bearing } = current;
     return {
       body: body.handle,
       solver: toBase64(world.takeSnapshot()),
       colliders: [...colliders],
       terrain: terrain ? terrain.state() : pendingTerrain(current),
+      obstacles: obstacles.state(),
       contact: contact.state(),
       bearing,
     };
@@ -301,15 +389,8 @@ export const createRapierPort = ({
     try {
       if (world.gravity.x !== 0 || world.gravity.y !== -gravity || world.gravity.z !== 0) {
         refusal = 'A moving vehicle was saved under another gravity';
-      } else {
-        const colliders = [
-          ...saved.colliders,
-          saved.terrain.voxels,
-          ...saved.terrain.pieces.flatMap((piece) => piece.colliders),
-        ];
-        if (world.getRigidBody(saved.body) && colliders.every((handle) => world.getCollider(handle))) {
-          refusal = undefined;
-        }
+      } else if (holdsNamed(api, world, saved)) {
+        refusal = undefined;
       }
     } finally {
       if (refusal) {
@@ -326,7 +407,18 @@ export const createRapierPort = ({
     const current = required();
     const saved = state as RapierPortState;
     if (
-      !(saved && typeof saved.solver === 'string' && saved.terrain && saved.contact && Array.isArray(saved.colliders))
+      !(
+        saved &&
+        typeof saved.solver === 'string' &&
+        saved.terrain &&
+        saved.contact &&
+        Array.isArray(saved.colliders) &&
+        Array.isArray(saved.obstacles) &&
+        saved.obstacles.every(
+          (obstacle) =>
+            Array.isArray(obstacle?.colliders) && (obstacle.wall === null || typeof obstacle.wall === 'number'),
+        )
+      )
     ) {
       throw new Error('A save of a moving vehicle does not hold the solver state');
     }
@@ -341,6 +433,8 @@ export const createRapierPort = ({
     current.world = world;
     current.body = body;
     current.colliders = [...saved.colliders];
+    // What has changed since the save is found at the first step, since a saved obstacle names what it was made of.
+    current.obstacles = obstaclesOf(world, current.source, current.build, saved.obstacles);
     const context = contextOf(world, body, current.build);
     Object.assign(current.context, context);
     current.contact = contactOf(current.context);
@@ -392,6 +486,31 @@ export const createRapierPort = ({
     return held;
   };
 
+  /**
+   * Where obstacles are wanted about `centre`: furniture over the terrain window, which holds few boxes, and builds only
+   * `beyond` the tile holding the centre, since a parked build is many hulls and a save holds each whole.
+   */
+  const obstacleWindow = (centre: BodyPose['position'], beyond: number): ObstacleReach => {
+    const { min, max } = windowRange(source, centre, reach);
+    const tile = TILE_BLOCKS * source.blockSize;
+    const metres = (tiles: number) => tiles * tile;
+    const [x, y, z] = [centre.x, centre.y, centre.z].map((value) => Math.floor(value / tile) * tile) as [
+      number,
+      number,
+      number,
+    ];
+    return {
+      pieces: {
+        min: [metres(min[0]), metres(min[1]), metres(min[2])],
+        max: [metres(max[0]), metres(max[1]), metres(max[2])],
+      },
+      builds: {
+        min: [x - beyond, y - beyond, z - beyond],
+        max: [x + tile + beyond, y + tile + beyond, z + tile + beyond],
+      },
+    };
+  };
+
   const step = ({ input, powertrain, stepSimSeconds }: MotionStepRequest): MotionStep => {
     const current = required();
     if (Math.abs(stepSimSeconds - STEP_SECONDS) > 1e-12) {
@@ -402,12 +521,20 @@ export const createRapierPort = ({
     const terrain = terrainOf(current);
     measureIn(world, speedOf(body.linvel()) < units.fromSpeed ? units.slow : units.fast);
     terrain.update({ centre: body.translation(), reach });
+    // The window is asked before every step and no body goes further in one than the unit lets it, so a build further
+    // off than that from where the car reaches is in the window before the car is at it.
+    const beyond = current.reachMetres + SPEED_LIMIT_UNITS * units.fast * STEP_SECONDS;
+    current.obstacles.update(obstacleWindow(body.translation(), beyond), () => ({
+      car: current.colliders.map((handle) => world.getCollider(handle)),
+      from: body.worldCom(),
+      rotation: body.rotation(),
+      span: 2 * current.reachMetres,
+    }));
     // A collider joins the query structures at the next step, so a ray cast now would miss ground just built.
     if (terrain.settledNearCar) {
       contact.step(input);
       current.bearing = contact.bearing?.() ?? false;
     }
-    body.setSoftCcdPrediction(speedOf(body.linvel()) > SOFT_CCD_SPEED ? SOFT_CCD_METRES : 0);
     world.step();
     terrain.stepped();
     const { x, y, z } = body.translation();
@@ -434,13 +561,10 @@ export const createRapierPort = ({
     );
 
   return {
-    contactModel: 'raycast',
+    contactModel: model.name,
     activate,
     step,
-    wheelSpeeds: () => {
-      const state = required().contact.state();
-      return state.model === 'raycast' ? state.wheels.map(({ spinRate }) => spinRate) : [];
-    },
+    wheelSpeeds: () => required().contact.wheelSpeeds(),
     snapshot,
     restore,
     groundNeeded,
@@ -448,5 +572,7 @@ export const createRapierPort = ({
     world: () => active?.world,
     envelopes: () =>
       (active?.envelopes ?? []).map((envelope, index) => ({ ...envelope, collider: active!.colliders[index]! })),
+    obstacleCounts: () => active?.obstacles.counts(),
+    obstacleHandles: () => active?.obstacles.handles() ?? [],
   };
 };

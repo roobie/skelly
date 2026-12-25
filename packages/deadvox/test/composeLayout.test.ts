@@ -12,7 +12,11 @@ import {
   composeLayout,
 } from '@skelly/engine/internal/core/composeLayout.ts';
 import type { Vec3 } from '@skelly/engine/internal/core/coords.ts';
-import { onPlacementGrid, snapToPlacementGrid } from '@skelly/engine/internal/core/placementGrid.ts';
+import {
+  onPlacementGrid,
+  PLACEMENT_GRID_METRES,
+  snapToPlacementGrid,
+} from '@skelly/engine/internal/core/placementGrid.ts';
 import { SiteLayoutSchema } from '@skelly/engine/internal/core/schema/layouts.ts';
 import {
   type ComposedSiteDef,
@@ -28,16 +32,19 @@ import type { Placement, Turn } from '@skelly/engine/internal/core/templates.ts'
 import { placedPort, portsMate, unturned } from '@skelly/engine/internal/core/templates.ts';
 import { gameHours } from '@skelly/engine/internal/core/time.ts';
 import { parkedOutline, yawForFacing } from '@skelly/engine/internal/core/vehicleProjection.ts';
-import { createWorldSetup, makeScale } from '@skelly/engine/world';
+import { createTerrainEvaluator, createWorldSetup, makeScale, toChunk, toLocal } from '@skelly/engine/world';
 import { ChunkMeshes } from '@skelly/presentation/render';
 import { parse, safeParse } from 'valibot';
 import { expect, it } from 'vitest';
 import { compileJsonnetFile } from '../../../tools/jsonnet/index.mjs';
+import { drawnSite } from '../src/siteMapModel.ts';
 import { buildFixtureRegistry, fixtureLootContext } from './economyFixtures.ts';
+import { fixtureLiquid } from './fixtures/liquidBlock.ts';
 import { parkedVehicleSources } from './fixtures/parkedVehicles.ts';
 import { quietMesherSource } from './fixtures/quietMesherSource.ts';
 import { fixtureScenario, fixtureScenarioSources, fixtureStartRow } from './fixtures/scenario.ts';
 import { configFromUrl } from './fixtures/startupContent.ts';
+import { terrainFor } from './fixtures/terrain.ts';
 
 // The fixture kit's route assembly, which an ask names by id as a layout building does.
 const { damageKinds: _, ...KITS } = JSON.parse(
@@ -175,6 +182,15 @@ it('rejects a fixed spot off the placement grid rather than moving it', () => {
   const asks = [{ ...placeAt(scenario, 0), at: [10.2, -20.2] }, ...scenario.asks.slice(1)];
   expect(() => parse(ComposedSiteSchema, { ...scenario, asks })).toThrow('the placement grid');
 });
+
+it.each(['x0', 'z0'] as const)(
+  "rejects a site whose bounds' %s, a compound's origin, is off the placement grid",
+  (edge) => {
+    const scenario = scenarioFixture();
+    const bounds = { ...scenario.bounds, [edge]: scenario.bounds[edge] + PLACEMENT_GRID_METRES / 2 };
+    expect(() => parse(ComposedSiteSchema, { ...scenario, bounds })).toThrow('the placement grid');
+  },
+);
 
 it('appending an ask preserves every earlier placement and reservation', () => {
   const scenario = scenarioFixture();
@@ -1080,6 +1096,7 @@ it('proves a continuous standing passage along the joined road across gates, tra
       width,
       surface: registry.blockIds.get(surface),
     })),
+    paving: [],
     approaches: [],
     catalogue: undefined,
   });
@@ -1649,6 +1666,157 @@ it.each([
   expect(load(withAsks(asks)).issues).toContainEqual(
     expect.objectContaining({ message: expect.stringContaining(message) }),
   );
+});
+
+const yardPaving = (surface: string, ...rects: Rect[]) => ({ paving: { surface, rects } });
+
+it.each([
+  ['a rectangle outside the plan', yardPaving('asphalt', { x0: 2, z0: 2, x1: 13, z1: 4 }), '.paving.rects[0]'],
+  ['an unknown surface', yardPaving('no_such_block', { x0: 2, z0: 2, x1: 4, z1: 4 }), '.paving.surface'],
+])('refuses at load paving with %s, naming its path', (_label, patch, path) => {
+  expect(load(withAsks([yardAsk(patch)])).issues).toContainEqual(
+    expect.objectContaining({ path: expect.stringContaining(path) }),
+  );
+});
+
+/** The fixture's content with two blocks that are no ground: a liquid, and posts with open air between them. */
+const loadWithOpenBlocks = (scenario: ComposedSiteDef) => {
+  const sources = scenarioSources(scenario);
+  const blocks = sources
+    .map((source) => (source.data as ContentFile).blocks)
+    .find((rows) => rows?.some(({ id }) => id === 'asphalt'))!;
+  const asphalt = blocks.find(({ id }) => id === 'asphalt')!;
+  blocks.push(
+    { ...asphalt, id: 'fixture_pond', solid: false, opaque: false, liquid: fixtureLiquid },
+    { ...asphalt, id: 'fixture_posts', opaque: false, fencePosts: { widthBlocks: 0.2, spacingBlocks: 1 } },
+  );
+  return buildRegistry(sources);
+};
+
+it.each(['air', 'fixture_pond', 'fixture_posts'])('refuses at load paving surfaced in %s, as no ground', (surface) => {
+  const patch = yardPaving(surface, { x0: 2, z0: 2, x1: 4, z1: 4 });
+  // The refused site takes its start with it, so this is one issue among the ones that follow from it.
+  expect(loadWithOpenBlocks(withAsks([yardAsk(patch)])).issues).toContainEqual(
+    expect.objectContaining({
+      path: expect.stringContaining('.paving.surface'),
+      message: expect.stringContaining('not ground'),
+    }),
+  );
+});
+
+it("keeps a refused site's paving on the map drawn of it", () => {
+  const scenario = withAsks([
+    yardAsk(yardPaving('asphalt', { x0: 2, z0: 2, x1: 4, z1: 4 })),
+    // One cell spans the whole land, and the home stands in it, so this compound finds none.
+    yardAsk({ id: 'crowded', cellMetres: 160 }),
+  ]);
+  const { registry, issues } = load(scenario);
+  expect(issues).toEqual([]);
+  let refusal: unknown;
+  try {
+    composeLayout(11, registry, scenario);
+  } catch (error) {
+    refusal = error;
+  }
+  expect((refusal as ComposedSiteRefusal).refused.ask).toBe('crowded');
+  const { layout } = drawnSite(refusal as ComposedSiteRefusal, registry);
+  expect(layout!.cartography).toContainEqual(expect.objectContaining({ kind: 'road', surface: 'asphalt' }));
+});
+
+it.each([
+  ['an edge off the placement grid', yardPaving('asphalt', { x0: 2, z0: 2, x1: 4.25, z1: 4 }), 'paving.rects.0.x1'],
+  ['an empty rectangle', yardPaving('asphalt', { x0: 2, z0: 2, x1: 2, z1: 4 }), 'paving.rects.0'],
+  ['no rectangle', yardPaving('asphalt'), 'paving.rects'],
+])('refuses paving with %s, naming its path', (_label, patch, path) => {
+  const scenario = { ...scenarioFixture(), asks: [...scenarioFixture().asks, yardAsk(patch)] };
+  const paths = safeParse(ComposedSiteSchema, scenario).issues?.map((issue) =>
+    issue.path?.map((step) => step.key).join('.'),
+  );
+  expect(paths).toContainEqual(expect.stringContaining(path));
+});
+
+/** Each column of a compound's plan where it stands on the land: the plan turns as a template's cells do, a quarter
+ * clockwise each step, about its minimum corner. */
+const planColumns = ([w, d]: [number, number], turn: number, origin: Rect) =>
+  Array.from({ length: w * d * 4 }, (_column, i) => {
+    const [px, pz] = [(i % (w * 2)) / 2 + 0.25, Math.floor(i / (w * 2)) / 2 + 0.25];
+    const [dx, dz] = [
+      [px, pz],
+      [d - pz, px],
+      [w - px, d - pz],
+      [pz, w - px],
+    ][turn]!;
+    const [xm, zm] = [origin.x0 + dx!, origin.z0 + dz!];
+    return { px, pz, xm, zm, x: Math.floor(xm / 0.5), z: Math.floor(zm / 0.5) };
+  });
+
+/** The block the built world holds at a column's ground height, under whatever stands on the column. */
+const groundBlock = (terrain: ReturnType<typeof createTerrainEvaluator>, x: number, z: number) => {
+  const height = terrain.height(x, z);
+  return terrain
+    .generateColumn(toChunk(x), toChunk(z))
+    .find((chunk) => chunk.cy === toChunk(height))!
+    .get(toLocal(x), toLocal(height), toLocal(z));
+};
+
+it("paves a compound's plan in every quarter turn, on the land's own height and under its buildings' floors", () => {
+  // On a hill, so paving that flattened or lifted its ground would show. The middle rectangle runs under the hut.
+  const cell = 60;
+  const size: [number, number] = [32, 8];
+  const rects = [
+    { x0: 1, z0: 3, x1: 14, z1: 5 },
+    { x0: 14, z0: 1, x1: 16, z1: 7 },
+    { x0: 24, z0: 0, x1: 32, z1: 2.5 },
+  ];
+  const yard = { cellMetres: cell, size, children: [yardGate, { ...yardHut, at: [15, 2] }] };
+  const scenario = hillYard({ x0: 0, z0: 0, x1: cell, z1: cell }, hillRow(cell / 2 - 0.5, 6), {
+    ...yard,
+    ...yardPaving('asphalt', ...rects),
+  });
+  const { registry, issues } = load(scenario);
+  expect(issues).toEqual([]);
+  const asphalt = registry.blockIds.get('asphalt')!;
+  const scale = makeScale(0.5);
+  const turns = new Set<number>();
+  const heights = new Set<number>();
+  for (let seed = 1; turns.size < 4 && seed <= 64; seed++) {
+    const { layout, composition } = composeLayout(seed, registry, scenario);
+    const { rect, turn } = composition.compounds[0]!;
+    turns.add(turn);
+    const { paving: _paving, ...unpaved } = layout;
+    const evaluate = (data: SiteLayoutDef) =>
+      // Through a clone, as the plan reaches the terrain worker.
+      createTerrainEvaluator(
+        structuredClone(terrainFor(new AuthoredSite(seed, registry, scale, data), registry, scale, seed).plan),
+      );
+    const [paved, bare] = [evaluate(layout), evaluate(unpaved)];
+    const footprints = layout.buildings.map((building) => buildingFootprint(registry, building));
+    const columns = planColumns(size, turn, rect).map((column) => ({
+      ...column,
+      at: `seed ${seed} turn ${turn} plan ${column.px},${column.pz}`,
+      paved: rects.some((r) => column.px >= r.x0 && column.px < r.x1 && column.pz >= r.z0 && column.pz < r.z1),
+      built: footprints.some((f) => column.xm >= f.x0 && column.xm < f.x1 && column.zm >= f.z0 && column.zm < f.z1),
+    }));
+    for (const { x, z, at } of columns) {
+      expect(paved.height(x, z), at).toBe(bare.height(x, z));
+    }
+    const floors = columns.filter((column) => column.built && column.paved);
+    expect(floors.length, 'the hut stands on some paving').toBeGreaterThan(0);
+    for (const { x, z, at } of floors) {
+      expect(groundBlock(paved, x, z), at).toBe(groundBlock(bare, x, z));
+    }
+    const open = columns.filter((column) => column.paved && !column.built);
+    expect(open.length).toBeGreaterThan(0);
+    for (const { x, z, at } of open) {
+      expect(paved.top(x, z), at).toBe(asphalt);
+      heights.add(paved.height(x, z));
+    }
+    for (const { x, z, at } of columns.filter((column) => !(column.paved || column.built))) {
+      expect(paved.top(x, z), at).toBe(bare.top(x, z));
+    }
+  }
+  expect(turns.size).toBe(4);
+  expect(heights.size, 'the paved ground is not flat').toBeGreaterThan(1);
 });
 
 it('refuses at load a start on a compound with no gate', () => {
