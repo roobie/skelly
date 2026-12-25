@@ -81,7 +81,7 @@ interface Held {
   readonly offset: Vec3;
 }
 
-/** What a turret keeps between steps and does not save: without the point held it looks again at once. */
+/** What a turret keeps between steps and does not save. */
 interface Memory {
   readonly sight: SightMemory;
   held?: Held;
@@ -170,11 +170,22 @@ const follow = (mount: Mount, { id, offset }: Held, body: Body, blockSize: numbe
 /** The aim at the target a turret already holds: looked at when a look is due, else followed. */
 const aimAtHeld = (mount: Mount, id: EntityId, contacts: TurretContacts, due: boolean): Aim | undefined => {
   const body = contacts.enemy(id);
-  if (!body || covered(mount, bodyCentre(body), contacts.blockSize) === undefined) {
+  if (!body) {
     return undefined;
   }
-  const { held } = mount.memory;
-  return !due && held?.id === id ? follow(mount, held, body, contacts.blockSize) : aimAt(mount, id, contacts);
+  const middle = bodyCentre(body);
+  if (covered(mount, middle, contacts.blockSize) === undefined) {
+    return undefined;
+  }
+  if (due) {
+    return aimAt(mount, id, contacts);
+  }
+  // No point is held after a load, and looking off its turn would let a loaded turret drop a target an unloaded one keeps.
+  const held =
+    mount.memory.held?.id === id
+      ? mount.memory.held
+      : { id, offset: middle.map((value, axis) => value - body.pos[axis]!) as Vec3 };
+  return follow(mount, held, body, contacts.blockSize);
 };
 
 /** The nearest enemy it can fire on, equal distances settled by the lower id. */
