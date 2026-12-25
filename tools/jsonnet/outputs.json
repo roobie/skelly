@@ -1177,6 +1177,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.hunting-cabins/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.last-drops-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.last-drops-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.last-drops-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.last-drops-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.last-drops-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.last-drops-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.loading-slow-look/content.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.loading-slow-look/content.json"
     },

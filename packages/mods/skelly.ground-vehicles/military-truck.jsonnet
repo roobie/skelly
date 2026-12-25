@@ -138,6 +138,8 @@ local bogieTruck = cargoTruck + {
           brakingNm: 180,
           startSimSeconds: 1.2,
           fuel: 'diesel',
+          idleLitresPerSimHour: 2.0,
+          litresPerKilowattHour: 0.235,
         },
       },
     },

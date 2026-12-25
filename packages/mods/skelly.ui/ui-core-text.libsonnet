@@ -90,6 +90,8 @@
     liquidTransferRefused: "I can't pour between those containers",
     liquidReceiverFull: "It's already full",
     noTank: "There's no tank",
+    noWheels: 'There are no wheels',
+    noFuelTank: "There's no fuel tank",
     liquidSourceEmpty: "It's empty",
     liquidWrongKind: "It doesn't take {liquid}",
     needsSling: 'It needs a sling to go on my shoulder',

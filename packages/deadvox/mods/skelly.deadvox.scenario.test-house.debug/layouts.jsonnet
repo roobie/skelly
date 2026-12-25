@@ -32,8 +32,14 @@ local debugHouse = layout + {
       id: 'testHouseFinishes',
       actors: [],
       vehicles: layout.vehicles + [
-        { blueprint: 'hatchback', placementKey: 'testHouse.finishes-gloss', position: [-8, 21, 14], facing: 'e' },
-        { blueprint: 'light_tactical_vehicle', placementKey: 'testHouse.finishes-flat', position: [-8, 21, 20], facing: 'e' },
+        {
+          blueprint: 'hatchback', placementKey: 'testHouse.finishes-gloss', position: [-8, 21, 14], facing: 'e',
+          liquids: { fuel_tank: { liquid: 'gasoline', volumeMicrolitres: 20000000 } },
+        },
+        {
+          blueprint: 'light_tactical_vehicle', placementKey: 'testHouse.finishes-flat', position: [-8, 21, 20],
+          facing: 'e', liquids: { fuel_tank: { liquid: 'diesel', volumeMicrolitres: 40000000 } },
+        },
       ],
       player: { position: [-1, 21, 17], bearing: 270 },
     },

@@ -19,6 +19,7 @@ export {
   type DriveReading,
   type DriveTopology,
   drivePlanOf,
+  type EngineWork,
   NEUTRAL_GEAR,
   Powertrain,
   type PowertrainState,
@@ -28,6 +29,7 @@ export {
 export { envelopesOf, type VehicleEnvelope } from './core/vehicleEnvelopes.ts';
 export { fillerBounds, vehicleFillers } from './core/vehicleFillers.ts';
 export { axlesOf, wheelbaseOf } from './core/vehicleFrame.ts';
+export { type StarterRefusal, starterRefusal } from './core/vehicleIgnition.ts';
 export {
   buildDrive,
   type CarriedVehicle,

@@ -44,7 +44,8 @@ const isClockToken = (token) => token !== undefined && CLOCK_TOKENS.has(token);
  */
 const isUnitToken = (tokens, index) => {
   const token = tokens[index];
-  if (token === undefined) {
+  // A watt-hour is energy, so no clock belongs to it.
+  if (token === undefined || (token.startsWith('hour') && ['watt', 'kilowatt'].includes(tokens[index - 1] ?? ''))) {
     return false;
   }
   if (UNIT_TOKENS.has(token) || ['minute', 'hour'].includes(token)) {

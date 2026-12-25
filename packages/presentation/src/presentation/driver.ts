@@ -8,7 +8,7 @@ import type { Registry } from '@skelly/engine/content';
 import { DRIVE_KEYS, type DriveKeys } from '@skelly/engine/input';
 import type { Session } from '@skelly/engine/session';
 import { vehicleVoiceParams } from '@skelly/engine/sound';
-import type { VehicleInstances } from '@skelly/engine/vehicles';
+import { type StarterRefusal, starterRefusal, type VehicleInstances } from '@skelly/engine/vehicles';
 import { CHUNK, type ViewShape } from '@skelly/engine/world';
 import type { FigureSeat } from '../render/playerFigure.ts';
 import type { DetachedView } from '../render/playView.ts';
@@ -57,8 +57,11 @@ export interface Driver extends DriverConsumer {
   /** Where the player's body sits in the car as drawn; undefined on foot. */
   readonly avatarSeat: FigureSeat | undefined;
   readonly voices: readonly VehicleVoiceFeed[];
-  /** The key prompt at the wheel: of the starter while the car stands with its engine stopped. */
-  readonly prompt: 'engineOff' | undefined;
+  /**
+   * What the wheel says while the car stands with its engine stopped: the starter's key prompt, or in its place why the
+   * starter would be refused.
+   */
+  readonly prompt: 'engineOff' | StarterRefusal | undefined;
 }
 
 /** How fast a car at rest may still read, in metres a second, and be prompted as standing. */
@@ -191,9 +194,14 @@ export const createDriver = (ports: DriverPorts): Driver => {
       ownEyes: true,
       ...(shape ? { meshShape: shape } : {}),
     };
-    if (context === 'driving' && speed < STANDING_SPEED && state.reading?.stopped) {
-      prompt = 'engineOff';
+  };
+
+  /** A build with no drive has no reading, and can still say why its starter does nothing. */
+  const promptFor = (id: number, state: State, context: CarContext): Driver['prompt'] => {
+    if (!(context === 'driving' && speedOf(state) < STANDING_SPEED) || state.reading?.stopped === false) {
+      return undefined;
     }
+    return starterRefusal(registry, vehicles.get(id)!) ?? (state.reading?.stopped ? 'engineOff' : undefined);
   };
 
   /** Draws build `id` if it moves or holds the player, and sounds it if it runs or holds them. */
@@ -212,6 +220,7 @@ export const createDriver = (ports: DriverPorts): Driver => {
     }
     if (aboard) {
       sitIn(state, drawn, aboard);
+      prompt = promptFor(id, state, aboard.context);
     }
   };
 

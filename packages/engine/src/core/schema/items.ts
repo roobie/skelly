@@ -957,6 +957,13 @@ const VehicleEngineSchema = pipe(
     startSimSeconds: PositiveSimSeconds,
     /** The liquid the engine burns, which every fuel tank of a vehicle it powers must take. */
     fuel: Id,
+    /**
+     * What turning over costs at idle revs, the engine's own friction and pumping, which grows with the revs. On the
+     * simulation clock, which a car drives by: see `packages/deadvox/DESIGN.md`, "Clocks and units".
+     */
+    idleLitresPerSimHour: Positive,
+    /** What each kilowatt-hour of work at the crank costs on top. */
+    litresPerKilowattHour: Positive,
   }),
   check(({ idleRevs, redlineRevs }) => idleRevs < redlineRevs, 'idle must be below the redline'),
   check(

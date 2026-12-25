@@ -142,6 +142,7 @@ import {
 import {
   type ActionRefusal,
   coreLabel,
+  coreMessage,
   fillText as fillScreenText,
   type Refusal,
   refusalText,
@@ -3883,7 +3884,7 @@ const startPlayWith = (
     const part = partName(target.vehicleId, presses.closure);
     return part && fillHint(screenText.vehicle[presses.line], { key, action: presses.action, part });
   };
-  /** The prompt under the crosshair: from a seat what is aimed at, else at the wheel the starter's. */
+  /** The prompt under the crosshair: from a seat what is aimed at, else what the wheel says of the starter. */
   const shownHint = (...aimed: Parameters<typeof interactionHintFor>): HintText | undefined => {
     if (!session.seat.occupied) {
       return interactionHintFor(...aimed);
@@ -3897,7 +3898,10 @@ const startPlayWith = (
       return doorwayHint(target);
     }
     const stands = driver?.prompt;
-    return stands && fillHint(screenText.vehicle[stands], { starter: keyCap(inputBindings, 'drive.starter') });
+    if (stands !== 'engineOff') {
+      return stands && coreMessage(registry, stands);
+    }
+    return fillHint(screenText.vehicle[stands], { starter: keyCap(inputBindings, 'drive.starter') });
   };
   /** The things aimed at that may hold a menu open; a carried piece leaves only a body's. */
   type TargetMenu = 'furniture' | 'plug' | 'body' | 'vehicle' | 'filler' | 'item';
