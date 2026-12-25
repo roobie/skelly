@@ -102,7 +102,7 @@ export default {
       fixture({
         id: site,
         site,
-        startTimeGameTimeOfDay: '19:45',
+        startTimeGameTimeOfDay: '19:00',
         // A cable and a repair's tool and parts, by the loose turret.
         kit: [
           ...fixtureBase.kit,
