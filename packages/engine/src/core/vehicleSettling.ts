@@ -144,7 +144,7 @@ const between = (a: RigidPose, b: RigidPose, share: number): RigidPose => {
   const [from, to] = [bodyPoseOf(origin, a), bodyPoseOf(origin, b)];
   const dot = (['x', 'y', 'z', 'w'] as const).reduce((sum, key) => sum + from.rotation[key] * to.rotation[key], 0);
   const sign = dot < 0 ? -1 : 1;
-  const mix = (x: number, y: number) => x + (y - x) * share;
+  const mix = (start: number, end: number) => start + (end - start) * share;
   const [x, y, z, w] = (['x', 'y', 'z', 'w'] as const).map((key) =>
     mix(from.rotation[key], to.rotation[key] * sign),
   ) as [number, number, number, number];
@@ -176,6 +176,30 @@ const stepsOf = ({ sources, from, to }: Way): number => {
   return Math.max(1, Math.ceil(farthest / SWEEP_STEP));
 };
 
+/** The solid cells the pieces reach into. */
+function* solidCells(pieces: readonly ConvexPiece[], solid: SolidAt, blockSize: number): Generator<Vec3> {
+  for (const piece of pieces) {
+    for (const cell of cellsUnder(piece, blockSize)) {
+      if (solid(...cell) && boxWithin(cellBox(cell, blockSize), piece, -TOUCHING)) {
+        yield cell;
+      }
+    }
+  }
+}
+
+/** Whether a body is in the pieces, or with `standingOn` also just on top of them. */
+const meets = (
+  body: Body,
+  pieces: readonly ConvexPiece[],
+  { standingOn, blockSize }: { standingOn: boolean; blockSize: number },
+): boolean => {
+  const [x, y, z] = body.pos;
+  return (
+    bodyOverlapsPieces(body, pieces, blockSize) ||
+    (standingOn && bodyOverlapsPieces({ ...body, pos: [x, y - ON_IT / blockSize, z] }, pieces, blockSize))
+  );
+};
+
 /** Who or what is in the space the car moves through, or on or in it where it is. */
 const inTheWay = (
   registry: Registry,
@@ -185,43 +209,30 @@ const inTheWay = (
 ): string | undefined => {
   const messages = actionText(registry).vehicleParts.inTheWay;
   const { solid } = around;
-  const ground: SolidAt = (x, y, z) => solid(x, y, z) && !solid(x, y + 1, z);
-  // Ground the car is in where it starts, as a bare hub on the earth, is not in the way of its leaving.
-  const startedIn = new Set<string>();
   const steps = stepsOf(way);
+  const piecesAt = (step: number) =>
+    posed(way.sources, step === steps ? way.to : between(way.from, way.to, step / steps));
+  // Ground the car is in where it starts, as a bare hub on the earth, is not in the way of its leaving.
+  const startedIn = new Set(
+    [...solidCells(piecesAt(0), solid, blockSize)]
+      .filter(([x, y, z]) => !solid(x, y + 1, z))
+      .map((cell) => cell.join()),
+  );
   for (let step = 0; step <= steps; step++) {
-    const pieces = posed(way.sources, step === steps ? way.to : between(way.from, way.to, step / steps));
+    const pieces = piecesAt(step);
     const body = bodyInTheWay(
-      (standing) =>
-        bodyOverlapsPieces(standing, pieces, blockSize) ||
-        (step === 0 &&
-          bodyOverlapsPieces(
-            { ...standing, pos: [standing.pos[0], standing.pos[1] - ON_IT / blockSize, standing.pos[2]] },
-            pieces,
-            blockSize,
-          )),
+      (standing) => meets(standing, pieces, { standingOn: step === 0, blockSize }),
       around.player(),
       around.others(),
     );
     if (body) {
       return messages[body];
     }
-    for (const piece of pieces) {
-      if (around.otherBuildOverlaps(piece, vehicleId, -TOUCHING)) {
-        return messages.other;
-      }
-      for (const cell of cellsUnder(piece, blockSize)) {
-        if (!(solid(...cell) && boxWithin(cellBox(cell, blockSize), piece, -TOUCHING))) {
-          continue;
-        }
-        const key = cell.join();
-        if (step === 0 && ground(...cell)) {
-          startedIn.add(key);
-        }
-        if (!startedIn.has(key)) {
-          return messages.other;
-        }
-      }
+    const blocked =
+      pieces.some((piece) => around.otherBuildOverlaps(piece, vehicleId, -TOUCHING)) ||
+      [...solidCells(pieces, solid, blockSize)].some((cell) => !startedIn.has(cell.join()));
+    if (blocked) {
+      return messages.other;
     }
   }
   return undefined;
@@ -242,39 +253,66 @@ export const planSettling = (
   if (hubs.length === 0 || after.length === 0 || (has === had && has > 0)) {
     return {};
   }
-  const frame = buildFramePose(vehicles, blockSize, vehicleId);
   const taking = has < had;
   const lies = has === 0 || taking;
   const sources = sourcesOf(registry, vehicle, taking ? bare : after);
-  const resting = () =>
-    restingFrame({ solid: lies ? sources : sourcesOf(registry, vehicle, wheelsOf(registry, after)), hubs }, frame, {
-      ground: around.ground,
-      blockSize,
-      onlyRaise: !lies,
-    });
-  const coveredAt = (next: RigidPose | undefined): Map<string, Vec3> => {
-    const cells = new Map<string, Vec3>();
-    shadowOf(posed(sourcesOf(registry, vehicle, vehicle.fittings), frame), blockSize, cells);
-    if (next) {
-      shadowOf(posed(sources, next), blockSize, cells);
-    }
-    return cells;
+  const tried: Tried = {
+    vehicleId,
+    blockSize,
+    frame: buildFramePose(vehicles, blockSize, vehicleId),
+    standing: sourcesOf(registry, vehicle, vehicle.fittings),
+    sources,
+    resting: () =>
+      restingFrame(
+        { solid: lies ? sources : sourcesOf(registry, vehicle, wheelsOf(registry, after)), hubs },
+        tried.frame,
+        { ground: around.ground, blockSize, onlyRaise: !lies },
+      ),
   };
   // A car with a wheel left stays as it stands. Where its part may not lie is worked out only as the part is laid.
   if (taking && has > 0) {
-    let cells: Map<string, Vec3> | undefined;
+    let cells: Cells | undefined;
     return {
       keepClear: (x, y, z) => {
-        cells ??= coveredAt(resting());
+        cells ??= coveredAt(tried, tried.resting());
         return cells.has(`${x},${y},${z}`);
       },
     };
   }
-  const next = resting();
+  return movedTo(inventory, around, tried);
+};
+
+type Cells = ReadonlyMap<string, Vec3>;
+
+/** A car a job would move, and what it is moved with. */
+interface Tried {
+  readonly vehicleId: number;
+  readonly blockSize: number;
+  readonly frame: RigidPose;
+  /** The solid parts of the car as it stands, and as it will move. */
+  readonly standing: readonly ConvexSource[];
+  readonly sources: readonly ConvexSource[];
+  readonly resting: () => RigidPose | undefined;
+}
+
+/** The cells on and under the car as it stands, and as it will at `next`. */
+const coveredAt = ({ standing, sources, frame, blockSize }: Tried, next: RigidPose | undefined): Cells => {
+  const cells = new Map<string, Vec3>();
+  shadowOf(posed(standing, frame), blockSize, cells);
+  if (next) {
+    shadowOf(posed(sources, next), blockSize, cells);
+  }
+  return cells;
+};
+
+const movedTo = (inventory: Inventory, around: SettleSurroundings, tried: Tried): Settling => {
+  const { registry, vehicles } = inventory;
+  const { vehicleId, blockSize, frame, sources } = tried;
+  const next = tried.resting();
   if (!next) {
     return { refusal: coreMessage(registry, 'carGroundWontHold') };
   }
-  const cells = coveredAt(next);
+  const cells = coveredAt(tried, next);
   const keepClear: SolidAt = (x, y, z) => cells.has(`${x},${y},${z}`);
   if (next === frame) {
     return { keepClear };
@@ -289,9 +327,6 @@ export const planSettling = (
   if (refusal) {
     return { refusal };
   }
-  const carried = composePoses(
-    composePoses(next, invertPose(frame)),
-    vehicles.carried(vehicleId)?.pose ?? IDENTITY_POSE,
-  );
-  return { carried, keepClear };
+  const moved = composePoses(next, invertPose(frame));
+  return { carried: composePoses(moved, vehicles.carried(vehicleId)?.pose ?? IDENTITY_POSE), keepClear };
 };

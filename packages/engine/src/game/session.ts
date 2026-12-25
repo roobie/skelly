@@ -247,11 +247,11 @@ import {
 import { gameSecondsOver, PHYSICS_RATE, simSeconds, simTimestamp } from '../core/time.ts';
 import { Turrets } from '../core/turret.ts';
 import { assertSavedVehicleState } from '../core/vehicleInstances.ts';
+import { groundOf } from '../core/vehicleLie.ts';
 import type { VehicleMotionPort } from '../core/vehicleMotionPort.ts';
 import { VehicleObstacles } from '../core/vehicleObstacles.ts';
 import { VehicleOccupancy } from '../core/vehicleOccupancy.ts';
 import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
-import { groundOf } from '../core/vehicleLie.ts';
 import { type SettleJob, vehiclePartHosts } from '../core/vehiclePartJob.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
 import { applyPose } from '../core/vehiclePose.ts';

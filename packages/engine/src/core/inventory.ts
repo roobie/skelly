@@ -126,7 +126,6 @@ import { slotRefusal } from './stowage.ts';
 import type { GameSeconds } from './time.ts';
 import { placeFitting } from './vehicleBlueprint.ts';
 import { admitDrive } from './vehicleDriveline.ts';
-import type { RigidPose } from './vehiclePose.ts';
 import {
   copyVehicleFitting,
   copyVehiclePlacement,
@@ -147,6 +146,7 @@ import {
   type VehicleWorkTarget,
   validVehicleWorkPlacement,
 } from './vehicleInstances.ts';
+import type { RigidPose } from './vehiclePose.ts';
 import { copyWorldDestination, recipeForDestination, validWorldDestination } from './worldDestination.ts';
 import type { WorldPlacement } from './worldPlacement.ts';
 import { validateWornState, wornOccupancyIssue, wornSlotOf } from './wornState.ts';

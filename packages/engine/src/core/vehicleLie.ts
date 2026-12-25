@@ -3,7 +3,7 @@
  *
  * Computed, never left to the physics: see `packages/deadvox/docs/vehicles.md`, "A car without wheels".
  */
-import { type ConvexSource, convexPiece, rayConvex } from './convexQuery.ts';
+import { type ConvexPiece, type ConvexSource, convexPiece, rayConvex } from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
 import type { SlopeAt } from './rampGround.ts';
 import { slopeRiseAt } from './rampSurface.ts';
@@ -13,22 +13,25 @@ import { applyPose, type RigidPose } from './vehiclePose.ts';
 /** The height in metres of the ground under (`x`, `z`) between `low` and `high`, or none. */
 export type GroundAt = (x: number, z: number, high: number, low: number) => number | undefined;
 
+const within = (height: number, low: number, high: number): number | undefined =>
+  height <= high && height >= low ? height : undefined;
+
 export const groundOf =
   (solid: (x: number, y: number, z: number) => boolean, slopes: SlopeAt, blockSize: number): GroundAt =>
   (x, z, high, low) => {
     const [bx, bz] = [x / blockSize, z / blockSize];
     const [cx, cz] = [Math.floor(bx), Math.floor(bz)];
+    let found: number | undefined;
     // A ground block's top, not a wall that rises past `high`.
-    for (let y = Math.floor(high / blockSize); y >= Math.floor(low / blockSize) - 1; y--) {
+    const bottom = Math.floor(low / blockSize) - 1;
+    for (let y = Math.floor(high / blockSize); found === undefined && y >= bottom; y--) {
       if (solid(cx, y, cz) && !solid(cx, y + 1, cz)) {
         const slope = slopes(cx, y + 1, cz);
         const surface = (y + 1 + (slope ? slopeRiseAt(slope, bx, bz) : 0)) * blockSize;
-        if (surface <= high && surface >= low) {
-          return surface;
-        }
+        found = within(surface, low, high);
       }
     }
-    return undefined;
+    return found;
   };
 
 export interface LieBuild {
@@ -83,6 +86,38 @@ const unit = ([x, y, z]: Readonly<Vec3>): Vec3 => {
   return [x / length, y / length, z / length];
 };
 
+/** Where the ground is read under a cell, as shares of it. */
+const SAMPLES = [
+  [INSET, INSET],
+  [INSET, 1 - INSET],
+  [1 - INSET, INSET],
+  [1 - INSET, 1 - INSET],
+  [0.5, 0.5],
+] as const;
+
+type Point = readonly [number, number];
+
+/** The points the ground is read at in every cell the pieces stand over. */
+const samplesUnder = (pieces: readonly ConvexPiece[], blockSize: number): Iterable<Point> => {
+  const samples = new Map<string, Point>();
+  const cells = ([low, high]: Point): number[] =>
+    Array.from(
+      { length: Math.ceil(high / blockSize) - Math.floor(low / blockSize) },
+      (_, at) => Math.floor(low / blockSize) + at,
+    );
+  for (const { bounds } of pieces) {
+    for (const cx of cells([bounds.min[0], bounds.max[0]])) {
+      for (const cz of cells([bounds.min[2], bounds.max[2]])) {
+        for (const [u, v] of SAMPLES) {
+          const [x, z] = [(cx + u) * blockSize, (cz + v) * blockSize];
+          samples.set(`${x},${z}`, [x, z]);
+        }
+      }
+    }
+  }
+  return samples.values();
+};
+
 /** How far the lowest of `solid`, moved by `frame`, stands above its ground; negative when it is in it. */
 const lowestGap = (
   solid: readonly ConvexSource[],
@@ -97,33 +132,11 @@ const lowestGap = (
   const pieces = solid.map((source) =>
     convexPiece({ faces: source.faces, vertices: source.vertices.map((vertex) => applyPose(frame, vertex)) }),
   );
-  for (const piece of pieces) {
-    for (const [x, y, z] of piece.vertices) {
-      const under = groundUnder(x, z);
-      if (under !== undefined) {
-        gap = Math.min(gap, y - under);
-      }
-    }
+  for (const [x, y, z] of pieces.flatMap(({ vertices }) => vertices)) {
+    gap = Math.min(gap, y - (groundUnder(x, z) ?? Number.NEGATIVE_INFINITY));
   }
   // Ground that stands between a piece's corners, as a crest or a step does under a flat belly.
-  const samples = new Map<string, readonly [number, number]>();
-  for (const { bounds } of pieces) {
-    for (let cx = Math.floor(bounds.min[0] / blockSize); cx * blockSize < bounds.max[0]; cx++) {
-      for (let cz = Math.floor(bounds.min[2] / blockSize); cz * blockSize < bounds.max[2]; cz++) {
-        for (const [u, v] of [
-          [INSET, INSET],
-          [INSET, 1 - INSET],
-          [1 - INSET, INSET],
-          [1 - INSET, 1 - INSET],
-          [0.5, 0.5],
-        ] as const) {
-          const [x, z] = [(cx + u) * blockSize, (cz + v) * blockSize];
-          samples.set(`${x},${z}`, [x, z]);
-        }
-      }
-    }
-  }
-  for (const [x, z] of samples.values()) {
+  for (const [x, z] of samplesUnder(pieces, blockSize)) {
     const under = groundUnder(x, z);
     if (under === undefined) {
       continue;
@@ -131,9 +144,7 @@ const lowestGap = (
     const from = under - GROUND_BELOW_PLANE;
     for (const piece of pieces) {
       const hit = rayConvex([x, from, z], [0, 1, 0], piece);
-      if (hit) {
-        gap = Math.min(gap, from + hit.distance - under);
-      }
+      gap = Math.min(gap, hit ? from + hit.distance - under : gap);
     }
   }
   return gap;

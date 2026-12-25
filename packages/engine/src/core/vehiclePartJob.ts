@@ -114,6 +114,20 @@ const partServiceRefusal = (
   );
 };
 
+/** The transfer that ends a part job: a fit, or with `output` a removal landing there. */
+const partMove = (
+  move: Omit<VehicleTransfer, 'kind' | 'output' | 'carried' | 'keepClear'>,
+  moved: Settling | undefined,
+  output: VehicleTransfer['output'],
+): VehicleTransfer => {
+  const carried = moved?.carried ? { carried: moved.carried } : {};
+  if (!output) {
+    return { ...move, ...carried, kind: 'install' };
+  }
+  const keepClear = moved?.keepClear ? { keepClear: moved.keepClear } : {};
+  return { ...move, ...carried, ...keepClear, kind: 'remove', output };
+};
+
 /**
  * The vehicle host. `transfer` moves the part for the player, settling what a removal disturbs
  * (`vehicleRemoval.ts`, `completeVehicleRemoval`). `settle` moves the car itself; with none, as in a world with no
@@ -153,26 +167,9 @@ export const vehiclePartHosts = (
       throw new Error(coreMessage(inventory.registry, 'gone'));
     }
     const moved = settle?.(vehicleId, fittingsAfter(inventory, { site: { ...site, vehicleId }, operation }, item));
-    const move = {
-      vehicleId,
-      fittingId,
-      placement,
-      workUid: work.uid,
-      ...(moved?.carried ? { carried: moved.carried } : {}),
-    };
+    const move = { vehicleId, fittingId, placement, workUid: work.uid, itemUid: item.uid };
     const refusal =
-      moved?.refusal ??
-      transfer(
-        operation === 'fit'
-          ? { ...move, kind: 'install', itemUid: item.uid }
-          : {
-              ...move,
-              kind: 'remove',
-              itemUid: item.uid,
-              output: { kind: 'pile', pos: feet },
-              ...(moved?.keepClear ? { keepClear: moved.keepClear } : {}),
-            },
-      );
+      moved?.refusal ?? transfer(partMove(move, moved, operation === 'fit' ? undefined : { kind: 'pile', pos: feet }));
     if (refusal) {
       throw new Error(refusal);
     }
