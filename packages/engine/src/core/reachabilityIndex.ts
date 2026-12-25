@@ -2,7 +2,7 @@
 // Built once per immutable registry (passed via `ReachabilityScope.index`) and never cached in a global
 // `WeakMap<Registry, ...>` because unit tests mutate registries in place.
 
-import type { ItemDef, Registry } from './content.ts';
+import type { FurnitureDef, ItemDef, RecipeDef, Registry } from './content.ts';
 import { isLongGun } from './firearmFitting.ts';
 import type { LootContext } from './loot.ts';
 import { magazineSpec, magazineWellCalibre } from './magazine.ts';
@@ -50,6 +50,7 @@ export interface VehicleFittingPlan {
   readonly supportedBy: readonly string[];
   /** Matches `Inventory.vehiclePlacementRefusal`: serviceable mount match and authored service or addon. */
   readonly removable: boolean;
+  readonly serviceMount?: string | undefined;
   readonly qualities: readonly (readonly [string, number])[];
   readonly stowed: readonly VehicleStowedEntry[];
 }
@@ -84,6 +85,7 @@ export const vehicleFittingPlan = (
       part: fitting.part,
       supportedBy: fitting.supportedBy.filter((support) => presentIds.has(support)),
       removable,
+      ...(fitting.service ? { serviceMount: fitting.service.mount } : {}),
       qualities: Object.entries(service?.qualities ?? {}),
       stowed,
     });
@@ -94,7 +96,9 @@ export const vehicleFittingPlan = (
 export interface TemplatePieceSummary {
   readonly furniture: string;
   readonly pos: readonly [number, number, number];
+  readonly size: readonly [number, number, number];
   readonly fixed?: true | undefined;
+  readonly wear?: number | undefined;
   readonly loot?: string | undefined;
   readonly lootUsage?: LootContext['usage'] | undefined;
   readonly lootDepth?: CompiledTemplate['pieces'][number]['lootDepth'];
@@ -112,6 +116,7 @@ export interface TemplateGroundLootSummary {
 
 export interface TemplateSummary {
   readonly id: string;
+  readonly size: readonly [number, number, number];
   readonly lootContext: CompiledTemplate['lootContext'];
   readonly pieces: readonly TemplatePieceSummary[];
   readonly groundLoot: readonly TemplateGroundLootSummary[];
@@ -131,6 +136,11 @@ export interface QualityToolEntry {
   readonly hasConsumableSlot: boolean;
 }
 
+export interface SkillUnlockEntry {
+  readonly recipe: string;
+  readonly level: number;
+}
+
 export interface StaticReachabilityIndex {
   readonly registry: Registry;
   readonly attachmentByModelAttachmentId: ReadonlyMap<string, string>;
@@ -147,6 +157,9 @@ export interface StaticReachabilityIndex {
   readonly chargersAcceptingCell: ReadonlyMap<string, readonly string[]>;
   readonly vesselsByInitialLiquid: ReadonlyMap<string, readonly string[]>;
   readonly initialLiquidByVessel: ReadonlyMap<string, string>;
+  readonly fillableVesselsByLiquid: ReadonlyMap<string, readonly string[]>;
+  readonly anyFillableVessels: readonly string[];
+  readonly cableItems: ReadonlySet<string>;
   readonly itemsByQuality: ReadonlyMap<string, readonly QualityToolEntry[]>;
   readonly furnitureByWorkstation: ReadonlyMap<string, readonly string[]>;
   readonly partBlueprintByFurniture: ReadonlyMap<string, PartBlueprintDef>;
@@ -155,8 +168,26 @@ export interface StaticReachabilityIndex {
   readonly recipesByBook: ReadonlyMap<string, readonly string[]>;
   readonly rubbleIds: ReadonlySet<string>;
   readonly blockRecovery: ReadonlyMap<string, BlockRecoverySummary>;
-  readonly blueprintMounts: ReadonlyMap<string, ReadonlySet<string>>;
-  readonly blueprintAddonFloors: ReadonlyMap<string, ReadonlySet<string>>;
+  // Reverse dependency indices for indexed incremental closure:
+  readonly recipesByInputItem: ReadonlyMap<string, readonly string[]>;
+  readonly recipesByInputLiquid: ReadonlyMap<string, readonly string[]>;
+  readonly recipesByWorkstation: ReadonlyMap<string, readonly string[]>;
+  readonly recipesByQuality: ReadonlyMap<string, readonly string[]>;
+  readonly recipesBySkillUnlock: ReadonlyMap<string, readonly SkillUnlockEntry[]>;
+  readonly recipesByRequiredSkill: ReadonlyMap<string, readonly string[]>;
+  readonly recipesByRepairTargetItem: ReadonlyMap<string, readonly string[]>;
+  readonly recipesByRepairTargetEntity: ReadonlyMap<string, readonly string[]>;
+  readonly recipesByRepairTargetBlock: ReadonlyMap<string, readonly string[]>;
+  readonly recipesNoInputs: readonly string[];
+  readonly itemsByDisassemblyQuality: ReadonlyMap<string, readonly string[]>;
+  readonly itemsByDisassemblySkill: ReadonlyMap<string, readonly string[]>;
+  readonly itemsByUnpackQuality: ReadonlyMap<string, readonly string[]>;
+  readonly furnitureByTakeApartQuality: ReadonlyMap<string, readonly string[]>;
+  readonly furnitureByTakeApartSkill: ReadonlyMap<string, readonly string[]>;
+  readonly furnitureByPartServiceQuality: ReadonlyMap<string, readonly string[]>;
+  readonly furnitureByPartServiceSkill: ReadonlyMap<string, readonly string[]>;
+  readonly boardingsByTakeApartQuality: ReadonlyMap<string, readonly string[]>;
+  readonly boardingsByTakeApartSkill: ReadonlyMap<string, readonly string[]>;
   readonly templateSummaries: Map<CompiledTemplate, TemplateSummary>;
 }
 
@@ -166,6 +197,15 @@ const pushMapList = <K, V>(map: Map<K, V[]>, key: K, value: V): void => {
     list.push(value);
   } else {
     map.set(key, [value]);
+  }
+};
+
+const pushUniqueMapList = <K, V>(map: Map<K, V[]>, key: K, value: V): void => {
+  const list = map.get(key);
+  if (!list) {
+    map.set(key, [value]);
+  } else if (!list.includes(value)) {
+    list.push(value);
   }
 };
 
@@ -309,9 +349,15 @@ interface ItemCapabilityMaps {
   readonly devicesAcceptingConsumable: Map<string, string[]>;
   readonly vesselsByInitialLiquid: Map<string, string[]>;
   readonly initialLiquidByVessel: Map<string, string>;
+  readonly fillableVesselsByLiquid: Map<string, string[]>;
+  readonly anyFillableVessels: string[];
+  readonly cableItems: Set<string>;
   readonly itemsByQuality: Map<string, QualityToolEntry[]>;
   readonly booksByRecipe: Map<string, string[]>;
   readonly recipesByBook: Map<string, string[]>;
+  readonly itemsByDisassemblyQuality: Map<string, string[]>;
+  readonly itemsByDisassemblySkill: Map<string, string[]>;
+  readonly itemsByUnpackQuality: Map<string, string[]>;
 }
 
 const indexFirearmItem = (registry: Registry, item: ItemDef, maps: ItemCapabilityMaps): void => {
@@ -343,14 +389,64 @@ const indexFirearmItem = (registry: Registry, item: ItemDef, maps: ItemCapabilit
   }
 };
 
+const indexDisassemblyDependencies = (
+  itemId: string,
+  disassembly: NonNullable<ItemDef['disassembly']>,
+  maps: ItemCapabilityMaps,
+): void => {
+  pushUniqueMapList(maps.itemsByDisassemblySkill, disassembly.skill, itemId);
+  for (const quality of Object.keys(disassembly.qualities ?? {})) {
+    pushUniqueMapList(maps.itemsByDisassemblyQuality, quality, itemId);
+  }
+  for (const row of disassembly.yields) {
+    if (row.toolModifier) {
+      pushUniqueMapList(maps.itemsByDisassemblyQuality, row.toolModifier.quality, itemId);
+    }
+  }
+  if (disassembly.liquidRecovery?.toolModifier) {
+    pushUniqueMapList(maps.itemsByDisassemblyQuality, disassembly.liquidRecovery.toolModifier.quality, itemId);
+  }
+};
+
+const indexItemRecoveryDependencies = (item: ItemDef, maps: ItemCapabilityMaps): void => {
+  for (const quality of Object.keys(item.unpack?.qualities ?? {})) {
+    pushUniqueMapList(maps.itemsByUnpackQuality, quality, item.id);
+  }
+  if (item.disassembly) {
+    indexDisassemblyDependencies(item.id, item.disassembly, maps);
+  }
+  if (item.salvageLiquidRecovery) {
+    pushUniqueMapList(maps.itemsByDisassemblySkill, item.salvageLiquidRecovery.skill, item.id);
+    if (item.salvageLiquidRecovery.toolModifier) {
+      pushUniqueMapList(maps.itemsByDisassemblyQuality, item.salvageLiquidRecovery.toolModifier.quality, item.id);
+    }
+  }
+};
+
+const indexVesselItem = (itemId: string, vessel: NonNullable<ItemDef['vessel']>, maps: ItemCapabilityMaps): void => {
+  if (vessel.initialContents.kind === 'filled') {
+    const { liquid } = vessel.initialContents;
+    maps.initialLiquidByVessel.set(itemId, liquid);
+    pushMapList(maps.vesselsByInitialLiquid, liquid, itemId);
+  }
+  if (vessel.accepts === 'any') {
+    maps.anyFillableVessels.push(itemId);
+    return;
+  }
+  for (const liquid of vessel.accepts) {
+    pushUniqueMapList(maps.fillableVesselsByLiquid, liquid, itemId);
+  }
+};
+
 const indexUtilityItem = (item: ItemDef, maps: ItemCapabilityMaps): void => {
+  if (item.cable !== undefined) {
+    maps.cableItems.add(item.id);
+  }
   for (const accepted of item.consumableSlot?.accepts ?? []) {
     pushMapList(maps.devicesAcceptingConsumable, accepted, item.id);
   }
-  if (item.vessel?.initialContents.kind === 'filled') {
-    const { liquid } = item.vessel.initialContents;
-    maps.initialLiquidByVessel.set(item.id, liquid);
-    pushMapList(maps.vesselsByInitialLiquid, liquid, item.id);
+  if (item.vessel) {
+    indexVesselItem(item.id, item.vessel, maps);
   }
   for (const [quality, level] of Object.entries(item.tool?.qualities ?? {})) {
     pushMapList(maps.itemsByQuality, quality, {
@@ -365,16 +461,21 @@ const indexUtilityItem = (item: ItemDef, maps: ItemCapabilityMaps): void => {
       pushMapList(maps.booksByRecipe, recipe, item.id);
     }
   }
+  indexItemRecoveryDependencies(item, maps);
 };
+
+interface FurnitureIndexOut {
+  readonly partBlueprintByFurniture: Map<string, PartBlueprintDef>;
+  readonly furnitureAcceptingPart: Map<string, string[]>;
+  readonly furnitureByPartServiceQuality: Map<string, string[]>;
+  readonly furnitureByPartServiceSkill: Map<string, string[]>;
+}
 
 const indexFurnitureHousing = (
   registry: Registry,
   furnitureId: string,
   blueprintId: string,
-  out: {
-    readonly partBlueprintByFurniture: Map<string, PartBlueprintDef>;
-    readonly furnitureAcceptingPart: Map<string, string[]>;
-  },
+  out: FurnitureIndexOut,
 ): void => {
   const blueprint = registry.partBlueprints.get(blueprintId);
   if (!blueprint) {
@@ -386,9 +487,32 @@ const indexFurnitureHousing = (
     for (const part of slot.accepts) {
       accepted.add(part);
     }
+    for (const quality of Object.keys(slot.service.qualities)) {
+      pushUniqueMapList(out.furnitureByPartServiceQuality, quality, furnitureId);
+    }
+    for (const skill of Object.keys(slot.service.skills)) {
+      pushUniqueMapList(out.furnitureByPartServiceSkill, skill, furnitureId);
+    }
   }
   for (const part of accepted) {
     pushMapList(out.furnitureAcceptingPart, part, furnitureId);
+  }
+};
+
+const indexFurnitureTakeApartYield = (
+  furnitureId: string,
+  yieldWork: NonNullable<NonNullable<FurnitureDef['takeApart']>['yield']>,
+  byQuality: Map<string, string[]>,
+  bySkill: Map<string, string[]>,
+): void => {
+  pushUniqueMapList(bySkill, yieldWork.skill, furnitureId);
+  for (const quality of Object.keys(yieldWork.qualities ?? {})) {
+    pushUniqueMapList(byQuality, quality, furnitureId);
+  }
+  for (const row of yieldWork.yields) {
+    if (row.toolModifier) {
+      pushUniqueMapList(byQuality, row.toolModifier.quality, furnitureId);
+    }
   }
 };
 
@@ -397,6 +521,10 @@ const indexFurnitureCapabilities = (registry: Registry) => {
   const partBlueprintByFurniture = new Map<string, PartBlueprintDef>();
   const furnitureAcceptingPart = new Map<string, string[]>();
   const chargersAcceptingCell = new Map<string, string[]>();
+  const furnitureByTakeApartQuality = new Map<string, string[]>();
+  const furnitureByTakeApartSkill = new Map<string, string[]>();
+  const furnitureByPartServiceQuality = new Map<string, string[]>();
+  const furnitureByPartServiceSkill = new Map<string, string[]>();
 
   for (const furniture of registry.furniture.values()) {
     if (furniture.workstation) {
@@ -406,37 +534,137 @@ const indexFurnitureCapabilities = (registry: Registry) => {
       indexFurnitureHousing(registry, furniture.id, furniture.takeApart.parts, {
         partBlueprintByFurniture,
         furnitureAcceptingPart,
+        furnitureByPartServiceQuality,
+        furnitureByPartServiceSkill,
       });
     }
-    if (furniture.charger) {
-      for (const cell of furniture.container?.accepts ?? []) {
-        pushMapList(chargersAcceptingCell, cell, furniture.id);
-      }
+    if (furniture.takeApart?.yield) {
+      indexFurnitureTakeApartYield(
+        furniture.id,
+        furniture.takeApart.yield,
+        furnitureByTakeApartQuality,
+        furnitureByTakeApartSkill,
+      );
+    }
+    for (const cell of furniture.charger ? (furniture.container?.accepts ?? []) : []) {
+      pushMapList(chargersAcceptingCell, cell, furniture.id);
     }
   }
-  return { furnitureByWorkstation, partBlueprintByFurniture, furnitureAcceptingPart, chargersAcceptingCell };
+  return {
+    furnitureByWorkstation,
+    partBlueprintByFurniture,
+    furnitureAcceptingPart,
+    chargersAcceptingCell,
+    furnitureByTakeApartQuality,
+    furnitureByTakeApartSkill,
+    furnitureByPartServiceQuality,
+    furnitureByPartServiceSkill,
+  };
 };
 
-const indexVehicleBlueprints = (registry: Registry) => {
-  const blueprintMounts = new Map<string, Set<string>>();
-  const blueprintAddonFloors = new Map<string, Set<string>>();
-  for (const blueprint of registry.vehicleBlueprints.values()) {
-    const mounts = new Set<string>();
-    const floors = new Set<string>();
-    for (const fitting of blueprint.fittings) {
-      const part = registry.items.get(fitting.part)?.vehicle;
-      const mount = fitting.service?.mount ?? part?.service?.mount ?? part?.mount;
-      if (mount !== undefined) {
-        mounts.add(mount);
-      }
-      if (part?.capabilities.includes('load_floor')) {
-        floors.add('load_floor');
+const indexBoardingCapabilities = (registry: Registry) => {
+  const boardingsByTakeApartQuality = new Map<string, string[]>();
+  const boardingsByTakeApartSkill = new Map<string, string[]>();
+  for (const boarding of registry.boardings.values()) {
+    const work = boarding.takeApart;
+    if (!work) {
+      continue;
+    }
+    pushUniqueMapList(boardingsByTakeApartSkill, work.skill, boarding.id);
+    for (const quality of Object.keys(work.qualities ?? {})) {
+      pushUniqueMapList(boardingsByTakeApartQuality, quality, boarding.id);
+    }
+    for (const row of work.yields) {
+      if (row.toolModifier) {
+        pushUniqueMapList(boardingsByTakeApartQuality, row.toolModifier.quality, boarding.id);
       }
     }
-    blueprintMounts.set(blueprint.id, mounts);
-    blueprintAddonFloors.set(blueprint.id, floors);
   }
-  return { blueprintMounts, blueprintAddonFloors };
+  return { boardingsByTakeApartQuality, boardingsByTakeApartSkill };
+};
+
+interface RecipeIndexOut {
+  readonly recipesByInputItem: Map<string, string[]>;
+  readonly recipesByInputLiquid: Map<string, string[]>;
+  readonly recipesByWorkstation: Map<string, string[]>;
+  readonly recipesByQuality: Map<string, string[]>;
+  readonly recipesBySkillUnlock: Map<string, SkillUnlockEntry[]>;
+  readonly recipesByRequiredSkill: Map<string, string[]>;
+  readonly recipesByRepairTargetItem: Map<string, string[]>;
+  readonly recipesByRepairTargetEntity: Map<string, string[]>;
+  readonly recipesByRepairTargetBlock: Map<string, string[]>;
+  readonly recipesNoInputs: string[];
+}
+
+const indexRecipeComponents = (recipe: RecipeDef, out: RecipeIndexOut): void => {
+  if (recipe.components.length === 0) {
+    out.recipesNoInputs.push(recipe.id);
+    return;
+  }
+  for (const group of recipe.components) {
+    for (const alt of group) {
+      if ('item' in alt) {
+        pushUniqueMapList(out.recipesByInputItem, alt.item, recipe.id);
+      } else {
+        pushUniqueMapList(out.recipesByInputLiquid, alt.liquid, recipe.id);
+      }
+    }
+  }
+};
+
+const indexRecipeRepairTarget = (recipe: RecipeDef, out: RecipeIndexOut): void => {
+  if (!(recipe.kind === 'repair' || recipe.activation === 'sharpen')) {
+    return;
+  }
+  if (recipe.repair?.entity !== undefined) {
+    pushUniqueMapList(out.recipesByRepairTargetEntity, recipe.repair.entity, recipe.id);
+  } else if (recipe.repair?.block !== undefined) {
+    pushUniqueMapList(out.recipesByRepairTargetBlock, recipe.repair.block, recipe.id);
+  } else if ('item' in recipe.result) {
+    pushUniqueMapList(out.recipesByRepairTargetItem, recipe.result.item, recipe.id);
+  }
+};
+
+const indexSingleRecipe = (recipe: RecipeDef, out: RecipeIndexOut): void => {
+  indexRecipeComponents(recipe, out);
+  if (typeof recipe.workstation === 'string') {
+    pushUniqueMapList(out.recipesByWorkstation, recipe.workstation, recipe.id);
+  }
+  for (const quality of Object.keys(recipe.qualities)) {
+    pushUniqueMapList(out.recipesByQuality, quality, recipe.id);
+  }
+  if (recipe.skillUnlock) {
+    pushMapList(out.recipesBySkillUnlock, recipe.skillUnlock.skill, {
+      recipe: recipe.id,
+      level: recipe.skillUnlock.level,
+    });
+  }
+  for (const role of Object.keys(recipe.skills)) {
+    pushUniqueMapList(out.recipesByRequiredSkill, role, recipe.id);
+  }
+  indexRecipeRepairTarget(recipe, out);
+};
+
+const indexRecipes = (registry: Registry) => {
+  const out = {
+    recipesByInputItem: new Map<string, string[]>(),
+    recipesByInputLiquid: new Map<string, string[]>(),
+    recipesByWorkstation: new Map<string, string[]>(),
+    recipesByQuality: new Map<string, string[]>(),
+    recipesBySkillUnlock: new Map<string, SkillUnlockEntry[]>(),
+    recipesByRequiredSkill: new Map<string, string[]>(),
+    recipesByRepairTargetItem: new Map<string, string[]>(),
+    recipesByRepairTargetEntity: new Map<string, string[]>(),
+    recipesByRepairTargetBlock: new Map<string, string[]>(),
+    recipesNoInputs: [] as string[],
+  };
+  for (const recipe of registry.recipes.values()) {
+    indexSingleRecipe(recipe, out);
+  }
+  for (const entries of out.recipesBySkillUnlock.values()) {
+    entries.sort((a, b) => a.level - b.level);
+  }
+  return out;
 };
 
 export const buildStaticIndex = (registry: Registry): StaticReachabilityIndex => {
@@ -452,9 +680,15 @@ export const buildStaticIndex = (registry: Registry): StaticReachabilityIndex =>
     devicesAcceptingConsumable: new Map(),
     vesselsByInitialLiquid: new Map(),
     initialLiquidByVessel: new Map(),
+    fillableVesselsByLiquid: new Map(),
+    anyFillableVessels: [],
+    cableItems: new Set(),
     itemsByQuality: new Map(),
     booksByRecipe: new Map(),
     recipesByBook: new Map(),
+    itemsByDisassemblyQuality: new Map(),
+    itemsByDisassemblySkill: new Map(),
+    itemsByUnpackQuality: new Map(),
   };
 
   for (const item of registry.items.values()) {
@@ -467,7 +701,8 @@ export const buildStaticIndex = (registry: Registry): StaticReachabilityIndex =>
     maps.attachmentByModelAttachmentId,
   );
   const furnitureMaps = indexFurnitureCapabilities(registry);
-  const blueprintMaps = indexVehicleBlueprints(registry);
+  const boardingMaps = indexBoardingCapabilities(registry);
+  const recipeMaps = indexRecipes(registry);
   const rubbleIds = rubbleBlockIds(registry);
   const blockRecovery = computeBlockRecovery(registry, rubbleIds);
 
@@ -487,6 +722,9 @@ export const buildStaticIndex = (registry: Registry): StaticReachabilityIndex =>
     chargersAcceptingCell: furnitureMaps.chargersAcceptingCell,
     vesselsByInitialLiquid: maps.vesselsByInitialLiquid,
     initialLiquidByVessel: maps.initialLiquidByVessel,
+    fillableVesselsByLiquid: maps.fillableVesselsByLiquid,
+    anyFillableVessels: maps.anyFillableVessels,
+    cableItems: maps.cableItems,
     itemsByQuality: maps.itemsByQuality,
     furnitureByWorkstation: furnitureMaps.furnitureByWorkstation,
     partBlueprintByFurniture: furnitureMaps.partBlueprintByFurniture,
@@ -495,8 +733,15 @@ export const buildStaticIndex = (registry: Registry): StaticReachabilityIndex =>
     recipesByBook: maps.recipesByBook,
     rubbleIds,
     blockRecovery,
-    blueprintMounts: blueprintMaps.blueprintMounts,
-    blueprintAddonFloors: blueprintMaps.blueprintAddonFloors,
+    ...recipeMaps,
+    itemsByDisassemblyQuality: maps.itemsByDisassemblyQuality,
+    itemsByDisassemblySkill: maps.itemsByDisassemblySkill,
+    itemsByUnpackQuality: maps.itemsByUnpackQuality,
+    furnitureByTakeApartQuality: furnitureMaps.furnitureByTakeApartQuality,
+    furnitureByTakeApartSkill: furnitureMaps.furnitureByTakeApartSkill,
+    furnitureByPartServiceQuality: furnitureMaps.furnitureByPartServiceQuality,
+    furnitureByPartServiceSkill: furnitureMaps.furnitureByPartServiceSkill,
+    ...boardingMaps,
     templateSummaries: new Map(),
   };
 };
@@ -532,7 +777,9 @@ const summarizeTemplatePiece = (
     summary: {
       furniture: piece.furniture,
       pos: piece.pos,
+      size: piece.size,
       ...(piece.fixed ? { fixed: true as const } : {}),
+      ...(piece.wear === undefined ? {} : { wear: piece.wear }),
       ...(piece.loot === undefined ? {} : { loot: piece.loot }),
       ...(piece.lootUsage === undefined ? {} : { lootUsage: piece.lootUsage }),
       ...(piece.lootDepth === undefined ? {} : { lootDepth: piece.lootDepth }),
@@ -568,6 +815,7 @@ export const summarizeTemplateDirect = (registry: Registry, template: CompiledTe
     }));
   return {
     id: template.id,
+    size: template.size,
     lootContext: template.lootContext,
     pieces,
     groundLoot,
@@ -604,6 +852,8 @@ export const withIndexRegistry = (index: StaticReachabilityIndex, registry: Regi
 export const touchStaticIndexSections = (registry: Registry): void => {
   void registry.items.size;
   void registry.furniture.size;
+  void registry.boardings.size;
+  void registry.recipes.size;
   void registry.partBlueprints.size;
   void registry.vehicleBlueprints.size;
   void registry.blockMaterials.size;

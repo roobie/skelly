@@ -1,12 +1,16 @@
 // Runtime-faithful world-source extraction for static reachability:
 // handles authored layouts, composed sites, assembled cities, builtin StressCity / forest,
-// loot-context admission, actor outfits, replenishing vs finite bounds, and Holdout's guaranteed-only floor.
+// loot-context admission, transformed assembly placements, styles, aftermath odds,
+// removal/support eligibility, finite bounds, fuel volumes, and Holdout's guaranteed-only floor.
 
 import { type AftermathOdds, aftermathWeight, innerAftermathOdds } from './aftermathOdds.ts';
 import { claimed } from './capabilities.ts';
 import { benchmarkCityGrid } from './cityPlan.ts';
+import { compareCodeUnits } from './codeUnitOrder.ts';
 import { CONSUMABLE_SLOT } from './consumable.ts';
-import type { Registry } from './content.ts';
+import type { FurnitureDef, Registry } from './content.ts';
+import type { Vec3 } from './coords.ts';
+import { liftableFurniture } from './furnitureMove.ts';
 import { spawnHolder } from './holders.ts';
 import type { LiquidAmount } from './liquids.ts';
 import {
@@ -39,9 +43,17 @@ import type { StartDef } from './schema/starts.ts';
 import type { CityScenarioDef, FixedLootItemDef, FixedLootOverrideDef, ScenarioDef, SiteLayoutDef } from './schema.ts';
 import { ordinarySpawnWeights } from './settlementSpawns.ts';
 import { sitePalette } from './sitePalette.ts';
-import { type CompiledTemplate, compileMapPiece, compileTemplate, kitSlotChoices } from './templates.ts';
+import {
+  type CompiledTemplate,
+  compileMapPiece,
+  compileTemplate,
+  kitSlotChoices,
+  type Turn,
+  turned,
+} from './templates.ts';
 
 const MAX_FINITE_CAP = 1_000_000;
+const MAX_LIQUID_MICROLITRES = 1_000_000_000_000;
 const CORPSE_CONTEXT = corpseLootPoint('', 0, [0, 0, 0]).context;
 
 export interface ParkedVehicleSource {
@@ -51,22 +63,42 @@ export interface ParkedVehicleSource {
   readonly count: number;
 }
 
+export interface DamagedItemRecord {
+  count: number;
+  minCondition: number;
+}
+
+export interface EmbeddedCraftedLiquid {
+  readonly liquid: string;
+  readonly volumeMicrolitres: number;
+  readonly burnShare: number;
+}
+
+export interface ConditionalFurnitureRemoval {
+  readonly furniture: string;
+  readonly blockers: readonly string[];
+}
+
 export interface WorldSources {
   readonly found: Set<string>;
   readonly placed: Set<string>;
   readonly rolled: Set<string>;
   readonly replenishingItems: Set<string>;
   readonly finiteItemCaps: Map<string, number>;
+  readonly damagedItemCaps: Map<string, DamagedItemRecord>;
+  readonly damagedFurnitureCounts: Map<string, number>;
   readonly filledLiquids: Set<string>;
+  readonly liquidVolumeMicrolitres: Map<string, number>;
+  readonly embeddedCraftedLiquids: Map<string, EmbeddedCraftedLiquid[]>;
   readonly maxConsumableFill: Map<string, number>;
   readonly startCaseItems: Set<string>;
   readonly startCartridges: Set<string>;
   readonly placedFurniture: Set<string>;
   readonly placedFurnitureCounts: Map<string, number>;
-  readonly workstations: Set<string>;
-  readonly workstationQualities: Map<string, number>;
-  readonly workstationBonuses: Map<string, number>;
+  readonly removableFurnitureCounts: Map<string, number>;
+  readonly conditionallyRemovableFurniture: ConditionalFurnitureRemoval[];
   readonly placedBoardings: Set<string>;
+  readonly placedBoardingCounts: Map<string, number>;
   readonly placedDoorLocks: Set<string>;
   readonly placedBlocks: Set<string>;
   readonly powerWorld: PowerWorldSummary;
@@ -88,8 +120,9 @@ export interface WorldExtractionScope {
 
 interface LootTableWalkResult {
   readonly items: Map<string, number>;
-  readonly holders: Set<string>;
-  readonly cartridges: Set<string>;
+  readonly damagedItems: Map<string, DamagedItemRecord>;
+  readonly holders: Map<string, number>;
+  readonly cartridges: Map<string, number>;
 }
 
 interface LeafSummaryResolver {
@@ -106,6 +139,12 @@ interface ExtractionEnv {
   readonly switchOverrides: ReadonlyMap<string, boolean>;
   readonly placementCounter: { value: number };
   readonly starts?: readonly StartDef[] | undefined;
+}
+
+interface TransformFrame {
+  readonly size: readonly [number, number, number];
+  readonly origin: readonly [number, number, number];
+  readonly turn: Turn;
 }
 
 const nextCounterValue = (counter: { value: number }): number => {
@@ -127,6 +166,47 @@ const addFiniteCap = (caps: Map<string, number>, item: string, delta: number): v
   caps.set(item, next);
 };
 
+const addLiquidVolume = (volumes: Map<string, number>, liquid: string, microlitres: number): void => {
+  if (microlitres <= 0) {
+    return;
+  }
+  const current = volumes.get(liquid) ?? 0;
+  if (current === Number.POSITIVE_INFINITY) {
+    return;
+  }
+  const next =
+    microlitres === Number.POSITIVE_INFINITY
+      ? Number.POSITIVE_INFINITY
+      : Math.min(MAX_LIQUID_MICROLITRES, current + microlitres);
+  volumes.set(liquid, next);
+};
+
+const recordDamagedItem = (
+  damaged: Map<string, DamagedItemRecord>,
+  item: string,
+  count: number,
+  condition: number,
+): void => {
+  if (count <= 0 || condition >= 1) {
+    return;
+  }
+  const existing = damaged.get(item);
+  if (!existing) {
+    damaged.set(item, {
+      count: count === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.min(MAX_FINITE_CAP, count),
+      minCondition: condition,
+    });
+    return;
+  }
+  existing.count =
+    existing.count === Number.POSITIVE_INFINITY || count === Number.POSITIVE_INFINITY
+      ? Number.POSITIVE_INFINITY
+      : Math.min(MAX_FINITE_CAP, existing.count + count);
+  if (condition < existing.minCondition) {
+    existing.minCondition = condition;
+  }
+};
+
 const noteConsumableFill = (registry: Registry, fills: Map<string, number>, itemId: string, share = 1): void => {
   const consumable = registry.items.get(itemId)?.consumable;
   if (!consumable) {
@@ -139,115 +219,269 @@ const noteConsumableFill = (registry: Registry, fills: Map<string, number>, item
   }
 };
 
-const compileLeafDirect = (registry: Registry, id: string): CompiledTemplate | undefined => {
+const aftermathOddsKey = (odds: AftermathOdds | undefined): string => {
+  if (!odds) {
+    return '';
+  }
+  return Object.entries(odds)
+    .sort(([a], [b]) => compareCodeUnits(a, b))
+    .map(([k, v]) => `${k}=${v}`)
+    .join(',');
+};
+
+const transformBox = (
+  box: { readonly pos: readonly [number, number, number]; readonly size: readonly [number, number, number] },
+  frames: readonly TransformFrame[],
+): { readonly pos: Vec3; readonly size: Vec3 } => {
+  let pos: Vec3 = [box.pos[0], box.pos[1], box.pos[2]];
+  let size: Vec3 = [box.size[0], box.size[1], box.size[2]];
+  for (let i = frames.length - 1; i >= 0; i -= 1) {
+    const frame = frames[i]!;
+    const frameSize: Vec3 = [frame.size[0], frame.size[1], frame.size[2]];
+    const [ax, az] = turned(frameSize, frame.turn, pos[0], pos[2]);
+    const [bx, bz] = turned(frameSize, frame.turn, pos[0] + size[0] - 1, pos[2] + size[2] - 1);
+    pos = [frame.origin[0] + Math.min(ax, bx), frame.origin[1] + pos[1], frame.origin[2] + Math.min(az, bz)];
+    size = [Math.abs(bx - ax) + 1, size[1], Math.abs(bz - az) + 1];
+  }
+  return { pos, size };
+};
+
+const compileLeafDirect = (registry: Registry, id: string, style?: string): CompiledTemplate | undefined => {
   const template = registry.templates.get(id);
   if (template) {
     return compileTemplate(registry, template);
   }
   const piece = registry.mapPieces.get(id);
-  return piece ? compileMapPiece(registry, piece) : undefined;
+  if (!piece) {
+    return undefined;
+  }
+  return compileMapPiece(registry, piece, style === undefined ? undefined : { seed: 0, siteId: '', style });
 };
 
 const resolveLeafSummary = (
   index: StaticReachabilityIndex,
   id: string,
+  style: string | undefined,
   resolver: LeafSummaryResolver,
 ): TemplateSummary | undefined => {
-  if (resolver.localSummaries.has(id)) {
-    return resolver.localSummaries.get(id);
+  const localKey = `${id}\0${style ?? ''}`;
+  if (resolver.localSummaries.has(localKey)) {
+    return resolver.localSummaries.get(localKey);
   }
   let summary: TemplateSummary | undefined;
   if (resolver.reuse) {
-    summary = resolver.reuse.run(index.registry, `reachability:leafSummary:${id}`, (reading) => {
-      const leaf = compileLeafDirect(reading, id);
+    summary = resolver.reuse.run(index.registry, `reachability:leafSummary:${id}@${style ?? ''}`, (reading) => {
+      const leaf = compileLeafDirect(reading, id, style);
       return leaf ? summarizeTemplateDirect(reading, leaf) : undefined;
     });
   } else {
     let leaf: CompiledTemplate | undefined;
-    if (resolver.compiled?.has(id)) {
+    if (style === undefined && resolver.compiled?.has(id)) {
       leaf = resolver.compiled.get(id);
     } else {
-      leaf = compileLeafDirect(index.registry, id);
-      resolver.compiled?.set(id, leaf);
+      leaf = compileLeafDirect(index.registry, id, style);
+      if (style === undefined) {
+        resolver.compiled?.set(id, leaf);
+      }
     }
     summary = leaf ? summarizeTemplate(index, leaf) : undefined;
   }
-  resolver.localSummaries.set(id, summary);
+  resolver.localSummaries.set(localKey, summary);
   return summary;
 };
 
-interface LeafTemplateVisit {
-  readonly summary: TemplateSummary;
+interface TransformedPiece {
+  readonly summary: TemplatePieceSummary;
+  readonly pos: Vec3;
+  readonly size: Vec3;
   readonly inheritedDepth?: CompiledTemplate['pieces'][number]['lootDepth'];
 }
 
-const collectAssemblyChildren = (
-  registry: Registry,
-  id: string,
-  inheritedDepth: CompiledTemplate['pieces'][number]['lootDepth'],
-  activeOdds: AftermathOdds | undefined,
-): {
-  readonly childIds: string[];
-  readonly nextDepth: CompiledTemplate['pieces'][number]['lootDepth'];
-  readonly nextOdds: AftermathOdds | undefined;
-} => {
-  const assembly = registry.mapAssemblies.get(id);
-  if (!assembly) {
-    return { childIds: [], nextDepth: inheritedDepth, nextOdds: activeOdds };
+interface LeafVisitResult {
+  readonly pieces: TransformedPiece[];
+  readonly groundLoot: {
+    readonly point: TemplateGroundLootSummary;
+    readonly inheritedDepth?: CompiledTemplate['pieces'][number]['lootDepth'];
+  }[];
+  readonly spawns: TemplateSummary['spawns'][number][];
+  readonly blocks: Set<string>;
+  readonly hasSolid: boolean;
+  /** Per-furniture multiplicity across distinct slots (max across mutually exclusive slot choices). */
+  readonly furnitureSlotMultiplicity: Map<string, number>;
+}
+
+const emptyLeafVisit = (): LeafVisitResult => ({
+  pieces: [],
+  groundLoot: [],
+  spawns: [],
+  blocks: new Set(),
+  hasSolid: false,
+  furnitureSlotMultiplicity: new Map(),
+});
+
+const mergeDisjointSlot = (target: LeafVisitResult, child: LeafVisitResult): void => {
+  target.pieces.push(...child.pieces);
+  target.groundLoot.push(...child.groundLoot);
+  target.spawns.push(...child.spawns);
+  for (const block of child.blocks) {
+    target.blocks.add(block);
   }
-  const nextDepth = assembly.lootContext.lowerTiers === true ? lootDepthOf(assembly.lootContext) : inheritedDepth;
-  const nextOdds = innerAftermathOdds(activeOdds, assembly.aftermathOdds);
-  const childIds: string[] = [];
-  for (const slot of assembly.slots) {
-    for (const choice of kitSlotChoices(registry, slot)) {
-      if (aftermathWeight(registry, choice, nextOdds) > 0) {
-        childIds.push(choice.ref.id);
-      }
+  if (child.hasSolid) {
+    (target as { hasSolid: boolean }).hasSolid = true;
+  }
+  for (const [furn, count] of child.furnitureSlotMultiplicity) {
+    target.furnitureSlotMultiplicity.set(furn, (target.furnitureSlotMultiplicity.get(furn) ?? 0) + count);
+  }
+};
+
+const mergeExclusiveAlternatives = (alternatives: readonly LeafVisitResult[]): LeafVisitResult => {
+  if (alternatives.length === 0) {
+    return emptyLeafVisit();
+  }
+  if (alternatives.length === 1) {
+    return alternatives[0]!;
+  }
+  const out = emptyLeafVisit();
+  for (const alt of alternatives) {
+    out.pieces.push(...alt.pieces);
+    out.groundLoot.push(...alt.groundLoot);
+    out.spawns.push(...alt.spawns);
+    for (const block of alt.blocks) {
+      out.blocks.add(block);
+    }
+    if (alt.hasSolid) {
+      (out as { hasSolid: boolean }).hasSolid = true;
+    }
+    for (const [furn, count] of alt.furnitureSlotMultiplicity) {
+      out.furnitureSlotMultiplicity.set(furn, Math.max(out.furnitureSlotMultiplicity.get(furn) ?? 0, count));
     }
   }
-  for (const join of assembly.joins) {
-    childIds.push(join.seam.piece);
-  }
-  return { childIds, nextDepth, nextOdds };
+  return out;
 };
 
 /**
- * Walks a template, piece, or assembly tree and collects every positive-weight compiled leaf along with
- * any `lowerTiers: true` loot depth handed down by enclosing assemblies (mirroring `compileAssembly`).
+ * Walks a template, piece, or assembly tree preserving:
+ * - transformed root-assembly coordinates `(pos, size)` for every piece (for `fixedLoot` overrides and support checks),
+ * - effective `style` and nested `aftermathOdds`,
+ * - distinct slot multiplicity (without collapsing repeated leaves), and
+ * - `lowerTiers: true` loot depth handed down by enclosing assemblies.
  */
-const expandSourceLeaves = (
-  index: StaticReachabilityIndex,
-  rootId: string,
-  resolver: LeafSummaryResolver,
-  odds?: AftermathOdds,
-): readonly LeafTemplateVisit[] => {
-  const { registry } = index;
-  const leaves: LeafTemplateVisit[] = [];
-  const visited = new Set<string>();
+interface WalkTarget {
+  readonly id: string;
+  readonly style: string | undefined;
+  readonly inheritedDepth: CompiledTemplate['pieces'][number]['lootDepth'];
+  readonly activeOdds: AftermathOdds | undefined;
+  readonly frames: readonly TransformFrame[];
+}
 
-  const visit = (
-    id: string,
-    inheritedDepth: CompiledTemplate['pieces'][number]['lootDepth'],
-    activeOdds: AftermathOdds | undefined,
-  ): void => {
-    const key = `${id}\0${inheritedDepth?.tier ?? ''}\0${inheritedDepth?.lowerTiers ? 1 : 0}`;
-    if (visited.has(key)) {
-      return;
+const buildLeafVisit = (
+  summary: TemplateSummary,
+  inheritedDepth: CompiledTemplate['pieces'][number]['lootDepth'],
+  frames: readonly TransformFrame[],
+): LeafVisitResult => {
+  const out = emptyLeafVisit();
+  if (summary.hasSolid) {
+    (out as { hasSolid: boolean }).hasSolid = true;
+  }
+  for (const block of summary.blocks) {
+    out.blocks.add(block);
+  }
+  for (const piece of summary.pieces) {
+    const transformed = transformBox(piece, frames);
+    out.pieces.push({ summary: piece, pos: transformed.pos, size: transformed.size, inheritedDepth });
+    out.furnitureSlotMultiplicity.set(piece.furniture, (out.furnitureSlotMultiplicity.get(piece.furniture) ?? 0) + 1);
+  }
+  for (const point of summary.groundLoot) {
+    out.groundLoot.push({ point, inheritedDepth });
+  }
+  out.spawns.push(...summary.spawns);
+  return out;
+};
+
+const refSizeOf = (registry: Registry, id: string): readonly [number, number, number] | undefined =>
+  registry.mapPieces.get(id)?.size ?? registry.mapAssemblies.get(id)?.size ?? registry.templates.get(id)?.size;
+
+const expandPlacementTree = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly rootId: string;
+  readonly style?: string | undefined;
+  readonly resolver: LeafSummaryResolver;
+  readonly odds?: AftermathOdds | undefined;
+}): LeafVisitResult => {
+  const { index, rootId, style: rootStyle, resolver, odds: rootOdds } = params;
+  const { registry } = index;
+  const activeStack = new Set<string>();
+
+  const expandSlot = (
+    slot: NonNullable<ReturnType<Registry['mapAssemblies']['get']>>['slots'][number],
+    target: WalkTarget,
+    nextDepth: CompiledTemplate['pieces'][number]['lootDepth'],
+    nextOdds: AftermathOdds | undefined,
+  ): LeafVisitResult => {
+    const choiceResults: LeafVisitResult[] = [];
+    for (const choice of kitSlotChoices(registry, slot)) {
+      if (aftermathWeight(registry, choice, nextOdds) <= 0) {
+        continue;
+      }
+      const childSize = refSizeOf(registry, choice.ref.id);
+      if (!childSize) {
+        continue;
+      }
+      choiceResults.push(
+        walk({
+          id: choice.ref.id,
+          style: choice.ref.style ?? target.style,
+          inheritedDepth: nextDepth,
+          activeOdds: nextOdds,
+          frames: [...target.frames, { size: childSize, origin: slot.at, turn: slot.turn }],
+        }),
+      );
     }
-    visited.add(key);
-    const summary = resolveLeafSummary(index, id, resolver);
-    if (summary) {
-      leaves.push({ summary, inheritedDepth });
-      return;
-    }
-    const { childIds, nextDepth, nextOdds } = collectAssemblyChildren(registry, id, inheritedDepth, activeOdds);
-    for (const childId of childIds) {
-      visit(childId, nextDepth, nextOdds);
-    }
+    return mergeExclusiveAlternatives(choiceResults);
   };
 
-  visit(rootId, undefined, odds);
-  return leaves;
+  const walk = (target: WalkTarget): LeafVisitResult => {
+    if (activeStack.has(target.id)) {
+      return emptyLeafVisit();
+    }
+    const summary = resolveLeafSummary(index, target.id, target.style, resolver);
+    if (summary) {
+      return buildLeafVisit(summary, target.inheritedDepth, target.frames);
+    }
+    const assembly = registry.mapAssemblies.get(target.id);
+    if (!assembly) {
+      return emptyLeafVisit();
+    }
+    activeStack.add(target.id);
+    const nextDepth =
+      assembly.lootContext.lowerTiers === true ? lootDepthOf(assembly.lootContext) : target.inheritedDepth;
+    const nextOdds = innerAftermathOdds(target.activeOdds, assembly.aftermathOdds);
+    const out = emptyLeafVisit();
+
+    for (const slot of assembly.slots) {
+      mergeDisjointSlot(out, expandSlot(slot, target, nextDepth, nextOdds));
+    }
+    for (const join of assembly.joins) {
+      const seamPiece = registry.mapPieces.get(join.seam.piece);
+      if (!seamPiece) {
+        continue;
+      }
+      mergeDisjointSlot(
+        out,
+        walk({
+          id: join.seam.piece,
+          style: target.style,
+          inheritedDepth: nextDepth,
+          activeOdds: nextOdds,
+          frames: [...target.frames, { size: seamPiece.size, origin: join.seam.at, turn: join.seam.turn }],
+        }),
+      );
+    }
+    activeStack.delete(target.id);
+    return out;
+  };
+
+  return walk({ id: rootId, style: rootStyle, inheritedDepth: undefined, activeOdds: rootOdds, frames: [] });
 };
 
 const rootLootContextOf = (registry: Registry, id: string): LootContext | undefined =>
@@ -258,22 +492,137 @@ const rootLootContextOf = (registry: Registry, id: string): LootContext | undefi
 const contextKey = (ctx: LootContext): string =>
   `${ctx.usage.join(',')}|${ctx.tier}|${ctx.lowerTiers === true ? 1 : 0}|${ctx.abundance ?? ''}`;
 
+const isNonBodyDoor = (def: FurnitureDef): boolean => Boolean(def.door && !(def.shape && def.container));
+
+interface PieceRemovalStatus {
+  readonly removable: boolean;
+  /** Non-empty when removal requires first taking apart fastened piece(s) standing above. */
+  readonly takeApartBlockers: readonly string[];
+}
+
+const boxesOverlapHorizontally = (
+  a: { readonly pos: readonly [number, number, number]; readonly size: readonly [number, number, number] },
+  b: { readonly pos: readonly [number, number, number]; readonly size: readonly [number, number, number] },
+): boolean =>
+  a.pos[0] < b.pos[0] + b.size[0] &&
+  b.pos[0] < a.pos[0] + a.size[0] &&
+  a.pos[2] < b.pos[2] + b.size[2] &&
+  b.pos[2] < a.pos[2] + a.size[2];
+
+interface StandingPieceBox {
+  readonly furniture: string;
+  readonly pos: readonly [number, number, number];
+  readonly size: readonly [number, number, number];
+  readonly fixed?: true | undefined;
+}
+
+const buildSupportGraph = (pieces: readonly StandingPieceBox[]): number[][] => {
+  const n = pieces.length;
+  const above: number[][] = Array.from({ length: n }, () => []);
+  for (let i = 0; i < n; i += 1) {
+    const lower = pieces[i]!;
+    const topY = lower.pos[1] + lower.size[1];
+    for (let j = 0; j < n; j += 1) {
+      if (i === j) {
+        continue;
+      }
+      const upper = pieces[j]!;
+      if (upper.pos[1] <= topY && topY < upper.pos[1] + upper.size[1] && boxesOverlapHorizontally(lower, upper)) {
+        above[i]!.push(j);
+      }
+    }
+  }
+  return above;
+};
+
+const classifyPieceClearMode = (registry: Registry, piece: StandingPieceBox): 'free' | 'takeApart' | 'stuck' => {
+  const def = registry.furniture.get(piece.furniture);
+  if (!def) {
+    return 'stuck';
+  }
+  const liftable = piece.fixed !== true && liftableFurniture(def) && def.massKg !== undefined;
+  const ruinable = def.ruin !== undefined && !isNonBodyDoor(def);
+  if (liftable || ruinable) {
+    return 'free';
+  }
+  return def.takeApart?.yield === undefined ? 'stuck' : 'takeApart';
+};
+
+const collectAboveBlockers = (
+  aboveIndices: readonly number[],
+  blockersFor: readonly ReadonlySet<string>[],
+  ownClearMode: readonly ('free' | 'takeApart' | 'stuck')[],
+  pieces: readonly StandingPieceBox[],
+): Set<string> => {
+  const needed = new Set<string>();
+  for (const j of aboveIndices) {
+    for (const blocker of blockersFor[j]!) {
+      needed.add(blocker);
+    }
+    if (ownClearMode[j] === 'takeApart') {
+      needed.add(pieces[j]!.furniture);
+    }
+  }
+  return needed;
+};
+
+/**
+ * Evaluates `furnitureMove.ts#removalRefusal` support relationships over a placement's standing pieces:
+ * a piece cannot be taken apart while an un-clearable piece stands on its top layer (`pos[1] + size[1]`).
+ */
+const evaluatePieceRemovability = (registry: Registry, pieces: readonly StandingPieceBox[]): PieceRemovalStatus[] => {
+  const n = pieces.length;
+  const above = buildSupportGraph(pieces);
+  const ownClearMode = pieces.map((piece) => classifyPieceClearMode(registry, piece));
+
+  const clearable = new Array<boolean>(n).fill(false);
+  const blockersFor = Array.from({ length: n }, () => new Set<string>());
+  let progressed = true;
+  while (progressed) {
+    progressed = false;
+    for (let i = 0; i < n; i += 1) {
+      if (clearable[i] || ownClearMode[i] === 'stuck' || !above[i]!.every((j) => clearable[j])) {
+        continue;
+      }
+      clearable[i] = true;
+      for (const blocker of collectAboveBlockers(above[i]!, blockersFor, ownClearMode, pieces)) {
+        blockersFor[i]!.add(blocker);
+      }
+      progressed = true;
+    }
+  }
+
+  return pieces.map((_, i) => {
+    if (!above[i]!.every((j) => clearable[j])) {
+      return { removable: false, takeApartBlockers: [] };
+    }
+    return {
+      removable: true,
+      takeApartBlockers: [...collectAboveBlockers(above[i]!, blockersFor, ownClearMode, pieces)],
+    };
+  });
+};
+
 const createWorldAccumulator = (): WorldSources => ({
   found: new Set(),
   placed: new Set(),
   rolled: new Set(),
   replenishingItems: new Set(),
   finiteItemCaps: new Map(),
+  damagedItemCaps: new Map(),
+  damagedFurnitureCounts: new Map(),
   filledLiquids: new Set(),
+  liquidVolumeMicrolitres: new Map(),
+  embeddedCraftedLiquids: new Map(),
   maxConsumableFill: new Map(),
   startCaseItems: new Set(),
   startCartridges: new Set(),
   placedFurniture: new Set(),
   placedFurnitureCounts: new Map(),
-  workstations: new Set(),
-  workstationQualities: new Map(),
-  workstationBonuses: new Map(),
+  removableFurnitureCounts: new Map(),
+  conditionallyRemovableFurniture: [],
   placedBoardings: new Set(),
+  placedBoardingCounts: new Map(),
   placedDoorLocks: new Set(),
   placedBlocks: new Set(),
   powerWorld: { nodes: [], wiredGrids: new Set() },
@@ -296,6 +645,35 @@ const recordChannelItem = (
   addFiniteCap(world.finiteItemCaps, itemId, options.replenishing ? Number.POSITIVE_INFINITY : cap);
   if (options.replenishing) {
     world.replenishingItems.add(itemId);
+  }
+};
+
+const recordVesselInitialLiquid = (params: {
+  readonly registry: Registry;
+  readonly world: WorldSources;
+  readonly itemId: string;
+  readonly count: number;
+  readonly fillShare?: number | undefined;
+  readonly replenishing?: boolean | undefined;
+}): void => {
+  const { registry, world, itemId, count, fillShare, replenishing } = params;
+  const vessel = registry.items.get(itemId)?.vessel;
+  if (vessel?.initialContents.kind !== 'filled') {
+    return;
+  }
+  const share = fillShare ?? 1;
+  if (share <= 0) {
+    return;
+  }
+  const { liquid, volumeMicrolitres } = vessel.initialContents;
+  world.filledLiquids.add(liquid);
+  const perVessel = Math.round(volumeMicrolitres * Math.min(1, share));
+  if (perVessel > 0) {
+    addLiquidVolume(
+      world.liquidVolumeMicrolitres,
+      liquid,
+      replenishing || count === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : perVessel * count,
+    );
   }
 };
 
@@ -333,15 +711,25 @@ const recordLootMagazineCartridges = (
   registry: Registry,
   itemId: string,
   table: NonNullable<ReturnType<Registry['loot']['get']>>,
-  options: { readonly magSpread: readonly [number, number] | undefined; readonly cartridges: Set<string> },
+  options: {
+    readonly rollsMultiplier: number;
+    readonly entryCount: number;
+    readonly magSpread: readonly [number, number] | undefined;
+    readonly cartridges: Map<string, number>;
+  },
 ): void => {
   const spec = magazineSpec(registry, itemId);
-  if (!(spec && options.magSpread) || Math.round(options.magSpread[1] * spec.capacity) <= 0) {
+  if (!(spec && options.magSpread)) {
     return;
   }
+  const maxLoad = Math.round(options.magSpread[1] * spec.capacity);
+  if (maxLoad <= 0) {
+    return;
+  }
+  const cap = Math.min(MAX_FINITE_CAP, options.rollsMultiplier * options.entryCount * maxLoad);
   for (const odd of table.cartridgeOdds ?? []) {
     if (odd.weight > 0 && registry.items.get(odd.item)?.ammo?.calibre === spec.calibre) {
-      options.cartridges.add(odd.item);
+      addFiniteCap(options.cartridges, odd.item, cap);
     }
   }
 };
@@ -364,13 +752,22 @@ const recordLootEntry = (params: {
   }
   const holder = spawnHolder(registry, entry.item, entry.loose);
   const itemDef = registry.items.get(entry.item);
-  const unitCount = holder !== undefined && itemDef?.packaging ? itemDef.packaging.count : 1;
-  const entryMax = Math.min(MAX_FINITE_CAP, rollsMultiplier * (entry.count?.[1] ?? 1) * unitCount);
-  result.items.set(entry.item, Math.min(MAX_FINITE_CAP, (result.items.get(entry.item) ?? 0) + entryMax));
-  if (holder !== undefined) {
-    result.holders.add(holder);
+  const unitCount = itemDef ? resolveHolderUnitCount(itemDef, holder, entry.fill?.[1]) : 1;
+  const rawEntryCount = entry.count?.[1] ?? 1;
+  const entryMax = Math.min(MAX_FINITE_CAP, rollsMultiplier * rawEntryCount * unitCount);
+  addFiniteCap(result.items, entry.item, entryMax);
+  if (entry.condition !== undefined && entry.condition[0] < 1) {
+    recordDamagedItem(result.damagedItems, entry.item, entryMax, entry.condition[0]);
   }
-  recordLootMagazineCartridges(registry, entry.item, table, { magSpread, cartridges: result.cartridges });
+  if (holder !== undefined) {
+    addFiniteCap(result.holders, holder, Math.min(MAX_FINITE_CAP, rollsMultiplier * rawEntryCount));
+  }
+  recordLootMagazineCartridges(registry, entry.item, table, {
+    rollsMultiplier,
+    entryCount: rawEntryCount,
+    magSpread,
+    cartridges: result.cartridges,
+  });
 };
 
 const walkLootTable = (params: {
@@ -386,7 +783,12 @@ const walkLootTable = (params: {
   if (cached) {
     return cached;
   }
-  const result: LootTableWalkResult = { items: new Map(), holders: new Set(), cartridges: new Set() };
+  const result: LootTableWalkResult = {
+    items: new Map(),
+    damagedItems: new Map(),
+    holders: new Map(),
+    cartridges: new Map(),
+  };
   const { registry } = index;
   if (!required && context.abundance === 0) {
     memo.set(key, result);
@@ -441,18 +843,30 @@ const addTableStock = (params: {
         : Math.min(MAX_FINITE_CAP, perRollMax * multiplier);
     recordChannelItem(world, itemId, cap, { channel: 'rolled', replenishing });
     noteConsumableFill(registry, world.maxConsumableFill, itemId, 1);
-    const liquid = index.initialLiquidByVessel.get(itemId);
-    if (liquid !== undefined) {
-      world.filledLiquids.add(liquid);
-    }
+    recordVesselInitialLiquid({ registry, world, itemId, count: cap, replenishing });
     addDefaultFitted({ index, world, itemId, count: cap, channel: 'rolled', replenishing });
   }
-  for (const holder of walked.holders) {
-    recordChannelItem(world, holder, multiplier, { channel: 'rolled', replenishing });
+  for (const [itemId, damaged] of walked.damagedItems) {
+    const cap =
+      multiplier === Number.POSITIVE_INFINITY
+        ? Number.POSITIVE_INFINITY
+        : Math.min(MAX_FINITE_CAP, damaged.count * multiplier);
+    recordDamagedItem(world.damagedItemCaps, itemId, cap, damaged.minCondition);
   }
-  for (const cartridge of walked.cartridges) {
+  for (const [holder, perRollMax] of walked.holders) {
+    const cap =
+      multiplier === Number.POSITIVE_INFINITY
+        ? Number.POSITIVE_INFINITY
+        : Math.min(MAX_FINITE_CAP, perRollMax * multiplier);
+    recordChannelItem(world, holder, cap, { channel: 'rolled', replenishing });
+  }
+  for (const [cartridge, perRollMax] of walked.cartridges) {
+    const cap =
+      multiplier === Number.POSITIVE_INFINITY
+        ? Number.POSITIVE_INFINITY
+        : Math.min(MAX_FINITE_CAP, perRollMax * multiplier);
     world.startCartridges.add(cartridge);
-    recordChannelItem(world, cartridge, multiplier, { channel: 'rolled', replenishing });
+    recordChannelItem(world, cartridge, cap, { channel: 'rolled', replenishing });
   }
 };
 
@@ -470,18 +884,43 @@ const resolveHolderUnitCount = (
   return Math.max(1, Math.round(fill * def.packaging.count));
 };
 
-const addFixedLiquids = (index: StaticReachabilityIndex, world: WorldSources, row: FixedLootItemDef): void => {
-  if (row.liquidContents === undefined) {
-    const initialLiquid = index.initialLiquidByVessel.get(row.item);
-    if (initialLiquid !== undefined) {
-      world.filledLiquids.add(initialLiquid);
+const recordEmbeddedCraftedLiquids = (world: WorldSources, row: FixedLootItemDef): void => {
+  if (!row.craftedLiquids || row.craftedLiquids.length === 0) {
+    return;
+  }
+  const list = world.embeddedCraftedLiquids.get(row.item) ?? [];
+  const burnShare = row.charge ?? 1;
+  for (const crafted of row.craftedLiquids) {
+    if (crafted.volumeMicrolitres > 0) {
+      list.push({ liquid: crafted.liquid, volumeMicrolitres: crafted.volumeMicrolitres, burnShare });
     }
-  } else if (row.liquidContents.kind === 'filled') {
+  }
+  if (list.length > 0) {
+    world.embeddedCraftedLiquids.set(row.item, list);
+  }
+};
+
+const addFixedLiquids = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly row: FixedLootItemDef;
+  readonly count: number;
+  readonly replenishing?: boolean | undefined;
+}): void => {
+  const { index, world, row, count, replenishing } = params;
+  if (row.liquidContents === undefined) {
+    recordVesselInitialLiquid({ registry: index.registry, world, itemId: row.item, count, replenishing });
+  } else if (row.liquidContents.kind === 'filled' && row.liquidContents.volumeMicrolitres > 0) {
     world.filledLiquids.add(row.liquidContents.liquid);
+    addLiquidVolume(
+      world.liquidVolumeMicrolitres,
+      row.liquidContents.liquid,
+      replenishing || count === Number.POSITIVE_INFINITY
+        ? Number.POSITIVE_INFINITY
+        : row.liquidContents.volumeMicrolitres * count,
+    );
   }
-  for (const crafted of row.craftedLiquids ?? []) {
-    world.filledLiquids.add(crafted.liquid);
-  }
+  recordEmbeddedCraftedLiquids(world, row);
 };
 
 const resolveFixedMagazineType = (registry: Registry, row: FixedLootItemDef): string | undefined => {
@@ -548,16 +987,18 @@ const addFixedItemStock = (params: {
   }
   const holder = spawnHolder(registry, row.item, row.loose);
   const perHolder = resolveHolderUnitCount(def, holder, row.fill);
-  const cap = replenishing
-    ? Number.POSITIVE_INFINITY
-    : Math.min(MAX_FINITE_CAP, (row.count ?? 1) * perHolder * (multiplier ?? 1));
+  const holderCount = (row.count ?? 1) * (multiplier ?? 1);
+  const cap = replenishing ? Number.POSITIVE_INFINITY : Math.min(MAX_FINITE_CAP, holderCount * perHolder);
 
   recordChannelItem(world, row.item, cap, { channel: 'placed', replenishing });
+  if (row.condition !== undefined && row.condition < 1) {
+    recordDamagedItem(world.damagedItemCaps, row.item, cap, row.condition);
+  }
   noteConsumableFill(registry, world.maxConsumableFill, row.item, row.charge ?? 1);
   if (holder !== undefined) {
-    recordChannelItem(world, holder, row.count ?? 1, { channel: 'placed', replenishing });
+    recordChannelItem(world, holder, holderCount, { channel: 'placed', replenishing });
   }
-  addFixedLiquids(index, world, row);
+  addFixedLiquids({ index, world, row, count: cap, replenishing });
 
   const skipSlots = new Set(Object.keys(row.fitted ?? {}));
   for (const childId of Object.values(row.fitted ?? {})) {
@@ -577,61 +1018,86 @@ const addFixedItemStock = (params: {
   addFixedMagazineRounds({ registry, world, row, replenishing });
 };
 
-const addWorkstationPresence = (
+interface FurniturePresenceOptions {
+  readonly grid: string | undefined;
+  readonly wired: boolean;
+  readonly nodeId: string;
+  readonly storedShare?: number | undefined;
+  readonly enabledOverride?: boolean | undefined;
+  readonly lockId?: string | undefined;
+  readonly boardingType?: string | undefined;
+  readonly wear?: number | undefined;
+  readonly removal?: PieceRemovalStatus | undefined;
+  readonly countDelta?: number | undefined;
+}
+
+const recordFurnitureRemoval = (
   world: WorldSources,
-  workstation: NonNullable<NonNullable<ReturnType<Registry['furniture']['get']>>['workstation']>,
+  furnitureId: string,
+  delta: number,
+  removal: PieceRemovalStatus,
 ): void => {
-  world.workstations.add(workstation.id);
-  for (const [quality, level] of Object.entries(workstation.qualities)) {
-    world.workstationQualities.set(quality, Math.max(world.workstationQualities.get(quality) ?? 0, level));
+  if (!(removal.removable && delta > 0)) {
+    return;
   }
-  world.workstationBonuses.set(
-    workstation.id,
-    Math.max(world.workstationBonuses.get(workstation.id) ?? 0, workstation.workFactorBonus),
-  );
+  if (removal.takeApartBlockers.length === 0) {
+    world.removableFurnitureCounts.set(furnitureId, (world.removableFurnitureCounts.get(furnitureId) ?? 0) + delta);
+  } else {
+    world.conditionallyRemovableFurniture.push({ furniture: furnitureId, blockers: removal.takeApartBlockers });
+  }
+};
+
+const recordFurniturePowerNode = (
+  registry: Registry,
+  world: WorldSources,
+  furnitureId: string,
+  options: FurniturePresenceOptions,
+): void => {
+  const def = registry.furniture.get(furnitureId);
+  if (!def?.power) {
+    return;
+  }
+  const device = registry.powerDevices.get(def.power.device);
+  const cableOnly = device?.kind === 'switch' && device.cableOnly === true;
+  const effectiveGrid = options.wired && !cableOnly ? options.grid : undefined;
+  (world.powerWorld.nodes as StaticPowerNode[]).push({
+    id: options.nodeId,
+    furniture: furnitureId,
+    grid: effectiveGrid,
+    storedShare: options.storedShare ?? 0,
+    ...(options.enabledOverride === undefined ? {} : { enabledOverride: options.enabledOverride }),
+  });
 };
 
 const addFurniturePresence = (
   registry: Registry,
   world: WorldSources,
   furnitureId: string,
-  options: {
-    readonly grid: string | undefined;
-    readonly wired: boolean;
-    readonly nodeId: string;
-    readonly storedShare?: number | undefined;
-    readonly enabledOverride?: boolean | undefined;
-    readonly lockId?: string | undefined;
-    readonly boardingType?: string | undefined;
-  },
+  options: FurniturePresenceOptions,
 ): void => {
-  const def = registry.furniture.get(furnitureId);
-  if (!def) {
+  if (!registry.furniture.has(furnitureId)) {
     return;
   }
+  const delta = options.countDelta ?? 1;
   world.placedFurniture.add(furnitureId);
-  world.placedFurnitureCounts.set(furnitureId, (world.placedFurnitureCounts.get(furnitureId) ?? 0) + 1);
+  if (delta > 0) {
+    world.placedFurnitureCounts.set(furnitureId, (world.placedFurnitureCounts.get(furnitureId) ?? 0) + delta);
+  }
+  if (options.wear !== undefined && options.wear > 0) {
+    world.damagedFurnitureCounts.set(furnitureId, (world.damagedFurnitureCounts.get(furnitureId) ?? 0) + 1);
+  }
+  recordFurnitureRemoval(world, furnitureId, delta, options.removal ?? { removable: true, takeApartBlockers: [] });
   if (options.lockId !== undefined) {
     world.placedDoorLocks.add(options.lockId);
   }
   if (options.boardingType !== undefined) {
     world.placedBoardings.add(options.boardingType);
+    world.placedBoardingCounts.set(
+      options.boardingType,
+      (world.placedBoardingCounts.get(options.boardingType) ?? 0) + 1,
+    );
   }
-  if (def.workstation && !def.power) {
-    addWorkstationPresence(world, def.workstation);
-  }
-  if (def.power) {
-    const device = registry.powerDevices.get(def.power.device);
-    const cableOnly = device?.kind === 'switch' && device.cableOnly === true;
-    const effectiveGrid = options.wired && !cableOnly ? options.grid : undefined;
-    (world.powerWorld.nodes as StaticPowerNode[]).push({
-      id: options.nodeId,
-      furniture: furnitureId,
-      grid: effectiveGrid,
-      storedShare: options.storedShare ?? 0,
-      ...(options.enabledOverride === undefined ? {} : { enabledOverride: options.enabledOverride }),
-    });
-  }
+  recordFurniturePowerNode(registry, world, furnitureId, options);
 };
 
 const addVehiclePresence = (
@@ -654,17 +1120,26 @@ const addVehiclePresence = (
   const plan = vehicleFittingPlan(registry, vehicle.blueprint, vehicle.removed);
   for (const fitting of plan) {
     const override = vehicle.liquids?.[fitting.id];
-    const liquid = override ? override.liquid : index.initialLiquidByVessel.get(fitting.part);
-    if (liquid !== undefined) {
-      world.filledLiquids.add(liquid);
+    if (override) {
+      if (override.volumeMicrolitres > 0) {
+        world.filledLiquids.add(override.liquid);
+        addLiquidVolume(world.liquidVolumeMicrolitres, override.liquid, override.volumeMicrolitres * count);
+      }
+    } else {
+      recordVesselInitialLiquid({ registry, world, itemId: fitting.part, count });
     }
     for (const stowed of fitting.stowed) {
       recordChannelItem(world, stowed.item, count, { channel: 'placed' });
       noteConsumableFill(registry, world.maxConsumableFill, stowed.item, 1);
       addDefaultFitted({ index, world, itemId: stowed.item, count, channel: 'placed' });
-      const stowedLiquid = index.initialLiquidByVessel.get(stowed.item);
-      if (stowedLiquid !== undefined && (stowed.fillRange === undefined || stowed.fillRange[1] > 0)) {
-        world.filledLiquids.add(stowedLiquid);
+      if (stowed.fillRange === undefined || stowed.fillRange[1] > 0) {
+        recordVesselInitialLiquid({
+          registry,
+          world,
+          itemId: stowed.item,
+          count,
+          fillShare: stowed.fillRange?.[1] ?? 1,
+        });
       }
     }
   }
@@ -754,6 +1229,7 @@ interface BuildingVisitContext {
   readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
   readonly rootId: string;
+  readonly style?: string | undefined;
   readonly buildingLootContext: LootContext;
   readonly fixedLoot?: readonly FixedLootOverrideDef[] | undefined;
   readonly grid: string;
@@ -771,17 +1247,27 @@ interface BuildingVisitContext {
 
 const visitTemplatePiece = (
   ctx: BuildingVisitContext,
-  piece: TemplatePieceSummary,
-  inheritedDepth: CompiledTemplate['pieces'][number]['lootDepth'],
-  options: { readonly overridesByPos: ReadonlyMap<string, FixedLootOverrideDef>; readonly serial: { value: number } },
+  transformed: TransformedPiece,
+  options: {
+    readonly overridesByPos: ReadonlyMap<string, FixedLootOverrideDef>;
+    readonly serial: { value: number };
+    readonly removal: PieceRemovalStatus;
+    readonly countDelta: number;
+  },
 ): void => {
   const { index, world, buildingLootContext, grid, wired, fixture } = ctx;
   const { registry } = index;
-  const override = options.overridesByPos.get(piece.pos.join(','));
-  const baseContext = withLootDepth(buildingLootContext, piece.lootDepth ?? inheritedDepth, override?.lootTier);
+  const piece = transformed.summary;
+  const posKey = transformed.pos.join(',');
+  const override = options.overridesByPos.get(posKey);
+  const baseContext = withLootDepth(
+    buildingLootContext,
+    piece.lootDepth ?? transformed.inheritedDepth,
+    override?.lootTier,
+  );
   const usage = override?.lootUsage ?? piece.lootUsage;
   const pointContext: LootContext = usage === undefined ? baseContext : { ...baseContext, usage: [...usage] };
-  const switchOverride = ctx.switchOverrides.get(`${piece.furniture}@${piece.pos.join(',')}`);
+  const switchOverride = ctx.switchOverrides.get(`${piece.furniture}@${posKey}`);
 
   addFurniturePresence(registry, world, piece.furniture, {
     grid,
@@ -791,6 +1277,9 @@ const visitTemplatePiece = (
     enabledOverride: switchOverride,
     lockId: piece.lockId,
     boardingType: piece.boardingType,
+    wear: piece.wear,
+    removal: options.removal,
+    countDelta: options.countDelta,
   });
 
   const fixedItems = [...(piece.items ?? []), ...(override?.items ?? [])];
@@ -858,7 +1347,7 @@ const recordTemplateSpawns = (ctx: BuildingVisitContext, spawns: TemplateSummary
 };
 
 const visitBuildingPlacement = (ctx: BuildingVisitContext): void => {
-  const { index, world, rootId, fixedLoot, grid, wired } = ctx;
+  const { index, world, rootId, style, fixedLoot, grid, wired } = ctx;
   if (wired) {
     (world.powerWorld.wiredGrids as Set<string>).add(grid);
   }
@@ -866,23 +1355,50 @@ const visitBuildingPlacement = (ctx: BuildingVisitContext): void => {
   for (const override of fixedLoot ?? []) {
     overridesByPos.set(override.at.join(','), override);
   }
-  const leaves = expandSourceLeaves(index, rootId, ctx.leafResolver, ctx.aftermathOdds);
-  const serial = { value: 0 };
-  for (const { summary, inheritedDepth } of leaves) {
-    if (summary.hasSolid) {
-      (world as { hasSolidWorld: boolean }).hasSolidWorld = true;
-    }
-    for (const block of summary.blocks) {
-      world.placedBlocks.add(block);
-    }
-    for (const piece of summary.pieces) {
-      visitTemplatePiece(ctx, piece, inheritedDepth, { overridesByPos, serial });
-    }
-    for (const point of summary.groundLoot) {
-      visitGroundLootPoint(ctx, point, inheritedDepth);
-    }
-    recordTemplateSpawns(ctx, summary.spawns);
+  const expanded = expandPlacementTree({
+    index,
+    rootId,
+    style,
+    resolver: ctx.leafResolver,
+    odds: ctx.aftermathOdds,
+  });
+  if (expanded.hasSolid) {
+    (world as { hasSolidWorld: boolean }).hasSolidWorld = true;
   }
+  for (const block of expanded.blocks) {
+    world.placedBlocks.add(block);
+  }
+  const removalStatuses = evaluatePieceRemovability(
+    index.registry,
+    expanded.pieces.map((p) => ({
+      furniture: p.summary.furniture,
+      pos: p.pos,
+      size: p.size,
+      ...(p.summary.fixed ? { fixed: true as const } : {}),
+    })),
+  );
+  // Respect per-slot alternative exclusivity when incrementing furniture counts so two choices in one slot
+  // do not inflate a single workstation into two copies.
+  const remainingQuota = new Map(expanded.furnitureSlotMultiplicity);
+  const serial = { value: 0 };
+  for (const [pieceIndex, transformed] of expanded.pieces.entries()) {
+    const furn = transformed.summary.furniture;
+    const quota = remainingQuota.get(furn) ?? 0;
+    const countDelta = quota > 0 ? 1 : 0;
+    if (quota > 0) {
+      remainingQuota.set(furn, quota - 1);
+    }
+    visitTemplatePiece(ctx, transformed, {
+      overridesByPos,
+      serial,
+      removal: removalStatuses[pieceIndex]!,
+      countDelta,
+    });
+  }
+  for (const { point, inheritedDepth } of expanded.groundLoot) {
+    visitGroundLootPoint(ctx, point, inheritedDepth);
+  }
+  recordTemplateSpawns(ctx, expanded.spawns);
 };
 
 const addPaletteBlockIds = (registry: Registry, world: WorldSources, ids: readonly number[]): void => {
@@ -1096,7 +1612,7 @@ const extractComposedCompoundAsk = (
   scenarioId: string,
   options: {
     readonly ask: Extract<ComposedSiteDef['asks'][number], { readonly kind: 'compound' }>;
-    readonly visitSourceId: (rootId: string, gridKey: string) => void;
+    readonly visitSourceId: (rootId: string, gridKey: string, style?: string) => void;
   },
 ): void => {
   const { ask, visitSourceId } = options;
@@ -1104,7 +1620,7 @@ const extractComposedCompoundAsk = (
     const sources =
       child.template === undefined ? addPoolBuildingSources(registry, child.pool!) : [{ id: child.template }];
     for (const source of sources) {
-      visitSourceId(source.id, `composed:${scenarioId}:${ask.id}:${child.id}:${source.id}`);
+      visitSourceId(source.id, `composed:${scenarioId}:${ask.id}:${child.id}:${source.id}`, source.style);
     }
   }
   if (ask.paving?.surface) {
@@ -1119,15 +1635,25 @@ const extractComposedFillAsk = (
   scenarioId: string,
   options: {
     readonly ask: Extract<ComposedSiteDef['asks'][number], { readonly kind: 'fill' }>;
-    readonly visitSourceId: (rootId: string, gridKey: string) => void;
+    readonly visitSourceId: (rootId: string, gridKey: string, style?: string) => void;
   },
 ): void => {
   const { ask, visitSourceId } = options;
-  for (const row of [...ask.mix, ask.rest]) {
+  for (const row of ask.mix) {
+    if (row.count <= 0) {
+      continue;
+    }
     for (const source of addPoolBuildingSources(registry, row.pool)) {
-      visitSourceId(source.id, `composed:${scenarioId}:${ask.id}:${source.id}`);
+      visitSourceId(source.id, `composed:${scenarioId}:${ask.id}:${source.id}`, source.style);
     }
     addOccupantActors(world, row.occupants);
+  }
+  // A fill `rest` row with `emptyShare >= 1` leaves 100% of remaining cells empty and places nothing.
+  if ((ask.rest.emptyShare ?? 0) < 1) {
+    for (const source of addPoolBuildingSources(registry, ask.rest.pool)) {
+      visitSourceId(source.id, `composed:${scenarioId}:${ask.id}:rest:${source.id}`, source.style);
+    }
+    addOccupantActors(world, ask.rest.occupants);
   }
 };
 
@@ -1137,14 +1663,14 @@ const extractComposedPlaceAsk = (
   scenarioId: string,
   options: {
     readonly ask: Extract<ComposedSiteDef['asks'][number], { readonly kind: 'place' }>;
-    readonly visitSourceId: (rootId: string, gridKey: string) => void;
+    readonly visitSourceId: (rootId: string, gridKey: string, style?: string) => void;
   },
 ): void => {
   const { ask, visitSourceId } = options;
   const sources =
     ask.template === undefined ? addPoolBuildingSources(index.registry, ask.pool!) : [{ id: ask.template }];
   for (const source of sources) {
-    visitSourceId(source.id, `composed:${scenarioId}:${ask.id}:${source.id}`);
+    visitSourceId(source.id, `composed:${scenarioId}:${ask.id}:${source.id}`, source.style);
   }
   for (const vehicle of ask.vehicles ?? []) {
     addVehiclePresence(index, world, vehicle);
@@ -1157,7 +1683,7 @@ const extractComposedAsk = (
   scenario: ComposedSiteDef,
   options: {
     readonly ask: ComposedSiteDef['asks'][number];
-    readonly visitSourceId: (rootId: string, gridKey: string) => void;
+    readonly visitSourceId: (rootId: string, gridKey: string, style?: string) => void;
   },
 ): void => {
   const { registry } = index;
@@ -1211,12 +1737,13 @@ const extractComposedSiteSources = (
   env: ExtractionEnv,
 ): void => {
   const { registry } = index;
-  const visitSourceId = (rootId: string, gridKey: string) => {
+  const visitSourceId = (rootId: string, gridKey: string, style?: string) => {
     const rootCtx = rootLootContextOf(registry, rootId) ?? scenario.lootContext;
     visitBuildingPlacement({
       index,
       world,
       rootId,
+      style,
       buildingLootContext: { usage: rootCtx.usage, tier: scenario.lootContext.tier },
       grid: gridKey,
       wired: true,
@@ -1487,11 +2014,11 @@ const addStartKitEntry = (
   }
   const count = entry.count ?? 1;
   recordChannelItem(world, entry.item, count, { channel: 'placed' });
-  noteConsumableFill(registry, world.maxConsumableFill, entry.item, entry.fill ?? 1);
-  const initialLiquid = index.initialLiquidByVessel.get(entry.item);
-  if (initialLiquid !== undefined && (entry.fill ?? 1) > 0) {
-    world.filledLiquids.add(initialLiquid);
+  if (entry.condition !== undefined && entry.condition < 1) {
+    recordDamagedItem(world.damagedItemCaps, entry.item, count, entry.condition);
   }
+  noteConsumableFill(registry, world.maxConsumableFill, entry.item, entry.fill ?? 1);
+  recordVesselInitialLiquid({ registry, world, itemId: entry.item, count, fillShare: entry.fill ?? 1 });
   const skipSlots = new Set<string>([...(entry.emptySlots ?? []), ...(occupiedSlotsByParent.get(entry.id) ?? [])]);
   addDefaultFitted({
     index,
@@ -1531,10 +2058,7 @@ const addStartKitSources = (
     }
     recordChannelItem(world, itemId, 1, { channel: 'placed' });
     noteConsumableFill(registry, world.maxConsumableFill, itemId, 1);
-    const liquid = index.initialLiquidByVessel.get(itemId);
-    if (liquid !== undefined) {
-      world.filledLiquids.add(liquid);
-    }
+    recordVesselInitialLiquid({ registry, world, itemId, count: 1 });
     addDefaultFitted({ index, world, itemId, count: 1, channel: 'placed' });
   }
 };
@@ -1666,16 +2190,32 @@ const mergeMaxMap = (target: Map<string, number>, source: ReadonlyMap<string, nu
   }
 };
 
+const mergeCountMap = (target: Map<string, number>, source: ReadonlyMap<string, number>): void => {
+  for (const [id, count] of source) {
+    target.set(id, (target.get(id) ?? 0) + count);
+  }
+};
+
 const mergeWorldMaps = (target: WorldSources, src: WorldSources): void => {
   for (const [id, cap] of src.finiteItemCaps) {
     addFiniteCap(target.finiteItemCaps, id, cap);
   }
-  mergeMaxMap(target.maxConsumableFill, src.maxConsumableFill);
-  mergeMaxMap(target.workstationQualities, src.workstationQualities);
-  mergeMaxMap(target.workstationBonuses, src.workstationBonuses);
-  for (const [id, count] of src.placedFurnitureCounts) {
-    target.placedFurnitureCounts.set(id, (target.placedFurnitureCounts.get(id) ?? 0) + count);
+  for (const [id, damaged] of src.damagedItemCaps) {
+    recordDamagedItem(target.damagedItemCaps, id, damaged.count, damaged.minCondition);
   }
+  for (const [liquid, volume] of src.liquidVolumeMicrolitres) {
+    addLiquidVolume(target.liquidVolumeMicrolitres, liquid, volume);
+  }
+  for (const [itemId, entries] of src.embeddedCraftedLiquids) {
+    const list = target.embeddedCraftedLiquids.get(itemId) ?? [];
+    list.push(...entries);
+    target.embeddedCraftedLiquids.set(itemId, list);
+  }
+  mergeMaxMap(target.maxConsumableFill, src.maxConsumableFill);
+  mergeCountMap(target.placedFurnitureCounts, src.placedFurnitureCounts);
+  mergeCountMap(target.removableFurnitureCounts, src.removableFurnitureCounts);
+  mergeCountMap(target.damagedFurnitureCounts, src.damagedFurnitureCounts);
+  mergeCountMap(target.placedBoardingCounts, src.placedBoardingCounts);
 };
 
 const mergeSiteFragment = (target: WorldSources, env: ExtractionEnv, fragment: SiteWorldFragment): void => {
@@ -1687,13 +2227,13 @@ const mergeSiteFragment = (target: WorldSources, env: ExtractionEnv, fragment: S
   mergeSet(target.startCartridges, src.startCartridges);
   mergeSet(target.startCaseItems, src.startCaseItems);
   mergeSet(target.placedFurniture, src.placedFurniture);
-  mergeSet(target.workstations, src.workstations);
   mergeSet(target.placedBoardings, src.placedBoardings);
   mergeSet(target.placedDoorLocks, src.placedDoorLocks);
   mergeSet(target.placedBlocks, src.placedBlocks);
   mergeSet(target.actorTypes, src.actorTypes);
   mergeSet(target.powerWorld.wiredGrids as Set<string>, src.powerWorld.wiredGrids);
   mergeWorldMaps(target, src);
+  target.conditionallyRemovableFurniture.push(...src.conditionallyRemovableFurniture);
   (target.powerWorld.nodes as StaticPowerNode[]).push(...src.powerWorld.nodes);
   target.vehicles.push(...src.vehicles);
   if (src.hasSolidWorld) {
@@ -1823,11 +2363,12 @@ export const extractWorldSources = (index: StaticReachabilityIndex, scope: World
 // ---- Guaranteed structural floor extraction (zero random loot, recursive intersection) ----
 
 interface GuaranteedBundle {
-  readonly items: Set<string>;
-  readonly nonEssentialFurniture: Set<string>;
-  readonly allFurniture: Set<string>;
-  readonly boardings: Set<string>;
+  readonly items: Map<string, number>;
+  readonly nonEssentialRemovableFurniture: Map<string, number>;
+  readonly allFurniture: Map<string, number>;
+  readonly boardings: Map<string, number>;
   readonly filledLiquids: Set<string>;
+  readonly liquidVolumeMicrolitres: Map<string, number>;
   readonly maxConsumableFill: Map<string, number>;
 }
 
@@ -1839,37 +2380,54 @@ interface GuaranteedWalkEnv {
 }
 
 const emptyBundle = (): GuaranteedBundle => ({
-  items: new Set(),
-  nonEssentialFurniture: new Set(),
-  allFurniture: new Set(),
-  boardings: new Set(),
+  items: new Map(),
+  nonEssentialRemovableFurniture: new Map(),
+  allFurniture: new Map(),
+  boardings: new Map(),
   filledLiquids: new Set(),
+  liquidVolumeMicrolitres: new Map(),
   maxConsumableFill: new Map(),
 });
 
 const unionBundles = (bundles: readonly GuaranteedBundle[]): GuaranteedBundle => {
   const out = emptyBundle();
   for (const bundle of bundles) {
-    for (const item of bundle.items) {
-      out.items.add(item);
+    mergeCountMap(out.items, bundle.items);
+    mergeCountMap(out.nonEssentialRemovableFurniture, bundle.nonEssentialRemovableFurniture);
+    mergeCountMap(out.allFurniture, bundle.allFurniture);
+    mergeCountMap(out.boardings, bundle.boardings);
+    mergeSet(out.filledLiquids, bundle.filledLiquids);
+    for (const [liquid, vol] of bundle.liquidVolumeMicrolitres) {
+      addLiquidVolume(out.liquidVolumeMicrolitres, liquid, vol);
     }
-    for (const furniture of bundle.nonEssentialFurniture) {
-      out.nonEssentialFurniture.add(furniture);
-    }
-    for (const furniture of bundle.allFurniture) {
-      out.allFurniture.add(furniture);
-    }
-    for (const boarding of bundle.boardings) {
-      out.boardings.add(boarding);
-    }
-    for (const liquid of bundle.filledLiquids) {
-      out.filledLiquids.add(liquid);
-    }
-    for (const [id, fill] of bundle.maxConsumableFill) {
-      out.maxConsumableFill.set(id, Math.max(out.maxConsumableFill.get(id) ?? 0, fill));
-    }
+    mergeMaxMap(out.maxConsumableFill, bundle.maxConsumableFill);
   }
   return out;
+};
+
+const intersectCountMaps = (maps: readonly ReadonlyMap<string, number>[]): Map<string, number> => {
+  if (maps.length === 0) {
+    return new Map();
+  }
+  const result = new Map<string, number>();
+  for (const [id, firstCount] of maps[0]!) {
+    let minCount = firstCount;
+    let presentInAll = true;
+    for (const other of maps.slice(1)) {
+      const otherCount = other.get(id);
+      if (otherCount === undefined || otherCount <= 0) {
+        presentInAll = false;
+        break;
+      }
+      if (otherCount < minCount) {
+        minCount = otherCount;
+      }
+    }
+    if (presentInAll && minCount > 0) {
+      result.set(id, minCount);
+    }
+  }
+  return result;
 };
 
 const intersectSets = (sets: readonly ReadonlySet<string>[]): Set<string> => {
@@ -1894,44 +2452,40 @@ const intersectBundles = (bundles: readonly GuaranteedBundle[]): GuaranteedBundl
   if (bundles.length === 1) {
     return bundles[0]!;
   }
-  const maxConsumableFill = new Map<string, number>();
-  for (const [id, fill] of bundles[0]!.maxConsumableFill) {
-    const fills = bundles.slice(1).map((bundle) => bundle.maxConsumableFill.get(id));
-    if (fills.every((other): other is number => other !== undefined)) {
-      maxConsumableFill.set(id, Math.min(fill, ...fills));
-    }
-  }
   return {
-    items: intersectSets(bundles.map((bundle) => bundle.items)),
-    nonEssentialFurniture: intersectSets(bundles.map((bundle) => bundle.nonEssentialFurniture)),
-    allFurniture: intersectSets(bundles.map((bundle) => bundle.allFurniture)),
-    boardings: intersectSets(bundles.map((bundle) => bundle.boardings)),
+    items: intersectCountMaps(bundles.map((bundle) => bundle.items)),
+    nonEssentialRemovableFurniture: intersectCountMaps(bundles.map((bundle) => bundle.nonEssentialRemovableFurniture)),
+    allFurniture: intersectCountMaps(bundles.map((bundle) => bundle.allFurniture)),
+    boardings: intersectCountMaps(bundles.map((bundle) => bundle.boardings)),
     filledLiquids: intersectSets(bundles.map((bundle) => bundle.filledLiquids)),
-    maxConsumableFill,
+    liquidVolumeMicrolitres: intersectCountMaps(bundles.map((bundle) => bundle.liquidVolumeMicrolitres)),
+    maxConsumableFill: intersectCountMaps(bundles.map((bundle) => bundle.maxConsumableFill)),
   };
 };
 
-const addGuaranteedDefaultFitted = (
-  index: StaticReachabilityIndex,
-  bundle: GuaranteedBundle,
-  row: FixedLootItemDef,
-  def: NonNullable<ReturnType<Registry['items']['get']>>,
-): void => {
+const addGuaranteedDefaultFitted = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly bundle: GuaranteedBundle;
+  readonly row: FixedLootItemDef;
+  readonly def: NonNullable<ReturnType<Registry['items']['get']>>;
+  readonly count: number;
+}): void => {
+  const { index, bundle, row, def, count } = params;
   const { registry } = index;
   const skipped = new Set(Object.keys(row.fitted ?? {}));
   for (const childId of Object.values(row.fitted ?? {})) {
-    bundle.items.add(childId);
+    addFiniteCap(bundle.items, childId, count);
     noteConsumableFill(registry, bundle.maxConsumableFill, childId, row.charge ?? 1);
   }
   for (const fitted of index.defaultFittedByItem.get(row.item) ?? []) {
     if (!skipped.has(fitted.slot)) {
-      bundle.items.add(fitted.item);
+      addFiniteCap(bundle.items, fitted.item, count);
       noteConsumableFill(registry, bundle.maxConsumableFill, fitted.item, row.charge ?? 1);
     }
   }
   const comesWith = def.consumableSlot?.comesWith;
   if (comesWith !== undefined && !skipped.has(CONSUMABLE_SLOT)) {
-    bundle.items.add(comesWith);
+    addFiniteCap(bundle.items, comesWith, count);
     noteConsumableFill(registry, bundle.maxConsumableFill, comesWith, row.charge ?? 1);
   }
 };
@@ -1947,39 +2501,57 @@ const addGuaranteedFixedRow = (
   if (!def || placedTypeIssue(registry, row.item, context, row.fitted) !== undefined) {
     return;
   }
-  bundle.items.add(row.item);
-  noteConsumableFill(registry, bundle.maxConsumableFill, row.item, row.charge ?? 1);
   const holder = spawnHolder(registry, row.item, row.loose);
+  const perHolder = resolveHolderUnitCount(def, holder, row.fill);
+  const holderCount = row.count ?? 1;
+  const cap = holderCount * perHolder;
+  addFiniteCap(bundle.items, row.item, cap);
+  noteConsumableFill(registry, bundle.maxConsumableFill, row.item, row.charge ?? 1);
   if (holder !== undefined) {
-    bundle.items.add(holder);
+    addFiniteCap(bundle.items, holder, holderCount);
   }
   if (row.liquidContents === undefined) {
-    const initialLiquid = index.initialLiquidByVessel.get(row.item);
-    if (initialLiquid !== undefined) {
-      bundle.filledLiquids.add(initialLiquid);
+    const { vessel } = def;
+    if (vessel?.initialContents.kind === 'filled' && vessel.initialContents.volumeMicrolitres > 0) {
+      bundle.filledLiquids.add(vessel.initialContents.liquid);
+      addLiquidVolume(
+        bundle.liquidVolumeMicrolitres,
+        vessel.initialContents.liquid,
+        vessel.initialContents.volumeMicrolitres * cap,
+      );
     }
-  } else if (row.liquidContents.kind === 'filled') {
+  } else if (row.liquidContents.kind === 'filled' && row.liquidContents.volumeMicrolitres > 0) {
     bundle.filledLiquids.add(row.liquidContents.liquid);
+    addLiquidVolume(
+      bundle.liquidVolumeMicrolitres,
+      row.liquidContents.liquid,
+      row.liquidContents.volumeMicrolitres * cap,
+    );
   }
-  addGuaranteedDefaultFitted(index, bundle, row, def);
+  addGuaranteedDefaultFitted({ index, bundle, row, def, count: cap });
   // Only deterministic authored cartridges/loads count as guaranteed; rolled magazine loads do not.
   if (row.cartridge !== undefined && (row.load ?? 0) > 0) {
-    bundle.items.add(row.cartridge);
+    addFiniteCap(bundle.items, row.cartridge, row.load! * holderCount);
   }
 };
 
-const addGuaranteedPieceToBundle = (
-  index: StaticReachabilityIndex,
-  bundle: GuaranteedBundle,
-  piece: TemplatePieceSummary,
-  buildingLootContext: LootContext,
-): void => {
-  bundle.allFurniture.add(piece.furniture);
-  if (!isEssentialShelterPiece(index.registry, piece)) {
-    bundle.nonEssentialFurniture.add(piece.furniture);
+const addGuaranteedPieceToBundle = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly bundle: GuaranteedBundle;
+  readonly piece: TemplatePieceSummary;
+  readonly buildingLootContext: LootContext;
+  readonly removable: boolean;
+}): void => {
+  const { index, bundle, piece, buildingLootContext, removable } = params;
+  bundle.allFurniture.set(piece.furniture, (bundle.allFurniture.get(piece.furniture) ?? 0) + 1);
+  if (removable && !isEssentialShelterPiece(index.registry, piece)) {
+    bundle.nonEssentialRemovableFurniture.set(
+      piece.furniture,
+      (bundle.nonEssentialRemovableFurniture.get(piece.furniture) ?? 0) + 1,
+    );
   }
   if (piece.boardingType !== undefined) {
-    bundle.boardings.add(piece.boardingType);
+    bundle.boardings.set(piece.boardingType, (bundle.boardings.get(piece.boardingType) ?? 0) + 1);
   }
   const baseContext = withLootDepth(buildingLootContext, piece.lootDepth);
   const pointContext: LootContext =
@@ -1995,8 +2567,16 @@ const guaranteedLeafBundle = (
   buildingLootContext: LootContext,
 ): GuaranteedBundle => {
   const bundle = emptyBundle();
-  for (const piece of summary.pieces) {
-    addGuaranteedPieceToBundle(index, bundle, piece, buildingLootContext);
+  const removals = evaluatePieceRemovability(index.registry, summary.pieces);
+  for (const [i, piece] of summary.pieces.entries()) {
+    const status = removals[i]!;
+    addGuaranteedPieceToBundle({
+      index,
+      bundle,
+      piece,
+      buildingLootContext,
+      removable: status.removable && status.takeApartBlockers.length === 0,
+    });
   }
   for (const point of summary.groundLoot) {
     if (point.supply.kind !== 'fixed') {
@@ -2012,13 +2592,16 @@ const guaranteedLeafBundle = (
   return bundle;
 };
 
-const guaranteedSourceBundle = (
-  env: GuaranteedWalkEnv,
-  rootId: string,
-  buildingLootContext: LootContext,
-  odds: AftermathOdds | undefined,
-): GuaranteedBundle => {
-  const key = `${rootId}\0${contextKey(buildingLootContext)}`;
+interface GuaranteedTarget {
+  readonly rootId: string;
+  readonly style: string | undefined;
+  readonly buildingLootContext: LootContext;
+  readonly odds: AftermathOdds | undefined;
+}
+
+const guaranteedSourceBundle = (env: GuaranteedWalkEnv, target: GuaranteedTarget): GuaranteedBundle => {
+  const { rootId, style, buildingLootContext, odds } = target;
+  const key = `${rootId}\0${style ?? ''}\0${contextKey(buildingLootContext)}\0${aftermathOddsKey(odds)}`;
   const cached = env.memo.get(key);
   if (cached) {
     return cached;
@@ -2027,21 +2610,17 @@ const guaranteedSourceBundle = (
     return emptyBundle();
   }
   env.activeStack.add(rootId);
-  const summary = resolveLeafSummary(env.index, rootId, env.leafResolver);
+  const summary = resolveLeafSummary(env.index, rootId, style, env.leafResolver);
   const result = summary
     ? guaranteedLeafBundle(env.index, summary, buildingLootContext)
-    : guaranteedAssemblyBundle(env, rootId, buildingLootContext, odds);
+    : guaranteedAssemblyBundle(env, target);
   env.activeStack.delete(rootId);
   env.memo.set(key, result);
   return result;
 };
 
-const guaranteedAssemblyBundle = (
-  env: GuaranteedWalkEnv,
-  rootId: string,
-  buildingLootContext: LootContext,
-  odds: AftermathOdds | undefined,
-): GuaranteedBundle => {
+const guaranteedAssemblyBundle = (env: GuaranteedWalkEnv, target: GuaranteedTarget): GuaranteedBundle => {
+  const { rootId, style, buildingLootContext, odds } = target;
   const { registry } = env.index;
   const assembly = registry.mapAssemblies.get(rootId);
   if (!assembly) {
@@ -2055,11 +2634,25 @@ const guaranteedAssemblyBundle = (
   const slotBundles: GuaranteedBundle[] = [];
   for (const slot of assembly.slots) {
     const admitted = kitSlotChoices(registry, slot).filter((choice) => aftermathWeight(registry, choice, nextOdds) > 0);
-    const choiceBundles = admitted.map((choice) => guaranteedSourceBundle(env, choice.ref.id, childContext, nextOdds));
+    const choiceBundles = admitted.map((choice) =>
+      guaranteedSourceBundle(env, {
+        rootId: choice.ref.id,
+        style: choice.ref.style ?? style,
+        buildingLootContext: childContext,
+        odds: nextOdds,
+      }),
+    );
     slotBundles.push(intersectBundles(choiceBundles));
   }
   for (const join of assembly.joins) {
-    slotBundles.push(guaranteedSourceBundle(env, join.seam.piece, childContext, nextOdds));
+    slotBundles.push(
+      guaranteedSourceBundle(env, {
+        rootId: join.seam.piece,
+        style,
+        buildingLootContext: childContext,
+        odds: nextOdds,
+      }),
+    );
   }
   return unionBundles(slotBundles);
 };
@@ -2071,45 +2664,47 @@ const guaranteedPoolOrTemplateBundle = (
   odds: AftermathOdds | undefined,
 ): GuaranteedBundle => {
   const { registry } = env.index;
-  const resolveOne = (id: string): GuaranteedBundle => {
+  const resolveOne = (id: string, style?: string): GuaranteedBundle => {
     const rootCtx = rootLootContextOf(registry, id) ?? siteContext;
-    return guaranteedSourceBundle(env, id, { usage: rootCtx.usage, tier: siteContext.tier }, odds);
+    return guaranteedSourceBundle(env, {
+      rootId: id,
+      style,
+      buildingLootContext: { usage: rootCtx.usage, tier: siteContext.tier },
+      odds,
+    });
   };
   if (source.template !== undefined) {
     return resolveOne(source.template);
   }
-  return intersectBundles(addPoolBuildingSources(registry, source.pool!).map((choice) => resolveOne(choice.id)));
+  return intersectBundles(
+    addPoolBuildingSources(registry, source.pool!).map((choice) => resolveOne(choice.id, choice.style)),
+  );
 };
 
-const mergeGuaranteedBundleIntoWorld = (
-  registry: Registry,
-  world: WorldSources,
-  guaranteed: GuaranteedBundle,
-): void => {
-  for (const item of guaranteed.items) {
+const mergeGuaranteedBundleIntoWorld = (world: WorldSources, guaranteed: GuaranteedBundle): void => {
+  for (const [item, count] of guaranteed.items) {
     world.placed.add(item);
-    addFiniteCap(world.finiteItemCaps, item, 1);
+    addFiniteCap(world.finiteItemCaps, item, count);
   }
   for (const liquid of guaranteed.filledLiquids) {
     world.filledLiquids.add(liquid);
   }
-  for (const [id, fill] of guaranteed.maxConsumableFill) {
-    world.maxConsumableFill.set(id, Math.max(world.maxConsumableFill.get(id) ?? 0, fill));
+  for (const [liquid, vol] of guaranteed.liquidVolumeMicrolitres) {
+    addLiquidVolume(world.liquidVolumeMicrolitres, liquid, vol);
   }
-  // Only non-essential furniture enters take-apart recovery (`placedFurniture`); essential shelter stays intact.
-  for (const furnitureId of guaranteed.nonEssentialFurniture) {
+  mergeMaxMap(world.maxConsumableFill, guaranteed.maxConsumableFill);
+  // Standing guaranteed furniture registers for workstations, while ONLY non-essential removable furniture
+  // enters `removableFurnitureCounts` for take-apart recovery.
+  for (const [furnitureId, count] of guaranteed.allFurniture) {
     world.placedFurniture.add(furnitureId);
-    world.placedFurnitureCounts.set(furnitureId, (world.placedFurnitureCounts.get(furnitureId) ?? 0) + 1);
+    world.placedFurnitureCounts.set(furnitureId, (world.placedFurnitureCounts.get(furnitureId) ?? 0) + count);
   }
-  // Placed non-powered workstations (even fixed ones) remain usable stations without being dismantled.
-  for (const furnitureId of guaranteed.allFurniture) {
-    const def = registry.furniture.get(furnitureId);
-    if (def?.workstation && !def.power) {
-      addWorkstationPresence(world, def.workstation);
-    }
+  for (const [furnitureId, count] of guaranteed.nonEssentialRemovableFurniture) {
+    world.removableFurnitureCounts.set(furnitureId, (world.removableFurnitureCounts.get(furnitureId) ?? 0) + count);
   }
-  for (const boarding of guaranteed.boardings) {
+  for (const [boarding, count] of guaranteed.boardings) {
     world.placedBoardings.add(boarding);
+    world.placedBoardingCounts.set(boarding, (world.placedBoardingCounts.get(boarding) ?? 0) + count);
   }
 };
 
@@ -2118,7 +2713,7 @@ const mergeGuaranteedBundleIntoWorld = (
  * - Walks ONLY `place` asks and `compound` asks with `(chance ?? 1) >= 1`.
  * - Recursively intersects positive-weight alternatives across BOTH assembly slots AND pool-backed asks/children.
  * - Excludes ALL random loot tables, actor loot/outfits, rolled magazine loads, probabilistic terrain/cover,
- *   unserviceable vehicle fittings, and essential shelter pieces (`fixed`, doors, windows, power, parts, beds, ladders).
+ *   unserviceable vehicle fittings, irremovable supporting pieces, and essential shelter pieces.
  */
 export const extractGuaranteedComposedSite = (
   index: StaticReachabilityIndex,
@@ -2153,7 +2748,7 @@ export const extractGuaranteedComposedSite = (
     }
   }
 
-  mergeGuaranteedBundleIntoWorld(registry, world, unionBundles(askBundles));
+  mergeGuaranteedBundleIntoWorld(world, unionBundles(askBundles));
   addStartKitSources(index, world, [start], undefined);
   for (const item of world.placed) {
     world.found.add(item);
