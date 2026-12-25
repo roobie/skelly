@@ -58,6 +58,24 @@ interface Portal {
   readonly lower: Readonly<Vec3>;
   readonly envelope: { readonly min: Readonly<Vec3>; readonly max: Readonly<Vec3> };
 }
+/**
+ * What placed one building of the city, recorded as the planner places it so a review tool never re-derives it. Why it
+ * is not the composer's `BuildingOrigin`: `SiteComposition` must not admit a city's roles, nor a city a composer's
+ * asks. `style` is the one the row drew, absent when the pieces kept their own.
+ */
+export type CityOrigin =
+  | { readonly role: 'lot'; readonly lot: string; readonly style?: string | undefined }
+  | { readonly role: 'service' }
+  | { readonly role: 'start' }
+  | { readonly role: 'lead'; readonly index: number }
+  | { readonly role: 'landmark'; readonly index: number }
+  | { readonly role: 'event'; readonly index: number; readonly lot: string }
+  | { readonly role: 'fill'; readonly cell: Cell; readonly row: number; readonly style?: string | undefined }
+  | { readonly role: 'ring'; readonly side: Side['side']; readonly cell: number; readonly style?: string | undefined }
+  | { readonly role: 'streetProp'; readonly prop: string }
+  | { readonly role: 'perimeter'; readonly part: 'gate' | 'lining'; readonly side: Side['side'] }
+  | { readonly role: 'underground'; readonly element: string };
+
 export interface CityPlan {
   readonly grid: Readonly<CityGrid>;
   readonly floor: number;
@@ -66,6 +84,8 @@ export interface CityPlan {
   /** The street grid inside `bounds`, without the edge ring. */
   readonly core: Rect;
   readonly placements: readonly Placement[];
+  /** Runs parallel to `placements`. */
+  readonly origins: readonly CityOrigin[];
   readonly lots?: readonly PlannedLot[];
   readonly underground: readonly PlannedUnderground[];
   readonly structures: readonly BlockBox[];
@@ -741,7 +761,15 @@ interface FillContext {
   counts: Map<string, number>;
   /** Quota buildings the current pass must place at the earliest slot where each fits. */
   forced: PoolRef[];
+  /** What placed each placement, keyed by it: a retried pass leaves entries for buildings the plan then drops. */
+  origins: Map<Placement, CityOrigin>;
 }
+
+/** Records what placed a building as it is placed. */
+const stand = (context: Pick<FillContext, 'origins'>, placement: Placement, origin: CityOrigin): Placement => {
+  context.origins.set(placement, Object.freeze(origin));
+  return placement;
+};
 export const cityRowStart = (grid: Pick<CityGrid, 'street' | 'pad' | 'blockZ' | 'rows'>, row: number): number =>
   grid.street + grid.pad + Math.floor(row / 2) * (2 * cityRowDepth(grid) + grid.street);
 
@@ -833,7 +861,14 @@ const fillRow = (context: FillContext, [i, j]: Cell, row: number): Placement[] =
     const turn = frontTurn(template, base);
     const [width, depth] = footprint({ template, origin: [0, 0, 0], turn });
     const z = row % 2 === 0 ? bank : bank + 2 * cityRowDepth(grid) - depth;
-    placements.push(freezePlacement({ template, origin: [x, groundedY(template, floor), z], turn }));
+    placements.push(
+      stand(context, freezePlacement({ template, origin: [x, groundedY(template, floor), z], turn }), {
+        role: 'fill',
+        cell: [i, j],
+        row,
+        style: building.style,
+      }),
+    );
     x += width + grid.gap;
   }
   return placements;
@@ -914,13 +949,14 @@ const startPlacement = (
   if (!(scenario && definition)) {
     return undefined;
   }
-  return servicePlacement({
+  const placement = servicePlacement({
     template: startTemplate(context.registry, definition.template, context.seed, scenario),
     floor: context.floor,
     grid: context.grid,
     cell: definition.cell,
     turn: 0,
   });
+  return stand(context, placement, { role: 'start' });
 };
 
 const freezeChoices = (choices: readonly PoolChoice[]) =>
@@ -1000,7 +1036,14 @@ const fillRingCell = (
     const facing = frontTurn(template, turn);
     const extent = footprint({ template, origin: [0, 0, 0], turn: facing });
     const origin = againstWall({ side, ...wall }, { y: groundedY(template, floor), at, extent });
-    placements.push(freezePlacement({ template, origin, turn: facing }));
+    placements.push(
+      stand(context, freezePlacement({ template, origin, turn: facing }), {
+        role: 'ring',
+        side,
+        cell: index,
+        style: building.style,
+      }),
+    );
     at += (alongX ? extent[0] : extent[1]) + grid.gap;
   }
 };
@@ -1054,21 +1097,22 @@ const liningPlacements = (
     }
     if (!(gated && at < context.grid.street && at + along > 0)) {
       const siteId = `perimeter:${side.side}:${k}`;
-      placements.push(standAtWall(context, bounds, side, { id: lining.assembly, siteId, at: () => at }).placement);
+      const { placement } = standAtWall(context, bounds, side, { id: lining.assembly, siteId, at: () => at });
+      placements.push(stand(context, placement, { role: 'perimeter', part: 'lining', side: side.side }));
     }
   }
 };
 
 /** The gate where the central street meets the wall, and the lining along each wall's inside face. */
 const wallPlacements = (context: FillContext, bounds: Rect, { gate, lining }: Perimeter): Placement[] => [
-  ...SIDES.filter(({ alongX }) => gate && alongX).map(
-    (side) =>
-      standAtWall(context, bounds, side, {
-        id: gate!.assembly,
-        siteId: `perimeter:gate:${side.side}`,
-        at: ([fx]) => Math.floor((context.grid.street - fx) / 2),
-      }).placement,
-  ),
+  ...SIDES.filter(({ alongX }) => gate && alongX).map((side) => {
+    const { placement } = standAtWall(context, bounds, side, {
+      id: gate!.assembly,
+      siteId: `perimeter:gate:${side.side}`,
+      at: ([fx]) => Math.floor((context.grid.street - fx) / 2),
+    });
+    return stand(context, placement, { role: 'perimeter', part: 'gate', side: side.side });
+  }),
   ...(lining
     ? SIDES.flatMap((side) =>
         liningPlacements(context, bounds, side, { lining, gated: gate !== undefined && side.alongX }),
@@ -1080,8 +1124,8 @@ const streetPropPlacements = (context: FillContext, cells: Cell[], pitchX: numbe
   const { grid, floor, registry, seed } = context;
   const props = grid.streetProps ?? [];
   return cells.flatMap(([i, j]) =>
-    props.map((prop, index) =>
-      freezePlacement({
+    props.map((prop, index) => {
+      const placement = freezePlacement({
         template: context.compiled(
           pickWeighted(streetPropChoices(registry, prop), Rng.stream(seed, `city:${i},${j}/street-prop:${index}`))!,
           1,
@@ -1090,8 +1134,9 @@ const streetPropPlacements = (context: FillContext, cells: Cell[], pitchX: numbe
         origin: [i * pitchX, floor, j * pitchZ + grid.street + (grid.blockZ * (index + 1)) / (props.length + 1)].map(
           Math.floor,
         ) as Vec3,
-      }),
-    ),
+      });
+      return stand(context, placement, { role: 'streetProp', prop });
+    }),
   );
 };
 
@@ -1165,8 +1210,42 @@ const planService = (
     cell: serviceBlock,
     turn: grid.service?.turn ?? (Rng.stream(seed, `scenario:${scenario.id}:service-turn`).int(0, 3) as Turn),
   });
-  return { service, serviceBlock };
+  return { service: stand(context, service, { role: 'service' }), serviceBlock };
 };
+
+/** Records the placements a lot or a scenario's composition stands, which their own builders place. */
+const standComposed = (
+  context: FillContext,
+  lots: readonly PlannedLot[],
+  composition: ScenarioComposition | undefined,
+  scenario: CityScenarioDef | undefined,
+): void => {
+  for (const { definition, placement, ref } of lots) {
+    if (placement) {
+      stand(context, placement, { role: 'lot', lot: definition.id, style: ref?.style });
+    }
+  }
+  composition?.leads.forEach((placement, index) => {
+    stand(context, placement, { role: 'lead', index });
+  });
+  composition?.landmarks.forEach((placement, index) => {
+    stand(context, placement, { role: 'landmark', index });
+  });
+  composition?.events.forEach((placement, index) => {
+    stand(context, placement, { role: 'event', index, lot: scenario!.composition!.events![index]!.lot });
+  });
+};
+
+const originsOf = (context: FillContext, placements: readonly Placement[]): readonly CityOrigin[] =>
+  Object.freeze(
+    placements.map((placement) => {
+      const origin = context.origins.get(placement);
+      if (!origin) {
+        throw new Error(`No record of what placed "${placement.template.id}" at ${placement.origin.join(',')}`);
+      }
+      return origin;
+    }),
+  );
 
 export const buildCityPlan = ({
   seed,
@@ -1199,6 +1278,7 @@ export const buildCityPlan = ({
     compiled: templateCompiler(registry, seed, scenario?.aftermathOdds),
     counts: new Map(),
     forced: [],
+    origins: new Map(),
   };
   const { service, serviceBlock } = planService(context, scenario, candidates);
   const lots = placeCityLots(registry, grid, { seed, floor, compiled: context.compiled });
@@ -1251,7 +1331,12 @@ export const buildCityPlan = ({
   );
   const structures = perimeter ? cityPerimeter(registry, perimeter, bounds, floor) : [];
   const underground = placeUnderground(grid, { floor, compiled: context.compiled, placements });
-  placements.push(...underground.map(({ placement }) => placement));
+  placements.push(
+    ...underground.map(({ definition, placement }) =>
+      stand(context, placement, { role: 'underground', element: definition.id }),
+    ),
+  );
+  standComposed(context, lots, composition, scenario);
   return Object.freeze({
     grid: freezeGrid(grid),
     floor,
@@ -1265,6 +1350,7 @@ export const buildCityPlan = ({
       }),
     ),
     placements: Object.freeze(placements),
+    origins: originsOf(context, placements),
     lots,
     underground,
     service,
