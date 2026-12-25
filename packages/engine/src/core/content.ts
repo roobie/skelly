@@ -1883,6 +1883,9 @@ const checkFurnitureTurret = (registry: Registry, furniture: FurnitureDef, repor
   if (registry.powerDevices.get(power?.device ?? '')?.kind !== 'consumer') {
     report('furniture', furniture.id, '.turret', 'a turret draws on a consumer');
   }
+  if (power?.instruments?.kind !== 'turret') {
+    report('furniture', furniture.id, '.turret', 'a turret needs a turret look for its head');
+  }
   if (!registry.damageKinds.has(turret.beam.kind)) {
     report('furniture', furniture.id, '.turret.beam.kind', `no damage kind "${turret.beam.kind}"`);
   }

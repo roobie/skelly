@@ -97,5 +97,37 @@ const ChargerInstrumentsSchema = strictObject({
   latch: strictObject({ set: Boxes, clear: Boxes }),
 });
 
-/** Positions are blocks from the origin cell's centre, in the housing's own axes. */
-export const PowerInstrumentsSchema = variant('kind', [PlantInstrumentsSchema, ChargerInstrumentsSchema]);
+/**
+ * A turret's head and what its shots look like. Positions are blocks from the turret's pivot in the head's own axes,
+ * which look out of -Z.
+ */
+const TurretInstrumentsSchema = strictObject({
+  kind: literal('turret'),
+  /** Turns with the head's yaw only. */
+  yoke: Boxes,
+  /** Turns with yaw and pitch, as the lens does. */
+  head: Boxes,
+  /** Dark without power; it glows from `guard` to `locked` as the lock fills. */
+  lens: strictObject({
+    position: Position,
+    size: Dimensions,
+    color: Color,
+    glow: Color,
+    guard: Positive,
+    locked: Positive,
+  }),
+  /** One shot: a line in the turret's beam colour, a flash where it ends and the light both cast. */
+  beam: strictObject({
+    widthMetres: Positive,
+    lifeRealSeconds: Positive,
+    flashRadiusMetres: Positive,
+    light: strictObject({ intensity: Positive, radiusMetres: Positive }),
+  }),
+});
+
+/** Positions of a plant's or charger's look are blocks from the origin cell's centre, in the housing's own axes. */
+export const PowerInstrumentsSchema = variant('kind', [
+  PlantInstrumentsSchema,
+  ChargerInstrumentsSchema,
+  TurretInstrumentsSchema,
+]);
