@@ -458,6 +458,17 @@ interface Output {
   readonly drive: number;
   /** Newton metres along the nose, which every wheel takes alike. */
   readonly braking: number;
+  /** Whether the pedal is up while the wheels turn the engine above idle, where it is fed no fuel. */
+  readonly overrun?: true;
+}
+
+/** What a running engine did over one drive step, which the fuel it burns follows from. */
+export interface EngineWork {
+  readonly revs: number;
+  /** The share of the step the engine was fed fuel: none on the overrun, and less than all at the limiter. */
+  readonly firing: number;
+  /** The torque it gave at the crank over the step, in newton metres, the engine's braking apart. */
+  readonly crankNewtonMetres: number;
 }
 
 /** The whole of a `Powertrain`'s state between two steps, as plain data: what a save holds of it. */
@@ -552,6 +563,11 @@ export class Powertrain {
    * gear at a standstill. See `selected` for the clutch at any moment.
    */
   private engagement = 0;
+  /**
+   * What the engine did on the last drive step, until `takeWork` takes it. A hard-private field, as it is no part of the
+   * powertrain's state: what compares two cars by their fields must not see it.
+   */
+  #work: EngineWork | undefined;
 
   /**
    * `legOf` gives, for each wheel, the index in `plan.legs` of the leg that drives it, if any. `from` is a saved
@@ -597,6 +613,19 @@ export class Powertrain {
 
   get stopped(): boolean {
     return !this.running;
+  }
+
+  /** What the engine did on the drive step since the last call; undefined when there was none, or it is stopped. */
+  takeWork(): EngineWork | undefined {
+    const work = this.#work;
+    this.#work = undefined;
+    return work;
+  }
+
+  /** Stops the engine for want of fuel. A starter held through it has to be let go before it cranks again. */
+  runDry(): void {
+    this.stop();
+    this.starterHeld = undefined;
   }
 
   /** Starts the starter's count again, for a key not held, on a step that does not drive the build. */
@@ -809,6 +838,7 @@ export class Powertrain {
       revs: throttle > 0 ? Math.min(Math.max(coupled, this.launchRevs), engine.redlineRevs) : coupled,
       drive: throttle * this.torqueAt(raw) * ratio,
       braking: -Math.sign(output) * (1 - throttle) * engine.brakingNm * rev * ratio,
+      ...(throttle <= 0 && raw > engine.idleRevs && { overrun: true }),
     };
   }
 
@@ -830,6 +860,7 @@ export class Powertrain {
         revs,
         drive: throttle * curveAt(engine.torqueCurve, turning) * ratio,
         braking: -Math.sign(output) * (1 - throttle) * engine.brakingNm * rev * ratio,
+        ...(throttle <= 0 && turning > engine.idleRevs && { overrun: true }),
       };
     }
     if (throttle <= 0) {
@@ -974,9 +1005,18 @@ export class Powertrain {
     const engaged = this.outputOf(demand, output, { onGround, pullIn });
     const torquesAt = torquesIn(this.gear, engaged);
     const through = engaged.drive > 0 ? this.redlineShare(this.gear, torquesAt, answer) : 1;
+    const revs = through < 1 ? engine.redlineRevs : engaged.revs;
+    this.#work = this.running
+      ? {
+          revs,
+          firing: engaged.overrun ? 0 : through,
+          // Only a gear the engine drives through has a drive, so the ratio is one the box holds.
+          crankNewtonMetres: engaged.drive > 0 ? (through * engaged.drive) / this.ratioOf(this.gear) : 0,
+        }
+      : undefined;
     return {
       ...this.selected,
-      revs: through < 1 ? engine.redlineRevs : engaged.revs,
+      revs,
       stopped: !this.running,
       torques: torquesAt(through),
     };

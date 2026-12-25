@@ -41,6 +41,8 @@ const POWERTRAIN: Pick<DrivePlan, 'engine' | 'gearbox'> = {
     brakingNm: 40,
     startSimSeconds: simSeconds(0.5),
     fuel: 'gasoline',
+    idleLitresPerSimHour: 1,
+    litresPerKilowattHour: 0.3,
   },
   gearbox: { shift: 'automatic', ratios: [3.6, 2.1, 1.4, 1.0, 0.8], reverseRatio: 4.8, shiftMargin: 0.05 },
 };

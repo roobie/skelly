@@ -18,6 +18,8 @@ const ENGINE: VehicleEngine = {
   brakingNm: 40,
   startSimSeconds: simSeconds(0.5),
   fuel: 'gasoline',
+  idleLitresPerSimHour: 1,
+  litresPerKilowattHour: 0.3,
 };
 const STEERING = { turnPerSimSecond: 2.5, centrePerSimSecond: 4 };
 const MANUAL: VehicleGearbox = {

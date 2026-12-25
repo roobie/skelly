@@ -143,6 +143,8 @@ const fixtureEngine = (fuel: string) =>
       brakingNm: 40,
       startSimSeconds: 0.5,
       fuel,
+      idleLitresPerSimHour: 1,
+      litresPerKilowattHour: 0.3,
     },
   });
 
