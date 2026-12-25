@@ -60,6 +60,13 @@ describe('time lint boundary and naming rules', () => {
     ]);
   });
 
+  it('asks no clock of an energy in watt-hours, and still asks one of the hour beside it', () => {
+    const source = JSON.stringify({ litresPerKilowattHour: 1, capacityWattHours: 2, kilowattHoursPerHour: 3 });
+    expect(
+      temporalNameFindings('fixture.json', source, 'json').map((finding) => finding.match(FIELD_NAME)?.[1]),
+    ).toEqual(['kilowattHoursPerHour']);
+  });
+
   it('accepts the motion export seconds only as the duration of a timeline leg', () => {
     const legs = JSON.stringify({ legs: [{ to: 'open', seconds: 0.1 }] });
     expect(temporalNameFindings('fixture.json', legs, 'json')).toEqual([]);

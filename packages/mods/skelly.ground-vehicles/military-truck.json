@@ -16,7 +16,9 @@
         "engine": {
           "brakingNm": 180,
           "fuel": "diesel",
+          "idleLitresPerSimHour": 2,
           "idleRevs": 700,
+          "litresPerKilowattHour": 0.23499999999999999,
           "redlineRevs": 3000,
           "startSimSeconds": 1.2,
           "torqueCurve": [[700, 700], [1300, 950], [1900, 1050], [2500, 900], [3000, 700]]

@@ -401,7 +401,9 @@ and wall-clock time cannot be silently confused. The pure simulation accepts
 Sim time only; Game time derives from it through the world's clock, while
 Real time stays at the frame, input, and presentation boundary. Duration and
 rate conversions use named helpers, and content rates use the Game clock so
-clock-ratio tuning does not retune content. See `packages/engine/src/core/time.ts`,
+clock-ratio tuning does not retune content. A vehicle engine's idle rate is on the
+Sim clock instead, which a car drives by: its range must stay true when the pace of
+days changes. See `packages/engine/src/core/time.ts`,
 `packages/engine/src/core/temporalFields.ts`, and the `lint:time` contract in
 `packages/deadvox/tools/time-lint.mjs`.
 

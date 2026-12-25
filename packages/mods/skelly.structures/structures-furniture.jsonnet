@@ -46,6 +46,19 @@ local takeApart(minutes, offcuts, nails) = {
     },
   },
 };
+local takeApartPlanks(minutes, planks, nails, extra=[]) = {
+  takeApart: {
+    yield: {
+      timeGameMinutes: minutes,
+      skill: 'crafting',
+      qualities: { hammering: 1 },
+      yields: [
+        { item: 'wooden_plank', count: planks, fractions: recovered, rounding: 'floor' },
+        { item: 'nails', count: nails, fractions: recovered, rounding: 'floor' },
+      ] + extra,
+    },
+  },
+};
 local rail = function(x) { position: [x, 0, 0.55], size: [0.12, 1, 0.12] };
 local rung = function(y) { position: [0.1, y, 0.6], size: [1.8, 0.08, 0.08] };
 local crate = {
@@ -178,7 +191,7 @@ local basics = shape.colliding({
       wear: { from: 0, to: 0.4 },
       appearance: { kind: 'cabinet', surface: 'wood' },
       container: { pockets: [{ grid: [9, 18], handlingSimSeconds: 1.2 }] },
-    },
+    } + takeApartPlanks(25, 6, 12, [{ item: 'hinge_set', count: 1, fractions: recovered, rounding: 'floor' }]),
     {
       id: 'desk',
       name: 'Desk',
@@ -197,7 +210,7 @@ local basics = shape.colliding({
         { position: [1.05, 0.9, 1.75], size: [1.7, 0.8, 0.1] },
       ],
       container: { pockets: [{ grid: [5, 3], handlingSimSeconds: 1.0 }] },
-    },
+    } + takeApartPlanks(20, 4, 10),
     {
       id: 'shelf',
       name: 'Shelf',
@@ -215,7 +228,7 @@ local basics = shape.colliding({
         { position: [0.12, 2.8, 0], size: [1.76, 0.1, 0.88] },
       ],
       container: { pockets: [{ grid: [9, 18], handlingSimSeconds: 0.8 }] },
-    } + takeApart(20, 6, 12),
+    } + takeApartPlanks(20, 4, 8),
     {
       id: 'workbench',
       name: 'Workbench',
@@ -234,10 +247,10 @@ local basics = shape.colliding({
       ],
       workstation: {
         id: 'workbench',
-        qualities: { hammering: 1, sawing: 1 },
+        qualities: { clamping: 1 },
         workFactorBonus: 0.2,
       },
-    },
+    } + takeApartPlanks(30, 6, 8),
     {
       id: 'grinding_wheel',
       name: 'Grinding wheel',
@@ -307,7 +320,7 @@ local basics = shape.colliding({
         { position: [1.05, 0.57, 3.2], size: [0.75, 0.14, 0.6], color: '#ece9df' },
       ],
       rest: { quality: 1, sleep: true },
-    },
+    } + takeApartPlanks(20, 4, 8, [{ item: 'rag', count: 4, fractions: recovered, rounding: 'floor' }]),
     {
       id: 'chair',
       name: 'Chair',
@@ -446,7 +459,7 @@ local unshaped = [
         skill: 'crafting',
         yields: [
           { item: 'wooden_plank', count: 3, fractions: recovered, rounding: 'floor' },
-          { item: 'nails', count: 12, fractions: recovered, rounding: 'floor' },
+          { item: 'nails', count: 8, fractions: recovered, rounding: 'floor' },
         ],
       },
     },

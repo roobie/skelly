@@ -98,7 +98,22 @@
           "turn": 2
         },
         {
-          "at": [26, 0, 14],
+          "at": [27, 0, 14],
+          "choices": [
+            {
+              "ref": {
+                "id": "holdout_yard_tools",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "yard_tools",
+          "size": [3, 5, 3],
+          "turn": 0
+        },
+        {
+          "at": [24, 0, 14],
           "choices": [
             {
               "ref": {
@@ -507,6 +522,58 @@
       },
       "ports": [],
       "size": [2, 5, 2],
+      "style": "holdout_plant"
+    },
+    {
+      "anchors": {},
+      "id": "holdout_yard_tools",
+      "layers": [
+        ["kkk", "kkk", "kkk"],
+        ["...", ".T.", "..."],
+        ["...", "...", "..."],
+        ["...", "...", "..."],
+        ["...", "...", "..."]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Industrial"]
+      },
+      "ownership": {
+        "layers": [
+          ["SSS", "SSS", "SSS"],
+          ["AAA", "AAA", "AAA"],
+          ["AAA", "AAA", "AAA"],
+          ["AAA", "AAA", "AAA"],
+          ["AAA", "AAA", "AAA"]
+        ]
+      },
+      "palette": {
+        ".": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "T": {
+          "groundLoot": {
+            "items": [
+              {
+                "condition": 0.45000000000000001,
+                "item": "hand_saw"
+              },
+              {
+                "condition": 0.45000000000000001,
+                "item": "hammer"
+              }
+            ],
+            "kind": "fixed"
+          }
+        },
+        "k": {
+          "material": "footing",
+          "role": "support"
+        }
+      },
+      "ports": [],
+      "size": [3, 5, 3],
       "style": "holdout_plant"
     },
     {
@@ -3911,8 +3978,8 @@
         "repair_crowbar",
         "repair_brick",
         "repair_planks",
-        "sawn_plank",
         "door_bar",
+        "build_sawhorse",
         "make_rope",
         "assemble_fastener_pack",
         "rag_to_cloth_strip",
@@ -3921,6 +3988,7 @@
         "build_timber_beam",
         "build_wood_door",
         "build_wood_shelf",
+        "build_workbench",
         "board_up_door",
         "board_up_window",
         "panel_window",
@@ -4010,8 +4078,8 @@
           "repair_crowbar",
           "repair_brick",
           "repair_planks",
-          "sawn_plank",
           "door_bar",
+          "build_sawhorse",
           "make_rope",
           "assemble_fastener_pack",
           "rag_to_cloth_strip",
@@ -4020,6 +4088,7 @@
           "build_timber_beam",
           "build_wood_door",
           "build_wood_shelf",
+          "build_workbench",
           "board_up_door",
           "board_up_window",
           "panel_window",

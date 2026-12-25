@@ -64,6 +64,8 @@ export const vehicleLockerStart = {
           placementKey: 'fixture.vehicle-locker.car',
           position: [0, ground + 0.5, -5.25],
           facing: 'n',
+          // biome-ignore lint/style/useNamingConvention: a fitting id of the vehicle's blueprint.
+          liquids: { fuel_tank: { liquid: 'gasoline', volumeMicrolitres: 20_000_000 } },
         },
       ],
     },

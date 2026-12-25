@@ -21,6 +21,69 @@ export const blockBreakYields = (registry: Registry, block: BlockDef): BlockMate
   return 'yields' in result ? result.yields : registry.blockMaterials.get(block.material)!.rubble;
 };
 
+export interface BlockTransitionStep {
+  readonly yields: readonly { readonly route: string; readonly items: BlockMaterialDef['rubble'] }[];
+  readonly nextBlocks: readonly string[];
+}
+
+const solidBlockTransitions = (
+  registry: Registry,
+  block: BlockDef,
+  material: BlockMaterialDef,
+): BlockTransitionStep => {
+  const yields: { readonly route: string; readonly items: BlockMaterialDef['rubble'] }[] = [];
+  const nextBlocks: string[] = [];
+  if (material.breakable || material.crumblesUnderLoad) {
+    const broken = blockBreakYields(registry, block);
+    if (broken.length > 0) {
+      yields.push({ route: 'block break', items: broken });
+    }
+  }
+  const fallsTo = blockFallResult(registry, block);
+  if ('yields' in fallsTo) {
+    if (fallsTo.yields.length > 0) {
+      yields.push({ route: 'block collapse', items: fallsTo.yields });
+    }
+  } else if (fallsTo.block !== block.id && registry.blockIds.has(fallsTo.block)) {
+    nextBlocks.push(fallsTo.block);
+  }
+  return { yields, nextBlocks };
+};
+
+/**
+ * Runtime-attainable item drops and block transitions for one block type: rubble clearing,
+ * direct break or impact crumbling (only where breakable or crumbling), support collapse,
+ * and fire conversion. Shared by conservation and reversible-family audits.
+ */
+export const blockTransitions = (
+  registry: Registry,
+  id: string,
+  rubbleIds: ReadonlySet<string>,
+): BlockTransitionStep => {
+  const block = registry.blocks[registry.blockIds.get(id) ?? -1];
+  const material = registry.blockMaterials.get(block?.material ?? '');
+  if (!(block && material)) {
+    return { yields: [], nextBlocks: [] };
+  }
+  const yields: { readonly route: string; readonly items: BlockMaterialDef['rubble'] }[] = [];
+  const nextBlocks: string[] = [];
+  if (rubbleIds.has(id) && material.rubble.length > 0) {
+    yields.push({ route: 'rubble clear', items: material.rubble });
+  }
+  if (block.solid) {
+    const solid = solidBlockTransitions(registry, block, material);
+    yields.push(...solid.yields);
+    nextBlocks.push(...solid.nextBlocks);
+  }
+  if (material.flammability) {
+    const burnTarget = block.burnsTo ?? material.flammability.burnsTo;
+    if (burnTarget !== block.id && registry.blockIds.has(burnTarget) && !nextBlocks.includes(burnTarget)) {
+      nextBlocks.push(burnTarget);
+    }
+  }
+  return { yields, nextBlocks };
+};
+
 /** A registry's content is fixed, and searches ask this of every cell they read. */
 const RUBBLE_IDS = new WeakMap<Registry, ReadonlySet<string>>();
 

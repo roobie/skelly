@@ -6,6 +6,7 @@ import { SKILL_LEVEL_LEGENDARY } from '@skelly/engine/internal/core/skillLevels.
 import { gameMinutes, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { Inventory, indexCraftReach, planCraft, requirementStatus } from '@skelly/engine/inventory';
 import { bindReach, Character, practiceForNextLevel, type ReachSnapshot } from '@skelly/engine/sim';
+import { recipeForDestination } from '@skelly/engine/world';
 import { getDotPath, safeParse } from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry, baseRegistryWith } from './baseRegistry.ts';
@@ -485,7 +486,7 @@ describe('pure craft planner', () => {
       clock: BASE_CLOCK,
     })();
     expect(planCraft(recipe([[{ item: 'school_backpack', count: 1 }]]), snapshot, character)).toMatchObject({
-      missing: { components: [{ alternatives: [{ item: 'school_backpack', needed: 1, available: 0 }] }] },
+      missing: { components: [{ alternatives: [{ item: 'school_backpack', needed: 1n, available: 0n }] }] },
     });
   });
 
@@ -604,5 +605,366 @@ describe('pure craft planner', () => {
     if (benchmarking) {
       process.stdout.write(`CRAFT_PLANNER_200 ${JSON.stringify({ items, indexMs, timings })}\n`);
     }
+  });
+
+  it('preserves exact bigint component totals above Number.MAX_SAFE_INTEGER in craft planning and escrow validation', () => {
+    const maxSafe = Number.MAX_SAFE_INTEGER;
+    const hugeRegistry = baseRegistryWith([
+      {
+        source: 'fixture-huge-craft.json',
+        data: {
+          items: [
+            {
+              id: 'fixture_huge_stock',
+              workInProgress: false,
+              name: 'Fixture huge stock',
+              category: 'material',
+              weight: 1,
+              size: [1, 1],
+              stack: maxSafe,
+            },
+            {
+              id: 'fixture_huge_bundle',
+              workInProgress: false,
+              name: 'Fixture huge bundle',
+              category: 'material',
+              weight: 1,
+              size: [1, 1],
+              salvageTimeGameMinutes: 2,
+              salvage: [
+                { item: 'fixture_huge_stock', count: maxSafe },
+                { item: 'fixture_huge_stock', count: 6 },
+              ],
+            },
+          ],
+          itemEconomy: [
+            { id: 'fixture_huge_stock', usage: [], tiers: [], notLoot: true },
+            { id: 'fixture_huge_bundle', usage: [], tiers: [], notLoot: true },
+          ],
+          recipes: [
+            {
+              id: 'fixture_make_huge_bundle',
+              category: [...registry.recipeCategories.keys()][0]!,
+              tags: [],
+              searchTerms: [],
+              result: { item: 'fixture_huge_bundle', count: 1 },
+              timeGameMinutes: 5,
+              skills: {},
+              qualities: {},
+              components: [
+                [{ item: 'fixture_huge_stock', count: 1 }],
+                [{ item: 'fixture_huge_stock', count: maxSafe }],
+                [{ item: 'fixture_huge_stock', count: 4 }],
+                [{ item: 'fixture_huge_stock', count: 1 }],
+              ],
+            },
+          ],
+        },
+      },
+    ]);
+    const hugeRecipe = hugeRegistry.recipes.get('fixture_make_huge_bundle')!;
+    const actor = { skills: {}, knownRecipes: new Set([hugeRecipe.id]) };
+    const stageStacks = (secondCount: number) => {
+      const inv = new Inventory(hugeRegistry);
+      const first = inv.create('fixture_huge_stock', maxSafe);
+      const second = inv.create('fixture_huge_stock', secondCount);
+      expect(inv.add(first, { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
+      expect(inv.add(second, { kind: 'pile', pos: [1, 0, 0] })).toBe(true);
+      const snapshot = bindReach({
+        chestHeightMetres: FIXTURE_CHEST_METRES,
+        inventory: inv,
+        position: [0, 0, 0],
+        blockSize: 0.5,
+        clock: BASE_CLOCK,
+      })();
+      return { inv, result: planCraft(hugeRecipe, snapshot, actor) };
+    };
+
+    // In IEEE-754 number arithmetic, (((1 + M) + 4) + 1) rounds down to M + 5; exact planning must reject M + 5.
+    const shortPlan = stageStacks(5).result;
+    expect('missing' in shortPlan).toBe(true);
+
+    const exact = stageStacks(6);
+    expect('plan' in exact.result).toBe(true);
+    if (!('plan' in exact.result)) {
+      return;
+    }
+    expect(exact.result.plan.components.map(({ count }) => count).sort((a, b) => a - b)).toEqual([6, maxSafe]);
+
+    // Start the accepted plan through its owner, snapshot it, and verify restoration rejects a 1-unit shortage.
+    const wip = exact.inv.beginWork(exact.result.plan);
+    expect(wip?.work?.kind).toBe('craft');
+    const acceptedSnapshot = structuredClone(exact.inv.snapshotState());
+    expect(() => Inventory.restoreState(hugeRegistry, acceptedSnapshot)).not.toThrow();
+
+    const shortedSnapshot = structuredClone(acceptedSnapshot);
+    const heldWip = shortedSnapshot.hands.right ?? shortedSnapshot.hands.left;
+    expect(heldWip?.work?.kind).toBe('craft');
+    const smallerStack = heldWip!.work!.components.find((component) => component.count === 6);
+    expect(smallerStack).toBeDefined();
+    smallerStack!.count = 5;
+    expect(() => Inventory.restoreState(hugeRegistry, shortedSnapshot)).toThrow('Craft inputs do not match recipe');
+  });
+
+  it('preserves exact bigint totals when scaling facing-block runs in planning and escrow validation', () => {
+    const maxSafe = Number.MAX_SAFE_INTEGER;
+    const baseFacingRecipe = [...registry.recipes.values()].find((entry) => entry.facingBlocks !== undefined);
+    expect(baseFacingRecipe).toBeDefined();
+    const runRegistry = baseRegistryWith([
+      {
+        source: 'fixture-huge-run-craft.json',
+        data: {
+          items: [
+            {
+              id: 'fixture_run_stock',
+              workInProgress: false,
+              name: 'Fixture run stock',
+              category: 'material',
+              weight: 1,
+              size: [1, 1],
+              stack: maxSafe,
+            },
+          ],
+          itemEconomy: [{ id: 'fixture_run_stock', usage: [], tiers: [], notLoot: true }],
+          recipes: [
+            {
+              id: 'fixture_make_huge_run',
+              category: [...registry.recipeCategories.keys()][0]!,
+              tags: [],
+              searchTerms: [],
+              placementReviewOrder: baseFacingRecipe!.placementReviewOrder,
+              result: baseFacingRecipe!.result,
+              facingBlocks: baseFacingRecipe!.facingBlocks,
+              timeGameMinutes: 5,
+              skills: {},
+              qualities: {},
+              components: [[{ item: 'fixture_run_stock', count: maxSafe }]],
+            },
+          ],
+        },
+      },
+    ]);
+    const runRecipe = runRegistry.recipes.get('fixture_make_huge_run')!;
+    const runDestination = {
+      kind: 'run' as const,
+      pos: [0, 0, 0] as [number, number, number],
+      axis: 'x' as const,
+      length: 3,
+    };
+    const scaledRecipe = recipeForDestination(runRecipe, runDestination);
+    const actor = { skills: {}, knownRecipes: new Set([runRecipe.id]) };
+    const stageRun = (thirdCount: number) => {
+      const inv = new Inventory(runRegistry);
+      expect(inv.add(inv.create('fixture_run_stock', maxSafe), { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
+      expect(inv.add(inv.create('fixture_run_stock', maxSafe), { kind: 'pile', pos: [1, 0, 0] })).toBe(true);
+      expect(inv.add(inv.create('fixture_run_stock', thirdCount), { kind: 'pile', pos: [-1, 0, 0] })).toBe(true);
+      const snapshot = bindReach({
+        chestHeightMetres: FIXTURE_CHEST_METRES,
+        inventory: inv,
+        position: [0, 0, 0],
+        blockSize: 0.5,
+        clock: BASE_CLOCK,
+      })();
+      return { inv, result: planCraft(scaledRecipe, snapshot, actor) };
+    };
+
+    // 3 * M is 27021597764222973, whereas float multiplication rounds down to 27021597764222972 (3 * M - 1).
+    const shortage = stageRun(maxSafe - 1).result;
+    expect('missing' in shortage).toBe(true);
+    if ('missing' in shortage) {
+      expect(shortage.missing.components[0]?.alternatives[0]).toMatchObject({
+        kind: 'item',
+        item: 'fixture_run_stock',
+        needed: 27021597764222973n,
+        available: 27021597764222972n,
+      });
+      expect(shortage.refusal.reason).toContain('27021597764222973');
+      expect(shortage.refusal.reason).toContain('27021597764222972');
+    }
+
+    const exact = stageRun(maxSafe);
+    expect('plan' in exact.result).toBe(true);
+    if (!('plan' in exact.result)) {
+      return;
+    }
+    const wip = exact.inv.beginWork({ ...exact.result.plan, destination: runDestination });
+    expect(wip?.work?.kind).toBe('craft');
+    const acceptedSnapshot = structuredClone(exact.inv.snapshotState());
+    expect(() => Inventory.restoreState(runRegistry, acceptedSnapshot)).not.toThrow();
+
+    const shortedSnapshot = structuredClone(acceptedSnapshot);
+    const heldWip = shortedSnapshot.hands.right ?? shortedSnapshot.hands.left;
+    expect(heldWip?.work?.kind).toBe('craft');
+    heldWip!.work!.components[0]!.count = maxSafe - 1;
+    expect(() => Inventory.restoreState(runRegistry, shortedSnapshot)).toThrow('Craft inputs do not match recipe');
+  });
+
+  it('rejects aggregate liquid draws exceeding Number.MAX_SAFE_INTEGER per unit before selecting alternatives', () => {
+    const perCell = 2 ** 51 - 1;
+    const baseFacingRecipe = [...registry.recipes.values()].find((entry) => entry.facingBlocks !== undefined);
+    expect(baseFacingRecipe).toBeDefined();
+    const liquidRunRegistry = baseRegistryWith([
+      {
+        source: 'fixture-huge-liquid-run.json',
+        data: {
+          liquids: [{ id: 'fixture_water', name: 'Fixture water', densityGramsPerMillilitre: 1 }],
+          items: [
+            {
+              id: 'fixture_solid_alt',
+              workInProgress: false,
+              name: 'Fixture solid alt',
+              category: 'material',
+              weight: 1,
+              size: [1, 1],
+              stack: 16,
+            },
+            {
+              id: 'fixture_huge_tank',
+              workInProgress: false,
+              name: 'Fixture huge tank',
+              category: 'tool',
+              weight: 1,
+              size: [1, 1],
+              vessel: {
+                capacityMicrolitres: Number.MAX_SAFE_INTEGER,
+                accepts: ['fixture_water'],
+                initialContents: {
+                  kind: 'filled',
+                  liquid: 'fixture_water',
+                  volumeMicrolitres: Number.MAX_SAFE_INTEGER,
+                },
+              },
+            },
+          ],
+          itemEconomy: [
+            { id: 'fixture_solid_alt', usage: [], tiers: [], notLoot: true },
+            { id: 'fixture_huge_tank', usage: [], tiers: [], notLoot: true },
+          ],
+          recipes: [
+            {
+              id: 'fixture_liquid_run',
+              category: [...registry.recipeCategories.keys()][0]!,
+              tags: [],
+              searchTerms: [],
+              placementReviewOrder: baseFacingRecipe!.placementReviewOrder,
+              result: baseFacingRecipe!.result,
+              facingBlocks: baseFacingRecipe!.facingBlocks,
+              timeGameMinutes: 5,
+              skills: {},
+              qualities: {},
+              components: [
+                [{ liquid: 'fixture_water', volumeMicrolitres: perCell }],
+                [
+                  { liquid: 'fixture_water', volumeMicrolitres: perCell },
+                  { item: 'fixture_solid_alt', count: 1 },
+                ],
+              ],
+            },
+          ],
+        },
+      },
+    ]);
+    const runRecipe = liquidRunRegistry.recipes.get('fixture_liquid_run')!;
+    const runDestination = {
+      kind: 'run' as const,
+      pos: [0, 0, 0] as [number, number, number],
+      axis: 'x' as const,
+      length: 3,
+    };
+    const scaledRecipe = recipeForDestination(runRecipe, runDestination);
+    const inv = new Inventory(liquidRunRegistry);
+    expect(inv.add(inv.create('fixture_huge_tank'), { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
+    expect(inv.add(inv.create('fixture_huge_tank'), { kind: 'pile', pos: [1, 0, 0] })).toBe(true);
+    expect(inv.add(inv.create('fixture_solid_alt', 3), { kind: 'pile', pos: [-1, 0, 0] })).toBe(true);
+    const snapshot = bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory: inv,
+      position: [0, 0, 0],
+      blockSize: 0.5,
+      clock: BASE_CLOCK,
+    })();
+    const actor = { skills: {}, knownRecipes: new Set([runRecipe.id]) };
+
+    const automatic = planCraft(scaledRecipe, snapshot, actor);
+    expect('plan' in automatic).toBe(true);
+    if (!('plan' in automatic)) {
+      return;
+    }
+    expect(automatic.plan.selectedAlternatives[1]).toEqual({ kind: 'item', item: 'fixture_solid_alt' });
+    const wip = inv.beginWork({ ...automatic.plan, destination: runDestination });
+    expect(wip?.work?.kind).toBe('craft');
+
+    const forcedLiquid = planCraft(scaledRecipe, snapshot, actor, {
+      prefer: { 1: { kind: 'liquid', liquid: 'fixture_water' } },
+    });
+    expect('missing' in forcedLiquid).toBe(true);
+  });
+
+  it('plans and validates craft escrow iteratively for 12,000 single-option component groups', () => {
+    const groupCount = 12_000;
+    const deepRegistry = baseRegistryWith([
+      {
+        source: 'fixture-deep-craft-groups.json',
+        data: {
+          items: [
+            {
+              id: 'fixture_deep_group_part',
+              workInProgress: false,
+              name: 'Fixture deep group part',
+              category: 'material',
+              weight: 1,
+              size: [1, 1],
+              stack: groupCount,
+            },
+            {
+              id: 'fixture_deep_group_result',
+              workInProgress: false,
+              name: 'Fixture deep group result',
+              category: 'material',
+              weight: 10,
+              size: [1, 2],
+            },
+          ],
+          itemEconomy: [
+            { id: 'fixture_deep_group_part', usage: [], tiers: [], notLoot: true },
+            { id: 'fixture_deep_group_result', usage: [], tiers: [], notLoot: true },
+          ],
+          recipes: [
+            {
+              id: 'fixture_make_deep_group_result',
+              category: [...registry.recipeCategories.keys()][0]!,
+              tags: [],
+              searchTerms: [],
+              result: { item: 'fixture_deep_group_result', count: 1 },
+              timeGameMinutes: 5,
+              skills: {},
+              qualities: {},
+              components: Array.from({ length: groupCount }, () => [{ item: 'fixture_deep_group_part', count: 1 }]),
+            },
+          ],
+        },
+      },
+    ]);
+    const deepRecipe = deepRegistry.recipes.get('fixture_make_deep_group_result')!;
+    const inv = new Inventory(deepRegistry);
+    expect(inv.add(inv.create('fixture_deep_group_part', groupCount), { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
+    const snapshot = bindReach({
+      chestHeightMetres: FIXTURE_CHEST_METRES,
+      inventory: inv,
+      position: [0, 0, 0],
+      blockSize: 0.5,
+      clock: BASE_CLOCK,
+    })();
+    const actor = { skills: {}, knownRecipes: new Set([deepRecipe.id]) };
+
+    const planned = planCraft(deepRecipe, snapshot, actor);
+    expect('plan' in planned).toBe(true);
+    if (!('plan' in planned)) {
+      return;
+    }
+    const wip = inv.beginWork(planned.plan);
+    expect(wip?.work?.kind).toBe('craft');
+    const saved = structuredClone(inv.snapshotState());
+    expect(() => Inventory.restoreState(deepRegistry, saved)).not.toThrow();
   });
 });

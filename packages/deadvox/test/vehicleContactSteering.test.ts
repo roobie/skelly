@@ -305,6 +305,8 @@ describe('a raycast car tapped off its line at speed on level block ground', () 
         brakingNm: 40,
         startSimSeconds: simSeconds(0.5),
         fuel: 'gasoline',
+        idleLitresPerSimHour: 1,
+        litresPerKilowattHour: 0.3,
       },
       gearbox: { shift: 'automatic', ratios: [3.6, 2.1, 1.4, 1.0, 0.8], reverseRatio: 3.6, shiftMargin: 0.05 },
       legs: [

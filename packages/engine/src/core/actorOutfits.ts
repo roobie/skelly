@@ -185,6 +185,32 @@ function checkOutfitSources(registry: Registry, report: Report) {
   }
 }
 
+function checkWornRecipe(
+  registry: Registry,
+  slot: string,
+  recipe: FixedLootItemDef,
+  fixedIssue: (recipe: FixedLootItemDef) => string | undefined,
+): string | undefined {
+  const issue =
+    fixedIssue(recipe) ??
+    (spawnHolder(registry, recipe.item, recipe.loose) === undefined
+      ? undefined
+      : 'worn recipes cannot wear packaging; use a loose item');
+  if (issue) {
+    return issue;
+  }
+  try {
+    const item = new ItemFactory().create(registry, recipe.item);
+    for (const [name, type] of Object.entries(recipe.fitted ?? {})) {
+      item.slots ??= {};
+      item.slots[name] = new ItemFactory().create(registry, type);
+    }
+    return wornOccupancyIssue(registry, slot, item);
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
 function checkOutfitRecipes(
   report: Report,
   outfit: NonNullable<ReturnType<Registry['actorOutfits']['get']>>,
@@ -193,23 +219,9 @@ function checkOutfitRecipes(
 ) {
   const refuse = (path: string, message: string) => report('actorOutfits', outfit.id, path, message);
   for (const [slot, recipe] of Object.entries(outfit.worn ?? {})) {
-    const issue =
-      fixedIssue(recipe) ??
-      (spawnHolder(registry, recipe.item, recipe.loose) === undefined
-        ? undefined
-        : 'worn recipes cannot wear packaging; use a loose item');
+    const issue = checkWornRecipe(registry, slot, recipe, fixedIssue);
     if (issue) {
       refuse(`.worn.${slot}`, issue);
-      continue;
-    }
-    const item = new ItemFactory().create(registry, recipe.item);
-    for (const [name, type] of Object.entries(recipe.fitted ?? {})) {
-      item.slots ??= {};
-      item.slots[name] = new ItemFactory().create(registry, type);
-    }
-    const occupancy = wornOccupancyIssue(registry, slot, item);
-    if (occupancy) {
-      refuse(`.worn.${slot}`, occupancy);
     }
   }
   const supply = outfit.carried;

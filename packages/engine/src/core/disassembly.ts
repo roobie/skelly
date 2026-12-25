@@ -4,6 +4,7 @@ import type { BlockEntity } from './blockEntities.ts';
 import { claimed } from './capabilities.ts';
 import { type CraftCharacter, skillEffectLevel } from './character.ts';
 import type { ItemDef, Registry } from './content.ts';
+import { coreRefusal, type Refusal } from './coreText.ts';
 import { gatherGameSeconds, indexCraftReach } from './crafting.ts';
 import type { Item } from './items.ts';
 import { isEmpty } from './items.ts';
@@ -11,7 +12,7 @@ import { supplyShare } from './lights.ts';
 import type { LiquidAmount, LiquidRecoveryChoices } from './liquids.ts';
 import type { ReachSnapshot } from './reach.ts';
 import type { RecoveryWork } from './schema.ts';
-import { SKILL_LEVEL_MIN } from './skillLevels.ts';
+import { SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from './skillLevels.ts';
 
 export type RecoveryOperation = 'salvage' | 'disassembly';
 export type RecoveryTarget =
@@ -28,9 +29,57 @@ export type RecoverySelection =
       status: 'refused';
       target: RecoveryTarget;
       operation: RecoveryOperation;
-      reason: 'work' | 'contents' | 'unreachable';
+      reason: 'work' | 'contents' | 'unreachable' | 'tool';
+      missingQuality?: string;
     }
   | { status: 'ready'; target: RecoveryTarget; outcome: RecoveryOutcome };
+
+export interface RecoveryQualityStatus {
+  quality: string;
+  required: number;
+  available: number;
+}
+
+/**
+ * Available levels for a recovery's mandatory tool qualities across tools and workstations in reach.
+ * Excludes the source item or furniture piece being taken apart so an object never supplies its own tool gate.
+ */
+export const recoveryQualityStatus = (
+  work: Pick<RecoveryWork, 'qualities'>,
+  reach: ReachSnapshot,
+  { excludeItem, excludeEntity }: { excludeItem?: Item | undefined; excludeEntity?: BlockEntity | undefined } = {},
+): RecoveryQualityStatus[] => {
+  const entries = Object.entries(work.qualities ?? {});
+  if (entries.length === 0) {
+    return [];
+  }
+  const reachIndex = indexCraftReach(reach);
+  const workstations = excludeEntity
+    ? reach.workstations.filter((station) => station.entity !== excludeEntity)
+    : reach.workstations;
+  return entries.map(([quality, required]) => ({
+    quality,
+    required,
+    available: Math.max(
+      0,
+      ...(reachIndex.qualities.get(quality) ?? [])
+        .filter(({ entry }) => entry.item !== excludeItem)
+        .map(({ level }) => level),
+      ...workstations.map((station) => station.qualities[quality] ?? 0),
+    ),
+  }));
+};
+
+/** The first mandatory quality a recovery lacks in reach, worded by the shared tool-not-in-reach refusal. */
+export const recoveryQualityRefusal = (
+  registry: Registry,
+  work: Pick<RecoveryWork, 'qualities'>,
+  reach: ReachSnapshot,
+  exclude?: { excludeItem?: Item | undefined; excludeEntity?: BlockEntity | undefined },
+): Refusal | undefined => {
+  const missing = recoveryQualityStatus(work, reach, exclude).find(({ available, required }) => available < required);
+  return missing ? coreRefusal(registry, 'toolNotInReach', { quality: missing.quality }) : undefined;
+};
 
 const recoveryTargetRefusal = (
   target: RecoveryTarget,
@@ -82,6 +131,14 @@ export const selectRecoveryOperation = (target: RecoveryTarget, operation: Recov
   const reason = recoveryTargetRefusal(target);
   if (reason) {
     return { status: 'refused', target, operation, reason };
+  }
+  if (operation === 'disassembly' && target.kind === 'item') {
+    const missing = recoveryQualityStatus(definition.disassembly!, target.reach, {
+      excludeItem: target.source,
+    }).find(({ available, required }) => available < required);
+    if (missing) {
+      return { status: 'refused', target, operation, reason: 'tool', missingQuality: missing.quality };
+    }
   }
   return { status: 'ready', target, outcome };
 };
@@ -148,11 +205,38 @@ const recoveryQualities = (definition: ItemDef, operation: RecoveryOperation): S
   return rowQualities([...rows, ...(liquid ? [liquid] : [])]);
 };
 
+const MAX_TOOL_QUALITY_LEVEL = 5;
+
 const validToolLevels = (qualities: ReadonlySet<string>, levels: Record<string, number>): boolean =>
   Object.keys(levels).length === qualities.size &&
   [...qualities].every(
-    (quality) => Number.isSafeInteger(levels[quality]) && levels[quality]! >= 0 && levels[quality]! <= 5,
+    (quality) =>
+      Number.isSafeInteger(levels[quality]) && levels[quality]! >= 0 && levels[quality]! <= MAX_TOOL_QUALITY_LEVEL,
   );
+
+/** Highest handheld tool level any registered item supplies per quality, clamped to the runtime cap. */
+export const maxAttainableToolLevels = (registry: Registry): ReadonlyMap<string, number> => {
+  const levels = new Map<string, number>();
+  for (const item of registry.items.values()) {
+    for (const [quality, level] of Object.entries(item.tool?.qualities ?? {})) {
+      const capped = Math.min(MAX_TOOL_QUALITY_LEVEL, Math.max(0, level));
+      if (capped > (levels.get(quality) ?? 0)) {
+        levels.set(quality, capped);
+      }
+    }
+  }
+  return levels;
+};
+
+/** Maximum per-unit outputs a recovery work can produce at attainable skill and handheld tool levels. */
+export const maxRecoveryOutputs = (
+  registry: Registry,
+  work: RecoveryWork,
+  toolLevels: ReadonlyMap<string, number> = maxAttainableToolLevels(registry),
+): DisassemblyOutput[] => {
+  const skillLevel = claimed(registry.skills, work.skill) ? SKILL_LEVEL_MAX : SKILL_LEVEL_MIN;
+  return yieldOutputs(work.yields, skillLevel, (quality) => toolLevels.get(quality) ?? 0);
+};
 
 export const validDisassemblyToolLevels = (
   definition: ItemDef,
@@ -232,13 +316,22 @@ const recoverySkillLevel = (registry: Registry, character: CraftCharacter, role:
   return provider ? (character.skills[provider.id] ?? SKILL_LEVEL_MIN) : SKILL_LEVEL_MIN;
 };
 
-/** The best level within reach of each quality a recovery's rows name. */
-const reachToolLevels = (reach: ReachSnapshot, qualities: ReadonlySet<string>): Record<string, number> => {
+/** The best handheld level within reach of each quality a recovery's rows name, excluding the item being dismantled. */
+const reachToolLevels = (
+  reach: ReachSnapshot,
+  qualities: ReadonlySet<string>,
+  excludeItem?: Item,
+): Record<string, number> => {
   const reachIndex = indexCraftReach(reach);
   return Object.fromEntries(
     [...qualities].map((quality) => [
       quality,
-      Math.max(0, ...(reachIndex.qualities.get(quality) ?? []).map(({ level }) => level)),
+      Math.max(
+        0,
+        ...(reachIndex.qualities.get(quality) ?? [])
+          .filter(({ entry }) => entry.item !== excludeItem)
+          .map(({ level }) => level),
+      ),
     ]),
   );
 };
@@ -266,7 +359,7 @@ export const planDisassembly = (
   }
   const role = operation === 'disassembly' ? definition.disassembly?.skill : definition.salvageLiquidRecovery?.skill;
   const skillLevel = recoverySkillLevel(reach.player.inventory.registry, character, role);
-  const toolLevels = reachToolLevels(reach, recoveryQualities(definition, operation));
+  const toolLevels = reachToolLevels(reach, recoveryQualities(definition, operation), source);
   const work = disassemblyWorkTime(definition, operation);
   const gather = gatherGameSeconds(entry.handlingTime, reach.player.clock.ratio);
   return {

@@ -1,0 +1,182 @@
+{
+  "furniture": [
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#8f6b44",
+      "id": "sawhorse",
+      "massKg": 8,
+      "material": "wood",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Sawhorse",
+      "shape": [
+        {
+          "position": [0.05, 1.35, 0.3],
+          "size": [1.9, 0.2, 0.4]
+        },
+        {
+          "position": [0.15, 0, 0.12],
+          "size": [0.16, 1.35, 0.16]
+        },
+        {
+          "position": [0.15, 0, 0.72],
+          "size": [0.16, 1.35, 0.16]
+        },
+        {
+          "position": [1.69, 0, 0.12],
+          "size": [0.16, 1.35, 0.16]
+        },
+        {
+          "position": [1.69, 0, 0.72],
+          "size": [0.16, 1.35, 0.16]
+        },
+        {
+          "position": [0.15, 0.55, 0.28],
+          "size": [0.16, 0.12, 0.44]
+        },
+        {
+          "position": [1.69, 0.55, 0.28],
+          "size": [0.16, 0.12, 0.44]
+        }
+      ],
+      "size": [2, 2, 1],
+      "solidFill": 0.01,
+      "takeApart": {
+        "yield": {
+          "qualities": {
+            "hammering": 1
+          },
+          "skill": "crafting",
+          "timeGameMinutes": 10,
+          "yields": [
+            {
+              "count": 2,
+              "fractions": [0.5, 0.6, 0.7, 0.8, 0.9, 1],
+              "item": "wooden_plank",
+              "rounding": "floor"
+            },
+            {
+              "count": 4,
+              "fractions": [0.5, 0.6, 0.7, 0.8, 0.9, 1],
+              "item": "nails",
+              "rounding": "floor"
+            }
+          ]
+        }
+      },
+      "workstation": {
+        "id": "sawhorse",
+        "qualities": {
+          "clamping": 1
+        },
+        "workFactorBonus": 0.1
+      }
+    }
+  ],
+  "items": [
+    {
+      "buoyancy": "wood",
+      "category": "tool",
+      "description": "A length of timber that drops across a shut door and bars it from the other side.",
+      "disassembly": {
+        "qualities": {
+          "hammering": 1
+        },
+        "skill": "crafting",
+        "timeGameMinutes": 5,
+        "yields": [
+          {
+            "count": 2,
+            "fractions": [0.5, 0.6, 0.7, 0.8, 0.9, 1],
+            "item": "wooden_plank",
+            "rounding": "floor"
+          }
+        ]
+      },
+      "doorBar": {
+        "liftSimSeconds": 2,
+        "look": {
+          "color": "#7a5532",
+          "thickness": 0.09
+        },
+        "setSimSeconds": 3
+      },
+      "id": "door_bar",
+      "name": "Door bar",
+      "size": [1, 6],
+      "twoHanded": true,
+      "weight": 3000,
+      "workInProgress": false
+    }
+  ],
+  "recipes": [
+    {
+      "category": "fixtures",
+      "components": [
+        [
+          {
+            "count": 2,
+            "item": "wooden_plank"
+          }
+        ]
+      ],
+      "id": "door_bar",
+      "qualities": {
+        "sawing": 1
+      },
+      "result": {
+        "count": 1,
+        "item": "door_bar"
+      },
+      "searchTerms": [],
+      "skills": {
+        "crafting": 0
+      },
+      "tags": ["wood"],
+      "timeGameMinutes": 10,
+      "workstation": "workbench"
+    },
+    {
+      "category": "fixtures",
+      "components": [
+        [
+          {
+            "count": 2,
+            "item": "wooden_plank"
+          }
+        ],
+        [
+          {
+            "count": 6,
+            "item": "nails"
+          }
+        ]
+      ],
+      "id": "build_sawhorse",
+      "placementReviewOrder": "review-first",
+      "qualities": {
+        "hammering": 1,
+        "sawing": 1
+      },
+      "result": {
+        "count": 1,
+        "entity": "sawhorse"
+      },
+      "searchTerms": ["build", "workshop"],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
+      "skills": {
+        "crafting": 0
+      },
+      "tags": ["wood"],
+      "timeGameMinutes": 15
+    }
+  ]
+}

@@ -1,7 +1,14 @@
 import { chargerCells } from './consumable.ts';
 import type { ItemDef, Registry } from './content.ts';
 import { spawnHolder } from './holders.ts';
-import { assertCraftedLiquids, assertSavedLiquidContents, couldFit, ItemFactory, snapshotItem } from './items.ts';
+import {
+  assertCraftedLiquids,
+  assertSavedLiquidContents,
+  couldFit,
+  defaultFittedEntries,
+  ItemFactory,
+  snapshotItem,
+} from './items.ts';
 import { type LootContext, placedTypeIssue, refusesEveryItem, withLootDepth } from './loot.ts';
 import { magazineSpec, slotsReason } from './magazine.ts';
 import { groundPileIssue } from './pileBound.ts';
@@ -105,9 +112,12 @@ export const fixedItemIssue = (
     if (missing !== undefined) {
       return `no fitted item "${missing}"`;
     }
-    const host = new ItemFactory().create(registry, fixed.item);
+    const def = registry.items.get(fixed.item)!;
+    const defaultSlots = Object.fromEntries(
+      defaultFittedEntries(registry, def).map(({ slot, item }) => [slot, { type: item }]),
+    );
     const issue = slotsReason(registry, fixed.item, {
-      ...host.slots,
+      ...defaultSlots,
       ...Object.fromEntries(Object.entries(fixed.fitted).map(([slot, child]) => [slot, { type: child }])),
     });
     if (issue) {
@@ -119,8 +129,8 @@ export const fixedItemIssue = (
     return contentsIssue;
   }
   if (fixed.charge !== undefined) {
-    const item = new ItemFactory().create(registry, fixed.item);
-    const fittedTypes = Object.values(item.slots ?? {}).map(({ type }) => type);
+    const def = registry.items.get(fixed.item)!;
+    const fittedTypes = defaultFittedEntries(registry, def).map(({ item }) => item);
     const types = [fixed.item, ...fittedTypes, ...Object.values(fixed.fitted ?? {})];
     if (!types.some((type) => registry.items.get(type)?.consumable)) {
       return `"${fixed.item}" has no consumable to charge`;
@@ -144,10 +154,14 @@ const pocketFitIssue = (
   if (accepts && !accepts.includes(type)) {
     return `container "${furniture}" rejects "${type}"`;
   }
-  const item = new ItemFactory().create(registry, type);
-  return pockets.some(({ grid }) => !grid || couldFit(registry, { w: grid[0], h: grid[1] }, item))
-    ? undefined
-    : `"${type}" fits no pocket of "${furniture}"`;
+  try {
+    const item = new ItemFactory().create(registry, type);
+    return pockets.some(({ grid }) => !grid || couldFit(registry, { w: grid[0], h: grid[1] }, item))
+      ? undefined
+      : `"${type}" fits no pocket of "${furniture}"`;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
 };
 
 /** What a fixed row puts in its furniture: a packaged item's holder, else the item. */

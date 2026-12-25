@@ -17,14 +17,14 @@ hold and press **D** to put it down. Leave the two workshop generators and the c
 1. Step up to the saw bench and aim at it, then do the same with the furnace: both are idle and make no sound.
 2. Walk to the far saw bench: it has no power. Tap **F** on its generator and the bench is idle; tap **F** again. Walk
    back to stand between the two machines.
-3. Saw a batch: in the inventory's Crafting tab, type `saw` in Find, pick the Wooden plank recipe that takes sticks at
+3. Saw a batch: in the inventory's Crafting tab, type `saw` in Find, pick the Wooden plank recipe at
    the saw bench and craft it. Listen to the bench while it runs and after it stops. Put the plank down.
 4. Make nails: type `furnace` in Find, pick Nails and craft it. The furnace needs more than one generator gives, and the
    battery makes up the rest. About halfway the battery is flat: the job stops and a notice at the bottom left says why.
    Aim at the furnace and read its state.
 5. Open the inventory, click Nails in progress and press **F** to continue: it is refused. Close the inventory to read
    why. Then open it, click the work and press **D** to put it down.
-6. With your hands empty, craft the Wooden plank recipe that takes offcuts at the saw bench: it still runs on one
+6. With your hands empty, craft a second Wooden plank batch at the saw bench: it still runs on one
    generator. Put the plank down. Now try Nails: a new batch is refused.
 7. Walk to the generator with the can. Aim at the can and hold **F** to take it in your hand. Aim at the black cap
    on top of the empty generator and hold the left mouse button to pour; a few seconds are plenty. Tap **F** to switch

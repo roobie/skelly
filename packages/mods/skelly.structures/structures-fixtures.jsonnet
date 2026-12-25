@@ -102,6 +102,17 @@ breach.breaking(shape.colliding({
         box([0.15, 0, 1.7], [0.15, 1.4, 0.15]),
         box([2.7, 0, 1.7], [0.15, 1.4, 0.15]),
       ],
+      takeApart: {
+        yield: {
+          timeGameMinutes: 20,
+          skill: 'crafting',
+          qualities: { hammering: 1 },
+          yields: [
+            { item: 'wooden_plank', count: 4, fractions: [0.5, 0.6, 0.7, 0.8, 0.9, 1], rounding: 'floor' },
+            { item: 'nails', count: 8, fractions: [0.5, 0.6, 0.7, 0.8, 0.9, 1], rounding: 'floor' },
+          ],
+        },
+      },
     },
     {
       id: 'panel_radiator', name: 'Radiator', size: [2, 2, 1], color: '#e4e1d6', material: 'steel', serves: ['heating'],

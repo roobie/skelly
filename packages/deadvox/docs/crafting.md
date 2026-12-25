@@ -1,6 +1,7 @@
 ---
 read_if:
   - you change recipe authoring, browsing taxonomy, workstation, disassembly or salvage rules
+  - you change material conservation, reversible-family validation or destructive-route dominance rules
   - you change the distinction between ready-to-use stock and built furniture
   - you change craft ownership, progression, reading or save behavior
   - you change the repair progress arc or presentation between compressed scheduler ticks
@@ -52,6 +53,18 @@ Recipe entitlement from skill levels stays separate from explicitly acquired kno
 Blades already dull with use, so each wearing blade has two sharpening repairs: a grind at a grinding wheel found in garages and workshops, and a weaker hone with a carried whetstone. A fixed wheel at a base and a weaker field stone make keeping an edge a trip-or-carry decision. See `packages/engine/src/core/wear.ts`, `wearMeleeWeaponOnHit`, and `tools/jsonnet/lib/sharpen-recipes.libsonnet`, `sharpenRecipes`.
 
 Reading a recipe book progresses only while its page is open. Closing the page pauses work and preserves progress; movement closes it and passes through. Readable-only notes and signs do not create a timed job. See `packages/engine/src/core/bookReading.ts`, `bookReadingHooks`, and `packages/engine/src/game/readingClose.ts`, `stopReadingOnClose`.
+
+## Conservation and reversible families
+
+Admission rejects any repeatable chain of solid-stock crafting, unpacking, disassembly, salvage, boarding removal or world destruction that returns net material gain, using exact rational conservation over solid transformations rather than single-recipe heuristics; recipes with liquid-only requirements and liquid alternatives within mixed groups stay outside the solid-stock solver, while crafting itself plans liquid draws and solid stock in exact integers so rounding cannot silently lose or mint stock. See `packages/engine/src/core/materialCycles.ts`, `materialCycle`; `packages/engine/src/core/content.ts`, `checkMaterialCycles`; and `packages/engine/src/core/crafting.ts`, `planCraft`.
+
+Authoring validation enforces three additional safety policies across every reversible family:
+
+- **Replenishable resets are rejected even in lossy exchanges.** Returning a consumed replenishable input—such as a battery, fuel-bearing vessel, igniter, burning light, perishable item or item with factory-fitted children—lets the player trade cheap common scrap to mint fresh charge, fuel, burn time, fill or freshness instead of refuelling, recharging or preserving stock.
+- **Lossless wear resets and alternative substitution are rejected.** A craft-and-recovery loop must not preserve all solid stock while minting fresh condition or fresh fitted state, and intact recovery must not return more of an alternative component than the recipe guaranteed to consume, which would launder one material into another.
+- **Destructive dominance is assessed across repeated batches.** Salvage or ruin debris is compared against intact disassembly, unpack or take-apart across the exact recovery cone, including zero-yield intact routes. If breaking items apart yields at least as much usable stock over repeated batches—directly or after further intact recovery—as careful intact recovery, careful recovery loses its purpose.
+
+See `packages/engine/src/core/reversibleFamilies.ts`, `reversibleFamilyIssues`.
 
 ## Long actions
 

@@ -16,9 +16,13 @@ import {
 import { cellRepairRefusal, cellTakeApartRefusal, entityRepairRefusal, placementRefusal } from './craftWork.ts';
 import {
   type PieceDisassemblyPlan,
+  pieceRecoveryWork,
   planDisassembly,
   planPieceDisassembly,
   type RecoveryOperation,
+  type RecoveryQualityStatus,
+  recoveryQualityRefusal,
+  recoveryQualityStatus,
 } from './disassembly.ts';
 import type { HandlingQueue } from './handling.ts';
 import { housingBlueprint } from './housing.ts';
@@ -44,7 +48,12 @@ import type { ReachSnapshot } from './reach.ts';
 import { recipeSkillLevel } from './recipeSkills.ts';
 import { type CellDisassemblyPlan, type RubbleClearWork, rubbleClearWork } from './rubble.ts';
 import type { Simulation } from './sim.ts';
-import { copyWorldDestination, recipeForDestination, type WorldDestination } from './worldDestination.ts';
+import {
+  copyWorldDestination,
+  recipeForDestination,
+  validWorldDestination,
+  type WorldDestination,
+} from './worldDestination.ts';
 
 const reachableRepairTarget = (reach: ReachSnapshot, type: string, ceiling: number): Item | undefined =>
   reach.entries
@@ -310,7 +319,7 @@ export class CraftCommands {
   ): { result: CraftResult | undefined; refusal: Refusal | undefined } {
     const recipe = this.inventory.registry.recipes.get(recipeId);
     const result =
-      recipe && !recipe.activation
+      recipe && !recipe.activation && validWorldDestination(destination, recipe)
         ? planCraft(recipeForDestination(recipe, destination), this.reach(), this.character, { prefer, sources })
         : undefined;
     return {
@@ -336,6 +345,9 @@ export class CraftCommands {
     const recipe = this.inventory.registry.recipes.get(recipeId);
     if (!recipe || 'item' in recipe.result) {
       return coreRefusal(this.inventory.registry, 'placementTargetRequired');
+    }
+    if (!validWorldDestination(destination, recipe)) {
+      return placementRefusal(this.inventory, recipeId, destination);
     }
     const result = planCraft(recipeForDestination(recipe, destination), this.reach(), this.character, {
       prefer,
@@ -483,6 +495,7 @@ export class CraftCommands {
   /** The yield taking a piece apart gives now, with why it can't start; the work's admission owns the piece checks. */
   previewTakeApartEntity(entityUid: number): {
     plan: PieceDisassemblyPlan | undefined;
+    qualities?: readonly RecoveryQualityStatus[];
     refusal: ActionRefusal | undefined;
   } {
     const { registry } = this.inventory;
@@ -490,12 +503,21 @@ export class CraftCommands {
     if (!entity) {
       return { plan: undefined, refusal: coreMessage(registry, 'gone') };
     }
-    const plan = planPieceDisassembly(entity, this.reach(), this.character);
+    const snapshot = this.reach();
+    const plan = planPieceDisassembly(entity, snapshot, this.character);
     if (!plan) {
       return { plan: undefined, refusal: coreMessage(registry, 'cantTakeApart') };
     }
+    const work = pieceRecoveryWork(registry, entity.type, entity.boarding?.type);
+    const qualities = work
+      ? recoveryQualityStatus(work, snapshot, { excludeEntity: entity.boarding ? undefined : entity })
+      : [];
     const { craft } = this.sim.actions;
-    return { plan, refusal: this.startReason() ?? (craft ? craft.admit(plan) : 'Missing craft action owner') };
+    return {
+      plan,
+      qualities,
+      refusal: this.startReason() ?? (craft ? craft.admit(plan) : 'Missing craft action owner'),
+    };
   }
   takeApartEntity(entityUid: number): ActionRefusal | undefined {
     const { plan, refusal } = this.previewTakeApartEntity(entityUid);
@@ -769,7 +791,12 @@ export class CraftCommands {
     }
     const snapshot = this.reach();
     const reachable = snapshot.entries.some((entry) => entry.item === item);
-    const reason = reachable ? this.startReason() : coreMessage(registry, 'outOfReach');
+    const operation = choices.recoveryOperation ?? (definition.disassembly ? 'disassembly' : 'salvage');
+    const missingTool =
+      reachable && operation === 'disassembly' && definition.disassembly
+        ? recoveryQualityRefusal(registry, definition.disassembly, snapshot, { excludeItem: item })
+        : undefined;
+    const reason = reachable ? (this.startReason() ?? missingTool) : coreMessage(registry, 'outOfReach');
     const plan = planDisassembly(item, snapshot, this.character, disassemblyChoices(choices));
     let result: Plan;
     if (reason) {

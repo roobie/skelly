@@ -53,11 +53,21 @@ export const validWorldDestination = (destination: WorldDestination | undefined,
   );
 };
 
+const scaledRunRecipes = new WeakMap<RecipeDef, { readonly source: RecipeDef; readonly scale: bigint }>();
+
 export const recipeForDestination = (recipe: RecipeDef, destination?: WorldDestination): RecipeDef => {
-  if (destination?.kind !== 'run' || !recipe.facingBlocks) {
+  if (
+    destination?.kind !== 'run' ||
+    !recipe.facingBlocks ||
+    !Number.isSafeInteger(destination.length) ||
+    destination.length <= 0
+  ) {
     return recipe;
   }
-  return {
+  const base = scaledRunRecipes.get(recipe);
+  const source = base?.source ?? recipe;
+  const scale = (base?.scale ?? 1n) * BigInt(destination.length);
+  const scaled: RecipeDef = {
     ...recipe,
     timeGameMinutes: (recipe.timeGameMinutes * destination.length) as RecipeDef['timeGameMinutes'],
     components: recipe.components.map((group) =>
@@ -68,6 +78,28 @@ export const recipeForDestination = (recipe: RecipeDef, destination?: WorldDesti
       ),
     ),
   };
+  scaledRunRecipes.set(scaled, { source, scale });
+  return scaled;
+};
+
+/** Exact item component requirement in bigint, preserving precision for run-scaled recipes above MAX_SAFE_INTEGER. */
+export const exactComponentCount = (recipe: RecipeDef, groupIndex: number, altIndex: number): bigint => {
+  const scaled = scaledRunRecipes.get(recipe);
+  const input = (scaled?.source ?? recipe).components[groupIndex]![altIndex]!;
+  if (!('item' in input)) {
+    throw new Error('Expected item component');
+  }
+  return BigInt(input.count) * (scaled?.scale ?? 1n);
+};
+
+/** Exact liquid component demand in bigint microlitres, preserving precision for run-scaled recipes. */
+export const exactLiquidVolume = (recipe: RecipeDef, groupIndex: number, altIndex: number): bigint => {
+  const scaled = scaledRunRecipes.get(recipe);
+  const input = (scaled?.source ?? recipe).components[groupIndex]![altIndex]!;
+  if (!('liquid' in input)) {
+    throw new Error('Expected liquid component');
+  }
+  return BigInt(input.volumeMicrolitres) * (scaled?.scale ?? 1n);
 };
 
 export interface PlacementBox {

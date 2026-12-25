@@ -25,6 +25,7 @@ import { createRapierPort, type RapierPort, type RapierPortState } from '../src/
 import { simulationTerrainSource } from '../src/vehicleMotion/terrainSource.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
+import { registerFuelled } from './fixtures/fuelledVehicle.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
 import { registry, SEAT_BUILDS } from './seatBuildFixtures.ts';
 import { ownDoorway } from './seatDoorwaySupport.ts';
@@ -248,7 +249,7 @@ const fixture = ({
   const id = restore
     ? // A parked build saves no motion, and the fixture registers only the one.
       (restore.world.vehicleMotion?.vehicleId ?? [...inventory.vehicles.records][0]![0])
-    : inventory.registerVehicle({ blueprint, placementKey: 'motion', origin: ORIGIN, facing: 'n' });
+    : registerFuelled(inventory, { blueprint, placementKey: 'motion', origin: ORIGIN, facing: 'n' });
   const run = (seconds: number, eachStep?: () => void): void => {
     for (let step = 0; step < Math.round(seconds / STEP); step++) {
       session.frame(STEP);

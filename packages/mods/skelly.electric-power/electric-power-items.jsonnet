@@ -53,10 +53,11 @@ local batteryBeam = lights.batteryBeam;
       id: 'headlamp',
       name: 'Headlamp',
       category: 'light',
+      buoyancy: 'provisions',
       model: 'headlamp',
       size: [1, 2],
       description: 'A battery-powered beam worn on the head, leaving both hands free.',
-      disassembly: disassembly(5, [yield('flashlight', 1), yield('cloth_strip', 1)]),
+      disassembly: disassembly(5, [yield('cloth_strip', 1)]),
       wearable: { slot: 'head', encumbrance: 0 },
       figureModels: [{ model: 'headlamp', frame: 'head', pivot: [0, 0, 0], at: [0, 0.055, 0], turn: [0, 180, 0] }],
       light: batteryBeam(

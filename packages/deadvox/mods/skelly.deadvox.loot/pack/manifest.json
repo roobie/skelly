@@ -35,6 +35,10 @@
     },
     {
       "kind": "content",
+      "path": "item-economy-ts.json"
+    },
+    {
+      "kind": "content",
       "path": "loot-armoury.json"
     },
     {

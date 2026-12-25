@@ -3,6 +3,7 @@ export {
   countText,
   decimalText,
   hundredthsText,
+  microlitresText,
   percentText,
   savedTimeText,
   statText,

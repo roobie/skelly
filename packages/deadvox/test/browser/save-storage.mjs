@@ -65,7 +65,6 @@ const BUSY_LOCK_START = inlineStartMod('fixture.save-storage.busy-lock', {
     'candle',
     'repair_kit',
     'repair_crowbar',
-    'sawn_plank',
     'door_bar',
     'make_rope',
     'grind_kitchen_knife',
