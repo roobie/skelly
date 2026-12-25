@@ -91,4 +91,6 @@ export interface DriverState {
   readonly atWheel?: number;
   /** The input sampled on the last player tick, which the next physics step consumes. */
   readonly pending?: DriveInput;
+  /** Set while the starter key stays down after the car refused it, so one press says why once. */
+  readonly starterRefused?: true;
 }

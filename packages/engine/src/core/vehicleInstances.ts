@@ -176,14 +176,23 @@ export interface DrivenState {
   readonly handbrake: boolean;
   /** Absent for a build nothing drives, or whose engine nobody has touched. */
   readonly powertrain?: PowertrainState;
+  /**
+   * The fuel the engine has burnt that no tank has given up yet, below one microlitre
+   * (`packages/engine/src/core/vehicleFuel.ts`, `burnFuel`). Absent when it owes nothing.
+   */
+  readonly fuelRemainder?: number;
 }
 
-const copyDriven = ({ handbrake, powertrain }: DrivenState): DrivenState => ({
+const copyDriven = ({ handbrake, powertrain, fuelRemainder }: DrivenState): DrivenState => ({
   handbrake,
   ...(powertrain && { powertrain: { ...powertrain } }),
+  ...(fuelRemainder && { fuelRemainder }),
 });
 
-const validDriven = ({ handbrake, powertrain }: DrivenState): boolean => {
+const validDriven = ({ handbrake, powertrain, fuelRemainder = 0 }: DrivenState): boolean => {
+  if (!(fuelRemainder >= 0 && fuelRemainder < 1)) {
+    return false;
+  }
   if (typeof handbrake !== 'boolean' || !powertrain) {
     return typeof handbrake === 'boolean';
   }
@@ -773,6 +782,22 @@ export class VehicleInstances {
     this.drives.set(id, copyDriven(state));
   }
 
+  /** What every driven build keeps, by build id. */
+  get drivenRecords(): IterableIterator<[number, DrivenState]> {
+    return this.drives.entries();
+  }
+
+  /** A changed engine starts with no fuel owed: the remainder was the one before's. */
+  private forgetRemainder(registry: Registry, id: number, before: VehicleInstance, after: VehicleInstance): void {
+    const engineUid = ({ fittings }: VehicleInstance) =>
+      fittings.find(({ item }) => registry.items.get(item.type)?.vehicle?.engine)?.item.uid;
+    const state = this.drives.get(id);
+    if (state?.fuelRemainder && engineUid(before) !== engineUid(after)) {
+      const { fuelRemainder: _, ...kept } = state;
+      this.drives.set(id, kept);
+    }
+  }
+
   /**
    * Records that kit came into, left or changed in a stowage slot of the fitted part `part`, if a build holds it. Kit
    * blocks and is picked with its build, but a part's pockets are the inventory's to change in place, so the inventory
@@ -845,7 +870,8 @@ export class VehicleInstances {
 
   /** Replaces one validated build without disturbing other instance identities or projections. */
   replace(registry: Registry, id: number, vehicle: VehicleInstance): void {
-    if (!this.store.get(id)) {
+    const before = this.store.get(id);
+    if (!before) {
       throw new Error(`Unknown vehicle ${id}`);
     }
     const sameKey = this.idForPlacementKey(vehicle.placementKey);
@@ -857,6 +883,7 @@ export class VehicleInstances {
     if (!this.store.replace(id, vehicle)) {
       throw new Error(`Unknown vehicle ${id}`);
     }
+    this.forgetRemainder(registry, id, before, vehicle);
     // A part that is no longer fitted has nothing left to swing, and a save of its swing would name a part not there.
     const swings = this.swings.get(id);
     for (const fittingId of swings?.keys() ?? []) {

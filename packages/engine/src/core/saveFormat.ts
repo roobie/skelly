@@ -204,7 +204,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 109;
+export const SAVE_SCHEMA_VERSION = 111;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -839,6 +839,7 @@ const driverSchema = obj({
   }),
   atWheel: opt(positiveInt),
   pending: opt(driveInputSchema),
+  starterRefused: opt(enumeration([true])),
 });
 const xyz = { x: finite, y: finite, z: finite };
 const bodyPoseSchema = obj({ position: obj(xyz), rotation: obj({ ...xyz, w: finite }) });
@@ -885,7 +886,13 @@ const vehicleSchema = obj({
   ),
   // `assertSavedVehicleState` admits it only on the build the motion record names.
   moving: opt(enumeration([true])),
-  driven: opt(obj({ handbrake: bool, powertrain: opt(lazy(() => powertrainSchema)) })),
+  driven: opt(
+    obj({
+      handbrake: bool,
+      powertrain: opt(lazy(() => powertrainSchema)),
+      fuelRemainder: opt(nonNegative),
+    }),
+  ),
   factory: opt(
     obj({
       firstUid: positiveInt,

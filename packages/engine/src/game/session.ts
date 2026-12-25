@@ -1404,6 +1404,8 @@ export const createSession = (options: SessionOptions) => {
         world.support.lostTogether(registry, cells, s);
         releaseRestingOn(furnitureMover(), cells);
       },
+      notice: (message) => options.notice(message),
+      refuse: (message) => (options.refusal ?? options.notice)(message),
     },
     { motion: restored?.world.vehicleMotion, driver: restoredPlayer?.driver },
   );

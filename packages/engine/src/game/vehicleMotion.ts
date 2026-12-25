@@ -5,12 +5,15 @@
 
 import type { Registry } from '../core/content.ts';
 import type { Vec3 } from '../core/coords.ts';
+import { coreMessage } from '../core/coreText.ts';
 import type { Body } from '../core/physics.ts';
 import { playerTuning } from '../core/playerTuning.ts';
 import { type CarModel, carModelOf, parkedPlacementOf } from '../core/vehicleCarModel.ts';
 import { type DriveInput, IDLE_INPUT, type WheelPose } from '../core/vehicleDriveInput.ts';
-import { type DriveReading, Powertrain, type PowertrainState } from '../core/vehicleDriveline.ts';
-import type { VehicleInstance, VehicleInstances } from '../core/vehicleInstances.ts';
+import { type DriveReading, type EngineWork, Powertrain, type PowertrainState } from '../core/vehicleDriveline.ts';
+import { burnFuel, engineOf, fuelOwed, idleWork } from '../core/vehicleFuel.ts';
+import { hasWheels, starterRefusal } from '../core/vehicleIgnition.ts';
+import type { DrivenState, VehicleInstance, VehicleInstances } from '../core/vehicleInstances.ts';
 import type {
   DriverState,
   MotionStep,
@@ -50,6 +53,10 @@ export interface VehicleMotionOptions {
   readonly cellsOf: (vehicleId: number) => readonly Readonly<Vec3>[];
   /** Told the cells a build has left as it starts, so what rested on it falls. */
   readonly vacated: (cells: readonly Readonly<Vec3>[]) => void;
+  /** Tells the player what happened to the car they sit in. */
+  readonly notice: (text: string) => void;
+  /** Answers a starter press the car refused. */
+  readonly refuse: (text: string) => void;
 }
 
 /** What a drawing and a sound read of a build a driver may work. Reading it changes nothing. */
@@ -73,6 +80,20 @@ export interface DriveView {
 const alongNose = ({ x, y, z, w }: BodyPose['rotation'], velocity: Velocity): number =>
   velocity.x * 2 * (x * z + w * y) + velocity.y * 2 * (y * z - w * x) + velocity.z * (1 - 2 * (x * x + y * y));
 
+/** The build a step drove, and what its engine did on it. */
+interface Drove {
+  readonly vehicleId: number;
+  readonly work: EngineWork | undefined;
+}
+
+/** A powertrain at rest whose tanks ran out, as `Powertrain.runDry` leaves a moving one. */
+const ranDry = ({ starterHeld: _, ...state }: PowertrainState): PowertrainState => ({
+  ...state,
+  running: false,
+  engagement: 0,
+  pullingAway: false,
+});
+
 interface Moving extends MovingBuild {
   readonly powertrain: Powertrain | undefined;
   pose: BodyPose;
@@ -89,6 +110,7 @@ export class VehicleMotion {
   private readonly controls: DriveControls;
   private atWheel: number | undefined;
   private pending: DriveInput | undefined;
+  private starterRefused = false;
   private moving: Moving | undefined;
   /** Each build's car model, read once for `driveView`; a changed build is another instance. */
   private readonly drawnModels = new WeakMap<VehicleInstance, CarModel>();
@@ -102,6 +124,7 @@ export class VehicleMotion {
     this.controls = new DriveControls(playerTuning(options.registry).driveSteering, driver?.controls);
     this.atWheel = driver?.atWheel;
     this.pending = driver?.pending && { ...driver.pending };
+    this.starterRefused = driver?.starterRefused === true;
     if (motion) {
       this.resume(motion);
     }
@@ -134,12 +157,16 @@ export class VehicleMotion {
     const at = this.sync();
     const { seat, body, dead, unconscious, compressed, vehicles } = this.options;
     const sampled = dead() || unconscious() || compressed() ? undefined : this.pending;
+    let drove: Drove | undefined;
     if (this.moving) {
-      this.advance(this.moving, at === this.moving.vehicleId ? sampled : undefined);
+      const { vehicleId } = this.moving;
+      drove = this.advance(this.moving, at === vehicleId ? this.admitStarter(vehicleId, sampled) : undefined);
     } else if (at !== undefined && !vehicles.carried(at)?.moving) {
       // A build something else is moving, as the debug drive does, is left to it.
-      this.stand(at, sampled);
+      drove = this.stand(at, this.admitStarter(at, sampled));
     }
+    // Before any early return: engines run on whether or not anyone sits in a car or a body is awake.
+    this.burn(drove);
     const { occupied } = seat;
     if (!occupied) {
       return;
@@ -213,6 +240,7 @@ export class VehicleMotion {
     const untouched =
       atWheel === undefined &&
       !pending &&
+      !this.starterRefused &&
       JSON.stringify(controls) ===
         JSON.stringify(new DriveControls(playerTuning(this.options.registry).driveSteering).state());
     return {
@@ -233,6 +261,7 @@ export class VehicleMotion {
           controls,
           ...(atWheel === undefined ? {} : { atWheel }),
           ...(pending && { pending: { ...pending } }),
+          ...(this.starterRefused && { starterRefused: true as const }),
         },
       }),
     };
@@ -251,6 +280,7 @@ export class VehicleMotion {
     if (at !== this.atWheel) {
       this.controls.reset();
       this.pending = undefined;
+      this.starterRefused = false;
       if (at !== undefined) {
         this.controls.setHandbrake(this.lever(at));
       }
@@ -300,14 +330,42 @@ export class VehicleMotion {
     );
   }
 
+  /**
+   * What the driver's keys may ask of the car: a starter pressed on a stopped engine the car can't start is dropped,
+   * with the reason said once, and stays dropped until the key comes up.
+   */
+  private admitStarter(vehicleId: number, sampled: DriveInput | undefined): DriveInput | undefined {
+    if (!sampled?.starter) {
+      // A step nobody sampled says nothing of the key.
+      this.starterRefused &&= sampled === undefined;
+      return sampled;
+    }
+    if (!this.starterRefused) {
+      const { registry, vehicles, refuse } = this.options;
+      const state =
+        this.moving?.vehicleId === vehicleId ? this.moving.powertrain?.state() : vehicles.driven(vehicleId)?.powertrain;
+      // A running engine takes the key to stop, and a press that has already started or stopped it asks nothing.
+      if (state && (state.running || state.starterHeld === undefined)) {
+        return sampled;
+      }
+      const refusal = starterRefusal(registry, vehicles.get(vehicleId)!);
+      if (!refusal) {
+        return sampled;
+      }
+      this.starterRefused = true;
+      refuse(coreMessage(registry, refusal));
+    }
+    return { ...sampled, starter: false };
+  }
+
   /** A step of a driver at the wheel of a build at rest, which starts it if they ask anything of it. */
-  private stand(vehicleId: number, sampled: DriveInput | undefined): void {
+  private stand(vehicleId: number, sampled: DriveInput | undefined): Drove | undefined {
     const { registry, vehicles, port } = this.options;
     const car = () => carModelOf(registry, vehicles.get(vehicleId)!);
-    const asked = this.asks(vehicleId, car, sampled);
+    // Asked of wheels before anything wakes a body: one with none would drop on its belly.
+    const asked = this.asks(vehicleId, car, sampled) && hasWheels(registry, vehicles.get(vehicleId)!);
     if (asked && port) {
-      this.advance(this.start(vehicleId, car()), sampled);
-      return;
+      return this.advance(this.start(vehicleId, car()), sampled);
     }
     // Commands reach the powertrain whether or not there is a body for it to move.
     const input = sampled ?? this.idle(vehicleId);
@@ -318,15 +376,64 @@ export class VehicleMotion {
       handbrake: input.handbrake,
       powertrain: powertrain?.state() ?? (saved && !input.starter ? { ...saved, starterHeld: 0 } : saved),
     });
+    return undefined;
+  }
+
+  /**
+   * Pays each running engine's fuel for the step just taken: the work it gave on a drive step, and its idle rate where
+   * it took none. An engine whose tanks run out stops here, so the next step drives without it.
+   */
+  private burn(drove: Drove | undefined): void {
+    for (const [vehicleId, driven] of this.options.vehicles.drivenRecords) {
+      if (driven.powertrain?.running) {
+        this.payFuel(vehicleId, driven, drove?.vehicleId === vehicleId ? drove.work : undefined);
+      }
+    }
+  }
+
+  /** One running engine's step, `work` being what its drive step gave, if it took one. */
+  private payFuel(vehicleId: number, driven: DrivenState, work: EngineWork | undefined): void {
+    const { registry, vehicles, seat, stepSimSeconds, notice } = this.options;
+    const vehicle = vehicles.get(vehicleId)!;
+    const engine = engineOf(registry, vehicle);
+    const { handbrake, powertrain, fuelRemainder = 0 } = driven;
+    if (!(powertrain && engine)) {
+      return;
+    }
+    const { remainder, dry } = burnFuel(registry, vehicle, {
+      fuel: engine.fuel,
+      owed: fuelOwed(engine, work ?? idleWork(engine), stepSimSeconds),
+      remainder: fuelRemainder,
+    });
+    const moving = this.moving?.vehicleId === vehicleId ? this.moving.powertrain : undefined;
+    if (dry) {
+      moving?.runDry();
+    }
+    this.keep(vehicleId, {
+      handbrake,
+      powertrain: dry ? (moving?.state() ?? ranDry(powertrain)) : powertrain,
+      fuelRemainder: remainder,
+    });
+    if (dry && seat.occupied?.vehicleId === vehicleId) {
+      notice(coreMessage(registry, 'outOfFuel'));
+    }
   }
 
   private keep(
     vehicleId: number,
-    { handbrake, powertrain }: { handbrake: boolean; powertrain: PowertrainState | undefined },
+    {
+      handbrake,
+      powertrain,
+      fuelRemainder = this.options.vehicles.driven(vehicleId)?.fuelRemainder,
+    }: { handbrake: boolean; powertrain: PowertrainState | undefined; fuelRemainder?: DrivenState['fuelRemainder'] },
   ): void {
     const { vehicles } = this.options;
     if (handbrake || powertrain || vehicles.driven(vehicleId)) {
-      vehicles.keepDriven(vehicleId, { handbrake, ...(powertrain && { powertrain }) });
+      vehicles.keepDriven(vehicleId, {
+        handbrake,
+        ...(powertrain && { powertrain }),
+        ...(fuelRemainder && { fuelRemainder }),
+      });
     }
   }
 
@@ -359,7 +466,7 @@ export class VehicleMotion {
     return this.moving;
   }
 
-  private advance(moving: Moving, sampled: DriveInput | undefined): void {
+  private advance(moving: Moving, sampled: DriveInput | undefined): Drove {
     const { vehicles, stepSimSeconds, dead } = this.options;
     const port = this.options.port!;
     const { vehicleId, powertrain, car, parked } = moving;
@@ -368,6 +475,7 @@ export class VehicleMotion {
     passCommands(powertrain, input, () => port.wheelSpeeds());
     const { shift: _shift, changeRange: _changeRange, ...held } = input;
     const step = port.step({ input: held, powertrain, stepSimSeconds });
+    const drove = { vehicleId, work: powertrain?.takeWork() };
     const { pose, velocity, heldUp } = step;
     moving.stepped = { from: moving.pose, input, step };
     this.keep(vehicleId, { handbrake: input.handbrake, powertrain: powertrain?.state() });
@@ -380,7 +488,7 @@ export class VehicleMotion {
     moving.rest = restStep(moving.rest, pose, asked);
     if (atRest(moving.rest, stepSimSeconds)) {
       this.park(moving, pose);
-      return;
+      return drove;
     }
     if (dead()) {
       moving.deadSteps += 1;
@@ -388,6 +496,7 @@ export class VehicleMotion {
         this.park(moving, heldUp ? pose : moving.lastHeldUp);
       }
     }
+    return drove;
   }
 
   /** Leaves the build standing at `pose`, its speed dropped. */
