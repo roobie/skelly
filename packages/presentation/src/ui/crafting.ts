@@ -46,6 +46,8 @@ export interface CraftWorldView {
  * which a site without work has none of.
  */
 export interface CraftPartsView {
+  /** The model's one line about itself; none says nothing. */
+  status?: string | undefined;
   workable: readonly WorkSite[];
   others: readonly WorkSite[];
   othersOpen: boolean;
@@ -202,6 +204,7 @@ const slotList = (parts: CraftPartsView, actions: CraftPanelActions, text: Craft
         html`<li><button type="button" data-craft-slot=${slot.id} aria-pressed=${slot.id === parts.slot.id} @click=${() => actions.selectSlot?.(slot.id)}>
         <span class="craft-slot-number">${numbered ? siteNumber(index) : nothing}</span><span class="craft-slot-name">${slot.name}</span>
         <span class="craft-slot-part">${slot.part ? partLine(text, slot.part.name, slot.part.condition) : text.emptySlot}</span>${slot.fault ? html`<span class="craft-gap craft-slot-fault" role="img" aria-label=${slot.fault.label}>${text.slotFault}</span>` : nothing}
+        ${slot.holds === undefined ? nothing : html`<span class="craft-slot-holds">${slot.holds}</span>`}
       </button></li>`,
     )}</ol>`;
   // The click only asks: the panel holds whether the group is open, so a redraw keeps the player's choice.
@@ -314,6 +317,7 @@ const partsReviewTemplate = (
   html`<article class="craft-recipe" data-recipe=${parts.service?.id ?? nothing}>
     <div class="craft-review-scroll">
       <div class="craft-parts-pane">${targetTemplate(world, actions, text, parts)}<div class="craft-requirements">
+        ${parts.status === undefined ? nothing : html`<div class="craft-gap craft-status">${parts.status}</div>`}
         ${slotList(parts, actions, text)}
         ${slotSection(parts, actions, text)}
       </div></div>

@@ -3,11 +3,24 @@
  * the other refuses (`packages/deadvox/INTERFACE.md`, "Action admission").
  */
 import type { Registry } from './content.ts';
+import { carModelOf } from './vehicleCarModel.ts';
 import { engineOf, fuelHeld, tanksFor } from './vehicleFuel.ts';
 import type { VehicleInstance } from './vehicleInstances.ts';
 
 /** A core message key (`packages/engine/src/core/coreText.ts`, `CORE_MESSAGE_SLOTS`). */
-export type StarterRefusal = 'noWheels' | 'noFuelTank' | 'outOfFuel';
+export type StarterRefusal = 'noWheels' | 'noEngine' | 'noDrive' | 'noFuelTank' | 'outOfFuel';
+
+/** Each build's answer, read once as the wheel asks every frame; a changed build is another instance. */
+const completeDrives = new WeakMap<VehicleInstance, boolean>();
+
+const drives = (registry: Registry, vehicle: VehicleInstance): boolean => {
+  let complete = completeDrives.get(vehicle);
+  if (complete === undefined) {
+    complete = carModelOf(registry, vehicle).drive !== undefined;
+    completeDrives.set(vehicle, complete);
+  }
+  return complete;
+};
 
 /** Whether anything fitted rolls, a wheel or a track. A build with nothing that does would drop on its belly. */
 export const hasWheels = (registry: Registry, vehicle: VehicleInstance): boolean =>
@@ -23,7 +36,10 @@ export const starterRefusal = (registry: Registry, vehicle: VehicleInstance): St
   }
   const engine = engineOf(registry, vehicle);
   if (!engine) {
-    return undefined;
+    return 'noEngine';
+  }
+  if (!drives(registry, vehicle)) {
+    return 'noDrive';
   }
   const tanks = tanksFor(registry, vehicle, engine.fuel);
   if (tanks.length === 0) {
