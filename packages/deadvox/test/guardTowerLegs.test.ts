@@ -3,30 +3,19 @@
 import { CanonicalTerrain } from '@skelly/engine/internal/core/canonicalTerrain.ts';
 import type { ColumnSource } from '@skelly/engine/internal/core/site.ts';
 import type { BlockBox } from '@skelly/engine/internal/core/structure.ts';
-import { createSupport } from '@skelly/engine/internal/core/structureSupport.ts';
-import {
-  cellsOf,
-  compileTemplate,
-  placedBlockAt,
-  placedCell,
-  placedPieces,
-  type Turn,
-} from '@skelly/engine/internal/core/templates.ts';
+import { cellsOf, placedBlockAt, placedCell, placedPieces, type Turn } from '@skelly/engine/internal/core/templates.ts';
+import { PILE_GRID } from '@skelly/engine/inventory';
 import { createSession, IDLE } from '@skelly/engine/session';
-import { createTerrainEvaluator, makeScale, stepBody, type TerrainPlan, type Vec3, World } from '@skelly/engine/world';
+import { createTerrainEvaluator, stepBody, type TerrainPlan, type Vec3, World } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
-import { startupContent } from './baseRegistry.ts';
+import { furnishedTower, isLeg, registry, scale, tower, towerCells } from './fixtures/furnishedTower.ts';
 import { createPlayerBody, physicsFor } from './playerFixture.ts';
 
-const { registry } = startupContent();
-const tower = compileTemplate(registry, registry.templates.get('military_guard_tower')!);
-const scale = { ...makeScale(0.5), minCy: 0, maxCy: 0 };
 const blockAt = (cell: Vec3, turn: Turn = 0) => placedBlockAt({ template: tower, origin: [0, 0, 0], turn }, cell);
 const solidAt = (cell: Vec3, turn: Turn = 0) => registry.blocks[blockAt(cell, turn) ?? 0]?.solid === true;
 /** The template's solid cells, as authored. */
 const solidCells = [...cellsOf(tower.size)].filter((cell) => solidAt(cell));
-const isLeg = (block: number | undefined) => registry.blocks[block ?? 0]?.siegeLeg === true;
 /** The lowest cell of each leg, as authored: a blow that breaks a leg takes one cell of it. */
 const feet = solidCells.filter((cell) => isLeg(blockAt(cell)) && !isLeg(blockAt([cell[0], cell[1] - 1, cell[2]])));
 const [hatch] = placedPieces({ template: tower, origin: [0, 0, 0], turn: 0 }).filter(
@@ -35,30 +24,100 @@ const [hatch] = placedPieces({ template: tower, origin: [0, 0, 0], turn: 0 }).fi
 /** The course of the cab's floor, which the hatch lies in. */
 const [, deck] = hatch!.pos;
 
-it.each([0, 1, 2, 3] as const)('drops the whole cab with its last leg, in turn %i', (turn) => {
-  const placement = { template: tower, origin: [0, 0, 0] as Vec3, turn };
-  const turned = (cell: Vec3) => placedCell({ size: tower.size, origin: placement.origin, turn }, cell);
-  const cab = solidCells.filter((cell) => cell[1] >= deck).map(turned);
-  const held = (fallen: readonly Vec3[]) => {
-    const gone = new Set(fallen.map((cell) => turned(cell).join(',')));
-    const support = createSupport(registry, {
-      blockSize: scale.blockSize,
-      minY: -2,
-      maxY: tower.size[1] + 1,
-      block: (x, y, z) => {
-        if (y < 0) {
-          return blockAt([0, 0, 0])!;
+/** Away from the tower, where a player is out of the way of its fall. */
+const clear: Vec3 = [-4, 1, -4];
+type Standing = ReturnType<typeof furnishedTower>;
+/** The tower's footprint and the ring around it. */
+const around = Array.from({ length: (tower.size[0] + 2) * (tower.size[2] + 2) }, (_, at): [number, number] => [
+  (at % (tower.size[0] + 2)) - 1,
+  Math.floor(at / (tower.size[0] + 2)) - 1,
+]);
+const solidIn = ({ world }: Standing, cell: Vec3) => registry.blocks[world.getBlock(...cell)]?.solid === true;
+/** Solid cells with air somewhere between them and the ground. */
+const hanging = (standing: Standing): Vec3[] =>
+  around.flatMap(([x, z]) => {
+    const column = Array.from({ length: tower.size[1] + 2 }, (_, y): Vec3 => [x, y, z]);
+    const gap = column.findIndex((cell) => !solidIn(standing, cell));
+    return gap < 0 ? [] : column.slice(gap).filter((cell) => solidIn(standing, cell));
+  });
+/** Furniture with nothing under any of its footprint. */
+const unsupported = (standing: Standing) => {
+  const { entities } = standing.session.inventory;
+  return [...entities.records].filter(
+    ({ pos, size }) =>
+      !Array.from(
+        { length: size[0] * size[2] },
+        (_, at): Vec3 => [pos[0] + (at % size[0]), pos[1] - 1, pos[2] + Math.floor(at / size[0])],
+      ).some((under) => solidIn(standing, under) || entities.at(...under) !== undefined),
+  );
+};
+/** The blocks of the cab still in the cells the tower put them in. */
+const cabStanding = ({ world }: Standing, turn: Turn) =>
+  towerCells(turn).filter(({ cell, block }) => cell[1] >= deck && world.getBlock(...cell) === block);
+const breakLegs = (standing: Standing, legs: readonly Vec3[]) => {
+  for (const cell of legs) {
+    standing.strike(cell);
+    standing.step(0.5);
+  }
+  standing.settle();
+};
+const feetIn = (turn: Turn) => feet.map((cell) => placedCell({ size: tower.size, origin: [0, 0, 0], turn }, cell));
+
+it.each([0, 1, 2, 3] as const)('brings the whole cab to the ground with its last leg, in turn %i', (turn) => {
+  const standing = furnishedTower({ turn, spawn: clear });
+  const legs = feetIn(turn);
+  const cab = cabStanding(standing, turn).length;
+  expect(legs).toHaveLength(4);
+  breakLegs(standing, legs.slice(1));
+  expect(cabStanding(standing, turn).length).toBeGreaterThan(cab / 2);
+  breakLegs(standing, legs.slice(0, 1));
+  expect(cabStanding(standing, turn)).toEqual([]);
+  expect(hanging(standing)).toEqual([]);
+  expect(unsupported(standing)).toEqual([]);
+  // The wreck lies on the ground: fallen legs that bear weight leave pillars up to where the floor was.
+  expect(around.filter(([x, z]) => solidIn(standing, [x, deck, z]))).toEqual([]);
+});
+
+it('takes a window down with the wall under it, whether its sash is open or its pane gone', () => {
+  const standing = furnishedTower({ spawn: clear });
+  const { entities } = standing.session.inventory;
+  const windows = () => [...entities.records].filter((piece) => piece.window);
+  const [opened, broken] = windows();
+  const inside: Vec3 = [tower.size[0] / 2, deck + 2, tower.size[2] / 2];
+  expect(entities.operateWindow(opened!, 'unlatch', inside, [])).toBeUndefined();
+  expect(entities.operateWindow(opened!, 'open', inside, [])).toBeUndefined();
+  entities.hitWindowPane(broken!, { force: 1000, continuation: 0 });
+  expect(broken!.window!.pane).toBe('missing');
+  // Furniture standing in the open window goes the way its floor's loss takes it, not left in the air.
+  entities.add({ type: 'ladder', pos: [...opened!.pos], size: [...opened!.size], facing: opened!.facing });
+  breakLegs(standing, feetIn(0));
+  expect(windows()).toEqual([]);
+  expect(unsupported(standing)).toEqual([]);
+});
+
+it('leaves nothing hanging and loses nothing when the fall lands on a crowded floor', () => {
+  const standing = furnishedTower({ spawn: clear });
+  const { inventory } = standing.session;
+  // Bulky things, so a few of them leave a cell no room.
+  const bulky = [...registry.items.values()]
+    .filter(({ size, vehicle }) => !vehicle && size[0] * size[1] >= (PILE_GRID.w * PILE_GRID.h) / 4)
+    .map(({ id }) => id);
+  const filled: number[] = [];
+  for (const [x, z] of around) {
+    for (const type of bulky) {
+      for (;;) {
+        const item = inventory.createRolled({ type, count: 1, condition: 1 });
+        if (solidIn(standing, [x, 1, z]) || !inventory.add(item, { kind: 'pile', pos: [x, 1, z] })) {
+          break;
         }
-        return gone.has(`${x},${y},${z}`) ? 0 : (placedBlockAt(placement, [x, y, z]) ?? 0);
-      },
-      natural: (_x, y) => y < 0,
-    });
-    return cab.filter((cell) => support.holds(cell)).length;
-  };
-  expect(feet).toHaveLength(4);
-  expect(held([])).toBe(cab.length);
-  expect(held(feet.slice(1))).toBeGreaterThan(0);
-  expect(held(feet)).toBe(0);
+        filled.push(item.uid);
+      }
+    }
+  }
+  expect(filled.length).toBeGreaterThan(around.length / 2);
+  breakLegs(standing, feetIn(0));
+  expect(hanging(standing)).toEqual([]);
+  expect(filled.filter((uid) => !inventory.itemByUid(uid))).toEqual([]);
 });
 
 it('keeps the player from falling through the slot beside the hatch', () => {

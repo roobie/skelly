@@ -19,7 +19,7 @@ local rows(family, blocksBySound) = [
       'masonry_rubble', 'metal_rubble', 'stone', 'rock', 'scree', 'gravel', 'asphalt', 'painted_asphalt', 'laid_asphalt', 'tidy_laid_asphalt',
       'concrete', 'brick',
       'plaster', 'tiles', 'roof', 'window_frame', 'siding_red', 'siding_blue', 'galvanized', 'bitumen_felt', 'cobblestone_mossy',
-      'dressed_stone', 'hazard_yellow', 'chain_link', 'sandbag', 'camo_woodland', 'steel_joist', 'steel_leg',
+      'dressed_stone', 'hazard_yellow', 'chain_link', 'sandbag', 'camo_woodland', 'steel_joist', 'steel_leg', 'steel_post',
       'reinforced_concrete_rubble', 'slab_deck',
     ],
     shambler_step_wood: ['charred_remains', 'timber_rubble', 'planks', 'plank_wall', 'plank_floor', 'slab_floor', 'tree_trunk', 'tree_branch'],

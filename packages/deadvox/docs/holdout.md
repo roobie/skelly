@@ -185,7 +185,8 @@ Two guard towers stand on the complex's perimeter, one in the corner over the ma
 because a garrison watches its gate and its arms, and they give a besieged player a place to fight from. Only the
 player climbs a ladder, and the cab stands above a leaper's jump, its floor and sill walls blocking acid's line from
 the ground round it. It is no refuge to wait in: a horde that notices the player up there goes for its steel legs,
-and the tower falls with the last of them (`DESIGN.md`, "Hordes at a tower's legs"). A crowd is needed to hurt a
+and the tower falls with the last of them (`DESIGN.md`, "Hordes at a tower's legs"). Its legs and cab posts fall
+as loose scrap, because rubble bears weight and would hold the cab up where it stood. A crowd is needed to hurt a
 leg, so the player holds the tower by thinning it. The slot in the floor beside the hatch is for that: it looks
 down on the legs from cover and is too narrow to fall through. The hatch is worked by hand: the
 player can shut it behind them. The cab's casement windows stay: closed they stop shots, open they let the player

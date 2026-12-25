@@ -20,7 +20,7 @@ export default {
       palette: {
         '.': 'air',
         '=': 'slab_deck',
-        J: 'steel_joist',
+        J: 'steel_post',
         L: 'steel_leg',
         H: { furniture: 'ladder', facing: 'w' },
         T: { furniture: 'roof_hatch', facing: 'w' },
