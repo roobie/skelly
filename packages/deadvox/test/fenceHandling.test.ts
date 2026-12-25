@@ -8,7 +8,7 @@ import { arrange, breaker, devices, fixture, registry } from './powerCableFixtur
 
 // Any event the fixture never plays on its own.
 const ZAP = 'siren_wail';
-const STOCK = 'scrap_metal';
+const STOCK = 'scrap_steel';
 const REPAIR = 'fixture_repair';
 const SHOCK = { damage: 5, kind: 'heat', sound: ZAP };
 

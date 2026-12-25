@@ -49,9 +49,9 @@
     {
       "buoyancy": "metal",
       "category": "material",
-      "id": "scrap_metal",
+      "id": "scrap_steel",
       "model": "scrap_metal",
-      "name": "Scrap metal",
+      "name": "Scrap steel",
       "size": [1, 2],
       "stack": 5,
       "workInProgress": false
@@ -60,8 +60,8 @@
       "buoyancy": "metal",
       "category": "material",
       "description": "A hand-sized sheet of mild steel.",
-      "id": "sheet_metal_small",
-      "name": "Small sheet metal",
+      "id": "sheet_steel_small",
+      "name": "Small sheet steel",
       "size": [2, 2],
       "stack": 10,
       "stockpileStack": 99,
@@ -72,8 +72,8 @@
       "buoyancy": "metal",
       "category": "material",
       "description": "A large thin sheet of mild steel, rolled up to carry.",
-      "id": "sheet_metal",
-      "name": "Sheet metal",
+      "id": "sheet_steel",
+      "name": "Sheet steel",
       "size": [10, 3],
       "stockpileStack": 99,
       "weight": 6000,
@@ -145,7 +145,7 @@
           {
             "count": 1,
             "fractions": [0.5, 1],
-            "item": "scrap_metal",
+            "item": "scrap_steel",
             "rounding": "floor"
           }
         ]

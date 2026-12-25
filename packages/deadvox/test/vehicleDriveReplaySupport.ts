@@ -35,9 +35,9 @@ import { simulationTerrainSource } from '../src/vehicleMotion/terrainSource.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { routerPorts } from './commandRouterPorts.ts';
-import { api, GRAVITY } from './driveSpikeSupport.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
 import { formatWorldOptions } from './snapshotTestSupport.ts';
+import { api, GRAVITY } from './vehicleTestSupport.ts';
 
 export const registry: Registry = baseRegistry();
 export const scale = { ...makeScale(0.5), minCy: 0, maxCy: 1 };
@@ -234,6 +234,7 @@ export const driveGame = ({
           const cursor = sim.scheduler.snapshotState().systems.find((system) => system.id === 'player')!;
           return cursor.done + sim.scheduler.stepOf('player', sim.compression.c);
         },
+        playerTicks: () => sim.scheduler.tickCounts().get('player') ?? 0,
         compression: sim.compression,
       },
       frameReplay: (seconds) => session.frameReplay(seconds),
@@ -305,7 +306,13 @@ export const driveGame = ({
     publishHeld: (): void => {
       for (const [cx, cz] of withheld) {
         world.arrive(cx, cz);
-        recording.recorder?.queueColumnChange(cx, cz, true);
+        recording.recorder?.queueColumnChange({
+          cx,
+          cz,
+          generated: true,
+          simTimestamp: sim.time,
+          simCompression: sim.compression.c,
+        });
       }
     },
     /** Gets the driver in and starts recording, in windows of `ticksPerWindow`. */

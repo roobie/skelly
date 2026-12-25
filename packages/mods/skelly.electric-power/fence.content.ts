@@ -48,7 +48,7 @@ const repair = (entity: string, timeGameMinutes: number, components: Record<stri
   ...work(`repair_${entity}`, timeGameMinutes, components),
   category: 'repair_electrical',
   kind: 'repair',
-  result: { item: 'scrap_metal', count: 1 },
+  result: { item: 'scrap_steel', count: 1 },
   repair: { entity, skill: 'mechanics', amount: 20, perSkill: 10 },
 });
 
@@ -107,8 +107,8 @@ export default {
       seeThrough: true,
       upright: true,
       moveSounds: { drag: 'furniture_drag', lift: 'furniture_scrape' },
-      ruin: { debris: [{ item: 'scrap_metal', count: 1 }] },
-      takeApart: takeApart(10, { scrap_metal: 2, copper_wire: 1 }),
+      ruin: { debris: [{ item: 'scrap_steel', count: 1 }] },
+      takeApart: takeApart(10, { scrap_steel: 2, copper_wire: 1 }),
       solidFill: 0.001,
       shape: [
         ...[0, 3.88].map((x) => ({ position: [x, 0, 0.44], size: [0.12, 4, 0.12] })),
@@ -129,7 +129,7 @@ export default {
       fence: true,
       seeThrough: true,
       door: { methods: {}, handlingSimSeconds: 1 },
-      takeApart: takeApart(15, { scrap_metal: 2 }),
+      takeApart: takeApart(15, { scrap_steel: 2 }),
       // The leaf is its bars: a frame, five uprights and a pull by the free edge.
       shape: [
         ...[0, 1.9].map((x) => ({ position: [x, 0.1, 0.45], size: [0.1, 3.8, 0.1] })),
@@ -154,7 +154,7 @@ export default {
       fence: true,
       upright: true,
       moveSounds: { drag: 'furniture_drag', lift: 'furniture_scrape' },
-      takeApart: takeApart(15, { scrap_metal: 1, copper_wire: 1 }),
+      takeApart: takeApart(15, { scrap_steel: 1, copper_wire: 1 }),
       power: {
         device: 'fence_energiser',
         fuelLitres: 0,
@@ -184,11 +184,11 @@ export default {
     },
   ],
   recipes: [
-    build('fence_panel', 30, { scrap_metal: 3, copper_wire: 2, fastener_pack: 1 }),
-    build('fence_gate', 40, { scrap_metal: 3, fastener_pack: 2 }),
-    build('fence_energiser', 40, { circuit_board: 1, scrap_metal: 2, copper_wire: 2, fastener_pack: 1 }),
-    repair('fence_panel', 10, { scrap_metal: 1, copper_wire: 1 }),
-    repair('fence_gate', 10, { scrap_metal: 1, fastener_pack: 1 }),
+    build('fence_panel', 30, { scrap_steel: 3, copper_wire: 2, fastener_pack: 1 }),
+    build('fence_gate', 40, { scrap_steel: 3, fastener_pack: 2 }),
+    build('fence_energiser', 40, { circuit_board: 1, scrap_steel: 2, copper_wire: 2, fastener_pack: 1 }),
+    repair('fence_panel', 10, { scrap_steel: 1, copper_wire: 1 }),
+    repair('fence_gate', 10, { scrap_steel: 1, fastener_pack: 1 }),
     repair('fence_energiser', 15, { circuit_board: 1, copper_wire: 1 }),
   ],
   sounds: [

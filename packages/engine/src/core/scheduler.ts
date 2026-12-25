@@ -48,7 +48,13 @@ export const SCHEDULER_TIME_EPSILON = 1e-9;
 export class Scheduler {
   /** Simulation seconds reached. */
   time = 0;
+  private _totalTicks = 0;
   private readonly entries: Entry[] = [];
+
+  /** Monotonic count of system ticks executed on this scheduler instance. */
+  get totalTicks(): number {
+    return this._totalTicks;
+  }
 
   /** Isolated immutable continuation state; callbacks and system definitions stay in the fresh runtime. */
   snapshotState(): Readonly<SchedulerState> {
@@ -169,6 +175,7 @@ export class Scheduler {
       const step = this.stepFor(entry, c);
       entry.done += step;
       entry.ticks += 1;
+      this._totalTicks += 1;
       this.time = Math.max(this.time, entry.done);
       entry.spec.tick(step, entry.done);
       if (halt?.()) {

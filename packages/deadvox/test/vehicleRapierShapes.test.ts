@@ -9,16 +9,6 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 import { createRapierPort } from '../src/vehicleMotion/rapierPort.ts';
 import type { TerrainSource } from '../src/vehicleMotion/terrainSurfaces.ts';
-import {
-  api,
-  driveSpikeRegistry,
-  GRAVITY,
-  GROUND_BLOCK,
-  HARD,
-  type ParkedCar,
-  parkedCars,
-  sourceOf,
-} from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
 import { sweepGroup } from './sweeps.ts';
 import {
@@ -39,6 +29,16 @@ import {
   worldPoints,
   yawed,
 } from './vehicleRapierSupport.ts';
+import {
+  api,
+  driveSpikeRegistry,
+  GRAVITY,
+  GROUND_BLOCK,
+  HARD,
+  type ParkedCar,
+  parkedCars,
+  sourceOf,
+} from './vehicleTestSupport.ts';
 
 const registry = driveSpikeRegistry();
 const wheeled = () => parkedCars(registry).filter(({ model }) => model.wheels.length >= 3);

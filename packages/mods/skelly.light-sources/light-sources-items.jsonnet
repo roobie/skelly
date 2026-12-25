@@ -63,7 +63,7 @@ local burns(ignition, douse, sprint, stow, drop, relight) = {
       size: [2, 3],
       description: 'A table lamp that burns lamp oil. It keeps burning where it is set down.',
       model: 'oil_lamp',
-      disassembly: disassembly(5, [yield('scrap_metal', 2)]) + {
+      disassembly: disassembly(5, [yield('scrap_steel', 2)]) + {
         liquidRecovery: { fractions: salvage, rounding: 'floor' },
       },
       vessel: {

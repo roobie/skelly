@@ -333,6 +333,7 @@ if (bench === 'report') {
             startState: decoded.startState,
             endStateFingerprint: decoded.endStateFingerprint,
             endSimTimestamp: decoded.endSimTimestamp,
+            endCompression: decoded.endCompression,
           },
           ...timingOptions,
         }),

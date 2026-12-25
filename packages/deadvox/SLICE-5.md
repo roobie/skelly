@@ -486,7 +486,7 @@ The base-building playtest, the third playtest round, is scoped in #1332.
   is an authored drawn value chosen for readability, not a measured one. Taking
   apart sheet-metal furniture yields sheet where that game's equivalent does. Scrap
   and sheet both stay because some items need scrap and some need sheet; see
-  `packages/mods/skelly.materials/materials-items.jsonnet`, `sheet_metal`, and
+  `packages/mods/skelly.materials/materials-items.jsonnet`, `sheet_steel`, and
   `packages/mods/skelly.structures/structures-furniture.jsonnet`, `sheetThickness`.
   Sheet cutting accepts either a torch or a metal saw so either tool can serve a
   stock-gathering trip. Metal repair uses scrap, leaving sheet as crafting stock.

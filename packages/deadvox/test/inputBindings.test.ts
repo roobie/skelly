@@ -22,7 +22,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { KeyTrace } from '../src/debug/keyTrace.ts';
 import { INPUT_BINDINGS } from '../src/product/controls.ts';
-import { LONG_HOLD_STEPS, NO_KEYS, STEERING } from './driveSpikeKeys.ts';
+import { LONG_HOLD_STEPS, NO_KEYS, STEERING } from './driveKeys.ts';
 
 const fixture: readonly Binding[] = [
   {

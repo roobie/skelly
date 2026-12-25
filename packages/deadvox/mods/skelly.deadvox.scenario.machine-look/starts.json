@@ -381,7 +381,7 @@
             "pos": [1, 43, -5]
           },
           "id": "scrap",
-          "item": "scrap_metal"
+          "item": "scrap_steel"
         },
         {
           "count": 5,
@@ -390,7 +390,7 @@
             "pos": [1, 43, -5]
           },
           "id": "more_scrap",
-          "item": "scrap_metal"
+          "item": "scrap_steel"
         },
         {
           "count": 5,
@@ -399,7 +399,7 @@
             "pos": [2, 43, -5]
           },
           "id": "spare_scrap",
-          "item": "scrap_metal"
+          "item": "scrap_steel"
         },
         {
           "count": 5,
@@ -408,7 +408,7 @@
             "pos": [2, 43, -5]
           },
           "id": "last_scrap",
-          "item": "scrap_metal"
+          "item": "scrap_steel"
         },
         {
           "destination": {
@@ -444,10 +444,10 @@
         "repair_plank_floor",
         "repair_improvised_wood_door",
         "repair_wood_shelf",
-        "cut_sheet_metal_torch",
-        "cut_sheet_metal_saw",
-        "cut_small_sheet_torch",
-        "cut_small_sheet_saw",
+        "cut_sheet_steel_torch",
+        "cut_sheet_steel_saw",
+        "cut_small_sheet_steel_torch",
+        "cut_small_sheet_steel_saw",
         "grind_kitchen_knife",
         "hone_kitchen_knife",
         "grind_kabar",
@@ -535,10 +535,10 @@
           "repair_plank_floor",
           "repair_improvised_wood_door",
           "repair_wood_shelf",
-          "cut_sheet_metal_torch",
-          "cut_sheet_metal_saw",
-          "cut_small_sheet_torch",
-          "cut_small_sheet_saw",
+          "cut_sheet_steel_torch",
+          "cut_sheet_steel_saw",
+          "cut_small_sheet_steel_torch",
+          "cut_small_sheet_steel_saw",
           "grind_kitchen_knife",
           "hone_kitchen_knife",
           "grind_kabar",
