@@ -522,4 +522,123 @@ describe('validate CLI', () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it('keeps production catalogue lints active on unrelated production sites when a debug pack overrides one site', () => {
+    const root = makeMinimalPack();
+    const item = (id: string) => ({
+      id,
+      name: id,
+      category: 'material',
+      size: [1, 1],
+      weight: 1,
+      workInProgress: false,
+    });
+    const layout = (id: string) => ({
+      id,
+      lootContext: { usage: ['Residential'], tier: 'Tier1' },
+      demo: false,
+      bounds: { x0: 0, z0: 0, x1: 8, z1: 8 },
+      ground: 0,
+      terrain: [],
+      buildings: [],
+      player: { position: [1, 0.5, 1], bearing: 0 },
+      actors: [],
+      woodlands: [],
+      tracks: [],
+    });
+    const start = (id: string, site: string, kitItem?: string) => ({
+      id,
+      reentry: fixtureReentry(),
+      site,
+      kit: kitItem ? [{ id: `k_${kitItem}`, item: kitItem, destination: { kind: 'pile', pos: [1, 0, 1] } }] : [],
+      wounds: [],
+      skills: {},
+      recipes: [],
+    });
+    const pack = (dir: string, manifest: object, files: Record<string, object>, listed: object[] = []) => {
+      mkdirSync(join(root, 'mods', dir, 'pack'), { recursive: true });
+      for (const [path, data] of Object.entries(files)) {
+        writeFileSync(join(root, 'mods', dir, path), JSON.stringify(data));
+      }
+      writeFileSync(
+        join(root, 'mods', dir, 'pack/manifest.json'),
+        JSON.stringify({
+          version: '1',
+          overrides: [],
+          ...manifest,
+          files: [...Object.keys(files).map((path) => ({ path, kind: 'content' })), ...listed],
+        }),
+      );
+    };
+    try {
+      pack(
+        'fixture.pack',
+        { id: 'skelly.deadvox', tier: 'product', product: true, dependencies: [] },
+        {
+          'sounds.json': { sounds: [] },
+          'world.json': {
+            items: [item('fixture_clean'), item('fixture_clean_out')],
+            recipeCategories: [{ id: 'fixture_cat', label: 'Fixture', order: 0 }],
+            recipes: [
+              {
+                id: 'fixture_sink_recipe',
+                category: 'fixture_cat',
+                tags: [],
+                searchTerms: [],
+                result: { item: 'fixture_clean_out', count: 1 },
+                timeGameMinutes: 1,
+                skills: {},
+                qualities: {},
+                components: [[{ item: 'fixture_clean', count: 1 }]],
+              },
+            ],
+            layouts: [layout('site_overridden'), layout('site_prod')],
+            starts: [
+              { ...start('start_overridden', 'site_overridden'), recipes: ['fixture_sink_recipe'] },
+              start('start_prod', 'site_prod', 'fixture_clean'),
+            ],
+          },
+        },
+        [{ path: 'assets/manifest.json', kind: 'json' }],
+      );
+      pack(
+        'fixture.prod-addon',
+        {
+          id: 'skelly.fixture-prod-addon',
+          tier: 'scenario',
+          product: false,
+          optIn: true,
+          dependencies: ['skelly.deadvox'],
+        },
+        {
+          'addon.json': {
+            items: [item('fixture_unrelated_orphan')],
+            starts: [start('start_unrelated_prod', 'site_prod', 'fixture_unrelated_orphan')],
+          },
+        },
+      );
+      pack(
+        'fixture.debug-override',
+        {
+          id: 'skelly.fixture-debug-override',
+          tier: 'scenario',
+          product: false,
+          optIn: true,
+          debugOnly: true,
+          dependencies: ['skelly.deadvox', 'skelly.fixture-prod-addon'],
+          overrides: [{ pack: 'skelly.deadvox', entry: 'layouts:site_overridden' }],
+        },
+        {
+          'override.json': {
+            layouts: [layout('site_overridden')],
+          },
+        },
+      );
+      const run = validateAt(root, '--pack', 'skelly.fixture-debug-override');
+      expect(run.stdout).toContain('Catalogue: reachable item "fixture_unrelated_orphan" has no compatible sink');
+      expect(run.stdout).not.toContain('Catalogue: reachable item "fixture_clean" has no compatible sink');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
