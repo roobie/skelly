@@ -120,7 +120,9 @@ const TurretInstrumentsSchema = strictObject({
   beam: strictObject({
     widthMetres: Positive,
     lifeRealSeconds: Positive,
+    /** The hit's white-hot point and its soft edge: how wide and how long, shorter than the line. */
     flashRadiusMetres: Positive,
+    flashLifeRealSeconds: Positive,
     light: strictObject({ intensity: Positive, radiusMetres: Positive }),
   }),
 });

@@ -8,6 +8,7 @@ import {
   InstancedMesh,
   MeshBasicMaterial,
   Object3D,
+  ShaderMaterial,
   SphereGeometry,
   Vector3,
 } from 'three';
@@ -33,21 +34,54 @@ interface Beam {
 
 // The draw budget: a shot past it takes the oldest one's place.
 const BEAMS = 32;
+/** The white-hot point as a share of the flash's radius, and how far its colour is taken to white. */
+const POINT_SHARE = 0.4;
+const POINT_WHITENESS = 0.85;
+/** How far short of the hit its light stands, so that it is not inside what was struck. */
+const LIGHT_STANDOFF_METRES = 0.15;
+const WHITE = new Color(1, 1, 1);
+
+/** A glow that is full where the sphere faces the eye and fades to nothing at its rim. */
+const softEdge = () =>
+  new ShaderMaterial({
+    transparent: true,
+    blending: AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+    vertexShader: `
+      varying vec3 vColor;
+      varying vec3 vNormal;
+      varying vec3 vToEye;
+      void main() {
+        mat4 placed = modelViewMatrix * instanceMatrix;
+        vec4 seen = placed * vec4(position, 1.0);
+        vColor = instanceColor;
+        vNormal = mat3(placed) * normal;
+        vToEye = -seen.xyz;
+        gl_Position = projectionMatrix * seen;
+      }`,
+    fragmentShader: `
+      varying vec3 vColor;
+      varying vec3 vNormal;
+      varying vec3 vToEye;
+      void main() {
+        float facing = abs(dot(normalize(vNormal), normalize(vToEye)));
+        gl_FragColor = vec4(vColor, facing * facing);
+        #include <colorspace_fragment>
+      }`,
+  });
 
 /**
- * Turret shots: a line from the lens to where it ends, a flash there and a glow for the light pool's free slots, so no
- * light comes or goes with a shot. Every mesh and record is made once and reused.
+ * Turret shots: a line from the lens to where it ends, a small hot point with a soft edge there and a glow for the
+ * light pool's free slots, so no light comes or goes with a shot. Every mesh and record is made once and reused.
  */
 export class TurretBeams {
   readonly group = new Group();
   private readonly lineGeometry = new BoxGeometry(1, 1, 1);
   private readonly flashGeometry = new SphereGeometry(1, 12, 8);
   private readonly lines = new InstancedMesh(this.lineGeometry, new MeshBasicMaterial({ toneMapped: false }), BEAMS);
-  private readonly flashes = new InstancedMesh(
-    this.flashGeometry,
-    new MeshBasicMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false }),
-    BEAMS,
-  );
+  private readonly points = new InstancedMesh(this.flashGeometry, new MeshBasicMaterial({ toneMapped: false }), BEAMS);
+  private readonly edges = new InstancedMesh(this.flashGeometry, softEdge(), BEAMS);
   private readonly beams: Beam[] = [];
   private readonly lights: BodyGlow[] = [];
   private next = 0;
@@ -55,8 +89,10 @@ export class TurretBeams {
   private readonly color = new Color();
   private readonly point = new Vector3();
 
+  private readonly meshes = [this.lines, this.points, this.edges] as const;
+
   constructor() {
-    for (const mesh of [this.lines, this.flashes]) {
+    for (const mesh of this.meshes) {
       // Instances move with each shot, so a bounding sphere computed once would cull them wrongly.
       mesh.frustumCulled = false;
       mesh.count = 0;
@@ -93,7 +129,7 @@ export class TurretBeams {
       drawn += 1;
       beam.age += dt;
     }
-    for (const mesh of [this.lines, this.flashes]) {
+    for (const mesh of this.meshes) {
       mesh.count = drawn;
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) {
@@ -110,7 +146,7 @@ export class TurretBeams {
   dispose(): void {
     this.lineGeometry.dispose();
     this.flashGeometry.dispose();
-    for (const mesh of [this.lines, this.flashes]) {
+    for (const mesh of this.meshes) {
       mesh.material.dispose();
       mesh.dispose();
     }
@@ -130,14 +166,18 @@ export class TurretBeams {
     this.lines.setMatrixAt(index, this.dummy.matrix);
     this.lines.setColorAt(index, color);
 
+    const flash = look.flashRadiusMetres * Math.max(0, 1 - age / look.flashLifeRealSeconds);
     this.dummy.position.copy(to);
-    this.dummy.scale.setScalar(look.flashRadiusMetres * left);
+    this.dummy.scale.setScalar(flash * POINT_SHARE);
     this.dummy.updateMatrix();
-    this.flashes.setMatrixAt(index, this.dummy.matrix);
-    this.flashes.setColorAt(index, this.color.copy(color).multiplyScalar(left));
+    this.points.setMatrixAt(index, this.dummy.matrix);
+    this.points.setColorAt(index, this.color.copy(color).lerp(WHITE, POINT_WHITENESS));
+    this.dummy.scale.setScalar(flash);
+    this.dummy.updateMatrix();
+    this.edges.setMatrixAt(index, this.dummy.matrix);
+    this.edges.setColorAt(index, color);
 
-    // Lit from just short of the hit, so the light is not inside what it struck.
-    this.point.lerpVectors(to, from, length > 0 ? Math.min(1, look.flashRadiusMetres / length) : 0);
+    this.point.lerpVectors(to, from, length > 0 ? Math.min(1, LIGHT_STANDOFF_METRES / length) : 0);
     const { intensity, radiusMetres } = look.light;
     this.lights.push({
       position: [this.point.x, this.point.y, this.point.z],

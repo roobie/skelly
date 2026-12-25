@@ -1,6 +1,8 @@
 import { mountSocket } from '../../../tools/content/lib/power-socket.ts';
 
-const steel = '#4d565b';
+// Painted metal: the post, the arms and the foot read as dark grey by day, not as black.
+const steel = '#6c757b';
+const foot = '#4d565b';
 const dark = '#252b33';
 const casing = '#6f7a6a';
 
@@ -77,7 +79,7 @@ export default {
       color: steel,
       material: 'steel',
       massKg: 18,
-      breach: { durability: 60, minimumStrength: 3.5 },
+      breach: { durability: 1300, minimumStrength: 2 },
       upright: true,
       moveSounds: { drag: 'furniture_drag', lift: 'furniture_scrape' },
       ruin: { debris: [{ item: 'scrap_metal', count: 2 }] },
@@ -126,7 +128,8 @@ export default {
           beam: {
             widthMetres: 0.035,
             lifeRealSeconds: 0.12,
-            flashRadiusMetres: 0.14,
+            flashRadiusMetres: 0.055,
+            flashLifeRealSeconds: 0.06,
             light: { intensity: 4, radiusMetres: 5 },
           },
         },
@@ -145,7 +148,7 @@ export default {
       solidFill: 0.01,
       // Nothing stands in the top cell, where the head turns.
       shape: [
-        { position: [0.08, 0, 0.08], size: [0.84, 0.1, 0.84], color: dark },
+        { position: [0.08, 0, 0.08], size: [0.84, 0.1, 0.84], color: foot },
         { position: [0.4, 0.1, 0.4], size: [0.2, 1.9, 0.2] },
         { position: [0.3, 0.7, 0.55], size: [0.4, 0.5, 0.19], color: casing },
       ],

@@ -47,6 +47,18 @@ export const TEMPORAL_FIELDS = [
     unit: 'Seconds',
     dimension: 'duration',
   },
+  {
+    path: 'furniture[].power.instruments.beam.lifeRealSeconds',
+    clock: 'Real',
+    unit: 'Seconds',
+    dimension: 'duration',
+  },
+  {
+    path: 'furniture[].power.instruments.beam.flashLifeRealSeconds',
+    clock: 'Real',
+    unit: 'Seconds',
+    dimension: 'duration',
+  },
   { path: 'pools[].recovery.perGameHour', clock: 'Game', unit: 'PerHour', dimension: 'rate' },
   { path: 'pools[].recovery.perSimSecond', clock: 'Sim', unit: 'PerSecond', dimension: 'rate' },
   { path: 'pools[].depletionDelaySimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },

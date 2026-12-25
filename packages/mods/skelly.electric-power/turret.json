@@ -2,10 +2,10 @@
   "furniture": [
     {
       "breach": {
-        "durability": 60,
-        "minimumStrength": 3.5
+        "durability": 1300,
+        "minimumStrength": 2
       },
-      "color": "#4d565b",
+      "color": "#6c757b",
       "id": "laser_turret",
       "massKg": 18,
       "material": "steel",
@@ -20,7 +20,8 @@
         "fuelLitres": 0,
         "instruments": {
           "beam": {
-            "flashRadiusMetres": 0.14,
+            "flashLifeRealSeconds": 0.06,
+            "flashRadiusMetres": 0.055,
             "lifeRealSeconds": 0.12,
             "light": {
               "intensity": 4,
@@ -66,17 +67,17 @@
               "size": [0.34, 0.14, 0.34]
             },
             {
-              "color": "#4d565b",
+              "color": "#6c757b",
               "position": [0, -0.32, 0.05],
               "size": [0.76, 0.08, 0.16]
             },
             {
-              "color": "#4d565b",
+              "color": "#6c757b",
               "position": [-0.34, -0.14, 0.05],
               "size": [0.08, 0.36, 0.16]
             },
             {
-              "color": "#4d565b",
+              "color": "#6c757b",
               "position": [0.34, -0.14, 0.05],
               "size": [0.08, 0.36, 0.16]
             }
@@ -121,7 +122,7 @@
       },
       "shape": [
         {
-          "color": "#252b33",
+          "color": "#4d565b",
           "position": [0.08, 0, 0.08],
           "size": [0.84, 0.1, 0.84]
         },
