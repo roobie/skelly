@@ -642,6 +642,20 @@ const startEngine = (game: DriveGame): void => {
   game.release('drive.starter');
 };
 
+/** Content whose engines idle on next to nothing. */
+const sipping = {
+  ...registry,
+  items: new Map(
+    [...registry.items].map(([id, item]) => {
+      const car = item.vehicle;
+      return [
+        id,
+        car?.engine ? { ...item, vehicle: { ...car, engine: { ...car.engine, idleLitresPerSimHour: 1e-6 } } } : item,
+      ];
+    }),
+  ),
+};
+
 /** A car with a second battery, which no shipped build has. */
 const twoBatteries = (() => {
   const blueprint = registry.vehicleBlueprints.get(SMALLEST_DRIVABLE)!;
@@ -746,7 +760,8 @@ describe('a car starts on its battery', () => {
   });
 
   it('gives a battery what its engine says for each simulation second, awake, asleep and across a load', async () => {
-    const SECONDS = 450;
+    // Long enough for a stretch of each, and for a remainder dropped each step to show.
+    const SECONDS = 2 * IDLE_SECONDS;
     const game = driveGame({ charge: { [batteryId!]: 0.5 } });
     sit(game);
     startEngine(game);
@@ -786,15 +801,18 @@ describe('a car starts on its battery', () => {
     expect(row(START - 1)).toBe(row(0));
     expect(row(START)).not.toBe(row(0));
 
-    const game = driveGame({ charge: { [batteryId!]: share(START) } });
+    // An engine that sips, so the tank's row holds still and the redraw asked for is the battery's alone.
+    const game = driveGame({ content: sipping, charge: { [batteryId!]: share(START) } });
     sit(game);
     startEngine(game);
     // The car settles on its wheels, which the vehicles' revision follows.
     game.frames(600);
+    const [tank] = tanksFor(sipping, vehicleOf(game), engine(game).fuel);
     const read = () => {
       const listed = listedVehicle(game.inventory, game.id);
       return {
         revisions: [game.inventory.version, game.inventory.vehicles.revision],
+        tank: listed.sites.find(({ id }) => id === tank!.id)!.holds,
         row: listed.sites.find(({ id }) => id === batteryId)!.holds,
         drawState: listed.drawState,
       };
@@ -805,6 +823,7 @@ describe('a car starts on its battery', () => {
     }
     const after = read();
     expect(after.row).not.toBe(before.row);
+    expect(after.tank).toBe(before.tank);
     // The screen redraws when this state changes, and no revision moves for a charge alone.
     expect(after.revisions).toEqual(before.revisions);
     expect(after.drawState).not.toEqual(before.drawState);
