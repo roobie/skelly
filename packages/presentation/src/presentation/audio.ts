@@ -46,6 +46,8 @@ export interface WorldLoop {
   readonly key: string;
   readonly event: SoundId;
   readonly positionMetres: Vec3;
+  /** Plays through a single time and is then silent; it still stops when it leaves the list. */
+  readonly once?: boolean;
 }
 
 /** A driven vehicle's voices for one frame: where it is, and what its engine and tyres are set to. */
@@ -79,6 +81,7 @@ interface VehicleVoice {
 
 interface Loop {
   readonly event: SoundId;
+  readonly once: boolean;
   positionMetres: Vec3;
   loading: boolean;
   /** Reported once and never retried, so a missing sound cannot report on every frame. */
@@ -417,10 +420,10 @@ export class GameAudio {
     if (this.disposed) {
       return;
     }
-    for (const { key, event, positionMetres } of loops) {
+    for (const { key, event, positionMetres, once = false } of loops) {
       let loop = this.loops.get(key);
       if (!loop) {
-        loop = { event, positionMetres, loading: false, unavailable: false };
+        loop = { event, once, positionMetres, loading: false, unavailable: false };
         this.loops.set(key, loop);
       }
       loop.positionMetres = positionMetres;
@@ -515,14 +518,14 @@ export class GameAudio {
     file: string;
     buffer: AudioBuffer;
   }): NonNullable<Loop['voice']> {
-    const { event, positionMetres } = loop;
+    const { event, once, positionMetres } = loop;
     const source = context.createBufferSource();
     for (const observer of this.sourceObservers) {
       observer(event, source);
     }
     const gain = context.createGain();
     source.buffer = buffer;
-    source.loop = true;
+    source.loop = !once;
     gain.gain.value = sound.gain;
     const { nodes: connectedNodes, carrier } = connectSample(context, source, gain, sound);
     const audibility = this.hearing.audibility(sound, positionMetres, false);

@@ -256,7 +256,7 @@ import { type SettleJob, vehiclePartHosts } from '../core/vehiclePartJob.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
 import { applyPose } from '../core/vehiclePose.ts';
 import { buildFramePose, seatedKitHulls } from '../core/vehicleProjection.ts';
-import { completeVehicleRemoval } from '../core/vehicleRemoval.ts';
+import { completeVehiclePart } from '../core/vehicleRemoval.ts';
 import { planSettling } from '../core/vehicleSettling.ts';
 import { vehicleInCells, vehicleRays, vehicleSolids } from '../core/vehicleSolids.ts';
 import { deepWater, type LiquidAt, waterAtFeet, waterMotion } from '../core/water.ts';
@@ -1803,29 +1803,32 @@ export const createSession = (options: SessionOptions) => {
       clockRatio: sim.clock.ratio,
     });
   let sharpening = makeSharpening();
-  /** A player's finished vehicle work moves its part, settling what a removal disturbs. */
+  /** A player's finished vehicle work moves its part, laying what that disturbs. */
   const transferVehiclePart = (request: VehicleTransfer): string | undefined => {
     const context = options.terrainDestruction;
-    return request.kind === 'remove' && context
-      ? completeVehicleRemoval(
-          {
-            terrain: context.terrain,
-            supply: columnSupply.project(context.source),
-            blockSize: s,
-            feet: inventory.dropFeet()!,
-          },
-          request,
-        )
-      : inventory.vehicleTransfer(request);
+    if (!context) {
+      return inventory.vehicleTransfer(request);
+    }
+    return completeVehiclePart(
+      {
+        terrain: context.terrain,
+        supply: columnSupply.project(context.source),
+        blockSize: s,
+        feet: inventory.dropFeet()!,
+        reachable: (pos) => inventory.canReach(pos),
+      },
+      request,
+    );
   };
   const terrainAlone = (x: number, y: number, z: number): boolean =>
     isSolid(x, y, z) && !inventory.entities.isSolid(x, y, z);
   /** A car loses its wheels down onto the ground, and takes one up off it. */
-  const settleVehicleJob: SettleJob = (vehicleId, after) =>
+  const settleVehicleJob: SettleJob = (vehicleId, after, ending) =>
     planSettling(
       inventory,
       {
         solid: isSolid,
+        floorY: scale.minCy * CHUNK,
         terrain: terrainAlone,
         ground: groundOf(terrainAlone, ground.slopeAt, s),
         slopes: ground.slopeAt,
@@ -1835,7 +1838,8 @@ export const createSession = (options: SessionOptions) => {
         others: standingActorBodies,
         seatedIn: () => playerSeat.occupied?.vehicleId,
       },
-      { vehicleId, after, blockSize: s },
+      // As a job ends over terrain, the transfer lays things and answers for the room itself.
+      { vehicleId, after, blockSize: s, laidByTransfer: ending && options.terrainDestruction !== undefined },
     );
   const bindPersonalActions = () => {
     sim.actions.craft = craftActionHooks(inventory, character, reach, {
@@ -2168,7 +2172,7 @@ export const createSession = (options: SessionOptions) => {
       lightSources,
       lightPlace: lightPlaceQuery(lightSources),
       soundSources: power
-        ?.sounds()
+        ?.heardSounds()
         .map(({ key, pos, radiusMetres, start, attack }) => ({ key, pos, radiusMetres, start, attack })),
     };
   };
@@ -2598,8 +2602,8 @@ export const createSession = (options: SessionOptions) => {
           .map(([id, actor]) => [id, actor.body] as const),
       enemy: standingEnemy,
       sight: (from, id, look) => actorSystem.sightLine(from, id, look),
-      fire: ({ from, direction, rangeBlocks, damage, kind }) =>
-        actorSystem.fireBeam({ origin: from, direction, damage, damageKind: kind, rangeMetres: rangeBlocks * s }),
+      fire: ({ from, rangeBlocks, kind, ...line }) =>
+        actorSystem.fireBeam({ ...line, origin: from, damageKind: kind, rangeMetres: rangeBlocks * s }),
     });
     const metres = (point: Vec3): Vec3 => [point[0] * s, point[1] * s, point[2] * s];
     for (const { entityUid, from, to, beam } of shots) {
@@ -2690,6 +2694,7 @@ export const createSession = (options: SessionOptions) => {
     seed: sim.seed,
     isLoaded: actorReady,
     terrainFloor: options.terrainFloor,
+    heightRange: [scale.minCy * CHUNK, (scale.maxCy + 1) * CHUNK],
     isSolid: physicalSolid,
     bodySolid: isSolid,
     solidBricks: solidBricksFor(world, registry, inventory, s),
@@ -4346,6 +4351,7 @@ export const createSession = (options: SessionOptions) => {
       return wonByControlledCharacter;
     },
     power,
+    turretWhines: () => turrets.whines(),
     /** Where each powered lamp's light is walled off, for the picture to drop it by. */
     lampReach,
     skyFields,

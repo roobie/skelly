@@ -204,7 +204,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 111;
+export const SAVE_SCHEMA_VERSION = 113;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -768,7 +768,16 @@ const blockEntitySchema = obj({
   work: opt(lazy(() => itemSchema)),
   housing: opt(arr(obj({ slot: str({ id: true }), item: opt(lazy(() => itemSchema)) }))),
   charging: opt(obj({ batteryUid: positiveInt, atGameMilliseconds: nonNegativeInt })),
-  turret: opt(obj({ yaw: num(), pitch: num(), target: opt(nonNegativeInt), lock: nonNegative, wait: nonNegative })),
+  turret: opt(
+    obj({
+      yaw: num(),
+      pitch: num(),
+      target: opt(nonNegativeInt),
+      aimOffset: opt(vec3),
+      lock: nonNegative,
+      wait: nonNegative,
+    }),
+  ),
   cables: opt(
     arr(
       obj({
@@ -1070,6 +1079,7 @@ const actor = obj({
   figureSeed: safeInt,
   incapacitated: bool,
   searched: opt(bool),
+  awaitsGround: opt(bool),
   body,
   facing: vec3,
   dismemberRng: tuple(safeInt, safeInt, safeInt, safeInt),

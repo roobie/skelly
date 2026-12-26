@@ -17,6 +17,7 @@ import {
   steer,
   sub,
   type TerrainFloorAt,
+  terrainStance,
   unit,
   wrapAngle,
 } from './actorMotion.ts';
@@ -46,6 +47,7 @@ import {
   posedRegionHit,
   rayBoxEntry,
 } from './actorRegions.ts';
+import { type Footing, STANDING_REACH, standingSpot, standsClear } from './actorStanding.ts';
 import {
   type Actor,
   type ActorState,
@@ -122,6 +124,7 @@ import {
   separateBodyPair,
   stepBody,
   stepBodyHorizontal,
+  terrainHits,
   vehiclesBetween,
 } from './physics.ts';
 import { proneSearchBody } from './proneBody.ts';
@@ -134,10 +137,10 @@ import type { SiteSpill } from './siteSpill.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import { type SolidBricks, testedBricks } from './solidBricks.ts';
 import type { SoundId } from './soundEvents.ts';
-import { humanBodyDimensions } from './spawnClearance.ts';
+import { footprintsTouch, humanBodyDimensions, spawnFootprint } from './spawnClearance.ts';
 import { updateStepOffset } from './stepOffset.ts';
 import type { VehicleSolids } from './vehicleSolids.ts';
-import { type LiquidAt, waterAtFeet } from './water.ts';
+import { deepWater, type LiquidAt, waterAtFeet } from './water.ts';
 
 export const BACKGROUND_ACTOR_RATE = 2;
 export const BACKGROUND_ACTOR_SLICE_COUNT = 30;
@@ -333,6 +336,8 @@ export type SightMemory = WeakMap<Actor, (Vec3 | undefined)[]>;
 export interface SightLook {
   readonly admits?: ((point: Vec3) => boolean) | undefined;
   readonly memory?: SightMemory | undefined;
+  /** The cells of an observer that itself stands in some: they hide nothing from it, and stop everybody else. */
+  readonly own?: SolidAt | undefined;
 }
 
 /**
@@ -345,7 +350,9 @@ export interface SightLine {
 }
 
 /** A beam's `direction` is of unit length and flies as given, so that it is the very line a look walked. */
-export type Beam = Pick<PelletShot, 'origin' | 'damage' | 'damageKind' | 'rangeMetres'> & Pick<SightLine, 'direction'>;
+export type Beam = Pick<PelletShot, 'origin' | 'damage' | 'damageKind' | 'rangeMetres'> &
+  Pick<SightLine, 'direction'> &
+  Pick<SightLook, 'own'>;
 
 /** What a shot that does not fly as a bullet does meets: the cells that stop it and whose bodies it can strike. */
 interface LineRule {
@@ -397,6 +404,8 @@ export interface ActorSystemOptions {
   actorFigureFiles: ActorFigureFiles;
   store?: EntityStore<Actor>;
   terrainFloor?: TerrainFloorAt | undefined;
+  /** The lowest and highest the world's feet can be, in blocks. */
+  heightRange?: readonly [number, number] | undefined;
   seed?: number;
   /** Whole-cell body blockers. */
   isSolid: SolidAt;
@@ -1510,6 +1519,13 @@ export class ActorSystem {
     return id;
   }
 
+  /** Adds an actor the site puts somewhere: it is asked whether it stands clear there, as a horde's member is. */
+  addOccupant(type: ActorDef, position: Vec3, facing: Vec3, outfitMix?: string): EntityId {
+    const id = this.add(type, position, facing, outfitMix);
+    this.store.get(id)!.awaitsGround = true;
+    return id;
+  }
+
   // biome-ignore lint/complexity/useMaxParams: Horde identity and creation parameters remain distinct from actor state.
   addHorde(id: string, type: ActorDef, center: Vec3, count: number, outfitMix?: string): void {
     this.assertHordeFree(id, type, count, center);
@@ -1578,15 +1594,139 @@ export class ActorSystem {
     const rng = Rng.stream(this.options.seed ?? 0, `horde:${id}`);
     this.agentHorde.hordes.set(id, { state, rng });
     for (const offset of offsets) {
-      const position: Vec3 = [center[0] + offset[0], center[1], center[2] + offset[2]];
+      const position = this.onGeneratedFloor(type, center, offset);
       const memberId = this.add(type, position, [center[0] - position[0], 0, center[2] - position[2]], outfitMix);
       const member = this.store.get(memberId)!;
       member.agent!.hordeId = id;
-      member.agent!.hordeOffset = copy(offset);
+      member.agent!.hordeOffset = [...offset];
       member.agent!.home = copy(position);
       member.body.onGround = true;
+      member.awaitsGround = true;
       this.agentHorde.join(memberId, member);
     }
+  }
+
+  /**
+   * Where a member of a release is placed: over the generator's floor under its body, keeping the centre's height
+   * over its own, such as a storey's. It reads no blocks, so it can't follow what is loaded.
+   */
+  private onGeneratedFloor(type: ActorDef, center: Vec3, [dx, , dz]: Vec3): Vec3 {
+    const { terrainFloor: floor, blockSize } = this.options;
+    const [x, z] = [center[0] + dx, center[2] + dz];
+    if (!floor) {
+      return [x, center[1], z];
+    }
+    const { halfWidth, halfDepth = halfWidth } = actorBodyDimensions(type, blockSize);
+    const rise =
+      terrainStance(x, z, floor, { halfWidth, halfDepth }) -
+      Math.round(floor(Math.floor(center[0]), Math.floor(center[2])));
+    return [x, center[1] + rise, z];
+  }
+
+  /**
+   * Asks each newly placed actor whose ground is ready, in store order, whether it stands clear; placement can't know
+   * the blocks, so this is where they are read. A search for another place is dear, so a step makes one: the others
+   * that can't stay keep their mark for a later step. One waiting is asked as standing even after the physics has
+   * set it falling, or the wait would leave it where nothing was ever meant to drop it.
+   */
+  private standReadyActors(entries: readonly (readonly [EntityId, Actor])[]): void {
+    let searched = false;
+    for (const [id, actor] of entries) {
+      if (!actor.awaitsGround || actor.tier === 'unloaded') {
+        continue;
+      }
+      if (!(actor.incapacitated || actor.body.buried || this.options.restrained?.(id) === true)) {
+        const footing = this.footingOf(actor);
+        if (!standsClear(footing, actor.body.pos)) {
+          if (searched) {
+            continue;
+          }
+          searched = true;
+          this.moveToFooting(actor, footing);
+        }
+      }
+      actor.awaitsGround = undefined;
+    }
+  }
+
+  private moveToFooting(actor: Actor, footing: Footing): void {
+    const { body } = actor;
+    const spot = standingSpot(footing, body.pos);
+    if (!spot) {
+      return;
+    }
+    // A home that was where the actor was put is as wrong as that place.
+    if (actor.agent?.home.every((value, axis) => value === body.pos[axis])) {
+      actor.agent.home = copy(spot);
+    }
+    body.pos = copy(spot);
+    body.vel = [0, 0, 0];
+    body.onGround = true;
+    actor.renderPrevious.pos = copy(spot);
+  }
+
+  private footingOf(actor: Actor): Footing {
+    const { body, type } = actor;
+    const { blockSize, physics, liquid, isLoaded, heightRange = [body.pos[1] - 64, body.pos[1] + 64] } = this.options;
+    // A fused mass's shape is its own wherever it is tried; a window's is chosen by the place.
+    const own = this.shapeOf(body);
+    const collision = {
+      isSolid: this.bodySolid,
+      shapeOf: own && (() => own),
+      terrainShapeOf: physics.terrainShapeOf,
+      vehicles: physics.vehicles,
+      // No slopes: the next step lifts a body in one onto it, so counting them would move members off every ramp.
+    };
+    const at = (pos: Vec3): Body => ({ ...body, pos });
+    let others: readonly { body: Body; footprint: ReturnType<typeof spawnFootprint> }[] | undefined;
+    return {
+      halfWidth: body.halfWidth,
+      halfDepth: body.halfDepth ?? body.halfWidth,
+      step: physics.stepHeight + CONTACT_SKIN * 2,
+      heights: heightRange,
+      clear: (pos) => !terrainHits(at(pos), collision),
+      ready: (x, z) => isLoaded?.(x, z) ?? true,
+      // The feet come to rest a skin either side of the height tried: on a bed that cell is water, but on a rim
+      // over water only the one under it is.
+      drowned: ([x, y, z]) =>
+        liquid !== undefined &&
+        [0, 2 * CONTACT_SKIN].some((drop) => {
+          const water = waterAtFeet(at([x, y - drop, z]), liquid);
+          return water !== undefined && deepWater(water.depth);
+        }),
+      occupied: (pos) => {
+        const mine = spawnFootprint(type, blockSize, pos[0], pos[2]);
+        const meets = (other: Body): boolean =>
+          pos[1] < other.pos[1] + other.height && other.pos[1] < pos[1] + body.height;
+        const player = playerObstacles(this.options.player()).some(
+          (other) =>
+            meets(other) &&
+            footprintsTouch(mine, {
+              x: other.pos[0],
+              z: other.pos[2],
+              halfWidth: other.halfWidth,
+              halfDepth: other.halfDepth ?? other.halfWidth,
+              turned: false,
+            }),
+        );
+        others ??= this.actorsNear(actor);
+        return player || others.some((other) => meets(other.body) && footprintsTouch(mine, other.footprint));
+      },
+    };
+  }
+
+  /** The other actors a search from where `actor` is could run into, listed once for all the places it tries. */
+  private actorsNear(actor: Actor) {
+    const { blockSize } = this.options;
+    const [x, , z] = actor.body.pos;
+    const widest = (body: Body) => Math.max(body.halfWidth, body.halfDepth ?? body.halfWidth);
+    return [...this.store.entries()].flatMap(([, other]) => {
+      const { pos } = other.body;
+      const reach = STANDING_REACH + widest(actor.body) + widest(other.body) + 1;
+      return other !== actor && Math.abs(pos[0] - x) <= reach && Math.abs(pos[2] - z) <= reach
+        ? [{ body: other.body, footprint: spawnFootprint(other.type, blockSize, pos[0], pos[2]) }]
+        : [];
+    });
   }
 
   private sendHorde(id: string, target: Vec3): void {
@@ -2304,6 +2444,7 @@ export class ActorSystem {
       this.tickFrozen(dt, selected);
       return;
     }
+    this.standReadyActors(classified);
     this.syncObstructionChanges();
     this.tickAcidPuddles(dt, player);
     this.tickAcidGlobs(dt, player);
@@ -2869,9 +3010,17 @@ export class ActorSystem {
     };
   }
 
-  /** What stops an actor's view, as a ray blocker. */
-  private get sight(): RayAt {
-    return this.options.sightCells ?? this.options.isOpaque;
+  /** What stops a view, as a ray blocker: an actor's, or that of an observer that looks past its `own` cells. */
+  private sight(own?: SolidAt): RayAt {
+    const cells = this.options.sightCells ?? this.options.isOpaque;
+    if (!own) {
+      return cells;
+    }
+    return (x, y, z) => {
+      const stop = cells(x, y, z);
+      // Asked second, since few of the cells a line crosses stop it.
+      return stop && !own(x, y, z) ? stop : false;
+    };
   }
 
   /** Ground that is not ready has no settled cells around it, so whoever stands there is neither seen nor hit. */
@@ -2882,15 +3031,21 @@ export class ActorSystem {
   /**
    * The line from `origin` to where it first meets a standing actor's torso, or its head if only that shows, by
    * `sight` and at a point `admits` allows. A line that meets no limb of the actor's own first is preferred.
-   * `fireBeam` along it, that far, meets the same point.
+   * `fireBeam` along it, that far and past the same `own` cells, meets the same point.
    */
   sightLine(
     origin: Vec3,
     id: EntityId,
-    { admits = () => true, memory = new WeakMap() }: SightLook = {},
+    { admits = () => true, memory = new WeakMap(), own }: SightLook = {},
   ): SightLine | undefined {
     const actor = this.store.get(id);
-    if (!actor || actor.incapacitated || !this.onReadyGround(actor) || !this.mayShow(origin, actor, memory)) {
+    const isBlocked = this.sight(own);
+    if (
+      !actor ||
+      actor.incapacitated ||
+      !this.onReadyGround(actor) ||
+      !this.mayShow(origin, actor, { memory, isBlocked })
+    ) {
       return undefined;
     }
     const poseCache = new Map<EntityId, Readonly<Record<string, readonly PosedBoneBox[]>>>();
@@ -2902,7 +3057,7 @@ export class ActorSystem {
     for (const wanted of ['torso', 'head']) {
       const boxes = regions.filter((region) => actorRegionClass(region) === wanted).flatMap((region) => posed[region]!);
       for (const { voxelCentroid } of boxes) {
-        const met = this.meets({ id, actor, origin, toward: voxelCentroid, poseCache });
+        const met = this.meets({ id, actor, origin, toward: voxelCentroid, isBlocked, poseCache });
         if (!met) {
           continue;
         }
@@ -2919,23 +3074,25 @@ export class ActorSystem {
     return behindLimb;
   }
 
-  /** Where the ray toward a point first meets one actor by `sight`, and in which region. */
+  /** Where the ray toward a point first meets one actor, and in which region. */
   private meets({
     id,
     actor,
     origin,
     toward,
+    isBlocked,
     poseCache,
   }: {
     id: EntityId;
     actor: Actor;
     origin: Vec3;
     toward: Readonly<Vec3>;
+    isBlocked: RayAt;
     poseCache: Map<EntityId, Readonly<Record<string, readonly PosedBoneBox[]>>>;
   }): { line: SightLine; region: ActorHitRegion } | undefined {
     const direction = unit(sub(toward as Vec3, origin));
     const hit = rayMayHitActor(actor, origin, direction, this.poseScene)
-      ? this.nearerRegionHit({ id, actor, origin, direction, isBlocked: this.sight, poseCache }, undefined)
+      ? this.nearerRegionHit({ id, actor, origin, direction, isBlocked, poseCache }, undefined)
       : undefined;
     if (!hit) {
       return undefined;
@@ -2949,7 +3106,11 @@ export class ActorSystem {
    * smoothing lifts for a moment may be missed. A figure drawn any other way has no such middle and is judged by its
    * posed boxes alone.
    */
-  private mayShow(origin: Vec3, actor: Actor, memory: SightMemory): boolean {
+  private mayShow(
+    origin: Vec3,
+    actor: Actor,
+    { memory, isBlocked }: { memory: SightMemory; isBlocked: RayAt },
+  ): boolean {
     if (actor.type.model === 'fused-mass' || !actorStandsUpright(actor, this.figureFor(actor.type, actor.figureSeed))) {
       return true;
     }
@@ -2957,8 +3118,9 @@ export class ActorSystem {
     const stops = memory.get(actor) ?? [];
     memory.set(actor, stops);
     return [0.9, 0.65].some((share, line) => {
-      const stop = lineStop(origin, [x, y + actor.body.height * share, z], this.sight, stops[line]);
-      stops[line] = stop ?? stops[line];
+      const stop = lineStop(origin, [x, y + actor.body.height * share, z], isBlocked, stops[line]);
+      // A clear line forgets the cell, or every later look would ask for it in vain before walking.
+      stops[line] = stop;
       return !stop;
     });
   }
@@ -2967,10 +3129,10 @@ export class ActorSystem {
    * One beam by the sight rule, struck as a pellet is, through anyone on ground that is not ready. Returns how far it
    * went in blocks before it struck an actor, none when it struck none.
    */
-  fireBeam({ direction, ...shot }: Beam): number | undefined {
+  fireBeam({ direction, own, ...shot }: Beam): number | undefined {
     return this.firePellets(
       { ...shot, directions: [direction], impulse: 0 },
-      { isBlocked: this.sight, eligible: (actor) => this.onReadyGround(actor) },
+      { isBlocked: this.sight(own), eligible: (actor) => this.onReadyGround(actor) },
     ).stops[0];
   }
 

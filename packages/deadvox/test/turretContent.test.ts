@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { baseContentSources } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { buildFixtureRegistry } from './economyFixtures.ts';
-import { TURRET, turretDevice, turretPiece, turretSound, turretSpec, withTurret } from './turretFixture.ts';
+import { TURRET, turretDevice, turretLook, turretPiece, turretSound, turretSpec, withTurret } from './turretFixture.ts';
 
 const MUTE = 'fixture_mute_beam';
 const SPACED = 'fixture_spaced_beam';
@@ -17,7 +17,6 @@ const sounds = [
 
 const spec = (change: object) => turretPiece({ turret: { ...turretSpec, ...change } });
 const beam = (change: object) => spec({ beam: { ...turretSpec.beam, ...change } });
-const OWN_VIEW = 'the piece blocks its own view from there';
 
 /** Pieces that name something wrong elsewhere, so only the assembled content can refuse them. */
 const unfit = [
@@ -27,20 +26,24 @@ const unfit = [
     piece: turretPiece({ power: { device: 'fuel_generator', fuelLitres: 0, enabled: false } }),
     refusal: 'a turret draws on a consumer',
   },
+  {
+    title: 'no look for its head',
+    piece: turretPiece({ power: { device: TURRET, fuelLitres: 0, enabled: true } }),
+    refusal: 'a turret needs a turret look for its head',
+  },
   { title: 'an unknown damage kind', piece: beam({ kind: 'no_kind' }), refusal: 'no damage kind "no_kind"' },
   { title: 'an unknown sound', piece: beam({ sound: 'no_sound' }), refusal: 'no sound event "no_sound"' },
+  {
+    title: 'an unknown lock sound',
+    piece: spec({ lockSound: 'no_lock_sound' }),
+    refusal: 'no sound event "no_lock_sound"',
+  },
   { title: 'a beam no actor can hear', piece: beam({ sound: MUTE }), refusal: LOSES_SHOTS },
   { title: 'a beam that cannot sound twice at once', piece: beam({ sound: SPACED }), refusal: LOSES_SHOTS },
   {
     title: 'a head outside the piece',
     piece: spec({ pivot: [0.5, 4, 0.5] }),
     refusal: 'must stay within the furniture size',
-  },
-  { title: 'a head inside its own post', piece: spec({ pivot: [0.5, 1.5, 0.5] }), refusal: OWN_VIEW },
-  {
-    title: 'a head inside a whole-box piece',
-    piece: turretPiece({ shape: undefined, solidFill: undefined }),
-    refusal: OWN_VIEW,
   },
 ];
 
@@ -54,7 +57,7 @@ describe('turret content', () => {
   const refusals = (at: number) =>
     issues.filter(({ path }) => path.startsWith(`furniture[${at}].`)).map(({ message }) => message);
 
-  it('admits a turret whose head stands clear of its own blocks', () => {
+  it('admits a turret that names nothing wrong', () => {
     expect(safeParse(FurnitureSchema, turretPiece()).success).toBe(true);
     expect(refusals(0)).toEqual([]);
     // The build above drops a source with a refusal, so the registry the other turret cases use is built of its own.
@@ -73,5 +76,24 @@ describe('turret content', () => {
     ['a beam that does no damage', beam({ damage: 0 })],
   ])('refuses %s', (_, piece) => {
     expect(safeParse(FurnitureSchema, piece).success).toBe(false);
+  });
+
+  it('refuses a round part whose outline runs backwards or has no width, which would be drawn inside out or not at all', () => {
+    const outline = [
+      { at: 0, radius: 0.1 },
+      { at: 0.2, radius: 0.1 },
+    ];
+    const admits = (points: typeof outline) => {
+      const barrel = { position: [0, 0, 0], axis: 'z', outline: points, sides: 8, color: '#777777' };
+      const instruments = { ...turretLook, head: [barrel] };
+      return safeParse(
+        FurnitureSchema,
+        turretPiece({ power: { device: TURRET, fuelLitres: 0, enabled: true, instruments } }),
+      ).success;
+    };
+    expect(admits(outline)).toBe(true);
+    expect(admits([...outline].reverse())).toBe(false);
+    expect(admits([{ at: 0.1, radius: 0 }, ...outline.slice(1)])).toBe(true);
+    expect(admits(outline.map(({ at }) => ({ at, radius: 0 })))).toBe(false);
   });
 });

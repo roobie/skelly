@@ -3,6 +3,7 @@
  * (`packages/deadvox/docs/vehicles.md`, "A car without wheels").
  */
 
+import type { Registry } from '@skelly/engine/content';
 import { refusalText } from '@skelly/engine/internal/core/coreText.ts';
 import { applyPose } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { buildFramePose, parkedBoxes, projectBuild } from '@skelly/engine/internal/core/vehicleProjection.ts';
@@ -29,19 +30,24 @@ export const SLOPE: Floor = {
 export const FLAT: Floor = { block: soil, top: () => 0 };
 
 /** The cell a player stands in behind a parked `blueprint`, where a drive forward leaves their things clear of it. */
-const beside = (blueprint: string, origin: Vec3, floor: Floor): Vec3 => {
+const beside = (content: Registry, blueprint: string, origin: Vec3, floor: Floor): Vec3 => {
   const position = origin.map((value) => value * s) as Vec3;
-  const boxes = parkedBoxes(registry, { blueprint, position, facing: 'n' });
+  const boxes = parkedBoxes(content, { blueprint, position, facing: 'n' });
   const x = Math.floor(Math.min(...boxes.map(({ min }) => min[0])) / s) - 2;
   const [, , z] = origin;
   return [x + 0.5, floor.top(x, z) + 1.001, z + 0.5];
 };
 
-export const carGame = (blueprint: string, floor: Floor = FLAT, restore?: Readonly<SaveSnapshot>) => {
+export const carGame = (
+  blueprint: string,
+  floor: Floor = FLAT,
+  restore?: Readonly<SaveSnapshot>,
+  content: Registry = registry,
+) => {
   // Above the slope under the whole car, so it comes down onto it as the physics wakes it.
   const origin: Vec3 = floor === SLOPE ? [ORIGIN[0], 13, ORIGIN[2]] : ORIGIN;
-  const spawn = beside(blueprint, origin, floor);
-  const game = driveGame({ blueprint, floor, origin, spawn, ...(restore && { restore }) });
+  const spawn = beside(content, blueprint, origin, floor);
+  const game = driveGame({ blueprint, floor, origin, spawn, content, ...(restore && { restore }) });
   const { inventory } = game;
   const feet = () => ({ kind: 'pile' as const, pos: inventory.dropFeet()! });
   for (const held of [inventory.hands.left, inventory.hands.right]) {
@@ -75,10 +81,14 @@ export type CarGame = ReturnType<typeof carGame>;
 
 const vehicleOf = (game: Pick<DriveGame, 'inventory' | 'id'>) => game.inventory.vehicles.get(game.id)!;
 
-export const wheelSites = (game: DriveGame) =>
-  vehicleOf(game).sites.filter(
-    ({ service }) => service && registry.vehicleMounts.get(service.mount)?.capability === 'wheel',
-  );
+/** Where the build's tracks and wheels go, tracks first: a track comes off before the wheels it wraps. */
+export const wheelSites = (game: DriveGame) => {
+  const rolling = vehicleOf(game).sites.flatMap((site) => {
+    const capability = site.service && game.inventory.registry.vehicleMounts.get(site.service.mount)?.capability;
+    return capability === 'wheel' || capability === 'track' ? [{ site, wheel: capability === 'wheel' }] : [];
+  });
+  return rolling.sort((a, b) => Number(a.wheel) - Number(b.wheel)).map(({ site }) => site);
+};
 
 /** The plan for moving the part at `fittingId`: a removal, or the fit of `spare`. */
 export const planFor = (game: Pick<DriveGame, 'inventory' | 'id'>, fittingId: string, spare?: Item) => {
@@ -119,7 +129,46 @@ export const job = (game: DriveGame, fittingId: string, spare?: Item): void => {
   if (refusal !== undefined) {
     throw new Error(refusalText(refusal));
   }
-  run(game, () => vehicleOf(game).work === undefined);
+  // A track takes far more of the clock than a wheel.
+  run(game, () => vehicleOf(game).work === undefined, 40_000);
+};
+
+/** A build with more of these than the ground in reach holds: the player carries each off as it comes. */
+const carriedOff = (sites: readonly string[]): boolean => sites.length > 8;
+
+/** Where the player stood as each stored part was put down. */
+const storedFrom = new WeakMap<Item, Vec3>();
+
+const hold = ({ inventory }: DriveGame, item: Item): void => {
+  if (!inventory.move(item, { kind: 'hand', side: 'right' }).ok) {
+    throw new Error(`Fixture ${item.type} could not be picked up`);
+  }
+};
+
+/** Carries `item` off to the car's far side, out of the way of the jobs, and walks back. */
+const store = (game: DriveGame, item: Item): void => {
+  const { inventory, session } = game;
+  const home: Vec3 = [...session.body.pos];
+  hold(game, item);
+  for (let away = 8; away < 60; away++) {
+    session.body.pos = [home[0] - away, home[1], home[2]];
+    const pos = inventory.dropFeet();
+    if (pos && inventory.move(item, { kind: 'pile', pos }).ok) {
+      storedFrom.set(item, session.body.pos);
+      session.body.pos = home;
+      return;
+    }
+  }
+  throw new Error(`Fixture found nowhere to store ${item.type}`);
+};
+
+/** Walks to where `item` was stored and brings it back in hand. */
+const fetch = (game: DriveGame, item: Item): void => {
+  const { session } = game;
+  const home: Vec3 = [...session.body.pos];
+  session.body.pos = storedFrom.get(item)!;
+  hold(game, item);
+  session.body.pos = home;
 };
 
 /** Takes every wheel of `sites` off; returns what came off each. */
@@ -128,17 +177,28 @@ export const takeOff = (game: DriveGame, sites: readonly string[]): Map<string, 
     sites.map((id) => {
       const { item } = vehicleOf(game).fittings.find((fitting) => fitting.id === id)!;
       job(game, id);
+      if (carriedOff(sites)) {
+        store(game, item);
+      }
       return [id, item] as const;
     }),
   );
 
-export const putOn = (game: CarGame, sites: readonly string[], wheels: ReadonlyMap<string, Item>): void => {
+/** Fits what came off. A wheel of `leftBehind`, where the car was driven away from it, may be replaced by a new one. */
+export const putOn = (
+  game: CarGame,
+  sites: readonly string[],
+  wheels: ReadonlyMap<string, Item>,
+  leftBehind: ReadonlySet<string> = new Set(),
+): void => {
   for (const id of sites) {
     const taken = wheels.get(id)!;
-    // A wheel left behind a drive is out of reach: a new one of its kind stands in.
     run(game, () => game.inventory.vehicles.stands(game.id));
-    const refused = game.session.sim.actions.craft!.admit(planFor(game, id, taken));
-    job(game, id, refused === undefined ? taken : game.inHand(taken.type));
+    if (carriedOff(sites)) {
+      fetch(game, taken);
+    }
+    const outOfReach = leftBehind.has(id) && game.session.sim.actions.craft!.admit(planFor(game, id, taken));
+    job(game, id, outOfReach ? game.inHand(taken.type) : taken);
   }
 };
 
@@ -193,7 +253,7 @@ export const lean = (game: DriveGame, ground: (x: number, z: number) => number):
 
 /** Every corner of the parts `pick` names, in the world. */
 export const corners = (game: DriveGame, pick: (fittingId: string) => boolean = () => true): Vec3[] =>
-  projectBuild(registry, game.inventory.vehicles, s, game.id)
+  projectBuild(game.inventory.registry, game.inventory.vehicles, s, game.id)
     .filter(({ fittingId }) => pick(fittingId))
     .flatMap(({ hulls }) => hulls.flatMap(({ vertices }) => [...vertices]));
 

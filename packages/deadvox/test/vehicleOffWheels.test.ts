@@ -4,20 +4,31 @@
  */
 
 import process from 'node:process';
+import type { Registry } from '@skelly/engine/content';
 import { actionText } from '@skelly/engine/input';
+import { compareCodeUnits } from '@skelly/engine/internal/core/codeUnitOrder.ts';
 import { coreMessage, refusalText } from '@skelly/engine/internal/core/coreText.ts';
+import { dropSpots } from '@skelly/engine/internal/core/inventory.ts';
 import { dropTarget } from '@skelly/engine/internal/core/options.ts';
 import { bodyOverlapsPieces } from '@skelly/engine/internal/core/physics.ts';
+import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
 import { applyPose, invertPose } from '@skelly/engine/internal/core/vehiclePose.ts';
-import { buildFramePose, projectBuild } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import {
+  blockingBoxes,
+  buildFramePose,
+  cellsOfBox,
+  projectBuild,
+} from '@skelly/engine/internal/core/vehicleProjection.ts';
 import type { Item } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
+import { vehicleSiteName } from '@skelly/engine/vehicles';
 import type { Vec3 } from '@skelly/engine/world';
 import { contentLookup } from '@skelly/presentation/ui';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { capture, createRuntime, encodeFixture, formatVersion, scale } from './snapshotTestSupport.ts';
 import { sweepGroup } from './sweeps.ts';
 import { registry } from './vehicleDriveReplaySupport.ts';
+import { fleet } from './vehicleFleetSupport.ts';
 import {
   boundsOf,
   FLOOR_ROW,
@@ -26,8 +37,10 @@ import {
   LAST,
   oneWheelLeft,
   onRoof,
+  parkedHatchback,
   placeFloor,
   type Stage,
+  terrainDestruction,
 } from './vehicleLyingSupport.ts';
 import {
   type CarGame,
@@ -63,7 +76,19 @@ const DRIVE = 20;
 const LEANT = 1;
 const LIMPED = 3;
 
+/** A car, a van-sized one, a 4×4 and a truck for the harder ground; the flat is the whole fleet's. */
 const BLUEPRINTS = ['saloon', 'hatchback', 'classic_4x4', 'military_cargo_truck'];
+type Start = 'flat' | 'slope' | 'leaning';
+const builds = fleet();
+const trackRaised = (content: Registry): Registry => ({
+  ...content,
+  vehiclePartKinds: new Map(
+    [...content.vehiclePartKinds].map(([id, row]) => [
+      id,
+      id === 'track' ? { ...row, handKilograms: Number.MAX_SAFE_INTEGER } : row,
+    ]),
+  ),
+});
 /** The two wheels a car can still drive on, one at each end. */
 const KEPT = ['front_wheel_near', 'rear_wheel_far'];
 
@@ -75,13 +100,15 @@ const loaded = async (snapshot: SaveSnapshot): Promise<SaveSnapshot> =>
     })
   ).snapshot as SaveSnapshot;
 
-/** The wheels still on the car, by what the fitted parts can do. */
+/** The wheels and tracks still on the car, by what the fitted parts can do. */
 const wheelsOn = ({ inventory, id }: CarGame) =>
   inventory.vehicles.get(id)!.fittings.filter(
     // The spare on a rack is a wheel no car stands on.
     (fitting) =>
       fitting.id !== 'spare_wheel' &&
-      registry.items.get(fitting.item.type)?.vehicle?.capabilities?.includes('wheel') === true,
+      inventory.registry.items
+        .get(fitting.item.type)
+        ?.vehicle?.capabilities.some((capability) => capability === 'wheel' || capability === 'track') === true,
   ).length;
 
 interface Stood {
@@ -90,12 +117,14 @@ interface Stood {
   readonly figures: Record<string, number>;
   readonly ids: readonly string[];
   readonly wheels: ReturnType<typeof takeOff>;
+  /** The places whose wheel lies where the car was before it was driven away. */
+  readonly leftBehind?: ReadonlySet<string>;
 }
 
 /** A car as `start` leaves it, with the wheels already off that it took to get there. */
-const leftAs = (blueprint: string, start: 'flat' | 'slope' | 'leaning'): Stood => {
+const leftAs = (blueprint: string, start: Start, content: Registry = registry): Stood => {
   const floor = start === 'slope' ? SLOPE : FLAT;
-  const game = carGame(blueprint, floor);
+  const game = carGame(blueprint, floor, undefined, content);
   const ground = surfaceOf(floor);
   const ids = wheelSites(game).map(({ id }) => id);
   const figures: Record<string, number> = {};
@@ -137,12 +166,12 @@ const leftAs = (blueprint: string, start: 'flat' | 'slope' | 'leaning'): Stood =
   // The tools stayed where the drive began; these are set down clear of the car, away from its middle.
   const feet = game.inventory.dropFeet()![2] * scale.blockSize;
   game.layTools(feet < middle(game)[1] ? -2 : 2);
-  return { game, ground, figures, ids, wheels };
+  return { game, ground, figures, ids, wheels, ...(start === 'leaning' && { leftBehind: new Set(wheels.keys()) }) };
 };
 
 /** Takes the rest of the wheels off. */
-const stripped = (blueprint: string, start: 'flat' | 'slope' | 'leaning'): Stood => {
-  const stood = leftAs(blueprint, start);
+const stripped = (blueprint: string, start: Start, content: Registry = registry): Stood => {
+  const stood = leftAs(blueprint, start, content);
   const rest = stood.ids.filter((id) => !stood.wheels.has(id));
   return { ...stood, wheels: new Map([...stood.wheels, ...takeOff(stood.game, rest)]) };
 };
@@ -187,12 +216,13 @@ const beside = (game: CarGame, plan: ReturnType<typeof planFor>) => {
 };
 
 /** From a car with its wheels off: measures it, puts them on, wakes it and drives it. */
-const finish = ({ game, ground, figures, ids, wheels }: Stood) => {
+const finish = ({ game, ground, figures, ids, wheels, leftBehind }: Stood) => {
   const wheelIds = new Set(wheelSites(game).map(({ id }) => id));
   figures.wheelsLeft = wheelsOn(game);
   figures.bellyGap = gap(corners(game), ground);
   figures.bellyLean = lean(game, ground);
-  putOn(game, ids, wheels);
+  // Back in the order opposite to the one they came off in: a track goes on over its wheels.
+  putOn(game, ids.toReversed(), wheels, leftBehind);
   figures.tyreGap = gap(
     corners(game, (id) => wheelIds.has(id)),
     ground,
@@ -236,8 +266,7 @@ const reloaded = async (stood: Stood, blueprint: string): Promise<Stood> => {
   const piled = new Map(
     [...game.inventory.piles.values()].flatMap(({ items }) => items.map(({ item }) => [item.uid, item])),
   );
-  // A wheel left out of reach behind a drive has no pile here: `putOn` takes a new one of its kind.
-  const wheels = new Map([...stood.wheels].map(([id, item]) => [id, piled.get(item.uid) ?? item]));
+  const wheels = new Map([...stood.wheels].map(([id, item]) => [id, piled.get(item.uid)!]));
   return { ...stood, game, wheels };
 };
 
@@ -259,6 +288,13 @@ const misses = (figures: Record<string, number>): string[] =>
 describe('taking a car off its wheels and putting it back', () => {
   it('lays it on its belly, and once loaded from a save raises it, wakes it still and drives', async () => {
     const stood = await reloaded(stripped('hatchback', 'flat'), 'hatchback');
+    expect(misses(finish(stood))).toEqual([]);
+  });
+
+  it('takes every wheel of a build whose axles repeat, each from its own named place, and puts them back', () => {
+    const stood = stripped('apc', 'flat');
+    const names = wheelSites(stood.game).map(({ site }) => vehicleSiteName(registry, site!));
+    expect(new Set(names).size).toBe(names.length);
     expect(misses(finish(stood))).toEqual([]);
   });
 });
@@ -359,18 +395,28 @@ const lyingStage = () => {
   return { stage, wheel };
 };
 
+/** Fills every place in reach where the player would lay a thing, until not so much as a wrench more goes in. */
+const fillReach = ({ inventory }: Stage, except?: Readonly<Vec3>) => {
+  for (const spot of dropSpots(inventory.dropFeet()!)) {
+    const pos = spot.join() === except?.join() ? undefined : inventory.landing(spot);
+    for (const type of ['scissor_jack', 'wrench']) {
+      while (pos && inventory.add(inventory.create(type), { kind: 'pile', pos })) {
+        // Fills the pile.
+      }
+    }
+  }
+};
+
 const BLOCKERS: readonly [string, string, (stage: Stage) => void][] = [
-  ['a thing was dropped on it from the roof', coreMessage(registry, 'carClearFirst'), (stage) => dropFromRoof(stage)],
   [
-    'a thing has come down on it from above',
-    coreMessage(registry, 'carClearFirst'),
+    'something lies under it with nowhere in reach to lay it',
+    coreMessage(registry, 'noGroundRoom'),
     (stage) => {
-      const [x, , z] = under(stage);
-      // Where the game lays what falls there: on the first free cell above the car.
-      put(stage, stage.inventory.landing([x, FLOOR_ROW + 8, z])!);
+      put(stage, under(stage));
+      fillReach(stage);
     },
   ],
-  ['something lies under it', coreMessage(registry, 'carClearFirst'), (stage) => put(stage, under(stage))],
+  ['there is no room in reach for its wheel', coreMessage(registry, 'noGroundRoom'), (stage) => fillReach(stage)],
   [
     'the player stands on it',
     inTheWay.player,
@@ -422,18 +468,58 @@ describe('a car that may not come down', () => {
     expect(game.session.sim.actions.craft!.admit(last)).toBeUndefined();
     expect(beside(game, last)).toBe(inTheWay.other);
   });
+});
 
-  it('is not raised at the end of a fit with a thing on it, and keeps the spare in the job', () => {
+/**
+ * Those of `things` that are not laid beside the car: gone, changed, in more than one place, where the car is or out
+ * of reach. `things` holds each as it was before the car moved.
+ */
+const notBeside = (stage: Stage, things: readonly { item: Item; was: string }[]) => {
+  const [x, , z] = boundsOf(stage);
+  const reach = dropSpots(stage.inventory.dropFeet()!);
+  return things.filter(({ item, was }) => {
+    const piles = [...stage.inventory.piles.values()].filter(({ items }) =>
+      items.some((placed) => placed.item === item || placed.item.uid === item.uid),
+    );
+    const [pile] = piles;
+    if (piles.length !== 1 || !pile || JSON.stringify(item) !== was) {
+      return true;
+    }
+    const [across, , along] = pile.pos.map((value) => (value + 0.5) * scale.blockSize) as Vec3;
+    const inCar = across > x.min && across < x.max && along > z.min && along < z.max;
+    return inCar || !reach.some((spot) => spot[0] === pile.pos[0] && spot[2] === pile.pos[2]);
+  });
+};
+const asItIs = (item: Item) => ({ item, was: JSON.stringify(item) });
+
+describe('loose things on or under a car that moves', () => {
+  it('are laid beside it, in reach and as they were, as it comes down with its wheel laid among them', () => {
+    const stage = oneWheelLeft();
+    const [x, y, z] = under(stage);
+    const wheel = stage.inventory.vehicles.get(stage.id)!.fittings.find((fitting) => fitting.id === LAST)!.item;
+    const things = [dropFromRoof(stage), put(stage, [x, y, z]), put(stage, [x, y, z]), put(stage, [x, y, z + 2])]
+      .map((item) => {
+        item.condition = 0.5;
+        return item;
+      })
+      .map(asItIs);
+    expect(begin(stage)).toBeUndefined();
+    work(stage, 1);
+    expect(stage.inventory.vehicles.get(stage.id)!.work).toBeUndefined();
+    expect(belly(stage)).toBeCloseTo(0, 3);
+    expect(notBeside(stage, [...things, asItIs(wheel)])).toEqual([]);
+  });
+
+  it('are laid beside it as it goes up onto its first wheel', () => {
     const { stage, wheel } = lyingStage();
     expect(begin(stage, LAST, wheel)).toBeUndefined();
     work(stage, 0.5);
-    dropFromRoof(stage);
-    const before = state(stage);
+    const things = [asItIs(dropFromRoof(stage))];
+    const roof = boundsOf(stage)[1].max;
     work(stage, 1);
-    expect(stage.runtime.sim.compression.interruption).toBe(coreMessage(registry, 'carClearFirst'));
-    expect(state(stage)).toBe(before);
-    expect(jobOf(stage).work!.elapsed).toBe(jobOf(stage).work!.duration);
-    expect(belly(stage)).toBeCloseTo(0, 3);
+    expect(stage.inventory.vehicles.get(stage.id)!.work).toBeUndefined();
+    expect(boundsOf(stage)[1].max).toBeGreaterThan(roof);
+    expect(notBeside(stage, things)).toEqual([]);
   });
 });
 
@@ -464,21 +550,12 @@ describe('a job on a car that was paused', () => {
     job: expect.objectContaining({ workUid: jobOf(stage).uid, stopped: true }),
   });
 
-  it('is not resumed while something lies under the car, and finishes once that is gone', () => {
+  it('is not resumed while there is nowhere in reach for what lies under the car', () => {
     const stage = paused();
-    const [x, , z] = under(stage);
-    const thing = put(stage, [x, FLOOR_ROW + 1, Math.floor(boundsOf(stage)[2].min / scale.blockSize)]);
-    const kept = turnedAway(stage, coreMessage(registry, 'carClearFirst'));
+    put(stage, under(stage));
+    fillReach(stage);
+    const kept = turnedAway(stage, coreMessage(registry, 'noGroundRoom'));
     expect(tried(stage)).toEqual(kept);
-
-    const feet = stage.inventory.dropFeet()!;
-    // Out from under the car, and not onto the feet, where the wheel is to land.
-    expect(stage.inventory.move(thing, { kind: 'pile', pos: [feet[0] - 1, feet[1], feet[2]] }).ok).toBe(true);
-    expect([x, z]).not.toEqual([feet[0], feet[2]]);
-    expect(resume(stage)).toBeUndefined();
-    work(stage, 1);
-    expect(stage.inventory.vehicles.get(stage.id)!.work).toBeUndefined();
-    expect(belly(stage)).toBeCloseTo(0, 3);
   });
 
   it('is not resumed by somebody sitting in the car, who has the tools on their back', () => {
@@ -489,21 +566,25 @@ describe('a job on a car that was paused', () => {
     expect(tried(stage)).toEqual(kept);
   });
 
-  it('goes on after a save to the same place as one never saved', async () => {
+  it('goes on after a save to the same place as one never saved, its things with it', async () => {
     const whole = paused();
+    put(whole, under(whole));
     const { snapshot } = await decodeSave(await encodeFixture(capture(whole.runtime)), {
       version: formatVersion,
       contentLookup: (...query) => contentLookup(registry, ...query),
     });
-    const runtime = createRuntime(snapshot, false, undefined, {});
+    const runtime = createRuntime(snapshot, false, undefined, { terrainDestruction });
     placeFloor(runtime);
     const again = { runtime, inventory: runtime.inventory, id: whole.id };
+    const lies = (stage: Stage) =>
+      [...stage.inventory.piles.values()].sort((a, b) => compareCodeUnits(String(a.pos), String(b.pos)));
     for (const stage of [whole, again]) {
       expect(resume(stage)).toBeUndefined();
       work(stage, 1);
     }
     expect(belly(whole)).toBeCloseTo(0, 3);
     expect(again.inventory.vehicles.carried(again.id)).toEqual(whole.inventory.vehicles.carried(whole.id));
+    expect(lies(again)).toEqual(lies(whole));
   });
 });
 
@@ -521,14 +602,190 @@ describe('the wheel that comes off the last hub', () => {
     expect(inventory.vehicles.get(id)!.work).toBeUndefined();
     expect(inventory.move(wheel, { kind: 'hand', side: 'right' }).ok).toBe(true);
   });
+
+  it('is not put down a deep hole beside the full feet, out of reach', () => {
+    const stage = oneWheelLeft();
+    const { inventory, id } = stage;
+    const wheel = fitted(stage, LAST)!;
+    const feet = inventory.dropFeet()!;
+    while (inventory.add(inventory.create('scissor_jack'), { kind: 'pile', pos: feet })) {
+      // Fills the pile.
+    }
+    // The next place the game lays a thing.
+    const [x, , z] = dropSpots(feet)[1]!;
+    stage.runtime.world.setBlock(x, FLOOR_ROW, z, 0);
+    expect(begin(stage)).toBeUndefined();
+    work(stage, 1);
+    expect(inventory.vehicles.get(id)!.work).toBeUndefined();
+    expect(inventory.move(wheel, { kind: 'hand', side: 'right' }).ok).toBe(true);
+  });
 });
 
-sweepGroup('every car off its wheels and back, on the flat, on a slope and left leaning', () => {
+const cellsTaken = ({ inventory, id }: Stage) =>
+  VehicleOccupancy.of(inventory.registry, inventory.vehicles, scale.blockSize).cellsOf(id);
+const pileHolding = ({ inventory }: Stage, thing: Item) =>
+  [...inventory.piles.values()].find(({ items }) => items.some(({ item }) => item === thing))?.pos;
+const fitted = ({ inventory, id }: Stage, fittingId: string) =>
+  inventory.vehicles.get(id)!.fittings.find((fitting) => fitting.id === fittingId)?.item;
+const noRoom = coreMessage(registry, 'noGroundRoom');
+/** The cells the last wheel fills when fitted. */
+const wheelPlace = ({ inventory, id }: Stage) =>
+  blockingBoxes(
+    projectBuild(inventory.registry, inventory.vehicles, scale.blockSize, id).find((part) => part.fittingId === LAST)!,
+  ).flatMap((box) => [...cellsOfBox(box, scale.blockSize)]);
+/** Stands the player where an arm reaches into the wheel `place` of `cells`, with the tools on their back. */
+const byTheWheel = (stage: Stage, cells: readonly Vec3[]) => {
+  shoulderTools(stage);
+  const [x, y, z] = cells.find((cell) => cell[1] === FLOOR_ROW + 1)!;
+  stage.runtime.session.body.pos = [x + 1.5, y + 0.0001, z + 2.5];
+  return [x, y, z] as Vec3;
+};
+
+describe('where a job on a car would lay things, asked before it starts', () => {
+  it('refuses a removal that leaves the car where it is with no room in reach for the part', () => {
+    const stage = parkedHatchback();
+    fillReach(stage);
+    const before = state(stage);
+    expect(begin(stage)).toBe(noRoom);
+    expect(state(stage)).toBe(before);
+  });
+
+  it('counts no room in a place that a parked neighbour stands on', () => {
+    const stage = parkedHatchback();
+    const { inventory } = stage;
+    const feet = inventory.dropFeet()!;
+    const neighbour = inventory.registerVehicle({
+      blueprint: 'hatchback',
+      placementKey: 'neighbour',
+      origin: [feet[0] + 1.5, feet[1] + 0.0001, feet[2] - 2.5],
+      facing: 'n',
+    });
+    const covered = dropSpots(feet).find((spot) =>
+      cellsTaken({ ...stage, id: neighbour }).some((cell) => cell.join() === spot.join()),
+    );
+    if (!covered || inventory.pileAt(covered)) {
+      throw new Error('Fixture neighbour stands on no free place in reach');
+    }
+    fillReach(stage, covered);
+    expect(begin(stage)).toBe(noRoom);
+  });
+
+  it('counts the place the spare lies in as free, for that spare and no other', () => {
+    const { stage, wheel } = lyingStage();
+    const { inventory, id } = stage;
+    const [x, y, z] = inventory.dropFeet()!;
+    // In reach, but not a place the game lays things, so taking it up makes no room.
+    const aside = inventory.create(wheel.type);
+    if (!inventory.add(aside, { kind: 'pile', pos: [x, y, z - 2] })) {
+      throw new Error('Fixture spare did not fit');
+    }
+    put(stage, under(stage));
+    fillReach(stage);
+    const planned = planFor(stage, LAST, wheel).site;
+    const target = { kind: 'vehicle' as const, vehicleId: id, site: planned.target };
+    const offered = stage.runtime.session.crafting.vehicleFitSpares(target);
+    const { fits } = stage.runtime.session.crafting.vehicleFitOptions(target);
+    const refusals = new Map(offered.map((uid, at) => [uid, fits[at]!.refusal]));
+    expect([refusals.get(wheel.uid), refusals.get(aside.uid)]).toEqual([undefined, noRoom]);
+    expect(begin(stage, LAST, wheel)).toBeUndefined();
+    work(stage, 1);
+    expect(fitted(stage, LAST)).toBe(wheel);
+  });
+
+  // Spares are offered oldest first, so this puts each of the two answers first in turn.
+  it.each(['older', 'newer'] as const)(
+    'lets no spare lend its answer to another when the %s one lies where the wheel goes',
+    (inPlaceAge) => {
+      const stage = parkedHatchback();
+      const { inventory, id } = stage;
+      const older = fitted(stage, LAST)!;
+      const inTheWheelsPlace = byTheWheel(stage, wheelPlace(stage));
+      expect(begin(stage)).toBeUndefined();
+      work(stage, 1);
+      const newer = inventory.create(older.type);
+      const [inPlace, elsewhere] = inPlaceAge === 'older' ? [older, newer] : [newer, older];
+      const [x, y, z] = inventory.dropFeet()!;
+      // In reach, but not a place the game lays things.
+      const lay = (spare: Item, pos: Vec3) =>
+        spare === older ? inventory.move(spare, { kind: 'pile', pos }).ok : inventory.add(spare, { kind: 'pile', pos });
+      // The older one leaves the drop spot it landed in before the newer one is put anywhere.
+      const spots: [Item, Vec3][] = [
+        [inPlace, inTheWheelsPlace],
+        [elsewhere, [x, y, z + 2]],
+      ];
+      for (const [spare, pos] of inPlaceAge === 'older' ? spots : spots.toReversed()) {
+        if (!lay(spare, pos)) {
+          throw new Error('Fixture spare did not fit');
+        }
+      }
+      fillReach(stage);
+      const planned = planFor(stage, LAST, inPlace).site;
+      const target = { kind: 'vehicle' as const, vehicleId: id, site: planned.target };
+      const offered = stage.runtime.session.crafting.vehicleFitSpares(target);
+      expect(offered).toEqual([older.uid, newer.uid]);
+      const { fits } = stage.runtime.session.crafting.vehicleFitOptions(target);
+      const refusals = new Map(offered.map((uid, at) => [uid, fits[at]!.refusal]));
+      expect([refusals.get(inPlace.uid), refusals.get(elsewhere.uid)]).toEqual([undefined, noRoom]);
+    },
+  );
+
+  it('fits the spare that is all that lies where the wheel goes, with no ground to lay things on', () => {
+    const stage = parkedHatchback();
+    const { inventory, runtime } = stage;
+    const wheel = fitted(stage, LAST)!;
+    const inTheWheelsPlace = byTheWheel(stage, wheelPlace(stage));
+    expect(begin(stage)).toBeUndefined();
+    work(stage, 1);
+    expect(inventory.move(wheel, { kind: 'pile', pos: inTheWheelsPlace }).ok).toBe(true);
+    // In a corner of their cell, held up by the floor diagonally across it, with every drop spot's floor dug out.
+    const [x, y, z] = runtime.session.body.pos;
+    runtime.session.body.pos = [Math.floor(x) + 0.9, y, Math.floor(z) + 0.9];
+    for (const [across, , along] of dropSpots(inventory.dropFeet()!)) {
+      runtime.world.setBlock(across, FLOOR_ROW, along, 0);
+    }
+    expect(begin(stage, LAST, wheel)).toBeUndefined();
+    work(stage, 1);
+    expect(fitted(stage, LAST)).toBe(wheel);
+  });
+
+  it('lays what lies where a new wheel goes beside a car that stays put, and nothing else', () => {
+    const stage = parkedHatchback();
+    const { inventory } = stage;
+    const wheel = fitted(stage, LAST)!;
+    const place = wheelPlace(stage);
+    expect(begin(stage)).toBeUndefined();
+    work(stage, 1);
+    const [x, y, z] = place.find((cell) => cell[1] === FLOOR_ROW + 1)!;
+    const inPlace = put(stage, [x, y, z]);
+    const elsewhere = put(stage, under(stage));
+    expect(begin(stage, LAST, wheel)).toBeUndefined();
+    work(stage, 1);
+    expect(fitted(stage, LAST)).toBe(wheel);
+    expect(pileHolding(stage, elsewhere)).toEqual(under(stage));
+    const at = pileHolding(stage, inPlace)!;
+    expect(dropSpots(inventory.dropFeet()!).map((spot) => spot.join())).toContain(at.join());
+    expect(place.map((cell) => cell.join())).not.toContain(at.join());
+  });
+});
+
+/** The bounds the whole off-and-on of a build misses, printing what it measured. */
+const missed = (blueprint: string, start: Start, content: Registry) => {
+  const figures = finish(stripped(blueprint, start, content));
+  process.stdout.write(`figures ${blueprint} ${start} ${JSON.stringify(figures)}\n`);
+  return misses(figures);
+};
+
+sweepGroup('every vehicle of every pack off its wheels and back, on the flat', () => {
+  // A track is too heavy by hand, so its build is taken apart as whoever had the gear would.
+  it.each(builds)('holds for $blueprint', ({ blueprint, content }) => {
+    expect(missed(blueprint, 'flat', trackRaised(content))).toEqual([]);
+  });
+});
+
+sweepGroup('cars off their wheels and back, on a slope and left leaning', () => {
   it.each(
-    BLUEPRINTS.flatMap((blueprint) => (['flat', 'slope', 'leaning'] as const).map((start) => [blueprint, start])),
+    BLUEPRINTS.flatMap((blueprint) => (['slope', 'leaning'] as const).map((start) => [blueprint, start] as const)),
   )('holds for %s from %s', (blueprint, start) => {
-    const figures = finish(stripped(blueprint as string, start as 'flat' | 'slope' | 'leaning'));
-    process.stdout.write(`figures ${blueprint} ${start} ${JSON.stringify(figures)}\n`);
-    expect(misses(figures)).toEqual([]);
+    expect(missed(blueprint, start, registry)).toEqual([]);
   });
 });

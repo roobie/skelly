@@ -41,6 +41,14 @@ local yield(item) = { item: item, count: 1, fractions: halfOrWhole, rounding: 'f
       model: 'glass_lens',
     },
     {
+      id: 'laser_emitter',
+      name: 'Laser emitter',
+      category: 'material',
+      buoyancy: 'metal',
+      size: [1, 2],
+      model: 'crystal_focusing_ring',
+    },
+    {
       id: 'fuse',
       name: 'Glass fuse',
       category: 'material',

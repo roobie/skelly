@@ -293,7 +293,9 @@ const stopNear = (
       Math.floor(from[1] + direction[1] * reach),
       Math.floor(from[2] + direction[2] * reach),
     ];
-    if (crossesInside(cell, from, direction, length) && blocks(...cell) === true) {
+    // `last` has had its answer above.
+    const asked = cell[0] === last[0] && cell[1] === last[1] && cell[2] === last[2];
+    if (!asked && crossesInside(cell, from, direction, length) && blocks(...cell) === true) {
       return cell;
     }
   }

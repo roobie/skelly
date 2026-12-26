@@ -893,15 +893,15 @@ because rearranging a room should not require destroying its contents. See `pack
   use the player's ordinary put-down rule: sharing it prevents hanging results
   and gives each landing its drop-sound receiver. The removed part cannot support
   its own output, so landing is judged without it. With no supported candidate
-  or no room for the part or its loads, removal is refused and they stay together.
-  Removal is a player action with a retained owner, unlike an ownerless actor
-  drop, so refusal preserves the part rather than losing it. Landing is checked
-  only at completion because ground can change during the job. Refused work is
-  kept, so refusal costs only time spent on the attempt. Physical settling
-  belongs to player completion, while the inventory transfer remains mechanical.
-  See `packages/engine/src/core/furnitureMove.ts`, `resettlePiles` and `planVehicleRemovalPiles`,
-  and `packages/engine/src/core/vehicleRemoval.ts`,
-  `completeVehicleRemoval`.
+  the player can pick up from, or no room for the part or its loads, removal is
+  refused and they stay together. Removal is a player action with a retained
+  owner, unlike an ownerless actor drop, so refusal preserves the part rather
+  than losing it. Landing is checked before the work, so none is spent on a job
+  with nowhere to end, and again at completion because ground can change during
+  it. Refused work is kept. Physical settling belongs to player completion, while
+  the inventory transfer remains mechanical. See
+  `packages/engine/src/core/vehicleLaying.ts`, `planLaying`, and
+  `packages/engine/src/core/furnitureMove.ts`, `resettlePiles`.
 - **Where it can stand.** A piece may not cover a hatch or fill the space a
   climber stands in front of a ladder, since either would wall off a floor. A
   flat cover may lie on a shut hatch, because it walls nothing off and hiding
@@ -2064,7 +2064,8 @@ behind unrelated declarations. See `packages/mods/skelly.graphics/graphics.jsonn
 - **The credits screen** lists every source, CC0 included: the title linked to
   its page, the author, the licence linked to its text, and what we changed. It
   opens from the start and pause card, and it's how we give the credit CC BY
-  asks for. Entries that differ in nothing but their link appear once, listing
+  asks for. A layered sound is one entry that links the page of every work in
+  it, so no author's page is left to be found in the changes text. Entries that differ in nothing but their link appear once, listing
   each distinct link: packs split from one another share sources, and each pack
   links its own recipe, so one entry keeps the list short and every link. The
   merged entry hides which mod ships it, which is accepted. Differing `changes`
@@ -3496,11 +3497,9 @@ nothing, preserving the existing owner and any unfinished work. Supported but
 full candidates have a separate refusal. A finished repair puts nothing down;
 an unpack into a pocket with room and a discarded spent consumable need no landing.
 
-Car part removal also distinguishes absent ground from full landing space,
-including room needed by its loads, because those are different causes. Removal
-and ordinary put-downs use different full-space messages for the same lack of
-room; that wording difference has no gameplay meaning. See
-`packages/engine/src/core/vehicleRemoval.ts`, `completeVehicleRemoval`, and
+Car part jobs also distinguish absent ground from full landing space, including
+room needed by loads, because those are different causes. See
+`packages/engine/src/core/vehicleLaying.ts`, `planLaying`, and
 `packages/engine/src/core/itemThrow.ts`, `putDownRefusal`.
 
 Item support follows actual solid cells, so a supported landing has a drop-sound
@@ -3772,13 +3771,19 @@ kinds would otherwise put a fused mass over its smaller neighbours, while a
 single kind whose spacing keeps its boxes apart keeps every spiral point. The
 scenario's horde count budget bounds the whole release, the sum of its members,
 because that is what arrives at once. Where a release arrives is content, an
-anchor; the spread only lays its members out around it. A released horde keeps its target until it
+anchor; the spread only lays its members out around it. A release fires where
+nothing is loaded, so each member is placed by the generator's floor alone and
+asked once its own ground is ready whether it stands clear, because one left
+inside a hillside, a trunk or a wall never moves. Where no spot near can hold
+it, it goes on top of what is there, since a wave that arrives short has
+silently broken its budget. A released horde keeps its target until it
 arrives, so a wave sent from far away still comes; that point then becomes its
 home. A sound it hears on the way replaces that target, because hearing is the
 only way a wave learns where the plant is; see
 `docs/holdout.md`, "Waves and attention". Released into unloaded terrain, it waits like any unloaded actor until the abstract tier of
 `EPIC.md`, "4b. The region", moves it. See `packages/engine/src/core/actorSystem.ts`,
-`ActorSystem.releaseHordes`, and `packages/engine/src/core/hordeSpread.ts`, `hordeSpread`.
+`ActorSystem.releaseHordes`, `packages/engine/src/core/hordeSpread.ts`, `hordeSpread`, and
+`packages/engine/src/core/actorStanding.ts`, `standingSpot`.
 
 ### Amalgam body and damage (#308)
 

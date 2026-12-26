@@ -47,7 +47,8 @@ const wheelRemoval = (runtime: ReturnType<typeof createRuntime>, placementKey: s
       throw new Error(`Could not set down fixture ${type}`);
     }
   }
-  const id = inventory.registerVehicle({ placementKey, blueprint: 'hatchback', origin: [x + 1, y, z], facing: 'n' });
+  // Beside the player and not over their feet, where the wheel lands.
+  const id = inventory.registerVehicle({ placementKey, blueprint: 'hatchback', origin: [x + 6, y, z], facing: 'n' });
   const fitting = inventory.vehicles.get(id)!.fittings.find(({ id: fittingId }) => fittingId === 'front_wheel_near')!;
   const refusal = runtime.session.crafting.servicePart({
     target: { kind: 'vehicle', vehicleId: id, site: { id: fitting.id, ...copyVehicleWorkPlacement(fitting) } },
