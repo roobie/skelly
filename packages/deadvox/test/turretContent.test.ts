@@ -78,7 +78,7 @@ describe('turret content', () => {
     expect(safeParse(FurnitureSchema, piece).success).toBe(false);
   });
 
-  it('refuses a round part whose outline runs backwards, which would be drawn inside out', () => {
+  it('refuses a round part whose outline runs backwards or has no width, which would be drawn inside out or not at all', () => {
     const outline = [
       { at: 0, radius: 0.1 },
       { at: 0.2, radius: 0.1 },
@@ -93,5 +93,7 @@ describe('turret content', () => {
     };
     expect(admits(outline)).toBe(true);
     expect(admits([...outline].reverse())).toBe(false);
+    expect(admits([{ at: 0.1, radius: 0 }, ...outline.slice(1)])).toBe(true);
+    expect(admits(outline.map(({ at }) => ({ at, radius: 0 })))).toBe(false);
   });
 });

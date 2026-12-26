@@ -37,6 +37,7 @@ const Turned = strictObject({
       (points) => points.every(({ at }, index) => index === 0 || at >= points[index - 1]!.at),
       'a falling outline turns the part inside out',
     ),
+    check((points) => points.some(({ radius }) => radius > 0), 'an outline without a radius draws nothing'),
   ),
   sides: pipe(Count, minValue(3)),
   color: Color,
