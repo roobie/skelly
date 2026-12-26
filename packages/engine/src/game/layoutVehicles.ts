@@ -9,6 +9,7 @@ import type { LayoutVehicle } from '../core/schema.ts';
 import type { SkyBounds } from '../core/skylight.ts';
 import type { TerrainRead } from '../core/terrainRead.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
+import { carriedWith } from '../core/vehiclePose.ts';
 import { cellsOfBox, vehiclePartBoxesAt, vehiclePartReach, vehiclePartSwing } from '../core/vehicleProjection.ts';
 import { restedOrigin } from '../core/vehicleSettling.ts';
 import { drawVehicleState } from '../core/vehicleState.ts';
@@ -45,13 +46,17 @@ export interface ParkingSite {
   readonly groundAt?: (xm: number, zm: number) => number;
 }
 
-/** How far under the ground, in metres, an open part may reach: what rounding and a tyre's give come to. */
+/** How far under the floor, in metres, an open part may reach: what rounding and a tyre's give come to. */
 const UNDER_GROUND = 0.02;
 
-/** A build of the resolving collection, the cell layer its floor is in, and the parts its state would stand open. */
+/**
+ * A build of the resolving collection, the cell layer its floor is in, the height in metres it was parked at, and the
+ * parts its state would stand open.
+ */
 interface Parked {
   readonly vehicleId: number;
   readonly floor: number;
+  readonly parkedAt: number;
   readonly drawnOpen: readonly string[];
 }
 
@@ -70,8 +75,15 @@ interface Standing {
   readonly opened: OpenedBox[];
 }
 
-/** Whether the open part, or anything it carries, reaches under the ground where it is. */
-const sinks = (boxes: readonly ModelBox[], { groundAt = () => Number.NEGATIVE_INFINITY }: ParkingSite): boolean =>
+/**
+ * Whether the open part, or anything it carries, reaches under the height its build was parked at or under the ground
+ * where it is: a built floor is no ground, and the ground may rise past it.
+ */
+const sinks = (
+  boxes: readonly ModelBox[],
+  { parkedAt }: Parked,
+  { groundAt = () => Number.NEGATIVE_INFINITY }: ParkingSite,
+): boolean =>
   boxes.some(({ min, max }) =>
     [
       [min[0], min[2]],
@@ -79,7 +91,7 @@ const sinks = (boxes: readonly ModelBox[], { groundAt = () => Number.NEGATIVE_IN
       [max[0], min[2]],
       [max[0], max[2]],
       [(min[0] + max[0]) / 2, (min[2] + max[2]) / 2],
-    ].some(([x, z]) => min[1] < groundAt(x!, z!) - UNDER_GROUND),
+    ].some(([x, z]) => min[1] < Math.max(parkedAt, groundAt(x!, z!)) - UNDER_GROUND),
   );
 
 /** The boxes the other builds block with that meet a box of metres. */
@@ -189,7 +201,16 @@ const parkShut = (inventory: Inventory, vehicle: Placed, { blockSize, seed }: Pa
   const vehicleId = inventory.registerVehicle(placement, removed, { ...inputs, shut: drawnOpen }, (build) =>
     restedOrigin(inventory.registry, build, blockSize),
   );
-  return { vehicleId, floor: Math.floor(placement.origin[1]), drawnOpen, placement, removed, inputs };
+  const [, height] = placement.origin;
+  return {
+    vehicleId,
+    floor: Math.floor(height),
+    parkedAt: height * blockSize,
+    drawnOpen,
+    placement,
+    removed,
+    inputs,
+  };
 };
 
 const envelopeOf = ({ shut, opened }: Standing, vehicleId: number, blockSize: number): SkyBounds[] => {
@@ -212,7 +233,8 @@ const envelopeOf = ({ shut, opened }: Standing, vehicleId: number, blockSize: nu
 /**
  * Where each parked vehicle stands and which parts its state opens stay shut, decided once for everything that reads
  * a site's vehicles. All of them start shut; then, in the order of the list and the blueprint, a part is opened and
- * left open where its whole swing is clear of everything as it stands by then and its open pose stays above ground.
+ * left open where its whole swing is clear of everything as it stands by then and its open pose stays above the floor
+ * and the ground. A part carried by one its state opens stays shut, since no swing here is made of two motions.
  * A part the placement opens by hand is the author's word: it stands open, and the vehicle rests on it.
  */
 export const resolveLayoutVehicles = (
@@ -226,12 +248,14 @@ export const resolveLayoutVehicles = (
   const standing: Standing = { shut: VehicleParts.of(registry, inventory.vehicles, blockSize), opened: [] };
   const resolved = parked.map((build): ResolvedVehicle => {
     const { vehicleId, drawnOpen, placement, removed, inputs } = build;
+    const { fittings } = inventory.vehicles.get(vehicleId)!;
+    const riding = new Set(drawnOpen.flatMap((open) => [...carriedWith(fittings, open)].filter((id) => id !== open)));
     const shut = drawnOpen.filter((fittingId) => {
-      if (obstructed({ inventory, standing }, build, fittingId, site)) {
+      if (riding.has(fittingId) || obstructed({ inventory, standing }, build, fittingId, site)) {
         return true;
       }
       const boxes = vehiclePartBoxesAt(registry, inventory.vehicles, blockSize, { vehicleId, fittingId, clock: 1 });
-      if (sinks(boxes, site)) {
+      if (sinks(boxes, build, site)) {
         return true;
       }
       standing.opened.push(...boxes.map((box) => ({ vehicleId, box })));

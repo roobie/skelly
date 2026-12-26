@@ -678,8 +678,9 @@ look, until #2732's site work replaces them.
   world loaded. It is taken to stand on a flat floor.
 - **World setup decides once which parts stand open,** and the sky, the session and the benchmarks read that answer, so
   none can disagree about where a vehicle stands. A part the state opens stays open only where its whole swing is clear
-  of walls, fixtures, rising ground and the vehicles as they stand by then, and where it does not reach under the
-  ground. A part the placement opens by hand is the author's word: it stays open and the vehicle rests on it. See
+  of walls, fixtures, rising ground and the vehicles as they stand by then, and where it does not reach under the floor
+  it was parked on or the ground. A part carried by one the state opens stays shut, since two motions are not composed
+  for it. A part the placement opens by hand is the author's word: it stays open and the vehicle rests on it. See
   `packages/engine/src/game/layoutVehicles.ts`, `resolveLayoutVehicles`.
 
 ### Opening parts

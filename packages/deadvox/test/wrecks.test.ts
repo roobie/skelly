@@ -381,19 +381,36 @@ describe('a wreck in the world', () => {
     ]);
   });
 
-  it('keeps shut a part that would reach into the ground, and stands on one opened by hand', () => {
+  /** Every way in stands open; the gearbox always goes, which moves nothing and leaves the wheels to the placement. */
+  const ajar = fixtureState({ entry: { gone: 0, standsOpen: 1 }, transmission: { gone: 1 } }, ['transmission']);
+
+  /** Parks one vehicle in that state, in content of the test's own, and says what that content refuses of the two. */
+  const parkAjar = (vehicle: LayoutVehicle, { blueprints = registry.vehicleBlueprints, ground = groundAt } = {}) => {
+    const content = {
+      ...registry,
+      vehicleBlueprints: blueprints,
+      vehicleStates: new Map([[ajar.id, ajar]]),
+    } as Registry;
+    const parkedIn = { ...vehicle, state: ajar.id };
+    const refused = [
+      ...vehicleContentIssues(content).filter(({ section }) => section === 'vehicleStates'),
+      ...parkedVehicleIssues(content, [parkedIn]),
+    ];
+    const runtime = { inventory: new Inventory(content, undefined, new BlockEntities(content, seed)) };
+    parkVehicles(runtime.inventory, [parkedIn], scale.blockSize, { groundAt: ground });
+    return { runtime, open: openOf(runtime), refused };
+  };
+
+  it.each([
+    ['ground', groundAt],
+    ['a raised floor over ground far below', () => (floor - 4) * scale.blockSize],
+  ])('keeps shut a part that would reach under %s, and stands on one opened by hand', (_name, ground) => {
     const carrier = blueprintOf('apc');
     const rolling = fittingsWith(carrier, 'wheel').map(({ id }) => id);
-    const state = fixtureState({ entry: { gone: 0, standsOpen: 1 }, wheel: { gone: 0, together: true } }, []);
-    const content = { ...registry, vehicleStates: new Map([[state.id, state]]) } as Registry;
-    const openIn = (removed: string[], open: string[] = []) => {
-      const runtime = { inventory: new Inventory(content, undefined, new BlockEntities(content, seed)) };
-      parkVehicles(runtime.inventory, [placed(carrier.id, 0, { state: state.id, removed, open })], scale.blockSize, {
-        groundAt,
-      });
-      return { runtime, open: openOf(runtime) };
-    };
-    const standing = openIn([]).open;
+    const openIn = (removed: string[], open: string[] = []) =>
+      parkAjar(placed(carrier.id, 0, { removed, open }), { ground });
+    const { open: standing, refused } = openIn([]);
+    expect(refused).toEqual([]);
     const lying = openIn(rolling);
     const ramp = standing.filter((id) => !lying.open.includes(id));
     expect(ramp).not.toEqual([]);
@@ -402,6 +419,24 @@ describe('a wreck in the world', () => {
     const byHand = openIn(rolling, ramp);
     expect(byHand.open).toEqual(expect.arrayContaining(ramp));
     expect(extent(byHand.runtime, floor).bottom).toBeGreaterThan(-0.02);
+  });
+
+  it('keeps shut a part that rides on one its state opened', () => {
+    const [rider, carrier] = ['front_door_near', 'front_door_far'];
+    const ridden = {
+      ...car,
+      fittings: car.fittings.map((fitting) =>
+        fitting.id === rider ? { ...fitting, supportedBy: [carrier!] } : fitting,
+      ),
+    };
+    const own = parkAjar(placed(car.id, 0)).open;
+    expect(own).toEqual(expect.arrayContaining([rider, carrier]));
+    const { open: riding, refused } = parkAjar(placed(car.id, 0), {
+      blueprints: new Map(registry.vehicleBlueprints).set(car.id, ridden),
+    });
+    expect(refused).toEqual([]);
+    expect(riding).toContain(carrier);
+    expect(riding).not.toContain(rider);
   });
 
   it('is what the player left it after a save, a load and parking it again', async () => {
