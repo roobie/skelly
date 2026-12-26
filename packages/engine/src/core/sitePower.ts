@@ -20,7 +20,7 @@ import { isMachine, MachineWork } from './machineWork.ts';
 import { type Rotation, rotatedPoint, rotatedSize, rotationOf } from './orientation.ts';
 import { combinedWork, type PowerDeviceState, type PowerLink, PowerNetwork, type PowerState } from './power.ts';
 import { exactUnits, POWER_UNITS, type PowerDeviceDef } from './powerContent.ts';
-import { CHARGER_START_PART, facePoint, POWER_SWITCH_PART } from './powerInstruments.ts';
+import { CHARGER_START_PART, instrumentLamp, POWER_SWITCH_PART } from './powerInstruments.ts';
 import { reachTuning } from './reach.ts';
 import type { SoundId } from './soundEvents.ts';
 import { type Placement, placedPieces, placementBounds } from './templates.ts';
@@ -64,10 +64,15 @@ export interface PoweredLight {
   readonly start?: number;
 }
 
-/** A running device's sound, standing at its piece's footprint centre: what actors hear and what audio loops. */
-export interface PoweredSound extends ContinuousSound {
+/** A running device's sound, standing at its piece's footprint centre: what audio loops. */
+export interface PoweredSound extends Omit<ContinuousSound, 'radiusMetres'> {
   readonly sound: SoundId;
+  /** None where only the player hears it. */
+  readonly radiusMetres: number | null;
 }
+
+/** A running device's sound that actors hear too. */
+export type HeardSound = PoweredSound & ContinuousSound;
 
 /**
  * A powered piece the network knows: one a placement authored, which keeps its identity before its column streams in,
@@ -99,7 +104,7 @@ interface PlacedLamp {
 interface Hum {
   readonly id: string;
   readonly member: Member;
-  readonly radiusMetres: number;
+  readonly radiusMetres: number | null;
   readonly sound: SoundId;
   readonly provokesAttack: boolean;
 }
@@ -145,7 +150,18 @@ export interface ChargerReading {
   readonly job: boolean;
 }
 
-export type PowerReading = PlantReading | ChargerReading;
+/** What a turret's head shows: whether it is served, where it points and how far its lock has filled. */
+export interface TurretReading {
+  readonly kind: 'turret';
+  readonly powered: boolean;
+  /** Radians from the piece's front, as `TurretState` holds them. */
+  readonly yaw: number;
+  readonly pitch: number;
+  /** The lock as a share of the lock it fires at. */
+  readonly lock: number;
+}
+
+export type PowerReading = PlantReading | ChargerReading | TurretReading;
 
 /** Unplugging one plug at a powered piece's socket (`SitePower.unplug`). */
 export interface CableOperation {
@@ -475,16 +491,9 @@ export class SitePower {
       this.modules.add(id);
     }
     const lamps: Lamp[] = [];
-    const look = spec.instruments;
-    if (look) {
-      const { position, color, intensity, radius } = look.kind === 'plant' ? look.run : look.lamp;
-      lamps.push({
-        id,
-        member,
-        offset: facePoint(look, position),
-        shine: { color, intensity, radius },
-        lit: () => this.working(id),
-      });
+    const lamp = instrumentLamp(spec.instruments);
+    if (lamp) {
+      lamps.push({ id, member, ...lamp, lit: () => this.working(id) });
     }
     if (spec.light) {
       const { offset, ...shine } = spec.light;
@@ -929,7 +938,8 @@ export class SitePower {
    */
   controlAt(entity: BlockEntity, part: FurniturePart | undefined): PowerControl | undefined {
     const control = this.control(entity);
-    if (this.registry.furniture.get(entity.type)?.power?.instruments?.switch !== undefined) {
+    const look = this.registry.furniture.get(entity.type)?.power?.instruments;
+    if (look && look.kind !== 'turret' && look.switch !== undefined) {
       return part === POWER_SWITCH_PART ? control : undefined;
     }
     return control?.supply !== undefined && entity.pockets ? undefined : control;
@@ -957,6 +967,9 @@ export class SitePower {
     if (look?.kind === 'charger') {
       return this.chargerReading(entity, id, enabled);
     }
+    if (look?.kind === 'turret') {
+      return this.turretReading(entity);
+    }
     const requires = this.registry.furniture.get(entity.type)?.power?.requires ?? [];
     const view = this.inventory?.entities.housingView(entity) ?? [];
     const failures = requirementFailures(view, requires);
@@ -969,6 +982,13 @@ export class SitePower {
           )
         : undefined;
     return { kind: 'plant', enabled, producing, band, failures, load: this.gridLoad(entity)! };
+  }
+
+  private turretReading(entity: BlockEntity): TurretReading {
+    const { lockSimSeconds } = this.registry.furniture.get(entity.type)!.turret!;
+    const { yaw = 0, pitch = 0, lock = 0 } = entity.turret ?? {};
+    const powered = this.control(entity)?.supply === 'powered';
+    return { kind: 'turret', powered, yaw, pitch, lock: lock / lockSimSeconds };
   }
 
   private chargerReading(entity: BlockEntity, id: string, enabled: boolean): ChargerReading {
@@ -1259,5 +1279,10 @@ export class SitePower {
     return this.placedHums
       .filter(({ key }) => this.network.isPowered(key) || this.network.isProducing(key))
       .map((hum) => ({ ...hum, start: this.network.starts(hum.key) }));
+  }
+
+  /** The running sounds that actors hear. */
+  heardSounds(): HeardSound[] {
+    return this.sounds().filter((hum): hum is HeardSound => hum.radiusMetres !== null);
   }
 }

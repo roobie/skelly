@@ -65,6 +65,8 @@ const TurretSchema = strictObject({
   turnDegreesPerSimSecond: Positive,
   /** How long the head rests on a target before the first shot. */
   lockSimSeconds: SimSeconds,
+  /** Played once while a lock fills and cut with it, so one as long as the lock ends in the shot. Actors do not hear it. */
+  lockSound: optional(Id),
   intervalSimSeconds: PositiveSimSeconds,
   /** It holds fire while the player's body, widened by this much on every side, is in the line to its target. */
   holdFireClearanceMetres: NonNegative,

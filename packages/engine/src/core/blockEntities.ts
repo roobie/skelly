@@ -1306,8 +1306,13 @@ export class BlockEntities {
     if (!turret) {
       return;
     }
-    const { yaw, pitch, lock, wait } = turret;
-    if (!this.defOf(entity).turret || entity.carried || ![yaw, pitch, lock, wait].every(Number.isFinite)) {
+    const { yaw, pitch, lock, wait, target, aimOffset } = turret;
+    if (
+      !this.defOf(entity).turret ||
+      entity.carried ||
+      ![yaw, pitch, lock, wait, ...(aimOffset ?? [])].every(Number.isFinite) ||
+      (target === undefined) !== (aimOffset === undefined)
+    ) {
       throw new Error('Invalid saved turret');
     }
     entity.turret = { ...turret };

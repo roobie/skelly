@@ -15,7 +15,7 @@ interface CreditsLink {
 
 interface CreditsEntryViewModel {
   readonly title: string;
-  /** Every distinct page the source came from; packs crediting one source may each link their own. */
+  /** Every distinct page the source came from; it may hold several works, and packs crediting it may each link their own. */
   readonly links: readonly CreditsLink[];
   readonly author: string | null;
   readonly licenceName: string;
@@ -27,7 +27,9 @@ const entryViewModel = (source: AssetSource): CreditsEntryViewModel => {
   const licence = LICENCES[source.licence];
   return {
     title: source.title,
-    links: source.url === null ? [] : [{ url: source.url, host: new URL(source.url).hostname }],
+    links: [source.url, ...(source.alsoFrom ?? [])]
+      .filter((url) => url !== null)
+      .map((url) => ({ url, host: new URL(url).hostname })),
     author: source.author,
     licenceName: licence.name,
     licenceUrl: licence.url,

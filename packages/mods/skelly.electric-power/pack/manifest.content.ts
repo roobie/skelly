@@ -11,6 +11,7 @@ export default packManifest({
     'power',
     'siren',
     'fence',
+    'turret',
     'remote-switching',
     'thermal-plant',
     'models-electric-power',

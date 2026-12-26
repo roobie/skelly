@@ -35,6 +35,15 @@ SPDX-License-Identifier = "CC0-1.0"
 
 [[annotations]]
 path = [
+  "packages/mods/skelly.electric-power/assets/audio/laser-turret-shot-01.ogg",
+  "packages/mods/skelly.electric-power/assets/audio/laser-turret-shot-02.ogg",
+  "packages/mods/skelly.electric-power/assets/audio/laser-turret-shot-03.ogg"
+]
+SPDX-FileCopyrightText = "BMacZero; CleytonKauffman; Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney; rendered layers by BR"
+SPDX-License-Identifier = "CC0-1.0"
+
+[[annotations]]
+path = [
   "packages/mods/skelly.firearms/assets/audio/gunshot-m4-suppressed-01.ogg",
   "packages/mods/skelly.ui/assets/audio/player-nope-01.ogg"
 ]
@@ -60,6 +69,13 @@ path = [
   "packages/mods/skelly.firearms/assets/audio/shotgun-model12-02.ogg"
 ]
 SPDX-FileCopyrightText = "Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney"
+SPDX-License-Identifier = "CC0-1.0"
+
+[[annotations]]
+path = [
+  "packages/mods/skelly.electric-power/assets/audio/laser-turret-lock-01.ogg"
+]
+SPDX-FileCopyrightText = "CleytonKauffman; rendered layers by BR"
 SPDX-License-Identifier = "CC0-1.0"
 
 [[annotations]]

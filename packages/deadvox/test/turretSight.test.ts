@@ -1,8 +1,10 @@
-import type { SightLine } from '@skelly/engine/internal/core/actorSystem.ts';
+import type { SightLine, SightLook } from '@skelly/engine/internal/core/actorSystem.ts';
 import { worldOpaque, worldSolid } from '@skelly/engine/internal/core/collision.ts';
+import type { Body } from '@skelly/engine/internal/core/physics.ts';
 import type { WorldBox } from '@skelly/engine/internal/core/powerInstruments.ts';
 import { Rng } from '@skelly/engine/internal/core/random.ts';
 import { lineStop, type RayAt, rayBox } from '@skelly/engine/internal/core/raycast.ts';
+import { Turrets } from '@skelly/engine/internal/core/turret.ts';
 import { BlockEntities, makeScale, type Vec3, World } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { ActorSystem } from './actorSystemFixture.ts';
@@ -70,6 +72,9 @@ const yard = (
   });
   const add = (z: number) => system.add(registry.actors.get(type)!, [0.5, 1, z], [0, 0, -1]);
   const id = add(at);
+  /** Another of the same actor whose chest is at a point; lower down a line could pass between its limbs. */
+  const addAround = ([x, y, z]: Vec3) =>
+    system.add(registry.actors.get(type)!, [x, y - system.store.get(id)!.body.height * 0.7, z], [0, 0, -1]);
   const origin: Vec3 = [0.5, eyeHeight, 0.5];
   const health = (of = id) => ({ ...system.store.get(of)!.regions });
   /** The regions of an actor that hold less than they did in `before`. */
@@ -87,17 +92,17 @@ const yard = (
       rangeMetres: line ? line.distance * 0.5 : turretSpec.rangeMetres,
     };
   };
-  /** Looks, then fires at what was seen; then a bullet along the same line. */
-  const shoot = () => {
-    const seen = system.sightLine(origin, id);
+  /** Looks, then fires at what was seen, both past the cells of `own`; then a bullet along the same line. */
+  const shoot = (own?: SightLook['own']) => {
+    const seen = system.sightLine(origin, id, { own });
     const line = along(seen);
     const before = health();
-    system.fireBeam(line);
+    system.fireBeam({ ...line, own });
     const beam = lost(before);
     const bullet = system.firePellets({ ...line, directions: [line.direction], impulse: 0 }).hits;
     return { seen, beam, bullet };
   };
-  return { world, system, id, add, origin, health, lost, along, shoot };
+  return { world, entities, system, id, add, addAround, origin, health, lost, along, shoot };
 };
 
 /** A wall across the way from `low` up to `top`. */
@@ -251,6 +256,91 @@ describe('what a beam sees and hits', () => {
   });
 });
 
+describe('a turret and its own mount', () => {
+  const shipped = [...registry.furniture.values()].filter(({ turret }) => turret);
+
+  /** Where the turret whose lowest cell is at `foot` looks from, and what the rule gives its look. */
+  const lookOf = (entities: BlockEntities, foot: Vec3) => {
+    const asked: { from: Vec3; look: SightLook }[] = [];
+    const observer = entities.at(...foot)!;
+    const { pivot } = entities.defOf(observer).turret!;
+    const [x, y, z] = observer.pos.map((value, axis) => value + pivot[axis]!) as Vec3;
+    const body: Body = { pos: [x, y, z - 5], vel: [0, 0, 0], halfWidth: 0.6, height: 0.1, onGround: true };
+    const turrets = new Turrets(entities);
+    // A turret looks only on some steps.
+    for (let time = 0; time < 1 && asked.length === 0; time += 1 / 20) {
+      turrets.step(1 / 20, {
+        nowSimSeconds: time,
+        blockSize: 0.5,
+        player: { ...body, pos: [100, 0, 100] },
+        ready: (piece) => piece === observer,
+        powered: () => true,
+        enemies: () => [[1, body]],
+        enemy: () => body,
+        sight: (from, _id, look) => {
+          asked.push({ from, look });
+        },
+        fire: () => undefined,
+      });
+    }
+    return asked[0]!;
+  };
+
+  it('sees every edge of its wedge past it', () => {
+    expect(shipped).not.toEqual([]);
+    for (const { id: type, turret } of shipped) {
+      // High enough that whoever stands under the downward edge is clear of the floor.
+      const foot: Vec3 = [0, 4, 0];
+      const { system, entities, addAround, along, health, lost } = yard(standPiece(type, foot));
+      const { from, look } = lookOf(entities, foot);
+      const { widthDegrees, downDegrees, upDegrees } = turret!.wedge;
+      const hidden: { yaw: number; pitch: number }[] = [];
+      // Its own blocks are below or above the head, so they hide the edges of the wedge before anything within it.
+      for (const pitch of [-downDegrees, upDegrees]) {
+        for (let step = -6; step <= 6; step++) {
+          const yaw = (step / 12) * widthDegrees;
+          const [turn, tilt] = [(yaw * Math.PI) / 180, (pitch * Math.PI) / 180];
+          const direction: Vec3 = [Math.sin(turn) * Math.cos(tilt), Math.sin(tilt), -Math.cos(turn) * Math.cos(tilt)];
+          const target = addAround(from.map((value, axis) => value + direction[axis]! * 2.5) as Vec3);
+          expect(system.store.get(target)!.body.pos[1], type).toBeGreaterThan(1);
+          const seen = system.sightLine(from, target, look);
+          const before = health(target);
+          system.fireBeam({ ...along(undefined), origin: from, direction, own: look.own });
+          if (!seen || lost(before, target).length === 0) {
+            hidden.push({ yaw, pitch });
+          }
+          // The next line is asked of its own target alone.
+          system.store.remove(target);
+        }
+      }
+      expect(hidden, type).toEqual([]);
+    }
+  });
+
+  it('hides whoever stands behind it from any other look and beam, and stops light', () => {
+    expect(shipped).not.toEqual([]);
+    for (const { id: type } of shipped) {
+      // One stands in the line at the height of its mount, the other beside it.
+      const inLine: Vec3 = [0, 1, 2];
+      const beside: Vec3 = [3, 1, 2];
+      const { entities, shoot } = yard(
+        (world, pieces) => {
+          standPiece(type, inLine)(world, pieces);
+          standPiece(type, beside)(world, pieces);
+        },
+        { eyeHeight: 1.5 },
+      );
+      const unseen = { seen: undefined, beam: [], bullet: 0 };
+      expect(shoot(), type).toEqual(unseen);
+      expect(shoot(lookOf(entities, beside).look.own), type).toEqual(unseen);
+      expect(entities.obstructs(...inLine, 'light'), type).toBe(true);
+      const { seen, beam } = shoot(lookOf(entities, inLine).look.own);
+      expect(seen, type).toBeDefined();
+      expect(beam, type).not.toEqual([]);
+    }
+  });
+});
+
 describe('the cell remembered as what stopped a line', () => {
   it('never changes the answer of a fresh walk', () => {
     const rng = Rng.stream(1, 'turret-line-memory');
@@ -287,5 +377,20 @@ describe('the cell remembered as what stopped a line', () => {
       }
     }
     expect(Math.min(stopped, clear)).toBeGreaterThan(1000);
+  });
+
+  it('answers a line running backwards from beside the cell it remembers, without walking to it', () => {
+    const asked: string[] = [];
+    // Only x=2 stands; the remembered cell at x=3 is gone.
+    const blocks: RayAt = (x, y, z) => {
+      asked.push(`${x},${y},${z}`);
+      return x === 2;
+    };
+    const from: Vec3 = [6.5, 0.5, 0.5];
+    const gone: Vec3 = [3, 0, 0];
+
+    expect(lineStop(from, [0.5, 0.5, 0.5], blocks, gone)).toBeDefined();
+    expect(asked).not.toContain('6,0,0');
+    expect(lineStop(from, [4.5, 0.5, 0.5], blocks, gone)).toBeUndefined();
   });
 });
