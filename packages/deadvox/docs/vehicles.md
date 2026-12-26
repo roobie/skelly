@@ -16,6 +16,7 @@ read_if:
   - you change how a vehicle's stowed kit is drawn, where it sits in its slot, what it blocks or how it is picked
   - you change how the player gets in, rides in or gets out of a vehicle
   - you change the physics of a moving vehicle, or the terrain colliders under it
+  - you change what taking a car's wheels off or putting them on does to where it stands
 ---
 
 # Content vehicles
@@ -285,8 +286,10 @@ microlitre a step leaves over is kept with the engine's state and saved, as roun
 with every one. See `packages/engine/src/game/vehicleMotion.ts`, `VehicleMotion`.
 
 An engine that runs dry stays stopped until the starter is held again, as a generator stays off, so pouring fuel in
-never sets a car moving by itself. The starter and the prompt at the wheel refuse for the same reasons from one check,
-so neither offers what the other refuses; see `packages/engine/src/core/vehicleIgnition.ts`, `starterRefusal`. A build
+never sets a car moving by itself. The starter, the prompt at the wheel and Work on answer from one check, so none
+offers what another refuses and a driver learns at the car what a press would say; see
+`packages/engine/src/core/vehicleIgnition.ts`, `starterRefusal`. A running engine is never refused, as the starter
+only switches it off. A build
 with nothing that rolls is refused before anything wakes its body, which would otherwise drop on its belly. Parts taken
 off never trap a running engine: the starter still switches it off where nothing can carry or drive the build, and an
 engine fitted in another's place has not been started.
@@ -587,6 +590,35 @@ draws it between the last two physics steps, so the frame rate shows in the pict
   kerb that a slope covers, a fence post it passes. Walls stop a car without it
   (`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `createRapierPort`). The solver's own contact margin, a couple
   of centimetres, still reaches ahead of the hull, and walls and resting cars rely on it.
+
+### A car without wheels
+
+A car with no wheels left lies flat on its belly, since a car left hanging on nothing reads as broken. The pose is
+computed from the build and the ground, and only the saved pose changes; see
+`packages/engine/src/core/vehicleLie.ts`, `restingFrame`. Waking the car and letting the physics settle it is ruled out:
+a save refuses a moving car with nobody in it, its ground would have to load without the player, a free car rolls away on
+a slope, and what falls off the roof may land under it.
+
+- **It takes the plane of the ground under its hubs, not its old tilt.** A car driven on two wheels can stand nose-down
+  on level ground.
+- **While one wheel is left it stands as it did,** as if on the jack; driving it lets the bare corners down by the
+  physics.
+- **A wheel going on raises it, and never lowers it.** A car already on a wheel takes another as it is where a hub hangs
+  over a hole, loaded ground with none in reach: something else is holding it. Ground not loaded, too steep or too
+  uneven under the hubs is not a hole, and refuses as for any car.
+- **No pose strands it.** A pose is taken only if the ground under the hubs as they would then lie holds it, so a wheel
+  can always be put back.
+- **The job refuses where the car cannot move:** see `packages/engine/src/core/vehicleSettling.ts`, `planSettling`. It
+  is asked at Start, at each resume and as the job ends. The car the player sits in does not move under them.
+- **A wheel never closes around anything,** whether or not the car moves: a body, furniture or another build.
+- **What the car is in as it starts, it may pass through only if it is ground,** which it leaves; where it ends it
+  overlaps nothing solid, a ramp at any height included. The way there is tried in steps, not swept: the end is exact,
+  and a corner clipped on the way costs nothing.
+- **The wheel taken off is laid clear of the car as it will lie,** so the game never puts a thing where the next job
+  complains of it.
+- **The Work on screen judges the shown site alone, and its rows share verdicts until reach changes,** because
+  judging where a car would go takes long enough to stall the screen. Start, and the job, judge for themselves. A
+  refusal for somebody in the way is asked again while it shows, since they can leave without reach changing.
 
 ### Opening parts
 

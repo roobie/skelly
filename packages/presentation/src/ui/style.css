@@ -496,6 +496,13 @@ body.unconscious::after {
   display: none;
 }
 
+/* The line that answers a refused press, with a refusal's own edge (`packages/deadvox/INTERFACE.md`, "Action admission"). */
+.prompt-answer {
+  color: #efb78b;
+  outline: var(--control-edge-width-px) dashed var(--control-refusal-edge);
+  outline-offset: 2px;
+}
+
 #action-radial {
   position: fixed;
   left: 50%;
@@ -2105,9 +2112,13 @@ body.inventory-open:is(.inventory-tab-crafting, .inventory-tab-repair) #crafting
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-.craft-slot-part {
+.craft-slot-part,
+.craft-slot-holds {
   grid-column: 2;
   color: var(--muted);
+}
+.craft-status {
+  margin-bottom: calc(var(--ui-spacing) * 0.5rem);
 }
 .craft-slot-fault {
   grid-column: 3;

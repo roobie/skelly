@@ -2,13 +2,40 @@
 // the job, and its site or the add-on's part says what fits and what the work takes.
 import { actionText } from './actionText.ts';
 import { claimed } from './capabilities.ts';
-import type { Character } from './character.ts';
 import { coreMessage } from './coreText.ts';
 import { equipmentRefusal, toolSkillStatus } from './crafting.ts';
 import type { Inventory, VehicleTransfer } from './inventory.ts';
 import type { Item } from './items.ts';
-import { type PartHosts, type PartJob, type PlannedVehicleSite, startSpareRefusal } from './partService.ts';
-import type { ReachSnapshot } from './reach.ts';
+import {
+  type PartHosts,
+  type PartJob,
+  type PartJobContext,
+  type PlannedVehicleSite,
+  startSpareRefusal,
+} from './partService.ts';
+import { copyVehicleWorkPlacement, siteWiring, type VehicleInstance } from './vehicleInstances.ts';
+import type { Settling } from './vehicleSettling.ts';
+
+/** How a job that leaves build `vehicleId` with `after` for fittings moves it (`vehicleSettling.ts`, `planSettling`). */
+export type SettleJob = (vehicleId: number, after: VehicleInstance['fittings']) => Settling;
+
+/** The fittings the job leaves the build with. */
+const fittingsAfter = (
+  inventory: Inventory,
+  { site, operation }: Pick<PartJob<PlannedVehicleSite>, 'site' | 'operation'>,
+  item: Item,
+): VehicleInstance['fittings'] => {
+  const vehicle = inventory.vehicles.get(site.vehicleId)!;
+  const { id, ...placement } = site.target;
+  if (operation === 'remove') {
+    return vehicle.fittings.filter((fitting) => fitting.id !== id);
+  }
+  const wired = vehicle.sites.find((entry) => entry.id === id);
+  return [
+    ...vehicle.fittings,
+    { id, ...copyVehicleWorkPlacement(placement), ...(wired ? siteWiring(wired) : {}), item },
+  ];
+};
 
 /** Why the vehicle itself can't take the work now: it stands, the hands are free for it and it is in reach. */
 const vehicleRefusal = (
@@ -50,7 +77,8 @@ const movedPart = (
 const partServiceRefusal = (
   inventory: Inventory,
   job: PartJob<PlannedVehicleSite>,
-  context: { snapshot: ReachSnapshot; character: Character; work?: Item },
+  context: PartJobContext,
+  settle: SettleJob | undefined,
 ): string | undefined => {
   const { registry, vehicles } = inventory;
   const { vehicleId, target } = job.site;
@@ -82,16 +110,64 @@ const partServiceRefusal = (
   }
   const { qualities } = inventory.vehiclePlacementService(vehicleId, target, item.uid)!;
   const status = toolSkillStatus({ skills: {}, qualities: { ...qualities } }, context.snapshot, context.character);
-  return equipmentRefusal(registry, status)?.reason;
+  // Whether the car may move is asked before the job, at each resume and, by `finish`, as it ends; a job under way is
+  // not held up by somebody passing.
+  return (
+    equipmentRefusal(registry, status)?.reason ??
+    (context.running || !settle
+      ? undefined
+      : judgedOnce(context.judged, settle, vehicleId, fittingsAfter(inventory, job, item)))
+  );
+};
+
+/** The settling refusal, which parts of one type at one place share. */
+const judgedOnce = (
+  judged: PartJobContext['judged'],
+  settle: SettleJob,
+  vehicleId: number,
+  after: Parameters<SettleJob>[1],
+): string | undefined => {
+  if (!judged) {
+    return settle(vehicleId, after).refusal;
+  }
+  const key = `${vehicleId} ${after.map(({ id, item }) => `${id}:${item.type}`).join()}`;
+  if (judged.kept.has(key)) {
+    return judged.kept.get(key);
+  }
+  const passing = judged.passing.get(key);
+  const { refusal, somebody } = passing === undefined ? settle(vehicleId, after) : { refusal: passing, somebody: true };
+  if (somebody && refusal !== undefined) {
+    judged.passing.set(key, refusal);
+    judged.somebody = true;
+  } else {
+    judged.kept.set(key, refusal);
+  }
+  return refusal;
+};
+
+/** The transfer that ends a part job: a fit, or with `output` a removal landing there. */
+const partMove = (
+  move: Omit<VehicleTransfer, 'kind' | 'output' | 'carried' | 'keepClear'>,
+  moved: Settling | undefined,
+  output: VehicleTransfer['output'],
+): VehicleTransfer => {
+  const carried = moved?.carried ? { carried: moved.carried } : {};
+  if (!output) {
+    return { ...move, ...carried, kind: 'install' };
+  }
+  const keepClear = moved?.keepClear ? { keepClear: moved.keepClear } : {};
+  return { ...move, ...carried, ...keepClear, kind: 'remove', output };
 };
 
 /**
  * The vehicle host. `transfer` moves the part for the player, settling what a removal disturbs
- * (`vehicleRemoval.ts`, `completeVehicleRemoval`).
+ * (`vehicleRemoval.ts`, `completeVehicleRemoval`). `settle` moves the car itself; with none, as in a world with no
+ * ground to read, it stays where it is.
  */
 export const vehiclePartHosts = (
   inventory: Inventory,
   transfer: (request: VehicleTransfer) => string | undefined,
+  settle?: SettleJob,
 ): PartHosts<PlannedVehicleSite> => ({
   takes: ({ vehicleId }) => {
     const vehicle = inventory.vehicles.get(vehicleId);
@@ -106,7 +182,7 @@ export const vehiclePartHosts = (
       ? { site: { ...site, vehicleId: at.vehicleId }, operation, part }
       : undefined;
   },
-  refusal: (job, context) => partServiceRefusal(inventory, job, context),
+  refusal: (job, context) => partServiceRefusal(inventory, job, context, settle),
   finish: (work, { site, operation, components }, feet) => {
     const at = inventory.locate(work);
     if (!(at?.kind === 'vehicleWork' && site.kind === 'vehicle')) {
@@ -118,14 +194,13 @@ export const vehiclePartHosts = (
       operation === 'fit'
         ? components[0]
         : inventory.vehicles.get(vehicleId)!.fittings.find(({ id }) => id === fittingId)?.item;
-    const move = { vehicleId, fittingId, placement, workUid: work.uid };
-    const refusal = item
-      ? transfer(
-          operation === 'fit'
-            ? { ...move, kind: 'install', itemUid: item.uid }
-            : { ...move, kind: 'remove', itemUid: item.uid, output: { kind: 'pile', pos: feet } },
-        )
-      : coreMessage(inventory.registry, 'gone');
+    if (!item) {
+      throw new Error(coreMessage(inventory.registry, 'gone'));
+    }
+    const moved = settle?.(vehicleId, fittingsAfter(inventory, { site: { ...site, vehicleId }, operation }, item));
+    const move = { vehicleId, fittingId, placement, workUid: work.uid, itemUid: item.uid };
+    const refusal =
+      moved?.refusal ?? transfer(partMove(move, moved, operation === 'fit' ? undefined : { kind: 'pile', pos: feet }));
     if (refusal) {
       throw new Error(refusal);
     }

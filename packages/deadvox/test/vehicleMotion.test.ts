@@ -846,6 +846,7 @@ describe('what a drawing reads of a car', () => {
       lookSensitivityRadiansPerPixel: 0.002,
       viewRadiusChunks: () => 2,
       admitted: () => true,
+      keysRefused: () => false,
       ...ports,
     });
 

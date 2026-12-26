@@ -167,14 +167,15 @@ const setup = (recipes = ids) => {
     blockSize: 0.5,
     clock: BASE_CLOCK,
   });
+  const sim = new Simulation({ seed: 1 });
   const crafting = new CraftCommands({
     inventory,
     character,
     reach,
     queue: new HandlingQueue(inventory),
-    sim: new Simulation({ seed: 1 }),
+    sim,
   });
-  return { inventory, character, reach, crafting, power: undefined };
+  return { inventory, character, reach, crafting, sim, power: undefined };
 };
 
 describe('craft catalogue', () => {

@@ -9,10 +9,11 @@ const noService: Source['crafting'] = {
   previewPartService: () => undefined,
   previewVehicleWork: () => undefined,
   vehicleFitOptions: () => ({ fits: [], nearMisses: [] }),
+  vehicleFitSpares: () => [],
   options: () => [],
 };
 
-/** A vehicle's work sites and heading, as the Work on screen's producer gives them. */
+/** A vehicle's work sites, heading, line and redraw state, as the Work on screen's producer gives them. */
 export const listedVehicle = (
   inventory: Inventory,
   vehicleId: number,
@@ -20,5 +21,10 @@ export const listedVehicle = (
 ) => {
   const producer = vehicleSites(vehicleSiteSource({ inventory, crafting }, { blockSize: scale.blockSize }));
   const target = { kind: 'vehicle' as const, id: vehicleId };
-  return { name: producer.name(target), sites: producer.sites(target) };
+  return {
+    name: producer.name(target),
+    sites: producer.sites(target),
+    status: producer.status!(target),
+    drawState: producer.drawState(target),
+  };
 };
