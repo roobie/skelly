@@ -419,8 +419,9 @@ describe('support cascade', () => {
     expect(damage.every((event) => event.continuous)).toBe(true);
   });
 
-  // Noclip flies on the player's tick, or through the session alone while the debug freeze stops the clock.
-  it.each(['running', 'frozen'] as const)('lets a buried player fly out on noclip with time %s', (time) => {
+  // Noclip flies on the player's tick, or through the session alone while the debug freeze stops the clock. A seat
+  // taken on noclip moves the body without a flight.
+  it.each(['flying', 'frozen flight', 'taking a seat'] as const)('frees a buried noclip player by %s', (way) => {
     let noclip = false;
     let intent: MoveIntent = IDLE;
     const f = fixture(undefined, undefined, false, {
@@ -448,12 +449,23 @@ describe('support cascade', () => {
     noclip = true;
     intent = { ...IDLE, jump: true };
     const step = session.sim.scheduler.stepOf('player', 1);
-    // Noclip goes off right after the first step that leaves the rubble, with no tick between.
-    for (let steps = 0; steps < 600 && inside(); steps++) {
-      if (time === 'running') {
-        session.sim.scheduler.advance(step);
-      } else {
-        session.flyNoclip({ yaw: 0, pitch: 0, intent, descend: false, dt: step });
+    if (way === 'taking a seat') {
+      const car = session.inventory.registerVehicle({
+        blueprint: 'hatchback',
+        placementKey: 'buried.seat',
+        origin: [20, 1, 20],
+        facing: 'n',
+      });
+      expect(session.seat.sit(car)).toBe('seated');
+      session.sim.scheduler.advance(step);
+    } else {
+      // Noclip goes off right after the first step that leaves the rubble, with no tick between.
+      for (let steps = 0; steps < 600 && inside(); steps++) {
+        if (way === 'flying') {
+          session.sim.scheduler.advance(step);
+        } else {
+          session.flyNoclip({ yaw: 0, pitch: 0, intent, descend: false, dt: step });
+        }
       }
     }
     expect(inside()).toBe(false);

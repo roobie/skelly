@@ -2436,14 +2436,22 @@ export const createSession = (options: SessionOptions) => {
   /** Whether burial holds the player still and suffocates them: noclip lifts the body's rules, this one too. */
   const pinned = (): boolean => body.buried !== undefined && !debug?.()?.noclip;
   /**
-   * Flies the player for one noclip step and settles their burial where it left them: clear of what buried them, they
-   * are free at once, so that neither turning noclip off nor a save finds them held by blocks they have left.
+   * Ends the player's burial as the blocks that hold them go, and on noclip also once they are clear of those blocks,
+   * however they got there, so that neither turning noclip off nor a save finds them held by blocks they have left.
    */
-  const flyNoclip = (flight: Omit<DebugNoclipStep, 'body' | 'scale'>): void => {
-    debug?.()?.stepNoclip({ body, scale, ...flight });
-    if (refreshBurial(body, collapseSolid) && !body.buried!.some((cell) => boxIntersectsBody(cell, [1, 1, 1], body))) {
+  const settleBurial = (): void => {
+    if (
+      refreshBurial(body, collapseSolid) &&
+      debug?.()?.noclip &&
+      !body.buried!.some((cell) => boxIntersectsBody(cell, [1, 1, 1], body))
+    ) {
       body.buried = undefined;
     }
+  };
+  /** Flies the player for one noclip step and settles their burial where it left them, so that they are free at once. */
+  const flyNoclip = (flight: Omit<DebugNoclipStep, 'body' | 'scale'>): void => {
+    debug?.()?.stepNoclip({ body, scale, ...flight });
+    settleBurial();
   };
   const collapseSolid = (x: number, y: number, z: number): boolean =>
     (options.terrainDestruction
@@ -3914,7 +3922,7 @@ export const createSession = (options: SessionOptions) => {
       const compressionAtTick = sim.compression.c;
       const tuning = claimed(registry.supportTuning, 'support');
       playerSeat.follow(body);
-      refreshBurial(body, collapseSolid);
+      settleBurial();
       if (pinned()) {
         sim.hurt(tuning!.suffocationDamagePerSimSecond * dt, tuning!.suffocationCause, true);
       }
