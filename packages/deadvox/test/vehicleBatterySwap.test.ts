@@ -5,6 +5,7 @@
  */
 
 import type { Registry } from '@skelly/engine/content';
+import { batteryCapacityMicrojoules, batteryEnergy } from '@skelly/engine/internal/core/consumable.ts';
 import { coreMessage, refusalText } from '@skelly/engine/internal/core/coreText.ts';
 import { vehicleContentIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import type { Item } from '@skelly/engine/inventory';
@@ -24,9 +25,8 @@ beforeAll(async () => void (await loadSolver()));
 
 const LIST_INDEX = /\[\d+\]/;
 const INDEX = /\d+/;
-/** The first name a content message quotes, and then both, where it quotes the two bonnets. */
+/** The first name a content message quotes. */
 const QUOTED = /"([^"]+)"/;
-const BOTH_BONNETS = /"bonnet".*"second_bonnet"/;
 
 const capacityOf = (content: Registry): number =>
   content.items.get('car_battery')!.consumable!.rechargeable!.microjoulesPerCharge;
@@ -207,7 +207,9 @@ describe('a battery from another car', () => {
     const game = carGame('saloon', FLAT, { charge: { [id]: 0.5 } });
     uncover(game, registry, 'saloon');
     const battery = itemAt(game, id)!;
-    const charged = battery.batteryMicrojoules;
+    const charged = batteryEnergy(registry, battery);
+    expect(charged).toBeGreaterThan(0);
+    expect(charged).toBeLessThan(batteryCapacityMicrojoules(registry, battery.type)!);
     job(game, id);
     hold(game, battery);
     expect(game.session.sim.actions.beginCraft(planFor(game, id, battery))).toBeUndefined();
@@ -223,7 +225,7 @@ describe('a battery from another car', () => {
     expect(vehicleOf(loaded).work).toBeDefined();
     run(loaded, () => vehicleOf(loaded).work === undefined, 40_000);
     expect(itemAt(loaded, id)?.uid).toBe(battery.uid);
-    expect(itemAt(loaded, id)?.batteryMicrojoules).toBe(charged);
+    expect(batteryEnergy(registry, itemAt(loaded, id)!)).toBe(charged);
   });
 
   it('is out of reach for both jobs while the bonnet is shut', () => {
@@ -272,11 +274,16 @@ const issuesWith = (
   blueprint: string,
   changes: Readonly<Record<string, (fitting: FittingDef) => FittingDef>>,
   added: (fittings: readonly FittingDef[]) => readonly FittingDef[] = () => [],
+  content: Registry = registry,
 ) => {
-  const build = registry.vehicleBlueprints.get(blueprint)!;
+  const build = content.vehicleBlueprints.get(blueprint)!;
+  const unknown = Object.keys(changes).filter((id) => !build.fittings.some((fitting) => fitting.id === id));
+  if (unknown.length > 0) {
+    throw new Error(`Fixture changes no fitting of ${blueprint}: ${unknown.join(', ')}`);
+  }
   const fittings = build.fittings.map((fitting) => changes[fitting.id]?.(fitting) ?? fitting);
   return vehicleContentIssues({
-    ...registry,
+    ...content,
     vehicleBlueprints: new Map([[blueprint, { ...build, fittings: [...fittings, ...added(fittings)] }]]),
   }).map(({ path, message }) => ({ at: Number(INDEX.exec(path)?.[0]), path: path.replace(LIST_INDEX, ''), message }));
 };
@@ -305,10 +312,23 @@ describe('validation of a battery and a bonnet that hold each other', () => {
 });
 
 describe('validation of the tray a bonnet lies over', () => {
+  // The truck's bonnet lies over its engine and not over the battery's tray.
+  const truck = 'military_cargo_truck';
+  const { battery } = placesOf(registry, truck);
+  const braced = (fitting: FittingDef) => ({ ...fitting, supportedBy: [...fitting.supportedBy, 'engine'] });
+
   it('asks nothing of what else holds the battery down, under a bonnet or not', () => {
-    // The truck's bonnet lies over its engine and not over the battery's tray.
-    const braced = (fitting: FittingDef) => ({ ...fitting, supportedBy: [...fitting.supportedBy, 'engine'] });
-    expect(issuesWith('military_cargo_truck', { battery: braced })).toEqual([]);
+    expect(issuesWith(truck, { [battery.id]: braced })).toEqual([]);
+  });
+
+  it('asks for that bonnet where the added support is the tray the site names', () => {
+    const { part } = registry.vehicleBlueprints.get(truck)!.fittings.find(({ id }) => id === 'engine')!;
+    const engine = registry.items.get(part)!;
+    const sites = { ...engine.vehicle!.sites, [battery.site!.key]: 'Fixture battery place' };
+    const items = new Map(registry.items).set(part, { ...engine, vehicle: { ...engine.vehicle!, sites } });
+    const trayed = (fitting: FittingDef) => ({ ...braced(fitting), site: { ...fitting.site!, provider: part } });
+    const issues = issuesWith(truck, { [battery.id]: trayed }, undefined, { ...registry, items });
+    expect(issues.map(({ at, path }) => [at, path])).toEqual([[indexOf(truck, battery.id), '.fittings.behind']]);
   });
 
   it('refuses a second bonnet over the same tray, and names both', () => {
@@ -319,7 +339,8 @@ describe('validation of the tray a bonnet lies over', () => {
     });
     const behind = issues.filter(({ path }) => path === '.fittings.behind');
     expect(behind.map(({ at }) => at)).toEqual([indexOf('saloon', 'battery')]);
-    expect(behind[0]!.message).toMatch(BOTH_BONNETS);
+    expect(behind[0]!.message).toContain('"bonnet"');
+    expect(behind[0]!.message).toContain('"second_bonnet"');
   });
 });
 
