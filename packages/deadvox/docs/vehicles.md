@@ -157,9 +157,9 @@ needs a spread, and validation refuses a load-out without one, so no new vehicle
 vehicle's placement, the fitting and the slot, never by build order, so one world always builds the same load-out and
 adding a fitting shifts no other can (`packages/engine/src/core/fill.ts`, `loadOutFillStreamId`). The drawn level is
 the can's own state from then on, kept by the save like a fill the player pours. A parked vehicle's placement sets what
-its own fittings hold, such as the Holdout 4×4's low tank, and never what its load-out stows: the placement sets the
-vehicle's state, and the kit in its pockets follows the blueprint. A start that needs a known can level puts the can in
-its own kit, whose fill it sets.
+its own fittings hold, such as the Holdout 4×4's low tank, and never how full its load-out's vessels are: a wreck's
+state thins the kit, and how full a vessel that stayed is comes from the blueprint's own spread. A start that needs a
+known can level puts the can in its own kit, whose fill it sets.
 
 Kit in a slot is drawn with its own look, its seat mated to the slot as ports mate
 (`packages/skelly-assets/docs/decisions/0017-stowage-slots.md`), inside its part's posing group, so a part that swings
@@ -647,11 +647,14 @@ a slope, and what falls off the roof may land under it.
 
 ### Wrecks
 
-A wreck is a vehicle with parts missing and damaged, never a fixture that looks like one, so whatever a player can do to
-a car they can do to a wreck. A placement names a state, a content row that holds the chances, and the game draws what is
-gone from the world's seed and the placement's key; see `packages/engine/src/core/vehicleState.ts`,
-`drawVehicleState`. The sites' states are rows of `packages/mods/skelly.ground-vehicles/vehicles.jsonnet`,
-`vehicleStates`.
+A vehicle parked with a state is a wreck: a vehicle with parts missing and damaged, so whatever a player can do to a
+car they can do to it. The state is a content row that holds the chances, and the game draws what is gone from the
+world's seed and the placement's key; see `packages/engine/src/core/vehicleState.ts`, `drawVehicleState`. The sites'
+states are rows of `packages/mods/skelly.ground-vehicles/vehicles.jsonnet`, `vehicleStates`.
+
+The hulk pieces of `packages/deadvox/mods/skelly.deadvox.work-sites/site-furniture.jsonnet` and the stripped car of
+`packages/deadvox/mods/skelly.deadvox.buildings/furniture-workshop.jsonnet` are not wrecks but furniture with a vehicle's
+look, until #2732's site work replaces them.
 
 - **The save holds the state's name, not the parts,** so a site full of wrecks costs a save next to nothing until the
   player changes one.
@@ -663,14 +666,21 @@ gone from the world's seed and the placement's key; see `packages/engine/src/cor
   and an item whose capabilities tell it apart from nothing names its own.
 - **A wreck always lacks something a player must find before driving it.** Driving is open wherever a car is, so a row
   names the groups of which at least one goes. A battery is not among them while a car starts without one.
-- **What the placement says by hand holds,** and the draw leaves those parts and what they rest on alone.
+- **What the placement says by hand holds,** and the draw leaves those parts and what they rest on alone. A part
+  removed by hand takes what rests on it, as the draw does, so an author names the engine and not its starter. A part
+  that goes together with its group is gone only when the hand leaves none of the group, so one wheel off by hand does
+  not spare the rest.
 - **Only a whole vehicle is parked,** so that a wreck can be made whole again: it rolls, has an engine and seats a driver
-  who can get in, before anything is taken off. See `packages/engine/src/core/parkedVehicles.ts`,
+  who can get in, before anything is taken off. A state that could take so much that no build is left is refused too,
+  from the worst any draw can do rather than from drawing. See `packages/engine/src/core/parkedVehicles.ts`,
   `parkedVehicleIssues`.
 - **A wreck without wheels is built lying,** lower than it was placed, so it needs nothing saved and no part of the
   world loaded. It is taken to stand on a flat floor.
-- **A door or bonnet stands open only where it has room,** so none swings through a wall; see
-  `packages/engine/src/game/layoutVehicles.ts`, `registerLayoutVehicles`.
+- **World setup decides once which parts stand open,** and the sky, the session and the benchmarks read that answer, so
+  none can disagree about where a vehicle stands. A part the state opens stays open only where its whole swing is clear
+  of walls, fixtures, rising ground and the vehicles as they stand by then, and where it does not reach under the
+  ground. A part the placement opens by hand is the author's word: it stays open and the vehicle rests on it. See
+  `packages/engine/src/game/layoutVehicles.ts`, `resolveLayoutVehicles`.
 
 ### Opening parts
 
