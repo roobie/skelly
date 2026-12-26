@@ -13,10 +13,10 @@ tags: [deadvox, adr, vehicles, driving, physics, rapier]
 
 ## Context
 
-Where the wheels meet the ground decides how a car feels. The drive spike put an
+Where the wheels meet the ground decides how a car feels. A spike put an
 arcade model, a raycast vehicle and jointed Rapier wheels behind one interface and
 compared them on the same car, terrain and input; see
-`docs/vehicle-feasibility.md`, "Drive spike contact models". Arcade feels more real
+`docs/vehicle-feasibility.md`, "Contact models". Arcade feels more real
 and raycast more game-like; raycast is the default.
 
 ## Decision

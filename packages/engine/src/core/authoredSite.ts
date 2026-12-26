@@ -40,7 +40,7 @@ import {
 } from './site.ts';
 import { layoutGround, layoutPieces } from './siteGround.ts';
 import { siteGenerationOf, sitePalette } from './sitePalette.ts';
-import { type Placement, placedSpawns } from './templates.ts';
+import { type Placement, placedSpawns, placedVehicles } from './templates.ts';
 import { type SiteTerrainPlan, terrainPlacements } from './terrainPlan.ts';
 import { knobPlacements, type Placed, type TreePlacement, vegetationPlacements } from './vegetation.ts';
 
@@ -206,10 +206,10 @@ export class AuthoredSite implements Site {
     }
     const rectBlocks = (rect: Rect): Rect => ({ x0: rect.x0 / s, x1: rect.x1 / s, z0: rect.z0 / s, z1: rect.z1 / s });
     const area = rectBlocks(layout.bounds);
-    this.vehicles = layout.vehicles ?? [];
     const pieces = layoutPieces(registry, seed, layout);
     const { catalogue } = pieces;
     this.placements = [...pieces.buildings, ...(pieces.slots ? [pieces.slots] : [])];
+    this.vehicles = [...(layout.vehicles ?? []), ...this.placements.flatMap(placedVehicles)];
     const groundData = layoutGround(registry, seed, layout, pieces);
     const { protectedOutlines, spawnPoints } = groundData;
     this.publicCartography = layoutCartography(layout);

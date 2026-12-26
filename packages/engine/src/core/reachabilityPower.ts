@@ -2854,8 +2854,12 @@ const serializePlacementVariantDelta = (
     .map((c) => `${c.furniture}[${[...c.blockers].sort(compareCodeUnits).join('+')}]`)
     .sort(compareCodeUnits)
     .join(',');
+  const vehicles = variant.vehicles
+    .map((v) => `${v.specKey}*${v.count}`)
+    .sort(compareCodeUnits)
+    .join(',');
   const children = variant.childGroups.map(childGroupKey).sort(compareCodeUnits).join(',');
-  return `${variant.cableCount}|${items}|${liquids}|${furn}|${condRem}|${dmg}|${emb}|${rolls}|${blocks}|${actors}|${children}`;
+  return `${variant.cableCount}|${items}|${liquids}|${furn}|${condRem}|${vehicles}|${dmg}|${emb}|${rolls}|${blocks}|${actors}|${children}`;
 };
 
 const fullVariantExecutionSignature = (params: {

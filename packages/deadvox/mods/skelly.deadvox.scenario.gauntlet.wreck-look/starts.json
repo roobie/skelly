@@ -54,40 +54,25 @@
         },
         {
           "destination": {
-            "kind": "pile",
-            "pos": [-31, 42, -12]
+            "kind": "worn"
           },
-          "id": "wheel0",
-          "item": "wheel_205_55r16_steel"
+          "id": "pack",
+          "item": "school_backpack"
         },
         {
           "destination": {
-            "kind": "pile",
-            "pos": [-31, 42, -10]
+            "kind": "pocket",
+            "parent": "pack",
+            "pocket": 0
           },
-          "id": "wheel1",
-          "item": "wheel_205_55r16_steel"
+          "id": "wrench",
+          "item": "wrench"
         },
         {
           "destination": {
-            "kind": "pile",
-            "pos": [-31, 42, -8]
-          },
-          "id": "wheel2",
-          "item": "wheel_205_55r16_steel"
-        },
-        {
-          "destination": {
-            "kind": "pile",
-            "pos": [-31, 42, -6]
-          },
-          "id": "wheel3",
-          "item": "wheel_205_55r16_steel"
-        },
-        {
-          "destination": {
-            "kind": "pile",
-            "pos": [-31, 42, -4]
+            "kind": "pocket",
+            "parent": "pack",
+            "pocket": 0
           },
           "id": "jack",
           "item": "scissor_jack"
@@ -95,10 +80,42 @@
         {
           "destination": {
             "kind": "pile",
-            "pos": [-31, 42, -2]
+            "pos": [-32, 43, -10]
           },
-          "id": "wrench",
-          "item": "wrench"
+          "id": "wheel0",
+          "item": "wheel_205_55r16_steel"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-32, 43, -9]
+          },
+          "id": "wheel1",
+          "item": "wheel_205_55r16_steel"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-32, 43, -8]
+          },
+          "id": "wheel2",
+          "item": "wheel_205_55r16_steel"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-32, 43, -7]
+          },
+          "id": "wheel3",
+          "item": "wheel_205_55r16_steel"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-14, 43, -8]
+          },
+          "id": "battery",
+          "item": "car_battery"
         }
       ],
       "recipes": [

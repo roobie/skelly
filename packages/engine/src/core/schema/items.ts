@@ -32,6 +32,7 @@ import { BODY_REGIONS } from '../body.ts';
 import { MELEE_MOTIONS } from '../meleeMotion.ts';
 import { MELEE_PROFILES } from '../meleePose.ts';
 import { MODIFIED_EFFECT_NAMES } from '../modifiers.ts';
+import { POWER_UNITS } from '../powerContent.ts';
 import { hasReadableWords, isReadablePlainText, READABLE_TEXT_LIMIT, READABLE_TITLE_LIMIT } from '../readable.ts';
 import { SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from '../skillLevels.ts';
 import { capabilityField, capabilitySelection } from './capability.ts';
@@ -97,7 +98,9 @@ const VEHICLE_CAPABILITIES = [
   /** Makes the drive: an engine. */
   'power',
   'fuel',
-  'electricity',
+  'battery',
+  /** A lid over the engine bay, which may hide what lies under it. */
+  'bonnet',
   'storage',
   'seat',
   /** A door or hatch a player gets in through. */
@@ -163,6 +166,8 @@ export const VehicleStateSchema = strictObject({
   damaged: strictObject({ share: Fraction, mean: Fraction, spread: Fraction }),
   /** The share of tanks left dry, and the most a tank that is not holds, as a share of it. */
   fuel: strictObject({ dry: Fraction, most: Fraction }),
+  /** The share of batteries left flat, and the most one that is not holds, as a share of its capacity. */
+  battery: strictObject({ flat: Fraction, most: Fraction }),
   /** The chance that each thing the factory stows is still there. */
   kit: Fraction,
 });
@@ -1012,6 +1017,16 @@ const VehicleEngineSchema = pipe(
     idleLitresPerSimHour: Positive,
     /** What each kilowatt-hour of work at the crank costs on top. */
     litresPerKilowattHour: Positive,
+    /** The charge a start takes from the vehicle's batteries, as the engine catches. */
+    startWattHours: pipe(
+      Positive,
+      check(
+        (wattHours) => Math.round(wattHours * POWER_UNITS.amount) >= 1,
+        'a start must cost at least one microjoule',
+      ),
+    ),
+    /** The power a running engine gives back to them, on the simulation clock. */
+    chargingWatts: Positive,
   }),
   check(({ idleRevs, redlineRevs }) => idleRevs < redlineRevs, 'idle must be below the redline'),
   check(
@@ -1415,7 +1430,10 @@ const VehicleFittingSchema = strictObject({
    * inclusive; drawn per world and vehicle (`src/core/inventory.ts`, `Inventory.registerVehicle`).
    */
   stowedFill: optional(record(Id, range(Fraction))),
-  /** The fitting with an opening that closes this part away: its contents are out of reach while that is shut. */
+  /**
+   * The cover that closes this place away, one that opens or comes off: while it is shut, what is at the place, a part
+   * or none, is out of reach.
+   */
   behind: optional(Id),
   /**
    * Each doorway or hatch the part frames, by its opening id, bound to the fittings of the closure that shuts it, which

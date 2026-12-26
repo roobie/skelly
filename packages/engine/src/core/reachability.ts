@@ -65,6 +65,8 @@ import type { StartDef } from './schema/starts.ts';
 import { SKILL_LEVEL_MIN } from './skillLevels.ts';
 import { startSkills } from './startState.ts';
 import type { CompiledTemplate } from './templates.ts';
+import { fallenWith } from './vehicleBlueprint.ts';
+import { mostItCouldLose } from './vehicleState.ts';
 
 const MAX_TOOL_QUALITY_LEVEL = 5;
 const MAX_LIQUID_MICROLITRES = 1_000_000_000_000;
@@ -2082,7 +2084,7 @@ const propagateSingleVehiclePeeling = (
   add: (id: string | undefined) => void,
 ): void => {
   const { index, state, tools } = ctx;
-  const plan = cachedVehicleFittingPlan(index, vehicle.blueprint, vehicle.removed);
+  const plan = cachedVehicleFittingPlan(index, vehicle);
   const peeled = new Set<string>();
   let progressed = true;
   while (progressed) {
@@ -2091,7 +2093,7 @@ const propagateSingleVehiclePeeling = (
       if (peeled.has(fitting.id) || !fitting.removable) {
         continue;
       }
-      if (plan.some((other) => !peeled.has(other.id) && other.supportedBy.includes(fitting.id))) {
+      if (fitting.blockedBy.some((blockerId) => !peeled.has(blockerId))) {
         continue;
       }
       if (
@@ -5262,7 +5264,6 @@ const collectPresentVehicleParts = (params: {
 };
 
 const canPeelVehicleSinkFitting = (
-  plan: readonly VehicleFittingPlan[],
   fitting: VehicleFittingPlan,
   peeled: ReadonlySet<string>,
   availableQualities: ReadonlyMap<string, TopTwoTracker>,
@@ -5270,7 +5271,7 @@ const canPeelVehicleSinkFitting = (
   if (peeled.has(fitting.id) || !fitting.removable) {
     return false;
   }
-  if (plan.some((other) => !peeled.has(other.id) && other.supportedBy.includes(fitting.id))) {
+  if (fitting.blockedBy.some((blockerId) => !peeled.has(blockerId))) {
     return false;
   }
   return fitting.qualities.every(([q, lvl]) => topTwoExcluding(availableQualities, q) >= lvl);
@@ -5287,7 +5288,7 @@ const peelServiceableVehicleMounts = (
   while (progressed) {
     progressed = false;
     for (const fitting of plan) {
-      if (!canPeelVehicleSinkFitting(plan, fitting, peeled, availableQualities)) {
+      if (!canPeelVehicleSinkFitting(fitting, peeled, availableQualities)) {
         continue;
       }
       peeled.add(fitting.id);
@@ -5325,11 +5326,15 @@ const collectVehicleSinks = (params: {
     if (!blueprint) {
       continue;
     }
-    const plan = cachedVehicleFittingPlan(index, vehicle.blueprint, vehicle.removed);
+    const plan = cachedVehicleFittingPlan(index, vehicle);
+    const stateDef = vehicle.state === undefined ? undefined : registry.vehicleStates.get(vehicle.state);
+    const gone = stateDef
+      ? mostItCouldLose(registry, stateDef, blueprint, vehicle)
+      : fallenWith(blueprint.fittings, vehicle.removed ?? []);
     collectVacantVehicleMounts({
       registry,
       blueprint,
-      gone: new Set(vehicle.removed ?? []),
+      gone,
       reachableItems,
       availableQualities,
       mounts,

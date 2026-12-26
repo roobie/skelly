@@ -3738,17 +3738,24 @@
     {
       "buoyancy": "metal",
       "category": "misc",
+      "consumable": {
+        "capacity": 1,
+        "rechargeable": {
+          "microjoulesPerCharge": 2592000000000
+        }
+      },
       "description": "Twelve volts, if it still holds a charge.",
       "id": "car_battery",
       "model": "car_battery",
       "name": "Car battery",
       "size": [3, 2],
       "vehicle": {
-        "capabilities": ["electricity"],
+        "capabilities": ["battery"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "car_battery",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -3800,6 +3807,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "battery": "Battery"
         }
       },
       "workInProgress": false
@@ -3823,6 +3833,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "battery": "Battery"
         }
       },
       "workInProgress": false
@@ -4234,6 +4247,7 @@
           "sound": true
         },
         "sites": {
+          "bonnet": "Bonnet",
           "front_strut": {
             "far": "Far front strut",
             "near": "Near front strut"
@@ -4264,7 +4278,7 @@
         },
         "opening": {
           "closeSound": "vehicle_door_close",
-          "handlingSimSeconds": 0.59999999999999998,
+          "handlingSimSeconds": 0.29999999999999999,
           "openSound": "vehicle_door_open",
           "verbs": {
             "close": "Shut",
@@ -4295,7 +4309,7 @@
         },
         "opening": {
           "closeSound": "vehicle_door_close",
-          "handlingSimSeconds": 0.59999999999999998,
+          "handlingSimSeconds": 0.29999999999999999,
           "openSound": "vehicle_door_open",
           "verbs": {
             "close": "Shut",
@@ -4366,12 +4380,12 @@
       "name": "Hatchback bonnet",
       "size": [12, 6],
       "vehicle": {
-        "capabilities": ["protection"],
+        "capabilities": ["bonnet", "protection"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
-        "group": "bonnet",
+        "mount": "hatchback_bonnet",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -4580,12 +4594,14 @@
         },
         "engine": {
           "brakingNm": 30,
+          "chargingWatts": 500,
           "fuel": "gasoline",
           "idleLitresPerSimHour": 0.59999999999999998,
           "idleRevs": 850,
           "litresPerKilowattHour": 0.28000000000000003,
           "redlineRevs": 6000,
           "startSimSeconds": 0.80000000000000004,
+          "startWattHours": 7.2000000000000002,
           "torqueCurve": [[850, 80], [2000, 100], [3500, 118], [5000, 110], [6000, 90]]
         },
         "engineVoice": {
@@ -5058,6 +5074,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "battery": "Battery"
         }
       },
       "workInProgress": false
@@ -5288,12 +5307,14 @@
         },
         "engine": {
           "brakingNm": 110,
+          "chargingWatts": 500,
           "fuel": "diesel",
           "idleLitresPerSimHour": 1.8,
           "idleRevs": 700,
           "litresPerKilowattHour": 0.23499999999999999,
           "redlineRevs": 2900,
           "startSimSeconds": 1.2,
+          "startWattHours": 7.2000000000000002,
           "torqueCurve": [[700, 380], [1200, 560], [1800, 640], [2400, 580], [2900, 430]]
         },
         "engineVoice": {
@@ -5714,7 +5735,7 @@
         },
         "opening": {
           "closeSound": "vehicle_door_close",
-          "handlingSimSeconds": 0.59999999999999998,
+          "handlingSimSeconds": 0.29999999999999999,
           "openSound": "vehicle_door_open",
           "verbs": {
             "close": "Shut",
@@ -6467,12 +6488,14 @@
         },
         "engine": {
           "brakingNm": 75,
+          "chargingWatts": 500,
           "fuel": "gasoline",
           "idleLitresPerSimHour": 1.5,
           "idleRevs": 750,
           "litresPerKilowattHour": 0.32000000000000001,
           "redlineRevs": 6200,
           "startSimSeconds": 0.80000000000000004,
+          "startWattHours": 7.2000000000000002,
           "torqueCurve": [[750, 300], [2000, 400], [3500, 460], [5000, 430], [6200, 330]]
         },
         "engineVoice": {
@@ -6821,12 +6844,12 @@
       "name": "Muscle car bonnet",
       "size": [12, 6],
       "vehicle": {
-        "capabilities": ["protection"],
+        "capabilities": ["bonnet", "protection"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
-        "group": "bonnet",
+        "mount": "muscle_car_bonnet",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -6941,7 +6964,7 @@
         },
         "opening": {
           "closeSound": "vehicle_door_close",
-          "handlingSimSeconds": 0.59999999999999998,
+          "handlingSimSeconds": 0.29999999999999999,
           "openSound": "vehicle_door_open",
           "verbs": {
             "close": "Shut",
@@ -7014,6 +7037,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "bonnet": "Bonnet"
         }
       },
       "workInProgress": false
@@ -7168,6 +7194,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "bonnet": "Bonnet"
         }
       },
       "workInProgress": false
@@ -7225,12 +7254,12 @@
       "name": "Saloon bonnet",
       "size": [12, 6],
       "vehicle": {
-        "capabilities": ["protection"],
+        "capabilities": ["bonnet", "protection"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
-        "group": "bonnet",
+        "mount": "saloon_bonnet",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -7292,7 +7321,7 @@
         },
         "opening": {
           "closeSound": "vehicle_door_close",
-          "handlingSimSeconds": 0.59999999999999998,
+          "handlingSimSeconds": 0.29999999999999999,
           "openSound": "vehicle_door_open",
           "verbs": {
             "close": "Shut",
@@ -7346,7 +7375,7 @@
         },
         "opening": {
           "closeSound": "vehicle_door_close",
-          "handlingSimSeconds": 0.59999999999999998,
+          "handlingSimSeconds": 0.29999999999999999,
           "openSound": "vehicle_door_open",
           "verbs": {
             "close": "Shut",
@@ -7374,6 +7403,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "bonnet": "Bonnet"
         }
       },
       "workInProgress": false
@@ -7711,6 +7743,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "bonnet": "Bonnet"
         }
       },
       "workInProgress": false
@@ -7723,12 +7758,12 @@
       "name": "Tactical vehicle bonnet",
       "size": [12, 6],
       "vehicle": {
-        "capabilities": ["protection"],
+        "capabilities": ["bonnet", "protection"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
-        "group": "bonnet",
+        "mount": "light_tactical_vehicle_bonnet",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -8097,7 +8132,7 @@
         },
         "opening": {
           "closeSound": "vehicle_door_close",
-          "handlingSimSeconds": 0.59999999999999998,
+          "handlingSimSeconds": 0.29999999999999999,
           "openSound": "vehicle_door_open",
           "verbs": {
             "close": "Shut",
@@ -8128,7 +8163,7 @@
         },
         "opening": {
           "closeSound": "vehicle_door_close",
-          "handlingSimSeconds": 0.59999999999999998,
+          "handlingSimSeconds": 0.29999999999999999,
           "openSound": "vehicle_door_open",
           "verbs": {
             "close": "Shut",
@@ -8175,12 +8210,14 @@
         },
         "engine": {
           "brakingNm": 90,
+          "chargingWatts": 500,
           "fuel": "diesel",
           "idleLitresPerSimHour": 1.2,
           "idleRevs": 750,
           "litresPerKilowattHour": 0.25,
           "redlineRevs": 3600,
           "startSimSeconds": 1.2,
+          "startWattHours": 7.2000000000000002,
           "torqueCurve": [[750, 260], [1400, 380], [2200, 420], [3000, 360], [3600, 280]]
         },
         "engineVoice": {
@@ -8473,6 +8510,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "battery": "Battery"
         }
       },
       "workInProgress": false
@@ -8631,7 +8671,7 @@
         },
         "opening": {
           "closeSound": "vehicle_hatch_close",
-          "handlingSimSeconds": 1.2,
+          "handlingSimSeconds": 0.59999999999999998,
           "openSound": "vehicle_hatch_open",
           "verbs": {
             "close": "Close",
@@ -8838,7 +8878,7 @@
         },
         "opening": {
           "closeSound": "vehicle_hatch_close",
-          "handlingSimSeconds": 1.2,
+          "handlingSimSeconds": 0.59999999999999998,
           "openSound": "vehicle_hatch_open",
           "verbs": {
             "close": "Close",
@@ -8885,12 +8925,14 @@
         },
         "engine": {
           "brakingNm": 300,
+          "chargingWatts": 500,
           "fuel": "diesel",
           "idleLitresPerSimHour": 5,
           "idleRevs": 700,
           "litresPerKilowattHour": 0.23999999999999999,
           "redlineRevs": 2600,
           "startSimSeconds": 1.2,
+          "startWattHours": 7.2000000000000002,
           "torqueCurve": [[700, 1400], [1200, 2100], [1800, 2400], [2200, 2200], [2600, 1700]]
         },
         "engineVoice": {
@@ -9256,7 +9298,7 @@
         },
         "opening": {
           "closeSound": "vehicle_hatch_close",
-          "handlingSimSeconds": 1.2,
+          "handlingSimSeconds": 0.59999999999999998,
           "openSound": "vehicle_hatch_open",
           "verbs": {
             "close": "Close",
@@ -9287,7 +9329,7 @@
         },
         "opening": {
           "closeSound": "vehicle_hatch_close",
-          "handlingSimSeconds": 1.2,
+          "handlingSimSeconds": 0.59999999999999998,
           "openSound": "vehicle_hatch_open",
           "verbs": {
             "close": "Close",
@@ -9580,6 +9622,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "bonnet": "Bonnet"
         }
       },
       "workInProgress": false
@@ -9676,12 +9721,12 @@
       "name": "4×4 bonnet",
       "size": [12, 6],
       "vehicle": {
-        "capabilities": ["protection"],
+        "capabilities": ["bonnet", "protection"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
-        "group": "bonnet",
+        "mount": "classic_4x4_bonnet",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -9987,7 +10032,7 @@
         },
         "opening": {
           "closeSound": "vehicle_door_close",
-          "handlingSimSeconds": 0.59999999999999998,
+          "handlingSimSeconds": 0.29999999999999999,
           "openSound": "vehicle_door_open",
           "verbs": {
             "close": "Shut",
@@ -10150,12 +10195,14 @@
         },
         "engine": {
           "brakingNm": 70,
+          "chargingWatts": 500,
           "fuel": "gasoline",
           "idleLitresPerSimHour": 1.5,
           "idleRevs": 700,
           "litresPerKilowattHour": 0.34000000000000002,
           "redlineRevs": 5200,
           "startSimSeconds": 0.80000000000000004,
+          "startWattHours": 7.2000000000000002,
           "torqueCurve": [[700, 280], [1800, 360], [3000, 400], [4200, 370], [5200, 290]]
         },
         "engineVoice": {
@@ -10299,7 +10346,7 @@
       "name": "Starter motor",
       "size": [3, 2],
       "vehicle": {
-        "capabilities": ["electricity"],
+        "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -11172,12 +11219,14 @@
         },
         "engine": {
           "brakingNm": 40,
+          "chargingWatts": 500,
           "fuel": "gasoline",
           "idleLitresPerSimHour": 0.69999999999999996,
           "idleRevs": 800,
           "litresPerKilowattHour": 0.28000000000000003,
           "redlineRevs": 6500,
           "startSimSeconds": 0.80000000000000004,
+          "startWattHours": 7.2000000000000002,
           "torqueCurve": [[800, 110], [2000, 150], [4000, 180], [5500, 165], [6500, 130]]
         },
         "engineVoice": {
@@ -11715,7 +11764,7 @@
         },
         "opening": {
           "closeSound": "vehicle_hatch_close",
-          "handlingSimSeconds": 1.2,
+          "handlingSimSeconds": 0.59999999999999998,
           "openSound": "vehicle_hatch_open",
           "verbs": {
             "close": "Close",
@@ -11856,7 +11905,7 @@
         },
         "opening": {
           "closeSound": "vehicle_hatch_close",
-          "handlingSimSeconds": 1.2,
+          "handlingSimSeconds": 0.59999999999999998,
           "openSound": "vehicle_hatch_open",
           "verbs": {
             "close": "Close",
@@ -11931,7 +11980,7 @@
         },
         "opening": {
           "closeSound": "vehicle_hatch_close",
-          "handlingSimSeconds": 1.2,
+          "handlingSimSeconds": 0.59999999999999998,
           "openSound": "vehicle_hatch_open",
           "verbs": {
             "close": "Close",
@@ -11962,7 +12011,7 @@
         },
         "opening": {
           "closeSound": "vehicle_hatch_close",
-          "handlingSimSeconds": 1.2,
+          "handlingSimSeconds": 0.59999999999999998,
           "openSound": "vehicle_hatch_open",
           "verbs": {
             "close": "Close",
@@ -12010,12 +12059,14 @@
         },
         "engine": {
           "brakingNm": 160,
+          "chargingWatts": 500,
           "fuel": "diesel",
           "idleLitresPerSimHour": 2.5,
           "idleRevs": 700,
           "litresPerKilowattHour": 0.23000000000000001,
           "redlineRevs": 3200,
           "startSimSeconds": 1.2,
+          "startWattHours": 7.2000000000000002,
           "torqueCurve": [[700, 600], [1300, 900], [2000, 1000], [2700, 900], [3200, 700]]
         },
         "engineVoice": {
@@ -12591,12 +12642,14 @@
         },
         "engine": {
           "brakingNm": 220,
+          "chargingWatts": 500,
           "fuel": "diesel",
           "idleLitresPerSimHour": 2.3999999999999999,
           "idleRevs": 650,
           "litresPerKilowattHour": 0.23000000000000001,
           "redlineRevs": 2800,
           "startSimSeconds": 1.2,
+          "startWattHours": 7.2000000000000002,
           "torqueCurve": [[650, 700], [1200, 1100], [1700, 1250], [2300, 1050], [2800, 800]]
         },
         "engineVoice": {
@@ -13203,7 +13256,7 @@
         },
         "opening": {
           "closeSound": "vehicle_door_close",
-          "handlingSimSeconds": 0.59999999999999998,
+          "handlingSimSeconds": 0.29999999999999999,
           "openSound": "vehicle_door_open",
           "verbs": {
             "close": "Shut",
@@ -13234,7 +13287,7 @@
         },
         "opening": {
           "closeSound": "vehicle_door_close",
-          "handlingSimSeconds": 0.59999999999999998,
+          "handlingSimSeconds": 0.29999999999999999,
           "openSound": "vehicle_door_open",
           "verbs": {
             "close": "Shut",
@@ -13265,7 +13318,7 @@
         },
         "opening": {
           "closeSound": "vehicle_door_close",
-          "handlingSimSeconds": 0.59999999999999998,
+          "handlingSimSeconds": 0.29999999999999999,
           "openSound": "vehicle_door_open",
           "verbs": {
             "close": "Shut",
@@ -13761,12 +13814,14 @@
         },
         "engine": {
           "brakingNm": 50,
+          "chargingWatts": 500,
           "fuel": "gasoline",
           "idleLitresPerSimHour": 1.1000000000000001,
           "idleRevs": 750,
           "litresPerKilowattHour": 0.34000000000000002,
           "redlineRevs": 5000,
           "startSimSeconds": 0.80000000000000004,
+          "startWattHours": 7.2000000000000002,
           "torqueCurve": [[750, 150], [1500, 195], [2500, 220], [3800, 205], [5000, 160]]
         },
         "engineVoice": {
@@ -182982,6 +183037,17 @@
           "at": [0, 0, 0],
           "id": "bonnet",
           "part": "hatchback_bonnet",
+          "service": {
+            "mount": "hatchback_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "hatchback_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -183524,8 +183590,20 @@
         },
         {
           "at": [-0.41999999999999998, 0.5625, 1.54],
+          "behind": "bonnet",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "hatchback_battery_platform"
+          },
           "supportedBy": ["battery_tray"]
         }
       ],
@@ -183544,6 +183622,17 @@
           "at": [-0.34999999999999998, 0.83000000000000007, 1.8999999999999999],
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "pickup_battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         },
         {
@@ -184071,6 +184160,17 @@
           "at": [-0.6825, 0.43625000000000003, 1.3125],
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "pickup_battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         }
       ],
@@ -184112,6 +184212,17 @@
           "finish": "paint-police-blue",
           "id": "bonnet",
           "part": "saloon_bonnet",
+          "service": {
+            "mount": "saloon_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "police_car_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -184601,8 +184712,20 @@
         },
         {
           "at": [0.44, 0.53000000000000003, 1.1699999999999999],
+          "behind": "bonnet",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         }
       ],
@@ -184645,6 +184768,17 @@
           "finish": "paint-signal-yellow",
           "id": "bonnet",
           "part": "saloon_bonnet",
+          "service": {
+            "mount": "saloon_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "saloon_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -185109,8 +185243,20 @@
         },
         {
           "at": [0.44, 0.53000000000000003, 1.1699999999999999],
+          "behind": "bonnet",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         },
         {
@@ -185180,6 +185326,17 @@
           "at": [0, 0, 0],
           "id": "bonnet",
           "part": "muscle_car_bonnet",
+          "service": {
+            "mount": "muscle_car_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "muscle_car_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -185514,8 +185671,20 @@
         },
         {
           "at": [0.44, 0.53000000000000003, 0.90000000000000002],
+          "behind": "bonnet",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         }
       ],
@@ -185552,6 +185721,17 @@
           "finish": "paint-fde",
           "id": "bonnet",
           "part": "light_tactical_vehicle_bonnet",
+          "service": {
+            "mount": "light_tactical_vehicle_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "light_tactical_vehicle_hull"
+          },
           "supportedBy": ["hull"]
         },
         {
@@ -185951,9 +186131,21 @@
         },
         {
           "at": [0.5, 0.93000000000000005, 1.25],
+          "behind": "bonnet",
           "finish": "paint-fde",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "truck_battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         }
       ],
@@ -186804,6 +186996,17 @@
           "finish": "paint-olive",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "truck_battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         },
         {
@@ -187015,6 +187218,17 @@
           "finish": "paint-sand",
           "id": "bonnet",
           "part": "classic_4x4_bonnet",
+          "service": {
+            "mount": "classic_4x4_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "classic_4x4_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -187616,9 +187830,21 @@
         },
         {
           "at": [0.44, 0.75, 0.94999999999999996],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         }
       ],
@@ -187662,6 +187888,17 @@
           "finish": "paint-silver",
           "id": "bonnet",
           "part": "saloon_bonnet",
+          "service": {
+            "mount": "saloon_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "saloon_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -188176,9 +188413,21 @@
         },
         {
           "at": [0.44, 0.53000000000000003, 1.1699999999999999],
+          "behind": "bonnet",
           "finish": "paint-silver",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         }
       ],
@@ -188719,6 +188968,17 @@
           "finish": "paint-olive",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         }
       ],
@@ -188808,6 +189068,41 @@
       "name": "compact brake shoes mount"
     },
     {
+      "capability": "battery",
+      "id": "car_battery",
+      "name": "battery mount"
+    },
+    {
+      "capability": "bonnet",
+      "id": "hatchback_bonnet",
+      "name": "hatchback bonnet mount"
+    },
+    {
+      "capability": "bonnet",
+      "id": "muscle_car_bonnet",
+      "name": "muscle car bonnet mount"
+    },
+    {
+      "capability": "bonnet",
+      "id": "saloon_bonnet",
+      "name": "saloon bonnet mount"
+    },
+    {
+      "capability": "bonnet",
+      "id": "light_tactical_vehicle_bonnet",
+      "name": "tactical vehicle bonnet mount"
+    },
+    {
+      "capability": "bonnet",
+      "id": "classic_4x4_bonnet",
+      "name": "4×4 bonnet mount"
+    },
+    {
+      "capability": "bonnet",
+      "id": "military_truck_bonnet",
+      "name": "military truck bonnet mount"
+    },
+    {
       "capability": "storage",
       "id": "cargo_space",
       "name": "cargo space mount"
@@ -188818,12 +189113,22 @@
       "name": "mounting plate mount"
     },
     {
-      "capability": "electricity",
+      "capability": "structure",
       "id": "starter_motor_light",
       "name": "light starter motor mount"
     }
   ],
   "vehiclePartKinds": [
+    {
+      "capability": "battery",
+      "handKilograms": 120,
+      "id": "battery"
+    },
+    {
+      "capability": "bonnet",
+      "handKilograms": 120,
+      "id": "bonnet"
+    },
     {
       "capability": "track",
       "handKilograms": 120,
@@ -188841,6 +189146,10 @@
   ],
   "vehicleStates": [
     {
+      "battery": {
+        "flat": 0.5,
+        "most": 0.5
+      },
       "condition": {
         "mean": 0.25,
         "spread": 0.02
@@ -188855,13 +189164,14 @@
         "most": 0.050000000000000003
       },
       "groups": {
+        "battery": {
+          "gone": 0.84999999999999998,
+          "together": true
+        },
         "bonnet": {
           "gone": 0.29999999999999999,
-          "openWhenGone": ["electricity", "power"],
+          "openWhenGone": ["battery", "power"],
           "standsOpen": 0.20000000000000001
-        },
-        "electricity": {
-          "gone": 0.90000000000000002
         },
         "entry": {
           "gone": 0.25,
@@ -188874,7 +189184,7 @@
           "gone": 0.5
         },
         "power": {
-          "gone": 0.47999999999999998
+          "gone": 0.29999999999999999
         },
         "radiator": {
           "gone": 0.40000000000000002
@@ -188886,10 +189196,10 @@
           "gone": 0.84999999999999998
         },
         "transmission": {
-          "gone": 0.33000000000000002
+          "gone": 0.23000000000000001
         },
         "wheel": {
-          "gone": 0.16,
+          "gone": 0.25,
           "together": true
         },
         "wing": {
@@ -188898,10 +189208,14 @@
       },
       "id": "roadside",
       "kit": 0.14999999999999999,
-      "mustTake": ["wheel", "power", "transmission"],
+      "mustTake": ["wheel", "battery", "power", "transmission"],
       "severitySwing": 0.90000000000000002
     },
     {
+      "battery": {
+        "flat": 0.5,
+        "most": 0.5
+      },
       "condition": {
         "mean": 0.25,
         "spread": 0.02
@@ -188916,13 +189230,14 @@
         "most": 0.050000000000000003
       },
       "groups": {
+        "battery": {
+          "gone": 0.84999999999999998,
+          "together": true
+        },
         "bonnet": {
           "gone": 0.29999999999999999,
-          "openWhenGone": ["electricity", "power"],
+          "openWhenGone": ["battery", "power"],
           "standsOpen": 0.20000000000000001
-        },
-        "electricity": {
-          "gone": 0.90000000000000002
         },
         "entry": {
           "gone": 0.34999999999999998,
@@ -188935,7 +189250,7 @@
           "gone": 0.5
         },
         "power": {
-          "gone": 0.47999999999999998
+          "gone": 0.29999999999999999
         },
         "radiator": {
           "gone": 0.5
@@ -188947,10 +189262,10 @@
           "gone": 0.84999999999999998
         },
         "transmission": {
-          "gone": 0.33000000000000002
+          "gone": 0.23000000000000001
         },
         "wheel": {
-          "gone": 0.16,
+          "gone": 0.25,
           "together": true
         },
         "wing": {
@@ -188959,10 +189274,14 @@
       },
       "id": "yard",
       "kit": 0.14999999999999999,
-      "mustTake": ["wheel", "power", "transmission"],
+      "mustTake": ["wheel", "battery", "power", "transmission"],
       "severitySwing": 0.90000000000000002
     },
     {
+      "battery": {
+        "flat": 0.5,
+        "most": 0.5
+      },
       "condition": {
         "mean": 0.25,
         "spread": 0.02
@@ -188977,13 +189296,14 @@
         "most": 0.050000000000000003
       },
       "groups": {
+        "battery": {
+          "gone": 0.84999999999999998,
+          "together": true
+        },
         "bonnet": {
           "gone": 0.29999999999999999,
-          "openWhenGone": ["electricity", "power"],
+          "openWhenGone": ["battery", "power"],
           "standsOpen": 0.20000000000000001
-        },
-        "electricity": {
-          "gone": 0.90000000000000002
         },
         "entry": {
           "gone": 0.14999999999999999,
@@ -188996,7 +189316,7 @@
           "gone": 0.29999999999999999
         },
         "power": {
-          "gone": 0.47999999999999998
+          "gone": 0.29999999999999999
         },
         "radiator": {
           "gone": 0.40000000000000002
@@ -189008,10 +189328,10 @@
           "gone": 0.84999999999999998
         },
         "transmission": {
-          "gone": 0.33000000000000002
+          "gone": 0.23000000000000001
         },
         "wheel": {
-          "gone": 0.16,
+          "gone": 0.25,
           "together": true
         },
         "wing": {
@@ -189020,7 +189340,7 @@
       },
       "id": "army",
       "kit": 0.14999999999999999,
-      "mustTake": ["wheel", "power", "transmission"],
+      "mustTake": ["wheel", "battery", "power", "transmission"],
       "severitySwing": 0.90000000000000002
     }
   ]

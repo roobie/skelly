@@ -9,13 +9,20 @@ read_if:
 Open the [start](/?start-mod=skelly.deadvox.scenario.gauntlet.wreck-look#{debug:true}). It starts at noon.
 
 Seven vehicles stand side by side ahead. From the left: a whole hatchback; a hatchback that lacks its four wheels and
-nothing else, with four wheels, a scissor jack and a wrench on the ground beside it; then five wrecks, a saloon, a
-tactical vehicle, a crane truck, a cargo truck and a police car. They run from the saloon, which lacks very little, to
-the police car, a bare shell. The rule under judgement is `packages/deadvox/docs/vehicles.md`, "Wrecks".
+nothing else; then five wrecks, a saloon, a tactical vehicle, a crane truck, a cargo truck and a police car. They run
+from the saloon, which lacks its battery and nothing else it needs to drive, to the police car, a bare shell. Four
+wheels lie on the ground between the hatchback that lacks them and the saloon. A charged battery lies beside the
+saloon, between it and the tactical vehicle. You wear a backpack with a wrench and a scissor jack in it. The rule
+under judgement is
+`packages/deadvox/docs/vehicles.md`, "Wrecks".
 
 1. Walk along the row and round each wreck.
-2. Put the four wheels on the hatchback, get in, start it and drive it away. Aim at a place a wheel was, or at a part
-   that doesn't open, press F, and pick the wheel place marked **Empty**.
+2. Put the four wheels on the hatchback that lacks them. Stand between it and the wheels, aim at a part of it that
+   doesn't open, such as the windscreen or the body, press F, and pick a wheel place marked **Empty**. Then get in,
+   start it and drive it away.
+3. Put the battery in the saloon. Stand by the battery, aim at the saloon the same way, and pick the battery place
+   marked **Empty**. Then drop the bonnet, which hides the road from the seat, get in by the driver's door on the same
+   side, start it and drive it away.
 
 Judge:
 

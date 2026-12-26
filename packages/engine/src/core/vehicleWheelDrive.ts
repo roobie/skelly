@@ -54,9 +54,9 @@ export const driveRequest = (
 };
 
 /**
- * Gives the powertrain what a held or sleeping body must not lose: a gear and the other range, which are asked for on
- * one step alone, and a starter let go. A model calls it on every step, before anything such a body skips. `speeds`
- * gives each wheel's speed as the powertrain's step takes it, and is asked only when there is something to pass on.
+ * Gives the powertrain what is asked for on one step alone, a gear and the other range, and a starter let go. The
+ * motion owner calls it on every step, whether or not a body then moves the build. `speeds` gives each wheel's speed
+ * as the powertrain's step takes it, and is asked only when there is something to pass on.
  */
 export const passCommands = (
   powertrain: Powertrain | undefined,
@@ -76,7 +76,7 @@ export const passCommands = (
 
 /**
  * A model's last reading with the gear and the range the drive is in now: a model does not step the powertrain of a
- * build it holds still or lets sleep, which is when a driver changes range. A stopped engine reads as stopped even
+ * build it holds still, which is when a driver changes range. A stopped engine reads as stopped even
  * before the first step, so it is not taken for one running.
  */
 export const readingNow = (
@@ -104,15 +104,4 @@ export const tracksAsBody = (input: DriveInput, astern: boolean): { readonly ahe
   const left = sideEffort(input, astern, 1);
   const right = sideEffort(input, astern, -1);
   return { ahead: (left + right) / 2, turn: (left - right) / 2 };
-};
-
-/**
- * When a contact model may hold a standing build or let its body sleep: with no pedal, handbrake or starter at work.
- * A shift or a change of range does not count, as `passCommands` takes those on a held or sleeping body too. Steering
- * a road car that stands still only turns its wheels; on a build that steers by its tracks the steer alone drives them.
- */
-export const idleFor = (car: Wheels): ((input: DriveInput) => boolean) => {
-  const byTracks = steersByTracks(car);
-  return ({ throttle, brake, steer, handbrake, starter }) =>
-    throttle === 0 && brake === 0 && !handbrake && !starter && !(byTracks && steer !== 0);
 };

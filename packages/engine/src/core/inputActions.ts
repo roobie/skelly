@@ -172,9 +172,8 @@ export const INPUT_ACTIONS: readonly Action[] = [
   row('drive.gear-neutral', 'Drive: neutral', driving),
   row('drive.range', 'Drive: change between high and low range', driving),
   row('drive.starter', 'Drive: hold to start or stop the engine', driving, 'held-state'),
-  // Only the drive bench rights a car or cycles its camera, so a player run neither lists nor binds them. They take no
-  // gate: pressing the gate cancels the held pedal and steering keys, which a driver must keep while switching view.
-  row('debug.drive-reset', 'Drive: set the car upright where it is', inCar, 'press', { debug: true }),
+  // Only the debug views cycle a car's camera, so a player run neither lists nor binds it. It takes no gate: pressing
+  // the gate cancels the held pedal and steering keys, which a driver must keep while switching view.
   row('debug.drive-camera', 'Drive: cycle the camera view', inCar, 'press', { debug: true }),
   row('hand.use-off', 'Use off hand', world, 'tap-or-hold'),
   row('light.worn-toggle', 'Hold to switch worn lights on or off', world, 'hold'),
@@ -271,15 +270,7 @@ export const INPUT_ACTIONS: readonly Action[] = [
   debugRow('debug.mannequin-previous', 'Mannequin pose −'),
   debugRow('debug.mannequin-next', 'Mannequin pose +'),
   debugRow('debug.mannequin-place', 'Place mannequin here'),
-  debugRow('debug.drive-spike-take', 'Take nearest vehicle into the drive spike'),
-  debugRow('debug.drive-spike-model', 'Cycle the drive spike contact model'),
-  debugRow('debug.drive-spike-record', 'Start or stop recording a drive spike lap'),
-  debugRow('debug.drive-spike-perf', 'Start or stop recording drive spike performance'),
-  debugRow('debug.drive-spike-replay', 'Replay the drive spike lap'),
-  debugRow('debug.drive-spike-save', 'Save the drive spike lap'),
-  debugRow('debug.drive-spike-load', 'Load a drive spike lap'),
-  debugRow('debug.drive-spike-wireframe', 'Show or hide the drive spike collision wireframe'),
-  debugRow('debug.drive-spike-look-ahead', 'Mesh terrain in a circle led ahead of the drive spike car'),
+  debugRow('debug.vehicle-wireframe', 'Show or hide the vehicle collision wireframe'),
   debugRow('debug.perception-labels-toggle', 'Perception labels'),
   debugRow('debug.test-noise', 'Test noise'),
   debugRow('debug.compression-test', 'Compression test', enteredOnFoot),

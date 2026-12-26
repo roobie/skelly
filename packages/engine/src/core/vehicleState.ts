@@ -17,6 +17,7 @@ export interface HandSet {
   readonly removed?: readonly string[] | undefined;
   readonly wear?: Readonly<Record<string, number>> | undefined;
   readonly liquids?: Readonly<Record<string, LiquidAmount>> | undefined;
+  readonly charge?: Readonly<Record<string, number>> | undefined;
   readonly open?: readonly string[] | undefined;
 }
 
@@ -25,6 +26,8 @@ export interface DrawnState {
   readonly removed: readonly string[];
   readonly wear: Readonly<Record<string, number>>;
   readonly liquids: Readonly<Record<string, LiquidAmount>>;
+  /** The share of its capacity each battery named here holds. */
+  readonly charge: Readonly<Record<string, number>>;
   readonly open: readonly string[];
   /** The stowed things that are gone, each as `fitting/slot`. */
   readonly unstowed: ReadonlySet<string>;
@@ -38,6 +41,14 @@ const groupOf = (registry: Registry, state: VehicleStateDef, part: string): stri
   return group !== undefined && Object.hasOwn(state.groups, group) ? group : undefined;
 };
 
+/** The parts the hand says something of that only a fitted part has. */
+const namedToKeep = (hand: HandSet): readonly string[] => [
+  ...Object.keys(hand.wear ?? {}),
+  ...Object.keys(hand.liquids ?? {}),
+  ...Object.keys(hand.charge ?? {}),
+  ...(hand.open ?? []),
+];
+
 /** The hand-named parts that stay on, with all they rest on, which the draw may not take either. */
 const heldBy = (fittings: readonly VehicleFittingDef[], hand: HandSet): ReadonlySet<string> => {
   const byId = new Map(fittings.map((fitting) => [fitting.id, fitting]));
@@ -48,7 +59,7 @@ const heldBy = (fittings: readonly VehicleFittingDef[], hand: HandSet): Readonly
       byId.get(id)?.supportedBy.forEach(hold);
     }
   };
-  [...Object.keys(hand.wear ?? {}), ...Object.keys(hand.liquids ?? {}), ...(hand.open ?? [])].forEach(hold);
+  namedToKeep(hand).forEach(hold);
   return held;
 };
 
@@ -133,6 +144,26 @@ export const mostItCouldLose = (
       .flatMap(({ fittings }) => fittings),
   ]);
 
+/**
+ * What every draw takes, so no vehicle parked in the state has it: a part of a group sure to be gone, the only thing
+ * the state must take, what the hand took, and all that rests on those.
+ */
+export const surelyGone = (
+  registry: Registry,
+  state: VehicleStateDef,
+  blueprint: VehicleBlueprintDef,
+  hand: HandSet,
+): ReadonlySet<string> => {
+  const units = unitsOf(registry, state, blueprint.fittings, hand);
+  const musts = units.filter(({ group }) => state.mustTake.includes(group));
+  const forced = musts.length === 1 && !handTakesOne(registry, state, blueprint.fittings, hand) ? musts : [];
+  return fallenWith(blueprint.fittings, [
+    ...(hand.removed ?? []),
+    ...units.filter(({ group }) => state.groups[group]!.gone >= 1).flatMap(({ fittings }) => fittings),
+    ...forced.flatMap(({ fittings }) => fittings),
+  ]);
+};
+
 interface Draw {
   /** The number in [0, 1) that is this vehicle's and this purpose's alone, whatever other parts it has. */
   readonly stream: (purpose: string, id: string) => Rng;
@@ -190,7 +221,7 @@ export const drawVehicleState = (
   const gone = fallenWith(fittings, [...(hand.removed ?? []), ...taken]);
 
   const goneGroups = new Set(fittings.filter(({ id }) => gone.has(id)).flatMap((fitting) => group(fitting) ?? []));
-  const named = new Set([...Object.keys(hand.wear ?? {}), ...Object.keys(hand.liquids ?? {}), ...(hand.open ?? [])]);
+  const named = new Set(namedToKeep(hand));
   const left = fittings.filter(({ id }) => !(gone.has(id) || named.has(id)));
 
   const open = left.flatMap((fitting) => {
@@ -224,6 +255,14 @@ export const drawVehicleState = (
     return volumeMicrolitres > 0 ? [[id, { liquid: fuel, volumeMicrolitres }] as const] : [];
   });
 
+  const charge = left.flatMap(({ id, part }) => {
+    if (!registry.items.get(part)?.vehicle?.capabilities.includes('battery')) {
+      return [];
+    }
+    const rng = draws.stream('charge', id);
+    return [[id, rng.next() < state.battery.flat ? 0 : rng.next() * state.battery.most] as const];
+  });
+
   const unstowed = new Set(
     left.flatMap(({ id, stowed = {} }) =>
       Object.keys(stowed)
@@ -236,6 +275,7 @@ export const drawVehicleState = (
     removed: fittings.filter(({ id }) => gone.has(id)).map(({ id }) => id),
     wear: { ...Object.fromEntries(wear), ...hand.wear },
     liquids: { ...Object.fromEntries(liquids), ...hand.liquids },
+    charge: { ...Object.fromEntries(charge), ...hand.charge },
     open: [...(hand.open ?? []), ...open],
     unstowed,
   };

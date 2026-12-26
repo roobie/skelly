@@ -14,8 +14,8 @@ local perimeter = import 'holdout-perimeter.libsonnet';
 local roads = import 'holdout-roads.libsonnet';
 local context = { usage: ['Military'], tier: 'Tier1' };
 // The motor pool's hardstand: trucks and light vehicles left parked in two rows with a lane between, the cover on the
-// way in from the motor-pool gate. Each hulk is drawn through every course it stands in. Its entrance is in the lane
-// between the rows, where a body stands among the hulks.
+// way in from the motor-pool gate. Each vehicle's room is drawn through every course it stands in. Its entrance is in
+// the lane between the rows, where a body stands among them.
 local parked = [
   '..............................',
   '..............................',
@@ -112,7 +112,8 @@ local vehiclePark = {
   id: 'military_vehicle_park', size: [30, 7, 44], lootContext: context,
   palette: {
     '.': 'air', a: 'asphalt',
-    H: { furniture: 'site_hulk_cargo_truck' }, h: { furniture: 'site_hulk_tactical' },
+    H: { vehicle: { blueprint: 'military_cargo_truck', facing: 'e', state: 'army' } },
+    h: { vehicle: { blueprint: 'light_tactical_vehicle', facing: 'e', state: 'army' } },
   },
   layers: [[
   'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
@@ -159,7 +160,7 @@ local vehiclePark = {
   'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
   'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
   'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-  ], parked, parked, parked, parked, trucks, trucks],
+  ], parked, parked, parked, parked, parked, trucks],
   access: { ground: 'ground', entrance: [8, 1, 20], storeys: [{ id: 'ground', floor: 1 }], stairs: [] },
 };
 local child(id, template, at, rotation, style=null) =

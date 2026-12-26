@@ -19,6 +19,7 @@ import type { ComposedSiteDef } from '@skelly/engine/internal/core/schema/scenar
 import type { StartDef } from '@skelly/engine/internal/core/schema/starts.ts';
 import type { SiteLayoutDef } from '@skelly/engine/internal/core/schema.ts';
 import { gameHours, gameMinutes, gamePerHour, simRate, simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { parkedRoom } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { fixtureEconomy, fixtureLootContext } from './economyFixtures.ts';
@@ -11733,5 +11734,98 @@ describe('runtime-faithful capability validation', () => {
     );
     expect(twoOre.unproven).toEqual([]);
     expect(twoOre.executableRecipes.has('fixture_cd_job')).toBe(true);
+  });
+
+  it('keeps mutually exclusive template-parked vehicles separate across placement alternatives', () => {
+    const registry = fresh();
+    registry.recipes.clear();
+    registry.layouts.clear();
+    const car = structuredClone(baseline.vehicleBlueprints.get('hatchback')!);
+    const wheelFit = car.fittings.find(
+      (f) => f.service && baseline.items.get(f.part)!.vehicle!.capabilities.includes('wheel'),
+    )!;
+    const wheelItem = baseline.items.get(wheelFit.part)!;
+    const { stowed: _kit, ...baseFit } = wheelFit;
+    const addCarVariant = (tag: string, partId: string) => {
+      registry.items.set(partId, {
+        ...wheelItem,
+        id: partId,
+        vehicle: { ...wheelItem.vehicle!, capabilities: ['light'], group: partId },
+      });
+      const bpId = `fixture_vp_bp_${tag}`;
+      registry.vehicleBlueprints.set(bpId, {
+        ...car,
+        id: bpId,
+        fittings: [{ ...baseFit, id: `fit_${tag}`, part: partId, supportedBy: [] }],
+      });
+      const [width, height, depth] = parkedRoom(registry, { blueprint: bpId, facing: 'n' }, 0.5).size;
+      const tplId = `fixture_vp_tpl_${tag}`;
+      registry.templates.set(tplId, {
+        id: tplId,
+        lootContext: fixtureLootContext(),
+        size: [width, height, depth],
+        palette: { V: { vehicle: { blueprint: bpId, facing: 'n' } } },
+        layers: Array.from({ length: height }, () => Array.from({ length: depth }, () => 'V'.repeat(width))),
+      });
+      return tplId;
+    };
+    const tplA = addCarVariant('a', 'fixture_vp_part_a');
+    const tplB = addCarVariant('b', 'fixture_vp_part_b');
+    putItem(
+      registry,
+      materialItem('fixture_vp_tool', {
+        category: 'tool',
+        tool: { qualities: wheelFit.service?.qualities ?? {} },
+      }),
+    );
+    putItem(registry, materialItem('fixture_vp_out_a'));
+    putItem(registry, materialItem('fixture_vp_out_b'));
+    putItem(registry, materialItem('fixture_vp_out_both'));
+    putRecipe(
+      registry,
+      plainRecipe('fixture_vp_use_a', 'fixture_vp_out_a', {
+        components: [[{ item: 'fixture_vp_part_a', count: 1 }]],
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_vp_use_b', 'fixture_vp_out_b', {
+        components: [[{ item: 'fixture_vp_part_b', count: 1 }]],
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_vp_use_both', 'fixture_vp_out_both', {
+        components: [[{ item: 'fixture_vp_part_a', count: 1 }], [{ item: 'fixture_vp_part_b', count: 1 }]],
+      }),
+    );
+    registry.mapPools.set('fixture_vp_pool', {
+      id: 'fixture_vp_pool',
+      choices: [
+        { ref: { kind: 'template', id: tplA }, weight: 1 },
+        { ref: { kind: 'template', id: tplB }, weight: 1 },
+      ],
+    });
+    const baseComposed = [...baseline.scenarios.values()].find(
+      (candidate): candidate is ComposedSiteDef => candidate.kind === 'composedSite',
+    )!;
+    registry.scenarios.set('site_vp', {
+      ...structuredClone(baseComposed),
+      id: 'site_vp',
+      asks: [{ kind: 'place', id: 'fixture_vp_yard', pool: 'fixture_vp_pool', supplies: [] }],
+    });
+    const scope = new Set(['fixture_vp_use_a', 'fixture_vp_use_b', 'fixture_vp_use_both']);
+    const result = checkStartReachability(
+      registry,
+      minimalStart('vp_start', 'site_vp', {
+        recipes: [...scope],
+        kit: pileKit([{ id: 't', item: 'fixture_vp_tool', count: 1 }]),
+      }),
+      { sites: new Set(['site_vp']), recipes: scope },
+    );
+    expect(result.unproven).toEqual([]);
+    expect(result.executableRecipes.has('fixture_vp_use_a')).toBe(true);
+    expect(result.executableRecipes.has('fixture_vp_use_b')).toBe(true);
+    expect(result.executableRecipes.has('fixture_vp_use_both')).toBe(false);
   });
 });

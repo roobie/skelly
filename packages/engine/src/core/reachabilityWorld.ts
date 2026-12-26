@@ -15,7 +15,6 @@ import type { FurnitureDef, Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { liftableFurniture } from './furnitureMove.ts';
 import { spawnHolder } from './holders.ts';
-import type { LiquidAmount } from './liquids.ts';
 import {
   corpseLootPoint,
   type LootContext,
@@ -41,6 +40,8 @@ import {
   type TemplateGroundLootSummary,
   type TemplatePieceSummary,
   type TemplateSummary,
+  type VehicleFittingSpec,
+  vehicleFittingSpecKey,
   withIndexRegistry,
 } from './reachabilityIndex.ts';
 import type { PowerWorldSummary, StaticPowerNode } from './reachabilityPower.ts';
@@ -94,10 +95,14 @@ const defaultFittedForItem = (
 };
 const CORPSE_CONTEXT = corpseLootPoint('', 0, [0, 0, 0]).context;
 
-export interface ParkedVehicleSource {
-  readonly blueprint: string;
-  readonly removed?: readonly string[] | undefined;
-  readonly liquids?: Readonly<Record<string, LiquidAmount>> | undefined;
+export interface ParkedVehicleSource extends VehicleFittingSpec {
+  readonly specKey: string;
+  /** Direct (non-exclusive) vehicle count; 0 when this spec only appears inside exclusive choice variants. */
+  count: number;
+}
+
+export interface PlacementVariantVehicle {
+  readonly specKey: string;
   readonly count: number;
 }
 
@@ -164,6 +169,7 @@ export interface PlacementVariantDelta {
   readonly lootRolls: readonly { readonly budgetId: string; readonly rolls: number }[];
   readonly embeddedDonors: readonly { readonly item: string; readonly donor: EmbeddedCraftedDonor }[];
   readonly blocks: readonly string[];
+  readonly vehicles: readonly PlacementVariantVehicle[];
   readonly actorTypes: readonly { readonly actor: string; readonly count: number }[];
   readonly childGroups: readonly string[];
   readonly cableCount: number;
@@ -231,6 +237,7 @@ export interface WorldSources {
   readonly lootRollBudgets: Map<string, LootRollBudget>;
   readonly placementChoiceGroups: Map<string, PlacementChoiceGroup>;
   readonly vehicles: ParkedVehicleSource[];
+  readonly vehicleIdxBySpecKey: Map<string, number>;
   readonly actorTypes: Set<string>;
   /** Direct non-exclusive actor types (excludes variant-only and multi-actor-choice spawns). */
   readonly directActorTypes: Set<string>;
@@ -308,6 +315,7 @@ interface MutableVariantDelta {
   readonly lootRolls: { readonly budgetId: string; readonly rolls: number }[];
   readonly embeddedDonors: { readonly item: string; readonly donor: EmbeddedCraftedDonor }[];
   readonly blocks: string[];
+  readonly vehicles: { readonly specKey: string; readonly count: number }[];
   readonly actorTypes: { readonly actor: string; readonly count: number }[];
   readonly childGroups: string[];
   cableCount: number;
@@ -495,6 +503,7 @@ const createVariantDelta = (): MutableVariantDelta => ({
   lootRolls: [],
   embeddedDonors: [],
   blocks: [],
+  vehicles: [],
   actorTypes: [],
   childGroups: [],
   cableCount: 0,
@@ -520,6 +529,23 @@ const addVariantActorCount = (
     list[idx] = { actor, count: Math.min(MAX_FINITE_CAP, prev.count + count) };
   } else {
     list.push({ actor, count: Math.min(MAX_FINITE_CAP, count) });
+  }
+};
+
+const addVariantVehicleCount = (
+  list: { readonly specKey: string; readonly count: number }[],
+  specKey: string,
+  count: number,
+): void => {
+  if (count <= 0) {
+    return;
+  }
+  const idx = list.findIndex((entry) => entry.specKey === specKey);
+  if (idx >= 0) {
+    const prev = list[idx]!;
+    list[idx] = { specKey, count: Math.min(MAX_FINITE_CAP, prev.count + count) };
+  } else {
+    list.push({ specKey, count: Math.min(MAX_FINITE_CAP, count) });
   }
 };
 
@@ -956,6 +982,7 @@ interface PlacementTreeNode {
     readonly point: TemplateGroundLootSummary;
     readonly inheritedDepth?: CompiledTemplate['pieces'][number]['lootDepth'];
   }[];
+  readonly vehicles: VehicleFittingSpec[];
   readonly spawns: TemplateSummary['spawns'][number][];
   readonly blocks: Set<string>;
   hasSolid: boolean;
@@ -965,6 +992,7 @@ interface PlacementTreeNode {
 const emptyPlacementTreeNode = (): PlacementTreeNode => ({
   pieces: [],
   groundLoot: [],
+  vehicles: [],
   spawns: [],
   blocks: new Set(),
   hasSolid: false,
@@ -974,6 +1002,7 @@ const emptyPlacementTreeNode = (): PlacementTreeNode => ({
 const mergeDisjointTreeNode = (target: PlacementTreeNode, child: PlacementTreeNode): void => {
   target.pieces.push(...child.pieces);
   target.groundLoot.push(...child.groundLoot);
+  target.vehicles.push(...child.vehicles);
   target.spawns.push(...child.spawns);
   for (const block of child.blocks) {
     target.blocks.add(block);
@@ -1009,6 +1038,7 @@ const buildLeafTreeNode = (
   for (const point of summary.groundLoot) {
     out.groundLoot.push({ point, inheritedDepth });
   }
+  out.vehicles.push(...summary.vehicles);
   out.spawns.push(...summary.spawns);
   return out;
 };
@@ -1301,6 +1331,7 @@ const createWorldAccumulator = (): WorldSources => ({
   lootRollBudgets: new Map(),
   placementChoiceGroups: new Map(),
   vehicles: [],
+  vehicleIdxBySpecKey: new Map(),
   actorTypes: new Set(),
   directActorTypes: new Set(),
   directActorDamageCounts: new Map(),
@@ -2404,37 +2435,102 @@ const addFurniturePresence = (
   recordFurniturePowerNode(registry, world, furnitureId, options);
 };
 
+const upsertWorldVehicle = (
+  world: WorldSources,
+  vehicle: VehicleFittingSpec,
+  specKey: string,
+  directDelta: number,
+): void => {
+  const existingIdx = world.vehicleIdxBySpecKey.get(specKey);
+  if (existingIdx !== undefined) {
+    if (directDelta > 0) {
+      const existing = world.vehicles[existingIdx]!;
+      existing.count = Math.min(MAX_FINITE_CAP, existing.count + directDelta);
+    }
+    return;
+  }
+  world.vehicleIdxBySpecKey.set(specKey, world.vehicles.length);
+  world.vehicles.push({
+    blueprint: vehicle.blueprint,
+    ...(vehicle.state === undefined ? {} : { state: vehicle.state }),
+    ...(vehicle.removed ? { removed: vehicle.removed } : {}),
+    ...(vehicle.open ? { open: vehicle.open } : {}),
+    ...(vehicle.wear ? { wear: vehicle.wear } : {}),
+    ...(vehicle.liquids ? { liquids: vehicle.liquids } : {}),
+    ...(vehicle.charge ? { charge: vehicle.charge } : {}),
+    specKey,
+    count: Math.min(MAX_FINITE_CAP, Math.max(0, directDelta)),
+  });
+};
+
+const addVehicleFittingLiquid = (params: {
+  readonly registry: Registry;
+  readonly world: WorldSources;
+  readonly vehicle: VehicleFittingSpec;
+  readonly fittingId: string;
+  readonly partId: string;
+  readonly stateDef: ReturnType<Registry['vehicleStates']['get']>;
+  readonly engineFuel: string | undefined;
+  readonly count: number;
+  readonly target?: ResourceTarget | undefined;
+}): void => {
+  const { registry, world, vehicle, fittingId, partId, stateDef, engineFuel, count, target } = params;
+  const override = vehicle.liquids?.[fittingId];
+  if (override) {
+    if (override.volumeMicrolitres > 0) {
+      recordLiquidStock({ world, liquid: override.liquid, microlitres: override.volumeMicrolitres * count, target });
+    }
+    return;
+  }
+  const partDef = registry.items.get(partId);
+  if (stateDef && partDef?.vehicle?.capabilities.includes('fuel')) {
+    const capacity = partDef.vessel?.capacityMicrolitres ?? 0;
+    if (engineFuel !== undefined && capacity > 0 && stateDef.fuel.dry < 1 && stateDef.fuel.most > 0) {
+      const maxVol = Math.floor(stateDef.fuel.most * capacity);
+      if (maxVol > 0) {
+        recordLiquidStock({ world, liquid: engineFuel, microlitres: maxVol * count, target });
+      }
+    }
+    return;
+  }
+  recordVesselInitialLiquid({ registry, world, itemId: partId, count, target });
+};
+
 const addVehiclePresence = (
   index: StaticReachabilityIndex,
   world: WorldSources,
-  vehicle: {
-    readonly blueprint: string;
-    readonly removed?: readonly string[] | undefined;
-    readonly liquids?: Readonly<Record<string, LiquidAmount>> | undefined;
-  },
-  count = 1,
+  vehicle: VehicleFittingSpec,
+  options: { readonly count?: number | undefined; readonly target?: ResourceTarget | undefined } = {},
 ): void => {
-  world.vehicles.push({
-    blueprint: vehicle.blueprint,
-    ...(vehicle.removed ? { removed: vehicle.removed } : {}),
-    ...(vehicle.liquids ? { liquids: vehicle.liquids } : {}),
-    count,
-  });
+  const { count = 1, target } = options;
+  const specKey = vehicleFittingSpecKey(vehicle);
+  upsertWorldVehicle(world, vehicle, specKey, target?.variant ? 0 : count);
+  if (target?.variant) {
+    addVariantVehicleCount(target.variant.vehicles, specKey, count);
+  }
   const { registry } = index;
-  const plan = cachedVehicleFittingPlan(index, vehicle.blueprint, vehicle.removed);
+  const plan = cachedVehicleFittingPlan(index, vehicle);
+  const blueprint = registry.vehicleBlueprints.get(vehicle.blueprint);
+  const stateDef = vehicle.state === undefined ? undefined : registry.vehicleStates.get(vehicle.state);
+  const engineFuel = blueprint?.fittings
+    .map(({ part }) => registry.items.get(part)?.vehicle?.engine?.fuel)
+    .find((fuel) => fuel !== undefined);
   for (const fitting of plan) {
-    const override = vehicle.liquids?.[fitting.id];
-    if (override) {
-      if (override.volumeMicrolitres > 0) {
-        recordLiquidStock({ world, liquid: override.liquid, microlitres: override.volumeMicrolitres * count });
-      }
-    } else {
-      recordVesselInitialLiquid({ registry, world, itemId: fitting.part, count });
-    }
+    addVehicleFittingLiquid({
+      registry,
+      world,
+      vehicle,
+      fittingId: fitting.id,
+      partId: fitting.part,
+      stateDef,
+      engineFuel,
+      count,
+      target,
+    });
     for (const stowed of fitting.stowed) {
-      recordItemStock({ index, world, itemId: stowed.item, cap: count, channel: 'placed', chargeShare: 1 });
+      recordItemStock({ index, world, itemId: stowed.item, cap: count, channel: 'placed', chargeShare: 1, target });
       noteConsumableFill(registry, world.maxConsumableFill, stowed.item, 1);
-      addDefaultFitted({ index, world, itemId: stowed.item, count, channel: 'placed' });
+      addDefaultFitted({ index, world, itemId: stowed.item, count, channel: 'placed', target });
       if (stowed.fillRange === undefined || stowed.fillRange[1] > 0) {
         recordVesselInitialLiquid({
           registry,
@@ -2442,6 +2538,7 @@ const addVehiclePresence = (
           itemId: stowed.item,
           count,
           fillShare: stowed.fillRange?.[1] ?? 1,
+          target,
         });
       }
     }
@@ -2995,6 +3092,9 @@ const visitPlacementTree = (params: {
   }
   for (const { point, inheritedDepth } of node.groundLoot) {
     visitGroundLootPoint(ctx, point, inheritedDepth, target);
+  }
+  for (const vehicle of node.vehicles) {
+    addVehiclePresence(ctx.index, world, vehicle, { target });
   }
   recordTemplateSpawns(ctx, node.spawns, target);
 
@@ -4487,7 +4587,9 @@ const mergeSiteFragment = (target: WorldSources, env: ExtractionEnv, fragment: S
   mergeWorldMaps(target, src);
   target.conditionallyRemovableFurniture.push(...src.conditionallyRemovableFurniture);
   (target.powerWorld.nodes as StaticPowerNode[]).push(...src.powerWorld.nodes);
-  target.vehicles.push(...src.vehicles);
+  for (const vehicle of src.vehicles) {
+    upsertWorldVehicle(target, vehicle, vehicle.specKey, vehicle.count);
+  }
   if (src.hasSolidWorld) {
     (target as { hasSolidWorld: boolean }).hasSolidWorld = true;
   }

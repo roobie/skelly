@@ -242,14 +242,6 @@
       ]
     },
     {
-      "id": "debug.drive-reset",
-      "keys": [
-        {
-          "code": "KeyT"
-        }
-      ]
-    },
-    {
       "id": "debug.drive-camera",
       "keys": [
         {
@@ -941,82 +933,10 @@
       ]
     },
     {
-      "id": "debug.drive-spike-take",
-      "keys": [
-        {
-          "code": "KeyV",
-          "modifier": "shift"
-        }
-      ]
-    },
-    {
-      "id": "debug.drive-spike-model",
-      "keys": [
-        {
-          "code": "KeyM",
-          "modifier": "shift"
-        }
-      ]
-    },
-    {
-      "id": "debug.drive-spike-record",
-      "keys": [
-        {
-          "code": "KeyL",
-          "modifier": "shift"
-        }
-      ]
-    },
-    {
-      "id": "debug.drive-spike-perf",
-      "keys": [
-        {
-          "code": "KeyJ",
-          "modifier": "shift"
-        }
-      ]
-    },
-    {
-      "id": "debug.drive-spike-replay",
-      "keys": [
-        {
-          "code": "KeyP",
-          "modifier": "shift"
-        }
-      ]
-    },
-    {
-      "id": "debug.drive-spike-save",
-      "keys": [
-        {
-          "code": "KeyK",
-          "modifier": "shift"
-        }
-      ]
-    },
-    {
-      "id": "debug.drive-spike-load",
-      "keys": [
-        {
-          "code": "KeyO",
-          "modifier": "shift"
-        }
-      ]
-    },
-    {
-      "id": "debug.drive-spike-wireframe",
+      "id": "debug.vehicle-wireframe",
       "keys": [
         {
           "code": "KeyB",
-          "modifier": "shift"
-        }
-      ]
-    },
-    {
-      "id": "debug.drive-spike-look-ahead",
-      "keys": [
-        {
-          "code": "KeyY",
           "modifier": "shift"
         }
       ]

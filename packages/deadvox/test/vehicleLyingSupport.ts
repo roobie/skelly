@@ -30,8 +30,11 @@ export const terrainDestruction = (world: Runtime['world']) => ({
   source: { furnitureIn: () => [], lootPointsIn: () => [], supplySourcesIn: () => [], actorsIn: () => [] },
 });
 
-/** A hatchback without the `absent` wheels beside the player, with the tools at the feet and empty hands. */
-export const parkedHatchback = (absent: readonly string[] = []) => {
+/**
+ * A hatchback without the `absent` parts beside the player, with the tools at the feet and empty hands. `charge` is the
+ * share of charge in each named battery.
+ */
+export const parkedHatchback = (absent: readonly string[] = [], charge: Readonly<Record<string, number>> = {}) => {
   const runtime = createRuntime(undefined, false, undefined, { spawn, terrainDestruction });
   placeFloor(runtime);
   const { inventory } = runtime;
@@ -51,6 +54,7 @@ export const parkedHatchback = (absent: readonly string[] = []) => {
   const id = inventory.registerVehicle(
     { blueprint: 'hatchback', placementKey: 'off.wheels', origin: [spawn[0] + 1, spawn[1], spawn[2] + 3], facing: 'n' },
     absent,
+    { charge },
   );
   return { runtime, inventory, id };
 };

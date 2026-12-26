@@ -1,5 +1,5 @@
-export type { VehicleVoiceFeed } from './presentation/audio.ts';
 export type {
+  ColliderLines,
   DebugHooks,
   DebugModule,
   DebugReadout,
@@ -10,7 +10,6 @@ export type {
   SkyRouteAttachment,
   WorldCounts,
 } from './presentation/debugInterface.ts';
-export type { CarContext } from './presentation/driverConsumer.ts';
 export {
   replayFile,
   type SnapshotMeasurement,
@@ -18,6 +17,5 @@ export {
   type SnapshotTimerQuantum,
 } from './presentation/playtestTools.ts';
 export type { GpuTimeResult } from './render/mood.ts';
-export type { FigureSeat } from './render/playerFigure.ts';
 export type { DetachedView } from './render/playView.ts';
 export type { VehicleCarry } from './render/vehicles.ts';

@@ -47,7 +47,7 @@ const fixture = () => {
     shadowRedraws: toggle,
     actorTypes: types,
     playPerf: { toggle: () => undefined, state: 'off' },
-    driveSpike: {},
+    wireframe: {},
     shamblerCount: () => count,
     spawnShambler: (amount: number) => calls.push({ type: 'fixture_base', count: amount }),
     spawnActor: (type: string, amount: number) => calls.push({ type, count: amount }),

@@ -3,6 +3,7 @@
 
 import { atan2Of } from '@skelly/engine/math';
 import {
+  type CarModel,
   type DriveInput,
   type DriveReading,
   IDLE_INPUT,
@@ -12,12 +13,30 @@ import {
   type WheelPose,
 } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
-import { shiftedByBench } from '../src/debug/driveSpike/spikeWorld.ts';
 import type { ContactModelName } from '../src/vehicleMotion/contactModels.ts';
 import { FORWARD } from '../src/vehicleMotion/frameAxes.ts';
 import type { PatchReach, TerrainSource } from '../src/vehicleMotion/terrainSurfaces.ts';
 import { bodyOf, type DrivableCar, type Driven, driveCar, poseOfPlacement } from './vehicleRapierSupport.ts';
 import { GRAVITY } from './vehicleTestSupport.ts';
+
+/** A car nobody drives holds itself with the handbrake, so one left on a slope stays where it was left. */
+export const PARKED_INPUT: DriveInput = { ...IDLE_INPUT, handbrake: true };
+
+/** How much harder another gear must pull before the bench shifts a manual box for a probe. */
+const BENCH_SHIFT_MARGIN = 0.05;
+
+/** `model` with a manual gearbox turned into an automatic one of the same gears. */
+export const shiftedByBench = (model: CarModel): CarModel => {
+  const gearbox = model.drive?.gearbox;
+  if (!(model.drive && gearbox?.shift === 'manual')) {
+    return model;
+  }
+  const { ratios, reverseRatio } = gearbox;
+  return {
+    ...model,
+    drive: { ...model.drive, gearbox: { shift: 'automatic', ratios, reverseRatio, shiftMargin: BENCH_SHIFT_MARGIN } },
+  };
+};
 
 /** The car between two steps, as its body has it. */
 export interface CarPose {

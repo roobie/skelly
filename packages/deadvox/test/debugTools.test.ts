@@ -61,17 +61,6 @@ describe('debug control rows', () => {
   it('gives every action a label, description and live bound key or explicit no-key marker', () => {
     const bindings = new BindingRegistry(INPUT_BINDINGS);
     const toggle = { enabled: () => false, toggle: () => undefined };
-    const driveSpike = {
-      takeNearestCar: async () => undefined,
-      cycleSurface: () => undefined,
-      cycleModel: () => undefined,
-      toggleRecording: () => undefined,
-      togglePerfRecording: () => undefined,
-      replay: async () => undefined,
-      saveLap: () => undefined,
-      loadLap: async () => undefined,
-      toggleWireframe: () => undefined,
-    };
     // Rendering the records needs no world: none of these callbacks are invoked.
     const actions = createDebugActions({
       hooks: {
@@ -87,7 +76,7 @@ describe('debug control rows', () => {
       shadowRedraws: toggle,
       actorTypes: [{ id: 'fixture_actor', name: 'Fixture actor' }],
       playPerf: { toggle: () => undefined, state: 'off' },
-      driveSpike,
+      wireframe: { shown: false },
     } as unknown as Parameters<typeof createDebugActions>[0]);
     expect(actions.length).toBeGreaterThan(0);
     expect(actions.some((action) => !bindings.binding(action.id))).toBe(true);

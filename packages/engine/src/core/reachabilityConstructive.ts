@@ -235,6 +235,7 @@ interface ConeData {
   readonly coneBoardings: Set<string>;
   readonly coneBlocks: Set<string>;
   readonly coneVehicleKeys: Set<string>;
+  readonly coneVehicleSpecs: Set<string>;
   readonly coneConsumables: Set<string>;
   readonly coneMachines: Set<string>;
   readonly conePowerGenIds: Set<string>;
@@ -2180,6 +2181,7 @@ const createEmptyCone = (): ConeData => ({
   coneBoardings: new Set(),
   coneBlocks: new Set(),
   coneVehicleKeys: new Set(),
+  coneVehicleSpecs: new Set(),
   coneConsumables: new Set(),
   coneMachines: new Set(),
   conePowerGenIds: new Set(),
@@ -2930,12 +2932,13 @@ const addVehicleFitAndBlockers = (
   if (!fit?.removable) {
     return;
   }
-  const blockers = plan.filter((other) => other.supportedBy.includes(fit.id));
+  const blockers = plan.filter((other) => fit.blockedBy.includes(other.id));
   if (blockers.some((bl) => !bl.removable)) {
     return;
   }
   const vKey = `${VEH_PFX}${vIdx}:${fit.id}`;
   b.cone.coneVehicleKeys.add(vKey);
+  b.cone.coneVehicleSpecs.add(b.world.vehicles[vIdx]!.specKey);
   const opId = `vpeel:${vIdx}:${fit.id}`;
   if (b.seenOpIds.has(opId)) {
     return;
@@ -2966,7 +2969,7 @@ const addVehiclePeelOpsForItem = (b: ConeBuilder, targetItem: string): void => {
   const { index, world } = b;
   for (let vIdx = 0; vIdx < world.vehicles.length; vIdx += 1) {
     const veh = world.vehicles[vIdx]!;
-    const plan = cachedVehicleFittingPlan(index, veh.blueprint, veh.removed);
+    const plan = cachedVehicleFittingPlan(index, veh);
     for (const fit of plan) {
       if (fit.removable && fit.part === targetItem) {
         addVehicleFitAndBlockers(b, vIdx, plan, fit.id);
@@ -3346,6 +3349,7 @@ interface WorldExclusiveReverseIndex {
   readonly groupsByFurniture: Map<string, string[]>;
   readonly groupsByBoarding: Map<string, string[]>;
   readonly groupsByBlock: Map<string, string[]>;
+  readonly groupsByVehicleSpec: Map<string, string[]>;
   readonly groupsByActor: Map<string, string[]>;
   readonly groupsByDamagedItem: Map<string, string[]>;
   readonly groupsByDamagedFurniture: Map<string, string[]>;
@@ -3448,6 +3452,11 @@ const indexVariantFurnitureIntoReverse = (
       pushUniqueTail(idx.groupsByBlock, bl, gId);
     }
   }
+  for (const veh of v.vehicles) {
+    if (veh.count > 0) {
+      pushUniqueTail(idx.groupsByVehicleSpec, veh.specKey, gId);
+    }
+  }
 };
 
 const indexVariantPrimaryIntoReverse = (
@@ -3516,6 +3525,7 @@ const buildWorldExclusiveReverseIndex = (world: WorldSources): WorldExclusiveRev
     groupsByFurniture: new Map(),
     groupsByBoarding: new Map(),
     groupsByBlock: new Map(),
+    groupsByVehicleSpec: new Map(),
     groupsByActor: new Map(),
     groupsByDamagedItem: new Map(),
     groupsByDamagedFurniture: new Map(),
@@ -3793,7 +3803,12 @@ const projectedVariantKey = (params: {
     (c) => cone.coneFurniture.has(c.furniture),
     (c) => `${c.furniture}[${[...c.blockers].sort(compareCodeUnits).join('+')}]`,
   );
-  return `${items}|${liqs}|${remF}|${fixF}|${condRem}|${bds}|${blks}|${acts}|${dmgI}|${dmgF}|${embs}|${rolls}|${ch}`;
+  const vehs = joinFilteredSorted(
+    v.vehicles,
+    (ve) => ve.count > 0 && cone.coneVehicleSpecs.has(ve.specKey),
+    (ve) => `${ve.specKey}*${ve.count}`,
+  );
+  return `${items}|${liqs}|${remF}|${fixF}|${condRem}|${bds}|${blks}|${vehs}|${acts}|${dmgI}|${dmgF}|${embs}|${rolls}|${ch}`;
 };
 
 const dedupBudgetOptions = (
@@ -3894,7 +3909,8 @@ const variantHasRelevantPrimary = (
     (f) => f.count > 0 && (cone.coneFurniture.has(f.furniture) || cone.housingFurniture.has(f.furniture)),
   ) ||
   v.boardings.some((b) => b.count > 0 && cone.coneBoardings.has(b.boarding)) ||
-  v.blocks.some((b) => cone.coneBlocks.has(b) && !directPlacedBlocks.has(b));
+  v.blocks.some((b) => cone.coneBlocks.has(b) && !directPlacedBlocks.has(b)) ||
+  v.vehicles.some((ve) => ve.count > 0 && cone.coneVehicleSpecs.has(ve.specKey));
 
 const variantHasRelevantSecondary = (params: {
   readonly v: PlacementVariantDelta;
@@ -4041,6 +4057,7 @@ const seedRelevantGroupIds = (params: {
   seedReverseIds({ keys: cone.housingFurniture, map: rev.groupsByFurniture, seen: relevantGroupIds, queue });
   seedReverseIds({ keys: cone.coneBoardings, map: rev.groupsByBoarding, seen: relevantGroupIds, queue });
   seedReverseIds({ keys: cone.coneBlocks, map: rev.groupsByBlock, seen: relevantGroupIds, queue });
+  seedReverseIds({ keys: cone.coneVehicleSpecs, map: rev.groupsByVehicleSpec, seen: relevantGroupIds, queue });
   seedReverseIds({
     keys: cone.coneActorDamageIds,
     map: rev.groupsByActor,
@@ -4256,6 +4273,31 @@ const creditVariantDamagedFurnitureAndRolls = (
   }
 };
 
+const creditVariantVehicles = (
+  env: InternalEnv,
+  s: SearchState,
+  vehicles: PlacementVariantDelta['vehicles'],
+  count: number,
+): void => {
+  const { index, world, cone } = env;
+  for (const ve of vehicles) {
+    if (!(ve.count > 0 && cone.coneVehicleSpecs.has(ve.specKey))) {
+      continue;
+    }
+    const vIdx = world.vehicleIdxBySpecKey.get(ve.specKey);
+    if (vIdx === undefined) {
+      continue;
+    }
+    const added = scaleAmount(ve.count, count);
+    for (const fit of cachedVehicleFittingPlan(index, world.vehicles[vIdx]!)) {
+      const vKey = `${VEH_PFX}${vIdx}:${fit.id}`;
+      if (fit.removable && cone.coneVehicleKeys.has(vKey)) {
+        addStock(s.stock, vKey, added);
+      }
+    }
+  }
+};
+
 const creditVariantWorldDeltas = (
   env: InternalEnv,
   s: SearchState,
@@ -4273,6 +4315,7 @@ const creditVariantWorldDeltas = (
       s.stock.set(`${BLOCK_PFX}${blockId}`, Number.POSITIVE_INFINITY);
     }
   }
+  creditVariantVehicles(env, s, variant.vehicles, count);
   for (const entry of variant.actorTypes) {
     if (cone.coneActorDamageIds.has(entry.actor) && !world.replenishingActors.has(entry.actor)) {
       addStock(s.stock, `${ACTOR_PFX}${entry.actor}`, scaleAmount(entry.count, count));
@@ -4420,7 +4463,10 @@ const seedInitialVehicleAndActorStock = (env: InternalEnv, stock: Map<string, nu
   const { index, world, cone } = env;
   for (let vIdx = 0; vIdx < world.vehicles.length; vIdx += 1) {
     const veh = world.vehicles[vIdx]!;
-    for (const fit of cachedVehicleFittingPlan(index, veh.blueprint, veh.removed)) {
+    if (veh.count <= 0) {
+      continue;
+    }
+    for (const fit of cachedVehicleFittingPlan(index, veh)) {
       const vKey = `${VEH_PFX}${vIdx}:${fit.id}`;
       if (fit.removable && cone.coneVehicleKeys.has(vKey)) {
         stock.set(vKey, veh.count);
@@ -7247,12 +7293,14 @@ interface DualWeightPresence {
   readonly hasFurnWeight: boolean;
   readonly hasSlotWeight: boolean;
   readonly hasBoardWeight: boolean;
+  readonly hasVehicleWeight: boolean;
 }
 
 const summarizeDualWeightPresence = (weights: ReadonlyMap<string, number>): DualWeightPresence => {
   let hasFurnWeight = false;
   let hasSlotWeight = false;
   let hasBoardWeight = false;
+  let hasVehicleWeight = false;
   for (const [k, w] of weights) {
     if (w <= 0) {
       continue;
@@ -7263,9 +7311,31 @@ const summarizeDualWeightPresence = (weights: ReadonlyMap<string, number>): Dual
       hasSlotWeight = true;
     } else if (k.startsWith(BOARD_PFX)) {
       hasBoardWeight = true;
+    } else if (k.startsWith(VEH_PFX)) {
+      hasVehicleWeight = true;
     }
   }
-  return { hasFurnWeight, hasSlotWeight, hasBoardWeight };
+  return { hasFurnWeight, hasSlotWeight, hasBoardWeight, hasVehicleWeight };
+};
+
+const evalVariantVehiclesDual = (
+  env: InternalEnv,
+  vehicles: PlacementVariantDelta['vehicles'],
+  weights: ReadonlyMap<string, number>,
+): number => {
+  let val = 0;
+  for (const ve of vehicles) {
+    const vIdx = env.world.vehicleIdxBySpecKey.get(ve.specKey);
+    if (vIdx === undefined) {
+      continue;
+    }
+    for (const fit of cachedVehicleFittingPlan(env.index, env.world.vehicles[vIdx]!)) {
+      if (fit.removable) {
+        val += (weights.get(`${VEH_PFX}${vIdx}:${fit.id}`) ?? 0) * ve.count;
+      }
+    }
+  }
+  return val;
 };
 
 const evalPlacementVariantDual = (params: {
@@ -7308,6 +7378,9 @@ const evalPlacementVariantDual = (params: {
     for (const b of v.boardings) {
       val += (weights.get(`${BOARD_PFX}${b.boarding}`) ?? 0) * b.count;
     }
+  }
+  if (weightPresence.hasVehicleWeight) {
+    val += evalVariantVehiclesDual(env, v.vehicles, weights);
   }
   const extra = evalVariantRollsAndChildrenDual({
     v,
@@ -7900,6 +7973,30 @@ const indexVariantFurnitureDeficit = (params: {
   }
 };
 
+const indexVariantVehicleDeficit = (
+  env: InternalEnv,
+  gId: string,
+  vehicles: PlacementVariantDelta['vehicles'],
+  groupsByKey: Map<string, string[]>,
+): void => {
+  const { cone } = env;
+  for (const ve of vehicles) {
+    if (!(ve.count > 0 && cone.coneVehicleSpecs.has(ve.specKey))) {
+      continue;
+    }
+    const vIdx = env.world.vehicleIdxBySpecKey.get(ve.specKey);
+    if (vIdx === undefined) {
+      continue;
+    }
+    for (const fit of cachedVehicleFittingPlan(env.index, env.world.vehicles[vIdx]!)) {
+      const vKey = `${VEH_PFX}${vIdx}:${fit.id}`;
+      if (fit.removable && cone.coneVehicleKeys.has(vKey)) {
+        pushMapUnique(groupsByKey, vKey, gId);
+      }
+    }
+  }
+};
+
 const indexVariantStockDeficit = (params: {
   readonly env: InternalEnv;
   readonly gId: string;
@@ -7933,6 +8030,7 @@ const indexVariantStockDeficit = (params: {
       pushMapUnique(groupsByKey, `${ACTOR_PFX}${a.actor}`, gId);
     }
   }
+  indexVariantVehicleDeficit(env, gId, v.vehicles, groupsByKey);
 };
 
 const indexVariantExtrasDeficit = (params: {
@@ -8613,11 +8711,32 @@ const propagateOpSpecialDepsDeficit = (
     return;
   }
   if (op.kind.tag === 'vehiclePeel') {
-    for (const bl of op.kind.blockers) {
-      const vk = `${VEH_PFX}${op.kind.vIdx}:${bl}`;
-      if ((s.stock.get(vk) ?? 0) < 1) {
-        addNext(vk);
+    const myRem = s.stock.get(op.inputs[0]!.key) ?? 0;
+    const veh = env.world.vehicles[op.kind.vIdx];
+    if (!veh || myRem < 1) {
+      return;
+    }
+    const plan = cachedVehicleFittingPlan(env.index, veh);
+    const seen = new Set<string>();
+    const pfx = `${VEH_PFX}${op.kind.vIdx}:`;
+    const visitBlocker = (blKey: string) => {
+      if (seen.has(blKey) || (s.stock.get(blKey) ?? 0) < myRem) {
+        return;
       }
+      seen.add(blKey);
+      const fit = plan.find((f) => f.id === blKey.slice(pfx.length));
+      if (!fit) {
+        return;
+      }
+      if (fit.qualities.length > 0) {
+        propagateMissingQualityItems(env, s, Object.fromEntries(fit.qualities), addNext);
+      }
+      for (const nextBl of fit.blockedBy) {
+        visitBlocker(`${pfx}${nextBl}`);
+      }
+    };
+    for (const blKey of op.kind.blockers) {
+      visitBlocker(blKey);
     }
     return;
   }
@@ -9129,6 +9248,30 @@ const scoreOptionForDeficit = (
   return score;
 };
 
+const scoreVariantVehiclesForDeficit = (
+  env: InternalEnv,
+  v: PlacementVariantDelta,
+  distByKey: ReadonlyMap<string, number>,
+): number => {
+  let score = 0;
+  for (const ve of v.vehicles) {
+    if (!(ve.count > 0 && env.cone.coneVehicleSpecs.has(ve.specKey))) {
+      continue;
+    }
+    const vIdx = env.world.vehicleIdxBySpecKey.get(ve.specKey);
+    if (vIdx === undefined) {
+      continue;
+    }
+    for (const fit of cachedVehicleFittingPlan(env.index, env.world.vehicles[vIdx]!)) {
+      const d = distByKey.get(`${VEH_PFX}${vIdx}:${fit.id}`);
+      if (d !== undefined) {
+        score += 100 / (1 + d);
+      }
+    }
+  }
+  return score;
+};
+
 const scoreVariantForDeficit = (params: {
   readonly env: InternalEnv;
   readonly gId: string;
@@ -9140,6 +9283,7 @@ const scoreVariantForDeficit = (params: {
   let score = deficit.requiredChoiceVariants.has(choiceCountKey(gId, vIdx)) ? 250 : 0;
   score += scoreVariantStockForDeficit(v, deficit.distByKey);
   score += scoreVariantFurnitureForDeficit(env, v, deficit.distByKey);
+  score += scoreVariantVehiclesForDeficit(env, v, deficit.distByKey);
   score += scoreVariantDamageAndDonorsForDeficit(env, v, deficit);
   for (const r of v.lootRolls) {
     const subScore = scoreBudgetForDeficit(env, r.budgetId, deficit, new Set());

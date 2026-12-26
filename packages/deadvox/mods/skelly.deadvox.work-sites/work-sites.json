@@ -15577,7 +15577,11 @@
           "loot": "hq_field_supplies"
         },
         "h": {
-          "furniture": "site_hulk_tactical"
+          "vehicle": {
+            "blueprint": "light_tactical_vehicle",
+            "facing": "e",
+            "state": "army"
+          }
         },
         "k": {
           "furniture": "crate",
@@ -15778,16 +15782,16 @@
           ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
           "###############################,,,,,,,",
           "#.........#........#..........#,,,,,,,",
-          "#.........#........#..........#,,,,,,,",
-          "#.........#........#..........#,,,,,,,",
-          "#.........#........#..........#,,,,,,,",
-          "#.........#........#..........#,,,,,,,",
-          "#.........#........#..........#,,,,,,,",
-          "###############################,,,,,,,",
-          "#.............................#,,,,,,,",
-          "#.............................#,,,,,,,",
-          "###############################,,,,,,,",
-          "#..............#..............#,,,,,,,",
+          "#.........#........#..........#,hhhhh,",
+          "#.........#........#..........#,hhhhh,",
+          "#.........#........#..........#,hhhhh,",
+          "#.........#........#..........#,hhhhh,",
+          "#.........#........#..........#,hhhhh,",
+          "###############################,hhhhh,",
+          "#.............................#,hhhhh,",
+          "#.............................#,hhhhh,",
+          "###############################,hhhhh,",
+          "#..............#..............#,hhhhh,",
           "#..............#..............#,,,,,,,",
           "#..............#..............#,,,,,,,",
           "#..............#..............#,,,,,,,",
@@ -16106,16 +16110,16 @@
             "......................................",
             "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS.......",
             "SAAAAAAAAASAAAAAAAASAAAAAAAAAAS.......",
-            "SAAAAAAAAASAAAAAAAASAAAAAAAAAAS.......",
-            "SAAAAAAAAASAAAAAAAASAAAAAAAAAAS.......",
-            "SAAAAAAAAASAAAAAAAASAAAAAAAAAAS.......",
-            "SAAAAAAAAASAAAAAAAASAAAAAAAAAAS.......",
-            "SAAAAAAAAASAAAAAAAASAAAAAAAAAAS.......",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS.......",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS.......",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS.......",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS.......",
-            "SAAAAAAAAAAAAAASAAAAAAAAAAAAAAS.......",
+            "SAAAAAAAAASAAAAAAAASAAAAAAAAAAS.SSSSS.",
+            "SAAAAAAAAASAAAAAAAASAAAAAAAAAAS.SSSSS.",
+            "SAAAAAAAAASAAAAAAAASAAAAAAAAAAS.SSSSS.",
+            "SAAAAAAAAASAAAAAAAASAAAAAAAAAAS.SSSSS.",
+            "SAAAAAAAAASAAAAAAAASAAAAAAAAAAS.SSSSS.",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS.SSSSS.",
+            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS.SSSSS.",
+            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS.SSSSS.",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS.SSSSS.",
+            "SAAAAAAAAAAAAAASAAAAAAAAAAAAAAS.SSSSS.",
             "SAAAAAAAAAAAAAASAAAAAAAAAAAAAAS.......",
             "SAAAAAAAAAAAAAASAAAAAAAAAAAAAAS.......",
             "SAAAAAAAAAAAAAASAAAAAAAAAAAAAAS.......",
@@ -16341,7 +16345,11 @@
           "loot": "hq_field_supplies"
         },
         "h": {
-          "furniture": "site_hulk_tactical"
+          "vehicle": {
+            "blueprint": "light_tactical_vehicle",
+            "facing": "e",
+            "state": "army"
+          }
         },
         "k": {
           "furniture": "crate",
@@ -16597,7 +16605,11 @@
           "loot": "hq_field_supplies"
         },
         "h": {
-          "furniture": "site_hulk_tactical"
+          "vehicle": {
+            "blueprint": "light_tactical_vehicle",
+            "facing": "e",
+            "state": "army"
+          }
         },
         "k": {
           "furniture": "crate",
@@ -19111,11 +19123,11 @@
           ",,,,,,,,,,,,,,,,,,,####,,,,,,,,,,,",
           ",HHHHHHHHHHHHHHH,,,#..#,,,,,,,,,,,",
           ",HHHHHHHHHHHHHHH,,,#..#,,,,,,,,,,,",
-          ",HHHHHHHHHHHHHHH,,,####,,,,,,,,,,,",
-          ",HHHHHHHHHHHHHHH,,,,,,,,,,,,,,,,,,",
-          ",HHHHHHHHHHHHHHH,,,,,,,,,,,,,,,,,,",
-          ",HHHHHHHHHHHHHHH,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+          ",HHHHHHHHHHHHHHH,,,####hhhhhhhhhh,",
+          ",HHHHHHHHHHHHHHH,,,,,,,hhhhhhhhhh,",
+          ",HHHHHHHHHHHHHHH,,,,,,,hhhhhhhhhh,",
+          ",HHHHHHHHHHHHHHH,,,,,,,hhhhhhhhhh,",
+          ",,,,,,,,,,,,,,,,,,,,,,,hhhhhhhhhh,",
           ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
           ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
           "##################################",
@@ -19315,11 +19327,11 @@
             "...................SSSS...........",
             ".SSSSSSSSSSSSSSS...SAAS...........",
             ".SSSSSSSSSSSSSSS...SAAS...........",
-            ".SSSSSSSSSSSSSSS...SSSS...........",
-            ".SSSSSSSSSSSSSSS..................",
-            ".SSSSSSSSSSSSSSS..................",
-            ".SSSSSSSSSSSSSSS..................",
-            "..................................",
+            ".SSSSSSSSSSSSSSS...SSSSSSSSSSSSSS.",
+            ".SSSSSSSSSSSSSSS.......SSSSSSSSSS.",
+            ".SSSSSSSSSSSSSSS.......SSSSSSSSSS.",
+            ".SSSSSSSSSSSSSSS.......SSSSSSSSSS.",
+            ".......................SSSSSSSSSS.",
             "..................................",
             "..................................",
             "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
@@ -19401,8 +19413,11 @@
           "role": "trim"
         },
         "H": {
-          "facing": "e",
-          "furniture": "site_hulk_cargo_truck"
+          "vehicle": {
+            "blueprint": "military_cargo_truck",
+            "facing": "n",
+            "state": "army"
+          }
         },
         "T": {
           "facing": "n",
@@ -19436,8 +19451,11 @@
           "loot": "camp_supplies"
         },
         "h": {
-          "facing": "e",
-          "furniture": "site_hulk_tactical"
+          "vehicle": {
+            "blueprint": "light_tactical_vehicle",
+            "facing": "n",
+            "state": "army"
+          }
         },
         "p": {
           "furniture": "site_pallet_stack",
@@ -20534,16 +20552,16 @@
           "###RRRRRR######RRRRRR######RRRRRR###################",
           "#...........#...........#..............#...........#",
           "#...........#...........#..............#...........#",
-          "#..HHHHHH...#...........#..HHHHHH......#...........#",
-          "#..HHHHHH...#...........#..HHHHHH......#...........#",
-          "#..HHHHHH...#...........#..HHHHHH......#...........#",
-          "#..HHHHHH...#...........#..HHHHHH......#...........#",
-          "#..HHHHHH...#...........#..HHHHHH......#...........#",
-          "#..HHHHHH...#...........#..HHHHHH......#...........#",
-          "#..HHHHHH...#...........#..HHHHHH......#...........#",
-          "#..HHHHHH...#...........#..HHHHHH......#...........#",
-          "#..HHHHHH...#...........#..HHHHHH......#...........#",
-          "#..HHHHHH...#...........#..HHHHHH......#...........#",
+          "#..HHHHHH...#...hhhhh...#..HHHHHH......#...........#",
+          "#..HHHHHH...#...hhhhh...#..HHHHHH......#...........#",
+          "#..HHHHHH...#...hhhhh...#..HHHHHH......#...........#",
+          "#..HHHHHH...#...hhhhh...#..HHHHHH......#...........#",
+          "#..HHHHHH...#...hhhhh...#..HHHHHH......#...........#",
+          "#..HHHHHH...#...hhhhh...#..HHHHHH......#...........#",
+          "#..HHHHHH...#...hhhhh...#..HHHHHH......#...........#",
+          "#..HHHHHH...#...hhhhh...#..HHHHHH......#...........#",
+          "#..HHHHHH...#...hhhhh...#..HHHHHH......#...........#",
+          "#..HHHHHH...#...hhhhh...#..HHHHHH......#...........#",
           "#..HHHHHH...#...........#..HHHHHH......#...........#",
           "#..HHHHHH...#...........#..HHHHHH......#...........#",
           "#..HHHHHH...#...........#..HHHHHH......#...........#",
@@ -20798,16 +20816,16 @@
             "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
             "SAAAAAAAAAAASAAAAAAAAAAASAAAAAAAAAAAAAASAAAAAAAAAAAS",
             "SAAAAAAAAAAASAAAAAAAAAAASAAAAAAAAAAAAAASAAAAAAAAAAAS",
-            "SAASSSSSSAAASAAAAAAAAAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
-            "SAASSSSSSAAASAAAAAAAAAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
-            "SAASSSSSSAAASAAAAAAAAAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
-            "SAASSSSSSAAASAAAAAAAAAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
-            "SAASSSSSSAAASAAAAAAAAAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
-            "SAASSSSSSAAASAAAAAAAAAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
-            "SAASSSSSSAAASAAAAAAAAAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
-            "SAASSSSSSAAASAAAAAAAAAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
-            "SAASSSSSSAAASAAAAAAAAAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
-            "SAASSSSSSAAASAAAAAAAAAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
+            "SAASSSSSSAAASAAASSSSSAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
+            "SAASSSSSSAAASAAASSSSSAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
+            "SAASSSSSSAAASAAASSSSSAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
+            "SAASSSSSSAAASAAASSSSSAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
+            "SAASSSSSSAAASAAASSSSSAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
+            "SAASSSSSSAAASAAASSSSSAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
+            "SAASSSSSSAAASAAASSSSSAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
+            "SAASSSSSSAAASAAASSSSSAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
+            "SAASSSSSSAAASAAASSSSSAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
+            "SAASSSSSSAAASAAASSSSSAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
             "SAASSSSSSAAASAAAAAAAAAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
             "SAASSSSSSAAASAAAAAAAAAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
             "SAASSSSSSAAASAAAAAAAAAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
@@ -20921,7 +20939,11 @@
           "role": "support"
         },
         "H": {
-          "furniture": "site_hulk_cargo_truck"
+          "vehicle": {
+            "blueprint": "military_cargo_truck",
+            "facing": "e",
+            "state": "army"
+          }
         },
         "R": {
           "furniture": "workshop_roller_door"
@@ -20953,7 +20975,11 @@
           "loot": "site_military_stores"
         },
         "h": {
-          "furniture": "site_hulk_tactical"
+          "vehicle": {
+            "blueprint": "light_tactical_vehicle",
+            "facing": "e",
+            "state": "army"
+          }
         },
         "k": {
           "furniture": "crate",
@@ -21155,7 +21181,11 @@
           "role": "support"
         },
         "H": {
-          "furniture": "site_hulk_cargo_truck"
+          "vehicle": {
+            "blueprint": "military_cargo_truck",
+            "facing": "e",
+            "state": "army"
+          }
         },
         "R": {
           "furniture": "workshop_roller_door"
@@ -21187,7 +21217,11 @@
           "loot": "site_military_stores"
         },
         "h": {
-          "furniture": "site_hulk_tactical"
+          "vehicle": {
+            "blueprint": "light_tactical_vehicle",
+            "facing": "e",
+            "state": "army"
+          }
         },
         "k": {
           "furniture": "crate",

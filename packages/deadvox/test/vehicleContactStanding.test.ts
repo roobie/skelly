@@ -3,11 +3,10 @@ import { atRest, type CarModel, IDLE_INPUT, NEUTRAL_GEAR, type RestState, restSt
 import { Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 import { fixtureHatch, RADIUS_METRES } from './fixtureCar.ts';
 import { scale } from './snapshotTestSupport.ts';
-import { VehicleBench } from './vehicleBench.ts';
+import { PARKED_INPUT, VehicleBench } from './vehicleBench.ts';
 import type { DrivableCar } from './vehicleRapierSupport.ts';
 import {
   FLAT,

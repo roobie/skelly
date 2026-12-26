@@ -4512,16 +4512,16 @@
         [
           "..............................",
           "..............................",
-          ".HHHHHH..HHHHHH.........HHHHHH",
-          ".HHHHHH..HHHHHH.........HHHHHH",
-          ".HHHHHH..HHHHHH.........HHHHHH",
-          ".HHHHHH..HHHHHH.........HHHHHH",
-          ".HHHHHH..HHHHHH.........HHHHHH",
-          ".HHHHHH..HHHHHH.........HHHHHH",
-          ".HHHHHH..HHHHHH.........HHHHHH",
-          ".HHHHHH..HHHHHH.........HHHHHH",
-          ".HHHHHH..HHHHHH.........HHHHHH",
-          ".HHHHHH..HHHHHH.........HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
+          ".HHHHHH..HHHHHH..hhhhh..HHHHHH",
           ".HHHHHH..HHHHHH.........HHHHHH",
           ".HHHHHH..HHHHHH.........HHHHHH",
           ".HHHHHH..HHHHHH.........HHHHHH",
@@ -4538,16 +4538,16 @@
           "..............................",
           "..............................",
           "..............................",
-          ".HHHHHH..........HHHHHH.......",
-          ".HHHHHH..........HHHHHH.......",
-          ".HHHHHH..........HHHHHH.......",
-          ".HHHHHH..........HHHHHH.......",
-          ".HHHHHH..........HHHHHH.......",
-          ".HHHHHH..........HHHHHH.......",
-          ".HHHHHH..........HHHHHH.......",
-          ".HHHHHH..........HHHHHH.......",
-          ".HHHHHH..........HHHHHH.......",
-          ".HHHHHH..........HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
+          ".HHHHHH...hhhhh..HHHHHH.......",
           ".HHHHHH..........HHHHHH.......",
           ".HHHHHH..........HHHHHH.......",
           ".HHHHHH..........HHHHHH.......",
@@ -4609,11 +4609,19 @@
       "palette": {
         ".": "air",
         "H": {
-          "furniture": "site_hulk_cargo_truck"
+          "vehicle": {
+            "blueprint": "military_cargo_truck",
+            "facing": "e",
+            "state": "army"
+          }
         },
         "a": "asphalt",
         "h": {
-          "furniture": "site_hulk_tactical"
+          "vehicle": {
+            "blueprint": "light_tactical_vehicle",
+            "facing": "e",
+            "state": "army"
+          }
         }
       },
       "size": [30, 7, 44]

@@ -54,12 +54,24 @@
         {
           "blueprint": "classic_4x4",
           "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 30000000
+            }
+          },
           "placementKey": "vehicleYardLook.classic4x4",
           "position": [6, 21, 0]
         },
         {
           "blueprint": "classic_4x4",
           "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 30000000
+            }
+          },
           "open": [
             "front_door_near",
             "front_door_far",
@@ -75,12 +87,24 @@
         {
           "blueprint": "military_cargo_truck",
           "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "diesel",
+              "volumeMicrolitres": 100000000
+            }
+          },
           "placementKey": "vehicleYardLook.militaryCargoTruck",
           "position": [6, 21, 4.5]
         },
         {
           "blueprint": "saloon",
           "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 30000000
+            }
+          },
           "placementKey": "vehicleYardLook.saloon",
           "position": [6, 21, -8.5],
           "removed": ["front_wheel_far"]
@@ -88,6 +112,12 @@
         {
           "blueprint": "hatchback",
           "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 30000000
+            }
+          },
           "placementKey": "vehicleYardLook.hatchback",
           "position": [6, 21, -12.5],
           "wear": {
@@ -100,6 +130,12 @@
         {
           "blueprint": "cv9040",
           "facing": "n",
+          "liquids": {
+            "fuel_tank_near": {
+              "liquid": "diesel",
+              "volumeMicrolitres": 100000000
+            }
+          },
           "placementKey": "vehicleYardLook.cv9040",
           "position": [6, 21, 10]
         }

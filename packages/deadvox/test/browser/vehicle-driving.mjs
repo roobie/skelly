@@ -226,7 +226,7 @@ export async function runDrivingProbes(vite, engines, selected) {
 }
 
 /**
- * Replays the drive spike's scenarios under one contact model in Node twice and in each selected browser, and checks
+ * Replays the driving scenarios under one contact model in Node twice and in each selected browser, and checks
  * that every replay agrees bit for bit and does what its scenario is there to trace.
  * @param {ViteDevServer} vite
  * @param {Readonly<Record<string, () => Promise<Browser>>>} engines

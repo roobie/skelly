@@ -2545,19 +2545,48 @@ const applyVariantDamagedToPool = (params: {
   }
 };
 
+const applyVariantVehiclesToPool = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly pool: MutableFinitePool;
+  readonly vehicles: PlacementVariantDelta['vehicles'];
+  readonly multiplier: number;
+  readonly cone?: RelevanceCone | undefined;
+}): void => {
+  const { index, world, pool, vehicles, multiplier, cone } = params;
+  for (const ve of vehicles) {
+    if (!(ve.count > 0 && (!cone || cone.vehicleSpecs.has(ve.specKey)))) {
+      continue;
+    }
+    const vIdx = world.vehicleIdxBySpecKey.get(ve.specKey);
+    if (vIdx === undefined) {
+      continue;
+    }
+    const added = scaleRollAmount(ve.count, multiplier);
+    for (const fit of cachedVehicleFittingPlan(index, world.vehicles[vIdx]!)) {
+      const vKey = `${VEHICLE_PREFIX}${vIdx}:${fit.id}`;
+      if (fit.removable && (!cone || cone.vehicleKeys.has(vKey))) {
+        addStock(pool.stock, vKey, added);
+      }
+    }
+  }
+};
+
 const applyVariantWorldExtrasToPool = (params: {
+  readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
   readonly pool: MutableFinitePool;
   readonly variant: PlacementVariantDelta;
   readonly multiplier: number;
   readonly cone?: RelevanceCone | undefined;
 }): void => {
-  const { world, pool, variant, multiplier, cone } = params;
+  const { index, world, pool, variant, multiplier, cone } = params;
   for (const blockId of variant.blocks) {
     if (!cone || cone.blocks.has(blockId)) {
       pool.stock.set(`${BLOCK_PREFIX}${blockId}`, Number.POSITIVE_INFINITY);
     }
   }
+  applyVariantVehiclesToPool({ index, world, pool, vehicles: variant.vehicles, multiplier, cone });
   for (const entry of variant.actorTypes) {
     if ((!cone || cone.actorDamageIds.has(entry.actor)) && !world.replenishingActors.has(entry.actor)) {
       addStock(pool.stock, `${ACTOR_DMG_PREFIX}${entry.actor}`, scaleRollAmount(entry.count, multiplier));
@@ -2572,13 +2601,14 @@ const applyVariantWorldExtrasToPool = (params: {
 };
 
 const applyVariantExtrasToPool = (params: {
+  readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
   readonly pool: MutableFinitePool;
   readonly variant: PlacementVariantDelta;
   readonly multiplier: number;
   readonly cone?: RelevanceCone | undefined;
 }): void => {
-  const { world, pool, variant, multiplier, cone } = params;
+  const { index, world, pool, variant, multiplier, cone } = params;
   for (const b of variant.boardings) {
     if (!cone || cone.boardings.has(b.boarding)) {
       addStock(pool.stock, `${BOARDING_PREFIX}${b.boarding}`, scaleRollAmount(b.count, multiplier));
@@ -2592,7 +2622,7 @@ const applyVariantExtrasToPool = (params: {
   for (const emb of variant.embeddedDonors) {
     addEmbeddedDonorToPool(pool, emb.item, { ...emb.donor, count: scaleRollAmount(emb.donor.count, multiplier) }, cone);
   }
-  applyVariantWorldExtrasToPool({ world, pool, variant, multiplier, cone });
+  applyVariantWorldExtrasToPool({ index, world, pool, variant, multiplier, cone });
 };
 
 const applyVariantDeltaToPool = (params: {
@@ -2612,7 +2642,7 @@ const applyVariantDeltaToPool = (params: {
   incCommittedChoiceCount(pool, groupId, variantIdx, count);
   applyVariantResourcesToPool({ index, world, pool, variant, multiplier: count, cone });
   applyVariantDamagedToPool({ index, pool, variant, multiplier: count, cone });
-  applyVariantExtrasToPool({ world, pool, variant, multiplier: count, cone });
+  applyVariantExtrasToPool({ index, world, pool, variant, multiplier: count, cone });
 };
 
 const recipeAwardsFor = (registry: Registry, recipe: RecipeDef): PracticeAward[] => {
@@ -2667,6 +2697,7 @@ interface RelevanceCone {
   readonly blocks: Set<string>;
   readonly boardings: Set<string>;
   readonly vehicleKeys: Set<string>;
+  readonly vehicleSpecs: Set<string>;
   readonly lootBudgets: Set<string>;
   readonly choiceGroups: Set<string>;
   readonly witnessChoiceTags: Map<string, Set<number>>;
@@ -2705,6 +2736,7 @@ const emptyCone = (roles: string[]): RelevanceCone => ({
   blocks: new Set(),
   boardings: new Set(),
   vehicleKeys: new Set(),
+  vehicleSpecs: new Set(),
   lootBudgets: new Set(),
   choiceGroups: new Set(),
   witnessChoiceTags: new Map(),
@@ -2866,7 +2898,7 @@ const buildReverseSourceMaps = (
   }
   const vehicleSources = new Map<string, { readonly vIdx: number; readonly fittingId: string }[]>();
   for (const [vIdx, veh] of world.vehicles.entries()) {
-    for (const fit of cachedVehicleFittingPlan(index, veh.blueprint, veh.removed)) {
+    for (const fit of cachedVehicleFittingPlan(index, veh)) {
       if (fit.removable) {
         pushListEntry(vehicleSources, fit.part, { vIdx, fittingId: fit.id });
       }
@@ -3424,13 +3456,14 @@ const expandConeItemVehicles = (
   const { index, world } = ctx;
   for (const vs of ctx.vehicleSources.get(itemId) ?? []) {
     const veh = world.vehicles[vs.vIdx]!;
-    const plan = cachedVehicleFittingPlan(index, veh.blueprint, veh.removed);
+    const plan = cachedVehicleFittingPlan(index, veh);
     const addFittingWithDependants = (fitId: string) => {
       const key = `${VEHICLE_PREFIX}${vs.vIdx}:${fitId}`;
       if (cone.vehicleKeys.has(key)) {
         return;
       }
       cone.vehicleKeys.add(key);
+      cone.vehicleSpecs.add(veh.specKey);
       const fit = plan.find((f) => f.id === fitId);
       if (fit && fit.qualities.length > 0) {
         addQualityToolsToCone({
@@ -3441,10 +3474,8 @@ const expandConeItemVehicles = (
           includeConsumables: false,
         });
       }
-      for (const other of plan) {
-        if (other.supportedBy.includes(fitId)) {
-          addFittingWithDependants(other.id);
-        }
+      for (const blockerId of fit?.blockedBy ?? []) {
+        addFittingWithDependants(blockerId);
       }
     };
     addFittingWithDependants(vs.fittingId);
@@ -3614,6 +3645,7 @@ const variantTouchesCone = (
   v.boardings.some((b) => cone.boardings.has(b.boarding)) ||
   v.embeddedDonors.some((e) => cone.items.has(e.item) || e.donor.liquids.some((l) => cone.liquids.has(l.liquid))) ||
   v.blocks.some((b) => cone.blocks.has(b)) ||
+  v.vehicles.some((ve) => ve.count > 0 && cone.vehicleSpecs.has(ve.specKey)) ||
   v.actorTypes.some((a) => cone.actorDamageIds.has(a.actor)) ||
   v.lootRolls.some((r) => cone.lootBudgets.has(r.budgetId)) ||
   v.childGroups.some((c) => checkGroup(c));
@@ -3920,6 +3952,7 @@ const conesShareResource = (
     overlaps(a.blocks, b.blocks) ||
     overlaps(a.boardings, b.boardings) ||
     overlaps(a.vehicleKeys, b.vehicleKeys) ||
+    overlaps(a.vehicleSpecs, b.vehicleSpecs) ||
     overlaps(a.lootBudgets, b.lootBudgets) ||
     overlaps(a.choiceGroups, b.choiceGroups) ||
     overlaps(a.consumables, b.consumables) ||
@@ -3993,6 +4026,7 @@ const mergeCones = (target: RelevanceCone, src: RelevanceCone): void => {
   addAllToSet(target.blocks, src.blocks);
   addAllToSet(target.boardings, src.boardings);
   addAllToSet(target.vehicleKeys, src.vehicleKeys);
+  addAllToSet(target.vehicleSpecs, src.vehicleSpecs);
   addAllToSet(target.lootBudgets, src.lootBudgets);
   addAllToSet(target.choiceGroups, src.choiceGroups);
   addAllToSet(target.consumables, src.consumables);
@@ -4150,6 +4184,14 @@ const appendVariantFurnitureAndBoardings = (v: PlacementVariantDelta, cone: Rele
   }
 };
 
+const appendVariantVehicles = (v: PlacementVariantDelta, cone: RelevanceCone, parts: string[]): void => {
+  for (const ve of v.vehicles) {
+    if (ve.count > 0 && cone.vehicleSpecs.has(ve.specKey)) {
+      parts.push(`veh:${ve.specKey}=${ve.count}`);
+    }
+  }
+};
+
 const projectedVariantSignature = (
   groupId: string,
   variantIdx: number,
@@ -4162,6 +4204,7 @@ const projectedVariantSignature = (
   }
   appendVariantItemsAndLiquids(v, cone, parts);
   appendVariantFurnitureAndBoardings(v, cone, parts);
+  appendVariantVehicles(v, cone, parts);
   for (const b of v.blocks) {
     if (cone.blocks.has(b)) {
       parts.push(`blk:${b}`);
@@ -5809,7 +5852,7 @@ const progDominates = (a: ProgSnapshot, b: ProgSnapshot, roles: readonly string[
 const indexVehiclePartKeysByItem = (index: StaticReachabilityIndex, world: WorldSources): Map<string, string[]> => {
   const out = new Map<string, string[]>();
   for (const [vIdx, veh] of world.vehicles.entries()) {
-    for (const fit of cachedVehicleFittingPlan(index, veh.blueprint, veh.removed)) {
+    for (const fit of cachedVehicleFittingPlan(index, veh)) {
       if (!fit.removable) {
         continue;
       }
@@ -6078,7 +6121,10 @@ export class SkillProgressionEngine {
   private seedVehicleStock(stock: Map<string, number>): void {
     const { index, world } = this;
     for (const [vIdx, vehicle] of world.vehicles.entries()) {
-      for (const fitting of cachedVehicleFittingPlan(index, vehicle.blueprint, vehicle.removed)) {
+      if (vehicle.count <= 0) {
+        continue;
+      }
+      for (const fitting of cachedVehicleFittingPlan(index, vehicle)) {
         if (fitting.removable) {
           addStock(stock, `${VEHICLE_PREFIX}${vIdx}:${fitting.id}`, vehicle.count);
         }
@@ -8982,17 +9028,15 @@ export class SkillProgressionEngine {
     const { pool, prog, cone, state, pushChild } = params;
     this.expandBoardingProducers(params);
     for (const [vIdx, veh] of this.world.vehicles.entries()) {
-      const plan = cachedVehicleFittingPlan(this.index, veh.blueprint, veh.removed);
+      const plan = cachedVehicleFittingPlan(this.index, veh);
       for (const fit of plan) {
         const vKey = `${VEHICLE_PREFIX}${vIdx}:${fit.id}`;
         const curCount = pool.stock.get(vKey) ?? 0;
         if (!(cone.vehicleKeys.has(vKey) && fit.removable && curCount >= 1)) {
           continue;
         }
-        const blocked = plan.some(
-          (other) =>
-            other.supportedBy.includes(fit.id) &&
-            (pool.stock.get(`${VEHICLE_PREFIX}${vIdx}:${other.id}`) ?? 0) >= curCount,
+        const blocked = fit.blockedBy.some(
+          (blockerId) => (pool.stock.get(`${VEHICLE_PREFIX}${vIdx}:${blockerId}`) ?? 0) >= curCount,
         );
         if (
           blocked ||
@@ -10004,8 +10048,32 @@ export class SkillProgressionEngine {
     return { dmgItem, dmgFurn };
   }
 
+  private collectVariantVehicleTotals(
+    vehicles: PlacementVariantDelta['vehicles'],
+    cone: RelevanceCone,
+  ): Map<string, number> {
+    const out = new Map<string, number>();
+    for (const ve of vehicles) {
+      if (!(ve.count > 0 && cone.vehicleSpecs.has(ve.specKey))) {
+        continue;
+      }
+      const vIdx = this.world.vehicleIdxBySpecKey.get(ve.specKey);
+      if (vIdx === undefined) {
+        continue;
+      }
+      for (const fit of cachedVehicleFittingPlan(this.index, this.world.vehicles[vIdx]!)) {
+        const vKey = `${VEHICLE_PREFIX}${vIdx}:${fit.id}`;
+        if (fit.removable && cone.vehicleKeys.has(vKey)) {
+          addStock(out, vKey, ve.count);
+        }
+      }
+    }
+    return out;
+  }
+
   private collectVariantWorldTotals(variant: PlacementVariantDelta, cone: RelevanceCone) {
     const blocks = new Set<string>();
+    const vehicles = this.collectVariantVehicleTotals(variant.vehicles, cone);
     const actors = new Map<string, number>();
     const childGroups = new Map<string, number>();
     for (const b of variant.blocks) {
@@ -10023,15 +10091,25 @@ export class SkillProgressionEngine {
         addStock(childGroups, c, this.world.placementChoiceGroups.get(c)?.initialCount ?? 1);
       }
     }
-    return { blocks, actors, childGroups };
+    return { blocks, vehicles, actors, childGroups };
   }
 
   private collectVariantSummedTotals(variant: PlacementVariantDelta, cone: RelevanceCone) {
     const liq = this.collectVariantLiquids(variant, cone);
     const { item, furn, board, rolls } = this.collectVariantStockTotals(variant, cone);
     const { dmgItem, dmgFurn } = this.collectVariantDamagedTotals(variant, cone);
-    const { blocks, actors, childGroups } = this.collectVariantWorldTotals(variant, cone);
-    return { item, liq, furn, board, rolls, dmgItem, dmgFurn, blocks, actors, childGroups };
+    const { blocks, vehicles, actors, childGroups } = this.collectVariantWorldTotals(variant, cone);
+    return { item, liq, furn, board, rolls, dmgItem, dmgFurn, blocks, vehicles, actors, childGroups };
+  }
+
+  private pushCappedMapEntries(
+    target: Map<string, { readonly val: number; readonly cap: number }[]>,
+    source: ReadonlyMap<string, number>,
+    variantCap: number,
+  ): void {
+    for (const [k, v] of source) {
+      this.pushCappedEntry(target, k, v, variantCap);
+    }
   }
 
   private relaxVariantIntoMaps(params: {
@@ -10047,6 +10125,7 @@ export class SkillProgressionEngine {
       readonly dmgItem: Map<string, Map<number, { readonly val: number; readonly cap: number }[]>>;
       readonly dmgFurn: Map<string, Map<number, { readonly val: number; readonly cap: number }[]>>;
       readonly blocks: Set<string>;
+      readonly vehicles: Map<string, { readonly val: number; readonly cap: number }[]>;
       readonly actors: Map<string, { readonly val: number; readonly cap: number }[]>;
       readonly childGroups: Map<string, { readonly val: number; readonly cap: number }[]>;
     };
@@ -10056,21 +10135,11 @@ export class SkillProgressionEngine {
       return;
     }
     const sums = this.collectVariantSummedTotals(variant, cone);
-    for (const [k, v] of sums.item) {
-      this.pushCappedEntry(maxMaps.item, k, v, variantCap);
-    }
-    for (const [k, v] of sums.liq) {
-      this.pushCappedEntry(maxMaps.liq, k, v, variantCap);
-    }
-    for (const [k, v] of sums.furn) {
-      this.pushCappedEntry(maxMaps.furn, k, v, variantCap);
-    }
-    for (const [k, v] of sums.board) {
-      this.pushCappedEntry(maxMaps.board, k, v, variantCap);
-    }
-    for (const [k, v] of sums.rolls) {
-      this.pushCappedEntry(maxMaps.rolls, k, v, variantCap);
-    }
+    this.pushCappedMapEntries(maxMaps.item, sums.item, variantCap);
+    this.pushCappedMapEntries(maxMaps.liq, sums.liq, variantCap);
+    this.pushCappedMapEntries(maxMaps.furn, sums.furn, variantCap);
+    this.pushCappedMapEntries(maxMaps.board, sums.board, variantCap);
+    this.pushCappedMapEntries(maxMaps.rolls, sums.rolls, variantCap);
     for (const [item, condMap] of sums.dmgItem) {
       for (const [cond, cnt] of condMap) {
         this.pushNestedCappedEntry({ outer: maxMaps.dmgItem, k1: item, k2: cond, val: cnt, cap: variantCap });
@@ -10084,12 +10153,9 @@ export class SkillProgressionEngine {
     for (const b of sums.blocks) {
       maxMaps.blocks.add(b);
     }
-    for (const [k, v] of sums.actors) {
-      this.pushCappedEntry(maxMaps.actors, k, v, variantCap);
-    }
-    for (const [k, v] of sums.childGroups) {
-      this.pushCappedEntry(maxMaps.childGroups, k, v, variantCap);
-    }
+    this.pushCappedMapEntries(maxMaps.vehicles, sums.vehicles, variantCap);
+    this.pushCappedMapEntries(maxMaps.actors, sums.actors, variantCap);
+    this.pushCappedMapEntries(maxMaps.childGroups, sums.childGroups, variantCap);
   }
 
   private flushChoiceGroupDamagedMaxes(params: {
@@ -10144,6 +10210,7 @@ export class SkillProgressionEngine {
         ReadonlyMap<number, readonly { readonly val: number; readonly cap: number }[]>
       >;
       readonly blocks: ReadonlySet<string>;
+      readonly vehicles: ReadonlyMap<string, readonly { readonly val: number; readonly cap: number }[]>;
       readonly actors: ReadonlyMap<string, readonly { readonly val: number; readonly cap: number }[]>;
       readonly childGroups: ReadonlyMap<string, readonly { readonly val: number; readonly cap: number }[]>;
     };
@@ -10172,6 +10239,9 @@ export class SkillProgressionEngine {
     }
     for (const b of maxMaps.blocks) {
       optStock.set(`${BLOCK_PREFIX}${b}`, Number.POSITIVE_INFINITY);
+    }
+    for (const [k, entries] of maxMaps.vehicles) {
+      addStock(optStock, k, this.boundedTopDrawsSum(entries, count));
     }
     for (const [k, entries] of maxMaps.actors) {
       addStock(optStock, `${ACTOR_DMG_PREFIX}${k}`, this.boundedTopDrawsSum(entries, count));
@@ -10215,6 +10285,7 @@ export class SkillProgressionEngine {
       dmgItem: new Map<string, Map<number, { readonly val: number; readonly cap: number }[]>>(),
       dmgFurn: new Map<string, Map<number, { readonly val: number; readonly cap: number }[]>>(),
       blocks: new Set<string>(),
+      vehicles: new Map<string, { readonly val: number; readonly cap: number }[]>(),
       actors: new Map<string, { readonly val: number; readonly cap: number }[]>(),
       childGroups: new Map<string, { readonly val: number; readonly cap: number }[]>(),
     };
@@ -11193,6 +11264,28 @@ export class SkillProgressionEngine {
     }
   }
 
+  private addChoiceVariantVehicleSuppliers(
+    cone: RelevanceCone,
+    vehicles: PlacementVariantDelta['vehicles'],
+    step: WitnessSupplyStep,
+    addSup: (k: string, s: WitnessSupplyStep) => void,
+  ): void {
+    for (const ve of vehicles) {
+      if (!(ve.count > 0 && cone.vehicleSpecs.has(ve.specKey))) {
+        continue;
+      }
+      const vIdx = this.world.vehicleIdxBySpecKey.get(ve.specKey);
+      if (vIdx === undefined) {
+        continue;
+      }
+      for (const fit of cachedVehicleFittingPlan(this.index, this.world.vehicles[vIdx]!)) {
+        if (fit.removable && cone.vehicleKeys.has(`${VEHICLE_PREFIX}${vIdx}:${fit.id}`)) {
+          addSup(`veh:${vIdx}:${fit.id}`, step);
+        }
+      }
+    }
+  }
+
   private addChoiceVariantWorldSuppliers(
     cone: RelevanceCone,
     v: PlacementVariantDelta,
@@ -11204,6 +11297,7 @@ export class SkillProgressionEngine {
         addSup(`block:${b}`, step);
       }
     }
+    this.addChoiceVariantVehicleSuppliers(cone, v.vehicles, step, addSup);
     for (const a of v.actorTypes) {
       if (cone.actorDamageIds.has(a.actor)) {
         addSup(`actor:${a.actor}`, step);
@@ -11352,7 +11446,7 @@ export class SkillProgressionEngine {
 
   private addVehicleSupplySteps(cone: RelevanceCone, addSup: (k: string, s: WitnessSupplyStep) => void): void {
     for (const [vIdx, veh] of this.world.vehicles.entries()) {
-      for (const fit of cachedVehicleFittingPlan(this.index, veh.blueprint, veh.removed)) {
+      for (const fit of cachedVehicleFittingPlan(this.index, veh)) {
         if (fit.removable && cone.vehicleKeys.has(`${VEHICLE_PREFIX}${vIdx}:${fit.id}`) && cone.items.has(fit.part)) {
           addSup(`item:${fit.part}`, { kind: 'vehicle', vIdx, fitId: fit.id });
         }
@@ -11539,6 +11633,42 @@ export class SkillProgressionEngine {
     }
   }
 
+  private enqueueVehicleSupplyPrereqs(params: {
+    readonly cone: RelevanceCone;
+    readonly curPool: MutableFinitePool;
+    readonly vIdx: number;
+    readonly fitId: string;
+    readonly enqueue: (k: string) => void;
+  }): void {
+    const { cone, curPool, vIdx, fitId, enqueue } = params;
+    const veh = this.world.vehicles[vIdx];
+    if (!veh) {
+      return;
+    }
+    const plan = cachedVehicleFittingPlan(this.index, veh);
+    const seen = new Set<string>();
+    const visitFit = (id: string) => {
+      if (seen.has(id)) {
+        return;
+      }
+      seen.add(id);
+      if ((curPool.stock.get(`${VEHICLE_PREFIX}${vIdx}:${id}`) ?? 0) < 1) {
+        enqueue(`veh:${vIdx}:${id}`);
+      }
+      const fit = plan.find((f) => f.id === id);
+      if (!fit) {
+        return;
+      }
+      if (fit.qualities.length > 0) {
+        this.enqueueQualityItems(cone, Object.fromEntries(fit.qualities), enqueue);
+      }
+      for (const blId of fit.blockedBy) {
+        visitFit(blId);
+      }
+    };
+    visitFit(fitId);
+  }
+
   private enqueueSupplyPrereqs(params: {
     readonly step: WitnessSupplyStep;
     readonly cone: RelevanceCone;
@@ -11577,6 +11707,9 @@ export class SkillProgressionEngine {
         return;
       case 'shot':
         this.enqueueShotSupplyPrereqs(cone, curPool, s.calibre, enqueue);
+        return;
+      case 'vehicle':
+        this.enqueueVehicleSupplyPrereqs({ cone, curPool, vIdx: s.vIdx, fitId: s.fitId, enqueue });
         return;
       default:
         return;

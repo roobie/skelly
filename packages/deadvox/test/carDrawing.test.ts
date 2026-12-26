@@ -11,7 +11,7 @@ import {
   steeringWheelsOf,
 } from '@skelly/presentation/internal/vehicle/cab.ts';
 import type { CabState } from '@skelly/presentation/internal/vehicle/carDrawing.ts';
-import { carryOf, type Placement, PoseTrail } from '@skelly/presentation/vehicles';
+import { carryOf, drawnAt, type Placement } from '@skelly/presentation/vehicles';
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { CarPose } from './vehicleBench.ts';
@@ -33,18 +33,16 @@ const poseAt = (position: Vector3, rotation: Quaternion): CarPose => ({
 
 const forwardOf = (rotation: Quaternion): Vector3 => new Vector3(0, 0, 1).applyQuaternion(rotation);
 
-describe('pose trail', () => {
+describe('a car drawn part way through a step', () => {
   const start = new Vector3(1, 2, 3);
   const rotation = turned(Math.PI / 2);
   const moved = start.clone().addScaledVector(forwardOf(rotation), 0.5);
 
-  it('draws the start of the last step at share 0 and where the step left the car at share 1', () => {
-    const trail = new PoseTrail();
-    trail.record(poseAt(start.clone().addScaledVector(forwardOf(rotation), -0.5), rotation));
-    trail.record(poseAt(start, rotation));
+  it('draws the start of the step at share 0 and where the step left the car at share 1', () => {
+    const step = { from: poseAt(start, rotation), pose: poseAt(moved, rotation) };
 
-    expect(trail.drawn(poseAt(moved, rotation), 0).position.distanceTo(start)).toBeCloseTo(0, CLOSE);
-    expect(trail.drawn(poseAt(moved, rotation), 1).position.distanceTo(moved)).toBeCloseTo(0, CLOSE);
+    expect(drawnAt({ ...step, share: 0 }).position.distanceTo(start)).toBeCloseTo(0, CLOSE);
+    expect(drawnAt({ ...step, share: 1 }).position.distanceTo(moved)).toBeCloseTo(0, CLOSE);
   });
 });
 

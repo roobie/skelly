@@ -103,6 +103,6 @@ local apcSupports = {
         site: { provider: if row < 2 then 'apc_axle_steered' else 'apc_axle_driven', key: 'wheel_%d' % row },
       }
       for row in std.range(0, 3)
-    }) },
+    } + { battery: vehicles.batteryWork('truck_battery_tray') }) },
   ],
 }))

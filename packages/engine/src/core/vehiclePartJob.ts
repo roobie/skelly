@@ -15,7 +15,7 @@ import {
   startSpareRefusal,
 } from './partService.ts';
 import { needsLiftingGear } from './vehicleBlueprint.ts';
-import { copyVehicleWorkPlacement, siteWiring, type VehicleInstance } from './vehicleInstances.ts';
+import { copyVehicleWorkPlacement, shutBehind, siteWiring, type VehicleInstance } from './vehicleInstances.ts';
 import type { Settling } from './vehicleSettling.ts';
 
 /** How a job that leaves build `vehicleId` with `after` for fittings moves it (`vehicleSettling.ts`, `planSettling`). */
@@ -89,6 +89,13 @@ const siteRefusal = (inventory: Inventory, job: PartJob<PlannedVehicleSite>): st
     : undefined;
 };
 
+/** Why a shut cover keeps the site out of reach. An empty site is no fitting, so the build's own site says what lies over it. */
+const coverRefusal = (inventory: Inventory, { site }: PartJob<PlannedVehicleSite>): string | undefined => {
+  const vehicle = inventory.vehicles.get(site.vehicleId)!;
+  const behind = vehicle.sites.find(({ id }) => id === site.target.id)?.behind;
+  return shutBehind(vehicle, behind) ? coreMessage(inventory.registry, 'shutAway') : undefined;
+};
+
 /** Why a part job on a vehicle can't run now, at Start, at each resume and at completion alike. */
 const partServiceRefusal = (
   inventory: Inventory,
@@ -98,7 +105,8 @@ const partServiceRefusal = (
 ): string | undefined => {
   const { registry } = inventory;
   const { vehicleId, target } = job.site;
-  const blocked = vehicleRefusal(inventory, job, context.work) ?? siteRefusal(inventory, job);
+  const blocked =
+    vehicleRefusal(inventory, job, context.work) ?? siteRefusal(inventory, job) ?? coverRefusal(inventory, job);
   if (blocked) {
     return blocked;
   }

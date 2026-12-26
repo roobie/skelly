@@ -401,9 +401,9 @@ and wall-clock time cannot be silently confused. The pure simulation accepts
 Sim time only; Game time derives from it through the world's clock, while
 Real time stays at the frame, input, and presentation boundary. Duration and
 rate conversions use named helpers, and content rates use the Game clock so
-clock-ratio tuning does not retune content. A vehicle engine's idle rate is on the
-Sim clock instead, which a car drives by: its range must stay true when the pace of
-days changes. See `packages/engine/src/core/time.ts`,
+clock-ratio tuning does not retune content. A vehicle engine's idle rate and charging
+power are on the Sim clock instead, which a car drives by: its range and its battery
+must stay true when the pace of days changes. See `packages/engine/src/core/time.ts`,
 `packages/engine/src/core/temporalFields.ts`, and the `lint:time` contract in
 `packages/deadvox/tools/time-lint.mjs`.
 
@@ -561,6 +561,11 @@ multiplayer and cross-browser replay hold; see
 [ADR 0008](docs/decisions/0008-deterministic-world.md). Systems communicate through events rather than calling one
 another directly, which keeps consequences observable and boundaries testable.
 
+A step also ends where the running work is due to, because a large step would
+otherwise charge the player the rest of it on top of the time the work was shown
+to take. Shortening every step instead would make a long rest costly. The needs
+end their step there too, since they count a rest only while its job stands. See
+`packages/engine/src/core/longAction.ts`, `LongActions.endsAt`.
 
 ## Saves
 

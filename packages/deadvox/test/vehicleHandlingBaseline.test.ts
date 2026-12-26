@@ -18,7 +18,6 @@ import { type CarPose, VehicleBench } from './vehicleBench.ts';
 import { stanceOfCar } from './vehicleContactRollover.ts';
 import {
   cruise,
-  driveSpikeRegistry,
   FLAT,
   GRAVITY,
   GROUND_BLOCK,
@@ -26,6 +25,7 @@ import {
   type ParkedCar,
   parkedCars,
   sourceOf,
+  vehicleTrackRegistry,
 } from './vehicleTestSupport.ts';
 
 const BLOCK = scale.blockSize;
@@ -43,12 +43,12 @@ const percentText = (share: number): string => `${Math.round(100 * share)}%`;
 const finite = ({ position: { x, y, z } }: CarPose): boolean => Number.isFinite(x + y + z);
 
 const carsByBlueprint = (): ReadonlyMap<string, ParkedCar> =>
-  new Map(parkedCars(driveSpikeRegistry()).map((car) => [car.blueprint, car]));
+  new Map(parkedCars(vehicleTrackRegistry()).map((car) => [car.blueprint, car]));
 
 const carOf = (cars: ReadonlyMap<string, ParkedCar>, blueprint: string): ParkedCar => {
   const car = cars.get(blueprint);
   if (!car) {
-    throw new Error(`The drive spike's content has no ${blueprint} to probe`);
+    throw new Error(`The vehicle track's content has no ${blueprint} to probe`);
   }
   return car;
 };

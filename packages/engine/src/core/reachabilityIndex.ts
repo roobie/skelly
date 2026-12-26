@@ -10,7 +10,8 @@ import { magazineSpec, magazineWellCalibre } from './magazine.ts';
 import { blockFallResult, blockTransitions, rubbleBlockIds } from './rubble.ts';
 import type { FixedLootItemDef, GroundLootSupply, PartBlueprintDef } from './schema.ts';
 import type { CompiledTemplate } from './templates.ts';
-import { needsLiftingGear } from './vehicleBlueprint.ts';
+import { fallenWith, needsLiftingGear } from './vehicleBlueprint.ts';
+import { type HandSet, mostItCouldLose, surelyGone } from './vehicleState.ts';
 
 const CALIBRE_SLUG_CHARACTERS = new Map([
   ['.', '_d_'],
@@ -156,11 +157,18 @@ export interface VehicleStowedEntry {
   readonly fillRange?: readonly [number, number] | undefined;
 }
 
+export interface VehicleFittingSpec extends HandSet {
+  readonly blueprint: string;
+  readonly state?: string | undefined;
+}
+
 export interface VehicleFittingPlan {
   readonly id: string;
   readonly part: string;
   readonly supportedBy: readonly string[];
-  /** Matches `Inventory.vehiclePlacementRefusal`: serviceable mount match and authored service or addon. */
+  /** Present fittings resting on this fitting that cannot already be absent when this fitting is kept. */
+  readonly blockedBy: readonly string[];
+  /** Matches `Inventory.vehiclePlacementRefusal` and transitive unremovable blocker closure. */
   readonly removable: boolean;
   readonly serviceMount?: string | undefined;
   readonly qualities: readonly (readonly [string, number])[];
@@ -180,60 +188,112 @@ export const partNeedsLiftingGear = (registry: Registry, partId: string): boolea
   return needsLiftingGear(registry, partId);
 };
 
-export const vehicleFittingPlan = (
-  registry: Registry,
-  blueprintId: string,
-  removed?: readonly string[],
-): readonly VehicleFittingPlan[] => {
-  const blueprint = registry.vehicleBlueprints.get(blueprintId);
-  if (!blueprint) {
-    return [];
-  }
-  const gone = new Set(removed ?? []);
-  const presentIds = new Set(blueprint.fittings.filter(({ id }) => !gone.has(id)).map(({ id }) => id));
-  const plans: VehicleFittingPlan[] = [];
-  for (const fitting of blueprint.fittings) {
-    if (gone.has(fitting.id)) {
-      continue;
+export const vehicleFittingSpecKey = (spec: VehicleFittingSpec): string => {
+  const sortedList = (items?: readonly string[]) =>
+    items && items.length > 0 ? [...items].sort(compareCodeUnits).join(',') : '';
+  const sortedKeys = (rec?: Readonly<Record<string, unknown>>) => {
+    const keys = rec ? Object.keys(rec) : [];
+    return keys.length > 0 ? keys.sort(compareCodeUnits).join(',') : '';
+  };
+  return [
+    spec.blueprint,
+    spec.state ?? '',
+    sortedList(spec.removed),
+    sortedList(spec.open),
+    sortedKeys(spec.wear),
+    sortedKeys(spec.liquids),
+    sortedKeys(spec.charge),
+  ].join('\0');
+};
+
+const computePeelableFittingIds = (
+  entries: readonly { readonly id: string; readonly ownRemovable: boolean; readonly blockedBy: readonly string[] }[],
+): Set<string> => {
+  const peelable = new Set<string>();
+  let progressed = true;
+  while (progressed) {
+    progressed = false;
+    for (const entry of entries) {
+      if (peelable.has(entry.id) || !entry.ownRemovable) {
+        continue;
+      }
+      if (entry.blockedBy.every((blockerId) => peelable.has(blockerId))) {
+        peelable.add(entry.id);
+        progressed = true;
+      }
     }
+  }
+  return peelable;
+};
+
+const buildRawFittingEntries = (
+  registry: Registry,
+  spec: VehicleFittingSpec,
+  blueprint: NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>,
+  stateDef: ReturnType<Registry['vehicleStates']['get']>,
+) => {
+  const gone = stateDef
+    ? surelyGone(registry, stateDef, blueprint, spec)
+    : fallenWith(blueprint.fittings, spec.removed ?? []);
+  const present = blueprint.fittings.filter(({ id }) => !gone.has(id));
+  const presentIds = new Set(present.map(({ id }) => id));
+  const includeKit = (stateDef?.kit ?? 1) > 0;
+  return present.map((fitting) => {
     const partDef = registry.items.get(fitting.part)?.vehicle;
     const service = fitting.service ?? partDef?.service;
-    const removable = Boolean(
+    const ownRemovable = Boolean(
       partDef?.mount &&
         service &&
         partDef.mount === service.mount &&
         (fitting.service || partDef.addon) &&
         !partNeedsLiftingGear(registry, fitting.part),
     );
-    const stowed: VehicleStowedEntry[] = Object.entries(fitting.stowed ?? {}).map(([slot, item]) => ({
-      item,
-      ...(fitting.stowedFill?.[slot] ? { fillRange: fitting.stowedFill[slot] } : {}),
-    }));
-    plans.push({
+    const possible = stateDef
+      ? mostItCouldLose(registry, stateDef, blueprint, { ...spec, open: [...(spec.open ?? []), fitting.id] })
+      : gone;
+    const blockedBy = present
+      .filter((other) => other.id !== fitting.id && other.supportedBy.includes(fitting.id) && !possible.has(other.id))
+      .map((other) => other.id);
+    const stowed: VehicleStowedEntry[] = includeKit
+      ? Object.entries(fitting.stowed ?? {}).map(([slot, item]) => ({
+          item,
+          ...(fitting.stowedFill?.[slot] ? { fillRange: fitting.stowedFill[slot] } : {}),
+        }))
+      : [];
+    return {
       id: fitting.id,
       part: fitting.part,
       supportedBy: fitting.supportedBy.filter((support) => presentIds.has(support)),
-      removable,
+      blockedBy,
+      ownRemovable,
       ...(fitting.service ? { serviceMount: fitting.service.mount } : {}),
       qualities: Object.entries(service?.qualities ?? {}),
       stowed,
-    });
+    };
+  });
+};
+
+export const vehicleFittingPlan = (registry: Registry, spec: VehicleFittingSpec): readonly VehicleFittingPlan[] => {
+  const blueprint = registry.vehicleBlueprints.get(spec.blueprint);
+  if (!blueprint) {
+    return [];
   }
-  return plans;
+  const stateDef = spec.state === undefined ? undefined : registry.vehicleStates.get(spec.state);
+  const raw = buildRawFittingEntries(registry, spec, blueprint, stateDef);
+  const peelable = computePeelableFittingIds(raw);
+  return raw.map(({ ownRemovable: _own, ...rest }) => ({ ...rest, removable: peelable.has(rest.id) }));
 };
 
 export const cachedVehicleFittingPlan = (
   index: StaticReachabilityIndex,
-  blueprintId: string,
-  removed?: readonly string[],
+  spec: VehicleFittingSpec,
 ): readonly VehicleFittingPlan[] => {
-  const key =
-    removed && removed.length > 0 ? `${blueprintId}\0${[...removed].sort(compareCodeUnits).join('\0')}` : blueprintId;
+  const key = vehicleFittingSpecKey(spec);
   const cached = index.vehicleFittingPlanCache.get(key);
   if (cached !== undefined) {
     return cached;
   }
-  const plan = vehicleFittingPlan(index.registry, blueprintId, removed);
+  const plan = vehicleFittingPlan(index.registry, spec);
   index.vehicleFittingPlanCache.set(key, plan);
   return plan;
 };
@@ -265,6 +325,7 @@ export interface TemplateSummary {
   readonly lootContext: CompiledTemplate['lootContext'];
   readonly pieces: readonly TemplatePieceSummary[];
   readonly groundLoot: readonly TemplateGroundLootSummary[];
+  readonly vehicles: readonly VehicleFittingSpec[];
   readonly spawns: readonly { readonly actor: string; readonly outfitMix?: string | undefined }[];
   readonly blocks: readonly string[];
   readonly hasSolid: boolean;
@@ -1190,6 +1251,15 @@ export const summarizeTemplateDirect = (registry: Registry, template: CompiledTe
     ...(point.lootUsage === undefined ? {} : { lootUsage: point.lootUsage }),
     ...(point.lootDepth === undefined ? {} : { lootDepth: point.lootDepth }),
   }));
+  const vehicles: VehicleFittingSpec[] = (template.vehicles ?? []).map((vehicle) => ({
+    blueprint: vehicle.blueprint,
+    ...(vehicle.state === undefined ? {} : { state: vehicle.state }),
+    ...(vehicle.removed === undefined ? {} : { removed: vehicle.removed }),
+    ...(vehicle.wear === undefined ? {} : { wear: vehicle.wear }),
+    ...(vehicle.liquids === undefined ? {} : { liquids: vehicle.liquids }),
+    ...(vehicle.charge === undefined ? {} : { charge: vehicle.charge }),
+    ...(vehicle.open === undefined ? {} : { open: vehicle.open }),
+  }));
   const spawns = template.spawns
     .filter((spawn) => spawn.chance > 0)
     .map((spawn) => ({
@@ -1202,6 +1272,7 @@ export const summarizeTemplateDirect = (registry: Registry, template: CompiledTe
     lootContext: template.lootContext,
     pieces,
     groundLoot,
+    vehicles,
     spawns,
     blocks: blockIds,
     hasSolid,
@@ -1356,11 +1427,16 @@ const touchReadFurniture = (reading: Registry, lists: readonly Iterable<string>[
 
 const touchReadVehicles = (
   reading: Registry,
-  vehicles: readonly { readonly blueprint: string }[],
+  vehicles: readonly { readonly blueprint: string; readonly state?: string | undefined }[],
   touchItem: (id: string) => void,
 ): void => {
   const touched = new Set<string>();
+  const touchedStates = new Set<string>();
   for (const vehicle of vehicles) {
+    if (vehicle.state !== undefined && !touchedStates.has(vehicle.state)) {
+      touchedStates.add(vehicle.state);
+      void reading.vehicleStates.get(vehicle.state);
+    }
     if (touched.has(vehicle.blueprint)) {
       continue;
     }
@@ -1433,6 +1509,7 @@ export const touchStaticIndexSections = (registry: Registry): void => {
   void registry.recipes.size;
   void registry.partBlueprints.size;
   void registry.vehicleBlueprints.size;
+  void registry.vehicleStates.size;
   void registry.vehiclePartKinds.size;
   void registry.blockMaterials.size;
   void registry.meleeClasses.size;

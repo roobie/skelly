@@ -10,6 +10,7 @@ import { claimed } from './capabilities.ts';
 import { cargoGrid, cargoSpaceItem, fitIssue } from './cargoSpace.ts';
 import { DEFAULT_HANDED_CHARACTER, dominantSide, type HandedCharacter, offSide } from './character.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
+import { batteryCapacityMicrojoules } from './consumable.ts';
 import type { ItemDef, RecipeDef, Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { type CoreMessageKey, coreLabel, coreMessage, coreRefusal, type Refusal, RefusalError } from './coreText.ts';
@@ -166,6 +167,20 @@ export const workInProgressItem = (registry: Registry): ItemDef => {
     throw new Error('Expected exactly one work-in-progress item definition');
   }
   return definitions[0]!;
+};
+
+/** A lookup that walks the inventory, kept until the inventory changes, for callers that ask every tick. */
+export const keptByVersion = <T>(
+  inventory: { readonly version: number },
+  find: (uid: number) => T,
+): ((uid: number) => T) => {
+  let kept: { uid: number; version: number; found: T } | undefined;
+  return (uid) => {
+    if (kept?.uid !== uid || kept.version !== inventory.version) {
+      kept = { uid, version: inventory.version, found: find(uid) };
+    }
+    return kept.found;
+  };
 };
 
 /** Ordinary dropping and craft retirement share the same bounded neighborhood. */
@@ -415,7 +430,7 @@ export type FactoryVehicleSpec = Pick<VehicleInstance, 'placementKey' | 'origin'
   readonly blueprint: string;
 };
 /** What a caller may ask of a factory build beyond leaving fittings off. */
-export type FactoryVehicleInputs = Pick<VehicleFactory, 'state' | 'shut' | 'wear' | 'liquids' | 'open'>;
+export type FactoryVehicleInputs = Pick<VehicleFactory, 'state' | 'shut' | 'wear' | 'liquids' | 'charge' | 'open'>;
 
 export class Inventory {
   readonly registry: Registry;
@@ -1402,7 +1417,7 @@ export class Inventory {
     const firstUid = this.factory.next;
     const built = this.factoryVehicle(spec, { ...inputs, absent, firstUid });
     const vehicle = { ...built, origin: rest(built) };
-    const { state, shut, wear, liquids, open } = inputs;
+    const { state, shut, wear, liquids, charge, open } = inputs;
     const vehicleId = this.vehicles.add(this.registry, vehicle, {
       firstUid,
       ...(state !== undefined && { state }),
@@ -1411,6 +1426,7 @@ export class Inventory {
       ...(absent.length > 0 && { absent: [...absent] }),
       ...(wear && Object.keys(wear).length > 0 && { wear: { ...wear } }),
       ...(liquids && Object.keys(liquids).length > 0 && { liquids: structuredClone(liquids) }),
+      ...(charge && Object.keys(charge).length > 0 && { charge: { ...charge } }),
       ...(open && open.length > 0 && { open: [...open] }),
     });
     this.version += 1;
@@ -1429,6 +1445,7 @@ export class Inventory {
       ...(inputs.absent ?? []),
       ...Object.keys(inputs.wear ?? {}),
       ...Object.keys(inputs.liquids ?? {}),
+      ...Object.keys(inputs.charge ?? {}),
       ...(inputs.open ?? []),
       ...shut,
     ];
@@ -1446,7 +1463,7 @@ export class Inventory {
         { state, blueprint, placementKey: spec.placementKey, hand: { ...inputs, removed: inputs.absent } },
         this.worldSeed("A parked vehicle's state"),
       );
-    const { absent = [], wear = {}, liquids = {} } = drawn ? { ...drawn, absent: drawn.removed } : inputs;
+    const { absent = [], wear = {}, liquids = {}, charge = {} } = drawn ? { ...drawn, absent: drawn.removed } : inputs;
     const open = (drawn ?? inputs).open ?? [];
     const factory = firstUid === this.factory.next ? this.factory : new ItemFactory(firstUid);
     return {
@@ -1469,6 +1486,10 @@ export class Inventory {
           const held = liquids[fitting.id];
           if (held !== undefined) {
             item.liquidContents = { kind: 'filled', ...held };
+          }
+          const share = charge[fitting.id];
+          if (share !== undefined) {
+            item.batteryMicrojoules = Math.floor(share * batteryCapacityMicrojoules(this.registry, item.type)!);
           }
           this.stowLoadOut(item, fitting, { placementKey: spec.placementKey, factory, gone: drawn?.unstowed });
           const stands = open.includes(fitting.id) && !shut.includes(fitting.id);

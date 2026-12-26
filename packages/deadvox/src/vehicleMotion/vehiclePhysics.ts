@@ -33,9 +33,11 @@ const physics: VehiclePhysics = ({ simulationWorld, registry, config }) => {
   if (columnsOut > config.radiusChunks) {
     throw new Error(`Vehicles read ground ${columnsOut} chunks out, beyond the view radius`);
   }
+  const port = createRapierPort({ api, registry, source, gravity: worldGravity(registry) });
   return {
-    port: createRapierPort({ api, registry, source, gravity: worldGravity(registry) }),
+    port,
     columnPublished: (cx, cz) => simulationWorld.getChunk(cx, minCy, cz) !== NOT_LOADED,
+    colliderLines: () => port.world()?.debugRender(),
   };
 };
 
