@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { baseContentSources } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { buildFixtureRegistry } from './economyFixtures.ts';
-import { TURRET, turretDevice, turretPiece, turretSound, turretSpec, withTurret } from './turretFixture.ts';
+import { TURRET, turretDevice, turretLook, turretPiece, turretSound, turretSpec, withTurret } from './turretFixture.ts';
 
 const MUTE = 'fixture_mute_beam';
 const SPACED = 'fixture_spaced_beam';
@@ -34,6 +34,11 @@ const unfit = [
   },
   { title: 'an unknown damage kind', piece: beam({ kind: 'no_kind' }), refusal: 'no damage kind "no_kind"' },
   { title: 'an unknown sound', piece: beam({ sound: 'no_sound' }), refusal: 'no sound event "no_sound"' },
+  {
+    title: 'an unknown lock sound',
+    piece: spec({ lockSound: 'no_lock_sound' }),
+    refusal: 'no sound event "no_lock_sound"',
+  },
   { title: 'a beam no actor can hear', piece: beam({ sound: MUTE }), refusal: LOSES_SHOTS },
   { title: 'a beam that cannot sound twice at once', piece: beam({ sound: SPACED }), refusal: LOSES_SHOTS },
   {
@@ -78,5 +83,22 @@ describe('turret content', () => {
     ['a beam that does no damage', beam({ damage: 0 })],
   ])('refuses %s', (_, piece) => {
     expect(safeParse(FurnitureSchema, piece).success).toBe(false);
+  });
+
+  it('refuses a round part whose outline runs backwards, which would be drawn inside out', () => {
+    const outline = [
+      { at: 0, radius: 0.1 },
+      { at: 0.2, radius: 0.1 },
+    ];
+    const admits = (points: typeof outline) => {
+      const barrel = { position: [0, 0, 0], axis: 'z', outline: points, sides: 8, color: '#777777' };
+      const instruments = { ...turretLook, head: [barrel] };
+      return safeParse(
+        FurnitureSchema,
+        turretPiece({ power: { device: TURRET, fuelLitres: 0, enabled: true, instruments } }),
+      ).success;
+    };
+    expect(admits(outline)).toBe(true);
+    expect(admits([...outline].reverse())).toBe(false);
   });
 });
