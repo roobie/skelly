@@ -10,6 +10,7 @@ import { magazineSpec, magazineWellCalibre } from './magazine.ts';
 import { blockFallResult, blockTransitions, rubbleBlockIds } from './rubble.ts';
 import type { FixedLootItemDef, GroundLootSupply, PartBlueprintDef } from './schema.ts';
 import type { CompiledTemplate } from './templates.ts';
+import { needsLiftingGear } from './vehicleBlueprint.ts';
 
 const CALIBRE_SLUG_CHARACTERS = new Map([
   ['.', '_d_'],
@@ -166,6 +167,19 @@ export interface VehicleFittingPlan {
   readonly stowed: readonly VehicleStowedEntry[];
 }
 
+/** Mirrors runtime `vehiclePartJob.ts` hand-lifting gate while tolerating model-free test fixtures. */
+export const partNeedsLiftingGear = (registry: Registry, partId: string): boolean => {
+  const item = registry.items.get(partId);
+  if (!(item?.vehicle && item.model)) {
+    return false;
+  }
+  const model = registry.models.get(item.model);
+  if (!model?.parts) {
+    return false;
+  }
+  return needsLiftingGear(registry, partId);
+};
+
 export const vehicleFittingPlan = (
   registry: Registry,
   blueprintId: string,
@@ -185,7 +199,11 @@ export const vehicleFittingPlan = (
     const partDef = registry.items.get(fitting.part)?.vehicle;
     const service = fitting.service ?? partDef?.service;
     const removable = Boolean(
-      partDef?.mount && service && partDef.mount === service.mount && (fitting.service || partDef.addon),
+      partDef?.mount &&
+        service &&
+        partDef.mount === service.mount &&
+        (fitting.service || partDef.addon) &&
+        !partNeedsLiftingGear(registry, fitting.part),
     );
     const stowed: VehicleStowedEntry[] = Object.entries(fitting.stowed ?? {}).map(([slot, item]) => ({
       item,
@@ -1065,6 +1083,7 @@ export const touchStaticIndexSections = (registry: Registry): void => {
   void registry.recipes.size;
   void registry.partBlueprints.size;
   void registry.vehicleBlueprints.size;
+  void registry.vehiclePartKinds.size;
   void registry.blockMaterials.size;
   void registry.meleeClasses.size;
   void registry.body.size;

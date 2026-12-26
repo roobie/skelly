@@ -18,6 +18,7 @@ import {
   buildStaticIndex,
   cachedVehicleFittingPlan,
   type ExclusiveTag,
+  partNeedsLiftingGear,
   type StaticReachabilityIndex,
   spentCaseId,
   type VehicleFittingPlan,
@@ -4123,7 +4124,7 @@ const collectVacantVehicleMounts = (params: {
   const reachableMountKinds = new Set<string>();
   for (const itemId of reachableItems) {
     const m = registry.items.get(itemId)?.vehicle?.mount;
-    if (m !== undefined) {
+    if (m !== undefined && !partNeedsLiftingGear(registry, itemId)) {
       reachableMountKinds.add(m);
     }
   }
@@ -4648,6 +4649,19 @@ const hasCutOperationSink = (def: ItemDef, sink: SinkContext): boolean => {
   return false;
 };
 
+const hasVehiclePartSink = (def: ItemDef, sink: SinkContext): boolean => {
+  if (!def.vehicle || partNeedsLiftingGear(sink.index.registry, def.id)) {
+    return false;
+  }
+  if (def.vehicle.addon) {
+    return (
+      sink.reachableVehicleAddonFloors.has(def.vehicle.addon.requires) &&
+      allQualitiesMetIn(sink.availableQualities, def.vehicle.service?.qualities)
+    );
+  }
+  return Boolean(def.vehicle.mount && sink.reachableVehicleMounts.has(def.vehicle.mount));
+};
+
 const hasToolVesselOrPartSink = (def: ItemDef, sink: SinkContext): boolean => {
   const { index, reachableItems } = sink;
   if (def.consumable && (index.devicesAcceptingConsumable.get(def.id) ?? []).some((dev) => reachableItems.has(dev))) {
@@ -4666,21 +4680,7 @@ const hasToolVesselOrPartSink = (def: ItemDef, sink: SinkContext): boolean => {
   ) {
     return true;
   }
-  if (sink.accessibleHousingParts.has(def.id)) {
-    return true;
-  }
-  if (def.vehicle) {
-    if (def.vehicle.addon) {
-      return (
-        sink.reachableVehicleAddonFloors.has(def.vehicle.addon.requires) &&
-        allQualitiesMetIn(sink.availableQualities, def.vehicle.service?.qualities)
-      );
-    }
-    if (def.vehicle.mount) {
-      return sink.reachableVehicleMounts.has(def.vehicle.mount);
-    }
-  }
-  return false;
+  return sink.accessibleHousingParts.has(def.id) || hasVehiclePartSink(def, sink);
 };
 
 const hasAccessibleRecoverySink = (def: ItemDef, sink: SinkContext): boolean => {

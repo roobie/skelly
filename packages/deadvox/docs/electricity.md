@@ -453,8 +453,9 @@ the player alone: one tells a live turret from a dead one and the other warns th
 gives the home away.
 
 The emitter is the rare part, and the rest is common salvage that any mechanic can mend. Taking a turret apart always
-gives the emitter back, so moving or rebuilding a defence never destroys the find. The turret has no build recipe
-until the emitter has a loot row (#2320): with no way to find the part, the recipe could never be made. A turret takes
+gives the emitter back, so moving or rebuilding a defence never destroys the find. The turret has no build or production
+repair recipe until the emitter has a loot row (#2320): with no way to find the part, neither recipe could ever run in
+play; the look start keeps `repair_laser_turret` so repair can still be exercised on its loose turret. A turret takes
 as much breaking as a siren, so zombies can put it out only by working at it.
 
 See `packages/mods/skelly.electric-power/turret.content.ts`. To check it by eye and by play, use

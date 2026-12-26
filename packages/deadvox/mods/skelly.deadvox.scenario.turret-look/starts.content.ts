@@ -63,6 +63,23 @@ const origin: Vec3 = [-6, 21, -6];
 const block = (x: number, y: number, z: number): Vec3 => [origin[0] * 2 + x, origin[1] * 2 + y, origin[2] * 2 + z];
 
 export default {
+  // Kept in the look start until the emitter has a loot row (#2320) and a production world can yield a turret.
+  recipes: [
+    {
+      id: 'repair_laser_turret',
+      category: 'repair_electrical',
+      kind: 'repair',
+      tags: ['electrical', 'metal'],
+      searchTerms: ['turret', 'laser'],
+      result: { item: 'scrap_steel', count: 1 },
+      timeGameMinutes: 15,
+      skillUnlock: { skill: 'mechanics', level: 1 },
+      skills: { mechanics: 1 },
+      qualities: { screwing: 1 },
+      components: [[{ item: 'circuit_board', count: 1 }], [{ item: 'copper_wire', count: 1 }]],
+      repair: { entity: 'laser_turret', skill: 'mechanics', amount: 20, perSkill: 10 },
+    },
+  ],
   templates: [
     {
       id: 'turret_look_yard',

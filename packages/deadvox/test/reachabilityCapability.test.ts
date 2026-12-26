@@ -1166,6 +1166,25 @@ describe('runtime-faithful capability validation', () => {
     expect(bothTools.toolReachable.has('fixture_v_outer')).toBe(true);
     expect(bothTools.toolReachable.has('fixture_v_inner')).toBe(true);
     expect(bothTools.toolReachable.has('fixture_v_welded')).toBe(false);
+
+    // Parts whose model mass exceeds their `vehiclePartKinds` `handKilograms` limit cannot be removed by hand,
+    // blocking both the heavy outer part itself and the inner part it rests on.
+    const heavyModel = baseline.items.get('starter_motor_light')!.model!;
+    registry.items.set(
+      'fixture_v_outer',
+      materialItem('fixture_v_outer', {
+        model: heavyModel,
+        vehicle: { ...structuredClone(sampleVehicle), mount: 'bolt' },
+      }),
+    );
+    registry.vehiclePartKinds.clear();
+    registry.vehiclePartKinds.set('fixture_heavy_limit', { id: 'fixture_heavy_limit', handKilograms: 0.001 });
+    const heavyBlocked = checkReachability(registry, new Set(), {
+      sites: new Set(['fixture_garage']),
+      items: new Set(['fixture_outer_tool', 'fixture_inner_tool']),
+    });
+    expect(heavyBlocked.toolReachable.has('fixture_v_outer')).toBe(false);
+    expect(heavyBlocked.toolReachable.has('fixture_v_inner')).toBe(false);
   });
 
   it('bounds power cover by generator fuel, solar phase drops, cable/socket topology, charger delivery, preemption, and non-circular parts', () => {

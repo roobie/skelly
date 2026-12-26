@@ -170,21 +170,6 @@ const jfxr = (name: string, overrides: Record<string, number | string | boolean>
   ...overrides,
 });
 
-const parts = (counts: Record<string, number>) => Object.entries(counts).map(([item, count]) => [{ item, count }]);
-
-// Any hand with some mechanical practice can mend one, as with the siren: the rare thing is the emitter, not a secret.
-const work = (id: string, timeGameMinutes: number, components: Record<string, number>) => ({
-  id,
-  category: 'fixtures',
-  tags: ['electrical', 'metal'],
-  searchTerms: ['turret', 'laser'],
-  timeGameMinutes,
-  skillUnlock: { skill: 'mechanics', level: 1 },
-  skills: { mechanics: 1 },
-  qualities: { screwing: 1 },
-  components: parts(components),
-});
-
 // The emitter always comes out whole; the rest is a skill-rolled share.
 const recovered = (item: string, count: number) => ({
   item,
@@ -282,15 +267,6 @@ export default {
       demandWatts: 600,
       // For the player to tell a live turret from a dead one, without giving the home away.
       hum: { sound: 'laser_turret_hum', radiusMetres: null },
-    },
-  ],
-  recipes: [
-    {
-      ...work('repair_laser_turret', 15, { circuit_board: 1, copper_wire: 1 }),
-      category: 'repair_electrical',
-      kind: 'repair',
-      result: { item: 'scrap_steel', count: 1 },
-      repair: { entity: 'laser_turret', skill: 'mechanics', amount: 20, perSkill: 10 },
     },
   ],
   sounds: [
