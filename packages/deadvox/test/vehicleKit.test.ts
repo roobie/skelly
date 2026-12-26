@@ -13,7 +13,9 @@ import {
   targetKit,
   vehicleChoicePayload,
   vehicleHeldEntries,
+  vehicleOffers,
   vehiclePress,
+  vehicleRingAim,
 } from '@skelly/presentation/internal/ui/vehicleActions.ts';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
@@ -248,6 +250,39 @@ const tap = (run: Run, target: VehicleTarget) => {
 const bracketRun = (options?: Parameters<typeof standingBy>[1]) => standingBy(bracket, options);
 const bracketSlot = Object.keys(bracket.fitting.stowed!)[0]!;
 
+describe('a ring over a vehicle', () => {
+  it('is the same ring at a holder and at its one piece of kit', () => {
+    const run = bracketRun();
+    const aim = (target: VehicleTarget) => vehicleRingAim(run.session.inventory, target);
+
+    expect(aim(atHolderOverKit(run))).toBe(aim(atKit(run, bracketSlot)));
+  });
+
+  it('is another once the look takes in another thing or none', () => {
+    const run = standingBy(locker);
+    const [first, second] = Object.keys(locker.fitting.stowed!);
+    const aim = (target: VehicleTarget | undefined) => vehicleRingAim(run.session.inventory, target);
+    const wall = lookFor(run, (target) => target.fittingId === run.fittingId && target.slot === undefined);
+    const opened = aim(atKit(run, first!));
+
+    expect([aim(atKit(run, second!)), aim(wall), aim(undefined)]).not.toContain(opened);
+  });
+
+  it('is another once its slot holds another item', () => {
+    const run = bracketRun();
+    const { inventory } = run.session;
+    const [can] = stowedIn(run);
+    const target = atKit(run, bracketSlot);
+    const opened = vehicleRingAim(inventory, target);
+    const pocket = registry.items.get(holder(run).type)!.container!.pockets.findIndex(({ slot }) => slot);
+
+    tap(run, target);
+    expect(inHands(run)).toContain(can!.uid);
+    expect(inventory.add(inventory.create(can!.type), { kind: 'pocket', owner: holder(run), pocket })).toBe(true);
+    expect(vehicleRingAim(inventory, target)).not.toBe(opened);
+  });
+});
+
 describe('a tap on stowed kit', () => {
   it.each([
     ['the can', (run: Run) => atKit(run, bracketSlot)],
@@ -278,16 +313,17 @@ describe('a tap on stowed kit', () => {
 
   it('takes the one thing aimed at in a locker of several, and nothing at the locker itself', () => {
     const run = standingBy(locker);
-    const slots = Object.keys(locker.fitting.stowed!);
+    // Not the first filled slot, which a press taking whatever comes first would empty just as well.
+    const slot = Object.keys(locker.fitting.stowed!).at(-1)!;
     const before = stowedIn(run).map(({ uid }) => uid);
     const wall = lookFor(run, (target) => target.fittingId === run.fittingId && target.slot === undefined);
 
     expect(tap(run, wall).pressed).not.toBe('take');
     expect(stowedIn(run).map(({ uid }) => uid)).toEqual(before);
 
-    const aimed = atKit(run, slots[0]!);
-    const tool = targetKit(run.session.inventory, aimed)!.item;
-    expect(tap(run, aimed)).toEqual({ pressed: 'take', reason: undefined });
+    const at = registry.items.get(holder(run).type)!.container!.pockets.findIndex((pocket) => pocket.slot === slot);
+    const tool = holder(run).pockets![at]![0]!.item;
+    expect(tap(run, atKit(run, slot))).toEqual({ pressed: 'take', reason: undefined });
     expect(inHands(run)).toContain(tool.uid);
     expect(stowedIn(run).map(({ uid }) => uid)).toEqual(before.filter((uid) => uid !== tool.uid));
   });
@@ -365,6 +401,30 @@ describe('a tap on stowed kit', () => {
     expect(queue.jobs).toEqual([]);
     finish(run);
     expect(whereabouts()).toEqual(before);
+  });
+
+  it('offers what the holder offers from its kit as from the holder', () => {
+    const run = bracketRun();
+    const { type } = holder(run);
+    const def = registry.items.get(type)!;
+    // A holder that both opens and has a way into a seat, which no shipped one does.
+    const opening = [...registry.items.values()].find((item) => item.vehicle?.opening)!.vehicle!.opening!;
+    const inventory = Object.create(run.session.inventory, {
+      registry: {
+        value: {
+          ...registry,
+          items: new Map(registry.items).set(type, { ...def, vehicle: { ...def.vehicle!, opening } }),
+        },
+      },
+    }) as Inventory;
+    const seat = { seatOf: () => 'seat', admission: () => ({ kind: 'admitted' }) } as never;
+    const offered = (target: VehicleTarget) => {
+      const { admission, verbs } = vehicleOffers(inventory, seat, target);
+      return { admission, verbs };
+    };
+
+    expect(offered(atHolderOverKit(run))).toEqual({ admission: 'admitted', verbs: opening.verbs });
+    expect(offered(atKit(run, bracketSlot))).toEqual({ admission: 'admitted', verbs: opening.verbs });
   });
 
   it('is offered first on a hold, beside the Work on screen at the holder', () => {

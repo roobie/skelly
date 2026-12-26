@@ -10,6 +10,7 @@ import type { Item } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
 import { copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
 import { CHUNK } from '@skelly/engine/world';
+import { vehicleOffers } from '@skelly/presentation/internal/ui/vehicleActions.ts';
 import { contentLookup } from '@skelly/presentation/ui';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
@@ -596,6 +597,22 @@ describe('the part under work', () => {
 
     expect(runtime.session.operateVehiclePart(id, 'front_door_near')).toBe(inWork);
     expect(runtime.session.operateVehiclePart(id, 'front_door_far')).toBeUndefined();
+  });
+
+  it('offers no working of a door under removal, only of another', () => {
+    const { runtime, id } = stage({ absent: ['door_mirror_near'] });
+    started(runtime, id, 'front_door_near');
+    runtime.sim.actions.stop();
+    // The offer asks the act's own answer, which asks reach first.
+    runtime.inventory.canReachVehicle = () => true;
+    const offered = (fittingId: string) => {
+      const target = { kind: 'vehicle' as const, vehicleId: id, fittingId, distanceBlocks: 1 };
+      const { verbs, admission, kit } = vehicleOffers(runtime.inventory, runtime.session.seat, target);
+      return { verbs: verbs !== undefined, admission, kit };
+    };
+
+    expect(offered('front_door_near')).toEqual({ verbs: false, admission: undefined, kit: undefined });
+    expect(offered('front_door_far').verbs).toBe(true);
   });
 
   it.each(['front_seat_near', 'front_seat_far'])('lets nobody into %s under removal, and into the other', (seat) => {

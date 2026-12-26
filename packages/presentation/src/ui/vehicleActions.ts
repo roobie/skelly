@@ -1,10 +1,10 @@
 // What a tap and a hold do to an aimed vehicle part, so the hint that names them and the press that acts agree.
 import type { ReplayActionPayload } from '@skelly/engine/input';
 import type { Inventory, Item } from '@skelly/engine/inventory';
-import type { SeatAdmission } from '@skelly/engine/session';
+import type { SeatAdmission, Session } from '@skelly/engine/session';
 import { type InteractionTarget, type RadialAction, radialEntries } from '@skelly/engine/sim';
 import { fillText } from '@skelly/engine/text';
-import { stowedKit } from '@skelly/engine/vehicles';
+import { fittedOpening, stowedKit, vehicleOpeningPlan } from '@skelly/engine/vehicles';
 import type { LiquidPourPayload, TankDraw } from './tankPours.ts';
 
 /**
@@ -24,6 +24,41 @@ export const targetKit = (
   const wanted = slot ?? (slots.length === 1 ? slots[0]!.slot : undefined);
   return stowedKit(registry, owner).find((kit) => kit.slot === wanted);
 };
+
+/**
+ * What the presses on an aimed part can act on. The kit is what a press there takes. Getting in and opening are asked
+ * of the holder, wherever on it or its kit the look met it. A part that a paused removal holds in work refuses both, so
+ * it offers none of the three and the Work on screen is left.
+ */
+export const vehicleOffers = (
+  inventory: Inventory,
+  seat: Pick<Session['seat'], 'seatOf' | 'admission'>,
+  target: Extract<InteractionTarget, { kind: 'vehicle' }>,
+) => {
+  const { vehicleId, fittingId } = target;
+  const fitted = fittedOpening(inventory, vehicleId, fittingId);
+  const plan = fitted?.opening && vehicleOpeningPlan(inventory, vehicleId, fittingId);
+  const inWork = plan?.ok === false && plan.key === 'inWork';
+  const seatId = inWork ? undefined : seat.seatOf(vehicleId, fittingId);
+  return {
+    kit: inWork ? undefined : targetKit(inventory, target),
+    verbs: inWork ? undefined : fitted?.opening?.verbs,
+    open: fitted?.open === true,
+    admission: seatId === undefined ? undefined : seat.admission(vehicleId, seatId).kind,
+  };
+};
+
+/**
+ * What a ring over a vehicle was opened at, by what a press there acts on: the part or its cap, and the very item a
+ * press takes, so a holder and its one piece of kit are one thing. A ring lasts while the look finds the same.
+ */
+export const vehicleRingAim = (
+  inventory: Pick<Inventory, 'registry' | 'vehicles'>,
+  target: InteractionTarget | undefined,
+): string | undefined =>
+  target?.kind === 'vehicle'
+    ? JSON.stringify([target.vehicleId, target.fittingId, target.filler?.port, targetKit(inventory, target)?.item.uid])
+    : undefined;
 
 /** How a ring words and places a choice the core may refuse. */
 export interface RefusableRing {

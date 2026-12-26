@@ -265,8 +265,10 @@ import {
   targetKit,
   vehicleChoicePayload,
   vehicleHeldEntries,
+  vehicleOffers,
   vehiclePartHintLine,
   vehiclePress,
+  vehicleRingAim,
 } from '../ui/vehicleActions.ts';
 import { vehicleSiteSource, vehicleSites } from '../ui/vehicleSites.ts';
 import { showWin } from '../ui/win.ts';
@@ -1152,18 +1154,12 @@ const startPlayWith = (
     target: Extract<InteractionTarget, { kind: 'vehicle' }>,
     draws: TankDrawMenu = aimedTankDraws(target),
   ): RadialAction[] => {
-    const { vehicleId, fittingId, slot, filler } = target;
-    if (filler) {
+    if (target.filler) {
       return draws.entries;
     }
-    const seatId = slot === undefined ? session.seat.seatOf(vehicleId, fittingId) : undefined;
-    const fitted = slot === undefined ? fittedOpening(inventory, vehicleId, fittingId) : undefined;
+    const { admission, kit, verbs, open } = vehicleOffers(inventory, session.seat, target);
     return vehicleHeldEntries(
-      {
-        admission: seatId === undefined ? undefined : session.seat.admission(vehicleId, seatId).kind,
-        kit: targetKit(inventory, target) !== undefined,
-        operate: fitted?.opening?.verbs[fitted.open ? 'close' : 'open'],
-      },
+      { admission, kit: kit !== undefined, operate: verbs?.[open ? 'close' : 'open'] },
       {
         take: screenText.actionMenu.wield,
         getIn: screenText.vehicle.getIn,
@@ -1191,8 +1187,13 @@ const startPlayWith = (
   };
   /** The plug whose ring is open. */
   let plugMenu: { entityUid: number; socket: number } | undefined;
-  /** The part or filler cap whose held actions the open ring offers, and the draw as it shows it. */
-  let vehicleMenu: { part: Extract<InteractionTarget, { kind: 'vehicle' }>; draws: TankDrawMenu } | undefined;
+  /**
+   * The part or filler cap whose held actions the open ring offers, the draw as it shows it, and what it was opened at
+   * (`vehicleRingAim`).
+   */
+  let vehicleMenu:
+    | { part: Extract<InteractionTarget, { kind: 'vehicle' }>; draws: TankDrawMenu; aim: string | undefined }
+    | undefined;
   /**
    * A world item's held actions when it has more than wielding: a placed charge with its pin in offers pulling it.
    * Without that, the hold wields at once and no ring opens.
@@ -2957,17 +2958,11 @@ const startPlayWith = (
     const vehicle = session.vehicles.get(vehicleId);
     const name = vehicle && vehicleName(registry, vehicle);
     const part = partName(vehicleId, fittingId);
-    const fitted = fittedOpening(inventory, vehicleId, fittingId);
-    if (!(name && part && fitted)) {
+    if (!(name && part)) {
       return undefined;
     }
-    const kit = targetKit(inventory, target);
-    const presses = vehiclePartHintLine({
-      kit: kit !== undefined,
-      verbs: fitted.opening?.verbs,
-      open: fitted.open,
-      held: vehicleMenuEntries(target),
-    });
+    const { kit, verbs, open } = vehicleOffers(inventory, session.seat, target);
+    const presses = vehiclePartHintLine({ kit: kit !== undefined, verbs, open, held: vehicleMenuEntries(target) });
     if (presses.line === 'stowed') {
       return kit && fillHint(screenText.vehicle.stowed, { key, item: inventory.name(kit.item), vehicle: name });
     }
@@ -3207,15 +3202,23 @@ const startPlayWith = (
     target: Extract<InteractionTarget, { kind: 'vehicle' }>,
     mode: 'pocket' | 'wield',
   ): ReplayActionPayload | undefined {
-    const { vehicleId, fittingId } = target;
+    const { vehicleId } = target;
     const draws = aimedTankDraws(target);
     const held = vehicleMenuEntries(target, draws);
     const source = target.filler ? 'filler' : 'vehicle';
+    const lookedAt = vehicleRingAim(inventory, target);
+    const ringOpen = vehicleMenu !== undefined && (openTarget('vehicle') ?? openTarget('filler')) !== undefined;
+    // A release can come before the frame that closes a ring the look has left, and chooses nothing.
+    if (ringOpen && vehicleMenu!.aim !== lookedAt) {
+      actionMenu.close();
+      return undefined;
+    }
+    const { kit, verbs } = vehicleOffers(inventory, session.seat, target);
     const press = vehiclePress({
-      menuOpen: actionMenu.isOpen(source, vehicleId) && vehicleMenu !== undefined,
-      kit: targetKit(inventory, target) !== undefined,
+      menuOpen: ringOpen,
+      kit: kit !== undefined,
       mode,
-      opens: fittedOpening(inventory, vehicleId, fittingId)?.opening !== undefined,
+      opens: verbs !== undefined,
       held: held.length > 0,
     });
     switch (press) {
@@ -3224,7 +3227,7 @@ const startPlayWith = (
         return takeVehicleChoice(part, shown, actionMenu.confirm(vehicleMenuEntries(part, shown))?.id);
       }
       case 'menu':
-        vehicleMenu = { part: target, draws };
+        vehicleMenu = { part: target, draws, aim: lookedAt };
         return takeVehicleChoice(target, draws, actionMenu.open(source, { uid: vehicleId }, held)?.id);
       // The other presses are choices of their own.
       default:
@@ -3927,6 +3930,15 @@ const startPlayWith = (
   };
   /** The things aimed at that may hold a menu open; a carried piece leaves only a body's. */
   type TargetMenu = 'furniture' | 'plug' | 'body' | 'vehicle' | 'filler' | 'item';
+  /** The player can walk under an open ring: once the look finds something else, the ring closes. */
+  const vehicleRingAims = (
+    target: Extract<InteractionTarget, { kind: 'vehicle' }>,
+  ): Partial<Record<TargetMenu, number>> => {
+    if (vehicleMenu && vehicleMenu.aim !== vehicleRingAim(inventory, target)) {
+      return {};
+    }
+    return target.filler ? { filler: target.vehicleId } : { vehicle: target.vehicleId };
+  };
   const menuAims = (
     target: InteractionTarget | undefined,
     carrying: boolean,
@@ -3939,7 +3951,7 @@ const startPlayWith = (
       case 'furniture':
         return { furniture: target.entity.window ? undefined : target.entity.uid, plug: target.entity.uid };
       case 'vehicle':
-        return target.filler ? { filler: target.vehicleId } : { vehicle: target.vehicleId };
+        return vehicleRingAims(target);
       case 'item':
         return { item: target.item.uid };
       default:
