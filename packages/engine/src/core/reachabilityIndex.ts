@@ -1,6 +1,8 @@
-// Precomputed per-registry static lookup tables shared across reachability checks.
-// Built once per immutable registry (passed via `ReachabilityScope.index`) and never cached in a global
-// `WeakMap<Registry, ...>` because unit tests mutate registries in place.
+// Precomputed per-registry static lookup tables shared across reachability checks, plus vehicle
+// wreck-state draw outcome enumeration (preserving joint `mustTake`/blocker compatibility,
+// non-opening `behind` covers, hand-set exclusions, strict `< 1` fuel upper bounds, and quantized
+// battery charge shares). Built once per immutable registry (passed via `ReachabilityScope.index`)
+// and never cached in a global `WeakMap<Registry, ...>` because unit tests mutate registries in place.
 
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import { batteryCapacityMicrojoules } from './consumable.ts';

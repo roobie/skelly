@@ -4,12 +4,16 @@
 // before proving feasibility/optimality) sharing finite stock, distinct physical consumable cell
 // bins per simultaneously powered tool, physical generator fuel and battery energy across distinct
 // pooled bindings (debiting workstation and quality providers once per job while retaining and
-// seeding duration-incomparable faster stations), tank liquids, service replacement parts (accepting
-// ready zero-resource quality machines and revalidating earlier quality providers after service
-// repairs regardless of declaration order), atomic embedded-liquid donors, surviving tool/workstation/
-// book providers, branch-local conditional zero-input crafting, multi-draw placement choice groups
-// with per-variant caps and conditional-removal provenance, mutually exclusive loot rolls, and repair
-// target wear provenance.
+// seeding duration-incomparable faster stations for both target and intermediate recipes), tank
+// liquids (reconstructing replenishing liquids across bundle cache hits and scheduling pre-bundle
+// liquid production before contested construction), service replacement parts (accepting ready
+// conditional zero-resource quality machines, discovering workstation quality providers for service
+// repairs and take-apart blockers, and revalidating earlier paid workstations, cables and quality
+// providers after service repairs regardless of declaration order), housing slot exclusivity and
+// `failure.among` conservation, recursive vehicle blocker peels, recovered vehicle battery charge,
+// atomic embedded-liquid donors, per-witness surviving-furniture/cable/choice provenance,
+// branch-local conditional zero-input crafting, multi-draw placement choice groups with per-variant
+// caps and conditional-removal provenance, mutually exclusive loot rolls, and repair wear provenance.
 
 import type { DamageKind } from './body.ts';
 import { claimed } from './capabilities.ts';

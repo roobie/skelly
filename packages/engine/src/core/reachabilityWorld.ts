@@ -1,8 +1,9 @@
 // Runtime-faithful world-source extraction for static reachability:
 // handles authored layouts, composed sites, assembled cities, builtin StressCity / forest,
-// loot-context admission, mutually exclusive loot rolls and placement choices, transformed assembly
-// placements, styles, aftermath odds, removal/support eligibility, exact damage/wear distributions,
-// fuel volumes, and Holdout's guaranteed-only floor.
+// loot-context admission, mutually exclusive loot rolls, placement choices and multi-outcome vehicle
+// wreck-state draw choice groups, transformed assembly placements, styles, aftermath odds,
+// removal/support eligibility, exact damage/wear distributions, fuel volumes, and Holdout's
+// guaranteed-only floor.
 
 import { type AftermathOdds, aftermathWeight, innerAftermathOdds } from './aftermathOdds.ts';
 import { buildingFootprint } from './authoredPlacement.ts';
