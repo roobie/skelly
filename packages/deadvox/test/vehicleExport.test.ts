@@ -94,8 +94,14 @@ const barredAxle = (...wheelsX: number[]) => {
   const axle = modPart('fixture_cell', ['structure'], undefined, {
     antiRoll: { stiffnessNewtonsPerMetre: 1, dampingNewtonSimSecondsPerMetre: 1 },
   });
-  const wheel = modPart('fixture_wheel', ['structure', 'wheel'], hubModel('fixture_wheel'));
+  // A wheel on a whole blueprint comes off, as content validation asks.
+  const wheel = modPart('fixture_wheel', ['structure', 'wheel'], hubModel('fixture_wheel'), {
+    mount: fixtureMount.id,
+    tyre,
+    service: { mount: fixtureMount.id, timeGameMinutes: 1, qualities: {} },
+  });
   return {
+    vehicleMounts: [fixtureMount],
     models: [...axle.models, ...wheel.models],
     items: [...axle.items, ...wheel.items.map((item) => ({ ...item, name: 'Fixture wheel' }))],
     ...blueprint(
