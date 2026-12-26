@@ -20,7 +20,7 @@ import {
 import { type Inventory, validateWorkItem } from './inventory.ts';
 import { type Item, repairCeiling } from './items.ts';
 import type { CraftActionHooks, CraftRepair } from './longAction.ts';
-import type { PartHosts, PartJob, PartServiceWork } from './partService.ts';
+import type { PartHosts, PartJob, PartJobContext, PartServiceWork } from './partService.ts';
 import type { ReachSnapshot } from './reach.ts';
 import { recipeSkillRequirements } from './recipeSkills.ts';
 import { type CellDisassemblyPlan, rubbleClearWork } from './rubble.ts';
@@ -254,7 +254,7 @@ const partJobRefusal = (
   inventory: Inventory,
   parts: PartHosts | undefined,
   job: PartJob | undefined,
-  context: { snapshot: ReachSnapshot; character: Character; work?: Item },
+  context: PartJobContext,
 ): string | undefined => (parts && job ? parts.refusal(job, context) : coreMessage(inventory.registry, 'gone'));
 
 /** A finished part service: a blocker at the last moment keeps the job on its host, paused, to finish once it clears. */
@@ -265,7 +265,9 @@ const finishPartService = (
   context: { snapshot: ReachSnapshot; character: Character; feet: () => Vec3 },
 ): void => {
   const { snapshot, character } = context;
-  const blocked = partJobRefusal(inventory, parts, parts?.hosted(item, work), { snapshot, character, work: item });
+  // Whether the car may move is the host's to ask as it moves the part.
+  const asked = { snapshot, character, work: item, running: true };
+  const blocked = partJobRefusal(inventory, parts, parts?.hosted(item, work), asked);
   if (blocked || !parts) {
     throw new Error(blocked);
   }
@@ -564,7 +566,7 @@ export const craftActionHooks = (
     const piece = jobPiece(inventory, job);
     return piece && handle?.(piece);
   },
-  admit: (plan, repair) => {
+  admit: (plan, repair, judged) => {
     const stowed = plannedItems(plan)
       .map((item) => inventory.stowedMovingRefusal(item))
       .find(Boolean);
@@ -587,7 +589,7 @@ export const craftActionHooks = (
       return cellDisassemblyAdmission(inventory, plan);
     }
     if (plan.kind === 'partService') {
-      return partJobRefusal(inventory, parts, plan, { snapshot, character });
+      return partJobRefusal(inventory, parts, plan, { snapshot, character, judged });
     }
     return disassemblyAdmission(inventory, plan, snapshot, character);
   },
@@ -606,7 +608,7 @@ export const craftActionHooks = (
       inventory.version += 1;
     }
   },
-  validate: (uid, running) => {
+  validate: (uid, running, judged) => {
     const item = inventory.itemByUid(uid);
     const work = item?.work;
     if (!(item && work)) {
@@ -623,7 +625,7 @@ export const craftActionHooks = (
       );
     }
     if (work.kind === 'partService') {
-      const context = { snapshot: reach(), character, work: item };
+      const context = { snapshot: reach(), character, work: item, running, judged };
       return partJobRefusal(inventory, parts, parts?.hosted(item, work), context);
     }
     if (!handsReady(inventory, item, host !== undefined)) {

@@ -194,7 +194,8 @@ const fixture = (registry = fixtureRegistry()) => {
   const { inventory } = runtime;
   const hatchback = inventory.registerVehicle({ ...spec, blueprint: 'hatchback', placementKey: 'fixture.hatchback' });
   const pickup = inventory.registerVehicle(
-    { ...spec, origin: [spawn[0] - 2, spawn[1], spawn[2]], blueprint: 'pickup', placementKey: 'fixture.pickup' },
+    // Far enough that the player does not stand where its wheel goes.
+    { ...spec, origin: [spawn[0] - 3, spawn[1], spawn[2]], blueprint: 'pickup', placementKey: 'fixture.pickup' },
     ['part'],
   );
   const part = inventory.vehicles.get(hatchback)!.fittings.find(({ id }) => id === 'part')!.item;
