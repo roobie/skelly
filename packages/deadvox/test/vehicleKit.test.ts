@@ -5,6 +5,7 @@ import { Inventory, type Item, ItemFactory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE } from '@skelly/engine/session';
 import type { InteractionTarget } from '@skelly/engine/sim';
+import { coreMessage } from '@skelly/engine/text';
 import { fittedOpening, VehicleParts } from '@skelly/engine/vehicles';
 import { BlockEntities, CHUNK, Chunk, makeScale, type Vec3, World } from '@skelly/engine/world';
 import {
@@ -291,23 +292,28 @@ describe('a tap on stowed kit', () => {
     expect(stowedIn(run).map(({ uid }) => uid)).toEqual(before.filter((uid) => uid !== tool.uid));
   });
 
-  it('makes room in full hands as taking a loose one does', () => {
-    /** Where each thing the player started with ends up, after taking a can with both hands full. */
-    const taking = (from: 'bracket' | 'ground') => {
-      const run = bracketRun();
+  it.each([
+    ['one-handed', false],
+    ['two-handed', true],
+  ] as const)('makes room in full hands for a %s thing as taking a loose one does', (_grip, twoHanded) => {
+    const found = stowing
+      .flatMap((holding) => Object.entries(holding.fitting.stowed!).map(([slot, type]) => ({ holding, slot, type })))
+      .find(({ type }) => Boolean(registry.items.get(type)!.twoHanded) === twoHanded)!;
+    /** Where each thing the player started with ends up, after taking the thing with both hands full. */
+    const taking = (from: 'vehicle' | 'ground') => {
+      const run = standingBy(found.holding);
       const { inventory } = run.session;
-      const [can] = stowedIn(run);
       const held = (['right', 'left'] as const).map((side) => {
         const item = inventory.create('rag');
         expect(inventory.add(item, { kind: 'hand', side })).toBe(true);
         return item;
       });
-      const target = atKit(run, bracketSlot);
+      const target = atKit(run, found.slot);
       let reason: unknown;
-      if (from === 'bracket') {
+      if (from === 'vehicle') {
         ({ reason } = tap(run, target));
       } else {
-        const loose = inventory.create(can!.type);
+        const loose = inventory.create(found.type);
         const feet = run.session.body.pos.map(Math.floor) as Vec3;
         expect(inventory.add(loose, { kind: 'pile', pos: feet })).toBe(true);
         reason = run.router.dispatchScreenCommand({ kind: 'item.pickup', itemUid: loose.uid, mode: 'wield', feet });
@@ -317,32 +323,48 @@ describe('a tap on stowed kit', () => {
       return { reason, hands, held: held.map((item) => inventory.locate(item)?.kind) };
     };
 
-    const stowed = taking('bracket');
-    expect(stowed.hands).toContain(registry.items.get(Object.values(bracket.fitting.stowed!)[0]!)!.id);
+    const stowed = taking('vehicle');
+    expect(stowed.hands).toContain(found.type);
     expect(stowed).toEqual(taking('ground'));
   });
 
-  it('finds nothing to take from too far off, and the act itself refuses it as it does a loose thing', () => {
-    const near = bracketRun();
-    const target = atKit(near, bracketSlot);
+  it('finds nothing to take from too far off', () => {
     const far = bracketRun({ metres: 6 });
     const { boxes, stowed } = part(far);
 
     expect([...looksAt(far, [...stowed.flatMap((kit) => kit.aimBoxes), ...boxes])]).toEqual([]);
-    const [can] = stowedIn(far);
-    const reason = choose(far, { ...target, vehicleId: far.vehicleId }, 'take');
-    finish(far);
-    expect(stowedIn(far)).toEqual([can]);
-    expect(inHands(far)).toEqual([]);
+  });
 
-    const loose = far.session.inventory.create(can!.type);
-    const beside = far.session.body.pos.map((value, axis) => Math.floor(value) + (axis === 0 ? 8 / s : 0)) as Vec3;
-    expect(far.session.inventory.add(loose, { kind: 'pile', pos: beside })).toBe(true);
-    const feet = [...far.session.body.pos] as Vec3;
-    expect(reason).toBeDefined();
-    expect(reason).toBe(
-      far.router.dispatchScreenCommand({ kind: 'item.pickup', itemUid: loose.uid, mode: 'wield', feet }),
-    );
+  it.each([
+    ['stowed', 'empty'],
+    ['stowed', 'full'],
+    ['loose', 'empty'],
+    ['loose', 'full'],
+  ] as const)('says why a %s thing out of reach is not taken with %s hands, and moves nothing', (from, hands) => {
+    const run = bracketRun({ metres: 6 });
+    const { inventory, queue } = run.session;
+    const [can] = stowedIn(run);
+    const held = (hands === 'full' ? (['right', 'left'] as const) : []).map((side) => {
+      const item = inventory.create('rag');
+      expect(inventory.add(item, { kind: 'hand', side })).toBe(true);
+      return item;
+    });
+    let target = can!;
+    if (from === 'loose') {
+      target = inventory.create(can!.type);
+      const beside = run.session.body.pos.map((value, axis) => Math.floor(value) + (axis === 0 ? 8 / s : 0)) as Vec3;
+      expect(inventory.add(target, { kind: 'pile', pos: beside })).toBe(true);
+    }
+    const whereabouts = () => [target, ...held].map((item) => inventory.locate(item));
+    const before = whereabouts();
+    const feet = [...run.session.body.pos] as Vec3;
+
+    const reason = run.router.dispatchScreenCommand({ kind: 'item.pickup', itemUid: target.uid, mode: 'wield', feet });
+
+    expect(reason).toBe(coreMessage(registry, 'tooFar'));
+    expect(queue.jobs).toEqual([]);
+    finish(run);
+    expect(whereabouts()).toEqual(before);
   });
 
   it('is offered first on a hold, beside the Work on screen at the holder', () => {

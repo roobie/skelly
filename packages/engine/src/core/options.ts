@@ -11,7 +11,7 @@ import type { Vec3 } from './coords.ts';
 import { type CoreMessageKey, coreLabel, coreMessage } from './coreText.ts';
 import { HandlingQueue, type MoveJob } from './handling.ts';
 import { usedItem } from './holders.ts';
-import { dropSpots, type HandSide, Inventory, type Plan, type Target } from './inventory.ts';
+import { dropSpots, type HandSide, type Inventory, type Plan, type Target } from './inventory.ts';
 import { defOf, type Item } from './items.ts';
 import { chargeOf, darkLightReason } from './lights.ts';
 import type { LiquidTransferRefusal } from './liquids.ts';
@@ -662,7 +662,8 @@ const liveTargetFor = (inv: Inventory, target: Target): Target | undefined => {
 
 /** A copy to plan a sequence of moves on; it lands drops as the live inventory does. */
 const planningCopy = (inv: Inventory): Inventory => {
-  const copy = Inventory.restoreState(inv.registry, inv.snapshotState());
+  // With the vehicles' own items, or a thing stowed on one is missing from the copy.
+  const copy = inv.project();
   copy.landing = inv.landing;
   copy.dropFeet = inv.dropFeet;
   copy.actorPosition = inv.actorPosition;
@@ -807,21 +808,27 @@ const plannedStowTarget = (inv: Inventory, item: Item, feet: Vec3, way: MakeWay 
   return drop.plan.ok ? drop.target : undefined;
 };
 
-const stowTwoHandDisplacements = (args: {
+/**
+ * Puts the displaced things away and then takes the wielded one. A planning copy makes the same moves first, and a
+ * refusal of any of them, the take's included, leaves nothing queued.
+ */
+const takeAfterStowing = (args: {
   readonly inv: Inventory;
   readonly queue: HandlingQueue;
   readonly item: Item;
   readonly feet: Vec3;
   readonly displaced: readonly Item[];
   readonly target: Target;
+  /** Where a displaced thing may make way, asked of the planning copy before anything moves in it. */
+  readonly wayOf: (planned: Inventory) => MakeWay;
 }): string | undefined => {
-  const { inv, queue, item, feet, displaced, target } = args;
+  const { inv, queue, item, feet, displaced, target, wayOf } = args;
   const planned = planningCopy(inv);
-  const plannedSource = sourceGrid(planned, planned.itemByUid(item.uid));
+  const way = wayOf(planned);
   const stows: MoveJob[] = [];
   for (const held of displaced) {
     const plannedHeld = planned.itemByUid(held.uid);
-    const plannedTarget = plannedHeld && plannedStowTarget(planned, plannedHeld, feet, { source: plannedSource });
+    const plannedTarget = plannedHeld && plannedStowTarget(planned, plannedHeld, feet, way);
     const liveTarget = plannedTarget && liveTargetFor(inv, plannedTarget);
     if (!(plannedHeld && plannedTarget && liveTarget)) {
       cancelStows(queue, stows);
@@ -871,7 +878,8 @@ const wieldTwoHanded = (inv: Inventory, queue: HandlingQueue, item: Item, feet: 
       return direct.reason;
     }
   }
-  return stowTwoHandDisplacements({ inv, queue, item, feet, displaced, target });
+  const wayOf = (planned: Inventory): MakeWay => ({ source: sourceGrid(planned, planned.itemByUid(item.uid)) });
+  return takeAfterStowing({ inv, queue, item, feet, displaced, target, wayOf });
 };
 
 /** Probe without queuing displacements: a failed wield must not move anything before the pocket fallback. */
@@ -913,14 +921,11 @@ export const toHands = (inv: Inventory, queue: HandlingQueue, item: Item, feet: 
   }
   const held = inv.hands[preferred] ?? inv.hands[secondary];
   if (!held || held === item) {
-    return inv.plan(item, { kind: 'hand', side: preferred }).ok ? undefined : coreMessage(inv.registry, 'handsFull');
-  }
-  const away = plannedStowTarget(inv, held, feet, way);
-  const stow = away ? queue.enqueue(held, away) : dropTarget(inv, held, feet).plan;
-  if (!stow.ok) {
-    return stow.reason;
+    // Nothing to put away, so what refused the take is the move's own reason; a take already queued still plans.
+    const plan = inv.plan(item, { kind: 'hand', side: preferred });
+    return plan.ok ? undefined : plan.reason;
   }
   const side: HandSide = inv.hands.right === held ? 'right' : 'left';
-  const take = queue.enqueue(item, { kind: 'hand', side }, item.count, true);
-  return take.ok ? undefined : take.reason;
+  const wayOf = (planned: Inventory): MakeWay => oneHandWay(planned, planned.itemByUid(item.uid)!, secondary);
+  return takeAfterStowing({ inv, queue, item, feet, displaced: [held], target: { kind: 'hand', side }, wayOf });
 };
