@@ -64,7 +64,7 @@ export interface Settling {
   readonly refusal?: string;
   /** The refusal is for a body standing there. */
   readonly somebody?: true;
-  /** Something had to be laid, so the room a spare frees by leaving its pile may have decided the answer. */
+  /** Something had to be laid, or the spare was itself in the way, so which pile the spare leaves may decide the answer. */
   readonly laid?: true;
   /** Where the car is carried to as the job ends, when it moves. */
   readonly carried?: RigidPose;
@@ -386,7 +386,7 @@ export const planSettling = (inventory: Inventory, around: SettleSurroundings, j
   if (settling.refusal !== undefined || job.laidByTransfer) {
     return settling;
   }
-  const plan = planLaying(
+  const { plan, spareInWay } = planLaying(
     {
       inventory,
       solid: around.solid,
@@ -400,7 +400,7 @@ export const planSettling = (inventory: Inventory, around: SettleSurroundings, j
   if (typeof plan === 'string') {
     return { refusal: plan, laid: true };
   }
-  return plan.length > 0 ? { ...settling, laid: true } : settling;
+  return spareInWay || plan.length > 0 ? { ...settling, laid: true } : settling;
 };
 
 /** What the job does to the car itself, or why it may not move. */

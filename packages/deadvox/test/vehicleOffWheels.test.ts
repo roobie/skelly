@@ -628,6 +628,18 @@ const pileHolding = ({ inventory }: Stage, thing: Item) =>
 const fitted = ({ inventory, id }: Stage, fittingId: string) =>
   inventory.vehicles.get(id)!.fittings.find((fitting) => fitting.id === fittingId)?.item;
 const noRoom = coreMessage(registry, 'noGroundRoom');
+/** The cells the last wheel fills when fitted. */
+const wheelPlace = ({ inventory, id }: Stage) =>
+  blockingBoxes(
+    projectBuild(inventory.registry, inventory.vehicles, scale.blockSize, id).find((part) => part.fittingId === LAST)!,
+  ).flatMap((box) => [...cellsOfBox(box, scale.blockSize)]);
+/** Stands the player where an arm reaches into the wheel `place` of `cells`, with the tools on their back. */
+const byTheWheel = (stage: Stage, cells: readonly Vec3[]) => {
+  shoulderTools(stage);
+  const [x, y, z] = cells.find((cell) => cell[1] === FLOOR_ROW + 1)!;
+  stage.runtime.session.body.pos = [x + 1.5, y + 0.0001, z + 2.5];
+  return [x, y, z] as Vec3;
+};
 
 describe('where a job on a car would lay things, asked before it starts', () => {
   it('refuses a removal that leaves the car where it is with no room in reach for the part', () => {
@@ -680,15 +692,67 @@ describe('where a job on a car would lay things, asked before it starts', () => 
     expect(fitted(stage, LAST)).toBe(wheel);
   });
 
+  // Spares are offered oldest first, so this puts each of the two answers first in turn.
+  it.each(['older', 'newer'] as const)(
+    'lets no spare lend its answer to another when the %s one lies where the wheel goes',
+    (inPlaceAge) => {
+      const stage = parkedHatchback();
+      const { inventory, id } = stage;
+      const older = fitted(stage, LAST)!;
+      const inTheWheelsPlace = byTheWheel(stage, wheelPlace(stage));
+      expect(begin(stage)).toBeUndefined();
+      work(stage, 1);
+      const newer = inventory.create(older.type);
+      const [inPlace, elsewhere] = inPlaceAge === 'older' ? [older, newer] : [newer, older];
+      const [x, y, z] = inventory.dropFeet()!;
+      // In reach, but not a place the game lays things.
+      const lay = (spare: Item, pos: Vec3) =>
+        spare === older ? inventory.move(spare, { kind: 'pile', pos }).ok : inventory.add(spare, { kind: 'pile', pos });
+      // The older one leaves the drop spot it landed in before the newer one is put anywhere.
+      const spots: [Item, Vec3][] = [
+        [inPlace, inTheWheelsPlace],
+        [elsewhere, [x, y, z + 2]],
+      ];
+      for (const [spare, pos] of inPlaceAge === 'older' ? spots : spots.toReversed()) {
+        if (!lay(spare, pos)) {
+          throw new Error('Fixture spare did not fit');
+        }
+      }
+      fillReach(stage);
+      const planned = planFor(stage, LAST, inPlace).site;
+      const target = { kind: 'vehicle' as const, vehicleId: id, site: planned.target };
+      const offered = stage.runtime.session.crafting.vehicleFitSpares(target);
+      expect(offered).toEqual([older.uid, newer.uid]);
+      const { fits } = stage.runtime.session.crafting.vehicleFitOptions(target);
+      const refusals = new Map(offered.map((uid, at) => [uid, fits[at]!.refusal]));
+      expect([refusals.get(inPlace.uid), refusals.get(elsewhere.uid)]).toEqual([undefined, noRoom]);
+    },
+  );
+
+  it('fits the spare that is all that lies where the wheel goes, with no ground to lay things on', () => {
+    const stage = parkedHatchback();
+    const { inventory, runtime } = stage;
+    const wheel = fitted(stage, LAST)!;
+    const inTheWheelsPlace = byTheWheel(stage, wheelPlace(stage));
+    expect(begin(stage)).toBeUndefined();
+    work(stage, 1);
+    expect(inventory.move(wheel, { kind: 'pile', pos: inTheWheelsPlace }).ok).toBe(true);
+    // In a corner of their cell, held up by the floor diagonally across it, with every drop spot's floor dug out.
+    const [x, y, z] = runtime.session.body.pos;
+    runtime.session.body.pos = [Math.floor(x) + 0.9, y, Math.floor(z) + 0.9];
+    for (const [across, , along] of dropSpots(inventory.dropFeet()!)) {
+      runtime.world.setBlock(across, FLOOR_ROW, along, 0);
+    }
+    expect(begin(stage, LAST, wheel)).toBeUndefined();
+    work(stage, 1);
+    expect(fitted(stage, LAST)).toBe(wheel);
+  });
+
   it('lays what lies where a new wheel goes beside a car that stays put, and nothing else', () => {
     const stage = parkedHatchback();
     const { inventory } = stage;
     const wheel = fitted(stage, LAST)!;
-    const place = blockingBoxes(
-      projectBuild(inventory.registry, inventory.vehicles, scale.blockSize, stage.id).find(
-        (part) => part.fittingId === LAST,
-      )!,
-    ).flatMap((box) => [...cellsOfBox(box, scale.blockSize)]);
+    const place = wheelPlace(stage);
     expect(begin(stage)).toBeUndefined();
     work(stage, 1);
     const [x, y, z] = place.find((cell) => cell[1] === FLOOR_ROW + 1)!;

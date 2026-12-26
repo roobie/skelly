@@ -686,8 +686,12 @@ export const planVehicleRemovalPiles = (
     },
   };
   const partTargets = without(landings, keepClear);
+  // What is to be laid out of the way, which may be nothing where `gone` was all of it.
+  const cleared = inWay
+    .map(({ items }) => items.filter(({ item }) => item.uid !== gone?.uid))
+    .filter((items) => items.length > 0);
   // Loads plan first, so their lack of room must not mask the part's absent ground.
-  if ((part || inWay.length > 0) && partTargets[Symbol.iterator]().next().done) {
+  if ((part || cleared.length > 0) && partTargets[Symbol.iterator]().next().done) {
     return 'noGround';
   }
   const resting = pilesOver(inventory, boxes).filter((pile) => !inWay.includes(pile));
@@ -696,10 +700,7 @@ export const planVehicleRemovalPiles = (
     fallTargets: (from) =>
       columnTargets(shadow, from).length > 0 ? without(spreadFrom(shadow, [from as Vec3]), keepClear) : partTargets,
     loose: [
-      ...inWay.map(({ items }) => ({
-        items: items.filter(({ item }) => item.uid !== gone?.uid),
-        targets: partTargets,
-      })),
+      ...cleared.map((items) => ({ items, targets: partTargets })),
       ...(part ? [{ items: [{ item: part, x: 0, y: 0, rotated: false }], targets: partTargets }] : []),
     ],
   });

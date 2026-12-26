@@ -141,8 +141,8 @@ const pileOf = (inventory: Inventory, item: Item): Readonly<Vec3> | undefined =>
 };
 
 /**
- * The settling refusal, which parts of one type at one place share. A spare frees the room it lies in, so where
- * something had to be laid, spares in different piles are judged apart.
+ * The settling refusal, which parts of one type at one place share. A spare frees the room it lies in and may itself
+ * be in the way, so where the answer may hang on that, spares in different piles are judged apart.
  */
 const judgedOnce = (
   judged: PartJobContext['judged'],

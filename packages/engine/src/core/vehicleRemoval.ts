@@ -105,7 +105,7 @@ const attempt = (context: TransferContext, request: VehicleTransfer): string | u
   if (typeof after === 'string') {
     return after;
   }
-  const plan = planLaying(
+  const { plan } = planLaying(
     {
       inventory,
       solid: furnishedTerrain(context),

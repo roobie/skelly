@@ -71,11 +71,14 @@ const inBoxes =
       [x, y, z].every((value, axis) => value >= pos[axis]! && value < pos[axis]! + size[axis]!),
     );
 
-/** The moves of the piles, and of the part that comes off, or why there is nowhere to lay them. */
-export const planLaying = (
-  world: LayingWorld,
-  { vehicleId, after, carried, keepClear }: LayingJob,
-): PileMove[] | string => {
+export interface Laying {
+  /** The moves of the piles, and of the part that comes off, or why there is nowhere to lay them. */
+  readonly plan: PileMove[] | string;
+  /** The spare being fitted lies among what is in the way, so the plan is that spare's and no other's. */
+  readonly spareInWay: boolean;
+}
+
+export const planLaying = (world: LayingWorld, { vehicleId, after, carried, keepClear }: LayingJob): Laying => {
   const { inventory, blockSize, readBox } = world;
   const { registry, vehicles } = inventory;
   const had = vehicles.get(vehicleId)!.fittings;
@@ -97,6 +100,8 @@ export const planLaying = (
   for (const { pos, size } of boxes) {
     readBox?.(pos, size);
   }
+  const inWay = inWayAt ? pilesWhere(inventory, inWayAt) : [];
+  const spareInWay = inWay.some(({ items }) => items.some(({ item }) => item.uid === fitted?.item.uid));
   const plan = planVehicleRemovalPiles(
     {
       inventory,
@@ -107,10 +112,10 @@ export const planLaying = (
       keepClear,
     },
     boxes,
-    { part: taken?.item, inWay: inWayAt ? pilesWhere(inventory, inWayAt) : [], gone: fitted?.item },
+    { part: taken?.item, inWay, gone: fitted?.item },
   );
   if (plan === 'noGround') {
-    return coreMessage(registry, 'noLanding');
+    return { plan: coreMessage(registry, 'noLanding'), spareInWay };
   }
-  return plan ?? coreMessage(registry, 'noGroundRoom');
+  return { plan: plan ?? coreMessage(registry, 'noGroundRoom'), spareInWay };
 };
