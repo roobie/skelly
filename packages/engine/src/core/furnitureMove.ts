@@ -674,14 +674,15 @@ export const planVehicleRemovalPiles = (
 ): PileMove[] | 'noGround' | undefined => {
   const { inventory, terrainSolid, minY, feet, reachable, keepClear = () => false } = context;
   const shadow = new Shadow(terrainSolid, inventory.entities, undefined, minY);
+  // Settled once for the plan, which asks for them for every load: each asks the terrain all the way down.
+  let settled: Vec3[] | undefined;
   const landings: Iterable<Vec3> = {
-    *[Symbol.iterator]() {
-      for (const cell of feet ? dropSpots(feet) : []) {
+    [Symbol.iterator]() {
+      settled ??= (feet ? dropSpots(feet) : []).flatMap((cell) => {
         const landed = settleCell(cell, 1, minY, (x, y, z) => shadow.occupied([x, y, z]));
-        if (landed && reachable(landed)) {
-          yield landed;
-        }
-      }
+        return landed && reachable(landed) ? [landed] : [];
+      });
+      return settled.values();
     },
   };
   const partTargets = without(landings, keepClear);
