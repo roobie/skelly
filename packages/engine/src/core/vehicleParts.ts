@@ -166,7 +166,7 @@ export class VehicleParts {
    * build, in its projection's order: each part's own pieces, then its kit's. A build is pruned by the bounds of all
    * its pieces before any piece is looked at, and each build is asked once however many columns it is filed under.
    */
-  hullsNear(low: Readonly<Vec3>, high: Readonly<Vec3>): PlacedHull[] {
+  hullsNear(low: Readonly<Vec3>, high: Readonly<Vec3>, except?: number): PlacedHull[] {
     this.refresh();
     this.fileHulls();
     const [from, to] = [
@@ -174,6 +174,7 @@ export class VehicleParts {
       high.map((value) => value + PRUNE_MARGIN) as Vec3,
     ];
     return [...new Set(this.hullIndex.across(boxColumns(this.toBlocks(from), this.toBlocks(to), CHUNK)))]
+      .filter((vehicleId) => vehicleId !== except)
       .sort((a, b) => a - b)
       .flatMap((vehicleId) => {
         const { runs, hullBounds } = this.builds.get(vehicleId)!.hulled();

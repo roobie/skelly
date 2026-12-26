@@ -59,18 +59,27 @@ export const SMALLEST_DRIVABLE = (() => {
   return lightest!.blueprint;
 })();
 
-/** Flat ground, which is no more there to read than play's until its column is published. */
-const flatGround = (): SimulationTerrain =>
+/** Ground of one block, filled in each column up to `top`; flat at the bottom row without one. */
+export interface Floor {
+  readonly block: number;
+  readonly top: (x: number, z: number) => number;
+}
+const FLAT_FLOOR: Floor = { block: SOLID, top: () => 0 };
+
+/** The ground, which is no more there to read than play's until its column is published. */
+const groundOfFloor = ({ block, top }: Floor): SimulationTerrain =>
   new SimulationTerrain({
     ...fixtureTerrain({ scale }),
     generateColumn: (cx, cz) => {
-      const floor = new Chunk(cx, 0, cz);
+      const chunks = [new Chunk(cx, 0, cz), new Chunk(cx, 1, cz)];
       for (let x = 0; x < CHUNK; x++) {
         for (let z = 0; z < CHUNK; z++) {
-          floor.set(x, 0, z, SOLID);
+          for (let y = 0; y <= top(cx * CHUNK + x, cz * CHUNK + z); y++) {
+            chunks[Math.floor(y / CHUNK)]!.set(x, y % CHUNK, z, block);
+          }
         }
       }
-      return [floor, new Chunk(cx, 1, cz)];
+      return chunks;
     },
   });
 
@@ -97,6 +106,12 @@ interface GameOptions {
   readonly content?: Registry;
   /** Fittings a new world's build comes without. */
   readonly absent?: readonly string[];
+  /** The ground where it is not flat. */
+  readonly floor?: Floor;
+  /** Where the player stands as the world begins. */
+  readonly spawn?: Vec3;
+  /** Where a new world's build is placed. */
+  readonly origin?: Vec3;
 }
 
 export const driveGame = ({
@@ -108,8 +123,11 @@ export const driveGame = ({
   litres,
   content = registry,
   absent,
+  floor = FLAT_FLOOR,
+  spawn = [ORIGIN[0] + 6, 1, ORIGIN[2] + 3],
+  origin = ORIGIN,
 }: GameOptions = {}) => {
-  const world = flatGround();
+  const world = groundOfFloor(floor);
   const solidAt = (x: number, y: number, z: number): boolean => {
     const block = world.getBlock(x, y, z);
     return block === NOT_LOADED || registry.blocks[block]!.solid;
@@ -194,7 +212,7 @@ export const driveGame = ({
     scale,
     seed: 3,
     start: 43_200,
-    spawn: [ORIGIN[0] + 6, 1, ORIGIN[2] + 3],
+    spawn,
     isSolid: solidAt,
     isOpaque: solidAt,
     ready: () => true,
@@ -217,7 +235,7 @@ export const driveGame = ({
   const { inventory, sim } = session;
   const id = start
     ? [...inventory.vehicles.records][0]![0]
-    : registerFuelled(inventory, { blueprint, placementKey: 'drive', origin: ORIGIN, facing: 'n' }, { litres, absent });
+    : registerFuelled(inventory, { blueprint, placementKey: 'drive', origin, facing: 'n' }, { litres, absent });
   driver = createDriver({
     yielded: () => false,
     registry,

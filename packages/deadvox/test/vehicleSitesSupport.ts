@@ -9,6 +9,7 @@ const noService: Source['crafting'] = {
   previewPartService: () => undefined,
   previewVehicleWork: () => undefined,
   vehicleFitOptions: () => ({ fits: [], nearMisses: [] }),
+  vehicleFitSpares: () => [],
   options: () => [],
 };
 
