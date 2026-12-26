@@ -51,7 +51,7 @@ export const payStart = (registry: Registry, vehicle: VehicleInstance, engine: V
 
 /**
  * Gives the batteries one step of a running `engine`, the first first, none past full, and returns what is owed to them
- * below one microjoule. Nothing is owed to batteries that are full or gone.
+ * below one microjoule. Nothing is owed once no fitted battery has room.
  */
 export const chargeBatteries = (
   registry: Registry,
@@ -60,13 +60,16 @@ export const chargeBatteries = (
 ): number => {
   const due = remainder + engine.chargingWatts * stepSimSeconds * MICROJOULES_PER_JOULE;
   let whole = Math.floor(due);
+  let room = false;
   for (const battery of batteriesOf(registry, vehicle)) {
     const held = batteryEnergy(registry, battery.item);
-    const given = Math.min(batteryCapacityMicrojoules(registry, battery.item.type)! - held, whole);
+    const space = batteryCapacityMicrojoules(registry, battery.item.type)! - held;
+    const given = Math.min(space, whole);
     if (given > 0) {
       setEnergy(battery, held + given);
       whole -= given;
     }
+    room ||= space > given;
   }
-  return whole > 0 ? 0 : due - Math.floor(due);
+  return room ? due - Math.floor(due) : 0;
 };

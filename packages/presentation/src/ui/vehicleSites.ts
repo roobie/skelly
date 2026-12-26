@@ -76,17 +76,23 @@ const charged = (registry: Registry, item: ReadonlyView<Item>, start: number): s
     return undefined;
   }
   const energy = batteryEnergy(registry, item);
-  const percent = energy < start ? 0 : Math.max(1, Math.floor((energy / capacity) * 100));
+  // Multiplied first: dividing first can fall just short of a whole percent and show the one below.
+  const percent = energy < start ? 0 : Math.max(1, Math.floor((energy * 100) / capacity));
   return fillText(actionText(registry).survival.fillDetail, { percent: countText(percent) });
 };
 
+/** One start of this car's engine, which a battery's row is read against. */
+const startOf = (registry: Registry, vehicle: VehicleView): number => {
+  const engine = engineOf(registry, vehicle);
+  // A car with no engine has no start to fall short of, so any charge at all reads as some.
+  return engine ? startMicrojoules(engine) : 1;
+};
+
 /** What a fitted vessel or battery holds, as its row says it; none for any other part. */
-const holding = (registry: Registry, item: ReadonlyView<Item>, vehicle: VehicleView): string | undefined => {
+const holding = (registry: Registry, item: ReadonlyView<Item>, start: number): string | undefined => {
   const { vessel } = registry.items.get(item.type)!;
   if (!vessel) {
-    const engine = engineOf(registry, vehicle);
-    // A car with no engine has no start to fall short of, so any charge at all reads as some.
-    return charged(registry, item, engine ? startMicrojoules(engine) : 1);
+    return charged(registry, item, start);
   }
   const contents = item.liquidContents;
   const capacity = vessel.capacityMicrolitres / 1000;
@@ -172,10 +178,11 @@ export const vehicleSiteSource = (
     },
     version: (vehicleId) => {
       const vehicle = inventory.vehicles.get(vehicleId)!;
+      const start = startOf(registry, vehicle);
       return [
         inventory.version,
         inventory.vehicles.revision,
-        ...vehicle.fittings.map(({ item }) => holding(registry, item, vehicle)),
+        ...vehicle.fittings.map(({ item }) => holding(registry, item, start)),
       ];
     },
   };
@@ -272,7 +279,8 @@ const filledSite = (
     fitted,
     name,
     workable,
-  }: { placement: Placement; fitted: Fitting; name: string | undefined; workable: boolean },
+    start,
+  }: { placement: Placement; fitted: Fitting; name: string | undefined; workable: boolean; start: number },
   held: boolean,
 ): WorkSite => {
   const { registry } = context.source;
@@ -280,7 +288,7 @@ const filledSite = (
   const { uid: itemUid } = fitted.item;
   const own = workable ? [removal(context, placement, itemUid)] : [];
   const services = held ? heldServices(context) : own;
-  const holds = holding(registry, fitted.item, context.vehicle);
+  const holds = holding(registry, fitted.item, start);
   return {
     id: placement.id,
     name: name ?? part.name,
@@ -343,13 +351,14 @@ const sitesOf = (context: Context): WorkSite[] => {
   const job = vehicle.work?.work;
   const held = job?.kind === 'partService' && job.site.kind === 'vehicle' ? { ...job, target: job.site.target } : null;
   const fittings = new Map(vehicle.fittings.map((fitting) => [fitting.id, fitting]));
+  const start = startOf(registry, vehicle);
   const authored = vehicle.sites.flatMap((site): WorkSite[] => {
     const fitted = fittings.get(site.id);
     const { service } = site;
     const name = service && site.site ? vehicleSiteName(registry, site.site) : undefined;
     const isHeld = held?.target.id === site.id;
     if (fitted) {
-      return [filledSite(context, { placement: site, fitted, name, workable: service !== undefined }, isHeld)];
+      return [filledSite(context, { placement: site, fitted, name, workable: service !== undefined, start }, isHeld)];
     }
     if (!(service && name)) {
       return [];
@@ -379,6 +388,7 @@ const sitesOf = (context: Context): WorkSite[] => {
           fitted,
           name: undefined,
           workable: registry.items.get(fitted.item.type)?.vehicle?.service !== undefined,
+          start,
         },
         held?.target.id === fitted.id,
       ),

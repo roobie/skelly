@@ -415,35 +415,25 @@ export class VehicleMotion {
   private burn(drove: Drove | undefined): void {
     for (const [vehicleId, driven] of this.options.vehicles.drivenRecords) {
       if (driven.powertrain?.running) {
-        const own = drove?.vehicleId === vehicleId ? drove : undefined;
-        if (!own?.caught) {
-          this.charge(vehicleId, driven);
-        }
-        this.payFuel(vehicleId, driven, own?.work);
+        this.runEngine(vehicleId, driven, drove?.vehicleId === vehicleId ? drove : undefined);
       }
     }
   }
 
-  /** One running engine's step of charging. */
-  private charge(vehicleId: number, { handbrake, powertrain, chargeRemainder = 0 }: DrivenState): void {
-    const { registry, vehicles, stepSimSeconds } = this.options;
-    const vehicle = vehicles.get(vehicleId)!;
-    const engine = engineOf(registry, vehicle);
-    if (engine) {
-      const remainder = chargeBatteries(registry, vehicle, { engine, stepSimSeconds, remainder: chargeRemainder });
-      this.keep(vehicleId, { handbrake, powertrain, chargeRemainder: remainder });
-    }
-  }
-
-  /** One running engine's step, `work` being what its drive step gave, if it took one. */
-  private payFuel(vehicleId: number, driven: DrivenState, work: EngineWork | undefined): void {
+  /** One running engine's step, `drove` being what its drive step gave, if it took one. */
+  private runEngine(vehicleId: number, driven: DrivenState, drove: Drove | undefined): void {
     const { registry, vehicles, seat, stepSimSeconds, notice } = this.options;
     const vehicle = vehicles.get(vehicleId)!;
     const engine = engineOf(registry, vehicle);
-    const { handbrake, powertrain, fuelRemainder = 0 } = driven;
+    const { handbrake, powertrain, fuelRemainder = 0, chargeRemainder = 0 } = driven;
     if (!(powertrain && engine)) {
       return;
     }
+    // The step that caught paid for the start, and gives nothing back.
+    const owedCharge = drove?.caught
+      ? chargeRemainder
+      : chargeBatteries(registry, vehicle, { engine, stepSimSeconds, remainder: chargeRemainder });
+    const work = drove?.work;
     const { remainder, dry } = burnFuel(registry, vehicle, {
       fuel: engine.fuel,
       owed: fuelOwed(engine, work ?? idleWork(engine), stepSimSeconds),
@@ -457,6 +447,7 @@ export class VehicleMotion {
       handbrake,
       powertrain: dry ? (moving?.state() ?? stoppedUnderKey(powertrain)) : powertrain,
       fuelRemainder: remainder,
+      chargeRemainder: owedCharge,
     });
     if (dry && seat.occupied?.vehicleId === vehicleId) {
       notice(coreMessage(registry, 'outOfFuel'));

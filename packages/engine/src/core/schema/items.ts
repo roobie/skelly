@@ -32,6 +32,7 @@ import { BODY_REGIONS } from '../body.ts';
 import { MELEE_MOTIONS } from '../meleeMotion.ts';
 import { MELEE_PROFILES } from '../meleePose.ts';
 import { MODIFIED_EFFECT_NAMES } from '../modifiers.ts';
+import { POWER_UNITS } from '../powerContent.ts';
 import { hasReadableWords, isReadablePlainText, READABLE_TEXT_LIMIT, READABLE_TITLE_LIMIT } from '../readable.ts';
 import { SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from '../skillLevels.ts';
 import { capabilityField, capabilitySelection } from './capability.ts';
@@ -965,7 +966,13 @@ const VehicleEngineSchema = pipe(
     /** What each kilowatt-hour of work at the crank costs on top. */
     litresPerKilowattHour: Positive,
     /** The charge a start takes from the vehicle's batteries, as the engine catches. */
-    startWattHours: Positive,
+    startWattHours: pipe(
+      Positive,
+      check(
+        (wattHours) => Math.round(wattHours * POWER_UNITS.amount) >= 1,
+        'a start must cost at least one microjoule',
+      ),
+    ),
     /** The power a running engine gives back to them, on the simulation clock. */
     chargingWatts: Positive,
   }),

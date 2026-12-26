@@ -6,18 +6,22 @@
 
 import type { ItemDef } from '@skelly/engine/content';
 import { batteryCapacityMicrojoules, batteryEnergy } from '@skelly/engine/internal/core/consumable.ts';
+import { actionText } from '@skelly/engine/input';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
-import { batteriesOf, startMicrojoules } from '@skelly/engine/internal/core/vehicleBattery.ts';
+import { batteriesOf, chargeBatteries, startMicrojoules } from '@skelly/engine/internal/core/vehicleBattery.ts';
 import { engineOf, fuelHeld, tanksFor } from '@skelly/engine/internal/core/vehicleFuel.ts';
 import { registerLayoutVehicles } from '@skelly/engine/internal/game/layoutVehicles.ts';
 import { VehicleMotion } from '@skelly/engine/internal/game/vehicleMotion.ts';
 import { decodeSave } from '@skelly/engine/save';
 import { PHYSICS_RATE } from '@skelly/engine/session';
 import { offSide } from '@skelly/engine/sim';
+import { countText, fillText } from '@skelly/engine/text';
 import { type CarModel, carModelOf, copyVehicleWorkPlacement, vehicleFillers } from '@skelly/engine/vehicles';
 import type { Vec3 } from '@skelly/engine/world';
 import { contentLookup } from '@skelly/presentation/ui';
 import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { buildFixtureRegistry } from './economyFixtures.ts';
+import { parkedVehicleSources } from './fixtures/parkedVehicles.ts';
 import { ownDoorway } from './seatDoorwaySupport.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 import { capFaceOf } from './vehicleCapSupport.ts';
@@ -432,7 +436,8 @@ describe('an idling engine', () => {
   });
 
   it('shows on Work on what its tank holds as it goes down, and redraws for it', () => {
-    const game = driveGame({ litres: 10 });
+    // Next to no charging, so the battery's row holds still and the redraw asked for is the tank's alone.
+    const game = driveGame({ content: withEngines({ chargingWatts: 1e-6 }), litres: 10 });
     sit(game);
     holdStarter(game);
     // The car settles on its wheels, which the vehicles' revision follows.
@@ -443,6 +448,7 @@ describe('an idling engine', () => {
       return {
         revisions: [game.inventory.version, game.inventory.vehicles.revision],
         row: listed.sites.find(({ id }) => id === tank!.id)?.holds,
+        battery: listed.sites.find(({ id }) => id === batteryId)?.holds,
         drawState: listed.drawState,
         held: inTanks(game),
       };
@@ -452,6 +458,8 @@ describe('an idling engine', () => {
     const after = read();
     expect(before.row).toBeDefined();
     expect(after.row).toBeDefined();
+    expect(before.battery).toBeDefined();
+    expect(after.battery).toBe(before.battery);
     expect(after.held).toBeLessThan(before.held);
     expect(after.row).not.toBe(before.row);
     // The screen redraws when this state changes, and no revision moves for a burn alone.
@@ -648,19 +656,19 @@ const startEngine = (game: DriveGame): void => {
   game.release('drive.starter');
 };
 
-/** Content whose engines idle on next to nothing. */
-const sipping = {
+/** Content whose engines differ by `change`. */
+const withEngines = (change: Partial<NonNullable<NonNullable<ItemDef['vehicle']>['engine']>>) => ({
   ...registry,
   items: new Map(
     [...registry.items].map(([id, item]) => {
       const car = item.vehicle;
-      return [
-        id,
-        car?.engine ? { ...item, vehicle: { ...car, engine: { ...car.engine, idleLitresPerSimHour: 1e-6 } } } : item,
-      ];
+      return [id, car?.engine ? { ...item, vehicle: { ...car, engine: { ...car.engine, ...change } } } : item];
     }),
   ),
-};
+});
+
+/** Engines that idle on next to nothing, so a tank's row holds still. */
+const sipping = withEngines({ idleLitresPerSimHour: 1e-6 });
 
 /** A car with a second battery, which no shipped build has. */
 const twoBatteries = (() => {
@@ -723,24 +731,82 @@ describe('a car starts on its battery', () => {
     expect([running(game), charges(game)[0]]).toEqual([false, before]);
     game.press('drive.starter');
     game.frames(10);
+    const held = driven(game)!.powertrain!.starterHeld;
+    expect(held).toBeGreaterThan(0);
     const resumed = await reload(game);
     expect([running(resumed), charges(resumed)[0]]).toEqual([false, before]);
-    startEngine(resumed);
-    expect(charges(resumed)).toEqual([before - START]);
+    expect(driven(resumed)!.powertrain!.starterHeld).toBe(held);
+    // The key stays down in one, and goes down again in the other: both catch on the same step and pay alike.
+    resumed.press('drive.starter');
+    const framesToCatch = (on: DriveGame): number => {
+      let frames = 0;
+      while (!running(on) && frames < 600) {
+        on.frame();
+        frames += 1;
+      }
+      return frames;
+    };
+    expect(framesToCatch(resumed)).toBe(framesToCatch(game));
+    expect([running(game), running(resumed)]).toEqual([true, true]);
+    expect([charges(game), charges(resumed)]).toEqual([[before - START], [before - START]]);
   });
 
-  it('ends at the same charge in a replay of a drive with a start', async () => {
-    const live = driveGame({ charge: { [batteryId!]: 0.5 } });
-    sit(live);
-    live.startRecording();
-    holdStarter(live);
-    live.frames(120);
-    const recorded = await exportWindow(live.recording.recorder!, live.capture());
-    const replayed = driveGame({ replay: recorded });
-    replayed.until(() => replayed.player!.finished, 2000);
-    await expect.poll(() => replayed.stepper.replayVerification).toBe('matched');
-    expect(charges(replayed)).toEqual(charges(live));
-    expect(running(replayed)).toBe(true);
+  it.each([
+    { batteries: 'a fitted battery it just fills', absent: [] as string[], room: 100 },
+    { batteries: 'no battery fitted', absent: [batteryId!], room: 0 },
+  ])('owes nothing below a microjoule once nothing has room: $batteries', ({ absent, room }) => {
+    const game = driveGame({ absent, charge: room > 0 ? { [batteryId!]: share(CAPACITY - room) } : {} });
+    // One step that gives the room in whole microjoules and half of one over.
+    const step = { engine: { ...engine(game), chargingWatts: (room + 0.5) / 1_000_000 }, stepSimSeconds: 1 };
+    expect(chargeBatteries(registry, vehicleOf(game), { ...step, remainder: 0 })).toBe(0);
+    expect(charges(game)).toEqual(absent.length > 0 ? [] : [CAPACITY]);
+  });
+
+  it('refuses an engine whose start costs less than one microjoule', () => {
+    const issues = (startWattHours: number) =>
+      buildFixtureRegistry(
+        parkedVehicleSources().map((source) => {
+          const data = source.data as { items?: ItemDef[] };
+          const items = data.items?.map((item) =>
+            item.vehicle?.engine
+              ? { ...item, vehicle: { ...item.vehicle, engine: { ...item.vehicle.engine, startWattHours } } }
+              : item,
+          );
+          return items ? { ...source, data: { ...data, items } } : source;
+        }),
+      ).issues;
+    const microjoule = 1 / 3_600_000_000;
+    expect(issues(microjoule)).toEqual([]);
+    expect(issues(0.4 * microjoule).map(({ path }) => path)).toContainEqual(
+      expect.stringContaining('startWattHours'),
+    );
+  });
+
+  it('shows on Work on every whole percent a battery holds as that percent', () => {
+    const percents = Array.from({ length: 100 }, (_, index) => index + 1);
+    const game = driveGame();
+    registerLayoutVehicles(
+      game.inventory,
+      percents.map((percent) => ({
+        blueprint: SMALLEST_DRIVABLE,
+        placementKey: `holds ${percent}`,
+        position: [20 + 10 * percent, 1, 20],
+        facing: 'n' as const,
+        charge: { [batteryId!]: percent === 100 ? 1 : share((CAPACITY * percent) / 100) },
+      })),
+      scale.blockSize,
+    );
+    const { fillDetail } = actionText(registry).survival;
+    const wrong = percents.flatMap((percent) => {
+      const id = game.inventory.vehicles.idForPlacementKey(`holds ${percent}`)!;
+      const [energy] = batteriesOf(registry, game.inventory.vehicles.get(id)!).map(({ item }) =>
+        batteryEnergy(registry, item),
+      );
+      expect(energy).toBe((CAPACITY * percent) / 100);
+      const row = listedVehicle(game.inventory, id).sites.find((site) => site.id === batteryId)!.holds;
+      return row === fillText(fillDetail, { percent: countText(percent) }) ? [] : [[percent, row]];
+    });
+    expect(wrong).toEqual([]);
   });
 
   it('pays across two batteries and charges them back in build order, never past full', () => {
@@ -753,14 +819,27 @@ describe('a car starts on its battery', () => {
     const [a, b] = charges(game);
     expect(a).toBeGreaterThan(0);
     expect(b).toBe(CAPACITY - (START - first));
-    // The first nearly full at the start: it fills, the second takes what is left over, and both stop at full.
-    const topped = driveGame({ content: twoBatteries });
+    // The first full at the start and the second with room: the first fills, the second takes exactly what is left
+    // over, and both stop at full.
+    const topped = driveGame({ content: twoBatteries, charge: { second_battery: share(CAPACITY - START) } });
     sit(topped);
     startEngine(topped);
-    expect(charges(topped)).toEqual([CAPACITY - START, CAPACITY]);
-    for (let second = 0; second < (2 * START) / 1_000_000 / engine(topped).chargingWatts; second++) {
-      topped.session.frame(1);
-    }
+    expect(charges(topped)).toEqual([CAPACITY - START, CAPACITY - START]);
+    const steps = vi.spyOn(VehicleMotion.prototype, 'tick');
+    onTestFinished(() => steps.mockRestore());
+    const given = () => (engine(topped).chargingWatts * steps.mock.calls.length * 1_000_000) / PHYSICS_RATE;
+    const idleUntil = (microjoules: number): void => {
+      while (given() < microjoules) {
+        topped.session.frame(1);
+      }
+    };
+    idleUntil(1.5 * START);
+    const [full, rest] = charges(topped);
+    expect(full).toBe(CAPACITY);
+    expect(rest).toBeLessThan(CAPACITY);
+    const excess = rest! + (driven(topped)!.chargeRemainder ?? 0) - (CAPACITY - START);
+    expect(Math.abs(excess - (given() - START))).toBeLessThanOrEqual(1);
+    idleUntil(3 * START);
     expect(charges(topped)).toEqual([CAPACITY, CAPACITY]);
     expect(driven(topped)!.chargeRemainder).toBeUndefined();
   });
@@ -824,6 +903,11 @@ describe('a car starts on its battery', () => {
       };
     };
     const before = read();
+    // The charge goes up within the percent shown: nothing to redraw.
+    const held = charges(game)[0]!;
+    game.session.frame(1);
+    expect(charges(game)[0]).toBeGreaterThan(held);
+    expect(read()).toEqual(before);
     for (let second = 0; second < (2 * START) / 1_000_000 / engine(game).chargingWatts; second++) {
       game.session.frame(1);
     }

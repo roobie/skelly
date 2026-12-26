@@ -797,7 +797,7 @@ export class VehicleInstances {
     return this.drives.entries();
   }
 
-  /** A changed engine starts stopped and owing no fuel: what ran and what was owed were the one before's. */
+  /** A changed engine starts stopped, owing no fuel or charge: what ran and what was owed were the one before's. */
   private forgetEngineState(registry: Registry, id: number, before: VehicleInstance, after: VehicleInstance): void {
     const engineUid = ({ fittings }: VehicleInstance) =>
       fittings.find(({ item }) => registry.items.get(item.type)?.vehicle?.engine)?.item.uid;

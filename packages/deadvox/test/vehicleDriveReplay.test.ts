@@ -4,6 +4,8 @@
  */
 
 import { actionText } from '@skelly/engine/input';
+import { batteryEnergy } from '@skelly/engine/internal/core/consumable.ts';
+import { batteriesOf } from '@skelly/engine/internal/core/vehicleBattery.ts';
 import { replayStateFingerprint } from '@skelly/engine/internal/game/inputReplay.ts';
 import type { SaveSnapshot } from '@skelly/engine/save';
 import { REVERSE_GEAR } from '@skelly/engine/vehicles';
@@ -41,7 +43,9 @@ const speed = (game: DriveGame): number => {
 };
 type Position = Readonly<{ x: number; z: number }>;
 const distance = (from: Position, to: Position): number => Math.hypot(to.x - from.x, to.z - from.z);
-const controlsOf = (game: DriveGame) => game.capture().character.player.driver!.controls;
+const charges = (game: DriveGame): number[] =>
+  batteriesOf(registry, game.inventory.vehicles.get(game.id)!).map(({ item }) => batteryEnergy(registry, item));
+const controlsOf =(game: DriveGame) => game.capture().character.player.driver!.controls;
 const startEngineAndPullAway = (game: DriveGame): void => {
   game.press('drive.starter');
   game.frames(120);
@@ -218,6 +222,7 @@ describe('a recorded drive', () => {
   it('replays presses on a doorway of a moving car, which are refused and open nothing', async () => {
     const game = driveGame();
     game.startRecording();
+    const full = charges(game);
     startEngineAndPullAway(game);
     game.frames(60);
     expect(speed(game), 'on the move').toBeGreaterThan(1);
@@ -245,6 +250,8 @@ describe('a recorded drive', () => {
     expect(replayed.refusals, 'the replay judges both, and refuses them alike').toEqual(game.refusals);
     expect(openParts(replayed)).toEqual(openParts(game));
     expect(replayed.session.seat.occupied).toEqual(seat);
+    expect(charges(game)[0], 'the start was paid for').toBeLessThan(full[0]!);
+    expect(charges(replayed), 'and the replay pays and charges alike').toEqual(charges(game));
     expect(actionsOf(game, 'vehicle.doorway'), 'both presses are in the recording').toHaveLength(2);
   });
 
