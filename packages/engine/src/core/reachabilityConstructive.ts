@@ -1360,17 +1360,17 @@ const isEligibleMachineProvider = (params: {
   readonly stock: ReadonlyMap<string, number>;
   readonly fId: string;
   readonly bestUnpoweredBonus: number;
-  readonly hasFuelledQualities: boolean;
+  readonly hasDurationSensitiveQuality: boolean;
   readonly recipeQualities: Readonly<Record<string, number>>;
 }): boolean => {
-  const { def, stock, fId, bestUnpoweredBonus, hasFuelledQualities, recipeQualities } = params;
+  const { def, stock, fId, bestUnpoweredBonus, hasDurationSensitiveQuality, recipeQualities } = params;
   if (!(def?.workstation && isMachine(def) && furnCount(stock, fId) >= 1)) {
     return false;
   }
   if (bestUnpoweredBonus < 0) {
     return true;
   }
-  if (hasFuelledQualities && def.workstation.workFactorBonus > bestUnpoweredBonus) {
+  if (hasDurationSensitiveQuality && def.workstation.workFactorBonus > bestUnpoweredBonus + EPSILON) {
     return true;
   }
   return Object.entries(recipeQualities).some(([q, lvl]) => (def.workstation!.qualities[q] ?? 0) >= lvl);
@@ -1493,8 +1493,16 @@ const resolveWorkstationBranches = (params: {
       zeroFiniteCost: true,
     });
   }
-  const hasFuelledQualities = Object.keys(recipe.qualities).some((q) =>
-    (index.itemsByQuality.get(q) ?? []).some((e) => e.hasConsumableSlot),
+  const hasDurationSensitiveQuality = Object.entries(recipe.qualities).some(
+    ([q, lvl]) =>
+      !stateMeetsQualityWithoutFuel({
+        env,
+        s: postSpend,
+        quality: q,
+        level: lvl,
+        allowFuelledWithZeroDrain: false,
+        freeMachinesOnly: true,
+      }),
   );
   const liquids = extractLiquidMap(postSpend.stock, env.cone.coneLiquids);
   for (const fId of providers) {
@@ -1505,18 +1513,30 @@ const resolveWorkstationBranches = (params: {
         stock: postSpend.stock,
         fId,
         bestUnpoweredBonus,
-        hasFuelledQualities,
+        hasDurationSensitiveQuality,
         recipeQualities: recipe.qualities,
       })
     ) {
       continue;
     }
     const dur = recipeWorkDurationSeconds(registry, recipe, state.skills, def!.workstation!.workFactorBonus);
-    const step = collectMachineWitnessBranches({ env, postSpend, fId, dur, liquids, stopAtFirst, branches });
+    const step = collectMachineWitnessBranches({
+      env,
+      postSpend,
+      fId,
+      dur,
+      liquids,
+      stopAtFirst: stopAtFirst && !hasDurationSensitiveQuality,
+      branches,
+    });
     if (step.stoppedEarly) {
       return branches;
     }
-    if (bestUnpoweredBonus < 0 && (step.foundZeroCost || (stopAtFirst && branches.length > 0))) {
+    if (
+      !hasDurationSensitiveQuality &&
+      bestUnpoweredBonus < 0 &&
+      (step.foundZeroCost || (stopAtFirst && branches.length > 0))
+    ) {
       break;
     }
   }

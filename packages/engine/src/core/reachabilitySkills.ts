@@ -4335,6 +4335,15 @@ interface StationOption {
   readonly powered: boolean;
 }
 
+const stationOptionSuppliesRecipeQuality = (
+  registry: Registry,
+  furnId: string | undefined,
+  recipeQualities: readonly (readonly [string, number])[],
+): boolean => {
+  const qualities = furnId === undefined ? undefined : registry.furniture.get(furnId)?.workstation?.qualities;
+  return qualities !== undefined && recipeQualities.some(([q, lvl]) => (qualities[q] ?? 0) >= lvl);
+};
+
 const resolveStationOptions = (
   index: StaticReachabilityIndex,
   recipe: RecipeDef,
@@ -4362,8 +4371,12 @@ const resolveStationOptions = (
     return poweredOpts;
   }
   const out: StationOption[] = [{ furnId: undefined, bonus: bestUnpoweredBonus, powered: false }];
+  const recipeQualities = Object.entries(recipe.qualities);
   for (const opt of poweredOpts) {
-    if (opt.bonus > bestUnpoweredBonus + EPSILON) {
+    if (
+      opt.bonus > bestUnpoweredBonus + EPSILON ||
+      stationOptionSuppliesRecipeQuality(registry, opt.furnId, recipeQualities)
+    ) {
       out.push(opt);
     }
   }
@@ -4431,20 +4444,19 @@ const simulateMachineOptionsForStation = (params: {
   return results;
 };
 
-const isQualityCoveredFreeAtStation = (params: {
+const isQualityCoveredFreeInBranch = (params: {
   readonly index: StaticReachabilityIndex;
   readonly state: SkillClosureView;
-  readonly postSpendPool: MutableFinitePool;
-  readonly stationFurnId: string | undefined;
+  readonly pool: MutableFinitePool;
+  readonly paidMachines: ReadonlySet<string>;
   readonly quality: string;
   readonly level: number;
 }): boolean => {
-  const { index, state, postSpendPool, stationFurnId, quality, level } = params;
-  if (
-    stationFurnId !== undefined &&
-    (index.registry.furniture.get(stationFurnId)?.workstation?.qualities[quality] ?? 0) >= level
-  ) {
-    return true;
+  const { index, state, pool, paidMachines, quality, level } = params;
+  for (const paidFurnId of paidMachines) {
+    if ((index.registry.furniture.get(paidFurnId)?.workstation?.qualities[quality] ?? 0) >= level) {
+      return true;
+    }
   }
   for (const furnIds of index.furnitureByWorkstation.values()) {
     for (const furnId of furnIds) {
@@ -4452,121 +4464,28 @@ const isQualityCoveredFreeAtStation = (params: {
       if (
         def?.workstation &&
         (def.workstation.qualities[quality] ?? 0) >= level &&
-        poolFurnitureCount(postSpendPool, furnId) >= 1 &&
-        (!isMachine(def) || isMachineFreeQualityProviderInPool(index, state, postSpendPool, furnId))
+        poolFurnitureCount(pool, furnId) >= 1 &&
+        (!isMachine(def) || isMachineFreeQualityProviderInPool(index, state, pool, furnId))
       ) {
         return true;
       }
     }
   }
   return (index.itemsByQuality.get(quality) ?? []).some(
-    (entry) => entry.level >= level && !entry.hasConsumableSlot && (postSpendPool.stock.get(entry.item) ?? 0) >= 1,
+    (entry) => entry.level >= level && !entry.hasConsumableSlot && (pool.stock.get(entry.item) ?? 0) >= 1,
   );
 };
 
-interface SurvivingFuelledTool {
-  readonly itemId: string;
-  readonly drain: number;
-  readonly accepts: readonly string[];
-  readonly coveredQualities: ReadonlySet<string>;
+interface SkillQualityBranch {
+  readonly pool: MutableFinitePool;
+  readonly powerRes: PowerWitnessRunResult | undefined;
+  readonly repairedServiceNodes: readonly PowerWitnessServiceNode[];
+  readonly paidTools: ReadonlySet<string>;
+  readonly paidMachines: ReadonlySet<string>;
+  readonly usedCellBins: ReadonlyMap<string, number>;
+  readonly usedCellsByItem: ReadonlyMap<string, number>;
+  readonly cellDrains: readonly ToolCellDrain[];
 }
-
-const recordFuelledToolsForQuality = (params: {
-  readonly index: StaticReachabilityIndex;
-  readonly postSpendPool: MutableFinitePool;
-  readonly quality: string;
-  readonly level: number;
-  readonly durationGameSeconds: number;
-  readonly byTool: Map<string, Set<string>>;
-  readonly freeCovered: Set<string>;
-}): void => {
-  const { index, postSpendPool, quality, level, durationGameSeconds, byTool, freeCovered } = params;
-  for (const entry of index.itemsByQuality.get(quality) ?? []) {
-    if (entry.level < level || (postSpendPool.stock.get(entry.item) ?? 0) < 1) {
-      continue;
-    }
-    const slot = index.registry.items.get(entry.item)?.consumableSlot;
-    const drain = slot ? slot.drainPerGameHour * durationGameSeconds : 0;
-    if (drain <= EPSILON) {
-      freeCovered.add(quality);
-      continue;
-    }
-    let qSet = byTool.get(entry.item);
-    if (!qSet) {
-      qSet = new Set();
-      byTool.set(entry.item, qSet);
-    }
-    qSet.add(quality);
-  }
-};
-
-const collectSurvivingFuelledTools = (params: {
-  readonly index: StaticReachabilityIndex;
-  readonly postSpendPool: MutableFinitePool;
-  readonly unmetQualities: readonly (readonly [string, number])[];
-  readonly durationGameSeconds: number;
-}): { readonly tools: SurvivingFuelledTool[]; readonly freeCovered: Set<string> } => {
-  const { index, postSpendPool, unmetQualities, durationGameSeconds } = params;
-  const byTool = new Map<string, Set<string>>();
-  const freeCovered = new Set<string>();
-  for (const [quality, level] of unmetQualities) {
-    recordFuelledToolsForQuality({
-      index,
-      postSpendPool,
-      quality,
-      level,
-      durationGameSeconds,
-      byTool,
-      freeCovered,
-    });
-  }
-  const tools: SurvivingFuelledTool[] = [];
-  for (const [itemId, coveredQualities] of byTool) {
-    const slot = index.registry.items.get(itemId)!.consumableSlot!;
-    tools.push({
-      itemId,
-      drain: slot.drainPerGameHour * durationGameSeconds,
-      accepts: slot.accepts,
-      coveredQualities,
-    });
-  }
-  return { tools, freeCovered };
-};
-
-const walkMinimalToolCovers = (params: {
-  readonly qIdx: number;
-  readonly remainingQualities: readonly string[];
-  readonly tools: readonly SurvivingFuelledTool[];
-  readonly chosen: SurvivingFuelledTool[];
-  readonly seen: Set<string>;
-  readonly out: SurvivingFuelledTool[][];
-}): void => {
-  const { qIdx, remainingQualities, tools, chosen, seen, out } = params;
-  if (qIdx === remainingQualities.length) {
-    const key = chosen
-      .map((t) => t.itemId)
-      .sort(compareCodeUnits)
-      .join(',');
-    if (!seen.has(key)) {
-      seen.add(key);
-      out.push([...chosen]);
-    }
-    return;
-  }
-  const q = remainingQualities[qIdx]!;
-  if (chosen.some((t) => t.coveredQualities.has(q))) {
-    walkMinimalToolCovers({ ...params, qIdx: qIdx + 1 });
-    return;
-  }
-  for (const tool of tools) {
-    if (!tool.coveredQualities.has(q)) {
-      continue;
-    }
-    chosen.push(tool);
-    walkMinimalToolCovers({ ...params, qIdx: qIdx + 1 });
-    chosen.pop();
-  }
-};
 
 const canonicalCellDrainsKey = (drains: readonly ToolCellDrain[]): string =>
   [...drains]
@@ -4574,176 +4493,334 @@ const canonicalCellDrainsKey = (drains: readonly ToolCellDrain[]): string =>
     .map((d) => `${d.itemId}@${canonNum(d.fromCharge)}-${canonNum(d.drain)}`)
     .join('|');
 
-const walkCellBinsForTool = (params: {
+const skillOperatingPlanKey = (
+  powerRes: PowerWitnessRunResult | undefined,
+  repairedServiceNodes: readonly PowerWitnessServiceNode[],
+  cellDrains: readonly ToolCellDrain[],
+): string => {
+  const svcKey = repairedServiceNodes
+    .map((sn) => `${sn.nodeId}:${sn.parts.join('+')}`)
+    .sort(compareCodeUnits)
+    .join(';');
+  return `${powerRes ? powerRunResidualKey(powerRes) : 'inf'}|${svcKey}|${canonicalCellDrainsKey(cellDrains)}`;
+};
+
+const withPaidToolCellBin = (params: {
+  readonly branch: SkillQualityBranch;
+  readonly toolItem: string;
   readonly cId: string;
-  readonly tool: SurvivingFuelledTool;
-  readonly tIdx: number;
-  readonly toolCover: readonly SurvivingFuelledTool[];
-  readonly postSpendPool: MutableFinitePool;
-  readonly usedBins: Map<string, number>;
-  readonly chosen: ToolCellDrain[];
-  readonly seen: Set<string>;
-  readonly out: ToolCellDrain[][];
-}): void => {
-  const { cId, tool, postSpendPool, usedBins, chosen } = params;
-  for (const bin of postSpendPool.consumableCells.get(cId) ?? []) {
-    if (bin.count <= 0 || bin.charge < tool.drain - EPSILON) {
+  readonly binKey: string;
+  readonly usedInBin: number;
+  readonly usedPhysical: number;
+  readonly fromCharge: number;
+  readonly drain: number;
+}): SkillQualityBranch => {
+  const { branch, toolItem, cId, binKey, usedInBin, usedPhysical, fromCharge, drain } = params;
+  const paidTools = new Set(branch.paidTools);
+  paidTools.add(toolItem);
+  const usedCellBins = new Map(branch.usedCellBins);
+  usedCellBins.set(binKey, usedInBin + 1);
+  const usedCellsByItem = new Map(branch.usedCellsByItem);
+  usedCellsByItem.set(cId, usedPhysical + 1);
+  return {
+    ...branch,
+    paidTools,
+    usedCellBins,
+    usedCellsByItem,
+    cellDrains: [...branch.cellDrains, { itemId: cId, fromCharge, drain }],
+  };
+};
+
+const canReserveCellItem = (index: StaticReachabilityIndex, branch: SkillQualityBranch, cId: string): boolean => {
+  if (!index.registry.items.get(cId)?.consumable) {
+    return false;
+  }
+  const totalPhysical = branch.pool.stock.get(cId) ?? 0;
+  if (totalPhysical < 1) {
+    return false;
+  }
+  return totalPhysical === Number.POSITIVE_INFINITY || (branch.usedCellsByItem.get(cId) ?? 0) < totalPhysical;
+};
+
+const expandSkillBranchCellBins = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly branch: SkillQualityBranch;
+  readonly toolItem: string;
+  readonly cId: string;
+  readonly drain: number;
+  readonly seenDrains: Set<string>;
+  readonly nextBranches: SkillQualityBranch[];
+}): boolean => {
+  const { index, branch, toolItem, cId, drain, seenDrains, nextBranches } = params;
+  if (!canReserveCellItem(index, branch, cId)) {
+    return false;
+  }
+  const usedPhysical = branch.usedCellsByItem.get(cId) ?? 0;
+  for (const bin of branch.pool.consumableCells.get(cId) ?? []) {
+    if (bin.count <= 0 || bin.charge < drain - EPSILON) {
       continue;
+    }
+    if (bin.count === Number.POSITIVE_INFINITY) {
+      const paidTools = new Set(branch.paidTools);
+      paidTools.add(toolItem);
+      nextBranches.push({ ...branch, paidTools });
+      return true;
     }
     const binKey = `${cId}@${canonNum(bin.charge)}`;
-    const used = usedBins.get(binKey) ?? 0;
-    if (bin.count !== Number.POSITIVE_INFINITY && used >= bin.count) {
+    const usedInBin = branch.usedCellBins.get(binKey) ?? 0;
+    const sig = `${toolItem}:${binKey}`;
+    if (usedInBin >= bin.count || seenDrains.has(sig)) {
       continue;
     }
-    usedBins.set(binKey, used + 1);
-    chosen.push({ itemId: cId, fromCharge: bin.charge, drain: tool.drain });
-    walkCellAssignmentsForTools({ ...params, tIdx: params.tIdx + 1 });
-    chosen.pop();
-    usedBins.set(binKey, used);
+    seenDrains.add(sig);
+    nextBranches.push(
+      withPaidToolCellBin({
+        branch,
+        toolItem,
+        cId,
+        binKey,
+        usedInBin,
+        usedPhysical,
+        fromCharge: bin.charge,
+        drain,
+      }),
+    );
   }
+  return false;
 };
 
-const walkCellAssignmentsForTools = (params: {
-  readonly tIdx: number;
-  readonly toolCover: readonly SurvivingFuelledTool[];
-  readonly postSpendPool: MutableFinitePool;
-  readonly usedBins: Map<string, number>;
-  readonly chosen: ToolCellDrain[];
-  readonly seen: Set<string>;
-  readonly out: ToolCellDrain[][];
-}): void => {
-  const { tIdx, toolCover, chosen, seen, out } = params;
-  if (tIdx === toolCover.length) {
-    const key = canonicalCellDrainsKey(chosen);
-    if (!seen.has(key)) {
-      seen.add(key);
-      out.push([...chosen]);
+const satisfySkillBranchCandidateTool = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly branch: SkillQualityBranch;
+  readonly toolItem: string;
+  readonly durationGameSeconds: number;
+  readonly seenDrains: Set<string>;
+  readonly nextBranches: SkillQualityBranch[];
+}): boolean => {
+  const { index, branch, toolItem, durationGameSeconds, seenDrains, nextBranches } = params;
+  const slot = index.registry.items.get(toolItem)?.consumableSlot;
+  const drain = slot ? slot.drainPerGameHour * durationGameSeconds : 0;
+  if (!slot || drain <= EPSILON) {
+    nextBranches.push(branch);
+    return true;
+  }
+  for (const cId of slot.accepts) {
+    if (expandSkillBranchCellBins({ index, branch, toolItem, cId, drain, seenDrains, nextBranches })) {
+      return true;
     }
+  }
+  return false;
+};
+
+const expandSkillBranchToolsForQuality = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly branch: SkillQualityBranch;
+  readonly quality: string;
+  readonly level: number;
+  readonly durationGameSeconds: number;
+  readonly nextBranches: SkillQualityBranch[];
+}): boolean => {
+  const { index, branch, quality, level, durationGameSeconds, nextBranches } = params;
+  const candidates = index.itemsByQuality.get(quality) ?? [];
+  const alreadyPaid = candidates.some(
+    (entry) =>
+      entry.level >= level && branch.paidTools.has(entry.item) && (branch.pool.stock.get(entry.item) ?? 0) >= 1,
+  );
+  if (alreadyPaid) {
+    nextBranches.push(branch);
+    return true;
+  }
+  const seenDrains = new Set<string>();
+  for (const entry of candidates) {
+    if (entry.level < level || (branch.pool.stock.get(entry.item) ?? 0) < 1) {
+      continue;
+    }
+    if (
+      satisfySkillBranchCandidateTool({
+        index,
+        branch,
+        toolItem: entry.item,
+        durationGameSeconds,
+        seenDrains,
+        nextBranches,
+      })
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const reservedToolsAndCellsSurvive = (pool: MutableFinitePool, branch: SkillQualityBranch): boolean => {
+  for (const toolItem of branch.paidTools) {
+    if ((pool.stock.get(toolItem) ?? 0) < 1) {
+      return false;
+    }
+  }
+  for (const [cId, need] of branch.usedCellsByItem) {
+    if ((pool.stock.get(cId) ?? 0) < need) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const applyQualityMachineOutcomeToBranch = (
+  branch: SkillQualityBranch,
+  furnId: string,
+  outcome: MachineRunOutcome,
+): SkillQualityBranch | undefined => {
+  const hasService = outcome.repairedServiceNodes.length > 0;
+  const nextPool = hasService || outcome.powerRes !== undefined ? cloneFinitePool(branch.pool) : branch.pool;
+  if (
+    hasService &&
+    !(
+      applyWitnessServiceRepairToPool(nextPool, outcome.repairedServiceNodes) &&
+      reservedToolsAndCellsSurvive(nextPool, branch)
+    )
+  ) {
+    return undefined;
+  }
+  if (outcome.powerRes !== undefined) {
+    applyPowerRunResultToPool(nextPool, outcome.powerRes);
+  }
+  const paidMachines = new Set(branch.paidMachines);
+  paidMachines.add(furnId);
+  const repairedServiceNodes = hasService
+    ? [...branch.repairedServiceNodes, ...outcome.repairedServiceNodes]
+    : branch.repairedServiceNodes;
+  return {
+    ...branch,
+    pool: nextPool,
+    powerRes: outcome.powerRes ?? branch.powerRes,
+    repairedServiceNodes,
+    paidMachines,
+  };
+};
+
+const appendQualityMachineOutcomesForFurniture = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: SkillClosureView;
+  readonly branch: SkillQualityBranch;
+  readonly furnId: string;
+  readonly segments: readonly PowerPhaseSegment[];
+  readonly skills: ReadonlyMap<string, number>;
+  readonly quality: string;
+  readonly level: number;
+  readonly durationGameSeconds: number;
+  readonly nextBranches: SkillQualityBranch[];
+}): void => {
+  const { index, state, branch, furnId, segments, skills, quality, level, durationGameSeconds, nextBranches } = params;
+  if (branch.paidMachines.has(furnId) || poolFurnitureCount(branch.pool, furnId) < 1) {
     return;
   }
-  const tool = toolCover[tIdx]!;
-  for (const cId of tool.accepts) {
-    walkCellBinsForTool({ ...params, cId, tool });
+  const def = index.registry.furniture.get(furnId);
+  if (!(def?.workstation && isMachine(def) && (def.workstation.qualities[quality] ?? 0) >= level)) {
+    return;
   }
-};
-
-const resolveCellDrainPlansForUnmetQualities = (params: {
-  readonly index: StaticReachabilityIndex;
-  readonly postSpendPool: MutableFinitePool;
-  readonly unmetQualities: readonly (readonly [string, number])[];
-  readonly durationGameSeconds: number;
-}): ToolCellDrain[][] => {
-  const { index, postSpendPool, unmetQualities, durationGameSeconds } = params;
-  if (unmetQualities.length === 0) {
-    return [[]];
-  }
-  const { tools, freeCovered } = collectSurvivingFuelledTools({
-    index,
-    postSpendPool,
-    unmetQualities,
-    durationGameSeconds,
-  });
-  const stillUnmet = unmetQualities.map(([q]) => q).filter((q) => !freeCovered.has(q));
-  if (stillUnmet.length === 0) {
-    return [[]];
-  }
-  const toolCovers: SurvivingFuelledTool[][] = [];
-  walkMinimalToolCovers({
-    qIdx: 0,
-    remainingQualities: stillUnmet,
-    tools,
-    chosen: [],
-    seen: new Set(),
-    out: toolCovers,
-  });
-  const drainPlans: ToolCellDrain[][] = [];
-  const seenPlans = new Set<string>();
-  for (const toolCover of toolCovers) {
-    walkCellAssignmentsForTools({
-      tIdx: 0,
-      toolCover,
-      postSpendPool,
-      usedBins: new Map(),
-      chosen: [],
-      seen: seenPlans,
-      out: drainPlans,
-    });
-  }
-  return drainPlans;
-};
-
-const collectUniquePowerRunsForMachine = (params: {
-  readonly index: StaticReachabilityIndex;
-  readonly state: SkillClosureView;
-  readonly pool: MutableFinitePool;
-  readonly segments: readonly PowerPhaseSegment[];
-  readonly sOpt: { readonly furnId: string; readonly bonus: number; readonly powered: boolean };
-  readonly durationGameSeconds: number;
-  readonly skills?: ReadonlyMap<string, number> | undefined;
-  readonly seen: Set<string>;
-  readonly results: MachineRunOutcome[];
-}): void => {
-  const { index, state, pool, segments, sOpt, durationGameSeconds, skills, seen, results } = params;
-  for (const outcome of simulateMachineOptionsForStation({
+  const outcomes = simulateMachineOptionsForStation({
     index,
     state,
-    postSpendPool: pool,
+    postSpendPool: branch.pool,
     segments,
-    sOpt,
+    sOpt: { furnId, bonus: def.workstation.workFactorBonus, powered: true },
     durationGameSeconds,
     skills,
-  })) {
-    const svcKey = outcome.repairedServiceNodes
-      .map((sn) => `${sn.nodeId}:${sn.parts.join('+')}`)
-      .sort(compareCodeUnits)
-      .join(';');
-    const key = `${outcome.powerRes ? powerRunResidualKey(outcome.powerRes) : 'inf'}|${svcKey}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      results.push(outcome);
+  });
+  for (const outcome of outcomes) {
+    const nextBranch = applyQualityMachineOutcomeToBranch(branch, furnId, outcome);
+    if (nextBranch) {
+      nextBranches.push(nextBranch);
     }
   }
 };
 
-const resolveFiniteQualityMachineFallback = (params: {
+const expandSkillBranchMachinesForQuality = (params: {
   readonly index: StaticReachabilityIndex;
   readonly state: SkillClosureView;
-  readonly pool: MutableFinitePool;
+  readonly branch: SkillQualityBranch;
   readonly segments: readonly PowerPhaseSegment[];
-  readonly unmetQualities: readonly (readonly [string, number])[];
+  readonly skills: ReadonlyMap<string, number>;
+  readonly quality: string;
+  readonly level: number;
   readonly durationGameSeconds: number;
-  readonly skills?: ReadonlyMap<string, number> | undefined;
-}): MachineRunOutcome[] => {
-  const { index, state, pool, segments, unmetQualities, durationGameSeconds, skills } = params;
-  const results: MachineRunOutcome[] = [];
-  const seen = new Set<string>();
-  for (const furnIds of index.furnitureByWorkstation.values()) {
+  readonly nextBranches: SkillQualityBranch[];
+}): void => {
+  for (const furnIds of params.index.furnitureByWorkstation.values()) {
     for (const furnId of furnIds) {
-      const def = index.registry.furniture.get(furnId);
-      if (
-        !(
-          def?.workstation &&
-          isMachine(def) &&
-          poolFurnitureCount(pool, furnId) >= 1 &&
-          unmetQualities.every(([q, lvl]) => (def.workstation!.qualities[q] ?? 0) >= lvl)
-        )
-      ) {
-        continue;
-      }
-      collectUniquePowerRunsForMachine({
-        index,
-        state,
-        pool,
-        segments,
-        sOpt: { furnId, bonus: def.workstation.workFactorBonus, powered: true },
-        durationGameSeconds,
-        skills,
-        seen,
-        results,
-      });
+      appendQualityMachineOutcomesForFurniture({ ...params, furnId });
     }
   }
-  return results;
+};
+
+const expandSkillQualityForBranch = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: SkillClosureView;
+  readonly branch: SkillQualityBranch;
+  readonly segments: readonly PowerPhaseSegment[];
+  readonly skills: ReadonlyMap<string, number>;
+  readonly quality: string;
+  readonly level: number;
+  readonly durationGameSeconds: number;
+  readonly nextBranches: SkillQualityBranch[];
+}): void => {
+  const { index, state, branch, segments, skills, quality, level, durationGameSeconds, nextBranches } = params;
+  if (
+    isQualityCoveredFreeInBranch({
+      index,
+      state,
+      pool: branch.pool,
+      paidMachines: branch.paidMachines,
+      quality,
+      level,
+    })
+  ) {
+    nextBranches.push(branch);
+    return;
+  }
+  if (expandSkillBranchToolsForQuality({ index, branch, quality, level, durationGameSeconds, nextBranches })) {
+    return;
+  }
+  expandSkillBranchMachinesForQuality({
+    index,
+    state,
+    branch,
+    segments,
+    skills,
+    quality,
+    level,
+    durationGameSeconds,
+    nextBranches,
+  });
+};
+
+const seedInitialSkillQualityBranch = (
+  postSpendPool: MutableFinitePool,
+  sOpt: { readonly furnId: string | undefined },
+  mRun: MachineRunOutcome,
+): SkillQualityBranch | undefined => {
+  const hasService = mRun.repairedServiceNodes.length > 0;
+  const evalPool = hasService || mRun.powerRes !== undefined ? cloneFinitePool(postSpendPool) : postSpendPool;
+  if (hasService && !applyWitnessServiceRepairToPool(evalPool, mRun.repairedServiceNodes)) {
+    return undefined;
+  }
+  if (mRun.powerRes !== undefined) {
+    applyPowerRunResultToPool(evalPool, mRun.powerRes);
+  }
+  const initialPaidMachines = new Set<string>();
+  if (sOpt.furnId !== undefined) {
+    initialPaidMachines.add(sOpt.furnId);
+  }
+  return {
+    pool: evalPool,
+    powerRes: mRun.powerRes,
+    repairedServiceNodes: mRun.repairedServiceNodes,
+    paidTools: new Set(),
+    paidMachines: initialPaidMachines,
+    usedCellBins: new Map(),
+    usedCellsByItem: new Map(),
+    cellDrains: [],
+  };
 };
 
 const appendOperatingPlansForMachineRun = (params: {
@@ -4759,57 +4836,44 @@ const appendOperatingPlansForMachineRun = (params: {
   readonly plans: OperatingCostPlan[];
 }): void => {
   const { index, recipe, postSpendPool, state, segments, skills, sOpt, durationGameSeconds, mRun, plans } = params;
-  let evalPool = postSpendPool;
-  if (mRun.repairedServiceNodes.length > 0) {
-    evalPool = cloneFinitePool(postSpendPool);
-    if (!applyWitnessServiceRepairToPool(evalPool, mRun.repairedServiceNodes)) {
-      return;
-    }
+  const initial = seedInitialSkillQualityBranch(postSpendPool, sOpt, mRun);
+  if (!initial) {
+    return;
   }
-  const unmetQualities = Object.entries(recipe.qualities).filter(
-    ([quality, level]) =>
-      !isQualityCoveredFreeAtStation({
+  let branches: SkillQualityBranch[] = [initial];
+  for (const [quality, level] of Object.entries(recipe.qualities)) {
+    const nextBranches: SkillQualityBranch[] = [];
+    for (const branch of branches) {
+      expandSkillQualityForBranch({
         index,
         state,
-        postSpendPool: evalPool,
-        stationFurnId: sOpt.furnId,
+        branch,
+        segments,
+        skills,
         quality,
         level,
-      }),
-  );
-  const cellDrainPlans = resolveCellDrainPlansForUnmetQualities({
-    index,
-    postSpendPool: evalPool,
-    unmetQualities,
-    durationGameSeconds,
-  });
-  const repaired = mRun.repairedServiceNodes.length > 0 ? mRun.repairedServiceNodes : undefined;
-  for (const cellDrains of cellDrainPlans) {
-    plans.push({
-      machineWitnessResult: mRun.powerRes,
-      repairedServiceNodes: repaired,
-      cellDrains,
-      durationGameSeconds,
-    });
-  }
-  if (cellDrainPlans.length === 0 && unmetQualities.length > 0 && !sOpt.powered) {
-    for (const fallbackRun of resolveFiniteQualityMachineFallback({
-      index,
-      state,
-      pool: evalPool,
-      segments,
-      unmetQualities,
-      durationGameSeconds,
-      skills,
-    })) {
-      plans.push({
-        machineWitnessResult: fallbackRun.powerRes,
-        repairedServiceNodes:
-          fallbackRun.repairedServiceNodes.length > 0 ? fallbackRun.repairedServiceNodes : undefined,
-        cellDrains: [],
         durationGameSeconds,
+        nextBranches,
       });
     }
+    if (nextBranches.length === 0) {
+      return;
+    }
+    branches = nextBranches;
+  }
+  const seen = new Set<string>();
+  for (const branch of branches) {
+    const key = skillOperatingPlanKey(branch.powerRes, branch.repairedServiceNodes, branch.cellDrains);
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    plans.push({
+      machineWitnessResult: branch.powerRes,
+      repairedServiceNodes: branch.repairedServiceNodes.length > 0 ? branch.repairedServiceNodes : undefined,
+      cellDrains: branch.cellDrains,
+      durationGameSeconds,
+    });
   }
 };
 
