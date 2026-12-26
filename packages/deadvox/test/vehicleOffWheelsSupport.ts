@@ -133,27 +133,72 @@ export const job = (game: DriveGame, fittingId: string, spare?: Item): void => {
   run(game, () => vehicleOf(game).work === undefined, 40_000);
 };
 
+/** A build with more of these than the ground in reach holds: the player carries each off as it comes. */
+const carriedOff = (sites: readonly string[]): boolean => sites.length > 8;
+
+/** Where the player stood as each stored part was put down. */
+const storedFrom = new WeakMap<Item, Vec3>();
+
+const hold = ({ inventory }: DriveGame, item: Item): void => {
+  if (!inventory.move(item, { kind: 'hand', side: 'right' }).ok) {
+    throw new Error(`Fixture ${item.type} could not be picked up`);
+  }
+};
+
+/** Carries `item` off to the car's far side, out of the way of the jobs, and walks back. */
+const store = (game: DriveGame, item: Item): void => {
+  const { inventory, session } = game;
+  const home: Vec3 = [...session.body.pos];
+  hold(game, item);
+  for (let away = 8; away < 60; away++) {
+    session.body.pos = [home[0] - away, home[1], home[2]];
+    const pos = inventory.dropFeet();
+    if (pos && inventory.move(item, { kind: 'pile', pos }).ok) {
+      storedFrom.set(item, session.body.pos);
+      session.body.pos = home;
+      return;
+    }
+  }
+  throw new Error(`Fixture found nowhere to store ${item.type}`);
+};
+
+/** Walks to where `item` was stored and brings it back in hand. */
+const fetch = (game: DriveGame, item: Item): void => {
+  const { session } = game;
+  const home: Vec3 = [...session.body.pos];
+  session.body.pos = storedFrom.get(item)!;
+  hold(game, item);
+  session.body.pos = home;
+};
+
 /** Takes every wheel of `sites` off; returns what came off each. */
 export const takeOff = (game: DriveGame, sites: readonly string[]): Map<string, Item> =>
   new Map(
     sites.map((id) => {
       const { item } = vehicleOf(game).fittings.find((fitting) => fitting.id === id)!;
       job(game, id);
-      // A build with more of these than the ground in reach holds: the player carries each off as it comes.
-      if (sites.length > 8) {
-        game.inventory.consume(item);
+      if (carriedOff(sites)) {
+        store(game, item);
       }
       return [id, item] as const;
     }),
   );
 
-export const putOn = (game: CarGame, sites: readonly string[], wheels: ReadonlyMap<string, Item>): void => {
+/** Fits what came off. A wheel of `leftBehind`, where the car was driven away from it, may be replaced by a new one. */
+export const putOn = (
+  game: CarGame,
+  sites: readonly string[],
+  wheels: ReadonlyMap<string, Item>,
+  leftBehind: ReadonlySet<string> = new Set(),
+): void => {
   for (const id of sites) {
     const taken = wheels.get(id)!;
-    // A wheel left behind a drive is out of reach: a new one of its kind stands in.
     run(game, () => game.inventory.vehicles.stands(game.id));
-    const refused = game.session.sim.actions.craft!.admit(planFor(game, id, taken));
-    job(game, id, refused === undefined ? taken : game.inHand(taken.type));
+    if (carriedOff(sites)) {
+      fetch(game, taken);
+    }
+    const outOfReach = leftBehind.has(id) && game.session.sim.actions.craft!.admit(planFor(game, id, taken));
+    job(game, id, outOfReach ? game.inHand(taken.type) : taken);
   }
 };
 

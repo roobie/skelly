@@ -120,12 +120,14 @@ const barredAxle = (...wheelsX: number[]) => {
 /** A wheel, with its work written where `on` says, and the axle's other parts as they are. */
 const itemServiceOnly = () => {
   const data = barredAxle(0.5, -0.5);
-  delete (data.vehicleBlueprints[0]!.fittings[1] as { service?: object }).service;
+  const [axle, worked, ...rest] = data.vehicleBlueprints[0]!.fittings;
+  const { service: _service, ...unworked } = worked as { service?: object };
   return {
     ...data,
     items: data.items.map((item) =>
       item.id === 'fixture_wheel' ? { ...item, vehicle: { ...item.vehicle, service: fixtureService } } : item,
     ),
+    ...blueprint(axle!, unworked, ...rest),
   };
 };
 

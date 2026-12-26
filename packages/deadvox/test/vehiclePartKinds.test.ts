@@ -159,6 +159,31 @@ describe('a part too heavy to move by hand', () => {
     expect(game.inventory.vehicles.get(game.id)!.work).toBeUndefined();
   });
 
+  it('is refused a fit', () => {
+    const content = ownKinds();
+    const game = carGame('hatchback', undefined, undefined, content);
+    const [site] = wheelSites(game);
+    const taken = takeOff(game, [site!.id]).get(site!.id)!;
+    content.vehiclePartKinds.get('wheel')!.handKilograms = 1;
+    expect(refusalText(game.session.sim.actions.beginCraft(planFor(game, site!.id, taken))!)).toBe(needsLifting);
+  });
+
+  it('is refused as the job ends, though nothing asked while it ran', () => {
+    const content = ownKinds();
+    const game = carGame('hatchback', undefined, undefined, content);
+    const vehicle = () => game.inventory.vehicles.get(game.id)!;
+    const fitted = vehicle().fittings.length;
+    const [site] = wheelSites(game);
+    expect(game.session.sim.actions.beginCraft(planFor(game, site!.id))).toBeUndefined();
+    const { uid, work } = vehicle().work!;
+    content.vehiclePartKinds.get('wheel')!.handKilograms = 1;
+    // The job's owner as the clock drives it, with no tick between that asks after a running job.
+    const craft = game.session.sim.actions.craft!;
+    expect(craft.advance(uid, work!.duration)).toBe(true);
+    expect(() => craft.finish(uid)).toThrow(needsLifting);
+    expect(vehicle().fittings.length).toBe(fitted);
+  });
+
   it('stops a job already under way, which is not taken up again either', () => {
     const content = ownKinds();
     const game = carGame('hatchback', undefined, undefined, content);

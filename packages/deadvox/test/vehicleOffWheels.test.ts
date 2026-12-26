@@ -83,7 +83,10 @@ const builds = fleet();
 const trackRaised = (content: Registry): Registry => ({
   ...content,
   vehiclePartKinds: new Map(
-    [...content.vehiclePartKinds].map(([id, row]) => [id, { ...row, handKilograms: Number.MAX_SAFE_INTEGER }]),
+    [...content.vehiclePartKinds].map(([id, row]) => [
+      id,
+      id === 'track' ? { ...row, handKilograms: Number.MAX_SAFE_INTEGER } : row,
+    ]),
   ),
 });
 /** The two wheels a car can still drive on, one at each end. */
@@ -114,6 +117,8 @@ interface Stood {
   readonly figures: Record<string, number>;
   readonly ids: readonly string[];
   readonly wheels: ReturnType<typeof takeOff>;
+  /** The places whose wheel lies where the car was before it was driven away. */
+  readonly leftBehind?: ReadonlySet<string>;
 }
 
 /** A car as `start` leaves it, with the wheels already off that it took to get there. */
@@ -161,7 +166,7 @@ const leftAs = (blueprint: string, start: Start, content: Registry = registry): 
   // The tools stayed where the drive began; these are set down clear of the car, away from its middle.
   const feet = game.inventory.dropFeet()![2] * scale.blockSize;
   game.layTools(feet < middle(game)[1] ? -2 : 2);
-  return { game, ground, figures, ids, wheels };
+  return { game, ground, figures, ids, wheels, ...(start === 'leaning' && { leftBehind: new Set(wheels.keys()) }) };
 };
 
 /** Takes the rest of the wheels off. */
@@ -211,13 +216,13 @@ const beside = (game: CarGame, plan: ReturnType<typeof planFor>) => {
 };
 
 /** From a car with its wheels off: measures it, puts them on, wakes it and drives it. */
-const finish = ({ game, ground, figures, ids, wheels }: Stood) => {
+const finish = ({ game, ground, figures, ids, wheels, leftBehind }: Stood) => {
   const wheelIds = new Set(wheelSites(game).map(({ id }) => id));
   figures.wheelsLeft = wheelsOn(game);
   figures.bellyGap = gap(corners(game), ground);
   figures.bellyLean = lean(game, ground);
   // Back in the order opposite to the one they came off in: a track goes on over its wheels.
-  putOn(game, ids.toReversed(), wheels);
+  putOn(game, ids.toReversed(), wheels, leftBehind);
   figures.tyreGap = gap(
     corners(game, (id) => wheelIds.has(id)),
     ground,
@@ -261,8 +266,7 @@ const reloaded = async (stood: Stood, blueprint: string): Promise<Stood> => {
   const piled = new Map(
     [...game.inventory.piles.values()].flatMap(({ items }) => items.map(({ item }) => [item.uid, item])),
   );
-  // A wheel left out of reach behind a drive has no pile here: `putOn` takes a new one of its kind.
-  const wheels = new Map([...stood.wheels].map(([id, item]) => [id, piled.get(item.uid) ?? item]));
+  const wheels = new Map([...stood.wheels].map(([id, item]) => [id, piled.get(item.uid)!]));
   return { ...stood, game, wheels };
 };
 
