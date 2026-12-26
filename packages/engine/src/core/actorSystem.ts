@@ -336,6 +336,8 @@ export type SightMemory = WeakMap<Actor, (Vec3 | undefined)[]>;
 export interface SightLook {
   readonly admits?: ((point: Vec3) => boolean) | undefined;
   readonly memory?: SightMemory | undefined;
+  /** The cells of an observer that itself stands in some: they hide nothing from it, and stop everybody else. */
+  readonly own?: SolidAt | undefined;
 }
 
 /**
@@ -348,7 +350,9 @@ export interface SightLine {
 }
 
 /** A beam's `direction` is of unit length and flies as given, so that it is the very line a look walked. */
-export type Beam = Pick<PelletShot, 'origin' | 'damage' | 'damageKind' | 'rangeMetres'> & Pick<SightLine, 'direction'>;
+export type Beam = Pick<PelletShot, 'origin' | 'damage' | 'damageKind' | 'rangeMetres'> &
+  Pick<SightLine, 'direction'> &
+  Pick<SightLook, 'own'>;
 
 /** What a shot that does not fly as a bullet does meets: the cells that stop it and whose bodies it can strike. */
 interface LineRule {
@@ -3006,9 +3010,17 @@ export class ActorSystem {
     };
   }
 
-  /** What stops an actor's view, as a ray blocker. */
-  private get sight(): RayAt {
-    return this.options.sightCells ?? this.options.isOpaque;
+  /** What stops a view, as a ray blocker: an actor's, or that of an observer that looks past its `own` cells. */
+  private sight(own?: SolidAt): RayAt {
+    const cells = this.options.sightCells ?? this.options.isOpaque;
+    if (!own) {
+      return cells;
+    }
+    return (x, y, z) => {
+      const stop = cells(x, y, z);
+      // Asked second, since few of the cells a line crosses stop it.
+      return stop && !own(x, y, z) ? stop : false;
+    };
   }
 
   /** Ground that is not ready has no settled cells around it, so whoever stands there is neither seen nor hit. */
@@ -3019,15 +3031,21 @@ export class ActorSystem {
   /**
    * The line from `origin` to where it first meets a standing actor's torso, or its head if only that shows, by
    * `sight` and at a point `admits` allows. A line that meets no limb of the actor's own first is preferred.
-   * `fireBeam` along it, that far, meets the same point.
+   * `fireBeam` along it, that far and past the same `own` cells, meets the same point.
    */
   sightLine(
     origin: Vec3,
     id: EntityId,
-    { admits = () => true, memory = new WeakMap() }: SightLook = {},
+    { admits = () => true, memory = new WeakMap(), own }: SightLook = {},
   ): SightLine | undefined {
     const actor = this.store.get(id);
-    if (!actor || actor.incapacitated || !this.onReadyGround(actor) || !this.mayShow(origin, actor, memory)) {
+    const isBlocked = this.sight(own);
+    if (
+      !actor ||
+      actor.incapacitated ||
+      !this.onReadyGround(actor) ||
+      !this.mayShow(origin, actor, { memory, isBlocked })
+    ) {
       return undefined;
     }
     const poseCache = new Map<EntityId, Readonly<Record<string, readonly PosedBoneBox[]>>>();
@@ -3039,7 +3057,7 @@ export class ActorSystem {
     for (const wanted of ['torso', 'head']) {
       const boxes = regions.filter((region) => actorRegionClass(region) === wanted).flatMap((region) => posed[region]!);
       for (const { voxelCentroid } of boxes) {
-        const met = this.meets({ id, actor, origin, toward: voxelCentroid, poseCache });
+        const met = this.meets({ id, actor, origin, toward: voxelCentroid, isBlocked, poseCache });
         if (!met) {
           continue;
         }
@@ -3056,23 +3074,25 @@ export class ActorSystem {
     return behindLimb;
   }
 
-  /** Where the ray toward a point first meets one actor by `sight`, and in which region. */
+  /** Where the ray toward a point first meets one actor, and in which region. */
   private meets({
     id,
     actor,
     origin,
     toward,
+    isBlocked,
     poseCache,
   }: {
     id: EntityId;
     actor: Actor;
     origin: Vec3;
     toward: Readonly<Vec3>;
+    isBlocked: RayAt;
     poseCache: Map<EntityId, Readonly<Record<string, readonly PosedBoneBox[]>>>;
   }): { line: SightLine; region: ActorHitRegion } | undefined {
     const direction = unit(sub(toward as Vec3, origin));
     const hit = rayMayHitActor(actor, origin, direction, this.poseScene)
-      ? this.nearerRegionHit({ id, actor, origin, direction, isBlocked: this.sight, poseCache }, undefined)
+      ? this.nearerRegionHit({ id, actor, origin, direction, isBlocked, poseCache }, undefined)
       : undefined;
     if (!hit) {
       return undefined;
@@ -3086,7 +3106,11 @@ export class ActorSystem {
    * smoothing lifts for a moment may be missed. A figure drawn any other way has no such middle and is judged by its
    * posed boxes alone.
    */
-  private mayShow(origin: Vec3, actor: Actor, memory: SightMemory): boolean {
+  private mayShow(
+    origin: Vec3,
+    actor: Actor,
+    { memory, isBlocked }: { memory: SightMemory; isBlocked: RayAt },
+  ): boolean {
     if (actor.type.model === 'fused-mass' || !actorStandsUpright(actor, this.figureFor(actor.type, actor.figureSeed))) {
       return true;
     }
@@ -3094,7 +3118,7 @@ export class ActorSystem {
     const stops = memory.get(actor) ?? [];
     memory.set(actor, stops);
     return [0.9, 0.65].some((share, line) => {
-      const stop = lineStop(origin, [x, y + actor.body.height * share, z], this.sight, stops[line]);
+      const stop = lineStop(origin, [x, y + actor.body.height * share, z], isBlocked, stops[line]);
       // A clear line forgets the cell, or every later look would ask for it in vain before walking.
       stops[line] = stop;
       return !stop;
@@ -3105,10 +3129,10 @@ export class ActorSystem {
    * One beam by the sight rule, struck as a pellet is, through anyone on ground that is not ready. Returns how far it
    * went in blocks before it struck an actor, none when it struck none.
    */
-  fireBeam({ direction, ...shot }: Beam): number | undefined {
+  fireBeam({ direction, own, ...shot }: Beam): number | undefined {
     return this.firePellets(
       { ...shot, directions: [direction], impulse: 0 },
-      { isBlocked: this.sight, eligible: (actor) => this.onReadyGround(actor) },
+      { isBlocked: this.sight(own), eligible: (actor) => this.onReadyGround(actor) },
     ).stops[0];
   }
 

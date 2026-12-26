@@ -2603,8 +2603,8 @@ export const createSession = (options: SessionOptions) => {
           playNoisyWorldSound(lockSound, pivot);
         }
       },
-      fire: ({ from, direction, rangeBlocks, damage, kind }) =>
-        actorSystem.fireBeam({ origin: from, direction, damage, damageKind: kind, rangeMetres: rangeBlocks * s }),
+      fire: ({ from, rangeBlocks, kind, ...line }) =>
+        actorSystem.fireBeam({ ...line, origin: from, damageKind: kind, rangeMetres: rangeBlocks * s }),
     });
     const metres = (point: Vec3): Vec3 => [point[0] * s, point[1] * s, point[2] * s];
     for (const { entityUid, from, to, beam } of shots) {

@@ -260,8 +260,6 @@ export default {
         beam: { damage: 30, kind: 'heat', sound: 'laser_turret_shot', color: '#ff2a1a' },
       },
       solidFill: 0.01,
-      // Sight stops at whole blocks, and the one that holds the mount's top would hide the ground near by from the head.
-      seeThrough: true,
       // The mount alone: what turns on it, the dome too, stops nothing.
       shape: [
         box([0.03, 0, 0.03], [0.94, 0.1, 0.94], trim),

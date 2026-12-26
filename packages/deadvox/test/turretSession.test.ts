@@ -63,6 +63,16 @@ const nearlyDry = {
   }),
 };
 
+/** The same content with a head that can point almost straight down. */
+const shallow = content.furniture.get(TURRET)!;
+const steep = {
+  ...content,
+  furniture: new Map(content.furniture).set(TURRET, {
+    ...shallow,
+    turret: { ...shallow.turret!, wedge: { ...shallow.turret!.wedge, downDegrees: 85 } },
+  }),
+};
+
 /** The cable cases' plant with a turret facing north at a zombie four cells off. */
 const yard = (
   restore?: SaveSnapshot,
@@ -85,7 +95,7 @@ const yard = (
     content: from,
     ...(actorReady ? { actorReady } : {}),
     furniture: [...placements.map(({ entitySpec }) => entitySpec!), loose],
-    wallsOpaque: true,
+    opaque: true,
     audio: {
       play: ({ event, emittedAsNoise }) => {
         if (event === TURRET_SOUND) {
@@ -199,6 +209,14 @@ describe('a turret in play', () => {
     run(3);
     expect(health()).toBeLessThan(before);
     expect(new Set(shots.map(({ uid }) => uid))).toEqual(new Set([turret.uid]));
+  });
+
+  it('hurts a crawler at its foot, on a line through the cells of its own post', () => {
+    const { session, health, run } = yard(undefined, { from: steep, zombieAt: [7.5, 1, 6.2] });
+    session.actors.injureLegs([...session.actorStore.entries()][0]![0], 1000);
+    const before = health();
+    run(3);
+    expect(health()).toBeLessThan(before);
   });
 
   it('gives every shot as a noise that actors hear', () => {

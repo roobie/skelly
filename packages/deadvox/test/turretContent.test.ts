@@ -1,6 +1,4 @@
-import { raycast } from '@skelly/engine/internal/core/raycast.ts';
 import { FurnitureSchema } from '@skelly/engine/internal/core/schema/furniture.ts';
-import { BlockEntities, type Vec3 } from '@skelly/engine/world';
 import { safeParse } from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { baseContentSources } from './baseContentFiles.ts';
@@ -19,7 +17,6 @@ const sounds = [
 
 const spec = (change: object) => turretPiece({ turret: { ...turretSpec, ...change } });
 const beam = (change: object) => spec({ beam: { ...turretSpec.beam, ...change } });
-const OWN_VIEW = 'the piece blocks its own view from there';
 
 /** Pieces that name something wrong elsewhere, so only the assembled content can refuse them. */
 const unfit = [
@@ -48,12 +45,6 @@ const unfit = [
     piece: spec({ pivot: [0.5, 4, 0.5] }),
     refusal: 'must stay within the furniture size',
   },
-  { title: 'a head inside its own post', piece: spec({ pivot: [0.5, 1.5, 0.5] }), refusal: OWN_VIEW },
-  {
-    title: 'a head inside a whole-box piece',
-    piece: turretPiece({ shape: undefined, solidFill: undefined }),
-    refusal: OWN_VIEW,
-  },
 ];
 
 describe('turret content', () => {
@@ -66,7 +57,7 @@ describe('turret content', () => {
   const refusals = (at: number) =>
     issues.filter(({ path }) => path.startsWith(`furniture[${at}].`)).map(({ message }) => message);
 
-  it('admits a turret whose head stands clear of its own blocks', () => {
+  it('admits a turret that names nothing wrong', () => {
     expect(safeParse(FurnitureSchema, turretPiece()).success).toBe(true);
     expect(refusals(0)).toEqual([]);
     // The build above drops a source with a refusal, so the registry the other turret cases use is built of its own.
@@ -85,30 +76,6 @@ describe('turret content', () => {
     ['a beam that does no damage', beam({ damage: 0 })],
   ])('refuses %s', (_, piece) => {
     expect(safeParse(FurnitureSchema, piece).success).toBe(false);
-  });
-
-  it('lets no shipped turret hide any of its own wedge from itself', () => {
-    const registry = baseRegistry();
-    const turrets = [...registry.furniture.values()].filter(({ turret }) => turret);
-    expect(turrets).not.toEqual([]);
-    for (const { id, size, turret } of turrets) {
-      const pieces = new BlockEntities(registry);
-      pieces.add({ type: id, pos: [0, 0, 0], size, facing: 'n' });
-      const { pivot, wedge } = turret!;
-      const hidden: { yaw: number; pitch: number }[] = [];
-      // Its own blocks are below or above the head, so they hide the edges of the wedge before anything within it.
-      for (const pitch of [-wedge.downDegrees, wedge.upDegrees]) {
-        for (let step = -12; step <= 12; step++) {
-          const yaw = (step / 24) * wedge.widthDegrees;
-          const [turn, tilt] = [(yaw * Math.PI) / 180, (pitch * Math.PI) / 180];
-          const direction: Vec3 = [Math.sin(turn) * Math.cos(tilt), Math.sin(tilt), -Math.cos(turn) * Math.cos(tilt)];
-          if (raycast(pivot, direction, Math.hypot(...size), (x, y, z) => pieces.obstructs(x, y, z, 'sight'))) {
-            hidden.push({ yaw, pitch });
-          }
-        }
-      }
-      expect(hidden, id).toEqual([]);
-    }
   });
 
   it('refuses a round part whose outline runs backwards, which would be drawn inside out', () => {

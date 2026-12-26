@@ -443,8 +443,9 @@ before going home. See `packages/engine/src/core/turret.ts`, `Turrets`.
 It looks like a ship's close-in gun in miniature, so a glance says that it finds its own targets. The white dome makes
 it easy to find across a yard at dusk. Since it covers only what is in front of it, its front and its back must differ
 in the player's hands too, where the dome is most of what shows: hence the dark hatch behind and the long barrel ahead.
-The barrel is no longer than lets a turret stand right behind a window without piercing the pane. The mount stops bodies
-but no sight, because sight stops at whole blocks: the mount would hide a crawler at its foot from its own head.
+The barrel is no longer than lets a turret stand right behind a window without piercing the pane. Its mount is cover
+for anybody else and hides nothing from the turret itself: sight stops at whole blocks, so a crawler at its foot would
+otherwise be safe from it. See `packages/engine/src/core/turret.ts`, `Mount`.
 
 Each shot sounds like stored energy let go at once, which makes the turret a weapon and not a gadget. It is heard far
 off and draws more, as fighting at a fence does, so the guard is not free. The hum and the whine before a shot are for

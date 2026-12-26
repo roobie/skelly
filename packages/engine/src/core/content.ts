@@ -135,7 +135,6 @@ import {
   type SiteLayoutDef,
   type TemplateDef,
 } from './schema.ts';
-import { shapeBlocks } from './shapeSolid.ts';
 import { rivalDefaultStarts, startRowIssues } from './startIssues.ts';
 import { stowageSlot } from './stowage.ts';
 import { ownershipShapeIssues } from './templateOwnership.ts';
@@ -2681,19 +2680,6 @@ const checkFurnitureColdStore = (registry: Registry, furniture: FurnitureDef, re
   }
 };
 
-/** Whether the piece stops a view through the cell its turret's head turns in. */
-const turretSeesNothing = ({ turret, solid, seeThrough, shape, solidFill }: FurnitureDef): boolean => {
-  if (solid === false || seeThrough) {
-    return false;
-  }
-  const cell = turret!.pivot.map(Math.floor);
-  return (
-    shape === undefined ||
-    solidFill === undefined ||
-    shapeBlocks(shape, solidFill).some((block) => block.every((value, axis) => value === cell[axis]))
-  );
-};
-
 const checkFurnitureTurret = (registry: Registry, furniture: FurnitureDef, report: Report) => {
   const { turret, power } = furniture;
   if (!turret) {
@@ -2720,9 +2706,6 @@ const checkFurnitureTurret = (registry: Registry, furniture: FurnitureDef, repor
   }
   if (turret.pivot.some((value, axis) => value > furniture.size[axis]!)) {
     report('furniture', furniture.id, '.turret.pivot', 'must stay within the furniture size');
-  }
-  if (turretSeesNothing(furniture)) {
-    report('furniture', furniture.id, '.turret.pivot', 'the piece blocks its own view from there');
   }
 };
 

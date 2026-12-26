@@ -1,8 +1,10 @@
-import type { SightLine } from '@skelly/engine/internal/core/actorSystem.ts';
+import type { SightLine, SightLook } from '@skelly/engine/internal/core/actorSystem.ts';
 import { worldOpaque, worldSolid } from '@skelly/engine/internal/core/collision.ts';
+import type { Body } from '@skelly/engine/internal/core/physics.ts';
 import type { WorldBox } from '@skelly/engine/internal/core/powerInstruments.ts';
 import { Rng } from '@skelly/engine/internal/core/random.ts';
 import { lineStop, type RayAt, rayBox } from '@skelly/engine/internal/core/raycast.ts';
+import { Turrets } from '@skelly/engine/internal/core/turret.ts';
 import { BlockEntities, makeScale, type Vec3, World } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { ActorSystem } from './actorSystemFixture.ts';
@@ -70,6 +72,9 @@ const yard = (
   });
   const add = (z: number) => system.add(registry.actors.get(type)!, [0.5, 1, z], [0, 0, -1]);
   const id = add(at);
+  /** Another of the same actor whose chest is at a point; lower down a line could pass between its limbs. */
+  const addAround = ([x, y, z]: Vec3) =>
+    system.add(registry.actors.get(type)!, [x, y - system.store.get(id)!.body.height * 0.7, z], [0, 0, -1]);
   const origin: Vec3 = [0.5, eyeHeight, 0.5];
   const health = (of = id) => ({ ...system.store.get(of)!.regions });
   /** The regions of an actor that hold less than they did in `before`. */
@@ -87,17 +92,17 @@ const yard = (
       rangeMetres: line ? line.distance * 0.5 : turretSpec.rangeMetres,
     };
   };
-  /** Looks, then fires at what was seen; then a bullet along the same line. */
-  const shoot = () => {
-    const seen = system.sightLine(origin, id);
+  /** Looks, then fires at what was seen, both past the cells of `own`; then a bullet along the same line. */
+  const shoot = (own?: SightLook['own']) => {
+    const seen = system.sightLine(origin, id, { own });
     const line = along(seen);
     const before = health();
-    system.fireBeam(line);
+    system.fireBeam({ ...line, own });
     const beam = lost(before);
     const bullet = system.firePellets({ ...line, directions: [line.direction], impulse: 0 }).hits;
     return { seen, beam, bullet };
   };
-  return { world, system, id, add, origin, health, lost, along, shoot };
+  return { world, entities, system, id, add, addAround, origin, health, lost, along, shoot };
 };
 
 /** A wall across the way from `low` up to `top`. */
@@ -248,6 +253,86 @@ describe('what a beam sees and hits', () => {
     system.fireBeam(along(system.sightLine(origin, id)));
     expect(lost(ready, id)).toEqual(['torso']);
     expect(lost(frozen, unready)).toEqual([]);
+  });
+});
+
+describe('a turret and its own mount', () => {
+  const shipped = [...registry.furniture.values()].filter(({ turret }) => turret);
+
+  /** Where the only turret standing looks from, and what its rule gives a look. */
+  const lookOf = (entities: BlockEntities) => {
+    const asked: { from: Vec3; look: SightLook }[] = [];
+    const [piece] = entities.turretPieces();
+    const [x, y, z] = piece!.pos.map((value, axis) => value + entities.defOf(piece!).turret!.pivot[axis]!) as Vec3;
+    const body: Body = { pos: [x, y, z - 5], vel: [0, 0, 0], halfWidth: 0.6, height: 0.1, onGround: true };
+    const turrets = new Turrets(entities);
+    // A turret looks only on some steps.
+    for (let time = 0; time < 1 && asked.length === 0; time += 1 / 20) {
+      turrets.step(1 / 20, {
+        nowSimSeconds: time,
+        blockSize: 0.5,
+        player: { ...body, pos: [100, 0, 100] },
+        ready: () => true,
+        powered: () => true,
+        enemies: () => [[1, body]],
+        enemy: () => body,
+        sight: (from, _id, look) => {
+          asked.push({ from, look });
+        },
+        locking: () => undefined,
+        fire: () => undefined,
+      });
+    }
+    return asked[0]!;
+  };
+
+  it('sees every edge of its wedge past it', () => {
+    expect(shipped).not.toEqual([]);
+    for (const { id: type, turret } of shipped) {
+      const { system, entities, addAround, along } = yard(standPiece(type, [0, 1, 0]));
+      const { from, look } = lookOf(entities);
+      const { widthDegrees, downDegrees, upDegrees } = turret!.wedge;
+      const hidden: { yaw: number; pitch: number }[] = [];
+      // Its own blocks are below or above the head, so they hide the edges of the wedge before anything within it.
+      for (const pitch of [-downDegrees, upDegrees]) {
+        for (let step = -6; step <= 6; step++) {
+          const yaw = (step / 12) * widthDegrees;
+          const [turn, tilt] = [(yaw * Math.PI) / 180, (pitch * Math.PI) / 180];
+          const direction: Vec3 = [Math.sin(turn) * Math.cos(tilt), Math.sin(tilt), -Math.cos(turn) * Math.cos(tilt)];
+          // Just past the piece, so that the floor hides nothing of whoever stands there.
+          const target = addAround(from.map((value, axis) => value + direction[axis]! * 2.5) as Vec3);
+          const struck = system.fireBeam({ ...along(undefined, 0), origin: from, direction, own: look.own });
+          if (!(struck && system.sightLine(from, target, look))) {
+            hidden.push({ yaw, pitch });
+          }
+        }
+      }
+      expect(hidden, type).toEqual([]);
+    }
+  });
+
+  it('hides whoever stands behind it from any other look and beam, and stops light', () => {
+    for (const { id: type } of shipped) {
+      // One stands in the line at the height of its mount, the other beside it.
+      const { entities, shoot } = yard(
+        (world, pieces) => {
+          standPiece(type, [0, 1, 2])(world, pieces);
+          standPiece(type, [3, 1, 2])(world, pieces);
+        },
+        { eyeHeight: 1.5 },
+      );
+      const cellsOf = (x: number) => {
+        const piece = entities.at(x, 1, 2)!;
+        return (...cell: Vec3) => entities.at(...cell) === piece;
+      };
+      const unseen = { seen: undefined, beam: [], bullet: 0 };
+      expect(shoot(), type).toEqual(unseen);
+      expect(shoot(cellsOf(3)), type).toEqual(unseen);
+      expect(entities.obstructs(0, 1, 2, 'light'), type).toBe(true);
+      const { seen, beam } = shoot(cellsOf(0));
+      expect(seen, type).toBeDefined();
+      expect(beam, type).not.toEqual([]);
+    }
   });
 });
 
