@@ -161,7 +161,15 @@ const topTwoExcluding = (map: ReadonlyMap<string, TopTwoTracker>, quality: strin
 
 const isNonBodyDoor = (def: FurnitureDef): boolean => Boolean(def.door && !(def.shape && def.container));
 
+interface WorldDerivedCopyIndex {
+  readonly vehicleRemovableCounts: ReadonlyMap<string, number>;
+  readonly boardingYieldCounts: ReadonlyMap<string, number>;
+  readonly directBoardingYieldCounts: ReadonlyMap<string, number>;
+  readonly furnitureByYieldItem: ReadonlyMap<string, readonly string[]>;
+}
+
 interface ClosureState {
+  readonly worldDerivedCopies: WorldDerivedCopyIndex;
   readonly items: Set<string>;
   readonly freshlyProducedItems: Set<string>;
   readonly soleHousingSource: Map<string, string>;
@@ -507,7 +515,7 @@ const workstationCoverMaxRuns = (
   index: StaticReachabilityIndex,
   state: ClosureState,
   recipe: RecipeDef,
-  duration: number,
+  durationGameSeconds: number,
 ): number => {
   const station = typeof recipe.workstation === 'string' ? recipe.workstation : undefined;
   if (station === undefined || state.unpoweredWorkstations.has(station)) {
@@ -520,7 +528,7 @@ const workstationCoverMaxRuns = (
   if (bestCover === Number.POSITIVE_INFINITY) {
     return Number.POSITIVE_INFINITY;
   }
-  return duration > EPSILON ? Math.floor((bestCover + EPSILON) / duration) : 0;
+  return durationGameSeconds > EPSILON ? Math.floor((bestCover + EPSILON) / durationGameSeconds) : 0;
 };
 
 const consumableChargeRuns = (params: {
@@ -573,9 +581,9 @@ const qualityToolsMaxRuns = (params: {
   readonly directOnly: boolean;
   readonly quality: string;
   readonly level: number;
-  readonly duration: number;
+  readonly durationGameSeconds: number;
 }): number => {
-  const { index, world, state, directOnly, quality, level, duration } = params;
+  const { index, world, state, directOnly, quality, level, durationGameSeconds: duration } = params;
   if ((state.workstationQualities.get(quality) ?? 0) >= level) {
     return Number.POSITIVE_INFINITY;
   }
@@ -680,15 +688,18 @@ const computeRecipeMaxRuns = (params: {
 }): number => {
   const { index, world, state, recipe, directOnly, itemCopies } = params;
   const station = typeof recipe.workstation === 'string' ? recipe.workstation : undefined;
-  const duration = recipeWorkDurationSeconds(
+  const durationGameSeconds = recipeWorkDurationSeconds(
     index.registry,
     recipe,
     state.skills,
     station === undefined ? 0 : (state.workstationBonuses.get(station) ?? 0),
   );
-  let maxRuns = workstationCoverMaxRuns(index, state, recipe, duration);
+  let maxRuns = workstationCoverMaxRuns(index, state, recipe, durationGameSeconds);
   for (const [quality, level] of Object.entries(recipe.qualities)) {
-    maxRuns = Math.min(maxRuns, qualityToolsMaxRuns({ index, world, state, directOnly, quality, level, duration }));
+    maxRuns = Math.min(
+      maxRuns,
+      qualityToolsMaxRuns({ index, world, state, directOnly, quality, level, durationGameSeconds }),
+    );
   }
   maxRuns = Math.min(maxRuns, recipeComponentsMaxRuns({ state, recipe, directOnly, itemCopies }));
   return Math.max(0, maxRuns);
@@ -731,6 +742,83 @@ const furnitureHousingSlotMatches = (index: StaticReachabilityIndex, furnId: str
   return matches;
 };
 
+const collectFurnitureYieldItems = (index: StaticReachabilityIndex, furnId: string, def: FurnitureDef): Set<string> => {
+  const items = new Set<string>();
+  if (!isNonBodyDoor(def) && def.ruin) {
+    for (const row of def.ruin.debris) {
+      items.add(row.item);
+    }
+  }
+  if (def.window?.shards) {
+    items.add(def.window.shards.item);
+  }
+  for (const row of def.takeApart?.yield?.yields ?? []) {
+    items.add(row.item);
+  }
+  for (const slot of index.partBlueprintByFurniture.get(furnId)?.slots ?? []) {
+    if (slot.initial?.item !== undefined) {
+      items.add(slot.initial.item);
+    }
+    if (slot.failed?.item !== undefined) {
+      items.add(slot.failed.item);
+    }
+  }
+  return items;
+};
+
+const indexBoardingYieldCounts = (registry: Registry, counts: ReadonlyMap<string, number>): Map<string, number> => {
+  const out = new Map<string, number>();
+  for (const [bId, count] of counts) {
+    if (count <= 0) {
+      continue;
+    }
+    for (const y of registry.boardings.get(bId)?.takeApart?.yields ?? []) {
+      out.set(y.item, addBounded(out.get(y.item) ?? 0, y.count * count));
+    }
+  }
+  return out;
+};
+
+const indexVehicleRemovableCounts = (registry: Registry, world: WorldSources): Map<string, number> => {
+  const out = new Map<string, number>();
+  for (const veh of world.vehicles) {
+    for (const fit of vehicleFittingPlan(registry, veh.blueprint, veh.removed)) {
+      if (fit.removable) {
+        out.set(fit.part, addBounded(out.get(fit.part) ?? 0, veh.count));
+      }
+    }
+  }
+  return out;
+};
+
+const indexFurnitureByYieldItem = (index: StaticReachabilityIndex, world: WorldSources): Map<string, string[]> => {
+  const out = new Map<string, string[]>();
+  for (const furnId of world.destructibleFurniture) {
+    const def = index.registry.furniture.get(furnId);
+    if (!def) {
+      continue;
+    }
+    for (const itemId of collectFurnitureYieldItems(index, furnId, def)) {
+      let list = out.get(itemId);
+      if (!list) {
+        list = [];
+        out.set(itemId, list);
+      }
+      if (list.at(-1) !== furnId) {
+        list.push(furnId);
+      }
+    }
+  }
+  return out;
+};
+
+const buildWorldDerivedCopyIndex = (index: StaticReachabilityIndex, world: WorldSources): WorldDerivedCopyIndex => ({
+  vehicleRemovableCounts: indexVehicleRemovableCounts(index.registry, world),
+  boardingYieldCounts: indexBoardingYieldCounts(index.registry, world.placedBoardingCounts),
+  directBoardingYieldCounts: indexBoardingYieldCounts(index.registry, world.directPlacedBoardingCounts),
+  furnitureByYieldItem: indexFurnitureByYieldItem(index, world),
+});
+
 const furnitureDerivedCopies = (params: {
   readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
@@ -739,11 +827,16 @@ const furnitureDerivedCopies = (params: {
   readonly directOnly: boolean;
 }): number => {
   const { index, world, state, itemId, directOnly } = params;
+  const sources = state.worldDerivedCopies.furnitureByYieldItem.get(itemId);
+  if (!sources || sources.length === 0) {
+    return 0;
+  }
   let total = 0;
   const furnCounts = directOnly ? world.directPlacedFurnitureCounts : world.placedFurnitureCounts;
   const remCounts = directOnly ? world.directRemovableFurnitureCounts : world.removableFurnitureCounts;
-  for (const [furnId, count] of furnCounts) {
-    if (!(world.destructibleFurniture.has(furnId) && count > 0)) {
+  for (const furnId of sources) {
+    const count = furnCounts.get(furnId) ?? 0;
+    if (count <= 0) {
       continue;
     }
     const def = index.registry.furniture.get(furnId);
@@ -765,24 +858,13 @@ const derivedCopiesFromWorld = (params: {
   readonly itemId: string;
   readonly directOnly: boolean;
 }): number => {
-  const { index, world, itemId, directOnly } = params;
-  const { registry } = index;
+  const { state, itemId, directOnly } = params;
   let total = furnitureDerivedCopies(params);
-  const boardCounts = directOnly ? world.directPlacedBoardingCounts : world.placedBoardingCounts;
-  for (const [bId, count] of boardCounts) {
-    for (const y of registry.boardings.get(bId)?.takeApart?.yields ?? []) {
-      if (y.item === itemId) {
-        total = addBounded(total, y.count * count);
-      }
-    }
-  }
-  for (const veh of world.vehicles) {
-    for (const fit of vehicleFittingPlan(registry, veh.blueprint, veh.removed)) {
-      if (fit.removable && fit.part === itemId) {
-        total = addBounded(total, veh.count);
-      }
-    }
-  }
+  const boardingMap = directOnly
+    ? state.worldDerivedCopies.directBoardingYieldCounts
+    : state.worldDerivedCopies.boardingYieldCounts;
+  total = addBounded(total, boardingMap.get(itemId) ?? 0);
+  total = addBounded(total, state.worldDerivedCopies.vehicleRemovableCounts.get(itemId) ?? 0);
   return total;
 };
 
@@ -1230,7 +1312,7 @@ const hasMachineEnergyCover = (
   index: StaticReachabilityIndex,
   state: ClosureState,
   stationId: string,
-  duration: number,
+  durationGameSeconds: number,
 ): boolean => {
   if (state.unpoweredWorkstations.has(stationId)) {
     return true;
@@ -1240,7 +1322,9 @@ const hasMachineEnergyCover = (
   if (!anyMachine) {
     return true;
   }
-  return providers.some((id) => (state.power.maxCoverGameSecondsByFurniture.get(id) ?? 0) >= duration - EPSILON);
+  return providers.some(
+    (id) => (state.power.maxCoverGameSecondsByFurniture.get(id) ?? 0) >= durationGameSeconds - EPSILON,
+  );
 };
 
 const canExecuteRecipe = (params: {
@@ -1283,7 +1367,7 @@ const canExecuteRecipe = (params: {
   if (station !== undefined && !state.workstations.has(station)) {
     return false;
   }
-  const duration = recipeWorkDurationSeconds(
+  const durationGameSeconds = recipeWorkDurationSeconds(
     registry,
     recipe,
     state.skills,
@@ -1293,7 +1377,7 @@ const canExecuteRecipe = (params: {
     registry,
     index,
     recipe,
-    durationGameSeconds: duration,
+    durationGameSeconds,
     reachableItems: state.items,
     maxConsumableFill: state.maxConsumableFill,
     operationalWorkstationQualities: state.workstationQualities,
@@ -1301,7 +1385,7 @@ const canExecuteRecipe = (params: {
   if (fuelIssues.length > 0) {
     return false;
   }
-  return station === undefined || hasMachineEnergyCover(index, state, station, duration);
+  return station === undefined || hasMachineEnergyCover(index, state, station, durationGameSeconds);
 };
 
 interface DerivationCtx {
@@ -2296,6 +2380,7 @@ const createClosureStateAndWorklist = (params: {
     }
   }
   const state: ClosureState = {
+    worldDerivedCopies: buildWorldDerivedCopyIndex(index, world),
     items: new Set(),
     freshlyProducedItems: new Set(),
     soleHousingSource: new Map(),
@@ -2640,12 +2725,12 @@ const skillIssues = (
 const qualityIssues = (index: StaticReachabilityIndex, recipe: RecipeDef, state: ClosureState): RecipeDiagnostic[] => {
   const stationBonus =
     typeof recipe.workstation === 'string' ? (state.workstationBonuses.get(recipe.workstation) ?? 0) : 0;
-  const duration = recipeWorkDurationSeconds(index.registry, recipe, state.skills, stationBonus);
+  const durationGameSeconds = recipeWorkDurationSeconds(index.registry, recipe, state.skills, stationBonus);
   return craftFuelIssues({
     registry: index.registry,
     index,
     recipe,
-    durationGameSeconds: duration,
+    durationGameSeconds,
     reachableItems: state.items,
     maxConsumableFill: state.maxConsumableFill,
     operationalWorkstationQualities: state.workstationQualities,
@@ -2686,8 +2771,8 @@ const workstationIssues = (
     ];
   }
   const stationBonus = state.workstationBonuses.get(recipe.workstation) ?? 0;
-  const duration = recipeWorkDurationSeconds(index.registry, recipe, state.skills, stationBonus);
-  if (!hasMachineEnergyCover(index, state, recipe.workstation, duration)) {
+  const durationGameSeconds = recipeWorkDurationSeconds(index.registry, recipe, state.skills, stationBonus);
+  if (!hasMachineEnergyCover(index, state, recipe.workstation, durationGameSeconds)) {
     return [
       {
         recipe: recipe.id,

@@ -190,6 +190,20 @@ export interface ItemDeriver {
   readonly count: number;
 }
 
+export interface MeleeBlowItemEntry {
+  readonly item: string;
+  readonly impulse: number;
+  readonly damageKind: string;
+  readonly maxChargeMultiplier: number;
+  readonly zeroWear: boolean;
+}
+
+export interface CutToolBlowItemEntry {
+  readonly item: string;
+  readonly strength: number;
+  readonly damageKind: string;
+}
+
 export interface StaticReachabilityIndex {
   readonly registry: Registry;
   readonly attachmentByModelAttachmentId: ReadonlyMap<string, string>;
@@ -209,6 +223,8 @@ export interface StaticReachabilityIndex {
   readonly fillableVesselsByLiquid: ReadonlyMap<string, readonly string[]>;
   readonly anyFillableVessels: readonly string[];
   readonly cableItems: ReadonlySet<string>;
+  readonly meleeBlowItems: readonly MeleeBlowItemEntry[];
+  readonly cutToolBlowItems: readonly CutToolBlowItemEntry[];
   readonly itemsByQuality: ReadonlyMap<string, readonly QualityToolEntry[]>;
   readonly furnitureByWorkstation: ReadonlyMap<string, readonly string[]>;
   readonly partBlueprintByFurniture: ReadonlyMap<string, PartBlueprintDef>;
@@ -403,6 +419,8 @@ interface ItemCapabilityMaps {
   readonly fillableVesselsByLiquid: Map<string, string[]>;
   readonly anyFillableVessels: string[];
   readonly cableItems: Set<string>;
+  readonly meleeBlowItems: MeleeBlowItemEntry[];
+  readonly cutToolBlowItems: CutToolBlowItemEntry[];
   readonly itemsByQuality: Map<string, QualityToolEntry[]>;
   readonly booksByRecipe: Map<string, string[]>;
   readonly recipesByBook: Map<string, string[]>;
@@ -509,6 +527,20 @@ const indexVesselItem = (itemId: string, vessel: NonNullable<ItemDef['vessel']>,
 const indexUtilityItem = (item: ItemDef, maps: ItemCapabilityMaps): void => {
   if (item.cable !== undefined) {
     maps.cableItems.add(item.id);
+  }
+  const melee = item.weapon?.melee;
+  if (melee && melee.impulse > 0) {
+    maps.meleeBlowItems.push({
+      item: item.id,
+      impulse: melee.impulse,
+      damageKind: melee.type,
+      maxChargeMultiplier: melee.charge?.impulseMultiplier ?? 1,
+      zeroWear: (melee.wearPerHit ?? 0) === 0,
+    });
+  }
+  const cut = item.tool?.cut;
+  if (cut && cut.strength > 0) {
+    maps.cutToolBlowItems.push({ item: item.id, strength: cut.strength, damageKind: cut.damageKind });
   }
   for (const accepted of item.consumableSlot?.accepts ?? []) {
     pushMapList(maps.devicesAcceptingConsumable, accepted, item.id);
@@ -756,6 +788,8 @@ export const buildStaticIndex = (registry: Registry): StaticReachabilityIndex =>
     fillableVesselsByLiquid: new Map(),
     anyFillableVessels: [],
     cableItems: new Set(),
+    meleeBlowItems: [],
+    cutToolBlowItems: [],
     itemsByQuality: new Map(),
     booksByRecipe: new Map(),
     recipesByBook: new Map(),
@@ -799,6 +833,8 @@ export const buildStaticIndex = (registry: Registry): StaticReachabilityIndex =>
     fillableVesselsByLiquid: maps.fillableVesselsByLiquid,
     anyFillableVessels: maps.anyFillableVessels,
     cableItems: maps.cableItems,
+    meleeBlowItems: maps.meleeBlowItems,
+    cutToolBlowItems: maps.cutToolBlowItems,
     itemsByQuality: maps.itemsByQuality,
     furnitureByWorkstation: furnitureMaps.furnitureByWorkstation,
     partBlueprintByFurniture: furnitureMaps.partBlueprintByFurniture,

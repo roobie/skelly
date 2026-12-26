@@ -34,7 +34,6 @@ import {
   type TemplateGroundLootSummary,
   type TemplatePieceSummary,
   type TemplateSummary,
-  touchStaticIndexSections,
   vehicleFittingPlan,
   withIndexRegistry,
 } from './reachabilityIndex.ts';
@@ -58,6 +57,26 @@ import {
 const MAX_FINITE_CAP = 1_000_000;
 const MAX_LIQUID_MICROLITRES = 1_000_000_000_000;
 const EPSILON = 1e-9;
+
+const isCableItem = (registry: Registry, itemId: string): boolean => registry.items.get(itemId)?.cable !== undefined;
+
+const firearmCalibreOf = (registry: Registry, itemId: string): string | undefined => {
+  const def = registry.items.get(itemId);
+  return def?.firearm && def.model !== undefined ? registry.models.get(def.model)?.gun?.calibre : undefined;
+};
+
+const defaultFittedForItem = (
+  index: StaticReachabilityIndex,
+  itemId: string,
+): readonly { readonly slot: string; readonly item: string }[] => {
+  const def = index.registry.items.get(itemId);
+  if (!(def?.model !== undefined && index.registry.models.get(def.model)?.gun)) {
+    return [];
+  }
+  void index.registry.items.size;
+  void index.registry.models.size;
+  return index.defaultFittedByItem.get(itemId) ?? [];
+};
 const CORPSE_CONTEXT = corpseLootPoint('', 0, [0, 0, 0]).context;
 
 export interface ParkedVehicleSource {
@@ -1030,7 +1049,7 @@ const recordItemStock = (params: {
         count: effectiveCap,
         ...(chargeShare === undefined ? {} : { chargeShare }),
       });
-      if (index.cableItems.has(itemId)) {
+      if (isCableItem(index.registry, itemId)) {
         target.variant.cableCount = Math.min(MAX_FINITE_CAP, target.variant.cableCount + effectiveCap);
       }
       return;
@@ -1125,7 +1144,7 @@ const addDefaultFitted = (params: {
   if (!def) {
     return;
   }
-  for (const fitted of index.defaultFittedByItem.get(itemId) ?? []) {
+  for (const fitted of defaultFittedForItem(index, itemId)) {
     if (skipSlots?.has(fitted.slot)) {
       continue;
     }
@@ -1282,7 +1301,7 @@ const evaluateSingleLootItemEntry = (params: {
     addLiquidVolume(empty.marginalLiquids, itemDef.vessel.initialContents.liquid, vol);
     optionLiquids.push({ liquid: itemDef.vessel.initialContents.liquid, volumeMicrolitres: vol });
   }
-  for (const fitted of index.defaultFittedByItem.get(entry.item) ?? []) {
+  for (const fitted of defaultFittedForItem(index, entry.item)) {
     addFiniteCap(empty.marginalItems, fitted.item, perRollUnits);
     optionItems.push({ item: fitted.item, count: perRollUnits, chargeShare: 1 });
   }
@@ -1555,7 +1574,7 @@ const creditDirectOptionToTarget = (params: {
   for (const row of scaled.items) {
     if (target?.variant) {
       target.variant.items.push(row);
-      if (index.cableItems.has(row.item)) {
+      if (isCableItem(index.registry, row.item)) {
         target.variant.cableCount = Math.min(MAX_FINITE_CAP, target.variant.cableCount + row.count);
       }
     } else {
@@ -3103,7 +3122,7 @@ const addStartCylinderChambers = (
   if (!entry.cylinder) {
     return;
   }
-  const calibre = index.firearmCalibre.get(entry.item);
+  const calibre = firearmCalibreOf(index.registry, entry.item);
   for (const chamber of entry.cylinder.chambers) {
     if (chamber.state === 'round') {
       world.startCartridges.add(chamber.roundType);
@@ -3284,7 +3303,7 @@ const populateExclusivePowerResourceGroups = (index: StaticReachabilityIndex, wo
     for (const option of budget.options) {
       if (
         option.liquids.length > 0 ||
-        option.items.some(({ item }) => index.cableItems.has(item)) ||
+        option.items.some(({ item }) => isCableItem(index.registry, item)) ||
         option.subRolls.some(({ budgetId: subId }) => checkBudget(subId, visiting))
       ) {
         relevant = true;
@@ -3516,7 +3535,6 @@ const extractSiteWithMemo = (
     return;
   }
   const fragment = reuse.run(index.registry, site.cacheKey, (reading): SiteWorldFragment => {
-    touchStaticIndexSections(reading);
     const localWorld = createWorldAccumulator();
     const localEnv: ExtractionEnv = {
       leafResolver: { reuse, localSummaries: new Map() },
@@ -3749,7 +3767,7 @@ const addGuaranteedDefaultFitted = (params: {
       share: row.charge ?? 1,
     });
   }
-  for (const fitted of index.defaultFittedByItem.get(row.item) ?? []) {
+  for (const fitted of defaultFittedForItem(index, row.item)) {
     if (!skipped.has(fitted.slot)) {
       addFiniteCap(bundle.items, fitted.item, count);
       noteConsumableFill(registry, bundle.maxConsumableFill, fitted.item, row.charge ?? 1);

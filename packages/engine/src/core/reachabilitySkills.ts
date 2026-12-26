@@ -218,25 +218,34 @@ const collectItemBlowSources = (params: {
   readonly sources: BlowSource[];
 }): void => {
   const { index, state, replenishingItems, includeCutTools, sources } = params;
-  for (const itemId of state.items) {
-    const def = index.registry.items.get(itemId);
-    const melee = def?.weapon?.melee;
-    if (melee && melee.impulse > 0) {
-      sources.push({
-        blow: { strength: melee.impulse, kind: melee.type as DamageKind },
-        maxChargeMultiplier: melee.charge?.impulseMultiplier ?? 1,
-        recurring: (melee.wearPerHit ?? 0) === 0 || replenishingItems.has(itemId),
-      });
+  for (const entry of index.meleeBlowItems) {
+    if (!state.items.has(entry.item)) {
+      continue;
     }
-    if (includeCutTools && def?.tool?.cut && def.tool.cut.strength > 0) {
-      const status = cutToolConsumableStatus(index, state, replenishingItems, def);
-      if (status.usable) {
-        sources.push({
-          blow: { strength: def.tool.cut.strength, kind: def.tool.cut.damageKind as DamageKind },
-          maxChargeMultiplier: 1,
-          recurring: status.recurring,
-        });
-      }
+    sources.push({
+      blow: { strength: entry.impulse, kind: entry.damageKind as DamageKind },
+      maxChargeMultiplier: entry.maxChargeMultiplier,
+      recurring: entry.zeroWear || replenishingItems.has(entry.item),
+    });
+  }
+  if (!includeCutTools) {
+    return;
+  }
+  for (const entry of index.cutToolBlowItems) {
+    if (!state.items.has(entry.item)) {
+      continue;
+    }
+    const def = index.registry.items.get(entry.item);
+    if (!def) {
+      continue;
+    }
+    const status = cutToolConsumableStatus(index, state, replenishingItems, def);
+    if (status.usable) {
+      sources.push({
+        blow: { strength: entry.strength, kind: entry.damageKind as DamageKind },
+        maxChargeMultiplier: 1,
+        recurring: status.recurring,
+      });
     }
   }
 };
@@ -625,13 +634,21 @@ const qualityReplenishesViaStation = (params: {
 const fuelledToolReplenishes = (params: {
   readonly index: StaticReachabilityIndex;
   readonly toolItemId: string;
-  readonly duration: number;
+  readonly durationGameSeconds: number;
   readonly items: ReadonlySet<string>;
   readonly maxConsumableFill: ReadonlyMap<string, number>;
   readonly replenishingItems: ReadonlySet<string>;
   readonly power: PowerEvaluation;
 }): boolean => {
-  const { index, toolItemId, duration, items, maxConsumableFill, replenishingItems, power } = params;
+  const {
+    index,
+    toolItemId,
+    durationGameSeconds: duration,
+    items,
+    maxConsumableFill,
+    replenishingItems,
+    power,
+  } = params;
   const slot = index.registry.items.get(toolItemId)?.consumableSlot;
   if (!slot) {
     return true;
@@ -693,15 +710,24 @@ const qualityReplenishesForRecipe = (params: {
   readonly index: StaticReachabilityIndex;
   readonly quality: string;
   readonly level: number;
-  readonly duration: number;
+  readonly durationGameSeconds: number;
   readonly items: ReadonlySet<string>;
   readonly unpoweredWorkstations: ReadonlySet<string>;
   readonly maxConsumableFill: ReadonlyMap<string, number>;
   readonly replenishingItems: ReadonlySet<string>;
   readonly power: PowerEvaluation;
 }): boolean => {
-  const { index, quality, level, duration, items, unpoweredWorkstations, maxConsumableFill, replenishingItems, power } =
-    params;
+  const {
+    index,
+    quality,
+    level,
+    durationGameSeconds: duration,
+    items,
+    unpoweredWorkstations,
+    maxConsumableFill,
+    replenishingItems,
+    power,
+  } = params;
   if (qualityReplenishesViaStation({ index, unpoweredWorkstations, power, quality, level })) {
     return true;
   }
@@ -718,7 +744,7 @@ const qualityReplenishesForRecipe = (params: {
     fuelledToolReplenishes({
       index,
       toolItemId: item,
-      duration,
+      durationGameSeconds: duration,
       items,
       maxConsumableFill,
       replenishingItems,
@@ -767,13 +793,13 @@ export const recipeOperatingResourcesReplenish = (params: {
   if (replenishingBonus === undefined) {
     return false;
   }
-  const duration = recipeWorkDurationSeconds(index.registry, recipe, skills, replenishingBonus);
+  const durationGameSeconds = recipeWorkDurationSeconds(index.registry, recipe, skills, replenishingBonus);
   return Object.entries(recipe.qualities).every(([quality, level]) =>
     qualityReplenishesForRecipe({
       index,
       quality,
       level,
-      duration,
+      durationGameSeconds,
       items,
       unpoweredWorkstations,
       maxConsumableFill,
@@ -847,7 +873,7 @@ interface MutableFinitePool {
   readonly stock: Map<string, number>;
   readonly liquids: Map<string, number>;
   readonly consumableCharge: Map<string, number>;
-  readonly machineCoverSeconds: Map<string, number>;
+  readonly machineCoverGameSeconds: Map<string, number>;
   readonly damagedItems: Map<string, DamagedItemSlot[]>;
   readonly damagedFurniture: Map<string, DamagedFurnitureSlot[]>;
   readonly embeddedLiquids: EmbeddedLiquidEntry[];
@@ -857,7 +883,7 @@ const cloneFinitePool = (pool: MutableFinitePool): MutableFinitePool => ({
   stock: new Map(pool.stock),
   liquids: new Map(pool.liquids),
   consumableCharge: new Map(pool.consumableCharge),
-  machineCoverSeconds: new Map(pool.machineCoverSeconds),
+  machineCoverGameSeconds: new Map(pool.machineCoverGameSeconds),
   damagedItems: new Map([...pool.damagedItems].map(([k, list]) => [k, list.map((s) => ({ ...s }))])),
   damagedFurniture: new Map([...pool.damagedFurniture].map(([k, list]) => [k, list.map((s) => ({ ...s }))])),
   embeddedLiquids: pool.embeddedLiquids.map((e) => ({ ...e })),
@@ -951,7 +977,7 @@ const poolWorkstationActive = (registry: Registry, pool: MutableFinitePool, furn
   if (!def?.workstation) {
     return false;
   }
-  return !isMachine(def) || (pool.machineCoverSeconds.get(furnitureId) ?? 0) > EPSILON;
+  return !isMachine(def) || (pool.machineCoverGameSeconds.get(furnitureId) ?? 0) > EPSILON;
 };
 
 const poolMeetsQualityViaItem = (
@@ -2321,9 +2347,9 @@ const enumerateSatisfiableRecipeInputs = (
 
 interface OperatingCostPlan {
   readonly machineFurniture?: string | undefined;
-  readonly machineSeconds: number;
+  readonly machineGameSeconds: number;
   readonly consumableDrains: ReadonlyMap<string, number>;
-  readonly duration: number;
+  readonly durationGameSeconds: number;
 }
 
 interface StationOption {
@@ -2401,9 +2427,9 @@ const resolveQualityFuelChoice = (params: {
   readonly state: SkillClosureView;
   readonly quality: string;
   readonly level: number;
-  readonly duration: number;
+  readonly durationGameSeconds: number;
 }): readonly (readonly [string, number] | undefined)[] | undefined => {
-  const { index, postSpendPool, state, quality, level, duration } = params;
+  const { index, postSpendPool, state, quality, level, durationGameSeconds: duration } = params;
   if (isQualityCoveredFreeInPool(index, postSpendPool, quality, level)) {
     return [undefined];
   }
@@ -2436,18 +2462,18 @@ const walkFuelChoicePlans = (params: {
   readonly fuelChoicesPerQuality: readonly (readonly (readonly [string, number] | undefined)[])[];
   readonly postSpendPool: MutableFinitePool;
   readonly sOpt: StationOption;
-  readonly duration: number;
+  readonly durationGameSeconds: number;
   readonly drains: Map<string, number>;
   readonly plans: OperatingCostPlan[];
 }): void => {
-  const { idx, fuelChoicesPerQuality, postSpendPool, sOpt, duration, drains, plans } = params;
+  const { idx, fuelChoicesPerQuality, postSpendPool, sOpt, durationGameSeconds: duration, drains, plans } = params;
   if (idx === fuelChoicesPerQuality.length) {
     if (drainsAffordableInPool(postSpendPool, drains)) {
       plans.push({
         machineFurniture: sOpt.powered ? sOpt.furnId : undefined,
-        machineSeconds: sOpt.powered ? duration : 0,
+        machineGameSeconds: sOpt.powered ? duration : 0,
         consumableDrains: new Map(drains),
-        duration,
+        durationGameSeconds: duration,
       });
     }
     return;
@@ -2467,7 +2493,7 @@ const combineFuelChoicePlans = (params: {
   readonly fuelChoicesPerQuality: readonly (readonly (readonly [string, number] | undefined)[])[];
   readonly postSpendPool: MutableFinitePool;
   readonly sOpt: StationOption;
-  readonly duration: number;
+  readonly durationGameSeconds: number;
   readonly plans: OperatingCostPlan[];
 }): void => {
   walkFuelChoicePlans({ ...params, idx: 0, drains: new Map() });
@@ -2491,14 +2517,17 @@ const resolveOperatingCostPlans = (params: {
   const stationOpts = resolveStationOptions(index, recipe, postSpendPool);
   const plans: OperatingCostPlan[] = [];
   for (const sOpt of stationOpts) {
-    const duration = recipeWorkDurationSeconds(index.registry, recipe, skills, sOpt.bonus);
-    if (sOpt.powered && (postSpendPool.machineCoverSeconds.get(sOpt.furnId!) ?? 0) < duration - EPSILON) {
+    const durationGameSeconds = recipeWorkDurationSeconds(index.registry, recipe, skills, sOpt.bonus);
+    if (
+      sOpt.powered &&
+      (postSpendPool.machineCoverGameSeconds.get(sOpt.furnId!) ?? 0) < durationGameSeconds - EPSILON
+    ) {
       continue;
     }
     const fuelChoicesPerQuality: (readonly (readonly [string, number] | undefined)[])[] = [];
     let ok = true;
     for (const [quality, level] of Object.entries(recipe.qualities)) {
-      const choice = resolveQualityFuelChoice({ index, postSpendPool, state, quality, level, duration });
+      const choice = resolveQualityFuelChoice({ index, postSpendPool, state, quality, level, durationGameSeconds });
       if (!choice) {
         ok = false;
         break;
@@ -2506,7 +2535,7 @@ const resolveOperatingCostPlans = (params: {
       fuelChoicesPerQuality.push(choice);
     }
     if (ok) {
-      combineFuelChoicePlans({ fuelChoicesPerQuality, postSpendPool, sOpt, duration, plans });
+      combineFuelChoicePlans({ fuelChoicesPerQuality, postSpendPool, sOpt, durationGameSeconds, plans });
     }
   }
   return plans;
@@ -2690,7 +2719,7 @@ const projectPoolForCone = (
       consumableCharge.set(id, Number.POSITIVE_INFINITY);
     }
   }
-  const machineCoverSeconds = projectPositiveEntries(worldPool.machineCoverSeconds, cone.machines);
+  const machineCoverGameSeconds = projectPositiveEntries(worldPool.machineCoverGameSeconds, cone.machines);
   const damagedItems = projectDamagedMap(worldPool.damagedItems, cone.damagedItems);
   const damagedFurniture = projectDamagedMap(worldPool.damagedFurniture, cone.damagedFurniture);
   const embeddedLiquids: EmbeddedLiquidEntry[] = [];
@@ -2700,7 +2729,7 @@ const projectPoolForCone = (
       embeddedLiquids.push({ ...e, sourceIdx: i });
     }
   }
-  return { stock, liquids, consumableCharge, machineCoverSeconds, damagedItems, damagedFurniture, embeddedLiquids };
+  return { stock, liquids, consumableCharge, machineCoverGameSeconds, damagedItems, damagedFurniture, embeddedLiquids };
 };
 
 const syncMapKey = (target: Map<string, number>, src: ReadonlyMap<string, number>, key: string): void => {
@@ -2785,7 +2814,7 @@ const commitConePoolToWorld = (params: {
     }
   }
   for (const mId of cone.machines) {
-    syncMapKey(worldPool.machineCoverSeconds, conePool.machineCoverSeconds, mId);
+    syncMapKey(worldPool.machineCoverGameSeconds, conePool.machineCoverGameSeconds, mId);
   }
   syncDamagedMap(worldPool.damagedItems, conePool.damagedItems, cone.damagedItems);
   syncDamagedMap(worldPool.damagedFurniture, conePool.damagedFurniture, cone.damagedFurniture);
@@ -2950,7 +2979,7 @@ const extractNumericPoolVector = (pool: MutableFinitePool, keys: ProjectedKeys):
     vec.push(roundQuant(pool.consumableCharge.get(k) ?? 0));
   }
   for (const k of keys.machineKeys) {
-    vec.push(roundQuant(pool.machineCoverSeconds.get(k) ?? 0));
+    vec.push(roundQuant(pool.machineCoverGameSeconds.get(k) ?? 0));
   }
   return vec;
 };
@@ -3030,6 +3059,24 @@ const roleProgDominates = (a: ProgSnapshot, b: ProgSnapshot, role: string, regis
 const progDominates = (a: ProgSnapshot, b: ProgSnapshot, roles: readonly string[], registry: Registry): boolean =>
   roles.every((role) => roleProgDominates(a, b, role, registry));
 
+const indexVehiclePartKeysByItem = (registry: Registry, world: WorldSources): Map<string, string[]> => {
+  const out = new Map<string, string[]>();
+  for (const [vIdx, veh] of world.vehicles.entries()) {
+    for (const fit of vehicleFittingPlan(registry, veh.blueprint, veh.removed)) {
+      if (!fit.removable) {
+        continue;
+      }
+      let list = out.get(fit.part);
+      if (!list) {
+        list = [];
+        out.set(fit.part, list);
+      }
+      list.push(`${VEHICLE_PREFIX}${vIdx}:${fit.id}`);
+    }
+  }
+  return out;
+};
+
 /**
  * Persistent forward-only skill progression state owned by one `runClosure`.
  * Applies every practice award through runtime `Character` (with fallback only when a minimal test registry omits
@@ -3047,12 +3094,14 @@ export class SkillProgressionEngine {
   private readonly pool: MutableFinitePool;
   private readonly syncedPowerCover = new Map<string, number>();
   private readonly unlockedConditionals = new Set<number>();
+  private readonly vehiclePartKeysByItem: ReadonlyMap<string, readonly string[]>;
   readonly unprovenRoles = new Set<string>();
 
   constructor(index: StaticReachabilityIndex, world: WorldSources, startingSkills: ReadonlyMap<string, number>) {
     this.index = index;
     this.world = world;
     const { registry } = index;
+    this.vehiclePartKeysByItem = indexVehiclePartKeysByItem(registry, world);
     this.hasProgressionContent = claimed(registry.skillProgression, 'progression') !== undefined;
 
     if (this.hasProgressionContent) {
@@ -3173,7 +3222,7 @@ export class SkillProgressionEngine {
       stock: this.initWorldStock(),
       liquids,
       consumableCharge,
-      machineCoverSeconds: new Map(),
+      machineCoverGameSeconds: new Map(),
       damagedItems,
       damagedFurniture,
       embeddedLiquids,
@@ -3301,10 +3350,10 @@ export class SkillProgressionEngine {
       const prevSynced = this.syncedPowerCover.get(furnId) ?? 0;
       if (cover === Number.POSITIVE_INFINITY) {
         this.syncedPowerCover.set(furnId, Number.POSITIVE_INFINITY);
-        this.pool.machineCoverSeconds.set(furnId, Number.POSITIVE_INFINITY);
+        this.pool.machineCoverGameSeconds.set(furnId, Number.POSITIVE_INFINITY);
       } else if (cover > prevSynced + EPSILON) {
         this.syncedPowerCover.set(furnId, cover);
-        addStock(this.pool.machineCoverSeconds, furnId, cover - prevSynced, MAX_LIQUID_STOCK);
+        addStock(this.pool.machineCoverGameSeconds, furnId, cover - prevSynced, MAX_LIQUID_STOCK);
       }
     }
   }
@@ -3850,7 +3899,7 @@ export class SkillProgressionEngine {
       }
       const chargers = this.index.chargersAcceptingCell.get(cId) ?? [];
       const hasInfinite = chargers.some(
-        (ch) => poolFurnitureCount(pool, ch) >= 1 && pool.machineCoverSeconds.get(ch) === Number.POSITIVE_INFINITY,
+        (ch) => poolFurnitureCount(pool, ch) >= 1 && pool.machineCoverGameSeconds.get(ch) === Number.POSITIVE_INFINITY,
       );
       if (hasInfinite) {
         pool.consumableCharge.set(cId, Number.POSITIVE_INFINITY);
@@ -3896,7 +3945,7 @@ export class SkillProgressionEngine {
   }): void {
     const { pool, prog, cId, room, pushChild } = params;
     for (const ch of this.index.chargersAcceptingCell.get(cId) ?? []) {
-      const cover = pool.machineCoverSeconds.get(ch) ?? 0;
+      const cover = pool.machineCoverGameSeconds.get(ch) ?? 0;
       if (cover <= EPSILON || poolFurnitureCount(pool, ch) < 1) {
         continue;
       }
@@ -3906,7 +3955,7 @@ export class SkillProgressionEngine {
       }
       const nextPool = cloneFinitePool(pool);
       const usedSec = added > room ? cover * (room / added) : cover;
-      spendStock(nextPool.machineCoverSeconds, ch, usedSec);
+      spendStock(nextPool.machineCoverGameSeconds, ch, usedSec);
       addStock(nextPool.consumableCharge, cId, Math.min(room, added), MAX_LIQUID_STOCK);
       pushChild({ nextProg: prog, nextPool, awards: [], costDelta: 0.25 });
     }
@@ -4585,7 +4634,7 @@ export class SkillProgressionEngine {
   private spendOperatingPlanFromPool(pool: MutableFinitePool, op: OperatingCostPlan, multiplier = 1): boolean {
     if (
       op.machineFurniture !== undefined &&
-      !spendStock(pool.machineCoverSeconds, op.machineFurniture, op.machineSeconds * multiplier)
+      !spendStock(pool.machineCoverGameSeconds, op.machineFurniture, op.machineGameSeconds * multiplier)
     ) {
       return false;
     }
@@ -4798,10 +4847,10 @@ export class SkillProgressionEngine {
   }): number {
     const { pool, inputs, op, recipe, maxRuns } = params;
     let affordable = this.affordableInputBatchRuns(pool, inputs, this.collectRecipeToolItems(recipe), maxRuns);
-    if (op.machineFurniture !== undefined && op.machineSeconds > EPSILON) {
-      const cover = pool.machineCoverSeconds.get(op.machineFurniture) ?? 0;
+    if (op.machineFurniture !== undefined && op.machineGameSeconds > EPSILON) {
+      const cover = pool.machineCoverGameSeconds.get(op.machineFurniture) ?? 0;
       if (cover !== Number.POSITIVE_INFINITY) {
-        affordable = Math.min(affordable, Math.floor((cover + EPSILON) / op.machineSeconds));
+        affordable = Math.min(affordable, Math.floor((cover + EPSILON) / op.machineGameSeconds));
       }
     }
     for (const [cId, drain] of op.consumableDrains) {
@@ -5644,13 +5693,13 @@ export class SkillProgressionEngine {
     };
 
     const optVehicleDerivedItemCount = (id: string): number => {
+      const keys = this.vehiclePartKeysByItem.get(id);
+      if (!keys) {
+        return 0;
+      }
       let total = 0;
-      for (const [vIdx, veh] of world.vehicles.entries()) {
-        for (const fit of vehicleFittingPlan(registry, veh.blueprint, veh.removed)) {
-          if (fit.removable && fit.part === id) {
-            total = addCapped(total, optStock.get(`${VEHICLE_PREFIX}${vIdx}:${fit.id}`) ?? 0);
-          }
-        }
+      for (const key of keys) {
+        total = addCapped(total, optStock.get(key) ?? 0);
       }
       return total;
     };
@@ -5849,7 +5898,7 @@ export class SkillProgressionEngine {
     const optStock = new Map(startPool.stock);
     const optLiquids = new Map(startPool.liquids);
     const optCharge = new Map(startPool.consumableCharge);
-    const optMachine = new Map(startPool.machineCoverSeconds);
+    const optMachine = new Map(startPool.machineCoverGameSeconds);
     const optDamagedItems = new Map<string, DamagedItemSlot[]>(
       [...startPool.damagedItems].map(([k, l]) => [k, l.map((s) => ({ ...s }))]),
     );
@@ -6373,7 +6422,7 @@ export class SkillProgressionEngine {
     }) => SearchNode;
   }): SearchNode | undefined {
     const { chargerId, cellId, cur, makeChild } = params;
-    const cover = cur.pool.machineCoverSeconds.get(chargerId) ?? 0;
+    const cover = cur.pool.machineCoverGameSeconds.get(chargerId) ?? 0;
     const cDef = this.index.registry.items.get(cellId);
     const cellCount = cur.pool.stock.get(cellId) ?? 0;
     if (!(cDef?.consumable && cover > EPSILON && poolFurnitureCount(cur.pool, chargerId) >= 1 && cellCount >= 1)) {
@@ -6387,7 +6436,7 @@ export class SkillProgressionEngine {
     }
     const nextPool = cloneFinitePool(cur.pool);
     const usedSec = added > room ? cover * (room / added) : cover;
-    spendStock(nextPool.machineCoverSeconds, chargerId, usedSec);
+    spendStock(nextPool.machineCoverGameSeconds, chargerId, usedSec);
     addStock(nextPool.consumableCharge, cellId, Math.min(room, added), MAX_LIQUID_STOCK);
     return makeChild({ nextProg: cur.prog, nextPool, awards: [], costDelta: 0.25 });
   }
