@@ -171,7 +171,7 @@ export class ActorSpawner {
     if (type) {
       this.spawned.add(key);
       this.eligible.delete(key);
-      actors.add(type, spawn.pos, [1, 0, 0], spawn.outfitMix);
+      actors.addOccupant(type, spawn.pos, [1, 0, 0], spawn.outfitMix);
     }
   }
 }
