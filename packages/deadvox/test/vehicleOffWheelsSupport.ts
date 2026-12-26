@@ -41,10 +41,12 @@ export const beside = (content: Registry, blueprint: string, origin: Vec3, floor
 export const carGame = (
   blueprint: string,
   floor: Floor = FLAT,
-  restore?: Readonly<SaveSnapshot>,
+  /** A save to go on from, and the share of charge in each named battery, full where unnamed. */
+  {
+    restore,
+    charge,
+  }: { readonly restore?: Readonly<SaveSnapshot>; readonly charge?: Readonly<Record<string, number>> } = {},
   content: Registry = registry,
-  /** The share of charge in each named battery; full where unnamed. */
-  charge?: Readonly<Record<string, number>>,
 ) => {
   // Above the slope under the whole car, so it comes down onto it as the physics wakes it.
   const origin: Vec3 = floor === SLOPE ? [ORIGIN[0], 13, ORIGIN[2]] : ORIGIN;

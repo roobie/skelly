@@ -3,12 +3,12 @@
 const ground = 20.5;
 const top = ground + 0.5;
 const tank = { fuel_tank: { liquid: 'gasoline', volumeMicrolitres: 20_000_000 } };
-// Facing south puts each nose toward the player.
+// Noses toward the player.
 const parked = (blueprint: string, z: number) => ({
   blueprint,
   placementKey: `batteryLook.${blueprint}`,
   position: [0, top, z],
-  facing: 's',
+  facing: 'n',
 });
 
 export default {
@@ -24,8 +24,8 @@ export default {
       tracks: [
         {
           points: [
-            [-12, 5],
-            [10, 5],
+            [-10, 6],
+            [12, 6],
           ],
           width: 22,
           surface: 'asphalt',
@@ -34,12 +34,12 @@ export default {
       woodlands: [],
       buildings: [],
       vehicles: [
-        { ...parked('saloon', 0), liquids: tank, charge: { battery: 0 } },
-        { ...parked('classic_4x4', 6), liquids: tank },
-        parked('light_tactical_vehicle', 13),
+        parked('light_tactical_vehicle', 0),
+        { ...parked('classic_4x4', 7), liquids: tank },
+        { ...parked('saloon', 13), liquids: tank, charge: { battery: 0 } },
       ],
       actors: [],
-      player: { position: [-9, top, 3], bearing: 90 },
+      player: { position: [9, top, 9], bearing: 270 },
     },
   ],
 };

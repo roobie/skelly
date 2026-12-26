@@ -1,3 +1,4 @@
+// biome-ignore-all lint/suspicious/noMisplacedAssertion: the swap and refusal helpers are called only by tests.
 /**
  * A car's battery taken out and put into another car by the player's own jobs, and the bonnet that keeps it out of
  * reach while shut (`packages/deadvox/docs/vehicles.md`, "A battery from another car").
@@ -11,12 +12,14 @@ import type { Vec3 } from '@skelly/engine/world';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { registerFuelled } from './fixtures/fuelledVehicle.ts';
 import { sweepGroup } from './sweeps.ts';
-import { ORIGIN, registry, scale } from './vehicleDriveReplaySupport.ts';
+import { ORIGIN, registry } from './vehicleDriveReplaySupport.ts';
 import { fleet } from './vehicleFleetSupport.ts';
 import { beside, type CarGame, carGame, FLAT, job, planFor, run, startEngine } from './vehicleOffWheelsSupport.ts';
 import { loadSolver } from './vehicleRapierSupport.ts';
 
 beforeAll(async () => void (await loadSolver()));
+
+const LIST_INDEX = /\[\d+\]/;
 
 const capacityOf = (content: Registry): number =>
   content.items.get('car_battery')!.consumable!.rechargeable!.microjoulesPerCharge;
@@ -45,7 +48,7 @@ const twoCars = (
   { charge = 0.5, absent = [] as readonly string[] } = {},
 ) => {
   const { battery } = placesOf(content, from);
-  const game = carGame(from, FLAT, undefined, content, { [battery.id]: charge });
+  const game = carGame(from, FLAT, { charge: { [battery.id]: charge } }, content);
   const first = { game, at: [...game.session.body.pos] as Vec3 };
   return { first, second: park(game, to, content, absent) };
 };
@@ -124,6 +127,9 @@ const carryOver = (content: Registry, from: string, to: string): void => {
   startEngine(receiver);
   expect(receiver.inventory.vehicles.driven(receiver.id)?.powertrain?.running).toBe(true);
   expect(battery.batteryMicrojoules).toBeLessThan(charged);
+  const afterStart = battery.batteryMicrojoules!;
+  receiver.frames(120);
+  expect(battery.batteryMicrojoules).toBeGreaterThan(afterStart);
 };
 
 const shutAway = coreMessage(registry, 'shutAway');
@@ -212,7 +218,7 @@ describe('validation of what a battery is behind', () => {
     return vehicleContentIssues({
       ...registry,
       vehicleBlueprints: new Map([[blueprint, { ...build, fittings }]]),
-    }).map(({ path }) => path.replace(/\[\d+\]/, ''));
+    }).map(({ path }) => path.replace(LIST_INDEX, ''));
   };
 
   it('refuses a battery under a bonnet that is not behind it', () => {

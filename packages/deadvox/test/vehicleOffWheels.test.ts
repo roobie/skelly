@@ -262,7 +262,7 @@ const finish = ({ game, ground, figures, ids, wheels, leftBehind }: Stood) => {
 
 /** The same car after a save and a load, with what came off it. */
 const reloaded = async (stood: Stood, blueprint: string): Promise<Stood> => {
-  const game = carGame(blueprint, FLAT, await loaded(stood.game.capture()));
+  const game = carGame(blueprint, FLAT, { restore: await loaded(stood.game.capture()) });
   const piled = new Map(
     [...game.inventory.piles.values()].flatMap(({ items }) => items.map(({ item }) => [item.uid, item])),
   );

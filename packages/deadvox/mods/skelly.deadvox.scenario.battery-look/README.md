@@ -12,19 +12,21 @@ Three vehicles stand ahead, noses toward you: from the left a saloon whose batte
 good, and a tactical vehicle. You wear a backpack with a wrench in it. The rule under judgement is
 `packages/deadvox/docs/vehicles.md`, "A battery from another car".
 
-Keep your hands free. Aim at a bonnet and press F to lift or drop it. Aim at a part that doesn't open, or at the battery
-once you see it, and press F for **Work on**, which lists every place on the car, **Battery** among them.
+Aim at a bonnet and tap F to lift or drop it, or hold F for **Work on**. On a part that doesn't open, F alone opens
+**Work on**, which lists every place on the car, **Battery** among them. A battery taken out is laid on the ground
+beside its car; pick it up and have it in your hand to fit it.
 
 1. Try to start the saloon. It does not start.
 2. With the saloon's bonnet shut, choose **Remove** at its **Battery**. It is refused.
 3. Lift the saloon's bonnet and take the flat battery out. Do the same with the 4x4's good one.
-4. Put the good battery into the saloon and start it. Put the flat one into the 4x4.
-5. Get out, take the good battery back into the 4x4 and start that.
+4. Fit the good battery in the saloon and start it. Fit the flat one in the 4x4, which does not start.
+5. Stop the saloon, put the batteries back where they came from and start the 4x4.
 6. The tactical vehicle's bonnet has no hinge: take it off at its **Bonnet** place, then take out its battery.
 
 Judge:
 
-- whether a lifted bonnet leaves the battery easy to see and to reach, above all on the 4x4;
+- whether a lifted bonnet leaves the battery easy to see, and whether you can find it with your aim: on the 4x4 only
+  from beside the wing, on the saloon not at all, where **Work on** is the way;
 - whether the tray reads as empty once the battery is out;
 - whether taking a bonnet off reads as the way in where it cannot open;
 - whether where the bonnet ends up on the ground is where you would look for it.

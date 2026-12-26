@@ -18,36 +18,27 @@
         "usage": []
       },
       "player": {
-        "bearing": 90,
-        "position": [-9, 21, 3]
+        "bearing": 270,
+        "position": [9, 21, 9]
       },
       "terrain": [],
       "tracks": [
         {
-          "points": [[-12, 5], [10, 5]],
+          "points": [[-10, 6], [12, 6]],
           "surface": "asphalt",
           "width": 22
         }
       ],
       "vehicles": [
         {
-          "blueprint": "saloon",
-          "charge": {
-            "battery": 0
-          },
-          "facing": "s",
-          "liquids": {
-            "fuel_tank": {
-              "liquid": "gasoline",
-              "volumeMicrolitres": 20000000
-            }
-          },
-          "placementKey": "batteryLook.saloon",
+          "blueprint": "light_tactical_vehicle",
+          "facing": "n",
+          "placementKey": "batteryLook.light_tactical_vehicle",
           "position": [0, 21, 0]
         },
         {
           "blueprint": "classic_4x4",
-          "facing": "s",
+          "facing": "n",
           "liquids": {
             "fuel_tank": {
               "liquid": "gasoline",
@@ -55,12 +46,21 @@
             }
           },
           "placementKey": "batteryLook.classic_4x4",
-          "position": [0, 21, 6]
+          "position": [0, 21, 7]
         },
         {
-          "blueprint": "light_tactical_vehicle",
-          "facing": "s",
-          "placementKey": "batteryLook.light_tactical_vehicle",
+          "blueprint": "saloon",
+          "charge": {
+            "battery": 0
+          },
+          "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 20000000
+            }
+          },
+          "placementKey": "batteryLook.saloon",
           "position": [0, 21, 13]
         }
       ],

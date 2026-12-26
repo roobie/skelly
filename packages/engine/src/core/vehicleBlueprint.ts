@@ -742,7 +742,9 @@ const coverIssues = (registry: Registry, fittings: readonly VehicleFittingDef[])
     if (fitting.behind === over?.id) {
       return [];
     }
-    const message = over ? `"${over.id}" lies over this battery, so it is behind it` : 'no bonnet lies over this battery';
+    const message = over
+      ? `"${over.id}" lies over this battery, so it is behind it`
+      : 'no bonnet lies over this battery';
     return [[`.fittings[${i}].behind`, message]];
   });
 };
