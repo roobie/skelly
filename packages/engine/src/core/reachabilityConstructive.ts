@@ -1,8 +1,9 @@
 // Constructive realizable-copy, power-bundle, and recipe-admission witness solver:
-// computes exact bounded realizable allocations (reporting `unproven` if `MAX_CONSTRUCTIVE_STATES`,
+// computes bounded realizable allocations (reporting `unproven` if `MAX_CONSTRUCTIVE_STATES`,
 // `MAX_BUNDLE_LIQUID_FRONTIER`, or `RECIPE_COMBINATION_CAP` is hit before proving feasibility/optimality)
 // sharing finite stock, distinct physical consumable cell bins per simultaneously powered tool,
-// physical generator fuel and battery energy (debiting workstation and quality providers once per job),
+// physical generator fuel and battery energy across distinct pooled bindings (debiting workstation
+// and quality providers once per job while retaining duration-incomparable faster stations),
 // tank liquids, service replacement parts, atomic embedded-liquid donors, surviving tool/workstation/book
 // providers, branch-local conditional zero-input crafting, multi-draw placement choice groups with
 // per-variant caps, mutually exclusive loot rolls, and repair target wear provenance.

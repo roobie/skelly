@@ -1,10 +1,11 @@
 // Monotonic forward skill progression solver shared across all roles using runtime `Character` rules:
 // preserves real tier caps, excess-practice discard, waiting-recovery conversion, separate firearm
 // shot/hit tiers, runtime-faithful repair admission and exact damage distributions, mutually exclusive
-// loot rolls and placement choices, distinct physical cells per simultaneous powered tool, coupled
-// post-training residual stock/choice verification for unlocked recipes, surviving tools/stations/
-// service-parts/charge/power budgets, and bounded backward-relevance-cone forward state-space search
-// with dominance pruning and explicit unproven tracking.
+// loot rolls and placement choices, distinct physical cells per simultaneous powered tool, joint
+// mixed powered-workstation / powered-quality / fuelled-tool operating plans across distinct pooled
+// power bindings, coupled post-training residual stock/choice verification for unlocked recipes,
+// surviving tools/stations/service-parts/charge/power budgets, and bounded backward-relevance-cone
+// forward state-space search with dominance pruning and explicit unproven tracking.
 
 import { type Blow, strengthPast } from './blow.ts';
 import { type DamageKind, damageResponse } from './body.ts';
