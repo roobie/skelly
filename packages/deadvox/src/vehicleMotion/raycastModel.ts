@@ -28,9 +28,7 @@ import {
   driveRequest,
   hangWheels,
   heldRate,
-  idleFor,
   NO_CREEP,
-  passCommands,
   readingNow,
   resistanceOf,
   restingLoadShares,
@@ -198,7 +196,6 @@ export const createRaycastModel = (context: ContactContext): ContactModel => {
   // share whatever the others have to grip with.
   let reading: DriveReading | undefined;
   let torques: readonly number[] = [];
-  const idle = idleFor(car);
   const sideDamping = SIDE_SLIP_SHARE / car.wheels.length;
   const trackSides = car.wheels.map(({ trackSide }) => trackSide);
   /** The wheels each track's band runs under, which turn as one, on the ground or in the air. */
@@ -688,17 +685,8 @@ export const createRaycastModel = (context: ContactContext): ContactModel => {
 
   return {
     step(input: DriveInput) {
-      passCommands(context.powertrain, input, () => spinRates);
       const frame = frameOf();
-      // An impulse applied to a body that slept while parked does not wake it.
-      if (!idle(input)) {
-        body.wakeUp();
-      }
       steerTo(input.steer);
-      // A sleeping body feels no gravity but keeps the springs' impulses, which would throw it up when it woke.
-      if (body.isSleeping()) {
-        return;
-      }
       dragThrough();
       const casts = car.wheels.map((_, index) => cast(frame, index));
       const hung = hangWheels(

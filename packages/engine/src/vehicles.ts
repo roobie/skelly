@@ -145,7 +145,6 @@ export {
 export {
   driveEffort,
   driveRequest,
-  idleFor,
   passCommands,
   readingNow,
   steersByTracks,

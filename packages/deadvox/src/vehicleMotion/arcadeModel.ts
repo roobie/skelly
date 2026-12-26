@@ -5,8 +5,6 @@ import {
   type DriveReading,
   driveRequest,
   IDLE_INPUT,
-  idleFor,
-  passCommands,
   readingNow,
   resistanceOf,
   restingLoadShares,
@@ -160,7 +158,6 @@ export const createArcadeModel = (context: ContactContext): ContactModel => {
   const resistance = resistanceOf(car, gravity);
   const byTracks = steersByTracks(car);
   const level = standsOnWheels(car);
-  const idle = idleFor(car);
   let reading: DriveReading | undefined;
   /** Whether a wheel's ground on the last step pushed the car more up than sideways. */
   let bearing = false;
@@ -376,15 +373,7 @@ export const createArcadeModel = (context: ContactContext): ContactModel => {
 
   return {
     step(input: DriveInput) {
-      passCommands(context.powertrain, input, rollingSpeeds);
-      if (!idle(input)) {
-        body.wakeUp();
-      }
       ({ steer } = input);
-      // A sleeping body keeps the forces added to it, so a car held still is left alone until the driver asks again.
-      if (body.isSleeping()) {
-        return;
-      }
       // A force at a point also adds a torque, which persists like the force; left in place, one uneven landing spins the car.
       body.resetForces(false);
       body.resetTorques(false);
