@@ -4,7 +4,7 @@ import type { Inventory, Item } from '@skelly/engine/inventory';
 import type { SeatAdmission, Session } from '@skelly/engine/session';
 import { type InteractionTarget, type RadialAction, radialEntries } from '@skelly/engine/sim';
 import { fillText } from '@skelly/engine/text';
-import { fittedOpening, stowedKit, vehicleOpeningPlan } from '@skelly/engine/vehicles';
+import { fittedOpening, stowedKit, underRemoval } from '@skelly/engine/vehicles';
 import type { LiquidPourPayload, TankDraw } from './tankPours.ts';
 
 /**
@@ -37,8 +37,7 @@ export const vehicleOffers = (
 ) => {
   const { vehicleId, fittingId } = target;
   const fitted = fittedOpening(inventory, vehicleId, fittingId);
-  const plan = fitted?.opening && vehicleOpeningPlan(inventory, vehicleId, fittingId);
-  const inWork = plan?.ok === false && plan.key === 'inWork';
+  const inWork = underRemoval(inventory.vehicles.get(vehicleId), fittingId);
   const seatId = inWork ? undefined : seat.seatOf(vehicleId, fittingId);
   return {
     kit: inWork ? undefined : targetKit(inventory, target),

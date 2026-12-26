@@ -66,7 +66,7 @@ export {
   type WorldBox,
 } from './core/vehicleObstacles.ts';
 export { VehicleOccupancy } from './core/vehicleOccupancy.ts';
-export { fittedOpening, vehicleOpeningPlan } from './core/vehicleOpening.ts';
+export { fittedOpening } from './core/vehicleOpening.ts';
 export { VehicleParts } from './core/vehicleParts.ts';
 export {
   applyPose,

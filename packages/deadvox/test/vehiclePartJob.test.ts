@@ -98,6 +98,24 @@ const fixtureRegistry = (): Registry => {
       service: serviced(boxType),
     })),
   });
+  /** The factory's holder of several slots, with what it comes stowed. */
+  const rack = [...base.vehicleBlueprints.values()]
+    .flatMap(({ fittings }) => fittings)
+    .find(({ stowed }) => stowed && Object.keys(stowed).length > 1)!;
+  vehicleBlueprints.set('held_rack', {
+    id: 'held_rack',
+    name: 'Fixture vehicle',
+    fittings: [
+      {
+        id: 'rack',
+        part: rack.part,
+        at: [0, 0, 0],
+        supportedBy: [],
+        stowed: rack.stowed!,
+        service: serviced(rack.part),
+      },
+    ],
+  });
   return { ...base, items, vehicleBlueprints };
 };
 
@@ -183,6 +201,15 @@ const started = (runtime: Runtime, id: number, fittingId: string, spare?: Item):
   }
   return jobOn(runtime, id)!;
 };
+
+const offersAt = (runtime: Runtime, id: number, fittingId: string, slot?: string) =>
+  vehicleOffers(runtime.inventory, runtime.session.seat, {
+    kind: 'vehicle',
+    vehicleId: id,
+    fittingId,
+    ...(slot !== undefined && { slot }),
+    distanceBlocks: 1,
+  });
 
 /** Runs a share of a job's remaining time; the whole of it finishes the job. */
 const runFor = (runtime: Runtime, work: Item, share: number) => {
@@ -603,16 +630,24 @@ describe('the part under work', () => {
     const { runtime, id } = stage({ absent: ['door_mirror_near'] });
     started(runtime, id, 'front_door_near');
     runtime.sim.actions.stop();
-    // The offer asks the act's own answer, which asks reach first.
-    runtime.inventory.canReachVehicle = () => true;
-    const offered = (fittingId: string) => {
-      const target = { kind: 'vehicle' as const, vehicleId: id, fittingId, distanceBlocks: 1 };
-      const { verbs, admission, kit } = vehicleOffers(runtime.inventory, runtime.session.seat, target);
-      return { verbs: verbs !== undefined, admission, kit };
-    };
 
-    expect(offered('front_door_near')).toEqual({ verbs: false, admission: undefined, kit: undefined });
-    expect(offered('front_door_far').verbs).toBe(true);
+    expect(offersAt(runtime, id, 'front_door_near')).toMatchObject({ verbs: undefined, kit: undefined });
+    expect(offersAt(runtime, id, 'front_door_far').verbs).toBeDefined();
+  });
+
+  it('offers nothing of a holder of several slots under removal', () => {
+    const { runtime, id } = stage({ blueprint: 'held_rack' });
+    // The holder is modelled where its own vehicle carries it, so the player stands there.
+    const { min, max } = runtime.session.vehicleParts.partsOf(id).find((part) => part.fittingId === 'rack')!.boxes[0]!;
+    runtime.player.body.pos = [(min[0] + max[0]) / 2 / scale.blockSize, spawn[1], max[2] / scale.blockSize + 1];
+    const holder = fitted(runtime, id, 'rack')!;
+    const slots = registry.items.get(holder.type)!.container!.pockets;
+    const slot = slots[holder.pockets!.findIndex((pocket) => pocket.length > 0)]!.slot!;
+    expect(offersAt(runtime, id, 'rack', slot).kit).toBeDefined();
+
+    started(runtime, id, 'rack');
+    runtime.sim.actions.stop();
+    expect(offersAt(runtime, id, 'rack', slot).kit).toBeUndefined();
   });
 
   it.each(['front_seat_near', 'front_seat_far'])('lets nobody into %s under removal, and into the other', (seat) => {
@@ -621,6 +656,10 @@ describe('the part under work', () => {
     const free = stage();
     started(runtime, id, seat);
     runtime.sim.actions.stop();
+    expect(offersAt(runtime, id, seat).admission).toBeUndefined();
+    expect(offersAt(runtime, id, other).admission, 'as with no job').toBe(
+      offersAt(free.runtime, free.id, other).admission,
+    );
     expect(runtime.session.seat.enter(id, seat)).toBe(inWork);
     expect(runtime.session.seat.enter(id, other), 'as with no job').toBe(
       free.runtime.session.seat.enter(free.id, other),
