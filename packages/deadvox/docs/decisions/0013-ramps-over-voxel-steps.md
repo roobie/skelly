@@ -67,11 +67,12 @@ rock and built edges stand square; which blocks ease is content, see
   `packages/engine/src/core/rampSurface.ts`, `rampField`: the game's queries through
   `packages/engine/src/core/rampGround.ts`, `RampGround`, and the vehicle
   colliders directly. So none can stand, land, see or hit where another does not. The
-  rigid-body worlds, a falling corpse's and a driven car's, build each slope from one
-  solid, `packages/engine/src/core/rampSurface.ts`, `rampPrisms`, so no world's slope
-  can differ from the surface the others query. The vehicle
-  colliders are the gap: they build slopes whatever the slope switch says, and read no
-  player work, so a car meets dug and placed cells eased; see
+  rigid-body worlds build each slope from its two triangles,
+  `packages/engine/src/core/rampSurface.ts`, `rampTriangles`, so no world's slope can
+  differ from the surface the others query: a falling corpse's as solids, `rampPrisms`,
+  and a driven car's as one mesh, `packages/deadvox/src/vehicleMotion/terrainSurfaces.ts`,
+  `pieceColliders`. The vehicle colliders are the gap: they build slopes whatever the slope
+  switch says, and read no player work, so a car meets dug and placed cells eased; see
   `packages/deadvox/src/vehicleMotion/terrainSurfaces.ts`, `patchOf`. Grid
   systems stay on blocks:
   support, liquids, light, sound, placement and saves, so a slope lies only under open

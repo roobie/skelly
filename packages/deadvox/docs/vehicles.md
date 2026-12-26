@@ -675,9 +675,9 @@ answer to it. The speedometer reads what the driven wheels turn the gearbox at, 
 wheel races it and a locked one stops it (`packages/engine/src/core/vehicleDriveline.ts`, `Powertrain`, `roadSpeed`).
 
 The base game drives in first person only (`packages/deadvox/DESIGN.md`, "First person only"). Debugging aids stand
-the camera behind the car and at its wheel, pedals and gauges
-(`packages/deadvox/src/debug/driveView/driveView.ts`, `createDriveDebugView`), in one list cycled by one key with the
-seat view first, so a further view is one more entry.
+the camera behind the car, and aim it at the wheel, pedals and gauges
+(`packages/deadvox/src/debug/driveView/driveView.ts`, `createDriveDebugView`). One key cycles the whole-car views from
+the seat view, so a further one is one more entry; an aim at a part of the cab is picked on its own.
 
 ### A car without wheels
 

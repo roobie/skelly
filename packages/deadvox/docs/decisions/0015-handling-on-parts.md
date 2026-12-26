@@ -233,8 +233,8 @@ closed at idle the engine would lug the build short of its grip. See
 `packages/engine/src/core/vehicleDriveline.ts`, `Powertrain`.
 
 A car stands with its engine stopped, and the starter is its one key: held on a stopped
-engine it starts it, held afresh on a running one it stops it. Only the driver or a stall
-stops an engine, so getting out can leave one running. The handbrake is a lever that stays
+engine it starts it, held afresh on a running one it stops it. Only the driver, a stall or an
+empty tank stops an engine, so getting out can leave one running. The handbrake is a lever that stays
 as the driver left it. A build's gear, range and engine belong to the car rather than the
 contact model that carries it, so nothing but the driver restarts an engine.
 
