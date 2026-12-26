@@ -27,6 +27,7 @@ import { DECAL_KINDS, type DecalKind } from '../decalKinds.ts';
 import { LootContextSchema, LootTierSchema, UsageSchema } from '../loot.ts';
 import { LiquidAmountSchema, LiquidContentsSchema } from './items.ts';
 import { CartridgeOddsSchema } from './loot.ts';
+import { ParkedVehicleFields } from './parkedVehicle.ts';
 import {
   Color,
   Count,
@@ -40,6 +41,8 @@ import {
 } from './primitives.ts';
 
 // ---- templates ----
+
+const { placementKey: _fromItsCell, ...TemplateVehicleFields } = ParkedVehicleFields;
 
 const Char = pipe(string(), regex(/^.$/u, 'palette keys are single characters'));
 
@@ -143,10 +146,15 @@ const PaletteThingSchema = pipe(
     window: optional(SpawnWindowSchema),
     /** The ground here: the cell stamps nothing and keeps whatever surface the site put under the item. */
     ground: optional(literal(true)),
+    /**
+     * A parked vehicle, its marked box the room for the whole one. Its placement key is made from where it stands
+     * (`packages/engine/src/core/templates.ts`, `placedVehicles`), so none is written.
+     */
+    vehicle: optional(strictObject(TemplateVehicleFields)),
   }),
   check(
-    (e) => [e.furniture, e.spawn, e.ground, e.groundLoot].filter((part) => part !== undefined).length === 1,
-    'needs exactly one of "furniture", "spawn", "ground" or "groundLoot"',
+    (e) => [e.furniture, e.spawn, e.ground, e.groundLoot, e.vehicle].filter((part) => part !== undefined).length === 1,
+    'needs exactly one of "furniture", "spawn", "ground", "groundLoot" or "vehicle"',
   ),
   check((e) => !e.spill || (Boolean(e.furniture) && !e.tip), 'a spill needs upright furniture'),
   check((e) => e.spawn !== undefined || e.window === undefined, '"window" only goes with "spawn"'),

@@ -12,6 +12,12 @@ export function thing(furniture: string, tall: number, facing: Face | null = nul
   };
 }
 
+/** A parked vehicle; its marks draw the whole room it takes. */
+export const vehicle = (blueprint: string, tall: number, facing: Face, state: string): ThingEntry => ({
+  thing: { vehicle: { blueprint, facing, state } },
+  tall,
+});
+
 // biome-ignore lint/complexity/useMaxParams: a stocked thing reads as its catalogue row, furniture, height, loot and facing, with extras last.
 export const stocked = (
   furniture: string,

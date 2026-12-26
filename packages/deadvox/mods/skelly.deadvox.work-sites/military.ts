@@ -26,6 +26,8 @@ const fieldDesk = (facing: Face = 'n', loot = 'hq_field_supplies') => t.stocked(
 const cabinet = t.stocked('hq_weapon_cabinet', 5, 'armoury_arms');
 const cot = t.thing('camp_cot', 1);
 const pallets = t.stocked('site_pallet_stack', 3, 'site_military_stores');
+const cargoTruck = (facing: Face) => t.vehicle('military_cargo_truck', 6, facing, 'army');
+const tactical = (facing: Face) => t.vehicle('light_tactical_vehicle', 5, facing, 'army');
 
 export const briefs: BuildingBrief[] = [
   {
@@ -442,7 +444,7 @@ export const sites: Site[] = [
       G: cabinet,
       a: ammo,
       c: t.stocked('ammo_can', 1, 'armoury_ammunition'),
-      h: t.outdoors(t.thing('site_hulk_tactical', 4)),
+      h: t.outdoors(tactical('e')),
       y: soldier,
       z: soldier,
     },
@@ -614,8 +616,8 @@ export const sites: Site[] = [
           W: t.window(),
           F: t.fence,
           C: t.column(6),
-          H: t.outdoors(t.thing('site_hulk_cargo_truck', 6, 'e')),
-          h: t.outdoors(t.thing('site_hulk_tactical', 4, 'e')),
+          H: t.outdoors(cargoTruck('n')),
+          h: t.outdoors(tactical('n')),
           p: pallets,
           q: t.outdoors(pallets),
           a: ammo,
@@ -748,8 +750,8 @@ export const sites: Site[] = [
       W: t.window(),
       R: { ...t.thing('workshop_roller_door', 5), wall: true },
       C: t.column(7),
-      H: t.thing('site_hulk_cargo_truck', 6),
-      h: t.thing('site_hulk_tactical', 4),
+      H: cargoTruck('e'),
+      h: tactical('e'),
       p: pallets,
       c: t.crate('site_military_stores'),
       a: ammo,

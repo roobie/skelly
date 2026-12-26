@@ -133,7 +133,7 @@ describe('soft borders', () => {
 });
 
 describe('cover mixes', () => {
-  const Profile = 'fixture_class';
+  type Profile = SiteGeneration['vegetation']['regionProfiles'][string];
   const ground = (id: string, change: Partial<Block> = {}): Block =>
     ({
       id,
@@ -145,88 +145,114 @@ describe('cover mixes', () => {
       ...change,
     }) as Block;
 
-  /** The base stack with the test's blocks and one profile of its own, whose mix and surface `profile` shapes. */
-  const issuesAfter = (
-    blocks: Block[],
-    profile: (entry: SiteGeneration['vegetation']['regionProfiles'][string]) => void,
-  ): string[] => {
-    const files = structuredClone(baseContentSources());
-    (files.find(({ source }) => source === 'natural-blocks.json')!.data as ContentFile).blocks!.push(...blocks);
-    const world = (files.find(({ source }) => source === 'site-generation.json')!.data as ContentFile)
-      .siteGeneration![0]!;
-    const entry = {
-      density: 0,
-      treeMix: ['young'],
-      surface: 'fixture_ground',
-      mix: {
-        fallback: 'fixture_fallback',
-        layers: [
-          {
-            coreAbove: 0.6,
-            edgeAbove: 0.5,
-            octaves: 2,
-            seedSalt: 1,
-            surface: 'fixture_layer',
-            wavelengthMetres: 5,
-          },
-        ],
-        reachMetres: 8,
-      },
-    } as SiteGeneration['vegetation']['regionProfiles'][string];
-    profile(entry);
-    world.vegetation.regionProfiles[Profile] = entry;
-    return issueLines(buildFixtureRegistry(files).issues);
-  };
-
-  const walkable = [ground('fixture_ground'), ground('fixture_fallback'), ground('fixture_layer')];
   const liquid = {
     pace: [0.8, 0.6, 0.4],
     verticalMetresPerSimSecond: 1,
     eyeClearanceMetres: 0.2,
     surface: { shelf: { brightness: 1.2, pattern: 'rough' }, deep: { brightness: 0.6, pattern: 'none' } },
   } as Block['liquid'];
-  const walking = (issues: string[]) => issues.filter((issue) => issue.includes(Profile));
+  const omitting = (id: string): Block => {
+    const { rampLength: _stated, ...omitted } = ground(id);
+    return omitted as Block;
+  };
+  const own = (id: string): Block => ground(id, { rampLength: 4, slopesFrom: 'own' });
+
+  /** One profile and the three blocks it names, all of its own; each part left out is sound walkable ground. */
+  interface Situation {
+    id: string;
+    ground?: (id: string) => Block;
+    fallback?: (id: string) => Block;
+    layer?: (id: string) => Block;
+    profile?: (entry: Profile) => void;
+  }
+  const walkable: Situation = { id: 'fixture_walkable' };
+  const omittedLayer: Situation = { id: 'fixture_omitted_layer', layer: omitting };
+  const omittedGround: Situation = { id: 'fixture_omitted_ground', ground: omitting };
+  const eased: Situation = { id: 'fixture_eased', layer: (id) => ground(id, { rampLength: 4 }) };
+  const hollow: Situation = { id: 'fixture_hollow', layer: (id) => ground(id, { solid: false }) };
+  const wet: Situation = { id: 'fixture_wet', layer: (id) => ground(id, { liquid }) };
+  const ownSlopes: Situation = { id: 'fixture_own_slopes', ground: own, fallback: own, layer: own };
+  const noFallback: Situation = {
+    id: 'fixture_no_fallback',
+    profile: (entry) => {
+      entry.mix!.fallback = 'no_such_block';
+    },
+  };
+  const noSurface: Situation = {
+    id: 'fixture_no_surface',
+    profile: (entry) => {
+      entry.surface = undefined;
+    },
+  };
+  const situations = [walkable, omittedLayer, omittedGround, eased, hollow, wet, ownSlopes, noFallback, noSurface];
+
+  /** The base stack with every situation's blocks and profile, built once since a build takes seconds. */
+  const buildAll = () => {
+    const files = structuredClone(baseContentSources());
+    const blocks = (files.find(({ source }) => source === 'natural-blocks.json')!.data as ContentFile).blocks!;
+    const { vegetation } = (files.find(({ source }) => source === 'site-generation.json')!.data as ContentFile)
+      .siteGeneration![0]!;
+    for (const { id, ground: onGround = ground, fallback = ground, layer = ground, profile } of situations) {
+      blocks.push(onGround(`${id}_ground`), fallback(`${id}_fallback`), layer(`${id}_layer`));
+      const entry = {
+        density: 0,
+        treeMix: ['young'],
+        surface: `${id}_ground`,
+        knobs: { density: 0, shapes: [`${id}_marker`] },
+        mix: {
+          fallback: `${id}_fallback`,
+          layers: [
+            { coreAbove: 0.6, edgeAbove: 0.5, octaves: 2, seedSalt: 1, surface: `${id}_layer`, wavelengthMetres: 5 },
+          ],
+          reachMetres: 8,
+        },
+      } as Profile;
+      profile?.(entry);
+      vegetation.regionProfiles[id] = entry;
+    }
+    return issueLines(buildFixtureRegistry(files).issues);
+  };
+  let built: string[] | undefined;
+
+  const issuesOf = ({ id }: Situation): string[] => {
+    built ??= buildAll();
+    const named = built.filter((issue) => issue.includes(`.regionProfiles.${id}.`));
+    // A profile that never reached the build would be accepted unjudged, so each one asks for a knob shape that is not
+    // there, which the pass that judges its mix refuses.
+    const judged = named.filter((issue) => issue.endsWith(`no knob shape "${id}_marker"`));
+    if (judged.length !== 1) {
+      throw new Error(`The build judged no profile ${id}`);
+    }
+    return named.filter((issue) => !judged.includes(issue));
+  };
 
   it('accept surfaces that walk as the class surface does', () => {
-    expect(walking(issuesAfter(walkable, unchanged))).toEqual([]);
+    expect(issuesOf(walkable)).toEqual([]);
   });
 
   it('read an omitted ramp length and a stated zero as the same hard ground', () => {
-    const omitting = (id: string): Block => {
-      const { rampLength: _stated, ...omitted } = ground(id);
-      return omitted as Block;
-    };
     // Once as the mix surface and once as the class surface the mix must keep walkable.
-    expect(walking(issuesAfter([walkable[0]!, walkable[1]!, omitting('fixture_layer')], unchanged))).toEqual([]);
-    expect(walking(issuesAfter([omitting('fixture_ground'), walkable[1]!, walkable[2]!], unchanged))).toEqual([]);
+    expect(issuesOf(omittedLayer)).toEqual([]);
+    expect(issuesOf(omittedGround)).toEqual([]);
   });
 
   it.each([
-    ['eases rises differently', { rampLength: 4 }, 'must ease rises'],
-    ['is not solid', { solid: false }, 'must be solid'],
-    ['is shaped differently', { liquid }, 'must be shaped'],
-  ] as const)('refuse a mix surface that %s from the class surface', (_what, change, message) => {
-    const issues = issuesAfter([...walkable.slice(0, 2), ground('fixture_layer', change)], unchanged);
-    expect(walking(issues).filter((issue) => issue.includes(message))).toHaveLength(1);
+    ['eases rises differently', eased, 'must ease rises'],
+    ['is not solid', hollow, 'must be solid'],
+    ['is shaped differently', wet, 'must be shaped'],
+  ] as const)('refuse a mix surface that %s from the class surface', (_what, situation, message) => {
+    expect(issuesOf(situation).filter((issue) => issue.includes(message))).toHaveLength(1);
   });
 
   it('refuse a different block for ground whose slopes come only from its own block', () => {
-    const own = (id: string) => ground(id, { rampLength: 4, slopesFrom: 'own' });
-    const issues = issuesAfter([own('fixture_ground'), own('fixture_fallback'), own('fixture_layer')], unchanged);
-    expect(walking(issues).filter((issue) => issue.includes('only from its own block')).length).toBeGreaterThan(0);
+    expect(issuesOf(ownSlopes).filter((issue) => issue.includes('only from its own block')).length).toBeGreaterThan(0);
   });
 
   it('refuse a fallback that is no block', () => {
-    const issues = issuesAfter(walkable, (entry) => {
-      entry.mix!.fallback = 'no_such_block';
-    });
-    expect(issues.some((issue) => issue.endsWith('no block "no_such_block"'))).toBe(true);
+    expect(issuesOf(noFallback).some((issue) => issue.endsWith('no block "no_such_block"'))).toBe(true);
   });
 
   it('refuse a mix on a class that names no surface to keep walkable', () => {
-    const issues = issuesAfter(walkable, (entry) => {
-      entry.surface = undefined;
-    });
-    expect(issues.some((issue) => issue.includes('a mix lies on the class surface'))).toBe(true);
+    expect(issuesOf(noSurface).some((issue) => issue.includes('a mix lies on the class surface'))).toBe(true);
   });
 });

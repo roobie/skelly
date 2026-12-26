@@ -5,6 +5,7 @@ import { housingBlueprint } from '@skelly/engine/internal/core/housing.ts';
 import { paperMapAt, paperMapBounds } from '@skelly/engine/internal/core/paperMap.ts';
 import { layoutPieces } from '@skelly/engine/internal/core/siteGround.ts';
 import { placedPowerDevices } from '@skelly/engine/internal/core/sitePower.ts';
+import { placedVehicles } from '@skelly/engine/internal/core/templates.ts';
 import { makeConfig } from '@skelly/engine/internal/game/config.ts';
 import { createWorldSetup } from '@skelly/engine/world';
 import { ChunkMeshes } from '@skelly/presentation/render';
@@ -172,11 +173,13 @@ sweepGroup('the composed Holdout site', () => {
     expect(outside, 'some powered piece stands outside the home on a checked seed').toBeGreaterThan(0);
   });
 
-  // Each start vehicle stands clear by the same validation an authored layout's vehicles pass.
-  it.each(SEEDS)("parks Holdout's start vehicles clear of the fill (seed %s)", (seed) => {
+  // Each start vehicle, and each one a building parks, stands clear by the check an authored layout's vehicles pass.
+  it.each(SEEDS)("parks Holdout's vehicles clear of its buildings and spawns (seed %s)", (seed) => {
     const { registry } = holdout();
     const { layout } = composed(seed);
     expect(layout.vehicles?.length).toBeGreaterThan(0);
-    expect(authoredLayoutIssues(layout, registry).filter(([path]) => path.startsWith('.vehicles'))).toEqual([]);
+    const placements = layoutPieces(registry, seed, layout).buildings;
+    expect(placements.flatMap(placedVehicles).length).toBeGreaterThan(0);
+    expect(authoredLayoutIssues(layout, registry, placements).filter(([path]) => path.includes('vehicle'))).toEqual([]);
   });
 });

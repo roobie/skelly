@@ -30,6 +30,7 @@ import {
   type Placement,
   placedPoint,
 } from './templates.ts';
+import { paletteVehicleIssues } from './templateVehicles.ts';
 
 export interface MapKitIssue {
   section: 'mapStyles' | 'roadProfiles' | 'mapPieces' | 'mapAssemblies' | 'mapSites';
@@ -361,6 +362,21 @@ const kitIssues = (
   return issues;
 };
 
+/** A piece's vehicle marks, which compiling alone passes over where they do not split into whole rooms. */
+const pieceVehicleIssues = (registry: Registry): MapKitIssue[] =>
+  [...registry.mapPieces.values()].flatMap((piece) =>
+    Object.entries(piece.palette).flatMap(([char, entry]) =>
+      typeof entry === 'object' && 'vehicle' in entry && entry.vehicle
+        ? paletteVehicleIssues(registry, piece, char, entry.vehicle).map(([path, message]) => ({
+            section: 'mapPieces' as const,
+            id: piece.id,
+            path: `.palette["${char}"]${path}`,
+            message,
+          }))
+        : [],
+    ),
+  );
+
 /** What world generation needs of the kits: style blocks resolve, and pieces and assemblies compile and stock. */
 export const mapKitIssues = (registry: Registry, reuse?: RegistryReadMemo): MapKitIssue[] => {
   const issues: MapKitIssue[] = [];
@@ -372,7 +388,7 @@ export const mapKitIssues = (registry: Registry, reuse?: RegistryReadMemo): MapK
       }
     }
   }
-  issues.push(...roadProfileIssues(registry));
+  issues.push(...roadProfileIssues(registry), ...pieceVehicleIssues(registry));
   issues.push(
     ...kitIssues(registry, reuse, 'kitStock', (reading, kit) =>
       'failures' in kit

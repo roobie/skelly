@@ -31,6 +31,7 @@ import { placedSpills, type SiteSpill } from '../core/siteSpill.ts';
 import { authoredSkyBoxes, SkyFields } from '../core/skyField.ts';
 import { blendClasses } from '../core/softEdge.ts';
 import { templateDamageSource } from '../core/templateDamage.ts';
+import type { Placement } from '../core/templates.ts';
 import { createTerrainEvaluator, type TerrainEvaluator } from '../core/terrainEvaluator.ts';
 import type { DebugStart, GameConfig } from './config.ts';
 import { type ResolvedVehicle, resolveLayoutVehicles } from './layoutVehicles.ts';
@@ -144,6 +145,13 @@ const measuredTerrain = (terrain: TerrainEvaluator, debug: boolean): TerrainEval
   };
 };
 
+/**
+ * The buildings a parked vehicle's doors are tried against. A generated city authors no placement, and there it is the
+ * buildings that house a vehicle.
+ */
+const standingAbout = (site: Site | undefined, authored: readonly Placement[]): readonly Placement[] =>
+  authored.length > 0 ? authored : (site?.placements ?? []).filter(({ template }) => template.vehicles?.length);
+
 export function createWorldSetup(
   config: GameConfig,
   meshes: ChunkMeshSink,
@@ -201,7 +209,7 @@ export function createWorldSetup(
   const parked = resolveLayoutVehicles(registry, built?.vehicles ?? [], {
     blockSize: scale.blockSize,
     seed,
-    walls: placementSolidAt(registry, authoredPlacements),
+    walls: placementSolidAt(registry, standingAbout(built, authoredPlacements)),
     groundAt,
   });
   const isSolid = worldSolid(simulationWorld, registry, entities);

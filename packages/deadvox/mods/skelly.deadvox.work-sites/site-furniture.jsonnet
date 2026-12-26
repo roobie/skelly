@@ -395,10 +395,6 @@ breach.breaking(shape.colliding({
       container: { pockets: [{ grid: [8, 6], handlingSimSeconds: 1.2 }] },
     },
     // No pickup or van wreck: those blueprints are a bed and a cargo box with no cab, chassis or wheels (#2310).
-    hulk('site_hulk_tactical', 'Light tactical vehicle', [5, 4, 10], '#4e5d3f', 'light_tactical_vehicle',
-         ['bonnet'] + doors(['front_door', 'rear_door']) + ['side_lamp_near', 'side_lamp_far']),
-    hulk('site_hulk_cargo_truck', 'Cargo truck', [6, 6, 15], '#4e5d3f', 'military_cargo_truck',
-         ['bonnet'] + doors(['door', 'wing']) + ['side_lamp_near', 'side_lamp_far']),
     hulk('site_hulk_saloon', 'Saloon', [4, 3, 10], '#7a8590', 'saloon',
          ['bonnet'] + doors(['front_door', 'rear_door', 'front_wing'])),
     hulk('site_hulk_hatchback', 'Hatchback', [4, 3, 9], '#8c3b32', 'hatchback',

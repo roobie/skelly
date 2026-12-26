@@ -147,6 +147,7 @@ import {
   templateSpillIssues,
 } from './templateSpatial.ts';
 import { cellsOf, compileTemplate, findPieces, pieceSize, templateLockIds, templateResolves } from './templates.ts';
+import { paletteVehicleIssues } from './templateVehicles.ts';
 import { vehicleContentIssues } from './vehicleBlueprint.ts';
 import { contentVehicleBlocks } from './vehicleShapeSolid.ts';
 import { checkWearSlots } from './wearSlotContent.ts';
@@ -2893,6 +2894,28 @@ const checkPaletteObjectRefs = (registry: Registry, entry: PaletteThing): [strin
   return found;
 };
 
+const paletteLootIssues = (
+  registry: Registry,
+  furniture: FurnitureDef | undefined,
+  table: string | undefined,
+): [string, string][] => {
+  if (table === undefined) {
+    return [];
+  }
+  const found: [string, string][] = [];
+  if (!registry.loot.has(table)) {
+    found.push(['.loot', `no loot table "${table}"`]);
+  }
+  if (furniture && furniture.container === undefined) {
+    found.push(['.loot', 'has loot but no container to put it in']);
+  }
+  const misfit = furniture?.container && rolledFitIssue(registry, furniture, table);
+  if (misfit) {
+    found.push(['.loot', misfit]);
+  }
+  return found;
+};
+
 const checkPaletteThing = (registry: Registry, template: TemplateDef, char: string, entry: PaletteThing) => {
   const found: [string, string][] = [];
   const furniture = entry.furniture === undefined ? undefined : registry.furniture.get(entry.furniture);
@@ -2915,17 +2938,11 @@ const checkPaletteThing = (registry: Registry, template: TemplateDef, char: stri
       ),
     ),
   );
-  if (entry.loot !== undefined && !registry.loot.has(entry.loot)) {
-    found.push(['.loot', `no loot table "${entry.loot}"`]);
-  }
-  if (entry.loot !== undefined && furniture && furniture.container === undefined) {
-    found.push(['.loot', 'has loot but no container to put it in']);
-  }
-  const misfit = entry.loot !== undefined && furniture?.container && rolledFitIssue(registry, furniture, entry.loot);
-  if (misfit) {
-    found.push(['.loot', misfit]);
-  }
+  appendAll(found, paletteLootIssues(registry, furniture, entry.loot));
   appendAll(found, checkPaletteObjectRefs(registry, entry));
+  if (entry.vehicle) {
+    appendAll(found, paletteVehicleIssues(registry, template, char, entry.vehicle));
+  }
   return found;
 };
 
