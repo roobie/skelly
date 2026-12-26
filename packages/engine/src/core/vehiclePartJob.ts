@@ -74,6 +74,20 @@ const movedPart = (
   return work ? work.work?.components[0] : spare;
 };
 
+/** Why the site does not hold what the job expects there, or what rests on it keeps it on. */
+const siteRefusal = (inventory: Inventory, job: PartJob<PlannedVehicleSite>): string | undefined => {
+  const { registry, vehicles } = inventory;
+  const { vehicleId, target } = job.site;
+  const { fittings } = vehicles.get(vehicleId)!;
+  const fitted = fittings.find(({ id }) => id === target.id);
+  if (job.operation === 'remove' ? fitted?.item.type !== job.part : fitted !== undefined) {
+    return coreMessage(registry, 'gone');
+  }
+  return job.operation === 'remove' && fittings.some(({ supportedBy }) => supportedBy.includes(target.id))
+    ? coreMessage(registry, 'partSupportsOthers')
+    : undefined;
+};
+
 /** Why a part job on a vehicle can't run now, at Start, at each resume and at completion alike. */
 const partServiceRefusal = (
   inventory: Inventory,
@@ -81,19 +95,11 @@ const partServiceRefusal = (
   context: PartJobContext,
   settle: SettleJob | undefined,
 ): string | undefined => {
-  const { registry, vehicles } = inventory;
+  const { registry } = inventory;
   const { vehicleId, target } = job.site;
-  const blocked = vehicleRefusal(inventory, job, context.work);
+  const blocked = vehicleRefusal(inventory, job, context.work) ?? siteRefusal(inventory, job);
   if (blocked) {
     return blocked;
-  }
-  const { fittings } = vehicles.get(vehicleId)!;
-  const fitted = fittings.find(({ id }) => id === target.id);
-  if (job.operation === 'remove' ? fitted?.item.type !== job.part : fitted !== undefined) {
-    return coreMessage(registry, 'gone');
-  }
-  if (job.operation === 'remove' && fittings.some(({ supportedBy }) => supportedBy.includes(target.id))) {
-    return coreMessage(registry, 'partSupportsOthers');
   }
   if (job.operation === 'fit' && !context.work) {
     const held = startSpareRefusal(inventory, job, context.snapshot);

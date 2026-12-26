@@ -4,6 +4,7 @@
  */
 
 import process from 'node:process';
+import type { Registry } from '@skelly/engine/content';
 import { actionText } from '@skelly/engine/input';
 import { coreMessage, refusalText } from '@skelly/engine/internal/core/coreText.ts';
 import { dropTarget } from '@skelly/engine/internal/core/options.ts';
@@ -12,12 +13,14 @@ import { applyPose, invertPose } from '@skelly/engine/internal/core/vehiclePose.
 import { buildFramePose, projectBuild } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import type { Item } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
+import { vehicleSiteName } from '@skelly/engine/vehicles';
 import type { Vec3 } from '@skelly/engine/world';
 import { contentLookup } from '@skelly/presentation/ui';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { capture, createRuntime, encodeFixture, formatVersion, scale } from './snapshotTestSupport.ts';
 import { sweepGroup } from './sweeps.ts';
 import { registry } from './vehicleDriveReplaySupport.ts';
+import { fleet } from './vehicleFleetSupport.ts';
 import {
   boundsOf,
   FLOOR_ROW,
@@ -63,7 +66,16 @@ const DRIVE = 20;
 const LEANT = 1;
 const LIMPED = 3;
 
+/** A car, a van-sized one, a 4×4 and a truck for the harder ground; the flat is the whole fleet's. */
 const BLUEPRINTS = ['saloon', 'hatchback', 'classic_4x4', 'military_cargo_truck'];
+type Start = 'flat' | 'slope' | 'leaning';
+const builds = fleet();
+const trackRaised = (content: Registry): Registry => ({
+  ...content,
+  vehiclePartKinds: new Map(
+    [...content.vehiclePartKinds].map(([id, row]) => [id, { ...row, handKilograms: Number.MAX_SAFE_INTEGER }]),
+  ),
+});
 /** The two wheels a car can still drive on, one at each end. */
 const KEPT = ['front_wheel_near', 'rear_wheel_far'];
 
@@ -75,13 +87,15 @@ const loaded = async (snapshot: SaveSnapshot): Promise<SaveSnapshot> =>
     })
   ).snapshot as SaveSnapshot;
 
-/** The wheels still on the car, by what the fitted parts can do. */
+/** The wheels and tracks still on the car, by what the fitted parts can do. */
 const wheelsOn = ({ inventory, id }: CarGame) =>
   inventory.vehicles.get(id)!.fittings.filter(
     // The spare on a rack is a wheel no car stands on.
     (fitting) =>
       fitting.id !== 'spare_wheel' &&
-      registry.items.get(fitting.item.type)?.vehicle?.capabilities?.includes('wheel') === true,
+      inventory.registry.items
+        .get(fitting.item.type)
+        ?.vehicle?.capabilities.some((capability) => capability === 'wheel' || capability === 'track') === true,
   ).length;
 
 interface Stood {
@@ -93,9 +107,9 @@ interface Stood {
 }
 
 /** A car as `start` leaves it, with the wheels already off that it took to get there. */
-const leftAs = (blueprint: string, start: 'flat' | 'slope' | 'leaning'): Stood => {
+const leftAs = (blueprint: string, start: Start, content: Registry = registry): Stood => {
   const floor = start === 'slope' ? SLOPE : FLAT;
-  const game = carGame(blueprint, floor);
+  const game = carGame(blueprint, floor, undefined, content);
   const ground = surfaceOf(floor);
   const ids = wheelSites(game).map(({ id }) => id);
   const figures: Record<string, number> = {};
@@ -141,8 +155,8 @@ const leftAs = (blueprint: string, start: 'flat' | 'slope' | 'leaning'): Stood =
 };
 
 /** Takes the rest of the wheels off. */
-const stripped = (blueprint: string, start: 'flat' | 'slope' | 'leaning'): Stood => {
-  const stood = leftAs(blueprint, start);
+const stripped = (blueprint: string, start: Start, content: Registry = registry): Stood => {
+  const stood = leftAs(blueprint, start, content);
   const rest = stood.ids.filter((id) => !stood.wheels.has(id));
   return { ...stood, wheels: new Map([...stood.wheels, ...takeOff(stood.game, rest)]) };
 };
@@ -192,7 +206,8 @@ const finish = ({ game, ground, figures, ids, wheels }: Stood) => {
   figures.wheelsLeft = wheelsOn(game);
   figures.bellyGap = gap(corners(game), ground);
   figures.bellyLean = lean(game, ground);
-  putOn(game, ids, wheels);
+  // Back in the order opposite to the one they came off in: a track goes on over its wheels.
+  putOn(game, ids.toReversed(), wheels);
   figures.tyreGap = gap(
     corners(game, (id) => wheelIds.has(id)),
     ground,
@@ -259,6 +274,13 @@ const misses = (figures: Record<string, number>): string[] =>
 describe('taking a car off its wheels and putting it back', () => {
   it('lays it on its belly, and once loaded from a save raises it, wakes it still and drives', async () => {
     const stood = await reloaded(stripped('hatchback', 'flat'), 'hatchback');
+    expect(misses(finish(stood))).toEqual([]);
+  });
+
+  it('takes every wheel of a build whose axles repeat, each from its own named place, and puts them back', () => {
+    const stood = stripped('apc', 'flat');
+    const names = wheelSites(stood.game).map(({ site }) => vehicleSiteName(registry, site!));
+    expect(new Set(names).size).toBe(names.length);
     expect(misses(finish(stood))).toEqual([]);
   });
 });
@@ -523,12 +545,24 @@ describe('the wheel that comes off the last hub', () => {
   });
 });
 
-sweepGroup('every car off its wheels and back, on the flat, on a slope and left leaning', () => {
+/** The bounds the whole off-and-on of a build misses, printing what it measured. */
+const missed = (blueprint: string, start: Start, content: Registry) => {
+  const figures = finish(stripped(blueprint, start, content));
+  process.stdout.write(`figures ${blueprint} ${start} ${JSON.stringify(figures)}\n`);
+  return misses(figures);
+};
+
+sweepGroup('every vehicle of every pack off its wheels and back, on the flat', () => {
+  // A track is too heavy by hand, so its build is taken apart as whoever had the gear would.
+  it.each(builds)('holds for $blueprint', ({ blueprint, content }) => {
+    expect(missed(blueprint, 'flat', trackRaised(content))).toEqual([]);
+  });
+});
+
+sweepGroup('cars off their wheels and back, on a slope and left leaning', () => {
   it.each(
-    BLUEPRINTS.flatMap((blueprint) => (['flat', 'slope', 'leaning'] as const).map((start) => [blueprint, start])),
+    BLUEPRINTS.flatMap((blueprint) => (['slope', 'leaning'] as const).map((start) => [blueprint, start] as const)),
   )('holds for %s from %s', (blueprint, start) => {
-    const figures = finish(stripped(blueprint as string, start as 'flat' | 'slope' | 'leaning'));
-    process.stdout.write(`figures ${blueprint} ${start} ${JSON.stringify(figures)}\n`);
-    expect(misses(figures)).toEqual([]);
+    expect(missed(blueprint, start, registry)).toEqual([]);
   });
 });

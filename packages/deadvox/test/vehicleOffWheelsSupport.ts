@@ -3,6 +3,7 @@
  * (`packages/deadvox/docs/vehicles.md`, "A car without wheels").
  */
 
+import type { Registry } from '@skelly/engine/content';
 import { refusalText } from '@skelly/engine/internal/core/coreText.ts';
 import { applyPose } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { buildFramePose, parkedBoxes, projectBuild } from '@skelly/engine/internal/core/vehicleProjection.ts';
@@ -29,19 +30,24 @@ export const SLOPE: Floor = {
 export const FLAT: Floor = { block: soil, top: () => 0 };
 
 /** The cell a player stands in behind a parked `blueprint`, where a drive forward leaves their things clear of it. */
-const beside = (blueprint: string, origin: Vec3, floor: Floor): Vec3 => {
+const beside = (content: Registry, blueprint: string, origin: Vec3, floor: Floor): Vec3 => {
   const position = origin.map((value) => value * s) as Vec3;
-  const boxes = parkedBoxes(registry, { blueprint, position, facing: 'n' });
+  const boxes = parkedBoxes(content, { blueprint, position, facing: 'n' });
   const x = Math.floor(Math.min(...boxes.map(({ min }) => min[0])) / s) - 2;
   const [, , z] = origin;
   return [x + 0.5, floor.top(x, z) + 1.001, z + 0.5];
 };
 
-export const carGame = (blueprint: string, floor: Floor = FLAT, restore?: Readonly<SaveSnapshot>) => {
+export const carGame = (
+  blueprint: string,
+  floor: Floor = FLAT,
+  restore?: Readonly<SaveSnapshot>,
+  content: Registry = registry,
+) => {
   // Above the slope under the whole car, so it comes down onto it as the physics wakes it.
   const origin: Vec3 = floor === SLOPE ? [ORIGIN[0], 13, ORIGIN[2]] : ORIGIN;
-  const spawn = beside(blueprint, origin, floor);
-  const game = driveGame({ blueprint, floor, origin, spawn, ...(restore && { restore }) });
+  const spawn = beside(content, blueprint, origin, floor);
+  const game = driveGame({ blueprint, floor, origin, spawn, content, ...(restore && { restore }) });
   const { inventory } = game;
   const feet = () => ({ kind: 'pile' as const, pos: inventory.dropFeet()! });
   for (const held of [inventory.hands.left, inventory.hands.right]) {
@@ -75,10 +81,14 @@ export type CarGame = ReturnType<typeof carGame>;
 
 const vehicleOf = (game: Pick<DriveGame, 'inventory' | 'id'>) => game.inventory.vehicles.get(game.id)!;
 
-export const wheelSites = (game: DriveGame) =>
-  vehicleOf(game).sites.filter(
-    ({ service }) => service && registry.vehicleMounts.get(service.mount)?.capability === 'wheel',
-  );
+/** Where the build's tracks and wheels go, tracks first: a track comes off before the wheels it wraps. */
+export const wheelSites = (game: DriveGame) => {
+  const rolling = vehicleOf(game).sites.flatMap((site) => {
+    const capability = site.service && game.inventory.registry.vehicleMounts.get(site.service.mount)?.capability;
+    return capability === 'wheel' || capability === 'track' ? [{ site, wheel: capability === 'wheel' }] : [];
+  });
+  return rolling.sort((a, b) => Number(a.wheel) - Number(b.wheel)).map(({ site }) => site);
+};
 
 /** The plan for moving the part at `fittingId`: a removal, or the fit of `spare`. */
 export const planFor = (game: Pick<DriveGame, 'inventory' | 'id'>, fittingId: string, spare?: Item) => {
