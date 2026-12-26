@@ -22,6 +22,7 @@ import { layoutApproaches } from '@skelly/engine/internal/core/lotApproach.ts';
 import { SiteLayoutSchema } from '@skelly/engine/internal/core/schema/layouts.ts';
 import type { SiteLayoutDef, TemplateDef } from '@skelly/engine/internal/core/schema.ts';
 import { grow, rectsOverlap } from '@skelly/engine/internal/core/site.ts';
+import { layoutPieces } from '@skelly/engine/internal/core/siteGround.ts';
 import { siteGenerationOf } from '@skelly/engine/internal/core/sitePalette.ts';
 import { actorBodyDimensions } from '@skelly/engine/internal/core/spawnClearance.ts';
 import { templateSpawnClearanceIssues } from '@skelly/engine/internal/core/templateSpatial.ts';
@@ -34,6 +35,7 @@ import {
 } from '@skelly/engine/internal/core/templates.ts';
 // biome-ignore lint/performance/noNamespaceImport: spyOn must observe the real placement entry point.
 import * as vegetation from '@skelly/engine/internal/core/vegetation.ts';
+import { fallenWith } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { parkedBoxes, parkedOutline, parkedRoom } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { claimedId, Inventory, ItemFactory } from '@skelly/engine/inventory';
 import { buildingBounds, defaultFoundation, lotOf, standingHeight } from '@skelly/engine/terrain';
@@ -62,6 +64,7 @@ import { terrainFor } from './fixtures/terrain.ts';
 import { parkVehicles } from './parkVehicles.ts';
 import { sweepGroup } from './sweeps.ts';
 
+const NOT_WHOLE = /\.vehicle\.blueprint .*no whole vehicle/u;
 const base = baseContentSources().filter(({ source }) => !source.startsWith('layouts') && source !== 'starts.json');
 const layout = (
   JSON.parse(readFileSync('mods/skelly.deadvox.scenario.lone-house/layouts.json', 'utf8')) as {
@@ -2138,18 +2141,58 @@ describe('a vehicle a template parks', () => {
     ).toEqual(['overlaps vehicles[0]']);
   });
 
+  it('stands clear of a car parked on a floor over it and of a spawn over its roof', () => {
+    const issues = (data: SiteLayoutDef) =>
+      authoredLayoutIssues(data, parking).filter(([path]) => path.includes('vehicle'));
+    const storey = (high + 1) * 0.5;
+    const stacked = parkingLot('fixture_stacked_parking');
+    stacked.buildings.push({ ...building, position: [building.position[0], storey, building.position[2]] });
+    expect(issues(stacked)).toEqual([]);
+    const overhead = parkingLot('fixture_spawn_overhead');
+    overhead.player.position = [middle[0], middle[1] + storey, middle[2]];
+    expect(issues(overhead)).toEqual([]);
+  });
+
+  it('is judged where the given placements put it, not where the layout without a seed would', () => {
+    // The layout's own building parks nothing, as a slot may at one seed and not at another.
+    const bare = { ...carPark(), id: 'fixture_bare_park' };
+    const unparked = { ...bare, palette: { ...bare.palette, V: 'air' } } as TemplateDef;
+    const content = { ...parking, templates: new Map(parking.templates).set(unparked.id, unparked) } as Registry;
+    const data = parkingLot('fixture_drawn_parking');
+    data.player.position = [...middle];
+    const drawn = layoutPieces(content, 1, data).buildings;
+    data.buildings = [{ ...building, template: unparked.id }];
+    const messages = (placements?: typeof drawn) =>
+      authoredLayoutIssues(data, content, placements)
+        .filter(([path]) => path.includes('vehicle'))
+        .map(([, message]) => message);
+    expect(messages()).toEqual([]);
+    expect(messages(drawn)).toEqual(['stands on the player spawn']);
+  });
+
+  it('keys what it parks where no author can write one', () => {
+    const [parked] = placedVehicles(layoutPieces(parking, 1, parkingLot('fixture_keyed_parking')).buildings[0]!);
+    const data = parkingLot('fixture_borrowed_key');
+    data.vehicles = [{ blueprint, placementKey: parked!.placementKey, position: [8, 0.5, 4], facing: 'e' }];
+    expect(() => parse(SiteLayoutSchema, data)).toThrow('which keys the vehicles building plans park');
+  });
+
   it('is refused where its box is too small, its blueprint no whole vehicle or its state unknown', () => {
-    const refusals = (template: TemplateDef) =>
-      buildRegistry([...base, { source: 'fixture-car-park.json', data: { templates: [template] } }])
+    const refusals = (template: TemplateDef, vehicleBlueprints: unknown[] = []) =>
+      buildRegistry([...base, { source: 'fixture-car-park.json', data: { templates: [template], vehicleBlueprints } }])
         .issues.filter(({ source }) => source === 'fixture-car-park.json')
         .map(({ path, message }) => `${path.slice(path.indexOf('.palette'))} ${message}`);
     expect(refusals(carPark())).toEqual([]);
     expect(refusals(carPark(undefined, 1))).toEqual([
       expect.stringContaining(`.vehicle "${blueprint}" facing e needs a box of ${wide} × ${high} × ${deep} cells`),
     ]);
-    expect(refusals(carPark({ blueprint: 'box_van', facing: 'e' }))).toContainEqual(
-      expect.stringContaining('.vehicle.blueprint '),
-    );
+    // A car of the test's own with its engine out, and all that rests on it.
+    const whole = registry.vehicleBlueprints.get(blueprint)!;
+    const engine = whole.fittings.filter(({ part }) => registry.items.get(part)!.vehicle!.engine).map(({ id }) => id);
+    const gone = fallenWith(whole.fittings, engine);
+    const half = { ...whole, id: 'fixture_half_car', fittings: whole.fittings.filter(({ id }) => !gone.has(id)) };
+    const parked = carPark({ blueprint: half.id, facing: 'e' });
+    expect(refusals(parked, [half])).toContainEqual(expect.stringMatching(NOT_WHOLE));
     expect(refusals(carPark({ blueprint, facing: 'e', state: 'fixture_missing_state' }))).toContainEqual(
       expect.stringContaining('.vehicle.state '),
     );

@@ -14,6 +14,7 @@ import { CHUNK, type Vec3 } from './coords.ts';
 import { type LootContext, type LootDepth, lootDepthOf } from './loot.ts';
 import type { Tip } from './orientation.ts';
 import { pickWeighted, Rng } from './random.ts';
+import { PLAN_KEY_PREFIX } from './schema/parkedVehicle.ts';
 import type { SpillDef } from './schema/templates.ts';
 import type {
   DecalDef,
@@ -1181,7 +1182,7 @@ export const turnedVehicles = ({
 export const placedVehicles = (placement: Placement): LayoutVehicle[] =>
   turnedVehicles(placement).map(({ pos, size: _room, at, ...vehicle }) => ({
     ...vehicle,
-    placementKey: `plan:${pos.join(',')}`,
+    placementKey: `${PLAN_KEY_PREFIX}${pos.join(',')}`,
     position: at.map((cells) => cells * TEMPLATE_BLOCK_SIZE) as Vec3,
   }));
 

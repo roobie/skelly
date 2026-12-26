@@ -1,4 +1,4 @@
-import { array, maxValue, minValue, nonEmpty, number, optional, picklist, pipe, record, string } from 'valibot';
+import { array, check, maxValue, minValue, nonEmpty, number, optional, picklist, pipe, record, string } from 'valibot';
 import { LiquidAmountSchema } from './items.ts';
 import { Id } from './primitives.ts';
 
@@ -8,10 +8,23 @@ import { Id } from './primitives.ts';
  */
 const FixtureWear = pipe(number(), minValue(0, 'must be 0 or more'), maxValue(1 - Number.EPSILON, 'must be below 1'));
 
+/**
+ * How the key of a vehicle a building plan parks begins. A vehicle is known by its key, so a key written by hand may
+ * not begin this way, or it would name a second vehicle as the first.
+ */
+export const PLAN_KEY_PREFIX = 'plan:';
+
 /** A parked vehicle but for where it stands, and how it stands apart from the factory, each by fitting id. */
 export const ParkedVehicleFields = {
   blueprint: Id,
-  placementKey: pipe(string(), nonEmpty()),
+  placementKey: pipe(
+    string(),
+    nonEmpty(),
+    check(
+      (key) => !key.startsWith(PLAN_KEY_PREFIX),
+      `must not begin "${PLAN_KEY_PREFIX}", which keys the vehicles building plans park`,
+    ),
+  ),
   facing: picklist(['n', 'e', 's', 'w']),
   /** Fitted parts that stand worn, in place of their factory condition. */
   wear: optional(record(Id, FixtureWear)),

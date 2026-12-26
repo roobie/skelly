@@ -180,6 +180,6 @@ sweepGroup('the composed Holdout site', () => {
     expect(layout.vehicles?.length).toBeGreaterThan(0);
     const placements = layoutPieces(registry, seed, layout).buildings;
     expect(placements.flatMap(placedVehicles).length).toBeGreaterThan(0);
-    expect(authoredLayoutIssues(layout, registry).filter(([path]) => path.includes('vehicle'))).toEqual([]);
+    expect(authoredLayoutIssues(layout, registry, placements).filter(([path]) => path.includes('vehicle'))).toEqual([]);
   });
 });

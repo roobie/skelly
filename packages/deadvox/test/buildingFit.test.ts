@@ -713,9 +713,15 @@ describe('building services check', () => {
 
   it('reports a fixture its own variant shuts off with a parked vehicle', () => {
     const cars = parkedVehicleSources();
-    const [wide, , deep] = parkedRoom(buildRegistry(cars).registry, { blueprint: 'hatchback', facing: 'e' }, 0.5).size;
+    const [wide, high, deep] = parkedRoom(
+      buildRegistry(cars).registry,
+      { blueprint: 'hatchback', facing: 'e' },
+      0.5,
+    ).size;
     // The room is as wide as the car, so the only way to the fixture at its far end is past the car.
     const depth = deep + 2;
+    // A floor under the car's room and a layer of air over it.
+    const tall = high + 2;
     const carNook = (parked: boolean): Piece => {
       const row = (cell: string) => cell.repeat(wide);
       const rows = (beside: string, beyond: string, far: string) => [
@@ -725,7 +731,6 @@ describe('building services check', () => {
       ];
       const car = parked ? 'V' : '.';
       const claimed = parked ? 'S' : 'A';
-      // The car's room is three courses high.
       const level = rows(car, '.', row('.'));
       const fitted = rows(car, '.', `${'.'.repeat(wide - 1)}F`);
       const air = rows('.', '.', row('.'));
@@ -734,16 +739,21 @@ describe('building services check', () => {
       return {
         id: 'car_nook',
         style: roomA.style,
-        size: [wide, 5, depth],
+        size: [wide, tall, depth],
         lootContext: roomA.lootContext,
         palette: {
           ...roomA.palette,
           F: { furniture: 'fixture_fixture' },
           V: { vehicle: { blueprint: 'hatchback', facing: 'e' } },
         },
-        layers: [rows('=', '=', row('=')), fitted, level, level, air],
+        layers: [rows('=', '=', row('=')), fitted, ...Array.from({ length: high - 1 }, () => level), air],
         ownership: {
-          layers: [rows('S', 'S', row('S')), rows(claimed, 'A', `${'A'.repeat(wide - 1)}S`), held, held, free],
+          layers: [
+            rows('S', 'S', row('S')),
+            rows(claimed, 'A', `${'A'.repeat(wide - 1)}S`),
+            ...Array.from({ length: high - 1 }, () => held),
+            free,
+          ],
         },
         anchors: {},
         ports: [],
@@ -753,13 +763,13 @@ describe('building services check', () => {
       const content = serviceContent();
       content.mapPieces!.push(carNook(parked));
       const assembly = answer({
-        size: [Math.max(wide, route.size[0]), route.size[1], NOOK_AT + depth],
+        size: [Math.max(wide, route.size[0]), Math.max(tall, route.size[1]), NOOK_AT + depth],
         slots: [
           ...structuredClone(route.slots),
           {
             id: 'nook',
             at: [0, 0, NOOK_AT],
-            size: [wide, 5, depth],
+            size: [wide, tall, depth],
             turn: 0,
             choices: [{ ref: { kind: 'piece', id: 'car_nook' }, weight: 1 }],
           },
