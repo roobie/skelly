@@ -79,6 +79,7 @@ const BLOCK_PFX = 'b:';
 const BOARD_PFX = 'bd:';
 const SLOT_PFX = 'hs:';
 const VEH_PFX = 'vf:';
+const VEH_PEEL_PFX = 'vp:';
 const ACTOR_PFX = 'a:';
 
 const canonNum = (n: number): number => (Number.isFinite(n) ? Math.round(n * 1e6) / 1e6 : n);
@@ -215,7 +216,13 @@ type OpKind =
       readonly boardingId: string;
       readonly work: NonNullable<NonNullable<ReturnType<Registry['boardings']['get']>>['takeApart']>;
     }
-  | { readonly tag: 'vehiclePeel'; readonly vIdx: number; readonly fitId: string; readonly blockers: readonly string[] }
+  | {
+      readonly tag: 'vehiclePeel';
+      readonly vIdx: number;
+      readonly fitId: string;
+      readonly blockers: readonly string[];
+      readonly chargeShare: number;
+    }
   | { readonly tag: 'firearmShot'; readonly calibre: string };
 
 interface ConstructiveOp {
@@ -2958,6 +2965,7 @@ const addVehicleFitAndBlockers = (
       vIdx,
       fitId: fit.id,
       blockers: blockers.map((bl) => `${VEH_PFX}${vIdx}:${bl.id}`),
+      chargeShare: fit.chargeShare,
     },
     inputs: [{ key: vKey, amount: 1 }],
     outputs: [{ key: `${ITEM_PFX}${fit.part}`, amount: 1 }],
@@ -5124,7 +5132,16 @@ const computeDynamicOpOutputs = (
   return addMergedAmounts(out);
 };
 
-const creditOpOutputs = (env: InternalEnv, s: SearchState, outputs: readonly ResourceAmount[], runs: number): void => {
+const opChargeShare = (op: ConstructiveOp): number => (op.kind.tag === 'vehiclePeel' ? op.kind.chargeShare : 1);
+
+const creditOpOutputs = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly outputs: readonly ResourceAmount[];
+  readonly runs: number;
+  readonly chargeShare?: number | undefined;
+}): void => {
+  const { env, s, outputs, runs, chargeShare = 1 } = params;
   const { index, cone } = env;
   for (const out of outputs) {
     const delta = scaleAmount(out.amount, runs, capForKey(out.key));
@@ -5133,7 +5150,7 @@ const creditOpOutputs = (env: InternalEnv, s: SearchState, outputs: readonly Res
     }
     addStock(s.stock, out.key, delta);
     if (out.key.startsWith(ITEM_PFX)) {
-      creditConsumable({ index, s, cone, itemId: out.key.slice(ITEM_PFX.length), count: delta, chargeShare: 1 });
+      creditConsumable({ index, s, cone, itemId: out.key.slice(ITEM_PFX.length), count: delta, chargeShare });
     }
   }
 };
@@ -5213,6 +5230,29 @@ const expandSingleOpBranches = (
   return branches;
 };
 
+const finalizeExecutedOpBranches = (
+  env: InternalEnv,
+  op: ConstructiveOp,
+  rawBranches: readonly { readonly state: SearchState; readonly zeroFiniteCost: boolean }[],
+  allInputsInfinite: boolean,
+): SearchState[] => {
+  const out: SearchState[] = [];
+  const chargeShare = opChargeShare(op);
+  for (const { state: br, zeroFiniteCost } of rawBranches) {
+    const outputs = computeDynamicOpOutputs(env, op, br);
+    const runs = op.kind.tag === 'recipe' && allInputsInfinite && zeroFiniteCost ? Number.POSITIVE_INFINITY : 1;
+    if (
+      runs === Number.POSITIVE_INFINITY &&
+      outputs.every((o) => (br.stock.get(o.key) ?? 0) === Number.POSITIVE_INFINITY)
+    ) {
+      continue;
+    }
+    creditOpOutputs({ env, s: br, outputs, runs, chargeShare });
+    out.push(br);
+  }
+  return out;
+};
+
 const executeSingleOp = (env: InternalEnv, s: SearchState, op: ConstructiveOp): SearchState[] => {
   const { index, state } = env;
   if (!checkSingleOpPreconditions(env, s, op)) {
@@ -5231,21 +5271,7 @@ const executeSingleOp = (env: InternalEnv, s: SearchState, op: ConstructiveOp): 
       return [];
     }
   }
-  const rawBranches = expandSingleOpBranches(env, postSpend, op);
-  const out: SearchState[] = [];
-  for (const { state: br, zeroFiniteCost } of rawBranches) {
-    const outputs = computeDynamicOpOutputs(env, op, br);
-    const runs = op.kind.tag === 'recipe' && allInputsInfinite && zeroFiniteCost ? Number.POSITIVE_INFINITY : 1;
-    if (
-      runs === Number.POSITIVE_INFINITY &&
-      outputs.every((o) => (br.stock.get(o.key) ?? 0) === Number.POSITIVE_INFINITY)
-    ) {
-      continue;
-    }
-    creditOpOutputs(env, br, outputs, runs);
-    out.push(br);
-  }
-  return out;
+  return finalizeExecutedOpBranches(env, op, expandSingleOpBranches(env, postSpend, op), allInputsInfinite);
 };
 
 const creditEmbeddedDonorItemYields = (params: {
@@ -6874,6 +6900,33 @@ const availableUncontestedOpRuns = (s: SearchState, inputs: readonly ResourceAmo
   return avail;
 };
 
+const tryRunUncontestedOp = (
+  env: InternalEnv,
+  s: SearchState,
+  op: ConstructiveOp,
+  exhaustedInfinite: Set<string>,
+): boolean => {
+  if (exhaustedInfinite.has(op.id)) {
+    return false;
+  }
+  if (op.outputs.every((o) => (s.stock.get(o.key) ?? 0) === Number.POSITIVE_INFINITY)) {
+    exhaustedInfinite.add(op.id);
+    return false;
+  }
+  const avail = availableUncontestedOpRuns(s, op.inputs);
+  if (avail <= 0) {
+    return false;
+  }
+  for (const inp of op.inputs) {
+    spendKey(s, inp.key, avail === Number.POSITIVE_INFINITY ? 0 : inp.amount * avail, env.state.preserveSoleItems);
+  }
+  creditOpOutputs({ env, s, outputs: op.outputs, runs: avail, chargeShare: opChargeShare(op) });
+  if (avail === Number.POSITIVE_INFINITY) {
+    exhaustedInfinite.add(op.id);
+  }
+  return true;
+};
+
 const runUncontestedOpsBatch = (
   env: InternalEnv,
   s: SearchState,
@@ -6882,25 +6935,9 @@ const runUncontestedOpsBatch = (
 ): boolean => {
   let changed = false;
   for (const op of uncontestedOps) {
-    if (exhaustedInfinite.has(op.id)) {
-      continue;
+    if (tryRunUncontestedOp(env, s, op, exhaustedInfinite)) {
+      changed = true;
     }
-    if (op.outputs.every((o) => (s.stock.get(o.key) ?? 0) === Number.POSITIVE_INFINITY)) {
-      exhaustedInfinite.add(op.id);
-      continue;
-    }
-    const avail = availableUncontestedOpRuns(s, op.inputs);
-    if (avail <= 0) {
-      continue;
-    }
-    for (const inp of op.inputs) {
-      spendKey(s, inp.key, avail === Number.POSITIVE_INFINITY ? 0 : inp.amount * avail, env.state.preserveSoleItems);
-    }
-    creditOpOutputs(env, s, op.outputs, avail);
-    if (avail === Number.POSITIVE_INFINITY) {
-      exhaustedInfinite.add(op.id);
-    }
-    changed = true;
   }
   return changed;
 };
@@ -7881,6 +7918,9 @@ const indexOpsByOutputKey = (ops: readonly ConstructiveOp[]): Map<string, Constr
     for (const out of op.outputs) {
       pushMapList(outMap, out.key, op);
     }
+    if (op.kind.tag === 'vehiclePeel') {
+      pushMapList(outMap, `${VEH_PEEL_PFX}${op.kind.vIdx}:${op.kind.fitId}`, op);
+    }
   }
   return outMap;
 };
@@ -8717,31 +8757,14 @@ const propagateOpSpecialDepsDeficit = (
   }
   if (op.kind.tag === 'vehiclePeel') {
     const myRem = s.stock.get(op.inputs[0]!.key) ?? 0;
-    const veh = env.world.vehicles[op.kind.vIdx];
-    if (!veh || myRem < 1) {
+    if (myRem < 1) {
       return;
     }
-    const plan = cachedVehicleFittingPlan(env.index, veh);
-    const seen = new Set<string>();
     const pfx = `${VEH_PFX}${op.kind.vIdx}:`;
-    const visitBlocker = (blKey: string) => {
-      if (seen.has(blKey) || (s.stock.get(blKey) ?? 0) < myRem) {
-        return;
-      }
-      seen.add(blKey);
-      const fit = plan.find((f) => f.id === blKey.slice(pfx.length));
-      if (!fit) {
-        return;
-      }
-      if (fit.qualities.length > 0) {
-        propagateMissingQualityItems(env, s, Object.fromEntries(fit.qualities), addNext);
-      }
-      for (const nextBl of fit.blockedBy) {
-        visitBlocker(`${pfx}${nextBl}`);
-      }
-    };
     for (const blKey of op.kind.blockers) {
-      visitBlocker(blKey);
+      if ((s.stock.get(blKey) ?? 0) >= myRem) {
+        addNext(`${VEH_PEEL_PFX}${op.kind.vIdx}:${blKey.slice(pfx.length)}`);
+      }
     }
     return;
   }
@@ -9009,6 +9032,13 @@ const scoreStockDeficitProgress = (
 ): number => {
   let score = 0;
   for (const [k, d] of distByKey) {
+    if (k.startsWith(VEH_PEEL_PFX)) {
+      const vKey = `${VEH_PFX}${k.slice(VEH_PEEL_PFX.length)}`;
+      if ((cand.stock.get(vKey) ?? 0) < (cur.stock.get(vKey) ?? 0) - EPSILON) {
+        score += 100 / (1 + d);
+      }
+      continue;
+    }
     if ((cand.stock.get(k) ?? 0) > (cur.stock.get(k) ?? 0) + EPSILON) {
       score += 100 / (1 + d);
     }

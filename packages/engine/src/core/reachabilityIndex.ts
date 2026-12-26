@@ -3,15 +3,19 @@
 // `WeakMap<Registry, ...>` because unit tests mutate registries in place.
 
 import { compareCodeUnits } from './codeUnitOrder.ts';
+import { batteryCapacityMicrojoules } from './consumable.ts';
 import type { FurnitureDef, ItemDef, RecipeDef, Registry } from './content.ts';
 import { isLongGun } from './firearmFitting.ts';
+import type { LiquidAmount } from './liquids.ts';
 import type { LootContext } from './loot.ts';
 import { magazineSpec, magazineWellCalibre } from './magazine.ts';
 import { blockFallResult, blockTransitions, rubbleBlockIds } from './rubble.ts';
+import type { VehicleFittingDef } from './schema/files.ts';
+import type { VehicleStateDef } from './schema/items.ts';
 import type { FixedLootItemDef, GroundLootSupply, PartBlueprintDef } from './schema.ts';
 import type { CompiledTemplate } from './templates.ts';
 import { fallenWith, needsLiftingGear } from './vehicleBlueprint.ts';
-import { type HandSet, mostItCouldLose, surelyGone } from './vehicleState.ts';
+import { type HandSet, namedToKeep, type VehicleDrawUnit, vehicleStateDrawInfo } from './vehicleState.ts';
 
 const CALIBRE_SLUG_CHARACTERS = new Map([
   ['.', '_d_'],
@@ -162,17 +166,31 @@ export interface VehicleFittingSpec extends HandSet {
   readonly state?: string | undefined;
 }
 
+/** Strict `< 1` maximum returned by `Rng.next()` (`(0xffff_ffff >>> 0) / 0x1_0000_0000`). */
+const MAX_RNG_NEXT = 4_294_967_295 / 4_294_967_296;
+const MAX_WRECK_DRAW_CANDIDATES = 128;
+
 export interface VehicleFittingPlan {
   readonly id: string;
   readonly part: string;
   readonly supportedBy: readonly string[];
-  /** Present fittings resting on this fitting that cannot already be absent when this fitting is kept. */
+  /** Present fittings resting on this fitting or shut non-opening covers over it that must come off first. */
   readonly blockedBy: readonly string[];
-  /** Matches `Inventory.vehiclePlacementRefusal` and transitive unremovable blocker closure. */
+  /** Matches `Inventory.vehiclePlacementRefusal`, `coverRefusal`, and transitive unremovable blocker closure. */
   readonly removable: boolean;
   readonly serviceMount?: string | undefined;
   readonly qualities: readonly (readonly [string, number])[];
   readonly stowed: readonly VehicleStowedEntry[];
+  /** Maximum attainable charge share in `[0, 1]` when peeled (`1` for non-battery parts or default full charge). */
+  readonly chargeShare: number;
+  /** Maximum attainable liquid contents for this fitting in this outcome, if accessible. */
+  readonly liquid?: LiquidAmount | undefined;
+}
+
+export interface VehicleDrawOutcome {
+  readonly outcomeKey: string;
+  readonly spec: VehicleFittingSpec;
+  readonly plan: readonly VehicleFittingPlan[];
 }
 
 /** Mirrors runtime `vehiclePartJob.ts` hand-lifting gate while tolerating model-free test fixtures. */
@@ -191,18 +209,32 @@ export const partNeedsLiftingGear = (registry: Registry, partId: string): boolea
 export const vehicleFittingSpecKey = (spec: VehicleFittingSpec): string => {
   const sortedList = (items?: readonly string[]) =>
     items && items.length > 0 ? [...items].sort(compareCodeUnits).join(',') : '';
-  const sortedKeys = (rec?: Readonly<Record<string, unknown>>) => {
-    const keys = rec ? Object.keys(rec) : [];
-    return keys.length > 0 ? keys.sort(compareCodeUnits).join(',') : '';
+  const sortedNumbers = (rec?: Readonly<Record<string, number>>) => {
+    const entries = rec ? Object.entries(rec) : [];
+    return entries.length > 0
+      ? entries
+          .sort(([a], [b]) => compareCodeUnits(a, b))
+          .map(([k, v]) => `${k}=${v}`)
+          .join(',')
+      : '';
+  };
+  const sortedLiquids = (rec?: Readonly<Record<string, LiquidAmount>>) => {
+    const entries = rec ? Object.entries(rec) : [];
+    return entries.length > 0
+      ? entries
+          .sort(([a], [b]) => compareCodeUnits(a, b))
+          .map(([k, v]) => `${k}=${v.liquid}:${v.volumeMicrolitres}`)
+          .join(',')
+      : '';
   };
   return [
     spec.blueprint,
     spec.state ?? '',
     sortedList(spec.removed),
     sortedList(spec.open),
-    sortedKeys(spec.wear),
-    sortedKeys(spec.liquids),
-    sortedKeys(spec.charge),
+    sortedNumbers(spec.wear),
+    sortedLiquids(spec.liquids),
+    sortedNumbers(spec.charge),
   ].join('\0');
 };
 
@@ -226,68 +258,445 @@ const computePeelableFittingIds = (
   return peelable;
 };
 
-const buildRawFittingEntries = (
+const isShutNonOpeningCover = (
   registry: Registry,
-  spec: VehicleFittingSpec,
-  blueprint: NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>,
-  stateDef: ReturnType<Registry['vehicleStates']['get']>,
-) => {
-  const gone = stateDef
-    ? surelyGone(registry, stateDef, blueprint, spec)
-    : fallenWith(blueprint.fittings, spec.removed ?? []);
+  cover: VehicleFittingDef | undefined,
+  openIds: ReadonlySet<string>,
+): boolean => cover !== undefined && !registry.items.get(cover.part)?.vehicle?.opening && !openIds.has(cover.id);
+
+const quantizeBatteryChargeShare = (registry: Registry, partId: string, rawShare: number): number => {
+  const clamped = Math.max(0, Math.min(1, rawShare));
+  const capMicrojoules = batteryCapacityMicrojoules(registry, partId);
+  if (capMicrojoules === undefined || capMicrojoules <= 0) {
+    return clamped;
+  }
+  return Math.floor(clamped * capMicrojoules) / capMicrojoules;
+};
+
+const resolveFittingChargeShare = (params: {
+  readonly registry: Registry;
+  readonly spec: VehicleFittingSpec;
+  readonly stateDef: VehicleStateDef | undefined;
+  readonly named: ReadonlySet<string>;
+  readonly fitting: VehicleFittingDef;
+}): number => {
+  const { registry, spec, stateDef, named, fitting } = params;
+  const handCharge = spec.charge?.[fitting.id];
+  if (handCharge !== undefined) {
+    return quantizeBatteryChargeShare(registry, fitting.part, handCharge);
+  }
+  const vehPart = registry.items.get(fitting.part)?.vehicle;
+  if (stateDef !== undefined && !named.has(fitting.id) && vehPart?.capabilities.includes('battery')) {
+    if (stateDef.battery.flat >= 1 || stateDef.battery.most <= 0) {
+      return 0;
+    }
+    return quantizeBatteryChargeShare(registry, fitting.part, MAX_RNG_NEXT * stateDef.battery.most);
+  }
+  return 1;
+};
+
+const initialVesselLiquid = (registry: Registry, partId: string): LiquidAmount | undefined => {
+  const init = registry.items.get(partId)?.vessel?.initialContents;
+  if (init?.kind === 'filled' && init.volumeMicrolitres > 0) {
+    return { liquid: init.liquid, volumeMicrolitres: init.volumeMicrolitres };
+  }
+  return undefined;
+};
+
+const resolveFittingLiquid = (params: {
+  readonly registry: Registry;
+  readonly spec: VehicleFittingSpec;
+  readonly stateDef: VehicleStateDef | undefined;
+  readonly named: ReadonlySet<string>;
+  readonly engineFuel: string | undefined;
+  readonly fitting: VehicleFittingDef;
+}): LiquidAmount | undefined => {
+  const { registry, spec, stateDef, named, engineFuel, fitting } = params;
+  const override = spec.liquids?.[fitting.id];
+  if (override !== undefined) {
+    return override.volumeMicrolitres > 0 ? override : undefined;
+  }
+  const partDef = registry.items.get(fitting.part);
+  if (stateDef !== undefined && !named.has(fitting.id) && partDef?.vehicle?.capabilities.includes('fuel')) {
+    const capacity = partDef.vessel?.capacityMicrolitres ?? 0;
+    if (engineFuel !== undefined && capacity > 0 && stateDef.fuel.dry < 1 && stateDef.fuel.most > 0) {
+      const maxVol = Math.floor(MAX_RNG_NEXT * stateDef.fuel.most * capacity);
+      if (maxVol > 0) {
+        return { liquid: engineFuel, volumeMicrolitres: maxVol };
+      }
+    }
+    return initialVesselLiquid(registry, fitting.part);
+  }
+  return initialVesselLiquid(registry, fitting.part);
+};
+
+const fittingOwnRemovable = (registry: Registry, fitting: VehicleFittingDef): boolean => {
+  const partDef = registry.items.get(fitting.part)?.vehicle;
+  const service = fitting.service ?? partDef?.service;
+  return Boolean(
+    partDef?.mount &&
+      service &&
+      partDef.mount === service.mount &&
+      (fitting.service || partDef.addon) &&
+      !partNeedsLiftingGear(registry, fitting.part),
+  );
+};
+
+const buildConcreteVehicleOutcome = (params: {
+  readonly registry: Registry;
+  readonly spec: VehicleFittingSpec;
+  readonly baseSpecKey: string;
+  readonly blueprint: NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>;
+  readonly stateDef: VehicleStateDef | undefined;
+  readonly gone: ReadonlySet<string>;
+}): VehicleDrawOutcome => {
+  const { registry, spec, baseSpecKey, blueprint, stateDef, gone } = params;
   const present = blueprint.fittings.filter(({ id }) => !gone.has(id));
-  const presentIds = new Set(present.map(({ id }) => id));
-  const includeKit = (stateDef?.kit ?? 1) > 0;
-  return present.map((fitting) => {
+  const presentById = new Map(present.map((f) => [f.id, f]));
+  const openIds = new Set(spec.open ?? []);
+  const named = new Set(namedToKeep(spec));
+  const engineFuel = blueprint.fittings
+    .map(({ part }) => registry.items.get(part)?.vehicle?.engine?.fuel)
+    .find((fuel) => fuel !== undefined);
+
+  const raw = present.map((fitting) => {
     const partDef = registry.items.get(fitting.part)?.vehicle;
     const service = fitting.service ?? partDef?.service;
-    const ownRemovable = Boolean(
-      partDef?.mount &&
-        service &&
-        partDef.mount === service.mount &&
-        (fitting.service || partDef.addon) &&
-        !partNeedsLiftingGear(registry, fitting.part),
-    );
-    const possible = stateDef
-      ? mostItCouldLose(registry, stateDef, blueprint, { ...spec, open: [...(spec.open ?? []), fitting.id] })
-      : gone;
+    const cover = fitting.behind === undefined ? undefined : presentById.get(fitting.behind);
+    const shutCover = isShutNonOpeningCover(registry, cover, openIds) ? cover : undefined;
     const blockedBy = present
-      .filter((other) => other.id !== fitting.id && other.supportedBy.includes(fitting.id) && !possible.has(other.id))
+      .filter((other) => other.id !== fitting.id && (other.supportedBy.includes(fitting.id) || other === shutCover))
       .map((other) => other.id);
-    const stowed: VehicleStowedEntry[] = includeKit
+    return {
+      fitting,
+      shutCoverId: shutCover?.id,
+      blockedBy,
+      ownRemovable: fittingOwnRemovable(registry, fitting),
+      service,
+    };
+  });
+  const peelable = computePeelableFittingIds(
+    raw.map((r) => ({ id: r.fitting.id, ownRemovable: r.ownRemovable, blockedBy: r.blockedBy })),
+  );
+
+  const plan: VehicleFittingPlan[] = raw.map(({ fitting, shutCoverId, blockedBy, service }) => {
+    const permanentlyShut = shutCoverId !== undefined && !peelable.has(shutCoverId);
+    const keepKit = !permanentlyShut && (stateDef === undefined || named.has(fitting.id) || stateDef.kit > 0);
+    const stowed: VehicleStowedEntry[] = keepKit
       ? Object.entries(fitting.stowed ?? {}).map(([slot, item]) => ({
           item,
           ...(fitting.stowedFill?.[slot] ? { fillRange: fitting.stowedFill[slot] } : {}),
         }))
       : [];
+    const liquid = permanentlyShut
+      ? undefined
+      : resolveFittingLiquid({ registry, spec, stateDef, named, engineFuel, fitting });
     return {
       id: fitting.id,
       part: fitting.part,
-      supportedBy: fitting.supportedBy.filter((support) => presentIds.has(support)),
+      supportedBy: fitting.supportedBy.filter((support) => presentById.has(support)),
       blockedBy,
-      ownRemovable,
+      removable: peelable.has(fitting.id),
       ...(fitting.service ? { serviceMount: fitting.service.mount } : {}),
       qualities: Object.entries(service?.qualities ?? {}),
       stowed,
+      chargeShare: resolveFittingChargeShare({ registry, spec, stateDef, named, fitting }),
+      ...(liquid ? { liquid } : {}),
     };
   });
+
+  const sortedGone = [...gone].sort(compareCodeUnits);
+  return {
+    outcomeKey: `${baseSpecKey}\0gone:${sortedGone.join(',')}`,
+    spec: { ...spec, removed: sortedGone },
+    plan,
+  };
 };
 
-export const vehicleFittingPlan = (registry: Registry, spec: VehicleFittingSpec): readonly VehicleFittingPlan[] => {
+const unitUnblocksValuableFitting = (params: {
+  readonly registry: Registry;
+  readonly blueprint: NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>;
+  readonly present: readonly VehicleFittingDef[];
+  readonly presentById: ReadonlyMap<string, VehicleFittingDef>;
+  readonly valuable: ReadonlySet<string>;
+  readonly openIds: ReadonlySet<string>;
+  readonly alwaysGone: ReadonlySet<string>;
+  readonly unit: VehicleDrawUnit;
+}): boolean => {
+  const { registry, blueprint, present, presentById, valuable, openIds, alwaysGone, unit } = params;
+  const extraGone = fallenWith(blueprint.fittings, [...alwaysGone, ...unit.fittings]);
+  for (const removedId of extraGone) {
+    if (alwaysGone.has(removedId)) {
+      continue;
+    }
+    const b = presentById.get(removedId);
+    if (!b) {
+      continue;
+    }
+    if (
+      present.some(
+        (f) =>
+          !extraGone.has(f.id) &&
+          valuable.has(f.id) &&
+          f.behind === b.id &&
+          isShutNonOpeningCover(registry, b, openIds),
+      ) ||
+      b.supportedBy.some((supId) => !extraGone.has(supId) && valuable.has(supId))
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const collectUsefulBlockerUnits = (params: {
+  readonly registry: Registry;
+  readonly blueprint: NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>;
+  readonly stateDef: VehicleStateDef;
+  readonly openIds: ReadonlySet<string>;
+  readonly alwaysGone: ReadonlySet<string>;
+  readonly remainingUnits: readonly VehicleDrawUnit[];
+}): readonly VehicleDrawUnit[] => {
+  const { registry, blueprint, stateDef, openIds, alwaysGone, remainingUnits } = params;
+  const present = blueprint.fittings.filter(({ id }) => !alwaysGone.has(id));
+  const presentById = new Map(present.map((f) => [f.id, f]));
+  const valuable = new Set<string>();
+  for (const f of present) {
+    if (
+      fittingOwnRemovable(registry, f) ||
+      Object.keys(f.stowed ?? {}).length > 0 ||
+      registry.items.get(f.part)?.vessel !== undefined
+    ) {
+      valuable.add(f.id);
+    }
+  }
+  return remainingUnits.filter(
+    (unit) =>
+      (stateDef.groups[unit.group]?.gone ?? 0) > 0 &&
+      unitUnblocksValuableFitting({
+        registry,
+        blueprint,
+        present,
+        presentById,
+        valuable,
+        openIds,
+        alwaysGone,
+        unit,
+      }),
+  );
+};
+
+const summarizeOutcomeForDominance = (outcome: VehicleDrawOutcome) => {
+  const liquids = new Map<string, number>();
+  const stowed = new Map<string, number>();
+  const removable = new Map<string, { readonly chargeShare: number; readonly blockedBy: ReadonlySet<string> }>();
+  for (const fit of outcome.plan) {
+    if (fit.liquid) {
+      liquids.set(fit.liquid.liquid, (liquids.get(fit.liquid.liquid) ?? 0) + fit.liquid.volumeMicrolitres);
+    }
+    for (const s of fit.stowed) {
+      const k = `${s.item}\0${s.fillRange?.[0] ?? ''}\0${s.fillRange?.[1] ?? ''}`;
+      stowed.set(k, (stowed.get(k) ?? 0) + 1);
+    }
+    if (fit.removable) {
+      removable.set(fit.id, { chargeShare: fit.chargeShare, blockedBy: new Set(fit.blockedBy) });
+    }
+  }
+  return { outcome, liquids, stowed, removable };
+};
+
+type OutcomeDomSummary = ReturnType<typeof summarizeOutcomeForDominance>;
+
+const removableMapDominates = (a: OutcomeDomSummary['removable'], b: OutcomeDomSummary['removable']): boolean => {
+  for (const [fitId, infoB] of b) {
+    const infoA = a.get(fitId);
+    if (!infoA || infoA.chargeShare + 1e-12 < infoB.chargeShare) {
+      return false;
+    }
+    for (const bl of infoA.blockedBy) {
+      if (!infoB.blockedBy.has(bl)) {
+        return false;
+      }
+    }
+  }
+  return true;
+};
+
+const outcomeSummaryDominates = (a: OutcomeDomSummary, b: OutcomeDomSummary): boolean => {
+  for (const [liq, vol] of b.liquids) {
+    if ((a.liquids.get(liq) ?? 0) < vol) {
+      return false;
+    }
+  }
+  for (const [key, cnt] of b.stowed) {
+    if ((a.stowed.get(key) ?? 0) < cnt) {
+      return false;
+    }
+  }
+  return removableMapDominates(a.removable, b.removable);
+};
+
+const pruneDominatedVehicleOutcomes = (outcomes: readonly VehicleDrawOutcome[]): readonly VehicleDrawOutcome[] => {
+  const summaries = outcomes.map(summarizeOutcomeForDominance);
+  const kept: OutcomeDomSummary[] = [];
+  for (const cand of summaries) {
+    if (kept.some((prev) => outcomeSummaryDominates(prev, cand))) {
+      continue;
+    }
+    for (let i = kept.length - 1; i >= 0; i -= 1) {
+      if (outcomeSummaryDominates(cand, kept[i]!)) {
+        kept.splice(i, 1);
+      }
+    }
+    kept.push(cand);
+  }
+  return kept.map((k) => k.outcome);
+};
+
+const enumerateCandidateDrawGoneSets = (params: {
+  readonly blueprint: NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>;
+  readonly alwaysGone: ReadonlySet<string>;
+  readonly mustUnits: readonly VehicleDrawUnit[];
+  readonly usefulBlockers: readonly VehicleDrawUnit[];
+}): readonly ReadonlySet<string>[] => {
+  const { blueprint, alwaysGone, mustUnits, usefulBlockers } = params;
+  const mustSet = new Set(mustUnits);
+  const seen = new Map<string, ReadonlySet<string>>();
+  const recordDraw = (picked: readonly VehicleDrawUnit[]) => {
+    const gone = fallenWith(blueprint.fittings, [...alwaysGone, ...picked.flatMap((u) => u.fittings)]);
+    const key = [...gone].sort(compareCodeUnits).join('\0');
+    if (!seen.has(key)) {
+      seen.set(key, gone);
+    }
+  };
+  const emitDrawAtLeaf = (picked: readonly VehicleDrawUnit[]): void => {
+    if (mustUnits.length === 0 || picked.some((u) => mustSet.has(u))) {
+      recordDraw(picked);
+      return;
+    }
+    for (const m of mustUnits) {
+      recordDraw([...picked, m]);
+      if (seen.size >= MAX_WRECK_DRAW_CANDIDATES) {
+        return;
+      }
+    }
+  };
+  const chosen: VehicleDrawUnit[] = [];
+  const walk = (idx: number): void => {
+    if (seen.size >= MAX_WRECK_DRAW_CANDIDATES) {
+      return;
+    }
+    if (idx === usefulBlockers.length) {
+      emitDrawAtLeaf(chosen);
+      return;
+    }
+    walk(idx + 1);
+    chosen.push(usefulBlockers[idx]!);
+    walk(idx + 1);
+    chosen.pop();
+  };
+  walk(0);
+  return [...seen.values()];
+};
+
+/**
+ * Computes Pareto-non-dominated concrete wreck/vehicle draw outcomes for `spec`, preserving joint
+ * compatibility across `mustTake` groups, optional blockers, non-opening `behind` covers, kit, fuel,
+ * and battery charge.
+ */
+export const vehicleDrawOutcomes = (registry: Registry, spec: VehicleFittingSpec): readonly VehicleDrawOutcome[] => {
   const blueprint = registry.vehicleBlueprints.get(spec.blueprint);
   if (!blueprint) {
     return [];
   }
+  const baseSpecKey = vehicleFittingSpecKey(spec);
   const stateDef = spec.state === undefined ? undefined : registry.vehicleStates.get(spec.state);
-  const raw = buildRawFittingEntries(registry, spec, blueprint, stateDef);
-  const peelable = computePeelableFittingIds(raw);
-  return raw.map(({ ownRemovable: _own, ...rest }) => ({ ...rest, removable: peelable.has(rest.id) }));
+  if (!stateDef) {
+    const gone = fallenWith(blueprint.fittings, spec.removed ?? []);
+    return [buildConcreteVehicleOutcome({ registry, spec, baseSpecKey, blueprint, stateDef: undefined, gone })];
+  }
+  const { units, goneByHand } = vehicleStateDrawInfo(registry, stateDef, blueprint, spec);
+  const alwaysGoneUnits = units.filter((u) => (stateDef.groups[u.group]?.gone ?? 0) >= 1);
+  let alwaysGone = fallenWith(blueprint.fittings, [
+    ...(spec.removed ?? []),
+    ...alwaysGoneUnits.flatMap((u) => u.fittings),
+  ]);
+  let mustSatisfied = goneByHand || alwaysGoneUnits.some((u) => stateDef.mustTake.includes(u.group));
+  let remainingUnits = units.filter((u) => !u.fittings.every((id) => alwaysGone.has(id)));
+  let mustUnits = mustSatisfied ? [] : remainingUnits.filter((u) => stateDef.mustTake.includes(u.group));
+  if (!mustSatisfied && mustUnits.length === 1) {
+    alwaysGone = fallenWith(blueprint.fittings, [...alwaysGone, ...mustUnits[0]!.fittings]);
+    mustSatisfied = true;
+    mustUnits = [];
+    remainingUnits = units.filter((u) => !u.fittings.every((id) => alwaysGone.has(id)));
+  }
+  const usefulBlockers = collectUsefulBlockerUnits({
+    registry,
+    blueprint,
+    stateDef,
+    openIds: new Set(spec.open ?? []),
+    alwaysGone,
+    remainingUnits,
+  });
+  const goneSets = enumerateCandidateDrawGoneSets({ blueprint, alwaysGone, mustUnits, usefulBlockers });
+  const rawOutcomes = goneSets.map((gone) =>
+    buildConcreteVehicleOutcome({ registry, spec, baseSpecKey, blueprint, stateDef, gone }),
+  );
+  return pruneDominatedVehicleOutcomes(rawOutcomes);
 };
+
+export const cachedVehicleDrawOutcomes = (
+  index: StaticReachabilityIndex,
+  spec: VehicleFittingSpec,
+): readonly VehicleDrawOutcome[] => {
+  const key = vehicleFittingSpecKey(spec);
+  const cached = index.vehicleDrawOutcomesCache.get(key);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const outcomes = vehicleDrawOutcomes(index.registry, spec);
+  index.vehicleDrawOutcomesCache.set(key, outcomes);
+  return outcomes;
+};
+
+const mergeFittingPlanEntry = (prev: VehicleFittingPlan, fit: VehicleFittingPlan): VehicleFittingPlan => {
+  const blockedBy = prev.blockedBy.filter((b) => fit.blockedBy.includes(b));
+  const liquid =
+    (fit.liquid?.volumeMicrolitres ?? 0) > (prev.liquid?.volumeMicrolitres ?? 0) ? fit.liquid : prev.liquid;
+  return {
+    ...prev,
+    blockedBy,
+    removable: prev.removable || fit.removable,
+    stowed: prev.stowed.length >= fit.stowed.length ? prev.stowed : fit.stowed,
+    chargeShare: Math.max(prev.chargeShare, fit.chargeShare),
+    ...(liquid ? { liquid } : {}),
+  };
+};
+
+const mergeMarginalVehicleFittingPlan = (outcomes: readonly VehicleDrawOutcome[]): readonly VehicleFittingPlan[] => {
+  if (outcomes.length <= 1) {
+    return outcomes[0]?.plan ?? [];
+  }
+  const byId = new Map<string, VehicleFittingPlan>();
+  for (const outcome of outcomes) {
+    for (const fit of outcome.plan) {
+      const prev = byId.get(fit.id);
+      byId.set(fit.id, prev ? mergeFittingPlanEntry(prev, fit) : fit);
+    }
+  }
+  return [...byId.values()];
+};
+
+export const vehicleFittingPlan = (registry: Registry, spec: VehicleFittingSpec): readonly VehicleFittingPlan[] =>
+  mergeMarginalVehicleFittingPlan(vehicleDrawOutcomes(registry, spec));
 
 export const cachedVehicleFittingPlan = (
   index: StaticReachabilityIndex,
-  spec: VehicleFittingSpec,
+  spec: VehicleFittingSpec & { readonly outcomePlan?: readonly VehicleFittingPlan[] | undefined },
 ): readonly VehicleFittingPlan[] => {
+  if (spec.outcomePlan !== undefined) {
+    return spec.outcomePlan;
+  }
   const key = vehicleFittingSpecKey(spec);
   const cached = index.vehicleFittingPlanCache.get(key);
   if (cached !== undefined) {
@@ -450,6 +859,7 @@ export interface StaticReachabilityIndex {
   readonly boardingsByTakeApartSkill: ReadonlyMap<string, readonly string[]>;
   readonly templateSummaries: Map<CompiledTemplate, TemplateSummary>;
   readonly vehicleFittingPlanCache: Map<string, readonly VehicleFittingPlan[]>;
+  readonly vehicleDrawOutcomesCache: Map<string, readonly VehicleDrawOutcome[]>;
 }
 
 const pushMapList = <K, V>(map: Map<K, V[]>, key: K, value: V): void => {
@@ -1187,6 +1597,7 @@ export const buildStaticIndex = (registry: Registry): StaticReachabilityIndex =>
     ...boardingMaps,
     templateSummaries: new Map(),
     vehicleFittingPlanCache: new Map(),
+    vehicleDrawOutcomesCache: new Map(),
   };
 };
 
@@ -1298,6 +1709,7 @@ export const withIndexRegistry = (index: StaticReachabilityIndex, registry: Regi
   registry,
   templateSummaries: new Map(),
   vehicleFittingPlanCache: new Map(),
+  vehicleDrawOutcomesCache: new Map(),
 });
 
 /**

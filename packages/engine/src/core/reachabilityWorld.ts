@@ -27,7 +27,7 @@ import { magazineSpec } from './magazine.ts';
 import { populationOutfitMix } from './populationOutfits.ts';
 import {
   type ActorReachabilitySummary,
-  cachedVehicleFittingPlan,
+  cachedVehicleDrawOutcomes,
   choicesCompatible,
   type ExclusiveTag,
   isEssentialShelterPiece,
@@ -40,6 +40,8 @@ import {
   type TemplateGroundLootSummary,
   type TemplatePieceSummary,
   type TemplateSummary,
+  type VehicleDrawOutcome,
+  type VehicleFittingPlan,
   type VehicleFittingSpec,
   vehicleFittingSpecKey,
   withIndexRegistry,
@@ -97,7 +99,9 @@ const CORPSE_CONTEXT = corpseLootPoint('', 0, [0, 0, 0]).context;
 
 export interface ParkedVehicleSource extends VehicleFittingSpec {
   readonly specKey: string;
-  /** Direct (non-exclusive) vehicle count; 0 when this spec only appears inside exclusive choice variants. */
+  /** Concrete outcome fitting plan resolved from `vehicleDrawOutcomes`. */
+  readonly outcomePlan?: readonly VehicleFittingPlan[] | undefined;
+  /** Direct (non-exclusive) vehicle count; 0 when this outcome only appears inside exclusive choice variants. */
   count: number;
 }
 
@@ -238,6 +242,8 @@ export interface WorldSources {
   readonly placementChoiceGroups: Map<string, PlacementChoiceGroup>;
   readonly vehicles: ParkedVehicleSource[];
   readonly vehicleIdxBySpecKey: Map<string, number>;
+  /** Original parked vehicle specifications (for marginal vacant-mount sink checks). */
+  readonly parkedVehicleSpecs: VehicleFittingSpec[];
   readonly actorTypes: Set<string>;
   /** Direct non-exclusive actor types (excludes variant-only and multi-actor-choice spawns). */
   readonly directActorTypes: Set<string>;
@@ -1332,6 +1338,7 @@ const createWorldAccumulator = (): WorldSources => ({
   placementChoiceGroups: new Map(),
   vehicles: [],
   vehicleIdxBySpecKey: new Map(),
+  parkedVehicleSpecs: [],
   actorTypes: new Set(),
   directActorTypes: new Set(),
   directActorDamageCounts: new Map(),
@@ -2435,12 +2442,14 @@ const addFurniturePresence = (
   recordFurniturePowerNode(registry, world, furnitureId, options);
 };
 
-const upsertWorldVehicle = (
-  world: WorldSources,
-  vehicle: VehicleFittingSpec,
-  specKey: string,
-  directDelta: number,
-): void => {
+const upsertWorldVehicle = (params: {
+  readonly world: WorldSources;
+  readonly vehicle: VehicleFittingSpec;
+  readonly specKey: string;
+  readonly directDelta: number;
+  readonly outcomePlan?: readonly VehicleFittingPlan[] | undefined;
+}): void => {
+  const { world, vehicle, specKey, directDelta, outcomePlan } = params;
   const existingIdx = world.vehicleIdxBySpecKey.get(specKey);
   if (existingIdx !== undefined) {
     if (directDelta > 0) {
@@ -2458,75 +2467,40 @@ const upsertWorldVehicle = (
     ...(vehicle.wear ? { wear: vehicle.wear } : {}),
     ...(vehicle.liquids ? { liquids: vehicle.liquids } : {}),
     ...(vehicle.charge ? { charge: vehicle.charge } : {}),
+    ...(outcomePlan ? { outcomePlan } : {}),
     specKey,
     count: Math.min(MAX_FINITE_CAP, Math.max(0, directDelta)),
   });
 };
 
-const addVehicleFittingLiquid = (params: {
-  readonly registry: Registry;
+const recordConcreteVehicleOutcome = (params: {
+  readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
-  readonly vehicle: VehicleFittingSpec;
-  readonly fittingId: string;
-  readonly partId: string;
-  readonly stateDef: ReturnType<Registry['vehicleStates']['get']>;
-  readonly engineFuel: string | undefined;
+  readonly outcome: VehicleDrawOutcome;
   readonly count: number;
   readonly target?: ResourceTarget | undefined;
 }): void => {
-  const { registry, world, vehicle, fittingId, partId, stateDef, engineFuel, count, target } = params;
-  const override = vehicle.liquids?.[fittingId];
-  if (override) {
-    if (override.volumeMicrolitres > 0) {
-      recordLiquidStock({ world, liquid: override.liquid, microlitres: override.volumeMicrolitres * count, target });
-    }
-    return;
-  }
-  const partDef = registry.items.get(partId);
-  if (stateDef && partDef?.vehicle?.capabilities.includes('fuel')) {
-    const capacity = partDef.vessel?.capacityMicrolitres ?? 0;
-    if (engineFuel !== undefined && capacity > 0 && stateDef.fuel.dry < 1 && stateDef.fuel.most > 0) {
-      const maxVol = Math.floor(stateDef.fuel.most * capacity);
-      if (maxVol > 0) {
-        recordLiquidStock({ world, liquid: engineFuel, microlitres: maxVol * count, target });
-      }
-    }
-    return;
-  }
-  recordVesselInitialLiquid({ registry, world, itemId: partId, count, target });
-};
-
-const addVehiclePresence = (
-  index: StaticReachabilityIndex,
-  world: WorldSources,
-  vehicle: VehicleFittingSpec,
-  options: { readonly count?: number | undefined; readonly target?: ResourceTarget | undefined } = {},
-): void => {
-  const { count = 1, target } = options;
-  const specKey = vehicleFittingSpecKey(vehicle);
-  upsertWorldVehicle(world, vehicle, specKey, target?.variant ? 0 : count);
-  if (target?.variant) {
-    addVariantVehicleCount(target.variant.vehicles, specKey, count);
-  }
+  const { index, world, outcome, count, target } = params;
   const { registry } = index;
-  const plan = cachedVehicleFittingPlan(index, vehicle);
-  const blueprint = registry.vehicleBlueprints.get(vehicle.blueprint);
-  const stateDef = vehicle.state === undefined ? undefined : registry.vehicleStates.get(vehicle.state);
-  const engineFuel = blueprint?.fittings
-    .map(({ part }) => registry.items.get(part)?.vehicle?.engine?.fuel)
-    .find((fuel) => fuel !== undefined);
-  for (const fitting of plan) {
-    addVehicleFittingLiquid({
-      registry,
-      world,
-      vehicle,
-      fittingId: fitting.id,
-      partId: fitting.part,
-      stateDef,
-      engineFuel,
-      count,
-      target,
-    });
+  upsertWorldVehicle({
+    world,
+    vehicle: outcome.spec,
+    specKey: outcome.outcomeKey,
+    directDelta: target?.variant ? 0 : count,
+    outcomePlan: outcome.plan,
+  });
+  if (target?.variant) {
+    addVariantVehicleCount(target.variant.vehicles, outcome.outcomeKey, count);
+  }
+  for (const fitting of outcome.plan) {
+    if (fitting.liquid && fitting.liquid.volumeMicrolitres > 0) {
+      recordLiquidStock({
+        world,
+        liquid: fitting.liquid.liquid,
+        microlitres: fitting.liquid.volumeMicrolitres * count,
+        target,
+      });
+    }
     for (const stowed of fitting.stowed) {
       recordItemStock({ index, world, itemId: stowed.item, cap: count, channel: 'placed', chargeShare: 1, target });
       noteConsumableFill(registry, world.maxConsumableFill, stowed.item, 1);
@@ -2543,6 +2517,90 @@ const addVehiclePresence = (
       }
     }
   }
+};
+
+const addMultiOutcomeVehicleGroup = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly specKey: string;
+  readonly outcomes: readonly VehicleDrawOutcome[];
+  readonly count: number;
+  readonly target?: ResourceTarget | undefined;
+}): void => {
+  const { index, world, specKey, outcomes, count, target } = params;
+  const parentChoice = target?.variant ? target.choices.at(-1) : undefined;
+  const groupId = parentChoice
+    ? `${parentChoice.group}#${parentChoice.variant}:~veh-draw:${specKey}`
+    : `~veh-draw:${specKey}`;
+  const existing = world.placementChoiceGroups.get(groupId);
+  const baseChoices = target?.choices ?? [];
+  const variantDeltas: PlacementVariantDelta[] = [];
+  const variantMarginals: MarginalSummary[] = [];
+  for (const [oIdx, outcome] of outcomes.entries()) {
+    const childDelta = createVariantDelta();
+    const childMarginal = emptyMarginalSummary();
+    recordConcreteVehicleOutcome({
+      index,
+      world,
+      outcome,
+      count: 1,
+      target: {
+        marginal: childMarginal,
+        variant: childDelta,
+        choices: [...baseChoices, { group: groupId, variant: oIdx }],
+      },
+    });
+    variantDeltas.push(childDelta);
+    variantMarginals.push(childMarginal);
+  }
+  const scaledMarginal = scaleMarginalSummary(maxMarginalSummaries(variantMarginals), count);
+  if (target) {
+    sumMarginalInto(target.marginal, scaledMarginal);
+  } else {
+    applyMarginalToWorld(world, scaledMarginal);
+  }
+  if (existing) {
+    world.placementChoiceGroups.set(groupId, {
+      ...existing,
+      initialCount: Math.min(MAX_FINITE_CAP, (existing.initialCount ?? 1) + count),
+    });
+    return;
+  }
+  world.placementChoiceGroups.set(groupId, {
+    id: groupId,
+    root: target?.variant === undefined,
+    initialCount: count,
+    variants: variantDeltas,
+  });
+  if (target?.variant) {
+    target.variant.childGroups.push(groupId);
+  }
+};
+
+const addVehiclePresence = (
+  index: StaticReachabilityIndex,
+  world: WorldSources,
+  vehicle: VehicleFittingSpec,
+  options: { readonly count?: number | undefined; readonly target?: ResourceTarget | undefined } = {},
+): void => {
+  const { count = 1, target } = options;
+  world.parkedVehicleSpecs.push(vehicle);
+  const outcomes = cachedVehicleDrawOutcomes(index, vehicle);
+  if (outcomes.length === 0) {
+    return;
+  }
+  if (outcomes.length === 1) {
+    recordConcreteVehicleOutcome({ index, world, outcome: outcomes[0]!, count, target });
+    return;
+  }
+  addMultiOutcomeVehicleGroup({
+    index,
+    world,
+    specKey: vehicleFittingSpecKey(vehicle),
+    outcomes,
+    count,
+    target,
+  });
 };
 
 const addSingleOutfitStock = (params: {
@@ -4514,6 +4572,20 @@ const mergeConsumableCellBins = (
   }
 };
 
+const mergePlacementChoiceGroups = (target: WorldSources, src: WorldSources): void => {
+  for (const [groupId, group] of src.placementChoiceGroups) {
+    const existing = target.placementChoiceGroups.get(groupId);
+    if (existing && group.root && groupId.startsWith('~veh-draw:')) {
+      target.placementChoiceGroups.set(groupId, {
+        ...existing,
+        initialCount: Math.min(MAX_FINITE_CAP, (existing.initialCount ?? 1) + (group.initialCount ?? 1)),
+      });
+    } else {
+      target.placementChoiceGroups.set(groupId, group);
+    }
+  }
+};
+
 const mergeWorldMaps = (target: WorldSources, src: WorldSources): void => {
   mergeCountMap(target.finiteItemCaps, src.finiteItemCaps);
   mergeCountMap(target.directFiniteItemCaps, src.directFiniteItemCaps);
@@ -4559,9 +4631,7 @@ const mergeWorldMaps = (target: WorldSources, src: WorldSources): void => {
   for (const budget of src.lootRollBudgets.values()) {
     registerLootBudget(target, budget, budget.initialRolls);
   }
-  for (const [groupId, group] of src.placementChoiceGroups) {
-    target.placementChoiceGroups.set(groupId, group);
-  }
+  mergePlacementChoiceGroups(target, src);
 };
 
 const mergeSiteFragment = (target: WorldSources, env: ExtractionEnv, fragment: SiteWorldFragment): void => {
@@ -4588,8 +4658,15 @@ const mergeSiteFragment = (target: WorldSources, env: ExtractionEnv, fragment: S
   target.conditionallyRemovableFurniture.push(...src.conditionallyRemovableFurniture);
   (target.powerWorld.nodes as StaticPowerNode[]).push(...src.powerWorld.nodes);
   for (const vehicle of src.vehicles) {
-    upsertWorldVehicle(target, vehicle, vehicle.specKey, vehicle.count);
+    upsertWorldVehicle({
+      world: target,
+      vehicle,
+      specKey: vehicle.specKey,
+      directDelta: vehicle.count,
+      outcomePlan: vehicle.outcomePlan,
+    });
   }
+  target.parkedVehicleSpecs.push(...src.parkedVehicleSpecs);
   if (src.hasSolidWorld) {
     (target as { hasSolidWorld: boolean }).hasSolidWorld = true;
   }

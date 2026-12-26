@@ -691,8 +691,9 @@ const applyCraftOrRecoveryFills = (params: {
   readonly worklist: ClosureWorklist;
   readonly itemId: string;
   readonly def: ItemDef;
+  readonly chargeShare?: number | undefined;
 }): void => {
-  const { index, state, worklist, itemId, def } = params;
+  const { index, state, worklist, itemId, def, chargeShare = 1 } = params;
   const { vessel } = def;
   if (vessel?.initialContents.kind === 'filled' && vessel.initialContents.volumeMicrolitres > 0) {
     const { liquid } = vessel.initialContents;
@@ -706,7 +707,10 @@ const applyCraftOrRecoveryFills = (params: {
     worklist.powerDirty = true;
   }
   if (def.consumable) {
-    raiseConsumableFill({ index, state, worklist, itemId, fill: def.consumable.capacity, isBase: true });
+    const fill = def.consumable.capacity * Math.max(0, Math.min(1, chargeShare));
+    if (fill > 0) {
+      raiseConsumableFill({ index, state, worklist, itemId, fill, isBase: true });
+    }
   }
 };
 
@@ -837,14 +841,29 @@ const markItemCraftable = (refs: ClosureRefs, itemId: string, def: ItemDef | und
   return true;
 };
 
+const raiseRecoveredConsumableFill = (params: {
+  readonly refs: ClosureRefs;
+  readonly itemId: string;
+  readonly def: ItemDef | undefined;
+  readonly chargeShare: number;
+}): boolean => {
+  const { refs, itemId, def, chargeShare } = params;
+  if (!def?.consumable) {
+    return false;
+  }
+  const fill = def.consumable.capacity * Math.max(0, Math.min(1, chargeShare));
+  return fill > 0 && raiseConsumableFill({ ...refs, itemId, fill, isBase: true });
+};
+
 const handleExistingItem = (params: {
   readonly refs: ClosureRefs;
   readonly itemId: string;
   readonly def: ItemDef | undefined;
   readonly fromCraftOrRecovery: boolean;
   readonly becameCraftable: boolean;
+  readonly chargeShare?: number | undefined;
 }): boolean => {
-  const { refs, itemId, def, fromCraftOrRecovery, becameCraftable } = params;
+  const { refs, itemId, def, fromCraftOrRecovery, becameCraftable, chargeShare = 1 } = params;
   const { index, world, state, worklist } = refs;
   if ((fromCraftOrRecovery || becameCraftable) && state.capSensitiveItems.size > 0) {
     worklist.craftedCapsDirty = true;
@@ -856,8 +875,11 @@ const handleExistingItem = (params: {
     state.freshlyProducedItems.add(itemId);
     worklist.pendingItems.add(itemId);
     if (def) {
-      applyCraftOrRecoveryFills({ index, world, state, worklist, itemId, def });
+      applyCraftOrRecoveryFills({ index, world, state, worklist, itemId, def, chargeShare });
     }
+    return true;
+  }
+  if (fromCraftOrRecovery && raiseRecoveredConsumableFill({ refs, itemId, def, chargeShare })) {
     return true;
   }
   if (becameCraftable && def?.vessel?.initialContents.kind === 'filled') {
@@ -876,8 +898,20 @@ const addItemToState = (params: {
   readonly fromCraftOrRecovery?: boolean | undefined;
   readonly fromCraft?: boolean | undefined;
   readonly housingOwner?: string | undefined;
+  readonly chargeShare?: number | undefined;
 }): boolean => {
-  const { index, world, state, worklist, itemId, allowBooks, fromCraftOrRecovery, fromCraft, housingOwner } = params;
+  const {
+    index,
+    world,
+    state,
+    worklist,
+    itemId,
+    allowBooks,
+    fromCraftOrRecovery,
+    fromCraft,
+    housingOwner,
+    chargeShare = 1,
+  } = params;
   const refs: ClosureRefs = { index, world, state, worklist };
   const def = index.registry.items.get(itemId);
   const sourceWidened = noteItemHousingSource(state, itemId, housingOwner);
@@ -892,6 +926,7 @@ const addItemToState = (params: {
       def,
       fromCraftOrRecovery: fromCraftOrRecovery === true,
       becameCraftable,
+      chargeShare,
     });
     return sourceWidened || updated;
   }
@@ -915,7 +950,7 @@ const addItemToState = (params: {
     return true;
   }
   if (fromCraftOrRecovery) {
-    applyCraftOrRecoveryFills({ index, world, state, worklist, itemId, def });
+    applyCraftOrRecoveryFills({ index, world, state, worklist, itemId, def, chargeShare });
   }
   recordItemCapabilities({ index, world, state, worklist, itemId, def, allowBooks });
   return true;
@@ -2081,7 +2116,7 @@ const propagateSingleBlockDerivation = (
 const propagateSingleVehiclePeeling = (
   ctx: DerivationCtx,
   vehicle: WorldSources['vehicles'][number],
-  add: (id: string | undefined) => void,
+  add: (id: string | undefined, housingOwner?: string, chargeShare?: number) => void,
 ): void => {
   const { index, state, tools } = ctx;
   const plan = cachedVehicleFittingPlan(index, vehicle);
@@ -2104,7 +2139,7 @@ const propagateSingleVehiclePeeling = (
         continue;
       }
       peeled.add(fitting.id);
-      add(fitting.part);
+      add(fitting.part, undefined, fitting.chargeShare);
       progressed = true;
     }
   }
@@ -2158,10 +2193,20 @@ const drainSet = (set: Set<string>, fn: (id: string) => void): void => {
 const drainDerivationWorklist = (ctx: DerivationCtx): boolean => {
   const { index, world, state, worklist, allowBooks } = ctx;
   let changed = refreshConditionalFurnitureRemovals(ctx);
-  const add = (id: string | undefined, housingOwner?: string) => {
+  const add = (id: string | undefined, housingOwner?: string, chargeShare?: number) => {
     if (
       id !== undefined &&
-      addItemToState({ index, world, state, worklist, itemId: id, allowBooks, fromCraftOrRecovery: true, housingOwner })
+      addItemToState({
+        index,
+        world,
+        state,
+        worklist,
+        itemId: id,
+        allowBooks,
+        fromCraftOrRecovery: true,
+        housingOwner,
+        chargeShare,
+      })
     ) {
       changed = true;
     }
@@ -5334,7 +5379,7 @@ const collectVehicleSinks = (params: {
   const mounts = new Set<string>();
   const addonFloors = new Set<string>();
 
-  for (const vehicle of world.vehicles) {
+  for (const vehicle of world.parkedVehicleSpecs) {
     const blueprint = registry.vehicleBlueprints.get(vehicle.blueprint);
     if (!blueprint) {
       continue;

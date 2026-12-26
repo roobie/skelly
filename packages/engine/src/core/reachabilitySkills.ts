@@ -9054,7 +9054,14 @@ export class SkillProgressionEngine {
         }
         const nextPool = cloneFinitePool(pool);
         spendStock(nextPool.stock, vKey, 1);
-        creditItemToPool({ index: this.index, pool: nextPool, itemId: fit.part, count: 1, cone });
+        creditItemToPool({
+          index: this.index,
+          pool: nextPool,
+          itemId: fit.part,
+          count: 1,
+          chargeShare: fit.chargeShare,
+          cone,
+        });
         pushChild({ nextProg: prog, nextPool, costDelta: 0.5 });
       }
     }
@@ -11447,8 +11454,13 @@ export class SkillProgressionEngine {
   private addVehicleSupplySteps(cone: RelevanceCone, addSup: (k: string, s: WitnessSupplyStep) => void): void {
     for (const [vIdx, veh] of this.world.vehicles.entries()) {
       for (const fit of cachedVehicleFittingPlan(this.index, veh)) {
-        if (fit.removable && cone.vehicleKeys.has(`${VEHICLE_PREFIX}${vIdx}:${fit.id}`) && cone.items.has(fit.part)) {
-          addSup(`item:${fit.part}`, { kind: 'vehicle', vIdx, fitId: fit.id });
+        if (!(fit.removable && cone.vehicleKeys.has(`${VEHICLE_PREFIX}${vIdx}:${fit.id}`))) {
+          continue;
+        }
+        const step: WitnessSupplyStep = { kind: 'vehicle', vIdx, fitId: fit.id };
+        addSup(`vpeel:${vIdx}:${fit.id}`, step);
+        if (cone.items.has(fit.part)) {
+          addSup(`item:${fit.part}`, step);
         }
       }
     }
@@ -11652,7 +11664,8 @@ export class SkillProgressionEngine {
         return;
       }
       seen.add(id);
-      if ((curPool.stock.get(`${VEHICLE_PREFIX}${vIdx}:${id}`) ?? 0) < 1) {
+      const myRem = curPool.stock.get(`${VEHICLE_PREFIX}${vIdx}:${id}`) ?? 0;
+      if (myRem < 1) {
         enqueue(`veh:${vIdx}:${id}`);
       }
       const fit = plan.find((f) => f.id === id);
@@ -11662,11 +11675,26 @@ export class SkillProgressionEngine {
       if (fit.qualities.length > 0) {
         this.enqueueQualityItems(cone, Object.fromEntries(fit.qualities), enqueue);
       }
-      for (const blId of fit.blockedBy) {
-        visitFit(blId);
-      }
+      this.enqueueVehicleFitBlockers({ curPool, vIdx, myRem, blockedBy: fit.blockedBy, enqueue, visitFit });
     };
     visitFit(fitId);
+  }
+
+  private enqueueVehicleFitBlockers(params: {
+    readonly curPool: MutableFinitePool;
+    readonly vIdx: number;
+    readonly myRem: number;
+    readonly blockedBy: readonly string[];
+    readonly enqueue: (k: string) => void;
+    readonly visitFit: (id: string) => void;
+  }): void {
+    const { curPool, vIdx, myRem, blockedBy, enqueue, visitFit } = params;
+    for (const blId of blockedBy) {
+      if (myRem >= 1 && (curPool.stock.get(`${VEHICLE_PREFIX}${vIdx}:${blId}`) ?? 0) >= myRem) {
+        enqueue(`vpeel:${vIdx}:${blId}`);
+      }
+      visitFit(blId);
+    }
   }
 
   private enqueueSupplyPrereqs(params: {
@@ -11785,6 +11813,11 @@ export class SkillProgressionEngine {
     for (const liq of cone.liquids) {
       if ((nextPool.liquids.get(liq) ?? 0) > (curPool.liquids.get(liq) ?? 0) + EPSILON) {
         out.push({ key: `liq:${liq}`, node });
+      }
+    }
+    for (const vKey of cone.vehicleKeys) {
+      if ((nextPool.stock.get(vKey) ?? 0) < (curPool.stock.get(vKey) ?? 0)) {
+        out.push({ key: `vpeel:${vKey.slice(VEHICLE_PREFIX.length)}`, node });
       }
     }
   }
