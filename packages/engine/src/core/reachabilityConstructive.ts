@@ -1361,17 +1361,17 @@ const isEligibleMachineProvider = (params: {
   readonly stock: ReadonlyMap<string, number>;
   readonly fId: string;
   readonly bestUnpoweredBonus: number;
-  readonly hasDurationSensitiveQuality: boolean;
+  readonly hasFuelOrPowerQuality: boolean;
   readonly recipeQualities: Readonly<Record<string, number>>;
 }): boolean => {
-  const { def, stock, fId, bestUnpoweredBonus, hasDurationSensitiveQuality, recipeQualities } = params;
+  const { def, stock, fId, bestUnpoweredBonus, hasFuelOrPowerQuality, recipeQualities } = params;
   if (!(def?.workstation && isMachine(def) && furnCount(stock, fId) >= 1)) {
     return false;
   }
   if (bestUnpoweredBonus < 0) {
     return true;
   }
-  if (hasDurationSensitiveQuality && def.workstation.workFactorBonus > bestUnpoweredBonus + EPSILON) {
+  if (hasFuelOrPowerQuality && def.workstation.workFactorBonus > bestUnpoweredBonus + EPSILON) {
     return true;
   }
   return Object.entries(recipeQualities).some(([q, lvl]) => (def.workstation!.qualities[q] ?? 0) >= lvl);
@@ -1494,7 +1494,7 @@ const resolveWorkstationBranches = (params: {
       zeroFiniteCost: true,
     });
   }
-  const hasDurationSensitiveQuality = Object.entries(recipe.qualities).some(
+  const hasFuelOrPowerQuality = Object.entries(recipe.qualities).some(
     ([q, lvl]) =>
       !stateMeetsQualityWithoutFuel({
         env,
@@ -1514,7 +1514,7 @@ const resolveWorkstationBranches = (params: {
         stock: postSpend.stock,
         fId,
         bestUnpoweredBonus,
-        hasDurationSensitiveQuality,
+        hasFuelOrPowerQuality,
         recipeQualities: recipe.qualities,
       })
     ) {
@@ -1527,14 +1527,14 @@ const resolveWorkstationBranches = (params: {
       fId,
       dur,
       liquids,
-      stopAtFirst: stopAtFirst && !hasDurationSensitiveQuality,
+      stopAtFirst: stopAtFirst && !hasFuelOrPowerQuality,
       branches,
     });
     if (step.stoppedEarly) {
       return branches;
     }
     if (
-      !hasDurationSensitiveQuality &&
+      !hasFuelOrPowerQuality &&
       bestUnpoweredBonus < 0 &&
       (step.foundZeroCost || (stopAtFirst && branches.length > 0))
     ) {
