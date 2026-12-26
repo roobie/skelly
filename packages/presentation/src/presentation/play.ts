@@ -2243,6 +2243,7 @@ const startPlayWith = (
     actorRenderer: actorMeshes,
     seat: session.seat,
     drive: session.drive,
+    driveLook: driver.driveLook,
     colliderLines: vehiclePhysics.colliderLines,
     capsuleShadows: view.capsuleShadows,
     fixtureLightSlots: () =>

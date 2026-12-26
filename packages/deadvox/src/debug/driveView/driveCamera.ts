@@ -177,8 +177,9 @@ export class DriveCamera {
     this.vantage = from;
   }
 
-  /** Puts every view straight in place and the look straight ahead, as when the car is put down somewhere new. */
-  snap(): void {
+  /** Goes back to the game's own view from the seat, every view straight in place and the look straight ahead. */
+  leave(): void {
+    this.at = 0;
     for (const view of Object.values(this.views)) {
       view.snap?.();
     }

@@ -21,6 +21,7 @@ import type { ActorRenderer } from '../render/mobActors.ts';
 import type { GpuTimeResult } from '../render/mood.ts';
 import type { DetachedView } from '../render/playView.ts';
 import type { ShadowFrameTimes } from '../render/shadowFrameTimes.ts';
+import type { DriveLook } from '../vehicle/driveLook.ts';
 import type { DebugGunPoseMode } from './debugGunPose.ts';
 import type { Engine } from './engine.ts';
 import type { FramePhaseTimes } from './framePhases.ts';
@@ -110,6 +111,7 @@ export interface DebugHooks {
   /** The seat the player's body rides in; a look link seats it at a wheel. */
   readonly seat: Session['seat'];
   readonly drive: Session['drive'];
+  readonly driveLook: DriveLook;
   /** The outlines of the physics world of a moving car; undefined while none moves. */
   readonly colliderLines: () => ColliderLines | undefined;
   readonly gunPose: { mode: () => DebugGunPoseMode | 'live'; toggle: (mode: DebugGunPoseMode) => void };

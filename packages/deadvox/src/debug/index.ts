@@ -49,7 +49,7 @@ import { type CamPose, CamWriteTracker, camValue, parseCamParam } from './camUrl
 import { ColliderWireframe } from './colliderWireframe.ts';
 import { createDriveDebugView } from './driveView/driveView.ts';
 import { fixtureShadowMeasurement } from './fixtureShadowMeasurement.ts';
-import { takeNearestSeat } from './gameDrive.ts';
+import { openDriveLink } from './gameDrive.ts';
 import { actionsByGroup, type GroupedAction, type GroupId, readClosedGroups, writeClosedGroups } from './groups.ts';
 import { KeyTrace } from './keyTrace.ts';
 import { KitOverlay } from './kitOverlay.ts';
@@ -1381,10 +1381,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   let startingDriveView = pageUrl().hash.drive;
   const afterSimulationStep = (): void => {
     if (startingDriveView !== undefined) {
-      if (!hooks.seat.occupied) {
-        takeNearestSeat(hooks);
-      }
-      driveView.show(startingDriveView);
+      openDriveLink(hooks, startingDriveView, driveView);
       startingDriveView = undefined;
     }
     driveView.advance();

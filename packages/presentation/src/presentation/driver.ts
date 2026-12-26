@@ -62,6 +62,8 @@ export interface Driver extends DriverConsumer {
   handleRelease: (action: string) => boolean;
   /** Turns the view from the seat by raw pointer movement; false while there is none. */
   look: (movementX: number, movementY: number) => boolean;
+  /** Where the seated player's head is turned, for another view of the seat to take over and hand back. */
+  readonly driveLook: DriveLook;
   /** Draws and sounds the cars, once a frame, after the simulation has stepped. */
   advance: () => void;
   /** The view from the seat; undefined on foot. */
@@ -258,6 +260,7 @@ export const createDriver = (ports: DriverPorts): Driver => {
   };
 
   return {
+    driveLook: look,
     get carContext() {
       return carContext();
     },
