@@ -3,7 +3,7 @@ import { dependencies } from '../../../../../tools/content/lib/start-kit.ts';
 
 // Its own pack because a start mod supplies exactly one start row.
 export default packManifest({
-  id: 'skelly.deadvox.scenario.drive-spike',
+  id: 'skelly.deadvox.scenario.vehicle-track',
   tier: 'scenario',
   optIn: true,
   content: ['layouts', 'starts', 'templates', 'vehicles'],

@@ -1,7 +1,7 @@
 {
   "templates": [
     {
-      "id": "drive_spike_step",
+      "id": "vehicle_track_step",
       "layers": [
         [
           "dddddddddddd",
@@ -67,7 +67,7 @@
       "size": [12, 2, 24]
     },
     {
-      "id": "drive_spike_bumps",
+      "id": "vehicle_track_bumps",
       "layers": [
         [
           "dddddddddddddddddddddddddddddddd",
@@ -133,7 +133,7 @@
       "size": [32, 2, 24]
     },
     {
-      "id": "drive_spike_wall",
+      "id": "vehicle_track_wall",
       "layers": [
         ["d", "d", "d", "d", "d", "d", "d", "d", "d", "d", "d", "d", "d", "d", "d", "d"],
         ["d", "d", "d", "d", "d", "d", "d", "d", "d", "d", ".", ".", ".", ".", ".", "."],
@@ -152,7 +152,7 @@
       "size": [1, 5, 16]
     },
     {
-      "id": "drive_spike_ledge",
+      "id": "vehicle_track_ledge",
       "layers": [
         [
           "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",

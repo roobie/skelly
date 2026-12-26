@@ -31,16 +31,16 @@ import {
 } from './vehicleRapierSupport.ts';
 import {
   api,
-  driveSpikeRegistry,
   GRAVITY,
   GROUND_BLOCK,
   HARD,
   type ParkedCar,
   parkedCars,
   sourceOf,
+  vehicleTrackRegistry,
 } from './vehicleTestSupport.ts';
 
-const registry = driveSpikeRegistry();
+const registry = vehicleTrackRegistry();
 const wheeled = () => parkedCars(registry).filter(({ model }) => model.wheels.length >= 3);
 
 /** The lightest, the middle and the heaviest wheeled builds, and one on tracks. */

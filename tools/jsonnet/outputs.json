@@ -653,26 +653,6 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.debug/pack/manifest.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/layouts.jsonnet",
-      "output": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/layouts.json"
-    },
-    {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/pack/manifest.content.ts",
-      "output": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/pack/manifest.json"
-    },
-    {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/starts.jsonnet",
-      "output": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/starts.json"
-    },
-    {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/templates.jsonnet",
-      "output": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/templates.json"
-    },
-    {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/vehicles.jsonnet",
-      "output": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/vehicles.json"
-    },
-    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.fence-look/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.fence-look/pack/manifest.json"
     },
@@ -2655,6 +2635,26 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-drive-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-drive-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-track/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-track/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-track/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-track/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-track/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-track/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-track/templates.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-track/templates.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-track/vehicles.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-track/vehicles.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-yard-look/layouts.content.ts",

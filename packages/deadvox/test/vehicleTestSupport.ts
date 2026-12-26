@@ -22,11 +22,11 @@ import {
   type TerrainSource,
   voxelColliderDesc,
 } from '../src/vehicleMotion/terrainSurfaces.ts';
-import { driveSpikeSources } from './baseContentFiles.ts';
+import { vehicleTrackSources } from './baseContentFiles.ts';
 import { createRuntime, registry, scale } from './snapshotTestSupport.ts';
 import type { VehicleBench } from './vehicleBench.ts';
 
-// biome-ignore-start lint/style/useNamingConvention: the seam's bindings are handed to the spike world under their own names.
+// biome-ignore-start lint/style/useNamingConvention: the seam's bindings are handed to the physics under their own names.
 export const api = { World, RigidBodyDesc, ColliderDesc, ShapeType, TriMeshFlags, Ray, Cylinder };
 // biome-ignore-end lint/style/useNamingConvention: see above.
 
@@ -65,7 +65,7 @@ export const sourceOf = (ground: Ground, block = SOIL): TerrainSource & { fire: 
 export const windowPatches = (source: TerrainSource, { centre, reach }: TerrainSpec): TerrainPatch[] =>
   windowTiles(source, windowRange(source, centre, reach)).map((box) => patchOf(source, box));
 
-/** The colliders `patches` make together, as the spike builds them: their voxel cells in one collider, and each piece's own. */
+/** The colliders `patches` make together, as the game builds them: their voxel cells in one collider, and each piece's own. */
 export const colliderDescsOf = (patches: readonly TerrainPatch[]): InstanceType<typeof ColliderDesc>[] => {
   const cells = patches.flatMap((patch) => [...patch.cells]);
   const voxels = cells.length === 0 ? [] : [voxelColliderDesc(api, Int32Array.from(cells), scale.blockSize)];
@@ -89,20 +89,20 @@ export interface ParkedCar {
   readonly placement: ParkedPlacement;
 }
 
-/** The content the drive spike's start mod loads: the base stack and the pack's own cars. */
-export const driveSpikeRegistry = (): Registry => {
-  const { registry: built, issues } = buildRegistry(driveSpikeSources());
+/** The content the vehicle track's start mod loads: the base stack and the pack's own cars. */
+export const vehicleTrackRegistry = (): Registry => {
+  const { registry: built, issues } = buildRegistry(vehicleTrackSources());
   if (issues.length > 0) {
-    throw new Error(`Drive spike content has issues: ${JSON.stringify(issues)}`);
+    throw new Error(`Vehicle track content has issues: ${JSON.stringify(issues)}`);
   }
   return built;
 };
 
 let shared: Registry | undefined;
 
-/** `driveSpikeRegistry`, built once, for callers that only read it: building it validates the whole pack stack. */
+/** `vehicleTrackRegistry`, built once, for callers that only read it: building it validates the whole pack stack. */
 export const sharedRegistry = (): Registry => {
-  shared ??= driveSpikeRegistry();
+  shared ??= vehicleTrackRegistry();
   return shared;
 };
 
@@ -114,7 +114,7 @@ export const parkedCars = (content: Registry = registry): ParkedCar[] => {
   const { inventory } = createRuntime(undefined, false, undefined, { registry: content });
   return [...content.vehicleBlueprints.keys()].map((blueprint) => {
     const id = inventory.registerVehicle({
-      placementKey: `spike.${blueprint}`,
+      placementKey: `parked.${blueprint}`,
       blueprint,
       origin: [0, GROUND_BLOCK + 1, 0],
       facing: 'n',

@@ -1166,7 +1166,7 @@ describe('keyboard registry', () => {
   });
 });
 
-describe('drive spike throttle keys', () => {
+describe('driving throttle keys', () => {
   /** The shipped keys in the driving context, each press and release routed to the drive controls as play routes them. */
   const driving = () => {
     const bindings = new BindingRegistry(INPUT_BINDINGS, storage());

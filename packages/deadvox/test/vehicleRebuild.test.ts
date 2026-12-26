@@ -14,7 +14,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { landedModels } from './landedModels.ts';
 import { carriedAbout } from './parkedPoseSupport.ts';
 import { createRuntime, registry, scale } from './snapshotTestSupport.ts';
-import { driveSpikeRegistry } from './vehicleTestSupport.ts';
+import { vehicleTrackRegistry } from './vehicleTestSupport.ts';
 
 // biome-ignore lint/style/noProcessEnv: the costs are timed only under the bench script.
 const benchmarking = process.env.SKELLY_BENCH === '1';
@@ -372,8 +372,8 @@ it("anchors a real build's surfaces exactly as testing every own box on every ra
 });
 
 describe.runIf(benchmarking)('vehicle render cost benchmark', () => {
-  // The drive spike's parked builds, which its start draws while the model library loads.
-  const spike = [
+  // The vehicle track's parked builds, which its start draws while the model library loads.
+  const trackBuilds = [
     'hatchback_ballast_front',
     'classic_4x4',
     'hatchback_ballast_aft',
@@ -383,13 +383,13 @@ describe.runIf(benchmarking)('vehicle render cost benchmark', () => {
   ];
 
   it('times one parked build drawn whole, and a frame of parked builds that stand unchanged', async () => {
-    const content = driveSpikeRegistry();
-    const all = parked(content, spike);
+    const content = vehicleTrackRegistry();
+    const all = parked(content, trackBuilds);
     const library = landedModels(content, partModels(content, all.vehicles));
     try {
       await Promise.all(partModels(content, all.vehicles).map((id) => library.land(id)));
       const rebuildMs = Object.fromEntries(
-        spike.map((blueprint) => {
+        trackBuilds.map((blueprint) => {
           const { inventory } = parked(content, [blueprint]);
           const timings = Array.from({ length: BENCH_RUNS }, () => {
             const rendered = new VehicleMeshes(content, library.models, scale.blockSize);
@@ -402,7 +402,7 @@ describe.runIf(benchmarking)('vehicle render cost benchmark', () => {
           return [blueprint, median(timings)];
         }),
       );
-      const fleet = parked(content, Array.from({ length: 5 }, () => spike).flat());
+      const fleet = parked(content, Array.from({ length: 5 }, () => trackBuilds).flat());
       const rendered = new VehicleMeshes(content, library.models, scale.blockSize);
       // A sync starts only a few first drawings, so draw the whole fleet before timing its standing frames.
       for (const _ of fleet.ids) {

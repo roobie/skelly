@@ -23,9 +23,9 @@ import {
   WALL_FACE,
   walled,
 } from './vehicleRapierSupport.ts';
-import { api, driveSpikeRegistry, GRAVITY, parkedCars } from './vehicleTestSupport.ts';
+import { api, GRAVITY, parkedCars, vehicleTrackRegistry } from './vehicleTestSupport.ts';
 
-const registry = driveSpikeRegistry();
+const registry = vehicleTrackRegistry();
 const carOf = (id: string) => parkedCars(registry).find(({ blueprint }) => blueprint === id)!;
 const seconds = (value: number): number => Math.round(value / STEP_SECONDS);
 

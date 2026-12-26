@@ -12,22 +12,22 @@
         {
           "position": [20, 20.5, 34],
           "rotation": 0,
-          "template": "drive_spike_step"
+          "template": "vehicle_track_step"
         },
         {
           "position": [40, 20.5, 34],
           "rotation": 0,
-          "template": "drive_spike_bumps"
+          "template": "vehicle_track_bumps"
         },
         {
           "position": [66, 20.5, 34],
           "rotation": 0,
-          "template": "drive_spike_wall"
+          "template": "vehicle_track_wall"
         },
         {
           "position": [80, 20.5, 34],
           "rotation": 0,
-          "template": "drive_spike_ledge"
+          "template": "vehicle_track_ledge"
         }
       ],
       "cover": {
@@ -47,7 +47,7 @@
       },
       "demo": true,
       "ground": 20.5,
-      "id": "driveSpike",
+      "id": "vehicleTrack",
       "lootContext": {
         "tier": "Tier1",
         "usage": []
@@ -108,7 +108,7 @@
         {
           "blueprint": "hatchback_ballast_front",
           "facing": "n",
-          "placementKey": "driveSpike.hatchbackBallastFront",
+          "placementKey": "vehicleTrack.hatchbackBallastFront",
           "position": [-8, 21, 14]
         },
         {
@@ -120,49 +120,49 @@
               "volumeMicrolitres": 30000000
             }
           },
-          "placementKey": "driveSpike.classic4x4",
+          "placementKey": "vehicleTrack.classic4x4",
           "position": [6, 21, 14]
         },
         {
           "blueprint": "hatchback_ballast_aft",
           "facing": "n",
-          "placementKey": "driveSpike.hatchbackBallastAft",
+          "placementKey": "vehicleTrack.hatchbackBallastAft",
           "position": [-8, 21, 10]
         },
         {
           "blueprint": "classic_4x4_independent",
           "facing": "n",
-          "placementKey": "driveSpike.classic4x4Independent",
+          "placementKey": "vehicleTrack.classic4x4Independent",
           "position": [6, 21, 6.5]
         },
         {
           "blueprint": "military_cargo_truck",
           "facing": "n",
-          "placementKey": "driveSpike.militaryCargoTruck",
+          "placementKey": "vehicleTrack.militaryCargoTruck",
           "position": [6, 21, 17.5]
         },
         {
           "blueprint": "military_cargo_truck_bogie",
           "facing": "n",
-          "placementKey": "driveSpike.militaryCargoTruckBogie",
+          "placementKey": "vehicleTrack.militaryCargoTruckBogie",
           "position": [6, 21, 21.5]
         },
         {
           "blueprint": "cv9040",
           "facing": "n",
-          "placementKey": "driveSpike.cv9040",
+          "placementKey": "vehicleTrack.cv9040",
           "position": [-8, 21, 17.399999999999999]
         },
         {
           "blueprint": "light_tactical_vehicle",
           "facing": "n",
-          "placementKey": "driveSpike.lightTacticalVehicle",
+          "placementKey": "vehicleTrack.lightTacticalVehicle",
           "position": [6, 21, 10.5]
         },
         {
           "blueprint": "cab_over_field_car",
           "facing": "n",
-          "placementKey": "driveSpike.cabOverFieldCar",
+          "placementKey": "vehicleTrack.cabOverFieldCar",
           "position": [-8, 21, 6.5]
         }
       ],
