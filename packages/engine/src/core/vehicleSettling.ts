@@ -1,0 +1,539 @@
+/**
+ * Whether the car may move where a part job would put it: down onto its belly as it loses its wheels, or up as it takes
+ * one. See `packages/deadvox/docs/vehicles.md`, "A car without wheels".
+ */
+import type { ModelBox } from '@skelly/thing-core/schema';
+import { actionText } from './actionText.ts';
+import { bodyInTheWay } from './blockEntities.ts';
+import type { Registry } from './content.ts';
+import {
+  boxSource,
+  boxWithin,
+  type ConvexPiece,
+  type ConvexSource,
+  convexPiece,
+  type TurnedBox,
+} from './convexQuery.ts';
+import type { Vec3 } from './coords.ts';
+import { coreMessage } from './coreText.ts';
+import type { Inventory } from './inventory.ts';
+import { type Body, bodyBounds, bodyOverlapsPieces } from './physics.ts';
+import type { SlopeAt } from './rampGround.ts';
+import type { VehicleInstance } from './vehicleInstances.ts';
+import { planLaying, rolls } from './vehicleLaying.ts';
+import { type GroundAt, type PosedPart, posedParts, rampStandsIn, restingFrame, type Unheld } from './vehicleLie.ts';
+import { VehicleOccupancy } from './vehicleOccupancy.ts';
+import {
+  applyPose,
+  bodyPoseOf,
+  carriedPose,
+  composePoses,
+  IDENTITY_POSE,
+  invertPose,
+  type ParkedPlacement,
+  type RigidPose,
+} from './vehiclePose.ts';
+import { buildFramePose, livePartBoxes } from './vehicleProjection.ts';
+
+type Fittings = VehicleInstance['fittings'];
+type SolidAt = (x: number, y: number, z: number) => boolean;
+
+/** What a car moving under a job meets. Cells are blocks of the world; all else is metres. */
+export interface SettleSurroundings {
+  /** Terrain and furniture. */
+  readonly solid: SolidAt;
+  /** The lowest row anything falls to. */
+  readonly floorY: number;
+  /** Terrain alone: what the car may be in where it starts, and into the earth of which a held car's tyre may go. */
+  readonly terrain: SolidAt;
+  /** The terrain's surface, with its slopes. */
+  readonly ground: GroundAt;
+  readonly slopes: SlopeAt;
+  /** Whether the column over the block (`x`, `z`) is there to be read. */
+  readonly loaded: (x: number, z: number) => boolean;
+  readonly otherBuildOverlaps: (piece: ConvexPiece, exceptVehicleId: number, margin: number) => boolean;
+  /** The player's body; undefined while it sits in a seat. */
+  readonly player: () => Body | undefined;
+  readonly others: () => Iterable<Body>;
+  /** The build the player sits in; undefined on foot. */
+  readonly seatedIn: () => number | undefined;
+}
+
+export interface Settling {
+  /** Why the job may not go on. */
+  readonly refusal?: string;
+  /** The refusal is for a body standing there. */
+  readonly somebody?: true;
+  /** Something had to be laid, or the spare was itself in the way, so which pile the spare leaves may decide the answer. */
+  readonly laid?: true;
+  /** Where the car is carried to as the job ends, when it moves. */
+  readonly carried?: RigidPose;
+  /** The cells on and under the car as it stands and will lie, where a part taken off must not be laid. */
+  readonly keepClear?: SolidAt;
+}
+
+/** How deep a part may reach into a solid cell or another build and still count as touching it. */
+const TOUCHING = 0.03;
+/** How far above the car a body or a thing is still on it. */
+const ON_IT = 0.05;
+/** The farthest any corner moves between the poses the way there is tried at. */
+const SWEEP_STEP = 0.1;
+/** How far under the car's lowest point a thing still lies under it. */
+const UNDER_IT = 0.75;
+
+const wheelsOf = (registry: Registry, fittings: Fittings): Fittings =>
+  fittings.filter(({ item }) => rolls(registry, item.type));
+
+const incomingWheels = (registry: Registry, vehicle: VehicleInstance, after: Fittings): Fittings =>
+  wheelsOf(registry, after).filter(({ id }) => !vehicle.fittings.some((fitting) => fitting.id === id));
+
+/** Where the build's wheels sit or can sit, in the vehicle frame. */
+const hubsOf = (registry: Registry, vehicle: VehicleInstance, after: Fittings): readonly Readonly<Vec3>[] => {
+  const hubSites = vehicle.sites.filter(({ service }) => {
+    const capability = service && registry.vehicleMounts.get(service.mount)?.capability;
+    return capability === 'wheel' || capability === 'track';
+  });
+  const wheels = [...wheelsOf(registry, vehicle.fittings), ...wheelsOf(registry, after)];
+  return [...new Map([...wheels, ...hubSites].map(({ at }) => [at.join(), at])).values()];
+};
+
+/** The solid pieces of `of` among the `fittings` the build has. */
+const sourcesOf = (
+  registry: Registry,
+  vehicle: VehicleInstance,
+  fittings: Fittings,
+  of: Fittings = fittings,
+): readonly ConvexSource[] => {
+  const boxes = livePartBoxes(registry, { ...vehicle, fittings }, new Map());
+  return of.flatMap(({ id }) => boxes.get(id)!.pieces);
+};
+
+function* cellsUnder({ bounds }: Pick<PosedPart, 'bounds'>, blockSize: number): Generator<Vec3> {
+  const [low, high] = [bounds.min, bounds.max].map((corner) => corner.map((value) => value / blockSize));
+  for (let x = Math.floor(low![0]!); x < Math.ceil(high![0]!); x++) {
+    for (let y = Math.floor(low![1]!); y < Math.ceil(high![1]!); y++) {
+      for (let z = Math.floor(low![2]!); z < Math.ceil(high![2]!); z++) {
+        yield [x, y, z];
+      }
+    }
+  }
+}
+
+const cellBox = (cell: Readonly<Vec3>, blockSize: number): TurnedBox => ({
+  centre: cell.map((value) => (value + 0.5) * blockSize) as Vec3,
+  half: [blockSize / 2, blockSize / 2, blockSize / 2],
+  yaw: 0,
+});
+
+/**
+ * Whether two boxes overlap by more than `deeper` on every axis. No piece is nearer a thing than its bounds are, so
+ * a part this turns down is never built to be asked.
+ */
+const overlaps = (a: ModelBox, b: ModelBox, deeper = 0): boolean =>
+  ([0, 1, 2] as const).every(
+    (axis) => Math.min(a.max[axis], b.max[axis]) - Math.max(a.min[axis], b.min[axis]) > deeper,
+  );
+
+/** The smallest box holding every part. */
+const enclosing = (parts: readonly PosedPart[]): ModelBox => ({
+  min: [0, 1, 2].map((axis) => Math.min(...parts.map(({ bounds }) => bounds.min[axis]!))) as Vec3,
+  max: [0, 1, 2].map((axis) => Math.max(...parts.map(({ bounds }) => bounds.max[axis]!))) as Vec3,
+});
+
+/**
+ * The cells in the columns the pieces cover, from under the car's lowest point to the first row free above what each
+ * column holds, which is where a thing on the car lies. `occupied` adds the cells the standing build claims.
+ */
+const shadowOf = (
+  parts: readonly PosedPart[],
+  blockSize: number,
+  into: Map<string, Vec3>,
+  occupied: readonly Readonly<Vec3>[] = [],
+): void => {
+  if (parts.length === 0) {
+    return;
+  }
+  const lowest = Math.min(...parts.map(({ bounds }) => bounds.min[1]));
+  const floor = Math.floor((lowest - UNDER_IT) / blockSize);
+  const tops = new Map<string, readonly [number, number, number]>();
+  const reach = (x: number, z: number, top: number) => {
+    const key = `${x},${z}`;
+    tops.set(key, [x, z, Math.max(tops.get(key)?.[2] ?? top, top)]);
+  };
+  for (const [x, y, z] of occupied) {
+    reach(x, z, y + 1);
+  }
+  // By each piece's bounds: its own outline differs little while the car leans no more than ground holds it.
+  for (const {
+    bounds: { min, max },
+  } of parts) {
+    for (let x = Math.floor((min[0] + ON_IT) / blockSize); x * blockSize < max[0] - ON_IT; x++) {
+      for (let z = Math.floor((min[2] + ON_IT) / blockSize); z * blockSize < max[2] - ON_IT; z++) {
+        reach(x, z, Math.ceil(max[1] / blockSize));
+      }
+    }
+  }
+  for (const [x, z, top] of tops.values()) {
+    for (let y = floor; y <= top; y++) {
+      into.set(`${x},${y},${z}`, [x, y, z]);
+    }
+  }
+};
+
+/** A frame part of the way from `a` to `b`. */
+const between = (a: RigidPose, b: RigidPose, share: number): RigidPose => {
+  const origin: ParkedPlacement = { position: [0, 0, 0], yaw: 0 };
+  const [from, to] = [bodyPoseOf(origin, a), bodyPoseOf(origin, b)];
+  const dot = (['x', 'y', 'z', 'w'] as const).reduce((sum, key) => sum + from.rotation[key] * to.rotation[key], 0);
+  const sign = dot < 0 ? -1 : 1;
+  const mix = (start: number, end: number) => start + (end - start) * share;
+  const [x, y, z, w] = (['x', 'y', 'z', 'w'] as const).map((key) =>
+    mix(from.rotation[key], to.rotation[key] * sign),
+  ) as [number, number, number, number];
+  const length = Math.sqrt(x * x + y * y + z * z + w * w);
+  return carriedPose(origin, {
+    position: {
+      x: mix(from.position.x, to.position.x),
+      y: mix(from.position.y, to.position.y),
+      z: mix(from.position.z, to.position.z),
+    },
+    rotation: { x: x / length, y: y / length, z: z / length, w: w / length },
+  });
+};
+
+interface Way {
+  /** The solid parts of the car as it stands, and as it moves. */
+  readonly standing: readonly PosedPart[];
+  readonly sources: readonly ConvexSource[];
+  readonly from: RigidPose;
+  readonly to: RigidPose;
+}
+
+const stepsOf = ({ sources, from, to }: Way): number => {
+  let farthest = 0;
+  for (const { vertices } of sources) {
+    for (const vertex of vertices) {
+      const [a, b] = [applyPose(from, vertex), applyPose(to, vertex)];
+      farthest = Math.max(farthest, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]));
+    }
+  }
+  return Math.max(1, Math.ceil(farthest / SWEEP_STEP));
+};
+
+/** The solid cells the parts reach into. */
+function* solidCells(parts: readonly PosedPart[], solid: SolidAt, blockSize: number): Generator<Vec3> {
+  for (const part of parts) {
+    for (const cell of cellsDeepIn(part.bounds, blockSize)) {
+      if (solid(...cell) && boxWithin(cellBox(cell, blockSize), part.piece(), -TOUCHING)) {
+        yield cell;
+      }
+    }
+  }
+}
+
+/**
+ * The cells the bounds reach more than `TOUCHING` into along every axis: a part is never deeper in a cell than its
+ * bounds are.
+ */
+function* cellsDeepIn({ min, max }: ModelBox, blockSize: number): Generator<Vec3> {
+  if (([0, 1, 2] as const).some((axis) => max[axis] - min[axis] <= TOUCHING)) {
+    return;
+  }
+  const first = (axis: 0 | 1 | 2) => Math.floor((min[axis] + TOUCHING) / blockSize);
+  const end = (axis: 0 | 1 | 2) => Math.ceil((max[axis] - TOUCHING) / blockSize);
+  for (let x = first(0); x < end(0); x++) {
+    for (let y = first(1); y < end(1); y++) {
+      for (let z = first(2); z < end(2); z++) {
+        yield [x, y, z];
+      }
+    }
+  }
+}
+
+/** Whether a body is in the parts, or with `standingOn` also just on top of them. */
+const meets = (
+  body: Body,
+  parts: readonly PosedPart[],
+  { standingOn, blockSize }: { standingOn: boolean; blockSize: number },
+): boolean => {
+  const [x, y, z] = body.pos;
+  const at = (stood: Body): boolean => {
+    const box = bodyBounds(stood, blockSize);
+    const near = parts.filter(({ bounds }) => overlaps(bounds, box));
+    return (
+      near.length > 0 &&
+      bodyOverlapsPieces(
+        stood,
+        near.map(({ piece }) => piece()),
+        blockSize,
+      )
+    );
+  };
+  return at(body) || (standingOn && at({ ...body, pos: [x, y - ON_IT / blockSize, z] }));
+};
+
+/** Whether a ramp stands in one of the parts, at any height: what is in a car is not ground it rests on. */
+const rampIn = (parts: readonly PosedPart[], slopes: SlopeAt, blockSize: number): boolean =>
+  parts.some((part) =>
+    [...cellsUnder(part, blockSize)].some((cell) => {
+      const slope = slopes(...cell);
+      return slope !== undefined && rampStandsIn(part.piece(), cell, slope, { blockSize, deeper: TOUCHING });
+    }),
+  );
+
+/**
+ * Whether another build is in one of the parts: asked of the box around them all first, as most have none near. The box
+ * is asked with no tolerance, since a part can be thinner than `TOUCHING` along one of the box's axes and still be
+ * deeper in a turned build than that along its own.
+ */
+export const otherBuildIn = (
+  parts: readonly PosedPart[],
+  around: Pick<SettleSurroundings, 'otherBuildOverlaps'>,
+  vehicleId: number,
+): boolean =>
+  parts.length > 0 &&
+  around.otherBuildOverlaps(convexPiece(boxSource(enclosing(parts))), vehicleId, 0) &&
+  parts.some(({ piece }) => around.otherBuildOverlaps(piece(), vehicleId, -TOUCHING));
+
+/** How pieces of build `vehicleId` are looked at: which solid cells let them by, and whether ramps count. */
+interface Look {
+  readonly vehicleId: number;
+  readonly blockSize: number;
+  readonly passes: (cell: Vec3) => boolean;
+  readonly ramps: boolean;
+}
+
+/** A refusal for what is in the way, marked where that is a body, which can leave with nothing else changing. */
+type Stopped = Required<Pick<Settling, 'refusal'>> & Pick<Settling, 'somebody'>;
+
+const somebodyIn = (registry: Registry, who: 'player' | 'other'): Stopped => ({
+  refusal: actionText(registry).vehicleParts.inTheWay[who],
+  somebody: true,
+});
+
+/** Who or what the pieces would be in, in the player's words. */
+const foundIn = (
+  registry: Registry,
+  around: SettleSurroundings,
+  parts: readonly PosedPart[],
+  { vehicleId, blockSize, passes, ramps }: Look,
+): Stopped | undefined => {
+  const body = bodyInTheWay(
+    (standing) => meets(standing, parts, { standingOn: false, blockSize }),
+    around.player(),
+    around.others(),
+  );
+  if (body) {
+    return somebodyIn(registry, body);
+  }
+  const blocked =
+    otherBuildIn(parts, around, vehicleId) ||
+    [...solidCells(parts, around.solid, blockSize)].some((cell) => !passes(cell)) ||
+    (ramps && rampIn(parts, around.slopes, blockSize));
+  return blocked ? { refusal: actionText(registry).vehicleParts.inTheWay.other } : undefined;
+};
+
+const NOTHING_PASSES = (): boolean => false;
+
+/** Who or what is on the car as it stands, in the space it moves through, or in it where it ends. */
+const inTheWay = (
+  registry: Registry,
+  around: SettleSurroundings,
+  way: Way,
+  { vehicleId, blockSize }: { vehicleId: number; blockSize: number },
+): Stopped | undefined => {
+  const { standing } = way;
+  const on = bodyInTheWay(
+    (body) => meets(body, standing, { standingOn: true, blockSize }),
+    around.player(),
+    around.others(),
+  );
+  if (on) {
+    return somebodyIn(registry, on);
+  }
+  // Ground the car or its incoming tyre is in where it starts, as a bare hub on the earth, is left on the way and
+  // never ended in.
+  const start = [...standing, ...posedParts(way.sources, way.from)];
+  const left = new Set(
+    [...solidCells(start, around.solid, blockSize)]
+      .filter((cell) => around.terrain(...cell))
+      .map((cell) => cell.join()),
+  );
+  const steps = stepsOf(way);
+  for (let step = 0; step <= steps; step++) {
+    const end = step === steps;
+    const parts = posedParts(way.sources, end ? way.to : between(way.from, way.to, step / steps));
+    const passes = end ? NOTHING_PASSES : (cell: Vec3) => left.has(cell.join());
+    const found = foundIn(registry, around, parts, { vehicleId, blockSize, passes, ramps: end });
+    if (found) {
+      return found;
+    }
+  }
+  return undefined;
+};
+
+interface Job {
+  readonly vehicleId: number;
+  readonly after: Fittings;
+  readonly blockSize: number;
+  /** What moves the part plans where things lie next, so it is not planned here as well. */
+  readonly laidByTransfer?: boolean | undefined;
+}
+
+/** How a job that leaves build `vehicleId` with `after` for fittings moves it, or why it may not. */
+export const planSettling = (inventory: Inventory, around: SettleSurroundings, job: Job): Settling => {
+  const settling = movementOf(inventory, around, job);
+  if (settling.refusal !== undefined || job.laidByTransfer) {
+    return settling;
+  }
+  const { plan, spareInWay } = planLaying(
+    {
+      inventory,
+      solid: around.solid,
+      floorY: around.floorY,
+      blockSize: job.blockSize,
+      feet: inventory.dropFeet(),
+      reachable: (pos) => inventory.canReach(pos),
+    },
+    { ...job, carried: settling.carried, keepClear: settling.keepClear },
+  );
+  if (typeof plan === 'string') {
+    return { refusal: plan, laid: true };
+  }
+  return spareInWay || plan.length > 0 ? { ...settling, laid: true } : settling;
+};
+
+/** What the job does to the car itself, or why it may not move. */
+const movementOf = (
+  inventory: Inventory,
+  around: SettleSurroundings,
+  { vehicleId, after, blockSize }: Job,
+): Settling => {
+  const { registry, vehicles } = inventory;
+  const vehicle = vehicles.get(vehicleId)!;
+  const [had, has] = [wheelsOf(registry, vehicle.fittings).length, wheelsOf(registry, after).length];
+  const hubs = hubsOf(registry, vehicle, after);
+  // A wheel taken off is laid clear of the car as it will lie without any, so it is not in the way of the last one.
+  const bare = after.filter(({ item }) => !rolls(registry, item.type));
+  if (hubs.length === 0 || after.length === 0 || (has === had && has > 0)) {
+    return {};
+  }
+  const taking = has < had;
+  const lies = has === 0 || taking;
+  const sources = sourcesOf(registry, vehicle, taking ? bare : after);
+  const frame = buildFramePose(vehicles, blockSize, vehicleId);
+  const tried: Tried = {
+    vehicleId,
+    blockSize,
+    frame,
+    standing: posedParts(sourcesOf(registry, vehicle, vehicle.fittings), frame),
+    sources,
+    incoming: sourcesOf(registry, vehicle, after, incomingWheels(registry, vehicle, after)),
+    hubs,
+    onWheels: had > 0 && !taking,
+    resting: () =>
+      restingFrame(
+        { solid: lies ? sources : sourcesOf(registry, vehicle, wheelsOf(registry, after)), hubs },
+        tried.frame,
+        {
+          ground: around.ground,
+          blockSize,
+          onlyRaise: !lies,
+          loaded: (x, z) => around.loaded(Math.floor(x / blockSize), Math.floor(z / blockSize)),
+        },
+      ),
+  };
+  // A car with a wheel left stays as it stands. Where its part may not lie is worked out only as the part is laid.
+  if (taking && has > 0) {
+    let cells: Cells | undefined;
+    return {
+      keepClear: (x, y, z) => {
+        cells ??= coveredAt(tried, poseOf(tried.resting()));
+        return cells.has(`${x},${y},${z}`);
+      },
+    };
+  }
+  return movedTo(inventory, around, tried);
+};
+
+type Cells = ReadonlyMap<string, Vec3>;
+
+const poseOf = (resting: RigidPose | Unheld): RigidPose | undefined =>
+  typeof resting === 'string' ? undefined : resting;
+
+/** A car a job would move, and what it is moved with. */
+interface Tried {
+  readonly vehicleId: number;
+  readonly blockSize: number;
+  readonly frame: RigidPose;
+  /** The solid parts of the car as it stands, and as it will move. */
+  readonly standing: readonly PosedPart[];
+  readonly sources: readonly ConvexSource[];
+  /** The wheels the job puts on, and where every wheel sits or can sit. */
+  readonly incoming: readonly ConvexSource[];
+  readonly hubs: readonly Readonly<Vec3>[];
+  /** It takes a wheel while it already stands on one. */
+  readonly onWheels: boolean;
+  readonly resting: () => RigidPose | Unheld;
+}
+
+/** The cells on and under the car as it stands, which `occupied` claims, and as it will at `next`. */
+const coveredAt = (
+  { standing, sources, blockSize }: Tried,
+  next: RigidPose | undefined,
+  occupied: readonly Readonly<Vec3>[] = [],
+): Cells => {
+  const cells = new Map<string, Vec3>();
+  shadowOf(standing, blockSize, cells, occupied);
+  if (next) {
+    shadowOf(posedParts(sources, next), blockSize, cells);
+  }
+  return cells;
+};
+
+/** Why an incoming wheel may not go on a car that stays where it is. */
+const closingRefusal = (
+  registry: Registry,
+  around: SettleSurroundings,
+  { incoming, frame, vehicleId, blockSize }: Tried,
+  look: Pick<Look, 'passes' | 'ramps'>,
+): Settling => foundIn(registry, around, posedParts(incoming, frame), { vehicleId, blockSize, ...look }) ?? {};
+
+const movedTo = (inventory: Inventory, around: SettleSurroundings, tried: Tried): Settling => {
+  const { registry, vehicles } = inventory;
+  const { vehicleId, blockSize, frame, sources, standing } = tried;
+  const unheld = { refusal: coreMessage(registry, 'carGroundWontHold') };
+  const published = (columns: Iterable<Readonly<Vec3>>) => [...columns].every(([x, , z]) => around.loaded(x, z));
+  const occupied = VehicleOccupancy.of(registry, vehicles, blockSize).cellsOf(vehicleId);
+  const hubCells = tried.hubs.map((hub) => applyPose(frame, hub).map((at) => Math.floor(at / blockSize)) as Vec3);
+  if (!(published(coveredAt(tried, undefined, occupied).values()) && published(hubCells))) {
+    return unheld;
+  }
+  const next = tried.resting();
+  if (typeof next === 'string') {
+    // A car already on a wheel is held as it is where a hub hangs over a hole, and its tyre may go into the earth.
+    if (!(tried.onWheels && next === 'noGround')) {
+      return unheld;
+    }
+    return closingRefusal(registry, around, tried, { passes: (cell) => around.terrain(...cell), ramps: false });
+  }
+  const cells = coveredAt(tried, next, occupied);
+  if (!published(cells.values())) {
+    return unheld;
+  }
+  const keepClear: SolidAt = (x, y, z) => cells.has(`${x},${y},${z}`);
+  if (next === frame) {
+    const closing = closingRefusal(registry, around, tried, { passes: NOTHING_PASSES, ramps: true });
+    return closing.refusal ? closing : { keepClear };
+  }
+  if (around.seatedIn() === vehicleId) {
+    return somebodyIn(registry, 'player');
+  }
+  const way = { standing, sources, from: frame, to: next };
+  const stopped = inTheWay(registry, around, way, { vehicleId, blockSize });
+  if (stopped) {
+    return stopped;
+  }
+  const moved = composePoses(next, invertPose(frame));
+  return { carried: composePoses(moved, vehicles.carried(vehicleId)?.pose ?? IDENTITY_POSE), keepClear };
+};

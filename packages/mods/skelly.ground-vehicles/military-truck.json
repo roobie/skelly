@@ -375,6 +375,12 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "front_wheel": {
+            "far": "Far front wheel",
+            "near": "Near front wheel"
+          }
         }
       },
       "workInProgress": false
@@ -403,6 +409,16 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "middle_wheel": {
+            "far": "Far middle wheel",
+            "near": "Near middle wheel"
+          },
+          "rear_wheel": {
+            "far": "Far rear wheel",
+            "near": "Near rear wheel"
+          }
         },
         "split": {
           "through": 0.5,
@@ -745,6 +761,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "hub_10x335",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -23082,6 +23099,19 @@
           "finish": "paint-olive",
           "id": "front_wheel_near",
           "part": "military_truck_wheel",
+          "service": {
+            "mount": "hub_10x335",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "front_wheel",
+            "position": "near",
+            "provider": "military_truck_front_axle"
+          },
           "spin": true,
           "supportedBy": ["front_axle"]
         },
@@ -23091,6 +23121,19 @@
           "id": "front_wheel_far",
           "mirror": true,
           "part": "military_truck_wheel",
+          "service": {
+            "mount": "hub_10x335",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "front_wheel",
+            "position": "far",
+            "provider": "military_truck_front_axle"
+          },
           "spin": true,
           "supportedBy": ["front_axle"]
         },
@@ -23099,6 +23142,19 @@
           "finish": "paint-olive",
           "id": "middle_wheel_near",
           "part": "military_truck_wheel",
+          "service": {
+            "mount": "hub_10x335",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "middle_wheel",
+            "position": "near",
+            "provider": "military_truck_axle"
+          },
           "spin": true,
           "supportedBy": ["rear_axle_0"]
         },
@@ -23108,6 +23164,19 @@
           "id": "middle_wheel_far",
           "mirror": true,
           "part": "military_truck_wheel",
+          "service": {
+            "mount": "hub_10x335",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "middle_wheel",
+            "position": "far",
+            "provider": "military_truck_axle"
+          },
           "spin": true,
           "supportedBy": ["rear_axle_0"]
         },
@@ -23116,6 +23185,19 @@
           "finish": "paint-olive",
           "id": "rear_wheel_near",
           "part": "military_truck_wheel",
+          "service": {
+            "mount": "hub_10x335",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "rear_wheel",
+            "position": "near",
+            "provider": "military_truck_axle"
+          },
           "spin": true,
           "supportedBy": ["rear_axle_1"]
         },
@@ -23125,6 +23207,19 @@
           "id": "rear_wheel_far",
           "mirror": true,
           "part": "military_truck_wheel",
+          "service": {
+            "mount": "hub_10x335",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "rear_wheel",
+            "position": "far",
+            "provider": "military_truck_axle"
+          },
           "spin": true,
           "supportedBy": ["rear_axle_1"]
         },
@@ -23568,6 +23663,19 @@
           "finish": "paint-olive",
           "id": "front_wheel_near",
           "part": "military_truck_wheel",
+          "service": {
+            "mount": "hub_10x335",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "front_wheel",
+            "position": "near",
+            "provider": "military_truck_front_axle"
+          },
           "spin": true,
           "supportedBy": ["front_axle"]
         },
@@ -23577,6 +23685,19 @@
           "id": "front_wheel_far",
           "mirror": true,
           "part": "military_truck_wheel",
+          "service": {
+            "mount": "hub_10x335",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "front_wheel",
+            "position": "far",
+            "provider": "military_truck_front_axle"
+          },
           "spin": true,
           "supportedBy": ["front_axle"]
         },
@@ -23585,6 +23706,19 @@
           "finish": "paint-olive",
           "id": "middle_wheel_near",
           "part": "military_truck_wheel",
+          "service": {
+            "mount": "hub_10x335",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "middle_wheel",
+            "position": "near",
+            "provider": "military_truck_axle"
+          },
           "spin": true,
           "supportedBy": ["rear_axle_0"]
         },
@@ -23594,6 +23728,19 @@
           "id": "middle_wheel_far",
           "mirror": true,
           "part": "military_truck_wheel",
+          "service": {
+            "mount": "hub_10x335",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "middle_wheel",
+            "position": "far",
+            "provider": "military_truck_axle"
+          },
           "spin": true,
           "supportedBy": ["rear_axle_0"]
         },
@@ -23602,6 +23749,19 @@
           "finish": "paint-olive",
           "id": "rear_wheel_near",
           "part": "military_truck_wheel",
+          "service": {
+            "mount": "hub_10x335",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "rear_wheel",
+            "position": "near",
+            "provider": "military_truck_axle"
+          },
           "spin": true,
           "supportedBy": ["rear_axle_1"]
         },
@@ -23611,6 +23771,19 @@
           "id": "rear_wheel_far",
           "mirror": true,
           "part": "military_truck_wheel",
+          "service": {
+            "mount": "hub_10x335",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "rear_wheel",
+            "position": "far",
+            "provider": "military_truck_axle"
+          },
           "spin": true,
           "supportedBy": ["rear_axle_1"]
         },
@@ -23771,6 +23944,13 @@
       ],
       "id": "military_cargo_truck_bogie",
       "name": "Military cargo truck, tandem bogie"
+    }
+  ],
+  "vehicleMounts": [
+    {
+      "capability": "wheel",
+      "id": "hub_10x335",
+      "name": "truck hub"
     }
   ]
 }

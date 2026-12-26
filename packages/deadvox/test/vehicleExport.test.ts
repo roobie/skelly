@@ -93,9 +93,15 @@ const hubModel = (id: string) => ({
 const barredAxle = (...wheelsX: number[]) => {
   const axle = modPart('fixture_cell', ['structure'], undefined, {
     antiRoll: { stiffnessNewtonsPerMetre: 1, dampingNewtonSimSecondsPerMetre: 1 },
+    sites: { wheel: Object.fromEntries(wheelsX.map((_, index) => [`p${index}`, `Wheel ${index}`])) },
   });
-  const wheel = modPart('fixture_wheel', ['structure', 'wheel'], hubModel('fixture_wheel'));
+  // A wheel on a whole blueprint comes off, as content validation asks.
+  const wheel = modPart('fixture_wheel', ['structure', 'wheel'], hubModel('fixture_wheel'), {
+    mount: fixtureMount.id,
+    tyre,
+  });
   return {
+    vehicleMounts: [fixtureMount],
     models: [...axle.models, ...wheel.models],
     items: [...axle.items, ...wheel.items.map((item) => ({ ...item, name: 'Fixture wheel' }))],
     ...blueprint(
@@ -104,8 +110,54 @@ const barredAxle = (...wheelsX: number[]) => {
         ...fitting(`wheel_${index}`, 'fixture_wheel', ['axle']),
         at: [x, 0, 0],
         spin: true,
+        site: { provider: 'fixture_cell', key: 'wheel', position: `p${index}` },
+        service: fixtureService,
       })),
     ),
+  };
+};
+
+/** A wheel, with its work written where `on` says, and the axle's other parts as they are. */
+const itemServiceOnly = () => {
+  const data = barredAxle(0.5, -0.5);
+  const [axle, worked, ...rest] = data.vehicleBlueprints[0]!.fittings;
+  const { service: _service, ...unworked } = worked as { service?: object };
+  return {
+    ...data,
+    items: data.items.map((item) =>
+      item.id === 'fixture_wheel' ? { ...item, vehicle: { ...item.vehicle, service: fixtureService } } : item,
+    ),
+    ...blueprint(axle!, unworked, ...rest),
+  };
+};
+
+/** Two wheels with their work written, each resting on the other. */
+const wheelLoop = () => {
+  const data = barredAxle(0.5, -0.5);
+  return {
+    vehicleMounts: data.vehicleMounts,
+    models: data.models,
+    items: data.items,
+    ...blueprint(
+      { ...fitting('a', 'fixture_wheel', ['b']), service: fixtureService },
+      { ...fitting('b', 'fixture_wheel', ['a']), service: fixtureService },
+    ),
+  };
+};
+
+/** A wheel under a part whose work only its item names. */
+const wheelUnderUnworked = () => {
+  const data = barredAxle(0.5, -0.5);
+  const cap = modPart('fixture_cap', ['structure'], undefined, {
+    mount: fixtureMount.id,
+    service: fixtureService,
+  });
+  const { fittings } = data.vehicleBlueprints[0]!;
+  return {
+    ...data,
+    models: [...data.models, ...cap.models],
+    items: [...data.items, ...cap.items],
+    ...blueprint(...fittings, fitting('cap', 'fixture_cap', ['wheel_0'])),
   };
 };
 
@@ -114,6 +166,7 @@ const tyre = {
   lateral: { friction: 1, peakSlip: 0.1, relaxationMetres: 0.3 },
 };
 const fixtureMount = { id: 'fixture_hub', name: 'fixture hub', capability: 'wheel' };
+const fixtureService = { mount: fixtureMount.id, timeGameMinutes: 1, qualities: {} };
 
 /** Two wheels of one mount: the second takes the room of `box`, and may grip as it likes. */
 const wheelPair = (box: { min: number[]; max: number[] }, grip = tyre) => {
@@ -415,6 +468,9 @@ describe('vehicle export contract', () => {
       'vehicleBlueprints[0].fittings',
     ],
     ['an anti-roll bar with both its wheels on one side', barredAxle(0.5, 1), 'vehicleBlueprints[0].fittings'],
+    ['a wheel whose work only its item names', itemServiceOnly(), '.fittings[1].service'],
+    ['a wheel under a part whose work only its item names', wheelUnderUnworked(), '.fittings[1]'],
+    ['two serviced wheels resting on each other', wheelLoop(), 'vehicleBlueprints[0].fittings'],
     [
       'an engine burning a liquid no pack registers',
       fixtureEngine('fixture_no_such_fuel'),

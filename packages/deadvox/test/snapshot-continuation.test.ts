@@ -122,7 +122,14 @@ describe('fixture save/load continuation', () => {
     // Sunset falls between milliseconds, which no authored start does and the site's power clock refuses.
     const start = Math.floor(dusk) - 60;
     const [cx, cz] = fixtureActorColumn;
-    const pos: [number, number, number] = [cx * 32 + 20, 1, cz * 32 + 20];
+    // On the ground, so the actor stays at its marker.
+    const [x, z] = [cx * 32 + 20, cz * 32 + 20];
+    const ground = terrainFor(fixtureSite, registry, scale, seed).surface!.height(
+      x,
+      z,
+      terrainHeight(seed, terrainShapeOf(registry), scale, x, z),
+    );
+    const pos: [number, number, number] = [x, ground + 1, z];
     const marker = { type: 'shambler', pos, window: { fromGameTimeOfDay: dusk } };
     const timedSite: Site = {
       terrain: { kind: 'natural' },

@@ -122,6 +122,18 @@ const VEHICLE_CAPABILITIES = [
 
 export type VehicleCapability = (typeof VEHICLE_CAPABILITIES)[number];
 
+/**
+ * What every vehicle part of a kind asks, whatever vehicle carries it: a whole build's part of a kind has its work
+ * written, and none heavier than a person handles by hand moves in a part job.
+ */
+export const VehiclePartKindSchema = strictObject({
+  id: Id,
+  /** The parts this row speaks for; the one row without it speaks for every part no other row names. */
+  capability: optional(picklist(VEHICLE_CAPABILITIES)),
+  /** The heaviest of them one person handles by hand. */
+  handKilograms: Positive,
+});
+
 /** A named interface between a part and the places that take it. */
 export const VehicleMountSchema = strictObject({
   id: Id,

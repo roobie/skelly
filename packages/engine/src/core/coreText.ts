@@ -92,6 +92,8 @@ export const CORE_MESSAGE_SLOTS = {
   noFittingPart: [],
   partNeedsSupport: [],
   partSupportsOthers: [],
+  partNeedsLifting: [],
+  carGroundWontHold: [],
   leftHand: [],
   partCount: ['count', 'total'],
   stillLit: [],

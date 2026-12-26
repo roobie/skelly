@@ -56,9 +56,12 @@ export interface WorkSite {
   readonly fault?: SiteFault;
   /** What the fitted part holds, in words. */
   readonly holds?: string;
-  /** Lists a site that offers no work now with those that do, and numbers it on the model. */
+  /**
+   * Lists the site with those that offer work, and numbers it on the model, without its services being read: a
+   * producer that judges them when read sets it wherever it knows the site goes there.
+   */
   readonly kept?: boolean;
-  /** What the player can do at the site; none where it offers no work. */
+  /** What the player can do at the site; none where it offers no work. The screen reads the shown site's alone. */
   readonly services: readonly SiteService[];
 }
 

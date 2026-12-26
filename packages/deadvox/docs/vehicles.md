@@ -17,6 +17,7 @@ read_if:
   - you change how a vehicle's stowed kit is drawn, where it sits in its slot, what it blocks or how it is picked
   - you change how the player gets in, rides in or gets out of a vehicle
   - you change the physics of a moving vehicle, or the terrain colliders under it
+  - you change what taking a car's wheels off or putting them on does to where it stands
 ---
 
 # Content vehicles
@@ -352,9 +353,9 @@ standard, so its mount names no vehicle and one wheel serves every build that ha
 body fits no other, so its mount carries that body's name.
 
 Geometry is not measured in play, so a mount promises what its parts do and the room they take. Content validation
-holds every part of a mount to the capability, and a wheel to having a tyre. Room is checked for wheels only: a wheel
-is built about its axle, so one wheel's reach can be held against another's. No rule says what room another kind of
-part takes, so whoever gives two such parts one mount must see that each fits wherever the other goes. Grip and wear
+holds every part of a mount to the capability, and a wheel or a track to having a tyre. Room is checked for wheels
+only: a wheel is built about its axle, so one wheel's reach can be held against another's. No rule says what room
+another kind of part takes, so whoever gives two such parts one mount must see that each fits wherever the other goes. Grip and wear
 may differ, since that is what makes one wheel better than another. A blueprint's work site asks for the mount of the
 part it parks there, or that part could not go back. See `packages/engine/src/core/schema/items.ts`,
 `VehicleMountSchema`, and `packages/engine/src/core/vehicleBlueprint.ts`, `mountRoomIssues` and `fittingIssues`.
@@ -368,6 +369,24 @@ refusal. One row for each type says enough. A mount that only holds things up sh
 a driver would take one for another by. The engine says which parts fit and why not, and the screen shows that answer,
 so a row never disagrees with the command. See `packages/engine/src/core/craftCommands.ts`,
 `CraftCommands.vehicleFitOptions`.
+
+### Every part of a kind comes off
+
+Everything that looks like a vehicle is a vehicle in the same way, with no exceptions: a player who has taken a wheel off
+one car expects it of every other, so which vehicle carries a part never decides what can be done with it. Where that
+costs performance, the cost is what gets solved.
+
+- **Work belongs to the kind of part.** One table holds what every part of a kind asks; a blueprint adds only the mount
+  and the place's name. A kind lands on every blueprint of every pack in one change, and content validation keeps it so:
+  a part of a listed kind needs its work, and whatever rests on it needs work too, or it could never come off. See
+  `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `partKinds`, and
+  `packages/engine/src/core/vehicleBlueprint.ts`, `partWorkIssues`.
+- **A hub is a real fit.** Two vehicles share one only where either's wheel would bolt to the other and take the same
+  room there.
+- **Every place in a build has its own name,** so a player and a refusal can say which of eight wheels is meant.
+- **A part too heavy by hand keeps its work and is refused,** saying it takes lifting gear. The work is true of it
+  whoever lifts, so what changes with the gear is the refusal alone. The same limit holds for fitting one. See
+  `packages/engine/src/core/vehiclePartJob.ts`, `partServiceRefusal`.
 
 ### Parked vehicles hold level ground
 
@@ -605,6 +624,41 @@ draws it between the last two physics steps, so the frame rate shows in the pict
   kerb that a slope covers, a fence post it passes. Walls stop a car without it
   (`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `createRapierPort`). The solver's own contact margin, a couple
   of centimetres, still reaches ahead of the hull, and walls and resting cars rely on it.
+
+### A car without wheels
+
+A car with no wheels left lies flat on its belly, since a car left hanging on nothing reads as broken. The pose is
+computed from the build and the ground, and only the saved pose changes; see
+`packages/engine/src/core/vehicleLie.ts`, `restingFrame`. Waking the car and letting the physics settle it is ruled out:
+a save refuses a moving car with nobody in it, its ground would have to load without the player, a free car rolls away on
+a slope, and what falls off the roof may land under it.
+
+- **It takes the plane of the ground under its hubs, not its old tilt.** A car driven on two wheels can stand nose-down
+  on level ground.
+- **While one wheel is left it stands as it did,** as if on the jack; driving it lets the bare corners down by the
+  physics.
+- **A wheel going on raises it, and never lowers it.** A car already on a wheel takes another as it is where a hub hangs
+  over a hole, loaded ground with none in reach: something else is holding it. Ground not loaded, too steep or too
+  uneven under the hubs is not a hole, and refuses as for any car.
+- **No pose strands it.** A pose is taken only if the ground under the hubs as they would then lie holds it, so a wheel
+  can always be put back.
+- **The job refuses where the car cannot move:** see `packages/engine/src/core/vehicleSettling.ts`, `planSettling`. It
+  is asked at Start, at each resume and as the job ends. The car the player sits in does not move under them.
+- **A wheel never closes around anything,** whether or not the car moves: a body, furniture or another build.
+- **What the car is in as it starts, it may pass through only if it is ground,** which it leaves; where it ends it
+  overlaps nothing solid, a ramp at any height included. The way there is tried in steps, not swept: the end is exact,
+  and a corner clipped on the way costs nothing.
+- **The wheel taken off is laid clear of the car as it will lie,** so the game never puts a thing where the next job
+  moves it again.
+- **A loose thing does not stop a job.** What lies on or under a car that moves, or where a new wheel goes, is laid
+  beside it, since there is nowhere else it could go and picking it up first is a chore with no choice in it.
+- **Nothing is laid where the player cannot pick it up.**
+- **Start asks what the end will ask.** Where everything the job moves would lie is planned on the car as the job
+  leaves it, so no work is spent on a job that has nowhere to put things; see
+  `packages/engine/src/core/vehicleLaying.ts`, `planLaying`.
+- **The Work on screen judges the shown site alone, and its rows share verdicts until reach changes,** because
+  judging where a car would go takes long enough to stall the screen. Start, and the job, judge for themselves. A
+  refusal for somebody in the way is asked again while it shows, since they can leave without reach changing.
 
 ### Opening parts
 

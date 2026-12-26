@@ -883,6 +883,20 @@ export class VehicleInstances {
     this.rebuilt(id);
   }
 
+  /**
+   * Only build `id`, standing with `fittings` and carried by `pose` or else as it is, for asking which cells it would
+   * then fill. Nothing is copied or checked, so it is for reading alone.
+   */
+  alone(id: number, fittings: VehicleInstance['fittings'], pose: RigidPose | undefined): VehicleInstances {
+    const only = new VehicleInstances();
+    only.store.restore([[id, { ...this.store.get(id)!, fittings }]], id + 1);
+    const carried = pose ?? this.carries.get(id)?.pose;
+    if (carried) {
+      only.carries.set(id, { pose: copyPose(carried), moving: false });
+    }
+    return only;
+  }
+
   /** Replaces one validated build without disturbing other instance identities or projections. */
   replace(registry: Registry, id: number, vehicle: VehicleInstance): void {
     const before = this.store.get(id);

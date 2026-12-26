@@ -196,6 +196,26 @@ export const convexPiece = ({ vertices, faces, steep }: ConvexSource): ConvexPie
   return { vertices: vertices.map((vertex) => [...vertex]), planes, edges, bounds, steep: steep === true };
 };
 
+/** `piece` carried by `move`, which turns and shifts without bending, so what was proven of it still holds. */
+export const carriedPiece = (
+  { vertices, planes, edges, steep }: ConvexPiece,
+  move: (point: Readonly<Vec3>) => Readonly<Vec3>,
+): ConvexPiece => {
+  const zero = move([0, 0, 0]);
+  const turn = (direction: Readonly<Vec3>): Vec3 => sub(move(direction), zero);
+  const carried = vertices.map((vertex): Vec3 => [...move(vertex)]);
+  return {
+    vertices: carried,
+    planes: planes.map(({ normal, offset }) => {
+      const turned = turn(normal);
+      return { normal: turned, offset: offset + dot(turned, zero) };
+    }),
+    edges: edges.map((edge) => canonicalDirection(turn(edge))),
+    bounds: boundsOfVertices(carried),
+    steep,
+  };
+};
+
 /** A box that stands upright or is turned about the vertical: `yaw` 0 lies along the axes, and turns x towards -z. */
 export interface TurnedBox {
   readonly centre: Readonly<Vec3>;
@@ -331,6 +351,14 @@ export const boxRelation = (box: TurnedBox, piece: ConvexPiece): Relation => {
  * than the margin still counts, so this never misses what is that near.
  */
 export const boxWithin = (box: TurnedBox, piece: ConvexPiece, margin: number): boolean => {
+  // An unturned box's own axes are among those asked, and the piece's bounds answer them without measuring the rest.
+  const { min, max } = piece.bounds;
+  const past = (low: number, high: number, axis: 0 | 1 | 2) =>
+    Math.min(box.centre[axis] + box.half[axis], high) - Math.max(box.centre[axis] - box.half[axis], low) <=
+    CONTACT_EPSILON - margin;
+  if (box.yaw === 0 && (past(min[0], max[0], 0) || past(min[1], max[1], 1) || past(min[2], max[2], 2))) {
+    return false;
+  }
   const own = boxAxes(box);
   return axesBetween(box, piece).every((axis) => overlapOn(box, own, axis) > CONTACT_EPSILON - margin);
 };

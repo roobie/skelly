@@ -1072,6 +1072,7 @@ const actor = obj({
   figureSeed: safeInt,
   incapacitated: bool,
   searched: opt(bool),
+  awaitsGround: opt(bool),
   body,
   facing: vec3,
   dismemberRng: tuple(safeInt, safeInt, safeInt, safeInt),
