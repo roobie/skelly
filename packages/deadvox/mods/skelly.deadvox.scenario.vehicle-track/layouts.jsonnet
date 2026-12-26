@@ -13,6 +13,9 @@ local roughZ = 44;
 local roughHill(x) = { kind: 'hill', centre: [x, roughZ], radii: [24, 18], rise: 2 };
 // Just the tracks and the hills, with a margin for the view to reach past the lanes' ends.
 local bounds = { x0: -40, z0: -80, x1: straightEnd + 40, z1: 80 };
+// Every parked vehicle is fuelled, since an engine burns its tank and does not start on an empty one. Twins hold the
+// same, so they stay equal in mass.
+local fuel(liquid, litres, tank='fuel_tank') = { [tank]: { liquid: liquid, volumeMicrolitres: litres * 1000000 } };
 {
   // Hidden, so the handbrake look parks on the same grade without a second hill to keep in step.
   roughHill:: roughHill,
@@ -39,26 +42,22 @@ local bounds = { x0: -40, z0: -80, x1: straightEnd + 40, z1: 80 };
     cover: import 'tools/content/lib/treeless-cover.json',
     // Facing north puts a vehicle's nose along world +x, down the lanes.
     vehicles: [
-      { blueprint: 'hatchback_ballast_front', placementKey: 'vehicleTrack.hatchbackBallastFront', position: [-8, 21, 14], facing: 'n' },
-      {
-        // Fuelled, since an engine burns its tank.
-        blueprint: 'classic_4x4', placementKey: 'vehicleTrack.classic4x4', position: [6, 21, 14], facing: 'n',
-        liquids: { fuel_tank: { liquid: 'gasoline', volumeMicrolitres: 30000000 } },
-      },
+      { blueprint: 'hatchback_ballast_front', placementKey: 'vehicleTrack.hatchbackBallastFront', position: [-8, 21, 14], facing: 'n', liquids: fuel('gasoline', 20) },
+      { blueprint: 'classic_4x4', placementKey: 'vehicleTrack.classic4x4', position: [6, 21, 14], facing: 'n', liquids: fuel('gasoline', 30) },
       // The hatchback's mass-placement twin, beside it on the pad and clear of the lanes.
-      { blueprint: 'hatchback_ballast_aft', placementKey: 'vehicleTrack.hatchbackBallastAft', position: [-8, 21, 10], facing: 'n' },
+      { blueprint: 'hatchback_ballast_aft', placementKey: 'vehicleTrack.hatchbackBallastAft', position: [-8, 21, 10], facing: 'n', liquids: fuel('gasoline', 20) },
       // The 4x4's twin on independent supports, with the same mass and wheels, clear of the lanes beside the pad's far edge.
-      { blueprint: 'classic_4x4_independent', placementKey: 'vehicleTrack.classic4x4Independent', position: [6, 21, 6.5], facing: 'n' },
+      { blueprint: 'classic_4x4_independent', placementKey: 'vehicleTrack.classic4x4Independent', position: [6, 21, 6.5], facing: 'n', liquids: fuel('gasoline', 30) },
       // A heavy build on three axles, on the pad's far side from the player so it hides none of the cars.
-      { blueprint: 'military_cargo_truck', placementKey: 'vehicleTrack.militaryCargoTruck', position: [6, 21, 17.5], facing: 'n' },
+      { blueprint: 'military_cargo_truck', placementKey: 'vehicleTrack.militaryCargoTruck', position: [6, 21, 17.5], facing: 'n', liquids: fuel('diesel', 100) },
       // The truck's twin on a tandem bogie, beside it.
-      { blueprint: 'military_cargo_truck_bogie', placementKey: 'vehicleTrack.militaryCargoTruckBogie', position: [6, 21, 21.5], facing: 'n' },
+      { blueprint: 'military_cargo_truck_bogie', placementKey: 'vehicleTrack.militaryCargoTruckBogie', position: [6, 21, 21.5], facing: 'n', liquids: fuel('diesel', 100) },
       // A build that steers by its two tracks, on the far side like the truck, so the ground is tried under tracks too.
-      { blueprint: 'cv9040', placementKey: 'vehicleTrack.cv9040', position: [-8, 21, 17.4], facing: 'n' },
+      { blueprint: 'cv9040', placementKey: 'vehicleTrack.cv9040', position: [-8, 21, 17.4], facing: 'n', liquids: fuel('diesel', 100, 'fuel_tank_near') },
       // A wheeled build on portal axles, which leave more room under them than a road car's.
-      { blueprint: 'light_tactical_vehicle', placementKey: 'vehicleTrack.lightTacticalVehicle', position: [6, 21, 10.5], facing: 'n' },
+      { blueprint: 'light_tactical_vehicle', placementKey: 'vehicleTrack.lightTacticalVehicle', position: [6, 21, 10.5], facing: 'n', liquids: fuel('diesel', 50) },
       // Solid portal axles to compare with the tactical vehicle's independent ones.
-      { blueprint: 'cab_over_field_car', placementKey: 'vehicleTrack.cabOverFieldCar', position: [-8, 21, 6.5], facing: 'n' },
+      { blueprint: 'cab_over_field_car', placementKey: 'vehicleTrack.cabOverFieldCar', position: [-8, 21, 6.5], facing: 'n', liquids: fuel('gasoline', 30) },
     ],
     actors: [],
     // Beside the tracked build and facing the pad, so taking the nearest car takes the one whose drive is the newest to try.

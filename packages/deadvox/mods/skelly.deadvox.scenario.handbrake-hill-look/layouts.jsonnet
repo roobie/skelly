@@ -20,7 +20,11 @@ local top = ground + hill.rise + 0.5;
     woodlands: [],
     // Facing north puts the nose along world +x, down the hill's longer flank.
     vehicles: [
-      { blueprint: 'hatchback', placementKey: 'handbrakeHillLook.hatchback', position: [crown[0], top, crown[1]], facing: 'n' },
+      {
+        blueprint: 'hatchback', placementKey: 'handbrakeHillLook.hatchback', position: [crown[0], top, crown[1]], facing: 'n',
+        // An engine does not start on an empty tank.
+        liquids: { fuel_tank: { liquid: 'gasoline', volumeMicrolitres: 20000000 } },
+      },
     ],
     actors: [],
     // Beside the car on its lot, so the look link's drive view takes it.
