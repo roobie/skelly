@@ -2,7 +2,8 @@
 read_if:
   - you build or change vehicle handling (suspension geometry, sway and roll, tyres and brakes, or the driveline)
   - you add handling data to a vehicle part, or decide which part carries it
-  - you decide where handling code lives, or what of it the drive spike or a contact model owns
+  - you decide where handling code lives, or what of it a contact model owns
+  - you retag a car's steered wheels, rewire its drive links, or change who shifts, starts or brakes it
   - you ask why a swapped engine or a stripped axle changes how a car drives
 tags: [deadvox, adr, vehicles, driving, handling, content]
 ---
@@ -13,8 +14,8 @@ tags: [deadvox, adr, vehicles, driving, handling, content]
 
 ## Context
 
-A car runs and handles by the parts fitted; see `DESIGN.md`, "Vehicles". The drive
-spike's car models are stand-ins: one drag coefficient and air density stand in for every
+A car runs and handles by the parts fitted; see `DESIGN.md`, "Vehicles". What no part
+states is a stand-in: one drag coefficient and air density stand in for every
 body (see `packages/engine/src/core/vehicleResistance.ts`, `resistanceOf`), and one set of suspension and tyre
 constants holds every car up (see `src/vehicleMotion/raycastModel.ts`,
 `RAYCAST_TUNING`). The parts already say which wheels steer, and a wheel takes that role from its support
@@ -59,9 +60,7 @@ production code from its first line, and its data is content on the parts.
   the vehicle model (`packages/engine/src/core/vehicleBlueprint.ts`, `assembledVehicle`)
   and are reached through `packages/engine/src/vehicles.ts`. They turn what a contact model
   measured at each wheel into forces; the contact model casts the wheels and applies those
-  forces.
-- **The spike is a bench.** It drives and measures the modules; no handling logic lives
-  under `src/debug/`.
+  forces. No handling logic lives under `src/debug/`.
 
 The boundary with Slice 6 is in `SLICE-6.md`, "Driving and unattended motion".
 
@@ -188,8 +187,59 @@ sit, so a build's wheelbase and track set its inner and outer angles with no dat
 their own. Axles in tandem cannot all point at that centre, so the centre lies between
 them and each scrubs sideways through a turn, as a real bogie does.
 
-Handling written inside the spike would have to be lifted out and proven again before
-Slice 6 could use it, so it starts where it will stay. Vehicle simulation is a mechanism
+A wheel takes its role from its support chain (wheel, hub, axle), so `steered` belongs on
+the steered axle or knuckle, never inferred from position. A support chain cannot say
+which axle a shaft feeds, which is why drive follows links. The steering wheel carries
+`steering_control` and the gearboxes `transmission`, so the driver's seat is the one
+nearest the wheel. A road car, one with a steering wheel, has at least one driven wheel
+and steered wheels ahead of the middle of its wheels. A build is tracked because a
+fitting of it carries `track`, not because of what it is called or where its wheels sit,
+and a track is driven when it rests on something a drive link feeds. A build with a
+driven track on each side steers by them, so it needs no steering wheel, and its driver's
+seat is its foremost one. The steer is added to one side's drive and taken from the
+other's (`packages/engine/src/core/vehicleWheelDrive.ts`, `driveEffort`), since a new
+control would only split what one axis already says, and with no throttle the build turns
+where it stands. A track run backwards to turn is not in reverse gear.
+
+Spring rate and damping come from the share of the mass the centre of mass puts on each
+wheel, so a heavy or rear-heavy build differs with no tuning, and there is no bump stop,
+since a travel limit launched the car. Every damper reads the body's motion before any
+spring has pushed, and every tyre before any tyre has, so the order the wheels are listed
+in cannot decide whether a build turns off a step or climbs it. Wheels a solid axle or a
+bogie couples hang from one beam (`packages/engine/src/core/vehicleSuspension.ts`,
+`hangWheels`). The beam is massless, because a beam with mass would need a body or joint
+per axle, and its articulation is a height, because engines round trigonometry
+differently. An anti-roll bar only moves force from one wheel to the other
+(`packages/engine/src/core/vehicleSuspension.ts`, `barDamping`): a tyre cannot pull, and
+a push clamped on one wheel alone would leave the bar adding energy.
+
+No model states a top speed: a build's engine, ratios and final drives drive it against
+rolling resistance and drag, so what is fitted decides how fast it goes. Reverse is a gear
+of the box, so content tunes it by one ratio. A differential is open, so a wheel off the
+ground keeps its share of the torque and spins up, and the redline holds the engine as a
+rev limiter does: a step passes the most drive that leaves the engine no faster than its
+redline. A drive cut for whole steps would let wheelspin race far past the redline and
+drop back on the next step. An automatic box weighs each gear by the net torque the step
+would pass the wheels at the speed of those on the ground, as a transmission that detects
+wheelspin does, and one rule reading one speed keeps the box from shifting up and back
+down every step or two. Who shifts is the gearbox part's data, because it is a property of
+the box. A hand-shifted box holds the gear asked for, shifts with an automatic clutch and
+refuses a gear that would turn the engine past its redline or backwards, since no engine
+damage yet makes a wrecked engine a choice. The clutch may slip only for the box's slip
+allowance while the throttle is open and the engine would turn below idle; past it the
+engine stalls. That allowance lets first gear pull away up a hill while top gear from rest
+stalls. Pulling away, the slipping clutch holds the revs the pedal asks for, because
+closed at idle the engine would lug the build short of its grip. See
+`packages/engine/src/core/vehicleDriveline.ts`, `Powertrain`.
+
+A car stands with its engine stopped, and the starter is its one key: held on a stopped
+engine it starts it, held afresh on a running one it stops it. Only the driver or a stall
+stops an engine, so getting out can leave one running. The handbrake is a lever that stays
+as the driver left it. A build's gear, range and engine belong to the car rather than the
+contact model that carries it, so nothing but the driver restarts an engine.
+
+Handling written inside a debug harness would have to be lifted out and proven again
+before the game could use it, so it starts where it stays. Vehicle simulation is a mechanism
 the runtime owns, not the product; see `docs/decisions/0009-content-defined-products.md`,
 "Package boundaries". The simulation core is where
 [ADR 0008](0008-deterministic-world.md)'s rule on numbers holds, so the modules use only

@@ -595,9 +595,6 @@ draws it between the last two physics steps, so the frame rate shows in the pict
   how fast any body may move. A unit small enough to ease a car gently out of a wall caps speed below the fastest
   builds, and one large enough for them shoves an overlapped car. The two never matter at once, so the port picks the
   unit before every step from the body's speed (`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `SOLVER_UNITS`).
-  On open flat ground the game handles as the drive spike does. It parts from the spike where a body meets the ground:
-  the smaller unit settles a contact a little differently, and the port's envelopes and the spike's boxes do not touch
-  the same edges.
 - **Each piece of ground has one mesh for its slopes.** A save holds the solver's state, every collider in it whole. A
   solid hull for each slope triangle made up nearly all of a moving car's save and stalled the game at each autosave
   (`packages/deadvox/src/vehicleMotion/terrainSurfaces.ts`, `pieceColliders`). The mesh is the slope's surface with
@@ -609,6 +606,37 @@ draws it between the last two physics steps, so the frame rate shows in the pict
   kerb that a slope covers, a fence post it passes. Walls stop a car without it
   (`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `createRapierPort`). The solver's own contact margin, a couple
   of centimetres, still reaches ahead of the hull, and walls and resting cars rely on it.
+
+### Driving from the seat
+
+Driving and sitting in a car are input contexts of their own, so their keys need no debug gate; see
+`packages/deadvox/CONTROLS.md`, "Driving and seated contexts". The controls advance once per physics step, not per
+frame, so how fast the wheel turns does not depend on the frame rate
+(`packages/engine/src/game/driverControls.ts`, `DriveControls`). While the player sits in the car the avatar is drawn in
+their seat, placed from the same interpolated pose as the build's drawing, so the player reads as in the car through its
+glass and never lags it between steps (`packages/presentation/src/vehicle/driverSeat.ts`, `seatedFigureAt`). The seat
+part's model says where hips rest on it, so a build seats its driver by fitting a seat, and the seated pose is the figure
+row's (`packages/mods/skelly.body/figures-player.jsonnet`, `seatedPose`), so a mod changes either as content. The seat
+view looks out of the avatar's own eyes, so it leaves out the head the camera stands in
+(`packages/presentation/src/render/playView.ts`, `looksFromOwnEyes`).
+
+The mouse turns a free look relative to the car's heading (`packages/presentation/src/vehicle/driveLook.ts`,
+`DriveLook`). The look stays where the player leaves it, because a view that springs back fights a driver checking a
+side road; steered back near the centre it eases into the exact centre, so recentring needs no precise aim. Above a
+creeping speed (`FREE_LOOK_SPEED`) the yaw range narrows with speed and the look is eased back inside it, as a driver's
+attention narrows to the road; a passenger's look keeps its full turn, as "Openings and the way to a seat" says.
+
+A part works a pedal because it carries that control's capability, and shows a value because its model says what it
+indicates, so a build gets moving pedals and needles from content alone and code names no part
+(`packages/presentation/src/vehicle/cab.ts`, `pedalClock` and `gaugeClock`). The clutch works itself, so its pedal
+shows what the drive does with it; a driver's own clutch input would be a scope change, since the drive would then
+answer to it. The speedometer reads what the driven wheels turn the gearbox at, as a mechanical one does, so a spinning
+wheel races it and a locked one stops it (`packages/engine/src/core/vehicleDriveline.ts`, `Powertrain`, `roadSpeed`).
+
+The base game drives in first person only (`packages/deadvox/DESIGN.md`, "First person only"). Debugging aids stand
+the camera behind the car and at its wheel, pedals and gauges
+(`packages/deadvox/src/debug/driveView/driveView.ts`, `createDriveDebugView`), in one list cycled by one key with the
+seat view first, so a further view is one more entry.
 
 ### A car without wheels
 

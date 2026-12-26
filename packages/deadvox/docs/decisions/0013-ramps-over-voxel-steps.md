@@ -18,10 +18,15 @@ tags: [deadvox, adr, vehicles, driving, terrain, voxels]
 
 Arcade cars stop at a voxel step, and the raycast model climbs it only
 where the hull clears a block, so a contact model alone does not make voxel ground
-drivable. The spike compared voxels, a smoothed heightfield and ramp cells; see
-`docs/vehicle-feasibility.md`, "Drive spike physics world". A heightfield cannot show
-an overhang or a tunnel, and ramp cells keep the voxel solids and ease only the rises.
-Ramps drove best.
+drivable. A spike compared voxels, a smoothed heightfield and ramp cells. A heightfield
+cannot show an overhang or a tunnel, and ramp cells keep the voxel solids and ease only
+the rises. Ramps drove best.
+
+A one-cell ramp is 45 degrees, steeper than a low car's approach angle, which is why
+loose ground eases over a run of several cells. A wedge per direction was rejected: it
+catches wheels at the corners of a raised area and when crossed at an angle, on its
+side faces, gaps and steps, where one height per corner node meets any approach angle
+with a slope.
 
 ## Decision
 
@@ -151,7 +156,7 @@ would show. They cost more triangles than flat faces; see
 `packages/engine/src/core/rampMesh.ts`, `rampMesh`. That cost passed its reading on
 the reference laptop class, so slopes are on in every start; how to measure it again
 is in `docs/deferred-assertions.md`. One switch turns them on and off for the drawing
-and every game ground query at once, all but the drive spike's, because a slope drawn
+and every game ground query at once, all but the vehicle colliders', because a slope drawn
 but not walked, or walked but not drawn, is worse than none; see
 `packages/engine/src/core/rampSwitch.ts`, `RampSwitch`. The debug hash and the debug
 action can turn them off, so a look or a measurement can compare both; see
