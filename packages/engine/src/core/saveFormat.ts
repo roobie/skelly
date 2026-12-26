@@ -949,6 +949,7 @@ const longJob = (jobType: Schema, extra: Record<string, Schema> = {}) =>
     ...extra,
     stopped: bool,
     last: nonNegative,
+    forecastMissed: opt(bool),
     elapsed: opt(nonNegative),
     workUid: opt(positiveInt),
     bookUid: opt(positiveInt),

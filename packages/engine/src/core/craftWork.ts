@@ -17,10 +17,11 @@ import {
   sameDisassemblyOutputs,
   samePieceDisassembly,
 } from './disassembly.ts';
-import { type Inventory, validateWorkItem } from './inventory.ts';
+import { type Inventory, keptByVersion, validateWorkItem } from './inventory.ts';
 import { type Item, repairCeiling } from './items.ts';
-import type { CraftActionHooks, CraftRepair } from './longAction.ts';
+import { type CraftActionHooks, type CraftRepair, workedTo } from './longAction.ts';
 import type { PartHosts, PartJob, PartJobContext, PartServiceWork } from './partService.ts';
+import { POWER_UNITS } from './powerContent.ts';
 import type { ReachSnapshot } from './reach.ts';
 import { recipeSkillRequirements } from './recipeSkills.ts';
 import { type CellDisassemblyPlan, rubbleClearWork } from './rubble.ts';
@@ -561,119 +562,137 @@ export const craftActionHooks = (
     /** The player lays hands on a standing piece to work on it; returns why they can't go on. */
     handle?: (piece: BlockEntity) => ActionRefusal | undefined;
   },
-): CraftActionHooks => ({
-  handle: (job) => {
-    const piece = jobPiece(inventory, job);
-    return piece && handle?.(piece);
-  },
-  admit: (plan, repair, judged) => {
-    const stowed = plannedItems(plan)
-      .map((item) => inventory.stowedMovingRefusal(item))
-      .find(Boolean);
-    if (stowed) {
-      return stowed;
-    }
-    const snapshot = reach();
-    if (plan.kind === 'craft') {
-      return craftAdmission(inventory, plan, snapshot, { character, repair });
-    }
-    if (plan.kind === 'pieceDisassembly') {
-      const current = planPieceDisassembly(plan.entity, snapshot, character);
+): CraftActionHooks => {
+  const forecastItem = keptByVersion(inventory, (uid) => inventory.itemByUid(uid));
+  return {
+    handle: (job) => {
+      const piece = jobPiece(inventory, job);
+      return piece && handle?.(piece);
+    },
+    admit: (plan, repair, judged) => {
+      const stowed = plannedItems(plan)
+        .map((item) => inventory.stowedMovingRefusal(item))
+        .find(Boolean);
+      if (stowed) {
+        return stowed;
+      }
+      const snapshot = reach();
+      if (plan.kind === 'craft') {
+        return craftAdmission(inventory, plan, snapshot, { character, repair });
+      }
+      if (plan.kind === 'pieceDisassembly') {
+        const current = planPieceDisassembly(plan.entity, snapshot, character);
+        return (
+          pieceTakeApartRefusal(inventory, plan.entity, pieces, { boarding: plan.boarding }) ??
+          pieceQualityRefusal(inventory, plan.entity, plan.boarding, snapshot) ??
+          (current && samePieceDisassembly(current, plan) ? undefined : coreMessage(inventory.registry, 'yieldChanged'))
+        );
+      }
+      if (plan.kind === 'cellDisassembly') {
+        return cellDisassemblyAdmission(inventory, plan);
+      }
+      if (plan.kind === 'partService') {
+        return partJobRefusal(inventory, parts, plan, { snapshot, character, judged });
+      }
+      return disassemblyAdmission(inventory, plan, snapshot, character);
+    },
+    begin: (plan, repair) => inventory.beginWork(plan, repair, parts)?.uid,
+    owns: (uid) => inventory.itemByUid(uid)?.work !== undefined,
+    settle: () => inventory.settleMachines(),
+    resume: (uid) => {
+      const work = inventory.itemByUid(uid)?.work;
+      const snapshot = reach();
+      if (work?.kind !== 'craft' || !runningMachineRefusal(inventory, work, snapshot)) {
+        return;
+      }
+      const [other] = usableStations(inventory.registry.recipes.get(work.recipe)!, snapshot);
+      if (other) {
+        work.machine = other.entity.uid;
+        inventory.version += 1;
+      }
+    },
+    validate: (uid, running, judged) => {
+      const item = inventory.itemByUid(uid);
+      const work = item?.work;
+      if (!(item && work)) {
+        return coreMessage(inventory.registry, 'gone');
+      }
+      if (!inputsValid(inventory, item)) {
+        return coreMessage(inventory.registry, 'craftInputsChanged');
+      }
+      const host = hostOf(inventory, item);
+      if (work.kind === 'pieceDisassembly') {
+        return (
+          pieceTakeApartRefusal(inventory, host, pieces, { work: item, boarding: work.boarding }) ??
+          pieceQualityRefusal(inventory, host, work.boarding, reach())
+        );
+      }
+      if (work.kind === 'partService') {
+        const context = { snapshot: reach(), character, work: item, running, judged };
+        return partJobRefusal(inventory, parts, parts?.hosted(item, work), context);
+      }
+      if (!handsReady(inventory, item, host !== undefined)) {
+        return coreMessage(inventory.registry, 'workNeedsBothHands');
+      }
+      const snapshot = reach();
       return (
-        pieceTakeApartRefusal(inventory, plan.entity, pieces, { boarding: plan.boarding }) ??
-        pieceQualityRefusal(inventory, plan.entity, plan.boarding, snapshot) ??
-        (current && samePieceDisassembly(current, plan) ? undefined : coreMessage(inventory.registry, 'yieldChanged'))
+        runningMachineRefusal(inventory, running ? work : undefined, snapshot) ??
+        heldWorkRefusal(inventory, item, snapshot, character)
       );
-    }
-    if (plan.kind === 'cellDisassembly') {
-      return cellDisassemblyAdmission(inventory, plan);
-    }
-    if (plan.kind === 'partService') {
-      return partJobRefusal(inventory, parts, plan, { snapshot, character, judged });
-    }
-    return disassemblyAdmission(inventory, plan, snapshot, character);
-  },
-  begin: (plan, repair) => inventory.beginWork(plan, repair, parts)?.uid,
-  owns: (uid) => inventory.itemByUid(uid)?.work !== undefined,
-  settle: () => inventory.settleMachines(),
-  resume: (uid) => {
-    const work = inventory.itemByUid(uid)?.work;
-    const snapshot = reach();
-    if (work?.kind !== 'craft' || !runningMachineRefusal(inventory, work, snapshot)) {
-      return;
-    }
-    const [other] = usableStations(inventory.registry.recipes.get(work.recipe)!, snapshot);
-    if (other) {
-      work.machine = other.entity.uid;
-      inventory.version += 1;
-    }
-  },
-  validate: (uid, running, judged) => {
-    const item = inventory.itemByUid(uid);
-    const work = item?.work;
-    if (!(item && work)) {
-      return coreMessage(inventory.registry, 'gone');
-    }
-    if (!inputsValid(inventory, item)) {
-      return coreMessage(inventory.registry, 'craftInputsChanged');
-    }
-    const host = hostOf(inventory, item);
-    if (work.kind === 'pieceDisassembly') {
-      return (
-        pieceTakeApartRefusal(inventory, host, pieces, { work: item, boarding: work.boarding }) ??
-        pieceQualityRefusal(inventory, host, work.boarding, reach())
-      );
-    }
-    if (work.kind === 'partService') {
-      const context = { snapshot: reach(), character, work: item, running, judged };
-      return partJobRefusal(inventory, parts, parts?.hosted(item, work), context);
-    }
-    if (!handsReady(inventory, item, host !== undefined)) {
-      return coreMessage(inventory.registry, 'workNeedsBothHands');
-    }
-    const snapshot = reach();
-    return (
-      runningMachineRefusal(inventory, running ? work : undefined, snapshot) ??
-      heldWorkRefusal(inventory, item, snapshot, character)
-    );
-  },
-  advance: (uid, seconds) => {
-    const work = inventory.itemByUid(uid)!.work!;
-    // A machine's job moves by the power it is served (`src/core/machineWork.ts`, `MachineWork`), not by this.
-    if (!(work.kind === 'craft' && work.machine !== undefined)) {
-      work.elapsed = Math.min(work.duration, work.elapsed + seconds);
-      inventory.version += 1;
-    }
-    return work.elapsed === work.duration;
-  },
-  finish: (uid): ActionRefusal | undefined => {
-    const item = inventory.itemByUid(uid);
-    const work = item?.work;
-    if (!(item && work)) {
-      return undefined;
-    }
-    if (work.kind === 'pieceDisassembly') {
-      finishPieceTakeApart(inventory, item, pieces, { feet, calendar });
-      return undefined;
-    }
-    if (work.kind === 'partService') {
-      finishPartService(inventory, parts, { item, work }, { snapshot: reach(), character, feet });
-      return undefined;
-    }
-    if (work.kind === 'cellDisassembly') {
-      releaseCellClear(inventory, item, work, {
-        feet,
-        calendar,
-        ...(rubble ? { clear: rubble.clear } : {}),
-      });
-      return undefined;
-    }
-    return finishFuelledWork(inventory, item, work, { character, snapshot: reach(), feet, calendar });
-  },
-  cancel: (uid) => {
-    const item = inventory.itemByUid(uid);
-    if (item) {
-      inventory.releaseWork(item, false, { feet: feet() });
-    }
-  },
-});
+    },
+    advance: (uid, seconds) => {
+      const work = inventory.itemByUid(uid)!.work!;
+      // A machine's job moves by the power it is served (`src/core/machineWork.ts`, `MachineWork`), not by this.
+      if (!(work.kind === 'craft' && work.machine !== undefined)) {
+        work.elapsed = workedTo(work.elapsed + seconds, work.duration);
+        inventory.version += 1;
+      }
+      return work.elapsed === work.duration;
+    },
+    remaining: (uid) => {
+      const work = forecastItem(uid)?.work;
+      if (!work) {
+        return;
+      }
+      const gameSeconds = work.duration - work.elapsed;
+      if (!(work.kind === 'craft' && work.machine !== undefined)) {
+        return { gameSeconds };
+      }
+      // Power counts to the nearest whole Game millisecond, which may fall short of the end, so it asks for one more.
+      return {
+        gameSeconds: gameSeconds + 1 / POWER_UNITS.gameMillisecondsPerGameSecond,
+        since: inventory.machinesSettledAt(),
+      };
+    },
+    finish: (uid): ActionRefusal | undefined => {
+      const item = inventory.itemByUid(uid);
+      const work = item?.work;
+      if (!(item && work)) {
+        return undefined;
+      }
+      if (work.kind === 'pieceDisassembly') {
+        finishPieceTakeApart(inventory, item, pieces, { feet, calendar });
+        return undefined;
+      }
+      if (work.kind === 'partService') {
+        finishPartService(inventory, parts, { item, work }, { snapshot: reach(), character, feet });
+        return undefined;
+      }
+      if (work.kind === 'cellDisassembly') {
+        releaseCellClear(inventory, item, work, {
+          feet,
+          calendar,
+          ...(rubble ? { clear: rubble.clear } : {}),
+        });
+        return undefined;
+      }
+      return finishFuelledWork(inventory, item, work, { character, snapshot: reach(), feet, calendar });
+    },
+    cancel: (uid) => {
+      const item = inventory.itemByUid(uid);
+      if (item) {
+        inventory.releaseWork(item, false, { feet: feet() });
+      }
+    },
+  };
+};

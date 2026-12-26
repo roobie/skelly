@@ -16,6 +16,8 @@ export interface SystemSpec {
   readonly maxStep?: number;
   /** Dormant systems must not split unrelated work or catch up time before they became active. */
   readonly enabled?: () => boolean;
+  /** The simulation time of the system's next known event: a step that would run past it ends there. */
+  readonly nextEvent?: () => number | undefined;
   /** One step of `dt` simulation seconds, ending at simulation time `time`. */
   readonly tick: (dt: number, time: number) => void;
 }
@@ -194,7 +196,14 @@ export class Scheduler {
   }
 
   private stepFor(entry: Entry, c: number): number {
-    return Math.min(entry.maxStep, entry.step * Math.max(1, c));
+    const step = Math.min(entry.maxStep, entry.step * Math.max(1, c));
+    const event = entry.spec.nextEvent?.();
+    if (event === undefined) {
+      return step;
+    }
+    // An event at or behind the cursor would give a step that moves nothing, over and over.
+    const left = event - entry.done;
+    return left > SCHEDULER_TIME_EPSILON && left < step ? left : step;
   }
 
   private syncSuspension(entry: Entry): boolean {

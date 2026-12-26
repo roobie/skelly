@@ -129,6 +129,43 @@ describe('a job on a powered workstation', () => {
     expect(demand(cancelled), 'cancelled').toBe(idle);
   });
 
+  it('sped up, is done when its time is up', () => {
+    const f = machineSession();
+    const { sim } = f.session;
+    sim.scheduler.advance(3.1);
+    started(f);
+    const from = sim.calendar;
+    const { duration } = f.work()!.work!;
+    for (let frame = 0; frame < 100_000 && !planks(f); frame++) {
+      sim.scheduler.advance(1 / 60, 30);
+    }
+    expect(planks(f)).toBe(true);
+    expect(Math.abs(sim.calendar - from - duration)).toBeLessThan(1);
+  });
+
+  it('sped up, a restored job whose power failed stops when the uninterrupted one does', async () => {
+    const f = started();
+    // Leave less than one large step of work, so the step to it is a shortened one.
+    run(f, f.work()!.work!.duration - 100, 30);
+    f.press(generator, false);
+    run(f, 8, 30);
+    f.session.inventory.settleMachines();
+    expect(stopped(f)).toBe(false);
+    const snapshot = f.session.snapshot({ worldId: 'machine-world', characterId: 'miller' });
+    const { snapshot: saved } = await decodeSave(await encodeFixture(snapshot), {
+      version: formatVersion,
+      contentLookup: (...query) => lookupSaveContent(machineContent, ...query),
+    });
+    const stopTime = (session: Session) => {
+      for (let frame = 0; frame < 10_000 && !stopped(session); frame++) {
+        session.session.sim.scheduler.advance(1 / 60, 30);
+      }
+      expect(stopped(session)).toBe(true);
+      return session.session.sim.time;
+    };
+    expect(stopTime(machineSession({ restore: saved }))).toBeCloseTo(stopTime(f), 6);
+  });
+
   it('stops when the power goes, keeps its progress and inputs, and continues only when asked', () => {
     const f = started();
     const loose = f.sticks();

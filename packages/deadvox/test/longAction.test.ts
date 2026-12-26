@@ -200,6 +200,7 @@ describe('core long actions', () => {
               settle: () => undefined,
               resume: () => undefined,
               advance: () => false,
+              remaining: () => undefined,
               finish: () => undefined,
               cancel: () => undefined,
             };
@@ -224,6 +225,19 @@ describe('core long actions', () => {
     }
     expect(restored.sim.actions.job).toMatchObject({ jobType: 'craft', stopped: false });
     expect(restored.sim.compression.c).toBe(COMPRESSION_CAPS_FIXTURE.craft);
+  });
+  it('a craft taken up between two large steps is done when its time is up', () => {
+    const { sim, payload } = start();
+    sim.actions.stop();
+    sim.scheduler.advance(3.1);
+    expect(sim.actions.resume()).toBeUndefined();
+    const from = sim.calendar;
+    const left = payload.duration - payload.elapsed;
+    for (let frame = 0; frame < 20_000 && sim.actions.job; frame++) {
+      advanceLiveFrame(sim, realSeconds(1 / 60));
+    }
+    expect(sim.actions.job).toBeUndefined();
+    expect(Math.abs(sim.calendar - from - left)).toBeLessThan(1);
   });
   it('movement stops wait without leaving a continuation prompt', () => {
     const { sim } = make();
