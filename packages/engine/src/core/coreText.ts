@@ -103,6 +103,8 @@ export const CORE_MESSAGE_SLOTS = {
   noWheels: [],
   noEngine: [],
   noDrive: [],
+  noBattery: [],
+  flatBattery: [],
   noFuelTank: [],
   liquidSourceEmpty: [],
   liquidWrongKind: ['liquid'],

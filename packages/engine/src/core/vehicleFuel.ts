@@ -17,7 +17,10 @@ const WATTS_PER_KILOWATT = 1000;
 type Fitting = VehicleInstance['fittings'][number];
 
 /** The first engine in the build, which is the one that drives it. */
-export const engineOf = (registry: Registry, vehicle: VehicleInstance): VehicleEngine | undefined => {
+export const engineOf = (
+  registry: Registry,
+  vehicle: { readonly fittings: readonly { readonly item: { readonly type: string } }[] },
+): VehicleEngine | undefined => {
   for (const { item } of vehicle.fittings) {
     const engine = registry.items.get(item.type)?.vehicle?.engine;
     if (engine) {

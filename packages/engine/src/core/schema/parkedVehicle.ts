@@ -1,6 +1,6 @@
 import { array, check, maxValue, minValue, nonEmpty, number, optional, picklist, pipe, record, string } from 'valibot';
 import { LiquidAmountSchema } from './items.ts';
-import { Id } from './primitives.ts';
+import { Fraction, Id } from './primitives.ts';
 
 /**
  * A fixture's worn share of a piece's durability, so a look that checks condition starts from a known band. Below 1,
@@ -30,6 +30,8 @@ export const ParkedVehicleFields = {
   wear: optional(record(Id, FixtureWear)),
   /** Fitted vessels that stand filled, such as a fuel tank, in place of their factory contents. */
   liquids: optional(record(Id, LiquidAmountSchema)),
+  /** Fitted batteries that stand part charged, as a share of capacity, in place of full. */
+  charge: optional(record(Id, Fraction)),
   /** Fitted parts that open, such as a locker's shutter, that stand open in place of shut. */
   open: optional(array(Id)),
   /** Parts that are gone: their sites stand empty, and the room kept for the vehicle stays that of the whole one. */

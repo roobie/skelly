@@ -188,6 +188,7 @@ const stage = (runtime: Runtime) => {
     inputs: {
       wear: { [STARTER]: 0.3 },
       liquids: { [tank]: { liquid: 'gasoline', volumeMicrolitres: TANK_MICROLITRES } },
+      charge: { battery: 0.25 },
       open: ['rear_door'],
     },
   });

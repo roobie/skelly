@@ -20,6 +20,8 @@ const ENGINE: VehicleEngine = {
   fuel: 'gasoline',
   idleLitresPerSimHour: 1,
   litresPerKilowattHour: 0.3,
+  startWattHours: 1,
+  chargingWatts: 100,
 };
 const STEERING = { turnPerSimSecond: 2.5, centrePerSimSecond: 4 };
 const MANUAL: VehicleGearbox = {

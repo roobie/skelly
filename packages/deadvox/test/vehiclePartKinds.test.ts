@@ -55,6 +55,14 @@ describe('validation of a part of a kind', () => {
     expect(issuesOf([...hatchback.fittings, cap]).map(({ path }) => path)).toEqual([at('')]);
   });
 
+  it('refuses a battery that holds no charge', () => {
+    const { consumable: _consumable, ...bare } = registry.items.get('car_battery')!;
+    const items = new Map(registry.items).set(bare.id, bare);
+    expect(issuesOf(hatchback.fittings, { ...registry, items }).map(({ id, path }) => [id, path])).toEqual([
+      [bare.id, '.consumable'],
+    ]);
+  });
+
   it('refuses a track with no tyre on a track mount', () => {
     const [track] = [...registry.items.values()].filter(({ vehicle }) => vehicle?.capabilities.includes('track'));
     const { tyre: _tyre, ...bare } = track!.vehicle!;

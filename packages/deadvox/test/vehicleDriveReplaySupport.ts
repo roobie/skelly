@@ -106,6 +106,8 @@ interface GameOptions {
   readonly content?: Registry;
   /** Fittings a new world's build comes without. */
   readonly absent?: readonly string[];
+  /** The share of charge a new world's build has in each named battery; full where unnamed. */
+  readonly charge?: Readonly<Record<string, number>>;
   /** The ground where it is not flat. */
   readonly floor?: Floor;
   /** Where the player stands as the world begins. */
@@ -123,6 +125,7 @@ export const driveGame = ({
   litres,
   content = registry,
   absent,
+  charge,
   floor = FLAT_FLOOR,
   spawn = [ORIGIN[0] + 6, 1, ORIGIN[2] + 3],
   origin = ORIGIN,
@@ -235,7 +238,7 @@ export const driveGame = ({
   const { inventory, sim } = session;
   const id = start
     ? [...inventory.vehicles.records][0]![0]
-    : registerFuelled(inventory, { blueprint, placementKey: 'drive', origin, facing: 'n' }, { litres, absent });
+    : registerFuelled(inventory, { blueprint, placementKey: 'drive', origin, facing: 'n' }, { litres, absent, charge });
   driver = createDriver({
     yielded: () => false,
     registry: content,

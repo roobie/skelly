@@ -132,6 +132,8 @@ export interface CraftRow {
   placement?: { order: 'spot-first' | 'review-first'; pinned: boolean; spot?: string };
   /** Where a fit's spare lies, worded. */
   where?: string;
+  /** What a fit's spare holds, as a fitted one's row says it. */
+  holds?: string;
   /** Take apart's read-only yield; crafting and repair choose inputs instead. */
   yields?: { name: string; count: number }[];
   reason: ActionRefusal | undefined;

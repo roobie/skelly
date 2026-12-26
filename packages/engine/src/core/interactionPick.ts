@@ -1,4 +1,3 @@
-import type { ModelBox } from '@skelly/thing-core/schema';
 import type { BlockEntity } from './blockEntities.ts';
 import type { Vec3 } from './coords.ts';
 import type { EntityId } from './entities.ts';
@@ -15,7 +14,7 @@ import type { SolidAt } from './raycast.ts';
 import { pileScatterPlacements } from './scatterPile.ts';
 import { PILE_DISPLAY_KIND } from './schema.ts';
 import type { VehicleFiller } from './vehicleFillers.ts';
-import type { VehiclePartProjection } from './vehicleProjection.ts';
+import { type AimedPart, vehiclePartAlong } from './vehiclePartRay.ts';
 
 export type InteractionTarget =
   | { readonly kind: 'cell'; readonly cell: Vec3; readonly distanceBlocks: number }
@@ -80,7 +79,7 @@ interface InteractionPickOptions extends FurniturePickOptions {
    * `isOpaque` must leave vehicle cells out: the cells round each box outward, so they would hide the part behind its
    * own rasterized cells.
    */
-  readonly vehicleParts?: Iterable<Pick<VehiclePartProjection, 'vehicleId' | 'fittingId' | 'boxes' | 'stowed'>>;
+  readonly vehicleParts?: Iterable<AimedPart>;
   /** The vehicle filler cap the ray meets with no vehicle's part in front (`vehicleFillers.ts`). */
   readonly vehicleFiller?: (direction: Vec3) => { filler: VehicleFiller; distanceMetres: number } | undefined;
 }
@@ -336,34 +335,19 @@ const nearestVehiclePart = (
   options: InteractionPickOptions,
   direction: Vec3,
 ): Extract<InteractionTarget, { kind: 'vehicle' }> | undefined => {
-  let nearest: Extract<InteractionTarget, { kind: 'vehicle' }> | undefined;
-  const consider = (boxes: Iterable<ModelBox>, target: Omit<NonNullable<typeof nearest>, 'distanceBlocks'>) => {
-    for (const { min, max } of boxes) {
-      const distanceBlocks = rayBoxDistance({
-        origin: options.origin,
-        direction,
-        low: min.map((metres) => metres / options.blockSize) as Vec3,
-        high: max.map((metres) => metres / options.blockSize) as Vec3,
-        maxDistance: options.maxDistance,
-      });
-      if (distanceBlocks !== undefined && (!nearest || distanceBlocks < nearest.distanceBlocks)) {
-        nearest = { ...target, distanceBlocks };
-      }
-    }
-  };
-  for (const { vehicleId, fittingId, boxes, stowed } of options.vehicleParts ?? []) {
-    consider(boxes, { kind: 'vehicle', vehicleId, fittingId });
-    for (const { slot, boxes: kit } of stowed) {
-      consider(kit, { kind: 'vehicle', vehicleId, fittingId, slot });
-    }
+  const hit = vehiclePartAlong(options.vehicleParts ?? [], {
+    origin: options.origin.map((blocks) => blocks * options.blockSize) as Vec3,
+    direction,
+    maxDistanceMetres: options.maxDistance * options.blockSize,
+  });
+  if (!hit) {
+    return undefined;
   }
-  return nearest;
+  const { distanceMetres, ...part } = hit;
+  return { kind: 'vehicle', ...part, distanceBlocks: distanceMetres / options.blockSize };
 };
 
-/**
- * The vehicle target along the ray: a cap it meets wins over part boxes, since the cap's pick has already tested the
- * ray against every vehicle's shape, which a tilted vehicle's boxes overstate.
- */
+/** The vehicle target along the ray: a cap it meets wins over the parts, since the cap's pick has already tested them. */
 const aimedVehicle = (
   options: InteractionPickOptions,
   direction: Vec3,
