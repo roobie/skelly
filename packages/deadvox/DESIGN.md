@@ -2064,7 +2064,8 @@ behind unrelated declarations. See `packages/mods/skelly.graphics/graphics.jsonn
 - **The credits screen** lists every source, CC0 included: the title linked to
   its page, the author, the licence linked to its text, and what we changed. It
   opens from the start and pause card, and it's how we give the credit CC BY
-  asks for. Entries that differ in nothing but their link appear once, listing
+  asks for. A layered sound is one entry that links the page of every work in
+  it, so no author's page is left to be found in the changes text. Entries that differ in nothing but their link appear once, listing
   each distinct link: packs split from one another share sources, and each pack
   links its own recipe, so one entry keeps the list short and every link. The
   merged entry hides which mod ships it, which is accepted. Differing `changes`
