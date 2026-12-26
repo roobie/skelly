@@ -9,7 +9,9 @@ import { disassemblyLiquidOutputs, disassemblyOutputs, pieceDisassemblyOutputs }
 import { isMachine } from './machineWork.ts';
 import { magazineSpec } from './magazine.ts';
 import {
+  type ConstructiveBundleResult,
   type ConstructiveClosureView,
+  type ConstructiveRecipeWitnessResult,
   solveConstructiveBundle,
   solveConstructiveMaxTarget,
   solveConstructiveRecipeWitness,
@@ -36,7 +38,7 @@ import {
 } from './reachabilityPower.ts';
 import {
   isRepairRecipe,
-  recipeOperatingResourcesReplenish,
+  recipeOperatingResourcesUnconditionallyReplenish,
   repairExecutabilityIssue,
   type SkillClosureView,
   SkillProgressionEngine,
@@ -201,6 +203,11 @@ interface ClosureState {
   readonly unlockedConditionalFurniture: Set<string>;
   readonly knowledge: Set<string>;
   readonly nonSkillKnowledge: Set<string>;
+  readonly startingKnown: ReadonlySet<string>;
+  readonly unconditionalBookKnown: Set<string>;
+  readonly unconditionalNonSkillKnowledge: Set<string>;
+  readonly allowBooks: boolean;
+  readonly repeatableFloor: Map<string, number>;
   readonly skills: Map<string, number>;
   readonly workstations: Set<string>;
   readonly unpoweredWorkstations: Set<string>;
@@ -217,6 +224,10 @@ interface ClosureState {
   readonly stats: { recipeEvaluations: number; itemPropagations: number };
   readonly constructiveUnproven: Set<string>;
   readonly unproven: CapabilityDiagnostic[];
+  verifyBoundRecipeWitness?: (
+    recipe: RecipeDef,
+    requiredWorkstationFurnitureId: string,
+  ) => ConstructiveRecipeWitnessResult;
 }
 
 interface ClosureWorklist {
@@ -530,17 +541,55 @@ const noteItemHousingSource = (state: ClosureState, itemId: string, housingOwner
 
 // ---- Constructive finite copy bounds for craftable cables, filled vessels, and self-disassembly tools ----
 
-const toConstructiveView = (state: ClosureState, preserveSoleItems?: ReadonlySet<string>): ConstructiveClosureView => ({
+const skillUnlockMetAt = (registry: Registry, recipe: RecipeDef, skills: ReadonlyMap<string, number>): boolean => {
+  const unlock = recipe.skillUnlock;
+  if (!unlock) {
+    return false;
+  }
+  return !claimed(registry.skills, unlock.skill) || (skills.get(unlock.skill) ?? SKILL_LEVEL_MIN) >= unlock.level;
+};
+
+const computeUnconditionalKnowledge = (
+  index: StaticReachabilityIndex,
+  state: ClosureState,
+  floor: ReadonlyMap<string, number> = state.repeatableFloor,
+): Set<string> => {
+  const out = new Set<string>(state.unconditionalNonSkillKnowledge);
+  for (const [role, entries] of index.recipesBySkillUnlock) {
+    const level = claimed(index.registry.skills, role)
+      ? (floor.get(role) ?? SKILL_LEVEL_MIN)
+      : Number.POSITIVE_INFINITY;
+    for (const entry of entries) {
+      if (entry.level > level) {
+        break;
+      }
+      out.add(entry.recipe);
+    }
+  }
+  return out;
+};
+
+const toConstructiveView = (
+  state: ClosureState,
+  preserveSoleItems?: ReadonlySet<string>,
+  overrides?: {
+    readonly skills?: ReadonlyMap<string, number> | undefined;
+    readonly executableRecipes?: ReadonlySet<string> | undefined;
+    readonly unconditionalKnowledge?: ReadonlySet<string> | undefined;
+  },
+): ConstructiveClosureView => ({
   items: state.items,
   filledLiquids: state.filledLiquids,
   craftableEntities: state.craftableEntities,
   craftableBlocks: state.craftableBlocks,
-  executableRecipes: state.executableRecipes,
-  skills: state.skills,
+  executableRecipes: overrides?.executableRecipes ?? state.executableRecipes,
+  skills: overrides?.skills ?? state.skills,
   replenishingItems: state.replenishing.items,
   replenishingLiquids: state.replenishing.liquids,
   power: state.power,
   preserveSoleItems,
+  unconditionalKnowledge: overrides?.unconditionalKnowledge ?? state.unconditionalNonSkillKnowledge,
+  allowBooks: state.allowBooks,
 });
 
 const noteConstructiveUnproven = (state: ClosureState, key: string, unproven: boolean): void => {
@@ -664,9 +713,18 @@ const recordIgniterAndVesselCapabilities = (refs: ClosureRefs, def: ItemDef): vo
   }
 };
 
-const recordBookRecipes = (state: ClosureState, worklist: ClosureWorklist, recipes: readonly string[]): void => {
+const recordBookRecipes = (
+  state: ClosureState,
+  worklist: ClosureWorklist,
+  recipes: readonly string[],
+  isUnconditionalBook: boolean,
+): void => {
   for (const recipeId of recipes) {
     state.nonSkillKnowledge.add(recipeId);
+    if (isUnconditionalBook) {
+      state.unconditionalBookKnown.add(recipeId);
+      state.unconditionalNonSkillKnowledge.add(recipeId);
+    }
     if (state.knowledge.has(recipeId)) {
       continue;
     }
@@ -733,7 +791,9 @@ const recordItemCapabilities = (params: {
     enqueueConsumableDeviceQualities(index, worklist, itemId);
   }
   if (allowBooks && def.book) {
-    recordBookRecipes(state, worklist, def.book.recipes);
+    const isUnconditionalBook =
+      world.replenishingItems.has(itemId) || (world.directFiniteItemCaps.get(itemId) ?? 0) >= 1;
+    recordBookRecipes(state, worklist, def.book.recipes, isUnconditionalBook);
   }
   recordItemToolQualities(refs, itemId, def);
 };
@@ -944,13 +1004,18 @@ const hasMachineEnergyCover = (
   );
 };
 
-const hasDirectUnpoweredOrInfiniteWorkstation = (
-  index: StaticReachabilityIndex,
-  world: WorldSources,
-  state: ClosureState,
-  stationId: string,
-): boolean => {
+const hasDirectUnpoweredOrInfiniteWorkstation = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly state: ClosureState;
+  readonly stationId: string;
+  readonly requiredFurnitureId?: string | undefined;
+}): boolean => {
+  const { index, world, state, stationId, requiredFurnitureId } = params;
   for (const furnId of index.furnitureByWorkstation.get(stationId) ?? []) {
+    if (requiredFurnitureId !== undefined && furnId !== requiredFurnitureId) {
+      continue;
+    }
     const def = index.registry.furniture.get(furnId);
     if (!def?.workstation) {
       continue;
@@ -1163,17 +1228,35 @@ const hasDirectRecipeWitness = (params: {
   readonly world: WorldSources;
   readonly recipe: RecipeDef;
   readonly state: ClosureState;
+  readonly unconditionalKnowledge: ReadonlySet<string>;
   readonly preserveSoleItems?: ReadonlySet<string> | undefined;
+  readonly requiredWorkstationFurnitureId?: string | undefined;
 }): boolean => {
-  const { index, world, recipe, state, preserveSoleItems } = params;
+  const { index, world, recipe, state, unconditionalKnowledge, preserveSoleItems, requiredWorkstationFurnitureId } =
+    params;
   if (isRepairRecipe(recipe)) {
     return false;
   }
-  if (hasTrivialDirectWitness(recipe, state, preserveSoleItems)) {
+  if (!unconditionalKnowledge.has(recipe.id)) {
+    return false;
+  }
+  if (!skillsReady(index.registry, recipe.skills, state.repeatableFloor)) {
+    return false;
+  }
+  if (requiredWorkstationFurnitureId === undefined && hasTrivialDirectWitness(recipe, state, preserveSoleItems)) {
     return true;
   }
   const station = typeof recipe.workstation === 'string' ? recipe.workstation : undefined;
-  if (station !== undefined && !hasDirectUnpoweredOrInfiniteWorkstation(index, world, state, station)) {
+  if (
+    station !== undefined &&
+    !hasDirectUnpoweredOrInfiniteWorkstation({
+      index,
+      world,
+      state,
+      stationId: station,
+      requiredFurnitureId: requiredWorkstationFurnitureId,
+    })
+  ) {
     return false;
   }
   const componentItems = collectRecipeComponentItems(recipe);
@@ -1774,38 +1857,93 @@ const drainDerivationWorklist = (ctx: DerivationCtx): boolean => {
   return changed;
 };
 
-// ---- Indexed incremental replenishing pool (gated on operating resource replenishment) ----
+// ---- Indexed incremental replenishing pool (strictly unconditional replenishment only) ----
+
+interface UncondReplenishHelpers {
+  readonly hasUncondItem: (id: string) => boolean;
+  readonly uncondQualitiesMet: (qualities: Readonly<Record<string, number>> | undefined) => boolean;
+  readonly uncondHandheldModifier: (quality: string) => number;
+}
+
+const createUncondReplenishHelpers = (
+  index: StaticReachabilityIndex,
+  world: WorldSources,
+  state: ClosureState,
+  items: ReadonlySet<string>,
+): UncondReplenishHelpers => {
+  const hasUncondItem = (id: string): boolean => items.has(id) || (world.directFiniteItemCaps.get(id) ?? 0) >= 1;
+  const hasUncondStationQuality = (quality: string, required: number): boolean => {
+    for (const furnIds of index.furnitureByWorkstation.values()) {
+      for (const furnId of furnIds) {
+        const def = index.registry.furniture.get(furnId);
+        if (
+          def?.workstation &&
+          (def.workstation.qualities[quality] ?? 0) >= required &&
+          isDirectUnpoweredOrInfiniteFurniture({ world, state, furnId, def })
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  const uncondQualitiesMet = (qualities: Readonly<Record<string, number>> | undefined): boolean => {
+    if (!qualities) {
+      return true;
+    }
+    for (const [quality, required] of Object.entries(qualities)) {
+      if (hasUncondStationQuality(quality, required)) {
+        continue;
+      }
+      const hasTool = (index.itemsByQuality.get(quality) ?? []).some(
+        (entry) => entry.level >= required && !entry.hasConsumableSlot && hasUncondItem(entry.item),
+      );
+      if (!hasTool) {
+        return false;
+      }
+    }
+    return true;
+  };
+  const uncondHandheldModifier = (quality: string): number => {
+    let best = 0;
+    for (const entry of index.itemsByQuality.get(quality) ?? []) {
+      if (entry.level > best && !entry.hasConsumableSlot && hasUncondItem(entry.item)) {
+        best = entry.level;
+      }
+    }
+    return Math.min(MAX_TOOL_QUALITY_LEVEL, best);
+  };
+  return { hasUncondItem, uncondQualitiesMet, uncondHandheldModifier };
+};
 
 const propagateReplenishingDisassembly = (params: {
   readonly index: StaticReachabilityIndex;
-  readonly world: WorldSources;
   readonly state: ClosureState;
-  readonly itemId: string;
+  readonly helpers: UncondReplenishHelpers;
   readonly def: ItemDef;
   readonly add: (id: string | undefined) => void;
 }): void => {
-  const { index, state, def, add } = params;
+  const { index, state, helpers, def, add } = params;
   // Replenishing items have unbounded copies, so they never lose their own quality while disassembling one copy.
-  if (!(def.disassembly && recoveryQualitiesMet(state, def.disassembly.qualities))) {
+  if (!(def.disassembly && helpers.uncondQualitiesMet(def.disassembly.qualities))) {
     return;
   }
   const skillLevel = claimed(index.registry.skills, def.disassembly.skill)
-    ? (state.skills.get(def.disassembly.skill) ?? SKILL_LEVEL_MIN)
+    ? (state.repeatableFloor.get(def.disassembly.skill) ?? SKILL_LEVEL_MIN)
     : SKILL_LEVEL_MIN;
-  const toolLevel = (quality: string) => handheldLevelForModifier(state, quality);
-  for (const output of disassemblyOutputs(def, skillLevel, toolLevel, 'disassembly')) {
+  for (const output of disassemblyOutputs(def, skillLevel, helpers.uncondHandheldModifier, 'disassembly')) {
     add(output.item);
   }
 };
 
 const propagateReplenishingItem = (params: {
   readonly index: StaticReachabilityIndex;
-  readonly world: WorldSources;
   readonly state: ClosureState;
+  readonly helpers: UncondReplenishHelpers;
   readonly itemId: string;
   readonly add: (id: string | undefined) => void;
 }): void => {
-  const { index, world, state, itemId, add } = params;
+  const { index, state, helpers, itemId, add } = params;
   const def = index.registry.items.get(itemId);
   if (!def) {
     return;
@@ -1815,16 +1953,16 @@ const propagateReplenishingItem = (params: {
     add(fitted.item);
   }
   add(def.consumableSlot?.comesWith);
-  if (def.unpack && recoveryQualitiesMet(state, def.unpack.qualities, { item: itemId })) {
+  if (def.unpack && helpers.uncondQualitiesMet(def.unpack.qualities)) {
     add(def.unpack.item);
   }
   for (const output of def.salvage ?? []) {
     add(output.item);
   }
-  propagateReplenishingDisassembly({ index, world, state, itemId, def, add });
+  propagateReplenishingDisassembly({ index, state, helpers, def, add });
   if (def.ammo !== undefined) {
     const { calibre } = def.ammo;
-    if ((index.firearmsByCalibre.get(calibre) ?? []).some((gun) => state.items.has(gun))) {
+    if ((index.firearmsByCalibre.get(calibre) ?? []).some((gun) => helpers.hasUncondItem(gun))) {
       add(spentCaseId(calibre));
     }
   }
@@ -1832,7 +1970,9 @@ const propagateReplenishingItem = (params: {
 
 const drainPendingReplenishingRecipes = (params: {
   readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
   readonly state: ClosureState;
+  readonly uncondKnown: ReadonlySet<string>;
   readonly pendingRecipes: Set<string>;
   readonly doneRecipes: Set<string>;
   readonly scopeRecipeMap: ReadonlyMap<string, RecipeDef>;
@@ -1840,7 +1980,8 @@ const drainPendingReplenishingRecipes = (params: {
   readonly liquids: ReadonlySet<string>;
   readonly addItem: (id: string | undefined) => void;
 }): void => {
-  const { index, state, pendingRecipes, doneRecipes, scopeRecipeMap, items, liquids, addItem } = params;
+  const { index, world, state, uncondKnown, pendingRecipes, doneRecipes, scopeRecipeMap, items, liquids, addItem } =
+    params;
   const batch = [...pendingRecipes];
   pendingRecipes.clear();
   for (const rId of batch) {
@@ -1852,16 +1993,16 @@ const drainPendingReplenishingRecipes = (params: {
       doneRecipes.add(rId);
       continue;
     }
+    const knownUncond = uncondKnown.has(rId) || skillUnlockMetAt(index.registry, recipe, state.repeatableFloor);
     if (
+      knownUncond &&
+      skillsReady(index.registry, recipe.skills, state.repeatableFloor) &&
       inputsReady(recipe, items, liquids) &&
-      recipeOperatingResourcesReplenish({
+      recipeOperatingResourcesUnconditionallyReplenish({
         index,
+        world,
         recipe,
-        items: state.items,
-        skills: state.skills,
-        unpoweredWorkstations: state.unpoweredWorkstations,
-        workstationBonuses: state.workstationBonuses,
-        maxConsumableFill: state.maxConsumableFill,
+        skills: state.repeatableFloor,
         replenishingItems: items,
         power: state.power,
       })
@@ -1872,9 +2013,88 @@ const drainPendingReplenishingRecipes = (params: {
   }
 };
 
+const enqueueReplenishingBookRecipes = (params: {
+  readonly state: ClosureState;
+  readonly book: NonNullable<ItemDef['book']>;
+  readonly uncondKnown: Set<string>;
+  readonly enqueueExecutable: (recipeIds: readonly string[] | undefined) => void;
+}): void => {
+  const { state, book, uncondKnown, enqueueExecutable } = params;
+  if (!state.allowBooks) {
+    return;
+  }
+  for (const rId of book.recipes) {
+    if (!uncondKnown.has(rId)) {
+      uncondKnown.add(rId);
+      enqueueExecutable([rId]);
+    }
+  }
+};
+
+const enqueueReplenishQualityDeps = (
+  deps: readonly string[] | undefined,
+  items: ReadonlySet<string>,
+  itemQueue: string[],
+): void => {
+  for (const dep of deps ?? []) {
+    if (items.has(dep)) {
+      itemQueue.push(dep);
+    }
+  }
+};
+
+const enqueueReplenishingToolEffects = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly def: ItemDef;
+  readonly items: ReadonlySet<string>;
+  readonly itemQueue: string[];
+  readonly bestUncondQualities: Map<string, number>;
+  readonly enqueueExecutable: (recipeIds: readonly string[] | undefined) => void;
+}): void => {
+  const { index, def, items, itemQueue, bestUncondQualities, enqueueExecutable } = params;
+  if (!def.tool) {
+    return;
+  }
+  for (const [quality, level] of Object.entries(def.tool.qualities)) {
+    enqueueExecutable(index.recipesByQuality.get(quality));
+    if (!def.consumableSlot && level > (bestUncondQualities.get(quality) ?? 0)) {
+      bestUncondQualities.set(quality, level);
+      enqueueReplenishQualityDeps(index.itemsByDisassemblyQuality.get(quality), items, itemQueue);
+      enqueueReplenishQualityDeps(index.itemsByUnpackQuality.get(quality), items, itemQueue);
+    }
+  }
+};
+
+const enqueueReplenishingToolAndBookEffects = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: ClosureState;
+  readonly id: string;
+  readonly items: ReadonlySet<string>;
+  readonly itemQueue: string[];
+  readonly uncondKnown: Set<string>;
+  readonly bestUncondQualities: Map<string, number>;
+  readonly enqueueExecutable: (recipeIds: readonly string[] | undefined) => void;
+  readonly addItem: (id: string | undefined) => void;
+}): void => {
+  const { index, state, id, items, itemQueue, uncondKnown, bestUncondQualities, enqueueExecutable, addItem } = params;
+  const def = index.registry.items.get(id);
+  if (def?.book) {
+    enqueueReplenishingBookRecipes({ state, book: def.book, uncondKnown, enqueueExecutable });
+  }
+  if (def) {
+    enqueueReplenishingToolEffects({ index, def, items, itemQueue, bestUncondQualities, enqueueExecutable });
+  }
+  const gunCal = index.firearmCalibre.get(id);
+  if (gunCal !== undefined && (index.ammoByCalibre.get(gunCal) ?? []).some((ammo) => items.has(ammo))) {
+    addItem(spentCaseId(gunCal));
+  }
+};
+
 /**
- * Indexed incremental replenishment closure: starts from `world.replenishingItems` and propagates ONLY through
- * executable recipes whose components AND operating resources (power/consumables/heat) replenish indefinitely.
+ * Indexed incremental unconditional replenishment closure: starts from `world.replenishingItems` and propagates ONLY
+ * through executable recipes and recovery operations whose knowledge, skills, components, and operating resources
+ * (unpowered or unconditionally infinite stations/chargers, direct/replenishing tools and distinct cells) replenish
+ * indefinitely without spending any finite or mutually exclusive resource.
  */
 const computeReplenishingPool = (
   index: StaticReachabilityIndex,
@@ -1887,6 +2107,9 @@ const computeReplenishingPool = (
   const itemQueue: string[] = [];
   const pendingRecipes = new Set<string>();
   const doneRecipes = new Set<string>();
+  const uncondKnown = new Set<string>(state.unconditionalNonSkillKnowledge);
+  const bestUncondQualities = new Map<string, number>();
+  const helpers = createUncondReplenishHelpers(index, world, state, items);
 
   const enqueueExecutable = (recipeIds: readonly string[] | undefined) => {
     for (const rId of recipeIds ?? []) {
@@ -1921,6 +2144,17 @@ const computeReplenishingPool = (
         enqueueExecutable(index.recipesByQuality.get(quality));
       }
     }
+    enqueueReplenishingToolAndBookEffects({
+      index,
+      state,
+      id,
+      items,
+      itemQueue,
+      uncondKnown,
+      bestUncondQualities,
+      enqueueExecutable,
+      addItem,
+    });
   };
 
   for (const id of world.replenishingItems) {
@@ -1930,12 +2164,14 @@ const computeReplenishingPool = (
 
   while (itemQueue.length > 0 || pendingRecipes.size > 0) {
     while (itemQueue.length > 0) {
-      propagateReplenishingItem({ index, world, state, itemId: itemQueue.pop()!, add: addItem });
+      propagateReplenishingItem({ index, state, helpers, itemId: itemQueue.pop()!, add: addItem });
     }
     if (pendingRecipes.size > 0) {
       drainPendingReplenishingRecipes({
         index,
+        world,
         state,
+        uncondKnown,
         pendingRecipes,
         doneRecipes,
         scopeRecipeMap,
@@ -2246,7 +2482,8 @@ const createMemoizedBundleResolver = (
   world: WorldSources,
   view: ConstructiveClosureView,
 ): ((req: ConstructedBundleRequest) => ConstructedBundleResolution) => {
-  const cache = new Map<string, ConstructedBundleResolution>();
+  const baseCache = new Map<string, ConstructiveBundleResult>();
+  const fullCache = new Map<string, ConstructedBundleResolution>();
   return (req) => {
     const entitiesKey = [...req.requiredCraftedEntities].sort(compareCodeUnits).join(',');
     const choicesKey = [...req.chosenChoices]
@@ -2259,11 +2496,37 @@ const createMemoizedBundleResolver = (
       .sort(([a], [b]) => compareCodeUnits(a, b))
       .map(([q, lvl]) => `${q}=${lvl}`)
       .join(',');
-    const survivingKey = [...(req.requiredSurvivingFurniture ?? [])].sort(compareCodeUnits).join(',');
-    const key = `${entitiesKey}|${req.cablesNeeded}|${choicesKey}|${liquidsKey}|${servicePartsKey}|${serviceQualsKey}|${survivingKey}`;
-    const cached = cache.get(key);
-    if (cached !== undefined) {
-      return cached;
+    const baseKey = `${entitiesKey}|${req.cablesNeeded}|${choicesKey}|${liquidsKey}|${servicePartsKey}|${serviceQualsKey}`;
+    let baseRes = baseCache.get(baseKey);
+    if (baseRes === undefined) {
+      baseRes = solveConstructiveBundle({
+        index,
+        world,
+        state: view,
+        requiredCraftedEntities: req.requiredCraftedEntities,
+        cablesNeeded: req.cablesNeeded,
+        lockedChoices: req.chosenChoices,
+        neededLiquids: req.neededLiquids,
+        requiredServiceParts: req.requiredServiceParts,
+        requiredServiceQualities: req.requiredServiceQualities,
+      });
+      baseCache.set(baseKey, baseRes);
+    }
+    const rawSurviving = req.requiredSurvivingFurniture;
+    if (!(baseRes.feasible && rawSurviving && rawSurviving.length > 0)) {
+      return baseRes;
+    }
+    const destructible = baseRes.destructibleFurnitureInCone;
+    const relevantSurviving = destructible
+      ? rawSurviving.filter((fId) => destructible.has(fId)).sort(compareCodeUnits)
+      : [...rawSurviving].sort(compareCodeUnits);
+    if (relevantSurviving.length === 0) {
+      return baseRes;
+    }
+    const fullKey = `${baseKey}|${relevantSurviving.join(',')}`;
+    const cachedFull = fullCache.get(fullKey);
+    if (cachedFull !== undefined) {
+      return cachedFull;
     }
     const res = solveConstructiveBundle({
       index,
@@ -2275,9 +2538,9 @@ const createMemoizedBundleResolver = (
       neededLiquids: req.neededLiquids,
       requiredServiceParts: req.requiredServiceParts,
       requiredServiceQualities: req.requiredServiceQualities,
-      requiredSurvivingFurniture: req.requiredSurvivingFurniture,
+      requiredSurvivingFurniture: relevantSurviving,
     });
-    cache.set(key, res);
+    fullCache.set(fullKey, res);
     return res;
   };
 };
@@ -2473,26 +2736,216 @@ const applyExecutedRecipeOutput = (refs: ClosureRefs, recipe: RecipeDef, allowBo
   return false;
 };
 
+const requiredBooksForRecipeAt = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: ClosureState;
+  readonly recipe: RecipeDef;
+  readonly skills: ReadonlyMap<string, number>;
+  readonly learnedRecipes?: ReadonlySet<string> | undefined;
+}): readonly string[] | undefined => {
+  const { index, state, recipe, skills, learnedRecipes } = params;
+  if (
+    state.unconditionalNonSkillKnowledge.has(recipe.id) ||
+    learnedRecipes?.has(recipe.id) ||
+    skillUnlockMetAt(index.registry, recipe, skills)
+  ) {
+    return undefined;
+  }
+  if (!state.allowBooks) {
+    return [];
+  }
+  return (index.booksByRecipe.get(recipe.id) ?? []).filter((book) => state.items.has(book));
+};
+
+const hasAnySkillAboveFloor = (state: ClosureState): boolean => {
+  for (const [role, lvl] of state.skills) {
+    if (lvl > (state.repeatableFloor.get(role) ?? SKILL_LEVEL_MIN)) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const collectExecutableRecipeList = (
+  state: ClosureState,
+  scopeRecipeMap: ReadonlyMap<string, RecipeDef>,
+): RecipeDef[] => {
+  const list: RecipeDef[] = [];
+  for (const rId of state.executableRecipes) {
+    const r = scopeRecipeMap.get(rId);
+    if (r) {
+      list.push(r);
+    }
+  }
+  return list;
+};
+
+const tryFloorConstructiveWitness = (params: {
+  readonly refs: ClosureRefs;
+  readonly recipe: RecipeDef;
+  readonly preserveSoleItems?: ReadonlySet<string> | undefined;
+  readonly requiredWorkstationFurnitureId?: string | undefined;
+}): ConstructiveRecipeWitnessResult | undefined => {
+  const { refs, recipe, preserveSoleItems, requiredWorkstationFurnitureId } = params;
+  const { index, world, state } = refs;
+  const floorBooks = requiredBooksForRecipeAt({ index, state, recipe, skills: state.repeatableFloor });
+  if (
+    !skillsReady(index.registry, recipe.skills, state.repeatableFloor) ||
+    (floorBooks !== undefined && floorBooks.length === 0)
+  ) {
+    return undefined;
+  }
+  const floorView = toConstructiveView(state, preserveSoleItems, {
+    skills: state.repeatableFloor,
+    unconditionalKnowledge: state.unconditionalNonSkillKnowledge,
+  });
+  return solveConstructiveRecipeWitness({
+    index,
+    world,
+    state: floorView,
+    recipe,
+    requiredWorkstationFurnitureId,
+    requiredAnyBook: floorBooks,
+  });
+};
+
+const collectRelevantFiniteRoles = (
+  state: ClosureState,
+  coneTrainingRoles: ReadonlySet<string> | undefined,
+): Set<string> => {
+  const relevant = new Set<string>();
+  for (const role of coneTrainingRoles ?? []) {
+    if ((state.skills.get(role) ?? SKILL_LEVEL_MIN) > (state.repeatableFloor.get(role) ?? SKILL_LEVEL_MIN)) {
+      relevant.add(role);
+    }
+  }
+  return relevant;
+};
+
+const verifyRecipeJointWitness = (params: {
+  readonly refs: ClosureRefs;
+  readonly recipe: RecipeDef;
+  readonly skillEngine: SkillProgressionEngine | undefined;
+  readonly skillView: SkillClosureView;
+  readonly preserveSoleItems?: ReadonlySet<string> | undefined;
+  readonly requiredWorkstationFurnitureId?: string | undefined;
+}): ConstructiveRecipeWitnessResult => {
+  const { refs, recipe, skillEngine, skillView, preserveSoleItems, requiredWorkstationFurnitureId } = params;
+  const { index, world, state, worklist } = refs;
+  const floorUncondKnowledge = computeUnconditionalKnowledge(index, state, state.repeatableFloor);
+  if (
+    hasDirectRecipeWitness({
+      index,
+      world,
+      recipe,
+      state,
+      unconditionalKnowledge: floorUncondKnowledge,
+      preserveSoleItems,
+      requiredWorkstationFurnitureId,
+    })
+  ) {
+    return { feasible: true, unproven: false };
+  }
+
+  const floorRes = tryFloorConstructiveWitness({ refs, recipe, preserveSoleItems, requiredWorkstationFurnitureId });
+  if (floorRes?.feasible) {
+    return { feasible: true, unproven: false };
+  }
+  if (!(skillEngine && hasAnySkillAboveFloor(state))) {
+    return floorRes ?? { feasible: false, unproven: false };
+  }
+
+  const fullBooks = requiredBooksForRecipeAt({ index, state, recipe, skills: state.skills });
+  if (
+    !skillsReady(index.registry, recipe.skills, state.skills) ||
+    (fullBooks !== undefined && fullBooks.length === 0)
+  ) {
+    return { feasible: false, unproven: false };
+  }
+  const fullView = toConstructiveView(state, preserveSoleItems, {
+    skills: state.skills,
+    unconditionalKnowledge: state.unconditionalNonSkillKnowledge,
+  });
+  const optimisticRes = solveConstructiveRecipeWitness({
+    index,
+    world,
+    state: fullView,
+    recipe,
+    requiredWorkstationFurnitureId,
+    requiredAnyBook: fullBooks,
+  });
+  if (!optimisticRes.feasible) {
+    return { feasible: false, unproven: optimisticRes.unproven };
+  }
+
+  const relevantFiniteRoles = collectRelevantFiniteRoles(state, optimisticRes.coneTrainingRoles);
+  if (relevantFiniteRoles.size === 0) {
+    return floorRes ?? { feasible: false, unproven: false };
+  }
+
+  const executableRecipes = collectExecutableRecipeList(state, worklist.scopeRecipeMap);
+  return skillEngine.verifyRecipeWithTraining({
+    recipe,
+    state: skillView,
+    executableRecipes,
+    replenishing: state.replenishing,
+    relevantFiniteRoles,
+    requiredWorkstationFurnitureId,
+    checkExecutionWitness: ({ skills, poolSnapshot, learnedRecipes }) => {
+      const reqBooks = requiredBooksForRecipeAt({ index, state, recipe, skills, learnedRecipes });
+      if (reqBooks !== undefined && reqBooks.length === 0) {
+        return { feasible: false, unproven: false };
+      }
+      const execView = toConstructiveView(state, preserveSoleItems, {
+        skills,
+        unconditionalKnowledge: state.unconditionalNonSkillKnowledge,
+      });
+      return solveConstructiveRecipeWitness({
+        index,
+        world,
+        state: execView,
+        recipe,
+        requiredWorkstationFurnitureId,
+        requiredAnyBook: reqBooks,
+        initialPoolOverride: poolSnapshot,
+      });
+    },
+  });
+};
+
 const verifyRecipeWitness = (params: {
   readonly refs: ClosureRefs;
   readonly recipe: RecipeDef;
   readonly recipeId: string;
   readonly allowWitnessSolver: boolean;
+  readonly skillEngine: SkillProgressionEngine | undefined;
+  readonly skillView: SkillClosureView;
   readonly preserveSoleItems?: ReadonlySet<string> | undefined;
 }): boolean => {
-  const { refs, recipe, recipeId, allowWitnessSolver, preserveSoleItems } = params;
+  const { refs, recipe, recipeId, allowWitnessSolver, skillEngine, skillView, preserveSoleItems } = params;
   const { index, world, state, worklist } = refs;
-  if (!hasDirectRecipeWitness({ index, world, recipe, state, preserveSoleItems })) {
+  const floorUncondKnowledge = computeUnconditionalKnowledge(index, state, state.repeatableFloor);
+  if (
+    !hasDirectRecipeWitness({
+      index,
+      world,
+      recipe,
+      state,
+      unconditionalKnowledge: floorUncondKnowledge,
+      preserveSoleItems,
+    })
+  ) {
     if (!allowWitnessSolver) {
       worklist.deferredWitnessRecipes.add(recipeId);
       worklist.deferredWitnessDirty = true;
       return false;
     }
-    const witnessRes = solveConstructiveRecipeWitness({
-      index,
-      world,
-      state: toConstructiveView(state, preserveSoleItems),
+    const witnessRes = verifyRecipeJointWitness({
+      refs,
       recipe,
+      skillEngine,
+      skillView,
+      preserveSoleItems,
     });
     if (!witnessRes.feasible) {
       noteConstructiveUnproven(state, `recipe:${recipeId}`, witnessRes.unproven);
@@ -2532,9 +2985,11 @@ const evaluatePendingRecipe = (params: {
   readonly tools: boolean;
   readonly allowBooks: boolean;
   readonly allowWitnessSolver: boolean;
+  readonly skillEngine: SkillProgressionEngine | undefined;
+  readonly skillView: SkillClosureView;
   readonly preserveSoleItems?: ReadonlySet<string> | undefined;
 }): boolean => {
-  const { refs, recipeId, tools, allowBooks, allowWitnessSolver, preserveSoleItems } = params;
+  const { refs, recipeId, tools, allowBooks, allowWitnessSolver, skillEngine, skillView, preserveSoleItems } = params;
   const { index, world, state, worklist } = refs;
   const recipe = worklist.scopeRecipeMap.get(recipeId);
   if (!recipe) {
@@ -2547,7 +3002,15 @@ const evaluatePendingRecipe = (params: {
   if (
     tools &&
     !state.executableRecipes.has(recipeId) &&
-    !verifyRecipeWitness({ refs, recipe, recipeId, allowWitnessSolver, preserveSoleItems })
+    !verifyRecipeWitness({
+      refs,
+      recipe,
+      recipeId,
+      allowWitnessSolver,
+      skillEngine,
+      skillView,
+      preserveSoleItems,
+    })
   ) {
     return false;
   }
@@ -2567,9 +3030,22 @@ const drainRecipeWorklist = (params: {
   readonly tools: boolean;
   readonly allowBooks: boolean;
   readonly allowWitnessSolver: boolean;
+  readonly skillEngine: SkillProgressionEngine | undefined;
+  readonly skillView: SkillClosureView;
   readonly preserveSoleItems?: ReadonlySet<string> | undefined;
 }): boolean => {
-  const { index, world, state, worklist, tools, allowBooks, allowWitnessSolver, preserveSoleItems } = params;
+  const {
+    index,
+    world,
+    state,
+    worklist,
+    tools,
+    allowBooks,
+    allowWitnessSolver,
+    skillEngine,
+    skillView,
+    preserveSoleItems,
+  } = params;
   const refs: ClosureRefs = { index, world, state, worklist };
   let changed = false;
   while (worklist.pendingRecipes.size > 0) {
@@ -2577,7 +3053,16 @@ const drainRecipeWorklist = (params: {
     worklist.pendingRecipes.clear();
     for (const recipeId of batch) {
       changed =
-        evaluatePendingRecipe({ refs, recipeId, tools, allowBooks, allowWitnessSolver, preserveSoleItems }) || changed;
+        evaluatePendingRecipe({
+          refs,
+          recipeId,
+          tools,
+          allowBooks,
+          allowWitnessSolver,
+          skillEngine,
+          skillView,
+          preserveSoleItems,
+        }) || changed;
     }
   }
   return changed;
@@ -2682,6 +3167,11 @@ const createClosureStateAndWorklist = (params: {
     unlockedConditionalFurniture: new Set(),
     knowledge: new Set(known),
     nonSkillKnowledge: new Set(known),
+    startingKnown: known,
+    unconditionalBookKnown: new Set(),
+    unconditionalNonSkillKnowledge: new Set(known),
+    allowBooks,
+    repeatableFloor: new Map(startingSkills),
     skills: new Map(startingSkills),
     workstations: new Set(),
     unpoweredWorkstations: new Set(),
@@ -2751,14 +3241,20 @@ const stepClosureSkills = (params: {
   worklist.skillsDirty = false;
   const prevSkills = new Map(state.skills);
   state.replenishing = computeReplenishingPool(index, world, state, worklist.scopeRecipeMap);
-  const executableList: RecipeDef[] = [];
-  for (const rId of state.executableRecipes) {
-    const recipe = worklist.scopeRecipeMap.get(rId);
-    if (recipe) {
-      executableList.push(recipe);
+  const executableList = collectExecutableRecipeList(state, worklist.scopeRecipeMap);
+  const advanced = skillEngine.advance(skillView, executableList, state.replenishing);
+  let floorChanged = false;
+  for (const [role, lvl] of skillEngine.getRepeatableFloor()) {
+    if (lvl > (state.repeatableFloor.get(role) ?? SKILL_LEVEL_MIN)) {
+      state.repeatableFloor.set(role, lvl);
+      floorChanged = true;
     }
   }
-  if (!skillEngine.advance(skillView, executableList, state.replenishing)) {
+  if (floorChanged) {
+    state.replenishing = computeReplenishingPool(index, world, state, worklist.scopeRecipeMap);
+    worklist.craftedCapsDirty = true;
+  }
+  if (!(advanced || floorChanged)) {
     return false;
   }
   for (const [role, nextLevel] of state.skills) {
@@ -2815,6 +3311,8 @@ const stepClosureIteration = (params: {
       tools,
       allowBooks,
       allowWitnessSolver: false,
+      skillEngine,
+      skillView,
       preserveSoleItems: derivCtx.preserveSoleItems,
     }) || changed;
 
@@ -2848,6 +3346,8 @@ const stepClosureIteration = (params: {
       tools,
       allowBooks,
       allowWitnessSolver: true,
+      skillEngine,
+      skillView,
       preserveSoleItems: derivCtx.preserveSoleItems,
     });
   }
@@ -2893,6 +3393,8 @@ const runClosure = ({
     craftableEntities: state.craftableEntities,
     craftableBlocks: state.craftableBlocks,
     nonSkillKnowledge: state.nonSkillKnowledge,
+    unconditionalNonSkillKnowledge: state.unconditionalNonSkillKnowledge,
+    allowBooks,
     skills: state.skills,
     unpoweredWorkstations: state.unpoweredWorkstations,
     workstationBonuses: state.workstationBonuses,
@@ -2911,6 +3413,18 @@ const runClosure = ({
 
   while (stepClosureIteration({ refs, derivCtx, tools, allowBooks, skillEngine, skillView })) {
     // Advance until fixed point.
+  }
+
+  if (tools) {
+    state.verifyBoundRecipeWitness = (recipe, requiredWorkstationFurnitureId) =>
+      verifyRecipeJointWitness({
+        refs,
+        recipe,
+        skillEngine,
+        skillView,
+        preserveSoleItems,
+        requiredWorkstationFurnitureId,
+      });
   }
 
   for (const furnId of [...state.power.unprovenTargets].sort(compareCodeUnits)) {
@@ -3608,6 +4122,70 @@ const checkZeroBookPowerParts = (
   return issues;
 };
 
+const machineHasRunnableZeroBookRecipe = (
+  recipes: readonly RecipeDef[],
+  toolState: ClosureState,
+  furnitureId: string,
+  stationId: string,
+): { readonly runnable: boolean; readonly unproven: boolean } => {
+  let anyUnproven = false;
+  for (const candidate of recipes) {
+    if (candidate.workstation !== stationId || !toolState.executableRecipes.has(candidate.id)) {
+      continue;
+    }
+    const res = toolState.verifyBoundRecipeWitness
+      ? toolState.verifyBoundRecipeWitness(candidate, furnitureId)
+      : { feasible: true, unproven: false };
+    if (res.feasible) {
+      return { runnable: true, unproven: false };
+    }
+    if (res.unproven) {
+      anyUnproven = true;
+    }
+  }
+  return { runnable: false, unproven: anyUnproven };
+};
+
+const checkSingleZeroBookPoweredMachine = (
+  def: FurnitureDef,
+  recipes: readonly RecipeDef[],
+  toolState: ClosureState,
+  issues: CapabilityDiagnostic[],
+): void => {
+  const furnitureId = def.id;
+  if (!toolState.craftableEntities.has(furnitureId)) {
+    issues.push({
+      code: 'zero-book-witness-machine-craft',
+      path: `furniture:${furnitureId}`,
+      message: `zero-book witness: powered machine "${furnitureId}" is not craftable without books`,
+    });
+    return;
+  }
+  if (!toolState.power.operationalMachines.has(furnitureId)) {
+    issues.push({
+      code: 'zero-book-witness-machine-power',
+      path: `furniture:${furnitureId}.power`,
+      message: `zero-book witness: powered machine "${furnitureId}" has no operational power supply without books`,
+    });
+  }
+  const check = machineHasRunnableZeroBookRecipe(recipes, toolState, furnitureId, def.workstation!.id);
+  if (check.runnable) {
+    return;
+  }
+  if (check.unproven) {
+    issues.push({
+      code: 'unproven-constructive-bound',
+      path: `furniture:${furnitureId}.workstation`,
+      message: `constructive realizable-copy search cap reached while proving runnable recipe on powered machine "${furnitureId}"`,
+    });
+  }
+  issues.push({
+    code: 'zero-book-witness-machine-recipe',
+    path: `furniture:${furnitureId}.workstation`,
+    message: `zero-book witness: powered machine "${furnitureId}" has no runnable zero-book recipe`,
+  });
+};
+
 /**
  * Checks EVERY authored powered machine in `registry.furniture` (independent of surviving recipes so deleting
  * a machine-building recipe completely still fails the witness).
@@ -3618,34 +4196,9 @@ const checkZeroBookPoweredMachines = (
   toolState: ClosureState,
 ): CapabilityDiagnostic[] => {
   const issues: CapabilityDiagnostic[] = [];
-  const machines = [...index.registry.furniture.values()].filter((def) => isMachine(def));
-  for (const def of machines) {
-    const furnitureId = def.id;
-    if (!toolState.craftableEntities.has(furnitureId)) {
-      issues.push({
-        code: 'zero-book-witness-machine-craft',
-        path: `furniture:${furnitureId}`,
-        message: `zero-book witness: powered machine "${furnitureId}" is not craftable without books`,
-      });
-      continue;
-    }
-    if (!toolState.power.operationalMachines.has(furnitureId)) {
-      issues.push({
-        code: 'zero-book-witness-machine-power',
-        path: `furniture:${furnitureId}.power`,
-        message: `zero-book witness: powered machine "${furnitureId}" has no operational power supply without books`,
-      });
-    }
-    const stationId = def.workstation!.id;
-    const hasRunnable = recipes.some(
-      (candidate) => candidate.workstation === stationId && toolState.executableRecipes.has(candidate.id),
-    );
-    if (!hasRunnable) {
-      issues.push({
-        code: 'zero-book-witness-machine-recipe',
-        path: `furniture:${furnitureId}.workstation`,
-        message: `zero-book witness: powered machine "${furnitureId}" has no runnable zero-book recipe`,
-      });
+  for (const def of index.registry.furniture.values()) {
+    if (isMachine(def)) {
+      checkSingleZeroBookPoweredMachine(def, recipes, toolState, issues);
     }
   }
   return issues;

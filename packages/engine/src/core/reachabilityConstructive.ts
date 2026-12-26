@@ -37,6 +37,7 @@ import {
   conditionStepWearValid,
   cutToolStrikeFuel,
   isRepairRecipe,
+  type ResidualWorldPoolSnapshot,
   safeRepairCeiling,
   wearableConditionAfterActor,
 } from './reachabilitySkills.ts';
@@ -106,6 +107,8 @@ export interface ConstructiveClosureView {
   readonly replenishingLiquids: ReadonlySet<string>;
   readonly power: PowerEvaluation;
   readonly preserveSoleItems?: ReadonlySet<string> | undefined;
+  readonly unconditionalKnowledge?: ReadonlySet<string> | undefined;
+  readonly allowBooks?: boolean | undefined;
 }
 
 export interface ConstructiveQuery {
@@ -143,6 +146,7 @@ export interface ConstructiveBundleResult {
   readonly feasible: boolean;
   readonly unproven: boolean;
   readonly liquidMaps: readonly ReadonlyMap<string, number>[];
+  readonly destructibleFurnitureInCone?: ReadonlySet<string> | undefined;
 }
 
 export interface ConstructiveRecipeWitnessQuery {
@@ -150,11 +154,15 @@ export interface ConstructiveRecipeWitnessQuery {
   readonly world: WorldSources;
   readonly state: ConstructiveClosureView;
   readonly recipe: RecipeDef;
+  readonly requiredWorkstationFurnitureId?: string | undefined;
+  readonly requiredAnyBook?: readonly string[] | undefined;
+  readonly initialPoolOverride?: ResidualWorldPoolSnapshot | undefined;
 }
 
 export interface ConstructiveRecipeWitnessResult {
   readonly feasible: boolean;
   readonly unproven: boolean;
+  readonly coneTrainingRoles?: ReadonlySet<string> | undefined;
 }
 
 interface ResourceAmount {
@@ -229,6 +237,7 @@ interface ConeData {
   readonly coneDamagedBlocks: Set<string>;
   readonly trackedChoiceGroups: Set<string>;
   readonly embeddedDonorItems: Set<string>;
+  readonly conditionalBookRecipes: Map<string, readonly string[]>;
   readonly ops: ConstructiveOp[];
   truncatedCombinations: boolean;
 }
@@ -263,6 +272,7 @@ interface SearchState {
   readonly damagedItems: Map<string, DamagedItemBin[]>;
   readonly damagedFurniture: Map<string, DamagedTargetBin[]>;
   readonly damagedBlocks: Map<string, DamagedTargetBin[]>;
+  readonly learnedRecipes: Set<string>;
 }
 
 interface InternalEnv {
@@ -279,6 +289,9 @@ interface InternalEnv {
   readonly targetRecipe?: RecipeDef | undefined;
   readonly targetRecipeCombos?: readonly (readonly ResourceAmount[])[] | undefined;
   readonly repairTargetMode: boolean;
+  readonly requiredWorkstationFurnitureId?: string | undefined;
+  readonly requiredAnyBook?: readonly string[] | undefined;
+  readonly initialPoolOverride?: ResidualWorldPoolSnapshot | undefined;
   readonly requiredEntities?: ReadonlyMap<string, number> | undefined;
   readonly requiredServiceParts?: ReadonlyMap<string, number> | undefined;
   readonly requiredServiceQualities?: Readonly<Record<string, number>> | undefined;
@@ -647,6 +660,7 @@ const cloneSearchState = (s: SearchState): SearchState => ({
   damagedItems: new Map([...s.damagedItems].map(([k, list]) => [k, list.map((b) => ({ ...b }))])),
   damagedFurniture: new Map([...s.damagedFurniture].map(([k, list]) => [k, list.map((b) => ({ ...b }))])),
   damagedBlocks: new Map([...s.damagedBlocks].map(([k, list]) => [k, list.map((b) => ({ ...b }))])),
+  learnedRecipes: new Set(s.learnedRecipes),
 });
 
 const pushPowerAndServiceSerialization = (s: SearchState, parts: string[]): void => {
@@ -753,6 +767,9 @@ const serializeSearchState = (s: SearchState, trackedGroups: ReadonlySet<string>
         .map(([k, list]) => `${k}=${list.map((b) => `${canonNum(b.damage)}:${b.count}`).join('+')}`)
         .join(';')}`,
     );
+  }
+  if (s.learnedRecipes.size > 0) {
+    parts.push(`lr:${[...s.learnedRecipes].sort(compareCodeUnits).join(',')}`);
   }
   return parts.join('|');
 };
@@ -1089,7 +1106,12 @@ const hasInfiniteChargerInState = (env: InternalEnv, s: SearchState, cellId: str
   return false;
 };
 
-const isWorkstationActiveInState = (env: InternalEnv, s: SearchState, furnId: string): boolean => {
+const isWorkstationActiveInState = (
+  env: InternalEnv,
+  s: SearchState,
+  furnId: string,
+  durationGameSeconds = 1,
+): boolean => {
   if (furnCount(s.stock, furnId) < 1) {
     return false;
   }
@@ -1102,7 +1124,7 @@ const isWorkstationActiveInState = (env: InternalEnv, s: SearchState, furnId: st
   }
   const witnesses = witnessesForFurniture(env.state, furnId);
   if (witnesses.length === 0) {
-    return (env.state.power.maxCoverGameSecondsByFurniture.get(furnId) ?? 0) > EPSILON;
+    return (env.state.power.maxCoverGameSecondsByFurniture.get(furnId) ?? 0) >= durationGameSeconds - EPSILON;
   }
   const liquids = extractLiquidMap(s.stock, env.cone.coneLiquids);
   return witnesses.some(
@@ -1111,12 +1133,27 @@ const isWorkstationActiveInState = (env: InternalEnv, s: SearchState, furnId: st
       (w.isZeroPowerResourceInfinite ||
         simulatePowerWitnessForDuration({
           witness: w,
-          durationGameSeconds: 1,
+          durationGameSeconds,
           segments: env.segments,
           genOwnFuelLitres: s.powerGenFuel,
           batteryStoredWh: s.powerBatWh,
           liquidVolumeMicrolitres: liquids,
         }).ok),
+  );
+};
+
+const isMachineFreeQualityProviderInState = (
+  env: InternalEnv,
+  s: SearchState,
+  furnId: string,
+  paidMachines?: ReadonlySet<string>,
+): boolean => {
+  if (paidMachines?.has(furnId) || hasUnconditionalInfinitePower(env.state, furnId)) {
+    return true;
+  }
+  return witnessesForFurniture(env.state, furnId).some(
+    (w) =>
+      w.isZeroPowerResourceInfinite && unrepairedServiceNodes(s, w).length === 0 && isWitnessReadyInState(env, s, w),
   );
 };
 
@@ -1142,20 +1179,53 @@ const stateHasQualityItem = (params: {
   return false;
 };
 
-const stateHasActiveQualityWorkstation = (
-  env: InternalEnv,
-  s: SearchState,
-  quality: string,
-  level: number,
-): boolean => {
-  const { index } = env;
-  for (const furnIds of index.furnitureByWorkstation.values()) {
+const isActiveQualityWorkstationFurniture = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly fId: string;
+  readonly quality: string;
+  readonly level: number;
+  readonly durationGameSeconds: number;
+  readonly paidMachines: ReadonlySet<string> | undefined;
+  readonly freeOnly: boolean;
+}): boolean => {
+  const { env, s, fId, quality, level, durationGameSeconds, paidMachines, freeOnly } = params;
+  const def = env.index.registry.furniture.get(fId);
+  if (!(def?.workstation && (def.workstation.qualities[quality] ?? 0) >= level && furnCount(s.stock, fId) >= 1)) {
+    return false;
+  }
+  if (!isMachine(def)) {
+    return true;
+  }
+  if (freeOnly) {
+    return isMachineFreeQualityProviderInState(env, s, fId, paidMachines);
+  }
+  return Boolean(paidMachines?.has(fId) || isWorkstationActiveInState(env, s, fId, durationGameSeconds));
+};
+
+const stateHasActiveQualityWorkstation = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly quality: string;
+  readonly level: number;
+  readonly durationGameSeconds?: number | undefined;
+  readonly paidMachines?: ReadonlySet<string> | undefined;
+  readonly freeOnly?: boolean | undefined;
+}): boolean => {
+  const { env, s, quality, level, durationGameSeconds = 1, paidMachines, freeOnly = false } = params;
+  for (const furnIds of env.index.furnitureByWorkstation.values()) {
     for (const fId of furnIds) {
-      const def = index.registry.furniture.get(fId);
       if (
-        def?.workstation &&
-        (def.workstation.qualities[quality] ?? 0) >= level &&
-        isWorkstationActiveInState(env, s, fId)
+        isActiveQualityWorkstationFurniture({
+          env,
+          s,
+          fId,
+          quality,
+          level,
+          durationGameSeconds,
+          paidMachines,
+          freeOnly,
+        })
       ) {
         return true;
       }
@@ -1170,11 +1240,31 @@ const stateMeetsQualityWithoutFuel = (params: {
   readonly quality: string;
   readonly level: number;
   readonly allowFuelledWithZeroDrain: boolean;
+  readonly durationGameSeconds?: number | undefined;
+  readonly paidMachines?: ReadonlySet<string> | undefined;
+  readonly freeMachinesOnly?: boolean | undefined;
 }): boolean => {
-  const { env, s, quality, level, allowFuelledWithZeroDrain } = params;
+  const {
+    env,
+    s,
+    quality,
+    level,
+    allowFuelledWithZeroDrain,
+    durationGameSeconds = 1,
+    paidMachines,
+    freeMachinesOnly = false,
+  } = params;
   return (
     stateHasQualityItem({ index: env.index, s, quality, level, allowFuelledWithZeroDrain }) ||
-    stateHasActiveQualityWorkstation(env, s, quality, level)
+    stateHasActiveQualityWorkstation({
+      env,
+      s,
+      quality,
+      level,
+      durationGameSeconds,
+      paidMachines,
+      freeOnly: freeMachinesOnly,
+    })
   );
 };
 
@@ -1211,6 +1301,8 @@ const stateHasFillableVessel = (index: StaticReachabilityIndex, s: SearchState, 
 interface WorkstationBranch {
   readonly state: SearchState;
   readonly durationGameSeconds: number;
+  readonly activeFurnitureId?: string | undefined;
+  readonly zeroFiniteCost: boolean;
 }
 
 const bestUnpoweredWorkstationBonus = (
@@ -1234,26 +1326,34 @@ const isEligibleMachineProvider = (params: {
   readonly fId: string;
   readonly bestUnpoweredBonus: number;
   readonly hasFuelledQualities: boolean;
+  readonly recipeQualities: Readonly<Record<string, number>>;
 }): boolean => {
-  const { def, stock, fId, bestUnpoweredBonus, hasFuelledQualities } = params;
+  const { def, stock, fId, bestUnpoweredBonus, hasFuelledQualities, recipeQualities } = params;
   if (!(def?.workstation && isMachine(def) && furnCount(stock, fId) >= 1)) {
     return false;
   }
-  return bestUnpoweredBonus < 0 || (hasFuelledQualities && def.workstation.workFactorBonus > bestUnpoweredBonus);
+  if (bestUnpoweredBonus < 0) {
+    return true;
+  }
+  if (hasFuelledQualities && def.workstation.workFactorBonus > bestUnpoweredBonus) {
+    return true;
+  }
+  return Object.entries(recipeQualities).some(([q, lvl]) => (def.workstation!.qualities[q] ?? 0) >= lvl);
 };
 
 const tryAppendMachineWitnessBranch = (params: {
   readonly env: InternalEnv;
   readonly postSpend: SearchState;
+  readonly fId: string;
   readonly w: PowerGridWitness;
   readonly dur: number;
   readonly liquids: ReadonlyMap<string, number>;
   readonly branches: WorkstationBranch[];
 }): 'zero_cost' | 'added' | 'none' => {
-  const { env, postSpend, w, dur, liquids, branches } = params;
+  const { env, postSpend, fId, w, dur, liquids, branches } = params;
   const unrepaired = unrepairedServiceNodes(postSpend, w);
   if (w.isUnconditionalInfinite || (w.isZeroPowerResourceInfinite && unrepaired.length === 0)) {
-    branches.push({ state: postSpend, durationGameSeconds: dur });
+    branches.push({ state: postSpend, durationGameSeconds: dur, activeFurnitureId: fId, zeroFiniteCost: true });
     return 'zero_cost';
   }
   if (w.isZeroPowerResourceInfinite) {
@@ -1261,7 +1361,7 @@ const tryAppendMachineWitnessBranch = (params: {
     if (!applyWitnessServiceRepair(next, unrepaired)) {
       return 'none';
     }
-    branches.push({ state: next, durationGameSeconds: dur });
+    branches.push({ state: next, durationGameSeconds: dur, activeFurnitureId: fId, zeroFiniteCost: true });
     return 'added';
   }
   const res = simulatePowerWitnessForDuration({
@@ -1280,7 +1380,7 @@ const tryAppendMachineWitnessBranch = (params: {
     return 'none';
   }
   applyPowerResult(next, res, env.cone.coneLiquids);
-  branches.push({ state: next, durationGameSeconds: dur });
+  branches.push({ state: next, durationGameSeconds: dur, activeFurnitureId: fId, zeroFiniteCost: false });
   return 'added';
 };
 
@@ -1297,8 +1397,14 @@ const collectMachineWitnessBranches = (params: {
   const { state } = env;
   const witnesses = witnessesForFurniture(state, fId);
   if (witnesses.length === 0) {
-    if ((state.power.maxCoverGameSecondsByFurniture.get(fId) ?? 0) >= dur - EPSILON) {
-      branches.push({ state: postSpend, durationGameSeconds: dur });
+    const cover = state.power.maxCoverGameSecondsByFurniture.get(fId) ?? 0;
+    if (cover >= dur - EPSILON) {
+      branches.push({
+        state: postSpend,
+        durationGameSeconds: dur,
+        activeFurnitureId: fId,
+        zeroFiniteCost: cover === Number.POSITIVE_INFINITY,
+      });
     }
     return { foundZeroCost: false, stoppedEarly: false };
   }
@@ -1306,7 +1412,7 @@ const collectMachineWitnessBranches = (params: {
     if (!isWitnessReadyInState(env, postSpend, w)) {
       continue;
     }
-    const status = tryAppendMachineWitnessBranch({ env, postSpend, w, dur, liquids, branches });
+    const status = tryAppendMachineWitnessBranch({ env, postSpend, fId, w, dur, liquids, branches });
     if (status === 'zero_cost') {
       return { foundZeroCost: true, stoppedEarly: false };
     }
@@ -1317,24 +1423,35 @@ const collectMachineWitnessBranches = (params: {
   return { foundZeroCost: false, stoppedEarly: false };
 };
 
-const resolveWorkstationBranches = (
-  env: InternalEnv,
-  postSpend: SearchState,
-  recipe: RecipeDef,
-  stopAtFirst = false,
-): WorkstationBranch[] => {
+const resolveWorkstationBranches = (params: {
+  readonly env: InternalEnv;
+  readonly postSpend: SearchState;
+  readonly recipe: RecipeDef;
+  readonly stopAtFirst?: boolean | undefined;
+  readonly requiredFurnitureId?: string | undefined;
+}): WorkstationBranch[] => {
+  const { env, postSpend, recipe, stopAtFirst = false, requiredFurnitureId } = params;
   const { index, state } = env;
   const { registry } = index;
   if (typeof recipe.workstation !== 'string') {
-    return [{ state: postSpend, durationGameSeconds: recipeWorkDurationSeconds(registry, recipe, state.skills, 0) }];
+    return [
+      {
+        state: postSpend,
+        durationGameSeconds: recipeWorkDurationSeconds(registry, recipe, state.skills, 0),
+        zeroFiniteCost: true,
+      },
+    ];
   }
-  const providers = index.furnitureByWorkstation.get(recipe.workstation) ?? [];
+  const allProviders = index.furnitureByWorkstation.get(recipe.workstation) ?? [];
+  const providers =
+    requiredFurnitureId === undefined ? allProviders : allProviders.filter((fId) => fId === requiredFurnitureId);
   const bestUnpoweredBonus = bestUnpoweredWorkstationBonus(registry, postSpend.stock, providers);
   const branches: WorkstationBranch[] = [];
   if (bestUnpoweredBonus >= 0) {
     branches.push({
       state: postSpend,
       durationGameSeconds: recipeWorkDurationSeconds(registry, recipe, state.skills, bestUnpoweredBonus),
+      zeroFiniteCost: true,
     });
   }
   const hasFuelledQualities = Object.keys(recipe.qualities).some((q) =>
@@ -1350,6 +1467,7 @@ const resolveWorkstationBranches = (
         fId,
         bestUnpoweredBonus,
         hasFuelledQualities,
+        recipeQualities: recipe.qualities,
       })
     ) {
       continue;
@@ -1366,10 +1484,98 @@ const resolveWorkstationBranches = (
   return branches;
 };
 
+interface DeferredCellDrain {
+  readonly itemId: string;
+  readonly fromCharge: number;
+  readonly toCharge: number;
+  readonly keepZero: boolean;
+}
+
 interface QualityBranch {
   readonly state: SearchState;
   readonly paidTools: ReadonlySet<string>;
+  readonly paidMachines: ReadonlySet<string>;
+  readonly reservedCellBins: ReadonlyMap<string, number>;
+  readonly reservedCellsByItem: ReadonlyMap<string, number>;
+  readonly deferredDrains: readonly DeferredCellDrain[];
+  readonly zeroFiniteCost: boolean;
 }
+
+const cellBinReserveKey = (cellId: string, charge: number): string => `${cellId}\0${canonNum(charge)}`;
+
+const withPaidToolAndCellReserve = (params: {
+  readonly branch: QualityBranch;
+  readonly toolItem: string;
+  readonly cellId: string;
+  readonly binKey?: string | undefined;
+  readonly drain?: DeferredCellDrain | undefined;
+  readonly zeroFiniteCost: boolean;
+}): QualityBranch => {
+  const { branch, toolItem, cellId, binKey, drain, zeroFiniteCost } = params;
+  const paidTools = new Set(branch.paidTools);
+  paidTools.add(toolItem);
+  const reservedCellsByItem = new Map(branch.reservedCellsByItem);
+  reservedCellsByItem.set(cellId, (reservedCellsByItem.get(cellId) ?? 0) + 1);
+  let { reservedCellBins } = branch;
+  if (binKey !== undefined) {
+    const nextBins = new Map(reservedCellBins);
+    nextBins.set(binKey, (nextBins.get(binKey) ?? 0) + 1);
+    reservedCellBins = nextBins;
+  }
+  const deferredDrains = drain ? [...branch.deferredDrains, drain] : branch.deferredDrains;
+  return {
+    state: branch.state,
+    paidTools,
+    paidMachines: branch.paidMachines,
+    reservedCellBins,
+    reservedCellsByItem,
+    deferredDrains,
+    zeroFiniteCost: branch.zeroFiniteCost && zeroFiniteCost,
+  };
+};
+
+const expandFiniteCellBinDrains = (params: {
+  readonly branch: QualityBranch;
+  readonly toolItem: string;
+  readonly cellId: string;
+  readonly drain: number;
+  readonly keepZero: boolean;
+  readonly seenCellDrains: Set<string>;
+  readonly nextBranches: QualityBranch[];
+}): void => {
+  const { branch, toolItem, cellId, drain, keepZero, seenCellDrains, nextBranches } = params;
+  for (const bin of branch.state.consumableCells.get(cellId) ?? []) {
+    if (bin.count < 1 || bin.charge < drain - EPSILON) {
+      continue;
+    }
+    const binKey = cellBinReserveKey(cellId, bin.charge);
+    const usedInBin = branch.reservedCellBins.get(binKey) ?? 0;
+    if (bin.count !== Number.POSITIVE_INFINITY && usedInBin >= bin.count) {
+      continue;
+    }
+    const nextCharge = Math.max(0, bin.charge - drain);
+    const sig = `${toolItem}:${cellId}:${canonNum(bin.charge)}->${canonNum(nextCharge)}`;
+    if (seenCellDrains.has(sig)) {
+      continue;
+    }
+    seenCellDrains.add(sig);
+    nextBranches.push(
+      withPaidToolAndCellReserve({
+        branch,
+        toolItem,
+        cellId,
+        binKey,
+        drain: {
+          itemId: cellId,
+          fromCharge: bin.charge,
+          toCharge: nextCharge,
+          keepZero,
+        },
+        zeroFiniteCost: false,
+      }),
+    );
+  }
+};
 
 const expandQualityToolCellDrains = (params: {
   readonly env: InternalEnv;
@@ -1384,39 +1590,40 @@ const expandQualityToolCellDrains = (params: {
   const { index, state } = env;
   const cur = branch.state;
   const cDef = index.registry.items.get(cellId)?.consumable;
-  if (!cDef || (cur.stock.get(`${ITEM_PFX}${cellId}`) ?? 0) < 1) {
+  const totalPhysical = cur.stock.get(`${ITEM_PFX}${cellId}`) ?? 0;
+  if (!cDef || totalPhysical < 1) {
     return false;
   }
-  if (state.replenishingItems.has(cellId) && cDef.capacity >= drain - EPSILON) {
-    nextBranches.push(branch);
+  if (
+    (state.replenishingItems.has(cellId) || totalPhysical === Number.POSITIVE_INFINITY) &&
+    cDef.capacity >= drain - EPSILON
+  ) {
+    const paidTools = new Set(branch.paidTools);
+    paidTools.add(toolItem);
+    nextBranches.push({ ...branch, paidTools });
     return true;
+  }
+  const usedPhysical = branch.reservedCellsByItem.get(cellId) ?? 0;
+  if (usedPhysical >= totalPhysical) {
+    return false;
   }
   if (cDef.rechargeable && cDef.capacity >= drain - EPSILON && hasInfiniteChargerInState(env, cur, cellId)) {
-    nextBranches.push(branch);
-    return true;
-  }
-  for (const bin of cur.consumableCells.get(cellId) ?? []) {
-    if (bin.count < 1 || bin.charge < drain - EPSILON) {
-      continue;
+    const sig = `${toolItem}:${cellId}:infCharge`;
+    if (!seenCellDrains.has(sig)) {
+      seenCellDrains.add(sig);
+      nextBranches.push(withPaidToolAndCellReserve({ branch, toolItem, cellId, zeroFiniteCost: true }));
     }
-    const nextCharge = Math.max(0, bin.charge - drain);
-    const sig = `${toolItem}:${cellId}:${canonNum(bin.charge)}->${canonNum(nextCharge)}`;
-    if (seenCellDrains.has(sig)) {
-      continue;
-    }
-    seenCellDrains.add(sig);
-    const child = cloneSearchState(cur);
-    replaceCellCharge({
-      s: child,
-      itemId: cellId,
-      fromCharge: bin.charge,
-      toCharge: nextCharge,
-      keepZero: Boolean(cDef.rechargeable),
-    });
-    const nextPaid = new Set(branch.paidTools);
-    nextPaid.add(toolItem);
-    nextBranches.push({ state: child, paidTools: nextPaid });
+    return false;
   }
+  expandFiniteCellBinDrains({
+    branch,
+    toolItem,
+    cellId,
+    drain,
+    keepZero: Boolean(cDef.rechargeable),
+    seenCellDrains,
+    nextBranches,
+  });
   return false;
 };
 
@@ -1443,6 +1650,76 @@ const satisfyQualityFromCandidateTool = (params: {
   return false;
 };
 
+const appendQualityMachineBranchesForFurniture = (params: {
+  readonly env: InternalEnv;
+  readonly branch: QualityBranch;
+  readonly fId: string;
+  readonly quality: string;
+  readonly level: number;
+  readonly durationGameSeconds: number;
+  readonly liquids: ReadonlyMap<string, number>;
+  readonly nextBranches: QualityBranch[];
+}): void => {
+  const { env, branch, fId, quality, level, durationGameSeconds, liquids, nextBranches } = params;
+  const cur = branch.state;
+  if (branch.paidMachines.has(fId) || furnCount(cur.stock, fId) < 1) {
+    return;
+  }
+  const def = env.index.registry.furniture.get(fId);
+  if (!(def?.workstation && isMachine(def) && (def.workstation.qualities[quality] ?? 0) >= level)) {
+    return;
+  }
+  const mBranches: WorkstationBranch[] = [];
+  collectMachineWitnessBranches({
+    env,
+    postSpend: cur,
+    fId,
+    dur: durationGameSeconds,
+    liquids,
+    stopAtFirst: false,
+    branches: mBranches,
+  });
+  for (const mb of mBranches) {
+    const paidMachines = new Set(branch.paidMachines);
+    paidMachines.add(fId);
+    nextBranches.push({
+      state: mb.state,
+      paidTools: branch.paidTools,
+      paidMachines,
+      reservedCellBins: branch.reservedCellBins,
+      reservedCellsByItem: branch.reservedCellsByItem,
+      deferredDrains: branch.deferredDrains,
+      zeroFiniteCost: branch.zeroFiniteCost && mb.zeroFiniteCost,
+    });
+  }
+};
+
+const expandQualityMachineBranches = (params: {
+  readonly env: InternalEnv;
+  readonly branch: QualityBranch;
+  readonly quality: string;
+  readonly level: number;
+  readonly durationGameSeconds: number;
+  readonly nextBranches: QualityBranch[];
+}): void => {
+  const { env, branch, quality, level, durationGameSeconds, nextBranches } = params;
+  const liquids = extractLiquidMap(branch.state.stock, env.cone.coneLiquids);
+  for (const furnIds of env.index.furnitureByWorkstation.values()) {
+    for (const fId of furnIds) {
+      appendQualityMachineBranchesForFurniture({
+        env,
+        branch,
+        fId,
+        quality,
+        level,
+        durationGameSeconds,
+        liquids,
+        nextBranches,
+      });
+    }
+  }
+};
+
 const expandQualityForBranch = (params: {
   readonly env: InternalEnv;
   readonly branch: QualityBranch;
@@ -1453,7 +1730,17 @@ const expandQualityForBranch = (params: {
 }): void => {
   const { env, branch, quality, level, durationGameSeconds, nextBranches } = params;
   const cur = branch.state;
-  if (stateMeetsQualityWithoutFuel({ env, s: cur, quality, level, allowFuelledWithZeroDrain: false })) {
+  if (
+    stateMeetsQualityWithoutFuel({
+      env,
+      s: cur,
+      quality,
+      level,
+      allowFuelledWithZeroDrain: false,
+      paidMachines: branch.paidMachines,
+      freeMachinesOnly: true,
+    })
+  ) {
     nextBranches.push(branch);
     return;
   }
@@ -1483,19 +1770,60 @@ const expandQualityForBranch = (params: {
       return;
     }
   }
+  expandQualityMachineBranches({ env, branch, quality, level, durationGameSeconds, nextBranches });
 };
 
-const applyRecipeQualitiesToBranch = (
-  env: InternalEnv,
-  branchState: SearchState,
-  qualities: Readonly<Record<string, number>>,
-  durationGameSeconds: number,
-): SearchState[] => {
+const finalizeQualityBranch = (
+  branch: QualityBranch,
+): { readonly state: SearchState; readonly zeroFiniteCost: boolean } | undefined => {
+  if (branch.deferredDrains.length === 0) {
+    return { state: branch.state, zeroFiniteCost: branch.zeroFiniteCost };
+  }
+  const finalState = cloneSearchState(branch.state);
+  for (const drain of branch.deferredDrains) {
+    if (
+      !replaceCellCharge({
+        s: finalState,
+        itemId: drain.itemId,
+        fromCharge: drain.fromCharge,
+        toCharge: drain.toCharge,
+        keepZero: drain.keepZero,
+      })
+    ) {
+      return undefined;
+    }
+  }
+  return { state: finalState, zeroFiniteCost: branch.zeroFiniteCost };
+};
+
+const applyRecipeQualitiesToBranch = (params: {
+  readonly env: InternalEnv;
+  readonly branchState: SearchState;
+  readonly qualities: Readonly<Record<string, number>>;
+  readonly durationGameSeconds: number;
+  readonly activeFurnitureId?: string | undefined;
+  readonly initialZeroFiniteCost?: boolean | undefined;
+}): { readonly state: SearchState; readonly zeroFiniteCost: boolean }[] => {
+  const { env, branchState, qualities, durationGameSeconds, activeFurnitureId, initialZeroFiniteCost = true } = params;
   const entries = Object.entries(qualities);
   if (entries.length === 0) {
-    return [branchState];
+    return [{ state: branchState, zeroFiniteCost: initialZeroFiniteCost }];
   }
-  let branches: QualityBranch[] = [{ state: branchState, paidTools: new Set() }];
+  const initialPaidMachines = new Set<string>();
+  if (activeFurnitureId !== undefined) {
+    initialPaidMachines.add(activeFurnitureId);
+  }
+  let branches: QualityBranch[] = [
+    {
+      state: branchState,
+      paidTools: new Set(),
+      paidMachines: initialPaidMachines,
+      reservedCellBins: new Map(),
+      reservedCellsByItem: new Map(),
+      deferredDrains: [],
+      zeroFiniteCost: initialZeroFiniteCost,
+    },
+  ];
   for (const [quality, level] of entries) {
     const nextBranches: QualityBranch[] = [];
     for (const branch of branches) {
@@ -1506,7 +1834,14 @@ const applyRecipeQualitiesToBranch = (
     }
     branches = nextBranches;
   }
-  return branches.map((b) => b.state);
+  const out: { readonly state: SearchState; readonly zeroFiniteCost: boolean }[] = [];
+  for (const branch of branches) {
+    const finalized = finalizeQualityBranch(branch);
+    if (finalized) {
+      out.push(finalized);
+    }
+  }
+  return out;
 };
 
 // ---- Backward cone construction ----
@@ -1533,6 +1868,7 @@ const createEmptyCone = (): ConeData => ({
   coneDamagedBlocks: new Set(),
   trackedChoiceGroups: new Set(),
   embeddedDonorItems: new Set(),
+  conditionalBookRecipes: new Map(),
   ops: [],
   truncatedCombinations: false,
 });
@@ -1593,6 +1929,8 @@ interface ConeBuilder {
   readonly expandedKeys: Set<string>;
   readonly queue: string[];
   readonly skipRecipeId?: string | undefined;
+  readonly initialPoolOverride?: ResidualWorldPoolSnapshot | undefined;
+  readonly preLearnedRecipes?: ReadonlySet<string> | undefined;
   readonly queueKey: (key: string) => void;
   readonly registerQualities: (qualities: Readonly<Record<string, number>> | undefined, includeFuel: boolean) => void;
   readonly registerWorkstation: (stationId: string | undefined) => void;
@@ -1683,9 +2021,28 @@ const queueConeKey = (b: ConeBuilder, key: string): void => {
   }
 };
 
+const hasRootItemStock = (b: ConeBuilder, itemId: string): boolean =>
+  b.initialPoolOverride
+    ? (b.initialPoolOverride.items.get(itemId) ?? 0) >= 1
+    : (b.world.directFiniteItemCaps.get(itemId) ?? 0) >= 1;
+
+const hasRootFurnitureStock = (b: ConeBuilder, fId: string): boolean => {
+  if (!b.initialPoolOverride) {
+    return (b.world.directPlacedFurnitureCounts.get(fId) ?? 0) >= 1;
+  }
+  const ov = b.initialPoolOverride;
+  return (
+    (ov.removableFurniture.get(fId) ?? 0) +
+      (ov.fixedFurniture.get(fId) ?? 0) +
+      (ov.essentialFurniture.get(fId) ?? 0) +
+      (ov.producedFurniture.get(fId) ?? 0) >=
+    1
+  );
+};
+
 const registerConeFurnitureProvider = (b: ConeBuilder, fId: string, includeMachineWitnesses: boolean): void => {
   b.cone.coneFurniture.add(fId);
-  if (b.state.craftableEntities.has(fId) && (b.world.directPlacedFurnitureCounts.get(fId) ?? 0) < 1) {
+  if (b.state.craftableEntities.has(fId) && !hasRootFurnitureStock(b, fId)) {
     b.queueKey(`${FURN_REM_PFX}${fId}`);
   }
   if (includeMachineWitnesses) {
@@ -1727,13 +2084,13 @@ const registerQualityFuelForItem = (b: ConeBuilder, itemId: string): void => {
 };
 
 const registerQualityItems = (b: ConeBuilder, quality: string, level: number, includeFuel: boolean): void => {
-  const { index, world, state, cone } = b;
+  const { index, state, cone } = b;
   for (const entry of index.itemsByQuality.get(quality) ?? []) {
     if (entry.level < level || !state.items.has(entry.item)) {
       continue;
     }
     cone.coneItems.add(entry.item);
-    if ((world.directFiniteItemCaps.get(entry.item) ?? 0) < 1) {
+    if (!hasRootItemStock(b, entry.item)) {
       b.queueKey(`${ITEM_PFX}${entry.item}`);
     }
     if (includeFuel && entry.hasConsumableSlot) {
@@ -1788,8 +2145,10 @@ const createConeBuilder = (params: {
   readonly state: ConstructiveClosureView;
   readonly cone: ConeData;
   readonly skipRecipeId?: string | undefined;
+  readonly initialPoolOverride?: ResidualWorldPoolSnapshot | undefined;
+  readonly preLearnedRecipes?: ReadonlySet<string> | undefined;
 }): ConeBuilder => {
-  const { index, world, state, cone, skipRecipeId } = params;
+  const { index, world, state, cone, skipRecipeId, initialPoolOverride, preLearnedRecipes } = params;
   const builder: ConeBuilder = {
     index,
     world,
@@ -1800,6 +2159,8 @@ const createConeBuilder = (params: {
     expandedKeys: new Set<string>(),
     queue: [],
     skipRecipeId,
+    initialPoolOverride,
+    preLearnedRecipes,
     queueKey: (key) => queueConeKey(builder, key),
     registerQualities: (qualities, includeFuel) => registerConeQualities(builder, qualities, includeFuel),
     registerWorkstation: (stationId) => registerConeWorkstation(builder, stationId),
@@ -1852,6 +2213,47 @@ const pushRecipeComboOps = (params: {
   }
 };
 
+const registerHelperRecipeBookRequirement = (b: ConeBuilder, recipe: RecipeDef): boolean => {
+  const { index, state } = b;
+  if (state.unconditionalKnowledge === undefined) {
+    return true;
+  }
+  if (state.unconditionalKnowledge.has(recipe.id) || b.preLearnedRecipes?.has(recipe.id)) {
+    return true;
+  }
+  const unlock = recipe.skillUnlock;
+  if (
+    unlock !== undefined &&
+    (!claimed(index.registry.skills, unlock.skill) ||
+      (state.skills.get(unlock.skill) ?? SKILL_LEVEL_MIN) >= unlock.level)
+  ) {
+    return true;
+  }
+  if (!state.allowBooks) {
+    return false;
+  }
+  const books = (index.booksByRecipe.get(recipe.id) ?? []).filter((book) => state.items.has(book));
+  if (books.length === 0) {
+    return false;
+  }
+  if (!b.cone.conditionalBookRecipes.has(recipe.id)) {
+    b.cone.conditionalBookRecipes.set(recipe.id, books);
+    for (const book of books) {
+      b.queueKey(`${ITEM_PFX}${book}`);
+    }
+  }
+  return true;
+};
+
+const stateMeetsRecipeSkills = (registry: Registry, state: ConstructiveClosureView, recipe: RecipeDef): boolean => {
+  for (const [role, lvl] of Object.entries(recipe.skills)) {
+    if (claimed(registry.skills, role) && (state.skills.get(role) ?? SKILL_LEVEL_MIN) < lvl) {
+      return false;
+    }
+  }
+  return true;
+};
+
 const addRecipeOpsToCone = (b: ConeBuilder, recipeId: string): void => {
   if (recipeId === b.skipRecipeId || !b.state.executableRecipes.has(recipeId)) {
     return;
@@ -1860,9 +2262,18 @@ const addRecipeOpsToCone = (b: ConeBuilder, recipeId: string): void => {
   if (!recipe || isRepairRecipe(recipe)) {
     return;
   }
+  if (!stateMeetsRecipeSkills(b.index.registry, b.state, recipe)) {
+    return;
+  }
+  if (!registerHelperRecipeBookRequirement(b, recipe)) {
+    return;
+  }
   const primary = recipePrimaryOutput(recipe);
-  const expanded = primary ? expandRecipeCombinations(recipe, b.state) : undefined;
-  if (!(primary && expanded)) {
+  if (!primary) {
+    return;
+  }
+  const expanded = expandRecipeCombinations(recipe, b.state);
+  if (!expanded) {
     return;
   }
   if (expanded.truncated) {
@@ -2062,7 +2473,7 @@ const addSpentCaseOpsForItem = (b: ConeBuilder, targetItem: string): void => {
   }
   for (const g of guns) {
     b.cone.coneItems.add(g);
-    if ((b.world.directFiniteItemCaps.get(g) ?? 0) < 1) {
+    if (!hasRootItemStock(b, g)) {
       b.queueKey(`${ITEM_PFX}${g}`);
     }
   }
@@ -2248,7 +2659,7 @@ const addWorldRecoveryOpsForItem = (b: ConeBuilder, targetItem: string): void =>
 };
 
 const expandConeLiquidEmbeddedDonor = (b: ConeBuilder, liquid: string, donorItem: string): void => {
-  const { index, world, state, cone } = b;
+  const { index, state, cone } = b;
   cone.embeddedDonorItems.add(donorItem);
   b.queueKey(`${ITEM_PFX}${donorItem}`);
   const def = index.registry.items.get(donorItem);
@@ -2266,7 +2677,7 @@ const expandConeLiquidEmbeddedDonor = (b: ConeBuilder, liquid: string, donorItem
       continue;
     }
     cone.coneItems.add(v);
-    if ((world.directFiniteItemCaps.get(v) ?? 0) < 1) {
+    if (!hasRootItemStock(b, v)) {
       b.queueKey(`${ITEM_PFX}${v}`);
     }
   }
@@ -3669,32 +4080,272 @@ const seedInitialPendingSources = (
   return { rolls, pendingGroupCounts };
 };
 
-const seedInitialState = (env: InternalEnv): SearchState | undefined => {
-  const stock = new Map<string, number>();
-  seedInitialItemAndLiquidStock(env, stock);
-  seedInitialFurnitureStock(env, stock);
-  seedInitialWorldObjectStock(env, stock);
-  const consumableCells = seedInitialConsumableCells(env, stock);
-  const { powerGenFuel, powerBatWh } = seedInitialPowerResources(env);
-  const embeddedDonors = seedInitialEmbeddedDonors(env);
-  const { damagedItems, damagedFurniture } = seedInitialDamagedTargets(env);
-  const { rolls, pendingGroupCounts } = seedInitialPendingSources(env);
+const setPositiveStock = (stock: Map<string, number>, key: string, value: number, threshold = 0): void => {
+  if (value > threshold) {
+    stock.set(key, value);
+  }
+};
 
-  const root: SearchState = {
+const seedOverrideFurnitureStock = (
+  cone: ConeData,
+  override: ResidualWorldPoolSnapshot,
+  stock: Map<string, number>,
+): void => {
+  for (const furnId of cone.coneFurniture) {
+    setPositiveStock(stock, `${FURN_ESS_PFX}${furnId}`, override.essentialFurniture.get(furnId) ?? 0);
+    setPositiveStock(stock, `${FURN_REM_PFX}${furnId}`, override.removableFurniture.get(furnId) ?? 0);
+    setPositiveStock(stock, `${FURN_FIX_PFX}${furnId}`, override.fixedFurniture.get(furnId) ?? 0);
+    setPositiveStock(stock, `${PROD_FURN_PFX}${furnId}`, override.producedFurniture.get(furnId) ?? 0);
+  }
+};
+
+const seedOverrideItemLiquidAndFurnStock = (
+  env: InternalEnv,
+  override: ResidualWorldPoolSnapshot,
+  stock: Map<string, number>,
+): void => {
+  const { state, cone } = env;
+  for (const itemId of cone.coneItems) {
+    const cap = state.replenishingItems.has(itemId) ? Number.POSITIVE_INFINITY : (override.items.get(itemId) ?? 0);
+    setPositiveStock(stock, `${ITEM_PFX}${itemId}`, cap);
+  }
+  for (const liq of cone.coneLiquids) {
+    const vol = state.replenishingLiquids.has(liq) ? Number.POSITIVE_INFINITY : (override.liquids.get(liq) ?? 0);
+    setPositiveStock(stock, `${LIQ_PFX}${liq}`, vol, EPSILON);
+  }
+  seedOverrideFurnitureStock(cone, override, stock);
+};
+
+const seedOverrideWorldStock = (
+  env: InternalEnv,
+  override: ResidualWorldPoolSnapshot,
+  stock: Map<string, number>,
+): void => {
+  const { index, world, cone } = env;
+  for (const furnId of cone.housingFurniture) {
+    for (const slot of index.partBlueprintByFurniture.get(furnId)?.slots ?? []) {
+      setPositiveStock(
+        stock,
+        `${SLOT_PFX}${furnId}:${slot.id}`,
+        override.housingSlots.get(`${furnId}:${slot.id}`) ?? 0,
+      );
+    }
+  }
+  for (const bId of cone.coneBoardings) {
+    setPositiveStock(stock, `${BOARD_PFX}${bId}`, override.boardings.get(bId) ?? 0);
+  }
+  for (const blockId of cone.coneBlocks) {
+    setPositiveStock(stock, `${BLOCK_PFX}${blockId}`, override.blocks.get(blockId) ?? 0);
+  }
+  for (const vKey of cone.coneVehicleKeys) {
+    setPositiveStock(stock, vKey, override.vehicleFittings.get(vKey.slice(VEH_PFX.length)) ?? 0);
+  }
+  for (const actorId of cone.coneActorDamageIds) {
+    const cnt = world.replenishingActors.has(actorId)
+      ? Number.POSITIVE_INFINITY
+      : (override.actorDamage.get(actorId) ?? 0);
+    setPositiveStock(stock, `${ACTOR_PFX}${actorId}`, cnt);
+  }
+};
+
+const seedOverrideConsumableItem = (params: {
+  readonly env: InternalEnv;
+  readonly override: ResidualWorldPoolSnapshot;
+  readonly stock: ReadonlyMap<string, number>;
+  readonly consumableCells: Map<string, ConsumableCellBin[]>;
+  readonly cId: string;
+}): void => {
+  const { env, override, stock, consumableCells, cId } = params;
+  const cDef = env.index.registry.items.get(cId)?.consumable;
+  if (!cDef) {
+    return;
+  }
+  if (env.state.replenishingItems.has(cId)) {
+    consumableCells.set(cId, [{ count: Number.POSITIVE_INFINITY, charge: cDef.capacity }]);
+    return;
+  }
+  const keepZero = Boolean(cDef.rechargeable);
+  let binnedCount = 0;
+  for (const bin of override.consumableCells.get(cId) ?? []) {
+    addCellBin({ map: consumableCells, itemId: cId, count: bin.count, charge: bin.charge, keepZero });
+    binnedCount = addBounded(binnedCount, bin.count);
+  }
+  const totalHave = keepZero ? (stock.get(`${ITEM_PFX}${cId}`) ?? 0) : 0;
+  if (keepZero && totalHave > binnedCount) {
+    addCellBin({
+      map: consumableCells,
+      itemId: cId,
+      count: totalHave === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : totalHave - binnedCount,
+      charge: 0,
+      keepZero: true,
+    });
+  }
+};
+
+const seedOverrideConsumableCells = (
+  env: InternalEnv,
+  override: ResidualWorldPoolSnapshot,
+  stock: ReadonlyMap<string, number>,
+): Map<string, ConsumableCellBin[]> => {
+  const consumableCells = new Map<string, ConsumableCellBin[]>();
+  for (const cId of env.cone.coneConsumables) {
+    seedOverrideConsumableItem({ env, override, stock, consumableCells, cId });
+  }
+  return consumableCells;
+};
+
+const seedOverrideDamagedMaps = (
+  cone: ConeData,
+  override: ResidualWorldPoolSnapshot,
+): {
+  readonly damagedItems: Map<string, DamagedItemBin[]>;
+  readonly damagedFurniture: Map<string, DamagedTargetBin[]>;
+  readonly damagedBlocks: Map<string, DamagedTargetBin[]>;
+} => {
+  const damagedItems = new Map<string, DamagedItemBin[]>();
+  for (const itemId of cone.coneDamagedItems) {
+    for (const bin of override.damagedItems.get(itemId) ?? []) {
+      addDamagedItemBin(damagedItems, itemId, bin.count, bin.condition);
+    }
+  }
+  const damagedFurniture = new Map<string, DamagedTargetBin[]>();
+  for (const fId of cone.coneDamagedFurniture) {
+    for (const bin of override.damagedFurniture.get(fId) ?? []) {
+      addDamagedTargetBin({
+        map: damagedFurniture,
+        id: fId,
+        count: bin.count,
+        damage: bin.damage,
+        durability: bin.durability,
+      });
+    }
+  }
+  const damagedBlocks = new Map<string, DamagedTargetBin[]>();
+  for (const bId of cone.coneDamagedBlocks) {
+    for (const bin of override.damagedBlocks.get(bId) ?? []) {
+      addDamagedTargetBin({
+        map: damagedBlocks,
+        id: bId,
+        count: bin.count,
+        damage: bin.damage,
+        durability: bin.durability,
+      });
+    }
+  }
+  return { damagedItems, damagedFurniture, damagedBlocks };
+};
+
+const applyPowerOverrideMap = (
+  target: Map<string, number>,
+  source: ReadonlyMap<string, number>,
+  allowedIds: ReadonlySet<string>,
+): void => {
+  for (const [k, v] of source) {
+    if (allowedIds.has(k)) {
+      target.set(k, v <= EPSILON ? 0 : v);
+    }
+  }
+};
+
+const seedOverridePendingSources = (
+  env: InternalEnv,
+  override: ResidualWorldPoolSnapshot,
+): { readonly rolls: Map<string, number>; readonly pendingGroupCounts: Map<string, number> } => {
+  const rolls = new Map<string, number>();
+  const pendingGroupCounts = new Map<string, number>();
+  if (env.directOnly) {
+    return { rolls, pendingGroupCounts };
+  }
+  for (const bId of env.relevantBudgets.keys()) {
+    const r = override.rolls.get(bId) ?? 0;
+    if (r > 0) {
+      rolls.set(bId, r);
+    }
+  }
+  for (const gId of env.relevantGroups.keys()) {
+    const cnt = override.pendingGroupCounts.get(gId) ?? 0;
+    if (cnt > 0) {
+      pendingGroupCounts.set(gId, cnt);
+    }
+  }
+  return { rolls, pendingGroupCounts };
+};
+
+const seedOverrideEmbeddedDonors = (cone: ConeData, override: ResidualWorldPoolSnapshot): EmbeddedDonorState[] => {
+  const embeddedDonors: EmbeddedDonorState[] = [];
+  for (const d of override.embeddedDonors) {
+    if (
+      d.remainingCount > 0 &&
+      (cone.embeddedDonorItems.has(d.item) || d.liquids.some((l) => cone.coneLiquids.has(l.liquid)))
+    ) {
+      embeddedDonors.push({ ...d });
+    }
+  }
+  return embeddedDonors;
+};
+
+const seedInitialStateFromOverride = (env: InternalEnv, override: ResidualWorldPoolSnapshot): SearchState => {
+  const { cone } = env;
+  const stock = new Map<string, number>();
+  seedOverrideItemLiquidAndFurnStock(env, override, stock);
+  seedOverrideWorldStock(env, override, stock);
+  const consumableCells = seedOverrideConsumableCells(env, override, stock);
+  const { powerGenFuel, powerBatWh } = seedInitialPowerResources(env);
+  applyPowerOverrideMap(powerGenFuel, override.powerGenFuel, cone.conePowerGenIds);
+  applyPowerOverrideMap(powerBatWh, override.powerBatWh, cone.conePowerBatIds);
+  const { rolls, pendingGroupCounts } = seedOverridePendingSources(env, override);
+  const embeddedDonors = seedOverrideEmbeddedDonors(cone, override);
+  const { damagedItems, damagedFurniture, damagedBlocks } = seedOverrideDamagedMaps(cone, override);
+  return {
     stock,
     consumableCells,
     powerGenFuel,
     powerBatWh,
-    repairedPowerNodes: new Set(),
+    repairedPowerNodes: new Set(override.repairedPowerNodes),
     rolls,
     pendingGroupCounts,
-    committedChoiceCounts: new Map(),
-    unlockedConditionals: new Set(),
+    committedChoiceCounts: new Map(override.committedChoiceCounts),
+    unlockedConditionals: new Set(override.unlockedConditionals),
     embeddedDonors,
     damagedItems,
     damagedFurniture,
-    damagedBlocks: new Map(),
+    damagedBlocks,
+    learnedRecipes: new Set(override.learnedRecipes),
   };
+};
+
+const seedInitialState = (env: InternalEnv): SearchState | undefined => {
+  let root: SearchState;
+  if (env.initialPoolOverride) {
+    root = seedInitialStateFromOverride(env, env.initialPoolOverride);
+  } else {
+    const stock = new Map<string, number>();
+    seedInitialItemAndLiquidStock(env, stock);
+    seedInitialFurnitureStock(env, stock);
+    seedInitialWorldObjectStock(env, stock);
+    const consumableCells = seedInitialConsumableCells(env, stock);
+    const { powerGenFuel, powerBatWh } = seedInitialPowerResources(env);
+    const embeddedDonors = seedInitialEmbeddedDonors(env);
+    const { damagedItems, damagedFurniture } = seedInitialDamagedTargets(env);
+    const { rolls, pendingGroupCounts } = seedInitialPendingSources(env);
+
+    root = {
+      stock,
+      consumableCells,
+      powerGenFuel,
+      powerBatWh,
+      repairedPowerNodes: new Set(),
+      rolls,
+      pendingGroupCounts,
+      committedChoiceCounts: new Map(),
+      unlockedConditionals: new Set(),
+      embeddedDonors,
+      damagedItems,
+      damagedFurniture,
+      damagedBlocks: new Map(),
+      learnedRecipes: new Set(),
+    };
+  }
 
   for (const [gId, locked] of env.lockedByGroup) {
     if (root.pendingGroupCounts.has(gId) && !commitLockedDrawsForGroup(env, root, gId, locked)) {
@@ -3813,6 +4464,23 @@ const hasSufficientInputsInState = (
 };
 
 const checkSingleOpPreconditions = (env: InternalEnv, s: SearchState, op: ConstructiveOp): boolean => {
+  if (
+    op.inputs.length === 0 &&
+    !op.dynamicToolModifiers &&
+    op.outputs.every((o) => (s.stock.get(o.key) ?? 0) === Number.POSITIVE_INFINITY)
+  ) {
+    return false;
+  }
+  if (op.kind.tag === 'recipe') {
+    const reqBooks = env.cone.conditionalBookRecipes.get(op.kind.recipe.id);
+    if (
+      reqBooks &&
+      !s.learnedRecipes.has(op.kind.recipe.id) &&
+      !reqBooks.some((b) => (s.stock.get(`${ITEM_PFX}${b}`) ?? 0) >= 1)
+    ) {
+      return false;
+    }
+  }
   if (op.kind.tag === 'vehiclePeel') {
     const myRem = s.stock.get(op.inputs[0]!.key) ?? 0;
     if (myRem < 1 || op.kind.blockers.some((bl) => myRem <= (s.stock.get(bl) ?? 0))) {
@@ -3828,14 +4496,29 @@ const checkSingleOpPreconditions = (env: InternalEnv, s: SearchState, op: Constr
   return hasSufficientInputsInState(s, op.inputs, env.state.preserveSoleItems);
 };
 
-const expandSingleOpBranches = (env: InternalEnv, postSpend: SearchState, op: ConstructiveOp): SearchState[] => {
+const expandSingleOpBranches = (
+  env: InternalEnv,
+  postSpend: SearchState,
+  op: ConstructiveOp,
+): { readonly state: SearchState; readonly zeroFiniteCost: boolean }[] => {
   if (op.kind.tag !== 'recipe') {
-    return stateMeetsAllStaticQualities(env, postSpend, op.qualities) ? [postSpend] : [];
+    return stateMeetsAllStaticQualities(env, postSpend, op.qualities)
+      ? [{ state: postSpend, zeroFiniteCost: true }]
+      : [];
   }
-  const wsBranches = resolveWorkstationBranches(env, postSpend, op.kind.recipe);
-  const branches: SearchState[] = [];
+  const wsBranches = resolveWorkstationBranches({ env, postSpend, recipe: op.kind.recipe });
+  const branches: { readonly state: SearchState; readonly zeroFiniteCost: boolean }[] = [];
   for (const wb of wsBranches) {
-    branches.push(...applyRecipeQualitiesToBranch(env, wb.state, op.kind.recipe.qualities, wb.durationGameSeconds));
+    branches.push(
+      ...applyRecipeQualitiesToBranch({
+        env,
+        branchState: wb.state,
+        qualities: op.kind.recipe.qualities,
+        durationGameSeconds: wb.durationGameSeconds,
+        activeFurnitureId: wb.activeFurnitureId,
+        initialZeroFiniteCost: wb.zeroFiniteCost,
+      }),
+    );
   }
   return branches;
 };
@@ -3845,6 +4528,7 @@ const executeSingleOp = (env: InternalEnv, s: SearchState, op: ConstructiveOp): 
   if (!checkSingleOpPreconditions(env, s, op)) {
     return [];
   }
+  const allInputsInfinite = op.inputs.every((inp) => (s.stock.get(inp.key) ?? 0) === Number.POSITIVE_INFINITY);
   const postSpend = cloneSearchState(s);
   for (const inp of op.inputs) {
     if (!spendKey(postSpend, inp.key, inp.amount, state.preserveSoleItems)) {
@@ -3857,12 +4541,21 @@ const executeSingleOp = (env: InternalEnv, s: SearchState, op: ConstructiveOp): 
       return [];
     }
   }
-  const branches = expandSingleOpBranches(env, postSpend, op);
-  for (const br of branches) {
+  const rawBranches = expandSingleOpBranches(env, postSpend, op);
+  const out: SearchState[] = [];
+  for (const { state: br, zeroFiniteCost } of rawBranches) {
     const outputs = computeDynamicOpOutputs(env, op, br);
-    creditOpOutputs(env, br, outputs, 1);
+    const runs = op.kind.tag === 'recipe' && allInputsInfinite && zeroFiniteCost ? Number.POSITIVE_INFINITY : 1;
+    if (
+      runs === Number.POSITIVE_INFINITY &&
+      outputs.every((o) => (br.stock.get(o.key) ?? 0) === Number.POSITIVE_INFINITY)
+    ) {
+      continue;
+    }
+    creditOpOutputs(env, br, outputs, runs);
+    out.push(br);
   }
-  return branches;
+  return out;
 };
 
 const creditEmbeddedDonorItemYields = (params: {
@@ -4978,17 +5671,44 @@ const canExecuteTargetRecipeCombo = (params: {
     }
   }
   const hasQualities = Object.keys(targetRecipe.qualities).length > 0;
-  const wsBranches = resolveWorkstationBranches(env, postSpend, targetRecipe, !hasQualities);
+  const wsBranches = resolveWorkstationBranches({
+    env,
+    postSpend,
+    recipe: targetRecipe,
+    stopAtFirst: !hasQualities,
+    requiredFurnitureId: env.requiredWorkstationFurnitureId,
+  });
   return wsBranches.some(
     (wb) =>
       !hasQualities ||
-      applyRecipeQualitiesToBranch(env, wb.state, targetRecipe.qualities, wb.durationGameSeconds).length > 0,
+      applyRecipeQualitiesToBranch({
+        env,
+        branchState: wb.state,
+        qualities: targetRecipe.qualities,
+        durationGameSeconds: wb.durationGameSeconds,
+        activeFurnitureId: wb.activeFurnitureId,
+        initialZeroFiniteCost: wb.zeroFiniteCost,
+      }).length > 0,
+  );
+};
+
+const hasTargetBookLearnedInState = (env: InternalEnv, s: SearchState): boolean => {
+  const { requiredAnyBook, targetRecipe } = env;
+  if (!(requiredAnyBook && requiredAnyBook.length > 0 && targetRecipe)) {
+    return true;
+  }
+  return (
+    s.learnedRecipes.has(targetRecipe.id) ||
+    requiredAnyBook.some((book) => (s.stock.get(`${ITEM_PFX}${book}`) ?? 0) >= 1)
   );
 };
 
 const canExecuteTargetRecipeInState = (env: InternalEnv, s: SearchState): boolean => {
   const { targetRecipe, targetRecipeCombos, index } = env;
   if (!(targetRecipe && targetRecipeCombos)) {
+    return false;
+  }
+  if (!hasTargetBookLearnedInState(env, s)) {
     return false;
   }
   const repair = isRepairRecipe(targetRecipe);
@@ -5061,7 +5781,15 @@ const isOpUncontested = (params: {
   readonly protectedKeys: ReadonlySet<string>;
 }): boolean => {
   const { env, op, consumersByKey, producedKeys, protectedKeys } = params;
-  if (op.dynamicToolModifiers || op.kind.tag === 'vehiclePeel' || op.kind.tag === 'firearmShot') {
+  if (
+    env.initialPoolOverride !== undefined ||
+    op.dynamicToolModifiers ||
+    op.kind.tag === 'vehiclePeel' ||
+    op.kind.tag === 'firearmShot'
+  ) {
+    return false;
+  }
+  if (op.kind.tag === 'recipe' && env.cone.conditionalBookRecipes.has(op.kind.recipe.id)) {
     return false;
   }
   if (op.workstation !== undefined && !hasUncontestedDirectWorkstation(env, op.workstation, protectedKeys)) {
@@ -5108,34 +5836,44 @@ const addQualityProvidersProtected = (
   }
 };
 
+const addPrefixedKeysProtected = (
+  protectedKeys: Set<string>,
+  prefix: string,
+  ids: Iterable<string> | undefined,
+): void => {
+  if (!ids) {
+    return;
+  }
+  for (const id of ids) {
+    protectedKeys.add(`${prefix}${id}`);
+  }
+};
+
+const addConditionalBookKeysProtected = (cone: ConeData, protectedKeys: Set<string>): void => {
+  for (const books of cone.conditionalBookRecipes.values()) {
+    addPrefixedKeysProtected(protectedKeys, ITEM_PFX, books);
+  }
+};
+
 const addBaseProtectedKeys = (env: InternalEnv, protectedKeys: Set<string>): void => {
   const { cone, state, index } = env;
-  for (const itemId of state.preserveSoleItems ?? []) {
-    protectedKeys.add(`${ITEM_PFX}${itemId}`);
-  }
-  for (const itemId of cone.embeddedDonorItems) {
-    protectedKeys.add(`${ITEM_PFX}${itemId}`);
-  }
-  for (const itemId of cone.coneConsumables) {
-    protectedKeys.add(`${ITEM_PFX}${itemId}`);
-  }
+  addPrefixedKeysProtected(protectedKeys, ITEM_PFX, state.preserveSoleItems);
+  addPrefixedKeysProtected(protectedKeys, ITEM_PFX, cone.embeddedDonorItems);
+  addPrefixedKeysProtected(protectedKeys, ITEM_PFX, cone.coneConsumables);
   for (const cableId of index.cableItems) {
     if (cone.coneItems.has(cableId)) {
       protectedKeys.add(`${ITEM_PFX}${cableId}`);
     }
   }
-  for (const liq of cone.coneLiquids) {
-    protectedKeys.add(`${LIQ_PFX}${liq}`);
-  }
+  addPrefixedKeysProtected(protectedKeys, LIQ_PFX, cone.coneLiquids);
   for (const entId of env.requiredEntities?.keys() ?? []) {
     addFurnitureKeysProtected(protectedKeys, entId, true);
   }
   for (const furnId of env.requiredSurvivingFurniture?.keys() ?? []) {
     addFurnitureKeysProtected(protectedKeys, furnId);
   }
-  for (const partId of env.requiredServiceParts?.keys() ?? []) {
-    protectedKeys.add(`${ITEM_PFX}${partId}`);
-  }
+  addPrefixedKeysProtected(protectedKeys, ITEM_PFX, env.requiredServiceParts?.keys());
+  addConditionalBookKeysProtected(cone, protectedKeys);
   addQualityProvidersProtected(index, env.requiredServiceQualities, protectedKeys);
 };
 
@@ -5185,21 +5923,29 @@ const addRepairTargetProtectedKeys = (env: InternalEnv, protectedKeys: Set<strin
   }
 };
 
+const addRecipeComponentKeysProtected = (recipe: RecipeDef, protectedKeys: Set<string>): void => {
+  for (const group of recipe.components) {
+    for (const alt of group) {
+      protectedKeys.add('item' in alt ? `${ITEM_PFX}${alt.item}` : `${LIQ_PFX}${alt.liquid}`);
+    }
+  }
+};
+
 const addTargetRecipeProtectedKeys = (env: InternalEnv, protectedKeys: Set<string>): void => {
   const { targetRecipe, index } = env;
   if (!targetRecipe) {
     return;
   }
-  for (const group of targetRecipe.components) {
-    for (const alt of group) {
-      protectedKeys.add('item' in alt ? `${ITEM_PFX}${alt.item}` : `${LIQ_PFX}${alt.liquid}`);
-    }
-  }
+  addRecipeComponentKeysProtected(targetRecipe, protectedKeys);
   if (typeof targetRecipe.workstation === 'string') {
-    for (const fId of index.furnitureByWorkstation.get(targetRecipe.workstation) ?? []) {
-      addFurnitureKeysProtected(protectedKeys, fId);
+    const providers = index.furnitureByWorkstation.get(targetRecipe.workstation) ?? [];
+    for (const fId of providers) {
+      if (env.requiredWorkstationFurnitureId === undefined || fId === env.requiredWorkstationFurnitureId) {
+        addFurnitureKeysProtected(protectedKeys, fId);
+      }
     }
   }
+  addConditionalBookKeysProtected(env.cone, protectedKeys);
   addQualityProvidersProtected(index, targetRecipe.qualities, protectedKeys);
   if (env.repairTargetMode) {
     addRepairTargetProtectedKeys(env, protectedKeys);
@@ -5439,12 +6185,30 @@ const runUncontestedOpsBatch = (
   return changed;
 };
 
+const recordLearnedBooksInState = (env: InternalEnv, s: SearchState): boolean => {
+  if (env.cone.conditionalBookRecipes.size === 0) {
+    return false;
+  }
+  let changed = false;
+  for (const [rId, books] of env.cone.conditionalBookRecipes) {
+    if (s.learnedRecipes.has(rId)) {
+      continue;
+    }
+    if (books.some((b) => (s.stock.get(`${ITEM_PFX}${b}`) ?? 0) >= 1)) {
+      s.learnedRecipes.add(rId);
+      changed = true;
+    }
+  }
+  return changed;
+};
+
 const normalizeState = (env: InternalEnv, s: SearchState, uncontestedOps: readonly ConstructiveOp[]): boolean => {
   const budgetCollapsed = new Map<string, number>();
   const exhaustedInfiniteBudgets = new Set<string>();
   const exhaustedInfinite = new Set<string>();
   let changed = true;
   while (changed) {
+    const booksChanged = recordLearnedBooksInState(env, s);
     const groupsStep = foldDeterministicChoiceGroups(env, s);
     if (!groupsStep.ok) {
       return false;
@@ -5453,7 +6217,7 @@ const normalizeState = (env: InternalEnv, s: SearchState, uncontestedOps: readon
     const condsChanged = unlockReadyConditionalFurniture(env, s);
     const cellsChanged = topUpInfinitelyChargedCells(env, s);
     const opsChanged = runUncontestedOpsBatch(env, s, uncontestedOps, exhaustedInfinite);
-    changed = groupsStep.changed || budgetsChanged || condsChanged || cellsChanged || opsChanged;
+    changed = booksChanged || groupsStep.changed || budgetsChanged || condsChanged || cellsChanged || opsChanged;
   }
   return true;
 };
@@ -6511,12 +7275,20 @@ const buildRecipeDeficitIndex = (env: InternalEnv, contestedOps: readonly Constr
   };
 };
 
-const activeWorkstationBonus = (env: InternalEnv, s: SearchState, station: string | undefined): number => {
+const activeWorkstationBonus = (
+  env: InternalEnv,
+  s: SearchState,
+  station: string | undefined,
+  requiredFurnitureId?: string,
+): number => {
   if (station === undefined) {
     return 0;
   }
   let best = 0;
   for (const fId of env.index.furnitureByWorkstation.get(station) ?? []) {
+    if (requiredFurnitureId !== undefined && fId !== requiredFurnitureId) {
+      continue;
+    }
     const def = env.index.registry.furniture.get(fId);
     if (def?.workstation && isWorkstationActiveInState(env, s, fId) && def.workstation.workFactorBonus > best) {
       best = def.workstation.workFactorBonus;
@@ -6559,9 +7331,20 @@ const stateSatisfiesQualityInState = (params: {
   readonly quality: string;
   readonly level: number;
   readonly durationGameSeconds: number;
+  readonly paidMachines?: ReadonlySet<string> | undefined;
 }): boolean => {
-  const { env, s, quality, level, durationGameSeconds } = params;
-  if (stateMeetsQualityWithoutFuel({ env, s, quality, level, allowFuelledWithZeroDrain: false })) {
+  const { env, s, quality, level, durationGameSeconds, paidMachines } = params;
+  if (
+    stateMeetsQualityWithoutFuel({
+      env,
+      s,
+      quality,
+      level,
+      allowFuelledWithZeroDrain: false,
+      durationGameSeconds,
+      paidMachines,
+    })
+  ) {
     return true;
   }
   for (const entry of env.index.itemsByQuality.get(quality) ?? []) {
@@ -6930,11 +7713,11 @@ const propagateOpWorkstationDeficit = (params: {
   }
   const { index, state } = env;
   const providers = index.furnitureByWorkstation.get(op.workstation) ?? [];
-  if (providers.some((fId) => isWorkstationActiveInState(env, s, fId))) {
-    return;
-  }
   const opDur =
     op.kind.tag === 'recipe' ? recipeWorkDurationSeconds(index.registry, op.kind.recipe, state.skills, 0) : 1;
+  if (providers.some((fId) => isWorkstationActiveInState(env, s, fId, opDur))) {
+    return;
+  }
   for (const fId of providers) {
     seedWitnessDeficitDeps({
       env,
@@ -6988,12 +7771,48 @@ const propagateOpWorkstationAndQualitiesDeficit = (params: {
   }
 };
 
+const propagateRecipeBookDeficit = (
+  env: InternalEnv,
+  s: SearchState,
+  recipeId: string,
+  addNext: (k: string) => void,
+): void => {
+  const reqBooks = env.cone.conditionalBookRecipes.get(recipeId);
+  if (!reqBooks || s.learnedRecipes.has(recipeId) || reqBooks.some((b) => (s.stock.get(`${ITEM_PFX}${b}`) ?? 0) >= 1)) {
+    return;
+  }
+  for (const b of reqBooks) {
+    addNext(`${ITEM_PFX}${b}`);
+  }
+};
+
+const propagateFirearmShotDeficit = (
+  env: InternalEnv,
+  s: SearchState,
+  calibre: string,
+  addNext: (k: string) => void,
+): void => {
+  const guns = env.index.firearmsByCalibre.get(calibre) ?? [];
+  if (guns.some((g) => (s.stock.get(`${ITEM_PFX}${g}`) ?? 0) >= 1)) {
+    return;
+  }
+  for (const gun of guns) {
+    if (env.state.items.has(gun)) {
+      addNext(`${ITEM_PFX}${gun}`);
+    }
+  }
+};
+
 const propagateOpSpecialDepsDeficit = (
   env: InternalEnv,
   s: SearchState,
   op: ConstructiveOp,
   addNext: (k: string) => void,
 ): void => {
+  if (op.kind.tag === 'recipe') {
+    propagateRecipeBookDeficit(env, s, op.kind.recipe.id, addNext);
+    return;
+  }
   if (op.kind.tag === 'vehiclePeel') {
     for (const bl of op.kind.blockers) {
       const vk = `${VEH_PFX}${op.kind.vIdx}:${bl}`;
@@ -7003,17 +7822,8 @@ const propagateOpSpecialDepsDeficit = (
     }
     return;
   }
-  if (op.kind.tag !== 'firearmShot') {
-    return;
-  }
-  const guns = env.index.firearmsByCalibre.get(op.kind.calibre) ?? [];
-  if (guns.some((g) => (s.stock.get(`${ITEM_PFX}${g}`) ?? 0) >= 1)) {
-    return;
-  }
-  for (const gun of guns) {
-    if (env.state.items.has(gun)) {
-      addNext(`${ITEM_PFX}${gun}`);
-    }
+  if (op.kind.tag === 'firearmShot') {
+    propagateFirearmShotDeficit(env, s, op.kind.calibre, addNext);
   }
 };
 
@@ -8324,8 +9134,9 @@ const buildBundleDuals = (params: {
   readonly reqServiceParts: ReadonlyMap<string, number>;
   readonly cablesNeeded: number;
   readonly finiteLiquidList: readonly string[];
+  readonly prebuiltLiquidDuals?: readonly DualEvaluator[] | undefined;
 }): BundleDuals => {
-  const { env, reqEntities, reqServiceParts, cablesNeeded, finiteLiquidList } = params;
+  const { env, reqEntities, reqServiceParts, cablesNeeded, finiteLiquidList, prebuiltLiquidDuals } = params;
   const entityChecks: { readonly dual: DualEvaluator; readonly need: number }[] = [];
   const jointWeights = new Map<string, number>();
   for (const [entId, need] of reqEntities) {
@@ -8354,7 +9165,8 @@ const buildBundleDuals = (params: {
       cableDual = createDualEvaluator(env, w);
     }
   }
-  const liquidDuals = finiteLiquidList.map((liq) => createDualEvaluator(env, new Map([[`${LIQ_PFX}${liq}`, 1]])));
+  const liquidDuals =
+    prebuiltLiquidDuals ?? finiteLiquidList.map((liq) => createDualEvaluator(env, new Map([[`${LIQ_PFX}${liq}`, 1]])));
   return {
     entityChecks,
     jointEntityDual,
@@ -8955,6 +9767,16 @@ const countStringEntries = (entries: readonly string[] | undefined): Map<string,
   return counts;
 };
 
+const collectDestructibleFurnitureInCone = (cone: ConeData): Set<string> => {
+  const destructible = new Set<string>();
+  for (const op of cone.ops) {
+    if (op.kind.tag === 'furnRuin' || op.kind.tag === 'furnTakeApart') {
+      destructible.add(op.kind.furnId);
+    }
+  }
+  return destructible;
+};
+
 /**
  * Verifies joint constructibility of `requiredCraftedEntities` and `cablesNeeded` under `lockedChoices`,
  * returning Pareto-non-dominated residual liquid maps for `neededLiquids` after all crafting/fuel deductions.
@@ -9026,8 +9848,10 @@ export const solveConstructiveBundle = (query: ConstructiveBundleQuery): Constru
     return vec.every((v) => v === Number.POSITIVE_INFINITY);
   };
 
-  const buildResult = (searchExhausted: boolean): ConstructiveBundleResult =>
-    formatBundleResult({
+  const destructibleFurnitureInCone = collectDestructibleFurnitureInCone(cone);
+
+  const buildResult = (searchExhausted: boolean): ConstructiveBundleResult => ({
+    ...formatBundleResult({
       feasible,
       searchExhausted,
       frontierTruncated,
@@ -9036,51 +9860,63 @@ export const solveConstructiveBundle = (query: ConstructiveBundleQuery): Constru
       finiteLiquidList,
       replenishingLiquids: state.replenishingLiquids,
       frontier,
-    });
+    }),
+    destructibleFurnitureInCone,
+  });
 
   if (noteSolution(root)) {
     return buildResult(false);
   }
 
   const deficitIndex = buildRecipeDeficitIndex(env, contestedOps);
+  const liquidDuals = finiteLiquidList.map((liq) => createDualEvaluator(env, new Map([[`${LIQ_PFX}${liq}`, 1]])));
+  const singleLiquidDual = finiteLiquidList.length === 1 ? liquidDuals[0]?.prepared[0] : undefined;
   if (
-    finiteLiquidList.length === 0 &&
     runBundleGreedy({
       env,
       deficitIndex,
       root,
       uncontestedOps,
       finiteLiquidList,
-      singleLiquidDual: undefined,
+      singleLiquidDual,
       noteSolution,
     })
   ) {
     return buildResult(false);
   }
 
-  const duals = buildBundleDuals({ env, reqEntities, reqServiceParts, cablesNeeded, finiteLiquidList });
+  if (
+    feasible &&
+    (finiteLiquidList.length === 0 ||
+      isBundleFrontierDominated(
+        {
+          entityChecks: [],
+          jointEntityDual: undefined,
+          entityCount: 0,
+          cableDual: undefined,
+          cablesNeeded,
+          liquidDuals,
+        },
+        frontier,
+        root,
+      ))
+  ) {
+    return buildResult(false);
+  }
+
+  const duals = buildBundleDuals({
+    env,
+    reqEntities,
+    reqServiceParts,
+    cablesNeeded,
+    finiteLiquidList,
+    prebuiltLiquidDuals: liquidDuals,
+  });
   if (bundleDualsFail(duals, root)) {
     return buildResult(false);
   }
 
-  if (finiteLiquidList.length > 0) {
-    const singleLiquidDual = finiteLiquidList.length === 1 ? duals.liquidDuals[0]?.prepared[0] : undefined;
-    if (
-      runBundleGreedy({
-        env,
-        deficitIndex,
-        root,
-        uncontestedOps,
-        finiteLiquidList,
-        singleLiquidDual,
-        noteSolution,
-      })
-    ) {
-      return buildResult(false);
-    }
-  }
-
-  if (feasible && (finiteLiquidList.length === 0 || isBundleFrontierDominated(duals, frontier, root))) {
+  if (feasible && isBundleFrontierDominated(duals, frontier, root)) {
     return buildResult(false);
   }
 
@@ -9110,12 +9946,31 @@ interface ComboDualCheck {
 }
 
 interface RecipeDualBundle {
+  readonly targetRecipeId: string;
   readonly keyDuals: Map<string, { readonly upperBound: (s: SearchState) => number }>;
+  readonly bookDual: { readonly upperBound: (s: SearchState) => number } | undefined;
   readonly checks: ComboDualCheck[];
 }
 
 const comboKeyNeed = (inp: ResourceAmount, preserveSoleItems: ReadonlySet<string> | undefined): number =>
   inp.amount + (inp.key.startsWith(ITEM_PFX) && preserveSoleItems?.has(inp.key.slice(ITEM_PFX.length)) ? 1 : 0);
+
+const buildComboJointDual = (
+  env: InternalEnv,
+  required: readonly { readonly key: string; readonly need: number }[],
+  comboCount: number,
+): { readonly upperBound: (s: SearchState) => number } | undefined => {
+  if (required.length < 2 || comboCount > 64) {
+    return undefined;
+  }
+  const w = new Map<string, number>();
+  for (const r of required) {
+    if (r.need > EPSILON) {
+      w.set(r.key, 1 / r.need);
+    }
+  }
+  return w.size >= 2 ? createDualEvaluator(env, w) : undefined;
+};
 
 const buildRecipeDualBundle = (env: InternalEnv, combos: readonly (readonly ResourceAmount[])[]): RecipeDualBundle => {
   const keyDuals = new Map<string, { readonly upperBound: (s: SearchState) => number }>();
@@ -9127,6 +9982,10 @@ const buildRecipeDualBundle = (env: InternalEnv, combos: readonly (readonly Reso
     }
     return d;
   };
+  let bookDual: { readonly upperBound: (s: SearchState) => number } | undefined;
+  if (env.requiredAnyBook && env.requiredAnyBook.length > 0) {
+    bookDual = createDualEvaluator(env, new Map(env.requiredAnyBook.map((b) => [`${ITEM_PFX}${b}`, 1])));
+  }
   const checks: ComboDualCheck[] = [];
   for (const combo of combos) {
     const required = combo.map((inp) => {
@@ -9134,24 +9993,16 @@ const buildRecipeDualBundle = (env: InternalEnv, combos: readonly (readonly Reso
       getKeyDual(inp.key);
       return { key: inp.key, need };
     });
-    let jointDual: { readonly upperBound: (s: SearchState) => number } | undefined;
-    if (required.length >= 2 && combos.length <= 64) {
-      const w = new Map<string, number>();
-      for (const r of required) {
-        if (r.need > EPSILON) {
-          w.set(r.key, 1 / r.need);
-        }
-      }
-      if (w.size >= 2) {
-        jointDual = createDualEvaluator(env, w);
-      }
-    }
+    const jointDual = buildComboJointDual(env, required, combos.length);
     checks.push({ combo, required, jointDual });
   }
-  return { keyDuals, checks };
+  return { targetRecipeId: env.targetRecipe!.id, keyDuals, bookDual, checks };
 };
 
 const comboPassesDual = (bundle: RecipeDualBundle, check: ComboDualCheck, s: SearchState): boolean => {
+  if (bundle.bookDual && !s.learnedRecipes.has(bundle.targetRecipeId) && bundle.bookDual.upperBound(s) + DUAL_TOL < 1) {
+    return false;
+  }
   for (const r of check.required) {
     const dual = bundle.keyDuals.get(r.key);
     if (dual && dual.upperBound(s) + DUAL_TOL < r.need) {
@@ -9345,7 +10196,7 @@ const seedQualityConflictComboInputs = (
 
 const recordFailedPostSpendQualities = (
   env: InternalEnv,
-  wsBranches: readonly { readonly state: SearchState; readonly durationGameSeconds: number }[],
+  wsBranches: readonly WorkstationBranch[],
   qualities: RecipeDef['qualities'],
   flags: PostSpendDeficitFlags,
 ): void => {
@@ -9358,6 +10209,7 @@ const recordFailedPostSpendQualities = (
         quality: q,
         level: lvl,
         durationGameSeconds: wb.durationGameSeconds,
+        paidMachines: wb.activeFurnitureId === undefined ? undefined : new Set([wb.activeFurnitureId]),
       }),
     );
     if (!individualOk) {
@@ -9382,7 +10234,13 @@ const checkPostSpendStationAndQualityDeficit = (params: {
 }): void => {
   const { env, postSpend, recipe, combo, stationOkBeforeSpend, qualitiesOkBeforeSpend, addSeed, flags } = params;
   const hasQualities = Object.keys(recipe.qualities).length > 0;
-  const wsBranches = resolveWorkstationBranches(env, postSpend, recipe, !hasQualities);
+  const wsBranches = resolveWorkstationBranches({
+    env,
+    postSpend,
+    recipe,
+    stopAtFirst: !hasQualities,
+    requiredFurnitureId: env.requiredWorkstationFurnitureId,
+  });
   if (wsBranches.length === 0) {
     flags.anyPostSpendStationFail = true;
     if (stationOkBeforeSpend) {
@@ -9396,13 +10254,56 @@ const checkPostSpendStationAndQualityDeficit = (params: {
     return;
   }
   const qualOk = wsBranches.some(
-    (wb) => applyRecipeQualitiesToBranch(env, wb.state, recipe.qualities, wb.durationGameSeconds).length > 0,
+    (wb) =>
+      applyRecipeQualitiesToBranch({
+        env,
+        branchState: wb.state,
+        qualities: recipe.qualities,
+        durationGameSeconds: wb.durationGameSeconds,
+        activeFurnitureId: wb.activeFurnitureId,
+        initialZeroFiniteCost: wb.zeroFiniteCost,
+      }).length > 0,
   );
   if (!qualOk) {
     recordFailedPostSpendQualities(env, wsBranches, recipe.qualities, flags);
     if (qualitiesOkBeforeSpend) {
       seedQualityConflictComboInputs(env.index.registry, combo, addSeed);
     }
+  }
+};
+
+const seedRecipeWorkstationDeficits = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly recipe: RecipeDef;
+  readonly station: string;
+  readonly singleBestWitness: boolean;
+  readonly addSeed: (k: string) => void;
+  readonly activeGroups: Set<string>;
+  readonly requiredChoiceVariants: Set<string>;
+}): void => {
+  const { env, s, recipe, station, singleBestWitness, addSeed, activeGroups, requiredChoiceVariants } = params;
+  const { index, state } = env;
+  const { registry } = index;
+  for (const fId of index.furnitureByWorkstation.get(station) ?? []) {
+    if (env.requiredWorkstationFurnitureId !== undefined && fId !== env.requiredWorkstationFurnitureId) {
+      continue;
+    }
+    const def = registry.furniture.get(fId);
+    if (!def?.workstation) {
+      continue;
+    }
+    const dur = recipeWorkDurationSeconds(registry, recipe, state.skills, def.workstation.workFactorBonus);
+    seedWitnessDeficitDeps({
+      env,
+      s,
+      fId,
+      minCoverGameSeconds: dur,
+      addSeed,
+      activeGroups,
+      requiredChoiceVariants,
+      singleBestWitness,
+    });
   }
 };
 
@@ -9432,25 +10333,17 @@ const seedRecipeStationAndQualityDeficits = (params: {
     activeGroups,
     requiredChoiceVariants,
   } = params;
-  const { index, state } = env;
-  const { registry } = index;
   if (station !== undefined && (flags.anyPostSpendStationFail || !stationOkBeforeSpend)) {
-    for (const fId of index.furnitureByWorkstation.get(station) ?? []) {
-      const def = registry.furniture.get(fId);
-      if (def?.workstation) {
-        const dur = recipeWorkDurationSeconds(registry, recipe, state.skills, def.workstation.workFactorBonus);
-        seedWitnessDeficitDeps({
-          env,
-          s,
-          fId,
-          minCoverGameSeconds: dur,
-          addSeed,
-          activeGroups,
-          requiredChoiceVariants,
-          singleBestWitness,
-        });
-      }
-    }
+    seedRecipeWorkstationDeficits({
+      env,
+      s,
+      recipe,
+      station,
+      singleBestWitness,
+      addSeed,
+      activeGroups,
+      requiredChoiceVariants,
+    });
   }
   for (const [q, lvl] of Object.entries(recipe.qualities)) {
     if (
@@ -9512,13 +10405,26 @@ const computeRecipeDeficit = (params: {
     }
   };
   const station = typeof recipe.workstation === 'string' ? recipe.workstation : undefined;
+  if (!hasTargetBookLearnedInState(env, s)) {
+    for (const book of env.requiredAnyBook ?? []) {
+      addSeed(`${ITEM_PFX}${book}`);
+    }
+  }
   const baseDurationGameSeconds = recipeWorkDurationSeconds(
     index.registry,
     recipe,
     state.skills,
-    activeWorkstationBonus(env, s, station),
+    activeWorkstationBonus(env, s, station, env.requiredWorkstationFurnitureId),
   );
-  const stationOkBeforeSpend = station === undefined || resolveWorkstationBranches(env, s, recipe, true).length > 0;
+  const stationOkBeforeSpend =
+    station === undefined ||
+    resolveWorkstationBranches({
+      env,
+      postSpend: s,
+      recipe,
+      stopAtFirst: true,
+      requiredFurnitureId: env.requiredWorkstationFurnitureId,
+    }).length > 0;
   const qualitiesOkBeforeSpend = Object.entries(recipe.qualities).every(([q, lvl]) =>
     stateSatisfiesQualityInState({ env, s, quality: q, level: lvl, durationGameSeconds: baseDurationGameSeconds }),
   );
@@ -9616,9 +10522,17 @@ const snapshotGreedyTargetReadiness = (env: InternalEnv, s: SearchState): Greedy
     env.index.registry,
     recipe,
     env.state.skills,
-    activeWorkstationBonus(env, s, station),
+    activeWorkstationBonus(env, s, station, env.requiredWorkstationFurnitureId),
   );
-  const stationOk = station !== undefined && resolveWorkstationBranches(env, s, recipe, true).length > 0;
+  const stationOk =
+    station !== undefined &&
+    resolveWorkstationBranches({
+      env,
+      postSpend: s,
+      recipe,
+      stopAtFirst: true,
+      requiredFurnitureId: env.requiredWorkstationFurnitureId,
+    }).length > 0;
   const satisfiedQualities: (readonly [string, number])[] = [];
   for (const [q, lvl] of Object.entries(recipe.qualities)) {
     if (
@@ -9631,7 +10545,16 @@ const snapshotGreedyTargetReadiness = (env: InternalEnv, s: SearchState): Greedy
 };
 
 const regressedTargetReadiness = (env: InternalEnv, ch: SearchState, readiness: GreedyTargetReadiness): boolean => {
-  if (readiness.stationOk && resolveWorkstationBranches(env, ch, env.targetRecipe!, true).length === 0) {
+  if (
+    readiness.stationOk &&
+    resolveWorkstationBranches({
+      env,
+      postSpend: ch,
+      recipe: env.targetRecipe!,
+      stopAtFirst: true,
+      requiredFurnitureId: env.requiredWorkstationFurnitureId,
+    }).length === 0
+  ) {
     return true;
   }
   for (const [q, lvl] of readiness.satisfiedQualities) {
@@ -9852,30 +10775,124 @@ const runRecipeWitnessGreedy = (params: {
   return false;
 };
 
+const registerTargetWorkstationInCone = (
+  builder: ConeBuilder,
+  query: ConstructiveRecipeWitnessQuery,
+  station: string | undefined,
+): void => {
+  const { index, world, state, requiredWorkstationFurnitureId } = query;
+  if (station === undefined || requiredWorkstationFurnitureId === undefined) {
+    builder.registerWorkstation(station);
+    return;
+  }
+  const def = index.registry.furniture.get(requiredWorkstationFurnitureId);
+  if (
+    def?.workstation?.id === station &&
+    (world.placedFurniture.has(requiredWorkstationFurnitureId) ||
+      state.craftableEntities.has(requiredWorkstationFurnitureId))
+  ) {
+    registerConeFurnitureProvider(builder, requiredWorkstationFurnitureId, isMachine(def));
+  }
+};
+
 const buildRecipeWitnessCone = (
   query: ConstructiveRecipeWitnessQuery,
   expanded: { readonly combos: readonly (readonly ResourceAmount[])[]; readonly truncated: boolean },
   repairMode: boolean,
 ): ConeData => {
-  const { index, world, state, recipe } = query;
+  const { index, world, state, recipe, requiredAnyBook, initialPoolOverride } = query;
   const cone = createEmptyCone();
   if (expanded.truncated) {
     cone.truncatedCombinations = true;
   }
-  const builder = createConeBuilder({ index, world, state, cone, skipRecipeId: recipe.id });
+  const builder = createConeBuilder({
+    index,
+    world,
+    state,
+    cone,
+    skipRecipeId: recipe.id,
+    initialPoolOverride,
+    preLearnedRecipes: initialPoolOverride?.learnedRecipes,
+  });
   for (const combo of expanded.combos) {
     for (const inp of combo) {
       builder.queueKey(inp.key);
     }
   }
+  if (requiredAnyBook && requiredAnyBook.length > 0) {
+    cone.conditionalBookRecipes.set(recipe.id, requiredAnyBook);
+    for (const book of requiredAnyBook) {
+      builder.queueKey(`${ITEM_PFX}${book}`);
+    }
+  }
   const station = typeof recipe.workstation === 'string' ? recipe.workstation : undefined;
-  builder.registerWorkstation(station);
+  registerTargetWorkstationInCone(builder, query, station);
   builder.registerQualities(recipe.qualities, true);
   if (repairMode) {
     expandRepairTargetIntoCone(builder, recipe);
   }
   drainConeBuilder(builder);
   return cone;
+};
+
+const addClaimedRole = (registry: Registry, roles: Set<string>, role: string | undefined): void => {
+  if (role !== undefined && claimed(registry.skills, role)) {
+    roles.add(role);
+  }
+};
+
+const collectOpTrainingRoles = (index: StaticReachabilityIndex, op: ConstructiveOp, roles: Set<string>): void => {
+  const { registry } = index;
+  if (op.kind.tag === 'recipe') {
+    for (const r of Object.keys(op.kind.recipe.skills)) {
+      addClaimedRole(registry, roles, r);
+    }
+    addClaimedRole(registry, roles, op.kind.recipe.skillUnlock?.skill);
+  } else if (op.kind.tag === 'disassembly') {
+    addClaimedRole(registry, roles, op.kind.def.disassembly?.skill);
+  } else if (op.kind.tag === 'furnTakeApart') {
+    addClaimedRole(registry, roles, op.kind.def.takeApart?.yield?.skill);
+  } else if (op.kind.tag === 'boardingTakeApart') {
+    addClaimedRole(registry, roles, op.kind.work.skill);
+  } else if (op.kind.tag === 'housingSlot') {
+    const { furnId, slotId } = op.kind;
+    const slot = index.partBlueprintByFurniture.get(furnId)?.slots.find((s) => s.id === slotId);
+    for (const r of Object.keys(slot?.service.skills ?? {})) {
+      addClaimedRole(registry, roles, r);
+    }
+  }
+};
+
+const collectConeTrainingRoles = (
+  index: StaticReachabilityIndex,
+  state: ConstructiveClosureView,
+  recipe: RecipeDef,
+  cone: ConeData,
+): Set<string> => {
+  const { registry } = index;
+  const roles = new Set<string>();
+  for (const r of Object.keys(recipe.skills)) {
+    addClaimedRole(registry, roles, r);
+  }
+  addClaimedRole(registry, roles, recipe.skillUnlock?.skill);
+  for (const op of cone.ops) {
+    collectOpTrainingRoles(index, op, roles);
+  }
+  for (const fId of cone.coneMachines) {
+    for (const w of witnessesForFurniture(state, fId)) {
+      for (const sn of w.requiredServiceNodes) {
+        for (const r of Object.keys(sn.skills)) {
+          addClaimedRole(registry, roles, r);
+        }
+      }
+    }
+  }
+  for (const embItem of cone.embeddedDonorItems) {
+    const def = registry.items.get(embItem);
+    addClaimedRole(registry, roles, def?.disassembly?.skill);
+    addClaimedRole(registry, roles, def?.salvageLiquidRecovery?.skill);
+  }
+  return roles;
 };
 
 interface RecipeWitnessDfsContext {
@@ -9978,13 +10995,14 @@ const exploreRecipeWitnessDfs = (ctx: RecipeWitnessDfsContext, cur: SearchState)
 export const solveConstructiveRecipeWitness = (
   query: ConstructiveRecipeWitnessQuery,
 ): ConstructiveRecipeWitnessResult => {
-  const { index, world, state, recipe } = query;
+  const { index, world, state, recipe, requiredWorkstationFurnitureId, requiredAnyBook, initialPoolOverride } = query;
   const expanded = expandRecipeCombinations(recipe, state);
   if (!expanded) {
     return { feasible: false, unproven: false };
   }
   const repairMode = isRepairRecipe(recipe);
   const cone = buildRecipeWitnessCone(query, expanded, repairMode);
+  const coneTrainingRoles = collectConeTrainingRoles(index, state, recipe, cone);
   const { relevantBudgets, relevantGroups } = collectRelevantExclusiveSources(world, cone);
   const env: InternalEnv = {
     index,
@@ -10000,32 +11018,40 @@ export const solveConstructiveRecipeWitness = (
     targetRecipe: recipe,
     targetRecipeCombos: expanded.combos,
     repairTargetMode: repairMode,
+    requiredWorkstationFurnitureId,
+    requiredAnyBook,
+    initialPoolOverride,
   };
   const root = seedInitialState(env);
   if (!root) {
-    return { feasible: false, unproven: false };
+    return { feasible: false, unproven: false, coneTrainingRoles };
   }
   const { uncontestedOps, contestedOps } = analyzeContention(env);
   if (!normalizeState(env, root, uncontestedOps)) {
-    return { feasible: false, unproven: false };
+    return { feasible: false, unproven: false, coneTrainingRoles };
   }
   if (canExecuteTargetRecipeInState(env, root)) {
-    return { feasible: true, unproven: false };
+    return { feasible: true, unproven: false, coneTrainingRoles };
   }
 
   const deficitIndex = buildRecipeDeficitIndex(env, contestedOps);
 
   // Fast feasible witness search before constructing LP duals
   if (runRecipeWitnessGreedy({ env, deficitIndex, root, uncontestedOps, combos: expanded.combos })) {
-    return { feasible: true, unproven: false };
+    return { feasible: true, unproven: false, coneTrainingRoles };
   }
 
   const dualBundle = buildRecipeDualBundle(env, expanded.combos);
   const rootLiveChecks = dualBundle.checks.filter((c) => comboPassesDual(dualBundle, c, root));
   if (rootLiveChecks.length === 0) {
-    return { feasible: false, unproven: cone.truncatedCombinations };
+    return { feasible: false, unproven: cone.truncatedCombinations, coneTrainingRoles };
   }
-  const liveDualBundle: RecipeDualBundle = { keyDuals: dualBundle.keyDuals, checks: rootLiveChecks };
+  const liveDualBundle: RecipeDualBundle = {
+    targetRecipeId: dualBundle.targetRecipeId,
+    keyDuals: dualBundle.keyDuals,
+    bookDual: dualBundle.bookDual,
+    checks: rootLiveChecks,
+  };
   const liveEnv: InternalEnv = {
     ...env,
     targetRecipeCombos: rootLiveChecks.map((c) => c.combo),
@@ -10041,7 +11067,7 @@ export const solveConstructiveRecipeWitness = (
       combos: rootLiveChecks.map((c) => c.combo),
     })
   ) {
-    return { feasible: true, unproven: false };
+    return { feasible: true, unproven: false, coneTrainingRoles };
   }
 
   const dfsCtx: RecipeWitnessDfsContext = {
@@ -10055,7 +11081,7 @@ export const solveConstructiveRecipeWitness = (
     exhausted: false,
   };
   if (exploreRecipeWitnessDfs(dfsCtx, root)) {
-    return { feasible: true, unproven: false };
+    return { feasible: true, unproven: false, coneTrainingRoles };
   }
-  return { feasible: false, unproven: dfsCtx.exhausted || cone.truncatedCombinations };
+  return { feasible: false, unproven: dfsCtx.exhausted || cone.truncatedCombinations, coneTrainingRoles };
 };
