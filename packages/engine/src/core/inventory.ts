@@ -415,7 +415,7 @@ export type FactoryVehicleSpec = Pick<VehicleInstance, 'placementKey' | 'origin'
   readonly blueprint: string;
 };
 /** What a caller may ask of a factory build beyond leaving fittings off. */
-export type FactoryVehicleInputs = Pick<VehicleFactory, 'state' | 'wear' | 'liquids' | 'open'>;
+export type FactoryVehicleInputs = Pick<VehicleFactory, 'state' | 'shut' | 'wear' | 'liquids' | 'open'>;
 
 export class Inventory {
   readonly registry: Registry;
@@ -1402,10 +1402,11 @@ export class Inventory {
     const firstUid = this.factory.next;
     const built = this.factoryVehicle(spec, { ...inputs, absent, firstUid });
     const vehicle = { ...built, origin: rest(built) };
-    const { state, wear, liquids, open } = inputs;
+    const { state, shut, wear, liquids, open } = inputs;
     const vehicleId = this.vehicles.add(this.registry, vehicle, {
       firstUid,
       ...(state !== undefined && { state }),
+      ...(shut && shut.length > 0 && { shut: [...shut] }),
       // Copied, since what is kept is frozen and these belong to the caller.
       ...(absent.length > 0 && { absent: [...absent] }),
       ...(wear && Object.keys(wear).length > 0 && { wear: { ...wear } }),
@@ -1424,13 +1425,14 @@ export class Inventory {
   factoryVehicle(spec: FactoryVehicleSpec, inputs: VehicleFactory): VehicleInstance {
     const { firstUid, state: stateId, shut = [] } = inputs;
     const blueprint = this.registry.vehicleBlueprints.get(spec.blueprint);
-    const byHand = [
+    const named = [
       ...(inputs.absent ?? []),
       ...Object.keys(inputs.wear ?? {}),
       ...Object.keys(inputs.liquids ?? {}),
       ...(inputs.open ?? []),
+      ...shut,
     ];
-    if (!blueprint || byHand.some((id) => !blueprint.fittings.some((fitting) => fitting.id === id))) {
+    if (!blueprint || named.some((id) => !blueprint.fittings.some((fitting) => fitting.id === id))) {
       throw new Error('Invalid vehicle factory build');
     }
     const state = stateId === undefined ? undefined : this.registry.vehicleStates.get(stateId);
@@ -1442,7 +1444,7 @@ export class Inventory {
       drawVehicleState(
         this.registry,
         { state, blueprint, placementKey: spec.placementKey, hand: { ...inputs, removed: inputs.absent } },
-        this.worldSeed(),
+        this.worldSeed("A parked vehicle's state"),
       );
     const { absent = [], wear = {}, liquids = {} } = drawn ? { ...drawn, absent: drawn.removed } : inputs;
     const open = (drawn ?? inputs).open ?? [];
@@ -1507,7 +1509,7 @@ export class Inventory {
           this.registry,
           item,
           spread,
-          Rng.stream(this.worldSeed(), loadOutFillStreamId(placementKey, id, slot)),
+          Rng.stream(this.worldSeed('A drawn load-out fill'), loadOutFillStreamId(placementKey, id, slot)),
         );
       }
       if (this.add(item, { kind: 'pocket', owner, pocket })) {
@@ -1520,10 +1522,10 @@ export class Inventory {
     }
   }
 
-  private worldSeed(): number {
+  private worldSeed(forWhat: string): number {
     const { seed } = this.entities;
     if (seed === undefined) {
-      throw new Error('A drawn load-out fill needs a world seed; give these block entities one');
+      throw new Error(`${forWhat} needs a world seed; give these block entities one`);
     }
     return seed;
   }

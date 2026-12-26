@@ -3,12 +3,22 @@
 
 import type { Registry } from '@skelly/engine/content';
 import { parkedVehicleIssues } from '@skelly/engine/internal/core/parkedVehicles.ts';
-import { blockingBoxes, projectBuild } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import { sweepReach } from '@skelly/engine/internal/core/vehiclePose.ts';
+import { blockingBoxes, projectBuild, vehiclePartBoxesAt } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { drawVehicleState, type HandSet } from '@skelly/engine/internal/core/vehicleState.ts';
-import { registerLayoutVehicles } from '@skelly/engine/internal/game/layoutVehicles.ts';
+import {
+  type LayoutVehicle,
+  type ParkingSite,
+  registerLayoutVehicles,
+  resolveLayoutVehicles,
+} from '@skelly/engine/internal/game/layoutVehicles.ts';
+import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
 import { starterRefusal } from '@skelly/engine/vehicles';
+import { BlockEntities } from '@skelly/engine/world';
+import { type Motion, posePoint } from '@skelly/motion/motion';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { parkVehicles } from './parkVehicles.ts';
 import {
   blockId,
   capture,
@@ -22,6 +32,7 @@ import {
   scale,
   seed,
 } from './snapshotTestSupport.ts';
+import { sweepGroup } from './sweeps.ts';
 import { ORIGIN } from './vehicleDriveReplaySupport.ts';
 import { carGame, takeOff } from './vehicleOffWheelsSupport.ts';
 import { loadSolver } from './vehicleRapierSupport.ts';
@@ -29,7 +40,6 @@ import { loadSolver } from './vehicleRapierSupport.ts';
 beforeAll(async () => void (await loadSolver()));
 
 type Blueprint = NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>;
-type Placement = Parameters<typeof registerLayoutVehicles>[1][number];
 
 const spawn: [number, number, number] = [
   fixtureActorColumn[0] * 16 + 8.5,
@@ -37,19 +47,20 @@ const spawn: [number, number, number] = [
   fixtureActorColumn[1] * 16 + 8.5,
 ];
 const floor = Math.floor(spawn[1]);
-const STARTER = 'starter_motor';
 const states = [...registry.vehicleStates.values()];
-const whole = [...registry.vehicleBlueprints.values()].filter(
-  ({ id }) => parkedVehicleIssues(registry, [{ blueprint: id, placementKey: 'probe' }]).length === 0,
-);
-const keys = Array.from({ length: 60 }, (_, at) => `wreck.${at}`);
-
-const drawn = (blueprint: Blueprint, placementKey: string, state = states[0]!, hand: HandSet = {}) =>
-  drawVehicleState(registry, { state, blueprint, placementKey, hand }, seed);
 
 const roleOf = (part: string) => registry.items.get(part)!.vehicle!;
-const wheelsOf = ({ fittings }: Blueprint): string[] =>
-  fittings.filter(({ part }) => roleOf(part).capabilities.includes('wheel')).map(({ id }) => id);
+const blueprintOf = (id: string): Blueprint => registry.vehicleBlueprints.get(id)!;
+const car = blueprintOf('hatchback');
+const fittingsWith = ({ fittings }: Blueprint, capability: ReturnType<typeof roleOf>['capabilities'][number]) =>
+  fittings.filter(({ part }) => roleOf(part).capabilities.includes(capability));
+const wheelsOf = (blueprint: Blueprint): string[] => fittingsWith(blueprint, 'wheel').map(({ id }) => id);
+/** A door that swings out of the body's side, by what it is: a way in that is opened, not lifted or dropped. */
+const sideDoors = new Set(
+  car.fittings
+    .filter(({ part }) => roleOf(part).capabilities.includes('entry') && roleOf(part).opening?.verbs.open === 'Open')
+    .map(({ id }) => id),
+);
 
 /** A state of a test's own, differing from a shipped one in what it takes. */
 const fixtureState = (groups: (typeof states)[number]['groups'], mustTake: string[]) => ({
@@ -59,25 +70,37 @@ const fixtureState = (groups: (typeof states)[number]['groups'], mustTake: strin
   mustTake,
 });
 
-const issuesWith = (
-  state: (typeof states)[number],
-  vehicle: Parameters<typeof parkedVehicleIssues>[1][number],
-): string[] => {
-  const content = { ...registry, vehicleStates: new Map([[state.id, state]]) } as Registry;
-  return parkedVehicleIssues(content, [{ ...vehicle, state: state.id }]).map(([, path]) => path);
+const drawn = (blueprint: Blueprint, placementKey: string, state = states[0]!, hand: HandSet = {}) =>
+  drawVehicleState(registry, { state, blueprint, placementKey, hand }, seed);
+
+/** The first key whose wreck of `blueprint`, in the first state, is as asked. */
+const keyWhere = (blueprint: Blueprint, is: (wreck: ReturnType<typeof drawn>) => boolean): string => {
+  const key = Array.from({ length: 200 }, (_, at) => `wreck.${at}`).find((tried) => is(drawn(blueprint, tried)));
+  if (!key) {
+    throw new Error(`No key draws the ${blueprint.id} the test asks for`);
+  }
+  return key;
 };
 
-const register = (runtime: Runtime, placements: Placement[]): void =>
-  registerLayoutVehicles(runtime.inventory, placements, scale.blockSize);
-
 /** A placement `at` blocks east of the spawn, standing on the floor. */
-const placed = (blueprint: string, at: number, rest: Partial<Placement> = {}): Placement => ({
+const placed = (blueprint: string, at: number, rest: Partial<LayoutVehicle> = {}): LayoutVehicle => ({
   blueprint,
   placementKey: `wreck.${at}`,
   facing: 'n',
   position: [spawn[0] + at, floor, spawn[2] + 2].map((value) => value * scale.blockSize) as [number, number, number],
   ...rest,
 });
+
+/** A whole car parked `blocks` to the side of the one at the spawn. */
+const alongside = (blocks: number): LayoutVehicle => {
+  const {
+    position: [x, y, z],
+  } = placed(car.id, 0);
+  return placed(car.id, blocks, { position: [x, y, z + blocks * scale.blockSize] });
+};
+
+/** The floor's surface, in metres: what the sessions below stand their vehicles on. */
+const groundAt = () => floor * scale.blockSize;
 
 const session = (): Runtime => {
   const runtime = createRuntime(undefined, false, undefined, { spawn });
@@ -89,12 +112,20 @@ const session = (): Runtime => {
   return runtime;
 };
 
+const park = (runtime: Pick<Runtime, 'inventory'>, vehicles: LayoutVehicle[], site: Partial<ParkingSite> = {}): void =>
+  parkVehicles(runtime.inventory, vehicles, scale.blockSize, { groundAt, ...site });
+
 const resume = async (runtime: Runtime): Promise<Runtime> =>
   createRuntime(
     (await decodeSave(await encodeFixture(capture(runtime)), { version: formatVersion, contentLookup })).snapshot,
   );
 
-const builds = (runtime: Runtime) => [...runtime.inventory.vehicles.records].map(([, vehicle]) => vehicle);
+const builds = (runtime: Pick<Runtime, 'inventory'>) =>
+  [...runtime.inventory.vehicles.records].map(([, vehicle]) => vehicle);
+const openOf = (runtime: Pick<Runtime, 'inventory'>): string[] =>
+  builds(runtime)[0]!
+    .fittings.filter(({ open }) => open)
+    .map(({ id }) => id);
 
 /** How far over a floor, `ground` blocks up, the one build's lowest and highest solid points are, in metres. */
 const extent = ({ inventory }: Pick<Runtime, 'inventory'>, ground: number): { bottom: number; top: number } => {
@@ -107,55 +138,53 @@ const extent = ({ inventory }: Pick<Runtime, 'inventory'>, ground: number): { bo
   };
 };
 
+const issuesWith = (
+  state: (typeof states)[number],
+  vehicle: Parameters<typeof parkedVehicleIssues>[1][number],
+): string[] => {
+  const content = { ...registry, vehicleStates: new Map([[state.id, state]]) } as Registry;
+  return parkedVehicleIssues(content, [{ ...vehicle, state: state.id }]).map(([, path]) => path);
+};
+
 describe('the draw of a wreck', () => {
   it("leaves every other part's number as it was when a blueprint gains a part", () => {
-    const car = registry.vehicleBlueprints.get('hatchback')!;
     const mirror = car.fittings.find(({ part }) => roleOf(part).group === 'mirror')!;
     const grown = { ...car, fittings: [{ ...mirror, id: 'added_mirror' }, ...car.fittings] };
-    for (const key of keys) {
-      const before = drawn(car, key);
-      const after = drawn(grown, key);
+    for (let at = 0; at < 8; at++) {
+      const before = drawn(car, `wreck.${at}`);
+      const after = drawn(grown, `wreck.${at}`);
       const others = (ids: readonly string[]) => ids.filter((id) => id !== 'added_mirror');
       const wear = Object.fromEntries(Object.entries(after.wear).filter(([id]) => id !== 'added_mirror'));
       expect({ ...after, removed: others(after.removed), open: others(after.open), wear }).toEqual(before);
     }
   });
 
-  it('leaves no part resting on one that is gone, in any state on any whole blueprint', () => {
-    const hanging = states.flatMap((state) =>
-      whole.flatMap((blueprint) =>
-        keys.flatMap((key) => {
-          const gone = new Set(drawn(blueprint, key, state).removed);
-          return blueprint.fittings
-            .filter(({ id, supportedBy }) => !gone.has(id) && supportedBy.some((support) => gone.has(support)))
-            .map(({ id }) => `${state.id} ${blueprint.id} ${key} ${id}`);
-        }),
-      ),
-    );
-    expect(whole).not.toEqual([]);
-    expect(hanging).toEqual([]);
+  it('takes what rests on a part it takes', () => {
+    const state = fixtureState({ power: { gone: 1 } }, ['power']);
+    const gone = new Set(drawn(car, 'wreck.0', state).removed);
+    const resting = car.fittings.filter(({ supportedBy }) => supportedBy.some((support) => gone.has(support)));
+    expect(resting).not.toEqual([]);
+    expect(resting.filter(({ id }) => !gone.has(id))).toEqual([]);
   });
 
   it('takes the rest of the wheels when the placement takes one, so the wreck cannot be driven off', () => {
-    const car = registry.vehicleBlueprints.get('hatchback')!;
     const [one] = wheelsOf(car);
     const state = fixtureState({ wheel: { gone: 0, together: true } }, ['wheel']);
-    const tank = car.fittings.find(({ part }) => roleOf(part).capabilities.includes('fuel'))!;
-    const { capacityMicrolitres } = registry.items.get(tank.part)!.vessel!;
+    const [tank] = fittingsWith(car, 'fuel');
+    const { capacityMicrolitres } = registry.items.get(tank!.part)!.vessel!;
     const fuel = car.fittings.map(({ part }) => roleOf(part).engine?.fuel).find((found) => found !== undefined)!;
     const { removed } = drawn(car, 'wreck.0', state, { removed: [one!] });
     const runtime = session();
-    register(runtime, [
+    park(runtime, [
       placed(car.id, 0, {
         removed: [...removed],
-        liquids: { [tank.id]: { liquid: fuel, volumeMicrolitres: capacityMicrolitres } },
+        liquids: { [tank!.id]: { liquid: fuel, volumeMicrolitres: capacityMicrolitres } },
       }),
     ]);
     expect(starterRefusal(registry, builds(runtime)[0]!)).toBeDefined();
   });
 
   it('takes a part named like a group by itself', () => {
-    const car = registry.vehicleBlueprints.get('hatchback')!;
     const mirror = car.fittings.find(({ part }) => roleOf(part).group === 'mirror')!;
     const renamed = {
       ...car,
@@ -168,46 +197,68 @@ describe('the draw of a wreck', () => {
   });
 
   it('leaves each part its placement names by hand as the placement has it', () => {
-    const car = registry.vehicleBlueprints.get('hatchback')!;
+    const [battery] = fittingsWith(car, 'electricity');
     const wheels = wheelsOf(car);
     const hand = {
-      wear: { [STARTER]: 0.25 },
+      wear: { [battery!.id]: 0.25 },
       open: [car.fittings.find(({ part }) => roleOf(part).opening)!.id],
       removed: wheels,
     };
     for (const state of states) {
-      for (const key of keys) {
-        const wreck = drawn(car, key, state, hand);
-        expect(wreck.wear[STARTER]).toBe(0.25);
-        expect(wreck.removed).not.toContain(STARTER);
-        expect(wreck.open).toContain(hand.open[0]);
-        expect(wreck.removed).not.toContain(hand.open[0]);
-        expect(wreck.removed).toEqual(expect.arrayContaining(wheels));
-      }
+      const wreck = drawn(car, 'wreck.0', state, hand);
+      expect(wreck.wear[battery!.id]).toBe(0.25);
+      expect(wreck.removed).not.toContain(battery!.id);
+      expect(wreck.open).toContain(hand.open[0]);
+      expect(wreck.removed).not.toContain(hand.open[0]);
+      expect(wreck.removed).toEqual(expect.arrayContaining(wheels));
     }
   });
 });
 
+sweepGroup('every state on every whole blueprint', () => {
+  it('leaves no part resting on one that is gone, and always takes a wheel, the engine or the gearbox', () => {
+    const whole = [...registry.vehicleBlueprints.values()].filter(
+      ({ id }) => parkedVehicleIssues(registry, [{ blueprint: id, placementKey: 'probe' }]).length === 0,
+    );
+    const wrong = states.flatMap((state) =>
+      whole.flatMap((blueprint) =>
+        Array.from({ length: 60 }, (_, at) => `wreck.${at}`).flatMap((key) => {
+          const gone = new Set(drawn(blueprint, key, state).removed);
+          const hanging = blueprint.fittings.some(
+            ({ id, supportedBy }) => !gone.has(id) && supportedBy.some((support) => gone.has(support)),
+          );
+          const took = blueprint.fittings.some(
+            ({ id, part }) =>
+              gone.has(id) && roleOf(part).capabilities.some((c) => ['wheel', 'power', 'transmission'].includes(c)),
+          );
+          return took && !hanging ? [] : [`${state.id} ${blueprint.id} ${key}${hanging ? ' hanging' : ' spared'}`];
+        }),
+      ),
+    );
+    expect(whole).not.toEqual([]);
+    expect(wrong).toEqual([]);
+  });
+});
+
 describe('a wreck in the world', () => {
-  const yard = () => whole.map(({ id }, at) => placed(id, at * 20, { state: states[at % states.length]!.id }));
+  const yard = () =>
+    [car.id, 'saloon', 'military_cargo_truck'].map((id, at) => placed(id, at * 20, { state: states[at]!.id }));
 
   it('is the same wreck in another session and after a save and a load, and its save holds no part list', async () => {
     const one = session();
     const two = session();
-    registerLayoutVehicles(one.inventory, yard(), scale.blockSize);
-    registerLayoutVehicles(two.inventory, yard(), scale.blockSize);
+    park(one, yard());
+    park(two, yard());
     expect(builds(two)).toEqual(builds(one));
     for (const { vehicle } of capture(one).world.vehicles.instances) {
       expect(vehicle).not.toHaveProperty('fittings');
     }
-    const resumed = await resume(one);
-    expect(builds(resumed)).toEqual(builds(one));
+    expect(builds(await resume(one))).toEqual(builds(one));
   });
 
   it('lies, made without its wheels, as low as a car whose wheels the player took off', () => {
-    const car = registry.vehicleBlueprints.get('hatchback')!;
     const made = session();
-    registerLayoutVehicles(made.inventory, [placed(car.id, 0, { removed: wheelsOf(car) })], scale.blockSize);
+    park(made, [placed(car.id, 0, { removed: wheelsOf(car) })]);
 
     const robbed = carGame(car.id);
     const [, ground] = ORIGIN;
@@ -221,47 +272,214 @@ describe('a wreck in the world', () => {
   });
 
   it('keeps shut a part its state stood open where there is no room for it, also after a load', async () => {
-    const car = registry.vehicleBlueprints.get('hatchback')!;
-    const state = states[0]!;
-    const at = Array.from({ length: 200 }, (_, index) => index).find(
-      (index) => drawn(car, `wreck.${index}`, state).open.length > 0,
-    )!;
-    const placement = placed(car.id, 0, { placementKey: `wreck.${at}`, state: state.id });
-    const openOf = (runtime: Runtime) =>
-      builds(runtime)[0]!
-        .fittings.filter(({ open }) => open)
-        .map(({ id }) => id);
+    const key = keyWhere(car, ({ open }) => open.length > 0);
+    const placement = placed(car.id, 0, { placementKey: key, state: states[0]!.id });
 
     const clear = session();
-    registerLayoutVehicles(clear.inventory, [placement], scale.blockSize);
+    park(clear, [placement]);
     expect(openOf(clear)).not.toEqual([]);
 
     const walled = session();
-    registerLayoutVehicles(walled.inventory, [placement], scale.blockSize, () => true);
+    park(walled, [placement], { walls: () => true });
     expect(openOf(walled)).toEqual([]);
     expect(capture(walled).world.vehicles.instances[0]!.vehicle).not.toHaveProperty('fittings');
     expect(openOf(await resume(walled))).toEqual([]);
   });
 
   it('keeps shut a side door a state stood open against the car parked beside it', () => {
-    const car = registry.vehicleBlueprints.get('hatchback')!;
-    const state = states[0]!;
-    const sideDoors = (ids: readonly string[]) => ids.filter((id) => id.includes('_door_'));
-    const at = Array.from({ length: 200 }, (_, index) => index).find(
-      (index) => sideDoors(drawn(car, `wreck.${index}`, state).open).length > 0,
-    )!;
-    const placement = placed(car.id, 0, { placementKey: `wreck.${at}`, state: state.id });
+    const key = keyWhere(car, ({ open }) => open.some((id) => sideDoors.has(id)));
+    const placement = placed(car.id, 0, { placementKey: key, state: states[0]!.id });
+    const alone = session();
+    park(alone, [placement]);
+    const door = openOf(alone).find((id) => sideDoors.has(id));
+    expect(door).toBeDefined();
+
+    const flanked = session();
+    // A car's width and a little over to each side, so a door has nowhere to go.
+    park(flanked, [placement, alongside(-5), alongside(5)]);
+    expect(openOf(flanked)).not.toContain(door);
+  });
+
+  it('opens the first of two doors that would strike each other, and keeps the other shut', () => {
+    /**
+     * A key whose wreck stands a side door open on the side of +z (1) or -z (-1), and that door with where its middle
+     * is along the car. `along` asks for a door level with another's.
+     */
+    const openedToward = (side: 1 | -1, from: number, along?: number) => {
+      for (let at = from; at < 200; at++) {
+        const placement = placed(car.id, 0, { placementKey: `wreck.${at}`, state: states[0]!.id });
+        const runtime = session();
+        park(runtime, [placement]);
+        const [[id]] = [...runtime.inventory.vehicles.records] as unknown as [[number]];
+        for (const door of openOf(runtime).filter((fittingId) => sideDoors.has(fittingId))) {
+          const [box] = vehiclePartBoxesAt(registry, runtime.inventory.vehicles, scale.blockSize, {
+            vehicleId: id,
+            fittingId: door,
+            clock: 0,
+          });
+          const middle = (box!.min[0] + box!.max[0]) / 2;
+          const level = along === undefined || Math.abs(middle - along) < scale.blockSize;
+          if (level && Math.sign(box!.min[2] + box!.max[2] - 2 * placement.position[2]) === side) {
+            return { placement, door, middle };
+          }
+        }
+      }
+      throw new Error('No key stands a side door open on the side asked for');
+    };
+    const one = openedToward(1, 0);
+    // Another placement than the first, so the two are two cars.
+    const other = openedToward(-1, Number(one.placement.placementKey.split('.')[1]) + 1, one.middle);
+    const isOpen = (runtime: Runtime, { placement, door }: typeof one) => {
+      const id = runtime.inventory.vehicles.idForPlacementKey(placement.placementKey)!;
+      return runtime.inventory.vehicles
+        .get(id)!
+        .fittings.some((fitting) => fitting.id === door && Boolean(fitting.open));
+    };
+    // How far apart the two cars stand, from too close for either door to far enough for both.
+    const gaps = Array.from({ length: 12 }, (_, at) => 4.5 + at / 2);
+    const contested = gaps.filter((gap) => {
+      const across = {
+        ...other,
+        placement: {
+          ...other.placement,
+          position: [one.placement.position[0], one.placement.position[1], alongside(gap).position[2]] as [
+            number,
+            number,
+            number,
+          ],
+        },
+      };
+      const [first, second] = [session(), session()];
+      park(first, [one.placement, across.placement]);
+      park(second, [across.placement, one.placement]);
+      const opened = [isOpen(first, one), isOpen(first, across), isOpen(second, across), isOpen(second, one)];
+      return opened.join() === 'true,false,true,false';
+    });
+    expect(contested).not.toEqual([]);
+  });
+
+  it.each([
+    ['shut by a wall', () => true],
+    ['standing open', () => false],
+  ])('shades a wreck as the session stands it, %s', (_name, walls) => {
+    const key = keyWhere(car, ({ open }) => open.length > 0);
+    const vehicles = [placed(car.id, 0, { placementKey: key, state: states[0]!.id })];
+    const site = { blockSize: scale.blockSize, seed, walls, groundAt };
+    const resolved = resolveLayoutVehicles(registry, vehicles, site);
     const runtime = session();
-    registerLayoutVehicles(
-      runtime.inventory,
-      // A car's width and a little over to each side, so a door has nowhere to go.
-      [placement, placed(car.id, -5), placed(car.id, 5)],
-      scale.blockSize,
+    registerLayoutVehicles(runtime.inventory, resolved.vehicles);
+    const [[id]] = [...runtime.inventory.vehicles.records] as unknown as [[number]];
+    const boxes = projectBuild(registry, runtime.inventory.vehicles, scale.blockSize, id).flatMap(blockingBoxes);
+    const bound = (pick: (values: number[]) => number, corner: 'min' | 'max') =>
+      [0, 1, 2].map((axis) => pick(boxes.map((box) => box[corner][axis]!)) / scale.blockSize);
+    expect(resolved.skyBoxes).toEqual([
+      {
+        min: bound((values) => Math.min(...values), 'min').map(Math.floor),
+        max: bound((values) => Math.max(...values), 'max').map(Math.ceil),
+      },
+    ]);
+  });
+
+  it('keeps shut a part that would reach into the ground, and stands on one opened by hand', () => {
+    const carrier = blueprintOf('apc');
+    const rolling = fittingsWith(carrier, 'wheel').map(({ id }) => id);
+    const state = fixtureState({ entry: { gone: 0, standsOpen: 1 }, wheel: { gone: 0, together: true } }, []);
+    const content = { ...registry, vehicleStates: new Map([[state.id, state]]) } as Registry;
+    const openIn = (removed: string[], open: string[] = []) => {
+      const runtime = { inventory: new Inventory(content, undefined, new BlockEntities(content, seed)) };
+      parkVehicles(runtime.inventory, [placed(carrier.id, 0, { state: state.id, removed, open })], scale.blockSize, {
+        groundAt,
+      });
+      return { runtime, open: openOf(runtime) };
+    };
+    const standing = openIn([]).open;
+    const lying = openIn(rolling);
+    const ramp = standing.filter((id) => !lying.open.includes(id));
+    expect(ramp).not.toEqual([]);
+    expect(extent(lying.runtime, floor).bottom).toBeGreaterThan(-0.02);
+
+    const byHand = openIn(rolling, ramp);
+    expect(byHand.open).toEqual(expect.arrayContaining(ramp));
+    expect(extent(byHand.runtime, floor).bottom).toBeGreaterThan(-0.02);
+  });
+
+  it('is what the player left it after a save, a load and parking it again', async () => {
+    const [, ground] = ORIGIN;
+    const game = carGame(car.id);
+    const gameSeed = game.inventory.entities.seed!;
+    // A key whose wreck keeps its wheels and stands something open, in the driven game's own world.
+    const key = Array.from({ length: 200 }, (_, at) => `wreck.${at}`).find((placementKey) => {
+      const { open, removed } = drawVehicleState(
+        registry,
+        { state: states[0]!, blueprint: car, placementKey, hand: {} },
+        gameSeed,
+      );
+      return open.length > 0 && wheelsOf(car).every((part) => !removed.includes(part));
+    })!;
+    expect(key).toBeDefined();
+    const wreck: LayoutVehicle = {
+      blueprint: car.id,
+      placementKey: key,
+      facing: 'n',
+      // Alongside the car the game parks, within the player's reach without standing over their tools.
+      position: [ORIGIN[0] - 6, ground, ORIGIN[2] - 5].map((value) => value * scale.blockSize) as [
+        number,
+        number,
+        number,
+      ],
+      state: states[0]!.id,
+    };
+    park(game, [wreck], { walls: () => true });
+    const id = game.inventory.vehicles.idForPlacementKey(key)!;
+    const fitted = () => game.inventory.vehicles.get(id)!.fittings;
+    // The first wheel the player can work on from where the car game stands them.
+    const wheel = wheelsOf(car).find((tried) => {
+      try {
+        takeOff({ ...game, id }, [tried]);
+        return true;
+      } catch {
+        return false;
+      }
+    })!;
+    expect(wheel).toBeDefined();
+    expect(fitted().map((fitting) => fitting.id)).not.toContain(wheel);
+    expect(fitted().filter(({ open }) => open)).toEqual([]);
+    const left = game.inventory.vehicles.get(id);
+
+    const saved = await decodeSave(await encodeFixture(game.capture()), { version: formatVersion, contentLookup });
+    const resumed = carGame(car.id, undefined, saved.snapshot);
+    park(resumed, [wreck], { walls: () => true });
+    expect(resumed.inventory.vehicles.get(id)).toEqual(left);
+  });
+});
+
+describe('the reach of a swing', () => {
+  const corners: [number, number, number][] = [
+    [0, 0, 0],
+    [0.2, 0, 0],
+    [0, 0.1, 0.2],
+  ];
+  const slide = { kind: 'slide' as const, direction: [1, 0, 0] as [number, number, number], travel: 3, share: 0.5 };
+  const hinge = {
+    kind: 'hinge' as const,
+    axis: { from: [0, -4, 0] as [number, number, number], to: [0, -4, 1] as [number, number, number] },
+    angle: 120,
+    share: 0.5,
+  };
+  const farthest = (motion: Motion): number =>
+    Math.max(
+      ...Array.from({ length: 101 }, (_, at) => at / 100).flatMap((clock) =>
+        corners.map((point) => Math.hypot(...posePoint(motion, point, clock).map((v, axis) => v - point[axis]!))),
+      ),
     );
-    const open = builds(runtime)[0]!
-      .fittings.filter((fitting) => fitting.open)
-      .map(({ id }) => id);
-    expect(sideDoors(open)).toEqual([]);
+
+  it.each([
+    ['a long slide', { stages: [{ ...slide, share: 1 }] }],
+    ['a hinge far from the leaf', { stages: [{ ...hinge, share: 1 }] }],
+    ['a slide and then that hinge', { stages: [slide, hinge] }],
+  ])('bounds %s', (_name, { stages }) => {
+    const motion: Motion = { stages, stops: [] };
+    expect(sweepReach(motion, corners)).toBeGreaterThanOrEqual(farthest(motion));
   });
 });
 
@@ -275,7 +493,6 @@ describe('what may be parked', () => {
   });
 
   it('refuses a state whose takings the placement keeps by hand', () => {
-    const car = registry.vehicleBlueprints.get('hatchback')!;
     const must = car.fittings.filter(({ part }) =>
       roleOf(part).capabilities.some((c) => ['wheel', 'power', 'transmission'].includes(c)),
     );
@@ -292,18 +509,20 @@ describe('what may be parked', () => {
   });
 
   it('refuses a state whose takings could leave no build, unless the placement holds what the build needs', () => {
-    const car = registry.vehicleBlueprints.get('hatchback')!;
     const state = fixtureState({ wheel: { gone: 0, together: true }, structure: { gone: 0.01 } }, ['wheel']);
     const parked = { blueprint: car.id, placementKey: 'probe' };
     expect(issuesWith(state, parked)).toContain('.state');
-    const wear = Object.fromEntries(
-      car.fittings.filter(({ part }) => roleOf(part).capabilities.includes('structure')).map(({ id }) => [id, 0.5]),
-    );
+    const wear = Object.fromEntries(fittingsWith(car, 'structure').map(({ id }) => [id, 0.5]));
     expect(issuesWith(state, { ...parked, wear })).toEqual([]);
   });
 
+  it('refuses a build whose saved shut parts its blueprint does not name', () => {
+    const { inventory } = session();
+    const spec = { blueprint: car.id, placementKey: 'probe', origin: spawn, facing: 'n' as const };
+    expect(() => inventory.factoryVehicle(spec, { firstUid: 1, shut: ['no_such_fitting'] })).toThrow();
+  });
+
   it('takes what rests on a part removed by hand with it, on a vehicle with a state alone', () => {
-    const car = registry.vehicleBlueprints.get('hatchback')!;
     const engine = car.fittings.find(({ part }) => roleOf(part).engine)!;
     const resting = car.fittings.find(({ supportedBy }) => supportedBy.includes(engine.id))!;
     const parked = { blueprint: car.id, placementKey: 'probe', removed: [engine.id] };
@@ -311,8 +530,7 @@ describe('what may be parked', () => {
     expect(issues({ ...parked, state: states[0]!.id })).toEqual([]);
     expect(issues({ ...parked, state: states[0]!.id, wear: { [resting.id]: 0.5 } })).not.toEqual([]);
     const runtime = session();
-    register(runtime, [placed(car.id, 0, { removed: [engine.id], state: states[0]!.id })]);
-    const ids = builds(runtime)[0]!.fittings.map(({ id }) => id);
-    expect(ids).not.toContain(resting.id);
+    park(runtime, [placed(car.id, 0, { removed: [engine.id], state: states[0]!.id })]);
+    expect(builds(runtime)[0]!.fittings.map(({ id }) => id)).not.toContain(resting.id);
   });
 });

@@ -968,21 +968,6 @@ export class VehicleInstances {
   }
 
   /**
-   * Shuts parts a factory build was drawn standing open, and keeps that with its inputs, so the build still counts as
-   * it left the factory and a load shuts them again.
-   */
-  keepShut(registry: Registry, id: number, fittingIds: readonly string[]): void {
-    const kept = this.factories.get(id);
-    if (!kept) {
-      throw new Error(`Vehicle ${id} is no factory build`);
-    }
-    for (const fittingId of fittingIds) {
-      this.setOpen(registry, id, fittingId, false);
-    }
-    this.factories.set(id, keepFactory({ ...kept.inputs, shut: [...fittingIds] }, this.store.get(id)!));
-  }
-
-  /**
    * Opens or shuts one fitted part where it stands, through the same validation as any rebuild, so only a part that
    * opens can.
    */

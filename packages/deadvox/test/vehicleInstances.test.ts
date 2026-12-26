@@ -8,10 +8,11 @@ import type { Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { IDLE } from '@skelly/engine/session';
 import { copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
-import { registerLayoutVehicles, terrainShapeOf, toChunk } from '@skelly/engine/world';
+import { terrainShapeOf, toChunk } from '@skelly/engine/world';
 import { describe, expect, it, vi } from 'vitest';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { terrainFor } from './fixtures/terrain.ts';
+import { parkVehicles } from './parkVehicles.ts';
 import {
   advance,
   capture,
@@ -489,18 +490,18 @@ describe('production vehicle ownership', () => {
     const absent = fittings.find((fitting) => !fittings.some((other) => other.supportedBy.includes(fitting.id)))!.id;
     const id = runtime.inventory.registerVehicle(placement, [absent]);
     // The site's other parked vehicles, so a later registration has nothing new to add.
-    registerLayoutVehicles(runtime.inventory, parked, 0.5);
+    parkVehicles(runtime.inventory, parked, 0.5);
     const initial = capture(runtime);
     const decoded = await decodeSave(await encodeFixture(initial), { version: formatVersion, contentLookup });
     const restored = createRuntime(decoded.snapshot);
     const before = capture(restored);
-    registerLayoutVehicles(restored.inventory, parked, 0.5);
-    registerLayoutVehicles(restored.inventory, parked, 0.5);
+    parkVehicles(restored.inventory, parked, 0.5);
+    parkVehicles(restored.inventory, parked, 0.5);
     expect(restored.inventory.vehicles.idForPlacementKey(placement.placementKey)).toBe(id);
     expect(capture(restored)).toEqual(before);
     const equivalent = createRuntime();
     equivalent.inventory.registerVehicle(placement, [absent]);
-    registerLayoutVehicles(equivalent.inventory, parked, 0.5);
+    parkVehicles(equivalent.inventory, parked, 0.5);
     expect(capture(equivalent).world.vehicles).toEqual(initial.world.vehicles);
   });
 });

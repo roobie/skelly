@@ -165,7 +165,12 @@ export {
   worldGroundAt,
 } from './core/worldgen.ts';
 export { columnArrival } from './game/columnArrival.ts';
-export { layoutVehicleQueries, registerLayoutVehicles } from './game/layoutVehicles.ts';
+export {
+  layoutVehicleQueries,
+  type ResolvedVehicle,
+  registerLayoutVehicles,
+  resolveLayoutVehicles,
+} from './game/layoutVehicles.ts';
 export type { MeshSource, TerrainEditSource } from './game/meshSources.ts';
 export { type OutwardProbe, OutwardSearch } from './game/outwardSearch.ts';
 export type { StreamerStats } from './game/streamer.ts';

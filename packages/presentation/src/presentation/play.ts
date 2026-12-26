@@ -165,7 +165,6 @@ import {
   panelFor,
   pickFace,
   placementCells,
-  placementSolidAt,
   playerStartFromWorld,
   raycast,
   registerLayoutVehicles,
@@ -1465,10 +1464,7 @@ const startPlayWith = (
     spawn: playerStart.position,
     entities: engine.entities,
     skyFields: engine.skyFields,
-    registerVehicles: (owner) => {
-      const walls = placementSolidAt(engine.registry, engine.site?.authoredPlacements ?? []);
-      registerLayoutVehicles(owner, engine.site?.vehicles ?? [], s, walls);
-    },
+    registerVehicles: (owner) => registerLayoutVehicles(owner, engine.vehicles),
     terrainFloor: (x, z) => engine.groundAt(x * s, z * s) / s,
     ...(options.restore ? { restore: options.restore } : {}),
     ready: (x, z) => engine.simulationWorld.ready(x, z),

@@ -282,6 +282,18 @@ const stageTravel = (stage: MotionStage, [x, y, z]: Vec3): number => {
 };
 
 /**
+ * How far from where it rests no point of `points` (in the motion's rest frame) ever gets on the way to its stop. An
+ * earlier stage may have taken a point that much further from the axis of a later one that turns, so it turns it that
+ * much further.
+ */
+export const sweepReach = (motion: Motion, points: readonly Vec3[]): number =>
+  motion.stages.reduce((reach, stage) => {
+    const travel = Math.max(0, ...points.map((point) => stageTravel(stage, point)));
+    const farther = stage.kind === 'slide' ? 0 : (sweptDegrees(stage) * Math.PI * reach) / 180;
+    return reach + travel + farther;
+  }, 0);
+
+/**
  * The clocks a swing is looked at from rest to its stop, close enough that no point of `points` (in the motion's rest
  * frame) travels further than `spacing` between two of them. Each stage runs linearly through its share of the clock,
  * so a stage is cut into equal steps by how far it carries its furthest point; the spacing is the caller's geometry.
