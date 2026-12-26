@@ -633,10 +633,13 @@ a slope, and what falls off the roof may land under it.
   overlaps nothing solid, a ramp at any height included. The way there is tried in steps, not swept: the end is exact,
   and a corner clipped on the way costs nothing.
 - **The wheel taken off is laid clear of the car as it will lie,** so the game never puts a thing where the next job
-  complains of it.
-- **A loose thing does not stop the car.** As the car moves, what lies on or under it is laid beside it with the same
-  care as the wheel, since there is nowhere else it could go and picking it up first is a chore with no choice in it.
-  The job refuses only where there is no room for it in reach.
+  moves it again.
+- **A loose thing does not stop a job.** What lies on or under a car that moves, or where a new wheel goes, is laid
+  beside it, since there is nowhere else it could go and picking it up first is a chore with no choice in it.
+- **Nothing is laid where the player cannot pick it up.**
+- **Start asks what the end will ask.** Where everything the job moves would lie is planned on the car as the job
+  leaves it, so no work is spent on a job that has nowhere to put things; see
+  `packages/engine/src/core/vehicleLaying.ts`, `planLaying`.
 - **The Work on screen judges the shown site alone, and its rows share verdicts until reach changes,** because
   judging where a car would go takes long enough to stall the screen. Start, and the job, judge for themselves. A
   refusal for somebody in the way is asked again while it shows, since they can leave without reach changing.

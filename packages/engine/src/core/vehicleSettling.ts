@@ -16,12 +16,11 @@ import {
 } from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
 import { coreMessage } from './coreText.ts';
-import { pilesWhere, planVehicleRemovalPiles } from './furnitureMove.ts';
 import type { Inventory } from './inventory.ts';
-import type { Item } from './items.ts';
 import { type Body, bodyBounds, bodyOverlapsPieces } from './physics.ts';
 import type { SlopeAt } from './rampGround.ts';
 import type { VehicleInstance } from './vehicleInstances.ts';
+import { planLaying, rolls } from './vehicleLaying.ts';
 import { type GroundAt, type PosedPart, posedParts, rampStandsIn, restingFrame, type Unheld } from './vehicleLie.ts';
 import { VehicleOccupancy } from './vehicleOccupancy.ts';
 import {
@@ -65,6 +64,8 @@ export interface Settling {
   readonly refusal?: string;
   /** The refusal is for a body standing there. */
   readonly somebody?: true;
+  /** Something had to be laid, so the room a spare frees by leaving its pile may have decided the answer. */
+  readonly laid?: true;
   /** Where the car is carried to as the job ends, when it moves. */
   readonly carried?: RigidPose;
   /** The cells on and under the car as it stands and will lie, where a part taken off must not be laid. */
@@ -79,11 +80,6 @@ const ON_IT = 0.05;
 const SWEEP_STEP = 0.1;
 /** How far under the car's lowest point a thing still lies under it. */
 const UNDER_IT = 0.75;
-
-const rolls = (registry: Registry, type: string | undefined): boolean => {
-  const capabilities = type === undefined ? undefined : registry.items.get(type)?.vehicle?.capabilities;
-  return capabilities?.some((capability) => capability === 'wheel' || capability === 'track') === true;
-};
 
 const wheelsOf = (registry: Registry, fittings: Fittings): Fittings =>
   fittings.filter(({ item }) => rolls(registry, item.type));
@@ -376,11 +372,40 @@ const inTheWay = (
   return undefined;
 };
 
+interface Job {
+  readonly vehicleId: number;
+  readonly after: Fittings;
+  readonly blockSize: number;
+}
+
 /** How a job that leaves build `vehicleId` with `after` for fittings moves it, or why it may not. */
-export const planSettling = (
+export const planSettling = (inventory: Inventory, around: SettleSurroundings, job: Job): Settling => {
+  const settling = movementOf(inventory, around, job);
+  if (settling.refusal !== undefined) {
+    return settling;
+  }
+  const plan = planLaying(
+    {
+      inventory,
+      solid: around.solid,
+      floorY: around.floorY,
+      blockSize: job.blockSize,
+      feet: inventory.dropFeet(),
+      reachable: (pos) => inventory.canReach(pos),
+    },
+    { ...job, carried: settling.carried, keepClear: settling.keepClear },
+  );
+  if (typeof plan === 'string') {
+    return { refusal: plan, laid: true };
+  }
+  return plan.length > 0 ? { ...settling, laid: true } : settling;
+};
+
+/** What the job does to the car itself, or why it may not move. */
+const movementOf = (
   inventory: Inventory,
   around: SettleSurroundings,
-  { vehicleId, after, blockSize }: { vehicleId: number; after: Fittings; blockSize: number },
+  { vehicleId, after, blockSize }: Job,
 ): Settling => {
   const { registry, vehicles } = inventory;
   const vehicle = vehicles.get(vehicleId)!;
@@ -404,7 +429,6 @@ export const planSettling = (
     incoming: sourcesOf(registry, vehicle, after, incomingWheels(registry, vehicle, after)),
     hubs,
     onWheels: had > 0 && !taking,
-    leaving: vehicle.fittings.find(({ id }) => !after.some((fitting) => fitting.id === id))?.item,
     resting: () =>
       restingFrame(
         { solid: lies ? sources : sourcesOf(registry, vehicle, wheelsOf(registry, after)), hubs },
@@ -448,37 +472,8 @@ interface Tried {
   readonly hubs: readonly Readonly<Vec3>[];
   /** It takes a wheel while it already stands on one. */
   readonly onWheels: boolean;
-  /** The part the job takes off. */
-  readonly leaving: Item | undefined;
   readonly resting: () => RigidPose | Unheld;
 }
-
-/**
- * Whether what lies in the cells the car covers, and the part it loses, have somewhere in reach to be laid: what
- * completion does (`vehicleRemoval.ts`), asked without moving anything.
- */
-const roomBeside = (
-  inventory: Inventory,
-  around: SettleSurroundings,
-  { keepClear, leaving }: { keepClear: SolidAt; leaving: Item | undefined },
-): boolean => {
-  const inWay = pilesWhere(inventory, keepClear);
-  if (inWay.length === 0) {
-    return true;
-  }
-  const feet = inventory.dropFeet();
-  return (
-    feet !== undefined &&
-    Array.isArray(
-      planVehicleRemovalPiles(
-        { inventory, feet, minY: around.floorY, terrainSolid: around.solid, keepClear },
-        [],
-        leaving,
-        inWay,
-      ),
-    )
-  );
-};
 
 /** The cells on and under the car as it stands, which `occupied` claims, and as it will at `next`. */
 const coveredAt = (
@@ -531,9 +526,6 @@ const movedTo = (inventory: Inventory, around: SettleSurroundings, tried: Tried)
   }
   if (around.seatedIn() === vehicleId) {
     return somebodyIn(registry, 'player');
-  }
-  if (!roomBeside(inventory, around, { keepClear, leaving: tried.leaving })) {
-    return { refusal: coreMessage(registry, 'carClearFirst') };
   }
   const way = { standing, sources, from: frame, to: next };
   const stopped = inTheWay(registry, around, way, { vehicleId, blockSize });

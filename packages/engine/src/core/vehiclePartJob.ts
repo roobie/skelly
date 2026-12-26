@@ -2,6 +2,7 @@
 // the job, and its site or the add-on's part says what fits and what the work takes.
 import { actionText } from './actionText.ts';
 import { claimed } from './capabilities.ts';
+import type { Vec3 } from './coords.ts';
 import { coreMessage } from './coreText.ts';
 import { equipmentRefusal, toolSkillStatus } from './crafting.ts';
 import type { Inventory, VehicleTransfer } from './inventory.ts';
@@ -126,31 +127,47 @@ const partServiceRefusal = (
     equipmentRefusal(registry, status)?.reason ??
     (context.running || !settle
       ? undefined
-      : judgedOnce(context.judged, settle, vehicleId, fittingsAfter(inventory, job, item)))
+      : judgedOnce(context.judged, settle, vehicleId, {
+          after: fittingsAfter(inventory, job, item),
+          spare: job.operation === 'fit' ? pileOf(inventory, item) : undefined,
+        }))
   );
 };
 
-/** The settling refusal, which parts of one type at one place share. */
+/** The cell of the pile the item lies in; undefined when it lies in none. */
+const pileOf = (inventory: Inventory, item: Item): Readonly<Vec3> | undefined => {
+  const at = inventory.locate(item);
+  return at?.kind === 'pile' ? at.pile.pos : undefined;
+};
+
+/**
+ * The settling refusal, which parts of one type at one place share. A spare frees the room it lies in, so where
+ * something had to be laid, spares in different piles are judged apart.
+ */
 const judgedOnce = (
   judged: PartJobContext['judged'],
   settle: SettleJob,
   vehicleId: number,
-  after: Parameters<SettleJob>[1],
+  { after, spare }: { after: Parameters<SettleJob>[1]; spare: Readonly<Vec3> | undefined },
 ): string | undefined => {
   if (!judged) {
     return settle(vehicleId, after).refusal;
   }
   const key = `${vehicleId} ${after.map(({ id, item }) => `${id}:${item.type}`).join()}`;
-  if (judged.kept.has(key)) {
-    return judged.kept.get(key);
+  const ofSpare = `${key} ${spare?.join() ?? ''}`;
+  for (const at of [key, ofSpare]) {
+    if (judged.kept.has(at)) {
+      return judged.kept.get(at);
+    }
   }
   const passing = judged.passing.get(key);
-  const { refusal, somebody } = passing === undefined ? settle(vehicleId, after) : { refusal: passing, somebody: true };
+  const { refusal, somebody, laid }: Settling =
+    passing === undefined ? settle(vehicleId, after) : { refusal: passing, somebody: true };
   if (somebody && refusal !== undefined) {
     judged.passing.set(key, refusal);
     judged.somebody = true;
   } else {
-    judged.kept.set(key, refusal);
+    judged.kept.set(laid ? ofSpare : key, refusal);
   }
   return refusal;
 };
@@ -170,8 +187,8 @@ const partMove = (
 };
 
 /**
- * The vehicle host. `transfer` moves the part for the player, settling what a removal disturbs
- * (`vehicleRemoval.ts`, `completeVehicleRemoval`). `settle` moves the car itself; with none, as in a world with no
+ * The vehicle host. `transfer` moves the part for the player, laying what that disturbs
+ * (`vehicleRemoval.ts`, `completeVehiclePart`). `settle` moves the car itself; with none, as in a world with no
  * ground to read, it stays where it is.
  */
 export const vehiclePartHosts = (

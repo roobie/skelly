@@ -475,29 +475,33 @@ const resettlePiles = (
   {
     loose = [],
     fallTargets = (from) => columnTargets(shadow, from),
+    gone,
   }: {
     loose?: readonly Loose[];
     fallTargets?: (from: Readonly<Vec3>) => Iterable<Vec3>;
+    /** An item that lies in a pile now and will not by the time the piles move, so it takes no room. */
+    gone?: Item | undefined;
   } = {},
 ): PileMove[] | undefined => {
   const { inventory } = mover;
+  const staying = ({ item }: Placed) => item.uid !== gone?.uid;
   const moving: (Loose & { fallFrom?: Vec3 })[] = piles
     .filter((pile) => shadow.occupied(pile.pos) || !shadow.occupied(below(pile.pos)))
     .map((pile) => {
       const falling = !shadow.occupied(below(pile.pos));
       return {
-        items: pile.items,
+        items: pile.items.filter(staying),
         targets: falling ? fallTargets(pile.pos) : shadow.aside(pile.pos),
         ...(falling ? { fallFrom: [...pile.pos] as Vec3 } : {}),
       };
     });
-  const leaving = new Set(moving.flatMap((pile) => pile.items));
+  const leaving = new Set([...moving, ...loose].flatMap((pile) => pile.items));
   const grids = new Map<string, Placed[]>();
   const gridAt = (cell: Vec3) => {
     let placed = grids.get(key(cell));
     if (!placed) {
       placed = [
-        ...(inventory.pileAt(cell)?.items ?? []).filter((p) => !leaving.has(p)),
+        ...(inventory.pileAt(cell)?.items ?? []).filter((p) => !leaving.has(p) && staying(p)),
         ...inventory.reservedPlacements(cell),
       ];
       grids.set(key(cell), placed);
@@ -653,23 +657,28 @@ export const pilesWhere = (inventory: Inventory, at: SolidAt): Pile[] =>
     .sort(({ pos: a }, { pos: b }) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
 
 /**
- * Part and load admission share reservations so neither can consume the other's room. Nothing is laid in a cell
- * `keepClear` names, which is not a floor either: a pile falls through it and is turned away only where it lands.
- * The piles `inWay` of a car are laid out of those cells as the part is.
+ * Part and load admission share reservations so neither can consume the other's room. What is put beside the feet
+ * lies only where the player can pick it up (`reachable`), and nothing in a cell `keepClear` names, which is not a
+ * floor either: a pile falls through it and is turned away only where it lands. The piles `inWay` of a car are laid
+ * out of those cells as the part is. `gone` has left its pile by the time any of this happens.
  */
 export const planVehicleRemovalPiles = (
-  context: Pick<FurnitureMover, 'inventory' | 'terrainSolid'> & { minY: number; feet: Vec3; keepClear?: SolidAt },
+  context: Pick<FurnitureMover, 'inventory' | 'terrainSolid'> & {
+    minY: number;
+    feet: Vec3 | undefined;
+    reachable: (pos: Readonly<Vec3>) => boolean;
+    keepClear?: SolidAt | undefined;
+  },
   boxes: readonly { pos: Vec3; size: Vec3 }[],
-  part: Item | undefined,
-  inWay: readonly Pile[] = [],
+  { part, inWay, gone }: { part: Item | undefined; inWay: readonly Pile[]; gone: Item | undefined },
 ): PileMove[] | 'noGround' | undefined => {
-  const { inventory, terrainSolid, minY, feet, keepClear = () => false } = context;
+  const { inventory, terrainSolid, minY, feet, reachable, keepClear = () => false } = context;
   const shadow = new Shadow(terrainSolid, inventory.entities, undefined, minY);
   const landings: Iterable<Vec3> = {
     *[Symbol.iterator]() {
-      for (const cell of dropSpots(feet)) {
+      for (const cell of feet ? dropSpots(feet) : []) {
         const landed = settleCell(cell, 1, minY, (x, y, z) => shadow.occupied([x, y, z]));
-        if (landed) {
+        if (landed && reachable(landed)) {
           yield landed;
         }
       }
@@ -677,15 +686,19 @@ export const planVehicleRemovalPiles = (
   };
   const partTargets = without(landings, keepClear);
   // Loads plan first, so their lack of room must not mask the part's absent ground.
-  if (partTargets[Symbol.iterator]().next().done) {
+  if ((part || inWay.length > 0) && partTargets[Symbol.iterator]().next().done) {
     return 'noGround';
   }
   const resting = pilesOver(inventory, boxes).filter((pile) => !inWay.includes(pile));
   return resettlePiles(context, shadow, resting, {
+    gone,
     fallTargets: (from) =>
       columnTargets(shadow, from).length > 0 ? without(spreadFrom(shadow, [from as Vec3]), keepClear) : partTargets,
     loose: [
-      ...inWay.map(({ items }) => ({ items, targets: partTargets })),
+      ...inWay.map(({ items }) => ({
+        items: items.filter(({ item }) => item.uid !== gone?.uid),
+        targets: partTargets,
+      })),
       ...(part ? [{ items: [{ item: part, x: 0, y: 0, rotated: false }], targets: partTargets }] : []),
     ],
   });

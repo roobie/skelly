@@ -106,7 +106,6 @@ import {
   floorLockedPlacement,
   furnitureMoveStamina,
   liftFurniture,
-  pilesWhere,
   placeFurniture,
   placement,
   releaseEndpoints,
@@ -257,7 +256,7 @@ import { type SettleJob, vehiclePartHosts } from '../core/vehiclePartJob.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
 import { applyPose } from '../core/vehiclePose.ts';
 import { buildFramePose, seatedKitHulls } from '../core/vehicleProjection.ts';
-import { completeVehicleLift, completeVehicleRemoval } from '../core/vehicleRemoval.ts';
+import { completeVehiclePart } from '../core/vehicleRemoval.ts';
 import { planSettling } from '../core/vehicleSettling.ts';
 import { vehicleInCells, vehicleRays, vehicleSolids } from '../core/vehicleSolids.ts';
 import { deepWater, type LiquidAt, waterAtFeet, waterMotion } from '../core/water.ts';
@@ -1804,20 +1803,19 @@ export const createSession = (options: SessionOptions) => {
       clockRatio: sim.clock.ratio,
     });
   let sharpening = makeSharpening();
-  /** A player's finished vehicle work moves its part, settling what a removal disturbs. */
+  /** A player's finished vehicle work moves its part, laying what that disturbs. */
   const transferVehiclePart = (request: VehicleTransfer): string | undefined => {
     const context = options.terrainDestruction;
-    // A fit that moves nothing out of the car's way is the transfer alone.
-    const lifts = Boolean(request.carried && request.keepClear && pilesWhere(inventory, request.keepClear).length > 0);
-    if (!(context && (request.kind === 'remove' || lifts))) {
+    if (!context) {
       return inventory.vehicleTransfer(request);
     }
-    return (request.kind === 'remove' ? completeVehicleRemoval : completeVehicleLift)(
+    return completeVehiclePart(
       {
         terrain: context.terrain,
         supply: columnSupply.project(context.source),
         blockSize: s,
         feet: inventory.dropFeet()!,
+        reachable: (pos) => inventory.canReach(pos),
       },
       request,
     );

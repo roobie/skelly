@@ -1,0 +1,116 @@
+/**
+ * Where everything a part job on a vehicle moves comes to lie: the part that leaves, the things in the way of the car
+ * or of its new wheel, and what rested on them. Worked out on the world as the job will leave it, moving nothing, so
+ * Start, going on and the end ask one question. See `packages/deadvox/docs/vehicles.md`, "A car without wheels".
+ */
+import type { Registry } from './content.ts';
+import type { Vec3 } from './coords.ts';
+import { coreMessage } from './coreText.ts';
+import { type PileMove, pilesWhere, planVehicleRemovalPiles } from './furnitureMove.ts';
+import type { Inventory } from './inventory.ts';
+import type { SolidAt } from './raycast.ts';
+import type { VehicleInstance, VehicleInstances } from './vehicleInstances.ts';
+import { VehicleOccupancy } from './vehicleOccupancy.ts';
+import type { RigidPose } from './vehiclePose.ts';
+import { blockingBoxes, projectBuild } from './vehicleProjection.ts';
+
+export interface LayingWorld {
+  /** Holds the piles and the furniture. */
+  readonly inventory: Inventory;
+  /** Terrain; furniture may be in it, vehicles are not. */
+  readonly solid: SolidAt;
+  /** The lowest row anything falls to. */
+  readonly floorY: number;
+  readonly blockSize: number;
+  readonly feet: Vec3 | undefined;
+  /** Whether the player can pick up what lies in a cell. */
+  readonly reachable: (pos: Readonly<Vec3>) => boolean;
+  /** Told of each box before the piles resting on it are looked for. */
+  readonly readBox?: (pos: Readonly<Vec3>, size: Readonly<Vec3>) => void;
+}
+
+export interface LayingJob {
+  readonly vehicleId: number;
+  /** The fittings the job leaves the build with. */
+  readonly after: VehicleInstance['fittings'];
+  /** Where the car is carried as the job ends, when it moves. */
+  readonly carried?: RigidPose | undefined;
+  /** The cells on and under the car, where nothing is laid. */
+  readonly keepClear?: SolidAt | undefined;
+}
+
+/** Whether a part of this type is one the car stands on. */
+export const rolls = (registry: Registry, type: string | undefined): boolean => {
+  const capabilities = type === undefined ? undefined : registry.items.get(type)?.vehicle?.capabilities;
+  return capabilities?.some((capability) => capability === 'wheel' || capability === 'track') === true;
+};
+
+interface CellBox {
+  readonly pos: Vec3;
+  readonly size: Vec3;
+}
+
+/** The boxes of cells a fitted part blocks. */
+const cellBoxes = (
+  registry: Registry,
+  vehicles: VehicleInstances,
+  blockSize: number,
+  { vehicleId, fittingId }: { vehicleId: number; fittingId: string },
+): CellBox[] =>
+  blockingBoxes(
+    projectBuild(registry, vehicles, blockSize, vehicleId).find((part) => part.fittingId === fittingId)!,
+  ).map(({ min, max }) => {
+    const pos = min.map((value) => Math.floor(value / blockSize)) as Vec3;
+    return { pos, size: max.map((value, axis) => Math.ceil(value / blockSize) - pos[axis]!) as Vec3 };
+  });
+
+const inBoxes =
+  (boxes: readonly CellBox[]): SolidAt =>
+  (x, y, z) =>
+    boxes.some(({ pos, size }) =>
+      [x, y, z].every((value, axis) => value >= pos[axis]! && value < pos[axis]! + size[axis]!),
+    );
+
+/** The moves of the piles, and of the part that comes off, or why there is nowhere to lay them. */
+export const planLaying = (
+  world: LayingWorld,
+  { vehicleId, after, carried, keepClear }: LayingJob,
+): PileMove[] | string => {
+  const { inventory, blockSize, readBox } = world;
+  const { registry, vehicles } = inventory;
+  const had = vehicles.get(vehicleId)!.fittings;
+  const taken = had.find(({ id }) => !after.some((fitting) => fitting.id === id));
+  const fitted = after.find(({ id }) => !had.some((fitting) => fitting.id === id));
+  const standing = VehicleOccupancy.of(registry, vehicles, blockSize);
+  // The last part out ends the build, which then fills nothing.
+  const only = after.length === 0 ? undefined : vehicles.alone(vehicleId, after, carried);
+  const left = only && VehicleOccupancy.of(registry, only, blockSize);
+  const terrainSolid: SolidAt = (x, y, z) =>
+    world.solid(x, y, z) || standing.isSolidExcept(vehicleId, x, y, z) || left?.isSolid(x, y, z) === true;
+  // A car that moves is cleared of all on and under it; one that stays, only of what lies where its new wheel goes.
+  const wheelPlace =
+    only && rolls(registry, fitted?.item.type)
+      ? inBoxes(cellBoxes(registry, only, blockSize, { vehicleId, fittingId: fitted!.id }))
+      : undefined;
+  const inWayAt = carried && left ? keepClear : wheelPlace;
+  const boxes = taken ? cellBoxes(registry, vehicles, blockSize, { vehicleId, fittingId: taken.id }) : [];
+  for (const { pos, size } of boxes) {
+    readBox?.(pos, size);
+  }
+  const plan = planVehicleRemovalPiles(
+    {
+      inventory,
+      terrainSolid,
+      minY: world.floorY,
+      feet: world.feet,
+      reachable: world.reachable,
+      keepClear,
+    },
+    boxes,
+    { part: taken?.item, inWay: inWayAt ? pilesWhere(inventory, inWayAt) : [], gone: fitted?.item },
+  );
+  if (plan === 'noGround') {
+    return coreMessage(registry, 'noLanding');
+  }
+  return plan ?? coreMessage(registry, 'noGroundRoom');
+};

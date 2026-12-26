@@ -30,6 +30,8 @@ const car = (absent: readonly string[]) => {
     { blueprint: 'hatchback', placementKey: 'settling', origin: ORIGIN, facing: 'n' },
     absent,
   );
+  // Somebody with no body here, beside the car, for what a job lays down.
+  inventory.dropFeet = () => [ORIGIN[0] - 6, ROW, ORIGIN[2]];
   return { inventory, id };
 };
 type Car = ReturnType<typeof car>;

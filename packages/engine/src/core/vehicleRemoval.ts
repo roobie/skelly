@@ -2,26 +2,26 @@ import type { CanonicalTerrain } from './canonicalTerrain.ts';
 import type { createColumnSupply } from './columnSupply.ts';
 import { CHUNK, toChunk, type Vec3 } from './coords.ts';
 import { coreMessage } from './coreText.ts';
-import { type PileMove, pilesWhere, planVehicleRemovalPiles } from './furnitureMove.ts';
+import type { PileMove } from './furnitureMove.ts';
 import type { Inventory, VehicleTransfer } from './inventory.ts';
-import type { VehicleInstances } from './vehicleInstances.ts';
-import { VehicleOccupancy } from './vehicleOccupancy.ts';
-import { blockingBoxes, projectBuild } from './vehicleProjection.ts';
+import { copyVehicleWorkPlacement, siteWiring, type VehicleInstance } from './vehicleInstances.ts';
+import { planLaying } from './vehicleLaying.ts';
 
-interface RemovalContext {
+interface TransferContext {
   readonly terrain: CanonicalTerrain;
   readonly supply: ReturnType<ReturnType<typeof createColumnSupply>['project']>;
   readonly blockSize: number;
   readonly feet: Vec3;
+  /** Whether the player can pick up what lies in a cell, by the game's own reach. */
+  readonly reachable: (pos: Readonly<Vec3>) => boolean;
 }
 
 const expanded = Symbol('vehicle removal supply expanded');
 
-/** What a pile falls onto once the builds stand as `vehicles` has them. */
-const solidAfter = ({ terrain, supply, blockSize }: RemovalContext, vehicles: VehicleInstances) => {
+/** The terrain a pile falls onto, with every column it reads furnished first. */
+const furnishedTerrain = ({ terrain, supply }: TransferContext) => {
   const { minCy, maxCy } = terrain.terrain.scale;
   const { registry } = supply.inventory;
-  const occupancy = VehicleOccupancy.of(registry, vehicles, blockSize);
   return (x: number, y: number, z: number): boolean => {
     if (y < minCy * CHUNK || y >= (maxCy + 1) * CHUNK) {
       return false;
@@ -29,7 +29,7 @@ const solidAfter = ({ terrain, supply, blockSize }: RemovalContext, vehicles: Ve
     if (supply.readColumn(toChunk(x), toChunk(z))) {
       throw expanded;
     }
-    return registry.blocks[terrain.getBlock(x, y, z)]!.solid || occupancy.isSolid(x, y, z);
+    return registry.blocks[terrain.getBlock(x, y, z)]!.solid;
   };
 };
 
@@ -49,7 +49,7 @@ const loadMoves = (live: Inventory, plan: readonly PileMove[]): PileMove[] => {
 
 /** Runs an admitted transfer on a projection, then on the game. */
 const commit = (
-  { terrain, supply }: RemovalContext,
+  { terrain, supply }: TransferContext,
   revision: number,
   apply: (live: Inventory) => string | undefined,
 ): string | undefined => {
@@ -69,122 +69,76 @@ const commit = (
   return undefined;
 };
 
-const attemptRemoval = (context: RemovalContext, request: VehicleTransfer): string | undefined => {
-  const { terrain, supply, blockSize, feet } = context;
+/** The fittings the transfer leaves the build with, or why it can't be made at all. */
+const fittingsAfter = (
+  inventory: Inventory,
+  { kind, vehicleId, fittingId, itemUid, placement }: VehicleTransfer,
+): VehicleInstance['fittings'] | string => {
+  const vehicle = inventory.vehicles.get(vehicleId);
+  if (kind === 'remove') {
+    if (!vehicle?.fittings.some((fitting) => fitting.id === fittingId && fitting.item.uid === itemUid)) {
+      return coreMessage(inventory.registry, 'gone');
+    }
+    return vehicle.fittings.some(({ supportedBy }) => supportedBy.includes(fittingId))
+      ? coreMessage(inventory.registry, 'partSupportsOthers')
+      : vehicle.fittings.filter(({ id }) => id !== fittingId);
+  }
+  const item = inventory.itemByUid(itemUid);
+  if (!(vehicle && item)) {
+    return coreMessage(inventory.registry, 'gone');
+  }
+  const site = vehicle.sites.find(({ id }) => id === fittingId);
+  return [
+    ...vehicle.fittings,
+    { id: fittingId, ...copyVehicleWorkPlacement(placement), ...(site ? siteWiring(site) : {}), item },
+  ];
+};
+
+const attempt = (context: TransferContext, request: VehicleTransfer): string | undefined => {
+  const { terrain, supply, blockSize, feet, reachable } = context;
   const { revision } = supply;
   if (supply.readColumn(toChunk(feet[0]), toChunk(feet[2]))) {
     throw expanded;
   }
   const { inventory } = supply;
-  const vehicle = inventory.vehicles.get(request.vehicleId);
-  const fitting = vehicle?.fittings.find(
-    (entry) => entry.id === request.fittingId && entry.item.uid === request.itemUid,
-  );
-  if (!(vehicle && fitting)) {
-    return coreMessage(inventory.registry, 'gone');
+  const after = fittingsAfter(inventory, request);
+  if (typeof after === 'string') {
+    return after;
   }
-  const part = projectBuild(inventory.registry, inventory.vehicles, blockSize, request.vehicleId).find(
-    (entry) => entry.fittingId === request.fittingId,
-  )!;
-  // The kit leaves with its part, so piles resting on either may fall.
-  const boxes = blockingBoxes(part).map(({ min, max }) => {
-    const pos = min.map((value) => Math.floor(value / blockSize)) as Vec3;
-    const size = max.map((value, axis) => Math.ceil(value / blockSize) - pos[axis]!) as Vec3;
-    if (supply.read({ x0: pos[0], x1: pos[0] + size[0], z0: pos[2], z1: pos[2] + size[2] })) {
-      throw expanded;
-    }
-    return { pos, size };
-  });
-  const after = inventory.project();
-  const afterVehicle = after.vehicles.get(request.vehicleId)!;
-  const kept = afterVehicle.fittings.filter((entry) => entry.id !== fitting.id);
-  try {
-    // The last part out ends the build, as `Inventory.vehicleTransfer` does on completion.
-    if (kept.length === 0) {
-      after.vehicles.end(request.vehicleId);
-    } else {
-      after.vehicles.replace(inventory.registry, request.vehicleId, { ...afterVehicle, fittings: kept });
-    }
-  } catch {
-    return coreMessage(inventory.registry, 'partSupportsOthers');
-  }
-  const moving = request.carried !== undefined && kept.length > 0;
-  if (moving) {
-    // The part lands clear of the car as it will lie.
-    after.vehicles.carry(request.vehicleId, { pose: request.carried!, moving: false });
-    after.vehicles.settle(() => true);
-  }
-  const { keepClear } = request;
-  const plan = planVehicleRemovalPiles(
+  const plan = planLaying(
     {
       inventory,
+      solid: furnishedTerrain(context),
+      floorY: terrain.terrain.scale.minCy * CHUNK,
+      blockSize,
       feet,
-      minY: terrain.terrain.scale.minCy * CHUNK,
-      terrainSolid: solidAfter(context, after.vehicles),
-      ...(keepClear ? { keepClear } : {}),
+      reachable,
+      // The kit leaves with its part, so piles resting on either may fall.
+      readBox: (pos, size) => {
+        if (supply.read({ x0: pos[0], x1: pos[0] + size[0], z0: pos[2], z1: pos[2] + size[2] })) {
+          throw expanded;
+        }
+      },
     },
-    boxes,
-    fitting.item,
-    moving && keepClear ? pilesWhere(inventory, keepClear) : [],
+    { vehicleId: request.vehicleId, after, carried: request.carried, keepClear: request.keepClear },
   );
-  if (plan === 'noGround') {
-    return coreMessage(inventory.registry, 'noLanding');
+  if (typeof plan === 'string') {
+    return plan;
   }
-  if (!plan) {
-    return coreMessage(inventory.registry, 'noRoom');
-  }
-  const output = plan.find(({ placed }) => placed.item.uid === request.itemUid)!;
+  const output = plan.find(({ placed }) => placed.item.uid === request.itemUid);
   const loads = plan.filter((move) => move !== output);
   return commit(context, revision, (live) => {
     live.shiftPiles(loadMoves(live, loads));
-    return live.vehicleTransfer({
-      ...request,
-      output: { kind: 'pile', pos: output.to, at: output.at, reserved: true },
-    });
+    return live.vehicleTransfer(
+      request.kind === 'remove' && output
+        ? { ...request, output: { kind: 'pile', pos: output.to, at: output.at, reserved: true } }
+        : request,
+    );
   });
 };
 
-/** A fit that raises a car with things on or under it, which are laid clear of it first. */
-const attemptFit = (context: RemovalContext, request: VehicleTransfer): string | undefined => {
-  const { terrain, supply, feet } = context;
-  const { revision } = supply;
-  if (supply.readColumn(toChunk(feet[0]), toChunk(feet[2]))) {
-    throw expanded;
-  }
-  const { inventory } = supply;
-  const after = inventory.project();
-  const refused = after.vehicleTransfer(request);
-  if (refused) {
-    return refused;
-  }
-  after.vehicles.settle(() => true);
-  const keepClear = request.keepClear!;
-  const plan = planVehicleRemovalPiles(
-    {
-      inventory,
-      feet,
-      minY: terrain.terrain.scale.minCy * CHUNK,
-      terrainSolid: solidAfter(context, after.vehicles),
-      keepClear,
-    },
-    [],
-    undefined,
-    pilesWhere(inventory, keepClear),
-  );
-  if (!Array.isArray(plan)) {
-    return coreMessage(inventory.registry, 'carClearFirst');
-  }
-  return commit(context, revision, (live) => {
-    live.shiftPiles(loadMoves(live, plan));
-    return live.vehicleTransfer(request);
-  });
-};
-
-const complete = (
-  attempt: (context: RemovalContext, request: VehicleTransfer) => string | undefined,
-  context: RemovalContext,
-  request: VehicleTransfer,
-): string | undefined => {
+/** Player completion owns physical settling; the inventory transfer remains a mechanical primitive. */
+export const completeVehiclePart = (context: TransferContext, request: VehicleTransfer): string | undefined => {
   for (;;) {
     try {
       return attempt(context, request);
@@ -196,11 +150,3 @@ const complete = (
     }
   }
 };
-
-/** Player completion owns physical settling; the inventory transfer remains a mechanical primitive. */
-export const completeVehicleRemoval = (context: RemovalContext, request: VehicleTransfer): string | undefined =>
-  complete(attemptRemoval, context, request);
-
-/** The same for a fit that raises a car with things to lay clear of it. */
-export const completeVehicleLift = (context: RemovalContext, request: VehicleTransfer): string | undefined =>
-  complete(attemptFit, context, request);
