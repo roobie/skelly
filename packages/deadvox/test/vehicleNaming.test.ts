@@ -21,8 +21,10 @@ const service = {
 };
 // Test-owned parts: a frame that provides two positioned slots and one lone slot, and a second root.
 const frameNames = { slot: { left: 'Fixture left slot', right: 'Fixture right slot' }, lone: 'Fixture lone slot' };
-// Borrowed from the battery, less its kind, so that no part here is one that needs the work that takes it off.
-const borrowed = { ...base.items.get('car_battery')!.vehicle!, capabilities: ['light' as const] };
+// Borrowed from the battery, less its kind and its mount, so that no part here is one that needs the work that takes it
+// off or goes where a battery does.
+const { mount: _mount, ...unmounted } = base.items.get('car_battery')!.vehicle!;
+const borrowed = { ...unmounted, capabilities: ['light' as const] };
 const frame = (sites = frameNames) => ({
   ...base.items.get('car_battery')!,
   id: 'fixture_frame',
