@@ -2142,15 +2142,23 @@ describe('a vehicle a template parks', () => {
   });
 
   it('stands clear of a car parked on a floor over it and of a spawn over its roof', () => {
-    const issues = (data: SiteLayoutDef) =>
-      authoredLayoutIssues(data, parking).filter(([path]) => path.includes('vehicle'));
-    const storey = (high + 1) * 0.5;
-    const stacked = parkingLot('fixture_stacked_parking');
-    stacked.buildings.push({ ...building, position: [building.position[0], storey, building.position[2]] });
-    expect(issues(stacked)).toEqual([]);
-    const overhead = parkingLot('fixture_spawn_overhead');
-    overhead.player.position = [middle[0], middle[1] + storey, middle[2]];
-    expect(issues(overhead)).toEqual([]);
+    // The car park with its floor laid again over the car's room.
+    const park = carPark();
+    const decked = {
+      ...park,
+      id: 'fixture_decked_park',
+      size: [park.size![0], park.size![1] + 1, park.size![2]],
+      layers: [...park.layers!, park.layers![0]!],
+    } as TemplateDef;
+    const content = { ...parking, templates: new Map(parking.templates).set(decked.id, decked) } as Registry;
+    const onDeck: Vec3 = [middle[0], middle[1] + (high + 1) * 0.5, middle[2]];
+    const deckedLot = (id: string) => ({ ...parkingLot(id), buildings: [{ ...building, template: decked.id }] });
+    const stacked = deckedLot('fixture_stacked_parking');
+    stacked.vehicles = [{ blueprint, placementKey: 'fixture.on_deck', position: onDeck, facing: 'e' }];
+    expect(authoredLayoutIssues(stacked, content)).toEqual([]);
+    const overhead = deckedLot('fixture_spawn_overhead');
+    overhead.player.position = onDeck;
+    expect(authoredLayoutIssues(overhead, content)).toEqual([]);
   });
 
   it('is judged where the given placements put it, not where the layout without a seed would', () => {

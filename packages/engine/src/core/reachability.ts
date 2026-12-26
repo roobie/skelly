@@ -329,43 +329,38 @@ const takenOffByWork = (
   return offered && !(role && needsLiftingGear(registry, part));
 };
 
-/** The fittings every draw of a parked vehicle lacks, and those any draw may lack. */
-const goneFrom = (
+/**
+ * Whether work never reaches the fitting: some part resting on it, however high, that no work takes off is left by
+ * every draw that leaves the fitting itself. A draw may take the two only together, so what it may take is asked with
+ * the fitting named as kept.
+ */
+const neverReached = (
   registry: Registry,
-  state: Parameters<typeof surelyGone>[1] | undefined,
-  blueprint: Parameters<typeof surelyGone>[2],
-  hand: HandSet,
-): { readonly sure: ReadonlySet<string>; readonly possible: ReadonlySet<string> } => {
-  if (!state) {
-    const gone = fallenWith(blueprint.fittings, hand.removed ?? []);
-    return { sure: gone, possible: gone };
-  }
-  return {
-    sure: surelyGone(registry, state, blueprint, hand),
-    possible: mostItCouldLose(registry, state, blueprint, hand),
-  };
-};
-
-/** What the holders rest on, all the way down. */
-const heldUnder = (
-  fittings: readonly { readonly id: string; readonly supportedBy: readonly string[] }[],
-  holders: readonly { readonly supportedBy: readonly string[] }[],
-): ReadonlySet<string> => {
-  const held = new Set<string>();
-  const hold = ({ supportedBy }: (typeof holders)[number]) => {
-    for (const under of fittings.filter(({ id }) => supportedBy.includes(id) && !held.has(id))) {
-      held.add(under.id);
-      hold(under);
-    }
-  };
-  holders.forEach(hold);
-  return held;
+  {
+    state,
+    blueprint,
+    hand,
+  }: {
+    readonly state: Parameters<typeof surelyGone>[1] | undefined;
+    readonly blueprint: Parameters<typeof surelyGone>[2];
+    readonly hand: HandSet;
+  },
+  id: string,
+): boolean => {
+  const kept = { ...hand, open: [...(hand.open ?? []), id] };
+  const possible = state
+    ? mostItCouldLose(registry, state, blueprint, kept)
+    : fallenWith(blueprint.fittings, hand.removed ?? []);
+  const above = fallenWith(blueprint.fittings, [id]);
+  return blueprint.fittings.some(
+    (over) => over.id !== id && above.has(over.id) && !possible.has(over.id) && !takenOffByWork(registry, over),
+  );
 };
 
 /**
  * A parked vehicle is a source of the parts some work takes off it and its state may leave on, and of the kit they may
  * carry. A part no work takes off, or only lifting gear would, is none, on a running vehicle too, and so is one held
- * under such a part that every draw leaves on.
+ * under such a part.
  */
 const addVehicleSources = (
   registry: Registry,
@@ -377,16 +372,11 @@ const addVehicleSources = (
     return;
   }
   const state = vehicle.state === undefined ? undefined : registry.vehicleStates.get(vehicle.state);
-  const { sure: gone, possible: mayBeGone } = goneFrom(registry, state, blueprint, vehicle);
-  const left = blueprint.fittings.filter(({ id }) => !gone.has(id));
-  const worked = (fitting: (typeof left)[number]) => takenOffByWork(registry, fitting);
-  // A part the state may have taken is not sure to be in the way of what it rests on.
-  const held = heldUnder(
-    left,
-    left.filter((fitting) => !(worked(fitting) || mayBeGone.has(fitting.id))),
-  );
-  for (const fitting of left) {
-    if (worked(fitting) && !held.has(fitting.id)) {
+  const gone = state
+    ? surelyGone(registry, state, blueprint, vehicle)
+    : fallenWith(blueprint.fittings, vehicle.removed ?? []);
+  for (const fitting of blueprint.fittings.filter(({ id }) => !gone.has(id))) {
+    if (takenOffByWork(registry, fitting) && !neverReached(registry, { state, blueprint, hand: vehicle }, fitting.id)) {
       sources.placed.add(fitting.part);
     }
     if ((state?.kit ?? 1) > 0) {
