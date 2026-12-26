@@ -19,7 +19,7 @@ export const ownershipShapeIssues = (template: Pick<TemplateDef, 'size' | 'owner
 export const compileOwnership = (
   template: TemplateDef,
   blocks: Uint16Array,
-  pieces: CompiledTemplate['pieces'],
+  solids: readonly { readonly pos: Vec3; readonly size: Vec3 }[],
   source: string,
 ): Pick<CompiledTemplate, 'ownership' | 'reserved' | 'provenance'> => {
   if (!template.ownership) {
@@ -30,7 +30,7 @@ export const compileOwnership = (
   const reserved = new Uint8Array(blocks.length);
   const provenance: (VoxelProvenance | undefined)[] = new Array(blocks.length);
   const occupied = new Set<number>();
-  for (const piece of pieces) {
+  for (const piece of solids) {
     for (let y = 0; y < piece.size[1]; y++) {
       for (let z = 0; z < piece.size[2]; z++) {
         for (let x = 0; x < piece.size[0]; x++) {

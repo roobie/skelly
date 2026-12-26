@@ -54,6 +54,7 @@ it('keeps every stocked piece of Holdout plant stores beside a walk from its doo
     () => false,
   )({
     pieces: template.pieces,
+    vehicles: template.vehicles ?? [],
     free: () => false,
     extra: [],
   });

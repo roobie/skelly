@@ -10,6 +10,8 @@ import type { ScenarioDef, SiteLayoutDef } from './schema.ts';
 import { ordinarySpawnWeights } from './settlementSpawns.ts';
 import { startSkills } from './startState.ts';
 import { type CompiledTemplate, compileMapPiece, compileTemplate, kitSlotChoices } from './templates.ts';
+import { fallenWith } from './vehicleBlueprint.ts';
+import { type HandSet, surelyGone } from './vehicleState.ts';
 
 interface RecipeDiagnostic {
   recipe: string;
@@ -318,17 +320,43 @@ interface WorldSourceAccumulator {
 }
 
 /**
- * A parked vehicle's fitted parts are a source of their items, since each can be taken off it. Furniture that only
- * looks like a vehicle is none.
+ * A parked vehicle is a source of the parts some work takes off it and its state may leave on, and of the kit they may
+ * carry. A part no work takes off is none, on a running vehicle too, and so is one held under such a part.
  */
 const addVehicleSources = (
   registry: Registry,
-  vehicle: { readonly blueprint: string; readonly removed?: readonly string[] | undefined },
+  vehicle: HandSet & { readonly blueprint: string; readonly state?: string | undefined },
   sources: WorldSourceAccumulator,
 ): void => {
-  for (const fitting of registry.vehicleBlueprints.get(vehicle.blueprint)?.fittings ?? []) {
-    if (!vehicle.removed?.includes(fitting.id)) {
+  const blueprint = registry.vehicleBlueprints.get(vehicle.blueprint);
+  if (!blueprint) {
+    return;
+  }
+  const state = vehicle.state === undefined ? undefined : registry.vehicleStates.get(vehicle.state);
+  const gone = state
+    ? surelyGone(registry, state, blueprint, vehicle)
+    : fallenWith(blueprint.fittings, vehicle.removed ?? []);
+  const left = blueprint.fittings.filter(({ id }) => !gone.has(id));
+  const worked = ({ part, service }: (typeof left)[number]) => {
+    const role = registry.items.get(part)?.vehicle;
+    return service !== undefined || (role?.addon !== undefined && role.service !== undefined);
+  };
+  const held = new Set<string>();
+  const hold = ({ supportedBy }: (typeof left)[number]) => {
+    for (const under of left.filter(({ id }) => supportedBy.includes(id) && !held.has(id))) {
+      held.add(under.id);
+      hold(under);
+    }
+  };
+  left.filter((fitting) => !worked(fitting)).forEach(hold);
+  for (const fitting of left) {
+    if (worked(fitting) && !held.has(fitting.id)) {
       sources.placed.add(fitting.part);
+    }
+    if ((state?.kit ?? 1) > 0) {
+      for (const item of Object.values(fitting.stowed ?? {})) {
+        sources.placed.add(item);
+      }
     }
   }
 };
@@ -367,6 +395,9 @@ const addGroundLootSources = (template: CompiledTemplate, sources: WorldSourceAc
 const addTemplateSources = (registry: Registry, template: CompiledTemplate, sources: WorldSourceAccumulator): void => {
   addPieceSources(registry, template, sources);
   addGroundLootSources(template, sources);
+  for (const vehicle of template.vehicles ?? []) {
+    addVehicleSources(registry, vehicle, sources);
+  }
   for (const marker of template.spawns.filter((spawn) => spawn.chance > 0)) {
     sources.actorTypes.add(marker.actor);
   }

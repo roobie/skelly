@@ -165,6 +165,28 @@ export const parkedBoxes = (registry: Registry, { blueprint, position, facing }:
   );
 };
 
+/** What rounding in a box's corners may add to a whole number of cells. */
+const ROOM_SLACK_CELLS = 1e-6;
+
+/**
+ * The room a blueprint parked with `facing` takes, in cells of `blockSize`, standing on the room's floor: its size, and
+ * where from the room's lowest corner the vehicle is parked so that its collision lies centred in it.
+ */
+export const parkedRoom = (
+  registry: Registry,
+  { blueprint, facing }: Pick<Parked, 'blueprint' | 'facing'>,
+  blockSize: number,
+): { size: Vec3; at: Vec3 } => {
+  const boxes = parkedBoxes(registry, { blueprint, facing, position: [0, 0, 0] });
+  const span = ([0, 1, 2] as const).map((axis) => ({
+    low: axis === 1 ? 0 : Math.min(...boxes.map(({ min }) => min[axis])) / blockSize,
+    high: Math.max(...boxes.map(({ max }) => max[axis])) / blockSize,
+  }));
+  const size = span.map(({ low, high }) => Math.ceil(high - low - ROOM_SLACK_CELLS)) as Vec3;
+  const [x, , z] = span.map(({ low, high }, axis) => (size[axis]! - low - high) / 2);
+  return { size, at: [x!, 0, z!] };
+};
+
 /** The ground a parked blueprint covers, in metres: the bounds of its collision. A site keeps it clear of what it grows or
  * builds. */
 export const parkedOutline = (registry: Registry, vehicle: Parked): Rect => {

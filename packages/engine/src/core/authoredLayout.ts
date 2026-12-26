@@ -28,6 +28,7 @@ import {
   placedBlockAt,
   placedPieces,
   placedSpawns,
+  placedVehicles,
   templateResolves,
 } from './templates.ts';
 import { parkedBoxes, parkedOutline } from './vehicleProjection.ts';
@@ -371,42 +372,64 @@ const vehicleClearanceIssues = ({
         [(pos[0] + 0.5) * s, (pos[2] + 0.5) * s],
       ]),
   ];
-  const outlines = (layout.vehicles ?? []).map((vehicle) =>
-    registry.vehicleBlueprints.has(vehicle.blueprint) ? parkedOutline(registry, vehicle) : undefined,
-  );
-  return (layout.vehicles ?? []).flatMap((vehicle, i) => {
-    const outline = outlines[i];
-    if (!outline) {
-      return []; // Its blueprint issue says why.
-    }
-    const path = `.vehicles[${i}]`;
-    supported(vehicle.position, `${path}.position`, 'vehicle');
-    const inside =
-      insideLayout(layout.bounds, [outline.x0, outline.z0]) && insideLayout(layout.bounds, [outline.x1, outline.z1]);
-    const solid = vehicleSolidCell(registry, vehicle, solidAt);
+  // A template's vehicle stands on its template's floor, so it holds no lot of its own.
+  const parked = [
+    ...(layout.vehicles ?? []).map((vehicle, i) => ({
+      vehicle,
+      name: `vehicles[${i}]`,
+      path: `.vehicles[${i}]`,
+      ownLot: true,
+    })),
+    ...placements.flatMap(placedVehicles).map((vehicle) => ({
+      vehicle,
+      name: `the template vehicle ${vehicle.placementKey}`,
+      path: `.buildings.vehicle[${vehicle.placementKey}]`,
+      ownLot: false,
+    })),
+  ].map((entry) => ({
+    ...entry,
+    // A blueprint content lacks has no outline, and its own issue names it.
+    outline: registry.vehicleBlueprints.has(entry.vehicle.blueprint)
+      ? parkedOutline(registry, entry.vehicle)
+      : undefined,
+  }));
+  const lotIssues = (vehicle: LayoutVehicle, outline: Rect, path: string): Issue[] => {
     const floor = vehicle.position[1] - s;
     const under = footprints.filter(({ rect }) => rectsOverlap(rect, outline));
     const housed = under.some(({ rect }) => rectContains(rect, outline));
     const unlevel = housed ? [] : under.filter(({ index }) => surfaceFoundation(layout.buildings[index]!) !== floor);
-    const levelled = housed || foundationFits(profile, floor, outline);
     return [
-      ...(inside ? [] : [[`${path}.position`, 'outside site bounds'] as Issue]),
-      ...outlines
-        .slice(0, i)
-        .flatMap((other, j): Issue[] =>
-          other && rectsOverlap(other, outline) ? [[path, `overlaps vehicles[${j}]`]] : [],
-        ),
-      ...spawns
-        .filter(([, [x, z]]) => x > outline.x0 && x < outline.x1 && z > outline.z0 && z < outline.z1)
-        .map(([label]): Issue => [path, `stands on ${label}`]),
       ...unlevel.map(
         ({ index }): Issue => [
           `${path}.position`,
           `straddles the edge of buildings[${index}] off the level of its lot`,
         ],
       ),
+      ...(housed || foundationFits(profile, floor, outline)
+        ? []
+        : [[`${path}.position`, `foundation cut or fill exceeds ${FOUNDATION_TOLERANCE} m`] as Issue]),
+    ];
+  };
+  return parked.flatMap(({ vehicle, path, outline, ownLot }, i) => {
+    if (!outline) {
+      return [];
+    }
+    supported(vehicle.position, `${path}.position`, 'vehicle');
+    const inside =
+      insideLayout(layout.bounds, [outline.x0, outline.z0]) && insideLayout(layout.bounds, [outline.x1, outline.z1]);
+    const solid = vehicleSolidCell(registry, vehicle, solidAt);
+    return [
+      ...(inside ? [] : [[`${path}.position`, 'outside site bounds'] as Issue]),
+      ...parked
+        .slice(0, i)
+        .flatMap(({ outline: other, name }): Issue[] =>
+          other && rectsOverlap(other, outline) ? [[path, `overlaps ${name}`]] : [],
+        ),
+      ...spawns
+        .filter(([, [x, z]]) => x > outline.x0 && x < outline.x1 && z > outline.z0 && z < outline.z1)
+        .map(([label]): Issue => [path, `stands on ${label}`]),
       ...(solid ? [[`${path}.position`, `collision overlaps solid cell [${solid.join(',')}]`] as Issue] : []),
-      ...(levelled ? [] : [[`${path}.position`, `foundation cut or fill exceeds ${FOUNDATION_TOLERANCE} m`] as Issue]),
+      ...(ownLot ? lotIssues(vehicle, outline, path) : []),
     ];
   });
 };

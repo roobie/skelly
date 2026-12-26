@@ -23,13 +23,16 @@ import type {
   KitAnchor,
   KitPort,
   KitRef,
+  LayoutVehicle,
   MapAssemblyDef,
   MapPieceDef,
   TemplateAccess,
 } from './schema.ts';
+import { TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
 import { constructFlight } from './stairFlight.ts';
 import { compileOwnership, ownershipCell } from './templateOwnership.ts';
 import type { TerrainPlacement } from './terrainPlan.ts';
+import { parkedRoom, turnedFacing } from './vehicleProjection.ts';
 
 /** Horizontal front facings follow WORLD_NORTH in coords.ts. */
 export type Facing = 'n' | 'e' | 's' | 'w';
@@ -173,6 +176,13 @@ interface Piece {
   size: Vec3;
 }
 
+/** A vehicle in a template's own cells: the room it takes, and the point in it where it is parked. */
+export interface TemplateVehicle extends Omit<LayoutVehicle, 'placementKey' | 'position'> {
+  readonly pos: Vec3;
+  readonly size: Vec3;
+  readonly at: Vec3;
+}
+
 export interface GroundLootMarker {
   readonly pos: Vec3;
   readonly supply: GroundLootSupply;
@@ -216,6 +226,7 @@ export interface CompiledTemplate {
   /** The piece's road passage through this template's own coordinates; compilation projects it as it projects ports. */
   readonly route?: readonly Vec3[];
   readonly pieces: readonly Piece[];
+  readonly vehicles?: readonly TemplateVehicle[];
   readonly spawns: readonly SpawnMarker[];
   readonly groundLoot?: readonly GroundLootMarker[];
   readonly decals?: readonly DecalDef[];
@@ -231,7 +242,8 @@ export const templateResolves = (registry: Registry, template: TemplateDef): boo
       ? registry.blockIds.has(entry)
       : (entry.furniture === undefined || registry.furniture.has(entry.furniture)) &&
         (entry.loot === undefined || registry.loot.has(entry.loot)) &&
-        (entry.spawn === undefined || registry.actors.has(entry.spawn)),
+        (entry.spawn === undefined || registry.actors.has(entry.spawn)) &&
+        (entry.vehicle === undefined || registry.vehicleBlueprints.has(entry.vehicle.blueprint)),
   );
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: palette compilation resolves furniture and spawn encodings in one authored scan.
@@ -297,6 +309,22 @@ const compileMarkers = (registry: Registry, template: TemplateDef) => {
   return { pieces, spawns, groundLoot };
 };
 
+/** The vehicles a template's marks draw, each in the room its blueprint needs at its facing. */
+const compileVehicles = (registry: Registry, template: TemplateDef): TemplateVehicle[] =>
+  Object.entries(template.palette).flatMap(([char, entry]) => {
+    if (typeof entry === 'string' || !entry.vehicle) {
+      return [];
+    }
+    const { vehicle } = entry;
+    const room = parkedRoom(registry, vehicle, TEMPLATE_BLOCK_SIZE);
+    return (findPieces(template, char, room.size).anchors ?? []).map((pos) => ({
+      ...vehicle,
+      pos,
+      size: room.size,
+      at: pos.map((value, axis) => value + room.at[axis]!) as Vec3,
+    }));
+  });
+
 const checkDecalDoors = (registry: Registry, template: TemplateDef, pieces: readonly Piece[]): void => {
   for (const decal of template.decals ?? []) {
     if (!decal.door) {
@@ -320,16 +348,10 @@ export const templateEnvelope = (
   };
 };
 
-/** Resolves a template's palette against the registry. The validator has already checked it. */
-export const compileTemplate = (
-  registry: Registry,
-  template: TemplateDef,
-  source = contentPointer(registry, 'templates', template.id),
-): CompiledTemplate => {
+/** Each cell's block, and which cells are the ground itself. */
+const paintCells = (registry: Registry, template: TemplateDef): { blocks: Uint16Array; ground: Uint8Array } => {
   const [sx, sy, sz] = template.size;
   const blocks = new Uint16Array(sx * sy * sz);
-  const { pieces, spawns, groundLoot } = compileMarkers(registry, template);
-  checkDecalDoors(registry, template, pieces);
   const ground = new Uint8Array(blocks.length);
   for (const [x, y, z] of cellsOf(template.size)) {
     const entry = template.palette[charAt(template, x, y, z) ?? ''];
@@ -337,6 +359,19 @@ export const compileTemplate = (
     blocks[index] = typeof entry === 'string' ? registry.blockIds.get(entry)! : 0;
     ground[index] = Number(typeof entry === 'object' && entry.ground === true);
   }
+  return { blocks, ground };
+};
+
+/** Resolves a template's palette against the registry. The validator has already checked it. */
+export const compileTemplate = (
+  registry: Registry,
+  template: TemplateDef,
+  source = contentPointer(registry, 'templates', template.id),
+): CompiledTemplate => {
+  const { pieces, spawns, groundLoot } = compileMarkers(registry, template);
+  const vehicles = compileVehicles(registry, template);
+  checkDecalDoors(registry, template, pieces);
+  const { blocks, ground } = paintCells(registry, template);
   if (template.ownership && (template.access?.stairs.length ?? 0) > 0) {
     throw new Error(`${template.id}: owned pieces must author stair geometry, not use a post-pass flight`);
   }
@@ -350,8 +385,9 @@ export const compileTemplate = (
     ...templateEnvelope(template),
     blocks,
     ...(ground.includes(1) ? { ground } : {}),
-    ...compileOwnership(template, blocks, pieces, source),
+    ...compileOwnership(template, blocks, [...pieces, ...vehicles], source),
     pieces,
+    ...(vehicles.length > 0 ? { vehicles } : {}),
     spawns,
     groundLoot,
     ...(template.decals ? { decals: template.decals } : {}),
@@ -948,6 +984,7 @@ export const compileAssembly = (
     ...templateEnvelope(assembly),
     ...composeAssemblyVoxels(assembly, resolved, context),
     pieces: resolved.flatMap(({ placement }) => placedPieces(placement).map(handDown)),
+    vehicles: resolved.flatMap(({ placement }) => turnedVehicles(placement)),
     spawns: resolved.flatMap(({ placement }) => placedSpawns(placement)),
     groundLoot: resolved.flatMap(({ placement }) => placedGroundLoot(placement).map(handDown)),
     decals: resolved.flatMap(({ placement }) => placedDecals(placement)),
@@ -1114,6 +1151,40 @@ export const placedPieces = ({
     };
   });
 
+/** A placed template's vehicles in world cells, their rooms turned and their facings with them. */
+export const turnedVehicles = ({
+  template,
+  origin,
+  turn,
+}: {
+  readonly template: Pick<CompiledTemplate, 'size' | 'vehicles'>;
+  readonly origin: Vec3;
+  readonly turn: Turn;
+}): TemplateVehicle[] =>
+  (template.vehicles ?? []).map((vehicle) => {
+    const { pos, size, at } = vehicle;
+    const [ax, az] = turned(template.size, turn, pos[0], pos[2]);
+    const [bx, bz] = turned(template.size, turn, pos[0] + size[0] - 1, pos[2] + size[2] - 1);
+    return {
+      ...vehicle,
+      facing: turnedFacing(vehicle.facing, turn),
+      pos: [origin[0] + Math.min(ax, bx), origin[1] + pos[1], origin[2] + Math.min(az, bz)],
+      size: [Math.abs(bx - ax) + 1, size[1], Math.abs(bz - az) + 1],
+      at: placedPoint({ template, origin, turn }, at),
+    };
+  });
+
+/**
+ * The vehicles a placed template parks. Each one's key is the world cell of its room, so the same world gives the same
+ * vehicle and no author writes one.
+ */
+export const placedVehicles = (placement: Placement): LayoutVehicle[] =>
+  turnedVehicles(placement).map(({ pos, size: _room, at, ...vehicle }) => ({
+    ...vehicle,
+    placementKey: `plan:${pos.join(',')}`,
+    position: at.map((cells) => cells * TEMPLATE_BLOCK_SIZE) as Vec3,
+  }));
+
 /** Where a template cell lands once the template is placed. */
 export const placedCell = (
   { size, origin, turn }: { readonly size: Vec3; readonly origin: Vec3; readonly turn: Turn },
@@ -1124,7 +1195,14 @@ export const placedCell = (
 };
 
 /** Point rotation uses the footprint edges, not the cell-index correction used by turned(). */
-export const placedPoint = ({ template, origin, turn }: Placement, [x, y, z]: Vec3): Vec3 => {
+export const placedPoint = (
+  {
+    template,
+    origin,
+    turn,
+  }: { readonly template: Pick<CompiledTemplate, 'size'>; readonly origin: Vec3; readonly turn: Turn },
+  [x, y, z]: Vec3,
+): Vec3 => {
   const [u, v] = turned(template.size, turn, x - 0.5, z - 0.5);
   return [origin[0] + u + 0.5, origin[1] + y, origin[2] + v + 0.5];
 };
@@ -1177,11 +1255,14 @@ export const stackTemplate = (template: CompiledTemplate, storeys: number): Comp
   const blocks = new Uint16Array(sx * height * sz);
   blocks.set(template.blocks.subarray(0, layer), 0);
   const pieces: Piece[] = [];
+  const vehicles: TemplateVehicle[] = [];
   const spawns: SpawnMarker[] = [];
   const groundLoot: GroundLootMarker[] = [];
+  const raised = ([x, y, z]: Vec3, k: number): Vec3 => [x, y + k * perStorey, z];
   for (let k = 0; k < storeys; k++) {
     blocks.set(template.blocks.subarray(layer), layer * (1 + k * perStorey));
     pieces.push(...template.pieces.map((p) => ({ ...p, pos: [p.pos[0], p.pos[1] + k * perStorey, p.pos[2]] as Vec3 })));
+    vehicles.push(...(template.vehicles ?? []).map((v) => ({ ...v, pos: raised(v.pos, k), at: raised(v.at, k) })));
     groundLoot.push(
       ...(template.groundLoot ?? []).map((point) => ({
         ...point,
@@ -1209,6 +1290,7 @@ export const stackTemplate = (template: CompiledTemplate, storeys: number): Comp
     size: [sx, height, sz],
     blocks,
     pieces,
+    vehicles,
     spawns,
     groundLoot,
   };

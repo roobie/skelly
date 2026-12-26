@@ -133,6 +133,26 @@ export const mostItCouldLose = (
       .flatMap(({ fittings }) => fittings),
   ]);
 
+/**
+ * What every draw takes, so no vehicle parked in the state has it: a part of a group sure to be gone, the only thing
+ * the state must take, what the hand took, and all that rests on those.
+ */
+export const surelyGone = (
+  registry: Registry,
+  state: VehicleStateDef,
+  blueprint: VehicleBlueprintDef,
+  hand: HandSet,
+): ReadonlySet<string> => {
+  const units = unitsOf(registry, state, blueprint.fittings, hand);
+  const musts = units.filter(({ group }) => state.mustTake.includes(group));
+  const forced = musts.length === 1 && !handTakesOne(registry, state, blueprint.fittings, hand) ? musts : [];
+  return fallenWith(blueprint.fittings, [
+    ...(hand.removed ?? []),
+    ...units.filter(({ group }) => state.groups[group]!.gone >= 1).flatMap(({ fittings }) => fittings),
+    ...forced.flatMap(({ fittings }) => fittings),
+  ]);
+};
+
 interface Draw {
   /** The number in [0, 1) that is this vehicle's and this purpose's alone, whatever other parts it has. */
   readonly stream: (purpose: string, id: string) => Rng;
