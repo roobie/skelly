@@ -44,6 +44,8 @@ export interface StowedKitProjection {
   readonly boxes: readonly ModelBox[];
   /** Its model's convex pieces, posed as `boxes` are. */
   readonly hulls: readonly ConvexPiece[];
+  /** `boxes` before posing, in its part's `boxFrame`. */
+  readonly ownBoxes: readonly ModelBox[];
 }
 
 export interface VehiclePartProjection {
@@ -62,6 +64,10 @@ export interface VehiclePartProjection {
    * open door blocks where it stands open. What the part blocks with includes its kit (`blockingBoxes`).
    */
   readonly boxes: readonly ModelBox[];
+  /** Carries `ownBoxes` to world metres, where the part stands. */
+  readonly boxFrame: RigidPose;
+  /** `boxes` before posing: a turned box keeps its shape only here (`vehiclePartRay.ts`). */
+  readonly ownBoxes: readonly ModelBox[];
   /**
    * The convex pieces its model bakes, in world metres, posed, reflected and carried as `boxes` are. None for a part
    * exported without pieces, which has only its boxes.
@@ -506,6 +512,8 @@ const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): rea
       transform: vehicleFittingTransform(vehicle, fitting, blockSize),
       pose: carried ? composePoses(carried, moved) : moved,
       boxes: worldBoxes(rig, rig.placed[index]!.collision, pose),
+      boxFrame: composePoses(carried ? composePoses(carried, moved) : moved, toWorld),
+      ownBoxes: rig.placed[index]!.collision,
       get hulls() {
         return hulls();
       },
@@ -515,6 +523,7 @@ const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): rea
           slot,
           item,
           boxes: worldBoxes(rig, collision, pose),
+          ownBoxes: collision,
           get hulls() {
             return kitHulls();
           },
