@@ -25,7 +25,7 @@ export const chunkLegs = (
   registry: Registry,
 ): NonNullable<LegTerrain['mayHoldLeg']> => {
   const read = new WeakMap<Chunk, { readonly revision: number; readonly holds: boolean }>();
-  const isLeg = (id: number): boolean => registry.blocks[id]?.siegeLeg === true;
+  const isLeg = (id: number): boolean => registry.blocks[id]?.siegeLeg !== undefined;
   const holds = (chunk: Chunk): boolean => {
     const known = read.get(chunk);
     if (known?.revision === chunk.revision) {

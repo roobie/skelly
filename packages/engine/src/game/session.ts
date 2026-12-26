@@ -2743,10 +2743,11 @@ export const createSession = (options: SessionOptions) => {
     strikeLeg: (cell, blow, together) => {
       // The horde remembers a cell; only what stands in it now says whether it is still a leg.
       const at = world.getBlock(...cell);
-      if (at === NOT_LOADED || !registry.blocks[at]?.siegeLeg) {
+      const leg = at === NOT_LOADED ? undefined : registry.blocks[at]?.siegeLeg;
+      if (!leg) {
         return;
       }
-      const outcome = applyTerrainStrike(cell, { ...blow, together }, 'force')?.outcome;
+      const outcome = applyTerrainStrike(cell, { ...blow, together, takes: leg.durability }, 'force')?.outcome;
       return outcome === undefined || outcome === 'refused' ? undefined : { outcome, shoved: false };
     },
     legTerrain: {

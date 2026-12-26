@@ -198,7 +198,9 @@
       "id": "steel_leg",
       "material": "metal",
       "name": "Steel tower leg",
-      "siegeLeg": true,
+      "siegeLeg": {
+        "durability": 550
+      },
       "solid": true,
       "weatherable": false
     },

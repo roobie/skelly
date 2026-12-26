@@ -401,3 +401,65 @@ it('lands no blow of a siege on a cell that no leg stands in any more', () => {
   expect(world.getBlock(...leg!)).toBe(blockId('concrete'));
   expect(world.blockDamage.get(leg!)).toBeUndefined();
 });
+
+const LEG = registry.blocks[blockId('steel_leg')]!;
+const LEG_STEEL = registry.blockMaterials.get(LEG.material)!;
+
+/** A leg like the tower's, but for taking `times` its damage to break in a siege. */
+const legHolding = (times: number): string => {
+  const id = `test_leg_holding_${times}`;
+  if (!registry.blockIds.has(id)) {
+    registry.blockIds.set(id, registry.blocks.length);
+    registry.blocks.push({ ...LEG, id, siegeLeg: { durability: times * LEG.siegeLeg!.durability } });
+  }
+  return id;
+};
+/** A blow that gets `strength` past the leg's steel. */
+const blowPast = (strength: number) =>
+  ({ strength: strength / (1 - LEG_STEEL.resistance.blunt!), kind: 'blunt' }) as const;
+/** A furnished tower whose legs take `times` the tower's in a siege, with the seam a besieging blow lands by. */
+const legged = (times: number) => {
+  const standing = furnishedTower({ spawn: clear, legs: legHolding(times) });
+  const [cell] = feetIn(0);
+  return {
+    ...standing,
+    cell: cell!,
+    // Asked of the seam: a member only strikes as its own strength and cooldown let it.
+    besiege: (blow: ReturnType<typeof blowPast>, others: number) =>
+      // biome-ignore lint/complexity/useLiteralKeys: the literal key reaches the private member
+      standing.session.actors['options'].strikeLeg!(
+        cell!,
+        blow,
+        Array.from({ length: others + 1 }, () => blow),
+      )?.outcome,
+    damage: () => standing.world.blockDamage.get(cell!)?.damage ?? 0,
+  };
+};
+
+it('takes a siege more blows to break a leg the more it takes in a siege, in proportion', () => {
+  const blows = (times: number) => {
+    const { besiege } = legged(times);
+    let count = 1;
+    while (besiege(blowPast(LEG_STEEL.minimumStrength), 2) === 'damaged') {
+      count += 1;
+    }
+    return count;
+  };
+  expect(blows(2) / blows(1)).toBeCloseTo(2, 1);
+});
+
+it('harms a leg outside a siege as much whatever it takes in one', () => {
+  const harm = (times: number) => {
+    const { cell, session, damage } = legged(times);
+    session.strikeTerrainCell(cell, blowPast(2 * LEG_STEEL.minimumStrength), 'force');
+    return damage();
+  };
+  expect(harm(1)).toBeGreaterThan(0);
+  expect(harm(4)).toBe(harm(1));
+});
+
+it('harms a besieged leg with a crowd whose blows only together reach what its steel gives to', () => {
+  const { besiege, damage } = legged(1);
+  expect(besiege(blowPast(LEG_STEEL.minimumStrength / 3), 2)).toBe('damaged');
+  expect(damage()).toBeGreaterThan(0);
+});

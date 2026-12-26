@@ -19,7 +19,7 @@ import { startupContent } from '../baseRegistry.ts';
 export const { registry } = startupContent();
 export const tower = compileTemplate(registry, registry.templates.get('military_guard_tower')!);
 export const scale = { ...makeScale(0.5), minCy: 0, maxCy: 0 };
-export const isLeg = (block: number | undefined) => registry.blocks[block ?? 0]?.siegeLeg === true;
+export const isLeg = (block: number | undefined) => registry.blocks[block ?? 0]?.siegeLeg !== undefined;
 
 /** The tower's own blocks in a turn, by the cell they stand in. */
 export const towerCells = (turn: Turn): { cell: Vec3; block: number }[] =>

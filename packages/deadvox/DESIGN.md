@@ -3808,8 +3808,11 @@ that can strike the player does that instead.
 A crowd is asked together only at a besieged leg. Everywhere else a material's minimum strength is
 what one striker must have, and walls and doors are tuned on that: summed there, any crowd would
 breach anything. At a leg the sum is what makes numbers matter, and so makes thinning the crowd a
-defence. Each blow still hurts the leg by its own striker's strength. Every besieging horde picks the
-same leg, so two that arrive from opposite sides count together.
+defence. Each blow still hurts the leg by its own striker's strength, but in a siege a leg takes more
+damage to break than its steel does, so that a horde has to work at it long enough for the player above
+to thin it. Outside a siege it is steel like any other, so that the player's cutting and blasting cost
+what they cost anywhere. Every besieging horde picks the same leg, so two that arrive from opposite
+sides count together.
 
 Blows that do a leg no harm hold a horde only as long as they hold it at any source it cannot hurt,
 and it then leaves that tower alone for a while, or the same sight would start it again at once. The

@@ -16,7 +16,8 @@ import { TEST_SENSE_TUNING } from './senseFixture.ts';
 // tower's legs").
 const registry = baseRegistry();
 const SHAMBLER = registry.actors.get('shambler')!;
-const LEG_MATERIAL = registry.blockMaterials.get(registry.blocks[registry.blockIds.get('steel_leg')!]!.material)!;
+const LEG = registry.blocks[registry.blockIds.get('steel_leg')!]!;
+const LEG_MATERIAL = registry.blockMaterials.get(LEG.material)!;
 const SCALE = makeScale(0.5);
 const BACKGROUND_SIM_SECONDS = 0.5;
 /** Short enough to see it wear off, and far longer than any run that must find it still standing. */
@@ -124,7 +125,8 @@ const siege = (
       },
       strikeLeg: (cell, blow, together) => {
         const key = cell.join(',');
-        const hit = bashBlock({ material: LEG_MATERIAL, damage: damage.get(key) ?? 0 }, blow, together);
+        const cellState = { material: LEG_MATERIAL, damage: damage.get(key) ?? 0 };
+        const hit = bashBlock(cellState, blow, together, LEG.siegeLeg!.durability);
         if (!struck.includes(key)) {
           struck.push(key);
         }

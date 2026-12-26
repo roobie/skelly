@@ -46,7 +46,8 @@ local tidyLaidAsphalt = laidAsphalt + { id: 'tidy_laid_asphalt', name: 'Tidy asp
     // Loose scrap when it falls: rubble bears weight, so a fallen leg would stand in for the leg and hold the tower up.
     block('steel_leg', 'Steel tower leg', '#6e4436', 'stone', {
       weatherable: false,
-      siegeLeg: true,
+      // Above its steel's: a horde has to work at the leg long enough for the player above to thin it.
+      siegeLeg: { durability: 550 },
       fallsTo: { yields: [{ item: 'scrap_steel', count: 1 }] },
     }),
     // The corner posts of such a tower's cab. Loose scrap too: rubble from a post re-anchors the wreck in the air.
