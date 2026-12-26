@@ -45,8 +45,8 @@ fill('=', [21, 1, 1], [3, 4, 1]);
 const gapTurret: Vec3 = [14, 1, 6];
 // Right behind the glass, where the frame hides least.
 const windowTurret: Vec3 = [4, 1, 2];
-fill('T', gapTurret, [1, 3, 1]);
-fill('T', windowTurret, [1, 3, 1]);
+fill('T', gapTurret, [1, 4, 1]);
+fill('T', windowTurret, [1, 4, 1]);
 fill('B', [1, 1, 12], [1, 2, 1]);
 const generators: Vec3[] = [
   [3, 1, 12],
@@ -74,10 +74,10 @@ export default {
     {
       // Built apart, so no wiring reaches it: it takes a cable.
       id: 'turret_look_loose',
-      size: [1, 4, 1],
+      size: [1, 5, 1],
       lootContext,
       palette: { '=': 'concrete', '.': 'air', T: { furniture: 'laser_turret', wear: 0.5 } },
-      layers: [['='], ['T'], ['T'], ['T']],
+      layers: [['='], ['T'], ['T'], ['T'], ['T']],
     },
   ],
   layouts: [

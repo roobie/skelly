@@ -26,14 +26,14 @@ import {
 import { withHeightFog } from './heightFog.ts';
 import { castsAndReceives } from './shadowFlags.ts';
 import { anchorTurn } from './slotSockets.ts';
+import { type TurretLook, turretPartsGeometry } from './turretParts.ts';
 
 type Look = NonNullable<NonNullable<FurnitureDef['power']>['instruments']>;
 type PlantLook = Extract<Look, { kind: 'plant' }>;
 type ChargerLook = Extract<Look, { kind: 'charger' }>;
-type TurretLook = Extract<Look, { kind: 'turret' }>;
 /** A look that stands on a face of its piece; a turret's turns about its pivot instead. */
 type FaceLook = PlantLook | ChargerLook;
-type Box = TurretLook['head'][number];
+type Box = PlantLook['panel'][number];
 type LampPlace = Pick<PlantLook['run'], 'position' | 'size' | 'color'>;
 type SlotAnchor = NonNullable<FurnitureDef['slotAnchors']>[number];
 type Needle = ChargerLook['dial'];
@@ -162,9 +162,17 @@ function faceKit(look: FaceLook) {
 
 /** A turret's head about its pivot: the yoke turns with the yaw, the head and lens in it also with the pitch. */
 export function createTurretInstrument(look: TurretLook) {
-  const { group, lamp, pose, dispose } = instrumentKit();
-  const turning = pose('turret:yaw', look.yoke);
-  const tilting = pose('turret:pitch', look.head, turning);
+  const { group, lamp, dispose } = instrumentKit();
+  const part = (name: string, rows: TurretLook['head'], parent: Group) => {
+    const posed = new Group();
+    posed.name = name;
+    const paint = withHeightFog(new MeshLambertMaterial({ vertexColors: true }), 'furniture');
+    posed.add(castsAndReceives(new Mesh(turretPartsGeometry(rows), paint)));
+    parent.add(posed);
+    return posed;
+  };
+  const turning = part('turret:yaw', look.yoke, group);
+  const tilting = part('turret:pitch', look.head, turning);
   const { guard, locked, glow } = look.lens;
   const lens = lamp(look.lens, 'lens', tilting, glow);
   return {

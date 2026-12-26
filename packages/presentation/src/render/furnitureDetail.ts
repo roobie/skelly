@@ -3,22 +3,25 @@ import type { Vec3 } from '@skelly/engine/world';
 import { BoxGeometry, type BufferGeometry, Color, Float32BufferAttribute } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export function colouredBox(parts: BoxGeometry[], position: Vec3, size: Vec3, color: Color): void {
-  const geometry = new BoxGeometry(...size).translate(...position);
+/** `geometry` with every vertex in one colour, so parts of several colours merge into one draw object. */
+export function coloured(geometry: BufferGeometry, color: Color): BufferGeometry {
   const colors = new Float32Array(geometry.getAttribute('position').count * 3);
   for (let i = 0; i < colors.length; i += 3) {
     colors[i] = color.r;
     colors[i + 1] = color.g;
     colors[i + 2] = color.b;
   }
-  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
-  parts.push(geometry);
+  return geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+}
+
+export function colouredBox(parts: BufferGeometry[], position: Vec3, size: Vec3, color: Color): void {
+  parts.push(coloured(new BoxGeometry(...size).translate(...position), color));
 }
 
 export type Box = (position: Vec3, size: Vec3, color: Color) => void;
 
 /** One draw object from the coloured parts, which it disposes. */
-export function mergedDetail(parts: BoxGeometry[]): BufferGeometry {
+export function mergedDetail(parts: BufferGeometry[]): BufferGeometry {
   const geometry = mergeGeometries(parts, false);
   for (const part of parts) {
     part.dispose();
@@ -66,7 +69,7 @@ function rackFrame(
 export function furnitureDetail(def: FurnitureDef): BufferGeometry {
   const [w, h, d] = def.size;
   const { kind, surface } = def.appearance!;
-  const parts: BoxGeometry[] = [];
+  const parts: BufferGeometry[] = [];
   const base = new Color(def.color);
   const panel = base.clone().multiplyScalar(surface === 'plastic' ? 1.05 : 0.98);
   const dark = base.clone().multiplyScalar(0.55);

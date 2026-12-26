@@ -1,10 +1,133 @@
+import type { Vec3 } from '../../../tools/content/lib/map-types.ts';
 import { mountSocket } from '../../../tools/content/lib/power-socket.ts';
 
-// Painted metal: the post, the arms and the foot read as dark grey by day, not as black.
-const steel = '#81878b';
-const foot = '#6c757b';
-const dark = '#252b33';
-const casing = '#6f7a6a';
+// A ship's close-in gun in miniature: the dome is by far its lightest part and the weapon under it the darkest, so the
+// two tell it from afar and at dusk.
+const white = '#f4f5f0';
+const shipGrey = '#a9b2b8';
+const trim = '#838d94';
+const plate = '#9ba5ac';
+const gunmetal = '#2b3036';
+const fins = '#545d66';
+const black = '#15171a';
+const casing = '#77836a';
+const warning = '#e5ad24';
+
+const box = (position: Vec3, size: Vec3, color: string) => ({ position, size, color });
+/** Mirrored on both sides of the head. */
+const pair = (x: number) => [-x, x];
+type Axis = 'x' | 'y' | 'z';
+type Point = [at: number, radius: number];
+const round = (color: string, sides = 12) => ({ color, sides });
+/** A round part along `axis` through `position`, closed at both ends. */
+const turned = (axis: Axis, position: Vec3, points: Point[], finish: ReturnType<typeof round>) => {
+  const [first, last] = [points[0]!, points.at(-1)!];
+  const outline = [[first[0], 0], ...points, ...(last[1] > 0 ? [[last[0], 0]] : [])];
+  return { position, axis, outline: outline.map(([at, radius]) => ({ at, radius })), ...finish };
+};
+const drum = (axis: Axis, position: Vec3, [radius, length]: [number, number], finish: ReturnType<typeof round>) =>
+  turned(
+    axis,
+    position,
+    [-0.5, 0.5].map((end): Point => [end * length, radius]),
+    finish,
+  );
+
+// Positions in the head are blocks from its pivot, looking out of -Z.
+const muzzle = 0.95;
+const head = [
+  // The receiver, stepped down to the barrel, with the rail its scope stands on.
+  box([0, -0.01, -0.02], [0.2, 0.22, 0.54], gunmetal),
+  box([0, 0, -0.32], [0.14, 0.15, 0.08], gunmetal),
+  box([0, 0.115, -0.02], [0.1, 0.03, 0.48], fins),
+  box([0, 0.145, -0.03], [0.045, 0.05, 0.16], black),
+  // A stock set low, so it clears the arms' crossbar and the bank at the ends of the pitch.
+  box([0, -0.05, 0.31], [0.09, 0.08, 0.14], gunmetal),
+  box([0, -0.06, 0.385], [0.1, 0.12, 0.03], black),
+  turned(
+    'z',
+    [0, 0.2, 0],
+    [
+      [-0.08, 0.036],
+      [-0.01, 0.036],
+      [0.01, 0.028],
+      [0.12, 0.028],
+      [0.15, 0.044],
+      [0.21, 0.044],
+    ],
+    round(black),
+  ),
+  // The power cell it draws on between the bank's charges.
+  box([0, -0.19, -0.18], [0.12, 0.14, 0.14], fins),
+  box([0, -0.2, -0.18], [0.126, 0.03, 0.146], warning),
+  // Cooling fins over the barrel's root, and the long slim barrel with the lens in its muzzle.
+  turned(
+    'z',
+    [0, 0, 0],
+    [
+      [0.36, 0.05],
+      ...[0.38, 0.425, 0.47, 0.515].flatMap((at): Point[] => [
+        [at, 0.05],
+        [at, 0.08],
+        [at + 0.022, 0.08],
+        [at + 0.022, 0.05],
+      ]),
+      [0.57, 0.05],
+    ],
+    round(fins),
+  ),
+  turned(
+    'z',
+    [0, 0, 0],
+    [
+      [0.55, 0.033],
+      [muzzle - 0.09, 0.033],
+      [muzzle - 0.09, 0.058],
+      [muzzle, 0.066],
+    ],
+    round(gunmetal),
+  ),
+];
+
+const dome = { z: 0.08, radius: 0.38, foot: 0.49, shoulder: 1 };
+const yoke = [
+  // The turning ring and the drum on it, low enough for the barrel to point down past them.
+  drum('y', [0, -1.33, 0], [0.44, 0.1], round(black, 20)),
+  drum('y', [0, -1.12, 0], [0.41, 0.32], round(plate, 20)),
+  // The arms: broad at the foot, narrow behind the trunnions so the rifle shows from the side.
+  ...pair(0.31).flatMap((x) => [
+    box([x, -0.68, 0.02], [0.12, 0.6, 0.48], plate),
+    box([x, 0, 0.1], [0.12, 0.8, 0.2], plate),
+    drum('x', [x, 0, 0], [0.12, 0.15], round(trim)),
+  ]),
+  box([0, 0.4, 0.1], [0.74, 0.08, 0.4], plate),
+  // The capacitor bank between the arms, with a thick cable up one of them to the trunnion.
+  box([0, -0.7, 0.16], [0.48, 0.54, 0.26], casing),
+  box([0, -0.52, 0.16], [0.484, 0.05, 0.264], warning),
+  ...pair(0.12).map((x) => drum('y', [x, -0.41, 0.17], [0.05, 0.06], round(black, 8))),
+  box([0.41, -0.36, 0.1], [0.07, 0.75, 0.07], black),
+  box([0.41, 0, 0.05], [0.07, 0.07, 0.17], black),
+  box([-0.375, -0.66, 0.02], [0.02, 0.32, 0.32], trim),
+  // The radar's housing: a drum under half a ball. The dark hatch tells its back from its front in the hands, where the
+  // dome is most of what shows.
+  drum('y', [0, dome.foot - 0.025, dome.z], [dome.radius - 0.05, 0.05], round(black, 20)),
+  turned(
+    'y',
+    [0, 0, dome.z],
+    [
+      [dome.foot, dome.radius],
+      ...[0, 15, 30, 45, 60, 75].map((degrees): Point => {
+        const angle = (degrees * Math.PI) / 180;
+        return [dome.shoulder + dome.radius * Math.sin(angle), dome.radius * Math.cos(angle)];
+      }),
+      [dome.shoulder + dome.radius, 0],
+    ],
+    round(white, 20),
+  ),
+  box([0, dome.foot + 0.27, dome.z + dome.radius - 0.02], [0.3, 0.42, 0.06], gunmetal),
+  box([0, dome.foot + 0.27, dome.z + dome.radius + 0.013], [0.18, 0.05, 0.015], warning),
+  box([0, dome.foot + 0.01, dome.z + dome.radius - 0.02], [0.07, 0.2, 0.07], black),
+];
 
 const jfxr = (name: string, overrides: Record<string, number | string | boolean>) => ({
   _version: 1,
@@ -75,8 +198,8 @@ export default {
     {
       id: 'laser_turret',
       name: 'Laser turret',
-      size: [1, 3, 1],
-      color: steel,
+      size: [1, 4, 1],
+      color: shipGrey,
       material: 'steel',
       massKg: 18,
       breach: { durability: 1300, minimumStrength: 2 },
@@ -102,24 +225,14 @@ export default {
         device: 'laser_turret',
         fuelLitres: 0,
         enabled: false,
-        sockets: [mountSocket([0.5, 0.95, 0.74], '+z')],
+        sockets: [mountSocket([0.5, 0.55, 0.9], '+z')],
         instruments: {
           kind: 'turret',
-          // A turntable on the post and the two arms the head swings in.
-          yoke: [
-            { position: [0, -0.43, 0], size: [0.34, 0.14, 0.34], color: dark },
-            { position: [0, -0.32, 0.05], size: [0.76, 0.08, 0.16], color: steel },
-            ...[-0.34, 0.34].map((x) => ({ position: [x, -0.14, 0.05], size: [0.08, 0.36, 0.16], color: steel })),
-          ],
-          head: [
-            { position: [0, 0, 0.04], size: [0.56, 0.38, 0.62], color: casing },
-            { position: [0, 0.22, 0.1], size: [0.42, 0.07, 0.4], color: dark },
-            { position: [0, 0, -0.35], size: [0.3, 0.3, 0.16], color: dark },
-            { position: [0, 0, 0.39], size: [0.4, 0.26, 0.08], color: dark },
-          ],
+          yoke,
+          head,
           lens: {
-            position: [0, 0, -0.44],
-            size: [0.2, 0.2, 0.1],
+            position: [0, 0, -muzzle],
+            size: [0.11, 0.11, 0.06],
             color: '#2a0d0d',
             glow: '#ff2a1a',
             guard: 0.45,
@@ -136,7 +249,7 @@ export default {
       },
       turret: {
         pivot: [0.5, 2.5, 0.5],
-        lensBlocks: 0.5,
+        lensBlocks: muzzle,
         rangeMetres: 20,
         wedge: { widthDegrees: 120, downDegrees: 60, upDegrees: 45 },
         turnDegreesPerSimSecond: 120,
@@ -146,11 +259,17 @@ export default {
         beam: { damage: 30, kind: 'heat', sound: 'laser_turret_shot', color: '#ff2a1a' },
       },
       solidFill: 0.01,
-      // Nothing stands in the top cell, where the head turns.
+      // The mount alone: what turns on it, the dome too, neither stops a walker nor hides a target from the head.
       shape: [
-        { position: [0.08, 0, 0.08], size: [0.84, 0.1, 0.84], color: foot },
-        { position: [0.4, 0.1, 0.4], size: [0.2, 1.9, 0.2] },
-        { position: [0.3, 0.7, 0.55], size: [0.4, 0.5, 0.19], color: casing },
+        box([0.03, 0, 0.03], [0.94, 0.1, 0.94], trim),
+        box([0.1, 0.1, 0.1], [0.8, 0.9, 0.74], shipGrey),
+        box([0.05, 1, 0.05], [0.9, 0.12, 0.9], trim),
+        ...[0.05, 0.86].flatMap((x) => [0.05, 0.86].map((z) => box([x, 0.1, z], [0.09, 0.05, 0.09], black))),
+        // Warning stripes in front, a hatch and its handle on one side, the power box behind.
+        ...[0.14, 0.3, 0.46, 0.62, 0.78].map((x) => box([x, 0.88, 0.085], [0.08, 0.1, 0.02], warning)),
+        box([0.89, 0.25, 0.28], [0.03, 0.5, 0.4], plate),
+        box([0.915, 0.45, 0.34], [0.02, 0.12, 0.04], black),
+        box([0.25, 0.3, 0.83], [0.5, 0.5, 0.07], casing),
       ],
     },
   ],
