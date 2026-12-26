@@ -7,12 +7,14 @@ import { createSupport, terrainSupportView } from '@skelly/engine/internal/core/
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE } from '@skelly/engine/session';
+import { type MoveIntent, playerTuning } from '@skelly/engine/sim';
 import { createTerrainEvaluator, type TerrainPlan, type Vec3, World } from '@skelly/engine/world';
 import { ActorMeshes } from '@skelly/presentation/internal/render/actors.ts';
 import { ChunkMeshes } from '@skelly/presentation/render';
 import { contentLookup } from '@skelly/presentation/ui';
 import { Raycaster, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { stepNoclip } from '../src/debug/noclip.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { blockMaterialFixture, fixtureBlockMaterial } from './blockMaterialFixture.ts';
@@ -161,6 +163,8 @@ const fixture = (
     breathes?: boolean;
     spill?: (registry: ReturnType<typeof fixtureRegistry>) => SiteSpill;
     actorReady?: () => boolean;
+    /** Debug flight: whether it is on, and the keys held. */
+    flight?: { noclip: () => boolean; intent: () => MoveIntent };
   } = {},
 ) => {
   const { layout = structures, spawn = [20, 1, 20] } = options;
@@ -211,11 +215,19 @@ const fixture = (
     siteSpills: options.spill ? [options.spill(registry)] : [],
     isSolid: (x, y, z) => registry.blocks[world.getBlock(x, y, z)]!.solid,
     isOpaque: (x, y, z) => registry.blocks[world.getBlock(x, y, z)]!.solid,
-    ready: () => false,
+    ready: () => options.flight !== undefined,
     actorReady: options.actorReady ?? (() => true),
+    ...(options.flight
+      ? {
+          debug: () => ({
+            noclip: options.flight!.noclip(),
+            stepNoclip: (step) => stepNoclip(step, playerTuning(registry)),
+          }),
+        }
+      : {}),
     controls: {
       active: () => true,
-      intent: () => IDLE,
+      intent: () => options.flight?.intent() ?? IDLE,
       yaw: () => 0,
       pitch: () => 0,
       walking: () => false,
@@ -405,6 +417,37 @@ describe('support cascade', () => {
     const damage = reader.read().filter((event) => event.kind === 'damage');
     expect(damage.length).toBeGreaterThan(0);
     expect(damage.every((event) => event.continuous)).toBe(true);
+  });
+
+  it('lets a buried player on noclip fly out unharmed, the burial still holding while they are inside it', () => {
+    let noclip = false;
+    let intent: MoveIntent = IDLE;
+    const f = fixture(undefined, undefined, false, {
+      layout: chamber,
+      spawn: [4.5, 1, Z + 0.5],
+      flight: { noclip: () => noclip, intent: () => intent },
+    });
+    expect(f.strike([2, 6, Z])).toBe(true);
+    settle(f);
+    const { session } = f;
+    const hurtOver = (seconds: number) => {
+      const before = session.sim.body.health;
+      session.sim.scheduler.advance(seconds);
+      return session.sim.body.health < before;
+    };
+    expect(hurtOver(2)).toBe(true);
+    noclip = true;
+    expect(hurtOver(2)).toBe(false);
+    noclip = false;
+    expect(hurtOver(2)).toBe(true);
+
+    noclip = true;
+    intent = { ...IDLE, jump: true };
+    expect(hurtOver(10)).toBe(false);
+    expect(session.body.buried).toBeUndefined();
+    intent = IDLE;
+    noclip = false;
+    expect(hurtOver(2)).toBe(false);
   });
 
   it('reveals the exposed part after digging one of two body-covering cells, not the still-covered part', () => {

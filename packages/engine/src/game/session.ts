@@ -2433,6 +2433,17 @@ export const createSession = (options: SessionOptions) => {
     return undefined;
   };
   inventory.buried = () => body.buried !== undefined;
+  /** Whether burial holds the player still and suffocates them: noclip lifts the body's rules, this one too. */
+  const pinned = (): boolean => body.buried !== undefined && !debug?.()?.noclip;
+  /** Updates the player's burial, which noclip also ends by flying them clear of the blocks that held them. */
+  const refreshPlayerBurial = (): void => {
+    if (!refreshBurial(body, collapseSolid)) {
+      return;
+    }
+    if (!(pinned() || body.buried!.some((cell) => boxIntersectsBody(cell, [1, 1, 1], body)))) {
+      body.buried = undefined;
+    }
+  };
   const collapseSolid = (x: number, y: number, z: number): boolean =>
     (options.terrainDestruction
       ? registry.blocks[options.terrainDestruction.terrain.getBlock(x, y, z)]!.solid
@@ -3744,11 +3755,7 @@ export const createSession = (options: SessionOptions) => {
     playerInput = controls.sampleAtPlayerTick?.(tick, live, time, compressionAtTick) ?? live;
     updateStance();
     const moving =
-      playerInput.active &&
-      !playerInput.inputLocked &&
-      !sim.body.actionRefusal &&
-      !traps.holds(undefined) &&
-      !body.buried;
+      playerInput.active && !playerInput.inputLocked && !sim.body.actionRefusal && !traps.holds(undefined) && !pinned();
     // A seated body rides its seat: it neither walks, jumps nor leans.
     const intent = moving && !playerSeat.occupied ? playerInput.intent : IDLE;
     if (
@@ -3909,7 +3916,8 @@ export const createSession = (options: SessionOptions) => {
       const compressionAtTick = sim.compression.c;
       const tuning = claimed(registry.supportTuning, 'support');
       playerSeat.follow(body);
-      if (refreshBurial(body, collapseSolid)) {
+      refreshPlayerBurial();
+      if (pinned()) {
         sim.hurt(tuning!.suffocationDamagePerSimSecond * dt, tuning!.suffocationCause, true);
       }
       const step = preparePlayerStep(dt, time, compressionAtTick);
@@ -3918,7 +3926,7 @@ export const createSession = (options: SessionOptions) => {
         sampled.active && !sampled.inputLocked && !sim.body.actionRefusal ? sampled.drive : undefined,
       );
       applyAimViewPitchShift();
-      if (!playerInput?.worldReady || body.buried) {
+      if (!playerInput?.worldReady || pinned()) {
         sim.body.recoverResources(gameSecondsOver(sim.clock, dt, time), simSeconds(dt), sim.needs, false);
         return;
       }
