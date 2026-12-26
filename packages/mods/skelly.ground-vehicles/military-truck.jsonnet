@@ -76,6 +76,8 @@ local cargoTruck = { id: 'military_cargo_truck', name: 'Military cargo truck', f
   front_wheel: wheelWork('military_truck_front_axle', 'front_wheel'),
   middle_wheel: wheelWork('military_truck_axle', 'middle_wheel'),
   rear_wheel: wheelWork('military_truck_axle', 'rear_wheel'),
+  battery: vehicles.batteryWork('truck_battery_tray'),
+  bonnet: vehicles.bonnetWork('military_truck_cab', 'military_truck_bonnet'),
 }) };
 // The bogie twin hangs its two rear axles from a tandem bogie, whose walking beams share the load between them about a
 // trunnion midway between the axles, where the truck's own axles each hang on their own springs. It weighs one bogie
@@ -140,7 +142,7 @@ local bogieTruck = cargoTruck + {
   items: [
     part('engine_v8_diesel', 'V8 diesel engine', pileSize, ['power'], engineVoice=vehicles.voices.engines.dieselV8) + {
       vehicle+: {
-        engine: {
+        engine: vehicles.engineElectrics {
           idleRevs: 700,
           redlineRevs: 3000,
           torqueCurve: [[700, 700], [1300, 950], [1900, 1050], [2500, 900], [3000, 700]],
@@ -154,10 +156,10 @@ local bogieTruck = cargoTruck + {
     },
     part('exhaust_side_high', 'High side exhaust', [8, 3], []),
     part('military_truck_chassis', 'Military truck chassis', pileSize, ['structure']),
-    part('military_truck_cab', 'Military truck cab', pileSize, ['structure', 'protection']),
+    part('military_truck_cab', 'Military truck cab', pileSize, ['structure', 'protection']) + { vehicle+: { sites+: { bonnet: 'Bonnet' } } },
     part('military_truck_windscreen', 'Military truck windscreen', pileSize, ['glazing']),
     part('military_truck_dashboard', 'Military truck dashboard', pileSize, ['structure']),
-    part('military_truck_bonnet', 'Military truck bonnet', pileSize, ['protection']) + { vehicle+: { group: 'bonnet' } },
+    part('military_truck_bonnet', 'Military truck bonnet', pileSize, ['bonnet', 'protection']) + { vehicle+: { mount: 'military_truck_bonnet' } },
     part('military_truck_grille', 'Military truck grille', pileSize, ['structure', 'protection']),
     part('military_truck_front_bumper', 'Military truck front bumper', pileSize, ['protection']),
     part('military_truck_rear_bumper', 'Military truck rear bumper', pileSize, ['structure', 'protection']),

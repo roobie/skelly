@@ -4,6 +4,9 @@
  */
 
 import { actionText } from '@skelly/engine/input';
+import { batteryEnergy } from '@skelly/engine/internal/core/consumable.ts';
+import { batteriesOf, startMicrojoules } from '@skelly/engine/internal/core/vehicleBattery.ts';
+import { engineOf } from '@skelly/engine/internal/core/vehicleFuel.ts';
 import { replayStateFingerprint } from '@skelly/engine/internal/game/inputReplay.ts';
 import type { SaveSnapshot } from '@skelly/engine/save';
 import { REVERSE_GEAR } from '@skelly/engine/vehicles';
@@ -41,6 +44,8 @@ const speed = (game: DriveGame): number => {
 };
 type Position = Readonly<{ x: number; z: number }>;
 const distance = (from: Position, to: Position): number => Math.hypot(to.x - from.x, to.z - from.z);
+const charges = (game: DriveGame): number[] =>
+  batteriesOf(registry, game.inventory.vehicles.get(game.id)!).map(({ item }) => batteryEnergy(registry, item));
 const controlsOf = (game: DriveGame) => game.capture().character.player.driver!.controls;
 const startEngineAndPullAway = (game: DriveGame): void => {
   game.press('drive.starter');
@@ -218,7 +223,15 @@ describe('a recorded drive', () => {
   it('replays presses on a doorway of a moving car, which are refused and open nothing', async () => {
     const game = driveGame();
     game.startRecording();
-    startEngineAndPullAway(game);
+    const full = charges(game)[0]!;
+    // The payment is read on the step that catches, before the running engine gives any of it back.
+    game.press('drive.starter');
+    game.until(() => game.inventory.vehicles.driven(game.id)?.powertrain?.running === true, 600);
+    const engine = engineOf(registry, game.inventory.vehicles.get(game.id)!)!;
+    expect(full - charges(game)[0]!, 'the start was paid for').toBe(startMicrojoules(engine));
+    game.release('drive.starter');
+    game.tap('drive.gear.1');
+    game.press('drive.throttle');
     game.frames(60);
     expect(speed(game), 'on the move').toBeGreaterThan(1);
     const doorway = { kind: 'vehicle.doorway', ...ownDoorway(game.session) } as const;
@@ -245,6 +258,7 @@ describe('a recorded drive', () => {
     expect(replayed.refusals, 'the replay judges both, and refuses them alike').toEqual(game.refusals);
     expect(openParts(replayed)).toEqual(openParts(game));
     expect(replayed.session.seat.occupied).toEqual(seat);
+    expect(charges(replayed), 'and the replay pays and charges alike').toEqual(charges(game));
     expect(actionsOf(game, 'vehicle.doorway'), 'both presses are in the recording').toHaveLength(2);
   });
 

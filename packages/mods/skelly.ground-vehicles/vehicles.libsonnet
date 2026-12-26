@@ -29,6 +29,9 @@ local siteName(id) =
   // `packages/engine/src/core/inventoryScale.ts`, `PILE_GRID`. A body panel is larger than a floor pile; the cap costs
   // nothing until a carrying design gives oversized parts their own class. Hidden like the shade.
   pileSize:: [12, 6],
+  // What every engine takes from the battery to start and gives back while it runs, a car starter's and alternator's
+  // figures.
+  engineElectrics:: { startWattHours: 7.2, chargingWatts: 500 },
   // How each family of moving part is opened by hand. A part names its family rather than its own timing and sounds,
   // so every door handles alike and one change retunes them all; a part unlike its family authors its own.
   opens:: {
@@ -204,6 +207,8 @@ local siteName(id) =
     wheel: { timeGameMinutes: 4, qualities: { wrenching: 1, jacking: 1 }, handKilograms: 200 },
     // A track is broken at a link and walked off its wheels, far longer work than one wheel's nuts.
     track: { timeGameMinutes: 30, qualities: { wrenching: 1, jacking: 1 }, handKilograms: 120 },
+    battery: { timeGameMinutes: 2, qualities: { wrenching: 1 }, handKilograms: 120 },
+    bonnet: { timeGameMinutes: 4, qualities: { wrenching: 1 }, handKilograms: 120 },
   },
   otherHandKilograms:: 120,
   // The rows content validation and part jobs read.
@@ -222,6 +227,13 @@ local siteName(id) =
   truckRimHub:: 'hub_10x285',
   smallCircleRimHub:: 'hub_10x225',
   wheelService(hub):: $.kindService('wheel', hub),
+  // Work for `worked`: `tray` and `body` are the parts that name the place. `under` is the bonnet fitting that lies
+  // over the tray, which content validation checks against the models.
+  batteryWork(tray, under=null):: {
+    service: $.kindService('battery', 'car_battery'),
+    site: { provider: tray, key: 'battery' },
+  } + (if under == null then {} else { behind: under }),
+  bonnetWork(body, mount):: { service: $.kindService('bonnet', mount), site: { provider: body, key: 'bonnet' } },
   // Gives each fitting the work and site name `work` has for its id, else its numbered row, else its stem; a site on a
   // pair takes the fitting's side. Without the check, a fitting renamed would drop its work unnoticed.
   worked(fittings, work)::
@@ -234,7 +246,7 @@ local siteName(id) =
       if found == [] then fitting else fitting + {
         service: work[found[0]].service,
         site: work[found[0]].site + (if side == '' then {} else { position: std.substr(side, 1, std.length(side) - 1) }),
-      }
+      } + (if std.objectHas(work[found[0]], 'behind') then { behind: work[found[0]].behind } else {})
       for fitting in fittings
     ],
   // The part a tyre family gives to a wheel or track.

@@ -82,6 +82,8 @@ const POWERTRAIN: Pick<DrivePlan, 'engine' | 'gearbox'> & { readonly finalDrive:
     fuel: 'gasoline',
     idleLitresPerSimHour: 1,
     litresPerKilowattHour: 0.3,
+    startWattHours: 1,
+    chargingWatts: 100,
   },
   gearbox: { shift: 'automatic', ...GEARS, shiftMargin: 0.05 },
   // Short, so the car reaches a gear's redline within a few seconds and the replay shifts without a long run.

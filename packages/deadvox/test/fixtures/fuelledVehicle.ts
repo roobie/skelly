@@ -31,5 +31,17 @@ export const tankLiquids = (inventory: Inventory, blueprint: string, litres?: nu
 export const registerFuelled = (
   inventory: Inventory,
   spec: { blueprint: string; placementKey: string; origin: Vec3; facing: 'n' | 'e' | 's' | 'w' },
-  { litres, absent = [] }: { litres?: number | undefined; absent?: readonly string[] | undefined } = {},
-): number => inventory.registerVehicle(spec, absent, { liquids: tankLiquids(inventory, spec.blueprint, litres) });
+  {
+    litres,
+    absent = [],
+    charge,
+  }: {
+    litres?: number | undefined;
+    absent?: readonly string[] | undefined;
+    charge?: Readonly<Record<string, number>> | undefined;
+  } = {},
+): number =>
+  inventory.registerVehicle(spec, absent, {
+    liquids: tankLiquids(inventory, spec.blueprint, litres),
+    ...(charge && { charge }),
+  });

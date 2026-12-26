@@ -30,7 +30,7 @@ export const SLOPE: Floor = {
 export const FLAT: Floor = { block: soil, top: () => 0 };
 
 /** The cell a player stands in behind a parked `blueprint`, where a drive forward leaves their things clear of it. */
-const beside = (content: Registry, blueprint: string, origin: Vec3, floor: Floor): Vec3 => {
+export const beside = (content: Registry, blueprint: string, origin: Vec3, floor: Floor): Vec3 => {
   const position = origin.map((value) => value * s) as Vec3;
   const boxes = parkedBoxes(content, { blueprint, position, facing: 'n' });
   const x = Math.floor(Math.min(...boxes.map(({ min }) => min[0])) / s) - 2;
@@ -41,13 +41,25 @@ const beside = (content: Registry, blueprint: string, origin: Vec3, floor: Floor
 export const carGame = (
   blueprint: string,
   floor: Floor = FLAT,
-  restore?: Readonly<SaveSnapshot>,
+  /** A save to go on from, and the share of charge in each named battery, full where unnamed. */
+  {
+    restore,
+    charge,
+  }: { readonly restore?: Readonly<SaveSnapshot>; readonly charge?: Readonly<Record<string, number>> } = {},
   content: Registry = registry,
 ) => {
   // Above the slope under the whole car, so it comes down onto it as the physics wakes it.
   const origin: Vec3 = floor === SLOPE ? [ORIGIN[0], 13, ORIGIN[2]] : ORIGIN;
   const spawn = beside(content, blueprint, origin, floor);
-  const game = driveGame({ blueprint, floor, origin, spawn, content, ...(restore && { restore }) });
+  const game = driveGame({
+    blueprint,
+    floor,
+    origin,
+    spawn,
+    content,
+    ...(charge && { charge }),
+    ...(restore && { restore }),
+  });
   const { inventory } = game;
   const feet = () => ({ kind: 'pile' as const, pos: inventory.dropFeet()! });
   for (const held of [inventory.hands.left, inventory.hands.right]) {
