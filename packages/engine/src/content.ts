@@ -54,6 +54,7 @@ export type { HandlingFact } from './core/guidanceFacts.ts';
 export { modelPresentationAssetIssues } from './core/itemPresentation.ts';
 export {
   type CapabilityDiagnostic,
+  type ClosureStats,
   checkCatalogueReachability,
   checkHoldoutStructuralFloor,
   checkHoldoutZeroBook,

@@ -39,6 +39,49 @@ export const isEssentialShelterPiece = (
   );
 };
 
+export interface ExclusiveTag {
+  readonly group: string;
+  readonly variant: number;
+}
+
+/** True iff two mutually-exclusive choice paths assign no conflicting variants to the same group. */
+export const choicesCompatible = (
+  a: readonly ExclusiveTag[] | undefined,
+  b: readonly ExclusiveTag[] | undefined,
+): boolean => {
+  if (!(a && b) || a.length === 0 || b.length === 0) {
+    return true;
+  }
+  for (const tagA of a) {
+    for (const tagB of b) {
+      if (tagA.group === tagB.group && tagA.variant !== tagB.variant) {
+        return false;
+      }
+    }
+  }
+  return true;
+};
+
+/** Merges two compatible exclusive-choice tag lists without duplicating identical `(group, variant)` entries. */
+export const mergeExclusiveChoices = (
+  a: readonly ExclusiveTag[] | undefined,
+  b: readonly ExclusiveTag[] | undefined,
+): readonly ExclusiveTag[] => {
+  if (!a || a.length === 0) {
+    return b ?? [];
+  }
+  if (!b || b.length === 0) {
+    return a;
+  }
+  const out = [...a];
+  for (const tagB of b) {
+    if (!out.some((tagA) => tagA.group === tagB.group && tagA.variant === tagB.variant)) {
+      out.push(tagB);
+    }
+  }
+  return out;
+};
+
 export interface VehicleStowedEntry {
   readonly item: string;
   readonly fillRange?: readonly [number, number] | undefined;
@@ -141,6 +184,12 @@ export interface SkillUnlockEntry {
   readonly level: number;
 }
 
+export interface ItemDeriver {
+  readonly source: string;
+  readonly kind: 'serving' | 'unpack' | 'salvage' | 'disassembly';
+  readonly count: number;
+}
+
 export interface StaticReachabilityIndex {
   readonly registry: Registry;
   readonly attachmentByModelAttachmentId: ReadonlyMap<string, string>;
@@ -171,6 +220,7 @@ export interface StaticReachabilityIndex {
   // Reverse dependency indices for indexed incremental closure:
   readonly recipesByInputItem: ReadonlyMap<string, readonly string[]>;
   readonly recipesByInputLiquid: ReadonlyMap<string, readonly string[]>;
+  readonly recipesByResultItem: ReadonlyMap<string, readonly string[]>;
   readonly recipesByWorkstation: ReadonlyMap<string, readonly string[]>;
   readonly recipesByQuality: ReadonlyMap<string, readonly string[]>;
   readonly recipesBySkillUnlock: ReadonlyMap<string, readonly SkillUnlockEntry[]>;
@@ -182,6 +232,7 @@ export interface StaticReachabilityIndex {
   readonly itemsByDisassemblyQuality: ReadonlyMap<string, readonly string[]>;
   readonly itemsByDisassemblySkill: ReadonlyMap<string, readonly string[]>;
   readonly itemsByUnpackQuality: ReadonlyMap<string, readonly string[]>;
+  readonly itemDeriversByOutput: ReadonlyMap<string, readonly ItemDeriver[]>;
   readonly furnitureByTakeApartQuality: ReadonlyMap<string, readonly string[]>;
   readonly furnitureByTakeApartSkill: ReadonlyMap<string, readonly string[]>;
   readonly furnitureByPartServiceQuality: ReadonlyMap<string, readonly string[]>;
@@ -358,6 +409,7 @@ interface ItemCapabilityMaps {
   readonly itemsByDisassemblyQuality: Map<string, string[]>;
   readonly itemsByDisassemblySkill: Map<string, string[]>;
   readonly itemsByUnpackQuality: Map<string, string[]>;
+  readonly itemDeriversByOutput: Map<string, ItemDeriver[]>;
 }
 
 const indexFirearmItem = (registry: Registry, item: ItemDef, maps: ItemCapabilityMaps): void => {
@@ -409,11 +461,27 @@ const indexDisassemblyDependencies = (
 };
 
 const indexItemRecoveryDependencies = (item: ItemDef, maps: ItemCapabilityMaps): void => {
+  if (item.serving?.empty !== undefined) {
+    pushMapList(maps.itemDeriversByOutput, item.serving.empty, { source: item.id, kind: 'serving', count: 1 });
+  }
+  if (item.unpack) {
+    pushMapList(maps.itemDeriversByOutput, item.unpack.item, {
+      source: item.id,
+      kind: 'unpack',
+      count: item.unpack.count,
+    });
+  }
+  for (const row of item.salvage ?? []) {
+    pushMapList(maps.itemDeriversByOutput, row.item, { source: item.id, kind: 'salvage', count: row.count });
+  }
   for (const quality of Object.keys(item.unpack?.qualities ?? {})) {
     pushUniqueMapList(maps.itemsByUnpackQuality, quality, item.id);
   }
   if (item.disassembly) {
     indexDisassemblyDependencies(item.id, item.disassembly, maps);
+    for (const row of item.disassembly.yields) {
+      pushMapList(maps.itemDeriversByOutput, row.item, { source: item.id, kind: 'disassembly', count: row.count });
+    }
   }
   if (item.salvageLiquidRecovery) {
     pushUniqueMapList(maps.itemsByDisassemblySkill, item.salvageLiquidRecovery.skill, item.id);
@@ -586,6 +654,7 @@ const indexBoardingCapabilities = (registry: Registry) => {
 interface RecipeIndexOut {
   readonly recipesByInputItem: Map<string, string[]>;
   readonly recipesByInputLiquid: Map<string, string[]>;
+  readonly recipesByResultItem: Map<string, string[]>;
   readonly recipesByWorkstation: Map<string, string[]>;
   readonly recipesByQuality: Map<string, string[]>;
   readonly recipesBySkillUnlock: Map<string, SkillUnlockEntry[]>;
@@ -627,6 +696,9 @@ const indexRecipeRepairTarget = (recipe: RecipeDef, out: RecipeIndexOut): void =
 
 const indexSingleRecipe = (recipe: RecipeDef, out: RecipeIndexOut): void => {
   indexRecipeComponents(recipe, out);
+  if (!(recipe.kind === 'repair' || recipe.activation === 'sharpen') && 'item' in recipe.result) {
+    pushUniqueMapList(out.recipesByResultItem, recipe.result.item, recipe.id);
+  }
   if (typeof recipe.workstation === 'string') {
     pushUniqueMapList(out.recipesByWorkstation, recipe.workstation, recipe.id);
   }
@@ -649,6 +721,7 @@ const indexRecipes = (registry: Registry) => {
   const out = {
     recipesByInputItem: new Map<string, string[]>(),
     recipesByInputLiquid: new Map<string, string[]>(),
+    recipesByResultItem: new Map<string, string[]>(),
     recipesByWorkstation: new Map<string, string[]>(),
     recipesByQuality: new Map<string, string[]>(),
     recipesBySkillUnlock: new Map<string, SkillUnlockEntry[]>(),
@@ -689,6 +762,7 @@ export const buildStaticIndex = (registry: Registry): StaticReachabilityIndex =>
     itemsByDisassemblyQuality: new Map(),
     itemsByDisassemblySkill: new Map(),
     itemsByUnpackQuality: new Map(),
+    itemDeriversByOutput: new Map(),
   };
 
   for (const item of registry.items.values()) {
@@ -737,6 +811,7 @@ export const buildStaticIndex = (registry: Registry): StaticReachabilityIndex =>
     itemsByDisassemblyQuality: maps.itemsByDisassemblyQuality,
     itemsByDisassemblySkill: maps.itemsByDisassemblySkill,
     itemsByUnpackQuality: maps.itemsByUnpackQuality,
+    itemDeriversByOutput: maps.itemDeriversByOutput,
     furnitureByTakeApartQuality: furnitureMaps.furnitureByTakeApartQuality,
     furnitureByTakeApartSkill: furnitureMaps.furnitureByTakeApartSkill,
     furnitureByPartServiceQuality: furnitureMaps.furnitureByPartServiceQuality,
@@ -852,11 +927,14 @@ export const withIndexRegistry = (index: StaticReachabilityIndex, registry: Regi
 export const touchStaticIndexSections = (registry: Registry): void => {
   void registry.items.size;
   void registry.furniture.size;
+  void registry.furnitureMaterials.size;
   void registry.boardings.size;
   void registry.recipes.size;
   void registry.partBlueprints.size;
   void registry.vehicleBlueprints.size;
   void registry.blockMaterials.size;
+  void registry.meleeClasses.size;
+  void registry.body.size;
   void registry.models.size;
   void registry.blocks.length;
   void registry.blockIds.size;
