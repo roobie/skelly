@@ -1981,12 +1981,20 @@ const propagateSingleItemDerivation = (
   propagateSpentCaseForItem(index, state, itemId, add);
 };
 
+const canServiceHousingSlot = (
+  ctx: DerivationCtx,
+  slot: NonNullable<ReturnType<StaticReachabilityIndex['partBlueprintByFurniture']['get']>>['slots'][number],
+): boolean =>
+  !ctx.tools ||
+  (recoveryQualitiesMet(ctx.state, slot.service.qualities) &&
+    skillsReady(ctx.index.registry, slot.service.skills, ctx.state.skills));
+
 const propagateFurnitureParts = (
   ctx: DerivationCtx,
   furnitureId: string,
   add: (id: string | undefined, housingOwner?: string) => void,
 ): void => {
-  const { index, world, state, tools, preserveSoleItems } = ctx;
+  const { index, world, state, preserveSoleItems } = ctx;
   if (!hasDestructibleFurniture(world, furnitureId)) {
     return;
   }
@@ -1999,14 +2007,13 @@ const propagateFurnitureParts = (
     ? undefined
     : furnitureId;
   for (const slot of blueprint.slots) {
-    if (
-      !tools ||
-      (recoveryQualitiesMet(state, slot.service.qualities) &&
-        skillsReady(index.registry, slot.service.skills, state.skills))
-    ) {
-      if (!(among.length === 1 && among[0] === slot.id)) {
-        add(slot.initial?.item, housingOwner);
-      }
+    if (!canServiceHousingSlot(ctx, slot)) {
+      continue;
+    }
+    if (!(among.length === 1 && among[0] === slot.id)) {
+      add(slot.initial?.item, housingOwner);
+    }
+    if (among.includes(slot.id)) {
       add(slot.failed?.item, housingOwner);
     }
   }

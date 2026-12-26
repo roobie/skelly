@@ -65,6 +65,8 @@ const FURN_ESS_PREFIX = '~furn-ess:';
 const PROD_FURN_PREFIX = '~prod-furn:';
 const BOARDING_PREFIX = '~boarding:';
 const SLOT_PREFIX = '~slot:';
+const HOUSING_FAIL_PREFIX = '~hfail:';
+const HOUSING_INTACT_PREFIX = '~hintact:';
 const VEHICLE_PREFIX = '~veh:';
 const LOOT_PREFIX = '~loot:';
 const CHOICE_PREFIX = '~choice:';
@@ -1388,6 +1390,8 @@ export interface ResidualWorldPoolSnapshot {
   readonly essentialFurniture: ReadonlyMap<string, number>;
   readonly producedFurniture: ReadonlyMap<string, number>;
   readonly housingSlots: ReadonlyMap<string, number>;
+  readonly housingFailBudgets: ReadonlyMap<string, number>;
+  readonly housingIntactBudgets: ReadonlyMap<string, number>;
   readonly blocks: ReadonlyMap<string, number>;
   readonly boardings: ReadonlyMap<string, number>;
   readonly vehicleFittings: ReadonlyMap<string, number>;
@@ -2421,6 +2425,26 @@ const applyLootOptionToPool = (params: {
   applyLootOptionExtrasToPool({ world, pool, option, rolls, cone });
 };
 
+const creditPoolHousingSlots = (
+  index: StaticReachabilityIndex,
+  stock: Map<string, number>,
+  furnitureId: string,
+  count: number,
+): void => {
+  const bp = index.partBlueprintByFurniture.get(furnitureId);
+  if (!bp) {
+    return;
+  }
+  for (const slot of bp.slots) {
+    addStock(stock, `${SLOT_PREFIX}${furnitureId}:${slot.id}`, count);
+  }
+  const amongLen = bp.failure?.among.length ?? 0;
+  if (amongLen >= 2) {
+    addStock(stock, `${HOUSING_FAIL_PREFIX}${furnitureId}`, count);
+    addStock(stock, `${HOUSING_INTACT_PREFIX}${furnitureId}`, scaleRollAmount(amongLen - 1, count));
+  }
+};
+
 const applyVariantFurnitureToPool = (params: {
   readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
@@ -2438,9 +2462,7 @@ const applyVariantFurnitureToPool = (params: {
     const total = scaleRollAmount(f.count, multiplier);
     if ((world.destructibleFurnitureCounts.get(f.furniture) ?? 0) > 0) {
       addStock(pool.stock, `${prefix}${f.furniture}`, total);
-      for (const slot of index.partBlueprintByFurniture.get(f.furniture)?.slots ?? []) {
-        addStock(pool.stock, `${SLOT_PREFIX}${f.furniture}:${slot.id}`, total);
-      }
+      creditPoolHousingSlots(index, pool.stock, f.furniture, total);
     } else {
       addStock(pool.stock, `${FURN_ESS_PREFIX}${f.furniture}`, total);
     }
@@ -4402,6 +4424,7 @@ interface ToolCellDrain {
 }
 
 interface MachineRunOutcome {
+  readonly witness?: PowerGridWitness | undefined;
   readonly powerRes?: PowerWitnessRunResult | undefined;
   readonly repairedServiceNodes: readonly PowerWitnessServiceNode[];
 }
@@ -4493,10 +4516,10 @@ const appendWitnessMachineOutcomes = (params: {
     .sort(compareCodeUnits)
     .join(';');
   if (witness.isZeroPowerResourceInfinite) {
-    const key = `inf|${svcKey}`;
+    const key = `inf|c:${witness.cablesNeeded}|${svcKey}`;
     if (!seen.has(key)) {
       seen.add(key);
-      results.push({ powerRes: undefined, repairedServiceNodes: unrepaired });
+      results.push({ witness, powerRes: undefined, repairedServiceNodes: unrepaired });
     }
     return;
   }
@@ -4512,10 +4535,10 @@ const appendWitnessMachineOutcomes = (params: {
     onPowerBindingTruncated?.();
   }
   for (const res of resultsForWitness) {
-    const key = `${powerRunResidualKey(res)}|${svcKey}`;
+    const key = `${powerRunResidualKey(res)}|c:${witness.cablesNeeded}|${svcKey}`;
     if (!seen.has(key)) {
       seen.add(key);
-      results.push({ powerRes: res, repairedServiceNodes: unrepaired });
+      results.push({ witness, powerRes: res, repairedServiceNodes: unrepaired });
     }
   }
 };
@@ -4553,17 +4576,43 @@ const simulateMachineOptionsForStation = (params: {
   return results;
 };
 
+type PoolPaidMachineWitnessMap = ReadonlyMap<string, PowerGridWitness | undefined>;
+
+const isPoolPaidMachineReady = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: SkillClosureView;
+  readonly pool: MutableFinitePool;
+  readonly paidMachines: PoolPaidMachineWitnessMap;
+  readonly furnId: string;
+}): boolean => {
+  const { index, state, pool, paidMachines, furnId } = params;
+  if (!paidMachines.has(furnId) || poolFurnitureCount(pool, furnId) < 1) {
+    return false;
+  }
+  const witness = paidMachines.get(furnId);
+  return witness === undefined || isWitnessReadyInPool({ index, pool, witness, state });
+};
+
+const isPoolPaidMachineUnconditionallySafe = (
+  paidMachines: PoolPaidMachineWitnessMap,
+  furnId: string,
+  cableSafe: boolean,
+): boolean => Boolean(paidMachines.has(furnId) && (cableSafe || (paidMachines.get(furnId)?.cablesNeeded ?? 0) <= 0));
+
 const isQualityCoveredFreeInBranch = (params: {
   readonly index: StaticReachabilityIndex;
   readonly state: SkillClosureView;
   readonly pool: MutableFinitePool;
-  readonly paidMachines: ReadonlySet<string>;
+  readonly paidMachines: PoolPaidMachineWitnessMap;
   readonly quality: string;
   readonly level: number;
 }): boolean => {
   const { index, state, pool, paidMachines, quality, level } = params;
-  for (const paidFurnId of paidMachines) {
-    if ((index.registry.furniture.get(paidFurnId)?.workstation?.qualities[quality] ?? 0) >= level) {
+  for (const paidFurnId of paidMachines.keys()) {
+    if (
+      (index.registry.furniture.get(paidFurnId)?.workstation?.qualities[quality] ?? 0) >= level &&
+      isPoolPaidMachineReady({ index, state, pool, paidMachines, furnId: paidFurnId })
+    ) {
       return true;
     }
   }
@@ -4598,7 +4647,7 @@ const isPoolWorkstationSafeFreeQuality = (params: {
   readonly furnId: string;
   readonly quality: string;
   readonly level: number;
-  readonly paidMachines: ReadonlySet<string>;
+  readonly paidMachines: PoolPaidMachineWitnessMap;
   readonly cableSafe: boolean;
 }): boolean => {
   const { index, state, pool, furnId, quality, level, paidMachines, cableSafe } = params;
@@ -4608,7 +4657,11 @@ const isPoolWorkstationSafeFreeQuality = (params: {
   ) {
     return false;
   }
-  if (!isMachine(def) || paidMachines.has(furnId) || hasUnconditionalInfiniteWitness(state, furnId)) {
+  if (
+    !isMachine(def) ||
+    isPoolPaidMachineUnconditionallySafe(paidMachines, furnId, cableSafe) ||
+    hasUnconditionalInfiniteWitness(state, furnId)
+  ) {
     return true;
   }
   return cableSafe && isMachineFreeQualityProviderInPool(index, state, pool, furnId);
@@ -4641,20 +4694,23 @@ const isQualityUnconditionallySafeFreeInBranch = (params: {
   readonly index: StaticReachabilityIndex;
   readonly state: SkillClosureView;
   readonly pool: MutableFinitePool;
-  readonly paidMachines: ReadonlySet<string>;
+  readonly paidMachines: PoolPaidMachineWitnessMap;
   readonly quality: string;
   readonly level: number;
 }): boolean => {
   const { index, state, pool, paidMachines, quality, level } = params;
-  for (const paidFurnId of paidMachines) {
-    if ((index.registry.furniture.get(paidFurnId)?.workstation?.qualities[quality] ?? 0) >= level) {
+  const cableSafe = !hasAnyPoolCableServicePart(index);
+  for (const paidFurnId of paidMachines.keys()) {
+    if (
+      (index.registry.furniture.get(paidFurnId)?.workstation?.qualities[quality] ?? 0) >= level &&
+      isPoolPaidMachineUnconditionallySafe(paidMachines, paidFurnId, cableSafe)
+    ) {
       return true;
     }
   }
   if (hasSafeFreePoolToolForQuality(index, pool, quality, level)) {
     return true;
   }
-  const cableSafe = !hasAnyPoolCableServicePart(index);
   for (const furnIds of index.furnitureByWorkstation.values()) {
     for (const furnId of furnIds) {
       if (isPoolWorkstationSafeFreeQuality({ index, state, pool, furnId, quality, level, paidMachines, cableSafe })) {
@@ -4670,7 +4726,7 @@ interface SkillQualityBranch {
   readonly powerRes: PowerWitnessRunResult | undefined;
   readonly repairedServiceNodes: readonly PowerWitnessServiceNode[];
   readonly paidTools: ReadonlySet<string>;
-  readonly paidMachines: ReadonlySet<string>;
+  readonly paidMachines: PoolPaidMachineWitnessMap;
   readonly freeQualities: readonly (readonly [string, number])[];
   readonly usedCellBins: ReadonlyMap<string, number>;
   readonly usedCellsByItem: ReadonlyMap<string, number>;
@@ -4870,14 +4926,32 @@ const expandSkillBranchToolsForQuality = (params: {
   return false;
 };
 
+const poolPaidMachinesSurvive = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: SkillClosureView;
+  readonly pool: MutableFinitePool;
+  readonly paidMachines: PoolPaidMachineWitnessMap;
+}): boolean => {
+  const { index, state, pool, paidMachines } = params;
+  for (const paidFurnId of paidMachines.keys()) {
+    if (!isPoolPaidMachineReady({ index, state, pool, paidMachines, furnId: paidFurnId })) {
+      return false;
+    }
+  }
+  return true;
+};
+
 const reservedToolsAndCellsSurvive = (params: {
   readonly index: StaticReachabilityIndex;
   readonly state: SkillClosureView;
   readonly pool: MutableFinitePool;
   readonly branch: SkillQualityBranch;
-  readonly paidMachines: ReadonlySet<string>;
+  readonly paidMachines: PoolPaidMachineWitnessMap;
 }): boolean => {
   const { index, state, pool, branch, paidMachines } = params;
+  if (!poolPaidMachinesSurvive({ index, state, pool, paidMachines })) {
+    return false;
+  }
   for (const toolItem of branch.paidTools) {
     if ((pool.stock.get(toolItem) ?? 0) < 1) {
       return false;
@@ -4906,8 +4980,8 @@ const applyQualityMachineOutcomeToBranch = (params: {
   const { index, state, branch, furnId, outcome } = params;
   const hasService = outcome.repairedServiceNodes.length > 0;
   const nextPool = hasService || outcome.powerRes !== undefined ? cloneFinitePool(branch.pool) : branch.pool;
-  const paidMachines = new Set(branch.paidMachines);
-  paidMachines.add(furnId);
+  const paidMachines = new Map(branch.paidMachines);
+  paidMachines.set(furnId, outcome.witness);
   if (
     hasService &&
     !(
@@ -5081,9 +5155,9 @@ const seedInitialSkillQualityBranch = (
   if (mRun.powerRes !== undefined) {
     applyPowerRunResultToPool(evalPool, mRun.powerRes);
   }
-  const initialPaidMachines = new Set<string>();
+  const initialPaidMachines = new Map<string, PowerGridWitness | undefined>();
   if (sOpt.furnId !== undefined) {
-    initialPaidMachines.add(sOpt.furnId);
+    initialPaidMachines.set(sOpt.furnId, mRun.witness);
   }
   return {
     pool: evalPool,
@@ -5417,8 +5491,13 @@ const projectConeStockMap = (
     copyStock(`${FURN_FIXED_PREFIX}${fId}`);
     copyStock(`${FURN_ESS_PREFIX}${fId}`);
     copyStock(`${PROD_FURN_PREFIX}${fId}`);
-    for (const slot of index.partBlueprintByFurniture.get(fId)?.slots ?? []) {
+    const bp = index.partBlueprintByFurniture.get(fId);
+    for (const slot of bp?.slots ?? []) {
       copyStock(`${SLOT_PREFIX}${fId}:${slot.id}`);
+    }
+    if ((bp?.failure?.among.length ?? 0) >= 2) {
+      copyStock(`${HOUSING_FAIL_PREFIX}${fId}`);
+      copyStock(`${HOUSING_INTACT_PREFIX}${fId}`);
     }
   }
   for (const bId of cone.blocks) {
@@ -5633,6 +5712,27 @@ interface ProjectedKeys {
   readonly damagedBlockKeys: readonly string[];
 }
 
+const addProjectedFurnitureStockKeys = (
+  index: StaticReachabilityIndex,
+  cone: RelevanceCone,
+  stockKeySet: Set<string>,
+): void => {
+  for (const fId of cone.furniture) {
+    stockKeySet.add(`${FURN_REM_PREFIX}${fId}`);
+    stockKeySet.add(`${FURN_FIXED_PREFIX}${fId}`);
+    stockKeySet.add(`${FURN_ESS_PREFIX}${fId}`);
+    stockKeySet.add(`${PROD_FURN_PREFIX}${fId}`);
+    const bp = index.partBlueprintByFurniture.get(fId);
+    for (const slot of bp?.slots ?? []) {
+      stockKeySet.add(`${SLOT_PREFIX}${fId}:${slot.id}`);
+    }
+    if ((bp?.failure?.among.length ?? 0) >= 2) {
+      stockKeySet.add(`${HOUSING_FAIL_PREFIX}${fId}`);
+      stockKeySet.add(`${HOUSING_INTACT_PREFIX}${fId}`);
+    }
+  }
+};
+
 const buildProjectedKeys = (
   cone: RelevanceCone,
   index: StaticReachabilityIndex,
@@ -5642,15 +5742,7 @@ const buildProjectedKeys = (
   for (const id of cone.items) {
     stockKeySet.add(id);
   }
-  for (const fId of cone.furniture) {
-    stockKeySet.add(`${FURN_REM_PREFIX}${fId}`);
-    stockKeySet.add(`${FURN_FIXED_PREFIX}${fId}`);
-    stockKeySet.add(`${FURN_ESS_PREFIX}${fId}`);
-    stockKeySet.add(`${PROD_FURN_PREFIX}${fId}`);
-    for (const slot of index.partBlueprintByFurniture.get(fId)?.slots ?? []) {
-      stockKeySet.add(`${SLOT_PREFIX}${fId}:${slot.id}`);
-    }
-  }
+  addProjectedFurnitureStockKeys(index, cone, stockKeySet);
   for (const bId of cone.blocks) {
     stockKeySet.add(`${BLOCK_PREFIX}${bId}`);
   }
@@ -6111,9 +6203,7 @@ export class SkillProgressionEngine {
         addStock(stock, `${FURN_FIXED_PREFIX}${furnitureId}`, fixedCount);
       }
       if (destCount > 0) {
-        for (const slot of index.partBlueprintByFurniture.get(furnitureId)?.slots ?? []) {
-          addStock(stock, `${SLOT_PREFIX}${furnitureId}:${slot.id}`, destCount);
-        }
+        creditPoolHousingSlots(index, stock, furnitureId, destCount);
       }
     }
   }
@@ -8903,18 +8993,80 @@ export class SkillProgressionEngine {
   }
 
   private extractableHousingParts(
+    fId: string,
     slot: NonNullable<ReturnType<StaticReachabilityIndex['partBlueprintByFurniture']['get']>>['slots'][number],
     among: readonly string[],
     cone: RelevanceCone,
-  ): string[] {
-    const candidates: string[] = [];
-    if (slot.initial && !(among.length === 1 && among[0] === slot.id) && cone.items.has(slot.initial.item)) {
-      candidates.push(slot.initial.item);
+  ): { readonly item: string; readonly budgetKey: string | undefined }[] {
+    const candidates: { readonly item: string; readonly budgetKey: string | undefined }[] = [];
+    const inAmong = among.includes(slot.id);
+    const alwaysFailed = among.length === 1 && among[0] === slot.id;
+    const multiAmong = among.length >= 2 && inAmong;
+    if (slot.initial && !alwaysFailed && cone.items.has(slot.initial.item)) {
+      candidates.push({
+        item: slot.initial.item,
+        budgetKey: multiAmong ? `${HOUSING_INTACT_PREFIX}${fId}` : undefined,
+      });
     }
-    if (slot.failed && cone.items.has(slot.failed.item) && !candidates.includes(slot.failed.item)) {
-      candidates.push(slot.failed.item);
+    if (slot.failed && inAmong && cone.items.has(slot.failed.item)) {
+      candidates.push({
+        item: slot.failed.item,
+        budgetKey: multiAmong ? `${HOUSING_FAIL_PREFIX}${fId}` : undefined,
+      });
     }
     return candidates;
+  }
+
+  private expandSingleHousingSlot(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly skills: ReadonlyMap<string, number>;
+    readonly fId: string;
+    readonly among: readonly string[];
+    readonly slot: NonNullable<ReturnType<StaticReachabilityIndex['partBlueprintByFurniture']['get']>>['slots'][number];
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, cone, state, skills, fId, among, slot, pushChild } = params;
+    const slotKey = `${SLOT_PREFIX}${fId}:${slot.id}`;
+    if ((pool.stock.get(slotKey) ?? 0) < 1) {
+      return;
+    }
+    const skillsOk = Object.entries(slot.service.skills).every(
+      ([role, lvl]) => !claimed(this.index.registry.skills, role) || (skills.get(role) ?? 0) >= lvl,
+    );
+    if (
+      !(
+        skillsOk &&
+        poolMeetsQualities({
+          index: this.index,
+          state,
+          pool,
+          segments: this.segments,
+          qualities: slot.service.qualities,
+          onPowerBindingTruncated: this.markPowerBindingTruncated,
+        })
+      )
+    ) {
+      return;
+    }
+    for (const cand of this.extractableHousingParts(fId, slot, among, cone)) {
+      if (cand.budgetKey !== undefined && (pool.stock.get(cand.budgetKey) ?? 0) < 1) {
+        continue;
+      }
+      const nextPool = cloneFinitePool(pool);
+      spendStock(nextPool.stock, slotKey, 1);
+      if (cand.budgetKey !== undefined) {
+        spendStock(nextPool.stock, cand.budgetKey, 1);
+      }
+      creditItemToPool({ index: this.index, pool: nextPool, itemId: cand.item, count: 1, cone });
+      pushChild({ nextProg: prog, nextPool, costDelta: 0.5 });
+    }
   }
 
   private expandFurnitureHousingSlots(params: {
@@ -8930,38 +9082,10 @@ export class SkillProgressionEngine {
       readonly costDelta: number;
     }) => void;
   }): void {
-    const { pool, prog, cone, state, skills, fId, pushChild } = params;
-    const bp = this.index.partBlueprintByFurniture.get(fId);
+    const bp = this.index.partBlueprintByFurniture.get(params.fId);
     const among = bp?.failure?.among ?? [];
     for (const slot of bp?.slots ?? []) {
-      const slotKey = `${SLOT_PREFIX}${fId}:${slot.id}`;
-      if ((pool.stock.get(slotKey) ?? 0) < 1) {
-        continue;
-      }
-      const skillsOk = Object.entries(slot.service.skills).every(
-        ([role, lvl]) => !claimed(this.index.registry.skills, role) || (skills.get(role) ?? 0) >= lvl,
-      );
-      if (
-        !(
-          skillsOk &&
-          poolMeetsQualities({
-            index: this.index,
-            state,
-            pool,
-            segments: this.segments,
-            qualities: slot.service.qualities,
-            onPowerBindingTruncated: this.markPowerBindingTruncated,
-          })
-        )
-      ) {
-        continue;
-      }
-      for (const part of this.extractableHousingParts(slot, among, cone)) {
-        const nextPool = cloneFinitePool(pool);
-        spendStock(nextPool.stock, slotKey, 1);
-        creditItemToPool({ index: this.index, pool: nextPool, itemId: part, count: 1, cone });
-        pushChild({ nextProg: prog, nextPool, costDelta: 0.5 });
-      }
+      this.expandSingleHousingSlot({ ...params, among, slot });
     }
   }
 
@@ -12717,8 +12841,13 @@ export class SkillProgressionEngine {
       syncKey(`${FURN_FIXED_PREFIX}${fId}`);
       syncKey(`${FURN_ESS_PREFIX}${fId}`);
       syncKey(`${PROD_FURN_PREFIX}${fId}`);
-      for (const slot of this.index.partBlueprintByFurniture.get(fId)?.slots ?? []) {
+      const bp = this.index.partBlueprintByFurniture.get(fId);
+      for (const slot of bp?.slots ?? []) {
         syncKey(`${SLOT_PREFIX}${fId}:${slot.id}`);
+      }
+      if ((bp?.failure?.among.length ?? 0) >= 2) {
+        syncKey(`${HOUSING_FAIL_PREFIX}${fId}`);
+        syncKey(`${HOUSING_INTACT_PREFIX}${fId}`);
       }
     }
     for (const bId of cone.blocks) {
@@ -12772,6 +12901,8 @@ export class SkillProgressionEngine {
     const essentialFurniture = new Map<string, number>();
     const producedFurniture = new Map<string, number>();
     const housingSlots = new Map<string, number>();
+    const housingFailBudgets = new Map<string, number>();
+    const housingIntactBudgets = new Map<string, number>();
     const blocks = new Map<string, number>();
     const boardings = new Map<string, number>();
     const vehicleFittings = new Map<string, number>();
@@ -12785,6 +12916,8 @@ export class SkillProgressionEngine {
       [FURN_ESS_PREFIX, essentialFurniture],
       [PROD_FURN_PREFIX, producedFurniture],
       [SLOT_PREFIX, housingSlots],
+      [HOUSING_FAIL_PREFIX, housingFailBudgets],
+      [HOUSING_INTACT_PREFIX, housingIntactBudgets],
       [BLOCK_PREFIX, blocks],
       [BOARDING_PREFIX, boardings],
       [VEHICLE_PREFIX, vehicleFittings],
@@ -12815,6 +12948,8 @@ export class SkillProgressionEngine {
       essentialFurniture,
       producedFurniture,
       housingSlots,
+      housingFailBudgets,
+      housingIntactBudgets,
       blocks,
       boardings,
       vehicleFittings,
