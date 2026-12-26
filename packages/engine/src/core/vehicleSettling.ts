@@ -33,7 +33,7 @@ import {
   type ParkedPlacement,
   type RigidPose,
 } from './vehiclePose.ts';
-import { buildFramePose, livePartBoxes } from './vehicleProjection.ts';
+import { buildFramePose, livePartBoxes, placedPose } from './vehicleProjection.ts';
 
 type Fittings = VehicleInstance['fittings'];
 type SolidAt = (x: number, y: number, z: number) => boolean;
@@ -370,6 +370,22 @@ const inTheWay = (
     }
   }
   return undefined;
+};
+
+/**
+ * The origin, in blocks, a factory build comes to stand at on the floor it is parked on: its own while anything rolls,
+ * and else down or up until its lowest solid point meets the floor. A factory build stands level and the floor is flat,
+ * so that is the whole of what `restingFrame` would do, which costs a loading frame too much for a site full of wrecks.
+ */
+export const restedOrigin = (registry: Registry, vehicle: VehicleInstance, blockSize: number): Vec3 => {
+  if (wheelsOf(registry, vehicle.fittings).length > 0) {
+    return vehicle.origin;
+  }
+  const shut = vehicle.fittings.map(({ open: _open, ...fitting }) => fitting);
+  const parts = posedParts(sourcesOf(registry, vehicle, shut), placedPose(vehicle, blockSize));
+  const lowest = Math.min(...parts.map(({ bounds }) => bounds.min[1]));
+  const [x, y, z] = vehicle.origin;
+  return [x, y + (y * blockSize - lowest) / blockSize, z];
 };
 
 interface Job {

@@ -756,6 +756,33 @@ const partKindIssues = ({ vehiclePartKinds }: Registry): VehicleIssue[] => {
 };
 
 /**
+ * Parts naming a group no state takes, and states naming one they give no chance. A state may name a group no part is
+ * in, since its parts may come from a file or pack that is not loaded.
+ */
+const stateRowIssues = ({ items, vehicleStates }: Registry): VehicleIssue[] => {
+  const states = [...vehicleStates.values()];
+  const taken = new Set(states.flatMap((state) => Object.keys(state.groups)));
+  const ungrouped = [...items.values()].flatMap(({ id, vehicle }): VehicleIssue[] =>
+    states.length === 0 || vehicle?.group === undefined || taken.has(vehicle.group)
+      ? []
+      : [{ section: 'items', id, path: '.vehicle.group', message: `no state takes the group "${vehicle.group}"` }],
+  );
+  const unmoved = states.flatMap((state): VehicleIssue[] =>
+    [
+      ...state.mustTake.map((group) => ['.mustTake', group] as const),
+      ...Object.entries(state.groups).flatMap(([group, { openWhenGone = [] }]) =>
+        openWhenGone.map((other) => [`.groups.${group}.openWhenGone`, other] as const),
+      ),
+    ].flatMap(([path, group]) =>
+      Object.hasOwn(state.groups, group)
+        ? []
+        : [{ section: 'vehicleStates', id: state.id, path, message: `"${group}" is no group of this state` }],
+    ),
+  );
+  return [...ungrouped, ...unmoved];
+};
+
+/**
  * Parts of a kind some row names whose work is not written, or which something holds down for good: what rests on a
  * part comes off first, so each of those needs work too, all the way up. Weight is no matter here: a part too heavy for
  * hands still has its work written.
@@ -816,7 +843,12 @@ export const vehicleContentIssues = (registry: Registry): VehicleIssue[] => {
       );
     }
   }
-  issues.push(...gaugeIssues(registry), ...mountRoomIssues(registry, unsound), ...partKindIssues(registry));
+  issues.push(
+    ...gaugeIssues(registry),
+    ...mountRoomIssues(registry, unsound),
+    ...partKindIssues(registry),
+    ...stateRowIssues(registry),
+  );
   const cellMetres = claimed(registry.inventory, 'player')?.cellMetres;
   for (const blueprint of registry.vehicleBlueprints.values()) {
     const { id } = blueprint;
@@ -1171,6 +1203,21 @@ interface Supported {
 
 const fittingById = <F extends Supported>(fittings: readonly F[]): ReadonlyMap<string, F> =>
   new Map(fittings.map((fitting) => [fitting.id, fitting]));
+
+/** `taken` and all that goes with it: every fitting with a support that goes. */
+export const fallenWith = (fittings: readonly Supported[], taken: readonly string[]): ReadonlySet<string> => {
+  const gone = new Set(taken);
+  for (let grew = true; grew; ) {
+    const before = gone.size;
+    for (const { id, supportedBy } of fittings) {
+      if (supportedBy.some((support) => gone.has(support))) {
+        gone.add(id);
+      }
+    }
+    grew = gone.size > before;
+  }
+  return gone;
+};
 
 /** Fittings resting on something that isn't there, and support cycles. */
 export const supportProblems = (fittings: readonly Supported[]): readonly string[] => {

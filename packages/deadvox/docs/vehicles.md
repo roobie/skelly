@@ -17,6 +17,7 @@ read_if:
   - you change how the player gets in, rides in or gets out of a vehicle
   - you change the physics of a moving vehicle, or the terrain colliders under it
   - you change what taking a car's wheels off or putting them on does to where it stands
+  - you change what a wreck is missing or how worn it is, add a vehicle state or a part group
 ---
 
 # Content vehicles
@@ -643,6 +644,33 @@ a slope, and what falls off the roof may land under it.
 - **The Work on screen judges the shown site alone, and its rows share verdicts until reach changes,** because
   judging where a car would go takes long enough to stall the screen. Start, and the job, judge for themselves. A
   refusal for somebody in the way is asked again while it shows, since they can leave without reach changing.
+
+### Wrecks
+
+A wreck is a vehicle with parts missing and damaged, never a fixture that looks like one, so whatever a player can do to
+a car they can do to a wreck. A placement names a state, a content row that holds the chances, and the game draws what is
+gone from the world's seed and the placement's key; see `packages/engine/src/core/vehicleState.ts`,
+`drawVehicleState`. The sites' states are rows of `packages/mods/skelly.ground-vehicles/vehicles.jsonnet`,
+`vehicleStates`.
+
+- **The save holds the state's name, not the parts,** so a site full of wrecks costs a save next to nothing until the
+  player changes one.
+- **Each number has a stream of its own,** so a part added to a blueprint does not redraw the rest of every wreck.
+- **One severity moves all a wreck's chances,** which gives near-whole cars and bare shells rather than many alike. It
+  and what falls with its support shift the shares a player meets, so a row is set by counting drawn wrecks and not by
+  reading its numbers.
+- **A part is taken only if its group is in the row,** so frames, cabs and axles stay. The capability names the group,
+  and an item whose capabilities tell it apart from nothing names its own.
+- **A wreck always lacks something a player must find before driving it.** Driving is open wherever a car is, so a row
+  names the groups of which at least one goes. A battery is not among them while a car starts without one.
+- **What the placement says by hand holds,** and the draw leaves those parts and what they rest on alone.
+- **Only a whole vehicle is parked,** so that a wreck can be made whole again: it rolls, has an engine and seats a driver
+  who can get in, before anything is taken off. See `packages/engine/src/core/parkedVehicles.ts`,
+  `parkedVehicleIssues`.
+- **A wreck without wheels is built lying,** lower than it was placed, so it needs nothing saved and no part of the
+  world loaded. It is taken to stand on a flat floor.
+- **A door or bonnet stands open only where it has room,** so none swings through a wall; see
+  `packages/engine/src/game/layoutVehicles.ts`, `registerLayoutVehicles`.
 
 ### Opening parts
 

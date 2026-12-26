@@ -170,6 +170,8 @@ export const ParkedVehicleFields = {
   open: optional(array(Id)),
   /** Parts that are gone: their sites stand empty, and the room kept for the vehicle stays that of the whole one. */
   removed: optional(array(Id)),
+  /** The `vehicleStates` row that says what else is gone and how the rest has fared; what is named above stands. */
+  state: optional(Id),
 };
 
 /** Authored feature slots and an optional floor that shows every loaded catalogue row. */

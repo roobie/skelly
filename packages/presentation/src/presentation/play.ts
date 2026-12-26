@@ -165,6 +165,7 @@ import {
   panelFor,
   pickFace,
   placementCells,
+  placementSolidAt,
   playerStartFromWorld,
   raycast,
   registerLayoutVehicles,
@@ -1465,7 +1466,8 @@ const startPlayWith = (
     entities: engine.entities,
     skyFields: engine.skyFields,
     registerVehicles: (owner) => {
-      registerLayoutVehicles(owner, engine.site?.vehicles ?? [], s);
+      const walls = placementSolidAt(engine.registry, engine.site?.authoredPlacements ?? []);
+      registerLayoutVehicles(owner, engine.site?.vehicles ?? [], s, walls);
     },
     terrainFloor: (x, z) => engine.groundAt(x * s, z * s) / s,
     ...(options.restore ? { restore: options.restore } : {}),

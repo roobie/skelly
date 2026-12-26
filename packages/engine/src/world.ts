@@ -1,4 +1,5 @@
 export { wearableRecipes } from './core/actorOutfits.ts';
+export { placementSolidAt } from './core/authoredLayout.ts';
 export { buildingFootprint, buildingSource, placementOf } from './core/authoredPlacement.ts';
 export { AuthoredSite, type PlacedActorSpawn } from './core/authoredSite.ts';
 export { cellCondition } from './core/blockDamage.ts';

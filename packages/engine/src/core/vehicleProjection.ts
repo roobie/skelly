@@ -219,6 +219,10 @@ const placedFrame = (vehicle: VehicleInstance, blockSize: number): VehicleFittin
   mirror: false,
 });
 
+/** A build's vehicle frame in world metres where it is placed. */
+export const placedPose = (vehicle: VehicleInstance, blockSize: number): RigidPose =>
+  transformPose(placedFrame(vehicle, blockSize));
+
 /**
  * A stored build's frame in world metres where it is: where it is placed, then carried wherever its mover has taken it.
  * A point given in the vehicle frame lands through this where the build's cells and picks put it.

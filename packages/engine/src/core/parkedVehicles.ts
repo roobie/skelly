@@ -1,9 +1,14 @@
 import type { Registry } from './content.ts';
 import { vesselAccepts } from './liquids.ts';
 import type { LayoutVehicle, VehicleFittingDef } from './schema.ts';
-import { supportProblems } from './vehicleBlueprint.ts';
+import { loadVehicleBlueprint, supportProblems } from './vehicleBlueprint.ts';
+import { driverSeatAmong } from './vehicleSeat.ts';
+import { keepsAllItMustLose } from './vehicleState.ts';
 
-type ParkedVehicle = Pick<LayoutVehicle, 'blueprint' | 'placementKey' | 'wear' | 'liquids' | 'open' | 'removed'>;
+type ParkedVehicle = Pick<
+  LayoutVehicle,
+  'blueprint' | 'placementKey' | 'wear' | 'liquids' | 'open' | 'removed' | 'state'
+>;
 
 /** Why a parked vehicle's fitted vessel cannot hold what its placement fills it with, if it cannot. */
 const liquidIssue = (
@@ -58,8 +63,41 @@ export const removedIssues = (
 };
 
 /**
- * What is wrong with one parked vehicle's own state: a blueprint content lacks, a fitting it lacks, a fill it refuses, a
- * part stood open that does not open, or parts gone that cannot be.
+ * Why a blueprint is no whole vehicle: only one that rolls, has an engine and seats a driver who can get in is parked,
+ * judged before anything is taken off it.
+ */
+const wholenessProblems = (registry: Registry, id: string): readonly string[] => {
+  const { fittings } = registry.vehicleBlueprints.get(id)!;
+  const roles = fittings.map(({ part }) => registry.items.get(part)?.vehicle);
+  const driver = driverSeatAmong(loadVehicleBlueprint(registry, id).fittings);
+  const wayIn = fittings.find((fitting) => fitting.id === driver?.id)?.wayIn;
+  return [
+    ...(roles.some((role) => role?.capabilities.some((c) => c === 'wheel' || c === 'track'))
+      ? []
+      : ['has nothing to roll on']),
+    ...(roles.some((role) => role?.engine) ? [] : ['has no engine']),
+    ...(wayIn?.length ? [] : ["has no driver's seat with a way in"]),
+  ];
+};
+
+/** What is wrong with the state a parked vehicle names, for this blueprint and what is set on it by hand. */
+const stateIssues = (registry: Registry, vehicle: ParkedVehicle): [path: string, message: string][] => {
+  if (vehicle.state === undefined) {
+    return [];
+  }
+  const state = registry.vehicleStates.get(vehicle.state);
+  if (!state) {
+    return [['.state', `no vehicle state "${vehicle.state}"`]];
+  }
+  const blueprint = registry.vehicleBlueprints.get(vehicle.blueprint)!;
+  return keepsAllItMustLose(registry, state, blueprint, vehicle)
+    ? [['.state', `"${state.id}" must take a part of ${state.mustTake.join(' or ')}, and all of them are kept`]]
+    : [];
+};
+
+/**
+ * What is wrong with one parked vehicle's own state: a blueprint content lacks or that is no whole vehicle, a fitting it
+ * lacks, a fill it refuses, a part stood open that does not open, parts gone that cannot be, or a state it cannot be in.
  */
 const vehicleIssues = (registry: Registry, vehicle: ParkedVehicle): [path: string, message: string][] => {
   const blueprint = registry.vehicleBlueprints.get(vehicle.blueprint);
@@ -85,6 +123,11 @@ const vehicleIssues = (registry: Registry, vehicle: ParkedVehicle): [path: strin
       return registry.items.get(part)?.vehicle?.opening ? [] : [[`.open[${index}]`, `"${part}" does not open`]];
     }),
     ...removedIssues(vehicle, blueprint),
+    ...wholenessProblems(registry, blueprint.id).map((why): [string, string] => [
+      '.blueprint',
+      `"${blueprint.id}" ${why}, so it is no whole vehicle`,
+    ]),
+    ...stateIssues(registry, vehicle),
   ];
 };
 

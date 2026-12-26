@@ -150,6 +150,10 @@ export type VehicleFitting<Node> = VehiclePlacement & { readonly item: Node; rea
 export interface VehicleFactory {
   /** The uid of the first item the build made. Its items follow in the order the build creates them. */
   readonly firstUid: number;
+  /** The `vehicleStates` row it was drawn by. What the row takes and wears is drawn again from this, never listed. */
+  readonly state?: string;
+  /** Parts the row would stand open that the place it was parked had no room to. */
+  readonly shut?: readonly string[];
   readonly absent?: readonly string[];
   readonly wear?: Readonly<Record<string, number>>;
   readonly liquids?: Readonly<Record<string, LiquidAmount>>;
@@ -945,6 +949,21 @@ export class VehicleInstances {
   swingingAt(id: number, fittingId: string, time: number): boolean {
     const swing = this.swingOf(id, fittingId);
     return swing !== undefined && time < swing.startSimSeconds + swing.durationSimSeconds;
+  }
+
+  /**
+   * Shuts parts a factory build was drawn standing open, and keeps that with its inputs, so the build still counts as
+   * it left the factory and a load shuts them again.
+   */
+  keepShut(registry: Registry, id: number, fittingIds: readonly string[]): void {
+    const kept = this.factories.get(id);
+    if (!kept) {
+      throw new Error(`Vehicle ${id} is no factory build`);
+    }
+    for (const fittingId of fittingIds) {
+      this.setOpen(registry, id, fittingId, false);
+    }
+    this.factories.set(id, keepFactory({ ...kept.inputs, shut: [...fittingIds] }, this.store.get(id)!));
   }
 
   /**

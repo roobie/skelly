@@ -204,7 +204,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 111;
+export const SAVE_SCHEMA_VERSION = 116;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -896,6 +896,8 @@ const vehicleSchema = obj({
   factory: opt(
     obj({
       firstUid: positiveInt,
+      state: opt(str({ id: true })),
+      shut: opt(arr(str({ id: true }))),
       absent: opt(arr(str({ id: true }))),
       // As authored wear is bounded (`schema/layouts.ts`, `FixtureWear`): a part's condition is what it leaves.
       wear: opt(record(num({ min: 0, max: 1 - Number.EPSILON }))),

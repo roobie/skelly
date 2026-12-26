@@ -44,6 +44,7 @@ import {
   VehicleBlueprintSchema,
   VehicleMountSchema,
   VehiclePartKindSchema,
+  VehicleStateSchema,
 } from './items.ts';
 import { CityBenchmarkSchema, type FixedLootOverride, MapPoolSchema, SiteLayoutSchema } from './layouts.ts';
 import { LookDefaultsSchema } from './look.ts';
@@ -103,6 +104,7 @@ const SECTION_DESCRIPTOR = {
   vehicleMounts: { schema: optional(array(VehicleMountSchema)), label: 'vehicle mounts', order: 32.7 },
   vehicleBlueprints: { schema: optional(array(VehicleBlueprintSchema)), label: 'vehicle blueprints', order: 33 },
   vehiclePartKinds: { schema: optional(array(VehiclePartKindSchema)), label: 'vehicle part kinds', order: 32.8 },
+  vehicleStates: { schema: optional(array(VehicleStateSchema)), label: 'vehicle states', order: 32.9 },
   furniture: { schema: optional(array(FurnitureSchema)), label: 'furniture', order: 2 },
   boardings: { schema: optional(array(BoardingSchema)), label: 'boardings', order: 2.1 },
   partBlueprints: { schema: optional(array(PartBlueprintSchema)), label: 'part blueprints', order: 2.2 },
