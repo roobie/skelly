@@ -1,5 +1,5 @@
 // The workshop cars look's fixture site: the playtest's own workshop hall alone on flat ground, with the start just
-// inside the roller door between the saloon and the lift, so the look shows both cars as the playtest draws them.
+// inside the roller door, turned towards both cars, so the look shows them as the playtest draws them.
 // The hall is the playtest's template, not a copy, so a change to its cars shows here unchanged.
 {
   layouts: [{
@@ -13,8 +13,9 @@
     buildings: [
       { template: 'workshop_hall', position: [0, 21, 0], rotation: 0, storeys: 1 },
     ],
-    // Inside the roller door, facing in: the saloon stands to the right, the stripped 4×4 on the lift ahead.
-    player: { position: [7.5, 21.5, 3.5], bearing: 180 },
+    // Inside the roller door, facing in and to the right: the saloon stands nearer, the stripped 4×4 beyond the empty
+    // lift.
+    player: { position: [9, 21.5, 1.5], bearing: 235 },
     actors: [],
     woodlands: [],
   }],
