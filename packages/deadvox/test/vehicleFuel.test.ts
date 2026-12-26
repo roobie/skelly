@@ -5,8 +5,8 @@
  */
 
 import type { ItemDef } from '@skelly/engine/content';
-import { batteryCapacityMicrojoules, batteryEnergy } from '@skelly/engine/internal/core/consumable.ts';
 import { actionText } from '@skelly/engine/input';
+import { batteryCapacityMicrojoules, batteryEnergy } from '@skelly/engine/internal/core/consumable.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { batteriesOf, chargeBatteries, startMicrojoules } from '@skelly/engine/internal/core/vehicleBattery.ts';
 import { engineOf, fuelHeld, tanksFor } from '@skelly/engine/internal/core/vehicleFuel.ts';
@@ -777,9 +777,7 @@ describe('a car starts on its battery', () => {
       ).issues;
     const microjoule = 1 / 3_600_000_000;
     expect(issues(microjoule)).toEqual([]);
-    expect(issues(0.4 * microjoule).map(({ path }) => path)).toContainEqual(
-      expect.stringContaining('startWattHours'),
-    );
+    expect(issues(0.4 * microjoule).map(({ path }) => path)).toContainEqual(expect.stringContaining('startWattHours'));
   });
 
   it('shows on Work on every whole percent a battery holds as that percent', () => {
@@ -821,6 +819,7 @@ describe('a car starts on its battery', () => {
     expect(b).toBe(CAPACITY - (START - first));
     // The first full at the start and the second with room: the first fills, the second takes exactly what is left
     // over, and both stop at full.
+    // biome-ignore lint/style/useNamingConvention: a fitting id, which content spells in snake case
     const topped = driveGame({ content: twoBatteries, charge: { second_battery: share(CAPACITY - START) } });
     sit(topped);
     startEngine(topped);
