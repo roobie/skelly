@@ -724,7 +724,8 @@ const blueprintIssues = (
 
 /**
  * A battery is worked on behind the bonnet that lies over its tray, by the models' own boxes, and behind nothing where
- * none does: a `behind` written by hand could otherwise drift from what a player sees.
+ * none does: a `behind` written by hand could otherwise drift from what a player sees. The tray is the part the
+ * battery's site names, and every support where it has no site.
  */
 const coverIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
   const can = (fitting: VehicleFittingDef, capability: VehicleCapability): boolean =>
@@ -734,18 +735,25 @@ const coverIssues = (registry: Registry, fittings: readonly VehicleFittingDef[])
     if (!can(fitting, 'battery')) {
       return [];
     }
-    const trays = fittings.filter(({ id }) => fitting.supportedBy.includes(id));
+    const trays = fittings.filter(
+      ({ id, part }) => fitting.supportedBy.includes(id) && (!fitting.site || part === fitting.site.provider),
+    );
     const boxes = trays.flatMap((tray) => placeFitting(registry, tray).collision);
-    const over = bonnets.find((bonnet) =>
+    const over = bonnets.filter((bonnet) =>
       placeFitting(registry, bonnet).collision.some((lid) => boxes.some((box) => liesOver(lid, box))),
     );
-    if (fitting.behind === over?.id) {
+    const path = `.fittings[${i}].behind`;
+    if (over.length > 1) {
+      const names = over.map(({ id }) => `"${id}"`).join(' and ');
+      return [[path, `${names} both lie over this battery's tray, and it can be behind only one`]];
+    }
+    if (fitting.behind === over[0]?.id) {
       return [];
     }
-    const message = over
-      ? `"${over.id}" lies over this battery, so it is behind it`
+    const message = over[0]
+      ? `"${over[0].id}" lies over this battery, so it is behind it`
       : 'no bonnet lies over this battery';
-    return [[`.fittings[${i}].behind`, message]];
+    return [[path, message]];
   });
 };
 
@@ -790,25 +798,39 @@ const partKindIssues = ({ vehiclePartKinds }: Registry): VehicleIssue[] => {
 
 /**
  * Parts of a kind some row names whose work is not written, or which something holds down for good: what rests on a
- * part comes off first, so each of those needs work too, all the way up. Weight is no matter here: a part too heavy for
- * hands still has its work written.
+ * part comes off first, and so does a cover over it that doesn't open, so each of those needs work too and none may
+ * wait on the part itself. Weight is no matter here: a part too heavy for hands still has its work written.
  */
 const partWorkIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
   const kinds = new Set([...registry.vehiclePartKinds.values()].flatMap(({ capability }) => capability ?? []));
   // The work is the site's: a part on a blueprint's own site is taken off by no service its item names.
   const worked = ({ service }: VehicleFittingDef): boolean => service !== undefined;
-  // Broken supports have their own issue, and there is no way up through a loop.
-  const walkable = supportProblems(fittings).length === 0;
-  const found = new Map<string, VehicleFittingDef | undefined>();
-  const stuckOn = (id: string): VehicleFittingDef | undefined => {
-    if (!found.has(id)) {
-      let stuck: VehicleFittingDef | undefined;
-      for (const resting of fittings.filter(({ supportedBy }) => supportedBy.includes(id))) {
-        stuck ??= worked(resting) ? stuckOn(resting.id) : resting;
-      }
-      found.set(id, stuck);
+  const comesOffFirst = ({ id, behind }: VehicleFittingDef): VehicleFittingDef[] =>
+    fittings.filter(
+      (other) =>
+        other.supportedBy.includes(id) ||
+        (other.id === behind && !registry.items.get(other.part)?.vehicle?.opening),
+    );
+  const free = new Set<string>();
+  /** The part that holds `fitting` on for good: one with no work, or one that waits on a part that waits on it. */
+  const holderOf = (fitting: VehicleFittingDef, waiting: Set<string>): VehicleFittingDef | undefined => {
+    if (free.has(fitting.id)) {
+      return undefined;
     }
-    return found.get(id);
+    waiting.add(fitting.id);
+    let holder: VehicleFittingDef | undefined;
+    for (const first of comesOffFirst(fitting)) {
+      if (!worked(first)) {
+        holder ??= first;
+      } else {
+        holder ??= waiting.has(first.id) ? fitting : holderOf(first, waiting);
+      }
+    }
+    waiting.delete(fitting.id);
+    if (!holder) {
+      free.add(fitting.id);
+    }
+    return holder;
   };
   return fittings.flatMap((fitting, i): PathIssue[] => {
     const kind = registry.items.get(fitting.part)?.vehicle?.capabilities.find((capability) => kinds.has(capability));
@@ -818,8 +840,8 @@ const partWorkIssues = (registry: Registry, fittings: readonly VehicleFittingDef
     if (!worked(fitting)) {
       return [[`.fittings[${i}].service`, `a ${kind} needs the work that takes it off`]];
     }
-    const stuck = walkable ? stuckOn(fitting.id) : undefined;
-    return stuck ? [[`.fittings[${i}]`, `this ${kind} can never come off: nothing takes "${stuck.id}" off it`]] : [];
+    const holder = holderOf(fitting, new Set());
+    return holder ? [[`.fittings[${i}]`, `this ${kind} can never come off: "${holder.id}" holds it for good`]] : [];
   });
 };
 

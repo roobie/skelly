@@ -234,6 +234,66 @@ describe('validation of what a battery is behind', () => {
   });
 });
 
+type FittingDef = NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>['fittings'][number];
+
+/** The content issues of `blueprint` with some of its fittings changed, by id, and others added. */
+const issuesWith = (
+  blueprint: string,
+  changes: Readonly<Record<string, (fitting: FittingDef) => FittingDef>>,
+  added: (fittings: readonly FittingDef[]) => readonly FittingDef[] = () => [],
+) => {
+  const build = registry.vehicleBlueprints.get(blueprint)!;
+  const fittings = build.fittings.map((fitting) => changes[fitting.id]?.(fitting) ?? fitting);
+  return vehicleContentIssues({
+    ...registry,
+    vehicleBlueprints: new Map([[blueprint, { ...build, fittings: [...fittings, ...added(fittings)] }]]),
+  }).map(({ path, message }) => ({ at: Number(/\d+/.exec(path)?.[0]), path: path.replace(LIST_INDEX, ''), message }));
+};
+const indexOf = (blueprint: string, id: string): number =>
+  registry.vehicleBlueprints.get(blueprint)!.fittings.findIndex((fitting) => fitting.id === id);
+
+// The bonnet of the light tactical vehicle does not open, and lies over its battery.
+describe('validation of a battery and a bonnet that hold each other', () => {
+  const car = 'light_tactical_vehicle';
+  /** Which parts can never come off, and the part each message names as holding it. */
+  const held = (issues: ReturnType<typeof issuesWith>) =>
+    issues
+      .filter(({ path }) => path === '.fittings')
+      .map(({ at, message }) => [at, /"([^"]+)"/.exec(message)?.[1]]);
+  const each = [
+    [indexOf(car, 'bonnet'), 'battery'],
+    [indexOf(car, 'battery'), 'bonnet'],
+  ].toSorted(([a], [b]) => (a as number) - (b as number));
+
+  it('refuses a bonnet without a hinge that is behind its own battery', () => {
+    expect(held(issuesWith(car, { bonnet: (fitting) => ({ ...fitting, behind: 'battery' }) }))).toEqual(each);
+  });
+
+  it('refuses a battery that rests on the bonnet it is behind', () => {
+    const resting = (fitting: FittingDef) => ({ ...fitting, supportedBy: [...fitting.supportedBy, 'bonnet'] });
+    expect(held(issuesWith(car, { battery: resting }))).toEqual(each);
+  });
+});
+
+describe('validation of the tray a bonnet lies over', () => {
+  it('asks nothing of what else holds the battery down, under a bonnet or not', () => {
+    // The truck's bonnet lies over its engine and not over the battery's tray.
+    const braced = (fitting: FittingDef) => ({ ...fitting, supportedBy: [...fitting.supportedBy, 'engine'] });
+    expect(issuesWith('military_cargo_truck', { battery: braced })).toEqual([]);
+  });
+
+  it('refuses a second bonnet over the same tray, and names both', () => {
+    // With no place of its own, since two places in a build may not read alike.
+    const issues = issuesWith('saloon', {}, (fittings) => {
+      const { service: _service, site: _site, ...bonnet } = fittings.find(({ id }) => id === 'bonnet')!;
+      return [{ ...bonnet, id: 'second_bonnet' }];
+    });
+    const behind = issues.filter(({ path }) => path === '.fittings.behind');
+    expect(behind.map(({ at }) => at)).toEqual([indexOf('saloon', 'battery')]);
+    expect(behind[0]!.message).toMatch(/"bonnet".*"second_bonnet"/);
+  });
+});
+
 sweepGroup('the battery of every whole vehicle of every pack', () => {
   const builds = fleet();
   // Each build trades with a saloon, and the saloon with a hatchback: one mount fits all.
