@@ -55,9 +55,9 @@ import {
   SEAT_BUILDS,
   SEAT_DOOR,
   SEAT_DOOR_PARTS,
-  withDependents,
   SEAT_OBSTACLES,
   shippedBlueprints,
+  withDependents,
 } from './seatBuildFixtures.ts';
 import { ownDoorway } from './seatDoorwaySupport.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
