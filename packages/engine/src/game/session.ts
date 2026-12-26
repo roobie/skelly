@@ -129,7 +129,7 @@ import { housingPartHosts } from '../core/housingPartJob.ts';
 import { type IlluminationScene, illuminationAt, readingLightRefusal } from '../core/illumination.ts';
 import type { InteractionTarget } from '../core/interactionPick.ts';
 import type { VehicleTransfer } from '../core/inventory.ts';
-import { dropSpots, type HandSide, Inventory, type Location } from '../core/inventory.ts';
+import { dropSpots, type HandSide, Inventory, keptByVersion, type Location } from '../core/inventory.ts';
 import { defOf, type Item, type PartJobSite } from '../core/items.ts';
 import { settleCell } from '../core/itemThrow.ts';
 import { climb, LadderHold } from '../core/ladders.ts';
@@ -4114,8 +4114,10 @@ export const createSession = (options: SessionOptions) => {
       toolUid,
       progressOf: (tool, interval) => sim.actions.strikeProgress(cell, tool, interval),
     });
+  const forecastTool = keptByVersion(inventory, (uid) => inventory.carriedTools().find((item) => item.uid === uid));
   const cutting: NonNullable<Simulation['actions']['cutting']> = {
-    strikesLeft: (cell, toolUid) => strikesToCut(inventory, world, cell, toolUid),
+    strikesLeft: (cell, toolUid, atMost) =>
+      strikesToCut(registry, world, cell, { tool: forecastTool(toolUid), atMost }),
     validate: (cell, toolUid) => {
       const plan = cutPlan(cell, toolUid);
       return plan.ok ? undefined : plan.reason;

@@ -14,7 +14,7 @@ import {
   type ExposureContact,
 } from './damageExposure.ts';
 import { EventQueue, type EventReader } from './events.ts';
-import { alwaysRunsAt1x, LongActions, type RestAction, strikeJobRefusal } from './longAction.ts';
+import { alwaysRunsAt1x, LONG_ACTION_MAX_STEP, LongActions, type RestAction, strikeJobRefusal } from './longAction.ts';
 import type { EffectActor } from './modifiers.ts';
 import {
   awakeRates,
@@ -185,7 +185,7 @@ export class Simulation {
       id: 'long-action',
       enabled: () => !this.dead,
       rate: 1,
-      maxStep: 30,
+      maxStep: LONG_ACTION_MAX_STEP,
       nextEvent: () => this.actions.endsAt(),
       tick: (_dt, time) => this.actions.advance(time),
     });
@@ -724,9 +724,9 @@ export class Simulation {
       return false;
     }
     if (compression.active) {
-      // The job stops without another tick, and what served it is credited only while it still counts as running.
+      // The job stops without another tick, and its work and what served it are credited only while it still runs.
       // The interruption's moment is now: it is stamped on emission, and the scheduler halts before its next step.
-      this.actions.settleRunning();
+      this.actions.creditRunning();
       compression.interrupt(reason);
     } else {
       compression.snap();

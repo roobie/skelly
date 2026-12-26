@@ -567,8 +567,6 @@ to take. Shortening every step instead would make a long rest costly. The needs
 end their step there too, since they count a rest only while its job stands. See
 `packages/engine/src/core/longAction.ts`, `LongActions.endsAt`.
 
-
-
 ## Saves
 
 When the player leaves or reloads the page, the browser asks to confirm throughout live play. A player holding W to run can tap Ctrl and send Ctrl+W accidentally, ending practice as readily as any other live run, so neither disposable practice nor a recent save makes that departure safe. The main menu keeps its real-time window after the latest completed storage write or successful saved-world load, because opening it first is deliberate and nothing can be lost right after a load. It uses real time because the page, not the game, is what the player closes, so it keeps counting while paused or while the Sim clock is sped up. Title screens, dead games, input replay and runs that deliberately disable saving do not prompt.

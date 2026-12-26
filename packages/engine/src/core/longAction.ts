@@ -21,8 +21,10 @@ const WORK_END_SLACK = 1e-6;
 /** The progress after working on towards `duration`. */
 export const workedTo = (worked: number, duration: number): number =>
   worked >= duration - WORK_END_SLACK ? duration : worked;
-/** A forecast that work does not bear out, as when it is starved, must not wind the steps down to nothing. */
-const MIN_STEP_TO_END = 1 / PHYSICS_RATE;
+/** A forecast that work did not bear out, as when it is starved, must not wind the steps down to nothing. */
+const MIN_STEP_AFTER_MISS = 1 / PHYSICS_RATE;
+/** The longest step long work takes, which bounds how far ahead its end is worth looking for. */
+export const LONG_ACTION_MAX_STEP = 30;
 
 export type RestKind = 'rest' | 'sleep';
 /**
@@ -47,7 +49,10 @@ const WAIT_CANCELLING_MOVEMENTS = new Set([
   'movement.right',
   'movement.jump',
 ]);
-export type LongJob =
+export type LongJob = {
+  /** The last tick was due to end the work and did not. */
+  forecastMissed?: boolean;
+} & (
   | { jobType: 'wait'; stopped: boolean; last: number }
   | { jobType: RestKind; stopped: boolean; last: number; elapsed: number; rest: RestAction }
   | { jobType: 'craft'; stopped: boolean; last: number; workUid: number }
@@ -86,7 +91,8 @@ export type LongJob =
       itemType: string;
       elapsed: number;
       duration: number;
-    };
+    }
+);
 export interface RestStartOptions {
   wakeAtGameTimestamp?: number;
   sleepOnsetGameSeconds?: number;
@@ -184,8 +190,8 @@ export interface CellCuttingHooks {
   /** Why the tool can't go on cutting the cell; Start, resume and every tick ask it. */
   validate: (cell: Readonly<Vec3>, toolUid: number) => string | undefined;
   strike: (cell: Readonly<Vec3>, toolUid: number, workedGameSeconds: number) => CutStrikeResult;
-  /** The strikes left until the cell breaks, if this tool can break it. */
-  strikesLeft: (cell: Readonly<Vec3>, toolUid: number) => number | undefined;
+  /** The strikes left until the cell breaks, if this tool breaks it within `atMost`. */
+  strikesLeft: (cell: Readonly<Vec3>, toolUid: number, atMost: number) => number | undefined;
 }
 export interface TreatmentActionHooks {
   validate: (region: BodyRegion, itemUid: number, itemType: string) => string | undefined;
@@ -380,8 +386,6 @@ const validateWakeGameHour = (wakeGameHour: number | undefined): void => {
 
 export class LongActions {
   private current: LongJob | undefined;
-  /** The scheduler asks for the end before every tick, and finding it walks the inventory. */
-  private forecast: { job: LongJob; from: number; end: number | undefined } | undefined;
   craft: CraftActionHooks | undefined;
   reading: ReadingActionHooks | undefined;
   forcing: DoorForcingHooks | undefined;
@@ -432,15 +436,11 @@ export class LongActions {
     if (!job || job.stopped || !(this.sim.compression.active || this.runsUncompressed(job.jobType))) {
       return undefined;
     }
-    if (this.forecast?.job !== job || this.forecast.from !== job.last) {
-      const end = this.workEnd(job);
-      this.forecast = {
-        job,
-        from: job.last,
-        end: end === undefined ? undefined : Math.max(end, job.last + MIN_STEP_TO_END),
-      };
-    }
-    return this.forecast.end;
+    // Worked out afresh each time: whatever moves the work between ticks, a restored run must forecast the same end.
+    const end = this.workEnd(job);
+    // Work with nothing left still needs a tick after its cursor to be done.
+    const soonest = job.forecastMissed ? MIN_STEP_AFTER_MISS : WORK_END_SLACK;
+    return end === undefined ? undefined : Math.max(end, job.last + soonest);
   }
   private workEnd(job: LongJob): number | undefined {
     const { clock } = this.sim;
@@ -457,7 +457,8 @@ export class LongActions {
       case 'treatment':
         return job.last + job.duration - job.elapsed;
       case 'cutCell': {
-        const strikes = this.cutting?.strikesLeft(job.cell, job.toolUid);
+        const atMost = Math.floor(LONG_ACTION_MAX_STEP / job.strikeIntervalSimSeconds) + 1;
+        const strikes = this.cutting?.strikesLeft(job.cell, job.toolUid, atMost);
         return strikes === undefined ? undefined : job.last + strikes * job.strikeIntervalSimSeconds - job.sinceStrike;
       }
       case 'rest':
@@ -874,6 +875,7 @@ export class LongActions {
     }
     job.stopped = false;
     job.last = this.sim.time;
+    job.forecastMissed = false;
     this.settlePower(job);
     return undefined;
   }
@@ -906,15 +908,29 @@ export class LongActions {
       this.settlePower(this.current);
     }
   }
-  settleRunning(): void {
-    if (this.current) {
-      this.settlePower(this.current);
+  /**
+   * An interruption stops the scheduler before the work's own tick, so what it worked since its cursor is credited
+   * here. Nothing is finished: work then due is done by its first tick after Continue.
+   */
+  creditRunning(): void {
+    const job = this.current;
+    if (!job) {
+      return;
+    }
+    this.settlePower(job);
+    // A job that always runs at 1× loses a second at most, and crediting it would land a blow.
+    if (!(job.stopped || alwaysRunsAt1x(job.jobType)) && this.sim.time > job.last) {
+      this.workTo(job, this.sim.time, true);
     }
   }
   interruptExposure(reason: string): void {
     const job = this.current;
     if (job && !job.stopped) {
-      this.stopOrInterrupt(job, reason);
+      this.creditRunning();
+      // A refused strike on the way has stopped the job and said why.
+      if (!job.stopped) {
+        this.stopOrInterrupt(job, reason);
+      }
     }
   }
   interruptUncompressed(reason: string): void {
@@ -1048,7 +1064,18 @@ export class LongActions {
         return undefined;
     }
   }
-  private advanceJob(job: LongJob, seconds: number, fromTime: number): boolean {
+  /** Works a job from its cursor to `time`; true when that ends it. */
+  private workTo(job: LongJob, time: number, holdLastStrike = false): boolean {
+    const fromTime = job.last;
+    const simSecondsElapsed = Math.max(0, time - fromTime);
+    const elapsed =
+      isStrikeJob(job.jobType) || job.jobType === 'treatment'
+        ? simSecondsElapsed
+        : gameSecondsOver(this.sim.clock, simSecondsElapsed, time);
+    job.last = time;
+    return this.advanceJob(job, elapsed, fromTime, holdLastStrike);
+  }
+  private advanceJob(job: LongJob, seconds: number, fromTime: number, holdLastStrike = false): boolean {
     if (job.jobType === 'forceDoor') {
       const previous = job.elapsed;
       job.elapsed = workedTo(previous + seconds, job.duration);
@@ -1060,7 +1087,7 @@ export class LongActions {
       return job.elapsed === job.duration;
     }
     if (job.jobType === 'cutCell') {
-      return this.advanceCutting(job, seconds, fromTime);
+      return this.advanceCutting(job, seconds, fromTime, holdLastStrike);
     }
     if (job.jobType === 'craft') {
       return this.craft!.advance(job.workUid, seconds);
@@ -1096,7 +1123,12 @@ export class LongActions {
     return wakeAtGameTimestamp === undefined && this.sim.needs.fatigue <= 0;
   }
   /** Lands each strike due in `seconds`; the job ends when a strike breaks the cell, and stops when one is refused. */
-  private advanceCutting(job: Extract<LongJob, { jobType: 'cutCell' }>, seconds: number, fromTime: number): boolean {
+  private advanceCutting(
+    job: Extract<LongJob, { jobType: 'cutCell' }>,
+    seconds: number,
+    fromTime: number,
+    holdLastStrike: boolean,
+  ): boolean {
     let time = fromTime;
     const end = fromTime + seconds;
     for (;;) {
@@ -1104,6 +1136,11 @@ export class LongActions {
       // Tick lengths sum with rounding error, so a strike due within the slack lands now.
       if (progress.simSeconds < job.strikeIntervalSimSeconds - WORK_END_SLACK) {
         job.sinceStrike = progress.simSeconds;
+        job.strikeGameSeconds = progress.gameSeconds;
+        return false;
+      }
+      if (holdLastStrike && this.cutting!.strikesLeft(job.cell, job.toolUid, 1) === 1) {
+        job.sinceStrike = job.strikeIntervalSimSeconds - WORK_END_SLACK;
         job.strikeGameSeconds = progress.gameSeconds;
         return false;
       }
@@ -1181,9 +1218,11 @@ export class LongActions {
       this.sim.compression.stop();
       this.sim.compression.snap();
     }
-    if (job.stopped || !(uncompressed || this.sim.compression.active)) {
+    // A tick the scheduler still owes from before the work began, or was taken up again, moves it nowhere.
+    if (job.stopped || !(uncompressed || this.sim.compression.active) || time <= job.last) {
       return;
     }
+    const due = this.endsAt();
     this.settlePower(job);
     const { actionRefusal } = this.sim.body;
     if (actionRefusal) {
@@ -1195,15 +1234,10 @@ export class LongActions {
       this.stopWithNotice(job, reason);
       return;
     }
-    const fromTime = job.last;
-    const simSecondsElapsed = Math.max(0, time - fromTime);
-    const elapsed =
-      isStrikeJob(job.jobType) || job.jobType === 'treatment'
-        ? simSecondsElapsed
-        : gameSecondsOver(this.sim.clock, simSecondsElapsed, time);
-    job.last = time;
-    if (this.advanceJob(job, elapsed, fromTime)) {
+    if (this.workTo(job, time)) {
       this.complete(job);
+    } else {
+      job.forecastMissed = due !== undefined && time >= due - WORK_END_SLACK;
     }
   }
   private complete(job: LongJob): void {

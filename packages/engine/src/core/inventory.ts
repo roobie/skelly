@@ -169,6 +169,20 @@ export const workInProgressItem = (registry: Registry): ItemDef => {
   return definitions[0]!;
 };
 
+/** A lookup that walks the inventory, kept until the inventory changes, for callers that ask every tick. */
+export const keptByVersion = <T>(
+  inventory: { readonly version: number },
+  find: (uid: number) => T,
+): ((uid: number) => T) => {
+  let kept: { uid: number; version: number; found: T } | undefined;
+  return (uid) => {
+    if (kept?.uid !== uid || kept.version !== inventory.version) {
+      kept = { uid, version: inventory.version, found: find(uid) };
+    }
+    return kept.found;
+  };
+};
+
 /** Ordinary dropping and craft retirement share the same bounded neighborhood. */
 export const dropSpots = (feet: Vec3): Vec3[] => [
   feet,

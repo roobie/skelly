@@ -1,9 +1,11 @@
 import type { Registry } from '@skelly/engine/content';
 import { bashBlock } from '@skelly/engine/internal/core/blockDamage.ts';
 import { CanonicalTerrain } from '@skelly/engine/internal/core/canonicalTerrain.ts';
+import { strikesToCut } from '@skelly/engine/internal/core/cellCutting.ts';
 import { consumableRefusal, slotCharge } from '@skelly/engine/internal/core/consumableSlot.ts';
 import { coreMessage, refusalText } from '@skelly/engine/internal/core/coreText.ts';
 import { craftActionHooks } from '@skelly/engine/internal/core/craftWork.ts';
+import type { Item } from '@skelly/engine/internal/core/items.ts';
 import { chargeOf } from '@skelly/engine/internal/core/lights.ts';
 import type { ColumnSource } from '@skelly/engine/internal/core/site.ts';
 import type { BlockBox } from '@skelly/engine/internal/core/structure.ts';
@@ -441,10 +443,30 @@ describe('torch cutting a steel cell', () => {
       for (let frame = 0; frame < 100_000 && f.sim.actions.job; frame++) {
         f.sim.scheduler.advance(1 / 60, c);
       }
+      expect(f.sim.actions.job).toBeUndefined();
       expect(f.blockAt(joist)).not.toBe('steel_joist');
       return f.sim.calendar - from;
     };
     expect(Math.abs(cutTime(30) - cutTime(1))).toBeLessThan(1);
+  });
+
+  it('gives up counting the strikes to a cell they would not break in time, or ever', () => {
+    const block = registry.blocks.findIndex(({ id }) => id === 'steel_joist');
+    const material = registry.blockMaterials.get(registry.blocks[block]!.material)!;
+    const strikes = (durability: number, damage: number, atMost: number) =>
+      strikesToCut(
+        { ...registry, blockMaterials: new Map(registry.blockMaterials).set(material.id, { ...material, durability }) },
+        { getBlock: () => block, blockDamage: { get: () => ({ damage }) } } as unknown as Parameters<
+          typeof strikesToCut
+        >[1],
+        [0, 0, 0],
+        { tool: { type: 'blowtorch' } as Item, atMost },
+      );
+    const needed = strikes(material.durability, 0, Number.POSITIVE_INFINITY)!;
+    expect(needed).toBeGreaterThan(1);
+    expect(strikes(material.durability, 0, needed - 1)).toBeUndefined();
+    // Damage this large rounds the blow away, so it never reaches the durability.
+    expect(strikes(1e30, 1e29, Number.POSITIVE_INFINITY)).toBeUndefined();
   });
 
   it('cuts a strut and a joist through the same terrain blow', () => {

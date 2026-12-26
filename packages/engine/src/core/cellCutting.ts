@@ -84,31 +84,31 @@ const strikeOf = (registry: Registry, clock: ClockConversion, tool: Item, progre
   };
 };
 
-/** How many more strikes of this tool break the cell; undefined when it can't. */
+/** How many more strikes of this tool break the cell; undefined when more than `atMost`, or none ever would. */
 export const strikesToCut = (
-  inventory: Inventory,
+  registry: Registry,
   world: CutWorld,
   cell: Readonly<Vec3>,
-  toolUid: number,
+  { tool, atMost }: { readonly tool: Item | undefined; readonly atMost: number },
 ): number | undefined => {
-  const { registry } = inventory;
   const target = cutTarget(world, registry, cell);
-  const tool = inventory.carriedTools().find((item) => item.uid === toolUid);
   const cut = tool && defOf(registry, tool.type).tool?.cut;
   if (!(target && cut)) {
     return undefined;
   }
   let { damage } = target;
-  for (let strikes = 1; ; strikes++) {
+  for (let strikes = 1; strikes <= atMost; strikes++) {
     const bash = bashBlock({ material: target.material, damage }, { strength: cut.strength, kind: cut.damageKind });
-    if (bash.outcome === 'resisted') {
-      return undefined;
-    }
     if (bash.outcome === 'broken') {
       return strikes;
     }
+    // A resisted blow, or one too weak to change the sum, never breaks the cell however often it lands.
+    if (bash.damage <= damage) {
+      return undefined;
+    }
     ({ damage } = bash);
   }
+  return undefined;
 };
 
 /**

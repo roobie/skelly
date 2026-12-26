@@ -156,8 +156,80 @@ describe('work ends when its time is up while time is sped up', () => {
     const ticks = () => sim.scheduler.tickCounts().get('long-action')!;
     const before = ticks();
     sim.scheduler.advance(10, 30);
-    // No finer than one a physics step.
+    // The forecast drives ticks, one a physics step and no finer.
+    expect(ticks() - before).toBeGreaterThan(5 * 60);
     expect(ticks() - before).toBeLessThanOrEqual(10 * 60 + 1);
+  });
+
+  it('a remainder shorter than a physics step is not charged a whole one on a fast clock', () => {
+    const sim = new Simulation({ seed: 1, compressionCaps: CAPS, clock: { ratio: 120, start: 43_200 } });
+    let effectAt: number | undefined;
+    sim.actions.treatment = notedTreatment(sim, (calendar) => {
+      effectAt = calendar;
+    });
+    const from = sim.calendar;
+    expect(sim.actions.beginTreatment('torso', 1, 'rag', 1.005)).toBeUndefined();
+    for (let frame = 0; frame < 1000 && effectAt === undefined; frame++) {
+      sim.scheduler.advance(1 / 240);
+    }
+    expect(Math.abs(effectAt! - from - 1.005 * 120)).toBeLessThan(BOUND_GAME_SECONDS);
+  });
+
+  it('work started before the scheduler has caught up with a stopped wait takes its whole time', () => {
+    const sim = make();
+    expect(sim.actions.startWait()).toBeUndefined();
+    sim.scheduler.advance(10, 30);
+    sim.actions.stop();
+    let effectAt: number | undefined;
+    sim.actions.treatment = notedTreatment(sim, (calendar) => {
+      effectAt = calendar;
+    });
+    const from = sim.calendar;
+    expect(sim.actions.beginTreatment('torso', 1, 'rag', 5)).toBeUndefined();
+    for (let frame = 0; frame < 1000 && effectAt === undefined; frame++) {
+      sim.scheduler.advance(0.1);
+    }
+    expect(Math.abs(effectAt! - from - 5 * sim.clock.ratio)).toBeLessThan(BOUND_GAME_SECONDS);
+  });
+
+  it('work taken up again before the scheduler has caught up takes the time it had left', () => {
+    const sim = make();
+    let effectAt: number | undefined;
+    sim.actions.treatment = notedTreatment(sim, (calendar) => {
+      effectAt = calendar;
+    });
+    expect(sim.actions.beginTreatment('torso', 1, 'rag', 20)).toBeUndefined();
+    sim.scheduler.advance(10, 30);
+    sim.actions.stop();
+    expect(sim.actions.resume()).toBeUndefined();
+    const from = sim.calendar;
+    for (let frame = 0; frame < 1000 && effectAt === undefined; frame++) {
+      sim.scheduler.advance(0.1);
+    }
+    expect(Math.abs(effectAt! - from - 10 * sim.clock.ratio)).toBeLessThan(BOUND_GAME_SECONDS);
+  });
+
+  // A treatment, and a cut whose last strike falls due.
+  it.each([WORK[0]!, WORK[4]!])('$kind interrupted as it falls due is done on Continue at once', ({ start }) => {
+    const sim = make();
+    let effectAt: number | undefined;
+    const { refusal, shown } = start(sim, () => {
+      effectAt = sim.calendar;
+    });
+    expect(refusal).toBeUndefined();
+    const from = sim.calendar;
+    const thirst = sim.body.criticalNeeds.find(({ need }) => need === 'hydration')!.below!;
+    // Thirst turns critical just before the work ends, so the needs' last step interrupts the one the work ends on.
+    const untilCritical = sim.time + shown / sim.clock.ratio - 0.1 - Math.floor(LEAD_SIM_SECONDS);
+    sim.needs.hydration = thirst + (sim.body.needDrainPerGameHour.hydration * untilCritical * sim.clock.ratio) / 3600;
+    for (let frame = 0; frame < 20_000 && sim.compression.interruption === undefined; frame++) {
+      advanceLiveFrame(sim, realSeconds(1 / 60));
+    }
+    expect(sim.compression.interruption).toBeDefined();
+    expect(Math.abs(sim.calendar - from - shown)).toBeLessThan(BOUND_GAME_SECONDS);
+    expect(effectAt).toBeUndefined();
+    expect(sim.actions.resume()).toBeUndefined();
+    expect(gameSecondsToEffect(sim, () => effectAt)).toBeLessThan(BOUND_GAME_SECONDS);
   });
 
   it('saved and restored in the middle, work ends at the same time', () => {
