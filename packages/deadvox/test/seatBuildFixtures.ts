@@ -41,11 +41,14 @@ if (!template) {
 }
 
 /** The ids that go with `ids`: each, and every fitting that rests on one that goes. */
-const withDependents = (ids: readonly string[]): ReadonlySet<string> => {
+export const withDependents = (
+  ids: readonly string[],
+  of: readonly { readonly id: string; readonly supportedBy: readonly string[] }[] = template.blueprint.fittings,
+): ReadonlySet<string> => {
   const gone = new Set(ids);
   for (let grew = true; grew; ) {
     const before = gone.size;
-    for (const { id, supportedBy } of template.blueprint.fittings) {
+    for (const { id, supportedBy } of of) {
       if (supportedBy.some((support) => gone.has(support))) {
         gone.add(id);
       }

@@ -469,8 +469,8 @@ be tuned to each vehicle's geometry. A part's model declares its clear openings,
 shuts it, and the seat names its ways in, each the openings a body passes, outermost first. A seat reached from two
 sides names two ways rather than the game guessing a second from shape, and an opening is in at most one of them, so
 aiming at an opening says which way is meant. A side open by design is an opening bound to
-nothing, so an open cab, a missing door and a sealed cab differ only in the authored data: the first is passed, the
-second lacks a fitting its opening is bound to, and the third names no way in
+nothing, and a door that is gone leaves its opening as passable as one, since nothing stands in it. A sealed cab names
+no way in, and a part that cannot open, fitted where a door was, leaves no way through
 (`packages/skelly-assets/docs/decisions/0028-vehicle-openings.md`; `packages/engine/src/core/vehicleRoute.ts`,
 `seatRoute`). The links belong to the site, so a refit keeps them.
 
