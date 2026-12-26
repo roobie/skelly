@@ -779,7 +779,18 @@ const stateRowIssues = ({ items, vehicleStates }: Registry): VehicleIssue[] => {
         : [{ section: 'vehicleStates', id: state.id, path, message: `"${group}" is no group of this state` }],
     ),
   );
-  return [...ungrouped, ...unmoved];
+  // A group a state must take is one it can lose, so that what any draw could take is every group with a chance.
+  const kept = states.flatMap((state): VehicleIssue[] =>
+    state.mustTake
+      .filter((group) => state.groups[group]?.gone === 0)
+      .map((group) => ({
+        section: 'vehicleStates',
+        id: state.id,
+        path: '.mustTake',
+        message: `"${group}" must lose a part and has no chance of being gone`,
+      })),
+  );
+  return [...ungrouped, ...unmoved, ...kept];
 };
 
 /**

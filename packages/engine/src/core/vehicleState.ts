@@ -117,8 +117,8 @@ export const keepsAllItMustLose = (
   );
 
 /**
- * All that any draw could take at once: each unit whose group has a chance or must give a part, what the hand took,
- * and all that rests on those.
+ * All that any draw could take at once: each unit whose group has a chance, what the hand took, and all that rests on
+ * those.
  */
 export const mostItCouldLose = (
   registry: Registry,
@@ -129,7 +129,7 @@ export const mostItCouldLose = (
   fallenWith(blueprint.fittings, [
     ...(hand.removed ?? []),
     ...unitsOf(registry, state, blueprint.fittings, hand)
-      .filter(({ group }) => state.groups[group]!.gone > 0 || state.mustTake.includes(group))
+      .filter(({ group }) => state.groups[group]!.gone > 0)
       .flatMap(({ fittings }) => fittings),
   ]);
 

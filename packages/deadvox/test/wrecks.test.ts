@@ -3,6 +3,7 @@
 
 import type { Registry } from '@skelly/engine/content';
 import { parkedVehicleIssues } from '@skelly/engine/internal/core/parkedVehicles.ts';
+import { vehicleContentIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { sweepReach } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { blockingBoxes, projectBuild, vehiclePartBoxesAt } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { drawVehicleState, type HandSet } from '@skelly/engine/internal/core/vehicleState.ts';
@@ -169,7 +170,7 @@ describe('the draw of a wreck', () => {
 
   it('takes the rest of the wheels when the placement takes one, so the wreck cannot be driven off', () => {
     const [one] = wheelsOf(car);
-    const state = fixtureState({ wheel: { gone: 0, together: true } }, ['wheel']);
+    const state = fixtureState({ wheel: { gone: 0.01, together: true } }, ['wheel']);
     const [tank] = fittingsWith(car, 'fuel');
     const { capacityMicrolitres } = registry.items.get(tank!.part)!.vessel!;
     const fuel = car.fittings.map(({ part }) => roleOf(part).engine?.fuel).find((found) => found !== undefined)!;
@@ -502,18 +503,29 @@ describe('what may be parked', () => {
     const [one, ...rest] = wheelsOf(car);
     const kept = Object.fromEntries(must.map(({ id }) => [id, 0.5]).filter(([id]) => id !== one));
     expect(rest).not.toEqual([]);
-    const together = fixtureState({ wheel: { gone: 0, together: true } }, ['wheel']);
+    const together = fixtureState({ wheel: { gone: 0.01, together: true } }, ['wheel']);
     expect(issuesWith(together, { blueprint: car.id, placementKey: 'probe', removed: [one!], wear: kept })).toContain(
       '.state',
     );
   });
 
   it('refuses a state whose takings could leave no build, unless the placement holds what the build needs', () => {
-    const state = fixtureState({ wheel: { gone: 0, together: true }, structure: { gone: 0.01 } }, ['wheel']);
+    const state = fixtureState({ wheel: { gone: 0.01, together: true }, structure: { gone: 0.01 } }, ['wheel']);
     const parked = { blueprint: car.id, placementKey: 'probe' };
     expect(issuesWith(state, parked)).toContain('.state');
     const wear = Object.fromEntries(fittingsWith(car, 'structure').map(({ id }) => [id, 0.5]));
     expect(issuesWith(state, { ...parked, wear })).toEqual([]);
+  });
+
+  it('refuses a state that must take a group it can never take', () => {
+    const refused = (gone: number) => {
+      const state = fixtureState({ wheel: { gone, together: true } }, ['wheel']);
+      return vehicleContentIssues({ ...registry, vehicleStates: new Map([[state.id, state]]) } as Registry)
+        .filter(({ section }) => section === 'vehicleStates')
+        .map(({ path }) => path);
+    };
+    expect(refused(0)).toEqual(['.mustTake']);
+    expect(refused(0.01)).toEqual([]);
   });
 
   it('refuses a build whose saved shut parts its blueprint does not name', () => {
