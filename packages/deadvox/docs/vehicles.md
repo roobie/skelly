@@ -18,6 +18,7 @@ read_if:
   - you change how the player gets in, rides in or gets out of a vehicle
   - you change the physics of a moving vehicle, or the terrain colliders under it
   - you change what taking a car's wheels off or putting them on does to where it stands
+  - you change what a wreck is missing or how worn it is, add a vehicle state or a part group
 ---
 
 # Content vehicles
@@ -157,9 +158,9 @@ needs a spread, and validation refuses a load-out without one, so no new vehicle
 vehicle's placement, the fitting and the slot, never by build order, so one world always builds the same load-out and
 adding a fitting shifts no other can (`packages/engine/src/core/fill.ts`, `loadOutFillStreamId`). The drawn level is
 the can's own state from then on, kept by the save like a fill the player pours. A parked vehicle's placement sets what
-its own fittings hold, such as the Holdout 4×4's low tank, and never what its load-out stows: the placement sets the
-vehicle's state, and the kit in its pockets follows the blueprint. A start that needs a known can level puts the can in
-its own kit, whose fill it sets.
+its own fittings hold, such as the Holdout 4×4's low tank, and never how full its load-out's vessels are: a wreck's
+state thins the kit, and how full a vessel that stayed is comes from the blueprint's own spread. A start that needs a
+known can level puts the can in its own kit, whose fill it sets.
 
 Kit in a slot is drawn with its own look, its seat mated to the slot as ports mate
 (`packages/skelly-assets/docs/decisions/0017-stowage-slots.md`), inside its part's posing group, so a part that swings
@@ -498,8 +499,8 @@ be tuned to each vehicle's geometry. A part's model declares its clear openings,
 shuts it, and the seat names its ways in, each the openings a body passes, outermost first. A seat reached from two
 sides names two ways rather than the game guessing a second from shape, and an opening is in at most one of them, so
 aiming at an opening says which way is meant. A side open by design is an opening bound to
-nothing, so an open cab, a missing door and a sealed cab differ only in the authored data: the first is passed, the
-second lacks a fitting its opening is bound to, and the third names no way in
+nothing, and a door that is gone leaves its opening as passable as one, since nothing stands in it. A sealed cab names
+no way in, and a part that cannot open, fitted where a door was, leaves no way through
 (`packages/skelly-assets/docs/decisions/0028-vehicle-openings.md`; `packages/engine/src/core/vehicleRoute.ts`,
 `seatRoute`). The links belong to the site, so a refit keeps them.
 
@@ -672,6 +673,44 @@ a slope, and what falls off the roof may land under it.
 - **The Work on screen judges the shown site alone, and its rows share verdicts until reach changes,** because
   judging where a car would go takes long enough to stall the screen. Start, and the job, judge for themselves. A
   refusal for somebody in the way is asked again while it shows, since they can leave without reach changing.
+
+### Wrecks
+
+A vehicle parked with a state is a wreck: a vehicle with parts missing and damaged, so whatever a player can do to a
+car they can do to it. The state is a content row that holds the chances, and the game draws what is gone from the
+world's seed and the placement's key; see `packages/engine/src/core/vehicleState.ts`, `drawVehicleState`. The sites'
+states are rows of `packages/mods/skelly.ground-vehicles/vehicles.jsonnet`, `vehicleStates`.
+
+The hulk pieces of `packages/deadvox/mods/skelly.deadvox.work-sites/site-furniture.jsonnet` and the stripped car of
+`packages/deadvox/mods/skelly.deadvox.buildings/furniture-workshop.jsonnet` are not wrecks but furniture with a vehicle's
+look, until #2732's site work replaces them.
+
+- **The save holds the state's name, not the parts,** so a site full of wrecks costs a save next to nothing until the
+  player changes one.
+- **Each number has a stream of its own,** so a part added to a blueprint does not redraw the rest of every wreck.
+- **One severity moves all a wreck's chances,** which gives near-whole cars and bare shells rather than many alike. It
+  and what falls with its support shift the shares a player meets, so a row is set by counting drawn wrecks and not by
+  reading its numbers.
+- **A part is taken only if its group is in the row,** so frames, cabs and axles stay. The capability names the group,
+  and an item whose capabilities tell it apart from nothing names its own.
+- **A wreck always lacks something a player must find before driving it.** Driving is open wherever a car is, so a row
+  names the groups of which at least one goes. A battery is not among them while a car starts without one.
+- **What the placement says by hand holds,** and the draw leaves those parts and what they rest on alone. A part
+  removed by hand takes what rests on it, as the draw does, so an author names the engine and not its starter. Removing
+  one wheel by hand does not count as removing the set, so the state still takes the rest, or another group it must
+  take.
+- **Only a whole vehicle is parked,** so that a wreck can be made whole again: it rolls, has an engine and seats a driver
+  who can get in, before anything is taken off. A state that could take so much that no build is left is refused too,
+  from the worst any draw can do rather than from drawing. See `packages/engine/src/core/parkedVehicles.ts`,
+  `parkedVehicleIssues`.
+- **A wreck without wheels is built lying,** lower than it was placed, so it needs nothing saved and no part of the
+  world loaded. It is taken to stand on a flat floor.
+- **World setup decides once which parts stand open,** and the sky, the session and the benchmarks read that answer, so
+  none can disagree about where a vehicle stands. A part the state opens stays open only where its whole swing is clear
+  of walls, fixtures, rising ground and the vehicles as they stand by then, and where it does not reach under the floor
+  it was parked on or the ground. A part carried by one the state opens stays shut, since two motions are not composed
+  for it. A part the placement opens by hand is the author's word: it stays open and the vehicle rests on it. See
+  `packages/engine/src/game/layoutVehicles.ts`, `resolveLayoutVehicles`.
 
 ### Opening parts
 

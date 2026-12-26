@@ -262,12 +262,12 @@ export const carriedWith = (
 };
 
 /**
- * How far one stage carries a point from rest to its stop: a slide its travel, a hinge or a turn the arc it sweeps
- * about its axis.
+ * How far one stage carries a point from rest to its stop: a slide its travel along its direction, whose length content
+ * holds to one only within its tolerance, a hinge or a turn the arc it sweeps about its axis.
  */
 const stageTravel = (stage: MotionStage, [x, y, z]: Vec3): number => {
   if (stage.kind === 'slide') {
-    return stage.travel;
+    return stage.travel * Math.hypot(...stage.direction);
   }
   const { from, to } = stage.axis;
   const axis = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
@@ -280,6 +280,13 @@ const stageTravel = (stage: MotionStage, [x, y, z]: Vec3): number => {
   const radius = Math.hypot(...across) / Math.hypot(...axis);
   return (sweptDegrees(stage) * Math.PI * radius) / 180;
 };
+
+/**
+ * How far from where it rests no point of `points` (in the motion's rest frame) ever gets on the way to its stop. A
+ * later stage moves in the frame of each earlier one, which is rigid, so what each gives a point at rest adds up.
+ */
+export const sweepReach = (motion: Motion, points: readonly Vec3[]): number =>
+  motion.stages.reduce((reach, stage) => reach + Math.max(0, ...points.map((point) => stageTravel(stage, point))), 0);
 
 /**
  * The clocks a swing is looked at from rest to its stop, close enough that no point of `points` (in the motion's rest

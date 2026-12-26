@@ -10,7 +10,6 @@ import { batteryCapacityMicrojoules, batteryEnergy } from '@skelly/engine/intern
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { batteriesOf, chargeBatteries, startMicrojoules } from '@skelly/engine/internal/core/vehicleBattery.ts';
 import { engineOf, fuelHeld, tanksFor } from '@skelly/engine/internal/core/vehicleFuel.ts';
-import { registerLayoutVehicles } from '@skelly/engine/internal/game/layoutVehicles.ts';
 import { VehicleMotion } from '@skelly/engine/internal/game/vehicleMotion.ts';
 import { decodeSave } from '@skelly/engine/save';
 import { PHYSICS_RATE } from '@skelly/engine/session';
@@ -22,6 +21,7 @@ import { contentLookup } from '@skelly/presentation/ui';
 import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { buildFixtureRegistry } from './economyFixtures.ts';
 import { parkedVehicleSources } from './fixtures/parkedVehicles.ts';
+import { parkVehicles } from './parkVehicles.ts';
 import { ownDoorway } from './seatDoorwaySupport.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 import { capFaceOf } from './vehicleCapSupport.ts';
@@ -701,7 +701,7 @@ describe('a car starts on its battery', () => {
 
   it('stands a parked car with the charge its placement gives it', () => {
     const { inventory } = driveGame();
-    registerLayoutVehicles(
+    parkVehicles(
       inventory,
       [
         {
@@ -781,7 +781,7 @@ describe('a car starts on its battery', () => {
     const percents = Array.from({ length: 100 }, (_, index) => index + 1);
     const content = ownBattery();
     const game = driveGame({ content });
-    registerLayoutVehicles(
+    parkVehicles(
       game.inventory,
       percents.map((percent) => ({
         blueprint: SMALLEST_DRIVABLE,

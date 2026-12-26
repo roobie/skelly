@@ -420,6 +420,28 @@ export const pavingSurfaceProblem = (registry: Registry, surface: string): strin
   return isFullCube(registry.blocks[index]!) ? undefined : `block "${surface}" is not ground: paving takes a full cube`;
 };
 
+/** Whether a cell is in a wall or a solid fixture of these placements, as they were planned. */
+export const placementSolidAt = (registry: Registry, placements: readonly Placement[]) => {
+  const solidFurniture = placements.flatMap(placedPieces).filter((piece) => {
+    const furniture = registry.furniture.get(piece.furniture);
+    return furniture && furniture.solid !== false;
+  });
+  return (x: number, y: number, z: number): boolean =>
+    placements.some((placement) => {
+      const block = placedBlockAt(placement, [x, y, z]);
+      return block !== undefined && registry.blocks[block]?.solid === true;
+    }) ||
+    solidFurniture.some(
+      (piece) =>
+        x >= piece.pos[0] &&
+        x < piece.pos[0] + piece.size[0] &&
+        y >= piece.pos[1] &&
+        y < piece.pos[1] + piece.size[1] &&
+        z >= piece.pos[2] &&
+        z < piece.pos[2] + piece.size[2],
+    );
+};
+
 export const authoredLayoutIssues = (layout: SiteLayoutDef, registry: Registry): [string, string][] => {
   const issues: [string, string][] = [];
   if (['city', 'forest'].includes(layout.id)) {
@@ -507,24 +529,7 @@ export const authoredLayoutIssues = (layout: SiteLayoutDef, registry: Registry):
       : `.vehicles[${(layout.vehicles ?? []).findIndex((vehicle) => lot.key === parkedLotKey(vehicle))}].position`;
     issues.push([path, 'its lot leaves ground steeper than a walk, more than a block between neighbouring columns']);
   });
-  const solidFurniture = placements.flatMap(placedPieces).filter((piece) => {
-    const furniture = registry.furniture.get(piece.furniture);
-    return furniture && furniture.solid !== false;
-  });
-  const solidAt = (x: number, y: number, z: number): boolean =>
-    placements.some((placement) => {
-      const block = placedBlockAt(placement, [x, y, z]);
-      return block !== undefined && registry.blocks[block]?.solid === true;
-    }) ||
-    solidFurniture.some(
-      (piece) =>
-        x >= piece.pos[0] &&
-        x < piece.pos[0] + piece.size[0] &&
-        y >= piece.pos[1] &&
-        y < piece.pos[1] + piece.size[1] &&
-        z >= piece.pos[2] &&
-        z < piece.pos[2] + piece.size[2],
-    );
+  const solidAt = placementSolidAt(registry, placements);
   const supported = (position: Vec3, path: string, what = 'spawn') => {
     const [x, y, z] = position;
     const below: Vec3 = [Math.floor(x * 2), Math.round(y * 2) - 1, Math.floor(z * 2)];
