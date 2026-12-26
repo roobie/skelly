@@ -16,10 +16,11 @@ import {
 } from './reachabilityConstructive.ts';
 import {
   buildStaticIndex,
+  cachedVehicleFittingPlan,
   type ExclusiveTag,
   type StaticReachabilityIndex,
   spentCaseId,
-  vehicleFittingPlan,
+  type VehicleFittingPlan,
 } from './reachabilityIndex.ts';
 import {
   type ConstructedBundleRequest,
@@ -1670,7 +1671,7 @@ const propagateSingleVehiclePeeling = (
   add: (id: string | undefined) => void,
 ): void => {
   const { index, state, tools } = ctx;
-  const plan = vehicleFittingPlan(index.registry, vehicle.blueprint, vehicle.removed);
+  const plan = cachedVehicleFittingPlan(index, vehicle.blueprint, vehicle.removed);
   const peeled = new Set<string>();
   let progressed = true;
   while (progressed) {
@@ -2384,6 +2385,7 @@ const stepClosurePower = (refs: ClosureRefs, preserveSoleItems?: ReadonlySet<str
   worklist.workstationsDirty = false;
   if (rechargeReachableBatteries(index, state, worklist)) {
     changed = true;
+    worklist.skillsDirty = true;
     worklist.deferredWitnessDirty = true;
   }
   return changed;
@@ -2810,6 +2812,9 @@ const stepClosureIteration = (params: {
     worklist.craftedCapsDirty = false;
     changed = refreshCraftedCaps(refs, derivCtx.preserveSoleItems) || changed;
   }
+  if (!changed && skillEngine && worklist.skillsDirty) {
+    changed = stepClosureSkills({ refs, skillEngine, skillView }) || changed;
+  }
   if (!changed && tools && worklist.powerDirty) {
     changed = stepClosurePowerOrWorkstations(refs, tools, derivCtx.preserveSoleItems);
   }
@@ -2836,11 +2841,7 @@ const stepClosureIteration = (params: {
       preserveSoleItems: derivCtx.preserveSoleItems,
     });
   }
-  const settled = !(changed || hasPendingClosureWork(worklist, tools));
-  if (settled && skillEngine && worklist.skillsDirty) {
-    return stepClosureSkills({ refs, skillEngine, skillView });
-  }
-  return changed || hasPendingClosureWork(worklist, tools);
+  return changed || hasPendingClosureWork(worklist, tools) || (skillEngine !== undefined && worklist.skillsDirty);
 };
 
 const runClosure = ({
@@ -4146,7 +4147,7 @@ const collectVacantVehicleMounts = (params: {
 
 const collectPresentVehicleParts = (params: {
   readonly registry: Registry;
-  readonly plan: ReturnType<typeof vehicleFittingPlan>;
+  readonly plan: readonly VehicleFittingPlan[];
   readonly addonFloors: Set<string>;
   readonly reachableLiquidsConsumed: Set<string>;
 }): void => {
@@ -4163,8 +4164,8 @@ const collectPresentVehicleParts = (params: {
 };
 
 const canPeelVehicleSinkFitting = (
-  plan: ReturnType<typeof vehicleFittingPlan>,
-  fitting: ReturnType<typeof vehicleFittingPlan>[number],
+  plan: readonly VehicleFittingPlan[],
+  fitting: VehicleFittingPlan,
   peeled: ReadonlySet<string>,
   availableQualities: ReadonlyMap<string, TopTwoTracker>,
 ): boolean => {
@@ -4178,7 +4179,7 @@ const canPeelVehicleSinkFitting = (
 };
 
 const peelServiceableVehicleMounts = (
-  plan: ReturnType<typeof vehicleFittingPlan>,
+  plan: readonly VehicleFittingPlan[],
   availableQualities: ReadonlyMap<string, TopTwoTracker>,
   mounts: Set<string>,
   usedToolQualityMinLevel: Map<string, number>,
@@ -4226,7 +4227,7 @@ const collectVehicleSinks = (params: {
     if (!blueprint) {
       continue;
     }
-    const plan = vehicleFittingPlan(registry, vehicle.blueprint, vehicle.removed);
+    const plan = cachedVehicleFittingPlan(index, vehicle.blueprint, vehicle.removed);
     collectVacantVehicleMounts({
       registry,
       blueprint,

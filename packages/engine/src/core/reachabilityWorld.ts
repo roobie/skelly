@@ -27,6 +27,7 @@ import {
 import { magazineSpec } from './magazine.ts';
 import { populationOutfitMix } from './populationOutfits.ts';
 import {
+  cachedVehicleFittingPlan,
   choicesCompatible,
   type ExclusiveTag,
   isEssentialShelterPiece,
@@ -37,7 +38,6 @@ import {
   type TemplateGroundLootSummary,
   type TemplatePieceSummary,
   type TemplateSummary,
-  vehicleFittingPlan,
   withIndexRegistry,
 } from './reachabilityIndex.ts';
 import type { PowerWorldSummary, StaticPowerNode } from './reachabilityPower.ts';
@@ -2396,7 +2396,7 @@ const addVehiclePresence = (
     count,
   });
   const { registry } = index;
-  const plan = vehicleFittingPlan(registry, vehicle.blueprint, vehicle.removed);
+  const plan = cachedVehicleFittingPlan(index, vehicle.blueprint, vehicle.removed);
   for (const fitting of plan) {
     const override = vehicle.liquids?.[fitting.id];
     if (override) {

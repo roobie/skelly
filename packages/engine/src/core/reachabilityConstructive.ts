@@ -13,11 +13,12 @@ import { disassemblyLiquidOutputs, disassemblyOutputs, pieceDisassemblyOutputs }
 import { damageAtCondition } from './items.ts';
 import { isMachine } from './machineWork.ts';
 import {
+  cachedVehicleFittingPlan,
   choicesCompatible,
   type ExclusiveTag,
   type StaticReachabilityIndex,
   spentCaseId,
-  vehicleFittingPlan,
+  type VehicleFittingPlan,
 } from './reachabilityIndex.ts';
 import {
   buildPowerPhaseSegments,
@@ -911,14 +912,15 @@ const isWorkstationActiveInState = (env: InternalEnv, s: SearchState, furnId: st
   return witnesses.some(
     (w) =>
       isWitnessReadyInState(env.index, s, w) &&
-      simulatePowerWitnessForDuration({
-        witness: w,
-        durationGameSeconds: 1,
-        segments: env.segments,
-        genOwnFuelLitres: s.powerGenFuel,
-        batteryStoredWh: s.powerBatWh,
-        liquidVolumeMicrolitres: liquids,
-      }).ok,
+      (w.isZeroPowerResourceInfinite ||
+        simulatePowerWitnessForDuration({
+          witness: w,
+          durationGameSeconds: 1,
+          segments: env.segments,
+          genOwnFuelLitres: s.powerGenFuel,
+          batteryStoredWh: s.powerBatWh,
+          liquidVolumeMicrolitres: liquids,
+        }).ok),
   );
 };
 
@@ -1066,7 +1068,7 @@ const collectMachineWitnessBranches = (params: {
     if (!isWitnessReadyInState(index, postSpend, w)) {
       continue;
     }
-    if (w.isUnconditionalInfinite) {
+    if (w.isUnconditionalInfinite || w.isZeroPowerResourceInfinite) {
       branches.push({ state: postSpend, durationGameSeconds: dur });
       return { foundZeroCost: true, stoppedEarly: false };
     }
@@ -1957,7 +1959,7 @@ const addBoardingTakeApartOpsForItem = (b: ConeBuilder, targetItem: string): voi
 const addVehicleFitAndBlockers = (
   b: ConeBuilder,
   vIdx: number,
-  plan: ReturnType<typeof vehicleFittingPlan>,
+  plan: readonly VehicleFittingPlan[],
   fitId: string,
 ): void => {
   const fit = plan.find((f) => f.id === fitId);
@@ -2000,7 +2002,7 @@ const addVehiclePeelOpsForItem = (b: ConeBuilder, targetItem: string): void => {
   const { index, world } = b;
   for (let vIdx = 0; vIdx < world.vehicles.length; vIdx += 1) {
     const veh = world.vehicles[vIdx]!;
-    const plan = vehicleFittingPlan(index.registry, veh.blueprint, veh.removed);
+    const plan = cachedVehicleFittingPlan(index, veh.blueprint, veh.removed);
     for (const fit of plan) {
       if (fit.removable && fit.part === targetItem) {
         addVehicleFitAndBlockers(b, vIdx, plan, fit.id);
@@ -2172,8 +2174,20 @@ const addCutToolConeBlowSources = (spec: ConeBlowTargetSpec): void => {
   }
 };
 
+const hasDirectOrReplenishingBlowActor = (b: ConeBuilder): boolean => {
+  for (const actorId of b.cone.coneActorDamageIds) {
+    if (b.world.replenishingActors.has(actorId) || (b.world.directActorDamageCounts.get(actorId) ?? 0) >= 1) {
+      return true;
+    }
+  }
+  return false;
+};
+
 const addConeBlowSources = (spec: ConeBlowTargetSpec, includeCut: boolean): void => {
   addActorConeBlowSources(spec);
+  if (hasDirectOrReplenishingBlowActor(spec.b)) {
+    return;
+  }
   addMeleeConeBlowSources(spec);
   if (includeCut) {
     addCutToolConeBlowSources(spec);
@@ -2350,84 +2364,341 @@ const drainConeBuilder = (b: ConeBuilder): void => {
 
 // ---- Exclusive choice group & loot budget projection ----
 
-const optionTouchesCone = (opt: LootRollOption, cone: ConeData, checkBudget: (id: string) => boolean): boolean =>
-  opt.items.some((e) => e.count > 0 && (cone.coneItems.has(e.item) || cone.coneConsumables.has(e.item))) ||
-  opt.liquids.some((l) => l.volumeMicrolitres > 0 && cone.coneLiquids.has(l.liquid)) ||
-  opt.damagedItems.some((d) => d.count > 0 && cone.coneDamagedItems.has(d.item)) ||
-  (opt.embeddedDonors ?? []).some(
-    (e) =>
-      e.donor.count > 0 &&
-      (cone.embeddedDonorItems.has(e.item) || e.donor.liquids.some((l) => cone.coneLiquids.has(l.liquid))),
-  ) ||
-  (opt.actorTypes ?? []).some((a) => cone.coneActorDamageIds.has(a)) ||
-  opt.subRolls.some((s) => s.count > 0 && checkBudget(s.budgetId));
+interface WorldExclusiveReverseIndex {
+  readonly budgetOrder: Map<string, number>;
+  readonly budgetsByItem: Map<string, string[]>;
+  readonly budgetsByLiquid: Map<string, string[]>;
+  readonly budgetsByDamagedItem: Map<string, string[]>;
+  readonly budgetsByActor: Map<string, string[]>;
+  readonly budgetsByEmbeddedDonorItem: Map<string, string[]>;
+  readonly budgetsByEmbeddedDonorLiquid: Map<string, string[]>;
+  readonly budgetParents: Map<string, string[]>;
+  readonly groupOrder: Map<string, number>;
+  readonly groupsByItem: Map<string, string[]>;
+  readonly groupsByLiquid: Map<string, string[]>;
+  readonly groupsByFurniture: Map<string, string[]>;
+  readonly groupsByBoarding: Map<string, string[]>;
+  readonly groupsByBlock: Map<string, string[]>;
+  readonly groupsByActor: Map<string, string[]>;
+  readonly groupsByDamagedItem: Map<string, string[]>;
+  readonly groupsByDamagedFurniture: Map<string, string[]>;
+  readonly groupsByEmbeddedDonorItem: Map<string, string[]>;
+  readonly groupsByEmbeddedDonorLiquid: Map<string, string[]>;
+  readonly groupsByBudget: Map<string, string[]>;
+  readonly groupParents: Map<string, string[]>;
+}
 
-const projectedOptionKey = (opt: LootRollOption, cone: ConeData, relevantBudgetIds: ReadonlySet<string>): string => {
-  const items = opt.items
-    .filter((e) => e.count > 0 && (cone.coneItems.has(e.item) || cone.coneConsumables.has(e.item)))
-    .map((e) => `${e.item}:${e.count}@${canonNum(e.chargeShare ?? 1)}`)
-    .sort(compareCodeUnits)
-    .join(',');
-  const liqs = opt.liquids
-    .filter((l) => l.volumeMicrolitres > 0 && cone.coneLiquids.has(l.liquid))
-    .map((l) => `${l.liquid}:${canonNum(l.volumeMicrolitres)}`)
-    .sort(compareCodeUnits)
-    .join(',');
-  const dmgs = opt.damagedItems
-    .filter((d) => d.count > 0 && cone.coneDamagedItems.has(d.item))
-    .map((d) => `${d.item}:${d.count}@${canonNum(d.condition)}`)
-    .sort(compareCodeUnits)
-    .join(',');
-  const embs = (opt.embeddedDonors ?? [])
-    .filter(
-      (e) =>
-        e.donor.count > 0 &&
-        (cone.embeddedDonorItems.has(e.item) || e.donor.liquids.some((l) => cone.coneLiquids.has(l.liquid))),
-    )
-    .map(
-      (e) =>
-        `${e.item}:${e.donor.count}@${canonNum(e.donor.burnShare)}[${e.donor.liquids.map((l) => `${l.liquid}=${l.volumeMicrolitres}`).join(',')}]`,
-    )
-    .sort(compareCodeUnits)
-    .join(';');
-  const actors = (opt.actorTypes ?? [])
-    .filter((a) => cone.coneActorDamageIds.has(a))
-    .sort(compareCodeUnits)
-    .join(',');
-  const subs = opt.subRolls
-    .filter((s) => s.count > 0 && relevantBudgetIds.has(s.budgetId))
-    .map((s) => `${s.budgetId}*${s.count}`)
-    .sort(compareCodeUnits)
-    .join(',');
-  return `${items}|${liqs}|${dmgs}|${embs}|${actors}|${subs}`;
+const pushUniqueTail = (map: Map<string, string[]>, key: string, value: string): void => {
+  const list = map.get(key);
+  if (!list) {
+    map.set(key, [value]);
+    return;
+  }
+  if (list.at(-1) !== value) {
+    list.push(value);
+  }
 };
 
-const variantTouchesCone = (
+const indexEmbeddedDonorsIntoReverse = (
+  byItem: Map<string, string[]>,
+  byLiquid: Map<string, string[]>,
+  donors:
+    | readonly {
+        readonly item: string;
+        readonly donor: { readonly count: number; readonly liquids: readonly { readonly liquid: string }[] };
+      }[]
+    | undefined,
+  ownerId: string,
+): void => {
+  for (const e of donors ?? []) {
+    if (e.donor.count <= 0) {
+      continue;
+    }
+    pushUniqueTail(byItem, e.item, ownerId);
+    for (const l of e.donor.liquids) {
+      pushUniqueTail(byLiquid, l.liquid, ownerId);
+    }
+  }
+};
+
+const indexBudgetOptionIntoReverse = (idx: WorldExclusiveReverseIndex, bId: string, opt: LootRollOption): void => {
+  for (const e of opt.items) {
+    if (e.count > 0) {
+      pushUniqueTail(idx.budgetsByItem, e.item, bId);
+    }
+  }
+  for (const l of opt.liquids) {
+    if (l.volumeMicrolitres > 0) {
+      pushUniqueTail(idx.budgetsByLiquid, l.liquid, bId);
+    }
+  }
+  for (const d of opt.damagedItems) {
+    if (d.count > 0) {
+      pushUniqueTail(idx.budgetsByDamagedItem, d.item, bId);
+    }
+  }
+  for (const a of opt.actorTypes ?? []) {
+    pushUniqueTail(idx.budgetsByActor, a, bId);
+  }
+  indexEmbeddedDonorsIntoReverse(
+    idx.budgetsByEmbeddedDonorItem,
+    idx.budgetsByEmbeddedDonorLiquid,
+    opt.embeddedDonors,
+    bId,
+  );
+  for (const s of opt.subRolls) {
+    if (s.count > 0) {
+      pushUniqueTail(idx.budgetParents, s.budgetId, bId);
+    }
+  }
+};
+
+const indexVariantFurnitureIntoReverse = (
+  idx: WorldExclusiveReverseIndex,
+  gId: string,
   v: PlacementVariantDelta,
-  cone: ConeData,
-  relevantBudgets: ReadonlyMap<string, ConeBudgetRef>,
-  checkGroup: (id: string) => boolean,
-): boolean =>
-  v.items.some((e) => e.count > 0 && (cone.coneItems.has(e.item) || cone.coneConsumables.has(e.item))) ||
-  v.liquids.some((l) => l.volumeMicrolitres > 0 && cone.coneLiquids.has(l.liquid)) ||
-  v.removableFurniture.some(
-    (f) => f.count > 0 && (cone.coneFurniture.has(f.furniture) || cone.housingFurniture.has(f.furniture)),
-  ) ||
-  v.fixedFurniture.some(
-    (f) => f.count > 0 && (cone.coneFurniture.has(f.furniture) || cone.housingFurniture.has(f.furniture)),
-  ) ||
-  v.boardings.some((b) => b.count > 0 && cone.coneBoardings.has(b.boarding)) ||
-  v.blocks.some((b) => cone.coneBlocks.has(b)) ||
-  v.actorTypes.some((a) => a.count > 0 && cone.coneActorDamageIds.has(a.actor)) ||
-  v.damagedItems.some((d) => d.count > 0 && cone.coneDamagedItems.has(d.item)) ||
-  v.damagedFurniture.some((d) => d.count > 0 && cone.coneDamagedFurniture.has(d.furniture)) ||
-  v.embeddedDonors.some(
+): void => {
+  for (const f of v.removableFurniture) {
+    if (f.count > 0) {
+      pushUniqueTail(idx.groupsByFurniture, f.furniture, gId);
+    }
+  }
+  for (const f of v.fixedFurniture) {
+    if (f.count > 0) {
+      pushUniqueTail(idx.groupsByFurniture, f.furniture, gId);
+    }
+  }
+  for (const b of v.boardings) {
+    if (b.count > 0) {
+      pushUniqueTail(idx.groupsByBoarding, b.boarding, gId);
+    }
+  }
+  for (const bl of v.blocks) {
+    pushUniqueTail(idx.groupsByBlock, bl, gId);
+  }
+};
+
+const indexVariantPrimaryIntoReverse = (
+  idx: WorldExclusiveReverseIndex,
+  gId: string,
+  v: PlacementVariantDelta,
+): void => {
+  for (const e of v.items) {
+    if (e.count > 0) {
+      pushUniqueTail(idx.groupsByItem, e.item, gId);
+    }
+  }
+  for (const l of v.liquids) {
+    if (l.volumeMicrolitres > 0) {
+      pushUniqueTail(idx.groupsByLiquid, l.liquid, gId);
+    }
+  }
+  indexVariantFurnitureIntoReverse(idx, gId, v);
+};
+
+const indexVariantSecondaryIntoReverse = (
+  idx: WorldExclusiveReverseIndex,
+  gId: string,
+  v: PlacementVariantDelta,
+): void => {
+  for (const a of v.actorTypes) {
+    if (a.count > 0) {
+      pushUniqueTail(idx.groupsByActor, a.actor, gId);
+    }
+  }
+  for (const d of v.damagedItems) {
+    if (d.count > 0) {
+      pushUniqueTail(idx.groupsByDamagedItem, d.item, gId);
+    }
+  }
+  for (const d of v.damagedFurniture) {
+    if (d.count > 0) {
+      pushUniqueTail(idx.groupsByDamagedFurniture, d.furniture, gId);
+    }
+  }
+  indexEmbeddedDonorsIntoReverse(idx.groupsByEmbeddedDonorItem, idx.groupsByEmbeddedDonorLiquid, v.embeddedDonors, gId);
+  for (const r of v.lootRolls) {
+    if (r.rolls > 0) {
+      pushUniqueTail(idx.groupsByBudget, r.budgetId, gId);
+    }
+  }
+  for (const c of v.childGroups) {
+    pushUniqueTail(idx.groupParents, c, gId);
+  }
+};
+
+const buildWorldExclusiveReverseIndex = (world: WorldSources): WorldExclusiveReverseIndex => {
+  const idx: WorldExclusiveReverseIndex = {
+    budgetOrder: new Map(),
+    budgetsByItem: new Map(),
+    budgetsByLiquid: new Map(),
+    budgetsByDamagedItem: new Map(),
+    budgetsByActor: new Map(),
+    budgetsByEmbeddedDonorItem: new Map(),
+    budgetsByEmbeddedDonorLiquid: new Map(),
+    budgetParents: new Map(),
+    groupOrder: new Map(),
+    groupsByItem: new Map(),
+    groupsByLiquid: new Map(),
+    groupsByFurniture: new Map(),
+    groupsByBoarding: new Map(),
+    groupsByBlock: new Map(),
+    groupsByActor: new Map(),
+    groupsByDamagedItem: new Map(),
+    groupsByDamagedFurniture: new Map(),
+    groupsByEmbeddedDonorItem: new Map(),
+    groupsByEmbeddedDonorLiquid: new Map(),
+    groupsByBudget: new Map(),
+    groupParents: new Map(),
+  };
+  let bOrd = 0;
+  for (const [bId, budget] of world.lootRollBudgets) {
+    idx.budgetOrder.set(bId, bOrd);
+    bOrd += 1;
+    for (const opt of budget.options) {
+      indexBudgetOptionIntoReverse(idx, bId, opt);
+    }
+  }
+  let gOrd = 0;
+  for (const [gId, group] of world.placementChoiceGroups) {
+    idx.groupOrder.set(gId, gOrd);
+    gOrd += 1;
+    for (const v of group.variants) {
+      indexVariantPrimaryIntoReverse(idx, gId, v);
+      indexVariantSecondaryIntoReverse(idx, gId, v);
+    }
+  }
+  return idx;
+};
+
+// `WorldSources` is constructed immutably once per reachability check, so its reverse index is safe to memoize per instance.
+const worldExclusiveReverseCache = new WeakMap<WorldSources, WorldExclusiveReverseIndex>();
+
+const getWorldExclusiveReverseIndex = (world: WorldSources): WorldExclusiveReverseIndex => {
+  let idx = worldExclusiveReverseCache.get(world);
+  if (!idx) {
+    idx = buildWorldExclusiveReverseIndex(world);
+    worldExclusiveReverseCache.set(world, idx);
+  }
+  return idx;
+};
+
+const seedReverseIds = (
+  keys: Iterable<string>,
+  map: ReadonlyMap<string, readonly string[]>,
+  seen: Set<string>,
+  queue: string[],
+): void => {
+  for (const k of keys) {
+    const ids = map.get(k);
+    if (!ids) {
+      continue;
+    }
+    for (const id of ids) {
+      if (!seen.has(id)) {
+        seen.add(id);
+        queue.push(id);
+      }
+    }
+  }
+};
+
+const closeReverseParents = (
+  parents: ReadonlyMap<string, readonly string[]>,
+  seen: Set<string>,
+  queue: string[],
+): void => {
+  while (queue.length > 0) {
+    const id = queue.pop()!;
+    const pIds = parents.get(id);
+    if (!pIds) {
+      continue;
+    }
+    for (const pId of pIds) {
+      if (!seen.has(pId)) {
+        seen.add(pId);
+        queue.push(pId);
+      }
+    }
+  }
+};
+
+const joinFilteredSorted = <T>(
+  arr: readonly T[] | undefined,
+  match: (x: T) => boolean,
+  format: (x: T) => string,
+  sep = ',',
+): string => {
+  if (!arr || arr.length === 0) {
+    return '';
+  }
+  let first: string | undefined;
+  let out: string[] | undefined;
+  for (const item of arr) {
+    if (!match(item)) {
+      continue;
+    }
+    const formatted = format(item);
+    if (first === undefined) {
+      first = formatted;
+    } else {
+      out ??= [first];
+      out.push(formatted);
+    }
+  }
+  if (out) {
+    out.sort(compareCodeUnits);
+    return out.join(sep);
+  }
+  return first ?? '';
+};
+
+const formatEmbeddedDonor = (e: {
+  readonly item: string;
+  readonly donor: {
+    readonly count: number;
+    readonly burnShare: number;
+    readonly liquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
+  };
+}): string =>
+  `${e.item}:${e.donor.count}@${canonNum(e.donor.burnShare)}[${e.donor.liquids.map((l) => `${l.liquid}=${l.volumeMicrolitres}`).join(',')}]`;
+
+const projectedOptionKey = (opt: LootRollOption, cone: ConeData, relevantBudgetIds: ReadonlySet<string>): string => {
+  const items = joinFilteredSorted(
+    opt.items,
+    (e) => e.count > 0 && (cone.coneItems.has(e.item) || cone.coneConsumables.has(e.item)),
+    (e) => `${e.item}:${e.count}@${canonNum(e.chargeShare ?? 1)}`,
+  );
+  const liqs = joinFilteredSorted(
+    opt.liquids,
+    (l) => l.volumeMicrolitres > 0 && cone.coneLiquids.has(l.liquid),
+    (l) => `${l.liquid}:${canonNum(l.volumeMicrolitres)}`,
+  );
+  const dmgs = joinFilteredSorted(
+    opt.damagedItems,
+    (d) => d.count > 0 && cone.coneDamagedItems.has(d.item),
+    (d) => `${d.item}:${d.count}@${canonNum(d.condition)}`,
+  );
+  const embs = joinFilteredSorted(
+    opt.embeddedDonors,
     (e) =>
       e.donor.count > 0 &&
       (cone.embeddedDonorItems.has(e.item) || e.donor.liquids.some((l) => cone.coneLiquids.has(l.liquid))),
-  ) ||
-  v.lootRolls.some((r) => r.rolls > 0 && relevantBudgets.has(r.budgetId)) ||
-  v.childGroups.some((c) => checkGroup(c));
+    formatEmbeddedDonor,
+    ';',
+  );
+  const actors = joinFilteredSorted(
+    opt.actorTypes,
+    (a) => cone.coneActorDamageIds.has(a),
+    (a) => a,
+  );
+  const subs = joinFilteredSorted(
+    opt.subRolls,
+    (s) => s.count > 0 && relevantBudgetIds.has(s.budgetId),
+    (s) => `${s.budgetId}*${s.count}`,
+  );
+  return `${items}|${liqs}|${dmgs}|${embs}|${actors}|${subs}`;
+};
 
 const projectedVariantKey = (
   v: PlacementVariantDelta,
@@ -2435,71 +2706,69 @@ const projectedVariantKey = (
   relevantBudgets: ReadonlyMap<string, ConeBudgetRef>,
   relevantGroupIds: ReadonlySet<string>,
 ): string => {
-  const items = v.items
-    .filter((e) => e.count > 0 && (cone.coneItems.has(e.item) || cone.coneConsumables.has(e.item)))
-    .map((e) => `${e.item}:${e.count}@${canonNum(e.chargeShare ?? 1)}`)
-    .sort(compareCodeUnits)
-    .join(',');
-  const liqs = v.liquids
-    .filter((l) => l.volumeMicrolitres > 0 && cone.coneLiquids.has(l.liquid))
-    .map((l) => `${l.liquid}:${canonNum(l.volumeMicrolitres)}`)
-    .sort(compareCodeUnits)
-    .join(',');
-  const remF = v.removableFurniture
-    .filter((f) => f.count > 0 && (cone.coneFurniture.has(f.furniture) || cone.housingFurniture.has(f.furniture)))
-    .map((f) => `${f.furniture}:${f.count}`)
-    .sort(compareCodeUnits)
-    .join(',');
-  const fixF = v.fixedFurniture
-    .filter((f) => f.count > 0 && (cone.coneFurniture.has(f.furniture) || cone.housingFurniture.has(f.furniture)))
-    .map((f) => `${f.furniture}:${f.count}`)
-    .sort(compareCodeUnits)
-    .join(',');
-  const bds = v.boardings
-    .filter((b) => b.count > 0 && cone.coneBoardings.has(b.boarding))
-    .map((b) => `${b.boarding}:${b.count}`)
-    .sort(compareCodeUnits)
-    .join(',');
-  const blks = v.blocks
-    .filter((b) => cone.coneBlocks.has(b))
-    .sort(compareCodeUnits)
-    .join(',');
-  const acts = v.actorTypes
-    .filter((a) => a.count > 0 && cone.coneActorDamageIds.has(a.actor))
-    .map((a) => `${a.actor}:${a.count}`)
-    .sort(compareCodeUnits)
-    .join(',');
-  const dmgI = v.damagedItems
-    .filter((d) => d.count > 0 && cone.coneDamagedItems.has(d.item))
-    .map((d) => `${d.item}:${d.count}@${canonNum(d.condition)}`)
-    .sort(compareCodeUnits)
-    .join(',');
-  const dmgF = v.damagedFurniture
-    .filter((d) => d.count > 0 && cone.coneDamagedFurniture.has(d.furniture))
-    .map((d) => `${d.furniture}:${d.count}@${canonNum(d.wear)}`)
-    .sort(compareCodeUnits)
-    .join(',');
-  const embs = v.embeddedDonors
-    .filter(
-      (e) =>
-        e.donor.count > 0 &&
-        (cone.embeddedDonorItems.has(e.item) || e.donor.liquids.some((l) => cone.coneLiquids.has(l.liquid))),
-    )
-    .map(
-      (e) =>
-        `${e.item}:${e.donor.count}@${canonNum(e.donor.burnShare)}[${e.donor.liquids.map((l) => `${l.liquid}=${l.volumeMicrolitres}`).join(',')}]`,
-    )
-    .sort(compareCodeUnits)
-    .join(';');
-  const rolls = v.lootRolls
-    .filter((r) => r.rolls > 0 && relevantBudgets.has(r.budgetId))
-    .map((r) => `${r.budgetId}*${r.rolls}`)
-    .sort(compareCodeUnits)
-    .join(',');
-  const ch = v.childGroups
-    .filter((c) => relevantGroupIds.has(c))
-    .sort(compareCodeUnits)
-    .join(',');
+  const items = joinFilteredSorted(
+    v.items,
+    (e) => e.count > 0 && (cone.coneItems.has(e.item) || cone.coneConsumables.has(e.item)),
+    (e) => `${e.item}:${e.count}@${canonNum(e.chargeShare ?? 1)}`,
+  );
+  const liqs = joinFilteredSorted(
+    v.liquids,
+    (l) => l.volumeMicrolitres > 0 && cone.coneLiquids.has(l.liquid),
+    (l) => `${l.liquid}:${canonNum(l.volumeMicrolitres)}`,
+  );
+  const remF = joinFilteredSorted(
+    v.removableFurniture,
+    (f) => f.count > 0 && (cone.coneFurniture.has(f.furniture) || cone.housingFurniture.has(f.furniture)),
+    (f) => `${f.furniture}:${f.count}`,
+  );
+  const fixF = joinFilteredSorted(
+    v.fixedFurniture,
+    (f) => f.count > 0 && (cone.coneFurniture.has(f.furniture) || cone.housingFurniture.has(f.furniture)),
+    (f) => `${f.furniture}:${f.count}`,
+  );
+  const bds = joinFilteredSorted(
+    v.boardings,
+    (b) => b.count > 0 && cone.coneBoardings.has(b.boarding),
+    (b) => `${b.boarding}:${b.count}`,
+  );
+  const blks = joinFilteredSorted(
+    v.blocks,
+    (b) => cone.coneBlocks.has(b),
+    (b) => b,
+  );
+  const acts = joinFilteredSorted(
+    v.actorTypes,
+    (a) => a.count > 0 && cone.coneActorDamageIds.has(a.actor),
+    (a) => `${a.actor}:${a.count}`,
+  );
+  const dmgI = joinFilteredSorted(
+    v.damagedItems,
+    (d) => d.count > 0 && cone.coneDamagedItems.has(d.item),
+    (d) => `${d.item}:${d.count}@${canonNum(d.condition)}`,
+  );
+  const dmgF = joinFilteredSorted(
+    v.damagedFurniture,
+    (d) => d.count > 0 && cone.coneDamagedFurniture.has(d.furniture),
+    (d) => `${d.furniture}:${d.count}@${canonNum(d.wear)}`,
+  );
+  const embs = joinFilteredSorted(
+    v.embeddedDonors,
+    (e) =>
+      e.donor.count > 0 &&
+      (cone.embeddedDonorItems.has(e.item) || e.donor.liquids.some((l) => cone.coneLiquids.has(l.liquid))),
+    formatEmbeddedDonor,
+    ';',
+  );
+  const rolls = joinFilteredSorted(
+    v.lootRolls,
+    (r) => r.rolls > 0 && relevantBudgets.has(r.budgetId),
+    (r) => `${r.budgetId}*${r.rolls}`,
+  );
+  const ch = joinFilteredSorted(
+    v.childGroups,
+    (c) => relevantGroupIds.has(c),
+    (c) => c,
+  );
   return `${items}|${liqs}|${remF}|${fixF}|${bds}|${blks}|${acts}|${dmgI}|${dmgF}|${embs}|${rolls}|${ch}`;
 };
 
@@ -2521,33 +2790,24 @@ const dedupBudgetOptions = (
   return options;
 };
 
-const collectRelevantBudgets = (world: WorldSources, cone: ConeData): Map<string, ConeBudgetRef> => {
+const collectRelevantBudgets = (
+  world: WorldSources,
+  rev: WorldExclusiveReverseIndex,
+  cone: ConeData,
+): Map<string, ConeBudgetRef> => {
   const relevantBudgetIds = new Set<string>();
-  const budgetMemo = new Map<string, boolean>();
-  const visiting = new Set<string>();
-  const checkBudget = (id: string): boolean => {
-    const cached = budgetMemo.get(id);
-    if (cached !== undefined) {
-      return cached;
-    }
-    const budget = visiting.has(id) ? undefined : world.lootRollBudgets.get(id);
-    if (!budget) {
-      return false;
-    }
-    visiting.add(id);
-    const rel = budget.options.some((opt) => optionTouchesCone(opt, cone, checkBudget));
-    visiting.delete(id);
-    budgetMemo.set(id, rel);
-    if (rel) {
-      relevantBudgetIds.add(id);
-    }
-    return rel;
-  };
-  for (const id of world.lootRollBudgets.keys()) {
-    checkBudget(id);
-  }
+  const queue: string[] = [];
+  seedReverseIds(cone.coneItems, rev.budgetsByItem, relevantBudgetIds, queue);
+  seedReverseIds(cone.coneConsumables, rev.budgetsByItem, relevantBudgetIds, queue);
+  seedReverseIds(cone.coneLiquids, rev.budgetsByLiquid, relevantBudgetIds, queue);
+  seedReverseIds(cone.coneLiquids, rev.budgetsByEmbeddedDonorLiquid, relevantBudgetIds, queue);
+  seedReverseIds(cone.coneDamagedItems, rev.budgetsByDamagedItem, relevantBudgetIds, queue);
+  seedReverseIds(cone.coneActorDamageIds, rev.budgetsByActor, relevantBudgetIds, queue);
+  seedReverseIds(cone.embeddedDonorItems, rev.budgetsByEmbeddedDonorItem, relevantBudgetIds, queue);
+  closeReverseParents(rev.budgetParents, relevantBudgetIds, queue);
+  const orderedIds = [...relevantBudgetIds].sort((a, b) => rev.budgetOrder.get(a)! - rev.budgetOrder.get(b)!);
   const relevantBudgets = new Map<string, ConeBudgetRef>();
-  for (const id of relevantBudgetIds) {
+  for (const id of orderedIds) {
     const budget = world.lootRollBudgets.get(id)!;
     const options = dedupBudgetOptions(budget, cone, relevantBudgetIds);
     if (options.length > 0) {
@@ -2555,6 +2815,28 @@ const collectRelevantBudgets = (world: WorldSources, cone: ConeData): Map<string
     }
   }
   return relevantBudgets;
+};
+
+const shouldKeepUntrackedVariant = (params: {
+  readonly v: PlacementVariantDelta;
+  readonly hasCaps: boolean;
+  readonly cone: ConeData;
+  readonly relevantBudgets: ReadonlyMap<string, ConeBudgetRef>;
+  readonly relevantGroupIds: ReadonlySet<string>;
+  readonly seen: Set<string>;
+}): boolean => {
+  const { v, hasCaps, cone, relevantBudgets, relevantGroupIds, seen } = params;
+  const sig = projectedVariantKey(v, cone, relevantBudgets, relevantGroupIds);
+  if (sig === '|||||||||||') {
+    return false;
+  }
+  if (!hasCaps) {
+    if (seen.has(sig)) {
+      return false;
+    }
+    seen.add(sig);
+  }
+  return true;
 };
 
 const projectGroupVariants = (params: {
@@ -2574,52 +2856,56 @@ const projectGroupVariants = (params: {
     if (cap <= 0) {
       continue;
     }
-    const sig = projectedVariantKey(v, cone, relevantBudgets, relevantGroupIds);
-    if (sig === '|||||||||||' && !isTracked) {
+    if (!(isTracked || shouldKeepUntrackedVariant({ v, hasCaps, cone, relevantBudgets, relevantGroupIds, seen }))) {
       continue;
-    }
-    if (!(isTracked || hasCaps)) {
-      if (seen.has(sig)) {
-        continue;
-      }
-      seen.add(sig);
     }
     variants.push({ variantIdx: vIdx, variant: v, cap });
   }
   return variants;
 };
 
+const seedRelevantGroupIds = (params: {
+  readonly world: WorldSources;
+  readonly rev: WorldExclusiveReverseIndex;
+  readonly cone: ConeData;
+  readonly relevantBudgets: ReadonlyMap<string, ConeBudgetRef>;
+}): Set<string> => {
+  const { world, rev, cone, relevantBudgets } = params;
+  const relevantGroupIds = new Set<string>();
+  const queue: string[] = [];
+  for (const gId of cone.trackedChoiceGroups) {
+    if (world.placementChoiceGroups.has(gId) && !relevantGroupIds.has(gId)) {
+      relevantGroupIds.add(gId);
+      queue.push(gId);
+    }
+  }
+  seedReverseIds(cone.coneItems, rev.groupsByItem, relevantGroupIds, queue);
+  seedReverseIds(cone.coneConsumables, rev.groupsByItem, relevantGroupIds, queue);
+  seedReverseIds(cone.coneLiquids, rev.groupsByLiquid, relevantGroupIds, queue);
+  seedReverseIds(cone.coneLiquids, rev.groupsByEmbeddedDonorLiquid, relevantGroupIds, queue);
+  seedReverseIds(cone.coneFurniture, rev.groupsByFurniture, relevantGroupIds, queue);
+  seedReverseIds(cone.housingFurniture, rev.groupsByFurniture, relevantGroupIds, queue);
+  seedReverseIds(cone.coneBoardings, rev.groupsByBoarding, relevantGroupIds, queue);
+  seedReverseIds(cone.coneBlocks, rev.groupsByBlock, relevantGroupIds, queue);
+  seedReverseIds(cone.coneActorDamageIds, rev.groupsByActor, relevantGroupIds, queue);
+  seedReverseIds(cone.coneDamagedItems, rev.groupsByDamagedItem, relevantGroupIds, queue);
+  seedReverseIds(cone.coneDamagedFurniture, rev.groupsByDamagedFurniture, relevantGroupIds, queue);
+  seedReverseIds(cone.embeddedDonorItems, rev.groupsByEmbeddedDonorItem, relevantGroupIds, queue);
+  seedReverseIds(relevantBudgets.keys(), rev.groupsByBudget, relevantGroupIds, queue);
+  closeReverseParents(rev.groupParents, relevantGroupIds, queue);
+  return relevantGroupIds;
+};
+
 const collectRelevantGroups = (
   world: WorldSources,
+  rev: WorldExclusiveReverseIndex,
   cone: ConeData,
   relevantBudgets: ReadonlyMap<string, ConeBudgetRef>,
 ): Map<string, ConeGroupRef> => {
-  const relevantGroupIds = new Set<string>();
-  const groupMemo = new Map<string, boolean>();
-  const checkGroup = (id: string): boolean => {
-    const cached = groupMemo.get(id);
-    if (cached !== undefined) {
-      return cached;
-    }
-    const group = world.placementChoiceGroups.get(id);
-    if (!group) {
-      groupMemo.set(id, false);
-      return false;
-    }
-    const rel =
-      cone.trackedChoiceGroups.has(id) ||
-      group.variants.some((v) => variantTouchesCone(v, cone, relevantBudgets, checkGroup));
-    groupMemo.set(id, rel);
-    if (rel) {
-      relevantGroupIds.add(id);
-    }
-    return rel;
-  };
-  for (const id of world.placementChoiceGroups.keys()) {
-    checkGroup(id);
-  }
+  const relevantGroupIds = seedRelevantGroupIds({ world, rev, cone, relevantBudgets });
+  const orderedIds = [...relevantGroupIds].sort((a, b) => rev.groupOrder.get(a)! - rev.groupOrder.get(b)!);
   const relevantGroups = new Map<string, ConeGroupRef>();
-  for (const id of relevantGroupIds) {
+  for (const id of orderedIds) {
     const group = world.placementChoiceGroups.get(id)!;
     const isTracked = cone.trackedChoiceGroups.has(id);
     const hasCaps = group.variantCaps !== undefined;
@@ -2641,8 +2927,9 @@ const collectRelevantExclusiveSources = (
   readonly relevantBudgets: Map<string, ConeBudgetRef>;
   readonly relevantGroups: Map<string, ConeGroupRef>;
 } => {
-  const relevantBudgets = collectRelevantBudgets(world, cone);
-  const relevantGroups = collectRelevantGroups(world, cone, relevantBudgets);
+  const rev = getWorldExclusiveReverseIndex(world);
+  const relevantBudgets = collectRelevantBudgets(world, rev, cone);
+  const relevantGroups = collectRelevantGroups(world, rev, cone, relevantBudgets);
   return { relevantBudgets, relevantGroups };
 };
 
@@ -2957,7 +3244,7 @@ const seedInitialVehicleAndActorStock = (env: InternalEnv, stock: Map<string, nu
   const { index, world, cone } = env;
   for (let vIdx = 0; vIdx < world.vehicles.length; vIdx += 1) {
     const veh = world.vehicles[vIdx]!;
-    for (const fit of vehicleFittingPlan(index.registry, veh.blueprint, veh.removed)) {
+    for (const fit of cachedVehicleFittingPlan(index, veh.blueprint, veh.removed)) {
       const vKey = `${VEH_PFX}${vIdx}:${fit.id}`;
       if (fit.removable && cone.coneVehicleKeys.has(vKey)) {
         stock.set(vKey, veh.count);
@@ -3494,7 +3781,7 @@ const expandChargerBinWitnesses = (params: {
   const { env, s, liquids, cId, ch, capacity, bin, dur, out } = params;
   const { index, state, cone } = env;
   for (const w of witnessesForFurniture(state, ch)) {
-    if (w.isUnconditionalInfinite || !isWitnessReadyInState(index, s, w)) {
+    if (w.isUnconditionalInfinite || w.isZeroPowerResourceInfinite || !isWitnessReadyInState(index, s, w)) {
       continue;
     }
     const res = simulatePowerWitnessForDuration({
@@ -5542,304 +5829,6 @@ const recordParetoLiquids = (
   return { added: true, truncated: false };
 };
 
-// ---- Public API 1: solveConstructiveMaxTarget ----
-
-const hasReplenishingTarget = (query: ConstructiveQuery): boolean => {
-  for (const itemId of query.itemWeights?.keys() ?? []) {
-    if (query.state.replenishingItems.has(itemId)) {
-      return true;
-    }
-  }
-  for (const liq of query.liquidWeights?.keys() ?? []) {
-    if (query.state.replenishingLiquids.has(liq)) {
-      return true;
-    }
-  }
-  return false;
-};
-
-const pickMaxTargetDirectGainStep = (
-  env: InternalEnv,
-  cur: SearchState,
-  contestedOps: readonly ConstructiveOp[],
-  best: number,
-): SearchState | undefined => {
-  let nextBestState: SearchState | undefined;
-  let nextBestGain = Number.NEGATIVE_INFINITY;
-  const consider = (cand: SearchState) => {
-    const score = computeScore(cand.stock, env.cone.targetWeights);
-    if (score > nextBestGain) {
-      nextBestGain = score;
-      nextBestState = cand;
-    }
-  };
-  for (const op of contestedOps) {
-    if (!op.outputs.some((o) => env.cone.targetWeights.has(o.key))) {
-      continue;
-    }
-    for (const ch of executeSingleOp(env, cur, op)) {
-      consider(ch);
-    }
-  }
-  for (const ch of expandEmbeddedDonorActions(env, cur)) {
-    consider(ch);
-  }
-  return nextBestState && nextBestGain > best + EPSILON ? nextBestState : undefined;
-};
-
-const pickBestScoredChild = (
-  children: SearchState[],
-  targetWeights: ReadonlyMap<string, number>,
-): SearchState | undefined => {
-  if (children.length === 0) {
-    return undefined;
-  }
-  children.sort((a, b) => computeScore(b.stock, targetWeights) - computeScore(a.stock, targetWeights));
-  return children[0]!;
-};
-
-const pickMaxTargetFallbackStep = (
-  env: InternalEnv,
-  cur: SearchState,
-  contestedOps: readonly ConstructiveOp[],
-): SearchState | undefined => {
-  const gId = pickFirstActiveKey(cur.pendingGroupCounts, env.relevantGroups);
-  if (gId !== undefined) {
-    const pick = pickBestScoredChild(expandChoiceGroupStep(env, cur, gId), env.cone.targetWeights);
-    if (pick) {
-      return pick;
-    }
-  }
-  const bId = pickFirstActiveKey(cur.rolls, env.relevantBudgets);
-  if (bId !== undefined) {
-    const pick = pickBestScoredChild(expandBudgetRollStep(env, cur, bId), env.cone.targetWeights);
-    if (pick) {
-      return pick;
-    }
-  }
-  for (const op of contestedOps) {
-    if (op.inputs.some((inp) => env.cone.targetWeights.has(inp.key))) {
-      continue;
-    }
-    const children = executeSingleOp(env, cur, op);
-    if (children.length > 0) {
-      return children[0]!;
-    }
-  }
-  const charged = expandFiniteChargerActions(env, cur);
-  return charged[0];
-};
-
-const runMaxTargetGreedy = (params: {
-  readonly env: InternalEnv;
-  readonly root: SearchState;
-  readonly uncontestedOps: readonly ConstructiveOp[];
-  readonly contestedOps: readonly ConstructiveOp[];
-  readonly goal: number;
-}): number => {
-  const { env, root, uncontestedOps, contestedOps, goal } = params;
-  let cur = cloneSearchState(root);
-  let best = computeScore(cur.stock, env.cone.targetWeights);
-  for (let step = 0; step < 128; step += 1) {
-    if (!normalizeState(env, cur, uncontestedOps)) {
-      break;
-    }
-    best = Math.max(best, computeScore(cur.stock, env.cone.targetWeights));
-    if (best >= goal || best === Number.POSITIVE_INFINITY) {
-      return best;
-    }
-    const next =
-      pickMaxTargetDirectGainStep(env, cur, contestedOps, best) ?? pickMaxTargetFallbackStep(env, cur, contestedOps);
-    if (!next) {
-      break;
-    }
-    cur = next;
-  }
-  return Math.max(best, computeScore(cur.stock, env.cone.targetWeights));
-};
-
-const buildMaxTargetCone = (query: ConstructiveQuery): ConeData => {
-  const cone = createEmptyCone();
-  const builder = createConeBuilder({
-    index: query.index,
-    world: query.world,
-    state: query.state,
-    cone,
-  });
-  for (const [id, w] of query.itemWeights ?? []) {
-    if (w > 0) {
-      const k = `${ITEM_PFX}${id}`;
-      cone.targetWeights.set(k, w);
-      builder.queueKey(k);
-    }
-  }
-  for (const [liq, w] of query.liquidWeights ?? []) {
-    if (w > 0) {
-      const k = `${LIQ_PFX}${liq}`;
-      cone.targetWeights.set(k, w);
-      builder.queueKey(k);
-    }
-  }
-  for (const [entId, w] of query.entityWeights ?? []) {
-    if (w > 0) {
-      cone.targetWeights.set(`${FURN_REM_PFX}${entId}`, w);
-      cone.targetWeights.set(`${FURN_FIX_PFX}${entId}`, w);
-      cone.targetWeights.set(`${FURN_ESS_PFX}${entId}`, w);
-      builder.queueKey(`${FURN_REM_PFX}${entId}`);
-    }
-  }
-  drainConeBuilder(builder);
-  return cone;
-};
-
-interface MaxTargetSearchContext {
-  readonly env: InternalEnv;
-  readonly query: ConstructiveQuery;
-  readonly uncontestedOps: readonly ConstructiveOp[];
-  readonly contestedOps: readonly ConstructiveOp[];
-  readonly duals: { readonly upperBound: (s: SearchState) => number };
-  readonly visited: Set<string>;
-  best: number;
-  expanded: number;
-  exhausted: boolean;
-}
-
-const isMaxTargetPrunedByBound = (query: ConstructiveQuery, ub: number, best: number): boolean =>
-  ub + DUAL_TOL <= best ||
-  (Boolean(query.stopBelowGoal) && query.goal < Number.POSITIVE_INFINITY && ub + DUAL_TOL < query.goal);
-
-const exploreMaxTargetChildren = (ctx: MaxTargetSearchContext, children: readonly SearchState[]): boolean => {
-  for (const next of children) {
-    if (exploreMaxTargetDfs(ctx, next)) {
-      return true;
-    }
-  }
-  return false;
-};
-
-const exploreMaxTargetActions = (ctx: MaxTargetSearchContext, cur: SearchState): boolean => {
-  const { env, contestedOps } = ctx;
-  for (const op of contestedOps) {
-    if (exploreMaxTargetChildren(ctx, executeSingleOp(env, cur, op))) {
-      return true;
-    }
-  }
-  return (
-    exploreMaxTargetChildren(ctx, expandEmbeddedDonorActions(env, cur)) ||
-    exploreMaxTargetChildren(ctx, expandFiniteChargerActions(env, cur))
-  );
-};
-
-const exploreMaxTargetDfs = (ctx: MaxTargetSearchContext, cur: SearchState): boolean => {
-  const { env, query, uncontestedOps, duals, visited } = ctx;
-  if (!normalizeState(env, cur, uncontestedOps)) {
-    return false;
-  }
-  ctx.best = Math.max(ctx.best, computeScore(cur.stock, env.cone.targetWeights));
-  if (ctx.best >= query.goal || ctx.best === Number.POSITIVE_INFINITY) {
-    return true;
-  }
-  if (isMaxTargetPrunedByBound(query, duals.upperBound(cur), ctx.best)) {
-    return false;
-  }
-  const sig = serializeSearchState(cur, env.cone.trackedChoiceGroups);
-  if (visited.has(sig)) {
-    return false;
-  }
-  visited.add(sig);
-  ctx.expanded += 1;
-  if (ctx.expanded >= MAX_CONSTRUCTIVE_STATES) {
-    ctx.exhausted = true;
-    return true;
-  }
-  const gId = pickFirstActiveKey(cur.pendingGroupCounts, env.relevantGroups);
-  if (gId !== undefined) {
-    return exploreMaxTargetChildren(ctx, expandChoiceGroupStep(env, cur, gId));
-  }
-  const bId = pickFirstActiveKey(cur.rolls, env.relevantBudgets);
-  if (bId !== undefined) {
-    return exploreMaxTargetChildren(ctx, expandBudgetRollStep(env, cur, bId));
-  }
-  return exploreMaxTargetActions(ctx, cur);
-};
-
-/**
- * Exact bounded constructive allocation witness: returns the maximum realizable target weight
- * (capped at `goal` when reached early) and `unproven: true` if `MAX_CONSTRUCTIVE_STATES` or
- * `RECIPE_COMBINATION_CAP` is hit before proving optimality or reaching `goal`.
- */
-export const solveConstructiveMaxTarget = (query: ConstructiveQuery): ConstructiveResult => {
-  if (hasReplenishingTarget(query)) {
-    return { value: Number.POSITIVE_INFINITY, unproven: false };
-  }
-  const cone = buildMaxTargetCone(query);
-  const { relevantBudgets, relevantGroups } = query.directOnly
-    ? { relevantBudgets: new Map<string, ConeBudgetRef>(), relevantGroups: new Map<string, ConeGroupRef>() }
-    : collectRelevantExclusiveSources(query.world, cone);
-
-  const env: InternalEnv = {
-    index: query.index,
-    world: query.world,
-    state: query.state,
-    directOnly: query.directOnly,
-    segments: buildPowerPhaseSegments(query.index.registry.dayCycle),
-    cone,
-    relevantBudgets,
-    relevantGroups,
-    lockedByGroup: new Map(),
-    lockedChoices: [],
-    repairTargetMode: false,
-  };
-  const root = seedInitialState(env);
-  if (!root) {
-    return { value: 0, unproven: false };
-  }
-  const directScore = computeScore(root.stock, cone.targetWeights);
-  if (directScore >= query.goal) {
-    return { value: directScore, unproven: false };
-  }
-
-  const { uncontestedOps, contestedOps } = analyzeContention(env);
-  normalizeState(env, root, uncontestedOps);
-  let best = computeScore(root.stock, cone.targetWeights);
-  if (best >= query.goal || best === Number.POSITIVE_INFINITY) {
-    return { value: best, unproven: false };
-  }
-
-  const duals = createDualEvaluator(env, cone.targetWeights);
-  const rootUb = duals.upperBound(root);
-  if (!cone.truncatedCombinations && isMaxTargetPrunedByBound(query, rootUb, best)) {
-    return { value: best, unproven: false };
-  }
-
-  best = Math.max(best, runMaxTargetGreedy({ env, root, uncontestedOps, contestedOps, goal: query.goal }));
-  if (
-    best >= query.goal ||
-    best === Number.POSITIVE_INFINITY ||
-    (!cone.truncatedCombinations && rootUb + DUAL_TOL <= best)
-  ) {
-    return { value: best, unproven: false };
-  }
-
-  const ctx: MaxTargetSearchContext = {
-    env,
-    query,
-    uncontestedOps,
-    contestedOps,
-    duals,
-    visited: new Set<string>(),
-    best,
-    expanded: 0,
-    exhausted: false,
-  };
-  exploreMaxTargetDfs(ctx, root);
-  const reachedGoal = ctx.best >= query.goal || ctx.best === Number.POSITIVE_INFINITY;
-  return {
-    value: ctx.best,
-    unproven: (ctx.exhausted || cone.truncatedCombinations) && !reachedGoal,
-  };
-};
-
 // ---- Shared locked choice-group helpers ----
 
 const buildChildGroupParentMap = (
@@ -5900,7 +5889,7 @@ const buildLockedGroupMap = (
   return lockedByGroup;
 };
 
-// ---- Shared deficit index and backward deficit propagation (used by Bundle & RecipeWitness) ----
+// ---- Shared deficit index and backward deficit propagation (used by MaxTarget, Bundle & RecipeWitness) ----
 
 interface RecipeDeficit {
   readonly distByKey: Map<string, number>;
@@ -5908,6 +5897,7 @@ interface RecipeDeficit {
   readonly activeGroups: Set<string>;
   readonly requiredChoiceVariants: Set<string>;
   readonly needDamagedTarget: boolean;
+  readonly budgetScoreMemo: Map<string, number>;
 }
 
 interface RecipeDeficitIndex {
@@ -5933,15 +5923,9 @@ const pushMapList = <K, V>(map: Map<K, V[]>, key: K, value: V): void => {
   list.push(value);
 };
 
+// Callers populate each map sequentially per unique budget/group id, so checking only the tail suffices in O(1).
 const pushMapUnique = (map: Map<string, string[]>, key: string, value: string): void => {
-  const list = map.get(key);
-  if (!list) {
-    map.set(key, [value]);
-    return;
-  }
-  if (list.at(-1) !== value && !list.includes(value)) {
-    list.push(value);
-  }
+  pushUniqueTail(map, key, value);
 };
 
 const indexOpsByOutputKey = (ops: readonly ConstructiveOp[]): Map<string, ConstructiveOp[]> => {
@@ -6328,6 +6312,39 @@ const seedSingleWitnessDeps = (params: {
   }
 };
 
+const selectViableWitnesses = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly fId: string;
+  readonly minCoverGameSeconds: number;
+  readonly singleBestWitness: boolean;
+}): { readonly viable: readonly PowerGridWitness[]; readonly bestW: PowerGridWitness | undefined } => {
+  const { env, s, fId, minCoverGameSeconds, singleBestWitness } = params;
+  const viable: PowerGridWitness[] = [];
+  let bestW: PowerGridWitness | undefined;
+  let bestCost = Number.POSITIVE_INFINITY;
+  for (const w of witnessesForFurniture(env.state, fId)) {
+    if (w.maxCoverGameSeconds < minCoverGameSeconds - EPSILON) {
+      continue;
+    }
+    viable.push(w);
+    const cost = witnessMissingCost(env, s, w);
+    const better =
+      bestW === undefined ||
+      cost < bestCost ||
+      (cost === bestCost && w.maxCoverGameSeconds > bestW.maxCoverGameSeconds);
+    if (!better) {
+      continue;
+    }
+    bestW = w;
+    bestCost = cost;
+    if (singleBestWitness && cost === 0 && w.maxCoverGameSeconds === Number.POSITIVE_INFINITY) {
+      break;
+    }
+  }
+  return { viable, bestW };
+};
+
 const seedWitnessDeficitDeps = (params: {
   readonly env: InternalEnv;
   readonly s: SearchState;
@@ -6353,24 +6370,7 @@ const seedWitnessDeficitDeps = (params: {
     addSeed(`${FURN_FIX_PFX}${fId}`);
     addSeed(`${FURN_ESS_PFX}${fId}`);
   }
-  const viable: PowerGridWitness[] = [];
-  let bestW: PowerGridWitness | undefined;
-  let bestCost = Number.POSITIVE_INFINITY;
-  for (const w of witnessesForFurniture(env.state, fId)) {
-    if (w.maxCoverGameSeconds < minCoverGameSeconds - EPSILON) {
-      continue;
-    }
-    viable.push(w);
-    const cost = witnessMissingCost(env, s, w);
-    if (
-      bestW === undefined ||
-      cost < bestCost ||
-      (cost === bestCost && w.maxCoverGameSeconds > bestW.maxCoverGameSeconds)
-    ) {
-      bestW = w;
-      bestCost = cost;
-    }
-  }
+  const { viable, bestW } = selectViableWitnesses({ env, s, fId, minCoverGameSeconds, singleBestWitness });
   if (!bestW) {
     return;
   }
@@ -6465,15 +6465,16 @@ const propagateOpInputsDeficit = (params: {
   readonly op: ConstructiveOp;
   readonly hasQualities: boolean;
   readonly nextDist: number;
+  readonly alwaysPropagateInputs: boolean;
   readonly addKey: (k: string, d: number) => void;
 }): void => {
-  const { env, s, op, hasQualities, nextDist, addKey } = params;
+  const { env, s, op, hasQualities, nextDist, alwaysPropagateInputs, addKey } = params;
   const { state, index } = env;
   for (const inp of op.inputs) {
     const itemId = inp.key.startsWith(ITEM_PFX) ? inp.key.slice(ITEM_PFX.length) : undefined;
     const preserveTool = hasQualities && itemId !== undefined && index.registry.items.get(itemId)?.tool !== undefined;
     const keep = itemId !== undefined && (state.preserveSoleItems?.has(itemId) || preserveTool) ? 1 : 0;
-    if ((s.stock.get(inp.key) ?? 0) < inp.amount + keep - EPSILON) {
+    if (alwaysPropagateInputs || (s.stock.get(inp.key) ?? 0) < inp.amount + keep - EPSILON) {
       addKey(inp.key, nextDist);
     }
   }
@@ -6755,8 +6756,19 @@ const propagateDeficitBackward = (params: {
   readonly activeGroups: Set<string>;
   readonly requiredChoiceVariants: Set<string>;
   readonly needDamagedTarget: boolean;
+  readonly alwaysPropagateInputs?: boolean | undefined;
 }): RecipeDeficit => {
-  const { env, deficitIndex, s, distByKey, queue, activeGroups, requiredChoiceVariants, needDamagedTarget } = params;
+  const {
+    env,
+    deficitIndex,
+    s,
+    distByKey,
+    queue,
+    activeGroups,
+    requiredChoiceVariants,
+    needDamagedTarget,
+    alwaysPropagateInputs = false,
+  } = params;
   const addKey = (k: string, d: number) => {
     const prev = distByKey.get(k);
     if (prev === undefined || d < prev) {
@@ -6773,7 +6785,15 @@ const propagateDeficitBackward = (params: {
     const addNext = (nk: string) => addKey(nk, nextDist);
     for (const op of deficitIndex.opsByOutputKey.get(k) ?? []) {
       const opQualEntries = op.qualities ? Object.entries(op.qualities) : undefined;
-      propagateOpInputsDeficit({ env, s, op, hasQualities: Boolean(opQualEntries?.length), nextDist, addKey });
+      propagateOpInputsDeficit({
+        env,
+        s,
+        op,
+        hasQualities: Boolean(opQualEntries?.length),
+        nextDist,
+        alwaysPropagateInputs,
+        addKey,
+      });
       propagateOpWorkstationAndQualitiesDeficit({
         env,
         s,
@@ -6804,7 +6824,14 @@ const propagateDeficitBackward = (params: {
 
   const activeBudgets = collectActiveBudgetsForDeficit(env, deficitIndex, distByKey, needDamagedTarget);
   collectActiveGroupsForDeficit({ env, deficitIndex, distByKey, activeBudgets, activeGroups, needDamagedTarget });
-  return { distByKey, activeBudgets, activeGroups, requiredChoiceVariants, needDamagedTarget };
+  return {
+    distByKey,
+    activeBudgets,
+    activeGroups,
+    requiredChoiceVariants,
+    needDamagedTarget,
+    budgetScoreMemo: new Map(),
+  };
 };
 
 const scoreStockDeficitProgress = (
@@ -6969,34 +6996,6 @@ const scoreVariantDamageAndDonorsForDeficit = (
   return score;
 };
 
-const scoreVariantForDeficit = (params: {
-  readonly env: InternalEnv;
-  readonly gId: string;
-  readonly vIdx: number;
-  readonly v: PlacementVariantDelta;
-  readonly deficit: RecipeDeficit;
-}): number => {
-  const { env, gId, vIdx, v, deficit } = params;
-  let score = deficit.requiredChoiceVariants.has(choiceCountKey(gId, vIdx)) ? 250 : 0;
-  score += scoreVariantStockForDeficit(v, deficit.distByKey);
-  score += scoreVariantFurnitureForDeficit(env, v, deficit.distByKey);
-  score += scoreVariantDamageAndDonorsForDeficit(env, v, deficit);
-  for (const r of v.lootRolls) {
-    if (deficit.activeBudgets.has(r.budgetId)) {
-      score += 20;
-    }
-  }
-  for (const c of v.childGroups) {
-    if (deficit.activeGroups.has(c)) {
-      score += 15;
-    }
-  }
-  if (env.cone.trackedChoiceGroups.has(gId)) {
-    score += 1 + (vIdx >= 0 ? 0.001 : 0);
-  }
-  return score;
-};
-
 const scoreOptionDamageAndDonorsForDeficit = (
   env: InternalEnv,
   opt: LootRollOption,
@@ -7021,8 +7020,46 @@ const scoreOptionDamageAndDonorsForDeficit = (
   return score;
 };
 
-const scoreOptionForDeficit = (env: InternalEnv, opt: LootRollOption, deficit: RecipeDeficit): number => {
-  const { distByKey, activeBudgets } = deficit;
+const scoreBudgetForDeficit = (
+  env: InternalEnv,
+  bId: string,
+  deficit: RecipeDeficit,
+  visiting: Set<string>,
+): number => {
+  const cached = deficit.budgetScoreMemo.get(bId);
+  if (cached !== undefined) {
+    return cached;
+  }
+  if (!deficit.activeBudgets.has(bId) || visiting.has(bId)) {
+    return 0;
+  }
+  const ref = env.relevantBudgets.get(bId);
+  if (!ref || ref.options.length === 0) {
+    deficit.budgetScoreMemo.set(bId, 0);
+    return 0;
+  }
+  visiting.add(bId);
+  let best = 0;
+  for (const opt of ref.options) {
+    const sc = scoreOptionForDeficit(env, opt, deficit, visiting);
+    if (sc > best) {
+      best = sc;
+    }
+  }
+  visiting.delete(bId);
+  if (visiting.size === 0) {
+    deficit.budgetScoreMemo.set(bId, best);
+  }
+  return best;
+};
+
+const scoreOptionForDeficit = (
+  env: InternalEnv,
+  opt: LootRollOption,
+  deficit: RecipeDeficit,
+  visiting?: Set<string>,
+): number => {
+  const { distByKey } = deficit;
   let score = scoreOptionDamageAndDonorsForDeficit(env, opt, deficit);
   for (const e of opt.items) {
     const d = distByKey.get(`${ITEM_PFX}${e.item}`);
@@ -7036,10 +7073,43 @@ const scoreOptionForDeficit = (env: InternalEnv, opt: LootRollOption, deficit: R
       score += 100 / (1 + d);
     }
   }
-  for (const sub of opt.subRolls) {
-    if (activeBudgets.has(sub.budgetId)) {
-      score += 20;
+  if (opt.subRolls.length > 0) {
+    const seen = visiting ?? new Set<string>();
+    for (const sub of opt.subRolls) {
+      const subScore = scoreBudgetForDeficit(env, sub.budgetId, deficit, seen);
+      if (subScore > 0) {
+        score += 0.7 * subScore;
+      }
     }
+  }
+  return score;
+};
+
+const scoreVariantForDeficit = (params: {
+  readonly env: InternalEnv;
+  readonly gId: string;
+  readonly vIdx: number;
+  readonly v: PlacementVariantDelta;
+  readonly deficit: RecipeDeficit;
+}): number => {
+  const { env, gId, vIdx, v, deficit } = params;
+  let score = deficit.requiredChoiceVariants.has(choiceCountKey(gId, vIdx)) ? 250 : 0;
+  score += scoreVariantStockForDeficit(v, deficit.distByKey);
+  score += scoreVariantFurnitureForDeficit(env, v, deficit.distByKey);
+  score += scoreVariantDamageAndDonorsForDeficit(env, v, deficit);
+  for (const r of v.lootRolls) {
+    const subScore = scoreBudgetForDeficit(env, r.budgetId, deficit, new Set());
+    if (subScore > 0) {
+      score += 0.7 * subScore;
+    }
+  }
+  for (const c of v.childGroups) {
+    if (deficit.activeGroups.has(c)) {
+      score += 15;
+    }
+  }
+  if (env.cone.trackedChoiceGroups.has(gId)) {
+    score += 1 + (vIdx >= 0 ? 0.001 : 0);
   }
   return score;
 };
@@ -7269,6 +7339,439 @@ const collectOrderedDeficitOps = (
   return [...candidateOps.entries()]
     .map(([op, bestDist]) => ({ op, bestDist }))
     .sort((a, b) => a.bestDist - b.bestDist);
+};
+
+// ---- Public API 1: solveConstructiveMaxTarget ----
+
+const hasReplenishingTarget = (query: ConstructiveQuery): boolean => {
+  for (const itemId of query.itemWeights?.keys() ?? []) {
+    if (query.state.replenishingItems.has(itemId)) {
+      return true;
+    }
+  }
+  for (const liq of query.liquidWeights?.keys() ?? []) {
+    if (query.state.replenishingLiquids.has(liq)) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const computeMaxTargetDeficit = (env: InternalEnv, deficitIndex: RecipeDeficitIndex, s: SearchState): RecipeDeficit => {
+  const distByKey = new Map<string, number>();
+  const queue: string[] = [];
+  for (const k of env.cone.targetWeights.keys()) {
+    distByKey.set(k, 0);
+    queue.push(k);
+  }
+  return propagateDeficitBackward({
+    env,
+    deficitIndex,
+    s,
+    distByKey,
+    queue,
+    activeGroups: new Set(),
+    requiredChoiceVariants: new Set(),
+    needDamagedTarget: false,
+    alwaysPropagateInputs: true,
+  });
+};
+
+const pickMaxTargetDirectGainStep = (
+  env: InternalEnv,
+  cur: SearchState,
+  contestedOps: readonly ConstructiveOp[],
+  best: number,
+): SearchState | undefined => {
+  let nextBestState: SearchState | undefined;
+  let nextBestGain = Number.NEGATIVE_INFINITY;
+  const consider = (cand: SearchState) => {
+    const score = computeScore(cand.stock, env.cone.targetWeights);
+    if (score > nextBestGain) {
+      nextBestGain = score;
+      nextBestState = cand;
+    }
+  };
+  for (const op of contestedOps) {
+    if (!op.outputs.some((o) => env.cone.targetWeights.has(o.key))) {
+      continue;
+    }
+    for (const ch of executeSingleOp(env, cur, op)) {
+      consider(ch);
+    }
+  }
+  for (const ch of expandEmbeddedDonorActions(env, cur)) {
+    consider(ch);
+  }
+  return nextBestState && nextBestGain > best + EPSILON ? nextBestState : undefined;
+};
+
+const pickMaxTargetDeficitOpStep = (params: {
+  readonly env: InternalEnv;
+  readonly cur: SearchState;
+  readonly deficit: RecipeDeficit;
+  readonly deficitIndex: RecipeDeficitIndex;
+  readonly baseScore: number;
+  readonly seen: ReadonlySet<string>;
+}): SearchState | undefined => {
+  const { env, cur, deficit, deficitIndex, baseScore, seen } = params;
+  let bestNext: SearchState | undefined;
+  let bestGain = 0;
+  for (const op of collectDeficitCandidateOps(deficitIndex, deficit.distByKey)) {
+    if (op.inputs.some((inp) => env.cone.targetWeights.has(inp.key))) {
+      continue;
+    }
+    for (const ch of executeSingleOp(env, cur, op)) {
+      if (computeScore(ch.stock, env.cone.targetWeights) < baseScore - EPSILON) {
+        continue;
+      }
+      const sc = scoreDeficitProgress(cur, ch, deficit);
+      if (sc > bestGain && !seen.has(serializeSearchState(ch, env.cone.trackedChoiceGroups))) {
+        bestGain = sc;
+        bestNext = ch;
+      }
+    }
+  }
+  return bestNext;
+};
+
+const pickMaxTargetDeficitRollOrChoice = (
+  env: InternalEnv,
+  cur: SearchState,
+  deficit: RecipeDeficit,
+  seen: ReadonlySet<string>,
+): SearchState | undefined => {
+  const budgetPick = pickBestDeficitBudget({ env, cur, deficit, greedyOnly: true, batchGreedy: false });
+  if (budgetPick && budgetPick.topScore > 0 && budgetPick.children.length > 0) {
+    const ch = budgetPick.children[0]!;
+    if (!seen.has(serializeSearchState(ch, env.cone.trackedChoiceGroups))) {
+      return ch;
+    }
+  }
+  const groupPick = pickBestDeficitGroup({ env, cur, deficit, greedyOnly: true, batchGreedy: false });
+  if (groupPick && groupPick.topScore > 0 && groupPick.children.length > 0) {
+    const ch = groupPick.children[0]!;
+    if (!seen.has(serializeSearchState(ch, env.cone.trackedChoiceGroups))) {
+      return ch;
+    }
+  }
+  return undefined;
+};
+
+const pickBestScoredChild = (
+  children: SearchState[],
+  targetWeights: ReadonlyMap<string, number>,
+): SearchState | undefined => {
+  if (children.length === 0) {
+    return undefined;
+  }
+  children.sort((a, b) => computeScore(b.stock, targetWeights) - computeScore(a.stock, targetWeights));
+  return children[0]!;
+};
+
+const pickMaxTargetFallbackStep = (
+  env: InternalEnv,
+  cur: SearchState,
+  contestedOps: readonly ConstructiveOp[],
+): SearchState | undefined => {
+  const gId = pickFirstActiveKey(cur.pendingGroupCounts, env.relevantGroups);
+  if (gId !== undefined) {
+    const pick = pickBestScoredChild(expandChoiceGroupStep(env, cur, gId), env.cone.targetWeights);
+    if (pick) {
+      return pick;
+    }
+  }
+  const bId = pickFirstActiveKey(cur.rolls, env.relevantBudgets);
+  if (bId !== undefined) {
+    const pick = pickBestScoredChild(expandBudgetRollStep(env, cur, bId), env.cone.targetWeights);
+    if (pick) {
+      return pick;
+    }
+  }
+  for (const op of contestedOps) {
+    if (op.inputs.some((inp) => env.cone.targetWeights.has(inp.key))) {
+      continue;
+    }
+    const children = executeSingleOp(env, cur, op);
+    if (children.length > 0) {
+      return children[0]!;
+    }
+  }
+  const charged = expandFiniteChargerActions(env, cur);
+  return charged[0];
+};
+
+const stepMaxTargetGreedy = (params: {
+  readonly env: InternalEnv;
+  readonly deficitIndex: RecipeDeficitIndex;
+  readonly cur: SearchState;
+  readonly contestedOps: readonly ConstructiveOp[];
+  readonly baseScore: number;
+  readonly seen: ReadonlySet<string>;
+}): SearchState | undefined => {
+  const { env, deficitIndex, cur, contestedOps, baseScore, seen } = params;
+  const direct = pickMaxTargetDirectGainStep(env, cur, contestedOps, baseScore);
+  if (direct) {
+    return direct;
+  }
+  const deficit = computeMaxTargetDeficit(env, deficitIndex, cur);
+  return (
+    pickMaxTargetDeficitOpStep({ env, cur, deficit, deficitIndex, baseScore, seen }) ??
+    pickMaxTargetDeficitRollOrChoice(env, cur, deficit, seen) ??
+    pickMaxTargetFallbackStep(env, cur, contestedOps)
+  );
+};
+
+const runMaxTargetGreedy = (params: {
+  readonly env: InternalEnv;
+  readonly deficitIndex: RecipeDeficitIndex;
+  readonly root: SearchState;
+  readonly uncontestedOps: readonly ConstructiveOp[];
+  readonly contestedOps: readonly ConstructiveOp[];
+  readonly goal: number;
+}): number => {
+  const { env, deficitIndex, root, uncontestedOps, contestedOps, goal } = params;
+  let cur = cloneSearchState(root);
+  let best = computeScore(cur.stock, env.cone.targetWeights);
+  const seen = new Set<string>();
+  const maxSteps = Math.max(128, env.cone.ops.length + 64);
+  for (let step = 0; step < maxSteps; step += 1) {
+    if (!normalizeState(env, cur, uncontestedOps)) {
+      break;
+    }
+    const baseScore = computeScore(cur.stock, env.cone.targetWeights);
+    best = Math.max(best, baseScore);
+    if (best >= goal || best === Number.POSITIVE_INFINITY) {
+      return best;
+    }
+    const sig = serializeSearchState(cur, env.cone.trackedChoiceGroups);
+    if (seen.has(sig)) {
+      break;
+    }
+    seen.add(sig);
+    const next = stepMaxTargetGreedy({ env, deficitIndex, cur, contestedOps, baseScore, seen });
+    if (!next) {
+      break;
+    }
+    cur = next;
+  }
+  return Math.max(best, computeScore(cur.stock, env.cone.targetWeights));
+};
+
+const buildMaxTargetCone = (query: ConstructiveQuery): ConeData => {
+  const cone = createEmptyCone();
+  const builder = createConeBuilder({
+    index: query.index,
+    world: query.world,
+    state: query.state,
+    cone,
+  });
+  for (const [id, w] of query.itemWeights ?? []) {
+    if (w > 0) {
+      const k = `${ITEM_PFX}${id}`;
+      cone.targetWeights.set(k, w);
+      builder.queueKey(k);
+    }
+  }
+  for (const [liq, w] of query.liquidWeights ?? []) {
+    if (w > 0) {
+      const k = `${LIQ_PFX}${liq}`;
+      cone.targetWeights.set(k, w);
+      builder.queueKey(k);
+    }
+  }
+  for (const [entId, w] of query.entityWeights ?? []) {
+    if (w > 0) {
+      cone.targetWeights.set(`${FURN_REM_PFX}${entId}`, w);
+      cone.targetWeights.set(`${FURN_FIX_PFX}${entId}`, w);
+      cone.targetWeights.set(`${FURN_ESS_PFX}${entId}`, w);
+      builder.queueKey(`${FURN_REM_PFX}${entId}`);
+    }
+  }
+  drainConeBuilder(builder);
+  return cone;
+};
+
+interface MaxTargetSearchContext {
+  readonly env: InternalEnv;
+  readonly query: ConstructiveQuery;
+  readonly deficitIndex: RecipeDeficitIndex;
+  readonly uncontestedOps: readonly ConstructiveOp[];
+  readonly contestedOps: readonly ConstructiveOp[];
+  readonly duals: { readonly upperBound: (s: SearchState) => number };
+  readonly visited: Set<string>;
+  best: number;
+  expanded: number;
+  exhausted: boolean;
+}
+
+const isMaxTargetPrunedByBound = (query: ConstructiveQuery, ub: number, best: number): boolean =>
+  ub + DUAL_TOL <= best ||
+  (Boolean(query.stopBelowGoal) && query.goal < Number.POSITIVE_INFINITY && ub + DUAL_TOL < query.goal);
+
+const exploreMaxTargetChildren = (ctx: MaxTargetSearchContext, children: readonly SearchState[]): boolean => {
+  for (const next of children) {
+    if (exploreMaxTargetDfs(ctx, next)) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const exploreMaxTargetActions = (ctx: MaxTargetSearchContext, cur: SearchState, deficit: RecipeDeficit): boolean => {
+  const { env, deficitIndex, contestedOps } = ctx;
+  const tried = new Set<ConstructiveOp>();
+  for (const { op } of collectOrderedDeficitOps(deficitIndex, deficit.distByKey)) {
+    tried.add(op);
+    if (exploreMaxTargetChildren(ctx, executeSingleOp(env, cur, op))) {
+      return true;
+    }
+  }
+  for (const op of contestedOps) {
+    if (!tried.has(op) && exploreMaxTargetChildren(ctx, executeSingleOp(env, cur, op))) {
+      return true;
+    }
+  }
+  return (
+    exploreMaxTargetChildren(ctx, expandEmbeddedDonorActions(env, cur)) ||
+    exploreMaxTargetChildren(ctx, expandFiniteChargerActions(env, cur))
+  );
+};
+
+const pickMaxTargetDfsBranch = (
+  env: InternalEnv,
+  cur: SearchState,
+  deficit: RecipeDeficit,
+): readonly SearchState[] | undefined => {
+  const groupPick = pickBestDeficitGroup({ env, cur, deficit });
+  if (groupPick) {
+    return groupPick.children;
+  }
+  const budgetPick = pickBestDeficitBudget({ env, cur, deficit });
+  if (budgetPick) {
+    return budgetPick.children;
+  }
+  const gId = pickFirstActiveKey(cur.pendingGroupCounts, env.relevantGroups);
+  if (gId !== undefined) {
+    return expandChoiceGroupStep(env, cur, gId);
+  }
+  const bId = pickFirstActiveKey(cur.rolls, env.relevantBudgets);
+  if (bId !== undefined) {
+    return expandBudgetRollStep(env, cur, bId);
+  }
+  return undefined;
+};
+
+const exploreMaxTargetDfs = (ctx: MaxTargetSearchContext, cur: SearchState): boolean => {
+  const { env, query, deficitIndex, uncontestedOps, duals, visited } = ctx;
+  if (!normalizeState(env, cur, uncontestedOps)) {
+    return false;
+  }
+  ctx.best = Math.max(ctx.best, computeScore(cur.stock, env.cone.targetWeights));
+  if (ctx.best >= query.goal || ctx.best === Number.POSITIVE_INFINITY) {
+    return true;
+  }
+  if (isMaxTargetPrunedByBound(query, duals.upperBound(cur), ctx.best)) {
+    return false;
+  }
+  const sig = serializeSearchState(cur, env.cone.trackedChoiceGroups);
+  if (visited.has(sig)) {
+    return false;
+  }
+  visited.add(sig);
+  ctx.expanded += 1;
+  if (ctx.expanded >= MAX_CONSTRUCTIVE_STATES) {
+    ctx.exhausted = true;
+    return true;
+  }
+  const deficit = computeMaxTargetDeficit(env, deficitIndex, cur);
+  const branch = pickMaxTargetDfsBranch(env, cur, deficit);
+  if (branch) {
+    return exploreMaxTargetChildren(ctx, branch);
+  }
+  return exploreMaxTargetActions(ctx, cur, deficit);
+};
+
+/**
+ * Exact bounded constructive allocation witness: returns the maximum realizable target weight
+ * (capped at `goal` when reached early) and `unproven: true` if `MAX_CONSTRUCTIVE_STATES` or
+ * `RECIPE_COMBINATION_CAP` is hit before proving optimality or reaching `goal`.
+ */
+export const solveConstructiveMaxTarget = (query: ConstructiveQuery): ConstructiveResult => {
+  if (hasReplenishingTarget(query)) {
+    return { value: Number.POSITIVE_INFINITY, unproven: false };
+  }
+  const cone = buildMaxTargetCone(query);
+  const { relevantBudgets, relevantGroups } = query.directOnly
+    ? { relevantBudgets: new Map<string, ConeBudgetRef>(), relevantGroups: new Map<string, ConeGroupRef>() }
+    : collectRelevantExclusiveSources(query.world, cone);
+
+  const env: InternalEnv = {
+    index: query.index,
+    world: query.world,
+    state: query.state,
+    directOnly: query.directOnly,
+    segments: buildPowerPhaseSegments(query.index.registry.dayCycle),
+    cone,
+    relevantBudgets,
+    relevantGroups,
+    lockedByGroup: new Map(),
+    lockedChoices: [],
+    repairTargetMode: false,
+  };
+  const root = seedInitialState(env);
+  if (!root) {
+    return { value: 0, unproven: false };
+  }
+  const directScore = computeScore(root.stock, cone.targetWeights);
+  if (directScore >= query.goal) {
+    return { value: directScore, unproven: false };
+  }
+
+  const { uncontestedOps, contestedOps } = analyzeContention(env);
+  normalizeState(env, root, uncontestedOps);
+  let best = computeScore(root.stock, cone.targetWeights);
+  if (best >= query.goal || best === Number.POSITIVE_INFINITY) {
+    return { value: best, unproven: false };
+  }
+
+  const duals = createDualEvaluator(env, cone.targetWeights);
+  const rootUb = duals.upperBound(root);
+  if (!cone.truncatedCombinations && isMaxTargetPrunedByBound(query, rootUb, best)) {
+    return { value: best, unproven: false };
+  }
+
+  const deficitIndex = buildRecipeDeficitIndex(env, contestedOps);
+  best = Math.max(
+    best,
+    runMaxTargetGreedy({ env, deficitIndex, root, uncontestedOps, contestedOps, goal: query.goal }),
+  );
+  if (
+    best >= query.goal ||
+    best === Number.POSITIVE_INFINITY ||
+    (!cone.truncatedCombinations && rootUb + DUAL_TOL <= best)
+  ) {
+    return { value: best, unproven: false };
+  }
+
+  const ctx: MaxTargetSearchContext = {
+    env,
+    query,
+    deficitIndex,
+    uncontestedOps,
+    contestedOps,
+    duals,
+    visited: new Set<string>(),
+    best,
+    expanded: 0,
+    exhausted: false,
+  };
+  exploreMaxTargetDfs(ctx, root);
+  const reachedGoal = ctx.best >= query.goal || ctx.best === Number.POSITIVE_INFINITY;
+  return {
+    value: ctx.best,
+    unproven: (ctx.exhausted || cone.truncatedCombinations) && !reachedGoal,
+  };
 };
 
 // ---- Public API 2: solveConstructiveBundle (power providers + cables + residual liquids) ----
@@ -8081,13 +8584,43 @@ const seedAttachmentWearGunDeps = (
   }
 };
 
-const seedRepairWearDeps = (
-  env: InternalEnv,
-  s: SearchState,
-  recipe: RecipeDef,
-  addSeed: (k: string) => void,
-): void => {
-  seedRepairActorAndBlowDeps(env, s, addSeed);
+const hasAvailableActorOrBlowWearInState = (env: InternalEnv, s: SearchState): boolean => {
+  for (const aId of env.cone.coneActorDamageIds) {
+    if ((s.stock.get(`${ACTOR_PFX}${aId}`) ?? 0) >= 1) {
+      return true;
+    }
+  }
+  const { registry } = env.index;
+  for (const itemId of env.cone.coneRepairBlowItems) {
+    if ((s.stock.get(`${ITEM_PFX}${itemId}`) ?? 0) < 1) {
+      continue;
+    }
+    const def = registry.items.get(itemId);
+    const drain = def?.tool?.cut ? cutToolStrikeFuel(registry, def) : 0;
+    if (drain <= EPSILON) {
+      return true;
+    }
+    const accepts = def?.consumableSlot?.accepts ?? [];
+    if (
+      accepts.some((cId) => (s.consumableCells.get(cId) ?? []).some((b) => b.count > 0 && b.charge + EPSILON >= drain))
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const seedRepairWearDeps = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly recipe: RecipeDef;
+  readonly forceActorAndBlowDeps: boolean;
+  readonly addSeed: (k: string) => void;
+}): void => {
+  const { env, s, recipe, forceActorAndBlowDeps, addSeed } = params;
+  if (forceActorAndBlowDeps || !hasAvailableActorOrBlowWearInState(env, s)) {
+    seedRepairActorAndBlowDeps(env, s, addSeed);
+  }
   if (!(recipe.repair?.entity || recipe.repair?.block) && 'item' in recipe.result) {
     seedAttachmentWearGunDeps(env, s, recipe.result.item, addSeed);
   }
@@ -8095,7 +8628,8 @@ const seedRepairWearDeps = (
 
 interface PostSpendDeficitFlags {
   anyPostSpendStationFail: boolean;
-  anyPostSpendQualityFail: boolean;
+  anyPostSpendJointQualityFail: boolean;
+  readonly failedPostSpendQualities: Set<string>;
   anyPostSpendRepairTargetFail: boolean;
   anyPostSpendRepairWearFail: boolean;
 }
@@ -8163,6 +8697,33 @@ const seedQualityConflictComboInputs = (
   }
 };
 
+const recordFailedPostSpendQualities = (
+  env: InternalEnv,
+  wsBranches: readonly { readonly state: SearchState; readonly durationGameSeconds: number }[],
+  qualities: RecipeDef['qualities'],
+  flags: PostSpendDeficitFlags,
+): void => {
+  let anyIndividualFail = false;
+  for (const [q, lvl] of Object.entries(qualities)) {
+    const individualOk = wsBranches.some((wb) =>
+      stateSatisfiesQualityInState({
+        env,
+        s: wb.state,
+        quality: q,
+        level: lvl,
+        durationGameSeconds: wb.durationGameSeconds,
+      }),
+    );
+    if (!individualOk) {
+      flags.failedPostSpendQualities.add(q);
+      anyIndividualFail = true;
+    }
+  }
+  if (!anyIndividualFail) {
+    flags.anyPostSpendJointQualityFail = true;
+  }
+};
+
 const checkPostSpendStationAndQualityDeficit = (params: {
   readonly env: InternalEnv;
   readonly postSpend: SearchState;
@@ -8192,7 +8753,7 @@ const checkPostSpendStationAndQualityDeficit = (params: {
     (wb) => applyRecipeQualitiesToBranch(env, wb.state, recipe.qualities, wb.durationGameSeconds).length > 0,
   );
   if (!qualOk) {
-    flags.anyPostSpendQualityFail = true;
+    recordFailedPostSpendQualities(env, wsBranches, recipe.qualities, flags);
     if (qualitiesOkBeforeSpend) {
       seedQualityConflictComboInputs(env.index.registry, combo, addSeed);
     }
@@ -8247,7 +8808,8 @@ const seedRecipeStationAndQualityDeficits = (params: {
   }
   for (const [q, lvl] of Object.entries(recipe.qualities)) {
     if (
-      flags.anyPostSpendQualityFail ||
+      flags.anyPostSpendJointQualityFail ||
+      flags.failedPostSpendQualities.has(q) ||
       !stateSatisfiesQualityInState({ env, s, quality: q, level: lvl, durationGameSeconds: baseDurationGameSeconds })
     ) {
       seedQualityDeficitDeps({ env, s, q, lvl, addKey: addSeed, activeGroups, requiredChoiceVariants });
@@ -8276,8 +8838,9 @@ const seedRecipeRepairDeficits = (params: {
       hasActiveRecurringRepairWearInState(env, s, recipe)
     )
   ) {
-    seedRepairWearDeps(env, s, recipe, addSeed);
-    return true;
+    const hasWorldWearSource = !flags.anyPostSpendRepairWearFail && hasAvailableActorOrBlowWearInState(env, s);
+    seedRepairWearDeps({ env, s, recipe, forceActorAndBlowDeps: flags.anyPostSpendRepairWearFail, addSeed });
+    return !hasWorldWearSource;
   }
   return false;
 };
@@ -8315,7 +8878,8 @@ const computeRecipeDeficit = (params: {
   );
   const flags: PostSpendDeficitFlags = {
     anyPostSpendStationFail: false,
-    anyPostSpendQualityFail: false,
+    anyPostSpendJointQualityFail: false,
+    failedPostSpendQualities: new Set<string>(),
     anyPostSpendRepairTargetFail: false,
     anyPostSpendRepairWearFail: false,
   };
@@ -8392,23 +8956,76 @@ const tryRepairWearGreedyStep = (env: InternalEnv, cur: SearchState): GreedyStep
   return wearStates.length > 0 ? { tag: 'advance', next: wearStates[0]! } : undefined;
 };
 
+interface GreedyTargetReadiness {
+  readonly station: string | undefined;
+  readonly stationOk: boolean;
+  readonly satisfiedQualities: readonly (readonly [string, number])[];
+  readonly baseDurationGameSeconds: number;
+}
+
+const snapshotGreedyTargetReadiness = (env: InternalEnv, s: SearchState): GreedyTargetReadiness => {
+  const recipe = env.targetRecipe!;
+  const station = typeof recipe.workstation === 'string' ? recipe.workstation : undefined;
+  const baseDurationGameSeconds = recipeWorkDurationSeconds(
+    env.index.registry,
+    recipe,
+    env.state.skills,
+    activeWorkstationBonus(env, s, station),
+  );
+  const stationOk = station !== undefined && resolveWorkstationBranches(env, s, recipe, true).length > 0;
+  const satisfiedQualities: (readonly [string, number])[] = [];
+  for (const [q, lvl] of Object.entries(recipe.qualities)) {
+    if (
+      stateSatisfiesQualityInState({ env, s, quality: q, level: lvl, durationGameSeconds: baseDurationGameSeconds })
+    ) {
+      satisfiedQualities.push([q, lvl]);
+    }
+  }
+  return { station, stationOk, satisfiedQualities, baseDurationGameSeconds };
+};
+
+const regressedTargetReadiness = (env: InternalEnv, ch: SearchState, readiness: GreedyTargetReadiness): boolean => {
+  if (readiness.stationOk && resolveWorkstationBranches(env, ch, env.targetRecipe!, true).length === 0) {
+    return true;
+  }
+  for (const [q, lvl] of readiness.satisfiedQualities) {
+    if (
+      !stateSatisfiesQualityInState({
+        env,
+        s: ch,
+        quality: q,
+        level: lvl,
+        durationGameSeconds: readiness.baseDurationGameSeconds,
+      })
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
 const scoreComboGreedyOpCandidate = (params: {
+  readonly env: InternalEnv;
   readonly combo: readonly ResourceAmount[];
   readonly cur: SearchState;
   readonly ch: SearchState;
   readonly deficit: RecipeDeficit;
-  readonly preserveSole: ReadonlySet<string> | undefined;
+  readonly readiness: GreedyTargetReadiness;
 }): number => {
-  const { combo, cur, ch, deficit, preserveSole } = params;
-  let regressedTarget = false;
+  const { env, combo, cur, ch, deficit, readiness } = params;
+  const preserveSole = env.state.preserveSoleItems;
+  let penalty = 0;
   for (const inp of combo) {
     const need = comboKeyNeed(inp, preserveSole);
     if ((cur.stock.get(inp.key) ?? 0) >= need - EPSILON && (ch.stock.get(inp.key) ?? 0) < need - EPSILON) {
-      regressedTarget = true;
+      penalty += 60;
       break;
     }
   }
-  return scoreDeficitProgress(cur, ch, deficit) - (regressedTarget ? 60 : 0);
+  if (regressedTargetReadiness(env, ch, readiness)) {
+    penalty += 120;
+  }
+  return scoreDeficitProgress(cur, ch, deficit) - penalty;
 };
 
 const pickComboGreedyOpStep = (params: {
@@ -8420,7 +9037,7 @@ const pickComboGreedyOpStep = (params: {
   readonly seen: ReadonlySet<string>;
 }): GreedyStepOutcome | undefined => {
   const { env, cur, deficit, deficitIndex, combo, seen } = params;
-  const preserveSole = env.state.preserveSoleItems;
+  const readiness = snapshotGreedyTargetReadiness(env, cur);
   let bestOpNext: SearchState | undefined;
   let bestOpScore = 0;
   for (const op of collectDeficitCandidateOps(deficitIndex, deficit.distByKey)) {
@@ -8428,7 +9045,7 @@ const pickComboGreedyOpStep = (params: {
       if (canExecuteTargetRecipeInState(env, ch)) {
         return { tag: 'solved' };
       }
-      const sc = scoreComboGreedyOpCandidate({ combo, cur, ch, deficit, preserveSole });
+      const sc = scoreComboGreedyOpCandidate({ env, combo, cur, ch, deficit, readiness });
       if (sc > bestOpScore && !seen.has(serializeSearchState(ch, env.cone.trackedChoiceGroups))) {
         bestOpScore = sc;
         bestOpNext = ch;

@@ -14,7 +14,7 @@ import { disassemblyLiquidOutputs, disassemblyOutputs, pieceDisassemblyOutputs }
 import { damageAtCondition, repairCeiling } from './items.ts';
 import { isMachine } from './machineWork.ts';
 import { modified } from './modifiers.ts';
-import { type StaticReachabilityIndex, spentCaseId, vehicleFittingPlan } from './reachabilityIndex.ts';
+import { cachedVehicleFittingPlan, type StaticReachabilityIndex, spentCaseId } from './reachabilityIndex.ts';
 import {
   buildPowerPhaseSegments,
   chargerAddedChargeUnits,
@@ -2334,7 +2334,7 @@ const buildReverseSourceMaps = (
   }
   const vehicleSources = new Map<string, { readonly vIdx: number; readonly fittingId: string }[]>();
   for (const [vIdx, veh] of world.vehicles.entries()) {
-    for (const fit of vehicleFittingPlan(index.registry, veh.blueprint, veh.removed)) {
+    for (const fit of cachedVehicleFittingPlan(index, veh.blueprint, veh.removed)) {
       if (fit.removable) {
         pushListEntry(vehicleSources, fit.part, { vIdx, fittingId: fit.id });
       }
@@ -2841,7 +2841,7 @@ const expandConeItemVehicles = (
   const { index, world } = ctx;
   for (const vs of ctx.vehicleSources.get(itemId) ?? []) {
     const veh = world.vehicles[vs.vIdx]!;
-    const plan = vehicleFittingPlan(index.registry, veh.blueprint, veh.removed);
+    const plan = cachedVehicleFittingPlan(index, veh.blueprint, veh.removed);
     const addFittingWithDependants = (fitId: string) => {
       const key = `${VEHICLE_PREFIX}${vs.vIdx}:${fitId}`;
       if (cone.vehicleKeys.has(key)) {
@@ -4794,10 +4794,10 @@ const roleProgDominates = (a: ProgSnapshot, b: ProgSnapshot, role: string, regis
 const progDominates = (a: ProgSnapshot, b: ProgSnapshot, roles: readonly string[], registry: Registry): boolean =>
   roles.every((role) => roleProgDominates(a, b, role, registry));
 
-const indexVehiclePartKeysByItem = (registry: Registry, world: WorldSources): Map<string, string[]> => {
+const indexVehiclePartKeysByItem = (index: StaticReachabilityIndex, world: WorldSources): Map<string, string[]> => {
   const out = new Map<string, string[]>();
   for (const [vIdx, veh] of world.vehicles.entries()) {
-    for (const fit of vehicleFittingPlan(registry, veh.blueprint, veh.removed)) {
+    for (const fit of cachedVehicleFittingPlan(index, veh.blueprint, veh.removed)) {
       if (!fit.removable) {
         continue;
       }
@@ -4926,7 +4926,7 @@ export class SkillProgressionEngine {
     this.world = world;
     const { registry } = index;
     this.segments = buildPowerPhaseSegments(registry.dayCycle);
-    this.vehiclePartKeysByItem = indexVehiclePartKeysByItem(registry, world);
+    this.vehiclePartKeysByItem = indexVehiclePartKeysByItem(index, world);
     this.hasProgressionContent = claimed(registry.skillProgression, 'progression') !== undefined;
 
     for (const [role, level] of startingSkills) {
@@ -4978,7 +4978,7 @@ export class SkillProgressionEngine {
   private seedVehicleStock(stock: Map<string, number>): void {
     const { index, world } = this;
     for (const [vIdx, vehicle] of world.vehicles.entries()) {
-      for (const fitting of vehicleFittingPlan(index.registry, vehicle.blueprint, vehicle.removed)) {
+      for (const fitting of cachedVehicleFittingPlan(index, vehicle.blueprint, vehicle.removed)) {
         if (fitting.removable) {
           addStock(stock, `${VEHICLE_PREFIX}${vIdx}:${fitting.id}`, vehicle.count);
         }
@@ -7746,7 +7746,7 @@ export class SkillProgressionEngine {
     const { pool, prog, cone, state, pushChild } = params;
     this.expandBoardingProducers(params);
     for (const [vIdx, veh] of this.world.vehicles.entries()) {
-      const plan = vehicleFittingPlan(this.index.registry, veh.blueprint, veh.removed);
+      const plan = cachedVehicleFittingPlan(this.index, veh.blueprint, veh.removed);
       for (const fit of plan) {
         const vKey = `${VEHICLE_PREFIX}${vIdx}:${fit.id}`;
         const curCount = pool.stock.get(vKey) ?? 0;
@@ -10065,9 +10065,8 @@ export class SkillProgressionEngine {
   }
 
   private addVehicleSupplySteps(cone: RelevanceCone, addSup: (k: string, s: WitnessSupplyStep) => void): void {
-    const { registry } = this.index;
     for (const [vIdx, veh] of this.world.vehicles.entries()) {
-      for (const fit of vehicleFittingPlan(registry, veh.blueprint, veh.removed)) {
+      for (const fit of cachedVehicleFittingPlan(this.index, veh.blueprint, veh.removed)) {
         if (fit.removable && cone.vehicleKeys.has(`${VEHICLE_PREFIX}${vIdx}:${fit.id}`) && cone.items.has(fit.part)) {
           addSup(`item:${fit.part}`, { kind: 'vehicle', vIdx, fitId: fit.id });
         }

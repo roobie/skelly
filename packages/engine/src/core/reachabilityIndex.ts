@@ -2,6 +2,7 @@
 // Built once per immutable registry (passed via `ReachabilityScope.index`) and never cached in a global
 // `WeakMap<Registry, ...>` because unit tests mutate registries in place.
 
+import { compareCodeUnits } from './codeUnitOrder.ts';
 import type { FurnitureDef, ItemDef, RecipeDef, Registry } from './content.ts';
 import { isLongGun } from './firearmFitting.ts';
 import type { LootContext } from './loot.ts';
@@ -203,6 +204,22 @@ export const vehicleFittingPlan = (
   return plans;
 };
 
+export const cachedVehicleFittingPlan = (
+  index: StaticReachabilityIndex,
+  blueprintId: string,
+  removed?: readonly string[],
+): readonly VehicleFittingPlan[] => {
+  const key =
+    removed && removed.length > 0 ? `${blueprintId}\0${[...removed].sort(compareCodeUnits).join('\0')}` : blueprintId;
+  const cached = index.vehicleFittingPlanCache.get(key);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const plan = vehicleFittingPlan(index.registry, blueprintId, removed);
+  index.vehicleFittingPlanCache.set(key, plan);
+  return plan;
+};
+
 export interface TemplatePieceSummary {
   readonly furniture: string;
   readonly pos: readonly [number, number, number];
@@ -324,6 +341,7 @@ export interface StaticReachabilityIndex {
   readonly boardingsByTakeApartQuality: ReadonlyMap<string, readonly string[]>;
   readonly boardingsByTakeApartSkill: ReadonlyMap<string, readonly string[]>;
   readonly templateSummaries: Map<CompiledTemplate, TemplateSummary>;
+  readonly vehicleFittingPlanCache: Map<string, readonly VehicleFittingPlan[]>;
 }
 
 const pushMapList = <K, V>(map: Map<K, V[]>, key: K, value: V): void => {
@@ -931,6 +949,7 @@ export const buildStaticIndex = (registry: Registry): StaticReachabilityIndex =>
     furnitureByPartServiceSkill: furnitureMaps.furnitureByPartServiceSkill,
     ...boardingMaps,
     templateSummaries: new Map(),
+    vehicleFittingPlanCache: new Map(),
   };
 };
 
@@ -1031,6 +1050,7 @@ export const withIndexRegistry = (index: StaticReachabilityIndex, registry: Regi
   ...index,
   registry,
   templateSummaries: new Map(),
+  vehicleFittingPlanCache: new Map(),
 });
 
 /**

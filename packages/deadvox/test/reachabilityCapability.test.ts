@@ -7618,4 +7618,402 @@ describe('runtime-faithful capability validation', () => {
       'items:fixture_sk_custom_cutter',
     );
   });
+
+  it('guides nested sub-roll deficits, guards consumable/distinct-group power witnesses, and unlocks power-gated skills', () => {
+    const registry = fresh();
+    putItem(registry, materialItem('fixture_opt_out'));
+    putItem(registry, materialItem('fixture_opt_comp'));
+    putItem(registry, materialItem('fixture_opt_scrap'));
+    putItem(registry, materialItem('fixture_opt_distract'));
+
+    // 1. Nested subRolls budget deficit scoring & deficit-guided max-target across competing loot tables:
+    //    outer table -> mid table -> leaf table yielding fuel jug needed to craft cable/power a generator.
+    putItem(
+      registry,
+      materialItem('fixture_opt_jug', {
+        vessel: {
+          capacityMicrolitres: 1_000_000,
+          accepts: ['gasoline'],
+          initialContents: { kind: 'filled', liquid: 'gasoline', volumeMicrolitres: 1_000_000 },
+        },
+      }),
+    );
+    registry.itemEconomy.set('fixture_opt_jug', { id: 'fixture_opt_jug', ...fixtureEconomy(), notLoot: false });
+    registry.itemEconomy.set('fixture_opt_distract', {
+      id: 'fixture_opt_distract',
+      ...fixtureEconomy(),
+      notLoot: false,
+    });
+    putLoot(registry, {
+      id: 'fixture_opt_leaf',
+      rolls: [1, 1],
+      entries: [
+        { id: 'd', item: 'fixture_opt_distract', weight: 10 },
+        { id: 'j', item: 'fixture_opt_jug', weight: 1 },
+      ],
+    });
+    putLoot(registry, {
+      id: 'fixture_opt_mid',
+      rolls: [1, 1],
+      entries: [
+        { id: 'd', item: 'fixture_opt_distract', weight: 10 },
+        { id: 'l', table: 'fixture_opt_leaf', weight: 1 },
+      ],
+    });
+    putLoot(registry, {
+      id: 'fixture_opt_outer',
+      rolls: [1, 1],
+      entries: [
+        { id: 'd', item: 'fixture_opt_distract', weight: 10 },
+        { id: 'm', table: 'fixture_opt_mid', weight: 1 },
+      ],
+    });
+    putPowerDevice(registry, {
+      id: 'fixture_opt_gen_dev',
+      kind: 'generator',
+      priority: 0,
+      outputWatts: 200,
+      burnLitresPerGameHour: 1,
+      tank: { liquid: 'gasoline', capacityLitres: 5 },
+    });
+    putPowerDevice(registry, { id: 'fixture_opt_mill_dev', kind: 'consumer', priority: 1, demandWatts: 100 });
+    putFurniture(registry, {
+      ...registry.furniture.get('fixture_box')!,
+      id: 'fixture_opt_gen',
+      power: { device: 'fixture_opt_gen_dev', fuelLitres: 0, enabled: true },
+    });
+    putFurniture(registry, {
+      ...registry.furniture.get('fixture_box')!,
+      id: 'fixture_opt_mill',
+      workstation: { id: 'fixture_opt_ws', qualities: {}, workFactorBonus: 0 },
+      power: { device: 'fixture_opt_mill_dev', fuelLitres: 0, enabled: false },
+    });
+    putRecipe(
+      registry,
+      plainRecipe('fixture_opt_job', 'fixture_opt_out', {
+        timeGameMinutes: gameMinutes(10),
+        workstation: 'fixture_opt_ws',
+      }),
+    );
+    registry.templates.set('fixture_opt_nested_tpl', {
+      id: 'fixture_opt_nested_tpl',
+      lootContext: fixtureLootContext(),
+      size: [3, 1, 1],
+      layers: [['GML']],
+      palette: {
+        G: { furniture: 'fixture_opt_gen' },
+        M: { furniture: 'fixture_opt_mill' },
+        L: { furniture: 'fixture_box', loot: 'fixture_opt_outer' },
+      },
+    });
+    registry.layouts.set('site_opt_nested', simpleLayout('site_opt_nested', 'fixture_opt_nested_tpl'));
+    const nestedScope = new Set(['fixture_opt_job']);
+    const nestedRes = checkStartReachability(
+      registry,
+      minimalStart('opt_nested', 'site_opt_nested', { recipes: [...nestedScope] }),
+      { sites: new Set(['site_opt_nested']), recipes: nestedScope },
+    );
+    expect(nestedRes.unproven).toEqual([]);
+    expect(nestedRes.executableRecipes.has('fixture_opt_job')).toBe(true);
+
+    // 2. Zero-power-resource infinite witness with incidental finite generator/battery, AND non-pruning of
+    //    (a) a non-consumable helper alongside a consumable (takeApart) inexhaustible helper, and
+    //    (b) identical placed machines in distinct exclusive choice groups where one group's other variant holds loot.
+    putPowerDevice(registry, { id: 'fixture_opt_inf_dev', kind: 'inexhaustible', priority: 0, outputWatts: 200 });
+    putPowerDevice(registry, { id: 'fixture_opt_inf_big_dev', kind: 'inexhaustible', priority: 0, outputWatts: 400 });
+    putPowerDevice(registry, {
+      id: 'fixture_opt_bat_dev',
+      kind: 'battery',
+      priority: 1,
+      capacityWh: 100,
+      chargeEfficiency: 1,
+      dischargeEfficiency: 1,
+    });
+    putFurniture(registry, {
+      ...registry.furniture.get('fixture_box')!,
+      id: 'fixture_opt_inf_consumable',
+      power: { device: 'fixture_opt_inf_big_dev', fuelLitres: 0, enabled: true, sockets: ONE_SOCKET },
+      takeApart: {
+        yield: {
+          timeGameMinutes: gameMinutes(1),
+          skill: 'crafting',
+          yields: [{ item: 'fixture_opt_scrap', count: 1, fractions: ALWAYS_FULL_FRACTIONS, rounding: 'ceil' }],
+        },
+      },
+    });
+    putFurniture(registry, {
+      ...registry.furniture.get('fixture_box')!,
+      id: 'fixture_opt_inf_solid',
+      power: { device: 'fixture_opt_inf_dev', fuelLitres: 0, enabled: true, sockets: ONE_SOCKET },
+    });
+    putFurniture(registry, {
+      ...registry.furniture.get('fixture_box')!,
+      id: 'fixture_opt_bat',
+      power: { device: 'fixture_opt_bat_dev', fuelLitres: 0, enabled: true },
+    });
+    putFurniture(registry, {
+      ...registry.furniture.get('fixture_box')!,
+      id: 'fixture_opt_mill_sock',
+      workstation: { id: 'fixture_opt_ws_sock', qualities: {}, workFactorBonus: 0 },
+      power: { device: 'fixture_opt_mill_dev', fuelLitres: 0, enabled: false, sockets: ONE_SOCKET },
+    });
+    const incidentalNodes: StaticPowerNode[] = [
+      { id: 'n_mill', furniture: 'fixture_opt_mill_sock', grid: 'g0', storedShare: 0 },
+      { id: 'n_inf', furniture: 'fixture_opt_inf_solid', grid: 'g0', storedShare: 0 },
+      { id: 'n_gen', furniture: 'fixture_opt_gen', grid: 'g0', storedShare: 0 },
+      { id: 'n_bat', furniture: 'fixture_opt_bat', grid: 'g0', storedShare: 0.5 },
+    ];
+    const incidentalEval = evaluatePowerState({
+      registry,
+      index: buildStaticIndex(registry),
+      powerWorld: {
+        nodes: incidentalNodes,
+        wiredGrids: new Set(['g0']),
+        exclusiveResourceGroups: new Map(),
+      },
+      filledLiquids: new Set(),
+      liquidVolumeMicrolitres: new Map(),
+      directLiquidVolumeMicrolitres: new Map(),
+      craftableEntities: new Set(),
+      reachableItems: new Set(),
+      canMeetQualities: () => true,
+      cableCount: 0,
+      directCableCount: 0,
+      directPlacedCableCount: 0,
+      skills: new Map(),
+    });
+    const incidentalWitnesses = incidentalEval.witnessesByFurniture?.get('fixture_opt_mill_sock') ?? [];
+    expect(incidentalWitnesses.some((w) => w.isZeroPowerResourceInfinite && w.tankLiquids.length === 0)).toBe(true);
+
+    // Consumable inexhaustible helper + non-consumable inexhaustible helper (separate buildings/grids) + recipe needing scrap from the consumable one:
+    putRecipe(
+      registry,
+      plainRecipe('fixture_opt_scrap_job', 'fixture_opt_out', {
+        timeGameMinutes: gameMinutes(10),
+        workstation: 'fixture_opt_ws_sock',
+        components: [[{ item: 'fixture_opt_scrap', count: 1 }]],
+      }),
+    );
+    registry.templates.set('fixture_opt_cons_m_tpl', {
+      id: 'fixture_opt_cons_m_tpl',
+      lootContext: fixtureLootContext(),
+      size: [1, 1, 1],
+      layers: [['M']],
+      palette: { M: { furniture: 'fixture_opt_mill_sock' } },
+    });
+    registry.templates.set('fixture_opt_cons_c_tpl', {
+      id: 'fixture_opt_cons_c_tpl',
+      lootContext: fixtureLootContext(),
+      size: [1, 1, 1],
+      layers: [['C']],
+      palette: { C: { furniture: 'fixture_opt_inf_consumable' } },
+    });
+    registry.templates.set('fixture_opt_cons_s_tpl', {
+      id: 'fixture_opt_cons_s_tpl',
+      lootContext: fixtureLootContext(),
+      size: [1, 1, 1],
+      layers: [['S']],
+      palette: { S: { furniture: 'fixture_opt_inf_solid' } },
+    });
+    registry.layouts.set('site_opt_cons', {
+      ...simpleLayout('site_opt_cons', 'fixture_opt_cons_m_tpl'),
+      buildings: [
+        { template: 'fixture_opt_cons_m_tpl', position: [1, 0, 1], rotation: 0 },
+        { template: 'fixture_opt_cons_c_tpl', position: [3, 0, 1], rotation: 0 },
+        { template: 'fixture_opt_cons_s_tpl', position: [5, 0, 1], rotation: 0 },
+      ],
+    });
+    const consScope = new Set(['fixture_opt_scrap_job']);
+    const consRes = checkStartReachability(
+      registry,
+      minimalStart('opt_cons', 'site_opt_cons', {
+        recipes: [...consScope],
+        kit: pileKit([{ id: 'cab', item: 'power_cable', count: 1 }]),
+      }),
+      { sites: new Set(['site_opt_cons']), recipes: consScope },
+    );
+    expect(consRes.unproven).toEqual([]);
+    expect(consRes.executableRecipes.has('fixture_opt_scrap_job')).toBe(true);
+
+    // Wired-grid consumable inexhaustible provider: must NOT be marked unconditional-infinite, so
+    // (i) alone with mill it rejects a recipe that must dismantle it for scrap, while
+    // (ii) alongside a second wired mill+solid grid it keeps the solid grid witness and passes.
+    registry.templates.set('fixture_opt_wired_cons_tpl', {
+      id: 'fixture_opt_wired_cons_tpl',
+      lootContext: fixtureLootContext(),
+      size: [2, 1, 1],
+      layers: [['MC']],
+      palette: {
+        M: { furniture: 'fixture_opt_mill_sock' },
+        C: { furniture: 'fixture_opt_inf_consumable' },
+      },
+    });
+    registry.templates.set('fixture_opt_wired_solid_tpl', {
+      id: 'fixture_opt_wired_solid_tpl',
+      lootContext: fixtureLootContext(),
+      size: [2, 1, 1],
+      layers: [['MS']],
+      palette: {
+        M: { furniture: 'fixture_opt_mill_sock' },
+        S: { furniture: 'fixture_opt_inf_solid' },
+      },
+    });
+    registry.layouts.set(
+      'site_opt_wired_cons_only',
+      simpleLayout('site_opt_wired_cons_only', 'fixture_opt_wired_cons_tpl'),
+    );
+    const wiredConsOnly = checkStartReachability(
+      registry,
+      minimalStart('opt_wired_cons_only', 'site_opt_wired_cons_only', { recipes: [...consScope] }),
+      { sites: new Set(['site_opt_wired_cons_only']), recipes: consScope },
+    );
+    expect(wiredConsOnly.executableRecipes.has('fixture_opt_scrap_job')).toBe(false);
+    registry.layouts.set('site_opt_wired_cons_and_solid', {
+      ...simpleLayout('site_opt_wired_cons_and_solid', 'fixture_opt_wired_cons_tpl'),
+      buildings: [
+        { template: 'fixture_opt_wired_cons_tpl', position: [1, 0, 1], rotation: 0 },
+        { template: 'fixture_opt_wired_solid_tpl', position: [4, 0, 1], rotation: 0 },
+      ],
+    });
+    const wiredConsAndSolid = checkStartReachability(
+      registry,
+      minimalStart('opt_wired_cons_and_solid', 'site_opt_wired_cons_and_solid', { recipes: [...consScope] }),
+      { sites: new Set(['site_opt_wired_cons_and_solid']), recipes: consScope },
+    );
+    expect(wiredConsAndSolid.unproven).toEqual([]);
+    expect(wiredConsAndSolid.executableRecipes.has('fixture_opt_scrap_job')).toBe(true);
+
+    // Distinct exclusive choice groups: group A has (v0: mill+inf, v1: comp item); group B has (v0: mill+inf, v1: empty).
+    // Even though neither group has conflicting power variants against the other, group B's mill must NOT be dropped
+    // as dominated by group A's mill, because the recipe must pick A:v1 (for comp) together with B:v0 (for mill)!
+    putRecipe(
+      registry,
+      plainRecipe('fixture_opt_group_job', 'fixture_opt_out', {
+        timeGameMinutes: gameMinutes(10),
+        workstation: 'fixture_opt_ws_sock',
+        components: [[{ item: 'fixture_opt_comp', count: 1 }]],
+      }),
+    );
+    registry.mapPieces.set(
+      'fixture_opt_piece_mill',
+      makeFixturePiece(registry, 'fixture_opt_piece_mill', {
+        size: [2, 1, 1],
+        layers: [['MI']],
+        palette: {
+          M: { furniture: 'fixture_opt_mill_sock' },
+          I: { furniture: 'fixture_opt_inf_solid' },
+        },
+      }),
+    );
+    registry.mapPieces.set(
+      'fixture_opt_piece_comp',
+      makeFixturePiece(registry, 'fixture_opt_piece_comp', {
+        size: [2, 1, 1],
+        layers: [['B.']],
+        palette: {
+          B: { furniture: 'fixture_box', items: [{ item: 'fixture_opt_comp', count: 1 }] },
+        },
+      }),
+    );
+    registry.mapPieces.set(
+      'fixture_opt_piece_empty',
+      makeFixturePiece(registry, 'fixture_opt_piece_empty', {
+        size: [2, 1, 1],
+        layers: [['..']],
+        palette: {},
+      }),
+    );
+    registry.mapAssemblies.set('fixture_opt_asm_a', {
+      id: 'fixture_opt_asm_a',
+      lootContext: fixtureLootContext(),
+      size: [2, 1, 1],
+      slots: [
+        {
+          id: 's',
+          at: [0, 0, 0],
+          size: [2, 1, 1],
+          turn: 0,
+          choices: [
+            { ref: { kind: 'piece', id: 'fixture_opt_piece_mill' }, weight: 1 },
+            { ref: { kind: 'piece', id: 'fixture_opt_piece_comp' }, weight: 1 },
+          ],
+        },
+      ],
+      joins: [],
+      anchors: {},
+      ports: [],
+    });
+    registry.mapAssemblies.set('fixture_opt_asm_b', {
+      id: 'fixture_opt_asm_b',
+      lootContext: fixtureLootContext(),
+      size: [2, 1, 1],
+      slots: [
+        {
+          id: 's',
+          at: [0, 0, 0],
+          size: [2, 1, 1],
+          turn: 0,
+          choices: [
+            { ref: { kind: 'piece', id: 'fixture_opt_piece_mill' }, weight: 1 },
+            { ref: { kind: 'piece', id: 'fixture_opt_piece_empty' }, weight: 1 },
+          ],
+        },
+      ],
+      joins: [],
+      anchors: {},
+      ports: [],
+    });
+    registry.layouts.set('site_opt_groups', {
+      ...simpleLayout('site_opt_groups', 'fixture_opt_nested_tpl'),
+      buildings: [
+        { template: 'fixture_opt_asm_a', position: [1, 0, 1], rotation: 0 },
+        { template: 'fixture_opt_asm_b', position: [5, 0, 1], rotation: 0 },
+      ],
+    });
+    const grpScope = new Set(['fixture_opt_group_job']);
+    const grpRes = checkStartReachability(
+      registry,
+      minimalStart('opt_grp', 'site_opt_groups', { recipes: [...grpScope] }),
+      { sites: new Set(['site_opt_groups']), recipes: grpScope },
+    );
+    expect(grpRes.unproven).toEqual([]);
+    expect(grpRes.executableRecipes.has('fixture_opt_group_job')).toBe(true);
+
+    // 3. Skill-before-power closure ordering still advances skills whose only training path requires powered machines:
+    //    Level-0 crafting recipe on powered mill grants enough practice to reach crafting 1 and unlock a level-1 recipe.
+    setProgression(registry, { practicePerLevel: 10, attributes: undefined });
+    putRecipe(
+      registry,
+      plainRecipe('fixture_opt_pwr_train', 'fixture_opt_out', {
+        timeGameMinutes: gameMinutes(10),
+        workstation: 'fixture_opt_ws_sock',
+        skills: { crafting: 0 },
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_opt_lvl1_out', 'fixture_opt_out', {
+        skills: { crafting: 1 },
+      }),
+    );
+    registry.templates.set('fixture_opt_pwr_skill_tpl', {
+      id: 'fixture_opt_pwr_skill_tpl',
+      lootContext: fixtureLootContext(),
+      size: [2, 1, 1],
+      layers: [['MI']],
+      palette: {
+        M: { furniture: 'fixture_opt_mill_sock' },
+        I: { furniture: 'fixture_opt_inf_solid' },
+      },
+    });
+    registry.layouts.set('site_opt_pwr_skill', simpleLayout('site_opt_pwr_skill', 'fixture_opt_pwr_skill_tpl'));
+    const pwrSkillScope = new Set(['fixture_opt_pwr_train', 'fixture_opt_lvl1_out']);
+    const pwrSkillRes = checkStartReachability(
+      registry,
+      minimalStart('opt_pwr_skill', 'site_opt_pwr_skill', { recipes: [...pwrSkillScope] }),
+      { sites: new Set(['site_opt_pwr_skill']), recipes: pwrSkillScope },
+    );
+    expect(pwrSkillRes.skills.get('crafting')).toBeGreaterThanOrEqual(1);
+    expect(pwrSkillRes.executableRecipes.has('fixture_opt_lvl1_out')).toBe(true);
+  });
 });
