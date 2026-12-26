@@ -14,11 +14,14 @@ south side, the siren toward the east end.
 
 The group starts far out to the north and roams, so it may drift in on its own; the siren brings it. Look round first:
 
-- Watch the two wired turrets on guard: the lens glows a dim red and the generators feed them.
-- Walk to the siren and tap **F** to call the group; tap again to silence it. The turrets turn, the lens brightens and
-  they fire through the gap and through the window.
+- Watch the two wired turrets on guard: the lens glows a dim red and the generators feed them. Walk round one: the
+  barrel, the lens and the warning stripes face what it guards, the dome's dark hatch and the power inlet face away.
+- Walk to the siren and tap **F** to call the group; tap again to silence it. The turrets turn, the lens brightens
+  while a whine climbs, and they fire through the gap and through the window.
 - While one is about to fire, stand in its line: it holds fire until you step out.
 - Tap **F** on the breaker: the lenses go dark and nothing fires. Tap again to power them.
-- Wire the loose turret with the cable and switch it on with **F**.
+- With both hands empty, hold **F** on the loose turret, choose Lift and turn about: in your hands too, its back and its
+  front must differ at a glance. Look at the ground ahead and tap **F** to set it down.
+- Wire it with the cable and switch it on with **F**.
 - It is worn: hold **F** on it, choose Repair and start it, with the screwdriver, circuit board and wire on the ground by
   the cable.

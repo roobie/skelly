@@ -17,7 +17,7 @@ read_if:
   - you're changing whether a found generator starts running, or what a dry one does
   - you're changing whether a running generator makes noise, or how far it is heard
   - you're changing the electric fence, what joins its runs, who it shocks and when, or what its pieces cost
-  - you're changing the laser turret, what it may fire on, what it costs to come by or what gives it away
+  - you're changing the laser turret, how it looks and sounds, what it may fire on, what it costs to come by or what gives it away
 ---
 
 # Electricity
@@ -437,12 +437,19 @@ the player's attention. It covers a wedge in front of it, which makes aiming it 
 enough that running turrets competes with the rest of the home. It fires only where its beam can reach, so a fence or a
 window that stops zombies and not the beam is a place to stand it behind. A window's frame stops the beam in the whole
 block it stands in, as it stops sight, so a large window serves and a house casement leaves a turret very little to
-see. It holds fire while its owner is near the
-line: a defence that can shoot the player would be one to switch off before going home. See
-`packages/engine/src/core/turret.ts`, `Turrets`.
+see. It holds fire while its owner is near the line: a defence that can shoot the player would be one to switch off
+before going home. See `packages/engine/src/core/turret.ts`, `Turrets`.
 
-Each shot is heard far off and draws more, as fighting at a fence does, so the guard is not free. The hum is for the
-player alone, to tell a live turret from a dead one without giving the home away.
+It looks like a ship's close-in gun in miniature, so a glance says that it finds its own targets. The white dome makes
+it easy to find across a yard at dusk. Since it covers only what is in front of it, its front and its back must differ
+in the player's hands too, where the dome is most of what shows: hence the dark hatch behind and the long barrel ahead.
+The barrel is no longer than lets a turret stand right behind a window without piercing the pane. Only the mount is
+solid, because a dome that stopped sight would hide targets from its own head.
+
+Each shot sounds like stored energy let go at once, which makes the turret a weapon and not a gadget. It is heard far
+off and draws more, as fighting at a fence does, so the guard is not free. The hum and the whine before a shot are for
+the player alone: one tells a live turret from a dead one and the other warns that it is about to fire, and neither
+gives the home away.
 
 The emitter is the rare part, and the rest is common salvage that any mechanic can mend. Taking a turret apart always
 gives the emitter back, so moving or rebuilding a defence never destroys the find. The turret has no build recipe
