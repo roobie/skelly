@@ -1,5 +1,8 @@
-// Static evaluation of operational powered stations (`PowerNetwork.wouldServe`), fuelled tool durations
-// (`crafting.ts#craftFuel`), charger energy delivery (`batteryChargers.ts`), and the lit-heat hook.
+// Static evaluation of operational powered stations (`power.ts`, `PowerNetwork.wouldServe` and
+// `storageTransfer` integer microjoule rounding), pooled identical finite grids, multi-copy and
+// incomparable craftable providers, concrete dismantlable/load-bearing relays, joint power-source
+// service-part/skill/quality accounting, fuelled tool durations (`crafting.ts`, `craftFuel`),
+// charger energy delivery (`batteryChargers.ts`), and the lit-heat hook.
 
 import { claimed } from './capabilities.ts';
 import { skillEffectLevel } from './character.ts';

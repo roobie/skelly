@@ -1,9 +1,11 @@
 // Constructive realizable-copy, power-bundle, and recipe-admission witness solver:
 // computes exact bounded realizable allocations (reporting `unproven` if `MAX_CONSTRUCTIVE_STATES`,
 // `MAX_BUNDLE_LIQUID_FRONTIER`, or `RECIPE_COMBINATION_CAP` is hit before proving feasibility/optimality)
-// sharing finite stock, individual consumable cell charge bins, physical generator fuel and battery energy,
-// tank liquids, atomic embedded-liquid donors, surviving tool/workstation providers, multi-draw placement
-// choice groups with per-variant caps, mutually exclusive loot rolls, and repair target wear provenance.
+// sharing finite stock, distinct physical consumable cell bins per simultaneously powered tool,
+// physical generator fuel and battery energy (debiting workstation and quality providers once per job),
+// tank liquids, service replacement parts, atomic embedded-liquid donors, surviving tool/workstation/book
+// providers, branch-local conditional zero-input crafting, multi-draw placement choice groups with
+// per-variant caps, mutually exclusive loot rolls, and repair target wear provenance.
 
 import type { DamageKind } from './body.ts';
 import { claimed } from './capabilities.ts';
@@ -332,6 +334,38 @@ const furnCount = (stock: ReadonlyMap<string, number>, furnId: string): number =
     addBounded(stock.get(`${FURN_REM_PFX}${furnId}`) ?? 0, stock.get(`${FURN_FIX_PFX}${furnId}`) ?? 0),
     stock.get(`${FURN_ESS_PFX}${furnId}`) ?? 0,
   );
+
+/**
+ * Surviving operational copies of `furnId`: a placed destructible housing with `power.requires`
+ * cannot both have a required slot stripped by `housingSlot` and still serve as a surviving power node.
+ */
+const survivingPowerFurnCount = (
+  index: StaticReachabilityIndex,
+  cone: ConeData,
+  stock: ReadonlyMap<string, number>,
+  furnId: string,
+): number => {
+  const requires = index.registry.furniture.get(furnId)?.power?.requires;
+  if (!requires || requires.length === 0 || !cone.housingFurniture.has(furnId)) {
+    return furnCount(stock, furnId);
+  }
+  const ess = stock.get(`${FURN_ESS_PFX}${furnId}`) ?? 0;
+  const destPlaced = addBounded(stock.get(`${FURN_REM_PFX}${furnId}`) ?? 0, stock.get(`${FURN_FIX_PFX}${furnId}`) ?? 0);
+  if (destPlaced <= 0) {
+    return ess;
+  }
+  const prod = stock.get(`${PROD_FURN_PFX}${furnId}`) ?? 0;
+  const craftedSurviving = Math.min(destPlaced, prod);
+  const placedDest = destPlaced - craftedSurviving;
+  let minSlot = placedDest;
+  for (const req of requires) {
+    const have = stock.get(`${SLOT_PFX}${furnId}:${req.slot}`) ?? 0;
+    if (have < minSlot) {
+      minSlot = have;
+    }
+  }
+  return addBounded(addBounded(ess, craftedSurviving), minSlot);
+};
 
 const totalCablesInStock = (index: StaticReachabilityIndex, stock: ReadonlyMap<string, number>): number => {
   let total = 0;
@@ -1056,7 +1090,7 @@ const isWitnessReadyInState = (env: InternalEnv, s: SearchState, witness: PowerG
     }
   }
   for (const [fId, need] of meta.nodeCounts) {
-    if (furnCount(s.stock, fId) < need) {
+    if (survivingPowerFurnCount(index, env.cone, s.stock, fId) < need) {
       return false;
     }
   }
@@ -5871,6 +5905,9 @@ const addBaseProtectedKeys = (env: InternalEnv, protectedKeys: Set<string>): voi
   }
   for (const furnId of env.requiredSurvivingFurniture?.keys() ?? []) {
     addFurnitureKeysProtected(protectedKeys, furnId);
+    for (const req of index.registry.furniture.get(furnId)?.power?.requires ?? []) {
+      protectedKeys.add(`${SLOT_PFX}${furnId}:${req.slot}`);
+    }
   }
   addPrefixedKeysProtected(protectedKeys, ITEM_PFX, env.requiredServiceParts?.keys());
   addConditionalBookKeysProtected(cone, protectedKeys);
@@ -5884,6 +5921,9 @@ const addWitnessProtectedKeys = (
 ): void => {
   for (const n of w.nodes) {
     addFurnitureKeysProtected(protectedKeys, n.furniture);
+    for (const req of index.registry.furniture.get(n.furniture)?.power?.requires ?? []) {
+      protectedKeys.add(`${SLOT_PFX}${n.furniture}:${req.slot}`);
+    }
   }
   for (const ent of w.requiredCraftedEntities) {
     addFurnitureKeysProtected(protectedKeys, ent, true);
@@ -6826,7 +6866,7 @@ const satisfiesBundle = (env: InternalEnv, s: SearchState): boolean => {
     }
   }
   for (const [furnId, need] of env.requiredSurvivingFurniture ?? []) {
-    if (furnCount(s.stock, furnId) < need) {
+    if (survivingPowerFurnCount(env.index, env.cone, s.stock, furnId) < need) {
       return false;
     }
   }
@@ -7358,7 +7398,7 @@ const stateSatisfiesQualityInState = (params: {
   return false;
 };
 
-const witnessChoiceAndNodeMissingCost = (s: SearchState, w: PowerGridWitness): number => {
+const witnessChoiceAndNodeMissingCost = (env: InternalEnv, s: SearchState, w: PowerGridWitness): number => {
   let missing = 0;
   for (const tag of w.exclusiveChoices) {
     const have = getChoiceCount(s, tag.group, tag.variant);
@@ -7375,7 +7415,7 @@ const witnessChoiceAndNodeMissingCost = (s: SearchState, w: PowerGridWitness): n
     }
   }
   for (const [nf, need] of meta.nodeCounts) {
-    const have = furnCount(s.stock, nf);
+    const have = survivingPowerFurnCount(env.index, env.cone, s.stock, nf);
     if (have < need) {
       missing += (need - have) * 2;
     }
@@ -7414,7 +7454,7 @@ const witnessServiceMissingCost = (env: InternalEnv, s: SearchState, w: PowerGri
 };
 
 const witnessMissingCost = (env: InternalEnv, s: SearchState, w: PowerGridWitness): number => {
-  let missing = witnessChoiceAndNodeMissingCost(s, w) + witnessServiceMissingCost(env, s, w);
+  let missing = witnessChoiceAndNodeMissingCost(env, s, w) + witnessServiceMissingCost(env, s, w);
   if (w.cablesNeeded > 0) {
     const haveCables = totalCablesInStock(env.index, s.stock);
     if (haveCables < w.cablesNeeded) {
@@ -7478,7 +7518,29 @@ const seedSingleWitnessServiceDeps = (
   seedMissingServiceQualities({ env, s, partNeeds, qualities, excludeFurniture: w.targetFurniture, addSeed });
 };
 
+const seedSurvivingFurnitureDeficit = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly furnId: string;
+  readonly need: number;
+  readonly addSeed: (k: string) => void;
+}): void => {
+  const { env, s, furnId, need, addSeed } = params;
+  if (survivingPowerFurnCount(env.index, env.cone, s.stock, furnId) >= need) {
+    return;
+  }
+  addSeed(`${FURN_REM_PFX}${furnId}`);
+  addSeed(`${FURN_FIX_PFX}${furnId}`);
+  addSeed(`${FURN_ESS_PFX}${furnId}`);
+  if (env.cone.housingFurniture.has(furnId)) {
+    for (const req of env.index.registry.furniture.get(furnId)?.power?.requires ?? []) {
+      addSeed(`${SLOT_PFX}${furnId}:${req.slot}`);
+    }
+  }
+};
+
 const seedSingleWitnessNodeAndEntityDeps = (
+  env: InternalEnv,
   s: SearchState,
   w: PowerGridWitness,
   addSeed: (k: string) => void,
@@ -7493,11 +7555,7 @@ const seedSingleWitnessNodeAndEntityDeps = (
     }
   }
   for (const [nf, need] of meta.nodeCounts) {
-    if (furnCount(s.stock, nf) < need) {
-      addSeed(`${FURN_REM_PFX}${nf}`);
-      addSeed(`${FURN_FIX_PFX}${nf}`);
-      addSeed(`${FURN_ESS_PFX}${nf}`);
-    }
+    seedSurvivingFurnitureDeficit({ env, s, furnId: nf, need, addSeed });
   }
 };
 
@@ -7516,7 +7574,7 @@ const seedSingleWitnessDeps = (params: {
       requiredChoiceVariants?.add(choiceCountKey(tag.group, tag.variant));
     }
   }
-  seedSingleWitnessNodeAndEntityDeps(s, w, addSeed);
+  seedSingleWitnessNodeAndEntityDeps(env, s, w, addSeed);
   for (const liq of w.tankLiquids) {
     addSeed(`${LIQ_PFX}${liq}`);
   }
@@ -9075,11 +9133,7 @@ const seedBundleServiceDeficits = (env: InternalEnv, s: SearchState, addSeed: (k
     }
   }
   for (const [furnId, need] of env.requiredSurvivingFurniture ?? []) {
-    if (furnCount(s.stock, furnId) < need) {
-      addSeed(`${FURN_REM_PFX}${furnId}`);
-      addSeed(`${FURN_FIX_PFX}${furnId}`);
-      addSeed(`${FURN_ESS_PFX}${furnId}`);
-    }
+    seedSurvivingFurnitureDeficit({ env, s, furnId, need, addSeed });
   }
   seedMissingServiceQualities({ env, s, partNeeds, qualities: env.requiredServiceQualities ?? {}, addSeed });
 };
@@ -9770,7 +9824,7 @@ const countStringEntries = (entries: readonly string[] | undefined): Map<string,
 const collectDestructibleFurnitureInCone = (cone: ConeData): Set<string> => {
   const destructible = new Set<string>();
   for (const op of cone.ops) {
-    if (op.kind.tag === 'furnRuin' || op.kind.tag === 'furnTakeApart') {
+    if (op.kind.tag === 'furnRuin' || op.kind.tag === 'furnTakeApart' || op.kind.tag === 'housingSlot') {
       destructible.add(op.kind.furnId);
     }
   }

@@ -1,8 +1,10 @@
 // Monotonic forward skill progression solver shared across all roles using runtime `Character` rules:
 // preserves real tier caps, excess-practice discard, waiting-recovery conversion, separate firearm
 // shot/hit tiers, runtime-faithful repair admission and exact damage distributions, mutually exclusive
-// loot rolls and placement choices, surviving tools/stations/charge/power budgets, and bounded backward-
-// relevance-cone forward state-space search with dominance pruning and explicit unproven tracking.
+// loot rolls and placement choices, distinct physical cells per simultaneous powered tool, coupled
+// post-training residual stock/choice verification for unlocked recipes, surviving tools/stations/
+// service-parts/charge/power budgets, and bounded backward-relevance-cone forward state-space search
+// with dominance pruning and explicit unproven tracking.
 
 import { type Blow, strengthPast } from './blow.ts';
 import { type DamageKind, damageResponse } from './body.ts';
@@ -1822,6 +1824,35 @@ const poolFurnitureCount = (pool: MutableFinitePool, furnitureId: string): numbe
   (pool.stock.get(`${FURN_FIXED_PREFIX}${furnitureId}`) ?? 0) +
   (pool.stock.get(`${FURN_ESS_PREFIX}${furnitureId}`) ?? 0);
 
+const poolSurvivingPowerFurnCount = (
+  index: StaticReachabilityIndex,
+  pool: MutableFinitePool,
+  furnitureId: string,
+): number => {
+  const requires = index.registry.furniture.get(furnitureId)?.power?.requires;
+  if (!requires || requires.length === 0 || !index.partBlueprintByFurniture.has(furnitureId)) {
+    return poolFurnitureCount(pool, furnitureId);
+  }
+  const ess = pool.stock.get(`${FURN_ESS_PREFIX}${furnitureId}`) ?? 0;
+  const destPlaced =
+    (pool.stock.get(`${FURN_REM_PREFIX}${furnitureId}`) ?? 0) +
+    (pool.stock.get(`${FURN_FIXED_PREFIX}${furnitureId}`) ?? 0);
+  if (destPlaced <= 0) {
+    return ess;
+  }
+  const prod = pool.stock.get(`${PROD_FURN_PREFIX}${furnitureId}`) ?? 0;
+  const craftedSurviving = Math.min(destPlaced, prod);
+  const placedDest = destPlaced - craftedSurviving;
+  let minSlot = placedDest;
+  for (const req of requires) {
+    const have = pool.stock.get(`${SLOT_PREFIX}${furnitureId}:${req.slot}`) ?? 0;
+    if (have < minSlot) {
+      minSlot = have;
+    }
+  }
+  return ess + craftedSurviving + minSlot;
+};
+
 const poolCableCount = (index: StaticReachabilityIndex, pool: MutableFinitePool): number => {
   let total = 0;
   for (const cableId of index.cableItems) {
@@ -1986,7 +2017,11 @@ const collectPoolServiceNeeds = (
   return { partNeeds, qualities, reqSkills };
 };
 
-const poolSatisfiesWitnessBaseNodes = (pool: MutableFinitePool, witness: PowerGridWitness): boolean => {
+const poolSatisfiesWitnessBaseNodes = (
+  index: StaticReachabilityIndex,
+  pool: MutableFinitePool,
+  witness: PowerGridWitness,
+): boolean => {
   for (const tag of witness.exclusiveChoices) {
     if (getCommittedChoiceCount(pool, tag.group, tag.variant) < (tag.minCount ?? 1)) {
       return false;
@@ -1998,7 +2033,7 @@ const poolSatisfiesWitnessBaseNodes = (pool: MutableFinitePool, witness: PowerGr
     }
   }
   for (const [fId, need] of countStringIds(witness.nodes.map((n) => n.furniture))) {
-    if (poolFurnitureCount(pool, fId) < need) {
+    if (poolSurvivingPowerFurnCount(index, pool, fId) < need) {
       return false;
     }
   }
@@ -2063,7 +2098,7 @@ const isWitnessReadyInPool = (params: {
   readonly skills?: ReadonlyMap<string, number> | undefined;
 }): boolean => {
   const { index, pool, witness, state, skills } = params;
-  if (!poolSatisfiesWitnessBaseNodes(pool, witness)) {
+  if (!poolSatisfiesWitnessBaseNodes(index, pool, witness)) {
     return false;
   }
   const unrepaired = unrepairedPoolServiceNodes(pool, witness);
