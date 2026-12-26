@@ -27,6 +27,7 @@ import {
   type PowerWitnessRunResult,
   type PowerWitnessServiceNode,
   recipeWorkDurationSeconds,
+  simulatePowerWitnessAlternativesForDuration,
   simulatePowerWitnessForDuration,
 } from './reachabilityPower.ts';
 import type {
@@ -1903,6 +1904,23 @@ const poolHasServiceQualityItem = (
   return false;
 };
 
+const isMachineFreeQualityProviderInPool = (
+  index: StaticReachabilityIndex,
+  state: SkillClosureView,
+  pool: MutableFinitePool,
+  furnId: string,
+): boolean => {
+  if (hasUnconditionalInfiniteWitness(state, furnId)) {
+    return true;
+  }
+  return witnessesForFurniture(state, furnId).some(
+    (w) =>
+      w.isZeroPowerResourceInfinite &&
+      unrepairedPoolServiceNodes(pool, w).length === 0 &&
+      isWitnessReadyInPool({ index, pool, witness: w, state }),
+  );
+};
+
 const poolHasServiceQualityStation = (params: {
   readonly index: StaticReachabilityIndex;
   readonly state: SkillClosureView;
@@ -1921,7 +1939,7 @@ const poolHasServiceQualityStation = (params: {
       if (
         def?.workstation &&
         (def.workstation.qualities[q] ?? 0) >= lvl &&
-        (!isMachine(def) || hasUnconditionalInfiniteWitness(state, fId))
+        (!isMachine(def) || isMachineFreeQualityProviderInPool(index, state, pool, fId))
       ) {
         return true;
       }
@@ -4394,7 +4412,7 @@ const simulateMachineOptionsForStation = (params: {
       }
       continue;
     }
-    const res = simulatePowerWitnessForDuration({
+    const resultsForWitness = simulatePowerWitnessAlternativesForDuration({
       witness,
       durationGameSeconds,
       segments,
@@ -4402,13 +4420,12 @@ const simulateMachineOptionsForStation = (params: {
       batteryStoredWh: postSpendPool.powerBatWh,
       liquidVolumeMicrolitres: postSpendPool.liquids,
     });
-    if (!res.ok) {
-      continue;
-    }
-    const key = `${powerRunResidualKey(res)}|${svcKey}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      results.push({ powerRes: res, repairedServiceNodes: unrepaired });
+    for (const res of resultsForWitness) {
+      const key = `${powerRunResidualKey(res)}|${svcKey}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        results.push({ powerRes: res, repairedServiceNodes: unrepaired });
+      }
     }
   }
   return results;
@@ -4436,7 +4453,7 @@ const isQualityCoveredFreeAtStation = (params: {
         def?.workstation &&
         (def.workstation.qualities[quality] ?? 0) >= level &&
         poolFurnitureCount(postSpendPool, furnId) >= 1 &&
-        (!isMachine(def) || hasUnconditionalInfiniteWitness(state, furnId))
+        (!isMachine(def) || isMachineFreeQualityProviderInPool(index, state, postSpendPool, furnId))
       ) {
         return true;
       }
@@ -7075,19 +7092,58 @@ export class SkillProgressionEngine {
     }) => void;
   }): void {
     const { pool, prog, cellId, fromCharge, capacity, unrepaired, svcKey, seen, pushChild } = params;
-    if (unrepaired.length === 0) {
-      return;
-    }
     const key = `${canonNum(capacity)}|inf|${svcKey}`;
     if (seen.has(key)) {
       return;
     }
     seen.add(key);
     const nextPool = cloneFinitePool(pool);
-    if (applyWitnessServiceRepairToPool(nextPool, unrepaired)) {
+    if (unrepaired.length === 0 || applyWitnessServiceRepairToPool(nextPool, unrepaired)) {
       replaceCellCharge({ pool: nextPool, itemId: cellId, fromCharge, toCharge: capacity, keepZero: true });
       pushChild({ nextProg: prog, nextPool, costDelta: 0.25 });
     }
+  }
+
+  private emitSingleChargerRunResult(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly chargerId: string;
+    readonly cellId: string;
+    readonly fromCharge: number;
+    readonly capacity: number;
+    readonly unrepaired: readonly PowerWitnessServiceNode[];
+    readonly svcKey: string;
+    readonly res: PowerWitnessRunResult;
+    readonly seen: Set<string>;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, chargerId, cellId, fromCharge, capacity, unrepaired, svcKey, res, seen, pushChild } = params;
+    if (res.achievedGameSeconds <= EPSILON) {
+      return;
+    }
+    const nextCharge = Math.min(
+      capacity,
+      fromCharge + chargerAddedChargeUnits(this.index.registry, chargerId, cellId, res.achievedGameSeconds),
+    );
+    if (nextCharge <= fromCharge + EPSILON) {
+      return;
+    }
+    const key = `${canonNum(nextCharge)}|${powerRunResidualKey(res)}|${svcKey}`;
+    if (seen.has(key)) {
+      return;
+    }
+    seen.add(key);
+    const nextPool = cloneFinitePool(pool);
+    if (unrepaired.length > 0 && !applyWitnessServiceRepairToPool(nextPool, unrepaired)) {
+      return;
+    }
+    applyPowerRunResultToPool(nextPool, res);
+    replaceCellCharge({ pool: nextPool, itemId: cellId, fromCharge, toCharge: nextCharge, keepZero: true });
+    pushChild({ nextProg: prog, nextPool, costDelta: 0.25 });
   }
 
   private expandChargerWitnessForCellTargets(params: {
@@ -7129,7 +7185,7 @@ export class SkillProgressionEngine {
       return;
     }
     for (const targetCharge of targetCharges) {
-      const res = simulatePowerWitnessForDuration({
+      const resultsForWitness = simulatePowerWitnessAlternativesForDuration({
         witness,
         durationGameSeconds: (targetCharge - fromCharge) / rate,
         segments: this.segments,
@@ -7138,28 +7194,21 @@ export class SkillProgressionEngine {
         liquidVolumeMicrolitres: pool.liquids,
         allowPartial: true,
       });
-      if (res.achievedGameSeconds <= EPSILON) {
-        continue;
+      for (const res of resultsForWitness) {
+        this.emitSingleChargerRunResult({
+          pool,
+          prog,
+          chargerId,
+          cellId,
+          fromCharge,
+          capacity,
+          unrepaired,
+          svcKey,
+          res,
+          seen,
+          pushChild,
+        });
       }
-      const nextCharge = Math.min(
-        capacity,
-        fromCharge + chargerAddedChargeUnits(this.index.registry, chargerId, cellId, res.achievedGameSeconds),
-      );
-      if (nextCharge <= fromCharge + EPSILON) {
-        continue;
-      }
-      const key = `${canonNum(nextCharge)}|${powerRunResidualKey(res)}|${svcKey}`;
-      if (seen.has(key)) {
-        continue;
-      }
-      seen.add(key);
-      const nextPool = cloneFinitePool(pool);
-      if (unrepaired.length > 0 && !applyWitnessServiceRepairToPool(nextPool, unrepaired)) {
-        continue;
-      }
-      applyPowerRunResultToPool(nextPool, res);
-      replaceCellCharge({ pool: nextPool, itemId: cellId, fromCharge, toCharge: nextCharge, keepZero: true });
-      pushChild({ nextProg: prog, nextPool, costDelta: 0.25 });
     }
   }
 

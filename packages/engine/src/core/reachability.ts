@@ -233,6 +233,7 @@ interface ClosureState {
 interface ClosureWorklist {
   readonly scopeRecipeMap: ReadonlyMap<string, RecipeDef>;
   readonly scopedRepairRecipes: readonly string[];
+  readonly powerBundleRelevantItems: ReadonlySet<string>;
   readonly pendingItems: Set<string>;
   readonly pendingRecipes: Set<string>;
   readonly deferredWitnessRecipes: Set<string>;
@@ -776,7 +777,12 @@ const recordItemCapabilities = (params: {
     state.capSensitiveItems.add(itemId);
     worklist.craftedCapsDirty = true;
   }
-  if (def.cable !== undefined || index.furnitureAcceptingPart.has(itemId) || def.consumable?.rechargeable) {
+  if (
+    def.cable !== undefined ||
+    index.furnitureAcceptingPart.has(itemId) ||
+    def.consumable?.rechargeable ||
+    worklist.powerBundleRelevantItems.has(itemId)
+  ) {
     worklist.powerDirty = true;
   }
   if (def.ammo !== undefined) {
@@ -808,7 +814,7 @@ const markItemCraftable = (refs: ClosureRefs, itemId: string, def: ItemDef | und
     state.capSensitiveItems.add(itemId);
     worklist.craftedCapsDirty = true;
   }
-  if (def?.cable !== undefined) {
+  if (def?.cable !== undefined || worklist.powerBundleRelevantItems.has(itemId)) {
     worklist.powerDirty = true;
   }
   recordItemToolQualities(refs, itemId, def);
@@ -824,6 +830,12 @@ const handleExistingItem = (params: {
 }): boolean => {
   const { refs, itemId, def, fromCraftOrRecovery, becameCraftable } = params;
   const { index, world, state, worklist } = refs;
+  if ((fromCraftOrRecovery || becameCraftable) && state.capSensitiveItems.size > 0) {
+    worklist.craftedCapsDirty = true;
+  }
+  if ((fromCraftOrRecovery || becameCraftable) && worklist.powerBundleRelevantItems.has(itemId)) {
+    worklist.powerDirty = true;
+  }
   if (fromCraftOrRecovery && !state.freshlyProducedItems.has(itemId)) {
     state.freshlyProducedItems.add(itemId);
     worklist.pendingItems.add(itemId);
@@ -865,9 +877,6 @@ const addItemToState = (params: {
       fromCraftOrRecovery: fromCraftOrRecovery === true,
       becameCraftable,
     });
-    if ((fromCraftOrRecovery === true || becameCraftable) && state.capSensitiveItems.size > 0) {
-      worklist.craftedCapsDirty = true;
-    }
     return sourceWidened || updated;
   }
 
@@ -2958,18 +2967,19 @@ const verifyRecipeWitness = (params: {
   return true;
 };
 
-const markRecipeExecutable = (
-  state: ClosureState,
-  worklist: ClosureWorklist,
-  recipe: RecipeDef,
-  recipeId: string,
-): boolean => {
+const markRecipeExecutable = (refs: ClosureRefs, recipe: RecipeDef, recipeId: string): boolean => {
+  const { index, state, worklist } = refs;
   if (state.executableRecipes.has(recipeId)) {
     return false;
   }
   state.executableRecipes.add(recipeId);
   if ('item' in recipe.result && recipe.result.count >= 1) {
     state.witnessedItems.add(recipe.result.item);
+    if (worklist.powerBundleRelevantItems.has(recipe.result.item)) {
+      worklist.powerDirty = true;
+    }
+  } else if ('entity' in recipe.result && index.registry.furniture.get(recipe.result.entity)?.power !== undefined) {
+    worklist.powerDirty = true;
   }
   worklist.skillsDirty = true;
   worklist.deferredWitnessDirty = true;
@@ -3014,7 +3024,7 @@ const evaluatePendingRecipe = (params: {
   ) {
     return false;
   }
-  const progressed = markRecipeExecutable(state, worklist, recipe, recipeId);
+  const progressed = markRecipeExecutable(refs, recipe, recipeId);
   if (isRepairRecipe(recipe) || worklist.executedCraftRecipes.has(recipeId)) {
     return progressed;
   }
@@ -3119,6 +3129,110 @@ const seedInitialClosureWork = (params: {
   }
 };
 
+const enqueueQualityToolItems = (
+  index: StaticReachabilityIndex,
+  qualities: Readonly<Record<string, number>> | undefined,
+  enqueue: (itemId: string) => void,
+): void => {
+  for (const [quality, level] of Object.entries(qualities ?? {})) {
+    for (const entry of index.itemsByQuality.get(quality) ?? []) {
+      if (entry.level >= level) {
+        enqueue(entry.item);
+      }
+    }
+  }
+};
+
+const enqueueRecipeDependencies = (
+  index: StaticReachabilityIndex,
+  recipe: RecipeDef,
+  enqueue: (itemId: string) => void,
+): void => {
+  for (const group of recipe.components) {
+    for (const comp of group) {
+      if ('item' in comp) {
+        enqueue(comp.item);
+      }
+    }
+  }
+  enqueueQualityToolItems(index, recipe.qualities, enqueue);
+};
+
+const seedPowerBundleRelevantItems = (
+  index: StaticReachabilityIndex,
+  world: WorldSources,
+  scopeRecipeMap: ReadonlyMap<string, RecipeDef>,
+  enqueue: (itemId: string) => void,
+): void => {
+  const directLists: readonly Iterable<string>[] = [
+    index.cableItems,
+    index.furnitureAcceptingPart.keys(),
+    index.initialLiquidByVessel.keys(),
+    world.embeddedCraftedDonors.keys(),
+    index.anyFillableVessels,
+    index.chargersAcceptingCell.keys(),
+    ...index.fillableVesselsByLiquid.values(),
+  ];
+  for (const list of directLists) {
+    for (const itemId of list) {
+      enqueue(itemId);
+    }
+  }
+  for (const quality of index.furnitureByPartServiceQuality.keys()) {
+    for (const entry of index.itemsByQuality.get(quality) ?? []) {
+      enqueue(entry.item);
+    }
+  }
+  for (const recipe of scopeRecipeMap.values()) {
+    if ('entity' in recipe.result && index.registry.furniture.get(recipe.result.entity)?.power !== undefined) {
+      enqueueRecipeDependencies(index, recipe, enqueue);
+    }
+  }
+};
+
+const expandPowerRelevantItemPrecursors = (
+  index: StaticReachabilityIndex,
+  scopeRecipeMap: ReadonlyMap<string, RecipeDef>,
+  itemId: string,
+  enqueue: (itemId: string) => void,
+): void => {
+  for (const rId of index.recipesByResultItem.get(itemId) ?? []) {
+    const recipe = scopeRecipeMap.get(rId);
+    if (recipe) {
+      enqueueRecipeDependencies(index, recipe, enqueue);
+    }
+  }
+  for (const deriver of index.itemDeriversByOutput.get(itemId) ?? []) {
+    enqueue(deriver.source);
+    const srcDef = index.registry.items.get(deriver.source);
+    if (deriver.kind === 'disassembly') {
+      enqueueQualityToolItems(index, srcDef?.disassembly?.qualities, enqueue);
+    } else if (deriver.kind === 'unpack') {
+      enqueueQualityToolItems(index, srcDef?.unpack?.qualities, enqueue);
+    }
+  }
+};
+
+const computePowerBundleRelevantItems = (
+  index: StaticReachabilityIndex,
+  world: WorldSources,
+  scopeRecipeMap: ReadonlyMap<string, RecipeDef>,
+): Set<string> => {
+  const relevant = new Set<string>();
+  const queue: string[] = [];
+  const enqueue = (itemId: string) => {
+    if (!relevant.has(itemId)) {
+      relevant.add(itemId);
+      queue.push(itemId);
+    }
+  };
+  seedPowerBundleRelevantItems(index, world, scopeRecipeMap, enqueue);
+  while (queue.length > 0) {
+    expandPowerRelevantItemPrecursors(index, scopeRecipeMap, queue.pop()!, enqueue);
+  }
+  return relevant;
+};
+
 const createClosureStateAndWorklist = (params: {
   readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
@@ -3197,9 +3311,11 @@ const createClosureStateAndWorklist = (params: {
   const destructibleIds = [...world.destructibleFurnitureCounts.entries()]
     .filter(([, count]) => count > 0)
     .map(([id]) => id);
+  const powerBundleRelevantItems = computePowerBundleRelevantItems(index, world, scopeRecipeMap);
   const worklist: ClosureWorklist = {
     scopeRecipeMap,
     scopedRepairRecipes,
+    powerBundleRelevantItems,
     pendingItems: new Set(),
     pendingRecipes: new Set(),
     deferredWitnessRecipes: new Set(),

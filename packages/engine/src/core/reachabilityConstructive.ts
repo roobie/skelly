@@ -31,6 +31,7 @@ import {
   type PowerWitnessRunResult,
   type PowerWitnessServiceNode,
   recipeWorkDurationSeconds,
+  simulatePowerWitnessAlternativesForDuration,
   simulatePowerWitnessForDuration,
 } from './reachabilityPower.ts';
 import {
@@ -1398,7 +1399,7 @@ const tryAppendMachineWitnessBranch = (params: {
     branches.push({ state: next, durationGameSeconds: dur, activeFurnitureId: fId, zeroFiniteCost: true });
     return 'added';
   }
-  const res = simulatePowerWitnessForDuration({
+  const results = simulatePowerWitnessAlternativesForDuration({
     witness: w,
     durationGameSeconds: dur,
     segments: env.segments,
@@ -1406,16 +1407,20 @@ const tryAppendMachineWitnessBranch = (params: {
     batteryStoredWh: postSpend.powerBatWh,
     liquidVolumeMicrolitres: liquids,
   });
-  if (!res.ok) {
+  if (results.length === 0) {
     return 'none';
   }
-  const next = cloneSearchState(postSpend);
-  if (unrepaired.length > 0 && !applyWitnessServiceRepair(next, unrepaired)) {
-    return 'none';
+  let added = false;
+  for (const res of results) {
+    const next = cloneSearchState(postSpend);
+    if (unrepaired.length > 0 && !applyWitnessServiceRepair(next, unrepaired)) {
+      continue;
+    }
+    applyPowerResult(next, res, env.cone.coneLiquids);
+    branches.push({ state: next, durationGameSeconds: dur, activeFurnitureId: fId, zeroFiniteCost: false });
+    added = true;
   }
-  applyPowerResult(next, res, env.cone.coneLiquids);
-  branches.push({ state: next, durationGameSeconds: dur, activeFurnitureId: fId, zeroFiniteCost: false });
-  return 'added';
+  return added ? 'added' : 'none';
 };
 
 const collectMachineWitnessBranches = (params: {
@@ -4740,17 +4745,14 @@ const expandSingleChargerBinWitness = (params: {
   const { env, s, liquids, cId, ch, capacity, bin, dur, w, out } = params;
   const unrepaired = unrepairedServiceNodes(s, w);
   if (w.isZeroPowerResourceInfinite) {
-    if (unrepaired.length === 0) {
-      return;
-    }
     const next = cloneSearchState(s);
-    if (applyWitnessServiceRepair(next, unrepaired)) {
+    if (unrepaired.length === 0 || applyWitnessServiceRepair(next, unrepaired)) {
       replaceCellCharge({ s: next, itemId: cId, fromCharge: bin.charge, toCharge: capacity, keepZero: true });
       out.push(next);
     }
     return;
   }
-  const res = simulatePowerWitnessForDuration({
+  const results = simulatePowerWitnessAlternativesForDuration({
     witness: w,
     durationGameSeconds: dur,
     segments: env.segments,
@@ -4759,23 +4761,25 @@ const expandSingleChargerBinWitness = (params: {
     liquidVolumeMicrolitres: liquids,
     allowPartial: true,
   });
-  if (res.achievedGameSeconds <= EPSILON) {
-    return;
+  for (const res of results) {
+    if (res.achievedGameSeconds <= EPSILON) {
+      continue;
+    }
+    const nextCharge = Math.min(
+      capacity,
+      bin.charge + chargerAddedChargeUnits(env.index.registry, ch, cId, res.achievedGameSeconds),
+    );
+    if (nextCharge <= bin.charge + EPSILON) {
+      continue;
+    }
+    const next = cloneSearchState(s);
+    if (unrepaired.length > 0 && !applyWitnessServiceRepair(next, unrepaired)) {
+      continue;
+    }
+    applyPowerResult(next, res, env.cone.coneLiquids);
+    replaceCellCharge({ s: next, itemId: cId, fromCharge: bin.charge, toCharge: nextCharge, keepZero: true });
+    out.push(next);
   }
-  const nextCharge = Math.min(
-    capacity,
-    bin.charge + chargerAddedChargeUnits(env.index.registry, ch, cId, res.achievedGameSeconds),
-  );
-  if (nextCharge <= bin.charge + EPSILON) {
-    return;
-  }
-  const next = cloneSearchState(s);
-  if (unrepaired.length > 0 && !applyWitnessServiceRepair(next, unrepaired)) {
-    return;
-  }
-  applyPowerResult(next, res, env.cone.coneLiquids);
-  replaceCellCharge({ s: next, itemId: cId, fromCharge: bin.charge, toCharge: nextCharge, keepZero: true });
-  out.push(next);
 };
 
 const expandChargerBinWitnesses = (params: {
