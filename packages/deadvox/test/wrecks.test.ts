@@ -3,7 +3,7 @@
 
 import type { Registry } from '@skelly/engine/content';
 import { parkedVehicleIssues } from '@skelly/engine/internal/core/parkedVehicles.ts';
-import { vehicleContentIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
+import { placeFitting, vehicleContentIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { sweepReach } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { blockingBoxes, projectBuild, vehiclePartBoxesAt } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { drawVehicleState, type HandSet } from '@skelly/engine/internal/core/vehicleState.ts';
@@ -56,10 +56,23 @@ const car = blueprintOf('hatchback');
 const fittingsWith = ({ fittings }: Blueprint, capability: ReturnType<typeof roleOf>['capabilities'][number]) =>
   fittings.filter(({ part }) => roleOf(part).capabilities.includes(capability));
 const wheelsOf = (blueprint: Blueprint): string[] => fittingsWith(blueprint, 'wheel').map(({ id }) => id);
-/** A door that swings out of the body's side, by what it is: a way in that is opened, not lifted or dropped. */
+/**
+ * A door that swings out of the body's side, by what it is: a way in hinged upright, well off the centre line, which in
+ * a vehicle's own frame is across `x`.
+ */
 const sideDoors = new Set(
   car.fittings
-    .filter(({ part }) => roleOf(part).capabilities.includes('entry') && roleOf(part).opening?.verbs.open === 'Open')
+    .filter((fitting) => roleOf(fitting.part).capabilities.includes('entry'))
+    .filter((fitting) =>
+      placeFitting(registry, fitting).motion?.stages.some((stage) => {
+        if (stage.kind !== 'hinge') {
+          return false;
+        }
+        const { from, to } = stage.axis;
+        const [x, y, z] = from.map((value, axis) => Math.abs(to[axis]! - value));
+        return y! > x! && y! > z! && Math.abs(from[0]) > scale.blockSize;
+      }),
+    )
     .map(({ id }) => id),
 );
 
@@ -243,13 +256,18 @@ sweepGroup('every state on every whole blueprint', () => {
 
 describe('a wreck in the world', () => {
   const yard = () =>
-    [car.id, 'saloon', 'military_cargo_truck'].map((id, at) => placed(id, at * 20, { state: states[at]!.id }));
+    [car.id, 'saloon', 'military_cargo_truck'].map((id, at) =>
+      placed(id, at * 20, { state: states[at % states.length]!.id }),
+    );
 
   it('is the same wreck in another session and after a save and a load, and its save holds no part list', async () => {
     const one = session();
     const two = session();
     park(one, yard());
     park(two, yard());
+    for (const { placementKey } of yard()) {
+      expect(one.inventory.vehicles.idForPlacementKey(placementKey), placementKey).toBeDefined();
+    }
     expect(builds(two)).toEqual(builds(one));
     for (const { vehicle } of capture(one).world.vehicles.instances) {
       expect(vehicle).not.toHaveProperty('fittings');
@@ -465,9 +483,16 @@ describe('a wreck in the world', () => {
       ],
       state: states[0]!.id,
     };
-    park(game, [wreck], { walls: () => true });
+    // The driven game's own ground, on which a wall all about keeps every part shut and nothing else does.
+    const onItsGround = { groundAt: () => ground * scale.blockSize };
+    const walled = { ...onItsGround, walls: () => true };
+    park(game, [wreck], walled);
     const id = game.inventory.vehicles.idForPlacementKey(key)!;
     const fitted = () => game.inventory.vehicles.get(id)!.fittings;
+    const clear = carGame(car.id);
+    park(clear, [wreck], onItsGround);
+    const clearId = clear.inventory.vehicles.idForPlacementKey(key)!;
+    expect(clear.inventory.vehicles.get(clearId)!.fittings.filter(({ open }) => open)).not.toEqual([]);
     // The first wheel the player can work on from where the car game stands them.
     const wheel = wheelsOf(car).find((tried) => {
       try {
@@ -484,7 +509,9 @@ describe('a wreck in the world', () => {
 
     const saved = await decodeSave(await encodeFixture(game.capture()), { version: formatVersion, contentLookup });
     const resumed = carGame(car.id, undefined, saved.snapshot);
-    park(resumed, [wreck], { walls: () => true });
+    expect(resumed.inventory.vehicles.get(id)).toEqual(left);
+    // With the wall gone it is the saved answer alone that keeps the parts shut.
+    park(resumed, [wreck], onItsGround);
     expect(resumed.inventory.vehicles.get(id)).toEqual(left);
   });
 });

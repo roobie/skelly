@@ -667,9 +667,9 @@ look, until #2732's site work replaces them.
 - **A wreck always lacks something a player must find before driving it.** Driving is open wherever a car is, so a row
   names the groups of which at least one goes. A battery is not among them while a car starts without one.
 - **What the placement says by hand holds,** and the draw leaves those parts and what they rest on alone. A part
-  removed by hand takes what rests on it, as the draw does, so an author names the engine and not its starter. A part
-  that goes together with its group is gone only when the hand leaves none of the group, so one wheel off by hand does
-  not spare the rest.
+  removed by hand takes what rests on it, as the draw does, so an author names the engine and not its starter. Removing
+  one wheel by hand does not count as removing the set, so the state still takes the rest, or another group it must
+  take.
 - **Only a whole vehicle is parked,** so that a wreck can be made whole again: it rolls, has an engine and seats a driver
   who can get in, before anything is taken off. A state that could take so much that no build is left is refused too,
   from the worst any draw can do rather than from drawing. See `packages/engine/src/core/parkedVehicles.ts`,
