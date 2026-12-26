@@ -682,7 +682,7 @@
           "sound": "laser_turret_shot"
         },
         "holdFireClearanceMetres": 0.5,
-        "intervalSimSeconds": 0.87,
+        "intervalSimSeconds": 0.8695652173913044,
         "lensBlocks": 0.95,
         "lockSimSeconds": 0.7,
         "lockSound": "laser_turret_lock",

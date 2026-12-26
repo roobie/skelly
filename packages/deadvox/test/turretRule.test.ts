@@ -3,15 +3,26 @@ import { BlockEntities } from '@skelly/engine/internal/core/blockEntities.ts';
 import { bodyCentre } from '@skelly/engine/internal/core/explosive.ts';
 import { rotatedPoint, rotatedSize, rotationOf, type Tip } from '@skelly/engine/internal/core/orientation.ts';
 import type { Body } from '@skelly/engine/internal/core/physics.ts';
+import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { type TurretContacts, Turrets } from '@skelly/engine/internal/core/turret.ts';
 import type { Facing, Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { TURRET, turretSpec, WALL_TURRET, withTurret } from './turretFixture.ts';
 
-const registry = withTurret(baseRegistry());
 const BLOCK = 0.5;
 const DT = 1 / 20;
+const UNEVEN_TURRET = 'fixture_uneven_turret';
+/** No whole number of steps. */
+const UNEVEN_INTERVAL = simSeconds(0.83);
+
+const registry = withTurret(baseRegistry());
+const even = registry.furniture.get(TURRET)!;
+registry.furniture.set(UNEVEN_TURRET, {
+  ...even,
+  id: UNEVEN_TURRET,
+  turret: { ...even.turret!, intervalSimSeconds: UNEVEN_INTERVAL },
+});
 
 const bodyAt = (pos: Vec3): Body => ({ pos, vel: [0, 0, 0], halfWidth: 0.6, height: 3.4, onGround: true });
 
@@ -249,6 +260,44 @@ describe('turning, locking and firing', () => {
     for (let at = 1; at < ahead.length; at++) {
       expect(ahead[at]! - ahead[at - 1]!).toBeCloseTo(turretSpec.intervalSimSeconds, 6);
     }
+  });
+
+  it('keeps its rate over many shots though its interval is no whole number of steps, and through loads', () => {
+    const times = (load: boolean) => {
+      const yard = range({ type: UNEVEN_TURRET });
+      yard.add(1, feet(8));
+      for (let step = 0; step < (40 * UNEVEN_INTERVAL) / DT; step++) {
+        yard.run(DT);
+        // A save refuses a wait below zero.
+        expect(yard.pieces[0]!.turret?.wait ?? 0).toBeGreaterThanOrEqual(0);
+        if (load) {
+          yard.reload();
+        }
+      }
+      return yard.shot.map(({ time }) => time);
+    };
+    const shots = times(false);
+    expect(shots.length).toBeGreaterThan(30);
+    for (const [count, time] of shots.entries()) {
+      // A shot waits for the step it falls into, and never longer.
+      const late = time - shots[0]! - count * UNEVEN_INTERVAL;
+      expect(late).toBeGreaterThan(-1e-6);
+      expect(late).toBeLessThan(DT);
+    }
+    expect(times(true)).toEqual(shots);
+  });
+
+  it('waits a whole interval after the first shot since a rest', () => {
+    const yard = range({ type: UNEVEN_TURRET });
+    yard.add(1, feet(8));
+    yard.run(3);
+    expect(yard.shot.length).toBeGreaterThan(1);
+    yard.hidden.add(1);
+    yard.run(2);
+    yard.hidden.delete(1);
+    yard.shot.length = 0;
+    yard.run(3);
+    expect(yard.shot[1]!.time - yard.shot[0]!.time).toBeGreaterThan(UNEVEN_INTERVAL - 1e-6);
   });
 
   it('gives no shot when power is cut in the wind-up, and locks from the start again', () => {

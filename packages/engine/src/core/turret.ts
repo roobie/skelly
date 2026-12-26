@@ -309,7 +309,11 @@ export class Turrets {
     const { contacts, dt } = step;
     const def = this.entities.defOf(piece).turret!;
     const state = piece.turret ?? { yaw: 0, pitch: 0, lock: 0, wait: 0 };
-    state.wait = state.wait - dt > EPSILON ? state.wait - dt : 0;
+    const wait = state.wait - dt;
+    // A wait ends within a step. A shot on that step takes what is left of the step off the next wait, which keeps the
+    // rate true to the interval; a turret with nothing to fire at then loses it.
+    const left = state.wait > 0 && wait <= EPSILON ? -wait : 0;
+    state.wait = wait > EPSILON ? wait : 0;
     const mount: Mount = {
       uid: piece.uid,
       def,
@@ -334,7 +338,7 @@ export class Turrets {
     );
     let shot: TurretShot | undefined;
     if (aim && onTarget && lockOn(state, def.lockSimSeconds, dt)) {
-      state.wait = def.intervalSimSeconds;
+      state.wait = Math.max(0, def.intervalSimSeconds - left);
       shot = this.shoot(mount, aim, contacts);
     }
     const atRest = state.target === undefined && state.yaw === 0 && state.pitch === 0 && state.wait === 0;

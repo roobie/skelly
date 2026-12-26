@@ -255,7 +255,7 @@ export default {
         turnDegreesPerSimSecond: 120,
         lockSimSeconds: 0.7,
         lockSound: 'laser_turret_lock',
-        intervalSimSeconds: 0.87,
+        intervalSimSeconds: 1 / 1.15,
         holdFireClearanceMetres: 0.5,
         beam: { damage: 30, kind: 'heat', sound: 'laser_turret_shot', color: '#ff2a1a' },
       },
