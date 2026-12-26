@@ -1,0 +1,247 @@
+/**
+ * A car's battery taken out and put into another car by the player's own jobs, and the bonnet that keeps it out of
+ * reach while shut (`packages/deadvox/docs/vehicles.md`, "A battery from another car").
+ */
+
+import type { Registry } from '@skelly/engine/content';
+import { coreMessage, refusalText } from '@skelly/engine/internal/core/coreText.ts';
+import { vehicleContentIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
+import type { Item } from '@skelly/engine/inventory';
+import type { Vec3 } from '@skelly/engine/world';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { registerFuelled } from './fixtures/fuelledVehicle.ts';
+import { sweepGroup } from './sweeps.ts';
+import { ORIGIN, registry, scale } from './vehicleDriveReplaySupport.ts';
+import { fleet } from './vehicleFleetSupport.ts';
+import { beside, type CarGame, carGame, FLAT, job, planFor, run, startEngine } from './vehicleOffWheelsSupport.ts';
+import { loadSolver } from './vehicleRapierSupport.ts';
+
+beforeAll(async () => void (await loadSolver()));
+
+const capacityOf = (content: Registry): number =>
+  content.items.get('car_battery')!.consumable!.rechargeable!.microjoulesPerCharge;
+
+const capabilitiesOf = (content: Registry, part: string) => content.items.get(part)!.vehicle!.capabilities;
+
+/** The build's battery and, where one lies over it, the bonnet. */
+const placesOf = (content: Registry, blueprint: string) => {
+  const { fittings } = content.vehicleBlueprints.get(blueprint)!;
+  const battery = fittings.find(({ part }) => capabilitiesOf(content, part).includes('battery'))!;
+  return { battery, bonnet: fittings.find(({ id }) => id === battery.behind) };
+};
+
+/** A second car in the same game, parked off the first one's near side, with the cell a player stands at to work it. */
+const park = (game: CarGame, blueprint: string, content: Registry, absent: readonly string[] = []) => {
+  const origin: Vec3 = [ORIGIN[0] - 24, ORIGIN[1], ORIGIN[2]];
+  const id = registerFuelled(game.inventory, { blueprint, placementKey: 'second', origin, facing: 'n' }, { absent });
+  return { game: { ...game, id }, at: beside(content, blueprint, origin, FLAT) };
+};
+
+/** One game with a car of each blueprint; `from` is the car the player stands at. */
+const twoCars = (
+  from: string,
+  to: string,
+  content: Registry,
+  { charge = 0.5, absent = [] as readonly string[] } = {},
+) => {
+  const { battery } = placesOf(content, from);
+  const game = carGame(from, FLAT, undefined, content, { [battery.id]: charge });
+  const first = { game, at: [...game.session.body.pos] as Vec3 };
+  return { first, second: park(game, to, content, absent) };
+};
+type Car = ReturnType<typeof twoCars>['first' | 'second'];
+
+/** Walks to `car` and puts the tools down beside it. */
+const goTo = ({ game, at }: Car): CarGame => {
+  game.session.body.pos = [...at];
+  game.layTools();
+  return game;
+};
+
+const vehicleOf = (game: CarGame) => game.inventory.vehicles.get(game.id)!;
+const itemAt = (game: CarGame, fittingId: string): Item | undefined =>
+  vehicleOf(game).fittings.find(({ id }) => id === fittingId)?.item;
+const openState = (game: CarGame, fittingId: string): boolean =>
+  vehicleOf(game).fittings.find(({ id }) => id === fittingId)?.open === true;
+
+/** Opens or shuts a part by the player's own handling. */
+const operate = (game: CarGame, fittingId: string, open: boolean): void => {
+  run(game, () => game.inventory.vehicles.stands(game.id));
+  const refusal = game.session.operateVehiclePart(game.id, fittingId);
+  if (refusal !== undefined) {
+    throw new Error(refusal);
+  }
+  run(game, () => openState(game, fittingId) === open);
+};
+
+/** Lifts the bonnet over the battery, or takes it off where it has no hinge; nothing to do where none lies over. */
+const uncover = (game: CarGame, content: Registry, blueprint: string): void => {
+  const { bonnet } = placesOf(content, blueprint);
+  if (!bonnet) {
+    return;
+  }
+  if (content.items.get(bonnet.part)!.vehicle!.opening) {
+    operate(game, bonnet.id, true);
+  } else {
+    job(game, bonnet.id);
+  }
+};
+
+const hold = (game: CarGame, item: Item): void => {
+  if (game.inventory.hands.right !== item && !game.inventory.move(item, { kind: 'hand', side: 'right' }).ok) {
+    throw new Error(`Fixture ${item.type} could not be picked up`);
+  }
+};
+
+/** Takes `from`'s battery, carries it in a bag to `to`, whose site is empty, fits it and starts `to`. */
+const carryOver = (content: Registry, from: string, to: string): void => {
+  const source = placesOf(content, from).battery;
+  const target = placesOf(content, to).battery;
+  const cars = twoCars(from, to, content, { absent: [target.id] });
+  const { inventory } = cars.first.game;
+  const bag = inventory.create('school_backpack');
+  expect(inventory.add(bag, { kind: 'worn' })).toBe(true);
+  const charged = capacityOf(content) / 2;
+
+  const donor = goTo(cars.first);
+  uncover(donor, content, from);
+  const battery = itemAt(donor, source.id)!;
+  expect(battery.batteryMicrojoules).toBe(charged);
+  job(donor, source.id);
+  expect(itemAt(donor, source.id)).toBeUndefined();
+  expect(inventory.move(battery, { kind: 'pocket', owner: bag, pocket: 0 }).ok).toBe(true);
+
+  const receiver = goTo(cars.second);
+  uncover(receiver, content, to);
+  hold(receiver, battery);
+  expect(battery.batteryMicrojoules).toBe(charged);
+  job(receiver, target.id, battery);
+  expect(itemAt(receiver, target.id)).toBe(battery);
+  expect(battery.batteryMicrojoules).toBe(charged);
+
+  expect(receiver.session.seat.sit(receiver.id)).toBe('seated');
+  receiver.frames(2);
+  startEngine(receiver);
+  expect(receiver.inventory.vehicles.driven(receiver.id)?.powertrain?.running).toBe(true);
+  expect(battery.batteryMicrojoules).toBeLessThan(charged);
+};
+
+const shutAway = coreMessage(registry, 'shutAway');
+
+/** Both jobs on a covered site, the battery in it or out, each refused at Start. */
+const refusedWhileShut = (content: Registry, blueprint: string): void => {
+  const { battery, bonnet } = placesOf(content, blueprint);
+  const full = carGame(blueprint, FLAT, undefined, content);
+  const { actions } = full.session.sim;
+  expect(refusalText(actions.beginCraft(planFor(full, battery.id))!)).toBe(shutAway);
+  const empty = park(full, blueprint, content, [battery.id]);
+  const car = goTo(empty);
+  const spare = car.inHand(battery.part);
+  expect(refusalText(actions.beginCraft(planFor(car, battery.id, spare))!)).toBe(shutAway);
+  // A bonnet with no hinge comes off with both hands free.
+  expect(car.inventory.move(spare, { kind: 'pile', pos: car.inventory.dropFeet()! }).ok).toBe(true);
+  uncover(car, content, blueprint);
+  hold(car, spare);
+  job(car, battery.id, spare);
+  expect(itemAt(car, battery.id)).toBe(spare);
+  // A hinged bonnet shut again hides the site again; one that came off stays off.
+  if (content.items.get(bonnet!.part)!.vehicle!.opening) {
+    operate(car, bonnet!.id, false);
+    expect(refusalText(actions.beginCraft(planFor(car, battery.id))!)).toBe(shutAway);
+  }
+};
+
+/** A job begun with the bonnet up is refused at its next resume and at its end once the bonnet is shut. */
+const refusedHalfWay = (blueprint: string, fit: boolean): void => {
+  const { battery, bonnet } = placesOf(registry, blueprint);
+  const game = carGame(blueprint);
+  if (fit) {
+    uncover(game, registry, blueprint);
+    job(game, battery.id);
+  } else {
+    uncover(game, registry, blueprint);
+  }
+  const spare = fit ? game.inHand(battery.part) : undefined;
+  const fitted = vehicleOf(game).fittings.length;
+  const { actions } = game.session.sim;
+  expect(actions.beginCraft(planFor(game, battery.id, spare))).toBeUndefined();
+  const { uid, work } = vehicleOf(game).work!;
+  game.frames(20);
+  // Walking off stops the job; back at the car the player drops the bonnet and takes the job up again.
+  const home: Vec3 = [...game.session.body.pos];
+  game.session.body.pos = [home[0] - 30, home[1], home[2]];
+  run(game, () => game.session.sim.actions.job === undefined || game.session.sim.actions.job.stopped);
+  game.session.body.pos = home;
+  operate(game, bonnet!.id, false);
+  expect(game.session.crafting.act(uid, 'continue')).toBe(shutAway);
+  // The job's owner as the clock drives it, with no tick between that asks after a running job.
+  const craft = actions.craft!;
+  craft.advance(uid, work!.duration);
+  expect(() => craft.finish(uid)).toThrow(shutAway);
+  expect(vehicleOf(game).fittings.length).toBe(fitted);
+};
+
+describe('a battery from another car', () => {
+  it.each([
+    { from: 'saloon', to: 'hoist' },
+    { from: 'hoist', to: 'saloon' },
+  ])('goes from the $from into the $to by hand and bag, keeping its charge, and starts it', ({ from, to }) => {
+    carryOver(registry, from, to);
+  });
+
+  it('is out of reach for both jobs while the bonnet is shut', () => {
+    refusedWhileShut(registry, 'saloon');
+  });
+
+  it.each([false, true])('stops a job under way when the bonnet is shut (fitting: %s)', (fit) => {
+    refusedHalfWay('saloon', fit);
+  });
+});
+
+describe('validation of what a battery is behind', () => {
+  const issuesOf = (blueprint: string, behind: string | undefined) => {
+    const build = registry.vehicleBlueprints.get(blueprint)!;
+    const { battery } = placesOf(registry, blueprint);
+    const fittings = build.fittings.map((fitting) => {
+      if (fitting !== battery) {
+        return fitting;
+      }
+      const { behind: _behind, ...bare } = fitting;
+      return behind === undefined ? bare : { ...bare, behind };
+    });
+    return vehicleContentIssues({
+      ...registry,
+      vehicleBlueprints: new Map([[blueprint, { ...build, fittings }]]),
+    }).map(({ path }) => path.replace(/\[\d+\]/, ''));
+  };
+
+  it('refuses a battery under a bonnet that is not behind it', () => {
+    expect(issuesOf('saloon', undefined)).toEqual(['.fittings.behind']);
+  });
+
+  it('refuses a battery behind a part that does not lie over it', () => {
+    expect(issuesOf('saloon', 'front_door_near')).toEqual(['.fittings.behind']);
+  });
+
+  it('refuses a battery behind a bonnet that lies elsewhere', () => {
+    expect(issuesOf('military_cargo_truck', 'bonnet')).toEqual(['.fittings.behind']);
+  });
+});
+
+sweepGroup('the battery of every whole vehicle of every pack', () => {
+  const builds = fleet();
+  // Each build trades with a saloon, and the saloon with a hatchback: one mount fits all.
+  const partnerOf = (blueprint: string) => (blueprint === 'saloon' ? 'hatchback' : 'saloon');
+
+  it.each(builds)('comes out of the $blueprint and starts another car, and back', ({ blueprint, content }) => {
+    carryOver(content, blueprint, partnerOf(blueprint));
+    carryOver(content, partnerOf(blueprint), blueprint);
+  });
+
+  it.each(builds.filter(({ blueprint, content }) => placesOf(content, blueprint).bonnet))(
+    'is out of reach in the $blueprint while its bonnet is shut',
+    ({ blueprint, content }) => {
+      refusedWhileShut(content, blueprint);
+    },
+  );
+});
