@@ -877,8 +877,8 @@ describe('validate CLI', () => {
           },
         },
       );
-      // R3.15 regression: shared non-core repair recipe owned by a common pack; production site A has the damaged
-      // target (so the union catalogue can execute it), while production site B lacks it completely. Site B MUST fail.
+      // Shared non-core repair recipe owned by a common pack; production site A has the damaged target
+      // (so the union catalogue can execute it), while production site B lacks it completely. Site B MUST fail.
       pack(
         'fixture.shared-repair-lib',
         {

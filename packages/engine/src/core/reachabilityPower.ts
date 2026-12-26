@@ -1154,15 +1154,6 @@ const computeMultiBatteryChargeSkip = (
   return anyCharging && Number.isFinite(safeCycles) && safeCycles >= 1 ? safeCycles : 0;
 };
 
-/**
- * Exact cycle fast-forward:
- * - Self-sustaining `Infinity` requires an exact periodic state: no fuel drop, identical `restartBlocked` mask, and
- *   every individual battery returning to its cycle-start charge (never claiming infinity merely from rising charge,
- *   because reaching full storage can reactivate a restart-blocked competitor).
- * - Fuel fast-forward requires every individual battery periodic and identical `restartBlocked` mask.
- * - Multi-battery net-drain and net-charge fast-forwards skip only cycles that stay strictly interior to `(0, cap)`
- *   with invariant `restartBlocked`, landing directly before the next empty or full-storage boundary.
- */
 const applyMultiBatteryDrainSkip = (
   sim: ComponentSimState,
   before: CycleSnapshot,
@@ -1215,6 +1206,15 @@ const applyMultiBatteryChargeSkip = (params: {
   return chargeCycles * SECONDS_PER_DAY;
 };
 
+/**
+ * Exact cycle fast-forward:
+ * - Self-sustaining `Infinity` requires an exact periodic state: no fuel drop, identical `restartBlocked` mask, and
+ *   every individual battery returning to its cycle-start charge (never claiming infinity merely from rising charge,
+ *   because reaching full storage can reactivate a restart-blocked competitor).
+ * - Fuel fast-forward requires every individual battery periodic and identical `restartBlocked` mask.
+ * - Multi-battery net-drain and net-charge fast-forwards skip only cycles that stay strictly interior to `(0, cap)`
+ *   with invariant `restartBlocked`, landing directly before the next empty or full-storage boundary.
+ */
 const tryFastForwardCycle = (params: {
   readonly sim: ComponentSimState;
   readonly before: CycleSnapshot;
