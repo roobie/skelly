@@ -893,15 +893,15 @@ because rearranging a room should not require destroying its contents. See `pack
   use the player's ordinary put-down rule: sharing it prevents hanging results
   and gives each landing its drop-sound receiver. The removed part cannot support
   its own output, so landing is judged without it. With no supported candidate
-  or no room for the part or its loads, removal is refused and they stay together.
-  Removal is a player action with a retained owner, unlike an ownerless actor
-  drop, so refusal preserves the part rather than losing it. Landing is checked
-  only at completion because ground can change during the job. Refused work is
-  kept, so refusal costs only time spent on the attempt. Physical settling
-  belongs to player completion, while the inventory transfer remains mechanical.
-  See `packages/engine/src/core/furnitureMove.ts`, `resettlePiles` and `planVehicleRemovalPiles`,
-  and `packages/engine/src/core/vehicleRemoval.ts`,
-  `completeVehicleRemoval`.
+  the player can pick up from, or no room for the part or its loads, removal is
+  refused and they stay together. Removal is a player action with a retained
+  owner, unlike an ownerless actor drop, so refusal preserves the part rather
+  than losing it. Landing is checked before the work, so none is spent on a job
+  with nowhere to end, and again at completion because ground can change during
+  it. Refused work is kept. Physical settling belongs to player completion, while
+  the inventory transfer remains mechanical. See
+  `packages/engine/src/core/vehicleLaying.ts`, `planLaying`, and
+  `packages/engine/src/core/furnitureMove.ts`, `resettlePiles`.
 - **Where it can stand.** A piece may not cover a hatch or fill the space a
   climber stands in front of a ladder, since either would wall off a floor. A
   flat cover may lie on a shut hatch, because it walls nothing off and hiding
@@ -3497,11 +3497,9 @@ nothing, preserving the existing owner and any unfinished work. Supported but
 full candidates have a separate refusal. A finished repair puts nothing down;
 an unpack into a pocket with room and a discarded spent consumable need no landing.
 
-Car part removal also distinguishes absent ground from full landing space,
-including room needed by its loads, because those are different causes. Removal
-and ordinary put-downs use different full-space messages for the same lack of
-room; that wording difference has no gameplay meaning. See
-`packages/engine/src/core/vehicleRemoval.ts`, `completeVehicleRemoval`, and
+Car part jobs also distinguish absent ground from full landing space, including
+room needed by loads, because those are different causes. See
+`packages/engine/src/core/vehicleLaying.ts`, `planLaying`, and
 `packages/engine/src/core/itemThrow.ts`, `putDownRefusal`.
 
 Item support follows actual solid cells, so a supported landing has a drop-sound

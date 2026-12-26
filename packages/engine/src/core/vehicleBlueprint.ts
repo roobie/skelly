@@ -243,8 +243,8 @@ const mountIssues = (part: NonNullable<ItemDef['vehicle']>, { vehicleMounts }: R
   if (!part.capabilities.includes(mount.capability)) {
     return [['.vehicle.capabilities', `mount "${mount.id}" takes parts with "${mount.capability}"`]];
   }
-  return mount.capability === 'wheel' && !part.tyre
-    ? [['.vehicle.tyre', `a wheel of mount "${mount.id}" needs a tyre`]]
+  return (mount.capability === 'wheel' || mount.capability === 'track') && !part.tyre
+    ? [['.vehicle.tyre', `a ${mount.capability} of mount "${mount.id}" needs a tyre`]]
     : [];
 };
 
@@ -726,9 +726,73 @@ export const partMoves = (registry: Registry, part: string): boolean => {
   return model !== undefined && registry.models.get(model)?.motion !== undefined;
 };
 
+/** The row of `vehiclePartKinds` that speaks for a part: its capability's, or the one that names none. */
+const vehiclePartKind = ({ vehiclePartKinds }: Registry, capabilities: readonly string[]) => {
+  const rows = [...vehiclePartKinds.values()];
+  return (
+    rows.find(({ capability }) => capability !== undefined && capabilities.includes(capability)) ??
+    rows.find(({ capability }) => capability === undefined)
+  );
+};
+
+/** Whether the part moves only with lifting gear: its model's mass is over what its kind's row lets hands take. */
+export const needsLiftingGear = (registry: Registry, part: string): boolean => {
+  const item = registry.items.get(part)!;
+  const kind = vehiclePartKind(registry, item.vehicle!.capabilities);
+  return kind !== undefined && modelMassKg({ parts: registry.models.get(item.model!)!.parts! }) > kind.handKilograms;
+};
+
+/** Two rows of `vehiclePartKinds` that speak for the same parts, of which one would be silently ignored. */
+const partKindIssues = ({ vehiclePartKinds }: Registry): VehicleIssue[] => {
+  const seen = new Set<string | undefined>();
+  return [...vehiclePartKinds.values()].flatMap(({ id, capability }): VehicleIssue[] => {
+    if (!seen.has(capability)) {
+      seen.add(capability);
+      return [];
+    }
+    const message = 'another row speaks for the same parts';
+    return [{ section: 'vehiclePartKinds', id, path: '.capability', message }];
+  });
+};
+
+/**
+ * Parts of a kind some row names whose work is not written, or which something holds down for good: what rests on a
+ * part comes off first, so each of those needs work too, all the way up. Weight is no matter here: a part too heavy for
+ * hands still has its work written.
+ */
+const partWorkIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
+  const kinds = new Set([...registry.vehiclePartKinds.values()].flatMap(({ capability }) => capability ?? []));
+  // The work is the site's: a part on a blueprint's own site is taken off by no service its item names.
+  const worked = ({ service }: VehicleFittingDef): boolean => service !== undefined;
+  // Broken supports have their own issue, and there is no way up through a loop.
+  const walkable = supportProblems(fittings).length === 0;
+  const found = new Map<string, VehicleFittingDef | undefined>();
+  const stuckOn = (id: string): VehicleFittingDef | undefined => {
+    if (!found.has(id)) {
+      let stuck: VehicleFittingDef | undefined;
+      for (const resting of fittings.filter(({ supportedBy }) => supportedBy.includes(id))) {
+        stuck ??= worked(resting) ? stuckOn(resting.id) : resting;
+      }
+      found.set(id, stuck);
+    }
+    return found.get(id);
+  };
+  return fittings.flatMap((fitting, i): PathIssue[] => {
+    const kind = registry.items.get(fitting.part)?.vehicle?.capabilities.find((capability) => kinds.has(capability));
+    if (kind === undefined) {
+      return [];
+    }
+    if (!worked(fitting)) {
+      return [[`.fittings[${i}].service`, `a ${kind} needs the work that takes it off`]];
+    }
+    const stuck = walkable ? stuckOn(fitting.id) : undefined;
+    return stuck ? [[`.fittings[${i}]`, `this ${kind} can never come off: nothing takes "${stuck.id}" off it`]] : [];
+  });
+};
+
 /**
  * Parts without exported physics, a lift rating or, when they open, an opening; pedals and gauge models that cannot
- * move as they work; blueprints with broken references, supports or bracing;
+ * move as they work; blueprints with broken references, supports or bracing; parts of a kind with no way off;
  * spinning fittings that cannot roll, cargo spaces off their free floor, and parts inside a cargo space.
  */
 export const vehicleContentIssues = (registry: Registry): VehicleIssue[] => {
@@ -752,11 +816,14 @@ export const vehicleContentIssues = (registry: Registry): VehicleIssue[] => {
       );
     }
   }
-  issues.push(...gaugeIssues(registry), ...mountRoomIssues(registry, unsound));
+  issues.push(...gaugeIssues(registry), ...mountRoomIssues(registry, unsound), ...partKindIssues(registry));
   const cellMetres = claimed(registry.inventory, 'player')?.cellMetres;
   for (const blueprint of registry.vehicleBlueprints.values()) {
     const { id } = blueprint;
-    const found = blueprintIssues(registry, blueprint, unsound, cellMetres);
+    const found = [
+      ...blueprintIssues(registry, blueprint, unsound, cellMetres),
+      ...partWorkIssues(registry, blueprint.fittings),
+    ];
     issues.push(...found.map(([path, message]) => ({ section: 'vehicleBlueprints' as const, id, path, message })));
   }
   return issues;
