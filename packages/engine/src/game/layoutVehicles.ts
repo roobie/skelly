@@ -123,6 +123,16 @@ const blocksAny = (boxes: readonly ModelBox[], cells: readonly Vec3[], blockSize
   return false;
 };
 
+/** Whether `test` holds for a cell of the box, stopping at the first, however many cells the box has. */
+const anyCell = (box: ModelBox, blockSize: number, test: (cell: Vec3) => boolean): boolean => {
+  for (const cell of cellsOfBox(box, blockSize)) {
+    if (test(cell)) {
+      return true;
+    }
+  }
+  return false;
+};
+
 /**
  * Whether a wall, a fixture, ground rising over the floor or another vehicle is in the part's swing. What is under the
  * floor the build was parked on is its own footing, which a car on its belly reaches. The swing costs a loading frame
@@ -142,7 +152,7 @@ const obstructed = (
   const others = otherBoxes(standing, vehicleId, { min: low, max: high });
   const inSite = ([x, y, z]: Vec3): boolean =>
     y >= floor && (walls(x, y, z) || (y + 0.5) * blockSize < groundAt((x + 0.5) * blockSize, (z + 0.5) * blockSize));
-  if (others.length === 0 && ![...cellsOfBox({ min: low, max: high }, blockSize)].some(inSite)) {
+  if (others.length === 0 && !anyCell({ min: low, max: high }, blockSize, inSite)) {
     return false;
   }
   const swing = vehiclePartSwing(registry, vehicles, blockSize, { vehicleId, fittingId });

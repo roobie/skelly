@@ -474,8 +474,24 @@ describe('the reach of a swing', () => {
       ),
     );
 
+  it('adds up the arcs of hinges about one axis', () => {
+    const motion: Motion = {
+      stages: Array.from({ length: 4 }, () => ({ ...hinge, angle: 180, share: 0.25 })),
+      stops: [],
+    };
+    // How far the outermost corner is from the axis, which runs along z.
+    const radius = Math.max(...corners.map(([x, y]) => Math.hypot(x, y - hinge.axis.from[1])));
+    expect(sweepReach(motion, corners)).toBeCloseTo(4 * Math.PI * radius);
+    expect(sweepReach(motion, corners)).toBeGreaterThanOrEqual(farthest(motion));
+  });
+
   it.each([
     ['a long slide', { stages: [{ ...slide, share: 1 }] }],
+    // As long as content lets a direction be.
+    [
+      'a slide along a direction a little over unit length',
+      { stages: [{ ...slide, direction: [1 + 1e-6, 0, 0] as [number, number, number], share: 1 }] },
+    ],
     ['a hinge far from the leaf', { stages: [{ ...hinge, share: 1 }] }],
     ['a slide and then that hinge', { stages: [slide, hinge] }],
   ])('bounds %s', (_name, { stages }) => {
