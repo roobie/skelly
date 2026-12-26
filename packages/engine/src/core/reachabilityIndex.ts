@@ -170,7 +170,7 @@ export interface VehicleFittingSpec extends HandSet {
 
 /** Strict `< 1` maximum returned by `Rng.next()` (`(0xffff_ffff >>> 0) / 0x1_0000_0000`). */
 const MAX_RNG_NEXT = 4_294_967_295 / 4_294_967_296;
-const MAX_WRECK_DRAW_CANDIDATES = 128;
+const MAX_WRECK_DRAW_CANDIDATES = 256;
 
 export interface VehicleFittingPlan {
   readonly id: string;
@@ -180,6 +180,8 @@ export interface VehicleFittingPlan {
   readonly blockedBy: readonly string[];
   /** Matches `Inventory.vehiclePlacementRefusal`, `coverRefusal`, and transitive unremovable blocker closure. */
   readonly removable: boolean;
+  /** Present shut non-opening peelable cover that blocks access to this fitting's stowed cargo and liquid until peeled. */
+  readonly shutCoverId?: string | undefined;
   readonly serviceMount?: string | undefined;
   readonly qualities: readonly (readonly [string, number])[];
   readonly stowed: readonly VehicleStowedEntry[];
@@ -195,6 +197,11 @@ export interface VehicleDrawOutcome {
   readonly outcomeKey: string;
   readonly spec: VehicleFittingSpec;
   readonly plan: readonly VehicleFittingPlan[];
+}
+
+export interface VehicleDrawOutcomesResult {
+  readonly outcomes: readonly VehicleDrawOutcome[];
+  readonly truncated: boolean;
 }
 
 /** Mirrors runtime `vehiclePartJob.ts` hand-lifting gate while tolerating model-free test fixtures. */
@@ -262,7 +269,7 @@ const computePeelableFittingIds = (
   return peelable;
 };
 
-const isShutNonOpeningCover = (
+export const isShutNonOpeningCover = (
   registry: Registry,
   cover: VehicleFittingDef | undefined,
   openIds: ReadonlySet<string>,
@@ -351,6 +358,61 @@ const fittingOwnRemovable = (registry: Registry, fitting: VehicleFittingDef): bo
   );
 };
 
+const buildOutcomeFittingPlanEntry = (params: {
+  readonly registry: Registry;
+  readonly spec: VehicleFittingSpec;
+  readonly stateDef: VehicleStateDef | undefined;
+  readonly named: ReadonlySet<string>;
+  readonly engineFuel: string | undefined;
+  readonly presentById: ReadonlyMap<string, VehicleFittingDef>;
+  readonly peelable: ReadonlySet<string>;
+  readonly fitting: VehicleFittingDef;
+  readonly shutCoverId: string | undefined;
+  readonly blockedBy: readonly string[];
+  readonly service: VehicleFittingDef['service'] | undefined;
+}): VehicleFittingPlan => {
+  const {
+    registry,
+    spec,
+    stateDef,
+    named,
+    engineFuel,
+    presentById,
+    peelable,
+    fitting,
+    shutCoverId,
+    blockedBy,
+    service,
+  } = params;
+  const coverPeelable = shutCoverId !== undefined && peelable.has(shutCoverId);
+  const permanentlyShut = shutCoverId !== undefined && !coverPeelable;
+  const keepKit = !permanentlyShut && (stateDef === undefined || named.has(fitting.id) || stateDef.kit > 0);
+  const stowed: VehicleStowedEntry[] = keepKit
+    ? Object.entries(fitting.stowed ?? {}).map(([slot, item]) => ({
+        item,
+        ...(fitting.stowedFill?.[slot] ? { fillRange: fitting.stowedFill[slot] } : {}),
+      }))
+    : [];
+  const liquid = permanentlyShut
+    ? undefined
+    : resolveFittingLiquid({ registry, spec, stateDef, named, engineFuel, fitting });
+  const charge = resolveFittingCharge({ registry, spec, stateDef, named, fitting });
+  return {
+    id: fitting.id,
+    part: fitting.part,
+    supportedBy: fitting.supportedBy.filter((support) => presentById.has(support)),
+    blockedBy,
+    removable: peelable.has(fitting.id),
+    ...(coverPeelable ? { shutCoverId } : {}),
+    ...(fitting.service ? { serviceMount: fitting.service.mount } : {}),
+    qualities: Object.entries(service?.qualities ?? {}),
+    stowed,
+    chargeShare: charge.chargeShare,
+    ...(charge.chargeMicrojoules === undefined ? {} : { chargeMicrojoules: charge.chargeMicrojoules }),
+    ...(liquid ? { liquid } : {}),
+  };
+};
+
 const buildConcreteVehicleOutcome = (params: {
   readonly registry: Registry;
   readonly spec: VehicleFittingSpec;
@@ -388,33 +450,21 @@ const buildConcreteVehicleOutcome = (params: {
     raw.map((r) => ({ id: r.fitting.id, ownRemovable: r.ownRemovable, blockedBy: r.blockedBy })),
   );
 
-  const plan: VehicleFittingPlan[] = raw.map(({ fitting, shutCoverId, blockedBy, service }) => {
-    const permanentlyShut = shutCoverId !== undefined && !peelable.has(shutCoverId);
-    const keepKit = !permanentlyShut && (stateDef === undefined || named.has(fitting.id) || stateDef.kit > 0);
-    const stowed: VehicleStowedEntry[] = keepKit
-      ? Object.entries(fitting.stowed ?? {}).map(([slot, item]) => ({
-          item,
-          ...(fitting.stowedFill?.[slot] ? { fillRange: fitting.stowedFill[slot] } : {}),
-        }))
-      : [];
-    const liquid = permanentlyShut
-      ? undefined
-      : resolveFittingLiquid({ registry, spec, stateDef, named, engineFuel, fitting });
-    const charge = resolveFittingCharge({ registry, spec, stateDef, named, fitting });
-    return {
-      id: fitting.id,
-      part: fitting.part,
-      supportedBy: fitting.supportedBy.filter((support) => presentById.has(support)),
+  const plan: VehicleFittingPlan[] = raw.map(({ fitting, shutCoverId, blockedBy, service }) =>
+    buildOutcomeFittingPlanEntry({
+      registry,
+      spec,
+      stateDef,
+      named,
+      engineFuel,
+      presentById,
+      peelable,
+      fitting,
+      shutCoverId,
       blockedBy,
-      removable: peelable.has(fitting.id),
-      ...(fitting.service ? { serviceMount: fitting.service.mount } : {}),
-      qualities: Object.entries(service?.qualities ?? {}),
-      stowed,
-      chargeShare: charge.chargeShare,
-      ...(charge.chargeMicrojoules === undefined ? {} : { chargeMicrojoules: charge.chargeMicrojoules }),
-      ...(liquid ? { liquid } : {}),
-    };
-  });
+      service,
+    }),
+  );
 
   const sortedGone = [...gone].sort(compareCodeUnits);
   return {
@@ -497,23 +547,52 @@ const collectUsefulBlockerUnits = (params: {
   );
 };
 
+interface GatedCoverResources {
+  readonly liquids: Map<string, number>;
+  readonly stowed: Map<string, number>;
+  readonly coverBlockedBy: ReadonlySet<string>;
+}
+
+const addFittingResourcesToMaps = (
+  fit: VehicleFittingPlan,
+  liquids: Map<string, number>,
+  stowed: Map<string, number>,
+): void => {
+  if (fit.liquid) {
+    liquids.set(fit.liquid.liquid, (liquids.get(fit.liquid.liquid) ?? 0) + fit.liquid.volumeMicrolitres);
+  }
+  for (const s of fit.stowed) {
+    const k = `${s.item}\0${s.fillRange?.[0] ?? ''}\0${s.fillRange?.[1] ?? ''}`;
+    stowed.set(k, (stowed.get(k) ?? 0) + 1);
+  }
+};
+
 const summarizeOutcomeForDominance = (outcome: VehicleDrawOutcome) => {
   const liquids = new Map<string, number>();
   const stowed = new Map<string, number>();
+  const gatedByCover = new Map<string, GatedCoverResources>();
   const removable = new Map<string, { readonly chargeShare: number; readonly blockedBy: ReadonlySet<string> }>();
+  const planById = new Map(outcome.plan.map((fit) => [fit.id, fit]));
   for (const fit of outcome.plan) {
-    if (fit.liquid) {
-      liquids.set(fit.liquid.liquid, (liquids.get(fit.liquid.liquid) ?? 0) + fit.liquid.volumeMicrolitres);
-    }
-    for (const s of fit.stowed) {
-      const k = `${s.item}\0${s.fillRange?.[0] ?? ''}\0${s.fillRange?.[1] ?? ''}`;
-      stowed.set(k, (stowed.get(k) ?? 0) + 1);
+    if (fit.shutCoverId === undefined) {
+      addFittingResourcesToMaps(fit, liquids, stowed);
+    } else if (fit.liquid !== undefined || fit.stowed.length > 0) {
+      let gated = gatedByCover.get(fit.shutCoverId);
+      if (!gated) {
+        gated = {
+          liquids: new Map(),
+          stowed: new Map(),
+          coverBlockedBy: new Set(planById.get(fit.shutCoverId)?.blockedBy ?? []),
+        };
+        gatedByCover.set(fit.shutCoverId, gated);
+      }
+      addFittingResourcesToMaps(fit, gated.liquids, gated.stowed);
     }
     if (fit.removable) {
       removable.set(fit.id, { chargeShare: fit.chargeShare, blockedBy: new Set(fit.blockedBy) });
     }
   }
-  return { outcome, liquids, stowed, removable };
+  return { outcome, liquids, stowed, gatedByCover, removable };
 };
 
 type OutcomeDomSummary = ReturnType<typeof summarizeOutcomeForDominance>;
@@ -533,18 +612,76 @@ const removableMapDominates = (a: OutcomeDomSummary['removable'], b: OutcomeDomS
   return true;
 };
 
+const consumeDominanceSurplus = (
+  needed: ReadonlyMap<string, number>,
+  matchedGated: ReadonlyMap<string, number> | undefined,
+  freeSurplus: Map<string, number>,
+): boolean => {
+  for (const [key, need] of needed) {
+    const coveredByGated = matchedGated?.get(key) ?? 0;
+    const shortfall = need - coveredByGated;
+    if (shortfall <= 0) {
+      continue;
+    }
+    const avail = freeSurplus.get(key) ?? 0;
+    if (avail < shortfall) {
+      return false;
+    }
+    freeSurplus.set(key, avail - shortfall);
+  }
+  return true;
+};
+
+const gatedCoverResourcesDominated = (
+  a: OutcomeDomSummary,
+  b: OutcomeDomSummary,
+  freeLiqSurplus: Map<string, number>,
+  freeStowSurplus: Map<string, number>,
+): boolean => {
+  for (const [coverId, gB] of b.gatedByCover) {
+    const gA = a.gatedByCover.get(coverId);
+    const sameCoverOk =
+      gA !== undefined && a.removable.has(coverId) && [...gA.coverBlockedBy].every((bl) => gB.coverBlockedBy.has(bl));
+    if (
+      !(
+        consumeDominanceSurplus(gB.liquids, sameCoverOk ? gA.liquids : undefined, freeLiqSurplus) &&
+        consumeDominanceSurplus(gB.stowed, sameCoverOk ? gA.stowed : undefined, freeStowSurplus)
+      )
+    ) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const computeMapSurplus = (
+  a: ReadonlyMap<string, number>,
+  b: ReadonlyMap<string, number>,
+): Map<string, number> | undefined => {
+  const surplus = new Map<string, number>(a);
+  for (const [key, need] of b) {
+    const have = surplus.get(key) ?? 0;
+    if (have < need) {
+      return undefined;
+    }
+    surplus.set(key, have - need);
+  }
+  return surplus;
+};
+
 const outcomeSummaryDominates = (a: OutcomeDomSummary, b: OutcomeDomSummary): boolean => {
-  for (const [liq, vol] of b.liquids) {
-    if ((a.liquids.get(liq) ?? 0) < vol) {
-      return false;
-    }
+  const freeLiqSurplus = computeMapSurplus(a.liquids, b.liquids);
+  if (!freeLiqSurplus) {
+    return false;
   }
-  for (const [key, cnt] of b.stowed) {
-    if ((a.stowed.get(key) ?? 0) < cnt) {
-      return false;
-    }
+  const freeStowSurplus = computeMapSurplus(a.stowed, b.stowed);
+  if (!freeStowSurplus) {
+    return false;
   }
-  return removableMapDominates(a.removable, b.removable);
+  if (!removableMapDominates(a.removable, b.removable)) {
+    return false;
+  }
+  return gatedCoverResourcesDominated(a, b, freeLiqSurplus, freeStowSurplus);
 };
 
 const pruneDominatedVehicleOutcomes = (outcomes: readonly VehicleDrawOutcome[]): readonly VehicleDrawOutcome[] => {
@@ -567,34 +704,40 @@ const pruneDominatedVehicleOutcomes = (outcomes: readonly VehicleDrawOutcome[]):
 const enumerateCandidateDrawGoneSets = (params: {
   readonly blueprint: NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>;
   readonly alwaysGone: ReadonlySet<string>;
-  readonly mustUnits: readonly VehicleDrawUnit[];
+  readonly allMustSet: ReadonlySet<VehicleDrawUnit>;
+  readonly mustChoices: readonly VehicleDrawUnit[];
   readonly usefulBlockers: readonly VehicleDrawUnit[];
-}): readonly ReadonlySet<string>[] => {
-  const { blueprint, alwaysGone, mustUnits, usefulBlockers } = params;
-  const mustSet = new Set(mustUnits);
+}): { readonly goneSets: readonly ReadonlySet<string>[]; readonly truncated: boolean } => {
+  const { blueprint, alwaysGone, allMustSet, mustChoices, usefulBlockers } = params;
   const seen = new Map<string, ReadonlySet<string>>();
+  let truncated = false;
   const recordDraw = (picked: readonly VehicleDrawUnit[]) => {
     const gone = fallenWith(blueprint.fittings, [...alwaysGone, ...picked.flatMap((u) => u.fittings)]);
     const key = [...gone].sort(compareCodeUnits).join('\0');
-    if (!seen.has(key)) {
-      seen.set(key, gone);
+    if (seen.has(key)) {
+      return;
     }
+    if (seen.size >= MAX_WRECK_DRAW_CANDIDATES) {
+      truncated = true;
+      return;
+    }
+    seen.set(key, gone);
   };
   const emitDrawAtLeaf = (picked: readonly VehicleDrawUnit[]): void => {
-    if (mustUnits.length === 0 || picked.some((u) => mustSet.has(u))) {
+    if (mustChoices.length === 0 || picked.some((u) => allMustSet.has(u))) {
       recordDraw(picked);
       return;
     }
-    for (const m of mustUnits) {
+    for (const m of mustChoices) {
       recordDraw([...picked, m]);
-      if (seen.size >= MAX_WRECK_DRAW_CANDIDATES) {
+      if (truncated) {
         return;
       }
     }
   };
   const chosen: VehicleDrawUnit[] = [];
   const walk = (idx: number): void => {
-    if (seen.size >= MAX_WRECK_DRAW_CANDIDATES) {
+    if (truncated) {
       return;
     }
     if (idx === usefulBlockers.length) {
@@ -607,24 +750,63 @@ const enumerateCandidateDrawGoneSets = (params: {
     chosen.pop();
   };
   walk(0);
-  return [...seen.values()];
+  return { goneSets: [...seen.values()], truncated };
+};
+
+const selectMustTakeChoices = (params: {
+  readonly registry: Registry;
+  readonly blueprint: NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>;
+  readonly openIds: ReadonlySet<string>;
+  readonly alwaysGone: ReadonlySet<string>;
+  readonly allMustUnits: readonly VehicleDrawUnit[];
+}): readonly VehicleDrawUnit[] => {
+  const { registry, blueprint, openIds, alwaysGone, allMustUnits } = params;
+  const alwaysGoneRep = allMustUnits.find((u) => u.fittings.every((id) => alwaysGone.has(id)));
+  if (!alwaysGoneRep) {
+    return allMustUnits;
+  }
+  const present = blueprint.fittings.filter(({ id }) => !alwaysGone.has(id));
+  const presentById = new Map(present.map((f) => [f.id, f]));
+  const valuable = new Set(
+    present
+      .filter(
+        (f) =>
+          fittingOwnRemovable(registry, f) ||
+          Object.keys(f.stowed ?? {}).length > 0 ||
+          registry.items.get(f.part)?.vessel !== undefined,
+      )
+      .map((f) => f.id),
+  );
+  const choices: VehicleDrawUnit[] = [alwaysGoneRep];
+  for (const unit of allMustUnits) {
+    if (
+      !unit.fittings.every((id) => alwaysGone.has(id)) &&
+      unitUnblocksValuableFitting({ registry, blueprint, present, presentById, valuable, openIds, alwaysGone, unit })
+    ) {
+      choices.push(unit);
+    }
+  }
+  return choices;
 };
 
 /**
  * Computes Pareto-non-dominated concrete wreck/vehicle draw outcomes for `spec`, preserving joint
  * compatibility across `mustTake` groups, optional blockers, non-opening `behind` covers, kit, fuel,
- * and battery charge.
+ * and battery charge. Reports `truncated: true` if candidate enumeration hits `MAX_WRECK_DRAW_CANDIDATES`.
  */
-export const vehicleDrawOutcomes = (registry: Registry, spec: VehicleFittingSpec): readonly VehicleDrawOutcome[] => {
+export const vehicleDrawOutcomes = (registry: Registry, spec: VehicleFittingSpec): VehicleDrawOutcomesResult => {
   const blueprint = registry.vehicleBlueprints.get(spec.blueprint);
   if (!blueprint) {
-    return [];
+    return { outcomes: [], truncated: false };
   }
   const baseSpecKey = vehicleFittingSpecKey(spec);
   const stateDef = spec.state === undefined ? undefined : registry.vehicleStates.get(spec.state);
   if (!stateDef) {
     const gone = fallenWith(blueprint.fittings, spec.removed ?? []);
-    return [buildConcreteVehicleOutcome({ registry, spec, baseSpecKey, blueprint, stateDef: undefined, gone })];
+    return {
+      outcomes: [buildConcreteVehicleOutcome({ registry, spec, baseSpecKey, blueprint, stateDef: undefined, gone })],
+      truncated: false,
+    };
   }
   const { units, goneByHand } = vehicleStateDrawInfo(registry, stateDef, blueprint, spec);
   const alwaysGoneUnits = units.filter((u) => (stateDef.groups[u.group]?.gone ?? 0) >= 1);
@@ -632,34 +814,42 @@ export const vehicleDrawOutcomes = (registry: Registry, spec: VehicleFittingSpec
     ...(spec.removed ?? []),
     ...alwaysGoneUnits.flatMap((u) => u.fittings),
   ]);
+  const allMustUnits = units.filter((u) => stateDef.mustTake.includes(u.group));
   let mustSatisfied = goneByHand || alwaysGoneUnits.some((u) => stateDef.mustTake.includes(u.group));
-  let remainingUnits = units.filter((u) => !u.fittings.every((id) => alwaysGone.has(id)));
-  let mustUnits = mustSatisfied ? [] : remainingUnits.filter((u) => stateDef.mustTake.includes(u.group));
-  if (!mustSatisfied && mustUnits.length === 1) {
-    alwaysGone = fallenWith(blueprint.fittings, [...alwaysGone, ...mustUnits[0]!.fittings]);
+  if (!mustSatisfied && allMustUnits.length === 1) {
+    alwaysGone = fallenWith(blueprint.fittings, [...alwaysGone, ...allMustUnits[0]!.fittings]);
     mustSatisfied = true;
-    mustUnits = [];
-    remainingUnits = units.filter((u) => !u.fittings.every((id) => alwaysGone.has(id)));
   }
+  const openIds = new Set(spec.open ?? []);
+  const remainingUnits = units.filter((u) => !u.fittings.every((id) => alwaysGone.has(id)));
+  const mustChoices = mustSatisfied
+    ? []
+    : selectMustTakeChoices({ registry, blueprint, openIds, alwaysGone, allMustUnits });
   const usefulBlockers = collectUsefulBlockerUnits({
     registry,
     blueprint,
     stateDef,
-    openIds: new Set(spec.open ?? []),
+    openIds,
     alwaysGone,
     remainingUnits,
   });
-  const goneSets = enumerateCandidateDrawGoneSets({ blueprint, alwaysGone, mustUnits, usefulBlockers });
+  const { goneSets, truncated } = enumerateCandidateDrawGoneSets({
+    blueprint,
+    alwaysGone,
+    allMustSet: new Set(allMustUnits),
+    mustChoices,
+    usefulBlockers,
+  });
   const rawOutcomes = goneSets.map((gone) =>
     buildConcreteVehicleOutcome({ registry, spec, baseSpecKey, blueprint, stateDef, gone }),
   );
-  return pruneDominatedVehicleOutcomes(rawOutcomes);
+  return { outcomes: pruneDominatedVehicleOutcomes(rawOutcomes), truncated };
 };
 
 export const cachedVehicleDrawOutcomes = (
   index: StaticReachabilityIndex,
   spec: VehicleFittingSpec,
-): readonly VehicleDrawOutcome[] => {
+): VehicleDrawOutcomesResult => {
   const key = vehicleFittingSpecKey(spec);
   const cached = index.vehicleDrawOutcomesCache.get(key);
   if (cached !== undefined) {
@@ -675,10 +865,12 @@ const mergeFittingPlanEntry = (prev: VehicleFittingPlan, fit: VehicleFittingPlan
   const liquid =
     (fit.liquid?.volumeMicrolitres ?? 0) > (prev.liquid?.volumeMicrolitres ?? 0) ? fit.liquid : prev.liquid;
   const bestCharge = fit.chargeShare > prev.chargeShare ? fit : prev;
+  const shutCoverId = prev.shutCoverId === undefined || fit.shutCoverId === undefined ? undefined : prev.shutCoverId;
   return {
     ...prev,
     blockedBy,
     removable: prev.removable || fit.removable,
+    shutCoverId,
     stowed: prev.stowed.length >= fit.stowed.length ? prev.stowed : fit.stowed,
     chargeShare: bestCharge.chargeShare,
     ...(bestCharge.chargeMicrojoules === undefined ? {} : { chargeMicrojoules: bestCharge.chargeMicrojoules }),
@@ -701,7 +893,65 @@ const mergeMarginalVehicleFittingPlan = (outcomes: readonly VehicleDrawOutcome[]
 };
 
 export const vehicleFittingPlan = (registry: Registry, spec: VehicleFittingSpec): readonly VehicleFittingPlan[] =>
-  mergeMarginalVehicleFittingPlan(vehicleDrawOutcomes(registry, spec));
+  mergeMarginalVehicleFittingPlan(vehicleDrawOutcomes(registry, spec).outcomes);
+
+export interface VehicleCoverGatedUnlocks {
+  readonly items: readonly { readonly item: string; readonly skipVesselLiquid: boolean }[];
+  readonly liquids: readonly LiquidAmount[];
+}
+
+const appendStowedCoverUnlocks = (
+  index: StaticReachabilityIndex,
+  stowed: VehicleStowedEntry,
+  items: { readonly item: string; readonly skipVesselLiquid: boolean }[],
+  liquids: LiquidAmount[],
+): void => {
+  const emptyVessel = stowed.fillRange !== undefined && stowed.fillRange[1] <= 0;
+  items.push({ item: stowed.item, skipVesselLiquid: emptyVessel });
+  for (const fitted of index.defaultFittedByItem.get(stowed.item) ?? []) {
+    items.push({ item: fitted.item, skipVesselLiquid: false });
+  }
+  const def = index.registry.items.get(stowed.item);
+  if (def?.consumableSlot?.comesWith !== undefined) {
+    items.push({ item: def.consumableSlot.comesWith, skipVesselLiquid: false });
+  }
+  if (
+    emptyVessel ||
+    def?.vessel?.initialContents.kind !== 'filled' ||
+    def.vessel.initialContents.volumeMicrolitres <= 0
+  ) {
+    return;
+  }
+  const vol = Math.round(def.vessel.initialContents.volumeMicrolitres * Math.min(1, stowed.fillRange?.[1] ?? 1));
+  if (vol > 0) {
+    liquids.push({ liquid: def.vessel.initialContents.liquid, volumeMicrolitres: vol });
+  }
+};
+
+/**
+ * Stowed items (with their default-fitted attachments / starter consumables) and liquids behind a shut
+ * non-opening peelable cover `coverId`, unlocked only when `coverId` is actually peeled.
+ */
+export const vehicleCoverGatedUnlocks = (
+  index: StaticReachabilityIndex,
+  plan: readonly VehicleFittingPlan[],
+  coverId: string,
+): VehicleCoverGatedUnlocks => {
+  const items: { readonly item: string; readonly skipVesselLiquid: boolean }[] = [];
+  const liquids: LiquidAmount[] = [];
+  for (const covered of plan) {
+    if (covered.shutCoverId !== coverId) {
+      continue;
+    }
+    if (covered.liquid && covered.liquid.volumeMicrolitres > 0) {
+      liquids.push(covered.liquid);
+    }
+    for (const stowed of covered.stowed) {
+      appendStowedCoverUnlocks(index, stowed, items, liquids);
+    }
+  }
+  return { items, liquids };
+};
 
 export const cachedVehicleFittingPlan = (
   index: StaticReachabilityIndex,
@@ -872,7 +1122,7 @@ export interface StaticReachabilityIndex {
   readonly boardingsByTakeApartSkill: ReadonlyMap<string, readonly string[]>;
   readonly templateSummaries: Map<CompiledTemplate, TemplateSummary>;
   readonly vehicleFittingPlanCache: Map<string, readonly VehicleFittingPlan[]>;
-  readonly vehicleDrawOutcomesCache: Map<string, readonly VehicleDrawOutcome[]>;
+  readonly vehicleDrawOutcomesCache: Map<string, VehicleDrawOutcomesResult>;
 }
 
 const pushMapList = <K, V>(map: Map<K, V[]>, key: K, value: V): void => {

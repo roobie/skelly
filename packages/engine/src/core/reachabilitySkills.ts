@@ -33,6 +33,8 @@ import {
   readActorSummary,
   type StaticReachabilityIndex,
   spentCaseId,
+  type VehicleFittingPlan,
+  vehicleCoverGatedUnlocks,
 } from './reachabilityIndex.ts';
 import {
   buildPowerPhaseSegments,
@@ -2395,9 +2397,10 @@ const creditItemToPool = (params: {
   readonly count: number;
   readonly chargeShare?: number | undefined;
   readonly energyMicrojoules?: number | undefined;
+  readonly skipVesselLiquid?: boolean | undefined;
   readonly cone?: RelevanceCone | undefined;
 }): void => {
-  const { index, pool, itemId, count, chargeShare = 1, energyMicrojoules, cone } = params;
+  const { index, pool, itemId, count, chargeShare = 1, energyMicrojoules, skipVesselLiquid = false, cone } = params;
   if (count <= 0) {
     return;
   }
@@ -2411,6 +2414,7 @@ const creditItemToPool = (params: {
   creditConsumableToPool({ index, pool, itemId, count, chargeShare, energyMicrojoules, cone });
   const { vessel } = def;
   if (
+    !skipVesselLiquid &&
     vessel?.initialContents.kind === 'filled' &&
     vessel.initialContents.volumeMicrolitres > 0 &&
     (!cone || cone.liquids.has(vessel.initialContents.liquid))
@@ -2871,6 +2875,7 @@ interface ConeBuildCtx {
   readonly furnHousingSources: ReadonlyMap<string, readonly string[]>;
   readonly boardingSources: ReadonlyMap<string, readonly string[]>;
   readonly vehicleSources: ReadonlyMap<string, readonly { readonly vIdx: number; readonly fittingId: string }[]>;
+  readonly vehicleLiquidSources: ReadonlyMap<string, readonly { readonly vIdx: number; readonly fittingId: string }[]>;
 }
 
 const pushListEntry = <T>(map: Map<string, T[]>, key: string, val: T): void => {
@@ -2978,6 +2983,28 @@ const indexFurnitureRecoveryMaps = (index: StaticReachabilityIndex, world: World
   return { furnTakeApartSources, furnRuinSources, furnHousingSources };
 };
 
+const indexVehicleReverseSources = (index: StaticReachabilityIndex, world: WorldSources) => {
+  const vehicleSources = new Map<string, { readonly vIdx: number; readonly fittingId: string }[]>();
+  const vehicleLiquidSources = new Map<string, { readonly vIdx: number; readonly fittingId: string }[]>();
+  for (const [vIdx, veh] of world.vehicles.entries()) {
+    const plan = cachedVehicleFittingPlan(index, veh);
+    for (const fit of plan) {
+      if (!fit.removable) {
+        continue;
+      }
+      pushListEntry(vehicleSources, fit.part, { vIdx, fittingId: fit.id });
+      const unlocks = vehicleCoverGatedUnlocks(index, plan, fit.id);
+      for (const entry of unlocks.items) {
+        pushListEntry(vehicleSources, entry.item, { vIdx, fittingId: fit.id });
+      }
+      for (const liq of unlocks.liquids) {
+        pushListEntry(vehicleLiquidSources, liq.liquid, { vIdx, fittingId: fit.id });
+      }
+    }
+  }
+  return { vehicleSources, vehicleLiquidSources };
+};
+
 const buildReverseSourceMaps = (
   index: StaticReachabilityIndex,
   world: WorldSources,
@@ -2990,20 +3017,12 @@ const buildReverseSourceMaps = (
       pushListEntry(boardingSources, y.item, bId);
     }
   }
-  const vehicleSources = new Map<string, { readonly vIdx: number; readonly fittingId: string }[]>();
-  for (const [vIdx, veh] of world.vehicles.entries()) {
-    for (const fit of cachedVehicleFittingPlan(index, veh)) {
-      if (fit.removable) {
-        pushListEntry(vehicleSources, fit.part, { vIdx, fittingId: fit.id });
-      }
-    }
-  }
   return {
     ...indexRecipeOutputMaps(index, executableRecipes),
     ...indexItemRecoveryMaps(index, state),
     ...indexFurnitureRecoveryMaps(index, world, state),
     boardingSources,
-    vehicleSources,
+    ...indexVehicleReverseSources(index, world),
   };
 };
 
@@ -3541,14 +3560,14 @@ const expandConeRecipe = (params: {
   }
 };
 
-const expandConeItemVehicles = (
+const addVehicleSourcesToCone = (
   ctx: ConeBuildCtx,
   cone: RelevanceCone,
-  itemId: string,
+  sources: readonly { readonly vIdx: number; readonly fittingId: string }[],
   handles: ConeEnqueueHandles,
 ): void => {
   const { index, world } = ctx;
-  for (const vs of ctx.vehicleSources.get(itemId) ?? []) {
+  for (const vs of sources) {
     const veh = world.vehicles[vs.vIdx]!;
     const plan = cachedVehicleFittingPlan(index, veh);
     const addFittingWithDependants = (fitId: string) => {
@@ -3574,6 +3593,15 @@ const expandConeItemVehicles = (
     };
     addFittingWithDependants(vs.fittingId);
   }
+};
+
+const expandConeItemVehicles = (
+  ctx: ConeBuildCtx,
+  cone: RelevanceCone,
+  itemId: string,
+  handles: ConeEnqueueHandles,
+): void => {
+  addVehicleSourcesToCone(ctx, cone, ctx.vehicleSources.get(itemId) ?? [], handles);
 };
 
 const expandConeItemFurnitureAndBoardings = (
@@ -3671,6 +3699,7 @@ const expandConeLiquid = (ctx: ConeBuildCtx, cone: RelevanceCone, liq: string, h
   for (const r of ctx.recipesByOutputLiquid.get(liq) ?? []) {
     handles.addRecipe(r);
   }
+  addVehicleSourcesToCone(ctx, cone, ctx.vehicleLiquidSources.get(liq) ?? [], handles);
   for (const [embItem, donors] of world.embeddedCraftedDonors) {
     if (!(state.items.has(embItem) && donors.some((d) => d.liquids.some((l) => l.liquid === liq)))) {
       continue;
@@ -9337,6 +9366,39 @@ export class SkillProgressionEngine {
     }
   }
 
+  private creditVehiclePeelOutputs(
+    nextPool: MutableFinitePool,
+    plan: readonly VehicleFittingPlan[],
+    fit: VehicleFittingPlan,
+    cone: RelevanceCone,
+  ): void {
+    creditItemToPool({
+      index: this.index,
+      pool: nextPool,
+      itemId: fit.part,
+      count: 1,
+      chargeShare: fit.chargeShare,
+      energyMicrojoules: fit.chargeMicrojoules,
+      cone,
+    });
+    const unlocks = vehicleCoverGatedUnlocks(this.index, plan, fit.id);
+    for (const entry of unlocks.items) {
+      creditItemToPool({
+        index: this.index,
+        pool: nextPool,
+        itemId: entry.item,
+        count: 1,
+        skipVesselLiquid: true,
+        cone,
+      });
+    }
+    for (const liq of unlocks.liquids) {
+      if (cone.liquids.has(liq.liquid)) {
+        addStock(nextPool.liquids, liq.liquid, liq.volumeMicrolitres, MAX_LIQUID_STOCK);
+      }
+    }
+  }
+
   private expandBoardingAndVehicleProducers(params: {
     readonly pool: MutableFinitePool;
     readonly prog: ProgSnapshot;
@@ -9378,15 +9440,7 @@ export class SkillProgressionEngine {
         }
         const nextPool = cloneFinitePool(pool);
         spendStock(nextPool.stock, vKey, 1);
-        creditItemToPool({
-          index: this.index,
-          pool: nextPool,
-          itemId: fit.part,
-          count: 1,
-          chargeShare: fit.chargeShare,
-          energyMicrojoules: fit.chargeMicrojoules,
-          cone,
-        });
+        this.creditVehiclePeelOutputs(nextPool, plan, fit, cone);
         pushChild({ nextProg: prog, nextPool, costDelta: 0.5 });
       }
     }
@@ -11788,16 +11842,38 @@ export class SkillProgressionEngine {
     }
   }
 
+  private addSingleVehicleFittingSupplySteps(params: {
+    readonly cone: RelevanceCone;
+    readonly vIdx: number;
+    readonly plan: readonly VehicleFittingPlan[];
+    readonly fit: VehicleFittingPlan;
+    readonly addSup: (k: string, s: WitnessSupplyStep) => void;
+  }): void {
+    const { cone, vIdx, plan, fit, addSup } = params;
+    const step: WitnessSupplyStep = { kind: 'vehicle', vIdx, fitId: fit.id };
+    addSup(`vpeel:${vIdx}:${fit.id}`, step);
+    if (cone.items.has(fit.part)) {
+      addSup(`item:${fit.part}`, step);
+    }
+    const unlocks = vehicleCoverGatedUnlocks(this.index, plan, fit.id);
+    for (const entry of unlocks.items) {
+      if (cone.items.has(entry.item)) {
+        addSup(`item:${entry.item}`, step);
+      }
+    }
+    for (const liq of unlocks.liquids) {
+      if (cone.liquids.has(liq.liquid)) {
+        addSup(`liq:${liq.liquid}`, step);
+      }
+    }
+  }
+
   private addVehicleSupplySteps(cone: RelevanceCone, addSup: (k: string, s: WitnessSupplyStep) => void): void {
     for (const [vIdx, veh] of this.world.vehicles.entries()) {
-      for (const fit of cachedVehicleFittingPlan(this.index, veh)) {
-        if (!(fit.removable && cone.vehicleKeys.has(`${VEHICLE_PREFIX}${vIdx}:${fit.id}`))) {
-          continue;
-        }
-        const step: WitnessSupplyStep = { kind: 'vehicle', vIdx, fitId: fit.id };
-        addSup(`vpeel:${vIdx}:${fit.id}`, step);
-        if (cone.items.has(fit.part)) {
-          addSup(`item:${fit.part}`, step);
+      const plan = cachedVehicleFittingPlan(this.index, veh);
+      for (const fit of plan) {
+        if (fit.removable && cone.vehicleKeys.has(`${VEHICLE_PREFIX}${vIdx}:${fit.id}`)) {
+          this.addSingleVehicleFittingSupplySteps({ cone, vIdx, plan, fit, addSup });
         }
       }
     }

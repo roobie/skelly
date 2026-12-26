@@ -23,11 +23,13 @@ import {
   buildStaticIndex,
   cachedVehicleFittingPlan,
   type ExclusiveTag,
+  isShutNonOpeningCover,
   partNeedsLiftingGear,
   readActorSummary,
   type StaticReachabilityIndex,
   spentCaseId,
   type VehicleFittingPlan,
+  vehicleCoverGatedUnlocks,
 } from './reachabilityIndex.ts';
 import {
   buildPowerPhaseSegments,
@@ -198,6 +200,8 @@ interface ClosureState {
   readonly items: Set<string>;
   readonly witnessedItems: Set<string>;
   readonly freshlyProducedItems: Set<string>;
+  readonly uncoveredVehicleLiquids: Set<string>;
+  readonly uncoveredVehicleCovers: Set<string>;
   readonly soleHousingSource: Map<string, string>;
   readonly filledLiquids: Set<string>;
   readonly liquidContributions: Map<string, Map<string, number>>;
@@ -693,10 +697,11 @@ const applyCraftOrRecoveryFills = (params: {
   readonly itemId: string;
   readonly def: ItemDef;
   readonly chargeShare?: number | undefined;
+  readonly skipVesselLiquid?: boolean | undefined;
 }): void => {
-  const { index, state, worklist, itemId, def, chargeShare = 1 } = params;
+  const { index, state, worklist, itemId, def, chargeShare = 1, skipVesselLiquid = false } = params;
   const { vessel } = def;
-  if (vessel?.initialContents.kind === 'filled' && vessel.initialContents.volumeMicrolitres > 0) {
+  if (!skipVesselLiquid && vessel?.initialContents.kind === 'filled' && vessel.initialContents.volumeMicrolitres > 0) {
     const { liquid } = vessel.initialContents;
     if (!state.filledLiquids.has(liquid)) {
       state.filledLiquids.add(liquid);
@@ -910,6 +915,7 @@ const addItemToState = (params: {
   readonly fromCraft?: boolean | undefined;
   readonly housingOwner?: string | undefined;
   readonly chargeShare?: number | undefined;
+  readonly skipVesselLiquid?: boolean | undefined;
 }): boolean => {
   const {
     index,
@@ -922,6 +928,7 @@ const addItemToState = (params: {
     fromCraft,
     housingOwner,
     chargeShare = 1,
+    skipVesselLiquid = false,
   } = params;
   const refs: ClosureRefs = { index, world, state, worklist };
   const def = index.registry.items.get(itemId);
@@ -954,14 +961,14 @@ const addItemToState = (params: {
   enqueueScopedRecipes(worklist, index.recipesByInputItem.get(itemId));
   enqueueScopedRecipes(worklist, index.recipesByRepairTargetItem.get(itemId));
 
-  if (fromCraftOrRecovery) {
+  if (fromCraftOrRecovery && !skipVesselLiquid) {
     state.freshlyProducedItems.add(itemId);
   }
   if (!def) {
     return true;
   }
   if (fromCraftOrRecovery) {
-    applyCraftOrRecoveryFills({ index, world, state, worklist, itemId, def, chargeShare });
+    applyCraftOrRecoveryFills({ index, world, state, worklist, itemId, def, chargeShare, skipVesselLiquid });
   }
   recordItemCapabilities({ index, world, state, worklist, itemId, def, allowBooks });
   return true;
@@ -2131,36 +2138,102 @@ const propagateSingleBlockDerivation = (
   }
 };
 
-const propagateSingleVehiclePeeling = (
+const creditUncoveredVehicleResources = (params: {
+  readonly ctx: DerivationCtx;
+  readonly vIdx: number;
+  readonly plan: readonly VehicleFittingPlan[];
+  readonly coverId: string;
+  readonly add: (
+    id: string | undefined,
+    housingOwner?: string,
+    chargeShare?: number,
+    skipVesselLiquid?: boolean,
+  ) => void;
+}): boolean => {
+  const { ctx, vIdx, plan, coverId, add } = params;
+  const { index, state, worklist } = ctx;
+  const unlocks = vehicleCoverGatedUnlocks(index, plan, coverId);
+  let changed = false;
+  for (const entry of unlocks.items) {
+    add(entry.item, undefined, 1, entry.skipVesselLiquid);
+  }
+  const coverKey = `${vIdx}:${coverId}`;
+  if ((unlocks.items.length > 0 || unlocks.liquids.length > 0) && !state.uncoveredVehicleCovers.has(coverKey)) {
+    state.uncoveredVehicleCovers.add(coverKey);
+    worklist.craftedCapsDirty = true;
+    worklist.powerDirty = true;
+    worklist.skillsDirty = true;
+    worklist.deferredWitnessDirty = true;
+    changed = true;
+  }
+  for (const liq of unlocks.liquids) {
+    if (!state.uncoveredVehicleLiquids.has(liq.liquid)) {
+      state.uncoveredVehicleLiquids.add(liq.liquid);
+      worklist.craftedCapsDirty = true;
+      worklist.powerDirty = true;
+      changed = true;
+    }
+    if (!state.filledLiquids.has(liq.liquid)) {
+      state.filledLiquids.add(liq.liquid);
+      enqueueScopedRecipes(worklist, index.recipesByInputLiquid.get(liq.liquid));
+      worklist.skillsDirty = true;
+      worklist.craftedCapsDirty = true;
+      worklist.powerDirty = true;
+      changed = true;
+    }
+  }
+  return changed;
+};
+
+const canPeelDerivationFitting = (
   ctx: DerivationCtx,
-  vehicle: WorldSources['vehicles'][number],
-  add: (id: string | undefined, housingOwner?: string, chargeShare?: number) => void,
-): void => {
-  const { index, state, tools } = ctx;
-  const plan = cachedVehicleFittingPlan(index, vehicle);
+  fitting: VehicleFittingPlan,
+  peeled: ReadonlySet<string>,
+): boolean => {
+  if (peeled.has(fitting.id) || !fitting.removable) {
+    return false;
+  }
+  if (fitting.blockedBy.some((blockerId) => !peeled.has(blockerId))) {
+    return false;
+  }
+  return !(
+    ctx.tools &&
+    fitting.qualities.length > 0 &&
+    !recoveryQualitiesMet(ctx.state, Object.fromEntries(fitting.qualities))
+  );
+};
+
+const propagateSingleVehiclePeeling = (params: {
+  readonly ctx: DerivationCtx;
+  readonly vIdx: number;
+  readonly vehicle: WorldSources['vehicles'][number];
+  readonly add: (
+    id: string | undefined,
+    housingOwner?: string,
+    chargeShare?: number,
+    skipVesselLiquid?: boolean,
+  ) => void;
+}): boolean => {
+  const { ctx, vIdx, vehicle, add } = params;
+  const plan = cachedVehicleFittingPlan(ctx.index, vehicle);
   const peeled = new Set<string>();
   let progressed = true;
+  let changed = false;
   while (progressed) {
     progressed = false;
     for (const fitting of plan) {
-      if (peeled.has(fitting.id) || !fitting.removable) {
-        continue;
-      }
-      if (fitting.blockedBy.some((blockerId) => !peeled.has(blockerId))) {
-        continue;
-      }
-      if (
-        tools &&
-        fitting.qualities.length > 0 &&
-        !recoveryQualitiesMet(state, Object.fromEntries(fitting.qualities))
-      ) {
+      if (!canPeelDerivationFitting(ctx, fitting, peeled)) {
         continue;
       }
       peeled.add(fitting.id);
       add(fitting.part, undefined, fitting.chargeShare);
+      if (creditUncoveredVehicleResources({ ctx, vIdx, plan, coverId: fitting.id, add })) {
+        changed = true;
+      }
       progressed = true;
     }
   }
+  return changed;
 };
 
 const refreshConditionalFurnitureRemovals = (ctx: DerivationCtx): boolean => {
@@ -2211,7 +2284,7 @@ const drainSet = (set: Set<string>, fn: (id: string) => void): void => {
 const drainDerivationWorklist = (ctx: DerivationCtx): boolean => {
   const { index, world, state, worklist, allowBooks } = ctx;
   let changed = refreshConditionalFurnitureRemovals(ctx);
-  const add = (id: string | undefined, housingOwner?: string, chargeShare?: number) => {
+  const add = (id: string | undefined, housingOwner?: string, chargeShare?: number, skipVesselLiquid?: boolean) => {
     if (
       id !== undefined &&
       addItemToState({
@@ -2224,6 +2297,7 @@ const drainDerivationWorklist = (ctx: DerivationCtx): boolean => {
         fromCraftOrRecovery: true,
         housingOwner,
         chargeShare,
+        skipVesselLiquid,
       })
     ) {
       changed = true;
@@ -2240,8 +2314,10 @@ const drainDerivationWorklist = (ctx: DerivationCtx): boolean => {
     drainSet(worklist.pendingBlocks, (blockId) => propagateSingleBlockDerivation(ctx, blockId, add));
     if (worklist.pendingVehicles) {
       worklist.pendingVehicles = false;
-      for (const vehicle of world.vehicles) {
-        propagateSingleVehiclePeeling(ctx, vehicle, add);
+      for (const [vIdx, vehicle] of world.vehicles.entries()) {
+        if (propagateSingleVehiclePeeling({ ctx, vIdx, vehicle, add })) {
+          changed = true;
+        }
       }
     }
     changed = refreshConditionalFurnitureRemovals(ctx) || changed;
@@ -2625,7 +2701,7 @@ const replaceLiquidSourceContribution = (params: {
 };
 
 const collectProducedVesselLiquids = (index: StaticReachabilityIndex, state: ClosureState): Set<string> => {
-  const liquids = new Set<string>();
+  const liquids = new Set<string>(state.uncoveredVehicleLiquids);
   for (const itemId of state.freshlyProducedItems) {
     const vessel = index.registry.items.get(itemId)?.vessel;
     if (vessel?.initialContents.kind === 'filled' && vessel.initialContents.volumeMicrolitres > 0) {
@@ -3746,6 +3822,8 @@ const createClosureStateAndWorklist = (params: {
     items: new Set(),
     witnessedItems,
     freshlyProducedItems: new Set(),
+    uncoveredVehicleLiquids: new Set(),
+    uncoveredVehicleCovers: new Set(),
     soleHousingSource: new Map(),
     filledLiquids: new Set(world.filledLiquids),
     liquidContributions: initLiquidContributionMap(world.liquidVolumeMicrolitres, 'world:base'),
@@ -4025,6 +4103,13 @@ const runClosure = ({
       });
   }
 
+  for (const specKey of [...world.unprovenVehicleDraws].sort(compareCodeUnits)) {
+    state.unproven.push({
+      code: 'unproven-vehicle-draw',
+      path: `vehicle:${specKey}`,
+      message: `vehicle wreck draw enumeration cap reached for "${specKey}" before exhausting all attainable draws`,
+    });
+  }
   for (const furnId of [...state.power.unprovenTargets].sort(compareCodeUnits)) {
     state.unproven.push({
       code: 'unproven-power-subset',
@@ -5240,8 +5325,36 @@ const collectWorldFurnitureAndActorSinks = (params: {
   return hasSocketedFurniture;
 };
 
+const isVacantSiteBlockedByCover = (params: {
+  readonly registry: Registry;
+  readonly fitting: NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>['fittings'][number];
+  readonly fittingById: ReadonlyMap<
+    string,
+    NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>['fittings'][number]
+  >;
+  readonly openIds: ReadonlySet<string>;
+  readonly peeled: ReadonlySet<string>;
+  readonly gone: ReadonlySet<string>;
+}): boolean => {
+  const { registry, fitting, fittingById, openIds, peeled, gone } = params;
+  const cover = fitting.behind === undefined ? undefined : fittingById.get(fitting.behind);
+  return (
+    cover !== undefined &&
+    !gone.has(cover.id) &&
+    !peeled.has(cover.id) &&
+    isShutNonOpeningCover(registry, cover, openIds)
+  );
+};
+
 const stepVacantVehicleMountPass = (params: {
+  readonly registry: Registry;
   readonly blueprint: NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>;
+  readonly fittingById: ReadonlyMap<
+    string,
+    NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>['fittings'][number]
+  >;
+  readonly openIds: ReadonlySet<string>;
+  readonly peeled: ReadonlySet<string>;
   readonly gone: ReadonlySet<string>;
   readonly reachableMountKinds: ReadonlySet<string>;
   readonly availableQualities: ReadonlyMap<string, TopTwoTracker>;
@@ -5251,7 +5364,11 @@ const stepVacantVehicleMountPass = (params: {
   readonly usedToolQualityMinLevel: Map<string, number>;
 }): boolean => {
   const {
+    registry,
     blueprint,
+    fittingById,
+    openIds,
+    peeled,
     gone,
     reachableMountKinds,
     availableQualities,
@@ -5265,7 +5382,8 @@ const stepVacantVehicleMountPass = (params: {
     if (!(gone.has(fitting.id) && fitting.service) || accepted.has(fitting.id)) {
       continue;
     }
-    const supported = fitting.supportedBy.every((sup) => presentOrRestorable.has(sup));
+    const shutBlocked = isVacantSiteBlockedByCover({ registry, fitting, fittingById, openIds, peeled, gone });
+    const supported = !shutBlocked && fitting.supportedBy.every((sup) => presentOrRestorable.has(sup));
     if (!(supported && allQualitiesMetIn(availableQualities, fitting.service.qualities))) {
       continue;
     }
@@ -5283,19 +5401,31 @@ const stepVacantVehicleMountPass = (params: {
 };
 
 /**
- * Vacant vehicle mounts are accepted ONLY when all supporting fittings are present (or restorable by a
- * reachable part) AND all `fitting.service.qualities` are met.
+ * Vacant vehicle mounts are accepted ONLY when no present unpeeled shut non-opening cover blocks the site,
+ * all supporting fittings are present (or restorable by a reachable part), AND all `fitting.service.qualities` are met.
  */
 const collectVacantVehicleMounts = (params: {
   readonly registry: Registry;
   readonly blueprint: NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>;
+  readonly openIds: ReadonlySet<string>;
+  readonly peeled: ReadonlySet<string>;
   readonly gone: ReadonlySet<string>;
   readonly reachableItems: ReadonlySet<string>;
   readonly availableQualities: ReadonlyMap<string, TopTwoTracker>;
   readonly mounts: Set<string>;
   readonly usedToolQualityMinLevel: Map<string, number>;
 }): void => {
-  const { registry, blueprint, gone, reachableItems, availableQualities, mounts, usedToolQualityMinLevel } = params;
+  const {
+    registry,
+    blueprint,
+    openIds,
+    peeled,
+    gone,
+    reachableItems,
+    availableQualities,
+    mounts,
+    usedToolQualityMinLevel,
+  } = params;
   const reachableMountKinds = new Set<string>();
   for (const itemId of reachableItems) {
     const m = registry.items.get(itemId)?.vehicle?.mount;
@@ -5303,11 +5433,16 @@ const collectVacantVehicleMounts = (params: {
       reachableMountKinds.add(m);
     }
   }
+  const fittingById = new Map(blueprint.fittings.map((f) => [f.id, f]));
   const presentOrRestorable = new Set(blueprint.fittings.filter(({ id }) => !gone.has(id)).map(({ id }) => id));
   const accepted = new Set<string>();
   while (
     stepVacantVehicleMountPass({
+      registry,
       blueprint,
+      fittingById,
+      openIds,
+      peeled,
       gone,
       reachableMountKinds,
       availableQualities,
@@ -5358,7 +5493,7 @@ const peelServiceableVehicleMounts = (
   availableQualities: ReadonlyMap<string, TopTwoTracker>,
   mounts: Set<string>,
   usedToolQualityMinLevel: Map<string, number>,
-): void => {
+): ReadonlySet<string> => {
   const peeled = new Set<string>();
   let progressed = true;
   while (progressed) {
@@ -5377,11 +5512,12 @@ const peelServiceableVehicleMounts = (
       progressed = true;
     }
   }
+  return peeled;
 };
 
 /**
- * Gathers ONLY operationally serviceable vehicle mounts (vacant `fitting.service` sites whose supports and
- * service qualities are met, or peelable occupied `fitting.service` sites) and addon floor capabilities.
+ * Gathers ONLY operationally serviceable vehicle mounts (vacant `fitting.service` sites whose supports,
+ * non-opening covers and service qualities are met, or peelable occupied `fitting.service` sites) and addon floor capabilities.
  */
 const collectVehicleSinks = (params: {
   readonly index: StaticReachabilityIndex;
@@ -5403,6 +5539,7 @@ const collectVehicleSinks = (params: {
       continue;
     }
     const plan = cachedVehicleFittingPlan(index, vehicle);
+    const peeled = peelServiceableVehicleMounts(plan, availableQualities, mounts, usedToolQualityMinLevel);
     const stateDef = vehicle.state === undefined ? undefined : registry.vehicleStates.get(vehicle.state);
     const gone = stateDef
       ? mostItCouldLose(registry, stateDef, blueprint, vehicle)
@@ -5410,6 +5547,8 @@ const collectVehicleSinks = (params: {
     collectVacantVehicleMounts({
       registry,
       blueprint,
+      openIds: new Set(vehicle.open ?? []),
+      peeled,
       gone,
       reachableItems,
       availableQualities,
@@ -5417,7 +5556,6 @@ const collectVehicleSinks = (params: {
       usedToolQualityMinLevel,
     });
     collectPresentVehicleParts({ registry, plan, addonFloors, reachableLiquidsConsumed });
-    peelServiceableVehicleMounts(plan, availableQualities, mounts, usedToolQualityMinLevel);
   }
   return { mounts, addonFloors };
 };

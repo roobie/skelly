@@ -36,6 +36,7 @@ import {
   type StaticReachabilityIndex,
   spentCaseId,
   type VehicleFittingPlan,
+  vehicleCoverGatedUnlocks,
 } from './reachabilityIndex.ts';
 import {
   buildPowerPhaseSegments,
@@ -233,6 +234,7 @@ type OpKind =
       readonly tag: 'vehiclePeel';
       readonly vIdx: number;
       readonly fitId: string;
+      readonly fitPart: string;
       readonly blockers: readonly string[];
       readonly chargeShare: number;
       readonly chargeMicrojoules?: number | undefined;
@@ -3198,18 +3200,27 @@ const addVehicleFitAndBlockers = (
   b.seenOpIds.add(opId);
   const quals = fit.qualities.length > 0 ? Object.fromEntries(fit.qualities) : undefined;
   b.registerQualities(quals, false);
+  const rawOutputs: ResourceAmount[] = [{ key: `${ITEM_PFX}${fit.part}`, amount: 1 }];
+  const unlocks = vehicleCoverGatedUnlocks(b.index, plan, fit.id);
+  for (const entry of unlocks.items) {
+    rawOutputs.push({ key: `${ITEM_PFX}${entry.item}`, amount: 1 });
+  }
+  for (const liq of unlocks.liquids) {
+    rawOutputs.push({ key: `${LIQ_PFX}${liq.liquid}`, amount: liq.volumeMicrolitres });
+  }
   b.cone.ops.push({
     id: opId,
     kind: {
       tag: 'vehiclePeel',
       vIdx,
       fitId: fit.id,
+      fitPart: fit.part,
       blockers: blockers.map((bl) => `${VEH_PFX}${vIdx}:${bl.id}`),
       chargeShare: fit.chargeShare,
       ...(fit.chargeMicrojoules === undefined ? {} : { chargeMicrojoules: fit.chargeMicrojoules }),
     },
     inputs: [{ key: vKey, amount: 1 }],
-    outputs: [{ key: `${ITEM_PFX}${fit.part}`, amount: 1 }],
+    outputs: addMergedAmounts(rawOutputs),
     qualities: quals,
     workstation: undefined,
     dynamicToolModifiers: false,
@@ -3225,7 +3236,13 @@ const addVehiclePeelOpsForItem = (b: ConeBuilder, targetItem: string): void => {
     const veh = world.vehicles[vIdx]!;
     const plan = cachedVehicleFittingPlan(index, veh);
     for (const fit of plan) {
-      if (fit.removable && fit.part === targetItem) {
+      if (!fit.removable) {
+        continue;
+      }
+      if (
+        fit.part === targetItem ||
+        vehicleCoverGatedUnlocks(index, plan, fit.id).items.some((e) => e.item === targetItem)
+      ) {
         addVehicleFitAndBlockers(b, vIdx, plan, fit.id);
       }
     }
@@ -3273,6 +3290,14 @@ const expandConeLiquid = (b: ConeBuilder, liquid: string): void => {
   for (const [donorItem, donors] of world.embeddedCraftedDonors) {
     if (state.items.has(donorItem) && donors.some((d) => d.liquids.some((l) => l.liquid === liquid))) {
       expandConeLiquidEmbeddedDonor(b, liquid, donorItem);
+    }
+  }
+  for (let vIdx = 0; vIdx < world.vehicles.length; vIdx += 1) {
+    const plan = cachedVehicleFittingPlan(index, world.vehicles[vIdx]!);
+    for (const fit of plan) {
+      if (fit.removable && vehicleCoverGatedUnlocks(index, plan, fit.id).liquids.some((l) => l.liquid === liquid)) {
+        addVehicleFitAndBlockers(b, vIdx, plan, fit.id);
+      }
     }
   }
 };
@@ -5431,6 +5456,9 @@ const opChargeShare = (op: ConstructiveOp): number => (op.kind.tag === 'vehicleP
 const opChargeMicrojoules = (op: ConstructiveOp): number | undefined =>
   op.kind.tag === 'vehiclePeel' ? op.kind.chargeMicrojoules : undefined;
 
+const opFitPart = (op: ConstructiveOp): string | undefined =>
+  op.kind.tag === 'vehiclePeel' ? op.kind.fitPart : undefined;
+
 const creditOpOutputs = (params: {
   readonly env: InternalEnv;
   readonly s: SearchState;
@@ -5438,8 +5466,9 @@ const creditOpOutputs = (params: {
   readonly runs: number;
   readonly chargeShare?: number | undefined;
   readonly energyMicrojoules?: number | undefined;
+  readonly fitPart?: string | undefined;
 }): void => {
-  const { env, s, outputs, runs, chargeShare = 1, energyMicrojoules } = params;
+  const { env, s, outputs, runs, chargeShare = 1, energyMicrojoules, fitPart } = params;
   const { index, cone } = env;
   for (const out of outputs) {
     const delta = scaleAmount(out.amount, runs, capForKey(out.key));
@@ -5447,16 +5476,18 @@ const creditOpOutputs = (params: {
       continue;
     }
     addStock(s.stock, out.key, delta);
-    if (out.key.startsWith(ITEM_PFX)) {
-      creditConsumable({
-        index,
-        s,
-        cone,
-        itemId: out.key.slice(ITEM_PFX.length),
-        count: delta,
-        chargeShare,
-        energyMicrojoules,
-      });
+    if (!out.key.startsWith(ITEM_PFX)) {
+      continue;
+    }
+    const itemId = out.key.slice(ITEM_PFX.length);
+    if (fitPart !== undefined && itemId === fitPart) {
+      const fitCopies = Math.min(delta, scaleAmount(1, runs, capForKey(out.key)));
+      creditConsumable({ index, s, cone, itemId, count: fitCopies, chargeShare, energyMicrojoules });
+      if (delta !== Number.POSITIVE_INFINITY && delta > fitCopies) {
+        creditConsumable({ index, s, cone, itemId, count: delta - fitCopies, chargeShare: 1 });
+      }
+    } else {
+      creditConsumable({ index, s, cone, itemId, count: delta, chargeShare: 1 });
     }
   }
 };
@@ -5546,6 +5577,7 @@ const finalizeExecutedOpBranches = (
   const out: SearchState[] = [];
   const chargeShare = opChargeShare(op);
   const energyMicrojoules = opChargeMicrojoules(op);
+  const fitPart = opFitPart(op);
   for (const { state: br, zeroFiniteCost } of rawBranches) {
     const outputs = computeDynamicOpOutputs(env, op, br);
     const runs = op.kind.tag === 'recipe' && allInputsInfinite && zeroFiniteCost ? Number.POSITIVE_INFINITY : 1;
@@ -5555,7 +5587,7 @@ const finalizeExecutedOpBranches = (
     ) {
       continue;
     }
-    creditOpOutputs({ env, s: br, outputs, runs, chargeShare, energyMicrojoules });
+    creditOpOutputs({ env, s: br, outputs, runs, chargeShare, energyMicrojoules, fitPart });
     out.push(br);
   }
   return out;
@@ -7292,6 +7324,7 @@ const tryRunUncontestedOp = (
     runs: avail,
     chargeShare: opChargeShare(op),
     energyMicrojoules: opChargeMicrojoules(op),
+    fitPart: opFitPart(op),
   });
   if (avail === Number.POSITIVE_INFINITY) {
     exhaustedInfinite.add(op.id);

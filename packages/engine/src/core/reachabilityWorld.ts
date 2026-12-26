@@ -246,6 +246,8 @@ export interface WorldSources {
   readonly vehicleIdxBySpecKey: Map<string, number>;
   /** Original parked vehicle specifications (for marginal vacant-mount sink checks). */
   readonly parkedVehicleSpecs: VehicleFittingSpec[];
+  /** Vehicle specs whose wreck draw enumeration hit `MAX_WRECK_DRAW_CANDIDATES` before exhausting all draws. */
+  readonly unprovenVehicleDraws: Set<string>;
   readonly actorTypes: Set<string>;
   /** Direct non-exclusive actor types (excludes variant-only and multi-actor-choice spawns). */
   readonly directActorTypes: Set<string>;
@@ -1386,6 +1388,7 @@ const createWorldAccumulator = (): WorldSources => ({
   vehicles: [],
   vehicleIdxBySpecKey: new Map(),
   parkedVehicleSpecs: [],
+  unprovenVehicleDraws: new Set(),
   actorTypes: new Set(),
   directActorTypes: new Set(),
   directActorDamageCounts: new Map(),
@@ -2540,6 +2543,9 @@ const recordConcreteVehicleOutcome = (params: {
     addVariantVehicleCount(target.variant.vehicles, outcome.outcomeKey, count);
   }
   for (const fitting of outcome.plan) {
+    if (fitting.shutCoverId !== undefined) {
+      continue;
+    }
     if (fitting.liquid && fitting.liquid.volumeMicrolitres > 0) {
       recordLiquidStock({
         world,
@@ -2632,7 +2638,10 @@ const addVehiclePresence = (
 ): void => {
   const { count = 1, target } = options;
   world.parkedVehicleSpecs.push(vehicle);
-  const outcomes = cachedVehicleDrawOutcomes(index, vehicle);
+  const { outcomes, truncated } = cachedVehicleDrawOutcomes(index, vehicle);
+  if (truncated) {
+    world.unprovenVehicleDraws.add(vehicleFittingSpecKey(vehicle));
+  }
   if (outcomes.length === 0) {
     return;
   }
@@ -4721,6 +4730,7 @@ const mergeSiteFragment = (target: WorldSources, env: ExtractionEnv, fragment: S
     });
   }
   target.parkedVehicleSpecs.push(...src.parkedVehicleSpecs);
+  mergeSet(target.unprovenVehicleDraws, src.unprovenVehicleDraws);
   if (src.hasSolidWorld) {
     (target as { hasSolidWorld: boolean }).hasSolidWorld = true;
   }
