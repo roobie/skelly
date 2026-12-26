@@ -10166,9 +10166,9 @@ export const evaluatePowerState = (input: PowerEvaluationInput): PowerEvaluation
 
 /**
  * Exact static mirror of `BatteryChargers.rate` (`packages/engine/src/core/batteryChargers.ts`):
- * computes the maximum charge units a charger can deliver to `itemId` over `coverGameSeconds`.
+ * computes the maximum integer microjoules a charger can deliver to `itemId` over `coverGameSeconds`.
  */
-export const chargerAddedChargeUnits = (
+export const chargerAddedMicrojoules = (
   registry: Registry,
   chargerFurnitureId: string,
   itemId: string,
@@ -10182,8 +10182,39 @@ export const chargerAddedChargeUnits = (
   if (!(furniture?.charger && furniture.power && item?.consumable?.rechargeable)) {
     return 0;
   }
+  const capacityMicrojoules = item.consumable.capacity * item.consumable.rechargeable.microjoulesPerCharge;
+  if (coverGameSeconds === Number.POSITIVE_INFINITY) {
+    return capacityMicrojoules;
+  }
+  const device = registry.powerDevices.get(furniture.power.device);
+  if (device?.kind !== 'consumer') {
+    return 0;
+  }
+  const microjoulesPerGameMs = device.demandWatts * POWER_UNITS.rate * furniture.charger.efficiency;
+  const deliveredMicrojoules = microjoulesPerGameMs * POWER_UNITS.gameMillisecondsPerGameSecond * coverGameSeconds;
+  return Math.min(capacityMicrojoules, Math.floor(deliveredMicrojoules));
+};
+
+/**
+ * Exact static mirror of `BatteryChargers.rate` (`packages/engine/src/core/batteryChargers.ts`):
+ * computes the maximum charge units a charger can deliver to `itemId` over `coverGameSeconds`.
+ */
+export const chargerAddedChargeUnits = (
+  registry: Registry,
+  chargerFurnitureId: string,
+  itemId: string,
+  coverGameSeconds: number,
+): number => {
+  const item = registry.items.get(itemId);
+  if (!item?.consumable?.rechargeable) {
+    return 0;
+  }
   if (coverGameSeconds === Number.POSITIVE_INFINITY) {
     return item.consumable.capacity;
+  }
+  const furniture = registry.furniture.get(chargerFurnitureId);
+  if (!(furniture?.charger && furniture.power && coverGameSeconds > 0)) {
+    return 0;
   }
   const device = registry.powerDevices.get(furniture.power.device);
   if (device?.kind !== 'consumer') {

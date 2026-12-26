@@ -43,6 +43,55 @@ export const batteryCapacityMicrojoules = (registry: Registry, type: string): nu
   return consumable?.rechargeable && consumable.capacity * consumable.rechargeable.microjoulesPerCharge;
 };
 
+/**
+ * Quantizes a raw charge value of `itemType` to integer microjoules for rechargeable cells,
+ * matching `batteryEnergy`. Returns `undefined` for non-rechargeable items.
+ */
+export const quantizeBatteryMicrojoules = (
+  registry: Registry,
+  itemType: string,
+  rawCharge: number,
+): number | undefined => {
+  const consumable = registry.items.get(itemType)?.consumable;
+  if (!consumable?.rechargeable) {
+    return undefined;
+  }
+  const mpc = consumable.rechargeable.microjoulesPerCharge;
+  const cap = consumable.capacity * mpc;
+  return Math.max(0, Math.min(cap, Math.floor(Math.max(0, rawCharge) * mpc)));
+};
+
+/** Remaining integer microjoules of a rechargeable cell after drawing `amount`, matching `drawConsumable`. */
+export const drawBatteryMicrojoules = (
+  registry: Registry,
+  itemType: string,
+  currentMicrojoules: number,
+  amount: number,
+): number => {
+  const mpc = registry.items.get(itemType)?.consumable?.rechargeable?.microjoulesPerCharge;
+  if (mpc === undefined) {
+    return 0;
+  }
+  return Math.max(0, currentMicrojoules - Math.ceil(Math.max(0, amount) * mpc));
+};
+
+/** Whether a rechargeable cell at `energyMicrojoules` covers `amount` of draw, matching `consumableCovers`. */
+export const batteryMicrojoulesCovers = (
+  registry: Registry,
+  itemType: string,
+  energyMicrojoules: number,
+  amount: number,
+): boolean => {
+  if (amount <= 0) {
+    return true;
+  }
+  const mpc = registry.items.get(itemType)?.consumable?.rechargeable?.microjoulesPerCharge;
+  if (mpc === undefined || energyMicrojoules <= 0) {
+    return false;
+  }
+  return energyMicrojoules / mpc >= amount * (1 - 1e-12);
+};
+
 export const batteryEnergy = (
   registry: Registry,
   item: Pick<Item, 'type' | 'charges' | 'batteryMicrojoules'>,

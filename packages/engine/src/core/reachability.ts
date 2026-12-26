@@ -5,6 +5,7 @@ import { bashBlock } from './blockDamage.ts';
 import type { DamageKind } from './body.ts';
 import { claimed } from './capabilities.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
+import { quantizeBatteryMicrojoules } from './consumable.ts';
 import type { FurnitureDef, ItemDef, RecipeDef, Registry } from './content.ts';
 import { disassemblyLiquidOutputs, disassemblyOutputs, pieceDisassemblyOutputs } from './disassembly.ts';
 import { damageAtCondition } from './items.ts';
@@ -707,7 +708,12 @@ const applyCraftOrRecoveryFills = (params: {
     worklist.powerDirty = true;
   }
   if (def.consumable) {
-    const fill = def.consumable.capacity * Math.max(0, Math.min(1, chargeShare));
+    const rawFill = def.consumable.capacity * Math.max(0, Math.min(1, chargeShare));
+    const energy = quantizeBatteryMicrojoules(index.registry, itemId, rawFill);
+    const fill =
+      energy !== undefined && def.consumable.rechargeable
+        ? energy / def.consumable.rechargeable.microjoulesPerCharge
+        : rawFill;
     if (fill > 0) {
       raiseConsumableFill({ index, state, worklist, itemId, fill, isBase: true });
     }
@@ -851,7 +857,12 @@ const raiseRecoveredConsumableFill = (params: {
   if (!def?.consumable) {
     return false;
   }
-  const fill = def.consumable.capacity * Math.max(0, Math.min(1, chargeShare));
+  const rawFill = def.consumable.capacity * Math.max(0, Math.min(1, chargeShare));
+  const energy = quantizeBatteryMicrojoules(refs.index.registry, itemId, rawFill);
+  const fill =
+    energy !== undefined && def.consumable.rechargeable
+      ? energy / def.consumable.rechargeable.microjoulesPerCharge
+      : rawFill;
   return fill > 0 && raiseConsumableFill({ ...refs, itemId, fill, isBase: true });
 };
 

@@ -11,7 +11,7 @@ import { claimed } from './capabilities.ts';
 import { benchmarkCityGrid } from './cityPlan.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import { fillCells } from './composeFill.ts';
-import { CONSUMABLE_SLOT } from './consumable.ts';
+import { CONSUMABLE_SLOT, quantizeBatteryMicrojoules } from './consumable.ts';
 import type { FurnitureDef, Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { liftableFurniture } from './furnitureMove.ts';
@@ -124,6 +124,7 @@ export interface DamagedFurnitureBin {
 export interface ConsumableCellBin {
   count: number;
   readonly charge: number;
+  readonly energyMicrojoules?: number | undefined;
 }
 
 export interface EmbeddedCraftedDonor {
@@ -828,32 +829,67 @@ const applyMarginalToWorld = (world: WorldSources, summary: MarginalSummary): vo
   }
 };
 
+const addBoundedCellCap = (current: number, delta: number): number =>
+  current === Number.POSITIVE_INFINITY || delta === Number.POSITIVE_INFINITY
+    ? Number.POSITIVE_INFINITY
+    : Math.min(MAX_FINITE_CAP, current + delta);
+
+const upsertWorldCellBin = (params: {
+  readonly binsMap: Map<string, ConsumableCellBin[]>;
+  readonly itemId: string;
+  readonly count: number;
+  readonly entry: ConsumableCellBin;
+  readonly matches: (bin: ConsumableCellBin) => boolean;
+}): void => {
+  const { binsMap, itemId, count, entry, matches } = params;
+  const list = binsMap.get(itemId) ?? [];
+  const existing = list.find(matches);
+  if (existing) {
+    existing.count = addBoundedCellCap(existing.count, count);
+    return;
+  }
+  list.push(entry);
+  binsMap.set(itemId, list);
+};
+
 const recordConsumableCellBin = (params: {
   readonly binsMap: Map<string, ConsumableCellBin[]>;
   readonly itemId: string;
   readonly count: number;
   readonly charge: number;
+  readonly energyMicrojoules?: number | undefined;
   readonly keepZero?: boolean | undefined;
 }): void => {
-  const { binsMap, itemId, count, charge, keepZero = false } = params;
-  if (count <= 0 || (!keepZero && charge <= EPSILON)) {
+  const { binsMap, itemId, count, charge, energyMicrojoules, keepZero = false } = params;
+  if (count <= 0) {
+    return;
+  }
+  const boundedCount = count === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.min(MAX_FINITE_CAP, count);
+  if (energyMicrojoules !== undefined) {
+    const normalizedEnergy = Math.max(0, Math.floor(energyMicrojoules));
+    if (!keepZero && normalizedEnergy <= 0) {
+      return;
+    }
+    upsertWorldCellBin({
+      binsMap,
+      itemId,
+      count,
+      entry: { count: boundedCount, charge: normalizedEnergy === 0 ? 0 : charge, energyMicrojoules: normalizedEnergy },
+      matches: (bin) => bin.energyMicrojoules === normalizedEnergy,
+    });
+    return;
+  }
+  if (!keepZero && charge <= EPSILON) {
     return;
   }
   const normalizedCharge = charge <= EPSILON ? 0 : charge;
-  const list = binsMap.get(itemId) ?? [];
-  const existing = list.find((bin) => Math.abs(bin.charge - normalizedCharge) <= EPSILON);
-  if (existing) {
-    existing.count =
-      existing.count === Number.POSITIVE_INFINITY || count === Number.POSITIVE_INFINITY
-        ? Number.POSITIVE_INFINITY
-        : Math.min(MAX_FINITE_CAP, existing.count + count);
-  } else {
-    list.push({
-      count: count === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.min(MAX_FINITE_CAP, count),
-      charge: normalizedCharge,
-    });
-    binsMap.set(itemId, list);
-  }
+  upsertWorldCellBin({
+    binsMap,
+    itemId,
+    count,
+    entry: { count: boundedCount, charge: normalizedCharge },
+    matches: (bin) => Math.abs(bin.charge - normalizedCharge) <= EPSILON,
+  });
 };
 
 const noteConsumableFill = (registry: Registry, fills: Map<string, number>, itemId: string, share = 1): void => {
@@ -861,7 +897,12 @@ const noteConsumableFill = (registry: Registry, fills: Map<string, number>, item
   if (!consumable) {
     return;
   }
-  const value = clampShare(share) * consumable.capacity;
+  const rawValue = clampShare(share) * consumable.capacity;
+  const energyMicrojoules = quantizeBatteryMicrojoules(registry, itemId, rawValue);
+  const value =
+    energyMicrojoules !== undefined && consumable.rechargeable
+      ? energyMicrojoules / consumable.rechargeable.microjoulesPerCharge
+      : rawValue;
   const previous = fills.get(itemId);
   if (previous === undefined || value > previous) {
     fills.set(itemId, value);
@@ -881,13 +922,18 @@ const addDirectConsumableCharge = (params: {
   if (!consumable || count <= 0) {
     return;
   }
-  const perCopy = clampShare(share) * consumable.capacity;
+  const rawPerCopy = clampShare(share) * consumable.capacity;
+  const energyMicrojoules = quantizeBatteryMicrojoules(registry, itemId, rawPerCopy);
+  const perCopy =
+    energyMicrojoules !== undefined && consumable.rechargeable
+      ? energyMicrojoules / consumable.rechargeable.microjoulesPerCharge
+      : rawPerCopy;
   const keepZero = Boolean(consumable.rechargeable);
   if (perCopy <= 0 && !keepZero) {
     return;
   }
   if (cellBins) {
-    recordConsumableCellBin({ binsMap: cellBins, itemId, count, charge: perCopy, keepZero });
+    recordConsumableCellBin({ binsMap: cellBins, itemId, count, charge: perCopy, energyMicrojoules, keepZero });
   }
   if (perCopy <= 0) {
     return;
@@ -4568,7 +4614,14 @@ const mergeConsumableCellBins = (
 ): void => {
   for (const [id, bins] of source) {
     for (const bin of bins) {
-      recordConsumableCellBin({ binsMap: target, itemId: id, count: bin.count, charge: bin.charge });
+      recordConsumableCellBin({
+        binsMap: target,
+        itemId: id,
+        count: bin.count,
+        charge: bin.charge,
+        energyMicrojoules: bin.energyMicrojoules,
+        keepZero: bin.energyMicrojoules !== undefined,
+      });
     }
   }
 };
@@ -4886,6 +4939,13 @@ const intersectSets = (sets: readonly ReadonlySet<string>[]): Set<string> => {
   return result;
 };
 
+const lowerCellBin = (a: ConsumableCellBin, b: ConsumableCellBin): ConsumableCellBin => {
+  if (a.energyMicrojoules !== undefined && b.energyMicrojoules !== undefined) {
+    return a.energyMicrojoules <= b.energyMicrojoules ? a : b;
+  }
+  return a.charge <= b.charge ? a : b;
+};
+
 const intersectTwoCellBinLists = (
   a: readonly ConsumableCellBin[],
   b: readonly ConsumableCellBin[],
@@ -4900,7 +4960,15 @@ const intersectTwoCellBinLists = (
     const bb = sb[ib]!;
     const take = Math.min(ba.count, bb.count);
     if (take > 0) {
-      recordConsumableCellBin({ binsMap: out, itemId: '~', count: take, charge: Math.min(ba.charge, bb.charge) });
+      const lower = lowerCellBin(ba, bb);
+      recordConsumableCellBin({
+        binsMap: out,
+        itemId: '~',
+        count: take,
+        charge: lower.charge,
+        energyMicrojoules: lower.energyMicrojoules,
+        keepZero: lower.energyMicrojoules !== undefined,
+      });
     }
     if (ba.count !== Number.POSITIVE_INFINITY) {
       ba.count -= take;

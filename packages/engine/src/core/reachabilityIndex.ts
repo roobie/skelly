@@ -185,6 +185,8 @@ export interface VehicleFittingPlan {
   readonly stowed: readonly VehicleStowedEntry[];
   /** Maximum attainable charge share in `[0, 1]` when peeled (`1` for non-battery parts or default full charge). */
   readonly chargeShare: number;
+  /** Exact integer microjoules for rechargeable battery fittings when peeled (`undefined` for non-rechargeables). */
+  readonly chargeMicrojoules?: number | undefined;
   /** Maximum attainable liquid contents for this fitting in this outcome, if accessible. */
   readonly liquid?: LiquidAmount | undefined;
 }
@@ -266,35 +268,40 @@ const isShutNonOpeningCover = (
   openIds: ReadonlySet<string>,
 ): boolean => cover !== undefined && !registry.items.get(cover.part)?.vehicle?.opening && !openIds.has(cover.id);
 
-const quantizeBatteryChargeShare = (registry: Registry, partId: string, rawShare: number): number => {
+const quantizeBatteryCharge = (
+  registry: Registry,
+  partId: string,
+  rawShare: number,
+): { readonly chargeShare: number; readonly chargeMicrojoules?: number | undefined } => {
   const clamped = Math.max(0, Math.min(1, rawShare));
   const capMicrojoules = batteryCapacityMicrojoules(registry, partId);
   if (capMicrojoules === undefined || capMicrojoules <= 0) {
-    return clamped;
+    return { chargeShare: clamped };
   }
-  return Math.floor(clamped * capMicrojoules) / capMicrojoules;
+  const energy = Math.floor(clamped * capMicrojoules);
+  return { chargeShare: energy / capMicrojoules, chargeMicrojoules: energy };
 };
 
-const resolveFittingChargeShare = (params: {
+const resolveFittingCharge = (params: {
   readonly registry: Registry;
   readonly spec: VehicleFittingSpec;
   readonly stateDef: VehicleStateDef | undefined;
   readonly named: ReadonlySet<string>;
   readonly fitting: VehicleFittingDef;
-}): number => {
+}): { readonly chargeShare: number; readonly chargeMicrojoules?: number | undefined } => {
   const { registry, spec, stateDef, named, fitting } = params;
   const handCharge = spec.charge?.[fitting.id];
   if (handCharge !== undefined) {
-    return quantizeBatteryChargeShare(registry, fitting.part, handCharge);
+    return quantizeBatteryCharge(registry, fitting.part, handCharge);
   }
   const vehPart = registry.items.get(fitting.part)?.vehicle;
   if (stateDef !== undefined && !named.has(fitting.id) && vehPart?.capabilities.includes('battery')) {
     if (stateDef.battery.flat >= 1 || stateDef.battery.most <= 0) {
-      return 0;
+      return quantizeBatteryCharge(registry, fitting.part, 0);
     }
-    return quantizeBatteryChargeShare(registry, fitting.part, MAX_RNG_NEXT * stateDef.battery.most);
+    return quantizeBatteryCharge(registry, fitting.part, MAX_RNG_NEXT * stateDef.battery.most);
   }
-  return 1;
+  return quantizeBatteryCharge(registry, fitting.part, 1);
 };
 
 const initialVesselLiquid = (registry: Registry, partId: string): LiquidAmount | undefined => {
@@ -393,6 +400,7 @@ const buildConcreteVehicleOutcome = (params: {
     const liquid = permanentlyShut
       ? undefined
       : resolveFittingLiquid({ registry, spec, stateDef, named, engineFuel, fitting });
+    const charge = resolveFittingCharge({ registry, spec, stateDef, named, fitting });
     return {
       id: fitting.id,
       part: fitting.part,
@@ -402,7 +410,8 @@ const buildConcreteVehicleOutcome = (params: {
       ...(fitting.service ? { serviceMount: fitting.service.mount } : {}),
       qualities: Object.entries(service?.qualities ?? {}),
       stowed,
-      chargeShare: resolveFittingChargeShare({ registry, spec, stateDef, named, fitting }),
+      chargeShare: charge.chargeShare,
+      ...(charge.chargeMicrojoules === undefined ? {} : { chargeMicrojoules: charge.chargeMicrojoules }),
       ...(liquid ? { liquid } : {}),
     };
   });
@@ -665,12 +674,14 @@ const mergeFittingPlanEntry = (prev: VehicleFittingPlan, fit: VehicleFittingPlan
   const blockedBy = prev.blockedBy.filter((b) => fit.blockedBy.includes(b));
   const liquid =
     (fit.liquid?.volumeMicrolitres ?? 0) > (prev.liquid?.volumeMicrolitres ?? 0) ? fit.liquid : prev.liquid;
+  const bestCharge = fit.chargeShare > prev.chargeShare ? fit : prev;
   return {
     ...prev,
     blockedBy,
     removable: prev.removable || fit.removable,
     stowed: prev.stowed.length >= fit.stowed.length ? prev.stowed : fit.stowed,
-    chargeShare: Math.max(prev.chargeShare, fit.chargeShare),
+    chargeShare: bestCharge.chargeShare,
+    ...(bestCharge.chargeMicrojoules === undefined ? {} : { chargeMicrojoules: bestCharge.chargeMicrojoules }),
     ...(liquid ? { liquid } : {}),
   };
 };

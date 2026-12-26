@@ -18,6 +18,12 @@
 import type { DamageKind } from './body.ts';
 import { claimed } from './capabilities.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
+import {
+  batteryCapacityMicrojoules,
+  batteryMicrojoulesCovers,
+  drawBatteryMicrojoules,
+  quantizeBatteryMicrojoules,
+} from './consumable.ts';
 import type { FurnitureDef, ItemDef, RecipeDef, Registry } from './content.ts';
 import { disassemblyLiquidOutputs, disassemblyOutputs, pieceDisassemblyOutputs } from './disassembly.ts';
 import { damageAtCondition } from './items.ts';
@@ -34,6 +40,7 @@ import {
 import {
   buildPowerPhaseSegments,
   chargerAddedChargeUnits,
+  chargerAddedMicrojoules,
   type PowerEvaluation,
   type PowerGridWitness,
   type PowerPhaseSegment,
@@ -228,6 +235,7 @@ type OpKind =
       readonly fitId: string;
       readonly blockers: readonly string[];
       readonly chargeShare: number;
+      readonly chargeMicrojoules?: number | undefined;
     }
   | { readonly tag: 'firearmShot'; readonly calibre: string };
 
@@ -431,30 +439,82 @@ const totalCablesInStock = (index: StaticReachabilityIndex, stock: ReadonlyMap<s
   return total;
 };
 
-const addCellBin = (params: {
+const cellBinChargeKey = (bin: ConsumableCellBin): string =>
+  bin.energyMicrojoules === undefined ? `${canonNum(bin.charge)}` : `e${bin.energyMicrojoules}`;
+
+const cellBinCovers = (registry: Registry, cellId: string, bin: ConsumableCellBin, drain: number): boolean => {
+  if (bin.count < 1) {
+    return false;
+  }
+  if (bin.energyMicrojoules !== undefined) {
+    return batteryMicrojoulesCovers(registry, cellId, bin.energyMicrojoules, drain);
+  }
+  return bin.charge >= drain - EPSILON;
+};
+
+const upsertCellBinEntry = (params: {
   readonly map: Map<string, ConsumableCellBin[]>;
   readonly itemId: string;
   readonly count: number;
-  readonly charge: number;
-  readonly keepZero: boolean;
+  readonly entry: ConsumableCellBin;
+  readonly matches: (bin: ConsumableCellBin) => boolean;
 }): void => {
-  const { map, itemId, count, charge, keepZero } = params;
-  if (count <= 0 || (!keepZero && charge <= EPSILON)) {
-    return;
-  }
-  const c = Math.max(0, canonNum(charge));
+  const { map, itemId, count, entry, matches } = params;
   let list = map.get(itemId);
   if (!list) {
     list = [];
     map.set(itemId, list);
   }
-  const existing = list.find((b) => Math.abs(b.charge - c) <= EPSILON);
+  const existing = list.find(matches);
   if (existing) {
     existing.count = addBounded(existing.count, count);
-  } else {
-    list.push({ count, charge: c });
-    list.sort((a, b) => b.charge - a.charge);
+    return;
   }
+  list.push(entry);
+  list.sort((a, b) => (b.energyMicrojoules ?? b.charge) - (a.energyMicrojoules ?? a.charge));
+};
+
+const addCellBin = (params: {
+  readonly map: Map<string, ConsumableCellBin[]>;
+  readonly itemId: string;
+  readonly count: number;
+  readonly charge: number;
+  readonly energyMicrojoules?: number | undefined;
+  readonly keepZero: boolean;
+}): void => {
+  const { map, itemId, count, charge, energyMicrojoules, keepZero } = params;
+  if (count <= 0) {
+    return;
+  }
+  if (energyMicrojoules !== undefined) {
+    const normalizedEnergy = Math.max(0, Math.floor(energyMicrojoules));
+    if (!keepZero && normalizedEnergy <= 0) {
+      return;
+    }
+    upsertCellBinEntry({
+      map,
+      itemId,
+      count,
+      entry: {
+        count,
+        charge: normalizedEnergy === 0 ? 0 : Math.max(0, charge),
+        energyMicrojoules: normalizedEnergy,
+      },
+      matches: (b) => b.energyMicrojoules === normalizedEnergy,
+    });
+    return;
+  }
+  if (!keepZero && charge <= EPSILON) {
+    return;
+  }
+  const c = Math.max(0, canonNum(charge));
+  upsertCellBinEntry({
+    map,
+    itemId,
+    count,
+    entry: { count, charge: c },
+    matches: (b) => Math.abs(b.charge - c) <= EPSILON,
+  });
 };
 
 const creditConsumable = (params: {
@@ -464,8 +524,9 @@ const creditConsumable = (params: {
   readonly itemId: string;
   readonly count: number;
   readonly chargeShare: number;
+  readonly energyMicrojoules?: number | undefined;
 }): void => {
-  const { index, s, cone, itemId, count, chargeShare } = params;
+  const { index, s, cone, itemId, count, chargeShare, energyMicrojoules } = params;
   const def = index.registry.items.get(itemId);
   if (!(def?.consumable && cone.coneConsumables.has(itemId) && count > 0)) {
     return;
@@ -474,11 +535,19 @@ const creditConsumable = (params: {
   if (top && top.count === Number.POSITIVE_INFINITY && top.charge >= def.consumable.capacity - EPSILON) {
     return;
   }
+  const rawCharge = def.consumable.capacity * Math.max(0, Math.min(1, chargeShare));
+  const resolvedEnergy =
+    energyMicrojoules === undefined ? quantizeBatteryMicrojoules(index.registry, itemId, rawCharge) : energyMicrojoules;
+  const resolvedCharge =
+    resolvedEnergy !== undefined && def.consumable.rechargeable
+      ? resolvedEnergy / def.consumable.rechargeable.microjoulesPerCharge
+      : rawCharge;
   addCellBin({
     map: s.consumableCells,
     itemId,
     count,
-    charge: def.consumable.capacity * Math.max(0, Math.min(1, chargeShare)),
+    charge: resolvedCharge,
+    energyMicrojoules: resolvedEnergy,
     keepZero: Boolean(def.consumable.rechargeable),
   });
 };
@@ -680,11 +749,19 @@ const replaceCellCharge = (params: {
   readonly itemId: string;
   readonly fromCharge: number;
   readonly toCharge: number;
+  readonly fromEnergyMicrojoules?: number | undefined;
+  readonly toEnergyMicrojoules?: number | undefined;
   readonly keepZero: boolean;
 }): boolean => {
-  const { s, itemId, fromCharge, toCharge, keepZero } = params;
+  const { s, itemId, fromCharge, toCharge, fromEnergyMicrojoules, toEnergyMicrojoules, keepZero } = params;
   const list = s.consumableCells.get(itemId);
-  const bin = list?.find((b) => b.count > 0 && Math.abs(b.charge - fromCharge) <= EPSILON);
+  const bin = list?.find(
+    (b) =>
+      b.count > 0 &&
+      (fromEnergyMicrojoules === undefined
+        ? Math.abs(b.charge - fromCharge) <= EPSILON
+        : b.energyMicrojoules === fromEnergyMicrojoules),
+  );
   if (!(list && bin)) {
     return false;
   }
@@ -698,7 +775,14 @@ const replaceCellCharge = (params: {
   } else {
     s.consumableCells.set(itemId, kept);
   }
-  addCellBin({ map: s.consumableCells, itemId, count: 1, charge: toCharge, keepZero });
+  addCellBin({
+    map: s.consumableCells,
+    itemId,
+    count: 1,
+    charge: toCharge,
+    energyMicrojoules: toEnergyMicrojoules,
+    keepZero,
+  });
   return true;
 };
 
@@ -789,7 +873,7 @@ const serializeSearchState = (s: SearchState, trackedGroups: ReadonlySet<string>
     parts.push(
       `cc:${[...s.consumableCells.entries()]
         .sort((a, b) => compareCodeUnits(a[0], b[0]))
-        .map(([k, list]) => `${k}=${list.map((b) => `${canonNum(b.charge)}:${b.count}`).join('+')}`)
+        .map(([k, list]) => `${k}=${list.map((b) => `${cellBinChargeKey(b)}:${b.count}`).join('+')}`)
         .join(';')}`,
     );
   }
@@ -1726,6 +1810,8 @@ interface DeferredCellDrain {
   readonly itemId: string;
   readonly fromCharge: number;
   readonly toCharge: number;
+  readonly fromEnergyMicrojoules?: number | undefined;
+  readonly toEnergyMicrojoules?: number | undefined;
   readonly keepZero: boolean;
 }
 
@@ -1870,7 +1956,7 @@ const qualityBranchSurvivesPostRepair = (params: {
   return true;
 };
 
-const cellBinReserveKey = (cellId: string, charge: number): string => `${cellId}\0${canonNum(charge)}`;
+const cellBinReserveKey = (cellId: string, bin: ConsumableCellBin): string => `${cellId}\0${cellBinChargeKey(bin)}`;
 
 const withPaidToolAndCellReserve = (params: {
   readonly branch: QualityBranch;
@@ -1904,7 +1990,22 @@ const withPaidToolAndCellReserve = (params: {
   };
 };
 
+const computeDrainedCellOutcome = (
+  registry: Registry,
+  cellId: string,
+  bin: ConsumableCellBin,
+  drain: number,
+): { readonly toCharge: number; readonly toEnergyMicrojoules?: number | undefined } => {
+  const mpc = registry.items.get(cellId)?.consumable?.rechargeable?.microjoulesPerCharge;
+  if (bin.energyMicrojoules === undefined || mpc === undefined) {
+    return { toCharge: Math.max(0, bin.charge - drain) };
+  }
+  const toEnergyMicrojoules = drawBatteryMicrojoules(registry, cellId, bin.energyMicrojoules, drain);
+  return { toCharge: toEnergyMicrojoules / mpc, toEnergyMicrojoules };
+};
+
 const expandFiniteCellBinDrains = (params: {
+  readonly registry: Registry;
   readonly branch: QualityBranch;
   readonly toolItem: string;
   readonly cellId: string;
@@ -1913,18 +2014,21 @@ const expandFiniteCellBinDrains = (params: {
   readonly seenCellDrains: Set<string>;
   readonly nextBranches: QualityBranch[];
 }): void => {
-  const { branch, toolItem, cellId, drain, keepZero, seenCellDrains, nextBranches } = params;
+  const { registry, branch, toolItem, cellId, drain, keepZero, seenCellDrains, nextBranches } = params;
   for (const bin of branch.state.consumableCells.get(cellId) ?? []) {
-    if (bin.count < 1 || bin.charge < drain - EPSILON) {
+    if (!cellBinCovers(registry, cellId, bin, drain)) {
       continue;
     }
-    const binKey = cellBinReserveKey(cellId, bin.charge);
+    const binKey = cellBinReserveKey(cellId, bin);
     const usedInBin = branch.reservedCellBins.get(binKey) ?? 0;
     if (bin.count !== Number.POSITIVE_INFINITY && usedInBin >= bin.count) {
       continue;
     }
-    const nextCharge = Math.max(0, bin.charge - drain);
-    const sig = `${toolItem}:${cellId}:${canonNum(bin.charge)}->${canonNum(nextCharge)}`;
+    const { toCharge, toEnergyMicrojoules } = computeDrainedCellOutcome(registry, cellId, bin, drain);
+    const sig =
+      toEnergyMicrojoules === undefined
+        ? `${toolItem}:${cellId}:${canonNum(bin.charge)}->${canonNum(toCharge)}`
+        : `${toolItem}:${cellId}:e${bin.energyMicrojoules}->e${toEnergyMicrojoules}`;
     if (seenCellDrains.has(sig)) {
       continue;
     }
@@ -1938,7 +2042,9 @@ const expandFiniteCellBinDrains = (params: {
         drain: {
           itemId: cellId,
           fromCharge: bin.charge,
-          toCharge: nextCharge,
+          toCharge,
+          fromEnergyMicrojoules: bin.energyMicrojoules,
+          toEnergyMicrojoules,
           keepZero,
         },
         zeroFiniteCost: false,
@@ -1986,6 +2092,7 @@ const expandQualityToolCellDrains = (params: {
     return false;
   }
   expandFiniteCellBinDrains({
+    registry: index.registry,
     branch,
     toolItem,
     cellId,
@@ -2194,6 +2301,8 @@ const finalizeQualityBranch = (
         itemId: drain.itemId,
         fromCharge: drain.fromCharge,
         toCharge: drain.toCharge,
+        fromEnergyMicrojoules: drain.fromEnergyMicrojoules,
+        toEnergyMicrojoules: drain.toEnergyMicrojoules,
         keepZero: drain.keepZero,
       })
     ) {
@@ -2374,10 +2483,25 @@ const registerWitnessCables = (b: ConeBuilder, cablesNeeded: number): void => {
   }
 };
 
-const registerWitnessHelperPools = (cone: ConeData, helperPools: PowerGridWitness['helperPools']): void => {
+const registerRequiredPowerHousing = (index: StaticReachabilityIndex, cone: ConeData, furnId: string): void => {
+  if (
+    index.partBlueprintByFurniture.has(furnId) &&
+    (index.registry.furniture.get(furnId)?.power?.requires?.length ?? 0) > 0
+  ) {
+    cone.housingFurniture.add(furnId);
+  }
+};
+
+const registerWitnessHelperPools = (
+  index: StaticReachabilityIndex,
+  cone: ConeData,
+  helperPools: PowerGridWitness['helperPools'],
+): void => {
   for (const pool of helperPools) {
     for (const cand of pool.candidateMembers) {
       for (const n of cand) {
+        cone.coneFurniture.add(n.furniture);
+        registerRequiredPowerHousing(index, cone, n.furniture);
         registerPowerNodeDevice(cone, n);
       }
     }
@@ -2396,8 +2520,10 @@ const registerWitnessDependencies = (b: ConeBuilder, witness: PowerGridWitness):
   for (const liq of witness.tankLiquids) {
     b.queueKey(`${LIQ_PFX}${liq}`);
   }
+  registerRequiredPowerHousing(b.index, b.cone, witness.targetFurniture);
   for (const n of witness.nodes) {
     b.cone.coneFurniture.add(n.furniture);
+    registerRequiredPowerHousing(b.index, b.cone, n.furniture);
     registerPowerNodeDevice(b.cone, n);
   }
   for (const sn of witness.requiredServiceNodes) {
@@ -2406,7 +2532,7 @@ const registerWitnessDependencies = (b: ConeBuilder, witness: PowerGridWitness):
     }
     b.registerQualities(sn.qualities, false);
   }
-  registerWitnessHelperPools(b.cone, witness.helperPools);
+  registerWitnessHelperPools(b.index, b.cone, witness.helperPools);
 };
 
 const enqueueConeKeyIfNew = (b: ConeBuilder, key: string): void => {
@@ -3080,6 +3206,7 @@ const addVehicleFitAndBlockers = (
       fitId: fit.id,
       blockers: blockers.map((bl) => `${VEH_PFX}${vIdx}:${bl.id}`),
       chargeShare: fit.chargeShare,
+      ...(fit.chargeMicrojoules === undefined ? {} : { chargeMicrojoules: fit.chargeMicrojoules }),
     },
     inputs: [{ key: vKey, amount: 1 }],
     outputs: [{ key: `${ITEM_PFX}${fit.part}`, amount: 1 }],
@@ -4647,13 +4774,27 @@ const seedConsumableCellBinsForItem = (
     return;
   }
   if (state.replenishingItems.has(cId)) {
-    consumableCells.set(cId, [{ count: Number.POSITIVE_INFINITY, charge: cDef.capacity }]);
+    const capEnergy = batteryCapacityMicrojoules(index.registry, cId);
+    consumableCells.set(cId, [
+      {
+        count: Number.POSITIVE_INFINITY,
+        charge: cDef.capacity,
+        ...(capEnergy === undefined ? {} : { energyMicrojoules: capEnergy }),
+      },
+    ]);
     return;
   }
   const keepZero = Boolean(cDef.rechargeable);
   let binnedCount = 0;
   for (const bin of world.directConsumableCellBins.get(cId) ?? []) {
-    addCellBin({ map: consumableCells, itemId: cId, count: bin.count, charge: bin.charge, keepZero });
+    addCellBin({
+      map: consumableCells,
+      itemId: cId,
+      count: bin.count,
+      charge: bin.charge,
+      energyMicrojoules: bin.energyMicrojoules,
+      keepZero,
+    });
     binnedCount = addBounded(binnedCount, bin.count);
   }
   const totalHave = keepZero ? (stock.get(`${ITEM_PFX}${cId}`) ?? 0) : 0;
@@ -4663,6 +4804,7 @@ const seedConsumableCellBinsForItem = (
       itemId: cId,
       count: totalHave === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : totalHave - binnedCount,
       charge: 0,
+      energyMicrojoules: 0,
       keepZero: true,
     });
   }
@@ -4995,13 +5137,27 @@ const seedOverrideConsumableItem = (params: {
     return;
   }
   if (env.state.replenishingItems.has(cId)) {
-    consumableCells.set(cId, [{ count: Number.POSITIVE_INFINITY, charge: cDef.capacity }]);
+    const capEnergy = batteryCapacityMicrojoules(env.index.registry, cId);
+    consumableCells.set(cId, [
+      {
+        count: Number.POSITIVE_INFINITY,
+        charge: cDef.capacity,
+        ...(capEnergy === undefined ? {} : { energyMicrojoules: capEnergy }),
+      },
+    ]);
     return;
   }
   const keepZero = Boolean(cDef.rechargeable);
   let binnedCount = 0;
   for (const bin of override.consumableCells.get(cId) ?? []) {
-    addCellBin({ map: consumableCells, itemId: cId, count: bin.count, charge: bin.charge, keepZero });
+    addCellBin({
+      map: consumableCells,
+      itemId: cId,
+      count: bin.count,
+      charge: bin.charge,
+      energyMicrojoules: bin.energyMicrojoules,
+      keepZero,
+    });
     binnedCount = addBounded(binnedCount, bin.count);
   }
   const totalHave = keepZero ? (stock.get(`${ITEM_PFX}${cId}`) ?? 0) : 0;
@@ -5011,6 +5167,7 @@ const seedOverrideConsumableItem = (params: {
       itemId: cId,
       count: totalHave === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : totalHave - binnedCount,
       charge: 0,
+      energyMicrojoules: 0,
       keepZero: true,
     });
   }
@@ -5271,14 +5428,18 @@ const computeDynamicOpOutputs = (
 
 const opChargeShare = (op: ConstructiveOp): number => (op.kind.tag === 'vehiclePeel' ? op.kind.chargeShare : 1);
 
+const opChargeMicrojoules = (op: ConstructiveOp): number | undefined =>
+  op.kind.tag === 'vehiclePeel' ? op.kind.chargeMicrojoules : undefined;
+
 const creditOpOutputs = (params: {
   readonly env: InternalEnv;
   readonly s: SearchState;
   readonly outputs: readonly ResourceAmount[];
   readonly runs: number;
   readonly chargeShare?: number | undefined;
+  readonly energyMicrojoules?: number | undefined;
 }): void => {
-  const { env, s, outputs, runs, chargeShare = 1 } = params;
+  const { env, s, outputs, runs, chargeShare = 1, energyMicrojoules } = params;
   const { index, cone } = env;
   for (const out of outputs) {
     const delta = scaleAmount(out.amount, runs, capForKey(out.key));
@@ -5287,7 +5448,15 @@ const creditOpOutputs = (params: {
     }
     addStock(s.stock, out.key, delta);
     if (out.key.startsWith(ITEM_PFX)) {
-      creditConsumable({ index, s, cone, itemId: out.key.slice(ITEM_PFX.length), count: delta, chargeShare });
+      creditConsumable({
+        index,
+        s,
+        cone,
+        itemId: out.key.slice(ITEM_PFX.length),
+        count: delta,
+        chargeShare,
+        energyMicrojoules,
+      });
     }
   }
 };
@@ -5376,6 +5545,7 @@ const finalizeExecutedOpBranches = (
 ): SearchState[] => {
   const out: SearchState[] = [];
   const chargeShare = opChargeShare(op);
+  const energyMicrojoules = opChargeMicrojoules(op);
   for (const { state: br, zeroFiniteCost } of rawBranches) {
     const outputs = computeDynamicOpOutputs(env, op, br);
     const runs = op.kind.tag === 'recipe' && allInputsInfinite && zeroFiniteCost ? Number.POSITIVE_INFINITY : 1;
@@ -5385,7 +5555,7 @@ const finalizeExecutedOpBranches = (
     ) {
       continue;
     }
-    creditOpOutputs({ env, s: br, outputs, runs, chargeShare });
+    creditOpOutputs({ env, s: br, outputs, runs, chargeShare, energyMicrojoules });
     out.push(br);
   }
   return out;
@@ -5545,6 +5715,31 @@ const expandEmbeddedDonorActions = (env: InternalEnv, s: SearchState): SearchSta
   return out;
 };
 
+const computeChargedCellOutcome = (params: {
+  readonly registry: Registry;
+  readonly chargerId: string;
+  readonly cellId: string;
+  readonly capacity: number;
+  readonly bin: ConsumableCellBin;
+  readonly achievedGameSeconds: number;
+}): { readonly toCharge: number; readonly toEnergyMicrojoules?: number | undefined } | undefined => {
+  const { registry, chargerId, cellId, capacity, bin, achievedGameSeconds } = params;
+  const mpc = registry.items.get(cellId)?.consumable?.rechargeable?.microjoulesPerCharge;
+  if (bin.energyMicrojoules !== undefined && mpc !== undefined) {
+    const capEnergy = capacity * mpc;
+    const addedEnergy = chargerAddedMicrojoules(registry, chargerId, cellId, achievedGameSeconds);
+    const toEnergyMicrojoules = Math.min(capEnergy, bin.energyMicrojoules + addedEnergy);
+    return toEnergyMicrojoules > bin.energyMicrojoules
+      ? { toCharge: toEnergyMicrojoules / mpc, toEnergyMicrojoules }
+      : undefined;
+  }
+  const toCharge = Math.min(
+    capacity,
+    bin.charge + chargerAddedChargeUnits(registry, chargerId, cellId, achievedGameSeconds),
+  );
+  return toCharge > bin.charge + EPSILON ? { toCharge } : undefined;
+};
+
 const expandSingleChargerBinWitness = (params: {
   readonly env: InternalEnv;
   readonly s: SearchState;
@@ -5559,10 +5754,20 @@ const expandSingleChargerBinWitness = (params: {
 }): void => {
   const { env, s, liquids, cId, ch, capacity, bin, dur, w, out } = params;
   const unrepaired = unrepairedServiceNodes(s, w);
+  const capEnergy = batteryCapacityMicrojoules(env.index.registry, cId);
+  const fromEnergy = bin.energyMicrojoules;
   if (w.isZeroPowerResourceInfinite) {
     const next = cloneSearchState(s);
     if (unrepaired.length === 0 || applyWitnessServiceRepair(next, unrepaired)) {
-      replaceCellCharge({ s: next, itemId: cId, fromCharge: bin.charge, toCharge: capacity, keepZero: true });
+      replaceCellCharge({
+        s: next,
+        itemId: cId,
+        fromCharge: bin.charge,
+        toCharge: capacity,
+        fromEnergyMicrojoules: fromEnergy,
+        toEnergyMicrojoules: capEnergy,
+        keepZero: true,
+      });
       out.push(next);
     }
     return;
@@ -5583,11 +5788,15 @@ const expandSingleChargerBinWitness = (params: {
     if (res.achievedGameSeconds <= EPSILON) {
       continue;
     }
-    const nextCharge = Math.min(
+    const charged = computeChargedCellOutcome({
+      registry: env.index.registry,
+      chargerId: ch,
+      cellId: cId,
       capacity,
-      bin.charge + chargerAddedChargeUnits(env.index.registry, ch, cId, res.achievedGameSeconds),
-    );
-    if (nextCharge <= bin.charge + EPSILON) {
+      bin,
+      achievedGameSeconds: res.achievedGameSeconds,
+    });
+    if (!charged) {
       continue;
     }
     const next = cloneSearchState(s);
@@ -5595,7 +5804,15 @@ const expandSingleChargerBinWitness = (params: {
       continue;
     }
     applyPowerResult(next, res, env.cone.coneLiquids);
-    replaceCellCharge({ s: next, itemId: cId, fromCharge: bin.charge, toCharge: nextCharge, keepZero: true });
+    replaceCellCharge({
+      s: next,
+      itemId: cId,
+      fromCharge: bin.charge,
+      toCharge: charged.toCharge,
+      fromEnergyMicrojoules: fromEnergy,
+      toEnergyMicrojoules: charged.toEnergyMicrojoules,
+      keepZero: true,
+    });
     out.push(next);
   }
 };
@@ -5630,8 +5847,13 @@ const expandFiniteChargerActionsForCell = (params: {
 }): void => {
   const { env, s, liquids, cId, capacity, out } = params;
   const { index, state } = env;
+  const capEnergy = batteryCapacityMicrojoules(index.registry, cId);
   for (const bin of s.consumableCells.get(cId) ?? []) {
-    if (bin.count < 1 || bin.charge >= capacity - EPSILON) {
+    const atFull =
+      bin.energyMicrojoules !== undefined && capEnergy !== undefined
+        ? bin.energyMicrojoules >= capEnergy
+        : bin.charge >= capacity - EPSILON;
+    if (bin.count < 1 || atFull) {
       continue;
     }
     for (const ch of index.chargersAcceptingCell.get(cId) ?? []) {
@@ -6105,15 +6327,18 @@ const emitFiniteCutToolCellWear = (params: {
       continue;
     }
     for (const bin of s.consumableCells.get(cId) ?? []) {
-      if (bin.count < 1 || bin.charge < totalFuel - EPSILON) {
+      if (!cellBinCovers(registry, cId, bin, totalFuel)) {
         continue;
       }
       const next = cloneSearchState(s);
+      const { toCharge, toEnergyMicrojoules } = computeDrainedCellOutcome(registry, cId, bin, totalFuel);
       replaceCellCharge({
         s: next,
         itemId: cId,
         fromCharge: bin.charge,
-        toCharge: Math.max(0, bin.charge - totalFuel),
+        toCharge,
+        fromEnergyMicrojoules: bin.energyMicrojoules,
+        toEnergyMicrojoules,
         keepZero: Boolean(cDef.rechargeable),
       });
       applyBin(next, hitDamage);
@@ -7018,10 +7243,11 @@ const topUpInfinitelyChargedCells = (env: InternalEnv, s: SearchState): boolean 
     if (!(cDef?.rechargeable && count >= 1 && hasInfiniteChargerInState(env, s, cId))) {
       continue;
     }
-    const cap = canonNum(cDef.capacity);
+    const cap = cDef.capacity;
+    const capEnergy = cap * cDef.rechargeable.microjoulesPerCharge;
     const bins = s.consumableCells.get(cId) ?? [];
-    if (!(bins.length === 1 && bins[0]!.count === count && Math.abs(bins[0]!.charge - cap) <= EPSILON)) {
-      s.consumableCells.set(cId, [{ count, charge: cap }]);
+    if (!(bins.length === 1 && bins[0]!.count === count && bins[0]!.energyMicrojoules === capEnergy)) {
+      s.consumableCells.set(cId, [{ count, charge: cap, energyMicrojoules: capEnergy }]);
       changed = true;
     }
   }
@@ -7059,7 +7285,14 @@ const tryRunUncontestedOp = (
   for (const inp of op.inputs) {
     spendKey(s, inp.key, avail === Number.POSITIVE_INFINITY ? 0 : inp.amount * avail, env.state.preserveSoleItems);
   }
-  creditOpOutputs({ env, s, outputs: op.outputs, runs: avail, chargeShare: opChargeShare(op) });
+  creditOpOutputs({
+    env,
+    s,
+    outputs: op.outputs,
+    runs: avail,
+    chargeShare: opChargeShare(op),
+    energyMicrojoules: opChargeMicrojoules(op),
+  });
   if (avail === Number.POSITIVE_INFINITY) {
     exhaustedInfinite.add(op.id);
   }
@@ -8360,7 +8593,7 @@ const cellCoversToolDrainInState = (env: InternalEnv, s: SearchState, cellId: st
   if (cDef.rechargeable && cDef.capacity >= drain - EPSILON && hasInfiniteChargerInState(env, s, cellId)) {
     return true;
   }
-  return (s.consumableCells.get(cellId) ?? []).some((bin) => bin.count >= 1 && bin.charge >= drain - EPSILON);
+  return (s.consumableCells.get(cellId) ?? []).some((bin) => cellBinCovers(env.index.registry, cellId, bin, drain));
 };
 
 const toolEntryCoversQualityDrain = (
@@ -8467,7 +8700,10 @@ const witnessServiceMissingCost = (env: InternalEnv, s: SearchState, w: PowerGri
 const witnessMissingCost = (env: InternalEnv, s: SearchState, w: PowerGridWitness): number => {
   let missing = witnessChoiceAndNodeMissingCost(env, s, w) + witnessServiceMissingCost(env, s, w);
   if (w.cablesNeeded > 0) {
-    const haveCables = totalCablesInStock(env.index, s.stock);
+    const unrepaired = unrepairedServiceNodes(s, w);
+    const partNeeds =
+      unrepaired.length > 0 ? collectUnrepairedServiceNeeds(unrepaired).partNeeds : new Map<string, number>();
+    const haveCables = cablesAvailableAfterPartNeeds(env.index, s.stock, partNeeds);
     if (haveCables < w.cablesNeeded) {
       missing += w.cablesNeeded - haveCables;
     }
@@ -8602,6 +8838,28 @@ const seedSingleWitnessNodeAndEntityDeps = (
   }
 };
 
+const seedSingleWitnessCableDeps = (
+  env: InternalEnv,
+  s: SearchState,
+  w: PowerGridWitness,
+  addSeed: (k: string) => void,
+): void => {
+  if (w.cablesNeeded <= 0) {
+    return;
+  }
+  const unrepaired = unrepairedServiceNodes(s, w);
+  const partNeeds =
+    unrepaired.length > 0 ? collectUnrepairedServiceNeeds(unrepaired).partNeeds : new Map<string, number>();
+  if (cablesAvailableAfterPartNeeds(env.index, s.stock, partNeeds) >= w.cablesNeeded) {
+    return;
+  }
+  for (const cId of env.index.cableItems) {
+    if (env.state.items.has(cId)) {
+      addSeed(`${ITEM_PFX}${cId}`);
+    }
+  }
+};
+
 const seedSingleWitnessDeps = (params: {
   readonly env: InternalEnv;
   readonly s: SearchState;
@@ -8622,13 +8880,7 @@ const seedSingleWitnessDeps = (params: {
   for (const liq of w.tankLiquids) {
     addSeed(`${LIQ_PFX}${liq}`);
   }
-  if (w.cablesNeeded > 0 && totalCablesInStock(env.index, s.stock) < w.cablesNeeded) {
-    for (const cId of env.index.cableItems) {
-      if (env.state.items.has(cId)) {
-        addSeed(`${ITEM_PFX}${cId}`);
-      }
-    }
-  }
+  seedSingleWitnessCableDeps(env, s, w, addSeed);
   seedSingleWitnessServiceDeps({
     env,
     s,
@@ -8900,7 +9152,7 @@ const propagateOpWorkstationDeficit = (params: {
     return;
   }
   for (const fId of providers) {
-    if (activeProviders.has(fId)) {
+    if (activeProviders.has(fId) && !forceAlternativeStations) {
       continue;
     }
     const def = index.registry.furniture.get(fId);
@@ -10481,7 +10733,10 @@ const seedBundleCableAndLiquidDeficits = (
   liquidSeedDist: number | undefined,
   addSeed: (k: string, dist?: number) => void,
 ): void => {
-  if ((env.cablesNeeded ?? 0) > 0 && totalCablesInStock(env.index, s.stock) < env.cablesNeeded!) {
+  if (
+    (env.cablesNeeded ?? 0) > 0 &&
+    cablesAvailableAfterPartNeeds(env.index, s.stock, env.requiredServiceParts ?? new Map()) < env.cablesNeeded!
+  ) {
     for (const cableId of env.index.cableItems) {
       if (env.state.items.has(cableId)) {
         addSeed(`${ITEM_PFX}${cableId}`);
@@ -11257,6 +11512,7 @@ const buildBundleCone = (params: {
   }
   for (const furnId of reqSurvivingFurniture.keys()) {
     cone.coneFurniture.add(furnId);
+    registerRequiredPowerHousing(index, cone, furnId);
   }
   for (const [partId, need] of reqServiceParts) {
     cone.targetWeights.set(`${ITEM_PFX}${partId}`, need);
@@ -12312,7 +12568,7 @@ const runBundleSolverCore = (params: {
     feasible = true;
     const snap = destructibleList.length > 0 ? snapshotDestructibleFurniture(env, s, destructibleList) : undefined;
     const record: BundleWitnessRecord = {
-      availableCables: totalCablesInStock(env.index, s.stock),
+      availableCables: cablesAvailableAfterPartNeeds(env.index, s.stock, env.requiredServiceParts ?? new Map()),
       survivingFurniture: snap,
       state: env.trackAllPicks ? cloneSearchState(s) : undefined,
     };
@@ -12978,9 +13234,7 @@ const hasAvailableActorOrBlowWearInState = (env: InternalEnv, s: SearchState): b
       return true;
     }
     const accepts = def?.consumableSlot?.accepts ?? [];
-    if (
-      accepts.some((cId) => (s.consumableCells.get(cId) ?? []).some((b) => b.count > 0 && b.charge + EPSILON >= drain))
-    ) {
+    if (accepts.some((cId) => (s.consumableCells.get(cId) ?? []).some((b) => cellBinCovers(registry, cId, b, drain)))) {
       return true;
     }
   }
