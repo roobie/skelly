@@ -1,11 +1,9 @@
-// The work sites' own fittings, stock and wrecks: what tells a building site, a depot or a laboratory apart from a
+// The work sites' own fittings and stock: what tells a building site, a depot or a laboratory apart from a
 // store with the same shell. Shapes are in blocks, the front at z 0. Plant and steelwork resist as a vehicle does;
 // see `tools/jsonnet/lib/furniture-breach.libsonnet`, `kindOf`.
 local shape = import 'tools/jsonnet/lib/furniture-shape.libsonnet';
 local breach = import 'tools/jsonnet/lib/furniture-breach.libsonnet';
 local socket = import 'tools/jsonnet/lib/power-socket.libsonnet';
-local vehicles = import 'packages/mods/skelly.ground-vehicles/vehicles.libsonnet';
-local stripped = import 'packages/mods/skelly.ground-vehicles/stripped.libsonnet';
 local steel = '#6f777b';
 local timber = '#8a6a48';
 local palletColour = '#9c7b4f';
@@ -18,17 +16,6 @@ local pallet(width, depth) = [
 ];
 // A searched pile holds what a crate holds, loose; the site's stock tables say what that is.
 local stock = { pockets: [{ grid: [10, 10], handlingSimSeconds: 1.2 }] };
-// A wreck keeps its wheels and loses what a stripper takes first. Every blueprint has lamps; `removed` names the rest,
-// since not every one has a bonnet.
-local lamps = ['headlamp_near', 'headlamp_far', 'tail_lamp_near', 'tail_lamp_far'];
-local hulk(id, name, size, color, blueprint, removed) = {
-  id: id,
-  name: name,
-  size: size,
-  color: color,
-  vehicle: vehicles { blueprint: blueprint, removed: stripped(blueprint, lamps + removed) },
-};
-local doors(rows) = std.flattenArrays([[row + '_near', row + '_far'] for row in rows]);
 breach.breaking(shape.colliding({
   furniture: [
     {
@@ -394,16 +381,5 @@ breach.breaking(shape.colliding({
       ],
       container: { pockets: [{ grid: [8, 6], handlingSimSeconds: 1.2 }] },
     },
-    // No pickup or van wreck: those blueprints are a bed and a cargo box with no cab, chassis or wheels (#2310).
-    hulk('site_hulk_saloon', 'Saloon', [4, 3, 10], '#7a8590', 'saloon',
-         ['bonnet'] + doors(['front_door', 'rear_door', 'front_wing'])),
-    hulk('site_hulk_hatchback', 'Hatchback', [4, 3, 9], '#8c3b32', 'hatchback',
-         ['bonnet'] + doors(['front_door', 'rear_door', 'front_wing'])),
-    // A 4×4 with its wheels on, unlike the workshop's on the lift, stands in for the breaker's pickup (#2310).
-    // Its tow hitch is gone too, which keeps it within its piece.
-    hulk('site_hulk_4x4', '4×4', [4, 4, 9], '#5d6b4a', 'classic_4x4',
-         ['bonnet', 'door_mirror_near', 'door_mirror_far', 'tow_hitch'] + doors(['front_door', 'front_wing'])),
-    // A crane truck stands in for the contractor's pickup (#2310); its cab has no bonnet to take.
-    hulk('site_hulk_crane_truck', 'Crane truck', [4, 4, 12], '#c8a03a', 'hoist', doors(['door'])),
   ],
 }))
