@@ -35,6 +35,10 @@
     },
     {
       "kind": "json",
+      "path": "things/crystal_focusing_ring.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/fuse.model.json"
     },
     {
@@ -68,6 +72,10 @@
     {
       "kind": "asset",
       "path": "assets/models/cracked_phone.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/crystal_focusing_ring.glb"
     },
     {
       "kind": "asset",

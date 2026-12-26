@@ -768,7 +768,16 @@ const blockEntitySchema = obj({
   work: opt(lazy(() => itemSchema)),
   housing: opt(arr(obj({ slot: str({ id: true }), item: opt(lazy(() => itemSchema)) }))),
   charging: opt(obj({ batteryUid: positiveInt, atGameMilliseconds: nonNegativeInt })),
-  turret: opt(obj({ yaw: num(), pitch: num(), target: opt(nonNegativeInt), lock: nonNegative, wait: nonNegative })),
+  turret: opt(
+    obj({
+      yaw: num(),
+      pitch: num(),
+      target: opt(nonNegativeInt),
+      aimOffset: opt(vec3),
+      lock: nonNegative,
+      wait: nonNegative,
+    }),
+  ),
   cables: opt(
     arr(
       obj({

@@ -41,7 +41,7 @@ it('starts the hum look with its module humming and releases its first wave wher
   runtime.inventory.furnishSpawn({ spec: module.entitySpec!, loot: [] });
   advance(runtime, 1);
 
-  const [hum] = runtime.session.power!.sounds();
+  const [hum] = runtime.session.power!.heardSounds();
   expect(hum).toBeDefined();
   const [wave] = eventRules;
   for (const effect of wave!.effects) {

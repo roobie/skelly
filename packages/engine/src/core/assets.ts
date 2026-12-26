@@ -8,6 +8,7 @@ import {
   type InferOutput,
   nonEmpty,
   nullable,
+  optional,
   picklist,
   pipe,
   regex,
@@ -34,11 +35,14 @@ type LicenceId = keyof typeof LICENCES;
 
 const LICENCE_IDS = Object.keys(LICENCES) as LicenceId[];
 const Text = pipe(string(), nonEmpty('must not be empty'));
+const Page = pipe(string(), regex(/^https:\/\/\S+$/, 'expected an https URL'));
 
 const SourceSchema = strictObject({
   title: Text,
   /** The page it came from. */
-  url: nullable(pipe(string(), regex(/^https:\/\/\S+$/, 'expected an https URL'))),
+  url: nullable(Page),
+  /** The pages of the other works it holds. A file has one source, so a layered one names them all here. */
+  alsoFrom: optional(array(Page)),
   author: nullable(Text),
   licence: picklist(LICENCE_IDS, `must be one of: ${LICENCE_IDS.join(', ')}`),
   /** The file downloaded from the page. */

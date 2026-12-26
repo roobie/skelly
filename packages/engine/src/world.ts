@@ -126,6 +126,7 @@ export {
   type PowerReading,
   placedPowerDevices,
   SitePower,
+  type TurretReading,
 } from './core/sitePower.ts';
 export { type SolidBricks, worldBricks } from './core/solidBricks.ts';
 export {
