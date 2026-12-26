@@ -17,9 +17,7 @@ type Fitting = VehicleInstance['fittings'][number];
 /** The fitted batteries, in build order. */
 export const batteriesOf = (registry: Registry, vehicle: VehicleInstance): readonly Fitting[] =>
   vehicle.fittings.filter(
-    ({ item }) =>
-      registry.items.get(item.type)?.vehicle?.capabilities.includes('battery') === true &&
-      batteryCapacityMicrojoules(registry, item.type) !== undefined,
+    ({ item }) => registry.items.get(item.type)?.vehicle?.capabilities.includes('battery') === true,
   );
 
 export const startMicrojoules = ({ startWattHours }: VehicleEngine): number =>

@@ -219,7 +219,7 @@ const slotList = (parts: CraftPartsView, actions: CraftPanelActions, text: Craft
   }`;
 };
 const serviceLine = (row: CraftRow, text: CraftingText, item: string | TemplateResult = row.itemName) =>
-  html`${partLine(text, item, row.part?.condition)}${row.where === undefined ? nothing : html` <span class="craft-where">${row.where}</span>`}${row.reason === undefined ? nothing : html`<small>${refusalText(row.reason)}</small>`}`;
+  html`${partLine(text, item, row.part?.condition)}${row.holds === undefined ? nothing : html` <span class="craft-holds">${row.holds}</span>`}${row.where === undefined ? nothing : html` <span class="craft-where">${row.where}</span>`}${row.reason === undefined ? nothing : html`<small>${refusalText(row.reason)}</small>`}`;
 /** The rows a review reads but never chooses: condition, progress, held inputs and yield. */
 const readOnlyRows = (row: CraftRow, text: CraftingText) =>
   html`${row.condition === undefined ? nothing : html`<div class="craft-condition">${fillHint(text.repairCondition, { now: conditionMark(row.condition.now), after: conditionMark(row.condition.after) })}</div>`}

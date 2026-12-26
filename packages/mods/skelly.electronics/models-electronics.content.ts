@@ -10,6 +10,7 @@ export default itemPresentation(metadata, {
   broken_toaster: ['metal', 'polymer', 'metal'],
   circuit_board: ['polymer', 'metal', 'polymer', 'metal'],
   cracked_phone: ['polymer', 'glass', 'metal'],
+  crystal_focusing_ring: ['metal', 'glass', 'metal'],
   electrical_repair_kit: ['polymer', 'metal', 'polymer', 'metal'],
   glass_bulb: ['glass', 'metal', 'metal'],
   glass_lens: ['glass', 'glass'],

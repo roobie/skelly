@@ -2625,6 +2625,14 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.truck-controls-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.turret-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.turret-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.turret-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.turret-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.tutorial.debug/catalogue.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.tutorial.debug/catalogue.json"
     },
@@ -3179,6 +3187,10 @@
     {
       "source": "packages/mods/skelly.electric-power/thermal-plant.jsonnet",
       "output": "packages/mods/skelly.electric-power/thermal-plant.json"
+    },
+    {
+      "source": "packages/mods/skelly.electric-power/turret.content.ts",
+      "output": "packages/mods/skelly.electric-power/turret.json"
     },
     {
       "source": "packages/mods/skelly.electronics/assets/manifest.content.ts",

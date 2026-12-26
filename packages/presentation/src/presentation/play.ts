@@ -162,6 +162,7 @@ import {
   faceCell,
   NOT_LOADED,
   OutwardSearch,
+  type PoweredSound,
   panelFor,
   pickFace,
   placementCells,
@@ -1568,6 +1569,7 @@ const startPlayWith = (
     onBlock: (jolt) => view.block(jolt),
     onAcidImpact: (position, type) => view.acidEffects.splash(position, type.acidSpit!.presentation),
     onCastShotEnd: (end) => view.castShots.ended(end),
+    onTurretShot: (shot) => view.turretFired(shot),
     debug: () => debugTools,
     // Presentation only: what the simulation decided (a part severed, an actor dead) drawn as debris and a
     // corpse, blood for every wound, and flesh chunks for a carve or a hard hit. Only MobActorMeshes implements the actor-effect hooks; ActorMeshes leaves
@@ -4622,12 +4624,17 @@ const startPlayWith = (
     }
   };
 
-  const worldLoops = (): WorldLoop[] =>
-    (session.power?.sounds() ?? []).map(({ key, sound, pos }) => ({
+  const worldLoops = (): WorldLoop[] => {
+    const loopOf = ({ key, sound, pos }: Pick<PoweredSound, 'key' | 'sound' | 'pos'>): WorldLoop => ({
       key,
       event: sound,
       positionMetres: pos.map((v) => v * s) as Vec3,
-    }));
+    });
+    return [
+      ...(session.power?.sounds() ?? []).map(loopOf),
+      ...session.turretWhines().map((whine) => ({ ...loopOf(whine), once: true })),
+    ];
+  };
 
   const updateBuriedPresentation = (): void => {
     const tuning = claimed(registry.supportTuning, 'support');

@@ -281,29 +281,9 @@ const takeOff = (game: DriveGame, ids: readonly string[]): void => {
 };
 
 describe('parts taken off a car whose engine runs', () => {
-  /** Content whose batteries part work can take out, which no shipped vehicle's can. */
-  const removableBattery = (() => {
-    const battery = registry.items.get('car_battery')!;
-    const mount = 'fixture_battery_clamp';
-    const car = registry.vehicleBlueprints.get('hatchback')!;
-    // Any shipped site's service rule, under the mount the fixture's battery names.
-    const service = { ...car.fittings.find((each) => each.service)!.service!, mount };
-    const tray = registry.items.get('hatchback_battery_platform')!;
-    const site = { key: 'battery', provider: tray.id };
-    return {
-      ...registry,
-      items: new Map(registry.items)
-        .set(battery.id, { ...battery, vehicle: { ...battery.vehicle!, mount } })
-        .set(tray.id, { ...tray, vehicle: { ...tray.vehicle!, sites: { battery: 'Battery' } } }),
-      vehicleBlueprints: new Map(registry.vehicleBlueprints).set(car.id, {
-        ...car,
-        fittings: car.fittings.map((each) => (each.part === battery.id ? { ...each, service, site } : each)),
-      }),
-    };
-  })();
-  const runningUnattended = (content = registry): DriveGame => {
-    // A build whose wheels, and the struts that carry its drive, are all worked off by hand.
-    const game = driveGame({ blueprint: 'hatchback', content });
+  const runningUnattended = (): DriveGame => {
+    // A build whose wheels, battery, and the struts that carry its drive, are all worked off by hand.
+    const game = driveGame({ blueprint: 'hatchback' });
     sit(game);
     holdStarter(game);
     stopCar(game);
@@ -335,10 +315,9 @@ describe('parts taken off a car whose engine runs', () => {
       ids: batteries,
       gone: (game: DriveGame) => batteriesOf(registry, vehicleOf(game)).length === 0,
       reason: 'noBattery',
-      content: removableBattery,
     },
-  ])('leave the starter able to switch it off, on a car that lost $lost', ({ ids, gone, reason, content }) => {
-    const game = runningUnattended(content);
+  ])('leave the starter able to switch it off, on a car that lost $lost', ({ ids, gone, reason }) => {
+    const game = runningUnattended();
     takeOff(game, ids);
     expect(gone(game)).toBe(true);
     sit(game);
@@ -687,13 +666,15 @@ const ownBattery = (change: Parameters<typeof withEngines>[0] = {}) => {
 /** A car with a second battery, which no shipped build has. */
 const twoBatteries = (() => {
   const blueprint = registry.vehicleBlueprints.get(SMALLEST_DRIVABLE)!;
-  // With no work of its own: two places in a build may not read alike.
-  const { service: _service, site: _site, ...first } = blueprint.fittings.find(({ id }) => id === batteryId)!;
+  const first = blueprint.fittings.find(({ id }) => id === batteryId)!;
+  const tray = registry.items.get(first.site!.provider)!;
+  const sites = { ...tray.vehicle!.sites, second: 'Fixture second battery' };
   return {
     ...registry,
+    items: new Map(registry.items).set(tray.id, { ...tray, vehicle: { ...tray.vehicle!, sites } }),
     vehicleBlueprints: new Map(registry.vehicleBlueprints).set(SMALLEST_DRIVABLE, {
       ...blueprint,
-      fittings: [...blueprint.fittings, { ...first, id: 'second_battery' }],
+      fittings: [...blueprint.fittings, { ...first, id: 'second_battery', site: { ...first.site!, key: 'second' } }],
     }),
   };
 })();

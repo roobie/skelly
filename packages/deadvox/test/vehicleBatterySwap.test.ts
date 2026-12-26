@@ -8,9 +8,12 @@ import type { Registry } from '@skelly/engine/content';
 import { coreMessage, refusalText } from '@skelly/engine/internal/core/coreText.ts';
 import { vehicleContentIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import type { Item } from '@skelly/engine/inventory';
+import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import type { Vec3 } from '@skelly/engine/world';
+import { contentLookup } from '@skelly/presentation/ui';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { registerFuelled } from './fixtures/fuelledVehicle.ts';
+import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 import { sweepGroup } from './sweeps.ts';
 import { ORIGIN, registry } from './vehicleDriveReplaySupport.ts';
 import { fleet } from './vehicleFleetSupport.ts';
@@ -20,6 +23,10 @@ import { loadSolver } from './vehicleRapierSupport.ts';
 beforeAll(async () => void (await loadSolver()));
 
 const LIST_INDEX = /\[\d+\]/;
+const INDEX = /\d+/;
+/** The first name a content message quotes, and then both, where it quotes the two bonnets. */
+const QUOTED = /"([^"]+)"/;
+const BOTH_BONNETS = /"bonnet".*"second_bonnet"/;
 
 const capacityOf = (content: Registry): number =>
   content.items.get('car_battery')!.consumable!.rechargeable!.microjoulesPerCharge;
@@ -195,6 +202,30 @@ describe('a battery from another car', () => {
     carryOver(registry, from, to);
   });
 
+  it('keeps its charge through a save and a load while it is half fitted', async () => {
+    const { id } = placesOf(registry, 'saloon').battery;
+    const game = carGame('saloon', FLAT, { charge: { [id]: 0.5 } });
+    uncover(game, registry, 'saloon');
+    const battery = itemAt(game, id)!;
+    const charged = battery.batteryMicrojoules;
+    job(game, id);
+    hold(game, battery);
+    expect(game.session.sim.actions.beginCraft(planFor(game, id, battery))).toBeUndefined();
+    game.frames(20);
+    expect(itemAt(game, id)).toBeUndefined();
+    const { snapshot } = await decodeSave(await encodeFixture(game.capture()), {
+      version: formatVersion,
+      contentLookup: (...query) => contentLookup(registry, ...query),
+    });
+
+    const loaded = carGame('saloon', FLAT, { restore: snapshot as SaveSnapshot });
+    // Half way, the job goes on by itself.
+    expect(vehicleOf(loaded).work).toBeDefined();
+    run(loaded, () => vehicleOf(loaded).work === undefined, 40_000);
+    expect(itemAt(loaded, id)?.uid).toBe(battery.uid);
+    expect(itemAt(loaded, id)?.batteryMicrojoules).toBe(charged);
+  });
+
   it('is out of reach for both jobs while the bonnet is shut', () => {
     refusedWhileShut(registry, 'saloon');
   });
@@ -231,6 +262,64 @@ describe('validation of what a battery is behind', () => {
 
   it('refuses a battery behind a bonnet that lies elsewhere', () => {
     expect(issuesOf('military_cargo_truck', 'bonnet')).toEqual(['.fittings.behind']);
+  });
+});
+
+type FittingDef = NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>['fittings'][number];
+
+/** The content issues of `blueprint` with some of its fittings changed, by id, and others added. */
+const issuesWith = (
+  blueprint: string,
+  changes: Readonly<Record<string, (fitting: FittingDef) => FittingDef>>,
+  added: (fittings: readonly FittingDef[]) => readonly FittingDef[] = () => [],
+) => {
+  const build = registry.vehicleBlueprints.get(blueprint)!;
+  const fittings = build.fittings.map((fitting) => changes[fitting.id]?.(fitting) ?? fitting);
+  return vehicleContentIssues({
+    ...registry,
+    vehicleBlueprints: new Map([[blueprint, { ...build, fittings: [...fittings, ...added(fittings)] }]]),
+  }).map(({ path, message }) => ({ at: Number(INDEX.exec(path)?.[0]), path: path.replace(LIST_INDEX, ''), message }));
+};
+const indexOf = (blueprint: string, id: string): number =>
+  registry.vehicleBlueprints.get(blueprint)!.fittings.findIndex((fitting) => fitting.id === id);
+
+// The bonnet of the light tactical vehicle does not open, and lies over its battery.
+describe('validation of a battery and a bonnet that hold each other', () => {
+  const car = 'light_tactical_vehicle';
+  /** Which parts can never come off, and the part each message names as holding it. */
+  const held = (issues: ReturnType<typeof issuesWith>) =>
+    issues.filter(({ path }) => path === '.fittings').map(({ at, message }) => [at, QUOTED.exec(message)?.[1]]);
+  const each = [
+    [indexOf(car, 'bonnet'), 'battery'],
+    [indexOf(car, 'battery'), 'bonnet'],
+  ].toSorted(([a], [b]) => (a as number) - (b as number));
+
+  it('refuses a bonnet without a hinge that is behind its own battery', () => {
+    expect(held(issuesWith(car, { bonnet: (fitting) => ({ ...fitting, behind: 'battery' }) }))).toEqual(each);
+  });
+
+  it('refuses a battery that rests on the bonnet it is behind', () => {
+    const resting = (fitting: FittingDef) => ({ ...fitting, supportedBy: [...fitting.supportedBy, 'bonnet'] });
+    expect(held(issuesWith(car, { battery: resting }))).toEqual(each);
+  });
+});
+
+describe('validation of the tray a bonnet lies over', () => {
+  it('asks nothing of what else holds the battery down, under a bonnet or not', () => {
+    // The truck's bonnet lies over its engine and not over the battery's tray.
+    const braced = (fitting: FittingDef) => ({ ...fitting, supportedBy: [...fitting.supportedBy, 'engine'] });
+    expect(issuesWith('military_cargo_truck', { battery: braced })).toEqual([]);
+  });
+
+  it('refuses a second bonnet over the same tray, and names both', () => {
+    // With no place of its own, since two places in a build may not read alike.
+    const issues = issuesWith('saloon', {}, (fittings) => {
+      const { service: _service, site: _site, ...bonnet } = fittings.find(({ id }) => id === 'bonnet')!;
+      return [{ ...bonnet, id: 'second_bonnet' }];
+    });
+    const behind = issues.filter(({ path }) => path === '.fittings.behind');
+    expect(behind.map(({ at }) => at)).toEqual([indexOf('saloon', 'battery')]);
+    expect(behind[0]!.message).toMatch(BOTH_BONNETS);
   });
 });
 

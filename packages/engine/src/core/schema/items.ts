@@ -1390,7 +1390,10 @@ const VehicleFittingSchema = strictObject({
    * inclusive; drawn per world and vehicle (`src/core/inventory.ts`, `Inventory.registerVehicle`).
    */
   stowedFill: optional(record(Id, range(Fraction))),
-  /** The fitting with an opening that closes this part away: its contents are out of reach while that is shut. */
+  /**
+   * The cover that closes this place away, one that opens or comes off: while it is shut, what is at the place, a part
+   * or none, is out of reach.
+   */
   behind: optional(Id),
   /**
    * Each doorway or hatch the part frames, by its opening id, bound to the fittings of the closure that shuts it, which

@@ -43,6 +43,7 @@ export interface VehicleSiteSource {
   readonly registry: Registry;
   readonly vehicle: (vehicleId: number) => VehicleView | undefined;
   readonly partName: (itemUid: number) => string;
+  readonly item: (itemUid: number) => ReadonlyView<Item>;
   /** The command owner's fits for a vacant site, and the parts that nearly fit. */
   readonly fits: Session['crafting']['vehicleFitOptions'];
   /** The items of those fits, which nothing has to judge to mark the place. */
@@ -139,6 +140,7 @@ export const vehicleSiteSource = (
     registry,
     vehicle: (vehicleId) => inventory.vehicles.get(vehicleId),
     partName: (itemUid) => inventory.name(inventory.itemByUid(itemUid)!),
+    item: (itemUid) => inventory.itemByUid(itemUid)!,
     fits: (target) => crafting.vehicleFitOptions(target),
     spares: (target) => crafting.vehicleFitSpares(target),
     service: (request) => crafting.previewPartService(request),
@@ -349,12 +351,14 @@ const vacantSite = (
   };
   return judgedWhenRead(site, () => {
     const { fits, nearMisses } = source.fits(target);
-    const services = [...fits, ...nearMisses].map(
-      (option): SiteService => ({
-        row: partServiceRow(source.registry, option),
+    const start = startOf(source.registry, context.vehicle);
+    const services = [...fits, ...nearMisses].map((option): SiteService => {
+      const holds = charged(source.registry, source.item(option.itemUid!), start);
+      return {
+        row: { ...partServiceRow(source.registry, option), ...(holds === undefined ? {} : { holds }) },
         start: { kind: 'craft.service-part', target, operation: 'fit', itemUid: option.itemUid! },
-      }),
-    );
+      };
+    });
     if (services.length > 0) {
       return services;
     }

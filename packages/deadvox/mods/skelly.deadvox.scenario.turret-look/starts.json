@@ -1,0 +1,483 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "attemptPolicy": {
+        "compressionThreshold": 1,
+        "countHidden": false,
+        "countPaused": false,
+        "exportFormat": "metrics",
+        "limits": {
+          "history": 512,
+          "marks": 128,
+          "pockets": 128
+        },
+        "persist": true,
+        "persistIntervalRealMs": 5000,
+        "persistOnInterruption": true,
+        "resumeStored": true
+      },
+      "bounds": {
+        "x0": -32,
+        "x1": 32,
+        "z0": -64,
+        "z1": 32
+      },
+      "buildings": [
+        {
+          "grid": "turret_look",
+          "position": [-6, 21, -6],
+          "rotation": 0,
+          "template": "turret_look_yard"
+        },
+        {
+          "position": [2, 21, 1.5],
+          "rotation": 0,
+          "template": "turret_look_loose",
+          "wired": false
+        }
+      ],
+      "ground": 21,
+      "hordes": [
+        {
+          "id": "turret_look_group",
+          "members": [6, 6],
+          "position": [0, 21.5, -52]
+        }
+      ],
+      "id": "turret_look",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "player": {
+        "bearing": 0,
+        "position": [0, 21.5, -1]
+      },
+      "terrain": [],
+      "tracks": [],
+      "woodlands": []
+    }
+  ],
+  "starts": [
+    {
+      "allSkills": 10,
+      "debugOnly": true,
+      "density": null,
+      "id": "turret_look",
+      "kit": [
+        {
+          "condition": 0.7,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "jeans",
+          "item": "jeans"
+        },
+        {
+          "condition": 0.8,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "sneakers",
+          "item": "sneakers"
+        },
+        {
+          "condition": 0.8,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "hoodie",
+          "item": "hoodie"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "hoodie",
+            "pocket": 0
+          },
+          "id": "matches",
+          "item": "matches"
+        },
+        {
+          "count": 2,
+          "destination": {
+            "kind": "pocket",
+            "parent": "jeans",
+            "pocket": 2
+          },
+          "id": "bandages",
+          "item": "bandage"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [5, 43, 3]
+          },
+          "id": "turret_power_cable",
+          "item": "power_cable"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [5, 43, 3]
+          },
+          "id": "turret_screwdriver",
+          "item": "screwdriver"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [5, 43, 3]
+          },
+          "id": "turret_circuit_board",
+          "item": "circuit_board"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [5, 43, 3]
+          },
+          "id": "turret_copper_wire",
+          "item": "copper_wire"
+        }
+      ],
+      "recipes": [
+        "torch",
+        "candle",
+        "repair_kit",
+        "repair_crowbar",
+        "repair_brick",
+        "repair_planks",
+        "door_bar",
+        "build_sawhorse",
+        "make_rope",
+        "assemble_fastener_pack",
+        "rag_to_cloth_strip",
+        "build_plank_wall",
+        "build_plank_floor",
+        "build_timber_beam",
+        "build_wood_door",
+        "build_wood_shelf",
+        "build_workbench",
+        "board_up_door",
+        "board_up_window",
+        "panel_window",
+        "hang_window_curtain",
+        "repair_plank_wall",
+        "repair_plank_floor",
+        "repair_improvised_wood_door",
+        "repair_wood_shelf",
+        "cut_sheet_steel_torch",
+        "cut_sheet_steel_saw",
+        "cut_small_sheet_steel_torch",
+        "cut_small_sheet_steel_saw",
+        "grind_kitchen_knife",
+        "hone_kitchen_knife",
+        "grind_kabar",
+        "hone_kabar",
+        "grind_machete",
+        "hone_machete"
+      ],
+      "reentry": {
+        "abilities": [],
+        "allSkills": 10,
+        "attributes": {},
+        "blockedSpawnRadiusMetres": 100,
+        "id": "debug_reentry",
+        "kit": [
+          {
+            "condition": 0.7,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "jeans",
+            "item": "jeans"
+          },
+          {
+            "condition": 0.8,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "sneakers",
+            "item": "sneakers"
+          },
+          {
+            "condition": 0.8,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "hoodie",
+            "item": "hoodie"
+          },
+          {
+            "destination": {
+              "kind": "pocket",
+              "parent": "hoodie",
+              "pocket": 0
+            },
+            "id": "matches",
+            "item": "matches"
+          },
+          {
+            "count": 2,
+            "destination": {
+              "kind": "pocket",
+              "parent": "jeans",
+              "pocket": 2
+            },
+            "id": "bandages",
+            "item": "bandage"
+          }
+        ],
+        "pools": [],
+        "recipes": [
+          "torch",
+          "candle",
+          "repair_kit",
+          "repair_crowbar",
+          "repair_brick",
+          "repair_planks",
+          "door_bar",
+          "build_sawhorse",
+          "make_rope",
+          "assemble_fastener_pack",
+          "rag_to_cloth_strip",
+          "build_plank_wall",
+          "build_plank_floor",
+          "build_timber_beam",
+          "build_wood_door",
+          "build_wood_shelf",
+          "build_workbench",
+          "board_up_door",
+          "board_up_window",
+          "panel_window",
+          "hang_window_curtain",
+          "repair_plank_wall",
+          "repair_plank_floor",
+          "repair_improvised_wood_door",
+          "repair_wood_shelf",
+          "cut_sheet_steel_torch",
+          "cut_sheet_steel_saw",
+          "cut_small_sheet_steel_torch",
+          "cut_small_sheet_steel_saw",
+          "grind_kitchen_knife",
+          "hone_kitchen_knife",
+          "grind_kabar",
+          "hone_kabar",
+          "grind_machete",
+          "hone_machete"
+        ],
+        "skills": {},
+        "spawnAttemptsPerFrame": 16,
+        "wounds": []
+      },
+      "seed": 1,
+      "site": "turret_look",
+      "skills": {},
+      "startTimeGameTimeOfDay": "18:15",
+      "storeys": 1,
+      "switches": [
+        {
+          "at": [-9, 43, 0],
+          "enabled": true,
+          "furniture": "fuel_generator"
+        },
+        {
+          "at": [-6, 43, 0],
+          "enabled": true,
+          "furniture": "fuel_generator"
+        },
+        {
+          "at": [-3, 43, 0],
+          "enabled": true,
+          "furniture": "fuel_generator"
+        },
+        {
+          "at": [2, 43, -6],
+          "enabled": true,
+          "furniture": "laser_turret"
+        },
+        {
+          "at": [-8, 43, -10],
+          "enabled": true,
+          "furniture": "laser_turret"
+        }
+      ],
+      "wounds": []
+    }
+  ],
+  "templates": [
+    {
+      "id": "turret_look_yard",
+      "layers": [
+        [
+          "=========================",
+          "=========================",
+          "=========================",
+          "=========================",
+          "=========================",
+          "=========================",
+          "=========================",
+          "=========================",
+          "=========================",
+          "=========================",
+          "=========================",
+          "=========================",
+          "=========================",
+          "========================="
+        ],
+        [
+          ".........................",
+          "=========PPPP....PPPP====",
+          "=...T...................=",
+          "=.......................=",
+          "=.......................=",
+          "=.......................=",
+          "=.............T.........=",
+          "=.......................=",
+          "=.......................=",
+          "=.......................=",
+          "=.......................=",
+          "=.......................=",
+          "=B.FF.FF.FF.........N...=",
+          "=..FF.FF.FF.............="
+        ],
+        [
+          ".........................",
+          "===KKKK==PPPP....PPPP====",
+          "=...T...................=",
+          "=.......................=",
+          "=.......................=",
+          "=.......................=",
+          "=.............T.........=",
+          "=.......................=",
+          "=.......................=",
+          "=.......................=",
+          "=.......................=",
+          "=.......................=",
+          "=B.FF.FF.FF.........N...=",
+          "=..FF.FF.FF.............="
+        ],
+        [
+          ".........................",
+          "===KKKK==PPPP....PPPP====",
+          "=...T...................=",
+          "=.......................=",
+          "=.......................=",
+          "=.......................=",
+          "=.............T.........=",
+          "=.......................=",
+          "=.......................=",
+          "=.......................=",
+          "=.......................=",
+          "=.......................=",
+          "=...................N...=",
+          "=.......................="
+        ],
+        [
+          ".........................",
+          "===KKKK==PPPP....PPPP====",
+          "=...T...................=",
+          "=.......................=",
+          "=.......................=",
+          "=.......................=",
+          "=.............T.........=",
+          "=.......................=",
+          "=.......................=",
+          "=.......................=",
+          "=.......................=",
+          "=.......................=",
+          "=.......................=",
+          "=.......................="
+        ],
+        [
+          ".........................",
+          ".==KKKK==................",
+          ".........................",
+          ".........................",
+          ".........................",
+          ".........................",
+          ".........................",
+          ".........................",
+          ".........................",
+          ".........................",
+          ".........................",
+          ".........................",
+          ".........................",
+          "........................."
+        ],
+        [
+          ".........................",
+          ".==KKKK==................",
+          ".........................",
+          ".........................",
+          ".........................",
+          ".........................",
+          ".........................",
+          ".........................",
+          ".........................",
+          ".........................",
+          ".........................",
+          ".........................",
+          ".........................",
+          "........................."
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "=": "concrete",
+        "B": {
+          "fixed": true,
+          "furniture": "main_breaker"
+        },
+        "F": {
+          "fixed": true,
+          "furniture": "fuel_generator"
+        },
+        "K": {
+          "fixed": true,
+          "furniture": "clear_hinged_window"
+        },
+        "N": {
+          "fixed": true,
+          "furniture": "siren"
+        },
+        "P": {
+          "furniture": "fence_panel"
+        },
+        "T": {
+          "furniture": "laser_turret"
+        }
+      },
+      "size": [25, 7, 14]
+    },
+    {
+      "id": "turret_look_loose",
+      "layers": [["="], ["T"], ["T"], ["T"], ["T"]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "=": "concrete",
+        "T": {
+          "furniture": "laser_turret",
+          "wear": 0.5
+        }
+      },
+      "size": [1, 5, 1]
+    }
+  ]
+}
