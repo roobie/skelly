@@ -12,7 +12,7 @@ import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { sweepGroup } from './sweeps.ts';
 import { onTiltTable, STANDS_UP_TO, stanceOfCar, TIPS_BY } from './vehicleContactRollover.ts';
 import { climbs, gradesAround, LAUNCH_BAND, launchOf, type ProbedCar, predictionOf } from './vehicleContactTraction.ts';
-import { driveSpikeRegistry, type ParkedCar, parkedCars } from './vehicleTestSupport.ts';
+import { type ParkedCar, parkedCars, vehicleTrackRegistry } from './vehicleTestSupport.ts';
 
 const LIFT_METRES = 0.2;
 
@@ -28,7 +28,7 @@ beforeAll(async () => {
 
 sweepGroup('traction probe', () => {
   it('holds every driven build’s launch and steepest grade, in each range and gear, to its parts’ prediction', () => {
-    const driven = parkedCars(driveSpikeRegistry()).filter(({ model }) => model.drive !== undefined);
+    const driven = parkedCars(vehicleTrackRegistry()).filter(({ model }) => model.drive !== undefined);
     expect(driven.length, 'driven builds').toBeGreaterThan(0);
     const report = [
       '| build | range | gear | pull (N) | launch (m/s²) predicted, raycast, arcade | limit | grade predicted | limit | climbs below, above |',
@@ -64,7 +64,7 @@ sweepGroup('traction probe', () => {
 
   it('holds every build’s rollover on the tilt table to its stance', () => {
     // A build with no wheels fitted has no stance to stand on.
-    const builds = parkedCars(driveSpikeRegistry()).filter(({ model }) => model.wheels.length > 0);
+    const builds = parkedCars(vehicleTrackRegistry()).filter(({ model }) => model.wheels.length > 0);
     expect(builds.length, 'builds on wheels').toBeGreaterThan(0);
     const report = [
       '| build | side slope predicted, left, right | short of it, left, right | past it, left, right |',

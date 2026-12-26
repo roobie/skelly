@@ -401,9 +401,9 @@ and wall-clock time cannot be silently confused. The pure simulation accepts
 Sim time only; Game time derives from it through the world's clock, while
 Real time stays at the frame, input, and presentation boundary. Duration and
 rate conversions use named helpers, and content rates use the Game clock so
-clock-ratio tuning does not retune content. A vehicle engine's idle rate is on the
-Sim clock instead, which a car drives by: its range must stay true when the pace of
-days changes. See `packages/engine/src/core/time.ts`,
+clock-ratio tuning does not retune content. A vehicle engine's idle rate and charging
+power are on the Sim clock instead, which a car drives by: its range and its battery
+must stay true when the pace of days changes. See `packages/engine/src/core/time.ts`,
 `packages/engine/src/core/temporalFields.ts`, and the `lint:time` contract in
 `packages/deadvox/tools/time-lint.mjs`.
 
@@ -561,6 +561,11 @@ multiplayer and cross-browser replay hold; see
 [ADR 0008](docs/decisions/0008-deterministic-world.md). Systems communicate through events rather than calling one
 another directly, which keeps consequences observable and boundaries testable.
 
+A step also ends where the running work is due to, because a large step would
+otherwise charge the player the rest of it on top of the time the work was shown
+to take. Shortening every step instead would make a long rest costly. The needs
+end their step there too, since they count a rest only while its job stands. See
+`packages/engine/src/core/longAction.ts`, `LongActions.endsAt`.
 
 ## Saves
 
@@ -2069,7 +2074,8 @@ behind unrelated declarations. See `packages/mods/skelly.graphics/graphics.jsonn
 - **The credits screen** lists every source, CC0 included: the title linked to
   its page, the author, the licence linked to its text, and what we changed. It
   opens from the start and pause card, and it's how we give the credit CC BY
-  asks for. Entries that differ in nothing but their link appear once, listing
+  asks for. A layered sound is one entry that links the page of every work in
+  it, so no author's page is left to be found in the changes text. Entries that differ in nothing but their link appear once, listing
   each distinct link: packs split from one another share sources, and each pack
   links its own recipe, so one entry keeps the list short and every link. The
   merged entry hides which mod ships it, which is accepted. Differing `changes`
@@ -3241,7 +3247,7 @@ rejoin them, and gain a field where it stops, once it parks. See `packages/engin
 `packages/presentation/src/render/skyAnchor.ts`, `OwnGeometry`,
 `packages/presentation/src/render/skylight.ts`, `RESIDENT_FIELDS`,
 `packages/engine/src/core/vehicleOccupancy.ts`, `VehicleOccupancy.boxes`, and
-`packages/engine/src/game/layoutVehicles.ts`, `layoutVehicleSkyBoxes`.
+`packages/engine/src/game/layoutVehicles.ts`, `resolveLayoutVehicles`.
 
 Rules that ask whether a place is lit enough, such as reading a page or a sign, take the
 renderer's falloff and its content tuning, so light levels for the rules are never tuned

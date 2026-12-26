@@ -3,6 +3,7 @@ import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { pickInteractionTarget } from '@skelly/engine/internal/core/interactionPick.ts';
 import { weightOf } from '@skelly/engine/internal/core/items.ts';
+import { rayBoxDistance } from '@skelly/engine/internal/core/rayBox.ts';
 import { simSeconds, simToGameSeconds } from '@skelly/engine/internal/core/time.ts';
 import { pickVehicleFiller } from '@skelly/engine/internal/core/vehicleFillers.ts';
 import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
@@ -199,7 +200,6 @@ const aimAt = (
         vehicles,
         parts,
         vehicleIds,
-        blockSize: s,
         origin: [...from] as Vec3,
         direction: unit,
         maxDistanceMetres: 3,
@@ -318,21 +318,14 @@ describe('aiming at a filler cap', () => {
     });
 
     const { target } = aimAt(setup, [vehicleId, other], eye, towards);
-    const boxOnly = pickInteractionTarget({
-      inventory: runtime.inventory,
-      entities: runtime.inventory.entities,
-      origin: eye.map((value) => value / s) as Vec3,
-      direction: towards,
-      maxDistance: 3 / s,
-      blockSize: s,
-      worldSeed: 1,
-      isSolid: () => false,
-      isOpaque: () => false,
-      hasModel: () => false,
-      vehicleParts: runtime.session.vehicleParts.partsOf(other),
-    });
-    expect(boxOnly).toMatchObject({ kind: 'vehicle', vehicleId: other });
-    expect(boxOnly!.distanceBlocks).toBeLessThan(0.6 / s);
+    const grown = runtime.session.vehicleParts.partsOf(other).flatMap((part) => part.boxes);
+    expect(
+      grown.some(
+        ({ min, max }) =>
+          rayBoxDistance({ origin: eye, direction: towards, low: min, high: max, maxDistance: 0.6 }) !== undefined,
+      ),
+      "the neighbour's world box crosses the line",
+    ).toBe(true);
     expect(target).toMatchObject({ kind: 'vehicle', vehicleId, filler: { tankId: fittingId } });
   });
 

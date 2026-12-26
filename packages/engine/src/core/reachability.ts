@@ -10,6 +10,8 @@ import type { ScenarioDef, SiteLayoutDef } from './schema.ts';
 import { ordinarySpawnWeights } from './settlementSpawns.ts';
 import { startSkills } from './startState.ts';
 import { type CompiledTemplate, compileMapPiece, compileTemplate, kitSlotChoices } from './templates.ts';
+import { fallenWith, needsLiftingGear } from './vehicleBlueprint.ts';
+import { type HandSet, mostItCouldLose, surelyGone } from './vehicleState.ts';
 
 interface RecipeDiagnostic {
   recipe: string;
@@ -317,18 +319,70 @@ interface WorldSourceAccumulator {
   actorTypes: Set<string>;
 }
 
+/** Whether some work takes the fitted part off: it offers one, and the job would not refuse it for its weight. */
+const takenOffByWork = (
+  registry: Registry,
+  { part, service }: { readonly part: string; readonly service?: unknown },
+): boolean => {
+  const role = registry.items.get(part)?.vehicle;
+  const offered = service !== undefined || (role?.addon !== undefined && role.service !== undefined);
+  return offered && !(role && needsLiftingGear(registry, part));
+};
+
 /**
- * A parked vehicle's fitted parts are a source of their items, since each can be taken off it. Furniture that only
- * looks like a vehicle is none.
+ * Whether work never reaches the fitting: some part resting on it, however high, that no work takes off is left by
+ * every draw that leaves the fitting itself. A draw may take the two only together, so what it may take is asked with
+ * the fitting named as kept.
+ */
+const neverReached = (
+  registry: Registry,
+  {
+    state,
+    blueprint,
+    hand,
+  }: {
+    readonly state: Parameters<typeof surelyGone>[1] | undefined;
+    readonly blueprint: Parameters<typeof surelyGone>[2];
+    readonly hand: HandSet;
+  },
+  id: string,
+): boolean => {
+  const kept = { ...hand, open: [...(hand.open ?? []), id] };
+  const possible = state
+    ? mostItCouldLose(registry, state, blueprint, kept)
+    : fallenWith(blueprint.fittings, hand.removed ?? []);
+  const above = fallenWith(blueprint.fittings, [id]);
+  return blueprint.fittings.some(
+    (over) => over.id !== id && above.has(over.id) && !possible.has(over.id) && !takenOffByWork(registry, over),
+  );
+};
+
+/**
+ * A parked vehicle is a source of the parts some work takes off it and its state may leave on, and of the kit they may
+ * carry. A part no work takes off, or only lifting gear would, is none, on a running vehicle too, and so is one held
+ * under such a part.
  */
 const addVehicleSources = (
   registry: Registry,
-  vehicle: { readonly blueprint: string; readonly removed?: readonly string[] | undefined },
+  vehicle: HandSet & { readonly blueprint: string; readonly state?: string | undefined },
   sources: WorldSourceAccumulator,
 ): void => {
-  for (const fitting of registry.vehicleBlueprints.get(vehicle.blueprint)?.fittings ?? []) {
-    if (!vehicle.removed?.includes(fitting.id)) {
+  const blueprint = registry.vehicleBlueprints.get(vehicle.blueprint);
+  if (!blueprint) {
+    return;
+  }
+  const state = vehicle.state === undefined ? undefined : registry.vehicleStates.get(vehicle.state);
+  const gone = state
+    ? surelyGone(registry, state, blueprint, vehicle)
+    : fallenWith(blueprint.fittings, vehicle.removed ?? []);
+  for (const fitting of blueprint.fittings.filter(({ id }) => !gone.has(id))) {
+    if (takenOffByWork(registry, fitting) && !neverReached(registry, { state, blueprint, hand: vehicle }, fitting.id)) {
       sources.placed.add(fitting.part);
+    }
+    if ((state?.kit ?? 1) > 0) {
+      for (const item of Object.values(fitting.stowed ?? {})) {
+        sources.placed.add(item);
+      }
     }
   }
 };
@@ -367,6 +421,9 @@ const addGroundLootSources = (template: CompiledTemplate, sources: WorldSourceAc
 const addTemplateSources = (registry: Registry, template: CompiledTemplate, sources: WorldSourceAccumulator): void => {
   addPieceSources(registry, template, sources);
   addGroundLootSources(template, sources);
+  for (const vehicle of template.vehicles ?? []) {
+    addVehicleSources(registry, vehicle, sources);
+  }
   for (const marker of template.spawns.filter((spawn) => spawn.chance > 0)) {
     sources.actorTypes.add(marker.actor);
   }

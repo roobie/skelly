@@ -50,7 +50,7 @@ import { assertCableReferences } from '../core/cableState.ts';
 import type { CanonicalTerrain } from '../core/canonicalTerrain.ts';
 import { claimed, claimedId } from '../core/capabilities.ts';
 import type { CastShotEnd } from '../core/castVolleys.ts';
-import { cellCutPlan } from '../core/cellCutting.ts';
+import { cellCutPlan, strikesToCut } from '../core/cellCutting.ts';
 import { Character, dominantSide, offSide } from '../core/character.ts';
 import { type ClockSettings, continueClock, hourOfDay } from '../core/clock.ts';
 import { collapseBlockingCells, reachableCollapseExit, refreshBurial } from '../core/collapse.ts';
@@ -129,7 +129,7 @@ import { housingPartHosts } from '../core/housingPartJob.ts';
 import { type IlluminationScene, illuminationAt, readingLightRefusal } from '../core/illumination.ts';
 import type { InteractionTarget } from '../core/interactionPick.ts';
 import type { VehicleTransfer } from '../core/inventory.ts';
-import { dropSpots, type HandSide, Inventory, type Location } from '../core/inventory.ts';
+import { dropSpots, type HandSide, Inventory, keptByVersion, type Location } from '../core/inventory.ts';
 import { defOf, type Item, type PartJobSite } from '../core/items.ts';
 import { settleCell } from '../core/itemThrow.ts';
 import { climb, LadderHold } from '../core/ladders.ts';
@@ -2180,7 +2180,7 @@ export const createSession = (options: SessionOptions) => {
       lightSources,
       lightPlace: lightPlaceQuery(lightSources),
       soundSources: power
-        ?.sounds()
+        ?.heardSounds()
         .map(({ key, pos, radiusMetres, start, attack }) => ({ key, pos, radiusMetres, start, attack })),
     };
   };
@@ -2631,8 +2631,8 @@ export const createSession = (options: SessionOptions) => {
           .map(([id, actor]) => [id, actor.body] as const),
       enemy: standingEnemy,
       sight: (from, id, look) => actorSystem.sightLine(from, id, look),
-      fire: ({ from, direction, rangeBlocks, damage, kind }) =>
-        actorSystem.fireBeam({ origin: from, direction, damage, damageKind: kind, rangeMetres: rangeBlocks * s }),
+      fire: ({ from, rangeBlocks, kind, ...line }) =>
+        actorSystem.fireBeam({ ...line, origin: from, damageKind: kind, rangeMetres: rangeBlocks * s }),
     });
     const metres = (point: Vec3): Vec3 => [point[0] * s, point[1] * s, point[2] * s];
     for (const { entityUid, from, to, beam } of shots) {
@@ -4161,7 +4161,10 @@ export const createSession = (options: SessionOptions) => {
       toolUid,
       progressOf: (tool, interval) => sim.actions.strikeProgress(cell, tool, interval),
     });
+  const forecastTool = keptByVersion(inventory, (uid) => inventory.carriedTools().find((item) => item.uid === uid));
   const cutting: NonNullable<Simulation['actions']['cutting']> = {
+    strikesLeft: (cell, toolUid, atMost) =>
+      strikesToCut(registry, world, cell, { tool: forecastTool(toolUid), atMost }),
     validate: (cell, toolUid) => {
       const plan = cutPlan(cell, toolUid);
       return plan.ok ? undefined : plan.reason;
@@ -4398,6 +4401,7 @@ export const createSession = (options: SessionOptions) => {
       return wonByControlledCharacter;
     },
     power,
+    turretWhines: () => turrets.whines(),
     /** Where each powered lamp's light is walled off, for the picture to drop it by. */
     lampReach,
     skyFields,
@@ -4754,8 +4758,6 @@ export const createSession = (options: SessionOptions) => {
     drive: {
       press: (action: string): boolean => vehicleMotion.press(action),
       release: (action: string): boolean => vehicleMotion.release(action),
-      /** Whether the game's own motion has a build under way, which no tool may then take over. */
-      moving: (): boolean => vehicleMotion.movingId !== undefined,
       /**
        * What a drawing reads of build `vehicleId`, with the `share` of the physics step the clock is through, from 0 to 1,
        * to draw a moving build between its last two steps.

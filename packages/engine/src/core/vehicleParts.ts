@@ -22,14 +22,14 @@ interface HulledBuild {
 }
 
 /**
- * One build's occupied parts where it is, the boxes they and their kit block with, and the bounds holding every box, in
- * world metres; likewise, made on the first query of pieces, the convex pieces they are solid with. A shipped vehicle
+ * One build's occupied parts where it is, the boxes they and their kit block with, and the bounds holding every box
+ * that blocks or is aimed at, in world metres; likewise, made on the first query of pieces, the convex pieces they are solid with. A shipped vehicle
  * bakes thousands, and a carried one is projected every step, while the cell projections read only its boxes.
  */
 interface ProjectedBuild {
   readonly parts: readonly VehiclePartProjection[];
   readonly boxes: readonly ModelBox[];
-  /** Absent for a build whose parts have no box, which nothing can touch. */
+  /** Absent for a build with no box, which nothing can touch or aim at. */
   readonly bounds: ModelBox | undefined;
   readonly hulled: () => HulledBuild;
 }
@@ -247,7 +247,9 @@ export class VehicleParts {
     }
     const parts = projectBuild(this.registry, this.vehicles, this.blockSize, vehicleId);
     const boxes = parts.flatMap(blockingBoxes);
-    const bounds = boundsOf(boxes);
+    // A look asks by these, and kit with no collision box is still aimed at (`StowedKitProjection.aimBoxes`). The wider
+    // bounds change no other answer: what blocks and what is reached is measured box by box.
+    const bounds = boundsOf([...boxes, ...parts.flatMap(({ stowed }) => stowed.flatMap((kit) => kit.aimBoxes))]);
     let hulled: HulledBuild | undefined;
     this.builds.set(vehicleId, {
       parts,

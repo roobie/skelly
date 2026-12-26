@@ -6,6 +6,7 @@ import {
   literal,
   maxValue,
   nonEmpty,
+  nullable,
   number,
   optional,
   pipe,
@@ -51,11 +52,13 @@ const Efficiency = pipe(Positive, maxValue(1), exact(POWER_UNITS.efficiency));
 const Identity = pipe(string(), nonEmpty());
 const common = { id: Identity, priority: pipe(number(), finite()) };
 /**
- * What a running device sounds like and how far an actor of hearing 1 hears it; without one it is silent.
- * Its output never scales it (`packages/deadvox/docs/holdout.md`, "Waves and attention"). A group that reaches a hum
- * with `provokesAttack` strikes the piece making it (same doc and section).
+ * What a running device sounds like and how far an actor of hearing 1 hears it; without one it is silent, and with a
+ * `null` radius only the player hears it. Its output never scales it (`packages/deadvox/docs/holdout.md`, "Waves and
+ * attention"). A group that reaches a hum with `provokesAttack` strikes the piece making it (same doc and section).
  */
-const hum = optional(strictObject({ sound: Id, radiusMetres: Positive, provokesAttack: optional(boolean()) }));
+const hum = optional(
+  strictObject({ sound: Id, radiusMetres: nullable(Positive), provokesAttack: optional(boolean()) }),
+);
 
 export const PowerDeviceSchema = variant('kind', [
   strictObject({

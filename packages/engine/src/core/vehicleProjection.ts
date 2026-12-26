@@ -25,6 +25,7 @@ import {
   type RigidPose,
   samePose,
   sweepClocks,
+  sweepReach,
 } from './vehiclePose.ts';
 
 interface VehicleFittingTransform {
@@ -44,6 +45,10 @@ export interface StowedKitProjection {
   readonly boxes: readonly ModelBox[];
   /** Its model's convex pieces, posed as `boxes` are. */
   readonly hulls: readonly ConvexPiece[];
+  /** What it is aimed at and outlined by, in world metres as `boxes` are (`stowage.ts`, `StowedBody.aim`). */
+  readonly aimBoxes: readonly ModelBox[];
+  /** `aimBoxes` before posing, in its part's `boxFrame`. */
+  readonly ownAimBoxes: readonly ModelBox[];
 }
 
 export interface VehiclePartProjection {
@@ -62,6 +67,10 @@ export interface VehiclePartProjection {
    * open door blocks where it stands open. What the part blocks with includes its kit (`blockingBoxes`).
    */
   readonly boxes: readonly ModelBox[];
+  /** Carries `ownBoxes` to world metres, where the part stands. */
+  readonly boxFrame: RigidPose;
+  /** `boxes` before posing: a turned box keeps its shape only here (`vehiclePartRay.ts`). */
+  readonly ownBoxes: readonly ModelBox[];
   /**
    * The convex pieces its model bakes, in world metres, posed, reflected and carried as `boxes` are. None for a part
    * exported without pieces, which has only its boxes.
@@ -164,6 +173,28 @@ export const parkedBoxes = (registry: Registry, { blueprint, position, facing }:
   );
 };
 
+/** What rounding in a box's corners may add to a whole number of cells. */
+const ROOM_SLACK_CELLS = 1e-6;
+
+/**
+ * The room a blueprint parked with `facing` takes, in cells of `blockSize`, standing on the room's floor: its size, and
+ * where from the room's lowest corner the vehicle is parked so that its collision lies centred in it.
+ */
+export const parkedRoom = (
+  registry: Registry,
+  { blueprint, facing }: Pick<Parked, 'blueprint' | 'facing'>,
+  blockSize: number,
+): { size: Vec3; at: Vec3 } => {
+  const boxes = parkedBoxes(registry, { blueprint, facing, position: [0, 0, 0] });
+  const span = ([0, 1, 2] as const).map((axis) => ({
+    low: axis === 1 ? 0 : Math.min(...boxes.map(({ min }) => min[axis])) / blockSize,
+    high: Math.max(...boxes.map(({ max }) => max[axis])) / blockSize,
+  }));
+  const size = span.map(({ low, high }) => Math.ceil(high - low - ROOM_SLACK_CELLS)) as Vec3;
+  const [x, , z] = span.map(({ low, high }, axis) => (size[axis]! - low - high) / 2);
+  return { size, at: [x!, 0, z!] };
+};
+
 /** The ground a parked blueprint covers, in metres: the bounds of its collision. A site keeps it clear of what it grows or
  * builds. */
 export const parkedOutline = (registry: Registry, vehicle: Parked): Rect => {
@@ -218,6 +249,10 @@ const placedFrame = (vehicle: VehicleInstance, blockSize: number): VehicleFittin
   yaw: yawForFacing(vehicle.facing),
   mirror: false,
 });
+
+/** A build's vehicle frame in world metres where it is placed. */
+export const placedPose = (vehicle: VehicleInstance, blockSize: number): RigidPose =>
+  transformPose(placedFrame(vehicle, blockSize));
 
 /**
  * A stored build's frame in world metres where it is: where it is placed, then carried wherever its mover has taken it.
@@ -497,6 +532,7 @@ const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): rea
   return vehicle.fittings.map((fitting, index) => {
     const pose = poses.get(fitting.id)!;
     const moved = inWorld(toWorld, pose);
+    const posed = carried ? composePoses(carried, moved) : moved;
     const hulls = lazyOwnHulls(rig, shapeOf(registry, fitting), pose);
     return {
       vehicleId,
@@ -504,17 +540,21 @@ const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): rea
       item: fitting.item,
       model: registry.items.get(fitting.item.type)?.model,
       transform: vehicleFittingTransform(vehicle, fitting, blockSize),
-      pose: carried ? composePoses(carried, moved) : moved,
+      pose: posed,
       boxes: worldBoxes(rig, rig.placed[index]!.collision, pose),
+      boxFrame: composePoses(posed, toWorld),
+      ownBoxes: rig.placed[index]!.collision,
       get hulls() {
         return hulls();
       },
-      stowed: rig.stowed[index]!.map(({ slot, item, collision, pieces }) => {
+      stowed: rig.stowed[index]!.map(({ slot, item, collision, aim, pieces }) => {
         const kitHulls = lazyHulls(rig, pieces, pose);
         return {
           slot,
           item,
           boxes: worldBoxes(rig, collision, pose),
+          aimBoxes: worldBoxes(rig, aim, pose),
+          ownAimBoxes: aim,
           get hulls() {
             return kitHulls();
           },
@@ -559,13 +599,18 @@ export const vehiclePartPoses = (
   return new Map([...posesOf(rig, held)].map(([id, pose]) => [id, inWorld(toWorld, pose)]));
 };
 
+/** The fittings that move with the part in `fittingId`, itself included, as places in the rig. */
+const swungWith = ({ placed }: VehicleRig, fittingId: string): readonly number[] => {
+  const swung = carriedWith(placed, fittingId);
+  return placed.flatMap(({ id }, index) => (swung.has(id) ? [index] : []));
+};
+
 /**
  * The cells the part in `fittingId` and what it carries, kit included, take up at each of `clocks`, and between each
  * clock and the next: the bounds holding a box at both, so a swing looked at in steps still covers the cells it passes.
  */
 const swungCells = (rig: VehicleRig, fittingId: string, clocks: readonly number[]): Vec3[] => {
-  const swung = carriedWith(rig.placed, fittingId);
-  const indices = rig.placed.flatMap(({ id }, index) => (swung.has(id) ? [index] : []));
+  const indices = swungWith(rig, fittingId);
   const cells = new Map<string, Vec3>();
   let previous: readonly ModelBox[] | undefined;
   for (const clock of clocks) {
@@ -590,8 +635,7 @@ const heldPiecesOf = ({ placed, stowed }: VehicleRig, index: number): readonly C
 
 /** The pieces the part in `fittingId` and what it carries have at each of `clocks`, in world metres. */
 const swungHulls = (rig: VehicleRig, fittingId: string, clocks: readonly number[]): ConvexPiece[] => {
-  const swung = carriedWith(rig.placed, fittingId);
-  const indices = rig.placed.flatMap(({ id }, index) => (swung.has(id) ? [index] : []));
+  const indices = swungWith(rig, fittingId);
   return clocks.flatMap((clock) => {
     const poses = posesOf(rig, heldAt({ fittingId, clock }));
     return indices.flatMap((index) => worldHulls(rig, heldPiecesOf(rig, index), poses.get(rig.placed[index]!.id)!));
@@ -689,6 +733,59 @@ export const vehiclePartSwing = (
   return swungCells(rig, fittingId, swingClocks(rig, fittingId, corners));
 };
 
+/** The boxes a part and what it carries have partway along its motion, in world metres. */
+export const vehiclePartBoxesAt = (
+  registry: Registry,
+  vehicles: VehicleInstances,
+  blockSize: number,
+  { vehicleId, fittingId, clock }: BuildPart & PartClock,
+): readonly ModelBox[] => {
+  const rig = rigBuild(registry, vehicles, blockSize, vehicleId);
+  const poses = posesOf(rig, heldAt({ fittingId, clock }));
+  return swungWith(rig, fittingId).flatMap((index) =>
+    worldBoxes(rig, heldBy(rig, index), poses.get(rig.placed[index]!.id)!),
+  );
+};
+
+/**
+ * A box in world metres holding all a shut part and what it carries pass through as it opens, found from the motion's
+ * stages alone: cheap beside the swing itself, and never smaller.
+ */
+export const vehiclePartReach = (
+  registry: Registry,
+  vehicles: VehicleInstances,
+  blockSize: number,
+  { vehicleId, fittingId }: BuildPart,
+): ModelBox => {
+  const rig = rigBuild(registry, vehicles, blockSize, vehicleId);
+  const { motion, points } = swingPoints(rig, fittingId, (index) => heldBy(rig, index).flatMap(boxCorners));
+  const reach = sweepReach(motion, points);
+  const shut = boundsOf(
+    vehiclePartBoxesAt(registry, vehicles, blockSize, { vehicleId, fittingId, clock: 0 }).flatMap(boxCorners),
+  );
+  return {
+    min: shut.min.map((value) => value - reach) as Vec3,
+    max: shut.max.map((value) => value + reach) as Vec3,
+  };
+};
+
+/**
+ * The motion of the part in `fittingId` and the points `pointsOf` gives of what swings with it, where the motion's
+ * stages are given: shut, and without whatever carries the part.
+ */
+const swingPoints = (rig: VehicleRig, fittingId: string, pointsOf: (index: number) => readonly Readonly<Vec3>[]) => {
+  const motion = rig.placed.find(({ id }) => id === fittingId)?.motion;
+  if (!motion) {
+    throw new Error(`Vehicle fitting ${fittingId} does not move`);
+  }
+  const rest = posesOf(rig, heldAt({ fittingId, clock: 0 }));
+  const uncarried = invertPose(rest.get(fittingId)!);
+  const points = swungWith(rig, fittingId).flatMap((index) =>
+    pointsOf(index).map((point) => applyPose(composePoses(uncarried, rest.get(rig.placed[index]!.id)!), point)),
+  );
+  return { motion, points };
+};
+
 /**
  * The clocks a part's opening is looked at, so no point `pointsOf` gives of a swung fitting, in the vehicle frame with
  * the part at rest, moves more than a block between two.
@@ -698,17 +795,7 @@ const swingClocks = (
   fittingId: string,
   pointsOf: (index: number) => readonly Readonly<Vec3>[],
 ): readonly number[] => {
-  const motion = rig.placed.find(({ id }) => id === fittingId)?.motion;
-  if (!motion) {
-    throw new Error(`Vehicle fitting ${fittingId} does not move`);
-  }
-  // The swung points where the motion's stages are given: shut, and without whatever carries the part.
-  const rest = posesOf(rig, heldAt({ fittingId, clock: 0 }));
-  const uncarried = invertPose(rest.get(fittingId)!);
-  const swung = carriedWith(rig.placed, fittingId);
-  const points = rig.placed.flatMap(({ id }, index) =>
-    swung.has(id) ? pointsOf(index).map((point) => applyPose(composePoses(uncarried, rest.get(id)!), point)) : [],
-  );
+  const { motion, points } = swingPoints(rig, fittingId, pointsOf);
   return sweepClocks(motion, points, rig.blockSize);
 };
 

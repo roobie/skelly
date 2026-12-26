@@ -37,7 +37,7 @@ export const MAX_STEER_RADIANS = 0.5;
 
 /**
  * What a contact model keeps between steps, as plain data. It includes what the last step left for drawing and reading:
- * a sleeping body, and a step that waits for new ground, run no step that would write those again.
+ * a step that waits for new ground runs no model step that would write those again.
  */
 export type ContactState = RaycastState | ArcadeState;
 

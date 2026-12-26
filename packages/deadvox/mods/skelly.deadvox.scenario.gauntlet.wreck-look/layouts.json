@@ -3,33 +3,12 @@
     {
       "actors": [],
       "bounds": {
-        "x0": -28,
-        "x1": 28,
-        "z0": -10,
-        "z1": 10
+        "x0": -34,
+        "x1": 34,
+        "z0": -14,
+        "z1": 16
       },
-      "buildings": [
-        {
-          "position": [-13.5, 21, -4.5],
-          "rotation": 90,
-          "template": "gauntlet_car_wreck_muscle_car_doors"
-        },
-        {
-          "position": [-7, 21, -4.5],
-          "rotation": 90,
-          "template": "gauntlet_car_wreck_hatchback_intact"
-        },
-        {
-          "position": [-1.5, 21, -4.5],
-          "rotation": 90,
-          "template": "gauntlet_car_wreck_police_car_intact"
-        },
-        {
-          "position": [5, 21, -5],
-          "rotation": 90,
-          "template": "gauntlet_car_wreck_box_van_front"
-        }
-      ],
+      "buildings": [],
       "demo": true,
       "ground": 21,
       "id": "gauntletStreetWrecks",
@@ -39,14 +18,70 @@
       },
       "player": {
         "bearing": 0,
-        "position": [-1, 21.5, 1.5]
+        "position": [-18, 21.5, 7]
       },
       "terrain": [],
       "tracks": [
         {
-          "points": [[-24, -1.5], [24, -1.5]],
+          "points": [[-27, 0], [27, 0]],
           "surface": "asphalt",
-          "width": 8
+          "width": 14
+        }
+      ],
+      "vehicles": [
+        {
+          "blueprint": "hatchback",
+          "facing": "w",
+          "placementKey": "wreckLook.whole",
+          "position": [-27, 21.5, -4]
+        },
+        {
+          "blueprint": "hatchback",
+          "facing": "w",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 5000000
+            }
+          },
+          "placementKey": "wreckLook.wheelless",
+          "position": [-18, 21.5, -4],
+          "removed": ["front_wheel_near", "front_wheel_far", "rear_wheel_near", "rear_wheel_far"]
+        },
+        {
+          "blueprint": "saloon",
+          "facing": "w",
+          "placementKey": "wreckLook.saloon98",
+          "position": [-9, 21.5, -4],
+          "state": "roadside"
+        },
+        {
+          "blueprint": "light_tactical_vehicle",
+          "facing": "w",
+          "placementKey": "wreckLook.light_tactical_vehicle423",
+          "position": [0, 21.5, -4],
+          "state": "army"
+        },
+        {
+          "blueprint": "hoist",
+          "facing": "w",
+          "placementKey": "wreckLook.hoist511",
+          "position": [9, 21.5, -4],
+          "state": "yard"
+        },
+        {
+          "blueprint": "military_cargo_truck",
+          "facing": "w",
+          "placementKey": "wreckLook.military_cargo_truck65",
+          "position": [18, 21.5, -4],
+          "state": "army"
+        },
+        {
+          "blueprint": "police_car",
+          "facing": "w",
+          "placementKey": "wreckLook.police_car232",
+          "position": [27, 21.5, -4],
+          "state": "yard"
         }
       ],
       "woodlands": []

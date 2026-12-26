@@ -1,26 +1,39 @@
-// The gauntlet wreck look's fixture site: a flat street with the wreck templates parked in a row on its
-// north side, so the look link's start stands on the asphalt facing whole cars of different kinds. The
-// templates are the gauntlet city's own street-wreck templates, so the look shows the cars exactly as the
-// streets draw them; a layout keeps the arrangement fixed, where the city's seeded street-prop draw does not.
+// The gauntlet wreck look's fixture site: a flat street with seven vehicles side by side, so the look link's start stands
+// on the asphalt facing them and has room to walk round each. Every wreck but the one parked by hand is what the game
+// draws from its state, its placement key and the start's seed, and the keys are chosen so the draws run from near whole
+// to bare shell. Changing a key, the seed or a state row changes what stands here.
+// The street's surface is half a metre over the site's ground, where the player starts. A car parked lower is cut into
+// it, with a step ahead and behind that it can't drive up.
+local row(at) = [at, 21.5, -4];
+local parked(blueprint, at, rest) = { blueprint: blueprint, facing: 'w', position: row(at) } + rest;
+local wreck(blueprint, at, state, draw) =
+  parked(blueprint, at, { placementKey: 'wreckLook.' + blueprint + draw, state: state });
 {
   layouts: [{
     id: 'gauntletStreetWrecks',
     demo: true,
     lootContext: { usage: [], tier: 'Tier1' },
-    bounds: { x0: -28, z0: -10, x1: 28, z1: 10 },
+    bounds: { x0: -34, z0: -14, x1: 34, z1: 16 },
     ground: 21,
     terrain: [],
-    // One street, east to west, wide enough to stand on; the wrecks park against its north side.
-    tracks: [{ points: [[-24, -1.5], [24, -1.5]], width: 8, surface: 'asphalt' }],
-    buildings: [
-      // Quarter-turned, so each car shows its flank to the player: a stripped muscle car, an intact
-      // hatchback and police car, and a front-stripped box van, the four shapes a look must tell apart.
-      { template: 'gauntlet_car_wreck_muscle_car_doors', position: [-13.5, 21, -4.5], rotation: 90 },
-      { template: 'gauntlet_car_wreck_hatchback_intact', position: [-7, 21, -4.5], rotation: 90 },
-      { template: 'gauntlet_car_wreck_police_car_intact', position: [-1.5, 21, -4.5], rotation: 90 },
-      { template: 'gauntlet_car_wreck_box_van_front', position: [5, 21, -5], rotation: 90 },
+    tracks: [{ points: [[-27, 0], [27, 0]], width: 14, surface: 'asphalt' }],
+    buildings: [],
+    vehicles: [
+      parked('hatchback', -27, { placementKey: 'wreckLook.whole' }),
+      // Lacks its four wheels and nothing else.
+      parked('hatchback', -18, {
+        placementKey: 'wreckLook.wheelless',
+        removed: ['front_wheel_near', 'front_wheel_far', 'rear_wheel_near', 'rear_wheel_far'],
+        liquids: { fuel_tank: { liquid: 'gasoline', volumeMicrolitres: 5000000 } },
+      }),
+      // Lacks its battery and nothing else a car needs, and its draw left some fuel in it.
+      wreck('saloon', -9, 'roadside', '98'),
+      wreck('light_tactical_vehicle', 0, 'army', '423'),
+      wreck('hoist', 9, 'yard', '511'),
+      wreck('military_cargo_truck', 18, 'army', '65'),
+      wreck('police_car', 27, 'yard', '232'),
     ],
-    player: { position: [-1, 21.5, 1.5], bearing: 0 },
+    player: { position: [-18, 21.5, 7], bearing: 0 },
     actors: [],
     woodlands: [],
   }],

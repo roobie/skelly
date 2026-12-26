@@ -10,6 +10,7 @@ import { claimed } from './capabilities.ts';
 import { cargoGrid, cargoSpaceItem, fitIssue } from './cargoSpace.ts';
 import { DEFAULT_HANDED_CHARACTER, dominantSide, type HandedCharacter, offSide } from './character.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
+import { batteryCapacityMicrojoules } from './consumable.ts';
 import type { ItemDef, RecipeDef, Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { type CoreMessageKey, coreLabel, coreMessage, coreRefusal, type Refusal, RefusalError } from './coreText.ts';
@@ -147,6 +148,7 @@ import {
   validVehicleWorkPlacement,
 } from './vehicleInstances.ts';
 import type { RigidPose } from './vehiclePose.ts';
+import { drawVehicleState, stowedKey } from './vehicleState.ts';
 import {
   copyWorldDestination,
   exactComponentCount,
@@ -165,6 +167,20 @@ export const workInProgressItem = (registry: Registry): ItemDef => {
     throw new Error('Expected exactly one work-in-progress item definition');
   }
   return definitions[0]!;
+};
+
+/** A lookup that walks the inventory, kept until the inventory changes, for callers that ask every tick. */
+export const keptByVersion = <T>(
+  inventory: { readonly version: number },
+  find: (uid: number) => T,
+): ((uid: number) => T) => {
+  let kept: { uid: number; version: number; found: T } | undefined;
+  return (uid) => {
+    if (kept?.uid !== uid || kept.version !== inventory.version) {
+      kept = { uid, version: inventory.version, found: find(uid) };
+    }
+    return kept.found;
+  };
 };
 
 /** Ordinary dropping and craft retirement share the same bounded neighborhood. */
@@ -414,7 +430,7 @@ export type FactoryVehicleSpec = Pick<VehicleInstance, 'placementKey' | 'origin'
   readonly blueprint: string;
 };
 /** What a caller may ask of a factory build beyond leaving fittings off. */
-export type FactoryVehicleInputs = Pick<VehicleFactory, 'wear' | 'liquids' | 'open'>;
+export type FactoryVehicleInputs = Pick<VehicleFactory, 'state' | 'shut' | 'wear' | 'liquids' | 'charge' | 'open'>;
 
 export class Inventory {
   readonly registry: Registry;
@@ -1387,20 +1403,30 @@ export class Inventory {
     );
   }
 
-  registerVehicle(spec: FactoryVehicleSpec, absent: readonly string[] = [], inputs: FactoryVehicleInputs = {}): number {
+  /** `rest` says where the build comes to stand, once it is known what it is made of. */
+  registerVehicle(
+    spec: FactoryVehicleSpec,
+    absent: readonly string[] = [],
+    inputs: FactoryVehicleInputs = {},
+    rest: (build: VehicleInstance) => Vec3 = (build) => build.origin,
+  ): number {
     const existing = this.vehicles.idForPlacementKey(spec.placementKey);
     if (existing !== undefined) {
       return existing;
     }
     const firstUid = this.factory.next;
-    const vehicle = this.factoryVehicle(spec, { ...inputs, absent, firstUid });
-    const { wear, liquids, open } = inputs;
+    const built = this.factoryVehicle(spec, { ...inputs, absent, firstUid });
+    const vehicle = { ...built, origin: rest(built) };
+    const { state, shut, wear, liquids, charge, open } = inputs;
     const vehicleId = this.vehicles.add(this.registry, vehicle, {
       firstUid,
+      ...(state !== undefined && { state }),
+      ...(shut && shut.length > 0 && { shut: [...shut] }),
       // Copied, since what is kept is frozen and these belong to the caller.
       ...(absent.length > 0 && { absent: [...absent] }),
       ...(wear && Object.keys(wear).length > 0 && { wear: { ...wear } }),
       ...(liquids && Object.keys(liquids).length > 0 && { liquids: structuredClone(liquids) }),
+      ...(charge && Object.keys(charge).length > 0 && { charge: { ...charge } }),
       ...(open && open.length > 0 && { open: [...open] }),
     });
     this.version += 1;
@@ -1412,15 +1438,33 @@ export class Inventory {
    * same arguments make the same build, uids included, which is what lets a save leave an unchanged one out
    * (`vehicleInstances.ts`, `saveState`).
    */
-  factoryVehicle(
-    spec: FactoryVehicleSpec,
-    { firstUid, absent = [], wear = {}, liquids = {}, open = [] }: VehicleFactory,
-  ): VehicleInstance {
+  factoryVehicle(spec: FactoryVehicleSpec, inputs: VehicleFactory): VehicleInstance {
+    const { firstUid, state: stateId, shut = [] } = inputs;
     const blueprint = this.registry.vehicleBlueprints.get(spec.blueprint);
-    const named = [...absent, ...Object.keys(wear), ...Object.keys(liquids), ...open];
+    const named = [
+      ...(inputs.absent ?? []),
+      ...Object.keys(inputs.wear ?? {}),
+      ...Object.keys(inputs.liquids ?? {}),
+      ...Object.keys(inputs.charge ?? {}),
+      ...(inputs.open ?? []),
+      ...shut,
+    ];
     if (!blueprint || named.some((id) => !blueprint.fittings.some((fitting) => fitting.id === id))) {
       throw new Error('Invalid vehicle factory build');
     }
+    const state = stateId === undefined ? undefined : this.registry.vehicleStates.get(stateId);
+    if (stateId !== undefined && !state) {
+      throw new Error(`Invalid vehicle factory state "${stateId}"`);
+    }
+    const drawn =
+      state &&
+      drawVehicleState(
+        this.registry,
+        { state, blueprint, placementKey: spec.placementKey, hand: { ...inputs, removed: inputs.absent } },
+        this.worldSeed("A parked vehicle's state"),
+      );
+    const { absent = [], wear = {}, liquids = {}, charge = {} } = drawn ? { ...drawn, absent: drawn.removed } : inputs;
+    const open = (drawn ?? inputs).open ?? [];
     const factory = firstUid === this.factory.next ? this.factory : new ItemFactory(firstUid);
     return {
       ...spec,
@@ -1443,8 +1487,13 @@ export class Inventory {
           if (held !== undefined) {
             item.liquidContents = { kind: 'filled', ...held };
           }
-          this.stowLoadOut(item, fitting, { placementKey: spec.placementKey, factory });
-          return { ...copyVehiclePlacement(fitting), ...(open.includes(fitting.id) && { open: true as const }), item };
+          const share = charge[fitting.id];
+          if (share !== undefined) {
+            item.batteryMicrojoules = Math.floor(share * batteryCapacityMicrojoules(this.registry, item.type)!);
+          }
+          this.stowLoadOut(item, fitting, { placementKey: spec.placementKey, factory, gone: drawn?.unstowed });
+          const stands = open.includes(fitting.id) && !shut.includes(fitting.id);
+          return { ...copyVehiclePlacement(fitting), ...(stands && { open: true as const }), item };
         }),
     };
   }
@@ -1457,10 +1506,18 @@ export class Inventory {
   private stowLoadOut(
     owner: Item,
     { id, stowed = {}, stowedFill = {} }: VehicleFittingDef,
-    { placementKey, factory }: { readonly placementKey: string; readonly factory: ItemFactory },
+    {
+      placementKey,
+      factory,
+      gone,
+    }: {
+      readonly placementKey: string;
+      readonly factory: ItemFactory;
+      readonly gone?: ReadonlySet<string> | undefined;
+    },
   ): void {
     const pockets = defOf(this.registry, owner.type).container?.pockets ?? [];
-    const unseated = new Set(Object.keys(stowed));
+    const unseated = new Set(Object.keys(stowed).filter((slot) => !gone?.has(stowedKey(id, slot))));
     for (const [pocket, { slot }] of pockets.entries()) {
       if (slot === undefined || !unseated.has(slot)) {
         continue;
@@ -1473,7 +1530,7 @@ export class Inventory {
           this.registry,
           item,
           spread,
-          Rng.stream(this.worldSeed(), loadOutFillStreamId(placementKey, id, slot)),
+          Rng.stream(this.worldSeed('A drawn load-out fill'), loadOutFillStreamId(placementKey, id, slot)),
         );
       }
       if (this.add(item, { kind: 'pocket', owner, pocket })) {
@@ -1486,10 +1543,10 @@ export class Inventory {
     }
   }
 
-  private worldSeed(): number {
+  private worldSeed(forWhat: string): number {
     const { seed } = this.entities;
     if (seed === undefined) {
-      throw new Error('A drawn load-out fill needs a world seed; give these block entities one');
+      throw new Error(`${forWhat} needs a world seed; give these block entities one`);
     }
     return seed;
   }

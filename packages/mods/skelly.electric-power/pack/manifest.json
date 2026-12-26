@@ -36,6 +36,10 @@
     },
     {
       "kind": "content",
+      "path": "turret.json"
+    },
+    {
+      "kind": "content",
       "path": "remote-switching.json"
     },
     {
@@ -69,6 +73,22 @@
     {
       "kind": "json",
       "path": "things/governor_linkage.model.json"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/audio/laser-turret-lock-01.ogg"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/audio/laser-turret-shot-01.ogg"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/audio/laser-turret-shot-02.ogg"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/audio/laser-turret-shot-03.ogg"
     },
     {
       "kind": "asset",

@@ -6,9 +6,10 @@ import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { rayBoxDistance } from './rayBox.ts';
 import { shutAway, underRemoval, type VehicleInstance, type VehicleInstances } from './vehicleInstances.ts';
+import { rayInto, vehiclePartAlong } from './vehiclePartRay.ts';
 import type { VehicleParts } from './vehicleParts.ts';
-import { applyPose, boundsOf, boxCorners, composePoses, invertPose, type RigidPose } from './vehiclePose.ts';
-import { buildFramePose, livePartBoxes, transformPose } from './vehicleProjection.ts';
+import { applyPose, boundsOf, boxCorners, composePoses, type RigidPose } from './vehiclePose.ts';
+import { transformPose } from './vehicleProjection.ts';
 
 /**
  * How deep behind its face a cap is picked, in metres. It reaches no further out than the face, which the model's build
@@ -77,20 +78,11 @@ export const vehicleFillers = (
     });
   });
 
-/** A ray in the frame `pose` carries from, so a box there is tested exactly however its vehicle stands. */
-const rayInto = (pose: RigidPose, origin: Readonly<Vec3>, direction: Readonly<Vec3>) => {
-  const inverse = invertPose(pose);
-  const from = applyPose(inverse, [...origin]);
-  const to = applyPose(inverse, origin.map((value, axis) => value + direction[axis]!) as Vec3);
-  return { origin: from, direction: to.map((value, axis) => value - from[axis]!) as Vec3 };
-};
-
 export interface FillerRay {
   readonly registry: Registry;
   readonly vehicles: VehicleInstances;
   readonly parts: VehicleParts;
   readonly vehicleIds: readonly number[];
-  readonly blockSize: number;
   /** In world metres. */
   readonly origin: Readonly<Vec3>;
   /** A unit vector. */
@@ -99,15 +91,14 @@ export interface FillerRay {
 }
 
 /**
- * The nearest cap a ray meets with no vehicle's part in front. Caps and parts are tested in their own frames, since a
- * tilted vehicle's world boxes grow over what is beside it.
+ * The nearest cap a ray meets with no vehicle's part in front. Caps are tested in their own frames, since a tilted
+ * vehicle's world boxes grow over what is beside it.
  */
 export const pickVehicleFiller = ({
   registry,
   vehicles,
   parts,
   vehicleIds,
-  blockSize,
   origin,
   direction,
   maxDistanceMetres,
@@ -127,19 +118,11 @@ export const pickVehicleFiller = ({
   if (hits.length === 0) {
     return undefined;
   }
-  const solids = vehicleIds.map((vehicleId) => ({
-    ray: rayInto(buildFramePose(vehicles, blockSize, vehicleId), origin, direction),
-    boxes: [...livePartBoxes(registry, vehicles.get(vehicleId)!, new Map()).values()].flatMap(({ boxes, kit }) => [
-      ...boxes,
-      ...kit,
-    ]),
-  }));
+  const solids = vehicleIds.flatMap((vehicleId) => parts.partsOf(vehicleId));
   return hits
     .toSorted((a, b) => a.distanceMetres - b.distanceMetres)
-    .find(({ distanceMetres }) => {
-      const maxDistance = distanceMetres - FACE_SLACK_METRES;
-      return !solids.some(({ ray, boxes }) =>
-        boxes.some(({ min: low, max: high }) => rayBoxDistance({ ...ray, low, high, maxDistance }) !== undefined),
-      );
-    });
+    .find(
+      ({ distanceMetres }) =>
+        !vehiclePartAlong(solids, { origin, direction, maxDistanceMetres: distanceMetres - FACE_SLACK_METRES }),
+    );
 };

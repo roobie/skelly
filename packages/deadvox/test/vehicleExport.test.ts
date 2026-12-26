@@ -198,6 +198,8 @@ const fixtureEngine = (fuel: string) =>
       fuel,
       idleLitresPerSimHour: 1,
       litresPerKilowattHour: 0.3,
+      startWattHours: 1,
+      chargingWatts: 100,
     },
   });
 
@@ -252,11 +254,11 @@ describe('vehicle export contract', () => {
 
   it('loads a mod-authored part and blueprint with no code edit', () => {
     const { issues, registry } = withMod({
-      ...modPart('fixture_cell', ['electricity']),
+      ...modPart('fixture_cell', ['light']),
       ...blueprint(fitting('tray', 'battery_tray'), fitting('cell', 'fixture_cell', ['tray'])),
     });
     expect(issues).toEqual([]);
-    expect(fittingOf(registry, 'fixture_cart', 'cell').capabilities).toEqual(['electricity']);
+    expect(fittingOf(registry, 'fixture_cart', 'cell').capabilities).toEqual(['light']);
   });
 
   it('opens a mirrored fitting to the reflection of its unmirrored open pose', () => {

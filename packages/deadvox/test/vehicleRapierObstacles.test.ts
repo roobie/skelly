@@ -33,9 +33,9 @@ import {
   worldPoints,
   yawed,
 } from './vehicleRapierSupport.ts';
-import { driveSpikeRegistry, GROUND_BLOCK, parkedCars, sourceOf } from './vehicleTestSupport.ts';
+import { GROUND_BLOCK, parkedCars, sourceOf, vehicleTrackRegistry } from './vehicleTestSupport.ts';
 
-const registry = driveSpikeRegistry();
+const registry = vehicleTrackRegistry();
 type Scene = ReturnType<typeof obstacleScene>;
 
 /** The block column the near face of each row stands on. */

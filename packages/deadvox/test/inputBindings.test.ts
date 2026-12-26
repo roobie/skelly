@@ -359,8 +359,8 @@ describe('keyboard registry', () => {
     for (const debugRun of [false, true]) {
       expect(bindingConflict(INPUT_BINDINGS, new Map(), debugRun)).toBeUndefined();
     }
-    // The drive bench rows stay ungated: pressing the gate would cancel the keys a driver is holding.
-    const ungatedDebug = ['debug.gate', 'spawn.confirm', 'debug.drive-reset', 'debug.drive-camera'];
+    // The drive camera stays ungated: pressing the gate would cancel the keys a driver is holding.
+    const ungatedDebug = ['debug.gate', 'spawn.confirm', 'debug.drive-camera'];
     expect(
       INPUT_BINDINGS.filter((binding) => binding.debug && !ungatedDebug.includes(binding.id)).every(
         (binding) => binding.gate === 'debug.gate',
@@ -1166,7 +1166,7 @@ describe('keyboard registry', () => {
   });
 });
 
-describe('drive spike throttle keys', () => {
+describe('driving throttle keys', () => {
   /** The shipped keys in the driving context, each press and release routed to the drive controls as play routes them. */
   const driving = () => {
     const bindings = new BindingRegistry(INPUT_BINDINGS, storage());

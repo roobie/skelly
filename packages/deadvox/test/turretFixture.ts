@@ -30,9 +30,24 @@ export const turretSpec = {
   wedge: { widthDegrees: 90, downDegrees: 45, upDegrees: 30 },
   turnDegreesPerSimSecond: 90,
   lockSimSeconds: 0.5,
+  lockSound: TURRET_SOUND,
   intervalSimSeconds: 1,
   holdFireClearanceMetres: 0.4,
   beam: { damage: 7, kind: 'heat', sound: TURRET_SOUND, color: '#ff2020' },
+};
+
+export const turretLook = {
+  kind: 'turret',
+  yoke: [{ position: [0, -0.3, 0], size: [0.4, 0.1, 0.2], color: '#555555' }],
+  head: [{ position: [0, 0, 0], size: [0.4, 0.3, 0.5], color: '#777777' }],
+  lens: { position: [0, 0, -0.3], size: [0.2, 0.2, 0.1], color: '#220000', glow: '#ff0000', guard: 0.5, locked: 2 },
+  beam: {
+    widthMetres: 0.05,
+    lifeRealSeconds: 0.2,
+    flashRadiusMetres: 0.2,
+    flashLifeRealSeconds: 0.1,
+    light: { intensity: 2, radiusMetres: 3 },
+  },
 };
 
 export const turretPiece = (extra: object = {}) => ({
@@ -45,7 +60,7 @@ export const turretPiece = (extra: object = {}) => ({
   breach: { minimumStrength: 0.1, durability: 1000 },
   shape: [{ position: [0.25, 0, 0.25], size: [0.5, 2, 0.5], color: '#555555' }],
   solidFill: 0.1,
-  power: { device: TURRET, fuelLitres: 0, enabled: true },
+  power: { device: TURRET, fuelLitres: 0, enabled: true, instruments: turretLook },
   turret: turretSpec,
   ...extra,
 });

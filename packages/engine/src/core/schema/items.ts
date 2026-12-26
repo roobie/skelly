@@ -32,6 +32,7 @@ import { BODY_REGIONS } from '../body.ts';
 import { MELEE_MOTIONS } from '../meleeMotion.ts';
 import { MELEE_PROFILES } from '../meleePose.ts';
 import { MODIFIED_EFFECT_NAMES } from '../modifiers.ts';
+import { POWER_UNITS } from '../powerContent.ts';
 import { hasReadableWords, isReadablePlainText, READABLE_TEXT_LIMIT, READABLE_TITLE_LIMIT } from '../readable.ts';
 import { SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from '../skillLevels.ts';
 import { capabilityField, capabilitySelection } from './capability.ts';
@@ -97,7 +98,9 @@ const VEHICLE_CAPABILITIES = [
   /** Makes the drive: an engine. */
   'power',
   'fuel',
-  'electricity',
+  'battery',
+  /** A lid over the engine bay, which may hide what lies under it. */
+  'bonnet',
   'storage',
   'seat',
   /** A door or hatch a player gets in through. */
@@ -132,6 +135,44 @@ export const VehiclePartKindSchema = strictObject({
   /** The heaviest of them one person handles by hand. */
   handKilograms: Positive,
 });
+
+/**
+ * What an abandoned vehicle is missing and how what is left has fared, for vehicles parked in this state. A group of
+ * parts is named by the word its items give themselves, else by a capability they have; a part in no group named here
+ * stays on. See `packages/deadvox/docs/vehicles.md`, "Wrecks".
+ */
+export const VehicleStateSchema = strictObject({
+  id: Id,
+  /** How far one vehicle's luck moves all its chances, from none to as far as each can go without its mean moving. */
+  severitySwing: Fraction,
+  groups: record(
+    Id,
+    strictObject({
+      /** The chance a part of the group is gone. */
+      gone: Fraction,
+      /** The group goes or stays as one, as a set of wheels does. */
+      together: optional(literal(true)),
+      /** The chance a part left that opens stands open. */
+      standsOpen: optional(Fraction),
+      /** With a part of any of these groups gone, a part of this one left that opens stands open. */
+      openWhenGone: optional(array(Id)),
+    }),
+  ),
+  /** Of these groups at least one part is gone from every vehicle in this state. */
+  mustTake: pipe(array(Id), minLength(1)),
+  /** The condition of the parts left, a share of new. */
+  condition: strictObject({ mean: Fraction, spread: Fraction }),
+  /** Of the parts left, the share badly damaged instead, and their condition. */
+  damaged: strictObject({ share: Fraction, mean: Fraction, spread: Fraction }),
+  /** The share of tanks left dry, and the most a tank that is not holds, as a share of it. */
+  fuel: strictObject({ dry: Fraction, most: Fraction }),
+  /** The share of batteries left flat, and the most one that is not holds, as a share of its capacity. */
+  battery: strictObject({ flat: Fraction, most: Fraction }),
+  /** The chance that each thing the factory stows is still there. */
+  kit: Fraction,
+});
+
+export type VehicleStateDef = InferOutput<typeof VehicleStateSchema>;
 
 /** A named interface between a part and the places that take it. */
 export const VehicleMountSchema = strictObject({
@@ -976,6 +1017,16 @@ const VehicleEngineSchema = pipe(
     idleLitresPerSimHour: Positive,
     /** What each kilowatt-hour of work at the crank costs on top. */
     litresPerKilowattHour: Positive,
+    /** The charge a start takes from the vehicle's batteries, as the engine catches. */
+    startWattHours: pipe(
+      Positive,
+      check(
+        (wattHours) => Math.round(wattHours * POWER_UNITS.amount) >= 1,
+        'a start must cost at least one microjoule',
+      ),
+    ),
+    /** The power a running engine gives back to them, on the simulation clock. */
+    chargingWatts: Positive,
   }),
   check(({ idleRevs, redlineRevs }) => idleRevs < redlineRevs, 'idle must be below the redline'),
   check(
@@ -1254,6 +1305,8 @@ export const ItemSchema = strictObject({
   vehicle: optional(
     strictObject({
       drops: optional(record(Id, Id)),
+      /** The group a vehicle state knows the part by, where no capability tells it from others. */
+      group: optional(Id),
       /** Content identity of the service interface this loose part can occupy. */
       mount: optional(Id),
       service: optional(strictObject(VehicleServiceFields)),
@@ -1377,7 +1430,10 @@ const VehicleFittingSchema = strictObject({
    * inclusive; drawn per world and vehicle (`src/core/inventory.ts`, `Inventory.registerVehicle`).
    */
   stowedFill: optional(record(Id, range(Fraction))),
-  /** The fitting with an opening that closes this part away: its contents are out of reach while that is shut. */
+  /**
+   * The cover that closes this place away, one that opens or comes off: while it is shut, what is at the place, a part
+   * or none, is out of reach.
+   */
   behind: optional(Id),
   /**
    * Each doorway or hatch the part frames, by its opening id, bound to the fittings of the closure that shuts it, which

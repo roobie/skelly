@@ -54,7 +54,7 @@ const openLook = (look: string) => {
     start: 43_200,
     spawn: feet,
     // As the game wires it: the layout's parked builds are registered as the session starts.
-    registerVehicles: (owner) => registerLayoutVehicles(owner, setup.site?.vehicles ?? [], blockSize),
+    registerVehicles: (owner) => registerLayoutVehicles(owner, setup.vehicles),
     terrainDestruction: { terrain: canonical, source: setup },
     isSolid: solid,
     isOpaque: solid,

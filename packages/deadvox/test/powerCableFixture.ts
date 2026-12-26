@@ -236,7 +236,7 @@ export const fixture = (
     content = registry,
     audio = { play: () => undefined },
     piecesSolid = false,
-    wallsOpaque = false,
+    opaque = false,
     onTurretShot,
     actorReady,
   }: {
@@ -250,8 +250,8 @@ export const fixture = (
     audio?: Parameters<typeof createSession>[0]['audio'];
     /** Bodies stop at furniture, as in play; the cable cases walk through it. */
     piecesSolid?: boolean;
-    /** Walls stop sight too, as blocks do in play; the cable cases see through everything. */
-    wallsOpaque?: boolean;
+    /** Walls and pieces stop sight too, as in play; the cable cases see through everything. */
+    opaque?: boolean;
     onTurretShot?: Parameters<typeof createSession>[0]['onTurretShot'];
     /** Which ground actors may move and be met on; all of it when left out. */
     actorReady?: Parameters<typeof createSession>[0]['actorReady'];
@@ -296,7 +296,7 @@ export const fixture = (
     ready: () => true,
     ...(actorReady ? { actorReady } : {}),
     isSolid: (x, y, z) => y === 0 || walls.has(`${x},${y},${z}`) || (piecesSolid && stands?.isSolid(x, y, z) === true),
-    isOpaque: (x, y, z) => wallsOpaque && walls.has(`${x},${y},${z}`),
+    isOpaque: (x, y, z) => opaque && (walls.has(`${x},${y},${z}`) || stands?.obstructs(x, y, z, 'sight') === true),
     ...(onTurretShot ? { onTurretShot } : {}),
     powerDevices: placements,
     powerRegions,

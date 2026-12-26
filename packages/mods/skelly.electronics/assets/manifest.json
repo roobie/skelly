@@ -7,6 +7,7 @@
       "files": [
         "assets/models/aa_battery.glb",
         "assets/models/copper_wire.glb",
+        "assets/models/crystal_focusing_ring.glb",
         "assets/models/fuse.glb",
         "assets/models/night_vision_goggles.glb",
         "assets/models/portable_radio.glb"

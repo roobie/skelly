@@ -43,7 +43,10 @@ export const batteryCapacityMicrojoules = (registry: Registry, type: string): nu
   return consumable?.rechargeable && consumable.capacity * consumable.rechargeable.microjoulesPerCharge;
 };
 
-export const batteryEnergy = (registry: Registry, item: Item): number => {
+export const batteryEnergy = (
+  registry: Registry,
+  item: Pick<Item, 'type' | 'charges' | 'batteryMicrojoules'>,
+): number => {
   const consumable = registry.items.get(item.type)?.consumable;
   if (!consumable?.rechargeable) {
     throw new Error('Battery is not rechargeable');

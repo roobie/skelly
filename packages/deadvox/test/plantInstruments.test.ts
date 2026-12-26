@@ -249,7 +249,7 @@ describe('power switch', () => {
     const control = power.controlAt(entity, hit!.part)!;
     expect(control.enabled).toBe(true);
     power.network.setEnabled(simTimestamp(0), control.id, !control.enabled);
-    expect(power.instruments(entity)?.enabled).toBe(false);
+    expect(power.instruments(entity)).toMatchObject({ enabled: false });
     expect(power.controlAt(entity, hit!.part)?.enabled).toBe(false);
   });
 
@@ -296,7 +296,7 @@ it('reports a housing fault by its blueprint slot name when the housing has no i
 it('depicts a housing away from the world with its instruments as the world last read them, kept as drawn', () => {
   const staged = fixture();
   // Labels paint on a canvas, which the unit run has none of; the depiction does not depend on them.
-  staged.definition.power!.instruments!.labels = [];
+  Object.assign(staged.definition.power!.instruments!, { labels: [] });
   const { inventory, entity, power, requirement, removeRequired } = powered(staged);
   const instruments = new PowerInstruments(1, claimed(staged.registry.inventory, 'player')!.conditionBands);
   const sync = () => instruments.sync(inventory.entities, (housing) => power.instruments(housing), 0);

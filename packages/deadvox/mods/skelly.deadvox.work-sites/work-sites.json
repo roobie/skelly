@@ -11464,10 +11464,10 @@
           ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
           ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
           ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+          ",,HHHHHHHHHHHH,,,,,,,,,,,,,,,,,,,,",
+          ",,HHHHHHHHHHHH,,,,,,,,,,,,,,,,,,,,",
+          ",,HHHHHHHHHHHH,,,,,,,,,,,,,,,,,,,,",
+          ",,HHHHHHHHHHHH,,,,,,,,,,,,,,,,,,,,",
           ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
           ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
           ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
@@ -11668,10 +11668,10 @@
             "..................................",
             "..................................",
             "..................................",
-            "..................................",
-            "..................................",
-            "..................................",
-            "..................................",
+            "..SSSSSSSSSSSS....................",
+            "..SSSSSSSSSSSS....................",
+            "..SSSSSSSSSSSS....................",
+            "..SSSSSSSSSSSS....................",
             "..................................",
             "..................................",
             "..................................",
@@ -11755,8 +11755,11 @@
           "role": "trim"
         },
         "H": {
-          "facing": "e",
-          "furniture": "site_hulk_crane_truck"
+          "vehicle": {
+            "blueprint": "hoist",
+            "facing": "n",
+            "state": "roadside"
+          }
         },
         "K": {
           "facing": "e",
@@ -15576,7 +15579,11 @@
           "loot": "hq_field_supplies"
         },
         "h": {
-          "furniture": "site_hulk_tactical"
+          "vehicle": {
+            "blueprint": "light_tactical_vehicle",
+            "facing": "e",
+            "state": "army"
+          }
         },
         "k": {
           "furniture": "crate",
@@ -15777,16 +15784,16 @@
           ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
           "###############################,,,,,,,",
           "#.........#........#..........#,,,,,,,",
-          "#.........#........#..........#,,,,,,,",
-          "#.........#........#..........#,,,,,,,",
-          "#.........#........#..........#,,,,,,,",
-          "#.........#........#..........#,,,,,,,",
-          "#.........#........#..........#,,,,,,,",
-          "###############################,,,,,,,",
-          "#.............................#,,,,,,,",
-          "#.............................#,,,,,,,",
-          "###############################,,,,,,,",
-          "#..............#..............#,,,,,,,",
+          "#.........#........#..........#,hhhhh,",
+          "#.........#........#..........#,hhhhh,",
+          "#.........#........#..........#,hhhhh,",
+          "#.........#........#..........#,hhhhh,",
+          "#.........#........#..........#,hhhhh,",
+          "###############################,hhhhh,",
+          "#.............................#,hhhhh,",
+          "#.............................#,hhhhh,",
+          "###############################,hhhhh,",
+          "#..............#..............#,hhhhh,",
           "#..............#..............#,,,,,,,",
           "#..............#..............#,,,,,,,",
           "#..............#..............#,,,,,,,",
@@ -16105,16 +16112,16 @@
             "......................................",
             "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS.......",
             "SAAAAAAAAASAAAAAAAASAAAAAAAAAAS.......",
-            "SAAAAAAAAASAAAAAAAASAAAAAAAAAAS.......",
-            "SAAAAAAAAASAAAAAAAASAAAAAAAAAAS.......",
-            "SAAAAAAAAASAAAAAAAASAAAAAAAAAAS.......",
-            "SAAAAAAAAASAAAAAAAASAAAAAAAAAAS.......",
-            "SAAAAAAAAASAAAAAAAASAAAAAAAAAAS.......",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS.......",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS.......",
-            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS.......",
-            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS.......",
-            "SAAAAAAAAAAAAAASAAAAAAAAAAAAAAS.......",
+            "SAAAAAAAAASAAAAAAAASAAAAAAAAAAS.SSSSS.",
+            "SAAAAAAAAASAAAAAAAASAAAAAAAAAAS.SSSSS.",
+            "SAAAAAAAAASAAAAAAAASAAAAAAAAAAS.SSSSS.",
+            "SAAAAAAAAASAAAAAAAASAAAAAAAAAAS.SSSSS.",
+            "SAAAAAAAAASAAAAAAAASAAAAAAAAAAS.SSSSS.",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS.SSSSS.",
+            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS.SSSSS.",
+            "SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAS.SSSSS.",
+            "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS.SSSSS.",
+            "SAAAAAAAAAAAAAASAAAAAAAAAAAAAAS.SSSSS.",
             "SAAAAAAAAAAAAAASAAAAAAAAAAAAAAS.......",
             "SAAAAAAAAAAAAAASAAAAAAAAAAAAAAS.......",
             "SAAAAAAAAAAAAAASAAAAAAAAAAAAAAS.......",
@@ -16339,7 +16346,11 @@
           "loot": "hq_field_supplies"
         },
         "h": {
-          "furniture": "site_hulk_tactical"
+          "vehicle": {
+            "blueprint": "light_tactical_vehicle",
+            "facing": "e",
+            "state": "army"
+          }
         },
         "k": {
           "furniture": "crate",
@@ -16594,7 +16605,11 @@
           "loot": "hq_field_supplies"
         },
         "h": {
-          "furniture": "site_hulk_tactical"
+          "vehicle": {
+            "blueprint": "light_tactical_vehicle",
+            "facing": "e",
+            "state": "army"
+          }
         },
         "k": {
           "furniture": "crate",
@@ -19108,11 +19123,11 @@
           ",,,,,,,,,,,,,,,,,,,####,,,,,,,,,,,",
           ",HHHHHHHHHHHHHHH,,,#..#,,,,,,,,,,,",
           ",HHHHHHHHHHHHHHH,,,#..#,,,,,,,,,,,",
-          ",HHHHHHHHHHHHHHH,,,####,,,,,,,,,,,",
-          ",HHHHHHHHHHHHHHH,,,,,,,,,,,,,,,,,,",
-          ",HHHHHHHHHHHHHHH,,,,,,,,,,,,,,,,,,",
-          ",HHHHHHHHHHHHHHH,,,,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+          ",HHHHHHHHHHHHHHH,,,####hhhhhhhhhh,",
+          ",HHHHHHHHHHHHHHH,,,,,,,hhhhhhhhhh,",
+          ",HHHHHHHHHHHHHHH,,,,,,,hhhhhhhhhh,",
+          ",HHHHHHHHHHHHHHH,,,,,,,hhhhhhhhhh,",
+          ",,,,,,,,,,,,,,,,,,,,,,,hhhhhhhhhh,",
           ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
           ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
           "##################################",
@@ -19312,11 +19327,11 @@
             "...................SSSS...........",
             ".SSSSSSSSSSSSSSS...SAAS...........",
             ".SSSSSSSSSSSSSSS...SAAS...........",
-            ".SSSSSSSSSSSSSSS...SSSS...........",
-            ".SSSSSSSSSSSSSSS..................",
-            ".SSSSSSSSSSSSSSS..................",
-            ".SSSSSSSSSSSSSSS..................",
-            "..................................",
+            ".SSSSSSSSSSSSSSS...SSSSSSSSSSSSSS.",
+            ".SSSSSSSSSSSSSSS.......SSSSSSSSSS.",
+            ".SSSSSSSSSSSSSSS.......SSSSSSSSSS.",
+            ".SSSSSSSSSSSSSSS.......SSSSSSSSSS.",
+            ".......................SSSSSSSSSS.",
             "..................................",
             "..................................",
             "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
@@ -19398,8 +19413,11 @@
           "role": "trim"
         },
         "H": {
-          "facing": "e",
-          "furniture": "site_hulk_cargo_truck"
+          "vehicle": {
+            "blueprint": "military_cargo_truck",
+            "facing": "n",
+            "state": "army"
+          }
         },
         "T": {
           "facing": "n",
@@ -19433,8 +19451,11 @@
           "loot": "camp_supplies"
         },
         "h": {
-          "facing": "e",
-          "furniture": "site_hulk_tactical"
+          "vehicle": {
+            "blueprint": "light_tactical_vehicle",
+            "facing": "n",
+            "state": "army"
+          }
         },
         "p": {
           "furniture": "site_pallet_stack",
@@ -20531,16 +20552,16 @@
           "###RRRRRR######RRRRRR######RRRRRR###################",
           "#...........#...........#..............#...........#",
           "#...........#...........#..............#...........#",
-          "#..HHHHHH...#...........#..HHHHHH......#...........#",
-          "#..HHHHHH...#...........#..HHHHHH......#...........#",
-          "#..HHHHHH...#...........#..HHHHHH......#...........#",
-          "#..HHHHHH...#...........#..HHHHHH......#...........#",
-          "#..HHHHHH...#...........#..HHHHHH......#...........#",
-          "#..HHHHHH...#...........#..HHHHHH......#...........#",
-          "#..HHHHHH...#...........#..HHHHHH......#...........#",
-          "#..HHHHHH...#...........#..HHHHHH......#...........#",
-          "#..HHHHHH...#...........#..HHHHHH......#...........#",
-          "#..HHHHHH...#...........#..HHHHHH......#...........#",
+          "#..HHHHHH...#...hhhhh...#..HHHHHH......#...........#",
+          "#..HHHHHH...#...hhhhh...#..HHHHHH......#...........#",
+          "#..HHHHHH...#...hhhhh...#..HHHHHH......#...........#",
+          "#..HHHHHH...#...hhhhh...#..HHHHHH......#...........#",
+          "#..HHHHHH...#...hhhhh...#..HHHHHH......#...........#",
+          "#..HHHHHH...#...hhhhh...#..HHHHHH......#...........#",
+          "#..HHHHHH...#...hhhhh...#..HHHHHH......#...........#",
+          "#..HHHHHH...#...hhhhh...#..HHHHHH......#...........#",
+          "#..HHHHHH...#...hhhhh...#..HHHHHH......#...........#",
+          "#..HHHHHH...#...hhhhh...#..HHHHHH......#...........#",
           "#..HHHHHH...#...........#..HHHHHH......#...........#",
           "#..HHHHHH...#...........#..HHHHHH......#...........#",
           "#..HHHHHH...#...........#..HHHHHH......#...........#",
@@ -20795,16 +20816,16 @@
             "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
             "SAAAAAAAAAAASAAAAAAAAAAASAAAAAAAAAAAAAASAAAAAAAAAAAS",
             "SAAAAAAAAAAASAAAAAAAAAAASAAAAAAAAAAAAAASAAAAAAAAAAAS",
-            "SAASSSSSSAAASAAAAAAAAAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
-            "SAASSSSSSAAASAAAAAAAAAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
-            "SAASSSSSSAAASAAAAAAAAAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
-            "SAASSSSSSAAASAAAAAAAAAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
-            "SAASSSSSSAAASAAAAAAAAAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
-            "SAASSSSSSAAASAAAAAAAAAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
-            "SAASSSSSSAAASAAAAAAAAAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
-            "SAASSSSSSAAASAAAAAAAAAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
-            "SAASSSSSSAAASAAAAAAAAAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
-            "SAASSSSSSAAASAAAAAAAAAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
+            "SAASSSSSSAAASAAASSSSSAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
+            "SAASSSSSSAAASAAASSSSSAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
+            "SAASSSSSSAAASAAASSSSSAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
+            "SAASSSSSSAAASAAASSSSSAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
+            "SAASSSSSSAAASAAASSSSSAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
+            "SAASSSSSSAAASAAASSSSSAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
+            "SAASSSSSSAAASAAASSSSSAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
+            "SAASSSSSSAAASAAASSSSSAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
+            "SAASSSSSSAAASAAASSSSSAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
+            "SAASSSSSSAAASAAASSSSSAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
             "SAASSSSSSAAASAAAAAAAAAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
             "SAASSSSSSAAASAAAAAAAAAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
             "SAASSSSSSAAASAAAAAAAAAAASAASSSSSSAAAAAASAAAAAAAAAAAS",
@@ -20918,7 +20939,11 @@
           "role": "support"
         },
         "H": {
-          "furniture": "site_hulk_cargo_truck"
+          "vehicle": {
+            "blueprint": "military_cargo_truck",
+            "facing": "e",
+            "state": "army"
+          }
         },
         "R": {
           "furniture": "workshop_roller_door"
@@ -20950,7 +20975,11 @@
           "loot": "site_military_stores"
         },
         "h": {
-          "furniture": "site_hulk_tactical"
+          "vehicle": {
+            "blueprint": "light_tactical_vehicle",
+            "facing": "e",
+            "state": "army"
+          }
         },
         "k": {
           "furniture": "crate",
@@ -21152,7 +21181,11 @@
           "role": "support"
         },
         "H": {
-          "furniture": "site_hulk_cargo_truck"
+          "vehicle": {
+            "blueprint": "military_cargo_truck",
+            "facing": "e",
+            "state": "army"
+          }
         },
         "R": {
           "furniture": "workshop_roller_door"
@@ -21184,7 +21217,11 @@
           "loot": "site_military_stores"
         },
         "h": {
-          "furniture": "site_hulk_tactical"
+          "vehicle": {
+            "blueprint": "light_tactical_vehicle",
+            "facing": "e",
+            "state": "army"
+          }
         },
         "k": {
           "furniture": "crate",
@@ -22509,7 +22546,7 @@
         [
           ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
           ",,,,,,,,,,,,,,,====,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,====,,,,,,,,,,,,,,,",
+          ",,,==========,,====,,,,,,,,,,,,,,,",
           ",,,==========,,====,,,,,,,,,,,,,,,",
           ",,,==========,,====,,,,,,,,,,,,,,,",
           ",,,==========,,====,,,,,,,,,,,,,,,",
@@ -22538,7 +22575,7 @@
           ",,,,,,,,,,,,,,,____,,,,,,,,,,,,,,,",
           ",,,,,,,,,,,,,,,____,,,,,,,,,,,,,,,",
           ",,,,,,,,,,,,,,,____,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,____,,,,,,,,,,,,,,,",
+          ",,,HHHHHHHHH,,,____,,,,,,,,,,,,,,,",
           ",,,HHHHHHHHH,,,____,,,,,,,,,,,,,,,",
           ",,,HHHHHHHHH,,,____,,,,,,,,,,,,,,,",
           ",,,HHHHHHHHH,,,____,,,,,,,,,,,,,,,",
@@ -22566,7 +22603,7 @@
           ",,,,,,,,,,,,,,,____,,,,,,,,,,,,,,,",
           ",,,,,,,,,,,,,,,____,,,,,,,,,,,,,,,",
           ",,,,,,,,,,,,,,,____,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,____,,,,,,,,,,,,,,,",
+          ",,,HHHHHHHHH,,,____,,,,,,,,,,,,,,,",
           ",,,HHHHHHHHH,,,____,,,,,,,,,,,,,,,",
           ",,,HHHHHHHHH,,,____,,,,,,,,,,,,,,,",
           ",,,HHHHHHHHH,,,____,,,,,,,,,,,,,,,",
@@ -22594,7 +22631,7 @@
           ",,,,,,,,,,,,,,,____,,,,,,,,,,,,,,,",
           ",,,,,,,,,,,,,,,____,,,,,,,,,,,,,,,",
           ",,,,,,,,,,,,,,,____,,,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,,____,,,,,,,,,,,,,,,",
+          ",,,HHHHHHHHH,,,____,,,,,,,,,,,,,,,",
           ",,,HHHHHHHHH,,,____,,,,,,,,,,,,,,,",
           ",,,HHHHHHHHH,,,____,,,,,,,,,,,,,,,",
           ",,,HHHHHHHHH,,,____,,,,,,,,,,,,,,,",
@@ -22741,7 +22778,7 @@
           [
             "..................................",
             "...............SSSS...............",
-            "...............SSSS...............",
+            "...SSSSSSSSSS..SSSS...............",
             "...SSSSSSSSSS..SSSS...............",
             "...SSSSSSSSSS..SSSS...............",
             "...SSSSSSSSSS..SSSS...............",
@@ -22770,7 +22807,7 @@
             "...............RRRR...............",
             "...............RRRR...............",
             "...............RRRR...............",
-            "...............RRRR...............",
+            "...SSSSSSSSS...RRRR...............",
             "...SSSSSSSSS...RRRR...............",
             "...SSSSSSSSS...RRRR...............",
             "...SSSSSSSSS...RRRR...............",
@@ -22798,7 +22835,7 @@
             "...............RRRR...............",
             "...............RRRR...............",
             "...............RRRR...............",
-            "...............RRRR...............",
+            "...SSSSSSSSS...RRRR...............",
             "...SSSSSSSSS...RRRR...............",
             "...SSSSSSSSS...RRRR...............",
             "...SSSSSSSSS...RRRR...............",
@@ -22826,7 +22863,7 @@
             "...............RRRR...............",
             "...............RRRR...............",
             "...............RRRR...............",
-            "...............RRRR...............",
+            "...SSSSSSSSS...RRRR...............",
             "...SSSSSSSSS...RRRR...............",
             "...SSSSSSSSS...RRRR...............",
             "...SSSSSSSSS...RRRR...............",
@@ -22993,8 +23030,11 @@
           "furniture": "medical_bin_enclosure"
         },
         "H": {
-          "facing": "e",
-          "furniture": "site_hulk_hatchback"
+          "vehicle": {
+            "blueprint": "hatchback",
+            "facing": "n",
+            "state": "roadside"
+          }
         },
         "K": {
           "furniture": "medical_card_file"
@@ -29184,17 +29224,17 @@
         [
           ",,,,,,,,,,,____,,,,,,,,,,,",
           "FFFFFFFFFFF____FFFFFFFFFFF",
-          "Fvvvv,,,,,,____,,,,,,hhhhF",
-          "Fvvvv,uuuu,____pppp,,hhhhF",
-          "Fvvvv,uuuu,____pppp,,hhhhF",
-          "Fvvvv,uuuu,____pppp,,hhhhF",
-          "Fvvvv,uuuu,____,,,,,,hhhhF",
-          "Fvvvv,uuuu,____qqqq,,hhhhF",
-          "Fvvvv,uuuu,____qqqq,,hhhhF",
-          "Fvvvv,uuuu,____qqqq,,hhhhF",
-          "Fvvvv,uuuu,____,,,,,,hhhhF",
-          "Fvvvv,uuuu,____,,,,,,,,,,F",
-          "F,,,,,,,,,,____,,,,,rrrr,F",
+          "F,,,,,,,,,,____,,,,,hhhhhF",
+          "Fvvvvvuuuuu____pppp,hhhhhF",
+          "Fvvvvvuuuuu____pppp,hhhhhF",
+          "Fvvvvvuuuuu____pppp,hhhhhF",
+          "Fvvvvvuuuuu____,,,,,hhhhhF",
+          "Fvvvvvuuuuu____qqqq,hhhhhF",
+          "Fvvvvvuuuuu____qqqq,hhhhhF",
+          "Fvvvvvuuuuu____qqqq,hhhhhF",
+          "Fvvvvvuuuuu____,,,,,hhhhhF",
+          "Fvvvvvuuuuu____,,,,,,,,,,F",
+          "Fvvvvvuuuuu____,,,,,rrrr,F",
           "F,rr,,,____________,rrrr,F",
           "F,rr,,,____________,,,,,,F",
           "F,,,,,,#####--#####,,,,,,F",
@@ -29210,17 +29250,17 @@
         [
           ",,,,,,,,,,,____,,,,,,,,,,,",
           "FFFFFFFFFFF____FFFFFFFFFFF",
-          "Fvvvv,,,,,,____,,,,,,hhhhF",
-          "Fvvvv,uuuu,____,,,,,,hhhhF",
-          "Fvvvv,uuuu,____,,,,,,hhhhF",
-          "Fvvvv,uuuu,____,,,,,,hhhhF",
-          "Fvvvv,uuuu,____,,,,,,hhhhF",
-          "Fvvvv,uuuu,____,,,,,,hhhhF",
-          "Fvvvv,uuuu,____,,,,,,hhhhF",
-          "Fvvvv,uuuu,____,,,,,,hhhhF",
-          "Fvvvv,uuuu,____,,,,,,hhhhF",
-          "Fvvvv,uuuu,____,,,,,,,,,,F",
-          "F,,,,,,,,,,____,,,,,rrrr,F",
+          "F,,,,,,,,,,____,,,,,hhhhhF",
+          "Fvvvvvuuuuu____,,,,,hhhhhF",
+          "Fvvvvvuuuuu____,,,,,hhhhhF",
+          "Fvvvvvuuuuu____,,,,,hhhhhF",
+          "Fvvvvvuuuuu____,,,,,hhhhhF",
+          "Fvvvvvuuuuu____,,,,,hhhhhF",
+          "Fvvvvvuuuuu____,,,,,hhhhhF",
+          "Fvvvvvuuuuu____,,,,,hhhhhF",
+          "Fvvvvvuuuuu____,,,,,hhhhhF",
+          "Fvvvvvuuuuu____,,,,,,,,,,F",
+          "Fvvvvvuuuuu____,,,,,rrrr,F",
           "F,rr,,,____________,rrrr,F",
           "F,rr,,,____________,,,,,,F",
           "F,,,,,,#####--#####,,,,,,F",
@@ -29236,17 +29276,17 @@
         [
           ",,,,,,,,,,,____,,,,,,,,,,,",
           "FFFFFFFFFFF____FFFFFFFFFFF",
-          "Fvvvv,,,,,,____,,,,,,hhhhF",
-          "Fvvvv,uuuu,____,,,,,,hhhhF",
-          "Fvvvv,uuuu,____,,,,,,hhhhF",
-          "Fvvvv,uuuu,____,,,,,,hhhhF",
-          "Fvvvv,uuuu,____,,,,,,hhhhF",
-          "Fvvvv,uuuu,____,,,,,,hhhhF",
-          "Fvvvv,uuuu,____,,,,,,hhhhF",
-          "Fvvvv,uuuu,____,,,,,,hhhhF",
-          "Fvvvv,uuuu,____,,,,,,hhhhF",
-          "Fvvvv,uuuu,____,,,,,,,,,,F",
-          "F,,,,,,,,,,____,,,,,,,,,,F",
+          "F,,,,,,,,,,____,,,,,hhhhhF",
+          "Fvvvvvuuuuu____,,,,,hhhhhF",
+          "Fvvvvvuuuuu____,,,,,hhhhhF",
+          "Fvvvvvuuuuu____,,,,,hhhhhF",
+          "Fvvvvvuuuuu____,,,,,hhhhhF",
+          "Fvvvvvuuuuu____,,,,,hhhhhF",
+          "Fvvvvvuuuuu____,,,,,hhhhhF",
+          "Fvvvvvuuuuu____,,,,,hhhhhF",
+          "Fvvvvvuuuuu____,,,,,hhhhhF",
+          "Fvvvvvuuuuu____,,,,,,,,,,F",
+          "Fvvvvvuuuuu____,,,,,,,,,,F",
           "F,,,,,,____________,,,,,,F",
           "F,,,,,,____________,,,,,,F",
           "F,,,,,,#####--#####,,,,,,F",
@@ -29263,16 +29303,16 @@
           ",,,,,,,,,,,____,,,,,,,,,,,",
           "FFFFFFFFFFF____FFFFFFFFFFF",
           "F,,,,,,,,,,____,,,,,,,,,,F",
-          "F,,,,,uuuu,____,,,,,,,,,,F",
-          "F,,,,,uuuu,____,,,,,,,,,,F",
-          "F,,,,,uuuu,____,,,,,,,,,,F",
-          "F,,,,,uuuu,____,,,,,,,,,,F",
-          "F,,,,,uuuu,____,,,,,,,,,,F",
-          "F,,,,,uuuu,____,,,,,,,,,,F",
-          "F,,,,,uuuu,____,,,,,,,,,,F",
-          "F,,,,,uuuu,____,,,,,,,,,,F",
-          "F,,,,,uuuu,____,,,,,,,,,,F",
-          "F,,,,,,,,,,____,,,,,,,,,,F",
+          "F,,,,,uuuuu____,,,,,,,,,,F",
+          "F,,,,,uuuuu____,,,,,,,,,,F",
+          "F,,,,,uuuuu____,,,,,,,,,,F",
+          "F,,,,,uuuuu____,,,,,,,,,,F",
+          "F,,,,,uuuuu____,,,,,,,,,,F",
+          "F,,,,,uuuuu____,,,,,,,,,,F",
+          "F,,,,,uuuuu____,,,,,,,,,,F",
+          "F,,,,,uuuuu____,,,,,,,,,,F",
+          "F,,,,,uuuuu____,,,,,,,,,,F",
+          "F,,,,,uuuuu____,,,,,,,,,,F",
           "F,,,,,,____________,,,,,,F",
           "F,,,,,,____________,,,,,,F",
           "F,,,,,,#####--#####,,,,,,F",
@@ -29348,17 +29388,17 @@
           [
             "...........RRRR...........",
             "SSSSSSSSSSSRRRRSSSSSSSSSSS",
-            "SSSSS......RRRR......SSSSS",
-            "SSSSS.SSSS.RRRRSSSS..SSSSS",
-            "SSSSS.SSSS.RRRRSSSS..SSSSS",
-            "SSSSS.SSSS.RRRRSSSS..SSSSS",
-            "SSSSS.SSSS.RRRR......SSSSS",
-            "SSSSS.SSSS.RRRRSSSS..SSSSS",
-            "SSSSS.SSSS.RRRRSSSS..SSSSS",
-            "SSSSS.SSSS.RRRRSSSS..SSSSS",
-            "SSSSS.SSSS.RRRR......SSSSS",
-            "SSSSS.SSSS.RRRR..........S",
-            "S..........RRRR.....SSSS.S",
+            "S..........RRRR.....SSSSSS",
+            "SSSSSSSSSSSRRRRSSSS.SSSSSS",
+            "SSSSSSSSSSSRRRRSSSS.SSSSSS",
+            "SSSSSSSSSSSRRRRSSSS.SSSSSS",
+            "SSSSSSSSSSSRRRR.....SSSSSS",
+            "SSSSSSSSSSSRRRRSSSS.SSSSSS",
+            "SSSSSSSSSSSRRRRSSSS.SSSSSS",
+            "SSSSSSSSSSSRRRRSSSS.SSSSSS",
+            "SSSSSSSSSSSRRRR.....SSSSSS",
+            "SSSSSSSSSSSRRRR..........S",
+            "SSSSSSSSSSSRRRR.....SSSS.S",
             "S.SS...RRRRRRRRRRRR.SSSS.S",
             "S.SS...RRRRRRRRRRRR......S",
             "S......SSSSS..SSSSS......S",
@@ -29374,17 +29414,17 @@
           [
             "...........RRRR...........",
             "SSSSSSSSSSSRRRRSSSSSSSSSSS",
-            "SSSSS......RRRR......SSSSS",
-            "SSSSS.SSSS.RRRR......SSSSS",
-            "SSSSS.SSSS.RRRR......SSSSS",
-            "SSSSS.SSSS.RRRR......SSSSS",
-            "SSSSS.SSSS.RRRR......SSSSS",
-            "SSSSS.SSSS.RRRR......SSSSS",
-            "SSSSS.SSSS.RRRR......SSSSS",
-            "SSSSS.SSSS.RRRR......SSSSS",
-            "SSSSS.SSSS.RRRR......SSSSS",
-            "SSSSS.SSSS.RRRR..........S",
-            "S..........RRRR.....SSSS.S",
+            "S..........RRRR.....SSSSSS",
+            "SSSSSSSSSSSRRRR.....SSSSSS",
+            "SSSSSSSSSSSRRRR.....SSSSSS",
+            "SSSSSSSSSSSRRRR.....SSSSSS",
+            "SSSSSSSSSSSRRRR.....SSSSSS",
+            "SSSSSSSSSSSRRRR.....SSSSSS",
+            "SSSSSSSSSSSRRRR.....SSSSSS",
+            "SSSSSSSSSSSRRRR.....SSSSSS",
+            "SSSSSSSSSSSRRRR.....SSSSSS",
+            "SSSSSSSSSSSRRRR..........S",
+            "SSSSSSSSSSSRRRR.....SSSS.S",
             "S.SS...RRRRRRRRRRRR.SSSS.S",
             "S.SS...RRRRRRRRRRRR......S",
             "S......SSSSS..SSSSS......S",
@@ -29400,17 +29440,17 @@
           [
             "...........RRRR...........",
             "SSSSSSSSSSSRRRRSSSSSSSSSSS",
-            "SSSSS......RRRR......SSSSS",
-            "SSSSS.SSSS.RRRR......SSSSS",
-            "SSSSS.SSSS.RRRR......SSSSS",
-            "SSSSS.SSSS.RRRR......SSSSS",
-            "SSSSS.SSSS.RRRR......SSSSS",
-            "SSSSS.SSSS.RRRR......SSSSS",
-            "SSSSS.SSSS.RRRR......SSSSS",
-            "SSSSS.SSSS.RRRR......SSSSS",
-            "SSSSS.SSSS.RRRR......SSSSS",
-            "SSSSS.SSSS.RRRR..........S",
-            "S..........RRRR..........S",
+            "S..........RRRR.....SSSSSS",
+            "SSSSSSSSSSSRRRR.....SSSSSS",
+            "SSSSSSSSSSSRRRR.....SSSSSS",
+            "SSSSSSSSSSSRRRR.....SSSSSS",
+            "SSSSSSSSSSSRRRR.....SSSSSS",
+            "SSSSSSSSSSSRRRR.....SSSSSS",
+            "SSSSSSSSSSSRRRR.....SSSSSS",
+            "SSSSSSSSSSSRRRR.....SSSSSS",
+            "SSSSSSSSSSSRRRR.....SSSSSS",
+            "SSSSSSSSSSSRRRR..........S",
+            "SSSSSSSSSSSRRRR..........S",
             "S......RRRRRRRRRRRR......S",
             "S......RRRRRRRRRRRR......S",
             "S......SSSSS..SSSSS......S",
@@ -29427,16 +29467,16 @@
             "...........RRRR...........",
             "SSSSSSSSSSSRRRRSSSSSSSSSSS",
             "S..........RRRR..........S",
-            "S.....SSSS.RRRR..........S",
-            "S.....SSSS.RRRR..........S",
-            "S.....SSSS.RRRR..........S",
-            "S.....SSSS.RRRR..........S",
-            "S.....SSSS.RRRR..........S",
-            "S.....SSSS.RRRR..........S",
-            "S.....SSSS.RRRR..........S",
-            "S.....SSSS.RRRR..........S",
-            "S.....SSSS.RRRR..........S",
-            "S..........RRRR..........S",
+            "S.....SSSSSRRRR..........S",
+            "S.....SSSSSRRRR..........S",
+            "S.....SSSSSRRRR..........S",
+            "S.....SSSSSRRRR..........S",
+            "S.....SSSSSRRRR..........S",
+            "S.....SSSSSRRRR..........S",
+            "S.....SSSSSRRRR..........S",
+            "S.....SSSSSRRRR..........S",
+            "S.....SSSSSRRRR..........S",
+            "S.....SSSSSRRRR..........S",
             "S......RRRRRRRRRRRR......S",
             "S......RRRRRRRRRRRR......S",
             "S......SSSSS..SSSSS......S",
@@ -29529,7 +29569,11 @@
           "loot": "garage_stock"
         },
         "h": {
-          "furniture": "site_hulk_hatchback"
+          "vehicle": {
+            "blueprint": "hatchback",
+            "facing": "e",
+            "state": "yard"
+          }
         },
         "p": {
           "furniture": "workshop_scrap_pile",
@@ -29546,10 +29590,18 @@
           "furniture": "workbench"
         },
         "u": {
-          "furniture": "site_hulk_4x4"
+          "vehicle": {
+            "blueprint": "classic_4x4",
+            "facing": "e",
+            "state": "yard"
+          }
         },
         "v": {
-          "furniture": "site_hulk_saloon"
+          "vehicle": {
+            "blueprint": "saloon",
+            "facing": "e",
+            "state": "yard"
+          }
         },
         "z": {
           "chance": 0.5,
@@ -29734,7 +29786,11 @@
           "loot": "garage_stock"
         },
         "h": {
-          "furniture": "site_hulk_hatchback"
+          "vehicle": {
+            "blueprint": "hatchback",
+            "facing": "e",
+            "state": "yard"
+          }
         },
         "p": {
           "furniture": "workshop_scrap_pile",
@@ -29751,10 +29807,18 @@
           "furniture": "workbench"
         },
         "u": {
-          "furniture": "site_hulk_4x4"
+          "vehicle": {
+            "blueprint": "classic_4x4",
+            "facing": "e",
+            "state": "yard"
+          }
         },
         "v": {
-          "furniture": "site_hulk_saloon"
+          "vehicle": {
+            "blueprint": "saloon",
+            "facing": "e",
+            "state": "yard"
+          }
         },
         "z": {
           "chance": 0.5,

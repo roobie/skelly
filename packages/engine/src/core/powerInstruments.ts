@@ -16,6 +16,8 @@ export const CHARGER_START_PART = 'start';
 
 type Piece = Pose & { readonly pos: Readonly<Vec3> };
 type Look = NonNullable<NonNullable<FurnitureDef['power']>['instruments']>;
+/** A look that stands on a face of its piece; a turret's turns about its pivot instead. */
+type FaceLook = Extract<Look, { kind: 'plant' | 'charger' }>;
 interface Row {
   readonly position: Readonly<Vec3>;
   readonly size: Readonly<Vec3>;
@@ -60,16 +62,25 @@ const FACE_AXES: Readonly<Record<InstrumentFace, readonly [Vec3, Vec3, Vec3]>> =
   ],
 };
 
-export const faceAxes = ({ face = '-z' }: Pick<Look, 'face'>): readonly [Vec3, Vec3, Vec3] => FACE_AXES[face];
+export const faceAxes = ({ face = '-z' }: Pick<FaceLook, 'face'>): readonly [Vec3, Vec3, Vec3] => FACE_AXES[face];
 
 /** A face's point as the piece's own, blocks from the origin cell's centre: the look's offset plus the point turned. */
-export const facePoint = (look: Pick<Look, 'face' | 'offset'>, [x, y, z]: Readonly<Vec3>): Vec3 => {
+export const facePoint = (look: Pick<FaceLook, 'face' | 'offset'>, [x, y, z]: Readonly<Vec3>): Vec3 => {
   const [ax, ay, az] = faceAxes(look);
   return look.offset.map((value, axis) => value + x * ax[axis]! + y * ay[axis]! + z * az[axis]!) as Vec3;
 };
 
+/** The light an instrument's lamp casts and where it stands; a turret's lens only glows and lights nothing. */
+export const instrumentLamp = (look: Look | undefined) => {
+  if (look === undefined || look.kind === 'turret') {
+    return;
+  }
+  const { position, color, intensity, radius } = look.kind === 'plant' ? look.run : look.lamp;
+  return { offset: facePoint(look, position), shine: { color, intensity, radius } };
+};
+
 /** A face's box extent in the piece's axes. */
-const faceSize = (look: Pick<Look, 'face'>, [x, y, z]: Readonly<Vec3>): Vec3 => {
+const faceSize = (look: Pick<FaceLook, 'face'>, [x, y, z]: Readonly<Vec3>): Vec3 => {
   const [ax, ay, az] = faceAxes(look);
   return [0, 1, 2].map((axis) => Math.abs(x * ax[axis]! + y * ay[axis]! + z * az[axis]!)) as Vec3;
 };
@@ -90,7 +101,7 @@ const worldBox = (piece: Piece, furniture: FurnitureDef, low: Vec3, high: Vec3):
  * The world boxes, in blocks, of instrument boxes: positions are blocks from the origin cell's centre in the face's own
  * axes, plus the look's offset, as the lamp's are (`src/core/sitePower.ts`, `emitterOf`).
  */
-const instrumentBoxes = (piece: Piece, furniture: FurnitureDef, look: Look, rows: readonly Row[]): WorldBox[] =>
+const instrumentBoxes = (piece: Piece, furniture: FurnitureDef, look: FaceLook, rows: readonly Row[]): WorldBox[] =>
   rows.map(({ position, size }) => {
     const centre = facePoint(look, position);
     const half = faceSize(look, size).map((value) => value / 2);
@@ -106,7 +117,9 @@ const instrumentBoxes = (piece: Piece, furniture: FurnitureDef, look: Look, rows
  */
 export const powerSwitchBoxes = (piece: Piece, furniture: FurnitureDef): WorldBox[] => {
   const look = furniture.power?.instruments;
-  return look?.switch ? instrumentBoxes(piece, furniture, look, [...look.switch.on, ...look.switch.off]) : [];
+  return look && look.kind !== 'turret' && look.switch
+    ? instrumentBoxes(piece, furniture, look, [...look.switch.on, ...look.switch.off])
+    : [];
 };
 
 /** The world boxes, in blocks, a charger's START button fills in either pose. */
@@ -347,8 +360,13 @@ export const powerInstrumentIssues = (registry: Registry, furniture: FurnitureDe
   if (!look) {
     return issues;
   }
-  return [
-    ...issues,
-    ...(look.kind === 'plant' ? plantIssues(registry, furniture, look) : chargerIssues(furniture, look)),
-  ];
+  if (look.kind === 'plant') {
+    return [...issues, ...plantIssues(registry, furniture, look)];
+  }
+  if (look.kind === 'charger') {
+    return [...issues, ...chargerIssues(furniture, look)];
+  }
+  return furniture.turret
+    ? issues
+    : [...issues, { path: '.power.instruments', message: 'a turret look needs a turret piece' }];
 };

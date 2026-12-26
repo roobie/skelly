@@ -27,6 +27,7 @@
     "optic_hunting_3_9x"
   ],
   "placedOnly": [
+    "laser_emitter",
     "camp_armoury_key",
     "camp_supply_manifest",
     "camp_hq_safe_key",

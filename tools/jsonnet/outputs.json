@@ -261,6 +261,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.rural-sites/templates-medical.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.battery-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.battery-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.battery-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.battery-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.battery-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.battery-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.belly-look/layouts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.belly-look/layouts.json"
     },
@@ -651,26 +663,6 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.debug/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.debug/pack/manifest.json"
-    },
-    {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/layouts.jsonnet",
-      "output": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/layouts.json"
-    },
-    {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/pack/manifest.content.ts",
-      "output": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/pack/manifest.json"
-    },
-    {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/starts.jsonnet",
-      "output": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/starts.json"
-    },
-    {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/templates.jsonnet",
-      "output": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/templates.json"
-    },
-    {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/vehicles.jsonnet",
-      "output": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/vehicles.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.fence-look/pack/manifest.content.ts",
@@ -2625,6 +2617,14 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.truck-controls-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.turret-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.turret-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.turret-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.turret-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.tutorial.debug/catalogue.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.tutorial.debug/catalogue.json"
     },
@@ -2659,6 +2659,26 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-drive-look/starts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-drive-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-track/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-track/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-track/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-track/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-track/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-track/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-track/templates.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-track/templates.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-track/vehicles.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-track/vehicles.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.vehicle-yard-look/layouts.content.ts",
@@ -3179,6 +3199,10 @@
     {
       "source": "packages/mods/skelly.electric-power/thermal-plant.jsonnet",
       "output": "packages/mods/skelly.electric-power/thermal-plant.json"
+    },
+    {
+      "source": "packages/mods/skelly.electric-power/turret.content.ts",
+      "output": "packages/mods/skelly.electric-power/turret.json"
     },
     {
       "source": "packages/mods/skelly.electronics/assets/manifest.content.ts",

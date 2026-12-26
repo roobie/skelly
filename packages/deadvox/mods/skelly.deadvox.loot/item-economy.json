@@ -1345,6 +1345,12 @@
       "usage": ["Residential", "Industrial", "Medical", "Hunting", "Police", "Military", "Infected"]
     },
     {
+      "id": "laser_emitter",
+      "notLoot": true,
+      "tiers": [],
+      "usage": []
+    },
+    {
       "id": "fuse",
       "notLoot": false,
       "tiers": ["Tier1", "Tier2", "Tier3"],

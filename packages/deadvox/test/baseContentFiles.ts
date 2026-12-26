@@ -59,13 +59,17 @@ export const doorTrailLookSources = (): ContentSource[] => {
   return admitted.sources;
 };
 
-/** The base stack plus the drive spike's pack, as that start mod is admitted in the product. */
-export const driveSpikeSources = (): ContentSource[] => {
+/** The base stack plus the vehicle track's pack, as that start mod is admitted in the product. */
+export const vehicleTrackSources = (): ContentSource[] => {
   const admitted = admitPacks(
-    selectFolderClosure([DEFAULT_STACK, 'skelly.deadvox.scenario.drive-spike'], readAvailablePacks(process.cwd()), []),
+    selectFolderClosure(
+      [DEFAULT_STACK, 'skelly.deadvox.scenario.vehicle-track'],
+      readAvailablePacks(process.cwd()),
+      [],
+    ),
   );
   if (admitted.issues.length > 0) {
-    throw new Error(`Drive spike pack admission failed: ${JSON.stringify(admitted.issues)}`);
+    throw new Error(`Vehicle track pack admission failed: ${JSON.stringify(admitted.issues)}`);
   }
   return admitted.sources;
 };

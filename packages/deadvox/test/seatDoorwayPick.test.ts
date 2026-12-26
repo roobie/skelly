@@ -13,7 +13,7 @@ import { Inventory } from '@skelly/engine/inventory';
 import type { Vec3 } from '@skelly/engine/world';
 import { DriveLook, seatedAim } from '@skelly/presentation/vehicles';
 import { describe, expect, it } from 'vitest';
-import { registry, shippedBlueprints } from './seatBuildFixtures.ts';
+import { registry, shippedBlueprints, withDependents } from './seatBuildFixtures.ts';
 
 /** Fractions of an opening's clear volume, along its own axes, that are aimed at. */
 const fractions = [0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95];
@@ -30,34 +30,49 @@ const pointsIn = ({ origin, axes, box }: SeatOpening['volume']): Vec3[] =>
     ),
   );
 
+/** The doors of a shipped build, and all that rests on them. */
+const doorsOf = (blueprint: string): string[] => {
+  const { fittings } = registry.vehicleBlueprints.get(blueprint)!;
+  const doors = fittings.filter(({ part }) => registry.items.get(part)?.vehicle?.capabilities.includes('entry'));
+  return [
+    ...withDependents(
+      doors.map(({ id }) => id),
+      fittings,
+    ),
+  ];
+};
+
 /**
- * Every seat with a way in, of every shipped build, with its doors all shut and all open, and the openings its content
- * names a way through.
+ * Every seat with a way in, of every shipped build, with its doors all shut, all open and all gone, and the openings its
+ * content names a way through.
  */
 const seatsToTry = () =>
   shippedBlueprints.flatMap((blueprint) =>
-    [false, true].flatMap((open) => {
+    (['shut', 'open', 'gone'] as const).flatMap((doors) => {
       const inventory = new Inventory(registry, undefined, new BlockEntities(registry, 1));
-      const id = inventory.registerVehicle({ blueprint, placementKey: 'seat.pick', origin: [8, 1, 8], facing: 'n' });
+      const id = inventory.registerVehicle(
+        { blueprint, placementKey: 'seat.pick', origin: [8, 1, 8], facing: 'n' },
+        doors === 'gone' ? doorsOf(blueprint) : [],
+      );
       const vehicle = () => inventory.vehicles.get(id)!;
       for (const fitting of vehicle().fittings) {
         if (registry.items.get(fitting.item.type)?.vehicle?.opening) {
-          inventory.vehicles.setOpen(registry, id, fitting.id, open);
+          inventory.vehicles.setOpen(registry, id, fitting.id, doors === 'open');
         }
       }
       return vehicle().fittings.flatMap(({ id: seat, wayIn }) =>
-        wayIn ? [{ blueprint, open, vehicle, seat, named: wayIn.flat() }] : [],
+        wayIn ? [{ blueprint, doors, vehicle, seat, named: wayIn.flat() }] : [],
       );
     }),
   );
 
 describe('the doorways of a seat, aimed at from it', () => {
-  it('are each picked by some look within the look’s limits, shut and open, on every shipped seat', () => {
+  it('are each picked by some look within the look’s limits, shut, open and gone, on every shipped seat', () => {
     const { useReachMetres: reachMetres } = reachTuning(registry);
     const seats = seatsToTry();
     expect(seats.length, 'shipped seats with a way in').toBeGreaterThan(0);
 
-    const missed = seats.flatMap(({ blueprint, open, vehicle, seat, named }) => {
+    const missed = seats.flatMap(({ blueprint, doors, vehicle, seat, named }) => {
       const parts = livePartBoxes(registry, vehicle(), new Map());
       const doorways = seatOpenings(registry, vehicle(), seat);
       expect(named, `openings named for ${blueprint} ${seat}`).not.toEqual([]);
@@ -74,7 +89,7 @@ describe('the doorways of a seat, aimed at from it', () => {
           const picked = pickFromSeat({ ...query, ...seatedAim(hips, look) });
           return picked?.kind === 'doorway' && picked.owner === owner && picked.opening === opening;
         });
-        return hit ? [] : [`${blueprint} ${seat} ${opening} ${open ? 'open' : 'shut'}`];
+        return hit ? [] : [`${blueprint} ${seat} ${opening} ${doors}`];
       });
     });
 

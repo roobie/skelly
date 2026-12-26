@@ -2440,15 +2440,64 @@ describe('shambler scenarios', () => {
     });
     const id = ({ type: piece, pos }: PlacedPowerDevice) => power.placedControl({ type: piece, pos })!.id;
 
-    f.hear(power.sounds());
+    f.hear(power.heardSounds());
     f.tick();
     expect(f.horde().mode).not.toBe('noise');
 
     power.network.setEnabled(simTimestamp(f.nowSimSeconds()), id(running!), true);
-    f.hear(power.sounds());
+    f.hear(power.heardSounds());
     f.tick();
     expect(f.horde()).toMatchObject({ mode: 'noise', followed: { source: id(running!) } });
     expect(f.horde().target[0]).toBeGreaterThan(0);
+  });
+
+  it('draws a horde to a sounding siren and never to a powered turret, whose hum is for the player', () => {
+    const f = hordeSoundFixture();
+    const source = 'fixture_source';
+    const sourced = {
+      ...registry,
+      powerDevices: new Map([
+        ...registry.powerDevices,
+        [source, { id: source, kind: 'inexhaustible' as const, priority: 0, outputWatts: 10_000 }],
+      ]),
+      furniture: new Map([
+        ...registry.furniture,
+        [
+          source,
+          { ...registry.furniture.get('siren')!, id: source, power: { device: source, fuelLitres: 0, enabled: true } },
+        ],
+      ]),
+    };
+    // Near enough to be heard were either audible at all, and far enough not to be reached in one tick.
+    const [supply, turret, siren] = (
+      [
+        [source, 40],
+        ['laser_turret', 12],
+        ['siren', -12],
+      ] as const
+    ).map(([type, x]): PlacedPowerDevice => ({ type, pos: [x, 1, 0], grid: 'fixture' }));
+    const power = new SitePower({
+      registry: sourced,
+      devices: [supply!, turret!, siren!],
+      clock: BASE_CLOCK,
+      cycle: DAY_CYCLE,
+      blockSize: BLOCK_SIZE,
+    });
+    const id = ({ type, pos }: PlacedPowerDevice) => power.placedControl({ type, pos })!.id;
+    const enable = (device: PlacedPowerDevice, on: boolean) =>
+      power.network.setEnabled(simTimestamp(f.nowSimSeconds()), id(device), on);
+
+    enable(turret!, true);
+    enable(siren!, false);
+    expect(power.sounds().map(({ key }) => key)).toEqual([id(turret!)]);
+    f.hear(power.heardSounds());
+    f.tick();
+    expect(f.horde().mode).not.toBe('noise');
+
+    enable(siren!, true);
+    f.hear(power.heardSounds());
+    f.tick();
+    expect(f.horde()).toMatchObject({ mode: 'noise', followed: { source: id(siren!) } });
   });
 
   it('gets a horde used to a hum it reached with nothing to attack, and still answers a new sound', () => {

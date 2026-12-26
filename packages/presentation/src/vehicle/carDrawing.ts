@@ -128,7 +128,7 @@ const beamsByPart = (beams: readonly SuspensionBeam[]): ReadonlyMap<string, Susp
 
 /** What the cab shows on one drawn frame. */
 export interface CabState {
-  /** The steering the contact model last applied (`SpikeWorld.appliedSteer`). */
+  /** The steering the contact model last applied. */
   readonly steer: number;
   readonly pedals: PedalReading;
   readonly gauges: GaugeReading;

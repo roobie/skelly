@@ -5,7 +5,7 @@ import type { Site } from '@skelly/engine/internal/core/site.ts';
 import { authoredSkyBoxes } from '@skelly/engine/internal/core/skyField.ts';
 import type { SkyBounds } from '@skelly/engine/internal/core/skylight.ts';
 import { captureSky, growSky, SKY_SHELL, skyDependencyBounds } from '@skelly/engine/internal/core/skySnapshot.ts';
-import { layoutVehicleSkyBoxes, registerLayoutVehicles } from '@skelly/engine/internal/game/layoutVehicles.ts';
+import { registerLayoutVehicles, resolveLayoutVehicles } from '@skelly/engine/internal/game/layoutVehicles.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { buildSkyResult, SkyFields } from '@skelly/engine/sky';
 import { VehicleOccupancy } from '@skelly/engine/vehicles';
@@ -134,9 +134,10 @@ describe('parked vehicles', () => {
 
   it('gives every layout-parked vehicle a field around all of its light-blocking cells', () => {
     const covered = [...registry.layouts.values()].flatMap(({ vehicles = [] }) => {
-      const boxes = layoutVehicleSkyBoxes(registry, vehicles, scale.blockSize, seed);
+      const resolved = resolveLayoutVehicles(registry, vehicles, { blockSize: scale.blockSize, seed });
+      const boxes = resolved.skyBoxes;
       const inventory = new Inventory(registry, undefined, new BlockEntities(registry, seed));
-      registerLayoutVehicles(inventory, vehicles, scale.blockSize);
+      registerLayoutVehicles(inventory, resolved.vehicles);
       const cells = VehicleOccupancy.of(registry, inventory.vehicles, scale.blockSize, 'light').boxes();
       return cells.map((cell) =>
         boxes.some((box) =>

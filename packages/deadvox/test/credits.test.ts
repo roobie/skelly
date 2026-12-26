@@ -38,6 +38,33 @@ describe('creditsViewModel', () => {
     ]);
   });
 
+  it('links the page of every work that a layered source holds', () => {
+    const pages = ['https://example.com/spark', 'https://example.org/bang', 'https://example.com/relay'];
+    const { manifest, issues } = validateManifest('fixture.json', {
+      sources: [
+        {
+          title: 'Spark, bang and relay, layered',
+          url: pages[0],
+          alsoFrom: pages.slice(1),
+          author: 'Jane Doe; John Doe',
+          licence: 'CC-BY-4.0',
+          download: null,
+          files: ['assets/audio/layered.ogg'],
+          changes: 'Layered.',
+        },
+      ],
+    });
+    expect(issues).toEqual([]);
+    const box = document.createElement('div');
+    mountCredits(
+      { about: document.createElement('div'), box, show: document.createElement('a') },
+      manifest,
+      baseScreenText().credits,
+    );
+    const hrefs = [...box.querySelectorAll('.credits a')].map((link) => link.getAttribute('href'));
+    expect(hrefs).toEqual(expect.arrayContaining(pages));
+  });
+
   it('shows original work with no licence as plain text rather than a broken link', () => {
     const { manifest } = validateManifest('fixture.json', {
       sources: [

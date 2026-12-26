@@ -10,6 +10,7 @@ read_if:
   - you pick a real vehicle as the reference for a new one
   - you change what a fuel tank holds, or fill a parked vehicle's tank
   - you change what an engine burns, when it stops, or why a car refuses to start
+  - you change what a start takes from a battery, or how a running engine charges it
   - you fit a part that draws a fuel cap, or change which tank a cap fills
   - you stow a vessel in a vehicle's load-out, or change how full a stowed vessel comes
   - you park a vehicle in a layout, change the ground a parked vehicle stands on or park one with parts open
@@ -17,6 +18,7 @@ read_if:
   - you change how the player gets in, rides in or gets out of a vehicle
   - you change the physics of a moving vehicle, or the terrain colliders under it
   - you change what taking a car's wheels off or putting them on does to where it stands
+  - you change what a wreck is missing or how worn it is, add a vehicle state or a part group
 ---
 
 # Content vehicles
@@ -156,9 +158,9 @@ needs a spread, and validation refuses a load-out without one, so no new vehicle
 vehicle's placement, the fitting and the slot, never by build order, so one world always builds the same load-out and
 adding a fitting shifts no other can (`packages/engine/src/core/fill.ts`, `loadOutFillStreamId`). The drawn level is
 the can's own state from then on, kept by the save like a fill the player pours. A parked vehicle's placement sets what
-its own fittings hold, such as the Holdout 4×4's low tank, and never what its load-out stows: the placement sets the
-vehicle's state, and the kit in its pockets follows the blueprint. A start that needs a known can level puts the can in
-its own kit, whose fill it sets.
+its own fittings hold, such as the Holdout 4×4's low tank, and never how full its load-out's vessels are: a wreck's
+state thins the kit, and how full a vessel that stayed is comes from the blueprint's own spread. A start that needs a
+known can level puts the can in its own kit, whose fill it sets.
 
 Kit in a slot is drawn with its own look, its seat mated to the slot as ports mate
 (`packages/skelly-assets/docs/decisions/0017-stowage-slots.md`), inside its part's posing group, so a part that swings
@@ -186,8 +188,19 @@ while kit is cargo. Its boxes travel with its holding part's projection, apart f
 them and occupancy, a build's bounds, reach, the sky field and removing the part read both
 (`packages/engine/src/core/vehicleProjection.ts`, `blockingBoxes`). A layout keeps clear the ground a parked
 vehicle's factory kit takes up as well as its parts' (`packages/engine/src/core/vehicleProjection.ts`, `parkedBoxes`).
-Kit is picked as itself, by its slot, and a press on it opens the inventory, where its holder is listed, rather than working its holder's opening
-(`packages/engine/src/core/interactionPick.ts`, `nearestVehiclePart`). Stowing or taking out kit is a change of its
+Kit is picked as itself, by its slot (`packages/engine/src/core/interactionPick.ts`, `nearestVehiclePart`). A model
+that bakes no box, as a hand tool's does, is aimed at by the bounds it is drawn in, or its kit would be seen and never
+taken (`packages/engine/src/core/stowage.ts`, `StowedBody.aim`). A tap of the use key takes the aimed kit into the
+hands, by the act that takes a loose item, because what a vehicle carries is fetched to be used and the look already
+says which thing is meant. A part with one slot answers as its kit, since its strap or bracket lies in front of what it
+holds; a part with several does not, since its own wall cannot say which thing is meant. A hold keeps every choice the
+part has, taking first (`packages/presentation/src/ui/vehicleActions.ts`, `targetKit` and `vehiclePress`). Getting in
+and opening are the holder's, so its kit offers them too, and a part held in work offers none of the three, since each
+would be refused (`packages/presentation/src/ui/vehicleActions.ts`, `vehicleOffers`). The player can walk under an open ring, so
+it lasts only while the look finds what it was opened at, and Wield never takes a thing not asked for
+(`packages/presentation/src/ui/vehicleActions.ts`, `vehicleRingAim`). A release that beats the frame closing it acts
+on nothing, whatever the look has moved to (`packages/presentation/src/presentation/play.ts`,
+`closesLeftVehicleRing`). See `test/vehicleKit.test.ts`. Stowing or taking out kit is a change of its
 build, recorded in the store's journal, so only that build re-projects (`packages/engine/src/core/vehicleInstances.ts`,
 `restowed`). A pile resting on kit does not settle when the kit alone is taken out until #2551. Kit is not stowed
 where its cells would close on a body standing there, for the reason a part is not shut on one
@@ -294,6 +307,32 @@ with nothing that rolls is refused before anything wakes its body, which would o
 off never trap a running engine: the starter still switches it off where nothing can carry or drive the build, and an
 engine fitted in another's place has not been started.
 
+### A car starts on its battery
+
+A car that has fuel and a flat or missing battery does not start, so a battery is part of what a player salvages and
+looks after. It is a rechargeable item like a smaller cell, so it keeps its charge when it leaves a car. The batteries
+of one vehicle are one pool, and a start is taken from them as the engine catches, so a starter let go early costs
+nothing. See `packages/engine/src/core/vehicleBattery.ts`, `payStart`.
+
+A running engine gives the charge back on the simulation clock, as it burns, whether or not anyone sits in the car; it
+needs no battery to go on running, so a battery taken out stops nothing until the engine is next off. See
+`packages/engine/src/core/vehicleBattery.ts`, `chargeBatteries`. What a start takes and what a running engine gives are
+content, on the engine (`packages/engine/src/core/schema/items.ts`, `VehicleEngineSchema`).
+
+A parked vehicle's battery is full unless its placement gives it a share
+(`packages/engine/src/core/schema/parkedVehicle.ts`, `ParkedVehicleFields`) or its wreck's state draws one
+([Wrecks](#wrecks)).
+
+### A battery from another car
+
+A flat or missing battery is made good from another car, so a battery comes off every vehicle and fits every one. A
+bonnet is a kind of part too, and one with no hinge comes off, so no battery is ever out of reach. A shut bonnet keeps
+the place under it out of reach, the battery in it or out, at the start of a job, on going on and at its end. Which
+bonnet lies over a battery's tray is written on the battery's place and checked against the models' own boxes, so it
+cannot drift from what the player sees. Reach stays the vehicle's, as for every part job. See
+`packages/engine/src/core/vehicleBlueprint.ts`, `coverIssues`, and `packages/engine/src/core/vehiclePartJob.ts`,
+`coverRefusal`.
+
 ### Fuel tanks hold liquid
 
 A part with the fuel capability is a liquid vessel, and only such a part is one, so a placement that fills a vehicle can
@@ -301,7 +340,7 @@ fill only its tanks; see `packages/engine/src/core/content.ts`, `checkFuelTank`.
 class hold, so a scenario's few litres or full tank reads as it would in a real vehicle. The voxel tank models are
 smaller than real tanks, so their volume is not the measure; see
 `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `fuelTank`. A tank leaves the factory empty, and a parked
-vehicle's placement says what it holds (`packages/engine/src/core/schema/layouts.ts`, `ParkedVehicleFields`), as it
+vehicle's placement says what it holds (`packages/engine/src/core/schema/parkedVehicle.ts`, `ParkedVehicleFields`), as it
 says which parts stand worn.
 
 Each engine names the liquid it burns, petrol or diesel as the real engine does, and each tank takes only its engine's
@@ -362,7 +401,8 @@ costs performance, the cost is what gets solved.
 
 - **Work belongs to the kind of part.** One table holds what every part of a kind asks; a blueprint adds only the mount
   and the place's name. A kind lands on every blueprint of every pack in one change, and content validation keeps it so:
-  a part of a listed kind needs its work, and whatever rests on it needs work too, or it could never come off. See
+  a part of a listed kind needs its work, and so does whatever rests on it and a cover over it that does not open, none
+  of them waiting on the part itself, or it could never come off. See
   `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `partKinds`, and
   `packages/engine/src/core/vehicleBlueprint.ts`, `partWorkIssues`.
 - **A hub is a real fit.** Two vehicles share one only where either's wheel would bolt to the other and take the same
@@ -419,9 +459,11 @@ moment as it poses the saved one, riders and mirrored twins included, so the pic
 comes to rest, as the build is anchored once and not each frame.
 
 A part blocks where it stands, not where it was built: its collision is the bounds of its boxes as posed, and riders
-come along through their carrier (`packages/engine/src/core/vehicleProjection.ts`, `projectBuild`). Picking,
-occupancy, sight and sound all read those boxes, so an open door is walked around, aimed past and heard from where it
-hangs, with no second notion of where the part is to keep in step.
+come along through their carrier (`packages/engine/src/core/vehicleProjection.ts`, `projectBuild`). Occupancy, sight
+and sound all read those bounds, so an open door is walked around and heard from where it hangs, and hides and muffles
+there, with no second notion of where the part is to keep in step. A look meets a part's own shape where it is posed
+instead, so it passes beside a turned part whose bounds reach the eye (`packages/engine/src/core/vehiclePartRay.ts`,
+`vehiclePartAlong`).
 
 A build likewise blocks where it is, not where it was placed. Whatever moves a build away from its placement is the
 one owner of where it is and tells the instance store, and the simulation's readers, which are its cells, picks,
@@ -469,8 +511,8 @@ be tuned to each vehicle's geometry. A part's model declares its clear openings,
 shuts it, and the seat names its ways in, each the openings a body passes, outermost first. A seat reached from two
 sides names two ways rather than the game guessing a second from shape, and an opening is in at most one of them, so
 aiming at an opening says which way is meant. A side open by design is an opening bound to
-nothing, so an open cab, a missing door and a sealed cab differ only in the authored data: the first is passed, the
-second lacks a fitting its opening is bound to, and the third names no way in
+nothing, and a door that is gone leaves its opening as passable as one, since nothing stands in it. A sealed cab names
+no way in, and a part that cannot open, fitted where a door was, leaves no way through
 (`packages/skelly-assets/docs/decisions/0028-vehicle-openings.md`; `packages/engine/src/core/vehicleRoute.ts`,
 `seatRoute`). The links belong to the site, so a refit keeps them.
 
@@ -594,9 +636,6 @@ draws it between the last two physics steps, so the frame rate shows in the pict
   how fast any body may move. A unit small enough to ease a car gently out of a wall caps speed below the fastest
   builds, and one large enough for them shoves an overlapped car. The two never matter at once, so the port picks the
   unit before every step from the body's speed (`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `SOLVER_UNITS`).
-  On open flat ground the game handles as the drive spike does. It parts from the spike where a body meets the ground:
-  the smaller unit settles a contact a little differently, and the port's envelopes and the spike's boxes do not touch
-  the same edges.
 - **Each piece of ground has one mesh for its slopes.** A save holds the solver's state, every collider in it whole. A
   solid hull for each slope triangle made up nearly all of a moving car's save and stalled the game at each autosave
   (`packages/deadvox/src/vehicleMotion/terrainSurfaces.ts`, `pieceColliders`). The mesh is the slope's surface with
@@ -608,6 +647,37 @@ draws it between the last two physics steps, so the frame rate shows in the pict
   kerb that a slope covers, a fence post it passes. Walls stop a car without it
   (`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `createRapierPort`). The solver's own contact margin, a couple
   of centimetres, still reaches ahead of the hull, and walls and resting cars rely on it.
+
+### Driving from the seat
+
+Driving and sitting in a car are input contexts of their own, so their keys need no debug gate; see
+`packages/deadvox/CONTROLS.md`, "Driving and seated contexts". The controls advance once per physics step, not per
+frame, so how fast the wheel turns does not depend on the frame rate
+(`packages/engine/src/game/driverControls.ts`, `DriveControls`). While the player sits in the car the avatar is drawn in
+their seat, placed from the same interpolated pose as the build's drawing, so the player reads as in the car through its
+glass and never lags it between steps (`packages/presentation/src/vehicle/driverSeat.ts`, `seatedFigureAt`). The seat
+part's model says where hips rest on it, so a build seats its driver by fitting a seat, and the seated pose is the figure
+row's (`packages/mods/skelly.body/figures-player.jsonnet`, `seatedPose`), so a mod changes either as content. The seat
+view looks out of the avatar's own eyes, so it leaves out the head the camera stands in
+(`packages/presentation/src/render/playView.ts`, `looksFromOwnEyes`).
+
+The mouse turns a free look relative to the car's heading (`packages/presentation/src/vehicle/driveLook.ts`,
+`DriveLook`). The look stays where the player leaves it, because a view that springs back fights a driver checking a
+side road; steered back near the centre it eases into the exact centre, so recentring needs no precise aim. Above a
+creeping speed (`FREE_LOOK_SPEED`) the yaw range narrows with speed and the look is eased back inside it, as a driver's
+attention narrows to the road; a passenger's look keeps its full turn, as "Openings and the way to a seat" says.
+
+A part works a pedal because it carries that control's capability, and shows a value because its model says what it
+indicates, so a build gets moving pedals and needles from content alone and code names no part
+(`packages/presentation/src/vehicle/cab.ts`, `pedalClock` and `gaugeClock`). The clutch works itself, so its pedal
+shows what the drive does with it; a driver's own clutch input would be a scope change, since the drive would then
+answer to it. The speedometer reads what the driven wheels turn the gearbox at, as a mechanical one does, so a spinning
+wheel races it and a locked one stops it (`packages/engine/src/core/vehicleDriveline.ts`, `Powertrain`, `roadSpeed`).
+
+The base game drives in first person only (`packages/deadvox/DESIGN.md`, "First person only"). Debugging aids stand
+the camera behind the car, and aim it at the wheel, pedals and gauges
+(`packages/deadvox/src/debug/driveView/driveView.ts`, `createDriveDebugView`). One key cycles the whole-car views from
+the seat view, so a further one is one more entry; an aim at a part of the cab is picked on its own.
 
 ### A car without wheels
 
@@ -643,6 +713,53 @@ a slope, and what falls off the roof may land under it.
 - **The Work on screen judges the shown site alone, and its rows share verdicts until reach changes,** because
   judging where a car would go takes long enough to stall the screen. Start, and the job, judge for themselves. A
   refusal for somebody in the way is asked again while it shows, since they can leave without reach changing.
+
+### Wrecks
+
+A vehicle parked with a state is a wreck: a vehicle with parts missing and damaged, so whatever a player can do to a
+car they can do to it. The state is a content row that holds the chances, and the game draws what is gone from the
+world's seed and the placement's key; see `packages/engine/src/core/vehicleState.ts`, `drawVehicleState`. The sites'
+states are rows of `packages/mods/skelly.ground-vehicles/vehicles.jsonnet`, `vehicleStates`.
+
+The Gauntlet's wrecks are not yet these but furniture with a vehicle's look, until #2732 replaces them; see
+`packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.city/gauntlet-city.libsonnet`, `cars`.
+
+- **The save holds the state's name, not the parts,** so a site full of wrecks costs a save next to nothing until the
+  player changes one.
+- **Each number has a stream of its own,** so a part added to a blueprint does not redraw the rest of every wreck.
+- **One severity moves all a wreck's chances,** which gives near-whole cars and bare shells rather than many alike. It
+  and what falls with its support shift the shares a player meets, so a row is set by counting drawn wrecks and not by
+  reading its numbers.
+- **A part is taken only if its group is in the row,** so frames, cabs and axles stay. The capability names the group,
+  and an item whose capabilities tell it apart from nothing names its own.
+- **A wreck always lacks something a player must find before driving it.** Driving is open wherever a car is, so a row
+  names the groups of which at least one goes: whatever a car needs to start and move. A vehicle's batteries go together,
+  as its wheels do, since one left behind would start it.
+- **A battery left on a wreck may be flat,** so finding one in place is not yet finding a start. The row says how many
+  are, and how much the others hold at most, as it does for fuel.
+- **What the placement says by hand holds,** and the draw leaves those parts and what they rest on alone. A part
+  removed by hand takes what rests on it, as the draw does, so an author names the engine and not its starter. Removing
+  one wheel by hand does not count as removing the set, so the state still takes the rest, or another group it must
+  take.
+- **Only a whole vehicle is parked,** so that a wreck can be made whole again: it rolls, has an engine, carries a battery
+  to start it and seats a driver who can get in, before anything is taken off. A state that could take so much that no
+  build is left is refused too, from the worst any draw can do rather than from drawing. See
+  `packages/engine/src/core/parkedVehicles.ts`, `parkedVehicleIssues`.
+- **A wreck without wheels is built lying,** lower than it was placed, so it needs nothing saved and no part of the
+  world loaded. It is taken to stand on a flat floor.
+- **World setup decides once which parts stand open,** and the sky, the session and the benchmarks read that answer, so
+  none can disagree about where a vehicle stands. A part the state opens stays open only where its whole swing is clear
+  of walls, fixtures, rising ground and the vehicles as they stand by then, and where it does not reach under the floor
+  it was parked on or the ground. A part carried by one the state opens stays shut, since two motions are not composed
+  for it. A part the placement opens by hand is the author's word: it stays open and the vehicle rests on it. See
+  `packages/engine/src/game/layoutVehicles.ts`, `resolveLayoutVehicles`.
+- **A building plan parks a vehicle as it places a piece,** drawn as the room for the whole vehicle, so a yard of wrecks
+  is authored with the walls around it and turns with them. The plan writes no placement key: it comes from the world
+  cell, so like vehicles side by side differ and the same world gives the same ones. See
+  `packages/engine/src/core/templates.ts`, `placedVehicles`.
+- **A search for where an item comes from counts a fitted part only where work takes it off,** and a wreck's state may
+  leave it on. A part no work takes off, or only lifting gear would, is not a source, on a whole car either. See
+  `packages/engine/src/core/reachability.ts`, `addVehicleSources`.
 
 ### Opening parts
 

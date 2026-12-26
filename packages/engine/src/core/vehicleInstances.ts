@@ -150,9 +150,15 @@ export type VehicleFitting<Node> = VehiclePlacement & { readonly item: Node; rea
 export interface VehicleFactory {
   /** The uid of the first item the build made. Its items follow in the order the build creates them. */
   readonly firstUid: number;
+  /** The `vehicleStates` row it was drawn by. What the row takes and wears is drawn again from this, never listed. */
+  readonly state?: string;
+  /** Parts the row would stand open that the place it was parked had no room to. */
+  readonly shut?: readonly string[];
   readonly absent?: readonly string[];
   readonly wear?: Readonly<Record<string, number>>;
   readonly liquids?: Readonly<Record<string, LiquidAmount>>;
+  /** The share of its capacity each named battery starts with. */
+  readonly charge?: Readonly<Record<string, number>>;
   readonly open?: readonly string[];
 }
 
@@ -181,16 +187,24 @@ export interface DrivenState {
    * (`packages/engine/src/core/vehicleFuel.ts`, `burnFuel`). Absent when it owes nothing.
    */
   readonly fuelRemainder?: number;
+  /**
+   * The charge the engine has given that no battery has taken yet, below one microjoule
+   * (`packages/engine/src/core/vehicleBattery.ts`, `chargeBatteries`). Absent when it owes nothing.
+   */
+  readonly chargeRemainder?: number;
 }
 
-const copyDriven = ({ handbrake, powertrain, fuelRemainder }: DrivenState): DrivenState => ({
+const copyDriven = ({ handbrake, powertrain, fuelRemainder, chargeRemainder }: DrivenState): DrivenState => ({
   handbrake,
   ...(powertrain && { powertrain: { ...powertrain } }),
   ...(fuelRemainder && { fuelRemainder }),
+  ...(chargeRemainder && { chargeRemainder }),
 });
 
-const validDriven = ({ handbrake, powertrain, fuelRemainder = 0 }: DrivenState): boolean => {
-  if (!(fuelRemainder >= 0 && fuelRemainder < 1)) {
+const belowOne = (remainder: number): boolean => remainder >= 0 && remainder < 1;
+
+const validDriven = ({ handbrake, powertrain, fuelRemainder = 0, chargeRemainder = 0 }: DrivenState): boolean => {
+  if (!(belowOne(fuelRemainder) && belowOne(chargeRemainder))) {
     return false;
   }
   if (typeof handbrake !== 'boolean' || !powertrain) {
@@ -280,12 +294,15 @@ export const copyVehiclePlacement = ({
   supportedBy: [...supportedBy],
 });
 
-/** Whether a fitting is closed away: the part it is behind is fitted and shut. A missing closure hides nothing. */
-export const shutAway = (vehicle: Pick<VehicleInstance, 'fittings'>, fittingId: string): boolean => {
-  const behind = vehicle.fittings.find(({ id }) => id === fittingId)?.behind;
+/** Whether the closure `behind` names is fitted and shut. A missing closure hides nothing. */
+export const shutBehind = (vehicle: Pick<VehicleInstance, 'fittings'>, behind: string | undefined): boolean => {
   const closure = behind === undefined ? undefined : vehicle.fittings.find(({ id }) => id === behind);
   return closure !== undefined && !closure.open;
 };
+
+/** Whether a fitting is closed away, by the closure it is behind. */
+export const shutAway = (vehicle: Pick<VehicleInstance, 'fittings'>, fittingId: string): boolean =>
+  shutBehind(vehicle, vehicle.fittings.find(({ id }) => id === fittingId)?.behind);
 
 /** A fitting with its placement copied and its part given as `item`, so a save, a restore and a rebuild keep its pose. */
 export const copyVehicleFitting = <From, To>(fitting: VehicleFitting<From>, item: To): VehicleFitting<To> => ({
@@ -555,7 +572,7 @@ const projectVehicleFitting = (registry: Registry, fitting: VehicleInstance['fit
 };
 
 /** A build's sites under the same rule content is checked by (`vehicleBlueprint.ts`, `vehicleSitesIssues`). */
-const assertSites = (registry: Registry, vehicle: VehicleInstance): void => {
+const assertSites = (registry: Registry, vehicle: Pick<VehicleInstance, 'sites' | 'fittings'>): void => {
   const fitted = new Map(vehicle.fittings.map(({ id, item }) => [id, item.type]));
   const [issue] = vehicleSitesIssues(registry, vehicle.sites, (support) => fitted.get(support));
   if (issue) {
@@ -579,7 +596,10 @@ export const buildDrive = (
   return admission.topology;
 };
 
-const validateBuild = (registry: Registry, vehicle: VehicleInstance): void => {
+const validateBuild = (
+  registry: Registry,
+  vehicle: Pick<VehicleInstance, 'blueprint' | 'sites' | 'fittings'>,
+): void => {
   if (vehicle.blueprint !== undefined && !registry.vehicleBlueprints.has(vehicle.blueprint)) {
     throw new Error(`Unknown vehicle blueprint ${vehicle.blueprint}`);
   }
@@ -619,6 +639,19 @@ const validateBuild = (registry: Registry, vehicle: VehicleInstance): void => {
     }
   }
   buildDrive(vehicle, placed);
+};
+
+/** Why `build` could not be held, by the checks every held build has passed. */
+export const buildProblem = (
+  registry: Registry,
+  build: Pick<VehicleInstance, 'blueprint' | 'sites' | 'fittings'>,
+): string | undefined => {
+  try {
+    validateBuild(registry, build);
+    return undefined;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
 };
 
 /**
@@ -787,13 +820,13 @@ export class VehicleInstances {
     return this.drives.entries();
   }
 
-  /** A changed engine starts stopped and owing no fuel: what ran and what was owed were the one before's. */
+  /** A changed engine starts stopped, owing no fuel or charge: what ran and what was owed were the one before's. */
   private forgetEngineState(registry: Registry, id: number, before: VehicleInstance, after: VehicleInstance): void {
     const engineUid = ({ fittings }: VehicleInstance) =>
       fittings.find(({ item }) => registry.items.get(item.type)?.vehicle?.engine)?.item.uid;
     const state = this.drives.get(id);
     if (state && engineUid(before) !== engineUid(after)) {
-      const { fuelRemainder: _, powertrain, ...kept } = state;
+      const { fuelRemainder: _, chargeRemainder: __, powertrain, ...kept } = state;
       this.drives.set(id, {
         ...kept,
         ...(powertrain && {

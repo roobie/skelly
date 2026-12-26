@@ -23,7 +23,10 @@ export interface OpeningVolume {
 /** One opening on the way to a seat. */
 export interface RouteOpening {
   readonly volume: OpeningVolume;
-  /** The fittings that shut it, which all stand open for it to be passed; none for a side open by design. */
+  /**
+   * The fittings that shut it, which all stand open for it to be passed; none for a side open by design, or one whose
+   * doors are all gone.
+   */
   readonly closures: readonly string[];
   /** A hatch is passed from above, a door from the side. */
   readonly hatch: boolean;
@@ -90,9 +93,9 @@ interface PlacedOpening extends RouteOpening {
 }
 
 /**
- * The opening `opening` of the fitting `owner` as the build stands, or undefined when the build no longer has it whole:
- * the owner is gone or is another part, or a fitting that shuts it is missing or is a part that cannot open. A mount may
- * take such a part, and it would read as a side open by design, or as a door with no way to work it.
+ * The opening `opening` of the fitting `owner` as the build stands, or undefined when the build no longer has it: the
+ * owner is gone or is another part, or a part that cannot open stands where a door did. A mount may take such a part,
+ * and it would read as a door with no way to work it. A door that is gone leaves its opening to be passed.
  */
 const placedOpening = (
   registry: Registry,
@@ -107,11 +110,8 @@ const placedOpening = (
   if (!(fitting && authored) || closures === undefined) {
     return undefined;
   }
-  const opens = (closure: string): boolean => {
-    const type = vehicle.fittings.find(({ id }) => id === closure)?.item.type;
-    return registry.items.get(type ?? '')?.vehicle?.opening !== undefined;
-  };
-  if (closures && !closures.every(opens)) {
+  const doors = (closures ?? []).flatMap((closure) => vehicle.fittings.filter(({ id }) => id === closure));
+  if (!doors.every(({ item }) => registry.items.get(item.type)?.vehicle?.opening !== undefined)) {
     return undefined;
   }
   const placed = ([x, y, z]: Readonly<Vec3>): Vec3 => [fitting.mirror ? -x : x, y, z];
@@ -126,7 +126,7 @@ const placedOpening = (
       axes: [turnedBy(pose, n), turnedBy(pose, u), turnedBy(pose, across)],
       box: authored.envelope,
     },
-    closures: closures ?? [],
+    closures: doors.map(({ id }) => id),
     hatch: Math.abs(n[1]) > Math.abs(n[0]) + Math.abs(n[2]),
     leaveBy: turnedBy(pose, authored.exit ? placed(authored.exit) : n),
   };

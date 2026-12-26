@@ -105,6 +105,7 @@ import { createSkyEnvironment, type SkyEnvironment } from './skyEnvironment.ts';
 import { StepOffset } from './stepOffset.ts';
 import { TerrainCracks } from './terrainCracks.ts';
 import { TerrainFire } from './terrainFire.ts';
+import { type FiredBeam, TurretBeams } from './turretBeams.ts';
 import { type DrawnPart, VehicleMeshes } from './vehicles.ts';
 
 const corpseBudget = (
@@ -440,6 +441,7 @@ export const createPlayView = (
   const leverProps = new LeverProps(s, gravityMetresPerSimSecondSquared, physicalSolid);
   const acidEffects = new AcidEffects(s, gravityMetresPerSimSecondSquared, config.seed, meshes);
   const castShots = new CastShots(s, (shot) => registry.abilities.get(shot.abilityId)!.projectile);
+  const turretBeams = new TurretBeams();
   const lightTuning = claimed(registry.senses, 'player')!.light;
   const flashlight = new Flashlight(
     scene,
@@ -465,6 +467,7 @@ export const createPlayView = (
     leverProps.group,
     acidEffects.group,
     castShots.group,
+    turretBeams.group,
   );
   // The terrain stays: pagehide is not the end of the view's life. A save checkpoint fires it and play goes on, and
   // the browser can restore the page from bfcache, so freeing the terrain here would leave the view using it freed. A
@@ -499,6 +502,7 @@ export const createPlayView = (
     cables.dispose();
     acidEffects.dispose();
     castShots.dispose();
+    turretBeams.dispose();
     flashlight.dispose();
     lightPool.dispose();
     capsuleShadows.dispose();
@@ -523,9 +527,10 @@ export const createPlayView = (
     models,
     reveal: meshes,
   });
-  /** A piece drawn away from its place keeps the plugs that are in it. */
+  const instruments = new PowerInstruments(s, claimed(registry.inventory, 'player')!.conditionBands, meshes);
+  /** A piece drawn away from its place keeps the plugs that are in it, and a turret its head. */
   const movedPiece = (entity: BlockEntity, def: FurnitureDef) =>
-    cables.withPlugs(furniture.pieceMesh(entity, def), entity, def);
+    instruments.atRest(entity, def, cables.withPlugs(furniture.pieceMesh(entity, def), entity, def));
   const fallDrops = new FallDrops(
     s,
     gravityMetresPerSimSecondSquared,
@@ -544,7 +549,6 @@ export const createPlayView = (
   );
   const pieceFalls = engine.entities.falls.reader();
   const terrainFalls = engine.simulationWorld.falls.reader();
-  const instruments = new PowerInstruments(s, claimed(registry.inventory, 'player')!.conditionBands, meshes);
   const corpses = new CorpseFigures(s, registry, models, { reveal: meshes, ground: restingGround });
   const carriedPiece = new CarriedPiece(
     inventory.entities,
@@ -557,7 +561,10 @@ export const createPlayView = (
   );
   held.attach(carriedPiece.group);
   scene.add(carriedPiece.floorGroup);
-  const placementGhost = new PlacementGhost((entity, def) => furniture.pieceMesh(entity, def), graphics.placementGhost);
+  const placementGhost = new PlacementGhost(
+    (entity, def) => instruments.atRest(entity, def, furniture.pieceMesh(entity, def)),
+    graphics.placementGhost,
+  );
   scene.add(placementGhost.group);
   const playerMeshes = new PlayerMeshes(s, playerFigure, registry.models, models);
   const heldPoint = new Vector3();
@@ -764,6 +771,14 @@ export const createPlayView = (
     leverProps,
     acidEffects,
     castShots,
+    /** The beam of a turret's shot, looked as the turret's own content says. */
+    turretFired: (shot: FiredBeam & { readonly entityUid: number }) => {
+      const piece = engine.entities.byUid(shot.entityUid);
+      const headLook = piece && engine.entities.defOf(piece).power?.instruments;
+      if (headLook?.kind === 'turret') {
+        turretBeams.fired(shot, headLook.beam);
+      }
+    },
     furniture,
     cables,
     placementGhost,
@@ -840,6 +855,7 @@ export const createPlayView = (
       acidEffects.sync(acidGlobs, acidPuddles, registry.actors, dt);
       acidEffects.syncDroplets(actorMeshes.anchors?.() ?? [], dt);
       castShots.sync(castProjectiles, frozen ? 0 : Math.min(time - lastActorStep, 1 / ACTIVE_ACTOR_RATE), dt);
+      turretBeams.sync(dt);
       const hour = hourOfDay(calendar);
       const sky = skyInWeather(skyAt(hour, dayCycle), weather, dayCycle.weather);
       piles.sync(inventory, new Set([...itemThrows.hiddenItemUids, ...fallDrops.hiddenItemUids]), pileGround);
@@ -849,7 +865,7 @@ export const createPlayView = (
       fallDrops.update(dt);
       piles.sync(inventory, new Set([...itemThrows.hiddenItemUids, ...fallDrops.hiddenItemUids]), pileGround);
       furniture.sync(entities, poweredLights(), fallDrops.hiddenPieceUids);
-      instruments.sync(entities, instrumentRead, time);
+      instruments.sync(entities, instrumentRead, time, fallDrops.hiddenPieceUids);
       cables.sync(dt, fallDrops.hiddenPieceUids);
       corpses.sync(inventory);
       decals?.sync(entities);
@@ -989,7 +1005,7 @@ export const createPlayView = (
         meetsView: (source) => lampReach?.meetsView(source, lampCamera, lampCellInView) ?? true,
         fixtures: poweredLights(),
         fires: terrainFire.lights(),
-        glows: [...acidGlows(actorMeshes.anchors?.() ?? []), ...castShots.glows()],
+        glows: [...acidGlows(actorMeshes.anchors?.() ?? []), ...castShots.glows(), ...turretBeams.glows()],
       });
       fixtureReach?.update(lightPool.reachSlots);
       const capsuleStartedRealMs = performance.now();

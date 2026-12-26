@@ -1,8 +1,6 @@
 local shape = import 'tools/jsonnet/lib/furniture-shape.libsonnet';
 local breach = import 'tools/jsonnet/lib/furniture-breach.libsonnet';
-local vehicles = import 'packages/mods/skelly.ground-vehicles/vehicles.libsonnet';
 local detail = import 'tools/jsonnet/lib/door-detail.libsonnet';
-local stripped = import 'packages/mods/skelly.ground-vehicles/stripped.libsonnet';
 breach.breaking(shape.colliding({
   furniture: [
     {
@@ -18,42 +16,6 @@ breach.breaking(shape.colliding({
     },
     { id: 'workshop_service_pit', name: 'Service pit', size: [6, 1, 2], color: '#373a3b', solid: false },
     { id: 'workshop_lift', name: 'Vehicle lift', size: [4, 2, 9], color: '#dfb72f', solid: false },
-    {
-      id: 'workshop_stripped_car',
-      name: 'Stripped car',
-      size: [4, 4, 9],
-      color: '#5b605c',
-      // A 4×4 up on the lift with its wheels, tow hitch and front and rear body panels off.
-      vehicle: vehicles {
-        blueprint: 'classic_4x4',
-        removed: stripped('classic_4x4', [
-          'bonnet',
-          'front_wing_near',
-          'front_wing_far',
-          'headlamp_near',
-          'headlamp_far',
-          'front_bumper',
-          'rear_bumper',
-          'front_door_near',
-          'front_door_far',
-          'tailgate_upper',
-          'tailgate_lower',
-          'spare_wheel',
-          'front_wheel_near',
-          'front_wheel_far',
-          'rear_wheel_near',
-          'rear_wheel_far',
-          'tow_hitch',
-        ]),
-      },
-    },
-    {
-      id: 'workshop_sedan',
-      name: 'Car',
-      size: [4, 3, 10],
-      color: '#8a97a3',
-      vehicle: vehicles { blueprint: 'saloon', removed: [] },
-    },
     {
       id: 'workshop_scrap_pile',
       name: 'Scrap pile',

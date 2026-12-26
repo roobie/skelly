@@ -1,7 +1,7 @@
 import { axlesOf, driverSeatOf, placedFittings, steersByTracks } from '@skelly/engine/vehicles';
 import { describe, expect, it } from 'vitest';
 import { registry } from './snapshotTestSupport.ts';
-import { driveSpikeRegistry, parkedCars } from './vehicleTestSupport.ts';
+import { parkedCars, vehicleTrackRegistry } from './vehicleTestSupport.ts';
 
 // A build with a steering wheel is a road car; a tracked build has none and steers by its tracks.
 const roadCars = parkedCars().filter(({ vehicle }) =>
@@ -27,9 +27,9 @@ describe('the wheel roles of shipped builds', () => {
   });
 });
 
-describe('the builds the drive spike parks on its pad', () => {
-  const content = driveSpikeRegistry();
-  const onPad = new Set(content.layouts.get('driveSpike')?.vehicles?.map(({ blueprint }) => blueprint));
+describe('the builds the vehicle track parks on its pad', () => {
+  const content = vehicleTrackRegistry();
+  const onPad = new Set(content.layouts.get('vehicleTrack')?.vehicles?.map(({ blueprint }) => blueprint));
   const pad = parkedCars(content).filter(({ blueprint }) => onPad.has(blueprint));
 
   it('can each be driven and steered from a driver seat, by roles their content gives them', () => {
@@ -77,8 +77,8 @@ describe('the builds the drive spike parks on its pad', () => {
   });
 });
 
-describe('the cargo truck the drive spike parks', () => {
-  const truck = parkedCars(driveSpikeRegistry()).find(({ blueprint }) => blueprint === 'military_cargo_truck');
+describe('the cargo truck the vehicle track parks', () => {
+  const truck = parkedCars(vehicleTrackRegistry()).find(({ blueprint }) => blueprint === 'military_cargo_truck');
 
   it('finds its wheels on more than two axles, every one spun and driven, with only the front axle steered', () => {
     expect(truck, 'the cargo truck').toBeDefined();

@@ -3,11 +3,11 @@ import { createBaselineCover } from '@skelly/engine/internal/core/baselineCover.
 import { layoutGround, layoutPieces } from '@skelly/engine/internal/core/siteGround.ts';
 import { siteGenerationOf } from '@skelly/engine/internal/core/sitePalette.ts';
 import { expect, it } from 'vitest';
-import { driveSpikeRegistry } from './vehicleTestSupport.ts';
+import { vehicleTrackRegistry } from './vehicleTestSupport.ts';
 
-it('keeps the drive spike treeless even when meadow and open ground grow trees', () => {
-  const registry = driveSpikeRegistry();
-  const layout = registry.layouts.get('driveSpike')!;
+it('keeps the vehicle track treeless even when meadow and open ground grow trees', () => {
+  const registry = vehicleTrackRegistry();
+  const layout = registry.layouts.get('vehicleTrack')!;
   const vegetation = structuredClone(siteGenerationOf(registry).vegetation);
   vegetation.openDensity = 1;
   vegetation.regionProfiles.meadow = { density: 1, treeMix: ['young'] };
@@ -26,5 +26,5 @@ it('keeps the drive spike treeless even when meadow and open ground grow trees',
       }
     }
   }
-  throw new Error('No open ground could grow trees without the drive spike cover');
+  throw new Error('No open ground could grow trees without the track’s cover');
 });

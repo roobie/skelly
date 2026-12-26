@@ -82,6 +82,13 @@ export class DriveLook {
     }
   }
 
+  /** Carries on from `other`: where it looks and whether it is centring, not the seat it follows. */
+  takeFrom(other: DriveLook): void {
+    this.yaw = other.yaw;
+    this.pitch = other.pitch;
+    this.centring = other.centring;
+  }
+
   /** Lets a car moving at `speed` m/s act on the look over `seconds` of simulation time. */
   settle(speed: number, seconds: number): void {
     if (speed <= FREE_LOOK_SPEED || seconds <= 0) {

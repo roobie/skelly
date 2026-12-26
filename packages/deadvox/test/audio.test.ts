@@ -173,21 +173,10 @@ describe('GameAudio vehicle voices', () => {
 });
 
 describe('GameAudio world loops', () => {
-  it('keeps a far-carrying source at its level out to its reference distance, then fades it by distance', async () => {
-    const panners: Record<string, unknown>[] = [];
+  /** Audio whose one sound is a horn, in a running context that makes these nodes. */
+  const hornAudio = (nodes: object): GameAudio => {
     const { context } = countingContext();
-    Object.assign(context, {
-      createBuffer: () => ({ copyToChannel: () => undefined }),
-      createPanner: () => {
-        const panner: Record<string, unknown> = {
-          setPosition: () => undefined,
-          connect: () => undefined,
-          disconnect: () => undefined,
-        };
-        panners.push(panner);
-        return panner;
-      },
-    });
+    Object.assign(context, { createBuffer: () => ({ copyToChannel: () => undefined }), ...nodes });
     vi.stubGlobal('AudioContext', function AudioContextStub() {
       return context;
     });
@@ -207,15 +196,57 @@ describe('GameAudio world loops', () => {
       files: { packs: [], urls: {} },
     });
     audio.unlock();
-    const at = (key: string, metres: number) => ({
-      key,
-      event: 'horn' as never,
-      positionMetres: [metres, 0, 0] as never,
+    return audio;
+  };
+  const at = (key: string, metres: number) => ({
+    key,
+    event: 'horn' as never,
+    positionMetres: [metres, 0, 0] as never,
+  });
+
+  it('keeps a far-carrying source at its level out to its reference distance, then fades it by distance', async () => {
+    const panners: Record<string, unknown>[] = [];
+    const audio = hornAudio({
+      createPanner: () => {
+        const panner: Record<string, unknown> = {
+          setPosition: () => undefined,
+          connect: () => undefined,
+          disconnect: () => undefined,
+        };
+        panners.push(panner);
+        return panner;
+      },
     });
     audio.updateLoops([at('near', 2), at('far', 20)]);
     await vi.waitFor(() => expect(audio.heardSounds).toHaveLength(2));
     const [near, far] = [...audio.heardSounds].sort((a, b) => a.distanceMetres - b.distanceMetres);
     expect(far!.gain / near!.gain).toBeCloseTo(5 / 20);
     expect(panners.map((panner) => panner.refDistance)).toEqual([5, 5]);
+  });
+
+  it('plays a sound listed to play once a single time, and stops it when it leaves the list', async () => {
+    const stopped: boolean[] = [];
+    const audio = hornAudio({
+      createBufferSource: () => ({
+        connect: (to: unknown) => to,
+        disconnect: () => undefined,
+        start: () => undefined,
+        stop(this: { loop?: boolean }) {
+          stopped.push(this.loop === true);
+        },
+      }),
+    });
+    const listed = [at('hum', 2), { ...at('whine', 2), once: true }];
+    audio.updateLoops(listed);
+    await vi.waitFor(() => expect(audio.heardSounds).toHaveLength(2));
+    // Listed on, a voice is neither started again nor stopped.
+    audio.updateLoops(listed);
+    await Promise.resolve();
+    expect(audio.heardSounds).toHaveLength(2);
+    expect(stopped).toEqual([]);
+    audio.updateLoops([at('hum', 2)]);
+    expect(stopped).toEqual([false]);
+    audio.updateLoops([]);
+    expect(stopped).toEqual([false, true]);
   });
 });

@@ -17,12 +17,17 @@ const sizeOf = (id: string): number[] => {
 const depot = sizeOf('military_supply_depot');
 const shed = sizeOf('military_vehicle_shed');
 // Facing north puts each nose along world +x, so the builds stand side by side along z.
-const parked = (blueprint: string, key: string, z: number, open: string[] = []) => ({
+// Every build is fuelled, since an engine does not start on an empty tank.
+const fuel = (liquid: string, litres: number, tank = 'fuel_tank') => ({
+  [tank]: { liquid, volumeMicrolitres: litres * 1_000_000 },
+});
+const gasoline = fuel('gasoline', 30);
+const parked = (blueprint: string, key: string, z: number, liquids: ReturnType<typeof fuel>) => ({
   blueprint,
   placementKey: `vehicleYardLook.${key}`,
   position: [6, ground, z],
   facing: 'n',
-  ...(open.length > 0 ? { open } : {}),
+  liquids,
 });
 const sitesX = 20;
 // The donor's wheels read as used but sound: worth taking, and still not the saloon's factory ones by the dot beside
@@ -82,21 +87,24 @@ export default {
         { template: 'military_vehicle_shed', position: [sitesX, ground, metres(depot[2]!) - 2], rotation: 0 },
       ],
       vehicles: [
-        parked('classic_4x4', 'classic4x4', 0),
-        parked('classic_4x4', 'classic4x4Open', -4, [
-          'front_door_near',
-          'front_door_far',
-          'front_seat_near',
-          'front_seat_back_far',
-          'rear_squab',
-          'tailgate_upper',
-          'tailgate_lower',
-        ]),
-        parked('military_cargo_truck', 'militaryCargoTruck', 4.5),
+        parked('classic_4x4', 'classic4x4', 0, gasoline),
+        {
+          ...parked('classic_4x4', 'classic4x4Open', -4, gasoline),
+          open: [
+            'front_door_near',
+            'front_door_far',
+            'front_seat_near',
+            'front_seat_back_far',
+            'rear_squab',
+            'tailgate_upper',
+            'tailgate_lower',
+          ],
+        },
+        parked('military_cargo_truck', 'militaryCargoTruck', 4.5, fuel('diesel', 100)),
         // Short the front wheel on the hatchback's side.
-        { ...parked('saloon', 'saloon', -8.5), removed: ['front_wheel_far'] },
-        { ...parked('hatchback', 'hatchback', -12.5), wear: donorWheelWear },
-        parked('cv9040', 'cv9040', 10),
+        { ...parked('saloon', 'saloon', -8.5, gasoline), removed: ['front_wheel_far'] },
+        { ...parked('hatchback', 'hatchback', -12.5, gasoline), wear: donorWheelWear },
+        parked('cv9040', 'cv9040', 10, fuel('diesel', 100, 'fuel_tank_near')),
       ],
       actors: [],
       // Behind the shut 4×4, off the builds' levelled lots, so the look link's drive view takes it.

@@ -215,7 +215,7 @@ const flood = (solid: Uint8Array, width: number, depth: number, [sx, sz]: [numbe
 /**
  * The compound's ground as a walker meets it, a block a cell over its rectangle and a margin round it: solid where a
  * child's blocks stand in a body's courses, across every gate but `open`, and over the whole footprint of each `barred`
- * child. Furniture is air, doors and parked hulks alike, so the walk tests the shells and the barriers, not the clutter
+ * child. Furniture and vehicles are air, doors among them, so the walk tests the shells and the barriers, not the clutter
  * inside them.
  */
 const walkGrid = (world: World, open: Gate | 'none', barred: readonly Child[] = []) => {

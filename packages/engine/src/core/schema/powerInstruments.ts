@@ -1,7 +1,10 @@
 import {
   array,
+  check,
   finite,
   literal,
+  minLength,
+  minValue,
   nonEmpty,
   number,
   optional,
@@ -10,6 +13,7 @@ import {
   record,
   strictObject,
   tuple,
+  union,
   variant,
 } from 'valibot';
 import { Color, Count, Id, Name, NonNegative, Positive, PositiveSimSeconds } from './primitives.ts';
@@ -19,6 +23,26 @@ const Position = tuple([Coordinate, Coordinate, Coordinate]);
 const Dimensions = tuple([Positive, Positive, Positive]);
 const Box = strictObject({ position: Position, size: Dimensions, color: Color });
 const Boxes = pipe(array(Box), nonEmpty());
+/**
+ * A round part: its outline, as radii at places along `axis` in rising order, turned about that axis. The axis runs up
+ * for y, to the piece's right for x and out of its front for z, and the places count from `position`.
+ */
+const Turned = strictObject({
+  position: Position,
+  axis: picklist(['x', 'y', 'z']),
+  outline: pipe(
+    array(strictObject({ at: Coordinate, radius: NonNegative })),
+    minLength(2),
+    check(
+      (points) => points.every(({ at }, index) => index === 0 || at >= points[index - 1]!.at),
+      'a falling outline turns the part inside out',
+    ),
+    check((points) => points.some(({ radius }) => radius > 0), 'an outline without a radius draws nothing'),
+  ),
+  sides: pipe(Count, minValue(3)),
+  color: Color,
+});
+const TurretParts = pipe(array(union([Box, Turned])), nonEmpty());
 
 /** The piece axis an instrument face looks out of; the face's own -Z is the axis it looks out of by default. */
 export const FACES = ['-z', '+z', '-x', '+x', '-y', '+y'] as const;
@@ -97,5 +121,39 @@ const ChargerInstrumentsSchema = strictObject({
   latch: strictObject({ set: Boxes, clear: Boxes }),
 });
 
-/** Positions are blocks from the origin cell's centre, in the housing's own axes. */
-export const PowerInstrumentsSchema = variant('kind', [PlantInstrumentsSchema, ChargerInstrumentsSchema]);
+/**
+ * A turret's head and what its shots look like. Positions are blocks from the turret's pivot in the head's own axes,
+ * which look out of -Z.
+ */
+const TurretInstrumentsSchema = strictObject({
+  kind: literal('turret'),
+  /** Turns with the head's yaw only. */
+  yoke: TurretParts,
+  /** Turns with yaw and pitch, as the lens does. */
+  head: TurretParts,
+  /** Dark without power; it glows from `guard` to `locked` as the lock fills. */
+  lens: strictObject({
+    position: Position,
+    size: Dimensions,
+    color: Color,
+    glow: Color,
+    guard: Positive,
+    locked: Positive,
+  }),
+  /** One shot: a line in the turret's beam colour, a flash where it ends and the light both cast. */
+  beam: strictObject({
+    widthMetres: Positive,
+    lifeRealSeconds: Positive,
+    /** The hit's white-hot point and its soft edge: how wide and how long, shorter than the line. */
+    flashRadiusMetres: Positive,
+    flashLifeRealSeconds: Positive,
+    light: strictObject({ intensity: Positive, radiusMetres: Positive }),
+  }),
+});
+
+/** Positions of a plant's or charger's look are blocks from the origin cell's centre, in the housing's own axes. */
+export const PowerInstrumentsSchema = variant('kind', [
+  PlantInstrumentsSchema,
+  ChargerInstrumentsSchema,
+  TurretInstrumentsSchema,
+]);

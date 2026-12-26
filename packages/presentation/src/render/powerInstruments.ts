@@ -8,6 +8,7 @@ import {
   faceAxes,
   type PowerReading,
   rotationOf,
+  type TurretReading,
 } from '@skelly/engine/world';
 import {
   BoxGeometry,
@@ -25,11 +26,15 @@ import {
 import { withHeightFog } from './heightFog.ts';
 import { castsAndReceives } from './shadowFlags.ts';
 import { anchorTurn } from './slotSockets.ts';
+import { type TurretLook, turretPartsGeometry } from './turretParts.ts';
 
 type Look = NonNullable<NonNullable<FurnitureDef['power']>['instruments']>;
 type PlantLook = Extract<Look, { kind: 'plant' }>;
 type ChargerLook = Extract<Look, { kind: 'charger' }>;
-type Box = Look['panel'][number];
+/** A look that stands on a face of its piece; a turret's turns about its pivot instead. */
+type FaceLook = PlantLook | ChargerLook;
+type Box = PlantLook['panel'][number];
+type LampPlace = Pick<PlantLook['run'], 'position' | 'size' | 'color'>;
 type SlotAnchor = NonNullable<FurnitureDef['slotAnchors']>[number];
 type Needle = ChargerLook['dial'];
 type Gauge = NonNullable<PlantLook['gauge']>;
@@ -40,7 +45,7 @@ const needleDegrees = (gauge: Gauge, load: number): number =>
   load > 1 ? gauge.overloadDegrees : gauge.emptyDegrees + (gauge.fullDegrees - gauge.emptyDegrees) * load;
 
 /** The turn from an instrument's face frame to the piece's own axes. */
-const faceTurn = (look: Look): Quaternion => {
+const faceTurn = (look: FaceLook): Quaternion => {
   const [x, y, z] = faceAxes(look).map((axis) => new Vector3(...axis)) as [Vector3, Vector3, Vector3];
   return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, z));
 };
@@ -49,7 +54,7 @@ const faceTurn = (look: Look): Quaternion => {
  * Places a slot's flag on its anchor's mount. The mount is authored in the piece's own axes, so the flag stands in the
  * frame of the face that undoes the face's turn and offset.
  */
-const mountFlag = (frame: Group, { position, orientationDegrees, flagMount }: SlotAnchor, look: Look) => {
+const mountFlag = (frame: Group, { position, orientationDegrees, flagMount }: SlotAnchor, look: FaceLook) => {
   const anchor = anchorTurn(orientationDegrees);
   const turn = faceTurn(look).invert();
   frame.quaternion.copy(turn).multiply(anchor).multiply(anchorTurn(flagMount!.orientationDegrees));
@@ -61,8 +66,8 @@ const mountFlag = (frame: Group, { position, orientationDegrees, flagMount }: Sl
     .applyQuaternion(turn);
 };
 
-/** What every instrument face is built from: its panel and labels, and the parts they share. */
-function instrumentKit(look: Look) {
+/** The parts every instrument is built from, and what frees them. */
+function instrumentKit() {
   const group = new Group();
   const textures: CanvasTexture[] = [];
   const material = (color: string) => withHeightFog(new MeshLambertMaterial({ color }), 'furniture');
@@ -73,7 +78,7 @@ function instrumentKit(look: Look) {
       parent.add(castsAndReceives(mesh));
     }
   };
-  const labelMesh = (label: Look['labels'][number]) => {
+  const labelMesh = (label: FaceLook['labels'][number]) => {
     const canvas = document.createElement('canvas');
     canvas.width = 512;
     canvas.height = Math.max(1, Math.round((canvas.width * label.size[1]) / label.size[0]));
@@ -93,17 +98,14 @@ function instrumentKit(look: Look) {
     mesh.rotation.y = Math.PI;
     return mesh;
   };
-  boxes(look.panel, group);
-  for (const label of look.labels) {
-    group.add(labelMesh(label));
-  }
-  const lamp = (row: PlantLook['run'], name: string) => {
-    const lens = new Mesh(new SphereGeometry(1), material(row.color));
+  const lamp = (row: LampPlace, name: string, parent = group, glow = row.color) => {
+    // A few centimetres wide, so a finer ball shows no difference even at arm's length.
+    const lens = new Mesh(new SphereGeometry(1, 12, 8), material(row.color));
     lens.name = name;
     lens.position.set(...row.position);
     lens.scale.set(...(row.size.map((value) => value / 2) as [number, number, number]));
-    lens.material.emissive.set(row.color);
-    group.add(lens);
+    lens.material.emissive.set(glow);
+    parent.add(lens);
     return lens;
   };
   const pose = (name: string, rows: readonly Box[], parent = group) => {
@@ -149,6 +151,47 @@ function instrumentKit(look: Look) {
   return { group, material, boxes, labelMesh, lamp, pose, needle, dispose };
 }
 
+/** A face look's kit, with its panel and labels drawn. */
+function faceKit(look: FaceLook) {
+  const kit = instrumentKit();
+  kit.boxes(look.panel, kit.group);
+  for (const label of look.labels) {
+    kit.group.add(kit.labelMesh(label));
+  }
+  return kit;
+}
+
+/** A turret's head about its pivot: the yoke turns with the yaw, the head and lens in it also with the pitch. */
+export function createTurretInstrument(look: TurretLook) {
+  const { group, lamp, dispose } = instrumentKit();
+  const part = (name: string, rows: TurretLook['head'], parent: Group) => {
+    const posed = new Group();
+    posed.name = name;
+    const paint = withHeightFog(new MeshLambertMaterial({ vertexColors: true }), 'furniture');
+    posed.add(castsAndReceives(new Mesh(turretPartsGeometry(rows), paint)));
+    parent.add(posed);
+    return posed;
+  };
+  const turning = part('turret:yaw', look.yoke, group);
+  const tilting = part('turret:pitch', look.head, turning);
+  const { guard, locked, glow } = look.lens;
+  const lens = lamp(look.lens, 'lens', tilting, glow);
+  return {
+    group,
+    lens,
+    update(reading: PowerReading, _time: number) {
+      if (reading.kind !== 'turret') {
+        return;
+      }
+      // Yaw turns toward the piece's right, which is a negative turn about its up axis.
+      turning.rotation.y = -reading.yaw;
+      tilting.rotation.x = reading.pitch;
+      lens.material.emissiveIntensity = reading.powered ? guard + (locked - guard) * reading.lock : 0;
+    },
+    dispose,
+  };
+}
+
 /**
  * Geometry is content; this owner only selects the owner's reading and decorates its selected detent. With `anchors`,
  * each slot's flag stands on its anchor's flag mount; without them, on the panel.
@@ -158,7 +201,7 @@ export function createPlantInstrument(
   bands: readonly ConditionBand[],
   anchors?: readonly SlotAnchor[],
 ) {
-  const { group, material, boxes, labelMesh, lamp, pose, needle: makeNeedle, dispose } = instrumentKit(look);
+  const { group, material, boxes, labelMesh, lamp, pose, needle: makeNeedle, dispose } = faceKit(look);
   const run = lamp(look.run, 'run');
   const { dial } = look;
   for (const [index, degrees] of dial.steps.entries()) {
@@ -242,7 +285,7 @@ export function createPlantInstrument(
 
 /** A charger's face: rocker, START latch, CHARGE lamp and cell dial on the face, and its flex in the piece's own axes. */
 export function createChargerInstrument(look: ChargerLook) {
-  const { group, lamp, pose, needle: makeNeedle, dispose } = instrumentKit(look);
+  const { group, lamp, pose, needle: makeNeedle, dispose } = faceKit(look);
   const charge = lamp(look.lamp, 'lamp');
   const switchPoses = { on: pose('switch:on', look.switch.on), off: pose('switch:off', look.switch.off) };
   const latch = { set: pose('latch:set', look.latch.set), clear: pose('latch:clear', look.latch.clear) };
@@ -307,8 +350,14 @@ interface Instrument {
   readonly dispose: () => void;
 }
 
-const createInstrument = (look: Look, bands: readonly ConditionBand[], anchors?: readonly SlotAnchor[]): Instrument =>
-  look.kind === 'plant' ? createPlantInstrument(look, bands, anchors) : createChargerInstrument(look);
+const createInstrument = (look: Look, bands: readonly ConditionBand[], anchors?: readonly SlotAnchor[]): Instrument => {
+  if (look.kind === 'plant') {
+    return createPlantInstrument(look, bands, anchors);
+  }
+  return look.kind === 'charger' ? createChargerInstrument(look) : createTurretInstrument(look);
+};
+
+const RESTING: TurretReading = { kind: 'turret', powered: false, yaw: 0, pitch: 0, lock: 0 };
 
 interface Staged {
   readonly instrument: Instrument;
@@ -319,6 +368,7 @@ interface Staged {
 export class PowerInstruments {
   readonly group = new Group();
   private readonly entries = new Map<BlockEntity, Staged>();
+  private readonly restingHeads = new Map<TurretLook, Instrument>();
   private entities: BlockEntities | undefined;
   private drawn = -1;
   private syncedSimSeconds = 0;
@@ -334,12 +384,18 @@ export class PowerInstruments {
     this.reveal = reveal;
   }
 
-  sync(entities: BlockEntities, read: (entity: BlockEntity) => PowerReading | undefined, time: number): void {
+  sync(
+    entities: BlockEntities,
+    read: (entity: BlockEntity) => PowerReading | undefined,
+    time: number,
+    hiddenPieceUids: ReadonlySet<number> = new Set(),
+  ): void {
     if (this.entities !== entities) {
       this.dispose();
       this.entities = entities;
     }
-    const changes = entities.standingChangesSince(this.drawn) ?? entities.all;
+    // Past what the journal holds, a piece that went is found only among the drawn ones.
+    const changes = entities.standingChangesSince(this.drawn) ?? new Set([...this.entries.keys(), ...entities.all]);
     this.drawn = entities.standing;
     for (const entity of changes) {
       this.restage(entities, entity);
@@ -347,12 +403,35 @@ export class PowerInstruments {
     this.syncedSimSeconds = time;
     for (const [entity, staged] of this.entries) {
       staged.reading = read(entity);
+      // A piece drawn elsewhere, as a falling one is, takes its instrument's place too.
       staged.instrument.group.visible =
-        staged.reading !== undefined && (this.reveal?.isRevealed(entity.pos[0], entity.pos[2]) ?? true);
+        staged.reading !== undefined &&
+        !hiddenPieceUids.has(entity.uid) &&
+        (this.reveal?.isRevealed(entity.pos[0], entity.pos[2]) ?? true);
       if (staged.reading) {
         staged.instrument.update(staged.reading, time);
       }
     }
+  }
+
+  /**
+   * `piece`, drawn away from its place, with a turret's head at rest on it: the head is the piece's shape, where
+   * other instruments show a standing piece's readings. The copy shares what this owner made, so nothing frees it.
+   */
+  atRest(entity: BlockEntity, def: FurnitureDef, piece: Object3D): Object3D {
+    const look = def.power?.instruments;
+    if (look?.kind !== 'turret') {
+      return piece;
+    }
+    let head = this.restingHeads.get(look);
+    if (!head) {
+      head = createTurretInstrument(look);
+      head.update(RESTING, 0);
+      this.restingHeads.set(look, head);
+    }
+    const copy = head.group.clone();
+    this.place(copy, entity, def, look);
+    return new Group().add(piece, copy);
   }
 
   /**
@@ -361,10 +440,10 @@ export class PowerInstruments {
    */
   depicted(entity: BlockEntity, piece: Object3D): Depiction {
     const reading = this.entries.get(entity)?.reading;
-    if (!reading) {
-      return { model: piece, dispose: () => undefined };
+    const def = this.entities?.defOf(entity);
+    if (!(reading && def)) {
+      return { model: def ? this.atRest(entity, def, piece) : piece, dispose: () => undefined };
     }
-    const def = this.entities!.defOf(entity);
     const look = def.power!.instruments!;
     const instrument = createInstrument(look, this.bands, def.slotAnchors);
     this.place(instrument.group, entity, def, look);
@@ -393,17 +472,25 @@ export class PowerInstruments {
     this.place(instrument.group, entity, def, look);
   }
 
-  private place(group: Group, entity: BlockEntity, def: FurnitureDef, look: Look): void {
-    housingFrame(entity, def, this.blockSize)
-      .multiply(new Matrix4().makeTranslation(...look.offset))
-      .multiply(new Matrix4().makeRotationFromQuaternion(faceTurn(look)))
-      .decompose(group.position, group.quaternion, group.scale);
+  private place(group: Object3D, entity: BlockEntity, def: FurnitureDef, look: Look): void {
+    const local =
+      look.kind === 'turret'
+        ? // The pivot is from the piece's corner and the housing frame from its origin cell's centre.
+          new Matrix4().makeTranslation(...(def.turret!.pivot.map((value) => value - 0.5) as [number, number, number]))
+        : new Matrix4()
+            .makeTranslation(...look.offset)
+            .multiply(new Matrix4().makeRotationFromQuaternion(faceTurn(look)));
+    housingFrame(entity, def, this.blockSize).multiply(local).decompose(group.position, group.quaternion, group.scale);
   }
 
   dispose(): void {
     for (const { instrument } of this.entries.values()) {
       instrument.dispose();
     }
+    for (const head of this.restingHeads.values()) {
+      head.dispose();
+    }
+    this.restingHeads.clear();
     this.entries.clear();
     this.group.clear();
     this.drawn = -1;

@@ -135,7 +135,6 @@ import {
   type SiteLayoutDef,
   type TemplateDef,
 } from './schema.ts';
-import { shapeBlocks } from './shapeSolid.ts';
 import { rivalDefaultStarts, startRowIssues } from './startIssues.ts';
 import { stowageSlot } from './stowage.ts';
 import { ownershipShapeIssues } from './templateOwnership.ts';
@@ -148,6 +147,7 @@ import {
   templateSpillIssues,
 } from './templateSpatial.ts';
 import { cellsOf, compileTemplate, findPieces, pieceSize, templateLockIds, templateResolves } from './templates.ts';
+import { paletteVehicleIssues } from './templateVehicles.ts';
 import { vehicleContentIssues } from './vehicleBlueprint.ts';
 import { contentVehicleBlocks } from './vehicleShapeSolid.ts';
 import { checkWearSlots } from './wearSlotContent.ts';
@@ -2681,19 +2681,6 @@ const checkFurnitureColdStore = (registry: Registry, furniture: FurnitureDef, re
   }
 };
 
-/** Whether the piece stops a view through the cell its turret's head turns in. */
-const turretSeesNothing = ({ turret, solid, seeThrough, shape, solidFill }: FurnitureDef): boolean => {
-  if (solid === false || seeThrough) {
-    return false;
-  }
-  const cell = turret!.pivot.map(Math.floor);
-  return (
-    shape === undefined ||
-    solidFill === undefined ||
-    shapeBlocks(shape, solidFill).some((block) => block.every((value, axis) => value === cell[axis]))
-  );
-};
-
 const checkFurnitureTurret = (registry: Registry, furniture: FurnitureDef, report: Report) => {
   const { turret, power } = furniture;
   if (!turret) {
@@ -2701,6 +2688,9 @@ const checkFurnitureTurret = (registry: Registry, furniture: FurnitureDef, repor
   }
   if (registry.powerDevices.get(power?.device ?? '')?.kind !== 'consumer') {
     report('furniture', furniture.id, '.turret', 'a turret draws on a consumer');
+  }
+  if (power?.instruments?.kind !== 'turret') {
+    report('furniture', furniture.id, '.turret', 'a turret needs a turret look for its head');
   }
   if (!registry.damageKinds.has(turret.beam.kind)) {
     report('furniture', furniture.id, '.turret.beam.kind', `no damage kind "${turret.beam.kind}"`);
@@ -2712,11 +2702,11 @@ const checkFurnitureTurret = (registry: Registry, furniture: FurnitureDef, repor
     // An interval, or two turrets firing at once, would swallow a shot.
     report('furniture', furniture.id, '.turret.beam.sound', 'every shot must play and make noise');
   }
+  if (turret.lockSound !== undefined && !registry.sounds.has(turret.lockSound)) {
+    report('furniture', furniture.id, '.turret.lockSound', `no sound event "${turret.lockSound}"`);
+  }
   if (turret.pivot.some((value, axis) => value > furniture.size[axis]!)) {
     report('furniture', furniture.id, '.turret.pivot', 'must stay within the furniture size');
-  }
-  if (turretSeesNothing(furniture)) {
-    report('furniture', furniture.id, '.turret.pivot', 'the piece blocks its own view from there');
   }
 };
 
@@ -2904,6 +2894,28 @@ const checkPaletteObjectRefs = (registry: Registry, entry: PaletteThing): [strin
   return found;
 };
 
+const paletteLootIssues = (
+  registry: Registry,
+  furniture: FurnitureDef | undefined,
+  table: string | undefined,
+): [string, string][] => {
+  if (table === undefined) {
+    return [];
+  }
+  const found: [string, string][] = [];
+  if (!registry.loot.has(table)) {
+    found.push(['.loot', `no loot table "${table}"`]);
+  }
+  if (furniture && furniture.container === undefined) {
+    found.push(['.loot', 'has loot but no container to put it in']);
+  }
+  const misfit = furniture?.container && rolledFitIssue(registry, furniture, table);
+  if (misfit) {
+    found.push(['.loot', misfit]);
+  }
+  return found;
+};
+
 const checkPaletteThing = (registry: Registry, template: TemplateDef, char: string, entry: PaletteThing) => {
   const found: [string, string][] = [];
   const furniture = entry.furniture === undefined ? undefined : registry.furniture.get(entry.furniture);
@@ -2926,17 +2938,11 @@ const checkPaletteThing = (registry: Registry, template: TemplateDef, char: stri
       ),
     ),
   );
-  if (entry.loot !== undefined && !registry.loot.has(entry.loot)) {
-    found.push(['.loot', `no loot table "${entry.loot}"`]);
-  }
-  if (entry.loot !== undefined && furniture && furniture.container === undefined) {
-    found.push(['.loot', 'has loot but no container to put it in']);
-  }
-  const misfit = entry.loot !== undefined && furniture?.container && rolledFitIssue(registry, furniture, entry.loot);
-  if (misfit) {
-    found.push(['.loot', misfit]);
-  }
+  appendAll(found, paletteLootIssues(registry, furniture, entry.loot));
   appendAll(found, checkPaletteObjectRefs(registry, entry));
+  if (entry.vehicle) {
+    appendAll(found, paletteVehicleIssues(registry, template, char, entry.vehicle));
+  }
   return found;
 };
 

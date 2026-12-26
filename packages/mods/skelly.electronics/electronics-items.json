@@ -70,6 +70,15 @@
       "workInProgress": false
     },
     {
+      "buoyancy": "metal",
+      "category": "material",
+      "id": "laser_emitter",
+      "model": "crystal_focusing_ring",
+      "name": "Laser emitter",
+      "size": [1, 2],
+      "workInProgress": false
+    },
+    {
       "buoyancy": "mineral",
       "category": "material",
       "id": "fuse",
