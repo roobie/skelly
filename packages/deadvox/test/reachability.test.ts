@@ -93,31 +93,56 @@ describe('static reachability', () => {
     expect(placed.has(gone.part)).toBe(false);
   });
 
-  /** What a site finds when one car of the test's own blueprint stands in a building it places. */
-  const foundOnWreck = () => {
+  /**
+   * What a site finds when a building it places parks a car of the test's own: a wheel, and a part resting on another,
+   * all of them worked. The one on top is then made unworkable, by no work taking it off or by lifting gear, and may be
+   * one the test's own state takes.
+   */
+  const foundOnWreck = (over: { unworked?: 'fixed' | 'lifted'; mayBeGone?: boolean }) => {
     const registry = knowledgeFixture([]);
     const car = structuredClone(baseline.vehicleBlueprints.get('hatchback')!);
-    const rests = new Set(car.fittings.flatMap(({ supportedBy }) => supportedBy));
-    const isWheel = (part: string) => baseline.items.get(part)!.vehicle!.capabilities.includes('wheel');
-    const wheel = car.fittings.find(({ part, service }) => service && isWheel(part))!;
-    // A part of its own that nothing else rests on, which no work takes off.
-    const fixed = car.fittings.find(
-      ({ id, part }) => !rests.has(id) && car.fittings.filter((other) => other.part === part).length === 1,
-    )!;
-    const fittings = car.fittings.map((fitting) => {
-      const { service: _, ...unworked } = fitting;
-      return fitting === fixed ? unworked : fitting;
-    });
+    const worked = car.fittings.filter(({ service }) => service);
+    const wheel = worked.find(({ part }) => baseline.items.get(part)!.vehicle!.capabilities.includes('wheel'))!;
+    // The other two are parts of the test's own, each of a kind nothing else on the car is.
+    const item = baseline.items.get(wheel.part)!;
+    const [under, top] = worked
+      .filter((fitting) => fitting !== wheel)
+      .slice(0, 2)
+      .map((fitting, at) => {
+        const part = ['fixture_under', 'fixture_top'][at]!;
+        const capability = (['seat', 'stabiliser'] as const)[at]!;
+        registry.items.set(part, {
+          ...item,
+          id: part,
+          vehicle: { ...item.vehicle!, capabilities: [capability], group: part },
+        });
+        return { ...fitting, part };
+      }) as [(typeof worked)[number], (typeof worked)[number]];
+    const fittings = [wheel, under, top].map(({ stowed: _kit, service, ...fitting }) => ({
+      ...fitting,
+      supportedBy: fitting.id === top.id ? [under.id] : [],
+      ...(fitting.id === top.id && over.unworked === 'fixed' ? {} : { service: service! }),
+    }));
     registry.vehicleBlueprints = new Map([[car.id, { ...car, fittings }]]);
+    const kind = baseline.vehiclePartKinds.values().next().value!;
+    registry.vehiclePartKinds = new Map(
+      over.unworked === 'lifted' ? [[kind.id, { ...kind, capability: 'stabiliser', handKilograms: 0 }]] : [],
+    );
+    const shape = baseline.vehicleStates.values().next().value!;
+    const state = {
+      ...shape,
+      id: 'fixture_state',
+      groups: over.mayBeGone ? { [top.part]: { gone: 0.5 } } : {},
+      mustTake: [],
+    };
+    registry.vehicleStates = new Map([[state.id, state]]);
     // A template of exactly the car's room.
     const [width, height, depth] = parkedRoom(registry, { blueprint: car.id, facing: 'n' }, 0.5).size;
     registry.templates.set('fixture_parking', {
       id: 'fixture_parking',
       lootContext: fixtureLootContext(),
       size: [width, height, depth],
-      palette: {
-        V: { vehicle: { blueprint: car.id, facing: 'n', state: baseline.vehicleStates.keys().next().value! } },
-      },
+      palette: { V: { vehicle: { blueprint: car.id, facing: 'n', state: state.id } } },
       layers: Array.from({ length: height }, () => Array.from({ length: depth }, () => 'V'.repeat(width))),
     });
     const home = structuredClone(baseline.layouts.values().next().value!);
@@ -129,13 +154,27 @@ describe('static reachability', () => {
       buildings: [{ template: 'fixture_parking', position: [0, 0, 0], rotation: 0 }],
     });
     const { placed } = checkReachability(registry, new Set(), { sites: new Set([home.id]) });
-    return { placed, wheel: wheel.part, fixed: fixed.part };
+    return { placed, wheel: wheel.part, under: under.part, top: top.part };
   };
 
-  it('finds the wheel of a wreck a building parks, and not a part no work takes off', () => {
-    const { placed, wheel, fixed } = foundOnWreck();
+  it('finds the wheel of a wreck a building parks, and not a part no work takes off or what that rests on', () => {
+    const { placed, wheel, under, top } = foundOnWreck({ unworked: 'fixed' });
     expect(placed.has(wheel)).toBe(true);
-    expect(placed.has(fixed)).toBe(false);
+    expect(placed.has(top)).toBe(false);
+    expect(placed.has(under)).toBe(false);
+  });
+
+  it('holds nothing down under a part no work takes off that the state may have taken', () => {
+    const { placed, under, top } = foundOnWreck({ unworked: 'fixed', mayBeGone: true });
+    expect(placed.has(under)).toBe(true);
+    expect(placed.has(top)).toBe(false);
+  });
+
+  it('gets no part that takes lifting gear to move, nor what that part rests on', () => {
+    const { placed, wheel, under, top } = foundOnWreck({ unworked: 'lifted' });
+    expect(placed.has(wheel)).toBe(true);
+    expect(placed.has(top)).toBe(false);
+    expect(placed.has(under)).toBe(false);
   });
 
   /** A composed site whose one ask stands a building holding furniture that looks like a vehicle, and parks `parked`. */

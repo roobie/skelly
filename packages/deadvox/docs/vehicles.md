@@ -687,7 +687,7 @@ look, until #2732's site work replaces them.
   cell, so like vehicles side by side differ and the same world gives the same ones. See
   `packages/engine/src/core/templates.ts`, `placedVehicles`.
 - **A search for where an item comes from counts a fitted part only where work takes it off,** and a wreck's state may
-  leave it on. A part no work takes off is not a source, on a whole car either. See
+  leave it on. A part no work takes off, or only lifting gear would, is not a source, on a whole car either. See
   `packages/engine/src/core/reachability.ts`, `addVehicleSources`.
 
 ### Opening parts

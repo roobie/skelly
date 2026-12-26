@@ -10,8 +10,8 @@ import type { ScenarioDef, SiteLayoutDef } from './schema.ts';
 import { ordinarySpawnWeights } from './settlementSpawns.ts';
 import { startSkills } from './startState.ts';
 import { type CompiledTemplate, compileMapPiece, compileTemplate, kitSlotChoices } from './templates.ts';
-import { fallenWith } from './vehicleBlueprint.ts';
-import { type HandSet, surelyGone } from './vehicleState.ts';
+import { fallenWith, needsLiftingGear } from './vehicleBlueprint.ts';
+import { type HandSet, mostItCouldLose, surelyGone } from './vehicleState.ts';
 
 interface RecipeDiagnostic {
   recipe: string;
@@ -319,9 +319,53 @@ interface WorldSourceAccumulator {
   actorTypes: Set<string>;
 }
 
+/** Whether some work takes the fitted part off: it offers one, and the job would not refuse it for its weight. */
+const takenOffByWork = (
+  registry: Registry,
+  { part, service }: { readonly part: string; readonly service?: unknown },
+): boolean => {
+  const role = registry.items.get(part)?.vehicle;
+  const offered = service !== undefined || (role?.addon !== undefined && role.service !== undefined);
+  return offered && !(role && needsLiftingGear(registry, part));
+};
+
+/** The fittings every draw of a parked vehicle lacks, and those any draw may lack. */
+const goneFrom = (
+  registry: Registry,
+  state: Parameters<typeof surelyGone>[1] | undefined,
+  blueprint: Parameters<typeof surelyGone>[2],
+  hand: HandSet,
+): { readonly sure: ReadonlySet<string>; readonly possible: ReadonlySet<string> } => {
+  if (!state) {
+    const gone = fallenWith(blueprint.fittings, hand.removed ?? []);
+    return { sure: gone, possible: gone };
+  }
+  return {
+    sure: surelyGone(registry, state, blueprint, hand),
+    possible: mostItCouldLose(registry, state, blueprint, hand),
+  };
+};
+
+/** What the holders rest on, all the way down. */
+const heldUnder = (
+  fittings: readonly { readonly id: string; readonly supportedBy: readonly string[] }[],
+  holders: readonly { readonly supportedBy: readonly string[] }[],
+): ReadonlySet<string> => {
+  const held = new Set<string>();
+  const hold = ({ supportedBy }: (typeof holders)[number]) => {
+    for (const under of fittings.filter(({ id }) => supportedBy.includes(id) && !held.has(id))) {
+      held.add(under.id);
+      hold(under);
+    }
+  };
+  holders.forEach(hold);
+  return held;
+};
+
 /**
  * A parked vehicle is a source of the parts some work takes off it and its state may leave on, and of the kit they may
- * carry. A part no work takes off is none, on a running vehicle too, and so is one held under such a part.
+ * carry. A part no work takes off, or only lifting gear would, is none, on a running vehicle too, and so is one held
+ * under such a part that every draw leaves on.
  */
 const addVehicleSources = (
   registry: Registry,
@@ -333,22 +377,14 @@ const addVehicleSources = (
     return;
   }
   const state = vehicle.state === undefined ? undefined : registry.vehicleStates.get(vehicle.state);
-  const gone = state
-    ? surelyGone(registry, state, blueprint, vehicle)
-    : fallenWith(blueprint.fittings, vehicle.removed ?? []);
+  const { sure: gone, possible: mayBeGone } = goneFrom(registry, state, blueprint, vehicle);
   const left = blueprint.fittings.filter(({ id }) => !gone.has(id));
-  const worked = ({ part, service }: (typeof left)[number]) => {
-    const role = registry.items.get(part)?.vehicle;
-    return service !== undefined || (role?.addon !== undefined && role.service !== undefined);
-  };
-  const held = new Set<string>();
-  const hold = ({ supportedBy }: (typeof left)[number]) => {
-    for (const under of left.filter(({ id }) => supportedBy.includes(id) && !held.has(id))) {
-      held.add(under.id);
-      hold(under);
-    }
-  };
-  left.filter((fitting) => !worked(fitting)).forEach(hold);
+  const worked = (fitting: (typeof left)[number]) => takenOffByWork(registry, fitting);
+  // A part the state may have taken is not sure to be in the way of what it rests on.
+  const held = heldUnder(
+    left,
+    left.filter((fitting) => !(worked(fitting) || mayBeGone.has(fitting.id))),
+  );
   for (const fitting of left) {
     if (worked(fitting) && !held.has(fitting.id)) {
       sources.placed.add(fitting.part);
