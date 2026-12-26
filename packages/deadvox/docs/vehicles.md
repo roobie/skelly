@@ -682,6 +682,13 @@ look, until #2732's site work replaces them.
   it was parked on or the ground. A part carried by one the state opens stays shut, since two motions are not composed
   for it. A part the placement opens by hand is the author's word: it stays open and the vehicle rests on it. See
   `packages/engine/src/game/layoutVehicles.ts`, `resolveLayoutVehicles`.
+- **A building plan parks a vehicle as it places a piece,** drawn as the room for the whole vehicle, so a yard of wrecks
+  is authored with the walls around it and turns with them. The plan writes no placement key: it comes from the world
+  cell, so like vehicles side by side differ and the same world gives the same ones. See
+  `packages/engine/src/core/templates.ts`, `placedVehicles`.
+- **A search for where an item comes from counts a fitted part only where work takes it off,** and a wreck's state may
+  leave it on. A part no work takes off is not a source, on a whole car either. See
+  `packages/engine/src/core/reachability.ts`, `addVehicleSources`.
 
 ### Opening parts
 

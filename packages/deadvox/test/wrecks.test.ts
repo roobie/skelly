@@ -3,9 +3,15 @@
 
 import type { Registry } from '@skelly/engine/content';
 import { parkedVehicleIssues } from '@skelly/engine/internal/core/parkedVehicles.ts';
+import { compileTemplate, placedVehicles } from '@skelly/engine/internal/core/templates.ts';
 import { placeFitting, vehicleContentIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { sweepReach } from '@skelly/engine/internal/core/vehiclePose.ts';
-import { blockingBoxes, projectBuild, vehiclePartBoxesAt } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import {
+  blockingBoxes,
+  parkedRoom,
+  projectBuild,
+  vehiclePartBoxesAt,
+} from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { drawVehicleState, type HandSet } from '@skelly/engine/internal/core/vehicleState.ts';
 import {
   type LayoutVehicle,
@@ -16,7 +22,7 @@ import {
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
 import { starterRefusal } from '@skelly/engine/vehicles';
-import { BlockEntities } from '@skelly/engine/world';
+import { BlockEntities, type Vec3 } from '@skelly/engine/world';
 import { type Motion, posePoint } from '@skelly/motion/motion';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { parkVehicles } from './parkVehicles.ts';
@@ -397,6 +403,42 @@ describe('a wreck in the world', () => {
         max: bound((values) => Math.max(...values), 'max').map(Math.ceil),
       },
     ]);
+  });
+
+  it('gives like cars a template parks side by side their own wrecks, the same for the same world', async () => {
+    const [width, height, depth] = parkedRoom(registry, { blueprint: car.id, facing: 'e' }, scale.blockSize).size;
+    const template = compileTemplate(registry, {
+      id: 'fixture_pair',
+      lootContext: { usage: ['Residential'], tier: 'Tier1' },
+      size: [2 * width + 1, height, depth],
+      palette: { '.': 'air', V: { vehicle: { blueprint: car.id, facing: 'e', state: states[0]!.id } } },
+      layers: Array.from({ length: height }, () =>
+        Array.from({ length: depth }, () => `${'V'.repeat(width)}.${'V'.repeat(width)}`),
+      ),
+    });
+    const vehicles = placedVehicles({
+      template,
+      origin: [spawn[0] + 2, floor, spawn[2] + 2].map(Math.floor) as Vec3,
+      turn: 0,
+    });
+    const parkedWith = (worldSeed: number) => {
+      const inventory = new Inventory(registry, undefined, new BlockEntities(registry, worldSeed));
+      park({ inventory }, vehicles);
+      // Uids follow the order of parking, which is the same here, so two builds compare whole.
+      return builds({ inventory }).map(({ fittings }) =>
+        fittings.map(({ id, open, item }) => ({ id, open, condition: item.condition })),
+      );
+    };
+    const [first, second] = parkedWith(seed);
+    expect(second).not.toEqual(first);
+    expect(parkedWith(seed)).toEqual([first, second]);
+    expect(parkedWith(seed + 1)).not.toEqual([first, second]);
+
+    const runtime = session();
+    park(runtime, vehicles);
+    const resumed = await resume(runtime);
+    park(resumed, vehicles);
+    expect(builds(resumed)).toEqual(builds(runtime));
   });
 
   /** Every way in stands open; the gearbox always goes, which moves nothing and leaves the wheels to the placement. */

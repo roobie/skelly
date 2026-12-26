@@ -3,6 +3,7 @@ import { checkReachability } from '@skelly/engine/internal/core/reachability.ts'
 import type { StartDef } from '@skelly/engine/internal/core/schema/starts.ts';
 import type { SiteLayoutDef } from '@skelly/engine/internal/core/schema.ts';
 import { gameMinutes, simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { parkedRoom } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { FIXTURE_MATERIAL, fixtureBreach, fixtureEconomy, fixtureLootContext } from './economyFixtures.ts';
@@ -60,15 +61,23 @@ const knowledgeFixture = (
 };
 
 const noWorldSources = { sites: new Set<string>() };
+/** A blueprint and two of its parts that work takes off, with nothing on them that no work takes off. */
+const takenOff = () => {
+  const blueprint = baseline.vehicleBlueprints.get('hatchback')!;
+  const [kept, gone] = blueprint.fittings.filter(
+    ({ id, part, service }, at, all) =>
+      service !== undefined &&
+      !all.some((other) => other.supportedBy.includes(id)) &&
+      all.findIndex((other) => other.part === part) === at,
+  );
+  return { blueprint, kept: kept!, gone: gone! };
+};
 
 describe('static reachability', () => {
   it('takes a part fitted to a placed vehicle as a source, and not one the vehicle lacks', () => {
     const registry = knowledgeFixture([{ id: 'fixture_from_vehicle', skills: {} }]);
-    const blueprint = baseline.vehicleBlueprints.values().next().value!;
-    const [kept, gone] = blueprint.fittings.filter(
-      (fitting, at, all) => all.findIndex(({ part }) => part === fitting.part) === at,
-    );
-    const removed = blueprint.fittings.filter(({ part }) => part === gone!.part).map(({ id }) => id);
+    const { blueprint, kept, gone } = takenOff();
+    const removed = blueprint.fittings.filter(({ part }) => part === gone.part).map(({ id }) => id);
     const home = structuredClone(baseline.layouts.values().next().value!);
     registry.layouts.clear();
     registry.layouts.set(home.id, {
@@ -80,14 +89,59 @@ describe('static reachability', () => {
       ],
     });
     const { placed } = checkReachability(registry, new Set(), { sites: new Set([home.id]) });
-    expect(placed.has(kept!.part)).toBe(true);
-    expect(placed.has(gone!.part)).toBe(false);
+    expect(placed.has(kept.part)).toBe(true);
+    expect(placed.has(gone.part)).toBe(false);
+  });
+
+  /** What a site finds when one car of the test's own blueprint stands in a building it places. */
+  const foundOnWreck = () => {
+    const registry = knowledgeFixture([]);
+    const car = structuredClone(baseline.vehicleBlueprints.get('hatchback')!);
+    const rests = new Set(car.fittings.flatMap(({ supportedBy }) => supportedBy));
+    const isWheel = (part: string) => baseline.items.get(part)!.vehicle!.capabilities.includes('wheel');
+    const wheel = car.fittings.find(({ part, service }) => service && isWheel(part))!;
+    // A part of its own that nothing else rests on, which no work takes off.
+    const fixed = car.fittings.find(
+      ({ id, part }) => !rests.has(id) && car.fittings.filter((other) => other.part === part).length === 1,
+    )!;
+    const fittings = car.fittings.map((fitting) => {
+      const { service: _, ...unworked } = fitting;
+      return fitting === fixed ? unworked : fitting;
+    });
+    registry.vehicleBlueprints = new Map([[car.id, { ...car, fittings }]]);
+    // A template of exactly the car's room.
+    const [width, height, depth] = parkedRoom(registry, { blueprint: car.id, facing: 'n' }, 0.5).size;
+    registry.templates.set('fixture_parking', {
+      id: 'fixture_parking',
+      lootContext: fixtureLootContext(),
+      size: [width, height, depth],
+      palette: {
+        V: { vehicle: { blueprint: car.id, facing: 'n', state: baseline.vehicleStates.keys().next().value! } },
+      },
+      layers: Array.from({ length: height }, () => Array.from({ length: depth }, () => 'V'.repeat(width))),
+    });
+    const home = structuredClone(baseline.layouts.values().next().value!);
+    registry.layouts.clear();
+    registry.layouts.set(home.id, {
+      ...home,
+      demo: false,
+      vehicles: [],
+      buildings: [{ template: 'fixture_parking', position: [0, 0, 0], rotation: 0 }],
+    });
+    const { placed } = checkReachability(registry, new Set(), { sites: new Set([home.id]) });
+    return { placed, wheel: wheel.part, fixed: fixed.part };
+  };
+
+  it('finds the wheel of a wreck a building parks, and not a part no work takes off', () => {
+    const { placed, wheel, fixed } = foundOnWreck();
+    expect(placed.has(wheel)).toBe(true);
+    expect(placed.has(fixed)).toBe(false);
   });
 
   /** A composed site whose one ask stands a building holding furniture that looks like a vehicle, and parks `parked`. */
   const carSite = (parked: boolean) => {
     const registry = knowledgeFixture([]);
-    const blueprint = baseline.vehicleBlueprints.values().next().value!;
+    const { blueprint, kept, gone } = takenOff();
     const [template, piece] = [...baseline.templates.values()]
       .flatMap((candidate) =>
         Object.values(candidate.palette).flatMap((entry) =>
@@ -100,10 +154,7 @@ describe('static reachability', () => {
       vehicle: { blueprint: blueprint.id, removed: [], solidFill: 1 },
     });
     const scenario = [...baseline.scenarios.values()].find((candidate) => candidate.kind === 'composedSite')!;
-    const [kept, gone] = blueprint.fittings.filter(
-      (fitting, at, all) => all.findIndex(({ part }) => part === fitting.part) === at,
-    );
-    const removed = blueprint.fittings.filter(({ part }) => part === gone!.part).map(({ id }) => id);
+    const removed = blueprint.fittings.filter(({ part }) => part === gone.part).map(({ id }) => id);
     registry.layouts.clear();
     registry.scenarios.set(scenario.id, {
       ...structuredClone(scenario),
@@ -124,7 +175,7 @@ describe('static reachability', () => {
       ],
     });
     const { placed } = checkReachability(registry, new Set(), { sites: new Set([scenario.id]), starts: [] });
-    return { placed, kept: kept!.part, gone: gone!.part };
+    return { placed, kept: kept.part, gone: gone.part };
   };
 
   it('gets no part from furniture that only looks like a vehicle', () => {

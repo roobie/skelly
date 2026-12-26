@@ -1057,6 +1057,12 @@
           "weight": 1
         },
         {
+          "condition": [0.40000000000000002, 0.90000000000000002],
+          "id": "starter_motor_light",
+          "item": "starter_motor_light",
+          "weight": 1
+        },
+        {
           "id": "nothing",
           "nothing": true,
           "weight": 2
