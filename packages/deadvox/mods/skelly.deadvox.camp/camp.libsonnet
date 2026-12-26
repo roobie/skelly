@@ -608,7 +608,8 @@ local campWallRunCrouchHole = campWallRun + {
         },
         "F": {
           "furniture": "footlocker",
-          "loot": "camp_supplies"
+          "loot": "equipment_locker",
+          "lootUsage": ["Police"]
         }
       },
       "layers": [

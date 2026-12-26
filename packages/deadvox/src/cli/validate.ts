@@ -292,31 +292,7 @@ interface ReachabilityRunContext {
   readonly recordNonDebugBaseline?: ((baseline: NonDebugBaseline) => void) | undefined;
 }
 
-const shouldDeferSharedRepairTarget = (params: {
-  readonly registry: Registry;
-  readonly packs: readonly PackSummary[];
-  readonly startOwner: string | undefined;
-  readonly isProd: boolean;
-  readonly issue: { readonly recipe: string; readonly code?: string | undefined };
-  readonly catalogueExecutableRecipes: ReadonlySet<string> | undefined;
-}): boolean => {
-  const { registry, packs, startOwner, isProd, issue, catalogueExecutableRecipes } = params;
-  if (!(isProd && issue.code === 'repair-target-missing' && catalogueExecutableRecipes?.has(issue.recipe))) {
-    return false;
-  }
-  const recipe = registry.recipes.get(issue.recipe);
-  if (recipe?.coreStage !== undefined) {
-    return false;
-  }
-  const recipeOwner = packOfContent(packs, registry.contentOrigins.get(`recipes:${issue.recipe}`)?.source)?.manifest.id;
-  return recipeOwner === undefined || recipeOwner !== startOwner;
-};
-
-const checkSingleStartCapability = (
-  ctx: ReachabilityRunContext,
-  start: StartDef,
-  catalogueExecutableRecipes?: ReadonlySet<string>,
-): ContentIssue[] => {
+const checkSingleStartCapability = (ctx: ReachabilityRunContext, start: StartDef): ContentIssue[] => {
   const { registry, packs, write, described, reuse, getIndex, recipeScope } = ctx;
   const isProd = isProductionStart(registry, packs, start);
   const startOwner = packOfContent(packs, registry.contentOrigins.get(`starts:${start.id}`)?.source)?.manifest.id;
@@ -365,18 +341,6 @@ const checkSingleStartCapability = (
   }
   const issues: ContentIssue[] = [];
   for (const issue of summary.issues) {
-    if (
-      shouldDeferSharedRepairTarget({
-        registry,
-        packs,
-        startOwner,
-        isProd,
-        issue,
-        catalogueExecutableRecipes,
-      })
-    ) {
-      continue;
-    }
     const origin = registry.contentOrigins.get(`recipes:${issue.recipe}`)!;
     issues.push({
       source: origin.source,
@@ -475,13 +439,10 @@ const expectedOverriddenBaselineOrphans = (
   return expected;
 };
 
-const checkCatalogueLints = (
-  ctx: ReachabilityRunContext,
-  productionStarts: readonly StartDef[],
-): { readonly issues: ContentIssue[]; readonly executableRecipes: ReadonlySet<string> } => {
+const checkCatalogueLints = (ctx: ReachabilityRunContext, productionStarts: readonly StartDef[]): ContentIssue[] => {
   const { registry, packs, reuse, getIndex, recipeScope } = ctx;
   if (productionStarts.length === 0) {
-    return { issues: [], executableRecipes: new Set() };
+    return [];
   }
   const overriddenSites = overriddenProductionSites(registry, packs);
   const productionSites = new Set(productionStarts.map((start) => start.site));
@@ -525,7 +486,6 @@ const checkCatalogueLints = (
     return {
       lints,
       repairIssues,
-      executableRecipes: reachable.executableRecipes,
       unproven: reachable.unproven,
       cleanItems,
     };
@@ -557,23 +517,20 @@ const checkCatalogueLints = (
           return JSON.stringify(registry.items.get(itemId)) !== JSON.stringify(baseline.registry.items.get(itemId));
         })
       : result.lints;
-  return {
-    executableRecipes: result.executableRecipes,
-    issues: [
-      ...result.repairIssues.map((issue) => {
-        const origin = registry.contentOrigins.get(`recipes:${issue.recipe}`)!;
-        return {
-          source: origin.source,
-          path: origin.path + issue.path,
-          message: `Catalogue: ${issue.message}`,
-        };
-      }),
-      ...result.unproven.map((diag) =>
-        capabilityToContentIssue(registry, `starts:${sortedStarts[0]!}`, diag, 'Catalogue: '),
-      ),
-      ...reported.map((lint) => capabilityToContentIssue(registry, `starts:${sortedStarts[0]!}`, lint, 'Catalogue: ')),
-    ],
-  };
+  return [
+    ...result.repairIssues.map((issue) => {
+      const origin = registry.contentOrigins.get(`recipes:${issue.recipe}`)!;
+      return {
+        source: origin.source,
+        path: origin.path + issue.path,
+        message: `Catalogue: ${issue.message}`,
+      };
+    }),
+    ...result.unproven.map((diag) =>
+      capabilityToContentIssue(registry, `starts:${sortedStarts[0]!}`, diag, 'Catalogue: '),
+    ),
+    ...reported.map((lint) => capabilityToContentIssue(registry, `starts:${sortedStarts[0]!}`, lint, 'Catalogue: ')),
+  ];
 };
 
 const checkHoldoutInvariants = (ctx: ReachabilityRunContext): ContentIssue[] => {
@@ -661,12 +618,11 @@ const playableStartIssues = (
   };
 
   const productionStarts = [...registry.starts.values()].filter((start) => isProductionStart(registry, packs, start));
-  const catalogue = checkCatalogueLints(ctx, productionStarts);
   const issues: ContentIssue[] = [];
   for (const start of registry.starts.values()) {
-    issues.push(...checkSingleStartCapability(ctx, start, catalogue.executableRecipes));
+    issues.push(...checkSingleStartCapability(ctx, start));
   }
-  issues.push(...catalogue.issues, ...checkHoldoutInvariants(ctx));
+  issues.push(...checkCatalogueLints(ctx, productionStarts), ...checkHoldoutInvariants(ctx));
   return issues;
 };
 

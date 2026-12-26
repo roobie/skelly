@@ -431,7 +431,8 @@ export const sites: Site[] = [
       B: t.door('steel_armoury_door'),
       x: t.sandbags,
       f: fieldDesk('s'),
-      L: t.stocked('footlocker', 1, 'equipment_locker', 'e'),
+      // Guard-room equipment footlocker carries riot protection (stab vests and helmets) under Police anchor usage.
+      L: t.stocked('footlocker', 1, 'equipment_locker', 'e', { lootUsage: ['Police'] }),
       w: t.thing('workbench', 2),
       k: t.crate('camp_supplies'),
       C: t.thing('counter', 2, 's'),

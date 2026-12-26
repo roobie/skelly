@@ -4,13 +4,5 @@ export default packManifest({
   id: 'skelly.deadvox.scenario.city',
   tier: 'scenario',
   content: ['starts'],
-  dependencies: [
-    'skelly.basic-recipes',
-    'skelly.deadvox.site-generation',
-    'skelly.light-sources',
-    'skelly.medicine',
-    'skelly.melee',
-    'skelly.packaged-foods',
-    'skelly.wearables',
-  ],
+  dependencies: ['skelly.deadvox.site-generation', 'skelly.medicine', 'skelly.packaged-foods', 'skelly.wearables'],
 });
