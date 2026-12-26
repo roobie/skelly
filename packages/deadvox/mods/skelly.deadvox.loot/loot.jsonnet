@@ -314,6 +314,8 @@ local pills(weight, least, parts, of) =
         table('junk', 2),
         table('plant_spares', 1),
         item('road_flare', 1, count=[1, 2]),
+        // No work takes a starter motor off a vehicle, and the machines built in a workshop need one.
+        item('starter_motor_light', 1, condition=[0.4, 0.9]),
         nothing(2),
       ],
     },

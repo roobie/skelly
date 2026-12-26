@@ -10,7 +10,7 @@ import type { Scale } from './scale.ts';
 import { TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
 import { type ActorSpawn, type FurnitureSpawn, type HordeSpawn, lootSourcesOf, type Rect, type Site } from './site.ts';
 import { siteGenerationOf, sitePalette } from './sitePalette.ts';
-import type { Placement } from './templates.ts';
+import { type Placement, placedVehicles } from './templates.ts';
 import { type SiteTerrainPlan, terrainPlacements } from './terrainPlan.ts';
 
 export class CitySite implements Site {
@@ -19,6 +19,7 @@ export class CitySite implements Site {
   readonly registry: Registry;
   readonly plan: CityPlan;
   readonly spawn: Site['spawn'];
+  readonly vehicles: NonNullable<Site['vehicles']>;
   readonly publicCartography: readonly PublicCartographicFeature[];
   /** A scenario site supplies population source resolution for event-created hordes. */
   readonly outfitMixAt?: Site['outfitMixAt'];
@@ -34,6 +35,7 @@ export class CitySite implements Site {
     this.registry = registry;
     this.plan = plan;
     this.paving = sitePalette(registry).paving;
+    this.vehicles = plan.placements.flatMap(placedVehicles);
     this.terrain = {
       kind: 'city',
       data: {

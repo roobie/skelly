@@ -31,11 +31,11 @@ import {
   CityUndergroundSchema,
   FixedLootOverride,
   LayoutRect,
-  ParkedVehicleFields,
   PerimeterCrossingSchema,
   PopulationSchema,
   SiteLayoutSchema,
 } from './layouts.ts';
+import { ParkedVehicleFields } from './parkedVehicle.ts';
 import { Count, GameHours, Id, NonNegative, Positive, PositiveGameHours } from './primitives.ts';
 import { AftermathOddsSchema, CellCoordinate, CellPosition } from './templates.ts';
 

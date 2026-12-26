@@ -44,7 +44,15 @@ interface SpawnThing {
   chance: number;
 }
 
-export type PaletteThing = FurnitureThing | SpawnThing;
+interface VehicleThing {
+  vehicle: {
+    blueprint: string;
+    facing: Face;
+    state?: string;
+  };
+}
+
+export type PaletteThing = FurnitureThing | SpawnThing | VehicleThing;
 
 interface PaletteMaterial {
   role: string;

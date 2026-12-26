@@ -7,9 +7,11 @@ import {
 } from '@skelly/engine/content';
 import type { ContentFile } from '@skelly/engine/internal/core/schema.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { parkedRoom } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { describe, expect, it } from 'vitest';
 import { compileJsonnetFile } from '../../../tools/jsonnet/index.mjs';
 import { FIXTURE_MATERIAL, fixtureBreach, fixtureMaterials, fixtureSounds } from './economyFixtures.ts';
+import { parkedVehicleSources } from './fixtures/parkedVehicles.ts';
 
 // The map kit fixture's route assembly answers a fixture brief; each case breaks one fit rule.
 const KITS = JSON.parse(compileJsonnetFile('packages/deadvox/test/fixtures/jsonnet/map-kits.jsonnet')) as ContentFile;
@@ -707,6 +709,88 @@ describe('building services check', () => {
     const issues = fitIssues(nookAnswer(['open_nook', 'boxed_nook']), nookBrief(), serviceContent());
     expect(rulesOf(issues)).toEqual([{ path: `${ANSWER}.slots`, rule: 'services' }]);
     expect(issues[0]!.message).toContain('nook=piece:boxed_nook');
+  });
+
+  it('reports a fixture its own variant shuts off with a parked vehicle', () => {
+    const cars = parkedVehicleSources();
+    const [wide, high, deep] = parkedRoom(
+      buildRegistry(cars).registry,
+      { blueprint: 'hatchback', facing: 'e' },
+      0.5,
+    ).size;
+    // The room is as wide as the car, so the only way to the fixture at its far end is past the car.
+    const depth = deep + 2;
+    // A floor under the car's room and a layer of air over it.
+    const tall = high + 2;
+    const carNook = (parked: boolean): Piece => {
+      const row = (cell: string) => cell.repeat(wide);
+      const rows = (beside: string, beyond: string, far: string) => [
+        ...Array.from({ length: deep }, () => row(beside)),
+        row(beyond),
+        far,
+      ];
+      const car = parked ? 'V' : '.';
+      const claimed = parked ? 'S' : 'A';
+      const level = rows(car, '.', row('.'));
+      const fitted = rows(car, '.', `${'.'.repeat(wide - 1)}F`);
+      const air = rows('.', '.', row('.'));
+      const held = rows(claimed, 'A', row('A'));
+      const free = rows('A', 'A', row('A'));
+      return {
+        id: 'car_nook',
+        style: roomA.style,
+        size: [wide, tall, depth],
+        lootContext: roomA.lootContext,
+        palette: {
+          ...roomA.palette,
+          F: { furniture: 'fixture_fixture' },
+          V: { vehicle: { blueprint: 'hatchback', facing: 'e' } },
+        },
+        layers: [rows('=', '=', row('=')), fitted, ...Array.from({ length: high - 1 }, () => level), air],
+        ownership: {
+          layers: [
+            rows('S', 'S', row('S')),
+            rows(claimed, 'A', `${'A'.repeat(wide - 1)}S`),
+            ...Array.from({ length: high - 1 }, () => held),
+            free,
+          ],
+        },
+        anchors: {},
+        ports: [],
+      };
+    };
+    const issuesOf = (parked: boolean) => {
+      const content = serviceContent();
+      content.mapPieces!.push(carNook(parked));
+      const assembly = answer({
+        size: [Math.max(wide, route.size[0]), Math.max(tall, route.size[1]), NOOK_AT + depth],
+        slots: [
+          ...structuredClone(route.slots),
+          {
+            id: 'nook',
+            at: [0, 0, NOOK_AT],
+            size: [wide, tall, depth],
+            turn: 0,
+            choices: [{ ref: { kind: 'piece', id: 'car_nook' }, weight: 1 }],
+          },
+        ],
+      });
+      const answered = brief({
+        plot: { along: Math.max(wide, route.size[0]), depth: NOOK_AT + depth },
+        program: SERVICED_PROGRAM,
+      });
+      const { registry, issues } = buildRegistry([
+        ...cars,
+        { source: 'fit-fixture.json', data: fitContent(assembly, answered, content) },
+      ]);
+      return [...issues, ...authoringIssues(registry)].filter(({ message }) =>
+        message.includes('brief "fixture_brief"'),
+      );
+    };
+    expect(issuesOf(false)).toEqual([]);
+    expect(issuesOf(true).map(({ message }) => message)).toEqual([
+      expect.stringContaining(`no piece serving "${SERVICE}" stands beside a walk from the entrance`),
+    ]);
   });
 
   describe('a serving piece hung from the ceiling', () => {

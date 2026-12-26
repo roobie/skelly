@@ -73,17 +73,24 @@ class TemplateSpace {
     for (const piece of template.pieces) {
       const flags =
         Number(this.furnitureStops(piece.furniture, false)) | (Number(this.furnitureStops(piece.furniture, true)) << 1);
-      if (flags === 0) {
-        continue;
-      }
-      const [px, py, pz] = piece.pos;
-      for (const [dx, dy, dz] of cellsOf(piece.size)) {
-        const x = px + dx;
-        const y = py + dy;
-        const z = pz + dz;
-        if (x >= 0 && x < sx && y >= 0 && y < sy && z >= 0 && z < sz) {
-          this.furniture[x + sx * (z + sz * y)]! |= flags;
-        }
+      this.stop(piece, flags);
+    }
+    // A parked vehicle's whole room, doors open or not: no walk may count on the gaps in one.
+    for (const vehicle of template.vehicles ?? []) {
+      this.stop(vehicle, 3);
+    }
+  }
+  private stop({ pos: [px, py, pz], size }: { readonly pos: Vec3; readonly size: Vec3 }, flags: number): void {
+    if (flags === 0) {
+      return;
+    }
+    const [sx, sy, sz] = this.template.size;
+    for (const [dx, dy, dz] of cellsOf(size)) {
+      const x = px + dx;
+      const y = py + dy;
+      const z = pz + dz;
+      if (x >= 0 && x < sx && y >= 0 && y < sy && z >= 0 && z < sz) {
+        this.furniture[x + sx * (z + sz * y)]! |= flags;
       }
     }
   }
@@ -934,6 +941,8 @@ const stepsInto = (cells: readonly Vec3[]): ((position: Vec3) => boolean) => {
 export interface FurnitureDraw {
   /** Every piece the draw places; a subset of the template's. */
   readonly pieces: CompiledTemplate['pieces'];
+  /** Every vehicle the draw parks, likewise. */
+  readonly vehicles: NonNullable<CompiledTemplate['vehicles']>;
   /** The cells beyond reserved circulation its walk may cross: the base's, and some of `extra`. */
   readonly free: (cell: Vec3) => boolean;
   readonly extra: readonly Vec3[];
@@ -961,8 +970,8 @@ export const templateDrawReaches = (
   const shared = new TemplateSpace(registry, template, { noteReads: true });
   const walked = shared.reached(entrance, (position) => reservedBody(template, position, base));
   const sharedSides = bodySides(shared, walked);
-  return ({ pieces, free, extra }) => {
-    const space = new TemplateSpace(registry, { ...template, pieces });
+  return ({ pieces, vehicles, free, extra }) => {
+    const space = new TemplateSpace(registry, { ...template, pieces, vehicles });
     const within = (position: Vec3) => reservedBody(template, position, free);
     let sides: BodySides[];
     if (shared.agrees(space)) {

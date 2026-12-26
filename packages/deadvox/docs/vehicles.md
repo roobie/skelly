@@ -320,7 +320,7 @@ needs no battery to go on running, so a battery taken out stops nothing until th
 content, on the engine (`packages/engine/src/core/schema/items.ts`, `VehicleEngineSchema`).
 
 A parked vehicle's battery is full unless its placement gives it a share
-(`packages/engine/src/core/schema/layouts.ts`, `ParkedVehicleFields`) or its wreck's state draws one
+(`packages/engine/src/core/schema/parkedVehicle.ts`, `ParkedVehicleFields`) or its wreck's state draws one
 ([Wrecks](#wrecks)).
 
 ### A battery from another car
@@ -340,7 +340,7 @@ fill only its tanks; see `packages/engine/src/core/content.ts`, `checkFuelTank`.
 class hold, so a scenario's few litres or full tank reads as it would in a real vehicle. The voxel tank models are
 smaller than real tanks, so their volume is not the measure; see
 `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `fuelTank`. A tank leaves the factory empty, and a parked
-vehicle's placement says what it holds (`packages/engine/src/core/schema/layouts.ts`, `ParkedVehicleFields`), as it
+vehicle's placement says what it holds (`packages/engine/src/core/schema/parkedVehicle.ts`, `ParkedVehicleFields`), as it
 says which parts stand worn.
 
 Each engine names the liquid it burns, petrol or diesel as the real engine does, and each tank takes only its engine's
@@ -715,9 +715,9 @@ look, until #2732's site work replaces them.
   one wheel by hand does not count as removing the set, so the state still takes the rest, or another group it must
   take.
 - **Only a whole vehicle is parked,** so that a wreck can be made whole again: it rolls, has an engine, carries a battery
-  to start it and seats a driver who can get in, before anything is taken off. A state that could take so much that no build is left is refused too,
-  from the worst any draw can do rather than from drawing. See `packages/engine/src/core/parkedVehicles.ts`,
-  `parkedVehicleIssues`.
+  to start it and seats a driver who can get in, before anything is taken off. A state that could take so much that no
+  build is left is refused too, from the worst any draw can do rather than from drawing. See
+  `packages/engine/src/core/parkedVehicles.ts`, `parkedVehicleIssues`.
 - **A wreck without wheels is built lying,** lower than it was placed, so it needs nothing saved and no part of the
   world loaded. It is taken to stand on a flat floor.
 - **World setup decides once which parts stand open,** and the sky, the session and the benchmarks read that answer, so
@@ -726,6 +726,13 @@ look, until #2732's site work replaces them.
   it was parked on or the ground. A part carried by one the state opens stays shut, since two motions are not composed
   for it. A part the placement opens by hand is the author's word: it stays open and the vehicle rests on it. See
   `packages/engine/src/game/layoutVehicles.ts`, `resolveLayoutVehicles`.
+- **A building plan parks a vehicle as it places a piece,** drawn as the room for the whole vehicle, so a yard of wrecks
+  is authored with the walls around it and turns with them. The plan writes no placement key: it comes from the world
+  cell, so like vehicles side by side differ and the same world gives the same ones. See
+  `packages/engine/src/core/templates.ts`, `placedVehicles`.
+- **A search for where an item comes from counts a fitted part only where work takes it off,** and a wreck's state may
+  leave it on. A part no work takes off, or only lifting gear would, is not a source, on a whole car either. See
+  `packages/engine/src/core/reachability.ts`, `addVehicleSources`.
 
 ### Opening parts
 
