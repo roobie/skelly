@@ -15,7 +15,9 @@ import {
   kitSlotChoices,
   placedCell,
   placedPieces,
+  type TemplateVehicle,
   type Turn,
+  turnedVehicles,
 } from './templates.ts';
 
 // Why each fit rule exists: `packages/deadvox/docs/building-pathway.md`, "Fit check".
@@ -258,6 +260,7 @@ interface Frame {
 interface Variant {
   readonly at: string;
   readonly pieces: readonly Furniture[];
+  readonly vehicles: readonly TemplateVehicle[];
   /** The cells a leaf piece claims; none for an assembly, whose slots claim them. */
   readonly owned: readonly Vec3[];
   /** Each slot's alternatives. */
@@ -281,6 +284,9 @@ const doorwayBlock = (registry: Registry, piece: CompiledTemplate): string | und
   const solid = piece.blocks.findIndex((block) => registry.blocks[block]?.solid === true);
   if (solid !== -1) {
     return `fills cell ${at(solid)} with a solid block`;
+  }
+  if (piece.vehicles?.length) {
+    return 'parks a vehicle';
   }
   const stop = piece.pieces.find(({ furniture }) => {
     const def = registry.furniture.get(furniture);
@@ -327,6 +333,7 @@ const slotVariants = (
         return {
           at,
           pieces: [],
+          vehicles: [],
           owned: [],
           slots: slotVariants({ ...context, style: inner }, nested, placed(nested.size), at),
           ...(doorway ? { doorway: { blocked: 'builds an assembly, not a door piece' } } : {}),
@@ -345,6 +352,11 @@ const slotVariants = (
           (pieces, frame) =>
             placedPieces({ template: { size: frame.size, pieces }, origin: frame.origin, turn: frame.turn }),
           [...piece.pieces],
+        ),
+        vehicles: lift.reduce<TemplateVehicle[]>(
+          (vehicles, frame) =>
+            turnedVehicles({ template: { size: frame.size, vehicles }, origin: frame.origin, turn: frame.turn }),
+          [...(piece.vehicles ?? [])],
         ),
         owned: [...cellsOf(piece.size)]
           .filter((_, index) => (piece.ownership?.[index] ?? 0) !== 0)
@@ -411,20 +423,34 @@ const lackingVariant = (variant: Variant, fits: (piece: Furniture) => boolean): 
   return undefined;
 };
 
-/** A leaf alternative with the pieces of every other slot's alternatives, any of which a draw may place beside it. */
+const everyVehicle = (variant: Variant): TemplateVehicle[] => [
+  ...variant.vehicles,
+  ...variant.slots.flat().flatMap((choice) => everyVehicle(choice)),
+];
+
+/**
+ * A leaf alternative with the pieces and vehicles of every other slot's alternatives, any of which a draw may place
+ * beside it.
+ */
 interface Leaf {
   readonly variant: Variant;
   readonly foreign: readonly Furniture[];
+  readonly foreignVehicles: readonly TemplateVehicle[];
 }
 
 const leafVariants = (root: Variant): Leaf[] => {
   const all = everyPiece(root);
+  const allVehicles = everyVehicle(root);
   const walk = (variant: Variant): Leaf[] =>
     variant.slots.flatMap((choices) => {
       const own = new Set(choices.flatMap(everyPiece));
       const foreign = all.filter((piece) => !own.has(piece));
+      const ownVehicles = new Set(choices.flatMap(everyVehicle));
+      const foreignVehicles = allVehicles.filter((vehicle) => !ownVehicles.has(vehicle));
       return [
-        ...choices.filter((choice) => choice.slots.length === 0).map((choice) => ({ variant: choice, foreign })),
+        ...choices
+          .filter((choice) => choice.slots.length === 0)
+          .map((choice) => ({ variant: choice, foreign, foreignVehicles })),
         ...choices.flatMap(walk),
       ];
     });
@@ -445,21 +471,25 @@ const variantReach = (
   registry: Registry,
   { template, doorway }: Built,
   draws: DrawReaches,
-  { variant, foreign }: Leaf,
+  { variant, foreign, foreignVehicles }: Leaf,
 ): ((piece: Furniture) => boolean) => {
   const [sx, , sz] = template.size;
   const index = ([x, y, z]: Vec3) => x + sx * (z + sz * y);
   const owned = new Set(variant.owned.map(index));
+  const vehicles = [...variant.vehicles, ...foreignVehicles];
   const taken = new Set(
-    [...foreign, ...variant.pieces.filter((piece) => registry.furniture.get(piece.furniture)?.door)].flatMap(
-      ({ pos, size }) =>
-        [...cellsOf(size)].map((offset) => index(offset.map((value, axis) => value + pos[axis]!) as Vec3)),
+    [
+      ...foreign,
+      ...vehicles,
+      ...variant.pieces.filter((piece) => registry.furniture.get(piece.furniture)?.door),
+    ].flatMap(({ pos, size }) =>
+      [...cellsOf(size)].map((offset) => index(offset.map((value, axis) => value + pos[axis]!) as Vec3)),
     ),
   );
   const free = (cell: Vec3) =>
     doorway(cell) ||
     (owned.has(index(cell)) && !taken.has(index(cell)) && !taken.has(index([cell[0], cell[1] - 1, cell[2]])));
-  const reaches = draws({ pieces: [...variant.pieces, ...foreign], free, extra: variant.owned });
+  const reaches = draws({ pieces: [...variant.pieces, ...foreign], vehicles, free, extra: variant.owned });
   // A ceiling piece hangs over the room, so a body uses it from under it, not beside it.
   return (piece) => reaches(piece, registry.furniture.get(piece.furniture)?.mount === 'ceiling');
 };
@@ -481,7 +511,11 @@ const serviceFitIssues = (
   const serves = (piece: Furniture, service: string) =>
     registry.furniture.get(piece.furniture)?.serves?.includes(service) === true;
   const placed = everyPiece(root);
-  const draws = templateDrawReaches(registry, { ...built.template, pieces: placed }, built.doorway);
+  const draws = templateDrawReaches(
+    registry,
+    { ...built.template, pieces: placed, vehicles: everyVehicle(root) },
+    built.doorway,
+  );
   const beside = new Set<Furniture>();
   for (const leaf of leafVariants(root)) {
     const fixtures = leaf.variant.pieces.filter((piece) => services.some((service) => serves(piece, service)));
@@ -566,6 +600,7 @@ const placedFitIssues = (
   const root: Variant = {
     at: assembly.id,
     pieces: [],
+    vehicles: [],
     owned: [],
     slots: slotVariants(context, assembly, [], assembly.id),
   };

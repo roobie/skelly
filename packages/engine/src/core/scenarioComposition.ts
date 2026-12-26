@@ -243,6 +243,11 @@ const eventCells = (registry: Registry, template: CompiledTemplate): readonly Ve
       add(piece.pos.map((value, axis) => value + offset[axis]!) as Vec3);
     }
   }
+  for (const vehicle of template.vehicles ?? []) {
+    for (const offset of cellsOf(vehicle.size)) {
+      add(vehicle.pos.map((value, axis) => value + offset[axis]!) as Vec3);
+    }
+  }
   return [...cells.values()];
 };
 
@@ -271,12 +276,15 @@ const eventIssues = (registry: Registry, scenario: CityScenarioDef): Issue[] => 
     }
     const cells = eventCells(registry, template);
     const hostFurniture = new Set(
-      host.pieces.flatMap((piece) => {
-        const furniture = registry.furniture.get(piece.furniture)!;
-        return [...cellsOf(pieceSize(furniture.size, piece.facing, piece.tip))].map((offset) =>
-          piece.pos.map((value, axis) => value + offset[axis]!).join(','),
-        );
-      }),
+      [
+        ...host.pieces.map((piece) => {
+          const furniture = registry.furniture.get(piece.furniture)!;
+          return { pos: piece.pos, size: pieceSize(furniture.size, piece.facing, piece.tip) };
+        }),
+        ...(host.vehicles ?? []),
+      ].flatMap(({ pos, size }) =>
+        [...cellsOf(size)].map((offset) => pos.map((value, axis) => value + offset[axis]!).join(',')),
+      ),
     );
     const overlapsHost = cells.some((cell) => {
       const at = cell.map((value, axis) => value + event.at[axis]!) as Vec3;

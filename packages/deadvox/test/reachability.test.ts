@@ -3,6 +3,8 @@ import { checkReachability } from '@skelly/engine/internal/core/reachability.ts'
 import type { StartDef } from '@skelly/engine/internal/core/schema/starts.ts';
 import type { SiteLayoutDef } from '@skelly/engine/internal/core/schema.ts';
 import { gameMinutes, simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { parkedRoom } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import { modelMassKg } from '@skelly/thing-core/mass';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { FIXTURE_MATERIAL, fixtureBreach, fixtureEconomy, fixtureLootContext } from './economyFixtures.ts';
@@ -60,15 +62,23 @@ const knowledgeFixture = (
 };
 
 const noWorldSources = { sites: new Set<string>() };
+/** A blueprint and two of its parts that work takes off, with nothing on them that no work takes off. */
+const takenOff = () => {
+  const blueprint = baseline.vehicleBlueprints.get('hatchback')!;
+  const [kept, gone] = blueprint.fittings.filter(
+    ({ id, part, service }, at, all) =>
+      service !== undefined &&
+      !all.some((other) => other.supportedBy.includes(id)) &&
+      all.findIndex((other) => other.part === part) === at,
+  );
+  return { blueprint, kept: kept!, gone: gone! };
+};
 
 describe('static reachability', () => {
   it('takes a part fitted to a placed vehicle as a source, and not one the vehicle lacks', () => {
     const registry = knowledgeFixture([{ id: 'fixture_from_vehicle', skills: {} }]);
-    const blueprint = baseline.vehicleBlueprints.values().next().value!;
-    const [kept, gone] = blueprint.fittings.filter(
-      (fitting, at, all) => all.findIndex(({ part }) => part === fitting.part) === at,
-    );
-    const removed = blueprint.fittings.filter(({ part }) => part === gone!.part).map(({ id }) => id);
+    const { blueprint, kept, gone } = takenOff();
+    const removed = blueprint.fittings.filter(({ part }) => part === gone.part).map(({ id }) => id);
     const home = structuredClone(baseline.layouts.values().next().value!);
     registry.layouts.clear();
     registry.layouts.set(home.id, {
@@ -80,14 +90,105 @@ describe('static reachability', () => {
       ],
     });
     const { placed } = checkReachability(registry, new Set(), { sites: new Set([home.id]) });
-    expect(placed.has(kept!.part)).toBe(true);
-    expect(placed.has(gone!.part)).toBe(false);
+    expect(placed.has(kept.part)).toBe(true);
+    expect(placed.has(gone.part)).toBe(false);
+  });
+
+  /**
+   * What a site finds when a building it places parks a car of the test's own: a part resting on another, a part apart
+   * from them and a spare the test's state must take, all of them worked. The one on top is then made unworkable, by no
+   * work taking it off or by lifting gear, and the state may take it, alone or as one with what it rests on.
+   */
+  const foundOnWreck = (over: { unworked: 'fixed' | 'lifted'; mayBeGone?: 'alone' | 'together' }) => {
+    const registry = knowledgeFixture([]);
+    const car = structuredClone(baseline.vehicleBlueprints.get('hatchback')!);
+    // Each part is the test's own, of a kind no other is, and takes a place, a model and a service from a wheel.
+    const places = car.fittings.filter(
+      (fitting) => fitting.service && baseline.items.get(fitting.part)!.vehicle!.capabilities.includes('wheel'),
+    );
+    const { service } = places[0]!;
+    const wheelItem = baseline.items.get(places[0]!.part)!;
+    const own = (at: number, part: string, capability: 'seat' | 'stabiliser' | 'light' | 'entry', group: string) => {
+      registry.items.set(part, {
+        ...wheelItem,
+        id: part,
+        vehicle: { ...wheelItem.vehicle!, capabilities: [capability], group },
+      });
+      const { stowed: _kit, ...place } = places[at]!;
+      return { ...place, part, service: service!, supportedBy: [] as string[] };
+    };
+    const pair = over.mayBeGone === 'together' ? 'fixture_pair' : undefined;
+    const apart = own(0, 'fixture_apart', 'light', 'fixture_apart');
+    const under = own(1, 'fixture_under', 'seat', pair ?? 'fixture_under');
+    const { service: onTop, ...top } = own(2, 'fixture_top', 'stabiliser', pair ?? 'fixture_top');
+    const spare = own(3, 'fixture_spare', 'entry', 'fixture_spare');
+    const stacked = { ...top, supportedBy: [under.id], ...(over.unworked === 'fixed' ? {} : { service: onTop }) };
+    registry.vehicleBlueprints = new Map([[car.id, { ...car, fittings: [apart, under, stacked, spare] }]]);
+    const kind = baseline.vehiclePartKinds.values().next().value!;
+    const handKilograms = modelMassKg({ parts: registry.models.get(wheelItem.model!)!.parts! }) / 2;
+    registry.vehiclePartKinds = new Map(
+      over.unworked === 'lifted' ? [[kind.id, { ...kind, capability: 'stabiliser', handKilograms }]] : [],
+    );
+    const shape = baseline.vehicleStates.values().next().value!;
+    const groups: typeof shape.groups = { [spare.part]: { gone: 0.5 } };
+    if (over.mayBeGone === 'alone') {
+      groups[top.part] = { gone: 0.5 };
+    } else if (pair) {
+      groups[pair] = { gone: 0.5, together: true };
+    }
+    const state = { ...shape, id: 'fixture_state', groups, mustTake: [spare.part] };
+    registry.vehicleStates = new Map([[state.id, state]]);
+    // A template of exactly the car's room.
+    const [width, height, depth] = parkedRoom(registry, { blueprint: car.id, facing: 'n' }, 0.5).size;
+    registry.templates.set('fixture_parking', {
+      id: 'fixture_parking',
+      lootContext: fixtureLootContext(),
+      size: [width, height, depth],
+      palette: { V: { vehicle: { blueprint: car.id, facing: 'n', state: state.id } } },
+      layers: Array.from({ length: height }, () => Array.from({ length: depth }, () => 'V'.repeat(width))),
+    });
+    const home = structuredClone(baseline.layouts.values().next().value!);
+    registry.layouts.clear();
+    registry.layouts.set(home.id, {
+      ...home,
+      demo: false,
+      vehicles: [],
+      buildings: [{ template: 'fixture_parking', position: [0, 0, 0], rotation: 0 }],
+    });
+    const { placed } = checkReachability(registry, new Set(), { sites: new Set([home.id]) });
+    return { placed, apart: apart.part, under: under.part, top: top.part };
+  };
+
+  it('finds a part of a wreck a building parks, and not one no work takes off or what that rests on', () => {
+    const { placed, apart, under, top } = foundOnWreck({ unworked: 'fixed' });
+    expect(placed.has(apart)).toBe(true);
+    expect(placed.has(top)).toBe(false);
+    expect(placed.has(under)).toBe(false);
+  });
+
+  it('holds nothing down under a part no work takes off that the state may have taken', () => {
+    const { placed, under, top } = foundOnWreck({ unworked: 'fixed', mayBeGone: 'alone' });
+    expect(placed.has(under)).toBe(true);
+    expect(placed.has(top)).toBe(false);
+  });
+
+  it('holds a part down under one no work takes off that is gone only when it is', () => {
+    const { placed, apart, under } = foundOnWreck({ unworked: 'fixed', mayBeGone: 'together' });
+    expect(placed.has(apart)).toBe(true);
+    expect(placed.has(under)).toBe(false);
+  });
+
+  it('gets no part that takes lifting gear to move, nor what that part rests on', () => {
+    const { placed, apart, under, top } = foundOnWreck({ unworked: 'lifted' });
+    expect(placed.has(apart)).toBe(true);
+    expect(placed.has(top)).toBe(false);
+    expect(placed.has(under)).toBe(false);
   });
 
   /** A composed site whose one ask stands a building holding furniture that looks like a vehicle, and parks `parked`. */
   const carSite = (parked: boolean) => {
     const registry = knowledgeFixture([]);
-    const blueprint = baseline.vehicleBlueprints.values().next().value!;
+    const { blueprint, kept, gone } = takenOff();
     const [template, piece] = [...baseline.templates.values()]
       .flatMap((candidate) =>
         Object.values(candidate.palette).flatMap((entry) =>
@@ -100,10 +201,7 @@ describe('static reachability', () => {
       vehicle: { blueprint: blueprint.id, removed: [], solidFill: 1 },
     });
     const scenario = [...baseline.scenarios.values()].find((candidate) => candidate.kind === 'composedSite')!;
-    const [kept, gone] = blueprint.fittings.filter(
-      (fitting, at, all) => all.findIndex(({ part }) => part === fitting.part) === at,
-    );
-    const removed = blueprint.fittings.filter(({ part }) => part === gone!.part).map(({ id }) => id);
+    const removed = blueprint.fittings.filter(({ part }) => part === gone.part).map(({ id }) => id);
     registry.layouts.clear();
     registry.scenarios.set(scenario.id, {
       ...structuredClone(scenario),
@@ -124,7 +222,7 @@ describe('static reachability', () => {
       ],
     });
     const { placed } = checkReachability(registry, new Set(), { sites: new Set([scenario.id]), starts: [] });
-    return { placed, kept: kept!.part, gone: gone!.part };
+    return { placed, kept: kept.part, gone: gone.part };
   };
 
   it('gets no part from furniture that only looks like a vehicle', () => {

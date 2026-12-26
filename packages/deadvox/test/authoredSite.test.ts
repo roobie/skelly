@@ -15,19 +15,28 @@ import {
   profileHeight,
 } from '@skelly/engine/internal/core/authoredTerrain.mjs';
 import { createAuthoredGround } from '@skelly/engine/internal/core/authoredTerrainEvaluator.ts';
+import { compareCodeUnits } from '@skelly/engine/internal/core/codeUnitOrder.ts';
 import { couldFit } from '@skelly/engine/internal/core/items.ts';
 import { lootTypeIssue, militaryLootItems } from '@skelly/engine/internal/core/loot.ts';
 import { layoutApproaches } from '@skelly/engine/internal/core/lotApproach.ts';
 import { SiteLayoutSchema } from '@skelly/engine/internal/core/schema/layouts.ts';
 import type { SiteLayoutDef, TemplateDef } from '@skelly/engine/internal/core/schema.ts';
 import { grow, rectsOverlap } from '@skelly/engine/internal/core/site.ts';
+import { layoutPieces } from '@skelly/engine/internal/core/siteGround.ts';
 import { siteGenerationOf } from '@skelly/engine/internal/core/sitePalette.ts';
 import { actorBodyDimensions } from '@skelly/engine/internal/core/spawnClearance.ts';
 import { templateSpawnClearanceIssues } from '@skelly/engine/internal/core/templateSpatial.ts';
-import { compileTemplate, placedBlockAt, placedSpawns } from '@skelly/engine/internal/core/templates.ts';
+import {
+  compileTemplate,
+  placedBlockAt,
+  placedSpawns,
+  placedVehicles,
+  placementBounds,
+} from '@skelly/engine/internal/core/templates.ts';
 // biome-ignore lint/performance/noNamespaceImport: spyOn must observe the real placement entry point.
 import * as vegetation from '@skelly/engine/internal/core/vegetation.ts';
-import { parkedBoxes, parkedOutline } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import { fallenWith } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
+import { parkedBoxes, parkedOutline, parkedRoom } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { claimedId, Inventory, ItemFactory } from '@skelly/engine/inventory';
 import { buildingBounds, defaultFoundation, lotOf, standingHeight } from '@skelly/engine/terrain';
 import {
@@ -55,6 +64,7 @@ import { terrainFor } from './fixtures/terrain.ts';
 import { parkVehicles } from './parkVehicles.ts';
 import { sweepGroup } from './sweeps.ts';
 
+const NOT_WHOLE = /\.vehicle\.blueprint .*no whole vehicle/u;
 const base = baseContentSources().filter(({ source }) => !source.startsWith('layouts') && source !== 'starts.json');
 const layout = (
   JSON.parse(readFileSync('mods/skelly.deadvox.scenario.lone-house/layouts.json', 'utf8')) as {
@@ -2003,5 +2013,196 @@ describe('a building type declares its local way from the road connection to its
     expect(door[0]).toBeGreaterThanOrEqual(bounds.x0);
     expect(door[0]).toBeLessThanOrEqual(bounds.x1);
     expect(connection[1]).toBeGreaterThan(bounds.z1);
+  });
+});
+
+describe('a vehicle a template parks', () => {
+  const blueprint = 'hatchback';
+  const [wide, high, deep] = parkedRoom(registry, { blueprint, facing: 'e' }, 0.5).size;
+  /** A floor under the car's room and nowhere else, one column of bare cells to the west and a row to the south. */
+  const carPark = (entry: object = { blueprint, facing: 'e' }, short = 0): TemplateDef => {
+    const rows = (mark: string) => [
+      ...Array.from({ length: deep }, () => `.${mark.repeat(wide - short)}${'.'.repeat(short + 1)}`),
+      '.'.repeat(wide + 2),
+    ];
+    return {
+      id: 'fixture_car_park',
+      lootContext: { usage: ['Residential'], tier: 'Tier1' },
+      size: [wide + 2, high + 1, deep + 1],
+      palette: { '.': 'air', F: 'planks', V: { vehicle: entry } } as TemplateDef['palette'],
+      layers: [rows('F'), ...Array.from({ length: high }, () => rows('V'))],
+    };
+  };
+  const wall: TemplateDef = {
+    id: 'fixture_wall',
+    lootContext: { usage: ['Residential'], tier: 'Tier1' },
+    size: [1, 3, 1],
+    palette: { '#': 'planks' },
+    layers: [['#'], ['#'], ['#']],
+  };
+  const parking = {
+    ...registry,
+    templates: new Map(registry.templates).set('fixture_car_park', carPark()).set(wall.id, wall),
+  } as Registry;
+  const building = { template: 'fixture_car_park', position: [1, 0, 1] as Vec3, rotation: 0 as const };
+  /** The middle of the car's room, standing on its floor. */
+  const middle: Vec3 = [1 + (1 + wide / 2) * 0.5, 0.5, 1 + deep * 0.25];
+  const parkingLot = (id: string): SiteLayoutDef => {
+    const data = validationLayout(id);
+    data.buildings = [building];
+    data.player.position = [8, 0.5, 8];
+    return data;
+  };
+
+  it('turns with its template, on the floor drawn under it, keyed by the world cell it stands on', () => {
+    const template = compileTemplate(parking, carPark());
+    const floor = parking.blockIds.get('planks');
+    const at = ([x, z]: [number, number], turn: 0 | 1 | 2 | 3) => {
+      const placement = { template, origin: [x, 4, z] as Vec3, turn };
+      const [vehicle, ...more] = placedVehicles(placement);
+      expect(more).toEqual([]);
+      const { min, max } = placementBounds(placement);
+      const columns: (readonly [number, number])[] = [];
+      const [x0, , z0] = min;
+      for (let cx = x0; cx < max[0]; cx++) {
+        for (let cz = z0; cz < max[2]; cz++) {
+          if (placedBlockAt(placement, [cx, 4, cz]) === floor) {
+            columns.push([cx, cz] as const);
+          }
+        }
+      }
+      return { vehicle: vehicle!, columns };
+    };
+    const posed = ([0, 1, 2, 3] as const).map((turn) => {
+      const { vehicle, columns } = at([10, 20], turn);
+      const outline = parkedOutline(parking, vehicle);
+      // In metres, the drawn floor's middle and edges: the car's outline is centred on them and inside them.
+      const span = (axis: 0 | 1) => {
+        const cells = columns.map((column) => column[axis]);
+        return [Math.min(...cells) * 0.5, (Math.max(...cells) + 1) * 0.5] as const;
+      };
+      const [west, east] = span(0);
+      const [north, south] = span(1);
+      expect((outline.x0 + outline.x1) / 2).toBeCloseTo((west + east) / 2);
+      expect((outline.z0 + outline.z1) / 2).toBeCloseTo((north + south) / 2);
+      expect(outline.x0).toBeGreaterThanOrEqual(west - 1e-6);
+      expect(outline.x1).toBeLessThanOrEqual(east + 1e-6);
+      expect(outline.z0).toBeGreaterThanOrEqual(north - 1e-6);
+      expect(outline.z1).toBeLessThanOrEqual(south + 1e-6);
+      expect(vehicle.position[1]).toBe(2.5);
+      // Every solid box of the car, from the middle of its outline.
+      const [cx, cz] = [(outline.x0 + outline.x1) / 2, (outline.z0 + outline.z1) / 2];
+      return parkedBoxes(parking, vehicle).map(({ min, max }) => [min[0] - cx, min[2] - cz, max[0] - cx, max[2] - cz]);
+    });
+    // A quarter turn of the template takes each cell's x to z and its z to minus x, and the car's solids go with it.
+    // To the millimetre, off the half where float noise would round the two ways.
+    const sorted = (boxes: number[][]) =>
+      boxes.map((box) => box.map((v) => Math.round(v * 1000 + 0.137)).join()).sort(compareCodeUnits);
+    let expected = posed[0]!;
+    for (const turn of [1, 2, 3]) {
+      expected = expected.map(([x0, z0, x1, z1]) => [-z1!, x0!, -z0!, x1!]);
+      expect(sorted(posed[turn]!)).toEqual(sorted(expected));
+    }
+    expect(sorted(posed[1]!)).not.toEqual(sorted(posed[0]!));
+    const key = (origin: [number, number]) => at(origin, 0).vehicle.placementKey;
+    expect(key([10, 20])).toBe(key([10, 20]));
+    expect(new Set([key([10, 20]), key([11, 20]), key([10, 21])]).size).toBe(3);
+  });
+
+  it('is one of the vehicles of a site that places the template', () => {
+    const data = parkingLot('fixture_template_parking');
+    const site = new AuthoredSite(1, parking, makeScale(0.5), data);
+    const placed = site.placements.flatMap(placedVehicles);
+    expect(placed).toHaveLength(1);
+    expect(site.vehicles).toEqual(placed);
+  });
+
+  it('is refused in a wall, on a spawn or on a parked vehicle', () => {
+    const issues = (change: (data: SiteLayoutDef) => void = () => undefined) => {
+      const data = parkingLot('fixture_template_clearance');
+      change(data);
+      return authoredLayoutIssues(data, parking)
+        .filter(([path]) => path.includes('vehicle'))
+        .map(([, message]) => message);
+    };
+    expect(issues()).toEqual([]);
+    expect(
+      issues((data) => data.buildings.push({ template: wall.id, position: [middle[0], 0, middle[2]], rotation: 0 })),
+    ).toEqual([expect.stringContaining('collision overlaps solid cell')]);
+    expect(
+      issues((data) => {
+        data.player.position = [...middle];
+      }),
+    ).toEqual(['stands on the player spawn']);
+    expect(
+      issues((data) => {
+        data.vehicles = [{ blueprint, placementKey: 'fixture.on_top', position: [...middle], facing: 'e' }];
+      }),
+    ).toEqual(['overlaps vehicles[0]']);
+  });
+
+  it('stands clear of a car parked on a floor over it and of a spawn over its roof', () => {
+    // The car park with its floor laid again over the car's room.
+    const park = carPark();
+    const decked = {
+      ...park,
+      id: 'fixture_decked_park',
+      size: [park.size![0], park.size![1] + 1, park.size![2]],
+      layers: [...park.layers!, park.layers![0]!],
+    } as TemplateDef;
+    const content = { ...parking, templates: new Map(parking.templates).set(decked.id, decked) } as Registry;
+    const onDeck: Vec3 = [middle[0], middle[1] + (high + 1) * 0.5, middle[2]];
+    const deckedLot = (id: string) => ({ ...parkingLot(id), buildings: [{ ...building, template: decked.id }] });
+    const stacked = deckedLot('fixture_stacked_parking');
+    stacked.vehicles = [{ blueprint, placementKey: 'fixture.on_deck', position: onDeck, facing: 'e' }];
+    expect(authoredLayoutIssues(stacked, content)).toEqual([]);
+    const overhead = deckedLot('fixture_spawn_overhead');
+    overhead.player.position = onDeck;
+    expect(authoredLayoutIssues(overhead, content)).toEqual([]);
+  });
+
+  it('is judged where the given placements put it, not where the layout without a seed would', () => {
+    // The layout's own building parks nothing, as a slot may at one seed and not at another.
+    const bare = { ...carPark(), id: 'fixture_bare_park' };
+    const unparked = { ...bare, palette: { ...bare.palette, V: 'air' } } as TemplateDef;
+    const content = { ...parking, templates: new Map(parking.templates).set(unparked.id, unparked) } as Registry;
+    const data = parkingLot('fixture_drawn_parking');
+    data.player.position = [...middle];
+    const drawn = layoutPieces(content, 1, data).buildings;
+    data.buildings = [{ ...building, template: unparked.id }];
+    const messages = (placements?: typeof drawn) =>
+      authoredLayoutIssues(data, content, placements)
+        .filter(([path]) => path.includes('vehicle'))
+        .map(([, message]) => message);
+    expect(messages()).toEqual([]);
+    expect(messages(drawn)).toEqual(['stands on the player spawn']);
+  });
+
+  it('keys what it parks where no author can write one', () => {
+    const [parked] = placedVehicles(layoutPieces(parking, 1, parkingLot('fixture_keyed_parking')).buildings[0]!);
+    const data = parkingLot('fixture_borrowed_key');
+    data.vehicles = [{ blueprint, placementKey: parked!.placementKey, position: [8, 0.5, 4], facing: 'e' }];
+    expect(() => parse(SiteLayoutSchema, data)).toThrow('which keys the vehicles building plans park');
+  });
+
+  it('is refused where its box is too small, its blueprint no whole vehicle or its state unknown', () => {
+    const refusals = (template: TemplateDef, vehicleBlueprints: unknown[] = []) =>
+      buildRegistry([...base, { source: 'fixture-car-park.json', data: { templates: [template], vehicleBlueprints } }])
+        .issues.filter(({ source }) => source === 'fixture-car-park.json')
+        .map(({ path, message }) => `${path.slice(path.indexOf('.palette'))} ${message}`);
+    expect(refusals(carPark())).toEqual([]);
+    expect(refusals(carPark(undefined, 1))).toEqual([
+      expect.stringContaining(`.vehicle "${blueprint}" facing e needs a box of ${wide} × ${high} × ${deep} cells`),
+    ]);
+    // A car of the test's own with its engine out, and all that rests on it.
+    const whole = registry.vehicleBlueprints.get(blueprint)!;
+    const engine = whole.fittings.filter(({ part }) => registry.items.get(part)!.vehicle!.engine).map(({ id }) => id);
+    const gone = fallenWith(whole.fittings, engine);
+    const half = { ...whole, id: 'fixture_half_car', fittings: whole.fittings.filter(({ id }) => !gone.has(id)) };
+    const parked = carPark({ blueprint: half.id, facing: 'e' });
+    expect(refusals(parked, [half])).toContainEqual(expect.stringMatching(NOT_WHOLE));
+    expect(refusals(carPark({ blueprint, facing: 'e', state: 'fixture_missing_state' }))).toContainEqual(
+      expect.stringContaining('.vehicle.state '),
+    );
   });
 });
