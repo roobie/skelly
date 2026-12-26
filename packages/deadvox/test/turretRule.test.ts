@@ -36,6 +36,8 @@ const range = ({ type = TURRET, facing = 'n', tip }: Placing = {}, origins: Vec3
   const enemies = new Map<number, Body>();
   const hidden = new Set<number>();
   const shot: { id: number; time: number }[] = [];
+  /** When each lock began. */
+  const locked: number[] = [];
   const origin: { sight: Vec3[]; fire: Vec3[] } = { sight: [], fire: [] };
   /** What each shot was given to fly. */
   const flown: SightLine[] = [];
@@ -72,6 +74,7 @@ const range = ({ type = TURRET, facing = 'n', tip }: Placing = {}, origins: Vec3
       const distance = Math.hypot(...to);
       return world.line ?? { direction: to.map((value) => value / distance) as Vec3, distance };
     },
+    locking: () => locked.push(time),
     fire: ({ from, direction, rangeBlocks }) => {
       origin.fire.push(from);
       flown.push({ direction, distance: rangeBlocks });
@@ -92,6 +95,7 @@ const range = ({ type = TURRET, facing = 'n', tip }: Placing = {}, origins: Vec3
     enemies,
     hidden,
     shot,
+    locked,
     origin,
     player,
     world,
@@ -261,6 +265,21 @@ describe('turning, locking and firing', () => {
     yard.world.powered = true;
     yard.run(2);
     expect(yard.shot[0]!.time - restored).toBeGreaterThanOrEqual(turretSpec.lockSimSeconds - 1e-6);
+  });
+
+  it('tells of a lock once, a whole lock before its first shot, and of the next lock on the same target', () => {
+    const yard = range();
+    yard.add(1, feet(8));
+    yard.run(turretSpec.lockSimSeconds + 2 * turretSpec.intervalSimSeconds + 1);
+    expect(yard.shot.length).toBeGreaterThan(1);
+    expect(yard.locked).toHaveLength(1);
+    // The step that begins the lock counts toward it.
+    expect(yard.shot[0]!.time - yard.locked[0]!).toBeCloseTo(turretSpec.lockSimSeconds - DT, 6);
+    yard.hidden.add(1);
+    yard.run(1);
+    yard.hidden.delete(1);
+    yard.run(1);
+    expect(yard.locked).toHaveLength(2);
   });
 
   it('never fires on a target that goes behind a wall between two looks', () => {

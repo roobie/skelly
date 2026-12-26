@@ -2598,6 +2598,11 @@ export const createSession = (options: SessionOptions) => {
           .map(([id, actor]) => [id, actor.body] as const),
       enemy: standingEnemy,
       sight: (from, id, look) => actorSystem.sightLine(from, id, look),
+      locking: ({ lockSound }, pivot) => {
+        if (lockSound !== undefined) {
+          playNoisyWorldSound(lockSound, pivot);
+        }
+      },
       fire: ({ from, direction, rangeBlocks, damage, kind }) =>
         actorSystem.fireBeam({ origin: from, direction, damage, damageKind: kind, rangeMetres: rangeBlocks * s }),
     });

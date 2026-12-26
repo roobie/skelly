@@ -45,6 +45,8 @@ export interface TurretContacts {
   enemy: (id: EntityId) => Body | undefined;
   /** The line from `from` to where it meets an enemy, among points admitted; none when the enemy is hidden. */
   sight: (from: Vec3, id: EntityId, look: Required<SightLook>) => SightLine | undefined;
+  /** A head over `pivot` came to rest on a target and begins to lock. */
+  locking: (turret: TurretDef, pivot: Vec3) => void;
   /**
    * Fires along a line by the same rule as `sight`; returns how far the beam went before it struck, none when it
    * struck nothing.
@@ -204,6 +206,20 @@ const turn = (state: TurretState, toward: { yaw: number; pitch: number }, width:
   return reached;
 };
 
+/** Fills the lock of a head at rest on its target by a step; returns whether it may fire. */
+const lockOn = (
+  state: TurretState,
+  { def, pivot }: Pick<Mount, 'def' | 'pivot'>,
+  { contacts, dt }: { contacts: TurretContacts; dt: number },
+): boolean => {
+  const begins = state.lock === 0 && def.lockSimSeconds > 0;
+  state.lock = Math.min(def.lockSimSeconds, state.lock + dt);
+  if (begins) {
+    contacts.locking(def, pivot);
+  }
+  return state.lock >= def.lockSimSeconds - EPSILON && state.wait === 0;
+};
+
 /** Whether this step is one on which this turret looks for a target; turrets take their turns by id. */
 const looks = (uid: number, time: number, dt: number): boolean =>
   (Math.round(time / dt) + uid) % Math.max(1, Math.round(1 / (dt * LOOKS_PER_SIM_SECOND))) === 0;
@@ -295,12 +311,9 @@ export class Turrets {
       def.turnDegreesPerSimSecond * DEGREES * dt,
     );
     let shot: TurretShot | undefined;
-    if (aim && onTarget) {
-      state.lock = Math.min(def.lockSimSeconds, state.lock + dt);
-      if (state.lock >= def.lockSimSeconds - EPSILON && state.wait === 0) {
-        state.wait = def.intervalSimSeconds;
-        shot = this.shoot({ uid: piece.uid, def, pivot }, aim, contacts);
-      }
+    if (aim && onTarget && lockOn(state, { def, pivot }, step)) {
+      state.wait = def.intervalSimSeconds;
+      shot = this.shoot({ uid: piece.uid, def, pivot }, aim, contacts);
     }
     const atRest = state.target === undefined && state.yaw === 0 && state.pitch === 0 && state.wait === 0;
     if (atRest) {

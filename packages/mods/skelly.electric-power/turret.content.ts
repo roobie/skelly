@@ -254,6 +254,7 @@ export default {
         wedge: { widthDegrees: 120, downDegrees: 60, upDegrees: 45 },
         turnDegreesPerSimSecond: 120,
         lockSimSeconds: 0.7,
+        lockSound: 'laser_turret_lock',
         intervalSimSeconds: 0.87,
         holdFireClearanceMetres: 0.5,
         beam: { damage: 30, kind: 'heat', sound: 'laser_turret_shot', color: '#ff2a1a' },
@@ -295,34 +296,37 @@ export default {
   sounds: [
     {
       id: 'laser_turret_shot',
-      description: 'A laser turret fires with a sharp electric crack.',
-      gain: 0.7,
+      description:
+        'A laser turret fires: its capacitor bank lets go in one hard, dry bang with an electric crack on its front, then a sizzle, a relay and the first of the recharge.',
+      gain: 0.65,
       referenceMetres: 4,
       pitchJitter: [0.96, 1.04],
       gainJitter: [0.9, 1],
       minIntervalSimSeconds: 0,
       category: 'world',
       noise: { enabled: true, radiusMetres: 60 },
-      variants: [
-        {
-          recipe: 'one_shot',
-          jfxr: jfxr('Laser crack', {
-            sustain: 0.02,
-            sustainPunch: 60,
-            decay: 0.16,
-            frequency: 2400,
-            frequencySweep: -2100,
-            waveform: 'sawtooth',
-            lowPassCutoff: 9000,
-            highPassCutoff: 300,
-          }),
-        },
-      ],
+      variants: [1, 2, 3].map((take) => `assets/audio/laser-turret-shot-0${take}.ogg`),
+    },
+    {
+      id: 'laser_turret_lock',
+      description:
+        'A laser turret locks on: a relay closes and its bank charges with a whine that climbs into the shot.',
+      gain: 0.12,
+      referenceMetres: 3,
+      // The whine and the lock it ends with take the same time.
+      pitchJitter: [1, 1],
+      gainJitter: [0.9, 1],
+      // A target that keeps slipping from view starts the lock over and over.
+      minIntervalSimSeconds: 0.35,
+      category: 'world',
+      noise: { enabled: false, radiusMetres: 1 },
+      variants: ['assets/audio/laser-turret-lock-01.ogg'],
     },
     {
       id: 'laser_turret_hum',
-      description: 'A laser turret on guard hums faintly.',
-      gain: 0.12,
+      // A mains hum whose overtones the lock's whine climbs from.
+      description: 'A laser turret on guard hums faintly, its bank held at the ready.',
+      gain: 0.08,
       referenceMetres: 1,
       pitchJitter: [1, 1],
       gainJitter: [1, 1],
@@ -332,7 +336,17 @@ export default {
       variants: [
         {
           recipe: 'hum',
-          jfxr: jfxr('Laser hum', { sustain: 1, decay: 0, frequency: 120, waveform: 'triangle', lowPassCutoff: 900 }),
+          jfxr: jfxr('Laser hum', {
+            sustain: 1,
+            decay: 0,
+            tremoloDepth: 15,
+            tremoloFrequency: 2,
+            frequency: 100,
+            harmonics: 3,
+            harmonicsFalloff: 0.8,
+            waveform: 'triangle',
+            lowPassCutoff: 1400,
+          }),
         },
       ],
     },

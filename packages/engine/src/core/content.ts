@@ -2715,6 +2715,9 @@ const checkFurnitureTurret = (registry: Registry, furniture: FurnitureDef, repor
     // An interval, or two turrets firing at once, would swallow a shot.
     report('furniture', furniture.id, '.turret.beam.sound', 'every shot must play and make noise');
   }
+  if (turret.lockSound !== undefined && !registry.sounds.has(turret.lockSound)) {
+    report('furniture', furniture.id, '.turret.lockSound', `no sound event "${turret.lockSound}"`);
+  }
   if (turret.pivot.some((value, axis) => value > furniture.size[axis]!)) {
     report('furniture', furniture.id, '.turret.pivot', 'must stay within the furniture size');
   }
