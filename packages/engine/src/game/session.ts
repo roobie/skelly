@@ -2435,12 +2435,13 @@ export const createSession = (options: SessionOptions) => {
   inventory.buried = () => body.buried !== undefined;
   /** Whether burial holds the player still and suffocates them: noclip lifts the body's rules, this one too. */
   const pinned = (): boolean => body.buried !== undefined && !debug?.()?.noclip;
-  /** Updates the player's burial, which noclip also ends by flying them clear of the blocks that held them. */
-  const refreshPlayerBurial = (): void => {
-    if (!refreshBurial(body, collapseSolid)) {
-      return;
-    }
-    if (!(pinned() || body.buried!.some((cell) => boxIntersectsBody(cell, [1, 1, 1], body)))) {
+  /**
+   * Flies the player for one noclip step and settles their burial where it left them: clear of what buried them, they
+   * are free at once, so that neither turning noclip off nor a save finds them held by blocks they have left.
+   */
+  const flyNoclip = (flight: Omit<DebugNoclipStep, 'body' | 'scale'>): void => {
+    debug?.()?.stepNoclip({ body, scale, ...flight });
+    if (refreshBurial(body, collapseSolid) && !body.buried!.some((cell) => boxIntersectsBody(cell, [1, 1, 1], body))) {
       body.buried = undefined;
     }
   };
@@ -3886,15 +3887,12 @@ export const createSession = (options: SessionOptions) => {
    * makes footsteps nor has a fall to land. False for a body on foot.
    */
   const moveBodyOffFoot = (dt: number, pacedIntent: MoveIntent): boolean => {
-    const tools = debug?.();
-    if (!(playerSeat.occupied || tools?.noclip)) {
+    if (!(playerSeat.occupied || debug?.()?.noclip)) {
       return false;
     }
     footstepClock = advanceFootsteps(footstepClock, 'still', 0, senseTuning.footsteps).clock;
     if (!playerSeat.occupied) {
-      tools?.stepNoclip({
-        body,
-        scale,
+      flyNoclip({
         yaw: sampledInput().yaw,
         pitch: sampledInput().pitch,
         intent: pacedIntent,
@@ -3917,7 +3915,7 @@ export const createSession = (options: SessionOptions) => {
       const compressionAtTick = sim.compression.c;
       const tuning = claimed(registry.supportTuning, 'support');
       playerSeat.follow(body);
-      refreshPlayerBurial();
+      refreshBurial(body, collapseSolid);
       if (pinned()) {
         sim.hurt(tuning!.suffocationDamagePerSimSecond * dt, tuning!.suffocationCause, true);
       }
@@ -4876,6 +4874,7 @@ export const createSession = (options: SessionOptions) => {
       return figureFeet();
     },
     strikeTerrainCell,
+    flyNoclip,
     igniteTerrainCell,
     damageTerrainCell,
     projectSupply: commandSupply,

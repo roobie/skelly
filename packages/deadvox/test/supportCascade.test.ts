@@ -1,3 +1,4 @@
+import { boxIntersectsBody } from '@skelly/engine/internal/core/blockEntities.ts';
 import { CanonicalTerrain } from '@skelly/engine/internal/core/canonicalTerrain.ts';
 import { snapshotItem } from '@skelly/engine/internal/core/items.ts';
 import type { ColumnSource } from '@skelly/engine/internal/core/site.ts';
@@ -240,8 +241,7 @@ const fixture = (
   });
   const block = (cell: Vec3) => registry.blocks[canonical.getBlock(...cell)]!.id;
   const tick = (ticks = 1) => session.sim.scheduler.advance(ticks * session.sim.scheduler.stepOf('support', 1));
-  const strike = (cell: Vec3) =>
-    session.strikeTerrainCell(cell, { strength: 100, kind: 'blunt' }, 'work') !== undefined;
+  const strike = (cell: Vec3) => session.strikeTerrainCell(cell, { strength: 100, kind: 'blunt' }, 'work');
   /** Every standing structure cell in the fixture's row, rubble aside, with whether support holds it. */
   const standing = () => {
     const support = createSupport(registry, terrainSupportView(canonical));
@@ -419,7 +419,8 @@ describe('support cascade', () => {
     expect(damage.every((event) => event.continuous)).toBe(true);
   });
 
-  it('lets a buried player on noclip fly out unharmed, the burial still holding while they are inside it', () => {
+  // Noclip flies on the player's tick, or through the session alone while the debug freeze stops the clock.
+  it.each(['running', 'frozen'] as const)('lets a buried player fly out on noclip with time %s', (time) => {
     let noclip = false;
     let intent: MoveIntent = IDLE;
     const f = fixture(undefined, undefined, false, {
@@ -441,12 +442,24 @@ describe('support cascade', () => {
     noclip = false;
     expect(hurtOver(2)).toBe(true);
 
+    const held = [...session.body.buried!];
+    const inside = () => held.some((cell) => boxIntersectsBody(cell, [1, 1, 1], session.body));
+    expect(inside()).toBe(true);
     noclip = true;
     intent = { ...IDLE, jump: true };
-    expect(hurtOver(10)).toBe(false);
-    expect(session.body.buried).toBeUndefined();
-    intent = IDLE;
+    const step = session.sim.scheduler.stepOf('player', 1);
+    // Noclip goes off right after the first step that leaves the rubble, with no tick between.
+    for (let steps = 0; steps < 600 && inside(); steps++) {
+      if (time === 'running') {
+        session.sim.scheduler.advance(step);
+      } else {
+        session.flyNoclip({ yaw: 0, pitch: 0, intent, descend: false, dt: step });
+      }
+    }
+    expect(inside()).toBe(false);
     noclip = false;
+    intent = IDLE;
+    expect(session.body.buried).toBeUndefined();
     expect(hurtOver(2)).toBe(false);
   });
 
