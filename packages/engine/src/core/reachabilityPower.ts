@@ -1,10 +1,12 @@
 // Static evaluation of operational powered stations (`power.ts`, `PowerNetwork.wouldServe` and
-// `storageTransfer` integer microjoule rounding), pooled identical finite grids preserving distinct
-// residual-state bindings (up to `MAX_WITNESS_BINDINGS`), full execution-delta symmetry checks,
-// efficiency-aware multi-copy and incomparable craftable providers with truncation reporting,
-// concrete dismantlable/load-bearing relays, joint power-source service-part/skill/quality and
-// consumable housing-slot accounting, fuelled tool durations (`crafting.ts`, `craftFuel`),
-// charger energy delivery (`batteryChargers.ts`), and the lit-heat hook.
+// `storageTransfer` integer microjoule rounding), pooled identical non-serviceable finite grids
+// preserving distinct residual-state bindings (reporting `MAX_WITNESS_BINDINGS` truncation to
+// callers), full execution-delta and conditional-removal variant symmetry checks, efficiency- and
+// recharge-aware solar and precharge-aware battery copy bounds alongside incomparable craftable
+// providers with dominating-witness/feasibility-checked truncation reporting, concrete dismantlable
+// and load-bearing relays, joint power-source service-part/skill/quality and consumable housing-slot
+// accounting, fuelled tool durations (`crafting.ts`, `craftFuel`), charger energy delivery
+// (`batteryChargers.ts`), and the lit-heat hook.
 
 import { claimed } from './capabilities.ts';
 import { skillEffectLevel } from './character.ts';

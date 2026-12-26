@@ -1,12 +1,15 @@
 // Constructive realizable-copy, power-bundle, and recipe-admission witness solver:
 // computes bounded realizable allocations (reporting `unproven` if `MAX_CONSTRUCTIVE_STATES`,
-// `MAX_BUNDLE_LIQUID_FRONTIER`, or `RECIPE_COMBINATION_CAP` is hit before proving feasibility/optimality)
-// sharing finite stock, distinct physical consumable cell bins per simultaneously powered tool,
-// physical generator fuel and battery energy across distinct pooled bindings (debiting workstation
-// and quality providers once per job while retaining duration-incomparable faster stations),
-// tank liquids, service replacement parts, atomic embedded-liquid donors, surviving tool/workstation/book
-// providers, branch-local conditional zero-input crafting, multi-draw placement choice groups with
-// per-variant caps, mutually exclusive loot rolls, and repair target wear provenance.
+// `MAX_BUNDLE_LIQUID_FRONTIER`, `RECIPE_COMBINATION_CAP`, or pooled `MAX_WITNESS_BINDINGS` is hit
+// before proving feasibility/optimality) sharing finite stock, distinct physical consumable cell
+// bins per simultaneously powered tool, physical generator fuel and battery energy across distinct
+// pooled bindings (debiting workstation and quality providers once per job while retaining and
+// seeding duration-incomparable faster stations), tank liquids, service replacement parts (accepting
+// ready zero-resource quality machines and revalidating earlier quality providers after service
+// repairs regardless of declaration order), atomic embedded-liquid donors, surviving tool/workstation/
+// book providers, branch-local conditional zero-input crafting, multi-draw placement choice groups
+// with per-variant caps and conditional-removal provenance, mutually exclusive loot rolls, and repair
+// target wear provenance.
 
 import type { DamageKind } from './body.ts';
 import { claimed } from './capabilities.ts';
@@ -2773,7 +2776,7 @@ const addFurnitureYieldOps = (b: ConeBuilder, targetItem: string): void => {
       continue;
     }
     cone.coneFurniture.add(furnId);
-    if (craftable) {
+    if (craftable || world.conditionallyRemovableFurniture.some((cond) => cond.furniture === furnId)) {
       b.queueKey(`${FURN_REM_PFX}${furnId}`);
     }
     addFurnitureRuinOps(b, furnId, def);
@@ -3019,10 +3022,12 @@ const expandConeLiquid = (b: ConeBuilder, liquid: string): void => {
 
 const expandConeFurniture = (b: ConeBuilder, furnId: string): void => {
   const { index, world, state, cone } = b;
-  for (const recipeId of state.executableRecipes) {
-    const recipe = index.registry.recipes.get(recipeId);
-    if (recipe && 'entity' in recipe.result && recipe.result.entity === furnId) {
-      addRecipeOpsToCone(b, recipeId);
+  if (state.craftableEntities.has(furnId)) {
+    for (const recipeId of state.executableRecipes) {
+      const recipe = index.registry.recipes.get(recipeId);
+      if (recipe && 'entity' in recipe.result && recipe.result.entity === furnId) {
+        addRecipeOpsToCone(b, recipeId);
+      }
     }
   }
   for (const cond of world.conditionallyRemovableFurniture) {
