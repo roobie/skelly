@@ -23,6 +23,7 @@ import {
   type PowerGridWitness,
   type PowerPhaseSegment,
   type PowerWitnessRunResult,
+  type PowerWitnessServiceNode,
   recipeWorkDurationSeconds,
   simulatePowerWitnessForDuration,
 } from './reachabilityPower.ts';
@@ -1248,6 +1249,7 @@ interface MutableFinitePool {
   readonly consumableCells: Map<string, ConsumableCellBin[]>;
   readonly powerGenFuel: Map<string, number>;
   readonly powerBatWh: Map<string, number>;
+  readonly repairedPowerNodes: Set<string>;
   /** Count of committed picks per `(groupId, variantIdx)`, keyed by `${groupId}\0${variantIdx}`. */
   readonly committedChoiceCounts: Map<string, number>;
   readonly unlockedConditionals: Set<number>;
@@ -1285,6 +1287,7 @@ const cloneFinitePool = (pool: MutableFinitePool): MutableFinitePool => ({
   consumableCells: new Map([...pool.consumableCells].map(([k, list]) => [k, list.map((b) => ({ ...b }))])),
   powerGenFuel: new Map(pool.powerGenFuel),
   powerBatWh: new Map(pool.powerBatWh),
+  repairedPowerNodes: new Set(pool.repairedPowerNodes),
   committedChoiceCounts: new Map(pool.committedChoiceCounts),
   unlockedConditionals: new Set(pool.unlockedConditionals),
   damagedItems: new Map([...pool.damagedItems].map(([k, list]) => [k, list.map((s) => ({ ...s }))])),
@@ -1623,22 +1626,232 @@ const hasUnconditionalInfiniteWitness = (state: SkillClosureView, furnitureId: s
   return state.power.maxCoverGameSecondsByFurniture.get(furnitureId) === Number.POSITIVE_INFINITY;
 };
 
-const isWitnessReadyInPool = (
-  index: StaticReachabilityIndex,
+const unrepairedPoolServiceNodes = (
   pool: MutableFinitePool,
   witness: PowerGridWitness,
+): readonly PowerWitnessServiceNode[] =>
+  witness.requiredServiceNodes.length === 0
+    ? []
+    : witness.requiredServiceNodes.filter((sn) => !pool.repairedPowerNodes.has(sn.nodeId));
+
+const poolHasServiceQualityItem = (
+  index: StaticReachabilityIndex,
+  pool: MutableFinitePool,
+  partNeeds: ReadonlyMap<string, number>,
+  need: { readonly q: string; readonly lvl: number },
 ): boolean => {
+  for (const entry of index.itemsByQuality.get(need.q) ?? []) {
+    if (entry.level < need.lvl) {
+      continue;
+    }
+    const have = pool.stock.get(entry.item) ?? 0;
+    const reserved = partNeeds.get(entry.item) ?? 0;
+    if (have === Number.POSITIVE_INFINITY || have - reserved >= 1) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const poolHasServiceQualityStation = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: SkillClosureView;
+  readonly pool: MutableFinitePool;
+  readonly q: string;
+  readonly lvl: number;
+  readonly excludeFurniture: string;
+}): boolean => {
+  const { index, state, pool, q, lvl, excludeFurniture } = params;
+  for (const furnIds of index.furnitureByWorkstation.values()) {
+    for (const fId of furnIds) {
+      if (fId === excludeFurniture || poolFurnitureCount(pool, fId) < 1) {
+        continue;
+      }
+      const def = index.registry.furniture.get(fId);
+      if (
+        def?.workstation &&
+        (def.workstation.qualities[q] ?? 0) >= lvl &&
+        (!isMachine(def) || hasUnconditionalInfiniteWitness(state, fId))
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+};
+
+const poolMeetsServiceQualitiesAfterParts = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: SkillClosureView;
+  readonly pool: MutableFinitePool;
+  readonly partNeeds: ReadonlyMap<string, number>;
+  readonly qualities: Readonly<Record<string, number>>;
+  readonly excludeFurniture: string;
+}): boolean => {
+  const { index, state, pool, partNeeds, qualities, excludeFurniture } = params;
+  for (const [q, lvl] of Object.entries(qualities)) {
+    if (poolHasServiceQualityItem(index, pool, partNeeds, { q, lvl })) {
+      continue;
+    }
+    if (!poolHasServiceQualityStation({ index, state, pool, q, lvl, excludeFurniture })) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const poolCablesAfterPartNeeds = (
+  index: StaticReachabilityIndex,
+  pool: MutableFinitePool,
+  partNeeds: ReadonlyMap<string, number>,
+): number => {
+  let total = 0;
+  for (const cableId of index.cableItems) {
+    const qty = pool.stock.get(cableId) ?? 0;
+    if (qty === Number.POSITIVE_INFINITY) {
+      return Number.POSITIVE_INFINITY;
+    }
+    total += Math.max(0, qty - (partNeeds.get(cableId) ?? 0));
+  }
+  return total;
+};
+
+const applyWitnessServiceRepairToPool = (
+  pool: MutableFinitePool,
+  unrepaired: readonly PowerWitnessServiceNode[],
+): boolean => {
+  for (const sn of unrepaired) {
+    for (const partId of sn.parts) {
+      if (!spendStock(pool.stock, partId, 1)) {
+        return false;
+      }
+    }
+    pool.repairedPowerNodes.add(sn.nodeId);
+  }
+  return true;
+};
+
+const countStringIds = (items: readonly string[]): Map<string, number> => {
+  const counts = new Map<string, number>();
+  for (const item of items) {
+    counts.set(item, (counts.get(item) ?? 0) + 1);
+  }
+  return counts;
+};
+
+const mergeMaxLevelMap = (target: Record<string, number>, source: Readonly<Record<string, number>>): void => {
+  for (const [k, v] of Object.entries(source)) {
+    if (v > (target[k] ?? 0)) {
+      target[k] = v;
+    }
+  }
+};
+
+const collectPoolServiceNeeds = (
+  unrepaired: readonly PowerWitnessServiceNode[],
+): {
+  readonly partNeeds: Map<string, number>;
+  readonly qualities: Record<string, number>;
+  readonly reqSkills: Record<string, number>;
+} => {
+  const partNeeds = new Map<string, number>();
+  const qualities: Record<string, number> = {};
+  const reqSkills: Record<string, number> = {};
+  for (const sn of unrepaired) {
+    for (const p of sn.parts) {
+      partNeeds.set(p, (partNeeds.get(p) ?? 0) + 1);
+    }
+    mergeMaxLevelMap(qualities, sn.qualities);
+    mergeMaxLevelMap(reqSkills, sn.skills);
+  }
+  return { partNeeds, qualities, reqSkills };
+};
+
+const poolSatisfiesWitnessBaseNodes = (pool: MutableFinitePool, witness: PowerGridWitness): boolean => {
   for (const tag of witness.exclusiveChoices) {
     if (getCommittedChoiceCount(pool, tag.group, tag.variant) < (tag.minCount ?? 1)) {
       return false;
     }
   }
-  for (const entId of witness.requiredCraftedEntities) {
-    if (poolFurnitureCount(pool, entId) < 1) {
+  for (const [entId, need] of countStringIds(witness.requiredCraftedEntities)) {
+    if (poolFurnitureCount(pool, entId) < need) {
       return false;
     }
   }
-  return witness.cablesNeeded <= 0 || poolCableCount(index, pool) >= witness.cablesNeeded;
+  for (const [fId, need] of countStringIds(witness.nodes.map((n) => n.furniture))) {
+    if (poolFurnitureCount(pool, fId) < need) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const poolMeetsServiceSkillReqs = (
+  index: StaticReachabilityIndex,
+  reqSkills: Readonly<Record<string, number>>,
+  activeSkills: ReadonlyMap<string, number> | undefined,
+): boolean => {
+  if (!activeSkills) {
+    return true;
+  }
+  for (const [r, lvl] of Object.entries(reqSkills)) {
+    if (claimed(index.registry.skills, r) && (activeSkills.get(r) ?? 0) < lvl) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const poolSatisfiesWitnessService = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly pool: MutableFinitePool;
+  readonly witness: PowerGridWitness;
+  readonly unrepaired: readonly PowerWitnessServiceNode[];
+  readonly state?: SkillClosureView | undefined;
+  readonly skills?: ReadonlyMap<string, number> | undefined;
+}): boolean => {
+  const { index, pool, witness, unrepaired, state, skills } = params;
+  const { partNeeds, qualities, reqSkills } = collectPoolServiceNeeds(unrepaired);
+  if (!poolMeetsServiceSkillReqs(index, reqSkills, skills ?? state?.skills)) {
+    return false;
+  }
+  for (const [partId, need] of partNeeds) {
+    if ((pool.stock.get(partId) ?? 0) < need) {
+      return false;
+    }
+  }
+  if (witness.cablesNeeded > 0 && poolCablesAfterPartNeeds(index, pool, partNeeds) < witness.cablesNeeded) {
+    return false;
+  }
+  return (
+    !state ||
+    poolMeetsServiceQualitiesAfterParts({
+      index,
+      state,
+      pool,
+      partNeeds,
+      qualities,
+      excludeFurniture: witness.targetFurniture,
+    })
+  );
+};
+
+const isWitnessReadyInPool = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly pool: MutableFinitePool;
+  readonly witness: PowerGridWitness;
+  readonly state?: SkillClosureView | undefined;
+  readonly skills?: ReadonlyMap<string, number> | undefined;
+}): boolean => {
+  const { index, pool, witness, state, skills } = params;
+  if (!poolSatisfiesWitnessBaseNodes(pool, witness)) {
+    return false;
+  }
+  const unrepaired = unrepairedPoolServiceNodes(pool, witness);
+  if (unrepaired.length === 0) {
+    return witness.cablesNeeded <= 0 || poolCableCount(index, pool) >= witness.cablesNeeded;
+  }
+  return poolSatisfiesWitnessService({ index, pool, witness, unrepaired, state, skills });
 };
 
 const poolWorkstationActive = (params: {
@@ -1661,7 +1874,7 @@ const poolWorkstationActive = (params: {
   }
   return witnessesForFurniture(state, furnitureId).some(
     (w) =>
-      isWitnessReadyInPool(index, pool, w) &&
+      isWitnessReadyInPool({ index, pool, witness: w, state }) &&
       simulatePowerWitnessForDuration({
         witness: w,
         durationGameSeconds: 1,
@@ -2396,6 +2609,15 @@ const expandSingleConeMachineWitness = (
   }
   for (const entId of witness.requiredCraftedEntities) {
     handles.addFurn(entId);
+  }
+  for (const n of witness.nodes) {
+    handles.addFurn(n.furniture);
+  }
+  for (const sn of witness.requiredServiceNodes) {
+    for (const partId of sn.parts) {
+      handles.addItem(partId);
+    }
+    addQualityToolsToCone({ ctx, cone, qualities: sn.qualities, handles, includeConsumables: false });
   }
   for (const tag of witness.exclusiveChoices) {
     recordWitnessChoiceTag(cone, tag.group, tag.variant);
@@ -3715,8 +3937,14 @@ interface ToolCellDrain {
   readonly drain: number;
 }
 
+interface MachineRunOutcome {
+  readonly powerRes?: PowerWitnessRunResult | undefined;
+  readonly repairedServiceNodes: readonly PowerWitnessServiceNode[];
+}
+
 interface OperatingCostPlan {
   readonly machineWitnessResult?: PowerWitnessRunResult | undefined;
+  readonly repairedServiceNodes?: readonly PowerWitnessServiceNode[] | undefined;
   readonly cellDrains: readonly ToolCellDrain[];
   readonly durationGameSeconds: number;
 }
@@ -3779,15 +4007,29 @@ const simulateMachineOptionsForStation = (params: {
   readonly segments: readonly PowerPhaseSegment[];
   readonly sOpt: StationOption;
   readonly durationGameSeconds: number;
-}): (PowerWitnessRunResult | undefined)[] => {
-  const { index, state, postSpendPool, segments, sOpt, durationGameSeconds } = params;
+  readonly skills?: ReadonlyMap<string, number> | undefined;
+}): MachineRunOutcome[] => {
+  const { index, state, postSpendPool, segments, sOpt, durationGameSeconds, skills } = params;
   if (!sOpt.powered || hasUnconditionalInfiniteWitness(state, sOpt.furnId!)) {
-    return [undefined];
+    return [{ powerRes: undefined, repairedServiceNodes: [] }];
   }
-  const results: PowerWitnessRunResult[] = [];
+  const results: MachineRunOutcome[] = [];
   const seen = new Set<string>();
   for (const witness of witnessesForFurniture(state, sOpt.furnId!)) {
-    if (!isWitnessReadyInPool(index, postSpendPool, witness)) {
+    if (!isWitnessReadyInPool({ index, pool: postSpendPool, witness, state, skills })) {
+      continue;
+    }
+    const unrepaired = unrepairedPoolServiceNodes(postSpendPool, witness);
+    const svcKey = unrepaired
+      .map((sn) => `${sn.nodeId}:${sn.parts.join('+')}`)
+      .sort(compareCodeUnits)
+      .join(';');
+    if (witness.isZeroPowerResourceInfinite) {
+      const key = `inf|${svcKey}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        results.push({ powerRes: undefined, repairedServiceNodes: unrepaired });
+      }
       continue;
     }
     const res = simulatePowerWitnessForDuration({
@@ -3801,10 +4043,10 @@ const simulateMachineOptionsForStation = (params: {
     if (!res.ok) {
       continue;
     }
-    const key = powerRunResidualKey(res);
+    const key = `${powerRunResidualKey(res)}|${svcKey}`;
     if (!seen.has(key)) {
       seen.add(key);
-      results.push(res);
+      results.push({ powerRes: res, repairedServiceNodes: unrepaired });
     }
   }
   return results;
@@ -4058,25 +4300,28 @@ const collectUniquePowerRunsForMachine = (params: {
   readonly segments: readonly PowerPhaseSegment[];
   readonly sOpt: { readonly furnId: string; readonly bonus: number; readonly powered: boolean };
   readonly durationGameSeconds: number;
+  readonly skills?: ReadonlyMap<string, number> | undefined;
   readonly seen: Set<string>;
-  readonly results: PowerWitnessRunResult[];
+  readonly results: MachineRunOutcome[];
 }): void => {
-  const { index, state, pool, segments, sOpt, durationGameSeconds, seen, results } = params;
-  for (const res of simulateMachineOptionsForStation({
+  const { index, state, pool, segments, sOpt, durationGameSeconds, skills, seen, results } = params;
+  for (const outcome of simulateMachineOptionsForStation({
     index,
     state,
     postSpendPool: pool,
     segments,
     sOpt,
     durationGameSeconds,
+    skills,
   })) {
-    if (!res) {
-      continue;
-    }
-    const key = powerRunResidualKey(res);
+    const svcKey = outcome.repairedServiceNodes
+      .map((sn) => `${sn.nodeId}:${sn.parts.join('+')}`)
+      .sort(compareCodeUnits)
+      .join(';');
+    const key = `${outcome.powerRes ? powerRunResidualKey(outcome.powerRes) : 'inf'}|${svcKey}`;
     if (!seen.has(key)) {
       seen.add(key);
-      results.push(res);
+      results.push(outcome);
     }
   }
 };
@@ -4088,9 +4333,10 @@ const resolveFiniteQualityMachineFallback = (params: {
   readonly segments: readonly PowerPhaseSegment[];
   readonly unmetQualities: readonly (readonly [string, number])[];
   readonly durationGameSeconds: number;
-}): PowerWitnessRunResult[] => {
-  const { index, state, pool, segments, unmetQualities, durationGameSeconds } = params;
-  const results: PowerWitnessRunResult[] = [];
+  readonly skills?: ReadonlyMap<string, number> | undefined;
+}): MachineRunOutcome[] => {
+  const { index, state, pool, segments, unmetQualities, durationGameSeconds, skills } = params;
+  const results: MachineRunOutcome[] = [];
   const seen = new Set<string>();
   for (const furnIds of index.furnitureByWorkstation.values()) {
     for (const furnId of furnIds) {
@@ -4112,12 +4358,80 @@ const resolveFiniteQualityMachineFallback = (params: {
         segments,
         sOpt: { furnId, bonus: def.workstation.workFactorBonus, powered: true },
         durationGameSeconds,
+        skills,
         seen,
         results,
       });
     }
   }
   return results;
+};
+
+const appendOperatingPlansForMachineRun = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly recipe: RecipeDef;
+  readonly postSpendPool: MutableFinitePool;
+  readonly state: SkillClosureView;
+  readonly segments: readonly PowerPhaseSegment[];
+  readonly skills: ReadonlyMap<string, number>;
+  readonly sOpt: { readonly furnId: string | undefined; readonly bonus: number; readonly powered: boolean };
+  readonly durationGameSeconds: number;
+  readonly mRun: MachineRunOutcome;
+  readonly plans: OperatingCostPlan[];
+}): void => {
+  const { index, recipe, postSpendPool, state, segments, skills, sOpt, durationGameSeconds, mRun, plans } = params;
+  let evalPool = postSpendPool;
+  if (mRun.repairedServiceNodes.length > 0) {
+    evalPool = cloneFinitePool(postSpendPool);
+    if (!applyWitnessServiceRepairToPool(evalPool, mRun.repairedServiceNodes)) {
+      return;
+    }
+  }
+  const unmetQualities = Object.entries(recipe.qualities).filter(
+    ([quality, level]) =>
+      !isQualityCoveredFreeAtStation({
+        index,
+        state,
+        postSpendPool: evalPool,
+        stationFurnId: sOpt.furnId,
+        quality,
+        level,
+      }),
+  );
+  const cellDrainPlans = resolveCellDrainPlansForUnmetQualities({
+    index,
+    postSpendPool: evalPool,
+    unmetQualities,
+    durationGameSeconds,
+  });
+  const repaired = mRun.repairedServiceNodes.length > 0 ? mRun.repairedServiceNodes : undefined;
+  for (const cellDrains of cellDrainPlans) {
+    plans.push({
+      machineWitnessResult: mRun.powerRes,
+      repairedServiceNodes: repaired,
+      cellDrains,
+      durationGameSeconds,
+    });
+  }
+  if (cellDrainPlans.length === 0 && unmetQualities.length > 0 && !sOpt.powered) {
+    for (const fallbackRun of resolveFiniteQualityMachineFallback({
+      index,
+      state,
+      pool: evalPool,
+      segments,
+      unmetQualities,
+      durationGameSeconds,
+      skills,
+    })) {
+      plans.push({
+        machineWitnessResult: fallbackRun.powerRes,
+        repairedServiceNodes:
+          fallbackRun.repairedServiceNodes.length > 0 ? fallbackRun.repairedServiceNodes : undefined,
+        cellDrains: [],
+        durationGameSeconds,
+      });
+    }
+  }
 };
 
 const appendOperatingPlansForStation = (params: {
@@ -4139,36 +4453,21 @@ const appendOperatingPlansForStation = (params: {
     segments,
     sOpt,
     durationGameSeconds,
+    skills,
   });
-  if (machineRuns.length === 0) {
-    return;
-  }
-  const unmetQualities = Object.entries(recipe.qualities).filter(
-    ([quality, level]) =>
-      !isQualityCoveredFreeAtStation({ index, state, postSpendPool, stationFurnId: sOpt.furnId, quality, level }),
-  );
-  const cellDrainPlans = resolveCellDrainPlansForUnmetQualities({
-    index,
-    postSpendPool,
-    unmetQualities,
-    durationGameSeconds,
-  });
-  for (const mRes of machineRuns) {
-    for (const cellDrains of cellDrainPlans) {
-      plans.push({ machineWitnessResult: mRes, cellDrains, durationGameSeconds });
-    }
-    if (cellDrainPlans.length === 0 && unmetQualities.length > 0 && !sOpt.powered) {
-      for (const fallbackRes of resolveFiniteQualityMachineFallback({
-        index,
-        state,
-        pool: postSpendPool,
-        segments,
-        unmetQualities,
-        durationGameSeconds,
-      })) {
-        plans.push({ machineWitnessResult: fallbackRes, cellDrains: [], durationGameSeconds });
-      }
-    }
+  for (const mRun of machineRuns) {
+    appendOperatingPlansForMachineRun({
+      index,
+      recipe,
+      postSpendPool,
+      state,
+      segments,
+      skills,
+      sOpt,
+      durationGameSeconds,
+      mRun,
+      plans,
+    });
   }
 };
 
@@ -4491,6 +4790,7 @@ const projectPoolForCone = (params: {
     consumableCells,
     powerGenFuel,
     powerBatWh,
+    repairedPowerNodes: new Set(basePool.repairedPowerNodes),
     committedChoiceCounts: new Map(),
     unlockedConditionals: new Set(),
     damagedItems,
@@ -4698,6 +4998,9 @@ const appendDiscreteCellAndChoiceKeys = (pool: MutableFinitePool, keys: Projecte
     if (bins.length > 0) {
       parts.push(`cc:${k}=${bins.join(',')}`);
     }
+  }
+  if (pool.repairedPowerNodes.size > 0) {
+    parts.push(`rp:${[...pool.repairedPowerNodes].sort(compareCodeUnits).join(',')}`);
   }
   appendCommittedChoiceKeys(pool, keys, parts);
   if (pool.unlockedConditionals.size > 0) {
@@ -5085,6 +5388,7 @@ export class SkillProgressionEngine {
       consumableCells,
       powerGenFuel: new Map(),
       powerBatWh: new Map(),
+      repairedPowerNodes: new Set(),
       committedChoiceCounts: new Map(),
       unlockedConditionals: new Set(),
       damagedItems,
@@ -5808,7 +6112,8 @@ export class SkillProgressionEngine {
       (w) =>
         w.maxCoverGameSeconds === Number.POSITIVE_INFINITY &&
         w.tankLiquids.length === 0 &&
-        isWitnessReadyInPool(this.index, pool, w),
+        unrepairedPoolServiceNodes(pool, w).length === 0 &&
+        isWitnessReadyInPool({ index: this.index, pool, witness: w, state }),
     );
   }
 
@@ -6050,7 +6355,8 @@ export class SkillProgressionEngine {
         (w) =>
           w.maxCoverGameSeconds === Number.POSITIVE_INFINITY &&
           w.tankLiquids.length === 0 &&
-          isWitnessReadyInPool(this.index, pool, w),
+          unrepairedPoolServiceNodes(pool, w).length === 0 &&
+          isWitnessReadyInPool({ index: this.index, pool, witness: w, state }),
       );
       if (hasReadyInfinite) {
         return true;
@@ -6258,6 +6564,37 @@ export class SkillProgressionEngine {
     return [...targets].sort((a, b) => a - b);
   }
 
+  private emitZeroResourceChargerRepair(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cellId: string;
+    readonly fromCharge: number;
+    readonly capacity: number;
+    readonly unrepaired: readonly PowerWitnessServiceNode[];
+    readonly svcKey: string;
+    readonly seen: Set<string>;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, cellId, fromCharge, capacity, unrepaired, svcKey, seen, pushChild } = params;
+    if (unrepaired.length === 0) {
+      return;
+    }
+    const key = `${canonNum(capacity)}|inf|${svcKey}`;
+    if (seen.has(key)) {
+      return;
+    }
+    seen.add(key);
+    const nextPool = cloneFinitePool(pool);
+    if (applyWitnessServiceRepairToPool(nextPool, unrepaired)) {
+      replaceCellCharge({ pool: nextPool, itemId: cellId, fromCharge, toCharge: capacity, keepZero: true });
+      pushChild({ nextProg: prog, nextPool, costDelta: 0.25 });
+    }
+  }
+
   private expandChargerWitnessForCellTargets(params: {
     readonly pool: MutableFinitePool;
     readonly prog: ProgSnapshot;
@@ -6277,11 +6614,29 @@ export class SkillProgressionEngine {
   }): void {
     const { pool, prog, chargerId, rate, witness, cellId, fromCharge, capacity, targetCharges, seen, pushChild } =
       params;
+    const unrepaired = unrepairedPoolServiceNodes(pool, witness);
+    const svcKey = unrepaired
+      .map((sn) => `${sn.nodeId}:${sn.parts.join('+')}`)
+      .sort(compareCodeUnits)
+      .join(';');
+    if (witness.isZeroPowerResourceInfinite) {
+      this.emitZeroResourceChargerRepair({
+        pool,
+        prog,
+        cellId,
+        fromCharge,
+        capacity,
+        unrepaired,
+        svcKey,
+        seen,
+        pushChild,
+      });
+      return;
+    }
     for (const targetCharge of targetCharges) {
-      const dur = (targetCharge - fromCharge) / rate;
       const res = simulatePowerWitnessForDuration({
         witness,
-        durationGameSeconds: dur,
+        durationGameSeconds: (targetCharge - fromCharge) / rate,
         segments: this.segments,
         genOwnFuelLitres: pool.powerGenFuel,
         batteryStoredWh: pool.powerBatWh,
@@ -6298,12 +6653,15 @@ export class SkillProgressionEngine {
       if (nextCharge <= fromCharge + EPSILON) {
         continue;
       }
-      const key = `${canonNum(nextCharge)}|${powerRunResidualKey(res)}`;
+      const key = `${canonNum(nextCharge)}|${powerRunResidualKey(res)}|${svcKey}`;
       if (seen.has(key)) {
         continue;
       }
       seen.add(key);
       const nextPool = cloneFinitePool(pool);
+      if (unrepaired.length > 0 && !applyWitnessServiceRepairToPool(nextPool, unrepaired)) {
+        continue;
+      }
       applyPowerRunResultToPool(nextPool, res);
       replaceCellCharge({ pool: nextPool, itemId: cellId, fromCharge, toCharge: nextCharge, keepZero: true });
       pushChild({ nextProg: prog, nextPool, costDelta: 0.25 });
@@ -6335,7 +6693,7 @@ export class SkillProgressionEngine {
         continue;
       }
       for (const witness of witnessesForFurniture(state, ch)) {
-        if (witness.isUnconditionalInfinite || !isWitnessReadyInPool(index, pool, witness)) {
+        if (witness.isUnconditionalInfinite || !isWitnessReadyInPool({ index, pool, witness, state, skills })) {
           continue;
         }
         this.expandChargerWitnessForCellTargets({
@@ -8142,6 +8500,13 @@ export class SkillProgressionEngine {
   }
 
   private spendOperatingPlanFromPool(pool: MutableFinitePool, op: OperatingCostPlan): boolean {
+    if (
+      op.repairedServiceNodes &&
+      op.repairedServiceNodes.length > 0 &&
+      !applyWitnessServiceRepairToPool(pool, op.repairedServiceNodes)
+    ) {
+      return false;
+    }
     if (op.machineWitnessResult) {
       applyPowerRunResultToPool(pool, op.machineWitnessResult);
     }
@@ -8215,6 +8580,7 @@ export class SkillProgressionEngine {
     const canMacroBatch =
       givesUsefulPractice &&
       op.machineWitnessResult === undefined &&
+      (op.repairedServiceNodes?.length ?? 0) === 0 &&
       op.cellDrains.length === 0 &&
       (!isRepairRecipe(recipe) || recurringRepair) &&
       !prog.charState;
@@ -8240,7 +8606,12 @@ export class SkillProgressionEngine {
       state,
       segments: this.segments,
       skills,
-    }).some((p) => p.machineWitnessResult === undefined && p.cellDrains.length === 0);
+    }).some(
+      (p) =>
+        p.machineWitnessResult === undefined &&
+        (p.repairedServiceNodes?.length ?? 0) === 0 &&
+        p.cellDrains.length === 0,
+    );
     if (!stillOperable) {
       return;
     }

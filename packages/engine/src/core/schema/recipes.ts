@@ -22,6 +22,9 @@ import { capabilitySelection } from './capability.ts';
 import { ItemCountSchema, LiquidAmountSchema } from './items.ts';
 import { Count, Id, Name, NonNegative, Positive, PositiveGameMinutes, SkillLevel } from './primitives.ts';
 
+/** Maximum admitted component-alternative combinations per authored recipe (`content.ts`, `validateRecipes`). */
+export const RECIPE_COMBINATION_CAP = 1024n;
+
 const RecipeInputSchema = union([ItemCountSchema, LiquidAmountSchema]);
 
 export const RecipeCategorySchema = strictObject({

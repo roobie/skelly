@@ -58,6 +58,9 @@ export interface ConstructedBundleRequest {
   readonly cablesNeeded: number;
   readonly chosenChoices: readonly ExclusiveTag[];
   readonly neededLiquids: ReadonlySet<string>;
+  readonly requiredServiceParts?: readonly string[] | undefined;
+  readonly requiredServiceQualities?: Readonly<Record<string, number>> | undefined;
+  readonly requiredSurvivingFurniture?: readonly string[] | undefined;
 }
 
 export interface ConstructedBundleResolution {
@@ -115,6 +118,15 @@ export interface PowerWitnessHelperPool {
   readonly takeCount: number;
   readonly chosenMemberIds: readonly string[];
   readonly candidateMembers: readonly (readonly PowerWitnessNode[])[];
+  readonly candidateTargetIds?: readonly string[] | undefined;
+}
+
+export interface PowerWitnessServiceNode {
+  readonly nodeId: string;
+  readonly furniture: string;
+  readonly parts: readonly string[];
+  readonly qualities: Readonly<Record<string, number>>;
+  readonly skills: Readonly<Record<string, number>>;
 }
 
 export interface PowerGridWitness {
@@ -128,6 +140,9 @@ export interface PowerGridWitness {
   readonly cablesNeeded: number;
   readonly exclusiveChoices: readonly ExclusiveTag[];
   readonly requiredCraftedEntities: readonly string[];
+  readonly requiredServiceNodes: readonly PowerWitnessServiceNode[];
+  readonly requiredServiceParts: readonly string[];
+  readonly requiredServiceQualities: Readonly<Record<string, number>>;
   readonly tankLiquids: readonly string[];
   readonly maxCoverGameSeconds: number;
   readonly isUnconditionalInfinite: boolean;
@@ -215,54 +230,266 @@ const requirementSkillsMet = (
   return true;
 };
 
-const housingRequirementMet = (
-  input: PowerEvaluationInput,
-  housing: {
-    readonly furnitureId: string;
-    readonly blueprint: NonNullable<ReturnType<typeof housingBlueprint>>;
-    readonly failureSlots: ReadonlySet<string>;
-  },
-  requirement: NonNullable<
-    NonNullable<NonNullable<ReturnType<Registry['furniture']['get']>>['power']>['requires']
-  >[number],
-): boolean => {
-  const slot = housing.blueprint.slots.find(({ id }) => id === requirement.slot);
-  if (!slot) {
-    return false;
+interface NodeServiceSpec {
+  readonly partPlans: readonly (readonly string[])[];
+  readonly qualities: Readonly<Record<string, number>>;
+  readonly skills: Readonly<Record<string, number>>;
+  readonly truncated: boolean;
+}
+
+const MAX_NODE_SERVICE_PLANS = 16;
+
+const mergeQualityLevels = (target: Record<string, number>, source: Readonly<Record<string, number>>): void => {
+  for (const [k, v] of Object.entries(source)) {
+    if (v > (target[k] ?? 0)) {
+      target[k] = v;
+    }
   }
-  const initialOk =
-    !(requirement.critical || housing.failureSlots.has(requirement.slot)) &&
-    slot.initial !== undefined &&
-    !partFailure(requirement, { type: slot.initial.item, condition: slot.initial.condition[0] });
-  if (initialOk) {
-    return true;
+};
+
+const multisetFromSorted = (items: readonly string[]): Map<string, number> => {
+  const m = new Map<string, number>();
+  for (const item of items) {
+    m.set(item, (m.get(item) ?? 0) + 1);
   }
-  return (
-    requirement.parts.some(
-      (part) => input.reachableItems.has(part) && input.soleHousingSource?.get(part) !== housing.furnitureId,
-    ) &&
-    input.canMeetQualities(slot.service.qualities) &&
-    requirementSkillsMet(input.registry, slot.service.skills, input.skills)
+  return m;
+};
+
+const sortedFromMultiset = (m: ReadonlyMap<string, number>): string[] => {
+  const out: string[] = [];
+  for (const [item, count] of [...m.entries()].sort((a, b) => compareCodeUnits(a[0], b[0]))) {
+    for (let i = 0; i < count; i += 1) {
+      out.push(item);
+    }
+  }
+  return out;
+};
+
+const pruneDominatedPartPlans = (raw: readonly (readonly string[])[]): string[][] => {
+  const unique = new Map<string, string[]>();
+  for (const plan of raw) {
+    const sorted = [...plan].sort(compareCodeUnits);
+    const key = sorted.join('\0');
+    if (!unique.has(key)) {
+      unique.set(key, sorted);
+    }
+  }
+  const ordered = [...unique.values()].sort(
+    (a, b) => a.length - b.length || compareCodeUnits(a.join('\0'), b.join('\0')),
   );
+  const kept: { readonly plan: string[]; readonly counts: Map<string, number> }[] = [];
+  for (const plan of ordered) {
+    const counts = multisetFromSorted(plan);
+    const dominated = kept.some((prev) => countsSubsumedBy(prev.counts, counts));
+    if (!dominated) {
+      kept.push({ plan, counts });
+    }
+  }
+  return kept.map((k) => k.plan);
+};
+
+const expandSlotPartStep = (
+  plans: readonly Map<string, number>[],
+  options: readonly string[],
+  mode: 'sum' | 'max',
+): { readonly plans: Map<string, number>[]; readonly truncated: boolean } => {
+  const nextByKey = new Map<string, Map<string, number>>();
+  for (const base of plans) {
+    for (const part of options) {
+      const next = new Map(base);
+      next.set(part, mode === 'sum' ? (next.get(part) ?? 0) + 1 : Math.max(next.get(part) ?? 0, 1));
+      const key = sortedFromMultiset(next).join('\0');
+      if (nextByKey.has(key)) {
+        continue;
+      }
+      if (nextByKey.size >= MAX_NODE_SERVICE_PLANS) {
+        const pruned = pruneDominatedPartPlans([...nextByKey.values()].map(sortedFromMultiset));
+        return { plans: pruned.map(multisetFromSorted), truncated: true };
+      }
+      nextByKey.set(key, next);
+    }
+  }
+  const pruned = pruneDominatedPartPlans([...nextByKey.values()].map(sortedFromMultiset));
+  return { plans: pruned.map(multisetFromSorted), truncated: false };
+};
+
+const combineSlotPartOptions = (
+  slotOptions: readonly (readonly string[])[],
+  mode: 'sum' | 'max',
+): { readonly plans: string[][]; readonly truncated: boolean } => {
+  if (slotOptions.length === 0) {
+    return { plans: [[]], truncated: false };
+  }
+  let plans: Map<string, number>[] = [new Map()];
+  let truncated = false;
+  for (const options of slotOptions) {
+    const { plans: nextPlans, truncated: stepTruncated } = expandSlotPartStep(plans, options, mode);
+    plans = nextPlans;
+    if (stepTruncated) {
+      truncated = true;
+    }
+  }
+  return { plans: plans.map(sortedFromMultiset), truncated };
+};
+
+const combineAlwaysAndSeededPlans = (
+  alwaysPlans: readonly (readonly string[])[],
+  seededPlans: readonly (readonly string[])[],
+): { readonly plans: string[][]; readonly truncated: boolean } => {
+  const combined: string[][] = [];
+  let truncated = false;
+  for (const a of alwaysPlans) {
+    for (const s of seededPlans) {
+      combined.push([...a, ...s].sort(compareCodeUnits));
+      if (combined.length >= MAX_NODE_SERVICE_PLANS * 2) {
+        truncated = true;
+        break;
+      }
+    }
+    if (truncated) {
+      break;
+    }
+  }
+  const pruned = pruneDominatedPartPlans(combined);
+  if (pruned.length > MAX_NODE_SERVICE_PLANS) {
+    return { plans: pruned.slice(0, MAX_NODE_SERVICE_PLANS), truncated: true };
+  }
+  return { plans: pruned, truncated };
+};
+
+type PartRequirementEntry = NonNullable<
+  NonNullable<NonNullable<ReturnType<Registry['furniture']['get']>>['power']>['requires']
+>[number];
+
+const collectSlotReplacementParts = (
+  input: PowerEvaluationInput,
+  furnitureId: string,
+  slot: NonNullable<ReturnType<typeof housingBlueprint>>['slots'][number],
+  slotReqs: readonly PartRequirementEntry[],
+): string[] | undefined => {
+  if (
+    !(
+      input.canMeetQualities(slot.service.qualities) &&
+      requirementSkillsMet(input.registry, slot.service.skills, input.skills)
+    )
+  ) {
+    return undefined;
+  }
+  const valid = slot.accepts
+    .filter(
+      (part) =>
+        slotReqs.every((req) => req.parts.includes(part)) &&
+        input.reachableItems.has(part) &&
+        input.soleHousingSource?.get(part) !== furnitureId,
+    )
+    .sort(compareCodeUnits);
+  return valid.length > 0 ? valid : undefined;
+};
+
+const groupRequirementsBySlot = (requires: readonly PartRequirementEntry[]): Map<string, PartRequirementEntry[]> => {
+  const reqsBySlot = new Map<string, PartRequirementEntry[]>();
+  for (const req of requires) {
+    const list = reqsBySlot.get(req.slot);
+    if (list) {
+      list.push(req);
+    } else {
+      reqsBySlot.set(req.slot, [req]);
+    }
+  }
+  return reqsBySlot;
+};
+
+type SlotServiceClassification =
+  | { readonly status: 'none' }
+  | { readonly status: 'fail' }
+  | {
+      readonly status: 'always' | 'seeded';
+      readonly parts: string[];
+      readonly qualities: Readonly<Record<string, number>>;
+      readonly skills: Readonly<Record<string, number>>;
+    };
+
+const classifySlotServiceRequirement = (params: {
+  readonly input: PowerEvaluationInput;
+  readonly furnitureId: string;
+  readonly slot: NonNullable<ReturnType<typeof housingBlueprint>>['slots'][number] | undefined;
+  readonly slotReqs: readonly PartRequirementEntry[];
+  readonly failureSlots: ReadonlySet<string>;
+}): SlotServiceClassification => {
+  const { input, furnitureId, slot, slotReqs, failureSlots } = params;
+  if (!slot) {
+    return { status: 'fail' };
+  }
+  const initialPasses =
+    slot.initial !== undefined &&
+    slotReqs.every((req) => !partFailure(req, { type: slot.initial!.item, condition: slot.initial!.condition[0] }));
+  const isSeededFailure = initialPasses && failureSlots.has(slot.id);
+  const isAlwaysBroken = !initialPasses || (!isSeededFailure && slotReqs.some((req) => req.critical));
+  if (!(isAlwaysBroken || isSeededFailure)) {
+    return { status: 'none' };
+  }
+  const parts = collectSlotReplacementParts(input, furnitureId, slot, slotReqs);
+  if (!parts) {
+    return { status: 'fail' };
+  }
+  return {
+    status: isAlwaysBroken ? 'always' : 'seeded',
+    parts,
+    qualities: slot.service.qualities,
+    skills: slot.service.skills,
+  };
 };
 
 /**
- * Non-circular housing requirement check: every critical or failure-eligible slot (or any slot whose minimum
- * initial condition can fail) must be replaceable using ALREADY-reachable parts, tools and skills.
+ * Non-circular housing requirement check: every always-broken, critical, or failure-eligible slot must be replaceable
+ * using ALREADY-reachable parts, tools and skills, returning joint part-assignment plans (simultaneous sum for
+ * always-broken slots; worst-case elementwise max across mutually-exclusive `failure.among` slots).
  */
-const sourceRequirementsMet = (input: PowerEvaluationInput, furnitureId: string): boolean => {
+const resolveNodeServiceSpec = (
+  input: PowerEvaluationInput,
+  furnitureId: string,
+): { readonly ok: boolean; readonly spec: NodeServiceSpec | undefined } => {
   const requires = input.registry.furniture.get(furnitureId)?.power?.requires;
   if (!requires || requires.length === 0) {
-    return true;
+    return { ok: true, spec: undefined };
   }
   const blueprint = housingBlueprint(input.registry, furnitureId);
   if (!blueprint) {
-    return false;
+    return { ok: false, spec: undefined };
   }
   const failureSlots = new Set(blueprint.failure?.among ?? []);
-  return requires.every((requirement) =>
-    housingRequirementMet(input, { furnitureId, blueprint, failureSlots }, requirement),
-  );
+  const alwaysBrokenOptions: string[][] = [];
+  const seededFailureOptions: string[][] = [];
+  const qualities: Record<string, number> = {};
+  const skills: Record<string, number> = {};
+  for (const [slotId, slotReqs] of groupRequirementsBySlot(requires)) {
+    const slot = blueprint.slots.find(({ id }) => id === slotId);
+    const classified = classifySlotServiceRequirement({ input, furnitureId, slot, slotReqs, failureSlots });
+    if (classified.status === 'fail') {
+      return { ok: false, spec: undefined };
+    }
+    if (classified.status === 'none') {
+      continue;
+    }
+    mergeQualityLevels(qualities, classified.qualities);
+    mergeQualityLevels(skills, classified.skills);
+    (classified.status === 'always' ? alwaysBrokenOptions : seededFailureOptions).push(classified.parts);
+  }
+  if (alwaysBrokenOptions.length === 0 && seededFailureOptions.length === 0) {
+    return { ok: true, spec: undefined };
+  }
+  const alwaysRes = combineSlotPartOptions(alwaysBrokenOptions, 'sum');
+  const seededRes = combineSlotPartOptions(seededFailureOptions, 'max');
+  const merged = combineAlwaysAndSeededPlans(alwaysRes.plans, seededRes.plans);
+  return {
+    ok: merged.plans.length > 0,
+    spec: {
+      partPlans: merged.plans,
+      qualities,
+      skills,
+      truncated: alwaysRes.truncated || seededRes.truncated || merged.truncated,
+    },
+  };
 };
 
 interface ResolvedNode {
@@ -279,23 +506,29 @@ interface ResolvedNode {
   readonly canProduce: boolean;
   readonly fromCrafted: boolean;
   readonly exclusiveChoices: readonly ExclusiveTag[];
+  readonly serviceSpec: NodeServiceSpec | undefined;
 }
 
-const canNodeProduce = (
+const resolveNodeProduction = (
   input: PowerEvaluationInput,
   furnitureId: string,
   device: PowerDeviceDef,
   fuelLitres: number,
-): boolean => {
+): { readonly canProduce: boolean; readonly serviceSpec: NodeServiceSpec | undefined } => {
   if (device.kind === 'inexhaustible' || device.kind === 'solar') {
-    return sourceRequirementsMet(input, furnitureId);
+    const svc = resolveNodeServiceSpec(input, furnitureId);
+    return { canProduce: svc.ok, serviceSpec: svc.ok ? svc.spec : undefined };
   }
   if (device.kind !== 'generator') {
-    return false;
+    return { canProduce: false, serviceSpec: undefined };
   }
   const sharedVol = device.tank ? (input.liquidVolumeMicrolitres.get(device.tank.liquid) ?? 0) : 0;
   const hasFuel = fuelLitres > 0 || (device.tank !== undefined && sharedVol > 0);
-  return hasFuel && sourceRequirementsMet(input, furnitureId);
+  if (!hasFuel) {
+    return { canProduce: false, serviceSpec: undefined };
+  }
+  const svc = resolveNodeServiceSpec(input, furnitureId);
+  return { canProduce: svc.ok, serviceSpec: svc.ok ? svc.spec : undefined };
 };
 
 const resolveNode = (node: StaticPowerNode, input: PowerEvaluationInput): ResolvedNode | undefined => {
@@ -309,6 +542,7 @@ const resolveNode = (node: StaticPowerNode, input: PowerEvaluationInput): Resolv
     return undefined;
   }
   const fuelLitres = node.fromCrafted ? 0 : spec.fuelLitres;
+  const prod = resolveNodeProduction(input, node.furniture, device, fuelLitres);
   return {
     id: node.id,
     furniture: node.furniture,
@@ -320,9 +554,10 @@ const resolveNode = (node: StaticPowerNode, input: PowerEvaluationInput): Resolv
     socketCount: spec.sockets?.length ?? 0,
     isMachine: isMachine(def),
     isCharger: def.charger !== undefined,
-    canProduce: canNodeProduce(input, node.furniture, device, fuelLitres),
+    canProduce: prod.canProduce,
     fromCrafted: node.fromCrafted === true,
     exclusiveChoices: node.exclusiveChoices ?? [],
+    serviceSpec: prod.serviceSpec,
   };
 };
 
@@ -927,6 +1162,60 @@ const computeGeneratorStepLimit = (
   return { dt, activeGenerators, sharedBurnRates };
 };
 
+const MICROJ_PER_MS_TO_WH_PER_SEC = POWER_UNITS.amount / POWER_UNITS.gameMillisecondsPerGameSecond;
+
+const floorDivInt = (dividend: number, divisor: number): number => {
+  if (Number.isSafeInteger(dividend) && Number.isSafeInteger(divisor)) {
+    const q = Math.floor(dividend / divisor);
+    if (q * divisor > dividend) {
+      return q - 1;
+    }
+    return (q + 1) * divisor <= dividend ? q + 1 : q;
+  }
+  return Number(BigInt(Math.round(dividend)) / BigInt(Math.round(divisor)));
+};
+
+const ceilDivInt = (dividend: number, divisor: number): number => {
+  if (Number.isSafeInteger(dividend) && Number.isSafeInteger(divisor)) {
+    return -floorDivInt(-dividend, divisor);
+  }
+  const a = BigInt(Math.round(dividend));
+  const b = BigInt(Math.round(divisor));
+  return Number((a + b - 1n) / b);
+};
+
+/** Exact runtime mirror of `power.ts`, `storageTransfer` integer µJ/ms rate rounding. */
+const roundedBatteryRateWhPerSec = (
+  netWatts: number,
+  chargeEfficiency: number,
+  dischargeEfficiency: number,
+): number => {
+  const remainingMicroJPerMs = Math.round(Math.abs(netWatts) * POWER_UNITS.rate);
+  if (remainingMicroJPerMs <= 0) {
+    return 0;
+  }
+  if (netWatts > 0) {
+    const chargePpm = Math.round(chargeEfficiency * POWER_UNITS.efficiency);
+    const product = remainingMicroJPerMs * chargePpm;
+    const perGameMs = Number.isSafeInteger(product)
+      ? floorDivInt(product, POWER_UNITS.efficiency)
+      : Number((BigInt(remainingMicroJPerMs) * BigInt(chargePpm)) / BigInt(POWER_UNITS.efficiency));
+    return perGameMs > 0 ? perGameMs / MICROJ_PER_MS_TO_WH_PER_SEC : 0;
+  }
+  const dischargePpm = Math.round(dischargeEfficiency * POWER_UNITS.efficiency);
+  if (dischargePpm <= 0) {
+    return 0;
+  }
+  const product = remainingMicroJPerMs * POWER_UNITS.efficiency;
+  const perGameMs = Number.isSafeInteger(product)
+    ? ceilDivInt(product, dischargePpm)
+    : Number(
+        (BigInt(remainingMicroJPerMs) * BigInt(POWER_UNITS.efficiency) + BigInt(dischargePpm) - 1n) /
+          BigInt(dischargePpm),
+      );
+  return perGameMs / MICROJ_PER_MS_TO_WH_PER_SEC;
+};
+
 const computeBatteryStepLimit = (
   batteries: readonly BatterySim[],
   netWatts: number,
@@ -937,7 +1226,14 @@ const computeBatteryStepLimit = (
     if (!activeBattery) {
       return { dt: maxDt, activeBattery: undefined, batteryRateWhPerSec: 0 };
     }
-    const batteryRateWhPerSec = -netWatts / activeBattery.dischargeEfficiency / 3600;
+    const batteryRateWhPerSec = roundedBatteryRateWhPerSec(
+      netWatts,
+      activeBattery.chargeEfficiency,
+      activeBattery.dischargeEfficiency,
+    );
+    if (batteryRateWhPerSec <= 0) {
+      return { dt: maxDt, activeBattery: undefined, batteryRateWhPerSec: 0 };
+    }
     return { dt: Math.min(maxDt, activeBattery.storedWh / batteryRateWhPerSec), activeBattery, batteryRateWhPerSec };
   }
   if (netWatts > EPSILON) {
@@ -945,7 +1241,14 @@ const computeBatteryStepLimit = (
     if (!activeBattery) {
       return { dt: maxDt, activeBattery: undefined, batteryRateWhPerSec: 0 };
     }
-    const batteryRateWhPerSec = (netWatts * activeBattery.chargeEfficiency) / 3600;
+    const batteryRateWhPerSec = roundedBatteryRateWhPerSec(
+      netWatts,
+      activeBattery.chargeEfficiency,
+      activeBattery.dischargeEfficiency,
+    );
+    if (batteryRateWhPerSec <= 0) {
+      return { dt: maxDt, activeBattery: undefined, batteryRateWhPerSec: 0 };
+    }
     return {
       dt: Math.min(maxDt, (activeBattery.capacityWh - activeBattery.storedWh) / batteryRateWhPerSec),
       activeBattery,
@@ -1598,18 +1901,25 @@ const computeIdealGeneratorPrechargeSeconds = (base: ComponentSimState): number 
     return 0;
   }
   const idleStep = computeStepLimit(probe, idle.remainingWatts, Number.POSITIVE_INFINITY);
-  if (idleStep.dt <= EPSILON) {
+  if (idleStep.dt <= EPSILON || idleStep.batteryRateWhPerSec <= 0) {
     return 0;
   }
-  const avgChargeEff = probe.batteries[0]!.chargeEfficiency;
-  const avgDischargeEff = probe.batteries[0]!.dischargeEfficiency;
+  const bat0 = probe.batteries[0]!;
+  const chargeRateWhPerSec = idleStep.batteryRateWhPerSec;
+  const dischargeRateWhPerSec = roundedBatteryRateWhPerSec(
+    -deficitWatts,
+    bat0.chargeEfficiency,
+    bat0.dischargeEfficiency,
+  );
+  if (dischargeRateWhPerSec <= 0) {
+    return 0;
+  }
   const tGen = idleStep.dt;
   const b0 = totalStoredWh(probe.batteries);
   const idealPrecharge =
     tGen === Number.POSITIVE_INFINITY
-      ? (roomWh * 3600) / (idle.remainingWatts * avgChargeEff)
-      : (tGen * (deficitWatts / avgDischargeEff) - b0 * 3600) /
-        (idle.remainingWatts * avgChargeEff + deficitWatts / avgDischargeEff);
+      ? roomWh / chargeRateWhPerSec
+      : (tGen * dischargeRateWhPerSec - b0) / (chargeRateWhPerSec + dischargeRateWhPerSec);
   return Math.max(0, Math.min(tGen, idealPrecharge));
 };
 
@@ -1738,20 +2048,27 @@ const bindWitnessNodes = (
   witness: PowerGridWitness,
   genOwnFuelLitres: ReadonlyMap<string, number>,
   batteryStoredWh: ReadonlyMap<string, number>,
-): ResolvedNode[] => {
+): { readonly nodes: ResolvedNode[]; readonly targetId: string } => {
   const replacedIds = new Set<string>();
   const bound: PowerWitnessNode[] = [];
+  let effectiveTargetId = witness.targetId;
   for (const pool of witness.helperPools) {
     for (const id of pool.chosenMemberIds) {
       replacedIds.add(id);
     }
-    const ranked = [...pool.candidateMembers].sort(
-      (a, b) =>
-        witnessMemberResourceScore(b, genOwnFuelLitres, batteryStoredWh) -
-        witnessMemberResourceScore(a, genOwnFuelLitres, batteryStoredWh),
-    );
-    for (let i = 0; i < Math.min(pool.takeCount, ranked.length); i += 1) {
-      bound.push(...ranked[i]!);
+    const order = pool.candidateMembers
+      .map((members, idx) => ({
+        idx,
+        members,
+        score: witnessMemberResourceScore(members, genOwnFuelLitres, batteryStoredWh),
+      }))
+      .sort((a, b) => b.score - a.score || a.idx - b.idx);
+    const pickedCount = Math.min(pool.takeCount, order.length);
+    for (let i = 0; i < pickedCount; i += 1) {
+      bound.push(...order[i]!.members);
+    }
+    if (pool.candidateTargetIds && pickedCount > 0 && pool.chosenMemberIds.includes(witness.targetId)) {
+      effectiveTargetId = pool.candidateTargetIds[order[0]!.idx]!;
     }
   }
   for (const node of witness.nodes) {
@@ -1759,7 +2076,7 @@ const bindWitnessNodes = (
       bound.push(node);
     }
   }
-  return bound.map((node) => {
+  const nodes = bound.map((node) => {
     const fuelLitres =
       node.device.kind === 'generator' ? (genOwnFuelLitres.get(node.id) ?? node.fuelLitres) : node.fuelLitres;
     const storedShare =
@@ -1774,8 +2091,10 @@ const bindWitnessNodes = (
       socketCount: 0,
       fromCrafted: false,
       exclusiveChoices: [],
+      serviceSpec: undefined,
     };
   });
+  return { nodes, targetId: effectiveTargetId };
 };
 
 const witnessResidualScore = (sim: ComponentSimState): number => {
@@ -1864,9 +2183,22 @@ const buildWitnessGeneratorPrechargeState = (
   if (deficitWatts <= EPSILON || bat0.chargeEfficiency * bat0.dischargeEfficiency <= EPSILON) {
     return undefined;
   }
-  const neededWh = (deficitWatts * durationGameSeconds) / 3600 / bat0.dischargeEfficiency;
+  const chargeRateWhPerSec = roundedBatteryRateWhPerSec(
+    idle.remainingWatts,
+    bat0.chargeEfficiency,
+    bat0.dischargeEfficiency,
+  );
+  const dischargeRateWhPerSec = roundedBatteryRateWhPerSec(
+    -deficitWatts,
+    bat0.chargeEfficiency,
+    bat0.dischargeEfficiency,
+  );
+  if (chargeRateWhPerSec <= 0 || dischargeRateWhPerSec <= 0) {
+    return undefined;
+  }
+  const neededWh = dischargeRateWhPerSec * durationGameSeconds;
   const missingWh = Math.max(0, neededWh - totalStoredWh(pre.batteries));
-  let remaining = (missingWh * 3600) / (idle.remainingWatts * bat0.chargeEfficiency);
+  let remaining = missingWh / chargeRateWhPerSec;
   for (let iter = 0; iter < 64 && remaining > EPSILON; iter += 1) {
     const curSupply = activeSupplyWatts(pre, 'day');
     const curIdle = runAdmit(pre, curSupply, false);
@@ -1964,8 +2296,12 @@ export const simulatePowerWitnessForDuration = (input: PowerWitnessSimInput): Po
       nextLiquidVolumeMicrolitres: new Map(input.liquidVolumeMicrolitres),
     };
   }
-  const boundNodes = bindWitnessNodes(input.witness, input.genOwnFuelLitres, input.batteryStoredWh);
-  const base = initComponentSimState(boundNodes, input.witness.targetId, input.liquidVolumeMicrolitres);
+  const { nodes: boundNodes, targetId: boundTargetId } = bindWitnessNodes(
+    input.witness,
+    input.genOwnFuelLitres,
+    input.batteryStoredWh,
+  );
+  const base = initComponentSimState(boundNodes, boundTargetId, input.liquidVolumeMicrolitres);
   if (base.targetIdx < 0) {
     return emptyFail();
   }
@@ -3964,10 +4300,138 @@ const minCablesWithRelays = (
   return Number.POSITIVE_INFINITY;
 };
 
-const craftedProvidersAsComponents = (providers: readonly ResolvedNode[]): BuiltComponent[] =>
-  providers
-    .filter((node) => node.socketCount > 0)
-    .map((node) => makeComponent(`~crafted-comp:${node.furniture}`, false, [], [node]));
+const MAX_CRAFTED_COPIES_PER_TYPE = 16;
+const MAX_CRAFTED_BATTERY_COPIES = 8;
+const MAX_CRAFTED_SOCKET_COPIES = 8;
+
+const solarUsefulCopies = (params: {
+  readonly outputWatts: Readonly<Record<string, number>>;
+  readonly demand: number;
+  readonly segments: readonly PowerPhaseSegment[];
+  readonly hasBattery: boolean;
+  readonly minDischargeEff: number;
+}): number => {
+  const { outputWatts, demand, segments, hasBattery, minDischargeEff } = params;
+  let minPos = Number.POSITIVE_INFINITY;
+  let dailyWh = 0;
+  for (const seg of segments) {
+    const w = outputWatts[seg.phase] ?? 0;
+    if (w > EPSILON && w < minPos) {
+      minPos = w;
+    }
+    dailyWh += (w * seg.durationGameSeconds) / 3600;
+  }
+  if (minPos === Number.POSITIVE_INFINITY) {
+    return 0;
+  }
+  const peakCopies = Math.max(1, Math.ceil(demand / minPos));
+  if (!hasBattery) {
+    return peakCopies;
+  }
+  const dailyNeedWh = (demand * SECONDS_PER_DAY) / 3600 / Math.max(0.05, minDischargeEff);
+  const energyCopies = dailyWh > EPSILON ? Math.ceil(dailyNeedWh / dailyWh) : 1;
+  return Math.max(peakCopies, energyCopies);
+};
+
+const batteryUsefulCopies = (params: {
+  readonly capacityWh: number;
+  readonly dischargeEfficiency: number;
+  readonly demand: number;
+  readonly segments: readonly PowerPhaseSegment[];
+  readonly hasProducer: boolean;
+  readonly hasWeakGenerator: boolean;
+}): { readonly copies: number; readonly capped: boolean } => {
+  const { capacityWh, dischargeEfficiency, demand, segments, hasProducer, hasWeakGenerator } = params;
+  if (!hasProducer || capacityWh <= EPSILON) {
+    return { copies: 0, capped: false };
+  }
+  const cycleSeconds = segments.reduce((sum, seg) => sum + seg.durationGameSeconds, 0) || SECONDS_PER_DAY;
+  const maxDayWh = (demand * cycleSeconds) / 3600 / Math.max(0.05, dischargeEfficiency);
+  const raw = Math.max(1, Math.ceil(maxDayWh / capacityWh));
+  if (hasWeakGenerator) {
+    return { copies: MAX_CRAFTED_BATTERY_COPIES, capped: true };
+  }
+  return { copies: Math.min(MAX_CRAFTED_BATTERY_COPIES, raw), capped: raw > MAX_CRAFTED_BATTERY_COPIES };
+};
+
+const maxUsefulCopiesForProvider = (params: {
+  readonly provider: ResolvedNode;
+  readonly totalDemandWatts: number;
+  readonly segments: readonly PowerPhaseSegment[];
+  readonly hasBattery: boolean;
+  readonly hasProducer: boolean;
+  readonly hasWeakGenerator?: boolean | undefined;
+  readonly minDischargeEff: number;
+}): { readonly copies: number; readonly capped: boolean } => {
+  const { provider, totalDemandWatts, segments, hasBattery, hasProducer, hasWeakGenerator, minDischargeEff } = params;
+  const demand = Math.max(EPSILON, totalDemandWatts);
+  const { device } = provider;
+  if (device.kind === 'battery') {
+    return batteryUsefulCopies({
+      capacityWh: device.capacityWh,
+      dischargeEfficiency: device.dischargeEfficiency,
+      demand,
+      segments,
+      hasProducer,
+      hasWeakGenerator: hasWeakGenerator === true,
+    });
+  }
+  if (!provider.canProduce) {
+    return { copies: 0, capped: false };
+  }
+  let raw = 0;
+  if (device.kind === 'inexhaustible' || device.kind === 'generator') {
+    raw = device.outputWatts > EPSILON ? Math.max(1, Math.ceil(demand / device.outputWatts)) : 0;
+  } else if (device.kind === 'solar') {
+    raw = solarUsefulCopies({
+      outputWatts: device.outputWatts,
+      demand,
+      segments,
+      hasBattery,
+      minDischargeEff,
+    });
+  }
+  if (raw <= 0) {
+    return { copies: 0, capped: false };
+  }
+  return { copies: Math.min(MAX_CRAFTED_COPIES_PER_TYPE, raw), capped: raw > MAX_CRAFTED_COPIES_PER_TYPE };
+};
+
+const craftedProvidersAsComponents = (params: {
+  readonly providers: readonly ResolvedNode[];
+  readonly totalDemandWatts: number;
+  readonly segments: readonly PowerPhaseSegment[];
+  readonly hasBattery: boolean;
+  readonly hasProducer: boolean;
+  readonly minDischargeEff: number;
+  readonly maxCables: number;
+}): BuiltComponent[] => {
+  const { providers, totalDemandWatts, segments, hasBattery, hasProducer, minDischargeEff, maxCables } = params;
+  if (maxCables <= 0) {
+    return [];
+  }
+  const out: BuiltComponent[] = [];
+  for (const node of providers) {
+    if (node.socketCount <= 0) {
+      continue;
+    }
+    const { copies } = maxUsefulCopiesForProvider({
+      provider: node,
+      totalDemandWatts,
+      segments,
+      hasBattery,
+      hasProducer,
+      minDischargeEff,
+    });
+    const limit = Math.min(maxCables, MAX_CRAFTED_SOCKET_COPIES, copies);
+    for (let k = 0; k < limit; k += 1) {
+      const id = k === 0 ? `~crafted-sock:${node.furniture}` : `~crafted-sock:${node.furniture}#${k + 1}`;
+      const copyNode: ResolvedNode = { ...node, id };
+      out.push(makeComponent(`~crafted-comp:${node.furniture}#${k + 1}`, false, [], [copyNode]));
+    }
+  }
+  return out;
+};
 
 const subsetHasSupply = (subset: readonly BuiltComponent[], craftedProviderCount: number): boolean => {
   for (const comp of subset) {
@@ -4241,18 +4705,25 @@ const collectTargetBlockers = (
 const helperHasActiveConsumer = (helper: BuiltComponent, targetId: string): boolean =>
   helper.nodes.some((node) => isCompetingConsumer(node, targetId));
 
-const pushRelayCandidate = (
-  helper: BuiltComponent,
-  targetId: string,
-  riskyRelays: BuiltComponent[],
-  relaySockets: number[],
-): void => {
+const pushRelayCandidate = (params: {
+  readonly registry: Registry;
+  readonly helper: BuiltComponent;
+  readonly targetId: string;
+  readonly riskyRelays: BuiltComponent[];
+  readonly relaySockets: number[];
+}): void => {
+  const { registry, helper, targetId, riskyRelays, relaySockets } = params;
   if (helper.socketCount < 3) {
     return;
   }
-  // Only electrically inert, unconditional helpers can be abstracted to pure socket counts;
-  // any load-bearing relay must enter `evaluateConcreteSubset` so its demand participates in admission.
-  if (helper.exclusiveChoices.length > 0 || helperHasActiveConsumer(helper, targetId)) {
+  // Only electrically inert, unconditional, non-consumable helpers can be abstracted to pure socket counts;
+  // any load-bearing, choice-tagged, or dismantlable relay must enter `evaluateConcreteSubset`
+  // so its demand, placement choice, and survival participate in the witness.
+  if (
+    helper.exclusiveChoices.length > 0 ||
+    helperHasActiveConsumer(helper, targetId) ||
+    componentHasConsumableNode(registry, helper)
+  ) {
     riskyRelays.push(helper);
   } else {
     relaySockets.push(helper.socketCount);
@@ -4260,15 +4731,18 @@ const pushRelayCandidate = (
 };
 
 const splitActiveAndRelays = (params: {
+  readonly registry: Registry;
   readonly helpers: readonly BuiltComponent[];
   readonly baseComponent: BuiltComponent;
   readonly target: ResolvedNode;
   readonly craftedProviderCount: number;
   readonly allGroups: ReadonlyMap<string, PlacementChoiceGroup> | undefined;
 }): { readonly active: BuiltComponent[]; readonly relaySockets: number[] } => {
-  const { helpers, baseComponent, target, craftedProviderCount, allGroups } = params;
-  const compatible = helpers.filter((h) =>
-    choicesCompatible(baseComponent.exclusiveChoices, h.exclusiveChoices, allGroups),
+  const { registry, helpers, baseComponent, target, craftedProviderCount, allGroups } = params;
+  const compatible = helpers.filter(
+    (h) =>
+      !(baseComponent.wired && h.socketCount < 3 && h.nodes.every((n) => n.fromCrafted)) &&
+      choicesCompatible(baseComponent.exclusiveChoices, h.exclusiveChoices, allGroups),
   );
   const providers: BuiltComponent[] = [];
   const pureConsumers: BuiltComponent[] = [];
@@ -4290,11 +4764,11 @@ const splitActiveAndRelays = (params: {
     if (helperCanDisplaceBlocker(helper, blockers, target.id)) {
       active.push(helper);
     } else {
-      pushRelayCandidate(helper, target.id, riskyRelays, relaySockets);
+      pushRelayCandidate({ registry, helper, targetId: target.id, riskyRelays, relaySockets });
     }
   }
   for (const helper of otherHelpers) {
-    pushRelayCandidate(helper, target.id, riskyRelays, relaySockets);
+    pushRelayCandidate({ registry, helper, targetId: target.id, riskyRelays, relaySockets });
   }
   if (!providersNeedRelays(active, baseComponent.socketCount)) {
     return { active, relaySockets: [] };
@@ -4390,6 +4864,7 @@ const isFreeInfiniteWitness = (registry: Registry, witness: PowerGridWitness, ex
   witness.isZeroPowerResourceInfinite &&
   witness.exclusiveChoices.length === 0 &&
   witness.requiredCraftedEntities.length <= (extraTargetInBase ? 1 : 0) &&
+  witness.requiredServiceNodes.length === 0 &&
   witness.nodes.every((n) => !isConsumableFurniture(registry, n.furniture));
 
 const isBaseFreeInfiniteWitness = (params: {
@@ -4403,9 +4878,20 @@ const isBaseFreeInfiniteWitness = (params: {
   return (
     witness.isZeroPowerResourceInfinite &&
     witness.requiredCraftedEntities.length <= (extraTargetInBase ? 1 : 0) &&
+    witness.requiredServiceNodes.length === 0 &&
     choicesSubsumedBy(witness.exclusiveChoices, baseChoices) &&
     isNonConsumableAddedHelpers(registry, chosen)
   );
+};
+
+const serviceNodesSignature = (serviceNodes: readonly PowerWitnessServiceNode[]): string => {
+  if (serviceNodes.length === 0) {
+    return '';
+  }
+  return serviceNodes
+    .map((sn) => `${sn.nodeId}=${sn.parts.join('+')}`)
+    .sort(compareCodeUnits)
+    .join(';');
 };
 
 const consumableFurnitureSignature = (registry: Registry, nodes: readonly { readonly furniture: string }[]): string => {
@@ -4428,9 +4914,11 @@ const rawWitnessDedupeKey = (params: {
   readonly chosenChoices: readonly ExclusiveTag[];
   readonly cablesNeeded: number;
   readonly requiredCraftedEntities: readonly string[];
+  readonly requiredServiceNodes: readonly PowerWitnessServiceNode[];
   readonly tankLiquids: readonly string[];
 }): string => {
-  const { registry, nodes, chosenChoices, cablesNeeded, requiredCraftedEntities, tankLiquids } = params;
+  const { registry, nodes, chosenChoices, cablesNeeded, requiredCraftedEntities, requiredServiceNodes, tankLiquids } =
+    params;
   const genIds: string[] = [];
   const batIds: string[] = [];
   for (const n of nodes) {
@@ -4443,10 +4931,13 @@ const rawWitnessDedupeKey = (params: {
   genIds.sort(compareCodeUnits);
   batIds.sort(compareCodeUnits);
   const consumableSig = consumableFurnitureSignature(registry, nodes);
-  return `${choicesSignature(chosenChoices)}|${cablesNeeded}|${requiredCraftedEntities.join(',')}|${tankLiquids.join(',')}|${genIds.join(',')}|${batIds.join(',')}|${consumableSig}`;
+  const serviceSig = serviceNodesSignature(requiredServiceNodes);
+  return `${choicesSignature(chosenChoices)}|${cablesNeeded}|${requiredCraftedEntities.join(',')}|${tankLiquids.join(',')}|${genIds.join(',')}|${batIds.join(',')}|${consumableSig}|${serviceSig}`;
 };
 
 const MAX_CRAFTED_PROVIDER_SUBSETS = 128;
+const MAX_SERVICE_SUBSETS = 32;
+const MAX_SERVICE_PART_COMBOS = 32;
 
 interface ConcreteSubsetResult {
   readonly cover: number;
@@ -4459,6 +4950,9 @@ const buildConcreteWitness = (params: {
   readonly nodes: readonly ResolvedNode[];
   readonly target: ResolvedNode;
   readonly requiredCraftedEntities: readonly string[];
+  readonly requiredServiceNodes: readonly PowerWitnessServiceNode[];
+  readonly requiredServiceParts: readonly string[];
+  readonly requiredServiceQualities: Readonly<Record<string, number>>;
   readonly helperPools: readonly PowerWitnessHelperPool[];
   readonly chosenChoices: readonly ExclusiveTag[];
   readonly cablesNeeded: number;
@@ -4471,6 +4965,9 @@ const buildConcreteWitness = (params: {
     nodes,
     target,
     requiredCraftedEntities,
+    requiredServiceNodes,
+    requiredServiceParts,
+    requiredServiceQualities,
     helperPools,
     chosenChoices,
     cablesNeeded,
@@ -4486,14 +4983,16 @@ const buildConcreteWitness = (params: {
     chosenChoices.length === 0 &&
     (cablesNeeded === 0 || directCableCount === Number.POSITIVE_INFINITY) &&
     requiredCraftedEntities.length === 0 &&
+    requiredServiceNodes.length === 0 &&
     nodes.every((n) => !isConsumableFurniture(registry, n.furniture)) &&
     (isZeroPowerResourceInfinite || isSelfSustainingWithoutFiniteFuel(nodes, target, segments));
   const nodeIdsSig = nodes
     .map((n) => n.id)
     .sort(compareCodeUnits)
     .join(',');
+  const serviceSig = serviceNodesSignature(requiredServiceNodes);
   return {
-    id: `${target.id}|${cablesNeeded}|${choicesSignature(chosenChoices)}|${nodeIdsSig}`,
+    id: `${target.id}|${cablesNeeded}|${choicesSignature(chosenChoices)}|${nodeIdsSig}${serviceSig ? `|${serviceSig}` : ''}`,
     targetId: target.id,
     targetFurniture: target.furniture,
     isMachine: target.isMachine,
@@ -4503,6 +5002,9 @@ const buildConcreteWitness = (params: {
     cablesNeeded,
     exclusiveChoices: [...chosenChoices],
     requiredCraftedEntities: [...requiredCraftedEntities],
+    requiredServiceNodes: [...requiredServiceNodes],
+    requiredServiceParts: [...requiredServiceParts],
+    requiredServiceQualities: { ...requiredServiceQualities },
     tankLiquids,
     maxCoverGameSeconds: cover,
     isUnconditionalInfinite,
@@ -4560,21 +5062,561 @@ const collectRequiredCraftedEntities = (
   return requiredCraftedEntities;
 };
 
+const skillsSubsumedBy = (sub: Readonly<Record<string, number>>, sup: Readonly<Record<string, number>>): boolean => {
+  for (const [role, lvl] of Object.entries(sub)) {
+    if ((sup[role] ?? 0) < lvl) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const serviceNodeIdsSubsumedBy = (
+  sub: readonly PowerWitnessServiceNode[],
+  sup: readonly PowerWitnessServiceNode[],
+): boolean => {
+  if (sub.length === 0) {
+    return true;
+  }
+  if (sub.length > sup.length) {
+    return false;
+  }
+  const supIds = new Set(sup.map((sn) => sn.nodeId));
+  return sub.every((sn) => supIds.has(sn.nodeId));
+};
+
+const mergeServiceSkills = (nodes: readonly PowerWitnessServiceNode[]): Record<string, number> => {
+  const out: Record<string, number> = {};
+  for (const sn of nodes) {
+    for (const [role, lvl] of Object.entries(sn.skills)) {
+      if ((out[role] ?? 0) < lvl) {
+        out[role] = lvl;
+      }
+    }
+  }
+  return out;
+};
+
+interface FinitePowerDeviceProfile {
+  readonly genIds: ReadonlySet<string>;
+  readonly batIds: ReadonlySet<string>;
+}
+
+const collectFiniteDeviceProfile = (nodes: readonly PowerWitnessNode[]): FinitePowerDeviceProfile => {
+  const genIds = new Set<string>();
+  const batIds = new Set<string>();
+  for (const n of nodes) {
+    if (n.canProduce && n.device.kind === 'generator' && n.fuelLitres !== Number.POSITIVE_INFINITY) {
+      genIds.add(n.id);
+    } else if (n.device.kind === 'battery' && n.device.capacityWh > 0) {
+      batIds.add(n.id);
+    }
+  }
+  return { genIds, batIds };
+};
+
+const hasNonFiniteProducer = (nodes: readonly PowerWitnessNode[]): boolean =>
+  nodes.some((n) => n.canProduce && (n.device.kind !== 'generator' || n.fuelLitres === Number.POSITIVE_INFINITY));
+
+const stringSetsEqual = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => {
+  if (a.size !== b.size) {
+    return false;
+  }
+  for (const x of a) {
+    if (!b.has(x)) {
+      return false;
+    }
+  }
+  return true;
+};
+
+interface IndexedPurePool {
+  readonly takeCount: number;
+  readonly candidates: readonly (readonly string[])[];
+  readonly singleGenSet: ReadonlySet<string>;
+}
+
+interface IndexedWitnessForPrune {
+  readonly w: PowerGridWitness;
+  readonly craftedCounts: ReadonlyMap<string, number>;
+  readonly servicePartCounts: ReadonlyMap<string, number>;
+  readonly serviceSkills: Readonly<Record<string, number>>;
+  readonly consumableCounts: ReadonlyMap<string, number>;
+  readonly competingConsumers: ReadonlyMap<string, number>;
+  readonly finiteProf: FinitePowerDeviceProfile;
+  readonly hasNonFinite: boolean;
+  readonly liquidSet: ReadonlySet<string>;
+  readonly fixedGens: readonly string[];
+  readonly fixedGenSet: ReadonlySet<string>;
+  readonly pools: readonly IndexedPurePool[];
+}
+
+const witnessIndexCache = new WeakMap<PowerGridWitness, IndexedWitnessForPrune>();
+
+const countCompetingConsumers = (nodes: readonly PowerWitnessNode[], targetId: string): Map<string, number> => {
+  const counts = new Map<string, number>();
+  for (const n of nodes) {
+    if (n.id !== targetId && n.device.kind === 'consumer' && !(n.isMachine || n.isCharger) && n.enabled) {
+      const k = `${n.furniture}|${n.priority}|${n.device.demandWatts}`;
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+    }
+  }
+  return counts;
+};
+
+const indexPurePool = (pool: PowerWitnessHelperPool): IndexedPurePool => {
+  const candidates: (readonly string[])[] = [];
+  const singleGenSet = new Set<string>();
+  for (const cand of pool.candidateMembers) {
+    if (hasNonFiniteProducer(cand)) {
+      continue;
+    }
+    const prof = collectFiniteDeviceProfile(cand);
+    if (prof.batIds.size > 0) {
+      continue;
+    }
+    const gens = [...prof.genIds];
+    candidates.push(gens);
+    if (gens.length === 1) {
+      singleGenSet.add(gens[0]!);
+    }
+  }
+  return { takeCount: pool.takeCount, candidates, singleGenSet };
+};
+
+const getIndexedWitness = (registry: Registry, w: PowerGridWitness): IndexedWitnessForPrune => {
+  const cached = witnessIndexCache.get(w);
+  if (cached) {
+    return cached;
+  }
+  const finiteProf = collectFiniteDeviceProfile(w.nodes);
+  const replaced = new Set<string>();
+  for (const pool of w.helperPools) {
+    for (const id of pool.chosenMemberIds) {
+      replaced.add(id);
+    }
+  }
+  const fixedGens = [...finiteProf.genIds].filter((id) => !replaced.has(id));
+  const indexed: IndexedWitnessForPrune = {
+    w,
+    craftedCounts: countStrings(w.requiredCraftedEntities),
+    servicePartCounts: countStrings(w.requiredServiceParts),
+    serviceSkills: mergeServiceSkills(w.requiredServiceNodes),
+    consumableCounts: countStrings(
+      w.nodes.filter((n) => isConsumableFurniture(registry, n.furniture)).map((n) => n.furniture),
+    ),
+    competingConsumers: countCompetingConsumers(w.nodes, w.targetId),
+    finiteProf,
+    hasNonFinite: hasNonFiniteProducer(w.nodes),
+    liquidSet: new Set(w.tankLiquids),
+    fixedGens,
+    fixedGenSet: new Set(fixedGens),
+    pools: w.helperPools.map(indexPurePool),
+  };
+  witnessIndexCache.set(w, indexed);
+  return indexed;
+};
+
+const witnessCostSubsumesCandidate = (params: {
+  readonly prevIdx: IndexedWitnessForPrune;
+  readonly chosenChoices: readonly ExclusiveTag[];
+  readonly cablesNeeded: number;
+  readonly curReqCounts: ReadonlyMap<string, number>;
+  readonly curConsumableCounts: ReadonlyMap<string, number>;
+  readonly curServiceNodes: readonly PowerWitnessServiceNode[];
+  readonly curServicePartCounts: ReadonlyMap<string, number>;
+  readonly curServiceQualities: Readonly<Record<string, number>>;
+  readonly curServiceSkills: Readonly<Record<string, number>>;
+}): boolean => {
+  const {
+    prevIdx,
+    chosenChoices,
+    cablesNeeded,
+    curReqCounts,
+    curConsumableCounts,
+    curServiceNodes,
+    curServicePartCounts,
+    curServiceQualities,
+    curServiceSkills,
+  } = params;
+  const { w: prev } = prevIdx;
+  if (
+    !(
+      prev.cablesNeeded <= cablesNeeded &&
+      choicesSubsumedBy(prev.exclusiveChoices, chosenChoices) &&
+      serviceNodeIdsSubsumedBy(prev.requiredServiceNodes, curServiceNodes) &&
+      qualitiesSubsumedBy(prev.requiredServiceQualities, curServiceQualities)
+    )
+  ) {
+    return false;
+  }
+  if (
+    prev.requiredServiceNodes.length > 0 &&
+    !(
+      countsSubsumedBy(prevIdx.servicePartCounts, curServicePartCounts) &&
+      skillsSubsumedBy(prevIdx.serviceSkills, curServiceSkills)
+    )
+  ) {
+    return false;
+  }
+  return (
+    countsSubsumedBy(prevIdx.craftedCounts, curReqCounts) &&
+    countsSubsumedBy(prevIdx.consumableCounts, curConsumableCounts)
+  );
+};
+
+const pickDisjointPoolCandidates = (params: {
+  readonly pools: readonly IndexedPurePool[];
+  readonly poolIdx: number;
+  readonly eligible: readonly (readonly string[])[];
+  readonly remaining: Set<string>;
+  readonly startIdx: number;
+  readonly need: number;
+}): boolean => {
+  const { pools, poolIdx, eligible, remaining, startIdx, need } = params;
+  if (need === 0) {
+    return canPickPoolMembersForGens(pools, poolIdx + 1, remaining);
+  }
+  for (let i = startIdx; i <= eligible.length - need; i += 1) {
+    const cand = eligible[i]!;
+    if (!cand.every((g) => remaining.has(g))) {
+      continue;
+    }
+    for (const g of cand) {
+      remaining.delete(g);
+    }
+    if (pickDisjointPoolCandidates({ pools, poolIdx, eligible, remaining, startIdx: i + 1, need: need - 1 })) {
+      return true;
+    }
+    for (const g of cand) {
+      remaining.add(g);
+    }
+  }
+  return false;
+};
+
+const canPickPoolMembersForGens = (
+  pools: readonly IndexedPurePool[],
+  poolIdx: number,
+  remaining: Set<string>,
+): boolean => {
+  if (poolIdx === pools.length) {
+    return remaining.size === 0;
+  }
+  const pool = pools[poolIdx]!;
+  const eligible = pool.candidates.filter((c) => c.every((g) => remaining.has(g)));
+  if (eligible.length < pool.takeCount) {
+    return false;
+  }
+  return pickDisjointPoolCandidates({ pools, poolIdx, eligible, remaining, startIdx: 0, need: pool.takeCount });
+};
+
+const fastBindTwoSinglePools = (pools: readonly IndexedPurePool[], rem: readonly string[]): boolean => {
+  if (pools.length !== 2 || pools[0]!.takeCount !== 1 || pools[1]!.takeCount !== 1 || rem.length !== 2) {
+    return false;
+  }
+  const [a, b] = rem as [string, string];
+  const p0 = pools[0]!.singleGenSet;
+  const p1 = pools[1]!.singleGenSet;
+  return (p0.has(a) && p1.has(b)) || (p0.has(b) && p1.has(a));
+};
+
+const witnessCanBindExactGenSet = (idx: IndexedWitnessForPrune, targetGens: ReadonlySet<string>): boolean => {
+  if (idx.hasNonFinite || idx.finiteProf.batIds.size > 0) {
+    return false;
+  }
+  if (idx.pools.length === 0) {
+    return stringSetsEqual(idx.finiteProf.genIds, targetGens);
+  }
+  if (!idx.fixedGens.every((g) => targetGens.has(g))) {
+    return false;
+  }
+  const rem = [...targetGens].filter((g) => !idx.fixedGenSet.has(g));
+  if (
+    idx.pools.length === 1 &&
+    rem.length === idx.pools[0]!.takeCount &&
+    rem.every((g) => idx.pools[0]!.singleGenSet.has(g))
+  ) {
+    return true;
+  }
+  if (fastBindTwoSinglePools(idx.pools, rem)) {
+    return true;
+  }
+  return canPickPoolMembersForGens(idx.pools, 0, new Set(rem));
+};
+
+const twoSinglePoolsCoverAllPairs = (
+  p0: ReadonlySet<string>,
+  p1: ReadonlySet<string>,
+  genList: readonly string[],
+): boolean => {
+  let onlyOneCount = 0;
+  for (const g of genList) {
+    const in0 = p0.has(g);
+    const in1 = p1.has(g);
+    if (!(in0 || in1)) {
+      return false;
+    }
+    if (!(in0 && in1)) {
+      onlyOneCount += 1;
+      if (onlyOneCount > 1) {
+        return false;
+      }
+    }
+  }
+  return true;
+};
+
+const pooledWitnessCoversAllSubsets = (s: IndexedWitnessForPrune, genList: readonly string[]): boolean => {
+  if (s.fixedGens.length > 0) {
+    return false;
+  }
+  const m = genList.length;
+  if (s.pools.length === 1 && s.pools[0]!.takeCount > 0 && s.pools[0]!.takeCount < m) {
+    return genList.every((g) => s.pools[0]!.singleGenSet.has(g));
+  }
+  if (s.pools.length === 2 && s.pools[0]!.takeCount === 1 && s.pools[1]!.takeCount === 1 && m >= 3) {
+    return twoSinglePoolsCoverAllPairs(s.pools[0]!.singleGenSet, s.pools[1]!.singleGenSet, genList);
+  }
+  return false;
+};
+
+const allPairsCoveredByWitnesses = (
+  pureCovering: readonly IndexedWitnessForPrune[],
+  genList: readonly string[],
+): boolean => {
+  for (let i = 0; i < genList.length; i += 1) {
+    for (let j = i + 1; j < genList.length; j += 1) {
+      const pair = new Set([genList[i]!, genList[j]!]);
+      if (!pureCovering.some((s) => witnessCanBindExactGenSet(s, pair))) {
+        return false;
+      }
+    }
+  }
+  return true;
+};
+
+const allMinusOneSubsetsCoveredByWitnesses = (
+  pureCovering: readonly IndexedWitnessForPrune[],
+  genList: readonly string[],
+): boolean => {
+  for (let skip = 0; skip < genList.length; skip += 1) {
+    const sub = new Set<string>();
+    for (let i = 0; i < genList.length; i += 1) {
+      if (i !== skip) {
+        sub.add(genList[i]!);
+      }
+    }
+    if (!pureCovering.some((s) => witnessCanBindExactGenSet(s, sub))) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const isPureGenCandidateDominated = (params: {
+  readonly subsumers: readonly IndexedWitnessForPrune[];
+  readonly candNodes: readonly PowerWitnessNode[];
+  readonly candProf: FinitePowerDeviceProfile;
+  readonly candLiquids: ReadonlySet<string>;
+  readonly candCompetingConsumers: ReadonlyMap<string, number>;
+  readonly minCover: number;
+}): boolean => {
+  const { subsumers, candNodes, candProf, candLiquids, candCompetingConsumers, minCover } = params;
+  if (candProf.batIds.size > 0 || candProf.genIds.size === 0 || hasNonFiniteProducer(candNodes)) {
+    return false;
+  }
+  // Single-generator (`k = 1`) witnesses depend only on their own wattage adequacy (`maxCover > 0`) and
+  // fixed burn rate, independent of competing consumers. Multi-generator (`k >= 2`) witnesses additionally
+  // require competing consumer subsumption so sub-k active subsets stay wattage-adequate.
+  const pureBase = subsumers.filter(
+    (s) =>
+      !s.hasNonFinite &&
+      s.finiteProf.batIds.size === 0 &&
+      s.w.maxCoverGameSeconds > EPSILON &&
+      s.w.maxCoverGameSeconds >= minCover - EPSILON &&
+      s.w.tankLiquids.every((liq) => candLiquids.has(liq)),
+  );
+  if (pureBase.length === 0) {
+    return false;
+  }
+  const genList = [...candProf.genIds];
+  if (genList.every((g) => pureBase.some((s) => witnessCanBindExactGenSet(s, new Set([g]))))) {
+    return true;
+  }
+  const pureMulti = pureBase.filter((s) => countsSubsumedBy(s.competingConsumers, candCompetingConsumers));
+  if (pureMulti.length === 0) {
+    return false;
+  }
+  if (pureMulti.some((s) => witnessCanBindExactGenSet(s, candProf.genIds))) {
+    return true;
+  }
+  if (genList.length >= 3 && pureMulti.some((s) => pooledWitnessCoversAllSubsets(s, genList))) {
+    return true;
+  }
+  if (genList.length >= 3 && genList.length <= 6) {
+    return (
+      allPairsCoveredByWitnesses(pureMulti, genList) ||
+      (genList.length >= 4 && allMinusOneSubsetsCoveredByWitnesses(pureMulti, genList))
+    );
+  }
+  return false;
+};
+
+const isFiniteCandidateDominatedBySubsumers = (params: {
+  readonly subsumers: readonly IndexedWitnessForPrune[];
+  readonly candNodes: readonly PowerWitnessNode[];
+  readonly candProf: FinitePowerDeviceProfile;
+  readonly candLiquids: ReadonlySet<string>;
+  readonly candCompetingConsumers: ReadonlyMap<string, number>;
+  readonly cover: number;
+}): boolean => {
+  const { subsumers, candNodes, candProf, candLiquids, candCompetingConsumers, cover } = params;
+  const covering = subsumers.filter(
+    (s) => s.w.maxCoverGameSeconds >= cover - EPSILON && s.w.tankLiquids.every((liq) => candLiquids.has(liq)),
+  );
+  if (covering.length === 0) {
+    return false;
+  }
+  for (const prev of covering) {
+    if (
+      stringSetsEqual(prev.finiteProf.genIds, candProf.genIds) &&
+      stringSetsEqual(prev.finiteProf.batIds, candProf.batIds)
+    ) {
+      return true;
+    }
+  }
+  return isPureGenCandidateDominated({
+    subsumers: covering,
+    candNodes,
+    candProf,
+    candLiquids,
+    candCompetingConsumers,
+    minCover: cover,
+  });
+};
+
+const checkSubsumersFiniteDominance = (params: {
+  readonly subsumers: readonly IndexedWitnessForPrune[];
+  readonly chosenNodes: readonly ResolvedNode[];
+  readonly targetId: string;
+  readonly candProf: FinitePowerDeviceProfile;
+  readonly candLiquids: ReadonlySet<string>;
+  readonly cover: number;
+  readonly preBundleOptimistic: boolean;
+}): boolean => {
+  const { subsumers, chosenNodes, targetId, candProf, candLiquids, cover, preBundleOptimistic } = params;
+  if (subsumers.length === 0) {
+    return false;
+  }
+  const candCompetingConsumers = countCompetingConsumers(chosenNodes, targetId);
+  if (cover < Number.POSITIVE_INFINITY) {
+    return isFiniteCandidateDominatedBySubsumers({
+      subsumers,
+      candNodes: chosenNodes,
+      candProf,
+      candLiquids,
+      candCompetingConsumers,
+      cover,
+    });
+  }
+  return (
+    preBundleOptimistic &&
+    isPureGenCandidateDominated({
+      subsumers,
+      candNodes: chosenNodes,
+      candProf,
+      candLiquids,
+      candCompetingConsumers,
+      minCover: 0,
+    })
+  );
+};
+
 const isDominatedByExistingWitness = (params: {
   readonly registry: Registry;
   readonly witnessesByKey: ReadonlyMap<string, PowerGridWitness> | undefined;
   readonly chosenNodes: readonly ResolvedNode[];
+  readonly targetId: string;
   readonly chosenChoices: readonly ExclusiveTag[];
   readonly cablesNeeded: number;
   readonly requiredCraftedEntities: readonly string[];
+  readonly requiredServiceNodes: readonly PowerWitnessServiceNode[];
+  readonly requiredServiceParts: readonly string[];
+  readonly requiredServiceQualities: Readonly<Record<string, number>>;
   readonly cover: number;
-}): boolean => {
-  const { registry, witnessesByKey, chosenNodes, chosenChoices, cablesNeeded, requiredCraftedEntities, cover } = params;
+  readonly preBundleOptimistic?: boolean | undefined;
+}): {
+  readonly dominated: boolean;
+  readonly dominatedByZeroResourceInfinite: boolean;
+  readonly dominatedByInfinite: boolean;
+} => {
+  const {
+    registry,
+    witnessesByKey,
+    chosenNodes,
+    targetId,
+    chosenChoices,
+    cablesNeeded,
+    requiredCraftedEntities,
+    requiredServiceNodes,
+    requiredServiceParts,
+    requiredServiceQualities,
+    cover,
+    preBundleOptimistic = false,
+  } = params;
   if (!witnessesByKey) {
-    return false;
+    return { dominated: false, dominatedByZeroResourceInfinite: false, dominatedByInfinite: false };
   }
   if (witnessesByKey.has('~unconditional-infinite')) {
-    return true;
+    return { dominated: true, dominatedByZeroResourceInfinite: true, dominatedByInfinite: true };
+  }
+  const curReqCounts = countStrings(requiredCraftedEntities);
+  const curConsumableCounts = countStrings(
+    chosenNodes.filter((n) => isConsumableFurniture(registry, n.furniture)).map((n) => n.furniture),
+  );
+  const curServicePartCounts = countStrings(requiredServiceParts);
+  const curServiceSkills = mergeServiceSkills(requiredServiceNodes);
+  const subsumers: IndexedWitnessForPrune[] = [];
+  for (const prev of witnessesByKey.values()) {
+    const prevIdx = getIndexedWitness(registry, prev);
+    if (
+      !witnessCostSubsumesCandidate({
+        prevIdx,
+        chosenChoices,
+        cablesNeeded,
+        curReqCounts,
+        curConsumableCounts,
+        curServiceNodes: requiredServiceNodes,
+        curServicePartCounts,
+        curServiceQualities: requiredServiceQualities,
+        curServiceSkills,
+      })
+    ) {
+      continue;
+    }
+    if (prev.isZeroPowerResourceInfinite) {
+      return {
+        dominated: true,
+        dominatedByZeroResourceInfinite: prev.requiredServiceNodes.length === 0,
+        dominatedByInfinite: true,
+      };
+    }
+    subsumers.push(prevIdx);
+  }
+  const candLiquids = collectNeededLiquids(chosenNodes);
+  if (
+    checkSubsumersFiniteDominance({
+      subsumers,
+      chosenNodes,
+      targetId,
+      candProf: collectFiniteDeviceProfile(chosenNodes),
+      candLiquids,
+      cover,
+      preBundleOptimistic,
+    })
+  ) {
+    return { dominated: true, dominatedByZeroResourceInfinite: false, dominatedByInfinite: false };
   }
   const key = rawWitnessDedupeKey({
     registry,
@@ -4582,18 +5624,487 @@ const isDominatedByExistingWitness = (params: {
     chosenChoices,
     cablesNeeded,
     requiredCraftedEntities,
-    tankLiquids: [...collectNeededLiquids(chosenNodes)].sort(compareCodeUnits),
+    requiredServiceNodes,
+    tankLiquids: [...candLiquids].sort(compareCodeUnits),
   });
   const prev = witnessesByKey.get(key);
-  return prev !== undefined && prev.maxCoverGameSeconds >= cover - EPSILON;
+  if (prev !== undefined && prev.maxCoverGameSeconds >= cover - EPSILON) {
+    return {
+      dominated: true,
+      dominatedByZeroResourceInfinite: prev.isZeroPowerResourceInfinite && prev.requiredServiceNodes.length === 0,
+      dominatedByInfinite: prev.maxCoverGameSeconds === Number.POSITIVE_INFINITY,
+    };
+  }
+  return { dominated: false, dominatedByZeroResourceInfinite: false, dominatedByInfinite: false };
+};
+
+interface ResolvedServicePlan {
+  readonly activeNodes: readonly ResolvedNode[];
+  readonly serviceNodes: readonly PowerWitnessServiceNode[];
+  readonly serviceParts: readonly string[];
+  readonly serviceQualities: Readonly<Record<string, number>>;
+}
+
+const hasActivePowerProvider = (nodes: readonly ResolvedNode[]): boolean =>
+  nodes.some((n) => n.canProduce || (n.device.kind === 'battery' && n.storedShare > 0 && n.device.capacityWh > 0));
+
+interface ServicePartCombo {
+  readonly serviceNodes: PowerWitnessServiceNode[];
+  readonly parts: string[];
+}
+
+const extendServicePartCombos = (
+  combos: readonly ServicePartCombo[],
+  node: ResolvedNode,
+  spec: NodeServiceSpec,
+): { readonly combos: ServicePartCombo[]; readonly truncated: boolean } => {
+  const next: ServicePartCombo[] = [];
+  const { truncated } = spec;
+  for (const base of combos) {
+    for (const partPlan of spec.partPlans) {
+      if (next.length >= MAX_SERVICE_PART_COMBOS) {
+        return { combos: next, truncated: true };
+      }
+      next.push({
+        serviceNodes: [
+          ...base.serviceNodes,
+          {
+            nodeId: node.id,
+            furniture: node.furniture,
+            parts: partPlan,
+            qualities: spec.qualities,
+            skills: spec.skills,
+          },
+        ],
+        parts: [...base.parts, ...partPlan],
+      });
+    }
+  }
+  return { combos: next, truncated };
+};
+
+const expandPartAssignmentsForSubset = (
+  activeNodes: readonly ResolvedNode[],
+  repaired: readonly ResolvedNode[],
+  out: ResolvedServicePlan[],
+): boolean => {
+  let truncated = false;
+  let combos: ServicePartCombo[] = [{ serviceNodes: [], parts: [] }];
+  const qualities: Record<string, number> = {};
+  for (const node of repaired) {
+    const spec = node.serviceSpec!;
+    mergeQualityLevels(qualities, spec.qualities);
+    const { combos: nextCombos, truncated: stepTruncated } = extendServicePartCombos(combos, node, spec);
+    combos = nextCombos;
+    if (stepTruncated) {
+      truncated = true;
+    }
+  }
+  for (const c of combos) {
+    out.push({
+      activeNodes,
+      serviceNodes: c.serviceNodes,
+      serviceParts: [...c.parts].sort(compareCodeUnits),
+      serviceQualities: qualities,
+    });
+  }
+  return truncated;
+};
+
+const appendServiceSubsetPlans = (params: {
+  readonly nodes: readonly ResolvedNode[];
+  readonly serviceableSet: ReadonlySet<ResolvedNode>;
+  readonly picked: readonly ResolvedNode[];
+  readonly plans: ResolvedServicePlan[];
+}): boolean => {
+  const { nodes, serviceableSet, picked, plans } = params;
+  const pickedSet = new Set(picked);
+  const activeNodes = nodes.map((n) => (serviceableSet.has(n) && !pickedSet.has(n) ? { ...n, canProduce: false } : n));
+  if (!hasActivePowerProvider(activeNodes)) {
+    return false;
+  }
+  return expandPartAssignmentsForSubset(activeNodes, picked, plans);
+};
+
+const enumerateNodeServicePlans = (
+  nodes: readonly ResolvedNode[],
+): { readonly plans: readonly ResolvedServicePlan[]; readonly truncated: boolean } => {
+  const serviceable = nodes.filter((n) => n.canProduce && n.serviceSpec !== undefined);
+  if (serviceable.length === 0) {
+    return {
+      plans: hasActivePowerProvider(nodes)
+        ? [{ activeNodes: nodes, serviceNodes: [], serviceParts: [], serviceQualities: {} }]
+        : [],
+      truncated: false,
+    };
+  }
+  const serviceableSet = new Set(serviceable);
+  const plans: ResolvedServicePlan[] = [];
+  let subsetsTested = 0;
+  let truncated = false;
+
+  const visitSubset = (startIdx: number, remaining: number, picked: ResolvedNode[]): void => {
+    if (truncated) {
+      return;
+    }
+    if (remaining === 0) {
+      if (subsetsTested >= MAX_SERVICE_SUBSETS) {
+        truncated = true;
+        return;
+      }
+      subsetsTested += 1;
+      if (appendServiceSubsetPlans({ nodes, serviceableSet, picked, plans })) {
+        truncated = true;
+      }
+      return;
+    }
+    const limit = serviceable.length - remaining;
+    for (let i = startIdx; i <= limit && !truncated; i += 1) {
+      picked.push(serviceable[i]!);
+      visitSubset(i + 1, remaining - 1, picked);
+      picked.pop();
+    }
+  };
+
+  for (let size = 0; size <= serviceable.length && !truncated; size += 1) {
+    visitSubset(0, size, []);
+  }
+  return { plans, truncated };
 };
 
 interface SingleCraftedCandidateOutcome {
   readonly cover: number;
   readonly unproven: boolean;
   readonly bundleInfeasible: boolean;
+  readonly dominatedInfinite: boolean;
+  readonly witnesses: readonly PowerGridWitness[];
+}
+
+const optimisticLiquidResolution = (neededLiquids: ReadonlySet<string>): SubsetLiquidResolution => {
+  if (neededLiquids.size === 0) {
+    return { liquidMaps: [new Map()], unproven: false };
+  }
+  const map = new Map<string, number>();
+  for (const liq of neededLiquids) {
+    map.set(liq, Number.POSITIVE_INFINITY);
+  }
+  return { liquidMaps: [map], unproven: false };
+};
+
+interface ServicePlanEvalOutcome {
+  readonly cover: number;
+  readonly unproven: boolean;
+  readonly bundleInfeasible: boolean;
+  readonly dominatedInfinite: boolean;
   readonly witness: PowerGridWitness | undefined;
 }
+
+const resolveConstructedPlanResolution = (params: {
+  readonly registry: Registry;
+  readonly plan: ResolvedServicePlan;
+  readonly requiredCraftedEntities: readonly string[];
+  readonly chosenChoices: readonly ExclusiveTag[];
+  readonly cablesNeeded: number;
+  readonly neededLiquids: ReadonlySet<string>;
+  readonly resolveConstructedBundle: (req: ConstructedBundleRequest) => ConstructedBundleResolution;
+  readonly target: ResolvedNode;
+  readonly segments: readonly PowerPhaseSegment[];
+  readonly witnessesByKey: ReadonlyMap<string, PowerGridWitness> | undefined;
+}):
+  | { readonly stop: ServicePlanEvalOutcome }
+  | {
+      readonly stop: undefined;
+      readonly resolution: SubsetLiquidResolution;
+      readonly precomputedSim: SimCoverOutcome | undefined;
+    } => {
+  const {
+    registry,
+    plan,
+    requiredCraftedEntities,
+    chosenChoices,
+    cablesNeeded,
+    neededLiquids,
+    resolveConstructedBundle,
+    target,
+    segments,
+    witnessesByKey,
+  } = params;
+  const nodes = plan.activeNodes;
+  const optSim = evaluateNodesWithLiquids({
+    nodes,
+    target,
+    segments,
+    resolution: optimisticLiquidResolution(neededLiquids),
+  });
+  if (optSim.cover <= 0) {
+    return {
+      stop: {
+        cover: 0,
+        unproven: optSim.unproven,
+        bundleInfeasible: false,
+        dominatedInfinite: false,
+        witness: undefined,
+      },
+    };
+  }
+  const optDom = isDominatedByExistingWitness({
+    registry,
+    witnessesByKey,
+    chosenNodes: nodes,
+    targetId: target.id,
+    chosenChoices,
+    cablesNeeded,
+    requiredCraftedEntities,
+    requiredServiceNodes: plan.serviceNodes,
+    requiredServiceParts: plan.serviceParts,
+    requiredServiceQualities: plan.serviceQualities,
+    cover: optSim.cover,
+    preBundleOptimistic: neededLiquids.size > 0,
+  });
+  if (optDom.dominated) {
+    return {
+      stop: {
+        cover: optSim.cover,
+        unproven: optSim.unproven,
+        bundleInfeasible: false,
+        dominatedInfinite: optDom.dominatedByZeroResourceInfinite,
+        witness: undefined,
+      },
+    };
+  }
+  let bundleNeededLiquids = neededLiquids;
+  let precomputedSim: SimCoverOutcome | undefined = neededLiquids.size === 0 ? optSim : undefined;
+  if (neededLiquids.size > 0) {
+    const zeroSim = evaluateNodesWithLiquids({
+      nodes,
+      target,
+      segments,
+      resolution: { liquidMaps: [new Map()], unproven: false },
+    });
+    if (zeroSim.cover === Number.POSITIVE_INFINITY) {
+      bundleNeededLiquids = new Set();
+      precomputedSim = zeroSim;
+    }
+  }
+  const requiredSurvivingFurniture = nodes
+    .filter((n) => isConsumableFurniture(registry, n.furniture))
+    .map((n) => n.furniture)
+    .sort(compareCodeUnits);
+  const bRes = resolveConstructedBundle({
+    requiredCraftedEntities,
+    cablesNeeded,
+    chosenChoices,
+    neededLiquids: bundleNeededLiquids,
+    requiredServiceParts: plan.serviceParts,
+    requiredServiceQualities: plan.serviceQualities,
+    requiredSurvivingFurniture,
+  });
+  if (!bRes.feasible) {
+    return {
+      stop: {
+        cover: 0,
+        unproven: bRes.unproven,
+        bundleInfeasible: !bRes.unproven,
+        dominatedInfinite: false,
+        witness: undefined,
+      },
+    };
+  }
+  return {
+    stop: undefined,
+    resolution: { liquidMaps: bRes.liquidMaps, unproven: bRes.unproven },
+    precomputedSim,
+  };
+};
+
+const planNeedsConstructedBundle = (params: {
+  readonly resolveConstructedBundle: ((req: ConstructedBundleRequest) => ConstructedBundleResolution) | undefined;
+  readonly requiredCraftedEntities: readonly string[];
+  readonly plan: ResolvedServicePlan;
+  readonly neededLiquids: ReadonlySet<string>;
+  readonly craftableVesselLiquids: ReadonlySet<string> | undefined;
+  readonly cablesNeeded: number;
+  readonly hasCraftableCables: boolean;
+  readonly directPlacedCableCount: number | undefined;
+}): boolean => {
+  const {
+    resolveConstructedBundle,
+    requiredCraftedEntities,
+    plan,
+    neededLiquids,
+    craftableVesselLiquids,
+    cablesNeeded,
+    hasCraftableCables,
+    directPlacedCableCount,
+  } = params;
+  if (!resolveConstructedBundle) {
+    return false;
+  }
+  if (
+    requiredCraftedEntities.length > 0 ||
+    plan.serviceParts.length > 0 ||
+    Object.keys(plan.serviceQualities).length > 0 ||
+    (cablesNeeded > 0 && hasCraftableCables && cablesNeeded > (directPlacedCableCount ?? 0))
+  ) {
+    return true;
+  }
+  return (
+    craftableVesselLiquids !== undefined &&
+    craftableVesselLiquids.size > 0 &&
+    [...neededLiquids].some((liq) => craftableVesselLiquids.has(liq))
+  );
+};
+
+const evaluateServicePlanCandidate = (params: {
+  readonly registry: Registry;
+  readonly plan: ResolvedServicePlan;
+  readonly requiredCraftedEntities: readonly string[];
+  readonly chosenChoices: readonly ExclusiveTag[];
+  readonly cablesNeeded: number;
+  readonly directCableCount: number | undefined;
+  readonly directPlacedCableCount: number | undefined;
+  readonly hasCraftableCables: boolean;
+  readonly craftableVesselLiquids: ReadonlySet<string> | undefined;
+  readonly resolveConstructedBundle: ((req: ConstructedBundleRequest) => ConstructedBundleResolution) | undefined;
+  readonly helperPools: readonly PowerWitnessHelperPool[];
+  readonly target: ResolvedNode;
+  readonly segments: readonly PowerPhaseSegment[];
+  readonly resourceSolver: ExclusiveResourceSolver;
+  readonly witnessesByKey: ReadonlyMap<string, PowerGridWitness> | undefined;
+}): ServicePlanEvalOutcome => {
+  const {
+    registry,
+    plan,
+    requiredCraftedEntities,
+    chosenChoices,
+    cablesNeeded,
+    directCableCount,
+    directPlacedCableCount,
+    hasCraftableCables,
+    craftableVesselLiquids,
+    resolveConstructedBundle,
+    helperPools,
+    target,
+    segments,
+    resourceSolver,
+    witnessesByKey,
+  } = params;
+  const nodes = plan.activeNodes;
+  const infDom = isDominatedByExistingWitness({
+    registry,
+    witnessesByKey,
+    chosenNodes: nodes,
+    targetId: target.id,
+    chosenChoices,
+    cablesNeeded,
+    requiredCraftedEntities,
+    requiredServiceNodes: plan.serviceNodes,
+    requiredServiceParts: plan.serviceParts,
+    requiredServiceQualities: plan.serviceQualities,
+    cover: Number.POSITIVE_INFINITY,
+    preBundleOptimistic: true,
+  });
+  if (infDom.dominated) {
+    return {
+      cover: infDom.dominatedByInfinite ? Number.POSITIVE_INFINITY : 0,
+      unproven: false,
+      bundleInfeasible: false,
+      dominatedInfinite: infDom.dominatedByZeroResourceInfinite,
+      witness: undefined,
+    };
+  }
+  const neededLiquids = collectNeededLiquids(nodes);
+  let precomputedSim: SimCoverOutcome | undefined;
+  let resolution: SubsetLiquidResolution | undefined;
+  if (
+    planNeedsConstructedBundle({
+      resolveConstructedBundle,
+      requiredCraftedEntities,
+      plan,
+      neededLiquids,
+      craftableVesselLiquids,
+      cablesNeeded,
+      hasCraftableCables,
+      directPlacedCableCount,
+    })
+  ) {
+    const resolved = resolveConstructedPlanResolution({
+      registry,
+      plan,
+      requiredCraftedEntities,
+      chosenChoices,
+      cablesNeeded,
+      neededLiquids,
+      resolveConstructedBundle: resolveConstructedBundle!,
+      target,
+      segments,
+      witnessesByKey,
+    });
+    if (resolved.stop) {
+      return resolved.stop;
+    }
+    ({ resolution, precomputedSim } = resolved);
+  } else {
+    resolution = resourceSolver.resolveSubsetLiquids(chosenChoices, cablesNeeded, neededLiquids);
+    if (!resolution) {
+      return { cover: 0, unproven: false, bundleInfeasible: false, dominatedInfinite: false, witness: undefined };
+    }
+  }
+  const simRes =
+    precomputedSim === undefined
+      ? evaluateNodesWithLiquids({ nodes, target, segments, resolution })
+      : { cover: precomputedSim.cover, unproven: precomputedSim.unproven || resolution.unproven };
+  if (simRes.cover <= 0) {
+    return {
+      cover: 0,
+      unproven: simRes.unproven,
+      bundleInfeasible: false,
+      dominatedInfinite: false,
+      witness: undefined,
+    };
+  }
+  const finalDom = isDominatedByExistingWitness({
+    registry,
+    witnessesByKey,
+    chosenNodes: nodes,
+    targetId: target.id,
+    chosenChoices,
+    cablesNeeded,
+    requiredCraftedEntities,
+    requiredServiceNodes: plan.serviceNodes,
+    requiredServiceParts: plan.serviceParts,
+    requiredServiceQualities: plan.serviceQualities,
+    cover: simRes.cover,
+  });
+  if (finalDom.dominated) {
+    return {
+      cover: simRes.cover,
+      unproven: simRes.unproven,
+      bundleInfeasible: false,
+      dominatedInfinite: finalDom.dominatedByZeroResourceInfinite,
+      witness: undefined,
+    };
+  }
+  const witness = buildConcreteWitness({
+    registry,
+    nodes,
+    target,
+    requiredCraftedEntities,
+    requiredServiceNodes: plan.serviceNodes,
+    requiredServiceParts: plan.serviceParts,
+    requiredServiceQualities: plan.serviceQualities,
+    helperPools,
+    chosenChoices,
+    cablesNeeded,
+    directCableCount,
+    segments,
+    cover: simRes.cover,
+  });
+  return { cover: simRes.cover, unproven: simRes.unproven, bundleInfeasible: false, dominatedInfinite: false, witness };
+};
+
+const isStoppingInfiniteWitness = (w: PowerGridWitness, plan: ResolvedServicePlan): boolean =>
+  w.isUnconditionalInfinite || (w.isZeroPowerResourceInfinite && plan.serviceNodes.length === 0);
 
 const evaluateSingleCraftedCandidate = (params: {
   readonly registry: Registry;
@@ -4614,91 +6125,60 @@ const evaluateSingleCraftedCandidate = (params: {
   readonly resourceSolver: ExclusiveResourceSolver;
   readonly witnessesByKey: ReadonlyMap<string, PowerGridWitness> | undefined;
 }): SingleCraftedCandidateOutcome => {
-  const {
-    registry,
-    subset,
-    placedNodes,
-    wiredAdded,
-    chosenChoices,
-    cablesNeeded,
-    directCableCount,
-    directPlacedCableCount,
-    hasCraftableCables,
-    craftableVesselLiquids,
-    resolveConstructedBundle,
-    helperPools,
-    target,
-    extraTargetInBase,
-    segments,
-    resourceSolver,
-    witnessesByKey,
-  } = params;
+  const { subset, placedNodes, wiredAdded, target, extraTargetInBase } = params;
   const nodes = wiredAdded.length > 0 ? collectSubsetNodes(subset, target, extraTargetInBase, wiredAdded) : placedNodes;
-  if (
-    !nodes.some((n) => n.canProduce || (n.device.kind === 'battery' && n.storedShare > 0 && n.device.capacityWh > 0))
-  ) {
-    return { cover: 0, unproven: false, bundleInfeasible: false, witness: undefined };
+  const { plans, truncated } = enumerateNodeServicePlans(nodes);
+  if (plans.length === 0) {
+    return { cover: 0, unproven: truncated, bundleInfeasible: false, dominatedInfinite: false, witnesses: [] };
   }
   const requiredCraftedEntities = collectRequiredCraftedEntities(subset, target, extraTargetInBase, wiredAdded);
-  const neededLiquids = collectNeededLiquids(nodes);
-  const needsVesselBundle =
-    craftableVesselLiquids !== undefined &&
-    craftableVesselLiquids.size > 0 &&
-    [...neededLiquids].some((liq) => craftableVesselLiquids.has(liq));
-  const needsConstructedBundle =
-    resolveConstructedBundle !== undefined &&
-    (requiredCraftedEntities.length > 0 ||
-      needsVesselBundle ||
-      (cablesNeeded > 0 && hasCraftableCables && cablesNeeded > (directPlacedCableCount ?? 0)));
-
-  let resolution: SubsetLiquidResolution | undefined;
-  if (needsConstructedBundle) {
-    const bRes = resolveConstructedBundle({
+  const witnesses: PowerGridWitness[] = [];
+  let bestCover = 0;
+  let anyUnproven = truncated;
+  let allBundleInfeasible = true;
+  let anyDominatedInfinite = false;
+  for (const plan of plans) {
+    const res = evaluateServicePlanCandidate({
+      registry: params.registry,
+      plan,
       requiredCraftedEntities,
-      cablesNeeded,
-      chosenChoices,
-      neededLiquids,
+      chosenChoices: params.chosenChoices,
+      cablesNeeded: params.cablesNeeded,
+      directCableCount: params.directCableCount,
+      directPlacedCableCount: params.directPlacedCableCount,
+      hasCraftableCables: params.hasCraftableCables,
+      craftableVesselLiquids: params.craftableVesselLiquids,
+      resolveConstructedBundle: params.resolveConstructedBundle,
+      helperPools: params.helperPools,
+      target,
+      segments: params.segments,
+      resourceSolver: params.resourceSolver,
+      witnessesByKey: params.witnessesByKey,
     });
-    if (!bRes.feasible) {
-      return { cover: 0, unproven: bRes.unproven, bundleInfeasible: !bRes.unproven, witness: undefined };
+    allBundleInfeasible = allBundleInfeasible && res.bundleInfeasible;
+    anyDominatedInfinite = anyDominatedInfinite || (res.dominatedInfinite && plan.serviceNodes.length === 0);
+    bestCover = Math.max(bestCover, res.cover);
+    anyUnproven = anyUnproven || res.unproven;
+    if (res.witness) {
+      witnesses.push(res.witness);
+      if (isStoppingInfiniteWitness(res.witness, plan)) {
+        return {
+          cover: Number.POSITIVE_INFINITY,
+          unproven: false,
+          bundleInfeasible: false,
+          dominatedInfinite: true,
+          witnesses,
+        };
+      }
     }
-    resolution = { liquidMaps: bRes.liquidMaps, unproven: bRes.unproven };
-  } else {
-    resolution = resourceSolver.resolveSubsetLiquids(chosenChoices, cablesNeeded, neededLiquids);
-    if (!resolution) {
-      return { cover: 0, unproven: false, bundleInfeasible: false, witness: undefined };
-    }
   }
-  const simRes = evaluateNodesWithLiquids({ nodes, target, segments, resolution });
-  if (simRes.cover <= 0) {
-    return { cover: 0, unproven: simRes.unproven, bundleInfeasible: false, witness: undefined };
-  }
-  if (
-    isDominatedByExistingWitness({
-      registry,
-      witnessesByKey,
-      chosenNodes: nodes,
-      chosenChoices,
-      cablesNeeded,
-      requiredCraftedEntities,
-      cover: simRes.cover,
-    })
-  ) {
-    return { cover: simRes.cover, unproven: simRes.unproven, bundleInfeasible: false, witness: undefined };
-  }
-  const witness = buildConcreteWitness({
-    registry,
-    nodes,
-    target,
-    requiredCraftedEntities,
-    helperPools,
-    chosenChoices,
-    cablesNeeded,
-    directCableCount,
-    segments,
-    cover: simRes.cover,
-  });
-  return { cover: simRes.cover, unproven: simRes.unproven, bundleInfeasible: false, witness };
+  return {
+    cover: bestCover,
+    unproven: anyUnproven,
+    bundleInfeasible: allBundleInfeasible,
+    dominatedInfinite: anyDominatedInfinite,
+    witnesses,
+  };
 };
 
 interface EvaluateConcreteSubsetParams {
@@ -4720,85 +6200,212 @@ interface EvaluateConcreteSubsetParams {
   readonly witnessesByKey?: ReadonlyMap<string, PowerGridWitness> | undefined;
 }
 
+type SparseMultiset = readonly (readonly [number, number])[];
+
 interface CraftedProviderSearchContext {
   readonly baseParams: EvaluateConcreteSubsetParams;
   readonly placedNodes: readonly ResolvedNode[];
   readonly candidates: readonly ResolvedNode[];
-  readonly trackBitmasks: boolean;
-  readonly infeasibleMasks: number[];
-  readonly chosen: ResolvedNode[];
+  readonly maxCopies: readonly number[];
+  readonly counts: number[];
+  readonly infeasibleMultisets: SparseMultiset[];
+  readonly dominantMultisets: SparseMultiset[];
   readonly witnesses: PowerGridWitness[];
   readonly localMap: Map<string, PowerGridWitness>;
   bestCover: number;
   anyUnproven: boolean;
   tested: number;
   exhausted: boolean;
-  foundCleanInfinite: boolean;
 }
 
-const isCleanInfiniteBaseOutcome = (outcome: SingleCraftedCandidateOutcome): boolean => {
-  if (outcome.cover !== Number.POSITIVE_INFINITY || !outcome.witness) {
-    return false;
+const isCleanInfiniteBaseOutcome = (outcome: SingleCraftedCandidateOutcome): boolean =>
+  outcome.cover === Number.POSITIVE_INFINITY &&
+  outcome.witnesses.some(
+    (w) => (w.isUnconditionalInfinite || w.isZeroPowerResourceInfinite) && w.requiredServiceNodes.length === 0,
+  );
+
+const countsToSparseMultiset = (counts: readonly number[]): SparseMultiset => {
+  const out: (readonly [number, number])[] = [];
+  for (let i = 0; i < counts.length; i += 1) {
+    if (counts[i]! > 0) {
+      out.push([i, counts[i]!]);
+    }
   }
-  return outcome.witness.isUnconditionalInfinite || outcome.witness.isZeroPowerResourceInfinite;
+  return out;
 };
 
-const isCraftedMaskPruned = (ctx: CraftedProviderSearchContext, mask: number): boolean =>
-  ctx.trackBitmasks && ctx.infeasibleMasks.some((bad) => (mask & bad) === bad);
+const multisetMatchesAny = (counts: readonly number[], list: readonly SparseMultiset[]): boolean =>
+  list.some((m) => m.every(([idx, need]) => counts[idx]! >= need));
 
-const evaluateCraftedSubsetLeaf = (ctx: CraftedProviderSearchContext, mask: number): void => {
+const materializeWiredMultiset = (candidates: readonly ResolvedNode[], counts: readonly number[]): ResolvedNode[] => {
+  const wiredAdded: ResolvedNode[] = [];
+  for (let i = 0; i < candidates.length; i += 1) {
+    const cnt = counts[i]!;
+    if (cnt <= 0) {
+      continue;
+    }
+    const base = candidates[i]!;
+    for (let k = 0; k < cnt; k += 1) {
+      wiredAdded.push(k === 0 ? base : { ...base, id: `${base.id}#${k + 1}` });
+    }
+  }
+  return wiredAdded;
+};
+
+const evaluateCraftedMultisetLeaf = (ctx: CraftedProviderSearchContext): void => {
+  if (
+    multisetMatchesAny(ctx.counts, ctx.infeasibleMultisets) ||
+    multisetMatchesAny(ctx.counts, ctx.dominantMultisets)
+  ) {
+    return;
+  }
   if (ctx.tested >= MAX_CRAFTED_PROVIDER_SUBSETS) {
     ctx.exhausted = true;
     return;
   }
   ctx.tested += 1;
+  const wiredAdded = materializeWiredMultiset(ctx.candidates, ctx.counts);
   const outcome = evaluateSingleCraftedCandidate({
     ...ctx.baseParams,
     placedNodes: ctx.placedNodes,
-    wiredAdded: ctx.chosen,
+    wiredAdded,
     witnessesByKey: ctx.localMap,
   });
-  if (outcome.bundleInfeasible && ctx.trackBitmasks) {
-    ctx.infeasibleMasks.push(mask);
+  if (outcome.bundleInfeasible) {
+    ctx.infeasibleMultisets.push(countsToSparseMultiset(ctx.counts));
+  }
+  if (outcome.dominatedInfinite) {
+    ctx.dominantMultisets.push(countsToSparseMultiset(ctx.counts));
   }
   ctx.bestCover = Math.max(ctx.bestCover, outcome.cover);
   ctx.anyUnproven = ctx.anyUnproven || outcome.unproven;
-  if (!outcome.witness) {
-    return;
-  }
-  ctx.witnesses.push(outcome.witness);
-  recordWitnessInto(ctx.baseParams.registry, ctx.localMap, outcome.witness);
-  if (outcome.cover === Number.POSITIVE_INFINITY && outcome.witness.tankLiquids.length === 0) {
-    ctx.foundCleanInfinite = true;
-  }
-};
-
-const visitCraftedSubsetSize = (
-  ctx: CraftedProviderSearchContext,
-  startIdx: number,
-  remaining: number,
-  mask: number,
-): void => {
-  if (ctx.exhausted || ctx.foundCleanInfinite || isCraftedMaskPruned(ctx, mask)) {
-    return;
-  }
-  if (remaining === 0) {
-    evaluateCraftedSubsetLeaf(ctx, mask);
-    return;
-  }
-  const limit = ctx.candidates.length - remaining;
-  for (let i = startIdx; i <= limit; i += 1) {
-    ctx.chosen.push(ctx.candidates[i]!);
-    visitCraftedSubsetSize(ctx, i + 1, remaining - 1, ctx.trackBitmasks ? mask | (1 << i) : 0);
-    ctx.chosen.pop();
-    if (ctx.exhausted || ctx.foundCleanInfinite) {
-      return;
+  for (const w of outcome.witnesses) {
+    ctx.witnesses.push(w);
+    recordWitnessInto(ctx.baseParams.registry, ctx.localMap, w);
+    if (w.isZeroPowerResourceInfinite && w.requiredServiceNodes.length === 0) {
+      ctx.dominantMultisets.push(countsToSparseMultiset(ctx.counts));
     }
   }
 };
 
+const visitCraftedMultisetSize = (
+  ctx: CraftedProviderSearchContext,
+  startIdx: number,
+  remaining: number,
+  suffixMax: readonly number[],
+): void => {
+  if (ctx.exhausted || ctx.localMap.has('~unconditional-infinite')) {
+    return;
+  }
+  if (remaining === 0) {
+    evaluateCraftedMultisetLeaf(ctx);
+    return;
+  }
+  if (startIdx >= ctx.candidates.length || suffixMax[startIdx]! < remaining) {
+    return;
+  }
+  const maxHere = Math.min(ctx.maxCopies[startIdx]!, remaining);
+  for (let take = 0; take <= maxHere; take += 1) {
+    ctx.counts[startIdx] = take;
+    if (
+      !(
+        multisetMatchesAny(ctx.counts, ctx.infeasibleMultisets) || multisetMatchesAny(ctx.counts, ctx.dominantMultisets)
+      )
+    ) {
+      visitCraftedMultisetSize(ctx, startIdx + 1, remaining - take, suffixMax);
+    }
+    if (ctx.exhausted || ctx.localMap.has('~unconditional-infinite')) {
+      break;
+    }
+  }
+  ctx.counts[startIdx] = 0;
+};
+
+const subsetDemandProfile = (
+  placedNodes: readonly ResolvedNode[],
+  target: ResolvedNode,
+  candidates: readonly ResolvedNode[],
+): {
+  readonly totalDemandWatts: number;
+  readonly hasBattery: boolean;
+  readonly hasProducer: boolean;
+  readonly hasWeakGenerator: boolean;
+  readonly minDischargeEff: number;
+} => {
+  let totalDemandWatts = target.device.kind === 'consumer' ? target.device.demandWatts : 0;
+  let hasBattery = false;
+  let hasProducer = false;
+  let minDischargeEff = 1;
+  for (const n of placedNodes) {
+    if (isCompetingConsumer(n, target.id) && n.device.kind === 'consumer') {
+      totalDemandWatts += n.device.demandWatts;
+    }
+    if (n.device.kind === 'battery') {
+      hasBattery = true;
+      minDischargeEff = Math.min(minDischargeEff, n.device.dischargeEfficiency);
+    } else if (n.canProduce) {
+      hasProducer = true;
+    }
+  }
+  for (const cp of candidates) {
+    if (cp.device.kind === 'battery') {
+      hasBattery = true;
+      minDischargeEff = Math.min(minDischargeEff, cp.device.dischargeEfficiency);
+    } else if (cp.canProduce) {
+      hasProducer = true;
+    }
+  }
+  const totalDemand = Math.max(1, totalDemandWatts);
+  const hasWeakGenerator = [...placedNodes, ...candidates].some(
+    (n) => n.canProduce && n.device.kind === 'generator' && n.device.outputWatts < totalDemand - EPSILON,
+  );
+  return { totalDemandWatts: totalDemand, hasBattery, hasProducer, hasWeakGenerator, minDischargeEff };
+};
+
+const collectBoundedWiredCandidates = (params: {
+  readonly placedNodes: readonly ResolvedNode[];
+  readonly target: ResolvedNode;
+  readonly extraWiredCandidates: readonly ResolvedNode[];
+  readonly segments: readonly PowerPhaseSegment[];
+}): {
+  readonly activeCandidates: ResolvedNode[];
+  readonly maxCopies: number[];
+  readonly suffixMax: number[];
+  readonly cappedAny: boolean;
+} => {
+  const { placedNodes, target, extraWiredCandidates, segments } = params;
+  const profile = subsetDemandProfile(placedNodes, target, extraWiredCandidates);
+  const activeCandidates: ResolvedNode[] = [];
+  const maxCopies: number[] = [];
+  let cappedAny = false;
+  for (const cp of extraWiredCandidates) {
+    const bound = maxUsefulCopiesForProvider({
+      provider: cp,
+      totalDemandWatts: profile.totalDemandWatts,
+      segments,
+      hasBattery: profile.hasBattery,
+      hasProducer: profile.hasProducer,
+      hasWeakGenerator: profile.hasWeakGenerator,
+      minDischargeEff: profile.minDischargeEff,
+    });
+    if (bound.copies <= 0) {
+      continue;
+    }
+    activeCandidates.push(cp);
+    maxCopies.push(bound.copies);
+    if (bound.capped) {
+      cappedAny = true;
+    }
+  }
+  const suffixMax = new Array<number>(activeCandidates.length + 1).fill(0);
+  for (let i = activeCandidates.length - 1; i >= 0; i -= 1) {
+    suffixMax[i] = maxCopies[i]! + suffixMax[i + 1]!;
+  }
+  return { activeCandidates, maxCopies, suffixMax, cappedAny };
+};
+
 const evaluateConcreteSubset = (params: EvaluateConcreteSubsetParams): ConcreteSubsetResult => {
-  const { subset, target, extraTargetInBase, craftedProviders, witnessesByKey } = params;
+  const { subset, target, extraTargetInBase, craftedProviders, segments, witnessesByKey } = params;
   if (!subsetHasSupply(subset, craftedProviders.length)) {
     return { cover: 0, unproven: false, witnesses: [] };
   }
@@ -4816,42 +6423,69 @@ const evaluateConcreteSubset = (params: EvaluateConcreteSubsetParams): ConcreteS
   });
   const bestCover = Math.max(0, baseOutcome.cover);
   const anyUnproven = baseOutcome.unproven;
-  if (baseOutcome.witness) {
-    witnesses.push(baseOutcome.witness);
-    recordWitnessInto(params.registry, localMap, baseOutcome.witness);
+  for (const w of baseOutcome.witnesses) {
+    witnesses.push(w);
+    recordWitnessInto(params.registry, localMap, w);
   }
-  if (extraWiredCandidates.length === 0 || isCleanInfiniteBaseOutcome(baseOutcome) || baseOutcome.bundleInfeasible) {
-    return { cover: bestCover, unproven: anyUnproven && bestCover < Number.POSITIVE_INFINITY, witnesses };
+  if (
+    extraWiredCandidates.length === 0 ||
+    isCleanInfiniteBaseOutcome(baseOutcome) ||
+    baseOutcome.dominatedInfinite ||
+    baseOutcome.bundleInfeasible
+  ) {
+    return {
+      cover: bestCover,
+      unproven: !localMap.has('~unconditional-infinite') && anyUnproven && bestCover < Number.POSITIVE_INFINITY,
+      witnesses,
+    };
   }
 
-  // Search compatible subsets of extra wired craftable providers in ascending cardinality,
-  // pruning supersets of masks proven unconstructible under the shared stock/choice pool.
+  const { activeCandidates, maxCopies, suffixMax, cappedAny } = collectBoundedWiredCandidates({
+    placedNodes,
+    target,
+    extraWiredCandidates,
+    segments,
+  });
+  if (activeCandidates.length === 0) {
+    return {
+      cover: bestCover,
+      unproven: !localMap.has('~unconditional-infinite') && anyUnproven && bestCover < Number.POSITIVE_INFINITY,
+      witnesses,
+    };
+  }
+
+  // Search constructible multisets of wired craftable providers in ascending total cardinality,
+  // retaining incomparable construction-cost witnesses and pruning only unconstructible or strictly dominated multisets.
   const searchCtx: CraftedProviderSearchContext = {
     baseParams: params,
     placedNodes,
-    candidates: extraWiredCandidates,
-    trackBitmasks: extraWiredCandidates.length <= 30,
-    infeasibleMasks: [],
-    chosen: [],
+    candidates: activeCandidates,
+    maxCopies,
+    counts: new Array<number>(activeCandidates.length).fill(0),
+    infeasibleMultisets: [],
+    dominantMultisets: [],
     witnesses,
     localMap,
     bestCover,
     anyUnproven,
     tested: 0,
     exhausted: false,
-    foundCleanInfinite: false,
   };
 
   for (
     let size = 1;
-    size <= extraWiredCandidates.length && !searchCtx.exhausted && !searchCtx.foundCleanInfinite;
+    size <= suffixMax[0]! && !searchCtx.exhausted && !searchCtx.localMap.has('~unconditional-infinite');
     size += 1
   ) {
-    visitCraftedSubsetSize(searchCtx, 0, size, 0);
+    visitCraftedMultisetSize(searchCtx, 0, size, suffixMax);
   }
+  const hasUncondInf = searchCtx.localMap.has('~unconditional-infinite');
+  const unproven =
+    !hasUncondInf &&
+    (searchCtx.exhausted || ((searchCtx.anyUnproven || cappedAny) && searchCtx.bestCover < Number.POSITIVE_INFINITY));
   return {
     cover: searchCtx.bestCover,
-    unproven: (searchCtx.anyUnproven || searchCtx.exhausted) && searchCtx.bestCover < Number.POSITIVE_INFINITY,
+    unproven,
     witnesses: searchCtx.witnesses,
   };
 };
@@ -4868,7 +6502,8 @@ const witnessDedupeKey = (registry: Registry, w: PowerGridWitness): string => {
     .sort(compareCodeUnits)
     .join(',');
   const consumableSig = consumableFurnitureSignature(registry, w.nodes);
-  return `${choicesSignature(w.exclusiveChoices)}|${w.cablesNeeded}|${w.requiredCraftedEntities.join(',')}|${w.tankLiquids.join(',')}|${genIds}|${batIds}|${consumableSig}`;
+  const serviceSig = serviceNodesSignature(w.requiredServiceNodes);
+  return `${choicesSignature(w.exclusiveChoices)}|${w.cablesNeeded}|${w.requiredCraftedEntities.join(',')}|${w.tankLiquids.join(',')}|${genIds}|${batIds}|${consumableSig}|${serviceSig}`;
 };
 
 const recordWitnessInto = (
@@ -4891,9 +6526,66 @@ const recordWitnessInto = (
   }
 };
 
+interface BaseComponentPool {
+  readonly components: readonly BuiltComponent[];
+  readonly memberIds: ReadonlySet<string>;
+  readonly nodeIds: ReadonlySet<string>;
+  readonly candidateMembers: readonly (readonly PowerWitnessNode[])[];
+  readonly candidateTargetIds?: readonly string[] | undefined;
+}
+
+const makeBaseComponentPool = (
+  components: readonly BuiltComponent[],
+  candidateTargetIds?: readonly string[],
+): BaseComponentPool | undefined => {
+  if (components.length <= 1) {
+    return undefined;
+  }
+  const memberIds = new Set<string>();
+  const nodeIds = new Set<string>();
+  const candidateMembers: (readonly PowerWitnessNode[])[] = [];
+  for (const comp of components) {
+    memberIds.add(comp.id);
+    for (const n of comp.nodes) {
+      nodeIds.add(n.id);
+    }
+    candidateMembers.push(comp.nodes.map(toPowerWitnessNode));
+  }
+  return { components, memberIds, nodeIds, candidateMembers, candidateTargetIds };
+};
+
+const buildHelperPoolsForSubset = (
+  basePool: BaseComponentPool | undefined,
+  chosen: readonly BuiltComponent[],
+  activePools: readonly PowerWitnessHelperPool[],
+): PowerWitnessHelperPool[] => {
+  if (!basePool) {
+    return activePools.length > 0 ? [...activePools] : [];
+  }
+  const chosenFromBasePool = chosen.filter((c) => basePool.memberIds.has(c.id));
+  const filteredActive = activePools.filter((p) => !p.chosenMemberIds.some((id) => basePool.nodeIds.has(id)));
+  if (chosenFromBasePool.length === 0 || chosenFromBasePool.length >= basePool.components.length) {
+    return filteredActive;
+  }
+  const chosenMemberIds: string[] = [];
+  for (const c of chosenFromBasePool) {
+    for (const n of c.nodes) {
+      chosenMemberIds.push(n.id);
+    }
+  }
+  const mergedPool: PowerWitnessHelperPool = {
+    takeCount: chosenFromBasePool.length,
+    chosenMemberIds,
+    candidateMembers: basePool.candidateMembers,
+    candidateTargetIds: basePool.candidateTargetIds,
+  };
+  return [mergedPool, ...filteredActive];
+};
+
 interface StreamingSearchParams {
   readonly registry: Registry;
   readonly baseComponent: BuiltComponent;
+  readonly basePool?: BaseComponentPool | undefined;
   readonly groups: readonly (readonly BuiltComponent[])[];
   readonly constrainedGroups: ReadonlySet<string>;
   readonly relaySockets: readonly number[];
@@ -5022,7 +6714,11 @@ const recordDominantSubset = (runner: SubsetSearchRunner, cablesNeeded: number):
 const absorbSubsetWitness = (runner: SubsetSearchRunner, w: PowerGridWitness, targetExtra: number): boolean => {
   const { params, chosen } = runner;
   recordWitnessInto(params.registry, params.witnessesByKey, w);
-  if (w.isZeroPowerResourceInfinite && w.requiredCraftedEntities.length <= (params.extraTargetInBase ? 1 : 0)) {
+  if (
+    w.isZeroPowerResourceInfinite &&
+    w.requiredCraftedEntities.length <= (params.extraTargetInBase ? 1 : 0) &&
+    w.requiredServiceNodes.length === 0
+  ) {
     recordDominantSubset(runner, w.cablesNeeded);
     if (
       isBaseFreeInfiniteWitness({
@@ -5045,6 +6741,16 @@ const absorbSubsetWitness = (runner: SubsetSearchRunner, w: PowerGridWitness, ta
   return w.isUnconditionalInfinite;
 };
 
+const mergeSubsetChoices = (subset: readonly BuiltComponent[]): readonly ExclusiveTag[] => {
+  let acc: readonly ExclusiveTag[] = [];
+  for (const comp of subset) {
+    if (comp.exclusiveChoices.length > 0) {
+      acc = mergeExclusiveChoices(acc, comp.exclusiveChoices);
+    }
+  }
+  return acc;
+};
+
 const finishSubsetCandidate = (runner: SubsetSearchRunner, state: SubsetDfsState, targetExtra: number): boolean => {
   if (!state.hasSupply || isSubsetDominated(runner, targetExtra)) {
     return false;
@@ -5058,14 +6764,14 @@ const finishSubsetCandidate = (runner: SubsetSearchRunner, state: SubsetDfsState
   const res = evaluateConcreteSubset({
     registry: params.registry,
     subset: chosen,
-    chosenChoices: state.currentChoices,
+    chosenChoices: mergeSubsetChoices(chosen),
     cablesNeeded,
     directCableCount: params.directCableCount,
     directPlacedCableCount: params.directPlacedCableCount,
     hasCraftableCables: params.hasCraftableCables,
     craftableVesselLiquids: params.craftableVesselLiquids,
     resolveConstructedBundle: params.resolveConstructedBundle,
-    helperPools: activePools.length > 0 ? [...activePools] : [],
+    helperPools: buildHelperPoolsForSubset(params.basePool, chosen, activePools),
     target: params.target,
     extraTargetInBase: params.extraTargetInBase,
     craftedProviders: params.craftedProviders,
@@ -5141,7 +6847,12 @@ const tryTakeSubsetGroup = (
   const nextChoices = mergeExclusiveChoices(state.currentChoices, repChoices);
   const repHasSupply = state.hasSupply || rep.hasPowerProvider || (rep.wired && params.craftedProviders.length > 0);
   const maxTake = Math.min(group.length, rem);
-  const trackPool = group.length > 1 && groupHasFiniteResource(rep);
+  const repFullChoicesKey = choicesSignature(rep.exclusiveChoices);
+  const trackPool =
+    group.length > 1 &&
+    !rep.nodes.some((n) => n.fromCrafted || n.serviceSpec !== undefined) &&
+    groupHasFiniteResource(rep) &&
+    group.every((c) => choicesSignature(c.exclusiveChoices) === repFullChoicesKey);
   let addedSockets = state.sumSockets;
   for (let take = 1; take <= maxTake; take += 1) {
     chosen.push(group[take - 1]!);
@@ -5186,13 +6897,16 @@ const buildSubsetOutcome = (
   unproven: boolean,
   witnessesByKey: ReadonlyMap<string, PowerGridWitness>,
   minFreeInfiniteCables: number,
-): TargetEvalOutcome => ({
-  cover,
-  unproven: unproven && cover < Number.POSITIVE_INFINITY,
-  witnesses: [...witnessesByKey.values()],
-  hasUnconditionalInfinite: witnessesByKey.has('~unconditional-infinite'),
-  minFreeInfiniteCables,
-});
+): TargetEvalOutcome => {
+  const hasUnconditionalInfinite = witnessesByKey.has('~unconditional-infinite');
+  return {
+    cover,
+    unproven: unproven && !hasUnconditionalInfinite,
+    witnesses: [...witnessesByKey.values()],
+    hasUnconditionalInfinite,
+    minFreeInfiniteCables,
+  };
+};
 
 /**
  * Bounded iterative-cardinality DFS ordered by descending peak provider output with sound pruning
@@ -5265,7 +6979,9 @@ const searchCabledHelperSubsets = (params: StreamingSearchParams): TargetEvalOut
 };
 
 const witnessDominatesSupersets = (w: PowerGridWitness, extraTargetInBase: boolean): boolean =>
-  w.isZeroPowerResourceInfinite && w.requiredCraftedEntities.length <= (extraTargetInBase ? 1 : 0);
+  w.isZeroPowerResourceInfinite &&
+  w.requiredCraftedEntities.length <= (extraTargetInBase ? 1 : 0) &&
+  w.requiredServiceNodes.length === 0;
 
 const summarizeBaseWitnesses = (params: {
   readonly registry: Registry;
@@ -5299,6 +7015,7 @@ const summarizeBaseWitnesses = (params: {
 const evaluateTargetInSubsets = (params: {
   readonly registry: Registry;
   readonly baseComponent: BuiltComponent;
+  readonly basePool?: BaseComponentPool | undefined;
   readonly target: ResolvedNode;
   readonly extraTargetInBase: boolean;
   readonly allHelpers: readonly BuiltComponent[];
@@ -5313,10 +7030,13 @@ const evaluateTargetInSubsets = (params: {
   readonly craftableVesselLiquids: ReadonlySet<string> | undefined;
   readonly resolveConstructedBundle: ((req: ConstructedBundleRequest) => ConstructedBundleResolution) | undefined;
   readonly maxCablesCap?: number | undefined;
+  readonly sharedWitnessesByKey?: Map<string, PowerGridWitness> | undefined;
+  readonly precomputedBaseRes?: ConcreteSubsetResult | undefined;
 }): TargetEvalOutcome => {
   const {
     registry,
     baseComponent,
+    basePool,
     target,
     extraTargetInBase,
     allHelpers,
@@ -5331,26 +7051,30 @@ const evaluateTargetInSubsets = (params: {
     craftableVesselLiquids,
     resolveConstructedBundle,
     maxCablesCap,
+    sharedWitnessesByKey,
+    precomputedBaseRes,
   } = params;
-  const witnessesByKey = new Map<string, PowerGridWitness>();
-  const baseRes = evaluateConcreteSubset({
-    registry,
-    subset: [baseComponent],
-    chosenChoices: baseComponent.exclusiveChoices,
-    cablesNeeded: 0,
-    directCableCount,
-    directPlacedCableCount,
-    hasCraftableCables,
-    craftableVesselLiquids,
-    resolveConstructedBundle,
-    helperPools: [],
-    target,
-    extraTargetInBase,
-    craftedProviders,
-    segments,
-    resourceSolver,
-    witnessesByKey,
-  });
+  const witnessesByKey = sharedWitnessesByKey ?? new Map<string, PowerGridWitness>();
+  const baseRes =
+    precomputedBaseRes ??
+    evaluateConcreteSubset({
+      registry,
+      subset: [baseComponent],
+      chosenChoices: baseComponent.exclusiveChoices,
+      cablesNeeded: 0,
+      directCableCount,
+      directPlacedCableCount,
+      hasCraftableCables,
+      craftableVesselLiquids,
+      resolveConstructedBundle,
+      helperPools: buildHelperPoolsForSubset(basePool, [baseComponent], []),
+      target,
+      extraTargetInBase,
+      craftedProviders,
+      segments,
+      resourceSolver,
+      witnessesByKey,
+    });
   const { baseFreeInfCables, baseDominatesSupersets, baseHasUnconditionalInfinite } = summarizeBaseWitnesses({
     registry,
     witnesses: baseRes.witnesses,
@@ -5367,6 +7091,7 @@ const evaluateTargetInSubsets = (params: {
     };
   }
   const { active: rawActive, relaySockets } = splitActiveAndRelays({
+    registry,
     helpers: allHelpers,
     baseComponent,
     target,
@@ -5378,7 +7103,7 @@ const evaluateTargetInSubsets = (params: {
   ) {
     return {
       cover: baseRes.cover,
-      unproven: baseRes.unproven && baseRes.cover < Number.POSITIVE_INFINITY,
+      unproven: baseRes.unproven && !witnessesByKey.has('~unconditional-infinite'),
       witnesses: [...witnessesByKey.values()],
       hasUnconditionalInfinite: false,
       minFreeInfiniteCables: baseFreeInfCables,
@@ -5404,6 +7129,7 @@ const evaluateTargetInSubsets = (params: {
   return searchCabledHelperSubsets({
     registry,
     baseComponent,
+    basePool,
     groups,
     constrainedGroups,
     relaySockets,
@@ -5443,6 +7169,103 @@ const componentHasFinitePowerResource = (comp: BuiltComponent): boolean =>
       (n.device.kind === 'battery' && n.device.capacityWh > 0),
   );
 
+const isPoolableFiniteComponent = (comp: BuiltComponent): boolean =>
+  componentHasFinitePowerResource(comp) && !comp.nodes.some((n) => n.fromCrafted || n.serviceSpec !== undefined);
+
+const componentHasServiceFreeProvider = (comp: BuiltComponent): boolean =>
+  comp.nodes.some(
+    (n) =>
+      n.serviceSpec === undefined &&
+      (n.canProduce || (n.device.kind === 'battery' && n.storedShare > 0 && n.device.capacityWh > 0)),
+  );
+
+const groupWiredBaseComponents = (
+  wiredComponents: readonly BuiltComponent[],
+  orderMaps: PriorityOrderMaps,
+  constrainedGroups: ReadonlySet<string>,
+): { readonly component: BuiltComponent; readonly basePool: BaseComponentPool | undefined }[] => {
+  const seenNonFinite = new Set<string>();
+  const finiteBuckets = new Map<string, BuiltComponent[]>();
+  const orderedKeys: (
+    | { readonly kind: 'single'; readonly comp: BuiltComponent }
+    | { readonly kind: 'finite'; readonly key: string }
+  )[] = [];
+  for (const component of wiredComponents) {
+    if (isPoolableFiniteComponent(component)) {
+      const key = `${componentSignature(component, orderMaps, constrainedGroups)}||${choicesSignature(component.exclusiveChoices)}`;
+      let bucket = finiteBuckets.get(key);
+      if (!bucket) {
+        bucket = [];
+        finiteBuckets.set(key, bucket);
+        orderedKeys.push({ kind: 'finite', key });
+      }
+      bucket.push(component);
+      continue;
+    }
+    if (!componentHasFinitePowerResource(component)) {
+      const sig = componentSignature(component, orderMaps, constrainedGroups);
+      if (seenNonFinite.has(sig)) {
+        continue;
+      }
+      seenNonFinite.add(sig);
+    }
+    orderedKeys.push({ kind: 'single', comp: component });
+  }
+  return orderedKeys.map((entry) => {
+    if (entry.kind === 'single') {
+      return { component: entry.comp, basePool: undefined };
+    }
+    const bucket = finiteBuckets.get(entry.key)!;
+    return { component: bucket[0]!, basePool: makeBaseComponentPool(bucket) };
+  });
+};
+
+const evaluateCraftedSoloTarget = (params: {
+  readonly ctx: PowerEvalContext;
+  readonly furnitureId: string;
+  readonly target: ResolvedNode;
+  readonly orderMaps: PriorityOrderMaps;
+  readonly minFreeInfiniteCables: number;
+  readonly witnessesByKey: Map<string, PowerGridWitness>;
+}): TargetEvalOutcome | undefined => {
+  const { ctx, furnitureId, target, orderMaps, minFreeInfiniteCables, witnessesByKey } = params;
+  if (target.socketCount <= 0 || Math.min(ctx.resourceSolver.maxCablesForChoices([]), minFreeInfiniteCables - 1) <= 0) {
+    return undefined;
+  }
+  const solo = makeComponent(`~crafted-solo:${furnitureId}`, false, [], []);
+  solo.socketCount = target.socketCount;
+  return evaluateTargetInSubsets({
+    registry: ctx.input.registry,
+    baseComponent: solo,
+    target,
+    extraTargetInBase: true,
+    allHelpers: [...ctx.usefulPlacedHelpers, ...ctx.craftedSocketHelpers],
+    orderMaps,
+    craftedProviders: ctx.craftedProviders,
+    segments: ctx.segments,
+    resourceSolver: ctx.resourceSolver,
+    allGroups: ctx.input.placementChoiceGroups ?? ctx.input.powerWorld.exclusiveResourceGroups,
+    directCableCount: ctx.input.directCableCount,
+    directPlacedCableCount: ctx.input.directPlacedCableCount,
+    hasCraftableCables: ctx.input.hasCraftableCables === true,
+    craftableVesselLiquids: ctx.input.craftableVesselLiquids,
+    resolveConstructedBundle: ctx.input.resolveConstructedBundle,
+    maxCablesCap: minFreeInfiniteCables - 1,
+    sharedWitnessesByKey: witnessesByKey,
+  });
+};
+
+const makeCraftedInfiniteOutcome = (
+  witnessesByKey: ReadonlyMap<string, PowerGridWitness>,
+  minFreeInfiniteCables: number,
+): TargetEvalOutcome => ({
+  cover: Number.POSITIVE_INFINITY,
+  unproven: false,
+  witnesses: [...witnessesByKey.values()],
+  hasUnconditionalInfinite: witnessesByKey.has('~unconditional-infinite'),
+  minFreeInfiniteCables,
+});
+
 const bestCraftedTargetCover = (
   ctx: PowerEvalContext,
   furnitureId: string,
@@ -5458,7 +7281,6 @@ const bestCraftedTargetCover = (
     [...ctx.placedComponents, ...ctx.craftedSocketHelpers],
     ctx.resourceSolver.resourceGroupIds,
   );
-  const seenWiredSignatures = new Set<string>();
   const absorb = (outcome: TargetEvalOutcome): boolean => {
     for (const w of outcome.witnesses) {
       recordWitnessInto(ctx.input.registry, witnessesByKey, w);
@@ -5479,19 +7301,76 @@ const bestCraftedTargetCover = (
         b.peakProviderWatts - a.peakProviderWatts ||
         a.exclusiveChoices.length - b.exclusiveChoices.length,
     );
-  for (const component of wiredComponents) {
-    if (!componentHasFinitePowerResource(component)) {
-      const sig = componentSignature(component, orderMaps, constrainedGroups);
-      if (seenWiredSignatures.has(sig)) {
-        continue;
-      }
-      seenWiredSignatures.add(sig);
-    }
+  const groupedWired = groupWiredBaseComponents(wiredComponents, orderMaps, constrainedGroups);
+  // Pass 1: evaluate all 0-cable wired components first so every single-generator base witness
+  // is registered in `witnessesByKey` before Pass 2 explores cabled multi-generator combinations.
+  const preparedWired: {
+    readonly component: BuiltComponent;
+    readonly augmented: BuiltComponent;
+    readonly basePool: BaseComponentPool | undefined;
+    readonly baseRes: ConcreteSubsetResult;
+  }[] = [];
+  for (const { component, basePool } of groupedWired) {
     const augmented: BuiltComponent = { ...component, socketCount: component.socketCount + target.socketCount };
+    const baseRes = evaluateConcreteSubset({
+      registry: ctx.input.registry,
+      subset: [augmented],
+      chosenChoices: augmented.exclusiveChoices,
+      cablesNeeded: 0,
+      directCableCount: ctx.input.directCableCount,
+      directPlacedCableCount: ctx.input.directPlacedCableCount,
+      hasCraftableCables: ctx.input.hasCraftableCables === true,
+      craftableVesselLiquids: ctx.input.craftableVesselLiquids,
+      resolveConstructedBundle: ctx.input.resolveConstructedBundle,
+      helperPools: buildHelperPoolsForSubset(basePool, [augmented], []),
+      target,
+      extraTargetInBase: true,
+      craftedProviders: ctx.craftedProviders,
+      segments: ctx.segments,
+      resourceSolver: ctx.resourceSolver,
+      witnessesByKey,
+    });
+    const summary = summarizeBaseWitnesses({
+      registry: ctx.input.registry,
+      witnesses: baseRes.witnesses,
+      extraTargetInBase: true,
+      witnessesByKey,
+    });
+    best = Math.max(best, baseRes.cover);
+    unproven = unproven || baseRes.unproven;
+    minFreeInfiniteCables = Math.min(minFreeInfiniteCables, summary.baseFreeInfCables);
+    if (summary.baseHasUnconditionalInfinite || minFreeInfiniteCables === 0) {
+      return makeCraftedInfiniteOutcome(witnessesByKey, minFreeInfiniteCables);
+    }
+    if (!summary.baseDominatesSupersets) {
+      preparedWired.push({ component, augmented, basePool, baseRes });
+    }
+  }
+  // Pass 1.5: evaluate solo target cabled to unwired providers before wired multi-component subsets so
+  // single unwired generators register at cab=1 before Pass 2 considers combining them with wired grids.
+  const soloOutcome = evaluateCraftedSoloTarget({
+    ctx,
+    furnitureId,
+    target,
+    orderMaps,
+    minFreeInfiniteCables,
+    witnessesByKey,
+  });
+  if (soloOutcome && absorb(soloOutcome)) {
+    return makeCraftedInfiniteOutcome(witnessesByKey, minFreeInfiniteCables);
+  }
+  const preparedWiredSorted = [...preparedWired].sort(
+    (a, b) =>
+      Number(componentHasServiceFreeProvider(b.component) && b.component.exclusiveChoices.length === 0) -
+        Number(componentHasServiceFreeProvider(a.component) && a.component.exclusiveChoices.length === 0) ||
+      Number(componentHasServiceFreeProvider(b.component)) - Number(componentHasServiceFreeProvider(a.component)),
+  );
+  for (const { component, augmented, basePool, baseRes } of preparedWiredSorted) {
     const helpers = [...ctx.usefulPlacedHelpers.filter((other) => other !== component), ...ctx.craftedSocketHelpers];
     const outcome = evaluateTargetInSubsets({
       registry: ctx.input.registry,
       baseComponent: augmented,
+      basePool,
       target,
       extraTargetInBase: true,
       allHelpers: helpers,
@@ -5506,43 +7385,16 @@ const bestCraftedTargetCover = (
       craftableVesselLiquids: ctx.input.craftableVesselLiquids,
       resolveConstructedBundle: ctx.input.resolveConstructedBundle,
       maxCablesCap: minFreeInfiniteCables - 1,
+      sharedWitnessesByKey: witnessesByKey,
+      precomputedBaseRes: baseRes,
     });
     if (absorb(outcome)) {
-      return {
-        cover: Number.POSITIVE_INFINITY,
-        unproven: false,
-        witnesses: [...witnessesByKey.values()],
-        hasUnconditionalInfinite: witnessesByKey.has('~unconditional-infinite'),
-        minFreeInfiniteCables,
-      };
+      return makeCraftedInfiniteOutcome(witnessesByKey, minFreeInfiniteCables);
     }
-  }
-  if (target.socketCount > 0 && Math.min(ctx.resourceSolver.maxCablesForChoices([]), minFreeInfiniteCables - 1) > 0) {
-    const solo = makeComponent(`~crafted-solo:${furnitureId}`, false, [], []);
-    solo.socketCount = target.socketCount;
-    const outcome = evaluateTargetInSubsets({
-      registry: ctx.input.registry,
-      baseComponent: solo,
-      target,
-      extraTargetInBase: true,
-      allHelpers: [...ctx.usefulPlacedHelpers, ...ctx.craftedSocketHelpers],
-      orderMaps,
-      craftedProviders: ctx.craftedProviders,
-      segments: ctx.segments,
-      resourceSolver: ctx.resourceSolver,
-      allGroups: ctx.input.placementChoiceGroups ?? ctx.input.powerWorld.exclusiveResourceGroups,
-      directCableCount: ctx.input.directCableCount,
-      directPlacedCableCount: ctx.input.directPlacedCableCount,
-      hasCraftableCables: ctx.input.hasCraftableCables === true,
-      craftableVesselLiquids: ctx.input.craftableVesselLiquids,
-      resolveConstructedBundle: ctx.input.resolveConstructedBundle,
-      maxCablesCap: minFreeInfiniteCables - 1,
-    });
-    absorb(outcome);
   }
   return {
     cover: best,
-    unproven: unproven && best < Number.POSITIVE_INFINITY,
+    unproven: unproven && !witnessesByKey.has('~unconditional-infinite'),
     witnesses: [...witnessesByKey.values()],
     hasUnconditionalInfinite: witnessesByKey.has('~unconditional-infinite'),
     minFreeInfiniteCables,
@@ -5557,29 +7409,18 @@ const choiceMinCountSum = (choices: readonly ExclusiveTag[]): number => {
   return sum;
 };
 
-const sameGroupVariantsSubsumed = (sub: readonly ExclusiveTag[], sup: readonly ExclusiveTag[]): boolean => {
-  if (sub.length !== sup.length) {
-    return false;
-  }
-  for (const a of sub) {
-    const need = a.minCount ?? 1;
-    if (!sup.some((b) => b.group === a.group && b.variant === a.variant && (b.minCount ?? 1) >= need)) {
-      return false;
-    }
-  }
-  return true;
-};
-
 const placedTargetNoChoiceKey = (params: {
   readonly target: ResolvedNode;
   readonly component: BuiltComponent;
   readonly inUseful: boolean;
+  readonly preserveDistinctId: boolean;
   readonly globalPriority: GlobalPriorityInfo;
 }): string => {
-  const { target, component, inUseful, globalPriority } = params;
+  const { target, component, inUseful, preserveDistinctId, globalPriority } = params;
   const slot = globalPriority.targetSlot(target);
   const targetSig = `${target.furniture}|${target.priority}|slot${slot}|${target.storedShare}|${target.enabled ? 1 : 0}|${target.fuelLitres}|${target.canProduce ? 1 : 0}|${target.socketCount}`;
-  return `${targetSig}||${inUseful ? 1 : 0}||${componentSignature(component, globalPriority.globalOrderMaps, EMPTY_CONSTRAINED_GROUPS)}`;
+  const finiteCompId = preserveDistinctId ? component.id : '';
+  return `${targetSig}||${inUseful ? 1 : 0}||${finiteCompId}||${componentSignature(component, globalPriority.globalOrderMaps, EMPTY_CONSTRAINED_GROUPS)}`;
 };
 
 const EMPTY_CONSTRAINED_GROUPS: ReadonlySet<string> = new Set();
@@ -5588,15 +7429,11 @@ const isTargetDominatedBySeen = (params: {
   readonly seenTargetChoicesByKey: Map<string, (readonly ExclusiveTag[])[]>;
   readonly key: string;
   readonly relevantChoices: readonly ExclusiveTag[];
-  readonly hasFinitePower: boolean;
 }): boolean => {
-  const { seenTargetChoicesByKey, key, relevantChoices, hasFinitePower } = params;
+  const { seenTargetChoicesByKey, key, relevantChoices } = params;
   const seenList = seenTargetChoicesByKey.get(key);
   if (seenList) {
-    const dominated = hasFinitePower
-      ? seenList.some((prev) => sameGroupVariantsSubsumed(prev, relevantChoices))
-      : seenList.some((prev) => choicesSubsumedBy(prev, relevantChoices));
-    if (dominated) {
+    if (seenList.some((prev) => choicesSubsumedBy(prev, relevantChoices))) {
       return true;
     }
     seenList.push(relevantChoices);
@@ -5606,12 +7443,86 @@ const isTargetDominatedBySeen = (params: {
   return false;
 };
 
+interface PlacedTargetPoolBucket {
+  readonly components: BuiltComponent[];
+  readonly targetIds: string[];
+  readonly seenCompIds: Set<string>;
+}
+
+const buildPlacedTargetPools = (
+  ctx: PowerEvalContext,
+  targetComponents: readonly { readonly component: BuiltComponent; readonly targets: readonly ResolvedNode[] }[],
+  usefulPlacedSet: ReadonlySet<BuiltComponent>,
+): Map<string, BaseComponentPool | undefined> => {
+  const buckets = new Map<string, PlacedTargetPoolBucket>();
+  for (const { component, targets } of targetComponents) {
+    if (!isPoolableFiniteComponent(component)) {
+      continue;
+    }
+    const inUseful = usefulPlacedSet.has(component);
+    const choicesKey = choicesSignature(component.exclusiveChoices);
+    for (const target of targets) {
+      const baseKey = placedTargetNoChoiceKey({
+        target,
+        component,
+        inUseful,
+        preserveDistinctId: false,
+        globalPriority: ctx.globalPriority,
+      });
+      const poolKey = `${baseKey}||${choicesKey}`;
+      let bucket = buckets.get(poolKey);
+      if (!bucket) {
+        bucket = { components: [], targetIds: [], seenCompIds: new Set() };
+        buckets.set(poolKey, bucket);
+      }
+      if (!bucket.seenCompIds.has(component.id)) {
+        bucket.seenCompIds.add(component.id);
+        bucket.components.push(component);
+        bucket.targetIds.push(target.id);
+      }
+    }
+  }
+  const pools = new Map<string, BaseComponentPool | undefined>();
+  for (const [poolKey, bucket] of buckets) {
+    pools.set(poolKey, makeBaseComponentPool(bucket.components, bucket.targetIds));
+  }
+  return pools;
+};
+
+const claimPlacedTargetEvaluation = (params: {
+  readonly component: BuiltComponent;
+  readonly dedupKey: string;
+  readonly poolable: boolean;
+  readonly choicesKey: string;
+  readonly seenTargetChoicesByKey: Map<string, (readonly ExclusiveTag[])[]>;
+  readonly finitePools: ReadonlyMap<string, BaseComponentPool | undefined>;
+  readonly evaluatedFinitePools: Set<string>;
+}): { readonly skip: true } | { readonly skip: false; readonly basePool: BaseComponentPool | undefined } => {
+  const { component, dedupKey, poolable, choicesKey, seenTargetChoicesByKey, finitePools, evaluatedFinitePools } =
+    params;
+  if (poolable) {
+    const poolKey = `${dedupKey}||${choicesKey}`;
+    if (evaluatedFinitePools.has(poolKey)) {
+      return { skip: true };
+    }
+    evaluatedFinitePools.add(poolKey);
+    return { skip: false, basePool: finitePools.get(poolKey) };
+  }
+  if (isTargetDominatedBySeen({ seenTargetChoicesByKey, key: dedupKey, relevantChoices: component.exclusiveChoices })) {
+    return { skip: true };
+  }
+  return { skip: false, basePool: undefined };
+};
+
 const evaluateComponentTargets = (params: {
   readonly ctx: PowerEvalContext;
   readonly component: BuiltComponent;
   readonly targets: readonly ResolvedNode[];
   readonly inUseful: boolean;
   readonly seenTargetChoicesByKey: Map<string, (readonly ExclusiveTag[])[]>;
+  readonly finitePools: ReadonlyMap<string, BaseComponentPool | undefined>;
+  readonly evaluatedFinitePools: Set<string>;
+  readonly sharedWitnessMapsByFurniture: Map<string, Map<string, PowerGridWitness>>;
   readonly unconditionalInfiniteFurniture: ReadonlySet<string>;
   readonly minFreeInfiniteCablesByFurniture: Map<string, number>;
   readonly recordOutcome: (node: ResolvedNode, outcome: TargetEvalOutcome) => void;
@@ -5622,6 +7533,9 @@ const evaluateComponentTargets = (params: {
     targets,
     inUseful,
     seenTargetChoicesByKey,
+    finitePools,
+    evaluatedFinitePools,
+    sharedWitnessMapsByFurniture,
     unconditionalInfiniteFurniture,
     minFreeInfiniteCablesByFurniture,
     recordOutcome,
@@ -5629,7 +7543,9 @@ const evaluateComponentTargets = (params: {
   const helpers = inUseful
     ? [...ctx.usefulPlacedHelpers.filter((other) => other !== component), ...ctx.craftedSocketHelpers]
     : [...ctx.usefulPlacedHelpers, ...ctx.craftedSocketHelpers];
-  const hasFinitePower = componentHasFinitePowerResource(component);
+  const poolable = isPoolableFiniteComponent(component);
+  const preserveDistinctId = !poolable && componentHasFinitePowerResource(component);
+  const choicesKey = poolable ? choicesSignature(component.exclusiveChoices) : '';
   for (const target of targets) {
     if (unconditionalInfiniteFurniture.has(target.furniture)) {
       continue;
@@ -5638,23 +7554,32 @@ const evaluateComponentTargets = (params: {
       target,
       component,
       inUseful,
+      preserveDistinctId,
       globalPriority: ctx.globalPriority,
     });
-    if (
-      isTargetDominatedBySeen({
-        seenTargetChoicesByKey,
-        key: dedupKey,
-        relevantChoices: component.exclusiveChoices,
-        hasFinitePower,
-      })
-    ) {
+    const claim = claimPlacedTargetEvaluation({
+      component,
+      dedupKey,
+      poolable,
+      choicesKey,
+      seenTargetChoicesByKey,
+      finitePools,
+      evaluatedFinitePools,
+    });
+    if (claim.skip) {
       continue;
     }
     const orderMaps = buildPriorityOrderMaps([component, ...helpers], target);
     const prevMinCables = minFreeInfiniteCablesByFurniture.get(target.furniture) ?? Number.POSITIVE_INFINITY;
+    let sharedWitnessesByKey = sharedWitnessMapsByFurniture.get(target.furniture);
+    if (!sharedWitnessesByKey) {
+      sharedWitnessesByKey = new Map();
+      sharedWitnessMapsByFurniture.set(target.furniture, sharedWitnessesByKey);
+    }
     const outcome = evaluateTargetInSubsets({
       registry: ctx.input.registry,
       baseComponent: component,
+      basePool: claim.basePool,
       target,
       extraTargetInBase: false,
       allHelpers: helpers,
@@ -5669,6 +7594,7 @@ const evaluateComponentTargets = (params: {
       craftableVesselLiquids: ctx.input.craftableVesselLiquids,
       resolveConstructedBundle: ctx.input.resolveConstructedBundle,
       maxCablesCap: prevMinCables - 1,
+      sharedWitnessesByKey,
     });
     if (outcome.minFreeInfiniteCables < prevMinCables) {
       minFreeInfiniteCablesByFurniture.set(target.furniture, outcome.minFreeInfiniteCables);
@@ -5685,6 +7611,8 @@ const evaluatePlacedTargets = (
 ): void => {
   const usefulPlacedSet = new Set(ctx.usefulPlacedHelpers);
   const seenTargetChoicesByKey = new Map<string, (readonly ExclusiveTag[])[]>();
+  const evaluatedFinitePools = new Set<string>();
+  const sharedWitnessMapsByFurniture = new Map<string, Map<string, PowerGridWitness>>();
   const targetComponents = ctx.placedComponents
     .map((component) => ({
       component,
@@ -5697,6 +7625,7 @@ const evaluatePlacedTargets = (
         choiceMinCountSum(a.component.exclusiveChoices) - choiceMinCountSum(b.component.exclusiveChoices) ||
         Number(componentHasInexhaustibleProvider(b.component)) - Number(componentHasInexhaustibleProvider(a.component)),
     );
+  const finitePools = buildPlacedTargetPools(ctx, targetComponents, usefulPlacedSet);
   for (const { component, targets } of targetComponents) {
     evaluateComponentTargets({
       ctx,
@@ -5704,6 +7633,9 @@ const evaluatePlacedTargets = (
       targets,
       inUseful: usefulPlacedSet.has(component),
       seenTargetChoicesByKey,
+      finitePools,
+      evaluatedFinitePools,
+      sharedWitnessMapsByFurniture,
       unconditionalInfiniteFurniture,
       minFreeInfiniteCablesByFurniture,
       recordOutcome,
@@ -5798,11 +7730,11 @@ const recordPowerTargetOutcome = (
     if (node.isCharger) {
       acc.operationalChargers.add(node.furniture);
     }
-    if (next === Number.POSITIVE_INFINITY) {
+    if (acc.unconditionalInfiniteFurniture.has(node.furniture)) {
       acc.unprovenTargets.delete(node.furniture);
     }
   }
-  if (outcome.unproven && acc.maxCoverGameSecondsByFurniture.get(node.furniture) !== Number.POSITIVE_INFINITY) {
+  if (outcome.unproven && !acc.unconditionalInfiniteFurniture.has(node.furniture)) {
     acc.unprovenTargets.add(node.furniture);
   }
 };
@@ -5855,6 +7787,55 @@ const countConsumableNodes = (registry: Registry, w: PowerGridWitness): number =
   return count;
 };
 
+const qualitiesSubsumedBy = (sub: Readonly<Record<string, number>>, sup: Readonly<Record<string, number>>): boolean => {
+  for (const [q, lvl] of Object.entries(sub)) {
+    if ((sup[q] ?? 0) < lvl) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const witnessCostSubsumesIndexed = (dom: IndexedWitnessForPrune, target: IndexedWitnessForPrune): boolean =>
+  dom.w.cablesNeeded <= target.w.cablesNeeded &&
+  choicesSubsumedBy(dom.w.exclusiveChoices, target.w.exclusiveChoices) &&
+  serviceNodeIdsSubsumedBy(dom.w.requiredServiceNodes, target.w.requiredServiceNodes) &&
+  countsSubsumedBy(dom.craftedCounts, target.craftedCounts) &&
+  countsSubsumedBy(dom.servicePartCounts, target.servicePartCounts) &&
+  qualitiesSubsumedBy(dom.w.requiredServiceQualities, target.w.requiredServiceQualities) &&
+  skillsSubsumedBy(dom.serviceSkills, target.serviceSkills) &&
+  countsSubsumedBy(dom.consumableCounts, target.consumableCounts);
+
+const isPrunedByKeptWitnesses = (
+  indexed: IndexedWitnessForPrune,
+  keptCleanInf: readonly IndexedWitnessForPrune[],
+  keptFinite: readonly IndexedWitnessForPrune[],
+): boolean => {
+  if (keptCleanInf.some((dom) => witnessCostSubsumesIndexed(dom, indexed))) {
+    return true;
+  }
+  if (indexed.w.maxCoverGameSeconds === Number.POSITIVE_INFINITY || keptFinite.length === 0) {
+    return false;
+  }
+  const subsumers: IndexedWitnessForPrune[] = [];
+  for (const dom of keptFinite) {
+    if (witnessCostSubsumesIndexed(dom, indexed)) {
+      subsumers.push(dom);
+    }
+  }
+  if (subsumers.length === 0) {
+    return false;
+  }
+  return isFiniteCandidateDominatedBySubsumers({
+    subsumers,
+    candNodes: indexed.w.nodes,
+    candProf: indexed.finiteProf,
+    candLiquids: indexed.liquidSet,
+    candCompetingConsumers: indexed.competingConsumers,
+    cover: indexed.w.maxCoverGameSeconds,
+  });
+};
+
 const pruneAndOrderWitnesses = (registry: Registry, raw: readonly PowerGridWitness[]): readonly PowerGridWitness[] => {
   if (raw.length <= 1) {
     return raw;
@@ -5868,46 +7849,98 @@ const pruneAndOrderWitnesses = (registry: Registry, raw: readonly PowerGridWitne
       a.cablesNeeded - b.cablesNeeded ||
       a.exclusiveChoices.length - b.exclusiveChoices.length ||
       a.requiredCraftedEntities.length - b.requiredCraftedEntities.length ||
+      a.requiredServiceParts.length - b.requiredServiceParts.length ||
       countConsumableNodes(registry, a) - countConsumableNodes(registry, b) ||
       a.nodes.length - b.nodes.length ||
       a.tankLiquids.length - b.tankLiquids.length ||
       b.maxCoverGameSeconds - a.maxCoverGameSeconds ||
       compareCodeUnits(a.id, b.id),
   );
-  const minCleanInf: {
-    readonly w: PowerGridWitness;
-    readonly craftedCounts: ReadonlyMap<string, number>;
-    readonly nodeCounts: ReadonlyMap<string, number>;
-  }[] = [];
+  const keptCleanInf: IndexedWitnessForPrune[] = [];
+  const keptFinite: IndexedWitnessForPrune[] = [];
   const kept: PowerGridWitness[] = [];
   for (const b of ordered) {
-    const bCrafted =
-      minCleanInf.length > 0 || isZeroFiniteResourceInfiniteWitness(b)
-        ? countStrings(b.requiredCraftedEntities)
-        : undefined;
-    const bNodes =
-      minCleanInf.length > 0 || isZeroFiniteResourceInfiniteWitness(b)
-        ? countStrings(b.nodes.map((n) => n.furniture))
-        : undefined;
-    const dominated =
-      bCrafted !== undefined &&
-      bNodes !== undefined &&
-      minCleanInf.some(
-        ({ w: a, craftedCounts: aCrafted, nodeCounts: aNodes }) =>
-          a.cablesNeeded <= b.cablesNeeded &&
-          choicesSubsumedBy(a.exclusiveChoices, b.exclusiveChoices) &&
-          countsSubsumedBy(aCrafted, bCrafted) &&
-          countsSubsumedBy(aNodes, bNodes),
-      );
-    if (dominated) {
+    const indexed = getIndexedWitness(registry, b);
+    if (isPrunedByKeptWitnesses(indexed, keptCleanInf, keptFinite)) {
       continue;
     }
     kept.push(b);
-    if (isZeroFiniteResourceInfiniteWitness(b) && bCrafted && bNodes) {
-      minCleanInf.push({ w: b, craftedCounts: bCrafted, nodeCounts: bNodes });
+    if (isZeroFiniteResourceInfiniteWitness(b)) {
+      keptCleanInf.push(indexed);
+    } else if (b.maxCoverGameSeconds < Number.POSITIVE_INFINITY) {
+      keptFinite.push(indexed);
     }
   }
   return kept;
+};
+
+interface MutableDemandProfile {
+  maxTargetDemand: number;
+  maxCompetingSum: number;
+  hasBattery: boolean;
+  hasProducer: boolean;
+  minDischargeEff: number;
+}
+
+const recordSupplyNodeProfile = (node: ResolvedNode, acc: MutableDemandProfile): void => {
+  if (node.device.kind === 'battery') {
+    acc.hasBattery = true;
+    acc.minDischargeEff = Math.min(acc.minDischargeEff, node.device.dischargeEfficiency);
+  } else if (node.canProduce) {
+    acc.hasProducer = true;
+  }
+};
+
+const accumulatePlacedComponentProfile = (comp: BuiltComponent, acc: MutableDemandProfile): void => {
+  let compCompeting = 0;
+  for (const n of comp.nodes) {
+    if (n.device.kind !== 'consumer') {
+      recordSupplyNodeProfile(n, acc);
+    } else if (n.isMachine || n.isCharger) {
+      acc.maxTargetDemand = Math.max(acc.maxTargetDemand, n.device.demandWatts);
+    } else if (n.enabled) {
+      compCompeting += n.device.demandWatts;
+    }
+  }
+  acc.maxCompetingSum = Math.max(acc.maxCompetingSum, compCompeting);
+};
+
+const computeGlobalCraftedDemandProfile = (
+  input: PowerEvaluationInput,
+  placedComponents: readonly BuiltComponent[],
+  craftedProviders: readonly ResolvedNode[],
+): {
+  readonly totalDemandWatts: number;
+  readonly hasBattery: boolean;
+  readonly hasProducer: boolean;
+  readonly minDischargeEff: number;
+} => {
+  const acc: MutableDemandProfile = {
+    maxTargetDemand: 0,
+    maxCompetingSum: 0,
+    hasBattery: false,
+    hasProducer: false,
+    minDischargeEff: 1,
+  };
+  for (const comp of placedComponents) {
+    accumulatePlacedComponentProfile(comp, acc);
+  }
+  for (const furnitureId of input.craftableEntities) {
+    const devId = input.registry.furniture.get(furnitureId)?.power?.device;
+    const dev = devId ? input.registry.powerDevices.get(devId) : undefined;
+    if (dev?.kind === 'consumer') {
+      acc.maxTargetDemand = Math.max(acc.maxTargetDemand, dev.demandWatts);
+    }
+  }
+  for (const cp of craftedProviders) {
+    recordSupplyNodeProfile(cp, acc);
+  }
+  return {
+    totalDemandWatts: Math.max(1, acc.maxTargetDemand + acc.maxCompetingSum),
+    hasBattery: acc.hasBattery,
+    hasProducer: acc.hasProducer,
+    minDischargeEff: acc.minDischargeEff,
+  };
 };
 
 export const evaluatePowerState = (input: PowerEvaluationInput): PowerEvaluation => {
@@ -5922,17 +7955,27 @@ export const evaluatePowerState = (input: PowerEvaluationInput): PowerEvaluation
   const recordOutcome = (node: ResolvedNode, outcome: TargetEvalOutcome) =>
     recordPowerTargetOutcome(input.registry, acc, node, outcome);
 
+  const segments = buildPowerPhaseSegments(input.registry.dayCycle);
   const resourceSolver = buildExclusiveResourceSolver(input);
   const placedComponents = collectPlacedComponents(input, resourceSolver.variantResourceKey);
   const craftedProviders = collectCraftedPowerProviders(input);
-  const craftedSocketHelpers = craftedProvidersAsComponents(craftedProviders);
+  const globalDemand = computeGlobalCraftedDemandProfile(input, placedComponents, craftedProviders);
+  const craftedSocketHelpers = craftedProvidersAsComponents({
+    providers: craftedProviders,
+    totalDemandWatts: globalDemand.totalDemandWatts,
+    segments,
+    hasBattery: globalDemand.hasBattery,
+    hasProducer: globalDemand.hasProducer,
+    minDischargeEff: globalDemand.minDischargeEff,
+    maxCables: input.cableCount,
+  });
   const globalPriority = buildGlobalPriorityInfo(
     [...placedComponents, ...craftedSocketHelpers],
     resourceSolver.resourceGroupIds,
   );
   const ctx: PowerEvalContext = {
     input,
-    segments: buildPowerPhaseSegments(input.registry.dayCycle),
+    segments,
     placedComponents,
     usefulPlacedHelpers: placedComponents.filter(
       (comp) =>

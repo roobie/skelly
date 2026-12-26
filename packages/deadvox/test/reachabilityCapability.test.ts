@@ -85,6 +85,8 @@ const fresh = () => {
     id: 'fixture_box',
     size: [1, 1, 1],
     shape: [{ position: [0, 0, 0], size: [1, 1, 1] }],
+    ruin: undefined,
+    takeApart: undefined,
   });
   return registry;
 };

@@ -8,7 +8,7 @@
 import type { DamageKind } from './body.ts';
 import { claimed } from './capabilities.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
-import { type FurnitureDef, type ItemDef, RECIPE_COMBINATION_CAP, type RecipeDef, type Registry } from './content.ts';
+import type { FurnitureDef, ItemDef, RecipeDef, Registry } from './content.ts';
 import { disassemblyLiquidOutputs, disassemblyOutputs, pieceDisassemblyOutputs } from './disassembly.ts';
 import { damageAtCondition } from './items.ts';
 import { isMachine } from './machineWork.ts';
@@ -27,6 +27,7 @@ import {
   type PowerGridWitness,
   type PowerPhaseSegment,
   type PowerWitnessRunResult,
+  type PowerWitnessServiceNode,
   recipeWorkDurationSeconds,
   simulatePowerWitnessForDuration,
 } from './reachabilityPower.ts';
@@ -47,6 +48,7 @@ import type {
   PlacementVariantDelta,
   WorldSources,
 } from './reachabilityWorld.ts';
+import { RECIPE_COMBINATION_CAP } from './schema/recipes.ts';
 import { SKILL_LEVEL_MIN } from './skillLevels.ts';
 
 const MAX_TOOL_QUALITY_LEVEL = 5;
@@ -132,6 +134,9 @@ export interface ConstructiveBundleQuery {
   readonly cablesNeeded: number;
   readonly lockedChoices: readonly ExclusiveTag[];
   readonly neededLiquids: ReadonlySet<string>;
+  readonly requiredServiceParts?: readonly string[] | undefined;
+  readonly requiredServiceQualities?: Readonly<Record<string, number>> | undefined;
+  readonly requiredSurvivingFurniture?: readonly string[] | undefined;
 }
 
 export interface ConstructiveBundleResult {
@@ -249,6 +254,7 @@ interface SearchState {
   readonly consumableCells: Map<string, ConsumableCellBin[]>;
   readonly powerGenFuel: Map<string, number>;
   readonly powerBatWh: Map<string, number>;
+  readonly repairedPowerNodes: Set<string>;
   readonly rolls: Map<string, number>;
   readonly pendingGroupCounts: Map<string, number>;
   readonly committedChoiceCounts: Map<string, number>;
@@ -274,6 +280,9 @@ interface InternalEnv {
   readonly targetRecipeCombos?: readonly (readonly ResourceAmount[])[] | undefined;
   readonly repairTargetMode: boolean;
   readonly requiredEntities?: ReadonlyMap<string, number> | undefined;
+  readonly requiredServiceParts?: ReadonlyMap<string, number> | undefined;
+  readonly requiredServiceQualities?: Readonly<Record<string, number>> | undefined;
+  readonly requiredSurvivingFurniture?: ReadonlyMap<string, number> | undefined;
   readonly cablesNeeded?: number | undefined;
   readonly neededLiquidList?: readonly string[] | undefined;
 }
@@ -629,6 +638,7 @@ const cloneSearchState = (s: SearchState): SearchState => ({
   consumableCells: new Map([...s.consumableCells].map(([k, list]) => [k, list.map((b) => ({ ...b }))])),
   powerGenFuel: new Map(s.powerGenFuel),
   powerBatWh: new Map(s.powerBatWh),
+  repairedPowerNodes: new Set(s.repairedPowerNodes),
   rolls: new Map(s.rolls),
   pendingGroupCounts: new Map(s.pendingGroupCounts),
   committedChoiceCounts: new Map(s.committedChoiceCounts),
@@ -638,6 +648,28 @@ const cloneSearchState = (s: SearchState): SearchState => ({
   damagedFurniture: new Map([...s.damagedFurniture].map(([k, list]) => [k, list.map((b) => ({ ...b }))])),
   damagedBlocks: new Map([...s.damagedBlocks].map(([k, list]) => [k, list.map((b) => ({ ...b }))])),
 });
+
+const pushPowerAndServiceSerialization = (s: SearchState, parts: string[]): void => {
+  if (s.powerGenFuel.size > 0) {
+    parts.push(
+      `gf:${[...s.powerGenFuel.entries()]
+        .sort((a, b) => compareCodeUnits(a[0], b[0]))
+        .map(([k, v]) => `${k}=${canonNum(v)}`)
+        .join(',')}`,
+    );
+  }
+  if (s.powerBatWh.size > 0) {
+    parts.push(
+      `bw:${[...s.powerBatWh.entries()]
+        .sort((a, b) => compareCodeUnits(a[0], b[0]))
+        .map(([k, v]) => `${k}=${canonNum(v)}`)
+        .join(',')}`,
+    );
+  }
+  if (s.repairedPowerNodes.size > 0) {
+    parts.push(`rp:${[...s.repairedPowerNodes].sort(compareCodeUnits).join(',')}`);
+  }
+};
 
 const serializeSearchState = (s: SearchState, trackedGroups: ReadonlySet<string>): string => {
   const parts: string[] = [];
@@ -656,22 +688,7 @@ const serializeSearchState = (s: SearchState, trackedGroups: ReadonlySet<string>
         .join(';')}`,
     );
   }
-  if (s.powerGenFuel.size > 0) {
-    parts.push(
-      `gf:${[...s.powerGenFuel.entries()]
-        .sort((a, b) => compareCodeUnits(a[0], b[0]))
-        .map(([k, v]) => `${k}=${canonNum(v)}`)
-        .join(',')}`,
-    );
-  }
-  if (s.powerBatWh.size > 0) {
-    parts.push(
-      `bw:${[...s.powerBatWh.entries()]
-        .sort((a, b) => compareCodeUnits(a[0], b[0]))
-        .map(([k, v]) => `${k}=${canonNum(v)}`)
-        .join(',')}`,
-    );
-  }
+  pushPowerAndServiceSerialization(s, parts);
   if (s.rolls.size > 0) {
     parts.push(
       `r:${[...s.rolls.entries()]
@@ -845,14 +862,175 @@ const compiledWitnessMeta = (witness: PowerGridWitness): CompiledWitnessMeta => 
   return meta;
 };
 
-const isWitnessReadyInState = (index: StaticReachabilityIndex, s: SearchState, witness: PowerGridWitness): boolean => {
+const unrepairedServiceNodes = (s: SearchState, witness: PowerGridWitness): readonly PowerWitnessServiceNode[] =>
+  witness.requiredServiceNodes.length === 0
+    ? []
+    : witness.requiredServiceNodes.filter((sn) => !s.repairedPowerNodes.has(sn.nodeId));
+
+const mergeMaxLevels = (dst: Record<string, number>, src: Readonly<Record<string, number>>): void => {
+  for (const [key, lvl] of Object.entries(src)) {
+    if (lvl > (dst[key] ?? 0)) {
+      dst[key] = lvl;
+    }
+  }
+};
+
+const collectUnrepairedServiceNeeds = (
+  unrepaired: readonly PowerWitnessServiceNode[],
+): {
+  readonly partNeeds: Map<string, number>;
+  readonly qualities: Record<string, number>;
+  readonly skills: Record<string, number>;
+} => {
+  const partNeeds = new Map<string, number>();
+  const qualities: Record<string, number> = {};
+  const skills: Record<string, number> = {};
+  for (const sn of unrepaired) {
+    for (const part of sn.parts) {
+      partNeeds.set(part, (partNeeds.get(part) ?? 0) + 1);
+    }
+    mergeMaxLevels(qualities, sn.qualities);
+    mergeMaxLevels(skills, sn.skills);
+  }
+  return { partNeeds, qualities, skills };
+};
+
+const stockHasServiceQualityItem = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly stock: ReadonlyMap<string, number>;
+  readonly partNeeds: ReadonlyMap<string, number>;
+  readonly quality: string;
+  readonly level: number;
+}): boolean => {
+  const { index, stock, partNeeds, quality, level } = params;
+  for (const entry of index.itemsByQuality.get(quality) ?? []) {
+    if (entry.level < level) {
+      continue;
+    }
+    const have = stock.get(`${ITEM_PFX}${entry.item}`) ?? 0;
+    const reserved = partNeeds.get(entry.item) ?? 0;
+    if (have === Number.POSITIVE_INFINITY || have - reserved >= 1) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const stockHasServiceQualityWorkstation = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: ConstructiveClosureView;
+  readonly stock: ReadonlyMap<string, number>;
+  readonly quality: string;
+  readonly level: number;
+  readonly excludeFurniture?: string | undefined;
+}): boolean => {
+  const { index, state, stock, quality, level, excludeFurniture } = params;
+  for (const furnIds of index.furnitureByWorkstation.values()) {
+    for (const fId of furnIds) {
+      if (fId === excludeFurniture || furnCount(stock, fId) < 1) {
+        continue;
+      }
+      const def = index.registry.furniture.get(fId);
+      if (
+        def?.workstation &&
+        (def.workstation.qualities[quality] ?? 0) >= level &&
+        (!isMachine(def) || hasUnconditionalInfinitePower(state, fId))
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+};
+
+const stockMeetsServiceQualitiesAfterParts = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: ConstructiveClosureView;
+  readonly stock: ReadonlyMap<string, number>;
+  readonly partNeeds: ReadonlyMap<string, number>;
+  readonly qualities: Readonly<Record<string, number>>;
+  readonly excludeFurniture?: string | undefined;
+}): boolean => {
+  const { index, state, stock, partNeeds, qualities, excludeFurniture } = params;
+  for (const [quality, level] of Object.entries(qualities)) {
+    const met =
+      stockHasServiceQualityItem({ index, stock, partNeeds, quality, level }) ||
+      stockHasServiceQualityWorkstation({ index, state, stock, quality, level, excludeFurniture });
+    if (!met) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const cablesAvailableAfterPartNeeds = (
+  index: StaticReachabilityIndex,
+  stock: ReadonlyMap<string, number>,
+  partNeeds: ReadonlyMap<string, number>,
+): number => {
+  let total = 0;
+  for (const cableId of index.cableItems) {
+    const qty = stock.get(`${ITEM_PFX}${cableId}`) ?? 0;
+    if (qty === Number.POSITIVE_INFINITY) {
+      return Number.POSITIVE_INFINITY;
+    }
+    total += Math.max(0, qty - (partNeeds.get(cableId) ?? 0));
+  }
+  return total;
+};
+
+const stateHasServiceNeeds = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: ConstructiveClosureView;
+  readonly s: SearchState;
+  readonly partNeeds: ReadonlyMap<string, number>;
+  readonly qualities: Readonly<Record<string, number>>;
+  readonly skills?: Readonly<Record<string, number>> | undefined;
+  readonly cablesNeeded: number;
+  readonly excludeFurniture?: string | undefined;
+}): boolean => {
+  const { index, state, s, partNeeds, qualities, skills, cablesNeeded, excludeFurniture } = params;
+  for (const [role, lvl] of Object.entries(skills ?? {})) {
+    if (claimed(index.registry.skills, role) && (state.skills.get(role) ?? 0) < lvl) {
+      return false;
+    }
+  }
+  for (const [partId, need] of partNeeds) {
+    if ((s.stock.get(`${ITEM_PFX}${partId}`) ?? 0) < need) {
+      return false;
+    }
+  }
+  if (cablesNeeded > 0 && cablesAvailableAfterPartNeeds(index, s.stock, partNeeds) < cablesNeeded) {
+    return false;
+  }
+  return stockMeetsServiceQualitiesAfterParts({
+    index,
+    state,
+    stock: s.stock,
+    partNeeds,
+    qualities,
+    excludeFurniture,
+  });
+};
+
+const applyWitnessServiceRepair = (s: SearchState, unrepaired: readonly PowerWitnessServiceNode[]): boolean => {
+  for (const sn of unrepaired) {
+    for (const partId of sn.parts) {
+      if (!spendKey(s, `${ITEM_PFX}${partId}`, 1, undefined)) {
+        return false;
+      }
+    }
+    s.repairedPowerNodes.add(sn.nodeId);
+  }
+  return true;
+};
+
+const isWitnessReadyInState = (env: InternalEnv, s: SearchState, witness: PowerGridWitness): boolean => {
+  const { index, state } = env;
   for (const tag of witness.exclusiveChoices) {
     if (getChoiceCount(s, tag.group, tag.variant) < (tag.minCount ?? 1)) {
       return false;
     }
-  }
-  if (witness.cablesNeeded > 0 && totalCablesInStock(index, s.stock) < witness.cablesNeeded) {
-    return false;
   }
   const meta = compiledWitnessMeta(witness);
   for (const [entId, need] of meta.reqCounts) {
@@ -865,7 +1043,21 @@ const isWitnessReadyInState = (index: StaticReachabilityIndex, s: SearchState, w
       return false;
     }
   }
-  return true;
+  const unrepaired = unrepairedServiceNodes(s, witness);
+  if (unrepaired.length === 0) {
+    return witness.cablesNeeded <= 0 || totalCablesInStock(index, s.stock) >= witness.cablesNeeded;
+  }
+  const { partNeeds, qualities, skills } = collectUnrepairedServiceNeeds(unrepaired);
+  return stateHasServiceNeeds({
+    index,
+    state,
+    s,
+    partNeeds,
+    qualities,
+    skills,
+    cablesNeeded: witness.cablesNeeded,
+    excludeFurniture: witness.targetFurniture,
+  });
 };
 
 const hasUnconditionalInfinitePower = (state: ConstructiveClosureView, furnId: string): boolean => {
@@ -885,7 +1077,11 @@ const hasInfiniteChargerInState = (env: InternalEnv, s: SearchState, cellId: str
       return true;
     }
     for (const w of witnessesForFurniture(env.state, ch)) {
-      if (w.maxCoverGameSeconds === Number.POSITIVE_INFINITY && isWitnessReadyInState(env.index, s, w)) {
+      if (
+        w.maxCoverGameSeconds === Number.POSITIVE_INFINITY &&
+        unrepairedServiceNodes(s, w).length === 0 &&
+        isWitnessReadyInState(env, s, w)
+      ) {
         return true;
       }
     }
@@ -911,7 +1107,7 @@ const isWorkstationActiveInState = (env: InternalEnv, s: SearchState, furnId: st
   const liquids = extractLiquidMap(s.stock, env.cone.coneLiquids);
   return witnesses.some(
     (w) =>
-      isWitnessReadyInState(env.index, s, w) &&
+      isWitnessReadyInState(env, s, w) &&
       (w.isZeroPowerResourceInfinite ||
         simulatePowerWitnessForDuration({
           witness: w,
@@ -1046,6 +1242,48 @@ const isEligibleMachineProvider = (params: {
   return bestUnpoweredBonus < 0 || (hasFuelledQualities && def.workstation.workFactorBonus > bestUnpoweredBonus);
 };
 
+const tryAppendMachineWitnessBranch = (params: {
+  readonly env: InternalEnv;
+  readonly postSpend: SearchState;
+  readonly w: PowerGridWitness;
+  readonly dur: number;
+  readonly liquids: ReadonlyMap<string, number>;
+  readonly branches: WorkstationBranch[];
+}): 'zero_cost' | 'added' | 'none' => {
+  const { env, postSpend, w, dur, liquids, branches } = params;
+  const unrepaired = unrepairedServiceNodes(postSpend, w);
+  if (w.isUnconditionalInfinite || (w.isZeroPowerResourceInfinite && unrepaired.length === 0)) {
+    branches.push({ state: postSpend, durationGameSeconds: dur });
+    return 'zero_cost';
+  }
+  if (w.isZeroPowerResourceInfinite) {
+    const next = cloneSearchState(postSpend);
+    if (!applyWitnessServiceRepair(next, unrepaired)) {
+      return 'none';
+    }
+    branches.push({ state: next, durationGameSeconds: dur });
+    return 'added';
+  }
+  const res = simulatePowerWitnessForDuration({
+    witness: w,
+    durationGameSeconds: dur,
+    segments: env.segments,
+    genOwnFuelLitres: postSpend.powerGenFuel,
+    batteryStoredWh: postSpend.powerBatWh,
+    liquidVolumeMicrolitres: liquids,
+  });
+  if (!res.ok) {
+    return 'none';
+  }
+  const next = cloneSearchState(postSpend);
+  if (unrepaired.length > 0 && !applyWitnessServiceRepair(next, unrepaired)) {
+    return 'none';
+  }
+  applyPowerResult(next, res, env.cone.coneLiquids);
+  branches.push({ state: next, durationGameSeconds: dur });
+  return 'added';
+};
+
 const collectMachineWitnessBranches = (params: {
   readonly env: InternalEnv;
   readonly postSpend: SearchState;
@@ -1056,7 +1294,7 @@ const collectMachineWitnessBranches = (params: {
   readonly branches: WorkstationBranch[];
 }): { readonly foundZeroCost: boolean; readonly stoppedEarly: boolean } => {
   const { env, postSpend, fId, dur, liquids, stopAtFirst, branches } = params;
-  const { index, state } = env;
+  const { state } = env;
   const witnesses = witnessesForFurniture(state, fId);
   if (witnesses.length === 0) {
     if ((state.power.maxCoverGameSecondsByFurniture.get(fId) ?? 0) >= dur - EPSILON) {
@@ -1065,28 +1303,14 @@ const collectMachineWitnessBranches = (params: {
     return { foundZeroCost: false, stoppedEarly: false };
   }
   for (const w of witnesses) {
-    if (!isWitnessReadyInState(index, postSpend, w)) {
+    if (!isWitnessReadyInState(env, postSpend, w)) {
       continue;
     }
-    if (w.isUnconditionalInfinite || w.isZeroPowerResourceInfinite) {
-      branches.push({ state: postSpend, durationGameSeconds: dur });
+    const status = tryAppendMachineWitnessBranch({ env, postSpend, w, dur, liquids, branches });
+    if (status === 'zero_cost') {
       return { foundZeroCost: true, stoppedEarly: false };
     }
-    const res = simulatePowerWitnessForDuration({
-      witness: w,
-      durationGameSeconds: dur,
-      segments: env.segments,
-      genOwnFuelLitres: postSpend.powerGenFuel,
-      batteryStoredWh: postSpend.powerBatWh,
-      liquidVolumeMicrolitres: liquids,
-    });
-    if (!res.ok) {
-      continue;
-    }
-    const next = cloneSearchState(postSpend);
-    applyPowerResult(next, res, env.cone.coneLiquids);
-    branches.push({ state: next, durationGameSeconds: dur });
-    if (stopAtFirst) {
+    if (status === 'added' && stopAtFirst) {
       return { foundZeroCost: false, stoppedEarly: true };
     }
   }
@@ -1419,6 +1643,12 @@ const registerWitnessDependencies = (b: ConeBuilder, witness: PowerGridWitness):
   for (const n of witness.nodes) {
     b.cone.coneFurniture.add(n.furniture);
     registerPowerNodeDevice(b.cone, n);
+  }
+  for (const sn of witness.requiredServiceNodes) {
+    for (const partId of sn.parts) {
+      b.queueKey(`${ITEM_PFX}${partId}`);
+    }
+    b.registerQualities(sn.qualities, false);
   }
   registerWitnessHelperPools(b.cone, witness.helperPools);
 };
@@ -3455,6 +3685,7 @@ const seedInitialState = (env: InternalEnv): SearchState | undefined => {
     consumableCells,
     powerGenFuel,
     powerBatWh,
+    repairedPowerNodes: new Set(),
     rolls,
     pendingGroupCounts,
     committedChoiceCounts: new Map(),
@@ -3767,6 +3998,59 @@ const expandEmbeddedDonorActions = (env: InternalEnv, s: SearchState): SearchSta
   return out;
 };
 
+const expandSingleChargerBinWitness = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly liquids: ReadonlyMap<string, number>;
+  readonly cId: string;
+  readonly ch: string;
+  readonly capacity: number;
+  readonly bin: ConsumableCellBin;
+  readonly dur: number;
+  readonly w: PowerGridWitness;
+  readonly out: SearchState[];
+}): void => {
+  const { env, s, liquids, cId, ch, capacity, bin, dur, w, out } = params;
+  const unrepaired = unrepairedServiceNodes(s, w);
+  if (w.isZeroPowerResourceInfinite) {
+    if (unrepaired.length === 0) {
+      return;
+    }
+    const next = cloneSearchState(s);
+    if (applyWitnessServiceRepair(next, unrepaired)) {
+      replaceCellCharge({ s: next, itemId: cId, fromCharge: bin.charge, toCharge: capacity, keepZero: true });
+      out.push(next);
+    }
+    return;
+  }
+  const res = simulatePowerWitnessForDuration({
+    witness: w,
+    durationGameSeconds: dur,
+    segments: env.segments,
+    genOwnFuelLitres: s.powerGenFuel,
+    batteryStoredWh: s.powerBatWh,
+    liquidVolumeMicrolitres: liquids,
+    allowPartial: true,
+  });
+  if (res.achievedGameSeconds <= EPSILON) {
+    return;
+  }
+  const nextCharge = Math.min(
+    capacity,
+    bin.charge + chargerAddedChargeUnits(env.index.registry, ch, cId, res.achievedGameSeconds),
+  );
+  if (nextCharge <= bin.charge + EPSILON) {
+    return;
+  }
+  const next = cloneSearchState(s);
+  if (unrepaired.length > 0 && !applyWitnessServiceRepair(next, unrepaired)) {
+    return;
+  }
+  applyPowerResult(next, res, env.cone.coneLiquids);
+  replaceCellCharge({ s: next, itemId: cId, fromCharge: bin.charge, toCharge: nextCharge, keepZero: true });
+  out.push(next);
+};
+
 const expandChargerBinWitnesses = (params: {
   readonly env: InternalEnv;
   readonly s: SearchState;
@@ -3779,34 +4063,11 @@ const expandChargerBinWitnesses = (params: {
   readonly out: SearchState[];
 }): void => {
   const { env, s, liquids, cId, ch, capacity, bin, dur, out } = params;
-  const { index, state, cone } = env;
-  for (const w of witnessesForFurniture(state, ch)) {
-    if (w.isUnconditionalInfinite || w.isZeroPowerResourceInfinite || !isWitnessReadyInState(index, s, w)) {
+  for (const w of witnessesForFurniture(env.state, ch)) {
+    if (w.isUnconditionalInfinite || !isWitnessReadyInState(env, s, w)) {
       continue;
     }
-    const res = simulatePowerWitnessForDuration({
-      witness: w,
-      durationGameSeconds: dur,
-      segments: env.segments,
-      genOwnFuelLitres: s.powerGenFuel,
-      batteryStoredWh: s.powerBatWh,
-      liquidVolumeMicrolitres: liquids,
-      allowPartial: true,
-    });
-    if (res.achievedGameSeconds <= EPSILON) {
-      continue;
-    }
-    const nextCharge = Math.min(
-      capacity,
-      bin.charge + chargerAddedChargeUnits(index.registry, ch, cId, res.achievedGameSeconds),
-    );
-    if (nextCharge <= bin.charge + EPSILON) {
-      continue;
-    }
-    const next = cloneSearchState(s);
-    applyPowerResult(next, res, cone.coneLiquids);
-    replaceCellCharge({ s: next, itemId: cId, fromCharge: bin.charge, toCharge: nextCharge, keepZero: true });
-    out.push(next);
+    expandSingleChargerBinWitness({ env, s, liquids, cId, ch, capacity, bin, dur, w, out });
   }
 };
 
@@ -4869,18 +5130,39 @@ const addBaseProtectedKeys = (env: InternalEnv, protectedKeys: Set<string>): voi
   for (const entId of env.requiredEntities?.keys() ?? []) {
     addFurnitureKeysProtected(protectedKeys, entId, true);
   }
+  for (const furnId of env.requiredSurvivingFurniture?.keys() ?? []) {
+    addFurnitureKeysProtected(protectedKeys, furnId);
+  }
+  for (const partId of env.requiredServiceParts?.keys() ?? []) {
+    protectedKeys.add(`${ITEM_PFX}${partId}`);
+  }
+  addQualityProvidersProtected(index, env.requiredServiceQualities, protectedKeys);
+};
+
+const addWitnessProtectedKeys = (
+  index: StaticReachabilityIndex,
+  w: PowerGridWitness,
+  protectedKeys: Set<string>,
+): void => {
+  for (const n of w.nodes) {
+    addFurnitureKeysProtected(protectedKeys, n.furniture);
+  }
+  for (const ent of w.requiredCraftedEntities) {
+    addFurnitureKeysProtected(protectedKeys, ent, true);
+  }
+  for (const sn of w.requiredServiceNodes) {
+    for (const partId of sn.parts) {
+      protectedKeys.add(`${ITEM_PFX}${partId}`);
+    }
+    addQualityProvidersProtected(index, sn.qualities, protectedKeys);
+  }
 };
 
 const addMachineProtectedKeys = (env: InternalEnv, protectedKeys: Set<string>): void => {
   for (const fId of env.cone.coneMachines) {
     addFurnitureKeysProtected(protectedKeys, fId);
     for (const w of witnessesForFurniture(env.state, fId)) {
-      for (const n of w.nodes) {
-        addFurnitureKeysProtected(protectedKeys, n.furniture);
-      }
-      for (const ent of w.requiredCraftedEntities) {
-        addFurnitureKeysProtected(protectedKeys, ent, true);
-      }
+      addWitnessProtectedKeys(env.index, w, protectedKeys);
     }
   }
 };
@@ -5547,10 +5829,15 @@ const computeGroupDualValues = (
       val: evalPlacementVariantDual({ env, v: pv.variant, weights, budgetVals, evalGroup }),
       cap: pv.cap,
     }));
-    groupVariantVals.set(
-      gId,
-      entries.map(({ variantIdx, val }) => ({ variantIdx, val })),
-    );
+    entries.sort((a, b) => b.val - a.val);
+    const positive: { readonly variantIdx: number; readonly val: number }[] = [];
+    for (const { variantIdx, val } of entries) {
+      if (val <= 0) {
+        break;
+      }
+      positive.push({ variantIdx, val });
+    }
+    groupVariantVals.set(gId, positive);
     const total = boundedTopDualSum(entries, ref.group.initialCount ?? 1);
     groupMaxVals.set(gId, total);
     return total;
@@ -5598,6 +5885,41 @@ const evalPreparedDualRolls = (s: SearchState, budgetVals: ReadonlyMap<string, n
   return total;
 };
 
+const evalSinglePreparedDualGroup = (
+  s: SearchState,
+  group: PlacementChoiceGroup,
+  vVals: readonly { readonly variantIdx: number; readonly val: number }[],
+  draws: number,
+): number => {
+  if (draws <= 0 || vVals.length === 0) {
+    return 0;
+  }
+  if (!group.variantCaps) {
+    const top = vVals[0]!.val;
+    return top === Number.POSITIVE_INFINITY || draws === Number.POSITIVE_INFINITY
+      ? Number.POSITIVE_INFINITY
+      : top * draws;
+  }
+  let rem = draws;
+  let total = 0;
+  for (const { variantIdx, val } of vVals) {
+    if (rem <= 0) {
+      break;
+    }
+    const cap = remainingVariantCap(s, group, variantIdx);
+    const take = Math.min(rem, cap);
+    if (take <= 0) {
+      continue;
+    }
+    if (val === Number.POSITIVE_INFINITY || take === Number.POSITIVE_INFINITY) {
+      return Number.POSITIVE_INFINITY;
+    }
+    total += val * take;
+    rem -= take;
+  }
+  return total;
+};
+
 const evalPreparedDualGroups = (
   s: SearchState,
   groupVariantVals: ReadonlyMap<string, readonly { readonly variantIdx: number; readonly val: number }[]>,
@@ -5607,14 +5929,10 @@ const evalPreparedDualGroups = (
   for (const [gId, rem] of s.pendingGroupCounts) {
     const ref = rem > 0 ? relevantGroups.get(gId) : undefined;
     const vVals = ref ? groupVariantVals.get(gId) : undefined;
-    if (!(ref && vVals)) {
+    if (!(ref && vVals && vVals.length > 0)) {
       continue;
     }
-    const capEntries = vVals.map(({ variantIdx, val }) => ({
-      val,
-      cap: remainingVariantCap(s, ref.group, variantIdx),
-    }));
-    const gv = boundedTopDualSum(capEntries, rem);
+    const gv = evalSinglePreparedDualGroup(s, ref.group, vVals, rem);
     if (gv === Number.POSITIVE_INFINITY) {
       return Number.POSITIVE_INFINITY;
     }
@@ -5649,10 +5967,12 @@ const evalPreparedDualBound = (
   return rest === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : base + rest;
 };
 
-const createDualEvaluator = (
-  env: InternalEnv,
-  targetWeights: ReadonlyMap<string, number>,
-): { readonly upperBound: (s: SearchState) => number } => {
+interface DualEvaluator {
+  readonly upperBound: (s: SearchState) => number;
+  readonly prepared: readonly PreparedDual[];
+}
+
+const createDualEvaluator = (env: InternalEnv, targetWeights: ReadonlyMap<string, number>): DualEvaluator => {
   const { cone, relevantBudgets, relevantGroups, world } = env;
   const preferred = collectPreferredDualInputKeys(cone, targetWeights);
   const duals: VerifiedDual[] = [];
@@ -5669,6 +5989,7 @@ const createDualEvaluator = (
   });
 
   return {
+    prepared,
     upperBound: (s: SearchState): number => {
       let best = Number.POSITIVE_INFINITY;
       for (const p of prepared) {
@@ -5699,6 +6020,36 @@ const computeScore = (stock: ReadonlyMap<string, number>, targetWeights: Readonl
   return total;
 };
 
+const satisfiesBundleServiceAndCables = (env: InternalEnv, s: SearchState): boolean => {
+  const partNeeds = env.requiredServiceParts;
+  const serviceQualities = env.requiredServiceQualities;
+  const cablesNeed = env.cablesNeeded ?? 0;
+  if (partNeeds && partNeeds.size > 0) {
+    return stateHasServiceNeeds({
+      index: env.index,
+      state: env.state,
+      s,
+      partNeeds,
+      qualities: serviceQualities ?? {},
+      cablesNeeded: cablesNeed,
+    });
+  }
+  if (
+    serviceQualities &&
+    Object.keys(serviceQualities).length > 0 &&
+    !stockMeetsServiceQualitiesAfterParts({
+      index: env.index,
+      state: env.state,
+      stock: s.stock,
+      partNeeds: new Map(),
+      qualities: serviceQualities,
+    })
+  ) {
+    return false;
+  }
+  return cablesNeed <= 0 || totalCablesInStock(env.index, s.stock) >= cablesNeed;
+};
+
 const satisfiesBundle = (env: InternalEnv, s: SearchState): boolean => {
   for (const tag of env.lockedChoices) {
     if (getChoiceCount(s, tag.group, tag.variant) < (tag.minCount ?? 1)) {
@@ -5710,8 +6061,12 @@ const satisfiesBundle = (env: InternalEnv, s: SearchState): boolean => {
       return false;
     }
   }
-  const cablesNeed = env.cablesNeeded ?? 0;
-  return cablesNeed <= 0 || totalCablesInStock(env.index, s.stock) >= cablesNeed;
+  for (const [furnId, need] of env.requiredSurvivingFurniture ?? []) {
+    if (furnCount(s.stock, furnId) < need) {
+      return false;
+    }
+  }
+  return satisfiesBundleServiceAndCables(env, s);
 };
 
 const cloneWithChoiceGroupTake = (params: {
@@ -6245,8 +6600,38 @@ const witnessChoiceAndNodeMissingCost = (s: SearchState, w: PowerGridWitness): n
   return missing;
 };
 
+const witnessServiceMissingCost = (env: InternalEnv, s: SearchState, w: PowerGridWitness): number => {
+  const unrepaired = unrepairedServiceNodes(s, w);
+  if (unrepaired.length === 0) {
+    return 0;
+  }
+  let missing = 0;
+  const { partNeeds, qualities } = collectUnrepairedServiceNeeds(unrepaired);
+  for (const [partId, need] of partNeeds) {
+    const have = s.stock.get(`${ITEM_PFX}${partId}`) ?? 0;
+    if (have < need) {
+      missing += (need - have) * 3;
+    }
+  }
+  for (const [q, lvl] of Object.entries(qualities)) {
+    if (
+      !stockMeetsServiceQualitiesAfterParts({
+        index: env.index,
+        state: env.state,
+        stock: s.stock,
+        partNeeds,
+        qualities: { [q]: lvl },
+        excludeFurniture: w.targetFurniture,
+      })
+    ) {
+      missing += 2;
+    }
+  }
+  return missing;
+};
+
 const witnessMissingCost = (env: InternalEnv, s: SearchState, w: PowerGridWitness): number => {
-  let missing = witnessChoiceAndNodeMissingCost(s, w);
+  let missing = witnessChoiceAndNodeMissingCost(s, w) + witnessServiceMissingCost(env, s, w);
   if (w.cablesNeeded > 0) {
     const haveCables = totalCablesInStock(env.index, s.stock);
     if (haveCables < w.cablesNeeded) {
@@ -6259,6 +6644,55 @@ const witnessMissingCost = (env: InternalEnv, s: SearchState, w: PowerGridWitnes
     }
   }
   return missing;
+};
+
+const seedMissingServiceQualities = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly partNeeds: ReadonlyMap<string, number>;
+  readonly qualities: Readonly<Record<string, number>>;
+  readonly excludeFurniture?: string | undefined;
+  readonly addSeed: (k: string) => void;
+}): void => {
+  const { env, s, partNeeds, qualities, excludeFurniture, addSeed } = params;
+  for (const [q, lvl] of Object.entries(qualities)) {
+    if (
+      stockMeetsServiceQualitiesAfterParts({
+        index: env.index,
+        state: env.state,
+        stock: s.stock,
+        partNeeds,
+        qualities: { [q]: lvl },
+        excludeFurniture,
+      })
+    ) {
+      continue;
+    }
+    for (const e of env.index.itemsByQuality.get(q) ?? []) {
+      if (e.level >= lvl && env.state.items.has(e.item)) {
+        addSeed(`${ITEM_PFX}${e.item}`);
+      }
+    }
+  }
+};
+
+const seedSingleWitnessServiceDeps = (
+  env: InternalEnv,
+  s: SearchState,
+  w: PowerGridWitness,
+  addSeed: (k: string) => void,
+): void => {
+  const unrepaired = unrepairedServiceNodes(s, w);
+  if (unrepaired.length === 0) {
+    return;
+  }
+  const { partNeeds, qualities } = collectUnrepairedServiceNeeds(unrepaired);
+  for (const [partId, need] of partNeeds) {
+    if ((s.stock.get(`${ITEM_PFX}${partId}`) ?? 0) < need) {
+      addSeed(`${ITEM_PFX}${partId}`);
+    }
+  }
+  seedMissingServiceQualities({ env, s, partNeeds, qualities, excludeFurniture: w.targetFurniture, addSeed });
 };
 
 const seedSingleWitnessNodeAndEntityDeps = (
@@ -6310,6 +6744,7 @@ const seedSingleWitnessDeps = (params: {
       }
     }
   }
+  seedSingleWitnessServiceDeps(env, s, w, addSeed);
 };
 
 const selectViableWitnesses = (params: {
@@ -7606,7 +8041,7 @@ interface MaxTargetSearchContext {
 }
 
 const isMaxTargetPrunedByBound = (query: ConstructiveQuery, ub: number, best: number): boolean =>
-  ub + DUAL_TOL <= best ||
+  ub <= best + DUAL_TOL ||
   (Boolean(query.stopBelowGoal) && query.goal < Number.POSITIVE_INFINITY && ub + DUAL_TOL < query.goal);
 
 const exploreMaxTargetChildren = (ctx: MaxTargetSearchContext, children: readonly SearchState[]): boolean => {
@@ -7749,7 +8184,7 @@ export const solveConstructiveMaxTarget = (query: ConstructiveQuery): Constructi
   if (
     best >= query.goal ||
     best === Number.POSITIVE_INFINITY ||
-    (!cone.truncatedCombinations && rootUb + DUAL_TOL <= best)
+    (!cone.truncatedCombinations && rootUb <= best + DUAL_TOL)
   ) {
     return { value: best, unproven: false };
   }
@@ -7822,6 +8257,23 @@ const seedBundleCableAndLiquidDeficits = (
   }
 };
 
+const seedBundleServiceDeficits = (env: InternalEnv, s: SearchState, addSeed: (k: string) => void): void => {
+  const partNeeds = env.requiredServiceParts ?? new Map<string, number>();
+  for (const [partId, need] of partNeeds) {
+    if ((s.stock.get(`${ITEM_PFX}${partId}`) ?? 0) < need) {
+      addSeed(`${ITEM_PFX}${partId}`);
+    }
+  }
+  for (const [furnId, need] of env.requiredSurvivingFurniture ?? []) {
+    if (furnCount(s.stock, furnId) < need) {
+      addSeed(`${FURN_REM_PFX}${furnId}`);
+      addSeed(`${FURN_FIX_PFX}${furnId}`);
+      addSeed(`${FURN_ESS_PFX}${furnId}`);
+    }
+  }
+  seedMissingServiceQualities({ env, s, partNeeds, qualities: env.requiredServiceQualities ?? {}, addSeed });
+};
+
 const computeBundleDeficit = (
   env: InternalEnv,
   deficitIndex: RecipeDeficitIndex,
@@ -7840,6 +8292,7 @@ const computeBundleDeficit = (
   };
   seedBundleChoiceDeficits(env, s, activeGroups, requiredChoiceVariants);
   seedBundleEntityDeficits(env, s, addSeed);
+  seedBundleServiceDeficits(env, s, addSeed);
   seedBundleCableAndLiquidDeficits(env, s, includeLiquids, addSeed);
   return propagateDeficitBackward({
     env,
@@ -7855,39 +8308,41 @@ const computeBundleDeficit = (
 
 interface BundleDuals {
   readonly entityChecks: readonly {
-    readonly dual: { readonly upperBound: (s: SearchState) => number };
+    readonly dual: DualEvaluator;
     readonly need: number;
   }[];
-  readonly jointEntityDual: { readonly upperBound: (s: SearchState) => number } | undefined;
+  readonly jointEntityDual: DualEvaluator | undefined;
   readonly entityCount: number;
-  readonly cableDual: { readonly upperBound: (s: SearchState) => number } | undefined;
+  readonly cableDual: DualEvaluator | undefined;
   readonly cablesNeeded: number;
-  readonly liquidDuals: readonly { readonly upperBound: (s: SearchState) => number }[];
+  readonly liquidDuals: readonly DualEvaluator[];
 }
 
-const buildBundleDuals = (
-  env: InternalEnv,
-  reqEntities: ReadonlyMap<string, number>,
-  cablesNeeded: number,
-  finiteLiquidList: readonly string[],
-): BundleDuals => {
-  const entityChecks: { readonly dual: { readonly upperBound: (s: SearchState) => number }; readonly need: number }[] =
-    [];
+const buildBundleDuals = (params: {
+  readonly env: InternalEnv;
+  readonly reqEntities: ReadonlyMap<string, number>;
+  readonly reqServiceParts: ReadonlyMap<string, number>;
+  readonly cablesNeeded: number;
+  readonly finiteLiquidList: readonly string[];
+}): BundleDuals => {
+  const { env, reqEntities, reqServiceParts, cablesNeeded, finiteLiquidList } = params;
+  const entityChecks: { readonly dual: DualEvaluator; readonly need: number }[] = [];
+  const jointWeights = new Map<string, number>();
   for (const [entId, need] of reqEntities) {
-    entityChecks.push({
-      dual: createDualEvaluator(env, new Map([[`${PROD_FURN_PFX}${entId}`, 1]])),
-      need,
-    });
+    const key = `${PROD_FURN_PFX}${entId}`;
+    entityChecks.push({ dual: createDualEvaluator(env, new Map([[key, 1]])), need });
+    jointWeights.set(key, 1 / need);
   }
-  let jointEntityDual: { readonly upperBound: (s: SearchState) => number } | undefined;
-  if (reqEntities.size >= 2) {
-    const w = new Map<string, number>();
-    for (const [entId, need] of reqEntities) {
-      w.set(`${PROD_FURN_PFX}${entId}`, 1 / need);
-    }
-    jointEntityDual = createDualEvaluator(env, w);
+  for (const [partId, need] of reqServiceParts) {
+    const key = `${ITEM_PFX}${partId}`;
+    entityChecks.push({ dual: createDualEvaluator(env, new Map([[key, 1]])), need });
+    jointWeights.set(key, 1 / need);
   }
-  let cableDual: { readonly upperBound: (s: SearchState) => number } | undefined;
+  let jointEntityDual: DualEvaluator | undefined;
+  if (jointWeights.size >= 2) {
+    jointEntityDual = createDualEvaluator(env, jointWeights);
+  }
+  let cableDual: DualEvaluator | undefined;
   if (cablesNeeded > 0) {
     const w = new Map<string, number>();
     for (const cId of env.index.cableItems) {
@@ -7903,7 +8358,7 @@ const buildBundleDuals = (
   return {
     entityChecks,
     jointEntityDual,
-    entityCount: reqEntities.size,
+    entityCount: jointWeights.size,
     cableDual,
     cablesNeeded,
     liquidDuals,
@@ -7934,7 +8389,7 @@ const isBundleFrontierDominated = (
     return false;
   }
   const ubs = duals.liquidDuals.map((d) => d.upperBound(s));
-  return frontier.some((vec) => vec.every((v, i) => ubs[i]! + DUAL_TOL <= v));
+  return frontier.some((vec) => vec.every((v, i) => ubs[i]! <= v + DUAL_TOL));
 };
 
 const pickBundlePhaseAOpStep = (params: {
@@ -8127,18 +8582,149 @@ const pickBundlePhaseBStep = (params: {
   );
 };
 
+const evalStaticOptionDualValue = (
+  opt: LootRollOption,
+  weights: ReadonlyMap<string, number>,
+  budgetVals: ReadonlyMap<string, number>,
+): number => {
+  let val = evalItemsLiquidsDonorsDual({
+    items: opt.items,
+    liquids: opt.liquids,
+    embeddedDonors: opt.embeddedDonors ?? [],
+    weights,
+  });
+  if (val === Number.POSITIVE_INFINITY) {
+    return Number.POSITIVE_INFINITY;
+  }
+  for (const sub of opt.subRolls) {
+    const sv = budgetVals.get(sub.budgetId) ?? 0;
+    if (sv === Number.POSITIVE_INFINITY) {
+      return Number.POSITIVE_INFINITY;
+    }
+    val += sub.count * sv;
+  }
+  return val;
+};
+
+const sweepSingleLiquidGroupEntry = (params: {
+  readonly env: InternalEnv;
+  readonly cand: SearchState;
+  readonly gId: string;
+  readonly rem: number;
+  readonly ref: ConeGroupRef;
+  readonly vVals: readonly { readonly variantIdx: number; readonly val: number }[];
+}): { readonly ok: boolean; readonly changed: boolean } => {
+  const { env, cand, gId, rem, ref, vVals } = params;
+  let left = rem;
+  let changed = false;
+  for (const { variantIdx } of vVals) {
+    if (left <= 0) {
+      break;
+    }
+    const pv = ref.variants.find((entry) => entry.variantIdx === variantIdx);
+    const take = pv ? Math.min(left, remainingVariantCap(cand, ref.group, variantIdx)) : 0;
+    if (take <= 0 || !pv) {
+      continue;
+    }
+    if (!applyVariantPick({ env, s: cand, groupId: gId, variantIdx, variant: pv.variant, count: take })) {
+      return { ok: false, changed: false };
+    }
+    left -= take;
+    changed = true;
+  }
+  if (left <= 0) {
+    cand.pendingGroupCounts.delete(gId);
+  } else if (left < rem) {
+    cand.pendingGroupCounts.set(gId, left);
+  }
+  return { ok: true, changed };
+};
+
+const sweepSingleLiquidGroups = (
+  env: InternalEnv,
+  cand: SearchState,
+  dual: PreparedDual,
+): { readonly ok: boolean; readonly changed: boolean } => {
+  let changed = false;
+  for (const [gId, rem] of [...cand.pendingGroupCounts]) {
+    const ref = rem > 0 ? env.relevantGroups.get(gId) : undefined;
+    const vVals = ref ? dual.groupVariantVals.get(gId) : undefined;
+    if (!(ref && vVals && vVals.length > 0)) {
+      continue;
+    }
+    const step = sweepSingleLiquidGroupEntry({ env, cand, gId, rem, ref, vVals });
+    if (!step.ok) {
+      return { ok: false, changed: false };
+    }
+    if (step.changed) {
+      changed = true;
+    }
+  }
+  return { ok: true, changed };
+};
+
+const sweepSingleLiquidBudgets = (env: InternalEnv, cand: SearchState, dual: PreparedDual): boolean => {
+  let changed = false;
+  for (const [bId, rolls] of [...cand.rolls]) {
+    const ref = rolls > 0 ? env.relevantBudgets.get(bId) : undefined;
+    if (!ref || ref.options.length === 0) {
+      continue;
+    }
+    let bestOpt: LootRollOption | undefined;
+    let bestVal = 0;
+    for (const opt of ref.options) {
+      const val = evalStaticOptionDualValue(opt, dual.weights, dual.budgetVals);
+      if (val > bestVal) {
+        bestVal = val;
+        bestOpt = opt;
+      }
+    }
+    if (bestOpt) {
+      cand.rolls.delete(bId);
+      applyLootOption(env, cand, bestOpt, rolls);
+      changed = true;
+    }
+  }
+  return changed;
+};
+
+const applySingleLiquidGreedySweep = (
+  env: InternalEnv,
+  start: SearchState,
+  uncontestedOps: readonly ConstructiveOp[],
+  dual: PreparedDual,
+): SearchState => {
+  const cand = cloneSearchState(start);
+  for (let pass = 0; pass < 32; pass += 1) {
+    const gStep = sweepSingleLiquidGroups(env, cand, dual);
+    if (!gStep.ok) {
+      return start;
+    }
+    const bChanged = sweepSingleLiquidBudgets(env, cand, dual);
+    if (!(gStep.changed || bChanged)) {
+      break;
+    }
+    if (!(normalizeState(env, cand, uncontestedOps) && satisfiesBundle(env, cand))) {
+      return start;
+    }
+  }
+  return cand;
+};
+
 const runBundleGreedyPhaseB = (params: {
   readonly env: InternalEnv;
   readonly deficitIndex: RecipeDeficitIndex;
   readonly start: SearchState;
   readonly uncontestedOps: readonly ConstructiveOp[];
   readonly batchSingleLiq: boolean;
+  readonly singleLiquidDual: PreparedDual | undefined;
   readonly noteSolution: (s: SearchState) => boolean;
 }): boolean => {
-  const { env, deficitIndex, start, uncontestedOps, batchSingleLiq, noteSolution } = params;
-  let cur = start;
+  const { env, deficitIndex, start, uncontestedOps, batchSingleLiq, singleLiquidDual, noteSolution } = params;
+  let cur = singleLiquidDual ? applySingleLiquidGreedySweep(env, start, uncontestedOps, singleLiquidDual) : start;
   const liqSeen = new Set<string>();
-  for (let step = 0; step < 256; step += 1) {
+  const maxSteps = Math.max(256, env.cone.ops.length + 64);
+  for (let step = 0; step < maxSteps; step += 1) {
     if (!(normalizeState(env, cur, uncontestedOps) && satisfiesBundle(env, cur))) {
       break;
     }
@@ -8166,9 +8752,10 @@ const runBundleGreedy = (params: {
   readonly root: SearchState;
   readonly uncontestedOps: readonly ConstructiveOp[];
   readonly finiteLiquidList: readonly string[];
+  readonly singleLiquidDual: PreparedDual | undefined;
   readonly noteSolution: (s: SearchState) => boolean;
 }): boolean => {
-  const { env, deficitIndex, root, uncontestedOps, finiteLiquidList, noteSolution } = params;
+  const { env, deficitIndex, root, uncontestedOps, finiteLiquidList, singleLiquidDual, noteSolution } = params;
   // Phase A: satisfy lockedChoices + requiredEntities + cablesNeeded
   const cur = runBundleGreedyPhaseA({ env, deficitIndex, root, uncontestedOps });
   if (!cur) {
@@ -8187,15 +8774,19 @@ const runBundleGreedy = (params: {
     start: cur,
     uncontestedOps,
     batchSingleLiq: finiteLiquidList.length === 1,
+    singleLiquidDual,
     noteSolution,
   });
 };
 
-const buildBundleCone = (
-  query: ConstructiveBundleQuery,
-  reqEntities: ReadonlyMap<string, number>,
-  neededLiquidList: readonly string[],
-): { readonly cone: ConeData; readonly lockedByGroup: Map<string, Map<number, number>> } => {
+const buildBundleCone = (params: {
+  readonly query: ConstructiveBundleQuery;
+  readonly reqEntities: ReadonlyMap<string, number>;
+  readonly reqServiceParts: ReadonlyMap<string, number>;
+  readonly reqSurvivingFurniture: ReadonlyMap<string, number>;
+  readonly neededLiquidList: readonly string[];
+}): { readonly cone: ConeData; readonly lockedByGroup: Map<string, Map<number, number>> } => {
+  const { query, reqEntities, reqServiceParts, reqSurvivingFurniture, neededLiquidList } = params;
   const { index, world, state, cablesNeeded, lockedChoices } = query;
   const cone = createEmptyCone();
   const lockedByGroup = buildLockedGroupMap(world, lockedChoices, cone.trackedChoiceGroups);
@@ -8204,6 +8795,16 @@ const buildBundleCone = (
     cone.producedTargetEntities.add(entId);
     cone.targetWeights.set(`${PROD_FURN_PFX}${entId}`, 1);
     builder.queueKey(`${FURN_REM_PFX}${entId}`);
+  }
+  for (const furnId of reqSurvivingFurniture.keys()) {
+    cone.coneFurniture.add(furnId);
+  }
+  for (const [partId, need] of reqServiceParts) {
+    cone.targetWeights.set(`${ITEM_PFX}${partId}`, need);
+    builder.queueKey(`${ITEM_PFX}${partId}`);
+  }
+  if (query.requiredServiceQualities) {
+    builder.registerQualities(query.requiredServiceQualities, false);
   }
   if (cablesNeeded > 0) {
     for (const cableId of index.cableItems) {
@@ -8346,6 +8947,14 @@ const exploreBundleDfs = (ctx: BundleDfsContext, cur: SearchState): boolean => {
   return exploreBundleChoicesOrOps(ctx, cur, deficit);
 };
 
+const countStringEntries = (entries: readonly string[] | undefined): Map<string, number> => {
+  const counts = new Map<string, number>();
+  for (const id of entries ?? []) {
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return counts;
+};
+
 /**
  * Verifies joint constructibility of `requiredCraftedEntities` and `cablesNeeded` under `lockedChoices`,
  * returning Pareto-non-dominated residual liquid maps for `neededLiquids` after all crafting/fuel deductions.
@@ -8355,13 +8964,18 @@ export const solveConstructiveBundle = (query: ConstructiveBundleQuery): Constru
   if (!choicesCompatible(lockedChoices, [], world.placementChoiceGroups)) {
     return { feasible: false, unproven: false, liquidMaps: [] };
   }
-  const reqEntities = new Map<string, number>();
-  for (const e of requiredCraftedEntities) {
-    reqEntities.set(e, (reqEntities.get(e) ?? 0) + 1);
-  }
+  const reqEntities = countStringEntries(requiredCraftedEntities);
+  const reqServiceParts = countStringEntries(query.requiredServiceParts);
+  const reqSurvivingFurniture = countStringEntries(query.requiredSurvivingFurniture);
   const neededLiquidList = [...neededLiquids].sort(compareCodeUnits);
   const finiteLiquidList = neededLiquidList.filter((l) => !state.replenishingLiquids.has(l));
-  const { cone, lockedByGroup } = buildBundleCone(query, reqEntities, neededLiquidList);
+  const { cone, lockedByGroup } = buildBundleCone({
+    query,
+    reqEntities,
+    reqServiceParts,
+    reqSurvivingFurniture,
+    neededLiquidList,
+  });
   const { relevantBudgets, relevantGroups } = collectRelevantExclusiveSources(world, cone);
   const env: InternalEnv = {
     index,
@@ -8376,6 +8990,9 @@ export const solveConstructiveBundle = (query: ConstructiveBundleQuery): Constru
     lockedChoices,
     repairTargetMode: false,
     requiredEntities: reqEntities,
+    requiredServiceParts: reqServiceParts,
+    requiredServiceQualities: query.requiredServiceQualities,
+    requiredSurvivingFurniture: reqSurvivingFurniture,
     cablesNeeded,
     neededLiquidList: finiteLiquidList,
   };
@@ -8426,14 +9043,43 @@ export const solveConstructiveBundle = (query: ConstructiveBundleQuery): Constru
   }
 
   const deficitIndex = buildRecipeDeficitIndex(env, contestedOps);
-  if (runBundleGreedy({ env, deficitIndex, root, uncontestedOps, finiteLiquidList, noteSolution })) {
+  if (
+    finiteLiquidList.length === 0 &&
+    runBundleGreedy({
+      env,
+      deficitIndex,
+      root,
+      uncontestedOps,
+      finiteLiquidList,
+      singleLiquidDual: undefined,
+      noteSolution,
+    })
+  ) {
     return buildResult(false);
   }
 
-  const duals = buildBundleDuals(env, reqEntities, cablesNeeded, finiteLiquidList);
+  const duals = buildBundleDuals({ env, reqEntities, reqServiceParts, cablesNeeded, finiteLiquidList });
   if (bundleDualsFail(duals, root)) {
     return buildResult(false);
   }
+
+  if (finiteLiquidList.length > 0) {
+    const singleLiquidDual = finiteLiquidList.length === 1 ? duals.liquidDuals[0]?.prepared[0] : undefined;
+    if (
+      runBundleGreedy({
+        env,
+        deficitIndex,
+        root,
+        uncontestedOps,
+        finiteLiquidList,
+        singleLiquidDual,
+        noteSolution,
+      })
+    ) {
+      return buildResult(false);
+    }
+  }
+
   if (feasible && (finiteLiquidList.length === 0 || isBundleFrontierDominated(duals, frontier, root))) {
     return buildResult(false);
   }

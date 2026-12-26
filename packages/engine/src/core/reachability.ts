@@ -2254,7 +2254,13 @@ const createMemoizedBundleResolver = (
       .sort(compareCodeUnits)
       .join(',');
     const liquidsKey = [...req.neededLiquids].sort(compareCodeUnits).join(',');
-    const key = `${entitiesKey}|${req.cablesNeeded}|${choicesKey}|${liquidsKey}`;
+    const servicePartsKey = [...(req.requiredServiceParts ?? [])].sort(compareCodeUnits).join(',');
+    const serviceQualsKey = Object.entries(req.requiredServiceQualities ?? {})
+      .sort(([a], [b]) => compareCodeUnits(a, b))
+      .map(([q, lvl]) => `${q}=${lvl}`)
+      .join(',');
+    const survivingKey = [...(req.requiredSurvivingFurniture ?? [])].sort(compareCodeUnits).join(',');
+    const key = `${entitiesKey}|${req.cablesNeeded}|${choicesKey}|${liquidsKey}|${servicePartsKey}|${serviceQualsKey}|${survivingKey}`;
     const cached = cache.get(key);
     if (cached !== undefined) {
       return cached;
@@ -2267,6 +2273,9 @@ const createMemoizedBundleResolver = (
       cablesNeeded: req.cablesNeeded,
       lockedChoices: req.chosenChoices,
       neededLiquids: req.neededLiquids,
+      requiredServiceParts: req.requiredServiceParts,
+      requiredServiceQualities: req.requiredServiceQualities,
+      requiredSurvivingFurniture: req.requiredSurvivingFurniture,
     });
     cache.set(key, res);
     return res;
