@@ -44,7 +44,8 @@ local fireEngineSupports = {
   front_wheel: ['front_axle'],
   front_wheel_brake_disc: ['front_axle'],
   front_wheel_caliper: ['front_axle'],
-  rear_wheel: ['rear_axle'],
+  // The outer of a pair is nutted over the inner, so it comes off first and goes on last.
+  rear_wheel: ['rear_axle', 'rear_inner_wheel'],
   rear_inner_wheel: ['rear_axle'],
   rear_inner_wheel_0_brake_disc: ['rear_axle_0'],
   rear_inner_wheel_0_caliper: ['rear_axle_0'],
@@ -141,6 +142,10 @@ local fireEngineStowed = {
       seat_near: vehicles.through('cab', 'door_near'),
       seat_far: vehicles.through('cab', 'door_far'),
       crew_bench: vehicles.through('cab', 'crew_door_near'),
+    }, work={
+      front_wheel: { service: vehicles.wheelService(vehicles.truckRimHub), site: { provider: 'steered_axle_heavy_bare', key: 'wheel' } },
+      rear_wheel: { service: vehicles.wheelService(vehicles.truckRimHub), site: { provider: 'beam_axle_truck_bare', key: 'rear_wheel' } },
+      rear_inner_wheel: { service: vehicles.wheelService(vehicles.truckRimHub), site: { provider: 'beam_axle_truck_bare', key: 'rear_inner_wheel' } },
     }) },
   ],
 }))

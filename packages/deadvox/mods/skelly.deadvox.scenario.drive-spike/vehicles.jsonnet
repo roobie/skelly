@@ -78,7 +78,11 @@ local strutFor(axle, id, name) =
       brake: { [key]: beam.vehicle.brake[key] / 2 for key in std.objectFields(beam.vehicle.brake) },
     },
   };
-local struts = [strutFor('front_axle', 'twin_front_strut', 'Front strut, beam gearing'), strutFor('rear_axle', 'rear_strut', 'Rear strut')];
+local struts = [
+  strutFor('front_axle', 'twin_front_strut', 'Front strut, beam gearing'),
+  // A strut's wheel site is the front strut's by default.
+  strutFor('rear_axle', 'rear_strut', 'Rear strut') + { vehicle+: { sites: { wheel: { near: 'Near rear wheel', far: 'Far rear wheel' } } } },
+];
 local strutBeside(wheel) =
   local at = fittingOf(wheel).at;
   local end = std.split(wheel, '_')[0];
@@ -96,9 +100,9 @@ local independent = classic4x4 + {
   name: '4×4, independent suspension',
   fittings: [
     if fitting.id == 'front_axle' || fitting.id == 'rear_axle' then std.objectRemoveKey(fitting, 'drive') + { part: crossmemberOf(fitting.id).id }
-    // The twin is driven, never serviced, and its wheels no longer rest on the beam that names their sites.
+    // Each wheel now rests on its strut, which therefore names its site.
     else if std.member(wheels, fitting.id) then
-      std.objectRemoveKey(std.objectRemoveKey(fitting, 'service'), 'site') + { supportedBy: [strutBeside(fitting.id).id] }
+      fitting + { supportedBy: [strutBeside(fitting.id).id], site+: { provider: strutBeside(fitting.id).part } }
     else fitting
     for fitting in classic4x4.fittings
   ] + [strutBeside(wheel) for wheel in wheels],

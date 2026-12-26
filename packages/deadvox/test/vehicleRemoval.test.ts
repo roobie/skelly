@@ -209,6 +209,17 @@ const fixture = ({
     }
     return location.pile.pos;
   };
+  /** Takes away the ground under the part and the player, as something may while the job is paused. */
+  const dig = () => {
+    for (let x = 0; x < 8; x++) {
+      for (let z = 0; z < 4; z++) {
+        for (let y = 0; y <= height; y++) {
+          canonical.ensureCell(x, y, z);
+          world.setBlock(x, y, z, 0);
+        }
+      }
+    }
+  };
   const moveOntoLoad = (target = load) => {
     const hand = inventory.create(ids.hand);
     if (!inventory.add(hand, { kind: 'hand', side: 'right' })) {
@@ -245,6 +256,7 @@ const fixture = ({
     remove,
     work,
     posOf,
+    dig,
     moveOntoLoad,
     solid,
     dropSound: registry.blocks[solid]!.drops!.default,
@@ -355,9 +367,16 @@ it('lays no part in a cell kept clear, and none on top of one as if it were floo
   // Two cells over the floor under the feet's own drop spot.
   const keepClear = (x: number, y: number, z: number) => x === 1 && z === 1 && (y === 1 || y === 2);
   const plan = planVehicleRemovalPiles(
-    { inventory: f.inventory, terrainSolid: (_x, y) => y === 0, minY: 0, feet: [1, 4, 1], keepClear },
+    {
+      inventory: f.inventory,
+      terrainSolid: (_x, y) => y === 0,
+      minY: 0,
+      feet: [1, 4, 1],
+      reachable: () => true,
+      keepClear,
+    },
     [],
-    f.fitting.item,
+    { part: f.fitting.item, inWay: [], gone: undefined },
   );
   if (typeof plan !== 'object') {
     throw new Error('The part has nowhere to land');
@@ -387,13 +406,14 @@ it('spreads the no-floor load and removed part together when the feet pile is fu
   expect(f.posOf(f.load)).toEqual(f.posOf(f.fitting.item));
 });
 
-it('checks no-ground removal only at completion and retains the fitted part, load and completed work', () => {
-  const f = fixture({ floor: false, platform: false, playerX: 1.5 });
+it('asks for ground again at completion and retains the fitted part, load and completed work', () => {
+  const f = fixture({ playerX: 1.5 });
   const { session, inventory, vehicleId, fitting, load, work } = f;
   const at = f.posOf(load);
   const resume = () => session.crafting.act(work.uid, 'continue');
   const elapsed = () => inventory.vehicles.get(vehicleId)!.work!.work!.elapsed;
   expect(resume()).toBeUndefined();
+  f.dig();
   session.sim.scheduler.advance(work.work!.duration / session.sim.clock.ratio + 1);
   expect(session.sim.compression.interruption).toBe(coreMessage(inventory.registry, 'noLanding'));
   expect(session.sim.actions.job).toMatchObject({ jobType: 'craft', stopped: true });
@@ -401,11 +421,11 @@ it('checks no-ground removal only at completion and retains the fitted part, loa
   expect(inventory.locate(fitting.item)?.kind).toBe('vehicle');
   expect(f.posOf(load)).toEqual(at);
 
-  expect(resume()).toBeUndefined();
+  expect(resume()).toBe(coreMessage(inventory.registry, 'noLanding'));
   expect(elapsed()).toBe(work.work!.duration);
 });
 
-it('keeps the noRoom refusal when every supported part landing is full', () => {
+it('keeps the no-room refusal when every supported part landing is full', () => {
   const f = fixture();
   for (const spot of dropSpots(f.session.feet())) {
     const landed = f.inventory.landing(spot);
@@ -414,13 +434,14 @@ it('keeps the noRoom refusal when every supported part landing is full', () => {
   }
   const before = f.inventory.snapshotState();
   const vehicles = f.inventory.vehicles.snapshotState();
-  expect(f.remove).toThrow(coreMessage(f.inventory.registry, 'noRoom'));
+  expect(f.remove).toThrow(coreMessage(f.inventory.registry, 'noGroundRoom'));
   expect(f.inventory.snapshotState()).toEqual(before);
   expect(f.inventory.vehicles.snapshotState()).toEqual(vehicles);
 });
 
 it.each([false, true])('classifies a blocked load independently of part landing room (part ground: %s)', (ground) => {
-  const f = fixture({ floor: false, platform: false });
+  const f = fixture();
+  f.dig();
   f.canonical.ensureCell(1, 0, 1);
   f.world.setBlock(1, 0, 1, f.solid);
   expect(f.inventory.add(f.inventory.create('removal_filler'), { kind: 'pile', pos: [1, 1, 1] })).toBe(true);
@@ -430,7 +451,7 @@ it.each([false, true])('classifies a blocked load independently of part landing 
   }
   const before = f.inventory.snapshotState();
   const vehicles = f.inventory.vehicles.snapshotState();
-  expect(f.remove).toThrow(coreMessage(f.inventory.registry, ground ? 'noRoom' : 'noLanding'));
+  expect(f.remove).toThrow(coreMessage(f.inventory.registry, ground ? 'noGroundRoom' : 'noLanding'));
   expect(f.inventory.snapshotState()).toEqual(before);
   expect(f.inventory.vehicles.snapshotState()).toEqual(vehicles);
 });

@@ -20,6 +20,7 @@ import type { Inventory } from './inventory.ts';
 import { type Body, bodyBounds, bodyOverlapsPieces } from './physics.ts';
 import type { SlopeAt } from './rampGround.ts';
 import type { VehicleInstance } from './vehicleInstances.ts';
+import { planLaying, rolls } from './vehicleLaying.ts';
 import { type GroundAt, type PosedPart, posedParts, rampStandsIn, restingFrame, type Unheld } from './vehicleLie.ts';
 import { VehicleOccupancy } from './vehicleOccupancy.ts';
 import {
@@ -41,6 +42,8 @@ type SolidAt = (x: number, y: number, z: number) => boolean;
 export interface SettleSurroundings {
   /** Terrain and furniture. */
   readonly solid: SolidAt;
+  /** The lowest row anything falls to. */
+  readonly floorY: number;
   /** Terrain alone: what the car may be in where it starts, and into the earth of which a held car's tyre may go. */
   readonly terrain: SolidAt;
   /** The terrain's surface, with its slopes. */
@@ -61,6 +64,8 @@ export interface Settling {
   readonly refusal?: string;
   /** The refusal is for a body standing there. */
   readonly somebody?: true;
+  /** Something had to be laid, or the spare was itself in the way, so which pile the spare leaves may decide the answer. */
+  readonly laid?: true;
   /** Where the car is carried to as the job ends, when it moves. */
   readonly carried?: RigidPose;
   /** The cells on and under the car as it stands and will lie, where a part taken off must not be laid. */
@@ -75,11 +80,6 @@ const ON_IT = 0.05;
 const SWEEP_STEP = 0.1;
 /** How far under the car's lowest point a thing still lies under it. */
 const UNDER_IT = 0.75;
-
-const rolls = (registry: Registry, type: string | undefined): boolean => {
-  const capabilities = type === undefined ? undefined : registry.items.get(type)?.vehicle?.capabilities;
-  return capabilities?.some((capability) => capability === 'wheel' || capability === 'track') === true;
-};
 
 const wheelsOf = (registry: Registry, fittings: Fittings): Fittings =>
   fittings.filter(({ item }) => rolls(registry, item.type));
@@ -372,11 +372,42 @@ const inTheWay = (
   return undefined;
 };
 
+interface Job {
+  readonly vehicleId: number;
+  readonly after: Fittings;
+  readonly blockSize: number;
+  /** What moves the part plans where things lie next, so it is not planned here as well. */
+  readonly laidByTransfer?: boolean | undefined;
+}
+
 /** How a job that leaves build `vehicleId` with `after` for fittings moves it, or why it may not. */
-export const planSettling = (
+export const planSettling = (inventory: Inventory, around: SettleSurroundings, job: Job): Settling => {
+  const settling = movementOf(inventory, around, job);
+  if (settling.refusal !== undefined || job.laidByTransfer) {
+    return settling;
+  }
+  const { plan, spareInWay } = planLaying(
+    {
+      inventory,
+      solid: around.solid,
+      floorY: around.floorY,
+      blockSize: job.blockSize,
+      feet: inventory.dropFeet(),
+      reachable: (pos) => inventory.canReach(pos),
+    },
+    { ...job, carried: settling.carried, keepClear: settling.keepClear },
+  );
+  if (typeof plan === 'string') {
+    return { refusal: plan, laid: true };
+  }
+  return spareInWay || plan.length > 0 ? { ...settling, laid: true } : settling;
+};
+
+/** What the job does to the car itself, or why it may not move. */
+const movementOf = (
   inventory: Inventory,
   around: SettleSurroundings,
-  { vehicleId, after, blockSize }: { vehicleId: number; after: Fittings; blockSize: number },
+  { vehicleId, after, blockSize }: Job,
 ): Settling => {
   const { registry, vehicles } = inventory;
   const vehicle = vehicles.get(vehicleId)!;
@@ -497,9 +528,6 @@ const movedTo = (inventory: Inventory, around: SettleSurroundings, tried: Tried)
   }
   if (around.seatedIn() === vehicleId) {
     return somebodyIn(registry, 'player');
-  }
-  if ([...cells.values()].some((cell) => inventory.pileAt(cell))) {
-    return { refusal: coreMessage(registry, 'carClearFirst') };
   }
   const way = { standing, sources, from: frame, to: next };
   const stopped = inTheWay(registry, around, way, { vehicleId, blockSize });
