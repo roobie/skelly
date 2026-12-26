@@ -2172,7 +2172,7 @@ export const createSession = (options: SessionOptions) => {
       lightSources,
       lightPlace: lightPlaceQuery(lightSources),
       soundSources: power
-        ?.sounds()
+        ?.heardSounds()
         .map(({ key, pos, radiusMetres, start, attack }) => ({ key, pos, radiusMetres, start, attack })),
     };
   };
@@ -2602,8 +2602,8 @@ export const createSession = (options: SessionOptions) => {
           .map(([id, actor]) => [id, actor.body] as const),
       enemy: standingEnemy,
       sight: (from, id, look) => actorSystem.sightLine(from, id, look),
-      fire: ({ from, direction, rangeBlocks, damage, kind }) =>
-        actorSystem.fireBeam({ origin: from, direction, damage, damageKind: kind, rangeMetres: rangeBlocks * s }),
+      fire: ({ from, rangeBlocks, kind, ...line }) =>
+        actorSystem.fireBeam({ ...line, origin: from, damageKind: kind, rangeMetres: rangeBlocks * s }),
     });
     const metres = (point: Vec3): Vec3 => [point[0] * s, point[1] * s, point[2] * s];
     for (const { entityUid, from, to, beam } of shots) {
@@ -4351,6 +4351,7 @@ export const createSession = (options: SessionOptions) => {
       return wonByControlledCharacter;
     },
     power,
+    turretWhines: () => turrets.whines(),
     /** Where each powered lamp's light is walled off, for the picture to drop it by. */
     lampReach,
     skyFields,

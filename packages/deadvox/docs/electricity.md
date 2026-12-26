@@ -17,6 +17,7 @@ read_if:
   - you're changing whether a found generator starts running, or what a dry one does
   - you're changing whether a running generator makes noise, or how far it is heard
   - you're changing the electric fence, what joins its runs, who it shocks and when, or what its pieces cost
+  - you're changing the laser turret, how it looks and sounds, what it may fire on, what it costs to come by or what gives it away
 ---
 
 # Electricity
@@ -428,3 +429,33 @@ A player can build and repair every piece from common parts, the energiser with 
 is earned by salvage rather than by reaching a rare site. Taking a piece apart returns less than it cost. See
 `packages/mods/skelly.electric-power/fence.content.ts`. To check it by eye and by play, use
 `mods/skelly.deadvox.scenario.fence-look/README.md`.
+
+## Laser turret
+
+The turret is the defence that fights unattended, so what bounds it is where it is stood and what it costs to run, not
+the player's attention. It covers a wedge in front of it, which makes aiming it at a way in a choice, and it draws
+enough that running turrets competes with the rest of the home. It fires only where its beam can reach, so a fence or a
+window that stops zombies and not the beam is a place to stand it behind. A window's frame stops the beam in the whole
+block it stands in, as it stops sight, so a large window serves and a house casement leaves a turret very little to
+see. It holds fire while its owner is near the line: a defence that can shoot the player would be one to switch off
+before going home. See `packages/engine/src/core/turret.ts`, `Turrets`.
+
+It looks like a ship's close-in gun in miniature, so a glance says that it finds its own targets. The white dome makes
+it easy to find across a yard at dusk. Since it covers only what is in front of it, its front and its back must differ
+in the player's hands too, where the dome is most of what shows: hence the dark hatch behind and the long barrel ahead.
+The barrel is no longer than lets a turret stand right behind a window without piercing the pane. Its mount is cover
+for anybody else and hides nothing from the turret itself: sight stops at whole blocks, so a crawler at its foot would
+otherwise be safe from it. See `packages/engine/src/core/turret.ts`, `Mount`.
+
+Each shot sounds like stored energy let go at once, which makes the turret a weapon and not a gadget. It is heard far
+off and draws more, as fighting at a fence does, so the guard is not free. The hum and the whine before a shot are for
+the player alone: one tells a live turret from a dead one and the other warns that it is about to fire, and neither
+gives the home away.
+
+The emitter is the rare part, and the rest is common salvage that any mechanic can mend. Taking a turret apart always
+gives the emitter back, so moving or rebuilding a defence never destroys the find. The turret has no build recipe
+until the emitter has a loot row (#2320): with no way to find the part, the recipe could never be made. A turret takes
+as much breaking as a siren, so zombies can put it out only by working at it.
+
+See `packages/mods/skelly.electric-power/turret.content.ts`. To check it by eye and by play, use
+`mods/skelly.deadvox.scenario.turret-look/README.md`.
