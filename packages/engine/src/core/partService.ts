@@ -59,6 +59,25 @@ export type PartJob<Site extends PlannedPartSite = PlannedPartSite> = Pick<
 
 export type PartServiceWork = Extract<NonNullable<Item['work']>, { kind: 'partService' }>;
 
+/** What a host is asked with: `work` is the job's own item once begun, `running` whether it is under way. */
+export interface PartJobContext {
+  readonly snapshot: ReachSnapshot;
+  readonly character: Character;
+  readonly work?: Item;
+  readonly running?: boolean | undefined;
+  readonly judged?: PreviewVerdicts | undefined;
+}
+
+/** What previews have judged, by what the job would leave; see `craftCommands.ts`, `verdictsAt`. */
+export interface PreviewVerdicts {
+  /** Kept while reach stands. */
+  readonly kept: Map<string, string | undefined>;
+  /** Refusals for a body in the way, which can leave with reach unchanged, so shared by one question's rows alone. */
+  readonly passing: Map<string, string>;
+  /** Set by the judge where the refusal it gave is one of those. */
+  somebody?: true;
+}
+
 /**
  * The one way the job path asks whatever holds a part job. The path owns the job itself: its spare, progress, clock,
  * cancellation and what a refusal does to it.
@@ -71,10 +90,7 @@ export interface PartHosts<Site extends PlannedPartSite = PlannedPartSite> {
   /** The begun job with the host its work item lies on; undefined once it lies on none. */
   hosted: (work: Item, payload: PartServiceWork) => PartJob<Site> | undefined;
   /** Why the job can't run now; `work` is its own item once begun, which the host's reservation admits. */
-  refusal: (
-    job: PartJob<Site>,
-    context: { snapshot: ReachSnapshot; character: Character; work?: Item },
-  ) => string | undefined;
+  refusal: (job: PartJob<Site>, context: PartJobContext) => string | undefined;
   /** Moves the part and ends the job in one change, or throws leaving both as they were. */
   finish: (work: Item, payload: PartServiceWork, feet: Vec3) => void;
 }

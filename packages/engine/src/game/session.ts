@@ -250,15 +250,17 @@ import {
 import { gameSecondsOver, PHYSICS_RATE, simSeconds, simTimestamp } from '../core/time.ts';
 import { Turrets } from '../core/turret.ts';
 import { assertSavedVehicleState } from '../core/vehicleInstances.ts';
+import { groundOf } from '../core/vehicleLie.ts';
 import type { VehicleMotionPort } from '../core/vehicleMotionPort.ts';
 import { VehicleObstacles } from '../core/vehicleObstacles.ts';
 import { VehicleOccupancy } from '../core/vehicleOccupancy.ts';
 import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
-import { vehiclePartHosts } from '../core/vehiclePartJob.ts';
+import { type SettleJob, vehiclePartHosts } from '../core/vehiclePartJob.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
 import { applyPose } from '../core/vehiclePose.ts';
 import { buildFramePose, seatedKitHulls } from '../core/vehicleProjection.ts';
 import { completeVehicleRemoval } from '../core/vehicleRemoval.ts';
+import { planSettling } from '../core/vehicleSettling.ts';
 import { vehicleInCells, vehicleRays, vehicleSolids } from '../core/vehicleSolids.ts';
 import { deepWater, type LiquidAt, waterAtFeet, waterMotion } from '../core/water.ts';
 import { playerWearHooks, wearMeleeWeaponOnHit } from '../core/wear.ts';
@@ -1824,6 +1826,25 @@ export const createSession = (options: SessionOptions) => {
         )
       : inventory.vehicleTransfer(request);
   };
+  const terrainAlone = (x: number, y: number, z: number): boolean =>
+    isSolid(x, y, z) && !inventory.entities.isSolid(x, y, z);
+  /** A car loses its wheels down onto the ground, and takes one up off it. */
+  const settleVehicleJob: SettleJob = (vehicleId, after) =>
+    planSettling(
+      inventory,
+      {
+        solid: isSolid,
+        terrain: terrainAlone,
+        ground: groundOf(terrainAlone, ground.slopeAt, s),
+        slopes: ground.slopeAt,
+        loaded: (x, z) => options.vehicleMotion?.columnPublished(toChunk(x), toChunk(z)) ?? true,
+        otherBuildOverlaps,
+        player: bodyAmongBodies,
+        others: standingActorBodies,
+        seatedIn: () => playerSeat.occupied?.vehicleId,
+      },
+      { vehicleId, after, blockSize: s },
+    );
   const bindPersonalActions = () => {
     sim.actions.craft = craftActionHooks(inventory, character, reach, {
       feet,
@@ -1834,7 +1855,7 @@ export const createSession = (options: SessionOptions) => {
       },
       parts: partHostsBySite({
         slot: housingPartHosts(inventory),
-        vehicle: vehiclePartHosts(inventory, transferVehiclePart),
+        vehicle: vehiclePartHosts(inventory, transferVehiclePart, settleVehicleJob),
       }),
       rubble: { clear: clearRubbleCell },
       handle: (piece) => handlePiece(piece),
@@ -2678,6 +2699,7 @@ export const createSession = (options: SessionOptions) => {
     seed: sim.seed,
     isLoaded: actorReady,
     terrainFloor: options.terrainFloor,
+    heightRange: [scale.minCy * CHUNK, (scale.maxCy + 1) * CHUNK],
     isSolid: physicalSolid,
     bodySolid: isSolid,
     solidBricks: solidBricksFor(world, registry, inventory, s),

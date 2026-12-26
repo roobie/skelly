@@ -9,11 +9,12 @@ import {
   type PieceWorkProjection,
 } from '@skelly/engine/inventory';
 import type { Session } from '@skelly/engine/session';
-import { coreMessage, fillText } from '@skelly/engine/text';
+import { coreLabel, coreMessage, fillText, tankText, volumeText } from '@skelly/engine/text';
 import {
   copyVehicleWorkPlacement,
   projectVehicleParts,
   type ReadonlyView,
+  starterRefusal,
   type VehicleView,
   type VehicleWorkPlacement,
   vehicleName,
@@ -39,6 +40,8 @@ export interface VehicleSiteSource {
   readonly partName: (itemUid: number) => string;
   /** The command owner's fits for a vacant site, and the parts that nearly fit. */
   readonly fits: Session['crafting']['vehicleFitOptions'];
+  /** The items of those fits, which nothing has to judge to mark the place. */
+  readonly spares: Session['crafting']['vehicleFitSpares'];
   /** The command owner's judgement of one part service. */
   readonly service: (request: PartServiceRequest) => PartServiceOption | undefined;
   /** The job a vehicle holds. */
@@ -54,12 +57,34 @@ export interface VehicleSiteSource {
     placement: Placement,
     part: { readonly itemUid: number } | { readonly type: string } | { readonly mount: string },
   ) => { readonly position: Triple; readonly size: Triple } | undefined;
-  /** Changes whenever what the sites show may have. */
-  readonly version: () => unknown;
+  /** Why the starter would be refused, in words; a running engine never is. */
+  readonly refusal: (vehicleId: number) => string | undefined;
+  /** Changes whenever what a vehicle's sites show may have, a tank's burnt fuel included. */
+  readonly version: (vehicleId: number) => unknown;
 }
 
+/** What a fitted vessel holds, as its row says it; none for any other part. */
+const holding = (registry: Registry, item: ReadonlyView<Item>): string | undefined => {
+  const { vessel } = registry.items.get(item.type)!;
+  if (!vessel) {
+    return undefined;
+  }
+  const contents = item.liquidContents;
+  const capacity = vessel.capacityMicrolitres / 1000;
+  const amounts = {
+    volume: tankText((contents?.kind === 'filled' ? contents.volumeMicrolitres : 0) / 1000, capacity),
+    capacity: volumeText(capacity),
+  };
+  return contents?.kind === 'filled'
+    ? coreLabel(registry, 'reservoirHolding', { liquid: registry.liquids.get(contents.liquid)!.name, ...amounts })
+    : coreLabel(registry, 'reservoir', amounts);
+};
+
 type SiteSession = Pick<Session, 'inventory'> & {
-  crafting: Pick<Session['crafting'], 'previewPartService' | 'previewVehicleWork' | 'vehicleFitOptions' | 'options'>;
+  crafting: Pick<
+    Session['crafting'],
+    'previewPartService' | 'previewVehicleWork' | 'vehicleFitOptions' | 'vehicleFitSpares' | 'options'
+  >;
 };
 
 /** The questions of `VehicleSiteSource` as a live session answers them. */
@@ -88,6 +113,7 @@ export const vehicleSiteSource = (
     vehicle: (vehicleId) => inventory.vehicles.get(vehicleId),
     partName: (itemUid) => inventory.name(inventory.itemByUid(itemUid)!),
     fits: (target) => crafting.vehicleFitOptions(target),
+    spares: (target) => crafting.vehicleFitSpares(target),
     service: (request) => crafting.previewPartService(request),
     job: (vehicleId) => crafting.previewVehicleWork(vehicleId),
     cancelRefusal: (workUid) => {
@@ -124,7 +150,16 @@ export const vehicleSiteSource = (
         size: min.map((value, axis) => max[axis]! - value) as unknown as Triple,
       };
     },
-    version: () => [inventory.version, inventory.vehicles.revision],
+    refusal: (vehicleId) => {
+      const running = inventory.vehicles.driven(vehicleId)?.powertrain?.running;
+      const refusal = running ? undefined : starterRefusal(registry, inventory.vehicles.get(vehicleId)!);
+      return refusal && coreMessage(registry, refusal);
+    },
+    version: (vehicleId) => [
+      inventory.version,
+      inventory.vehicles.revision,
+      ...inventory.vehicles.get(vehicleId)!.fittings.map(({ item }) => holding(registry, item)),
+    ],
   };
 };
 
@@ -185,7 +220,7 @@ const heldServices = ({ source, vehicleId }: Context): SiteService[] => {
   const { registry } = source;
   const text = claimed(registry.ui, 'interface')!.screenText.vehicle;
   const resume = heldWorkRow(registry, work);
-  const { length: _length, ...shown } = resume;
+  const { length: _length, somebody: _somebody, ...shown } = resume;
   return [
     { row: resume, start: { kind: 'inventory.work', itemUid: work.workUid, operation: 'continue' } },
     {
@@ -201,6 +236,21 @@ const heldServices = ({ source, vehicleId }: Context): SiteService[] => {
       start: { kind: 'inventory.work', itemUid: work.workUid, operation: 'apart' },
     },
   ];
+};
+
+/**
+ * A site whose services are asked for when first read: judging a service tries the whole build against the world, and
+ * the screen reads the shown site's alone.
+ */
+const judgedWhenRead = (site: Omit<WorkSite, 'services'>, judge: () => readonly SiteService[]): WorkSite => {
+  let services: readonly SiteService[] | undefined;
+  return {
+    ...site,
+    get services() {
+      services ??= judge();
+      return services;
+    },
+  };
 };
 
 type Fitting = VehicleView['fittings'][number];
@@ -225,16 +275,21 @@ const filledSite = (
   const { registry } = context.source;
   const part = shownPart(context, fitted);
   const { uid: itemUid, type } = fitted.item;
-  const own = workable ? [removal(context, placement, itemUid)] : [];
-  const services = held ? heldServices(context) : own;
-  return {
+  const { vessel } = registry.items.get(type)!;
+  const site = {
     id: placement.id,
     name: name ?? part.name,
     ...anchorAt(context, placement, { itemUid }),
     part,
-    ...(registry.items.get(type)?.vessel ? { kept: true } : {}),
-    services,
+    ...(vessel ? { holds: holding(registry, fitted.item)! } : {}),
+    ...(vessel || workable || held ? { kept: true } : {}),
   };
+  return judgedWhenRead(site, () => {
+    if (held) {
+      return heldServices(context);
+    }
+    return workable ? [removal(context, placement, itemUid)] : [];
+  });
 };
 
 /** An empty place that takes parts: what the command owner offers there, else one that says there is nothing. */
@@ -249,34 +304,35 @@ const vacantSite = (
 ): WorkSite => {
   const { source } = context;
   const target = targetAt(context, placement);
-  const { fits, nearMisses } = source.fits(target);
-  const services = [...fits, ...nearMisses].map(
-    (option): SiteService => ({
-      row: partServiceRow(source.registry, option),
-      start: { kind: 'craft.service-part', target, operation: 'fit', itemUid: option.itemUid! },
-    }),
-  );
-  const first = fits[0]?.itemUid;
-  if (services.length === 0) {
-    const { registry } = source;
-    services.push({
-      row: plainRow({
-        id: `part:${placement.id}:fit`,
-        itemName: name,
-        kind: 'fit_part',
-        length: craftTime(timeGameMinutes, craftingText(registry)),
-        reason: claimed(registry.ui, 'interface')!.screenText.vehicle.noPart,
-      }),
-      start: undefined,
-    });
-  }
-  return {
+  const [first] = source.spares(target);
+  const site = {
     id: placement.id,
     name,
     // A near miss has another part's shape, so it never marks the place.
     ...anchorAt(context, placement, first === undefined ? { mount } : { itemUid: first }),
-    services,
+    kept: true,
   };
+  return judgedWhenRead(site, () => {
+    const { fits, nearMisses } = source.fits(target);
+    const services = [...fits, ...nearMisses].map(
+      (option): SiteService => ({
+        row: partServiceRow(source.registry, option),
+        start: { kind: 'craft.service-part', target, operation: 'fit', itemUid: option.itemUid! },
+      }),
+    );
+    if (services.length > 0) {
+      return services;
+    }
+    const { registry } = source;
+    const row = plainRow({
+      id: `part:${placement.id}:fit`,
+      itemName: name,
+      kind: 'fit_part',
+      length: craftTime(timeGameMinutes, craftingText(registry)),
+      reason: claimed(registry.ui, 'interface')!.screenText.vehicle.noPart,
+    });
+    return [{ row, start: undefined }];
+  });
 };
 
 /**
@@ -302,12 +358,9 @@ const sitesOf = (context: Context): WorkSite[] => {
     }
     if (isHeld) {
       return [
-        {
-          id: site.id,
-          name,
-          ...anchorAt(context, site, { type: held.part }),
-          services: heldServices(context),
-        },
+        judgedWhenRead({ id: site.id, name, ...anchorAt(context, site, { type: held.part }), kept: true }, () =>
+          heldServices(context),
+        ),
       ];
     }
     return [
@@ -331,14 +384,15 @@ const sitesOf = (context: Context): WorkSite[] => {
     );
   const sites = [...authored, ...addOns];
   if (held && !sites.some(({ id }) => id === held.target.id)) {
-    sites.push({
+    const site = {
       id: held.target.id,
       name: fillText(claimed(registry.ui, 'interface')!.screenText.vehicle.empty, {
         site: registry.items.get(held.part)!.name,
       }),
       ...anchorAt(context, held.target, { type: held.part }),
-      services: heldServices(context),
-    });
+      kept: true,
+    };
+    sites.push(judgedWhenRead(site, () => heldServices(context)));
   }
   return sites.sort((a, b) => Number(b.id === held?.target.id) - Number(a.id === held?.target.id));
 };
@@ -353,6 +407,7 @@ export const vehicleSites = (source: VehicleSiteSource): WorkSiteProducer => {
     serves: (target) => contextOf(target) !== undefined,
     name: (target) => vehicleName(source.registry, contextOf(target)!.vehicle),
     sites: (target) => sitesOf(contextOf(target)!),
-    drawState: () => source.version(),
+    status: (target) => source.refusal(contextOf(target)!.vehicleId),
+    drawState: (target) => source.version(contextOf(target)!.vehicleId),
   };
 };

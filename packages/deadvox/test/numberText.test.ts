@@ -1,6 +1,14 @@
 import { actionText, fillText } from '@skelly/engine/input';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
-import { countText, decimalText, hundredthsText, percentText, statText, volumeText } from '@skelly/engine/text';
+import {
+  countText,
+  decimalText,
+  hundredthsText,
+  percentText,
+  statText,
+  tankText,
+  volumeText,
+} from '@skelly/engine/text';
 import { fillHint } from '@skelly/presentation/internal/ui/keyCap.ts';
 import { expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
@@ -26,6 +34,10 @@ it('leaves no float-noise tail in any kind of number text', () => {
       expect(format(value), `${name}(${value})`).toMatch(PLAIN_NUMBER);
     }
   }
+});
+
+it('never shows a tank holding more than its capacity, a fraction of a millilitre included', () => {
+  expect(tankText(1.5, 1.5)).toBe(volumeText(1.5));
 });
 
 it('rejects a raw number at every guarded text-slot boundary, at compile time', () => {

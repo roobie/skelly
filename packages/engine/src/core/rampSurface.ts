@@ -1,4 +1,5 @@
 import { convexShape } from './blockRay.ts';
+import type { ConvexSource } from './convexQuery.ts';
 import { CHUNK, localIndex, toChunk, type Vec3 } from './coords.ts';
 import type { RayShape } from './raycast.ts';
 import type { BlockDef } from './schema.ts';
@@ -696,6 +697,39 @@ export const rampPrisms = (cell: Pick<RampCell, 'rises' | 'diagonal'>, size: num
   risingTriangles(cell, size).map((triangle) =>
     Float64Array.from(triangle.flatMap(([x, height, z]) => [x, height, z, x, -size, z])),
   );
+
+/**
+ * A slope's solid in the open cell above its ground block, as convex pieces, one under each rising triangle down to the
+ * floor of the cell, measured as `rampTriangles` measures. Unlike `rampPrisms` they stop at the floor, for a query
+ * that asks of the block beneath apart.
+ */
+export const rampWedges = (cell: Pick<RampCell, 'rises' | 'diagonal'>, size: number): ConvexSource[] =>
+  risingTriangles(cell, size).map((triangle) => {
+    const vertices: Vec3[] = triangle.map(([x, height, z]) => [x, height, z]);
+    // Where the surface meets the floor, the corner above and the corner below are one.
+    const below = triangle.map(([x, height, z], corner) => (height > 0 ? vertices.push([x, 0, z]) - 1 : corner));
+    const inside = vertices.reduce(
+      (sum, vertex): Vec3 => [sum[0] + vertex[0], sum[1] + vertex[1], sum[2] + vertex[2]],
+      [0, 0, 0] as Vec3,
+    );
+    const outwards = (face: number[]): number[] => {
+      const [a, b, c] = face.map((index) => vertices[index]!);
+      const [ab, ac] = [sub(b!, a!), sub(c!, a!)];
+      const normal: Vec3 = [
+        ab[1] * ac[2] - ab[2] * ac[1],
+        ab[2] * ac[0] - ab[0] * ac[2],
+        ab[0] * ac[1] - ab[1] * ac[0],
+      ];
+      const away = sub(a!, [inside[0] / vertices.length, inside[1] / vertices.length, inside[2] / vertices.length]);
+      return dot(normal, away) > 0 ? face : [...face].reverse();
+    };
+    const sides = [0, 1, 2].map((from) => {
+      const to = (from + 1) % 3;
+      return [...new Set([from, to, below[to]!, below[from]!])];
+    });
+    const faces = [[0, 1, 2], below, ...sides].filter((face) => face.length > 2);
+    return { vertices, faces: faces.map(outwards) };
+  });
 
 /** A slope's hit belongs to its ground block, the block beneath the cell it fills. */
 const GROUND: Vec3 = [0, -1, 0];

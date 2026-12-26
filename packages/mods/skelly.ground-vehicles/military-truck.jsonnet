@@ -4,6 +4,10 @@ local vehicles = import 'packages/mods/skelly.ground-vehicles/vehicles.libsonnet
 local part = vehicles.part;
 local opens = vehicles.opens;
 local pileSize = vehicles.pileSize;
+local truckHub = 'hub_10x335';
+// One through-drive axle part serves both rear axles, so it names a site for each.
+local wheelSite(key, end) = { vehicle+: { sites+: { [key]: { near: 'Near %s wheel' % end, far: 'Far %s wheel' % end } } } };
+local wheelWork(provider, key) = { service: vehicles.wheelService(truckHub), site: { provider: provider, key: key } };
 // A bonneted cab and a cargo bed on a ladder chassis. Each wheel rests on its own axle: the release names the wheels of
 // the two rear axles for their place, so they are paired with the numbered axles here.
 local cargoTruckSites = (import 'packages/skelly-assets/built/skelly.ground-vehicles/vehicles/military_cargo_truck.placements.json').sites;
@@ -68,6 +72,10 @@ local cargoTruck = { id: 'military_cargo_truck', name: 'Military cargo truck', f
 }, wayIn={
   driver_seat: vehicles.through('cab', 'door_far'),
   bench: vehicles.through('cab', 'door_near'),
+}, work={
+  front_wheel: wheelWork('military_truck_front_axle', 'front_wheel'),
+  middle_wheel: wheelWork('military_truck_axle', 'middle_wheel'),
+  rear_wheel: wheelWork('military_truck_axle', 'rear_wheel'),
 }) };
 // The bogie twin hangs its two rear axles from a tandem bogie, whose walking beams share the load between them about a
 // trunnion midway between the axles, where the truck's own axles each hang on their own springs. It weighs one bogie
@@ -128,6 +136,7 @@ local bogieTruck = cargoTruck + {
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/military_cargo_truck_tailgate.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/military_cargo_truck_tilt.model.json',
   ],
+  vehicleMounts: [{ id: truckHub, name: 'truck hub', capability: 'wheel' }],
   items: [
     part('engine_v8_diesel', 'V8 diesel engine', pileSize, ['power'], engineVoice=vehicles.voices.engines.dieselV8) + {
       vehicle+: {
@@ -158,8 +167,8 @@ local bogieTruck = cargoTruck + {
     // speeds, after the classic Ural-4320 it is drawn from; the later generation's high gear is not this truck's. The low
     // range is the real low gear over the real high one, since the high range is direct here and the final drives carry
     // the rest.
-    part('military_truck_front_axle', 'Military truck front axle', [12, 4], ['steered', 'structure']) + { vehicle+: { finalDrive: 5.8 } } + vehicles.braked(9000),
-    part('military_truck_axle', 'Military truck rear axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.8, split: { wheels: 0.5, through: 0.5 }, coupled: true } } + vehicles.braked(8500, 6000),
+    part('military_truck_front_axle', 'Military truck front axle', [12, 4], ['steered', 'structure']) + { vehicle+: { finalDrive: 5.8 } } + vehicles.braked(9000) + wheelSite('front_wheel', 'front'),
+    part('military_truck_axle', 'Military truck rear axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.8, split: { wheels: 0.5, through: 0.5 }, coupled: true } } + vehicles.braked(8500, 6000) + wheelSite('middle_wheel', 'middle') + wheelSite('rear_wheel', 'rear'),
     part('military_truck_transfer_case', 'Military truck transfer case', [4, 3], ['transmission', 'structure']) + { vehicle+: { split: { front: 0.4, rear: 0.6 }, coupled: true, lowRange: 2.15 / 1.3 } },
     part('military_truck_front_shaft', 'Military truck front shaft', [8, 1], []),
     part('military_truck_winch', 'Military truck winch', [6, 4], []),
@@ -176,7 +185,7 @@ local bogieTruck = cargoTruck + {
     part('military_truck_levers', 'Military truck levers', [2, 3], []),
     part('military_truck_driver_seat', 'Military truck driver seat', [5, 10], ['seat']),
     part('military_truck_bench', 'Military truck bench', pileSize, ['seat']),
-    part('military_truck_wheel', 'Military truck wheel', [6, 6], ['wheel'], tyreVoice=vehicles.voices.tyres.heavy) + vehicles.tyred(vehicles.tyres.heavy),
+    part('military_truck_wheel', 'Military truck wheel', [6, 6], ['wheel'], tyreVoice=vehicles.voices.tyres.heavy) + vehicles.tyred(vehicles.tyres.heavy) + { vehicle+: { mount: truckHub } },
     part('military_truck_door', 'Military truck door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
     part('military_truck_wing', 'Military truck wing', pileSize, ['structure', 'protection']),
     part('military_truck_rear_mudguard', 'Military truck rear mudguard', pileSize, ['protection']),

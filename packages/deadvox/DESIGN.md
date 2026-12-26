@@ -3778,13 +3778,19 @@ kinds would otherwise put a fused mass over its smaller neighbours, while a
 single kind whose spacing keeps its boxes apart keeps every spiral point. The
 scenario's horde count budget bounds the whole release, the sum of its members,
 because that is what arrives at once. Where a release arrives is content, an
-anchor; the spread only lays its members out around it. A released horde keeps its target until it
+anchor; the spread only lays its members out around it. A release fires where
+nothing is loaded, so each member is placed by the generator's floor alone and
+asked once its own ground is ready whether it stands clear, because one left
+inside a hillside, a trunk or a wall never moves. Where no spot near can hold
+it, it goes on top of what is there, since a wave that arrives short has
+silently broken its budget. A released horde keeps its target until it
 arrives, so a wave sent from far away still comes; that point then becomes its
 home. A sound it hears on the way replaces that target, because hearing is the
 only way a wave learns where the plant is; see
 `docs/holdout.md`, "Waves and attention". Released into unloaded terrain, it waits like any unloaded actor until the abstract tier of
 `EPIC.md`, "4b. The region", moves it. See `packages/engine/src/core/actorSystem.ts`,
-`ActorSystem.releaseHordes`, and `packages/engine/src/core/hordeSpread.ts`, `hordeSpread`.
+`ActorSystem.releaseHordes`, `packages/engine/src/core/hordeSpread.ts`, `hordeSpread`, and
+`packages/engine/src/core/actorStanding.ts`, `standingSpot`.
 
 ### Hordes at a tower's legs
 
