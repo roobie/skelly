@@ -292,6 +292,24 @@ interface ReachabilityRunContext {
   readonly recordNonDebugBaseline?: ((baseline: NonDebugBaseline) => void) | undefined;
 }
 
+/**
+ * Exact set of sites that stack-wide reachability reads for a demo or debug start: its own site plus every non-demo
+ * layout and every scenario. Passing this explicitly prevents unrelated `demo: true` layouts added by look packs from
+ * reading the whole `layouts` map and invalidating cached starts.
+ */
+const demoStartSites = (registry: Registry, start: StartDef): string[] => {
+  const sites = new Set<string>([start.site]);
+  for (const layout of registry.layouts.values()) {
+    if (!layout.demo) {
+      sites.add(layout.id);
+    }
+  }
+  for (const id of registry.scenarios.keys()) {
+    sites.add(id);
+  }
+  return [...sites].sort();
+};
+
 const checkSingleStartCapability = (ctx: ReachabilityRunContext, start: StartDef): ContentIssue[] => {
   const { registry, packs, write, described, reuse, getIndex, recipeScope } = ctx;
   const isProd = isProductionStart(registry, packs, start);
@@ -301,10 +319,11 @@ const checkSingleStartCapability = (ctx: ReachabilityRunContext, start: StartDef
   const isHoldout =
     isProd && start.id === 'holdout' && startOwner === HOLDOUT_PACK_ID && scenarioOwner === HOLDOUT_PACK_ID;
   const recipes = recipeScope(start);
+  const selectedSites = isProd ? [start.site] : demoStartSites(registry, start);
   const id = JSON.stringify([
     'startReachability',
     start.id,
-    isProd ? start.site : '*',
+    isProd ? start.site : selectedSites,
     isHoldout,
     recipeScopeKey(recipes),
   ]);
@@ -314,7 +333,7 @@ const checkSingleStartCapability = (ctx: ReachabilityRunContext, start: StartDef
     const currentStart = reading.starts.get(start.id)!;
     const index = withIndexRegistry(getIndex(), reading);
     const reachable = checkStartReachability(reading, currentStart, {
-      ...(isProd ? { sites: new Set([currentStart.site]) } : {}),
+      sites: new Set(selectedSites),
       ...(recipes === undefined ? {} : { recipes }),
       index,
       reuse,

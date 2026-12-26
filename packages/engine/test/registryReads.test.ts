@@ -65,6 +65,21 @@ describe('registry read memo', () => {
     }
   });
 
+  it('retains a baseline entry across an intervening differing registry', () => {
+    const memo = new RegistryReadMemo();
+    let walks = 0;
+    const read = (registry: Registry) => {
+      walks += 1;
+      return registry.loot.get('fixture_desk');
+    };
+    const baseline = registryWith([['fixture_desk', { entries: [{ item: 'fixture_a' }] }]]);
+    const override = registryWith([['fixture_desk', { entries: [{ item: 'fixture_b' }] }]]);
+    expect(memo.run(baseline, 'id', read)).toEqual({ entries: [{ item: 'fixture_a' }] });
+    expect(memo.run(override, 'id', read)).toEqual({ entries: [{ item: 'fixture_b' }] });
+    expect(memo.run(baseline, 'id', read)).toEqual({ entries: [{ item: 'fixture_a' }] });
+    expect(walks).toBe(2);
+  });
+
   it('never reuses a computation that read something other than data', () => {
     const memo = new RegistryReadMemo();
     let walks = 0;

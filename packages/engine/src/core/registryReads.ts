@@ -29,19 +29,39 @@ interface Entry {
  * first filled the memo, so results do not depend on the order registries are asked of. The memo keeps the values it
  * was shown, so no registry may change while it holds them.
  */
+/** Bounded per-id LRU size so a single differing selection does not evict a shared baseline entry. */
+const MAX_MEMO_ENTRIES = 8;
+
 export class RegistryReadMemo {
-  private readonly entries = new Map<string, Entry>();
+  private readonly entries = new Map<string, Entry[]>();
   private readonly plain = new WeakMap<object, boolean>();
 
   /** `id` names one computation, whose result type the caller keeps the same on every call. */
   run<T>(registry: Registry, id: string, compute: (registry: Registry) => T): T {
-    const entry = this.entries.get(id);
-    if (entry && this.unchanged(registry, entry.reads)) {
-      return entry.value as T;
+    const bucket = this.entries.get(id);
+    if (bucket) {
+      for (let index = 0; index < bucket.length; index += 1) {
+        const entry = bucket[index]!;
+        if (this.unchanged(registry, entry.reads)) {
+          if (index > 0) {
+            bucket.splice(index, 1);
+            bucket.unshift(entry);
+          }
+          return entry.value as T;
+        }
+      }
     }
     const reads: Reads = new Map();
     const value = compute(this.recording(registry, reads));
-    this.entries.set(id, { reads, value });
+    const entry: Entry = { reads, value };
+    if (bucket) {
+      bucket.unshift(entry);
+      if (bucket.length > MAX_MEMO_ENTRIES) {
+        bucket.length = MAX_MEMO_ENTRIES;
+      }
+    } else {
+      this.entries.set(id, [entry]);
+    }
     return value;
   }
 
