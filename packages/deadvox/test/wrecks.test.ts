@@ -7,6 +7,7 @@ import { blockingBoxes, projectBuild } from '@skelly/engine/internal/core/vehicl
 import { drawVehicleState, type HandSet } from '@skelly/engine/internal/core/vehicleState.ts';
 import { registerLayoutVehicles } from '@skelly/engine/internal/game/layoutVehicles.ts';
 import { decodeSave } from '@skelly/engine/save';
+import { starterRefusal } from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   blockId,
@@ -49,6 +50,25 @@ const drawn = (blueprint: Blueprint, placementKey: string, state = states[0]!, h
 const roleOf = (part: string) => registry.items.get(part)!.vehicle!;
 const wheelsOf = ({ fittings }: Blueprint): string[] =>
   fittings.filter(({ part }) => roleOf(part).capabilities.includes('wheel')).map(({ id }) => id);
+
+/** A state of a test's own, differing from a shipped one in what it takes. */
+const fixtureState = (groups: (typeof states)[number]['groups'], mustTake: string[]) => ({
+  ...states[0]!,
+  id: 'fixture_state',
+  groups,
+  mustTake,
+});
+
+const issuesWith = (
+  state: (typeof states)[number],
+  vehicle: Parameters<typeof parkedVehicleIssues>[1][number],
+): string[] => {
+  const content = { ...registry, vehicleStates: new Map([[state.id, state]]) } as Registry;
+  return parkedVehicleIssues(content, [{ ...vehicle, state: state.id }]).map(([, path]) => path);
+};
+
+const register = (runtime: Runtime, placements: Placement[]): void =>
+  registerLayoutVehicles(runtime.inventory, placements, scale.blockSize);
 
 /** A placement `at` blocks east of the spawn, standing on the floor. */
 const placed = (blueprint: string, at: number, rest: Partial<Placement> = {}): Placement => ({
@@ -116,20 +136,35 @@ describe('the draw of a wreck', () => {
     expect(hanging).toEqual([]);
   });
 
-  it('always takes a wheel, the engine or the gearbox', () => {
-    const spared = states.flatMap((state) =>
-      whole.flatMap((blueprint) =>
-        keys.flatMap((key) => {
-          const gone = new Set(drawn(blueprint, key, state).removed);
-          const took = blueprint.fittings.some(
-            ({ id, part }) =>
-              gone.has(id) && roleOf(part).capabilities.some((c) => ['wheel', 'power', 'transmission'].includes(c)),
-          );
-          return took ? [] : [`${state.id} ${blueprint.id} ${key}`];
-        }),
-      ),
-    );
-    expect(spared).toEqual([]);
+  it('takes the rest of the wheels when the placement takes one, so the wreck cannot be driven off', () => {
+    const car = registry.vehicleBlueprints.get('hatchback')!;
+    const [one] = wheelsOf(car);
+    const state = fixtureState({ wheel: { gone: 0, together: true } }, ['wheel']);
+    const tank = car.fittings.find(({ part }) => roleOf(part).capabilities.includes('fuel'))!;
+    const { capacityMicrolitres } = registry.items.get(tank.part)!.vessel!;
+    const fuel = car.fittings.map(({ part }) => roleOf(part).engine?.fuel).find((found) => found !== undefined)!;
+    const { removed } = drawn(car, 'wreck.0', state, { removed: [one!] });
+    const runtime = session();
+    register(runtime, [
+      placed(car.id, 0, {
+        removed: [...removed],
+        liquids: { [tank.id]: { liquid: fuel, volumeMicrolitres: capacityMicrolitres } },
+      }),
+    ]);
+    expect(starterRefusal(registry, builds(runtime)[0]!)).toBeDefined();
+  });
+
+  it('takes a part named like a group by itself', () => {
+    const car = registry.vehicleBlueprints.get('hatchback')!;
+    const mirror = car.fittings.find(({ part }) => roleOf(part).group === 'mirror')!;
+    const renamed = {
+      ...car,
+      fittings: car.fittings.map((fitting) => (fitting.id === mirror.id ? { ...fitting, id: 'wheel' } : fitting)),
+    };
+    const state = fixtureState({ wheel: { gone: 1, together: true }, mirror: { gone: 0 } }, ['wheel']);
+    const { removed } = drawn(renamed, 'wreck.0', state);
+    expect(removed).toEqual(expect.arrayContaining(wheelsOf(car)));
+    expect(removed).not.toContain('wheel');
   });
 
   it('leaves each part its placement names by hand as the placement has it', () => {
@@ -246,5 +281,38 @@ describe('what may be parked', () => {
     );
     const wear = Object.fromEntries(must.map(({ id }) => [id, 0.5]));
     expect(issues({ blueprint: car.id, placementKey: 'probe', state: states[0]!.id, wear })).toContain('.state');
+    // One gone by hand does not stand for a group that goes together.
+    const [one, ...rest] = wheelsOf(car);
+    const kept = Object.fromEntries(must.map(({ id }) => [id, 0.5]).filter(([id]) => id !== one));
+    expect(rest).not.toEqual([]);
+    const together = fixtureState({ wheel: { gone: 0, together: true } }, ['wheel']);
+    expect(issuesWith(together, { blueprint: car.id, placementKey: 'probe', removed: [one!], wear: kept })).toContain(
+      '.state',
+    );
+  });
+
+  it('refuses a state whose takings could leave no build, unless the placement holds what the build needs', () => {
+    const car = registry.vehicleBlueprints.get('hatchback')!;
+    const state = fixtureState({ wheel: { gone: 0, together: true }, structure: { gone: 0.01 } }, ['wheel']);
+    const parked = { blueprint: car.id, placementKey: 'probe' };
+    expect(issuesWith(state, parked)).toContain('.state');
+    const wear = Object.fromEntries(
+      car.fittings.filter(({ part }) => roleOf(part).capabilities.includes('structure')).map(({ id }) => [id, 0.5]),
+    );
+    expect(issuesWith(state, { ...parked, wear })).toEqual([]);
+  });
+
+  it('takes what rests on a part removed by hand with it, on a vehicle with a state alone', () => {
+    const car = registry.vehicleBlueprints.get('hatchback')!;
+    const engine = car.fittings.find(({ part }) => roleOf(part).engine)!;
+    const resting = car.fittings.find(({ supportedBy }) => supportedBy.includes(engine.id))!;
+    const parked = { blueprint: car.id, placementKey: 'probe', removed: [engine.id] };
+    expect(issues(parked)).toContain('.removed');
+    expect(issues({ ...parked, state: states[0]!.id })).toEqual([]);
+    expect(issues({ ...parked, state: states[0]!.id, wear: { [resting.id]: 0.5 } })).not.toEqual([]);
+    const runtime = session();
+    register(runtime, [placed(car.id, 0, { removed: [engine.id], state: states[0]!.id })]);
+    const ids = builds(runtime)[0]!.fittings.map(({ id }) => id);
+    expect(ids).not.toContain(resting.id);
   });
 });

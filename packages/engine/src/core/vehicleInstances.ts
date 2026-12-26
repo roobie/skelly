@@ -559,7 +559,7 @@ const projectVehicleFitting = (registry: Registry, fitting: VehicleInstance['fit
 };
 
 /** A build's sites under the same rule content is checked by (`vehicleBlueprint.ts`, `vehicleSitesIssues`). */
-const assertSites = (registry: Registry, vehicle: VehicleInstance): void => {
+const assertSites = (registry: Registry, vehicle: Pick<VehicleInstance, 'sites' | 'fittings'>): void => {
   const fitted = new Map(vehicle.fittings.map(({ id, item }) => [id, item.type]));
   const [issue] = vehicleSitesIssues(registry, vehicle.sites, (support) => fitted.get(support));
   if (issue) {
@@ -583,7 +583,10 @@ export const buildDrive = (
   return admission.topology;
 };
 
-const validateBuild = (registry: Registry, vehicle: VehicleInstance): void => {
+const validateBuild = (
+  registry: Registry,
+  vehicle: Pick<VehicleInstance, 'blueprint' | 'sites' | 'fittings'>,
+): void => {
   if (vehicle.blueprint !== undefined && !registry.vehicleBlueprints.has(vehicle.blueprint)) {
     throw new Error(`Unknown vehicle blueprint ${vehicle.blueprint}`);
   }
@@ -623,6 +626,19 @@ const validateBuild = (registry: Registry, vehicle: VehicleInstance): void => {
     }
   }
   buildDrive(vehicle, placed);
+};
+
+/** Why `build` could not be held, by the checks every held build has passed. */
+export const buildProblem = (
+  registry: Registry,
+  build: Pick<VehicleInstance, 'blueprint' | 'sites' | 'fittings'>,
+): string | undefined => {
+  try {
+    validateBuild(registry, build);
+    return undefined;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
 };
 
 /**

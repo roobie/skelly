@@ -1,9 +1,12 @@
+import { cargoSpaceItem } from './cargoSpace.ts';
 import type { Registry } from './content.ts';
+import { ItemFactory } from './items.ts';
 import { vesselAccepts } from './liquids.ts';
 import type { LayoutVehicle, VehicleFittingDef } from './schema.ts';
-import { loadVehicleBlueprint, supportProblems } from './vehicleBlueprint.ts';
+import { fallenWith, loadVehicleBlueprint, supportProblems } from './vehicleBlueprint.ts';
+import { buildProblem, copyVehiclePlacement } from './vehicleInstances.ts';
 import { driverSeatAmong } from './vehicleSeat.ts';
-import { keepsAllItMustLose } from './vehicleState.ts';
+import { keepsAllItMustLose, mostItCouldLose } from './vehicleState.ts';
 
 type ParkedVehicle = Pick<
   LayoutVehicle,
@@ -31,13 +34,15 @@ const liquidIssue = (
 
 /**
  * What is wrong with the parts a parked vehicle or a furniture vehicle look says are gone: one the blueprint lacks or
- * names twice, one also given a state only a fitted part has, none left, or one a kept part rests on.
+ * names twice, one also given a state only a fitted part has, none left, or one a kept part rests on. A vehicle with a
+ * state loses what rests on a part with it, as its draw has it, so only one the placement also keeps is refused.
  */
 export const removedIssues = (
-  vehicle: Pick<ParkedVehicle, 'wear' | 'liquids' | 'open' | 'removed'>,
+  vehicle: Pick<ParkedVehicle, 'wear' | 'liquids' | 'open' | 'removed' | 'state'>,
   blueprint: { readonly id: string; readonly fittings: readonly VehicleFittingDef[] },
 ): [path: string, message: string][] => {
   const removed = vehicle.removed ?? [];
+  const gone = vehicle.state === undefined ? new Set(removed) : fallenWith(blueprint.fittings, removed);
   const states = [
     ['worn', Object.keys(vehicle.wear ?? {})],
     ['filled', Object.keys(vehicle.liquids ?? {})],
@@ -55,11 +60,39 @@ export const removedIssues = (
       ids.includes(fittingId) ? [[path, `"${fittingId}" is gone, so it cannot also stand ${state}`]] : [],
     );
   });
-  const kept = blueprint.fittings.filter(({ id }) => !removed.includes(id));
+  const fallen = states.flatMap(([state, ids]): [string, string][] =>
+    ids
+      .filter((id) => gone.has(id) && !removed.includes(id))
+      .map((id) => ['.removed', `"${id}" rests on a removed part, so it cannot also stand ${state}`]),
+  );
+  const kept = blueprint.fittings.filter(({ id }) => !gone.has(id));
   if (kept.length === 0) {
     return [...issues, ['.removed', `takes every part of "${blueprint.id}", so no vehicle is left`]];
   }
-  return [...issues, ...supportProblems(kept).map((message): [string, string] => ['.removed', message])];
+  return [...issues, ...fallen, ...supportProblems(kept).map((message): [string, string] => ['.removed', message])];
+};
+
+/** Why the build of `blueprint` without `gone`, with `open` standing open, could not be held. */
+const buildWithout = (
+  registry: Registry,
+  { id, fittings }: { readonly id: string; readonly fittings: readonly VehicleFittingDef[] },
+  gone: ReadonlySet<string>,
+  open: readonly string[],
+): string | undefined => {
+  const factory = new ItemFactory();
+  return buildProblem(registry, {
+    blueprint: id,
+    sites: fittings.map(copyVehiclePlacement),
+    fittings: fittings
+      .filter((fitting) => !gone.has(fitting.id))
+      .map((fitting) => ({
+        ...copyVehiclePlacement(fitting),
+        ...(open.includes(fitting.id) && { open: true as const }),
+        item: fitting.cargo
+          ? cargoSpaceItem(factory, registry, fitting.part, fitting.cargo)
+          : factory.create(registry, fitting.part),
+      })),
+  });
 };
 
 /**
@@ -90,9 +123,12 @@ const stateIssues = (registry: Registry, vehicle: ParkedVehicle): [path: string,
     return [['.state', `no vehicle state "${vehicle.state}"`]];
   }
   const blueprint = registry.vehicleBlueprints.get(vehicle.blueprint)!;
-  return keepsAllItMustLose(registry, state, blueprint, vehicle)
-    ? [['.state', `"${state.id}" must take a part of ${state.mustTake.join(' or ')}, and all of them are kept`]]
-    : [];
+  if (keepsAllItMustLose(registry, state, blueprint, vehicle)) {
+    return [['.state', `"${state.id}" must take a part of ${state.mustTake.join(' or ')}, and all of them are kept`]];
+  }
+  const worst = mostItCouldLose(registry, state, blueprint, vehicle);
+  const problem = buildWithout(registry, blueprint, worst, vehicle.open ?? []);
+  return problem === undefined ? [] : [['.state', `"${state.id}" can leave no build of "${blueprint.id}": ${problem}`]];
 };
 
 /**

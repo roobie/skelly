@@ -59,7 +59,10 @@ interface Unit {
   readonly fittings: readonly string[];
 }
 
-/** Every unit the draw may take, in the order a tie between them is settled. */
+/**
+ * Every unit the draw may still take. A group that goes together is keyed apart from the parts of their own, since a
+ * group and a fitting may carry one name.
+ */
 const unitsOf = (
   registry: Registry,
   state: VehicleStateDef,
@@ -67,21 +70,38 @@ const unitsOf = (
   hand: HandSet,
 ): readonly Unit[] => {
   const held = heldBy(fittings, hand);
-  const gone = new Set(hand.removed);
+  const gone = fallenWith(fittings, hand.removed ?? []);
   const grouped = fittings.flatMap(({ id, part }) => {
     const group = groupOf(registry, state, part);
     return group === undefined || gone.has(id) ? [] : [{ id, group }];
   });
   const units = new Map<string, Unit & { fittings: string[] }>();
   for (const { id, group } of grouped) {
-    const unit = state.groups[group]!.together ? group : id;
-    const found = units.get(unit) ?? { id: unit, group, fittings: [] };
+    const together = state.groups[group]!.together === true;
+    const key = together ? `group:${group}` : `fitting:${id}`;
+    const found = units.get(key) ?? { id: together ? group : id, group, fittings: [] };
     found.fittings.push(id);
-    units.set(unit, found);
+    units.set(key, found);
   }
-  return [...units.values()]
-    .filter((unit) => !unit.fittings.some((id) => held.has(id)))
-    .sort((a, b) => (a.id < b.id ? -1 : 1));
+  return [...units.values()].filter((unit) => !unit.fittings.some((id) => held.has(id)));
+};
+
+/**
+ * Whether the hand has already taken what a draw must take: a part of a group `state` must take, or every part of one
+ * that goes together, so one wheel off by hand does not spare the other three.
+ */
+const handTakesOne = (
+  registry: Registry,
+  state: VehicleStateDef,
+  fittings: readonly VehicleFittingDef[],
+  hand: HandSet,
+): boolean => {
+  const gone = fallenWith(fittings, hand.removed ?? []);
+  const went = ({ id }: VehicleFittingDef) => gone.has(id);
+  return state.mustTake.some((group) => {
+    const parts = fittings.filter(({ part }) => groupOf(registry, state, part) === group);
+    return state.groups[group]?.together ? parts.length > 0 && parts.every(went) : parts.some(went);
+  });
 };
 
 /** Whether the hand keeps everything the state must take, so no draw can give the vehicle it asks for. */
@@ -90,14 +110,28 @@ export const keepsAllItMustLose = (
   state: VehicleStateDef,
   blueprint: VehicleBlueprintDef,
   hand: HandSet,
-): boolean => {
-  const gone = new Set(hand.removed);
-  return !(
-    blueprint.fittings.some(
-      ({ id, part }) => gone.has(id) && state.mustTake.includes(groupOf(registry, state, part) ?? ''),
-    ) || unitsOf(registry, state, blueprint.fittings, hand).some(({ group }) => state.mustTake.includes(group))
+): boolean =>
+  !(
+    handTakesOne(registry, state, blueprint.fittings, hand) ||
+    unitsOf(registry, state, blueprint.fittings, hand).some(({ group }) => state.mustTake.includes(group))
   );
-};
+
+/**
+ * All that any draw could take at once: each unit whose group has a chance or must give a part, what the hand took,
+ * and all that rests on those.
+ */
+export const mostItCouldLose = (
+  registry: Registry,
+  state: VehicleStateDef,
+  blueprint: VehicleBlueprintDef,
+  hand: HandSet,
+): ReadonlySet<string> =>
+  fallenWith(blueprint.fittings, [
+    ...(hand.removed ?? []),
+    ...unitsOf(registry, state, blueprint.fittings, hand)
+      .filter(({ group }) => state.groups[group]!.gone > 0 || state.mustTake.includes(group))
+      .flatMap(({ fittings }) => fittings),
+  ]);
 
 interface Draw {
   /** The number in [0, 1) that is this vehicle's and this purpose's alone, whatever other parts it has. */
@@ -124,7 +158,12 @@ const takenUnits = (state: VehicleStateDef, units: readonly Unit[], goneByHand: 
   if (!(goneByHand || taken.some(must))) {
     let nearest: (typeof drawn)[number] | undefined;
     for (const candidate of drawn.filter(must)) {
-      nearest = nearest && nearest.miss <= candidate.miss ? nearest : candidate;
+      // Equal misses go to the unit first by its authored name, a group's or a fitting's, however the parts are listed.
+      const closer =
+        nearest === undefined ||
+        candidate.miss < nearest.miss ||
+        (candidate.miss === nearest.miss && candidate.unit.id < nearest.unit.id);
+      nearest = closer ? candidate : nearest;
     }
     if (nearest) {
       taken.push(nearest);
@@ -146,9 +185,7 @@ export const drawVehicleState = (
   const draws = drawsOf(seed, placementKey);
   const { fittings } = blueprint;
   const group = (fitting: VehicleFittingDef) => groupOf(registry, state, fitting.part);
-  const goneByHand = fittings.some(
-    (fitting) => hand.removed?.includes(fitting.id) && state.mustTake.includes(group(fitting) ?? ''),
-  );
+  const goneByHand = handTakesOne(registry, state, fittings, hand);
   const taken = takenUnits(state, unitsOf(registry, state, fittings, hand), goneByHand, draws);
   const gone = fallenWith(fittings, [...(hand.removed ?? []), ...taken]);
 
