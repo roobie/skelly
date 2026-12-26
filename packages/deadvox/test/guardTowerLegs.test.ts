@@ -441,13 +441,15 @@ it.each([1, 2])("harms a besieged leg by the striker's own share of what %i time
   const strength = LEG_STEEL.minimumStrength;
   const takes = times * LEG.siegeLeg!.durability;
   const strike = () => besiege(blowPast(strength), 2);
-  let outcome = strike();
-  expect(damage() / LEG_STEEL.durability).toBeCloseTo(strength / takes);
-  // One blow to spare, for a sum that rounds just short.
-  for (let blows = 1; blows <= Math.ceil(takes / strength) && outcome === 'damaged'; blows++) {
-    outcome = strike();
+  expect(strike()).toBe('damaged');
+  expect(damage() / LEG_STEEL.durability).toBeCloseTo(strength / takes, 10);
+  const breaking = Math.ceil(takes / strength);
+  for (let blows = 2; blows < breaking; blows++) {
+    expect(strike()).toBe('damaged');
   }
-  expect(outcome).toBe('broken');
+  // One blow to spare, for a sum that rounds just short of the leg's.
+  const last = strike();
+  expect(last === 'damaged' ? strike() : last).toBe('broken');
 });
 
 it('harms a leg outside a siege as much whatever it takes in one', () => {
