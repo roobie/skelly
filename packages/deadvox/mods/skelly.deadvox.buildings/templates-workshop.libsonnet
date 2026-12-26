@@ -14,7 +14,7 @@
         "D": { "furniture": "wood_door", "facing": "s" },
         "E": { "furniture": "wood_door", "facing": "e" },
         "L": { "furniture": "workshop_lift", "facing": "n" },
-        "V": import 'stripped-4x4.libsonnet',
+        "V": { "vehicle": { "blueprint": "classic_4x4", "facing": "e", "state": "yard" } },
         "S": { "vehicle": { "blueprint": "saloon", "facing": "e", "state": "yard" } },
         "P": { "furniture": "workshop_service_pit", "facing": "e" },
         "B": { "furniture": "crate", "loot": "workshop_filler" },

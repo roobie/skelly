@@ -419,29 +419,7 @@
           "vehicle": {
             "blueprint": "classic_4x4",
             "facing": "e",
-            "removed": [
-              "bonnet",
-              "front_wing_near",
-              "front_wing_far",
-              "headlamp_near",
-              "headlamp_far",
-              "front_bumper",
-              "rear_bumper",
-              "front_door_near",
-              "front_door_far",
-              "tailgate_upper",
-              "tailgate_lower",
-              "spare_wheel",
-              "front_wheel_near",
-              "front_wheel_far",
-              "rear_wheel_near",
-              "rear_wheel_far",
-              "tow_hitch",
-              "door_mirror_near",
-              "door_mirror_far",
-              "front_lamp_near",
-              "front_lamp_far"
-            ]
+            "state": "yard"
           }
         },
         "W": {

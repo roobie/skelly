@@ -13,8 +13,7 @@
     buildings: [
       { template: 'workshop_hall', position: [0, 21, 0], rotation: 0, storeys: 1 },
     ],
-    // Inside the roller door, facing in and to the right: the saloon stands nearer, the stripped 4×4 beyond the empty
-    // lift.
+    // Inside the roller door, facing in and to the right: the saloon stands nearer, the 4×4 beyond the empty lift.
     player: { position: [9, 21.5, 1.5], bearing: 235 },
     actors: [],
     woodlands: [],

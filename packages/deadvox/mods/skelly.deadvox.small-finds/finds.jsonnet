@@ -63,7 +63,7 @@ local tent(piece, facing='n') = { furniture: piece, fixed: true } + (if facing =
       ['............', '.VVVVV......', '.VVVVV......', '.VVVVV......', '.VVVVV......', '.VVVVV......', '.VVVVV..CC..', '.VVVVV..CC..', '.VVVVV......', '.VVVVV......', '.VVVVV......', '............'],
       ['............', '.VVVVV......', '.VVVVV......', '.VVVVV......', '.VVVVV......', '.VVVVV......', '.VVVVV......', '.VVVVV......', '.VVVVV......', '.VVVVV......', '.VVVVV......', '............'],
       ['............', '.VVVVV......', '.VVVVV......', '.VVVVV......', '.VVVVV......', '.VVVVV......', '.VVVVV......', '.VVVVV......', '.VVVVV......', '.VVVVV......', '.VVVVV......', '............'],
-    ], { V: import '../skelly.deadvox.buildings/stripped-4x4.libsonnet', C: stock('wayside_wreck_find') }),
+    ], { V: { vehicle: { blueprint: 'classic_4x4', facing: 'e', state: 'yard' } }, C: stock('wayside_wreck_find') }),
     // A lone army tent of canvas on poles, its pieces from `../skelly.deadvox.camp/army-tent.libsonnet`: a cot either
     // side of the aisle between its two doors, and a footlocker at the foot of one.
     find('small_army_tent', [12, 7, 8], [
