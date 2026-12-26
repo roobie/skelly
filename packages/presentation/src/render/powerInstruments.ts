@@ -99,7 +99,8 @@ function instrumentKit() {
     return mesh;
   };
   const lamp = (row: LampPlace, name: string, parent = group, glow = row.color) => {
-    const lens = new Mesh(new SphereGeometry(1), material(row.color));
+    // A few centimetres wide, so a finer ball shows no difference even at arm's length.
+    const lens = new Mesh(new SphereGeometry(1, 12, 8), material(row.color));
     lens.name = name;
     lens.position.set(...row.position);
     lens.scale.set(...(row.size.map((value) => value / 2) as [number, number, number]));

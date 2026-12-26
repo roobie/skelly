@@ -18,7 +18,7 @@ const box = (position: Vec3, size: Vec3, color: string) => ({ position, size, co
 const pair = (x: number) => [-x, x];
 type Axis = 'x' | 'y' | 'z';
 type Point = [at: number, radius: number];
-const round = (color: string, sides = 12) => ({ color, sides });
+const round = (color: string, sides = 8) => ({ color, sides });
 /** A round part along `axis` through `position`, closed at both ends. */
 const turned = (axis: Axis, position: Vec3, points: Point[], finish: ReturnType<typeof round>) => {
   const [first, last] = [points[0]!, points.at(-1)!];
@@ -74,7 +74,7 @@ const head = [
       ]),
       [0.57, 0.05],
     ],
-    round(fins),
+    round(fins, 10),
   ),
   turned(
     'z',
@@ -98,13 +98,13 @@ const yoke = [
   ...pair(0.31).flatMap((x) => [
     box([x, -0.68, 0.02], [0.12, 0.6, 0.48], plate),
     box([x, 0, 0.1], [0.12, 0.8, 0.2], plate),
-    drum('x', [x, 0, 0], [0.12, 0.15], round(trim)),
+    drum('x', [x, 0, 0], [0.12, 0.15], round(trim, 12)),
   ]),
   box([0, 0.4, 0.1], [0.74, 0.08, 0.4], plate),
   // The capacitor bank between the arms, with a thick cable up one of them to the trunnion.
   box([0, -0.7, 0.16], [0.48, 0.54, 0.26], casing),
   box([0, -0.52, 0.16], [0.484, 0.05, 0.264], warning),
-  ...pair(0.12).map((x) => drum('y', [x, -0.41, 0.17], [0.05, 0.06], round(black, 8))),
+  ...pair(0.12).map((x) => drum('y', [x, -0.41, 0.17], [0.05, 0.06], round(black))),
   box([0.41, -0.36, 0.1], [0.07, 0.75, 0.07], black),
   box([0.41, 0, 0.05], [0.07, 0.07, 0.17], black),
   box([-0.375, -0.66, 0.02], [0.02, 0.32, 0.32], trim),

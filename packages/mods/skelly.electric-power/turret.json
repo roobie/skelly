@@ -98,7 +98,7 @@
                 }
               ],
               "position": [0, 0.2, 0],
-              "sides": 12
+              "sides": 8
             },
             {
               "color": "#545d66",
@@ -196,7 +196,7 @@
                 }
               ],
               "position": [0, 0, 0],
-              "sides": 12
+              "sides": 10
             },
             {
               "axis": "z",
@@ -228,7 +228,7 @@
                 }
               ],
               "position": [0, 0, 0],
-              "sides": 12
+              "sides": 8
             }
           ],
           "kind": "turret",
