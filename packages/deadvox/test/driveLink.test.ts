@@ -22,7 +22,13 @@ it.each([
     engine: { registry },
     body: { pos: [0, 0, 0] },
     inventory,
-    seat: { occupied: undefined, sit: (id: number) => (sat.push(id), 'seated') },
+    seat: {
+      occupied: undefined,
+      sit: (id: number) => {
+        sat.push(id);
+        return 'seated';
+      },
+    },
     showNotice: () => undefined,
   } as unknown as DebugHooks;
 

@@ -869,7 +869,10 @@ describe('what a drawing reads of a car', () => {
     const way = ownDoorway(f.session);
     f.session.seat.door(way);
     f.run(3);
-    expect(f.session.seat.leave(way)).toBe('left');
+    const left = f.session.seat.leave(way);
+    if (left !== 'left') {
+      throw new Error(`The driver did not get out: ${left}`);
+    }
   };
   /** The driver gets back in and shuts the door behind them. */
   const getIn = (f: ReturnType<typeof fixture>): void => {

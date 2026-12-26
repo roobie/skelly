@@ -1,5 +1,5 @@
-import { selectBundledMods } from '@skelly/engine/packs';
 import { Inventory } from '@skelly/engine/inventory';
+import { selectBundledMods } from '@skelly/engine/packs';
 import { starterRefusal } from '@skelly/engine/vehicles';
 import { BlockEntities } from '@skelly/engine/world';
 import { expect, it } from 'vitest';

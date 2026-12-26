@@ -22,13 +22,12 @@ const fuel = (liquid: string, litres: number, tank = 'fuel_tank') => ({
   [tank]: { liquid, volumeMicrolitres: litres * 1_000_000 },
 });
 const gasoline = fuel('gasoline', 30);
-const parked = (blueprint: string, key: string, z: number, liquids: ReturnType<typeof fuel>, open: string[] = []) => ({
+const parked = (blueprint: string, key: string, z: number, liquids: ReturnType<typeof fuel>) => ({
   blueprint,
   placementKey: `vehicleYardLook.${key}`,
   position: [6, ground, z],
   facing: 'n',
   liquids,
-  ...(open.length > 0 ? { open } : {}),
 });
 const sitesX = 20;
 // The donor's wheels read as used but sound: worth taking, and still not the saloon's factory ones by the dot beside
@@ -89,15 +88,18 @@ export default {
       ],
       vehicles: [
         parked('classic_4x4', 'classic4x4', 0, gasoline),
-        parked('classic_4x4', 'classic4x4Open', -4, gasoline, [
-          'front_door_near',
-          'front_door_far',
-          'front_seat_near',
-          'front_seat_back_far',
-          'rear_squab',
-          'tailgate_upper',
-          'tailgate_lower',
-        ]),
+        {
+          ...parked('classic_4x4', 'classic4x4Open', -4, gasoline),
+          open: [
+            'front_door_near',
+            'front_door_far',
+            'front_seat_near',
+            'front_seat_back_far',
+            'rear_squab',
+            'tailgate_upper',
+            'tailgate_lower',
+          ],
+        },
         parked('military_cargo_truck', 'militaryCargoTruck', 4.5, fuel('diesel', 100)),
         // Short the front wheel on the hatchback's side.
         { ...parked('saloon', 'saloon', -8.5, gasoline), removed: ['front_wheel_far'] },
