@@ -496,7 +496,11 @@ const pushUniqueString = (list: string[], value: string): void => {
   }
 };
 
-const addVariantActorCount = (list: { readonly actor: string; readonly count: number }[], actor: string, count: number): void => {
+const addVariantActorCount = (
+  list: { readonly actor: string; readonly count: number }[],
+  actor: string,
+  count: number,
+): void => {
   if (count <= 0) {
     return;
   }
@@ -579,6 +583,33 @@ const maxMarginalSummaries = (summaries: readonly MarginalSummary[]): MarginalSu
   return out;
 };
 
+const scaleQuantity = (value: number, mult: number): number =>
+  value === Number.POSITIVE_INFINITY ? value : value * mult;
+
+const scaleMapInto = (
+  target: Map<string, number>,
+  source: ReadonlyMap<string, number>,
+  mult: number,
+  addFn: (map: Map<string, number>, key: string, value: number) => void,
+): void => {
+  for (const [key, value] of source) {
+    addFn(target, key, scaleQuantity(value, mult));
+  }
+};
+
+const scaleDamagedBinsInto = (out: MarginalSummary, src: MarginalSummary, mult: number): void => {
+  for (const [id, bins] of src.damagedItems) {
+    for (const bin of bins) {
+      recordDamagedItemBin(out.damagedItems, id, scaleQuantity(bin.count, mult), bin.condition);
+    }
+  }
+  for (const [id, bins] of src.damagedFurniture) {
+    for (const bin of bins) {
+      recordDamagedFurnitureBin(out.damagedFurniture, id, bin.count * mult, bin.wear);
+    }
+  }
+};
+
 const scaleMarginalSummary = (src: MarginalSummary, mult: number): MarginalSummary => {
   if (mult === 1) {
     return src;
@@ -587,39 +618,13 @@ const scaleMarginalSummary = (src: MarginalSummary, mult: number): MarginalSumma
   if (mult <= 0) {
     return out;
   }
-  for (const [id, cap] of src.items) {
-    addFiniteCap(out.items, id, cap === Number.POSITIVE_INFINITY ? cap : cap * mult);
-  }
-  for (const [liq, vol] of src.liquids) {
-    addLiquidVolume(out.liquids, liq, vol === Number.POSITIVE_INFINITY ? vol : vol * mult);
-  }
-  for (const [id, bins] of src.damagedItems) {
-    for (const bin of bins) {
-      recordDamagedItemBin(
-        out.damagedItems,
-        id,
-        bin.count === Number.POSITIVE_INFINITY ? bin.count : bin.count * mult,
-        bin.condition,
-      );
-    }
-  }
-  for (const [id, bins] of src.damagedFurniture) {
-    for (const bin of bins) {
-      recordDamagedFurnitureBin(out.damagedFurniture, id, bin.count * mult, bin.wear);
-    }
-  }
-  for (const [id, count] of src.placedFurnitureCounts) {
-    addFiniteCap(out.placedFurnitureCounts, id, count * mult);
-  }
-  for (const [id, count] of src.destructibleFurnitureCounts) {
-    addFiniteCap(out.destructibleFurnitureCounts, id, count * mult);
-  }
-  for (const [id, count] of src.removableFurnitureCounts) {
-    addFiniteCap(out.removableFurnitureCounts, id, count * mult);
-  }
-  for (const [id, count] of src.boardings) {
-    addFiniteCap(out.boardings, id, count * mult);
-  }
+  scaleMapInto(out.items, src.items, mult, addFiniteCap);
+  scaleMapInto(out.liquids, src.liquids, mult, addLiquidVolume);
+  scaleDamagedBinsInto(out, src, mult);
+  scaleMapInto(out.placedFurnitureCounts, src.placedFurnitureCounts, mult, addFiniteCap);
+  scaleMapInto(out.destructibleFurnitureCounts, src.destructibleFurnitureCounts, mult, addFiniteCap);
+  scaleMapInto(out.removableFurnitureCounts, src.removableFurnitureCounts, mult, addFiniteCap);
+  scaleMapInto(out.boardings, src.boardings, mult, addFiniteCap);
   return out;
 };
 
@@ -645,13 +650,14 @@ const boundedTopSum = (values: readonly { readonly val: number; readonly cap: nu
   return total;
 };
 
-const boundedMaxMapInto = (
-  target: Map<string, number>,
-  maps: readonly ReadonlyMap<string, number>[],
-  caps: readonly number[],
-  draws: number,
-  addFn: (m: Map<string, number>, k: string, v: number) => void,
-): void => {
+const boundedMaxMapInto = (params: {
+  readonly target: Map<string, number>;
+  readonly maps: readonly ReadonlyMap<string, number>[];
+  readonly caps: readonly number[];
+  readonly draws: number;
+  readonly addFn: (m: Map<string, number>, k: string, v: number) => void;
+}): void => {
+  const { target, maps, caps, draws, addFn } = params;
   const keys = new Set<string>();
   for (const m of maps) {
     for (const k of m.keys()) {
@@ -673,24 +679,48 @@ const boundedMaxMarginalSummaries = (
     return maxMarginalSummaries(summaries);
   }
   const out = emptyMarginalSummary();
-  boundedMaxMapInto(out.items, summaries.map((s) => s.items), caps, draws, addFiniteCap);
-  boundedMaxMapInto(out.liquids, summaries.map((s) => s.liquids), caps, draws, addLiquidVolume);
-  boundedMaxMapInto(out.placedFurnitureCounts, summaries.map((s) => s.placedFurnitureCounts), caps, draws, addFiniteCap);
-  boundedMaxMapInto(
-    out.destructibleFurnitureCounts,
-    summaries.map((s) => s.destructibleFurnitureCounts),
+  boundedMaxMapInto({
+    target: out.items,
+    maps: summaries.map((s) => s.items),
     caps,
     draws,
-    addFiniteCap,
-  );
-  boundedMaxMapInto(
-    out.removableFurnitureCounts,
-    summaries.map((s) => s.removableFurnitureCounts),
+    addFn: addFiniteCap,
+  });
+  boundedMaxMapInto({
+    target: out.liquids,
+    maps: summaries.map((s) => s.liquids),
     caps,
     draws,
-    addFiniteCap,
-  );
-  boundedMaxMapInto(out.boardings, summaries.map((s) => s.boardings), caps, draws, addFiniteCap);
+    addFn: addLiquidVolume,
+  });
+  boundedMaxMapInto({
+    target: out.placedFurnitureCounts,
+    maps: summaries.map((s) => s.placedFurnitureCounts),
+    caps,
+    draws,
+    addFn: addFiniteCap,
+  });
+  boundedMaxMapInto({
+    target: out.destructibleFurnitureCounts,
+    maps: summaries.map((s) => s.destructibleFurnitureCounts),
+    caps,
+    draws,
+    addFn: addFiniteCap,
+  });
+  boundedMaxMapInto({
+    target: out.removableFurnitureCounts,
+    maps: summaries.map((s) => s.removableFurnitureCounts),
+    caps,
+    draws,
+    addFn: addFiniteCap,
+  });
+  boundedMaxMapInto({
+    target: out.boardings,
+    maps: summaries.map((s) => s.boardings),
+    caps,
+    draws,
+    addFn: addFiniteCap,
+  });
   const dmgItemsByKey = new Map<string, { readonly item: string; readonly cond: number }>();
   for (const s of summaries) {
     for (const [id, bins] of s.damagedItems) {
@@ -755,17 +785,20 @@ const applyMarginalToWorld = (world: WorldSources, summary: MarginalSummary): vo
   }
 };
 
-const recordConsumableCellBin = (
-  binsMap: Map<string, ConsumableCellBin[]>,
-  itemId: string,
-  count: number,
-  charge: number,
-): void => {
-  if (count <= 0 || charge <= EPSILON) {
+const recordConsumableCellBin = (params: {
+  readonly binsMap: Map<string, ConsumableCellBin[]>;
+  readonly itemId: string;
+  readonly count: number;
+  readonly charge: number;
+  readonly keepZero?: boolean | undefined;
+}): void => {
+  const { binsMap, itemId, count, charge, keepZero = false } = params;
+  if (count <= 0 || (!keepZero && charge <= EPSILON)) {
     return;
   }
+  const normalizedCharge = charge <= EPSILON ? 0 : charge;
   const list = binsMap.get(itemId) ?? [];
-  const existing = list.find((bin) => Math.abs(bin.charge - charge) <= EPSILON);
+  const existing = list.find((bin) => Math.abs(bin.charge - normalizedCharge) <= EPSILON);
   if (existing) {
     existing.count =
       existing.count === Number.POSITIVE_INFINITY || count === Number.POSITIVE_INFINITY
@@ -774,7 +807,7 @@ const recordConsumableCellBin = (
   } else {
     list.push({
       count: count === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.min(MAX_FINITE_CAP, count),
-      charge,
+      charge: normalizedCharge,
     });
     binsMap.set(itemId, list);
   }
@@ -806,11 +839,15 @@ const addDirectConsumableCharge = (params: {
     return;
   }
   const perCopy = clampShare(share) * consumable.capacity;
-  if (perCopy <= 0) {
+  const keepZero = Boolean(consumable.rechargeable);
+  if (perCopy <= 0 && !keepZero) {
     return;
   }
   if (cellBins) {
-    recordConsumableCellBin(cellBins, itemId, count, perCopy);
+    recordConsumableCellBin({ binsMap: cellBins, itemId, count, charge: perCopy, keepZero });
+  }
+  if (perCopy <= 0) {
+    return;
   }
   const delta = count === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : perCopy * count;
   const prev = charges.get(itemId) ?? 0;
@@ -2658,7 +2695,16 @@ const emitFiniteActorSpawn = (params: {
   }
   const lootTable = index.registry.actors.get(actorId)?.loot;
   if (lootTable !== undefined) {
-    addTableStock({ index, world, tableId: lootTable, context: CORPSE_CONTEXT, count, replenishing: false, memo, target });
+    addTableStock({
+      index,
+      world,
+      tableId: lootTable,
+      context: CORPSE_CONTEXT,
+      count,
+      replenishing: false,
+      memo,
+      target,
+    });
   }
   if (outfitMixes.length > 0) {
     addActorOutfitChoices({ index, world, actorId, mixIds: outfitMixes, count, memo, target });
@@ -2956,6 +3002,31 @@ const visitPlacementTree = (params: {
   return marginal;
 };
 
+const recordBuildingApproachSurface = (ctx: BuildingVisitContext): void => {
+  const { index, world, rootId } = ctx;
+  if (ctx.includeApproach === 'none') {
+    return;
+  }
+  const approach = rootApproachOf(index.registry, rootId);
+  if (!approach) {
+    return;
+  }
+  const accepted = ctx.includeApproach === 'any' || (ctx.includeApproach === 'trail' && approach.kind === 'trail');
+  if (!(accepted && index.registry.blockIds.has(approach.surface))) {
+    return;
+  }
+  world.placedBlocks.add(approach.surface);
+  if (ctx.outerVariant) {
+    pushUniqueString(ctx.outerVariant.blocks, approach.surface);
+  } else {
+    world.directPlacedBlocks.add(approach.surface);
+  }
+  const blk = index.registry.blocks[index.registry.blockIds.get(approach.surface)!];
+  if (blk?.solid) {
+    (world as { hasSolidWorld: boolean }).hasSolidWorld = true;
+  }
+};
+
 const visitBuildingPlacement = (ctx: BuildingVisitContext): MarginalSummary => {
   const { index, world, rootId, style, fixedLoot, grid, wired } = ctx;
   const outerChoices = ctx.outerChoices ?? [];
@@ -2996,23 +3067,7 @@ const visitBuildingPlacement = (ctx: BuildingVisitContext): MarginalSummary => {
     removalByPiece,
     serial: { value: 0 },
   });
-  const approach = ctx.includeApproach !== 'none' ? rootApproachOf(index.registry, rootId) : undefined;
-  if (
-    approach &&
-    (ctx.includeApproach === 'any' || (ctx.includeApproach === 'trail' && approach.kind === 'trail')) &&
-    index.registry.blockIds.has(approach.surface)
-  ) {
-    world.placedBlocks.add(approach.surface);
-    if (ctx.outerVariant) {
-      pushUniqueString(ctx.outerVariant.blocks, approach.surface);
-    } else {
-      world.directPlacedBlocks.add(approach.surface);
-    }
-    const blk = index.registry.blocks[index.registry.blockIds.get(approach.surface)!];
-    if (blk?.solid) {
-      (world as { hasSolidWorld: boolean }).hasSolidWorld = true;
-    }
-  }
+  recordBuildingApproachSurface(ctx);
   if (outerChoices.length === 0) {
     applyMarginalToWorld(world, marginal);
   }
@@ -3148,7 +3203,10 @@ const buildLayoutOutfitResolver = (registry: Registry, layout: SiteLayoutDef) =>
   });
   const populationSources = layout.buildings
     .filter(
-      (b) => registry.templates.has(b.template) || registry.mapAssemblies.has(b.template) || registry.mapPieces.has(b.template),
+      (b) =>
+        registry.templates.has(b.template) ||
+        registry.mapAssemblies.has(b.template) ||
+        registry.mapPieces.has(b.template),
     )
     .map((building) => ({
       ...rectBlocks(buildingFootprint(registry, building)),
@@ -3172,13 +3230,14 @@ const buildLayoutOutfitResolver = (registry: Registry, layout: SiteLayoutDef) =>
     );
 };
 
-const extractLayoutActors = (
-  index: StaticReachabilityIndex,
-  world: WorldSources,
-  layout: SiteLayoutDef,
-  env: ExtractionEnv,
-  outfitMixAt: (position: readonly [number, number, number], explicitMix?: string) => string | undefined,
-): void => {
+const extractLayoutActors = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly layout: SiteLayoutDef;
+  readonly env: ExtractionEnv;
+  readonly outfitMixAt: (position: readonly [number, number, number], explicitMix?: string) => string | undefined;
+}): void => {
+  const { index, world, layout, env, outfitMixAt } = params;
   const { registry } = index;
   for (const spawn of layout.actors) {
     if ((spawn.chance ?? 1) > 0) {
@@ -3198,7 +3257,7 @@ const extractLayoutActors = (
     if (type === undefined) {
       continue;
     }
-    const maxMembers = (horde.members ?? HORDE_MEMBERS)[1];
+    const [, maxMembers] = horde.members ?? HORDE_MEMBERS;
     const mix = outfitMixAt(horde.position);
     emitFiniteActorSpawn({
       index,
@@ -3249,7 +3308,7 @@ const extractLayoutSources = (
     addVehiclePresence(index, world, vehicle);
   }
   extractLayoutShowroom(index, world, layout);
-  extractLayoutActors(index, world, layout, env, outfitMixAt);
+  extractLayoutActors({ index, world, layout, env, outfitMixAt });
   for (const track of layout.tracks) {
     addDirectBlock(registry, world, track.surface);
   }
@@ -3368,6 +3427,43 @@ const hasFunctionalPowerNode = (registry: Registry, nodes: readonly StaticPowerN
     return device?.kind !== 'consumer' || def.workstation !== undefined || def.charger !== undefined;
   });
 
+const tagChoicesForCopy = (
+  choices: readonly ExclusiveTag[] | undefined,
+  copyTag: ExclusiveTag,
+): readonly ExclusiveTag[] =>
+  (choices ?? []).map((tag) => (tag.group === copyTag.group && tag.variant === copyTag.variant ? copyTag : tag));
+
+const cloneFillVariantPowerCopy = (params: {
+  readonly world: WorldSources;
+  readonly baseNodes: readonly StaticPowerNode[];
+  readonly groupId: string;
+  readonly variantIdx: number;
+  readonly copy: number;
+}): void => {
+  const { world, baseNodes, groupId, variantIdx, copy } = params;
+  const nodes = world.powerWorld.nodes as StaticPowerNode[];
+  const wiredGrids = world.powerWorld.wiredGrids as Set<string>;
+  const wiredGridChoices = world.powerWorld.wiredGridChoices as Map<string, readonly ExclusiveTag[]>;
+  const seenGrids = new Set<string>();
+  const copyTag: ExclusiveTag = { group: groupId, variant: variantIdx, minCount: copy };
+  for (const node of baseNodes) {
+    const nextGrid = node.grid === undefined ? undefined : `${node.grid}#copy${copy}`;
+    nodes.push({
+      ...node,
+      id: `${node.id}#copy${copy}`,
+      grid: nextGrid,
+      exclusiveChoices: tagChoicesForCopy(node.exclusiveChoices, copyTag),
+    });
+    if (nextGrid !== undefined && !seenGrids.has(nextGrid)) {
+      seenGrids.add(nextGrid);
+      if (wiredGrids.has(node.grid!)) {
+        wiredGrids.add(nextGrid);
+        wiredGridChoices.set(nextGrid, [copyTag]);
+      }
+    }
+  }
+};
+
 const cloneFillVariantPowerCopies = (params: {
   readonly registry: Registry;
   readonly world: WorldSources;
@@ -3380,31 +3476,122 @@ const cloneFillVariantPowerCopies = (params: {
   if (maxCopies <= 1 || !hasFunctionalPowerNode(registry, baseNodes)) {
     return;
   }
-  const nodes = world.powerWorld.nodes as StaticPowerNode[];
-  const wiredGrids = world.powerWorld.wiredGrids as Set<string>;
-  const wiredGridChoices = world.powerWorld.wiredGridChoices as Map<string, readonly ExclusiveTag[]>;
   for (let copy = 2; copy <= maxCopies; copy += 1) {
-    const seenGrids = new Set<string>();
-    for (const node of baseNodes) {
-      const nextGrid = node.grid === undefined ? undefined : `${node.grid}#copy${copy}`;
-      const nextChoices = (node.exclusiveChoices ?? []).map((tag) =>
-        tag.group === groupId && tag.variant === variantIdx ? { group: groupId, variant: variantIdx, minCount: copy } : tag,
-      );
-      nodes.push({
-        ...node,
-        id: `${node.id}#copy${copy}`,
-        grid: nextGrid,
-        exclusiveChoices: nextChoices,
+    cloneFillVariantPowerCopy({ world, baseNodes, groupId, variantIdx, copy });
+  }
+};
+
+interface FillPoolCandidate {
+  readonly ref: { readonly id: string; readonly style?: string | undefined };
+  readonly cap: number;
+}
+
+const placeForcedFillChoices = (params: {
+  readonly choices: NonNullable<ReturnType<Registry['mapPools']['get']>>['choices'];
+  readonly count: number;
+  readonly gridKeyPrefix: string;
+  readonly visitSourceId: ComposedSourceVisitor;
+}): { readonly forcedByIdx: readonly number[]; readonly remaining: number } => {
+  const { choices, count, gridKeyPrefix, visitSourceId } = params;
+  let remaining = count;
+  const forcedByIdx = new Array<number>(choices.length).fill(0);
+  for (let i = 0; i < choices.length && remaining > 0; i += 1) {
+    const choice = choices[i]!;
+    const take = Math.min(choice.atLeast ?? 0, remaining);
+    forcedByIdx[i] = take;
+    remaining -= take;
+    for (let k = 0; k < take; k += 1) {
+      visitSourceId({
+        rootId: choice.ref.id,
+        gridKey: `${gridKeyPrefix}:forced:${i}:${k}:${choice.ref.id}`,
+        style: choice.ref.style,
       });
-      if (nextGrid !== undefined && !seenGrids.has(nextGrid)) {
-        seenGrids.add(nextGrid);
-        if (wiredGrids.has(node.grid!)) {
-          wiredGrids.add(nextGrid);
-          wiredGridChoices.set(nextGrid, [{ group: groupId, variant: variantIdx, minCount: copy }]);
-        }
-      }
     }
   }
+  return { forcedByIdx, remaining };
+};
+
+const collectWeightedFillCandidates = (
+  choices: NonNullable<ReturnType<Registry['mapPools']['get']>>['choices'],
+  forcedByIdx: readonly number[],
+  remaining: number,
+): { readonly weighted: readonly FillPoolCandidate[]; readonly totalSlots: number } => {
+  const weighted: FillPoolCandidate[] = [];
+  let totalCap = 0;
+  for (let i = 0; i < choices.length && remaining > 0; i += 1) {
+    const choice = choices[i]!;
+    if (choice.weight <= 0) {
+      continue;
+    }
+    const remCap = choice.atMost === undefined ? remaining : Math.max(0, choice.atMost - forcedByIdx[i]!);
+    if (remCap <= 0) {
+      continue;
+    }
+    const cap = Math.min(remaining, remCap);
+    weighted.push({ ref: choice.ref, cap });
+    totalCap = Math.min(remaining, totalCap + cap);
+  }
+  return { weighted, totalSlots: Math.min(remaining, totalCap) };
+};
+
+const emitWeightedFillSlots = (params: {
+  readonly registry: Registry;
+  readonly world: WorldSources;
+  readonly weighted: readonly FillPoolCandidate[];
+  readonly totalSlots: number;
+  readonly groupId: string;
+  readonly gridKeyPrefix: string;
+  readonly visitSourceId: ComposedSourceVisitor;
+}): void => {
+  const { registry, world, weighted, totalSlots, groupId, gridKeyPrefix, visitSourceId } = params;
+  if (totalSlots <= 0 || weighted.length === 0) {
+    return;
+  }
+  if (weighted.length === 1) {
+    const only = weighted[0]!.ref;
+    for (let k = 0; k < totalSlots; k += 1) {
+      visitSourceId({
+        rootId: only.id,
+        gridKey: `${gridKeyPrefix}:only:${k}:${only.id}`,
+        style: only.style,
+      });
+    }
+    return;
+  }
+  const variantDeltas: PlacementVariantDelta[] = [];
+  const variantMarginals: MarginalSummary[] = [];
+  const caps = weighted.map((w) => w.cap);
+  const hasBindingCaps = caps.some((c) => c < totalSlots);
+  for (const [vIdx, entry] of weighted.entries()) {
+    const nodesBefore = world.powerWorld.nodes.length;
+    const delta = createVariantDelta();
+    const marginal = visitSourceId({
+      rootId: entry.ref.id,
+      gridKey: `${gridKeyPrefix}:${entry.ref.id}:${vIdx}`,
+      style: entry.ref.style,
+      outerChoices: [{ group: groupId, variant: vIdx }],
+      outerVariant: delta,
+    });
+    const addedNodes = world.powerWorld.nodes.slice(nodesBefore);
+    cloneFillVariantPowerCopies({
+      registry,
+      world,
+      baseNodes: addedNodes,
+      groupId,
+      variantIdx: vIdx,
+      maxCopies: Math.min(totalSlots, entry.cap),
+    });
+    variantDeltas.push(delta);
+    variantMarginals.push(marginal);
+  }
+  world.placementChoiceGroups.set(groupId, {
+    id: groupId,
+    root: true,
+    variants: variantDeltas,
+    ...(totalSlots > 1 ? { initialCount: totalSlots } : {}),
+    ...(hasBindingCaps ? { variantCaps: caps } : {}),
+  });
+  applyMarginalToWorld(world, boundedMaxMarginalSummaries(variantMarginals, totalSlots, caps));
 };
 
 const extractFillPoolRow = (params: {
@@ -3429,85 +3616,15 @@ const extractFillPoolRow = (params: {
   if (!pool || count <= 0) {
     return;
   }
-  let remaining = count;
-  const forcedByIdx = new Array<number>(pool.choices.length).fill(0);
-  for (let i = 0; i < pool.choices.length && remaining > 0; i += 1) {
-    const choice = pool.choices[i]!;
-    const take = Math.min(choice.atLeast ?? 0, remaining);
-    forcedByIdx[i] = take;
-    remaining -= take;
-    for (let k = 0; k < take; k += 1) {
-      visitSourceId({
-        rootId: choice.ref.id,
-        gridKey: `${gridKeyPrefix}:forced:${i}:${k}:${choice.ref.id}`,
-        style: choice.ref.style,
-      });
-    }
-  }
+  const { forcedByIdx, remaining } = placeForcedFillChoices({
+    choices: pool.choices,
+    count,
+    gridKeyPrefix,
+    visitSourceId,
+  });
   const totalForced = count - remaining;
-  const weighted: { readonly ref: { readonly id: string; readonly style?: string | undefined }; readonly cap: number }[] = [];
-  let totalCap = 0;
-  for (let i = 0; i < pool.choices.length && remaining > 0; i += 1) {
-    const choice = pool.choices[i]!;
-    if (choice.weight <= 0) {
-      continue;
-    }
-    const remCap = choice.atMost === undefined ? remaining : Math.max(0, choice.atMost - forcedByIdx[i]!);
-    if (remCap <= 0) {
-      continue;
-    }
-    const cap = Math.min(remaining, remCap);
-    weighted.push({ ref: choice.ref, cap });
-    totalCap = Math.min(remaining, totalCap + cap);
-  }
-  const totalSlots = Math.min(remaining, totalCap);
-  if (totalSlots > 0) {
-    if (weighted.length === 1) {
-      const only = weighted[0]!.ref;
-      for (let k = 0; k < totalSlots; k += 1) {
-        visitSourceId({
-          rootId: only.id,
-          gridKey: `${gridKeyPrefix}:only:${k}:${only.id}`,
-          style: only.style,
-        });
-      }
-    } else if (weighted.length > 1) {
-      const variantDeltas: PlacementVariantDelta[] = [];
-      const variantMarginals: MarginalSummary[] = [];
-      const caps = weighted.map((w) => w.cap);
-      const hasBindingCaps = caps.some((c) => c < totalSlots);
-      for (const [vIdx, entry] of weighted.entries()) {
-        const nodesBefore = world.powerWorld.nodes.length;
-        const delta = createVariantDelta();
-        const marginal = visitSourceId({
-          rootId: entry.ref.id,
-          gridKey: `${gridKeyPrefix}:${entry.ref.id}:${vIdx}`,
-          style: entry.ref.style,
-          outerChoices: [{ group: groupId, variant: vIdx }],
-          outerVariant: delta,
-        });
-        const addedNodes = world.powerWorld.nodes.slice(nodesBefore);
-        cloneFillVariantPowerCopies({
-          registry,
-          world,
-          baseNodes: addedNodes,
-          groupId,
-          variantIdx: vIdx,
-          maxCopies: Math.min(totalSlots, entry.cap),
-        });
-        variantDeltas.push(delta);
-        variantMarginals.push(marginal);
-      }
-      world.placementChoiceGroups.set(groupId, {
-        id: groupId,
-        root: true,
-        variants: variantDeltas,
-        ...(totalSlots > 1 ? { initialCount: totalSlots } : {}),
-        ...(hasBindingCaps ? { variantCaps: caps } : {}),
-      });
-      applyMarginalToWorld(world, boundedMaxMarginalSummaries(variantMarginals, totalSlots, caps));
-    }
-  }
+  const { weighted, totalSlots } = collectWeightedFillCandidates(pool.choices, forcedByIdx, remaining);
+  emitWeightedFillSlots({ registry, world, weighted, totalSlots, groupId, gridKeyPrefix, visitSourceId });
   const totalPlacedCells = totalForced + totalSlots;
   if (occupants && totalPlacedCells > 0) {
     addOccupantActors({ index, world, occupants, multiplier: totalPlacedCells, memo });
@@ -3545,7 +3662,9 @@ const extractComposedFillAsk = (
   if ((ask.rest.emptyShare ?? 0) < 1) {
     const totalGridCells = fillCells(scenario.bounds, ask.cellMetres).length;
     const unconditionalMixCount = ask.mix.reduce((sum, row) => sum + (row.distance ? 0 : row.count), 0);
-    const maxRestCells = Math.round(Math.max(0, totalGridCells - unconditionalMixCount) * (1 - (ask.rest.emptyShare ?? 0)));
+    const maxRestCells = Math.round(
+      Math.max(0, totalGridCells - unconditionalMixCount) * (1 - (ask.rest.emptyShare ?? 0)),
+    );
     if (maxRestCells > 0) {
       extractFillPoolRow({
         index,
@@ -3745,6 +3864,53 @@ const collectCityFixedLoot = (
   return fixedLootByTemplate;
 };
 
+const addCitySettlementPressureActors = (
+  registry: Registry,
+  world: WorldSources,
+  env: ExtractionEnv,
+  popMixes: readonly string[],
+): void => {
+  for (const [type, weight] of ordinarySpawnWeights(registry)) {
+    if (weight <= 0) {
+      continue;
+    }
+    world.actorTypes.add(type);
+    world.directActorTypes.add(type);
+    env.replenishingActors.add(type);
+    if (popMixes.length > 0) {
+      const mixes = env.replenishingActorOutfits.get(type) ?? new Set<string>();
+      for (const mix of popMixes) {
+        mixes.add(mix);
+      }
+      env.replenishingActorOutfits.set(type, mixes);
+    }
+  }
+};
+
+const extractCityEventRuleActors = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly eventRules: CityScenarioDef['eventRules'];
+  readonly popMixes: readonly string[];
+  readonly memo: Map<string, LootTableWalkResult>;
+}): void => {
+  const { index, world, eventRules, popMixes, memo } = params;
+  for (const rule of eventRules) {
+    for (const effect of rule.effects) {
+      for (const member of effect.members) {
+        emitFiniteActorSpawn({
+          index,
+          world,
+          actorId: member.actor,
+          outfitMixes: popMixes,
+          count: member.count,
+          memo,
+        });
+      }
+    }
+  }
+};
+
 const extractCityActors = (
   index: StaticReachabilityIndex,
   world: WorldSources,
@@ -3767,36 +3933,15 @@ const extractCityActors = (
     }
   }
   if (scenario.population.settlementPressure) {
-    for (const [type, weight] of ordinarySpawnWeights(registry)) {
-      if (weight <= 0) {
-        continue;
-      }
-      world.actorTypes.add(type);
-      world.directActorTypes.add(type);
-      env.replenishingActors.add(type);
-      if (popMixes.length > 0) {
-        const mixes = env.replenishingActorOutfits.get(type) ?? new Set<string>();
-        for (const mix of popMixes) {
-          mixes.add(mix);
-        }
-        env.replenishingActorOutfits.set(type, mixes);
-      }
-    }
+    addCitySettlementPressureActors(registry, world, env, popMixes);
   }
-  for (const rule of scenario.eventRules) {
-    for (const effect of rule.effects) {
-      for (const member of effect.members) {
-        emitFiniteActorSpawn({
-          index,
-          world,
-          actorId: member.actor,
-          outfitMixes: popMixes,
-          count: member.count,
-          memo: env.memo,
-        });
-      }
-    }
-  }
+  extractCityEventRuleActors({
+    index,
+    world,
+    eventRules: scenario.eventRules,
+    popMixes,
+    memo: env.memo,
+  });
 };
 
 const extractCityScenarioSources = (
@@ -4242,7 +4387,7 @@ const mergeConsumableCellBins = (
 ): void => {
   for (const [id, bins] of source) {
     for (const bin of bins) {
-      recordConsumableCellBin(target, id, bin.count, bin.charge);
+      recordConsumableCellBin({ binsMap: target, itemId: id, count: bin.count, charge: bin.charge });
     }
   }
 };
@@ -4552,7 +4697,7 @@ const intersectTwoCellBinLists = (
     const bb = sb[ib]!;
     const take = Math.min(ba.count, bb.count);
     if (take > 0) {
-      recordConsumableCellBin(out, '~', take, Math.min(ba.charge, bb.charge));
+      recordConsumableCellBin({ binsMap: out, itemId: '~', count: take, charge: Math.min(ba.charge, bb.charge) });
     }
     if (ba.count !== Number.POSITIVE_INFINITY) {
       ba.count -= take;

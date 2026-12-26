@@ -213,7 +213,7 @@ import { castRuleIssues } from './castRules.ts';
 import { BLEND_CLASS_LIMIT, blendClasses } from './softEdge.ts';
 
 const SECTIONS = CONTENT_SECTION_KEYS;
-const RECIPE_COMBINATION_CAP = 1024n;
+export const RECIPE_COMBINATION_CAP = 1024n;
 
 // ---- shape (one file) ----
 

@@ -1,33 +1,76 @@
-// Constructive realizable-copy witness for static reachability admission:
-// computes bounded exact realizable maximum copies/weights (reporting `unproven` if `MAX_CONSTRUCTIVE_STATES`
-// is exhausted before proving optimality) respecting shared finite inputs, competing recipes,
-// accessible recoveries (actual disassembly outputs), destructible vs essential furniture counts,
-// removable vs non-removable furniture copies, surviving sole tool/workstation providers, and (when
-// not `directOnly`) mutually exclusive placement choices and loot rolls.
+// Constructive realizable-copy, power-bundle, and recipe-admission witness solver:
+// computes exact bounded realizable allocations (reporting `unproven` if `MAX_CONSTRUCTIVE_STATES`,
+// `MAX_BUNDLE_LIQUID_FRONTIER`, or `RECIPE_COMBINATION_CAP` is hit before proving feasibility/optimality)
+// sharing finite stock, individual consumable cell charge bins, physical generator fuel and battery energy,
+// tank liquids, atomic embedded-liquid donors, surviving tool/workstation providers, multi-draw placement
+// choice groups with per-variant caps, mutually exclusive loot rolls, and repair target wear provenance.
 
+import type { DamageKind } from './body.ts';
 import { claimed } from './capabilities.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
-import type { FurnitureDef, ItemDef, RecipeDef, Registry } from './content.ts';
-import { disassemblyOutputs, pieceDisassemblyOutputs } from './disassembly.ts';
-import type { StaticReachabilityIndex } from './reachabilityIndex.ts';
-import { vehicleFittingPlan } from './reachabilityIndex.ts';
-import type { LootRollBudget, LootRollOption, PlacementChoiceGroup, WorldSources } from './reachabilityWorld.ts';
+import { type FurnitureDef, type ItemDef, RECIPE_COMBINATION_CAP, type RecipeDef, type Registry } from './content.ts';
+import { disassemblyLiquidOutputs, disassemblyOutputs, pieceDisassemblyOutputs } from './disassembly.ts';
+import { damageAtCondition } from './items.ts';
+import { isMachine } from './machineWork.ts';
+import {
+  choicesCompatible,
+  type ExclusiveTag,
+  type StaticReachabilityIndex,
+  spentCaseId,
+  vehicleFittingPlan,
+} from './reachabilityIndex.ts';
+import {
+  buildPowerPhaseSegments,
+  chargerAddedChargeUnits,
+  type PowerEvaluation,
+  type PowerGridWitness,
+  type PowerPhaseSegment,
+  type PowerWitnessRunResult,
+  recipeWorkDurationSeconds,
+  simulatePowerWitnessForDuration,
+} from './reachabilityPower.ts';
+import {
+  actorCanBashObstacle,
+  bestValidBlowDamage,
+  conditionStepWearValid,
+  cutToolStrikeFuel,
+  isRepairRecipe,
+  safeRepairCeiling,
+  wearableConditionAfterActor,
+} from './reachabilitySkills.ts';
+import type {
+  ConsumableCellBin,
+  LootRollBudget,
+  LootRollOption,
+  PlacementChoiceGroup,
+  PlacementVariantDelta,
+  WorldSources,
+} from './reachabilityWorld.ts';
 import { SKILL_LEVEL_MIN } from './skillLevels.ts';
 
 const MAX_TOOL_QUALITY_LEVEL = 5;
 const MAX_FINITE_COPIES = 1_000_000;
 const MAX_LIQUID_MICROLITRES = 1_000_000_000_000;
 const MAX_CONSTRUCTIVE_STATES = 1024;
+const MAX_BUNDLE_LIQUID_FRONTIER = 64;
+const MAX_AMMO_WEAR_ALLOCATIONS = 32;
+const RECIPE_COMBO_LIMIT = Number(RECIPE_COMBINATION_CAP);
 const EPSILON = 1e-9;
 const DUAL_TOL = 1e-6;
 
 const ITEM_PFX = 'i:';
-const PROD_PFX = 'p:';
 const LIQ_PFX = 'l:';
 const FURN_REM_PFX = 'fr:';
 const FURN_FIX_PFX = 'ff:';
 const FURN_ESS_PFX = 'fe:';
+const PROD_FURN_PFX = 'pf:';
+const BLOCK_PFX = 'b:';
+const BOARD_PFX = 'bd:';
+const SLOT_PFX = 'hs:';
+const VEH_PFX = 'vf:';
+const ACTOR_PFX = 'a:';
 
+const canonNum = (n: number): number => (Number.isFinite(n) ? Math.round(n * 1e6) / 1e6 : n);
 const isNonBodyDoor = (def: FurnitureDef): boolean => Boolean(def.door && !(def.shape && def.container));
 
 const addBounded = (a: number, b: number, cap = MAX_FINITE_COPIES): number => {
@@ -37,25 +80,28 @@ const addBounded = (a: number, b: number, cap = MAX_FINITE_COPIES): number => {
   return Math.min(cap, a + b);
 };
 
+const scaleAmount = (amount: number, count: number, cap = MAX_FINITE_COPIES): number => {
+  if (amount <= 0 || count <= 0) {
+    return 0;
+  }
+  if (amount === Number.POSITIVE_INFINITY || count === Number.POSITIVE_INFINITY) {
+    return Number.POSITIVE_INFINITY;
+  }
+  return Math.min(cap, amount * count);
+};
+
 const capForKey = (key: string): number => (key.startsWith(LIQ_PFX) ? MAX_LIQUID_MICROLITRES : MAX_FINITE_COPIES);
 
 export interface ConstructiveClosureView {
   readonly items: ReadonlySet<string>;
   readonly filledLiquids: ReadonlySet<string>;
   readonly craftableEntities: ReadonlySet<string>;
-  readonly unlockedConditionalFurniture: ReadonlySet<string>;
+  readonly craftableBlocks?: ReadonlySet<string> | undefined;
   readonly executableRecipes: ReadonlySet<string>;
   readonly skills: ReadonlyMap<string, number>;
   readonly replenishingItems: ReadonlySet<string>;
   readonly replenishingLiquids: ReadonlySet<string>;
-  readonly liquidVolumeMicrolitres: ReadonlyMap<string, number>;
-  readonly directLiquidVolumeMicrolitres: ReadonlyMap<string, number>;
-  readonly recoveryQualitiesMet: (
-    qualities: Readonly<Record<string, number>> | undefined,
-    exclude?: { readonly item?: string; readonly furniture?: string },
-  ) => boolean;
-  readonly handheldLevelForModifier: (quality: string, excludeItem?: string) => number;
-  readonly computeRecipeOperatingMaxRuns: (recipe: RecipeDef, directOnly: boolean) => number;
+  readonly power: PowerEvaluation;
   readonly preserveSoleItems?: ReadonlySet<string> | undefined;
 }
 
@@ -65,12 +111,8 @@ export interface ConstructiveQuery {
   readonly state: ConstructiveClosureView;
   readonly directOnly: boolean;
   readonly itemWeights?: ReadonlyMap<string, number> | undefined;
-  /** Weights on newly produced (crafted or recovered) copies of an item, excluding direct/rolled/variant spawns. */
-  readonly producedItemWeights?: ReadonlyMap<string, number> | undefined;
   readonly liquidWeights?: ReadonlyMap<string, number> | undefined;
   readonly entityWeights?: ReadonlyMap<string, number> | undefined;
-  /** Exclude crafted-vessel liquid contributions when querying filled-vessel liquids to avoid self-bootstrapping. */
-  readonly baseLiquidVolumeOverride?: ReadonlyMap<string, number> | undefined;
   readonly goal: number;
   /** When true and `goal` is finite, proving the maximum is strictly below `goal` ends the search cleanly. */
   readonly stopBelowGoal?: boolean | undefined;
@@ -81,64 +123,623 @@ export interface ConstructiveResult {
   readonly unproven: boolean;
 }
 
+export interface ConstructiveBundleQuery {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly state: ConstructiveClosureView;
+  readonly requiredCraftedEntities: readonly string[];
+  readonly cablesNeeded: number;
+  readonly lockedChoices: readonly ExclusiveTag[];
+  readonly neededLiquids: ReadonlySet<string>;
+}
+
+export interface ConstructiveBundleResult {
+  readonly feasible: boolean;
+  readonly unproven: boolean;
+  readonly liquidMaps: readonly ReadonlyMap<string, number>[];
+}
+
+export interface ConstructiveRecipeWitnessQuery {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly state: ConstructiveClosureView;
+  readonly recipe: RecipeDef;
+}
+
+export interface ConstructiveRecipeWitnessResult {
+  readonly feasible: boolean;
+  readonly unproven: boolean;
+}
+
 interface ResourceAmount {
   readonly key: string;
   readonly amount: number;
 }
 
+interface EmbeddedDonorState {
+  readonly item: string;
+  remainingCount: number;
+  readonly liquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
+  readonly burnShare: number;
+}
+
+interface DamagedItemBin {
+  count: number;
+  readonly condition: number;
+}
+
+interface DamagedTargetBin {
+  count: number;
+  readonly damage: number;
+  readonly durability: number;
+}
+
+type OpKind =
+  | { readonly tag: 'recipe'; readonly recipe: RecipeDef }
+  | { readonly tag: 'unpack'; readonly itemId: string }
+  | { readonly tag: 'salvage'; readonly itemId: string }
+  | { readonly tag: 'disassembly'; readonly itemId: string; readonly def: ItemDef }
+  | { readonly tag: 'furnRuin'; readonly furnId: string }
+  | { readonly tag: 'furnTakeApart'; readonly furnId: string; readonly def: FurnitureDef }
+  | { readonly tag: 'housingSlot'; readonly furnId: string; readonly slotId: string }
+  | {
+      readonly tag: 'boardingTakeApart';
+      readonly boardingId: string;
+      readonly work: NonNullable<NonNullable<ReturnType<Registry['boardings']['get']>>['takeApart']>;
+    }
+  | { readonly tag: 'vehiclePeel'; readonly vIdx: number; readonly fitId: string; readonly blockers: readonly string[] }
+  | { readonly tag: 'firearmShot'; readonly calibre: string };
+
 interface ConstructiveOp {
   readonly id: string;
+  readonly kind: OpKind;
   readonly inputs: readonly ResourceAmount[];
+  /** Static outputs (or upper-bound outputs when tool modifiers apply dynamically). */
   readonly outputs: readonly ResourceAmount[];
-  /** Keys that must retain at least 1 copy AFTER executing this op (e.g. sole quality provider). */
-  readonly minSurviving: readonly string[];
-  readonly maxRuns: number;
+  readonly qualities: Readonly<Record<string, number>> | undefined;
+  readonly workstation: string | undefined;
+  readonly dynamicToolModifiers: boolean;
 }
 
 interface ConeData {
   readonly targetWeights: Map<string, number>;
-  readonly producedTargetItems: Set<string>;
+  readonly producedTargetEntities: Set<string>;
   readonly coneItems: Set<string>;
   readonly coneEntities: Set<string>;
   readonly coneLiquids: Set<string>;
   readonly coneFurniture: Set<string>;
   readonly housingFurniture: Set<string>;
   readonly coneBoardings: Set<string>;
+  readonly coneBlocks: Set<string>;
+  readonly coneVehicleKeys: Set<string>;
+  readonly coneConsumables: Set<string>;
+  readonly coneMachines: Set<string>;
+  readonly conePowerGenIds: Set<string>;
+  readonly conePowerBatIds: Set<string>;
+  readonly coneActorDamageIds: Set<string>;
+  readonly coneRepairBlowItems: Set<string>;
+  readonly coneDamagedItems: Set<string>;
+  readonly coneDamagedFurniture: Set<string>;
+  readonly coneDamagedBlocks: Set<string>;
+  readonly trackedChoiceGroups: Set<string>;
+  readonly embeddedDonorItems: Set<string>;
   readonly ops: ConstructiveOp[];
+  truncatedCombinations: boolean;
 }
 
-interface ConeBudgetOption {
-  readonly deltas: readonly ResourceAmount[];
-  readonly subRolls: readonly { readonly budgetId: string; readonly count: number }[];
+interface ProjectedVariant {
+  readonly variantIdx: number;
+  readonly variant: PlacementVariantDelta;
+  readonly cap: number;
 }
 
 interface ConeBudgetRef {
   readonly budget: LootRollBudget;
-  readonly relevantOptions: readonly ConeBudgetOption[];
+  readonly options: readonly LootRollOption[];
+}
+
+interface ConeGroupRef {
+  readonly group: PlacementChoiceGroup;
+  readonly variants: readonly ProjectedVariant[];
 }
 
 interface SearchState {
   readonly stock: Map<string, number>;
-  readonly runs: Map<string, number>;
+  readonly consumableCells: Map<string, ConsumableCellBin[]>;
+  readonly powerGenFuel: Map<string, number>;
+  readonly powerBatWh: Map<string, number>;
   readonly rolls: Map<string, number>;
-  readonly pendingGroups: string[];
+  readonly pendingGroupCounts: Map<string, number>;
+  readonly committedChoiceCounts: Map<string, number>;
+  readonly unlockedConditionals: Set<number>;
+  readonly embeddedDonors: EmbeddedDonorState[];
+  readonly damagedItems: Map<string, DamagedItemBin[]>;
+  readonly damagedFurniture: Map<string, DamagedTargetBin[]>;
+  readonly damagedBlocks: Map<string, DamagedTargetBin[]>;
 }
 
-const collectToolLevelsForYields = (
-  state: ConstructiveClosureView,
-  yields: readonly { readonly toolModifier?: { readonly quality: string } | undefined }[],
-): Record<string, number> => {
-  const levels: Record<string, number> = {};
-  for (const row of yields) {
-    if (row.toolModifier) {
-      levels[row.toolModifier.quality] = Math.min(
-        MAX_TOOL_QUALITY_LEVEL,
-        state.handheldLevelForModifier(row.toolModifier.quality),
-      );
+interface InternalEnv {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly state: ConstructiveClosureView;
+  readonly directOnly: boolean;
+  readonly segments: readonly PowerPhaseSegment[];
+  readonly cone: ConeData;
+  readonly relevantBudgets: ReadonlyMap<string, ConeBudgetRef>;
+  readonly relevantGroups: ReadonlyMap<string, ConeGroupRef>;
+  readonly lockedByGroup: ReadonlyMap<string, ReadonlyMap<number, number>>;
+  readonly lockedChoices: readonly ExclusiveTag[];
+  readonly targetRecipe?: RecipeDef | undefined;
+  readonly targetRecipeCombos?: readonly (readonly ResourceAmount[])[] | undefined;
+  readonly repairTargetMode: boolean;
+  readonly requiredEntities?: ReadonlyMap<string, number> | undefined;
+  readonly cablesNeeded?: number | undefined;
+  readonly neededLiquidList?: readonly string[] | undefined;
+}
+
+// ---- Low-level stock, cell, choice, and power helpers ----
+
+const choiceCountKey = (groupId: string, variantIdx: number): string => `${groupId}\0${variantIdx}`;
+
+const getChoiceCount = (s: SearchState, groupId: string, variantIdx: number): number =>
+  s.committedChoiceCounts.get(choiceCountKey(groupId, variantIdx)) ?? 0;
+
+const incChoiceCount = (s: SearchState, groupId: string, variantIdx: number, delta: number): void => {
+  const key = choiceCountKey(groupId, variantIdx);
+  s.committedChoiceCounts.set(key, (s.committedChoiceCounts.get(key) ?? 0) + delta);
+};
+
+const remainingVariantCap = (s: SearchState, group: PlacementChoiceGroup, variantIdx: number): number => {
+  if (!group.variantCaps) {
+    return Number.POSITIVE_INFINITY;
+  }
+  const cap = group.variantCaps[variantIdx] ?? group.initialCount ?? 1;
+  return Math.max(0, cap - getChoiceCount(s, group.id, variantIdx));
+};
+
+const addStock = (stock: Map<string, number>, key: string, delta: number): void => {
+  if (delta <= 0) {
+    return;
+  }
+  stock.set(key, addBounded(stock.get(key) ?? 0, delta, capForKey(key)));
+};
+
+const furnCount = (stock: ReadonlyMap<string, number>, furnId: string): number =>
+  addBounded(
+    addBounded(stock.get(`${FURN_REM_PFX}${furnId}`) ?? 0, stock.get(`${FURN_FIX_PFX}${furnId}`) ?? 0),
+    stock.get(`${FURN_ESS_PFX}${furnId}`) ?? 0,
+  );
+
+const totalCablesInStock = (index: StaticReachabilityIndex, stock: ReadonlyMap<string, number>): number => {
+  let total = 0;
+  for (const cableId of index.cableItems) {
+    const qty = stock.get(`${ITEM_PFX}${cableId}`) ?? 0;
+    if (qty === Number.POSITIVE_INFINITY) {
+      return Number.POSITIVE_INFINITY;
+    }
+    total += qty;
+  }
+  return total;
+};
+
+const addCellBin = (params: {
+  readonly map: Map<string, ConsumableCellBin[]>;
+  readonly itemId: string;
+  readonly count: number;
+  readonly charge: number;
+  readonly keepZero: boolean;
+}): void => {
+  const { map, itemId, count, charge, keepZero } = params;
+  if (count <= 0 || (!keepZero && charge <= EPSILON)) {
+    return;
+  }
+  const c = Math.max(0, canonNum(charge));
+  let list = map.get(itemId);
+  if (!list) {
+    list = [];
+    map.set(itemId, list);
+  }
+  const existing = list.find((b) => Math.abs(b.charge - c) <= EPSILON);
+  if (existing) {
+    existing.count = addBounded(existing.count, count);
+  } else {
+    list.push({ count, charge: c });
+    list.sort((a, b) => b.charge - a.charge);
+  }
+};
+
+const creditConsumable = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly s: SearchState;
+  readonly cone: ConeData;
+  readonly itemId: string;
+  readonly count: number;
+  readonly chargeShare: number;
+}): void => {
+  const { index, s, cone, itemId, count, chargeShare } = params;
+  const def = index.registry.items.get(itemId);
+  if (!(def?.consumable && cone.coneConsumables.has(itemId) && count > 0)) {
+    return;
+  }
+  addCellBin({
+    map: s.consumableCells,
+    itemId,
+    count,
+    charge: def.consumable.capacity * Math.max(0, Math.min(1, chargeShare)),
+    keepZero: Boolean(def.consumable.rechargeable),
+  });
+};
+
+const addDamagedItemBin = (
+  map: Map<string, DamagedItemBin[]>,
+  itemId: string,
+  count: number,
+  condition: number,
+): void => {
+  if (count <= 0 || condition >= 1 - EPSILON) {
+    return;
+  }
+  const c = canonNum(condition);
+  let list = map.get(itemId);
+  if (!list) {
+    list = [];
+    map.set(itemId, list);
+  }
+  const existing = list.find((b) => Math.abs(b.condition - c) <= EPSILON);
+  if (existing) {
+    existing.count = addBounded(existing.count, count);
+  } else {
+    list.push({ count, condition: c });
+  }
+};
+
+const addDamagedTargetBin = (params: {
+  readonly map: Map<string, DamagedTargetBin[]>;
+  readonly id: string;
+  readonly count: number;
+  readonly damage: number;
+  readonly durability: number;
+}): void => {
+  const { map, id, count, damage, durability } = params;
+  if (count <= 0 || damage <= EPSILON || damage >= durability - EPSILON) {
+    return;
+  }
+  const d = canonNum(damage);
+  let list = map.get(id);
+  if (!list) {
+    list = [];
+    map.set(id, list);
+  }
+  const existing = list.find((b) => Math.abs(b.damage - d) <= EPSILON && b.durability === durability);
+  if (existing) {
+    existing.count = addBounded(existing.count, count);
+  } else {
+    list.push({ count, damage: d, durability });
+  }
+};
+
+const trimBinsToCap = <T extends { count: number }>(list: T[], cap: number, sortFn?: (a: T, b: T) => number): T[] => {
+  if (cap === Number.POSITIVE_INFINITY) {
+    return list;
+  }
+  let total = 0;
+  for (const b of list) {
+    total = addBounded(total, b.count);
+  }
+  if (total <= cap) {
+    return list;
+  }
+  if (sortFn) {
+    list.sort(sortFn);
+  }
+  let excess = total === Number.POSITIVE_INFINITY ? MAX_FINITE_COPIES : total - cap;
+  for (let i = list.length - 1; i >= 0 && excess > 0; i -= 1) {
+    const b = list[i]!;
+    if (b.count === Number.POSITIVE_INFINITY) {
+      b.count = cap;
+      excess = 0;
+    } else if (b.count <= excess) {
+      excess -= b.count;
+      b.count = 0;
+    } else {
+      b.count -= excess;
+      excess = 0;
     }
   }
-  return levels;
+  return list.filter((b) => b.count > 0);
 };
+
+const clampMapBins = <T extends { count: number }>(
+  map: Map<string, T[]>,
+  key: string,
+  cap: number,
+  sortFn?: (a: T, b: T) => number,
+): void => {
+  const list = map.get(key);
+  if (!list) {
+    return;
+  }
+  const kept = trimBinsToCap(list, cap, sortFn);
+  if (kept.length === 0) {
+    map.delete(key);
+  } else {
+    map.set(key, kept);
+  }
+};
+
+const totalEmbeddedDonorCount = (donors: readonly EmbeddedDonorState[], itemId: string): number => {
+  let total = 0;
+  for (const d of donors) {
+    if (d.item === itemId && d.remainingCount > 0) {
+      total = addBounded(total, d.remainingCount);
+    }
+  }
+  return total;
+};
+
+const trimEmbeddedDonorsToCap = (donors: EmbeddedDonorState[], itemId: string, have: number): void => {
+  if (have === Number.POSITIVE_INFINITY || donors.length === 0) {
+    return;
+  }
+  const total = totalEmbeddedDonorCount(donors, itemId);
+  if (total <= have) {
+    return;
+  }
+  let excess = total === Number.POSITIVE_INFINITY ? MAX_FINITE_COPIES : total - have;
+  for (let i = donors.length - 1; i >= 0 && excess > 0; i -= 1) {
+    const d = donors[i]!;
+    if (d.item !== itemId || d.remainingCount <= 0) {
+      continue;
+    }
+    if (d.remainingCount === Number.POSITIVE_INFINITY) {
+      d.remainingCount = have;
+      return;
+    }
+    const drop = Math.min(d.remainingCount, excess);
+    d.remainingCount -= drop;
+    excess -= drop;
+  }
+};
+
+const clampItemAttachments = (s: SearchState, itemId: string): void => {
+  const have = s.stock.get(`${ITEM_PFX}${itemId}`) ?? 0;
+  clampMapBins(s.consumableCells, itemId, have);
+  clampMapBins(s.damagedItems, itemId, have, (a, b) => a.condition - b.condition);
+  trimEmbeddedDonorsToCap(s.embeddedDonors, itemId, have);
+};
+
+const clampFurnitureAttachments = (s: SearchState, furnId: string): void => {
+  const have = furnCount(s.stock, furnId);
+  const prodKey = `${PROD_FURN_PFX}${furnId}`;
+  const prod = s.stock.get(prodKey) ?? 0;
+  if (prod > have) {
+    if (have <= 0) {
+      s.stock.delete(prodKey);
+    } else {
+      s.stock.set(prodKey, have);
+    }
+  }
+  const dmg = s.damagedFurniture.get(furnId);
+  if (dmg) {
+    const kept = trimBinsToCap(dmg, have, (a, b) => b.damage - a.damage);
+    if (kept.length === 0) {
+      s.damagedFurniture.delete(furnId);
+    } else {
+      s.damagedFurniture.set(furnId, kept);
+    }
+  }
+};
+
+const spendKey = (
+  s: SearchState,
+  key: string,
+  amount: number,
+  preserveSoleItems: ReadonlySet<string> | undefined,
+): boolean => {
+  if (amount <= EPSILON) {
+    return true;
+  }
+  const have = s.stock.get(key) ?? 0;
+  if (have === Number.POSITIVE_INFINITY) {
+    return true;
+  }
+  const minKeep = key.startsWith(ITEM_PFX) && preserveSoleItems?.has(key.slice(ITEM_PFX.length)) ? 1 : 0;
+  if (have - amount < minKeep - EPSILON) {
+    return false;
+  }
+  const next = Math.max(0, have - amount);
+  if (next <= EPSILON) {
+    s.stock.delete(key);
+  } else {
+    s.stock.set(key, next);
+  }
+  if (key.startsWith(ITEM_PFX)) {
+    clampItemAttachments(s, key.slice(ITEM_PFX.length));
+  } else if (key.startsWith(FURN_REM_PFX) || key.startsWith(FURN_FIX_PFX) || key.startsWith(FURN_ESS_PFX)) {
+    const furnId = key.slice(3);
+    clampFurnitureAttachments(s, furnId);
+  }
+  return true;
+};
+
+const replaceCellCharge = (params: {
+  readonly s: SearchState;
+  readonly itemId: string;
+  readonly fromCharge: number;
+  readonly toCharge: number;
+  readonly keepZero: boolean;
+}): boolean => {
+  const { s, itemId, fromCharge, toCharge, keepZero } = params;
+  const list = s.consumableCells.get(itemId);
+  const bin = list?.find((b) => b.count > 0 && Math.abs(b.charge - fromCharge) <= EPSILON);
+  if (!(list && bin)) {
+    return false;
+  }
+  if (bin.count === Number.POSITIVE_INFINITY) {
+    return true;
+  }
+  bin.count -= 1;
+  const kept = list.filter((b) => b.count > 0);
+  if (kept.length === 0) {
+    s.consumableCells.delete(itemId);
+  } else {
+    s.consumableCells.set(itemId, kept);
+  }
+  addCellBin({ map: s.consumableCells, itemId, count: 1, charge: toCharge, keepZero });
+  return true;
+};
+
+const extractLiquidMap = (
+  stock: ReadonlyMap<string, number>,
+  coneLiquids: ReadonlySet<string>,
+): Map<string, number> => {
+  const out = new Map<string, number>();
+  for (const liq of coneLiquids) {
+    const v = stock.get(`${LIQ_PFX}${liq}`) ?? 0;
+    if (v > EPSILON) {
+      out.set(liq, v);
+    }
+  }
+  return out;
+};
+
+const applyPowerResult = (s: SearchState, res: PowerWitnessRunResult, coneLiquids: ReadonlySet<string>): void => {
+  s.powerGenFuel.clear();
+  for (const [k, v] of res.nextGenOwnFuelLitres) {
+    s.powerGenFuel.set(k, v <= EPSILON ? 0 : v);
+  }
+  s.powerBatWh.clear();
+  for (const [k, v] of res.nextBatteryStoredWh) {
+    s.powerBatWh.set(k, v <= EPSILON ? 0 : v);
+  }
+  for (const liq of coneLiquids) {
+    const next = res.nextLiquidVolumeMicrolitres.get(liq) ?? 0;
+    const key = `${LIQ_PFX}${liq}`;
+    if (next <= EPSILON) {
+      s.stock.delete(key);
+    } else {
+      s.stock.set(key, next);
+    }
+  }
+};
+
+const cloneSearchState = (s: SearchState): SearchState => ({
+  stock: new Map(s.stock),
+  consumableCells: new Map([...s.consumableCells].map(([k, list]) => [k, list.map((b) => ({ ...b }))])),
+  powerGenFuel: new Map(s.powerGenFuel),
+  powerBatWh: new Map(s.powerBatWh),
+  rolls: new Map(s.rolls),
+  pendingGroupCounts: new Map(s.pendingGroupCounts),
+  committedChoiceCounts: new Map(s.committedChoiceCounts),
+  unlockedConditionals: new Set(s.unlockedConditionals),
+  embeddedDonors: s.embeddedDonors.map((d) => ({ ...d })),
+  damagedItems: new Map([...s.damagedItems].map(([k, list]) => [k, list.map((b) => ({ ...b }))])),
+  damagedFurniture: new Map([...s.damagedFurniture].map(([k, list]) => [k, list.map((b) => ({ ...b }))])),
+  damagedBlocks: new Map([...s.damagedBlocks].map(([k, list]) => [k, list.map((b) => ({ ...b }))])),
+});
+
+const serializeSearchState = (s: SearchState, trackedGroups: ReadonlySet<string>): string => {
+  const parts: string[] = [];
+  parts.push(
+    [...s.stock.entries()]
+      .filter(([, v]) => v > EPSILON)
+      .sort((a, b) => compareCodeUnits(a[0], b[0]))
+      .map(([k, v]) => `${k}=${canonNum(v)}`)
+      .join(','),
+  );
+  if (s.consumableCells.size > 0) {
+    parts.push(
+      `cc:${[...s.consumableCells.entries()]
+        .sort((a, b) => compareCodeUnits(a[0], b[0]))
+        .map(([k, list]) => `${k}=${list.map((b) => `${canonNum(b.charge)}:${b.count}`).join('+')}`)
+        .join(';')}`,
+    );
+  }
+  if (s.powerGenFuel.size > 0) {
+    parts.push(
+      `gf:${[...s.powerGenFuel.entries()]
+        .sort((a, b) => compareCodeUnits(a[0], b[0]))
+        .map(([k, v]) => `${k}=${canonNum(v)}`)
+        .join(',')}`,
+    );
+  }
+  if (s.powerBatWh.size > 0) {
+    parts.push(
+      `bw:${[...s.powerBatWh.entries()]
+        .sort((a, b) => compareCodeUnits(a[0], b[0]))
+        .map(([k, v]) => `${k}=${canonNum(v)}`)
+        .join(',')}`,
+    );
+  }
+  if (s.rolls.size > 0) {
+    parts.push(
+      `r:${[...s.rolls.entries()]
+        .filter(([, v]) => v > 0)
+        .sort((a, b) => compareCodeUnits(a[0], b[0]))
+        .map(([k, v]) => `${k}=${v}`)
+        .join(',')}`,
+    );
+  }
+  if (s.pendingGroupCounts.size > 0) {
+    parts.push(
+      `pg:${[...s.pendingGroupCounts.entries()]
+        .filter(([, v]) => v > 0)
+        .sort((a, b) => compareCodeUnits(a[0], b[0]))
+        .map(([k, v]) => `${k}=${v}`)
+        .join(',')}`,
+    );
+  }
+  if (trackedGroups.size > 0 && s.committedChoiceCounts.size > 0) {
+    const ch = [...s.committedChoiceCounts.entries()]
+      .filter(([, v]) => v > 0)
+      .sort((a, b) => compareCodeUnits(a[0], b[0]))
+      .map(([k, v]) => `${k}=${v}`)
+      .join(',');
+    if (ch) {
+      parts.push(`ch:${ch}`);
+    }
+  }
+  if (s.embeddedDonors.length > 0) {
+    const em = s.embeddedDonors
+      .filter((d) => d.remainingCount > 0)
+      .map(
+        (d) =>
+          `${d.item}:${d.remainingCount}@${canonNum(d.burnShare)}[${d.liquids.map((l) => `${l.liquid}=${l.volumeMicrolitres}`).join(',')}]`,
+      )
+      .sort(compareCodeUnits)
+      .join(';');
+    if (em) {
+      parts.push(`em:${em}`);
+    }
+  }
+  if (s.damagedItems.size > 0) {
+    parts.push(
+      `di:${[...s.damagedItems.entries()]
+        .sort((a, b) => compareCodeUnits(a[0], b[0]))
+        .map(([k, list]) => `${k}=${list.map((b) => `${canonNum(b.condition)}:${b.count}`).join('+')}`)
+        .join(';')}`,
+    );
+  }
+  if (s.damagedFurniture.size > 0) {
+    parts.push(
+      `df:${[...s.damagedFurniture.entries()]
+        .sort((a, b) => compareCodeUnits(a[0], b[0]))
+        .map(([k, list]) => `${k}=${list.map((b) => `${canonNum(b.damage)}:${b.count}`).join('+')}`)
+        .join(';')}`,
+    );
+  }
+  if (s.damagedBlocks.size > 0) {
+    parts.push(
+      `db:${[...s.damagedBlocks.entries()]
+        .sort((a, b) => compareCodeUnits(a[0], b[0]))
+        .map(([k, list]) => `${k}=${list.map((b) => `${canonNum(b.damage)}:${b.count}`).join('+')}`)
+        .join(';')}`,
+    );
+  }
+  return parts.join('|');
+};
+
+// ---- Recipe combination enumeration up to RECIPE_COMBINATION_CAP ----
 
 const addMergedAmounts = (entries: readonly ResourceAmount[]): ResourceAmount[] => {
   const merged = new Map<string, number>();
@@ -168,10 +769,32 @@ const collectGroupAlternatives = (
   return alts;
 };
 
-const collectRecipeAlternativeChoices = (
+const appendCombinationGroup = (
+  combos: readonly ResourceAmount[][],
+  alts: readonly ResourceAmount[],
+  alreadyTruncated: boolean,
+): { readonly next: ResourceAmount[][]; readonly truncated: boolean } => {
+  const next: ResourceAmount[][] = [];
+  let truncated = alreadyTruncated;
+  for (const prefix of combos) {
+    for (const alt of alts) {
+      if (next.length >= RECIPE_COMBO_LIMIT) {
+        truncated = true;
+        break;
+      }
+      next.push([...prefix, alt]);
+    }
+    if (truncated) {
+      break;
+    }
+  }
+  return { next, truncated };
+};
+
+const expandRecipeCombinations = (
   recipe: RecipeDef,
   state: ConstructiveClosureView,
-): ResourceAmount[][] | undefined => {
+): { readonly combos: ResourceAmount[][]; readonly truncated: boolean } | undefined => {
   const groupChoices: ResourceAmount[][] = [];
   for (const group of recipe.components) {
     const alts = collectGroupAlternatives(group, state);
@@ -180,382 +803,536 @@ const collectRecipeAlternativeChoices = (
     }
     groupChoices.push(alts);
   }
-  return groupChoices;
-};
-
-const expandRecipeCombinations = (groupChoices: readonly (readonly ResourceAmount[])[]): ResourceAmount[][] => {
   let combos: ResourceAmount[][] = [[]];
+  let truncated = false;
   for (const alts of groupChoices) {
-    const next: ResourceAmount[][] = [];
-    for (const prefix of combos) {
-      for (const alt of alts) {
-        next.push([...prefix, alt]);
-        if (next.length >= 32) {
-          break;
-        }
-      }
-      if (next.length >= 32) {
-        break;
-      }
-    }
-    combos = next;
+    ({ next: combos, truncated } = appendCombinationGroup(combos, alts, truncated));
   }
-  return combos.map(addMergedAmounts);
+  return { combos: combos.map(addMergedAmounts), truncated };
 };
 
-const collectSoleToolKeepKeys = (
-  index: StaticReachabilityIndex,
-  state: ConstructiveClosureView,
-  qualities: Readonly<Record<string, number>> | undefined,
-  inputs: readonly ResourceAmount[],
-): string[] => {
-  if (!qualities) {
-    return [];
+// ---- Live power witness, workstation, and quality evaluation on SearchState ----
+
+const witnessesForFurniture = (state: ConstructiveClosureView, furnId: string): readonly PowerGridWitness[] =>
+  state.power.witnessesByFurniture?.get(furnId) ?? [];
+
+interface CompiledWitnessMeta {
+  readonly reqCounts: readonly (readonly [string, number])[];
+  readonly nodeCounts: readonly (readonly [string, number])[];
+}
+
+const witnessMetaCache = new WeakMap<PowerGridWitness, CompiledWitnessMeta>();
+
+const compiledWitnessMeta = (witness: PowerGridWitness): CompiledWitnessMeta => {
+  let meta = witnessMetaCache.get(witness);
+  if (meta) {
+    return meta;
   }
-  const keep: string[] = [];
-  for (const input of inputs) {
-    if (!input.key.startsWith(ITEM_PFX)) {
+  const reqMap = new Map<string, number>();
+  for (const entId of witness.requiredCraftedEntities) {
+    reqMap.set(entId, (reqMap.get(entId) ?? 0) + 1);
+  }
+  const nodeMap = new Map<string, number>();
+  for (const n of witness.nodes) {
+    nodeMap.set(n.furniture, (nodeMap.get(n.furniture) ?? 0) + 1);
+  }
+  meta = {
+    reqCounts: [...reqMap.entries()],
+    nodeCounts: [...nodeMap.entries()],
+  };
+  witnessMetaCache.set(witness, meta);
+  return meta;
+};
+
+const isWitnessReadyInState = (index: StaticReachabilityIndex, s: SearchState, witness: PowerGridWitness): boolean => {
+  for (const tag of witness.exclusiveChoices) {
+    if (getChoiceCount(s, tag.group, tag.variant) < (tag.minCount ?? 1)) {
+      return false;
+    }
+  }
+  if (witness.cablesNeeded > 0 && totalCablesInStock(index, s.stock) < witness.cablesNeeded) {
+    return false;
+  }
+  const meta = compiledWitnessMeta(witness);
+  for (const [entId, need] of meta.reqCounts) {
+    if ((s.stock.get(`${PROD_FURN_PFX}${entId}`) ?? 0) < need) {
+      return false;
+    }
+  }
+  for (const [fId, need] of meta.nodeCounts) {
+    if (furnCount(s.stock, fId) < need) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const hasUnconditionalInfinitePower = (state: ConstructiveClosureView, furnId: string): boolean => {
+  const list = state.power.witnessesByFurniture?.get(furnId);
+  if (list && list.length > 0) {
+    return list.some((w) => w.isUnconditionalInfinite);
+  }
+  return state.power.maxCoverGameSecondsByFurniture.get(furnId) === Number.POSITIVE_INFINITY;
+};
+
+const hasInfiniteChargerInState = (env: InternalEnv, s: SearchState, cellId: string): boolean => {
+  for (const ch of env.index.chargersAcceptingCell.get(cellId) ?? []) {
+    if (furnCount(s.stock, ch) < 1) {
       continue;
     }
-    const itemId = input.key.slice(ITEM_PFX.length);
-    const itemQuals = index.registry.items.get(itemId)?.tool?.qualities;
-    if (!itemQuals) {
-      continue;
+    if (hasUnconditionalInfinitePower(env.state, ch)) {
+      return true;
     }
-    const providesAny = Object.entries(qualities).some(([q, lvl]) => (itemQuals[q] ?? 0) >= lvl);
-    if (providesAny && !state.recoveryQualitiesMet(qualities, { item: itemId })) {
-      keep.push(input.key);
-    }
-  }
-  return keep;
-};
-
-const addProducedMirrors = (
-  outputs: readonly ResourceAmount[],
-  producedTargetItems: ReadonlySet<string>,
-): ResourceAmount[] => {
-  if (producedTargetItems.size === 0) {
-    return [...outputs];
-  }
-  const expanded: ResourceAmount[] = [...outputs];
-  for (const out of outputs) {
-    if (out.key.startsWith(ITEM_PFX)) {
-      const itemId = out.key.slice(ITEM_PFX.length);
-      if (producedTargetItems.has(itemId)) {
-        expanded.push({ key: `${PROD_PFX}${itemId}`, amount: out.amount });
+    for (const w of witnessesForFurniture(env.state, ch)) {
+      if (w.maxCoverGameSeconds === Number.POSITIVE_INFINITY && isWitnessReadyInState(env.index, s, w)) {
+        return true;
       }
     }
   }
-  return expanded;
+  return false;
 };
 
-const recipePrimaryOutput = (recipe: RecipeDef): { readonly key: string; readonly count: number } | undefined => {
-  if ('item' in recipe.result && recipe.result.count > 0) {
-    return { key: `${ITEM_PFX}${recipe.result.item}`, count: recipe.result.count };
+const isWorkstationActiveInState = (env: InternalEnv, s: SearchState, furnId: string): boolean => {
+  if (furnCount(s.stock, furnId) < 1) {
+    return false;
   }
-  if ('entity' in recipe.result) {
-    return { key: `${FURN_REM_PFX}${recipe.result.entity}`, count: 1 };
+  const def = env.index.registry.furniture.get(furnId);
+  if (!def?.workstation) {
+    return false;
   }
-  return undefined;
+  if (!isMachine(def) || hasUnconditionalInfinitePower(env.state, furnId)) {
+    return true;
+  }
+  const witnesses = witnessesForFurniture(env.state, furnId);
+  if (witnesses.length === 0) {
+    return (env.state.power.maxCoverGameSecondsByFurniture.get(furnId) ?? 0) > EPSILON;
+  }
+  const liquids = extractLiquidMap(s.stock, env.cone.coneLiquids);
+  return witnesses.some(
+    (w) =>
+      isWitnessReadyInState(env.index, s, w) &&
+      simulatePowerWitnessForDuration({
+        witness: w,
+        durationGameSeconds: 1,
+        segments: env.segments,
+        genOwnFuelLitres: s.powerGenFuel,
+        batteryStoredWh: s.powerBatWh,
+        liquidVolumeMicrolitres: liquids,
+      }).ok,
+  );
 };
 
-const addRecipeOpsForTarget = (params: {
-  readonly query: ConstructiveQuery;
-  readonly recipeId: string;
-  readonly seenOpIds: Set<string>;
-  readonly cone: ConeData;
-  readonly queueKey: (key: string) => void;
-}): void => {
-  const { query, recipeId, seenOpIds, cone, queueKey } = params;
-  const { index, state, directOnly } = query;
-  if (!state.executableRecipes.has(recipeId)) {
-    return;
-  }
-  const recipe = index.registry.recipes.get(recipeId);
-  const primary = recipe ? recipePrimaryOutput(recipe) : undefined;
-  if (!(recipe && primary)) {
-    return;
-  }
-  const maxRuns = state.computeRecipeOperatingMaxRuns(recipe, directOnly);
-  const groupChoices = maxRuns > 0 ? collectRecipeAlternativeChoices(recipe, state) : undefined;
-  if (!groupChoices) {
-    return;
-  }
-  const combos = expandRecipeCombinations(groupChoices);
-  const outputs = addProducedMirrors([{ key: primary.key, amount: primary.count }], cone.producedTargetItems);
-  for (let i = 0; i < combos.length; i += 1) {
-    const opId = `rec:${recipeId}#${i}`;
-    if (seenOpIds.has(opId)) {
-      continue;
-    }
-    seenOpIds.add(opId);
-    const inputs = combos[i]!;
-    cone.ops.push({
-      id: opId,
-      inputs,
-      outputs,
-      minSurviving: collectSoleToolKeepKeys(index, state, recipe.qualities, inputs),
-      maxRuns,
-    });
-    for (const input of inputs) {
-      queueKey(input.key);
-    }
-  }
-};
-
-const pushUnpackOp = (params: {
-  readonly state: ConstructiveClosureView;
-  readonly def: ItemDef;
-  readonly srcId: string;
-  readonly opId: string;
-  readonly seenOpIds: Set<string>;
-  readonly cone: ConeData;
-  readonly queueKey: (key: string) => void;
-}): void => {
-  const { state, def, srcId, opId, seenOpIds, cone, queueKey } = params;
-  if (!def.unpack) {
-    return;
-  }
-  const canWithoutSelf = state.recoveryQualitiesMet(def.unpack.qualities, { item: srcId });
-  if (!(canWithoutSelf || state.recoveryQualitiesMet(def.unpack.qualities))) {
-    return;
-  }
-  const srcKey = `${ITEM_PFX}${srcId}`;
-  seenOpIds.add(opId);
-  cone.ops.push({
-    id: opId,
-    inputs: [{ key: srcKey, amount: 1 }],
-    outputs: addProducedMirrors(
-      [{ key: `${ITEM_PFX}${def.unpack.item}`, amount: def.unpack.count }],
-      cone.producedTargetItems,
-    ),
-    minSurviving: canWithoutSelf ? [] : [srcKey],
-    maxRuns: Number.POSITIVE_INFINITY,
-  });
-  queueKey(srcKey);
-};
-
-const pushSalvageOp = (params: {
-  readonly state: ConstructiveClosureView;
-  readonly def: ItemDef;
-  readonly srcId: string;
-  readonly opId: string;
-  readonly seenOpIds: Set<string>;
-  readonly cone: ConeData;
-  readonly queueKey: (key: string) => void;
-}): void => {
-  const { state, def, srcId, opId, seenOpIds, cone, queueKey } = params;
-  if (!def.salvage || def.salvage.length === 0) {
-    return;
-  }
-  const srcKey = `${ITEM_PFX}${srcId}`;
-  seenOpIds.add(opId);
-  cone.ops.push({
-    id: opId,
-    inputs: [{ key: srcKey, amount: 1 }],
-    outputs: addProducedMirrors(
-      addMergedAmounts(def.salvage.map((o) => ({ key: `${ITEM_PFX}${o.item}`, amount: o.count }))),
-      cone.producedTargetItems,
-    ),
-    minSurviving: state.preserveSoleItems?.has(srcId) ? [srcKey] : [],
-    maxRuns: Number.POSITIVE_INFINITY,
-  });
-  queueKey(srcKey);
-};
-
-const pushDisassemblyOp = (params: {
+const stateHasQualityItem = (params: {
   readonly index: StaticReachabilityIndex;
-  readonly state: ConstructiveClosureView;
-  readonly def: ItemDef;
-  readonly srcId: string;
-  readonly opId: string;
-  readonly seenOpIds: Set<string>;
-  readonly cone: ConeData;
-  readonly queueKey: (key: string) => void;
-}): void => {
-  const { index, state, def, srcId, opId, seenOpIds, cone, queueKey } = params;
-  if (!def.disassembly) {
-    return;
-  }
-  const canWithoutSelf = state.recoveryQualitiesMet(def.disassembly.qualities, { item: srcId });
-  if (!(canWithoutSelf || state.recoveryQualitiesMet(def.disassembly.qualities))) {
-    return;
-  }
-  const skillLevel = claimed(index.registry.skills, def.disassembly.skill)
-    ? (state.skills.get(def.disassembly.skill) ?? SKILL_LEVEL_MIN)
-    : SKILL_LEVEL_MIN;
-  const excludeItem = canWithoutSelf ? srcId : undefined;
-  const outRows = disassemblyOutputs(
-    def,
-    skillLevel,
-    (q) => state.handheldLevelForModifier(q, excludeItem),
-    'disassembly',
-  );
-  if (outRows.length === 0) {
-    return;
-  }
-  const srcKey = `${ITEM_PFX}${srcId}`;
-  seenOpIds.add(opId);
-  cone.ops.push({
-    id: opId,
-    inputs: [{ key: srcKey, amount: 1 }],
-    outputs: addProducedMirrors(
-      addMergedAmounts(outRows.map((o) => ({ key: `${ITEM_PFX}${o.item}`, amount: o.count }))),
-      cone.producedTargetItems,
-    ),
-    minSurviving: !canWithoutSelf || state.preserveSoleItems?.has(srcId) ? [srcKey] : [],
-    maxRuns: Number.POSITIVE_INFINITY,
-  });
-  queueKey(srcKey);
-};
-
-const addItemRecoveryOps = (params: {
-  readonly query: ConstructiveQuery;
-  readonly targetItem: string;
-  readonly seenOpIds: Set<string>;
-  readonly cone: ConeData;
-  readonly queueKey: (key: string) => void;
-}): void => {
-  const { query, targetItem, seenOpIds, cone, queueKey } = params;
-  const { index, state } = query;
-  for (const deriver of index.itemDeriversByOutput.get(targetItem) ?? []) {
-    const srcId = deriver.source;
-    const opId = `irec:${deriver.kind}:${srcId}`;
-    const def = srcId !== targetItem && state.items.has(srcId) ? index.registry.items.get(srcId) : undefined;
-    if (!def || seenOpIds.has(opId)) {
+  readonly s: SearchState;
+  readonly quality: string;
+  readonly level: number;
+  readonly allowFuelledWithZeroDrain: boolean;
+}): boolean => {
+  const { index, s, quality, level, allowFuelledWithZeroDrain } = params;
+  for (const entry of index.itemsByQuality.get(quality) ?? []) {
+    if (entry.level < level) {
       continue;
     }
-    if (deriver.kind === 'unpack') {
-      pushUnpackOp({ state, def, srcId, opId, seenOpIds, cone, queueKey });
-    } else if (deriver.kind === 'salvage') {
-      pushSalvageOp({ state, def, srcId, opId, seenOpIds, cone, queueKey });
-    } else if (deriver.kind === 'disassembly') {
-      pushDisassemblyOp({ index, state, def, srcId, opId, seenOpIds, cone, queueKey });
+    if (
+      (!entry.hasConsumableSlot || allowFuelledWithZeroDrain) &&
+      (s.stock.get(`${ITEM_PFX}${entry.item}`) ?? 0) >= 1
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const stateHasActiveQualityWorkstation = (
+  env: InternalEnv,
+  s: SearchState,
+  quality: string,
+  level: number,
+): boolean => {
+  const { index } = env;
+  for (const furnIds of index.furnitureByWorkstation.values()) {
+    for (const fId of furnIds) {
+      const def = index.registry.furniture.get(fId);
+      if (
+        def?.workstation &&
+        (def.workstation.qualities[quality] ?? 0) >= level &&
+        isWorkstationActiveInState(env, s, fId)
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+};
+
+const stateMeetsQualityWithoutFuel = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly quality: string;
+  readonly level: number;
+  readonly allowFuelledWithZeroDrain: boolean;
+}): boolean => {
+  const { env, s, quality, level, allowFuelledWithZeroDrain } = params;
+  return (
+    stateHasQualityItem({ index: env.index, s, quality, level, allowFuelledWithZeroDrain }) ||
+    stateHasActiveQualityWorkstation(env, s, quality, level)
+  );
+};
+
+const stateMeetsAllStaticQualities = (
+  env: InternalEnv,
+  s: SearchState,
+  qualities: Readonly<Record<string, number>> | undefined,
+): boolean => {
+  if (!qualities) {
+    return true;
+  }
+  for (const [q, lvl] of Object.entries(qualities)) {
+    if (!stateMeetsQualityWithoutFuel({ env, s, quality: q, level: lvl, allowFuelledWithZeroDrain: true })) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const stateHandheldModifierLevel = (index: StaticReachabilityIndex, s: SearchState, quality: string): number => {
+  let best = 0;
+  for (const entry of index.itemsByQuality.get(quality) ?? []) {
+    if (entry.level > best && (s.stock.get(`${ITEM_PFX}${entry.item}`) ?? 0) >= 1) {
+      best = entry.level;
+    }
+  }
+  return Math.min(MAX_TOOL_QUALITY_LEVEL, best);
+};
+
+const stateHasFillableVessel = (index: StaticReachabilityIndex, s: SearchState, liquid: string): boolean =>
+  (index.fillableVesselsByLiquid.get(liquid) ?? []).some((v) => (s.stock.get(`${ITEM_PFX}${v}`) ?? 0) >= 1) ||
+  index.anyFillableVessels.some((v) => (s.stock.get(`${ITEM_PFX}${v}`) ?? 0) >= 1);
+
+interface WorkstationBranch {
+  readonly state: SearchState;
+  readonly durationGameSeconds: number;
+}
+
+const bestUnpoweredWorkstationBonus = (
+  registry: Registry,
+  stock: ReadonlyMap<string, number>,
+  providers: readonly string[],
+): number => {
+  let best = -1;
+  for (const fId of providers) {
+    const def = registry.furniture.get(fId);
+    if (def?.workstation && !isMachine(def) && furnCount(stock, fId) >= 1) {
+      best = Math.max(best, def.workstation.workFactorBonus);
+    }
+  }
+  return best;
+};
+
+const isEligibleMachineProvider = (params: {
+  readonly def: FurnitureDef | undefined;
+  readonly stock: ReadonlyMap<string, number>;
+  readonly fId: string;
+  readonly bestUnpoweredBonus: number;
+  readonly hasFuelledQualities: boolean;
+}): boolean => {
+  const { def, stock, fId, bestUnpoweredBonus, hasFuelledQualities } = params;
+  if (!(def?.workstation && isMachine(def) && furnCount(stock, fId) >= 1)) {
+    return false;
+  }
+  return bestUnpoweredBonus < 0 || (hasFuelledQualities && def.workstation.workFactorBonus > bestUnpoweredBonus);
+};
+
+const collectMachineWitnessBranches = (params: {
+  readonly env: InternalEnv;
+  readonly postSpend: SearchState;
+  readonly fId: string;
+  readonly dur: number;
+  readonly liquids: ReadonlyMap<string, number>;
+  readonly stopAtFirst: boolean;
+  readonly branches: WorkstationBranch[];
+}): { readonly foundZeroCost: boolean; readonly stoppedEarly: boolean } => {
+  const { env, postSpend, fId, dur, liquids, stopAtFirst, branches } = params;
+  const { index, state } = env;
+  const witnesses = witnessesForFurniture(state, fId);
+  if (witnesses.length === 0) {
+    if ((state.power.maxCoverGameSecondsByFurniture.get(fId) ?? 0) >= dur - EPSILON) {
+      branches.push({ state: postSpend, durationGameSeconds: dur });
+    }
+    return { foundZeroCost: false, stoppedEarly: false };
+  }
+  for (const w of witnesses) {
+    if (!isWitnessReadyInState(index, postSpend, w)) {
+      continue;
+    }
+    if (w.isUnconditionalInfinite) {
+      branches.push({ state: postSpend, durationGameSeconds: dur });
+      return { foundZeroCost: true, stoppedEarly: false };
+    }
+    const res = simulatePowerWitnessForDuration({
+      witness: w,
+      durationGameSeconds: dur,
+      segments: env.segments,
+      genOwnFuelLitres: postSpend.powerGenFuel,
+      batteryStoredWh: postSpend.powerBatWh,
+      liquidVolumeMicrolitres: liquids,
+    });
+    if (!res.ok) {
+      continue;
+    }
+    const next = cloneSearchState(postSpend);
+    applyPowerResult(next, res, env.cone.coneLiquids);
+    branches.push({ state: next, durationGameSeconds: dur });
+    if (stopAtFirst) {
+      return { foundZeroCost: false, stoppedEarly: true };
+    }
+  }
+  return { foundZeroCost: false, stoppedEarly: false };
+};
+
+const resolveWorkstationBranches = (
+  env: InternalEnv,
+  postSpend: SearchState,
+  recipe: RecipeDef,
+  stopAtFirst = false,
+): WorkstationBranch[] => {
+  const { index, state } = env;
+  const { registry } = index;
+  if (typeof recipe.workstation !== 'string') {
+    return [{ state: postSpend, durationGameSeconds: recipeWorkDurationSeconds(registry, recipe, state.skills, 0) }];
+  }
+  const providers = index.furnitureByWorkstation.get(recipe.workstation) ?? [];
+  const bestUnpoweredBonus = bestUnpoweredWorkstationBonus(registry, postSpend.stock, providers);
+  const branches: WorkstationBranch[] = [];
+  if (bestUnpoweredBonus >= 0) {
+    branches.push({
+      state: postSpend,
+      durationGameSeconds: recipeWorkDurationSeconds(registry, recipe, state.skills, bestUnpoweredBonus),
+    });
+  }
+  const hasFuelledQualities = Object.keys(recipe.qualities).some((q) =>
+    (index.itemsByQuality.get(q) ?? []).some((e) => e.hasConsumableSlot),
+  );
+  const liquids = extractLiquidMap(postSpend.stock, env.cone.coneLiquids);
+  for (const fId of providers) {
+    const def = registry.furniture.get(fId);
+    if (
+      !isEligibleMachineProvider({
+        def,
+        stock: postSpend.stock,
+        fId,
+        bestUnpoweredBonus,
+        hasFuelledQualities,
+      })
+    ) {
+      continue;
+    }
+    const dur = recipeWorkDurationSeconds(registry, recipe, state.skills, def!.workstation!.workFactorBonus);
+    const step = collectMachineWitnessBranches({ env, postSpend, fId, dur, liquids, stopAtFirst, branches });
+    if (step.stoppedEarly) {
+      return branches;
+    }
+    if (bestUnpoweredBonus < 0 && (step.foundZeroCost || (stopAtFirst && branches.length > 0))) {
+      break;
+    }
+  }
+  return branches;
+};
+
+interface QualityBranch {
+  readonly state: SearchState;
+  readonly paidTools: ReadonlySet<string>;
+}
+
+const expandQualityToolCellDrains = (params: {
+  readonly env: InternalEnv;
+  readonly branch: QualityBranch;
+  readonly toolItem: string;
+  readonly cellId: string;
+  readonly drain: number;
+  readonly seenCellDrains: Set<string>;
+  readonly nextBranches: QualityBranch[];
+}): boolean => {
+  const { env, branch, toolItem, cellId, drain, seenCellDrains, nextBranches } = params;
+  const { index, state } = env;
+  const cur = branch.state;
+  const cDef = index.registry.items.get(cellId)?.consumable;
+  if (!cDef || (cur.stock.get(`${ITEM_PFX}${cellId}`) ?? 0) < 1) {
+    return false;
+  }
+  if (state.replenishingItems.has(cellId) && cDef.capacity >= drain - EPSILON) {
+    nextBranches.push(branch);
+    return true;
+  }
+  if (cDef.rechargeable && cDef.capacity >= drain - EPSILON && hasInfiniteChargerInState(env, cur, cellId)) {
+    nextBranches.push(branch);
+    return true;
+  }
+  for (const bin of cur.consumableCells.get(cellId) ?? []) {
+    if (bin.count < 1 || bin.charge < drain - EPSILON) {
+      continue;
+    }
+    const nextCharge = Math.max(0, bin.charge - drain);
+    const sig = `${toolItem}:${cellId}:${canonNum(bin.charge)}->${canonNum(nextCharge)}`;
+    if (seenCellDrains.has(sig)) {
+      continue;
+    }
+    seenCellDrains.add(sig);
+    const child = cloneSearchState(cur);
+    replaceCellCharge({
+      s: child,
+      itemId: cellId,
+      fromCharge: bin.charge,
+      toCharge: nextCharge,
+      keepZero: Boolean(cDef.rechargeable),
+    });
+    const nextPaid = new Set(branch.paidTools);
+    nextPaid.add(toolItem);
+    nextBranches.push({ state: child, paidTools: nextPaid });
+  }
+  return false;
+};
+
+const satisfyQualityFromCandidateTool = (params: {
+  readonly env: InternalEnv;
+  readonly branch: QualityBranch;
+  readonly toolItem: string;
+  readonly durationGameSeconds: number;
+  readonly seenCellDrains: Set<string>;
+  readonly nextBranches: QualityBranch[];
+}): boolean => {
+  const { env, branch, toolItem, durationGameSeconds, seenCellDrains, nextBranches } = params;
+  const slot = env.index.registry.items.get(toolItem)?.consumableSlot;
+  const drain = slot ? slot.drainPerGameHour * durationGameSeconds : 0;
+  if (!slot || drain <= EPSILON) {
+    nextBranches.push(branch);
+    return true;
+  }
+  for (const cellId of slot.accepts) {
+    if (expandQualityToolCellDrains({ env, branch, toolItem, cellId, drain, seenCellDrains, nextBranches })) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const expandQualityForBranch = (params: {
+  readonly env: InternalEnv;
+  readonly branch: QualityBranch;
+  readonly quality: string;
+  readonly level: number;
+  readonly durationGameSeconds: number;
+  readonly nextBranches: QualityBranch[];
+}): void => {
+  const { env, branch, quality, level, durationGameSeconds, nextBranches } = params;
+  const cur = branch.state;
+  if (stateMeetsQualityWithoutFuel({ env, s: cur, quality, level, allowFuelledWithZeroDrain: false })) {
+    nextBranches.push(branch);
+    return;
+  }
+  const candidates = env.index.itemsByQuality.get(quality) ?? [];
+  const alreadyPaid = candidates.some(
+    (e) => e.level >= level && branch.paidTools.has(e.item) && (cur.stock.get(`${ITEM_PFX}${e.item}`) ?? 0) >= 1,
+  );
+  if (alreadyPaid) {
+    nextBranches.push(branch);
+    return;
+  }
+  const seenCellDrains = new Set<string>();
+  for (const entry of candidates) {
+    if (entry.level < level || (cur.stock.get(`${ITEM_PFX}${entry.item}`) ?? 0) < 1) {
+      continue;
+    }
+    if (
+      satisfyQualityFromCandidateTool({
+        env,
+        branch,
+        toolItem: entry.item,
+        durationGameSeconds,
+        seenCellDrains,
+        nextBranches,
+      })
+    ) {
+      return;
     }
   }
 };
 
-const pushFurnitureRuinOps = (params: {
-  readonly def: FurnitureDef;
-  readonly furnId: string;
-  readonly seenOpIds: Set<string>;
-  readonly cone: ConeData;
-}): void => {
-  const { def, furnId, seenOpIds, cone } = params;
-  const ruinRows: ResourceAmount[] = [];
+const applyRecipeQualitiesToBranch = (
+  env: InternalEnv,
+  branchState: SearchState,
+  qualities: Readonly<Record<string, number>>,
+  durationGameSeconds: number,
+): SearchState[] => {
+  const entries = Object.entries(qualities);
+  if (entries.length === 0) {
+    return [branchState];
+  }
+  let branches: QualityBranch[] = [{ state: branchState, paidTools: new Set() }];
+  for (const [quality, level] of entries) {
+    const nextBranches: QualityBranch[] = [];
+    for (const branch of branches) {
+      expandQualityForBranch({ env, branch, quality, level, durationGameSeconds, nextBranches });
+    }
+    if (nextBranches.length === 0) {
+      return [];
+    }
+    branches = nextBranches;
+  }
+  return branches.map((b) => b.state);
+};
+
+// ---- Backward cone construction ----
+
+const createEmptyCone = (): ConeData => ({
+  targetWeights: new Map(),
+  producedTargetEntities: new Set(),
+  coneItems: new Set(),
+  coneEntities: new Set(),
+  coneLiquids: new Set(),
+  coneFurniture: new Set(),
+  housingFurniture: new Set(),
+  coneBoardings: new Set(),
+  coneBlocks: new Set(),
+  coneVehicleKeys: new Set(),
+  coneConsumables: new Set(),
+  coneMachines: new Set(),
+  conePowerGenIds: new Set(),
+  conePowerBatIds: new Set(),
+  coneActorDamageIds: new Set(),
+  coneRepairBlowItems: new Set(),
+  coneDamagedItems: new Set(),
+  coneDamagedFurniture: new Set(),
+  coneDamagedBlocks: new Set(),
+  trackedChoiceGroups: new Set(),
+  embeddedDonorItems: new Set(),
+  ops: [],
+  truncatedCombinations: false,
+});
+
+const addFurnitureYieldEntry = (out: Map<string, string[]>, itemId: string, furnId: string): void => {
+  let list = out.get(itemId);
+  if (!list) {
+    list = [];
+    out.set(itemId, list);
+  }
+  if (list.at(-1) !== furnId) {
+    list.push(furnId);
+  }
+};
+
+const addFurnitureDefYields = (out: Map<string, string[]>, def: FurnitureDef, furnId: string): void => {
   if (!isNonBodyDoor(def) && def.ruin) {
     for (const row of def.ruin.debris) {
-      ruinRows.push({ key: `${ITEM_PFX}${row.item}`, amount: row.count });
+      addFurnitureYieldEntry(out, row.item, furnId);
     }
   }
   if (def.window?.shards) {
-    ruinRows.push({ key: `${ITEM_PFX}${def.window.shards.item}`, amount: def.window.shards.count });
-  }
-  const ruinOutputs = addProducedMirrors(addMergedAmounts(ruinRows), cone.producedTargetItems);
-  if (ruinOutputs.length === 0) {
-    return;
-  }
-  for (const [suffix, inKey] of [
-    ['fix', `${FURN_FIX_PFX}${furnId}`],
-    ['rem', `${FURN_REM_PFX}${furnId}`],
-  ] as const) {
-    const opId = `fruin:${suffix}:${furnId}`;
-    if (!seenOpIds.has(opId)) {
-      seenOpIds.add(opId);
-      cone.ops.push({
-        id: opId,
-        inputs: [{ key: inKey, amount: 1 }],
-        outputs: ruinOutputs,
-        minSurviving: [],
-        maxRuns: Number.POSITIVE_INFINITY,
-      });
-    }
-  }
-};
-
-const pushFurnitureTakeApartOp = (params: {
-  readonly query: ConstructiveQuery;
-  readonly def: FurnitureDef;
-  readonly furnId: string;
-  readonly seenOpIds: Set<string>;
-  readonly cone: ConeData;
-}): void => {
-  const { query, def, furnId, seenOpIds, cone } = params;
-  const yieldWork = def.takeApart?.yield;
-  const opId = `fta:${furnId}`;
-  if (!yieldWork || seenOpIds.has(opId)) {
-    return;
-  }
-  const { index, world, state } = query;
-  const canWithoutSelf = state.recoveryQualitiesMet(yieldWork.qualities, { furniture: furnId });
-  if (!(canWithoutSelf || state.recoveryQualitiesMet(yieldWork.qualities))) {
-    return;
-  }
-  const skillLevel = claimed(index.registry.skills, yieldWork.skill)
-    ? (state.skills.get(yieldWork.skill) ?? SKILL_LEVEL_MIN)
-    : SKILL_LEVEL_MIN;
-  const taRows = pieceDisassemblyOutputs(yieldWork, skillLevel, collectToolLevelsForYields(state, yieldWork.yields));
-  const taOutputs = addProducedMirrors(
-    addMergedAmounts(taRows.map((o) => ({ key: `${ITEM_PFX}${o.item}`, amount: o.count }))),
-    cone.producedTargetItems,
-  );
-  if (taOutputs.length === 0) {
-    return;
-  }
-  const remKey = `${FURN_REM_PFX}${furnId}`;
-  const hasStandingBackup =
-    (world.directPlacedFurnitureCounts.get(furnId) ?? 0) > (world.directRemovableFurnitureCounts.get(furnId) ?? 0);
-  seenOpIds.add(opId);
-  cone.ops.push({
-    id: opId,
-    inputs: [{ key: remKey, amount: 1 }],
-    outputs: taOutputs,
-    minSurviving: canWithoutSelf || hasStandingBackup ? [] : [remKey],
-    maxRuns: Number.POSITIVE_INFINITY,
-  });
-};
-
-const addFurnitureOpsForItem = (params: {
-  readonly query: ConstructiveQuery;
-  readonly targetItem: string;
-  readonly furnitureByYield: ReadonlyMap<string, readonly string[]>;
-  readonly seenOpIds: Set<string>;
-  readonly cone: ConeData;
-  readonly queueKey: (key: string) => void;
-}): void => {
-  const { query, targetItem, furnitureByYield, seenOpIds, cone, queueKey } = params;
-  const { index, world, state } = query;
-  for (const furnId of furnitureByYield.get(targetItem) ?? []) {
-    const destructible = (world.destructibleFurnitureCounts.get(furnId) ?? 0) > 0;
-    const craftable = state.craftableEntities.has(furnId);
-    const def = destructible || craftable ? index.registry.furniture.get(furnId) : undefined;
-    if (!def) {
-      continue;
-    }
-    cone.coneFurniture.add(furnId);
-    if (craftable) {
-      queueKey(`${FURN_REM_PFX}${furnId}`);
-    }
-    pushFurnitureRuinOps({ def, furnId, seenOpIds, cone });
-    pushFurnitureTakeApartOp({ query, def, furnId, seenOpIds, cone });
-  }
-};
-
-const recordFurnitureYieldItems = (
-  def: FurnitureDef,
-  furnId: string,
-  addYield: (itemId: string, fId: string) => void,
-): void => {
-  if (!isNonBodyDoor(def) && def.ruin) {
-    for (const row of def.ruin.debris) {
-      addYield(row.item, furnId);
-    }
-  }
-  if (def.window?.shards) {
-    addYield(def.window.shards.item, furnId);
+    addFurnitureYieldEntry(out, def.window.shards.item, furnId);
   }
   for (const row of def.takeApart?.yield?.yields ?? []) {
-    addYield(row.item, furnId);
+    addFurnitureYieldEntry(out, row.item, furnId);
   }
 };
 
@@ -565,16 +1342,6 @@ const buildFurnitureByYieldMap = (
   craftableEntities: ReadonlySet<string>,
 ): Map<string, string[]> => {
   const out = new Map<string, string[]>();
-  const addYield = (itemId: string, furnId: string) => {
-    let list = out.get(itemId);
-    if (!list) {
-      list = [];
-      out.set(itemId, list);
-    }
-    if (list.at(-1) !== furnId) {
-      list.push(furnId);
-    }
-  };
   const allFurn = new Set<string>(craftableEntities);
   for (const [furnId, count] of world.destructibleFurnitureCounts) {
     if (count > 0) {
@@ -584,413 +1351,1182 @@ const buildFurnitureByYieldMap = (
   for (const furnId of allFurn) {
     const def = index.registry.furniture.get(furnId);
     if (def) {
-      recordFurnitureYieldItems(def, furnId, addYield);
+      addFurnitureDefYields(out, def, furnId);
     }
   }
   return out;
 };
 
-const seedWeightEntries = (
-  entries: ReadonlyMap<string, number> | undefined,
-  prefix: string,
-  cone: ConeData,
-  queueKey: (key: string) => void,
-): void => {
-  for (const [id, w] of entries ?? []) {
-    if (w > 0) {
-      const key = `${prefix}${id}`;
-      cone.targetWeights.set(key, w);
-      queueKey(key);
-    }
-  }
-};
-
-const seedConeTargets = (query: ConstructiveQuery, cone: ConeData, queueKey: (key: string) => void): void => {
-  seedWeightEntries(query.itemWeights, ITEM_PFX, cone, queueKey);
-  for (const [itemId, w] of query.producedItemWeights ?? []) {
-    if (w > 0) {
-      cone.producedTargetItems.add(itemId);
-      cone.targetWeights.set(`${PROD_PFX}${itemId}`, w);
-      queueKey(`${ITEM_PFX}${itemId}`);
-    }
-  }
-  seedWeightEntries(query.liquidWeights, LIQ_PFX, cone, queueKey);
-  for (const [entId, w] of query.entityWeights ?? []) {
-    if (w > 0) {
-      cone.targetWeights.set(`${FURN_REM_PFX}${entId}`, w);
-      cone.targetWeights.set(`${FURN_FIX_PFX}${entId}`, w);
-      cone.targetWeights.set(`${FURN_ESS_PFX}${entId}`, w);
-      queueKey(`${FURN_REM_PFX}${entId}`);
-    }
-  }
-};
-
-const collectHousingAndBoardingSources = (query: ConstructiveQuery, cone: ConeData): void => {
-  const { index, world } = query;
-  for (const [furnId, blueprint] of index.partBlueprintByFurniture) {
-    if ((world.destructibleFurnitureCounts.get(furnId) ?? 0) <= 0) {
-      continue;
-    }
-    const relevant = blueprint.slots.some(
-      (slot) =>
-        (slot.initial?.item !== undefined && cone.coneItems.has(slot.initial.item)) ||
-        (slot.failed?.item !== undefined && cone.coneItems.has(slot.failed.item)),
-    );
-    if (relevant) {
-      cone.housingFurniture.add(furnId);
-    }
-  }
-  for (const bId of world.placedBoardings) {
-    const yields = index.registry.boardings.get(bId)?.takeApart?.yields ?? [];
-    if (yields.some((y) => cone.coneItems.has(y.item))) {
-      cone.coneBoardings.add(bId);
-    }
-  }
-};
-
-const opDominates = (a: ConstructiveOp, b: ConstructiveOp): boolean => {
-  if (a.maxRuns < b.maxRuns || a.minSurviving.length !== b.minSurviving.length) {
-    return false;
-  }
-  const aKeep = new Set(a.minSurviving);
-  if (b.minSurviving.some((k) => !aKeep.has(k))) {
-    return false;
-  }
-  const aOut = new Map(a.outputs.map((o) => [o.key, o.amount]));
-  return b.outputs.every((o) => (aOut.get(o.key) ?? 0) >= o.amount - EPSILON);
-};
-
-const dropDominatedOpsInGroup = (group: readonly ConstructiveOp[]): ConstructiveOp[] => {
-  const kept: ConstructiveOp[] = [];
-  for (let i = 0; i < group.length; i += 1) {
-    const cand = group[i]!;
-    const dominated = group.some((other, j) => {
-      if (i === j || !opDominates(other, cand)) {
-        return false;
-      }
-      return !opDominates(cand, other) || j < i;
-    });
-    if (!dominated) {
-      kept.push(cand);
-    }
-  }
-  return kept;
-};
-
-const filterAndPruneConeOps = (cone: ConeData): void => {
-  const neededKeys = new Set<string>(cone.targetWeights.keys());
-  for (const op of cone.ops) {
-    for (const inp of op.inputs) {
-      neededKeys.add(inp.key);
-    }
-  }
-  const byInputSig = new Map<string, ConstructiveOp[]>();
-  for (const op of cone.ops) {
-    const filteredOutputs = op.outputs.filter((o) => neededKeys.has(o.key));
-    if (filteredOutputs.length === 0) {
-      continue;
-    }
-    const sig = op.inputs.map((i) => `${i.key}=${i.amount}`).join(',');
-    const list = byInputSig.get(sig) ?? [];
-    list.push({ ...op, outputs: filteredOutputs });
-    byInputSig.set(sig, list);
-  }
-  const kept = [...byInputSig.values()].flatMap(dropDominatedOpsInGroup);
-  kept.sort((a, b) => {
-    const aT = a.outputs.some((o) => cone.targetWeights.has(o.key)) ? 0 : 1;
-    const bT = b.outputs.some((o) => cone.targetWeights.has(o.key)) ? 0 : 1;
-    return aT === bT ? compareCodeUnits(a.id, b.id) : aT - bT;
-  });
-  cone.ops.splice(0, cone.ops.length, ...kept);
-};
-
-const expandQueuedConeKey = (params: {
-  readonly query: ConstructiveQuery;
-  readonly key: string;
-  readonly furnitureByYield: ReadonlyMap<string, readonly string[]>;
-  readonly seenOpIds: Set<string>;
-  readonly cone: ConeData;
-  readonly queueKey: (k: string) => void;
-}): void => {
-  const { query, key, furnitureByYield, seenOpIds, cone, queueKey } = params;
-  const { index } = query;
-  if (key.startsWith(ITEM_PFX)) {
-    const itemId = key.slice(ITEM_PFX.length);
-    for (const rId of index.recipesByResultItem.get(itemId) ?? []) {
-      addRecipeOpsForTarget({ query, recipeId: rId, seenOpIds, cone, queueKey });
-    }
-    addItemRecoveryOps({ query, targetItem: itemId, seenOpIds, cone, queueKey });
-    addFurnitureOpsForItem({ query, targetItem: itemId, furnitureByYield, seenOpIds, cone, queueKey });
-  } else if (key.startsWith(FURN_REM_PFX)) {
-    const entId = key.slice(FURN_REM_PFX.length);
-    for (const recipe of index.registry.recipes.values()) {
-      if ('entity' in recipe.result && recipe.result.entity === entId) {
-        addRecipeOpsForTarget({ query, recipeId: recipe.id, seenOpIds, cone, queueKey });
-      }
-    }
-  }
-};
-
-const buildBackwardCone = (query: ConstructiveQuery): ConeData => {
-  const { index, world, state } = query;
-  const cone: ConeData = {
-    targetWeights: new Map(),
-    producedTargetItems: new Set(),
-    coneItems: new Set(),
-    coneEntities: new Set(),
-    coneLiquids: new Set(),
-    coneFurniture: new Set(),
-    housingFurniture: new Set(),
-    coneBoardings: new Set(),
-    ops: [],
-  };
-  const furnitureByYield = buildFurnitureByYieldMap(index, world, state.craftableEntities);
-  const seenOpIds = new Set<string>();
-  const queue: string[] = [];
-
-  const queueKey = (key: string) => {
-    if (key.startsWith(ITEM_PFX)) {
-      const id = key.slice(ITEM_PFX.length);
-      if (!cone.coneItems.has(id)) {
-        cone.coneItems.add(id);
-        queue.push(key);
-      }
-    } else if (key.startsWith(FURN_REM_PFX)) {
-      const id = key.slice(FURN_REM_PFX.length);
-      if (!cone.coneEntities.has(id)) {
-        cone.coneEntities.add(id);
-        cone.coneFurniture.add(id);
-        queue.push(key);
-      }
-    } else if (key.startsWith(LIQ_PFX)) {
-      cone.coneLiquids.add(key.slice(LIQ_PFX.length));
-    }
-  };
-
-  seedConeTargets(query, cone, queueKey);
-  while (queue.length > 0) {
-    expandQueuedConeKey({ query, key: queue.pop()!, furnitureByYield, seenOpIds, cone, queueKey });
-  }
-  collectHousingAndBoardingSources(query, cone);
-  filterAndPruneConeOps(cone);
-  return cone;
-};
-
-const addStockWithProduced = (
-  stock: Map<string, number>,
-  itemId: string,
-  delta: number,
-  producedTargetItems: ReadonlySet<string>,
-): void => {
-  if (delta <= 0) {
-    return;
-  }
-  const iKey = `${ITEM_PFX}${itemId}`;
-  stock.set(iKey, addBounded(stock.get(iKey) ?? 0, delta));
-  if (producedTargetItems.has(itemId)) {
-    const pKey = `${PROD_PFX}${itemId}`;
-    stock.set(pKey, addBounded(stock.get(pKey) ?? 0, delta));
-  }
-};
-
-const applyHousingSlotYields = (params: {
+interface ConeBuilder {
   readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
   readonly state: ConstructiveClosureView;
   readonly cone: ConeData;
-  readonly furnId: string;
-  readonly count: number;
-  readonly stock: Map<string, number>;
+  readonly furnitureByYield: ReadonlyMap<string, readonly string[]>;
+  readonly seenOpIds: Set<string>;
+  readonly expandedKeys: Set<string>;
+  readonly queue: string[];
+  readonly skipRecipeId?: string | undefined;
+  readonly queueKey: (key: string) => void;
+  readonly registerQualities: (qualities: Readonly<Record<string, number>> | undefined, includeFuel: boolean) => void;
+  readonly registerWorkstation: (stationId: string | undefined) => void;
+  readonly registerMachineWitnesses: (furnId: string) => void;
+}
+
+const registerPowerNodeDevice = (cone: ConeData, n: PowerGridWitness['nodes'][number]): void => {
+  if (n.device.kind === 'generator') {
+    cone.conePowerGenIds.add(n.id);
+  } else if (n.device.kind === 'battery') {
+    cone.conePowerBatIds.add(n.id);
+  }
+};
+
+const registerWitnessCables = (b: ConeBuilder, cablesNeeded: number): void => {
+  if (cablesNeeded <= 0) {
+    return;
+  }
+  for (const cableId of b.index.cableItems) {
+    if (b.state.items.has(cableId)) {
+      b.queueKey(`${ITEM_PFX}${cableId}`);
+    }
+  }
+};
+
+const registerWitnessHelperPools = (cone: ConeData, helperPools: PowerGridWitness['helperPools']): void => {
+  for (const pool of helperPools) {
+    for (const cand of pool.candidateMembers) {
+      for (const n of cand) {
+        registerPowerNodeDevice(cone, n);
+      }
+    }
+  }
+};
+
+const registerWitnessDependencies = (b: ConeBuilder, witness: PowerGridWitness): void => {
+  for (const tag of witness.exclusiveChoices) {
+    b.cone.trackedChoiceGroups.add(tag.group);
+  }
+  for (const entId of witness.requiredCraftedEntities) {
+    b.cone.producedTargetEntities.add(entId);
+    b.queueKey(`${FURN_REM_PFX}${entId}`);
+  }
+  registerWitnessCables(b, witness.cablesNeeded);
+  for (const liq of witness.tankLiquids) {
+    b.queueKey(`${LIQ_PFX}${liq}`);
+  }
+  for (const n of witness.nodes) {
+    b.cone.coneFurniture.add(n.furniture);
+    registerPowerNodeDevice(b.cone, n);
+  }
+  registerWitnessHelperPools(b.cone, witness.helperPools);
+};
+
+const enqueueConeKeyIfNew = (b: ConeBuilder, key: string): void => {
+  if (!b.expandedKeys.has(key)) {
+    b.expandedKeys.add(key);
+    b.queue.push(key);
+  }
+};
+
+const queueConeKey = (b: ConeBuilder, key: string): void => {
+  const { index, cone } = b;
+  if (key.startsWith(ITEM_PFX)) {
+    const id = key.slice(ITEM_PFX.length);
+    cone.coneItems.add(id);
+    if (index.registry.items.get(id)?.consumable) {
+      cone.coneConsumables.add(id);
+    }
+    enqueueConeKeyIfNew(b, key);
+  } else if (key.startsWith(FURN_REM_PFX)) {
+    const id = key.slice(FURN_REM_PFX.length);
+    cone.coneEntities.add(id);
+    cone.coneFurniture.add(id);
+    enqueueConeKeyIfNew(b, key);
+  } else if (key.startsWith(LIQ_PFX)) {
+    cone.coneLiquids.add(key.slice(LIQ_PFX.length));
+    enqueueConeKeyIfNew(b, key);
+  } else if (key.startsWith(BLOCK_PFX)) {
+    cone.coneBlocks.add(key.slice(BLOCK_PFX.length));
+    enqueueConeKeyIfNew(b, key);
+  }
+};
+
+const registerConeFurnitureProvider = (b: ConeBuilder, fId: string, includeMachineWitnesses: boolean): void => {
+  b.cone.coneFurniture.add(fId);
+  if (b.state.craftableEntities.has(fId) && (b.world.directPlacedFurnitureCounts.get(fId) ?? 0) < 1) {
+    b.queueKey(`${FURN_REM_PFX}${fId}`);
+  }
+  if (includeMachineWitnesses) {
+    b.registerMachineWitnesses(fId);
+  }
+};
+
+const registerConeMachineWitnesses = (b: ConeBuilder, furnId: string): void => {
+  if (b.cone.coneMachines.has(furnId)) {
+    return;
+  }
+  b.cone.coneMachines.add(furnId);
+  for (const w of witnessesForFurniture(b.state, furnId)) {
+    registerWitnessDependencies(b, w);
+  }
+};
+
+const registerConsumableAndChargers = (b: ConeBuilder, cellId: string): void => {
+  const { index, world, state, cone } = b;
+  cone.coneConsumables.add(cellId);
+  b.queueKey(`${ITEM_PFX}${cellId}`);
+  if (!index.registry.items.get(cellId)?.consumable?.rechargeable) {
+    return;
+  }
+  for (const ch of index.chargersAcceptingCell.get(cellId) ?? []) {
+    if (world.placedFurniture.has(ch) || state.craftableEntities.has(ch)) {
+      registerConeFurnitureProvider(b, ch, true);
+    }
+  }
+};
+
+const registerQualityFuelForItem = (b: ConeBuilder, itemId: string): void => {
+  const slot = b.index.registry.items.get(itemId)?.consumableSlot;
+  for (const cId of slot?.accepts ?? []) {
+    if (b.state.items.has(cId)) {
+      registerConsumableAndChargers(b, cId);
+    }
+  }
+};
+
+const registerQualityItems = (b: ConeBuilder, quality: string, level: number, includeFuel: boolean): void => {
+  const { index, world, state, cone } = b;
+  for (const entry of index.itemsByQuality.get(quality) ?? []) {
+    if (entry.level < level || !state.items.has(entry.item)) {
+      continue;
+    }
+    cone.coneItems.add(entry.item);
+    if ((world.directFiniteItemCaps.get(entry.item) ?? 0) < 1) {
+      b.queueKey(`${ITEM_PFX}${entry.item}`);
+    }
+    if (includeFuel && entry.hasConsumableSlot) {
+      registerQualityFuelForItem(b, entry.item);
+    }
+  }
+};
+
+const registerQualityWorkstations = (b: ConeBuilder, quality: string, level: number): void => {
+  const { index, world, state } = b;
+  for (const furnIds of index.furnitureByWorkstation.values()) {
+    for (const fId of furnIds) {
+      const def = index.registry.furniture.get(fId);
+      const reachable = world.placedFurniture.has(fId) || state.craftableEntities.has(fId);
+      if (def?.workstation && (def.workstation.qualities[quality] ?? 0) >= level && reachable) {
+        registerConeFurnitureProvider(b, fId, isMachine(def));
+      }
+    }
+  }
+};
+
+const registerConeQualities = (
+  b: ConeBuilder,
+  qualities: Readonly<Record<string, number>> | undefined,
+  includeFuel: boolean,
+): void => {
+  if (!qualities) {
+    return;
+  }
+  for (const [q, lvl] of Object.entries(qualities)) {
+    registerQualityItems(b, q, lvl, includeFuel);
+    registerQualityWorkstations(b, q, lvl);
+  }
+};
+
+const registerConeWorkstation = (b: ConeBuilder, stationId: string | undefined): void => {
+  if (stationId === undefined) {
+    return;
+  }
+  const { index, world, state } = b;
+  for (const fId of index.furnitureByWorkstation.get(stationId) ?? []) {
+    const def = index.registry.furniture.get(fId);
+    if (def?.workstation && (world.placedFurniture.has(fId) || state.craftableEntities.has(fId))) {
+      registerConeFurnitureProvider(b, fId, isMachine(def));
+    }
+  }
+};
+
+const createConeBuilder = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly state: ConstructiveClosureView;
+  readonly cone: ConeData;
+  readonly skipRecipeId?: string | undefined;
+}): ConeBuilder => {
+  const { index, world, state, cone, skipRecipeId } = params;
+  const builder: ConeBuilder = {
+    index,
+    world,
+    state,
+    cone,
+    furnitureByYield: buildFurnitureByYieldMap(index, world, state.craftableEntities),
+    seenOpIds: new Set<string>(),
+    expandedKeys: new Set<string>(),
+    queue: [],
+    skipRecipeId,
+    queueKey: (key) => queueConeKey(builder, key),
+    registerQualities: (qualities, includeFuel) => registerConeQualities(builder, qualities, includeFuel),
+    registerWorkstation: (stationId) => registerConeWorkstation(builder, stationId),
+    registerMachineWitnesses: (furnId) => registerConeMachineWitnesses(builder, furnId),
+  };
+  return builder;
+};
+
+const recipePrimaryOutput = (recipe: RecipeDef): ResourceAmount | undefined => {
+  if ('item' in recipe.result && recipe.result.count > 0) {
+    return { key: `${ITEM_PFX}${recipe.result.item}`, amount: recipe.result.count };
+  }
+  if ('entity' in recipe.result) {
+    return { key: `${FURN_REM_PFX}${recipe.result.entity}`, amount: 1 };
+  }
+  if ('block' in recipe.result) {
+    return { key: `${BLOCK_PFX}${recipe.result.block}`, amount: 1 };
+  }
+  return undefined;
+};
+
+const pushRecipeComboOps = (params: {
+  readonly b: ConeBuilder;
+  readonly recipe: RecipeDef;
+  readonly station: string | undefined;
+  readonly outputs: readonly ResourceAmount[];
+  readonly combos: readonly (readonly ResourceAmount[])[];
 }): void => {
-  const { index, state, cone, furnId, count, stock } = params;
-  if (count <= 0 || !cone.housingFurniture.has(furnId)) {
+  const { b, recipe, station, outputs, combos } = params;
+  const qualities = Object.keys(recipe.qualities).length > 0 ? recipe.qualities : undefined;
+  for (let i = 0; i < combos.length; i += 1) {
+    const opId = `rec:${recipe.id}#${i}`;
+    if (b.seenOpIds.has(opId)) {
+      continue;
+    }
+    b.seenOpIds.add(opId);
+    const inputs = combos[i]!;
+    b.cone.ops.push({
+      id: opId,
+      kind: { tag: 'recipe', recipe },
+      inputs,
+      outputs,
+      qualities,
+      workstation: station,
+      dynamicToolModifiers: false,
+    });
+    for (const inp of inputs) {
+      b.queueKey(inp.key);
+    }
+  }
+};
+
+const addRecipeOpsToCone = (b: ConeBuilder, recipeId: string): void => {
+  if (recipeId === b.skipRecipeId || !b.state.executableRecipes.has(recipeId)) {
     return;
   }
+  const recipe = b.index.registry.recipes.get(recipeId);
+  if (!recipe || isRepairRecipe(recipe)) {
+    return;
+  }
+  const primary = recipePrimaryOutput(recipe);
+  const expanded = primary ? expandRecipeCombinations(recipe, b.state) : undefined;
+  if (!(primary && expanded)) {
+    return;
+  }
+  if (expanded.truncated) {
+    b.cone.truncatedCombinations = true;
+  }
+  const station = typeof recipe.workstation === 'string' ? recipe.workstation : undefined;
+  b.registerWorkstation(station);
+  b.registerQualities(recipe.qualities, true);
+  const outputs: ResourceAmount[] = [primary];
+  if ('entity' in recipe.result) {
+    outputs.push({ key: `${PROD_FURN_PFX}${recipe.result.entity}`, amount: 1 });
+  }
+  pushRecipeComboOps({ b, recipe, station, outputs, combos: expanded.combos });
+};
+
+const addDisassemblyDeriverOp = (b: ConeBuilder, opId: string, srcId: string, def: ItemDef): void => {
+  const dis = def.disassembly;
+  if (!dis) {
+    return;
+  }
+  const skillLevel = claimed(b.index.registry.skills, dis.skill)
+    ? (b.state.skills.get(dis.skill) ?? SKILL_LEVEL_MIN)
+    : SKILL_LEVEL_MIN;
+  const maxRows = disassemblyOutputs(def, skillLevel, () => MAX_TOOL_QUALITY_LEVEL, 'disassembly');
+  if (maxRows.length === 0) {
+    return;
+  }
+  b.seenOpIds.add(opId);
+  b.registerQualities(dis.qualities, false);
+  let hasMod = false;
+  for (const y of dis.yields) {
+    if (y.toolModifier) {
+      b.registerQualities({ [y.toolModifier.quality]: 1 }, false);
+      hasMod = true;
+    }
+  }
+  const srcKey = `${ITEM_PFX}${srcId}`;
+  b.cone.ops.push({
+    id: opId,
+    kind: { tag: 'disassembly', itemId: srcId, def },
+    inputs: [{ key: srcKey, amount: 1 }],
+    outputs: addMergedAmounts(maxRows.map((o) => ({ key: `${ITEM_PFX}${o.item}`, amount: o.count }))),
+    qualities: dis.qualities,
+    workstation: undefined,
+    dynamicToolModifiers: hasMod,
+  });
+  b.queueKey(srcKey);
+};
+
+const addItemDeriverOp = (
+  b: ConeBuilder,
+  der: { readonly kind: string; readonly source: string },
+  opId: string,
+  def: ItemDef,
+): void => {
+  const srcId = der.source;
+  const srcKey = `${ITEM_PFX}${srcId}`;
+  if (der.kind === 'unpack' && def.unpack) {
+    b.seenOpIds.add(opId);
+    b.registerQualities(def.unpack.qualities, false);
+    b.cone.ops.push({
+      id: opId,
+      kind: { tag: 'unpack', itemId: srcId },
+      inputs: [{ key: srcKey, amount: 1 }],
+      outputs: [{ key: `${ITEM_PFX}${def.unpack.item}`, amount: def.unpack.count }],
+      qualities: def.unpack.qualities,
+      workstation: undefined,
+      dynamicToolModifiers: false,
+    });
+    b.queueKey(srcKey);
+  } else if (der.kind === 'salvage' && def.salvage && def.salvage.length > 0) {
+    b.seenOpIds.add(opId);
+    b.cone.ops.push({
+      id: opId,
+      kind: { tag: 'salvage', itemId: srcId },
+      inputs: [{ key: srcKey, amount: 1 }],
+      outputs: addMergedAmounts(def.salvage.map((o) => ({ key: `${ITEM_PFX}${o.item}`, amount: o.count }))),
+      qualities: undefined,
+      workstation: undefined,
+      dynamicToolModifiers: false,
+    });
+    b.queueKey(srcKey);
+  } else if (der.kind === 'disassembly') {
+    addDisassemblyDeriverOp(b, opId, srcId, def);
+  }
+};
+
+const addItemDeriverOps = (b: ConeBuilder, targetItem: string): void => {
+  const { index, state, seenOpIds } = b;
+  for (const der of index.itemDeriversByOutput.get(targetItem) ?? []) {
+    const srcId = der.source;
+    const opId = `irec:${der.kind}:${srcId}`;
+    const def = srcId !== targetItem && state.items.has(srcId) ? index.registry.items.get(srcId) : undefined;
+    if (!def || seenOpIds.has(opId)) {
+      continue;
+    }
+    addItemDeriverOp(b, der, opId, def);
+  }
+};
+
+const addFurnitureRuinOps = (b: ConeBuilder, furnId: string, def: FurnitureDef): void => {
+  const ruinRows: ResourceAmount[] = [];
+  if (!isNonBodyDoor(def) && def.ruin) {
+    for (const row of def.ruin.debris) {
+      ruinRows.push({ key: `${ITEM_PFX}${row.item}`, amount: row.count });
+    }
+  }
+  if (def.window?.shards) {
+    ruinRows.push({ key: `${ITEM_PFX}${def.window.shards.item}`, amount: def.window.shards.count });
+  }
+  const ruinOut = addMergedAmounts(ruinRows);
+  if (ruinOut.length === 0) {
+    return;
+  }
+  for (const [suffix, inKey] of [
+    ['fix', `${FURN_FIX_PFX}${furnId}`],
+    ['rem', `${FURN_REM_PFX}${furnId}`],
+  ] as const) {
+    const opId = `fruin:${suffix}:${furnId}`;
+    if (!b.seenOpIds.has(opId)) {
+      b.seenOpIds.add(opId);
+      b.cone.ops.push({
+        id: opId,
+        kind: { tag: 'furnRuin', furnId },
+        inputs: [{ key: inKey, amount: 1 }],
+        outputs: ruinOut,
+        qualities: undefined,
+        workstation: undefined,
+        dynamicToolModifiers: false,
+      });
+    }
+  }
+};
+
+const addFurnitureTakeApartOp = (b: ConeBuilder, furnId: string, def: FurnitureDef): void => {
+  const yieldWork = def.takeApart?.yield;
+  const taId = `fta:${furnId}`;
+  if (!yieldWork || b.seenOpIds.has(taId)) {
+    return;
+  }
+  const skillLevel = claimed(b.index.registry.skills, yieldWork.skill)
+    ? (b.state.skills.get(yieldWork.skill) ?? SKILL_LEVEL_MIN)
+    : SKILL_LEVEL_MIN;
+  const maxToolLevels: Record<string, number> = {};
+  let hasMod = false;
+  for (const y of yieldWork.yields) {
+    if (y.toolModifier) {
+      maxToolLevels[y.toolModifier.quality] = MAX_TOOL_QUALITY_LEVEL;
+      b.registerQualities({ [y.toolModifier.quality]: 1 }, false);
+      hasMod = true;
+    }
+  }
+  const maxRows = pieceDisassemblyOutputs(yieldWork, skillLevel, maxToolLevels);
+  if (maxRows.length === 0) {
+    return;
+  }
+  b.seenOpIds.add(taId);
+  b.registerQualities(yieldWork.qualities, false);
+  b.cone.ops.push({
+    id: taId,
+    kind: { tag: 'furnTakeApart', furnId, def },
+    inputs: [{ key: `${FURN_REM_PFX}${furnId}`, amount: 1 }],
+    outputs: addMergedAmounts(maxRows.map((o) => ({ key: `${ITEM_PFX}${o.item}`, amount: o.count }))),
+    qualities: yieldWork.qualities,
+    workstation: undefined,
+    dynamicToolModifiers: hasMod,
+  });
+};
+
+const addFurnitureYieldOps = (b: ConeBuilder, targetItem: string): void => {
+  const { index, world, state, cone } = b;
+  for (const furnId of b.furnitureByYield.get(targetItem) ?? []) {
+    const destructible = (world.destructibleFurnitureCounts.get(furnId) ?? 0) > 0;
+    const craftable = state.craftableEntities.has(furnId);
+    const def = destructible || craftable ? index.registry.furniture.get(furnId) : undefined;
+    if (!def) {
+      continue;
+    }
+    cone.coneFurniture.add(furnId);
+    if (craftable) {
+      b.queueKey(`${FURN_REM_PFX}${furnId}`);
+    }
+    addFurnitureRuinOps(b, furnId, def);
+    addFurnitureTakeApartOp(b, furnId, def);
+  }
+};
+
+const addSpentCaseOpsForItem = (b: ConeBuilder, targetItem: string): void => {
+  const cal = b.index.calibreBySpentCase.get(targetItem);
+  if (cal === undefined) {
+    return;
+  }
+  const guns = (b.index.firearmsByCalibre.get(cal) ?? []).filter((g) => b.state.items.has(g));
+  const ammos = (b.index.ammoByCalibre.get(cal) ?? []).filter((a) => b.state.items.has(a));
+  if (guns.length === 0 || ammos.length === 0) {
+    return;
+  }
+  for (const g of guns) {
+    b.cone.coneItems.add(g);
+    if ((b.world.directFiniteItemCaps.get(g) ?? 0) < 1) {
+      b.queueKey(`${ITEM_PFX}${g}`);
+    }
+  }
+  for (const ammo of ammos) {
+    const opId = `shot:${cal}:${ammo}`;
+    if (b.seenOpIds.has(opId)) {
+      continue;
+    }
+    b.seenOpIds.add(opId);
+    b.cone.ops.push({
+      id: opId,
+      kind: { tag: 'firearmShot', calibre: cal },
+      inputs: [{ key: `${ITEM_PFX}${ammo}`, amount: 1 }],
+      outputs: [{ key: `${ITEM_PFX}${targetItem}`, amount: 1 }],
+      qualities: undefined,
+      workstation: undefined,
+      dynamicToolModifiers: false,
+    });
+    b.queueKey(`${ITEM_PFX}${ammo}`);
+  }
+};
+
+const addHousingSlotOp = (params: {
+  readonly b: ConeBuilder;
+  readonly furnId: string;
+  readonly among: readonly string[];
+  readonly slot: NonNullable<ReturnType<StaticReachabilityIndex['partBlueprintByFurniture']['get']>>['slots'][number];
+  readonly targetItem: string;
+}): void => {
+  const { b, furnId, among, slot, targetItem } = params;
+  const { index, state, cone, seenOpIds } = b;
+  const alwaysFailed = among.length === 1 && among[0] === slot.id;
+  const initMatch = !alwaysFailed && slot.initial?.item === targetItem;
+  const failMatch = slot.failed?.item === targetItem;
+  if (!(initMatch || failMatch)) {
+    return;
+  }
+  const skillsOk = Object.entries(slot.service.skills).every(
+    ([role, lvl]) => !claimed(index.registry.skills, role) || (state.skills.get(role) ?? 0) >= lvl,
+  );
+  if (!skillsOk) {
+    return;
+  }
+  cone.housingFurniture.add(furnId);
+  const opId = `hslot:${furnId}:${slot.id}`;
+  if (seenOpIds.has(opId)) {
+    return;
+  }
+  seenOpIds.add(opId);
+  b.registerQualities(slot.service.qualities, false);
+  const outs: ResourceAmount[] = [];
+  if (!alwaysFailed && slot.initial?.item !== undefined) {
+    outs.push({ key: `${ITEM_PFX}${slot.initial.item}`, amount: 1 });
+  }
+  if (slot.failed?.item !== undefined) {
+    outs.push({ key: `${ITEM_PFX}${slot.failed.item}`, amount: 1 });
+  }
+  cone.ops.push({
+    id: opId,
+    kind: { tag: 'housingSlot', furnId, slotId: slot.id },
+    inputs: [{ key: `${SLOT_PFX}${furnId}:${slot.id}`, amount: 1 }],
+    outputs: addMergedAmounts(outs),
+    qualities: slot.service.qualities,
+    workstation: undefined,
+    dynamicToolModifiers: false,
+  });
+};
+
+const addHousingSlotOpsForItem = (b: ConeBuilder, targetItem: string): void => {
+  for (const [furnId, blueprint] of b.index.partBlueprintByFurniture) {
+    if ((b.world.destructibleFurnitureCounts.get(furnId) ?? 0) <= 0) {
+      continue;
+    }
+    const among = blueprint.failure?.among ?? [];
+    for (const slot of blueprint.slots) {
+      addHousingSlotOp({ b, furnId, among, slot, targetItem });
+    }
+  }
+};
+
+const addBoardingTakeApartOpsForItem = (b: ConeBuilder, targetItem: string): void => {
+  const { index, world, state, cone, seenOpIds } = b;
   const { registry } = index;
-  const blueprint = index.partBlueprintByFurniture.get(furnId);
-  if (!blueprint) {
+  for (const bId of world.placedBoardings) {
+    const work = registry.boardings.get(bId)?.takeApart;
+    if (!work?.yields.some((y) => y.item === targetItem)) {
+      continue;
+    }
+    cone.coneBoardings.add(bId);
+    const opId = `bta:${bId}`;
+    if (seenOpIds.has(opId)) {
+      continue;
+    }
+    const skillLevel = claimed(registry.skills, work.skill)
+      ? (state.skills.get(work.skill) ?? SKILL_LEVEL_MIN)
+      : SKILL_LEVEL_MIN;
+    const maxToolLevels: Record<string, number> = {};
+    let hasMod = false;
+    for (const y of work.yields) {
+      if (y.toolModifier) {
+        maxToolLevels[y.toolModifier.quality] = MAX_TOOL_QUALITY_LEVEL;
+        b.registerQualities({ [y.toolModifier.quality]: 1 }, false);
+        hasMod = true;
+      }
+    }
+    const maxRows = pieceDisassemblyOutputs(work, skillLevel, maxToolLevels);
+    if (maxRows.length === 0) {
+      continue;
+    }
+    seenOpIds.add(opId);
+    b.registerQualities(work.qualities, false);
+    cone.ops.push({
+      id: opId,
+      kind: { tag: 'boardingTakeApart', boardingId: bId, work },
+      inputs: [{ key: `${BOARD_PFX}${bId}`, amount: 1 }],
+      outputs: addMergedAmounts(maxRows.map((o) => ({ key: `${ITEM_PFX}${o.item}`, amount: o.count }))),
+      qualities: work.qualities,
+      workstation: undefined,
+      dynamicToolModifiers: hasMod,
+    });
+  }
+};
+
+const addVehicleFitAndBlockers = (
+  b: ConeBuilder,
+  vIdx: number,
+  plan: ReturnType<typeof vehicleFittingPlan>,
+  fitId: string,
+): void => {
+  const fit = plan.find((f) => f.id === fitId);
+  if (!fit?.removable) {
     return;
   }
-  const among = blueprint.failure?.among ?? [];
-  for (const slot of blueprint.slots) {
-    const reqSkillsOk = Object.entries(slot.service.skills).every(
-      ([role, lvl]) => !claimed(registry.skills, role) || (state.skills.get(role) ?? 0) >= lvl,
-    );
-    if (!(reqSkillsOk && state.recoveryQualitiesMet(slot.service.qualities))) {
+  const blockers = plan.filter((other) => other.supportedBy.includes(fit.id));
+  if (blockers.some((bl) => !bl.removable)) {
+    return;
+  }
+  const vKey = `${VEH_PFX}${vIdx}:${fit.id}`;
+  b.cone.coneVehicleKeys.add(vKey);
+  const opId = `vpeel:${vIdx}:${fit.id}`;
+  if (b.seenOpIds.has(opId)) {
+    return;
+  }
+  b.seenOpIds.add(opId);
+  const quals = fit.qualities.length > 0 ? Object.fromEntries(fit.qualities) : undefined;
+  b.registerQualities(quals, false);
+  b.cone.ops.push({
+    id: opId,
+    kind: {
+      tag: 'vehiclePeel',
+      vIdx,
+      fitId: fit.id,
+      blockers: blockers.map((bl) => `${VEH_PFX}${vIdx}:${bl.id}`),
+    },
+    inputs: [{ key: vKey, amount: 1 }],
+    outputs: [{ key: `${ITEM_PFX}${fit.part}`, amount: 1 }],
+    qualities: quals,
+    workstation: undefined,
+    dynamicToolModifiers: false,
+  });
+  for (const bl of blockers) {
+    addVehicleFitAndBlockers(b, vIdx, plan, bl.id);
+  }
+};
+
+const addVehiclePeelOpsForItem = (b: ConeBuilder, targetItem: string): void => {
+  const { index, world } = b;
+  for (let vIdx = 0; vIdx < world.vehicles.length; vIdx += 1) {
+    const veh = world.vehicles[vIdx]!;
+    const plan = vehicleFittingPlan(index.registry, veh.blueprint, veh.removed);
+    for (const fit of plan) {
+      if (fit.removable && fit.part === targetItem) {
+        addVehicleFitAndBlockers(b, vIdx, plan, fit.id);
+      }
+    }
+  }
+};
+
+const addWorldRecoveryOpsForItem = (b: ConeBuilder, targetItem: string): void => {
+  addHousingSlotOpsForItem(b, targetItem);
+  addBoardingTakeApartOpsForItem(b, targetItem);
+  addVehiclePeelOpsForItem(b, targetItem);
+};
+
+const expandConeLiquidEmbeddedDonor = (b: ConeBuilder, liquid: string, donorItem: string): void => {
+  const { index, world, state, cone } = b;
+  cone.embeddedDonorItems.add(donorItem);
+  b.queueKey(`${ITEM_PFX}${donorItem}`);
+  const def = index.registry.items.get(donorItem);
+  if (def?.disassembly?.liquidRecovery) {
+    b.registerQualities(def.disassembly.qualities, false);
+    if (def.disassembly.liquidRecovery.toolModifier) {
+      b.registerQualities({ [def.disassembly.liquidRecovery.toolModifier.quality]: 1 }, false);
+    }
+  }
+  if (def?.salvageLiquidRecovery?.toolModifier) {
+    b.registerQualities({ [def.salvageLiquidRecovery.toolModifier.quality]: 1 }, false);
+  }
+  for (const v of [...(index.fillableVesselsByLiquid.get(liquid) ?? []), ...index.anyFillableVessels]) {
+    if (!state.items.has(v)) {
+      continue;
+    }
+    cone.coneItems.add(v);
+    if ((world.directFiniteItemCaps.get(v) ?? 0) < 1) {
+      b.queueKey(`${ITEM_PFX}${v}`);
+    }
+  }
+};
+
+const expandConeLiquid = (b: ConeBuilder, liquid: string): void => {
+  const { index, world, state } = b;
+  for (const [itemId, liq] of index.initialLiquidByVessel) {
+    if (liq === liquid && state.items.has(itemId)) {
+      b.queueKey(`${ITEM_PFX}${itemId}`);
+    }
+  }
+  for (const [donorItem, donors] of world.embeddedCraftedDonors) {
+    if (state.items.has(donorItem) && donors.some((d) => d.liquids.some((l) => l.liquid === liquid))) {
+      expandConeLiquidEmbeddedDonor(b, liquid, donorItem);
+    }
+  }
+};
+
+const expandConeFurniture = (b: ConeBuilder, furnId: string): void => {
+  const { index, world, cone } = b;
+  for (const recipe of index.registry.recipes.values()) {
+    if ('entity' in recipe.result && recipe.result.entity === furnId) {
+      addRecipeOpsToCone(b, recipe.id);
+    }
+  }
+  for (const cond of world.conditionallyRemovableFurniture) {
+    if (cond.furniture !== furnId) {
+      continue;
+    }
+    for (const blockerId of cond.blockers) {
+      b.registerQualities(index.registry.furniture.get(blockerId)?.takeApart?.yield?.qualities, false);
+    }
+    for (const tag of cond.exclusiveChoices ?? []) {
+      cone.trackedChoiceGroups.add(tag.group);
+    }
+  }
+};
+
+const expandConeBlock = (b: ConeBuilder, blockId: string): void => {
+  for (const recipe of b.index.registry.recipes.values()) {
+    if ('block' in recipe.result && recipe.result.block === blockId) {
+      addRecipeOpsToCone(b, recipe.id);
+    }
+  }
+};
+
+interface ConeBlowTargetSpec {
+  readonly b: ConeBuilder;
+  readonly resistance: Readonly<Record<string, number>>;
+  readonly minimumStrength: number;
+  readonly durability: number;
+  readonly repairFloor: number;
+}
+
+const addActorConeBlowSources = (spec: ConeBlowTargetSpec): void => {
+  const { b, resistance, minimumStrength, durability, repairFloor } = spec;
+  const { registry } = b.index;
+  for (const actorId of b.world.actorTypes) {
+    const actor = registry.actors.get(actorId);
+    const body = actor && actorCanBashObstacle(actor) ? registry.meleeClasses.get(actor.bashStrike!)?.body : undefined;
+    if (
+      body &&
+      bestValidBlowDamage({
+        blow: { strength: body.impulse, kind: body.damageKind as DamageKind },
+        maxChargeMultiplier: 1,
+        resistance,
+        minimumStrength,
+        durability,
+        repairFloor,
+      })
+    ) {
+      b.cone.coneActorDamageIds.add(actorId);
+    }
+  }
+};
+
+const addMeleeConeBlowSources = (spec: ConeBlowTargetSpec): void => {
+  const { b, resistance, minimumStrength, durability, repairFloor } = spec;
+  const { index, world, state, cone } = b;
+  for (const entry of index.meleeBlowItems) {
+    if (!state.items.has(entry.item)) {
       continue;
     }
     if (
-      !(among.length === 1 && among[0] === slot.id) &&
-      slot.initial?.item !== undefined &&
-      cone.coneItems.has(slot.initial.item)
+      !bestValidBlowDamage({
+        blow: { strength: entry.impulse, kind: entry.damageKind as DamageKind },
+        maxChargeMultiplier: entry.maxChargeMultiplier,
+        resistance,
+        minimumStrength,
+        durability,
+        repairFloor,
+      })
     ) {
-      addStockWithProduced(stock, slot.initial.item, count, cone.producedTargetItems);
-    }
-    if (slot.failed?.item !== undefined && cone.coneItems.has(slot.failed.item)) {
-      addStockWithProduced(stock, slot.failed.item, count, cone.producedTargetItems);
-    }
-  }
-};
-
-const applyBoardingYields = (params: {
-  readonly registry: Registry;
-  readonly state: ConstructiveClosureView;
-  readonly cone: ConeData;
-  readonly boardingId: string;
-  readonly count: number;
-  readonly stock: Map<string, number>;
-}): void => {
-  const { registry, state, cone, boardingId, count, stock } = params;
-  if (count <= 0 || !cone.coneBoardings.has(boardingId)) {
-    return;
-  }
-  const work = registry.boardings.get(boardingId)?.takeApart;
-  if (!(work && state.recoveryQualitiesMet(work.qualities))) {
-    return;
-  }
-  const skillLevel = claimed(registry.skills, work.skill)
-    ? (state.skills.get(work.skill) ?? SKILL_LEVEL_MIN)
-    : SKILL_LEVEL_MIN;
-  for (const out of pieceDisassemblyOutputs(work, skillLevel, collectToolLevelsForYields(state, work.yields))) {
-    if (cone.coneItems.has(out.item)) {
-      addStockWithProduced(stock, out.item, out.count * count, cone.producedTargetItems);
-    }
-  }
-};
-
-const peelOneVehiclePass = (params: {
-  readonly plan: ReturnType<typeof vehicleFittingPlan>;
-  readonly state: ConstructiveClosureView;
-  readonly cone: ConeData;
-  readonly vehCount: number;
-  readonly peeled: Set<string>;
-  readonly stock: Map<string, number>;
-}): boolean => {
-  const { plan, state, cone, vehCount, peeled, stock } = params;
-  let progressed = false;
-  for (const fitting of plan) {
-    const blocked =
-      peeled.has(fitting.id) ||
-      !fitting.removable ||
-      plan.some((other) => !peeled.has(other.id) && other.supportedBy.includes(fitting.id)) ||
-      (fitting.qualities.length > 0 && !state.recoveryQualitiesMet(Object.fromEntries(fitting.qualities)));
-    if (blocked) {
       continue;
     }
-    peeled.add(fitting.id);
-    progressed = true;
-    if (cone.coneItems.has(fitting.part)) {
-      addStockWithProduced(stock, fitting.part, vehCount, cone.producedTargetItems);
+    cone.coneItems.add(entry.item);
+    cone.coneRepairBlowItems.add(entry.item);
+    if ((world.directFiniteItemCaps.get(entry.item) ?? 0) < 1) {
+      b.queueKey(`${ITEM_PFX}${entry.item}`);
     }
   }
-  return progressed;
 };
 
-const peelSingleVehicleToStock = (params: {
-  readonly registry: Registry;
-  readonly state: ConstructiveClosureView;
-  readonly cone: ConeData;
-  readonly veh: WorldSources['vehicles'][number];
-  readonly stock: Map<string, number>;
-}): void => {
-  const { registry, state, cone, veh, stock } = params;
-  const plan = vehicleFittingPlan(registry, veh.blueprint, veh.removed);
-  const peeled = new Set<string>();
-  while (peelOneVehiclePass({ plan, state, cone, vehCount: veh.count, peeled, stock })) {
-    // Repeat until no more fittings can be peeled.
-  }
-};
-
-const addNonCompetingWorldYields = (query: ConstructiveQuery, cone: ConeData, stock: Map<string, number>): void => {
-  const { index, world, state } = query;
-  for (const [furnId, count] of world.directDestructibleFurnitureCounts) {
-    applyHousingSlotYields({ index, state, cone, furnId, count, stock });
-  }
-  for (const [bId, count] of world.directPlacedBoardingCounts) {
-    applyBoardingYields({ registry: index.registry, state, cone, boardingId: bId, count, stock });
-  }
-  for (const veh of world.vehicles) {
-    peelSingleVehicleToStock({ registry: index.registry, state, cone, veh, stock });
-  }
-};
-
-const seedFurnitureDirectStock = (query: ConstructiveQuery, cone: ConeData, stock: Map<string, number>): void => {
-  const { world, state } = query;
-  for (const furnId of cone.coneFurniture) {
-    const placed = world.directPlacedFurnitureCounts.get(furnId) ?? 0;
-    const dest = world.directDestructibleFurnitureCounts.get(furnId) ?? 0;
-    const ess = Math.max(0, placed - dest);
-    if (ess > 0) {
-      stock.set(`${FURN_ESS_PFX}${furnId}`, ess);
-    }
-    if (dest <= 0) {
+const addCutToolConeBlowSources = (spec: ConeBlowTargetSpec): void => {
+  const { b, resistance, minimumStrength, durability, repairFloor } = spec;
+  const { index, world, state, cone } = b;
+  for (const entry of index.cutToolBlowItems) {
+    if (!state.items.has(entry.item)) {
       continue;
     }
-    const unlockedCond = state.unlockedConditionalFurniture.has(furnId)
-      ? world.conditionallyRemovableFurniture.filter((c) => c.furniture === furnId && !c.exclusiveChoices?.length)
-          .length
-      : 0;
-    const rem = Math.min(dest, (world.directRemovableFurnitureCounts.get(furnId) ?? 0) + unlockedCond);
-    const fix = dest - rem;
-    if (rem > 0) {
-      stock.set(`${FURN_REM_PFX}${furnId}`, rem);
+    if (
+      !bestValidBlowDamage({
+        blow: { strength: entry.strength, kind: entry.damageKind as DamageKind },
+        maxChargeMultiplier: 1,
+        resistance,
+        minimumStrength,
+        durability,
+        repairFloor,
+      })
+    ) {
+      continue;
     }
-    if (fix > 0) {
-      stock.set(`${FURN_FIX_PFX}${furnId}`, fix);
+    cone.coneItems.add(entry.item);
+    cone.coneRepairBlowItems.add(entry.item);
+    if ((world.directFiniteItemCaps.get(entry.item) ?? 0) < 1) {
+      b.queueKey(`${ITEM_PFX}${entry.item}`);
+    }
+    for (const cId of index.registry.items.get(entry.item)?.consumableSlot?.accepts ?? []) {
+      if (state.items.has(cId)) {
+        cone.coneConsumables.add(cId);
+        b.queueKey(`${ITEM_PFX}${cId}`);
+      }
     }
   }
 };
 
-const seedDirectStock = (query: ConstructiveQuery, cone: ConeData): Map<string, number> => {
-  const { world, state } = query;
-  const stock = new Map<string, number>();
-  for (const itemId of cone.coneItems) {
-    const cap = state.replenishingItems.has(itemId)
-      ? Number.POSITIVE_INFINITY
-      : (world.directFiniteItemCaps.get(itemId) ?? 0);
-    if (cap > 0) {
-      stock.set(`${ITEM_PFX}${itemId}`, cap);
-    }
+const addConeBlowSources = (spec: ConeBlowTargetSpec, includeCut: boolean): void => {
+  addActorConeBlowSources(spec);
+  addMeleeConeBlowSources(spec);
+  if (includeCut) {
+    addCutToolConeBlowSources(spec);
   }
-  const baseLiq = query.baseLiquidVolumeOverride ?? state.directLiquidVolumeMicrolitres;
-  for (const liq of cone.coneLiquids) {
-    const vol = state.replenishingLiquids.has(liq) ? Number.POSITIVE_INFINITY : (baseLiq.get(liq) ?? 0);
-    if (vol > 0) {
-      stock.set(`${LIQ_PFX}${liq}`, vol);
-    }
-  }
-  seedFurnitureDirectStock(query, cone, stock);
-  addNonCompetingWorldYields(query, cone, stock);
-  return stock;
 };
 
-const projectOptionForCone = (
-  opt: LootRollOption,
+const expandRepairAttachmentWearSources = (b: ConeBuilder, itemId: string): void => {
+  const { index, state } = b;
+  for (const gun of index.firearmsAcceptingAttachment.get(itemId) ?? []) {
+    if (!state.items.has(gun)) {
+      continue;
+    }
+    b.queueKey(`${ITEM_PFX}${gun}`);
+    const cal = index.firearmCalibre.get(gun);
+    if (cal === undefined) {
+      continue;
+    }
+    for (const ammo of index.ammoByCalibre.get(cal) ?? []) {
+      if (state.items.has(ammo)) {
+        b.queueKey(`${ITEM_PFX}${ammo}`);
+      }
+    }
+  }
+};
+
+const expandRepairWearableActorSources = (b: ConeBuilder, def: ItemDef, ceiling: number): void => {
+  const { registry } = b.index;
+  for (const actorId of b.world.actorTypes) {
+    const actor = registry.actors.get(actorId);
+    if (actor && wearableConditionAfterActor({ registry, actor, def, ceiling }) !== undefined) {
+      b.cone.coneActorDamageIds.add(actorId);
+    }
+  }
+};
+
+const expandRepairItemTargetIntoCone = (b: ConeBuilder, itemId: string, ceiling: number): void => {
+  b.cone.coneDamagedItems.add(itemId);
+  b.queueKey(`${ITEM_PFX}${itemId}`);
+  const def = b.index.registry.items.get(itemId);
+  if (!def) {
+    return;
+  }
+  const wearPerShot = def.firearmAttachmentEffects?.wearPerShot ?? 0;
+  if (conditionStepWearValid(wearPerShot, ceiling)) {
+    expandRepairAttachmentWearSources(b, itemId);
+  }
+  if ((def.wearable?.wearPerDamage ?? 0) > 0) {
+    expandRepairWearableActorSources(b, def, ceiling);
+  }
+};
+
+const expandRepairTargetIntoCone = (b: ConeBuilder, recipe: RecipeDef): void => {
+  const { registry } = b.index;
+  const { repair } = recipe;
+  if (!repair) {
+    return;
+  }
+  const ceiling = safeRepairCeiling(registry, recipe);
+  if (repair.entity !== undefined) {
+    b.cone.coneDamagedFurniture.add(repair.entity);
+    b.queueKey(`${FURN_REM_PFX}${repair.entity}`);
+    const def = registry.furniture.get(repair.entity);
+    const mat = def ? registry.furnitureMaterials.get(def.material) : undefined;
+    if (def && mat && def.breach.durability > 0) {
+      addConeBlowSources(
+        {
+          b,
+          resistance: mat.resistance,
+          minimumStrength: def.breach.minimumStrength,
+          durability: def.breach.durability,
+          repairFloor: damageAtCondition(ceiling, def.breach.durability),
+        },
+        false,
+      );
+    }
+  } else if (repair.block !== undefined) {
+    b.cone.coneDamagedBlocks.add(repair.block);
+    b.queueKey(`${BLOCK_PFX}${repair.block}`);
+    const blk = registry.blocks[registry.blockIds.get(repair.block) ?? -1];
+    const mat = blk?.solid ? registry.blockMaterials.get(blk.material) : undefined;
+    if (mat?.breakable && mat.durability > 0) {
+      addConeBlowSources(
+        {
+          b,
+          resistance: mat.resistance,
+          minimumStrength: mat.minimumStrength,
+          durability: mat.durability,
+          repairFloor: damageAtCondition(ceiling, mat.durability),
+        },
+        true,
+      );
+    }
+  } else if ('item' in recipe.result) {
+    expandRepairItemTargetIntoCone(b, recipe.result.item, ceiling);
+  }
+};
+
+const filledVesselLiquidOutputsForOp = (
+  index: StaticReachabilityIndex,
   cone: ConeData,
-  relevantBudgets: ReadonlySet<string>,
-): ConeBudgetOption => {
-  const raw: ResourceAmount[] = [];
-  for (const row of opt.items) {
-    if (cone.coneItems.has(row.item) && row.count > 0) {
-      raw.push({ key: `${ITEM_PFX}${row.item}`, amount: row.count });
+  outputs: readonly ResourceAmount[],
+): ResourceAmount[] => {
+  const extras: ResourceAmount[] = [];
+  for (const out of outputs) {
+    if (!out.key.startsWith(ITEM_PFX)) {
+      continue;
+    }
+    const itemId = out.key.slice(ITEM_PFX.length);
+    const vessel = index.registry.items.get(itemId)?.vessel;
+    if (
+      vessel?.initialContents.kind === 'filled' &&
+      vessel.initialContents.volumeMicrolitres > 0 &&
+      cone.coneLiquids.has(vessel.initialContents.liquid)
+    ) {
+      extras.push({
+        key: `${LIQ_PFX}${vessel.initialContents.liquid}`,
+        amount: scaleAmount(vessel.initialContents.volumeMicrolitres, out.amount, MAX_LIQUID_MICROLITRES),
+      });
     }
   }
-  for (const liq of opt.liquids) {
-    if (cone.coneLiquids.has(liq.liquid) && liq.volumeMicrolitres > 0) {
-      raw.push({ key: `${LIQ_PFX}${liq.liquid}`, amount: liq.volumeMicrolitres });
+  return extras;
+};
+
+const attachFilledVesselLiquidOutputs = (index: StaticReachabilityIndex, cone: ConeData): void => {
+  if (cone.coneLiquids.size === 0) {
+    return;
+  }
+  for (let i = 0; i < cone.ops.length; i += 1) {
+    const op = cone.ops[i]!;
+    const extras = filledVesselLiquidOutputsForOp(index, cone, op.outputs);
+    if (extras.length > 0) {
+      cone.ops[i] = { ...op, outputs: addMergedAmounts([...op.outputs, ...extras]) };
     }
   }
-  return {
-    deltas: addMergedAmounts(raw),
-    subRolls: opt.subRolls.filter((s) => s.count > 0 && relevantBudgets.has(s.budgetId)),
-  };
+};
+
+const expandConeItemKey = (b: ConeBuilder, itemId: string): void => {
+  for (const rId of b.index.recipesByResultItem.get(itemId) ?? []) {
+    addRecipeOpsToCone(b, rId);
+  }
+  addItemDeriverOps(b, itemId);
+  addFurnitureYieldOps(b, itemId);
+  addWorldRecoveryOpsForItem(b, itemId);
+  addSpentCaseOpsForItem(b, itemId);
+};
+
+const trackConditionalFurnitureChoices = (b: ConeBuilder): void => {
+  for (const cond of b.world.conditionallyRemovableFurniture) {
+    if (!b.cone.coneFurniture.has(cond.furniture)) {
+      continue;
+    }
+    for (const tag of cond.exclusiveChoices ?? []) {
+      b.cone.trackedChoiceGroups.add(tag.group);
+    }
+  }
+};
+
+const drainConeBuilder = (b: ConeBuilder): void => {
+  while (b.queue.length > 0) {
+    const key = b.queue.pop()!;
+    if (key.startsWith(ITEM_PFX)) {
+      expandConeItemKey(b, key.slice(ITEM_PFX.length));
+    } else if (key.startsWith(FURN_REM_PFX)) {
+      expandConeFurniture(b, key.slice(FURN_REM_PFX.length));
+    } else if (key.startsWith(LIQ_PFX)) {
+      expandConeLiquid(b, key.slice(LIQ_PFX.length));
+    } else if (key.startsWith(BLOCK_PFX)) {
+      expandConeBlock(b, key.slice(BLOCK_PFX.length));
+    }
+  }
+  attachFilledVesselLiquidOutputs(b.index, b.cone);
+  trackConditionalFurnitureChoices(b);
+};
+
+// ---- Exclusive choice group & loot budget projection ----
+
+const optionTouchesCone = (opt: LootRollOption, cone: ConeData, checkBudget: (id: string) => boolean): boolean =>
+  opt.items.some((e) => e.count > 0 && (cone.coneItems.has(e.item) || cone.coneConsumables.has(e.item))) ||
+  opt.liquids.some((l) => l.volumeMicrolitres > 0 && cone.coneLiquids.has(l.liquid)) ||
+  opt.damagedItems.some((d) => d.count > 0 && cone.coneDamagedItems.has(d.item)) ||
+  (opt.embeddedDonors ?? []).some(
+    (e) =>
+      e.donor.count > 0 &&
+      (cone.embeddedDonorItems.has(e.item) || e.donor.liquids.some((l) => cone.coneLiquids.has(l.liquid))),
+  ) ||
+  (opt.actorTypes ?? []).some((a) => cone.coneActorDamageIds.has(a)) ||
+  opt.subRolls.some((s) => s.count > 0 && checkBudget(s.budgetId));
+
+const projectedOptionKey = (opt: LootRollOption, cone: ConeData, relevantBudgetIds: ReadonlySet<string>): string => {
+  const items = opt.items
+    .filter((e) => e.count > 0 && (cone.coneItems.has(e.item) || cone.coneConsumables.has(e.item)))
+    .map((e) => `${e.item}:${e.count}@${canonNum(e.chargeShare ?? 1)}`)
+    .sort(compareCodeUnits)
+    .join(',');
+  const liqs = opt.liquids
+    .filter((l) => l.volumeMicrolitres > 0 && cone.coneLiquids.has(l.liquid))
+    .map((l) => `${l.liquid}:${canonNum(l.volumeMicrolitres)}`)
+    .sort(compareCodeUnits)
+    .join(',');
+  const dmgs = opt.damagedItems
+    .filter((d) => d.count > 0 && cone.coneDamagedItems.has(d.item))
+    .map((d) => `${d.item}:${d.count}@${canonNum(d.condition)}`)
+    .sort(compareCodeUnits)
+    .join(',');
+  const embs = (opt.embeddedDonors ?? [])
+    .filter(
+      (e) =>
+        e.donor.count > 0 &&
+        (cone.embeddedDonorItems.has(e.item) || e.donor.liquids.some((l) => cone.coneLiquids.has(l.liquid))),
+    )
+    .map(
+      (e) =>
+        `${e.item}:${e.donor.count}@${canonNum(e.donor.burnShare)}[${e.donor.liquids.map((l) => `${l.liquid}=${l.volumeMicrolitres}`).join(',')}]`,
+    )
+    .sort(compareCodeUnits)
+    .join(';');
+  const actors = (opt.actorTypes ?? [])
+    .filter((a) => cone.coneActorDamageIds.has(a))
+    .sort(compareCodeUnits)
+    .join(',');
+  const subs = opt.subRolls
+    .filter((s) => s.count > 0 && relevantBudgetIds.has(s.budgetId))
+    .map((s) => `${s.budgetId}*${s.count}`)
+    .sort(compareCodeUnits)
+    .join(',');
+  return `${items}|${liqs}|${dmgs}|${embs}|${actors}|${subs}`;
+};
+
+const variantTouchesCone = (
+  v: PlacementVariantDelta,
+  cone: ConeData,
+  relevantBudgets: ReadonlyMap<string, ConeBudgetRef>,
+  checkGroup: (id: string) => boolean,
+): boolean =>
+  v.items.some((e) => e.count > 0 && (cone.coneItems.has(e.item) || cone.coneConsumables.has(e.item))) ||
+  v.liquids.some((l) => l.volumeMicrolitres > 0 && cone.coneLiquids.has(l.liquid)) ||
+  v.removableFurniture.some(
+    (f) => f.count > 0 && (cone.coneFurniture.has(f.furniture) || cone.housingFurniture.has(f.furniture)),
+  ) ||
+  v.fixedFurniture.some(
+    (f) => f.count > 0 && (cone.coneFurniture.has(f.furniture) || cone.housingFurniture.has(f.furniture)),
+  ) ||
+  v.boardings.some((b) => b.count > 0 && cone.coneBoardings.has(b.boarding)) ||
+  v.blocks.some((b) => cone.coneBlocks.has(b)) ||
+  v.actorTypes.some((a) => a.count > 0 && cone.coneActorDamageIds.has(a.actor)) ||
+  v.damagedItems.some((d) => d.count > 0 && cone.coneDamagedItems.has(d.item)) ||
+  v.damagedFurniture.some((d) => d.count > 0 && cone.coneDamagedFurniture.has(d.furniture)) ||
+  v.embeddedDonors.some(
+    (e) =>
+      e.donor.count > 0 &&
+      (cone.embeddedDonorItems.has(e.item) || e.donor.liquids.some((l) => cone.coneLiquids.has(l.liquid))),
+  ) ||
+  v.lootRolls.some((r) => r.rolls > 0 && relevantBudgets.has(r.budgetId)) ||
+  v.childGroups.some((c) => checkGroup(c));
+
+const projectedVariantKey = (
+  v: PlacementVariantDelta,
+  cone: ConeData,
+  relevantBudgets: ReadonlyMap<string, ConeBudgetRef>,
+  relevantGroupIds: ReadonlySet<string>,
+): string => {
+  const items = v.items
+    .filter((e) => e.count > 0 && (cone.coneItems.has(e.item) || cone.coneConsumables.has(e.item)))
+    .map((e) => `${e.item}:${e.count}@${canonNum(e.chargeShare ?? 1)}`)
+    .sort(compareCodeUnits)
+    .join(',');
+  const liqs = v.liquids
+    .filter((l) => l.volumeMicrolitres > 0 && cone.coneLiquids.has(l.liquid))
+    .map((l) => `${l.liquid}:${canonNum(l.volumeMicrolitres)}`)
+    .sort(compareCodeUnits)
+    .join(',');
+  const remF = v.removableFurniture
+    .filter((f) => f.count > 0 && (cone.coneFurniture.has(f.furniture) || cone.housingFurniture.has(f.furniture)))
+    .map((f) => `${f.furniture}:${f.count}`)
+    .sort(compareCodeUnits)
+    .join(',');
+  const fixF = v.fixedFurniture
+    .filter((f) => f.count > 0 && (cone.coneFurniture.has(f.furniture) || cone.housingFurniture.has(f.furniture)))
+    .map((f) => `${f.furniture}:${f.count}`)
+    .sort(compareCodeUnits)
+    .join(',');
+  const bds = v.boardings
+    .filter((b) => b.count > 0 && cone.coneBoardings.has(b.boarding))
+    .map((b) => `${b.boarding}:${b.count}`)
+    .sort(compareCodeUnits)
+    .join(',');
+  const blks = v.blocks
+    .filter((b) => cone.coneBlocks.has(b))
+    .sort(compareCodeUnits)
+    .join(',');
+  const acts = v.actorTypes
+    .filter((a) => a.count > 0 && cone.coneActorDamageIds.has(a.actor))
+    .map((a) => `${a.actor}:${a.count}`)
+    .sort(compareCodeUnits)
+    .join(',');
+  const dmgI = v.damagedItems
+    .filter((d) => d.count > 0 && cone.coneDamagedItems.has(d.item))
+    .map((d) => `${d.item}:${d.count}@${canonNum(d.condition)}`)
+    .sort(compareCodeUnits)
+    .join(',');
+  const dmgF = v.damagedFurniture
+    .filter((d) => d.count > 0 && cone.coneDamagedFurniture.has(d.furniture))
+    .map((d) => `${d.furniture}:${d.count}@${canonNum(d.wear)}`)
+    .sort(compareCodeUnits)
+    .join(',');
+  const embs = v.embeddedDonors
+    .filter(
+      (e) =>
+        e.donor.count > 0 &&
+        (cone.embeddedDonorItems.has(e.item) || e.donor.liquids.some((l) => cone.coneLiquids.has(l.liquid))),
+    )
+    .map(
+      (e) =>
+        `${e.item}:${e.donor.count}@${canonNum(e.donor.burnShare)}[${e.donor.liquids.map((l) => `${l.liquid}=${l.volumeMicrolitres}`).join(',')}]`,
+    )
+    .sort(compareCodeUnits)
+    .join(';');
+  const rolls = v.lootRolls
+    .filter((r) => r.rolls > 0 && relevantBudgets.has(r.budgetId))
+    .map((r) => `${r.budgetId}*${r.rolls}`)
+    .sort(compareCodeUnits)
+    .join(',');
+  const ch = v.childGroups
+    .filter((c) => relevantGroupIds.has(c))
+    .sort(compareCodeUnits)
+    .join(',');
+  return `${items}|${liqs}|${remF}|${fixF}|${bds}|${blks}|${acts}|${dmgI}|${dmgF}|${embs}|${rolls}|${ch}`;
+};
+
+const dedupBudgetOptions = (
+  budget: LootRollBudget,
+  cone: ConeData,
+  relevantBudgetIds: ReadonlySet<string>,
+): LootRollOption[] => {
+  const seen = new Set<string>();
+  const options: LootRollOption[] = [];
+  for (const opt of budget.options) {
+    const sig = projectedOptionKey(opt, cone, relevantBudgetIds);
+    if (sig === '|||||' || seen.has(sig)) {
+      continue;
+    }
+    seen.add(sig);
+    options.push(opt);
+  }
+  return options;
 };
 
 const collectRelevantBudgets = (world: WorldSources, cone: ConeData): Map<string, ConeBudgetRef> => {
   const relevantBudgetIds = new Set<string>();
-  const memo = new Map<string, boolean>();
+  const budgetMemo = new Map<string, boolean>();
   const visiting = new Set<string>();
   const checkBudget = (id: string): boolean => {
-    const cached = memo.get(id);
+    const cached = budgetMemo.get(id);
     if (cached !== undefined) {
       return cached;
     }
@@ -999,14 +2535,9 @@ const collectRelevantBudgets = (world: WorldSources, cone: ConeData): Map<string
       return false;
     }
     visiting.add(id);
-    const rel = budget.options.some(
-      (opt) =>
-        opt.items.some((e) => cone.coneItems.has(e.item) && e.count > 0) ||
-        opt.liquids.some((l) => cone.coneLiquids.has(l.liquid) && l.volumeMicrolitres > 0) ||
-        opt.subRolls.some((s) => s.count > 0 && checkBudget(s.budgetId)),
-    );
+    const rel = budget.options.some((opt) => optionTouchesCone(opt, cone, checkBudget));
     visiting.delete(id);
-    memo.set(id, rel);
+    budgetMemo.set(id, rel);
     if (rel) {
       relevantBudgetIds.add(id);
     }
@@ -1015,56 +2546,55 @@ const collectRelevantBudgets = (world: WorldSources, cone: ConeData): Map<string
   for (const id of world.lootRollBudgets.keys()) {
     checkBudget(id);
   }
-  const result = new Map<string, ConeBudgetRef>();
+  const relevantBudgets = new Map<string, ConeBudgetRef>();
   for (const id of relevantBudgetIds) {
     const budget = world.lootRollBudgets.get(id)!;
-    const seenSig = new Set<string>();
-    const opts: ConeBudgetOption[] = [];
-    for (const opt of budget.options) {
-      const proj = projectOptionForCone(opt, cone, relevantBudgetIds);
-      if (proj.deltas.length === 0 && proj.subRolls.length === 0) {
-        continue;
-      }
-      const sig = `${proj.deltas.map((d) => `${d.key}=${d.amount}`).join(',')}|${proj.subRolls.map((s) => `${s.budgetId}*${s.count}`).join(',')}`;
-      if (!seenSig.has(sig)) {
-        seenSig.add(sig);
-        opts.push(proj);
-      }
-    }
-    if (opts.length > 0) {
-      result.set(id, { budget, relevantOptions: opts });
+    const options = dedupBudgetOptions(budget, cone, relevantBudgetIds);
+    if (options.length > 0) {
+      relevantBudgets.set(id, { budget, options });
     }
   }
-  return result;
+  return relevantBudgets;
 };
 
-const variantMatchesCone = (
-  v: PlacementChoiceGroup['variants'][number],
-  cone: ConeData,
-  relevantBudgets: ReadonlyMap<string, ConeBudgetRef>,
-  checkGroup: (id: string) => boolean,
-): boolean =>
-  v.items.some((e) => cone.coneItems.has(e.item) && e.count > 0) ||
-  v.liquids.some((l) => cone.coneLiquids.has(l.liquid) && l.volumeMicrolitres > 0) ||
-  v.removableFurniture.some(
-    (f) => (cone.coneFurniture.has(f.furniture) || cone.housingFurniture.has(f.furniture)) && f.count > 0,
-  ) ||
-  v.fixedFurniture.some(
-    (f) => (cone.coneFurniture.has(f.furniture) || cone.housingFurniture.has(f.furniture)) && f.count > 0,
-  ) ||
-  v.boardings.some((b) => cone.coneBoardings.has(b.boarding) && b.count > 0) ||
-  v.lootRolls.some((r) => r.rolls > 0 && relevantBudgets.has(r.budgetId)) ||
-  v.childGroups.some((c) => checkGroup(c));
+const projectGroupVariants = (params: {
+  readonly group: PlacementChoiceGroup;
+  readonly isTracked: boolean;
+  readonly hasCaps: boolean;
+  readonly cone: ConeData;
+  readonly relevantBudgets: ReadonlyMap<string, ConeBudgetRef>;
+  readonly relevantGroupIds: ReadonlySet<string>;
+}): ProjectedVariant[] => {
+  const { group, isTracked, hasCaps, cone, relevantBudgets, relevantGroupIds } = params;
+  const seen = new Set<string>();
+  const variants: ProjectedVariant[] = [];
+  for (let vIdx = 0; vIdx < group.variants.length; vIdx += 1) {
+    const v = group.variants[vIdx]!;
+    const cap = group.variantCaps ? (group.variantCaps[vIdx] ?? group.initialCount ?? 1) : Number.POSITIVE_INFINITY;
+    if (cap <= 0) {
+      continue;
+    }
+    const sig = projectedVariantKey(v, cone, relevantBudgets, relevantGroupIds);
+    if (sig === '|||||||||||' && !isTracked) {
+      continue;
+    }
+    if (!(isTracked || hasCaps)) {
+      if (seen.has(sig)) {
+        continue;
+      }
+      seen.add(sig);
+    }
+    variants.push({ variantIdx: vIdx, variant: v, cap });
+  }
+  return variants;
+};
 
-const collectRelevantExclusiveSources = (
+const collectRelevantGroups = (
   world: WorldSources,
   cone: ConeData,
-): {
-  readonly relevantBudgets: Map<string, ConeBudgetRef>;
-  readonly relevantGroups: Set<string>;
-} => {
-  const relevantBudgets = collectRelevantBudgets(world, cone);
-  const relevantGroups = new Set<string>();
+  relevantBudgets: ReadonlyMap<string, ConeBudgetRef>,
+): Map<string, ConeGroupRef> => {
+  const relevantGroupIds = new Set<string>();
   const groupMemo = new Map<string, boolean>();
   const checkGroup = (id: string): boolean => {
     const cached = groupMemo.get(id);
@@ -1072,225 +2602,2048 @@ const collectRelevantExclusiveSources = (
       return cached;
     }
     const group = world.placementChoiceGroups.get(id);
-    const rel = group ? group.variants.some((v) => variantMatchesCone(v, cone, relevantBudgets, checkGroup)) : false;
+    if (!group) {
+      groupMemo.set(id, false);
+      return false;
+    }
+    const rel =
+      cone.trackedChoiceGroups.has(id) ||
+      group.variants.some((v) => variantTouchesCone(v, cone, relevantBudgets, checkGroup));
     groupMemo.set(id, rel);
     if (rel) {
-      relevantGroups.add(id);
+      relevantGroupIds.add(id);
     }
     return rel;
   };
   for (const id of world.placementChoiceGroups.keys()) {
     checkGroup(id);
   }
+  const relevantGroups = new Map<string, ConeGroupRef>();
+  for (const id of relevantGroupIds) {
+    const group = world.placementChoiceGroups.get(id)!;
+    const isTracked = cone.trackedChoiceGroups.has(id);
+    const hasCaps = group.variantCaps !== undefined;
+    if (hasCaps) {
+      cone.trackedChoiceGroups.add(id);
+    }
+    const variants = projectGroupVariants({ group, isTracked, hasCaps, cone, relevantBudgets, relevantGroupIds });
+    if (variants.length > 0 || isTracked) {
+      relevantGroups.set(id, { group, variants });
+    }
+  }
+  return relevantGroups;
+};
+
+const collectRelevantExclusiveSources = (
+  world: WorldSources,
+  cone: ConeData,
+): {
+  readonly relevantBudgets: Map<string, ConeBudgetRef>;
+  readonly relevantGroups: Map<string, ConeGroupRef>;
+} => {
+  const relevantBudgets = collectRelevantBudgets(world, cone);
+  const relevantGroups = collectRelevantGroups(world, cone, relevantBudgets);
   return { relevantBudgets, relevantGroups };
 };
 
-const opAvailableRuns = (op: ConstructiveOp, stock: ReadonlyMap<string, number>, runsUsed: number): number => {
-  let runs = op.maxRuns === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.max(0, op.maxRuns - runsUsed);
-  if (runs <= 0) {
-    return 0;
-  }
-  const keepSet = op.minSurviving.length > 0 ? new Set(op.minSurviving) : undefined;
-  for (const input of op.inputs) {
-    const have = stock.get(input.key) ?? 0;
-    if (have === Number.POSITIVE_INFINITY) {
-      continue;
-    }
-    const spendable = keepSet?.has(input.key) ? Math.max(0, have - 1) : have;
-    runs = Math.min(runs, Math.floor(spendable / input.amount));
-    if (runs <= 0) {
-      return 0;
-    }
-  }
-  return runs;
-};
+// ---- Applying loot options, placement variants, and deterministic normalization ----
 
-const clampProducedTargetMirror = (
-  stock: Map<string, number>,
-  key: string,
-  next: number,
-  producedTargetItems: ReadonlySet<string>,
-): void => {
-  if (!key.startsWith(ITEM_PFX)) {
-    return;
-  }
-  const itemId = key.slice(ITEM_PFX.length);
-  if (!producedTargetItems.has(itemId)) {
-    return;
-  }
-  const pKey = `${PROD_PFX}${itemId}`;
-  if ((stock.get(pKey) ?? 0) <= next) {
-    return;
-  }
-  if (next <= EPSILON) {
-    stock.delete(pKey);
-  } else {
-    stock.set(pKey, next);
-  }
-};
-
-const spendOpInputs = (
-  op: ConstructiveOp,
-  runs: number,
-  stock: Map<string, number>,
-  producedTargetItems: ReadonlySet<string>,
-): void => {
-  for (const input of op.inputs) {
-    const have = stock.get(input.key) ?? 0;
-    if (have === Number.POSITIVE_INFINITY) {
-      continue;
-    }
-    const next = Math.max(0, have - input.amount * runs);
-    if (next <= EPSILON) {
-      stock.delete(input.key);
-    } else {
-      stock.set(input.key, next);
-    }
-    clampProducedTargetMirror(stock, input.key, next, producedTargetItems);
-  }
-};
-
-const applyOpRuns = (params: {
-  readonly op: ConstructiveOp;
-  readonly runs: number;
-  readonly stock: Map<string, number>;
-  readonly runsMap: Map<string, number>;
-  readonly producedTargetItems: ReadonlySet<string>;
+const creditItemsAndLiquids = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly items: readonly {
+    readonly item: string;
+    readonly count: number;
+    readonly chargeShare?: number | undefined;
+  }[];
+  readonly liquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
+  readonly multiplier: number;
 }): void => {
-  const { op, runs, stock, runsMap, producedTargetItems } = params;
-  spendOpInputs(op, runs, stock, producedTargetItems);
-  for (const output of op.outputs) {
-    const delta = runs === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : output.amount * runs;
-    stock.set(output.key, addBounded(stock.get(output.key) ?? 0, delta, capForKey(output.key)));
+  const { env, s, items, liquids, multiplier } = params;
+  const { index, cone } = env;
+  for (const row of items) {
+    const total = scaleAmount(row.count, multiplier);
+    if (cone.coneItems.has(row.item)) {
+      addStock(s.stock, `${ITEM_PFX}${row.item}`, total);
+    }
+    creditConsumable({ index, s, cone, itemId: row.item, count: total, chargeShare: row.chargeShare ?? 1 });
   }
-  if (op.maxRuns !== Number.POSITIVE_INFINITY) {
-    runsMap.set(op.id, addBounded(runsMap.get(op.id) ?? 0, runs));
+  for (const liq of liquids) {
+    if (cone.coneLiquids.has(liq.liquid)) {
+      addStock(
+        s.stock,
+        `${LIQ_PFX}${liq.liquid}`,
+        scaleAmount(liq.volumeMicrolitres, multiplier, MAX_LIQUID_MICROLITRES),
+      );
+    }
   }
 };
 
-const computeScore = (stock: ReadonlyMap<string, number>, targetWeights: ReadonlyMap<string, number>): number => {
-  let total = 0;
-  for (const [key, weight] of targetWeights) {
-    const qty = stock.get(key) ?? 0;
-    if (qty <= 0) {
-      continue;
-    }
-    if (qty === Number.POSITIVE_INFINITY) {
-      return Number.POSITIVE_INFINITY;
-    }
-    total = addBounded(total, qty * weight, MAX_LIQUID_MICROLITRES);
-  }
-  return total;
-};
-
-const applyVariantFurnitureDelta = (params: {
-  readonly index: StaticReachabilityIndex;
-  readonly state: ConstructiveClosureView;
+const creditDamagedItemsAndDonors = (params: {
   readonly cone: ConeData;
+  readonly s: SearchState;
+  readonly damagedItems: readonly { readonly item: string; readonly count: number; readonly condition: number }[];
+  readonly embeddedDonors: readonly {
+    readonly item: string;
+    readonly donor: {
+      readonly count: number;
+      readonly liquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
+      readonly burnShare: number;
+    };
+  }[];
+  readonly multiplier: number;
+}): void => {
+  const { cone, s, damagedItems, embeddedDonors, multiplier } = params;
+  for (const dmg of damagedItems) {
+    if (cone.coneDamagedItems.has(dmg.item)) {
+      addDamagedItemBin(s.damagedItems, dmg.item, scaleAmount(dmg.count, multiplier), dmg.condition);
+    }
+  }
+  for (const emb of embeddedDonors) {
+    if (
+      emb.donor.count > 0 &&
+      (cone.embeddedDonorItems.has(emb.item) || emb.donor.liquids.some((l) => cone.coneLiquids.has(l.liquid)))
+    ) {
+      s.embeddedDonors.push({
+        item: emb.item,
+        remainingCount: scaleAmount(emb.donor.count, multiplier),
+        liquids: emb.donor.liquids,
+        burnShare: emb.donor.burnShare,
+      });
+    }
+  }
+};
+
+const applyLootOption = (env: InternalEnv, s: SearchState, option: LootRollOption, rolls: number): void => {
+  const { world, cone, relevantBudgets } = env;
+  creditItemsAndLiquids({ env, s, items: option.items, liquids: option.liquids, multiplier: rolls });
+  creditDamagedItemsAndDonors({
+    cone,
+    s,
+    damagedItems: option.damagedItems,
+    embeddedDonors: option.embeddedDonors ?? [],
+    multiplier: rolls,
+  });
+  for (const actorId of option.actorTypes ?? []) {
+    if (cone.coneActorDamageIds.has(actorId) && !world.replenishingActors.has(actorId)) {
+      addStock(s.stock, `${ACTOR_PFX}${actorId}`, scaleAmount(1, rolls));
+    }
+  }
+  for (const sub of option.subRolls) {
+    if (sub.count > 0 && relevantBudgets.has(sub.budgetId)) {
+      s.rolls.set(sub.budgetId, addBounded(s.rolls.get(sub.budgetId) ?? 0, scaleAmount(sub.count, rolls)));
+    }
+  }
+};
+
+const creditFurnitureHousingSlots = (
+  index: StaticReachabilityIndex,
+  stock: Map<string, number>,
+  furnId: string,
+  count: number,
+): void => {
+  for (const slot of index.partBlueprintByFurniture.get(furnId)?.slots ?? []) {
+    addStock(stock, `${SLOT_PFX}${furnId}:${slot.id}`, count);
+  }
+};
+
+const applyVariantFurniture = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
   readonly list: readonly { readonly furniture: string; readonly count: number }[];
   readonly prefix: string;
-  readonly stock: Map<string, number>;
+  readonly multiplier: number;
 }): void => {
-  const { index, state, cone, list, prefix, stock } = params;
+  const { env, s, list, prefix, multiplier } = params;
+  const { index, world, cone } = env;
   for (const f of list) {
-    if (f.count <= 0) {
+    const total = scaleAmount(f.count, multiplier);
+    if (total <= 0) {
       continue;
     }
+    const isDestructible = (world.destructibleFurnitureCounts.get(f.furniture) ?? 0) > 0;
     if (cone.coneFurniture.has(f.furniture)) {
-      const key = `${prefix}${f.furniture}`;
-      stock.set(key, addBounded(stock.get(key) ?? 0, f.count));
+      addStock(s.stock, `${isDestructible ? prefix : FURN_ESS_PFX}${f.furniture}`, total);
     }
-    applyHousingSlotYields({ index, state, cone, furnId: f.furniture, count: f.count, stock });
+    if (cone.housingFurniture.has(f.furniture) && isDestructible) {
+      creditFurnitureHousingSlots(index, s.stock, f.furniture, total);
+    }
   }
 };
 
-const applyVariantItemsAndLiquids = (
-  variant: PlacementChoiceGroup['variants'][number],
-  cone: ConeData,
-  stock: Map<string, number>,
+const creditVariantDamagedFurnitureAndRolls = (
+  env: InternalEnv,
+  s: SearchState,
+  variant: PlacementVariantDelta,
+  count: number,
 ): void => {
-  for (const row of variant.items) {
-    if (cone.coneItems.has(row.item) && row.count > 0) {
-      const key = `${ITEM_PFX}${row.item}`;
-      stock.set(key, addBounded(stock.get(key) ?? 0, row.count));
+  const { index, cone, relevantBudgets } = env;
+  for (const dmg of variant.damagedFurniture) {
+    const def = cone.coneDamagedFurniture.has(dmg.furniture) ? index.registry.furniture.get(dmg.furniture) : undefined;
+    if (def && def.breach.durability > 0) {
+      addDamagedTargetBin({
+        map: s.damagedFurniture,
+        id: dmg.furniture,
+        count: scaleAmount(dmg.count, count),
+        damage: dmg.wear * def.breach.durability,
+        durability: def.breach.durability,
+      });
     }
-  }
-  for (const liq of variant.liquids) {
-    if (cone.coneLiquids.has(liq.liquid) && liq.volumeMicrolitres > 0) {
-      const key = `${LIQ_PFX}${liq.liquid}`;
-      stock.set(key, addBounded(stock.get(key) ?? 0, liq.volumeMicrolitres, MAX_LIQUID_MICROLITRES));
-    }
-  }
-};
-
-const applyVariantDeltaToPool = (params: {
-  readonly index: StaticReachabilityIndex;
-  readonly state: ConstructiveClosureView;
-  readonly variant: PlacementChoiceGroup['variants'][number];
-  readonly cone: ConeData;
-  readonly relevantBudgets: ReadonlyMap<string, ConeBudgetRef>;
-  readonly relevantGroups: ReadonlySet<string>;
-  readonly stock: Map<string, number>;
-  readonly rolls: Map<string, number>;
-  readonly pendingGroups: string[];
-}): void => {
-  const { index, state, variant, cone, relevantBudgets, relevantGroups, stock, rolls, pendingGroups } = params;
-  applyVariantItemsAndLiquids(variant, cone, stock);
-  applyVariantFurnitureDelta({
-    index,
-    state,
-    cone,
-    list: variant.removableFurniture,
-    prefix: FURN_REM_PFX,
-    stock,
-  });
-  applyVariantFurnitureDelta({ index, state, cone, list: variant.fixedFurniture, prefix: FURN_FIX_PFX, stock });
-  for (const b of variant.boardings) {
-    applyBoardingYields({ registry: index.registry, state, cone, boardingId: b.boarding, count: b.count, stock });
   }
   for (const r of variant.lootRolls) {
     if (r.rolls > 0 && relevantBudgets.has(r.budgetId)) {
-      rolls.set(r.budgetId, addBounded(rolls.get(r.budgetId) ?? 0, r.rolls));
-    }
-  }
-  for (const childId of variant.childGroups) {
-    if (relevantGroups.has(childId)) {
-      pendingGroups.push(childId);
+      s.rolls.set(r.budgetId, addBounded(s.rolls.get(r.budgetId) ?? 0, scaleAmount(r.rolls, count)));
     }
   }
 };
 
-const cloneSearchState = (s: SearchState): SearchState => ({
-  stock: new Map(s.stock),
-  runs: new Map(s.runs),
-  rolls: new Map(s.rolls),
-  pendingGroups: [...s.pendingGroups],
-});
-
-const serializeSearchState = (s: SearchState): string => {
-  const stockPart = [...s.stock.entries()]
-    .filter(([, v]) => v > 0)
-    .sort((a, b) => compareCodeUnits(a[0], b[0]))
-    .map(([k, v]) => `${k}=${v}`)
-    .join(',');
-  const runsPart = [...s.runs.entries()]
-    .sort((a, b) => compareCodeUnits(a[0], b[0]))
-    .map(([k, v]) => `${k}=${v}`)
-    .join(',');
-  const rollsPart = [...s.rolls.entries()]
-    .filter(([, v]) => v > 0)
-    .sort((a, b) => compareCodeUnits(a[0], b[0]))
-    .map(([k, v]) => `${k}=${v}`)
-    .join(',');
-  return `${stockPart}|${runsPart}|${rollsPart}|${s.pendingGroups.join(',')}`;
+const creditVariantWorldDeltas = (
+  env: InternalEnv,
+  s: SearchState,
+  variant: PlacementVariantDelta,
+  count: number,
+): void => {
+  const { world, cone } = env;
+  for (const b of variant.boardings) {
+    if (cone.coneBoardings.has(b.boarding)) {
+      addStock(s.stock, `${BOARD_PFX}${b.boarding}`, scaleAmount(b.count, count));
+    }
+  }
+  for (const blockId of variant.blocks) {
+    if (cone.coneBlocks.has(blockId)) {
+      s.stock.set(`${BLOCK_PFX}${blockId}`, Number.POSITIVE_INFINITY);
+    }
+  }
+  for (const entry of variant.actorTypes) {
+    if (cone.coneActorDamageIds.has(entry.actor) && !world.replenishingActors.has(entry.actor)) {
+      addStock(s.stock, `${ACTOR_PFX}${entry.actor}`, scaleAmount(entry.count, count));
+    }
+  }
+  creditVariantDamagedFurnitureAndRolls(env, s, variant, count);
 };
 
-const analyzeOpContention = (
+const enqueueVariantChildGroups = (
+  env: InternalEnv,
+  s: SearchState,
+  childGroups: readonly string[],
+  count: number,
+): boolean => {
+  const { relevantGroups, lockedByGroup } = env;
+  for (const childId of childGroups) {
+    const childRef = relevantGroups.get(childId);
+    if (!childRef) {
+      continue;
+    }
+    const childDraws = scaleAmount(childRef.group.initialCount ?? 1, count);
+    s.pendingGroupCounts.set(childId, addBounded(s.pendingGroupCounts.get(childId) ?? 0, childDraws));
+    const locked = lockedByGroup.get(childId);
+    if (locked && !commitLockedDrawsForGroup(env, s, childId, locked)) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const applyVariantPick = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly groupId: string;
+  readonly variantIdx: number;
+  readonly variant: PlacementVariantDelta;
+  readonly count: number;
+}): boolean => {
+  const { env, s, groupId, variantIdx, variant, count } = params;
+  const { cone } = env;
+  if (count <= 0) {
+    return true;
+  }
+  if (cone.trackedChoiceGroups.has(groupId)) {
+    incChoiceCount(s, groupId, variantIdx, count);
+  }
+  creditItemsAndLiquids({ env, s, items: variant.items, liquids: variant.liquids, multiplier: count });
+  applyVariantFurniture({ env, s, list: variant.removableFurniture, prefix: FURN_REM_PFX, multiplier: count });
+  applyVariantFurniture({ env, s, list: variant.fixedFurniture, prefix: FURN_FIX_PFX, multiplier: count });
+  creditDamagedItemsAndDonors({
+    cone,
+    s,
+    damagedItems: variant.damagedItems,
+    embeddedDonors: variant.embeddedDonors,
+    multiplier: count,
+  });
+  creditVariantWorldDeltas(env, s, variant, count);
+  return enqueueVariantChildGroups(env, s, variant.childGroups, count);
+};
+
+const commitLockedDrawsForGroup = (
+  env: InternalEnv,
+  s: SearchState,
+  groupId: string,
+  locked: ReadonlyMap<number, number>,
+): boolean => {
+  const group = env.world.placementChoiceGroups.get(groupId);
+  if (!group) {
+    return false;
+  }
+  let rem = s.pendingGroupCounts.get(groupId) ?? 0;
+  for (const [vIdx, minCount] of locked) {
+    const have = getChoiceCount(s, groupId, vIdx);
+    const need = Math.max(0, minCount - have);
+    if (need <= 0) {
+      continue;
+    }
+    if (vIdx < 0 || vIdx >= group.variants.length || need > rem || need > remainingVariantCap(s, group, vIdx)) {
+      return false;
+    }
+    rem -= need;
+    if (rem <= 0) {
+      s.pendingGroupCounts.delete(groupId);
+    } else {
+      s.pendingGroupCounts.set(groupId, rem);
+    }
+    if (!applyVariantPick({ env, s, groupId, variantIdx: vIdx, variant: group.variants[vIdx]!, count: need })) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const seedInitialItemAndLiquidStock = (env: InternalEnv, stock: Map<string, number>): void => {
+  const { world, state, cone } = env;
+  for (const itemId of cone.coneItems) {
+    const cap = state.replenishingItems.has(itemId)
+      ? Number.POSITIVE_INFINITY
+      : (world.directFiniteItemCaps.get(itemId) ?? 0);
+    if (cap > 0) {
+      stock.set(`${ITEM_PFX}${itemId}`, cap);
+    }
+  }
+  for (const liq of cone.coneLiquids) {
+    const vol = state.replenishingLiquids.has(liq)
+      ? Number.POSITIVE_INFINITY
+      : (world.directLiquidVolumeMicrolitres.get(liq) ?? 0);
+    if (vol > EPSILON) {
+      stock.set(`${LIQ_PFX}${liq}`, vol);
+    }
+  }
+};
+
+const seedInitialFurnitureStock = (env: InternalEnv, stock: Map<string, number>): void => {
+  const { index, world, cone } = env;
+  for (const furnId of cone.coneFurniture) {
+    const placed = world.directPlacedFurnitureCounts.get(furnId) ?? 0;
+    const dest = Math.min(placed, world.directDestructibleFurnitureCounts.get(furnId) ?? 0);
+    const ess = Math.max(0, placed - dest);
+    const rem = Math.min(dest, world.directRemovableFurnitureCounts.get(furnId) ?? 0);
+    const fix = Math.max(0, dest - rem);
+    if (ess > 0) {
+      stock.set(`${FURN_ESS_PFX}${furnId}`, ess);
+    }
+    if (rem > 0) {
+      stock.set(`${FURN_REM_PFX}${furnId}`, rem);
+    }
+    if (fix > 0) {
+      stock.set(`${FURN_FIX_PFX}${furnId}`, fix);
+    }
+  }
+  for (const furnId of cone.housingFurniture) {
+    const dest = world.directDestructibleFurnitureCounts.get(furnId) ?? 0;
+    if (dest > 0) {
+      creditFurnitureHousingSlots(index, stock, furnId, dest);
+    }
+  }
+};
+
+const seedInitialVehicleAndActorStock = (env: InternalEnv, stock: Map<string, number>): void => {
+  const { index, world, cone } = env;
+  for (let vIdx = 0; vIdx < world.vehicles.length; vIdx += 1) {
+    const veh = world.vehicles[vIdx]!;
+    for (const fit of vehicleFittingPlan(index.registry, veh.blueprint, veh.removed)) {
+      const vKey = `${VEH_PFX}${vIdx}:${fit.id}`;
+      if (fit.removable && cone.coneVehicleKeys.has(vKey)) {
+        stock.set(vKey, veh.count);
+      }
+    }
+  }
+  for (const actorId of cone.coneActorDamageIds) {
+    const cnt = world.replenishingActors.has(actorId)
+      ? Number.POSITIVE_INFINITY
+      : (world.directActorDamageCounts.get(actorId) ?? 0);
+    if (cnt > 0) {
+      stock.set(`${ACTOR_PFX}${actorId}`, cnt);
+    }
+  }
+};
+
+const seedInitialWorldObjectStock = (env: InternalEnv, stock: Map<string, number>): void => {
+  const { world, cone } = env;
+  for (const bId of cone.coneBoardings) {
+    const cnt = world.directPlacedBoardingCounts.get(bId) ?? 0;
+    if (cnt > 0) {
+      stock.set(`${BOARD_PFX}${bId}`, cnt);
+    }
+  }
+  for (const blockId of cone.coneBlocks) {
+    if (world.directPlacedBlocks.has(blockId)) {
+      stock.set(`${BLOCK_PFX}${blockId}`, Number.POSITIVE_INFINITY);
+    }
+  }
+  seedInitialVehicleAndActorStock(env, stock);
+};
+
+const seedConsumableCellBinsForItem = (
+  env: InternalEnv,
+  stock: ReadonlyMap<string, number>,
+  consumableCells: Map<string, ConsumableCellBin[]>,
+  cId: string,
+): void => {
+  const { index, world, state } = env;
+  const cDef = index.registry.items.get(cId)?.consumable;
+  if (!cDef) {
+    return;
+  }
+  if (state.replenishingItems.has(cId)) {
+    consumableCells.set(cId, [{ count: Number.POSITIVE_INFINITY, charge: cDef.capacity }]);
+    return;
+  }
+  const keepZero = Boolean(cDef.rechargeable);
+  let binnedCount = 0;
+  for (const bin of world.directConsumableCellBins.get(cId) ?? []) {
+    addCellBin({ map: consumableCells, itemId: cId, count: bin.count, charge: bin.charge, keepZero });
+    binnedCount = addBounded(binnedCount, bin.count);
+  }
+  const totalHave = keepZero ? (stock.get(`${ITEM_PFX}${cId}`) ?? 0) : 0;
+  if (keepZero && totalHave > binnedCount) {
+    addCellBin({
+      map: consumableCells,
+      itemId: cId,
+      count: totalHave === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : totalHave - binnedCount,
+      charge: 0,
+      keepZero: true,
+    });
+  }
+};
+
+const seedInitialConsumableCells = (
+  env: InternalEnv,
+  stock: ReadonlyMap<string, number>,
+): Map<string, ConsumableCellBin[]> => {
+  const consumableCells = new Map<string, ConsumableCellBin[]>();
+  for (const cId of env.cone.coneConsumables) {
+    seedConsumableCellBinsForItem(env, stock, consumableCells, cId);
+  }
+  return consumableCells;
+};
+
+const seedWitnessNodePower = (
   cone: ConeData,
-): { readonly uncontestedOps: readonly ConstructiveOp[]; readonly contestedOps: readonly ConstructiveOp[] } => {
-  const consumersByKey = new Map<string, number>();
-  const producedKeys = new Set<string>();
-  const survivingNeeded = new Set<string>();
+  powerGenFuel: Map<string, number>,
+  powerBatWh: Map<string, number>,
+  n: PowerGridWitness['nodes'][number],
+): void => {
+  if (n.device.kind === 'generator' && cone.conePowerGenIds.has(n.id) && !powerGenFuel.has(n.id)) {
+    powerGenFuel.set(n.id, n.fuelLitres);
+  } else if (n.device.kind === 'battery' && cone.conePowerBatIds.has(n.id) && !powerBatWh.has(n.id)) {
+    powerBatWh.set(n.id, n.device.capacityWh * n.storedShare);
+  }
+};
+
+const seedWitnessPower = (
+  cone: ConeData,
+  powerGenFuel: Map<string, number>,
+  powerBatWh: Map<string, number>,
+  w: PowerGridWitness,
+): void => {
+  for (const n of w.nodes) {
+    seedWitnessNodePower(cone, powerGenFuel, powerBatWh, n);
+  }
+  for (const pool of w.helperPools) {
+    for (const cand of pool.candidateMembers) {
+      for (const n of cand) {
+        seedWitnessNodePower(cone, powerGenFuel, powerBatWh, n);
+      }
+    }
+  }
+};
+
+const seedInitialPowerResources = (
+  env: InternalEnv,
+): { readonly powerGenFuel: Map<string, number>; readonly powerBatWh: Map<string, number> } => {
+  const { state, cone } = env;
+  const powerGenFuel = new Map<string, number>();
+  const powerBatWh = new Map<string, number>();
+  for (const mId of cone.coneMachines) {
+    for (const w of witnessesForFurniture(state, mId)) {
+      seedWitnessPower(cone, powerGenFuel, powerBatWh, w);
+    }
+  }
+  return { powerGenFuel, powerBatWh };
+};
+
+const seedInitialEmbeddedDonors = (env: InternalEnv): EmbeddedDonorState[] => {
+  const { world, cone } = env;
+  const embeddedDonors: EmbeddedDonorState[] = [];
+  for (const [itemId, donors] of world.directEmbeddedCraftedDonors) {
+    for (const donor of donors) {
+      if (
+        donor.count > 0 &&
+        (cone.embeddedDonorItems.has(itemId) || donor.liquids.some((l) => cone.coneLiquids.has(l.liquid)))
+      ) {
+        embeddedDonors.push({
+          item: itemId,
+          remainingCount: donor.count,
+          liquids: donor.liquids,
+          burnShare: donor.burnShare,
+        });
+      }
+    }
+  }
+  return embeddedDonors;
+};
+
+const seedInitialDamagedTargets = (
+  env: InternalEnv,
+): {
+  readonly damagedItems: Map<string, DamagedItemBin[]>;
+  readonly damagedFurniture: Map<string, DamagedTargetBin[]>;
+} => {
+  const { index, world, cone } = env;
+  const damagedItems = new Map<string, DamagedItemBin[]>();
+  for (const itemId of cone.coneDamagedItems) {
+    for (const bin of world.directDamagedItemBins.get(itemId) ?? []) {
+      addDamagedItemBin(damagedItems, itemId, bin.count, bin.condition);
+    }
+  }
+  const damagedFurniture = new Map<string, DamagedTargetBin[]>();
+  for (const fId of cone.coneDamagedFurniture) {
+    const def = index.registry.furniture.get(fId);
+    if (def && def.breach.durability > 0) {
+      for (const bin of world.directDamagedFurnitureBins.get(fId) ?? []) {
+        addDamagedTargetBin({
+          map: damagedFurniture,
+          id: fId,
+          count: bin.count,
+          damage: bin.wear * def.breach.durability,
+          durability: def.breach.durability,
+        });
+      }
+    }
+  }
+  return { damagedItems, damagedFurniture };
+};
+
+const seedInitialPendingSources = (
+  env: InternalEnv,
+): { readonly rolls: Map<string, number>; readonly pendingGroupCounts: Map<string, number> } => {
+  const rolls = new Map<string, number>();
+  const pendingGroupCounts = new Map<string, number>();
+  if (env.directOnly) {
+    return { rolls, pendingGroupCounts };
+  }
+  for (const [bId, ref] of env.relevantBudgets) {
+    if (ref.budget.initialRolls > 0) {
+      rolls.set(bId, ref.budget.initialRolls);
+    }
+  }
+  for (const [gId, ref] of env.relevantGroups) {
+    if (ref.group.root) {
+      pendingGroupCounts.set(gId, ref.group.initialCount ?? 1);
+    }
+  }
+  return { rolls, pendingGroupCounts };
+};
+
+const seedInitialState = (env: InternalEnv): SearchState | undefined => {
+  const stock = new Map<string, number>();
+  seedInitialItemAndLiquidStock(env, stock);
+  seedInitialFurnitureStock(env, stock);
+  seedInitialWorldObjectStock(env, stock);
+  const consumableCells = seedInitialConsumableCells(env, stock);
+  const { powerGenFuel, powerBatWh } = seedInitialPowerResources(env);
+  const embeddedDonors = seedInitialEmbeddedDonors(env);
+  const { damagedItems, damagedFurniture } = seedInitialDamagedTargets(env);
+  const { rolls, pendingGroupCounts } = seedInitialPendingSources(env);
+
+  const root: SearchState = {
+    stock,
+    consumableCells,
+    powerGenFuel,
+    powerBatWh,
+    rolls,
+    pendingGroupCounts,
+    committedChoiceCounts: new Map(),
+    unlockedConditionals: new Set(),
+    embeddedDonors,
+    damagedItems,
+    damagedFurniture,
+    damagedBlocks: new Map(),
+  };
+
+  for (const [gId, locked] of env.lockedByGroup) {
+    if (root.pendingGroupCounts.has(gId) && !commitLockedDrawsForGroup(env, root, gId, locked)) {
+      return undefined;
+    }
+  }
+  return root;
+};
+
+// ---- Dynamic op execution ----
+
+const computePieceDisassemblyDynamicRows = (
+  env: InternalEnv,
+  work: NonNullable<FurnitureDef['takeApart']>['yield'] & object,
+  postSpend: SearchState,
+): readonly { readonly item: string; readonly count: number }[] => {
+  const { index, state } = env;
+  const skillLevel = claimed(index.registry.skills, work.skill)
+    ? (state.skills.get(work.skill) ?? SKILL_LEVEL_MIN)
+    : SKILL_LEVEL_MIN;
+  const levels: Record<string, number> = {};
+  for (const y of work.yields) {
+    if (y.toolModifier) {
+      levels[y.toolModifier.quality] = stateHandheldModifierLevel(index, postSpend, y.toolModifier.quality);
+    }
+  }
+  return pieceDisassemblyOutputs(work, skillLevel, levels);
+};
+
+const dynamicOpRawYieldRows = (
+  env: InternalEnv,
+  op: ConstructiveOp,
+  postSpend: SearchState,
+): readonly { readonly item: string; readonly count: number }[] => {
+  const { index, state } = env;
+  if (op.kind.tag === 'disassembly') {
+    const dis = op.kind.def.disassembly!;
+    const skillLevel = claimed(index.registry.skills, dis.skill)
+      ? (state.skills.get(dis.skill) ?? SKILL_LEVEL_MIN)
+      : SKILL_LEVEL_MIN;
+    return disassemblyOutputs(
+      op.kind.def,
+      skillLevel,
+      (q) => stateHandheldModifierLevel(index, postSpend, q),
+      'disassembly',
+    );
+  }
+  if (op.kind.tag === 'furnTakeApart') {
+    return computePieceDisassemblyDynamicRows(env, op.kind.def.takeApart!.yield!, postSpend);
+  }
+  if (op.kind.tag === 'boardingTakeApart') {
+    return computePieceDisassemblyDynamicRows(env, op.kind.work, postSpend);
+  }
+  return [];
+};
+
+const computeDynamicOpOutputs = (
+  env: InternalEnv,
+  op: ConstructiveOp,
+  postSpend: SearchState,
+): readonly ResourceAmount[] => {
+  if (!op.dynamicToolModifiers) {
+    return op.outputs;
+  }
+  const { index, cone } = env;
+  const { registry } = index;
+  const rows = dynamicOpRawYieldRows(env, op, postSpend);
+  const out: ResourceAmount[] = [];
+  for (const row of rows) {
+    if (row.count <= 0) {
+      continue;
+    }
+    out.push({ key: `${ITEM_PFX}${row.item}`, amount: row.count });
+    const vessel = registry.items.get(row.item)?.vessel;
+    if (
+      vessel?.initialContents.kind === 'filled' &&
+      vessel.initialContents.volumeMicrolitres > 0 &&
+      cone.coneLiquids.has(vessel.initialContents.liquid)
+    ) {
+      out.push({
+        key: `${LIQ_PFX}${vessel.initialContents.liquid}`,
+        amount: scaleAmount(vessel.initialContents.volumeMicrolitres, row.count, MAX_LIQUID_MICROLITRES),
+      });
+    }
+  }
+  return addMergedAmounts(out);
+};
+
+const creditOpOutputs = (env: InternalEnv, s: SearchState, outputs: readonly ResourceAmount[], runs: number): void => {
+  const { index, cone } = env;
+  for (const out of outputs) {
+    const delta = scaleAmount(out.amount, runs, capForKey(out.key));
+    if (delta <= 0) {
+      continue;
+    }
+    addStock(s.stock, out.key, delta);
+    if (out.key.startsWith(ITEM_PFX)) {
+      creditConsumable({ index, s, cone, itemId: out.key.slice(ITEM_PFX.length), count: delta, chargeShare: 1 });
+    }
+  }
+};
+
+const hasSufficientInputsInState = (
+  s: SearchState,
+  inputs: readonly ResourceAmount[],
+  preserveSoleItems: ReadonlySet<string> | undefined,
+): boolean => {
+  for (const inp of inputs) {
+    const have = s.stock.get(inp.key) ?? 0;
+    const minKeep = inp.key.startsWith(ITEM_PFX) && preserveSoleItems?.has(inp.key.slice(ITEM_PFX.length)) ? 1 : 0;
+    if (have - inp.amount < minKeep - EPSILON) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const checkSingleOpPreconditions = (env: InternalEnv, s: SearchState, op: ConstructiveOp): boolean => {
+  if (op.kind.tag === 'vehiclePeel') {
+    const myRem = s.stock.get(op.inputs[0]!.key) ?? 0;
+    if (myRem < 1 || op.kind.blockers.some((bl) => myRem <= (s.stock.get(bl) ?? 0))) {
+      return false;
+    }
+  }
+  if (op.kind.tag === 'firearmShot') {
+    const guns = env.index.firearmsByCalibre.get(op.kind.calibre) ?? [];
+    if (!guns.some((g) => (s.stock.get(`${ITEM_PFX}${g}`) ?? 0) >= 1)) {
+      return false;
+    }
+  }
+  return hasSufficientInputsInState(s, op.inputs, env.state.preserveSoleItems);
+};
+
+const expandSingleOpBranches = (env: InternalEnv, postSpend: SearchState, op: ConstructiveOp): SearchState[] => {
+  if (op.kind.tag !== 'recipe') {
+    return stateMeetsAllStaticQualities(env, postSpend, op.qualities) ? [postSpend] : [];
+  }
+  const wsBranches = resolveWorkstationBranches(env, postSpend, op.kind.recipe);
+  const branches: SearchState[] = [];
+  for (const wb of wsBranches) {
+    branches.push(...applyRecipeQualitiesToBranch(env, wb.state, op.kind.recipe.qualities, wb.durationGameSeconds));
+  }
+  return branches;
+};
+
+const executeSingleOp = (env: InternalEnv, s: SearchState, op: ConstructiveOp): SearchState[] => {
+  const { index, state } = env;
+  if (!checkSingleOpPreconditions(env, s, op)) {
+    return [];
+  }
+  const postSpend = cloneSearchState(s);
+  for (const inp of op.inputs) {
+    if (!spendKey(postSpend, inp.key, inp.amount, state.preserveSoleItems)) {
+      return [];
+    }
+  }
+  if (op.kind.tag === 'firearmShot') {
+    const guns = index.firearmsByCalibre.get(op.kind.calibre) ?? [];
+    if (!guns.some((g) => (postSpend.stock.get(`${ITEM_PFX}${g}`) ?? 0) >= 1)) {
+      return [];
+    }
+  }
+  const branches = expandSingleOpBranches(env, postSpend, op);
+  for (const br of branches) {
+    const outputs = computeDynamicOpOutputs(env, op, br);
+    creditOpOutputs(env, br, outputs, 1);
+  }
+  return branches;
+};
+
+const creditEmbeddedDonorItemYields = (params: {
+  readonly env: InternalEnv;
+  readonly next: SearchState;
+  readonly def: ItemDef;
+  readonly opKind: 'disassembly' | 'salvage';
+  readonly skillLvl: number;
+}): void => {
+  const { env, next, def, opKind, skillLvl } = params;
+  const { index, cone } = env;
+  let yields: readonly { readonly item: string; readonly count: number }[] = [];
+  if (opKind === 'disassembly' && def.disassembly) {
+    yields = disassemblyOutputs(def, skillLvl, (q) => stateHandheldModifierLevel(index, next, q), 'disassembly');
+  } else if (opKind === 'salvage' && def.salvage) {
+    yields = def.salvage;
+  }
+  for (const y of yields) {
+    if (cone.coneItems.has(y.item)) {
+      addStock(next.stock, `${ITEM_PFX}${y.item}`, y.count);
+      creditConsumable({ index, s: next, cone, itemId: y.item, count: y.count, chargeShare: 1 });
+    }
+  }
+};
+
+const tryApplyEmbeddedDonorOp = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly donorIdx: number;
+  readonly donor: EmbeddedDonorState;
+  readonly def: ItemDef;
+  readonly synth: Parameters<typeof disassemblyLiquidOutputs>[1];
+  readonly opKind: 'disassembly' | 'salvage';
+}): SearchState | undefined => {
+  const { env, s, donorIdx, donor, def, synth, opKind } = params;
+  const { index, state, cone } = env;
+  const { registry } = index;
+  const next = cloneSearchState(s);
+  const clonedDonor = next.embeddedDonors[donorIdx]!;
+  if (clonedDonor.remainingCount !== Number.POSITIVE_INFINITY) {
+    clonedDonor.remainingCount = Math.max(0, clonedDonor.remainingCount - 1);
+  }
+  if (!spendKey(next, `${ITEM_PFX}${donor.item}`, 1, state.preserveSoleItems)) {
+    return undefined;
+  }
+  if (opKind === 'disassembly' && !stateMeetsAllStaticQualities(env, next, def.disassembly?.qualities)) {
+    return undefined;
+  }
+  const role = opKind === 'disassembly' ? def.disassembly?.skill : def.salvageLiquidRecovery?.skill;
+  const skillLvl =
+    role !== undefined && claimed(registry.skills, role)
+      ? (state.skills.get(role) ?? SKILL_LEVEL_MIN)
+      : SKILL_LEVEL_MIN;
+  const recovered = disassemblyLiquidOutputs(registry, synth, skillLvl, {
+    toolLevel: (q) => stateHandheldModifierLevel(index, next, q),
+    operation: opKind,
+  }).filter(
+    (r) => r.volumeMicrolitres > 0 && cone.coneLiquids.has(r.liquid) && stateHasFillableVessel(index, next, r.liquid),
+  );
+  if (recovered.length === 0) {
+    return undefined;
+  }
+  for (const r of recovered) {
+    addStock(next.stock, `${LIQ_PFX}${r.liquid}`, r.volumeMicrolitres);
+  }
+  creditEmbeddedDonorItemYields({ env, next, def, opKind, skillLvl });
+  return next;
+};
+
+const embeddedDonorOpKinds = (def: ItemDef): ('disassembly' | 'salvage')[] => {
+  const ops: ('disassembly' | 'salvage')[] = [];
+  if (def.disassembly?.liquidRecovery) {
+    ops.push('disassembly');
+  }
+  if (def.salvageLiquidRecovery) {
+    ops.push('salvage');
+  }
+  return ops;
+};
+
+const buildSyntheticEmbeddedDonor = (
+  def: ItemDef,
+  donor: EmbeddedDonorState,
+): Parameters<typeof disassemblyLiquidOutputs>[1] => {
+  const burnSecs = def.light?.burnTimeGameHours;
+  return {
+    uid: 0,
+    type: donor.item,
+    count: 1,
+    condition: 1,
+    craftedLiquids: donor.liquids.map((r) => ({ liquid: r.liquid, volumeMicrolitres: r.volumeMicrolitres })),
+    ...(burnSecs === undefined || donor.burnShare >= 1 ? {} : { burnRemainingGameSeconds: burnSecs * donor.burnShare }),
+  };
+};
+
+const expandSingleEmbeddedDonor = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly donorIdx: number;
+  readonly donor: EmbeddedDonorState;
+  readonly seen: Set<string>;
+  readonly out: SearchState[];
+}): void => {
+  const { env, s, donorIdx, donor, seen, out } = params;
+  if (donor.remainingCount <= 0 || !donor.liquids.some((l) => env.cone.coneLiquids.has(l.liquid))) {
+    return;
+  }
+  const def = env.index.registry.items.get(donor.item);
+  const ops = def ? embeddedDonorOpKinds(def) : [];
+  const sig = `${donor.item}@${canonNum(donor.burnShare)}[${donor.liquids.map((l) => `${l.liquid}=${l.volumeMicrolitres}`).join(',')}]`;
+  if (!def || ops.length === 0 || seen.has(sig)) {
+    return;
+  }
+  seen.add(sig);
+  const synth = buildSyntheticEmbeddedDonor(def, donor);
+  for (const opKind of ops) {
+    const next = tryApplyEmbeddedDonorOp({ env, s, donorIdx, donor, def, synth, opKind });
+    if (next) {
+      out.push(next);
+    }
+  }
+};
+
+const expandEmbeddedDonorActions = (env: InternalEnv, s: SearchState): SearchState[] => {
+  if (s.embeddedDonors.length === 0) {
+    return [];
+  }
+  const out: SearchState[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < s.embeddedDonors.length; i += 1) {
+    expandSingleEmbeddedDonor({ env, s, donorIdx: i, donor: s.embeddedDonors[i]!, seen, out });
+  }
+  return out;
+};
+
+const expandChargerBinWitnesses = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly liquids: ReadonlyMap<string, number>;
+  readonly cId: string;
+  readonly ch: string;
+  readonly capacity: number;
+  readonly bin: ConsumableCellBin;
+  readonly dur: number;
+  readonly out: SearchState[];
+}): void => {
+  const { env, s, liquids, cId, ch, capacity, bin, dur, out } = params;
+  const { index, state, cone } = env;
+  for (const w of witnessesForFurniture(state, ch)) {
+    if (w.isUnconditionalInfinite || !isWitnessReadyInState(index, s, w)) {
+      continue;
+    }
+    const res = simulatePowerWitnessForDuration({
+      witness: w,
+      durationGameSeconds: dur,
+      segments: env.segments,
+      genOwnFuelLitres: s.powerGenFuel,
+      batteryStoredWh: s.powerBatWh,
+      liquidVolumeMicrolitres: liquids,
+      allowPartial: true,
+    });
+    if (res.achievedGameSeconds <= EPSILON) {
+      continue;
+    }
+    const nextCharge = Math.min(
+      capacity,
+      bin.charge + chargerAddedChargeUnits(index.registry, ch, cId, res.achievedGameSeconds),
+    );
+    if (nextCharge <= bin.charge + EPSILON) {
+      continue;
+    }
+    const next = cloneSearchState(s);
+    applyPowerResult(next, res, cone.coneLiquids);
+    replaceCellCharge({ s: next, itemId: cId, fromCharge: bin.charge, toCharge: nextCharge, keepZero: true });
+    out.push(next);
+  }
+};
+
+const expandFiniteChargerActionsForCell = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly liquids: ReadonlyMap<string, number>;
+  readonly cId: string;
+  readonly capacity: number;
+  readonly out: SearchState[];
+}): void => {
+  const { env, s, liquids, cId, capacity, out } = params;
+  const { index, state } = env;
+  for (const bin of s.consumableCells.get(cId) ?? []) {
+    if (bin.count < 1 || bin.charge >= capacity - EPSILON) {
+      continue;
+    }
+    for (const ch of index.chargersAcceptingCell.get(cId) ?? []) {
+      const rate = chargerAddedChargeUnits(index.registry, ch, cId, 1);
+      if (rate <= EPSILON || furnCount(s.stock, ch) < 1 || hasUnconditionalInfinitePower(state, ch)) {
+        continue;
+      }
+      const dur = (capacity - bin.charge) / rate;
+      expandChargerBinWitnesses({ env, s, liquids, cId, ch, capacity, bin, dur, out });
+    }
+  }
+};
+
+const expandFiniteChargerActions = (env: InternalEnv, s: SearchState): SearchState[] => {
+  const { index, cone } = env;
+  const out: SearchState[] = [];
+  const liquids = extractLiquidMap(s.stock, cone.coneLiquids);
+  for (const cId of cone.coneConsumables) {
+    const cDef = index.registry.items.get(cId)?.consumable;
+    if (cDef?.rechargeable) {
+      expandFiniteChargerActionsForCell({ env, s, liquids, cId, capacity: cDef.capacity, out });
+    }
+  }
+  return out;
+};
+
+// ---- Repair target checks & finite damage transitions (for targetRecipe witnesses) ----
+
+const totalDamagedItemBins = (s: SearchState, itemId: string): number =>
+  (s.damagedItems.get(itemId) ?? []).reduce((sum, b) => addBounded(sum, b.count), 0);
+
+const totalDamagedTargetBins = (map: ReadonlyMap<string, readonly DamagedTargetBin[]>, id: string): number =>
+  (map.get(id) ?? []).reduce((sum, b) => addBounded(sum, b.count), 0);
+
+const repairTargetPresentInState = (s: SearchState, recipe: RecipeDef): boolean => {
+  const { repair } = recipe;
+  if (!repair) {
+    return false;
+  }
+  if (repair.entity !== undefined) {
+    return furnCount(s.stock, repair.entity) >= 1;
+  }
+  if (repair.block !== undefined) {
+    return (s.stock.get(`${BLOCK_PFX}${repair.block}`) ?? 0) >= 1;
+  }
+  return 'item' in recipe.result && (s.stock.get(`${ITEM_PFX}${recipe.result.item}`) ?? 0) >= 1;
+};
+
+const hasDamagedBelowCeilingInState = (registry: Registry, s: SearchState, recipe: RecipeDef): boolean => {
+  const { repair } = recipe;
+  if (!repair) {
+    return false;
+  }
+  const ceiling = safeRepairCeiling(registry, recipe);
+  if (repair.entity !== undefined) {
+    const dur = registry.furniture.get(repair.entity)?.breach.durability ?? 0;
+    const floor = damageAtCondition(ceiling, dur);
+    return (s.damagedFurniture.get(repair.entity) ?? []).some(
+      (b) => b.count > 0 && b.damage > floor + EPSILON && b.damage < b.durability - EPSILON,
+    );
+  }
+  if (repair.block !== undefined) {
+    const blk = registry.blocks[registry.blockIds.get(repair.block) ?? -1];
+    const dur = blk?.solid ? (registry.blockMaterials.get(blk.material)?.durability ?? 0) : 0;
+    const floor = damageAtCondition(ceiling, dur);
+    return (s.damagedBlocks.get(repair.block) ?? []).some(
+      (b) => b.count > 0 && b.damage > floor + EPSILON && b.damage < b.durability - EPSILON,
+    );
+  }
+  if ('item' in recipe.result) {
+    return (s.damagedItems.get(recipe.result.item) ?? []).some((b) => b.count > 0 && b.condition < ceiling - EPSILON);
+  }
+  return false;
+};
+
+interface BlowWearTargetSpec {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly resistance: Readonly<Record<string, number>>;
+  readonly minimumStrength: number;
+  readonly durability: number;
+  readonly repairFloor: number;
+}
+
+const hasRecurringActorBashWear = (spec: BlowWearTargetSpec): boolean => {
+  const { env, resistance, minimumStrength, durability, repairFloor } = spec;
+  const { registry } = env.index;
+  for (const actorId of env.world.replenishingActors) {
+    const actor = registry.actors.get(actorId);
+    const body = actor && actorCanBashObstacle(actor) ? registry.meleeClasses.get(actor.bashStrike!)?.body : undefined;
+    if (
+      body &&
+      bestValidBlowDamage({
+        blow: { strength: body.impulse, kind: body.damageKind as DamageKind },
+        maxChargeMultiplier: 1,
+        resistance,
+        minimumStrength,
+        durability,
+        repairFloor,
+      })
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const hasRecurringMeleeBlowWear = (spec: BlowWearTargetSpec): boolean => {
+  const { env, s, resistance, minimumStrength, durability, repairFloor } = spec;
+  const { index, state } = env;
+  for (const entry of index.meleeBlowItems) {
+    const zeroCost = entry.zeroWear || state.replenishingItems.has(entry.item);
+    if (
+      zeroCost &&
+      (s.stock.get(`${ITEM_PFX}${entry.item}`) ?? 0) >= 1 &&
+      bestValidBlowDamage({
+        blow: { strength: entry.impulse, kind: entry.damageKind as DamageKind },
+        maxChargeMultiplier: entry.maxChargeMultiplier,
+        resistance,
+        minimumStrength,
+        durability,
+        repairFloor,
+      })
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const hasRecurringCutToolFuel = (env: InternalEnv, s: SearchState, def: ItemDef): boolean => {
+  const { index, state } = env;
+  if (cutToolStrikeFuel(index.registry, def) <= EPSILON) {
+    return true;
+  }
+  for (const cId of def.consumableSlot?.accepts ?? []) {
+    if ((s.stock.get(`${ITEM_PFX}${cId}`) ?? 0) < 1) {
+      continue;
+    }
+    if (state.replenishingItems.has(cId)) {
+      return true;
+    }
+    if (index.registry.items.get(cId)?.consumable?.rechargeable && hasInfiniteChargerInState(env, s, cId)) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const hasRecurringCutToolBlowWear = (spec: BlowWearTargetSpec): boolean => {
+  const { env, s, resistance, minimumStrength, durability, repairFloor } = spec;
+  const { index } = env;
+  for (const entry of index.cutToolBlowItems) {
+    if ((s.stock.get(`${ITEM_PFX}${entry.item}`) ?? 0) < 1) {
+      continue;
+    }
+    const def = index.registry.items.get(entry.item)!;
+    if (
+      hasRecurringCutToolFuel(env, s, def) &&
+      bestValidBlowDamage({
+        blow: { strength: entry.strength, kind: entry.damageKind as DamageKind },
+        maxChargeMultiplier: 1,
+        resistance,
+        minimumStrength,
+        durability,
+        repairFloor,
+      })
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const hasRecurringBlowWear = (spec: BlowWearTargetSpec, includeCut: boolean): boolean =>
+  hasRecurringActorBashWear(spec) ||
+  hasRecurringMeleeBlowWear(spec) ||
+  (includeCut && hasRecurringCutToolBlowWear(spec));
+
+const hasRecurringAttachmentShotWear = (env: InternalEnv, s: SearchState, itemId: string): boolean => {
+  const { index, state } = env;
+  for (const gun of index.firearmsAcceptingAttachment.get(itemId) ?? []) {
+    if ((s.stock.get(`${ITEM_PFX}${gun}`) ?? 0) < 1) {
+      continue;
+    }
+    const cal = index.firearmCalibre.get(gun);
+    if (cal !== undefined && (index.ammoByCalibre.get(cal) ?? []).some((a) => state.replenishingItems.has(a))) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const hasRecurringWearableActorWear = (env: InternalEnv, def: ItemDef, ceiling: number): boolean => {
+  const { registry } = env.index;
+  for (const actorId of env.world.replenishingActors) {
+    const actor = registry.actors.get(actorId);
+    if (actor && wearableConditionAfterActor({ registry, actor, def, ceiling }) !== undefined) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const hasRecurringItemRepairWear = (env: InternalEnv, s: SearchState, itemId: string, ceiling: number): boolean => {
+  const def = env.index.registry.items.get(itemId);
+  if (!def) {
+    return false;
+  }
+  const meleeWear = def.weapon?.melee.wearPerHit ?? 0;
+  if ((env.world.hasActors || env.world.hasSolidWorld) && conditionStepWearValid(meleeWear, ceiling)) {
+    return true;
+  }
+  const wearPerShot = def.firearmAttachmentEffects?.wearPerShot ?? 0;
+  if (conditionStepWearValid(wearPerShot, ceiling) && hasRecurringAttachmentShotWear(env, s, itemId)) {
+    return true;
+  }
+  return (def.wearable?.wearPerDamage ?? 0) > 0 && hasRecurringWearableActorWear(env, def, ceiling);
+};
+
+const hasActiveRecurringRepairWearInState = (env: InternalEnv, s: SearchState, recipe: RecipeDef): boolean => {
+  const { registry } = env.index;
+  const { repair } = recipe;
+  if (!repair) {
+    return false;
+  }
+  const ceiling = safeRepairCeiling(registry, recipe);
+  if (repair.entity !== undefined) {
+    const def = registry.furniture.get(repair.entity);
+    const mat = def ? registry.furnitureMaterials.get(def.material) : undefined;
+    return Boolean(
+      def &&
+        mat &&
+        def.breach.durability > 0 &&
+        hasRecurringBlowWear(
+          {
+            env,
+            s,
+            resistance: mat.resistance,
+            minimumStrength: def.breach.minimumStrength,
+            durability: def.breach.durability,
+            repairFloor: damageAtCondition(ceiling, def.breach.durability),
+          },
+          false,
+        ),
+    );
+  }
+  if (repair.block !== undefined) {
+    const blk = registry.blocks[registry.blockIds.get(repair.block) ?? -1];
+    const mat = blk?.solid ? registry.blockMaterials.get(blk.material) : undefined;
+    return Boolean(
+      mat?.breakable &&
+        mat.durability > 0 &&
+        hasRecurringBlowWear(
+          {
+            env,
+            s,
+            resistance: mat.resistance,
+            minimumStrength: mat.minimumStrength,
+            durability: mat.durability,
+            repairFloor: damageAtCondition(ceiling, mat.durability),
+          },
+          true,
+        ),
+    );
+  }
+  return 'item' in recipe.result && hasRecurringItemRepairWear(env, s, recipe.result.item, ceiling);
+};
+
+interface AmmoAllocationSearch {
+  readonly available: readonly { readonly ammo: string; readonly have: number }[];
+  readonly suffix: readonly number[];
+  readonly cap: number;
+  readonly out: { readonly ammo: string; readonly count: number }[][];
+  readonly cur: { readonly ammo: string; readonly count: number }[];
+  overflow: boolean;
+}
+
+const dfsMixedAmmoAllocations = (ctx: AmmoAllocationSearch, idx: number, left: number): void => {
+  if (ctx.overflow) {
+    return;
+  }
+  const { available, suffix, cap, out, cur } = ctx;
+  const row = available[idx]!;
+  if (idx === available.length - 1) {
+    if (left < 0 || left > row.have) {
+      return;
+    }
+    if (out.length >= cap) {
+      ctx.overflow = true;
+      return;
+    }
+    out.push(left > 0 ? [...cur, { ammo: row.ammo, count: left }] : [...cur]);
+    return;
+  }
+  const lo = Math.max(0, left - suffix[idx + 1]!);
+  const hi = Math.min(row.have, left);
+  for (let take = hi; take >= lo && !ctx.overflow; take -= 1) {
+    if (take > 0) {
+      cur.push({ ammo: row.ammo, count: take });
+    }
+    dfsMixedAmmoAllocations(ctx, idx + 1, left - take);
+    if (take > 0) {
+      cur.pop();
+    }
+  }
+};
+
+const enumerateMixedAmmoAllocations = (
+  available: readonly { readonly ammo: string; readonly have: number }[],
+  need: number,
+  cap: number,
+): { readonly ammo: string; readonly count: number }[][] | undefined => {
+  const n = available.length;
+  const suffix = new Array<number>(n + 1).fill(0);
+  for (let i = n - 1; i >= 0; i -= 1) {
+    suffix[i] = suffix[i + 1]! + Math.min(available[i]!.have, need);
+  }
+  if (suffix[0]! < need) {
+    return [];
+  }
+  const ctx: AmmoAllocationSearch = { available, suffix, cap, out: [], cur: [], overflow: false };
+  dfsMixedAmmoAllocations(ctx, 0, need);
+  return ctx.overflow ? undefined : ctx.out;
+};
+
+interface FiniteBlowWearSpec extends BlowWearTargetSpec {
+  readonly startDamage: number;
+  readonly atFloor: DamagedTargetBin | undefined;
+  readonly repair: NonNullable<RecipeDef['repair']>;
+  readonly applyBin: (next: SearchState, dmg: number) => void;
+  readonly out: SearchState[];
+}
+
+const decrementDamagedTargetBin = (list: DamagedTargetBin[] | undefined, damage: number): void => {
+  const slot = list?.find((b) => b.count > 0 && Math.abs(b.damage - damage) <= EPSILON);
+  if (slot) {
+    slot.count -= 1;
+  }
+};
+
+const decrementDamagedItemBin = (list: DamagedItemBin[] | undefined, condition: number): void => {
+  const slot = list?.find((b) => b.count > 0 && Math.abs(b.condition - condition) <= EPSILON);
+  if (slot) {
+    slot.count -= 1;
+  }
+};
+
+const findActorBashBlowHit = (spec: FiniteBlowWearSpec, actorId: string) => {
+  const { registry } = spec.env.index;
+  const actor = registry.actors.get(actorId);
+  const body = actor && actorCanBashObstacle(actor) ? registry.meleeClasses.get(actor.bashStrike!)?.body : undefined;
+  if (!body) {
+    return;
+  }
+  return bestValidBlowDamage({
+    blow: { strength: body.impulse, kind: body.damageKind as DamageKind },
+    maxChargeMultiplier: 1,
+    resistance: spec.resistance,
+    minimumStrength: spec.minimumStrength,
+    durability: spec.durability,
+    repairFloor: spec.repairFloor,
+    startDamage: spec.startDamage,
+  });
+};
+
+const emitFiniteActorBashWear = (spec: FiniteBlowWearSpec): void => {
+  const { env, s, atFloor, repair, applyBin, out } = spec;
+  for (const actorId of env.cone.coneActorDamageIds) {
+    const aKey = `${ACTOR_PFX}${actorId}`;
+    if ((s.stock.get(aKey) ?? 0) < 1) {
+      continue;
+    }
+    const hit = findActorBashBlowHit(spec, actorId);
+    if (!hit) {
+      continue;
+    }
+    const next = cloneSearchState(s);
+    spendKey(next, aKey, 1, undefined);
+    if (atFloor) {
+      const list = repair.entity ? next.damagedFurniture.get(repair.entity) : next.damagedBlocks.get(repair.block!);
+      decrementDamagedTargetBin(list, atFloor.damage);
+    }
+    applyBin(next, hit.damage);
+    out.push(next);
+  }
+};
+
+const selectMeleeWearStartCondition = (
+  s: SearchState,
+  itemId: string,
+  minCond: number,
+): { readonly startCond: number; readonly existing: DamagedItemBin | undefined } | undefined => {
+  const existing = (s.damagedItems.get(itemId) ?? []).find((b) => b.count > 0 && b.condition > minCond + EPSILON);
+  if (existing) {
+    return { startCond: existing.condition, existing };
+  }
+  const hasPristine = (s.stock.get(`${ITEM_PFX}${itemId}`) ?? 0) > totalDamagedItemBins(s, itemId);
+  if (hasPristine && minCond + EPSILON < 1) {
+    return { startCond: 1, existing: undefined };
+  }
+  return undefined;
+};
+
+const tryEmitFiniteMeleeBlowEntry = (
+  spec: FiniteBlowWearSpec,
+  entry: StaticReachabilityIndex['meleeBlowItems'][number],
+): void => {
+  const { env, s, resistance, minimumStrength, durability, repairFloor, startDamage, applyBin, out } = spec;
+  const { index, state } = env;
+  const wearPerHit = index.registry.items.get(entry.item)?.weapon?.melee.wearPerHit ?? 0;
+  if (wearPerHit <= EPSILON) {
+    return;
+  }
+  const hit = bestValidBlowDamage({
+    blow: { strength: entry.impulse, kind: entry.damageKind as DamageKind },
+    maxChargeMultiplier: entry.maxChargeMultiplier,
+    resistance,
+    minimumStrength,
+    durability,
+    repairFloor,
+    startDamage,
+  });
+  const picked = hit ? selectMeleeWearStartCondition(s, entry.item, (hit.kMin - 1) * wearPerHit) : undefined;
+  if (!(hit && picked)) {
+    return;
+  }
+  const next = cloneSearchState(s);
+  const nextCond = picked.startCond - hit.kMin * wearPerHit;
+  if (picked.existing) {
+    decrementDamagedItemBin(next.damagedItems.get(entry.item), picked.existing.condition);
+  }
+  if (nextCond <= EPSILON) {
+    if (!spendKey(next, `${ITEM_PFX}${entry.item}`, 1, state.preserveSoleItems)) {
+      return;
+    }
+  } else {
+    addDamagedItemBin(next.damagedItems, entry.item, 1, nextCond);
+  }
+  applyBin(next, hit.damage);
+  out.push(next);
+};
+
+const emitFiniteMeleeBlowWear = (spec: FiniteBlowWearSpec): void => {
+  const { env, s } = spec;
+  for (const entry of env.index.meleeBlowItems) {
+    if (
+      entry.zeroWear ||
+      env.state.replenishingItems.has(entry.item) ||
+      (s.stock.get(`${ITEM_PFX}${entry.item}`) ?? 0) < 1
+    ) {
+      continue;
+    }
+    tryEmitFiniteMeleeBlowEntry(spec, entry);
+  }
+};
+
+const emitFiniteCutToolCellWear = (params: {
+  readonly s: SearchState;
+  readonly registry: Registry;
+  readonly accepts: readonly string[];
+  readonly totalFuel: number;
+  readonly hitDamage: number;
+  readonly applyBin: (next: SearchState, dmg: number) => void;
+  readonly out: SearchState[];
+}): void => {
+  const { s, registry, accepts, totalFuel, hitDamage, applyBin, out } = params;
+  for (const cId of accepts) {
+    const cDef = registry.items.get(cId)?.consumable;
+    if (!cDef) {
+      continue;
+    }
+    for (const bin of s.consumableCells.get(cId) ?? []) {
+      if (bin.count < 1 || bin.charge < totalFuel - EPSILON) {
+        continue;
+      }
+      const next = cloneSearchState(s);
+      replaceCellCharge({
+        s: next,
+        itemId: cId,
+        fromCharge: bin.charge,
+        toCharge: Math.max(0, bin.charge - totalFuel),
+        keepZero: Boolean(cDef.rechargeable),
+      });
+      applyBin(next, hitDamage);
+      out.push(next);
+    }
+  }
+};
+
+const emitFiniteCutToolBlowWear = (spec: FiniteBlowWearSpec): void => {
+  const { env, s, resistance, minimumStrength, durability, repairFloor, startDamage, applyBin, out } = spec;
+  const { index } = env;
+  const { registry } = index;
+  for (const entry of index.cutToolBlowItems) {
+    if ((s.stock.get(`${ITEM_PFX}${entry.item}`) ?? 0) < 1) {
+      continue;
+    }
+    const def = registry.items.get(entry.item)!;
+    const strikeFuel = cutToolStrikeFuel(registry, def);
+    const hit =
+      strikeFuel > EPSILON
+        ? bestValidBlowDamage({
+            blow: { strength: entry.strength, kind: entry.damageKind as DamageKind },
+            maxChargeMultiplier: 1,
+            resistance,
+            minimumStrength,
+            durability,
+            repairFloor,
+            startDamage,
+          })
+        : undefined;
+    if (!(hit && def.consumableSlot)) {
+      continue;
+    }
+    emitFiniteCutToolCellWear({
+      s,
+      registry,
+      accepts: def.consumableSlot.accepts,
+      totalFuel: hit.kMin * strikeFuel,
+      hitDamage: hit.damage,
+      applyBin,
+      out,
+    });
+  }
+};
+
+const emitBlowWearActions = (spec: FiniteBlowWearSpec, includeCut: boolean): void => {
+  emitFiniteActorBashWear(spec);
+  emitFiniteMeleeBlowWear(spec);
+  if (includeCut) {
+    emitFiniteCutToolBlowWear(spec);
+  }
+};
+
+const selectStartDamage = (atFloor: DamagedTargetBin | undefined, hasPristine: boolean): number | undefined => {
+  if (atFloor) {
+    return atFloor.damage;
+  }
+  if (hasPristine) {
+    return 0;
+  }
+  return undefined;
+};
+
+const expandEntityRepairDamageActions = (
+  env: InternalEnv,
+  s: SearchState,
+  repair: NonNullable<RecipeDef['repair']>,
+  ceiling: number,
+): SearchState[] => {
+  const fId = repair.entity!;
+  const { registry } = env.index;
+  const def = registry.furniture.get(fId);
+  const mat = def ? registry.furnitureMaterials.get(def.material) : undefined;
+  if (!(def && mat && def.breach.durability > 0)) {
+    return [];
+  }
+  const floor = damageAtCondition(ceiling, def.breach.durability);
+  const existing = s.damagedFurniture.get(fId) ?? [];
+  const atFloor = existing.find((b) => b.count > 0 && b.damage > EPSILON && b.damage <= floor + EPSILON);
+  const hasPristine = furnCount(s.stock, fId) > totalDamagedTargetBins(s.damagedFurniture, fId);
+  const startDamage = selectStartDamage(atFloor, hasPristine);
+  if (startDamage === undefined) {
+    return [];
+  }
+  const out: SearchState[] = [];
+  emitBlowWearActions(
+    {
+      env,
+      s,
+      resistance: mat.resistance,
+      minimumStrength: def.breach.minimumStrength,
+      durability: def.breach.durability,
+      repairFloor: floor,
+      startDamage,
+      atFloor,
+      repair,
+      applyBin: (next, dmg) =>
+        addDamagedTargetBin({
+          map: next.damagedFurniture,
+          id: fId,
+          count: 1,
+          damage: dmg,
+          durability: def.breach.durability,
+        }),
+      out,
+    },
+    false,
+  );
+  return out;
+};
+
+const expandBlockRepairDamageActions = (
+  env: InternalEnv,
+  s: SearchState,
+  repair: NonNullable<RecipeDef['repair']>,
+  ceiling: number,
+): SearchState[] => {
+  const bId = repair.block!;
+  const { registry } = env.index;
+  const blk = registry.blocks[registry.blockIds.get(bId) ?? -1];
+  const mat = blk?.solid ? registry.blockMaterials.get(blk.material) : undefined;
+  if (!(mat?.breakable && mat.durability > 0)) {
+    return [];
+  }
+  const floor = damageAtCondition(ceiling, mat.durability);
+  const existing = s.damagedBlocks.get(bId) ?? [];
+  const atFloor = existing.find((b) => b.count > 0 && b.damage > EPSILON && b.damage <= floor + EPSILON);
+  const hasPristine = (s.stock.get(`${BLOCK_PFX}${bId}`) ?? 0) > totalDamagedTargetBins(s.damagedBlocks, bId);
+  const startDamage = selectStartDamage(atFloor, hasPristine);
+  if (startDamage === undefined) {
+    return [];
+  }
+  const out: SearchState[] = [];
+  emitBlowWearActions(
+    {
+      env,
+      s,
+      resistance: mat.resistance,
+      minimumStrength: mat.minimumStrength,
+      durability: mat.durability,
+      repairFloor: floor,
+      startDamage,
+      atFloor,
+      repair,
+      applyBin: (next, dmg) =>
+        addDamagedTargetBin({
+          map: next.damagedBlocks,
+          id: bId,
+          count: 1,
+          damage: dmg,
+          durability: mat.durability,
+        }),
+      out,
+    },
+    true,
+  );
+  return out;
+};
+
+const emitWearableActorRepairDamage = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly itemId: string;
+  readonly def: ItemDef;
+  readonly ceiling: number;
+  readonly startCond: number;
+  readonly atCeiling: DamagedItemBin | undefined;
+  readonly out: SearchState[];
+}): void => {
+  const { env, s, itemId, def, ceiling, startCond, atCeiling, out } = params;
+  const { registry } = env.index;
+  for (const actorId of env.cone.coneActorDamageIds) {
+    const aKey = `${ACTOR_PFX}${actorId}`;
+    if ((s.stock.get(aKey) ?? 0) < 1) {
+      continue;
+    }
+    const actor = registry.actors.get(actorId);
+    const nextCond = actor
+      ? wearableConditionAfterActor({ registry, actor, def, ceiling, startCondition: startCond })
+      : undefined;
+    if (nextCond === undefined) {
+      continue;
+    }
+    const next = cloneSearchState(s);
+    spendKey(next, aKey, 1, undefined);
+    if (atCeiling) {
+      decrementDamagedItemBin(next.damagedItems.get(itemId), atCeiling.condition);
+    }
+    addDamagedItemBin(next.damagedItems, itemId, 1, nextCond);
+    out.push(next);
+  }
+};
+
+const applyAttachmentAmmoAllocation = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly gun: string;
+  readonly itemId: string;
+  readonly spentCase: string;
+  readonly atCeiling: DamagedItemBin | undefined;
+  readonly alloc: readonly { readonly ammo: string; readonly count: number }[];
+  readonly shots: number;
+  readonly cond: number;
+  readonly out: SearchState[];
+}): void => {
+  const { env, s, gun, itemId, spentCase, atCeiling, alloc, shots, cond, out } = params;
+  const next = cloneSearchState(s);
+  for (const row of alloc) {
+    if (!spendKey(next, `${ITEM_PFX}${row.ammo}`, row.count, env.state.preserveSoleItems)) {
+      return;
+    }
+  }
+  if ((next.stock.get(`${ITEM_PFX}${gun}`) ?? 0) < 1) {
+    return;
+  }
+  if (env.cone.coneItems.has(spentCase)) {
+    addStock(next.stock, `${ITEM_PFX}${spentCase}`, shots);
+  }
+  if (atCeiling) {
+    decrementDamagedItemBin(next.damagedItems.get(itemId), atCeiling.condition);
+  }
+  addDamagedItemBin(next.damagedItems, itemId, 1, cond);
+  out.push(next);
+};
+
+const collectFiniteCalibreAmmo = (
+  env: InternalEnv,
+  s: SearchState,
+  cal: string,
+): { readonly avail: readonly { readonly ammo: string; readonly have: number }[]; readonly total: number } => {
+  const avail: { readonly ammo: string; readonly have: number }[] = [];
+  let total = 0;
+  for (const ammo of env.index.ammoByCalibre.get(cal) ?? []) {
+    const have = s.stock.get(`${ITEM_PFX}${ammo}`) ?? 0;
+    if (!env.state.replenishingItems.has(ammo) && have >= 1) {
+      avail.push({ ammo, have });
+      total = addBounded(total, have);
+    }
+  }
+  return { avail, total };
+};
+
+const emitAttachmentWearForCalibre = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly gun: string;
+  readonly cal: string;
+  readonly itemId: string;
+  readonly wearPerShot: number;
+  readonly startCond: number;
+  readonly kMin: number;
+  readonly nextCond: number;
+  readonly atCeiling: DamagedItemBin | undefined;
+  readonly out: SearchState[];
+}): void => {
+  const { env, s, gun, cal, itemId, wearPerShot, startCond, kMin, nextCond, atCeiling, out } = params;
+  const sc = spentCaseId(cal);
+  const { avail, total } = collectFiniteCalibreAmmo(env, s, cal);
+  if (avail.length === 0) {
+    return;
+  }
+  const allocs = total >= kMin ? enumerateMixedAmmoAllocations(avail, kMin, MAX_AMMO_WEAR_ALLOCATIONS) : undefined;
+  if (allocs) {
+    for (const alloc of allocs) {
+      applyAttachmentAmmoAllocation({
+        env,
+        s,
+        gun,
+        itemId,
+        spentCase: sc,
+        atCeiling,
+        alloc,
+        shots: kMin,
+        cond: nextCond,
+        out,
+      });
+    }
+    return;
+  }
+  const stepCond = startCond - wearPerShot;
+  if ((total >= kMin || env.cone.coneItems.has(sc)) && stepCond > EPSILON) {
+    for (const { ammo } of avail) {
+      applyAttachmentAmmoAllocation({
+        env,
+        s,
+        gun,
+        itemId,
+        spentCase: sc,
+        atCeiling,
+        alloc: [{ ammo, count: 1 }],
+        shots: 1,
+        cond: stepCond,
+        out,
+      });
+    }
+  }
+};
+
+const emitAttachmentShotRepairDamage = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly itemId: string;
+  readonly wearPerShot: number;
+  readonly ceiling: number;
+  readonly startCond: number;
+  readonly atCeiling: DamagedItemBin | undefined;
+  readonly out: SearchState[];
+}): void => {
+  const { env, s, itemId, wearPerShot, ceiling, startCond, atCeiling, out } = params;
+  const kMin = Math.floor(Math.max(0, startCond - ceiling) / wearPerShot) + 1;
+  const nextCond = startCond - kMin * wearPerShot;
+  if (nextCond <= EPSILON || nextCond >= ceiling - EPSILON) {
+    return;
+  }
+  const seenCal = new Set<string>();
+  for (const gun of env.index.firearmsAcceptingAttachment.get(itemId) ?? []) {
+    if ((s.stock.get(`${ITEM_PFX}${gun}`) ?? 0) < 1) {
+      continue;
+    }
+    const cal = env.index.firearmCalibre.get(gun);
+    if (cal === undefined || seenCal.has(cal)) {
+      continue;
+    }
+    seenCal.add(cal);
+    emitAttachmentWearForCalibre({ env, s, gun, cal, itemId, wearPerShot, startCond, kMin, nextCond, atCeiling, out });
+  }
+};
+
+const expandItemRepairDamageActions = (
+  env: InternalEnv,
+  s: SearchState,
+  itemId: string,
+  ceiling: number,
+): SearchState[] => {
+  const def = env.index.registry.items.get(itemId);
+  if (!def) {
+    return [];
+  }
+  const existing = s.damagedItems.get(itemId) ?? [];
+  const atCeiling = existing.find((b) => b.count > 0 && b.condition >= ceiling - EPSILON && b.condition < 1 - EPSILON);
+  const hasPristine = (s.stock.get(`${ITEM_PFX}${itemId}`) ?? 0) > totalDamagedItemBins(s, itemId);
+  let startCond: number | undefined;
+  if (atCeiling) {
+    startCond = atCeiling.condition;
+  } else if (hasPristine) {
+    startCond = 1;
+  }
+  if (startCond === undefined) {
+    return [];
+  }
+  const out: SearchState[] = [];
+  if ((def.wearable?.wearPerDamage ?? 0) > 0) {
+    emitWearableActorRepairDamage({ env, s, itemId, def, ceiling, startCond, atCeiling, out });
+  }
+  const wearPerShot = def.firearmAttachmentEffects?.wearPerShot ?? 0;
+  if (conditionStepWearValid(wearPerShot, ceiling)) {
+    emitAttachmentShotRepairDamage({ env, s, itemId, wearPerShot, ceiling, startCond, atCeiling, out });
+  }
+  return out;
+};
+
+const expandTargetRepairDamageActions = (env: InternalEnv, s: SearchState): SearchState[] => {
+  const recipe = env.targetRecipe;
+  if (!(recipe && isRepairRecipe(recipe) && repairTargetPresentInState(s, recipe))) {
+    return [];
+  }
+  const { registry } = env.index;
+  if (hasDamagedBelowCeilingInState(registry, s, recipe) || hasActiveRecurringRepairWearInState(env, s, recipe)) {
+    return [];
+  }
+  const ceiling = safeRepairCeiling(registry, recipe);
+  const { repair } = recipe;
+  if (repair?.entity !== undefined) {
+    return expandEntityRepairDamageActions(env, s, repair, ceiling);
+  }
+  if (repair?.block !== undefined) {
+    return expandBlockRepairDamageActions(env, s, repair, ceiling);
+  }
+  if ('item' in recipe.result) {
+    return expandItemRepairDamageActions(env, s, recipe.result.item, ceiling);
+  }
+  return [];
+};
+
+const canExecuteTargetRecipeCombo = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly targetRecipe: RecipeDef;
+  readonly inputs: readonly ResourceAmount[];
+  readonly repair: boolean;
+  readonly hasDamaged: boolean;
+}): boolean => {
+  const { env, s, targetRecipe, inputs, repair, hasDamaged } = params;
+  const { state, index } = env;
+  if (!hasSufficientInputsInState(s, inputs, state.preserveSoleItems)) {
+    return false;
+  }
+  const postSpend = cloneSearchState(s);
+  for (const inp of inputs) {
+    if (!spendKey(postSpend, inp.key, inp.amount, state.preserveSoleItems)) {
+      return false;
+    }
+  }
+  if (repair) {
+    if (!repairTargetPresentInState(postSpend, targetRecipe)) {
+      return false;
+    }
+    const damagedSurvives = hasDamaged && hasDamagedBelowCeilingInState(index.registry, postSpend, targetRecipe);
+    if (!(damagedSurvives || hasActiveRecurringRepairWearInState(env, postSpend, targetRecipe))) {
+      return false;
+    }
+  }
+  const hasQualities = Object.keys(targetRecipe.qualities).length > 0;
+  const wsBranches = resolveWorkstationBranches(env, postSpend, targetRecipe, !hasQualities);
+  return wsBranches.some(
+    (wb) =>
+      !hasQualities ||
+      applyRecipeQualitiesToBranch(env, wb.state, targetRecipe.qualities, wb.durationGameSeconds).length > 0,
+  );
+};
+
+const canExecuteTargetRecipeInState = (env: InternalEnv, s: SearchState): boolean => {
+  const { targetRecipe, targetRecipeCombos, index } = env;
+  if (!(targetRecipe && targetRecipeCombos)) {
+    return false;
+  }
+  const repair = isRepairRecipe(targetRecipe);
+  if (repair && !repairTargetPresentInState(s, targetRecipe)) {
+    return false;
+  }
+  const hasDamaged = repair && hasDamagedBelowCeilingInState(index.registry, s, targetRecipe);
+  return targetRecipeCombos.some((inputs) =>
+    canExecuteTargetRecipeCombo({ env, s, targetRecipe, inputs, repair, hasDamaged }),
+  );
+};
+
+// ---- Lossless normalization & contention analysis ----
+
+const hasUncontestedDirectWorkstation = (
+  env: InternalEnv,
+  station: string,
+  protectedKeys: ReadonlySet<string>,
+): boolean =>
+  (env.index.furnitureByWorkstation.get(station) ?? []).some((fId) => {
+    const def = env.index.registry.furniture.get(fId);
+    return (
+      def?.workstation !== undefined &&
+      !isMachine(def) &&
+      (env.world.directPlacedFurnitureCounts.get(fId) ?? 0) >= 1 &&
+      !protectedKeys.has(`${FURN_REM_PFX}${fId}`) &&
+      !protectedKeys.has(`${FURN_FIX_PFX}${fId}`)
+    );
+  });
+
+const hasUncontestedDirectQuality = (
+  env: InternalEnv,
+  quality: string,
+  level: number,
+  protectedKeys: ReadonlySet<string>,
+): boolean => {
+  const itemOk = (env.index.itemsByQuality.get(quality) ?? []).some(
+    (e) =>
+      e.level >= level &&
+      !e.hasConsumableSlot &&
+      (env.world.directFiniteItemCaps.get(e.item) ?? 0) >= 1 &&
+      !protectedKeys.has(`${ITEM_PFX}${e.item}`),
+  );
+  if (itemOk) {
+    return true;
+  }
+  for (const fIds of env.index.furnitureByWorkstation.values()) {
+    for (const fId of fIds) {
+      const def = env.index.registry.furniture.get(fId);
+      const furnOk =
+        def?.workstation !== undefined &&
+        !isMachine(def) &&
+        (def.workstation.qualities[quality] ?? 0) >= level &&
+        (env.world.directPlacedFurnitureCounts.get(fId) ?? 0) >= 1 &&
+        !protectedKeys.has(`${FURN_REM_PFX}${fId}`) &&
+        !protectedKeys.has(`${FURN_FIX_PFX}${fId}`);
+      if (furnOk) {
+        return true;
+      }
+    }
+  }
+  return false;
+};
+
+const isOpUncontested = (params: {
+  readonly env: InternalEnv;
+  readonly op: ConstructiveOp;
+  readonly consumersByKey: ReadonlyMap<string, number>;
+  readonly producedKeys: ReadonlySet<string>;
+  readonly protectedKeys: ReadonlySet<string>;
+}): boolean => {
+  const { env, op, consumersByKey, producedKeys, protectedKeys } = params;
+  if (op.dynamicToolModifiers || op.kind.tag === 'vehiclePeel' || op.kind.tag === 'firearmShot') {
+    return false;
+  }
+  if (op.workstation !== undefined && !hasUncontestedDirectWorkstation(env, op.workstation, protectedKeys)) {
+    return false;
+  }
+  for (const [q, lvl] of Object.entries(op.qualities ?? {})) {
+    if (!hasUncontestedDirectQuality(env, q, lvl, protectedKeys)) {
+      return false;
+    }
+  }
+  return op.inputs.every(
+    (inp) =>
+      (consumersByKey.get(inp.key) ?? 0) === 1 &&
+      !env.cone.targetWeights.has(inp.key) &&
+      !producedKeys.has(inp.key) &&
+      !protectedKeys.has(inp.key),
+  );
+};
+
+const addFurnitureKeysProtected = (protectedKeys: Set<string>, furnId: string, includeProduced = false): void => {
+  protectedKeys.add(`${FURN_REM_PFX}${furnId}`);
+  protectedKeys.add(`${FURN_FIX_PFX}${furnId}`);
+  if (includeProduced) {
+    protectedKeys.add(`${PROD_FURN_PFX}${furnId}`);
+  }
+};
+
+const addQualityProvidersProtected = (
+  index: StaticReachabilityIndex,
+  qualities: Readonly<Record<string, number>> | undefined,
+  protectedKeys: Set<string>,
+): void => {
+  for (const q of Object.keys(qualities ?? {})) {
+    for (const e of index.itemsByQuality.get(q) ?? []) {
+      protectedKeys.add(`${ITEM_PFX}${e.item}`);
+    }
+    for (const fIds of index.furnitureByWorkstation.values()) {
+      for (const fId of fIds) {
+        if ((index.registry.furniture.get(fId)?.workstation?.qualities[q] ?? 0) > 0) {
+          addFurnitureKeysProtected(protectedKeys, fId);
+        }
+      }
+    }
+  }
+};
+
+const addBaseProtectedKeys = (env: InternalEnv, protectedKeys: Set<string>): void => {
+  const { cone, state, index } = env;
+  for (const itemId of state.preserveSoleItems ?? []) {
+    protectedKeys.add(`${ITEM_PFX}${itemId}`);
+  }
+  for (const itemId of cone.embeddedDonorItems) {
+    protectedKeys.add(`${ITEM_PFX}${itemId}`);
+  }
+  for (const itemId of cone.coneConsumables) {
+    protectedKeys.add(`${ITEM_PFX}${itemId}`);
+  }
+  for (const cableId of index.cableItems) {
+    if (cone.coneItems.has(cableId)) {
+      protectedKeys.add(`${ITEM_PFX}${cableId}`);
+    }
+  }
+  for (const liq of cone.coneLiquids) {
+    protectedKeys.add(`${LIQ_PFX}${liq}`);
+  }
+  for (const entId of env.requiredEntities?.keys() ?? []) {
+    addFurnitureKeysProtected(protectedKeys, entId, true);
+  }
+};
+
+const addMachineProtectedKeys = (env: InternalEnv, protectedKeys: Set<string>): void => {
+  for (const fId of env.cone.coneMachines) {
+    addFurnitureKeysProtected(protectedKeys, fId);
+    for (const w of witnessesForFurniture(env.state, fId)) {
+      for (const n of w.nodes) {
+        addFurnitureKeysProtected(protectedKeys, n.furniture);
+      }
+      for (const ent of w.requiredCraftedEntities) {
+        addFurnitureKeysProtected(protectedKeys, ent, true);
+      }
+    }
+  }
+};
+
+const addRepairTargetProtectedKeys = (env: InternalEnv, protectedKeys: Set<string>): void => {
+  const targetRecipe = env.targetRecipe!;
+  const { repair, result } = targetRecipe;
+  if (repair?.entity !== undefined) {
+    addFurnitureKeysProtected(protectedKeys, repair.entity);
+  } else if (repair?.block !== undefined) {
+    protectedKeys.add(`${BLOCK_PFX}${repair.block}`);
+  } else if ('item' in result) {
+    protectedKeys.add(`${ITEM_PFX}${result.item}`);
+  }
+  for (const itemId of env.cone.coneRepairBlowItems) {
+    protectedKeys.add(`${ITEM_PFX}${itemId}`);
+  }
+  for (const aId of env.cone.coneActorDamageIds) {
+    protectedKeys.add(`${ACTOR_PFX}${aId}`);
+  }
+};
+
+const addTargetRecipeProtectedKeys = (env: InternalEnv, protectedKeys: Set<string>): void => {
+  const { targetRecipe, index } = env;
+  if (!targetRecipe) {
+    return;
+  }
+  for (const group of targetRecipe.components) {
+    for (const alt of group) {
+      protectedKeys.add('item' in alt ? `${ITEM_PFX}${alt.item}` : `${LIQ_PFX}${alt.liquid}`);
+    }
+  }
+  if (typeof targetRecipe.workstation === 'string') {
+    for (const fId of index.furnitureByWorkstation.get(targetRecipe.workstation) ?? []) {
+      addFurnitureKeysProtected(protectedKeys, fId);
+    }
+  }
+  addQualityProvidersProtected(index, targetRecipe.qualities, protectedKeys);
+  if (env.repairTargetMode) {
+    addRepairTargetProtectedKeys(env, protectedKeys);
+  }
+};
+
+const collectOpContentionStats = (
+  env: InternalEnv,
+  consumersByKey: Map<string, number>,
+  producedKeys: Set<string>,
+  protectedKeys: Set<string>,
+): void => {
+  const { cone, index } = env;
   for (const op of cone.ops) {
     for (const inp of op.inputs) {
       consumersByKey.set(inp.key, (consumersByKey.get(inp.key) ?? 0) + 1);
@@ -1298,23 +4651,30 @@ const analyzeOpContention = (
     for (const out of op.outputs) {
       producedKeys.add(out.key);
     }
-    for (const keep of op.minSurviving) {
-      survivingNeeded.add(keep);
+    if (op.workstation !== undefined) {
+      for (const fId of index.furnitureByWorkstation.get(op.workstation) ?? []) {
+        addFurnitureKeysProtected(protectedKeys, fId);
+      }
     }
+    addQualityProvidersProtected(index, op.qualities, protectedKeys);
   }
+};
+
+const analyzeContention = (
+  env: InternalEnv,
+): { readonly uncontestedOps: readonly ConstructiveOp[]; readonly contestedOps: readonly ConstructiveOp[] } => {
+  const consumersByKey = new Map<string, number>();
+  const producedKeys = new Set<string>();
+  const protectedKeys = new Set<string>();
+  addBaseProtectedKeys(env, protectedKeys);
+  addMachineProtectedKeys(env, protectedKeys);
+  addTargetRecipeProtectedKeys(env, protectedKeys);
+  collectOpContentionStats(env, consumersByKey, producedKeys, protectedKeys);
+
   const uncontestedOps: ConstructiveOp[] = [];
   const contestedOps: ConstructiveOp[] = [];
-  for (const op of cone.ops) {
-    const isUncontested =
-      op.minSurviving.length === 0 &&
-      op.inputs.every(
-        (inp) =>
-          (consumersByKey.get(inp.key) ?? 0) === 1 &&
-          !cone.targetWeights.has(inp.key) &&
-          !producedKeys.has(inp.key) &&
-          !survivingNeeded.has(inp.key),
-      );
-    if (isUncontested) {
+  for (const op of env.cone.ops) {
+    if (isOpUncontested({ env, op, consumersByKey, producedKeys, protectedKeys })) {
       uncontestedOps.push(op);
     } else {
       contestedOps.push(op);
@@ -1323,117 +4683,216 @@ const analyzeOpContention = (
   return { uncontestedOps, contestedOps };
 };
 
-const applySingleCollapsedBudget = (params: {
-  readonly state: SearchState;
-  readonly bId: string;
-  readonly effectiveCount: number;
-  readonly only: ConeBudgetOption;
-  readonly budgetCount: number;
-  readonly collapsedBudgetCount: Map<string, number>;
-}): boolean => {
-  const { state, bId, effectiveCount, only, budgetCount, collapsedBudgetCount } = params;
-  let progressed = false;
-  state.rolls.delete(bId);
-  for (const delta of only.deltas) {
-    const before = state.stock.get(delta.key) ?? 0;
-    const addAmt =
-      effectiveCount === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : delta.amount * effectiveCount;
-    const after = addBounded(before, addAmt, capForKey(delta.key));
-    if (after > before) {
-      state.stock.set(delta.key, after);
-      progressed = true;
-    }
-  }
-  for (const sub of only.subRolls) {
-    if (effectiveCount === Number.POSITIVE_INFINITY && (collapsedBudgetCount.get(sub.budgetId) ?? 0) > budgetCount) {
+const foldDeterministicChoiceGroups = (
+  env: InternalEnv,
+  s: SearchState,
+): { readonly ok: boolean; readonly changed: boolean } => {
+  let changed = false;
+  for (const [gId, rem] of [...s.pendingGroupCounts]) {
+    if (rem <= 0) {
+      s.pendingGroupCounts.delete(gId);
       continue;
     }
-    const addRolls =
-      effectiveCount === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : sub.count * effectiveCount;
-    state.rolls.set(sub.budgetId, addBounded(state.rolls.get(sub.budgetId) ?? 0, addRolls));
-    progressed = true;
-  }
-  return progressed;
-};
-
-const collapseSingleOptionBudgets = (
-  state: SearchState,
-  relevantBudgets: ReadonlyMap<string, ConeBudgetRef>,
-  collapsedBudgetCount: Map<string, number>,
-): boolean => {
-  let progressed = false;
-  for (const [bId, count] of [...state.rolls]) {
-    const ref = count > 0 ? relevantBudgets.get(bId) : undefined;
-    if (ref?.relevantOptions.length !== 1) {
+    const ref = env.relevantGroups.get(gId);
+    if (!ref) {
+      s.pendingGroupCounts.delete(gId);
+      changed = true;
       continue;
     }
-    const prevVisits = collapsedBudgetCount.get(bId) ?? 0;
-    const effectiveCount = prevVisits > relevantBudgets.size ? Number.POSITIVE_INFINITY : count;
-    collapsedBudgetCount.set(bId, prevVisits + 1);
-    if (
-      applySingleCollapsedBudget({
-        state,
-        bId,
-        effectiveCount,
-        only: ref.relevantOptions[0]!,
-        budgetCount: relevantBudgets.size,
-        collapsedBudgetCount,
-      })
-    ) {
-      progressed = true;
-    }
-  }
-  return progressed;
-};
-
-const stepUncontestedOpsOnce = (
-  state: SearchState,
-  uncontestedOps: readonly ConstructiveOp[],
-  exhaustedInfiniteOps: Set<string>,
-  producedTargetItems: ReadonlySet<string>,
-): boolean => {
-  let progressed = false;
-  for (const op of uncontestedOps) {
-    if (exhaustedInfiniteOps.has(op.id)) {
+    const eligible = ref.variants.filter((pv) => remainingVariantCap(s, ref.group, pv.variantIdx) >= 1);
+    if (eligible.length > 1) {
       continue;
     }
-    if (op.outputs.every((out) => (state.stock.get(out.key) ?? 0) === Number.POSITIVE_INFINITY)) {
-      exhaustedInfiniteOps.add(op.id);
-      continue;
-    }
-    const avail = opAvailableRuns(op, state.stock, state.runs.get(op.id) ?? 0);
-    if (avail > 0) {
-      applyOpRuns({ op, runs: avail, stock: state.stock, runsMap: state.runs, producedTargetItems });
-      if (avail === Number.POSITIVE_INFINITY) {
-        exhaustedInfiniteOps.add(op.id);
+    s.pendingGroupCounts.delete(gId);
+    if (eligible.length === 1) {
+      const only = eligible[0]!;
+      const take = Math.min(rem, remainingVariantCap(s, ref.group, only.variantIdx));
+      if (
+        !applyVariantPick({ env, s, groupId: gId, variantIdx: only.variantIdx, variant: only.variant, count: take })
+      ) {
+        return { ok: false, changed };
       }
-      progressed = true;
+    }
+    changed = true;
+  }
+  return { ok: true, changed };
+};
+
+const applyCollapsedSingleOptionBudget = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly bId: string;
+  readonly rolls: number;
+  readonly option: LootRollOption;
+  readonly budgetCollapsed: Map<string, number>;
+  readonly exhaustedInfiniteBudgets: Set<string>;
+}): void => {
+  const { env, s, bId, rolls, option, budgetCollapsed, exhaustedInfiniteBudgets } = params;
+  const visits = budgetCollapsed.get(bId) ?? 0;
+  const eff = visits > env.relevantBudgets.size ? Number.POSITIVE_INFINITY : rolls;
+  budgetCollapsed.set(bId, visits + 1);
+  if (eff === Number.POSITIVE_INFINITY) {
+    exhaustedInfiniteBudgets.add(bId);
+  }
+  applyLootOption(env, s, option, eff);
+};
+
+const foldDeterministicLootBudgets = (
+  env: InternalEnv,
+  s: SearchState,
+  budgetCollapsed: Map<string, number>,
+  exhaustedInfiniteBudgets: Set<string>,
+): boolean => {
+  let changed = false;
+  for (const [bId, rolls] of [...s.rolls]) {
+    if (rolls <= 0 || exhaustedInfiniteBudgets.has(bId)) {
+      s.rolls.delete(bId);
+      continue;
+    }
+    const ref = env.relevantBudgets.get(bId);
+    if (ref && ref.options.length > 1) {
+      continue;
+    }
+    s.rolls.delete(bId);
+    if (ref?.options.length === 1) {
+      applyCollapsedSingleOptionBudget({
+        env,
+        s,
+        bId,
+        rolls,
+        option: ref.options[0]!,
+        budgetCollapsed,
+        exhaustedInfiniteBudgets,
+      });
+    }
+    changed = true;
+  }
+  return changed;
+};
+
+const isConditionalRemovalReady = (
+  env: InternalEnv,
+  s: SearchState,
+  cond: WorldSources['conditionallyRemovableFurniture'][number],
+): boolean => {
+  if (!env.cone.coneFurniture.has(cond.furniture) || (s.stock.get(`${FURN_FIX_PFX}${cond.furniture}`) ?? 0) < 1) {
+    return false;
+  }
+  const choicesOk = (cond.exclusiveChoices ?? []).every(
+    (t) => getChoiceCount(s, t.group, t.variant) >= (t.minCount ?? 1),
+  );
+  if (!choicesOk) {
+    return false;
+  }
+  return cond.blockers.every((bId) => {
+    const work = env.index.registry.furniture.get(bId)?.takeApart?.yield;
+    return work !== undefined && stateMeetsAllStaticQualities(env, s, work.qualities);
+  });
+};
+
+const unlockReadyConditionalFurniture = (env: InternalEnv, s: SearchState): boolean => {
+  let changed = false;
+  for (let idx = 0; idx < env.world.conditionallyRemovableFurniture.length; idx += 1) {
+    if (s.unlockedConditionals.has(idx)) {
+      continue;
+    }
+    const cond = env.world.conditionallyRemovableFurniture[idx]!;
+    if (!isConditionalRemovalReady(env, s, cond)) {
+      continue;
+    }
+    s.unlockedConditionals.add(idx);
+    if (spendKey(s, `${FURN_FIX_PFX}${cond.furniture}`, 1, undefined)) {
+      addStock(s.stock, `${FURN_REM_PFX}${cond.furniture}`, 1);
+      changed = true;
     }
   }
-  return progressed;
+  return changed;
 };
 
-const collapseUncontested = (
-  state: SearchState,
-  uncontestedOps: readonly ConstructiveOp[],
-  relevantBudgets: ReadonlyMap<string, ConeBudgetRef>,
-  producedTargetItems: ReadonlySet<string>,
-): void => {
-  const collapsedBudgetCount = new Map<string, number>();
-  const exhaustedInfiniteOps = new Set<string>();
-  let progressed = true;
-  while (progressed) {
-    const budgetMoved = collapseSingleOptionBudgets(state, relevantBudgets, collapsedBudgetCount);
-    const opsMoved = stepUncontestedOpsOnce(state, uncontestedOps, exhaustedInfiniteOps, producedTargetItems);
-    progressed = budgetMoved || opsMoved;
+const topUpInfinitelyChargedCells = (env: InternalEnv, s: SearchState): boolean => {
+  const { index, cone } = env;
+  let changed = false;
+  for (const cId of cone.coneConsumables) {
+    const cDef = index.registry.items.get(cId)?.consumable;
+    const count = s.stock.get(`${ITEM_PFX}${cId}`) ?? 0;
+    if (!(cDef?.rechargeable && count >= 1 && hasInfiniteChargerInState(env, s, cId))) {
+      continue;
+    }
+    const cap = canonNum(cDef.capacity);
+    const bins = s.consumableCells.get(cId) ?? [];
+    if (!(bins.length === 1 && bins[0]!.count === count && Math.abs(bins[0]!.charge - cap) <= EPSILON)) {
+      s.consumableCells.set(cId, [{ count, charge: cap }]);
+      changed = true;
+    }
   }
+  return changed;
 };
 
-// ---- Self-Certifying Weak LP Duality Upper Bound ----
+const availableUncontestedOpRuns = (s: SearchState, inputs: readonly ResourceAmount[]): number => {
+  let avail = Number.POSITIVE_INFINITY;
+  for (const inp of inputs) {
+    const have = s.stock.get(inp.key) ?? 0;
+    if (have !== Number.POSITIVE_INFINITY) {
+      avail = Math.min(avail, Math.floor(have / inp.amount));
+    }
+  }
+  return avail;
+};
+
+const runUncontestedOpsBatch = (
+  env: InternalEnv,
+  s: SearchState,
+  uncontestedOps: readonly ConstructiveOp[],
+  exhaustedInfinite: Set<string>,
+): boolean => {
+  let changed = false;
+  for (const op of uncontestedOps) {
+    if (exhaustedInfinite.has(op.id)) {
+      continue;
+    }
+    if (op.outputs.every((o) => (s.stock.get(o.key) ?? 0) === Number.POSITIVE_INFINITY)) {
+      exhaustedInfinite.add(op.id);
+      continue;
+    }
+    const avail = availableUncontestedOpRuns(s, op.inputs);
+    if (avail <= 0) {
+      continue;
+    }
+    for (const inp of op.inputs) {
+      spendKey(s, inp.key, avail === Number.POSITIVE_INFINITY ? 0 : inp.amount * avail, env.state.preserveSoleItems);
+    }
+    creditOpOutputs(env, s, op.outputs, avail);
+    if (avail === Number.POSITIVE_INFINITY) {
+      exhaustedInfinite.add(op.id);
+    }
+    changed = true;
+  }
+  return changed;
+};
+
+const normalizeState = (env: InternalEnv, s: SearchState, uncontestedOps: readonly ConstructiveOp[]): boolean => {
+  const budgetCollapsed = new Map<string, number>();
+  const exhaustedInfiniteBudgets = new Set<string>();
+  const exhaustedInfinite = new Set<string>();
+  let changed = true;
+  while (changed) {
+    const groupsStep = foldDeterministicChoiceGroups(env, s);
+    if (!groupsStep.ok) {
+      return false;
+    }
+    const budgetsChanged = foldDeterministicLootBudgets(env, s, budgetCollapsed, exhaustedInfiniteBudgets);
+    const condsChanged = unlockReadyConditionalFurniture(env, s);
+    const cellsChanged = topUpInfinitelyChargedCells(env, s);
+    const opsChanged = runUncontestedOpsBatch(env, s, uncontestedOps, exhaustedInfinite);
+    changed = groupsStep.changed || budgetsChanged || condsChanged || cellsChanged || opsChanged;
+  }
+  return true;
+};
+
+// ---- Self-certifying weak LP duality upper bound ----
 
 interface VerifiedDual {
   readonly weights: ReadonlyMap<string, number>;
-  readonly finiteSlackOps: readonly { readonly op: ConstructiveOp; readonly gain: number }[];
 }
 
 const evalDualMap = (items: readonly ResourceAmount[], weights: ReadonlyMap<string, number>): number => {
@@ -1447,14 +4906,24 @@ const evalDualMap = (items: readonly ResourceAmount[], weights: ReadonlyMap<stri
   return sum;
 };
 
-const relaxDualPass = (
-  ops: readonly ConstructiveOp[],
-  weights: Map<string, number>,
-  preferredInputKey: string | undefined,
-  slotPick: number,
-): boolean => {
+const runCandidateDualRaisePass = (params: {
+  readonly cone: ConeData;
+  readonly condFurnIds: ReadonlySet<string>;
+  readonly weights: Map<string, number>;
+  readonly preferredInputKey: string | undefined;
+  readonly slotPick: number;
+}): boolean => {
+  const { cone, condFurnIds, weights, preferredInputKey, slotPick } = params;
   let raised = false;
-  for (const op of ops) {
+  for (const fId of condFurnIds) {
+    const remW = weights.get(`${FURN_REM_PFX}${fId}`) ?? 0;
+    const fixW = weights.get(`${FURN_FIX_PFX}${fId}`) ?? 0;
+    if (remW > fixW + EPSILON) {
+      weights.set(`${FURN_FIX_PFX}${fId}`, remW);
+      raised = true;
+    }
+  }
+  for (const op of cone.ops) {
     if (op.inputs.length === 0) {
       continue;
     }
@@ -1472,110 +4941,342 @@ const relaxDualPass = (
   return raised;
 };
 
-const buildCandidateDual = (
+const verifyCandidateDual = (
   cone: ConeData,
-  preferredInputKey: string | undefined,
-  slotPick: number,
-): VerifiedDual | undefined => {
-  const weights = new Map<string, number>(cone.targetWeights);
-  const maxPasses = cone.ops.length + 3;
+  condFurnIds: ReadonlySet<string>,
+  weights: ReadonlyMap<string, number>,
+): boolean => {
+  for (const fId of condFurnIds) {
+    const remW = weights.get(`${FURN_REM_PFX}${fId}`) ?? 0;
+    const fixW = weights.get(`${FURN_FIX_PFX}${fId}`) ?? 0;
+    if (remW - fixW > DUAL_TOL) {
+      return false;
+    }
+  }
+  return cone.ops.every((op) => evalDualMap(op.outputs, weights) - evalDualMap(op.inputs, weights) <= DUAL_TOL);
+};
+
+const buildCandidateDual = (params: {
+  readonly cone: ConeData;
+  readonly world: WorldSources;
+  readonly targetWeights: ReadonlyMap<string, number>;
+  readonly preferredInputKey: string | undefined;
+  readonly slotPick: number;
+}): VerifiedDual | undefined => {
+  const { cone, world, targetWeights, preferredInputKey, slotPick } = params;
+  const weights = new Map<string, number>(targetWeights);
+  const condFurnIds = new Set<string>();
+  for (const cond of world.conditionallyRemovableFurniture) {
+    if (cone.coneFurniture.has(cond.furniture)) {
+      condFurnIds.add(cond.furniture);
+    }
+  }
+  const maxPasses = cone.ops.length + condFurnIds.size + 3;
   for (let pass = 0; pass < maxPasses; pass += 1) {
-    if (!relaxDualPass(cone.ops, weights, preferredInputKey, slotPick)) {
+    if (!runCandidateDualRaisePass({ cone, condFurnIds, weights, preferredInputKey, slotPick })) {
       break;
     }
   }
-  // Self-certify weak duality: every unbounded op must satisfy outVal <= inVal + DUAL_TOL.
-  const finiteSlackOps: { readonly op: ConstructiveOp; readonly gain: number }[] = [];
-  for (const op of cone.ops) {
-    const gain = evalDualMap(op.outputs, weights) - evalDualMap(op.inputs, weights);
-    if (gain <= DUAL_TOL) {
-      continue;
-    }
-    if (op.maxRuns === Number.POSITIVE_INFINITY) {
-      return undefined;
-    }
-    finiteSlackOps.push({ op, gain });
-  }
-  return { weights, finiteSlackOps };
+  return verifyCandidateDual(cone, condFurnIds, weights) ? { weights } : undefined;
 };
 
-const buildVerifiedDuals = (cone: ConeData): VerifiedDual[] => {
-  const preferredKeys: (string | undefined)[] = [undefined];
+const donorDualValue = (
+  donor: {
+    readonly liquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
+    readonly burnShare: number;
+  },
+  count: number,
+  weights: ReadonlyMap<string, number>,
+): number => {
+  let best = 0;
+  for (const l of donor.liquids) {
+    const w = weights.get(`${LIQ_PFX}${l.liquid}`) ?? 0;
+    if (w > 0) {
+      best += w * l.volumeMicrolitres;
+    }
+  }
+  if (best <= 0 || count <= 0) {
+    return 0;
+  }
+  return count === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : best * count;
+};
+
+const boundedTopDualSum = (
+  entries: readonly { readonly val: number; readonly cap: number }[],
+  draws: number,
+): number => {
+  if (draws <= 0 || entries.length === 0) {
+    return 0;
+  }
+  if (draws === Number.POSITIVE_INFINITY) {
+    return entries.some((e) => e.val > 0 && e.cap > 0) ? Number.POSITIVE_INFINITY : 0;
+  }
+  const sorted = [...entries].sort((a, b) => b.val - a.val);
+  let rem = draws;
+  let total = 0;
+  for (const { val, cap } of sorted) {
+    if (rem <= 0 || val <= 0) {
+      break;
+    }
+    const take = Math.min(rem, cap);
+    if (take <= 0) {
+      continue;
+    }
+    if (val === Number.POSITIVE_INFINITY) {
+      return Number.POSITIVE_INFINITY;
+    }
+    total += val * take;
+    rem -= take;
+  }
+  return total;
+};
+
+interface PreparedDual {
+  readonly weights: ReadonlyMap<string, number>;
+  readonly budgetVals: ReadonlyMap<string, number>;
+  readonly groupVariantVals: ReadonlyMap<string, readonly { readonly variantIdx: number; readonly val: number }[]>;
+}
+
+const collectPreferredDualInputKeys = (
+  cone: ConeData,
+  targetWeights: ReadonlyMap<string, number>,
+): (string | undefined)[] => {
+  const preferred: (string | undefined)[] = [undefined];
   const seen = new Set<string>();
   for (const op of cone.ops) {
-    if (!op.outputs.some((o) => cone.targetWeights.has(o.key))) {
+    if (!op.outputs.some((o) => targetWeights.has(o.key))) {
       continue;
     }
     for (const inp of op.inputs) {
       if (!seen.has(inp.key)) {
         seen.add(inp.key);
-        preferredKeys.push(inp.key);
+        preferred.push(inp.key);
       }
     }
-    if (preferredKeys.length >= 12) {
+    if (preferred.length >= 12) {
       break;
     }
   }
-  const duals: VerifiedDual[] = [];
-  for (let i = 0; i < preferredKeys.length; i += 1) {
-    const d = buildCandidateDual(cone, preferredKeys[i], i);
-    if (d) {
-      duals.push(d);
-    }
-  }
-  return duals;
+  return preferred;
 };
 
-const evaluateBudgetDualMax = (params: {
-  readonly budgetId: string;
+const evalItemsLiquidsDonorsDual = (params: {
+  readonly items: readonly { readonly item: string; readonly count: number }[];
+  readonly liquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
+  readonly embeddedDonors: readonly {
+    readonly donor: {
+      readonly count: number;
+      readonly liquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
+      readonly burnShare: number;
+    };
+  }[];
+  readonly weights: ReadonlyMap<string, number>;
+}): number => {
+  const { items, liquids, embeddedDonors, weights } = params;
+  let val = 0;
+  for (const e of items) {
+    val += (weights.get(`${ITEM_PFX}${e.item}`) ?? 0) * e.count;
+  }
+  for (const l of liquids) {
+    val += (weights.get(`${LIQ_PFX}${l.liquid}`) ?? 0) * l.volumeMicrolitres;
+  }
+  for (const emb of embeddedDonors) {
+    const dv = donorDualValue(emb.donor, emb.donor.count, weights);
+    if (dv === Number.POSITIVE_INFINITY) {
+      return Number.POSITIVE_INFINITY;
+    }
+    val += dv;
+  }
+  return val;
+};
+
+const evalBudgetOptionDual = (params: {
+  readonly opt: LootRollOption;
   readonly weights: ReadonlyMap<string, number>;
   readonly relevantBudgets: ReadonlyMap<string, ConeBudgetRef>;
-  readonly memo: Map<string, number>;
+  readonly evalBudget: (bId: string, visiting: Set<string>) => number;
   readonly visiting: Set<string>;
 }): number => {
-  const { budgetId, weights, relevantBudgets, memo, visiting } = params;
-  const cached = memo.get(budgetId);
-  if (cached !== undefined) {
-    return cached;
-  }
-  if (visiting.has(budgetId)) {
+  const { opt, weights, relevantBudgets, evalBudget, visiting } = params;
+  let val = evalItemsLiquidsDonorsDual({
+    items: opt.items,
+    liquids: opt.liquids,
+    embeddedDonors: opt.embeddedDonors ?? [],
+    weights,
+  });
+  if (val === Number.POSITIVE_INFINITY) {
     return Number.POSITIVE_INFINITY;
   }
-  const ref = relevantBudgets.get(budgetId);
-  if (!ref) {
-    memo.set(budgetId, 0);
-    return 0;
-  }
-  visiting.add(budgetId);
-  let best = 0;
-  for (const opt of ref.relevantOptions) {
-    let val = evalDualMap(opt.deltas, weights);
-    for (const sub of opt.subRolls) {
-      const subVal = evaluateBudgetDualMax({
-        budgetId: sub.budgetId,
-        weights,
-        relevantBudgets,
-        memo,
-        visiting,
-      });
-      if (subVal === Number.POSITIVE_INFINITY) {
-        val = Number.POSITIVE_INFINITY;
-        break;
-      }
-      val += sub.count * subVal;
+  for (const sub of opt.subRolls) {
+    if (!relevantBudgets.has(sub.budgetId)) {
+      continue;
     }
-    if (val > best) {
-      best = val;
+    const sv = evalBudget(sub.budgetId, visiting);
+    if (sv === Number.POSITIVE_INFINITY) {
+      return Number.POSITIVE_INFINITY;
     }
+    val += sub.count * sv;
   }
-  visiting.delete(budgetId);
-  memo.set(budgetId, best);
-  return best;
+  return val;
 };
 
-const sumWeightedStock = (stock: ReadonlyMap<string, number>, weights: ReadonlyMap<string, number>): number => {
+const computeBudgetDualValues = (
+  relevantBudgets: ReadonlyMap<string, ConeBudgetRef>,
+  weights: ReadonlyMap<string, number>,
+): Map<string, number> => {
+  const budgetVals = new Map<string, number>();
+  const evalBudget = (bId: string, visiting: Set<string>): number => {
+    const cached = budgetVals.get(bId);
+    if (cached !== undefined) {
+      return cached;
+    }
+    if (visiting.has(bId)) {
+      return Number.POSITIVE_INFINITY;
+    }
+    const ref = relevantBudgets.get(bId);
+    if (!ref) {
+      budgetVals.set(bId, 0);
+      return 0;
+    }
+    visiting.add(bId);
+    let best = 0;
+    for (const opt of ref.options) {
+      const val = evalBudgetOptionDual({ opt, weights, relevantBudgets, evalBudget, visiting });
+      if (val > best) {
+        best = val;
+      }
+    }
+    visiting.delete(bId);
+    budgetVals.set(bId, best);
+    return best;
+  };
+  for (const bId of relevantBudgets.keys()) {
+    evalBudget(bId, new Set());
+  }
+  return budgetVals;
+};
+
+const evalVariantFurnitureListDual = (params: {
+  readonly env: InternalEnv;
+  readonly list: readonly { readonly furniture: string; readonly count: number }[];
+  readonly prefix: string;
+  readonly weights: ReadonlyMap<string, number>;
+}): number => {
+  const { env, list, prefix, weights } = params;
+  const { world, cone, index } = env;
+  let val = 0;
+  for (const f of list) {
+    const dest = (world.destructibleFurnitureCounts.get(f.furniture) ?? 0) > 0;
+    val += (weights.get(`${dest ? prefix : FURN_ESS_PFX}${f.furniture}`) ?? 0) * f.count;
+    if (dest && cone.housingFurniture.has(f.furniture)) {
+      for (const slot of index.partBlueprintByFurniture.get(f.furniture)?.slots ?? []) {
+        val += (weights.get(`${SLOT_PFX}${f.furniture}:${slot.id}`) ?? 0) * f.count;
+      }
+    }
+  }
+  return val;
+};
+
+const evalVariantRollsAndChildrenDual = (params: {
+  readonly v: PlacementVariantDelta;
+  readonly relevantBudgets: ReadonlyMap<string, ConeBudgetRef>;
+  readonly budgetVals: ReadonlyMap<string, number>;
+  readonly evalGroup: (gId: string) => number;
+}): number => {
+  const { v, relevantBudgets, budgetVals, evalGroup } = params;
+  let val = 0;
+  for (const r of v.lootRolls) {
+    if (!relevantBudgets.has(r.budgetId)) {
+      continue;
+    }
+    const bv = budgetVals.get(r.budgetId) ?? 0;
+    if (bv === Number.POSITIVE_INFINITY || r.rolls === Number.POSITIVE_INFINITY) {
+      return Number.POSITIVE_INFINITY;
+    }
+    val += r.rolls * bv;
+  }
+  for (const c of v.childGroups) {
+    const cv = evalGroup(c);
+    if (cv === Number.POSITIVE_INFINITY) {
+      return Number.POSITIVE_INFINITY;
+    }
+    val += cv;
+  }
+  return val;
+};
+
+const evalPlacementVariantDual = (params: {
+  readonly env: InternalEnv;
+  readonly v: PlacementVariantDelta;
+  readonly weights: ReadonlyMap<string, number>;
+  readonly budgetVals: ReadonlyMap<string, number>;
+  readonly evalGroup: (gId: string) => number;
+}): number => {
+  const { env, v, weights, budgetVals, evalGroup } = params;
+  const baseVal = evalItemsLiquidsDonorsDual({
+    items: v.items,
+    liquids: v.liquids,
+    embeddedDonors: v.embeddedDonors,
+    weights,
+  });
+  if (baseVal === Number.POSITIVE_INFINITY) {
+    return Number.POSITIVE_INFINITY;
+  }
+  let val =
+    baseVal +
+    evalVariantFurnitureListDual({ env, list: v.removableFurniture, prefix: FURN_REM_PFX, weights }) +
+    evalVariantFurnitureListDual({ env, list: v.fixedFurniture, prefix: FURN_FIX_PFX, weights });
+  for (const b of v.boardings) {
+    val += (weights.get(`${BOARD_PFX}${b.boarding}`) ?? 0) * b.count;
+  }
+  const extra = evalVariantRollsAndChildrenDual({
+    v,
+    relevantBudgets: env.relevantBudgets,
+    budgetVals,
+    evalGroup,
+  });
+  return extra === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : val + extra;
+};
+
+const computeGroupDualValues = (
+  env: InternalEnv,
+  weights: ReadonlyMap<string, number>,
+  budgetVals: ReadonlyMap<string, number>,
+): Map<string, { readonly variantIdx: number; readonly val: number }[]> => {
+  const groupVariantVals = new Map<string, { readonly variantIdx: number; readonly val: number }[]>();
+  const groupMaxVals = new Map<string, number>();
+  const evalGroup = (gId: string): number => {
+    const cached = groupMaxVals.get(gId);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const ref = env.relevantGroups.get(gId);
+    if (!ref) {
+      groupMaxVals.set(gId, 0);
+      return 0;
+    }
+    const entries = ref.variants.map((pv) => ({
+      variantIdx: pv.variantIdx,
+      val: evalPlacementVariantDual({ env, v: pv.variant, weights, budgetVals, evalGroup }),
+      cap: pv.cap,
+    }));
+    groupVariantVals.set(
+      gId,
+      entries.map(({ variantIdx, val }) => ({ variantIdx, val })),
+    );
+    const total = boundedTopDualSum(entries, ref.group.initialCount ?? 1);
+    groupMaxVals.set(gId, total);
+    return total;
+  };
+  for (const gId of env.relevantGroups.keys()) {
+    evalGroup(gId);
+  }
+  return groupVariantVals;
+};
+
+const evalPreparedDualStockAndDonors = (s: SearchState, weights: ReadonlyMap<string, number>): number => {
   let total = 0;
-  for (const [k, qty] of stock) {
+  for (const [k, qty] of s.stock) {
     const w = weights.get(k) ?? 0;
     if (w <= 0 || qty <= 0) {
       continue;
@@ -1585,12 +5286,19 @@ const sumWeightedStock = (stock: ReadonlyMap<string, number>, weights: ReadonlyM
     }
     total += w * qty;
   }
+  for (const d of s.embeddedDonors) {
+    const dv = donorDualValue(d, d.remainingCount, weights);
+    if (dv === Number.POSITIVE_INFINITY) {
+      return Number.POSITIVE_INFINITY;
+    }
+    total += dv;
+  }
   return total;
 };
 
-const sumWeightedRolls = (rolls: ReadonlyMap<string, number>, budgetVals: ReadonlyMap<string, number>): number => {
+const evalPreparedDualRolls = (s: SearchState, budgetVals: ReadonlyMap<string, number>): number => {
   let total = 0;
-  for (const [bId, cnt] of rolls) {
+  for (const [bId, cnt] of s.rolls) {
     const bv = budgetVals.get(bId) ?? 0;
     if (bv <= 0 || cnt <= 0) {
       continue;
@@ -1603,699 +5311,3488 @@ const sumWeightedRolls = (rolls: ReadonlyMap<string, number>, budgetVals: Readon
   return total;
 };
 
-const evaluateVariantDualValue = (params: {
-  readonly variant: PlacementChoiceGroup['variants'][number];
-  readonly query: ConstructiveQuery;
-  readonly cone: ConeData;
-  readonly weights: ReadonlyMap<string, number>;
-  readonly relevantBudgets: ReadonlyMap<string, ConeBudgetRef>;
-  readonly relevantGroups: ReadonlySet<string>;
-  readonly budgetMemo: Map<string, number>;
-  readonly groupMemo: Map<string, number>;
-}): number => {
-  const { variant, query, cone, weights, relevantBudgets, relevantGroups, budgetMemo, groupMemo } = params;
-  const tmpStock = new Map<string, number>();
-  const tmpRolls = new Map<string, number>();
-  const tmpChildren: string[] = [];
-  applyVariantDeltaToPool({
-    index: query.index,
-    state: query.state,
-    variant,
-    cone,
-    relevantBudgets,
-    relevantGroups,
-    stock: tmpStock,
-    rolls: tmpRolls,
-    pendingGroups: tmpChildren,
-  });
-  let val = sumWeightedStock(tmpStock, weights);
-  if (val === Number.POSITIVE_INFINITY) {
-    return Number.POSITIVE_INFINITY;
-  }
-  for (const [bId, cnt] of tmpRolls) {
-    if (cnt <= 0) {
+const evalPreparedDualGroups = (
+  s: SearchState,
+  groupVariantVals: ReadonlyMap<string, readonly { readonly variantIdx: number; readonly val: number }[]>,
+  relevantGroups: ReadonlyMap<string, ConeGroupRef>,
+): number => {
+  let total = 0;
+  for (const [gId, rem] of s.pendingGroupCounts) {
+    const ref = rem > 0 ? relevantGroups.get(gId) : undefined;
+    const vVals = ref ? groupVariantVals.get(gId) : undefined;
+    if (!(ref && vVals)) {
       continue;
     }
-    const bVal = evaluateBudgetDualMax({
-      budgetId: bId,
-      weights,
-      relevantBudgets,
-      memo: budgetMemo,
-      visiting: new Set(),
-    });
-    if (bVal === Number.POSITIVE_INFINITY || cnt === Number.POSITIVE_INFINITY) {
-      return Number.POSITIVE_INFINITY;
-    }
-    val += cnt * bVal;
-  }
-  for (const childId of tmpChildren) {
-    const cVal = evaluateGroupDualMax({
-      groupId: childId,
-      query,
-      cone,
-      weights,
-      relevantBudgets,
-      relevantGroups,
-      budgetMemo,
-      groupMemo,
-    });
-    if (cVal === Number.POSITIVE_INFINITY) {
-      return Number.POSITIVE_INFINITY;
-    }
-    val += cVal;
-  }
-  return val;
-};
-
-const evaluateGroupDualMax = (params: {
-  readonly groupId: string;
-  readonly query: ConstructiveQuery;
-  readonly cone: ConeData;
-  readonly weights: ReadonlyMap<string, number>;
-  readonly relevantBudgets: ReadonlyMap<string, ConeBudgetRef>;
-  readonly relevantGroups: ReadonlySet<string>;
-  readonly budgetMemo: Map<string, number>;
-  readonly groupMemo: Map<string, number>;
-}): number => {
-  const { groupId, query, groupMemo } = params;
-  const cached = groupMemo.get(groupId);
-  if (cached !== undefined) {
-    return cached;
-  }
-  const group = query.world.placementChoiceGroups.get(groupId);
-  if (!group) {
-    groupMemo.set(groupId, 0);
-    return 0;
-  }
-  let best = 0;
-  for (const variant of group.variants) {
-    best = Math.max(best, evaluateVariantDualValue({ ...params, variant }));
-  }
-  groupMemo.set(groupId, best);
-  return best;
-};
-
-interface PreparedDual {
-  readonly dual: VerifiedDual;
-  readonly budgetVals: ReadonlyMap<string, number>;
-  readonly groupVals: ReadonlyMap<string, number>;
-}
-
-const evalPreparedDual = (p: PreparedDual, s: SearchState): number => {
-  const stockPart = sumWeightedStock(s.stock, p.dual.weights);
-  if (stockPart === Number.POSITIVE_INFINITY) {
-    return Number.POSITIVE_INFINITY;
-  }
-  const rollPart = sumWeightedRolls(s.rolls, p.budgetVals);
-  if (rollPart === Number.POSITIVE_INFINITY) {
-    return Number.POSITIVE_INFINITY;
-  }
-  let total = stockPart + rollPart;
-  for (const gId of s.pendingGroups) {
-    const gv = p.groupVals.get(gId) ?? 0;
+    const capEntries = vVals.map(({ variantIdx, val }) => ({
+      val,
+      cap: remainingVariantCap(s, ref.group, variantIdx),
+    }));
+    const gv = boundedTopDualSum(capEntries, rem);
     if (gv === Number.POSITIVE_INFINITY) {
       return Number.POSITIVE_INFINITY;
     }
     total += gv;
   }
-  for (const slack of p.dual.finiteSlackOps) {
-    const rem = Math.max(0, slack.op.maxRuns - (s.runs.get(slack.op.id) ?? 0));
-    total += rem * slack.gain;
+  return total;
+};
+
+const evalPreparedDualRollsAndGroups = (
+  s: SearchState,
+  p: PreparedDual,
+  relevantGroups: ReadonlyMap<string, ConeGroupRef>,
+): number => {
+  const rolls = evalPreparedDualRolls(s, p.budgetVals);
+  if (rolls === Number.POSITIVE_INFINITY) {
+    return Number.POSITIVE_INFINITY;
+  }
+  const groups = evalPreparedDualGroups(s, p.groupVariantVals, relevantGroups);
+  return groups === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : rolls + groups;
+};
+
+const evalPreparedDualBound = (
+  s: SearchState,
+  p: PreparedDual,
+  relevantGroups: ReadonlyMap<string, ConeGroupRef>,
+): number => {
+  const base = evalPreparedDualStockAndDonors(s, p.weights);
+  if (base === Number.POSITIVE_INFINITY) {
+    return Number.POSITIVE_INFINITY;
+  }
+  const rest = evalPreparedDualRollsAndGroups(s, p, relevantGroups);
+  return rest === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : base + rest;
+};
+
+const createDualEvaluator = (
+  env: InternalEnv,
+  targetWeights: ReadonlyMap<string, number>,
+): { readonly upperBound: (s: SearchState) => number } => {
+  const { cone, relevantBudgets, relevantGroups, world } = env;
+  const preferred = collectPreferredDualInputKeys(cone, targetWeights);
+  const duals: VerifiedDual[] = [];
+  for (let i = 0; i < preferred.length; i += 1) {
+    const d = buildCandidateDual({ cone, world, targetWeights, preferredInputKey: preferred[i], slotPick: i });
+    if (d) {
+      duals.push(d);
+    }
+  }
+  const prepared: PreparedDual[] = duals.map(({ weights }) => {
+    const budgetVals = computeBudgetDualValues(relevantBudgets, weights);
+    const groupVariantVals = computeGroupDualValues(env, weights, budgetVals);
+    return { weights, budgetVals, groupVariantVals };
+  });
+
+  return {
+    upperBound: (s: SearchState): number => {
+      let best = Number.POSITIVE_INFINITY;
+      for (const p of prepared) {
+        const total = evalPreparedDualBound(s, p, relevantGroups);
+        if (total < best) {
+          best = total;
+        }
+      }
+      return best;
+    },
+  };
+};
+
+// ---- Scoring, target checks, greedy witness, and bounded DFS ----
+
+const computeScore = (stock: ReadonlyMap<string, number>, targetWeights: ReadonlyMap<string, number>): number => {
+  let total = 0;
+  for (const [key, weight] of targetWeights) {
+    const qty = stock.get(key) ?? 0;
+    if (qty <= 0) {
+      continue;
+    }
+    if (qty === Number.POSITIVE_INFINITY) {
+      return Number.POSITIVE_INFINITY;
+    }
+    total = addBounded(total, qty * weight, MAX_LIQUID_MICROLITRES);
   }
   return total;
 };
 
-interface DualEvaluator {
-  readonly upperBound: (s: SearchState) => number;
-}
-
-const createDualEvaluator = (params: {
-  readonly query: ConstructiveQuery;
-  readonly cone: ConeData;
-  readonly relevantBudgets: ReadonlyMap<string, ConeBudgetRef>;
-  readonly relevantGroups: ReadonlySet<string>;
-}): DualEvaluator => {
-  const { query, cone, relevantBudgets, relevantGroups } = params;
-  const prepared: PreparedDual[] = buildVerifiedDuals(cone).map((dual) => {
-    const budgetVals = new Map<string, number>();
-    const groupVals = new Map<string, number>();
-    for (const bId of relevantBudgets.keys()) {
-      evaluateBudgetDualMax({
-        budgetId: bId,
-        weights: dual.weights,
-        relevantBudgets,
-        memo: budgetVals,
-        visiting: new Set(),
-      });
-    }
-    for (const gId of relevantGroups) {
-      evaluateGroupDualMax({
-        groupId: gId,
-        query,
-        cone,
-        weights: dual.weights,
-        relevantBudgets,
-        relevantGroups,
-        budgetMemo: budgetVals,
-        groupMemo: groupVals,
-      });
-    }
-    return { dual, budgetVals, groupVals };
-  });
-  return {
-    upperBound: (s: SearchState): number =>
-      prepared.reduce((best, p) => Math.min(best, evalPreparedDual(p, s)), Number.POSITIVE_INFINITY),
-  };
-};
-
-// ---- Fast Target-Directed Sound Greedy Witness ----
-
-const collectNeededKeysBackward = (cone: ConeData, contestedOps: readonly ConstructiveOp[]): Set<string> => {
-  const needed = new Set<string>(cone.targetWeights.keys());
-  const queue = [...needed];
-  while (queue.length > 0) {
-    const key = queue.pop()!;
-    for (const op of contestedOps) {
-      if (!op.outputs.some((o) => o.key === key)) {
-        continue;
-      }
-      for (const inp of op.inputs) {
-        if (!needed.has(inp.key)) {
-          needed.add(inp.key);
-          queue.push(inp.key);
-        }
-      }
+const satisfiesBundle = (env: InternalEnv, s: SearchState): boolean => {
+  for (const tag of env.lockedChoices) {
+    if (getChoiceCount(s, tag.group, tag.variant) < (tag.minCount ?? 1)) {
+      return false;
     }
   }
-  return needed;
-};
-
-const pickGreedyTargetOp = (
-  s: SearchState,
-  cone: ConeData,
-  contestedOps: readonly ConstructiveOp[],
-): { readonly op: ConstructiveOp; readonly avail: number } | undefined => {
-  let best: { readonly op: ConstructiveOp; readonly avail: number; readonly gain: number } | undefined;
-  for (const op of contestedOps) {
-    const avail = opAvailableRuns(op, s.stock, s.runs.get(op.id) ?? 0);
-    if (avail <= 0) {
-      continue;
-    }
-    const gain = evalDualMap(op.outputs, cone.targetWeights) - evalDualMap(op.inputs, cone.targetWeights);
-    if (gain > EPSILON && (!best || gain > best.gain)) {
-      best = { op, avail, gain };
+  for (const [entId, need] of env.requiredEntities ?? []) {
+    if ((s.stock.get(`${PROD_FURN_PFX}${entId}`) ?? 0) < need || furnCount(s.stock, entId) < need) {
+      return false;
     }
   }
-  return best;
+  const cablesNeed = env.cablesNeeded ?? 0;
+  return cablesNeed <= 0 || totalCablesInStock(env.index, s.stock) >= cablesNeed;
 };
 
-const collectMissingForOp = (params: {
-  readonly op: ConstructiveOp;
-  readonly stock: ReadonlyMap<string, number>;
-  readonly missing: Set<string>;
-  readonly wanted: Set<string>;
-  readonly queue: string[];
-}): void => {
-  const { op, stock, missing, wanted, queue } = params;
-  const keepSet = op.minSurviving.length > 0 ? new Set(op.minSurviving) : undefined;
-  for (const inp of op.inputs) {
-    const need = inp.amount + (keepSet?.has(inp.key) ? 1 : 0);
-    if ((stock.get(inp.key) ?? 0) < need) {
-      missing.add(inp.key);
-      if (!wanted.has(inp.key)) {
-        wanted.add(inp.key);
-        queue.push(inp.key);
-      }
-    }
-  }
-};
-
-const findMissingInputsForTargets = (
-  s: SearchState,
-  cone: ConeData,
-  contestedOps: readonly ConstructiveOp[],
-): Set<string> => {
-  const wanted = new Set<string>(cone.targetWeights.keys());
-  const missing = new Set<string>();
-  const queue = [...wanted];
-  while (queue.length > 0) {
-    const key = queue.pop()!;
-    for (const op of contestedOps) {
-      if (op.outputs.some((o) => o.key === key)) {
-        collectMissingForOp({ op, stock: s.stock, missing, wanted, queue });
-      }
-    }
-  }
-  return missing;
-};
-
-const scoreGreedyVariant = (params: {
-  readonly query: ConstructiveQuery;
-  readonly cone: ConeData;
-  readonly variant: PlacementChoiceGroup['variants'][number];
-  readonly missing: ReadonlySet<string>;
-  readonly relevantBudgets: ReadonlyMap<string, ConeBudgetRef>;
-  readonly relevantGroups: ReadonlySet<string>;
-}): number => {
-  const { query, cone, variant, missing, relevantBudgets, relevantGroups } = params;
-  const tmpStock = new Map<string, number>();
-  const tmpRolls = new Map<string, number>();
-  const tmpChildren: string[] = [];
-  applyVariantDeltaToPool({
-    index: query.index,
-    state: query.state,
-    variant,
-    cone,
-    relevantBudgets,
-    relevantGroups,
-    stock: tmpStock,
-    rolls: tmpRolls,
-    pendingGroups: tmpChildren,
-  });
-  let hits = 0;
-  for (const [k, qty] of tmpStock) {
-    if (qty > 0 && (missing.has(k) || cone.targetWeights.has(k))) {
-      hits += qty;
-    }
-  }
-  for (const cnt of tmpRolls.values()) {
-    hits += cnt * 0.1;
-  }
-  return hits;
-};
-
-const tryGreedyResolveGroup = (params: {
-  readonly query: ConstructiveQuery;
-  readonly cone: ConeData;
+const cloneWithChoiceGroupTake = (params: {
+  readonly env: InternalEnv;
   readonly s: SearchState;
-  readonly missing: ReadonlySet<string>;
-  readonly relevantBudgets: ReadonlyMap<string, ConeBudgetRef>;
-  readonly relevantGroups: ReadonlySet<string>;
-}): boolean => {
-  const { query, cone, s, missing, relevantBudgets, relevantGroups } = params;
-  const gId = s.pendingGroups.shift()!;
-  const group = query.world.placementChoiceGroups.get(gId);
-  if (!group || group.variants.length === 0) {
-    return true;
+  readonly gId: string;
+  readonly rem: number;
+  readonly pv: ProjectedVariant;
+  readonly take: number;
+}): SearchState | undefined => {
+  const { env, s, gId, rem, pv, take } = params;
+  const next = cloneSearchState(s);
+  if (rem - take <= 0) {
+    next.pendingGroupCounts.delete(gId);
+  } else {
+    next.pendingGroupCounts.set(gId, rem - take);
   }
-  let bestVar = group.variants[0]!;
-  let bestHits = -1;
-  for (const variant of group.variants) {
-    const hits = scoreGreedyVariant({ query, cone, variant, missing, relevantBudgets, relevantGroups });
-    if (hits > bestHits) {
-      bestHits = hits;
-      bestVar = variant;
-    }
-  }
-  applyVariantDeltaToPool({
-    index: query.index,
-    state: query.state,
-    variant: bestVar,
-    cone,
-    relevantBudgets,
-    relevantGroups,
-    stock: s.stock,
-    rolls: s.rolls,
-    pendingGroups: s.pendingGroups,
-  });
-  return true;
+  return applyVariantPick({ env, s: next, groupId: gId, variantIdx: pv.variantIdx, variant: pv.variant, count: take })
+    ? next
+    : undefined;
 };
 
-const tryGreedyResolveRoll = (
-  cone: ConeData,
-  s: SearchState,
-  missing: ReadonlySet<string>,
-  relevantBudgets: ReadonlyMap<string, ConeBudgetRef>,
-): boolean => {
-  for (const [bId, rollCount] of s.rolls) {
-    const ref = rollCount > 0 ? relevantBudgets.get(bId) : undefined;
-    if (!ref) {
+const expandChoiceGroupStep = (env: InternalEnv, s: SearchState, gId: string): SearchState[] => {
+  const ref = env.relevantGroups.get(gId);
+  const rem = s.pendingGroupCounts.get(gId) ?? 0;
+  if (!ref || rem < 1) {
+    return [];
+  }
+  const out: SearchState[] = [];
+  for (const pv of ref.variants) {
+    const cap = remainingVariantCap(s, ref.group, pv.variantIdx);
+    if (cap < 1) {
       continue;
     }
-    const chosen =
-      ref.relevantOptions.find((opt) => opt.deltas.some((d) => missing.has(d.key) || cone.targetWeights.has(d.key))) ??
-      ref.relevantOptions[0]!;
-    if (rollCount <= 1) {
-      s.rolls.delete(bId);
-    } else {
-      s.rolls.set(bId, rollCount - 1);
+    const maxTake = Math.min(rem, cap);
+    if (maxTake >= 2) {
+      const batch = cloneWithChoiceGroupTake({ env, s, gId, rem, pv, take: maxTake });
+      if (batch) {
+        out.push(batch);
+      }
     }
-    for (const delta of chosen.deltas) {
-      s.stock.set(delta.key, addBounded(s.stock.get(delta.key) ?? 0, delta.amount, capForKey(delta.key)));
+    const single = cloneWithChoiceGroupTake({ env, s, gId, rem, pv, take: 1 });
+    if (single) {
+      out.push(single);
     }
-    for (const sub of chosen.subRolls) {
-      s.rolls.set(sub.budgetId, addBounded(s.rolls.get(sub.budgetId) ?? 0, sub.count));
+  }
+  return out;
+};
+
+const cloneWithBudgetRollTake = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly bId: string;
+  readonly rolls: number;
+  readonly opt: LootRollOption;
+  readonly take: number;
+}): SearchState => {
+  const { env, s, bId, rolls, opt, take } = params;
+  const next = cloneSearchState(s);
+  if (rolls - take <= 0) {
+    next.rolls.delete(bId);
+  } else {
+    next.rolls.set(bId, rolls - take);
+  }
+  applyLootOption(env, next, opt, take);
+  return next;
+};
+
+const expandBudgetRollStep = (env: InternalEnv, s: SearchState, bId: string): SearchState[] => {
+  const ref = env.relevantBudgets.get(bId);
+  const rolls = s.rolls.get(bId) ?? 0;
+  if (!ref || rolls < 1) {
+    return [];
+  }
+  const out: SearchState[] = [];
+  for (const opt of ref.options) {
+    if (rolls >= 2) {
+      out.push(cloneWithBudgetRollTake({ env, s, bId, rolls, opt, take: rolls }));
     }
-    return true;
+    out.push(cloneWithBudgetRollTake({ env, s, bId, rolls, opt, take: 1 }));
+  }
+  return out;
+};
+
+const pickFirstActiveKey = (
+  map: ReadonlyMap<string, number>,
+  allowed: ReadonlyMap<string, unknown>,
+): string | undefined => {
+  for (const [k, v] of map) {
+    if (v > 0 && allowed.has(k)) {
+      return k;
+    }
+  }
+  return undefined;
+};
+
+const recordParetoLiquids = (
+  frontier: number[][],
+  vec: number[],
+): { readonly added: boolean; readonly truncated: boolean } => {
+  for (const existing of frontier) {
+    if (existing.every((v, i) => v >= vec[i]! - EPSILON)) {
+      return { added: false, truncated: false };
+    }
+  }
+  for (let i = frontier.length - 1; i >= 0; i -= 1) {
+    if (vec.every((v, idx) => v >= frontier[i]![idx]! - EPSILON)) {
+      frontier.splice(i, 1);
+    }
+  }
+  if (frontier.length >= MAX_BUNDLE_LIQUID_FRONTIER) {
+    return { added: false, truncated: true };
+  }
+  frontier.push(vec);
+  return { added: true, truncated: false };
+};
+
+// ---- Public API 1: solveConstructiveMaxTarget ----
+
+const hasReplenishingTarget = (query: ConstructiveQuery): boolean => {
+  for (const itemId of query.itemWeights?.keys() ?? []) {
+    if (query.state.replenishingItems.has(itemId)) {
+      return true;
+    }
+  }
+  for (const liq of query.liquidWeights?.keys() ?? []) {
+    if (query.state.replenishingLiquids.has(liq)) {
+      return true;
+    }
   }
   return false;
 };
 
-const stepGreedyWitnessOnce = (params: {
-  readonly query: ConstructiveQuery;
-  readonly cone: ConeData;
-  readonly s: SearchState;
-  readonly contestedOps: readonly ConstructiveOp[];
-  readonly relevantBudgets: ReadonlyMap<string, ConeBudgetRef>;
-  readonly relevantGroups: ReadonlySet<string>;
-  readonly allNeeded: ReadonlySet<string>;
-}): boolean => {
-  const { query, cone, s, contestedOps, relevantBudgets, relevantGroups, allNeeded } = params;
-  const targetOp = pickGreedyTargetOp(s, cone, contestedOps);
-  if (targetOp) {
-    const runs = targetOp.avail === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : 1;
-    applyOpRuns({
-      op: targetOp.op,
-      runs,
-      stock: s.stock,
-      runsMap: s.runs,
-      producedTargetItems: cone.producedTargetItems,
-    });
-    return true;
+const pickMaxTargetDirectGainStep = (
+  env: InternalEnv,
+  cur: SearchState,
+  contestedOps: readonly ConstructiveOp[],
+  best: number,
+): SearchState | undefined => {
+  let nextBestState: SearchState | undefined;
+  let nextBestGain = Number.NEGATIVE_INFINITY;
+  const consider = (cand: SearchState) => {
+    const score = computeScore(cand.stock, env.cone.targetWeights);
+    if (score > nextBestGain) {
+      nextBestGain = score;
+      nextBestState = cand;
+    }
+  };
+  for (const op of contestedOps) {
+    if (!op.outputs.some((o) => env.cone.targetWeights.has(o.key))) {
+      continue;
+    }
+    for (const ch of executeSingleOp(env, cur, op)) {
+      consider(ch);
+    }
   }
-  const missing = findMissingInputsForTargets(s, cone, contestedOps);
-  const producer = contestedOps.find(
-    (op) =>
-      op.outputs.some((o) => missing.has(o.key)) &&
-      op.inputs.every((i) => !cone.targetWeights.has(i.key)) &&
-      opAvailableRuns(op, s.stock, s.runs.get(op.id) ?? 0) > 0,
-  );
-  if (producer) {
-    const avail = opAvailableRuns(producer, s.stock, s.runs.get(producer.id) ?? 0);
-    applyOpRuns({
-      op: producer,
-      runs: avail === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : 1,
-      stock: s.stock,
-      runsMap: s.runs,
-      producedTargetItems: cone.producedTargetItems,
-    });
-    return true;
+  for (const ch of expandEmbeddedDonorActions(env, cur)) {
+    consider(ch);
   }
-  const activeMissing = missing.size > 0 ? missing : allNeeded;
-  if (s.pendingGroups.length > 0) {
-    return tryGreedyResolveGroup({ query, cone, s, missing: activeMissing, relevantBudgets, relevantGroups });
-  }
-  return tryGreedyResolveRoll(cone, s, activeMissing, relevantBudgets);
+  return nextBestState && nextBestGain > best + EPSILON ? nextBestState : undefined;
 };
 
-const runGreedyWitness = (params: {
-  readonly query: ConstructiveQuery;
-  readonly cone: ConeData;
+const pickBestScoredChild = (
+  children: SearchState[],
+  targetWeights: ReadonlyMap<string, number>,
+): SearchState | undefined => {
+  if (children.length === 0) {
+    return undefined;
+  }
+  children.sort((a, b) => computeScore(b.stock, targetWeights) - computeScore(a.stock, targetWeights));
+  return children[0]!;
+};
+
+const pickMaxTargetFallbackStep = (
+  env: InternalEnv,
+  cur: SearchState,
+  contestedOps: readonly ConstructiveOp[],
+): SearchState | undefined => {
+  const gId = pickFirstActiveKey(cur.pendingGroupCounts, env.relevantGroups);
+  if (gId !== undefined) {
+    const pick = pickBestScoredChild(expandChoiceGroupStep(env, cur, gId), env.cone.targetWeights);
+    if (pick) {
+      return pick;
+    }
+  }
+  const bId = pickFirstActiveKey(cur.rolls, env.relevantBudgets);
+  if (bId !== undefined) {
+    const pick = pickBestScoredChild(expandBudgetRollStep(env, cur, bId), env.cone.targetWeights);
+    if (pick) {
+      return pick;
+    }
+  }
+  for (const op of contestedOps) {
+    if (op.inputs.some((inp) => env.cone.targetWeights.has(inp.key))) {
+      continue;
+    }
+    const children = executeSingleOp(env, cur, op);
+    if (children.length > 0) {
+      return children[0]!;
+    }
+  }
+  const charged = expandFiniteChargerActions(env, cur);
+  return charged[0];
+};
+
+const runMaxTargetGreedy = (params: {
+  readonly env: InternalEnv;
   readonly root: SearchState;
   readonly uncontestedOps: readonly ConstructiveOp[];
   readonly contestedOps: readonly ConstructiveOp[];
-  readonly relevantBudgets: ReadonlyMap<string, ConeBudgetRef>;
-  readonly relevantGroups: ReadonlySet<string>;
+  readonly goal: number;
 }): number => {
-  const { query, cone, root, uncontestedOps, contestedOps, relevantBudgets, relevantGroups } = params;
-  const s = cloneSearchState(root);
-  let best = computeScore(s.stock, cone.targetWeights);
-  const allNeeded = collectNeededKeysBackward(cone, contestedOps);
-
-  for (let step = 0; step < 256; step += 1) {
-    collapseUncontested(s, uncontestedOps, relevantBudgets, cone.producedTargetItems);
-    best = Math.max(best, computeScore(s.stock, cone.targetWeights));
-    if (best >= query.goal || best === Number.POSITIVE_INFINITY) {
-      return best;
-    }
-    if (!stepGreedyWitnessOnce({ query, cone, s, contestedOps, relevantBudgets, relevantGroups, allNeeded })) {
+  const { env, root, uncontestedOps, contestedOps, goal } = params;
+  let cur = cloneSearchState(root);
+  let best = computeScore(cur.stock, env.cone.targetWeights);
+  for (let step = 0; step < 128; step += 1) {
+    if (!normalizeState(env, cur, uncontestedOps)) {
       break;
     }
+    best = Math.max(best, computeScore(cur.stock, env.cone.targetWeights));
+    if (best >= goal || best === Number.POSITIVE_INFINITY) {
+      return best;
+    }
+    const next =
+      pickMaxTargetDirectGainStep(env, cur, contestedOps, best) ?? pickMaxTargetFallbackStep(env, cur, contestedOps);
+    if (!next) {
+      break;
+    }
+    cur = next;
   }
-  return Math.max(best, computeScore(s.stock, cone.targetWeights));
+  return Math.max(best, computeScore(cur.stock, env.cone.targetWeights));
 };
 
-// ---- Bounded Exact DFS Fallback ----
+const buildMaxTargetCone = (query: ConstructiveQuery): ConeData => {
+  const cone = createEmptyCone();
+  const builder = createConeBuilder({
+    index: query.index,
+    world: query.world,
+    state: query.state,
+    cone,
+  });
+  for (const [id, w] of query.itemWeights ?? []) {
+    if (w > 0) {
+      const k = `${ITEM_PFX}${id}`;
+      cone.targetWeights.set(k, w);
+      builder.queueKey(k);
+    }
+  }
+  for (const [liq, w] of query.liquidWeights ?? []) {
+    if (w > 0) {
+      const k = `${LIQ_PFX}${liq}`;
+      cone.targetWeights.set(k, w);
+      builder.queueKey(k);
+    }
+  }
+  for (const [entId, w] of query.entityWeights ?? []) {
+    if (w > 0) {
+      cone.targetWeights.set(`${FURN_REM_PFX}${entId}`, w);
+      cone.targetWeights.set(`${FURN_FIX_PFX}${entId}`, w);
+      cone.targetWeights.set(`${FURN_ESS_PFX}${entId}`, w);
+      builder.queueKey(`${FURN_REM_PFX}${entId}`);
+    }
+  }
+  drainConeBuilder(builder);
+  return cone;
+};
 
-interface DfsContext {
+interface MaxTargetSearchContext {
+  readonly env: InternalEnv;
   readonly query: ConstructiveQuery;
-  readonly cone: ConeData;
   readonly uncontestedOps: readonly ConstructiveOp[];
   readonly contestedOps: readonly ConstructiveOp[];
-  readonly relevantBudgets: ReadonlyMap<string, ConeBudgetRef>;
-  readonly relevantGroups: ReadonlySet<string>;
-  readonly duals: DualEvaluator;
+  readonly duals: { readonly upperBound: (s: SearchState) => number };
   readonly visited: Set<string>;
   best: number;
   expanded: number;
   exhausted: boolean;
 }
 
-const dfsResolvePendingGroup = (ctx: DfsContext, cur: SearchState, explore: (s: SearchState) => boolean): boolean => {
-  const { query, cone, relevantBudgets, relevantGroups } = ctx;
-  const groupId = cur.pendingGroups[0]!;
-  const restGroups = cur.pendingGroups.slice(1);
-  const group = query.world.placementChoiceGroups.get(groupId);
-  if (!group) {
-    return explore({ ...cloneSearchState(cur), pendingGroups: restGroups });
-  }
-  const seenVariantSigs = new Set<string>();
-  for (const variant of group.variants) {
-    const next = cloneSearchState(cur);
-    next.pendingGroups.splice(0, next.pendingGroups.length, ...restGroups);
-    applyVariantDeltaToPool({
-      index: query.index,
-      state: query.state,
-      variant,
-      cone,
-      relevantBudgets,
-      relevantGroups,
-      stock: next.stock,
-      rolls: next.rolls,
-      pendingGroups: next.pendingGroups,
-    });
-    const vSig = serializeSearchState(next);
-    if (seenVariantSigs.has(vSig)) {
-      continue;
-    }
-    seenVariantSigs.add(vSig);
-    if (explore(next)) {
+const isMaxTargetPrunedByBound = (query: ConstructiveQuery, ub: number, best: number): boolean =>
+  ub + DUAL_TOL <= best ||
+  (Boolean(query.stopBelowGoal) && query.goal < Number.POSITIVE_INFINITY && ub + DUAL_TOL < query.goal);
+
+const exploreMaxTargetChildren = (ctx: MaxTargetSearchContext, children: readonly SearchState[]): boolean => {
+  for (const next of children) {
+    if (exploreMaxTargetDfs(ctx, next)) {
       return true;
     }
   }
   return false;
 };
 
-const dfsSpendOneBudgetRoll = (
-  ctx: DfsContext,
-  cur: SearchState,
-  bId: string,
-  explore: (s: SearchState) => boolean,
-): boolean => {
-  const rollCount = cur.rolls.get(bId) ?? 0;
-  const ref = ctx.relevantBudgets.get(bId);
-  if (!ref || rollCount <= 0) {
-    return false;
-  }
-  for (const opt of ref.relevantOptions) {
-    const next = cloneSearchState(cur);
-    if (rollCount <= 1) {
-      next.rolls.delete(bId);
-    } else {
-      next.rolls.set(bId, rollCount - 1);
-    }
-    for (const delta of opt.deltas) {
-      next.stock.set(delta.key, addBounded(next.stock.get(delta.key) ?? 0, delta.amount, capForKey(delta.key)));
-    }
-    for (const sub of opt.subRolls) {
-      next.rolls.set(sub.budgetId, addBounded(next.rolls.get(sub.budgetId) ?? 0, sub.count));
-    }
-    if (explore(next)) {
+const exploreMaxTargetActions = (ctx: MaxTargetSearchContext, cur: SearchState): boolean => {
+  const { env, contestedOps } = ctx;
+  for (const op of contestedOps) {
+    if (exploreMaxTargetChildren(ctx, executeSingleOp(env, cur, op))) {
       return true;
     }
   }
-  return false;
-};
-
-const dfsBranchContestedOps = (ctx: DfsContext, cur: SearchState, explore: (s: SearchState) => boolean): boolean => {
-  for (const op of ctx.contestedOps) {
-    const avail = opAvailableRuns(op, cur.stock, cur.runs.get(op.id) ?? 0);
-    if (avail <= 0) {
-      continue;
-    }
-    const next = cloneSearchState(cur);
-    applyOpRuns({
-      op,
-      runs: avail === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : 1,
-      stock: next.stock,
-      runsMap: next.runs,
-      producedTargetItems: ctx.cone.producedTargetItems,
-    });
-    if (explore(next)) {
-      return true;
-    }
-  }
-  return false;
-};
-
-const shouldPruneByDual = (ctx: DfsContext, cur: SearchState): boolean => {
-  const ub = ctx.duals.upperBound(cur);
-  if (ub + DUAL_TOL <= ctx.best) {
-    return true;
-  }
-  return Boolean(
-    ctx.query.stopBelowGoal && ctx.query.goal < Number.POSITIVE_INFINITY && ub + DUAL_TOL < ctx.query.goal,
+  return (
+    exploreMaxTargetChildren(ctx, expandEmbeddedDonorActions(env, cur)) ||
+    exploreMaxTargetChildren(ctx, expandFiniteChargerActions(env, cur))
   );
 };
 
-const firstActiveBudgetId = (
-  rolls: ReadonlyMap<string, number>,
-  relevantBudgets: ReadonlyMap<string, ConeBudgetRef>,
-): string | undefined => {
-  for (const [bId, rollCount] of rolls) {
-    if (rollCount > 0 && relevantBudgets.has(bId)) {
-      return bId;
-    }
+const exploreMaxTargetDfs = (ctx: MaxTargetSearchContext, cur: SearchState): boolean => {
+  const { env, query, uncontestedOps, duals, visited } = ctx;
+  if (!normalizeState(env, cur, uncontestedOps)) {
+    return false;
   }
-  return undefined;
-};
-
-const runBoundedDfs = (ctx: DfsContext, root: SearchState): void => {
-  const { query, cone, uncontestedOps, relevantBudgets, visited } = ctx;
-  const explore = (cur: SearchState): boolean => {
-    collapseUncontested(cur, uncontestedOps, relevantBudgets, cone.producedTargetItems);
-    ctx.best = Math.max(ctx.best, computeScore(cur.stock, cone.targetWeights));
-    if (ctx.best >= query.goal || ctx.best === Number.POSITIVE_INFINITY) {
-      return true;
-    }
-    if (shouldPruneByDual(ctx, cur)) {
-      return false;
-    }
-    const key = serializeSearchState(cur);
-    if (visited.has(key)) {
-      return false;
-    }
-    visited.add(key);
-    ctx.expanded += 1;
-    if (ctx.expanded >= MAX_CONSTRUCTIVE_STATES) {
-      ctx.exhausted = true;
-      return true;
-    }
-    if (cur.pendingGroups.length > 0) {
-      return dfsResolvePendingGroup(ctx, cur, explore);
-    }
-    const nextBudget = firstActiveBudgetId(cur.rolls, relevantBudgets);
-    if (nextBudget !== undefined) {
-      return dfsSpendOneBudgetRoll(ctx, cur, nextBudget, explore);
-    }
-    return dfsBranchContestedOps(ctx, cur, explore);
-  };
-  explore(root);
-};
-
-const hasReplenishingTarget = (query: ConstructiveQuery): boolean => {
-  const { state } = query;
-  for (const itemId of query.itemWeights?.keys() ?? []) {
-    if (state.replenishingItems.has(itemId)) {
-      return true;
-    }
+  ctx.best = Math.max(ctx.best, computeScore(cur.stock, env.cone.targetWeights));
+  if (ctx.best >= query.goal || ctx.best === Number.POSITIVE_INFINITY) {
+    return true;
   }
-  for (const liq of query.liquidWeights?.keys() ?? []) {
-    if (state.replenishingLiquids.has(liq)) {
-      return true;
-    }
+  if (isMaxTargetPrunedByBound(query, duals.upperBound(cur), ctx.best)) {
+    return false;
   }
-  return false;
-};
-
-const seedInitialExclusiveSources = (
-  query: ConstructiveQuery,
-  cone: ConeData,
-): {
-  readonly relevantBudgets: Map<string, ConeBudgetRef>;
-  readonly relevantGroups: Set<string>;
-  readonly initialRolls: Map<string, number>;
-  readonly initialPendingGroups: string[];
-} => {
-  const relevantBudgets = new Map<string, ConeBudgetRef>();
-  const relevantGroups = new Set<string>();
-  const initialRolls = new Map<string, number>();
-  const initialPendingGroups: string[] = [];
-  if (!query.directOnly) {
-    const excl = collectRelevantExclusiveSources(query.world, cone);
-    for (const [id, ref] of excl.relevantBudgets) {
-      relevantBudgets.set(id, ref);
-      if (ref.budget.initialRolls > 0) {
-        initialRolls.set(id, ref.budget.initialRolls);
-      }
-    }
-    for (const id of excl.relevantGroups) {
-      relevantGroups.add(id);
-      if (query.world.placementChoiceGroups.get(id)?.root) {
-        initialPendingGroups.push(id);
-      }
-    }
+  const sig = serializeSearchState(cur, env.cone.trackedChoiceGroups);
+  if (visited.has(sig)) {
+    return false;
   }
-  return { relevantBudgets, relevantGroups, initialRolls, initialPendingGroups };
+  visited.add(sig);
+  ctx.expanded += 1;
+  if (ctx.expanded >= MAX_CONSTRUCTIVE_STATES) {
+    ctx.exhausted = true;
+    return true;
+  }
+  const gId = pickFirstActiveKey(cur.pendingGroupCounts, env.relevantGroups);
+  if (gId !== undefined) {
+    return exploreMaxTargetChildren(ctx, expandChoiceGroupStep(env, cur, gId));
+  }
+  const bId = pickFirstActiveKey(cur.rolls, env.relevantBudgets);
+  if (bId !== undefined) {
+    return exploreMaxTargetChildren(ctx, expandBudgetRollStep(env, cur, bId));
+  }
+  return exploreMaxTargetActions(ctx, cur);
 };
 
 /**
  * Exact bounded constructive allocation witness: returns the maximum realizable target weight
- * (capped at `goal` when reached early) and `unproven: true` if `MAX_CONSTRUCTIVE_STATES` is hit
- * before proving optimality or reaching `goal`.
+ * (capped at `goal` when reached early) and `unproven: true` if `MAX_CONSTRUCTIVE_STATES` or
+ * `RECIPE_COMBINATION_CAP` is hit before proving optimality or reaching `goal`.
  */
 export const solveConstructiveMaxTarget = (query: ConstructiveQuery): ConstructiveResult => {
   if (hasReplenishingTarget(query)) {
     return { value: Number.POSITIVE_INFINITY, unproven: false };
   }
-  const cone = buildBackwardCone(query);
-  const initialStock = seedDirectStock(query, cone);
-  const directScore = computeScore(initialStock, cone.targetWeights);
+  const cone = buildMaxTargetCone(query);
+  const { relevantBudgets, relevantGroups } = query.directOnly
+    ? { relevantBudgets: new Map<string, ConeBudgetRef>(), relevantGroups: new Map<string, ConeGroupRef>() }
+    : collectRelevantExclusiveSources(query.world, cone);
+
+  const env: InternalEnv = {
+    index: query.index,
+    world: query.world,
+    state: query.state,
+    directOnly: query.directOnly,
+    segments: buildPowerPhaseSegments(query.index.registry.dayCycle),
+    cone,
+    relevantBudgets,
+    relevantGroups,
+    lockedByGroup: new Map(),
+    lockedChoices: [],
+    repairTargetMode: false,
+  };
+  const root = seedInitialState(env);
+  if (!root) {
+    return { value: 0, unproven: false };
+  }
+  const directScore = computeScore(root.stock, cone.targetWeights);
   if (directScore >= query.goal) {
     return { value: directScore, unproven: false };
   }
 
-  const { relevantBudgets, relevantGroups, initialRolls, initialPendingGroups } = seedInitialExclusiveSources(
-    query,
-    cone,
-  );
-  const { uncontestedOps, contestedOps } = analyzeOpContention(cone);
-  const root: SearchState = {
-    stock: initialStock,
-    runs: new Map(),
-    rolls: initialRolls,
-    pendingGroups: initialPendingGroups,
-  };
-  collapseUncontested(root, uncontestedOps, relevantBudgets, cone.producedTargetItems);
-
+  const { uncontestedOps, contestedOps } = analyzeContention(env);
+  normalizeState(env, root, uncontestedOps);
   let best = computeScore(root.stock, cone.targetWeights);
   if (best >= query.goal || best === Number.POSITIVE_INFINITY) {
     return { value: best, unproven: false };
   }
 
-  const duals = createDualEvaluator({ query, cone, relevantBudgets, relevantGroups });
+  const duals = createDualEvaluator(env, cone.targetWeights);
   const rootUb = duals.upperBound(root);
+  if (!cone.truncatedCombinations && isMaxTargetPrunedByBound(query, rootUb, best)) {
+    return { value: best, unproven: false };
+  }
+
+  best = Math.max(best, runMaxTargetGreedy({ env, root, uncontestedOps, contestedOps, goal: query.goal }));
   if (
-    rootUb + DUAL_TOL <= best ||
-    (query.stopBelowGoal && query.goal < Number.POSITIVE_INFINITY && rootUb + DUAL_TOL < query.goal)
+    best >= query.goal ||
+    best === Number.POSITIVE_INFINITY ||
+    (!cone.truncatedCombinations && rootUb + DUAL_TOL <= best)
   ) {
     return { value: best, unproven: false };
   }
 
-  best = Math.max(
-    best,
-    runGreedyWitness({ query, cone, root, uncontestedOps, contestedOps, relevantBudgets, relevantGroups }),
-  );
-  if (best >= query.goal || best === Number.POSITIVE_INFINITY || rootUb + DUAL_TOL <= best) {
-    return { value: best, unproven: false };
-  }
-
-  const ctx: DfsContext = {
+  const ctx: MaxTargetSearchContext = {
+    env,
     query,
-    cone,
     uncontestedOps,
     contestedOps,
-    relevantBudgets,
-    relevantGroups,
     duals,
-    visited: new Set(),
+    visited: new Set<string>(),
     best,
     expanded: 0,
     exhausted: false,
   };
-  runBoundedDfs(ctx, root);
+  exploreMaxTargetDfs(ctx, root);
+  const reachedGoal = ctx.best >= query.goal || ctx.best === Number.POSITIVE_INFINITY;
   return {
     value: ctx.best,
-    unproven: ctx.exhausted && ctx.best < query.goal && ctx.best < Number.POSITIVE_INFINITY,
+    unproven: (ctx.exhausted || cone.truncatedCombinations) && !reachedGoal,
   };
+};
+
+// ---- Shared locked choice-group helpers ----
+
+const buildChildGroupParentMap = (
+  world: WorldSources,
+): Map<string, { readonly groupId: string; readonly variantIdx: number }> => {
+  const parentOf = new Map<string, { readonly groupId: string; readonly variantIdx: number }>();
+  for (const [gId, group] of world.placementChoiceGroups) {
+    for (let vIdx = 0; vIdx < group.variants.length; vIdx += 1) {
+      for (const childId of group.variants[vIdx]!.childGroups) {
+        parentOf.set(childId, { groupId: gId, variantIdx: vIdx });
+      }
+    }
+  }
+  return parentOf;
+};
+
+const propagateLockedAncestorGroups = (
+  parentOf: ReadonlyMap<string, { readonly groupId: string; readonly variantIdx: number }>,
+  lockedByGroup: Map<string, Map<number, number>>,
+  trackedGroups: Set<string>,
+): void => {
+  const queue = [...lockedByGroup.keys()];
+  while (queue.length > 0) {
+    const gId = queue.pop()!;
+    const par = parentOf.get(gId);
+    if (!par) {
+      continue;
+    }
+    trackedGroups.add(par.groupId);
+    let m = lockedByGroup.get(par.groupId);
+    if (!m) {
+      m = new Map();
+      lockedByGroup.set(par.groupId, m);
+    }
+    if ((m.get(par.variantIdx) ?? 0) < 1) {
+      m.set(par.variantIdx, 1);
+      queue.push(par.groupId);
+    }
+  }
+};
+
+const buildLockedGroupMap = (
+  world: WorldSources,
+  lockedChoices: readonly ExclusiveTag[],
+  trackedGroups: Set<string>,
+): Map<string, Map<number, number>> => {
+  const lockedByGroup = new Map<string, Map<number, number>>();
+  for (const tag of lockedChoices) {
+    trackedGroups.add(tag.group);
+    let m = lockedByGroup.get(tag.group);
+    if (!m) {
+      m = new Map();
+      lockedByGroup.set(tag.group, m);
+    }
+    m.set(tag.variant, Math.max(m.get(tag.variant) ?? 0, tag.minCount ?? 1));
+  }
+  propagateLockedAncestorGroups(buildChildGroupParentMap(world), lockedByGroup, trackedGroups);
+  return lockedByGroup;
+};
+
+// ---- Shared deficit index and backward deficit propagation (used by Bundle & RecipeWitness) ----
+
+interface RecipeDeficit {
+  readonly distByKey: Map<string, number>;
+  readonly activeBudgets: Set<string>;
+  readonly activeGroups: Set<string>;
+  readonly requiredChoiceVariants: Set<string>;
+  readonly needDamagedTarget: boolean;
+}
+
+interface RecipeDeficitIndex {
+  readonly opsByOutputKey: Map<string, ConstructiveOp[]>;
+  readonly contestedOpsByOutputKey: Map<string, ConstructiveOp[]>;
+  readonly condByFurn: Map<string, WorldSources['conditionallyRemovableFurniture'][number][]>;
+  readonly budgetsByKey: Map<string, string[]>;
+  readonly damagedItemBudgets: Map<string, string[]>;
+  readonly budgetParents: Map<string, string[]>;
+  readonly groupsByKey: Map<string, string[]>;
+  readonly damagedItemGroups: Map<string, string[]>;
+  readonly damagedFurnGroups: Map<string, string[]>;
+  readonly groupsByBudget: Map<string, string[]>;
+  readonly groupParents: Map<string, string[]>;
+}
+
+const pushMapList = <K, V>(map: Map<K, V[]>, key: K, value: V): void => {
+  let list = map.get(key);
+  if (!list) {
+    list = [];
+    map.set(key, list);
+  }
+  list.push(value);
+};
+
+const pushMapUnique = (map: Map<string, string[]>, key: string, value: string): void => {
+  const list = map.get(key);
+  if (!list) {
+    map.set(key, [value]);
+    return;
+  }
+  if (list.at(-1) !== value && !list.includes(value)) {
+    list.push(value);
+  }
+};
+
+const indexOpsByOutputKey = (ops: readonly ConstructiveOp[]): Map<string, ConstructiveOp[]> => {
+  const outMap = new Map<string, ConstructiveOp[]>();
+  for (const op of ops) {
+    for (const out of op.outputs) {
+      pushMapList(outMap, out.key, op);
+    }
+  }
+  return outMap;
+};
+
+const indexEmbeddedDonorLiquidDeficit = (
+  cone: ConeData,
+  donors: readonly { readonly donor: { readonly liquids: readonly { readonly liquid: string }[] } }[] | undefined,
+  keyMap: Map<string, string[]>,
+  targetId: string,
+): void => {
+  for (const emb of donors ?? []) {
+    for (const l of emb.donor.liquids) {
+      if (cone.coneLiquids.has(l.liquid)) {
+        pushMapUnique(keyMap, `${LIQ_PFX}${l.liquid}`, targetId);
+      }
+    }
+  }
+};
+
+const indexBudgetOptionStockDeficit = (
+  cone: ConeData,
+  bId: string,
+  opt: LootRollOption,
+  budgetsByKey: Map<string, string[]>,
+): void => {
+  for (const e of opt.items) {
+    if (cone.coneItems.has(e.item)) {
+      pushMapUnique(budgetsByKey, `${ITEM_PFX}${e.item}`, bId);
+    }
+  }
+  for (const l of opt.liquids) {
+    if (cone.coneLiquids.has(l.liquid)) {
+      pushMapUnique(budgetsByKey, `${LIQ_PFX}${l.liquid}`, bId);
+    }
+  }
+  for (const a of opt.actorTypes ?? []) {
+    if (cone.coneActorDamageIds.has(a)) {
+      pushMapUnique(budgetsByKey, `${ACTOR_PFX}${a}`, bId);
+    }
+  }
+};
+
+const indexBudgetOptionDeficit = (params: {
+  readonly env: InternalEnv;
+  readonly bId: string;
+  readonly opt: LootRollOption;
+  readonly budgetsByKey: Map<string, string[]>;
+  readonly damagedItemBudgets: Map<string, string[]>;
+  readonly budgetParents: Map<string, string[]>;
+}): void => {
+  const { env, bId, opt, budgetsByKey, damagedItemBudgets, budgetParents } = params;
+  const { cone, relevantBudgets } = env;
+  indexBudgetOptionStockDeficit(cone, bId, opt, budgetsByKey);
+  for (const dmg of opt.damagedItems ?? []) {
+    if (cone.coneDamagedItems.has(dmg.item)) {
+      pushMapUnique(damagedItemBudgets, dmg.item, bId);
+    }
+  }
+  indexEmbeddedDonorLiquidDeficit(cone, opt.embeddedDonors, budgetsByKey, bId);
+  for (const sub of opt.subRolls) {
+    if (relevantBudgets.has(sub.budgetId)) {
+      pushMapUnique(budgetParents, sub.budgetId, bId);
+    }
+  }
+};
+
+const indexVariantFurnitureDeficit = (params: {
+  readonly env: InternalEnv;
+  readonly gId: string;
+  readonly v: PlacementVariantDelta;
+  readonly groupsByKey: Map<string, string[]>;
+}): void => {
+  const { env, gId, v, groupsByKey } = params;
+  const { index, cone } = env;
+  const indexHousing = (furnId: string) => {
+    if (!cone.housingFurniture.has(furnId)) {
+      return;
+    }
+    for (const sl of index.partBlueprintByFurniture.get(furnId)?.slots ?? []) {
+      pushMapUnique(groupsByKey, `${SLOT_PFX}${furnId}:${sl.id}`, gId);
+    }
+  };
+  for (const f of v.removableFurniture) {
+    if (cone.coneFurniture.has(f.furniture)) {
+      pushMapUnique(groupsByKey, `${FURN_REM_PFX}${f.furniture}`, gId);
+    }
+    indexHousing(f.furniture);
+  }
+  for (const f of v.fixedFurniture) {
+    if (cone.coneFurniture.has(f.furniture)) {
+      pushMapUnique(groupsByKey, `${FURN_FIX_PFX}${f.furniture}`, gId);
+      pushMapUnique(groupsByKey, `${FURN_ESS_PFX}${f.furniture}`, gId);
+    }
+    indexHousing(f.furniture);
+  }
+};
+
+const indexVariantStockDeficit = (params: {
+  readonly env: InternalEnv;
+  readonly gId: string;
+  readonly v: PlacementVariantDelta;
+  readonly groupsByKey: Map<string, string[]>;
+}): void => {
+  const { env, gId, v, groupsByKey } = params;
+  const { cone } = env;
+  for (const e of v.items) {
+    if (cone.coneItems.has(e.item)) {
+      pushMapUnique(groupsByKey, `${ITEM_PFX}${e.item}`, gId);
+    }
+  }
+  for (const l of v.liquids) {
+    if (cone.coneLiquids.has(l.liquid)) {
+      pushMapUnique(groupsByKey, `${LIQ_PFX}${l.liquid}`, gId);
+    }
+  }
+  for (const b of v.boardings) {
+    if (cone.coneBoardings.has(b.boarding)) {
+      pushMapUnique(groupsByKey, `${BOARD_PFX}${b.boarding}`, gId);
+    }
+  }
+  for (const bl of v.blocks) {
+    if (cone.coneBlocks.has(bl)) {
+      pushMapUnique(groupsByKey, `${BLOCK_PFX}${bl}`, gId);
+    }
+  }
+  for (const a of v.actorTypes) {
+    if (cone.coneActorDamageIds.has(a.actor)) {
+      pushMapUnique(groupsByKey, `${ACTOR_PFX}${a.actor}`, gId);
+    }
+  }
+};
+
+const indexVariantExtrasDeficit = (params: {
+  readonly env: InternalEnv;
+  readonly gId: string;
+  readonly v: PlacementVariantDelta;
+  readonly groupsByKey: Map<string, string[]>;
+  readonly damagedItemGroups: Map<string, string[]>;
+  readonly damagedFurnGroups: Map<string, string[]>;
+  readonly groupsByBudget: Map<string, string[]>;
+  readonly groupParents: Map<string, string[]>;
+}): void => {
+  const { env, gId, v, groupsByKey, damagedItemGroups, damagedFurnGroups, groupsByBudget, groupParents } = params;
+  const { cone, relevantBudgets, relevantGroups } = env;
+  for (const dmg of v.damagedItems) {
+    if (cone.coneDamagedItems.has(dmg.item)) {
+      pushMapUnique(damagedItemGroups, dmg.item, gId);
+    }
+  }
+  for (const dmg of v.damagedFurniture) {
+    if (cone.coneDamagedFurniture.has(dmg.furniture)) {
+      pushMapUnique(damagedFurnGroups, dmg.furniture, gId);
+    }
+  }
+  indexEmbeddedDonorLiquidDeficit(cone, v.embeddedDonors, groupsByKey, gId);
+  for (const r of v.lootRolls) {
+    if (relevantBudgets.has(r.budgetId)) {
+      pushMapUnique(groupsByBudget, r.budgetId, gId);
+    }
+  }
+  for (const c of v.childGroups) {
+    if (relevantGroups.has(c)) {
+      pushMapUnique(groupParents, c, gId);
+    }
+  }
+};
+
+const buildRecipeDeficitIndex = (env: InternalEnv, contestedOps: readonly ConstructiveOp[]): RecipeDeficitIndex => {
+  const { cone, world, relevantBudgets, relevantGroups } = env;
+  const opsByOutputKey = indexOpsByOutputKey(cone.ops);
+  const contestedOpsByOutputKey = indexOpsByOutputKey(contestedOps);
+  const condByFurn = new Map<string, WorldSources['conditionallyRemovableFurniture'][number][]>();
+  for (const cond of world.conditionallyRemovableFurniture) {
+    if (cone.coneFurniture.has(cond.furniture)) {
+      pushMapList(condByFurn, cond.furniture, cond);
+    }
+  }
+  const budgetsByKey = new Map<string, string[]>();
+  const damagedItemBudgets = new Map<string, string[]>();
+  const budgetParents = new Map<string, string[]>();
+  for (const [bId, ref] of relevantBudgets) {
+    for (const opt of ref.options) {
+      indexBudgetOptionDeficit({ env, bId, opt, budgetsByKey, damagedItemBudgets, budgetParents });
+    }
+  }
+  const groupsByKey = new Map<string, string[]>();
+  const damagedItemGroups = new Map<string, string[]>();
+  const damagedFurnGroups = new Map<string, string[]>();
+  const groupsByBudget = new Map<string, string[]>();
+  const groupParents = new Map<string, string[]>();
+  for (const [gId, ref] of relevantGroups) {
+    for (const pv of ref.variants) {
+      const v = pv.variant;
+      indexVariantStockDeficit({ env, gId, v, groupsByKey });
+      indexVariantFurnitureDeficit({ env, gId, v, groupsByKey });
+      indexVariantExtrasDeficit({
+        env,
+        gId,
+        v,
+        groupsByKey,
+        damagedItemGroups,
+        damagedFurnGroups,
+        groupsByBudget,
+        groupParents,
+      });
+    }
+  }
+  return {
+    opsByOutputKey,
+    contestedOpsByOutputKey,
+    condByFurn,
+    budgetsByKey,
+    damagedItemBudgets,
+    budgetParents,
+    groupsByKey,
+    damagedItemGroups,
+    damagedFurnGroups,
+    groupsByBudget,
+    groupParents,
+  };
+};
+
+const activeWorkstationBonus = (env: InternalEnv, s: SearchState, station: string | undefined): number => {
+  if (station === undefined) {
+    return 0;
+  }
+  let best = 0;
+  for (const fId of env.index.furnitureByWorkstation.get(station) ?? []) {
+    const def = env.index.registry.furniture.get(fId);
+    if (def?.workstation && isWorkstationActiveInState(env, s, fId) && def.workstation.workFactorBonus > best) {
+      best = def.workstation.workFactorBonus;
+    }
+  }
+  return best;
+};
+
+const cellCoversToolDrainInState = (env: InternalEnv, s: SearchState, cellId: string, drain: number): boolean => {
+  const cDef = env.index.registry.items.get(cellId)?.consumable;
+  if (!cDef || (s.stock.get(`${ITEM_PFX}${cellId}`) ?? 0) < 1) {
+    return false;
+  }
+  if (env.state.replenishingItems.has(cellId) && cDef.capacity >= drain - EPSILON) {
+    return true;
+  }
+  if (cDef.rechargeable && cDef.capacity >= drain - EPSILON && hasInfiniteChargerInState(env, s, cellId)) {
+    return true;
+  }
+  return (s.consumableCells.get(cellId) ?? []).some((bin) => bin.count >= 1 && bin.charge >= drain - EPSILON);
+};
+
+const toolEntryCoversQualityDrain = (
+  env: InternalEnv,
+  s: SearchState,
+  toolItem: string,
+  durationGameSeconds: number,
+): boolean => {
+  const slot = env.index.registry.items.get(toolItem)?.consumableSlot;
+  const drain = slot ? slot.drainPerGameHour * durationGameSeconds : 0;
+  if (!slot || drain <= EPSILON) {
+    return true;
+  }
+  return slot.accepts.some((cellId) => cellCoversToolDrainInState(env, s, cellId, drain));
+};
+
+const stateSatisfiesQualityInState = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly quality: string;
+  readonly level: number;
+  readonly durationGameSeconds: number;
+}): boolean => {
+  const { env, s, quality, level, durationGameSeconds } = params;
+  if (stateMeetsQualityWithoutFuel({ env, s, quality, level, allowFuelledWithZeroDrain: false })) {
+    return true;
+  }
+  for (const entry of env.index.itemsByQuality.get(quality) ?? []) {
+    if (entry.level < level || (s.stock.get(`${ITEM_PFX}${entry.item}`) ?? 0) < 1) {
+      continue;
+    }
+    if (toolEntryCoversQualityDrain(env, s, entry.item, durationGameSeconds)) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const witnessChoiceAndNodeMissingCost = (s: SearchState, w: PowerGridWitness): number => {
+  let missing = 0;
+  for (const tag of w.exclusiveChoices) {
+    const have = getChoiceCount(s, tag.group, tag.variant);
+    const need = tag.minCount ?? 1;
+    if (have < need) {
+      missing += (need - have) * 4;
+    }
+  }
+  const meta = compiledWitnessMeta(w);
+  for (const [ent, need] of meta.reqCounts) {
+    const have = s.stock.get(`${PROD_FURN_PFX}${ent}`) ?? 0;
+    if (have < need) {
+      missing += (need - have) * 3;
+    }
+  }
+  for (const [nf, need] of meta.nodeCounts) {
+    const have = furnCount(s.stock, nf);
+    if (have < need) {
+      missing += (need - have) * 2;
+    }
+  }
+  return missing;
+};
+
+const witnessMissingCost = (env: InternalEnv, s: SearchState, w: PowerGridWitness): number => {
+  let missing = witnessChoiceAndNodeMissingCost(s, w);
+  if (w.cablesNeeded > 0) {
+    const haveCables = totalCablesInStock(env.index, s.stock);
+    if (haveCables < w.cablesNeeded) {
+      missing += w.cablesNeeded - haveCables;
+    }
+  }
+  for (const liq of w.tankLiquids) {
+    if ((s.stock.get(`${LIQ_PFX}${liq}`) ?? 0) <= EPSILON) {
+      missing += 2;
+    }
+  }
+  return missing;
+};
+
+const seedSingleWitnessNodeAndEntityDeps = (
+  s: SearchState,
+  w: PowerGridWitness,
+  addSeed: (k: string) => void,
+): void => {
+  const meta = compiledWitnessMeta(w);
+  for (const [ent, need] of meta.reqCounts) {
+    if ((s.stock.get(`${PROD_FURN_PFX}${ent}`) ?? 0) < need) {
+      addSeed(`${PROD_FURN_PFX}${ent}`);
+    }
+    if (furnCount(s.stock, ent) < need) {
+      addSeed(`${FURN_REM_PFX}${ent}`);
+    }
+  }
+  for (const [nf, need] of meta.nodeCounts) {
+    if (furnCount(s.stock, nf) < need) {
+      addSeed(`${FURN_REM_PFX}${nf}`);
+      addSeed(`${FURN_FIX_PFX}${nf}`);
+      addSeed(`${FURN_ESS_PFX}${nf}`);
+    }
+  }
+};
+
+const seedSingleWitnessDeps = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly w: PowerGridWitness;
+  readonly addSeed: (k: string) => void;
+  readonly activeGroups: Set<string>;
+  readonly requiredChoiceVariants: Set<string> | undefined;
+}): void => {
+  const { env, s, w, addSeed, activeGroups, requiredChoiceVariants } = params;
+  for (const tag of w.exclusiveChoices) {
+    if (getChoiceCount(s, tag.group, tag.variant) < (tag.minCount ?? 1)) {
+      activeGroups.add(tag.group);
+      requiredChoiceVariants?.add(choiceCountKey(tag.group, tag.variant));
+    }
+  }
+  seedSingleWitnessNodeAndEntityDeps(s, w, addSeed);
+  for (const liq of w.tankLiquids) {
+    addSeed(`${LIQ_PFX}${liq}`);
+  }
+  if (w.cablesNeeded > 0 && totalCablesInStock(env.index, s.stock) < w.cablesNeeded) {
+    for (const cId of env.index.cableItems) {
+      if (env.state.items.has(cId)) {
+        addSeed(`${ITEM_PFX}${cId}`);
+      }
+    }
+  }
+};
+
+const seedWitnessDeficitDeps = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly fId: string;
+  readonly minCoverGameSeconds: number;
+  readonly addSeed: (k: string) => void;
+  readonly activeGroups: Set<string>;
+  readonly requiredChoiceVariants: Set<string>;
+  readonly singleBestWitness?: boolean | undefined;
+}): void => {
+  const {
+    env,
+    s,
+    fId,
+    minCoverGameSeconds,
+    addSeed,
+    activeGroups,
+    requiredChoiceVariants,
+    singleBestWitness = false,
+  } = params;
+  if (furnCount(s.stock, fId) < 1) {
+    addSeed(`${FURN_REM_PFX}${fId}`);
+    addSeed(`${FURN_FIX_PFX}${fId}`);
+    addSeed(`${FURN_ESS_PFX}${fId}`);
+  }
+  const viable: PowerGridWitness[] = [];
+  let bestW: PowerGridWitness | undefined;
+  let bestCost = Number.POSITIVE_INFINITY;
+  for (const w of witnessesForFurniture(env.state, fId)) {
+    if (w.maxCoverGameSeconds < minCoverGameSeconds - EPSILON) {
+      continue;
+    }
+    viable.push(w);
+    const cost = witnessMissingCost(env, s, w);
+    if (
+      bestW === undefined ||
+      cost < bestCost ||
+      (cost === bestCost && w.maxCoverGameSeconds > bestW.maxCoverGameSeconds)
+    ) {
+      bestW = w;
+      bestCost = cost;
+    }
+  }
+  if (!bestW) {
+    return;
+  }
+  seedSingleWitnessDeps({ env, s, w: bestW, addSeed, activeGroups, requiredChoiceVariants });
+  if (singleBestWitness) {
+    return;
+  }
+  // In exact explore: seed deps of all viable witnesses for completeness, but steer
+  // requiredChoiceVariants strictly toward the single closest witness so conflicting variants don't tie.
+  for (const w of viable) {
+    if (w !== bestW) {
+      seedSingleWitnessDeps({ env, s, w, addSeed, activeGroups, requiredChoiceVariants: undefined });
+    }
+  }
+};
+
+const seedQualityItemFuelDeps = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly itemId: string;
+  readonly addKey: (k: string) => void;
+  readonly activeGroups: Set<string>;
+  readonly requiredChoiceVariants: Set<string>;
+}): void => {
+  const { env, s, itemId, addKey, activeGroups, requiredChoiceVariants } = params;
+  const { index, state, world } = env;
+  for (const cId of index.registry.items.get(itemId)?.consumableSlot?.accepts ?? []) {
+    if (!state.items.has(cId)) {
+      continue;
+    }
+    addKey(`${ITEM_PFX}${cId}`);
+    if (!index.registry.items.get(cId)?.consumable?.rechargeable) {
+      continue;
+    }
+    for (const ch of index.chargersAcceptingCell.get(cId) ?? []) {
+      if (world.placedFurniture.has(ch) || state.craftableEntities.has(ch)) {
+        seedWitnessDeficitDeps({
+          env,
+          s,
+          fId: ch,
+          minCoverGameSeconds: 1,
+          addSeed: addKey,
+          activeGroups,
+          requiredChoiceVariants,
+        });
+      }
+    }
+  }
+};
+
+const seedQualityDeficitDeps = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly q: string;
+  readonly lvl: number;
+  readonly addKey: (k: string) => void;
+  readonly activeGroups: Set<string>;
+  readonly requiredChoiceVariants: Set<string>;
+}): void => {
+  const { env, s, q, lvl, addKey, activeGroups, requiredChoiceVariants } = params;
+  const { index, state } = env;
+  for (const e of index.itemsByQuality.get(q) ?? []) {
+    if (e.level < lvl || !state.items.has(e.item)) {
+      continue;
+    }
+    addKey(`${ITEM_PFX}${e.item}`);
+    if (e.hasConsumableSlot) {
+      seedQualityItemFuelDeps({ env, s, itemId: e.item, addKey, activeGroups, requiredChoiceVariants });
+    }
+  }
+  for (const furnIds of index.furnitureByWorkstation.values()) {
+    for (const fId of furnIds) {
+      const def = index.registry.furniture.get(fId);
+      if (def?.workstation && (def.workstation.qualities[q] ?? 0) >= lvl) {
+        seedWitnessDeficitDeps({
+          env,
+          s,
+          fId,
+          minCoverGameSeconds: 1,
+          addSeed: addKey,
+          activeGroups,
+          requiredChoiceVariants,
+        });
+      }
+    }
+  }
+};
+
+const propagateOpInputsDeficit = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly op: ConstructiveOp;
+  readonly hasQualities: boolean;
+  readonly nextDist: number;
+  readonly addKey: (k: string, d: number) => void;
+}): void => {
+  const { env, s, op, hasQualities, nextDist, addKey } = params;
+  const { state, index } = env;
+  for (const inp of op.inputs) {
+    const itemId = inp.key.startsWith(ITEM_PFX) ? inp.key.slice(ITEM_PFX.length) : undefined;
+    const preserveTool = hasQualities && itemId !== undefined && index.registry.items.get(itemId)?.tool !== undefined;
+    const keep = itemId !== undefined && (state.preserveSoleItems?.has(itemId) || preserveTool) ? 1 : 0;
+    if ((s.stock.get(inp.key) ?? 0) < inp.amount + keep - EPSILON) {
+      addKey(inp.key, nextDist);
+    }
+  }
+};
+
+const propagateOpWorkstationDeficit = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly op: ConstructiveOp;
+  readonly nextDist: number;
+  readonly addKey: (k: string, d: number) => void;
+  readonly activeGroups: Set<string>;
+  readonly requiredChoiceVariants: Set<string>;
+}): void => {
+  const { env, s, op, nextDist, addKey, activeGroups, requiredChoiceVariants } = params;
+  if (op.workstation === undefined) {
+    return;
+  }
+  const { index, state } = env;
+  const providers = index.furnitureByWorkstation.get(op.workstation) ?? [];
+  if (providers.some((fId) => isWorkstationActiveInState(env, s, fId))) {
+    return;
+  }
+  const opDur =
+    op.kind.tag === 'recipe' ? recipeWorkDurationSeconds(index.registry, op.kind.recipe, state.skills, 0) : 1;
+  for (const fId of providers) {
+    seedWitnessDeficitDeps({
+      env,
+      s,
+      fId,
+      minCoverGameSeconds: opDur,
+      addSeed: (wk) => addKey(wk, nextDist),
+      activeGroups,
+      requiredChoiceVariants,
+    });
+  }
+};
+
+const propagateOpWorkstationAndQualitiesDeficit = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly op: ConstructiveOp;
+  readonly opQualEntries: readonly (readonly [string, number])[] | undefined;
+  readonly nextDist: number;
+  readonly addKey: (k: string, d: number) => void;
+  readonly activeGroups: Set<string>;
+  readonly requiredChoiceVariants: Set<string>;
+}): void => {
+  const { env, s, op, opQualEntries, nextDist, addKey, activeGroups, requiredChoiceVariants } = params;
+  propagateOpWorkstationDeficit({ env, s, op, nextDist, addKey, activeGroups, requiredChoiceVariants });
+  if (!opQualEntries || opQualEntries.length === 0) {
+    return;
+  }
+  const { index, state } = env;
+  const opDur =
+    op.kind.tag === 'recipe'
+      ? recipeWorkDurationSeconds(
+          index.registry,
+          op.kind.recipe,
+          state.skills,
+          activeWorkstationBonus(env, s, op.workstation),
+        )
+      : 0;
+  for (const [q, lvl] of opQualEntries) {
+    if (!stateSatisfiesQualityInState({ env, s, quality: q, level: lvl, durationGameSeconds: opDur })) {
+      seedQualityDeficitDeps({
+        env,
+        s,
+        q,
+        lvl,
+        addKey: (qk) => addKey(qk, nextDist),
+        activeGroups,
+        requiredChoiceVariants,
+      });
+    }
+  }
+};
+
+const propagateOpSpecialDepsDeficit = (
+  env: InternalEnv,
+  s: SearchState,
+  op: ConstructiveOp,
+  addNext: (k: string) => void,
+): void => {
+  if (op.kind.tag === 'vehiclePeel') {
+    for (const bl of op.kind.blockers) {
+      const vk = `${VEH_PFX}${op.kind.vIdx}:${bl}`;
+      if ((s.stock.get(vk) ?? 0) < 1) {
+        addNext(vk);
+      }
+    }
+    return;
+  }
+  if (op.kind.tag !== 'firearmShot') {
+    return;
+  }
+  const guns = env.index.firearmsByCalibre.get(op.kind.calibre) ?? [];
+  if (guns.some((g) => (s.stock.get(`${ITEM_PFX}${g}`) ?? 0) >= 1)) {
+    return;
+  }
+  for (const gun of guns) {
+    if (env.state.items.has(gun)) {
+      addNext(`${ITEM_PFX}${gun}`);
+    }
+  }
+};
+
+const propagateMissingQualityItems = (
+  env: InternalEnv,
+  s: SearchState,
+  qualities: Readonly<Record<string, number>> | undefined,
+  addNext: (k: string) => void,
+): void => {
+  for (const [q, lvl] of Object.entries(qualities ?? {})) {
+    if (stateMeetsQualityWithoutFuel({ env, s, quality: q, level: lvl, allowFuelledWithZeroDrain: false })) {
+      continue;
+    }
+    for (const e of env.index.itemsByQuality.get(q) ?? []) {
+      if (e.level >= lvl && env.state.items.has(e.item)) {
+        addNext(`${ITEM_PFX}${e.item}`);
+      }
+    }
+  }
+};
+
+const propagateConditionalFurnitureDeficit = (params: {
+  readonly env: InternalEnv;
+  readonly deficitIndex: RecipeDeficitIndex;
+  readonly s: SearchState;
+  readonly fId: string;
+  readonly addNext: (k: string) => void;
+  readonly activeGroups: Set<string>;
+  readonly requiredChoiceVariants: Set<string>;
+}): void => {
+  const { env, deficitIndex, s, fId, addNext, activeGroups, requiredChoiceVariants } = params;
+  for (const cond of deficitIndex.condByFurn.get(fId) ?? []) {
+    if ((s.stock.get(`${FURN_FIX_PFX}${fId}`) ?? 0) < 1) {
+      addNext(`${FURN_FIX_PFX}${fId}`);
+    }
+    for (const tag of cond.exclusiveChoices ?? []) {
+      if (getChoiceCount(s, tag.group, tag.variant) < (tag.minCount ?? 1)) {
+        activeGroups.add(tag.group);
+        requiredChoiceVariants.add(choiceCountKey(tag.group, tag.variant));
+      }
+    }
+    for (const blId of cond.blockers) {
+      const work = env.index.registry.furniture.get(blId)?.takeApart?.yield;
+      propagateMissingQualityItems(env, s, work?.qualities, addNext);
+    }
+  }
+};
+
+const propagateLiquidDeficit = (env: InternalEnv, s: SearchState, liq: string, addNext: (k: string) => void): void => {
+  const { index, state, cone } = env;
+  for (const embItem of cone.embeddedDonorItems) {
+    if ((s.stock.get(`${ITEM_PFX}${embItem}`) ?? 0) < 1) {
+      addNext(`${ITEM_PFX}${embItem}`);
+    }
+    const def = index.registry.items.get(embItem);
+    propagateMissingQualityItems(env, s, def?.disassembly?.qualities, addNext);
+  }
+  if (stateHasFillableVessel(index, s, liq)) {
+    return;
+  }
+  for (const v of [...(index.fillableVesselsByLiquid.get(liq) ?? []), ...index.anyFillableVessels]) {
+    if (state.items.has(v)) {
+      addNext(`${ITEM_PFX}${v}`);
+    }
+  }
+};
+
+const collectActiveBudgetsForDeficit = (
+  env: InternalEnv,
+  deficitIndex: RecipeDeficitIndex,
+  distByKey: ReadonlyMap<string, number>,
+  needDamagedTarget: boolean,
+): Set<string> => {
+  const activeBudgets = new Set<string>();
+  const bQueue: string[] = [];
+  const enqueueBudget = (bId: string) => {
+    if (!activeBudgets.has(bId)) {
+      activeBudgets.add(bId);
+      bQueue.push(bId);
+    }
+  };
+  for (const k of distByKey.keys()) {
+    for (const bId of deficitIndex.budgetsByKey.get(k) ?? []) {
+      enqueueBudget(bId);
+    }
+  }
+  if (needDamagedTarget) {
+    for (const itemId of env.cone.coneDamagedItems) {
+      for (const bId of deficitIndex.damagedItemBudgets.get(itemId) ?? []) {
+        enqueueBudget(bId);
+      }
+    }
+  }
+  let bHead = 0;
+  while (bHead < bQueue.length) {
+    const bId = bQueue[bHead]!;
+    bHead += 1;
+    for (const parentId of deficitIndex.budgetParents.get(bId) ?? []) {
+      enqueueBudget(parentId);
+    }
+  }
+  return activeBudgets;
+};
+
+const enqueueDamagedTargetGroups = (
+  cone: ConeData,
+  deficitIndex: RecipeDeficitIndex,
+  enqueueGroup: (gId: string) => void,
+): void => {
+  for (const itemId of cone.coneDamagedItems) {
+    for (const gId of deficitIndex.damagedItemGroups.get(itemId) ?? []) {
+      enqueueGroup(gId);
+    }
+  }
+  for (const furnId of cone.coneDamagedFurniture) {
+    for (const gId of deficitIndex.damagedFurnGroups.get(furnId) ?? []) {
+      enqueueGroup(gId);
+    }
+  }
+};
+
+const enqueueAncestorIds = (
+  parentsById: ReadonlyMap<string, readonly string[]>,
+  queue: string[],
+  enqueue: (id: string) => void,
+): void => {
+  let head = 0;
+  while (head < queue.length) {
+    const id = queue[head]!;
+    head += 1;
+    for (const parentId of parentsById.get(id) ?? []) {
+      enqueue(parentId);
+    }
+  }
+};
+
+const collectActiveGroupsForDeficit = (params: {
+  readonly env: InternalEnv;
+  readonly deficitIndex: RecipeDeficitIndex;
+  readonly distByKey: ReadonlyMap<string, number>;
+  readonly activeBudgets: ReadonlySet<string>;
+  readonly activeGroups: Set<string>;
+  readonly needDamagedTarget: boolean;
+}): void => {
+  const { env, deficitIndex, distByKey, activeBudgets, activeGroups, needDamagedTarget } = params;
+  const gQueue: string[] = [...activeGroups];
+  const enqueueGroup = (gId: string) => {
+    if (!activeGroups.has(gId)) {
+      activeGroups.add(gId);
+      gQueue.push(gId);
+    }
+  };
+  for (const k of distByKey.keys()) {
+    for (const gId of deficitIndex.groupsByKey.get(k) ?? []) {
+      enqueueGroup(gId);
+    }
+  }
+  for (const bId of activeBudgets) {
+    for (const gId of deficitIndex.groupsByBudget.get(bId) ?? []) {
+      enqueueGroup(gId);
+    }
+  }
+  if (needDamagedTarget) {
+    enqueueDamagedTargetGroups(env.cone, deficitIndex, enqueueGroup);
+  }
+  enqueueAncestorIds(deficitIndex.groupParents, gQueue, enqueueGroup);
+};
+
+const propagateDeficitBackward = (params: {
+  readonly env: InternalEnv;
+  readonly deficitIndex: RecipeDeficitIndex;
+  readonly s: SearchState;
+  readonly distByKey: Map<string, number>;
+  readonly queue: string[];
+  readonly activeGroups: Set<string>;
+  readonly requiredChoiceVariants: Set<string>;
+  readonly needDamagedTarget: boolean;
+}): RecipeDeficit => {
+  const { env, deficitIndex, s, distByKey, queue, activeGroups, requiredChoiceVariants, needDamagedTarget } = params;
+  const addKey = (k: string, d: number) => {
+    const prev = distByKey.get(k);
+    if (prev === undefined || d < prev) {
+      distByKey.set(k, d);
+      queue.push(k);
+    }
+  };
+
+  let qHead = 0;
+  while (qHead < queue.length) {
+    const k = queue[qHead]!;
+    qHead += 1;
+    const nextDist = distByKey.get(k)! + 1;
+    const addNext = (nk: string) => addKey(nk, nextDist);
+    for (const op of deficitIndex.opsByOutputKey.get(k) ?? []) {
+      const opQualEntries = op.qualities ? Object.entries(op.qualities) : undefined;
+      propagateOpInputsDeficit({ env, s, op, hasQualities: Boolean(opQualEntries?.length), nextDist, addKey });
+      propagateOpWorkstationAndQualitiesDeficit({
+        env,
+        s,
+        op,
+        opQualEntries,
+        nextDist,
+        addKey,
+        activeGroups,
+        requiredChoiceVariants,
+      });
+      propagateOpSpecialDepsDeficit(env, s, op, addNext);
+    }
+    if (k.startsWith(FURN_REM_PFX)) {
+      propagateConditionalFurnitureDeficit({
+        env,
+        deficitIndex,
+        s,
+        fId: k.slice(FURN_REM_PFX.length),
+        addNext,
+        activeGroups,
+        requiredChoiceVariants,
+      });
+    }
+    if (k.startsWith(LIQ_PFX)) {
+      propagateLiquidDeficit(env, s, k.slice(LIQ_PFX.length), addNext);
+    }
+  }
+
+  const activeBudgets = collectActiveBudgetsForDeficit(env, deficitIndex, distByKey, needDamagedTarget);
+  collectActiveGroupsForDeficit({ env, deficitIndex, distByKey, activeBudgets, activeGroups, needDamagedTarget });
+  return { distByKey, activeBudgets, activeGroups, requiredChoiceVariants, needDamagedTarget };
+};
+
+const scoreStockDeficitProgress = (
+  cur: SearchState,
+  cand: SearchState,
+  distByKey: ReadonlyMap<string, number>,
+): number => {
+  let score = 0;
+  for (const [k, d] of distByKey) {
+    if ((cand.stock.get(k) ?? 0) > (cur.stock.get(k) ?? 0) + EPSILON) {
+      score += 100 / (1 + d);
+    }
+  }
+  return score;
+};
+
+const scoreChoiceDeficitProgress = (
+  cur: SearchState,
+  cand: SearchState,
+  requiredChoiceVariants: ReadonlySet<string>,
+): number => {
+  let score = 0;
+  for (const [k, v] of cand.committedChoiceCounts) {
+    if (v > (cur.committedChoiceCounts.get(k) ?? 0)) {
+      score += requiredChoiceVariants.has(k) ? 250 : 1;
+    }
+  }
+  return score;
+};
+
+const scoreDeficitProgress = (cur: SearchState, cand: SearchState, deficit: RecipeDeficit): number => {
+  let score = scoreStockDeficitProgress(cur, cand, deficit.distByKey);
+  for (const bId of deficit.activeBudgets) {
+    if ((cand.rolls.get(bId) ?? 0) > (cur.rolls.get(bId) ?? 0)) {
+      score += 20;
+    }
+  }
+  for (const gId of deficit.activeGroups) {
+    if ((cand.pendingGroupCounts.get(gId) ?? 0) > (cur.pendingGroupCounts.get(gId) ?? 0)) {
+      score += 15;
+    }
+  }
+  return score + scoreChoiceDeficitProgress(cur, cand, deficit.requiredChoiceVariants);
+};
+
+const scoreHousingSlotsForDeficit = (
+  env: InternalEnv,
+  furnId: string,
+  distByKey: ReadonlyMap<string, number>,
+): number => {
+  if (!env.cone.housingFurniture.has(furnId)) {
+    return 0;
+  }
+  let score = 0;
+  for (const sl of env.index.partBlueprintByFurniture.get(furnId)?.slots ?? []) {
+    const sd = distByKey.get(`${SLOT_PFX}${furnId}:${sl.id}`);
+    if (sd !== undefined) {
+      score += 100 / (1 + sd);
+    }
+  }
+  return score;
+};
+
+const scoreVariantFurnitureForDeficit = (
+  env: InternalEnv,
+  v: PlacementVariantDelta,
+  distByKey: ReadonlyMap<string, number>,
+): number => {
+  let score = 0;
+  for (const f of v.removableFurniture) {
+    const d = distByKey.get(`${FURN_REM_PFX}${f.furniture}`);
+    if (d !== undefined) {
+      score += 100 / (1 + d);
+    }
+    score += scoreHousingSlotsForDeficit(env, f.furniture, distByKey);
+  }
+  for (const f of v.fixedFurniture) {
+    const d = Math.min(
+      distByKey.get(`${FURN_FIX_PFX}${f.furniture}`) ?? Number.POSITIVE_INFINITY,
+      distByKey.get(`${FURN_ESS_PFX}${f.furniture}`) ?? Number.POSITIVE_INFINITY,
+    );
+    if (d < Number.POSITIVE_INFINITY) {
+      score += 100 / (1 + d);
+    }
+    score += scoreHousingSlotsForDeficit(env, f.furniture, distByKey);
+  }
+  return score;
+};
+
+const scoreVariantStockForDeficit = (v: PlacementVariantDelta, distByKey: ReadonlyMap<string, number>): number => {
+  let score = 0;
+  for (const e of v.items) {
+    const d = distByKey.get(`${ITEM_PFX}${e.item}`);
+    if (d !== undefined) {
+      score += 100 / (1 + d);
+    }
+  }
+  for (const l of v.liquids) {
+    const d = distByKey.get(`${LIQ_PFX}${l.liquid}`);
+    if (d !== undefined) {
+      score += 100 / (1 + d);
+    }
+  }
+  for (const b of v.boardings) {
+    const d = distByKey.get(`${BOARD_PFX}${b.boarding}`);
+    if (d !== undefined) {
+      score += 100 / (1 + d);
+    }
+  }
+  for (const bl of v.blocks) {
+    const d = distByKey.get(`${BLOCK_PFX}${bl}`);
+    if (d !== undefined) {
+      score += 100 / (1 + d);
+    }
+  }
+  for (const a of v.actorTypes) {
+    const d = distByKey.get(`${ACTOR_PFX}${a.actor}`);
+    if (d !== undefined) {
+      score += 100 / (1 + d);
+    }
+  }
+  return score;
+};
+
+const scoreEmbeddedDonorLiquidsForDeficit = (
+  donors: readonly { readonly donor: { readonly liquids: readonly { readonly liquid: string }[] } }[] | undefined,
+  distByKey: ReadonlyMap<string, number>,
+): number => {
+  let score = 0;
+  for (const emb of donors ?? []) {
+    for (const l of emb.donor.liquids) {
+      const d = distByKey.get(`${LIQ_PFX}${l.liquid}`);
+      if (d !== undefined) {
+        score += 80 / (1 + d);
+      }
+    }
+  }
+  return score;
+};
+
+const scoreVariantDamageAndDonorsForDeficit = (
+  env: InternalEnv,
+  v: PlacementVariantDelta,
+  deficit: RecipeDeficit,
+): number => {
+  const { distByKey, needDamagedTarget } = deficit;
+  let score = scoreEmbeddedDonorLiquidsForDeficit(v.embeddedDonors, distByKey);
+  if (!needDamagedTarget) {
+    return score;
+  }
+  const { cone } = env;
+  for (const dmg of v.damagedItems) {
+    if (cone.coneDamagedItems.has(dmg.item)) {
+      score += 120;
+    }
+  }
+  for (const dmg of v.damagedFurniture) {
+    if (cone.coneDamagedFurniture.has(dmg.furniture)) {
+      score += 120;
+    }
+  }
+  return score;
+};
+
+const scoreVariantForDeficit = (params: {
+  readonly env: InternalEnv;
+  readonly gId: string;
+  readonly vIdx: number;
+  readonly v: PlacementVariantDelta;
+  readonly deficit: RecipeDeficit;
+}): number => {
+  const { env, gId, vIdx, v, deficit } = params;
+  let score = deficit.requiredChoiceVariants.has(choiceCountKey(gId, vIdx)) ? 250 : 0;
+  score += scoreVariantStockForDeficit(v, deficit.distByKey);
+  score += scoreVariantFurnitureForDeficit(env, v, deficit.distByKey);
+  score += scoreVariantDamageAndDonorsForDeficit(env, v, deficit);
+  for (const r of v.lootRolls) {
+    if (deficit.activeBudgets.has(r.budgetId)) {
+      score += 20;
+    }
+  }
+  for (const c of v.childGroups) {
+    if (deficit.activeGroups.has(c)) {
+      score += 15;
+    }
+  }
+  if (env.cone.trackedChoiceGroups.has(gId)) {
+    score += 1 + (vIdx >= 0 ? 0.001 : 0);
+  }
+  return score;
+};
+
+const scoreOptionDamageAndDonorsForDeficit = (
+  env: InternalEnv,
+  opt: LootRollOption,
+  deficit: RecipeDeficit,
+): number => {
+  const { distByKey, needDamagedTarget } = deficit;
+  let score = scoreEmbeddedDonorLiquidsForDeficit(opt.embeddedDonors, distByKey);
+  if (!needDamagedTarget) {
+    return score;
+  }
+  for (const dmg of opt.damagedItems ?? []) {
+    if (env.cone.coneDamagedItems.has(dmg.item)) {
+      score += 120;
+    }
+  }
+  for (const a of opt.actorTypes ?? []) {
+    const d = distByKey.get(`${ACTOR_PFX}${a}`);
+    if (d !== undefined) {
+      score += 100 / (1 + d);
+    }
+  }
+  return score;
+};
+
+const scoreOptionForDeficit = (env: InternalEnv, opt: LootRollOption, deficit: RecipeDeficit): number => {
+  const { distByKey, activeBudgets } = deficit;
+  let score = scoreOptionDamageAndDonorsForDeficit(env, opt, deficit);
+  for (const e of opt.items) {
+    const d = distByKey.get(`${ITEM_PFX}${e.item}`);
+    if (d !== undefined) {
+      score += 100 / (1 + d);
+    }
+  }
+  for (const l of opt.liquids) {
+    const d = distByKey.get(`${LIQ_PFX}${l.liquid}`);
+    if (d !== undefined) {
+      score += 100 / (1 + d);
+    }
+  }
+  for (const sub of opt.subRolls) {
+    if (activeBudgets.has(sub.budgetId)) {
+      score += 20;
+    }
+  }
+  return score;
+};
+
+const expandSingleVariantPick = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly gId: string;
+  readonly rem: number;
+  readonly pv: ProjectedVariant;
+  readonly cap: number;
+  readonly greedyOnly: boolean;
+  readonly batchGreedy?: boolean | undefined;
+}): SearchState[] => {
+  const { env, s, gId, rem, pv, cap, greedyOnly, batchGreedy = false } = params;
+  const out: SearchState[] = [];
+  if (greedyOnly) {
+    const take = batchGreedy ? Math.min(rem, cap) : 1;
+    const next = cloneWithChoiceGroupTake({ env, s, gId, rem, pv, take });
+    if (next) {
+      out.push(next);
+    }
+    return out;
+  }
+  const maxTake = Math.min(rem, cap);
+  if (maxTake >= 2) {
+    const batch = cloneWithChoiceGroupTake({ env, s, gId, rem, pv, take: maxTake });
+    if (batch) {
+      out.push(batch);
+    }
+  }
+  const single = cloneWithChoiceGroupTake({ env, s, gId, rem, pv, take: 1 });
+  if (single) {
+    out.push(single);
+  }
+  return out;
+};
+
+const scoreActiveDeficitGroup = (
+  env: InternalEnv,
+  cur: SearchState,
+  deficit: RecipeDeficit,
+  gId: string,
+):
+  | {
+      readonly gId: string;
+      readonly rem: number;
+      readonly topScore: number;
+      readonly scored: readonly { readonly pv: ProjectedVariant; readonly cap: number; readonly sc: number }[];
+    }
+  | undefined => {
+  const rem = cur.pendingGroupCounts.get(gId) ?? 0;
+  const ref = rem > 0 ? env.relevantGroups.get(gId) : undefined;
+  if (!ref) {
+    return undefined;
+  }
+  const scored: { readonly pv: ProjectedVariant; readonly cap: number; readonly sc: number }[] = [];
+  for (const pv of ref.variants) {
+    const cap = remainingVariantCap(cur, ref.group, pv.variantIdx);
+    if (cap >= 1) {
+      scored.push({ pv, cap, sc: scoreVariantForDeficit({ env, gId, vIdx: pv.variantIdx, v: pv.variant, deficit }) });
+    }
+  }
+  if (scored.length === 0) {
+    return undefined;
+  }
+  scored.sort((a, b) => b.sc - a.sc);
+  return { gId, rem, topScore: scored[0]!.sc, scored };
+};
+
+const pickBestDeficitGroup = (params: {
+  readonly env: InternalEnv;
+  readonly cur: SearchState;
+  readonly deficit: RecipeDeficit;
+  readonly greedyOnly?: boolean | undefined;
+  readonly batchGreedy?: boolean | undefined;
+}): { readonly gId: string; readonly topScore: number; readonly children: SearchState[] } | undefined => {
+  const { env, cur, deficit, greedyOnly = false, batchGreedy = false } = params;
+  const candidateIds =
+    deficit.activeGroups.size <= cur.pendingGroupCounts.size
+      ? deficit.activeGroups
+      : [...cur.pendingGroupCounts.keys()].filter((gId) => deficit.activeGroups.has(gId));
+  let best: ReturnType<typeof scoreActiveDeficitGroup>;
+  for (const gId of candidateIds) {
+    const cand = scoreActiveDeficitGroup(env, cur, deficit, gId);
+    if (cand && (!best || cand.topScore > best.topScore)) {
+      best = cand;
+    }
+  }
+  if (!best) {
+    return undefined;
+  }
+  const children: SearchState[] = [];
+  for (const entry of best.scored) {
+    children.push(
+      ...expandSingleVariantPick({
+        env,
+        s: cur,
+        gId: best.gId,
+        rem: best.rem,
+        pv: entry.pv,
+        cap: entry.cap,
+        greedyOnly,
+        batchGreedy,
+      }),
+    );
+    if (greedyOnly && children.length > 0) {
+      break;
+    }
+  }
+  return children.length > 0 ? { gId: best.gId, topScore: best.topScore, children } : undefined;
+};
+
+const expandSingleOptionPick = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly bId: string;
+  readonly rolls: number;
+  readonly opt: LootRollOption;
+  readonly greedyOnly: boolean;
+  readonly batchGreedy?: boolean | undefined;
+}): SearchState[] => {
+  const { env, s, bId, rolls, opt, greedyOnly, batchGreedy = false } = params;
+  if (greedyOnly) {
+    const take = batchGreedy ? rolls : 1;
+    return [cloneWithBudgetRollTake({ env, s, bId, rolls, opt, take })];
+  }
+  const out: SearchState[] = [];
+  if (rolls >= 2) {
+    out.push(cloneWithBudgetRollTake({ env, s, bId, rolls, opt, take: rolls }));
+  }
+  out.push(cloneWithBudgetRollTake({ env, s, bId, rolls, opt, take: 1 }));
+  return out;
+};
+
+const scoreActiveDeficitBudget = (
+  env: InternalEnv,
+  cur: SearchState,
+  deficit: RecipeDeficit,
+  bId: string,
+):
+  | {
+      readonly bId: string;
+      readonly rolls: number;
+      readonly topScore: number;
+      readonly scored: readonly { readonly opt: LootRollOption; readonly sc: number }[];
+    }
+  | undefined => {
+  const rolls = cur.rolls.get(bId) ?? 0;
+  const ref = rolls > 0 ? env.relevantBudgets.get(bId) : undefined;
+  if (!ref || ref.options.length === 0) {
+    return undefined;
+  }
+  const scored = ref.options.map((opt) => ({ opt, sc: scoreOptionForDeficit(env, opt, deficit) }));
+  scored.sort((a, b) => b.sc - a.sc);
+  return { bId, rolls, topScore: scored[0]!.sc, scored };
+};
+
+const pickBestDeficitBudget = (params: {
+  readonly env: InternalEnv;
+  readonly cur: SearchState;
+  readonly deficit: RecipeDeficit;
+  readonly greedyOnly?: boolean | undefined;
+  readonly batchGreedy?: boolean | undefined;
+}): { readonly bId: string; readonly topScore: number; readonly children: SearchState[] } | undefined => {
+  const { env, cur, deficit, greedyOnly = false, batchGreedy = false } = params;
+  const candidateIds =
+    deficit.activeBudgets.size <= cur.rolls.size
+      ? deficit.activeBudgets
+      : [...cur.rolls.keys()].filter((bId) => deficit.activeBudgets.has(bId));
+  let best: ReturnType<typeof scoreActiveDeficitBudget>;
+  for (const bId of candidateIds) {
+    const cand = scoreActiveDeficitBudget(env, cur, deficit, bId);
+    if (cand && (!best || cand.topScore > best.topScore)) {
+      best = cand;
+    }
+  }
+  if (!best) {
+    return undefined;
+  }
+  const children: SearchState[] = [];
+  for (const entry of best.scored) {
+    children.push(
+      ...expandSingleOptionPick({
+        env,
+        s: cur,
+        bId: best.bId,
+        rolls: best.rolls,
+        opt: entry.opt,
+        greedyOnly,
+        batchGreedy,
+      }),
+    );
+    if (greedyOnly && children.length > 0) {
+      break;
+    }
+  }
+  return children.length > 0 ? { bId: best.bId, topScore: best.topScore, children } : undefined;
+};
+
+const collectDeficitCandidateOps = (
+  deficitIndex: RecipeDeficitIndex,
+  distByKey: ReadonlyMap<string, number>,
+): Set<ConstructiveOp> => {
+  const candidateOps = new Set<ConstructiveOp>();
+  for (const k of distByKey.keys()) {
+    for (const op of deficitIndex.contestedOpsByOutputKey.get(k) ?? []) {
+      candidateOps.add(op);
+    }
+  }
+  return candidateOps;
+};
+
+const collectOrderedDeficitOps = (
+  deficitIndex: RecipeDeficitIndex,
+  distByKey: ReadonlyMap<string, number>,
+): { readonly op: ConstructiveOp; readonly bestDist: number }[] => {
+  const candidateOps = new Map<ConstructiveOp, number>();
+  for (const [k, d] of distByKey) {
+    for (const op of deficitIndex.contestedOpsByOutputKey.get(k) ?? []) {
+      const prev = candidateOps.get(op);
+      if (prev === undefined || d < prev) {
+        candidateOps.set(op, d);
+      }
+    }
+  }
+  return [...candidateOps.entries()]
+    .map(([op, bestDist]) => ({ op, bestDist }))
+    .sort((a, b) => a.bestDist - b.bestDist);
+};
+
+// ---- Public API 2: solveConstructiveBundle (power providers + cables + residual liquids) ----
+
+const seedBundleChoiceDeficits = (
+  env: InternalEnv,
+  s: SearchState,
+  activeGroups: Set<string>,
+  requiredChoiceVariants: Set<string>,
+): void => {
+  for (const tag of env.lockedChoices) {
+    if (getChoiceCount(s, tag.group, tag.variant) < (tag.minCount ?? 1)) {
+      activeGroups.add(tag.group);
+      requiredChoiceVariants.add(choiceCountKey(tag.group, tag.variant));
+    }
+  }
+};
+
+const seedBundleEntityDeficits = (env: InternalEnv, s: SearchState, addSeed: (k: string) => void): void => {
+  for (const [entId, need] of env.requiredEntities ?? []) {
+    if ((s.stock.get(`${PROD_FURN_PFX}${entId}`) ?? 0) < need) {
+      addSeed(`${PROD_FURN_PFX}${entId}`);
+    }
+    if (furnCount(s.stock, entId) < need) {
+      addSeed(`${FURN_REM_PFX}${entId}`);
+    }
+  }
+};
+
+const seedBundleCableAndLiquidDeficits = (
+  env: InternalEnv,
+  s: SearchState,
+  includeLiquids: boolean,
+  addSeed: (k: string) => void,
+): void => {
+  if ((env.cablesNeeded ?? 0) > 0 && totalCablesInStock(env.index, s.stock) < env.cablesNeeded!) {
+    for (const cableId of env.index.cableItems) {
+      if (env.state.items.has(cableId)) {
+        addSeed(`${ITEM_PFX}${cableId}`);
+      }
+    }
+  }
+  if (!includeLiquids) {
+    return;
+  }
+  for (const liq of env.neededLiquidList ?? []) {
+    addSeed(`${LIQ_PFX}${liq}`);
+  }
+};
+
+const computeBundleDeficit = (
+  env: InternalEnv,
+  deficitIndex: RecipeDeficitIndex,
+  s: SearchState,
+  includeLiquids: boolean,
+): RecipeDeficit => {
+  const distByKey = new Map<string, number>();
+  const activeGroups = new Set<string>();
+  const requiredChoiceVariants = new Set<string>();
+  const queue: string[] = [];
+  const addSeed = (k: string) => {
+    if (!distByKey.has(k)) {
+      distByKey.set(k, 0);
+      queue.push(k);
+    }
+  };
+  seedBundleChoiceDeficits(env, s, activeGroups, requiredChoiceVariants);
+  seedBundleEntityDeficits(env, s, addSeed);
+  seedBundleCableAndLiquidDeficits(env, s, includeLiquids, addSeed);
+  return propagateDeficitBackward({
+    env,
+    deficitIndex,
+    s,
+    distByKey,
+    queue,
+    activeGroups,
+    requiredChoiceVariants,
+    needDamagedTarget: false,
+  });
+};
+
+interface BundleDuals {
+  readonly entityChecks: readonly {
+    readonly dual: { readonly upperBound: (s: SearchState) => number };
+    readonly need: number;
+  }[];
+  readonly jointEntityDual: { readonly upperBound: (s: SearchState) => number } | undefined;
+  readonly entityCount: number;
+  readonly cableDual: { readonly upperBound: (s: SearchState) => number } | undefined;
+  readonly cablesNeeded: number;
+  readonly liquidDuals: readonly { readonly upperBound: (s: SearchState) => number }[];
+}
+
+const buildBundleDuals = (
+  env: InternalEnv,
+  reqEntities: ReadonlyMap<string, number>,
+  cablesNeeded: number,
+  finiteLiquidList: readonly string[],
+): BundleDuals => {
+  const entityChecks: { readonly dual: { readonly upperBound: (s: SearchState) => number }; readonly need: number }[] =
+    [];
+  for (const [entId, need] of reqEntities) {
+    entityChecks.push({
+      dual: createDualEvaluator(env, new Map([[`${PROD_FURN_PFX}${entId}`, 1]])),
+      need,
+    });
+  }
+  let jointEntityDual: { readonly upperBound: (s: SearchState) => number } | undefined;
+  if (reqEntities.size >= 2) {
+    const w = new Map<string, number>();
+    for (const [entId, need] of reqEntities) {
+      w.set(`${PROD_FURN_PFX}${entId}`, 1 / need);
+    }
+    jointEntityDual = createDualEvaluator(env, w);
+  }
+  let cableDual: { readonly upperBound: (s: SearchState) => number } | undefined;
+  if (cablesNeeded > 0) {
+    const w = new Map<string, number>();
+    for (const cId of env.index.cableItems) {
+      if (env.state.items.has(cId)) {
+        w.set(`${ITEM_PFX}${cId}`, 1);
+      }
+    }
+    if (w.size > 0) {
+      cableDual = createDualEvaluator(env, w);
+    }
+  }
+  const liquidDuals = finiteLiquidList.map((liq) => createDualEvaluator(env, new Map([[`${LIQ_PFX}${liq}`, 1]])));
+  return {
+    entityChecks,
+    jointEntityDual,
+    entityCount: reqEntities.size,
+    cableDual,
+    cablesNeeded,
+    liquidDuals,
+  };
+};
+
+const bundleDualsFail = (duals: BundleDuals, s: SearchState): boolean => {
+  for (const ec of duals.entityChecks) {
+    if (ec.dual.upperBound(s) + DUAL_TOL < ec.need) {
+      return true;
+    }
+  }
+  if (duals.jointEntityDual && duals.jointEntityDual.upperBound(s) + DUAL_TOL < duals.entityCount) {
+    return true;
+  }
+  if (duals.cableDual && duals.cableDual.upperBound(s) + DUAL_TOL < duals.cablesNeeded) {
+    return true;
+  }
+  return false;
+};
+
+const isBundleFrontierDominated = (
+  duals: BundleDuals,
+  frontier: readonly (readonly number[])[],
+  s: SearchState,
+): boolean => {
+  if (frontier.length === 0 || duals.liquidDuals.length === 0) {
+    return false;
+  }
+  const ubs = duals.liquidDuals.map((d) => d.upperBound(s));
+  return frontier.some((vec) => vec.every((v, i) => ubs[i]! + DUAL_TOL <= v));
+};
+
+const pickBundlePhaseAOpStep = (params: {
+  readonly env: InternalEnv;
+  readonly cur: SearchState;
+  readonly deficit: RecipeDeficit;
+  readonly deficitIndex: RecipeDeficitIndex;
+  readonly seen: ReadonlySet<string>;
+}): SearchState | undefined => {
+  const { env, cur, deficit, deficitIndex, seen } = params;
+  let bestOpNext: SearchState | undefined;
+  let bestOpScore = 0;
+  for (const op of collectDeficitCandidateOps(deficitIndex, deficit.distByKey)) {
+    for (const ch of executeSingleOp(env, cur, op)) {
+      if (satisfiesBundle(env, ch)) {
+        return ch;
+      }
+      const sc = scoreDeficitProgress(cur, ch, deficit);
+      if (sc > bestOpScore && !seen.has(serializeSearchState(ch, env.cone.trackedChoiceGroups))) {
+        bestOpScore = sc;
+        bestOpNext = ch;
+      }
+    }
+  }
+  return bestOpNext;
+};
+
+const pickBundlePhaseADonorOrChargerStep = (
+  env: InternalEnv,
+  cur: SearchState,
+  deficit: RecipeDeficit,
+  seen: ReadonlySet<string>,
+): SearchState | undefined => {
+  for (const ch of expandEmbeddedDonorActions(env, cur)) {
+    if (
+      scoreDeficitProgress(cur, ch, deficit) > 0 &&
+      !seen.has(serializeSearchState(ch, env.cone.trackedChoiceGroups))
+    ) {
+      return ch;
+    }
+  }
+  const charged = expandFiniteChargerActions(env, cur);
+  if (charged.length > 0 && !seen.has(serializeSearchState(charged[0]!, env.cone.trackedChoiceGroups))) {
+    return charged[0]!;
+  }
+  return undefined;
+};
+
+const pickBundlePhaseAStep = (params: {
+  readonly env: InternalEnv;
+  readonly cur: SearchState;
+  readonly deficit: RecipeDeficit;
+  readonly deficitIndex: RecipeDeficitIndex;
+  readonly seen: ReadonlySet<string>;
+}): SearchState | undefined => {
+  const { env, cur, deficit, deficitIndex, seen } = params;
+  // Priority 0: direct required choice variant
+  if (deficit.requiredChoiceVariants.size > 0) {
+    const gp = pickBestDeficitGroup({ env, cur, deficit, greedyOnly: true, batchGreedy: false });
+    if (gp && gp.topScore >= 250 && gp.children.length > 0) {
+      return gp.children[0]!;
+    }
+  }
+  // Priority 1: executable contested ops / donors / chargers advancing deficit
+  const opNext = pickBundlePhaseAOpStep({ env, cur, deficit, deficitIndex, seen });
+  if (opNext) {
+    return opNext;
+  }
+  const budgetPick = pickBestDeficitBudget({ env, cur, deficit, greedyOnly: true, batchGreedy: false });
+  if (budgetPick && budgetPick.children.length > 0) {
+    return budgetPick.children[0]!;
+  }
+  const groupPick = pickBestDeficitGroup({ env, cur, deficit, greedyOnly: true, batchGreedy: false });
+  if (groupPick && groupPick.children.length > 0) {
+    return groupPick.children[0]!;
+  }
+  return pickBundlePhaseADonorOrChargerStep(env, cur, deficit, seen);
+};
+
+const runBundleGreedyPhaseA = (params: {
+  readonly env: InternalEnv;
+  readonly deficitIndex: RecipeDeficitIndex;
+  readonly root: SearchState;
+  readonly uncontestedOps: readonly ConstructiveOp[];
+}): SearchState | undefined => {
+  const { env, deficitIndex, root, uncontestedOps } = params;
+  let cur = cloneSearchState(root);
+  const seen = new Set<string>();
+  const maxSteps = Math.max(96, env.cone.ops.length + 64);
+  for (let step = 0; step < maxSteps; step += 1) {
+    if (!normalizeState(env, cur, uncontestedOps)) {
+      return undefined;
+    }
+    if (satisfiesBundle(env, cur)) {
+      break;
+    }
+    const sig = serializeSearchState(cur, env.cone.trackedChoiceGroups);
+    if (seen.has(sig)) {
+      return undefined;
+    }
+    seen.add(sig);
+    const deficit = computeBundleDeficit(env, deficitIndex, cur, false);
+    const next = pickBundlePhaseAStep({ env, cur, deficit, deficitIndex, seen });
+    if (!next) {
+      break;
+    }
+    cur = next;
+  }
+  return normalizeState(env, cur, uncontestedOps) && satisfiesBundle(env, cur) ? cur : undefined;
+};
+
+const pickBundlePhaseBDonorStep = (
+  env: InternalEnv,
+  cur: SearchState,
+  liqDeficit: RecipeDeficit,
+  liqSeen: ReadonlySet<string>,
+): SearchState | undefined => {
+  let donorNext: SearchState | undefined;
+  let donorGain = 0;
+  for (const ch of expandEmbeddedDonorActions(env, cur)) {
+    if (!satisfiesBundle(env, ch)) {
+      continue;
+    }
+    const gain = scoreDeficitProgress(cur, ch, liqDeficit);
+    if (gain > donorGain && !liqSeen.has(serializeSearchState(ch, env.cone.trackedChoiceGroups))) {
+      donorGain = gain;
+      donorNext = ch;
+    }
+  }
+  return donorNext;
+};
+
+const pickBundlePhaseBOpStep = (params: {
+  readonly env: InternalEnv;
+  readonly cur: SearchState;
+  readonly liqDeficit: RecipeDeficit;
+  readonly deficitIndex: RecipeDeficitIndex;
+  readonly liqSeen: ReadonlySet<string>;
+}): SearchState | undefined => {
+  const { env, cur, liqDeficit, deficitIndex, liqSeen } = params;
+  let opNext: SearchState | undefined;
+  let opGain = 0;
+  for (const op of collectDeficitCandidateOps(deficitIndex, liqDeficit.distByKey)) {
+    for (const ch of executeSingleOp(env, cur, op)) {
+      if (!satisfiesBundle(env, ch)) {
+        continue;
+      }
+      const gain = scoreDeficitProgress(cur, ch, liqDeficit);
+      if (gain > opGain && !liqSeen.has(serializeSearchState(ch, env.cone.trackedChoiceGroups))) {
+        opGain = gain;
+        opNext = ch;
+      }
+    }
+  }
+  return opNext;
+};
+
+const pickBundlePhaseBStep = (params: {
+  readonly env: InternalEnv;
+  readonly cur: SearchState;
+  readonly liqDeficit: RecipeDeficit;
+  readonly deficitIndex: RecipeDeficitIndex;
+  readonly liqSeen: ReadonlySet<string>;
+  readonly batchSingleLiq: boolean;
+}): SearchState | undefined => {
+  const { env, cur, liqDeficit, deficitIndex, liqSeen, batchSingleLiq } = params;
+  const groupPick = pickBestDeficitGroup({
+    env,
+    cur,
+    deficit: liqDeficit,
+    greedyOnly: true,
+    batchGreedy: batchSingleLiq,
+  });
+  if (groupPick && groupPick.children.length > 0) {
+    return groupPick.children[0]!;
+  }
+  const budgetPick = pickBestDeficitBudget({
+    env,
+    cur,
+    deficit: liqDeficit,
+    greedyOnly: true,
+    batchGreedy: batchSingleLiq,
+  });
+  if (budgetPick && budgetPick.children.length > 0) {
+    return budgetPick.children[0]!;
+  }
+  return (
+    pickBundlePhaseBDonorStep(env, cur, liqDeficit, liqSeen) ??
+    pickBundlePhaseBOpStep({ env, cur, liqDeficit, deficitIndex, liqSeen })
+  );
+};
+
+const runBundleGreedyPhaseB = (params: {
+  readonly env: InternalEnv;
+  readonly deficitIndex: RecipeDeficitIndex;
+  readonly start: SearchState;
+  readonly uncontestedOps: readonly ConstructiveOp[];
+  readonly batchSingleLiq: boolean;
+  readonly noteSolution: (s: SearchState) => boolean;
+}): boolean => {
+  const { env, deficitIndex, start, uncontestedOps, batchSingleLiq, noteSolution } = params;
+  let cur = start;
+  const liqSeen = new Set<string>();
+  for (let step = 0; step < 256; step += 1) {
+    if (!(normalizeState(env, cur, uncontestedOps) && satisfiesBundle(env, cur))) {
+      break;
+    }
+    if (noteSolution(cur)) {
+      return true;
+    }
+    const sig = serializeSearchState(cur, env.cone.trackedChoiceGroups);
+    if (liqSeen.has(sig)) {
+      break;
+    }
+    liqSeen.add(sig);
+    const liqDeficit = computeBundleDeficit(env, deficitIndex, cur, true);
+    const next = pickBundlePhaseBStep({ env, cur, liqDeficit, deficitIndex, liqSeen, batchSingleLiq });
+    if (!next) {
+      break;
+    }
+    cur = next;
+  }
+  return false;
+};
+
+const runBundleGreedy = (params: {
+  readonly env: InternalEnv;
+  readonly deficitIndex: RecipeDeficitIndex;
+  readonly root: SearchState;
+  readonly uncontestedOps: readonly ConstructiveOp[];
+  readonly finiteLiquidList: readonly string[];
+  readonly noteSolution: (s: SearchState) => boolean;
+}): boolean => {
+  const { env, deficitIndex, root, uncontestedOps, finiteLiquidList, noteSolution } = params;
+  // Phase A: satisfy lockedChoices + requiredEntities + cablesNeeded
+  const cur = runBundleGreedyPhaseA({ env, deficitIndex, root, uncontestedOps });
+  if (!cur) {
+    return false;
+  }
+  if (noteSolution(cur)) {
+    return true;
+  }
+  if (finiteLiquidList.length === 0) {
+    return true;
+  }
+  // Phase B: collect residual finite liquids while keeping bundle satisfied
+  return runBundleGreedyPhaseB({
+    env,
+    deficitIndex,
+    start: cur,
+    uncontestedOps,
+    batchSingleLiq: finiteLiquidList.length === 1,
+    noteSolution,
+  });
+};
+
+const buildBundleCone = (
+  query: ConstructiveBundleQuery,
+  reqEntities: ReadonlyMap<string, number>,
+  neededLiquidList: readonly string[],
+): { readonly cone: ConeData; readonly lockedByGroup: Map<string, Map<number, number>> } => {
+  const { index, world, state, cablesNeeded, lockedChoices } = query;
+  const cone = createEmptyCone();
+  const lockedByGroup = buildLockedGroupMap(world, lockedChoices, cone.trackedChoiceGroups);
+  const builder = createConeBuilder({ index, world, state, cone });
+  for (const entId of reqEntities.keys()) {
+    cone.producedTargetEntities.add(entId);
+    cone.targetWeights.set(`${PROD_FURN_PFX}${entId}`, 1);
+    builder.queueKey(`${FURN_REM_PFX}${entId}`);
+  }
+  if (cablesNeeded > 0) {
+    for (const cableId of index.cableItems) {
+      if (state.items.has(cableId)) {
+        cone.targetWeights.set(`${ITEM_PFX}${cableId}`, 1);
+        builder.queueKey(`${ITEM_PFX}${cableId}`);
+      }
+    }
+  }
+  for (const liq of neededLiquidList) {
+    cone.targetWeights.set(`${LIQ_PFX}${liq}`, 1);
+    builder.queueKey(`${LIQ_PFX}${liq}`);
+  }
+  drainConeBuilder(builder);
+  return { cone, lockedByGroup };
+};
+
+const formatBundleResult = (params: {
+  readonly feasible: boolean;
+  readonly searchExhausted: boolean;
+  readonly frontierTruncated: boolean;
+  readonly truncatedCombinations: boolean;
+  readonly neededLiquidList: readonly string[];
+  readonly finiteLiquidList: readonly string[];
+  readonly replenishingLiquids: ReadonlySet<string>;
+  readonly frontier: readonly (readonly number[])[];
+}): ConstructiveBundleResult => {
+  const {
+    feasible,
+    searchExhausted,
+    frontierTruncated,
+    truncatedCombinations,
+    neededLiquidList,
+    finiteLiquidList,
+    replenishingLiquids,
+    frontier,
+  } = params;
+  if (!feasible) {
+    return { feasible: false, unproven: searchExhausted || truncatedCombinations, liquidMaps: [] };
+  }
+  if (finiteLiquidList.length === 0) {
+    const outMap = new Map<string, number>();
+    for (const liq of neededLiquidList) {
+      outMap.set(liq, Number.POSITIVE_INFINITY);
+    }
+    return { feasible: true, unproven: false, liquidMaps: [outMap] };
+  }
+  const liquidMaps = frontier.map((vec) => {
+    const m = new Map<string, number>();
+    for (const liq of neededLiquidList) {
+      if (replenishingLiquids.has(liq)) {
+        m.set(liq, Number.POSITIVE_INFINITY);
+      }
+    }
+    for (let i = 0; i < finiteLiquidList.length; i += 1) {
+      m.set(finiteLiquidList[i]!, vec[i]!);
+    }
+    return m;
+  });
+  const allInfinite = frontier.some((vec) => vec.every((v) => v === Number.POSITIVE_INFINITY));
+  return {
+    feasible: true,
+    unproven: (searchExhausted || frontierTruncated || truncatedCombinations) && !allInfinite,
+    liquidMaps,
+  };
+};
+
+interface BundleDfsContext {
+  readonly env: InternalEnv;
+  readonly deficitIndex: RecipeDeficitIndex;
+  readonly uncontestedOps: readonly ConstructiveOp[];
+  readonly duals: BundleDuals;
+  readonly frontier: readonly (readonly number[])[];
+  readonly hasFiniteLiquids: boolean;
+  readonly noteSolution: (s: SearchState) => boolean;
+  readonly isFeasible: () => boolean;
+  readonly visited: Set<string>;
+  expanded: number;
+  exhausted: boolean;
+}
+
+const exploreBundleBranchList = (ctx: BundleDfsContext, states: readonly SearchState[]): boolean => {
+  for (const next of states) {
+    if (exploreBundleDfs(ctx, next)) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const exploreBundleOpsAndExtras = (ctx: BundleDfsContext, cur: SearchState, deficit: RecipeDeficit): boolean => {
+  const { env, deficitIndex } = ctx;
+  for (const { op } of collectOrderedDeficitOps(deficitIndex, deficit.distByKey)) {
+    if (exploreBundleBranchList(ctx, executeSingleOp(env, cur, op))) {
+      return true;
+    }
+  }
+  if (exploreBundleBranchList(ctx, expandEmbeddedDonorActions(env, cur))) {
+    return true;
+  }
+  return exploreBundleBranchList(ctx, expandFiniteChargerActions(env, cur));
+};
+
+const exploreBundleChoicesOrOps = (ctx: BundleDfsContext, cur: SearchState, deficit: RecipeDeficit): boolean => {
+  const groupPick = pickBestDeficitGroup({ env: ctx.env, cur, deficit });
+  if (groupPick) {
+    return exploreBundleBranchList(ctx, groupPick.children);
+  }
+  const budgetPick = pickBestDeficitBudget({ env: ctx.env, cur, deficit });
+  if (budgetPick) {
+    return exploreBundleBranchList(ctx, budgetPick.children);
+  }
+  return exploreBundleOpsAndExtras(ctx, cur, deficit);
+};
+
+const exploreBundleDfs = (ctx: BundleDfsContext, cur: SearchState): boolean => {
+  if (!normalizeState(ctx.env, cur, ctx.uncontestedOps)) {
+    return false;
+  }
+  if (ctx.noteSolution(cur)) {
+    return true;
+  }
+  if (bundleDualsFail(ctx.duals, cur)) {
+    return false;
+  }
+  if (ctx.isFeasible() && isBundleFrontierDominated(ctx.duals, ctx.frontier, cur)) {
+    return false;
+  }
+  const sig = serializeSearchState(cur, ctx.env.cone.trackedChoiceGroups);
+  if (ctx.visited.has(sig)) {
+    return false;
+  }
+  ctx.visited.add(sig);
+  ctx.expanded += 1;
+  if (ctx.expanded >= MAX_CONSTRUCTIVE_STATES) {
+    ctx.exhausted = true;
+    return true;
+  }
+  const deficit = computeBundleDeficit(ctx.env, ctx.deficitIndex, cur, ctx.hasFiniteLiquids);
+  return exploreBundleChoicesOrOps(ctx, cur, deficit);
+};
+
+/**
+ * Verifies joint constructibility of `requiredCraftedEntities` and `cablesNeeded` under `lockedChoices`,
+ * returning Pareto-non-dominated residual liquid maps for `neededLiquids` after all crafting/fuel deductions.
+ */
+export const solveConstructiveBundle = (query: ConstructiveBundleQuery): ConstructiveBundleResult => {
+  const { index, world, state, requiredCraftedEntities, cablesNeeded, lockedChoices, neededLiquids } = query;
+  if (!choicesCompatible(lockedChoices, [], world.placementChoiceGroups)) {
+    return { feasible: false, unproven: false, liquidMaps: [] };
+  }
+  const reqEntities = new Map<string, number>();
+  for (const e of requiredCraftedEntities) {
+    reqEntities.set(e, (reqEntities.get(e) ?? 0) + 1);
+  }
+  const neededLiquidList = [...neededLiquids].sort(compareCodeUnits);
+  const finiteLiquidList = neededLiquidList.filter((l) => !state.replenishingLiquids.has(l));
+  const { cone, lockedByGroup } = buildBundleCone(query, reqEntities, neededLiquidList);
+  const { relevantBudgets, relevantGroups } = collectRelevantExclusiveSources(world, cone);
+  const env: InternalEnv = {
+    index,
+    world,
+    state,
+    directOnly: false,
+    segments: buildPowerPhaseSegments(index.registry.dayCycle),
+    cone,
+    relevantBudgets,
+    relevantGroups,
+    lockedByGroup,
+    lockedChoices,
+    repairTargetMode: false,
+    requiredEntities: reqEntities,
+    cablesNeeded,
+    neededLiquidList: finiteLiquidList,
+  };
+
+  const root = seedInitialState(env);
+  if (!root) {
+    return { feasible: false, unproven: false, liquidMaps: [] };
+  }
+  const { uncontestedOps, contestedOps } = analyzeContention(env);
+  if (!normalizeState(env, root, uncontestedOps)) {
+    return { feasible: false, unproven: false, liquidMaps: [] };
+  }
+
+  const frontier: number[][] = [];
+  let feasible = false;
+  let frontierTruncated = false;
+
+  const noteSolution = (s: SearchState): boolean => {
+    if (!satisfiesBundle(env, s)) {
+      return false;
+    }
+    feasible = true;
+    if (finiteLiquidList.length === 0) {
+      return true;
+    }
+    const vec = finiteLiquidList.map((liq) => s.stock.get(`${LIQ_PFX}${liq}`) ?? 0);
+    const rec = recordParetoLiquids(frontier, vec);
+    if (rec.truncated) {
+      frontierTruncated = true;
+    }
+    return vec.every((v) => v === Number.POSITIVE_INFINITY);
+  };
+
+  const buildResult = (searchExhausted: boolean): ConstructiveBundleResult =>
+    formatBundleResult({
+      feasible,
+      searchExhausted,
+      frontierTruncated,
+      truncatedCombinations: cone.truncatedCombinations,
+      neededLiquidList,
+      finiteLiquidList,
+      replenishingLiquids: state.replenishingLiquids,
+      frontier,
+    });
+
+  if (noteSolution(root)) {
+    return buildResult(false);
+  }
+
+  const deficitIndex = buildRecipeDeficitIndex(env, contestedOps);
+  if (runBundleGreedy({ env, deficitIndex, root, uncontestedOps, finiteLiquidList, noteSolution })) {
+    return buildResult(false);
+  }
+
+  const duals = buildBundleDuals(env, reqEntities, cablesNeeded, finiteLiquidList);
+  if (bundleDualsFail(duals, root)) {
+    return buildResult(false);
+  }
+  if (feasible && (finiteLiquidList.length === 0 || isBundleFrontierDominated(duals, frontier, root))) {
+    return buildResult(false);
+  }
+
+  const dfsCtx: BundleDfsContext = {
+    env,
+    deficitIndex,
+    uncontestedOps,
+    duals,
+    frontier,
+    hasFiniteLiquids: finiteLiquidList.length > 0,
+    noteSolution,
+    isFeasible: () => feasible,
+    visited: new Set<string>(),
+    expanded: 0,
+    exhausted: false,
+  };
+  exploreBundleDfs(dfsCtx, root);
+  return buildResult(dfsCtx.exhausted);
+};
+
+// ---- Public API 3: solveConstructiveRecipeWitness (joint operational recipe admission) ----
+
+interface ComboDualCheck {
+  readonly combo: readonly ResourceAmount[];
+  readonly required: readonly { readonly key: string; readonly need: number }[];
+  readonly jointDual: { readonly upperBound: (s: SearchState) => number } | undefined;
+}
+
+interface RecipeDualBundle {
+  readonly keyDuals: Map<string, { readonly upperBound: (s: SearchState) => number }>;
+  readonly checks: ComboDualCheck[];
+}
+
+const comboKeyNeed = (inp: ResourceAmount, preserveSoleItems: ReadonlySet<string> | undefined): number =>
+  inp.amount + (inp.key.startsWith(ITEM_PFX) && preserveSoleItems?.has(inp.key.slice(ITEM_PFX.length)) ? 1 : 0);
+
+const buildRecipeDualBundle = (env: InternalEnv, combos: readonly (readonly ResourceAmount[])[]): RecipeDualBundle => {
+  const keyDuals = new Map<string, { readonly upperBound: (s: SearchState) => number }>();
+  const getKeyDual = (key: string) => {
+    let d = keyDuals.get(key);
+    if (!d) {
+      d = createDualEvaluator(env, new Map([[key, 1]]));
+      keyDuals.set(key, d);
+    }
+    return d;
+  };
+  const checks: ComboDualCheck[] = [];
+  for (const combo of combos) {
+    const required = combo.map((inp) => {
+      const need = comboKeyNeed(inp, env.state.preserveSoleItems);
+      getKeyDual(inp.key);
+      return { key: inp.key, need };
+    });
+    let jointDual: { readonly upperBound: (s: SearchState) => number } | undefined;
+    if (required.length >= 2 && combos.length <= 64) {
+      const w = new Map<string, number>();
+      for (const r of required) {
+        if (r.need > EPSILON) {
+          w.set(r.key, 1 / r.need);
+        }
+      }
+      if (w.size >= 2) {
+        jointDual = createDualEvaluator(env, w);
+      }
+    }
+    checks.push({ combo, required, jointDual });
+  }
+  return { keyDuals, checks };
+};
+
+const comboPassesDual = (bundle: RecipeDualBundle, check: ComboDualCheck, s: SearchState): boolean => {
+  for (const r of check.required) {
+    const dual = bundle.keyDuals.get(r.key);
+    if (dual && dual.upperBound(s) + DUAL_TOL < r.need) {
+      return false;
+    }
+  }
+  if (check.jointDual && check.jointDual.upperBound(s) + DUAL_TOL < check.required.length) {
+    return false;
+  }
+  return true;
+};
+
+const seedRepairTargetKey = (recipe: RecipeDef, addSeed: (k: string) => void): void => {
+  const { repair } = recipe;
+  if (repair?.entity !== undefined) {
+    addSeed(`${FURN_REM_PFX}${repair.entity}`);
+    addSeed(`${FURN_FIX_PFX}${repair.entity}`);
+    addSeed(`${FURN_ESS_PFX}${repair.entity}`);
+  } else if (repair?.block !== undefined) {
+    addSeed(`${BLOCK_PFX}${repair.block}`);
+  } else if ('item' in recipe.result) {
+    addSeed(`${ITEM_PFX}${recipe.result.item}`);
+  }
+};
+
+const seedRepairActorAndBlowDeps = (env: InternalEnv, s: SearchState, addSeed: (k: string) => void): void => {
+  const { index, state, cone } = env;
+  const { registry } = index;
+  for (const aId of cone.coneActorDamageIds) {
+    if ((s.stock.get(`${ACTOR_PFX}${aId}`) ?? 0) < 1) {
+      addSeed(`${ACTOR_PFX}${aId}`);
+    }
+  }
+  for (const itemId of cone.coneRepairBlowItems) {
+    if ((s.stock.get(`${ITEM_PFX}${itemId}`) ?? 0) < 1) {
+      addSeed(`${ITEM_PFX}${itemId}`);
+    }
+    for (const cId of registry.items.get(itemId)?.consumableSlot?.accepts ?? []) {
+      if (state.items.has(cId)) {
+        addSeed(`${ITEM_PFX}${cId}`);
+      }
+    }
+  }
+};
+
+const seedCalibreAmmoDeps = (env: InternalEnv, cal: string | undefined, addSeed: (k: string) => void): void => {
+  if (cal === undefined) {
+    return;
+  }
+  for (const ammo of env.index.ammoByCalibre.get(cal) ?? []) {
+    if (env.state.items.has(ammo)) {
+      addSeed(`${ITEM_PFX}${ammo}`);
+    }
+  }
+};
+
+const seedAttachmentWearGunDeps = (
+  env: InternalEnv,
+  s: SearchState,
+  itemId: string,
+  addSeed: (k: string) => void,
+): void => {
+  const { index, state } = env;
+  const wearPerShot = index.registry.items.get(itemId)?.firearmAttachmentEffects?.wearPerShot ?? 0;
+  if (wearPerShot <= EPSILON) {
+    return;
+  }
+  for (const gun of index.firearmsAcceptingAttachment.get(itemId) ?? []) {
+    if (!state.items.has(gun)) {
+      continue;
+    }
+    if ((s.stock.get(`${ITEM_PFX}${gun}`) ?? 0) < 1) {
+      addSeed(`${ITEM_PFX}${gun}`);
+    }
+    seedCalibreAmmoDeps(env, index.firearmCalibre.get(gun), addSeed);
+  }
+};
+
+const seedRepairWearDeps = (
+  env: InternalEnv,
+  s: SearchState,
+  recipe: RecipeDef,
+  addSeed: (k: string) => void,
+): void => {
+  seedRepairActorAndBlowDeps(env, s, addSeed);
+  if (!(recipe.repair?.entity || recipe.repair?.block) && 'item' in recipe.result) {
+    seedAttachmentWearGunDeps(env, s, recipe.result.item, addSeed);
+  }
+};
+
+interface PostSpendDeficitFlags {
+  anyPostSpendStationFail: boolean;
+  anyPostSpendQualityFail: boolean;
+  anyPostSpendRepairTargetFail: boolean;
+  anyPostSpendRepairWearFail: boolean;
+}
+
+const trySpendComboForDeficit = (
+  env: InternalEnv,
+  s: SearchState,
+  combo: readonly ResourceAmount[],
+  addSeed: (k: string) => void,
+): SearchState | undefined => {
+  const { preserveSoleItems } = env.state;
+  let allAffordable = true;
+  for (const inp of combo) {
+    const need = comboKeyNeed(inp, preserveSoleItems);
+    const have = s.stock.get(inp.key) ?? 0;
+    if (have < need - EPSILON) {
+      addSeed(inp.key);
+      allAffordable = false;
+    }
+  }
+  if (!allAffordable) {
+    return undefined;
+  }
+  const postSpend = cloneSearchState(s);
+  for (const inp of combo) {
+    if (!spendKey(postSpend, inp.key, inp.amount, preserveSoleItems)) {
+      addSeed(inp.key);
+      return undefined;
+    }
+  }
+  return postSpend;
+};
+
+const checkPostSpendRepairDeficit = (
+  env: InternalEnv,
+  postSpend: SearchState,
+  recipe: RecipeDef,
+  flags: PostSpendDeficitFlags,
+): void => {
+  if (!env.repairTargetMode) {
+    return;
+  }
+  if (!repairTargetPresentInState(postSpend, recipe)) {
+    flags.anyPostSpendRepairTargetFail = true;
+  } else if (
+    !(
+      hasDamagedBelowCeilingInState(env.index.registry, postSpend, recipe) ||
+      hasActiveRecurringRepairWearInState(env, postSpend, recipe)
+    )
+  ) {
+    flags.anyPostSpendRepairWearFail = true;
+  }
+};
+
+const seedQualityConflictComboInputs = (
+  registry: Registry,
+  combo: readonly ResourceAmount[],
+  addSeed: (k: string) => void,
+): void => {
+  for (const inp of combo) {
+    const itemId = inp.key.startsWith(ITEM_PFX) ? inp.key.slice(ITEM_PFX.length) : undefined;
+    if (itemId !== undefined && (registry.items.get(itemId)?.tool || registry.items.get(itemId)?.consumable)) {
+      addSeed(inp.key);
+    }
+  }
+};
+
+const checkPostSpendStationAndQualityDeficit = (params: {
+  readonly env: InternalEnv;
+  readonly postSpend: SearchState;
+  readonly recipe: RecipeDef;
+  readonly combo: readonly ResourceAmount[];
+  readonly stationOkBeforeSpend: boolean;
+  readonly qualitiesOkBeforeSpend: boolean;
+  readonly addSeed: (k: string) => void;
+  readonly flags: PostSpendDeficitFlags;
+}): void => {
+  const { env, postSpend, recipe, combo, stationOkBeforeSpend, qualitiesOkBeforeSpend, addSeed, flags } = params;
+  const hasQualities = Object.keys(recipe.qualities).length > 0;
+  const wsBranches = resolveWorkstationBranches(env, postSpend, recipe, !hasQualities);
+  if (wsBranches.length === 0) {
+    flags.anyPostSpendStationFail = true;
+    if (stationOkBeforeSpend) {
+      for (const inp of combo) {
+        addSeed(inp.key);
+      }
+    }
+    return;
+  }
+  if (!hasQualities) {
+    return;
+  }
+  const qualOk = wsBranches.some(
+    (wb) => applyRecipeQualitiesToBranch(env, wb.state, recipe.qualities, wb.durationGameSeconds).length > 0,
+  );
+  if (!qualOk) {
+    flags.anyPostSpendQualityFail = true;
+    if (qualitiesOkBeforeSpend) {
+      seedQualityConflictComboInputs(env.index.registry, combo, addSeed);
+    }
+  }
+};
+
+const seedRecipeStationAndQualityDeficits = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly recipe: RecipeDef;
+  readonly station: string | undefined;
+  readonly baseDurationGameSeconds: number;
+  readonly stationOkBeforeSpend: boolean;
+  readonly flags: PostSpendDeficitFlags;
+  readonly singleBestWitness: boolean;
+  readonly addSeed: (k: string) => void;
+  readonly activeGroups: Set<string>;
+  readonly requiredChoiceVariants: Set<string>;
+}): void => {
+  const {
+    env,
+    s,
+    recipe,
+    station,
+    baseDurationGameSeconds,
+    stationOkBeforeSpend,
+    flags,
+    singleBestWitness,
+    addSeed,
+    activeGroups,
+    requiredChoiceVariants,
+  } = params;
+  const { index, state } = env;
+  const { registry } = index;
+  if (station !== undefined && (flags.anyPostSpendStationFail || !stationOkBeforeSpend)) {
+    for (const fId of index.furnitureByWorkstation.get(station) ?? []) {
+      const def = registry.furniture.get(fId);
+      if (def?.workstation) {
+        const dur = recipeWorkDurationSeconds(registry, recipe, state.skills, def.workstation.workFactorBonus);
+        seedWitnessDeficitDeps({
+          env,
+          s,
+          fId,
+          minCoverGameSeconds: dur,
+          addSeed,
+          activeGroups,
+          requiredChoiceVariants,
+          singleBestWitness,
+        });
+      }
+    }
+  }
+  for (const [q, lvl] of Object.entries(recipe.qualities)) {
+    if (
+      flags.anyPostSpendQualityFail ||
+      !stateSatisfiesQualityInState({ env, s, quality: q, level: lvl, durationGameSeconds: baseDurationGameSeconds })
+    ) {
+      seedQualityDeficitDeps({ env, s, q, lvl, addKey: addSeed, activeGroups, requiredChoiceVariants });
+    }
+  }
+};
+
+const seedRecipeRepairDeficits = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly recipe: RecipeDef;
+  readonly flags: PostSpendDeficitFlags;
+  readonly addSeed: (k: string) => void;
+}): boolean => {
+  const { env, s, recipe, flags, addSeed } = params;
+  if (!env.repairTargetMode) {
+    return false;
+  }
+  if (flags.anyPostSpendRepairTargetFail || !repairTargetPresentInState(s, recipe)) {
+    seedRepairTargetKey(recipe, addSeed);
+  }
+  if (
+    flags.anyPostSpendRepairWearFail ||
+    !(
+      hasDamagedBelowCeilingInState(env.index.registry, s, recipe) ||
+      hasActiveRecurringRepairWearInState(env, s, recipe)
+    )
+  ) {
+    seedRepairWearDeps(env, s, recipe, addSeed);
+    return true;
+  }
+  return false;
+};
+
+const computeRecipeDeficit = (params: {
+  readonly env: InternalEnv;
+  readonly deficitIndex: RecipeDeficitIndex;
+  readonly s: SearchState;
+  readonly targetCombos: readonly (readonly ResourceAmount[])[];
+  readonly singleBestWitness?: boolean | undefined;
+}): RecipeDeficit => {
+  const { env, deficitIndex, s, targetCombos, singleBestWitness = false } = params;
+  const { index, state } = env;
+  const recipe = env.targetRecipe!;
+  const distByKey = new Map<string, number>();
+  const activeGroups = new Set<string>();
+  const requiredChoiceVariants = new Set<string>();
+  const queue: string[] = [];
+  const addSeed = (k: string) => {
+    if (!distByKey.has(k)) {
+      distByKey.set(k, 0);
+      queue.push(k);
+    }
+  };
+  const station = typeof recipe.workstation === 'string' ? recipe.workstation : undefined;
+  const baseDurationGameSeconds = recipeWorkDurationSeconds(
+    index.registry,
+    recipe,
+    state.skills,
+    activeWorkstationBonus(env, s, station),
+  );
+  const stationOkBeforeSpend = station === undefined || resolveWorkstationBranches(env, s, recipe, true).length > 0;
+  const qualitiesOkBeforeSpend = Object.entries(recipe.qualities).every(([q, lvl]) =>
+    stateSatisfiesQualityInState({ env, s, quality: q, level: lvl, durationGameSeconds: baseDurationGameSeconds }),
+  );
+  const flags: PostSpendDeficitFlags = {
+    anyPostSpendStationFail: false,
+    anyPostSpendQualityFail: false,
+    anyPostSpendRepairTargetFail: false,
+    anyPostSpendRepairWearFail: false,
+  };
+  for (const combo of targetCombos) {
+    const postSpend = trySpendComboForDeficit(env, s, combo, addSeed);
+    if (!postSpend) {
+      continue;
+    }
+    checkPostSpendRepairDeficit(env, postSpend, recipe, flags);
+    checkPostSpendStationAndQualityDeficit({
+      env,
+      postSpend,
+      recipe,
+      combo,
+      stationOkBeforeSpend,
+      qualitiesOkBeforeSpend,
+      addSeed,
+      flags,
+    });
+  }
+  seedRecipeStationAndQualityDeficits({
+    env,
+    s,
+    recipe,
+    station,
+    baseDurationGameSeconds,
+    stationOkBeforeSpend,
+    flags,
+    singleBestWitness,
+    addSeed,
+    activeGroups,
+    requiredChoiceVariants,
+  });
+  const needDamagedTarget = seedRecipeRepairDeficits({ env, s, recipe, flags, addSeed });
+  return propagateDeficitBackward({
+    env,
+    deficitIndex,
+    s,
+    distByKey,
+    queue,
+    activeGroups,
+    requiredChoiceVariants,
+    needDamagedTarget,
+  });
+};
+
+const comboMissingScore = (
+  combo: readonly ResourceAmount[],
+  s: SearchState,
+  preserveSoleItems: ReadonlySet<string> | undefined,
+): number => {
+  let missingKeys = 0;
+  for (const inp of combo) {
+    const need = comboKeyNeed(inp, preserveSoleItems);
+    if ((s.stock.get(inp.key) ?? 0) < need - EPSILON) {
+      missingKeys += 1;
+    }
+  }
+  return missingKeys;
+};
+
+type GreedyStepOutcome =
+  | { readonly tag: 'solved' }
+  | { readonly tag: 'advance'; readonly next: SearchState }
+  | { readonly tag: 'stuck' };
+
+const tryRepairWearGreedyStep = (env: InternalEnv, cur: SearchState): GreedyStepOutcome | undefined => {
+  const wearStates = expandTargetRepairDamageActions(env, cur);
+  for (const ws of wearStates) {
+    if (canExecuteTargetRecipeInState(env, ws)) {
+      return { tag: 'solved' };
+    }
+  }
+  return wearStates.length > 0 ? { tag: 'advance', next: wearStates[0]! } : undefined;
+};
+
+const scoreComboGreedyOpCandidate = (params: {
+  readonly combo: readonly ResourceAmount[];
+  readonly cur: SearchState;
+  readonly ch: SearchState;
+  readonly deficit: RecipeDeficit;
+  readonly preserveSole: ReadonlySet<string> | undefined;
+}): number => {
+  const { combo, cur, ch, deficit, preserveSole } = params;
+  let regressedTarget = false;
+  for (const inp of combo) {
+    const need = comboKeyNeed(inp, preserveSole);
+    if ((cur.stock.get(inp.key) ?? 0) >= need - EPSILON && (ch.stock.get(inp.key) ?? 0) < need - EPSILON) {
+      regressedTarget = true;
+      break;
+    }
+  }
+  return scoreDeficitProgress(cur, ch, deficit) - (regressedTarget ? 60 : 0);
+};
+
+const pickComboGreedyOpStep = (params: {
+  readonly env: InternalEnv;
+  readonly cur: SearchState;
+  readonly deficit: RecipeDeficit;
+  readonly deficitIndex: RecipeDeficitIndex;
+  readonly combo: readonly ResourceAmount[];
+  readonly seen: ReadonlySet<string>;
+}): GreedyStepOutcome | undefined => {
+  const { env, cur, deficit, deficitIndex, combo, seen } = params;
+  const preserveSole = env.state.preserveSoleItems;
+  let bestOpNext: SearchState | undefined;
+  let bestOpScore = 0;
+  for (const op of collectDeficitCandidateOps(deficitIndex, deficit.distByKey)) {
+    for (const ch of executeSingleOp(env, cur, op)) {
+      if (canExecuteTargetRecipeInState(env, ch)) {
+        return { tag: 'solved' };
+      }
+      const sc = scoreComboGreedyOpCandidate({ combo, cur, ch, deficit, preserveSole });
+      if (sc > bestOpScore && !seen.has(serializeSearchState(ch, env.cone.trackedChoiceGroups))) {
+        bestOpScore = sc;
+        bestOpNext = ch;
+      }
+    }
+  }
+  return bestOpNext ? { tag: 'advance', next: bestOpNext } : undefined;
+};
+
+const pickComboGreedyDonorStep = (
+  env: InternalEnv,
+  cur: SearchState,
+  deficit: RecipeDeficit,
+  seen: ReadonlySet<string>,
+): GreedyStepOutcome | undefined => {
+  let donorNext: SearchState | undefined;
+  let donorScore = 0;
+  for (const ch of expandEmbeddedDonorActions(env, cur)) {
+    if (canExecuteTargetRecipeInState(env, ch)) {
+      return { tag: 'solved' };
+    }
+    const sc = scoreDeficitProgress(cur, ch, deficit);
+    if (sc > donorScore && !seen.has(serializeSearchState(ch, env.cone.trackedChoiceGroups))) {
+      donorScore = sc;
+      donorNext = ch;
+    }
+  }
+  return donorNext ? { tag: 'advance', next: donorNext } : undefined;
+};
+
+const pickComboGreedyChargerStep = (
+  env: InternalEnv,
+  cur: SearchState,
+  seen: ReadonlySet<string>,
+): GreedyStepOutcome | undefined => {
+  for (const ch of expandFiniteChargerActions(env, cur)) {
+    if (canExecuteTargetRecipeInState(env, ch)) {
+      return { tag: 'solved' };
+    }
+    if (!seen.has(serializeSearchState(ch, env.cone.trackedChoiceGroups))) {
+      return { tag: 'advance', next: ch };
+    }
+  }
+  return undefined;
+};
+
+const pickComboGreedyRollOrChoiceStep = (
+  env: InternalEnv,
+  cur: SearchState,
+  deficit: RecipeDeficit,
+): GreedyStepOutcome => {
+  // Priority 2: Pending loot rolls (1 roll at a time so multi-item budgets aren't exhausted by 1 item)
+  const budgetPick = pickBestDeficitBudget({ env, cur, deficit, greedyOnly: true, batchGreedy: false });
+  if (budgetPick && budgetPick.children.length > 0) {
+    return { tag: 'advance', next: budgetPick.children[0]! };
+  }
+  // Priority 3: Pending placement choice groups (1 pick at a time)
+  const groupPick = pickBestDeficitGroup({ env, cur, deficit, greedyOnly: true, batchGreedy: false });
+  if (groupPick && groupPick.children.length > 0) {
+    return { tag: 'advance', next: groupPick.children[0]! };
+  }
+  return { tag: 'stuck' };
+};
+
+const stepSingleComboGreedy = (params: {
+  readonly env: InternalEnv;
+  readonly deficitIndex: RecipeDeficitIndex;
+  readonly cur: SearchState;
+  readonly singleCombo: readonly (readonly ResourceAmount[])[];
+  readonly combo: readonly ResourceAmount[];
+  readonly seen: ReadonlySet<string>;
+}): GreedyStepOutcome => {
+  const { env, deficitIndex, cur, singleCombo, combo, seen } = params;
+  if (env.repairTargetMode) {
+    const wearStep = tryRepairWearGreedyStep(env, cur);
+    if (wearStep) {
+      return wearStep;
+    }
+  }
+  const deficit = computeRecipeDeficit({
+    env,
+    deficitIndex,
+    s: cur,
+    targetCombos: singleCombo,
+    singleBestWitness: true,
+  });
+  // Priority 0: direct required choice variant (for power witness or conditional furniture)
+  if (deficit.requiredChoiceVariants.size > 0) {
+    const gp = pickBestDeficitGroup({ env, cur, deficit, greedyOnly: true, batchGreedy: false });
+    if (gp && gp.topScore >= 250 && gp.children.length > 0) {
+      return { tag: 'advance', next: gp.children[0]! };
+    }
+  }
+  // Priority 1: Immediately executable contested ops / donors / chargers advancing a missing key
+  const actionStep =
+    pickComboGreedyOpStep({ env, cur, deficit, deficitIndex, combo, seen }) ??
+    pickComboGreedyDonorStep(env, cur, deficit, seen) ??
+    pickComboGreedyChargerStep(env, cur, seen);
+  if (actionStep) {
+    return actionStep;
+  }
+  return pickComboGreedyRollOrChoiceStep(env, cur, deficit);
+};
+
+const runSingleComboGreedy = (params: {
+  readonly env: InternalEnv;
+  readonly deficitIndex: RecipeDeficitIndex;
+  readonly root: SearchState;
+  readonly uncontestedOps: readonly ConstructiveOp[];
+  readonly combo: readonly ResourceAmount[];
+}): boolean => {
+  const { env, deficitIndex, root, uncontestedOps, combo } = params;
+  let cur = cloneSearchState(root);
+  const seen = new Set<string>();
+  const singleCombo = [combo];
+  const maxSteps = Math.max(96, env.cone.ops.length + 64);
+  for (let step = 0; step < maxSteps; step += 1) {
+    if (!normalizeState(env, cur, uncontestedOps)) {
+      return false;
+    }
+    if (canExecuteTargetRecipeInState(env, cur)) {
+      return true;
+    }
+    const sig = serializeSearchState(cur, env.cone.trackedChoiceGroups);
+    if (seen.has(sig)) {
+      return false;
+    }
+    seen.add(sig);
+    const outcome = stepSingleComboGreedy({ env, deficitIndex, cur, singleCombo, combo, seen });
+    if (outcome.tag === 'solved') {
+      return true;
+    }
+    if (outcome.tag === 'stuck') {
+      break;
+    }
+    cur = outcome.next;
+  }
+  return canExecuteTargetRecipeInState(env, cur);
+};
+
+const runRecipeWitnessGreedy = (params: {
+  readonly env: InternalEnv;
+  readonly deficitIndex: RecipeDeficitIndex;
+  readonly root: SearchState;
+  readonly uncontestedOps: readonly ConstructiveOp[];
+  readonly combos: readonly (readonly ResourceAmount[])[];
+}): boolean => {
+  const { env, deficitIndex, root, uncontestedOps, combos } = params;
+  const ordered = combos
+    .map((combo, idx) => ({ combo, idx, miss: comboMissingScore(combo, root, env.state.preserveSoleItems) }))
+    .sort((a, b) => a.miss - b.miss || a.idx - b.idx);
+  const limit = Math.min(ordered.length, 4);
+  for (let i = 0; i < limit; i += 1) {
+    if (runSingleComboGreedy({ env, deficitIndex, root, uncontestedOps, combo: ordered[i]!.combo })) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const buildRecipeWitnessCone = (
+  query: ConstructiveRecipeWitnessQuery,
+  expanded: { readonly combos: readonly (readonly ResourceAmount[])[]; readonly truncated: boolean },
+  repairMode: boolean,
+): ConeData => {
+  const { index, world, state, recipe } = query;
+  const cone = createEmptyCone();
+  if (expanded.truncated) {
+    cone.truncatedCombinations = true;
+  }
+  const builder = createConeBuilder({ index, world, state, cone, skipRecipeId: recipe.id });
+  for (const combo of expanded.combos) {
+    for (const inp of combo) {
+      builder.queueKey(inp.key);
+    }
+  }
+  const station = typeof recipe.workstation === 'string' ? recipe.workstation : undefined;
+  builder.registerWorkstation(station);
+  builder.registerQualities(recipe.qualities, true);
+  if (repairMode) {
+    expandRepairTargetIntoCone(builder, recipe);
+  }
+  drainConeBuilder(builder);
+  return cone;
+};
+
+interface RecipeWitnessDfsContext {
+  readonly liveEnv: InternalEnv;
+  readonly deficitIndex: RecipeDeficitIndex;
+  readonly uncontestedOps: readonly ConstructiveOp[];
+  readonly liveDualBundle: RecipeDualBundle;
+  readonly repairMode: boolean;
+  readonly visited: Set<string>;
+  expandedStates: number;
+  exhausted: boolean;
+}
+
+const exploreRecipeWitnessBranchList = (ctx: RecipeWitnessDfsContext, states: readonly SearchState[]): boolean => {
+  for (const next of states) {
+    if (exploreRecipeWitnessDfs(ctx, next)) {
+      return true;
+    }
+    if (ctx.exhausted) {
+      return false;
+    }
+  }
+  return false;
+};
+
+const exploreRecipeWitnessOpsAndExtras = (
+  ctx: RecipeWitnessDfsContext,
+  cur: SearchState,
+  deficit: RecipeDeficit,
+): boolean => {
+  const { liveEnv, deficitIndex, repairMode } = ctx;
+  if (repairMode) {
+    if (exploreRecipeWitnessBranchList(ctx, expandTargetRepairDamageActions(liveEnv, cur))) {
+      return true;
+    }
+    if (ctx.exhausted) {
+      return false;
+    }
+  }
+  for (const { op } of collectOrderedDeficitOps(deficitIndex, deficit.distByKey)) {
+    if (exploreRecipeWitnessBranchList(ctx, executeSingleOp(liveEnv, cur, op))) {
+      return true;
+    }
+    if (ctx.exhausted) {
+      return false;
+    }
+  }
+  if (exploreRecipeWitnessBranchList(ctx, expandEmbeddedDonorActions(liveEnv, cur))) {
+    return true;
+  }
+  if (ctx.exhausted) {
+    return false;
+  }
+  return exploreRecipeWitnessBranchList(ctx, expandFiniteChargerActions(liveEnv, cur));
+};
+
+const exploreRecipeWitnessDfs = (ctx: RecipeWitnessDfsContext, cur: SearchState): boolean => {
+  if (!normalizeState(ctx.liveEnv, cur, ctx.uncontestedOps)) {
+    return false;
+  }
+  if (canExecuteTargetRecipeInState(ctx.liveEnv, cur)) {
+    return true;
+  }
+  const curLive = ctx.liveDualBundle.checks.filter((c) => comboPassesDual(ctx.liveDualBundle, c, cur));
+  if (curLive.length === 0) {
+    return false;
+  }
+  const sig = serializeSearchState(cur, ctx.liveEnv.cone.trackedChoiceGroups);
+  if (ctx.visited.has(sig)) {
+    return false;
+  }
+  ctx.visited.add(sig);
+  ctx.expandedStates += 1;
+  if (ctx.expandedStates >= MAX_CONSTRUCTIVE_STATES) {
+    ctx.exhausted = true;
+    return false;
+  }
+  const deficit = computeRecipeDeficit({
+    env: ctx.liveEnv,
+    deficitIndex: ctx.deficitIndex,
+    s: cur,
+    targetCombos: curLive.map((c) => c.combo),
+  });
+  const groupPick = pickBestDeficitGroup({ env: ctx.liveEnv, cur, deficit });
+  if (groupPick) {
+    return exploreRecipeWitnessBranchList(ctx, groupPick.children);
+  }
+  const budgetPick = pickBestDeficitBudget({ env: ctx.liveEnv, cur, deficit });
+  if (budgetPick) {
+    return exploreRecipeWitnessBranchList(ctx, budgetPick.children);
+  }
+  return exploreRecipeWitnessOpsAndExtras(ctx, cur, deficit);
+};
+
+/**
+ * Verifies a single compatible operational execution witness for `recipe` combining simultaneous
+ * component quantities, surviving tool/workstation providers, shared cell/power resources,
+ * exclusive placements/loot rolls, and (for repair recipes) a compatible target and wear path.
+ */
+export const solveConstructiveRecipeWitness = (
+  query: ConstructiveRecipeWitnessQuery,
+): ConstructiveRecipeWitnessResult => {
+  const { index, world, state, recipe } = query;
+  const expanded = expandRecipeCombinations(recipe, state);
+  if (!expanded) {
+    return { feasible: false, unproven: false };
+  }
+  const repairMode = isRepairRecipe(recipe);
+  const cone = buildRecipeWitnessCone(query, expanded, repairMode);
+  const { relevantBudgets, relevantGroups } = collectRelevantExclusiveSources(world, cone);
+  const env: InternalEnv = {
+    index,
+    world,
+    state,
+    directOnly: false,
+    segments: buildPowerPhaseSegments(index.registry.dayCycle),
+    cone,
+    relevantBudgets,
+    relevantGroups,
+    lockedByGroup: new Map(),
+    lockedChoices: [],
+    targetRecipe: recipe,
+    targetRecipeCombos: expanded.combos,
+    repairTargetMode: repairMode,
+  };
+  const root = seedInitialState(env);
+  if (!root) {
+    return { feasible: false, unproven: false };
+  }
+  const { uncontestedOps, contestedOps } = analyzeContention(env);
+  if (!normalizeState(env, root, uncontestedOps)) {
+    return { feasible: false, unproven: false };
+  }
+  if (canExecuteTargetRecipeInState(env, root)) {
+    return { feasible: true, unproven: false };
+  }
+
+  const deficitIndex = buildRecipeDeficitIndex(env, contestedOps);
+
+  // Fast feasible witness search before constructing LP duals
+  if (runRecipeWitnessGreedy({ env, deficitIndex, root, uncontestedOps, combos: expanded.combos })) {
+    return { feasible: true, unproven: false };
+  }
+
+  const dualBundle = buildRecipeDualBundle(env, expanded.combos);
+  const rootLiveChecks = dualBundle.checks.filter((c) => comboPassesDual(dualBundle, c, root));
+  if (rootLiveChecks.length === 0) {
+    return { feasible: false, unproven: cone.truncatedCombinations };
+  }
+  const liveDualBundle: RecipeDualBundle = { keyDuals: dualBundle.keyDuals, checks: rootLiveChecks };
+  const liveEnv: InternalEnv = {
+    ...env,
+    targetRecipeCombos: rootLiveChecks.map((c) => c.combo),
+  };
+
+  if (
+    rootLiveChecks.length < expanded.combos.length &&
+    runRecipeWitnessGreedy({
+      env: liveEnv,
+      deficitIndex,
+      root,
+      uncontestedOps,
+      combos: rootLiveChecks.map((c) => c.combo),
+    })
+  ) {
+    return { feasible: true, unproven: false };
+  }
+
+  const dfsCtx: RecipeWitnessDfsContext = {
+    liveEnv,
+    deficitIndex,
+    uncontestedOps,
+    liveDualBundle,
+    repairMode,
+    visited: new Set<string>(),
+    expandedStates: 0,
+    exhausted: false,
+  };
+  if (exploreRecipeWitnessDfs(dfsCtx, root)) {
+    return { feasible: true, unproven: false };
+  }
+  return { feasible: false, unproven: dfsCtx.exhausted || cone.truncatedCombinations };
 };

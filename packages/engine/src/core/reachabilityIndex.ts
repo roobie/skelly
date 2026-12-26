@@ -52,10 +52,7 @@ export interface ExclusiveTag {
 
 const tagMinCount = (tag: ExclusiveTag): number => tag.minCount ?? 1;
 
-const mergeGroupTagDemand = (
-  byGroup: Map<string, Map<number, number>>,
-  tags: readonly ExclusiveTag[],
-): void => {
+const mergeGroupTagDemand = (byGroup: Map<string, Map<number, number>>, tags: readonly ExclusiveTag[]): void => {
   for (const tag of tags) {
     let byVar = byGroup.get(tag.group);
     if (!byVar) {
@@ -70,6 +67,39 @@ const mergeGroupTagDemand = (
   }
 };
 
+const hasMultiDrawTag = (tags: readonly ExclusiveTag[], groups: ReadonlyMap<string, ChoiceGroupBounds>): boolean =>
+  tags.some((t) => (groups.get(t.group)?.initialCount ?? 1) > 1 || tagMinCount(t) > 1);
+
+const singleDrawChoicesCompatible = (a: readonly ExclusiveTag[], b: readonly ExclusiveTag[]): boolean => {
+  for (const tagA of a) {
+    for (const tagB of b) {
+      if (tagA.group === tagB.group && tagA.variant !== tagB.variant) {
+        return false;
+      }
+    }
+  }
+  return true;
+};
+
+const groupDemandWithinBounds = (
+  byVar: ReadonlyMap<number, number>,
+  bounds: ChoiceGroupBounds | undefined,
+): boolean => {
+  const maxDraws = bounds?.initialCount ?? 1;
+  let total = 0;
+  for (const [variant, need] of byVar) {
+    const cap = bounds?.variantCaps?.[variant] ?? maxDraws;
+    if (need > cap) {
+      return false;
+    }
+    total += need;
+    if (total > maxDraws) {
+      return false;
+    }
+  }
+  return true;
+};
+
 /**
  * True iff two choice-tag lists can coexist under each group's draw budget and optional per-variant caps.
  * Without `groups` (or for single-draw groups), distinct variants of the same group are mutually exclusive.
@@ -82,36 +112,15 @@ export const choicesCompatible = (
   if (!(a && b) || a.length === 0 || b.length === 0) {
     return true;
   }
-  const hasMultiDraw =
-    groups !== undefined &&
-    (a.some((t) => (groups.get(t.group)?.initialCount ?? 1) > 1 || tagMinCount(t) > 1) ||
-      b.some((t) => (groups.get(t.group)?.initialCount ?? 1) > 1 || tagMinCount(t) > 1));
-  if (!hasMultiDraw) {
-    for (const tagA of a) {
-      for (const tagB of b) {
-        if (tagA.group === tagB.group && tagA.variant !== tagB.variant) {
-          return false;
-        }
-      }
-    }
-    return true;
+  if (!(groups && (hasMultiDrawTag(a, groups) || hasMultiDrawTag(b, groups)))) {
+    return singleDrawChoicesCompatible(a, b);
   }
   const byGroup = new Map<string, Map<number, number>>();
   mergeGroupTagDemand(byGroup, a);
   mergeGroupTagDemand(byGroup, b);
   for (const [groupId, byVar] of byGroup) {
-    const bounds = groups.get(groupId);
-    const maxDraws = bounds?.initialCount ?? 1;
-    let total = 0;
-    for (const [variant, need] of byVar) {
-      const cap = bounds?.variantCaps?.[variant] ?? maxDraws;
-      if (need > cap) {
-        return false;
-      }
-      total += need;
-      if (total > maxDraws) {
-        return false;
-      }
+    if (!groupDemandWithinBounds(byVar, groups.get(groupId))) {
+      return false;
     }
   }
   return true;

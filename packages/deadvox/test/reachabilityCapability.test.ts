@@ -1542,7 +1542,7 @@ describe('runtime-faithful capability validation', () => {
             timeGameMinutes: gameMinutes(1),
             skill: 'crafting',
             qualities: { hammering: 1 },
-            yields: [{ item: 'wooden_plank', count: 2, fractions: ALWAYS_FULL_FRACTIONS, rounding: 'ceil' }],
+            yields: [{ item: 'wooden_plank', count: 6, fractions: ALWAYS_FULL_FRACTIONS, rounding: 'ceil' }],
           },
         },
       });

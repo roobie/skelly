@@ -8,7 +8,12 @@ import type { FurnitureDef, ItemDef, RecipeDef, Registry } from './content.ts';
 import { disassemblyLiquidOutputs, disassemblyOutputs, pieceDisassemblyOutputs } from './disassembly.ts';
 import { isMachine } from './machineWork.ts';
 import { magazineSpec } from './magazine.ts';
-import { type ConstructiveClosureView, solveConstructiveMaxTarget } from './reachabilityConstructive.ts';
+import {
+  type ConstructiveClosureView,
+  solveConstructiveBundle,
+  solveConstructiveMaxTarget,
+  solveConstructiveRecipeWitness,
+} from './reachabilityConstructive.ts';
 import {
   buildStaticIndex,
   type ExclusiveTag,
@@ -17,6 +22,8 @@ import {
   vehicleFittingPlan,
 } from './reachabilityIndex.ts';
 import {
+  type ConstructedBundleRequest,
+  type ConstructedBundleResolution,
   chargerAddedChargeUnits,
   craftFuelIssues,
   type ExclusiveEmbeddedLiquidSource,
@@ -170,6 +177,7 @@ const isNonBodyDoor = (def: FurnitureDef): boolean => Boolean(def.door && !(def.
 
 interface ClosureState {
   readonly items: Set<string>;
+  readonly witnessedItems: Set<string>;
   readonly freshlyProducedItems: Set<string>;
   readonly soleHousingSource: Map<string, string>;
   readonly filledLiquids: Set<string>;
@@ -214,6 +222,7 @@ interface ClosureWorklist {
   readonly scopedRepairRecipes: readonly string[];
   readonly pendingItems: Set<string>;
   readonly pendingRecipes: Set<string>;
+  readonly deferredWitnessRecipes: Set<string>;
   readonly pendingFurniture: Set<string>;
   readonly pendingBoardings: Set<string>;
   readonly pendingBlocks: Set<string>;
@@ -226,6 +235,7 @@ interface ClosureWorklist {
   workstationsDirty: boolean;
   skillsDirty: boolean;
   craftedCapsDirty: boolean;
+  deferredWitnessDirty: boolean;
 }
 
 const inputsReady = (recipe: RecipeDef, items: ReadonlySet<string>, filledLiquids: ReadonlySet<string>): boolean =>
@@ -518,169 +528,16 @@ const noteItemHousingSource = (state: ClosureState, itemId: string, housingOwner
 
 // ---- Constructive finite copy bounds for craftable cables, filled vessels, and self-disassembly tools ----
 
-const addBounded = (a: number, b: number, cap = MAX_FINITE_COPIES): number => {
-  if (a === Number.POSITIVE_INFINITY || b === Number.POSITIVE_INFINITY) {
-    return Number.POSITIVE_INFINITY;
-  }
-  return Math.min(cap, a + b);
-};
-
-const workstationCoverMaxRuns = (
-  index: StaticReachabilityIndex,
-  state: ClosureState,
-  recipe: RecipeDef,
-  durationGameSeconds: number,
-): number => {
-  const station = typeof recipe.workstation === 'string' ? recipe.workstation : undefined;
-  if (station === undefined || state.unpoweredWorkstations.has(station)) {
-    return Number.POSITIVE_INFINITY;
-  }
-  let bestCover = 0;
-  for (const furnId of index.furnitureByWorkstation.get(station) ?? []) {
-    bestCover = Math.max(bestCover, state.power.maxCoverGameSecondsByFurniture.get(furnId) ?? 0);
-  }
-  if (bestCover === Number.POSITIVE_INFINITY) {
-    return Number.POSITIVE_INFINITY;
-  }
-  return durationGameSeconds > EPSILON ? Math.floor((bestCover + EPSILON) / durationGameSeconds) : 0;
-};
-
-const totalChargerAddedCharge = (index: StaticReachabilityIndex, state: ClosureState, cellId: string): number => {
-  let added = 0;
-  for (const ch of index.chargersAcceptingCell.get(cellId) ?? []) {
-    const cover = state.power.maxCoverGameSecondsByFurniture.get(ch) ?? 0;
-    if (cover === Number.POSITIVE_INFINITY) {
-      return Number.POSITIVE_INFINITY;
-    }
-    if (cover > 0) {
-      added += chargerAddedChargeUnits(index.registry, ch, cellId, cover);
-    }
-  }
-  return added;
-};
-
-const directCellBinRuns = (world: WorldSources, cellId: string, drain: number): number => {
-  let exactRuns = 0;
-  for (const bin of world.directConsumableCellBins.get(cellId) ?? []) {
-    if (bin.count > 0 && bin.charge >= drain - EPSILON) {
-      exactRuns = addBounded(exactRuns, Math.floor((bin.charge + EPSILON) / drain) * bin.count);
-    }
-  }
-  return exactRuns;
-};
-
-const consumableChargeRuns = (params: {
-  readonly index: StaticReachabilityIndex;
-  readonly world: WorldSources;
-  readonly state: ClosureState;
-  readonly directOnly: boolean;
-  readonly cellId: string;
-  readonly drain: number;
-}): number => {
-  const { index, world, state, directOnly, cellId, drain } = params;
-  const cDef = state.items.has(cellId) ? index.registry.items.get(cellId) : undefined;
-  if (!cDef?.consumable || (state.maxConsumableFill.get(cellId) ?? 0) < drain - EPSILON) {
-    return 0;
-  }
-  if (state.replenishing.items.has(cellId)) {
-    return Number.POSITIVE_INFINITY;
-  }
-  const chargerAdded = cDef.consumable.rechargeable ? totalChargerAddedCharge(index, state, cellId) : 0;
-  if (chargerAdded === Number.POSITIVE_INFINITY) {
-    return Number.POSITIVE_INFINITY;
-  }
-  if (directOnly && chargerAdded <= EPSILON) {
-    return directCellBinRuns(world, cellId, drain);
-  }
-  const baseCharge = directOnly
-    ? (world.directConsumableCharge.get(cellId) ?? 0)
-    : (world.finiteItemCaps.get(cellId) ?? 0) * cDef.consumable.capacity;
-  return Math.floor((baseCharge + chargerAdded + EPSILON) / drain);
-};
-
-const qualityToolsMaxRuns = (params: {
-  readonly index: StaticReachabilityIndex;
-  readonly world: WorldSources;
-  readonly state: ClosureState;
-  readonly directOnly: boolean;
-  readonly quality: string;
-  readonly level: number;
-  readonly durationGameSeconds: number;
-}): number => {
-  const { index, world, state, directOnly, quality, level, durationGameSeconds: duration } = params;
-  if ((state.workstationQualities.get(quality) ?? 0) >= level) {
-    return Number.POSITIVE_INFINITY;
-  }
-  const candidates = (index.itemsByQuality.get(quality) ?? []).filter(
-    (entry) => entry.level >= level && state.items.has(entry.item),
-  );
-  if (candidates.some((entry) => !entry.hasConsumableSlot)) {
-    return Number.POSITIVE_INFINITY;
-  }
-  let bestQualityRuns = 0;
-  for (const entry of candidates) {
-    const slot = index.registry.items.get(entry.item)?.consumableSlot;
-    if (!slot || slot.drainPerGameHour * duration <= EPSILON) {
-      return Number.POSITIVE_INFINITY;
-    }
-    const drain = slot.drainPerGameHour * duration;
-    let toolRuns = 0;
-    for (const cellId of slot.accepts) {
-      toolRuns = addBounded(toolRuns, consumableChargeRuns({ index, world, state, directOnly, cellId, drain }));
-      if (toolRuns === Number.POSITIVE_INFINITY) {
-        return Number.POSITIVE_INFINITY;
-      }
-    }
-    bestQualityRuns = Math.max(bestQualityRuns, toolRuns);
-  }
-  return bestQualityRuns;
-};
-
-const computeRecipeOperatingMaxRuns = (params: {
-  readonly index: StaticReachabilityIndex;
-  readonly world: WorldSources;
-  readonly state: ClosureState;
-  readonly recipe: RecipeDef;
-  readonly directOnly: boolean;
-}): number => {
-  const { index, world, state, recipe, directOnly } = params;
-  const station = typeof recipe.workstation === 'string' ? recipe.workstation : undefined;
-  const durationGameSeconds = recipeWorkDurationSeconds(
-    index.registry,
-    recipe,
-    state.skills,
-    station === undefined ? 0 : (state.workstationBonuses.get(station) ?? 0),
-  );
-  let maxRuns = workstationCoverMaxRuns(index, state, recipe, durationGameSeconds);
-  for (const [quality, level] of Object.entries(recipe.qualities)) {
-    maxRuns = Math.min(
-      maxRuns,
-      qualityToolsMaxRuns({ index, world, state, directOnly, quality, level, durationGameSeconds }),
-    );
-  }
-  return Math.max(0, maxRuns);
-};
-
-const toConstructiveView = (
-  index: StaticReachabilityIndex,
-  world: WorldSources,
-  state: ClosureState,
-  preserveSoleItems?: ReadonlySet<string>,
-): ConstructiveClosureView => ({
+const toConstructiveView = (state: ClosureState, preserveSoleItems?: ReadonlySet<string>): ConstructiveClosureView => ({
   items: state.items,
   filledLiquids: state.filledLiquids,
   craftableEntities: state.craftableEntities,
-  unlockedConditionalFurniture: state.unlockedConditionalFurniture,
+  craftableBlocks: state.craftableBlocks,
   executableRecipes: state.executableRecipes,
   skills: state.skills,
   replenishingItems: state.replenishing.items,
   replenishingLiquids: state.replenishing.liquids,
-  liquidVolumeMicrolitres: state.liquidVolumeMicrolitres,
-  directLiquidVolumeMicrolitres: state.directLiquidVolumeMicrolitres,
-  recoveryQualitiesMet: (qualities, exclude) => recoveryQualitiesMet(state, qualities, exclude),
-  handheldLevelForModifier: (quality, excludeItem) => handheldLevelForModifier(state, quality, excludeItem),
-  computeRecipeOperatingMaxRuns: (recipe, directOnly) =>
-    computeRecipeOperatingMaxRuns({ index, world, state, recipe, directOnly }),
+  power: state.power,
   preserveSoleItems,
 });
 
@@ -712,7 +569,7 @@ const hasMultipleItemCopies = (params: {
   const res = solveConstructiveMaxTarget({
     index,
     world,
-    state: toConstructiveView(index, world, state, preserveSoleItems),
+    state: toConstructiveView(state, preserveSoleItems),
     directOnly: false,
     itemWeights: new Map([[itemId, 1]]),
     goal: 2,
@@ -745,7 +602,7 @@ const hasMultipleFurnitureCopies = (params: {
   const res = solveConstructiveMaxTarget({
     index,
     world,
-    state: toConstructiveView(index, world, state, preserveSoleItems),
+    state: toConstructiveView(state, preserveSoleItems),
     directOnly: false,
     entityWeights: new Map([[furnitureId, 1]]),
     goal: 2,
@@ -1085,7 +942,264 @@ const hasMachineEnergyCover = (
   );
 };
 
-const canExecuteRecipe = (params: {
+const hasDirectUnpoweredOrInfiniteWorkstation = (
+  index: StaticReachabilityIndex,
+  world: WorldSources,
+  state: ClosureState,
+  stationId: string,
+): boolean => {
+  for (const furnId of index.furnitureByWorkstation.get(stationId) ?? []) {
+    const def = index.registry.furniture.get(furnId);
+    if (!def?.workstation) {
+      continue;
+    }
+    if (!isMachine(def)) {
+      if ((world.directPlacedFurnitureCounts.get(furnId) ?? 0) >= 1) {
+        return true;
+      }
+      continue;
+    }
+    if (state.power.witnessesByFurniture?.get(furnId)?.some((w) => w.isUnconditionalInfinite)) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const isDirectUnpoweredOrInfiniteFurniture = (params: {
+  readonly world: WorldSources;
+  readonly state: ClosureState;
+  readonly furnId: string;
+  readonly def: FurnitureDef;
+}): boolean => {
+  const { world, state, furnId, def } = params;
+  if (!isMachine(def)) {
+    return (world.directPlacedFurnitureCounts.get(furnId) ?? 0) >= 1;
+  }
+  return Boolean(state.power.witnessesByFurniture?.get(furnId)?.some((w) => w.isUnconditionalInfinite));
+};
+
+const hasDirectUnpoweredOrInfiniteQuality = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly state: ClosureState;
+  readonly quality: string;
+  readonly level: number;
+}): boolean => {
+  const { index, world, state, quality, level } = params;
+  for (const furnIds of index.furnitureByWorkstation.values()) {
+    for (const furnId of furnIds) {
+      const def = index.registry.furniture.get(furnId);
+      if (
+        def?.workstation &&
+        (def.workstation.qualities[quality] ?? 0) >= level &&
+        isDirectUnpoweredOrInfiniteFurniture({ world, state, furnId, def })
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+};
+
+const pickDirectQualityTool = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly state: ClosureState;
+  readonly quality: string;
+  readonly level: number;
+  readonly componentItems: ReadonlySet<string>;
+}): string | undefined => {
+  const { index, world, state, quality, level, componentItems } = params;
+  let chosen: string | undefined;
+  for (const entry of index.itemsByQuality.get(quality) ?? []) {
+    if (entry.level < level || entry.hasConsumableSlot || !state.items.has(entry.item)) {
+      continue;
+    }
+    const hasDirect = world.replenishingItems.has(entry.item) || (world.directFiniteItemCaps.get(entry.item) ?? 0) >= 1;
+    if (!hasDirect) {
+      continue;
+    }
+    if (!componentItems.has(entry.item)) {
+      return entry.item;
+    }
+    chosen ??= entry.item;
+  }
+  return chosen;
+};
+
+const collectDirectReservedQualityTools = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly state: ClosureState;
+  readonly recipe: RecipeDef;
+  readonly componentItems: ReadonlySet<string>;
+}): Set<string> | undefined => {
+  const { index, world, state, recipe, componentItems } = params;
+  const reservedToolItems = new Set<string>();
+  for (const [quality, level] of Object.entries(recipe.qualities)) {
+    if (hasDirectUnpoweredOrInfiniteQuality({ index, world, state, quality, level })) {
+      continue;
+    }
+    const chosen = pickDirectQualityTool({ index, world, state, quality, level, componentItems });
+    if (chosen === undefined) {
+      return undefined;
+    }
+    reservedToolItems.add(chosen);
+  }
+  return reservedToolItems;
+};
+
+const hasTrivialDirectWitness = (
+  recipe: RecipeDef,
+  state: ClosureState,
+  preserveSoleItems?: ReadonlySet<string>,
+): boolean => {
+  if (typeof recipe.workstation === 'string' || Object.keys(recipe.qualities).length > 0) {
+    return false;
+  }
+  if (recipe.components.length === 0) {
+    return true;
+  }
+  return (
+    recipe.components.length === 1 &&
+    recipe.components[0]!.some(
+      (alt) =>
+        'item' in alt && alt.count === 1 && state.witnessedItems.has(alt.item) && !preserveSoleItems?.has(alt.item),
+    )
+  );
+};
+
+const collectRecipeComponentItems = (recipe: RecipeDef): Set<string> => {
+  const componentItems = new Set<string>();
+  for (const group of recipe.components) {
+    for (const alt of group) {
+      if ('item' in alt) {
+        componentItems.add(alt.item);
+      }
+    }
+  }
+  return componentItems;
+};
+
+const tryPayDirectItemAlt = (params: {
+  readonly world: WorldSources;
+  readonly state: ClosureState;
+  readonly alt: { readonly item: string; readonly count: number };
+  readonly itemSpend: Map<string, number>;
+  readonly reservedToolItems: ReadonlySet<string>;
+  readonly preserveSoleItems?: ReadonlySet<string> | undefined;
+}): boolean => {
+  const { world, state, alt, itemSpend, reservedToolItems, preserveSoleItems } = params;
+  if (!state.items.has(alt.item)) {
+    return false;
+  }
+  if (world.replenishingItems.has(alt.item)) {
+    return true;
+  }
+  const keep = preserveSoleItems?.has(alt.item) || reservedToolItems.has(alt.item) ? 1 : 0;
+  const spent = itemSpend.get(alt.item) ?? 0;
+  if ((world.directFiniteItemCaps.get(alt.item) ?? 0) < spent + alt.count + keep) {
+    return false;
+  }
+  itemSpend.set(alt.item, spent + alt.count);
+  return true;
+};
+
+const tryPayDirectLiquidAlt = (params: {
+  readonly world: WorldSources;
+  readonly state: ClosureState;
+  readonly alt: { readonly liquid: string; readonly volumeMicrolitres: number };
+  readonly liquidSpend: Map<string, number>;
+}): boolean => {
+  const { world, state, alt, liquidSpend } = params;
+  if (!state.filledLiquids.has(alt.liquid)) {
+    return false;
+  }
+  const avail = world.directLiquidVolumeMicrolitres.get(alt.liquid) ?? 0;
+  if (avail === Number.POSITIVE_INFINITY) {
+    return true;
+  }
+  const needed = (liquidSpend.get(alt.liquid) ?? 0) + alt.volumeMicrolitres;
+  if (avail >= needed - EPSILON) {
+    liquidSpend.set(alt.liquid, needed);
+    return true;
+  }
+  return false;
+};
+
+const tryPayDirectComponentGroup = (params: {
+  readonly world: WorldSources;
+  readonly state: ClosureState;
+  readonly group: RecipeDef['components'][number];
+  readonly itemSpend: Map<string, number>;
+  readonly liquidSpend: Map<string, number>;
+  readonly reservedToolItems: ReadonlySet<string>;
+  readonly preserveSoleItems?: ReadonlySet<string> | undefined;
+}): boolean => {
+  const { world, state, group, itemSpend, liquidSpend, reservedToolItems, preserveSoleItems } = params;
+  for (const alt of group) {
+    const paid =
+      'item' in alt
+        ? tryPayDirectItemAlt({ world, state, alt, itemSpend, reservedToolItems, preserveSoleItems })
+        : tryPayDirectLiquidAlt({ world, state, alt, liquidSpend });
+    if (paid) {
+      return true;
+    }
+  }
+  return false;
+};
+
+/**
+ * O(1) sound direct non-exclusive recipe witness fast path: accepts only when guaranteed direct stock
+ * simultaneously covers all component quantities, surviving tool/sole-preservation reserves, and
+ * unpowered or unconditionally self-sustaining workstations. Everything else falls through to the exact
+ * constructive witness solver without any false positives.
+ */
+const hasDirectRecipeWitness = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly recipe: RecipeDef;
+  readonly state: ClosureState;
+  readonly preserveSoleItems?: ReadonlySet<string> | undefined;
+}): boolean => {
+  const { index, world, recipe, state, preserveSoleItems } = params;
+  if (isRepairRecipe(recipe)) {
+    return false;
+  }
+  if (hasTrivialDirectWitness(recipe, state, preserveSoleItems)) {
+    return true;
+  }
+  const station = typeof recipe.workstation === 'string' ? recipe.workstation : undefined;
+  if (station !== undefined && !hasDirectUnpoweredOrInfiniteWorkstation(index, world, state, station)) {
+    return false;
+  }
+  const componentItems = collectRecipeComponentItems(recipe);
+  const reservedToolItems = collectDirectReservedQualityTools({ index, world, state, recipe, componentItems });
+  if (!reservedToolItems) {
+    return false;
+  }
+  const itemSpend = new Map<string, number>();
+  const liquidSpend = new Map<string, number>();
+  for (const group of recipe.components) {
+    if (
+      !tryPayDirectComponentGroup({
+        world,
+        state,
+        group,
+        itemSpend,
+        liquidSpend,
+        reservedToolItems,
+        preserveSoleItems,
+      })
+    ) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const canExecuteRecipeOptimistic = (params: {
   readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
   readonly recipe: RecipeDef;
@@ -1880,35 +1994,23 @@ const replaceLiquidSourceContribution = (params: {
   return Math.abs(nextTotal - prevTotal) > EPSILON;
 };
 
-const collectProducedVesselsByLiquid = (
-  index: StaticReachabilityIndex,
-  state: ClosureState,
-): Map<string, Map<string, number>> => {
-  const vesselsByLiquid = new Map<string, Map<string, number>>();
+const collectProducedVesselLiquids = (index: StaticReachabilityIndex, state: ClosureState): Set<string> => {
+  const liquids = new Set<string>();
   for (const itemId of state.freshlyProducedItems) {
     const vessel = index.registry.items.get(itemId)?.vessel;
-    if (!(vessel?.initialContents.kind === 'filled' && vessel.initialContents.volumeMicrolitres > 0)) {
-      continue;
+    if (vessel?.initialContents.kind === 'filled' && vessel.initialContents.volumeMicrolitres > 0) {
+      liquids.add(vessel.initialContents.liquid);
     }
-    const { liquid, volumeMicrolitres } = vessel.initialContents;
-    let weights = vesselsByLiquid.get(liquid);
-    if (!weights) {
-      weights = new Map();
-      vesselsByLiquid.set(liquid, weights);
-    }
-    weights.set(itemId, volumeMicrolitres);
   }
-  return vesselsByLiquid;
+  return liquids;
 };
 
 const refreshSingleProducedLiquid = (params: {
   readonly refs: ClosureRefs;
   readonly view: ConstructiveClosureView;
-  readonly directNonCrafted: ReadonlyMap<string, number>;
   readonly liquid: string;
-  readonly vesselWeights: ReadonlyMap<string, number>;
 }): boolean => {
-  const { refs, view, directNonCrafted, liquid, vesselWeights } = params;
+  const { refs, view, liquid } = params;
   const { index, world, state, worklist } = refs;
   let changed = false;
   if (!state.filledLiquids.has(liquid)) {
@@ -1923,9 +2025,7 @@ const refreshSingleProducedLiquid = (params: {
     world,
     state: view,
     directOnly: true,
-    producedItemWeights: vesselWeights,
     liquidWeights: new Map([[liquid, 1]]),
-    baseLiquidVolumeOverride: directNonCrafted,
     goal: Number.POSITIVE_INFINITY,
   });
   const margRes = solveConstructiveMaxTarget({
@@ -1933,14 +2033,12 @@ const refreshSingleProducedLiquid = (params: {
     world,
     state: view,
     directOnly: false,
-    producedItemWeights: vesselWeights,
     liquidWeights: new Map([[liquid, 1]]),
-    baseLiquidVolumeOverride: directNonCrafted,
     goal: Number.POSITIVE_INFINITY,
   });
   noteConstructiveUnproven(state, `liquid:${liquid}`, directRes.unproven || margRes.unproven);
 
-  const directBase = directNonCrafted.get(liquid) ?? 0;
+  const directBase = sumLiquidWithoutKey(state.directLiquidContributions.get(liquid), 'craftedVessels:joint');
   const directExtra =
     directRes.value === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.max(0, directRes.value - directBase);
   const margBase = sumLiquidWithoutKey(state.liquidContributions.get(liquid), 'craftedVessels:joint');
@@ -1969,22 +2067,15 @@ const refreshSingleProducedLiquid = (params: {
 };
 
 const refreshProducedVesselLiquids = (refs: ClosureRefs, preserveSoleItems?: ReadonlySet<string>): boolean => {
-  const { index, world, state } = refs;
-  const vesselsByLiquid = collectProducedVesselsByLiquid(index, state);
-  if (vesselsByLiquid.size === 0) {
+  const { index, state } = refs;
+  const producedLiquids = collectProducedVesselLiquids(index, state);
+  if (producedLiquids.size === 0) {
     return false;
   }
-  const directNonCrafted = new Map<string, number>();
-  for (const [liq, bySource] of state.directLiquidContributions) {
-    const base = sumLiquidWithoutKey(bySource, 'craftedVessels:joint');
-    if (base > 0) {
-      directNonCrafted.set(liq, base);
-    }
-  }
-  const view = toConstructiveView(index, world, state, preserveSoleItems);
+  const view = toConstructiveView(state, preserveSoleItems);
   let changed = false;
-  for (const [liquid, vesselWeights] of vesselsByLiquid) {
-    if (refreshSingleProducedLiquid({ refs, view, directNonCrafted, liquid, vesselWeights })) {
+  for (const liquid of producedLiquids) {
+    if (refreshSingleProducedLiquid({ refs, view, liquid })) {
       changed = true;
     }
   }
@@ -2098,13 +2189,86 @@ const computeCableCount = (params: {
   const res = solveConstructiveMaxTarget({
     index,
     world,
-    state: toConstructiveView(index, world, state, preserveSoleItems),
+    state: toConstructiveView(state, preserveSoleItems),
     directOnly,
     itemWeights: weights,
     goal: Number.POSITIVE_INFINITY,
   });
   noteConstructiveUnproven(state, `cables:${directOnly ? 'direct' : 'marginal'}`, res.unproven);
   return res.value;
+};
+
+const computeDirectPlacedCableCount = (index: StaticReachabilityIndex, world: WorldSources): number => {
+  let total = 0;
+  for (const cableId of index.cableItems) {
+    if (world.replenishingItems.has(cableId)) {
+      return Number.POSITIVE_INFINITY;
+    }
+    const cap = world.directFiniteItemCaps.get(cableId) ?? 0;
+    if (cap === Number.POSITIVE_INFINITY) {
+      return Number.POSITIVE_INFINITY;
+    }
+    total = Math.min(MAX_FINITE_COPIES, total + cap);
+  }
+  return total;
+};
+
+const powerWitnessSignaturesChanged = (prev: PowerEvaluation, next: PowerEvaluation): boolean => {
+  const prevMap = prev.witnessesByFurniture;
+  const nextMap = next.witnessesByFurniture;
+  if (!nextMap) {
+    return false;
+  }
+  if (!prevMap || prevMap.size !== nextMap.size) {
+    return true;
+  }
+  for (const [furnId, nextList] of nextMap) {
+    const prevList = prevMap.get(furnId);
+    if (!prevList || prevList.length !== nextList.length) {
+      return true;
+    }
+    for (let i = 0; i < nextList.length; i += 1) {
+      if (
+        prevList[i]!.id !== nextList[i]!.id ||
+        Math.abs(prevList[i]!.maxCoverGameSeconds - nextList[i]!.maxCoverGameSeconds) > EPSILON
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+};
+
+const createMemoizedBundleResolver = (
+  index: StaticReachabilityIndex,
+  world: WorldSources,
+  view: ConstructiveClosureView,
+): ((req: ConstructedBundleRequest) => ConstructedBundleResolution) => {
+  const cache = new Map<string, ConstructedBundleResolution>();
+  return (req) => {
+    const entitiesKey = [...req.requiredCraftedEntities].sort(compareCodeUnits).join(',');
+    const choicesKey = [...req.chosenChoices]
+      .map((c) => `${c.group}:${c.variant}:${c.minCount ?? 1}`)
+      .sort(compareCodeUnits)
+      .join(',');
+    const liquidsKey = [...req.neededLiquids].sort(compareCodeUnits).join(',');
+    const key = `${entitiesKey}|${req.cablesNeeded}|${choicesKey}|${liquidsKey}`;
+    const cached = cache.get(key);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const res = solveConstructiveBundle({
+      index,
+      world,
+      state: view,
+      requiredCraftedEntities: req.requiredCraftedEntities,
+      cablesNeeded: req.cablesNeeded,
+      lockedChoices: req.chosenChoices,
+      neededLiquids: req.neededLiquids,
+    });
+    cache.set(key, res);
+    return res;
+  };
 };
 
 const bestChargedFillForItem = (
@@ -2151,9 +2315,18 @@ const rechargeReachableBatteries = (
 const stepClosurePower = (refs: ClosureRefs, preserveSoleItems?: ReadonlySet<string>): boolean => {
   const { index, world, state, worklist } = refs;
   state.replenishing = computeReplenishingPool(index, world, state, worklist.scopeRecipeMap);
-  const prevCover = state.power.maxCoverGameSecondsByFurniture;
+  const prevPower = state.power;
+  const prevCover = prevPower.maxCoverGameSecondsByFurniture;
   const directCableCount = computeCableCount({ index, world, state, directOnly: true, preserveSoleItems });
   const cableCount = computeCableCount({ index, world, state, directOnly: false, preserveSoleItems });
+  const directPlacedCableCount = computeDirectPlacedCableCount(index, world);
+  const hasCraftableCables = [...index.cableItems].some(
+    (cableId) =>
+      state.items.has(cableId) && (state.craftableItems.has(cableId) || state.freshlyProducedItems.has(cableId)),
+  );
+  const craftableVesselLiquids = collectProducedVesselLiquids(index, state);
+  const constructiveView = toConstructiveView(state, preserveSoleItems);
+  const resolveConstructedBundle = createMemoizedBundleResolver(index, world, constructiveView);
   state.lastDirectCableCount = directCableCount;
   state.lastMarginalCableCount = cableCount;
   const nextPower = evaluatePowerState({
@@ -2173,13 +2346,20 @@ const stepClosurePower = (refs: ClosureRefs, preserveSoleItems?: ReadonlySet<str
     canMeetQualities: (qualities) => recoveryQualitiesMet(state, qualities),
     cableCount,
     directCableCount,
+    directPlacedCableCount,
+    hasCraftableCables,
+    craftableVesselLiquids,
+    resolveConstructedBundle,
   });
   let changed =
-    nextPower.operationalMachines.size !== state.power.operationalMachines.size ||
-    nextPower.operationalChargers.size !== state.power.operationalChargers.size;
+    nextPower.operationalMachines.size !== prevPower.operationalMachines.size ||
+    nextPower.operationalChargers.size !== prevPower.operationalChargers.size ||
+    powerWitnessSignaturesChanged(prevPower, nextPower);
+  let coverIncreased = false;
   for (const [furnId, cover] of nextPower.maxCoverGameSecondsByFurniture) {
     if (cover > (prevCover.get(furnId) ?? 0) + EPSILON) {
       changed = true;
+      coverIncreased = true;
       worklist.skillsDirty = true;
       worklist.craftedCapsDirty = true;
       const stationId = index.registry.furniture.get(furnId)?.workstation?.id;
@@ -2189,10 +2369,22 @@ const stepClosurePower = (refs: ClosureRefs, preserveSoleItems?: ReadonlySet<str
     }
   }
   state.power = nextPower;
+  if (changed) {
+    worklist.skillsDirty = true;
+    worklist.deferredWitnessDirty = true;
+  }
+  if (
+    coverIncreased &&
+    (hasCraftableCables ||
+      [...state.craftableEntities].some((entId) => index.registry.furniture.get(entId)?.power !== undefined))
+  ) {
+    worklist.powerDirty = true;
+  }
   rebuildWorkstations(index, world, state, worklist);
   worklist.workstationsDirty = false;
   if (rechargeReachableBatteries(index, state, worklist)) {
     changed = true;
+    worklist.deferredWitnessDirty = true;
   }
   return changed;
 };
@@ -2269,28 +2461,90 @@ const applyExecutedRecipeOutput = (refs: ClosureRefs, recipe: RecipeDef, allowBo
   return false;
 };
 
-const evaluatePendingRecipe = (refs: ClosureRefs, recipeId: string, tools: boolean, allowBooks: boolean): boolean => {
+const verifyRecipeWitness = (params: {
+  readonly refs: ClosureRefs;
+  readonly recipe: RecipeDef;
+  readonly recipeId: string;
+  readonly allowWitnessSolver: boolean;
+  readonly preserveSoleItems?: ReadonlySet<string> | undefined;
+}): boolean => {
+  const { refs, recipe, recipeId, allowWitnessSolver, preserveSoleItems } = params;
+  const { index, world, state, worklist } = refs;
+  if (!hasDirectRecipeWitness({ index, world, recipe, state, preserveSoleItems })) {
+    if (!allowWitnessSolver) {
+      worklist.deferredWitnessRecipes.add(recipeId);
+      worklist.deferredWitnessDirty = true;
+      return false;
+    }
+    const witnessRes = solveConstructiveRecipeWitness({
+      index,
+      world,
+      state: toConstructiveView(state, preserveSoleItems),
+      recipe,
+    });
+    if (!witnessRes.feasible) {
+      noteConstructiveUnproven(state, `recipe:${recipeId}`, witnessRes.unproven);
+      worklist.deferredWitnessRecipes.add(recipeId);
+      return false;
+    }
+  }
+  state.constructiveUnproven.delete(`recipe:${recipeId}`);
+  worklist.deferredWitnessRecipes.delete(recipeId);
+  return true;
+};
+
+const markRecipeExecutable = (
+  state: ClosureState,
+  worklist: ClosureWorklist,
+  recipe: RecipeDef,
+  recipeId: string,
+): boolean => {
+  if (state.executableRecipes.has(recipeId)) {
+    return false;
+  }
+  state.executableRecipes.add(recipeId);
+  if ('item' in recipe.result && recipe.result.count >= 1) {
+    state.witnessedItems.add(recipe.result.item);
+  }
+  worklist.skillsDirty = true;
+  worklist.deferredWitnessDirty = true;
+  if (state.capSensitiveItems.size > 0 || state.craftableEntities.size > 0) {
+    worklist.craftedCapsDirty = true;
+  }
+  return true;
+};
+
+const evaluatePendingRecipe = (params: {
+  readonly refs: ClosureRefs;
+  readonly recipeId: string;
+  readonly tools: boolean;
+  readonly allowBooks: boolean;
+  readonly allowWitnessSolver: boolean;
+  readonly preserveSoleItems?: ReadonlySet<string> | undefined;
+}): boolean => {
+  const { refs, recipeId, tools, allowBooks, allowWitnessSolver, preserveSoleItems } = params;
   const { index, world, state, worklist } = refs;
   const recipe = worklist.scopeRecipeMap.get(recipeId);
   if (!recipe) {
     return false;
   }
   state.stats.recipeEvaluations += 1;
-  if (!canExecuteRecipe({ index, world, recipe, state, tools })) {
+  if (!canExecuteRecipeOptimistic({ index, world, recipe, state, tools })) {
     return false;
   }
-  if (!state.executableRecipes.has(recipeId)) {
-    state.executableRecipes.add(recipeId);
-    worklist.skillsDirty = true;
-    if (state.capSensitiveItems.size > 0 || state.craftableEntities.size > 0) {
-      worklist.craftedCapsDirty = true;
-    }
+  if (
+    tools &&
+    !state.executableRecipes.has(recipeId) &&
+    !verifyRecipeWitness({ refs, recipe, recipeId, allowWitnessSolver, preserveSoleItems })
+  ) {
+    return false;
   }
+  const progressed = markRecipeExecutable(state, worklist, recipe, recipeId);
   if (isRepairRecipe(recipe) || worklist.executedCraftRecipes.has(recipeId)) {
-    return false;
+    return progressed;
   }
   worklist.executedCraftRecipes.add(recipeId);
-  return applyExecutedRecipeOutput(refs, recipe, allowBooks);
+  return applyExecutedRecipeOutput(refs, recipe, allowBooks) || progressed;
 };
 
 const drainRecipeWorklist = (params: {
@@ -2300,18 +2554,31 @@ const drainRecipeWorklist = (params: {
   readonly worklist: ClosureWorklist;
   readonly tools: boolean;
   readonly allowBooks: boolean;
+  readonly allowWitnessSolver: boolean;
+  readonly preserveSoleItems?: ReadonlySet<string> | undefined;
 }): boolean => {
-  const { index, world, state, worklist, tools, allowBooks } = params;
+  const { index, world, state, worklist, tools, allowBooks, allowWitnessSolver, preserveSoleItems } = params;
   const refs: ClosureRefs = { index, world, state, worklist };
   let changed = false;
   while (worklist.pendingRecipes.size > 0) {
     const batch = [...worklist.pendingRecipes];
     worklist.pendingRecipes.clear();
     for (const recipeId of batch) {
-      changed = evaluatePendingRecipe(refs, recipeId, tools, allowBooks) || changed;
+      changed =
+        evaluatePendingRecipe({ refs, recipeId, tools, allowBooks, allowWitnessSolver, preserveSoleItems }) || changed;
     }
   }
   return changed;
+};
+
+const requeueDeferredWitnessRecipes = (worklist: ClosureWorklist): void => {
+  if (worklist.deferredWitnessRecipes.size === 0) {
+    return;
+  }
+  for (const recipeId of worklist.deferredWitnessRecipes) {
+    worklist.pendingRecipes.add(recipeId);
+  }
+  worklist.deferredWitnessRecipes.clear();
 };
 
 const initLiquidContributionMap = (
@@ -2373,8 +2640,15 @@ const createClosureStateAndWorklist = (params: {
       scopedRepairRecipes.push(recipe.id);
     }
   }
+  const witnessedItems = new Set<string>(world.replenishingItems);
+  for (const [itemId, cap] of world.directFiniteItemCaps) {
+    if (cap >= 1) {
+      witnessedItems.add(itemId);
+    }
+  }
   const state: ClosureState = {
     items: new Set(),
+    witnessedItems,
     freshlyProducedItems: new Set(),
     soleHousingSource: new Map(),
     filledLiquids: new Set(world.filledLiquids),
@@ -2426,6 +2700,7 @@ const createClosureStateAndWorklist = (params: {
     scopedRepairRecipes,
     pendingItems: new Set(),
     pendingRecipes: new Set(),
+    deferredWitnessRecipes: new Set(),
     pendingFurniture: new Set(destructibleIds),
     pendingBoardings: new Set(world.placedBoardings),
     pendingBlocks: new Set(world.placedBlocks),
@@ -2438,6 +2713,7 @@ const createClosureStateAndWorklist = (params: {
     workstationsDirty: true,
     skillsDirty: true,
     craftedCapsDirty: false,
+    deferredWitnessDirty: false,
   };
 
   seedInitialClosureWork({ refs: { index, world, state, worklist }, known, allowBooks });
@@ -2480,6 +2756,7 @@ const stepClosureSkills = (params: {
   }
   advanceSkillUnlocks(index, state, worklist);
   worklist.skillsDirty = true;
+  worklist.deferredWitnessDirty = true;
   return true;
 };
 
@@ -2517,7 +2794,17 @@ const stepClosureIteration = (params: {
     rebuildWorkstations(index, world, state, worklist);
     changed = true;
   }
-  changed = drainRecipeWorklist({ index, world, state, worklist, tools, allowBooks }) || changed;
+  changed =
+    drainRecipeWorklist({
+      index,
+      world,
+      state,
+      worklist,
+      tools,
+      allowBooks,
+      allowWitnessSolver: false,
+      preserveSoleItems: derivCtx.preserveSoleItems,
+    }) || changed;
 
   if (!changed && worklist.craftedCapsDirty) {
     worklist.craftedCapsDirty = false;
@@ -2525,6 +2812,29 @@ const stepClosureIteration = (params: {
   }
   if (!changed && tools && worklist.powerDirty) {
     changed = stepClosurePowerOrWorkstations(refs, tools, derivCtx.preserveSoleItems);
+  }
+  if (changed) {
+    worklist.deferredWitnessDirty = true;
+  }
+  if (
+    tools &&
+    !changed &&
+    !hasPendingClosureWork(worklist, tools) &&
+    worklist.deferredWitnessDirty &&
+    worklist.deferredWitnessRecipes.size > 0
+  ) {
+    worklist.deferredWitnessDirty = false;
+    requeueDeferredWitnessRecipes(worklist);
+    changed = drainRecipeWorklist({
+      index,
+      world,
+      state,
+      worklist,
+      tools,
+      allowBooks,
+      allowWitnessSolver: true,
+      preserveSoleItems: derivCtx.preserveSoleItems,
+    });
   }
   const settled = !(changed || hasPendingClosureWork(worklist, tools));
   if (settled && skillEngine && worklist.skillsDirty) {
@@ -2848,14 +3158,22 @@ const recipeDiagnostics = (params: {
   const { index, world, recipes, componentState, toolState, anyAlternative } = params;
   const issues: RecipeDiagnostic[] = [];
   for (const recipe of recipes) {
-    issues.push(
+    const recipeIssues = [
       ...knowledgeIssues(recipe, toolState.knowledge),
       ...componentIssues(recipe, componentState, toolState, anyAlternative === true),
       ...skillIssues(index.registry, recipe, toolState.skills),
       ...qualityIssues(index, recipe, toolState),
       ...workstationIssues(index, world, recipe, toolState),
       ...repairIssues(index, world, recipe, toolState),
-    );
+    ];
+    if (recipeIssues.length === 0 && !toolState.executableRecipes.has(recipe.id)) {
+      recipeIssues.push({
+        recipe: recipe.id,
+        path: '.components',
+        message: `recipe "${recipe.id}" has no compatible operational execution witness combining its required components, surviving tools/workstation, power/fuel budgets, exclusive placements/loot rolls, and repair wear`,
+      });
+    }
+    issues.push(...recipeIssues);
   }
   return issues;
 };
@@ -2925,6 +3243,7 @@ export const checkReachability = (
     executableRecipes: toolState.executableRecipes,
     workstations: toolState.workstations,
     operationalMachines: toolState.power.operationalMachines,
+    power: toolState.power,
     knowledge: toolState.knowledge,
     skills: toolState.skills,
     world,
@@ -3284,7 +3603,6 @@ const checkZeroBookPowerParts = (
  */
 const checkZeroBookPoweredMachines = (
   index: StaticReachabilityIndex,
-  world: WorldSources,
   recipes: readonly RecipeDef[],
   toolState: ClosureState,
 ): CapabilityDiagnostic[] => {
@@ -3309,9 +3627,7 @@ const checkZeroBookPoweredMachines = (
     }
     const stationId = def.workstation!.id;
     const hasRunnable = recipes.some(
-      (candidate) =>
-        candidate.workstation === stationId &&
-        canExecuteRecipe({ index, world, recipe: candidate, state: toolState, tools: true }),
+      (candidate) => candidate.workstation === stationId && toolState.executableRecipes.has(candidate.id),
     );
     if (!hasRunnable) {
       issues.push({
@@ -3410,7 +3726,7 @@ export const checkHoldoutZeroBook = (
   issues.push(
     ...checkZeroBookMandatoryMilestones(registry, toolState, benchState),
     ...checkZeroBookPowerParts(index, world, toolState),
-    ...checkZeroBookPoweredMachines(index, world, recipes, toolState),
+    ...checkZeroBookPoweredMachines(index, recipes, toolState),
   );
 
   return {
@@ -3926,46 +4242,40 @@ const collectVehicleSinks = (params: {
   return { mounts, addonFloors };
 };
 
+const synthesizeStandalonePower = (operationalMachines: ReadonlySet<string>): PowerEvaluation => {
+  const maxCover = new Map<string, number>();
+  for (const id of operationalMachines) {
+    maxCover.set(id, Number.POSITIVE_INFINITY);
+  }
+  return {
+    operationalMachines,
+    operationalChargers: new Set(),
+    maxCoverGameSecondsByFurniture: maxCover,
+    unprovenTargets: new Set(),
+  };
+};
+
 const buildStandaloneSinkConstructiveView = (params: {
   readonly world: WorldSources;
   readonly reachableItems: ReadonlySet<string>;
   readonly filledLiquids: ReadonlySet<string>;
   readonly craftableEntities: ReadonlySet<string>;
+  readonly craftableBlocks: ReadonlySet<string>;
+  readonly operationalMachines: ReadonlySet<string>;
+  readonly power?: PowerEvaluation | undefined;
   readonly executableRecipeIds: ReadonlySet<string>;
   readonly skills: ReadonlyMap<string, number>;
-  readonly baseQualities: ReadonlyMap<string, TopTwoTracker>;
-}): ConstructiveClosureView => {
-  const { world, reachableItems, filledLiquids, craftableEntities, executableRecipeIds, skills, baseQualities } =
-    params;
-  const excludeKey = (exclude?: { readonly item?: string; readonly furniture?: string }): string | undefined => {
-    if (exclude?.item !== undefined) {
-      return `item:${exclude.item}`;
-    }
-    if (exclude?.furniture !== undefined) {
-      return `furn:${exclude.furniture}`;
-    }
-    return undefined;
-  };
-  return {
-    items: reachableItems,
-    filledLiquids,
-    craftableEntities,
-    unlockedConditionalFurniture: new Set(),
-    executableRecipes: executableRecipeIds,
-    skills,
-    replenishingItems: world.replenishingItems,
-    replenishingLiquids: new Set(),
-    liquidVolumeMicrolitres: world.liquidVolumeMicrolitres,
-    directLiquidVolumeMicrolitres: world.directLiquidVolumeMicrolitres,
-    recoveryQualitiesMet: (qualities, exclude) => allQualitiesMetIn(baseQualities, qualities, excludeKey(exclude)),
-    handheldLevelForModifier: (quality, excludeItem) =>
-      Math.min(
-        MAX_TOOL_QUALITY_LEVEL,
-        topTwoExcluding(baseQualities, quality, excludeItem ? `item:${excludeItem}` : undefined),
-      ),
-    computeRecipeOperatingMaxRuns: () => Number.POSITIVE_INFINITY,
-  };
-};
+}): ConstructiveClosureView => ({
+  items: params.reachableItems,
+  filledLiquids: params.filledLiquids,
+  craftableEntities: params.craftableEntities,
+  craftableBlocks: params.craftableBlocks,
+  executableRecipes: params.executableRecipeIds,
+  skills: params.skills,
+  replenishingItems: params.world.replenishingItems,
+  replenishingLiquids: new Set(),
+  power: params.power ?? synthesizeStandalonePower(params.operationalMachines),
+});
 
 const recordItemSinkQualities = (params: {
   readonly index: StaticReachabilityIndex;
@@ -4004,38 +4314,6 @@ const recordItemSinkQualities = (params: {
       recordTopTwo(qualities, q, { owner: `item:${itemId}`, level, multipleCopies: multiple });
     }
   }
-};
-
-const seedStandaloneBaseQualities = (params: {
-  readonly registry: Registry;
-  readonly world: WorldSources;
-  readonly reachableItems: ReadonlySet<string>;
-  readonly allFurniture: ReadonlySet<string>;
-  readonly operationalMachines: ReadonlySet<string>;
-}): Map<string, TopTwoTracker> => {
-  const { registry, world, reachableItems, allFurniture, operationalMachines } = params;
-  const seedBase = new Map<string, TopTwoTracker>();
-  for (const itemId of reachableItems) {
-    const def = registry.items.get(itemId);
-    if (!def?.tool) {
-      continue;
-    }
-    const directMulti = (world.directFiniteItemCaps.get(itemId) ?? 0) >= 2 || world.replenishingItems.has(itemId);
-    for (const [q, level] of Object.entries(def.tool.qualities)) {
-      recordTopTwo(seedBase, q, { owner: `item:${itemId}`, level, multipleCopies: directMulti });
-    }
-  }
-  for (const furnId of allFurniture) {
-    const def = registry.furniture.get(furnId);
-    if (!def?.workstation || (isMachine(def) && !operationalMachines.has(furnId))) {
-      continue;
-    }
-    const directMulti = (world.directPlacedFurnitureCounts.get(furnId) ?? 0) >= 2;
-    for (const [q, level] of Object.entries(def.workstation.qualities)) {
-      recordTopTwo(seedBase, q, { owner: `furn:${furnId}`, level, multipleCopies: directMulti });
-    }
-  }
-  return seedBase;
 };
 
 const resolveFurnitureMultipleCopies = (params: {
@@ -4118,7 +4396,9 @@ const buildAvailableQualities = (params: {
   readonly filledLiquids: ReadonlySet<string>;
   readonly allFurniture: ReadonlySet<string>;
   readonly craftableEntities: ReadonlySet<string>;
+  readonly craftableBlocks: ReadonlySet<string>;
   readonly operationalMachines: ReadonlySet<string>;
+  readonly power?: PowerEvaluation | undefined;
   readonly executableRecipeIds: ReadonlySet<string>;
   readonly skills: ReadonlyMap<string, number>;
   readonly multiCopyItems?: ReadonlySet<string> | undefined;
@@ -4131,7 +4411,9 @@ const buildAvailableQualities = (params: {
     filledLiquids,
     allFurniture,
     craftableEntities,
+    craftableBlocks,
     operationalMachines,
+    power,
     executableRecipeIds,
     skills,
     multiCopyItems,
@@ -4145,15 +4427,11 @@ const buildAvailableQualities = (params: {
           reachableItems,
           filledLiquids,
           craftableEntities,
+          craftableBlocks,
+          operationalMachines,
+          power,
           executableRecipeIds,
           skills,
-          baseQualities: seedStandaloneBaseQualities({
-            registry: index.registry,
-            world,
-            reachableItems,
-            allFurniture,
-            operationalMachines,
-          }),
         })
       : undefined;
 
@@ -4181,6 +4459,7 @@ const buildSinkContext = (params: {
   readonly craftableItems: ReadonlySet<string>;
   readonly maxConsumableFill: ReadonlyMap<string, number>;
   readonly operationalMachines: ReadonlySet<string>;
+  readonly power?: PowerEvaluation | undefined;
   readonly executableRecipeIds: ReadonlySet<string>;
   readonly skills: ReadonlyMap<string, number>;
   readonly recipes: readonly RecipeDef[];
@@ -4197,6 +4476,7 @@ const buildSinkContext = (params: {
     craftableItems,
     maxConsumableFill,
     operationalMachines,
+    power,
     executableRecipeIds,
     skills,
     recipes,
@@ -4215,7 +4495,9 @@ const buildSinkContext = (params: {
     filledLiquids,
     allFurniture,
     craftableEntities,
+    craftableBlocks,
     operationalMachines,
+    power,
     executableRecipeIds,
     skills,
     multiCopyItems,
@@ -4545,6 +4827,7 @@ export const checkSourceSinkLints = (
     readonly multiCopyEntities?: ReadonlySet<string> | undefined;
     readonly maxConsumableFill?: ReadonlyMap<string, number> | undefined;
     readonly operationalMachines?: ReadonlySet<string> | undefined;
+    readonly power?: PowerEvaluation | undefined;
     readonly executableRecipes?: ReadonlySet<string> | undefined;
     readonly skills?: ReadonlyMap<string, number> | undefined;
   },
@@ -4577,6 +4860,7 @@ export const checkSourceSinkLints = (
     craftableItems,
     maxConsumableFill: result.maxConsumableFill ?? result.world.maxConsumableFill,
     operationalMachines: result.operationalMachines ?? new Set<string>(),
+    power: result.power,
     executableRecipeIds,
     skills: result.skills ?? new Map<string, number>(),
     recipes,
