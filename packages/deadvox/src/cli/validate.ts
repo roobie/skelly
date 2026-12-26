@@ -30,6 +30,8 @@ import {
   type ParsedFiles,
   parsedFiles,
   type Registry,
+  reachabilityStaticKey,
+  recordReachabilityStaticReads,
   requiredContentIssues,
   type StartDef,
   type StaticReachabilityIndex,
@@ -293,21 +295,47 @@ interface ReachabilityRunContext {
 }
 
 /**
- * Exact set of sites that stack-wide reachability reads for a demo or debug start: its own site plus every non-demo
- * layout and every scenario. Passing this explicitly prevents unrelated `demo: true` layouts added by look packs from
- * reading the whole `layouts` map and invalidating cached starts.
+ * Exact set of sites that stack-wide reachability reads for a demo or debug start: its own site plus every non-demo,
+ * non-debug-only layout and non-debug-only scenario. Excluding `demo: true` layouts and debug-only fixture sites keeps
+ * opt-in look packs from polluting unrelated demo starts and invalidating their cached reachability.
  */
-const demoStartSites = (registry: Registry, start: StartDef): string[] => {
+const demoStartSites = (registry: Registry, packs: readonly PackSummary[], start: StartDef): string[] => {
   const sites = new Set<string>([start.site]);
+  const anyReferenced = new Set<string>();
+  const nonDebugReferenced = new Set<string>();
+  for (const s of registry.starts.values()) {
+    anyReferenced.add(s.site);
+    if (
+      !(s.debugOnly || packOfContent(packs, registry.contentOrigins.get(`starts:${s.id}`)?.source)?.manifest.debugOnly)
+    ) {
+      nonDebugReferenced.add(s.site);
+    }
+  }
+  const isDebugOnlySite = (id: string, kind: 'layouts' | 'scenarios'): boolean => {
+    const origin = registry.contentOrigins.get(`${kind}:${id}`);
+    if (packOfContent(packs, origin?.source)?.manifest.debugOnly) {
+      return true;
+    }
+    return anyReferenced.has(id) && !nonDebugReferenced.has(id);
+  };
   for (const layout of registry.layouts.values()) {
-    if (!layout.demo) {
+    if (!(layout.demo || isDebugOnlySite(layout.id, 'layouts'))) {
       sites.add(layout.id);
     }
   }
   for (const id of registry.scenarios.keys()) {
-    sites.add(id);
+    if (!isDebugOnlySite(id, 'scenarios')) {
+      sites.add(id);
+    }
   }
-  return [...sites].sort();
+  return [...sites].sort(byCodeUnit);
+};
+
+const byCodeUnit = (a: string, b: string): number => {
+  if (a < b) {
+    return -1;
+  }
+  return a > b ? 1 : 0;
 };
 
 const checkSingleStartCapability = (ctx: ReachabilityRunContext, start: StartDef): ContentIssue[] => {
@@ -319,17 +347,18 @@ const checkSingleStartCapability = (ctx: ReachabilityRunContext, start: StartDef
   const isHoldout =
     isProd && start.id === 'holdout' && startOwner === HOLDOUT_PACK_ID && scenarioOwner === HOLDOUT_PACK_ID;
   const recipes = recipeScope(start);
-  const selectedSites = isProd ? [start.site] : demoStartSites(registry, start);
+  const selectedSites = isProd ? [start.site] : demoStartSites(registry, packs, start);
+  const staticKey = reachabilityStaticKey(getIndex());
   const id = JSON.stringify([
     'startReachability',
     start.id,
     isProd ? start.site : selectedSites,
     isHoldout,
     recipeScopeKey(recipes),
+    staticKey,
   ]);
 
   const summary = reuse.run(registry, id, (reading) => {
-    touchStaticIndexSections(reading);
     const currentStart = reading.starts.get(start.id)!;
     const index = withIndexRegistry(getIndex(), reading);
     const reachable = checkStartReachability(reading, currentStart, {
@@ -337,26 +366,32 @@ const checkSingleStartCapability = (ctx: ReachabilityRunContext, start: StartDef
       ...(recipes === undefined ? {} : { recipes }),
       index,
       reuse,
+      skipEconomySummary: true,
     });
     const lints = isHoldout
       ? checkSourceSinkLints(reading, reachable, { index, ...(recipes === undefined ? {} : { recipes }) })
       : [];
+    recordReachabilityStaticReads(reading, {
+      world: reachable.world,
+      items: [...reachable.toolReachable, ...reachable.components],
+      craftableEntities: reachable.craftableEntities,
+    });
     return {
       issues: reachable.issues,
       unproven: reachable.unproven,
       lints,
-      componentsSize: reachable.components.size,
+      components: reachable.components,
       foundSize: reachable.found.size,
-      count: reachable.count,
-      defined: reachable.defined,
-      unreachable: reachable.unreachable,
     };
   });
 
   if (!described.has(start.id)) {
-    write(`Start "${start.id}": component closure ${summary.componentsSize} item types (${summary.foundSize} found)`);
-    write(`Content count: ${summary.count} reachable / ${summary.defined} defined eligible types`);
-    write(`Defined but unreachable: ${summary.unreachable.join(', ') || 'none'}`);
+    const eligible = [...registry.itemEconomy.values()].filter((row) => !row.notLoot).map((row) => row.id);
+    const count = eligible.filter((itemId) => summary.components.has(itemId)).length;
+    const unreachable = eligible.filter((itemId) => !summary.components.has(itemId)).sort(byCodeUnit);
+    write(`Start "${start.id}": component closure ${summary.components.size} item types (${summary.foundSize} found)`);
+    write(`Content count: ${count} reachable / ${eligible.length} defined eligible types`);
+    write(`Defined but unreachable: ${unreachable.join(', ') || 'none'}`);
   }
   const issues: ContentIssue[] = [];
   for (const issue of summary.issues) {
@@ -412,39 +447,38 @@ const expectedOverriddenBaselineOrphans = (
     const recipeScope = startRecipeScope(baseline.registry, baseline.packs);
     const remainingSites = new Set(remainingStarts.map((start) => start.site));
     const remainingRecipes = collectProductionRecipes(remainingStarts, recipeScope);
-    const byCodeUnit = (a: string, b: string): number => {
-      if (a < b) {
-        return -1;
-      }
-      return a > b ? 1 : 0;
-    };
     const sortedStarts = remainingStarts.map((start) => start.id).sort(byCodeUnit);
+    const baselineIndex = reuse.run(baseline.registry, 'reachability:staticIndex', (idxReading) => {
+      touchStaticIndexSections(idxReading);
+      return buildStaticIndex(idxReading);
+    });
     const cacheId = JSON.stringify([
       'baselineOverriddenOrphans',
       sortedStarts,
       [...remainingSites].sort(byCodeUnit),
       recipeScopeKey(remainingRecipes),
+      reachabilityStaticKey(baselineIndex),
     ]);
     const orphans = reuse.run(baseline.registry, cacheId, (reading) => {
-      touchStaticIndexSections(reading);
-      const index = withIndexRegistry(
-        reuse.run(baseline.registry, 'reachability:staticIndex', (idxReading) => {
-          touchStaticIndexSections(idxReading);
-          return buildStaticIndex(idxReading);
-        }),
-        reading,
-      );
+      const index = withIndexRegistry(baselineIndex, reading);
       const starts = sortedStarts.map((startId) => reading.starts.get(startId)!);
       const reachable = checkCatalogueReachability(reading, starts, {
         sites: remainingSites,
         ...(remainingRecipes === undefined ? {} : { recipes: remainingRecipes }),
         index,
         reuse,
+        skipEconomySummary: true,
       });
-      return checkSourceSinkLints(reading, reachable, {
+      const lints = checkSourceSinkLints(reading, reachable, {
         index,
         ...(remainingRecipes === undefined ? {} : { recipes: remainingRecipes }),
-      })
+      });
+      recordReachabilityStaticReads(reading, {
+        world: reachable.world,
+        items: [...reachable.toolReachable, ...reachable.components],
+        craftableEntities: reachable.craftableEntities,
+      });
+      return lints
         .filter((lint) => lint.code === 'orphan-source' && lint.path.startsWith('items:'))
         .map((lint) => lint.path.slice('items:'.length));
     });
@@ -472,10 +506,10 @@ const checkCatalogueLints = (ctx: ReachabilityRunContext, productionStarts: read
     sortedStarts,
     [...productionSites].sort(),
     recipeScopeKey(productionRecipes),
+    reachabilityStaticKey(getIndex()),
   ]);
 
   const result = reuse.run(registry, cacheId, (reading) => {
-    touchStaticIndexSections(reading);
     const starts = sortedStarts.map((startId) => reading.starts.get(startId)!);
     const index = withIndexRegistry(getIndex(), reading);
     const reachable = checkCatalogueReachability(reading, starts, {
@@ -483,10 +517,16 @@ const checkCatalogueLints = (ctx: ReachabilityRunContext, productionStarts: read
       ...(productionRecipes === undefined ? {} : { recipes: productionRecipes }),
       index,
       reuse,
+      skipEconomySummary: true,
     });
     const lints = checkSourceSinkLints(reading, reachable, {
       index,
       ...(productionRecipes === undefined ? {} : { recipes: productionRecipes }),
+    });
+    recordReachabilityStaticReads(reading, {
+      world: reachable.world,
+      items: [...reachable.toolReachable, ...reachable.components],
+      craftableEntities: reachable.craftableEntities,
     });
     const repairIssues = reachable.issues.filter(
       (issue) => issue.code === 'repair-target-missing' || issue.code === 'repair-no-damage-path',
@@ -566,32 +606,56 @@ const checkHoldoutInvariants = (ctx: ReachabilityRunContext): ContentIssue[] => 
   }
   const recipes = recipeScope(holdoutStart);
   const scopeKey = recipeScopeKey(recipes);
+  const staticKey = reachabilityStaticKey(getIndex());
 
-  const floorIssues = reuse.run(registry, JSON.stringify(['holdoutStructuralFloor', scopeKey]), (reading) => {
-    touchStaticIndexSections(reading);
-    const currentStart = reading.starts.get('holdout')!;
-    const currentScenario = reading.scenarios.get('holdout')!;
-    if (currentScenario.kind !== 'composedSite') {
-      return [];
-    }
-    const index = withIndexRegistry(getIndex(), reading);
-    return checkHoldoutStructuralFloor(reading, currentScenario, currentStart, {
-      index,
-      ...(recipes === undefined ? {} : { recipes }),
-      reuse,
-    }).issues;
-  });
+  const floorIssues = reuse.run(
+    registry,
+    JSON.stringify(['holdoutStructuralFloor', scopeKey, staticKey]),
+    (reading) => {
+      const currentStart = reading.starts.get('holdout')!;
+      const currentScenario = reading.scenarios.get('holdout')!;
+      if (currentScenario.kind !== 'composedSite') {
+        return [];
+      }
+      const index = withIndexRegistry(getIndex(), reading);
+      const res = checkHoldoutStructuralFloor(reading, currentScenario, currentStart, {
+        index,
+        ...(recipes === undefined ? {} : { recipes }),
+        reuse,
+      });
+      recordReachabilityStaticReads(reading, {
+        world: res.world,
+        items: res.toolReachable,
+        craftableEntities: res.craftableEntities,
+      });
+      return res.issues;
+    },
+  );
 
-  const zeroBookIssues = reuse.run(registry, JSON.stringify(['holdoutZeroBook', scopeKey]), (reading) => {
-    touchStaticIndexSections(reading);
-    const currentStart = reading.starts.get('holdout')!;
-    const index = withIndexRegistry(getIndex(), reading);
-    return checkHoldoutZeroBook(reading, currentStart, {
-      index,
-      ...(recipes === undefined ? {} : { recipes }),
-      reuse,
-    }).issues;
-  });
+  const poweredMachineIds = [...registry.furniture.values()]
+    .filter((def) => def.workstation !== undefined && def.power !== undefined)
+    .map((def) => def.id)
+    .sort(byCodeUnit);
+  const zeroBookIssues = reuse.run(
+    registry,
+    JSON.stringify(['holdoutZeroBook', scopeKey, staticKey, poweredMachineIds]),
+    (reading) => {
+      const currentStart = reading.starts.get('holdout')!;
+      const index = withIndexRegistry(getIndex(), reading);
+      const res = checkHoldoutZeroBook(reading, currentStart, {
+        index,
+        ...(recipes === undefined ? {} : { recipes }),
+        reuse,
+        poweredMachineIds,
+      });
+      recordReachabilityStaticReads(reading, {
+        world: res.world,
+        items: res.toolReachable,
+        craftableEntities: res.craftableEntities,
+      });
+      return res.issues;
+    },
+  );
 
   return [
     ...floorIssues.map((issue) => capabilityToContentIssue(registry, 'scenarios:holdout', issue, 'Holdout floor: ')),

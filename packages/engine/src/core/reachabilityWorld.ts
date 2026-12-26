@@ -20,17 +20,20 @@ import {
   corpseLootPoint,
   type LootContext,
   lootDepthOf,
-  lootTypeIssue,
-  placedTypeIssue,
+  lootTypeIssueWithAttachments,
+  placedTypeIssueWithAttachments,
   withLootDepth,
 } from './loot.ts';
 import { magazineSpec } from './magazine.ts';
 import { populationOutfitMix } from './populationOutfits.ts';
 import {
+  type ActorReachabilitySummary,
   cachedVehicleFittingPlan,
   choicesCompatible,
   type ExclusiveTag,
   isEssentialShelterPiece,
+  reachabilityStaticKey,
+  readActorSummary,
   type StaticReachabilityIndex,
   spentCaseId,
   summarizeTemplate,
@@ -53,7 +56,7 @@ import type {
   ScenarioDef,
   SiteLayoutDef,
 } from './schema.ts';
-import { HORDE_MEMBERS, ordinarySpawnWeights, TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
+import { HORDE_MEMBERS, TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
 import { sitePalette } from './sitePalette.ts';
 import {
   type CompiledTemplate,
@@ -83,9 +86,11 @@ const defaultFittedForItem = (
   if (!(def?.model !== undefined && index.registry.models.get(def.model)?.gun)) {
     return [];
   }
-  void index.registry.items.size;
-  void index.registry.models.size;
-  return index.defaultFittedByItem.get(itemId) ?? [];
+  const fitted = index.defaultFittedByItem.get(itemId) ?? [];
+  for (const entry of fitted) {
+    void index.registry.items.get(entry.item);
+  }
+  return fitted;
 };
 const CORPSE_CONTEXT = corpseLootPoint('', 0, [0, 0, 0]).context;
 
@@ -1570,7 +1575,7 @@ const evaluateSingleLootItemEntry = (params: {
   if (entry.item === undefined || (entry.count?.[1] ?? 1) <= 0) {
     return empty;
   }
-  if (lootTypeIssue(registry, entry.item, context) !== undefined) {
+  if (lootTypeIssueWithAttachments(registry, entry.item, context, index.attachmentByModelAttachmentId) !== undefined) {
     return empty;
   }
   const holder = spawnHolder(registry, entry.item, entry.loose);
@@ -2231,7 +2236,16 @@ const addFixedItemStock = (params: {
   if (!def) {
     return;
   }
-  if (!fixture && placedTypeIssue(registry, row.item, context, row.fitted) !== undefined) {
+  if (
+    !fixture &&
+    placedTypeIssueWithAttachments({
+      registry,
+      type: row.item,
+      context,
+      fitted: row.fitted,
+      attachmentByModelAttachmentId: index.attachmentByModelAttachmentId,
+    }) !== undefined
+  ) {
     return;
   }
   const holder = spawnHolder(registry, row.item, row.loose);
@@ -2426,7 +2440,7 @@ const addVehiclePresence = (
 const addSingleOutfitStock = (params: {
   readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
-  readonly actor: NonNullable<ReturnType<Registry['actors']['get']>>;
+  readonly actor: ActorReachabilitySummary;
   readonly outfit: NonNullable<ReturnType<Registry['actorOutfits']['get']>>;
   readonly bagMultiplier: number;
   readonly replenishing: boolean;
@@ -2435,7 +2449,7 @@ const addSingleOutfitStock = (params: {
 }): void => {
   const { index, world, actor, outfit, bagMultiplier, replenishing, memo, target } = params;
   for (const [slot, recipe] of Object.entries(outfit.worn ?? {})) {
-    if (actor.outfitBag || actor.wearSlots.includes(slot)) {
+    if (actor.outfitBagMax !== undefined || actor.wearSlots.includes(slot)) {
       addFixedItemStock({
         index,
         world,
@@ -2499,7 +2513,7 @@ const buildOutfitOptionFromVariant = (tempVariant: MutableVariantDelta): LootRol
 const registerMultiEntryOutfitBudget = (params: {
   readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
-  readonly actor: NonNullable<ReturnType<Registry['actors']['get']>>;
+  readonly actor: ActorReachabilitySummary;
   readonly budgetId: string;
   readonly outfitIds: readonly string[];
   readonly bagMultiplier: number;
@@ -2565,12 +2579,12 @@ const addActorOutfit = (params: {
 }): void => {
   const { index, world, actorId, mixId, replenishing, count = 1, memo, target } = params;
   const { registry } = index;
-  const actor = registry.actors.get(actorId);
+  const actor = readActorSummary(index, actorId);
   const mix = registry.outfitMixes.get(mixId);
   if (!(actor && mix) || count <= 0) {
     return;
   }
-  const bagMultiplier = actor.outfitBag ? actor.outfitBag.max : 1;
+  const bagMultiplier = actor.outfitBagMax ?? 1;
   const activeEntries = mix.entries.filter((entry) => entry.weight > 0 && registry.actorOutfits.has(entry.outfit));
   if (activeEntries.length === 0) {
     return;
@@ -2628,11 +2642,11 @@ const addActorOutfitChoices = (params: {
     return;
   }
   const { registry } = index;
-  const actor = registry.actors.get(actorId);
+  const actor = readActorSummary(index, actorId);
   if (!actor) {
     return;
   }
-  const bagMultiplier = actor.outfitBag ? actor.outfitBag.max : 1;
+  const bagMultiplier = actor.outfitBagMax ?? 1;
   const outfitIds = new Set<string>();
   for (const mixId of mixIds) {
     const mix = registry.outfitMixes.get(mixId);
@@ -2683,7 +2697,8 @@ const emitFiniteActorSpawn = (params: {
   readonly target?: ResourceTarget | undefined;
 }): void => {
   const { index, world, actorId, outfitMixes = [], count = 1, memo, target } = params;
-  if (count <= 0 || !index.registry.actors.has(actorId)) {
+  const actor = count > 0 ? readActorSummary(index, actorId) : undefined;
+  if (!actor) {
     return;
   }
   world.actorTypes.add(actorId);
@@ -2693,7 +2708,7 @@ const emitFiniteActorSpawn = (params: {
     world.directActorTypes.add(actorId);
     addFiniteCap(world.directActorDamageCounts, actorId, count);
   }
-  const lootTable = index.registry.actors.get(actorId)?.loot;
+  const lootTable = actor.loot;
   if (lootTable !== undefined) {
     addTableStock({
       index,
@@ -2727,7 +2742,7 @@ const emitActorChoiceDraws = (params: {
   const seen = new Set<string>();
   const eligible: string[] = [];
   for (const row of entries) {
-    if (row.weight > 0 && index.registry.actors.has(row.actor) && !seen.has(row.actor)) {
+    if (row.weight > 0 && readActorSummary(index, row.actor) !== undefined && !seen.has(row.actor)) {
       seen.add(row.actor);
       eligible.push(row.actor);
     }
@@ -3230,6 +3245,15 @@ const buildLayoutOutfitResolver = (registry: Registry, layout: SiteLayoutDef) =>
     );
 };
 
+const resolveSettlementHordeActorId = (index: StaticReachabilityIndex): string | undefined => {
+  const claimants = index.settlementHordeClaimants;
+  if (claimants.length > 1) {
+    throw new Error(`competing claimants for capability "settlementHorde": ${claimants.join(', ')}`);
+  }
+  const [actorId] = claimants;
+  return actorId === undefined ? undefined : readActorSummary(index, actorId)?.id;
+};
+
 const extractLayoutActors = (params: {
   readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
@@ -3238,7 +3262,6 @@ const extractLayoutActors = (params: {
   readonly outfitMixAt: (position: readonly [number, number, number], explicitMix?: string) => string | undefined;
 }): void => {
   const { index, world, layout, env, outfitMixAt } = params;
-  const { registry } = index;
   for (const spawn of layout.actors) {
     if ((spawn.chance ?? 1) > 0) {
       const mix = outfitMixAt(spawn.position, spawn.outfitMix);
@@ -3253,7 +3276,7 @@ const extractLayoutActors = (params: {
     }
   }
   for (const horde of layout.hordes ?? []) {
-    const type = horde.type ?? claimed(registry.actors, 'settlementHorde')?.id;
+    const type = horde.type ?? resolveSettlementHordeActorId(index);
     if (type === undefined) {
       continue;
     }
@@ -3736,10 +3759,9 @@ const extractComposedSiteActors = (
   scenario: ComposedSiteDef,
   env: ExtractionEnv,
 ): void => {
-  const { registry } = index;
   const roamingDraws = scenario.population.roaming.reduce((sum, group) => sum + group.members[1], 0);
   if (roamingDraws > 0) {
-    const entries = [...ordinarySpawnWeights(registry)].map(([actor, weight]) => ({ actor, weight }));
+    const entries = [...index.ordinarySpawnWeights].map(([actor, weight]) => ({ actor, weight }));
     emitActorChoiceDraws({ index, world, entries, draws: roamingDraws, memo: env.memo });
   }
   for (const rule of scenario.eventRules) {
@@ -3865,12 +3887,12 @@ const collectCityFixedLoot = (
 };
 
 const addCitySettlementPressureActors = (
-  registry: Registry,
+  index: StaticReachabilityIndex,
   world: WorldSources,
   env: ExtractionEnv,
   popMixes: readonly string[],
 ): void => {
-  for (const [type, weight] of ordinarySpawnWeights(registry)) {
+  for (const [type, weight] of index.ordinarySpawnWeights) {
     if (weight <= 0) {
       continue;
     }
@@ -3917,15 +3939,14 @@ const extractCityActors = (
   scenario: CityScenarioDef,
   env: ExtractionEnv,
 ): void => {
-  const { registry } = index;
   const popMixes = [...collectCityPopulationMixes(scenario)];
   if (scenario.population.hordes > 0) {
-    const provider = claimed(registry.actors, 'settlementHorde');
-    if (provider) {
+    const actorId = resolveSettlementHordeActorId(index);
+    if (actorId !== undefined) {
       emitFiniteActorSpawn({
         index,
         world,
-        actorId: provider.id,
+        actorId,
         outfitMixes: popMixes,
         count: scenario.population.hordes * HORDE_MEMBERS[1],
         memo: env.memo,
@@ -3933,7 +3954,7 @@ const extractCityActors = (
     }
   }
   if (scenario.population.settlementPressure) {
-    addCitySettlementPressureActors(registry, world, env, popMixes);
+    addCitySettlementPressureActors(index, world, env, popMixes);
   }
   extractCityEventRuleActors({
     index,
@@ -4148,18 +4169,8 @@ const addStartKitSources = (
   }
 };
 
-const isActorHostile = (registry: Registry, actorId: string): boolean => {
-  const actor = registry.actors.get(actorId);
-  if (!actor) {
-    return false;
-  }
-  return Boolean(
-    actor.attack !== undefined ||
-      actor.abilities.includes('acidSpit') ||
-      actor.abilities.includes('pounce') ||
-      actor.agent !== undefined,
-  );
-};
+const isActorHostile = (index: StaticReachabilityIndex, actorId: string): boolean =>
+  readActorSummary(index, actorId)?.hostile ?? false;
 
 const collectExplicitSiteSelections = (
   registry: Registry,
@@ -4306,7 +4317,7 @@ const finalizeWorldSources = (index: StaticReachabilityIndex, world: WorldSource
     world.actorTypes.add(actorId);
     world.directActorTypes.add(actorId);
     world.replenishingActors.add(actorId);
-    const lootTable = registry.actors.get(actorId)?.loot;
+    const lootTable = readActorSummary(index, actorId)?.loot;
     if (lootTable !== undefined) {
       addTableStock({ index, world, tableId: lootTable, context: CORPSE_CONTEXT, replenishing: true, memo: env.memo });
     }
@@ -4328,7 +4339,7 @@ const finalizeWorldSources = (index: StaticReachabilityIndex, world: WorldSource
   populateExclusivePowerResourceGroups(index, world);
   (world as { hasActors: boolean }).hasActors = world.actorTypes.size > 0;
   (world as { hasHostileActors: boolean }).hasHostileActors = [...world.actorTypes].some((id) =>
-    isActorHostile(registry, id),
+    isActorHostile(index, id),
   );
 };
 
@@ -4494,7 +4505,8 @@ const extractSiteWithMemo = (
     site.run(index, world, env);
     return;
   }
-  const fragment = reuse.run(index.registry, site.cacheKey, (reading): SiteWorldFragment => {
+  const memoKey = `${site.cacheKey}|idx:${reachabilityStaticKey(index)}`;
+  const fragment = reuse.run(index.registry, memoKey, (reading): SiteWorldFragment => {
     const localWorld = createWorldAccumulator();
     const localEnv: ExtractionEnv = {
       leafResolver: { reuse, localSummaries: new Map() },
@@ -4826,7 +4838,16 @@ const addGuaranteedFixedRow = (
 ): void => {
   const { registry } = index;
   const def = registry.items.get(row.item);
-  if (!def || placedTypeIssue(registry, row.item, context, row.fitted) !== undefined) {
+  if (
+    !def ||
+    placedTypeIssueWithAttachments({
+      registry,
+      type: row.item,
+      context,
+      fitted: row.fitted,
+      attachmentByModelAttachmentId: index.attachmentByModelAttachmentId,
+    }) !== undefined
+  ) {
     return;
   }
   const holder = spawnHolder(registry, row.item, row.loose);

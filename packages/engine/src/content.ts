@@ -66,6 +66,8 @@ export {
 } from './core/reachability.ts';
 export {
   buildStaticIndex,
+  reachabilityStaticKey,
+  recordReachabilityStaticReads,
   type StaticReachabilityIndex,
   touchStaticIndexSections,
   withIndexRegistry,

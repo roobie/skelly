@@ -306,9 +306,38 @@ export interface CutToolBlowItemEntry {
   readonly damageKind: string;
 }
 
+export interface PlayerRepairTuning {
+  readonly repairCeiling: string;
+  readonly conditionBands: readonly { readonly from: number; readonly word: string }[];
+}
+
+export interface ActorReachabilitySummary {
+  readonly id: string;
+  readonly authoredOnly: boolean;
+  readonly spawnWeight: number;
+  readonly loot?: string | undefined;
+  readonly wearSlots: readonly string[];
+  readonly outfitBagMax?: number | undefined;
+  readonly canBashObstacle: boolean;
+  readonly bashStrike?: string | undefined;
+  readonly hostile: boolean;
+  readonly attackMoveStrikes: readonly string[];
+  readonly pounceMoveStrikes: readonly string[];
+  readonly acidSpitMoves: readonly { readonly damage: number; readonly damageKind: string }[];
+  readonly acidSpitPuddle?: { readonly damagePerSimSecond: number; readonly damageKind: string } | undefined;
+  readonly dismember?: { readonly quality: string; readonly level: number } | undefined;
+}
+
 export interface StaticReachabilityIndex {
   readonly registry: Registry;
   readonly attachmentByModelAttachmentId: ReadonlyMap<string, string>;
+  readonly settlementHordeClaimants: readonly string[];
+  readonly ordinarySpawnWeights: ReadonlyMap<string, number>;
+  readonly actorsById: ReadonlyMap<string, ActorReachabilitySummary>;
+  readonly playerInventoryClaimants: readonly string[];
+  readonly playerRepairTuning?: PlayerRepairTuning | undefined;
+  readonly playerBodyClaimants: readonly string[];
+  readonly playerOuterWearMultiplier?: Readonly<Record<string, number>> | undefined;
   readonly defaultFittedByItem: ReadonlyMap<string, readonly { readonly slot: string; readonly item: string }[]>;
   readonly firearmCalibre: ReadonlyMap<string, string>;
   readonly firearmsByCalibre: ReadonlyMap<string, readonly string[]>;
@@ -371,11 +400,23 @@ const pushMapList = <K, V>(map: Map<K, V[]>, key: K, value: V): void => {
   }
 };
 
+const uniqueListSets = new WeakMap<unknown[], Set<unknown>>();
+
 const pushUniqueMapList = <K, V>(map: Map<K, V[]>, key: K, value: V): void => {
   const list = map.get(key);
   if (!list) {
-    map.set(key, [value]);
-  } else if (!list.includes(value)) {
+    const next = [value];
+    map.set(key, next);
+    uniqueListSets.set(next, new Set<unknown>([value]));
+    return;
+  }
+  let seen = uniqueListSets.get(list);
+  if (!seen) {
+    seen = new Set<unknown>(list);
+    uniqueListSets.set(list, seen);
+  }
+  if (!seen.has(value)) {
+    seen.add(value);
     list.push(value);
   }
 };
@@ -876,6 +917,114 @@ const indexRecipes = (registry: Registry) => {
   return out;
 };
 
+const actorSummaryCanBashObstacle = (actor: NonNullable<ReturnType<Registry['actors']['get']>>): boolean => {
+  const intervals = actor.agent?.obstacleBashIntervalSimSeconds;
+  if (!(actor.bashStrike !== undefined && intervals)) {
+    return false;
+  }
+  return (
+    intervals.chase !== null || intervals.noise !== null || intervals.release !== null || intervals.investigate !== null
+  );
+};
+
+const summarizeActorForReachability = (
+  actor: NonNullable<ReturnType<Registry['actors']['get']>>,
+): ActorReachabilitySummary => ({
+  id: actor.id,
+  authoredOnly: actor.authoredOnly === true,
+  spawnWeight: actor.spawnWeight,
+  ...(actor.loot === undefined ? {} : { loot: actor.loot }),
+  wearSlots: [...actor.wearSlots],
+  ...(actor.outfitBag === undefined ? {} : { outfitBagMax: actor.outfitBag.max }),
+  canBashObstacle: actorSummaryCanBashObstacle(actor),
+  ...(actor.bashStrike === undefined ? {} : { bashStrike: actor.bashStrike }),
+  hostile: Boolean(
+    actor.attack !== undefined ||
+      actor.abilities.includes('acidSpit') ||
+      actor.abilities.includes('pounce') ||
+      actor.agent !== undefined,
+  ),
+  attackMoveStrikes: (actor.attack?.moves ?? []).map((move) => move.strike),
+  pounceMoveStrikes: (actor.pounce?.moves ?? []).map((move) => move.strike),
+  acidSpitMoves: (actor.acidSpit?.moves ?? []).map((move) => ({
+    damage: move.damage,
+    damageKind: move.damageKind,
+  })),
+  ...(actor.acidSpit === undefined
+    ? {}
+    : {
+        acidSpitPuddle: {
+          damagePerSimSecond: actor.acidSpit.puddle.damagePerSimSecond,
+          damageKind: actor.acidSpit.puddle.damageKind,
+        },
+      }),
+  ...(actor.downed?.dismember === undefined
+    ? {}
+    : {
+        dismember: {
+          quality: actor.downed.dismember.quality,
+          level: actor.downed.dismember.level,
+        },
+      }),
+});
+
+const indexActorAndPlayerSummaries = (registry: Registry) => {
+  const settlementHordeClaimants: string[] = [];
+  const ordinarySpawnWeightEntries: [string, number][] = [];
+  const actorsById = new Map<string, ActorReachabilitySummary>();
+  for (const [actorId, actor] of registry.actors) {
+    actorsById.set(actorId, summarizeActorForReachability(actor));
+    if (actor.capability?.includes('settlementHorde')) {
+      settlementHordeClaimants.push(actor.id);
+    }
+    if (!actor.authoredOnly) {
+      ordinarySpawnWeightEntries.push([actorId, actor.spawnWeight]);
+    }
+  }
+  settlementHordeClaimants.sort(compareCodeUnits);
+  ordinarySpawnWeightEntries.sort(([a], [b]) => compareCodeUnits(a, b));
+  const ordinarySpawnWeights = new Map<string, number>(ordinarySpawnWeightEntries);
+
+  const playerInventoryClaimants: string[] = [];
+  let playerRepairTuning: PlayerRepairTuning | undefined;
+  for (const [id, entry] of registry.inventory) {
+    if (entry.capability?.includes('player')) {
+      playerInventoryClaimants.push(id);
+      playerRepairTuning = {
+        repairCeiling: entry.repairCeiling,
+        conditionBands: entry.conditionBands.map(({ from, word }) => ({ from, word })),
+      };
+    }
+  }
+  playerInventoryClaimants.sort(compareCodeUnits);
+  if (playerInventoryClaimants.length !== 1) {
+    playerRepairTuning = undefined;
+  }
+
+  const playerBodyClaimants: string[] = [];
+  let playerOuterWearMultiplier: Readonly<Record<string, number>> | undefined;
+  for (const [id, entry] of registry.body) {
+    if (entry.capability?.includes('player')) {
+      playerBodyClaimants.push(id);
+      playerOuterWearMultiplier = entry.outerWearMultiplier;
+    }
+  }
+  playerBodyClaimants.sort(compareCodeUnits);
+  if (playerBodyClaimants.length !== 1) {
+    playerOuterWearMultiplier = undefined;
+  }
+
+  return {
+    settlementHordeClaimants,
+    ordinarySpawnWeights,
+    actorsById,
+    playerInventoryClaimants,
+    playerRepairTuning,
+    playerBodyClaimants,
+    playerOuterWearMultiplier,
+  };
+};
+
 export const buildStaticIndex = (registry: Registry): StaticReachabilityIndex => {
   const maps: ItemCapabilityMaps = {
     attachmentByModelAttachmentId: new Map(),
@@ -926,9 +1075,18 @@ export const buildStaticIndex = (registry: Registry): StaticReachabilityIndex =>
     calibreBySpentCase.set(spentCaseId(calibre), calibre);
   }
 
+  const actorAndPlayer = indexActorAndPlayerSummaries(registry);
+
   return {
     registry,
     attachmentByModelAttachmentId: maps.attachmentByModelAttachmentId,
+    settlementHordeClaimants: actorAndPlayer.settlementHordeClaimants,
+    ordinarySpawnWeights: actorAndPlayer.ordinarySpawnWeights,
+    actorsById: actorAndPlayer.actorsById,
+    playerInventoryClaimants: actorAndPlayer.playerInventoryClaimants,
+    playerRepairTuning: actorAndPlayer.playerRepairTuning,
+    playerBodyClaimants: actorAndPlayer.playerBodyClaimants,
+    playerOuterWearMultiplier: actorAndPlayer.playerOuterWearMultiplier,
     defaultFittedByItem,
     firearmCalibre: maps.firearmCalibre,
     firearmsByCalibre: maps.firearmsByCalibre,
@@ -1072,10 +1230,202 @@ export const withIndexRegistry = (index: StaticReachabilityIndex, registry: Regi
 });
 
 /**
+ * Reads an actor's precomputed reachability summary without touching `registry.actors` for ordinary
+ * (non-`authoredOnly`) actors whose reachability-relevant fields are captured in `reachabilityStaticKey`.
+ * For `authoredOnly` or absent actors, records a targeted `registry.actors.get(actorId)` read so site-local
+ * authored actors still invalidate cached checks when edited or added.
+ */
+export const readActorSummary = (
+  index: StaticReachabilityIndex,
+  actorId: string,
+): ActorReachabilitySummary | undefined => {
+  const summary = index.actorsById.get(actorId);
+  if (summary === undefined || summary.authoredOnly) {
+    void index.registry.actors.get(actorId);
+  }
+  return summary;
+};
+
+const serializeActorReachabilitySummary = (actor: ActorReachabilitySummary): string => {
+  const acidMoves = actor.acidSpitMoves.map((move) => `${move.damageKind}:${move.damage}`).join(',');
+  const acidPuddle = actor.acidSpitPuddle
+    ? `${actor.acidSpitPuddle.damageKind}:${actor.acidSpitPuddle.damagePerSimSecond}`
+    : '';
+  const dismember = actor.dismember ? `${actor.dismember.quality}:${actor.dismember.level}` : '';
+  return [
+    actor.id,
+    actor.spawnWeight,
+    actor.loot ?? '',
+    actor.wearSlots.join(','),
+    actor.outfitBagMax ?? '',
+    actor.canBashObstacle ? 1 : 0,
+    actor.bashStrike ?? '',
+    actor.hostile ? 1 : 0,
+    actor.attackMoveStrikes.join(','),
+    actor.pounceMoveStrikes.join(','),
+    acidMoves,
+    acidPuddle,
+    dismember,
+  ].join('/');
+};
+
+const serializeRepairTuning = (index: StaticReachabilityIndex): string => {
+  if (index.playerInventoryClaimants.length > 1) {
+    return `multi:${index.playerInventoryClaimants.join(',')}`;
+  }
+  if (index.playerRepairTuning === undefined) {
+    return 'none';
+  }
+  const bands = index.playerRepairTuning.conditionBands.map((band) => `${band.word}=${band.from}`).join(',');
+  return `${index.playerRepairTuning.repairCeiling};${bands}`;
+};
+
+const serializeOuterWearMultiplier = (index: StaticReachabilityIndex): string => {
+  if (index.playerBodyClaimants.length > 1) {
+    return `multi:${index.playerBodyClaimants.join(',')}`;
+  }
+  if (index.playerOuterWearMultiplier === undefined) {
+    return 'none';
+  }
+  return Object.entries(index.playerOuterWearMultiplier)
+    .sort(([a], [b]) => compareCodeUnits(a, b))
+    .map(([kind, mult]) => `${kind}=${mult}`)
+    .join(',');
+};
+
+/**
+ * Compact canonical key for cross-section static lookups built into `StaticReachabilityIndex` (`items`+`models`
+ * gun-attachment bindings, `actors` `settlementHorde` capability claimants, non-`authoredOnly` actor
+ * reachability summaries, player repair tuning from `inventory`, and player `outerWearMultiplier` from `body`).
+ * Including this key in a `RegistryReadMemo` cache ID invalidates cached reachability results whenever any
+ * reachability-relevant binding changes without recording whole-map reads on `items`, `models`, `actors`,
+ * `inventory`, or `body`.
+ */
+export const reachabilityStaticKey = (index: StaticReachabilityIndex): string => {
+  const att = [...index.attachmentByModelAttachmentId.entries()]
+    .sort(([a], [b]) => compareCodeUnits(a, b))
+    .map(([attId, itemId]) => `${attId}=${itemId}`)
+    .join(',');
+  const actors = [...index.ordinarySpawnWeights.keys()]
+    .map((actorId) => serializeActorReachabilitySummary(index.actorsById.get(actorId)!))
+    .join(';');
+  return [
+    `att:${att}`,
+    `horde:${index.settlementHordeClaimants.join(',')}`,
+    `actors:${actors}`,
+    `inv:${serializeRepairTuning(index)}`,
+    `ow:${serializeOuterWearMultiplier(index)}`,
+  ].join('|');
+};
+
+export interface ReachabilityReadSummary {
+  readonly placedFurniture: ReadonlySet<string>;
+  readonly found: ReadonlySet<string>;
+  readonly placed: ReadonlySet<string>;
+  readonly rolled: ReadonlySet<string>;
+  readonly startCaseItems: ReadonlySet<string>;
+  readonly vehicles: readonly { readonly blueprint: string }[];
+}
+
+const touchReadItems = (lists: readonly Iterable<string>[], touchItem: (id: string) => void): void => {
+  for (const list of lists) {
+    for (const itemId of list) {
+      touchItem(itemId);
+    }
+  }
+};
+
+const touchReadFurniture = (reading: Registry, lists: readonly Iterable<string>[]): void => {
+  const touched = new Set<string>();
+  for (const list of lists) {
+    for (const furnId of list) {
+      if (touched.has(furnId)) {
+        continue;
+      }
+      touched.add(furnId);
+      const def = reading.furniture.get(furnId);
+      if (def?.takeApart?.parts !== undefined) {
+        void reading.partBlueprints.get(def.takeApart.parts);
+      }
+      if (def?.power?.device !== undefined) {
+        void reading.powerDevices.get(def.power.device);
+      }
+    }
+  }
+};
+
+const touchReadVehicles = (
+  reading: Registry,
+  vehicles: readonly { readonly blueprint: string }[],
+  touchItem: (id: string) => void,
+): void => {
+  const touched = new Set<string>();
+  for (const vehicle of vehicles) {
+    if (touched.has(vehicle.blueprint)) {
+      continue;
+    }
+    touched.add(vehicle.blueprint);
+    for (const fitting of reading.vehicleBlueprints.get(vehicle.blueprint)?.fittings ?? []) {
+      touchItem(fitting.part);
+      for (const stowedItem of Object.values(fitting.stowed ?? {})) {
+        touchItem(stowedItem);
+      }
+    }
+  }
+};
+
+/**
+ * Records exact `RegistryReadMemo` dependencies for a reachability check that reused a precomputed
+ * `StaticReachabilityIndex`: whole-map reads only on the small global tables (materials, boardings, blocks,
+ * melee classes, skills) plus per-key reads on every reached item, model, furniture, part blueprint, power
+ * device, and vehicle blueprint. Player repair tuning, outer-wear multipliers, and non-`authoredOnly` actor
+ * summaries are keyed via `reachabilityStaticKey`, so unrelated items, furniture, recipes, part blueprints,
+ * non-reachability actor/body/inventory tuning, or authored-only look actors keep cached baseline checks valid.
+ */
+export const recordReachabilityStaticReads = (
+  reading: Registry,
+  summary: {
+    readonly world: ReachabilityReadSummary;
+    readonly items: Iterable<string>;
+    readonly craftableEntities: Iterable<string>;
+  },
+): void => {
+  void reading.furnitureMaterials.size;
+  void reading.boardings.size;
+  void reading.vehiclePartKinds.size;
+  void reading.blockMaterials.size;
+  void reading.meleeClasses.size;
+  void reading.blocks.length;
+  void reading.blockIds.size;
+  void reading.skills.size;
+
+  const touchedItems = new Set<string>();
+  const touchItem = (itemId: string): void => {
+    if (touchedItems.has(itemId)) {
+      return;
+    }
+    touchedItems.add(itemId);
+    const def = reading.items.get(itemId);
+    if (def?.model !== undefined) {
+      void reading.models.get(def.model);
+    }
+  };
+
+  touchReadItems(
+    [summary.world.found, summary.world.placed, summary.world.rolled, summary.world.startCaseItems, summary.items],
+    touchItem,
+  );
+  touchReadFurniture(reading, [summary.world.placedFurniture, summary.craftableEntities]);
+  touchReadVehicles(reading, summary.world.vehicles, touchItem);
+};
+
+/**
  * Records reads on every registry section that `buildStaticIndex` depends on, so a `RegistryReadMemo`
  * computation reusing a precomputed index still invalidates whenever any indexed section changes.
  */
 export const touchStaticIndexSections = (registry: Registry): void => {
+  void registry.actors.size;
+  void registry.inventory.size;
   void registry.items.size;
   void registry.furniture.size;
   void registry.furnitureMaterials.size;

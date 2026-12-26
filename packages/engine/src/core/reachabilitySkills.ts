@@ -14,10 +14,16 @@ import { Character, type CharacterState, practiceForNextLevel, skillEffectLevel 
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import type { ItemDef, RecipeDef, Registry } from './content.ts';
 import { disassemblyLiquidOutputs, disassemblyOutputs, pieceDisassemblyOutputs } from './disassembly.ts';
-import { damageAtCondition, repairCeiling } from './items.ts';
+import { damageAtCondition } from './items.ts';
 import { isMachine } from './machineWork.ts';
 import { modified } from './modifiers.ts';
-import { cachedVehicleFittingPlan, type StaticReachabilityIndex, spentCaseId } from './reachabilityIndex.ts';
+import {
+  type ActorReachabilitySummary,
+  cachedVehicleFittingPlan,
+  readActorSummary,
+  type StaticReachabilityIndex,
+  spentCaseId,
+} from './reachabilityIndex.ts';
 import {
   buildPowerPhaseSegments,
   chargerAddedChargeUnits,
@@ -81,8 +87,21 @@ const isNonBodyDoor = (def: { readonly door?: unknown; readonly shape?: unknown;
 export const isRepairRecipe = (recipe: RecipeDef): boolean =>
   recipe.kind === 'repair' || recipe.activation === 'sharpen';
 
-export const safeRepairCeiling = (registry: Registry, recipe: RecipeDef): number =>
-  claimed(registry.inventory, 'player') === undefined ? 1 : repairCeiling(registry, recipe);
+export const safeRepairCeiling = (index: StaticReachabilityIndex, recipe: RecipeDef): number => {
+  if (index.playerInventoryClaimants.length > 1) {
+    throw new Error(`competing claimants for capability "player": ${index.playerInventoryClaimants.join(', ')}`);
+  }
+  const tuning = index.playerRepairTuning;
+  if (tuning === undefined) {
+    return 1;
+  }
+  const word = recipe.repair?.ceiling ?? tuning.repairCeiling;
+  const bandIdx = tuning.conditionBands.findIndex((band) => band.word === word);
+  if (bandIdx < 0) {
+    return 1;
+  }
+  return bandIdx === tuning.conditionBands.length - 1 ? 1 : tuning.conditionBands[bandIdx]!.from;
+};
 
 export interface RepairTargetState {
   readonly items: ReadonlySet<string>;
@@ -261,14 +280,13 @@ const cutToolConsumableStatus = (
   return { usable, recurring };
 };
 
-export const actorCanBashObstacle = (actor: NonNullable<ReturnType<Registry['actors']['get']>>): boolean => {
-  const intervals = actor.agent?.obstacleBashIntervalSimSeconds;
-  if (!(actor.bashStrike !== undefined && intervals)) {
-    return false;
+const resolvePlayerOuterWearMultiplier = (
+  index: StaticReachabilityIndex,
+): Readonly<Record<string, number>> | undefined => {
+  if (index.playerBodyClaimants.length > 1) {
+    throw new Error(`competing claimants for capability "player": ${index.playerBodyClaimants.join(', ')}`);
   }
-  return (
-    intervals.chase !== null || intervals.noise !== null || intervals.release !== null || intervals.investigate !== null
-  );
+  return index.playerOuterWearMultiplier;
 };
 
 const collectItemBlowSources = (params: {
@@ -331,8 +349,8 @@ const collectWorldBlowSources = (params: {
   }
   collectItemBlowSources({ index, state, replenishingItems, includeCutTools, sources });
   for (const actorId of world.actorTypes) {
-    const actor = registry.actors.get(actorId);
-    if (!(actor && actorCanBashObstacle(actor))) {
+    const actor = readActorSummary(index, actorId);
+    if (!actor?.canBashObstacle) {
       continue;
     }
     const body = registry.meleeClasses.get(actor.bashStrike!)?.body;
@@ -347,34 +365,31 @@ const collectWorldBlowSources = (params: {
   return sources;
 };
 
-const collectActorAttackDamageKinds = (
-  registry: Registry,
-  actor: NonNullable<ReturnType<Registry['actors']['get']>>,
-): DamageKind[] => {
+const collectActorAttackDamageKinds = (registry: Registry, actor: ActorReachabilitySummary): DamageKind[] => {
   const kinds: DamageKind[] = [];
-  for (const move of actor.attack?.moves ?? []) {
-    const kind = registry.meleeClasses.get(move.strike)?.body?.damageKind;
+  for (const strike of actor.attackMoveStrikes) {
+    const kind = registry.meleeClasses.get(strike)?.body?.damageKind;
     if (kind !== undefined) {
       kinds.push(kind as DamageKind);
     }
   }
-  for (const move of actor.pounce?.moves ?? []) {
-    const kind = registry.meleeClasses.get(move.strike)?.body?.damageKind;
+  for (const strike of actor.pounceMoveStrikes) {
+    const kind = registry.meleeClasses.get(strike)?.body?.damageKind;
     if (kind !== undefined) {
       kinds.push(kind as DamageKind);
     }
   }
-  if (actor.acidSpit) {
-    for (const move of actor.acidSpit.moves) {
-      kinds.push(move.damageKind as DamageKind);
-    }
-    kinds.push(actor.acidSpit.puddle.damageKind as DamageKind);
+  for (const move of actor.acidSpitMoves) {
+    kinds.push(move.damageKind as DamageKind);
+  }
+  if (actor.acidSpitPuddle) {
+    kinds.push(actor.acidSpitPuddle.damageKind as DamageKind);
   }
   return kinds;
 };
 
 const wearableWearStatus = (
-  registry: Registry,
+  index: StaticReachabilityIndex,
   world: WorldSources,
   def: ItemDef,
 ): { readonly any: boolean; readonly recurring: boolean } => {
@@ -382,15 +397,15 @@ const wearableWearStatus = (
     return { any: false, recurring: false };
   }
   const impervious = new Set<string>(def.wearable?.imperviousTo ?? []);
-  const outerWear = claimed(registry.body, 'player')?.outerWearMultiplier;
+  const outerWear = resolvePlayerOuterWearMultiplier(index);
   let any = false;
   let recurring = false;
   for (const actorId of world.actorTypes) {
-    const actor = registry.actors.get(actorId);
+    const actor = readActorSummary(index, actorId);
     if (!actor) {
       continue;
     }
-    const wears = collectActorAttackDamageKinds(registry, actor).some(
+    const wears = collectActorAttackDamageKinds(index.registry, actor).some(
       (kind) => !impervious.has(kind) && (outerWear === undefined || damageResponse(outerWear, kind) > 0),
     );
     if (!wears) {
@@ -407,22 +422,22 @@ const wearableWearStatus = (
 
 const collectActorWearHits = (
   registry: Registry,
-  actor: NonNullable<ReturnType<Registry['actors']['get']>>,
+  actor: ActorReachabilitySummary,
 ): { readonly damage: number; readonly kind: DamageKind; readonly continuous: boolean }[] => {
   const hits: { readonly damage: number; readonly kind: DamageKind; readonly continuous: boolean }[] = [];
-  for (const move of [...(actor.attack?.moves ?? []), ...(actor.pounce?.moves ?? [])]) {
-    const body = registry.meleeClasses.get(move.strike)?.body;
+  for (const strike of [...actor.attackMoveStrikes, ...actor.pounceMoveStrikes]) {
+    const body = registry.meleeClasses.get(strike)?.body;
     if (body && body.damage > 0) {
       hits.push({ damage: body.damage, kind: body.damageKind as DamageKind, continuous: false });
     }
   }
-  if (actor.acidSpit) {
-    for (const move of actor.acidSpit.moves) {
-      hits.push({ damage: move.damage, kind: move.damageKind as DamageKind, continuous: false });
-    }
+  for (const move of actor.acidSpitMoves) {
+    hits.push({ damage: move.damage, kind: move.damageKind as DamageKind, continuous: false });
+  }
+  if (actor.acidSpitPuddle) {
     hits.push({
-      damage: actor.acidSpit.puddle.damagePerSimSecond,
-      kind: actor.acidSpit.puddle.damageKind as DamageKind,
+      damage: actor.acidSpitPuddle.damagePerSimSecond,
+      kind: actor.acidSpitPuddle.damageKind as DamageKind,
       continuous: true,
     });
   }
@@ -450,21 +465,21 @@ const wearableConditionAfterHit = (params: {
 };
 
 export const wearableConditionAfterActor = (params: {
-  readonly registry: Registry;
-  readonly actor: NonNullable<ReturnType<Registry['actors']['get']>>;
+  readonly index: StaticReachabilityIndex;
+  readonly actor: ActorReachabilitySummary;
   readonly def: ItemDef;
   readonly ceiling: number;
   readonly startCondition?: number | undefined;
 }): number | undefined => {
-  const { registry, actor, def, ceiling, startCondition = 1 } = params;
+  const { index, actor, def, ceiling, startCondition = 1 } = params;
   const rate = def.wearable?.wearPerDamage ?? 0;
   if (rate <= EPSILON || startCondition <= EPSILON) {
     return undefined;
   }
   const impervious = new Set<string>(def.wearable?.imperviousTo ?? []);
-  const outerWear = claimed(registry.body, 'player')?.outerWearMultiplier;
+  const outerWear = resolvePlayerOuterWearMultiplier(index);
   let bestCond: number | undefined;
-  for (const hit of collectActorWearHits(registry, actor)) {
+  for (const hit of collectActorWearHits(index.registry, actor)) {
     if (impervious.has(hit.kind)) {
       continue;
     }
@@ -888,7 +903,7 @@ const itemDamagePathStatus = (params: {
   if ((world.hasActors || world.hasSolidWorld) && conditionStepWearValid(meleeWear, ceiling)) {
     return { any: true, recurring: true };
   }
-  const wear = wearableWearStatus(registry, world, def);
+  const wear = wearableWearStatus(index, world, def);
   any = any || wear.any;
   recurring = recurring || wear.recurring;
   const att = attachmentWearStatus({ index, world, state, replenishingItems, def, ceiling });
@@ -909,7 +924,7 @@ const repairDamageStatus = (params: {
   readonly recipe: RecipeDef;
 }): { readonly any: boolean; readonly recurring: boolean } => {
   const { index, world, state, replenishingItems, recipe } = params;
-  const ceiling = safeRepairCeiling(index.registry, recipe);
+  const ceiling = safeRepairCeiling(index, recipe);
   if (recipe.repair?.entity !== undefined) {
     return entityDamagePathStatus({
       index,
@@ -3121,9 +3136,8 @@ const expandConeActorBlowSources = (params: {
     if (world.replenishingActors.has(actorId)) {
       continue;
     }
-    const actor = index.registry.actors.get(actorId);
-    const body =
-      actor && actorCanBashObstacle(actor) ? index.registry.meleeClasses.get(actor.bashStrike!)?.body : undefined;
+    const actor = readActorSummary(index, actorId);
+    const body = actor?.canBashObstacle ? index.registry.meleeClasses.get(actor.bashStrike!)?.body : undefined;
     if (
       body &&
       body.impulse > 0 &&
@@ -3205,8 +3219,8 @@ const expandConeWearableActorRepairSources = (
     if (world.replenishingActors.has(actorId)) {
       continue;
     }
-    const actor = index.registry.actors.get(actorId);
-    if (actor && wearableConditionAfterActor({ registry: index.registry, actor, def, ceiling }) !== undefined) {
+    const actor = readActorSummary(index, actorId);
+    if (actor && wearableConditionAfterActor({ index, actor, def, ceiling }) !== undefined) {
       cone.actorDamageIds.add(actorId);
     }
   }
@@ -3305,7 +3319,7 @@ const expandConeRepairTargetAndWear = (
     return;
   }
   const recurring = hasRecurringRepairWear({ index, world, state, replenishingItems: replenishing.items, recipe });
-  const ceiling = safeRepairCeiling(index.registry, recipe);
+  const ceiling = safeRepairCeiling(index, recipe);
   if (repair.entity !== undefined) {
     expandConeRepairEntityWear({ ctx, cone, entityId: repair.entity, ceiling, recurring, handles });
     return;
@@ -5022,7 +5036,7 @@ const consumeDamagedItemSlot = (slots: DamagedItemSlot[] | undefined, ceiling: n
 };
 
 const consumeOneFiniteRepairTarget = (
-  registry: Registry,
+  index: StaticReachabilityIndex,
   pool: MutableFinitePool,
   recipe: RecipeDef,
   skills: ReadonlyMap<string, number>,
@@ -5031,8 +5045,8 @@ const consumeOneFiniteRepairTarget = (
   if (!(repair && repairTargetPresentInPool(pool, recipe))) {
     return false;
   }
-  const ceiling = safeRepairCeiling(registry, recipe);
-  const repairSkillLevel = claimed(registry.skills, repair.skill)
+  const ceiling = safeRepairCeiling(index, recipe);
+  const repairSkillLevel = claimed(index.registry.skills, repair.skill)
     ? (skills.get(repair.skill) ?? SKILL_LEVEL_MIN)
     : SKILL_LEVEL_MIN;
   const gain = repair.amount + repair.perSkill * skillEffectLevel(repairSkillLevel);
@@ -7783,9 +7797,9 @@ export class SkillProgressionEngine {
       if ((pool.stock.get(tokenKey) ?? 0) < 1) {
         continue;
       }
-      const actor = this.index.registry.actors.get(actorId);
+      const actor = readActorSummary(this.index, actorId);
       const nextCond = actor
-        ? wearableConditionAfterActor({ registry: this.index.registry, actor, def, ceiling, startCondition })
+        ? wearableConditionAfterActor({ index: this.index, actor, def, ceiling, startCondition })
         : undefined;
       if (nextCond === undefined) {
         continue;
@@ -7852,9 +7866,8 @@ export class SkillProgressionEngine {
       if ((pool.stock.get(tokenKey) ?? 0) < 1) {
         continue;
       }
-      const actor = registry.actors.get(actorId);
-      const body =
-        actor && actorCanBashObstacle(actor) ? registry.meleeClasses.get(actor.bashStrike!)?.body : undefined;
+      const actor = readActorSummary(this.index, actorId);
+      const body = actor?.canBashObstacle ? registry.meleeClasses.get(actor.bashStrike!)?.body : undefined;
       const hit = body
         ? bestValidBlowDamage({
             blow: { strength: body.impulse, kind: body.damageKind as DamageKind },
@@ -8249,7 +8262,7 @@ export class SkillProgressionEngine {
     if (!(repair && repairTargetPresentInPool(pool, recipe))) {
       return;
     }
-    const ceiling = safeRepairCeiling(this.index.registry, recipe);
+    const ceiling = safeRepairCeiling(this.index, recipe);
     if (repair.entity !== undefined) {
       this.expandEntityRepairFiniteDamage({
         entityId: repair.entity,
@@ -8321,7 +8334,7 @@ export class SkillProgressionEngine {
       ) {
         continue;
       }
-      const ceiling = canonNum(safeRepairCeiling(this.index.registry, recipe));
+      const ceiling = canonNum(safeRepairCeiling(this.index, recipe));
       const key = this.repairDamageDedupeKey(recipe, ceiling);
       if (key === '' || seen.has(key)) {
         continue;
@@ -9227,7 +9240,7 @@ export class SkillProgressionEngine {
     if (
       isRepairRecipe(recipe) &&
       !recurringRepair &&
-      !consumeOneFiniteRepairTarget(this.index.registry, nextPool, recipe, skills)
+      !consumeOneFiniteRepairTarget(this.index, nextPool, recipe, skills)
     ) {
       return;
     }
@@ -10234,7 +10247,7 @@ export class SkillProgressionEngine {
     replenishingItems: ReadonlySet<string>,
   ): boolean {
     const { index, world } = this;
-    const ceiling = safeRepairCeiling(index.registry, recipe);
+    const ceiling = safeRepairCeiling(index, recipe);
     if (recipe.repair?.entity !== undefined) {
       const def = index.registry.furniture.get(recipe.repair.entity);
       const mat = def ? index.registry.furnitureMaterials.get(def.material) : undefined;
@@ -10270,7 +10283,7 @@ export class SkillProgressionEngine {
       return false;
     }
     return (
-      wearableWearStatus(index.registry, world, def).any ||
+      wearableWearStatus(index, world, def).any ||
       attachmentWearStatus({ index, world, state, replenishingItems, def, ceiling }).any
     );
   }
@@ -10324,7 +10337,7 @@ export class SkillProgressionEngine {
     if (!repair || minGain <= EPSILON) {
       return 0;
     }
-    const ceiling = safeRepairCeiling(index.registry, recipe);
+    const ceiling = safeRepairCeiling(index, recipe);
     if (repair.entity !== undefined) {
       return this.sumFiniteFurnitureRepairRuns(optDamagedFurn.get(repair.entity) ?? [], ceiling, minGain);
     }
