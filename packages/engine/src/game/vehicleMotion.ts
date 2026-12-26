@@ -11,7 +11,13 @@ import { playerTuning } from '../core/playerTuning.ts';
 import { chargeBatteries, payStart } from '../core/vehicleBattery.ts';
 import { type CarModel, carModelOf, parkedPlacementOf } from '../core/vehicleCarModel.ts';
 import { type DriveInput, IDLE_INPUT, type WheelPose } from '../core/vehicleDriveInput.ts';
-import { type DriveReading, type EngineWork, Powertrain, type PowertrainState } from '../core/vehicleDriveline.ts';
+import {
+  type DriveReading,
+  drivesAWheel,
+  type EngineWork,
+  Powertrain,
+  type PowertrainState,
+} from '../core/vehicleDriveline.ts';
 import { burnFuel, engineOf, fuelOwed, idleWork } from '../core/vehicleFuel.ts';
 import { hasWheels, starterRefusal } from '../core/vehicleIgnition.ts';
 import type { DrivenState, VehicleInstance, VehicleInstances } from '../core/vehicleInstances.ts';
@@ -321,8 +327,7 @@ export class VehicleMotion {
       drive,
       wheels.map(({ leg }) => leg),
       stepSimSeconds,
-      // A gearbox changed at rest may have fewer gears than the one left in.
-      saved ? { ...saved, gear: Math.min(saved.gear, drive.gearbox.ratios.length) } : { running: false },
+      saved ?? { running: false },
     );
   }
 
@@ -372,7 +377,9 @@ export class VehicleMotion {
     const asked = this.asks(vehicleId, car, sampled);
     // A starter with no drive train to turn it moves nothing, so by itself it wakes no body.
     const moves = () =>
-      !input.starter || car().drive !== undefined || this.asks(vehicleId, car, { ...input, starter: false });
+      !input.starter ||
+      drivesAWheel(car().wheels.map(({ leg }) => leg)) ||
+      this.asks(vehicleId, car, { ...input, starter: false });
     // Asked of wheels before anything wakes a body: one with none would drop on its belly.
     if (asked && port && hasWheels(registry, vehicles.get(vehicleId)!) && moves()) {
       return this.advance(this.start(vehicleId, car()), sampled);

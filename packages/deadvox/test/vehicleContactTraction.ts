@@ -106,7 +106,7 @@ const pullingAway = (
     settleInLow(bench);
   }
   // A manual box leaves the drive open for its shift, so the launch waits on the brake until the shift is done.
-  const { gearbox } = car.model.drive!;
+  const gearbox = car.model.drive!.gearbox!;
   const shiftSeconds = gearbox.shift === 'manual' ? gearbox.shiftSimSeconds : 0;
   for (let tick = 0; tick <= Math.ceil(shiftSeconds / STEP_SECONDS); tick++) {
     bench.driveInput = tick === 0 ? { ...braked, shift: gear } : braked;
@@ -146,7 +146,7 @@ export const readLaunch = (
   const peakRevs = peakRevsOf(engine);
   const speedOf = () => bench.carPose()!.velocity.z;
   const [from, until] = [LAUNCH_FROM_SECONDS / STEP_SECONDS, (LAUNCH_FROM_SECONDS + LAUNCH_FOR_SECONDS) / STEP_SECONDS];
-  const manual = car.model.drive!.gearbox.shift === 'manual';
+  const manual = car.model.drive!.gearbox!.shift === 'manual';
   /** Whether the drive is still as the prediction has it pulling away. */
   const asPredicted = (): boolean => {
     if (!manual) {

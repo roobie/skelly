@@ -37,6 +37,7 @@ import {
 } from './vehicleDriveReplaySupport.ts';
 import { loadSolver } from './vehicleRapierSupport.ts';
 import { listedVehicle } from './vehicleSitesSupport.ts';
+import { drivesWheels } from './vehicleTestSupport.ts';
 
 beforeAll(async () => void (await loadSolver()));
 
@@ -308,7 +309,7 @@ describe('parts taken off a car whose engine runs', () => {
     {
       lost: 'every link from its gearbox to a wheel',
       ids: driveStruts,
-      gone: (game: DriveGame) => !modelOf(game).drive,
+      gone: (game: DriveGame) => !drivesWheels(modelOf(game)),
       reason: 'noDrive',
     },
     {

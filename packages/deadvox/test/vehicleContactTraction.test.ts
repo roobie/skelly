@@ -77,7 +77,7 @@ const pullingPastGrip = (car: ProbedCar, range: DriveRange, past: number): { car
   const isFirst = (traction: GearTraction) => traction.range === range && traction.gear === 1;
   const { pullNewtons, gripNewtons } = predictionOf(car).find(isFirst)!;
   const by = (past * gripNewtons) / pullNewtons;
-  const { gearbox } = car.model.drive!;
+  const gearbox = car.model.drive!.gearbox!;
   const model: CarModel = {
     ...car.model,
     drive: {

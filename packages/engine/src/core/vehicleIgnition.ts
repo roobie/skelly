@@ -5,6 +5,7 @@
 import type { Registry } from './content.ts';
 import { batteriesOf, energyHeld, startMicrojoules } from './vehicleBattery.ts';
 import { carModelOf } from './vehicleCarModel.ts';
+import { drivesAWheel } from './vehicleDriveline.ts';
 import { engineOf, fuelHeld, tanksFor } from './vehicleFuel.ts';
 import type { VehicleInstance } from './vehicleInstances.ts';
 
@@ -24,7 +25,7 @@ const completeDrives = new WeakMap<VehicleInstance, boolean>();
 const drives = (registry: Registry, vehicle: VehicleInstance): boolean => {
   let complete = completeDrives.get(vehicle);
   if (complete === undefined) {
-    complete = carModelOf(registry, vehicle).drive !== undefined;
+    complete = drivesAWheel(carModelOf(registry, vehicle).wheels.map(({ leg }) => leg));
     completeDrives.set(vehicle, complete);
   }
   return complete;

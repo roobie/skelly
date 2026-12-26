@@ -20,6 +20,7 @@ export {
   type DriveReading,
   type DriveTopology,
   drivePlanOf,
+  drivesAWheel,
   type EngineWork,
   NEUTRAL_GEAR,
   Powertrain,
