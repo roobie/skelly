@@ -47,7 +47,7 @@ import {
   posedRegionHit,
   rayBoxEntry,
 } from './actorRegions.ts';
-import { type Footing, standingSpot, standsClear } from './actorStanding.ts';
+import { type Footing, STANDING_REACH, standingSpot, standsClear } from './actorStanding.ts';
 import {
   type Actor,
   type ActorState,
@@ -113,7 +113,6 @@ import { OccluderBoundsView, type VehicleOccluders } from './occluderBounds.ts';
 import {
   type Body,
   type BodyShape,
-  bodyOverlapsTerrain,
   bodyOverlapsVehicles,
   type ClearCells,
   CONTACT_SKIN,
@@ -125,6 +124,7 @@ import {
   separateBodyPair,
   stepBody,
   stepBodyHorizontal,
+  terrainHits,
   vehiclesBetween,
 } from './physics.ts';
 import { proneSearchBody } from './proneBody.ts';
@@ -887,8 +887,6 @@ export class ActorSystem {
     this.groundEntries.length = 0;
   }
   private frozen = false;
-  /** Actors already asked whether they stand clear, since their ground last became ready. */
-  private readonly stood = new WeakSet<Actor>();
   private readonly solidBricks: SolidBricks;
   /** Per body: its fused mass's shape and the last facing it turned to without meeting terrain; null otherwise. */
   private readonly shapes = new WeakMap<Body, FusedMassCollider | null>();
@@ -1517,6 +1515,13 @@ export class ActorSystem {
     return id;
   }
 
+  /** Adds an actor the site puts somewhere: it is asked whether it stands clear there, as a horde's member is. */
+  addOccupant(type: ActorDef, position: Vec3, facing: Vec3, outfitMix?: string): EntityId {
+    const id = this.add(type, position, facing, outfitMix);
+    this.store.get(id)!.awaitsGround = true;
+    return id;
+  }
+
   // biome-ignore lint/complexity/useMaxParams: Horde identity and creation parameters remain distinct from actor state.
   addHorde(id: string, type: ActorDef, center: Vec3, count: number, outfitMix?: string): void {
     this.assertHordeFree(id, type, count, center);
@@ -1592,6 +1597,7 @@ export class ActorSystem {
       member.agent!.hordeOffset = [...offset];
       member.agent!.home = copy(position);
       member.body.onGround = true;
+      member.awaitsGround = true;
       this.agentHorde.join(memberId, member);
     }
   }
@@ -1614,15 +1620,13 @@ export class ActorSystem {
   }
 
   /**
-   * Asks each actor whose ground has become ready, one at a time in id order, whether it stands clear, and moves one
-   * that doesn't before anything ticks it. Placement can't know the blocks, so this is where they are read.
+   * Asks each newly placed actor whose ground is ready, one at a time in id order, whether it stands clear, and moves
+   * one that doesn't before anything ticks it. Placement can't know the blocks, so this is where they are read.
    */
   private standReadyActors(entries: readonly (readonly [EntityId, Actor])[]): void {
     for (const [id, actor] of entries) {
-      if (actor.tier === 'unloaded') {
-        this.stood.delete(actor);
-      } else if (!this.stood.has(actor)) {
-        this.stood.add(actor);
+      if (actor.awaitsGround && actor.tier !== 'unloaded') {
+        actor.awaitsGround = undefined;
         if (!(actor.incapacitated || actor.body.buried || this.options.restrained?.(id) === true)) {
           this.standClear(actor);
         }
@@ -1653,22 +1657,32 @@ export class ActorSystem {
   private footingOf(actor: Actor): Footing {
     const { body, type } = actor;
     const { blockSize, physics, liquid, isLoaded, heightRange = [body.pos[1] - 64, body.pos[1] + 64] } = this.options;
-    const shape = this.shapeOf(body) ?? physics.terrainShapeOf?.(body);
+    // A fused mass's shape is its own wherever it is tried; a window's is chosen by the place.
+    const own = this.shapeOf(body);
+    const collision = {
+      isSolid: this.bodySolid,
+      shapeOf: own && (() => own),
+      terrainShapeOf: physics.terrainShapeOf,
+      vehicles: physics.vehicles,
+      // No slopes: the next step lifts a body in one onto it, so counting them would move members off every ramp.
+    };
     const at = (pos: Vec3): Body => ({ ...body, pos });
+    let others: readonly { body: Body; footprint: ReturnType<typeof spawnFootprint> }[] | undefined;
     return {
       halfWidth: body.halfWidth,
       halfDepth: body.halfDepth ?? body.halfWidth,
       step: physics.stepHeight + CONTACT_SKIN * 2,
       heights: heightRange,
-      clear: (pos) =>
-        shape
-          ? !shape.overlapsTerrain(pos)
-          : !(bodyOverlapsTerrain(at(pos), this.bodySolid) || bodyOverlapsVehicles(at(pos), physics.vehicles)),
+      clear: (pos) => !terrainHits(at(pos), collision),
       ready: (x, z) => isLoaded?.(x, z) ?? true,
-      drowned: (pos) => {
-        const water = liquid && waterAtFeet(at(pos), liquid);
-        return water !== undefined && deepWater(water.depth);
-      },
+      // The feet come to rest a skin either side of the height tried: on a bed that cell is water, but on a rim
+      // over water only the one under it is.
+      drowned: ([x, y, z]) =>
+        liquid !== undefined &&
+        [0, 2 * CONTACT_SKIN].some((drop) => {
+          const water = waterAtFeet(at([x, y - drop, z]), liquid);
+          return water !== undefined && deepWater(water.depth);
+        }),
       occupied: (pos) => {
         const mine = spawnFootprint(type, blockSize, pos[0], pos[2]);
         const meets = (other: Body): boolean =>
@@ -1684,17 +1698,24 @@ export class ActorSystem {
               turned: false,
             }),
         );
-        return (
-          player ||
-          [...this.store.entries()].some(
-            ([, other]) =>
-              other !== actor &&
-              meets(other.body) &&
-              footprintsTouch(mine, spawnFootprint(other.type, blockSize, other.body.pos[0], other.body.pos[2])),
-          )
-        );
+        others ??= this.actorsNear(actor);
+        return player || others.some((other) => meets(other.body) && footprintsTouch(mine, other.footprint));
       },
     };
+  }
+
+  /** The other actors a search from where `actor` is could run into, listed once for all the places it tries. */
+  private actorsNear(actor: Actor) {
+    const { blockSize } = this.options;
+    const [x, , z] = actor.body.pos;
+    const widest = (body: Body) => Math.max(body.halfWidth, body.halfDepth ?? body.halfWidth);
+    return [...this.store.entries()].flatMap(([, other]) => {
+      const { pos } = other.body;
+      const reach = STANDING_REACH + widest(actor.body) + widest(other.body) + 1;
+      return other !== actor && Math.abs(pos[0] - x) <= reach && Math.abs(pos[2] - z) <= reach
+        ? [{ body: other.body, footprint: spawnFootprint(other.type, blockSize, pos[0], pos[2]) }]
+        : [];
+    });
   }
 
   private sendHorde(id: string, target: Vec3): void {

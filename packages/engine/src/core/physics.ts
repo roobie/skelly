@@ -267,7 +267,8 @@ export const vehiclesBetween = (body: Body, ahead: Body, vehicles: VehicleSolids
   ]) !== undefined ||
     bodyOverlapsVehicles(ahead, vehicles));
 
-const terrainHits = (
+/** Whether a body where it stands is inside the world: blocks or its shape's flesh, a slope, or a vehicle. */
+export const terrainHits = (
   body: Body,
   { isSolid, shapeOf, terrainShapeOf, clear, slopes, vehicles }: CollisionContext,
 ): boolean => {

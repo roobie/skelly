@@ -5,6 +5,7 @@ import { SimulationTerrain } from '@skelly/engine/internal/core/simulationTerrai
 import type { ColumnSource, FurnitureSpawn } from '@skelly/engine/internal/core/site.ts';
 import { spawnOverlappingSolidBlock } from '@skelly/engine/internal/core/spawnClearance.ts';
 import { createTerrainEvaluator } from '@skelly/engine/internal/core/terrainEvaluator.ts';
+import { deepWater, waterAtFeet } from '@skelly/engine/internal/core/water.ts';
 import { createSession, IDLE } from '@skelly/engine/session';
 import { type ActorSystem as CoreActorSystem, dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
 import { BlockEntities, makeScale, toChunk, type Vec3, worldSolid } from '@skelly/engine/world';
@@ -46,18 +47,23 @@ type Solid = (x: number, y: number, z: number) => boolean;
 interface Ground {
   floor?: (x: number, z: number) => number;
   liquid?: Solid;
+  loaded?: () => boolean;
+  physics?: Partial<ReturnType<typeof physicsFor>>;
 }
 
-const systemOn = (isSolid: Solid, { floor, liquid }: Ground = {}) => {
-  const water = { id: 'water', verticalMetresPerSimSecond: 1, eyeClearanceMetres: 0.1, pace: [1, 1, 1] };
+const WATER = { id: 'water', verticalMetresPerSimSecond: 1, eyeClearanceMetres: 0.1, pace: [1, 1, 1] } as never;
+
+const systemOn = (isSolid: Solid, { floor, liquid, loaded, physics }: Ground = {}) => {
+  const liquidAt = (x: number, y: number, z: number) => (liquid?.(x, y, z) ? WATER : undefined);
   return new ActorSystem({
     player: () => player,
     isSolid,
-    liquid: (x, y, z) => (liquid?.(x, y, z) ? (water as never) : undefined),
+    liquid: liquidAt,
+    isLoaded: loaded,
     terrainFloor: floor,
     isOpaque: () => false,
     blockSize: scale.blockSize,
-    physics: physicsFor(scale),
+    physics: { ...physicsFor(scale), ...physics },
     tuning: TEST_SENSE_TUNING,
     dayPhase: () => dayPhaseAt(requireDayCycle(registry), 43_200),
     hurtPlayer: () => undefined,
@@ -152,7 +158,7 @@ describe('where the members of a release stand', () => {
     const isSolid: Solid = (_x, y) => y < 5;
     const system = systemOn(isSolid);
     for (let index = 0; index < 3; index += 1) {
-      system.add(humanoid, [0, 1, 0]);
+      system.addOccupant(humanoid, [0, 1, 0], [0, 0, -1]);
     }
     system.tick(TICK);
     const [a, b, c] = membersOf(system).map(({ body }) => body.pos);
@@ -166,15 +172,51 @@ describe('where the members of a release stand', () => {
 
   it('puts no member into water too deep to stand in', () => {
     const [tx, tz] = [Math.floor(FIRST[0]), Math.floor(FIRST[2])];
-    // The bed under the water is nearer than the nearest dry ground.
-    const flooded = (x: number) => x > tx - 12;
-    const isSolid: Solid = (x, y, z) => y < (flooded(x) ? -3 : 1) || (x === tx && z === tz && y < 6);
-    const system = systemOn(isSolid, { liquid: (x, y) => flooded(x) && y >= -3 && y < 1 });
+    // A pool whose bed is nearer than its shore, and whose shore is still in reach.
+    const flooded = (x: number, z: number) => Math.abs(x - tx) <= 6 && Math.abs(z - tz) <= 6;
+    const isSolid: Solid = (x, y, z) => y < (flooded(x, z) ? -2 : 1) || (x === tx && z === tz && y < 6);
+    const liquid: Solid = (x, y, z) => flooded(x, z) && y >= -2 && y < 1;
+    const system = systemOn(isSolid, { liquid });
     const placed = release(system, [0, 1, 0]).map(({ body }) => [...body.pos]);
     system.tick(TICK);
-    const moved = membersOf(system).filter(({ body }, index) => Math.abs(body.pos[0] - placed[index]![0]!) > 0.5);
+    const moved = membersOf(system).filter(({ body }, index) =>
+      body.pos.some((value, axis) => Math.abs(value - placed[index]![axis]!) > 0.5),
+    );
     expect(moved.length).toBeGreaterThan(0);
-    expect(moved.filter(({ body }) => body.pos[1] < 0)).toEqual([]);
+    const deep = moved.filter(({ body }) => {
+      const water = waterAtFeet(body, (x, y, z) => (liquid(x, y, z) ? WATER : undefined));
+      return water !== undefined && deepWater(water.depth);
+    });
+    expect(deep.map(({ body }) => body.pos)).toEqual([]);
+  });
+
+  it('leaves a member standing on a vehicle beside a window where it is', () => {
+    const isSolid: Solid = (_x, y) => y < 1;
+    // A window in reach gives every body a shape of its own in place of the blocks; the vehicle is still under it.
+    const window = {
+      overlapsTerrain: (pos: Vec3) => pos[1] < 1,
+      overlapsTerrainBelow: (pos: Vec3) => pos[1] < 1,
+      overlapsBox: () => false,
+    };
+    const vehicles = { overlaps: (min: Vec3) => min[1] < 4, overlapping: () => [], sweep: () => undefined };
+    const system = systemOn(isSolid, { physics: { terrainShapeOf: () => window, vehicles: vehicles as never } });
+    release(system, [0, 4, 0]);
+    system.tick(TICK);
+    const humanoids = membersOf(system).filter(({ type }) => type === humanoid);
+    expect(humanoids.filter(({ body }) => body.pos[1] < 3)).toEqual([]);
+  });
+
+  it('puts a member with no place in reach on top of its own column', () => {
+    // Solid far past the reach of the search on every side, and above.
+    const isSolid: Solid = (x, y, z) => y < 1 || (y < 40 && Math.abs(x) < 80 && Math.abs(z) < 80);
+    const system = systemOn(isSolid);
+    const placed = release(system, [0, 1, 0]).map(({ body }) => [...body.pos]);
+    system.tick(TICK);
+    for (const [index, { body }] of membersOf(system).entries()) {
+      const [x, , z] = placed[index]!;
+      expect(body.pos[1]).toBeGreaterThan(39);
+      expect(Math.hypot(body.pos[0] - x!, body.pos[2] - z!)).toBeLessThan(0.5);
+    }
   });
 
   it('keeps every member on the surface where no spot has room to walk away', () => {
@@ -185,24 +227,40 @@ describe('where the members of a release stand', () => {
     expect(faults(members, isSolid)).toEqual({ inside: 0, hanging: 0 });
   });
 
-  it('frees a member saved inside a hillside when the save is loaded', () => {
-    const flat = systemOn((_x, y) => y < 1);
-    release(flat, [0, 1, 0]);
+  it('asks a member saved before its ground was ready, once, when the save is loaded', () => {
+    const unready = systemOn((_x, y) => y < 1, { loaded: () => false });
+    release(unready, [0, 1, 0]);
+    unready.tick(TICK);
+    const reload = (from: CoreActorSystem, isSolid: Solid) => {
+      const system = systemOn(isSolid);
+      system.restoreState(structuredClone(from.snapshotState()), (id) => registry.actors.get(id));
+      system.tick(TICK);
+      return system;
+    };
     const hill: Solid = (_x, y) => y < 5;
-    const loaded = systemOn(hill);
-    loaded.restoreState(structuredClone(flat.snapshotState()), (id) => registry.actors.get(id));
-    loaded.tick(TICK);
+    const loaded = reload(unready, hill);
     expect(membersOf(loaded)).toHaveLength(MEMBERS);
     expect(faults(membersOf(loaded), hill)).toEqual({ inside: 0, hanging: 0 });
+    // Having been asked, nobody is moved by the next load, whatever has risen round them.
+    const again = reload(loaded, (_x, y) => y < 9);
+    expect(membersOf(again).filter(({ body }) => body.pos[1] > 7)).toEqual([]);
   });
 
-  it('leaves a buried actor where it lies', () => {
-    const system = systemOn((_x, y) => y < 5);
-    system.add(humanoid, [0, 1, 0]);
-    const [actor] = membersOf(system);
-    actor!.body.buried = [[0, 2, 0]];
-    system.tick(TICK);
-    expect(membersOf(system)[0]!.body.pos).toEqual([0, 1, 0]);
+  it('goes on after a load as it would have, when a member has just lost the ground under it', () => {
+    let top = 5;
+    const isSolid: Solid = (_x, y) => y < top;
+    const running = systemOn(isSolid);
+    release(running, [0, 5, 0]);
+    running.tick(TICK);
+    // The ledge goes between ticks: every member still counts as standing on it.
+    top = 1;
+    const restored = systemOn(isSolid);
+    restored.restoreState(structuredClone(running.snapshotState()), (id) => registry.actors.get(id));
+    for (const system of [running, restored]) {
+      system.tick(TICK);
+    }
+    const places = (system: CoreActorSystem) => membersOf(system).map(({ body }) => body.pos);
+    expect(places(restored)).toEqual(places(running));
   });
 
   it('moves a member off furniture whose column arrives after the release', () => {

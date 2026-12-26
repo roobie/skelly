@@ -17,9 +17,9 @@ export interface Footing {
   readonly occupied: (pos: Vec3) => boolean;
 }
 
-/** How far a moved body goes at most, across and up or down, in blocks. */
-const REACH = 24;
-const RISE = 12;
+/** How far a moved body goes at most across, and up or down, in blocks: it belongs where it was put. */
+export const STANDING_REACH = 12;
+const RISE = 4;
 /** The most places one search tries, so ground that holds nobody costs a bounded time. */
 const SPOTS = 4000;
 
@@ -65,7 +65,7 @@ const searches = new Map<number, readonly Vec3[]>();
 const searchOffsets = (stride: number): readonly Vec3[] => {
   let offsets = searches.get(stride);
   if (!offsets) {
-    const span = Math.floor(REACH / stride) * stride;
+    const span = Math.floor(STANDING_REACH / stride) * stride;
     const all: { offset: Vec3; cost: number }[] = [];
     for (let dx = -span; dx <= span; dx += stride) {
       for (let dz = -span; dz <= span; dz += stride) {
