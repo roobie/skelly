@@ -11,7 +11,8 @@ import { DRIVE_CAMERA_MODES, DriveCamera, pedalsVantage } from './driveCamera.ts
 import { pivotsCentre } from './pivotsCentre.ts';
 
 export interface DriveDebugView {
-  /** Moves to the next view, the game's own from the seat among them. */
+  /** Takes the camera key, which moves to the next view, the game's own from the seat among them; false for another action. */
+  handleAction: (action: string) => boolean;
   cycle: () => void;
   /** Stands the view a look link names (`chase`, `wheel`, `pedals` or `gauges`); the seat's own for any other. */
   show: (name: string) => void;
@@ -64,14 +65,22 @@ export const createDriveDebugView = (hooks: DebugHooks): DriveDebugView => {
     return occupied && vehicle && state && place ? { occupied, vehicle, state, place } : undefined;
   };
 
+  const cycle = (): void => {
+    // One head looks from every view, so what it looked at in the view left is kept in the one entered.
+    const { yaw, pitch } = camera.isGameView ? hooks.driveLook : camera.look;
+    camera.cycle();
+    Object.assign(camera.isGameView ? hooks.driveLook : camera.look, { yaw, pitch });
+  };
+
   return {
-    cycle() {
-      // One head looks from every view, so what it looked at in the view left is kept in the one entered.
-      const from = camera.isGameView ? hooks.driveLook : camera.look;
-      const { yaw, pitch } = from;
-      camera.cycle();
-      Object.assign(camera.isGameView ? hooks.driveLook : camera.look, { yaw, pitch });
+    handleAction(action) {
+      if (action !== 'debug.drive-camera') {
+        return false;
+      }
+      cycle();
+      return true;
     },
+    cycle,
     show(name) {
       wanted = name;
     },

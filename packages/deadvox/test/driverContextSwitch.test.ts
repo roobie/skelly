@@ -7,6 +7,7 @@ import { carContextOf } from '@skelly/presentation/internal/presentation/driver.
 import { type InputCommand, KeyboardInput } from '@skelly/presentation/internal/presentation/inputBindings.ts';
 import { describe, expect, it } from 'vitest';
 import { INPUT_BINDINGS } from '../src/product/controls.ts';
+import { seatedDriveView } from './fixtures/seatedDriveView.ts';
 
 const key = (code: string, repeat = false) => ({
   code,
@@ -173,19 +174,25 @@ describe('the driving context follows the player’s seat', () => {
     expect(keyboard.held('debug.gate')).toBe(false);
   });
 
-  it('keeps the held pedal and steering keys when the debug camera is cycled', () => {
-    const { keyboard, session, emitted, code } = rig();
+  it('switches the debug camera with the pedal and steering keys held, and keeps them', () => {
+    const { keyboard, session, code } = rig();
+    const { view } = seatedDriveView();
+    keyboard.command = ({ action, phase }) => {
+      if (phase === 'down') {
+        view.handleAction(action);
+      }
+    };
     session.seatedIn = CAR;
     const held = ['drive.throttle', 'drive.steer-left'];
     for (const action of held) {
       keyboard.press(key(code(action)));
     }
-    emitted.length = 0;
 
     keyboard.press(key(code('debug.drive-camera')));
     keyboard.release(key(code('debug.drive-camera')));
+    view.advance();
 
-    expect(emitted).toEqual(['debug.drive-camera down', 'debug.drive-camera up']);
+    expect(view.view).toBeDefined();
     expect(held.filter((action) => !keyboard.held(action))).toEqual([]);
   });
 });

@@ -16,7 +16,8 @@ it('stays hidden and unread until shown, then outlines the moving car, and empti
   const scene = new Scene();
   const wireframe = new ColliderWireframe(scene);
   const lines = scene.children[0] as LineSegments;
-  const vertexCount = () => lines.geometry.getAttribute('position')?.count ?? 0;
+  /** The vertices the renderer is told to draw. */
+  const drawn = () => Math.min(lines.geometry.drawRange.count, lines.geometry.getAttribute('position')?.count ?? 0);
   let reads = 0;
   const solver = () => {
     reads += 1;
@@ -24,13 +25,15 @@ it('stays hidden and unread until shown, then outlines the moving car, and empti
   };
 
   wireframe.update(solver);
-  expect([lines.visible, reads, vertexCount()]).toEqual([false, 0, 0]);
+  expect([lines.visible, reads, drawn()]).toEqual([false, 0, 0]);
 
   wireframe.shown = true;
   wireframe.update(solver);
   expect(lines.visible).toBe(true);
-  expect(vertexCount()).toBeGreaterThan(0);
+  expect(drawn()).toBeGreaterThan(0);
 
-  wireframe.update(() => undefined);
-  expect(vertexCount()).toBe(0);
+  // As the game does when the car parks.
+  car.port.release();
+  wireframe.update(solver);
+  expect(drawn()).toBe(0);
 });

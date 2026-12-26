@@ -2356,8 +2356,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       drawShell();
       return true;
     }
-    if (action === 'debug.drive-camera') {
-      driveView.cycle();
+    if (driveView.handleAction(action)) {
       return true;
     }
     const built = handleBuildAction(action);
