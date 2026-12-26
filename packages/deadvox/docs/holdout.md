@@ -189,7 +189,7 @@ and the tower falls with the last of them (`DESIGN.md`, "Hordes at a tower's leg
 as loose scrap, because rubble bears weight and would hold the cab up where it stood. A crowd is needed to hurt a
 leg, so the player holds the tower by thinning it, firing down through the open hatch, the floor's one opening.
 The hatch is worked by hand: the player can shut it behind them. The cab's casement windows stay: closed they stop shots, open they let the player
-shoot out. Its floodlight starts dark, so lighting a corner of the camp is work the player chooses, by cabling
+shoot out, or crouch through and drop, a way out that costs the fall. Its floodlight starts dark, so lighting a corner of the camp is work the player chooses, by cabling
 it. The towers stand in from the fence, leaving the strip inside the perimeter clear to walk. See
 `mods/skelly.deadvox.scenario.holdout/guard-tower.content.ts`; to judge them against enemies, use
 `mods/skelly.deadvox.scenario.holdout.tower-encounter/README.md`, "Holdout tower encounter".

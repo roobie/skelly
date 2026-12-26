@@ -1,6 +1,6 @@
 import type { BlockEntities } from './blockEntities.ts';
 import type { Vec3 } from './coords.ts';
-import { type Body, type BodyShape, bodyOverlapsTerrain, type ShapeOf } from './physics.ts';
+import { type Body, type BodyShape, bodyOverlapsTerrain, CONTACT_SKIN, type ShapeOf } from './physics.ts';
 import type { SolidAt } from './raycast.ts';
 import { windowParts } from './windowParts.ts';
 
@@ -59,6 +59,10 @@ export const apertureShapes = (entities: BlockEntities, nonWindowSolid: SolidAt,
           const definition = entities.defOf(entity);
           const head = [...max] as Vec3;
           head[1] -= definition.window!.passageLeewayMetres / blockSize;
+          // The frame's bottom rail is no ledge of its own: a body that steps onto the wall under it would need a
+          // second whole step to clear it, into the top of the opening. So the feet pass the frame by its width.
+          const feet = [...min] as Vec3;
+          feet[1] += definition.window!.frameWidthBlocks + CONTACT_SKIN;
           return windowParts(entity, definition, 1, entities.boardingOf(entity)).some(({ kind, box }) => {
             if (kind === 'curtain' || (entity.window!.open && kind !== 'frame')) {
               return false;
@@ -76,7 +80,7 @@ export const apertureShapes = (entities: BlockEntities, nonWindowSolid: SolidAt,
               (Math.abs(s) * box.size[0] + Math.abs(c) * box.size[2]) / 2,
             ];
             return intersects(
-              min,
+              kind === 'frame' ? feet : min,
               head,
               center.map((v, axis) => v - half[axis]!) as Vec3,
               center.map((v, axis) => v + half[axis]!) as Vec3,

@@ -78,6 +78,7 @@ export const furnishedTower = ({ turn = 0, spawn, legs }: FurnishedTower) => {
   };
   let intent = IDLE;
   let yaw = 0;
+  let stanceKey: 'crouch' | 'prone' | undefined;
   let solid = (_x: number, _y: number, _z: number): boolean => false;
   const session = createSession({
     registry,
@@ -94,6 +95,11 @@ export const furnishedTower = ({ turn = 0, spawn, legs }: FurnishedTower) => {
     controls: {
       active: () => true,
       intent: () => intent,
+      consumeStanceToggle: () => {
+        const pressed = stanceKey;
+        stanceKey = undefined;
+        return pressed;
+      },
       yaw: () => yaw,
       pitch: () => 0,
       walking: () => false,
@@ -124,6 +130,10 @@ export const furnishedTower = ({ turn = 0, spawn, legs }: FurnishedTower) => {
     drive: (next: Partial<typeof IDLE>, facing = yaw) => {
       intent = { ...IDLE, ...next };
       yaw = facing;
+    },
+    /** Presses a stance key once. */
+    press: (key: 'crouch' | 'prone') => {
+      stanceKey = key;
     },
     /** A blow that breaks whatever cell it lands on. */
     strike: (cell: Vec3) => session.strikeTerrainCell(cell, { strength: 1000, kind: 'blunt' }, 'force'),

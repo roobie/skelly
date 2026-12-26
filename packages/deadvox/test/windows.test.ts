@@ -6,7 +6,7 @@ import { pickFurnitureHit } from '@skelly/engine/internal/core/furniturePick.ts'
 import { litEnoughToRead, reaches } from '@skelly/engine/internal/core/illumination.ts';
 import { LampReachCache } from '@skelly/engine/internal/core/lampReach.ts';
 import { rotatedSize, rotationOf } from '@skelly/engine/internal/core/orientation.ts';
-import { stepBodyHorizontal } from '@skelly/engine/internal/core/physics.js';
+import { stepBody, stepBodyHorizontal } from '@skelly/engine/internal/core/physics.js';
 import { sharpGroundAt } from '@skelly/engine/internal/core/sharpGround.ts';
 import { furnitureSpawns, placedFurniture } from '@skelly/engine/internal/core/site.ts';
 import { furnitureBounds } from '@skelly/engine/internal/core/skySnapshot.ts';
@@ -292,6 +292,36 @@ describe('fitted windows', () => {
     expect(cross(clearance + leeway / 2)).toBe(true);
     expect(cross(clearance * 1.5)).toBe(false);
     expect(cross(clearance / 2)).toBe(true);
+  });
+
+  it.each([
+    ['lets a body that fits step out over a wall a step high', 1, true],
+    ['stops it at a wall one block higher than a step', 2, false],
+  ])('%s', (_rule, wallBlocks, out) => {
+    const inventory = new Inventory(registry);
+    const { entities } = inventory;
+    const type = 'window_test_low_back';
+    const size = [...registry.furniture.get(type)!.size] as Vec3;
+    const entity = entities.add({ type, pos: [0, wallBlocks, 0], size, facing: 'n', fixed: true })!;
+    const from = beside(entity, 'back');
+    entities.operateWindow(entity, 'unlatch', from, []);
+    expect(entities.operateWindow(entity, 'open', from, [])).toBeUndefined();
+    // A floor, and the wall under the window.
+    const solid = (_x: number, y: number, z: number): boolean => y < 0 || (z === 0 && y < wallBlocks);
+    const body = {
+      pos: [size[0] / 2, CONTACT_SKIN, 3] as Vec3,
+      vel: [0, 0, 0] as Vec3,
+      halfWidth: 0.6,
+      // Fits the opening, but not raised a second step inside it, so the rail cannot be climbed as a ledge.
+      height: 4.2,
+      onGround: true,
+    };
+    const params = { gravity: 30, stepHeight: 1, terrainShapeOf: apertureShapes(entities, solid, 0.5) };
+    for (let frame = 0; frame < 120; frame++) {
+      body.vel[2] = -2;
+      stepBody(body, 1 / 60, solid, params);
+    }
+    expect(body.pos[2] < 0).toBe(out);
   });
 
   it('targets an open pane where drawn, but never targets the hole after it breaks', () => {
