@@ -23,7 +23,7 @@ const walkAtWindow = ({ stance, open }: { stance: 'standing' | 'crouching'; open
   // North, the way an unturned player faces.
   standing.drive({ forward: 1 }, 0);
   step(3);
-  return { ...before, pos: session.body.pos };
+  return { ...before, from: inside[2], midplane: window.pos[2] + window.size[2] / 2, pos: session.body.pos };
 };
 
 it('lets the crouched player walk out of the cab by an open window, and fall', () => {
@@ -39,7 +39,8 @@ it.each([
 ] as const)('keeps %s in the cab', (_who, at) => {
   const walked = walkAtWindow(at);
   expect(walked).toMatchObject(at);
-  // Behind the frame, which stands in the middle of the wall's cell; a shut window leaves room to step up to it.
-  expect(walked.pos[2]).toBeGreaterThan(1);
+  // Up to the window and no further than its own side of it.
+  expect(walked.pos[2]).toBeLessThan(walked.from);
+  expect(walked.pos[2]).toBeGreaterThan(walked.midplane);
   expect(walked.pos[1]).toBeGreaterThanOrEqual(walked.floor - 0.01);
 });
