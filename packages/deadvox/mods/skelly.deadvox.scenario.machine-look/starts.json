@@ -348,31 +348,22 @@
           "item": "stick"
         },
         {
-          "count": 4,
+          "count": 6,
           "destination": {
             "kind": "pile",
             "pos": [-2, 43, -5]
           },
-          "id": "offcuts",
-          "item": "wood_offcut"
+          "id": "spare_sticks",
+          "item": "stick"
         },
         {
-          "count": 2,
+          "count": 6,
           "destination": {
             "kind": "pile",
             "pos": [-2, 43, -5]
           },
-          "id": "more_offcuts",
-          "item": "wood_offcut"
-        },
-        {
-          "count": 4,
-          "destination": {
-            "kind": "pile",
-            "pos": [-1, 43, -5]
-          },
-          "id": "nails",
-          "item": "nails"
+          "id": "last_sticks",
+          "item": "stick"
         },
         {
           "count": 5,

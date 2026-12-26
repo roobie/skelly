@@ -322,7 +322,7 @@ export class VehicleOccupancy {
     if (this.channel) {
       throw new Error(`Convex pieces are physical, not the ${this.channel} channel's`);
     }
-    return this.parts.hullsNear(low, high).filter(({ id }) => id.vehicleId !== except);
+    return this.parts.hullsNear(low, high, except);
   }
 
   /**

@@ -22,6 +22,7 @@ import {
   rawCheck,
   record,
   regex,
+  safeInteger,
   strictObject,
   string,
   tuple,
@@ -270,6 +271,8 @@ const MagazineRoundSchema = strictObject({
 
 const MagazineCapacity = pipe(number(), integer('must be a whole number'), minValue(1, 'must be at least 1'));
 
+const SafeInteger = pipe(number(), safeInteger('must be a safe whole number'));
+
 const AttachmentPropertiesSchema = strictObject({
   magnification: optional(
     pipe(
@@ -285,10 +288,14 @@ const AttachmentPropertiesSchema = strictObject({
   railSpanNotches: optional(
     pipe(
       strictObject({
-        minOffset: pipe(number(), integer('must be a whole number')),
-        maxOffset: pipe(number(), integer('must be a whole number')),
+        minOffset: SafeInteger,
+        maxOffset: SafeInteger,
       }),
       check(({ minOffset, maxOffset }) => minOffset <= maxOffset, 'maximum notch offset cannot be below minimum'),
+      check(
+        ({ minOffset, maxOffset }) => Number.isSafeInteger(maxOffset - minOffset),
+        'notch offset span must be a safe whole number',
+      ),
     ),
   ),
 });
@@ -348,11 +355,20 @@ const AttachmentSchema = pipe(
   ),
 );
 
+const AttachmentSlotId = pipe(
+  string(),
+  nonEmpty('must not be empty'),
+  check(
+    (id) => id !== '__proto__' && id !== 'prototype' && !(id in Object.prototype),
+    'attachment slot id cannot be an Object.prototype key',
+  ),
+);
+
 const FittedAttachmentSchema = pipe(
   strictObject({
     ...AttachmentFieldsSchema.entries,
     node: pipe(string(), nonEmpty('must not be empty')),
-    mountedAt: pipe(string(), nonEmpty('must not be empty')),
+    mountedAt: AttachmentSlotId,
   }),
   check(
     (value) => attachmentHasOpticPresentation(value),
@@ -366,13 +382,13 @@ const FittedAttachmentSchema = pipe(
 
 const AttachmentSlotSchema = pipe(
   strictObject({
-    id: pipe(string(), nonEmpty('must not be empty')),
+    id: AttachmentSlotId,
     mount: picklist(['rail-top', 'rail-side', 'rail-bottom', 'muzzle']),
     position: Point,
     direction: UnitVector,
     up: UnitVector,
     railId: optional(pipe(string(), nonEmpty('must not be empty'))),
-    notchIndex: optional(pipe(number(), integer('must be a whole number'), minValue(0, 'must be non-negative'))),
+    notchIndex: optional(pipe(SafeInteger, minValue(0, 'must be non-negative'))),
   }),
   check(
     ({ mount, railId, notchIndex }) =>
@@ -399,20 +415,47 @@ const ModelMagazineSlotSchema = strictObject({
   turn: Point,
 });
 
-const attachmentRangesDoNotOverlap = (
+const railRangesNonOverlapping = (rangesByRail: ReadonlyMap<string, { min: number; max: number }[]>): boolean => {
+  for (const ranges of rangesByRail.values()) {
+    ranges.sort((a, b) => a.min - b.min || a.max - b.max);
+    for (let index = 1; index < ranges.length; index += 1) {
+      if (ranges[index - 1]!.max >= ranges[index]!.min) {
+        return false;
+      }
+    }
+  }
+  return true;
+};
+
+const fittedAttachmentsValid = (
   attachments: readonly InferOutput<typeof FittedAttachmentSchema>[],
   slots: readonly InferOutput<typeof AttachmentSlotSchema>[],
 ): boolean => {
-  const ranges = attachments.flatMap(({ mountedAt, properties }) => {
-    const slot = slots.find(({ id }) => id === mountedAt);
+  const slotById = new Map(slots.map((slot) => [slot.id, slot]));
+  const seenMountedAt = new Set<string>();
+  const rangesByRail = new Map<string, { min: number; max: number }[]>();
+  for (const { mountedAt, mount, properties } of attachments) {
+    if (seenMountedAt.has(mountedAt)) {
+      return false;
+    }
+    seenMountedAt.add(mountedAt);
+    const slot = slotById.get(mountedAt);
+    if (!slot || slot.mount !== mount) {
+      return false;
+    }
     const span = properties.railSpanNotches;
-    return slot?.railId !== undefined && slot.notchIndex !== undefined && span
-      ? [{ railId: slot.railId, min: slot.notchIndex + span.minOffset, max: slot.notchIndex + span.maxOffset }]
-      : [];
-  });
-  return ranges.every((a, index) =>
-    ranges.slice(index + 1).every((b) => a.railId !== b.railId || a.max < b.min || b.max < a.min),
-  );
+    if (slot.railId !== undefined && slot.notchIndex !== undefined && span) {
+      const min = slot.notchIndex + span.minOffset;
+      const max = slot.notchIndex + span.maxOffset;
+      if (!(Number.isSafeInteger(min) && Number.isSafeInteger(max) && Number.isSafeInteger(max - min))) {
+        return false;
+      }
+      const list = rangesByRail.get(slot.railId) ?? [];
+      list.push({ min, max });
+      rangesByRail.set(slot.railId, list);
+    }
+  }
+  return railRangesNonOverlapping(rangesByRail);
 };
 
 const Degrees = pipe(number(), minValue(-180), maxValue(180));
@@ -464,7 +507,15 @@ export const GunModelSchema = pipe(
     rounds: optional(array(MagazineRoundSchema)),
     /** Replaceable model parts and the gun-side mount frames for later fitting. */
     attachments: optional(array(FittedAttachmentSchema)),
-    attachmentSlots: optional(array(AttachmentSlotSchema)),
+    attachmentSlots: optional(
+      pipe(
+        array(AttachmentSlotSchema),
+        check(
+          (slots) => new Set(slots.map(({ id }) => id)).size === slots.length,
+          'attachment slot ids must be unique',
+        ),
+      ),
+    ),
     /** Complete per-slot allowlist certified by the gun authoring tool; absence denies dynamic fitting. */
     compatibility: optional(
       record(pipe(string(), nonEmpty('must not be empty')), array(pipe(string(), nonEmpty('must not be empty')))),
@@ -539,12 +590,7 @@ export const GunModelSchema = pipe(
   check(
     ({ attachments, attachmentSlots }) =>
       attachments === undefined ||
-      (attachmentSlots !== undefined &&
-        new Set(attachments.map(({ mountedAt }) => mountedAt)).size === attachments.length &&
-        attachments.every(({ mountedAt, mount }) =>
-          attachmentSlots.some((slot) => slot.id === mountedAt && slot.mount === mount),
-        ) &&
-        attachmentRangesDoNotOverlap(attachments, attachmentSlots)),
+      (attachmentSlots !== undefined && fittedAttachmentsValid(attachments, attachmentSlots)),
     'fitted attachments need unique matching mount slots and non-overlapping rail spans',
   ),
   check(

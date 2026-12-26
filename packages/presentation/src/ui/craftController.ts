@@ -65,6 +65,7 @@ interface WorldWork {
 export const mountCraftPanel = (
   panel: HTMLElement,
   session: Pick<Session, 'inventory' | 'character' | 'reach'> & {
+    sim: Pick<Session['sim'], 'time'>;
     crafting: Pick<
       Session['crafting'],
       | 'startReason'
@@ -483,15 +484,11 @@ export const mountCraftPanel = (
    */
   const partsView = ({ target, site }: WorldWork): CraftPartsView => {
     const sites = controls.sites.sites(target);
-    const withWork = ({ services, kept }: WorkSite) => services.length > 0 || kept === true;
+    // `kept` first: reading a site's services may judge them.
+    const withWork = (entry: WorkSite) => entry.kept === true || entry.services.length > 0;
     const workable = sites.filter(withWork);
     const others = sites.filter((entry) => !withWork(entry));
     const slots = [...workable, ...others];
-    requests = new Map(
-      slots.flatMap(({ services }) =>
-        services.flatMap(({ row, start }): [string, ReplayActionPayload][] => (start ? [[row.id, start]] : [])),
-      ),
-    );
     if (!slots.some(({ id }) => id === shownSlot)) {
       const firstOpen = shownSlot === undefined;
       shownSlot = (
@@ -505,12 +502,16 @@ export const mountCraftPanel = (
         (othersOpen && !firstOpen) || (firstOpen && workable.length === 0) || others.some(({ id }) => id === shownSlot);
     }
     const listed = slots.find(({ id }) => id === shownSlot)!;
+    requests = new Map(
+      listed.services.flatMap(({ row, start }): [string, ReplayActionPayload][] => (start ? [[row.id, start]] : [])),
+    );
     const service = shownService(listed);
     const slot = service.gone
       ? { ...listed, services: [...listed.services, { row: service.row!, start: undefined }] }
       : listed;
     const withShown = (entry: WorkSite) => (entry === listed ? slot : entry);
     return {
+      status: controls.sites.status?.(target),
       workable: workable.map(withShown),
       others: others.map(withShown),
       othersOpen,
@@ -543,6 +544,8 @@ export const mountCraftPanel = (
       placement?.recipeId,
       placement?.destination,
       world && controls.sites.drawState(world.target),
+      // Somebody in the way of the shown row leaves unannounced, so it is asked again twice a second.
+      shownParts?.service?.somebody && Math.floor(session.sim.time * 2),
       surface(),
     ]);
   const render = (reach: ReturnType<Session['reach']>): void => {

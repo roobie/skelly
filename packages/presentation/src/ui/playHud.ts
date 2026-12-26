@@ -229,9 +229,12 @@ export const playPromptText = (
   keys: KeyLabels,
 ): TemplateResult | '' => {
   const { now, notice, noticeUntil, interactionHint, itemActionHint, interruption, resting } = state;
-  const lines: HintText[] = visible.messages && now < noticeUntil ? [notice] : [];
+  const noticed = now < noticeUntil;
+  // A reason the prompt already says is not said twice: its line is marked instead, as the answer to the press.
+  const answered = noticed && visible.interaction && interactionHint === notice;
+  const lines: HintText[] = visible.messages && noticed && !answered ? [notice] : [];
   if (visible.interaction && interactionHint !== undefined) {
-    lines.push(interactionHint);
+    lines.push(answered ? html`<span class="prompt-answer">${interactionHint}</span>` : interactionHint);
   }
   if (visible.interaction && itemActionHint !== undefined) {
     lines.push(itemActionHint);

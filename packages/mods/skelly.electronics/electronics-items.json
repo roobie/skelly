@@ -247,12 +247,6 @@
             "fractions": [0.5, 1],
             "item": "fuse",
             "rounding": "floor"
-          },
-          {
-            "count": 1,
-            "fractions": [0.5, 1],
-            "item": "electrical_tape",
-            "rounding": "floor"
           }
         ]
       },

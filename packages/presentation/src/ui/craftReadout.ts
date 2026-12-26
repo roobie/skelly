@@ -20,7 +20,7 @@ import {
 } from '@skelly/engine/inventory';
 import { compareCodeUnits } from '@skelly/engine/packs';
 import { type ClockSettings, type CraftCharacter, gameSecondsOver, type ReachSnapshot } from '@skelly/engine/sim';
-import { type ActionRefusal, decimalText, fillText, volumeText } from '@skelly/engine/text';
+import { type ActionRefusal, decimalText, fillText, microlitresText } from '@skelly/engine/text';
 import type { WorldDestination } from '@skelly/engine/world';
 import { recipeForDestination } from '@skelly/engine/world';
 import type { TimedActionPresentation } from './hud.ts';
@@ -87,7 +87,7 @@ export const runningCraftPresentation = (
             const vessel = inventory.itemByUid(source.uid);
             return fillText(text.liquidDraw, {
               liquid: inventory.registry.liquids.get(draw.liquid)!.name,
-              volume: volumeText(source.volumeMicrolitres / 1000),
+              volume: microlitresText(source.volumeMicrolitres),
               vessel: vessel ? inventory.registry.items.get(vessel.type)!.name : decimalText(source.uid),
             });
           }),
@@ -135,11 +135,13 @@ export interface CraftRow {
   /** Take apart's read-only yield; crafting and repair choose inputs instead. */
   yields?: { name: string; count: number }[];
   reason: ActionRefusal | undefined;
+  /** The reason is somebody in the way, who can leave with nothing else changing. */
+  somebody?: true;
   components: {
     group: number;
     preferred: string;
     selected: string;
-    alternatives: { kind: 'item' | 'liquid'; id: string; name: string; needed: number; found: number }[];
+    alternatives: { kind: 'item' | 'liquid'; id: string; name: string; needed: bigint; found: bigint }[];
     draws: string[];
     automatic: boolean;
     vessels: { uid: number; label: string; selected: boolean }[];
@@ -251,6 +253,7 @@ export const heldWorkRow = (registry: Registry, work: PieceWorkProjection): Craf
     held: named(work.held),
     yields: named(work.outputs),
     reason: work.refusal,
+    ...(work.somebody ? { somebody: true } : {}),
     components: [],
     qualities: [],
     skills: [],
@@ -406,8 +409,8 @@ export const craftRows = ({
             uid: item.uid,
             label: fillText(text.sourceVessel, {
               vessel: registry.items.get(item.type)!.name,
-              volume: volumeText(
-                item.liquidContents!.kind === 'filled' ? item.liquidContents!.volumeMicrolitres / 1000 : 0,
+              volume: microlitresText(
+                item.liquidContents!.kind === 'filled' ? item.liquidContents!.volumeMicrolitres : 0,
               ),
             }),
             selected: sources[id]?.[group]?.includes(item.uid) ?? false,
@@ -420,7 +423,7 @@ export const craftRows = ({
                     draw.sources.map((source) =>
                       fillText(text.liquidDraw, {
                         liquid: registry.liquids.get(draw.liquid)!.name,
-                        volume: volumeText(source.volumeMicrolitres / 1000),
+                        volume: microlitresText(source.volumeMicrolitres),
                         vessel: registry.items.get(source.item.type)!.name,
                       }),
                     ),

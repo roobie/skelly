@@ -225,12 +225,6 @@
           {
             "count": 1,
             "fractions": [0.5, 1],
-            "item": "rope",
-            "rounding": "floor"
-          },
-          {
-            "count": 1,
-            "fractions": [0.5, 1],
             "item": "fastener_pack",
             "rounding": "floor"
           }

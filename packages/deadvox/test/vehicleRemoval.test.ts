@@ -1,5 +1,6 @@
 import { CanonicalTerrain, installColumn } from '@skelly/engine/internal/core/canonicalTerrain.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
+import { planVehicleRemovalPiles } from '@skelly/engine/internal/core/furnitureMove.ts';
 import { dropSpots } from '@skelly/engine/internal/core/inventory.ts';
 import type { ColumnSource } from '@skelly/engine/internal/core/site.ts';
 import { simSeconds, simToGameSeconds } from '@skelly/engine/internal/core/time.ts';
@@ -348,6 +349,23 @@ it.each(['non-solid', 'shape-hole'] as const)(
     expect(f.moveOntoLoad()).toEqual([f.dropSound]);
   },
 );
+
+it('lays no part in a cell kept clear, and none on top of one as if it were floor', () => {
+  const f = fixture({ platform: false });
+  // Two cells over the floor under the feet's own drop spot.
+  const keepClear = (x: number, y: number, z: number) => x === 1 && z === 1 && (y === 1 || y === 2);
+  const plan = planVehicleRemovalPiles(
+    { inventory: f.inventory, terrainSolid: (_x, y) => y === 0, minY: 0, feet: [1, 4, 1], keepClear },
+    [],
+    f.fitting.item,
+  );
+  if (typeof plan !== 'object') {
+    throw new Error('The part has nowhere to land');
+  }
+  const { to } = plan[0]!;
+  expect(to[1]).toBe(1);
+  expect(keepClear(...to)).toBe(false);
+});
 
 it('spreads a falling load beyond full adjacent piles instead of leaving it on the removed support', () => {
   const f = fixture();

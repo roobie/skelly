@@ -636,15 +636,28 @@ const pilesOver = (inventory: Inventory, boxes: readonly { pos: Vec3; size: Vec3
   return [...found];
 };
 
-/** Part and load admission share reservations so neither can consume the other's room. */
+const without = (cells: Iterable<Vec3>, left: SolidAt): Iterable<Vec3> => ({
+  *[Symbol.iterator]() {
+    for (const cell of cells) {
+      if (!left(...cell)) {
+        yield cell;
+      }
+    }
+  },
+});
+
+/**
+ * Part and load admission share reservations so neither can consume the other's room. Nothing is laid in a cell
+ * `keepClear` names, which is not a floor either: a pile falls through it and is turned away only where it lands.
+ */
 export const planVehicleRemovalPiles = (
-  context: Pick<FurnitureMover, 'inventory' | 'terrainSolid'> & { minY: number; feet: Vec3 },
+  context: Pick<FurnitureMover, 'inventory' | 'terrainSolid'> & { minY: number; feet: Vec3; keepClear?: SolidAt },
   boxes: readonly { pos: Vec3; size: Vec3 }[],
   part: Item,
 ): PileMove[] | 'noGround' | undefined => {
-  const { inventory, terrainSolid, minY, feet } = context;
+  const { inventory, terrainSolid, minY, feet, keepClear = () => false } = context;
   const shadow = new Shadow(terrainSolid, inventory.entities, undefined, minY);
-  const partTargets: Iterable<Vec3> = {
+  const landings: Iterable<Vec3> = {
     *[Symbol.iterator]() {
       for (const cell of dropSpots(feet)) {
         const landed = settleCell(cell, 1, minY, (x, y, z) => shadow.occupied([x, y, z]));
@@ -654,12 +667,14 @@ export const planVehicleRemovalPiles = (
       }
     },
   };
+  const partTargets = without(landings, keepClear);
   // Loads plan first, so their lack of room must not mask the part's absent ground.
   if (partTargets[Symbol.iterator]().next().done) {
     return 'noGround';
   }
   return resettlePiles(context, shadow, pilesOver(inventory, boxes), {
-    fallTargets: (from) => (columnTargets(shadow, from).length > 0 ? spreadFrom(shadow, [from as Vec3]) : partTargets),
+    fallTargets: (from) =>
+      columnTargets(shadow, from).length > 0 ? without(spreadFrom(shadow, [from as Vec3]), keepClear) : partTargets,
     loose: [{ items: [{ item: part, x: 0, y: 0, rotated: false }], targets: partTargets }],
   });
 };

@@ -197,6 +197,8 @@ local siteName(id) =
       lateral: { friction: 0.5, peakSlip: 0.3, relaxationMetres: 0.45 },
     },
   },
+  // A wheel fits wherever its hub does, so a mount is named for the hub's bolt pattern, never for a vehicle.
+  wheelService(hub):: { mount: hub, timeGameMinutes: 4, qualities: { wrenching: 1, jacking: 1 } },
   // The part a tyre family gives to a wheel or track.
   tyred(tyre):: { vehicle+: { tyre: tyre } },
   // The brakes a part gives the wheels resting on it, or the track round it (`packages/engine/src/core/schema/items.ts`,

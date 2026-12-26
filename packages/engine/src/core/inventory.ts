@@ -146,7 +146,14 @@ import {
   type VehicleWorkTarget,
   validVehicleWorkPlacement,
 } from './vehicleInstances.ts';
-import { copyWorldDestination, recipeForDestination, validWorldDestination } from './worldDestination.ts';
+import type { RigidPose } from './vehiclePose.ts';
+import {
+  copyWorldDestination,
+  exactComponentCount,
+  exactLiquidVolume,
+  recipeForDestination,
+  validWorldDestination,
+} from './worldDestination.ts';
 import type { WorldPlacement } from './worldPlacement.ts';
 import { validateWornState, wornOccupancyIssue, wornSlotOf } from './wornState.ts';
 
@@ -235,6 +242,10 @@ export interface VehicleTransfer {
   output?: Target;
   /** The vehicle's part job this transfer finishes; only that job's own part at its own site, and the job ends with it. */
   workUid?: number;
+  /** Where the transfer leaves the build carried to, when it moves the build. */
+  carried?: RigidPose;
+  /** Cells a removed part must not be laid in, beyond what already blocks. */
+  keepClear?: (x: number, y: number, z: number) => boolean;
 }
 
 /** One part between a housing slot (`BlockEntities.housingView`) and an ordinary owner. */
@@ -933,14 +944,20 @@ export class Inventory {
     const item = this.itemByUid(itemUid)!;
     // The work placement says where a part goes; what it is wired to is the site's own.
     const site = vehicle.sites.find(({ id }) => id === fittingId);
-    return kind === 'install'
-      ? this.installVehiclePart(
-          vehicle,
-          { id: fittingId, ...copyVehicleWorkPlacement(placement), ...(site ? siteWiring(site) : {}) },
-          item,
-          { vehicleId, finishes },
-        )
-      : this.removeVehiclePart(vehicle, item, request);
+    const refused =
+      kind === 'install'
+        ? this.installVehiclePart(
+            vehicle,
+            { id: fittingId, ...copyVehicleWorkPlacement(placement), ...(site ? siteWiring(site) : {}) },
+            item,
+            { vehicleId, finishes },
+          )
+        : this.removeVehiclePart(vehicle, item, request);
+    // The last part out ends the build, which then has nowhere to be carried.
+    if (refused === undefined && request.carried && this.vehicles.get(vehicleId)) {
+      this.vehicles.carry(vehicleId, { pose: request.carried, moving: false });
+    }
+    return refused;
   }
 
   /** Whether the transfer is exactly what the job it names does: that job's part, to or from that job's site. */
@@ -4822,7 +4839,9 @@ const validateCraftLiquidDraws = (
 ) => {
   const recipe = recipeForDestination(registry.recipes.get(work.recipe)!, work.destination);
   const liquidGroups = new Map<number, NonNullable<typeof work.liquids>[number]>();
-  const perUnit = new Map<string, number>();
+  const perUnit = new Map<string, bigint>();
+  const resultCount = BigInt(recipe.result.count);
+  const maxSafe = BigInt(Number.MAX_SAFE_INTEGER);
   for (const draw of work.liquids ?? []) {
     if (
       !Number.isSafeInteger(draw.group) ||
@@ -4832,10 +4851,10 @@ const validateCraftLiquidDraws = (
       !Number.isSafeInteger(draw.volumeMicrolitres) ||
       draw.volumeMicrolitres <= 0 ||
       !recipe.components[draw.group]?.some(
-        (alternative) =>
+        (alternative, altIndex) =>
           'liquid' in alternative &&
           alternative.liquid === draw.liquid &&
-          alternative.volumeMicrolitres === draw.volumeMicrolitres,
+          exactLiquidVolume(recipe, draw.group, altIndex) === BigInt(draw.volumeMicrolitres),
       ) ||
       !Array.isArray(draw.sources) ||
       draw.sources.length === 0 ||
@@ -4844,12 +4863,17 @@ const validateCraftLiquidDraws = (
         ({ uid, volumeMicrolitres }) =>
           !Number.isSafeInteger(uid) || uid < 1 || !Number.isSafeInteger(volumeMicrolitres) || volumeMicrolitres <= 0,
       ) ||
-      draw.sources.reduce((sum, source) => sum + source.volumeMicrolitres, 0) !== draw.volumeMicrolitres
+      draw.sources.reduce((sum, source) => sum + BigInt(source.volumeMicrolitres), 0n) !==
+        BigInt(draw.volumeMicrolitres)
     ) {
       throw new Error('Invalid craft liquid draws');
     }
-    const volume = (perUnit.get(draw.liquid) ?? 0) + draw.volumeMicrolitres / recipe.result.count;
-    if (!Number.isSafeInteger(volume)) {
+    const drawVol = BigInt(draw.volumeMicrolitres);
+    if (drawVol % resultCount !== 0n) {
+      throw new Error('Invalid per-unit craft liquid volume');
+    }
+    const volume = (perUnit.get(draw.liquid) ?? 0n) + drawVol / resultCount;
+    if (volume > maxSafe) {
       throw new Error('Invalid per-unit craft liquid volume');
     }
     perUnit.set(draw.liquid, volume);
@@ -4884,15 +4908,88 @@ const validWorkTarget = (
   );
 };
 
+interface CraftMatchFrame {
+  group: number;
+  altIndex: number;
+  undo?: { item: string; previous: bigint };
+}
+
+const popCraftMatchFrame = (stack: CraftMatchFrame[], remaining: Map<string, bigint>): void => {
+  const popped = stack.pop();
+  if (popped?.undo) {
+    remaining.set(popped.undo.item, popped.undo.previous);
+  }
+};
+
+const tryPushCraftAlternative = (
+  recipe: RecipeDef,
+  frame: CraftMatchFrame,
+  liquidGroups: ReadonlyMap<number, { liquid: string; volumeMicrolitres: number }>,
+  remaining: Map<string, bigint>,
+): CraftMatchFrame | undefined => {
+  const { group, altIndex } = frame;
+  frame.altIndex += 1;
+  const alternative = recipe.components[group]![altIndex]!;
+  const draw = liquidGroups.get(group);
+  if ('liquid' in alternative) {
+    return draw &&
+      draw.liquid === alternative.liquid &&
+      exactLiquidVolume(recipe, group, altIndex) === BigInt(draw.volumeMicrolitres)
+      ? { group: group + 1, altIndex: 0 }
+      : undefined;
+  }
+  if (draw) {
+    return undefined;
+  }
+  const needed = exactComponentCount(recipe, group, altIndex);
+  const available = remaining.get(alternative.item) ?? 0n;
+  if (available < needed) {
+    return undefined;
+  }
+  remaining.set(alternative.item, available - needed);
+  return { group: group + 1, altIndex: 0, undo: { item: alternative.item, previous: available } };
+};
+
+const matchesRecipeComponents = (
+  recipe: RecipeDef,
+  components: readonly ItemState[],
+  liquidGroups: ReadonlyMap<number, { liquid: string; volumeMicrolitres: number }>,
+): boolean => {
+  const remaining = new Map<string, bigint>();
+  for (const component of components) {
+    remaining.set(component.type, (remaining.get(component.type) ?? 0n) + BigInt(component.count));
+  }
+  const stack: CraftMatchFrame[] = [{ group: 0, altIndex: 0 }];
+  while (stack.length > 0) {
+    const frame = stack.at(-1)!;
+    if (frame.group === recipe.components.length) {
+      if ([...remaining.values()].every((count) => count === 0n)) {
+        return true;
+      }
+      popCraftMatchFrame(stack, remaining);
+      continue;
+    }
+    if (frame.altIndex >= recipe.components[frame.group]!.length) {
+      popCraftMatchFrame(stack, remaining);
+      continue;
+    }
+    const next = tryPushCraftAlternative(recipe, frame, liquidGroups, remaining);
+    if (next) {
+      stack.push(next);
+    }
+  }
+  return false;
+};
+
 const validateCraftWorkItem = (
   registry: Registry,
   work: Extract<NonNullable<ItemState['work']>, { kind: 'craft' }>,
 ): void => {
   const sourceRecipe = registry.recipes.get(work.recipe);
-  const recipe = sourceRecipe && recipeForDestination(sourceRecipe, work.destination);
-  if (recipe && !validWorldDestination(work.destination, recipe)) {
+  if (sourceRecipe && !validWorldDestination(work.destination, sourceRecipe)) {
     throw new Error(`Craft work destination does not suit recipe "${work.recipe}"`);
   }
+  const recipe = sourceRecipe && recipeForDestination(sourceRecipe, work.destination);
   if (
     !recipe ||
     (work.machine !== undefined) !== isMachineStation(registry, recipe.workstation) ||
@@ -4907,37 +5004,7 @@ const validateCraftWorkItem = (
     throw new Error('Invalid craft work payload');
   }
   const liquidGroups = validateCraftLiquidDraws(registry, work);
-  const actual = new Map<string, number>();
-  for (const component of work.components) {
-    actual.set(component.type, (actual.get(component.type) ?? 0) + component.count);
-  }
-  const matches = (group: number, remaining: Map<string, number>): boolean => {
-    if (group === recipe.components.length) {
-      return [...remaining.values()].every((count) => count === 0);
-    }
-    return recipe.components[group]!.some((alternative) => {
-      const draw = liquidGroups.get(group);
-      if ('liquid' in alternative) {
-        return Boolean(
-          draw &&
-            draw.liquid === alternative.liquid &&
-            draw.volumeMicrolitres === alternative.volumeMicrolitres &&
-            matches(group + 1, remaining),
-        );
-      }
-      if (draw) {
-        return false;
-      }
-      const available = remaining.get(alternative.item) ?? 0;
-      if (available < alternative.count) {
-        return false;
-      }
-      const next = new Map(remaining);
-      next.set(alternative.item, available - alternative.count);
-      return matches(group + 1, next);
-    });
-  };
-  if (!matches(0, actual)) {
+  if (!matchesRecipeComponents(recipe, work.components, liquidGroups)) {
     throw new Error('Craft inputs do not match recipe');
   }
 };

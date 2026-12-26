@@ -12,7 +12,7 @@ import { supplyShare } from './lights.ts';
 import type { LiquidAmount, LiquidRecoveryChoices } from './liquids.ts';
 import type { ReachSnapshot } from './reach.ts';
 import type { RecoveryWork } from './schema.ts';
-import { SKILL_LEVEL_MIN } from './skillLevels.ts';
+import { SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from './skillLevels.ts';
 
 export type RecoveryOperation = 'salvage' | 'disassembly';
 export type RecoveryTarget =
@@ -205,11 +205,38 @@ const recoveryQualities = (definition: ItemDef, operation: RecoveryOperation): S
   return rowQualities([...rows, ...(liquid ? [liquid] : [])]);
 };
 
+const MAX_TOOL_QUALITY_LEVEL = 5;
+
 const validToolLevels = (qualities: ReadonlySet<string>, levels: Record<string, number>): boolean =>
   Object.keys(levels).length === qualities.size &&
   [...qualities].every(
-    (quality) => Number.isSafeInteger(levels[quality]) && levels[quality]! >= 0 && levels[quality]! <= 5,
+    (quality) =>
+      Number.isSafeInteger(levels[quality]) && levels[quality]! >= 0 && levels[quality]! <= MAX_TOOL_QUALITY_LEVEL,
   );
+
+/** Highest handheld tool level any registered item supplies per quality, clamped to the runtime cap. */
+export const maxAttainableToolLevels = (registry: Registry): ReadonlyMap<string, number> => {
+  const levels = new Map<string, number>();
+  for (const item of registry.items.values()) {
+    for (const [quality, level] of Object.entries(item.tool?.qualities ?? {})) {
+      const capped = Math.min(MAX_TOOL_QUALITY_LEVEL, Math.max(0, level));
+      if (capped > (levels.get(quality) ?? 0)) {
+        levels.set(quality, capped);
+      }
+    }
+  }
+  return levels;
+};
+
+/** Maximum per-unit outputs a recovery work can produce at attainable skill and handheld tool levels. */
+export const maxRecoveryOutputs = (
+  registry: Registry,
+  work: RecoveryWork,
+  toolLevels: ReadonlyMap<string, number> = maxAttainableToolLevels(registry),
+): DisassemblyOutput[] => {
+  const skillLevel = claimed(registry.skills, work.skill) ? SKILL_LEVEL_MAX : SKILL_LEVEL_MIN;
+  return yieldOutputs(work.yields, skillLevel, (quality) => toolLevels.get(quality) ?? 0);
+};
 
 export const validDisassemblyToolLevels = (
   definition: ItemDef,
