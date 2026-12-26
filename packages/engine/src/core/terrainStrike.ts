@@ -193,8 +193,8 @@ const preStrikeRefusal = (
  */
 export type StrikeOrigin = 'work' | 'force';
 
-/** A blow that may land beside others, whose sum its material is then asked about; `takes` as `bashBlock` reads it. */
-export type CrowdBlow = Blow & { readonly together?: readonly Blow[]; readonly takes?: number };
+/** A blow that may land beside others, whose sum its material is then asked about. */
+export type CrowdBlow = Blow & { readonly together?: readonly Blow[] };
 
 /** What a single blow needs besides an event's context. */
 type BlowContext = TerrainEventContext & {
@@ -224,7 +224,8 @@ export const strikeTerrain = (
     { material, damage: world.blockDamage.get(cell)?.damage ?? 0 },
     blow,
     blow.together,
-    blow.takes,
+    // Blows that come together at a leg are a siege's, which its own durability holds against.
+    blow.together && block.siegeLeg?.durability,
   );
   if (bash.outcome === 'resisted') {
     return { outcome: 'resisted', recordedDamage: false, destroyed: [], edited: [] };
