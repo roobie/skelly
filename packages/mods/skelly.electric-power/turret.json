@@ -557,6 +557,7 @@
           }
         ]
       },
+      "seeThrough": true,
       "shape": [
         {
           "color": "#838d94",
