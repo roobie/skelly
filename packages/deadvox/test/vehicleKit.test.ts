@@ -314,14 +314,14 @@ describe('a tap on stowed kit', () => {
   it('takes the one thing aimed at in a locker of several, and nothing at the locker itself', () => {
     const run = standingBy(locker);
     // Not the first filled slot, which a press taking whatever comes first would empty just as well.
-    const slot = Object.keys(locker.fitting.stowed!).at(-1)!;
+    const at = holder(run).pockets!.findLastIndex((pocket) => pocket.length > 0);
+    const slot = registry.items.get(holder(run).type)!.container!.pockets[at]!.slot!;
     const before = stowedIn(run).map(({ uid }) => uid);
     const wall = lookFor(run, (target) => target.fittingId === run.fittingId && target.slot === undefined);
 
     expect(tap(run, wall).pressed).not.toBe('take');
     expect(stowedIn(run).map(({ uid }) => uid)).toEqual(before);
 
-    const at = registry.items.get(holder(run).type)!.container!.pockets.findIndex((pocket) => pocket.slot === slot);
     const tool = holder(run).pockets![at]![0]!.item;
     expect(tap(run, atKit(run, slot))).toEqual({ pressed: 'take', reason: undefined });
     expect(inHands(run)).toContain(tool.uid);
