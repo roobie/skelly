@@ -4540,12 +4540,93 @@ const isQualityCoveredFreeInBranch = (params: {
   );
 };
 
+const isPoolToolSafeFromServiceRepair = (
+  index: StaticReachabilityIndex,
+  pool: MutableFinitePool,
+  itemId: string,
+): boolean => (pool.stock.get(itemId) ?? 0) === Number.POSITIVE_INFINITY || !index.furnitureAcceptingPart.has(itemId);
+
+const isPoolWorkstationSafeFreeQuality = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: SkillClosureView;
+  readonly pool: MutableFinitePool;
+  readonly furnId: string;
+  readonly quality: string;
+  readonly level: number;
+  readonly paidMachines: ReadonlySet<string>;
+  readonly cableSafe: boolean;
+}): boolean => {
+  const { index, state, pool, furnId, quality, level, paidMachines, cableSafe } = params;
+  const def = index.registry.furniture.get(furnId);
+  if (
+    !(def?.workstation && (def.workstation.qualities[quality] ?? 0) >= level && poolFurnitureCount(pool, furnId) >= 1)
+  ) {
+    return false;
+  }
+  if (!isMachine(def) || paidMachines.has(furnId) || hasUnconditionalInfiniteWitness(state, furnId)) {
+    return true;
+  }
+  return cableSafe && isMachineFreeQualityProviderInPool(index, state, pool, furnId);
+};
+
+const hasSafeFreePoolToolForQuality = (
+  index: StaticReachabilityIndex,
+  pool: MutableFinitePool,
+  quality: string,
+  level: number,
+): boolean =>
+  (index.itemsByQuality.get(quality) ?? []).some(
+    (entry) =>
+      entry.level >= level &&
+      !entry.hasConsumableSlot &&
+      (pool.stock.get(entry.item) ?? 0) >= 1 &&
+      isPoolToolSafeFromServiceRepair(index, pool, entry.item),
+  );
+
+const hasAnyPoolCableServicePart = (index: StaticReachabilityIndex): boolean => {
+  for (const cId of index.cableItems) {
+    if (index.furnitureAcceptingPart.has(cId)) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const isQualityUnconditionallySafeFreeInBranch = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: SkillClosureView;
+  readonly pool: MutableFinitePool;
+  readonly paidMachines: ReadonlySet<string>;
+  readonly quality: string;
+  readonly level: number;
+}): boolean => {
+  const { index, state, pool, paidMachines, quality, level } = params;
+  for (const paidFurnId of paidMachines) {
+    if ((index.registry.furniture.get(paidFurnId)?.workstation?.qualities[quality] ?? 0) >= level) {
+      return true;
+    }
+  }
+  if (hasSafeFreePoolToolForQuality(index, pool, quality, level)) {
+    return true;
+  }
+  const cableSafe = !hasAnyPoolCableServicePart(index);
+  for (const furnIds of index.furnitureByWorkstation.values()) {
+    for (const furnId of furnIds) {
+      if (isPoolWorkstationSafeFreeQuality({ index, state, pool, furnId, quality, level, paidMachines, cableSafe })) {
+        return true;
+      }
+    }
+  }
+  return false;
+};
+
 interface SkillQualityBranch {
   readonly pool: MutableFinitePool;
   readonly powerRes: PowerWitnessRunResult | undefined;
   readonly repairedServiceNodes: readonly PowerWitnessServiceNode[];
   readonly paidTools: ReadonlySet<string>;
   readonly paidMachines: ReadonlySet<string>;
+  readonly freeQualities: readonly (readonly [string, number])[];
   readonly usedCellBins: ReadonlyMap<string, number>;
   readonly usedCellsByItem: ReadonlyMap<string, number>;
   readonly cellDrains: readonly ToolCellDrain[];
@@ -4628,7 +4709,7 @@ const expandSkillBranchCellBins = (params: {
       const paidTools = new Set(branch.paidTools);
       paidTools.add(toolItem);
       nextBranches.push({ ...branch, paidTools });
-      return true;
+      return isPoolToolSafeFromServiceRepair(index, branch.pool, toolItem);
     }
     const binKey = `${cId}@${canonNum(bin.charge)}`;
     const usedInBin = branch.usedCellBins.get(binKey) ?? 0;
@@ -4663,14 +4744,48 @@ const satisfySkillBranchCandidateTool = (params: {
 }): boolean => {
   const { index, branch, toolItem, durationGameSeconds, seenDrains, nextBranches } = params;
   const slot = index.registry.items.get(toolItem)?.consumableSlot;
-  const drain = slot ? slot.drainPerGameHour * durationGameSeconds : 0;
-  if (!slot || drain <= EPSILON) {
-    nextBranches.push(branch);
-    return true;
+  if (!slot) {
+    return false;
+  }
+  const drain = slot.drainPerGameHour * durationGameSeconds;
+  if (drain <= EPSILON) {
+    const paidTools = new Set(branch.paidTools);
+    paidTools.add(toolItem);
+    nextBranches.push({ ...branch, paidTools });
+    return isPoolToolSafeFromServiceRepair(index, branch.pool, toolItem);
   }
   for (const cId of slot.accepts) {
     if (expandSkillBranchCellBins({ index, branch, toolItem, cId, drain, seenDrains, nextBranches })) {
       return true;
+    }
+  }
+  return false;
+};
+
+const tryAlreadyPaidSkillTools = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly branch: SkillQualityBranch;
+  readonly candidates: readonly {
+    readonly item: string;
+    readonly level: number;
+    readonly hasConsumableSlot: boolean;
+  }[];
+  readonly level: number;
+  readonly nextBranches: SkillQualityBranch[];
+}): boolean => {
+  const { index, branch, candidates, level, nextBranches } = params;
+  let pushedFragilePaid = false;
+  for (const entry of candidates) {
+    if (entry.level < level || !branch.paidTools.has(entry.item) || (branch.pool.stock.get(entry.item) ?? 0) < 1) {
+      continue;
+    }
+    if (isPoolToolSafeFromServiceRepair(index, branch.pool, entry.item)) {
+      nextBranches.push(branch);
+      return true;
+    }
+    if (!pushedFragilePaid) {
+      pushedFragilePaid = true;
+      nextBranches.push(branch);
     }
   }
   return false;
@@ -4686,17 +4801,12 @@ const expandSkillBranchToolsForQuality = (params: {
 }): boolean => {
   const { index, branch, quality, level, durationGameSeconds, nextBranches } = params;
   const candidates = index.itemsByQuality.get(quality) ?? [];
-  const alreadyPaid = candidates.some(
-    (entry) =>
-      entry.level >= level && branch.paidTools.has(entry.item) && (branch.pool.stock.get(entry.item) ?? 0) >= 1,
-  );
-  if (alreadyPaid) {
-    nextBranches.push(branch);
+  if (tryAlreadyPaidSkillTools({ index, branch, candidates, level, nextBranches })) {
     return true;
   }
   const seenDrains = new Set<string>();
   for (const entry of candidates) {
-    if (entry.level < level || (branch.pool.stock.get(entry.item) ?? 0) < 1) {
+    if (entry.level < level || !entry.hasConsumableSlot || (branch.pool.stock.get(entry.item) ?? 0) < 1) {
       continue;
     }
     if (
@@ -4715,7 +4825,14 @@ const expandSkillBranchToolsForQuality = (params: {
   return false;
 };
 
-const reservedToolsAndCellsSurvive = (pool: MutableFinitePool, branch: SkillQualityBranch): boolean => {
+const reservedToolsAndCellsSurvive = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: SkillClosureView;
+  readonly pool: MutableFinitePool;
+  readonly branch: SkillQualityBranch;
+  readonly paidMachines: ReadonlySet<string>;
+}): boolean => {
+  const { index, state, pool, branch, paidMachines } = params;
   for (const toolItem of branch.paidTools) {
     if ((pool.stock.get(toolItem) ?? 0) < 1) {
       return false;
@@ -4726,21 +4843,31 @@ const reservedToolsAndCellsSurvive = (pool: MutableFinitePool, branch: SkillQual
       return false;
     }
   }
+  for (const [quality, level] of branch.freeQualities) {
+    if (!isQualityCoveredFreeInBranch({ index, state, pool, paidMachines, quality, level })) {
+      return false;
+    }
+  }
   return true;
 };
 
-const applyQualityMachineOutcomeToBranch = (
-  branch: SkillQualityBranch,
-  furnId: string,
-  outcome: MachineRunOutcome,
-): SkillQualityBranch | undefined => {
+const applyQualityMachineOutcomeToBranch = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: SkillClosureView;
+  readonly branch: SkillQualityBranch;
+  readonly furnId: string;
+  readonly outcome: MachineRunOutcome;
+}): SkillQualityBranch | undefined => {
+  const { index, state, branch, furnId, outcome } = params;
   const hasService = outcome.repairedServiceNodes.length > 0;
   const nextPool = hasService || outcome.powerRes !== undefined ? cloneFinitePool(branch.pool) : branch.pool;
+  const paidMachines = new Set(branch.paidMachines);
+  paidMachines.add(furnId);
   if (
     hasService &&
     !(
       applyWitnessServiceRepairToPool(nextPool, outcome.repairedServiceNodes) &&
-      reservedToolsAndCellsSurvive(nextPool, branch)
+      reservedToolsAndCellsSurvive({ index, state, pool: nextPool, branch, paidMachines })
     )
   ) {
     return undefined;
@@ -4748,8 +4875,6 @@ const applyQualityMachineOutcomeToBranch = (
   if (outcome.powerRes !== undefined) {
     applyPowerRunResultToPool(nextPool, outcome.powerRes);
   }
-  const paidMachines = new Set(branch.paidMachines);
-  paidMachines.add(furnId);
   const repairedServiceNodes = hasService
     ? [...branch.repairedServiceNodes, ...outcome.repairedServiceNodes]
     : branch.repairedServiceNodes;
@@ -4806,7 +4931,7 @@ const appendQualityMachineOutcomesForFurniture = (params: {
     onPowerBindingTruncated,
   });
   for (const outcome of outcomes) {
-    const nextBranch = applyQualityMachineOutcomeToBranch(branch, furnId, outcome);
+    const nextBranch = applyQualityMachineOutcomeToBranch({ index, state, branch, furnId, outcome });
     if (nextBranch) {
       nextBranches.push(nextBranch);
     }
@@ -4857,7 +4982,7 @@ const expandSkillQualityForBranch = (params: {
     onPowerBindingTruncated,
   } = params;
   if (
-    isQualityCoveredFreeInBranch({
+    isQualityUnconditionallySafeFreeInBranch({
       index,
       state,
       pool: branch.pool,
@@ -4868,6 +4993,18 @@ const expandSkillQualityForBranch = (params: {
   ) {
     nextBranches.push(branch);
     return;
+  }
+  if (
+    isQualityCoveredFreeInBranch({
+      index,
+      state,
+      pool: branch.pool,
+      paidMachines: branch.paidMachines,
+      quality,
+      level,
+    })
+  ) {
+    nextBranches.push({ ...branch, freeQualities: [...branch.freeQualities, [quality, level]] });
   }
   if (expandSkillBranchToolsForQuality({ index, branch, quality, level, durationGameSeconds, nextBranches })) {
     return;
@@ -4909,6 +5046,7 @@ const seedInitialSkillQualityBranch = (
     repairedServiceNodes: mRun.repairedServiceNodes,
     paidTools: new Set(),
     paidMachines: initialPaidMachines,
+    freeQualities: [],
     usedCellBins: new Map(),
     usedCellsByItem: new Map(),
     cellDrains: [],

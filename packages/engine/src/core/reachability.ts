@@ -246,6 +246,7 @@ interface ClosureWorklist {
   readonly scopeRecipeMap: ReadonlyMap<string, RecipeDef>;
   readonly scopedRepairRecipes: readonly string[];
   readonly powerBundleRelevantItems: ReadonlySet<string>;
+  readonly powerBundleRelevantFurniture: ReadonlySet<string>;
   readonly pendingItems: Set<string>;
   readonly pendingRecipes: Set<string>;
   readonly deferredWitnessRecipes: Set<string>;
@@ -3327,7 +3328,11 @@ const markRecipeExecutable = (refs: ClosureRefs, recipe: RecipeDef, recipeId: st
     if (worklist.powerBundleRelevantItems.has(recipe.result.item)) {
       worklist.powerDirty = true;
     }
-  } else if ('entity' in recipe.result && index.registry.furniture.get(recipe.result.entity)?.power !== undefined) {
+  } else if (
+    'entity' in recipe.result &&
+    (index.registry.furniture.get(recipe.result.entity)?.power !== undefined ||
+      worklist.powerBundleRelevantFurniture.has(recipe.result.entity))
+  ) {
     worklist.powerDirty = true;
   }
   worklist.skillsDirty = true;
@@ -3464,41 +3469,78 @@ const seedInitialClosureWork = (params: {
   }
 };
 
+interface PowerRelevanceCollector {
+  readonly index: StaticReachabilityIndex;
+  readonly scopeRecipeMap: ReadonlyMap<string, RecipeDef>;
+  readonly recipesByEntity: ReadonlyMap<string, readonly RecipeDef[]>;
+  readonly relevantItems: Set<string>;
+  readonly relevantFurniture: Set<string>;
+  readonly itemQueue: string[];
+  readonly furnQueue: string[];
+}
+
+const enqueuePowerRelevantItem = (collector: PowerRelevanceCollector, itemId: string): void => {
+  if (!collector.relevantItems.has(itemId)) {
+    collector.relevantItems.add(itemId);
+    collector.itemQueue.push(itemId);
+  }
+};
+
+const enqueuePowerRelevantFurniture = (collector: PowerRelevanceCollector, furnId: string): void => {
+  if (!collector.relevantFurniture.has(furnId)) {
+    collector.relevantFurniture.add(furnId);
+    collector.furnQueue.push(furnId);
+  }
+};
+
+const enqueueQualityWorkstations = (collector: PowerRelevanceCollector, quality: string, level: number): void => {
+  const { index } = collector;
+  for (const furnIds of index.furnitureByWorkstation.values()) {
+    for (const fId of furnIds) {
+      if ((index.registry.furniture.get(fId)?.workstation?.qualities[quality] ?? 0) >= level) {
+        enqueuePowerRelevantFurniture(collector, fId);
+      }
+    }
+  }
+};
+
 const enqueueQualityToolItems = (
-  index: StaticReachabilityIndex,
+  collector: PowerRelevanceCollector,
   qualities: Readonly<Record<string, number>> | undefined,
-  enqueue: (itemId: string) => void,
 ): void => {
+  const { index } = collector;
   for (const [quality, level] of Object.entries(qualities ?? {})) {
     for (const entry of index.itemsByQuality.get(quality) ?? []) {
       if (entry.level >= level) {
-        enqueue(entry.item);
+        enqueuePowerRelevantItem(collector, entry.item);
       }
     }
+    enqueueQualityWorkstations(collector, quality, level);
   }
 };
 
-const enqueueRecipeDependencies = (
-  index: StaticReachabilityIndex,
-  recipe: RecipeDef,
-  enqueue: (itemId: string) => void,
-): void => {
+const enqueueRecipeDependencies = (collector: PowerRelevanceCollector, recipe: RecipeDef): void => {
+  const { index } = collector;
   for (const group of recipe.components) {
     for (const comp of group) {
       if ('item' in comp) {
-        enqueue(comp.item);
+        enqueuePowerRelevantItem(collector, comp.item);
       }
     }
   }
-  enqueueQualityToolItems(index, recipe.qualities, enqueue);
+  enqueueQualityToolItems(collector, recipe.qualities);
+  for (const bookId of index.booksByRecipe.get(recipe.id) ?? []) {
+    enqueuePowerRelevantItem(collector, bookId);
+  }
+  if (typeof recipe.workstation === 'string') {
+    for (const fId of index.furnitureByWorkstation.get(recipe.workstation) ?? []) {
+      enqueuePowerRelevantFurniture(collector, fId);
+    }
+  }
 };
 
-const seedPowerBundleRelevantItems = (
-  index: StaticReachabilityIndex,
-  world: WorldSources,
-  scopeRecipeMap: ReadonlyMap<string, RecipeDef>,
-  enqueue: (itemId: string) => void,
-): void => {
+const seedPowerBundleRelevantItems = (collector: PowerRelevanceCollector, world: WorldSources): void => {
+  const { index, scopeRecipeMap } = collector;
   const directLists: readonly Iterable<string>[] = [
     index.cableItems,
     index.furnitureAcceptingPart.keys(),
@@ -3510,41 +3552,55 @@ const seedPowerBundleRelevantItems = (
   ];
   for (const list of directLists) {
     for (const itemId of list) {
-      enqueue(itemId);
+      enqueuePowerRelevantItem(collector, itemId);
     }
   }
   for (const quality of index.furnitureByPartServiceQuality.keys()) {
-    for (const entry of index.itemsByQuality.get(quality) ?? []) {
-      enqueue(entry.item);
-    }
+    enqueueQualityToolItems(collector, { [quality]: 1 });
   }
   for (const recipe of scopeRecipeMap.values()) {
     if ('entity' in recipe.result && index.registry.furniture.get(recipe.result.entity)?.power !== undefined) {
-      enqueueRecipeDependencies(index, recipe, enqueue);
+      enqueuePowerRelevantFurniture(collector, recipe.result.entity);
     }
   }
 };
 
-const expandPowerRelevantItemPrecursors = (
-  index: StaticReachabilityIndex,
-  scopeRecipeMap: ReadonlyMap<string, RecipeDef>,
-  itemId: string,
-  enqueue: (itemId: string) => void,
-): void => {
+const enqueueItemDeriverPrecursors = (collector: PowerRelevanceCollector, itemId: string): void => {
+  const { index } = collector;
+  for (const deriver of index.itemDeriversByOutput.get(itemId) ?? []) {
+    enqueuePowerRelevantItem(collector, deriver.source);
+    const srcDef = index.registry.items.get(deriver.source);
+    if (deriver.kind === 'disassembly') {
+      enqueueQualityToolItems(collector, srcDef?.disassembly?.qualities);
+    } else if (deriver.kind === 'unpack') {
+      enqueueQualityToolItems(collector, srcDef?.unpack?.qualities);
+    }
+  }
+};
+
+const expandPowerRelevantItemPrecursors = (collector: PowerRelevanceCollector, itemId: string): void => {
+  const { index, scopeRecipeMap } = collector;
+  const itemDef = index.registry.items.get(itemId);
+  for (const accepted of itemDef?.consumableSlot?.accepts ?? []) {
+    enqueuePowerRelevantItem(collector, accepted);
+  }
+  if (itemDef?.consumable?.rechargeable) {
+    for (const chargerId of index.chargersAcceptingCell.get(itemId) ?? []) {
+      enqueuePowerRelevantFurniture(collector, chargerId);
+    }
+  }
   for (const rId of index.recipesByResultItem.get(itemId) ?? []) {
     const recipe = scopeRecipeMap.get(rId);
     if (recipe) {
-      enqueueRecipeDependencies(index, recipe, enqueue);
+      enqueueRecipeDependencies(collector, recipe);
     }
   }
-  for (const deriver of index.itemDeriversByOutput.get(itemId) ?? []) {
-    enqueue(deriver.source);
-    const srcDef = index.registry.items.get(deriver.source);
-    if (deriver.kind === 'disassembly') {
-      enqueueQualityToolItems(index, srcDef?.disassembly?.qualities, enqueue);
-    } else if (deriver.kind === 'unpack') {
-      enqueueQualityToolItems(index, srcDef?.unpack?.qualities, enqueue);
-    }
+  enqueueItemDeriverPrecursors(collector, itemId);
+};
+
+const expandPowerRelevantFurniturePrecursors = (collector: PowerRelevanceCollector, furnId: string): void => {
+  for (const recipe of collector.recipesByEntity.get(furnId) ?? []) {
+    enqueueRecipeDependencies(collector, recipe);
   }
 };
 
@@ -3552,20 +3608,36 @@ const computePowerBundleRelevantItems = (
   index: StaticReachabilityIndex,
   world: WorldSources,
   scopeRecipeMap: ReadonlyMap<string, RecipeDef>,
-): Set<string> => {
-  const relevant = new Set<string>();
-  const queue: string[] = [];
-  const enqueue = (itemId: string) => {
-    if (!relevant.has(itemId)) {
-      relevant.add(itemId);
-      queue.push(itemId);
+): { readonly items: Set<string>; readonly furniture: Set<string> } => {
+  const recipesByEntity = new Map<string, RecipeDef[]>();
+  for (const recipe of scopeRecipeMap.values()) {
+    if ('entity' in recipe.result) {
+      let list = recipesByEntity.get(recipe.result.entity);
+      if (!list) {
+        list = [];
+        recipesByEntity.set(recipe.result.entity, list);
+      }
+      list.push(recipe);
     }
-  };
-  seedPowerBundleRelevantItems(index, world, scopeRecipeMap, enqueue);
-  while (queue.length > 0) {
-    expandPowerRelevantItemPrecursors(index, scopeRecipeMap, queue.pop()!, enqueue);
   }
-  return relevant;
+  const collector: PowerRelevanceCollector = {
+    index,
+    scopeRecipeMap,
+    recipesByEntity,
+    relevantItems: new Set(),
+    relevantFurniture: new Set(),
+    itemQueue: [],
+    furnQueue: [],
+  };
+  seedPowerBundleRelevantItems(collector, world);
+  while (collector.itemQueue.length > 0 || collector.furnQueue.length > 0) {
+    if (collector.itemQueue.length > 0) {
+      expandPowerRelevantItemPrecursors(collector, collector.itemQueue.pop()!);
+    } else {
+      expandPowerRelevantFurniturePrecursors(collector, collector.furnQueue.pop()!);
+    }
+  }
+  return { items: collector.relevantItems, furniture: collector.relevantFurniture };
 };
 
 const createClosureStateAndWorklist = (params: {
@@ -3646,11 +3718,12 @@ const createClosureStateAndWorklist = (params: {
   const destructibleIds = [...world.destructibleFurnitureCounts.entries()]
     .filter(([, count]) => count > 0)
     .map(([id]) => id);
-  const powerBundleRelevantItems = computePowerBundleRelevantItems(index, world, scopeRecipeMap);
+  const powerRelevant = computePowerBundleRelevantItems(index, world, scopeRecipeMap);
   const worklist: ClosureWorklist = {
     scopeRecipeMap,
     scopedRepairRecipes,
-    powerBundleRelevantItems,
+    powerBundleRelevantItems: powerRelevant.items,
+    powerBundleRelevantFurniture: powerRelevant.furniture,
     pendingItems: new Set(),
     pendingRecipes: new Set(),
     deferredWitnessRecipes: new Set(),
