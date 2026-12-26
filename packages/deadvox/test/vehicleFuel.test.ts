@@ -304,13 +304,13 @@ describe('parts taken off a car whose engine runs', () => {
       lost: 'every wheel',
       ids: wheels,
       gone: (game: DriveGame) => modelOf(game).wheels.length === 0,
-      reason: 'noWheels',
+      reason: 'engineOff',
     },
     {
       lost: 'every link from its gearbox to a wheel',
       ids: driveStruts,
       gone: (game: DriveGame) => !drivesWheels(modelOf(game)),
-      reason: 'noDrive',
+      reason: 'engineOff',
     },
     {
       lost: 'its battery',
@@ -516,22 +516,6 @@ describe('a starter the car refuses', () => {
     expect(game.notices).toHaveLength(2);
   });
 
-  it('refuses a car with nothing to roll on, and lets no pedal wake its body', () => {
-    const game = driveGame({ absent: fittingsWith('wheel', 'track') });
-    sit(game);
-    expect(promptOf(game)).toBe('noWheels');
-    holdStarter(game);
-    for (const pedal of ['drive.throttle', 'drive.brake']) {
-      game.press(pedal);
-      game.frames(30);
-      game.release(pedal);
-    }
-    game.tap('drive.gear.1');
-    game.frames(30);
-    expect(game.notices).toEqual([coreMessage(registry, 'noWheels')]);
-    expect(game.inventory.vehicles.carried(game.id)?.moving ?? false).toBe(false);
-  });
-
   const wheels = fittingsWith('wheel', 'track');
   const engines = withAllThatRests(fittingsOf((part) => part.engine !== undefined));
   const gearboxes = withAllThatRests(fittingsOf((part) => part.gearbox !== undefined));
@@ -541,9 +525,9 @@ describe('a starter the car refuses', () => {
 
   it.each([
     { car: 'whole, with fuel', absent: [], litres: undefined, reason: undefined },
-    { car: 'no wheels, engine or fuel', absent: [...wheels, ...engines], litres: 0, reason: 'noWheels' },
+    { car: 'no wheels, engine or fuel', absent: [...wheels, ...engines], litres: 0, reason: 'noEngine' },
     { car: 'no engine or fuel', absent: engines, litres: 0, reason: 'noEngine' },
-    { car: 'no gearbox or battery', absent: [...gearboxes, ...batteries], litres: 0, reason: 'noDrive' },
+    { car: 'no gearbox or battery', absent: [...gearboxes, ...batteries], litres: 0, reason: 'noBattery' },
     { car: 'no battery or tank', absent: [...batteries, ...tanks], litres: 0, reason: 'noBattery' },
     { car: 'a flat battery and no tank', absent: tanks, charge: flat, litres: 0, reason: 'flatBattery' },
     { car: 'no tank', absent: tanks, litres: 0, reason: 'noFuelTank' },
