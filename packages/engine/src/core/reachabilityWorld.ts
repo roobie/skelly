@@ -157,6 +157,9 @@ export interface PlacementVariantDelta {
   readonly damagedFurniture: readonly { readonly furniture: string; readonly wear: number; readonly count: number }[];
   readonly removableFurniture: readonly { readonly furniture: string; readonly count: number }[];
   readonly fixedFurniture: readonly { readonly furniture: string; readonly count: number }[];
+  readonly conditionalRemovals?:
+    | readonly { readonly furniture: string; readonly blockers: readonly string[] }[]
+    | undefined;
   readonly boardings: readonly { readonly boarding: string; readonly count: number }[];
   readonly lootRolls: readonly { readonly budgetId: string; readonly rolls: number }[];
   readonly embeddedDonors: readonly { readonly item: string; readonly donor: EmbeddedCraftedDonor }[];
@@ -300,6 +303,7 @@ interface MutableVariantDelta {
   readonly damagedFurniture: { readonly furniture: string; readonly wear: number; readonly count: number }[];
   readonly removableFurniture: { readonly furniture: string; readonly count: number }[];
   readonly fixedFurniture: { readonly furniture: string; readonly count: number }[];
+  readonly conditionalRemovals: { readonly furniture: string; readonly blockers: readonly string[] }[];
   readonly boardings: { readonly boarding: string; readonly count: number }[];
   readonly lootRolls: { readonly budgetId: string; readonly rolls: number }[];
   readonly embeddedDonors: { readonly item: string; readonly donor: EmbeddedCraftedDonor }[];
@@ -486,6 +490,7 @@ const createVariantDelta = (): MutableVariantDelta => ({
   damagedFurniture: [],
   removableFurniture: [],
   fixedFurniture: [],
+  conditionalRemovals: [],
   boardings: [],
   lootRolls: [],
   embeddedDonors: [],
@@ -2308,6 +2313,12 @@ const recordFurnitureRemoval = (
       blockers: removal.takeApartBlockers,
       ...(target && target.choices.length > 0 ? { exclusiveChoices: target.choices } : {}),
     });
+    if (target?.variant) {
+      target.variant.conditionalRemovals.push({
+        furniture: furnitureId,
+        blockers: removal.takeApartBlockers,
+      });
+    }
   }
   if (target?.variant) {
     target.variant.fixedFurniture.push({ furniture: furnitureId, count: 1 });

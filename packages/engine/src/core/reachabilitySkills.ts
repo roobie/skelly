@@ -2148,8 +2148,9 @@ const poolWorkstationActive = (params: {
   readonly pool: MutableFinitePool;
   readonly segments: readonly PowerPhaseSegment[];
   readonly furnitureId: string;
+  readonly onPowerBindingTruncated?: (() => void) | undefined;
 }): boolean => {
-  const { index, state, pool, segments, furnitureId } = params;
+  const { index, state, pool, segments, furnitureId, onPowerBindingTruncated } = params;
   if (poolFurnitureCount(pool, furnitureId) < 1) {
     return false;
   }
@@ -2160,18 +2161,33 @@ const poolWorkstationActive = (params: {
   if (!isMachine(def) || hasUnconditionalInfiniteWitness(state, furnitureId)) {
     return true;
   }
-  return witnessesForFurniture(state, furnitureId).some(
-    (w) =>
-      isWitnessReadyInPool({ index, pool, witness: w, state }) &&
-      simulatePowerWitnessForDuration({
-        witness: w,
-        durationGameSeconds: 1,
-        segments,
-        genOwnFuelLitres: pool.powerGenFuel,
-        batteryStoredWh: pool.powerBatWh,
-        liquidVolumeMicrolitres: pool.liquids,
-      }).ok,
-  );
+  let anyTruncated = false;
+  for (const w of witnessesForFurniture(state, furnitureId)) {
+    if (!isWitnessReadyInPool({ index, pool, witness: w, state })) {
+      continue;
+    }
+    if (w.isZeroPowerResourceInfinite) {
+      return true;
+    }
+    const res = simulatePowerWitnessForDuration({
+      witness: w,
+      durationGameSeconds: 1,
+      segments,
+      genOwnFuelLitres: pool.powerGenFuel,
+      batteryStoredWh: pool.powerBatWh,
+      liquidVolumeMicrolitres: pool.liquids,
+    });
+    if (res.ok) {
+      return true;
+    }
+    if (res.truncated) {
+      anyTruncated = true;
+    }
+  }
+  if (anyTruncated) {
+    onPowerBindingTruncated?.();
+  }
+  return false;
 };
 
 const poolMeetsQualityViaItem = (
@@ -2200,8 +2216,9 @@ const poolMeetsQualityViaWorkstation = (params: {
   readonly quality: string;
   readonly level: number;
   readonly excludeFurniture?: string | undefined;
+  readonly onPowerBindingTruncated?: (() => void) | undefined;
 }): boolean => {
-  const { index, state, pool, segments, quality, level, excludeFurniture } = params;
+  const { index, state, pool, segments, quality, level, excludeFurniture, onPowerBindingTruncated } = params;
   const { registry } = index;
   for (const furnIds of index.furnitureByWorkstation.values()) {
     for (const furnId of furnIds) {
@@ -2212,7 +2229,7 @@ const poolMeetsQualityViaWorkstation = (params: {
       const need = excludeFurniture === furnId ? 2 : 1;
       if (
         poolFurnitureCount(pool, furnId) >= need &&
-        poolWorkstationActive({ index, state, pool, segments, furnitureId: furnId })
+        poolWorkstationActive({ index, state, pool, segments, furnitureId: furnId, onPowerBindingTruncated })
       ) {
         return true;
       }
@@ -2229,8 +2246,9 @@ const poolMeetsQualities = (params: {
   readonly segments: readonly PowerPhaseSegment[];
   readonly qualities: Readonly<Record<string, number>> | undefined;
   readonly exclude?: { readonly item?: string; readonly furniture?: string } | undefined;
+  readonly onPowerBindingTruncated?: (() => void) | undefined;
 }): boolean => {
-  const { index, state, pool, segments, qualities, exclude } = params;
+  const { index, state, pool, segments, qualities, exclude, onPowerBindingTruncated } = params;
   if (!qualities) {
     return true;
   }
@@ -2245,6 +2263,7 @@ const poolMeetsQualities = (params: {
         quality,
         level,
         excludeFurniture: exclude?.furniture,
+        onPowerBindingTruncated,
       }),
   );
 };
@@ -4117,6 +4136,11 @@ const appendVariantFurnitureAndBoardings = (v: PlacementVariantDelta, cone: Rele
       parts.push(`ff:${f.furniture}=${f.count}`);
     }
   }
+  for (const c of v.conditionalRemovals ?? []) {
+    if (cone.furniture.has(c.furniture)) {
+      parts.push(`cr:${c.furniture}[${[...c.blockers].sort(compareCodeUnits).join('+')}]`);
+    }
+  }
   for (const b of v.boardings) {
     if (cone.boardings.has(b.boarding)) {
       parts.push(`b:${b.boarding}=${b.count}`);
@@ -4408,6 +4432,49 @@ const powerRunResidualKey = (res: PowerWitnessRunResult): string => {
   return `${mapPart(res.nextGenOwnFuelLitres)}|${mapPart(res.nextBatteryStoredWh)}|${mapPart(res.nextLiquidVolumeMicrolitres)}`;
 };
 
+const appendWitnessMachineOutcomes = (params: {
+  readonly witness: PowerGridWitness;
+  readonly postSpendPool: MutableFinitePool;
+  readonly segments: readonly PowerPhaseSegment[];
+  readonly durationGameSeconds: number;
+  readonly seen: Set<string>;
+  readonly results: MachineRunOutcome[];
+  readonly onPowerBindingTruncated?: (() => void) | undefined;
+}): void => {
+  const { witness, postSpendPool, segments, durationGameSeconds, seen, results, onPowerBindingTruncated } = params;
+  const unrepaired = unrepairedPoolServiceNodes(postSpendPool, witness);
+  const svcKey = unrepaired
+    .map((sn) => `${sn.nodeId}:${sn.parts.join('+')}`)
+    .sort(compareCodeUnits)
+    .join(';');
+  if (witness.isZeroPowerResourceInfinite) {
+    const key = `inf|${svcKey}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      results.push({ powerRes: undefined, repairedServiceNodes: unrepaired });
+    }
+    return;
+  }
+  const { results: resultsForWitness, truncated } = simulatePowerWitnessAlternativesForDuration({
+    witness,
+    durationGameSeconds,
+    segments,
+    genOwnFuelLitres: postSpendPool.powerGenFuel,
+    batteryStoredWh: postSpendPool.powerBatWh,
+    liquidVolumeMicrolitres: postSpendPool.liquids,
+  });
+  if (truncated) {
+    onPowerBindingTruncated?.();
+  }
+  for (const res of resultsForWitness) {
+    const key = `${powerRunResidualKey(res)}|${svcKey}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      results.push({ powerRes: res, repairedServiceNodes: unrepaired });
+    }
+  }
+};
+
 const simulateMachineOptionsForStation = (params: {
   readonly index: StaticReachabilityIndex;
   readonly state: SkillClosureView;
@@ -4416,8 +4483,9 @@ const simulateMachineOptionsForStation = (params: {
   readonly sOpt: StationOption;
   readonly durationGameSeconds: number;
   readonly skills?: ReadonlyMap<string, number> | undefined;
+  readonly onPowerBindingTruncated?: (() => void) | undefined;
 }): MachineRunOutcome[] => {
-  const { index, state, postSpendPool, segments, sOpt, durationGameSeconds, skills } = params;
+  const { index, state, postSpendPool, segments, sOpt, durationGameSeconds, skills, onPowerBindingTruncated } = params;
   if (!sOpt.powered || hasUnconditionalInfiniteWitness(state, sOpt.furnId!)) {
     return [{ powerRes: undefined, repairedServiceNodes: [] }];
   }
@@ -4427,34 +4495,15 @@ const simulateMachineOptionsForStation = (params: {
     if (!isWitnessReadyInPool({ index, pool: postSpendPool, witness, state, skills })) {
       continue;
     }
-    const unrepaired = unrepairedPoolServiceNodes(postSpendPool, witness);
-    const svcKey = unrepaired
-      .map((sn) => `${sn.nodeId}:${sn.parts.join('+')}`)
-      .sort(compareCodeUnits)
-      .join(';');
-    if (witness.isZeroPowerResourceInfinite) {
-      const key = `inf|${svcKey}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        results.push({ powerRes: undefined, repairedServiceNodes: unrepaired });
-      }
-      continue;
-    }
-    const resultsForWitness = simulatePowerWitnessAlternativesForDuration({
+    appendWitnessMachineOutcomes({
       witness,
-      durationGameSeconds,
+      postSpendPool,
       segments,
-      genOwnFuelLitres: postSpendPool.powerGenFuel,
-      batteryStoredWh: postSpendPool.powerBatWh,
-      liquidVolumeMicrolitres: postSpendPool.liquids,
+      durationGameSeconds,
+      seen,
+      results,
+      onPowerBindingTruncated,
     });
-    for (const res of resultsForWitness) {
-      const key = `${powerRunResidualKey(res)}|${svcKey}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        results.push({ powerRes: res, repairedServiceNodes: unrepaired });
-      }
-    }
   }
   return results;
 };
@@ -4724,8 +4773,21 @@ const appendQualityMachineOutcomesForFurniture = (params: {
   readonly level: number;
   readonly durationGameSeconds: number;
   readonly nextBranches: SkillQualityBranch[];
+  readonly onPowerBindingTruncated?: (() => void) | undefined;
 }): void => {
-  const { index, state, branch, furnId, segments, skills, quality, level, durationGameSeconds, nextBranches } = params;
+  const {
+    index,
+    state,
+    branch,
+    furnId,
+    segments,
+    skills,
+    quality,
+    level,
+    durationGameSeconds,
+    nextBranches,
+    onPowerBindingTruncated,
+  } = params;
   if (branch.paidMachines.has(furnId) || poolFurnitureCount(branch.pool, furnId) < 1) {
     return;
   }
@@ -4741,6 +4803,7 @@ const appendQualityMachineOutcomesForFurniture = (params: {
     sOpt: { furnId, bonus: def.workstation.workFactorBonus, powered: true },
     durationGameSeconds,
     skills,
+    onPowerBindingTruncated,
   });
   for (const outcome of outcomes) {
     const nextBranch = applyQualityMachineOutcomeToBranch(branch, furnId, outcome);
@@ -4760,6 +4823,7 @@ const expandSkillBranchMachinesForQuality = (params: {
   readonly level: number;
   readonly durationGameSeconds: number;
   readonly nextBranches: SkillQualityBranch[];
+  readonly onPowerBindingTruncated?: (() => void) | undefined;
 }): void => {
   for (const furnIds of params.index.furnitureByWorkstation.values()) {
     for (const furnId of furnIds) {
@@ -4778,8 +4842,20 @@ const expandSkillQualityForBranch = (params: {
   readonly level: number;
   readonly durationGameSeconds: number;
   readonly nextBranches: SkillQualityBranch[];
+  readonly onPowerBindingTruncated?: (() => void) | undefined;
 }): void => {
-  const { index, state, branch, segments, skills, quality, level, durationGameSeconds, nextBranches } = params;
+  const {
+    index,
+    state,
+    branch,
+    segments,
+    skills,
+    quality,
+    level,
+    durationGameSeconds,
+    nextBranches,
+    onPowerBindingTruncated,
+  } = params;
   if (
     isQualityCoveredFreeInBranch({
       index,
@@ -4806,6 +4882,7 @@ const expandSkillQualityForBranch = (params: {
     level,
     durationGameSeconds,
     nextBranches,
+    onPowerBindingTruncated,
   });
 };
 
@@ -4849,8 +4926,21 @@ const appendOperatingPlansForMachineRun = (params: {
   readonly durationGameSeconds: number;
   readonly mRun: MachineRunOutcome;
   readonly plans: OperatingCostPlan[];
+  readonly onPowerBindingTruncated?: (() => void) | undefined;
 }): void => {
-  const { index, recipe, postSpendPool, state, segments, skills, sOpt, durationGameSeconds, mRun, plans } = params;
+  const {
+    index,
+    recipe,
+    postSpendPool,
+    state,
+    segments,
+    skills,
+    sOpt,
+    durationGameSeconds,
+    mRun,
+    plans,
+    onPowerBindingTruncated,
+  } = params;
   const initial = seedInitialSkillQualityBranch(postSpendPool, sOpt, mRun);
   if (!initial) {
     return;
@@ -4869,6 +4959,7 @@ const appendOperatingPlansForMachineRun = (params: {
         level,
         durationGameSeconds,
         nextBranches,
+        onPowerBindingTruncated,
       });
     }
     if (nextBranches.length === 0) {
@@ -4901,8 +4992,9 @@ const appendOperatingPlansForStation = (params: {
   readonly skills: ReadonlyMap<string, number>;
   readonly sOpt: { readonly furnId: string | undefined; readonly bonus: number; readonly powered: boolean };
   readonly plans: OperatingCostPlan[];
+  readonly onPowerBindingTruncated?: (() => void) | undefined;
 }): void => {
-  const { index, recipe, postSpendPool, state, segments, skills, sOpt, plans } = params;
+  const { index, recipe, postSpendPool, state, segments, skills, sOpt, plans, onPowerBindingTruncated } = params;
   const durationGameSeconds = recipeWorkDurationSeconds(index.registry, recipe, skills, sOpt.bonus);
   const machineRuns = simulateMachineOptionsForStation({
     index,
@@ -4912,6 +5004,7 @@ const appendOperatingPlansForStation = (params: {
     sOpt,
     durationGameSeconds,
     skills,
+    onPowerBindingTruncated,
   });
   for (const mRun of machineRuns) {
     appendOperatingPlansForMachineRun({
@@ -4925,6 +5018,7 @@ const appendOperatingPlansForStation = (params: {
       durationGameSeconds,
       mRun,
       plans,
+      onPowerBindingTruncated,
     });
   }
 };
@@ -4941,15 +5035,26 @@ const resolveOperatingCostPlans = (params: {
   readonly state: SkillClosureView;
   readonly segments: readonly PowerPhaseSegment[];
   readonly skills: ReadonlyMap<string, number>;
+  readonly onPowerBindingTruncated?: (() => void) | undefined;
 }): OperatingCostPlan[] => {
-  const { index, recipe, postSpendPool, state, segments, skills } = params;
+  const { index, recipe, postSpendPool, state, segments, skills, onPowerBindingTruncated } = params;
   if (!heatAvailable(0)) {
     return [];
   }
   const stationOpts = resolveStationOptions(index, recipe, postSpendPool);
   const plans: OperatingCostPlan[] = [];
   for (const sOpt of stationOpts) {
-    appendOperatingPlansForStation({ index, recipe, postSpendPool, state, segments, skills, sOpt, plans });
+    appendOperatingPlansForStation({
+      index,
+      recipe,
+      postSpendPool,
+      state,
+      segments,
+      skills,
+      sOpt,
+      plans,
+      onPowerBindingTruncated,
+    });
   }
   return plans;
 };
@@ -5766,6 +5871,10 @@ export class SkillProgressionEngine {
   private readonly basePool: MutableFinitePool;
   private readonly vehiclePartKeysByItem: ReadonlyMap<string, readonly string[]>;
   private readonly winnerByRole = new Map<string, { readonly cone: RelevanceCone; readonly winner: SearchNode }>();
+  private powerBindingTruncated = false;
+  private readonly markPowerBindingTruncated = (): void => {
+    this.powerBindingTruncated = true;
+  };
   readonly unprovenRoles = new Set<string>();
 
   getRepeatableFloor(): ReadonlyMap<string, number> {
@@ -7029,6 +7138,7 @@ export class SkillProgressionEngine {
             pool,
             segments: this.segments,
             qualities: work.qualities,
+            onPowerBindingTruncated: this.markPowerBindingTruncated,
           })
         );
       });
@@ -7264,7 +7374,7 @@ export class SkillProgressionEngine {
       return;
     }
     for (const targetCharge of targetCharges) {
-      const resultsForWitness = simulatePowerWitnessAlternativesForDuration({
+      const { results: resultsForWitness, truncated } = simulatePowerWitnessAlternativesForDuration({
         witness,
         durationGameSeconds: (targetCharge - fromCharge) / rate,
         segments: this.segments,
@@ -7273,6 +7383,9 @@ export class SkillProgressionEngine {
         liquidVolumeMicrolitres: pool.liquids,
         allowPartial: true,
       });
+      if (truncated) {
+        this.powerBindingTruncated = true;
+      }
       for (const res of resultsForWitness) {
         this.emitSingleChargerRunResult({
           pool,
@@ -8536,6 +8649,7 @@ export class SkillProgressionEngine {
           segments: this.segments,
           qualities: yieldWork.qualities,
           exclude: { furniture: fId },
+          onPowerBindingTruncated: this.markPowerBindingTruncated,
         })
       )
     ) {
@@ -8650,6 +8764,7 @@ export class SkillProgressionEngine {
             pool,
             segments: this.segments,
             qualities: slot.service.qualities,
+            onPowerBindingTruncated: this.markPowerBindingTruncated,
           })
         )
       ) {
@@ -8690,6 +8805,7 @@ export class SkillProgressionEngine {
             pool,
             segments: this.segments,
             qualities: work.qualities,
+            onPowerBindingTruncated: this.markPowerBindingTruncated,
           })
         )
       ) {
@@ -8747,6 +8863,7 @@ export class SkillProgressionEngine {
               pool,
               segments: this.segments,
               qualities: Object.fromEntries(fit.qualities),
+              onPowerBindingTruncated: this.markPowerBindingTruncated,
             }))
         ) {
           continue;
@@ -8790,6 +8907,7 @@ export class SkillProgressionEngine {
         segments: this.segments,
         qualities: def.unpack.qualities,
         exclude: { item: itemId },
+        onPowerBindingTruncated: this.markPowerBindingTruncated,
       })
     ) {
       const nextPool = cloneFinitePool(pool);
@@ -9028,6 +9146,7 @@ export class SkillProgressionEngine {
         segments: this.segments,
         qualities: def.disassembly.qualities,
         exclude: { item: itemId },
+        onPowerBindingTruncated: this.markPowerBindingTruncated,
       })
     ) {
       const skillLevel = claimed(this.index.registry.skills, def.disassembly.skill)
@@ -9186,6 +9305,7 @@ export class SkillProgressionEngine {
       state,
       segments: this.segments,
       skills,
+      onPowerBindingTruncated: this.markPowerBindingTruncated,
     }).some(isZeroRecurringUnpoweredPlan);
     if (!stillOperable) {
       return;
@@ -9355,6 +9475,7 @@ export class SkillProgressionEngine {
         state,
         segments: this.segments,
         skills,
+        onPowerBindingTruncated: this.markPowerBindingTruncated,
       });
       for (const op of opPlans) {
         this.emitRecipeOperatingTransition({
@@ -11238,6 +11359,7 @@ export class SkillProgressionEngine {
           pool: curPool,
           segments: this.segments,
           qualities: { [q]: lvl },
+          onPowerBindingTruncated: this.markPowerBindingTruncated,
         })
       ) {
         this.enqueueQualityItems(cone, { [q]: lvl }, enqueue);
@@ -11623,6 +11745,7 @@ export class SkillProgressionEngine {
             pool: cur.pool,
             segments: this.segments,
             furnitureId: fId,
+            onPowerBindingTruncated: this.markPowerBindingTruncated,
           }),
         )
       ) {
@@ -11638,6 +11761,7 @@ export class SkillProgressionEngine {
           pool: cur.pool,
           segments: this.segments,
           qualities: { [q]: lvl },
+          onPowerBindingTruncated: this.markPowerBindingTruncated,
         })
       ) {
         deficits.push({ targets: this.collectMissingQualityTargets(cone, q, lvl), need: 1 });
@@ -12106,6 +12230,7 @@ export class SkillProgressionEngine {
     emit(startNode);
     let bestRaisedNode: SearchNode | undefined = witness && isValidRaising(witness.prog) ? witness : undefined;
     let expanded = 0;
+    this.powerBindingTruncated = false;
 
     while (queue.size() > 0) {
       const current = queue.pop()!;
@@ -12133,7 +12258,7 @@ export class SkillProgressionEngine {
         emit,
       });
     }
-    return { winner: bestRaisedNode, exhausted: false, reachedAll: false };
+    return { winner: bestRaisedNode, exhausted: this.powerBindingTruncated, reachedAll: false };
   }
 
   private buildPrunedConeSources(cone: RelevanceCone): {
@@ -12649,6 +12774,7 @@ export class SkillProgressionEngine {
     emit(startNode);
     let expanded = 0;
     let anyChildUnproven = false;
+    this.powerBindingTruncated = false;
 
     while (queue.size() > 0) {
       const current = queue.pop()!;
@@ -12697,7 +12823,7 @@ export class SkillProgressionEngine {
         emit,
       });
     }
-    return { feasible: false, unproven: anyChildUnproven };
+    return { feasible: false, unproven: anyChildUnproven || this.powerBindingTruncated };
   }
 
   /**

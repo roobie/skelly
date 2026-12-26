@@ -306,6 +306,7 @@ interface InternalEnv {
   readonly cablesNeeded?: number | undefined;
   readonly neededLiquidList?: readonly string[] | undefined;
   readonly trackAllPicks?: boolean | undefined;
+  powerBindingTruncated?: boolean | undefined;
 }
 
 // ---- Low-level stock, cell, choice, and power helpers ----
@@ -1191,6 +1192,40 @@ const hasInfiniteChargerInState = (env: InternalEnv, s: SearchState, cellId: str
   return false;
 };
 
+const anyPowerWitnessActiveInState = (
+  env: InternalEnv,
+  s: SearchState,
+  witnesses: readonly PowerGridWitness[],
+  durationGameSeconds: number,
+): boolean => {
+  const liquids = extractLiquidMap(s.stock, env.cone.coneLiquids);
+  let anyTruncated = false;
+  for (const w of witnesses) {
+    if (!isWitnessReadyInState(env, s, w)) {
+      continue;
+    }
+    if (w.isZeroPowerResourceInfinite) {
+      return true;
+    }
+    const res = simulatePowerWitnessForDuration({
+      witness: w,
+      durationGameSeconds,
+      segments: env.segments,
+      genOwnFuelLitres: s.powerGenFuel,
+      batteryStoredWh: s.powerBatWh,
+      liquidVolumeMicrolitres: liquids,
+    });
+    if (res.ok) {
+      return true;
+    }
+    anyTruncated = anyTruncated || res.truncated === true;
+  }
+  if (anyTruncated) {
+    env.powerBindingTruncated = true;
+  }
+  return false;
+};
+
 const isWorkstationActiveInState = (
   env: InternalEnv,
   s: SearchState,
@@ -1211,20 +1246,7 @@ const isWorkstationActiveInState = (
   if (witnesses.length === 0) {
     return (env.state.power.maxCoverGameSecondsByFurniture.get(furnId) ?? 0) >= durationGameSeconds - EPSILON;
   }
-  const liquids = extractLiquidMap(s.stock, env.cone.coneLiquids);
-  return witnesses.some(
-    (w) =>
-      isWitnessReadyInState(env, s, w) &&
-      (w.isZeroPowerResourceInfinite ||
-        simulatePowerWitnessForDuration({
-          witness: w,
-          durationGameSeconds,
-          segments: env.segments,
-          genOwnFuelLitres: s.powerGenFuel,
-          batteryStoredWh: s.powerBatWh,
-          liquidVolumeMicrolitres: liquids,
-        }).ok),
-  );
+  return anyPowerWitnessActiveInState(env, s, witnesses, durationGameSeconds);
 };
 
 const isMachineFreeQualityProviderInState = (
@@ -1449,7 +1471,7 @@ const tryAppendMachineWitnessBranch = (params: {
     branches.push({ state: next, durationGameSeconds: dur, activeFurnitureId: fId, zeroFiniteCost: true });
     return 'added';
   }
-  const results = simulatePowerWitnessAlternativesForDuration({
+  const { results, truncated } = simulatePowerWitnessAlternativesForDuration({
     witness: w,
     durationGameSeconds: dur,
     segments: env.segments,
@@ -1457,6 +1479,9 @@ const tryAppendMachineWitnessBranch = (params: {
     batteryStoredWh: postSpend.powerBatWh,
     liquidVolumeMicrolitres: liquids,
   });
+  if (truncated) {
+    env.powerBindingTruncated = true;
+  }
   if (results.length === 0) {
     return 'none';
   }
@@ -3572,7 +3597,12 @@ const projectedVariantKey = (params: {
     (c) => relevantGroupIds.has(c),
     (c) => childGroupSig(c),
   );
-  return `${items}|${liqs}|${remF}|${fixF}|${bds}|${blks}|${acts}|${dmgI}|${dmgF}|${embs}|${rolls}|${ch}`;
+  const condRem = joinFilteredSorted(
+    v.conditionalRemovals ?? [],
+    (c) => cone.coneFurniture.has(c.furniture),
+    (c) => `${c.furniture}[${[...c.blockers].sort(compareCodeUnits).join('+')}]`,
+  );
+  return `${items}|${liqs}|${remF}|${fixF}|${condRem}|${bds}|${blks}|${acts}|${dmgI}|${dmgF}|${embs}|${rolls}|${ch}`;
 };
 
 const dedupBudgetOptions = (
@@ -5131,7 +5161,7 @@ const expandSingleChargerBinWitness = (params: {
     }
     return;
   }
-  const results = simulatePowerWitnessAlternativesForDuration({
+  const { results, truncated } = simulatePowerWitnessAlternativesForDuration({
     witness: w,
     durationGameSeconds: dur,
     segments: env.segments,
@@ -5140,6 +5170,9 @@ const expandSingleChargerBinWitness = (params: {
     liquidVolumeMicrolitres: liquids,
     allowPartial: true,
   });
+  if (truncated) {
+    env.powerBindingTruncated = true;
+  }
   for (const res of results) {
     if (res.achievedGameSeconds <= EPSILON) {
       continue;
@@ -9566,7 +9599,7 @@ export const solveConstructiveMaxTarget = (query: ConstructiveQuery): Constructi
   const reachedGoal = ctx.best >= query.goal || ctx.best === Number.POSITIVE_INFINITY;
   return {
     value: ctx.best,
-    unproven: (ctx.exhausted || cone.truncatedCombinations) && !reachedGoal,
+    unproven: (ctx.exhausted || cone.truncatedCombinations || env.powerBindingTruncated === true) && !reachedGoal,
   };
 };
 
@@ -11424,7 +11457,7 @@ const runBundleSolverCore = (params: {
       feasible,
       searchExhausted,
       frontierTruncated,
-      truncatedCombinations: env.cone.truncatedCombinations,
+      truncatedCombinations: env.cone.truncatedCombinations || env.powerBindingTruncated === true,
       neededLiquidList,
       finiteLiquidList,
       replenishingLiquids: env.state.replenishingLiquids,
@@ -13037,7 +13070,11 @@ export const solveConstructiveRecipeWitness = (
   const dualBundle = buildRecipeDualBundle(env, expanded.combos);
   const rootLiveChecks = dualBundle.checks.filter((c) => comboPassesDual(dualBundle, c, root));
   if (rootLiveChecks.length === 0) {
-    return { feasible: false, unproven: cone.truncatedCombinations, coneTrainingRoles };
+    return {
+      feasible: false,
+      unproven: cone.truncatedCombinations || env.powerBindingTruncated === true,
+      coneTrainingRoles,
+    };
   }
   const liveDualBundle: RecipeDualBundle = {
     targetRecipeId: dualBundle.targetRecipeId,
@@ -13076,5 +13113,9 @@ export const solveConstructiveRecipeWitness = (
   if (exploreRecipeWitnessDfs(dfsCtx, root)) {
     return { feasible: true, unproven: false, coneTrainingRoles };
   }
-  return { feasible: false, unproven: dfsCtx.exhausted || cone.truncatedCombinations, coneTrainingRoles };
+  return {
+    feasible: false,
+    unproven: dfsCtx.exhausted || cone.truncatedCombinations || liveEnv.powerBindingTruncated === true,
+    coneTrainingRoles,
+  };
 };
