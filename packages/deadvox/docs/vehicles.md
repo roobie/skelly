@@ -197,7 +197,9 @@ part has, taking first (`packages/presentation/src/ui/vehicleActions.ts`, `targe
 and opening are the holder's, so its kit offers them too, and a part held in work offers none of the three, since each
 would be refused (`packages/presentation/src/ui/vehicleActions.ts`, `vehicleOffers`). The player can walk under an open ring, so
 it lasts only while the look finds what it was opened at, and Wield never takes a thing not asked for
-(`packages/presentation/src/ui/vehicleActions.ts`, `vehicleRingAim`). See `test/vehicleKit.test.ts`. Stowing or taking out kit is a change of its
+(`packages/presentation/src/ui/vehicleActions.ts`, `vehicleRingAim`). A release that beats the frame closing it acts
+on nothing, whatever the look has moved to (`packages/presentation/src/presentation/play.ts`,
+`closesLeftVehicleRing`). See `test/vehicleKit.test.ts`. Stowing or taking out kit is a change of its
 build, recorded in the store's journal, so only that build re-projects (`packages/engine/src/core/vehicleInstances.ts`,
 `restowed`). A pile resting on kit does not settle when the kit alone is taken out until #2551. Kit is not stowed
 where its cells would close on a body standing there, for the reason a part is not shut on one

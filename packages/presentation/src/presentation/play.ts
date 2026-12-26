@@ -1220,6 +1220,8 @@ const startPlayWith = (
     const { opened } = actionMenu;
     return opened?.source === source ? opened.uid : undefined;
   };
+  const vehicleRingOpen = (): boolean =>
+    vehicleMenu !== undefined && (openTarget('vehicle') ?? openTarget('filler')) !== undefined;
   const openHeldItem = (): Item | undefined => {
     const uid = openTarget('held');
     return uid === undefined ? undefined : inventory.itemByUid(uid);
@@ -3208,16 +3210,9 @@ const startPlayWith = (
     const draws = aimedTankDraws(target);
     const held = vehicleMenuEntries(target, draws);
     const source = target.filler ? 'filler' : 'vehicle';
-    const lookedAt = vehicleRingAim(inventory, target);
-    const ringOpen = vehicleMenu !== undefined && (openTarget('vehicle') ?? openTarget('filler')) !== undefined;
-    // A release can come before the frame that closes a ring the look has left, and chooses nothing.
-    if (ringOpen && vehicleMenu!.aim !== lookedAt) {
-      actionMenu.close();
-      return undefined;
-    }
     const { kit, verbs } = vehicleOffers(inventory, session.seat, target);
     const press = vehiclePress({
-      menuOpen: ringOpen,
+      menuOpen: vehicleRingOpen(),
       kit: kit !== undefined,
       mode,
       opens: verbs !== undefined,
@@ -3229,7 +3224,7 @@ const startPlayWith = (
         return takeVehicleChoice(part, shown, actionMenu.confirm(vehicleMenuEntries(part, shown))?.id);
       }
       case 'menu':
-        vehicleMenu = { part: target, draws, aim: lookedAt };
+        vehicleMenu = { part: target, draws, aim: vehicleRingAim(inventory, target) };
         return takeVehicleChoice(target, draws, actionMenu.open(source, { uid: vehicleId }, held)?.id);
       // The other presses are choices of their own.
       default:
@@ -3252,6 +3247,18 @@ const startPlayWith = (
   };
 
   /**
+   * A release can come before the frame that closes a ring the look has left. It chooses nothing, and what is now
+   * looked at, of whatever kind, was not asked for either.
+   */
+  const closesLeftVehicleRing = (target: InteractionTarget | undefined): boolean => {
+    const left = vehicleRingOpen() && vehicleMenu!.aim !== vehicleRingAim(inventory, target);
+    if (left) {
+      actionMenu.close();
+    }
+    return left;
+  };
+
+  /**
    * While a piece is carried, either press sets it down wherever the crosshair points. While a spot is picked, a tap
    * confirms it and a hold leaves picking for the aimed piece's choice list, so a hold reaches every piece's actions.
    */
@@ -3262,6 +3269,9 @@ const startPlayWith = (
       return;
     }
     const { target } = press;
+    if (closesLeftVehicleRing(target)) {
+      return;
+    }
     if (!session.seat.occupied && placementPicking.current && mode === 'pocket') {
       confirmPlacementPicking();
       return;
