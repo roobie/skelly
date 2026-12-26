@@ -1,12 +1,14 @@
 // Static runtime-faithful indexed incremental reachability solver, Holdout structural floor check,
 // zero-book core progression check, and source/sink compatibility lints.
 
+import { bashBlock } from './blockDamage.ts';
 import { claimed } from './capabilities.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import type { FurnitureDef, ItemDef, RecipeDef, Registry } from './content.ts';
 import { disassemblyLiquidOutputs, disassemblyOutputs, pieceDisassemblyOutputs } from './disassembly.ts';
 import { isMachine } from './machineWork.ts';
 import { magazineSpec } from './magazine.ts';
+import { type ConstructiveClosureView, solveConstructiveMaxTarget } from './reachabilityConstructive.ts';
 import {
   buildStaticIndex,
   type ExclusiveTag,
@@ -30,7 +32,12 @@ import {
   type SkillClosureView,
   SkillProgressionEngine,
 } from './reachabilitySkills.ts';
-import { extractGuaranteedComposedSite, extractWorldSources, type WorldSources } from './reachabilityWorld.ts';
+import {
+  type EmbeddedCraftedDonor,
+  extractGuaranteedComposedSite,
+  extractWorldSources,
+  type WorldSources,
+} from './reachabilityWorld.ts';
 import type { RegistryReadMemo } from './registryReads.ts';
 import type { ComposedSiteDef } from './schema/scenarios.ts';
 import type { StartDef } from './schema/starts.ts';
@@ -161,15 +168,7 @@ const topTwoExcluding = (map: ReadonlyMap<string, TopTwoTracker>, quality: strin
 
 const isNonBodyDoor = (def: FurnitureDef): boolean => Boolean(def.door && !(def.shape && def.container));
 
-interface WorldDerivedCopyIndex {
-  readonly vehicleRemovableCounts: ReadonlyMap<string, number>;
-  readonly boardingYieldCounts: ReadonlyMap<string, number>;
-  readonly directBoardingYieldCounts: ReadonlyMap<string, number>;
-  readonly furnitureByYieldItem: ReadonlyMap<string, readonly string[]>;
-}
-
 interface ClosureState {
-  readonly worldDerivedCopies: WorldDerivedCopyIndex;
   readonly items: Set<string>;
   readonly freshlyProducedItems: Set<string>;
   readonly soleHousingSource: Map<string, string>;
@@ -186,9 +185,12 @@ interface ClosureState {
   readonly craftableBlocks: Set<string>;
   readonly craftableBoardings: Set<string>;
   readonly craftableItems: Set<string>;
-  readonly capSensitiveCraftables: Set<string>;
+  readonly capSensitiveItems: Set<string>;
+  readonly multiCopyItems: Set<string>;
+  readonly multiCopyEntities: Set<string>;
   readonly unlockedConditionalFurniture: Set<string>;
   readonly knowledge: Set<string>;
+  readonly nonSkillKnowledge: Set<string>;
   readonly skills: Map<string, number>;
   readonly workstations: Set<string>;
   readonly unpoweredWorkstations: Set<string>;
@@ -199,8 +201,11 @@ interface ClosureState {
   readonly executableRecipes: Set<string>;
   replenishing: { readonly items: Set<string>; readonly liquids: Set<string> };
   power: PowerEvaluation;
+  lastDirectCableCount: number;
+  lastMarginalCableCount: number;
   hasIgniter: boolean;
   readonly stats: { recipeEvaluations: number; itemPropagations: number };
+  readonly constructiveUnproven: Set<string>;
   readonly unproven: CapabilityDiagnostic[];
 }
 
@@ -298,7 +303,7 @@ const enqueueMatchingItems = (
       continue;
     }
     refs.worklist.pendingItems.add(itemId);
-    if (includeEmbedded && refs.world.embeddedCraftedLiquids.has(itemId)) {
+    if (includeEmbedded && refs.world.embeddedCraftedDonors.has(itemId)) {
       refs.worklist.pendingEmbeddedLiquidItems.add(itemId);
     }
   }
@@ -316,6 +321,9 @@ const enqueueMatchingEntities = (
   }
 };
 
+const hasDestructibleFurniture = (world: WorldSources, furnitureId: string): boolean =>
+  (world.destructibleFurnitureCounts.get(furnitureId) ?? 0) > 0;
+
 const enqueueQualityDependents = (refs: ClosureRefs, quality: string): void => {
   const { index, world, state, worklist } = refs;
   enqueueScopedRecipes(worklist, index.recipesByQuality.get(quality));
@@ -324,16 +332,19 @@ const enqueueQualityDependents = (refs: ClosureRefs, quality: string): void => {
   enqueueMatchingEntities(
     worklist.pendingFurniture,
     index.furnitureByTakeApartQuality.get(quality),
-    (id) => world.destructibleFurniture.has(id) || state.craftableEntities.has(id),
+    (id) => hasDestructibleFurniture(world, id) || state.craftableEntities.has(id),
   );
   enqueueMatchingEntities(worklist.pendingFurniture, index.furnitureByPartServiceQuality.get(quality), (id) =>
-    world.destructibleFurniture.has(id),
+    hasDestructibleFurniture(world, id),
   );
   enqueueMatchingEntities(worklist.pendingBoardings, index.boardingsByTakeApartQuality.get(quality), (id) =>
     world.placedBoardings.has(id),
   );
   worklist.pendingVehicles = true;
   worklist.powerDirty = true;
+  if (state.capSensitiveItems.size > 0) {
+    worklist.craftedCapsDirty = true;
+  }
 };
 
 const enqueueSkillDependents = (refs: ClosureRefs, role: string): void => {
@@ -343,15 +354,18 @@ const enqueueSkillDependents = (refs: ClosureRefs, role: string): void => {
   enqueueMatchingEntities(
     worklist.pendingFurniture,
     index.furnitureByTakeApartSkill.get(role),
-    (id) => world.destructibleFurniture.has(id) || state.craftableEntities.has(id),
+    (id) => hasDestructibleFurniture(world, id) || state.craftableEntities.has(id),
   );
   enqueueMatchingEntities(worklist.pendingFurniture, index.furnitureByPartServiceSkill.get(role), (id) =>
-    world.destructibleFurniture.has(id),
+    hasDestructibleFurniture(world, id),
   );
   enqueueMatchingEntities(worklist.pendingBoardings, index.boardingsByTakeApartSkill.get(role), (id) =>
     world.placedBoardings.has(id),
   );
   worklist.powerDirty = true;
+  if (state.capSensitiveItems.size > 0) {
+    worklist.craftedCapsDirty = true;
+  }
 };
 
 // ---- R2.7: Per-source non-accumulating liquid ledger ----
@@ -531,6 +545,30 @@ const workstationCoverMaxRuns = (
   return durationGameSeconds > EPSILON ? Math.floor((bestCover + EPSILON) / durationGameSeconds) : 0;
 };
 
+const totalChargerAddedCharge = (index: StaticReachabilityIndex, state: ClosureState, cellId: string): number => {
+  let added = 0;
+  for (const ch of index.chargersAcceptingCell.get(cellId) ?? []) {
+    const cover = state.power.maxCoverGameSecondsByFurniture.get(ch) ?? 0;
+    if (cover === Number.POSITIVE_INFINITY) {
+      return Number.POSITIVE_INFINITY;
+    }
+    if (cover > 0) {
+      added += chargerAddedChargeUnits(index.registry, ch, cellId, cover);
+    }
+  }
+  return added;
+};
+
+const directCellBinRuns = (world: WorldSources, cellId: string, drain: number): number => {
+  let exactRuns = 0;
+  for (const bin of world.directConsumableCellBins.get(cellId) ?? []) {
+    if (bin.count > 0 && bin.charge >= drain - EPSILON) {
+      exactRuns = addBounded(exactRuns, Math.floor((bin.charge + EPSILON) / drain) * bin.count);
+    }
+  }
+  return exactRuns;
+};
+
 const consumableChargeRuns = (params: {
   readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
@@ -540,37 +578,23 @@ const consumableChargeRuns = (params: {
   readonly drain: number;
 }): number => {
   const { index, world, state, directOnly, cellId, drain } = params;
-  if (!state.items.has(cellId) || (state.maxConsumableFill.get(cellId) ?? 0) < drain - EPSILON) {
-    return 0;
-  }
-  const cDef = index.registry.items.get(cellId);
-  if (!cDef?.consumable) {
+  const cDef = state.items.has(cellId) ? index.registry.items.get(cellId) : undefined;
+  if (!cDef?.consumable || (state.maxConsumableFill.get(cellId) ?? 0) < drain - EPSILON) {
     return 0;
   }
   if (state.replenishing.items.has(cellId)) {
     return Number.POSITIVE_INFINITY;
   }
-  const chargers = index.chargersAcceptingCell.get(cellId) ?? [];
-  if (
-    cDef.consumable.rechargeable &&
-    chargers.some((ch) => state.power.maxCoverGameSecondsByFurniture.get(ch) === Number.POSITIVE_INFINITY)
-  ) {
+  const chargerAdded = cDef.consumable.rechargeable ? totalChargerAddedCharge(index, state, cellId) : 0;
+  if (chargerAdded === Number.POSITIVE_INFINITY) {
     return Number.POSITIVE_INFINITY;
+  }
+  if (directOnly && chargerAdded <= EPSILON) {
+    return directCellBinRuns(world, cellId, drain);
   }
   const baseCharge = directOnly
     ? (world.directConsumableCharge.get(cellId) ?? 0)
     : (world.finiteItemCaps.get(cellId) ?? 0) * cDef.consumable.capacity;
-  let chargerAdded = 0;
-  if (cDef.consumable.rechargeable) {
-    for (const ch of chargers) {
-      chargerAdded += chargerAddedChargeUnits(
-        index.registry,
-        ch,
-        cellId,
-        state.power.maxCoverGameSecondsByFurniture.get(ch) ?? 0,
-      );
-    }
-  }
   return Math.floor((baseCharge + chargerAdded + EPSILON) / drain);
 };
 
@@ -612,81 +636,14 @@ const qualityToolsMaxRuns = (params: {
   return bestQualityRuns;
 };
 
-const recipeAltMaxRuns = (
-  state: ClosureState,
-  alt: RecipeDef['components'][number][number],
-  liquidSource: ReadonlyMap<string, number>,
-  itemCopies: (id: string) => number,
-): number => {
-  if ('item' in alt) {
-    if (!state.items.has(alt.item)) {
-      return 0;
-    }
-    const avail = itemCopies(alt.item);
-    return avail === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.floor(avail / alt.count);
-  }
-  if (!state.filledLiquids.has(alt.liquid)) {
-    return 0;
-  }
-  const avail = state.replenishing.liquids.has(alt.liquid)
-    ? Number.POSITIVE_INFINITY
-    : (liquidSource.get(alt.liquid) ?? 0);
-  return avail === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.floor(avail / alt.volumeMicrolitres);
-};
-
-const recipeComponentGroupMaxRuns = (params: {
-  readonly state: ClosureState;
-  readonly group: RecipeDef['components'][number];
-  readonly liquidSource: ReadonlyMap<string, number>;
-  readonly itemCopies: (id: string) => number;
-}): number => {
-  const { state, group, liquidSource, itemCopies } = params;
-  let groupRuns = 0;
-  for (const alt of group) {
-    groupRuns = addBounded(groupRuns, recipeAltMaxRuns(state, alt, liquidSource, itemCopies));
-  }
-  return groupRuns;
-};
-
-const recipeComponentsMaxRuns = (params: {
-  readonly state: ClosureState;
-  readonly recipe: RecipeDef;
-  readonly directOnly: boolean;
-  readonly itemCopies: (id: string) => number;
-}): number => {
-  const { state, recipe, directOnly, itemCopies } = params;
-  let maxRuns = Number.POSITIVE_INFINITY;
-  const soloItemDemand = new Map<string, number>();
-  for (const group of recipe.components) {
-    if (group.length === 1 && 'item' in group[0]!) {
-      soloItemDemand.set(group[0]!.item, (soloItemDemand.get(group[0]!.item) ?? 0) + group[0]!.count);
-    }
-  }
-  for (const [id, totalNeed] of soloItemDemand) {
-    const avail = itemCopies(id);
-    if (avail !== Number.POSITIVE_INFINITY) {
-      maxRuns = Math.min(maxRuns, Math.floor(avail / totalNeed));
-    }
-  }
-  const liquidSource = directOnly ? state.directLiquidVolumeMicrolitres : state.liquidVolumeMicrolitres;
-  for (const group of recipe.components) {
-    if (group.length === 1 && 'item' in group[0]!) {
-      continue;
-    }
-    maxRuns = Math.min(maxRuns, recipeComponentGroupMaxRuns({ state, group, liquidSource, itemCopies }));
-  }
-  return maxRuns;
-};
-
-const computeRecipeMaxRuns = (params: {
+const computeRecipeOperatingMaxRuns = (params: {
   readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
   readonly state: ClosureState;
   readonly recipe: RecipeDef;
   readonly directOnly: boolean;
-  readonly itemCopies: (id: string) => number;
 }): number => {
-  const { index, world, state, recipe, directOnly, itemCopies } = params;
+  const { index, world, state, recipe, directOnly } = params;
   const station = typeof recipe.workstation === 'string' ? recipe.workstation : undefined;
   const durationGameSeconds = recipeWorkDurationSeconds(
     index.registry,
@@ -701,288 +658,38 @@ const computeRecipeMaxRuns = (params: {
       qualityToolsMaxRuns({ index, world, state, directOnly, quality, level, durationGameSeconds }),
     );
   }
-  maxRuns = Math.min(maxRuns, recipeComponentsMaxRuns({ state, recipe, directOnly, itemCopies }));
   return Math.max(0, maxRuns);
 };
 
-const maxYieldForItem = (
-  rows: readonly { readonly item: string; readonly count: number }[],
-  itemId: string,
-): number => {
-  let best = 0;
-  for (const row of rows) {
-    if (row.item === itemId && row.count > best) {
-      best = row.count;
-    }
-  }
-  return best;
-};
-
-const furniturePieceDerivedCopies = (def: FurnitureDef, itemId: string, canTakeApart: boolean): number => {
-  let perPiece = 0;
-  if (!isNonBodyDoor(def) && def.ruin) {
-    perPiece = Math.max(perPiece, maxYieldForItem(def.ruin.debris, itemId));
-  }
-  if (def.window?.shards.item === itemId) {
-    perPiece = Math.max(perPiece, def.window.shards.count);
-  }
-  if (canTakeApart && def.takeApart?.yield) {
-    perPiece = Math.max(perPiece, maxYieldForItem(def.takeApart.yield.yields, itemId));
-  }
-  return perPiece;
-};
-
-const furnitureHousingSlotMatches = (index: StaticReachabilityIndex, furnId: string, itemId: string): number => {
-  let matches = 0;
-  for (const slot of index.partBlueprintByFurniture.get(furnId)?.slots ?? []) {
-    if (slot.initial?.item === itemId || slot.failed?.item === itemId) {
-      matches += 1;
-    }
-  }
-  return matches;
-};
-
-const collectFurnitureYieldItems = (index: StaticReachabilityIndex, furnId: string, def: FurnitureDef): Set<string> => {
-  const items = new Set<string>();
-  if (!isNonBodyDoor(def) && def.ruin) {
-    for (const row of def.ruin.debris) {
-      items.add(row.item);
-    }
-  }
-  if (def.window?.shards) {
-    items.add(def.window.shards.item);
-  }
-  for (const row of def.takeApart?.yield?.yields ?? []) {
-    items.add(row.item);
-  }
-  for (const slot of index.partBlueprintByFurniture.get(furnId)?.slots ?? []) {
-    if (slot.initial?.item !== undefined) {
-      items.add(slot.initial.item);
-    }
-    if (slot.failed?.item !== undefined) {
-      items.add(slot.failed.item);
-    }
-  }
-  return items;
-};
-
-const indexBoardingYieldCounts = (registry: Registry, counts: ReadonlyMap<string, number>): Map<string, number> => {
-  const out = new Map<string, number>();
-  for (const [bId, count] of counts) {
-    if (count <= 0) {
-      continue;
-    }
-    for (const y of registry.boardings.get(bId)?.takeApart?.yields ?? []) {
-      out.set(y.item, addBounded(out.get(y.item) ?? 0, y.count * count));
-    }
-  }
-  return out;
-};
-
-const indexVehicleRemovableCounts = (registry: Registry, world: WorldSources): Map<string, number> => {
-  const out = new Map<string, number>();
-  for (const veh of world.vehicles) {
-    for (const fit of vehicleFittingPlan(registry, veh.blueprint, veh.removed)) {
-      if (fit.removable) {
-        out.set(fit.part, addBounded(out.get(fit.part) ?? 0, veh.count));
-      }
-    }
-  }
-  return out;
-};
-
-const indexFurnitureByYieldItem = (index: StaticReachabilityIndex, world: WorldSources): Map<string, string[]> => {
-  const out = new Map<string, string[]>();
-  for (const furnId of world.destructibleFurniture) {
-    const def = index.registry.furniture.get(furnId);
-    if (!def) {
-      continue;
-    }
-    for (const itemId of collectFurnitureYieldItems(index, furnId, def)) {
-      let list = out.get(itemId);
-      if (!list) {
-        list = [];
-        out.set(itemId, list);
-      }
-      if (list.at(-1) !== furnId) {
-        list.push(furnId);
-      }
-    }
-  }
-  return out;
-};
-
-const buildWorldDerivedCopyIndex = (index: StaticReachabilityIndex, world: WorldSources): WorldDerivedCopyIndex => ({
-  vehicleRemovableCounts: indexVehicleRemovableCounts(index.registry, world),
-  boardingYieldCounts: indexBoardingYieldCounts(index.registry, world.placedBoardingCounts),
-  directBoardingYieldCounts: indexBoardingYieldCounts(index.registry, world.directPlacedBoardingCounts),
-  furnitureByYieldItem: indexFurnitureByYieldItem(index, world),
+const toConstructiveView = (
+  index: StaticReachabilityIndex,
+  world: WorldSources,
+  state: ClosureState,
+  preserveSoleItems?: ReadonlySet<string>,
+): ConstructiveClosureView => ({
+  items: state.items,
+  filledLiquids: state.filledLiquids,
+  craftableEntities: state.craftableEntities,
+  unlockedConditionalFurniture: state.unlockedConditionalFurniture,
+  executableRecipes: state.executableRecipes,
+  skills: state.skills,
+  replenishingItems: state.replenishing.items,
+  replenishingLiquids: state.replenishing.liquids,
+  liquidVolumeMicrolitres: state.liquidVolumeMicrolitres,
+  directLiquidVolumeMicrolitres: state.directLiquidVolumeMicrolitres,
+  recoveryQualitiesMet: (qualities, exclude) => recoveryQualitiesMet(state, qualities, exclude),
+  handheldLevelForModifier: (quality, excludeItem) => handheldLevelForModifier(state, quality, excludeItem),
+  computeRecipeOperatingMaxRuns: (recipe, directOnly) =>
+    computeRecipeOperatingMaxRuns({ index, world, state, recipe, directOnly }),
+  preserveSoleItems,
 });
 
-const furnitureDerivedCopies = (params: {
-  readonly index: StaticReachabilityIndex;
-  readonly world: WorldSources;
-  readonly state: ClosureState;
-  readonly itemId: string;
-  readonly directOnly: boolean;
-}): number => {
-  const { index, world, state, itemId, directOnly } = params;
-  const sources = state.worldDerivedCopies.furnitureByYieldItem.get(itemId);
-  if (!sources || sources.length === 0) {
-    return 0;
+const noteConstructiveUnproven = (state: ClosureState, key: string, unproven: boolean): void => {
+  if (unproven) {
+    state.constructiveUnproven.add(key);
+  } else {
+    state.constructiveUnproven.delete(key);
   }
-  let total = 0;
-  const furnCounts = directOnly ? world.directPlacedFurnitureCounts : world.placedFurnitureCounts;
-  const remCounts = directOnly ? world.directRemovableFurnitureCounts : world.removableFurnitureCounts;
-  for (const furnId of sources) {
-    const count = furnCounts.get(furnId) ?? 0;
-    if (count <= 0) {
-      continue;
-    }
-    const def = index.registry.furniture.get(furnId);
-    if (!def) {
-      continue;
-    }
-    const canTakeApart = (remCounts.get(furnId) ?? 0) > 0 || state.unlockedConditionalFurniture.has(furnId);
-    const perPiece =
-      furniturePieceDerivedCopies(def, itemId, canTakeApart) + furnitureHousingSlotMatches(index, furnId, itemId);
-    total = addBounded(total, perPiece * count);
-  }
-  return total;
-};
-
-const derivedCopiesFromWorld = (params: {
-  readonly index: StaticReachabilityIndex;
-  readonly world: WorldSources;
-  readonly state: ClosureState;
-  readonly itemId: string;
-  readonly directOnly: boolean;
-}): number => {
-  const { state, itemId, directOnly } = params;
-  let total = furnitureDerivedCopies(params);
-  const boardingMap = directOnly
-    ? state.worldDerivedCopies.directBoardingYieldCounts
-    : state.worldDerivedCopies.boardingYieldCounts;
-  total = addBounded(total, boardingMap.get(itemId) ?? 0);
-  total = addBounded(total, state.worldDerivedCopies.vehicleRemovableCounts.get(itemId) ?? 0);
-  return total;
-};
-
-const isItemDeriverAccessible = (
-  index: StaticReachabilityIndex,
-  state: ClosureState,
-  deriver: { readonly kind: string; readonly source: string },
-  targetId: string,
-): boolean => {
-  if (deriver.source === targetId || !state.items.has(deriver.source)) {
-    return false;
-  }
-  const def = index.registry.items.get(deriver.source);
-  if (!def) {
-    return false;
-  }
-  if (deriver.kind === 'unpack') {
-    return recoveryQualitiesMet(state, def.unpack?.qualities, { item: deriver.source });
-  }
-  if (deriver.kind === 'disassembly') {
-    return recoveryQualitiesMet(state, def.disassembly?.qualities, { item: deriver.source });
-  }
-  return true;
-};
-
-const craftedItemCopies = (params: {
-  readonly index: StaticReachabilityIndex;
-  readonly world: WorldSources;
-  readonly state: ClosureState;
-  readonly itemId: string;
-  readonly directOnly: boolean;
-  readonly evalTotal: (id: string) => number;
-}): number => {
-  const { index, world, state, itemId, directOnly, evalTotal } = params;
-  let fromCraft = 0;
-  for (const rId of index.recipesByResultItem.get(itemId) ?? []) {
-    if (!state.executableRecipes.has(rId)) {
-      continue;
-    }
-    const recipe = index.registry.recipes.get(rId);
-    if (!(recipe && 'item' in recipe.result)) {
-      continue;
-    }
-    const runs = computeRecipeMaxRuns({ index, world, state, recipe, directOnly, itemCopies: evalTotal });
-    fromCraft = addBounded(
-      fromCraft,
-      runs === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : runs * recipe.result.count,
-    );
-  }
-  return fromCraft;
-};
-
-/**
- * Sound finite upper bound on total copies of `itemId` (world + non-craft derivations + finite executable recipes).
- * Returns `Infinity` ONLY when `itemId` is genuinely replenishing (`state.replenishing.items`).
- */
-const computeTotalItemCopies = (params: {
-  readonly index: StaticReachabilityIndex;
-  readonly world: WorldSources;
-  readonly state: ClosureState;
-  readonly itemId: string;
-  readonly directOnly: boolean;
-  readonly sharedMemo?: Map<string, number> | undefined;
-}): { readonly total: number; readonly fromCraft: number } => {
-  const { index, world, state, itemId, directOnly, sharedMemo } = params;
-  if (state.replenishing.items.has(itemId)) {
-    return { total: Number.POSITIVE_INFINITY, fromCraft: Number.POSITIVE_INFINITY };
-  }
-  const memo = sharedMemo ?? new Map<string, number>();
-  const visiting = new Set<string>();
-  const worldCapMap = directOnly ? world.directFiniteItemCaps : world.finiteItemCaps;
-
-  const evalDerivedFromItems = (id: string): number => {
-    let derived = 0;
-    for (const deriver of index.itemDeriversByOutput.get(id) ?? []) {
-      if (!isItemDeriverAccessible(index, state, deriver, id)) {
-        continue;
-      }
-      const srcAvail = evalTotal(deriver.source);
-      derived = addBounded(
-        derived,
-        srcAvail === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : srcAvail * deriver.count,
-      );
-    }
-    return derived;
-  };
-
-  const evalTotal = (id: string): number => {
-    if (state.replenishing.items.has(id)) {
-      return Number.POSITIVE_INFINITY;
-    }
-    const cached = memo.get(id);
-    if (cached !== undefined) {
-      return cached;
-    }
-    if (visiting.has(id)) {
-      return worldCapMap.get(id) ?? 0;
-    }
-    visiting.add(id);
-    let total = addBounded(
-      worldCapMap.get(id) ?? 0,
-      derivedCopiesFromWorld({ index, world, state, itemId: id, directOnly }),
-    );
-    total = addBounded(total, evalDerivedFromItems(id));
-    total = addBounded(total, craftedItemCopies({ index, world, state, itemId: id, directOnly, evalTotal }));
-    visiting.delete(id);
-    memo.set(id, total);
-    return total;
-  };
-
-  visiting.add(itemId);
-  const fromCraft = craftedItemCopies({ index, world, state, itemId, directOnly, evalTotal });
-  visiting.delete(itemId);
-  const worldAndDerived = addBounded(
-    worldCapMap.get(itemId) ?? 0,
-    derivedCopiesFromWorld({ index, world, state, itemId, directOnly }),
-  );
-  return { total: addBounded(worldAndDerived, fromCraft), fromCraft };
 };
 
 const hasMultipleItemCopies = (params: {
@@ -990,16 +697,66 @@ const hasMultipleItemCopies = (params: {
   readonly world: WorldSources;
   readonly state: ClosureState;
   readonly itemId: string;
-  readonly sharedMemo?: Map<string, number> | undefined;
+  readonly preserveSoleItems?: ReadonlySet<string> | undefined;
 }): boolean => {
-  const { index, world, state, itemId, sharedMemo } = params;
-  if ((world.finiteItemCaps.get(itemId) ?? 0) >= 2 || state.replenishing.items.has(itemId)) {
+  const { index, world, state, itemId, preserveSoleItems } = params;
+  if (
+    state.multiCopyItems.has(itemId) ||
+    state.replenishing.items.has(itemId) ||
+    (world.directFiniteItemCaps.get(itemId) ?? 0) >= 2
+  ) {
+    state.multiCopyItems.add(itemId);
+    state.constructiveUnproven.delete(`item:${itemId}`);
     return true;
   }
-  if (!state.craftableItems.has(itemId)) {
+  const res = solveConstructiveMaxTarget({
+    index,
+    world,
+    state: toConstructiveView(index, world, state, preserveSoleItems),
+    directOnly: false,
+    itemWeights: new Map([[itemId, 1]]),
+    goal: 2,
+    stopBelowGoal: true,
+  });
+  noteConstructiveUnproven(state, `item:${itemId}`, res.unproven);
+  if (res.value >= 2) {
+    state.multiCopyItems.add(itemId);
+    return true;
+  }
+  return false;
+};
+
+const hasMultipleFurnitureCopies = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly state: ClosureState;
+  readonly furnitureId: string;
+  readonly preserveSoleItems?: ReadonlySet<string> | undefined;
+}): boolean => {
+  const { index, world, state, furnitureId, preserveSoleItems } = params;
+  if (state.multiCopyEntities.has(furnitureId) || (world.directPlacedFurnitureCounts.get(furnitureId) ?? 0) >= 2) {
+    state.multiCopyEntities.add(furnitureId);
+    state.constructiveUnproven.delete(`entity:${furnitureId}`);
+    return true;
+  }
+  if (!state.craftableEntities.has(furnitureId) && (world.placedFurnitureCounts.get(furnitureId) ?? 0) < 2) {
     return false;
   }
-  return computeTotalItemCopies({ index, world, state, itemId, directOnly: false, sharedMemo }).total >= 2;
+  const res = solveConstructiveMaxTarget({
+    index,
+    world,
+    state: toConstructiveView(index, world, state, preserveSoleItems),
+    directOnly: false,
+    entityWeights: new Map([[furnitureId, 1]]),
+    goal: 2,
+    stopBelowGoal: true,
+  });
+  noteConstructiveUnproven(state, `entity:${furnitureId}`, res.unproven);
+  if (res.value >= 2) {
+    state.multiCopyEntities.add(furnitureId);
+    return true;
+  }
+  return false;
 };
 
 const applyCraftOrRecoveryFills = (params: {
@@ -1009,26 +766,19 @@ const applyCraftOrRecoveryFills = (params: {
   readonly worklist: ClosureWorklist;
   readonly itemId: string;
   readonly def: ItemDef;
-  readonly fromCraft: boolean;
 }): void => {
-  const { index, world, state, worklist, itemId, def, fromCraft } = params;
+  const { index, state, worklist, itemId, def } = params;
   const { vessel } = def;
   if (vessel?.initialContents.kind === 'filled' && vessel.initialContents.volumeMicrolitres > 0) {
-    const copies = fromCraft
-      ? Math.max(1, computeTotalItemCopies({ index, world, state, itemId, directOnly: false }).fromCraft)
-      : 1;
-    const vol =
-      copies === Number.POSITIVE_INFINITY
-        ? Number.POSITIVE_INFINITY
-        : Math.min(MAX_LIQUID_MICROLITRES, copies * vessel.initialContents.volumeMicrolitres);
-    setLiquidContribution({
-      index,
-      state,
-      worklist,
-      liquid: vessel.initialContents.liquid,
-      sourceKey: fromCraft ? `craftedVessel:${itemId}` : `recoveredVessel:${itemId}`,
-      volumeMicrolitres: vol,
-    });
+    const { liquid } = vessel.initialContents;
+    if (!state.filledLiquids.has(liquid)) {
+      state.filledLiquids.add(liquid);
+      enqueueScopedRecipes(worklist, index.recipesByInputLiquid.get(liquid));
+      worklist.skillsDirty = true;
+    }
+    state.capSensitiveItems.add(itemId);
+    worklist.craftedCapsDirty = true;
+    worklist.powerDirty = true;
   }
   if (def.consumable) {
     raiseConsumableFill({ index, state, worklist, itemId, fill: def.consumable.capacity, isBase: true });
@@ -1046,8 +796,8 @@ const recordIgniterAndVesselCapabilities = (refs: ClosureRefs, def: ItemDef): vo
       worklist.pendingBlocks.add(blockId);
     }
   }
-  if (def.vessel !== undefined && world.embeddedCraftedLiquids.size > 0) {
-    for (const embeddedItem of world.embeddedCraftedLiquids.keys()) {
+  if (def.vessel !== undefined && world.embeddedCraftedDonors.size > 0) {
+    for (const embeddedItem of world.embeddedCraftedDonors.keys()) {
       if (state.items.has(embeddedItem)) {
         worklist.pendingEmbeddedLiquidItems.add(embeddedItem);
       }
@@ -1057,6 +807,7 @@ const recordIgniterAndVesselCapabilities = (refs: ClosureRefs, def: ItemDef): vo
 
 const recordBookRecipes = (state: ClosureState, worklist: ClosureWorklist, recipes: readonly string[]): void => {
   for (const recipeId of recipes) {
+    state.nonSkillKnowledge.add(recipeId);
     if (state.knowledge.has(recipeId)) {
       continue;
     }
@@ -1075,6 +826,23 @@ const isCapSensitiveItem = (def: ItemDef | undefined): boolean =>
         (def.tool !== undefined && Object.keys(def.tool.qualities).length > 0)),
   );
 
+const recordItemToolQualities = (refs: ClosureRefs, itemId: string, def: ItemDef | undefined): void => {
+  const { index, world, state } = refs;
+  const qualityEntries = Object.entries(def?.tool?.qualities ?? {});
+  if (qualityEntries.length === 0) {
+    return;
+  }
+  const needsMulti = qualityEntries.some(
+    ([quality, level]) => topTwoExcluding(state.handheldTopTwo, quality, itemId) < level,
+  );
+  const multipleCopies = needsMulti && hasMultipleItemCopies({ index, world, state, itemId });
+  for (const [quality, level] of qualityEntries) {
+    if (recordTopTwo(state.handheldTopTwo, quality, { owner: itemId, level, multipleCopies })) {
+      enqueueQualityDependents(refs, quality);
+    }
+  }
+};
+
 const recordItemCapabilities = (params: {
   readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
@@ -1087,6 +855,10 @@ const recordItemCapabilities = (params: {
   const { index, world, state, worklist, itemId, def, allowBooks } = params;
   const refs: ClosureRefs = { index, world, state, worklist };
   recordIgniterAndVesselCapabilities(refs, def);
+  if (isCapSensitiveItem(def)) {
+    state.capSensitiveItems.add(itemId);
+    worklist.craftedCapsDirty = true;
+  }
   if (def.cable !== undefined || index.furnitureAcceptingPart.has(itemId) || def.consumable?.rechargeable) {
     worklist.powerDirty = true;
   }
@@ -1104,39 +876,23 @@ const recordItemCapabilities = (params: {
   if (allowBooks && def.book) {
     recordBookRecipes(state, worklist, def.book.recipes);
   }
-  const qualityEntries = Object.entries(def.tool?.qualities ?? {});
-  if (qualityEntries.length > 0) {
-    const multipleCopies = hasMultipleItemCopies({ index, world, state, itemId });
-    for (const [quality, level] of qualityEntries) {
-      if (recordTopTwo(state.handheldTopTwo, quality, { owner: itemId, level, multipleCopies })) {
-        enqueueQualityDependents(refs, quality);
-      }
-    }
-  }
+  recordItemToolQualities(refs, itemId, def);
 };
 
 const markItemCraftable = (refs: ClosureRefs, itemId: string, def: ItemDef | undefined): boolean => {
-  const { index, world, state, worklist } = refs;
+  const { state, worklist } = refs;
   if (state.craftableItems.has(itemId)) {
     return false;
   }
   state.craftableItems.add(itemId);
   if (isCapSensitiveItem(def)) {
-    state.capSensitiveCraftables.add(itemId);
+    state.capSensitiveItems.add(itemId);
     worklist.craftedCapsDirty = true;
   }
   if (def?.cable !== undefined) {
     worklist.powerDirty = true;
   }
-  const qualityEntries = Object.entries(def?.tool?.qualities ?? {});
-  if (qualityEntries.length > 0) {
-    const multipleCopies = hasMultipleItemCopies({ index, world, state, itemId });
-    for (const [quality, level] of qualityEntries) {
-      if (recordTopTwo(state.handheldTopTwo, quality, { owner: itemId, level, multipleCopies })) {
-        enqueueQualityDependents(refs, quality);
-      }
-    }
-  }
+  recordItemToolQualities(refs, itemId, def);
   return true;
 };
 
@@ -1145,21 +901,20 @@ const handleExistingItem = (params: {
   readonly itemId: string;
   readonly def: ItemDef | undefined;
   readonly fromCraftOrRecovery: boolean;
-  readonly fromCraft: boolean;
   readonly becameCraftable: boolean;
 }): boolean => {
-  const { refs, itemId, def, fromCraftOrRecovery, fromCraft, becameCraftable } = params;
+  const { refs, itemId, def, fromCraftOrRecovery, becameCraftable } = params;
   const { index, world, state, worklist } = refs;
   if (fromCraftOrRecovery && !state.freshlyProducedItems.has(itemId)) {
     state.freshlyProducedItems.add(itemId);
     worklist.pendingItems.add(itemId);
     if (def) {
-      applyCraftOrRecoveryFills({ index, world, state, worklist, itemId, def, fromCraft });
+      applyCraftOrRecoveryFills({ index, world, state, worklist, itemId, def });
     }
     return true;
   }
   if (becameCraftable && def?.vessel?.initialContents.kind === 'filled') {
-    applyCraftOrRecoveryFills({ index, world, state, worklist, itemId, def, fromCraft: true });
+    applyCraftOrRecoveryFills({ index, world, state, worklist, itemId, def });
   }
   return becameCraftable;
 };
@@ -1189,19 +944,21 @@ const addItemToState = (params: {
       itemId,
       def,
       fromCraftOrRecovery: fromCraftOrRecovery === true,
-      fromCraft: fromCraft === true,
       becameCraftable,
     });
+    if ((fromCraftOrRecovery === true || becameCraftable) && state.capSensitiveItems.size > 0) {
+      worklist.craftedCapsDirty = true;
+    }
     return sourceWidened || updated;
   }
 
   state.items.add(itemId);
   worklist.pendingItems.add(itemId);
   worklist.skillsDirty = true;
-  if (state.capSensitiveCraftables.size > 0) {
+  if (state.capSensitiveItems.size > 0) {
     worklist.craftedCapsDirty = true;
   }
-  if (world.embeddedCraftedLiquids.has(itemId)) {
+  if (world.embeddedCraftedDonors.has(itemId)) {
     worklist.pendingEmbeddedLiquidItems.add(itemId);
   }
   enqueueScopedRecipes(worklist, index.recipesByInputItem.get(itemId));
@@ -1214,7 +971,7 @@ const addItemToState = (params: {
     return true;
   }
   if (fromCraftOrRecovery) {
-    applyCraftOrRecoveryFills({ index, world, state, worklist, itemId, def, fromCraft: Boolean(fromCraft) });
+    applyCraftOrRecoveryFills({ index, world, state, worklist, itemId, def });
   }
   recordItemCapabilities({ index, world, state, worklist, itemId, def, allowBooks });
   return true;
@@ -1246,7 +1003,7 @@ const addWorkstationToState = (
 
 /**
  * Rebuilds active workstations registering every furniture type at most ONCE by `furnitureId`
- * (no synthetic duplicate owner) with true copy multiplicity (`placedFurnitureCounts >= 2 || craftable`).
+ * (no synthetic duplicate owner) with true constructive copy multiplicity.
  */
 const rebuildWorkstations = (
   index: StaticReachabilityIndex,
@@ -1267,7 +1024,7 @@ const rebuildWorkstations = (
   state.workstationTopTwo.clear();
 
   const seen = new Set<string>();
-  const register = (furnitureId: string, multipleCopies: boolean) => {
+  const register = (furnitureId: string) => {
     if (seen.has(furnitureId)) {
       return;
     }
@@ -1279,16 +1036,17 @@ const rebuildWorkstations = (
       return;
     }
     seen.add(furnitureId);
+    const qualityEntries = Object.entries(def.workstation.qualities);
+    const multipleCopies =
+      qualityEntries.length > 0 && hasMultipleFurnitureCopies({ index, world, state, furnitureId });
     addWorkstationToState(state, furnitureId, def, multipleCopies);
   };
 
   for (const furnitureId of world.placedFurniture) {
-    const count =
-      (world.placedFurnitureCounts.get(furnitureId) ?? 1) + (state.craftableEntities.has(furnitureId) ? 1 : 0);
-    register(furnitureId, count >= 2);
+    register(furnitureId);
   }
   for (const furnitureId of state.craftableEntities) {
-    register(furnitureId, true);
+    register(furnitureId);
   }
 
   if (!worklist) {
@@ -1445,26 +1203,30 @@ const embeddedRecoverySkillLevel = (
     : SKILL_LEVEL_MIN;
 };
 
-const bestEmbeddedEntryLiquids = (params: {
+const bestEmbeddedDonorLiquids = (params: {
   readonly index: StaticReachabilityIndex;
   readonly state: ClosureState;
   readonly itemId: string;
   readonly def: ItemDef;
-  readonly entry: { readonly liquid: string; readonly volumeMicrolitres: number; readonly burnShare: number };
+  readonly donor: EmbeddedCraftedDonor;
   readonly ops: readonly ('disassembly' | 'salvage')[];
   readonly toolLevel: (quality: string) => number;
 }): Map<string, number> => {
-  const { index, state, itemId, def, entry, ops, toolLevel } = params;
-  const burnTime = def.light?.burnTimeGameHours;
+  const { index, state, itemId, def, donor, ops, toolLevel } = params;
+  // `def.light.burnTimeGameHours` is already stored in game seconds (see `lights.ts`).
+  const burnTimeGameSeconds = def.light?.burnTimeGameHours;
   const syntheticItem = {
     uid: 0,
     type: itemId,
     count: 1,
     condition: 1,
-    craftedLiquids: [{ liquid: entry.liquid, volumeMicrolitres: entry.volumeMicrolitres }],
-    ...(burnTime === undefined || entry.burnShare >= 1
+    craftedLiquids: donor.liquids.map((row) => ({
+      liquid: row.liquid,
+      volumeMicrolitres: row.volumeMicrolitres,
+    })),
+    ...(burnTimeGameSeconds === undefined || donor.burnShare >= 1
       ? {}
-      : { burnRemainingGameSeconds: burnTime * 3600 * entry.burnShare }),
+      : { burnRemainingGameSeconds: burnTimeGameSeconds * donor.burnShare }),
   };
   const bestByLiquid = new Map<string, number>();
   for (const op of ops) {
@@ -1474,25 +1236,69 @@ const bestEmbeddedEntryLiquids = (params: {
       operation: op,
     })) {
       if (out.volumeMicrolitres > 0 && hasFillableVesselForLiquid(index, state.items, out.liquid)) {
-        bestByLiquid.set(out.liquid, Math.max(bestByLiquid.get(out.liquid) ?? 0, out.volumeMicrolitres));
+        const scaled =
+          donor.count === Number.POSITIVE_INFINITY
+            ? Number.POSITIVE_INFINITY
+            : Math.min(MAX_LIQUID_MICROLITRES, out.volumeMicrolitres * donor.count);
+        bestByLiquid.set(out.liquid, Math.max(bestByLiquid.get(out.liquid) ?? 0, scaled));
       }
     }
   }
   return bestByLiquid;
 };
 
+const applyEmbeddedDonorContributions = (params: {
+  readonly ctx: DerivationCtx;
+  readonly itemId: string;
+  readonly def: ItemDef;
+  readonly donors: readonly EmbeddedCraftedDonor[];
+  readonly ops: readonly ('disassembly' | 'salvage')[];
+  readonly toolLevel: (quality: string) => number;
+}): boolean => {
+  const { ctx, itemId, def, donors, ops, toolLevel } = params;
+  const { index, state, worklist } = ctx;
+  let changed = false;
+  for (let donorIdx = 0; donorIdx < donors.length; donorIdx += 1) {
+    const donor = donors[donorIdx]!;
+    if (donor.count <= 0) {
+      continue;
+    }
+    const bestByLiquid = bestEmbeddedDonorLiquids({ index, state, itemId, def, donor, ops, toolLevel });
+    const sourceKey = `embedded:${itemId}:${donorIdx}`;
+    for (const [liquid, vol] of bestByLiquid) {
+      if (
+        setLiquidContribution({
+          index,
+          state,
+          worklist,
+          liquid,
+          sourceKey,
+          volumeMicrolitres: vol,
+          exclusiveChoices: donor.exclusiveChoices,
+        })
+      ) {
+        changed = true;
+      }
+    }
+  }
+  return changed;
+};
+
 /**
- * R2.7: Computes the best realizable liquid volume per embedded donor entry across mutually exclusive
- * eligible operations (`disassembly` vs `salvage`), updating the per-source ledger without accumulating.
+ * Computes the best realizable liquid volume per atomic embedded donor across mutually exclusive eligible
+ * operations (`disassembly` vs `salvage`), preserving compound liquids, copy multiplicity and game-second burn units.
  */
 const propagateEmbeddedLiquidRecovery = (ctx: DerivationCtx, itemId: string): boolean => {
-  const { index, world, state, worklist, tools, preserveSoleItems } = ctx;
-  const entries = world.embeddedCraftedLiquids.get(itemId);
+  const { index, world, state, tools, preserveSoleItems } = ctx;
+  const donors = world.embeddedCraftedDonors.get(itemId);
   const def = index.registry.items.get(itemId);
-  if (!(entries && entries.length > 0 && state.items.has(itemId) && def)) {
+  if (!(donors && donors.length > 0 && state.items.has(itemId) && def)) {
     return false;
   }
-  const multiple = hasMultipleItemCopies({ index, world, state, itemId });
+  const needsMulti =
+    preserveSoleItems?.has(itemId) === true ||
+    (tools && def.tool !== undefined && Object.keys(def.tool.qualities).length > 0);
+  const multiple = needsMulti && hasMultipleItemCopies({ index, world, state, itemId, preserveSoleItems });
   if (preserveSoleItems?.has(itemId) && !multiple) {
     return false;
   }
@@ -1504,29 +1310,7 @@ const propagateEmbeddedLiquidRecovery = (ctx: DerivationCtx, itemId: string): bo
   const toolLevel = tools
     ? (quality: string) => handheldLevelForModifier(state, quality, excludeItem)
     : () => MAX_TOOL_QUALITY_LEVEL;
-
-  let changed = false;
-  for (let entryIdx = 0; entryIdx < entries.length; entryIdx += 1) {
-    const entry = entries[entryIdx]!;
-    const bestByLiquid = bestEmbeddedEntryLiquids({ index, state, itemId, def, entry, ops, toolLevel });
-    const sourceKey = `embedded:${itemId}:${entryIdx}`;
-    for (const [liquid, vol] of bestByLiquid) {
-      if (
-        setLiquidContribution({
-          index,
-          state,
-          worklist,
-          liquid,
-          sourceKey,
-          volumeMicrolitres: vol,
-          exclusiveChoices: entry.exclusiveChoices,
-        })
-      ) {
-        changed = true;
-      }
-    }
-  }
-  return changed;
+  return applyEmbeddedDonorContributions({ ctx, itemId, def, donors, ops, toolLevel });
 };
 
 const propagateItemDisassembly = (
@@ -1535,12 +1319,20 @@ const propagateItemDisassembly = (
   def: ItemDef,
   add: (id: string | undefined) => void,
 ): void => {
-  const { index, world, state, tools } = ctx;
+  const { index, world, state, tools, preserveSoleItems } = ctx;
   const { disassembly } = def;
   if (!disassembly) {
     return;
   }
-  const multiple = hasMultipleItemCopies({ index, world, state, itemId });
+  const toolQualities = def.tool?.qualities;
+  const selfRelevant =
+    tools &&
+    toolQualities !== undefined &&
+    (!recoveryQualitiesMet(state, disassembly.qualities, { item: itemId }) ||
+      disassembly.yields.some(
+        (y) => y.toolModifier !== undefined && toolQualities[y.toolModifier.quality] !== undefined,
+      ));
+  const multiple = selfRelevant && hasMultipleItemCopies({ index, world, state, itemId, preserveSoleItems });
   const exclude = multiple ? undefined : { item: itemId };
   if (tools && !recoveryQualitiesMet(state, disassembly.qualities, exclude)) {
     return;
@@ -1578,12 +1370,27 @@ const propagateSpentCaseForItem = (
   }
 };
 
+const canUnpackItem = (ctx: DerivationCtx, itemId: string, def: ItemDef): boolean => {
+  if (!def.unpack) {
+    return false;
+  }
+  const { index, world, state, tools, preserveSoleItems } = ctx;
+  if (!tools || recoveryQualitiesMet(state, def.unpack.qualities, { item: itemId })) {
+    return true;
+  }
+  return (
+    def.tool !== undefined &&
+    recoveryQualitiesMet(state, def.unpack.qualities) &&
+    hasMultipleItemCopies({ index, world, state, itemId, preserveSoleItems })
+  );
+};
+
 const propagateSingleItemDerivation = (
   ctx: DerivationCtx,
   itemId: string,
   add: (id: string | undefined) => void,
 ): void => {
-  const { index, world, state, tools, preserveSoleItems } = ctx;
+  const { index, world, state, preserveSoleItems } = ctx;
   state.stats.itemPropagations += 1;
   const def = index.registry.items.get(itemId);
   if (!def) {
@@ -1596,10 +1403,13 @@ const propagateSingleItemDerivation = (
     }
     add(def.consumableSlot?.comesWith);
   }
-  if (def.unpack && (!tools || recoveryQualitiesMet(state, def.unpack.qualities, { item: itemId }))) {
-    add(def.unpack.item);
+  if (canUnpackItem(ctx, itemId, def)) {
+    add(def.unpack!.item);
   }
-  if (!(preserveSoleItems?.has(itemId) === true && !hasMultipleItemCopies({ index, world, state, itemId }))) {
+  const solePreserved =
+    preserveSoleItems?.has(itemId) === true &&
+    !hasMultipleItemCopies({ index, world, state, itemId, preserveSoleItems });
+  if (!solePreserved) {
     for (const output of def.salvage ?? []) {
       add(output.item);
     }
@@ -1613,14 +1423,19 @@ const propagateFurnitureParts = (
   furnitureId: string,
   add: (id: string | undefined, housingOwner?: string) => void,
 ): void => {
-  const { index, world, state, tools } = ctx;
-  if (!world.destructibleFurniture.has(furnitureId)) {
+  const { index, world, state, tools, preserveSoleItems } = ctx;
+  if (!hasDestructibleFurniture(world, furnitureId)) {
     return;
   }
   const blueprint = index.partBlueprintByFurniture.get(furnitureId);
-  const among = blueprint?.failure?.among ?? [];
-  const housingOwner = (world.placedFurnitureCounts.get(furnitureId) ?? 0) >= 2 ? undefined : furnitureId;
-  for (const slot of blueprint?.slots ?? []) {
+  if (!blueprint || blueprint.slots.length === 0) {
+    return;
+  }
+  const among = blueprint.failure?.among ?? [];
+  const housingOwner = hasMultipleFurnitureCopies({ index, world, state, furnitureId, preserveSoleItems })
+    ? undefined
+    : furnitureId;
+  for (const slot of blueprint.slots) {
     if (
       !tools ||
       (recoveryQualitiesMet(state, slot.service.qualities) &&
@@ -1649,14 +1464,16 @@ const propagateFurnitureTakeApart = (
   if (!yieldWork) {
     return;
   }
-  const { index, world, state, tools } = ctx;
+  const { index, world, state, tools, preserveSoleItems } = ctx;
   if (!isFurnitureRemovableInState(world, state, furnitureId)) {
     return;
   }
-  const copies =
-    (world.placedFurnitureCounts.get(furnitureId) ?? 0) + (state.craftableEntities.has(furnitureId) ? 1 : 0);
-  const exclude = copies >= 2 ? undefined : { furniture: furnitureId };
-  if (tools && !recoveryQualitiesMet(state, yieldWork.qualities, exclude)) {
+  const readyWithoutSelf = !tools || recoveryQualitiesMet(state, yieldWork.qualities, { furniture: furnitureId });
+  const readyWithMulti =
+    def.workstation !== undefined &&
+    recoveryQualitiesMet(state, yieldWork.qualities) &&
+    hasMultipleFurnitureCopies({ index, world, state, furnitureId, preserveSoleItems });
+  if (!(readyWithoutSelf || readyWithMulti)) {
     return;
   }
   const skillLevel = claimed(index.registry.skills, yieldWork.skill)
@@ -1668,13 +1485,13 @@ const propagateFurnitureTakeApart = (
   }
 };
 
-/** R2.8: Essential shelter pieces in structural-floor mode stay standing providers and never yield destructive outputs. */
+/** Essential shelter pieces in structural-floor mode stay standing providers and never yield destructive outputs. */
 const propagateSingleFurnitureDerivation = (
   ctx: DerivationCtx,
   furnitureId: string,
   add: (id: string | undefined, housingOwner?: string) => void,
 ): void => {
-  if (!(ctx.world.destructibleFurniture.has(furnitureId) || ctx.state.craftableEntities.has(furnitureId))) {
+  if (!(hasDestructibleFurniture(ctx.world, furnitureId) || ctx.state.craftableEntities.has(furnitureId))) {
     return;
   }
   const def = ctx.index.registry.furniture.get(furnitureId);
@@ -1769,7 +1586,7 @@ const refreshConditionalFurnitureRemovals = (ctx: DerivationCtx): boolean => {
   const { index, world, state, worklist, tools } = ctx;
   let changed = false;
   for (const [idx, cond] of world.conditionallyRemovableFurniture.entries()) {
-    if (worklist.unlockedConditionalIndices.has(idx) || !world.destructibleFurniture.has(cond.furniture)) {
+    if (worklist.unlockedConditionalIndices.has(idx) || !hasDestructibleFurniture(world, cond.furniture)) {
       continue;
     }
     const unblocked =
@@ -1851,16 +1668,15 @@ const propagateReplenishingDisassembly = (params: {
   readonly def: ItemDef;
   readonly add: (id: string | undefined) => void;
 }): void => {
-  const { index, world, state, itemId, def, add } = params;
-  const multiple = hasMultipleItemCopies({ index, world, state, itemId });
-  const exclude = multiple ? undefined : { item: itemId };
-  if (!(def.disassembly && recoveryQualitiesMet(state, def.disassembly.qualities, exclude))) {
+  const { index, state, def, add } = params;
+  // Replenishing items have unbounded copies, so they never lose their own quality while disassembling one copy.
+  if (!(def.disassembly && recoveryQualitiesMet(state, def.disassembly.qualities))) {
     return;
   }
   const skillLevel = claimed(index.registry.skills, def.disassembly.skill)
     ? (state.skills.get(def.disassembly.skill) ?? SKILL_LEVEL_MIN)
     : SKILL_LEVEL_MIN;
-  const toolLevel = (quality: string) => handheldLevelForModifier(state, quality, multiple ? undefined : itemId);
+  const toolLevel = (quality: string) => handheldLevelForModifier(state, quality);
   for (const output of disassemblyOutputs(def, skillLevel, toolLevel, 'disassembly')) {
     add(output.item);
   }
@@ -2016,42 +1832,177 @@ const computeReplenishingPool = (
   return { items, liquids };
 };
 
-const refreshCraftedVesselCap = (
-  refs: ClosureRefs,
-  itemId: string,
-  def: ItemDef,
-  sharedMemo: Map<string, number>,
-): boolean => {
-  const { index, world, state, worklist } = refs;
-  const { vessel } = def;
-  if (!(vessel?.initialContents.kind === 'filled' && vessel.initialContents.volumeMicrolitres > 0)) {
-    return false;
+const sumLiquidWithoutKey = (bySource: ReadonlyMap<string, number> | undefined, skipKey: string): number => {
+  if (!bySource) {
+    return 0;
   }
-  const { fromCraft } = computeTotalItemCopies({ index, world, state, itemId, directOnly: false, sharedMemo });
-  const copies = Math.max(1, fromCraft);
-  const vol =
-    copies === Number.POSITIVE_INFINITY
-      ? Number.POSITIVE_INFINITY
-      : Math.min(MAX_LIQUID_MICROLITRES, copies * vessel.initialContents.volumeMicrolitres);
-  return setLiquidContribution({
-    index,
-    state,
-    worklist,
-    liquid: vessel.initialContents.liquid,
-    sourceKey: `craftedVessel:${itemId}`,
-    volumeMicrolitres: vol,
-  });
+  let sum = 0;
+  for (const [key, v] of bySource) {
+    if (key === skipKey) {
+      continue;
+    }
+    if (v === Number.POSITIVE_INFINITY) {
+      return Number.POSITIVE_INFINITY;
+    }
+    sum = Math.min(MAX_LIQUID_MICROLITRES, sum + v);
+  }
+  return sum;
 };
 
-const refreshCraftedToolQualities = (
+const replaceLiquidSourceContribution = (params: {
+  readonly contributions: Map<string, Map<string, number>>;
+  readonly totals: Map<string, number>;
+  readonly liquid: string;
+  readonly sourceKey: string;
+  readonly volumeMicrolitres: number;
+}): boolean => {
+  const { contributions, totals, liquid, sourceKey, volumeMicrolitres } = params;
+  let bySource = contributions.get(liquid);
+  if (!bySource) {
+    if (volumeMicrolitres <= 0) {
+      return false;
+    }
+    bySource = new Map();
+    contributions.set(liquid, bySource);
+  }
+  const prevSource = bySource.get(sourceKey) ?? 0;
+  if (Math.abs(volumeMicrolitres - prevSource) <= EPSILON) {
+    return false;
+  }
+  if (volumeMicrolitres <= 0) {
+    bySource.delete(sourceKey);
+  } else {
+    bySource.set(sourceKey, volumeMicrolitres);
+  }
+  const prevTotal = totals.get(liquid) ?? 0;
+  const nextTotal = sumSourceContributions(bySource);
+  totals.set(liquid, nextTotal);
+  return Math.abs(nextTotal - prevTotal) > EPSILON;
+};
+
+const collectProducedVesselsByLiquid = (
+  index: StaticReachabilityIndex,
+  state: ClosureState,
+): Map<string, Map<string, number>> => {
+  const vesselsByLiquid = new Map<string, Map<string, number>>();
+  for (const itemId of state.freshlyProducedItems) {
+    const vessel = index.registry.items.get(itemId)?.vessel;
+    if (!(vessel?.initialContents.kind === 'filled' && vessel.initialContents.volumeMicrolitres > 0)) {
+      continue;
+    }
+    const { liquid, volumeMicrolitres } = vessel.initialContents;
+    let weights = vesselsByLiquid.get(liquid);
+    if (!weights) {
+      weights = new Map();
+      vesselsByLiquid.set(liquid, weights);
+    }
+    weights.set(itemId, volumeMicrolitres);
+  }
+  return vesselsByLiquid;
+};
+
+const refreshSingleProducedLiquid = (params: {
+  readonly refs: ClosureRefs;
+  readonly view: ConstructiveClosureView;
+  readonly directNonCrafted: ReadonlyMap<string, number>;
+  readonly liquid: string;
+  readonly vesselWeights: ReadonlyMap<string, number>;
+}): boolean => {
+  const { refs, view, directNonCrafted, liquid, vesselWeights } = params;
+  const { index, world, state, worklist } = refs;
+  let changed = false;
+  if (!state.filledLiquids.has(liquid)) {
+    state.filledLiquids.add(liquid);
+    enqueueScopedRecipes(worklist, index.recipesByInputLiquid.get(liquid));
+    worklist.skillsDirty = true;
+    worklist.powerDirty = true;
+    changed = true;
+  }
+  const directRes = solveConstructiveMaxTarget({
+    index,
+    world,
+    state: view,
+    directOnly: true,
+    producedItemWeights: vesselWeights,
+    liquidWeights: new Map([[liquid, 1]]),
+    baseLiquidVolumeOverride: directNonCrafted,
+    goal: Number.POSITIVE_INFINITY,
+  });
+  const margRes = solveConstructiveMaxTarget({
+    index,
+    world,
+    state: view,
+    directOnly: false,
+    producedItemWeights: vesselWeights,
+    liquidWeights: new Map([[liquid, 1]]),
+    baseLiquidVolumeOverride: directNonCrafted,
+    goal: Number.POSITIVE_INFINITY,
+  });
+  noteConstructiveUnproven(state, `liquid:${liquid}`, directRes.unproven || margRes.unproven);
+
+  const directBase = directNonCrafted.get(liquid) ?? 0;
+  const directExtra =
+    directRes.value === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.max(0, directRes.value - directBase);
+  const margBase = sumLiquidWithoutKey(state.liquidContributions.get(liquid), 'craftedVessels:joint');
+  const margExtra =
+    margRes.value === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.max(0, margRes.value - margBase);
+
+  const directChanged = replaceLiquidSourceContribution({
+    contributions: state.directLiquidContributions,
+    totals: state.directLiquidVolumeMicrolitres,
+    liquid,
+    sourceKey: 'craftedVessels:joint',
+    volumeMicrolitres: directExtra,
+  });
+  const margChanged = replaceLiquidSourceContribution({
+    contributions: state.liquidContributions,
+    totals: state.liquidVolumeMicrolitres,
+    liquid,
+    sourceKey: 'craftedVessels:joint',
+    volumeMicrolitres: margExtra,
+  });
+  if (directChanged || margChanged) {
+    worklist.powerDirty = true;
+    changed = true;
+  }
+  return changed;
+};
+
+const refreshProducedVesselLiquids = (refs: ClosureRefs, preserveSoleItems?: ReadonlySet<string>): boolean => {
+  const { index, world, state } = refs;
+  const vesselsByLiquid = collectProducedVesselsByLiquid(index, state);
+  if (vesselsByLiquid.size === 0) {
+    return false;
+  }
+  const directNonCrafted = new Map<string, number>();
+  for (const [liq, bySource] of state.directLiquidContributions) {
+    const base = sumLiquidWithoutKey(bySource, 'craftedVessels:joint');
+    if (base > 0) {
+      directNonCrafted.set(liq, base);
+    }
+  }
+  const view = toConstructiveView(index, world, state, preserveSoleItems);
+  let changed = false;
+  for (const [liquid, vesselWeights] of vesselsByLiquid) {
+    if (refreshSingleProducedLiquid({ refs, view, directNonCrafted, liquid, vesselWeights })) {
+      changed = true;
+    }
+  }
+  return changed;
+};
+
+const refreshToolMultiplicity = (
   refs: ClosureRefs,
   itemId: string,
   def: ItemDef,
-  sharedMemo: Map<string, number>,
+  preserveSoleItems?: ReadonlySet<string>,
 ): boolean => {
   const { index, world, state } = refs;
   const qualityEntries = Object.entries(def.tool?.qualities ?? {});
-  if (qualityEntries.length === 0 || !hasMultipleItemCopies({ index, world, state, itemId, sharedMemo })) {
+  const needsMulti = qualityEntries.some(
+    ([quality, level]) => topTwoExcluding(state.handheldTopTwo, quality, itemId) < level,
+  );
+  if (!(needsMulti && hasMultipleItemCopies({ index, world, state, itemId, preserveSoleItems }))) {
     return false;
   }
   let changed = false;
@@ -2064,53 +2015,96 @@ const refreshCraftedToolQualities = (
   return changed;
 };
 
-const refreshCraftedCaps = (refs: ClosureRefs): boolean => {
+const refreshCableCaps = (refs: ClosureRefs, preserveSoleItems?: ReadonlySet<string>): boolean => {
   const { index, world, state, worklist } = refs;
-  if (state.capSensitiveCraftables.size === 0) {
+  const nextDirectCables = computeCableCount({ index, world, state, directOnly: true, preserveSoleItems });
+  const nextMarginalCables = computeCableCount({ index, world, state, directOnly: false, preserveSoleItems });
+  if (nextDirectCables === state.lastDirectCableCount && nextMarginalCables === state.lastMarginalCableCount) {
     return false;
   }
-  state.replenishing = computeReplenishingPool(index, world, state, worklist.scopeRecipeMap);
-  const sharedMemo = new Map<string, number>();
+  state.lastDirectCableCount = nextDirectCables;
+  state.lastMarginalCableCount = nextMarginalCables;
+  worklist.powerDirty = true;
+  return true;
+};
+
+const refreshWorkstationMultiplicity = (refs: ClosureRefs, preserveSoleItems?: ReadonlySet<string>): boolean => {
+  const { index, world, state, worklist } = refs;
   let changed = false;
-  for (const itemId of state.capSensitiveCraftables) {
-    const def = index.registry.items.get(itemId);
-    if (!def) {
-      continue;
+  for (const entityId of state.craftableEntities) {
+    const def = index.registry.furniture.get(entityId);
+    const hasQualities = def?.workstation !== undefined && Object.keys(def.workstation.qualities).length > 0;
+    if (
+      hasQualities &&
+      !state.multiCopyEntities.has(entityId) &&
+      hasMultipleFurnitureCopies({ index, world, state, furnitureId: entityId, preserveSoleItems })
+    ) {
+      worklist.workstationsDirty = true;
+      changed = true;
     }
-    changed = refreshCraftedVesselCap(refs, itemId, def, sharedMemo) || changed;
-    changed = refreshCraftedToolQualities(refs, itemId, def, sharedMemo) || changed;
   }
   return changed;
 };
 
+const refreshCraftedCaps = (refs: ClosureRefs, preserveSoleItems?: ReadonlySet<string>): boolean => {
+  const { index, world, state, worklist } = refs;
+  if (state.capSensitiveItems.size === 0 && state.craftableEntities.size === 0) {
+    return false;
+  }
+  state.replenishing = computeReplenishingPool(index, world, state, worklist.scopeRecipeMap);
+  let changed = refreshProducedVesselLiquids(refs, preserveSoleItems);
+  let hasCapSensitiveCable = false;
+  for (const itemId of state.capSensitiveItems) {
+    const def = index.registry.items.get(itemId);
+    if (!def) {
+      continue;
+    }
+    if (def.cable !== undefined) {
+      hasCapSensitiveCable = true;
+    }
+    changed = refreshToolMultiplicity(refs, itemId, def, preserveSoleItems) || changed;
+  }
+  if (hasCapSensitiveCable && refreshCableCaps(refs, preserveSoleItems)) {
+    changed = true;
+  }
+  return refreshWorkstationMultiplicity(refs, preserveSoleItems) || changed;
+};
+
 // ---- Power & charger integration ----
 
-const computeCableCount = (
-  index: StaticReachabilityIndex,
-  world: WorldSources,
-  state: ClosureState,
-  directOnly: boolean,
-): number => {
-  const sharedMemo = new Map<string, number>();
-  let total = 0;
+const computeCableCount = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly state: ClosureState;
+  readonly directOnly: boolean;
+  readonly preserveSoleItems?: ReadonlySet<string> | undefined;
+}): number => {
+  const { index, world, state, directOnly, preserveSoleItems } = params;
+  const weights = new Map<string, number>();
   for (const cableId of index.cableItems) {
     if (!state.items.has(cableId)) {
       continue;
     }
     if (state.replenishing.items.has(cableId)) {
+      state.constructiveUnproven.delete(`cables:${directOnly ? 'direct' : 'marginal'}`);
       return Number.POSITIVE_INFINITY;
     }
-    const baseCap = (directOnly ? world.directFiniteItemCaps.get(cableId) : world.finiteItemCaps.get(cableId)) ?? 0;
-    const craftExtra = state.craftableItems.has(cableId)
-      ? computeTotalItemCopies({ index, world, state, itemId: cableId, directOnly, sharedMemo }).fromCraft
-      : 0;
-    const combined = addBounded(baseCap, craftExtra);
-    if (combined === Number.POSITIVE_INFINITY) {
-      return Number.POSITIVE_INFINITY;
-    }
-    total = addBounded(total, combined);
+    weights.set(cableId, 1);
   }
-  return total;
+  if (weights.size === 0) {
+    state.constructiveUnproven.delete(`cables:${directOnly ? 'direct' : 'marginal'}`);
+    return 0;
+  }
+  const res = solveConstructiveMaxTarget({
+    index,
+    world,
+    state: toConstructiveView(index, world, state, preserveSoleItems),
+    directOnly,
+    itemWeights: weights,
+    goal: Number.POSITIVE_INFINITY,
+  });
+  noteConstructiveUnproven(state, `cables:${directOnly ? 'direct' : 'marginal'}`, res.unproven);
+  return res.value;
 };
 
 const bestChargedFillForItem = (
@@ -2154,14 +2148,14 @@ const rechargeReachableBatteries = (
   return changed;
 };
 
-const stepClosurePower = (
-  index: StaticReachabilityIndex,
-  world: WorldSources,
-  state: ClosureState,
-  worklist: ClosureWorklist,
-): boolean => {
+const stepClosurePower = (refs: ClosureRefs, preserveSoleItems?: ReadonlySet<string>): boolean => {
+  const { index, world, state, worklist } = refs;
   state.replenishing = computeReplenishingPool(index, world, state, worklist.scopeRecipeMap);
   const prevCover = state.power.maxCoverGameSecondsByFurniture;
+  const directCableCount = computeCableCount({ index, world, state, directOnly: true, preserveSoleItems });
+  const cableCount = computeCableCount({ index, world, state, directOnly: false, preserveSoleItems });
+  state.lastDirectCableCount = directCableCount;
+  state.lastMarginalCableCount = cableCount;
   const nextPower = evaluatePowerState({
     registry: index.registry,
     index,
@@ -2177,8 +2171,8 @@ const stepClosurePower = (
     placementChoiceGroups: world.placementChoiceGroups,
     skills: state.skills,
     canMeetQualities: (qualities) => recoveryQualitiesMet(state, qualities),
-    cableCount: computeCableCount(index, world, state, false),
-    directCableCount: computeCableCount(index, world, state, true),
+    cableCount,
+    directCableCount,
   });
   let changed =
     nextPower.operationalMachines.size !== state.power.operationalMachines.size ||
@@ -2288,7 +2282,7 @@ const evaluatePendingRecipe = (refs: ClosureRefs, recipeId: string, tools: boole
   if (!state.executableRecipes.has(recipeId)) {
     state.executableRecipes.add(recipeId);
     worklist.skillsDirty = true;
-    if (state.capSensitiveCraftables.size > 0) {
+    if (state.capSensitiveItems.size > 0 || state.craftableEntities.size > 0) {
       worklist.craftedCapsDirty = true;
     }
   }
@@ -2380,7 +2374,6 @@ const createClosureStateAndWorklist = (params: {
     }
   }
   const state: ClosureState = {
-    worldDerivedCopies: buildWorldDerivedCopyIndex(index, world),
     items: new Set(),
     freshlyProducedItems: new Set(),
     soleHousingSource: new Map(),
@@ -2397,9 +2390,12 @@ const createClosureStateAndWorklist = (params: {
     craftableBlocks: new Set(),
     craftableBoardings: new Set(),
     craftableItems: new Set(),
-    capSensitiveCraftables: new Set(),
+    capSensitiveItems: new Set(),
+    multiCopyItems: new Set(),
+    multiCopyEntities: new Set(),
     unlockedConditionalFurniture: new Set(),
     knowledge: new Set(known),
+    nonSkillKnowledge: new Set(known),
     skills: new Map(startingSkills),
     workstations: new Set(),
     unpoweredWorkstations: new Set(),
@@ -2415,16 +2411,22 @@ const createClosureStateAndWorklist = (params: {
       maxCoverGameSecondsByFurniture: new Map(),
       unprovenTargets: new Set(),
     },
+    lastDirectCableCount: -1,
+    lastMarginalCableCount: -1,
     hasIgniter: false,
     stats: { recipeEvaluations: 0, itemPropagations: 0 },
+    constructiveUnproven: new Set(),
     unproven: [],
   };
+  const destructibleIds = [...world.destructibleFurnitureCounts.entries()]
+    .filter(([, count]) => count > 0)
+    .map(([id]) => id);
   const worklist: ClosureWorklist = {
     scopeRecipeMap,
     scopedRepairRecipes,
     pendingItems: new Set(),
     pendingRecipes: new Set(),
-    pendingFurniture: new Set(world.destructibleFurniture),
+    pendingFurniture: new Set(destructibleIds),
     pendingBoardings: new Set(world.placedBoardings),
     pendingBlocks: new Set(world.placedBlocks),
     pendingEmbeddedLiquidItems: new Set(),
@@ -2481,11 +2483,15 @@ const stepClosureSkills = (params: {
   return true;
 };
 
-const stepClosurePowerOrWorkstations = (refs: ClosureRefs, tools: boolean): boolean => {
+const stepClosurePowerOrWorkstations = (
+  refs: ClosureRefs,
+  tools: boolean,
+  preserveSoleItems?: ReadonlySet<string>,
+): boolean => {
   const { index, world, state, worklist } = refs;
   if (tools && worklist.powerDirty) {
     worklist.powerDirty = false;
-    return stepClosurePower(index, world, state, worklist);
+    return stepClosurePower(refs, preserveSoleItems);
   }
   if (worklist.workstationsDirty) {
     worklist.workstationsDirty = false;
@@ -2515,10 +2521,10 @@ const stepClosureIteration = (params: {
 
   if (!changed && worklist.craftedCapsDirty) {
     worklist.craftedCapsDirty = false;
-    changed = refreshCraftedCaps(refs) || changed;
+    changed = refreshCraftedCaps(refs, derivCtx.preserveSoleItems) || changed;
   }
   if (!changed && tools && worklist.powerDirty) {
-    changed = stepClosurePowerOrWorkstations(refs, tools);
+    changed = stepClosurePowerOrWorkstations(refs, tools, derivCtx.preserveSoleItems);
   }
   const settled = !(changed || hasPendingClosureWork(worklist, tools));
   if (settled && skillEngine && worklist.skillsDirty) {
@@ -2565,6 +2571,7 @@ const runClosure = ({
     cartridges: state.cartridges,
     craftableEntities: state.craftableEntities,
     craftableBlocks: state.craftableBlocks,
+    nonSkillKnowledge: state.nonSkillKnowledge,
     skills: state.skills,
     unpoweredWorkstations: state.unpoweredWorkstations,
     workstationBonuses: state.workstationBonuses,
@@ -2575,7 +2582,7 @@ const runClosure = ({
     recoveryQualitiesMet: (qualities, exclude) => recoveryQualitiesMet(state, qualities, exclude),
     handheldLevelForModifier: (quality, excludeItem) => handheldLevelForModifier(state, quality, excludeItem),
     hasFillableVesselFor: (liquid) => hasFillableVesselForLiquid(index, state.items, liquid),
-    hasMultipleCopies: (itemId) => hasMultipleItemCopies({ index, world, state, itemId }),
+    hasMultipleCopies: (itemId) => hasMultipleItemCopies({ index, world, state, itemId, preserveSoleItems }),
   };
 
   advanceSkillUnlocks(index, state, worklist);
@@ -2589,7 +2596,14 @@ const runClosure = ({
     state.unproven.push({
       code: 'unproven-power-subset',
       path: `furniture:${furnId}.power`,
-      message: `power subset search cap reached for "${furnId}" before proving self-sustaining cover`,
+      message: `power evaluation bound (subset search, joint liquid frontier or simulation cycle cap) reached for "${furnId}" before proving self-sustaining cover`,
+    });
+  }
+  for (const key of [...state.constructiveUnproven].sort(compareCodeUnits)) {
+    state.unproven.push({
+      code: 'unproven-constructive-bound',
+      path: key,
+      message: `constructive realizable-copy search cap reached for "${key}" before proving goal`,
     });
   }
   if (skillEngine) {
@@ -2905,6 +2919,9 @@ export const checkReachability = (
     craftableEntities: toolState.craftableEntities,
     craftableBlocks: toolState.craftableBlocks,
     craftableItems: toolState.craftableItems,
+    multiCopyItems: toolState.multiCopyItems as ReadonlySet<string>,
+    multiCopyEntities: toolState.multiCopyEntities as ReadonlySet<string>,
+    maxConsumableFill: toolState.maxConsumableFill as ReadonlyMap<string, number>,
     executableRecipes: toolState.executableRecipes,
     workstations: toolState.workstations,
     operationalMachines: toolState.power.operationalMachines,
@@ -2967,7 +2984,8 @@ const worldWithoutPreexistingClampingStations = (registry: Registry, world: Worl
   return {
     ...world,
     placedFurniture: filterSet(world.placedFurniture),
-    destructibleFurniture: filterSet(world.destructibleFurniture),
+    destructibleFurnitureCounts: filterMap(world.destructibleFurnitureCounts),
+    directDestructibleFurnitureCounts: filterMap(world.directDestructibleFurnitureCounts),
     placedFurnitureCounts: filterMap(world.placedFurnitureCounts),
     directPlacedFurnitureCounts: filterMap(world.directPlacedFurnitureCounts),
     removableFurnitureCounts: filterMap(world.removableFurnitureCounts),
@@ -2979,24 +2997,23 @@ const worldWithoutPreexistingClampingStations = (registry: Registry, world: Worl
 };
 
 const furnitureYieldsPositivePlank = (
-  registry: Registry,
+  index: StaticReachabilityIndex,
   world: WorldSources,
   state: ClosureState,
   furnitureId: string,
 ): boolean => {
-  if (!world.destructibleFurniture.has(furnitureId)) {
+  if (!hasDestructibleFurniture(world, furnitureId)) {
     return false;
   }
-  const yieldWork = registry.furniture.get(furnitureId)?.takeApart?.yield;
+  const yieldWork = index.registry.furniture.get(furnitureId)?.takeApart?.yield;
   if (!yieldWork) {
     return false;
   }
-  const copies =
-    (world.placedFurnitureCounts.get(furnitureId) ?? 0) + (state.craftableEntities.has(furnitureId) ? 1 : 0);
-  if (!recoveryQualitiesMet(state, yieldWork.qualities, copies >= 2 ? undefined : { furniture: furnitureId })) {
+  const multiple = hasMultipleFurnitureCopies({ index, world, state, furnitureId });
+  if (!recoveryQualitiesMet(state, yieldWork.qualities, multiple ? undefined : { furniture: furnitureId })) {
     return false;
   }
-  const skillLevel = claimed(registry.skills, yieldWork.skill)
+  const skillLevel = claimed(index.registry.skills, yieldWork.skill)
     ? (state.skills.get(yieldWork.skill) ?? SKILL_LEVEL_MIN)
     : SKILL_LEVEL_MIN;
   const outputs = pieceDisassemblyOutputs(yieldWork, skillLevel, collectYieldToolLevels(state, yieldWork.yields, true));
@@ -3004,12 +3021,12 @@ const furnitureYieldsPositivePlank = (
 };
 
 const hasEligibleNonEssentialPlankFurnitureWitness = (
-  registry: Registry,
+  index: StaticReachabilityIndex,
   world: WorldSources,
   state: ClosureState,
 ): boolean => {
   for (const [furnitureId, removableCount] of world.removableFurnitureCounts) {
-    if (removableCount > 0 && furnitureYieldsPositivePlank(registry, world, state, furnitureId)) {
+    if (removableCount > 0 && furnitureYieldsPositivePlank(index, world, state, furnitureId)) {
       return true;
     }
   }
@@ -3076,7 +3093,7 @@ export const checkHoldoutStructuralFloor = (
       message: 'Holdout guaranteed structural floor lacks a physical handheld hammering>=1 tool without random loot',
     });
   }
-  if (!hasEligibleNonEssentialPlankFurnitureWitness(registry, world, state)) {
+  if (!hasEligibleNonEssentialPlankFurnitureWitness(index, world, state)) {
     issues.push({
       code: 'holdout-floor-plank',
       path: '.asks',
@@ -3097,7 +3114,11 @@ export const checkHoldoutStructuralFloor = (
     advanceSkills: true,
     preserveSoleItems,
   });
-  issues.push(...benchState.unproven);
+  for (const diag of benchState.unproven) {
+    if (!issues.some((i) => i.code === diag.code && i.path === diag.path && i.message === diag.message)) {
+      issues.push(diag);
+    }
+  }
   const clampingStationOk =
     benchState.craftableEntities.has('workbench') &&
     benchState.workstations.has('workbench') &&
@@ -3366,7 +3387,11 @@ export const checkHoldoutZeroBook = (
   const { coreRecipes, issues } = collectCoreStageRecipes(recipes);
   issues.push(...toolState.unproven);
   if (benchState !== toolState) {
-    issues.push(...benchState.unproven);
+    for (const diag of benchState.unproven) {
+      if (!issues.some((i) => i.code === diag.code && i.path === diag.path && i.message === diag.message)) {
+        issues.push(diag);
+      }
+    }
   }
   for (const diag of recipeDiagnostics({
     index,
@@ -3464,6 +3489,8 @@ interface SinkContext {
   readonly reachableItems: ReadonlySet<string>;
   readonly filledLiquids: ReadonlySet<string>;
   readonly craftableItems: ReadonlySet<string>;
+  readonly craftableBlocks: ReadonlySet<string>;
+  readonly maxConsumableFill: ReadonlyMap<string, number>;
   readonly executableRecipeIds: ReadonlySet<string>;
   readonly recipeInputItems: ReadonlySet<string>;
   readonly usedToolQualityMinLevel: ReadonlyMap<string, number>;
@@ -3899,50 +3926,248 @@ const collectVehicleSinks = (params: {
   return { mounts, addonFloors };
 };
 
-const recordItemSinkQualities = (params: {
-  readonly registry: Registry;
+const buildStandaloneSinkConstructiveView = (params: {
   readonly world: WorldSources;
   readonly reachableItems: ReadonlySet<string>;
-  readonly craftableItems: ReadonlySet<string>;
+  readonly filledLiquids: ReadonlySet<string>;
+  readonly craftableEntities: ReadonlySet<string>;
+  readonly executableRecipeIds: ReadonlySet<string>;
+  readonly skills: ReadonlyMap<string, number>;
+  readonly baseQualities: ReadonlyMap<string, TopTwoTracker>;
+}): ConstructiveClosureView => {
+  const { world, reachableItems, filledLiquids, craftableEntities, executableRecipeIds, skills, baseQualities } =
+    params;
+  const excludeKey = (exclude?: { readonly item?: string; readonly furniture?: string }): string | undefined => {
+    if (exclude?.item !== undefined) {
+      return `item:${exclude.item}`;
+    }
+    if (exclude?.furniture !== undefined) {
+      return `furn:${exclude.furniture}`;
+    }
+    return undefined;
+  };
+  return {
+    items: reachableItems,
+    filledLiquids,
+    craftableEntities,
+    unlockedConditionalFurniture: new Set(),
+    executableRecipes: executableRecipeIds,
+    skills,
+    replenishingItems: world.replenishingItems,
+    replenishingLiquids: new Set(),
+    liquidVolumeMicrolitres: world.liquidVolumeMicrolitres,
+    directLiquidVolumeMicrolitres: world.directLiquidVolumeMicrolitres,
+    recoveryQualitiesMet: (qualities, exclude) => allQualitiesMetIn(baseQualities, qualities, excludeKey(exclude)),
+    handheldLevelForModifier: (quality, excludeItem) =>
+      Math.min(
+        MAX_TOOL_QUALITY_LEVEL,
+        topTwoExcluding(baseQualities, quality, excludeItem ? `item:${excludeItem}` : undefined),
+      ),
+    computeRecipeOperatingMaxRuns: () => Number.POSITIVE_INFINITY,
+  };
+};
+
+const recordItemSinkQualities = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly reachableItems: ReadonlySet<string>;
+  readonly multiCopyItems?: ReadonlySet<string> | undefined;
+  readonly standaloneView?: ConstructiveClosureView | undefined;
   readonly qualities: Map<string, TopTwoTracker>;
 }): void => {
-  const { registry, world, reachableItems, craftableItems, qualities } = params;
+  const { index, world, reachableItems, multiCopyItems, standaloneView, qualities } = params;
   for (const itemId of reachableItems) {
-    const def = registry.items.get(itemId);
+    const def = index.registry.items.get(itemId);
     if (!def?.tool) {
       continue;
     }
-    const multiple =
-      (world.finiteItemCaps.get(itemId) ?? 0) >= 2 || craftableItems.has(itemId) || world.replenishingItems.has(itemId);
+    let multiple: boolean;
+    if (multiCopyItems !== undefined) {
+      multiple = multiCopyItems.has(itemId);
+    } else if ((world.directFiniteItemCaps.get(itemId) ?? 0) >= 2 || world.replenishingItems.has(itemId)) {
+      multiple = true;
+    } else if (standaloneView) {
+      multiple =
+        solveConstructiveMaxTarget({
+          index,
+          world,
+          state: standaloneView,
+          directOnly: false,
+          itemWeights: new Map([[itemId, 1]]),
+          goal: 2,
+          stopBelowGoal: true,
+        }).value >= 2;
+    } else {
+      multiple = false;
+    }
     for (const [q, level] of Object.entries(def.tool.qualities)) {
       recordTopTwo(qualities, q, { owner: `item:${itemId}`, level, multipleCopies: multiple });
     }
   }
 };
 
-const buildAvailableQualities = (params: {
+const seedStandaloneBaseQualities = (params: {
   readonly registry: Registry;
   readonly world: WorldSources;
   readonly reachableItems: ReadonlySet<string>;
-  readonly craftableItems: ReadonlySet<string>;
+  readonly allFurniture: ReadonlySet<string>;
+  readonly operationalMachines: ReadonlySet<string>;
+}): Map<string, TopTwoTracker> => {
+  const { registry, world, reachableItems, allFurniture, operationalMachines } = params;
+  const seedBase = new Map<string, TopTwoTracker>();
+  for (const itemId of reachableItems) {
+    const def = registry.items.get(itemId);
+    if (!def?.tool) {
+      continue;
+    }
+    const directMulti = (world.directFiniteItemCaps.get(itemId) ?? 0) >= 2 || world.replenishingItems.has(itemId);
+    for (const [q, level] of Object.entries(def.tool.qualities)) {
+      recordTopTwo(seedBase, q, { owner: `item:${itemId}`, level, multipleCopies: directMulti });
+    }
+  }
+  for (const furnId of allFurniture) {
+    const def = registry.furniture.get(furnId);
+    if (!def?.workstation || (isMachine(def) && !operationalMachines.has(furnId))) {
+      continue;
+    }
+    const directMulti = (world.directPlacedFurnitureCounts.get(furnId) ?? 0) >= 2;
+    for (const [q, level] of Object.entries(def.workstation.qualities)) {
+      recordTopTwo(seedBase, q, { owner: `furn:${furnId}`, level, multipleCopies: directMulti });
+    }
+  }
+  return seedBase;
+};
+
+const resolveFurnitureMultipleCopies = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly furnitureId: string;
+  readonly craftableEntities: ReadonlySet<string>;
+  readonly multiCopyEntities?: ReadonlySet<string> | undefined;
+  readonly standaloneView?: ConstructiveClosureView | undefined;
+}): boolean => {
+  const { index, world, furnitureId, craftableEntities, multiCopyEntities, standaloneView } = params;
+  if (multiCopyEntities !== undefined) {
+    return multiCopyEntities.has(furnitureId);
+  }
+  if ((world.directPlacedFurnitureCounts.get(furnitureId) ?? 0) >= 2) {
+    return true;
+  }
+  if (
+    standaloneView &&
+    (craftableEntities.has(furnitureId) || (world.placedFurnitureCounts.get(furnitureId) ?? 0) >= 2)
+  ) {
+    return (
+      solveConstructiveMaxTarget({
+        index,
+        world,
+        state: standaloneView,
+        directOnly: false,
+        entityWeights: new Map([[furnitureId, 1]]),
+        goal: 2,
+        stopBelowGoal: true,
+      }).value >= 2
+    );
+  }
+  return false;
+};
+
+const recordFurnitureSinkQualities = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
   readonly allFurniture: ReadonlySet<string>;
   readonly craftableEntities: ReadonlySet<string>;
   readonly operationalMachines: ReadonlySet<string>;
-}): Map<string, TopTwoTracker> => {
-  const { registry, world, reachableItems, craftableItems, allFurniture, craftableEntities, operationalMachines } =
-    params;
-  const qualities = new Map<string, TopTwoTracker>();
-  recordItemSinkQualities({ registry, world, reachableItems, craftableItems, qualities });
+  readonly multiCopyEntities?: ReadonlySet<string> | undefined;
+  readonly standaloneView?: ConstructiveClosureView | undefined;
+  readonly qualities: Map<string, TopTwoTracker>;
+}): void => {
+  const {
+    index,
+    world,
+    allFurniture,
+    craftableEntities,
+    operationalMachines,
+    multiCopyEntities,
+    standaloneView,
+    qualities,
+  } = params;
   for (const furnitureId of allFurniture) {
-    const def = registry.furniture.get(furnitureId);
+    const def = index.registry.furniture.get(furnitureId);
     if (!def?.workstation || (isMachine(def) && !operationalMachines.has(furnitureId))) {
       continue;
     }
-    const multiple = (world.placedFurnitureCounts.get(furnitureId) ?? 0) >= 2 || craftableEntities.has(furnitureId);
+    const multiple = resolveFurnitureMultipleCopies({
+      index,
+      world,
+      furnitureId,
+      craftableEntities,
+      multiCopyEntities,
+      standaloneView,
+    });
     for (const [q, level] of Object.entries(def.workstation.qualities)) {
       recordTopTwo(qualities, q, { owner: `furn:${furnitureId}`, level, multipleCopies: multiple });
     }
   }
+};
+
+const buildAvailableQualities = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly reachableItems: ReadonlySet<string>;
+  readonly filledLiquids: ReadonlySet<string>;
+  readonly allFurniture: ReadonlySet<string>;
+  readonly craftableEntities: ReadonlySet<string>;
+  readonly operationalMachines: ReadonlySet<string>;
+  readonly executableRecipeIds: ReadonlySet<string>;
+  readonly skills: ReadonlyMap<string, number>;
+  readonly multiCopyItems?: ReadonlySet<string> | undefined;
+  readonly multiCopyEntities?: ReadonlySet<string> | undefined;
+}): Map<string, TopTwoTracker> => {
+  const {
+    index,
+    world,
+    reachableItems,
+    filledLiquids,
+    allFurniture,
+    craftableEntities,
+    operationalMachines,
+    executableRecipeIds,
+    skills,
+    multiCopyItems,
+    multiCopyEntities,
+  } = params;
+  const qualities = new Map<string, TopTwoTracker>();
+  const standaloneView =
+    multiCopyItems === undefined || multiCopyEntities === undefined
+      ? buildStandaloneSinkConstructiveView({
+          world,
+          reachableItems,
+          filledLiquids,
+          craftableEntities,
+          executableRecipeIds,
+          skills,
+          baseQualities: seedStandaloneBaseQualities({
+            registry: index.registry,
+            world,
+            reachableItems,
+            allFurniture,
+            operationalMachines,
+          }),
+        })
+      : undefined;
+
+  recordItemSinkQualities({ index, world, reachableItems, multiCopyItems, standaloneView, qualities });
+  recordFurnitureSinkQualities({
+    index,
+    world,
+    allFurniture,
+    craftableEntities,
+    operationalMachines,
+    multiCopyEntities,
+    standaloneView,
+    qualities,
+  });
   return qualities;
 };
 
@@ -3952,11 +4177,15 @@ const buildSinkContext = (params: {
   readonly reachableItems: ReadonlySet<string>;
   readonly filledLiquids: ReadonlySet<string>;
   readonly craftableEntities: ReadonlySet<string>;
+  readonly craftableBlocks: ReadonlySet<string>;
   readonly craftableItems: ReadonlySet<string>;
+  readonly maxConsumableFill: ReadonlyMap<string, number>;
   readonly operationalMachines: ReadonlySet<string>;
   readonly executableRecipeIds: ReadonlySet<string>;
   readonly skills: ReadonlyMap<string, number>;
   readonly recipes: readonly RecipeDef[];
+  readonly multiCopyItems?: ReadonlySet<string> | undefined;
+  readonly multiCopyEntities?: ReadonlySet<string> | undefined;
 }): SinkContext => {
   const {
     index,
@@ -3964,11 +4193,15 @@ const buildSinkContext = (params: {
     reachableItems,
     filledLiquids,
     craftableEntities,
+    craftableBlocks,
     craftableItems,
+    maxConsumableFill,
     operationalMachines,
     executableRecipeIds,
     skills,
     recipes,
+    multiCopyItems,
+    multiCopyEntities,
   } = params;
   const recipeInputItems = new Set<string>();
   const usedToolQualityMinLevel = new Map<string, number>();
@@ -3976,13 +4209,17 @@ const buildSinkContext = (params: {
   const accessibleHousingParts = new Set<string>();
   const allFurniture = new Set<string>([...world.placedFurniture, ...craftableEntities]);
   const availableQualities = buildAvailableQualities({
-    registry: index.registry,
+    index,
     world,
     reachableItems,
-    craftableItems,
+    filledLiquids,
     allFurniture,
     craftableEntities,
     operationalMachines,
+    executableRecipeIds,
+    skills,
+    multiCopyItems,
+    multiCopyEntities,
   });
 
   collectRecipeSinks({
@@ -4025,6 +4262,8 @@ const buildSinkContext = (params: {
     reachableItems,
     filledLiquids,
     craftableItems,
+    craftableBlocks,
+    maxConsumableFill,
     executableRecipeIds,
     recipeInputItems,
     usedToolQualityMinLevel,
@@ -4078,6 +4317,54 @@ const hasVesselSink = (vessel: NonNullable<ItemDef['vessel']>, sink: SinkContext
   return filledSink || pourSink;
 };
 
+/**
+ * Matches runtime `cellCutting.ts`: a `tool.cut` entry is an accessible sink ONLY when at least one reachable
+ * solid block (`placedBlocks ∪ craftableBlocks`) is damaged/broken by `bashBlock`, AND any `consumableSlot` has
+ * a reachable compatible cell covering one whole strike's fuel draw.
+ */
+const hasCutOperationSink = (def: ItemDef, sink: SinkContext): boolean => {
+  const cut = def.tool?.cut;
+  if (!cut) {
+    return false;
+  }
+  const { registry } = sink.index;
+  const slot = def.consumableSlot;
+  if (slot) {
+    const clockRatio = registry.dayCycle?.clockRatio ?? 1;
+    const span = Math.round(cut.strikeIntervalSimSeconds * clockRatio * 1e6) / 1e6;
+    const strikeFuel = slot.drainPerGameHour * span;
+    if (strikeFuel > EPSILON) {
+      const hasFuel = slot.accepts.some(
+        (cellId) =>
+          sink.reachableItems.has(cellId) && (sink.maxConsumableFill.get(cellId) ?? 0) >= strikeFuel - EPSILON,
+      );
+      if (!hasFuel) {
+        return false;
+      }
+    }
+  }
+  const blow = { strength: cut.strength, kind: cut.damageKind };
+  const canCutBlock = (blockId: string): boolean => {
+    const block = registry.blocks[registry.blockIds.get(blockId) ?? -1];
+    if (!block?.solid) {
+      return false;
+    }
+    const material = registry.blockMaterials.get(block.material);
+    return material !== undefined && bashBlock({ material, damage: 0 }, blow).outcome !== 'resisted';
+  };
+  for (const blockId of sink.world.placedBlocks) {
+    if (canCutBlock(blockId)) {
+      return true;
+    }
+  }
+  for (const blockId of sink.craftableBlocks) {
+    if (canCutBlock(blockId)) {
+      return true;
+    }
+  }
+  return false;
+};
+
 const hasToolVesselOrPartSink = (def: ItemDef, sink: SinkContext): boolean => {
   const { index, reachableItems } = sink;
   if (def.consumable && (index.devicesAcceptingConsumable.get(def.id) ?? []).some((dev) => reachableItems.has(dev))) {
@@ -4088,7 +4375,7 @@ const hasToolVesselOrPartSink = (def: ItemDef, sink: SinkContext): boolean => {
   }
   if (
     def.tool &&
-    (def.tool.cut ||
+    (hasCutOperationSink(def, sink) ||
       Object.entries(def.tool.qualities).some(([q, lvl]) => {
         const minReq = sink.usedToolQualityMinLevel.get(q);
         return minReq !== undefined && lvl >= minReq;
@@ -4174,6 +4461,72 @@ const collectPassiveEmissions = (
   return passive;
 };
 
+const resolveExecutableRecipeIdsForSinks = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly recipes: readonly RecipeDef[];
+  readonly toolReachable: ReadonlySet<string>;
+  readonly craftableEntities: ReadonlySet<string>;
+  readonly craftableBlocks: ReadonlySet<string>;
+  readonly explicitExecutable?: ReadonlySet<string> | undefined;
+}): ReadonlySet<string> => {
+  const { index, world, recipes, toolReachable, craftableEntities, craftableBlocks, explicitExecutable } = params;
+  if (explicitExecutable) {
+    return explicitExecutable;
+  }
+  return new Set(
+    recipes
+      .filter(
+        (recipe) =>
+          !isRepairRecipe(recipe) ||
+          repairExecutabilityIssue({
+            index,
+            world,
+            state: { items: toolReachable, craftableEntities, craftableBlocks },
+            replenishingItems: world.replenishingItems,
+            recipe,
+          }) === undefined,
+      )
+      .map(({ id }) => id),
+  );
+};
+
+const isUnrolledPassiveItem = (
+  itemId: string,
+  passiveEmissions: ReadonlySet<string>,
+  world: WorldSources,
+  craftableItems: ReadonlySet<string>,
+): boolean =>
+  passiveEmissions.has(itemId) && !world.rolled.has(itemId) && !world.placed.has(itemId) && !craftableItems.has(itemId);
+
+const collectOrphanSourceDiagnostics = (params: {
+  readonly registry: Registry;
+  readonly world: WorldSources;
+  readonly candidates: ReadonlySet<string>;
+  readonly craftableItems: ReadonlySet<string>;
+  readonly passiveSpentCases: ReadonlySet<string>;
+  readonly passiveEmissions: ReadonlySet<string>;
+  readonly sink: SinkContext;
+}): CapabilityDiagnostic[] => {
+  const { registry, world, candidates, craftableItems, passiveSpentCases, passiveEmissions, sink } = params;
+  const issues: CapabilityDiagnostic[] = [];
+  for (const itemId of [...candidates].sort(compareCodeUnits)) {
+    const def = registry.items.get(itemId);
+    if (!def || def.workInProgress || passiveSpentCases.has(itemId)) {
+      continue;
+    }
+    if (isUnrolledPassiveItem(itemId, passiveEmissions, world, craftableItems) || hasCompatibleSink(def, sink)) {
+      continue;
+    }
+    issues.push({
+      code: 'orphan-source',
+      path: `items:${itemId}`,
+      message: `reachable item "${itemId}" has no compatible sink in this world`,
+    });
+  }
+  return issues;
+};
+
 /**
  * Verifies that every reachable/spawnable non-passive item has at least one operationally accessible compatible sink
  * (executable recipe input, accessible recovery, usable capability, matching lock/firearm/device/accessible housing/
@@ -4188,6 +4541,9 @@ export const checkSourceSinkLints = (
     readonly craftableEntities: ReadonlySet<string>;
     readonly craftableBlocks?: ReadonlySet<string> | undefined;
     readonly craftableItems?: ReadonlySet<string> | undefined;
+    readonly multiCopyItems?: ReadonlySet<string> | undefined;
+    readonly multiCopyEntities?: ReadonlySet<string> | undefined;
+    readonly maxConsumableFill?: ReadonlyMap<string, number> | undefined;
     readonly operationalMachines?: ReadonlySet<string> | undefined;
     readonly executableRecipes?: ReadonlySet<string> | undefined;
     readonly skills?: ReadonlyMap<string, number> | undefined;
@@ -4201,64 +4557,39 @@ export const checkSourceSinkLints = (
   const index = options.index ?? buildStaticIndex(registry);
   const recipes = selectRecipes(registry, options.recipes);
   const craftableItems = result.craftableItems ?? new Set<string>();
-  const executableRecipeIds =
-    result.executableRecipes ??
-    new Set(
-      recipes
-        .filter(
-          (recipe) =>
-            !isRepairRecipe(recipe) ||
-            repairExecutabilityIssue({
-              index,
-              world: result.world,
-              state: {
-                items: result.toolReachable,
-                craftableEntities: result.craftableEntities,
-                craftableBlocks: result.craftableBlocks ?? new Set<string>(),
-              },
-              replenishingItems: result.world.replenishingItems,
-              recipe,
-            }) === undefined,
-        )
-        .map(({ id }) => id),
-    );
-  const filledLiquids = result.filledLiquids ?? result.world.filledLiquids;
-
+  const craftableBlocks = result.craftableBlocks ?? new Set<string>();
+  const executableRecipeIds = resolveExecutableRecipeIdsForSinks({
+    index,
+    world: result.world,
+    recipes,
+    toolReachable: result.toolReachable,
+    craftableEntities: result.craftableEntities,
+    craftableBlocks,
+    explicitExecutable: result.executableRecipes,
+  });
   const sink = buildSinkContext({
     index,
     world: result.world,
     reachableItems: result.toolReachable,
-    filledLiquids,
+    filledLiquids: result.filledLiquids ?? result.world.filledLiquids,
     craftableEntities: result.craftableEntities,
+    craftableBlocks,
     craftableItems,
+    maxConsumableFill: result.maxConsumableFill ?? result.world.maxConsumableFill,
     operationalMachines: result.operationalMachines ?? new Set<string>(),
     executableRecipeIds,
     skills: result.skills ?? new Map<string, number>(),
     recipes,
+    multiCopyItems: result.multiCopyItems,
+    multiCopyEntities: result.multiCopyEntities,
   });
-  const candidates = options.items ?? result.toolReachable;
-  const passiveSpentCases = collectPassiveSpentCases(index, result.toolReachable);
-  const passiveEmissions = collectPassiveEmissions(registry, result.world, result.toolReachable);
-
-  const issues: CapabilityDiagnostic[] = [];
-  for (const itemId of [...candidates].sort(compareCodeUnits)) {
-    const def = registry.items.get(itemId);
-    if (!def || def.workInProgress || passiveSpentCases.has(itemId)) {
-      continue;
-    }
-    const isUnrolledPassive =
-      passiveEmissions.has(itemId) &&
-      !result.world.rolled.has(itemId) &&
-      !result.world.placed.has(itemId) &&
-      !craftableItems.has(itemId);
-    if (isUnrolledPassive || hasCompatibleSink(def, sink)) {
-      continue;
-    }
-    issues.push({
-      code: 'orphan-source',
-      path: `items:${itemId}`,
-      message: `reachable item "${itemId}" has no compatible sink in this world`,
-    });
-  }
-  return issues;
+  return collectOrphanSourceDiagnostics({
+    registry,
+    world: result.world,
+    candidates: options.items ?? result.toolReachable,
+    craftableItems,
+    passiveSpentCases: collectPassiveSpentCases(index, result.toolReachable),
+    passiveEmissions: collectPassiveEmissions(registry, result.world, result.toolReachable),
+    sink,
+  });
 };

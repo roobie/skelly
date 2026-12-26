@@ -95,6 +95,7 @@ const NON_RUNTIME_SOURCE_RULES: Record<string, string> = {
     'Rollover stance read only by the rollover and handling probes; no simulation module imports it.',
   'engine/core/buildRevision.ts': 'Test/build-only diagnostic helper; no game runtime imports it.',
   'engine/core/reachability.ts': 'CLI/test-only static content acceptance; no game runtime imports it.',
+  'engine/core/reachabilityConstructive.ts': 'CLI/test-only static content acceptance; no game runtime imports it.',
   'engine/core/reachabilityIndex.ts': 'CLI/test-only static content acceptance; no game runtime imports it.',
   'engine/core/reachabilityPower.ts': 'CLI/test-only static content acceptance; no game runtime imports it.',
   'engine/core/reachabilitySkills.ts': 'CLI/test-only static content acceptance; no game runtime imports it.',
