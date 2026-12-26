@@ -1449,9 +1449,8 @@ export class Inventory {
         { state, blueprint, placementKey: spec.placementKey, hand: { ...inputs, removed: inputs.absent } },
         this.worldSeed("A parked vehicle's state"),
       );
-    const { absent = [], wear = {}, liquids = {} } = drawn ? { ...drawn, absent: drawn.removed } : inputs;
+    const { absent = [], wear = {}, liquids = {}, charge = {} } = drawn ? { ...drawn, absent: drawn.removed } : inputs;
     const open = (drawn ?? inputs).open ?? [];
-    const charge = inputs.charge ?? {};
     const factory = firstUid === this.factory.next ? this.factory : new ItemFactory(firstUid);
     return {
       ...spec,

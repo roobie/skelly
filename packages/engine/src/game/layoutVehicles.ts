@@ -182,13 +182,19 @@ type Placed = ReturnType<typeof layoutVehiclePlacements>[number];
 
 /** The parts the vehicle's state stands open, in the blueprint's order; those its placement opens are not among them. */
 const opensByState = (registry: Registry, vehicle: Placed, seed: number): readonly string[] => {
-  const { placementKey, wear, liquids, open = [], removed } = vehicle;
+  const { placementKey, wear, liquids, charge, open = [], removed } = vehicle;
   const state = vehicle.state === undefined ? undefined : registry.vehicleStates.get(vehicle.state);
   const blueprint = registry.vehicleBlueprints.get(vehicle.blueprint);
   if (!(state && blueprint)) {
     return [];
   }
-  const hand = { ...(wear && { wear }), ...(liquids && { liquids }), open, ...(removed && { removed }) };
+  const hand = {
+    ...(wear && { wear }),
+    ...(liquids && { liquids }),
+    ...(charge && { charge }),
+    open,
+    ...(removed && { removed }),
+  };
   const drawn = drawVehicleState(registry, { state, blueprint, placementKey, hand }, seed);
   return blueprint.fittings.map(({ id }) => id).filter((id) => drawn.open.includes(id) && !open.includes(id));
 };

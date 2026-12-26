@@ -1063,10 +1063,10 @@ local cabOverBeam(wheel, arch) = {
   vehiclePartKinds: vehicles.partKindRows,
   // What the shares a player meets come to, the chances below having been set by counting drawn wrecks.
   local groups = {
-    wheel: { gone: 0.16, together: true },
-    battery: { gone: 0.9 },
-    power: { gone: 0.48 },
-    transmission: { gone: 0.33 },
+    wheel: { gone: 0.25, together: true },
+    battery: { gone: 0.85 },
+    power: { gone: 0.3 },
+    transmission: { gone: 0.23 },
     seat: { gone: 0.25 },
     entry: { gone: 0.25, standsOpen: 0.35 },
     light: { gone: 0.45 },
@@ -1079,10 +1079,11 @@ local cabOverBeam(wheel, arch) = {
   local wreck = {
     severitySwing: 0.9,
     groups: groups,
-    mustTake: ['wheel', 'power', 'transmission'],
+    mustTake: ['wheel', 'battery', 'power', 'transmission'],
     condition: { mean: 0.25, spread: 0.02 },
     damaged: { share: 0.2, mean: 0.08, spread: 0.45 },
     fuel: { dry: 0.7, most: 0.05 },
+    battery: { flat: 0.5, most: 0.5 },
     kit: 0.15,
   },
   vehicleStates: [

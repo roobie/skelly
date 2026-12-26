@@ -694,7 +694,9 @@ look, until #2732's site work replaces them.
 - **A part is taken only if its group is in the row,** so frames, cabs and axles stay. The capability names the group,
   and an item whose capabilities tell it apart from nothing names its own.
 - **A wreck always lacks something a player must find before driving it.** Driving is open wherever a car is, so a row
-  names the groups of which at least one goes. A battery is not among them while a car starts without one.
+  names the groups of which at least one goes: whatever a car needs to start and move.
+- **A battery left on a wreck may be flat,** so finding one in place is not yet finding a start. The row says how many
+  are, and how much the others hold at most, as it does for fuel.
 - **What the placement says by hand holds,** and the draw leaves those parts and what they rest on alone. A part
   removed by hand takes what rests on it, as the draw does, so an author names the engine and not its starter. Removing
   one wheel by hand does not count as removing the set, so the state still takes the rest, or another group it must

@@ -166,6 +166,8 @@ export const VehicleStateSchema = strictObject({
   damaged: strictObject({ share: Fraction, mean: Fraction, spread: Fraction }),
   /** The share of tanks left dry, and the most a tank that is not holds, as a share of it. */
   fuel: strictObject({ dry: Fraction, most: Fraction }),
+  /** The share of batteries left flat, and the most one that is not holds, as a share of its capacity. */
+  battery: strictObject({ flat: Fraction, most: Fraction }),
   /** The chance that each thing the factory stows is still there. */
   kit: Fraction,
 });

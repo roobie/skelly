@@ -189062,6 +189062,10 @@
   ],
   "vehicleStates": [
     {
+      "battery": {
+        "flat": 0.5,
+        "most": 0.5
+      },
       "condition": {
         "mean": 0.25,
         "spread": 0.02
@@ -189077,7 +189081,7 @@
       },
       "groups": {
         "battery": {
-          "gone": 0.90000000000000002
+          "gone": 0.84999999999999998
         },
         "bonnet": {
           "gone": 0.29999999999999999,
@@ -189095,7 +189099,7 @@
           "gone": 0.5
         },
         "power": {
-          "gone": 0.47999999999999998
+          "gone": 0.29999999999999999
         },
         "radiator": {
           "gone": 0.40000000000000002
@@ -189107,10 +189111,10 @@
           "gone": 0.84999999999999998
         },
         "transmission": {
-          "gone": 0.33000000000000002
+          "gone": 0.23000000000000001
         },
         "wheel": {
-          "gone": 0.16,
+          "gone": 0.25,
           "together": true
         },
         "wing": {
@@ -189119,10 +189123,14 @@
       },
       "id": "roadside",
       "kit": 0.14999999999999999,
-      "mustTake": ["wheel", "power", "transmission"],
+      "mustTake": ["wheel", "battery", "power", "transmission"],
       "severitySwing": 0.90000000000000002
     },
     {
+      "battery": {
+        "flat": 0.5,
+        "most": 0.5
+      },
       "condition": {
         "mean": 0.25,
         "spread": 0.02
@@ -189138,7 +189146,7 @@
       },
       "groups": {
         "battery": {
-          "gone": 0.90000000000000002
+          "gone": 0.84999999999999998
         },
         "bonnet": {
           "gone": 0.29999999999999999,
@@ -189156,7 +189164,7 @@
           "gone": 0.5
         },
         "power": {
-          "gone": 0.47999999999999998
+          "gone": 0.29999999999999999
         },
         "radiator": {
           "gone": 0.5
@@ -189168,10 +189176,10 @@
           "gone": 0.84999999999999998
         },
         "transmission": {
-          "gone": 0.33000000000000002
+          "gone": 0.23000000000000001
         },
         "wheel": {
-          "gone": 0.16,
+          "gone": 0.25,
           "together": true
         },
         "wing": {
@@ -189180,10 +189188,14 @@
       },
       "id": "yard",
       "kit": 0.14999999999999999,
-      "mustTake": ["wheel", "power", "transmission"],
+      "mustTake": ["wheel", "battery", "power", "transmission"],
       "severitySwing": 0.90000000000000002
     },
     {
+      "battery": {
+        "flat": 0.5,
+        "most": 0.5
+      },
       "condition": {
         "mean": 0.25,
         "spread": 0.02
@@ -189199,7 +189211,7 @@
       },
       "groups": {
         "battery": {
-          "gone": 0.90000000000000002
+          "gone": 0.84999999999999998
         },
         "bonnet": {
           "gone": 0.29999999999999999,
@@ -189217,7 +189229,7 @@
           "gone": 0.29999999999999999
         },
         "power": {
-          "gone": 0.47999999999999998
+          "gone": 0.29999999999999999
         },
         "radiator": {
           "gone": 0.40000000000000002
@@ -189229,10 +189241,10 @@
           "gone": 0.84999999999999998
         },
         "transmission": {
-          "gone": 0.33000000000000002
+          "gone": 0.23000000000000001
         },
         "wheel": {
-          "gone": 0.16,
+          "gone": 0.25,
           "together": true
         },
         "wing": {
@@ -189241,7 +189253,7 @@
       },
       "id": "army",
       "kit": 0.14999999999999999,
-      "mustTake": ["wheel", "power", "transmission"],
+      "mustTake": ["wheel", "battery", "power", "transmission"],
       "severitySwing": 0.90000000000000002
     }
   ]
