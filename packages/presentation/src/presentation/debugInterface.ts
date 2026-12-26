@@ -19,13 +19,9 @@ import type { DrawSubmission } from '../render/drawCounters.ts';
 import type { FrameSummary } from '../render/frameTimes.ts';
 import type { ActorRenderer } from '../render/mobActors.ts';
 import type { GpuTimeResult } from '../render/mood.ts';
-import type { FigureSeat } from '../render/playerFigure.ts';
 import type { DetachedView } from '../render/playView.ts';
 import type { ShadowFrameTimes } from '../render/shadowFrameTimes.ts';
-import type { VehicleMeshes } from '../render/vehicles.ts';
-import type { VehicleVoiceFeed } from './audio.ts';
 import type { DebugGunPoseMode } from './debugGunPose.ts';
-import type { CarContext } from './driverConsumer.ts';
 import type { Engine } from './engine.ts';
 import type { FramePhaseTimes } from './framePhases.ts';
 import type { KeyboardInput } from './inputBindings.ts';
@@ -48,6 +44,12 @@ export type InputReplayStatusState =
   | 'verified'
   | 'diverged'
   | 'unavailable';
+
+/** Line segments in metres: three coordinates a vertex, and four colour channels for each. */
+export interface ColliderLines {
+  readonly vertices: Float32Array | Float64Array;
+  readonly colors: Float32Array;
+}
 
 export interface DebugHooks {
   readonly engine: Engine;
@@ -105,13 +107,11 @@ export interface DebugHooks {
     teleport: () => 'moved' | 'blocked' | undefined;
   };
   readonly thirdPerson: { enabled: () => boolean; toggle: () => void };
-  /** The seat the player's body rides in; the drive spike seats it in the build it takes and gets it out again. */
+  /** The seat the player's body rides in; a look link seats it at a wheel. */
   readonly seat: Session['seat'];
   readonly drive: Session['drive'];
-  /** The parked builds as drawn, which the drive spike carries to its car's physics pose. */
-  readonly vehicleMeshes: Pick<VehicleMeshes, 'carry'>;
-  /** The voices of the vehicles the debug tools drive, set each frame; the game's audio sounds them as it does its own. */
-  readonly vehicleAudio: { readonly feed: (feeds: readonly VehicleVoiceFeed[]) => void };
+  /** The outlines of the physics world of a moving car; undefined while none moves. */
+  readonly colliderLines: () => ColliderLines | undefined;
   readonly gunPose: { mode: () => DebugGunPoseMode | 'live'; toggle: (mode: DebugGunPoseMode) => void };
   /** The debug mannequin, present only when the page asked for one (`src/render/avatarMannequin.ts`). */
   readonly mannequin?:
@@ -249,17 +249,12 @@ export interface DebugRuntime {
   readonly noclip: boolean;
   readonly spectatorCamera: boolean;
   /**
-   * How the avatar sits in a car a debug tool holds, right now. It is the one answer both for routing `drive.*`
-   * commands to the tool and for choosing the input context, so no car key shows without a consumer; a seat in a car
-   * the tool does not hold has none.
+   * What the seated player aims along while `detachedView` shows, as `DriverConsumer.seatAim`; undefined while that
+   * view is not from their eyes.
    */
-  readonly carContext: CarContext | undefined;
-  /** What the player aims along from a seat of that car, as `DriverConsumer.seatAim`. */
   readonly seatAim: SeatAim | undefined;
   /** The camera while a debug tool holds the view away from the avatar, which silences the avatar; undefined otherwise. */
   readonly detachedView: DetachedView | undefined;
-  /** The seat a debug tool draws the avatar in while it carries the avatar about; undefined otherwise. */
-  readonly avatarSeat: FigureSeat | undefined;
   /** Turns the detached view by raw pointer movement in pixels, as its tool's own free look. */
   lookDetached: (movementX: number, movementY: number) => void;
   readonly perceptionLabels: boolean;
@@ -268,8 +263,6 @@ export interface DebugRuntime {
   readonly spawnOpen: boolean;
   readonly revealActors: boolean;
   handleAction: (action: string) => boolean;
-  /** Takes a key's release for a tool that acts on it; false for any other action. */
-  handleRelease: (action: string) => boolean;
   closeMenus: () => void;
   target: (eye: Vec3, dir: Vec3, active: boolean) => string;
   click: (button: number, eye: Vec3, dir: Vec3) => void;

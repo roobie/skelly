@@ -1,5 +1,5 @@
 import { type ActorDef, requireDayCycle, type WeatheringDef } from '@skelly/engine/content';
-import { DRIVE_GEAR_KEYS, debugSpawnActorRow, INPUT_REPLAY_MAX_BYTES } from '@skelly/engine/input';
+import { debugSpawnActorRow, INPUT_REPLAY_MAX_BYTES } from '@skelly/engine/input';
 import { graphicsTuningOf, lookDefaultsOf, type ShadowState } from '@skelly/engine/look';
 import { getBuildRevision } from '@skelly/engine/packs';
 import type { DebugNoclipStep } from '@skelly/engine/session';
@@ -46,9 +46,10 @@ import { DebugAimOverlay } from './aimOverlay.ts';
 import { formatFacing, formatPosition, projectPositiveAxes } from './axisGizmo.ts';
 import { BuildMode } from './build.ts';
 import { type CamPose, CamWriteTracker, camValue, parseCamParam } from './camUrl.ts';
-import { createDriveSpike, type DriveSpike } from './driveSpike/index.ts';
+import { ColliderWireframe } from './colliderWireframe.ts';
+import { createDriveDebugView } from './driveView/driveView.ts';
 import { fixtureShadowMeasurement } from './fixtureShadowMeasurement.ts';
-import { GAME_DRIVE, takeNearestSeat } from './gameDrive.ts';
+import { takeNearestSeat } from './gameDrive.ts';
 import { actionsByGroup, type GroupedAction, type GroupId, readClosedGroups, writeClosedGroups } from './groups.ts';
 import { KeyTrace } from './keyTrace.ts';
 import { KitOverlay } from './kitOverlay.ts';
@@ -468,7 +469,6 @@ const panelTemplate = ({
   inputReplayState,
   importInputReplay,
   replayDownload,
-  settleJsonChoice,
   firearmsSkillZeroHandling,
   firearmsSkillZeroTarget,
   crosshairVisible,
@@ -521,8 +521,6 @@ const panelTemplate = ({
   inputReplayState: InputReplayStatusState;
   importInputReplay: (file: File) => void;
   replayDownload: { url: string; name: string } | undefined;
-  /** Hands the JSON file field's choice, or none, to whoever asked for a file. */
-  settleJsonChoice: (file: File | undefined) => void;
   firearmsSkillZeroHandling: FirearmsSkillZeroHandling;
   firearmsSkillZeroTarget: string | undefined;
   crosshairVisible: boolean;
@@ -678,7 +676,6 @@ const panelTemplate = ({
     <div id="debug-aim-readout" class="debug-aim-readout" aria-live="polite"></div>
     <div id="debug-look-readout" class="debug-aim-readout debug-look-readout"></div>
     <div id="debug-gun-pose-readout" class="debug-aim-readout" style="left:0.375rem;top:auto;bottom:2rem;transform:none" aria-live="polite"></div>
-    <div id="debug-drive-readout" class="debug-aim-readout"></div>
     <section class="debug-panel" data-debug-controls ?hidden=${!open}>
     <div class="debug-panel-scroll">
     <header class="debug-panel-header"><strong>Debug / authoring</strong><button type="button" @click=${toggleOpen}>Close (${labelForAction('debug.panel-toggle')})</button></header>
@@ -704,13 +701,7 @@ const panelTemplate = ({
     }
     ${groups(new Set((Object.keys(extras) as GroupId[]).filter((id) => extras[id] !== nothing))).map((group) => groupTemplate(group, extras))}
     <a id="debug-download" hidden href=${download?.url ?? ''} download=${download?.name ?? ''}></a>
-    <input id="debug-json-file" type="file" accept="application/json,.json" hidden @change=${(event: Event) => {
-      const field = event.currentTarget as HTMLInputElement;
-      const file = field.files?.[0];
-      field.value = '';
-      settleJsonChoice(file);
-    }} />
-    <p>Noclip: ${labelForAction('noclip.ascend')} rises, ${labelForAction('noclip.descend')} descends. While building (${labelForAction('debug.build-toggle')}): ${Array.from({ length: 9 }, (_, i) => labelForAction(`debug.build-slot.${i + 1}`)).join(' / ')} select blocks; the wheel cycles them. Driving a taken car: ${['drive.throttle', 'drive.brake', 'drive.steer-left', 'drive.steer-right'].map(labelForAction).join(' / ')} drive and steer, ${labelForAction('drive.throttle')} twice holds full throttle, ${labelForAction('drive.throttle-up')} / ${labelForAction('drive.throttle-down')} step the throttle setting, ${labelForAction('drive.handbrake')} sets or releases the handbrake, ${Array.from({ length: DRIVE_GEAR_KEYS }, (_, i) => labelForAction(`drive.gear.${i + 1}`)).join(' / ')} gears, ${labelForAction('drive.gear-reverse')} reverse, ${labelForAction('drive.gear-neutral')} neutral, ${labelForAction('drive.range')} high or low range near a standstill, ${labelForAction('drive.starter')} held starts or stops the engine, ${labelForAction('debug.drive-reset')} rights the car, ${labelForAction('debug.drive-camera')} cycles the view, the mouse looks around, on your own door ${labelForAction('world.interact')} opens or shuts it and held gets out by it, and held on another seat moves there. On foot, holding it on a seat gets in once its door is open. Panel: ${labelForAction('debug.panel-toggle')}. The wheel scrolls this panel.</p>
+    <p>Noclip: ${labelForAction('noclip.ascend')} rises, ${labelForAction('noclip.descend')} descends. While building (${labelForAction('debug.build-toggle')}): ${Array.from({ length: 9 }, (_, i) => labelForAction(`debug.build-slot.${i + 1}`)).join(' / ')} select blocks; the wheel cycles them. In a car, ${labelForAction('debug.drive-camera')} cycles the camera between your own eyes and a chase view behind the car; the door and seats answer ${labelForAction('world.interact')} only in a view from your own eyes. Panel: ${labelForAction('debug.panel-toggle')}. The wheel scrolls this panel.</p>
     </div>
     <div class="debug-detail-area"><span class="debug-detail-text"></span></div>
     </section>
@@ -788,24 +779,7 @@ interface ActionContext {
   measureFixtureShadows: () => void;
   look: LookControls;
   playPerf: Pick<PlayPerf, 'toggle' | 'state'>;
-  driveSpike: Pick<
-    DriveSpike,
-    | 'takeNearestCar'
-    | 'cycleModel'
-    | 'toggleRecording'
-    | 'togglePerfRecording'
-    | 'perfState'
-    | 'replay'
-    | 'saveLap'
-    | 'loadLap'
-    | 'toggleWireframe'
-    | 'wireframe'
-    | 'toggleLookAhead'
-    | 'lookAhead'
-    | 'model'
-    | 'car'
-    | 'lapState'
-  >;
+  wireframe: Pick<ColliderWireframe, 'shown'>;
 }
 
 const GUN_POSES = [
@@ -836,15 +810,6 @@ const mannequinActions = (mannequin: DebugHooks['mannequin']): Omit<Action, 'key
       ]
     : [];
 
-const takeNearestCar = (
-  driveSpike: Pick<DriveSpike, 'takeNearestCar'>,
-  showNotice: DebugHooks['showNotice'],
-  view?: string,
-): void =>
-  void driveSpike.takeNearestCar(view).catch((error: unknown) => {
-    showNotice(`Drive spike failed: ${error instanceof Error ? error.message : String(error)}`);
-  });
-
 export const createDebugActions = ({
   hooks,
   build,
@@ -872,78 +837,19 @@ export const createDebugActions = ({
   chooseInputReplay,
   look,
   playPerf,
-  driveSpike,
+  wireframe,
 }: ActionContext): Action[] =>
   (
     [
       {
-        id: 'debug.drive-spike-take',
-        label: 'Take nearest vehicle',
-        description: 'Take control of the nearest vehicle for the driving spike.',
-        group: 'drive',
-        detail: () => driveSpike.car ?? 'none yet',
-        run: () => takeNearestCar(driveSpike, hooks.showNotice),
-      },
-      {
-        id: 'debug.drive-spike-model',
-        label: 'Contact model',
-        description: 'Cycle the vehicle contact model used by the driving spike.',
-        group: 'drive',
-        detail: () => driveSpike.model,
-        run: driveSpike.cycleModel,
-      },
-      {
-        id: 'debug.drive-spike-record',
-        label: 'Record lap',
-        description: 'Start or stop recording a driving spike lap.',
-        group: 'drive',
-        detail: () => driveSpike.lapState,
-        run: driveSpike.toggleRecording,
-      },
-      {
-        id: 'debug.drive-spike-perf',
-        label: 'Record performance',
-        description: 'Start or stop recording driving spike frame and terrain rebuild costs.',
-        group: 'drive',
-        detail: () => driveSpike.perfState,
-        run: driveSpike.togglePerfRecording,
-      },
-      {
-        id: 'debug.drive-spike-replay',
-        label: 'Replay lap',
-        description: 'Replay the recorded driving spike lap.',
-        group: 'drive',
-        run: () => void driveSpike.replay(),
-      },
-      {
-        id: 'debug.drive-spike-save',
-        label: 'Save lap',
-        description: 'Save the recorded driving spike lap as JSON.',
-        group: 'drive',
-        run: driveSpike.saveLap,
-      },
-      {
-        id: 'debug.drive-spike-load',
-        label: 'Load lap',
-        description: 'Load a driving spike lap from JSON.',
-        group: 'drive',
-        run: () => void driveSpike.loadLap(),
-      },
-      {
-        id: 'debug.drive-spike-wireframe',
+        id: 'debug.vehicle-wireframe',
         label: 'Collision wireframe',
-        description: 'Show or hide the driving spike collision wireframe.',
+        description: 'Show or hide what the physics of a moving vehicle collides with.',
         group: 'drive',
-        state: () => driveSpike.wireframe,
-        run: driveSpike.toggleWireframe,
-      },
-      {
-        id: 'debug.drive-spike-look-ahead',
-        label: 'Mesh circle ahead',
-        description: 'Mesh the full view circle ahead of the car along its velocity, or around the view again.',
-        group: 'drive',
-        state: () => driveSpike.lookAhead,
-        run: driveSpike.toggleLookAhead,
+        state: () => wireframe.shown,
+        run: () => {
+          wireframe.shown = !wireframe.shown;
+        },
       },
       {
         id: 'debug.review-map-toggle',
@@ -1464,7 +1370,8 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     restored: !hooks.newGame,
     groundAt: (x, z) => hooks.engine.groundAt(x * s, z * s) / s,
   });
-  const driveSpike = createDriveSpike(hooks, { offer: downloadJson, choose: chooseJson });
+  const driveView = createDriveDebugView(hooks);
+  const wireframe = new ColliderWireframe(hooks.engine.scene);
   const playPerf = createPlayPerf(
     hooks,
     { offer: downloadJson },
@@ -1474,14 +1381,14 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   let startingDriveView = pageUrl().hash.drive;
   const afterSimulationStep = (): void => {
     if (startingDriveView !== undefined) {
-      if (startingDriveView !== GAME_DRIVE) {
-        takeNearestCar(driveSpike, hooks.showNotice, startingDriveView);
-      } else if (!hooks.seat.occupied) {
+      if (!hooks.seat.occupied) {
         takeNearestSeat(hooks);
       }
+      driveView.show(startingDriveView);
       startingDriveView = undefined;
     }
-    driveSpike.advance();
+    driveView.advance();
+    wireframe.update(hooks.colliderLines);
   };
   const keyboardInput = hooks.keyboard;
   const inputBindings = keyboardInput.registry;
@@ -1504,8 +1411,6 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   let lookReadout: HTMLElement | null = null;
   let download: { url: string; name: string } | undefined;
   let replayDownload: { url: string; name: string } | undefined;
-  /** Settles the pending `chooseJson` with the chosen file's text, which rejects if the file cannot be read. */
-  let jsonChoice: ((text: Promise<string> | undefined) => void) | undefined;
   let replayStatus = '';
   /** The aim readout is showing a shambler, which the looked-at readout then yields to. */
   let actorAimShown = false;
@@ -1781,7 +1686,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     chooseInputReplay,
     look,
     playPerf,
-    driveSpike,
+    wireframe,
     build,
     spawnMenu,
     toggleSpawn,
@@ -1991,26 +1896,6 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     host.querySelector<HTMLInputElement>('#input-replay-file')?.click();
   }
 
-  /**
-   * Asks for a JSON file through the panel's file field; a cancelled pick settles with none. The listener is added
-   * here rather than in the template because the template checker does not know the field's `cancel` event.
-   */
-  function chooseJson(): Promise<string | undefined> {
-    settleJsonChoice(undefined);
-    return new Promise((resolve) => {
-      jsonChoice = resolve;
-      const field = host.querySelector<HTMLInputElement>('#debug-json-file');
-      field?.addEventListener('cancel', () => settleJsonChoice(undefined), { once: true });
-      field?.click();
-    });
-  }
-
-  function settleJsonChoice(file: File | undefined): void {
-    const settle = jsonChoice;
-    jsonChoice = undefined;
-    settle?.(file?.text());
-  }
-
   async function importInputReplay(file: File): Promise<void> {
     if (file.size > INPUT_REPLAY_MAX_BYTES) {
       replayStatus = 'Replay file exceeds the supported size';
@@ -2134,7 +2019,6 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
           inputReplayState,
           importInputReplay,
           replayDownload,
-          settleJsonChoice,
           firearmsSkillZeroHandling,
           firearmsSkillZeroTarget,
           crosshairVisible,
@@ -2189,10 +2073,6 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     if (gunPoseRoot) {
       const pose = GUN_POSES.find(({ mode }) => mode === hooks.gunPose.mode());
       render(aimReadoutTemplate(pose ? `Gun pose: ${pose.label}` : ''), gunPoseRoot);
-    }
-    const driveRoot = host.querySelector<HTMLElement>('#debug-drive-readout');
-    if (driveRoot) {
-      render(aimReadoutTemplate(driveSpike.readout() ?? ''), driveRoot);
     }
     const shadowText = shadows
       ? `${shadowReadoutText(look.shadowState, shadows.sunStrength, shadows.casters)}\nitem shadows: CPU ${shadows.itemStats.cpuRealMs.toFixed(2)} ms · ${shadows.itemStats.faces} faces · ${shadows.itemStats.active} active · ${shadows.itemStats.culled} culled · ${shadows.itemStats.redraws.reduce((sum, drawn) => sum + drawn, 0)} drawn\ncapsules per light: ${Array.from(hooks.capsuleShadows?.counts.value ?? []).join(', ')} · fixtures ${hooks.capsuleShadows?.fixtures ? 'on' : 'off'} · GPU ${hooks.engine.mood?.gpuFrameRealMs?.toFixed(2) ?? 'unavailable'} ms`
@@ -2479,7 +2359,8 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       drawShell();
       return true;
     }
-    if (driveSpike.handleAction(action)) {
+    if (action === 'debug.drive-camera') {
+      driveView.cycle();
       return true;
     }
     const built = handleBuildAction(action);
@@ -2570,19 +2451,13 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     get spectatorCamera() {
       return hooks.spectatorCamera.enabled();
     },
-    get carContext() {
-      return driveSpike.carContext;
-    },
     get seatAim() {
-      return driveSpike.seatAim;
+      return driveView.seatAim;
     },
     get detachedView() {
-      return driveSpike.view;
+      return driveView.view;
     },
-    get avatarSeat() {
-      return driveSpike.seat;
-    },
-    lookDetached: driveSpike.look,
+    lookDetached: driveView.turn,
     get perceptionLabels() {
       return hooks.perceptionLabels.enabled();
     },
@@ -2596,7 +2471,6 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       return revealActors;
     },
     handleAction,
-    handleRelease: (action) => driveSpike.handleRelease(action),
     closeMenus() {
       panelOpen = false;
       spawnMenu.close();

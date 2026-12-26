@@ -18,14 +18,24 @@ import { DriveLook } from '../vehicle/driveLook.ts';
 import { seatedFigureAt } from '../vehicle/driverSeat.ts';
 import { firstPersonPose, seatedAim, seatedEyeOf } from '../vehicle/firstPersonView.ts';
 import { LookAheadCircles } from '../vehicle/lookAhead.ts';
-import { type Placement, placementOf } from '../vehicle/poseTrail.ts';
+import { drawnAt, type Placement } from '../vehicle/poseTrail.ts';
 import { vehicleSoundStateOf } from '../vehicle/soundState.ts';
 import type { VehicleVoiceFeed } from './audio.ts';
 import type { CarContext, DriverConsumer } from './driverConsumer.ts';
 
+/** How the player's seat lets them act on the car: at its wheel or only sitting in it; undefined out of a car. */
+export const carContextOf = (
+  seat: Pick<Session['seat'], 'occupied' | 'driverOf'>,
+  vehicles: Pick<VehicleInstances, 'get'>,
+): CarContext | undefined => {
+  const { occupied } = seat;
+  if (!(occupied && vehicles.get(occupied.vehicleId))) {
+    return undefined;
+  }
+  return seat.driverOf(occupied.vehicleId) === occupied.fittingId ? 'driving' : 'seated';
+};
+
 export interface DriverPorts {
-  /** Whether a debug tool holds the car the player sits in, which it then draws, sounds and steers itself. */
-  readonly yielded: () => boolean;
   readonly registry: Registry;
   readonly blockSize: number;
   readonly vehicles: VehicleInstances;
@@ -88,13 +98,7 @@ export const createDriver = (ports: DriverPorts): Driver => {
   let clock: number | undefined;
   let circles: { readonly circles: LookAheadCircles; readonly radiusChunks: number } | undefined;
 
-  const carContext = (): CarContext | undefined => {
-    const { occupied } = seat;
-    if (ports.yielded() || !(occupied && vehicles.get(occupied.vehicleId))) {
-      return undefined;
-    }
-    return seat.driverOf(occupied.vehicleId) === occupied.fittingId ? 'driving' : 'seated';
-  };
+  const carContext = (): CarContext | undefined => carContextOf(seat, vehicles);
 
   const heldDriveKeys = (): DriveKeys => {
     const held = (action: string): boolean => ports.keyHeld(action);
@@ -129,13 +133,6 @@ export const createDriver = (ports: DriverPorts): Driver => {
   };
 
   type State = NonNullable<ReturnType<Session['drive']['view']>>;
-
-  /** The build between the last two physics steps, as far as the clock is through the next. */
-  const drawnAt = ({ from, pose, share }: State): Placement => {
-    const start = placementOf(from);
-    const end = placementOf(pose);
-    return { position: start.position.lerp(end.position, share), rotation: start.rotation.slerp(end.rotation, share) };
-  };
 
   const carry = (id: number, car: DrawnCar, state: State, drawn: Placement): void => {
     ports.meshes.carry(
@@ -233,9 +230,6 @@ export const createDriver = (ports: DriverPorts): Driver => {
     }
   };
 
-  /** Whether a debug tool has build `id` as its own. */
-  const theirs = (id: number): boolean => ports.yielded() && seat.occupied?.vehicleId === id;
-
   /** Whether build `id` may have something to show or be heard: it holds the player, moves or runs. */
   const lively = (id: number): boolean =>
     seat.occupied?.vehicleId === id ||
@@ -245,7 +239,7 @@ export const createDriver = (ports: DriverPorts): Driver => {
   /** Stands each build drawn off its place last frame, and not this one, back where the simulation keeps it. */
   const standRest = (before: ReadonlySet<number>): void => {
     for (const id of before) {
-      if (!(carried.has(id) || theirs(id)) && vehicles.get(id)) {
+      if (!carried.has(id) && vehicles.get(id)) {
         ports.meshes.carry(id, undefined);
       }
     }
@@ -257,7 +251,7 @@ export const createDriver = (ports: DriverPorts): Driver => {
     voices = [];
     prompt = undefined;
     const ids = [...vehicles.records].map(([id]) => id);
-    for (const id of ids.filter((each) => lively(each) && !theirs(each))) {
+    for (const id of ids.filter(lively)) {
       show(id, id === aboard?.vehicleId ? aboard : undefined);
     }
     standRest(before);

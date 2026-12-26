@@ -833,7 +833,6 @@ describe('what a drawing reads of a car', () => {
   /** The driver's side of a run, as the page makes it, drawing nowhere. */
   const driverOf = (f: ReturnType<typeof fixture>, ports: Partial<Parameters<typeof createDriver>[0]> = {}) =>
     createDriver({
-      yielded: () => false,
       registry,
       blockSize,
       vehicles: f.inventory.vehicles,

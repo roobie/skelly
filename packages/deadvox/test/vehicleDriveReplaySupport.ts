@@ -237,7 +237,6 @@ export const driveGame = ({
     ? [...inventory.vehicles.records][0]![0]
     : registerFuelled(inventory, { blueprint, placementKey: 'drive', origin, facing: 'n' }, { litres, absent });
   driver = createDriver({
-    yielded: () => false,
     registry: content,
     blockSize: scale.blockSize,
     vehicles: inventory.vehicles,

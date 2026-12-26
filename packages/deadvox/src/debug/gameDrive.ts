@@ -1,10 +1,7 @@
-/** A drive of the game's own, on a page whose hash asks for it: seats the player at a wheel, with no spike world. */
+/** A drive on a page whose hash asks for one: seats the player at a wheel. */
 
 import { driverSeatOf } from '@skelly/engine/vehicles';
 import type { DebugHooks } from '@skelly/presentation/debug';
-
-/** The hash's `drive` value that asks for this drive. */
-export const GAME_DRIVE = 'game';
 
 /** Seats the player at the wheel of the nearest parked build. */
 export const takeNearestSeat = (hooks: DebugHooks): void => {

@@ -360,7 +360,7 @@ describe('keyboard registry', () => {
       expect(bindingConflict(INPUT_BINDINGS, new Map(), debugRun)).toBeUndefined();
     }
     // The drive bench rows stay ungated: pressing the gate would cancel the keys a driver is holding.
-    const ungatedDebug = ['debug.gate', 'spawn.confirm', 'debug.drive-reset', 'debug.drive-camera'];
+    const ungatedDebug = ['debug.gate', 'spawn.confirm', 'debug.drive-camera'];
     expect(
       INPUT_BINDINGS.filter((binding) => binding.debug && !ungatedDebug.includes(binding.id)).every(
         (binding) => binding.gate === 'debug.gate',

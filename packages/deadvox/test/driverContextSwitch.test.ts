@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 
 import { BindingRegistry } from '@skelly/engine/input';
+import type { VehicleInstances } from '@skelly/engine/vehicles';
 import { controlsCardRows } from '@skelly/presentation/internal/presentation/controls.ts';
+import { carContextOf } from '@skelly/presentation/internal/presentation/driver.ts';
 import { type InputCommand, KeyboardInput } from '@skelly/presentation/internal/presentation/inputBindings.ts';
 import { describe, expect, it } from 'vitest';
-import { carContextOf } from '../src/debug/driveSpike/drivesCar.ts';
 import { INPUT_BINDINGS } from '../src/product/controls.ts';
 
 const key = (code: string, repeat = false) => ({
@@ -21,10 +22,7 @@ const key = (code: string, repeat = false) => ({
 const CAR = 7;
 const WHEEL = 'driver';
 
-/**
- * The shipped bindings with the driver's context chosen by the spike's own readiness decision over a session state, not
- * from a flag set by hand.
- */
+/** The shipped bindings with the driver's context chosen by the game's own rule over a seat, not from a flag. */
 const rig = () => {
   const store = new Map<string, string>();
   const registry = new BindingRegistry(INPUT_BINDINGS, {
@@ -32,17 +30,16 @@ const rig = () => {
     setItem: (name, value) => void store.set(name, value),
     removeItem: (name) => void store.delete(name),
   });
-  const session: {
-    dead: object | undefined;
-    seatedIn: number | undefined;
-    seat: string;
-    taken: number | undefined;
-  } = { dead: undefined, seatedIn: undefined, seat: WHEEL, taken: CAR };
+  const session: { seatedIn: number | undefined; seat: string } = { seatedIn: undefined, seat: WHEEL };
   const carContext = () =>
     carContextOf(
-      session,
-      session.seatedIn === undefined ? undefined : { vehicleId: session.seatedIn, fittingId: session.seat },
-      session.taken === undefined ? undefined : { id: session.taken, driverSeatId: WHEEL },
+      {
+        get occupied() {
+          return session.seatedIn === undefined ? undefined : { vehicleId: session.seatedIn, fittingId: session.seat };
+        },
+        driverOf: () => WHEEL,
+      },
+      { get: (id) => (id === CAR ? ({ id } as unknown as ReturnType<VehicleInstances['get']>) : undefined) },
     );
   const keyboard = new KeyboardInput(registry);
   keyboard.context = () => ({ debug: true, context: carContext() ?? 'play' });
@@ -52,37 +49,18 @@ const rig = () => {
   return { keyboard, registry, session, emitted, code };
 };
 
-describe('the driving context follows the spike taking the player as driver', () => {
-  it('shows no driving key at a wheel the spike has not taken, and takes keys once it has', () => {
+describe('the driving context follows the player’s seat', () => {
+  it('shows no driving key without a car, on foot or in a seat whose vehicle is gone', () => {
     const { keyboard, session, emitted, code } = rig();
     const throttle = code('drive.throttle');
 
-    session.seatedIn = CAR;
-    session.taken = undefined;
-    keyboard.press(key(throttle));
-    expect(keyboard.held('drive.throttle')).toBe(false);
-    keyboard.release(key(throttle));
+    for (const seatedIn of [undefined, CAR + 1]) {
+      session.seatedIn = seatedIn;
+      keyboard.press(key(throttle));
+      expect(keyboard.held('drive.throttle')).toBe(false);
+      keyboard.release(key(throttle));
+    }
     expect(emitted.filter((command) => command.startsWith('drive.'))).toEqual([]);
-
-    session.taken = CAR;
-    keyboard.press(key(throttle));
-    expect(keyboard.held('drive.throttle')).toBe(true);
-    expect(emitted.filter((command) => command.startsWith('drive.'))).toEqual(['drive.throttle down']);
-  });
-
-  it('shows no driving key for a seat in another vehicle or once the body is dead', () => {
-    const { keyboard, session, code } = rig();
-    const throttle = code('drive.throttle');
-
-    session.seatedIn = CAR + 1;
-    keyboard.press(key(throttle));
-    expect(keyboard.held('drive.throttle')).toBe(false);
-    keyboard.release(key(throttle));
-
-    session.seatedIn = CAR;
-    session.dead = { cause: 'test', time: 0 };
-    keyboard.press(key(throttle));
-    expect(keyboard.held('drive.throttle')).toBe(false);
   });
 
   it('gives a passenger the use key but no pedal, and the driver both', () => {
@@ -195,7 +173,7 @@ describe('the driving context follows the spike taking the player as driver', ()
     expect(keyboard.held('debug.gate')).toBe(false);
   });
 
-  it('keeps the held pedal and steering keys when the bench cycles the camera or rights the car', () => {
+  it('keeps the held pedal and steering keys when the debug camera is cycled', () => {
     const { keyboard, session, emitted, code } = rig();
     session.seatedIn = CAR;
     const held = ['drive.throttle', 'drive.steer-left'];
@@ -204,26 +182,17 @@ describe('the driving context follows the spike taking the player as driver', ()
     }
     emitted.length = 0;
 
-    for (const action of ['debug.drive-camera', 'debug.drive-reset']) {
-      keyboard.press(key(code(action)));
-      keyboard.release(key(code(action)));
-    }
+    keyboard.press(key(code('debug.drive-camera')));
+    keyboard.release(key(code('debug.drive-camera')));
 
-    expect(emitted).toEqual([
-      'debug.drive-camera down',
-      'debug.drive-camera up',
-      'debug.drive-reset down',
-      'debug.drive-reset up',
-    ]);
+    expect(emitted).toEqual(['debug.drive-camera down', 'debug.drive-camera up']);
     expect(held.filter((action) => !keyboard.held(action))).toEqual([]);
   });
 });
 
 describe('the driving rows are player controls', () => {
   const driveIds = INPUT_BINDINGS.filter(({ id }) => id.startsWith('drive.')).map(({ id }) => id);
-  const benchIds = INPUT_BINDINGS.filter(
-    ({ id }) => id.startsWith('debug.drive-') && !id.startsWith('debug.drive-spike'),
-  ).map(({ id }) => id);
+  const debugViewIds = INPUT_BINDINGS.filter(({ id }) => id.startsWith('debug.drive-')).map(({ id }) => id);
 
   it('resolves every driving action at the wheel and none of them on foot', () => {
     /** The actions that pressing `action`'s own key in `context` reaches, held or commanded. */
@@ -243,12 +212,12 @@ describe('the driving rows are player controls', () => {
     expect(driveIds.flatMap((id) => reached(id, 'play').filter((other) => other.startsWith('drive.')))).toEqual([]);
   });
 
-  it('lists every driving row in a player run and keeps the bench-only rows out of it', () => {
+  it('lists every driving row in a player run and keeps the debug view’s row out of it', () => {
     const listed = controlsCardRows(new BindingRegistry(INPUT_BINDINGS)).map(({ id }) => id);
 
     expect(driveIds.length).toBeGreaterThan(0);
-    expect(benchIds.length).toBeGreaterThan(0);
+    expect(debugViewIds.length).toBeGreaterThan(0);
     expect(driveIds.filter((id) => !listed.includes(id))).toEqual([]);
-    expect(benchIds.filter((id) => listed.includes(id))).toEqual([]);
+    expect(debugViewIds.filter((id) => listed.includes(id))).toEqual([]);
   });
 });

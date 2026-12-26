@@ -5,9 +5,9 @@
 
 import type { DriveInput, MotionStep } from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { shiftedByBench } from '../src/debug/driveSpike/spikeWorld.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 import { createRapierPort, SOLVER_UNITS, type SolverUnits } from '../src/vehicleMotion/rapierPort.ts';
+import { shiftedByBench } from './vehicleBench.ts';
 import {
   againstWall,
   bodyOf,

@@ -101,16 +101,16 @@ const chaseView = () => {
 };
 
 /**
- * The views in the order one key cycles them, the first being the view a car is taken in. The base game drives in
- * first person only, which the seat view stands in for; the chase view is the spike's debugging aid, and third person
- * is for a mod to enable, so this list is the seam such a mod would extend.
+ * The views in the order one key cycles them, the first being the game's own from the seat. The base game drives in
+ * first person only; the chase view is a debugging aid, and third person is for a mod to enable, so this list is the
+ * seam such a mod would extend.
  * @internal Exported for tests.
  */
 export const DRIVE_CAMERA_MODES = ['seat', 'chase'] as const;
 
 export type DriveCameraMode = (typeof DRIVE_CAMERA_MODES)[number];
 
-/** The drive spike's camera: the view the player has cycled to, turned by the driver's free look. */
+/** The debug view's camera: the view the player has cycled to, turned by the driver's free look. */
 export class DriveCamera {
   readonly look: DriveLook;
   private readonly chase = chaseView();
@@ -118,6 +118,8 @@ export class DriveCamera {
   private at = 0;
   /** Where `showFrom` stood the seat view instead of the driver's eye, until the view is cycled or snapped. */
   private vantage: Vec3 | undefined;
+  /** The seat view was turned to a part of the cab, until the view is cycled or snapped. */
+  private aimed = false;
 
   /** `radiansPerPixel` is the game's look sensitivity, which the free look turns by. */
   constructor(radiansPerPixel: number) {
@@ -128,6 +130,11 @@ export class DriveCamera {
     return DRIVE_CAMERA_MODES[this.at]!;
   }
 
+  /** Whether this is the plain view from the player's own seat, which the game itself already draws. */
+  get isGameView(): boolean {
+    return this.mode === 'seat' && !this.aimed;
+  }
+
   /**
    * Moves to the next view, keeping the look, which is the driver's head and not the view's. The view comes back
    * straight in place, not easing over from where it was left.
@@ -136,6 +143,7 @@ export class DriveCamera {
     this.at = (this.at + 1) % DRIVE_CAMERA_MODES.length;
     this.views[this.mode].snap?.();
     this.vantage = undefined;
+    this.aimed = false;
   }
 
   /** Moves to the view named `mode`, as cycling to it would. */
@@ -143,11 +151,13 @@ export class DriveCamera {
     this.at = DRIVE_CAMERA_MODES.indexOf(mode);
     this.views[mode].snap?.();
     this.vantage = undefined;
+    this.aimed = false;
   }
 
   /** Aim the seat view at `target`, in the vehicle frame, without adding a view to the camera cycle. */
   showPoint(eye: Vec3, target: Vec3): void {
     this.show('seat');
+    this.aimed = true;
     const { x, y, z } = new Vector3(...target).sub(new Vector3(...eye));
     this.look.yaw = Math.atan2(x, z);
     this.look.pitch = Math.atan2(y, Math.hypot(x, z));
@@ -175,6 +185,7 @@ export class DriveCamera {
     }
     this.look.reset();
     this.vantage = undefined;
+    this.aimed = false;
   }
 
   /**
