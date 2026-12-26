@@ -4,9 +4,10 @@
 // callers), full execution-delta and conditional-removal variant symmetry checks, efficiency- and
 // recharge-aware solar and precharge/finite-generator-surplus-aware battery copy bounds alongside
 // incomparable craftable providers with dominating-witness/feasibility-checked truncation reporting,
-// concrete dismantlable and load-bearing relays, joint power-source service-part/skill/quality and
-// consumable housing-slot accounting, fuelled tool durations (`crafting.ts`, `craftFuel`), charger
-// energy delivery (`batteryChargers.ts`), and the lit-heat hook.
+// concrete dismantlable and load-bearing relays, joint power-source service-part (with minimum
+// condition and achievable item-repair ceilings), skill/quality and consumable housing-slot
+// accounting, fuelled tool durations (`crafting.ts`, `craftFuel`), charger energy delivery
+// (`batteryChargers.ts`), and the lit-heat hook.
 
 import { claimed } from './capabilities.ts';
 import { skillEffectLevel } from './character.ts';

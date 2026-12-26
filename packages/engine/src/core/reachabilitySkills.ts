@@ -2,14 +2,18 @@
 // preserves real tier caps, excess-practice discard, waiting-recovery conversion, separate firearm
 // shot/hit tiers, runtime-faithful repair admission and exact damage distributions, mutually exclusive
 // loot rolls and placement choices (including conditional-removal provenance), housing slot
-// exclusivity and `failure.among` conservation, recursive vehicle blocker peels and recovered battery
-// charge, distinct physical cells per simultaneous powered tool, joint mixed powered-workstation /
-// powered-quality / fuelled-tool operating plans across distinct pooled power bindings (revalidating
-// earlier paid workstations, cables and quality providers after service repairs regardless of
-// declaration order and propagating `MAX_WITNESS_BINDINGS` truncation), coupled post-training residual
-// stock/choice verification for unlocked recipes, surviving tools/stations/service-parts/charge/power
-// budgets, and bounded backward-relevance-cone forward state-space search with dominance pruning and
-// explicit unproven tracking.
+// exclusivity, extracted-part condition bins and `failure.among` conservation, recursive vehicle
+// blocker peels (tracking prerequisite blockers in dominance keys even outside the item cone),
+// cover-gated cargo/liquids and integer-microjoule recovered battery charge, distinct physical cells
+// per simultaneous powered tool with integer microjoule rounding (`consumable.ts`, `drawConsumable`),
+// joint mixed powered-workstation / powered-quality / fuelled-tool operating plans across distinct
+// pooled power bindings (attachment-aware service-part spending with minimum-condition checks and
+// inline item repairs, revalidating earlier paid workstations, cables, reserved cell bins and quality
+// providers after service repairs regardless of declaration order, and propagating
+// `MAX_WITNESS_BINDINGS` truncation), coupled post-training residual stock/choice verification for
+// unlocked recipes, surviving tools/stations/service-parts/charge/power budgets, and bounded
+// backward-relevance-cone forward state-space search with dominance pruning and explicit unproven
+// tracking.
 
 import { type Blow, strengthPast } from './blow.ts';
 import { type DamageKind, damageResponse } from './body.ts';
@@ -6437,22 +6441,33 @@ const roleProgDominates = (a: ProgSnapshot, b: ProgSnapshot, role: string, regis
 const progDominates = (a: ProgSnapshot, b: ProgSnapshot, roles: readonly string[], registry: Registry): boolean =>
   roles.every((role) => roleProgDominates(a, b, role, registry));
 
-const indexVehiclePartKeysByItem = (index: StaticReachabilityIndex, world: WorldSources): Map<string, string[]> => {
-  const out = new Map<string, string[]>();
+const indexVehiclePeelKeys = (
+  index: StaticReachabilityIndex,
+  world: WorldSources,
+): {
+  readonly items: Map<string, string[]>;
+  readonly liquids: Map<string, { readonly key: string; readonly volumeMicrolitres: number }[]>;
+} => {
+  const items = new Map<string, string[]>();
+  const liquids = new Map<string, { readonly key: string; readonly volumeMicrolitres: number }[]>();
   for (const [vIdx, veh] of world.vehicles.entries()) {
-    for (const fit of cachedVehicleFittingPlan(index, veh)) {
+    const plan = cachedVehicleFittingPlan(index, veh);
+    for (const fit of plan) {
       if (!fit.removable) {
         continue;
       }
-      let list = out.get(fit.part);
-      if (!list) {
-        list = [];
-        out.set(fit.part, list);
+      const key = `${VEHICLE_PREFIX}${vIdx}:${fit.id}`;
+      pushListEntry(items, fit.part, key);
+      const unlocks = vehicleCoverGatedUnlocks(index, plan, fit.id);
+      for (const entry of unlocks.items) {
+        pushListEntry(items, entry.item, key);
       }
-      list.push(`${VEHICLE_PREFIX}${vIdx}:${fit.id}`);
+      for (const liq of unlocks.liquids) {
+        pushListEntry(liquids, liq.liquid, { key, volumeMicrolitres: liq.volumeMicrolitres });
+      }
     }
   }
-  return out;
+  return { items, liquids };
 };
 
 const replaceCellCharge = (params: {
@@ -6656,6 +6671,10 @@ export class SkillProgressionEngine {
   private readonly repeatableFloor = new Map<string, number>();
   private readonly basePool: MutableFinitePool;
   private readonly vehiclePartKeysByItem: ReadonlyMap<string, readonly string[]>;
+  private readonly vehicleLiquidKeysByLiquid: ReadonlyMap<
+    string,
+    readonly { readonly key: string; readonly volumeMicrolitres: number }[]
+  >;
   private readonly winnerByRole = new Map<string, { readonly cone: RelevanceCone; readonly winner: SearchNode }>();
   private powerBindingTruncated = false;
   private readonly markPowerBindingTruncated = (): void => {
@@ -6672,7 +6691,9 @@ export class SkillProgressionEngine {
     this.world = world;
     const { registry } = index;
     this.segments = buildPowerPhaseSegments(registry.dayCycle);
-    this.vehiclePartKeysByItem = indexVehiclePartKeysByItem(index, world);
+    const vehicleKeys = indexVehiclePeelKeys(index, world);
+    this.vehiclePartKeysByItem = vehicleKeys.items;
+    this.vehicleLiquidKeysByLiquid = vehicleKeys.liquids;
     this.hasProgressionContent = claimed(registry.skillProgression, 'progression') !== undefined;
 
     for (const [role, level] of startingSkills) {
@@ -11655,13 +11676,14 @@ export class SkillProgressionEngine {
   private optimisticLiquidVolume(params: {
     readonly liq: string;
     readonly replenishingLiquids: ReadonlySet<string>;
+    readonly optStock: ReadonlyMap<string, number>;
     readonly optLiquids: ReadonlyMap<string, number>;
     readonly recipesByLiq: ReadonlyMap<string, readonly RecipeDef[]>;
     readonly liqMemo: Map<string, number>;
     readonly visiting: Set<string>;
     readonly optRecipeRuns: (recipe: RecipeDef) => number;
   }): number {
-    const { liq, replenishingLiquids, optLiquids, recipesByLiq, liqMemo, visiting, optRecipeRuns } = params;
+    const { liq, replenishingLiquids, optStock, optLiquids, recipesByLiq, liqMemo, visiting, optRecipeRuns } = params;
     if (replenishingLiquids.has(liq)) {
       return Number.POSITIVE_INFINITY;
     }
@@ -11675,6 +11697,12 @@ export class SkillProgressionEngine {
     }
     visiting.add(vKey);
     let total = optLiquids.get(liq) ?? 0;
+    for (const entry of this.vehicleLiquidKeysByLiquid.get(liq) ?? []) {
+      const cnt = optStock.get(entry.key) ?? 0;
+      if (cnt > 0) {
+        total = this.addCapped(total, scaleRollAmount(entry.volumeMicrolitres, cnt), MAX_LIQUID_STOCK);
+      }
+    }
     for (const r of recipesByLiq.get(liq) ?? []) {
       const perRun = this.recipeFilledLiquidVolume(r, liq);
       if (perRun > 0) {
@@ -11775,6 +11803,7 @@ export class SkillProgressionEngine {
       this.optimisticLiquidVolume({
         liq,
         replenishingLiquids: replenishing.liquids,
+        optStock,
         optLiquids,
         recipesByLiq,
         liqMemo,

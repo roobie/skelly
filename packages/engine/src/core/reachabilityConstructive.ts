@@ -2,18 +2,22 @@
 // computes bounded realizable allocations (reporting `unproven` if `MAX_CONSTRUCTIVE_STATES`,
 // `MAX_BUNDLE_LIQUID_FRONTIER`, `RECIPE_COMBINATION_CAP`, or pooled `MAX_WITNESS_BINDINGS` is hit
 // before proving feasibility/optimality) sharing finite stock, distinct physical consumable cell
-// bins per simultaneously powered tool, physical generator fuel and battery energy across distinct
-// pooled bindings (debiting workstation and quality providers once per job while retaining and
-// seeding duration-incomparable faster stations for both target and intermediate recipes), tank
-// liquids (reconstructing replenishing liquids across bundle cache hits and scheduling pre-bundle
-// liquid production before contested construction), service replacement parts (accepting ready
-// conditional zero-resource quality machines, discovering workstation quality providers for service
-// repairs and take-apart blockers, and revalidating earlier paid workstations, cables and quality
-// providers after service repairs regardless of declaration order), housing slot exclusivity and
-// `failure.among` conservation, recursive vehicle blocker peels, recovered vehicle battery charge,
-// atomic embedded-liquid donors, per-witness surviving-furniture/cable/choice provenance,
-// branch-local conditional zero-input crafting, multi-draw placement choice groups with per-variant
-// caps and conditional-removal provenance, mutually exclusive loot rolls, and repair wear provenance.
+// bins per simultaneously powered tool with integer microjoule rounding (`consumable.ts`,
+// `drawConsumable`), physical generator fuel and battery energy across distinct pooled bindings
+// (debiting workstation and quality providers once per job while retaining and seeding alternative
+// and duration-incomparable faster stations for both target and intermediate recipes even when
+// individually active), tank liquids (reconstructing replenishing liquids across bundle cache hits
+// and scheduling pre-bundle liquid production before contested construction), minimum-condition
+// service replacement parts with inline item repairs (accepting ready conditional zero-resource
+// quality machines, discovering workstation quality providers for service repairs and take-apart
+// blockers, and revalidating earlier paid workstations, cables, reserved cell bins and quality
+// providers after service repairs regardless of declaration order), required power-source housing
+// slots independently of extraction cones, housing slot exclusivity, extracted-part condition bins
+// and `failure.among` conservation, recursive vehicle blocker peels, cover-gated cargo/liquids,
+// recovered vehicle battery charge, atomic embedded-liquid donors, per-witness surviving-furniture,
+// post-repair cable availability and choice provenance, branch-local conditional zero-input crafting,
+// multi-draw placement choice groups with per-variant caps and conditional-removal provenance,
+// mutually exclusive loot rolls, and repair wear provenance.
 
 import type { DamageKind } from './body.ts';
 import { claimed } from './capabilities.ts';
