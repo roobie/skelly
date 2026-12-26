@@ -574,7 +574,10 @@ const applyFreeIdlePrecharge = (
   for (let cycle = 0; cycle < MAX_IDLE_PRECHARGE_CYCLES; cycle += 1) {
     const beforeWhs = sim.batteries.map((b) => b.storedWh);
     const { hitZero, maxWhs } = runOneIdleSolarCycle(sim, targetId, segments, startIdx);
-    if (sim.batteries.every((b, i) => Math.abs(b.storedWh - beforeWhs[i]!) <= EPSILON)) {
+    if (sim.batteries.every((b, i) => b.storedWh <= beforeWhs[i]! + EPSILON)) {
+      for (let i = 0; i < sim.batteries.length; i += 1) {
+        sim.batteries[i]!.storedWh = beforeWhs[i]!;
+      }
       return;
     }
     if (cycle >= 1 && !hitZero) {
@@ -879,15 +882,12 @@ const advanceSolarSegment = (
   return { elapsedGameSeconds, stopped: false, hitCeiling, minBatWh };
 };
 
-const simulateSolarCoverFrom = (
-  base: ComponentSimState,
+const runSolarLoop = (
+  sim: ComponentSimState,
   targetId: string,
   segments: readonly PhaseSegment[],
   startIdx: number,
 ): number => {
-  const sim = cloneSimState(base);
-  applyFreeIdlePrecharge(sim, targetId, segments, startIdx);
-
   let elapsedGameSeconds = 0;
   for (let cycle = 0; cycle < MAX_SOLAR_CYCLES; cycle += 1) {
     const beforeCycle = takeCycleSnapshot(sim);
@@ -915,6 +915,25 @@ const simulateSolarCoverFrom = (
     elapsedGameSeconds += fast.addedGameSeconds;
   }
   return elapsedGameSeconds;
+};
+
+const simulateSolarCoverFrom = (
+  base: ComponentSimState,
+  targetId: string,
+  segments: readonly PhaseSegment[],
+  startIdx: number,
+): number => {
+  const direct = runSolarLoop(cloneSimState(base), targetId, segments, startIdx);
+  if (direct === Number.POSITIVE_INFINITY || base.batteries.length === 0) {
+    return direct;
+  }
+  const precharged = cloneSimState(base);
+  applyFreeIdlePrecharge(precharged, targetId, segments, startIdx);
+  const changed = precharged.batteries.some((b, i) => Math.abs(b.storedWh - base.batteries[i]!.storedWh) > EPSILON);
+  if (!changed) {
+    return direct;
+  }
+  return Math.max(direct, runSolarLoop(precharged, targetId, segments, startIdx));
 };
 
 /**
