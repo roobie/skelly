@@ -803,12 +803,18 @@ describe('a driver who takes the wheel and drives off', () => {
   it('names getting in for the hold on a refused seat that slides too, so that the hold says why and opens nothing', () => {
     const { f, seat, door } = outsideDoor(slidingSeatBlueprints);
     const { screenText, actionMenu } = claimed(registry.ui, 'interface')!;
-    const heldFor = (admission: Parameters<typeof vehicleHeldEntries>[0]) =>
-      vehicleHeldEntries(admission, screenText.vehicle.getIn, actionMenu.directions.vehicle);
+    const labels = {
+      take: screenText.actionMenu.wield,
+      getIn: screenText.vehicle.getIn,
+      work: screenText.vehicle.workOn,
+      inventory: screenText.vehicle.openInventory,
+    };
+    const heldFor = (admission: Parameters<typeof vehicleHeldEntries>[0]['admission']) =>
+      vehicleHeldEntries({ admission, kit: false }, labels, actionMenu.directions.vehicle);
     const hinted = () => {
       const held = heldFor(f.session.seat.admission(f.id, seat).kind);
       const { line } = vehiclePartHintLine({
-        stowed: false,
+        kit: false,
         verbs: { open: 'Forward', close: 'Back' },
         open: false,
         held,

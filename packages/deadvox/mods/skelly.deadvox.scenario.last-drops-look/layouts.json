@@ -34,6 +34,19 @@
           },
           "placementKey": "lastDropsLook.ride",
           "position": [-80, 21, 0]
+        },
+        {
+          "blueprint": "fire_engine",
+          "facing": "n",
+          "open": ["locker_shutter_mid_near"],
+          "placementKey": "lastDropsLook.engine",
+          "position": [-80, 21, -9]
+        },
+        {
+          "blueprint": "apc",
+          "facing": "s",
+          "placementKey": "lastDropsLook.carrier",
+          "position": [-93, 21, -9]
         }
       ],
       "woodlands": []

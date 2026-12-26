@@ -18,12 +18,18 @@ nearly full, in the bracket on its back. The engine dies within half a minute of
   (`packages/mods/skelly.controls/controls.jsonnet`, "drive.throttle").
 - **Roll out.** Let the car coast or brake to a stop; brakes and steering still work. Once it stands, read the line at
   the bottom left, then press the starter.
-- **Take the can.** Get out and walk to the back of the car. Open the inventory
-  (`packages/mods/skelly.controls/controls.jsonnet`, "ui.inventory-toggle"), select the can in the bracket under "Around
-  you" and move it to your hands (`packages/mods/skelly.controls/controls.jsonnet`, "inventory.hands").
+- **Take the can.** Get out and walk to the back of the car. Aim at the can, or at the strap in front of it, and tap
+  the world-interaction key; hold it for the other choices.
 - **Pour.** At the car's filler cap hold the use of the hand that holds the can.
 - **Go again.** Get in. The engine stays off until you hold the starter.
 
-**What to judge.** Whether the engine dying reads as running out of fuel rather than as a fault, how the car rolls out,
-whether the notice and the line at the wheel tell you enough, and whether fetching the can, pouring and starting again
-feels right.
+A fire engine stands behind you with one locker's shutter raised, and a troop carrier beyond it, its ramp towards you.
+
+- **One tool.** Aim at a tool in the open locker and tap the world-interaction key. Aim at the locker's bare wall and tap
+  it again: nothing is taken.
+- **Doors.** Open and shut the 4x4's doors and the carrier's ramp.
+
+**What to judge.** Whether taking by aim picks the thing you mean, whether the doors and the ramp swing fast enough and
+still look and sound like a swing, whether the engine dying reads as running out of fuel rather than as a fault, how the
+car rolls out, whether the notice and the line at the wheel tell you enough, and whether fetching the can, pouring and
+starting again feels right.

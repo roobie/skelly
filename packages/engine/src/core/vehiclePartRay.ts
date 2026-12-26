@@ -71,7 +71,7 @@ export const vehiclePartAlong = (
     };
     consider(boxes, ownBoxes);
     for (const kit of stowed) {
-      consider(kit.boxes, kit.ownBoxes, kit.slot);
+      consider(kit.aimBoxes, kit.ownAimBoxes, kit.slot);
     }
   }
   return nearest;

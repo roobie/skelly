@@ -1,5 +1,6 @@
 // The last drops look's fixture site: a cab-over 4x4 nearly out of petrol on flat open ground, with the tester at its
-// driver's door. It is the 4x4 that carries its own jerry can, so the can is at hand wherever the car stops.
+// driver's door. It is the 4x4 that carries its own jerry can, so the can is at hand wherever the car stops. The other
+// vehicles are for taking stowed kit by aim and for judging how fast doors swing.
 const ground = 20.5;
 const top = ground + 0.5;
 
@@ -27,6 +28,16 @@ export default {
           // Some twenty seconds of driving.
           liquids: { fuel_tank: { liquid: 'gasoline', volumeMicrolitres: 80_000 } },
         },
+        // Behind the tester and clear of the drive: a fire engine with one locker open on the tools it carries, and
+        // beyond it a troop carrier, whose ramp is the armoured kind of door.
+        {
+          blueprint: 'fire_engine',
+          placementKey: 'lastDropsLook.engine',
+          position: [-80, top, -9],
+          facing: 'n',
+          open: ['locker_shutter_mid_near'],
+        },
+        { blueprint: 'apc', placementKey: 'lastDropsLook.carrier', position: [-93, top, -9], facing: 's' },
       ],
       actors: [],
       // Beside the driver's door facing it: a cab-over facing north has its driver's side towards -z.
