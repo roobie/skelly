@@ -12016,7 +12016,7 @@
             "provider": "beam_axle_truck_bare"
           },
           "spin": true,
-          "supportedBy": ["rear_axle_0"]
+          "supportedBy": ["rear_axle_0", "rear_inner_wheel_0_near"]
         },
         {
           "at": [1.0825, 0.52200000000000002, -1.95],
@@ -12038,7 +12038,7 @@
             "provider": "beam_axle_truck_bare"
           },
           "spin": true,
-          "supportedBy": ["rear_axle_0"]
+          "supportedBy": ["rear_axle_0", "rear_inner_wheel_0_far"]
         },
         {
           "at": [-0.78750000000000009, 0.52200000000000002, -1.95],

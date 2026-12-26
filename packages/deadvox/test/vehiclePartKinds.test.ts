@@ -11,7 +11,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { createRuntime } from './snapshotTestSupport.ts';
 import { registry } from './vehicleDriveReplaySupport.ts';
 import { fleet } from './vehicleFleetSupport.ts';
-import { carGame, planFor, run, wheelSites } from './vehicleOffWheelsSupport.ts';
+import { carGame, planFor, run, takeOff, wheelSites } from './vehicleOffWheelsSupport.ts';
 import { loadSolver } from './vehicleRapierSupport.ts';
 import { GROUND_BLOCK } from './vehicleTestSupport.ts';
 
@@ -97,10 +97,9 @@ describe('every vehicle of every pack', () => {
 describe('a wheel on another vehicle', () => {
   it('goes on where the mounts agree and nowhere else', () => {
     const { inventory } = createRuntime(undefined, false, undefined, { registry });
-    const [place] = registry.vehicleBlueprints.get('apc')!.fittings.filter((fitting) => fitting.id === 'wheel_0_near');
     const id = inventory.registerVehicle(
-      { placementKey: 'mounts', blueprint: 'apc', origin: [0, GROUND_BLOCK + 1, 0], facing: 'n' },
-      [place!.id],
+      { placementKey: 'mounts', blueprint: 'hatchback', origin: [0, GROUND_BLOCK + 1, 0], facing: 'n' },
+      [wheel.id],
     );
     const wheels = [...registry.items.values()].filter(({ vehicle }) => vehicle?.capabilities.includes('wheel'));
     const goes = wheels.filter(({ id: type }, i) => {
@@ -108,11 +107,34 @@ describe('a wheel on another vehicle', () => {
       if (!inventory.add(item, { kind: 'pile', pos: [i, GROUND_BLOCK + 1, -20] })) {
         throw new Error(`Fixture ${type} did not lie down`);
       }
-      return inventory.vehicleMountRefusal(id, place!, item.uid) === undefined;
+      return inventory.vehicleMountRefusal(id, wheel, item.uid) === undefined;
     });
-    expect(goes).toEqual(wheels.filter(({ vehicle }) => vehicle!.mount === place!.service!.mount));
-    // Another vehicle's wheel is among them.
-    expect(goes.map(({ id: type }) => type)).toContain('wheel_295_80r22_5');
+    expect(goes).toEqual(wheels.filter(({ vehicle }) => vehicle!.mount === wheel.service!.mount));
+    // The saloon's wheel is among them.
+    expect(goes.map(({ id: type }) => type)).toContain('wheel_205_55r16');
+  });
+});
+
+describe('a pair of dual wheels', () => {
+  const [outer, inner] = ['rear_wheel_0_near', 'rear_inner_wheel_0_near'];
+
+  it('gives up the outer first, and takes the inner first', () => {
+    const game = carGame('fire_engine');
+    const { actions } = game.session.sim;
+    expect(refusalText(actions.beginCraft(planFor(game, inner))!)).toBe(coreMessage(registry, 'partSupportsOthers'));
+    const taken = takeOff(game, [outer, inner]);
+    const spare = game.inHand(taken.get(outer)!.type);
+    expect(refusalText(actions.beginCraft(planFor(game, outer, spare))!)).toBe(
+      coreMessage(registry, 'partNeedsSupport'),
+    );
+  });
+
+  it('takes no wider tyre from another hub, which would foul the pair', () => {
+    const game = carGame('fire_engine');
+    takeOff(game, [outer, inner]);
+    const site = game.inventory.vehicles.get(game.id)!.sites.find(({ id }) => id === inner)!;
+    const wider = game.inHand('wheel_military_22_5');
+    expect(game.inventory.vehicleMountRefusal(game.id, site, wider.uid)).toBeDefined();
   });
 });
 

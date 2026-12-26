@@ -12314,7 +12314,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
-        "mount": "hub_10x285",
+        "mount": "hub_10x225",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -188657,6 +188657,11 @@
       "capability": "wheel",
       "id": "hub_10x285",
       "name": "ten-stud 285 mm hub"
+    },
+    {
+      "capability": "wheel",
+      "id": "hub_10x225",
+      "name": "ten-stud 225 mm hub"
     },
     {
       "capability": "wheel",

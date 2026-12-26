@@ -99,7 +99,7 @@ local apcSupports = {
       bench: vehicles.through('rear', 'ramp'),
     }, work={
       ['wheel_%d' % row]: {
-        service: vehicles.wheelService(vehicles.truckRimHub),
+        service: vehicles.wheelService(vehicles.smallCircleRimHub),
         site: { provider: if row < 2 then 'apc_axle_steered' else 'apc_axle_driven', key: 'wheel_%d' % row },
       }
       for row in std.range(0, 3)

@@ -1047,8 +1047,8 @@ local cabOverBeam(wheel, arch) = {
     mount(cabOverHub, 'five-stud 139 mm hub', 'wheel'),
     mount(lightTruckHub, 'six-stud hub', 'wheel'),
     mount(tacticalHub, 'wide eight-stud hub', 'wheel'),
-    // The 22.5 inch road wheels of the troop carrier and the fire engine are one size on one stud circle.
     mount(vehicles.truckRimHub, 'ten-stud 285 mm hub', 'wheel'),
+    mount(vehicles.smallCircleRimHub, 'ten-stud 225 mm hub', 'wheel'),
     mount(roadWheelHub, 'road-wheel hub', 'wheel'),
     mount(trackRun, 'track run', 'track'),
     mount('hatchback_front_strut', 'hatchback front strut mount', 'structure'),
@@ -1486,7 +1486,7 @@ local cabOverBeam(wheel, arch) = {
     part('apc_driver_panel', 'Troop carrier driver panel', pileSize, ['structure']),
     part('apc_axle_steered', 'Steered axle', [12, 4], ['steered', 'structure']) + wheelSite('wheel_0', 'front wheel') + wheelSite('wheel_1', 'second wheel') + braked(11500),
     part('apc_axle_driven', 'Driven axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.8 } } + wheelSite('wheel_2', 'third wheel') + wheelSite('wheel_3', 'rear wheel') + braked(4000, 6000),
-    part('wheel_military_22_5', 'Military wheel 22.5 in', [6, 6], ['wheel'], tyreVoice=voices.tyres.heavy) + tyred(tyres.heavy) + { vehicle+: { mount: vehicles.truckRimHub } },
+    part('wheel_military_22_5', 'Military wheel 22.5 in', [6, 6], ['wheel'], tyreVoice=voices.tyres.heavy) + tyred(tyres.heavy) + { vehicle+: { mount: vehicles.smallCircleRimHub } },
     part('apc_applique', 'Appliqué armour plate', pileSize, ['protection']),
     part('apc_bench', 'Troop bench', pileSize, ['seat']),
     // A wheeled troop carrier's tank, 250 to 400 L.

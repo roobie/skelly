@@ -44,7 +44,8 @@ local fireEngineSupports = {
   front_wheel: ['front_axle'],
   front_wheel_brake_disc: ['front_axle'],
   front_wheel_caliper: ['front_axle'],
-  rear_wheel: ['rear_axle'],
+  // The outer of a pair is nutted over the inner, so it comes off first and goes on last.
+  rear_wheel: ['rear_axle', 'rear_inner_wheel'],
   rear_inner_wheel: ['rear_axle'],
   rear_inner_wheel_0_brake_disc: ['rear_axle_0'],
   rear_inner_wheel_0_caliper: ['rear_axle_0'],

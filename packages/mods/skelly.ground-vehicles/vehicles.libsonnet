@@ -217,8 +217,10 @@ local siteName(id) =
     qualities: $.partKinds[kind].qualities,
   },
   // A wheel fits wherever its hub does, so a mount is named for the hub's bolt pattern, never for a vehicle.
-  // The one hub whose wheels more than one of the pack's files fit.
+  // The hubs one of the pack's files names and another fits. Their tyres differ in width, and dual wheels spaced for
+  // the narrower leave no room for the wider, so the two are not one hub.
   truckRimHub:: 'hub_10x285',
+  smallCircleRimHub:: 'hub_10x225',
   wheelService(hub):: $.kindService('wheel', hub),
   // Gives each fitting the work and site name `work` has for its id, else its numbered row, else its stem; a site on a
   // pair takes the fitting's side. Without the check, a fitting renamed would drop its work unnoticed.
