@@ -103,6 +103,11 @@ export interface StowedBody extends MassBody {
   readonly pieces: readonly ConvexSource[];
   /** Which of `collision` and `pieces` each of the item's model parts gave. */
   readonly modelParts: readonly ModelPartShape[];
+  /**
+   * The boxes it is aimed at and outlined by: `collision`, or the bounds it is drawn in when its model bakes no box,
+   * since a hand tool blocks nothing and is still taken by looking at it.
+   */
+  readonly aim: readonly ModelBox[];
   readonly slot: string;
   readonly item: Item;
 }
@@ -127,11 +132,14 @@ const seatedModel = (registry: Registry, { at, mirror, item: owner }: SeatOwner,
   const pose = { ...seated, translation: seated.translation.map((value, axis) => value + at[axis]!) as Vec3 };
   const named = modelBodyParts(model);
   const body = Object.values(named);
+  const boxes = body.flatMap(({ collision }) => (collision ?? []).map((box) => poseBox(pose, box)));
+  const drawn = model.drawnBounds;
   return {
     pose,
     body,
     modelParts: modelPartShapes(named),
-    collision: body.flatMap(({ collision }) => (collision ?? []).map((box) => poseBox(pose, box))),
+    collision: boxes,
+    aim: boxes.length > 0 || !drawn ? boxes : [poseBox(pose, drawn)],
     pieces: body.flatMap((part) =>
       piecesOf(part).map((piece) => transformSource(piece, (vertex) => applyPose(pose, vertex))),
     ),
@@ -157,14 +165,15 @@ export const seatedPieces = (
 
 /**
  * What a fitting holds in its stowage slots, each item as a body seated in its slot, in the vehicle frame: its body's
- * boxes, which it blocks and is picked by, and the item and everything it holds as a mass at its body's mass centre and
+ * boxes, which it blocks by, the boxes it is aimed at, and the item and everything it holds as a mass at its body's mass centre and
  * spread over those boxes, since its contents have no place of their own. Kit is seated as its part stands at rest, as
  * the part's own body is placed.
  */
 export const stowedBodies = (registry: Registry, fitting: SeatingFitting): StowedBody[] =>
   stowedKit(registry, fitting.item).map(({ slot, item }) => {
-    const { pose, body, collision, pieces, modelParts } = seatedModel(registry, fitting, slot, item.type);
+    const { pose, body, collision, aim, pieces, modelParts } = seatedModel(registry, fitting, slot, item.type);
     return {
+      aim,
       slot,
       item,
       massKg: weightOf(registry, item) / 1000,

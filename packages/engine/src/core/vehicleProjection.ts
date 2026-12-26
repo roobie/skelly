@@ -45,8 +45,10 @@ export interface StowedKitProjection {
   readonly boxes: readonly ModelBox[];
   /** Its model's convex pieces, posed as `boxes` are. */
   readonly hulls: readonly ConvexPiece[];
-  /** `boxes` before posing, in its part's `boxFrame`. */
-  readonly ownBoxes: readonly ModelBox[];
+  /** What it is aimed at and outlined by, in world metres as `boxes` are (`stowage.ts`, `StowedBody.aim`). */
+  readonly aimBoxes: readonly ModelBox[];
+  /** `aimBoxes` before posing, in its part's `boxFrame`. */
+  readonly ownAimBoxes: readonly ModelBox[];
 }
 
 export interface VehiclePartProjection {
@@ -545,13 +547,14 @@ const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): rea
       get hulls() {
         return hulls();
       },
-      stowed: rig.stowed[index]!.map(({ slot, item, collision, pieces }) => {
+      stowed: rig.stowed[index]!.map(({ slot, item, collision, aim, pieces }) => {
         const kitHulls = lazyHulls(rig, pieces, pose);
         return {
           slot,
           item,
           boxes: worldBoxes(rig, collision, pose),
-          ownBoxes: collision,
+          aimBoxes: worldBoxes(rig, aim, pose),
+          ownAimBoxes: aim,
           get hulls() {
             return kitHulls();
           },

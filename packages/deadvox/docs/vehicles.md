@@ -188,8 +188,19 @@ while kit is cargo. Its boxes travel with its holding part's projection, apart f
 them and occupancy, a build's bounds, reach, the sky field and removing the part read both
 (`packages/engine/src/core/vehicleProjection.ts`, `blockingBoxes`). A layout keeps clear the ground a parked
 vehicle's factory kit takes up as well as its parts' (`packages/engine/src/core/vehicleProjection.ts`, `parkedBoxes`).
-Kit is picked as itself, by its slot, and a press on it opens the inventory, where its holder is listed, rather than working its holder's opening
-(`packages/engine/src/core/interactionPick.ts`, `nearestVehiclePart`). Stowing or taking out kit is a change of its
+Kit is picked as itself, by its slot (`packages/engine/src/core/interactionPick.ts`, `nearestVehiclePart`). A model
+that bakes no box, as a hand tool's does, is aimed at by the bounds it is drawn in, or its kit would be seen and never
+taken (`packages/engine/src/core/stowage.ts`, `StowedBody.aim`). A tap of the use key takes the aimed kit into the
+hands, by the act that takes a loose item, because what a vehicle carries is fetched to be used and the look already
+says which thing is meant. A part with one slot answers as its kit, since its strap or bracket lies in front of what it
+holds; a part with several does not, since its own wall cannot say which thing is meant. A hold keeps every choice the
+part has, taking first (`packages/presentation/src/ui/vehicleActions.ts`, `targetKit` and `vehiclePress`). Getting in
+and opening are the holder's, so its kit offers them too, and a part held in work offers none of the three, since each
+would be refused (`packages/presentation/src/ui/vehicleActions.ts`, `vehicleOffers`). The player can walk under an open ring, so
+it lasts only while the look finds what it was opened at, and Wield never takes a thing not asked for
+(`packages/presentation/src/ui/vehicleActions.ts`, `vehicleRingAim`). A release that beats the frame closing it acts
+on nothing, whatever the look has moved to (`packages/presentation/src/presentation/play.ts`,
+`closesLeftVehicleRing`). See `test/vehicleKit.test.ts`. Stowing or taking out kit is a change of its
 build, recorded in the store's journal, so only that build re-projects (`packages/engine/src/core/vehicleInstances.ts`,
 `restowed`). A pile resting on kit does not settle when the kit alone is taken out until #2551. Kit is not stowed
 where its cells would close on a body standing there, for the reason a part is not shut on one
