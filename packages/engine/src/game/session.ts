@@ -1823,7 +1823,7 @@ export const createSession = (options: SessionOptions) => {
   const terrainAlone = (x: number, y: number, z: number): boolean =>
     isSolid(x, y, z) && !inventory.entities.isSolid(x, y, z);
   /** A car loses its wheels down onto the ground, and takes one up off it. */
-  const settleVehicleJob: SettleJob = (vehicleId, after) =>
+  const settleVehicleJob: SettleJob = (vehicleId, after, ending) =>
     planSettling(
       inventory,
       {
@@ -1838,7 +1838,8 @@ export const createSession = (options: SessionOptions) => {
         others: standingActorBodies,
         seatedIn: () => playerSeat.occupied?.vehicleId,
       },
-      { vehicleId, after, blockSize: s },
+      // As a job ends over terrain, the transfer lays things and answers for the room itself.
+      { vehicleId, after, blockSize: s, laidByTransfer: ending && options.terrainDestruction !== undefined },
     );
   const bindPersonalActions = () => {
     sim.actions.craft = craftActionHooks(inventory, character, reach, {

@@ -19,7 +19,7 @@ import { copyVehicleWorkPlacement, siteWiring, type VehicleInstance } from './ve
 import type { Settling } from './vehicleSettling.ts';
 
 /** How a job that leaves build `vehicleId` with `after` for fittings moves it (`vehicleSettling.ts`, `planSettling`). */
-export type SettleJob = (vehicleId: number, after: VehicleInstance['fittings']) => Settling;
+export type SettleJob = (vehicleId: number, after: VehicleInstance['fittings'], ending?: boolean) => Settling;
 
 /** The fittings the job leaves the build with. */
 const fittingsAfter = (
@@ -224,7 +224,8 @@ export const vehiclePartHosts = (
     if (!item) {
       throw new Error(coreMessage(inventory.registry, 'gone'));
     }
-    const moved = settle?.(vehicleId, fittingsAfter(inventory, { site: { ...site, vehicleId }, operation }, item));
+    const after = fittingsAfter(inventory, { site: { ...site, vehicleId }, operation }, item);
+    const moved = settle?.(vehicleId, after, true);
     const move = { vehicleId, fittingId, placement, workUid: work.uid, itemUid: item.uid };
     const refusal =
       moved?.refusal ?? transfer(partMove(move, moved, operation === 'fit' ? undefined : { kind: 'pile', pos: feet }));

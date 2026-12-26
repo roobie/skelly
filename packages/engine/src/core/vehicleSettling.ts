@@ -376,12 +376,14 @@ interface Job {
   readonly vehicleId: number;
   readonly after: Fittings;
   readonly blockSize: number;
+  /** What moves the part plans where things lie next, so it is not planned here as well. */
+  readonly laidByTransfer?: boolean | undefined;
 }
 
 /** How a job that leaves build `vehicleId` with `after` for fittings moves it, or why it may not. */
 export const planSettling = (inventory: Inventory, around: SettleSurroundings, job: Job): Settling => {
   const settling = movementOf(inventory, around, job);
-  if (settling.refusal !== undefined) {
+  if (settling.refusal !== undefined || job.laidByTransfer) {
     return settling;
   }
   const plan = planLaying(
