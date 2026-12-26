@@ -28,7 +28,6 @@ import { compileTemplate, placedBlockAt, placedSpawns } from '@skelly/engine/int
 // biome-ignore lint/performance/noNamespaceImport: spyOn must observe the real placement entry point.
 import * as vegetation from '@skelly/engine/internal/core/vegetation.ts';
 import { parkedBoxes, parkedOutline } from '@skelly/engine/internal/core/vehicleProjection.ts';
-import { registerLayoutVehicles } from '@skelly/engine/internal/game/layoutVehicles.ts';
 import { claimedId, Inventory, ItemFactory } from '@skelly/engine/inventory';
 import { buildingBounds, defaultFoundation, lotOf, standingHeight } from '@skelly/engine/terrain';
 import {
@@ -53,6 +52,7 @@ import { fixtureActorFigures } from './fixtures/actorFigures.ts';
 import { fixtureLiquid } from './fixtures/liquidBlock.ts';
 import { parkedVehicleSources } from './fixtures/parkedVehicles.ts';
 import { terrainFor } from './fixtures/terrain.ts';
+import { parkVehicles } from './parkVehicles.ts';
 import { sweepGroup } from './sweeps.ts';
 
 const base = baseContentSources().filter(({ source }) => !source.startsWith('layouts') && source !== 'starts.json');
@@ -161,7 +161,7 @@ it('stands a parked vehicle open only at fitted parts that open', () => {
 it('registers a parked vehicle with the parts its layout stands open open, and no others', () => {
   const { subset, blueprint, opens } = openingFittings();
   const inventory = new Inventory(subset);
-  registerLayoutVehicles(inventory, [openParked(blueprint, [opens])], 0.5);
+  parkVehicles(inventory, [openParked(blueprint, [opens])], 0.5);
   const vehicle = inventory.vehicles.get(inventory.vehicles.idForPlacementKey('fixture.opened')!);
   expect(vehicle!.fittings.filter(({ open }) => open).map(({ id }) => id)).toEqual([opens]);
 });

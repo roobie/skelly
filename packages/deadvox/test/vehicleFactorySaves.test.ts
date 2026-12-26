@@ -6,7 +6,6 @@ import { foodMillisecondsAt } from '@skelly/engine/internal/core/food.ts';
 import { savedItemTree } from '@skelly/engine/internal/core/itemTree.ts';
 import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { replayStateFingerprint } from '@skelly/engine/internal/game/inputReplay.ts';
-import { registerLayoutVehicles } from '@skelly/engine/internal/game/layoutVehicles.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
 import { SessionRestoreError } from '@skelly/engine/session';
@@ -14,6 +13,7 @@ import { copyVehicleWorkPlacement, VehicleParts } from '@skelly/engine/vehicles'
 import { CHUNK } from '@skelly/engine/world';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { carriedAbout } from './parkedPoseSupport.ts';
+import { parkVehicles } from './parkVehicles.ts';
 import { ownDoorway } from './seatDoorwaySupport.ts';
 import {
   advance,
@@ -371,7 +371,7 @@ describe('what a save holds of a vehicle', () => {
         removed: ['front_wheel_near'],
       },
     ];
-    registerLayoutVehicles(runtime.inventory, layout, scale.blockSize);
+    parkVehicles(runtime.inventory, layout, scale.blockSize);
     const [stripped] = capture(runtime).world.vehicles.instances;
     expect(stripped!.vehicle).not.toHaveProperty('fittings');
 
@@ -385,7 +385,7 @@ describe('what a save holds of a vehicle', () => {
     const [restoredId, restoredVehicle] = restored[0]!;
     expect(restoredVehicle.fittings.map((fitting) => fitting.id).sort()).toEqual(kept.sort());
 
-    registerLayoutVehicles(resumed.inventory, layout, scale.blockSize);
+    parkVehicles(resumed.inventory, layout, scale.blockSize);
     const registered = [...resumed.inventory.vehicles.records];
     expect(registered).toHaveLength(1);
     expect(registered[0]![0]).toBe(restoredId);

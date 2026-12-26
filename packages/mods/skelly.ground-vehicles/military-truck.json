@@ -545,6 +545,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "group": "spare_wheel",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -899,6 +900,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "group": "wing",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,

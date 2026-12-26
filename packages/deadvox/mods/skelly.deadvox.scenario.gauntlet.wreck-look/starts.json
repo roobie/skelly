@@ -51,6 +51,71 @@
           },
           "id": "bandages",
           "item": "bandage"
+        },
+        {
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "pack",
+          "item": "school_backpack"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "pack",
+            "pocket": 0
+          },
+          "id": "wrench",
+          "item": "wrench"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "pack",
+            "pocket": 0
+          },
+          "id": "jack",
+          "item": "scissor_jack"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-32, 43, -10]
+          },
+          "id": "wheel0",
+          "item": "wheel_205_55r16_steel"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-32, 43, -9]
+          },
+          "id": "wheel1",
+          "item": "wheel_205_55r16_steel"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-32, 43, -8]
+          },
+          "id": "wheel2",
+          "item": "wheel_205_55r16_steel"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-32, 43, -7]
+          },
+          "id": "wheel3",
+          "item": "wheel_205_55r16_steel"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-14, 43, -8]
+          },
+          "id": "battery",
+          "item": "car_battery"
         }
       ],
       "recipes": [
@@ -186,11 +251,12 @@
         "spawnAttemptsPerFrame": 16,
         "wounds": []
       },
-      "seed": 1,
+      "seed": 7,
       "site": "gauntletStreetWrecks",
       "skills": {},
       "startTimeGameTimeOfDay": "12:00",
       "storeys": 1,
+      "viewRadiusM": 64,
       "wounds": []
     }
   ]

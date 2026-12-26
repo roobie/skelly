@@ -70,17 +70,21 @@ export const seatsByFitting = (registry: Registry, vehicle: VehicleInstance): Re
  * The driver's seat: the seat nearest a steering control, as the steering wheel makes a seat the driver's. A build with
  * none seats its driver in the frontmost seat; one with no seat has no driver's seat.
  */
-export const driverSeatOf = (registry: Registry, vehicle: VehicleInstance): SeatPlace | undefined => {
-  const { placed, placeOf } = seatingOf(registry, vehicle);
+export const driverSeatAmong = (placed: readonly PlacedFitting[]): PlacedFitting | undefined => {
   const controls = placed.filter(({ capabilities }) => capabilities.includes('steering_control'));
   const reach = (candidate: PlacedFitting): number =>
     controls.length > 0
       ? Math.min(...controls.map(({ centreOfMass }) => distance(candidate.centreOfMass, centreOfMass)))
       : -candidate.centreOfMass[2];
-  const seat = seatsIn(placed).reduce<PlacedFitting | undefined>(
+  return seatsIn(placed).reduce<PlacedFitting | undefined>(
     (best, next) => (best && reach(best) <= reach(next) ? best : next),
     undefined,
   );
+};
+
+export const driverSeatOf = (registry: Registry, vehicle: VehicleInstance): SeatPlace | undefined => {
+  const { placed, placeOf } = seatingOf(registry, vehicle);
+  const seat = driverSeatAmong(placed);
   return seat && placeOf(seat);
 };
 

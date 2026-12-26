@@ -8,9 +8,9 @@ import type { ItemDef } from '@skelly/engine/content';
 import { actionText } from '@skelly/engine/input';
 import { batteryCapacityMicrojoules, batteryEnergy } from '@skelly/engine/internal/core/consumable.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
+import { parkedVehicleIssues } from '@skelly/engine/internal/core/parkedVehicles.ts';
 import { batteriesOf, chargeBatteries, startMicrojoules } from '@skelly/engine/internal/core/vehicleBattery.ts';
 import { engineOf, fuelHeld, tanksFor } from '@skelly/engine/internal/core/vehicleFuel.ts';
-import { registerLayoutVehicles } from '@skelly/engine/internal/game/layoutVehicles.ts';
 import { VehicleMotion } from '@skelly/engine/internal/game/vehicleMotion.ts';
 import { decodeSave } from '@skelly/engine/save';
 import { PHYSICS_RATE } from '@skelly/engine/session';
@@ -22,6 +22,7 @@ import { contentLookup } from '@skelly/presentation/ui';
 import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { buildFixtureRegistry } from './economyFixtures.ts';
 import { parkedVehicleSources } from './fixtures/parkedVehicles.ts';
+import { parkVehicles } from './parkVehicles.ts';
 import { ownDoorway } from './seatDoorwaySupport.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 import { capFaceOf } from './vehicleCapSupport.ts';
@@ -680,6 +681,23 @@ const twoBatteries = (() => {
 })();
 
 describe('a car starts on its battery', () => {
+  it('refuses a wreck state where the hand keeps a second battery on, which would start it', () => {
+    const others = fittingsWith('wheel', 'power', 'transmission');
+    const paths = (removed: string[], kept: string[]) =>
+      parkedVehicleIssues(twoBatteries, [
+        {
+          blueprint: SMALLEST_DRIVABLE,
+          placementKey: 'probe',
+          state: [...registry.vehicleStates.keys()][0]!,
+          removed,
+          wear: Object.fromEntries([...others, ...kept].map((id) => [id, 0.5])),
+        },
+      ]).map(([, path]) => path);
+    // With both off by hand the placement has taken what a wreck must lack, and keeping the rest is its own affair.
+    expect(paths([batteryId!, 'second_battery'], [])).toEqual([]);
+    expect(paths([batteryId!], ['second_battery'])).toContain('.state');
+  });
+
   it.each([
     { held: 'one microjoule short of a start', charge: START - 1, starts: false },
     { held: 'exactly a start', charge: START, starts: true },
@@ -701,7 +719,7 @@ describe('a car starts on its battery', () => {
 
   it('stands a parked car with the charge its placement gives it', () => {
     const { inventory } = driveGame();
-    registerLayoutVehicles(
+    parkVehicles(
       inventory,
       [
         {
@@ -781,7 +799,7 @@ describe('a car starts on its battery', () => {
     const percents = Array.from({ length: 100 }, (_, index) => index + 1);
     const content = ownBattery();
     const game = driveGame({ content });
-    registerLayoutVehicles(
+    parkVehicles(
       game.inventory,
       percents.map((percent) => ({
         blueprint: SMALLEST_DRIVABLE,

@@ -1,4 +1,5 @@
 export { wearableRecipes } from './core/actorOutfits.ts';
+export { placementSolidAt } from './core/authoredLayout.ts';
 export { buildingFootprint, buildingSource, placementOf } from './core/authoredPlacement.ts';
 export { AuthoredSite, type PlacedActorSpawn } from './core/authoredSite.ts';
 export { cellCondition } from './core/blockDamage.ts';
@@ -165,7 +166,12 @@ export {
   worldGroundAt,
 } from './core/worldgen.ts';
 export { columnArrival } from './game/columnArrival.ts';
-export { layoutVehicleQueries, registerLayoutVehicles } from './game/layoutVehicles.ts';
+export {
+  layoutVehicleQueries,
+  type ResolvedVehicle,
+  registerLayoutVehicles,
+  resolveLayoutVehicles,
+} from './game/layoutVehicles.ts';
 export type { MeshSource, TerrainEditSource } from './game/meshSources.ts';
 export { type OutwardProbe, OutwardSearch } from './game/outwardSearch.ts';
 export type { StreamerStats } from './game/streamer.ts';

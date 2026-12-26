@@ -2,12 +2,12 @@ import { buildRegistry, type Registry } from '@skelly/engine/content';
 import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { simSeconds, simToGameSeconds } from '@skelly/engine/internal/core/time.ts';
 import { vehicleContentIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
-import { registerLayoutVehicles } from '@skelly/engine/internal/game/layoutVehicles.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { VehicleInstances, vehicleName, vehicleSiteName } from '@skelly/engine/vehicles';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+import { parkVehicles } from './parkVehicles.ts';
 import { listedVehicle } from './vehicleSitesSupport.ts';
 
 type Fitting = NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>['fittings'][number];
@@ -172,7 +172,7 @@ describe('a build with no parts', () => {
   it('ends when its last part leaves, never reusing its id, and stays ended through a save and re-registration', () => {
     const registry = fixtureRegistry();
     const inventory = new Inventory(registry);
-    registerLayoutVehicles(inventory, soloLot, 1);
+    parkVehicles(inventory, soloLot, 1);
     const vehicleId = inventory.vehicles.idForPlacementKey('fixture.solo')!;
     const only = inventory.vehicles.get(vehicleId)!.fittings[0]!;
     const output = { kind: 'pile' as const, pos: [0, 0, 0] as [number, number, number] };
@@ -200,7 +200,7 @@ describe('a build with no parts', () => {
     const restored = Inventory.restoreState(registry, inventory.snapshotState(), undefined, {
       vehicles: structuredClone(inventory.vehicles.snapshotState()),
     });
-    registerLayoutVehicles(restored, soloLot, 1);
+    parkVehicles(restored, soloLot, 1);
     expect(restored.vehicles.idForPlacementKey('fixture.solo')).toBeUndefined();
     expect(restored.vehicles.hasEnded('fixture.solo')).toBe(true);
   });
