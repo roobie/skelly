@@ -1,3 +1,4 @@
+import { placementSolidAt } from '../core/authoredLayout.ts';
 import { AuthoredSite } from '../core/authoredSite.ts';
 import { BlockEntities } from '../core/blockEntities.ts';
 import type { CanonicalTerrain } from '../core/canonicalTerrain.ts';
@@ -32,7 +33,7 @@ import { blendClasses } from '../core/softEdge.ts';
 import { templateDamageSource } from '../core/templateDamage.ts';
 import { createTerrainEvaluator, type TerrainEvaluator } from '../core/terrainEvaluator.ts';
 import type { DebugStart, GameConfig } from './config.ts';
-import { layoutVehicleSkyBoxes } from './layoutVehicles.ts';
+import { type ResolvedVehicle, resolveLayoutVehicles } from './layoutVehicles.ts';
 import type { MesherSource } from './mesherProtocol.ts';
 import { RenderWorld } from './renderWorld.ts';
 import { type ChunkMeshSink, Streamer, type StreamerStats } from './streamer.ts';
@@ -60,6 +61,8 @@ export interface WorldSetup extends ColumnSource {
   skyFields: SkyFields;
   site: Site | undefined;
   groundAt: (xm: number, zm: number) => number;
+  /** The site's parked vehicles as they will stand, decided once for the sky, the session and the benchmarks. */
+  vehicles: readonly ResolvedVehicle[];
   isSolid: (x: number, y: number, z: number) => boolean;
   isOpaque: (x: number, y: number, z: number) => boolean;
   isLightBlocking: LightBlocking;
@@ -195,6 +198,12 @@ export function createWorldSetup(
     }
     world.touchColumn(cx, cz);
   });
+  const parked = resolveLayoutVehicles(registry, built?.vehicles ?? [], {
+    blockSize: scale.blockSize,
+    seed,
+    walls: placementSolidAt(registry, authoredPlacements),
+    groundAt,
+  });
   const isSolid = worldSolid(simulationWorld, registry, entities);
   const tuning = graphicsTuningOf(registry);
   const streamer = new Streamer({
@@ -253,13 +262,11 @@ export function createWorldSetup(
     skyFields: new SkyFields(
       { world, entities, registry },
       { bottom: scale.minCy * CHUNK, top: (scale.maxCy + 1) * CHUNK - 1 },
-      [
-        ...authoredSkyBoxes(authoredPlacements),
-        ...layoutVehicleSkyBoxes(registry, built?.vehicles ?? [], scale.blockSize, seed),
-      ],
+      [...authoredSkyBoxes(authoredPlacements), ...parked.skyBoxes],
     ),
     site: built,
     groundAt,
+    vehicles: parked.vehicles,
     isSolid,
     isOpaque: worldOpaque(simulationWorld, registry, entities),
     isLightBlocking: worldLightBlocking(simulationWorld, registry, entities),

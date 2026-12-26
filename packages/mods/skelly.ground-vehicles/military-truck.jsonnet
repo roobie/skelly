@@ -157,7 +157,7 @@ local bogieTruck = cargoTruck + {
     part('military_truck_cab', 'Military truck cab', pileSize, ['structure', 'protection']),
     part('military_truck_windscreen', 'Military truck windscreen', pileSize, ['glazing']),
     part('military_truck_dashboard', 'Military truck dashboard', pileSize, ['structure']),
-    part('military_truck_bonnet', 'Military truck bonnet', pileSize, ['protection']),
+    part('military_truck_bonnet', 'Military truck bonnet', pileSize, ['protection']) + { vehicle+: { group: 'bonnet' } },
     part('military_truck_grille', 'Military truck grille', pileSize, ['structure', 'protection']),
     part('military_truck_front_bumper', 'Military truck front bumper', pileSize, ['protection']),
     part('military_truck_rear_bumper', 'Military truck rear bumper', pileSize, ['structure', 'protection']),
@@ -175,7 +175,7 @@ local bogieTruck = cargoTruck + {
     // A military cargo truck's tank, 270 to 360 L.
     part('military_truck_fuel_tank', 'Military truck fuel tank', [9, 5], ['fuel']) + vehicles.fuelTank(300, 'diesel'),
     // The spare stands on its cradle with the hoist that lifts it; it is not a road wheel, so it rolls on nothing.
-    part('military_truck_spare_wheel', 'Military truck spare wheel', [6, 6], []),
+    part('military_truck_spare_wheel', 'Military truck spare wheel', [6, 6], []) + { vehicle+: { group: 'spare_wheel' } },
     part('military_truck_instruments', 'Military truck instruments', [4, 2], []),
     part('military_truck_speedometer_needle', 'Military truck speedometer needle', [1, 1], []),
     part('military_truck_steering_wheel', 'Military truck steering wheel', [5, 5], ['steering_control']),
@@ -187,7 +187,7 @@ local bogieTruck = cargoTruck + {
     part('military_truck_bench', 'Military truck bench', pileSize, ['seat']),
     part('military_truck_wheel', 'Military truck wheel', [6, 6], ['wheel'], tyreVoice=vehicles.voices.tyres.heavy) + vehicles.tyred(vehicles.tyres.heavy) + { vehicle+: { mount: truckHub } },
     part('military_truck_door', 'Military truck door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
-    part('military_truck_wing', 'Military truck wing', pileSize, ['structure', 'protection']),
+    part('military_truck_wing', 'Military truck wing', pileSize, ['structure', 'protection']) + { vehicle+: { group: 'wing' } },
     part('military_truck_rear_mudguard', 'Military truck rear mudguard', pileSize, ['protection']),
     part('military_truck_mudflap', 'Military truck mudflap', [4, 6], ['protection']),
     part('military_cargo_truck_bed_floor', 'Military cargo truck bed floor', pileSize, ['structure', 'load_floor']),

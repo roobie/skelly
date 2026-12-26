@@ -1465,9 +1465,7 @@ const startPlayWith = (
     spawn: playerStart.position,
     entities: engine.entities,
     skyFields: engine.skyFields,
-    registerVehicles: (owner) => {
-      registerLayoutVehicles(owner, engine.site?.vehicles ?? [], s);
-    },
+    registerVehicles: (owner) => registerLayoutVehicles(owner, engine.vehicles),
     terrainFloor: (x, z) => engine.groundAt(x * s, z * s) / s,
     ...(options.restore ? { restore: options.restore } : {}),
     ready: (x, z) => engine.simulationWorld.ready(x, z),

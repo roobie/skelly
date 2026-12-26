@@ -57,6 +57,7 @@ import {
   SEAT_DOOR_PARTS,
   SEAT_OBSTACLES,
   shippedBlueprints,
+  withDependents,
 } from './seatBuildFixtures.ts';
 import { ownDoorway } from './seatDoorwaySupport.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
@@ -1079,19 +1080,28 @@ describe('a driver who takes the wheel and drives off', () => {
   };
   const doorless = () => authoredBuild(SEAT_BUILDS.doored, besideDoor(SEAT_BUILDS.doored, 1), SEAT_DOOR_PARTS);
 
-  it('refuses a driver seat whose own door the build lacks, whatever other way in the build keeps', () => {
+  it('gets into a driver seat through the doorway its door is gone from, and out by it again', () => {
     const { f, seat } = doorless();
 
-    expect(waysIn(f).length, 'another way in stands').toBeGreaterThan(0);
-    expect(f.session.seat.enter(f.id, seat)).toBe(actionText(registry).vehicleParts.noDoor);
+    expect(f.session.seat.enter(f.id, seat)).toBeUndefined();
+    expect(f.session.seat.occupied).toEqual({ vehicleId: f.id, fittingId: seat });
+    f.run();
+    expect(workDoor(f), 'no door to work').toBe('noDoor');
+    expect(leaveBy(f)).toBe('left');
     expect(f.session.seat.occupied).toBeUndefined();
   });
 
-  it.each([
-    ['whose own door the build lacks', doorless],
-    ['no way in is authored for', () => authoredBuild(SEAT_BUILDS.sealedCab)],
-  ])('keeps a seated driver %s in the seat, and says there is no door', (_, build) => {
-    const { f, seat } = build();
+  it('asks only for the leaf that is left of a doorway two leaves shut, the other being gone', () => {
+    const blueprint = SEAT_BUILDS.pairedLeaves;
+    const { f, seat } = authoredBuild(blueprint, besideDoor(blueprint, 1), [INNER_DOOR]);
+
+    expect(causeOf(f, seat)).toBe('doorShut');
+    setDoor(f, SEAT_DOOR, true);
+    expect(f.session.seat.enter(f.id, seat)).toBeUndefined();
+  });
+
+  it('keeps a seated driver no way in is authored for in the seat, and says there is no door', () => {
+    const { f, seat } = authoredBuild(SEAT_BUILDS.sealedCab);
     f.session.seat.sit(f.id);
     f.run();
     const blueprint = registry.vehicleBlueprints.get(SEAT_BUILDS.doored)!;
@@ -1739,6 +1749,26 @@ describe('the doorways of a seat, worked and left by from it', () => {
         expect(f.session.seat.door(ownDoorway(f.session, to))).toBe('operating');
         f.run(SECONDS_TO_SWING * 60);
         expect(new Set(openIds(f)), 'only the door aimed at').toEqual(new Set([...before, other]));
+
+        expect(f.session.seat.leave(ownDoorway(f.session, to))).toBe('left');
+        expect(past(f.session.body, routes[to]!), 'out by the way aimed at').toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('gets into a seat with two ways by either, and out by the other, with the doors of both gone', () => {
+    const found = seatsWithWays(2);
+    expect(found, 'shipped seats with two ways in').not.toEqual([]);
+    for (const { blueprint, seat, routes } of found) {
+      const doors = routes.map((route) => route.openings[0]!.closures[0]!);
+      const absent = [...withDependents(doors, registry.vehicleBlueprints.get(blueprint)!.fittings)];
+      for (const [from, to] of [
+        [0, 1],
+        [1, 0],
+      ] as const) {
+        const f = fixture(undefined, blueprint, outside(routes[from]!), absent);
+        expect(f.session.seat.enter(f.id, seat), `${blueprint} from way ${from}`).toBeUndefined();
+        f.run();
 
         expect(f.session.seat.leave(ownDoorway(f.session, to))).toBe('left');
         expect(past(f.session.body, routes[to]!), 'out by the way aimed at').toBeGreaterThan(0);
