@@ -259,11 +259,12 @@ describe('what a beam sees and hits', () => {
 describe('a turret and its own mount', () => {
   const shipped = [...registry.furniture.values()].filter(({ turret }) => turret);
 
-  /** Where the only turret standing looks from, and what its rule gives a look. */
-  const lookOf = (entities: BlockEntities) => {
+  /** Where the turret whose lowest cell is at `foot` looks from, and what the rule gives its look. */
+  const lookOf = (entities: BlockEntities, foot: Vec3) => {
     const asked: { from: Vec3; look: SightLook }[] = [];
-    const [piece] = entities.turretPieces();
-    const [x, y, z] = piece!.pos.map((value, axis) => value + entities.defOf(piece!).turret!.pivot[axis]!) as Vec3;
+    const observer = entities.at(...foot)!;
+    const { pivot } = entities.defOf(observer).turret!;
+    const [x, y, z] = observer.pos.map((value, axis) => value + pivot[axis]!) as Vec3;
     const body: Body = { pos: [x, y, z - 5], vel: [0, 0, 0], halfWidth: 0.6, height: 0.1, onGround: true };
     const turrets = new Turrets(entities);
     // A turret looks only on some steps.
@@ -272,7 +273,7 @@ describe('a turret and its own mount', () => {
         nowSimSeconds: time,
         blockSize: 0.5,
         player: { ...body, pos: [100, 0, 100] },
-        ready: () => true,
+        ready: (piece) => piece === observer,
         powered: () => true,
         enemies: () => [[1, body]],
         enemy: () => body,
@@ -288,8 +289,10 @@ describe('a turret and its own mount', () => {
   it('sees every edge of its wedge past it', () => {
     expect(shipped).not.toEqual([]);
     for (const { id: type, turret } of shipped) {
-      const { system, entities, addAround, along } = yard(standPiece(type, [0, 1, 0]));
-      const { from, look } = lookOf(entities);
+      // High enough that whoever stands under the downward edge is clear of the floor.
+      const foot: Vec3 = [0, 4, 0];
+      const { system, entities, addAround, along, health, lost } = yard(standPiece(type, foot));
+      const { from, look } = lookOf(entities, foot);
       const { widthDegrees, downDegrees, upDegrees } = turret!.wedge;
       const hidden: { yaw: number; pitch: number }[] = [];
       // Its own blocks are below or above the head, so they hide the edges of the wedge before anything within it.
@@ -298,12 +301,16 @@ describe('a turret and its own mount', () => {
           const yaw = (step / 12) * widthDegrees;
           const [turn, tilt] = [(yaw * Math.PI) / 180, (pitch * Math.PI) / 180];
           const direction: Vec3 = [Math.sin(turn) * Math.cos(tilt), Math.sin(tilt), -Math.cos(turn) * Math.cos(tilt)];
-          // Just past the piece, so that the floor hides nothing of whoever stands there.
           const target = addAround(from.map((value, axis) => value + direction[axis]! * 2.5) as Vec3);
-          const struck = system.fireBeam({ ...along(undefined, 0), origin: from, direction, own: look.own });
-          if (!(struck && system.sightLine(from, target, look))) {
+          expect(system.store.get(target)!.body.pos[1], type).toBeGreaterThan(1);
+          const seen = system.sightLine(from, target, look);
+          const before = health(target);
+          system.fireBeam({ ...along(undefined), origin: from, direction, own: look.own });
+          if (!seen || lost(before, target).length === 0) {
             hidden.push({ yaw, pitch });
           }
+          // The next line is asked of its own target alone.
+          system.store.remove(target);
         }
       }
       expect(hidden, type).toEqual([]);
@@ -311,24 +318,23 @@ describe('a turret and its own mount', () => {
   });
 
   it('hides whoever stands behind it from any other look and beam, and stops light', () => {
+    expect(shipped).not.toEqual([]);
     for (const { id: type } of shipped) {
       // One stands in the line at the height of its mount, the other beside it.
+      const inLine: Vec3 = [0, 1, 2];
+      const beside: Vec3 = [3, 1, 2];
       const { entities, shoot } = yard(
         (world, pieces) => {
-          standPiece(type, [0, 1, 2])(world, pieces);
-          standPiece(type, [3, 1, 2])(world, pieces);
+          standPiece(type, inLine)(world, pieces);
+          standPiece(type, beside)(world, pieces);
         },
         { eyeHeight: 1.5 },
       );
-      const cellsOf = (x: number) => {
-        const piece = entities.at(x, 1, 2)!;
-        return (...cell: Vec3) => entities.at(...cell) === piece;
-      };
       const unseen = { seen: undefined, beam: [], bullet: 0 };
       expect(shoot(), type).toEqual(unseen);
-      expect(shoot(cellsOf(3)), type).toEqual(unseen);
-      expect(entities.obstructs(0, 1, 2, 'light'), type).toBe(true);
-      const { seen, beam } = shoot(cellsOf(0));
+      expect(shoot(lookOf(entities, beside).look.own), type).toEqual(unseen);
+      expect(entities.obstructs(...inLine, 'light'), type).toBe(true);
+      const { seen, beam } = shoot(lookOf(entities, inLine).look.own);
       expect(seen, type).toBeDefined();
       expect(beam, type).not.toEqual([]);
     }
