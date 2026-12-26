@@ -310,6 +310,16 @@ content, on the engine (`packages/engine/src/core/schema/items.ts`, `VehicleEngi
 A parked vehicle's battery is full unless its placement gives it a share
 (`packages/engine/src/core/schema/layouts.ts`, `ParkedVehicleFields`).
 
+### A battery from another car
+
+A flat or missing battery is made good from another car, so a battery comes off every vehicle and fits every one. A
+bonnet is a kind of part too, and one with no hinge comes off, so no battery is ever out of reach. A shut bonnet keeps
+the place under it out of reach, the battery in it or out, at the start of a job, on going on and at its end. Which
+bonnet lies over a battery's tray is written on the battery's place and checked against the models' own boxes, so it
+cannot drift from what the player sees. Reach stays the vehicle's, as for every part job. See
+`packages/engine/src/core/vehicleBlueprint.ts`, `coverIssues`, and `packages/engine/src/core/vehiclePartJob.ts`,
+`coverRefusal`.
+
 ### Fuel tanks hold liquid
 
 A part with the fuel capability is a liquid vessel, and only such a part is one, so a placement that fills a vehicle can
