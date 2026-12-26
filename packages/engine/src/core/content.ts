@@ -101,7 +101,9 @@ import {
   actorFigureKeyParts,
   actorFigureOwner,
 } from './schema/actors.ts';
+import { RECIPE_COMBINATION_CAP } from './schema/recipes.ts';
 import { START_ROW_LISTS, type StartRow, type StartRowList, startRowKey } from './schema/starts.ts';
+
 import {
   type ActorDef,
   type ActorFigureDef,
@@ -212,7 +214,7 @@ import { castRuleIssues } from './castRules.ts';
 import { BLEND_CLASS_LIMIT, blendClasses } from './softEdge.ts';
 
 const SECTIONS = CONTENT_SECTION_KEYS;
-const RECIPE_COMBINATION_CAP = 1024n;
+// Bound the combinatorial expansion of recipe alternatives (`RECIPE_COMBINATION_CAP`, defined in `schema/recipes.ts`).
 
 // ---- shape (one file) ----
 

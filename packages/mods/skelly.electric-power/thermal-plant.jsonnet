@@ -101,6 +101,7 @@ local spare(id, timeGameMinutes, skills, qualities, components) = {
   searchTerms: [],
   result: { item: id, count: 1 },
   timeGameMinutes: timeGameMinutes,
+  coreStage: 2,
   skillUnlock: { skill: 'mechanics', level: 1 },
   skills: skills,
   qualities: qualities,

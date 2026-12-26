@@ -22,14 +22,16 @@ local pills(weight, least, parts, of) =
         item('rifle_hunting', 1, condition=[0.4, 0.9]),
         item('cartridge_box_308_h_winchester', 2),
         item('cartridge_308_h_winchester', 4, count=[3, 8]),
-        item('optic_hunting_3_9x', 1), nothing(4),
+        item('optic_hunting_3_9x', 1),
+        item('bear_trap', 0.5, condition=[0.5, 1]),
+        nothing(4),
       ],
     },
     {
       id: 'home_gun', rolls: [1, 2],
       entries: [
         item('revolver_357', 1, condition=[0.3, 0.8]), item('cartridge_357_h_magnum', 2, count=[2, 5]),
-        item('cartridge_box_9x19', 1), nothing(30),
+        nothing(30),
       ],
     },
     {
@@ -324,6 +326,7 @@ local pills(weight, least, parts, of) =
         item('hammer', 3, condition=[0.4, 1]),
         item('crowbar', 3, condition=[0.4, 1]),
         item('sledgehammer', 1, condition=[0.4, 1]),
+        item('blowtorch', 0.5, condition=[0.4, 1]),
         item('gas_canister', 1),
         item('baseball_bat', 1, condition=[0.4, 1]),
         item('hand_saw', 2, condition=[0.4, 1]),

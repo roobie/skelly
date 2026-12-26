@@ -43,6 +43,7 @@
           "template": "shed"
         }
       ],
+      "demo": true,
       "ground": 21,
       "hordes": [],
       "id": "lone_house",

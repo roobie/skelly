@@ -16,6 +16,7 @@
           }
         ]
       ],
+      "coreStage": 1,
       "id": "build_plank_wall",
       "placementReviewOrder": "spot-first",
       "qualities": {
@@ -27,6 +28,10 @@
         "count": 1
       },
       "searchTerms": ["build", "fortify"],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -49,6 +54,7 @@
           }
         ]
       ],
+      "coreStage": 1,
       "id": "build_plank_floor",
       "placementReviewOrder": "review-first",
       "qualities": {
@@ -60,6 +66,10 @@
         "count": 1
       },
       "searchTerms": ["build", "fortify"],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -82,6 +92,7 @@
           }
         ]
       ],
+      "coreStage": 1,
       "facingBlocks": {
         "x": "timber_beam_x",
         "z": "timber_beam_z"
@@ -97,6 +108,10 @@
         "count": 1
       },
       "searchTerms": ["build", "fortify"],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -125,6 +140,7 @@
           }
         ]
       ],
+      "coreStage": 1,
       "id": "build_wood_door",
       "placementReviewOrder": "review-first",
       "qualities": {
@@ -136,6 +152,10 @@
         "entity": "improvised_wood_door"
       },
       "searchTerms": ["build", "fortify"],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -158,6 +178,7 @@
           }
         ]
       ],
+      "coreStage": 1,
       "id": "build_wood_shelf",
       "placementReviewOrder": "review-first",
       "qualities": {
@@ -169,6 +190,10 @@
         "entity": "shelf"
       },
       "searchTerms": ["build", "fortify"],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -191,6 +216,7 @@
           }
         ]
       ],
+      "coreStage": 1,
       "id": "build_workbench",
       "placementReviewOrder": "review-first",
       "qualities": {
@@ -202,6 +228,10 @@
         "entity": "workbench"
       },
       "searchTerms": ["build", "fortify"],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -224,6 +254,7 @@
           }
         ]
       ],
+      "coreStage": 1,
       "id": "board_up_door",
       "placementReviewOrder": "spot-first",
       "qualities": {
@@ -235,6 +266,10 @@
         "count": 1
       },
       "searchTerms": ["build", "fortify"],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -257,6 +292,7 @@
           }
         ]
       ],
+      "coreStage": 1,
       "id": "board_up_window",
       "placementReviewOrder": "spot-first",
       "qualities": {
@@ -268,6 +304,10 @@
         "count": 1
       },
       "searchTerms": ["build", "fortify"],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -296,6 +336,7 @@
           }
         ]
       ],
+      "coreStage": 1,
       "id": "panel_window",
       "placementReviewOrder": "spot-first",
       "qualities": {
@@ -307,6 +348,10 @@
         "count": 1
       },
       "searchTerms": ["build", "fortify"],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -335,6 +380,7 @@
           }
         ]
       ],
+      "coreStage": 1,
       "id": "hang_window_curtain",
       "placementReviewOrder": "spot-first",
       "qualities": {
@@ -345,6 +391,10 @@
         "count": 1
       },
       "searchTerms": ["build", "fortify"],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -367,6 +417,7 @@
           }
         ]
       ],
+      "coreStage": 1,
       "id": "repair_plank_wall",
       "kind": "repair",
       "qualities": {
@@ -383,6 +434,10 @@
         "item": "wooden_plank"
       },
       "searchTerms": ["build", "fortify"],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -405,6 +460,7 @@
           }
         ]
       ],
+      "coreStage": 1,
       "id": "repair_plank_floor",
       "kind": "repair",
       "qualities": {
@@ -421,6 +477,10 @@
         "item": "wooden_plank"
       },
       "searchTerms": ["build", "fortify"],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -443,6 +503,7 @@
           }
         ]
       ],
+      "coreStage": 1,
       "id": "repair_improvised_wood_door",
       "kind": "repair",
       "qualities": {
@@ -459,6 +520,10 @@
         "item": "wooden_plank"
       },
       "searchTerms": ["build", "fortify"],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },
@@ -481,6 +546,7 @@
           }
         ]
       ],
+      "coreStage": 1,
       "id": "repair_wood_shelf",
       "kind": "repair",
       "qualities": {
@@ -497,6 +563,10 @@
         "item": "wooden_plank"
       },
       "searchTerms": ["build", "fortify"],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "crafting"
+      },
       "skills": {
         "crafting": 0
       },

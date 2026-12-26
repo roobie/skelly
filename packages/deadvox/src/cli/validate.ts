@@ -11,10 +11,16 @@ import {
   authoringIssues,
   authoringReuse,
   buildRegistry,
+  buildStaticIndex,
+  type CapabilityDiagnostic,
   CONTENT_SECTION_KEYS,
   CONTENT_SECTIONS,
   type ContentIssue,
   type ContentSource,
+  checkCatalogueReachability,
+  checkHoldoutStructuralFloor,
+  checkHoldoutZeroBook,
+  checkSourceSinkLints,
   checkStartReachability,
   cursorFileIssues,
   fontFileIssues,
@@ -25,9 +31,13 @@ import {
   parsedFiles,
   type Registry,
   requiredContentIssues,
+  type StartDef,
+  type StaticReachabilityIndex,
   soundFileIssues,
+  touchStaticIndexSections,
   validateManifest,
   wieldMotionFileIssues,
+  withIndexRegistry,
 } from '@skelly/engine/content';
 import { bundledModCatalogueIssues } from '@skelly/engine/modCatalogue';
 import { admitPacks, type PackInput, packStartIssues } from '@skelly/engine/packs';
@@ -48,12 +58,24 @@ const CATALOGUE = 'src/config/bundled-mods.json';
  * check is computed again only where a selection changed what it reads. Nothing outlives the run: a cache on disk
  * could let an unvalidated bundle through.
  */
+interface NonDebugBaseline {
+  readonly registry: Registry;
+  readonly packs: readonly PackSummary[];
+  readonly cleanItems: ReadonlySet<string>;
+  readonly expectedOverriddenOrphans: Map<string, ReadonlySet<string>>;
+}
+
 interface SharedChecks {
   readonly reuse: AuthoringReuse;
   readonly parsed: ParsedFiles;
   /** JSON documents by path, and models' embedded JSON by file. */
   readonly documents: Map<string, unknown>;
   readonly models: Map<string, unknown>;
+  /**
+   * Verified-clean non-debug production baselines keyed by non-debug pack set + fragments, used solely to compute the
+   * exact set of unchanged items that lose their only sink when a `debugOnly` pack overrides specific production sites.
+   */
+  readonly nonDebugBaselines: Map<string, NonDebugBaseline>;
 }
 
 const sharedChecks = (): SharedChecks => ({
@@ -61,6 +83,7 @@ const sharedChecks = (): SharedChecks => ({
   parsed: parsedFiles(),
   documents: new Map(),
   models: new Map(),
+  nonDebugBaselines: new Map(),
 });
 
 /** What `read` found under this key before; a read that throws is tried again. */
@@ -149,13 +172,23 @@ const wieldFileIssues = (registry: Registry, files: DeclaredFiles, reuse: Author
     ),
   );
 
+interface PackSummary {
+  readonly source: string;
+  readonly manifest: {
+    readonly id: string;
+    readonly dependencies: readonly string[];
+    readonly debugOnly?: boolean | undefined;
+  };
+}
+
+const HOLDOUT_PACK_ID = 'skelly.deadvox.scenario.holdout';
+const ORIGIN_PATH_PREFIX = /^([a-zA-Z]+:[^.]+)(.*)$/;
+
+const packOfContent = (packs: readonly PackSummary[], source: string | undefined): PackSummary | undefined =>
+  packs.find(({ source: root }) => source === root || source?.startsWith(`${root}/`));
+
 /** Each start is diagnosed against the recipes its own pack's dependency closure offers, not the whole stack. */
-const startRecipeScope = (
-  registry: Registry,
-  packs: readonly { source: string; manifest: { id: string; dependencies: readonly string[] } }[],
-) => {
-  const packOfContent = (source: string | undefined): string | undefined =>
-    packs.find(({ source: root }) => source === root || source?.startsWith(`${root}/`))?.manifest.id;
+const startRecipeScope = (registry: Registry, packs: readonly PackSummary[]) => {
   const closures = new Map<string, ReadonlySet<string>>();
   const closureOf = (id: string): ReadonlySet<string> => {
     const cached = closures.get(id);
@@ -172,7 +205,7 @@ const startRecipeScope = (
     return closure;
   };
   return (start: { id: string }): ReadonlySet<string> | undefined => {
-    const owner = packOfContent(registry.contentOrigins.get(`starts:${start.id}`)?.source);
+    const owner = packOfContent(packs, registry.contentOrigins.get(`starts:${start.id}`)?.source)?.manifest.id;
     if (!owner) {
       // A start outside every pack is diagnosed against every recipe, as a directly supplied fragment is.
       return undefined;
@@ -180,44 +213,436 @@ const startRecipeScope = (
     const closure = closureOf(owner);
     return new Set(
       [...registry.recipes.keys()].filter((id) => {
-        const pack = packOfContent(registry.contentOrigins.get(`recipes:${id}`)?.source);
+        const pack = packOfContent(packs, registry.contentOrigins.get(`recipes:${id}`)?.source)?.manifest.id;
         return pack === undefined || closure.has(pack);
       }),
     );
   };
 };
 
-const playableStartIssues = (
-  registry: Registry,
-  packs: readonly { source: string; manifest: { id: string; dependencies: readonly string[] } }[],
-  write: (line: string) => void,
-  described: ReadonlySet<string>,
-): ContentIssue[] => {
-  const recipeScope = startRecipeScope(registry, packs);
-  const compiled = new Map();
-  return [...registry.starts.values()].flatMap((start) => {
-    const recipes = recipeScope(start);
-    const reachable = checkStartReachability(
-      registry,
-      start,
-      recipes === undefined ? { compiled } : { recipes, compiled },
-    );
-    if (!described.has(start.id)) {
-      write(
-        `Start "${start.id}": component closure ${reachable.components.size} item types (${reachable.found.size} found)`,
-      );
-      write(`Content count: ${reachable.count} reachable / ${reachable.defined} defined eligible types`);
-      write(`Defined but unreachable: ${reachable.unreachable.join(', ') || 'none'}`);
+const isProductionStart = (registry: Registry, packs: readonly PackSummary[], start: StartDef): boolean => {
+  if (start.debugOnly) {
+    return false;
+  }
+  const startOwner = packOfContent(packs, registry.contentOrigins.get(`starts:${start.id}`)?.source);
+  if (startOwner?.manifest.debugOnly) {
+    return false;
+  }
+  if (registry.layouts.get(start.site)?.demo) {
+    return false;
+  }
+  const siteOrigin =
+    registry.contentOrigins.get(`layouts:${start.site}`) ?? registry.contentOrigins.get(`scenarios:${start.site}`);
+  return !packOfContent(packs, siteOrigin?.source)?.manifest.debugOnly;
+};
+
+const overriddenProductionSites = (registry: Registry, packs: readonly PackSummary[]): string[] => {
+  const sites = new Set<string>();
+  for (const start of registry.starts.values()) {
+    if (start.debugOnly || registry.layouts.get(start.site)?.demo) {
+      continue;
     }
-    return reachable.issues.map((issue) => {
+    const startOwner = packOfContent(packs, registry.contentOrigins.get(`starts:${start.id}`)?.source);
+    if (startOwner?.manifest.debugOnly) {
+      continue;
+    }
+    const siteOrigin =
+      registry.contentOrigins.get(`layouts:${start.site}`) ?? registry.contentOrigins.get(`scenarios:${start.site}`);
+    if (packOfContent(packs, siteOrigin?.source)?.manifest.debugOnly === true) {
+      sites.add(start.site);
+    }
+  }
+  return [...sites].sort();
+};
+
+const recipeScopeKey = (recipes: ReadonlySet<string> | undefined): string =>
+  recipes === undefined ? '*' : [...recipes].sort().join(',');
+
+const capabilityToContentIssue = (
+  registry: Registry,
+  fallbackOriginKey: string,
+  diagnostic: CapabilityDiagnostic,
+  prefix: string,
+): ContentIssue => {
+  const match = ORIGIN_PATH_PREFIX.exec(diagnostic.path);
+  if (match) {
+    const origin = registry.contentOrigins.get(match[1]!);
+    if (origin) {
+      return { source: origin.source, path: origin.path + match[2]!, message: `${prefix}${diagnostic.message}` };
+    }
+  }
+  const fallback = registry.contentOrigins.get(fallbackOriginKey);
+  return {
+    source: fallback?.source ?? fallbackOriginKey,
+    path: (fallback?.path ?? '') + diagnostic.path,
+    message: `${prefix}${diagnostic.message}`,
+  };
+};
+
+interface ReachabilityRunContext {
+  readonly registry: Registry;
+  readonly packs: readonly PackSummary[];
+  readonly write: (line: string) => void;
+  readonly described: ReadonlySet<string>;
+  readonly reuse: AuthoringReuse;
+  readonly getIndex: () => StaticReachabilityIndex;
+  readonly recipeScope: (start: { id: string }) => ReadonlySet<string> | undefined;
+  readonly isNonDebugSelection?: boolean | undefined;
+  readonly nonDebugBaseline?: (() => NonDebugBaseline | undefined) | undefined;
+  readonly recordNonDebugBaseline?: ((baseline: NonDebugBaseline) => void) | undefined;
+}
+
+/**
+ * Exact set of sites that stack-wide reachability reads for a demo or debug start: its own site plus every non-demo
+ * layout and every scenario. Passing this explicitly prevents unrelated `demo: true` layouts added by look packs from
+ * reading the whole `layouts` map and invalidating cached starts.
+ */
+const demoStartSites = (registry: Registry, start: StartDef): string[] => {
+  const sites = new Set<string>([start.site]);
+  for (const layout of registry.layouts.values()) {
+    if (!layout.demo) {
+      sites.add(layout.id);
+    }
+  }
+  for (const id of registry.scenarios.keys()) {
+    sites.add(id);
+  }
+  return [...sites].sort();
+};
+
+const checkSingleStartCapability = (ctx: ReachabilityRunContext, start: StartDef): ContentIssue[] => {
+  const { registry, packs, write, described, reuse, getIndex, recipeScope } = ctx;
+  const isProd = isProductionStart(registry, packs, start);
+  const startOwner = packOfContent(packs, registry.contentOrigins.get(`starts:${start.id}`)?.source)?.manifest.id;
+  const scenarioOwner = packOfContent(packs, registry.contentOrigins.get(`scenarios:${start.site}`)?.source)?.manifest
+    .id;
+  const isHoldout =
+    isProd && start.id === 'holdout' && startOwner === HOLDOUT_PACK_ID && scenarioOwner === HOLDOUT_PACK_ID;
+  const recipes = recipeScope(start);
+  const selectedSites = isProd ? [start.site] : demoStartSites(registry, start);
+  const id = JSON.stringify([
+    'startReachability',
+    start.id,
+    isProd ? start.site : selectedSites,
+    isHoldout,
+    recipeScopeKey(recipes),
+  ]);
+
+  const summary = reuse.run(registry, id, (reading) => {
+    touchStaticIndexSections(reading);
+    const currentStart = reading.starts.get(start.id)!;
+    const index = withIndexRegistry(getIndex(), reading);
+    const reachable = checkStartReachability(reading, currentStart, {
+      sites: new Set(selectedSites),
+      ...(recipes === undefined ? {} : { recipes }),
+      index,
+      reuse,
+    });
+    const lints = isHoldout
+      ? checkSourceSinkLints(reading, reachable, { index, ...(recipes === undefined ? {} : { recipes }) })
+      : [];
+    return {
+      issues: reachable.issues,
+      unproven: reachable.unproven,
+      lints,
+      componentsSize: reachable.components.size,
+      foundSize: reachable.found.size,
+      count: reachable.count,
+      defined: reachable.defined,
+      unreachable: reachable.unreachable,
+    };
+  });
+
+  if (!described.has(start.id)) {
+    write(`Start "${start.id}": component closure ${summary.componentsSize} item types (${summary.foundSize} found)`);
+    write(`Content count: ${summary.count} reachable / ${summary.defined} defined eligible types`);
+    write(`Defined but unreachable: ${summary.unreachable.join(', ') || 'none'}`);
+  }
+  const issues: ContentIssue[] = [];
+  for (const issue of summary.issues) {
+    const origin = registry.contentOrigins.get(`recipes:${issue.recipe}`)!;
+    issues.push({
+      source: origin.source,
+      path: origin.path + issue.path,
+      message: `Start "${start.id}": ${issue.message}`,
+    });
+  }
+  for (const diag of summary.unproven) {
+    issues.push(capabilityToContentIssue(registry, `starts:${start.id}`, diag, `Start "${start.id}": `));
+  }
+  for (const lint of summary.lints) {
+    issues.push(capabilityToContentIssue(registry, `starts:${start.id}`, lint, `Start "${start.id}": `));
+  }
+  return issues;
+};
+
+const collectProductionRecipes = (
+  productionStarts: readonly StartDef[],
+  recipeScope: (start: { id: string }) => ReadonlySet<string> | undefined,
+): ReadonlySet<string> | undefined => {
+  const union = new Set<string>();
+  for (const start of productionStarts) {
+    const scoped = recipeScope(start);
+    if (scoped === undefined) {
+      return undefined;
+    }
+    for (const id of scoped) {
+      union.add(id);
+    }
+  }
+  return union;
+};
+
+const expectedOverriddenBaselineOrphans = (
+  baseline: NonDebugBaseline,
+  overriddenSites: readonly string[],
+  reuse: AuthoringReuse,
+): ReadonlySet<string> => {
+  const key = overriddenSites.join(',');
+  const cached = baseline.expectedOverriddenOrphans.get(key);
+  if (cached) {
+    return cached;
+  }
+  const excluded = new Set(overriddenSites);
+  const remainingStarts = [...baseline.registry.starts.values()].filter(
+    (start) => isProductionStart(baseline.registry, baseline.packs, start) && !excluded.has(start.site),
+  );
+  const expected = new Set<string>();
+  if (remainingStarts.length > 0) {
+    const recipeScope = startRecipeScope(baseline.registry, baseline.packs);
+    const remainingSites = new Set(remainingStarts.map((start) => start.site));
+    const remainingRecipes = collectProductionRecipes(remainingStarts, recipeScope);
+    const byCodeUnit = (a: string, b: string): number => {
+      if (a < b) {
+        return -1;
+      }
+      return a > b ? 1 : 0;
+    };
+    const sortedStarts = remainingStarts.map((start) => start.id).sort(byCodeUnit);
+    const cacheId = JSON.stringify([
+      'baselineOverriddenOrphans',
+      sortedStarts,
+      [...remainingSites].sort(byCodeUnit),
+      recipeScopeKey(remainingRecipes),
+    ]);
+    const orphans = reuse.run(baseline.registry, cacheId, (reading) => {
+      touchStaticIndexSections(reading);
+      const index = withIndexRegistry(
+        reuse.run(baseline.registry, 'reachability:staticIndex', (idxReading) => {
+          touchStaticIndexSections(idxReading);
+          return buildStaticIndex(idxReading);
+        }),
+        reading,
+      );
+      const starts = sortedStarts.map((startId) => reading.starts.get(startId)!);
+      const reachable = checkCatalogueReachability(reading, starts, {
+        sites: remainingSites,
+        ...(remainingRecipes === undefined ? {} : { recipes: remainingRecipes }),
+        index,
+        reuse,
+      });
+      return checkSourceSinkLints(reading, reachable, {
+        index,
+        ...(remainingRecipes === undefined ? {} : { recipes: remainingRecipes }),
+      })
+        .filter((lint) => lint.code === 'orphan-source' && lint.path.startsWith('items:'))
+        .map((lint) => lint.path.slice('items:'.length));
+    });
+    for (const itemId of orphans) {
+      if (baseline.cleanItems.has(itemId)) {
+        expected.add(itemId);
+      }
+    }
+  }
+  baseline.expectedOverriddenOrphans.set(key, expected);
+  return expected;
+};
+
+const checkCatalogueLints = (ctx: ReachabilityRunContext, productionStarts: readonly StartDef[]): ContentIssue[] => {
+  const { registry, packs, reuse, getIndex, recipeScope } = ctx;
+  if (productionStarts.length === 0) {
+    return [];
+  }
+  const overriddenSites = overriddenProductionSites(registry, packs);
+  const productionSites = new Set(productionStarts.map((start) => start.site));
+  const productionRecipes = collectProductionRecipes(productionStarts, recipeScope);
+  const sortedStarts = productionStarts.map((start) => start.id).sort();
+  const cacheId = JSON.stringify([
+    'catalogueSourceSinkLints',
+    sortedStarts,
+    [...productionSites].sort(),
+    recipeScopeKey(productionRecipes),
+  ]);
+
+  const result = reuse.run(registry, cacheId, (reading) => {
+    touchStaticIndexSections(reading);
+    const starts = sortedStarts.map((startId) => reading.starts.get(startId)!);
+    const index = withIndexRegistry(getIndex(), reading);
+    const reachable = checkCatalogueReachability(reading, starts, {
+      sites: productionSites,
+      ...(productionRecipes === undefined ? {} : { recipes: productionRecipes }),
+      index,
+      reuse,
+    });
+    const lints = checkSourceSinkLints(reading, reachable, {
+      index,
+      ...(productionRecipes === undefined ? {} : { recipes: productionRecipes }),
+    });
+    const repairIssues = reachable.issues.filter(
+      (issue) => issue.code === 'repair-target-missing' || issue.code === 'repair-no-damage-path',
+    );
+    const orphanIds = new Set(
+      lints
+        .filter((lint) => lint.code === 'orphan-source' && lint.path.startsWith('items:'))
+        .map((lint) => lint.path.slice('items:'.length)),
+    );
+    const cleanItems = new Set<string>();
+    for (const itemId of reachable.toolReachable) {
+      if (!orphanIds.has(itemId)) {
+        cleanItems.add(itemId);
+      }
+    }
+    return {
+      lints,
+      repairIssues,
+      unproven: reachable.unproven,
+      cleanItems,
+    };
+  });
+
+  if (ctx.isNonDebugSelection) {
+    ctx.recordNonDebugBaseline?.({
+      registry,
+      packs,
+      cleanItems: result.cleanItems,
+      expectedOverriddenOrphans: new Map(),
+    });
+  }
+  const baseline = overriddenSites.length > 0 ? ctx.nonDebugBaseline?.() : undefined;
+  const expectedOrphans =
+    baseline && overriddenSites.length > 0
+      ? expectedOverriddenBaselineOrphans(baseline, overriddenSites, reuse)
+      : undefined;
+  const reported =
+    baseline && expectedOrphans
+      ? result.lints.filter((lint) => {
+          if (!(lint.code === 'orphan-source' && lint.path.startsWith('items:'))) {
+            return true;
+          }
+          const itemId = lint.path.slice('items:'.length);
+          if (!expectedOrphans.has(itemId)) {
+            return true;
+          }
+          return JSON.stringify(registry.items.get(itemId)) !== JSON.stringify(baseline.registry.items.get(itemId));
+        })
+      : result.lints;
+  return [
+    ...result.repairIssues.map((issue) => {
       const origin = registry.contentOrigins.get(`recipes:${issue.recipe}`)!;
       return {
         source: origin.source,
         path: origin.path + issue.path,
-        message: `Start "${start.id}": ${issue.message}`,
+        message: `Catalogue: ${issue.message}`,
       };
-    });
+    }),
+    ...result.unproven.map((diag) =>
+      capabilityToContentIssue(registry, `starts:${sortedStarts[0]!}`, diag, 'Catalogue: '),
+    ),
+    ...reported.map((lint) => capabilityToContentIssue(registry, `starts:${sortedStarts[0]!}`, lint, 'Catalogue: ')),
+  ];
+};
+
+const checkHoldoutInvariants = (ctx: ReachabilityRunContext): ContentIssue[] => {
+  const { registry, packs, reuse, getIndex, recipeScope } = ctx;
+  const holdoutStart = registry.starts.get('holdout');
+  const holdoutScenario = registry.scenarios.get('holdout');
+  if (!(holdoutStart && holdoutScenario && holdoutScenario.kind === 'composedSite')) {
+    return [];
+  }
+  const startOwner = packOfContent(packs, registry.contentOrigins.get('starts:holdout')?.source)?.manifest.id;
+  const scenarioOwner = packOfContent(packs, registry.contentOrigins.get('scenarios:holdout')?.source)?.manifest.id;
+  if (startOwner !== HOLDOUT_PACK_ID || scenarioOwner !== HOLDOUT_PACK_ID) {
+    return [];
+  }
+  const recipes = recipeScope(holdoutStart);
+  const scopeKey = recipeScopeKey(recipes);
+
+  const floorIssues = reuse.run(registry, JSON.stringify(['holdoutStructuralFloor', scopeKey]), (reading) => {
+    touchStaticIndexSections(reading);
+    const currentStart = reading.starts.get('holdout')!;
+    const currentScenario = reading.scenarios.get('holdout')!;
+    if (currentScenario.kind !== 'composedSite') {
+      return [];
+    }
+    const index = withIndexRegistry(getIndex(), reading);
+    return checkHoldoutStructuralFloor(reading, currentScenario, currentStart, {
+      index,
+      ...(recipes === undefined ? {} : { recipes }),
+      reuse,
+    }).issues;
   });
+
+  const zeroBookIssues = reuse.run(registry, JSON.stringify(['holdoutZeroBook', scopeKey]), (reading) => {
+    touchStaticIndexSections(reading);
+    const currentStart = reading.starts.get('holdout')!;
+    const index = withIndexRegistry(getIndex(), reading);
+    return checkHoldoutZeroBook(reading, currentStart, {
+      index,
+      ...(recipes === undefined ? {} : { recipes }),
+      reuse,
+    }).issues;
+  });
+
+  return [
+    ...floorIssues.map((issue) => capabilityToContentIssue(registry, 'scenarios:holdout', issue, 'Holdout floor: ')),
+    ...zeroBookIssues.map((issue) =>
+      capabilityToContentIssue(registry, 'starts:holdout', issue, 'Holdout zero-book: '),
+    ),
+  ];
+};
+
+const playableStartIssues = (
+  registry: Registry,
+  packs: readonly PackSummary[],
+  options: {
+    readonly write: (line: string) => void;
+    readonly described: ReadonlySet<string>;
+    readonly reuse: AuthoringReuse;
+    readonly isNonDebugSelection?: boolean | undefined;
+    readonly nonDebugBaseline?: (() => NonDebugBaseline | undefined) | undefined;
+    readonly recordNonDebugBaseline?: ((baseline: NonDebugBaseline) => void) | undefined;
+  },
+): ContentIssue[] => {
+  if (registry.starts.size === 0) {
+    return [];
+  }
+  let selectionIndex: StaticReachabilityIndex | undefined;
+  const ctx: ReachabilityRunContext = {
+    registry,
+    packs,
+    write: options.write,
+    described: options.described,
+    reuse: options.reuse,
+    isNonDebugSelection: options.isNonDebugSelection,
+    nonDebugBaseline: options.nonDebugBaseline,
+    recordNonDebugBaseline: options.recordNonDebugBaseline,
+    getIndex: () => {
+      selectionIndex ??= options.reuse.run(registry, 'reachability:staticIndex', (reading) => {
+        touchStaticIndexSections(reading);
+        return buildStaticIndex(reading);
+      });
+      return selectionIndex;
+    },
+    recipeScope: startRecipeScope(registry, packs),
+  };
+
+  const productionStarts = [...registry.starts.values()].filter((start) => isProductionStart(registry, packs, start));
+  const issues: ContentIssue[] = [];
+  for (const start of registry.starts.values()) {
+    issues.push(...checkSingleStartCapability(ctx, start));
+  }
+  issues.push(...checkCatalogueLints(ctx, productionStarts), ...checkHoldoutInvariants(ctx));
+  return issues;
 };
 
 interface SelectionReport {
@@ -304,9 +729,91 @@ const checkSelection = (
       sources.push({ source, data });
     }
   }
+  const isNonDebugSelection = admitted.packs.every((pack) => !pack.manifest.debugOnly);
+  const nonDebugKey = JSON.stringify([
+    packs
+      .filter((pack) => !pack.manifest.debugOnly)
+      .map((pack) => pack.manifest.id)
+      .sort(),
+    fragments,
+  ]);
+  const resolveNonDebugBaseline = (): NonDebugBaseline | undefined => {
+    const cached = shared.nonDebugBaselines.get(nonDebugKey);
+    if (cached) {
+      return cached;
+    }
+    const nonDebugPacks = packs.filter((pack) => !pack.manifest.debugOnly);
+    if (nonDebugPacks.length === 0 || nonDebugPacks.length === packs.length) {
+      return undefined;
+    }
+    const nonDebugAdmitted = admitPacks(
+      nonDebugPacks.map((pack) => ({ ...pack, source: join('src/product', pack.source) })),
+    );
+    const nonDebugFiles = [
+      ...nonDebugAdmitted.sources.map(({ source }) => source),
+      ...fragments.filter((f) => !isManifest(f)),
+    ];
+    const nonDebugSources: ContentSource[] = [];
+    for (const source of nonDebugFiles) {
+      const data = read(source);
+      if (data !== undefined) {
+        nonDebugSources.push({ source, data });
+      }
+    }
+    const { registry: prodRegistry } = buildRegistry(nonDebugSources, { reuse, parsed });
+    const prodStarts = [...prodRegistry.starts.values()].filter((start) =>
+      isProductionStart(prodRegistry, nonDebugAdmitted.packs, start),
+    );
+    let recorded: NonDebugBaseline = {
+      registry: prodRegistry,
+      packs: nonDebugAdmitted.packs,
+      cleanItems: new Set(),
+      expectedOverriddenOrphans: new Map(),
+    };
+    if (prodStarts.length > 0) {
+      let prodIndex: StaticReachabilityIndex | undefined;
+      checkCatalogueLints(
+        {
+          registry: prodRegistry,
+          packs: nonDebugAdmitted.packs,
+          write: () => undefined,
+          described: new Set(),
+          reuse,
+          isNonDebugSelection: true,
+          getIndex: () => {
+            prodIndex ??= reuse.run(prodRegistry, 'reachability:staticIndex', (reading) => {
+              touchStaticIndexSections(reading);
+              return buildStaticIndex(reading);
+            });
+            return prodIndex;
+          },
+          recipeScope: startRecipeScope(prodRegistry, nonDebugAdmitted.packs),
+          recordNonDebugBaseline: (baseline) => {
+            recorded = baseline;
+          },
+        },
+        prodStarts,
+      );
+    }
+    shared.nonDebugBaselines.set(nonDebugKey, recorded);
+    return recorded;
+  };
   const { registry, issues, origins } = buildRegistry(sources, { reuse, parsed });
   issues.unshift(...admitted.issues, ...packStartIssues(admitted.packs, registry));
-  issues.push(...playableStartIssues(registry, admitted.packs, write, described));
+  issues.push(
+    ...playableStartIssues(registry, admitted.packs, {
+      write,
+      described,
+      reuse,
+      isNonDebugSelection,
+      nonDebugBaseline: resolveNonDebugBaseline,
+      recordNonDebugBaseline: (baseline) => {
+        if (isNonDebugSelection && !shared.nonDebugBaselines.has(nonDebugKey)) {
+          shared.nonDebugBaselines.set(nonDebugKey, baseline);
+        }
+      },
+    }),
+  );
   issues.push(
     ...requiredContentIssues(registry),
     ...authoringIssues(registry, { reuse }),

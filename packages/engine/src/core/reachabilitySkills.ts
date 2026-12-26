@@ -1,0 +1,12768 @@
+// Monotonic forward skill progression solver shared across all roles using runtime `Character` rules:
+// preserves real tier caps, excess-practice discard, waiting-recovery conversion, separate firearm
+// shot/hit tiers, runtime-faithful repair admission and exact damage distributions, mutually exclusive
+// loot rolls and placement choices, distinct physical cells per simultaneous powered tool, joint
+// mixed powered-workstation / powered-quality / fuelled-tool operating plans across distinct pooled
+// power bindings, coupled post-training residual stock/choice verification for unlocked recipes,
+// surviving tools/stations/service-parts/charge/power budgets, and bounded backward-relevance-cone
+// forward state-space search with dominance pruning and explicit unproven tracking.
+
+import { type Blow, strengthPast } from './blow.ts';
+import { type DamageKind, damageResponse } from './body.ts';
+import { claimed } from './capabilities.ts';
+import { Character, type CharacterState, practiceForNextLevel, skillEffectLevel } from './character.ts';
+import { compareCodeUnits } from './codeUnitOrder.ts';
+import type { ItemDef, RecipeDef, Registry } from './content.ts';
+import { disassemblyLiquidOutputs, disassemblyOutputs, pieceDisassemblyOutputs } from './disassembly.ts';
+import { damageAtCondition, repairCeiling } from './items.ts';
+import { isMachine } from './machineWork.ts';
+import { modified } from './modifiers.ts';
+import { cachedVehicleFittingPlan, type StaticReachabilityIndex, spentCaseId } from './reachabilityIndex.ts';
+import {
+  buildPowerPhaseSegments,
+  chargerAddedChargeUnits,
+  heatAvailable,
+  type PowerEvaluation,
+  type PowerGridWitness,
+  type PowerPhaseSegment,
+  type PowerWitnessRunResult,
+  type PowerWitnessServiceNode,
+  recipeWorkDurationSeconds,
+  simulatePowerWitnessAlternativesForDuration,
+  simulatePowerWitnessForDuration,
+} from './reachabilityPower.ts';
+import type {
+  ConsumableCellBin,
+  EmbeddedCraftedDonor,
+  LootRollBudget,
+  LootRollOption,
+  PlacementChoiceGroup,
+  PlacementVariantDelta,
+  WorldSources,
+} from './reachabilityWorld.ts';
+import { SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from './skillLevels.ts';
+import { craftingActivityTier } from './skillTraining.ts';
+import { gameSecondsToMinutes } from './time.ts';
+
+const MAX_FINITE_STOCK = 1_000_000;
+const MAX_LIQUID_STOCK = 1_000_000_000_000;
+const MAX_TOOL_QUALITY_LEVEL = 5;
+const MAX_WAITING_SLEEP_CYCLES = 32;
+const MAX_SKILL_SEARCH_STATES = 4096;
+const EPSILON = 1e-9;
+
+const FURN_REM_PREFIX = '~furn-rem:';
+const FURN_FIXED_PREFIX = '~furn-fixed:';
+const FURN_ESS_PREFIX = '~furn-ess:';
+const PROD_FURN_PREFIX = '~prod-furn:';
+const BOARDING_PREFIX = '~boarding:';
+const SLOT_PREFIX = '~slot:';
+const VEHICLE_PREFIX = '~veh:';
+const LOOT_PREFIX = '~loot:';
+const CHOICE_PREFIX = '~choice:';
+const BLOCK_PREFIX = '~block:';
+const ACTOR_DMG_PREFIX = '~actor-dmg:';
+
+const canonNum = (val: number): number => {
+  if (!Number.isFinite(val)) {
+    return val;
+  }
+  if (Math.abs(val) <= 1e-12) {
+    return 0;
+  }
+  return Number(val.toPrecision(12));
+};
+
+const isNonBodyDoor = (def: { readonly door?: unknown; readonly shape?: unknown; readonly container?: unknown }) =>
+  Boolean(def.door && !(def.shape && def.container));
+
+// ---- Runtime-faithful repair admission & damage/wear predicates ----
+
+export const isRepairRecipe = (recipe: RecipeDef): boolean =>
+  recipe.kind === 'repair' || recipe.activation === 'sharpen';
+
+export const safeRepairCeiling = (registry: Registry, recipe: RecipeDef): number =>
+  claimed(registry.inventory, 'player') === undefined ? 1 : repairCeiling(registry, recipe);
+
+export interface RepairTargetState {
+  readonly items: ReadonlySet<string>;
+  readonly craftableEntities: ReadonlySet<string>;
+  readonly craftableBlocks: ReadonlySet<string>;
+  readonly maxConsumableFill?: ReadonlyMap<string, number> | undefined;
+  readonly power?: PowerEvaluation | undefined;
+}
+
+export type RepairExecutabilityIssue = 'missing-target' | 'no-damage-path';
+
+/**
+ * Checks that a repair recipe declares `recipe.repair` and its target item, entity, or block is reachable
+ * (mirroring runtime repair admission in `packages/engine/src/core/craftWork.ts`).
+ */
+export const repairTargetReachable = (
+  registry: Registry,
+  world: WorldSources,
+  state: RepairTargetState,
+  recipe: RecipeDef,
+): boolean => {
+  if (!recipe.repair) {
+    return false;
+  }
+  if (recipe.repair.entity !== undefined) {
+    const def = registry.furniture.get(recipe.repair.entity);
+    return Boolean(
+      def &&
+        def.breach.durability > 0 &&
+        (world.placedFurniture.has(recipe.repair.entity) || state.craftableEntities.has(recipe.repair.entity)),
+    );
+  }
+  if (recipe.repair.block !== undefined) {
+    const blockIdx = registry.blockIds.get(recipe.repair.block);
+    const block = blockIdx === undefined ? undefined : registry.blocks[blockIdx];
+    const material = block?.solid ? registry.blockMaterials.get(block.material) : undefined;
+    return Boolean(
+      material?.breakable &&
+        (world.placedBlocks.has(recipe.repair.block) || state.craftableBlocks.has(recipe.repair.block)),
+    );
+  }
+  return 'item' in recipe.result && state.items.has(recipe.result.item);
+};
+
+interface BlowSource {
+  readonly blow: Blow;
+  readonly maxChargeMultiplier: number;
+  readonly recurring: boolean;
+}
+
+const safeStrengthPast = (blow: Blow, resistance: Readonly<Record<string, number>>): number =>
+  Object.hasOwn(resistance, blow.kind) ? strengthPast(blow, resistance) : 0;
+
+export const bestValidBlowDamage = (params: {
+  readonly blow: Blow;
+  readonly maxChargeMultiplier: number;
+  readonly resistance: Readonly<Record<string, number>>;
+  readonly minimumStrength: number;
+  readonly durability: number;
+  readonly repairFloor: number;
+  readonly startDamage?: number | undefined;
+}): { readonly kMin: number; readonly damage: number } | undefined => {
+  const { blow, maxChargeMultiplier, resistance, minimumStrength, durability, repairFloor, startDamage = 0 } = params;
+  if (repairFloor >= durability - EPSILON || startDamage >= durability - EPSILON) {
+    return undefined;
+  }
+  const effBase = safeStrengthPast(blow, resistance);
+  if (effBase <= EPSILON) {
+    return undefined;
+  }
+  const gap = Math.max(0, repairFloor - startDamage);
+  const tryStrength = (eff: number): { readonly kMin: number; readonly damage: number } | undefined => {
+    if (eff < minimumStrength - EPSILON) {
+      return undefined;
+    }
+    const kMin = Math.floor(gap / eff) + 1;
+    const damage = startDamage + kMin * eff;
+    return damage > repairFloor + EPSILON && damage < durability - EPSILON ? { kMin, damage } : undefined;
+  };
+  if (maxChargeMultiplier <= 1 + EPSILON) {
+    return tryStrength(effBase);
+  }
+  const effMax = effBase * maxChargeMultiplier;
+  if (effMax < minimumStrength - EPSILON) {
+    return undefined;
+  }
+  const fLow = Math.max(minimumStrength, effBase);
+  if (startDamage + fLow >= durability - EPSILON) {
+    return undefined;
+  }
+  if (effMax > gap + EPSILON) {
+    const damage = Math.min(startDamage + effMax, durability - 1e-3);
+    if (damage > repairFloor + EPSILON && damage < durability - EPSILON) {
+      return { kMin: 1, damage };
+    }
+  }
+  return tryStrength(effMax) ?? tryStrength(fLow);
+};
+
+/**
+ * True iff repeated strikes of `source` can land total damage strictly in `(repairFloor, durability)` without
+ * either being resisted (`eff < minimumStrength`) or destroying the target before crossing `repairFloor`.
+ */
+const blowSourceProducesRepairableDamage = (params: {
+  readonly source: BlowSource;
+  readonly resistance: Readonly<Record<string, number>>;
+  readonly minimumStrength: number;
+  readonly durability: number;
+  readonly repairFloor: number;
+}): boolean =>
+  bestValidBlowDamage({
+    blow: params.source.blow,
+    maxChargeMultiplier: params.source.maxChargeMultiplier,
+    resistance: params.resistance,
+    minimumStrength: params.minimumStrength,
+    durability: params.durability,
+    repairFloor: params.repairFloor,
+  }) !== undefined;
+
+const isCellRecurring = (
+  index: StaticReachabilityIndex,
+  state: RepairTargetState,
+  replenishingItems: ReadonlySet<string>,
+  cellId: string,
+): boolean => {
+  if (replenishingItems.has(cellId)) {
+    return true;
+  }
+  if (!(index.registry.items.get(cellId)?.consumable?.rechargeable && state.power)) {
+    return false;
+  }
+  const chargers = index.chargersAcceptingCell.get(cellId) ?? [];
+  return chargers.some((ch) => state.power!.maxCoverGameSecondsByFurniture.get(ch) === Number.POSITIVE_INFINITY);
+};
+
+export const cutToolStrikeFuel = (registry: Registry, def: ItemDef): number => {
+  const slot = def.consumableSlot;
+  const cut = def.tool?.cut;
+  if (!(slot && cut && slot.drainPerGameHour > 0)) {
+    return 0;
+  }
+  const clockRatio = registry.dayCycle?.clockRatio ?? 1;
+  const span = Math.round(cut.strikeIntervalSimSeconds * clockRatio * 1e6) / 1e6;
+  return slot.drainPerGameHour * span;
+};
+
+const cutToolConsumableStatus = (
+  index: StaticReachabilityIndex,
+  state: RepairTargetState,
+  replenishingItems: ReadonlySet<string>,
+  def: ItemDef,
+): { readonly usable: boolean; readonly recurring: boolean } => {
+  const slot = def.consumableSlot;
+  const strikeFuel = cutToolStrikeFuel(index.registry, def);
+  if (!slot || strikeFuel <= EPSILON) {
+    return { usable: true, recurring: true };
+  }
+  let usable = false;
+  let recurring = false;
+  for (const cId of slot.accepts) {
+    if (!state.items.has(cId)) {
+      continue;
+    }
+    const cDef = index.registry.items.get(cId);
+    const fill = state.maxConsumableFill?.get(cId) ?? cDef?.consumable?.capacity ?? 0;
+    if (fill >= strikeFuel - EPSILON) {
+      usable = true;
+    }
+    if (
+      (cDef?.consumable?.capacity ?? 0) >= strikeFuel - EPSILON &&
+      isCellRecurring(index, state, replenishingItems, cId)
+    ) {
+      recurring = true;
+    }
+  }
+  return { usable, recurring };
+};
+
+export const actorCanBashObstacle = (actor: NonNullable<ReturnType<Registry['actors']['get']>>): boolean => {
+  const intervals = actor.agent?.obstacleBashIntervalSimSeconds;
+  if (!(actor.bashStrike !== undefined && intervals)) {
+    return false;
+  }
+  return (
+    intervals.chase !== null || intervals.noise !== null || intervals.release !== null || intervals.investigate !== null
+  );
+};
+
+const collectItemBlowSources = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: RepairTargetState;
+  readonly replenishingItems: ReadonlySet<string>;
+  readonly includeCutTools: boolean;
+  readonly sources: BlowSource[];
+}): void => {
+  const { index, state, replenishingItems, includeCutTools, sources } = params;
+  for (const entry of index.meleeBlowItems) {
+    if (!state.items.has(entry.item)) {
+      continue;
+    }
+    sources.push({
+      blow: { strength: entry.impulse, kind: entry.damageKind as DamageKind },
+      maxChargeMultiplier: entry.maxChargeMultiplier,
+      recurring: entry.zeroWear || replenishingItems.has(entry.item),
+    });
+  }
+  if (!includeCutTools) {
+    return;
+  }
+  for (const entry of index.cutToolBlowItems) {
+    if (!state.items.has(entry.item)) {
+      continue;
+    }
+    const def = index.registry.items.get(entry.item);
+    if (!def) {
+      continue;
+    }
+    const status = cutToolConsumableStatus(index, state, replenishingItems, def);
+    if (status.usable) {
+      sources.push({
+        blow: { strength: entry.strength, kind: entry.damageKind as DamageKind },
+        maxChargeMultiplier: 1,
+        recurring: status.recurring,
+      });
+    }
+  }
+};
+
+const collectWorldBlowSources = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly state: RepairTargetState;
+  readonly replenishingItems: ReadonlySet<string>;
+  readonly includeCutTools: boolean;
+}): BlowSource[] => {
+  const { index, world, state, replenishingItems, includeCutTools } = params;
+  const { registry } = index;
+  const sources: BlowSource[] = [];
+  const unarmedBody = claimed(registry.meleeClasses, 'unarmed')?.body;
+  if (unarmedBody && unarmedBody.impulse > 0) {
+    sources.push({
+      blow: { strength: unarmedBody.impulse, kind: unarmedBody.damageKind as DamageKind },
+      maxChargeMultiplier: 1,
+      recurring: true,
+    });
+  }
+  collectItemBlowSources({ index, state, replenishingItems, includeCutTools, sources });
+  for (const actorId of world.actorTypes) {
+    const actor = registry.actors.get(actorId);
+    if (!(actor && actorCanBashObstacle(actor))) {
+      continue;
+    }
+    const body = registry.meleeClasses.get(actor.bashStrike!)?.body;
+    if (body && body.impulse > 0) {
+      sources.push({
+        blow: { strength: body.impulse, kind: body.damageKind as DamageKind },
+        maxChargeMultiplier: 1,
+        recurring: world.replenishingActors.has(actorId),
+      });
+    }
+  }
+  return sources;
+};
+
+const collectActorAttackDamageKinds = (
+  registry: Registry,
+  actor: NonNullable<ReturnType<Registry['actors']['get']>>,
+): DamageKind[] => {
+  const kinds: DamageKind[] = [];
+  for (const move of actor.attack?.moves ?? []) {
+    const kind = registry.meleeClasses.get(move.strike)?.body?.damageKind;
+    if (kind !== undefined) {
+      kinds.push(kind as DamageKind);
+    }
+  }
+  for (const move of actor.pounce?.moves ?? []) {
+    const kind = registry.meleeClasses.get(move.strike)?.body?.damageKind;
+    if (kind !== undefined) {
+      kinds.push(kind as DamageKind);
+    }
+  }
+  if (actor.acidSpit) {
+    for (const move of actor.acidSpit.moves) {
+      kinds.push(move.damageKind as DamageKind);
+    }
+    kinds.push(actor.acidSpit.puddle.damageKind as DamageKind);
+  }
+  return kinds;
+};
+
+const wearableWearStatus = (
+  registry: Registry,
+  world: WorldSources,
+  def: ItemDef,
+): { readonly any: boolean; readonly recurring: boolean } => {
+  if ((def.wearable?.wearPerDamage ?? 0) <= 0) {
+    return { any: false, recurring: false };
+  }
+  const impervious = new Set<string>(def.wearable?.imperviousTo ?? []);
+  const outerWear = claimed(registry.body, 'player')?.outerWearMultiplier;
+  let any = false;
+  let recurring = false;
+  for (const actorId of world.actorTypes) {
+    const actor = registry.actors.get(actorId);
+    if (!actor) {
+      continue;
+    }
+    const wears = collectActorAttackDamageKinds(registry, actor).some(
+      (kind) => !impervious.has(kind) && (outerWear === undefined || damageResponse(outerWear, kind) > 0),
+    );
+    if (!wears) {
+      continue;
+    }
+    any = true;
+    if (world.replenishingActors.has(actorId)) {
+      recurring = true;
+      break;
+    }
+  }
+  return { any, recurring };
+};
+
+const collectActorWearHits = (
+  registry: Registry,
+  actor: NonNullable<ReturnType<Registry['actors']['get']>>,
+): { readonly damage: number; readonly kind: DamageKind; readonly continuous: boolean }[] => {
+  const hits: { readonly damage: number; readonly kind: DamageKind; readonly continuous: boolean }[] = [];
+  for (const move of [...(actor.attack?.moves ?? []), ...(actor.pounce?.moves ?? [])]) {
+    const body = registry.meleeClasses.get(move.strike)?.body;
+    if (body && body.damage > 0) {
+      hits.push({ damage: body.damage, kind: body.damageKind as DamageKind, continuous: false });
+    }
+  }
+  if (actor.acidSpit) {
+    for (const move of actor.acidSpit.moves) {
+      hits.push({ damage: move.damage, kind: move.damageKind as DamageKind, continuous: false });
+    }
+    hits.push({
+      damage: actor.acidSpit.puddle.damagePerSimSecond,
+      kind: actor.acidSpit.puddle.damageKind as DamageKind,
+      continuous: true,
+    });
+  }
+  return hits;
+};
+
+const wearableConditionAfterHit = (params: {
+  readonly wearPerHit: number;
+  readonly continuous: boolean;
+  readonly ceiling: number;
+  readonly startCondition: number;
+}): number | undefined => {
+  const { wearPerHit, continuous, ceiling, startCondition } = params;
+  if (wearPerHit <= EPSILON) {
+    return undefined;
+  }
+  if (continuous) {
+    const target = Math.max(EPSILON * 10, Math.min(startCondition - EPSILON * 10, ceiling - 0.1));
+    return target > EPSILON && target < ceiling - EPSILON ? target : undefined;
+  }
+  const gap = Math.max(0, startCondition - ceiling);
+  const kMin = Math.floor(gap / wearPerHit) + 1;
+  const nextCond = startCondition - kMin * wearPerHit;
+  return nextCond > EPSILON && nextCond < ceiling - EPSILON ? nextCond : undefined;
+};
+
+export const wearableConditionAfterActor = (params: {
+  readonly registry: Registry;
+  readonly actor: NonNullable<ReturnType<Registry['actors']['get']>>;
+  readonly def: ItemDef;
+  readonly ceiling: number;
+  readonly startCondition?: number | undefined;
+}): number | undefined => {
+  const { registry, actor, def, ceiling, startCondition = 1 } = params;
+  const rate = def.wearable?.wearPerDamage ?? 0;
+  if (rate <= EPSILON || startCondition <= EPSILON) {
+    return undefined;
+  }
+  const impervious = new Set<string>(def.wearable?.imperviousTo ?? []);
+  const outerWear = claimed(registry.body, 'player')?.outerWearMultiplier;
+  let bestCond: number | undefined;
+  for (const hit of collectActorWearHits(registry, actor)) {
+    if (impervious.has(hit.kind)) {
+      continue;
+    }
+    const mult = outerWear === undefined ? 1 : damageResponse(outerWear, hit.kind);
+    const nextCond = wearableConditionAfterHit({
+      wearPerHit: rate * hit.damage * mult,
+      continuous: hit.continuous,
+      ceiling,
+      startCondition,
+    });
+    if (nextCond !== undefined) {
+      bestCond = bestCond === undefined ? nextCond : Math.min(bestCond, nextCond);
+    }
+  }
+  return bestCond;
+};
+
+export const conditionStepWearValid = (wearPerUse: number, ceiling: number): boolean => {
+  if (wearPerUse <= EPSILON || wearPerUse >= 1 - EPSILON) {
+    return false;
+  }
+  const kMin = Math.floor(Math.max(0, 1 - ceiling) / wearPerUse) + 1;
+  return kMin * wearPerUse < 1 - EPSILON;
+};
+
+const derivedAmmoYieldForSet = (
+  index: StaticReachabilityIndex,
+  itemId: string,
+  ammoSet: ReadonlySet<string>,
+  visiting: Set<string>,
+): number => {
+  if (ammoSet.has(itemId)) {
+    return 1;
+  }
+  if (visiting.has(itemId)) {
+    return 0;
+  }
+  const def = index.registry.items.get(itemId);
+  if (!def) {
+    return 0;
+  }
+  visiting.add(itemId);
+  let best = 0;
+  if (def.unpack) {
+    best = Math.max(best, def.unpack.count * derivedAmmoYieldForSet(index, def.unpack.item, ammoSet, visiting));
+  }
+  if (def.disassembly) {
+    let sum = 0;
+    for (const row of def.disassembly.yields) {
+      sum += row.count * derivedAmmoYieldForSet(index, row.item, ammoSet, visiting);
+    }
+    best = Math.max(best, sum);
+  }
+  if (def.salvage) {
+    let sum = 0;
+    for (const row of def.salvage) {
+      sum += row.count * derivedAmmoYieldForSet(index, row.item, ammoSet, visiting);
+    }
+    best = Math.max(best, sum);
+  }
+  visiting.delete(itemId);
+  return best;
+};
+
+const hasCraftableAmmoWithZeroCap = (
+  index: StaticReachabilityIndex,
+  world: WorldSources,
+  ammoSet: ReadonlySet<string>,
+): boolean => {
+  for (const ammo of ammoSet) {
+    const recipes = index.recipesByResultItem.get(ammo) ?? [];
+    if (recipes.length > 0 && (world.finiteItemCaps.get(ammo) ?? 0) === 0) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const sumItemEntriesShots = (
+  items: readonly { readonly item: string; readonly count: number }[],
+  itemShots: (itemId: string) => number,
+): number => {
+  let total = 0;
+  for (const e of items) {
+    const y = itemShots(e.item);
+    if (y > 0) {
+      total = Math.min(MAX_FINITE_STOCK, total + e.count * y);
+    }
+  }
+  return total;
+};
+
+const sumDirectAmmoShots = (world: WorldSources, itemShots: (itemId: string) => number): number => {
+  let total = 0;
+  for (const [itemId, cap] of world.directFiniteItemCaps) {
+    const y = itemShots(itemId);
+    if (y > 0 && cap > 0) {
+      if (cap === Number.POSITIVE_INFINITY) {
+        return Number.POSITIVE_INFINITY;
+      }
+      total = Math.min(MAX_FINITE_STOCK, total + cap * y);
+    }
+  }
+  return total;
+};
+
+const computeLootOptionMaxShots = (params: {
+  readonly opt: LootRollOption;
+  readonly itemShots: (itemId: string) => number;
+  readonly budgetMaxShots: (budgetId: string, visiting: Set<string>) => number;
+  readonly visiting: Set<string>;
+}): number => {
+  const { opt, itemShots, budgetMaxShots, visiting } = params;
+  let optTotal = sumItemEntriesShots(opt.items, itemShots);
+  for (const sub of opt.subRolls) {
+    const subMax = budgetMaxShots(sub.budgetId, visiting);
+    if (subMax > 0) {
+      optTotal = Math.min(MAX_FINITE_STOCK, optTotal + subMax * sub.count);
+    }
+  }
+  return optTotal;
+};
+
+const computeBudgetMaxShots = (params: {
+  readonly world: WorldSources;
+  readonly itemShots: (itemId: string) => number;
+  readonly budgetMemo: Map<string, number>;
+  readonly budgetId: string;
+  readonly visiting: Set<string>;
+}): number => {
+  const { world, itemShots, budgetMemo, budgetId, visiting } = params;
+  const cached = budgetMemo.get(budgetId);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const budget = world.lootRollBudgets.get(budgetId);
+  if (!budget || visiting.has(budgetId)) {
+    return 0;
+  }
+  visiting.add(budgetId);
+  const subBudgetShots = (subId: string, vis: Set<string>) =>
+    computeBudgetMaxShots({ world, itemShots, budgetMemo, budgetId: subId, visiting: vis });
+  let best = 0;
+  for (const opt of budget.options) {
+    const optTotal = computeLootOptionMaxShots({ opt, itemShots, budgetMaxShots: subBudgetShots, visiting });
+    if (optTotal > best) {
+      best = optTotal;
+    }
+  }
+  visiting.delete(budgetId);
+  budgetMemo.set(budgetId, best);
+  return best;
+};
+
+const computeVariantMaxShots = (params: {
+  readonly variant: PlacementVariantDelta;
+  readonly itemShots: (itemId: string) => number;
+  readonly budgetMaxShots: (budgetId: string) => number;
+  readonly groupMaxShots: (groupId: string) => number;
+}): number => {
+  const { variant, itemShots, budgetMaxShots, groupMaxShots } = params;
+  let vSum = sumItemEntriesShots(variant.items, itemShots);
+  for (const r of variant.lootRolls) {
+    const perRoll = budgetMaxShots(r.budgetId);
+    if (perRoll > 0) {
+      vSum = Math.min(MAX_FINITE_STOCK, vSum + perRoll * r.rolls);
+    }
+  }
+  for (const c of variant.childGroups) {
+    vSum = Math.min(MAX_FINITE_STOCK, vSum + groupMaxShots(c));
+  }
+  return vSum;
+};
+
+const sumTopVariantShots = (perVariant: { readonly val: number; readonly cap: number }[], draws: number): number => {
+  perVariant.sort((a, b) => b.val - a.val);
+  let rem = draws;
+  let best = 0;
+  for (const entry of perVariant) {
+    if (rem <= 0 || entry.val <= 0) {
+      break;
+    }
+    const take = Math.min(rem, entry.cap);
+    best = Math.min(MAX_FINITE_STOCK, best + entry.val * take);
+    rem -= take;
+  }
+  return best;
+};
+
+const computeGroupMaxShots = (params: {
+  readonly world: WorldSources;
+  readonly itemShots: (itemId: string) => number;
+  readonly budgetMaxShots: (budgetId: string) => number;
+  readonly groupMemo: Map<string, number>;
+  readonly groupId: string;
+  readonly visiting: Set<string>;
+}): number => {
+  const { world, itemShots, budgetMaxShots, groupMemo, groupId, visiting } = params;
+  const cached = groupMemo.get(groupId);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const group = world.placementChoiceGroups.get(groupId);
+  if (!group || visiting.has(groupId)) {
+    return 0;
+  }
+  visiting.add(groupId);
+  const draws = group.initialCount ?? 1;
+  const childGroupShots = (childId: string) =>
+    computeGroupMaxShots({ world, itemShots, budgetMaxShots, groupMemo, groupId: childId, visiting });
+  const perVariant = group.variants.map((variant, vIdx) => ({
+    val: computeVariantMaxShots({ variant, itemShots, budgetMaxShots, groupMaxShots: childGroupShots }),
+    cap: group.variantCaps?.[vIdx] ?? draws,
+  }));
+  visiting.delete(groupId);
+  const best = sumTopVariantShots(perVariant, draws);
+  groupMemo.set(groupId, best);
+  return best;
+};
+
+const sumBudgetAndGroupAmmoShots = (world: WorldSources, itemShots: (itemId: string) => number): number => {
+  const budgetMemo = new Map<string, number>();
+  const budgetMaxShots = (budgetId: string) =>
+    computeBudgetMaxShots({ world, itemShots, budgetMemo, budgetId, visiting: new Set() });
+  let total = 0;
+  for (const budget of world.lootRollBudgets.values()) {
+    if (budget.initialRolls > 0) {
+      const perRoll = budgetMaxShots(budget.id);
+      if (perRoll > 0) {
+        total = Math.min(MAX_FINITE_STOCK, total + perRoll * budget.initialRolls);
+      }
+    }
+  }
+  const groupMemo = new Map<string, number>();
+  for (const group of world.placementChoiceGroups.values()) {
+    if (group.root) {
+      const groupShots = computeGroupMaxShots({
+        world,
+        itemShots,
+        budgetMaxShots,
+        groupMemo,
+        groupId: group.id,
+        visiting: new Set(),
+      });
+      total = Math.min(MAX_FINITE_STOCK, total + groupShots);
+    }
+  }
+  return total;
+};
+
+const maxJointAmmoShotsForCalibre = (
+  index: StaticReachabilityIndex,
+  world: WorldSources,
+  state: RepairTargetState,
+  ammoList: readonly string[],
+): number => {
+  const ammoSet = new Set(ammoList.filter((a) => state.items.has(a) || world.startCartridges.has(a)));
+  if (ammoSet.size === 0) {
+    return 0;
+  }
+  // If any compatible ammo is craftable via a recipe, allow optimistic finite count here (joint recipe/constructive
+  // admission verifies exact multiplicity when components are finite).
+  if (hasCraftableAmmoWithZeroCap(index, world, ammoSet)) {
+    return MAX_FINITE_STOCK;
+  }
+  const yieldMemo = new Map<string, number>();
+  const itemShots = (itemId: string): number => {
+    const cached = yieldMemo.get(itemId);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const y = derivedAmmoYieldForSet(index, itemId, ammoSet, new Set());
+    yieldMemo.set(itemId, y);
+    return y;
+  };
+  const direct = sumDirectAmmoShots(world, itemShots);
+  if (direct === Number.POSITIVE_INFINITY) {
+    return Number.POSITIVE_INFINITY;
+  }
+  // Also include removable vehicle stowed/fitted parts if any directly provide compatible ammo.
+  return Math.min(MAX_FINITE_STOCK, direct + sumBudgetAndGroupAmmoShots(world, itemShots));
+};
+
+const attachmentWearStatus = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly state: RepairTargetState;
+  readonly replenishingItems: ReadonlySet<string>;
+  readonly def: ItemDef;
+  readonly ceiling: number;
+}): { readonly any: boolean; readonly recurring: boolean } => {
+  const { index, world, state, replenishingItems, def, ceiling } = params;
+  const wearPerShot = def.firearmAttachmentEffects?.wearPerShot ?? 0;
+  if (!conditionStepWearValid(wearPerShot, ceiling)) {
+    return { any: false, recurring: false };
+  }
+  const kMin = Math.floor(Math.max(0, 1 - ceiling) / wearPerShot) + 1;
+  let any = false;
+  for (const gun of index.firearmsAcceptingAttachment.get(def.id) ?? []) {
+    if (!state.items.has(gun)) {
+      continue;
+    }
+    const calibre = index.firearmCalibre.get(gun);
+    if (calibre === undefined) {
+      continue;
+    }
+    const ammoList = index.ammoByCalibre.get(calibre) ?? [];
+    if (ammoList.some((ammo) => replenishingItems.has(ammo))) {
+      return { any: true, recurring: true };
+    }
+    if (maxJointAmmoShotsForCalibre(index, world, state, ammoList) >= kMin) {
+      any = true;
+    }
+  }
+  return { any, recurring: false };
+};
+
+const entityDamagePathStatus = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly state: RepairTargetState;
+  readonly replenishingItems: ReadonlySet<string>;
+  readonly entityId: string;
+  readonly ceiling: number;
+}): { readonly any: boolean; readonly recurring: boolean } => {
+  const { index, world, state, replenishingItems, entityId, ceiling } = params;
+  const { registry } = index;
+  const def = registry.furniture.get(entityId);
+  if (!def || def.breach.durability <= 0) {
+    return { any: false, recurring: false };
+  }
+  const repairFloor = damageAtCondition(ceiling, def.breach.durability);
+  const mat = registry.furnitureMaterials.get(def.material);
+  let any = false;
+  const recurring = false;
+  if (mat) {
+    for (const source of collectWorldBlowSources({ index, world, state, replenishingItems, includeCutTools: false })) {
+      if (
+        blowSourceProducesRepairableDamage({
+          source,
+          resistance: mat.resistance,
+          minimumStrength: def.breach.minimumStrength,
+          durability: def.breach.durability,
+          repairFloor,
+        })
+      ) {
+        any = true;
+        if (source.recurring) {
+          return { any: true, recurring: true };
+        }
+      }
+    }
+  }
+  if (!any) {
+    const bins = world.damagedFurnitureBins.get(entityId) ?? [];
+    any = bins.some(
+      (bin) =>
+        bin.count > 0 &&
+        bin.wear > EPSILON &&
+        bin.wear < 1 - EPSILON &&
+        bin.wear * def.breach.durability > repairFloor + EPSILON,
+    );
+  }
+  return { any, recurring };
+};
+
+const blockDamagePathStatus = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly state: RepairTargetState;
+  readonly replenishingItems: ReadonlySet<string>;
+  readonly blockId: string;
+  readonly ceiling: number;
+}): { readonly any: boolean; readonly recurring: boolean } => {
+  const { index, world, state, replenishingItems, blockId, ceiling } = params;
+  const { registry } = index;
+  const idx = registry.blockIds.get(blockId);
+  const block = idx === undefined ? undefined : registry.blocks[idx];
+  const mat = block?.solid ? registry.blockMaterials.get(block.material) : undefined;
+  if (!mat?.breakable || mat.durability <= 0) {
+    return { any: false, recurring: false };
+  }
+  const repairFloor = damageAtCondition(ceiling, mat.durability);
+  let any = false;
+  for (const source of collectWorldBlowSources({ index, world, state, replenishingItems, includeCutTools: true })) {
+    if (
+      blowSourceProducesRepairableDamage({
+        source,
+        resistance: mat.resistance,
+        minimumStrength: mat.minimumStrength,
+        durability: mat.durability,
+        repairFloor,
+      })
+    ) {
+      any = true;
+      if (source.recurring) {
+        return { any: true, recurring: true };
+      }
+    }
+  }
+  return { any, recurring: false };
+};
+
+const itemDamagePathStatus = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly state: RepairTargetState;
+  readonly replenishingItems: ReadonlySet<string>;
+  readonly itemId: string;
+  readonly ceiling: number;
+}): { readonly any: boolean; readonly recurring: boolean } => {
+  const { index, world, state, replenishingItems, itemId, ceiling } = params;
+  const { registry } = index;
+  const def = registry.items.get(itemId);
+  if (!def) {
+    return { any: false, recurring: false };
+  }
+  let any = false;
+  let recurring = false;
+  const meleeWear = def.weapon?.melee.wearPerHit ?? 0;
+  if ((world.hasActors || world.hasSolidWorld) && conditionStepWearValid(meleeWear, ceiling)) {
+    return { any: true, recurring: true };
+  }
+  const wear = wearableWearStatus(registry, world, def);
+  any = any || wear.any;
+  recurring = recurring || wear.recurring;
+  const att = attachmentWearStatus({ index, world, state, replenishingItems, def, ceiling });
+  any = any || att.any;
+  recurring = recurring || att.recurring;
+  if (!any) {
+    const bins = world.damagedItemBins.get(itemId) ?? [];
+    any = bins.some((bin) => bin.count > 0 && bin.condition < ceiling - EPSILON);
+  }
+  return { any, recurring };
+};
+
+const repairDamageStatus = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly state: RepairTargetState;
+  readonly replenishingItems: ReadonlySet<string>;
+  readonly recipe: RecipeDef;
+}): { readonly any: boolean; readonly recurring: boolean } => {
+  const { index, world, state, replenishingItems, recipe } = params;
+  const ceiling = safeRepairCeiling(index.registry, recipe);
+  if (recipe.repair?.entity !== undefined) {
+    return entityDamagePathStatus({
+      index,
+      world,
+      state,
+      replenishingItems,
+      entityId: recipe.repair.entity,
+      ceiling,
+    });
+  }
+  if (recipe.repair?.block !== undefined) {
+    return blockDamagePathStatus({
+      index,
+      world,
+      state,
+      replenishingItems,
+      blockId: recipe.repair.block,
+      ceiling,
+    });
+  }
+  if (!('item' in recipe.result)) {
+    return { any: false, recurring: false };
+  }
+  return itemDamagePathStatus({
+    index,
+    world,
+    state,
+    replenishingItems,
+    itemId: recipe.result.item,
+    ceiling,
+  });
+};
+
+export const hasRecurringRepairWear = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly state: RepairTargetState;
+  readonly replenishingItems: ReadonlySet<string>;
+  readonly recipe: RecipeDef;
+}): boolean =>
+  repairTargetReachable(params.index.registry, params.world, params.state, params.recipe) &&
+  repairDamageStatus(params).recurring;
+
+export const repairHasDamageOrWearPath = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly state: RepairTargetState;
+  readonly replenishingItems: ReadonlySet<string>;
+  readonly recipe: RecipeDef;
+}): boolean =>
+  repairTargetReachable(params.index.registry, params.world, params.state, params.recipe) &&
+  repairDamageStatus(params).any;
+
+/** Unified repair admission predicate shared by closure execution, diagnostics, zero-book witnesses and sink lints. */
+export const repairExecutabilityIssue = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly state: RepairTargetState;
+  readonly replenishingItems: ReadonlySet<string>;
+  readonly recipe: RecipeDef;
+}): RepairExecutabilityIssue | undefined => {
+  if (!repairTargetReachable(params.index.registry, params.world, params.state, params.recipe)) {
+    return 'missing-target';
+  }
+  return repairDamageStatus(params).any ? undefined : 'no-damage-path';
+};
+
+// ---- Operating resource replenishment predicate ----
+
+const stationFurnitureReplenishesQuality = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly furnId: string;
+  readonly unpowered: boolean;
+  readonly power: PowerEvaluation;
+  readonly quality: string;
+  readonly level: number;
+}): boolean => {
+  const { index, furnId, unpowered, power, quality, level } = params;
+  const def = index.registry.furniture.get(furnId);
+  if (!def?.workstation || (def.workstation.qualities[quality] ?? 0) < level) {
+    return false;
+  }
+  if (unpowered && !isMachine(def)) {
+    return true;
+  }
+  return isMachine(def) && power.maxCoverGameSecondsByFurniture.get(furnId) === Number.POSITIVE_INFINITY;
+};
+
+const qualityReplenishesViaStation = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly unpoweredWorkstations: ReadonlySet<string>;
+  readonly power: PowerEvaluation;
+  readonly quality: string;
+  readonly level: number;
+}): boolean => {
+  const { index, unpoweredWorkstations, power, quality, level } = params;
+  for (const [stationId, furnIds] of index.furnitureByWorkstation) {
+    const unpowered = unpoweredWorkstations.has(stationId);
+    if (
+      furnIds.some((furnId) => stationFurnitureReplenishesQuality({ index, furnId, unpowered, power, quality, level }))
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const replenishingStationBonus = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly station: string | undefined;
+  readonly unpoweredWorkstations: ReadonlySet<string>;
+  readonly workstationBonuses: ReadonlyMap<string, number>;
+  readonly power: PowerEvaluation;
+}): number | undefined => {
+  const { index, station, unpoweredWorkstations, workstationBonuses, power } = params;
+  if (station === undefined) {
+    return 0;
+  }
+  if (unpoweredWorkstations.has(station)) {
+    return workstationBonuses.get(station) ?? 0;
+  }
+  let bestInfiniteBonus = -1;
+  for (const furnId of index.furnitureByWorkstation.get(station) ?? []) {
+    if (power.maxCoverGameSecondsByFurniture.get(furnId) === Number.POSITIVE_INFINITY) {
+      const bonus = index.registry.furniture.get(furnId)?.workstation?.workFactorBonus ?? 0;
+      if (bonus > bestInfiniteBonus) {
+        bestInfiniteBonus = bonus;
+      }
+    }
+  }
+  return bestInfiniteBonus >= 0 ? bestInfiniteBonus : undefined;
+};
+
+interface RepeatableFuelTool {
+  readonly itemId: string;
+  readonly accepts: readonly string[];
+  readonly coveredQualities: ReadonlySet<string>;
+}
+
+const walkDistinctRepeatableCells = (params: {
+  readonly idx: number;
+  readonly toolCover: readonly RepeatableFuelTool[];
+  readonly usedCells: Map<string, number>;
+  readonly physicalCellCap: (cellId: string) => number;
+}): boolean => {
+  const { idx, toolCover, usedCells, physicalCellCap } = params;
+  if (idx === toolCover.length) {
+    return true;
+  }
+  const tool = toolCover[idx]!;
+  for (const cellId of tool.accepts) {
+    const cap = physicalCellCap(cellId);
+    const used = usedCells.get(cellId) ?? 0;
+    if (cap !== Number.POSITIVE_INFINITY && used >= cap) {
+      continue;
+    }
+    usedCells.set(cellId, used + 1);
+    if (walkDistinctRepeatableCells({ idx: idx + 1, toolCover, usedCells, physicalCellCap })) {
+      usedCells.set(cellId, used);
+      return true;
+    }
+    usedCells.set(cellId, used);
+  }
+  return false;
+};
+
+const walkMinimalRepeatableCovers = (params: {
+  readonly qIdx: number;
+  readonly unmet: readonly string[];
+  readonly tools: readonly RepeatableFuelTool[];
+  readonly chosen: RepeatableFuelTool[];
+  readonly physicalCellCap: (cellId: string) => number;
+}): boolean => {
+  const { qIdx, unmet, tools, chosen, physicalCellCap } = params;
+  if (qIdx === unmet.length) {
+    return walkDistinctRepeatableCells({ idx: 0, toolCover: chosen, usedCells: new Map(), physicalCellCap });
+  }
+  const q = unmet[qIdx]!;
+  if (chosen.some((t) => t.coveredQualities.has(q))) {
+    return walkMinimalRepeatableCovers({ ...params, qIdx: qIdx + 1 });
+  }
+  for (const tool of tools) {
+    if (!tool.coveredQualities.has(q)) {
+      continue;
+    }
+    chosen.push(tool);
+    if (walkMinimalRepeatableCovers({ ...params, qIdx: qIdx + 1 })) {
+      chosen.pop();
+      return true;
+    }
+    chosen.pop();
+  }
+  return false;
+};
+
+const collectRepeatableQualityTools = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly quality: string;
+  readonly level: number;
+  readonly durationGameSeconds: number;
+  readonly hasToolItem: (itemId: string) => boolean;
+  readonly cellRepeatablePhysicalCap: (cellId: string, drain: number) => number;
+  readonly byTool: Map<string, { readonly accepts: string[]; readonly covered: Set<string> }>;
+}): boolean => {
+  const { index, quality, level, durationGameSeconds, hasToolItem, cellRepeatablePhysicalCap, byTool } = params;
+  const candidates = (index.itemsByQuality.get(quality) ?? []).filter(
+    (entry) => entry.level >= level && hasToolItem(entry.item),
+  );
+  for (const entry of candidates) {
+    const slot = index.registry.items.get(entry.item)?.consumableSlot;
+    const drain = slot ? slot.drainPerGameHour * durationGameSeconds : 0;
+    if (!slot || drain <= EPSILON) {
+      return true;
+    }
+    const validCells = slot.accepts.filter((cId) => cellRepeatablePhysicalCap(cId, drain) >= 1);
+    if (validCells.length === 0) {
+      continue;
+    }
+    let rec = byTool.get(entry.item);
+    if (!rec) {
+      rec = { accepts: validCells, covered: new Set() };
+      byTool.set(entry.item, rec);
+    }
+    rec.covered.add(quality);
+  }
+  return false;
+};
+
+const qualitiesSimultaneouslyRepeatable = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly qualities: Readonly<Record<string, number>>;
+  readonly durationGameSeconds: number;
+  readonly hasFreeStationQuality: (quality: string, level: number) => boolean;
+  readonly hasToolItem: (itemId: string) => boolean;
+  readonly cellRepeatablePhysicalCap: (cellId: string, drain: number) => number;
+}): boolean => {
+  const { index, qualities, durationGameSeconds, hasFreeStationQuality, hasToolItem, cellRepeatablePhysicalCap } =
+    params;
+  const unmet: string[] = [];
+  const byTool = new Map<string, { readonly accepts: string[]; readonly covered: Set<string> }>();
+  for (const [quality, level] of Object.entries(qualities)) {
+    if (hasFreeStationQuality(quality, level)) {
+      continue;
+    }
+    const freeTool = collectRepeatableQualityTools({
+      index,
+      quality,
+      level,
+      durationGameSeconds,
+      hasToolItem,
+      cellRepeatablePhysicalCap,
+      byTool,
+    });
+    if (!freeTool) {
+      unmet.push(quality);
+    }
+  }
+  if (unmet.length === 0) {
+    return true;
+  }
+  const tools: RepeatableFuelTool[] = [...byTool.entries()].map(([itemId, rec]) => ({
+    itemId,
+    accepts: rec.accepts,
+    coveredQualities: rec.covered,
+  }));
+  return walkMinimalRepeatableCovers({
+    qIdx: 0,
+    unmet,
+    tools,
+    chosen: [],
+    physicalCellCap: (cellId) => cellRepeatablePhysicalCap(cellId, 0),
+  });
+};
+
+const hasInfiniteChargerForCell = (index: StaticReachabilityIndex, power: PowerEvaluation, cellId: string): boolean =>
+  (index.chargersAcceptingCell.get(cellId) ?? []).some(
+    (ch) => power.maxCoverGameSecondsByFurniture.get(ch) === Number.POSITIVE_INFINITY,
+  );
+
+const cellRepeatablePhysicalCapForState = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly items: ReadonlySet<string>;
+  readonly maxConsumableFill: ReadonlyMap<string, number>;
+  readonly replenishingItems: ReadonlySet<string>;
+  readonly power: PowerEvaluation;
+  readonly cellPhysicalCount?: ((cellId: string) => number) | undefined;
+  readonly cellId: string;
+  readonly drain: number;
+}): number => {
+  const { index, items, maxConsumableFill, replenishingItems, power, cellPhysicalCount, cellId, drain } = params;
+  if (!items.has(cellId) || (maxConsumableFill.get(cellId) ?? 0) < drain - EPSILON) {
+    return 0;
+  }
+  const cDef = index.registry.items.get(cellId)?.consumable;
+  if (!cDef || cDef.capacity < drain - EPSILON) {
+    return 0;
+  }
+  if (replenishingItems.has(cellId)) {
+    return Number.POSITIVE_INFINITY;
+  }
+  if (cDef.rechargeable && hasInfiniteChargerForCell(index, power, cellId)) {
+    return cellPhysicalCount ? cellPhysicalCount(cellId) : Number.POSITIVE_INFINITY;
+  }
+  return 0;
+};
+
+/**
+ * True iff a recipe's non-component operating resources (workstation power, fuelled tool consumables, heat)
+ * can support unbounded repeated executions rather than exhausting a finite generator tank or finite cartridge.
+ */
+export const recipeOperatingResourcesReplenish = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly recipe: RecipeDef;
+  readonly items: ReadonlySet<string>;
+  readonly skills: ReadonlyMap<string, number>;
+  readonly unpoweredWorkstations: ReadonlySet<string>;
+  readonly workstationBonuses: ReadonlyMap<string, number>;
+  readonly maxConsumableFill: ReadonlyMap<string, number>;
+  readonly replenishingItems: ReadonlySet<string>;
+  readonly power: PowerEvaluation;
+  readonly cellPhysicalCount?: ((cellId: string) => number) | undefined;
+}): boolean => {
+  const {
+    index,
+    recipe,
+    items,
+    skills,
+    unpoweredWorkstations,
+    workstationBonuses,
+    maxConsumableFill,
+    replenishingItems,
+    power,
+    cellPhysicalCount,
+  } = params;
+  if (!heatAvailable(0)) {
+    return false;
+  }
+  const station = typeof recipe.workstation === 'string' ? recipe.workstation : undefined;
+  const replenishingBonus = replenishingStationBonus({
+    index,
+    station,
+    unpoweredWorkstations,
+    workstationBonuses,
+    power,
+  });
+  if (replenishingBonus === undefined) {
+    return false;
+  }
+  const durationGameSeconds = recipeWorkDurationSeconds(index.registry, recipe, skills, replenishingBonus);
+  return qualitiesSimultaneouslyRepeatable({
+    index,
+    qualities: recipe.qualities,
+    durationGameSeconds,
+    hasFreeStationQuality: (quality, level) =>
+      qualityReplenishesViaStation({ index, unpoweredWorkstations, power, quality, level }),
+    hasToolItem: (itemId) => items.has(itemId),
+    cellRepeatablePhysicalCap: (cellId, drain) =>
+      cellRepeatablePhysicalCapForState({
+        index,
+        items,
+        maxConsumableFill,
+        replenishingItems,
+        power,
+        cellPhysicalCount,
+        cellId,
+        drain,
+      }),
+  });
+};
+
+/**
+ * Strict unconditional replenishment check for global replenishing-pool construction:
+ * admits ONLY guaranteed direct or already-replenishing items/tools/cells, direct unpowered or
+ * unconditionally-infinite machines/chargers, distinct physical cells for simultaneous fuelled tools,
+ * and `skills` evaluated at the unconditional repeatable floor.
+ */
+export const recipeOperatingResourcesUnconditionallyReplenish = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly recipe: RecipeDef;
+  readonly skills: ReadonlyMap<string, number>;
+  readonly replenishingItems: ReadonlySet<string>;
+  readonly power: PowerEvaluation;
+}): boolean => {
+  const { index, world, recipe, skills, replenishingItems, power } = params;
+  if (!heatAvailable(0)) {
+    return false;
+  }
+  const hasUncondItem = (id: string): boolean =>
+    replenishingItems.has(id) || (world.directFiniteItemCaps.get(id) ?? 0) >= 1;
+  const isUncondStation = (fId: string): boolean => {
+    const def = index.registry.furniture.get(fId);
+    if (!def?.workstation) {
+      return false;
+    }
+    if (!isMachine(def)) {
+      return (world.directPlacedFurnitureCounts.get(fId) ?? 0) >= 1;
+    }
+    return Boolean(power.witnessesByFurniture?.get(fId)?.some((w) => w.isUnconditionalInfinite));
+  };
+  let bestBonus = 0;
+  if (typeof recipe.workstation === 'string') {
+    bestBonus = -1;
+    for (const fId of index.furnitureByWorkstation.get(recipe.workstation) ?? []) {
+      if (isUncondStation(fId)) {
+        bestBonus = Math.max(bestBonus, index.registry.furniture.get(fId)!.workstation!.workFactorBonus);
+      }
+    }
+    if (bestBonus < 0) {
+      return false;
+    }
+  }
+  const durationGameSeconds = recipeWorkDurationSeconds(index.registry, recipe, skills, bestBonus);
+  return qualitiesSimultaneouslyRepeatable({
+    index,
+    qualities: recipe.qualities,
+    durationGameSeconds,
+    hasFreeStationQuality: (quality, level) => {
+      for (const furnIds of index.furnitureByWorkstation.values()) {
+        for (const fId of furnIds) {
+          const def = index.registry.furniture.get(fId);
+          if (def?.workstation && (def.workstation.qualities[quality] ?? 0) >= level && isUncondStation(fId)) {
+            return true;
+          }
+        }
+      }
+      return false;
+    },
+    hasToolItem: hasUncondItem,
+    cellRepeatablePhysicalCap: (cId, drain) => {
+      const cDef = index.registry.items.get(cId)?.consumable;
+      if (!cDef || cDef.capacity < drain - EPSILON) {
+        return 0;
+      }
+      if (replenishingItems.has(cId)) {
+        return Number.POSITIVE_INFINITY;
+      }
+      const directCopies = world.directFiniteItemCaps.get(cId) ?? 0;
+      if (directCopies < 1 || !cDef.rechargeable) {
+        return 0;
+      }
+      const hasUncondCharger = (index.chargersAcceptingCell.get(cId) ?? []).some(
+        (ch) =>
+          (world.directPlacedFurnitureCounts.get(ch) ?? 0) >= 1 &&
+          Boolean(power.witnessesByFurniture?.get(ch)?.some((w) => w.isUnconditionalInfinite)),
+      );
+      return hasUncondCharger ? directCopies : 0;
+    },
+  });
+};
+
+// ---- Shared ResidualWorldPoolSnapshot, SkillClosureView & MutableFinitePool ----
+
+export interface ResidualWorldPoolSnapshot {
+  readonly items: ReadonlyMap<string, number>;
+  readonly liquids: ReadonlyMap<string, number>;
+  readonly removableFurniture: ReadonlyMap<string, number>;
+  readonly fixedFurniture: ReadonlyMap<string, number>;
+  readonly essentialFurniture: ReadonlyMap<string, number>;
+  readonly producedFurniture: ReadonlyMap<string, number>;
+  readonly housingSlots: ReadonlyMap<string, number>;
+  readonly blocks: ReadonlyMap<string, number>;
+  readonly boardings: ReadonlyMap<string, number>;
+  readonly vehicleFittings: ReadonlyMap<string, number>;
+  readonly actorDamage: ReadonlyMap<string, number>;
+  readonly consumableCells: ReadonlyMap<string, readonly ConsumableCellBin[]>;
+  readonly powerGenFuel: ReadonlyMap<string, number>;
+  readonly powerBatWh: ReadonlyMap<string, number>;
+  readonly repairedPowerNodes: ReadonlySet<string>;
+  readonly rolls: ReadonlyMap<string, number>;
+  readonly pendingGroupCounts: ReadonlyMap<string, number>;
+  readonly committedChoiceCounts: ReadonlyMap<string, number>;
+  readonly unlockedConditionals: ReadonlySet<number>;
+  readonly embeddedDonors: readonly {
+    readonly item: string;
+    readonly remainingCount: number;
+    readonly liquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
+    readonly burnShare: number;
+  }[];
+  readonly damagedItems: ReadonlyMap<string, readonly { readonly count: number; readonly condition: number }[]>;
+  readonly damagedFurniture: ReadonlyMap<
+    string,
+    readonly { readonly count: number; readonly damage: number; readonly durability: number }[]
+  >;
+  readonly damagedBlocks: ReadonlyMap<
+    string,
+    readonly { readonly count: number; readonly damage: number; readonly durability: number }[]
+  >;
+  readonly learnedRecipes: ReadonlySet<string>;
+}
+
+export interface SkillClosureView {
+  readonly items: ReadonlySet<string>;
+  readonly filledLiquids: ReadonlySet<string>;
+  readonly cartridges: ReadonlySet<string>;
+  readonly craftableEntities: ReadonlySet<string>;
+  readonly craftableBlocks: ReadonlySet<string>;
+  readonly nonSkillKnowledge: ReadonlySet<string>;
+  readonly unconditionalNonSkillKnowledge: ReadonlySet<string>;
+  readonly allowBooks: boolean;
+  readonly skills: Map<string, number>;
+  readonly unpoweredWorkstations: ReadonlySet<string>;
+  readonly workstationBonuses: ReadonlyMap<string, number>;
+  readonly maxConsumableFill: ReadonlyMap<string, number>;
+  readonly power: PowerEvaluation;
+  readonly recoveryQualitiesMet: (
+    qualities: Readonly<Record<string, number>> | undefined,
+    exclude?: { readonly item?: string; readonly furniture?: string },
+  ) => boolean;
+  readonly handheldLevelForModifier: (quality: string, excludeItem?: string) => number;
+  readonly hasFillableVesselFor: (liquid: string) => boolean;
+  readonly hasMultipleCopies: (itemId: string) => boolean;
+}
+
+interface PracticeAward {
+  readonly role: string;
+  readonly amount: number;
+  readonly tier: number;
+}
+
+interface DamagedItemSlot {
+  count: number;
+  readonly condition: number;
+}
+
+interface DamagedFurnitureSlot {
+  count: number;
+  readonly damage: number;
+  readonly durability: number;
+}
+
+interface DamagedBlockSlot {
+  count: number;
+  readonly damage: number;
+  readonly durability: number;
+}
+
+interface EmbeddedDonorPoolEntry {
+  readonly item: string;
+  remainingCount: number;
+  readonly liquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
+  readonly burnShare: number;
+}
+
+interface MutableFinitePool {
+  readonly stock: Map<string, number>;
+  readonly liquids: Map<string, number>;
+  readonly consumableCells: Map<string, ConsumableCellBin[]>;
+  readonly powerGenFuel: Map<string, number>;
+  readonly powerBatWh: Map<string, number>;
+  readonly repairedPowerNodes: Set<string>;
+  /** Count of committed picks per `(groupId, variantIdx)`, keyed by `${groupId}\0${variantIdx}`. */
+  readonly committedChoiceCounts: Map<string, number>;
+  readonly unlockedConditionals: Set<number>;
+  readonly damagedItems: Map<string, DamagedItemSlot[]>;
+  readonly damagedFurniture: Map<string, DamagedFurnitureSlot[]>;
+  readonly damagedBlocks: Map<string, DamagedBlockSlot[]>;
+  readonly embeddedDonors: EmbeddedDonorPoolEntry[];
+  readonly learnedRecipes: Set<string>;
+}
+
+const committedChoiceKey = (groupId: string, variantIdx: number): string => `${groupId}\0${variantIdx}`;
+
+const getCommittedChoiceCount = (pool: MutableFinitePool, groupId: string, variantIdx: number): number =>
+  pool.committedChoiceCounts.get(committedChoiceKey(groupId, variantIdx)) ?? 0;
+
+const incCommittedChoiceCount = (pool: MutableFinitePool, groupId: string, variantIdx: number, delta = 1): void => {
+  const key = committedChoiceKey(groupId, variantIdx);
+  pool.committedChoiceCounts.set(key, (pool.committedChoiceCounts.get(key) ?? 0) + delta);
+};
+
+const choiceVariantRemainingCap = (
+  pool: MutableFinitePool,
+  group: PlacementChoiceGroup | undefined,
+  variantIdx: number,
+): number => {
+  if (!group?.variantCaps) {
+    return Number.POSITIVE_INFINITY;
+  }
+  const cap = group.variantCaps[variantIdx] ?? group.initialCount ?? 1;
+  return Math.max(0, cap - getCommittedChoiceCount(pool, group.id, variantIdx));
+};
+
+const cloneFinitePool = (pool: MutableFinitePool): MutableFinitePool => ({
+  stock: new Map(pool.stock),
+  liquids: new Map(pool.liquids),
+  consumableCells: new Map([...pool.consumableCells].map(([k, list]) => [k, list.map((b) => ({ ...b }))])),
+  powerGenFuel: new Map(pool.powerGenFuel),
+  powerBatWh: new Map(pool.powerBatWh),
+  repairedPowerNodes: new Set(pool.repairedPowerNodes),
+  committedChoiceCounts: new Map(pool.committedChoiceCounts),
+  unlockedConditionals: new Set(pool.unlockedConditionals),
+  damagedItems: new Map([...pool.damagedItems].map(([k, list]) => [k, list.map((s) => ({ ...s }))])),
+  damagedFurniture: new Map([...pool.damagedFurniture].map(([k, list]) => [k, list.map((s) => ({ ...s }))])),
+  damagedBlocks: new Map([...pool.damagedBlocks].map(([k, list]) => [k, list.map((s) => ({ ...s }))])),
+  embeddedDonors: pool.embeddedDonors.map((d) => ({ ...d, liquids: d.liquids })),
+  learnedRecipes: new Set(pool.learnedRecipes),
+});
+
+const addStock = (map: Map<string, number>, key: string, delta: number, cap = MAX_FINITE_STOCK): void => {
+  if (delta <= 0) {
+    return;
+  }
+  const current = map.get(key) ?? 0;
+  if (current === Number.POSITIVE_INFINITY) {
+    return;
+  }
+  map.set(key, delta === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.min(cap, current + delta));
+};
+
+const spendStock = (map: Map<string, number>, key: string, amount: number): boolean => {
+  if (amount <= EPSILON) {
+    return true;
+  }
+  const current = map.get(key) ?? 0;
+  if (current === Number.POSITIVE_INFINITY) {
+    return true;
+  }
+  if (current < amount - EPSILON) {
+    return false;
+  }
+  const next = current - amount;
+  if (next <= EPSILON) {
+    map.delete(key);
+  } else {
+    map.set(key, next);
+  }
+  return true;
+};
+
+const addConsumableCellBin = (params: {
+  readonly map: Map<string, ConsumableCellBin[]>;
+  readonly itemId: string;
+  readonly count: number;
+  readonly charge: number;
+  readonly keepZero: boolean;
+}): void => {
+  const { map, itemId, count, charge, keepZero } = params;
+  if (count <= 0 || (!keepZero && charge <= EPSILON)) {
+    return;
+  }
+  const c = Math.max(0, canonNum(charge));
+  let list = map.get(itemId);
+  if (!list) {
+    list = [];
+    map.set(itemId, list);
+  }
+  const existing = list.find((b) => Math.abs(b.charge - c) <= EPSILON);
+  if (existing) {
+    existing.count =
+      existing.count === Number.POSITIVE_INFINITY || count === Number.POSITIVE_INFINITY
+        ? Number.POSITIVE_INFINITY
+        : Math.min(MAX_FINITE_STOCK, existing.count + count);
+  } else {
+    list.push({ count, charge: c });
+    list.sort((a, b) => b.charge - a.charge);
+  }
+};
+
+const sumBinCounts = (list: readonly { readonly count: number }[]): number => {
+  let total = 0;
+  for (const entry of list) {
+    if (entry.count === Number.POSITIVE_INFINITY) {
+      return Number.POSITIVE_INFINITY;
+    }
+    total += entry.count;
+  }
+  return total;
+};
+
+const trimCountExcess = (
+  current: number,
+  excess: number,
+  stock: number,
+): { readonly next: number; readonly remainingExcess: number } => {
+  if (current === Number.POSITIVE_INFINITY) {
+    return { next: stock, remainingExcess: 0 };
+  }
+  if (current <= excess) {
+    return { next: 0, remainingExcess: excess - current };
+  }
+  return { next: current - excess, remainingExcess: 0 };
+};
+
+const clampCountedBinsToStock = <T extends { count: number }>(
+  list: T[],
+  stock: number,
+  sortBeforeTrim?: (a: T, b: T) => number,
+): T[] | undefined => {
+  const total = sumBinCounts(list);
+  if (total <= stock) {
+    return undefined;
+  }
+  if (sortBeforeTrim) {
+    list.sort(sortBeforeTrim);
+  }
+  let excess = total === Number.POSITIVE_INFINITY ? MAX_FINITE_STOCK : total - stock;
+  for (let i = list.length - 1; i >= 0 && excess > 0; i -= 1) {
+    const entry = list[i]!;
+    const trimmed = trimCountExcess(entry.count, excess, stock);
+    entry.count = trimmed.next;
+    excess = trimmed.remainingExcess;
+  }
+  return list.filter((b) => b.count > 0);
+};
+
+const clampConsumableCellsToStock = (pool: MutableFinitePool, itemId: string): void => {
+  const list = pool.consumableCells.get(itemId);
+  const stock = pool.stock.get(itemId) ?? 0;
+  if (!list || stock === Number.POSITIVE_INFINITY) {
+    return;
+  }
+  // Player spends lowest-charge cells first when an item is consumed as a recipe/recovery input.
+  const kept = clampCountedBinsToStock(list, stock);
+  if (!kept) {
+    return;
+  }
+  if (kept.length === 0) {
+    pool.consumableCells.delete(itemId);
+  } else {
+    pool.consumableCells.set(itemId, kept);
+  }
+};
+
+const clampDamagedItemsToStock = (pool: MutableFinitePool, itemId: string): void => {
+  const list = pool.damagedItems.get(itemId);
+  const stock = pool.stock.get(itemId) ?? 0;
+  if (!list || stock === Number.POSITIVE_INFINITY) {
+    return;
+  }
+  // Drop highest-condition (least damaged) slots first when physical stock falls below damaged slot count.
+  const kept = clampCountedBinsToStock(list, stock, (a, b) => a.condition - b.condition);
+  if (!kept) {
+    return;
+  }
+  if (kept.length === 0) {
+    pool.damagedItems.delete(itemId);
+  } else {
+    pool.damagedItems.set(itemId, kept);
+  }
+};
+
+const sumEmbeddedDonorCounts = (donors: readonly EmbeddedDonorPoolEntry[], itemId: string): number => {
+  let total = 0;
+  for (const d of donors) {
+    if (d.item === itemId && d.remainingCount > 0) {
+      if (d.remainingCount === Number.POSITIVE_INFINITY) {
+        return Number.POSITIVE_INFINITY;
+      }
+      total += d.remainingCount;
+    }
+  }
+  return total;
+};
+
+const clampEmbeddedDonorsToStock = (pool: MutableFinitePool, itemId: string): void => {
+  const stock = pool.stock.get(itemId) ?? 0;
+  if (stock === Number.POSITIVE_INFINITY) {
+    return;
+  }
+  const total = sumEmbeddedDonorCounts(pool.embeddedDonors, itemId);
+  if (total <= stock) {
+    return;
+  }
+  let excess = total === Number.POSITIVE_INFINITY ? MAX_FINITE_STOCK : total - stock;
+  for (let i = pool.embeddedDonors.length - 1; i >= 0 && excess > 0; i -= 1) {
+    const d = pool.embeddedDonors[i]!;
+    if (d.item !== itemId || d.remainingCount <= 0) {
+      continue;
+    }
+    const trimmed = trimCountExcess(d.remainingCount, excess, stock);
+    d.remainingCount = trimmed.next;
+    excess = trimmed.remainingExcess;
+  }
+};
+
+const spendPoolItem = (pool: MutableFinitePool, itemId: string, amount: number): boolean => {
+  if (!spendStock(pool.stock, itemId, amount)) {
+    return false;
+  }
+  clampConsumableCellsToStock(pool, itemId);
+  clampDamagedItemsToStock(pool, itemId);
+  clampEmbeddedDonorsToStock(pool, itemId);
+  return true;
+};
+
+const clampDamagedFurnitureToStock = (pool: MutableFinitePool, furnitureId: string): void => {
+  const list = pool.damagedFurniture.get(furnitureId);
+  if (!list) {
+    return;
+  }
+  const stock = poolFurnitureCount(pool, furnitureId);
+  if (stock === Number.POSITIVE_INFINITY) {
+    return;
+  }
+  let total = 0;
+  for (const s of list) {
+    total += s.count;
+  }
+  if (total <= stock) {
+    return;
+  }
+  list.sort((a, b) => b.damage - a.damage);
+  let excess = total - stock;
+  for (let i = list.length - 1; i >= 0 && excess > 0; i -= 1) {
+    const s = list[i]!;
+    if (s.count <= excess) {
+      excess -= s.count;
+      s.count = 0;
+    } else {
+      s.count -= excess;
+      excess = 0;
+    }
+  }
+  const kept = list.filter((s) => s.count > 0);
+  if (kept.length === 0) {
+    pool.damagedFurniture.delete(furnitureId);
+  } else {
+    pool.damagedFurniture.set(furnitureId, kept);
+  }
+};
+
+const spendPoolFurniture = (pool: MutableFinitePool, prefix: string, furnitureId: string, amount: number): boolean => {
+  if (!spendStock(pool.stock, `${prefix}${furnitureId}`, amount)) {
+    return false;
+  }
+  const have = poolFurnitureCount(pool, furnitureId);
+  const prodKey = `${PROD_FURN_PREFIX}${furnitureId}`;
+  const prod = pool.stock.get(prodKey) ?? 0;
+  if (prod > have) {
+    if (have <= 0) {
+      pool.stock.delete(prodKey);
+    } else {
+      pool.stock.set(prodKey, have);
+    }
+  }
+  clampDamagedFurnitureToStock(pool, furnitureId);
+  return true;
+};
+
+const addDamagedItemSlot = (map: Map<string, DamagedItemSlot[]>, itemId: string, count: number, condition: number) => {
+  if (count <= 0 || condition >= 1 - EPSILON) {
+    return;
+  }
+  const c = canonNum(condition);
+  let list = map.get(itemId);
+  if (!list) {
+    list = [];
+    map.set(itemId, list);
+  }
+  const existing = list.find((s) => Math.abs(s.condition - c) <= EPSILON);
+  if (existing) {
+    existing.count =
+      existing.count === Number.POSITIVE_INFINITY || count === Number.POSITIVE_INFINITY
+        ? Number.POSITIVE_INFINITY
+        : Math.min(MAX_FINITE_STOCK, existing.count + count);
+  } else {
+    list.push({ count, condition: c });
+  }
+};
+
+const addDamagedFurnitureSlot = (params: {
+  readonly map: Map<string, DamagedFurnitureSlot[]>;
+  readonly furnitureId: string;
+  readonly count: number;
+  readonly damage: number;
+  readonly durability: number;
+}): void => {
+  const { map, furnitureId, count, damage, durability } = params;
+  if (count <= 0 || damage <= EPSILON || damage >= durability - EPSILON) {
+    return;
+  }
+  const d = canonNum(damage);
+  let list = map.get(furnitureId);
+  if (!list) {
+    list = [];
+    map.set(furnitureId, list);
+  }
+  const existing = list.find((s) => Math.abs(s.damage - d) <= EPSILON && s.durability === durability);
+  if (existing) {
+    existing.count = Math.min(MAX_FINITE_STOCK, existing.count + count);
+  } else {
+    list.push({ count, damage: d, durability });
+  }
+};
+
+const addDamagedBlockSlot = (params: {
+  readonly map: Map<string, DamagedBlockSlot[]>;
+  readonly blockId: string;
+  readonly count: number;
+  readonly damage: number;
+  readonly durability: number;
+}): void => {
+  const { map, blockId, count, damage, durability } = params;
+  if (count <= 0 || damage <= EPSILON || damage >= durability - EPSILON) {
+    return;
+  }
+  const d = canonNum(damage);
+  let list = map.get(blockId);
+  if (!list) {
+    list = [];
+    map.set(blockId, list);
+  }
+  const existing = list.find((s) => Math.abs(s.damage - d) <= EPSILON && s.durability === durability);
+  if (existing) {
+    existing.count = Math.min(MAX_FINITE_STOCK, existing.count + count);
+  } else {
+    list.push({ count, damage: d, durability });
+  }
+};
+
+const poolFurnitureCount = (pool: MutableFinitePool, furnitureId: string): number =>
+  (pool.stock.get(`${FURN_REM_PREFIX}${furnitureId}`) ?? 0) +
+  (pool.stock.get(`${FURN_FIXED_PREFIX}${furnitureId}`) ?? 0) +
+  (pool.stock.get(`${FURN_ESS_PREFIX}${furnitureId}`) ?? 0);
+
+const poolSurvivingPowerFurnCount = (
+  index: StaticReachabilityIndex,
+  pool: MutableFinitePool,
+  furnitureId: string,
+): number => {
+  const requires = index.registry.furniture.get(furnitureId)?.power?.requires;
+  if (!requires || requires.length === 0 || !index.partBlueprintByFurniture.has(furnitureId)) {
+    return poolFurnitureCount(pool, furnitureId);
+  }
+  const ess = pool.stock.get(`${FURN_ESS_PREFIX}${furnitureId}`) ?? 0;
+  const destPlaced =
+    (pool.stock.get(`${FURN_REM_PREFIX}${furnitureId}`) ?? 0) +
+    (pool.stock.get(`${FURN_FIXED_PREFIX}${furnitureId}`) ?? 0);
+  if (destPlaced <= 0) {
+    return ess;
+  }
+  const prod = pool.stock.get(`${PROD_FURN_PREFIX}${furnitureId}`) ?? 0;
+  const craftedSurviving = Math.min(destPlaced, prod);
+  const placedDest = destPlaced - craftedSurviving;
+  let minSlot = placedDest;
+  for (const req of requires) {
+    const have = pool.stock.get(`${SLOT_PREFIX}${furnitureId}:${req.slot}`) ?? 0;
+    if (have < minSlot) {
+      minSlot = have;
+    }
+  }
+  return ess + craftedSurviving + minSlot;
+};
+
+const poolCableCount = (index: StaticReachabilityIndex, pool: MutableFinitePool): number => {
+  let total = 0;
+  for (const cableId of index.cableItems) {
+    const c = pool.stock.get(cableId) ?? 0;
+    if (c === Number.POSITIVE_INFINITY) {
+      return Number.POSITIVE_INFINITY;
+    }
+    total += c;
+  }
+  return total;
+};
+
+const witnessesForFurniture = (state: SkillClosureView, furnitureId: string): readonly PowerGridWitness[] =>
+  state.power.witnessesByFurniture?.get(furnitureId) ?? [];
+
+const hasUnconditionalInfiniteWitness = (state: SkillClosureView, furnitureId: string): boolean => {
+  const list = state.power.witnessesByFurniture?.get(furnitureId);
+  if (list && list.length > 0) {
+    return list.some((w) => w.isUnconditionalInfinite);
+  }
+  return state.power.maxCoverGameSecondsByFurniture.get(furnitureId) === Number.POSITIVE_INFINITY;
+};
+
+const unrepairedPoolServiceNodes = (
+  pool: MutableFinitePool,
+  witness: PowerGridWitness,
+): readonly PowerWitnessServiceNode[] =>
+  witness.requiredServiceNodes.length === 0
+    ? []
+    : witness.requiredServiceNodes.filter((sn) => !pool.repairedPowerNodes.has(sn.nodeId));
+
+const poolHasServiceQualityItem = (
+  index: StaticReachabilityIndex,
+  pool: MutableFinitePool,
+  partNeeds: ReadonlyMap<string, number>,
+  need: { readonly q: string; readonly lvl: number },
+): boolean => {
+  for (const entry of index.itemsByQuality.get(need.q) ?? []) {
+    if (entry.level < need.lvl) {
+      continue;
+    }
+    const have = pool.stock.get(entry.item) ?? 0;
+    const reserved = partNeeds.get(entry.item) ?? 0;
+    if (have === Number.POSITIVE_INFINITY || have - reserved >= 1) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const isMachineFreeQualityProviderInPool = (
+  index: StaticReachabilityIndex,
+  state: SkillClosureView,
+  pool: MutableFinitePool,
+  furnId: string,
+): boolean => {
+  if (hasUnconditionalInfiniteWitness(state, furnId)) {
+    return true;
+  }
+  return witnessesForFurniture(state, furnId).some(
+    (w) =>
+      w.isZeroPowerResourceInfinite &&
+      unrepairedPoolServiceNodes(pool, w).length === 0 &&
+      isWitnessReadyInPool({ index, pool, witness: w, state }),
+  );
+};
+
+const poolHasServiceQualityStation = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: SkillClosureView;
+  readonly pool: MutableFinitePool;
+  readonly q: string;
+  readonly lvl: number;
+  readonly excludeFurniture: string;
+}): boolean => {
+  const { index, state, pool, q, lvl, excludeFurniture } = params;
+  for (const furnIds of index.furnitureByWorkstation.values()) {
+    for (const fId of furnIds) {
+      if (fId === excludeFurniture || poolFurnitureCount(pool, fId) < 1) {
+        continue;
+      }
+      const def = index.registry.furniture.get(fId);
+      if (
+        def?.workstation &&
+        (def.workstation.qualities[q] ?? 0) >= lvl &&
+        (!isMachine(def) || isMachineFreeQualityProviderInPool(index, state, pool, fId))
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+};
+
+const poolMeetsServiceQualitiesAfterParts = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: SkillClosureView;
+  readonly pool: MutableFinitePool;
+  readonly partNeeds: ReadonlyMap<string, number>;
+  readonly qualities: Readonly<Record<string, number>>;
+  readonly excludeFurniture: string;
+}): boolean => {
+  const { index, state, pool, partNeeds, qualities, excludeFurniture } = params;
+  for (const [q, lvl] of Object.entries(qualities)) {
+    if (poolHasServiceQualityItem(index, pool, partNeeds, { q, lvl })) {
+      continue;
+    }
+    if (!poolHasServiceQualityStation({ index, state, pool, q, lvl, excludeFurniture })) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const poolCablesAfterPartNeeds = (
+  index: StaticReachabilityIndex,
+  pool: MutableFinitePool,
+  partNeeds: ReadonlyMap<string, number>,
+): number => {
+  let total = 0;
+  for (const cableId of index.cableItems) {
+    const qty = pool.stock.get(cableId) ?? 0;
+    if (qty === Number.POSITIVE_INFINITY) {
+      return Number.POSITIVE_INFINITY;
+    }
+    total += Math.max(0, qty - (partNeeds.get(cableId) ?? 0));
+  }
+  return total;
+};
+
+const applyWitnessServiceRepairToPool = (
+  pool: MutableFinitePool,
+  unrepaired: readonly PowerWitnessServiceNode[],
+): boolean => {
+  for (const sn of unrepaired) {
+    for (const partId of sn.parts) {
+      if (!spendStock(pool.stock, partId, 1)) {
+        return false;
+      }
+    }
+    pool.repairedPowerNodes.add(sn.nodeId);
+  }
+  return true;
+};
+
+const countStringIds = (items: readonly string[]): Map<string, number> => {
+  const counts = new Map<string, number>();
+  for (const item of items) {
+    counts.set(item, (counts.get(item) ?? 0) + 1);
+  }
+  return counts;
+};
+
+const mergeMaxLevelMap = (target: Record<string, number>, source: Readonly<Record<string, number>>): void => {
+  for (const [k, v] of Object.entries(source)) {
+    if (v > (target[k] ?? 0)) {
+      target[k] = v;
+    }
+  }
+};
+
+const collectPoolServiceNeeds = (
+  unrepaired: readonly PowerWitnessServiceNode[],
+): {
+  readonly partNeeds: Map<string, number>;
+  readonly qualities: Record<string, number>;
+  readonly reqSkills: Record<string, number>;
+} => {
+  const partNeeds = new Map<string, number>();
+  const qualities: Record<string, number> = {};
+  const reqSkills: Record<string, number> = {};
+  for (const sn of unrepaired) {
+    for (const p of sn.parts) {
+      partNeeds.set(p, (partNeeds.get(p) ?? 0) + 1);
+    }
+    mergeMaxLevelMap(qualities, sn.qualities);
+    mergeMaxLevelMap(reqSkills, sn.skills);
+  }
+  return { partNeeds, qualities, reqSkills };
+};
+
+const poolSatisfiesWitnessBaseNodes = (
+  index: StaticReachabilityIndex,
+  pool: MutableFinitePool,
+  witness: PowerGridWitness,
+): boolean => {
+  for (const tag of witness.exclusiveChoices) {
+    if (getCommittedChoiceCount(pool, tag.group, tag.variant) < (tag.minCount ?? 1)) {
+      return false;
+    }
+  }
+  for (const [entId, need] of countStringIds(witness.requiredCraftedEntities)) {
+    if ((pool.stock.get(`${PROD_FURN_PREFIX}${entId}`) ?? 0) < need || poolFurnitureCount(pool, entId) < need) {
+      return false;
+    }
+  }
+  for (const [fId, need] of countStringIds(witness.nodes.map((n) => n.furniture))) {
+    if (poolSurvivingPowerFurnCount(index, pool, fId) < need) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const poolMeetsServiceSkillReqs = (
+  index: StaticReachabilityIndex,
+  reqSkills: Readonly<Record<string, number>>,
+  activeSkills: ReadonlyMap<string, number> | undefined,
+): boolean => {
+  if (!activeSkills) {
+    return true;
+  }
+  for (const [r, lvl] of Object.entries(reqSkills)) {
+    if (claimed(index.registry.skills, r) && (activeSkills.get(r) ?? 0) < lvl) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const poolSatisfiesWitnessService = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly pool: MutableFinitePool;
+  readonly witness: PowerGridWitness;
+  readonly unrepaired: readonly PowerWitnessServiceNode[];
+  readonly state?: SkillClosureView | undefined;
+  readonly skills?: ReadonlyMap<string, number> | undefined;
+}): boolean => {
+  const { index, pool, witness, unrepaired, state, skills } = params;
+  const { partNeeds, qualities, reqSkills } = collectPoolServiceNeeds(unrepaired);
+  if (!poolMeetsServiceSkillReqs(index, reqSkills, skills ?? state?.skills)) {
+    return false;
+  }
+  for (const [partId, need] of partNeeds) {
+    if ((pool.stock.get(partId) ?? 0) < need) {
+      return false;
+    }
+  }
+  if (witness.cablesNeeded > 0 && poolCablesAfterPartNeeds(index, pool, partNeeds) < witness.cablesNeeded) {
+    return false;
+  }
+  return (
+    !state ||
+    poolMeetsServiceQualitiesAfterParts({
+      index,
+      state,
+      pool,
+      partNeeds,
+      qualities,
+      excludeFurniture: witness.targetFurniture,
+    })
+  );
+};
+
+const isWitnessReadyInPool = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly pool: MutableFinitePool;
+  readonly witness: PowerGridWitness;
+  readonly state?: SkillClosureView | undefined;
+  readonly skills?: ReadonlyMap<string, number> | undefined;
+}): boolean => {
+  const { index, pool, witness, state, skills } = params;
+  if (!poolSatisfiesWitnessBaseNodes(index, pool, witness)) {
+    return false;
+  }
+  const unrepaired = unrepairedPoolServiceNodes(pool, witness);
+  if (unrepaired.length === 0) {
+    return witness.cablesNeeded <= 0 || poolCableCount(index, pool) >= witness.cablesNeeded;
+  }
+  return poolSatisfiesWitnessService({ index, pool, witness, unrepaired, state, skills });
+};
+
+const poolWorkstationActive = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: SkillClosureView;
+  readonly pool: MutableFinitePool;
+  readonly segments: readonly PowerPhaseSegment[];
+  readonly furnitureId: string;
+}): boolean => {
+  const { index, state, pool, segments, furnitureId } = params;
+  if (poolFurnitureCount(pool, furnitureId) < 1) {
+    return false;
+  }
+  const def = index.registry.furniture.get(furnitureId);
+  if (!def?.workstation) {
+    return false;
+  }
+  if (!isMachine(def) || hasUnconditionalInfiniteWitness(state, furnitureId)) {
+    return true;
+  }
+  return witnessesForFurniture(state, furnitureId).some(
+    (w) =>
+      isWitnessReadyInPool({ index, pool, witness: w, state }) &&
+      simulatePowerWitnessForDuration({
+        witness: w,
+        durationGameSeconds: 1,
+        segments,
+        genOwnFuelLitres: pool.powerGenFuel,
+        batteryStoredWh: pool.powerBatWh,
+        liquidVolumeMicrolitres: pool.liquids,
+      }).ok,
+  );
+};
+
+const poolMeetsQualityViaItem = (
+  index: StaticReachabilityIndex,
+  pool: MutableFinitePool,
+  quality: string,
+  required: { readonly level: number; readonly excludeItem?: string | undefined },
+): boolean => {
+  for (const entry of index.itemsByQuality.get(quality) ?? []) {
+    if (entry.level < required.level) {
+      continue;
+    }
+    const need = required.excludeItem === entry.item ? 2 : 1;
+    if ((pool.stock.get(entry.item) ?? 0) >= need) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const poolMeetsQualityViaWorkstation = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: SkillClosureView;
+  readonly pool: MutableFinitePool;
+  readonly segments: readonly PowerPhaseSegment[];
+  readonly quality: string;
+  readonly level: number;
+  readonly excludeFurniture?: string | undefined;
+}): boolean => {
+  const { index, state, pool, segments, quality, level, excludeFurniture } = params;
+  const { registry } = index;
+  for (const furnIds of index.furnitureByWorkstation.values()) {
+    for (const furnId of furnIds) {
+      const def = registry.furniture.get(furnId);
+      if (!def?.workstation || (def.workstation.qualities[quality] ?? 0) < level) {
+        continue;
+      }
+      const need = excludeFurniture === furnId ? 2 : 1;
+      if (
+        poolFurnitureCount(pool, furnId) >= need &&
+        poolWorkstationActive({ index, state, pool, segments, furnitureId: furnId })
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+};
+
+/** Checks quality satisfaction strictly against SURVIVING tools & operational workstations in `pool`. */
+const poolMeetsQualities = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: SkillClosureView;
+  readonly pool: MutableFinitePool;
+  readonly segments: readonly PowerPhaseSegment[];
+  readonly qualities: Readonly<Record<string, number>> | undefined;
+  readonly exclude?: { readonly item?: string; readonly furniture?: string } | undefined;
+}): boolean => {
+  const { index, state, pool, segments, qualities, exclude } = params;
+  if (!qualities) {
+    return true;
+  }
+  return Object.entries(qualities).every(
+    ([quality, level]) =>
+      poolMeetsQualityViaItem(index, pool, quality, { level, excludeItem: exclude?.item }) ||
+      poolMeetsQualityViaWorkstation({
+        index,
+        state,
+        pool,
+        segments,
+        quality,
+        level,
+        excludeFurniture: exclude?.furniture,
+      }),
+  );
+};
+
+const poolHandheldLevelForModifier = (
+  index: StaticReachabilityIndex,
+  pool: MutableFinitePool,
+  quality: string,
+  excludeItem?: string,
+): number => {
+  let best = 0;
+  for (const entry of index.itemsByQuality.get(quality) ?? []) {
+    const need = excludeItem === entry.item ? 2 : 1;
+    if (entry.level > best && (pool.stock.get(entry.item) ?? 0) >= need) {
+      best = entry.level;
+    }
+  }
+  return Math.min(MAX_TOOL_QUALITY_LEVEL, best);
+};
+
+const poolHasFillableVesselFor = (index: StaticReachabilityIndex, pool: MutableFinitePool, liquid: string): boolean =>
+  (index.fillableVesselsByLiquid.get(liquid) ?? []).some((v) => (pool.stock.get(v) ?? 0) >= 1) ||
+  index.anyFillableVessels.some((v) => (pool.stock.get(v) ?? 0) >= 1);
+
+const creditConsumableToPool = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly pool: MutableFinitePool;
+  readonly itemId: string;
+  readonly count: number;
+  readonly chargeShare: number;
+  readonly cone?: RelevanceCone | undefined;
+}): void => {
+  const { index, pool, itemId, count, chargeShare, cone } = params;
+  const def = index.registry.items.get(itemId);
+  if (!(def?.consumable && (!cone || cone.consumables.has(itemId)))) {
+    return;
+  }
+  const charge = def.consumable.capacity * Math.max(0, Math.min(1, chargeShare));
+  addConsumableCellBin({
+    map: pool.consumableCells,
+    itemId,
+    count,
+    charge,
+    keepZero: Boolean(def.consumable.rechargeable),
+  });
+};
+
+const creditItemToPool = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly pool: MutableFinitePool;
+  readonly itemId: string;
+  readonly count: number;
+  readonly chargeShare?: number | undefined;
+  readonly cone?: RelevanceCone | undefined;
+}): void => {
+  const { index, pool, itemId, count, chargeShare = 1, cone } = params;
+  if (count <= 0) {
+    return;
+  }
+  if (!cone || cone.items.has(itemId)) {
+    addStock(pool.stock, itemId, count);
+  }
+  const def = index.registry.items.get(itemId);
+  if (!def) {
+    return;
+  }
+  creditConsumableToPool({ index, pool, itemId, count, chargeShare, cone });
+  const { vessel } = def;
+  if (
+    vessel?.initialContents.kind === 'filled' &&
+    vessel.initialContents.volumeMicrolitres > 0 &&
+    (!cone || cone.liquids.has(vessel.initialContents.liquid))
+  ) {
+    addStock(
+      pool.liquids,
+      vessel.initialContents.liquid,
+      count === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : vessel.initialContents.volumeMicrolitres * count,
+      MAX_LIQUID_STOCK,
+    );
+  }
+};
+
+const scaleRollAmount = (amount: number, rolls: number): number =>
+  rolls === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : amount * rolls;
+
+const applyLootOptionItemsToPool = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly pool: MutableFinitePool;
+  readonly items: LootRollOption['items'];
+  readonly rolls: number;
+  readonly cone?: RelevanceCone | undefined;
+}): void => {
+  const { index, pool, items, rolls, cone } = params;
+  for (const entry of items) {
+    const total = scaleRollAmount(entry.count, rolls);
+    if (!cone || cone.items.has(entry.item)) {
+      addStock(pool.stock, entry.item, total);
+    }
+    creditConsumableToPool({
+      index,
+      pool,
+      itemId: entry.item,
+      count: total,
+      chargeShare: entry.chargeShare ?? 1,
+      cone,
+    });
+  }
+};
+
+const applyLootOptionExtrasToPool = (params: {
+  readonly world?: WorldSources | undefined;
+  readonly pool: MutableFinitePool;
+  readonly option: LootRollOption;
+  readonly rolls: number;
+  readonly cone?: RelevanceCone | undefined;
+}): void => {
+  const { world, pool, option, rolls, cone } = params;
+  for (const sub of option.subRolls) {
+    if (!cone || cone.lootBudgets.has(sub.budgetId)) {
+      addStock(pool.stock, `${LOOT_PREFIX}${sub.budgetId}`, scaleRollAmount(sub.count, rolls));
+    }
+  }
+  for (const emb of option.embeddedDonors ?? []) {
+    addEmbeddedDonorToPool(pool, emb.item, { ...emb.donor, count: scaleRollAmount(emb.donor.count, rolls) }, cone);
+  }
+  for (const actorId of option.actorTypes ?? []) {
+    if ((!cone || cone.actorDamageIds.has(actorId)) && !world?.replenishingActors.has(actorId)) {
+      addStock(pool.stock, `${ACTOR_DMG_PREFIX}${actorId}`, scaleRollAmount(1, rolls));
+    }
+  }
+};
+
+const applyLootOptionToPool = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world?: WorldSources | undefined;
+  readonly pool: MutableFinitePool;
+  readonly option: LootRollOption;
+  readonly rolls: number;
+  readonly cone?: RelevanceCone | undefined;
+}): void => {
+  const { index, world, pool, option, rolls, cone } = params;
+  applyLootOptionItemsToPool({ index, pool, items: option.items, rolls, cone });
+  for (const liq of option.liquids) {
+    if (!cone || cone.liquids.has(liq.liquid)) {
+      addStock(pool.liquids, liq.liquid, scaleRollAmount(liq.volumeMicrolitres, rolls), MAX_LIQUID_STOCK);
+    }
+  }
+  for (const dmg of option.damagedItems) {
+    if (!cone || cone.damagedItems.has(dmg.item)) {
+      addDamagedItemSlot(pool.damagedItems, dmg.item, scaleRollAmount(dmg.count, rolls), dmg.condition);
+    }
+  }
+  applyLootOptionExtrasToPool({ world, pool, option, rolls, cone });
+};
+
+const applyVariantFurnitureToPool = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly pool: MutableFinitePool;
+  readonly list: readonly { readonly furniture: string; readonly count: number }[];
+  readonly prefix: string;
+  readonly multiplier: number;
+  readonly cone?: RelevanceCone | undefined;
+}): void => {
+  const { index, world, pool, list, prefix, multiplier, cone } = params;
+  for (const f of list) {
+    if (cone && !cone.furniture.has(f.furniture)) {
+      continue;
+    }
+    const total = scaleRollAmount(f.count, multiplier);
+    if ((world.destructibleFurnitureCounts.get(f.furniture) ?? 0) > 0) {
+      addStock(pool.stock, `${prefix}${f.furniture}`, total);
+      for (const slot of index.partBlueprintByFurniture.get(f.furniture)?.slots ?? []) {
+        addStock(pool.stock, `${SLOT_PREFIX}${f.furniture}:${slot.id}`, total);
+      }
+    } else {
+      addStock(pool.stock, `${FURN_ESS_PREFIX}${f.furniture}`, total);
+    }
+  }
+};
+
+const addEmbeddedDonorToPool = (
+  pool: MutableFinitePool,
+  item: string,
+  donor: EmbeddedCraftedDonor,
+  cone?: RelevanceCone,
+): void => {
+  if (donor.count <= 0) {
+    return;
+  }
+  if (cone && !(cone.items.has(item) || donor.liquids.some((l) => cone.liquids.has(l.liquid)))) {
+    return;
+  }
+  pool.embeddedDonors.push({
+    item,
+    remainingCount: donor.count,
+    liquids: donor.liquids,
+    burnShare: donor.burnShare,
+  });
+};
+
+const applyVariantResourcesToPool = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly pool: MutableFinitePool;
+  readonly variant: PlacementVariantDelta;
+  readonly multiplier: number;
+  readonly cone?: RelevanceCone | undefined;
+}): void => {
+  const { index, world, pool, variant, multiplier, cone } = params;
+  for (const entry of variant.items) {
+    const total = scaleRollAmount(entry.count, multiplier);
+    if (!cone || cone.items.has(entry.item)) {
+      addStock(pool.stock, entry.item, total);
+    }
+    creditConsumableToPool({
+      index,
+      pool,
+      itemId: entry.item,
+      count: total,
+      chargeShare: entry.chargeShare ?? 1,
+      cone,
+    });
+  }
+  for (const liq of variant.liquids) {
+    if (!cone || cone.liquids.has(liq.liquid)) {
+      addStock(pool.liquids, liq.liquid, scaleRollAmount(liq.volumeMicrolitres, multiplier), MAX_LIQUID_STOCK);
+    }
+  }
+  applyVariantFurnitureToPool({
+    index,
+    world,
+    pool,
+    list: variant.removableFurniture,
+    prefix: FURN_REM_PREFIX,
+    multiplier,
+    cone,
+  });
+  applyVariantFurnitureToPool({
+    index,
+    world,
+    pool,
+    list: variant.fixedFurniture,
+    prefix: FURN_FIXED_PREFIX,
+    multiplier,
+    cone,
+  });
+};
+
+const applyVariantDamagedToPool = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly pool: MutableFinitePool;
+  readonly variant: PlacementVariantDelta;
+  readonly multiplier: number;
+  readonly cone?: RelevanceCone | undefined;
+}): void => {
+  const { index, pool, variant, multiplier, cone } = params;
+  for (const dmg of variant.damagedItems) {
+    if (!cone || cone.damagedItems.has(dmg.item)) {
+      addDamagedItemSlot(pool.damagedItems, dmg.item, scaleRollAmount(dmg.count, multiplier), dmg.condition);
+    }
+  }
+  for (const dmg of variant.damagedFurniture) {
+    if (cone && !cone.damagedFurniture.has(dmg.furniture)) {
+      continue;
+    }
+    const def = index.registry.furniture.get(dmg.furniture);
+    if (def && def.breach.durability > 0) {
+      addDamagedFurnitureSlot({
+        map: pool.damagedFurniture,
+        furnitureId: dmg.furniture,
+        count: scaleRollAmount(dmg.count, multiplier),
+        damage: dmg.wear * def.breach.durability,
+        durability: def.breach.durability,
+      });
+    }
+  }
+};
+
+const applyVariantWorldExtrasToPool = (params: {
+  readonly world: WorldSources;
+  readonly pool: MutableFinitePool;
+  readonly variant: PlacementVariantDelta;
+  readonly multiplier: number;
+  readonly cone?: RelevanceCone | undefined;
+}): void => {
+  const { world, pool, variant, multiplier, cone } = params;
+  for (const blockId of variant.blocks) {
+    if (!cone || cone.blocks.has(blockId)) {
+      pool.stock.set(`${BLOCK_PREFIX}${blockId}`, Number.POSITIVE_INFINITY);
+    }
+  }
+  for (const entry of variant.actorTypes) {
+    if ((!cone || cone.actorDamageIds.has(entry.actor)) && !world.replenishingActors.has(entry.actor)) {
+      addStock(pool.stock, `${ACTOR_DMG_PREFIX}${entry.actor}`, scaleRollAmount(entry.count, multiplier));
+    }
+  }
+  for (const childId of variant.childGroups) {
+    if (!cone || cone.choiceGroups.has(childId)) {
+      const childDraws = world.placementChoiceGroups.get(childId)?.initialCount ?? 1;
+      addStock(pool.stock, `${CHOICE_PREFIX}${childId}`, scaleRollAmount(childDraws, multiplier));
+    }
+  }
+};
+
+const applyVariantExtrasToPool = (params: {
+  readonly world: WorldSources;
+  readonly pool: MutableFinitePool;
+  readonly variant: PlacementVariantDelta;
+  readonly multiplier: number;
+  readonly cone?: RelevanceCone | undefined;
+}): void => {
+  const { world, pool, variant, multiplier, cone } = params;
+  for (const b of variant.boardings) {
+    if (!cone || cone.boardings.has(b.boarding)) {
+      addStock(pool.stock, `${BOARDING_PREFIX}${b.boarding}`, scaleRollAmount(b.count, multiplier));
+    }
+  }
+  for (const roll of variant.lootRolls) {
+    if (!cone || cone.lootBudgets.has(roll.budgetId)) {
+      addStock(pool.stock, `${LOOT_PREFIX}${roll.budgetId}`, scaleRollAmount(roll.rolls, multiplier));
+    }
+  }
+  for (const emb of variant.embeddedDonors) {
+    addEmbeddedDonorToPool(pool, emb.item, { ...emb.donor, count: scaleRollAmount(emb.donor.count, multiplier) }, cone);
+  }
+  applyVariantWorldExtrasToPool({ world, pool, variant, multiplier, cone });
+};
+
+const applyVariantDeltaToPool = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly pool: MutableFinitePool;
+  readonly groupId: string;
+  readonly variantIdx: number;
+  readonly variant: PlacementVariantDelta;
+  readonly count?: number | undefined;
+  readonly cone?: RelevanceCone | undefined;
+}): void => {
+  const { index, world, pool, groupId, variantIdx, variant, count = 1, cone } = params;
+  if (count <= 0) {
+    return;
+  }
+  incCommittedChoiceCount(pool, groupId, variantIdx, count);
+  applyVariantResourcesToPool({ index, world, pool, variant, multiplier: count, cone });
+  applyVariantDamagedToPool({ index, pool, variant, multiplier: count, cone });
+  applyVariantExtrasToPool({ world, pool, variant, multiplier: count, cone });
+};
+
+const recipeAwardsFor = (registry: Registry, recipe: RecipeDef): PracticeAward[] => {
+  const amount = gameSecondsToMinutes(recipe.timeGameMinutes);
+  const awards: PracticeAward[] = [];
+  for (const [role, reqLevel] of Object.entries(recipe.skills)) {
+    const provider = claimed(registry.skills, role);
+    if (!provider) {
+      continue;
+    }
+    const tier = craftingActivityTier(reqLevel, provider.training?.craftingTierOffset ?? 1);
+    awards.push({ role, amount, tier });
+  }
+  return awards;
+};
+
+const recipeKnownAt = (
+  recipe: RecipeDef,
+  unconditionalNonSkillKnowledge: ReadonlySet<string>,
+  learnedRecipes: ReadonlySet<string> | undefined,
+  levels: ReadonlyMap<string, number>,
+): boolean => {
+  if (unconditionalNonSkillKnowledge.has(recipe.id) || learnedRecipes?.has(recipe.id)) {
+    return true;
+  }
+  const unlock = recipe.skillUnlock;
+  return unlock !== undefined && (levels.get(unlock.skill) ?? SKILL_LEVEL_MIN) >= unlock.level;
+};
+
+const recipeSkillsMetAt = (registry: Registry, recipe: RecipeDef, levels: ReadonlyMap<string, number>): boolean => {
+  for (const [role, reqLevel] of Object.entries(recipe.skills)) {
+    if (claimed(registry.skills, role) && (levels.get(role) ?? SKILL_LEVEL_MIN) < reqLevel) {
+      return false;
+    }
+  }
+  return true;
+};
+
+// ---- Exact Relevance Cone & Connected Component Partitioning ----
+
+interface CalibreRoleAwards {
+  readonly awards: readonly PracticeAward[];
+  readonly requireLongGun: boolean;
+}
+
+interface RelevanceCone {
+  readonly roles: string[];
+  readonly goalLevels: Map<string, number>;
+  readonly items: Set<string>;
+  readonly liquids: Set<string>;
+  readonly furniture: Set<string>;
+  readonly blocks: Set<string>;
+  readonly boardings: Set<string>;
+  readonly vehicleKeys: Set<string>;
+  readonly lootBudgets: Set<string>;
+  readonly choiceGroups: Set<string>;
+  readonly witnessChoiceTags: Map<string, Set<number>>;
+  readonly consumables: Set<string>;
+  readonly machines: Set<string>;
+  readonly powerGenIds: Set<string>;
+  readonly powerBatIds: Set<string>;
+  readonly damagedItems: Set<string>;
+  readonly damagedFurniture: Set<string>;
+  readonly damagedBlocks: Set<string>;
+  readonly actorDamageIds: Set<string>;
+  readonly recipes: Set<RecipeDef>;
+  readonly trainingRecipes: Set<RecipeDef>;
+  readonly repeatableRecipes: Set<RecipeDef>;
+  /** Conditional books required to learn recipes in this cone when not unconditionally known. */
+  readonly conditionalBookRecipes: Map<string, readonly string[]>;
+  /** Conditional firearm dry-practice entries `(gun -> { role, tier, attachments? })` for guns absent from `basePool`. */
+  readonly conditionalDryFirearms: Map<
+    string,
+    { readonly role: string; readonly tier: number; readonly attachments?: readonly string[] | undefined }[]
+  >;
+  /** Deduplicated per `(calibre, role)` with explicit long-gun eligibility flag. */
+  readonly shotCalibres: Map<string, Map<string, CalibreRoleAwards>>;
+  /** Calibres whose `spent_case_<cal>` is consumed by a recipe/recovery in this cone (even with zero firearm practice). */
+  readonly caseProductionCalibres: Set<string>;
+  /** Items consumed ONLY by firearm shots (never by any recipe, recovery, attachment wear, or tool in the cone). */
+  readonly pureShotAmmo: Set<string>;
+}
+
+const emptyCone = (roles: string[]): RelevanceCone => ({
+  roles,
+  goalLevels: new Map(),
+  items: new Set(),
+  liquids: new Set(),
+  furniture: new Set(),
+  blocks: new Set(),
+  boardings: new Set(),
+  vehicleKeys: new Set(),
+  lootBudgets: new Set(),
+  choiceGroups: new Set(),
+  witnessChoiceTags: new Map(),
+  consumables: new Set(),
+  machines: new Set(),
+  powerGenIds: new Set(),
+  powerBatIds: new Set(),
+  damagedItems: new Set(),
+  damagedFurniture: new Set(),
+  damagedBlocks: new Set(),
+  actorDamageIds: new Set(),
+  recipes: new Set(),
+  trainingRecipes: new Set(),
+  repeatableRecipes: new Set(),
+  conditionalBookRecipes: new Map(),
+  conditionalDryFirearms: new Map(),
+  shotCalibres: new Map(),
+  caseProductionCalibres: new Set(),
+  pureShotAmmo: new Set(),
+});
+
+interface ConeBuildCtx {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly state: SkillClosureView;
+  readonly executableRecipes: readonly RecipeDef[];
+  readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+  readonly recipesByOutputItem: ReadonlyMap<string, readonly RecipeDef[]>;
+  readonly recipesByOutputEntity: ReadonlyMap<string, readonly RecipeDef[]>;
+  readonly recipesByOutputBlock: ReadonlyMap<string, readonly RecipeDef[]>;
+  readonly recipesByOutputLiquid: ReadonlyMap<string, readonly RecipeDef[]>;
+  readonly itemDisassemblySources: ReadonlyMap<string, readonly string[]>;
+  readonly itemSalvageSources: ReadonlyMap<string, readonly string[]>;
+  readonly itemUnpackSources: ReadonlyMap<string, readonly string[]>;
+  readonly itemServingSources: ReadonlyMap<string, readonly string[]>;
+  readonly furnTakeApartSources: ReadonlyMap<string, readonly string[]>;
+  readonly furnRuinSources: ReadonlyMap<string, readonly string[]>;
+  readonly furnHousingSources: ReadonlyMap<string, readonly string[]>;
+  readonly boardingSources: ReadonlyMap<string, readonly string[]>;
+  readonly vehicleSources: ReadonlyMap<string, readonly { readonly vIdx: number; readonly fittingId: string }[]>;
+}
+
+const pushListEntry = <T>(map: Map<string, T[]>, key: string, val: T): void => {
+  const list = map.get(key);
+  if (list) {
+    list.push(val);
+  } else {
+    map.set(key, [val]);
+  }
+};
+
+const indexRecipeOutputMaps = (index: StaticReachabilityIndex, executableRecipes: readonly RecipeDef[]) => {
+  const recipesByOutputItem = new Map<string, RecipeDef[]>();
+  const recipesByOutputEntity = new Map<string, RecipeDef[]>();
+  const recipesByOutputBlock = new Map<string, RecipeDef[]>();
+  const recipesByOutputLiquid = new Map<string, RecipeDef[]>();
+  for (const recipe of executableRecipes) {
+    if (isRepairRecipe(recipe)) {
+      continue;
+    }
+    if ('item' in recipe.result) {
+      pushListEntry(recipesByOutputItem, recipe.result.item, recipe);
+      const liq = index.initialLiquidByVessel.get(recipe.result.item);
+      if (liq !== undefined) {
+        pushListEntry(recipesByOutputLiquid, liq, recipe);
+      }
+    } else if ('entity' in recipe.result) {
+      pushListEntry(recipesByOutputEntity, recipe.result.entity, recipe);
+    } else if ('block' in recipe.result) {
+      pushListEntry(recipesByOutputBlock, recipe.result.block, recipe);
+    }
+  }
+  return { recipesByOutputItem, recipesByOutputEntity, recipesByOutputBlock, recipesByOutputLiquid };
+};
+
+const indexItemRecoveryMaps = (index: StaticReachabilityIndex, state: SkillClosureView) => {
+  const itemDisassemblySources = new Map<string, string[]>();
+  const itemSalvageSources = new Map<string, string[]>();
+  const itemUnpackSources = new Map<string, string[]>();
+  const itemServingSources = new Map<string, string[]>();
+  for (const itemId of state.items) {
+    const def = index.registry.items.get(itemId);
+    if (!def) {
+      continue;
+    }
+    if (def.serving?.empty !== undefined) {
+      pushListEntry(itemServingSources, def.serving.empty, itemId);
+    }
+    if (def.unpack) {
+      pushListEntry(itemUnpackSources, def.unpack.item, itemId);
+    }
+    for (const s of def.salvage ?? []) {
+      pushListEntry(itemSalvageSources, s.item, itemId);
+    }
+    for (const y of def.disassembly?.yields ?? []) {
+      pushListEntry(itemDisassemblySources, y.item, itemId);
+    }
+  }
+  return { itemDisassemblySources, itemSalvageSources, itemUnpackSources, itemServingSources };
+};
+
+const indexSingleFurnitureRecovery = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly furnId: string;
+  readonly def: NonNullable<ReturnType<Registry['furniture']['get']>>;
+  readonly furnTakeApartSources: Map<string, string[]>;
+  readonly furnRuinSources: Map<string, string[]>;
+  readonly furnHousingSources: Map<string, string[]>;
+}): void => {
+  const { index, furnId, def, furnTakeApartSources, furnRuinSources, furnHousingSources } = params;
+  if (!isNonBodyDoor(def) && def.ruin) {
+    for (const d of def.ruin.debris) {
+      pushListEntry(furnRuinSources, d.item, furnId);
+    }
+  }
+  if (def.window) {
+    pushListEntry(furnRuinSources, def.window.shards.item, furnId);
+  }
+  for (const y of def.takeApart?.yield?.yields ?? []) {
+    pushListEntry(furnTakeApartSources, y.item, furnId);
+  }
+  for (const slot of index.partBlueprintByFurniture.get(furnId)?.slots ?? []) {
+    if (slot.initial) {
+      pushListEntry(furnHousingSources, slot.initial.item, furnId);
+    }
+    if (slot.failed) {
+      pushListEntry(furnHousingSources, slot.failed.item, furnId);
+    }
+  }
+};
+
+const indexFurnitureRecoveryMaps = (index: StaticReachabilityIndex, world: WorldSources, state: SkillClosureView) => {
+  const furnTakeApartSources = new Map<string, string[]>();
+  const furnRuinSources = new Map<string, string[]>();
+  const furnHousingSources = new Map<string, string[]>();
+  for (const furnId of new Set([...world.placedFurniture, ...state.craftableEntities])) {
+    if (!((world.destructibleFurnitureCounts.get(furnId) ?? 0) > 0 || state.craftableEntities.has(furnId))) {
+      continue;
+    }
+    const def = index.registry.furniture.get(furnId);
+    if (def) {
+      indexSingleFurnitureRecovery({ index, furnId, def, furnTakeApartSources, furnRuinSources, furnHousingSources });
+    }
+  }
+  return { furnTakeApartSources, furnRuinSources, furnHousingSources };
+};
+
+const buildReverseSourceMaps = (
+  index: StaticReachabilityIndex,
+  world: WorldSources,
+  state: SkillClosureView,
+  executableRecipes: readonly RecipeDef[],
+) => {
+  const boardingSources = new Map<string, string[]>();
+  for (const bId of world.placedBoardings) {
+    for (const y of index.registry.boardings.get(bId)?.takeApart?.yields ?? []) {
+      pushListEntry(boardingSources, y.item, bId);
+    }
+  }
+  const vehicleSources = new Map<string, { readonly vIdx: number; readonly fittingId: string }[]>();
+  for (const [vIdx, veh] of world.vehicles.entries()) {
+    for (const fit of cachedVehicleFittingPlan(index, veh.blueprint, veh.removed)) {
+      if (fit.removable) {
+        pushListEntry(vehicleSources, fit.part, { vIdx, fittingId: fit.id });
+      }
+    }
+  }
+  return {
+    ...indexRecipeOutputMaps(index, executableRecipes),
+    ...indexItemRecoveryMaps(index, state),
+    ...indexFurnitureRecoveryMaps(index, world, state),
+    boardingSources,
+    vehicleSources,
+  };
+};
+
+interface ConeEnqueueHandles {
+  readonly addItem: (id: string) => void;
+  readonly addLiquid: (id: string) => void;
+  readonly addFurn: (id: string) => void;
+  readonly addMachine: (id: string) => void;
+  readonly addRecipe: (r: RecipeDef) => void;
+}
+
+const recordWitnessNodesInCone = (cone: RelevanceCone, witness: PowerGridWitness): void => {
+  const allNodes = [...witness.nodes, ...witness.helperPools.flatMap((p) => p.candidateMembers.flat())];
+  for (const node of allNodes) {
+    if (node.device.kind === 'generator' && node.fuelLitres > 0 && Number.isFinite(node.fuelLitres)) {
+      cone.powerGenIds.add(node.id);
+    } else if (node.device.kind === 'battery' && node.device.capacityWh > 0) {
+      cone.powerBatIds.add(node.id);
+    }
+  }
+};
+
+const recordWitnessChoiceTag = (cone: RelevanceCone, group: string, variant: number): void => {
+  let set = cone.witnessChoiceTags.get(group);
+  if (!set) {
+    set = new Set();
+    cone.witnessChoiceTags.set(group, set);
+  }
+  set.add(variant);
+};
+
+const expandSingleConeMachineWitness = (
+  ctx: ConeBuildCtx,
+  cone: RelevanceCone,
+  witness: PowerGridWitness,
+  handles: ConeEnqueueHandles,
+): void => {
+  const { index, state } = ctx;
+  for (const liq of witness.tankLiquids) {
+    handles.addLiquid(liq);
+  }
+  if (witness.cablesNeeded > 0) {
+    for (const cableId of index.cableItems) {
+      if (state.items.has(cableId)) {
+        handles.addItem(cableId);
+      }
+    }
+  }
+  for (const entId of witness.requiredCraftedEntities) {
+    handles.addFurn(entId);
+  }
+  for (const n of witness.nodes) {
+    handles.addFurn(n.furniture);
+  }
+  for (const sn of witness.requiredServiceNodes) {
+    for (const partId of sn.parts) {
+      handles.addItem(partId);
+    }
+    addQualityToolsToCone({ ctx, cone, qualities: sn.qualities, handles, includeConsumables: false });
+  }
+  for (const tag of witness.exclusiveChoices) {
+    recordWitnessChoiceTag(cone, tag.group, tag.variant);
+  }
+  recordWitnessNodesInCone(cone, witness);
+};
+
+const expandConeMachineWitnesses = (
+  ctx: ConeBuildCtx,
+  cone: RelevanceCone,
+  furnId: string,
+  handles: ConeEnqueueHandles,
+): void => {
+  if (hasUnconditionalInfiniteWitness(ctx.state, furnId)) {
+    return;
+  }
+  for (const witness of witnessesForFurniture(ctx.state, furnId)) {
+    expandSingleConeMachineWitness(ctx, cone, witness, handles);
+  }
+};
+
+const addToolConsumablesToCone = (
+  ctx: ConeBuildCtx,
+  cone: RelevanceCone,
+  toolItemId: string,
+  handles: ConeEnqueueHandles,
+): void => {
+  const { index, state } = ctx;
+  const slot = index.registry.items.get(toolItemId)?.consumableSlot;
+  for (const cId of slot?.accepts ?? []) {
+    if (!state.items.has(cId)) {
+      continue;
+    }
+    cone.consumables.add(cId);
+    handles.addItem(cId);
+    for (const ch of index.chargersAcceptingCell.get(cId) ?? []) {
+      if (state.power.operationalChargers.has(ch)) {
+        handles.addMachine(ch);
+      }
+    }
+  }
+};
+
+const addWorkstationQualitiesToCone = (params: {
+  readonly ctx: ConeBuildCtx;
+  readonly quality: string;
+  readonly level: number;
+  readonly handles: ConeEnqueueHandles;
+}): void => {
+  const { ctx, quality, level, handles } = params;
+  const { index, world, state } = ctx;
+  for (const furnIds of index.furnitureByWorkstation.values()) {
+    for (const fId of furnIds) {
+      const def = index.registry.furniture.get(fId);
+      if (
+        def?.workstation &&
+        (def.workstation.qualities[quality] ?? 0) >= level &&
+        (world.placedFurniture.has(fId) || state.craftableEntities.has(fId))
+      ) {
+        if (isMachine(def)) {
+          handles.addMachine(fId);
+        } else {
+          handles.addFurn(fId);
+        }
+      }
+    }
+  }
+};
+
+const addQualityToolsToCone = (params: {
+  readonly ctx: ConeBuildCtx;
+  readonly cone: RelevanceCone;
+  readonly qualities: Readonly<Record<string, number>> | undefined;
+  readonly handles: ConeEnqueueHandles;
+  readonly includeConsumables: boolean;
+}): void => {
+  const { ctx, cone, qualities, handles, includeConsumables } = params;
+  if (!qualities) {
+    return;
+  }
+  const { index, state } = ctx;
+  for (const [quality, level] of Object.entries(qualities)) {
+    for (const entry of index.itemsByQuality.get(quality) ?? []) {
+      if (entry.level >= level && state.items.has(entry.item)) {
+        handles.addItem(entry.item);
+        if (includeConsumables && entry.hasConsumableSlot) {
+          addToolConsumablesToCone(ctx, cone, entry.item, handles);
+        }
+      }
+    }
+    addWorkstationQualitiesToCone({ ctx, quality, level, handles });
+  }
+};
+
+const addToolModifiersToCone = (
+  ctx: ConeBuildCtx,
+  cone: RelevanceCone,
+  yields: readonly { readonly toolModifier?: { readonly quality: string } | undefined }[] | undefined,
+  handles: ConeEnqueueHandles,
+): void => {
+  for (const y of yields ?? []) {
+    if (y.toolModifier) {
+      addQualityToolsToCone({
+        ctx,
+        cone,
+        qualities: { [y.toolModifier.quality]: 1 },
+        handles,
+        includeConsumables: false,
+      });
+    }
+  }
+};
+
+const expandConeRecipeComponents = (ctx: ConeBuildCtx, recipe: RecipeDef, handles: ConeEnqueueHandles): void => {
+  const { state, replenishing } = ctx;
+  for (const group of recipe.components) {
+    if (group.some((a) => ('item' in a ? replenishing.items.has(a.item) : replenishing.liquids.has(a.liquid)))) {
+      continue;
+    }
+    for (const alt of group) {
+      if ('item' in alt && state.items.has(alt.item)) {
+        handles.addItem(alt.item);
+      } else if ('liquid' in alt && state.filledLiquids.has(alt.liquid)) {
+        handles.addLiquid(alt.liquid);
+      }
+    }
+  }
+};
+
+const expandConeRecipeWorkstation = (ctx: ConeBuildCtx, recipe: RecipeDef, handles: ConeEnqueueHandles): void => {
+  if (typeof recipe.workstation !== 'string') {
+    return;
+  }
+  const { index, world, state } = ctx;
+  for (const fId of index.furnitureByWorkstation.get(recipe.workstation) ?? []) {
+    if (!(world.placedFurniture.has(fId) || state.craftableEntities.has(fId))) {
+      continue;
+    }
+    if (isMachine(index.registry.furniture.get(fId)!)) {
+      handles.addMachine(fId);
+    } else {
+      handles.addFurn(fId);
+    }
+  }
+};
+
+const expandConeMeleeBlowSources = (params: {
+  readonly ctx: ConeBuildCtx;
+  readonly cone: RelevanceCone;
+  readonly resistance: Readonly<Record<string, number>>;
+  readonly minimumStrength: number;
+  readonly durability: number;
+  readonly repairFloor: number;
+  readonly handles: ConeEnqueueHandles;
+}): void => {
+  const { ctx, cone, resistance, minimumStrength, durability, repairFloor, handles } = params;
+  const { index, state, replenishing } = ctx;
+  for (const entry of index.meleeBlowItems) {
+    if (entry.zeroWear || replenishing.items.has(entry.item) || !state.items.has(entry.item)) {
+      continue;
+    }
+    const ok = bestValidBlowDamage({
+      blow: { strength: entry.impulse, kind: entry.damageKind as DamageKind },
+      maxChargeMultiplier: entry.maxChargeMultiplier,
+      resistance,
+      minimumStrength,
+      durability,
+      repairFloor,
+    });
+    if (ok) {
+      handles.addItem(entry.item);
+      cone.damagedItems.add(entry.item);
+    }
+  }
+};
+
+const expandConeCutToolBlowSources = (params: {
+  readonly ctx: ConeBuildCtx;
+  readonly cone: RelevanceCone;
+  readonly resistance: Readonly<Record<string, number>>;
+  readonly minimumStrength: number;
+  readonly durability: number;
+  readonly repairFloor: number;
+  readonly handles: ConeEnqueueHandles;
+}): void => {
+  const { ctx, cone, resistance, minimumStrength, durability, repairFloor, handles } = params;
+  const { index, state } = ctx;
+  for (const entry of index.cutToolBlowItems) {
+    if (!state.items.has(entry.item)) {
+      continue;
+    }
+    const ok = bestValidBlowDamage({
+      blow: { strength: entry.strength, kind: entry.damageKind as DamageKind },
+      maxChargeMultiplier: 1,
+      resistance,
+      minimumStrength,
+      durability,
+      repairFloor,
+    });
+    if (ok) {
+      handles.addItem(entry.item);
+      addToolConsumablesToCone(ctx, cone, entry.item, handles);
+    }
+  }
+};
+
+const expandConeActorBlowSources = (params: {
+  readonly ctx: ConeBuildCtx;
+  readonly cone: RelevanceCone;
+  readonly resistance: Readonly<Record<string, number>>;
+  readonly minimumStrength: number;
+  readonly durability: number;
+  readonly repairFloor: number;
+}): void => {
+  const { ctx, cone, resistance, minimumStrength, durability, repairFloor } = params;
+  const { index, world } = ctx;
+  for (const actorId of world.actorTypes) {
+    if (world.replenishingActors.has(actorId)) {
+      continue;
+    }
+    const actor = index.registry.actors.get(actorId);
+    const body =
+      actor && actorCanBashObstacle(actor) ? index.registry.meleeClasses.get(actor.bashStrike!)?.body : undefined;
+    if (
+      body &&
+      body.impulse > 0 &&
+      bestValidBlowDamage({
+        blow: { strength: body.impulse, kind: body.damageKind as DamageKind },
+        maxChargeMultiplier: 1,
+        resistance,
+        minimumStrength,
+        durability,
+        repairFloor,
+      })
+    ) {
+      cone.actorDamageIds.add(actorId);
+    }
+  }
+};
+
+const expandConeFiniteBlowSources = (params: {
+  readonly ctx: ConeBuildCtx;
+  readonly cone: RelevanceCone;
+  readonly resistance: Readonly<Record<string, number>>;
+  readonly minimumStrength: number;
+  readonly durability: number;
+  readonly repairFloor: number;
+  readonly includeCutTools: boolean;
+  readonly handles: ConeEnqueueHandles;
+}): void => {
+  expandConeMeleeBlowSources(params);
+  if (params.includeCutTools) {
+    expandConeCutToolBlowSources(params);
+  }
+  expandConeActorBlowSources(params);
+};
+
+const addCalibreAmmoToCone = (ctx: ConeBuildCtx, calibre: string, handles: ConeEnqueueHandles): void => {
+  for (const ammo of ctx.index.ammoByCalibre.get(calibre) ?? []) {
+    if (ctx.state.items.has(ammo) || ctx.state.cartridges.has(ammo)) {
+      handles.addItem(ammo);
+    }
+  }
+};
+
+const expandConeAttachmentRepairSources = (params: {
+  readonly ctx: ConeBuildCtx;
+  readonly itemId: string;
+  readonly def: ItemDef;
+  readonly ceiling: number;
+  readonly handles: ConeEnqueueHandles;
+}): void => {
+  const { ctx, itemId, def, ceiling, handles } = params;
+  const { index, state } = ctx;
+  const wearPerShot = def.firearmAttachmentEffects?.wearPerShot ?? 0;
+  if (!conditionStepWearValid(wearPerShot, ceiling)) {
+    return;
+  }
+  for (const gun of index.firearmsAcceptingAttachment.get(itemId) ?? []) {
+    if (!state.items.has(gun)) {
+      continue;
+    }
+    handles.addItem(gun);
+    const cal = index.firearmCalibre.get(gun);
+    if (cal !== undefined) {
+      addCalibreAmmoToCone(ctx, cal, handles);
+    }
+  }
+};
+
+const expandConeWearableActorRepairSources = (
+  ctx: ConeBuildCtx,
+  cone: RelevanceCone,
+  def: ItemDef,
+  ceiling: number,
+): void => {
+  if ((def.wearable?.wearPerDamage ?? 0) <= 0) {
+    return;
+  }
+  const { index, world } = ctx;
+  for (const actorId of world.actorTypes) {
+    if (world.replenishingActors.has(actorId)) {
+      continue;
+    }
+    const actor = index.registry.actors.get(actorId);
+    if (actor && wearableConditionAfterActor({ registry: index.registry, actor, def, ceiling }) !== undefined) {
+      cone.actorDamageIds.add(actorId);
+    }
+  }
+};
+
+const expandConeFiniteItemRepairSources = (params: {
+  readonly ctx: ConeBuildCtx;
+  readonly cone: RelevanceCone;
+  readonly itemId: string;
+  readonly ceiling: number;
+  readonly handles: ConeEnqueueHandles;
+}): void => {
+  const { ctx, cone, itemId, ceiling, handles } = params;
+  const def = ctx.index.registry.items.get(itemId);
+  if (!def) {
+    return;
+  }
+  expandConeAttachmentRepairSources({ ctx, itemId, def, ceiling, handles });
+  expandConeWearableActorRepairSources(ctx, cone, def, ceiling);
+};
+
+const expandConeRepairEntityWear = (params: {
+  readonly ctx: ConeBuildCtx;
+  readonly cone: RelevanceCone;
+  readonly entityId: string;
+  readonly ceiling: number;
+  readonly recurring: boolean;
+  readonly handles: ConeEnqueueHandles;
+}): void => {
+  const { ctx, cone, entityId, ceiling, recurring, handles } = params;
+  handles.addFurn(entityId);
+  if (recurring) {
+    return;
+  }
+  cone.damagedFurniture.add(entityId);
+  const def = ctx.index.registry.furniture.get(entityId);
+  const mat = def ? ctx.index.registry.furnitureMaterials.get(def.material) : undefined;
+  if (def && mat && def.breach.durability > 0) {
+    expandConeFiniteBlowSources({
+      ctx,
+      cone,
+      resistance: mat.resistance,
+      minimumStrength: def.breach.minimumStrength,
+      durability: def.breach.durability,
+      repairFloor: damageAtCondition(ceiling, def.breach.durability),
+      includeCutTools: false,
+      handles,
+    });
+  }
+};
+
+const expandConeRepairBlockWear = (params: {
+  readonly ctx: ConeBuildCtx;
+  readonly cone: RelevanceCone;
+  readonly blockId: string;
+  readonly ceiling: number;
+  readonly recurring: boolean;
+  readonly handles: ConeEnqueueHandles;
+}): void => {
+  const { ctx, cone, blockId, ceiling, recurring, handles } = params;
+  cone.blocks.add(blockId);
+  for (const r of ctx.recipesByOutputBlock.get(blockId) ?? []) {
+    handles.addRecipe(r);
+  }
+  if (recurring) {
+    return;
+  }
+  cone.damagedBlocks.add(blockId);
+  const { registry } = ctx.index;
+  const bIdx = registry.blockIds.get(blockId);
+  const blk = bIdx === undefined ? undefined : registry.blocks[bIdx];
+  const mat = blk?.solid ? registry.blockMaterials.get(blk.material) : undefined;
+  if (mat?.breakable && mat.durability > 0) {
+    expandConeFiniteBlowSources({
+      ctx,
+      cone,
+      resistance: mat.resistance,
+      minimumStrength: mat.minimumStrength,
+      durability: mat.durability,
+      repairFloor: damageAtCondition(ceiling, mat.durability),
+      includeCutTools: true,
+      handles,
+    });
+  }
+};
+
+const expandConeRepairTargetAndWear = (
+  ctx: ConeBuildCtx,
+  cone: RelevanceCone,
+  recipe: RecipeDef,
+  handles: ConeEnqueueHandles,
+): void => {
+  const { index, world, state, replenishing } = ctx;
+  const { repair } = recipe;
+  if (!repair) {
+    return;
+  }
+  const recurring = hasRecurringRepairWear({ index, world, state, replenishingItems: replenishing.items, recipe });
+  const ceiling = safeRepairCeiling(index.registry, recipe);
+  if (repair.entity !== undefined) {
+    expandConeRepairEntityWear({ ctx, cone, entityId: repair.entity, ceiling, recurring, handles });
+    return;
+  }
+  if (repair.block !== undefined) {
+    expandConeRepairBlockWear({ ctx, cone, blockId: repair.block, ceiling, recurring, handles });
+    return;
+  }
+  if ('item' in recipe.result) {
+    handles.addItem(recipe.result.item);
+    if (!recurring) {
+      cone.damagedItems.add(recipe.result.item);
+      expandConeFiniteItemRepairSources({ ctx, cone, itemId: recipe.result.item, ceiling, handles });
+    }
+  }
+};
+
+const expandConeRecipeRequiredWorkstation = (
+  ctx: ConeBuildCtx,
+  recipe: RecipeDef,
+  handles: ConeEnqueueHandles,
+  requiredWorkstationFurnitureId?: string,
+): void => {
+  if (requiredWorkstationFurnitureId === undefined) {
+    expandConeRecipeWorkstation(ctx, recipe, handles);
+    return;
+  }
+  const def = ctx.index.registry.furniture.get(requiredWorkstationFurnitureId);
+  if (!def?.workstation) {
+    return;
+  }
+  if (isMachine(def)) {
+    handles.addMachine(requiredWorkstationFurnitureId);
+  } else {
+    handles.addFurn(requiredWorkstationFurnitureId);
+  }
+};
+
+const expandConeRecipeBooks = (
+  ctx: ConeBuildCtx,
+  cone: RelevanceCone,
+  recipe: RecipeDef,
+  handles: ConeEnqueueHandles,
+): void => {
+  if (!ctx.state.allowBooks || ctx.state.unconditionalNonSkillKnowledge.has(recipe.id)) {
+    return;
+  }
+  const books = (ctx.index.booksByRecipe.get(recipe.id) ?? []).filter((b) => ctx.state.items.has(b));
+  if (books.length === 0) {
+    return;
+  }
+  cone.conditionalBookRecipes.set(recipe.id, books);
+  for (const book of books) {
+    handles.addItem(book);
+  }
+};
+
+const expandConeRecipe = (params: {
+  readonly ctx: ConeBuildCtx;
+  readonly cone: RelevanceCone;
+  readonly recipe: RecipeDef;
+  readonly handles: ConeEnqueueHandles;
+  readonly requiredWorkstationFurnitureId?: string | undefined;
+}): void => {
+  const { ctx, cone, recipe, handles, requiredWorkstationFurnitureId } = params;
+  expandConeRecipeComponents(ctx, recipe, handles);
+  addQualityToolsToCone({ ctx, cone, qualities: recipe.qualities, handles, includeConsumables: true });
+  expandConeRecipeRequiredWorkstation(ctx, recipe, handles, requiredWorkstationFurnitureId);
+  expandConeRecipeBooks(ctx, cone, recipe, handles);
+  if (isRepairRecipe(recipe)) {
+    expandConeRepairTargetAndWear(ctx, cone, recipe, handles);
+  }
+};
+
+const expandConeItemVehicles = (
+  ctx: ConeBuildCtx,
+  cone: RelevanceCone,
+  itemId: string,
+  handles: ConeEnqueueHandles,
+): void => {
+  const { index, world } = ctx;
+  for (const vs of ctx.vehicleSources.get(itemId) ?? []) {
+    const veh = world.vehicles[vs.vIdx]!;
+    const plan = cachedVehicleFittingPlan(index, veh.blueprint, veh.removed);
+    const addFittingWithDependants = (fitId: string) => {
+      const key = `${VEHICLE_PREFIX}${vs.vIdx}:${fitId}`;
+      if (cone.vehicleKeys.has(key)) {
+        return;
+      }
+      cone.vehicleKeys.add(key);
+      const fit = plan.find((f) => f.id === fitId);
+      if (fit && fit.qualities.length > 0) {
+        addQualityToolsToCone({
+          ctx,
+          cone,
+          qualities: Object.fromEntries(fit.qualities),
+          handles,
+          includeConsumables: false,
+        });
+      }
+      for (const other of plan) {
+        if (other.supportedBy.includes(fitId)) {
+          addFittingWithDependants(other.id);
+        }
+      }
+    };
+    addFittingWithDependants(vs.fittingId);
+  }
+};
+
+const expandConeItemFurnitureAndBoardings = (
+  ctx: ConeBuildCtx,
+  cone: RelevanceCone,
+  itemId: string,
+  handles: ConeEnqueueHandles,
+): void => {
+  const { index } = ctx;
+  for (const fId of ctx.furnRuinSources.get(itemId) ?? []) {
+    handles.addFurn(fId);
+  }
+  for (const fId of ctx.furnTakeApartSources.get(itemId) ?? []) {
+    handles.addFurn(fId);
+    const work = index.registry.furniture.get(fId)?.takeApart?.yield;
+    addQualityToolsToCone({ ctx, cone, qualities: work?.qualities, handles, includeConsumables: false });
+    addToolModifiersToCone(ctx, cone, work?.yields, handles);
+  }
+  for (const fId of ctx.furnHousingSources.get(itemId) ?? []) {
+    handles.addFurn(fId);
+    for (const slot of index.partBlueprintByFurniture.get(fId)?.slots ?? []) {
+      if (slot.initial?.item === itemId || slot.failed?.item === itemId) {
+        addQualityToolsToCone({ ctx, cone, qualities: slot.service.qualities, handles, includeConsumables: false });
+      }
+    }
+  }
+  for (const bId of ctx.boardingSources.get(itemId) ?? []) {
+    cone.boardings.add(bId);
+    const work = index.registry.boardings.get(bId)?.takeApart;
+    addQualityToolsToCone({ ctx, cone, qualities: work?.qualities, handles, includeConsumables: false });
+  }
+};
+
+const expandConeItemSpentCase = (
+  ctx: ConeBuildCtx,
+  cone: RelevanceCone,
+  itemId: string,
+  handles: ConeEnqueueHandles,
+): void => {
+  const { index } = ctx;
+  const caseCal = index.calibreBySpentCase.get(itemId);
+  if (caseCal === undefined || cone.caseProductionCalibres.has(caseCal)) {
+    return;
+  }
+  const guns = (index.firearmsByCalibre.get(caseCal) ?? []).filter((g) => ctx.state.items.has(g));
+  const ammos = (index.ammoByCalibre.get(caseCal) ?? []).filter(
+    (a) => ctx.state.items.has(a) || ctx.state.cartridges.has(a),
+  );
+  if (guns.length === 0 || ammos.length === 0) {
+    return;
+  }
+  cone.caseProductionCalibres.add(caseCal);
+  for (const g of guns) {
+    handles.addItem(g);
+  }
+  for (const a of ammos) {
+    handles.addItem(a);
+  }
+};
+
+const expandConeItem = (ctx: ConeBuildCtx, cone: RelevanceCone, itemId: string, handles: ConeEnqueueHandles): void => {
+  const { index } = ctx;
+  for (const r of ctx.recipesByOutputItem.get(itemId) ?? []) {
+    handles.addRecipe(r);
+  }
+  for (const src of ctx.itemServingSources.get(itemId) ?? []) {
+    handles.addItem(src);
+  }
+  for (const src of ctx.itemSalvageSources.get(itemId) ?? []) {
+    handles.addItem(src);
+  }
+  for (const src of ctx.itemUnpackSources.get(itemId) ?? []) {
+    handles.addItem(src);
+    addQualityToolsToCone({
+      ctx,
+      cone,
+      qualities: index.registry.items.get(src)?.unpack?.qualities,
+      handles,
+      includeConsumables: false,
+    });
+  }
+  for (const src of ctx.itemDisassemblySources.get(itemId) ?? []) {
+    handles.addItem(src);
+    const dis = index.registry.items.get(src)?.disassembly;
+    addQualityToolsToCone({ ctx, cone, qualities: dis?.qualities, handles, includeConsumables: false });
+    addToolModifiersToCone(ctx, cone, dis?.yields, handles);
+  }
+  expandConeItemFurnitureAndBoardings(ctx, cone, itemId, handles);
+  expandConeItemVehicles(ctx, cone, itemId, handles);
+  expandConeItemSpentCase(ctx, cone, itemId, handles);
+};
+
+const expandConeLiquid = (ctx: ConeBuildCtx, cone: RelevanceCone, liq: string, handles: ConeEnqueueHandles): void => {
+  const { index, world, state } = ctx;
+  for (const r of ctx.recipesByOutputLiquid.get(liq) ?? []) {
+    handles.addRecipe(r);
+  }
+  for (const [embItem, donors] of world.embeddedCraftedDonors) {
+    if (!(state.items.has(embItem) && donors.some((d) => d.liquids.some((l) => l.liquid === liq)))) {
+      continue;
+    }
+    handles.addItem(embItem);
+    const def = index.registry.items.get(embItem);
+    addQualityToolsToCone({ ctx, cone, qualities: def?.disassembly?.qualities, handles, includeConsumables: false });
+    for (const v of [...(index.fillableVesselsByLiquid.get(liq) ?? []), ...index.anyFillableVessels]) {
+      if (state.items.has(v)) {
+        handles.addItem(v);
+      }
+    }
+  }
+};
+
+const markConeLootBudgets = (world: WorldSources, cone: RelevanceCone): void => {
+  const budgetTouchesCone = new Map<string, boolean>();
+  const checkBudget = (budgetId: string, visiting: Set<string>): boolean => {
+    const cached = budgetTouchesCone.get(budgetId);
+    if (cached !== undefined) {
+      return cached;
+    }
+    if (visiting.has(budgetId)) {
+      return false;
+    }
+    const budget = world.lootRollBudgets.get(budgetId);
+    if (!budget) {
+      budgetTouchesCone.set(budgetId, false);
+      return false;
+    }
+    visiting.add(budgetId);
+    const hit = budget.options.some(
+      (opt) =>
+        opt.items.some((e) => cone.items.has(e.item)) ||
+        opt.liquids.some((l) => cone.liquids.has(l.liquid)) ||
+        opt.damagedItems.some((d) => cone.damagedItems.has(d.item)) ||
+        (opt.embeddedDonors ?? []).some(
+          (e) => cone.items.has(e.item) || e.donor.liquids.some((l) => cone.liquids.has(l.liquid)),
+        ) ||
+        (opt.actorTypes ?? []).some((a) => cone.actorDamageIds.has(a)) ||
+        opt.subRolls.some((s) => checkBudget(s.budgetId, visiting)),
+    );
+    visiting.delete(budgetId);
+    budgetTouchesCone.set(budgetId, hit);
+    if (hit) {
+      cone.lootBudgets.add(budgetId);
+    }
+    return hit;
+  };
+  for (const budgetId of world.lootRollBudgets.keys()) {
+    checkBudget(budgetId, new Set());
+  }
+};
+
+const variantTouchesCone = (
+  v: PlacementVariantDelta,
+  cone: RelevanceCone,
+  checkGroup: (groupId: string) => boolean,
+): boolean =>
+  v.items.some((e) => cone.items.has(e.item)) ||
+  v.liquids.some((l) => cone.liquids.has(l.liquid)) ||
+  v.damagedItems.some((d) => cone.damagedItems.has(d.item)) ||
+  v.damagedFurniture.some((d) => cone.damagedFurniture.has(d.furniture)) ||
+  v.removableFurniture.some((f) => cone.furniture.has(f.furniture)) ||
+  v.fixedFurniture.some((f) => cone.furniture.has(f.furniture)) ||
+  v.boardings.some((b) => cone.boardings.has(b.boarding)) ||
+  v.embeddedDonors.some((e) => cone.items.has(e.item) || e.donor.liquids.some((l) => cone.liquids.has(l.liquid))) ||
+  v.blocks.some((b) => cone.blocks.has(b)) ||
+  v.actorTypes.some((a) => cone.actorDamageIds.has(a.actor)) ||
+  v.lootRolls.some((r) => cone.lootBudgets.has(r.budgetId)) ||
+  v.childGroups.some((c) => checkGroup(c));
+
+const markConeChoiceGroups = (world: WorldSources, cone: RelevanceCone): void => {
+  const groupTouchesCone = new Map<string, boolean>();
+  const checkGroup = (groupId: string): boolean => {
+    const cached = groupTouchesCone.get(groupId);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const group = world.placementChoiceGroups.get(groupId);
+    if (!group) {
+      groupTouchesCone.set(groupId, false);
+      return false;
+    }
+    let hit = cone.witnessChoiceTags.has(groupId);
+    for (const v of group.variants) {
+      if (variantTouchesCone(v, cone, checkGroup)) {
+        hit = true;
+      }
+    }
+    groupTouchesCone.set(groupId, hit);
+    if (hit) {
+      cone.choiceGroups.add(groupId);
+    }
+    return hit;
+  };
+  for (const groupId of world.placementChoiceGroups.keys()) {
+    checkGroup(groupId);
+  }
+};
+
+const addRecipeComponentItemIds = (recipe: RecipeDef, out: Set<string>): void => {
+  for (const group of recipe.components) {
+    for (const alt of group) {
+      if ('item' in alt) {
+        out.add(alt.item);
+      }
+    }
+  }
+};
+
+const addAttachmentWearAmmoToSet = (index: StaticReachabilityIndex, itemId: string, out: Set<string>): void => {
+  if ((index.registry.items.get(itemId)?.firearmAttachmentEffects?.wearPerShot ?? 0) <= EPSILON) {
+    return;
+  }
+  for (const gun of index.firearmsAcceptingAttachment.get(itemId) ?? []) {
+    const cal = index.firearmCalibre.get(gun);
+    if (cal !== undefined) {
+      for (const ammo of index.ammoByCalibre.get(cal) ?? []) {
+        out.add(ammo);
+      }
+    }
+  }
+};
+
+const collectConeNonShotItems = (index: StaticReachabilityIndex, cone: RelevanceCone): Set<string> => {
+  const nonShotUsedItems = new Set<string>();
+  for (const r of cone.recipes) {
+    addRecipeComponentItemIds(r, nonShotUsedItems);
+    for (const q of Object.keys(r.qualities)) {
+      for (const entry of index.itemsByQuality.get(q) ?? []) {
+        nonShotUsedItems.add(entry.item);
+      }
+    }
+  }
+  // Ammo usable to wear a finite repair attachment in this cone must never collapse to pure-shot macro batching.
+  for (const itemId of cone.damagedItems) {
+    addAttachmentWearAmmoToSet(index, itemId, nonShotUsedItems);
+  }
+  return nonShotUsedItems;
+};
+
+const classifyConePureShotAmmo = (index: StaticReachabilityIndex, cone: RelevanceCone): void => {
+  const nonShotUsedItems = collectConeNonShotItems(index, cone);
+  for (const id of cone.items) {
+    const def = index.registry.items.get(id);
+    if (def?.disassembly || def?.salvage || def?.unpack || def?.serving?.empty || def?.tool) {
+      nonShotUsedItems.add(id);
+    }
+  }
+  for (const cal of cone.shotCalibres.keys()) {
+    if (cone.caseProductionCalibres.has(cal)) {
+      continue;
+    }
+    for (const ammo of index.ammoByCalibre.get(cal) ?? []) {
+      if (cone.items.has(ammo) && !nonShotUsedItems.has(ammo)) {
+        cone.pureShotAmmo.add(ammo);
+      }
+    }
+  }
+};
+
+const seedConeShotCalibreItems = (ctx: ConeBuildCtx, cal: string, handles: ConeEnqueueHandles): void => {
+  const { index, state } = ctx;
+  for (const gun of index.firearmsByCalibre.get(cal) ?? []) {
+    if (state.items.has(gun)) {
+      handles.addItem(gun);
+    }
+  }
+  for (const ammo of index.ammoByCalibre.get(cal) ?? []) {
+    if (state.items.has(ammo) || state.cartridges.has(ammo)) {
+      handles.addItem(ammo);
+    }
+  }
+};
+
+const seedConeConditionalDryFirearms = (cone: RelevanceCone, handles: ConeEnqueueHandles): void => {
+  for (const [gun, entries] of cone.conditionalDryFirearms) {
+    handles.addItem(gun);
+    for (const entry of entries) {
+      for (const att of entry.attachments ?? []) {
+        handles.addItem(att);
+      }
+    }
+  }
+};
+
+const seedConeFirearmCalibres = (ctx: ConeBuildCtx, cone: RelevanceCone, handles: ConeEnqueueHandles): void => {
+  for (const cal of cone.shotCalibres.keys()) {
+    seedConeShotCalibreItems(ctx, cal, handles);
+  }
+  seedConeConditionalDryFirearms(cone, handles);
+};
+
+const expandConeFurniture = (
+  ctx: ConeBuildCtx,
+  cone: RelevanceCone,
+  fId: string,
+  handles: ConeEnqueueHandles,
+): void => {
+  for (const r of ctx.recipesByOutputEntity.get(fId) ?? []) {
+    handles.addRecipe(r);
+  }
+  for (const cond of ctx.world.conditionallyRemovableFurniture) {
+    if (cond.furniture !== fId) {
+      continue;
+    }
+    for (const blockerId of cond.blockers) {
+      addQualityToolsToCone({
+        ctx,
+        cone,
+        qualities: ctx.index.registry.furniture.get(blockerId)?.takeApart?.yield?.qualities,
+        handles,
+        includeConsumables: false,
+      });
+    }
+    for (const tag of cond.exclusiveChoices ?? []) {
+      recordWitnessChoiceTag(cone, tag.group, tag.variant);
+    }
+  }
+};
+
+const drainConeQueues = (params: {
+  readonly ctx: ConeBuildCtx;
+  readonly cone: RelevanceCone;
+  readonly recipeQueue: RecipeDef[];
+  readonly itemQueue: string[];
+  readonly liquidQueue: string[];
+  readonly furnQueue: string[];
+  readonly handles: ConeEnqueueHandles;
+}): void => {
+  const { ctx, cone, recipeQueue, itemQueue, liquidQueue, furnQueue, handles } = params;
+  while (recipeQueue.length > 0 || itemQueue.length > 0 || liquidQueue.length > 0 || furnQueue.length > 0) {
+    while (recipeQueue.length > 0) {
+      expandConeRecipe({ ctx, cone, recipe: recipeQueue.pop()!, handles });
+    }
+    while (itemQueue.length > 0) {
+      expandConeItem(ctx, cone, itemQueue.pop()!, handles);
+    }
+    while (liquidQueue.length > 0) {
+      expandConeLiquid(ctx, cone, liquidQueue.pop()!, handles);
+    }
+    while (furnQueue.length > 0) {
+      expandConeFurniture(ctx, cone, furnQueue.pop()!, handles);
+    }
+  }
+};
+
+const populateBackwardCone = (
+  ctx: ConeBuildCtx,
+  cone: RelevanceCone,
+  extraTarget?: { readonly recipe: RecipeDef; readonly requiredWorkstationFurnitureId?: string | undefined },
+): void => {
+  const { index, world, replenishing } = ctx;
+  const itemQueue: string[] = [];
+  const liquidQueue: string[] = [];
+  const furnQueue: string[] = [];
+  const recipeQueue: RecipeDef[] = [...cone.trainingRecipes];
+
+  const handles: ConeEnqueueHandles = {
+    addItem: (id) => {
+      if (!(replenishing.items.has(id) || cone.items.has(id))) {
+        cone.items.add(id);
+        itemQueue.push(id);
+      }
+    },
+    addLiquid: (id) => {
+      if (!(replenishing.liquids.has(id) || cone.liquids.has(id))) {
+        cone.liquids.add(id);
+        liquidQueue.push(id);
+      }
+    },
+    addFurn: (id) => {
+      if (!cone.furniture.has(id)) {
+        cone.furniture.add(id);
+        furnQueue.push(id);
+      }
+    },
+    addMachine: (id) => {
+      handles.addFurn(id);
+      if (!cone.machines.has(id)) {
+        cone.machines.add(id);
+        expandConeMachineWitnesses(ctx, cone, id, handles);
+      }
+    },
+    addRecipe: (r) => {
+      if (!cone.recipes.has(r)) {
+        cone.recipes.add(r);
+        recipeQueue.push(r);
+      }
+    },
+  };
+
+  for (const r of cone.trainingRecipes) {
+    cone.recipes.add(r);
+  }
+  if (extraTarget) {
+    expandConeRecipe({
+      ctx,
+      cone,
+      recipe: extraTarget.recipe,
+      handles,
+      requiredWorkstationFurnitureId: extraTarget.requiredWorkstationFurnitureId,
+    });
+  }
+  seedConeFirearmCalibres(ctx, cone, handles);
+  drainConeQueues({ ctx, cone, recipeQueue, itemQueue, liquidQueue, furnQueue, handles });
+  markConeLootBudgets(world, cone);
+  markConeChoiceGroups(world, cone);
+  classifyConePureShotAmmo(index, cone);
+};
+
+const hasSkillRoleAboveFloor = (
+  skills: Readonly<Record<string, number>>,
+  otherRoles: readonly string[],
+  repeatableFloor: ReadonlyMap<string, number>,
+): boolean => {
+  for (const [role, reqLvl] of Object.entries(skills)) {
+    if (otherRoles.includes(role) && reqLvl > (repeatableFloor.get(role) ?? SKILL_LEVEL_MIN)) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const coneDependsOnRolesAboveFloor = (
+  cone: RelevanceCone,
+  otherRoles: readonly string[],
+  repeatableFloor: ReadonlyMap<string, number>,
+  index: StaticReachabilityIndex,
+): boolean => {
+  for (const r of cone.recipes) {
+    if (
+      r.skillUnlock !== undefined &&
+      otherRoles.includes(r.skillUnlock.skill) &&
+      r.skillUnlock.level > (repeatableFloor.get(r.skillUnlock.skill) ?? SKILL_LEVEL_MIN)
+    ) {
+      return true;
+    }
+    if (hasSkillRoleAboveFloor(r.skills, otherRoles, repeatableFloor)) {
+      return true;
+    }
+  }
+  for (const fId of cone.furniture) {
+    for (const slot of index.partBlueprintByFurniture.get(fId)?.slots ?? []) {
+      if (hasSkillRoleAboveFloor(slot.service.skills, otherRoles, repeatableFloor)) {
+        return true;
+      }
+    }
+  }
+  return false;
+};
+
+const conesShareResource = (
+  a: RelevanceCone,
+  b: RelevanceCone,
+  repeatableFloor: ReadonlyMap<string, number>,
+  index: StaticReachabilityIndex,
+): boolean => {
+  const overlaps = <T>(s1: ReadonlySet<T>, s2: ReadonlySet<T>): boolean => {
+    for (const v of s1) {
+      if (s2.has(v)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  return (
+    overlaps(a.items, b.items) ||
+    overlaps(a.liquids, b.liquids) ||
+    overlaps(a.furniture, b.furniture) ||
+    overlaps(a.blocks, b.blocks) ||
+    overlaps(a.boardings, b.boardings) ||
+    overlaps(a.vehicleKeys, b.vehicleKeys) ||
+    overlaps(a.lootBudgets, b.lootBudgets) ||
+    overlaps(a.choiceGroups, b.choiceGroups) ||
+    overlaps(a.consumables, b.consumables) ||
+    overlaps(a.machines, b.machines) ||
+    overlaps(a.powerGenIds, b.powerGenIds) ||
+    overlaps(a.powerBatIds, b.powerBatIds) ||
+    overlaps(a.damagedItems, b.damagedItems) ||
+    overlaps(a.damagedFurniture, b.damagedFurniture) ||
+    overlaps(a.damagedBlocks, b.damagedBlocks) ||
+    overlaps(a.actorDamageIds, b.actorDamageIds) ||
+    coneDependsOnRolesAboveFloor(a, b.roles, repeatableFloor, index) ||
+    coneDependsOnRolesAboveFloor(b, a.roles, repeatableFloor, index)
+  );
+};
+
+const addAllToSet = <T>(target: Set<T>, src: ReadonlySet<T>): void => {
+  for (const v of src) {
+    target.add(v);
+  }
+};
+
+const mergeMapOfSets = <K, V>(target: Map<K, Set<V>>, src: ReadonlyMap<K, ReadonlySet<V>>): void => {
+  for (const [k, values] of src) {
+    let set = target.get(k);
+    if (!set) {
+      set = new Set();
+      target.set(k, set);
+    }
+    addAllToSet(set, values);
+  }
+};
+
+const mergeMapOfMaps = <K1, K2, V>(target: Map<K1, Map<K2, V>>, src: ReadonlyMap<K1, ReadonlyMap<K2, V>>): void => {
+  for (const [k1, entries] of src) {
+    let dst = target.get(k1);
+    if (!dst) {
+      dst = new Map();
+      target.set(k1, dst);
+    }
+    for (const [k2, v] of entries) {
+      dst.set(k2, v);
+    }
+  }
+};
+
+const mergeMapOfLists = <K, V>(target: Map<K, V[]>, src: ReadonlyMap<K, readonly V[]>): void => {
+  for (const [k, entries] of src) {
+    let dst = target.get(k);
+    if (!dst) {
+      dst = [];
+      target.set(k, dst);
+    }
+    for (const e of entries) {
+      dst.push(e);
+    }
+  }
+};
+
+const mergeCones = (target: RelevanceCone, src: RelevanceCone): void => {
+  for (const r of src.roles) {
+    if (!target.roles.includes(r)) {
+      target.roles.push(r);
+    }
+  }
+  for (const [k, v] of src.goalLevels) {
+    target.goalLevels.set(k, Math.max(target.goalLevels.get(k) ?? 0, v));
+  }
+  addAllToSet(target.items, src.items);
+  addAllToSet(target.liquids, src.liquids);
+  addAllToSet(target.furniture, src.furniture);
+  addAllToSet(target.blocks, src.blocks);
+  addAllToSet(target.boardings, src.boardings);
+  addAllToSet(target.vehicleKeys, src.vehicleKeys);
+  addAllToSet(target.lootBudgets, src.lootBudgets);
+  addAllToSet(target.choiceGroups, src.choiceGroups);
+  addAllToSet(target.consumables, src.consumables);
+  addAllToSet(target.machines, src.machines);
+  addAllToSet(target.powerGenIds, src.powerGenIds);
+  addAllToSet(target.powerBatIds, src.powerBatIds);
+  addAllToSet(target.damagedItems, src.damagedItems);
+  addAllToSet(target.damagedFurniture, src.damagedFurniture);
+  addAllToSet(target.damagedBlocks, src.damagedBlocks);
+  addAllToSet(target.actorDamageIds, src.actorDamageIds);
+  addAllToSet(target.recipes, src.recipes);
+  addAllToSet(target.trainingRecipes, src.trainingRecipes);
+  addAllToSet(target.repeatableRecipes, src.repeatableRecipes);
+  addAllToSet(target.caseProductionCalibres, src.caseProductionCalibres);
+  addAllToSet(target.pureShotAmmo, src.pureShotAmmo);
+  mergeMapOfSets(target.witnessChoiceTags, src.witnessChoiceTags);
+  mergeMapOfMaps(target.shotCalibres, src.shotCalibres);
+  for (const [rId, books] of src.conditionalBookRecipes) {
+    if (!target.conditionalBookRecipes.has(rId)) {
+      target.conditionalBookRecipes.set(rId, books);
+    }
+  }
+  mergeMapOfLists(target.conditionalDryFirearms, src.conditionalDryFirearms);
+};
+
+// ---- Exact Projected Option Pruning for Loot Budgets & Choice Groups ----
+
+const appendProjectedOptionItemsAndLiquids = (opt: LootRollOption, cone: RelevanceCone, parts: string[]): void => {
+  const items = new Map<string, number>();
+  for (const e of opt.items) {
+    if (cone.items.has(e.item)) {
+      const k = `${e.item}@${canonNum(e.chargeShare ?? 1)}`;
+      items.set(k, (items.get(k) ?? 0) + e.count);
+    }
+  }
+  for (const k of [...items.keys()].sort(compareCodeUnits)) {
+    parts.push(`i:${k}=${items.get(k)}`);
+  }
+  const liqs = new Map<string, number>();
+  for (const l of opt.liquids) {
+    if (cone.liquids.has(l.liquid)) {
+      liqs.set(l.liquid, (liqs.get(l.liquid) ?? 0) + l.volumeMicrolitres);
+    }
+  }
+  for (const k of [...liqs.keys()].sort(compareCodeUnits)) {
+    parts.push(`l:${k}=${canonNum(liqs.get(k)!)}`);
+  }
+};
+
+const projectedOptionSignature = (opt: LootRollOption, cone: RelevanceCone): string => {
+  const parts: string[] = [];
+  appendProjectedOptionItemsAndLiquids(opt, cone, parts);
+  const dmgs = opt.damagedItems
+    .filter((d) => cone.damagedItems.has(d.item))
+    .map((d) => `d:${d.item}@${canonNum(d.condition)}=${d.count}`)
+    .sort(compareCodeUnits);
+  parts.push(...dmgs);
+  const embs = (opt.embeddedDonors ?? [])
+    .filter((e) => cone.items.has(e.item) || e.donor.liquids.some((l) => cone.liquids.has(l.liquid)))
+    .map((e) => embeddedDonorSignature(e.item, e.donor))
+    .sort(compareCodeUnits);
+  parts.push(...embs);
+  const acts = (opt.actorTypes ?? [])
+    .filter((a) => cone.actorDamageIds.has(a))
+    .map((a) => `act:${a}`)
+    .sort(compareCodeUnits);
+  parts.push(...acts);
+  const subs = opt.subRolls
+    .filter((s) => cone.lootBudgets.has(s.budgetId))
+    .map((s) => `s:${s.budgetId}=${s.count}`)
+    .sort(compareCodeUnits);
+  parts.push(...subs);
+  return parts.join('|');
+};
+
+const pruneLootOptionsForCone = (budget: LootRollBudget, cone: RelevanceCone): LootRollOption[] => {
+  const seen = new Set<string>();
+  const unique: LootRollOption[] = [];
+  for (const opt of budget.options) {
+    const sig = projectedOptionSignature(opt, cone);
+    if (sig === '' || seen.has(sig)) {
+      continue;
+    }
+    seen.add(sig);
+    unique.push(opt);
+  }
+  return unique;
+};
+
+interface PrunedChoiceVariant {
+  readonly variantIdx: number;
+  readonly variant: PlacementVariantDelta;
+}
+
+const embeddedDonorSignature = (item: string, donor: EmbeddedCraftedDonor): string => {
+  const liqs = donor.liquids
+    .map((l) => `${l.liquid}=${canonNum(l.volumeMicrolitres)}`)
+    .sort(compareCodeUnits)
+    .join(',');
+  return `e:${item}x${donor.count}@${canonNum(donor.burnShare)}[${liqs}]`;
+};
+
+const appendVariantDamageAndEmbedded = (v: PlacementVariantDelta, cone: RelevanceCone, parts: string[]): void => {
+  for (const d of v.damagedItems) {
+    if (cone.damagedItems.has(d.item)) {
+      parts.push(`di:${d.item}@${canonNum(d.condition)}=${d.count}`);
+    }
+  }
+  for (const d of v.damagedFurniture) {
+    if (cone.damagedFurniture.has(d.furniture)) {
+      parts.push(`df:${d.furniture}@${canonNum(d.wear)}=${d.count}`);
+    }
+  }
+  for (const e of v.embeddedDonors) {
+    if (cone.items.has(e.item) || e.donor.liquids.some((l) => cone.liquids.has(l.liquid))) {
+      parts.push(embeddedDonorSignature(e.item, e.donor));
+    }
+  }
+};
+
+const appendVariantItemsAndLiquids = (v: PlacementVariantDelta, cone: RelevanceCone, parts: string[]): void => {
+  for (const e of v.items) {
+    if (cone.items.has(e.item)) {
+      parts.push(`i:${e.item}@${canonNum(e.chargeShare ?? 1)}=${e.count}`);
+    }
+  }
+  for (const l of v.liquids) {
+    if (cone.liquids.has(l.liquid)) {
+      parts.push(`l:${l.liquid}=${canonNum(l.volumeMicrolitres)}`);
+    }
+  }
+  appendVariantDamageAndEmbedded(v, cone, parts);
+};
+
+const appendVariantFurnitureAndBoardings = (v: PlacementVariantDelta, cone: RelevanceCone, parts: string[]): void => {
+  for (const f of v.removableFurniture) {
+    if (cone.furniture.has(f.furniture)) {
+      parts.push(`fr:${f.furniture}=${f.count}`);
+    }
+  }
+  for (const f of v.fixedFurniture) {
+    if (cone.furniture.has(f.furniture)) {
+      parts.push(`ff:${f.furniture}=${f.count}`);
+    }
+  }
+  for (const b of v.boardings) {
+    if (cone.boardings.has(b.boarding)) {
+      parts.push(`b:${b.boarding}=${b.count}`);
+    }
+  }
+};
+
+const projectedVariantSignature = (
+  groupId: string,
+  variantIdx: number,
+  v: PlacementVariantDelta,
+  cone: RelevanceCone,
+): string => {
+  const parts: string[] = [];
+  if (cone.witnessChoiceTags.get(groupId)?.has(variantIdx)) {
+    parts.push(`tag:${groupId}=${variantIdx}`);
+  }
+  appendVariantItemsAndLiquids(v, cone, parts);
+  appendVariantFurnitureAndBoardings(v, cone, parts);
+  for (const b of v.blocks) {
+    if (cone.blocks.has(b)) {
+      parts.push(`blk:${b}`);
+    }
+  }
+  for (const a of v.actorTypes) {
+    if (cone.actorDamageIds.has(a.actor)) {
+      parts.push(`act:${a.actor}=${a.count}`);
+    }
+  }
+  for (const r of v.lootRolls) {
+    if (cone.lootBudgets.has(r.budgetId)) {
+      parts.push(`r:${r.budgetId}=${r.rolls}`);
+    }
+  }
+  for (const c of v.childGroups) {
+    if (cone.choiceGroups.has(c)) {
+      parts.push(`c:${c}`);
+    }
+  }
+  parts.sort(compareCodeUnits);
+  return parts.join('|');
+};
+
+const pruneVariantsForCone = (group: PlacementChoiceGroup, cone: RelevanceCone): PrunedChoiceVariant[] => {
+  const seen = new Set<string>();
+  const unique: PrunedChoiceVariant[] = [];
+  const preserveCappedDuplicates = group.variantCaps !== undefined;
+  for (let variantIdx = 0; variantIdx < group.variants.length; variantIdx += 1) {
+    const variant = group.variants[variantIdx]!;
+    const sig = projectedVariantSignature(group.id, variantIdx, variant, cone);
+    if (sig === '' || (!preserveCappedDuplicates && seen.has(sig))) {
+      continue;
+    }
+    seen.add(sig);
+    unique.push({ variantIdx, variant });
+  }
+  return unique;
+};
+
+// ---- Exact Recipe Input & Operating-Resource Enumeration against Current Pool ----
+
+interface AggregatedInputs {
+  readonly items: ReadonlyMap<string, number>;
+  readonly liquids: ReadonlyMap<string, number>;
+}
+
+const adjustCountMap = (map: Map<string, number>, key: string, delta: number): void => {
+  const next = (map.get(key) ?? 0) + delta;
+  if (next <= 0) {
+    map.delete(key);
+  } else {
+    map.set(key, next);
+  }
+};
+
+type RecipeGroupChoice =
+  | { readonly kind: 'free' }
+  | { readonly kind: 'item'; readonly id: string; readonly count: number }
+  | { readonly kind: 'liquid'; readonly id: string; readonly volume: number };
+
+const collectSingleGroupChoices = (
+  group: RecipeDef['components'][number],
+  replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> },
+  pool: MutableFinitePool,
+): RecipeGroupChoice[] => {
+  if (group.some((a) => ('item' in a ? replenishing.items.has(a.item) : replenishing.liquids.has(a.liquid)))) {
+    return [{ kind: 'free' }];
+  }
+  const opts: RecipeGroupChoice[] = [];
+  for (const alt of group) {
+    if ('item' in alt && (pool.stock.get(alt.item) ?? 0) >= alt.count) {
+      opts.push({ kind: 'item', id: alt.item, count: alt.count });
+    } else if ('liquid' in alt && (pool.liquids.get(alt.liquid) ?? 0) >= alt.volumeMicrolitres) {
+      opts.push({ kind: 'liquid', id: alt.liquid, volume: alt.volumeMicrolitres });
+    }
+  }
+  return opts;
+};
+
+const collectSatisfiableGroupChoices = (
+  recipe: RecipeDef,
+  replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> },
+  pool: MutableFinitePool,
+): RecipeGroupChoice[][] | undefined => {
+  const groupChoices: RecipeGroupChoice[][] = [];
+  for (const group of recipe.components) {
+    const opts = collectSingleGroupChoices(group, replenishing, pool);
+    if (opts.length === 0) {
+      return undefined;
+    }
+    groupChoices.push(opts);
+  }
+  return groupChoices;
+};
+
+const inputsAffordableInPool = (
+  pool: MutableFinitePool,
+  items: ReadonlyMap<string, number>,
+  liquids: ReadonlyMap<string, number>,
+): boolean => {
+  for (const [id, need] of items) {
+    if ((pool.stock.get(id) ?? 0) < need) {
+      return false;
+    }
+  }
+  for (const [id, need] of liquids) {
+    if ((pool.liquids.get(id) ?? 0) < need) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const aggregatedInputsKey = (items: ReadonlyMap<string, number>, liquids: ReadonlyMap<string, number>): string => {
+  const iPart = [...items.entries()]
+    .sort(([a], [b]) => compareCodeUnits(a, b))
+    .map(([k, v]) => `${k}:${v}`)
+    .join(',');
+  const lPart = [...liquids.entries()]
+    .sort(([a], [b]) => compareCodeUnits(a, b))
+    .map(([k, v]) => `${k}:${v}`)
+    .join(',');
+  return `${iPart}|${lPart}`;
+};
+
+const applyGroupChoiceDelta = (
+  choice: RecipeGroupChoice,
+  items: Map<string, number>,
+  liquids: Map<string, number>,
+  sign: 1 | -1,
+): void => {
+  if (choice.kind === 'item') {
+    adjustCountMap(items, choice.id, sign * choice.count);
+  } else if (choice.kind === 'liquid') {
+    adjustCountMap(liquids, choice.id, sign * choice.volume);
+  }
+};
+
+const walkRecipeGroupCombinations = (params: {
+  readonly idx: number;
+  readonly groupChoices: readonly (readonly RecipeGroupChoice[])[];
+  readonly pool: MutableFinitePool;
+  readonly items: Map<string, number>;
+  readonly liquids: Map<string, number>;
+  readonly seen: Set<string>;
+  readonly results: AggregatedInputs[];
+}): void => {
+  const { idx, groupChoices, pool, items, liquids, seen, results } = params;
+  if (idx === groupChoices.length) {
+    if (!inputsAffordableInPool(pool, items, liquids)) {
+      return;
+    }
+    const key = aggregatedInputsKey(items, liquids);
+    if (!seen.has(key)) {
+      seen.add(key);
+      results.push({ items: new Map(items), liquids: new Map(liquids) });
+    }
+    return;
+  }
+  for (const choice of groupChoices[idx]!) {
+    applyGroupChoiceDelta(choice, items, liquids, 1);
+    walkRecipeGroupCombinations({ ...params, idx: idx + 1 });
+    applyGroupChoiceDelta(choice, items, liquids, -1);
+  }
+};
+
+/** Enumerates EVERY satisfiable component combination available in `pool` (no arbitrary `.slice(0, 3)` or cap 8). */
+const enumerateSatisfiableRecipeInputs = (
+  recipe: RecipeDef,
+  replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> },
+  pool: MutableFinitePool,
+): AggregatedInputs[] => {
+  const groupChoices = collectSatisfiableGroupChoices(recipe, replenishing, pool);
+  if (!groupChoices) {
+    return [];
+  }
+  const results: AggregatedInputs[] = [];
+  walkRecipeGroupCombinations({
+    idx: 0,
+    groupChoices,
+    pool,
+    items: new Map(),
+    liquids: new Map(),
+    seen: new Set(),
+    results,
+  });
+  return results;
+};
+
+interface ToolCellDrain {
+  readonly itemId: string;
+  readonly fromCharge: number;
+  readonly drain: number;
+}
+
+interface MachineRunOutcome {
+  readonly powerRes?: PowerWitnessRunResult | undefined;
+  readonly repairedServiceNodes: readonly PowerWitnessServiceNode[];
+}
+
+interface OperatingCostPlan {
+  readonly machineWitnessResult?: PowerWitnessRunResult | undefined;
+  readonly repairedServiceNodes?: readonly PowerWitnessServiceNode[] | undefined;
+  readonly cellDrains: readonly ToolCellDrain[];
+  readonly durationGameSeconds: number;
+}
+
+interface StationOption {
+  readonly furnId: string | undefined;
+  readonly bonus: number;
+  readonly powered: boolean;
+}
+
+const stationOptionSuppliesRecipeQuality = (
+  registry: Registry,
+  furnId: string | undefined,
+  recipeQualities: readonly (readonly [string, number])[],
+): boolean => {
+  const qualities = furnId === undefined ? undefined : registry.furniture.get(furnId)?.workstation?.qualities;
+  return qualities !== undefined && recipeQualities.some(([q, lvl]) => (qualities[q] ?? 0) >= lvl);
+};
+
+const resolveStationOptions = (
+  index: StaticReachabilityIndex,
+  recipe: RecipeDef,
+  postSpendPool: MutableFinitePool,
+): StationOption[] => {
+  const station = typeof recipe.workstation === 'string' ? recipe.workstation : undefined;
+  if (station === undefined) {
+    return [{ furnId: undefined, bonus: 0, powered: false }];
+  }
+  const { registry } = index;
+  let bestUnpoweredBonus = -1;
+  const poweredOpts: StationOption[] = [];
+  for (const furnId of index.furnitureByWorkstation.get(station) ?? []) {
+    const def = registry.furniture.get(furnId);
+    if (!def?.workstation || poolFurnitureCount(postSpendPool, furnId) < 1) {
+      continue;
+    }
+    if (isMachine(def)) {
+      poweredOpts.push({ furnId, bonus: def.workstation.workFactorBonus, powered: true });
+    } else {
+      bestUnpoweredBonus = Math.max(bestUnpoweredBonus, def.workstation.workFactorBonus);
+    }
+  }
+  if (bestUnpoweredBonus < 0) {
+    return poweredOpts;
+  }
+  const out: StationOption[] = [{ furnId: undefined, bonus: bestUnpoweredBonus, powered: false }];
+  const recipeQualities = Object.entries(recipe.qualities);
+  for (const opt of poweredOpts) {
+    if (
+      opt.bonus > bestUnpoweredBonus + EPSILON ||
+      stationOptionSuppliesRecipeQuality(registry, opt.furnId, recipeQualities)
+    ) {
+      out.push(opt);
+    }
+  }
+  return out;
+};
+
+const powerRunResidualKey = (res: PowerWitnessRunResult): string => {
+  const mapPart = (m: ReadonlyMap<string, number>) =>
+    [...m.entries()]
+      .filter(([, v]) => v > EPSILON)
+      .sort(([a], [b]) => compareCodeUnits(a, b))
+      .map(([k, v]) => `${k}=${canonNum(v)}`)
+      .join(',');
+  return `${mapPart(res.nextGenOwnFuelLitres)}|${mapPart(res.nextBatteryStoredWh)}|${mapPart(res.nextLiquidVolumeMicrolitres)}`;
+};
+
+const simulateMachineOptionsForStation = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: SkillClosureView;
+  readonly postSpendPool: MutableFinitePool;
+  readonly segments: readonly PowerPhaseSegment[];
+  readonly sOpt: StationOption;
+  readonly durationGameSeconds: number;
+  readonly skills?: ReadonlyMap<string, number> | undefined;
+}): MachineRunOutcome[] => {
+  const { index, state, postSpendPool, segments, sOpt, durationGameSeconds, skills } = params;
+  if (!sOpt.powered || hasUnconditionalInfiniteWitness(state, sOpt.furnId!)) {
+    return [{ powerRes: undefined, repairedServiceNodes: [] }];
+  }
+  const results: MachineRunOutcome[] = [];
+  const seen = new Set<string>();
+  for (const witness of witnessesForFurniture(state, sOpt.furnId!)) {
+    if (!isWitnessReadyInPool({ index, pool: postSpendPool, witness, state, skills })) {
+      continue;
+    }
+    const unrepaired = unrepairedPoolServiceNodes(postSpendPool, witness);
+    const svcKey = unrepaired
+      .map((sn) => `${sn.nodeId}:${sn.parts.join('+')}`)
+      .sort(compareCodeUnits)
+      .join(';');
+    if (witness.isZeroPowerResourceInfinite) {
+      const key = `inf|${svcKey}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        results.push({ powerRes: undefined, repairedServiceNodes: unrepaired });
+      }
+      continue;
+    }
+    const resultsForWitness = simulatePowerWitnessAlternativesForDuration({
+      witness,
+      durationGameSeconds,
+      segments,
+      genOwnFuelLitres: postSpendPool.powerGenFuel,
+      batteryStoredWh: postSpendPool.powerBatWh,
+      liquidVolumeMicrolitres: postSpendPool.liquids,
+    });
+    for (const res of resultsForWitness) {
+      const key = `${powerRunResidualKey(res)}|${svcKey}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        results.push({ powerRes: res, repairedServiceNodes: unrepaired });
+      }
+    }
+  }
+  return results;
+};
+
+const isQualityCoveredFreeInBranch = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: SkillClosureView;
+  readonly pool: MutableFinitePool;
+  readonly paidMachines: ReadonlySet<string>;
+  readonly quality: string;
+  readonly level: number;
+}): boolean => {
+  const { index, state, pool, paidMachines, quality, level } = params;
+  for (const paidFurnId of paidMachines) {
+    if ((index.registry.furniture.get(paidFurnId)?.workstation?.qualities[quality] ?? 0) >= level) {
+      return true;
+    }
+  }
+  for (const furnIds of index.furnitureByWorkstation.values()) {
+    for (const furnId of furnIds) {
+      const def = index.registry.furniture.get(furnId);
+      if (
+        def?.workstation &&
+        (def.workstation.qualities[quality] ?? 0) >= level &&
+        poolFurnitureCount(pool, furnId) >= 1 &&
+        (!isMachine(def) || isMachineFreeQualityProviderInPool(index, state, pool, furnId))
+      ) {
+        return true;
+      }
+    }
+  }
+  return (index.itemsByQuality.get(quality) ?? []).some(
+    (entry) => entry.level >= level && !entry.hasConsumableSlot && (pool.stock.get(entry.item) ?? 0) >= 1,
+  );
+};
+
+interface SkillQualityBranch {
+  readonly pool: MutableFinitePool;
+  readonly powerRes: PowerWitnessRunResult | undefined;
+  readonly repairedServiceNodes: readonly PowerWitnessServiceNode[];
+  readonly paidTools: ReadonlySet<string>;
+  readonly paidMachines: ReadonlySet<string>;
+  readonly usedCellBins: ReadonlyMap<string, number>;
+  readonly usedCellsByItem: ReadonlyMap<string, number>;
+  readonly cellDrains: readonly ToolCellDrain[];
+}
+
+const canonicalCellDrainsKey = (drains: readonly ToolCellDrain[]): string =>
+  [...drains]
+    .sort((a, b) => compareCodeUnits(a.itemId, b.itemId) || b.fromCharge - a.fromCharge || b.drain - a.drain)
+    .map((d) => `${d.itemId}@${canonNum(d.fromCharge)}-${canonNum(d.drain)}`)
+    .join('|');
+
+const skillOperatingPlanKey = (
+  powerRes: PowerWitnessRunResult | undefined,
+  repairedServiceNodes: readonly PowerWitnessServiceNode[],
+  cellDrains: readonly ToolCellDrain[],
+): string => {
+  const svcKey = repairedServiceNodes
+    .map((sn) => `${sn.nodeId}:${sn.parts.join('+')}`)
+    .sort(compareCodeUnits)
+    .join(';');
+  return `${powerRes ? powerRunResidualKey(powerRes) : 'inf'}|${svcKey}|${canonicalCellDrainsKey(cellDrains)}`;
+};
+
+const withPaidToolCellBin = (params: {
+  readonly branch: SkillQualityBranch;
+  readonly toolItem: string;
+  readonly cId: string;
+  readonly binKey: string;
+  readonly usedInBin: number;
+  readonly usedPhysical: number;
+  readonly fromCharge: number;
+  readonly drain: number;
+}): SkillQualityBranch => {
+  const { branch, toolItem, cId, binKey, usedInBin, usedPhysical, fromCharge, drain } = params;
+  const paidTools = new Set(branch.paidTools);
+  paidTools.add(toolItem);
+  const usedCellBins = new Map(branch.usedCellBins);
+  usedCellBins.set(binKey, usedInBin + 1);
+  const usedCellsByItem = new Map(branch.usedCellsByItem);
+  usedCellsByItem.set(cId, usedPhysical + 1);
+  return {
+    ...branch,
+    paidTools,
+    usedCellBins,
+    usedCellsByItem,
+    cellDrains: [...branch.cellDrains, { itemId: cId, fromCharge, drain }],
+  };
+};
+
+const canReserveCellItem = (index: StaticReachabilityIndex, branch: SkillQualityBranch, cId: string): boolean => {
+  if (!index.registry.items.get(cId)?.consumable) {
+    return false;
+  }
+  const totalPhysical = branch.pool.stock.get(cId) ?? 0;
+  if (totalPhysical < 1) {
+    return false;
+  }
+  return totalPhysical === Number.POSITIVE_INFINITY || (branch.usedCellsByItem.get(cId) ?? 0) < totalPhysical;
+};
+
+const expandSkillBranchCellBins = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly branch: SkillQualityBranch;
+  readonly toolItem: string;
+  readonly cId: string;
+  readonly drain: number;
+  readonly seenDrains: Set<string>;
+  readonly nextBranches: SkillQualityBranch[];
+}): boolean => {
+  const { index, branch, toolItem, cId, drain, seenDrains, nextBranches } = params;
+  if (!canReserveCellItem(index, branch, cId)) {
+    return false;
+  }
+  const usedPhysical = branch.usedCellsByItem.get(cId) ?? 0;
+  for (const bin of branch.pool.consumableCells.get(cId) ?? []) {
+    if (bin.count <= 0 || bin.charge < drain - EPSILON) {
+      continue;
+    }
+    if (bin.count === Number.POSITIVE_INFINITY) {
+      const paidTools = new Set(branch.paidTools);
+      paidTools.add(toolItem);
+      nextBranches.push({ ...branch, paidTools });
+      return true;
+    }
+    const binKey = `${cId}@${canonNum(bin.charge)}`;
+    const usedInBin = branch.usedCellBins.get(binKey) ?? 0;
+    const sig = `${toolItem}:${binKey}`;
+    if (usedInBin >= bin.count || seenDrains.has(sig)) {
+      continue;
+    }
+    seenDrains.add(sig);
+    nextBranches.push(
+      withPaidToolCellBin({
+        branch,
+        toolItem,
+        cId,
+        binKey,
+        usedInBin,
+        usedPhysical,
+        fromCharge: bin.charge,
+        drain,
+      }),
+    );
+  }
+  return false;
+};
+
+const satisfySkillBranchCandidateTool = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly branch: SkillQualityBranch;
+  readonly toolItem: string;
+  readonly durationGameSeconds: number;
+  readonly seenDrains: Set<string>;
+  readonly nextBranches: SkillQualityBranch[];
+}): boolean => {
+  const { index, branch, toolItem, durationGameSeconds, seenDrains, nextBranches } = params;
+  const slot = index.registry.items.get(toolItem)?.consumableSlot;
+  const drain = slot ? slot.drainPerGameHour * durationGameSeconds : 0;
+  if (!slot || drain <= EPSILON) {
+    nextBranches.push(branch);
+    return true;
+  }
+  for (const cId of slot.accepts) {
+    if (expandSkillBranchCellBins({ index, branch, toolItem, cId, drain, seenDrains, nextBranches })) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const expandSkillBranchToolsForQuality = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly branch: SkillQualityBranch;
+  readonly quality: string;
+  readonly level: number;
+  readonly durationGameSeconds: number;
+  readonly nextBranches: SkillQualityBranch[];
+}): boolean => {
+  const { index, branch, quality, level, durationGameSeconds, nextBranches } = params;
+  const candidates = index.itemsByQuality.get(quality) ?? [];
+  const alreadyPaid = candidates.some(
+    (entry) =>
+      entry.level >= level && branch.paidTools.has(entry.item) && (branch.pool.stock.get(entry.item) ?? 0) >= 1,
+  );
+  if (alreadyPaid) {
+    nextBranches.push(branch);
+    return true;
+  }
+  const seenDrains = new Set<string>();
+  for (const entry of candidates) {
+    if (entry.level < level || (branch.pool.stock.get(entry.item) ?? 0) < 1) {
+      continue;
+    }
+    if (
+      satisfySkillBranchCandidateTool({
+        index,
+        branch,
+        toolItem: entry.item,
+        durationGameSeconds,
+        seenDrains,
+        nextBranches,
+      })
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const reservedToolsAndCellsSurvive = (pool: MutableFinitePool, branch: SkillQualityBranch): boolean => {
+  for (const toolItem of branch.paidTools) {
+    if ((pool.stock.get(toolItem) ?? 0) < 1) {
+      return false;
+    }
+  }
+  for (const [cId, need] of branch.usedCellsByItem) {
+    if ((pool.stock.get(cId) ?? 0) < need) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const applyQualityMachineOutcomeToBranch = (
+  branch: SkillQualityBranch,
+  furnId: string,
+  outcome: MachineRunOutcome,
+): SkillQualityBranch | undefined => {
+  const hasService = outcome.repairedServiceNodes.length > 0;
+  const nextPool = hasService || outcome.powerRes !== undefined ? cloneFinitePool(branch.pool) : branch.pool;
+  if (
+    hasService &&
+    !(
+      applyWitnessServiceRepairToPool(nextPool, outcome.repairedServiceNodes) &&
+      reservedToolsAndCellsSurvive(nextPool, branch)
+    )
+  ) {
+    return undefined;
+  }
+  if (outcome.powerRes !== undefined) {
+    applyPowerRunResultToPool(nextPool, outcome.powerRes);
+  }
+  const paidMachines = new Set(branch.paidMachines);
+  paidMachines.add(furnId);
+  const repairedServiceNodes = hasService
+    ? [...branch.repairedServiceNodes, ...outcome.repairedServiceNodes]
+    : branch.repairedServiceNodes;
+  return {
+    ...branch,
+    pool: nextPool,
+    powerRes: outcome.powerRes ?? branch.powerRes,
+    repairedServiceNodes,
+    paidMachines,
+  };
+};
+
+const appendQualityMachineOutcomesForFurniture = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: SkillClosureView;
+  readonly branch: SkillQualityBranch;
+  readonly furnId: string;
+  readonly segments: readonly PowerPhaseSegment[];
+  readonly skills: ReadonlyMap<string, number>;
+  readonly quality: string;
+  readonly level: number;
+  readonly durationGameSeconds: number;
+  readonly nextBranches: SkillQualityBranch[];
+}): void => {
+  const { index, state, branch, furnId, segments, skills, quality, level, durationGameSeconds, nextBranches } = params;
+  if (branch.paidMachines.has(furnId) || poolFurnitureCount(branch.pool, furnId) < 1) {
+    return;
+  }
+  const def = index.registry.furniture.get(furnId);
+  if (!(def?.workstation && isMachine(def) && (def.workstation.qualities[quality] ?? 0) >= level)) {
+    return;
+  }
+  const outcomes = simulateMachineOptionsForStation({
+    index,
+    state,
+    postSpendPool: branch.pool,
+    segments,
+    sOpt: { furnId, bonus: def.workstation.workFactorBonus, powered: true },
+    durationGameSeconds,
+    skills,
+  });
+  for (const outcome of outcomes) {
+    const nextBranch = applyQualityMachineOutcomeToBranch(branch, furnId, outcome);
+    if (nextBranch) {
+      nextBranches.push(nextBranch);
+    }
+  }
+};
+
+const expandSkillBranchMachinesForQuality = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: SkillClosureView;
+  readonly branch: SkillQualityBranch;
+  readonly segments: readonly PowerPhaseSegment[];
+  readonly skills: ReadonlyMap<string, number>;
+  readonly quality: string;
+  readonly level: number;
+  readonly durationGameSeconds: number;
+  readonly nextBranches: SkillQualityBranch[];
+}): void => {
+  for (const furnIds of params.index.furnitureByWorkstation.values()) {
+    for (const furnId of furnIds) {
+      appendQualityMachineOutcomesForFurniture({ ...params, furnId });
+    }
+  }
+};
+
+const expandSkillQualityForBranch = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: SkillClosureView;
+  readonly branch: SkillQualityBranch;
+  readonly segments: readonly PowerPhaseSegment[];
+  readonly skills: ReadonlyMap<string, number>;
+  readonly quality: string;
+  readonly level: number;
+  readonly durationGameSeconds: number;
+  readonly nextBranches: SkillQualityBranch[];
+}): void => {
+  const { index, state, branch, segments, skills, quality, level, durationGameSeconds, nextBranches } = params;
+  if (
+    isQualityCoveredFreeInBranch({
+      index,
+      state,
+      pool: branch.pool,
+      paidMachines: branch.paidMachines,
+      quality,
+      level,
+    })
+  ) {
+    nextBranches.push(branch);
+    return;
+  }
+  if (expandSkillBranchToolsForQuality({ index, branch, quality, level, durationGameSeconds, nextBranches })) {
+    return;
+  }
+  expandSkillBranchMachinesForQuality({
+    index,
+    state,
+    branch,
+    segments,
+    skills,
+    quality,
+    level,
+    durationGameSeconds,
+    nextBranches,
+  });
+};
+
+const seedInitialSkillQualityBranch = (
+  postSpendPool: MutableFinitePool,
+  sOpt: { readonly furnId: string | undefined },
+  mRun: MachineRunOutcome,
+): SkillQualityBranch | undefined => {
+  const hasService = mRun.repairedServiceNodes.length > 0;
+  const evalPool = hasService || mRun.powerRes !== undefined ? cloneFinitePool(postSpendPool) : postSpendPool;
+  if (hasService && !applyWitnessServiceRepairToPool(evalPool, mRun.repairedServiceNodes)) {
+    return undefined;
+  }
+  if (mRun.powerRes !== undefined) {
+    applyPowerRunResultToPool(evalPool, mRun.powerRes);
+  }
+  const initialPaidMachines = new Set<string>();
+  if (sOpt.furnId !== undefined) {
+    initialPaidMachines.add(sOpt.furnId);
+  }
+  return {
+    pool: evalPool,
+    powerRes: mRun.powerRes,
+    repairedServiceNodes: mRun.repairedServiceNodes,
+    paidTools: new Set(),
+    paidMachines: initialPaidMachines,
+    usedCellBins: new Map(),
+    usedCellsByItem: new Map(),
+    cellDrains: [],
+  };
+};
+
+const appendOperatingPlansForMachineRun = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly recipe: RecipeDef;
+  readonly postSpendPool: MutableFinitePool;
+  readonly state: SkillClosureView;
+  readonly segments: readonly PowerPhaseSegment[];
+  readonly skills: ReadonlyMap<string, number>;
+  readonly sOpt: { readonly furnId: string | undefined; readonly bonus: number; readonly powered: boolean };
+  readonly durationGameSeconds: number;
+  readonly mRun: MachineRunOutcome;
+  readonly plans: OperatingCostPlan[];
+}): void => {
+  const { index, recipe, postSpendPool, state, segments, skills, sOpt, durationGameSeconds, mRun, plans } = params;
+  const initial = seedInitialSkillQualityBranch(postSpendPool, sOpt, mRun);
+  if (!initial) {
+    return;
+  }
+  let branches: SkillQualityBranch[] = [initial];
+  for (const [quality, level] of Object.entries(recipe.qualities)) {
+    const nextBranches: SkillQualityBranch[] = [];
+    for (const branch of branches) {
+      expandSkillQualityForBranch({
+        index,
+        state,
+        branch,
+        segments,
+        skills,
+        quality,
+        level,
+        durationGameSeconds,
+        nextBranches,
+      });
+    }
+    if (nextBranches.length === 0) {
+      return;
+    }
+    branches = nextBranches;
+  }
+  const seen = new Set<string>();
+  for (const branch of branches) {
+    const key = skillOperatingPlanKey(branch.powerRes, branch.repairedServiceNodes, branch.cellDrains);
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    plans.push({
+      machineWitnessResult: branch.powerRes,
+      repairedServiceNodes: branch.repairedServiceNodes.length > 0 ? branch.repairedServiceNodes : undefined,
+      cellDrains: branch.cellDrains,
+      durationGameSeconds,
+    });
+  }
+};
+
+const appendOperatingPlansForStation = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly recipe: RecipeDef;
+  readonly postSpendPool: MutableFinitePool;
+  readonly state: SkillClosureView;
+  readonly segments: readonly PowerPhaseSegment[];
+  readonly skills: ReadonlyMap<string, number>;
+  readonly sOpt: { readonly furnId: string | undefined; readonly bonus: number; readonly powered: boolean };
+  readonly plans: OperatingCostPlan[];
+}): void => {
+  const { index, recipe, postSpendPool, state, segments, skills, sOpt, plans } = params;
+  const durationGameSeconds = recipeWorkDurationSeconds(index.registry, recipe, skills, sOpt.bonus);
+  const machineRuns = simulateMachineOptionsForStation({
+    index,
+    state,
+    postSpendPool,
+    segments,
+    sOpt,
+    durationGameSeconds,
+    skills,
+  });
+  for (const mRun of machineRuns) {
+    appendOperatingPlansForMachineRun({
+      index,
+      recipe,
+      postSpendPool,
+      state,
+      segments,
+      skills,
+      sOpt,
+      durationGameSeconds,
+      mRun,
+      plans,
+    });
+  }
+};
+
+/**
+ * Checks surviving workstations, surviving tools (deduplicated by tool identity as in `crafting.ts#craftFuel`),
+ * shared finite power witnesses, and individual physical consumable cell bins against `postSpendPool`
+ * (AFTER spending component inputs so consumed tools/cells cannot self-serve).
+ */
+const resolveOperatingCostPlans = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly recipe: RecipeDef;
+  readonly postSpendPool: MutableFinitePool;
+  readonly state: SkillClosureView;
+  readonly segments: readonly PowerPhaseSegment[];
+  readonly skills: ReadonlyMap<string, number>;
+}): OperatingCostPlan[] => {
+  const { index, recipe, postSpendPool, state, segments, skills } = params;
+  if (!heatAvailable(0)) {
+    return [];
+  }
+  const stationOpts = resolveStationOptions(index, recipe, postSpendPool);
+  const plans: OperatingCostPlan[] = [];
+  for (const sOpt of stationOpts) {
+    appendOperatingPlansForStation({ index, recipe, postSpendPool, state, segments, skills, sOpt, plans });
+  }
+  return plans;
+};
+
+const repairTargetPresentInPool = (pool: MutableFinitePool, recipe: RecipeDef): boolean => {
+  const { repair } = recipe;
+  if (!repair) {
+    return false;
+  }
+  if (repair.entity !== undefined) {
+    return poolFurnitureCount(pool, repair.entity) >= 1;
+  }
+  if (repair.block !== undefined) {
+    return (pool.stock.get(`${BLOCK_PREFIX}${repair.block}`) ?? 0) >= 1;
+  }
+  return 'item' in recipe.result && (pool.stock.get(recipe.result.item) ?? 0) >= 1;
+};
+
+const consumeDamagedFurnitureSlot = (
+  slots: DamagedFurnitureSlot[] | undefined,
+  ceiling: number,
+  gain: number,
+): boolean => {
+  if (!slots || slots.length === 0) {
+    return false;
+  }
+  const targetDamageFloor = damageAtCondition(ceiling, slots[0]!.durability);
+  const slot = slots.find((s) => s.count > 0 && s.damage > targetDamageFloor + EPSILON);
+  if (!slot) {
+    return false;
+  }
+  const nextDamage = Math.max(targetDamageFloor, slot.damage - gain);
+  slot.count -= 1;
+  if (nextDamage > EPSILON) {
+    addDamagedFurnitureSlot({
+      map: new Map([['_', slots]]),
+      furnitureId: '_',
+      count: 1,
+      damage: nextDamage,
+      durability: slot.durability,
+    });
+  }
+  return true;
+};
+
+const consumeDamagedBlockSlot = (slots: DamagedBlockSlot[] | undefined, ceiling: number, gain: number): boolean => {
+  if (!slots || slots.length === 0) {
+    return false;
+  }
+  const targetDamageFloor = damageAtCondition(ceiling, slots[0]!.durability);
+  const slot = slots.find((s) => s.count > 0 && s.damage > targetDamageFloor + EPSILON);
+  if (!slot) {
+    return false;
+  }
+  const nextDamage = Math.max(targetDamageFloor, slot.damage - gain);
+  slot.count -= 1;
+  if (nextDamage > EPSILON) {
+    addDamagedBlockSlot({
+      map: new Map([['_', slots]]),
+      blockId: '_',
+      count: 1,
+      damage: nextDamage,
+      durability: slot.durability,
+    });
+  }
+  return true;
+};
+
+const consumeDamagedItemSlot = (slots: DamagedItemSlot[] | undefined, ceiling: number, gain: number): boolean => {
+  if (!slots || slots.length === 0) {
+    return false;
+  }
+  const slot = slots.find((s) => s.count > 0 && s.condition < ceiling - EPSILON);
+  if (!slot) {
+    return false;
+  }
+  const nextCond = Math.min(ceiling, slot.condition + gain);
+  slot.count -= 1;
+  // Preserve residual condition when `ceiling < 1` so subsequent wear starts from `ceiling`, not pristine `1`.
+  if (nextCond < 1 - EPSILON) {
+    addDamagedItemSlot(new Map([['_', slots]]), '_', 1, nextCond);
+  }
+  return true;
+};
+
+const consumeOneFiniteRepairTarget = (
+  registry: Registry,
+  pool: MutableFinitePool,
+  recipe: RecipeDef,
+  skills: ReadonlyMap<string, number>,
+): boolean => {
+  const { repair } = recipe;
+  if (!(repair && repairTargetPresentInPool(pool, recipe))) {
+    return false;
+  }
+  const ceiling = safeRepairCeiling(registry, recipe);
+  const repairSkillLevel = claimed(registry.skills, repair.skill)
+    ? (skills.get(repair.skill) ?? SKILL_LEVEL_MIN)
+    : SKILL_LEVEL_MIN;
+  const gain = repair.amount + repair.perSkill * skillEffectLevel(repairSkillLevel);
+  if (gain <= 0) {
+    return false;
+  }
+  if (repair.entity !== undefined) {
+    return consumeDamagedFurnitureSlot(pool.damagedFurniture.get(repair.entity), ceiling, gain);
+  }
+  if (repair.block !== undefined) {
+    return consumeDamagedBlockSlot(pool.damagedBlocks.get(repair.block), ceiling, gain);
+  }
+  if (!('item' in recipe.result)) {
+    return false;
+  }
+  return consumeDamagedItemSlot(pool.damagedItems.get(recipe.result.item), ceiling, gain);
+};
+
+// ---- Priority Queue & Search State Representation ----
+
+interface ProgSnapshot {
+  readonly levels: Map<string, number>;
+  readonly practice: Map<string, number>;
+  readonly charState?: Readonly<CharacterState> | undefined;
+}
+
+interface SearchNode {
+  readonly prog: ProgSnapshot;
+  readonly pool: MutableFinitePool;
+  readonly finiteCost: number;
+  readonly priorityKey: readonly [number, number, number];
+}
+
+const projectPositiveEntries = (src: ReadonlyMap<string, number>, keys: Iterable<string>): Map<string, number> => {
+  const out = new Map<string, number>();
+  for (const key of keys) {
+    const v = src.get(key);
+    if (v !== undefined && v > 0) {
+      out.set(key, v);
+    }
+  }
+  return out;
+};
+
+const projectDamagedMap = <T extends object>(
+  src: ReadonlyMap<string, readonly T[]>,
+  keys: Iterable<string>,
+): Map<string, T[]> => {
+  const out = new Map<string, T[]>();
+  for (const key of keys) {
+    const list = src.get(key);
+    if (list && list.length > 0) {
+      out.set(
+        key,
+        list.map((s) => ({ ...s })),
+      );
+    }
+  }
+  return out;
+};
+
+const projectConeStockMap = (
+  basePool: MutableFinitePool,
+  cone: RelevanceCone,
+  index: StaticReachabilityIndex,
+  replenishingItems: ReadonlySet<string>,
+): Map<string, number> => {
+  const stock = projectPositiveEntries(basePool.stock, cone.items);
+  const copyStock = (k: string) => {
+    const v = basePool.stock.get(k);
+    if (v !== undefined && v > 0) {
+      stock.set(k, v);
+    }
+  };
+  for (const id of replenishingItems) {
+    stock.set(id, Number.POSITIVE_INFINITY);
+  }
+  for (const fId of cone.furniture) {
+    copyStock(`${FURN_REM_PREFIX}${fId}`);
+    copyStock(`${FURN_FIXED_PREFIX}${fId}`);
+    copyStock(`${FURN_ESS_PREFIX}${fId}`);
+    copyStock(`${PROD_FURN_PREFIX}${fId}`);
+    for (const slot of index.partBlueprintByFurniture.get(fId)?.slots ?? []) {
+      copyStock(`${SLOT_PREFIX}${fId}:${slot.id}`);
+    }
+  }
+  for (const bId of cone.blocks) {
+    copyStock(`${BLOCK_PREFIX}${bId}`);
+  }
+  for (const bId of cone.boardings) {
+    copyStock(`${BOARDING_PREFIX}${bId}`);
+  }
+  for (const vKey of cone.vehicleKeys) {
+    copyStock(vKey);
+  }
+  for (const bId of cone.lootBudgets) {
+    copyStock(`${LOOT_PREFIX}${bId}`);
+  }
+  for (const gId of cone.choiceGroups) {
+    copyStock(`${CHOICE_PREFIX}${gId}`);
+  }
+  for (const aId of cone.actorDamageIds) {
+    copyStock(`${ACTOR_DMG_PREFIX}${aId}`);
+  }
+  return stock;
+};
+
+const seedWitnessNodesPowerMaps = (params: {
+  readonly witness: PowerGridWitness;
+  readonly cone: RelevanceCone;
+  readonly powerGenFuel: Map<string, number>;
+  readonly powerBatWh: Map<string, number>;
+}): void => {
+  const { witness, cone, powerGenFuel, powerBatWh } = params;
+  const allNodes = [...witness.nodes, ...witness.helperPools.flatMap((p) => p.candidateMembers.flat())];
+  for (const node of allNodes) {
+    if (node.device.kind === 'generator' && cone.powerGenIds.has(node.id)) {
+      powerGenFuel.set(node.id, node.fuelLitres);
+    } else if (node.device.kind === 'battery' && cone.powerBatIds.has(node.id)) {
+      powerBatWh.set(node.id, node.device.capacityWh * Math.max(0, Math.min(1, node.storedShare)));
+    }
+  }
+};
+
+const seedConeWitnessPowerMaps = (
+  state: SkillClosureView,
+  cone: RelevanceCone,
+): { readonly powerGenFuel: Map<string, number>; readonly powerBatWh: Map<string, number> } => {
+  const powerGenFuel = new Map<string, number>();
+  const powerBatWh = new Map<string, number>();
+  for (const mId of cone.machines) {
+    if (hasUnconditionalInfiniteWitness(state, mId)) {
+      continue;
+    }
+    for (const witness of witnessesForFurniture(state, mId)) {
+      seedWitnessNodesPowerMaps({ witness, cone, powerGenFuel, powerBatWh });
+    }
+  }
+  return { powerGenFuel, powerBatWh };
+};
+
+const applyConePowerOverrides = (
+  target: Map<string, number>,
+  source: ReadonlyMap<string, number>,
+  allowed: ReadonlySet<string>,
+): void => {
+  for (const [k, v] of source) {
+    if (allowed.has(k)) {
+      target.set(k, v <= EPSILON ? 0 : v);
+    }
+  }
+};
+
+const projectConeEmbeddedDonors = (
+  donors: readonly EmbeddedDonorPoolEntry[],
+  cone: RelevanceCone,
+): EmbeddedDonorPoolEntry[] => {
+  const projected: EmbeddedDonorPoolEntry[] = [];
+  for (const donor of donors) {
+    if (
+      donor.remainingCount > 0 &&
+      (cone.items.has(donor.item) || donor.liquids.some((l) => cone.liquids.has(l.liquid)))
+    ) {
+      projected.push({ ...donor, liquids: donor.liquids });
+    }
+  }
+  return projected;
+};
+
+const projectPoolForCone = (params: {
+  readonly basePool: MutableFinitePool;
+  readonly cone: RelevanceCone;
+  readonly index: StaticReachabilityIndex;
+  readonly state: SkillClosureView;
+  readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+}): MutableFinitePool => {
+  const { basePool, cone, index, state, replenishing } = params;
+  const stock = projectConeStockMap(basePool, cone, index, replenishing.items);
+  const liquids = projectPositiveEntries(basePool.liquids, cone.liquids);
+  for (const liq of replenishing.liquids) {
+    liquids.set(liq, Number.POSITIVE_INFINITY);
+  }
+  const consumableCells = projectDamagedMap(basePool.consumableCells, cone.consumables);
+  for (const id of replenishing.items) {
+    const def = index.registry.items.get(id);
+    if (def?.consumable && cone.consumables.has(id)) {
+      consumableCells.set(id, [{ count: Number.POSITIVE_INFINITY, charge: def.consumable.capacity }]);
+    }
+  }
+  const { powerGenFuel, powerBatWh } = seedConeWitnessPowerMaps(state, cone);
+  applyConePowerOverrides(powerGenFuel, basePool.powerGenFuel, cone.powerGenIds);
+  applyConePowerOverrides(powerBatWh, basePool.powerBatWh, cone.powerBatIds);
+  const damagedItems = projectDamagedMap(basePool.damagedItems, cone.damagedItems);
+  const damagedFurniture = projectDamagedMap(basePool.damagedFurniture, cone.damagedFurniture);
+  const damagedBlocks = projectDamagedMap(basePool.damagedBlocks, cone.damagedBlocks);
+  const embeddedDonors = projectConeEmbeddedDonors(basePool.embeddedDonors, cone);
+  return {
+    stock,
+    liquids,
+    consumableCells,
+    powerGenFuel,
+    powerBatWh,
+    repairedPowerNodes: new Set(basePool.repairedPowerNodes),
+    committedChoiceCounts: new Map(),
+    unlockedConditionals: new Set(),
+    damagedItems,
+    damagedFurniture,
+    damagedBlocks,
+    embeddedDonors,
+    learnedRecipes: new Set(basePool.learnedRecipes),
+  };
+};
+
+const compareNodePriority = (a: SearchNode, b: SearchNode): number => {
+  // Higher total levels raised first, then higher progress ratio toward goal, then lower finite cost.
+  if (a.priorityKey[0] !== b.priorityKey[0]) {
+    return b.priorityKey[0] - a.priorityKey[0];
+  }
+  if (Math.abs(a.priorityKey[1] - b.priorityKey[1]) > EPSILON) {
+    return b.priorityKey[1] - a.priorityKey[1];
+  }
+  return a.priorityKey[2] - b.priorityKey[2];
+};
+
+interface PriorityQueue<T> {
+  readonly size: () => number;
+  readonly push: (item: T) => void;
+  readonly pop: () => T | undefined;
+}
+
+const createPriorityQueue = <T>(compare: (a: T, b: T) => number): PriorityQueue<T> => {
+  const items: T[] = [];
+  const siftDown = (startIdx: number): void => {
+    let idx = startIdx;
+    const len = items.length;
+    while (true) {
+      const left = idx * 2 + 1;
+      const right = left + 1;
+      let smallest = idx;
+      if (left < len && compare(items[left]!, items[smallest]!) < 0) {
+        smallest = left;
+      }
+      if (right < len && compare(items[right]!, items[smallest]!) < 0) {
+        smallest = right;
+      }
+      if (smallest === idx) {
+        break;
+      }
+      const tmp = items[idx]!;
+      items[idx] = items[smallest]!;
+      items[smallest] = tmp;
+      idx = smallest;
+    }
+  };
+  return {
+    size: () => items.length,
+    push: (item: T) => {
+      items.push(item);
+      let idx = items.length - 1;
+      while (idx > 0) {
+        const parent = (idx - 1) >> 1;
+        if (compare(items[idx]!, items[parent]!) >= 0) {
+          break;
+        }
+        const tmp = items[idx]!;
+        items[idx] = items[parent]!;
+        items[parent] = tmp;
+        idx = parent;
+      }
+    },
+    pop: () => {
+      if (items.length === 0) {
+        return;
+      }
+      const top = items[0]!;
+      const last = items.pop()!;
+      if (items.length > 0) {
+        items[0] = last;
+        siftDown(0);
+      }
+      return top;
+    },
+  };
+};
+
+interface ProjectedKeys {
+  readonly roles: readonly string[];
+  readonly stockKeys: readonly string[];
+  readonly liquidKeys: readonly string[];
+  readonly consumableKeys: readonly string[];
+  readonly powerGenKeys: readonly string[];
+  readonly powerBatKeys: readonly string[];
+  readonly witnessChoiceGroupKeys: readonly string[];
+  readonly damagedItemKeys: readonly string[];
+  readonly damagedFurnitureKeys: readonly string[];
+  readonly damagedBlockKeys: readonly string[];
+}
+
+const buildProjectedKeys = (
+  cone: RelevanceCone,
+  index: StaticReachabilityIndex,
+  world: WorldSources,
+): ProjectedKeys => {
+  const stockKeySet = new Set<string>();
+  for (const id of cone.items) {
+    stockKeySet.add(id);
+  }
+  for (const fId of cone.furniture) {
+    stockKeySet.add(`${FURN_REM_PREFIX}${fId}`);
+    stockKeySet.add(`${FURN_FIXED_PREFIX}${fId}`);
+    stockKeySet.add(`${FURN_ESS_PREFIX}${fId}`);
+    stockKeySet.add(`${PROD_FURN_PREFIX}${fId}`);
+    for (const slot of index.partBlueprintByFurniture.get(fId)?.slots ?? []) {
+      stockKeySet.add(`${SLOT_PREFIX}${fId}:${slot.id}`);
+    }
+  }
+  for (const bId of cone.blocks) {
+    stockKeySet.add(`${BLOCK_PREFIX}${bId}`);
+  }
+  for (const bId of cone.boardings) {
+    stockKeySet.add(`${BOARDING_PREFIX}${bId}`);
+  }
+  for (const vKey of cone.vehicleKeys) {
+    stockKeySet.add(vKey);
+  }
+  for (const lId of cone.lootBudgets) {
+    stockKeySet.add(`${LOOT_PREFIX}${lId}`);
+  }
+  for (const cId of cone.choiceGroups) {
+    stockKeySet.add(`${CHOICE_PREFIX}${cId}`);
+  }
+  for (const aId of cone.actorDamageIds) {
+    stockKeySet.add(`${ACTOR_DMG_PREFIX}${aId}`);
+  }
+  const trackedChoiceGroups = new Set<string>(cone.witnessChoiceTags.keys());
+  for (const gId of cone.choiceGroups) {
+    if (world.placementChoiceGroups.get(gId)?.variantCaps !== undefined) {
+      trackedChoiceGroups.add(gId);
+    }
+  }
+  return {
+    roles: [...cone.roles].sort(compareCodeUnits),
+    stockKeys: [...stockKeySet].sort(compareCodeUnits),
+    liquidKeys: [...cone.liquids].sort(compareCodeUnits),
+    consumableKeys: [...cone.consumables].sort(compareCodeUnits),
+    powerGenKeys: [...cone.powerGenIds].sort(compareCodeUnits),
+    powerBatKeys: [...cone.powerBatIds].sort(compareCodeUnits),
+    witnessChoiceGroupKeys: [...trackedChoiceGroups].sort(compareCodeUnits),
+    damagedItemKeys: [...cone.damagedItems].sort(compareCodeUnits),
+    damagedFurnitureKeys: [...cone.damagedFurniture].sort(compareCodeUnits),
+    damagedBlockKeys: [...cone.damagedBlocks].sort(compareCodeUnits),
+  };
+};
+
+const extractNumericPoolVector = (pool: MutableFinitePool, keys: ProjectedKeys): number[] => {
+  const vec: number[] = [];
+  for (const k of keys.stockKeys) {
+    vec.push(pool.stock.get(k) ?? 0);
+  }
+  for (const k of keys.liquidKeys) {
+    vec.push(canonNum(pool.liquids.get(k) ?? 0));
+  }
+  for (const k of keys.powerGenKeys) {
+    vec.push(canonNum(pool.powerGenFuel.get(k) ?? 0));
+  }
+  for (const k of keys.powerBatKeys) {
+    vec.push(canonNum(pool.powerBatWh.get(k) ?? 0));
+  }
+  return vec;
+};
+
+const appendCommittedChoiceKeys = (pool: MutableFinitePool, keys: ProjectedKeys, parts: string[]): void => {
+  if (keys.witnessChoiceGroupKeys.length === 0 || pool.committedChoiceCounts.size === 0) {
+    return;
+  }
+  const tracked = new Set(keys.witnessChoiceGroupKeys);
+  const byGroup = new Map<string, string[]>();
+  for (const [k, cnt] of pool.committedChoiceCounts) {
+    if (cnt <= 0) {
+      continue;
+    }
+    const sep = k.indexOf('\0');
+    const gId = k.slice(0, sep);
+    if (!tracked.has(gId)) {
+      continue;
+    }
+    const vIdx = k.slice(sep + 1);
+    let list = byGroup.get(gId);
+    if (!list) {
+      list = [];
+      byGroup.set(gId, list);
+    }
+    list.push(`${vIdx}:${cnt}`);
+  }
+  for (const gId of keys.witnessChoiceGroupKeys) {
+    const entries = byGroup.get(gId);
+    if (entries && entries.length > 0) {
+      entries.sort(compareCodeUnits);
+      parts.push(`ch:${gId}=${entries.join(',')}`);
+    }
+  }
+};
+
+const appendDiscreteCellAndChoiceKeys = (pool: MutableFinitePool, keys: ProjectedKeys, parts: string[]): void => {
+  for (const k of keys.consumableKeys) {
+    const bins = (pool.consumableCells.get(k) ?? [])
+      .filter((b) => b.count > 0)
+      .map((b) => `${canonNum(b.charge)}:${b.count}`)
+      .sort(compareCodeUnits);
+    if (bins.length > 0) {
+      parts.push(`cc:${k}=${bins.join(',')}`);
+    }
+  }
+  if (pool.repairedPowerNodes.size > 0) {
+    parts.push(`rp:${[...pool.repairedPowerNodes].sort(compareCodeUnits).join(',')}`);
+  }
+  appendCommittedChoiceKeys(pool, keys, parts);
+  if (pool.unlockedConditionals.size > 0) {
+    parts.push(`uc:${[...pool.unlockedConditionals].sort((a, b) => a - b).join(',')}`);
+  }
+  if (pool.learnedRecipes.size > 0) {
+    parts.push(`lr:${[...pool.learnedRecipes].sort(compareCodeUnits).join(',')}`);
+  }
+};
+
+const appendDiscreteDamageAndDonorKeys = (pool: MutableFinitePool, keys: ProjectedKeys, parts: string[]): void => {
+  for (const k of keys.damagedItemKeys) {
+    const slots = (pool.damagedItems.get(k) ?? [])
+      .filter((s) => s.count > 0)
+      .map((s) => `${canonNum(s.condition)}:${s.count}`)
+      .sort(compareCodeUnits);
+    if (slots.length > 0) {
+      parts.push(`di:${k}=${slots.join(',')}`);
+    }
+  }
+  for (const k of keys.damagedFurnitureKeys) {
+    const slots = (pool.damagedFurniture.get(k) ?? [])
+      .filter((s) => s.count > 0)
+      .map((s) => `${canonNum(s.damage)}/${s.durability}:${s.count}`)
+      .sort(compareCodeUnits);
+    if (slots.length > 0) {
+      parts.push(`df:${k}=${slots.join(',')}`);
+    }
+  }
+  for (const k of keys.damagedBlockKeys) {
+    const slots = (pool.damagedBlocks.get(k) ?? [])
+      .filter((s) => s.count > 0)
+      .map((s) => `${canonNum(s.damage)}/${s.durability}:${s.count}`)
+      .sort(compareCodeUnits);
+    if (slots.length > 0) {
+      parts.push(`db:${k}=${slots.join(',')}`);
+    }
+  }
+  const donors = pool.embeddedDonors
+    .filter((d) => d.remainingCount > 0)
+    .map((d) => embeddedDonorSignature(d.item, { count: d.remainingCount, liquids: d.liquids, burnShare: d.burnShare }))
+    .sort(compareCodeUnits);
+  if (donors.length > 0) {
+    parts.push(`em:${donors.join(';')}`);
+  }
+};
+
+const discretePoolExtrasKey = (pool: MutableFinitePool, keys: ProjectedKeys): string => {
+  const parts: string[] = [];
+  appendDiscreteCellAndChoiceKeys(pool, keys, parts);
+  appendDiscreteDamageAndDonorKeys(pool, keys, parts);
+  return parts.join('|');
+};
+
+const progKeyFor = (prog: ProgSnapshot, roles: readonly string[], registry: Registry): string =>
+  roles
+    .map((role) => {
+      const lvl = prog.levels.get(role) ?? 0;
+      const prac = canonNum(prog.practice.get(role) ?? 0);
+      const skillId = claimed(registry.skills, role)?.id;
+      const waiting =
+        skillId !== undefined && prog.charState?.waitingPractice[skillId]
+          ? prog.charState.waitingPractice[skillId]!.map((w) => `${w.tier}:${canonNum(w.amount)}`).join(',')
+          : '';
+      return `${role}=${lvl}+${prac}${waiting ? `[${waiting}]` : ''}`;
+    })
+    .join(';');
+
+const vectorDominates = (a: readonly number[], b: readonly number[]): boolean => {
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i]! < b[i]! - EPSILON) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const waitingPracticeKey = (prog: ProgSnapshot, skillId: string): string =>
+  (prog.charState?.waitingPractice[skillId] ?? []).map((w) => `${w.tier}:${canonNum(w.amount)}`).join(',');
+
+const roleProgDominates = (a: ProgSnapshot, b: ProgSnapshot, role: string, registry: Registry): boolean => {
+  const aLvl = a.levels.get(role) ?? 0;
+  const bLvl = b.levels.get(role) ?? 0;
+  if (aLvl < bLvl) {
+    return false;
+  }
+  if (aLvl > bLvl) {
+    return true;
+  }
+  if ((a.practice.get(role) ?? 0) < (b.practice.get(role) ?? 0) - EPSILON) {
+    return false;
+  }
+  const skillId = claimed(registry.skills, role)?.id;
+  return skillId === undefined || waitingPracticeKey(a, skillId) === waitingPracticeKey(b, skillId);
+};
+
+const progDominates = (a: ProgSnapshot, b: ProgSnapshot, roles: readonly string[], registry: Registry): boolean =>
+  roles.every((role) => roleProgDominates(a, b, role, registry));
+
+const indexVehiclePartKeysByItem = (index: StaticReachabilityIndex, world: WorldSources): Map<string, string[]> => {
+  const out = new Map<string, string[]>();
+  for (const [vIdx, veh] of world.vehicles.entries()) {
+    for (const fit of cachedVehicleFittingPlan(index, veh.blueprint, veh.removed)) {
+      if (!fit.removable) {
+        continue;
+      }
+      let list = out.get(fit.part);
+      if (!list) {
+        list = [];
+        out.set(fit.part, list);
+      }
+      list.push(`${VEHICLE_PREFIX}${vIdx}:${fit.id}`);
+    }
+  }
+  return out;
+};
+
+const replaceCellCharge = (params: {
+  readonly pool: MutableFinitePool;
+  readonly itemId: string;
+  readonly fromCharge: number;
+  readonly toCharge: number;
+  readonly keepZero: boolean;
+}): boolean => {
+  const { pool, itemId, fromCharge, toCharge, keepZero } = params;
+  const list = pool.consumableCells.get(itemId);
+  if (!list) {
+    return false;
+  }
+  const bin = list.find((b) => b.count > 0 && Math.abs(b.charge - fromCharge) <= EPSILON);
+  if (!bin) {
+    return false;
+  }
+  if (bin.count === Number.POSITIVE_INFINITY) {
+    return true;
+  }
+  bin.count -= 1;
+  const kept = list.filter((b) => b.count > 0);
+  if (kept.length === 0) {
+    pool.consumableCells.delete(itemId);
+  } else {
+    pool.consumableCells.set(itemId, kept);
+  }
+  addConsumableCellBin({ map: pool.consumableCells, itemId, count: 1, charge: toCharge, keepZero });
+  return true;
+};
+
+const applyPowerRunResultToPool = (pool: MutableFinitePool, res: PowerWitnessRunResult): void => {
+  pool.powerGenFuel.clear();
+  for (const [k, v] of res.nextGenOwnFuelLitres) {
+    pool.powerGenFuel.set(k, v <= EPSILON ? 0 : v);
+  }
+  pool.powerBatWh.clear();
+  for (const [k, v] of res.nextBatteryStoredWh) {
+    pool.powerBatWh.set(k, v <= EPSILON ? 0 : v);
+  }
+  pool.liquids.clear();
+  for (const [k, v] of res.nextLiquidVolumeMicrolitres) {
+    if (v > EPSILON) {
+      pool.liquids.set(k, v);
+    }
+  }
+};
+
+const totalDamagedItemCount = (pool: MutableFinitePool, itemId: string): number => {
+  let total = 0;
+  for (const s of pool.damagedItems.get(itemId) ?? []) {
+    if (s.count === Number.POSITIVE_INFINITY) {
+      return Number.POSITIVE_INFINITY;
+    }
+    total += s.count;
+  }
+  return total;
+};
+
+const totalDamagedFurnitureCount = (pool: MutableFinitePool, furnitureId: string): number =>
+  (pool.damagedFurniture.get(furnitureId) ?? []).reduce((sum, s) => sum + s.count, 0);
+
+const totalDamagedBlockCount = (pool: MutableFinitePool, blockId: string): number =>
+  (pool.damagedBlocks.get(blockId) ?? []).reduce((sum, s) => sum + s.count, 0);
+
+const hasPositiveActivityPractice = (
+  act: { readonly practice?: number | undefined; readonly practicePerSimSecond?: number | undefined } | undefined,
+): boolean => (act?.practice ?? act?.practicePerSimSecond ?? 0) > EPSILON;
+
+const positiveActivityTier = (
+  act:
+    | {
+        readonly practice?: number | undefined;
+        readonly practicePerSimSecond?: number | undefined;
+        readonly tier?: number | undefined;
+      }
+    | undefined,
+): number => (hasPositiveActivityPractice(act) ? Math.min(SKILL_LEVEL_MAX, act?.tier ?? SKILL_LEVEL_MAX) : 0);
+
+const isZeroRecurringUnpoweredPlan = (op: OperatingCostPlan): boolean =>
+  op.machineWitnessResult === undefined && (op.repairedServiceNodes?.length ?? 0) === 0 && op.cellDrains.length === 0;
+
+const allRecipeInputsInfinite = (pool: MutableFinitePool, inputs: AggregatedInputs): boolean =>
+  [...inputs.items.keys()].every((id) => (pool.stock.get(id) ?? 0) === Number.POSITIVE_INFINITY) &&
+  [...inputs.liquids.keys()].every((liq) => (pool.liquids.get(liq) ?? 0) === Number.POSITIVE_INFINITY);
+
+const materializeFirstWitnessDeficit = (
+  deficits: readonly { readonly targets: readonly string[]; readonly need: number }[],
+  materializeTarget: (targetKeys: readonly string[], neededUnits: number) => SearchNode | undefined,
+): SearchNode | undefined => {
+  if (deficits.length === 0 || deficits.some((d) => d.targets.length === 0)) {
+    return undefined;
+  }
+  let firstStep: SearchNode | undefined;
+  for (const d of deficits) {
+    const step = materializeTarget(d.targets, d.need);
+    if (!step) {
+      return undefined;
+    }
+    firstStep ??= step;
+  }
+  return firstStep;
+};
+
+const syncPoolBinMap = <T extends object>(
+  dst: Map<string, T[]>,
+  from: ReadonlyMap<string, T[]>,
+  keys: ReadonlySet<string>,
+): void => {
+  for (const k of keys) {
+    const bins = from.get(k);
+    if (bins && bins.length > 0) {
+      dst.set(
+        k,
+        bins.map((b) => ({ ...b })),
+      );
+    } else {
+      dst.delete(k);
+    }
+  }
+};
+
+const syncDefinedMapKeys = <K, V>(dst: Map<K, V>, from: ReadonlyMap<K, V>, keys: ReadonlySet<K>): void => {
+  for (const k of keys) {
+    const v = from.get(k);
+    if (v !== undefined) {
+      dst.set(k, v);
+    }
+  }
+};
+
+const overlayEmbeddedDonorsIntoPool = (
+  target: MutableFinitePool,
+  cone: RelevanceCone,
+  src: MutableFinitePool,
+): void => {
+  const kept = target.embeddedDonors.filter(
+    (d) => !(cone.items.has(d.item) || d.liquids.some((l) => cone.liquids.has(l.liquid))),
+  );
+  target.embeddedDonors.length = 0;
+  target.embeddedDonors.push(...kept);
+  for (const d of src.embeddedDonors) {
+    if (d.remainingCount > 0) {
+      target.embeddedDonors.push({ ...d, liquids: d.liquids });
+    }
+  }
+};
+
+const embeddedDonorProfileKey = (d: EmbeddedDonorPoolEntry): string =>
+  `${d.item}@${canonNum(d.burnShare)}[${d.liquids
+    .map((l) => `${l.liquid}=${canonNum(l.volumeMicrolitres)}`)
+    .sort(compareCodeUnits)
+    .join(',')}]`;
+
+type WitnessSupplyStep =
+  | { readonly kind: 'budget'; readonly budgetId: string; readonly option: LootRollOption }
+  | {
+      readonly kind: 'choice';
+      readonly groupId: string;
+      readonly variantIdx: number;
+      readonly variant: PlacementVariantDelta;
+    }
+  | { readonly kind: 'furn'; readonly furnId: string }
+  | { readonly kind: 'boarding'; readonly boardingId: string }
+  | { readonly kind: 'vehicle'; readonly vIdx: number; readonly fitId: string }
+  | { readonly kind: 'item'; readonly itemId: string }
+  | { readonly kind: 'recipe'; readonly recipe: RecipeDef }
+  | { readonly kind: 'shot'; readonly calibre: string }
+  | { readonly kind: 'charger'; readonly chargerId: string; readonly cellId: string };
+
+/**
+ * Forward-only skill progression solver owned by one `runClosure`.
+ * Keeps an immutable base pool of direct non-exclusive finite sources and a monotonic zero-cost repeatable floor,
+ * solving each wave's merged relevance cones cleanly from `(repeatableFloor, basePool)` without greedy cross-unlock
+ * resource commits. Applies practice through runtime `Character` rules, shares physical power generators/batteries,
+ * liquids, individual consumable cells, exclusive placement/loot choices, surviving tools/targets, and atomic
+ * embedded-liquid donors, and reports any role whose search hit its state budget without reaching its goal.
+ */
+export class SkillProgressionEngine {
+  private readonly index: StaticReachabilityIndex;
+  private readonly world: WorldSources;
+  private readonly segments: readonly PowerPhaseSegment[];
+  private readonly hasProgressionContent: boolean;
+  private readonly templateChar: Character | undefined;
+  private readonly repeatableFloor = new Map<string, number>();
+  private readonly basePool: MutableFinitePool;
+  private readonly vehiclePartKeysByItem: ReadonlyMap<string, readonly string[]>;
+  private readonly winnerByRole = new Map<string, { readonly cone: RelevanceCone; readonly winner: SearchNode }>();
+  readonly unprovenRoles = new Set<string>();
+
+  getRepeatableFloor(): ReadonlyMap<string, number> {
+    return this.repeatableFloor;
+  }
+
+  constructor(index: StaticReachabilityIndex, world: WorldSources, startingSkills: ReadonlyMap<string, number>) {
+    this.index = index;
+    this.world = world;
+    const { registry } = index;
+    this.segments = buildPowerPhaseSegments(registry.dayCycle);
+    this.vehiclePartKeysByItem = indexVehiclePartKeysByItem(index, world);
+    this.hasProgressionContent = claimed(registry.skillProgression, 'progression') !== undefined;
+
+    for (const [role, level] of startingSkills) {
+      this.repeatableFloor.set(role, Math.max(SKILL_LEVEL_MIN, Math.min(SKILL_LEVEL_MAX, level)));
+    }
+    if (this.hasProgressionContent) {
+      this.templateChar = this.makeCharacterAt(this.repeatableFloor);
+    }
+    this.basePool = this.initBasePool();
+  }
+
+  private makeCharacterAt(levels: ReadonlyMap<string, number>): Character {
+    const char = new Character(this.index.registry);
+    const bySkillId: Record<string, number> = {};
+    for (const [role, level] of levels) {
+      const provider = claimed(this.index.registry.skills, role);
+      if (provider) {
+        bySkillId[provider.id] = Math.max(bySkillId[provider.id] ?? 0, level);
+      }
+    }
+    char.initializeProgression(bySkillId, []);
+    return char;
+  }
+
+  private seedFurnitureStock(stock: Map<string, number>): void {
+    const { index, world } = this;
+    for (const [furnitureId, totalCount] of world.directPlacedFurnitureCounts) {
+      const destCount = Math.min(totalCount, world.directDestructibleFurnitureCounts.get(furnitureId) ?? 0);
+      const essCount = Math.max(0, totalCount - destCount);
+      const remCount = Math.min(destCount, world.directRemovableFurnitureCounts.get(furnitureId) ?? 0);
+      const fixedCount = Math.max(0, destCount - remCount);
+      if (essCount > 0) {
+        addStock(stock, `${FURN_ESS_PREFIX}${furnitureId}`, essCount);
+      }
+      if (remCount > 0) {
+        addStock(stock, `${FURN_REM_PREFIX}${furnitureId}`, remCount);
+      }
+      if (fixedCount > 0) {
+        addStock(stock, `${FURN_FIXED_PREFIX}${furnitureId}`, fixedCount);
+      }
+      if (destCount > 0) {
+        for (const slot of index.partBlueprintByFurniture.get(furnitureId)?.slots ?? []) {
+          addStock(stock, `${SLOT_PREFIX}${furnitureId}:${slot.id}`, destCount);
+        }
+      }
+    }
+  }
+
+  private seedVehicleStock(stock: Map<string, number>): void {
+    const { index, world } = this;
+    for (const [vIdx, vehicle] of world.vehicles.entries()) {
+      for (const fitting of cachedVehicleFittingPlan(index, vehicle.blueprint, vehicle.removed)) {
+        if (fitting.removable) {
+          addStock(stock, `${VEHICLE_PREFIX}${vIdx}:${fitting.id}`, vehicle.count);
+        }
+      }
+    }
+  }
+
+  private seedWorldControlTokens(stock: Map<string, number>): void {
+    const { world } = this;
+    for (const budget of world.lootRollBudgets.values()) {
+      if (budget.initialRolls > 0) {
+        addStock(stock, `${LOOT_PREFIX}${budget.id}`, budget.initialRolls);
+      }
+    }
+    for (const group of world.placementChoiceGroups.values()) {
+      if (group.root) {
+        addStock(stock, `${CHOICE_PREFIX}${group.id}`, group.initialCount ?? 1);
+      }
+    }
+    for (const [actorId, count] of world.directActorDamageCounts) {
+      if (count > 0 && !world.replenishingActors.has(actorId)) {
+        addStock(stock, `${ACTOR_DMG_PREFIX}${actorId}`, count);
+      }
+    }
+  }
+
+  private initWorldStock(): Map<string, number> {
+    const { world } = this;
+    const stock = new Map<string, number>();
+    for (const [item, cap] of world.directFiniteItemCaps) {
+      addStock(stock, item, cap);
+    }
+    this.seedFurnitureStock(stock);
+    for (const blockId of world.directPlacedBlocks) {
+      stock.set(`${BLOCK_PREFIX}${blockId}`, Number.POSITIVE_INFINITY);
+    }
+    for (const [boardingId, count] of world.directPlacedBoardingCounts) {
+      addStock(stock, `${BOARDING_PREFIX}${boardingId}`, count);
+    }
+    this.seedVehicleStock(stock);
+    this.seedWorldControlTokens(stock);
+    return stock;
+  }
+
+  private initDamagedFurniturePool(): Map<string, DamagedFurnitureSlot[]> {
+    const { index, world } = this;
+    const damagedFurniture = new Map<string, DamagedFurnitureSlot[]>();
+    for (const [furnitureId, bins] of world.directDamagedFurnitureBins) {
+      const def = index.registry.furniture.get(furnitureId);
+      if (def && def.breach.durability > 0) {
+        for (const bin of bins) {
+          addDamagedFurnitureSlot({
+            map: damagedFurniture,
+            furnitureId,
+            count: bin.count,
+            damage: bin.wear * def.breach.durability,
+            durability: def.breach.durability,
+          });
+        }
+      }
+    }
+    return damagedFurniture;
+  }
+
+  private initEmbeddedDonorsPool(): EmbeddedDonorPoolEntry[] {
+    const embeddedDonors: EmbeddedDonorPoolEntry[] = [];
+    for (const [item, donors] of this.world.directEmbeddedCraftedDonors) {
+      for (const donor of donors) {
+        if (donor.count > 0) {
+          embeddedDonors.push({
+            item,
+            remainingCount: donor.count,
+            liquids: donor.liquids,
+            burnShare: donor.burnShare,
+          });
+        }
+      }
+    }
+    return embeddedDonors;
+  }
+
+  private initBasePool(): MutableFinitePool {
+    const { index, world } = this;
+    const liquids = new Map<string, number>();
+    for (const [liquid, vol] of world.directLiquidVolumeMicrolitres) {
+      addStock(liquids, liquid, vol, MAX_LIQUID_STOCK);
+    }
+    const consumableCells = new Map<string, ConsumableCellBin[]>();
+    for (const [itemId, bins] of world.directConsumableCellBins) {
+      const keepZero = Boolean(index.registry.items.get(itemId)?.consumable?.rechargeable);
+      for (const bin of bins) {
+        addConsumableCellBin({ map: consumableCells, itemId, count: bin.count, charge: bin.charge, keepZero });
+      }
+    }
+    const damagedItems = new Map<string, DamagedItemSlot[]>();
+    for (const [itemId, bins] of world.directDamagedItemBins) {
+      for (const bin of bins) {
+        addDamagedItemSlot(damagedItems, itemId, bin.count, bin.condition);
+      }
+    }
+    return {
+      stock: this.initWorldStock(),
+      liquids,
+      consumableCells,
+      powerGenFuel: new Map(),
+      powerBatWh: new Map(),
+      repairedPowerNodes: new Set(),
+      committedChoiceCounts: new Map(),
+      unlockedConditionals: new Set(),
+      damagedItems,
+      damagedFurniture: this.initDamagedFurniturePool(),
+      damagedBlocks: new Map(),
+      embeddedDonors: this.initEmbeddedDonorsPool(),
+      learnedRecipes: new Set(),
+    };
+  }
+
+  private thresholdAt(level: number): number {
+    return this.hasProgressionContent ? practiceForNextLevel(this.index.registry, level) : 10 * (level + 1);
+  }
+
+  private effectivePracticeGain(amount: number): number {
+    if (!this.templateChar) {
+      return amount;
+    }
+    return modified('practice.gain', amount, this.templateChar, {
+      attributes: claimed(this.index.registry.skillProgression, 'progression')?.attributes?.practice,
+    });
+  }
+
+  private flushWaitingRecoveryOn(character: Character, skillId: string): void {
+    if (!this.index.registry.skills.get(skillId)?.waitingRecovery) {
+      return;
+    }
+    const waitingTotal = (snap: Readonly<CharacterState>) =>
+      (snap.waitingPractice[skillId] ?? []).reduce((s, r) => s + r.amount, 0);
+    for (let i = 0; i < MAX_WAITING_SLEEP_CYCLES; i += 1) {
+      const before = character.snapshotState();
+      if ((before.waitingPractice[skillId]?.length ?? 0) === 0) {
+        break;
+      }
+      const beforeLvl = character.skills[skillId]!;
+      const beforePrac = character.practice[skillId]!;
+      const beforeAmt = waitingTotal(before);
+      character.convertSleepingRecovery(
+        { fatigue: 100, calories: 100, hydration: 100 },
+        { fatigue: 0, calories: 100, hydration: 100 },
+      );
+      const afterAmt = waitingTotal(character.snapshotState());
+      const unchanged =
+        character.skills[skillId]! === beforeLvl &&
+        Math.abs(character.practice[skillId]! - beforePrac) <= EPSILON &&
+        Math.abs(afterAmt - beforeAmt) <= EPSILON;
+      if (unchanged) {
+        break;
+      }
+    }
+  }
+
+  private computeRepeatableReachableLevel(role: string, curLevel: number, tier: number): number {
+    const clampedTier = Math.min(SKILL_LEVEL_MAX, Math.max(SKILL_LEVEL_MIN, tier));
+    if (curLevel >= clampedTier) {
+      return curLevel;
+    }
+    const provider = claimed(this.index.registry.skills, role);
+    if (!provider) {
+      return curLevel;
+    }
+    const gain1 = this.effectivePracticeGain(1);
+    if (gain1 <= EPSILON) {
+      return curLevel;
+    }
+    if (!this.hasProgressionContent) {
+      return clampedTier;
+    }
+    const char = this.makeCharacterAt(new Map([[role, curLevel]]));
+    for (let guard = 0; guard < SKILL_LEVEL_MAX; guard += 1) {
+      const lvl = char.skills[provider.id] ?? SKILL_LEVEL_MIN;
+      if (lvl >= clampedTier) {
+        break;
+      }
+      const rawNeeded = Math.ceil((this.thresholdAt(lvl) / gain1) * 1.01) + 1;
+      char.awardPractice(provider.id, rawNeeded, clampedTier);
+      this.flushWaitingRecoveryOn(char, provider.id);
+      if ((char.skills[provider.id] ?? SKILL_LEVEL_MIN) <= lvl) {
+        break;
+      }
+    }
+    return char.skills[provider.id] ?? curLevel;
+  }
+
+  private hasUnconditionalItem(id: string, replenishingItems: ReadonlySet<string>): boolean {
+    return replenishingItems.has(id) || (this.basePool.stock.get(id) ?? 0) >= 1;
+  }
+
+  private hasUnconditionalFitFirearmAttachment(replenishingItems: ReadonlySet<string>): boolean {
+    return [...this.index.firearmsAcceptingAttachment.entries()].some(
+      ([att, hosts]) =>
+        this.hasUnconditionalItem(att, replenishingItems) &&
+        hosts.some((g) => this.hasUnconditionalItem(g, replenishingItems)),
+    );
+  }
+
+  private hasReplenishingAmmoForGuns(guns: readonly string[], replenishingItems: ReadonlySet<string>): boolean {
+    return guns.some((gun) => {
+      const calibre = this.index.firearmCalibre.get(gun);
+      return (
+        calibre !== undefined &&
+        (this.index.ammoByCalibre.get(calibre) ?? []).some((ammo) => replenishingItems.has(ammo))
+      );
+    });
+  }
+
+  private collectRepeatableFirearmTiers(params: {
+    readonly role: string;
+    readonly guns: readonly string[];
+    readonly replenishingItems: ReadonlySet<string>;
+    readonly raise: (role: string, tier: number) => void;
+  }): void {
+    const { role, guns, replenishingItems, raise } = params;
+    const skill = claimed(this.index.registry.skills, role);
+    if (!skill || guns.length === 0) {
+      return;
+    }
+    const acts = skill.training?.activities;
+    const raiseIfPositive = (
+      act:
+        | {
+            readonly practice?: number | undefined;
+            readonly practicePerSimSecond?: number | undefined;
+            readonly tier?: number | undefined;
+          }
+        | undefined,
+    ) => {
+      if (hasPositiveActivityPractice(act)) {
+        raise(role, act?.tier ?? SKILL_LEVEL_MAX);
+      }
+    };
+    if (role === 'firearmsCombat') {
+      raiseIfPositive(acts?.readying);
+      raiseIfPositive(acts?.handling);
+      if (this.hasUnconditionalFitFirearmAttachment(replenishingItems)) {
+        raiseIfPositive(acts?.attachment);
+      }
+    } else {
+      raiseIfPositive(acts?.acquisition);
+      raiseIfPositive(acts?.ads);
+    }
+    if (this.hasReplenishingAmmoForGuns(guns, replenishingItems)) {
+      raiseIfPositive(acts?.shot);
+      if (this.world.hasActors) {
+        raiseIfPositive(acts?.hit);
+      }
+    }
+  }
+
+  private bestUnconditionalWorkstationBonus(station: string, state: SkillClosureView): number {
+    let bestBonus = -1;
+    for (const fId of this.index.furnitureByWorkstation.get(station) ?? []) {
+      const def = this.index.registry.furniture.get(fId);
+      if (!def?.workstation || poolFurnitureCount(this.basePool, fId) < 1) {
+        continue;
+      }
+      if (!isMachine(def) || hasUnconditionalInfiniteWitness(state, fId)) {
+        bestBonus = Math.max(bestBonus, def.workstation.workFactorBonus);
+      }
+    }
+    return bestBonus;
+  }
+
+  private isRecipeOperatingResourcesUnconditionallyInfinite(
+    recipe: RecipeDef,
+    state: SkillClosureView,
+    replenishingItems: ReadonlySet<string>,
+    skills: ReadonlyMap<string, number>,
+  ): boolean {
+    if (!heatAvailable(0)) {
+      return false;
+    }
+    const bestBonus =
+      typeof recipe.workstation === 'string' ? this.bestUnconditionalWorkstationBonus(recipe.workstation, state) : 0;
+    if (bestBonus < 0) {
+      return false;
+    }
+    const durationGameSeconds = recipeWorkDurationSeconds(this.index.registry, recipe, skills, bestBonus);
+    return qualitiesSimultaneouslyRepeatable({
+      index: this.index,
+      qualities: recipe.qualities,
+      durationGameSeconds,
+      hasFreeStationQuality: (q, lvl) => this.hasUnconditionalInfiniteWorkstationQuality(q, lvl, state),
+      hasToolItem: (itemId) => this.hasUnconditionalItem(itemId, replenishingItems),
+      cellRepeatablePhysicalCap: (cId, drain) => {
+        const cDef = this.index.registry.items.get(cId)?.consumable;
+        if (!cDef || cDef.capacity < drain - EPSILON) {
+          return 0;
+        }
+        if (replenishingItems.has(cId)) {
+          return Number.POSITIVE_INFINITY;
+        }
+        const directCopies = this.basePool.stock.get(cId) ?? 0;
+        if (directCopies < 1 || !cDef.rechargeable) {
+          return 0;
+        }
+        const hasCharger = (this.index.chargersAcceptingCell.get(cId) ?? []).some(
+          (ch) => poolFurnitureCount(this.basePool, ch) >= 1 && hasUnconditionalInfiniteWitness(state, ch),
+        );
+        return hasCharger ? directCopies : 0;
+      },
+    });
+  }
+
+  private hasUnconditionalInfiniteWorkstationQuality(quality: string, level: number, state: SkillClosureView): boolean {
+    const { index } = this;
+    for (const furnIds of index.furnitureByWorkstation.values()) {
+      for (const fId of furnIds) {
+        const def = index.registry.furniture.get(fId);
+        if (
+          def?.workstation &&
+          (def.workstation.qualities[quality] ?? 0) >= level &&
+          poolFurnitureCount(this.basePool, fId) >= 1 &&
+          (!isMachine(def) || hasUnconditionalInfiniteWitness(state, fId))
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  private isRecipeZeroFiniteCostCandidate(
+    recipe: RecipeDef,
+    state: SkillClosureView,
+    replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> },
+  ): boolean {
+    if (Object.keys(recipe.skills).length === 0) {
+      return false;
+    }
+    const inputsReplenish = recipe.components.every((group) =>
+      group.some((alt) => ('item' in alt ? replenishing.items.has(alt.item) : replenishing.liquids.has(alt.liquid))),
+    );
+    if (!inputsReplenish) {
+      return false;
+    }
+    if (
+      !recipeOperatingResourcesReplenish({
+        index: this.index,
+        recipe,
+        items: state.items,
+        skills: state.skills,
+        unpoweredWorkstations: state.unpoweredWorkstations,
+        workstationBonuses: state.workstationBonuses,
+        maxConsumableFill: state.maxConsumableFill,
+        replenishingItems: replenishing.items,
+        power: state.power,
+      })
+    ) {
+      return false;
+    }
+    return (
+      !isRepairRecipe(recipe) ||
+      hasRecurringRepairWear({
+        index: this.index,
+        world: this.world,
+        state,
+        replenishingItems: replenishing.items,
+        recipe,
+      })
+    );
+  }
+
+  private isUnconditionallyRepeatableAtFloor(
+    recipe: RecipeDef,
+    state: SkillClosureView,
+    replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> },
+  ): boolean {
+    if (!this.isRecipeZeroFiniteCostCandidate(recipe, state, replenishing)) {
+      return false;
+    }
+    if (
+      !(
+        recipeKnownAt(recipe, state.unconditionalNonSkillKnowledge, undefined, this.repeatableFloor) &&
+        recipeSkillsMetAt(this.index.registry, recipe, this.repeatableFloor)
+      )
+    ) {
+      return false;
+    }
+    if (
+      isRepairRecipe(recipe) &&
+      !(
+        repairTargetPresentInPool(this.basePool, recipe) ||
+        ('item' in recipe.result &&
+          recipe.repair?.entity === undefined &&
+          recipe.repair?.block === undefined &&
+          replenishing.items.has(recipe.result.item))
+      )
+    ) {
+      return false;
+    }
+    return this.isRecipeOperatingResourcesUnconditionallyInfinite(
+      recipe,
+      state,
+      replenishing.items,
+      this.repeatableFloor,
+    );
+  }
+
+  private collectNonRecipeRepeatableTiers(
+    state: SkillClosureView,
+    replenishingItems: ReadonlySet<string>,
+    raise: (role: string, tier: number) => void,
+  ): void {
+    const { index, world } = this;
+    const { registry } = index;
+    const invAct = claimed(registry.skills, 'inventoryManagement')?.training?.activities?.handling;
+    if (state.items.size > 0 && hasPositiveActivityPractice(invAct)) {
+      raise('inventoryManagement', invAct?.tier ?? SKILL_LEVEL_MAX);
+    }
+    const meleeActs = claimed(registry.skills, 'meleeCombat')?.training?.activities;
+    if ((world.hasActors || world.hasSolidWorld) && hasPositiveActivityPractice(meleeActs?.hit)) {
+      raise('meleeCombat', meleeActs?.hit?.tier ?? SKILL_LEVEL_MAX);
+    }
+    if (world.hasHostileActors && hasPositiveActivityPractice(meleeActs?.block)) {
+      raise('meleeCombat', meleeActs?.block?.tier ?? SKILL_LEVEL_MAX);
+    }
+    this.collectRepeatableFirearmTiers({
+      role: 'firearmsCombat',
+      guns: [...index.firearmCalibre.keys()].filter((g) => this.hasUnconditionalItem(g, replenishingItems)),
+      replenishingItems,
+      raise,
+    });
+    this.collectRepeatableFirearmTiers({
+      role: 'longGunSteadiness',
+      guns: [...index.longGuns].filter((g) => this.hasUnconditionalItem(g, replenishingItems)),
+      replenishingItems,
+      raise,
+    });
+  }
+
+  private collectRecipeRepeatableTiers(params: {
+    readonly state: SkillClosureView;
+    readonly executableRecipes: readonly RecipeDef[];
+    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly raise: (role: string, tier: number) => void;
+  }): void {
+    const { state, executableRecipes, replenishing, raise } = params;
+    for (const recipe of executableRecipes) {
+      if (!this.isUnconditionallyRepeatableAtFloor(recipe, state, replenishing)) {
+        continue;
+      }
+      for (const award of recipeAwardsFor(this.index.registry, recipe)) {
+        if (award.amount > 0) {
+          raise(award.role, award.tier);
+        }
+      }
+    }
+  }
+
+  private advanceRepeatableFloorFromTiers(repeatTiers: ReadonlyMap<string, number>): boolean {
+    let changed = false;
+    for (const [role, tier] of repeatTiers) {
+      const cur = this.repeatableFloor.get(role) ?? SKILL_LEVEL_MIN;
+      const next = this.computeRepeatableReachableLevel(role, cur, tier);
+      if (next > cur) {
+        this.repeatableFloor.set(role, next);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  private applyRepeatableActivities(
+    state: SkillClosureView,
+    executableRecipes: readonly RecipeDef[],
+    replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> },
+  ): boolean {
+    const { registry } = this.index;
+    let anyRaised = false;
+    let changed = true;
+    while (changed) {
+      const repeatTiers = new Map<string, number>();
+      const raise = (role: string, tier: number) => {
+        if (claimed(registry.skills, role)) {
+          repeatTiers.set(role, Math.max(repeatTiers.get(role) ?? 0, Math.min(SKILL_LEVEL_MAX, tier)));
+        }
+      };
+      this.collectNonRecipeRepeatableTiers(state, replenishing.items, raise);
+      this.collectRecipeRepeatableTiers({ state, executableRecipes, replenishing, raise });
+      changed = this.advanceRepeatableFloorFromTiers(repeatTiers);
+      if (changed) {
+        anyRaised = true;
+      }
+    }
+    for (const [role, lvl] of this.repeatableFloor) {
+      if (lvl > (state.skills.get(role) ?? SKILL_LEVEL_MIN)) {
+        state.skills.set(role, lvl);
+        anyRaised = true;
+      }
+    }
+    return anyRaised;
+  }
+
+  private minLevelInRange(levels: Iterable<number>, currentLevel: number, maxTier: number): number {
+    let best = Number.POSITIVE_INFINITY;
+    for (const level of levels) {
+      if (level > currentLevel && level <= maxTier && level < best) {
+        best = level;
+      }
+    }
+    return best;
+  }
+
+  private nextNeededLevelForRole(role: string, currentLevel: number, maxTier: number): number {
+    const { index } = this;
+    const unlockLevels = (index.recipesBySkillUnlock.get(role) ?? []).map((e) => e.level);
+    const reqLevels = (index.recipesByRequiredSkill.get(role) ?? []).map(
+      (rId) => (index.registry.recipes.get(rId)?.skills as Partial<Record<string, number>> | undefined)?.[role] ?? 0,
+    );
+    const partLevels: number[] = [];
+    for (const fId of index.furnitureByPartServiceSkill.get(role) ?? []) {
+      for (const slot of index.partBlueprintByFurniture.get(fId)?.slots ?? []) {
+        partLevels.push((slot.service.skills as Partial<Record<string, number>>)[role] ?? 0);
+      }
+    }
+    const best = Math.min(
+      this.minLevelInRange(unlockLevels, currentLevel, maxTier),
+      this.minLevelInRange(reqLevels, currentLevel, maxTier),
+      this.minLevelInRange(partLevels, currentLevel, maxTier),
+    );
+    return best <= maxTier ? best : Math.min(maxTier, currentLevel + 1);
+  }
+
+  private collectFirearmRoleAwards(role: string): { readonly awards: PracticeAward[]; readonly maxTier: number } {
+    const acts = claimed(this.index.registry.skills, role)?.training?.activities;
+    const shotP = acts?.shot?.practice ?? 0;
+    const hitP = this.world.hasActors ? (acts?.hit?.practice ?? 0) : 0;
+    const shotTier = Math.min(SKILL_LEVEL_MAX, acts?.shot?.tier ?? SKILL_LEVEL_MAX);
+    const hitTier = Math.min(SKILL_LEVEL_MAX, acts?.hit?.tier ?? SKILL_LEVEL_MAX);
+    const floor = this.repeatableFloor.get(role) ?? SKILL_LEVEL_MIN;
+    const awards: PracticeAward[] = [];
+    let maxTier = 0;
+    if (shotP > 0 && floor < shotTier) {
+      awards.push({ role, amount: shotP, tier: shotTier });
+      maxTier = Math.max(maxTier, shotTier);
+    }
+    if (hitP > 0 && floor < hitTier) {
+      awards.push({ role, amount: hitP, tier: hitTier });
+      maxTier = Math.max(maxTier, hitTier);
+    }
+    return { awards, maxTier };
+  }
+
+  private dryFirearmTiersForRole(
+    role: string,
+  ): { readonly dryTier: number; readonly attTier: number; readonly shotHitTier: number } | undefined {
+    const acts = claimed(this.index.registry.skills, role)?.training?.activities;
+    if (!acts) {
+      return undefined;
+    }
+    const baseActs = role === 'firearmsCombat' ? [acts.readying, acts.handling] : [acts.acquisition, acts.ads];
+    const dryTier = baseActs.reduce((best, act) => Math.max(best, positiveActivityTier(act)), 0);
+    const attTier = role === 'firearmsCombat' ? positiveActivityTier(acts.attachment) : 0;
+    const shotTier = positiveActivityTier(acts.shot);
+    const hitTier = this.world.hasActors ? positiveActivityTier(acts.hit) : 0;
+    return { dryTier, attTier, shotHitTier: Math.max(shotTier, hitTier) };
+  }
+
+  private addConditionalDryFirearmForGun(params: {
+    readonly role: string;
+    readonly gun: string;
+    readonly floor: number;
+    readonly tiers: { readonly dryTier: number; readonly attTier: number; readonly shotHitTier: number };
+    readonly state: SkillClosureView;
+    readonly replenishingItems: ReadonlySet<string>;
+    readonly ensureRole: (role: string) => { readonly cone: RelevanceCone; maxTier: number };
+  }): void {
+    const { role, gun, floor, tiers, state, replenishingItems, ensureRole } = params;
+    const cal = this.index.firearmCalibre.get(gun);
+    const hasReplenAmmo =
+      cal !== undefined && (this.index.ammoByCalibre.get(cal) ?? []).some((a) => replenishingItems.has(a));
+    const gunTier = Math.max(tiers.dryTier, hasReplenAmmo ? tiers.shotHitTier : 0);
+    if (gunTier > floor && !this.hasUnconditionalItem(gun, replenishingItems)) {
+      const entry = ensureRole(role);
+      entry.maxTier = Math.max(entry.maxTier, gunTier);
+      pushListEntry(entry.cone.conditionalDryFirearms, gun, { role, tier: gunTier });
+    }
+    if (tiers.attTier <= floor) {
+      return;
+    }
+    const fittingAtts = [...this.index.firearmsAcceptingAttachment.entries()]
+      .filter(([att, hosts]) => state.items.has(att) && hosts.includes(gun))
+      .map(([att]) => att);
+    if (fittingAtts.length > 0) {
+      const entry = ensureRole(role);
+      entry.maxTier = Math.max(entry.maxTier, tiers.attTier);
+      pushListEntry(entry.cone.conditionalDryFirearms, gun, { role, tier: tiers.attTier, attachments: fittingAtts });
+    }
+  }
+
+  private addConditionalDryFirearmCones(params: {
+    readonly role: string;
+    readonly guns: readonly string[];
+    readonly state: SkillClosureView;
+    readonly replenishingItems: ReadonlySet<string>;
+    readonly ensureRole: (role: string) => { readonly cone: RelevanceCone; maxTier: number };
+  }): void {
+    const { role, guns, state, replenishingItems, ensureRole } = params;
+    const tiers = this.dryFirearmTiersForRole(role);
+    if (!tiers) {
+      return;
+    }
+    const floor = this.repeatableFloor.get(role) ?? SKILL_LEVEL_MIN;
+    for (const gun of guns) {
+      if (state.items.has(gun)) {
+        this.addConditionalDryFirearmForGun({ role, gun, floor, tiers, state, replenishingItems, ensureRole });
+      }
+    }
+  }
+
+  private addFirearmRoleCones(params: {
+    readonly role: string;
+    readonly guns: readonly string[];
+    readonly requireLongGun: boolean;
+    readonly state: SkillClosureView;
+    readonly replenishingItems: ReadonlySet<string>;
+    readonly ensureRole: (role: string) => { readonly cone: RelevanceCone; maxTier: number };
+  }): void {
+    const { role, guns, requireLongGun, state, replenishingItems, ensureRole } = params;
+    this.addConditionalDryFirearmCones({ role, guns, state, replenishingItems, ensureRole });
+    const { awards, maxTier } = this.collectFirearmRoleAwards(role);
+    if (awards.length === 0) {
+      return;
+    }
+    for (const gun of guns) {
+      const cal = state.items.has(gun) ? this.index.firearmCalibre.get(gun) : undefined;
+      if (cal === undefined) {
+        continue;
+      }
+      const hasFiniteAmmo = (this.index.ammoByCalibre.get(cal) ?? []).some(
+        (a) => (state.items.has(a) || state.cartridges.has(a)) && !replenishingItems.has(a),
+      );
+      if (!hasFiniteAmmo) {
+        continue;
+      }
+      const entry = ensureRole(role);
+      entry.maxTier = Math.max(entry.maxTier, maxTier);
+      let byRole = entry.cone.shotCalibres.get(cal);
+      if (!byRole) {
+        byRole = new Map();
+        entry.cone.shotCalibres.set(cal, byRole);
+      }
+      byRole.set(role, { awards, requireLongGun });
+    }
+  }
+
+  private mergeOverlappingCones(cones: readonly RelevanceCone[]): RelevanceCone[] {
+    const merged: RelevanceCone[] = [];
+    for (const cone of cones) {
+      const colliding: number[] = [];
+      for (let i = 0; i < merged.length; i += 1) {
+        if (conesShareResource(merged[i]!, cone, this.repeatableFloor, this.index)) {
+          colliding.push(i);
+        }
+      }
+      if (colliding.length === 0) {
+        merged.push(cone);
+        continue;
+      }
+      const base = merged[colliding[0]!]!;
+      mergeCones(base, cone);
+      for (let k = colliding.length - 1; k >= 1; k -= 1) {
+        mergeCones(base, merged[colliding[k]!]!);
+        merged.splice(colliding[k]!, 1);
+      }
+    }
+    return merged;
+  }
+
+  private seedTrainingRecipeRoleCones(params: {
+    readonly state: SkillClosureView;
+    readonly executableRecipes: readonly RecipeDef[];
+    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly ensureRole: (role: string) => { readonly cone: RelevanceCone; maxTier: number };
+  }): void {
+    const { state, executableRecipes, replenishing, ensureRole } = params;
+    for (const recipe of executableRecipes) {
+      const dynamicRepeatable = this.isRecipeZeroFiniteCostCandidate(recipe, state, replenishing);
+      for (const award of recipeAwardsFor(this.index.registry, recipe)) {
+        const tier = Math.min(SKILL_LEVEL_MAX, award.tier);
+        const floor = this.repeatableFloor.get(award.role) ?? SKILL_LEVEL_MIN;
+        if (award.amount > 0 && floor < tier) {
+          const entry = ensureRole(award.role);
+          entry.cone.trainingRecipes.add(recipe);
+          if (dynamicRepeatable) {
+            entry.cone.repeatableRecipes.add(recipe);
+          }
+          entry.maxTier = Math.max(entry.maxTier, tier);
+        }
+      }
+    }
+  }
+
+  private buildRoleCones(
+    state: SkillClosureView,
+    executableRecipes: readonly RecipeDef[],
+    replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> },
+  ): RelevanceCone[] {
+    const { index, world } = this;
+    const rev = buildReverseSourceMaps(index, world, state, executableRecipes);
+    const ctx: ConeBuildCtx = { index, world, state, executableRecipes, replenishing, ...rev };
+
+    const perRole = new Map<string, { readonly cone: RelevanceCone; maxTier: number }>();
+    const ensureRole = (role: string) => {
+      let entry = perRole.get(role);
+      if (!entry) {
+        entry = { cone: emptyCone([role]), maxTier: 0 };
+        perRole.set(role, entry);
+      }
+      return entry;
+    };
+
+    this.seedTrainingRecipeRoleCones({ state, executableRecipes, replenishing, ensureRole });
+    if (claimed(index.registry.skills, 'firearmsCombat')) {
+      this.addFirearmRoleCones({
+        role: 'firearmsCombat',
+        guns: [...index.firearmCalibre.keys()],
+        requireLongGun: false,
+        state,
+        replenishingItems: replenishing.items,
+        ensureRole,
+      });
+    }
+    if (claimed(index.registry.skills, 'longGunSteadiness')) {
+      this.addFirearmRoleCones({
+        role: 'longGunSteadiness',
+        guns: [...index.longGuns],
+        requireLongGun: true,
+        state,
+        replenishingItems: replenishing.items,
+        ensureRole,
+      });
+    }
+
+    const cones: RelevanceCone[] = [];
+    for (const [role, entry] of perRole) {
+      const curState = state.skills.get(role) ?? SKILL_LEVEL_MIN;
+      const goal = curState < entry.maxTier ? this.nextNeededLevelForRole(role, curState, entry.maxTier) : curState;
+      entry.cone.goalLevels.set(role, Math.max(curState, goal));
+      populateBackwardCone(ctx, entry.cone);
+      cones.push(entry.cone);
+    }
+    return this.mergeOverlappingCones(cones);
+  }
+
+  private snapshotProgAtFloor(roles: readonly string[]): ProgSnapshot {
+    const levels = new Map<string, number>();
+    const practice = new Map<string, number>();
+    for (const role of roles) {
+      levels.set(role, this.repeatableFloor.get(role) ?? SKILL_LEVEL_MIN);
+      practice.set(role, 0);
+    }
+    const needsCharState =
+      this.hasProgressionContent &&
+      roles.some((r) => claimed(this.index.registry.skills, r)?.waitingRecovery !== undefined);
+    return {
+      levels,
+      practice,
+      ...(needsCharState ? { charState: this.makeCharacterAt(levels).snapshotState() } : {}),
+    };
+  }
+
+  private stepProgWithCharacter(
+    charState: Readonly<CharacterState>,
+    useful: readonly PracticeAward[],
+    roles: readonly string[],
+  ): ProgSnapshot {
+    const char = Character.restoreState(this.index.registry, charState);
+    for (const a of useful) {
+      const provider = claimed(this.index.registry.skills, a.role);
+      if (!provider) {
+        continue;
+      }
+      const clampedTier = Math.min(SKILL_LEVEL_MAX, Math.max(SKILL_LEVEL_MIN, a.tier));
+      char.awardPractice(provider.id, a.amount, clampedTier);
+      this.flushWaitingRecoveryOn(char, provider.id);
+    }
+    const nextLevels = new Map<string, number>();
+    const nextPractice = new Map<string, number>();
+    for (const role of roles) {
+      const provider = claimed(this.index.registry.skills, role);
+      nextLevels.set(role, provider ? (char.skills[provider.id] ?? SKILL_LEVEL_MIN) : SKILL_LEVEL_MIN);
+      nextPractice.set(role, provider ? (char.practice[provider.id] ?? 0) : 0);
+    }
+    return { levels: nextLevels, practice: nextPractice, charState: char.snapshotState() };
+  }
+
+  private stepProg(base: ProgSnapshot, awards: readonly PracticeAward[], roles: readonly string[]): ProgSnapshot {
+    const useful = awards.filter(
+      (a) =>
+        a.amount > 0 && roles.includes(a.role) && (base.levels.get(a.role) ?? 0) < Math.min(SKILL_LEVEL_MAX, a.tier),
+    );
+    if (useful.length === 0) {
+      return base;
+    }
+    if (base.charState) {
+      return this.stepProgWithCharacter(base.charState, useful, roles);
+    }
+    const nextLevels = new Map(base.levels);
+    const nextPractice = new Map(base.practice);
+    for (const a of useful) {
+      const clampedTier = Math.min(SKILL_LEVEL_MAX, Math.max(SKILL_LEVEL_MIN, a.tier));
+      let level = nextLevels.get(a.role) ?? SKILL_LEVEL_MIN;
+      if (level >= clampedTier) {
+        continue;
+      }
+      let remaining = (nextPractice.get(a.role) ?? 0) + this.effectivePracticeGain(a.amount);
+      while (level < clampedTier && remaining >= this.thresholdAt(level)) {
+        remaining -= this.thresholdAt(level);
+        level += 1;
+      }
+      nextLevels.set(a.role, level);
+      nextPractice.set(a.role, level >= clampedTier ? 0 : remaining);
+    }
+    return { levels: nextLevels, practice: nextPractice };
+  }
+
+  private stepProgRoleToTier(base: ProgSnapshot, role: string, tier: number, roles: readonly string[]): ProgSnapshot {
+    const cur = base.levels.get(role) ?? SKILL_LEVEL_MIN;
+    const next = this.computeRepeatableReachableLevel(role, cur, tier);
+    if (next <= cur) {
+      return base;
+    }
+    if (base.charState) {
+      const gain1 = this.effectivePracticeGain(1);
+      if (gain1 <= EPSILON) {
+        return base;
+      }
+      let curSnap = base;
+      for (let guard = 0; guard < SKILL_LEVEL_MAX; guard += 1) {
+        const lvl = curSnap.levels.get(role) ?? SKILL_LEVEL_MIN;
+        if (lvl >= next) {
+          break;
+        }
+        const rawNeeded = Math.ceil((this.thresholdAt(lvl) / gain1) * 1.01) + 1;
+        const stepped = this.stepProg(curSnap, [{ role, amount: rawNeeded, tier: next }], roles);
+        if ((stepped.levels.get(role) ?? SKILL_LEVEL_MIN) <= lvl) {
+          break;
+        }
+        curSnap = stepped;
+      }
+      return curSnap;
+    }
+    const nextLevels = new Map(base.levels);
+    const nextPractice = new Map(base.practice);
+    nextLevels.set(role, next);
+    nextPractice.set(role, 0);
+    return { levels: nextLevels, practice: nextPractice };
+  }
+
+  private hasInfinitePowerInPool(pool: MutableFinitePool, state: SkillClosureView, furnId: string): boolean {
+    if (hasUnconditionalInfiniteWitness(state, furnId)) {
+      return true;
+    }
+    return witnessesForFurniture(state, furnId).some(
+      (w) =>
+        w.maxCoverGameSeconds === Number.POSITIVE_INFINITY &&
+        w.tankLiquids.length === 0 &&
+        unrepairedPoolServiceNodes(pool, w).length === 0 &&
+        isWitnessReadyInPool({ index: this.index, pool, witness: w, state }),
+    );
+  }
+
+  private bestRepeatableWorkstationBonusInPool(
+    station: string,
+    pool: MutableFinitePool,
+    state: SkillClosureView,
+  ): number {
+    let bestBonus = -1;
+    for (const fId of this.index.furnitureByWorkstation.get(station) ?? []) {
+      const def = this.index.registry.furniture.get(fId);
+      if (!def?.workstation || poolFurnitureCount(pool, fId) < 1) {
+        continue;
+      }
+      if (!isMachine(def) || this.hasInfinitePowerInPool(pool, state, fId)) {
+        bestBonus = Math.max(bestBonus, def.workstation.workFactorBonus);
+      }
+    }
+    return bestBonus;
+  }
+
+  private isDynamicRepeatableReadyInPool(params: {
+    readonly recipe: RecipeDef;
+    readonly pool: MutableFinitePool;
+    readonly state: SkillClosureView;
+    readonly skills: ReadonlyMap<string, number>;
+  }): boolean {
+    const { recipe, pool, state, skills } = params;
+    if (isRepairRecipe(recipe) && !repairTargetPresentInPool(pool, recipe)) {
+      return false;
+    }
+    const bestBonus =
+      typeof recipe.workstation === 'string'
+        ? this.bestRepeatableWorkstationBonusInPool(recipe.workstation, pool, state)
+        : 0;
+    if (bestBonus < 0) {
+      return false;
+    }
+    const dur = recipeWorkDurationSeconds(this.index.registry, recipe, skills, bestBonus);
+    return qualitiesSimultaneouslyRepeatable({
+      index: this.index,
+      qualities: recipe.qualities,
+      durationGameSeconds: dur,
+      hasFreeStationQuality: (q, lvl) =>
+        this.hasRepeatableWorkstationQualityInPool({ quality: q, level: lvl, pool, state }),
+      hasToolItem: (itemId) => (pool.stock.get(itemId) ?? 0) >= 1,
+      cellRepeatablePhysicalCap: (cId, drain) => {
+        const cDef = this.index.registry.items.get(cId)?.consumable;
+        if (!cDef || cDef.capacity < drain - EPSILON) {
+          return 0;
+        }
+        const have = pool.stock.get(cId) ?? 0;
+        if (have === Number.POSITIVE_INFINITY) {
+          return Number.POSITIVE_INFINITY;
+        }
+        return cDef.rechargeable && have >= 1 && this.hasInfiniteChargerInPool(pool, state, cId) ? have : 0;
+      },
+    });
+  }
+
+  private hasRepeatableWorkstationQualityInPool(params: {
+    readonly quality: string;
+    readonly level: number;
+    readonly pool: MutableFinitePool;
+    readonly state: SkillClosureView;
+  }): boolean {
+    const { quality, level, pool, state } = params;
+    const { index } = this;
+    for (const furnIds of index.furnitureByWorkstation.values()) {
+      for (const fId of furnIds) {
+        const def = index.registry.furniture.get(fId);
+        if (
+          def?.workstation &&
+          (def.workstation.qualities[quality] ?? 0) >= level &&
+          poolFurnitureCount(pool, fId) >= 1 &&
+          (!isMachine(def) || this.hasInfinitePowerInPool(pool, state, fId))
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  private applyDynamicRepeatableRecipeOnce(params: {
+    readonly prog: ProgSnapshot;
+    readonly recipe: RecipeDef;
+    readonly pool: MutableFinitePool;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly mergedSkills: ReadonlyMap<string, number>;
+  }): ProgSnapshot {
+    const { recipe, pool, cone, state, mergedSkills } = params;
+    if (
+      !(
+        recipeKnownAt(recipe, state.unconditionalNonSkillKnowledge, pool.learnedRecipes, mergedSkills) &&
+        recipeSkillsMetAt(this.index.registry, recipe, mergedSkills) &&
+        this.isDynamicRepeatableReadyInPool({ recipe, pool, state, skills: mergedSkills })
+      )
+    ) {
+      return params.prog;
+    }
+    let cur = params.prog;
+    for (const a of recipeAwardsFor(this.index.registry, recipe)) {
+      if (a.amount > 0 && cone.roles.includes(a.role)) {
+        cur = this.stepProgRoleToTier(cur, a.role, a.tier, cone.roles);
+      }
+    }
+    return cur;
+  }
+
+  private applyConditionalDryFirearmsToProg(
+    prog: ProgSnapshot,
+    pool: MutableFinitePool,
+    cone: RelevanceCone,
+  ): ProgSnapshot {
+    if (cone.conditionalDryFirearms.size === 0) {
+      return prog;
+    }
+    let cur = prog;
+    for (const [gun, entries] of cone.conditionalDryFirearms) {
+      if ((pool.stock.get(gun) ?? 0) < 1) {
+        continue;
+      }
+      for (const e of entries) {
+        if (!cone.roles.includes(e.role)) {
+          continue;
+        }
+        if (e.attachments && !e.attachments.some((att) => (pool.stock.get(att) ?? 0) >= 1)) {
+          continue;
+        }
+        cur = this.stepProgRoleToTier(cur, e.role, e.tier, cone.roles);
+      }
+    }
+    return cur;
+  }
+
+  private applyDynamicRepeatableRecipesToProg(params: {
+    readonly prog: ProgSnapshot;
+    readonly pool: MutableFinitePool;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+  }): ProgSnapshot {
+    const { pool, cone, state } = params;
+    let cur = this.applyConditionalDryFirearmsToProg(params.prog, pool, cone);
+    if (cone.repeatableRecipes.size === 0) {
+      return cur;
+    }
+    let changed = true;
+    while (changed) {
+      changed = false;
+      const mergedSkills = new Map(this.repeatableFloor);
+      for (const [role, lvl] of cur.levels) {
+        mergedSkills.set(role, lvl);
+      }
+      for (const recipe of cone.repeatableRecipes) {
+        const next = this.applyDynamicRepeatableRecipeOnce({ prog: cur, recipe, pool, cone, state, mergedSkills });
+        if (next !== cur) {
+          cur = next;
+          changed = true;
+        }
+      }
+    }
+    return cur;
+  }
+
+  private nodePriority(
+    prog: ProgSnapshot,
+    cone: RelevanceCone,
+    floorLevels: ReadonlyMap<string, number>,
+    finiteCost: number,
+  ): readonly [number, number, number] {
+    let totalRaised = 0;
+    let bestProgress = 0;
+    for (const role of cone.roles) {
+      const goal = cone.goalLevels.get(role) ?? SKILL_LEVEL_MAX;
+      const base = floorLevels.get(role) ?? 0;
+      const cur = Math.min(goal, prog.levels.get(role) ?? 0);
+      totalRaised += Math.max(0, cur - base);
+      if (cur < goal) {
+        const threshold = this.thresholdAt(cur);
+        const ratio = threshold > 0 ? Math.min(1, (prog.practice.get(role) ?? 0) / threshold) : 0;
+        bestProgress = Math.max(bestProgress, ratio);
+      }
+    }
+    return [totalRaised, bestProgress, finiteCost];
+  }
+
+  private runsNeededForNextLevel(
+    prog: ProgSnapshot,
+    awards: readonly PracticeAward[],
+    roles: readonly string[],
+  ): number {
+    if (prog.charState) {
+      return 1;
+    }
+    const perRun = new Map<string, number>();
+    for (const a of awards) {
+      if (!roles.includes(a.role)) {
+        continue;
+      }
+      const lvl = prog.levels.get(a.role) ?? 0;
+      if (lvl < Math.min(SKILL_LEVEL_MAX, a.tier)) {
+        perRun.set(a.role, (perRun.get(a.role) ?? 0) + this.effectivePracticeGain(a.amount));
+      }
+    }
+    let minRuns = Number.POSITIVE_INFINITY;
+    for (const [role, gain] of perRun) {
+      if (gain > EPSILON) {
+        const lvl = prog.levels.get(role) ?? 0;
+        const need = Math.max(0, this.thresholdAt(lvl) - (prog.practice.get(role) ?? 0));
+        minRuns = Math.min(minRuns, Math.max(1, Math.ceil((need - EPSILON) / gain)));
+      }
+    }
+    return Number.isFinite(minRuns) ? minRuns : 1;
+  }
+
+  private hasInfiniteChargerInPool(pool: MutableFinitePool, state: SkillClosureView, cellId: string): boolean {
+    for (const ch of this.index.chargersAcceptingCell.get(cellId) ?? []) {
+      if (poolFurnitureCount(pool, ch) < 1) {
+        continue;
+      }
+      if (hasUnconditionalInfiniteWitness(state, ch)) {
+        return true;
+      }
+      const hasReadyInfinite = witnessesForFurniture(state, ch).some(
+        (w) =>
+          w.maxCoverGameSeconds === Number.POSITIVE_INFINITY &&
+          w.tankLiquids.length === 0 &&
+          unrepairedPoolServiceNodes(pool, w).length === 0 &&
+          isWitnessReadyInPool({ index: this.index, pool, witness: w, state }),
+      );
+      if (hasReadyInfinite) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private foldSingleChoiceGroups(
+    pool: MutableFinitePool,
+    cone: RelevanceCone,
+    prunedGroups: ReadonlyMap<string, readonly PrunedChoiceVariant[]>,
+  ): boolean {
+    let changed = false;
+    for (const gId of cone.choiceGroups) {
+      const key = `${CHOICE_PREFIX}${gId}`;
+      const rem = pool.stock.get(key) ?? 0;
+      if (rem < 1) {
+        continue;
+      }
+      const group = this.world.placementChoiceGroups.get(gId);
+      const eligible = (prunedGroups.get(gId) ?? []).filter(
+        (pv) => choiceVariantRemainingCap(pool, group, pv.variantIdx) >= 1,
+      );
+      if (eligible.length <= 1) {
+        pool.stock.delete(key);
+        if (eligible.length === 1) {
+          const only = eligible[0]!;
+          const take = Math.min(rem, choiceVariantRemainingCap(pool, group, only.variantIdx));
+          applyVariantDeltaToPool({
+            index: this.index,
+            world: this.world,
+            pool,
+            groupId: gId,
+            variantIdx: only.variantIdx,
+            variant: only.variant,
+            count: take,
+            cone,
+          });
+        }
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  private foldSingleLootBudgets(
+    pool: MutableFinitePool,
+    cone: RelevanceCone,
+    prunedBudgets: ReadonlyMap<string, readonly LootRollOption[]>,
+  ): boolean {
+    let changed = false;
+    for (const bId of cone.lootBudgets) {
+      const key = `${LOOT_PREFIX}${bId}`;
+      const rolls = pool.stock.get(key) ?? 0;
+      if (rolls < 1) {
+        continue;
+      }
+      const opts = prunedBudgets.get(bId) ?? [];
+      if (opts.length <= 1) {
+        pool.stock.delete(key);
+        if (opts.length === 1) {
+          applyLootOptionToPool({ index: this.index, world: this.world, pool, option: opts[0]!, rolls, cone });
+        }
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  private unlockConditionalFurnitureInPool(
+    pool: MutableFinitePool,
+    cone: RelevanceCone,
+    state: SkillClosureView,
+  ): boolean {
+    let changed = false;
+    for (const [idx, cond] of this.world.conditionallyRemovableFurniture.entries()) {
+      if (
+        pool.unlockedConditionals.has(idx) ||
+        !cone.furniture.has(cond.furniture) ||
+        (pool.stock.get(`${FURN_FIXED_PREFIX}${cond.furniture}`) ?? 0) < 1
+      ) {
+        continue;
+      }
+      const choicesOk = (cond.exclusiveChoices ?? []).every(
+        (tag) => getCommittedChoiceCount(pool, tag.group, tag.variant) >= (tag.minCount ?? 1),
+      );
+      if (!choicesOk) {
+        continue;
+      }
+      const unblocked = cond.blockers.every((blockerId) => {
+        const work = this.index.registry.furniture.get(blockerId)?.takeApart?.yield;
+        return (
+          work !== undefined &&
+          poolMeetsQualities({
+            index: this.index,
+            state,
+            pool,
+            segments: this.segments,
+            qualities: work.qualities,
+          })
+        );
+      });
+      if (!unblocked) {
+        continue;
+      }
+      pool.unlockedConditionals.add(idx);
+      if (spendStock(pool.stock, `${FURN_FIXED_PREFIX}${cond.furniture}`, 1)) {
+        addStock(pool.stock, `${FURN_REM_PREFIX}${cond.furniture}`, 1);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  private topUpInfiniteChargedCells(pool: MutableFinitePool, cone: RelevanceCone, state: SkillClosureView): boolean {
+    let changed = false;
+    for (const cId of cone.consumables) {
+      const cDef = this.index.registry.items.get(cId);
+      const count = pool.stock.get(cId) ?? 0;
+      if (!(cDef?.consumable?.rechargeable && count >= 1 && this.hasInfiniteChargerInPool(pool, state, cId))) {
+        continue;
+      }
+      const capacity = canonNum(cDef.consumable.capacity);
+      const bins = pool.consumableCells.get(cId) ?? [];
+      const alreadyFull =
+        bins.length === 1 && bins[0]!.count === count && Math.abs(bins[0]!.charge - capacity) <= EPSILON;
+      if (!alreadyFull) {
+        pool.consumableCells.set(cId, [{ count, charge: capacity }]);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  private recordLearnedBooksInPool(pool: MutableFinitePool, cone: RelevanceCone): boolean {
+    if (cone.conditionalBookRecipes.size === 0) {
+      return false;
+    }
+    let changed = false;
+    for (const [rId, books] of cone.conditionalBookRecipes) {
+      if (pool.learnedRecipes.has(rId)) {
+        continue;
+      }
+      if (books.some((b) => (pool.stock.get(b) ?? 0) >= 1)) {
+        pool.learnedRecipes.add(rId);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  /**
+   * Lossless deterministic reduction on a search state:
+   * - folds choice groups and loot budgets with 0 or 1 non-dominated relevant options;
+   * - unlocks newly-unblocked conditional furniture removals;
+   * - records newly-held conditional teaching books;
+   * - tops up existing rechargeable cells (preserving exact physical count) when an infinite charger is active.
+   */
+  private normalizeSearchPool(params: {
+    readonly pool: MutableFinitePool;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly prunedBudgets: ReadonlyMap<string, readonly LootRollOption[]>;
+    readonly prunedGroups: ReadonlyMap<string, readonly PrunedChoiceVariant[]>;
+  }): void {
+    const { pool, cone, state, prunedBudgets, prunedGroups } = params;
+    let changed = true;
+    while (changed) {
+      changed = this.recordLearnedBooksInPool(pool, cone);
+      changed = this.foldSingleChoiceGroups(pool, cone, prunedGroups) || changed;
+      changed = this.foldSingleLootBudgets(pool, cone, prunedBudgets) || changed;
+      changed = this.unlockConditionalFurnitureInPool(pool, cone, state) || changed;
+      changed = this.topUpInfiniteChargedCells(pool, cone, state) || changed;
+    }
+  }
+
+  private addRecipeCellThresholds(
+    recipe: RecipeDef,
+    cellId: string,
+    skills: ReadonlyMap<string, number>,
+    addTarget: (drain: number) => void,
+  ): void {
+    const { registry } = this.index;
+    const dur = recipeWorkDurationSeconds(registry, recipe, skills, 0);
+    for (const q of Object.keys(recipe.qualities)) {
+      for (const entry of this.index.itemsByQuality.get(q) ?? []) {
+        const slot = registry.items.get(entry.item)?.consumableSlot;
+        if (slot?.accepts.includes(cellId)) {
+          addTarget(slot.drainPerGameHour * dur);
+        }
+      }
+    }
+  }
+
+  private collectNeededCellThresholds(params: {
+    readonly cone: RelevanceCone;
+    readonly cellId: string;
+    readonly fromCharge: number;
+    readonly capacity: number;
+    readonly skills: ReadonlyMap<string, number>;
+  }): number[] {
+    const { cone, cellId, fromCharge, capacity, skills } = params;
+    const { registry } = this.index;
+    const targets = new Set<number>([canonNum(capacity)]);
+    const addTarget = (drain: number) => {
+      const c = canonNum(drain);
+      if (c > fromCharge + EPSILON && c < capacity - EPSILON) {
+        targets.add(c);
+      }
+    };
+    for (const recipe of cone.recipes) {
+      this.addRecipeCellThresholds(recipe, cellId, skills, addTarget);
+    }
+    for (const entry of this.index.cutToolBlowItems) {
+      if (!cone.items.has(entry.item)) {
+        continue;
+      }
+      const def = registry.items.get(entry.item);
+      if (def?.consumableSlot?.accepts.includes(cellId)) {
+        addTarget(cutToolStrikeFuel(registry, def));
+      }
+    }
+    return [...targets].sort((a, b) => a - b);
+  }
+
+  private emitZeroResourceChargerRepair(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cellId: string;
+    readonly fromCharge: number;
+    readonly capacity: number;
+    readonly unrepaired: readonly PowerWitnessServiceNode[];
+    readonly svcKey: string;
+    readonly seen: Set<string>;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, cellId, fromCharge, capacity, unrepaired, svcKey, seen, pushChild } = params;
+    const key = `${canonNum(capacity)}|inf|${svcKey}`;
+    if (seen.has(key)) {
+      return;
+    }
+    seen.add(key);
+    const nextPool = cloneFinitePool(pool);
+    if (unrepaired.length === 0 || applyWitnessServiceRepairToPool(nextPool, unrepaired)) {
+      replaceCellCharge({ pool: nextPool, itemId: cellId, fromCharge, toCharge: capacity, keepZero: true });
+      pushChild({ nextProg: prog, nextPool, costDelta: 0.25 });
+    }
+  }
+
+  private emitSingleChargerRunResult(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly chargerId: string;
+    readonly cellId: string;
+    readonly fromCharge: number;
+    readonly capacity: number;
+    readonly unrepaired: readonly PowerWitnessServiceNode[];
+    readonly svcKey: string;
+    readonly res: PowerWitnessRunResult;
+    readonly seen: Set<string>;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, chargerId, cellId, fromCharge, capacity, unrepaired, svcKey, res, seen, pushChild } = params;
+    if (res.achievedGameSeconds <= EPSILON) {
+      return;
+    }
+    const nextCharge = Math.min(
+      capacity,
+      fromCharge + chargerAddedChargeUnits(this.index.registry, chargerId, cellId, res.achievedGameSeconds),
+    );
+    if (nextCharge <= fromCharge + EPSILON) {
+      return;
+    }
+    const key = `${canonNum(nextCharge)}|${powerRunResidualKey(res)}|${svcKey}`;
+    if (seen.has(key)) {
+      return;
+    }
+    seen.add(key);
+    const nextPool = cloneFinitePool(pool);
+    if (unrepaired.length > 0 && !applyWitnessServiceRepairToPool(nextPool, unrepaired)) {
+      return;
+    }
+    applyPowerRunResultToPool(nextPool, res);
+    replaceCellCharge({ pool: nextPool, itemId: cellId, fromCharge, toCharge: nextCharge, keepZero: true });
+    pushChild({ nextProg: prog, nextPool, costDelta: 0.25 });
+  }
+
+  private expandChargerWitnessForCellTargets(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly chargerId: string;
+    readonly rate: number;
+    readonly witness: PowerGridWitness;
+    readonly cellId: string;
+    readonly fromCharge: number;
+    readonly capacity: number;
+    readonly targetCharges: readonly number[];
+    readonly seen: Set<string>;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, chargerId, rate, witness, cellId, fromCharge, capacity, targetCharges, seen, pushChild } =
+      params;
+    const unrepaired = unrepairedPoolServiceNodes(pool, witness);
+    const svcKey = unrepaired
+      .map((sn) => `${sn.nodeId}:${sn.parts.join('+')}`)
+      .sort(compareCodeUnits)
+      .join(';');
+    if (witness.isZeroPowerResourceInfinite) {
+      this.emitZeroResourceChargerRepair({
+        pool,
+        prog,
+        cellId,
+        fromCharge,
+        capacity,
+        unrepaired,
+        svcKey,
+        seen,
+        pushChild,
+      });
+      return;
+    }
+    for (const targetCharge of targetCharges) {
+      const resultsForWitness = simulatePowerWitnessAlternativesForDuration({
+        witness,
+        durationGameSeconds: (targetCharge - fromCharge) / rate,
+        segments: this.segments,
+        genOwnFuelLitres: pool.powerGenFuel,
+        batteryStoredWh: pool.powerBatWh,
+        liquidVolumeMicrolitres: pool.liquids,
+        allowPartial: true,
+      });
+      for (const res of resultsForWitness) {
+        this.emitSingleChargerRunResult({
+          pool,
+          prog,
+          chargerId,
+          cellId,
+          fromCharge,
+          capacity,
+          unrepaired,
+          svcKey,
+          res,
+          seen,
+          pushChild,
+        });
+      }
+    }
+  }
+
+  private expandChargersForCellBin(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly skills: ReadonlyMap<string, number>;
+    readonly cellId: string;
+    readonly fromCharge: number;
+    readonly capacity: number;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, cone, state, skills, cellId, fromCharge, capacity, pushChild } = params;
+    const { index } = this;
+    const targetCharges = this.collectNeededCellThresholds({ cone, cellId, fromCharge, capacity, skills });
+    const seen = new Set<string>();
+    for (const ch of index.chargersAcceptingCell.get(cellId) ?? []) {
+      const rate = chargerAddedChargeUnits(index.registry, ch, cellId, 1);
+      if (rate <= EPSILON || poolFurnitureCount(pool, ch) < 1 || hasUnconditionalInfiniteWitness(state, ch)) {
+        continue;
+      }
+      for (const witness of witnessesForFurniture(state, ch)) {
+        if (witness.isUnconditionalInfinite || !isWitnessReadyInPool({ index, pool, witness, state, skills })) {
+          continue;
+        }
+        this.expandChargerWitnessForCellTargets({
+          pool,
+          prog,
+          chargerId: ch,
+          rate,
+          witness,
+          cellId,
+          fromCharge,
+          capacity,
+          targetCharges,
+          seen,
+          pushChild,
+        });
+      }
+    }
+  }
+
+  private expandFiniteChargerTransitions(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly skills: ReadonlyMap<string, number>;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, cone, state, skills, pushChild } = params;
+    for (const cId of cone.consumables) {
+      const cDef = this.index.registry.items.get(cId);
+      if (!cDef?.consumable?.rechargeable) {
+        continue;
+      }
+      const { capacity } = cDef.consumable;
+      for (const bin of pool.consumableCells.get(cId) ?? []) {
+        if (bin.count >= 1 && bin.charge < capacity - EPSILON) {
+          this.expandChargersForCellBin({
+            pool,
+            prog,
+            cone,
+            state,
+            skills,
+            cellId: cId,
+            fromCharge: bin.charge,
+            capacity,
+            pushChild,
+          });
+        }
+      }
+    }
+  }
+
+  private eligibleShotAwardsForCalibre(cone: RelevanceCone, calibre: string, hasLongGun: boolean): PracticeAward[] {
+    const byRole = cone.shotCalibres.get(calibre);
+    if (!byRole) {
+      return [];
+    }
+    const awards: PracticeAward[] = [];
+    for (const entry of byRole.values()) {
+      if (!entry.requireLongGun || hasLongGun) {
+        awards.push(...entry.awards);
+      }
+    }
+    return awards;
+  }
+
+  private findStartItemConditionAtCeiling(
+    pool: MutableFinitePool,
+    itemId: string,
+    ceiling: number,
+  ): { readonly startCond: number; readonly atCeiling: DamagedItemSlot | undefined } | undefined {
+    const existingSlots = pool.damagedItems.get(itemId) ?? [];
+    const atCeiling = existingSlots.find(
+      (s) => s.count > 0 && s.condition >= ceiling - EPSILON && s.condition < 1 - EPSILON,
+    );
+    if (atCeiling) {
+      return { startCond: atCeiling.condition, atCeiling };
+    }
+    const hasPristine = (pool.stock.get(itemId) ?? 0) > totalDamagedItemCount(pool, itemId);
+    return hasPristine ? { startCond: 1, atCeiling: undefined } : undefined;
+  }
+
+  private decrementDamagedItemSlot(pool: MutableFinitePool, itemId: string, condition: number): void {
+    const clonedSlot = (pool.damagedItems.get(itemId) ?? []).find(
+      (s) => s.count > 0 && Math.abs(s.condition - condition) <= EPSILON,
+    );
+    if (clonedSlot) {
+      clonedSlot.count -= 1;
+    }
+  }
+
+  private findStartTargetDamageAtFloor<T extends { readonly count: number; readonly damage: number }>(
+    existing: readonly T[],
+    repairFloor: number,
+    hasPristine: boolean,
+  ): { readonly startDamage: number; readonly atFloor: T | undefined } | undefined {
+    const atFloor = existing.find((s) => s.count > 0 && s.damage > EPSILON && s.damage <= repairFloor + EPSILON);
+    if (atFloor) {
+      return { startDamage: atFloor.damage, atFloor };
+    }
+    return hasPristine ? { startDamage: 0, atFloor: undefined } : undefined;
+  }
+
+  private decrementDamagedTargetSlot(
+    slots: readonly { count: number; readonly damage: number }[] | undefined,
+    damage: number,
+  ): void {
+    const clonedSlot = (slots ?? []).find((s) => s.count > 0 && Math.abs(s.damage - damage) <= EPSILON);
+    if (clonedSlot) {
+      clonedSlot.count -= 1;
+    }
+  }
+
+  private isSharedNonShotAmmoInCone(cone: RelevanceCone, ammo: string): boolean {
+    const def = this.index.registry.items.get(ammo);
+    if (def?.disassembly || def?.salvage || def?.unpack || def?.serving?.empty || def?.tool) {
+      return true;
+    }
+    for (const r of cone.recipes) {
+      if (r.components.some((g) => g.some((a) => 'item' in a && a.item === ammo))) {
+        return true;
+      }
+      for (const q of Object.keys(r.qualities)) {
+        if ((this.index.itemsByQuality.get(q) ?? []).some((e) => e.item === ammo)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  private emitAttachmentAmmoAllocation(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly itemId: string;
+    readonly cal: string;
+    readonly spentCase: string;
+    readonly isLongGun: boolean;
+    readonly allocation: readonly { readonly ammo: string; readonly count: number }[];
+    readonly totalShots: number;
+    readonly nextCond: number;
+    readonly atCeiling: DamagedItemSlot | undefined;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const {
+      pool,
+      prog,
+      cone,
+      itemId,
+      cal,
+      spentCase,
+      isLongGun,
+      allocation,
+      totalShots,
+      nextCond,
+      atCeiling,
+      pushChild,
+    } = params;
+    const nextPool = cloneFinitePool(pool);
+    for (const { ammo, count } of allocation) {
+      if (count > 0 && !spendPoolItem(nextPool, ammo, count)) {
+        return;
+      }
+    }
+    creditItemToPool({ index: this.index, pool: nextPool, itemId: spentCase, count: totalShots, cone });
+    if (atCeiling) {
+      this.decrementDamagedItemSlot(nextPool, itemId, atCeiling.condition);
+    }
+    addDamagedItemSlot(nextPool.damagedItems, itemId, 1, nextCond);
+    const rawAwards = this.eligibleShotAwardsForCalibre(cone, cal, isLongGun);
+    const scaled = rawAwards.map((a) => ({ ...a, amount: a.amount * totalShots }));
+    const nextProg = scaled.length > 0 ? this.stepProg(prog, scaled, cone.roles) : prog;
+    pushChild({ nextProg, nextPool, costDelta: totalShots });
+  }
+
+  private recordSharedAmmoLeaf(params: {
+    readonly entry: { readonly ammo: string; readonly have: number };
+    readonly left: number;
+    readonly cap: number;
+    readonly cur: readonly { readonly ammo: string; readonly count: number }[];
+    readonly out: { readonly ammo: string; readonly count: number }[][];
+  }): boolean {
+    const { entry, left, cap, cur, out } = params;
+    if (left < 0 || left > entry.have) {
+      return false;
+    }
+    if (out.length >= cap) {
+      return true;
+    }
+    out.push(left > 0 ? [...cur, { ammo: entry.ammo, count: left }] : [...cur]);
+    return false;
+  }
+
+  private searchSharedAmmoAllocations(params: {
+    readonly shared: readonly { readonly ammo: string; readonly have: number }[];
+    readonly suffixCap: readonly number[];
+    readonly cap: number;
+    readonly cur: { readonly ammo: string; readonly count: number }[];
+    readonly out: { readonly ammo: string; readonly count: number }[][];
+    readonly idx: number;
+    readonly left: number;
+  }): boolean {
+    const { shared, suffixCap, cap, cur, out, idx, left } = params;
+    if (idx === shared.length - 1) {
+      return this.recordSharedAmmoLeaf({ entry: shared[idx]!, left, cap, cur, out });
+    }
+    const lo = Math.max(0, left - suffixCap[idx + 1]!);
+    const hi = Math.min(shared[idx]!.have, left);
+    for (let take = hi; take >= lo; take -= 1) {
+      if (take > 0) {
+        cur.push({ ammo: shared[idx]!.ammo, count: take });
+      }
+      const overflowed = this.searchSharedAmmoAllocations({ ...params, idx: idx + 1, left: left - take });
+      if (take > 0) {
+        cur.pop();
+      }
+      if (overflowed) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private enumerateSharedAmmoAllocations(
+    shared: readonly { readonly ammo: string; readonly have: number }[],
+    need: number,
+    cap: number,
+  ): { readonly ammo: string; readonly count: number }[][] | undefined {
+    const n = shared.length;
+    const suffixCap = new Array<number>(n + 1).fill(0);
+    for (let i = n - 1; i >= 0; i -= 1) {
+      suffixCap[i] = suffixCap[i + 1]! + Math.min(shared[i]!.have, need);
+    }
+    if (suffixCap[0]! < need) {
+      return [];
+    }
+    const out: { readonly ammo: string; readonly count: number }[][] = [];
+    const cur: { readonly ammo: string; readonly count: number }[] = [];
+    const overflow = this.searchSharedAmmoAllocations({ shared, suffixCap, cap, cur, out, idx: 0, left: need });
+    return overflow ? undefined : out;
+  }
+
+  private collectFiniteCalibreAmmo(
+    pool: MutableFinitePool,
+    cal: string,
+    replenishingItems: ReadonlySet<string>,
+  ): { readonly available: { readonly ammo: string; readonly have: number }[]; readonly totalAvail: number } {
+    const available: { readonly ammo: string; readonly have: number }[] = [];
+    let totalAvail = 0;
+    for (const ammo of this.index.ammoByCalibre.get(cal) ?? []) {
+      const have = pool.stock.get(ammo) ?? 0;
+      if (!replenishingItems.has(ammo) && have >= 1) {
+        available.push({ ammo, have });
+        totalAvail =
+          totalAvail === Number.POSITIVE_INFINITY || have === Number.POSITIVE_INFINITY
+            ? Number.POSITIVE_INFINITY
+            : totalAvail + have;
+      }
+    }
+    return { available, totalAvail };
+  }
+
+  private partitionAndTakeShotOnlyAmmo(
+    cone: RelevanceCone,
+    available: readonly { readonly ammo: string; readonly have: number }[],
+    kMin: number,
+  ): {
+    readonly prefixAlloc: { readonly ammo: string; readonly count: number }[];
+    readonly shared: { readonly ammo: string; readonly have: number }[];
+    readonly remaining: number;
+  } {
+    const shotOnly: { readonly ammo: string; readonly have: number }[] = [];
+    const shared: { readonly ammo: string; readonly have: number }[] = [];
+    for (const entry of available) {
+      if (this.isSharedNonShotAmmoInCone(cone, entry.ammo)) {
+        shared.push(entry);
+      } else {
+        shotOnly.push(entry);
+      }
+    }
+    const prefixAlloc: { readonly ammo: string; readonly count: number }[] = [];
+    let remaining = kMin;
+    for (const entry of shotOnly) {
+      if (remaining <= 0) {
+        break;
+      }
+      const take = Math.min(remaining, entry.have);
+      prefixAlloc.push({ ammo: entry.ammo, count: take });
+      remaining -= take;
+    }
+    return { prefixAlloc, shared, remaining };
+  }
+
+  private emitSingleShotAttachmentSteps(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly itemId: string;
+    readonly cal: string;
+    readonly isLongGun: boolean;
+    readonly spentCase: string;
+    readonly startCond: number;
+    readonly wearPerShot: number;
+    readonly atCeiling: DamagedItemSlot | undefined;
+    readonly available: readonly { readonly ammo: string; readonly have: number }[];
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const stepCond = params.startCond - params.wearPerShot;
+    if (stepCond <= EPSILON) {
+      return;
+    }
+    for (const { ammo } of params.available) {
+      this.emitAttachmentAmmoAllocation({
+        ...params,
+        allocation: [{ ammo, count: 1 }],
+        totalShots: 1,
+        nextCond: stepCond,
+      });
+    }
+  }
+
+  private emitFiniteAttachmentWearForCalibre(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly itemId: string;
+    readonly cal: string;
+    readonly isLongGun: boolean;
+    readonly startCond: number;
+    readonly wearPerShot: number;
+    readonly kMin: number;
+    readonly nextCond: number;
+    readonly atCeiling: DamagedItemSlot | undefined;
+    readonly replenishingItems: ReadonlySet<string>;
+    readonly seenCalAmmo: Set<string>;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, cone, cal, isLongGun, kMin, nextCond, replenishingItems, seenCalAmmo } = params;
+    const calKey = `${cal}:${isLongGun ? 1 : 0}`;
+    if (seenCalAmmo.has(calKey)) {
+      return;
+    }
+    seenCalAmmo.add(calKey);
+    const spentCase = spentCaseId(cal);
+    const { available, totalAvail } = this.collectFiniteCalibreAmmo(pool, cal, replenishingItems);
+    if (available.length === 0) {
+      return;
+    }
+    if (totalAvail < kMin) {
+      if (cone.caseProductionCalibres.has(cal)) {
+        this.emitSingleShotAttachmentSteps({ ...params, spentCase, available });
+      }
+      return;
+    }
+    const { prefixAlloc, shared, remaining } = this.partitionAndTakeShotOnlyAmmo(cone, available, kMin);
+    if (remaining === 0) {
+      this.emitAttachmentAmmoAllocation({
+        ...params,
+        spentCase,
+        allocation: prefixAlloc,
+        totalShots: kMin,
+        nextCond,
+      });
+      return;
+    }
+    const sharedAllocs = this.enumerateSharedAmmoAllocations(shared, remaining, 32);
+    if (!sharedAllocs) {
+      this.emitSingleShotAttachmentSteps({ ...params, spentCase, available });
+      return;
+    }
+    for (const tail of sharedAllocs) {
+      this.emitAttachmentAmmoAllocation({
+        ...params,
+        spentCase,
+        allocation: [...prefixAlloc, ...tail],
+        totalShots: kMin,
+        nextCond,
+      });
+    }
+  }
+
+  private emitFiniteAttachmentWear(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly itemId: string;
+    readonly ceiling: number;
+    readonly wearPerShot: number;
+    readonly replenishingItems: ReadonlySet<string>;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, cone, itemId, ceiling, wearPerShot, replenishingItems, pushChild } = params;
+    const { index } = this;
+    const start = this.findStartItemConditionAtCeiling(pool, itemId, ceiling);
+    if (!start) {
+      return;
+    }
+    const { startCond, atCeiling } = start;
+    const kMin = Math.floor(Math.max(0, startCond - ceiling) / wearPerShot) + 1;
+    const nextCond = startCond - kMin * wearPerShot;
+    if (!(nextCond > EPSILON && nextCond < ceiling - EPSILON)) {
+      return;
+    }
+    const seenCalAmmo = new Set<string>();
+    const bestLongByCal = new Map<string, boolean>();
+    for (const gun of index.firearmsAcceptingAttachment.get(itemId) ?? []) {
+      if ((pool.stock.get(gun) ?? 0) < 1) {
+        continue;
+      }
+      const cal = index.firearmCalibre.get(gun);
+      if (cal === undefined) {
+        continue;
+      }
+      bestLongByCal.set(cal, (bestLongByCal.get(cal) ?? false) || index.longGuns.has(gun));
+    }
+    for (const [cal, isLongGun] of bestLongByCal) {
+      this.emitFiniteAttachmentWearForCalibre({
+        pool,
+        prog,
+        cone,
+        itemId,
+        cal,
+        isLongGun,
+        startCond,
+        wearPerShot,
+        kMin,
+        nextCond,
+        atCeiling,
+        replenishingItems,
+        seenCalAmmo,
+        pushChild,
+      });
+    }
+  }
+
+  private emitFiniteWearableActorWear(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly itemId: string;
+    readonly def: ItemDef;
+    readonly ceiling: number;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, cone, itemId, def, ceiling, pushChild } = params;
+    const start = this.findStartItemConditionAtCeiling(pool, itemId, ceiling);
+    if (!start) {
+      return;
+    }
+    const { startCond: startCondition, atCeiling } = start;
+    for (const actorId of cone.actorDamageIds) {
+      const tokenKey = `${ACTOR_DMG_PREFIX}${actorId}`;
+      if ((pool.stock.get(tokenKey) ?? 0) < 1) {
+        continue;
+      }
+      const actor = this.index.registry.actors.get(actorId);
+      const nextCond = actor
+        ? wearableConditionAfterActor({ registry: this.index.registry, actor, def, ceiling, startCondition })
+        : undefined;
+      if (nextCond === undefined) {
+        continue;
+      }
+      const nextPool = cloneFinitePool(pool);
+      spendStock(nextPool.stock, tokenKey, 1);
+      if (atCeiling) {
+        this.decrementDamagedItemSlot(nextPool, itemId, atCeiling.condition);
+      }
+      addDamagedItemSlot(nextPool.damagedItems, itemId, 1, nextCond);
+      pushChild({ nextProg: prog, nextPool, costDelta: 0.5 });
+    }
+  }
+
+  private findEligibleMeleeWeaponSlot(
+    pool: MutableFinitePool,
+    itemId: string,
+    minCondition: number,
+  ): { readonly weaponCond: number; readonly existing: DamagedItemSlot | undefined } | undefined {
+    const existing = (pool.damagedItems.get(itemId) ?? []).find(
+      (s) => s.count > 0 && s.condition > minCondition + EPSILON,
+    );
+    if (existing) {
+      return { weaponCond: existing.condition, existing };
+    }
+    const hasPristine = (pool.stock.get(itemId) ?? 0) > totalDamagedItemCount(pool, itemId);
+    if (hasPristine && minCondition + EPSILON < 1) {
+      return { weaponCond: 1, existing: undefined };
+    }
+    return undefined;
+  }
+
+  private emitFiniteActorBlowDamage(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly resistance: Readonly<Record<string, number>>;
+    readonly minimumStrength: number;
+    readonly durability: number;
+    readonly repairFloor: number;
+    readonly startDamage: number;
+    readonly applyDamage: (nextPool: MutableFinitePool, nextDamage: number) => void;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const {
+      pool,
+      prog,
+      cone,
+      resistance,
+      minimumStrength,
+      durability,
+      repairFloor,
+      startDamage,
+      applyDamage,
+      pushChild,
+    } = params;
+    const { registry } = this.index;
+    for (const actorId of cone.actorDamageIds) {
+      const tokenKey = `${ACTOR_DMG_PREFIX}${actorId}`;
+      if ((pool.stock.get(tokenKey) ?? 0) < 1) {
+        continue;
+      }
+      const actor = registry.actors.get(actorId);
+      const body =
+        actor && actorCanBashObstacle(actor) ? registry.meleeClasses.get(actor.bashStrike!)?.body : undefined;
+      const hit = body
+        ? bestValidBlowDamage({
+            blow: { strength: body.impulse, kind: body.damageKind as DamageKind },
+            maxChargeMultiplier: 1,
+            resistance,
+            minimumStrength,
+            durability,
+            repairFloor,
+            startDamage,
+          })
+        : undefined;
+      if (!hit) {
+        continue;
+      }
+      const nextPool = cloneFinitePool(pool);
+      spendStock(nextPool.stock, tokenKey, 1);
+      applyDamage(nextPool, hit.damage);
+      pushChild({ nextProg: prog, nextPool, costDelta: 0.5 });
+    }
+  }
+
+  private applyFiniteMeleeWeaponBlowTransition(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly itemId: string;
+    readonly weapon: { readonly weaponCond: number; readonly existing: DamagedItemSlot | undefined };
+    readonly totalWear: number;
+    readonly damage: number;
+    readonly applyDamage: (nextPool: MutableFinitePool, nextDamage: number) => void;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, itemId, weapon, totalWear, damage, applyDamage, pushChild } = params;
+    const nextPool = cloneFinitePool(pool);
+    const nextWeaponCond = weapon.weaponCond - totalWear;
+    if (weapon.existing) {
+      this.decrementDamagedItemSlot(nextPool, itemId, weapon.existing.condition);
+    }
+    if (nextWeaponCond <= EPSILON) {
+      spendPoolItem(nextPool, itemId, 1);
+    } else {
+      addDamagedItemSlot(nextPool.damagedItems, itemId, 1, nextWeaponCond);
+    }
+    applyDamage(nextPool, damage);
+    pushChild({ nextProg: prog, nextPool, costDelta: 0.5 });
+  }
+
+  private emitFiniteMeleeBlowDamage(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly replenishingItems: ReadonlySet<string>;
+    readonly resistance: Readonly<Record<string, number>>;
+    readonly minimumStrength: number;
+    readonly durability: number;
+    readonly repairFloor: number;
+    readonly startDamage: number;
+    readonly applyDamage: (nextPool: MutableFinitePool, nextDamage: number) => void;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const {
+      pool,
+      prog,
+      replenishingItems,
+      resistance,
+      minimumStrength,
+      durability,
+      repairFloor,
+      startDamage,
+      applyDamage,
+      pushChild,
+    } = params;
+    const { registry } = this.index;
+    for (const entry of this.index.meleeBlowItems) {
+      if (entry.zeroWear || replenishingItems.has(entry.item) || (pool.stock.get(entry.item) ?? 0) < 1) {
+        continue;
+      }
+      const wearPerHit = registry.items.get(entry.item)?.weapon?.melee.wearPerHit ?? 0;
+      const hit =
+        wearPerHit > EPSILON
+          ? bestValidBlowDamage({
+              blow: { strength: entry.impulse, kind: entry.damageKind as DamageKind },
+              maxChargeMultiplier: entry.maxChargeMultiplier,
+              resistance,
+              minimumStrength,
+              durability,
+              repairFloor,
+              startDamage,
+            })
+          : undefined;
+      const weapon = hit ? this.findEligibleMeleeWeaponSlot(pool, entry.item, (hit.kMin - 1) * wearPerHit) : undefined;
+      if (!(hit && weapon)) {
+        continue;
+      }
+      this.applyFiniteMeleeWeaponBlowTransition({
+        pool,
+        prog,
+        itemId: entry.item,
+        weapon,
+        totalWear: hit.kMin * wearPerHit,
+        damage: hit.damage,
+        applyDamage,
+        pushChild,
+      });
+    }
+  }
+
+  private emitCutToolFuelDamageTransitions(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly accepts: readonly string[];
+    readonly totalFuel: number;
+    readonly damage: number;
+    readonly applyDamage: (nextPool: MutableFinitePool, nextDamage: number) => void;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, accepts, totalFuel, damage, applyDamage, pushChild } = params;
+    for (const cId of accepts) {
+      const keepZero = Boolean(this.index.registry.items.get(cId)?.consumable?.rechargeable);
+      for (const bin of pool.consumableCells.get(cId) ?? []) {
+        if (bin.count < 1 || bin.charge < totalFuel - EPSILON) {
+          continue;
+        }
+        const nextPool = cloneFinitePool(pool);
+        replaceCellCharge({
+          pool: nextPool,
+          itemId: cId,
+          fromCharge: bin.charge,
+          toCharge: Math.max(0, bin.charge - totalFuel),
+          keepZero,
+        });
+        applyDamage(nextPool, damage);
+        pushChild({ nextProg: prog, nextPool, costDelta: 0.5 });
+      }
+    }
+  }
+
+  private emitFiniteCutToolBlowDamage(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly resistance: Readonly<Record<string, number>>;
+    readonly minimumStrength: number;
+    readonly durability: number;
+    readonly repairFloor: number;
+    readonly startDamage: number;
+    readonly applyDamage: (nextPool: MutableFinitePool, nextDamage: number) => void;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, resistance, minimumStrength, durability, repairFloor, startDamage, applyDamage, pushChild } =
+      params;
+    const { registry } = this.index;
+    for (const entry of this.index.cutToolBlowItems) {
+      if ((pool.stock.get(entry.item) ?? 0) < 1) {
+        continue;
+      }
+      const def = registry.items.get(entry.item);
+      const strikeFuel = def ? cutToolStrikeFuel(registry, def) : 0;
+      const hit =
+        def && strikeFuel > EPSILON
+          ? bestValidBlowDamage({
+              blow: { strength: entry.strength, kind: entry.damageKind as DamageKind },
+              maxChargeMultiplier: 1,
+              resistance,
+              minimumStrength,
+              durability,
+              repairFloor,
+              startDamage,
+            })
+          : undefined;
+      if (!hit) {
+        continue;
+      }
+      this.emitCutToolFuelDamageTransitions({
+        pool,
+        prog,
+        accepts: def!.consumableSlot?.accepts ?? [],
+        totalFuel: hit.kMin * strikeFuel,
+        damage: hit.damage,
+        applyDamage,
+        pushChild,
+      });
+    }
+  }
+
+  private emitFiniteBlowDamage(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly replenishingItems: ReadonlySet<string>;
+    readonly resistance: Readonly<Record<string, number>>;
+    readonly minimumStrength: number;
+    readonly durability: number;
+    readonly repairFloor: number;
+    readonly startDamage: number;
+    readonly includeCutTools: boolean;
+    readonly applyDamage: (nextPool: MutableFinitePool, nextDamage: number) => void;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    this.emitFiniteActorBlowDamage(params);
+    this.emitFiniteMeleeBlowDamage(params);
+    if (params.includeCutTools) {
+      this.emitFiniteCutToolBlowDamage(params);
+    }
+  }
+
+  private expandEntityRepairFiniteDamage(params: {
+    readonly entityId: string;
+    readonly ceiling: number;
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly replenishingItems: ReadonlySet<string>;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { entityId, ceiling, pool, prog, cone, replenishingItems, pushChild } = params;
+    const { registry } = this.index;
+    const def = registry.furniture.get(entityId);
+    const mat = def ? registry.furnitureMaterials.get(def.material) : undefined;
+    if (!(def && mat && def.breach.durability > 0)) {
+      return;
+    }
+    const repairFloor = damageAtCondition(ceiling, def.breach.durability);
+    const existing = pool.damagedFurniture.get(entityId) ?? [];
+    if (existing.some((s) => s.count > 0 && s.damage > repairFloor + EPSILON)) {
+      return;
+    }
+    const hasPristine = poolFurnitureCount(pool, entityId) > totalDamagedFurnitureCount(pool, entityId);
+    const start = this.findStartTargetDamageAtFloor(existing, repairFloor, hasPristine);
+    if (!start) {
+      return;
+    }
+    this.emitFiniteBlowDamage({
+      pool,
+      prog,
+      cone,
+      replenishingItems,
+      resistance: mat.resistance,
+      minimumStrength: def.breach.minimumStrength,
+      durability: def.breach.durability,
+      repairFloor,
+      startDamage: start.startDamage,
+      includeCutTools: false,
+      applyDamage: (nextPool, nextDamage) => {
+        if (start.atFloor) {
+          this.decrementDamagedTargetSlot(nextPool.damagedFurniture.get(entityId), start.atFloor.damage);
+        }
+        addDamagedFurnitureSlot({
+          map: nextPool.damagedFurniture,
+          furnitureId: entityId,
+          count: 1,
+          damage: nextDamage,
+          durability: def.breach.durability,
+        });
+      },
+      pushChild,
+    });
+  }
+
+  private expandBlockRepairFiniteDamage(params: {
+    readonly blockId: string;
+    readonly ceiling: number;
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly replenishingItems: ReadonlySet<string>;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { blockId, ceiling, pool, prog, cone, replenishingItems, pushChild } = params;
+    const { registry } = this.index;
+    const bIdx = registry.blockIds.get(blockId);
+    const blk = bIdx === undefined ? undefined : registry.blocks[bIdx];
+    const mat = blk?.solid ? registry.blockMaterials.get(blk.material) : undefined;
+    if (!(mat?.breakable && mat.durability > 0)) {
+      return;
+    }
+    const repairFloor = damageAtCondition(ceiling, mat.durability);
+    const existing = pool.damagedBlocks.get(blockId) ?? [];
+    if (existing.some((s) => s.count > 0 && s.damage > repairFloor + EPSILON)) {
+      return;
+    }
+    const hasPristine = (pool.stock.get(`${BLOCK_PREFIX}${blockId}`) ?? 0) > totalDamagedBlockCount(pool, blockId);
+    const start = this.findStartTargetDamageAtFloor(existing, repairFloor, hasPristine);
+    if (!start) {
+      return;
+    }
+    this.emitFiniteBlowDamage({
+      pool,
+      prog,
+      cone,
+      replenishingItems,
+      resistance: mat.resistance,
+      minimumStrength: mat.minimumStrength,
+      durability: mat.durability,
+      repairFloor,
+      startDamage: start.startDamage,
+      includeCutTools: true,
+      applyDamage: (nextPool, nextDamage) => {
+        if (start.atFloor) {
+          this.decrementDamagedTargetSlot(nextPool.damagedBlocks.get(blockId), start.atFloor.damage);
+        }
+        addDamagedBlockSlot({
+          map: nextPool.damagedBlocks,
+          blockId,
+          count: 1,
+          damage: nextDamage,
+          durability: mat.durability,
+        });
+      },
+      pushChild,
+    });
+  }
+
+  private expandItemRepairFiniteDamage(params: {
+    readonly itemId: string;
+    readonly ceiling: number;
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly replenishingItems: ReadonlySet<string>;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { itemId, ceiling, pool, prog, cone, replenishingItems, pushChild } = params;
+    const def = this.index.registry.items.get(itemId);
+    if (!def) {
+      return;
+    }
+    if ((pool.damagedItems.get(itemId) ?? []).some((s) => s.count > 0 && s.condition < ceiling - EPSILON)) {
+      return;
+    }
+    const wearPerShot = def.firearmAttachmentEffects?.wearPerShot ?? 0;
+    if (conditionStepWearValid(wearPerShot, ceiling)) {
+      this.emitFiniteAttachmentWear({
+        pool,
+        prog,
+        cone,
+        itemId,
+        ceiling,
+        wearPerShot,
+        replenishingItems,
+        pushChild,
+      });
+    }
+    if ((def.wearable?.wearPerDamage ?? 0) > 0) {
+      this.emitFiniteWearableActorWear({ pool, prog, cone, itemId, def, ceiling, pushChild });
+    }
+  }
+
+  private expandSingleRepairFiniteDamage(params: {
+    readonly recipe: RecipeDef;
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly replenishingItems: ReadonlySet<string>;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { recipe, pool, prog, cone, replenishingItems, pushChild } = params;
+    const { repair } = recipe;
+    if (!(repair && repairTargetPresentInPool(pool, recipe))) {
+      return;
+    }
+    const ceiling = safeRepairCeiling(this.index.registry, recipe);
+    if (repair.entity !== undefined) {
+      this.expandEntityRepairFiniteDamage({
+        entityId: repair.entity,
+        ceiling,
+        pool,
+        prog,
+        cone,
+        replenishingItems,
+        pushChild,
+      });
+      return;
+    }
+    if (repair.block !== undefined) {
+      this.expandBlockRepairFiniteDamage({
+        blockId: repair.block,
+        ceiling,
+        pool,
+        prog,
+        cone,
+        replenishingItems,
+        pushChild,
+      });
+      return;
+    }
+    if ('item' in recipe.result) {
+      this.expandItemRepairFiniteDamage({
+        itemId: recipe.result.item,
+        ceiling,
+        pool,
+        prog,
+        cone,
+        replenishingItems,
+        pushChild,
+      });
+    }
+  }
+
+  private repairDamageDedupeKey(recipe: RecipeDef, ceiling: number): string {
+    if (recipe.repair?.entity !== undefined) {
+      return `e:${recipe.repair.entity}@${ceiling}`;
+    }
+    if (recipe.repair?.block !== undefined) {
+      return `b:${recipe.repair.block}@${ceiling}`;
+    }
+    if ('item' in recipe.result) {
+      return `i:${recipe.result.item}@${ceiling}`;
+    }
+    return '';
+  }
+
+  private expandFiniteDamageTransitions(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly replenishingItems: ReadonlySet<string>;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, cone, state, replenishingItems, pushChild } = params;
+    const seen = new Set<string>();
+    for (const recipe of cone.recipes) {
+      if (
+        !isRepairRecipe(recipe) ||
+        hasRecurringRepairWear({ index: this.index, world: this.world, state, replenishingItems, recipe })
+      ) {
+        continue;
+      }
+      const ceiling = canonNum(safeRepairCeiling(this.index.registry, recipe));
+      const key = this.repairDamageDedupeKey(recipe, ceiling);
+      if (key === '' || seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      this.expandSingleRepairFiniteDamage({ recipe, pool, prog, cone, replenishingItems, pushChild });
+    }
+  }
+
+  private expandFirstChoiceGroupBranch(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly prunedGroups: ReadonlyMap<string, readonly PrunedChoiceVariant[]>;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, cone, prunedGroups, pushChild } = params;
+    for (const gId of cone.choiceGroups) {
+      const key = `${CHOICE_PREFIX}${gId}`;
+      const rem = pool.stock.get(key) ?? 0;
+      if (rem < 1) {
+        continue;
+      }
+      const group = this.world.placementChoiceGroups.get(gId);
+      for (const { variantIdx, variant } of prunedGroups.get(gId) ?? []) {
+        const cap = choiceVariantRemainingCap(pool, group, variantIdx);
+        if (cap < 1) {
+          continue;
+        }
+        const nextPool = cloneFinitePool(pool);
+        spendStock(nextPool.stock, key, 1);
+        applyVariantDeltaToPool({
+          index: this.index,
+          world: this.world,
+          pool: nextPool,
+          groupId: gId,
+          variantIdx,
+          variant,
+          count: 1,
+          cone,
+        });
+        pushChild({ nextProg: prog, nextPool, costDelta: 0.1 });
+        const maxTake = Math.min(rem, cap);
+        if (maxTake >= 2) {
+          const batchPool = cloneFinitePool(pool);
+          spendStock(batchPool.stock, key, maxTake);
+          applyVariantDeltaToPool({
+            index: this.index,
+            world: this.world,
+            pool: batchPool,
+            groupId: gId,
+            variantIdx,
+            variant,
+            count: maxTake,
+            cone,
+          });
+          pushChild({ nextProg: prog, nextPool: batchPool, costDelta: 0.1 * maxTake });
+        }
+      }
+      return;
+    }
+  }
+
+  private expandChoiceAndLootBranches(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly prunedBudgets: ReadonlyMap<string, readonly LootRollOption[]>;
+    readonly prunedGroups: ReadonlyMap<string, readonly PrunedChoiceVariant[]>;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, cone, prunedBudgets, pushChild } = params;
+    this.expandFirstChoiceGroupBranch(params);
+    for (const bId of cone.lootBudgets) {
+      const key = `${LOOT_PREFIX}${bId}`;
+      const rolls = pool.stock.get(key) ?? 0;
+      if (rolls < 1) {
+        continue;
+      }
+      for (const opt of prunedBudgets.get(bId) ?? []) {
+        const nextPool = cloneFinitePool(pool);
+        spendStock(nextPool.stock, key, 1);
+        applyLootOptionToPool({ index: this.index, world: this.world, pool: nextPool, option: opt, rolls: 1, cone });
+        pushChild({ nextProg: prog, nextPool, costDelta: 0.1 });
+        if (rolls >= 2) {
+          const allPool = cloneFinitePool(pool);
+          spendStock(allPool.stock, key, rolls);
+          applyLootOptionToPool({ index: this.index, world: this.world, pool: allPool, option: opt, rolls, cone });
+          pushChild({ nextProg: prog, nextPool: allPool, costDelta: 0.1 * rolls });
+        }
+      }
+      return;
+    }
+  }
+
+  private mergedSkillsAt(prog: ProgSnapshot): Map<string, number> {
+    const currentSkills = new Map(this.repeatableFloor);
+    for (const [role, lvl] of prog.levels) {
+      currentSkills.set(role, lvl);
+    }
+    return currentSkills;
+  }
+
+  private expandSearchState(params: {
+    readonly node: SearchNode;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly prunedBudgets: ReadonlyMap<string, readonly LootRollOption[]>;
+    readonly prunedGroups: ReadonlyMap<string, readonly PrunedChoiceVariant[]>;
+    readonly floorLevels: ReadonlyMap<string, number>;
+    readonly emit: (next: SearchNode) => void;
+  }): void {
+    const { node, cone, state, replenishing, prunedBudgets, prunedGroups, floorLevels, emit } = params;
+    const { prog, pool } = node;
+    const currentSkills = this.mergedSkillsAt(prog);
+
+    const pushChild = (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => {
+      this.normalizeSearchPool({ pool: child.nextPool, cone, state, prunedBudgets, prunedGroups });
+      const finalProg = this.applyDynamicRepeatableRecipesToProg({
+        prog: child.nextProg,
+        pool: child.nextPool,
+        cone,
+        state,
+      });
+      emit({
+        prog: finalProg,
+        pool: child.nextPool,
+        finiteCost: node.finiteCost + child.costDelta,
+        priorityKey: this.nodePriority(finalProg, cone, floorLevels, node.finiteCost + child.costDelta),
+      });
+    };
+
+    this.expandFiniteChargerTransitions({ pool, prog, cone, state, skills: currentSkills, pushChild });
+    this.expandFiniteDamageTransitions({
+      pool,
+      prog,
+      cone,
+      state,
+      replenishingItems: replenishing.items,
+      pushChild,
+    });
+    this.expandRecipeActions({ pool, prog, cone, state, replenishing, skills: currentSkills, pushChild });
+    this.expandFirearmShots({ pool, prog, cone, replenishing, pushChild });
+    this.expandNonCraftProducers({ pool, prog, cone, state, skills: currentSkills, pushChild });
+    this.expandChoiceAndLootBranches({ pool, prog, cone, prunedBudgets, prunedGroups, pushChild });
+  }
+
+  private poolWorkToolLevels(
+    pool: MutableFinitePool,
+    yields: readonly { readonly toolModifier?: { readonly quality: string } | undefined }[],
+  ): Record<string, number> {
+    const toolLevels: Record<string, number> = {};
+    for (const row of yields) {
+      if (row.toolModifier) {
+        toolLevels[row.toolModifier.quality] = poolHandheldLevelForModifier(this.index, pool, row.toolModifier.quality);
+      }
+    }
+    return toolLevels;
+  }
+
+  private expandFurnitureTakeApart(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly skills: ReadonlyMap<string, number>;
+    readonly fId: string;
+    readonly def: NonNullable<ReturnType<Registry['furniture']['get']>>;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, cone, state, skills, fId, def, pushChild } = params;
+    const remKey = `${FURN_REM_PREFIX}${fId}`;
+    const yieldWork = def.takeApart?.yield;
+    if (
+      !(
+        yieldWork &&
+        (pool.stock.get(remKey) ?? 0) >= 1 &&
+        poolMeetsQualities({
+          index: this.index,
+          state,
+          pool,
+          segments: this.segments,
+          qualities: yieldWork.qualities,
+          exclude: { furniture: fId },
+        })
+      )
+    ) {
+      return;
+    }
+    const skillLevel = claimed(this.index.registry.skills, yieldWork.skill)
+      ? (skills.get(yieldWork.skill) ?? SKILL_LEVEL_MIN)
+      : SKILL_LEVEL_MIN;
+    const outputs = pieceDisassemblyOutputs(yieldWork, skillLevel, this.poolWorkToolLevels(pool, yieldWork.yields));
+    if (!outputs.some((o) => cone.items.has(o.item))) {
+      return;
+    }
+    const nextPool = cloneFinitePool(pool);
+    spendPoolFurniture(nextPool, FURN_REM_PREFIX, fId, 1);
+    for (const o of outputs) {
+      creditItemToPool({ index: this.index, pool: nextPool, itemId: o.item, count: o.count, cone });
+    }
+    pushChild({ nextProg: prog, nextPool, costDelta: 0.5 });
+  }
+
+  private expandFurnitureTakeApartAndRuin(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly skills: ReadonlyMap<string, number>;
+    readonly fId: string;
+    readonly def: NonNullable<ReturnType<Registry['furniture']['get']>>;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, cone, fId, def, pushChild } = params;
+    this.expandFurnitureTakeApart(params);
+    // Essential standing copies (`FURN_ESS_PREFIX`) are never destructible; ruin spends only non-essential stock.
+    let ruinPrefix: string | undefined;
+    if ((pool.stock.get(`${FURN_FIXED_PREFIX}${fId}`) ?? 0) >= 1) {
+      ruinPrefix = FURN_FIXED_PREFIX;
+    } else if ((pool.stock.get(`${FURN_REM_PREFIX}${fId}`) ?? 0) >= 1) {
+      ruinPrefix = FURN_REM_PREFIX;
+    }
+    if (ruinPrefix === undefined) {
+      return;
+    }
+    const ruinOut: { item: string; count: number }[] = [];
+    if (!isNonBodyDoor(def) && def.ruin) {
+      for (const d of def.ruin.debris) {
+        ruinOut.push({ item: d.item, count: d.count });
+      }
+    }
+    if (def.window) {
+      ruinOut.push({ item: def.window.shards.item, count: def.window.shards.count });
+    }
+    if (!ruinOut.some((o) => cone.items.has(o.item))) {
+      return;
+    }
+    const nextPool = cloneFinitePool(pool);
+    spendPoolFurniture(nextPool, ruinPrefix, fId, 1);
+    for (const o of ruinOut) {
+      creditItemToPool({ index: this.index, pool: nextPool, itemId: o.item, count: o.count, cone });
+    }
+    pushChild({ nextProg: prog, nextPool, costDelta: 0.6 });
+  }
+
+  private extractableHousingParts(
+    slot: NonNullable<ReturnType<StaticReachabilityIndex['partBlueprintByFurniture']['get']>>['slots'][number],
+    among: readonly string[],
+    cone: RelevanceCone,
+  ): string[] {
+    const candidates: string[] = [];
+    if (slot.initial && !(among.length === 1 && among[0] === slot.id) && cone.items.has(slot.initial.item)) {
+      candidates.push(slot.initial.item);
+    }
+    if (slot.failed && cone.items.has(slot.failed.item) && !candidates.includes(slot.failed.item)) {
+      candidates.push(slot.failed.item);
+    }
+    return candidates;
+  }
+
+  private expandFurnitureHousingSlots(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly skills: ReadonlyMap<string, number>;
+    readonly fId: string;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, cone, state, skills, fId, pushChild } = params;
+    const bp = this.index.partBlueprintByFurniture.get(fId);
+    const among = bp?.failure?.among ?? [];
+    for (const slot of bp?.slots ?? []) {
+      const slotKey = `${SLOT_PREFIX}${fId}:${slot.id}`;
+      if ((pool.stock.get(slotKey) ?? 0) < 1) {
+        continue;
+      }
+      const skillsOk = Object.entries(slot.service.skills).every(
+        ([role, lvl]) => !claimed(this.index.registry.skills, role) || (skills.get(role) ?? 0) >= lvl,
+      );
+      if (
+        !(
+          skillsOk &&
+          poolMeetsQualities({
+            index: this.index,
+            state,
+            pool,
+            segments: this.segments,
+            qualities: slot.service.qualities,
+          })
+        )
+      ) {
+        continue;
+      }
+      for (const part of this.extractableHousingParts(slot, among, cone)) {
+        const nextPool = cloneFinitePool(pool);
+        spendStock(nextPool.stock, slotKey, 1);
+        creditItemToPool({ index: this.index, pool: nextPool, itemId: part, count: 1, cone });
+        pushChild({ nextProg: prog, nextPool, costDelta: 0.5 });
+      }
+    }
+  }
+
+  private expandBoardingProducers(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly skills: ReadonlyMap<string, number>;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, cone, state, skills, pushChild } = params;
+    for (const bId of cone.boardings) {
+      const bKey = `${BOARDING_PREFIX}${bId}`;
+      const work = this.index.registry.boardings.get(bId)?.takeApart;
+      if (
+        !(
+          work &&
+          (pool.stock.get(bKey) ?? 0) >= 1 &&
+          poolMeetsQualities({
+            index: this.index,
+            state,
+            pool,
+            segments: this.segments,
+            qualities: work.qualities,
+          })
+        )
+      ) {
+        continue;
+      }
+      const skillLevel = claimed(this.index.registry.skills, work.skill)
+        ? (skills.get(work.skill) ?? SKILL_LEVEL_MIN)
+        : SKILL_LEVEL_MIN;
+      const outputs = pieceDisassemblyOutputs(work, skillLevel, this.poolWorkToolLevels(pool, work.yields));
+      if (!outputs.some((o) => cone.items.has(o.item))) {
+        continue;
+      }
+      const nextPool = cloneFinitePool(pool);
+      spendStock(nextPool.stock, bKey, 1);
+      for (const o of outputs) {
+        creditItemToPool({ index: this.index, pool: nextPool, itemId: o.item, count: o.count, cone });
+      }
+      pushChild({ nextProg: prog, nextPool, costDelta: 0.5 });
+    }
+  }
+
+  private expandBoardingAndVehicleProducers(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly skills: ReadonlyMap<string, number>;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, cone, state, pushChild } = params;
+    this.expandBoardingProducers(params);
+    for (const [vIdx, veh] of this.world.vehicles.entries()) {
+      const plan = cachedVehicleFittingPlan(this.index, veh.blueprint, veh.removed);
+      for (const fit of plan) {
+        const vKey = `${VEHICLE_PREFIX}${vIdx}:${fit.id}`;
+        const curCount = pool.stock.get(vKey) ?? 0;
+        if (!(cone.vehicleKeys.has(vKey) && fit.removable && curCount >= 1)) {
+          continue;
+        }
+        const blocked = plan.some(
+          (other) =>
+            other.supportedBy.includes(fit.id) &&
+            (pool.stock.get(`${VEHICLE_PREFIX}${vIdx}:${other.id}`) ?? 0) >= curCount,
+        );
+        if (
+          blocked ||
+          (fit.qualities.length > 0 &&
+            !poolMeetsQualities({
+              index: this.index,
+              state,
+              pool,
+              segments: this.segments,
+              qualities: Object.fromEntries(fit.qualities),
+            }))
+        ) {
+          continue;
+        }
+        const nextPool = cloneFinitePool(pool);
+        spendStock(nextPool.stock, vKey, 1);
+        creditItemToPool({ index: this.index, pool: nextPool, itemId: fit.part, count: 1, cone });
+        pushChild({ nextProg: prog, nextPool, costDelta: 0.5 });
+      }
+    }
+  }
+
+  private expandItemServingAndUnpack(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly itemId: string;
+    readonly def: ItemDef;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, cone, state, itemId, def, pushChild } = params;
+    if (def.serving?.empty !== undefined && cone.items.has(def.serving.empty)) {
+      const nextPool = cloneFinitePool(pool);
+      if (spendPoolItem(nextPool, itemId, 1)) {
+        creditItemToPool({ index: this.index, pool: nextPool, itemId: def.serving.empty, count: 1, cone });
+        pushChild({ nextProg: prog, nextPool, costDelta: 0.4 });
+      }
+    }
+    if (
+      def.unpack &&
+      cone.items.has(def.unpack.item) &&
+      poolMeetsQualities({
+        index: this.index,
+        state,
+        pool,
+        segments: this.segments,
+        qualities: def.unpack.qualities,
+        exclude: { item: itemId },
+      })
+    ) {
+      const nextPool = cloneFinitePool(pool);
+      if (spendPoolItem(nextPool, itemId, 1)) {
+        creditItemToPool({
+          index: this.index,
+          pool: nextPool,
+          itemId: def.unpack.item,
+          count: def.unpack.count,
+          cone,
+        });
+        pushChild({ nextProg: prog, nextPool, costDelta: 0.4 });
+      }
+    }
+  }
+
+  private applyAtomicEmbeddedDonorOnPool(params: {
+    readonly pool: MutableFinitePool;
+    readonly cone: RelevanceCone;
+    readonly itemId: string;
+    readonly donorIdx: number;
+    readonly operation: 'disassembly' | 'salvage';
+    readonly skills: ReadonlyMap<string, number>;
+  }): void {
+    const { pool, cone, itemId, donorIdx, operation, skills } = params;
+    const { index } = this;
+    const def = index.registry.items.get(itemId);
+    const donor = pool.embeddedDonors[donorIdx];
+    if (!(def && donor && donor.remainingCount > 0)) {
+      return;
+    }
+    const hasRecovery =
+      operation === 'disassembly' ? Boolean(def.disassembly?.liquidRecovery) : Boolean(def.salvageLiquidRecovery);
+    if (!hasRecovery) {
+      return;
+    }
+    const role = operation === 'disassembly' ? def.disassembly?.skill : def.salvageLiquidRecovery?.skill;
+    const skillLevel =
+      role !== undefined && claimed(index.registry.skills, role)
+        ? (skills.get(role) ?? SKILL_LEVEL_MIN)
+        : SKILL_LEVEL_MIN;
+    const burnTimeGameSeconds = def.light?.burnTimeGameHours;
+    const syntheticItem = {
+      uid: 0,
+      type: itemId,
+      count: 1,
+      condition: 1,
+      craftedLiquids: donor.liquids.map((l) => ({ liquid: l.liquid, volumeMicrolitres: l.volumeMicrolitres })),
+      ...(burnTimeGameSeconds === undefined || donor.burnShare >= 1
+        ? {}
+        : { burnRemainingGameSeconds: burnTimeGameSeconds * donor.burnShare }),
+    };
+    const outputs = disassemblyLiquidOutputs(index.registry, syntheticItem, skillLevel, {
+      toolLevel: (q) => poolHandheldLevelForModifier(index, pool, q),
+      operation,
+    });
+    for (const out of outputs) {
+      if (
+        out.volumeMicrolitres > 0 &&
+        cone.liquids.has(out.liquid) &&
+        poolHasFillableVesselFor(index, pool, out.liquid)
+      ) {
+        addStock(pool.liquids, out.liquid, out.volumeMicrolitres, MAX_LIQUID_STOCK);
+      }
+    }
+  }
+
+  private collectDistinctItemDonors(
+    pool: MutableFinitePool,
+    itemId: string,
+  ): {
+    readonly distinctDonors: { readonly idx: number; readonly donor: EmbeddedDonorPoolEntry }[];
+    readonly totalDonorCount: number;
+  } {
+    const distinctDonors: { readonly idx: number; readonly donor: EmbeddedDonorPoolEntry }[] = [];
+    const seenProfile = new Set<string>();
+    let totalDonorCount = 0;
+    for (let i = 0; i < pool.embeddedDonors.length; i += 1) {
+      const d = pool.embeddedDonors[i]!;
+      if (d.item !== itemId || d.remainingCount <= 0) {
+        continue;
+      }
+      totalDonorCount =
+        totalDonorCount === Number.POSITIVE_INFINITY || d.remainingCount === Number.POSITIVE_INFINITY
+          ? Number.POSITIVE_INFINITY
+          : totalDonorCount + d.remainingCount;
+      const pKey = embeddedDonorProfileKey(d);
+      if (!seenProfile.has(pKey)) {
+        seenProfile.add(pKey);
+        distinctDonors.push({ idx: i, donor: d });
+      }
+    }
+    return { distinctDonors, totalDonorCount };
+  }
+
+  private emitSingleDonorRecoveryBranch(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly skills: ReadonlyMap<string, number>;
+    readonly itemId: string;
+    readonly outputs: readonly { readonly item: string; readonly count: number }[];
+    readonly itemRelevant: boolean;
+    readonly hasLiquidRecovery: boolean;
+    readonly operation: 'disassembly' | 'salvage';
+    readonly costDelta: number;
+    readonly idx: number;
+    readonly donor: EmbeddedDonorPoolEntry;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const {
+      pool,
+      prog,
+      cone,
+      skills,
+      itemId,
+      outputs,
+      itemRelevant,
+      hasLiquidRecovery,
+      operation,
+      costDelta,
+      idx,
+      donor,
+      pushChild,
+    } = params;
+    const liqRelevant = hasLiquidRecovery && donor.liquids.some((l) => cone.liquids.has(l.liquid));
+    if (!(itemRelevant || liqRelevant)) {
+      return;
+    }
+    const nextPool = cloneFinitePool(pool);
+    const nextDonor = nextPool.embeddedDonors[idx]!;
+    if (nextDonor.remainingCount !== Number.POSITIVE_INFINITY) {
+      nextDonor.remainingCount -= 1;
+    }
+    if (!spendPoolItem(nextPool, itemId, 1)) {
+      return;
+    }
+    for (const o of outputs) {
+      creditItemToPool({ index: this.index, pool: nextPool, itemId: o.item, count: o.count, cone });
+    }
+    if (hasLiquidRecovery) {
+      // Restore 1 temporarily for helper lookup, then decrement back after atomic extraction.
+      if (nextDonor.remainingCount !== Number.POSITIVE_INFINITY) {
+        nextDonor.remainingCount += 1;
+      }
+      this.applyAtomicEmbeddedDonorOnPool({ pool: nextPool, cone, itemId, donorIdx: idx, operation, skills });
+      if (nextDonor.remainingCount !== Number.POSITIVE_INFINITY) {
+        nextDonor.remainingCount -= 1;
+      }
+    }
+    pushChild({ nextProg: prog, nextPool, costDelta });
+  }
+
+  private emitItemRecoveryBranches(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly skills: ReadonlyMap<string, number>;
+    readonly itemId: string;
+    readonly count: number;
+    readonly outputs: readonly { readonly item: string; readonly count: number }[];
+    readonly hasLiquidRecovery: boolean;
+    readonly operation: 'disassembly' | 'salvage';
+    readonly costDelta: number;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, cone, itemId, count, outputs, costDelta, pushChild } = params;
+    const itemRelevant = outputs.some((o) => cone.items.has(o.item));
+    const { distinctDonors, totalDonorCount } = this.collectDistinctItemDonors(pool, itemId);
+
+    const nonDonorCount =
+      count === Number.POSITIVE_INFINITY
+        ? Number.POSITIVE_INFINITY
+        : Math.max(0, count - (totalDonorCount === Number.POSITIVE_INFINITY ? count : totalDonorCount));
+    if (nonDonorCount > 0 && itemRelevant) {
+      const nextPool = cloneFinitePool(pool);
+      if (spendPoolItem(nextPool, itemId, 1)) {
+        for (const o of outputs) {
+          creditItemToPool({ index: this.index, pool: nextPool, itemId: o.item, count: o.count, cone });
+        }
+        pushChild({ nextProg: prog, nextPool, costDelta });
+      }
+    }
+
+    for (const { idx, donor } of distinctDonors) {
+      this.emitSingleDonorRecoveryBranch({ ...params, itemRelevant, idx, donor });
+    }
+  }
+
+  private expandSingleItemProducers(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly skills: ReadonlyMap<string, number>;
+    readonly itemId: string;
+    readonly count: number;
+    readonly def: ItemDef;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, cone, state, skills, itemId, count, def, pushChild } = params;
+    this.expandItemServingAndUnpack(params);
+    if (def.salvage || def.salvageLiquidRecovery) {
+      this.emitItemRecoveryBranches({
+        pool,
+        prog,
+        cone,
+        skills,
+        itemId,
+        count,
+        outputs: def.salvage ?? [],
+        hasLiquidRecovery: Boolean(def.salvageLiquidRecovery),
+        operation: 'salvage',
+        costDelta: 0.6,
+        pushChild,
+      });
+    }
+    if (
+      def.disassembly &&
+      poolMeetsQualities({
+        index: this.index,
+        state,
+        pool,
+        segments: this.segments,
+        qualities: def.disassembly.qualities,
+        exclude: { item: itemId },
+      })
+    ) {
+      const skillLevel = claimed(this.index.registry.skills, def.disassembly.skill)
+        ? (skills.get(def.disassembly.skill) ?? SKILL_LEVEL_MIN)
+        : SKILL_LEVEL_MIN;
+      const excludeItem = count >= 2 ? undefined : itemId;
+      const outputs = disassemblyOutputs(
+        def,
+        skillLevel,
+        (q) => poolHandheldLevelForModifier(this.index, pool, q, excludeItem),
+        'disassembly',
+      );
+      this.emitItemRecoveryBranches({
+        pool,
+        prog,
+        cone,
+        skills,
+        itemId,
+        count,
+        outputs,
+        hasLiquidRecovery: Boolean(def.disassembly.liquidRecovery),
+        operation: 'disassembly',
+        costDelta: 0.5,
+        pushChild,
+      });
+    }
+  }
+
+  private expandNonCraftProducers(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly skills: ReadonlyMap<string, number>;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, cone, state, skills, pushChild } = params;
+    const { index } = this;
+    for (const fId of cone.furniture) {
+      const def = index.registry.furniture.get(fId);
+      if (!def) {
+        continue;
+      }
+      this.expandFurnitureTakeApartAndRuin({ pool, prog, cone, state, skills, fId, def, pushChild });
+      this.expandFurnitureHousingSlots({ pool, prog, cone, state, skills, fId, pushChild });
+    }
+    this.expandBoardingAndVehicleProducers({ pool, prog, cone, state, skills, pushChild });
+    for (const itemId of cone.items) {
+      const count = pool.stock.get(itemId) ?? 0;
+      const def = count >= 1 ? index.registry.items.get(itemId) : undefined;
+      if (def) {
+        this.expandSingleItemProducers({ pool, prog, cone, state, skills, itemId, count, def, pushChild });
+      }
+    }
+  }
+
+  private applyRecipeResultToPool(pool: MutableFinitePool, cone: RelevanceCone, recipe: RecipeDef, runs: number): void {
+    if (isRepairRecipe(recipe)) {
+      return;
+    }
+    if ('item' in recipe.result) {
+      creditItemToPool({
+        index: this.index,
+        pool,
+        itemId: recipe.result.item,
+        count: recipe.result.count * runs,
+        cone,
+      });
+    } else if ('entity' in recipe.result && cone.furniture.has(recipe.result.entity)) {
+      addStock(pool.stock, `${FURN_REM_PREFIX}${recipe.result.entity}`, runs);
+      addStock(pool.stock, `${PROD_FURN_PREFIX}${recipe.result.entity}`, runs);
+    } else if ('block' in recipe.result && cone.blocks.has(recipe.result.block)) {
+      addStock(pool.stock, `${BLOCK_PREFIX}${recipe.result.block}`, runs);
+    }
+  }
+
+  private spendRecipeInputsFromPool(pool: MutableFinitePool, inputs: AggregatedInputs, multiplier = 1): boolean {
+    for (const [id, cnt] of inputs.items) {
+      if (!spendPoolItem(pool, id, cnt * multiplier)) {
+        return false;
+      }
+    }
+    for (const [id, vol] of inputs.liquids) {
+      if (!spendStock(pool.liquids, id, vol * multiplier)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private spendOperatingPlanFromPool(pool: MutableFinitePool, op: OperatingCostPlan): boolean {
+    if (
+      op.repairedServiceNodes &&
+      op.repairedServiceNodes.length > 0 &&
+      !applyWitnessServiceRepairToPool(pool, op.repairedServiceNodes)
+    ) {
+      return false;
+    }
+    if (op.machineWitnessResult) {
+      applyPowerRunResultToPool(pool, op.machineWitnessResult);
+    }
+    for (const drain of op.cellDrains) {
+      const keepZero = Boolean(this.index.registry.items.get(drain.itemId)?.consumable?.rechargeable);
+      if (
+        !replaceCellCharge({
+          pool,
+          itemId: drain.itemId,
+          fromCharge: drain.fromCharge,
+          toCharge: Math.max(0, drain.fromCharge - drain.drain),
+          keepZero,
+        })
+      ) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private emitRecipeMacroBatchTransition(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly recipe: RecipeDef;
+    readonly inputs: AggregatedInputs;
+    readonly awards: readonly PracticeAward[];
+    readonly skills: ReadonlyMap<string, number>;
+    readonly costDelta: number;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, cone, state, recipe, inputs, awards, skills, costDelta, pushChild } = params;
+    const runsNeeded = this.runsNeededForNextLevel(prog, awards, cone.roles);
+    const extraRuns = runsNeeded >= 2 ? this.affordableUnpoweredBatchRuns(pool, inputs, recipe, runsNeeded) : 0;
+    if (extraRuns < 2) {
+      return;
+    }
+    const batchPool = cloneFinitePool(pool);
+    if (!this.spendRecipeInputsFromPool(batchPool, inputs, extraRuns)) {
+      return;
+    }
+    if (isRepairRecipe(recipe) && !repairTargetPresentInPool(batchPool, recipe)) {
+      return;
+    }
+    const stillOperable = resolveOperatingCostPlans({
+      index: this.index,
+      recipe,
+      postSpendPool: batchPool,
+      state,
+      segments: this.segments,
+      skills,
+    }).some(isZeroRecurringUnpoweredPlan);
+    if (!stillOperable) {
+      return;
+    }
+    this.applyRecipeResultToPool(batchPool, cone, recipe, extraRuns);
+    const scaledAwards = awards.map((a) => ({ ...a, amount: a.amount * extraRuns }));
+    pushChild({
+      nextProg: this.stepProg(prog, scaledAwards, cone.roles),
+      nextPool: batchPool,
+      costDelta: costDelta * extraRuns,
+    });
+  }
+
+  private emitRecipeOperatingTransition(params: {
+    readonly pool: MutableFinitePool;
+    readonly postSpend: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly recipe: RecipeDef;
+    readonly inputs: AggregatedInputs;
+    readonly op: OperatingCostPlan;
+    readonly awards: readonly PracticeAward[];
+    readonly givesUsefulPractice: boolean;
+    readonly recurringRepair: boolean;
+    readonly skills: ReadonlyMap<string, number>;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const {
+      pool,
+      postSpend,
+      prog,
+      cone,
+      state,
+      recipe,
+      inputs,
+      op,
+      awards,
+      givesUsefulPractice,
+      recurringRepair,
+      skills,
+      pushChild,
+    } = params;
+    const nextPool = cloneFinitePool(postSpend);
+    if (!this.spendOperatingPlanFromPool(nextPool, op)) {
+      return;
+    }
+    if (
+      isRepairRecipe(recipe) &&
+      !recurringRepair &&
+      !consumeOneFiniteRepairTarget(this.index.registry, nextPool, recipe, skills)
+    ) {
+      return;
+    }
+    const zeroRecurringOpCost = op.machineWitnessResult === undefined && op.cellDrains.length === 0;
+    const creditRuns =
+      !isRepairRecipe(recipe) && allRecipeInputsInfinite(pool, inputs) && zeroRecurringOpCost
+        ? Number.POSITIVE_INFINITY
+        : 1;
+    this.applyRecipeResultToPool(nextPool, cone, recipe, creditRuns);
+    const nextProg = givesUsefulPractice ? this.stepProg(prog, awards, cone.roles) : prog;
+    const costDelta = [...inputs.items.values()].reduce((s, c) => s + c, 0) + inputs.liquids.size + 1;
+    pushChild({ nextProg, nextPool, costDelta });
+
+    if (
+      givesUsefulPractice &&
+      isZeroRecurringUnpoweredPlan(op) &&
+      (!isRepairRecipe(recipe) || recurringRepair) &&
+      !prog.charState
+    ) {
+      this.emitRecipeMacroBatchTransition({
+        pool,
+        prog,
+        cone,
+        state,
+        recipe,
+        inputs,
+        awards,
+        skills,
+        costDelta,
+        pushChild,
+      });
+    }
+  }
+
+  private isRecipeActionRelevant(
+    recipe: RecipeDef,
+    awards: readonly PracticeAward[],
+    prog: ProgSnapshot,
+    cone: RelevanceCone,
+  ): { readonly relevant: boolean; readonly givesUsefulPractice: boolean } {
+    const givesUsefulPractice = awards.some(
+      (a) =>
+        cone.roles.includes(a.role) &&
+        a.amount > 0 &&
+        (prog.levels.get(a.role) ?? 0) < Math.min(SKILL_LEVEL_MAX, a.tier),
+    );
+    if (givesUsefulPractice) {
+      return { relevant: true, givesUsefulPractice: true };
+    }
+    if (isRepairRecipe(recipe)) {
+      return { relevant: false, givesUsefulPractice: false };
+    }
+    if ('item' in recipe.result) {
+      const liq = this.index.initialLiquidByVessel.get(recipe.result.item);
+      const relevant = cone.items.has(recipe.result.item) || (liq !== undefined && cone.liquids.has(liq));
+      return { relevant, givesUsefulPractice: false };
+    }
+    if ('entity' in recipe.result) {
+      return { relevant: cone.furniture.has(recipe.result.entity), givesUsefulPractice: false };
+    }
+    return {
+      relevant: 'block' in recipe.result && cone.blocks.has(recipe.result.block),
+      givesUsefulPractice: false,
+    };
+  }
+
+  private expandSingleRecipeActions(params: {
+    readonly recipe: RecipeDef;
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly skills: ReadonlyMap<string, number>;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { recipe, pool, prog, cone, state, replenishing, skills, pushChild } = params;
+    const { index, world } = this;
+    if (
+      !(
+        recipeKnownAt(recipe, state.unconditionalNonSkillKnowledge, pool.learnedRecipes, skills) &&
+        recipeSkillsMetAt(index.registry, recipe, skills)
+      )
+    ) {
+      return;
+    }
+    const awards = recipeAwardsFor(index.registry, recipe);
+    const { relevant, givesUsefulPractice } = this.isRecipeActionRelevant(recipe, awards, prog, cone);
+    if (!relevant) {
+      return;
+    }
+    const recurringRepair =
+      !isRepairRecipe(recipe) ||
+      hasRecurringRepairWear({ index, world, state, replenishingItems: replenishing.items, recipe });
+
+    for (const inputs of enumerateSatisfiableRecipeInputs(recipe, replenishing, pool)) {
+      const postSpend = cloneFinitePool(pool);
+      if (!this.spendRecipeInputsFromPool(postSpend, inputs, 1)) {
+        continue;
+      }
+      if (isRepairRecipe(recipe) && !repairTargetPresentInPool(postSpend, recipe)) {
+        continue;
+      }
+      const opPlans = resolveOperatingCostPlans({
+        index,
+        recipe,
+        postSpendPool: postSpend,
+        state,
+        segments: this.segments,
+        skills,
+      });
+      for (const op of opPlans) {
+        this.emitRecipeOperatingTransition({
+          pool,
+          postSpend,
+          prog,
+          cone,
+          state,
+          recipe,
+          inputs,
+          op,
+          awards,
+          givesUsefulPractice,
+          recurringRepair,
+          skills,
+          pushChild,
+        });
+      }
+    }
+  }
+
+  private expandRecipeActions(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly skills: ReadonlyMap<string, number>;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+    readonly recipeFilter?: ReadonlySet<RecipeDef> | undefined;
+  }): void {
+    for (const recipe of params.recipeFilter ?? params.cone.recipes) {
+      this.expandSingleRecipeActions({ ...params, recipe });
+    }
+  }
+
+  private collectReservedItemsForBatch(recipe: RecipeDef): Set<string> {
+    const reserved = new Set<string>();
+    for (const q of Object.keys(recipe.qualities)) {
+      for (const e of this.index.itemsByQuality.get(q) ?? []) {
+        reserved.add(e.item);
+      }
+    }
+    if (
+      isRepairRecipe(recipe) &&
+      recipe.repair?.entity === undefined &&
+      recipe.repair?.block === undefined &&
+      'item' in recipe.result
+    ) {
+      reserved.add(recipe.result.item);
+    }
+    return reserved;
+  }
+
+  private affordableUnpoweredBatchRuns(
+    pool: MutableFinitePool,
+    inputs: AggregatedInputs,
+    recipe: RecipeDef,
+    maxRuns: number,
+  ): number {
+    const reserved = this.collectReservedItemsForBatch(recipe);
+    let affordable = maxRuns;
+    for (const [id, cnt] of inputs.items) {
+      const have = pool.stock.get(id) ?? 0;
+      if (have !== Number.POSITIVE_INFINITY) {
+        const reserve = reserved.has(id) ? 1 : 0;
+        affordable = Math.min(affordable, Math.floor(Math.max(0, have - reserve) / cnt));
+      }
+    }
+    for (const [id, vol] of inputs.liquids) {
+      const have = pool.liquids.get(id) ?? 0;
+      if (have !== Number.POSITIVE_INFINITY) {
+        affordable = Math.min(affordable, Math.floor(have / vol));
+      }
+    }
+    return Math.max(0, affordable);
+  }
+
+  private emitShotTransition(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly ammo: string;
+    readonly spentCase: string;
+    readonly runs: number;
+    readonly awards: readonly PracticeAward[];
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, cone, ammo, spentCase, runs, awards, pushChild } = params;
+    const nextPool = cloneFinitePool(pool);
+    if (!spendPoolItem(nextPool, ammo, runs)) {
+      return;
+    }
+    creditItemToPool({ index: this.index, pool: nextPool, itemId: spentCase, count: runs, cone });
+    const scaledAwards = runs === 1 ? awards : awards.map((a) => ({ ...a, amount: a.amount * runs }));
+    pushChild({
+      nextProg: this.stepProg(prog, scaledAwards, cone.roles),
+      nextPool,
+      costDelta: runs,
+    });
+  }
+
+  private expandSingleAmmoShots(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly ammo: string;
+    readonly have: number;
+    readonly spentCase: string;
+    readonly awards: readonly PracticeAward[];
+    readonly practiceUseful: boolean;
+    readonly emittedPureShot: { value: boolean };
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, cone, ammo, have, spentCase, awards, practiceUseful, emittedPureShot, pushChild } = params;
+    const runsNeeded = practiceUseful ? this.runsNeededForNextLevel(prog, awards, cone.roles) : 1;
+    if (practiceUseful && cone.pureShotAmmo.has(ammo) && !prog.charState) {
+      if (emittedPureShot.value) {
+        return;
+      }
+      emittedPureShot.value = true;
+      this.emitShotTransition({
+        pool,
+        prog,
+        cone,
+        ammo,
+        spentCase,
+        runs: Math.max(1, Math.min(have, runsNeeded)),
+        awards,
+        pushChild,
+      });
+      return;
+    }
+    this.emitShotTransition({ pool, prog, cone, ammo, spentCase, runs: 1, awards, pushChild });
+    if (!practiceUseful || prog.charState) {
+      return;
+    }
+    const batchRuns = Math.min(have, runsNeeded);
+    if (batchRuns >= 2) {
+      this.emitShotTransition({ pool, prog, cone, ammo, spentCase, runs: batchRuns, awards, pushChild });
+    }
+  }
+
+  private expandCalibreShots(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly calibre: string;
+    readonly awards: readonly PracticeAward[];
+    readonly practiceUseful: boolean;
+    readonly replenishingItems: ReadonlySet<string>;
+    readonly emittedPureShot: { value: boolean };
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, calibre, replenishingItems } = params;
+    const spentCase = spentCaseId(calibre);
+    for (const ammo of this.index.ammoByCalibre.get(calibre) ?? []) {
+      const have = pool.stock.get(ammo) ?? 0;
+      if (replenishingItems.has(ammo) || have < 1) {
+        continue;
+      }
+      this.expandSingleAmmoShots({ ...params, ammo, have, spentCase });
+    }
+  }
+
+  private expandFirearmShots(params: {
+    readonly pool: MutableFinitePool;
+    readonly prog: ProgSnapshot;
+    readonly cone: RelevanceCone;
+    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): void {
+    const { pool, prog, cone, replenishing, pushChild } = params;
+    const emittedPureShot = { value: false };
+    const allCalibres = new Set<string>([...cone.shotCalibres.keys(), ...cone.caseProductionCalibres]);
+    const sortedCalibres = [...allCalibres].sort(
+      (cA, cB) =>
+        (cone.shotCalibres.get(cB)?.size ?? 0) - (cone.shotCalibres.get(cA)?.size ?? 0) || compareCodeUnits(cA, cB),
+    );
+    for (const calibre of sortedCalibres) {
+      const guns = this.index.firearmsByCalibre.get(calibre) ?? [];
+      const hasAnyGun = guns.some((g) => (pool.stock.get(g) ?? 0) >= 1);
+      if (!hasAnyGun) {
+        continue;
+      }
+      const hasLongGun = guns.some((g) => this.index.longGuns.has(g) && (pool.stock.get(g) ?? 0) >= 1);
+      const awards = this.eligibleShotAwardsForCalibre(cone, calibre, hasLongGun);
+      const practiceUseful = awards.some(
+        (a) =>
+          cone.roles.includes(a.role) &&
+          a.amount > 0 &&
+          (prog.levels.get(a.role) ?? 0) < Math.min(SKILL_LEVEL_MAX, a.tier),
+      );
+      const caseUseful = cone.caseProductionCalibres.has(calibre);
+      if (!(practiceUseful || caseUseful)) {
+        continue;
+      }
+      this.expandCalibreShots({
+        pool,
+        prog,
+        cone,
+        calibre,
+        awards,
+        practiceUseful,
+        replenishingItems: replenishing.items,
+        emittedPureShot,
+        pushChild,
+      });
+    }
+  }
+
+  // ---- Sound Optimistic Feasibility Filter ----
+
+  private noteNestedMax(outer: Map<string, Map<number, number>>, k1: string, k2: number, val: number): void {
+    let m = outer.get(k1);
+    if (!m) {
+      m = new Map();
+      outer.set(k1, m);
+    }
+    m.set(k2, Math.max(m.get(k2) ?? 0, val));
+  }
+
+  private noteMapMax(map: Map<string, number>, key: string, val: number): void {
+    map.set(key, Math.max(map.get(key) ?? 0, val));
+  }
+
+  private addNestedSum(outer: Map<string, Map<number, number>>, k1: string, k2: number, delta: number): void {
+    if (delta <= 0) {
+      return;
+    }
+    let m = outer.get(k1);
+    if (!m) {
+      m = new Map();
+      outer.set(k1, m);
+    }
+    m.set(k2, this.addCapped(m.get(k2) ?? 0, delta));
+  }
+
+  private pushCappedEntry(
+    map: Map<string, { readonly val: number; readonly cap: number }[]>,
+    key: string,
+    val: number,
+    cap: number,
+  ): void {
+    if (val <= 0 || cap <= 0) {
+      return;
+    }
+    let list = map.get(key);
+    if (!list) {
+      list = [];
+      map.set(key, list);
+    }
+    list.push({ val, cap });
+  }
+
+  private pushNestedCappedEntry(params: {
+    readonly outer: Map<string, Map<number, { readonly val: number; readonly cap: number }[]>>;
+    readonly k1: string;
+    readonly k2: number;
+    readonly val: number;
+    readonly cap: number;
+  }): void {
+    const { outer, k1, k2, val, cap } = params;
+    if (val <= 0 || cap <= 0) {
+      return;
+    }
+    let m = outer.get(k1);
+    if (!m) {
+      m = new Map();
+      outer.set(k1, m);
+    }
+    let list = m.get(k2);
+    if (!list) {
+      list = [];
+      m.set(k2, list);
+    }
+    list.push({ val, cap });
+  }
+
+  private boundedTopDrawsSum(
+    entries: readonly { readonly val: number; readonly cap: number }[],
+    draws: number,
+    maxCap = MAX_FINITE_STOCK,
+  ): number {
+    if (entries.length === 0 || draws <= 0) {
+      return 0;
+    }
+    if (draws === Number.POSITIVE_INFINITY) {
+      return entries.some((e) => e.val > 0 && e.cap > 0) ? Number.POSITIVE_INFINITY : 0;
+    }
+    const sorted = [...entries].sort((a, b) => b.val - a.val);
+    let rem = draws;
+    let total = 0;
+    for (const { val, cap } of sorted) {
+      if (rem <= 0 || val <= 0) {
+        break;
+      }
+      const take = Math.min(rem, cap);
+      if (take <= 0) {
+        continue;
+      }
+      total = this.addCapped(total, scaleRollAmount(val, take), maxCap);
+      rem -= take;
+    }
+    return total;
+  }
+
+  private collectVariantLiquids(variant: PlacementVariantDelta, cone: RelevanceCone): Map<string, number> {
+    const liq = new Map<string, number>();
+    for (const l of variant.liquids) {
+      if (cone.liquids.has(l.liquid)) {
+        addStock(liq, l.liquid, l.volumeMicrolitres, MAX_LIQUID_STOCK);
+      }
+    }
+    for (const emb of variant.embeddedDonors) {
+      for (const l of emb.donor.liquids) {
+        if (cone.liquids.has(l.liquid)) {
+          addStock(liq, l.liquid, scaleRollAmount(l.volumeMicrolitres, emb.donor.count), MAX_LIQUID_STOCK);
+        }
+      }
+    }
+    return liq;
+  }
+
+  private collectVariantStockTotals(variant: PlacementVariantDelta, cone: RelevanceCone) {
+    const item = new Map<string, number>();
+    const furn = new Map<string, number>();
+    const board = new Map<string, number>();
+    const rolls = new Map<string, number>();
+    for (const e of variant.items) {
+      if (cone.items.has(e.item)) {
+        addStock(item, e.item, e.count);
+      }
+    }
+    for (const f of [...variant.removableFurniture, ...variant.fixedFurniture]) {
+      if (cone.furniture.has(f.furniture)) {
+        addStock(furn, f.furniture, f.count);
+      }
+    }
+    for (const b of variant.boardings) {
+      if (cone.boardings.has(b.boarding)) {
+        addStock(board, b.boarding, b.count);
+      }
+    }
+    for (const r of variant.lootRolls) {
+      if (cone.lootBudgets.has(r.budgetId)) {
+        addStock(rolls, r.budgetId, r.rolls);
+      }
+    }
+    return { item, furn, board, rolls };
+  }
+
+  private collectVariantDamagedTotals(variant: PlacementVariantDelta, cone: RelevanceCone) {
+    const dmgItem = new Map<string, Map<number, number>>();
+    const dmgFurn = new Map<string, Map<number, number>>();
+    for (const d of variant.damagedItems) {
+      if (cone.damagedItems.has(d.item)) {
+        this.addNestedSum(dmgItem, d.item, d.condition, d.count);
+      }
+    }
+    for (const d of variant.damagedFurniture) {
+      if (cone.damagedFurniture.has(d.furniture)) {
+        this.addNestedSum(dmgFurn, d.furniture, d.wear, d.count);
+      }
+    }
+    return { dmgItem, dmgFurn };
+  }
+
+  private collectVariantWorldTotals(variant: PlacementVariantDelta, cone: RelevanceCone) {
+    const blocks = new Set<string>();
+    const actors = new Map<string, number>();
+    const childGroups = new Map<string, number>();
+    for (const b of variant.blocks) {
+      if (cone.blocks.has(b)) {
+        blocks.add(b);
+      }
+    }
+    for (const a of variant.actorTypes) {
+      if (cone.actorDamageIds.has(a.actor) && !this.world.replenishingActors.has(a.actor)) {
+        addStock(actors, a.actor, a.count);
+      }
+    }
+    for (const c of variant.childGroups) {
+      if (cone.choiceGroups.has(c)) {
+        addStock(childGroups, c, this.world.placementChoiceGroups.get(c)?.initialCount ?? 1);
+      }
+    }
+    return { blocks, actors, childGroups };
+  }
+
+  private collectVariantSummedTotals(variant: PlacementVariantDelta, cone: RelevanceCone) {
+    const liq = this.collectVariantLiquids(variant, cone);
+    const { item, furn, board, rolls } = this.collectVariantStockTotals(variant, cone);
+    const { dmgItem, dmgFurn } = this.collectVariantDamagedTotals(variant, cone);
+    const { blocks, actors, childGroups } = this.collectVariantWorldTotals(variant, cone);
+    return { item, liq, furn, board, rolls, dmgItem, dmgFurn, blocks, actors, childGroups };
+  }
+
+  private relaxVariantIntoMaps(params: {
+    readonly variant: PlacementVariantDelta;
+    readonly variantCap: number;
+    readonly cone: RelevanceCone;
+    readonly maxMaps: {
+      readonly item: Map<string, { readonly val: number; readonly cap: number }[]>;
+      readonly liq: Map<string, { readonly val: number; readonly cap: number }[]>;
+      readonly furn: Map<string, { readonly val: number; readonly cap: number }[]>;
+      readonly board: Map<string, { readonly val: number; readonly cap: number }[]>;
+      readonly rolls: Map<string, { readonly val: number; readonly cap: number }[]>;
+      readonly dmgItem: Map<string, Map<number, { readonly val: number; readonly cap: number }[]>>;
+      readonly dmgFurn: Map<string, Map<number, { readonly val: number; readonly cap: number }[]>>;
+      readonly blocks: Set<string>;
+      readonly actors: Map<string, { readonly val: number; readonly cap: number }[]>;
+      readonly childGroups: Map<string, { readonly val: number; readonly cap: number }[]>;
+    };
+  }): void {
+    const { variant, variantCap, cone, maxMaps } = params;
+    if (variantCap <= 0) {
+      return;
+    }
+    const sums = this.collectVariantSummedTotals(variant, cone);
+    for (const [k, v] of sums.item) {
+      this.pushCappedEntry(maxMaps.item, k, v, variantCap);
+    }
+    for (const [k, v] of sums.liq) {
+      this.pushCappedEntry(maxMaps.liq, k, v, variantCap);
+    }
+    for (const [k, v] of sums.furn) {
+      this.pushCappedEntry(maxMaps.furn, k, v, variantCap);
+    }
+    for (const [k, v] of sums.board) {
+      this.pushCappedEntry(maxMaps.board, k, v, variantCap);
+    }
+    for (const [k, v] of sums.rolls) {
+      this.pushCappedEntry(maxMaps.rolls, k, v, variantCap);
+    }
+    for (const [item, condMap] of sums.dmgItem) {
+      for (const [cond, cnt] of condMap) {
+        this.pushNestedCappedEntry({ outer: maxMaps.dmgItem, k1: item, k2: cond, val: cnt, cap: variantCap });
+      }
+    }
+    for (const [fId, wearMap] of sums.dmgFurn) {
+      for (const [wear, cnt] of wearMap) {
+        this.pushNestedCappedEntry({ outer: maxMaps.dmgFurn, k1: fId, k2: wear, val: cnt, cap: variantCap });
+      }
+    }
+    for (const b of sums.blocks) {
+      maxMaps.blocks.add(b);
+    }
+    for (const [k, v] of sums.actors) {
+      this.pushCappedEntry(maxMaps.actors, k, v, variantCap);
+    }
+    for (const [k, v] of sums.childGroups) {
+      this.pushCappedEntry(maxMaps.childGroups, k, v, variantCap);
+    }
+  }
+
+  private flushChoiceGroupDamagedMaxes(params: {
+    readonly dmgItem: ReadonlyMap<
+      string,
+      ReadonlyMap<number, readonly { readonly val: number; readonly cap: number }[]>
+    >;
+    readonly dmgFurn: ReadonlyMap<
+      string,
+      ReadonlyMap<number, readonly { readonly val: number; readonly cap: number }[]>
+    >;
+    readonly count: number;
+    readonly optDamagedItems: Map<string, DamagedItemSlot[]>;
+    readonly optDamagedFurn: Map<string, DamagedFurnitureSlot[]>;
+  }): void {
+    const { dmgItem, dmgFurn, count, optDamagedItems, optDamagedFurn } = params;
+    for (const [item, condMap] of dmgItem) {
+      for (const [cond, entries] of condMap) {
+        addDamagedItemSlot(optDamagedItems, item, this.boundedTopDrawsSum(entries, count), cond);
+      }
+    }
+    for (const [fId, wearMap] of dmgFurn) {
+      const def = this.index.registry.furniture.get(fId);
+      if (!def || def.breach.durability <= 0) {
+        continue;
+      }
+      for (const [wear, entries] of wearMap) {
+        addDamagedFurnitureSlot({
+          map: optDamagedFurn,
+          furnitureId: fId,
+          count: this.boundedTopDrawsSum(entries, count),
+          damage: wear * def.breach.durability,
+          durability: def.breach.durability,
+        });
+      }
+    }
+  }
+
+  private flushChoiceGroupRelaxedMaxes(params: {
+    readonly maxMaps: {
+      readonly item: ReadonlyMap<string, readonly { readonly val: number; readonly cap: number }[]>;
+      readonly liq: ReadonlyMap<string, readonly { readonly val: number; readonly cap: number }[]>;
+      readonly furn: ReadonlyMap<string, readonly { readonly val: number; readonly cap: number }[]>;
+      readonly board: ReadonlyMap<string, readonly { readonly val: number; readonly cap: number }[]>;
+      readonly rolls: ReadonlyMap<string, readonly { readonly val: number; readonly cap: number }[]>;
+      readonly dmgItem: ReadonlyMap<
+        string,
+        ReadonlyMap<number, readonly { readonly val: number; readonly cap: number }[]>
+      >;
+      readonly dmgFurn: ReadonlyMap<
+        string,
+        ReadonlyMap<number, readonly { readonly val: number; readonly cap: number }[]>
+      >;
+      readonly blocks: ReadonlySet<string>;
+      readonly actors: ReadonlyMap<string, readonly { readonly val: number; readonly cap: number }[]>;
+      readonly childGroups: ReadonlyMap<string, readonly { readonly val: number; readonly cap: number }[]>;
+    };
+    readonly count: number;
+    readonly groupQueue: string[];
+    readonly optStock: Map<string, number>;
+    readonly optLiquids: Map<string, number>;
+    readonly optDamagedItems: Map<string, DamagedItemSlot[]>;
+    readonly optDamagedFurn: Map<string, DamagedFurnitureSlot[]>;
+  }): void {
+    const { maxMaps, count, groupQueue, optStock, optLiquids, optDamagedItems, optDamagedFurn } = params;
+    for (const [k, entries] of maxMaps.item) {
+      addStock(optStock, k, this.boundedTopDrawsSum(entries, count));
+    }
+    for (const [k, entries] of maxMaps.liq) {
+      addStock(optLiquids, k, this.boundedTopDrawsSum(entries, count, MAX_LIQUID_STOCK), MAX_LIQUID_STOCK);
+    }
+    for (const [k, entries] of maxMaps.furn) {
+      addStock(optStock, `${FURN_REM_PREFIX}${k}`, this.boundedTopDrawsSum(entries, count));
+    }
+    for (const [k, entries] of maxMaps.board) {
+      addStock(optStock, `${BOARDING_PREFIX}${k}`, this.boundedTopDrawsSum(entries, count));
+    }
+    for (const [k, entries] of maxMaps.rolls) {
+      addStock(optStock, `${LOOT_PREFIX}${k}`, this.boundedTopDrawsSum(entries, count));
+    }
+    for (const b of maxMaps.blocks) {
+      optStock.set(`${BLOCK_PREFIX}${b}`, Number.POSITIVE_INFINITY);
+    }
+    for (const [k, entries] of maxMaps.actors) {
+      addStock(optStock, `${ACTOR_DMG_PREFIX}${k}`, this.boundedTopDrawsSum(entries, count));
+    }
+    for (const [c, entries] of maxMaps.childGroups) {
+      const draws = this.boundedTopDrawsSum(entries, count);
+      if (draws > 0) {
+        addStock(optStock, `${CHOICE_PREFIX}${c}`, draws);
+        groupQueue.push(c);
+      }
+    }
+    this.flushChoiceGroupDamagedMaxes({
+      dmgItem: maxMaps.dmgItem,
+      dmgFurn: maxMaps.dmgFurn,
+      count,
+      optDamagedItems,
+      optDamagedFurn,
+    });
+  }
+
+  private relaxSingleChoiceGroup(params: {
+    readonly gId: string;
+    readonly count: number;
+    readonly cone: RelevanceCone;
+    readonly prunedGroups: ReadonlyMap<string, readonly PrunedChoiceVariant[]>;
+    readonly groupQueue: string[];
+    readonly optStock: Map<string, number>;
+    readonly optLiquids: Map<string, number>;
+    readonly optDamagedItems: Map<string, DamagedItemSlot[]>;
+    readonly optDamagedFurn: Map<string, DamagedFurnitureSlot[]>;
+  }): void {
+    const { gId, count, cone, prunedGroups, groupQueue, optStock, optLiquids, optDamagedItems, optDamagedFurn } =
+      params;
+    const group = this.world.placementChoiceGroups.get(gId);
+    const maxMaps = {
+      item: new Map<string, { readonly val: number; readonly cap: number }[]>(),
+      liq: new Map<string, { readonly val: number; readonly cap: number }[]>(),
+      furn: new Map<string, { readonly val: number; readonly cap: number }[]>(),
+      board: new Map<string, { readonly val: number; readonly cap: number }[]>(),
+      rolls: new Map<string, { readonly val: number; readonly cap: number }[]>(),
+      dmgItem: new Map<string, Map<number, { readonly val: number; readonly cap: number }[]>>(),
+      dmgFurn: new Map<string, Map<number, { readonly val: number; readonly cap: number }[]>>(),
+      blocks: new Set<string>(),
+      actors: new Map<string, { readonly val: number; readonly cap: number }[]>(),
+      childGroups: new Map<string, { readonly val: number; readonly cap: number }[]>(),
+    };
+    for (const { variantIdx, variant } of prunedGroups.get(gId) ?? []) {
+      const variantCap = group?.variantCaps ? (group.variantCaps[variantIdx] ?? count) : count;
+      this.relaxVariantIntoMaps({ variant, variantCap, cone, maxMaps });
+    }
+    this.flushChoiceGroupRelaxedMaxes({
+      maxMaps,
+      count,
+      groupQueue,
+      optStock,
+      optLiquids,
+      optDamagedItems,
+      optDamagedFurn,
+    });
+  }
+
+  private relaxAllChoiceGroups(params: {
+    readonly cone: RelevanceCone;
+    readonly prunedGroups: ReadonlyMap<string, readonly PrunedChoiceVariant[]>;
+    readonly optStock: Map<string, number>;
+    readonly optLiquids: Map<string, number>;
+    readonly optDamagedItems: Map<string, DamagedItemSlot[]>;
+    readonly optDamagedFurn: Map<string, DamagedFurnitureSlot[]>;
+  }): void {
+    const { cone, optStock } = params;
+    const expandedGroups = new Set<string>();
+    const groupQueue: string[] = [];
+    for (const gId of cone.choiceGroups) {
+      if ((optStock.get(`${CHOICE_PREFIX}${gId}`) ?? 0) >= 1) {
+        groupQueue.push(gId);
+      }
+    }
+    while (groupQueue.length > 0) {
+      const gId = groupQueue.pop()!;
+      const count = optStock.get(`${CHOICE_PREFIX}${gId}`) ?? 0;
+      if (expandedGroups.has(gId) || count < 1) {
+        continue;
+      }
+      expandedGroups.add(gId);
+      this.relaxSingleChoiceGroup({ ...params, gId, count, groupQueue });
+    }
+  }
+
+  private propagateOptionSubRolls(params: {
+    readonly subRolls: LootRollOption['subRolls'];
+    readonly rolls: number;
+    readonly forceInfinite: boolean;
+    readonly cone: RelevanceCone;
+    readonly budgetRolls: Map<string, number>;
+  }): boolean {
+    const { subRolls, rolls, forceInfinite, cone, budgetRolls } = params;
+    let grew = false;
+    for (const sub of subRolls) {
+      if (!cone.lootBudgets.has(sub.budgetId)) {
+        continue;
+      }
+      const next =
+        rolls === Number.POSITIVE_INFINITY || forceInfinite
+          ? Number.POSITIVE_INFINITY
+          : Math.min(MAX_FINITE_STOCK, (budgetRolls.get(sub.budgetId) ?? 0) + rolls * sub.count);
+      if (next > (budgetRolls.get(sub.budgetId) ?? 0)) {
+        budgetRolls.set(sub.budgetId, next);
+        grew = true;
+      }
+    }
+    return grew;
+  }
+
+  private propagateOptimisticBudgetRollsRound(params: {
+    readonly cone: RelevanceCone;
+    readonly prunedBudgets: ReadonlyMap<string, readonly LootRollOption[]>;
+    readonly budgetRolls: Map<string, number>;
+    readonly forceInfinite: boolean;
+  }): boolean {
+    const { cone, prunedBudgets, budgetRolls, forceInfinite } = params;
+    let grew = false;
+    for (const [bId, rolls] of [...budgetRolls.entries()]) {
+      if (rolls <= 0) {
+        continue;
+      }
+      for (const opt of prunedBudgets.get(bId) ?? []) {
+        if (this.propagateOptionSubRolls({ subRolls: opt.subRolls, rolls, forceInfinite, cone, budgetRolls })) {
+          grew = true;
+        }
+      }
+    }
+    return grew;
+  }
+
+  private propagateOptimisticBudgetRolls(
+    cone: RelevanceCone,
+    prunedBudgets: ReadonlyMap<string, readonly LootRollOption[]>,
+    optStock: ReadonlyMap<string, number>,
+  ): Map<string, number> {
+    const budgetRolls = new Map<string, number>();
+    for (const bId of cone.lootBudgets) {
+      const r = optStock.get(`${LOOT_PREFIX}${bId}`) ?? 0;
+      if (r > 0) {
+        budgetRolls.set(bId, r);
+      }
+    }
+    const maxBudgetRounds = cone.lootBudgets.size + 2;
+    for (let round = 0; round < maxBudgetRounds; round += 1) {
+      const grew = this.propagateOptimisticBudgetRollsRound({
+        cone,
+        prunedBudgets,
+        budgetRolls,
+        forceInfinite: round >= cone.lootBudgets.size,
+      });
+      if (!grew) {
+        break;
+      }
+    }
+    return budgetRolls;
+  }
+
+  private collectLootOptionLiquids(opt: LootRollOption, cone: RelevanceCone): Map<string, number> {
+    const sumLiq = new Map<string, number>();
+    for (const l of opt.liquids) {
+      if (cone.liquids.has(l.liquid)) {
+        addStock(sumLiq, l.liquid, l.volumeMicrolitres, MAX_LIQUID_STOCK);
+      }
+    }
+    for (const emb of opt.embeddedDonors ?? []) {
+      for (const l of emb.donor.liquids) {
+        if (cone.liquids.has(l.liquid)) {
+          addStock(sumLiq, l.liquid, scaleRollAmount(l.volumeMicrolitres, emb.donor.count), MAX_LIQUID_STOCK);
+        }
+      }
+    }
+    return sumLiq;
+  }
+
+  private collectLootOptionNonLiquidTotals(opt: LootRollOption, cone: RelevanceCone) {
+    const sumItem = new Map<string, number>();
+    const sumDmg = new Map<string, Map<number, number>>();
+    const sumActors = new Map<string, number>();
+    for (const e of opt.items) {
+      if (cone.items.has(e.item)) {
+        addStock(sumItem, e.item, e.count);
+      }
+    }
+    for (const d of opt.damagedItems) {
+      if (cone.damagedItems.has(d.item)) {
+        this.addNestedSum(sumDmg, d.item, d.condition, d.count);
+      }
+    }
+    for (const actorId of opt.actorTypes ?? []) {
+      if (cone.actorDamageIds.has(actorId) && !this.world.replenishingActors.has(actorId)) {
+        addStock(sumActors, actorId, 1);
+      }
+    }
+    return { sumItem, sumDmg, sumActors };
+  }
+
+  private recordLootOptionIntoMaxes(params: {
+    readonly opt: LootRollOption;
+    readonly cone: RelevanceCone;
+    readonly maxItem: Map<string, number>;
+    readonly maxLiq: Map<string, number>;
+    readonly maxDmg: Map<string, Map<number, number>>;
+    readonly maxActors: Map<string, number>;
+  }): void {
+    const { opt, cone, maxItem, maxLiq, maxDmg, maxActors } = params;
+    const sumLiq = this.collectLootOptionLiquids(opt, cone);
+    const { sumItem, sumDmg, sumActors } = this.collectLootOptionNonLiquidTotals(opt, cone);
+    for (const [k, v] of sumItem) {
+      this.noteMapMax(maxItem, k, v);
+    }
+    for (const [k, v] of sumLiq) {
+      this.noteMapMax(maxLiq, k, v);
+    }
+    for (const [item, condMap] of sumDmg) {
+      for (const [cond, cnt] of condMap) {
+        this.noteNestedMax(maxDmg, item, cond, cnt);
+      }
+    }
+    for (const [k, v] of sumActors) {
+      this.noteMapMax(maxActors, k, v);
+    }
+  }
+
+  private relaxSingleLootBudget(params: {
+    readonly options: readonly LootRollOption[];
+    readonly rolls: number;
+    readonly cone: RelevanceCone;
+    readonly optStock: Map<string, number>;
+    readonly optLiquids: Map<string, number>;
+    readonly optDamagedItems: Map<string, DamagedItemSlot[]>;
+  }): void {
+    const { options, rolls, cone, optStock, optLiquids, optDamagedItems } = params;
+    const maxItem = new Map<string, number>();
+    const maxLiq = new Map<string, number>();
+    const maxDmg = new Map<string, Map<number, number>>();
+    const maxActors = new Map<string, number>();
+    for (const opt of options) {
+      this.recordLootOptionIntoMaxes({ opt, cone, maxItem, maxLiq, maxDmg, maxActors });
+    }
+    for (const [k, v] of maxItem) {
+      addStock(optStock, k, scaleRollAmount(v, rolls));
+    }
+    for (const [k, v] of maxLiq) {
+      addStock(optLiquids, k, scaleRollAmount(v, rolls), MAX_LIQUID_STOCK);
+    }
+    for (const [k, v] of maxActors) {
+      addStock(optStock, `${ACTOR_DMG_PREFIX}${k}`, scaleRollAmount(v, rolls));
+    }
+    for (const [item, condMap] of maxDmg) {
+      for (const [cond, cnt] of condMap) {
+        addDamagedItemSlot(optDamagedItems, item, scaleRollAmount(cnt, rolls), cond);
+      }
+    }
+  }
+
+  private relaxAllLootBudgets(params: {
+    readonly cone: RelevanceCone;
+    readonly startPool: MutableFinitePool;
+    readonly prunedBudgets: ReadonlyMap<string, readonly LootRollOption[]>;
+    readonly optStock: Map<string, number>;
+    readonly optLiquids: Map<string, number>;
+    readonly optDamagedItems: Map<string, DamagedItemSlot[]>;
+  }): void {
+    const { cone, startPool, prunedBudgets, optStock, optLiquids, optDamagedItems } = params;
+    const budgetRolls = this.propagateOptimisticBudgetRolls(cone, prunedBudgets, optStock);
+    for (const [bId, rolls] of budgetRolls) {
+      if (rolls > 0) {
+        this.relaxSingleLootBudget({
+          options: prunedBudgets.get(bId) ?? [],
+          rolls,
+          cone,
+          optStock,
+          optLiquids,
+          optDamagedItems,
+        });
+      }
+    }
+    for (const donor of startPool.embeddedDonors) {
+      if (donor.remainingCount <= 0) {
+        continue;
+      }
+      for (const l of donor.liquids) {
+        if (cone.liquids.has(l.liquid)) {
+          addStock(optLiquids, l.liquid, scaleRollAmount(l.volumeMicrolitres, donor.remainingCount), MAX_LIQUID_STOCK);
+        }
+      }
+    }
+  }
+
+  private optimisticWorkItemYield(
+    work: NonNullable<NonNullable<ReturnType<Registry['furniture']['get']>>['takeApart']>['yield'],
+    itemId: string,
+  ): number {
+    if (!work) {
+      return 0;
+    }
+    const toolLvls: Record<string, number> = {};
+    for (const row of work.yields) {
+      if (row.toolModifier) {
+        toolLvls[row.toolModifier.quality] = MAX_TOOL_QUALITY_LEVEL;
+      }
+    }
+    let best = 0;
+    for (const o of pieceDisassemblyOutputs(work, SKILL_LEVEL_MAX, toolLvls)) {
+      if (o.item === itemId) {
+        best = Math.max(best, o.count);
+      }
+    }
+    return best;
+  }
+
+  private optimisticFurnItemYield(def: NonNullable<ReturnType<Registry['furniture']['get']>>, itemId: string): number {
+    let per = this.optimisticWorkItemYield(def.takeApart?.yield, itemId);
+    if (!isNonBodyDoor(def) && def.ruin) {
+      for (const d of def.ruin.debris) {
+        if (d.item === itemId) {
+          per = Math.max(per, d.count);
+        }
+      }
+    }
+    if (def.window?.shards.item === itemId) {
+      per = Math.max(per, def.window.shards.count);
+    }
+    return per;
+  }
+
+  private hasActiveFiniteDamagePath(
+    recipe: RecipeDef,
+    state: SkillClosureView,
+    replenishingItems: ReadonlySet<string>,
+  ): boolean {
+    const { index, world } = this;
+    const ceiling = safeRepairCeiling(index.registry, recipe);
+    if (recipe.repair?.entity !== undefined) {
+      const def = index.registry.furniture.get(recipe.repair.entity);
+      const mat = def ? index.registry.furnitureMaterials.get(def.material) : undefined;
+      if (!(def && mat && def.breach.durability > 0)) {
+        return false;
+      }
+      const repairFloor = damageAtCondition(ceiling, def.breach.durability);
+      return collectWorldBlowSources({ index, world, state, replenishingItems, includeCutTools: false }).some((s) =>
+        blowSourceProducesRepairableDamage({
+          source: s,
+          resistance: mat.resistance,
+          minimumStrength: def.breach.minimumStrength,
+          durability: def.breach.durability,
+          repairFloor,
+        }),
+      );
+    }
+    if (recipe.repair?.block !== undefined) {
+      return blockDamagePathStatus({
+        index,
+        world,
+        state,
+        replenishingItems,
+        blockId: recipe.repair.block,
+        ceiling,
+      }).any;
+    }
+    if (!('item' in recipe.result)) {
+      return false;
+    }
+    const def = index.registry.items.get(recipe.result.item);
+    if (!def) {
+      return false;
+    }
+    return (
+      wearableWearStatus(index.registry, world, def).any ||
+      attachmentWearStatus({ index, world, state, replenishingItems, def, ceiling }).any
+    );
+  }
+
+  private sumFiniteFurnitureRepairRuns(
+    slots: readonly DamagedFurnitureSlot[],
+    ceiling: number,
+    minGain: number,
+  ): number {
+    if (slots.length === 0) {
+      return 0;
+    }
+    const floor = damageAtCondition(ceiling, slots[0]!.durability);
+    let cap = 0;
+    for (const s of slots) {
+      if (s.count > 0 && s.damage > floor + EPSILON) {
+        cap += s.count * Math.ceil((s.damage - floor - EPSILON) / minGain);
+      }
+    }
+    return cap;
+  }
+
+  private sumFiniteItemRepairRuns(slots: readonly DamagedItemSlot[], ceiling: number, minGain: number): number {
+    let cap = 0;
+    for (const s of slots) {
+      if (s.count > 0 && s.condition < ceiling - EPSILON) {
+        cap += s.count * Math.ceil((ceiling - s.condition - EPSILON) / minGain);
+      }
+    }
+    return cap;
+  }
+
+  private optimisticRepairCap(params: {
+    readonly recipe: RecipeDef;
+    readonly state: SkillClosureView;
+    readonly replenishingItems: ReadonlySet<string>;
+    readonly optDamagedItems: ReadonlyMap<string, readonly DamagedItemSlot[]>;
+    readonly optDamagedFurn: ReadonlyMap<string, readonly DamagedFurnitureSlot[]>;
+  }): number {
+    const { recipe, state, replenishingItems, optDamagedItems, optDamagedFurn } = params;
+    const { index, world } = this;
+    if (
+      !isRepairRecipe(recipe) ||
+      hasRecurringRepairWear({ index, world, state, replenishingItems, recipe }) ||
+      this.hasActiveFiniteDamagePath(recipe, state, replenishingItems)
+    ) {
+      return Number.POSITIVE_INFINITY;
+    }
+    const { repair } = recipe;
+    const minGain = repair ? repair.amount + repair.perSkill * skillEffectLevel(SKILL_LEVEL_MIN) : 0;
+    if (!repair || minGain <= EPSILON) {
+      return 0;
+    }
+    const ceiling = safeRepairCeiling(index.registry, recipe);
+    if (repair.entity !== undefined) {
+      return this.sumFiniteFurnitureRepairRuns(optDamagedFurn.get(repair.entity) ?? [], ceiling, minGain);
+    }
+    if (repair.block === undefined && 'item' in recipe.result) {
+      return this.sumFiniteItemRepairRuns(optDamagedItems.get(recipe.result.item) ?? [], ceiling, minGain);
+    }
+    return 0;
+  }
+
+  private addCapped(a: number, b: number, cap = MAX_FINITE_STOCK): number {
+    return a === Number.POSITIVE_INFINITY || b === Number.POSITIVE_INFINITY
+      ? Number.POSITIVE_INFINITY
+      : Math.min(cap, a + b);
+  }
+
+  private recipeFilledLiquidVolume(recipe: RecipeDef, liq: string): number {
+    if (!('item' in recipe.result)) {
+      return 0;
+    }
+    const vDef = this.index.registry.items.get(recipe.result.item)?.vessel;
+    if (vDef?.initialContents.kind === 'filled' && vDef.initialContents.liquid === liq) {
+      return recipe.result.count * vDef.initialContents.volumeMicrolitres;
+    }
+    return 0;
+  }
+
+  private optimisticFurnAndSlotItemYield(
+    fId: string,
+    def: NonNullable<ReturnType<Registry['furniture']['get']>>,
+    itemId: string,
+  ): number {
+    let per = this.optimisticFurnItemYield(def, itemId);
+    for (const slot of this.index.partBlueprintByFurniture.get(fId)?.slots ?? []) {
+      if (slot.initial?.item === itemId || slot.failed?.item === itemId) {
+        per += 1;
+      }
+    }
+    return per;
+  }
+
+  private optimisticFurnitureItemCount(
+    id: string,
+    cone: RelevanceCone,
+    optDestructibleFurnCount: (fId: string) => number,
+  ): number {
+    let total = 0;
+    for (const fId of cone.furniture) {
+      const fCnt = optDestructibleFurnCount(fId);
+      const def = fCnt > 0 ? this.index.registry.furniture.get(fId) : undefined;
+      if (!def) {
+        continue;
+      }
+      const per = this.optimisticFurnAndSlotItemYield(fId, def, id);
+      if (per > 0) {
+        total = this.addCapped(total, scaleRollAmount(per, fCnt));
+      }
+    }
+    return total;
+  }
+
+  private optimisticWorldSourceItemCount(params: {
+    readonly id: string;
+    readonly cone: RelevanceCone;
+    readonly optStock: ReadonlyMap<string, number>;
+    readonly optDestructibleFurnCount: (fId: string) => number;
+  }): number {
+    const { id, cone, optStock, optDestructibleFurnCount } = params;
+    const { registry } = this.index;
+    let total = this.optimisticFurnitureItemCount(id, cone, optDestructibleFurnCount);
+    for (const key of this.vehiclePartKeysByItem.get(id) ?? []) {
+      total = this.addCapped(total, optStock.get(key) ?? 0);
+    }
+    for (const bId of cone.boardings) {
+      const bCnt = optStock.get(`${BOARDING_PREFIX}${bId}`) ?? 0;
+      const per = bCnt > 0 ? this.optimisticWorkItemYield(registry.boardings.get(bId)?.takeApart, id) : 0;
+      if (per > 0) {
+        total = this.addCapped(total, bCnt * per);
+      }
+    }
+    return total;
+  }
+
+  private optimisticSpentCaseCount(id: string, cone: RelevanceCone, optItemCount: (id: string) => number): number {
+    const caseCal = this.index.calibreBySpentCase.get(id);
+    if (caseCal === undefined || !cone.caseProductionCalibres.has(caseCal)) {
+      return 0;
+    }
+    const guns = this.index.firearmsByCalibre.get(caseCal) ?? [];
+    if (!guns.some((g) => optItemCount(g) >= 1)) {
+      return 0;
+    }
+    let total = 0;
+    for (const ammo of this.index.ammoByCalibre.get(caseCal) ?? []) {
+      total = this.addCapped(total, optItemCount(ammo));
+    }
+    return total;
+  }
+
+  private optimisticDerivedAndRecipeItemCount(params: {
+    readonly id: string;
+    readonly cone: RelevanceCone;
+    readonly recipesByItem: ReadonlyMap<string, readonly RecipeDef[]>;
+    readonly optItemCount: (id: string) => number;
+    readonly optRecipeRuns: (recipe: RecipeDef) => number;
+  }): number {
+    const { id, cone, recipesByItem, optItemCount, optRecipeRuns } = params;
+    let total = 0;
+    for (const der of this.index.itemDeriversByOutput.get(id) ?? []) {
+      if (der.source !== id && cone.items.has(der.source)) {
+        total = this.addCapped(total, scaleRollAmount(der.count, optItemCount(der.source)));
+      }
+    }
+    total = this.addCapped(total, this.optimisticSpentCaseCount(id, cone, optItemCount));
+    for (const r of recipesByItem.get(id) ?? []) {
+      if ('item' in r.result) {
+        total = this.addCapped(total, scaleRollAmount(r.result.count, optRecipeRuns(r)));
+      }
+    }
+    return total;
+  }
+
+  private optimisticLiquidVolume(params: {
+    readonly liq: string;
+    readonly replenishingLiquids: ReadonlySet<string>;
+    readonly optLiquids: ReadonlyMap<string, number>;
+    readonly recipesByLiq: ReadonlyMap<string, readonly RecipeDef[]>;
+    readonly liqMemo: Map<string, number>;
+    readonly visiting: Set<string>;
+    readonly optRecipeRuns: (recipe: RecipeDef) => number;
+  }): number {
+    const { liq, replenishingLiquids, optLiquids, recipesByLiq, liqMemo, visiting, optRecipeRuns } = params;
+    if (replenishingLiquids.has(liq)) {
+      return Number.POSITIVE_INFINITY;
+    }
+    const cached = liqMemo.get(liq);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const vKey = `l:${liq}`;
+    if (visiting.has(vKey)) {
+      return Number.POSITIVE_INFINITY;
+    }
+    visiting.add(vKey);
+    let total = optLiquids.get(liq) ?? 0;
+    for (const r of recipesByLiq.get(liq) ?? []) {
+      const perRun = this.recipeFilledLiquidVolume(r, liq);
+      if (perRun > 0) {
+        total = this.addCapped(total, scaleRollAmount(perRun, optRecipeRuns(r)), MAX_LIQUID_STOCK);
+      }
+    }
+    visiting.delete(vKey);
+    liqMemo.set(liq, total);
+    return total;
+  }
+
+  private optimisticStationRuns(params: {
+    readonly recipe: RecipeDef;
+    readonly state: SkillClosureView;
+    readonly maxSkills: ReadonlyMap<string, number>;
+    readonly optStandingFurnCount: (fId: string) => number;
+  }): number {
+    const { recipe, state, maxSkills, optStandingFurnCount } = params;
+    if (typeof recipe.workstation !== 'string') {
+      return Number.POSITIVE_INFINITY;
+    }
+    const { index } = this;
+    const { registry } = index;
+    // Continuous single-craft cover is not an upper bound on repeated sequential practice across independent
+    // stations, renewable solar days, or recharged batteries; only prune when no station can complete even one run.
+    for (const fId of index.furnitureByWorkstation.get(recipe.workstation) ?? []) {
+      const def = registry.furniture.get(fId);
+      if (!def?.workstation || optStandingFurnCount(fId) < 1) {
+        continue;
+      }
+      if (!isMachine(def) || state.power.unprovenTargets.has(fId)) {
+        return Number.POSITIVE_INFINITY;
+      }
+      const minDur = recipeWorkDurationSeconds(registry, recipe, maxSkills, def.workstation.workFactorBonus);
+      const cover = state.power.maxCoverGameSecondsByFurniture.get(fId) ?? 0;
+      if (minDur <= EPSILON ? cover > EPSILON : cover >= minDur - EPSILON) {
+        return Number.POSITIVE_INFINITY;
+      }
+    }
+    return 0;
+  }
+
+  private createOptimisticEvaluator(params: {
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly optStock: ReadonlyMap<string, number>;
+    readonly optLiquids: ReadonlyMap<string, number>;
+    readonly optDamagedItems: ReadonlyMap<string, readonly DamagedItemSlot[]>;
+    readonly optDamagedFurn: ReadonlyMap<string, readonly DamagedFurnitureSlot[]>;
+  }): {
+    readonly optItemCount: (id: string) => number;
+    readonly optRecipeRuns: (recipe: RecipeDef) => number;
+  } {
+    const { cone, state, replenishing, optStock, optLiquids, optDamagedItems, optDamagedFurn } = params;
+    const { index } = this;
+    const { registry } = index;
+    const maxSkills = new Map<string, number>();
+    for (const def of registry.skills.values()) {
+      if (def.capability) {
+        maxSkills.set(def.capability, SKILL_LEVEL_MAX);
+      }
+    }
+    const {
+      recipesByOutputItem: recipesByItem,
+      recipesByOutputEntity: recipesByFurn,
+      recipesByOutputLiquid: recipesByLiq,
+    } = indexRecipeOutputMaps(index, [...cone.recipes]);
+
+    const itemMemo = new Map<string, number>();
+    const liqMemo = new Map<string, number>();
+    const furnMemo = new Map<string, number>();
+    const visiting = new Set<string>();
+
+    const optDestructibleFurnCount = (fId: string): number => {
+      const cached = furnMemo.get(fId);
+      if (cached !== undefined) {
+        return cached;
+      }
+      const vKey = `f:${fId}`;
+      if (visiting.has(vKey)) {
+        return Number.POSITIVE_INFINITY;
+      }
+      visiting.add(vKey);
+      let total = (optStock.get(`${FURN_REM_PREFIX}${fId}`) ?? 0) + (optStock.get(`${FURN_FIXED_PREFIX}${fId}`) ?? 0);
+      for (const r of recipesByFurn.get(fId) ?? []) {
+        total = this.addCapped(total, optRecipeRuns(r));
+      }
+      visiting.delete(vKey);
+      furnMemo.set(fId, total);
+      return total;
+    };
+
+    const optStandingFurnCount = (fId: string): number =>
+      this.addCapped(optDestructibleFurnCount(fId), optStock.get(`${FURN_ESS_PREFIX}${fId}`) ?? 0);
+
+    const optLiqVol = (liq: string): number =>
+      this.optimisticLiquidVolume({
+        liq,
+        replenishingLiquids: replenishing.liquids,
+        optLiquids,
+        recipesByLiq,
+        liqMemo,
+        visiting,
+        optRecipeRuns,
+      });
+
+    const optIndirectItemCount = (id: string): number =>
+      this.addCapped(
+        this.optimisticWorldSourceItemCount({ id, cone, optStock, optDestructibleFurnCount }),
+        this.optimisticDerivedAndRecipeItemCount({ id, cone, recipesByItem, optItemCount, optRecipeRuns }),
+      );
+
+    const optItemCount = (id: string): number => {
+      if (replenishing.items.has(id)) {
+        return Number.POSITIVE_INFINITY;
+      }
+      const cached = itemMemo.get(id);
+      if (cached !== undefined) {
+        return cached;
+      }
+      const vKey = `i:${id}`;
+      if (visiting.has(vKey)) {
+        return Number.POSITIVE_INFINITY;
+      }
+      visiting.add(vKey);
+      const total = this.addCapped(optStock.get(id) ?? 0, optIndirectItemCount(id));
+      visiting.delete(vKey);
+      itemMemo.set(id, total);
+      return total;
+    };
+
+    const optStationRuns = (recipe: RecipeDef): number =>
+      this.optimisticStationRuns({ recipe, state, maxSkills, optStandingFurnCount });
+
+    const optRecipeRuns = (recipe: RecipeDef): number => {
+      let maxRuns = Number.POSITIVE_INFINITY;
+      for (const group of recipe.components) {
+        if (group.some((a) => ('item' in a ? replenishing.items.has(a.item) : replenishing.liquids.has(a.liquid)))) {
+          continue;
+        }
+        let gRuns = 0;
+        for (const alt of group) {
+          const r =
+            'item' in alt
+              ? (() => {
+                  const c = optItemCount(alt.item);
+                  return c === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.floor(c / alt.count);
+                })()
+              : (() => {
+                  const v = optLiqVol(alt.liquid);
+                  return v === Number.POSITIVE_INFINITY
+                    ? Number.POSITIVE_INFINITY
+                    : Math.floor(v / alt.volumeMicrolitres);
+                })();
+          gRuns = this.addCapped(gRuns, r);
+        }
+        maxRuns = Math.min(maxRuns, gRuns);
+        if (maxRuns <= 0) {
+          return 0;
+        }
+      }
+      maxRuns = Math.min(maxRuns, optStationRuns(recipe));
+      maxRuns = Math.min(
+        maxRuns,
+        this.optimisticRepairCap({
+          recipe,
+          state,
+          replenishingItems: replenishing.items,
+          optDamagedItems,
+          optDamagedFurn,
+        }),
+      );
+      return Math.max(0, maxRuns);
+    };
+
+    return { optItemCount, optRecipeRuns };
+  }
+
+  private optimisticTrainingRecipePractice(params: {
+    readonly cone: RelevanceCone;
+    readonly role: string;
+    readonly curStateLvl: number;
+    readonly need: number;
+    readonly optRecipeRuns: (recipe: RecipeDef) => number;
+  }): number {
+    const { cone, role, curStateLvl, need, optRecipeRuns } = params;
+    let optPractice = 0;
+    for (const recipe of cone.trainingRecipes) {
+      for (const a of recipeAwardsFor(this.index.registry, recipe)) {
+        if (a.role === role && a.amount > 0 && curStateLvl < Math.min(SKILL_LEVEL_MAX, a.tier)) {
+          const added = scaleRollAmount(this.effectivePracticeGain(a.amount), optRecipeRuns(recipe));
+          optPractice = added === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : optPractice + added;
+        }
+      }
+      if (optPractice >= need - EPSILON) {
+        return optPractice;
+      }
+    }
+    return optPractice;
+  }
+
+  private optimisticSingleCalibrePractice(params: {
+    readonly cal: string;
+    readonly entry: { readonly awards: readonly PracticeAward[]; readonly requireLongGun: boolean };
+    readonly role: string;
+    readonly curStateLvl: number;
+    readonly optItemCount: (id: string) => number;
+  }): number {
+    const { cal, entry, role, curStateLvl, optItemCount } = params;
+    const perShot = entry.awards
+      .filter((a) => a.role === role && a.amount > 0 && curStateLvl < Math.min(SKILL_LEVEL_MAX, a.tier))
+      .reduce((s, a) => s + this.effectivePracticeGain(a.amount), 0);
+    const guns = (this.index.firearmsByCalibre.get(cal) ?? []).filter(
+      (g) => !entry.requireLongGun || this.index.longGuns.has(g),
+    );
+    if (!(perShot > 0 && guns.some((g) => optItemCount(g) >= 1))) {
+      return 0;
+    }
+    let total = 0;
+    for (const ammo of this.index.ammoByCalibre.get(cal) ?? []) {
+      const added = scaleRollAmount(perShot, optItemCount(ammo));
+      total = added === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : total + added;
+    }
+    return total;
+  }
+
+  private optimisticRolePractice(params: {
+    readonly cone: RelevanceCone;
+    readonly role: string;
+    readonly curStateLvl: number;
+    readonly need: number;
+    readonly optItemCount: (id: string) => number;
+    readonly optRecipeRuns: (recipe: RecipeDef) => number;
+  }): number {
+    const { cone, role, curStateLvl, need, optItemCount, optRecipeRuns } = params;
+    for (const r of cone.repeatableRecipes) {
+      if (
+        recipeAwardsFor(this.index.registry, r).some((a) => a.role === role && a.amount > 0 && curStateLvl < a.tier)
+      ) {
+        return Number.POSITIVE_INFINITY;
+      }
+    }
+    let optPractice = this.optimisticTrainingRecipePractice({ cone, role, curStateLvl, need, optRecipeRuns });
+    if (optPractice >= need - EPSILON) {
+      return optPractice;
+    }
+    for (const [cal, byRole] of cone.shotCalibres) {
+      const entry = byRole.get(role);
+      if (!entry) {
+        continue;
+      }
+      const added = this.optimisticSingleCalibrePractice({ cal, entry, role, curStateLvl, optItemCount });
+      optPractice = added === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : optPractice + added;
+      if (optPractice >= need - EPSILON) {
+        return optPractice;
+      }
+    }
+    return optPractice;
+  }
+
+  private isRoleOptimisticallyFeasible(params: {
+    readonly cone: RelevanceCone;
+    readonly role: string;
+    readonly initLvl: number;
+    readonly initPractice: number;
+    readonly curStateLvl: number;
+    readonly optItemCount: (id: string) => number;
+    readonly optRecipeRuns: (recipe: RecipeDef) => number;
+  }): boolean {
+    const { cone, role, initLvl, initPractice, curStateLvl, optItemCount, optRecipeRuns } = params;
+    // Every cut level k in [initLvl .. curStateLvl] requires activities with tier > k to supply at least
+    // sum_{lvl=k}^{curStateLvl} thresholdAt(lvl) (minus initPractice at k === initLvl), because tier-capped
+    // activities at tier <= k discard excess practice and cannot advance the character past level k.
+    let suffixNeed = 0;
+    for (let cutLvl = curStateLvl; cutLvl >= initLvl; cutLvl -= 1) {
+      suffixNeed += this.thresholdAt(cutLvl);
+      const need = cutLvl === initLvl ? suffixNeed - initPractice : suffixNeed;
+      if (
+        need > EPSILON &&
+        this.optimisticRolePractice({ cone, role, curStateLvl: cutLvl, need, optItemCount, optRecipeRuns }) <
+          need - EPSILON
+      ) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private pruneImpossibleRolesInCone(params: {
+    readonly cone: RelevanceCone;
+    readonly startPool: MutableFinitePool;
+    readonly state: SkillClosureView;
+    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly prunedBudgets: ReadonlyMap<string, readonly LootRollOption[]>;
+    readonly prunedGroups: ReadonlyMap<string, readonly PrunedChoiceVariant[]>;
+    readonly initialProg: ProgSnapshot;
+    readonly prevLevels: ReadonlyMap<string, number>;
+  }): void {
+    const { cone, startPool, state, replenishing, prunedBudgets, prunedGroups, initialProg, prevLevels } = params;
+    const optStock = new Map(startPool.stock);
+    const optLiquids = new Map(startPool.liquids);
+    const optDamagedItems = new Map<string, DamagedItemSlot[]>(
+      [...startPool.damagedItems].map(([k, l]) => [k, l.map((s) => ({ ...s }))]),
+    );
+    const optDamagedFurn = new Map<string, DamagedFurnitureSlot[]>(
+      [...startPool.damagedFurniture].map(([k, l]) => [k, l.map((s) => ({ ...s }))]),
+    );
+
+    this.relaxAllChoiceGroups({ cone, prunedGroups, optStock, optLiquids, optDamagedItems, optDamagedFurn });
+    this.relaxAllLootBudgets({ cone, startPool, prunedBudgets, optStock, optLiquids, optDamagedItems });
+    const { optItemCount, optRecipeRuns } = this.createOptimisticEvaluator({
+      cone,
+      state,
+      replenishing,
+      optStock,
+      optLiquids,
+      optDamagedItems,
+      optDamagedFurn,
+    });
+
+    for (const role of cone.roles) {
+      const curStateLvl = prevLevels.get(role) ?? 0;
+      const goalLvl = cone.goalLevels.get(role) ?? curStateLvl;
+      const skillId = claimed(this.index.registry.skills, role)?.id;
+      const hasWaiting = skillId !== undefined && (initialProg.charState?.waitingPractice[skillId]?.length ?? 0) > 0;
+      if (curStateLvl >= goalLvl || hasWaiting) {
+        continue;
+      }
+      if (
+        !this.isRoleOptimisticallyFeasible({
+          cone,
+          role,
+          initLvl: initialProg.levels.get(role) ?? 0,
+          initPractice: initialProg.practice.get(role) ?? 0,
+          curStateLvl,
+          optItemCount,
+          optRecipeRuns,
+        })
+      ) {
+        cone.goalLevels.set(role, curStateLvl);
+      }
+    }
+  }
+
+  // ---- Deficit-Driven Sound Witness Fast Path & Bounded Exact Forward Component Search ----
+
+  private recordSupplyStep(
+    suppliers: Map<string, WitnessSupplyStep[]>,
+    targetKey: string,
+    step: WitnessSupplyStep,
+  ): void {
+    const list = suppliers.get(targetKey);
+    if (list) {
+      list.push(step);
+    } else {
+      suppliers.set(targetKey, [step]);
+    }
+  }
+
+  private addBudgetOptionExtraSuppliers(
+    cone: RelevanceCone,
+    option: LootRollOption,
+    step: WitnessSupplyStep,
+    addSup: (k: string, s: WitnessSupplyStep) => void,
+  ): void {
+    for (const d of option.damagedItems) {
+      if (cone.damagedItems.has(d.item)) {
+        addSup(`dmgItem:${d.item}`, step);
+      }
+    }
+    for (const actorId of option.actorTypes ?? []) {
+      if (cone.actorDamageIds.has(actorId)) {
+        addSup(`actor:${actorId}`, step);
+      }
+    }
+    for (const sub of option.subRolls) {
+      if (cone.lootBudgets.has(sub.budgetId)) {
+        addSup(`budget:${sub.budgetId}`, step);
+      }
+    }
+  }
+
+  private addSingleBudgetOptionSuppliers(
+    cone: RelevanceCone,
+    budgetId: string,
+    option: LootRollOption,
+    addSup: (k: string, s: WitnessSupplyStep) => void,
+  ): void {
+    const step: WitnessSupplyStep = { kind: 'budget', budgetId, option };
+    for (const e of option.items) {
+      if (cone.items.has(e.item)) {
+        addSup(`item:${e.item}`, step);
+      }
+    }
+    for (const l of option.liquids) {
+      if (cone.liquids.has(l.liquid)) {
+        addSup(`liq:${l.liquid}`, step);
+      }
+    }
+    for (const emb of option.embeddedDonors ?? []) {
+      for (const l of emb.donor.liquids) {
+        if (cone.liquids.has(l.liquid)) {
+          addSup(`liq:${l.liquid}`, step);
+        }
+      }
+    }
+    this.addBudgetOptionExtraSuppliers(cone, option, step, addSup);
+  }
+
+  private addBudgetSuppliers(
+    cone: RelevanceCone,
+    prunedBudgets: ReadonlyMap<string, readonly LootRollOption[]>,
+    addSup: (k: string, s: WitnessSupplyStep) => void,
+  ): void {
+    for (const [budgetId, options] of prunedBudgets) {
+      for (const option of options) {
+        this.addSingleBudgetOptionSuppliers(cone, budgetId, option, addSup);
+      }
+    }
+  }
+
+  private addChoiceVariantResourceSuppliers(
+    cone: RelevanceCone,
+    v: PlacementVariantDelta,
+    step: WitnessSupplyStep,
+    addSup: (k: string, s: WitnessSupplyStep) => void,
+  ): void {
+    for (const e of v.items) {
+      if (cone.items.has(e.item)) {
+        addSup(`item:${e.item}`, step);
+      }
+    }
+    for (const l of v.liquids) {
+      if (cone.liquids.has(l.liquid)) {
+        addSup(`liq:${l.liquid}`, step);
+      }
+    }
+    for (const f of [...v.removableFurniture, ...v.fixedFurniture]) {
+      if (cone.furniture.has(f.furniture)) {
+        addSup(`furn:${f.furniture}`, step);
+      }
+    }
+    for (const b of v.boardings) {
+      if (cone.boardings.has(b.boarding)) {
+        addSup(`boarding:${b.boarding}`, step);
+      }
+    }
+  }
+
+  private addChoiceVariantWorldSuppliers(
+    cone: RelevanceCone,
+    v: PlacementVariantDelta,
+    step: WitnessSupplyStep,
+    addSup: (k: string, s: WitnessSupplyStep) => void,
+  ): void {
+    for (const b of v.blocks) {
+      if (cone.blocks.has(b)) {
+        addSup(`block:${b}`, step);
+      }
+    }
+    for (const a of v.actorTypes) {
+      if (cone.actorDamageIds.has(a.actor)) {
+        addSup(`actor:${a.actor}`, step);
+      }
+    }
+    for (const r of v.lootRolls) {
+      if (cone.lootBudgets.has(r.budgetId)) {
+        addSup(`budget:${r.budgetId}`, step);
+      }
+    }
+    for (const c of v.childGroups) {
+      if (cone.choiceGroups.has(c)) {
+        addSup(`choice:${c}`, step);
+      }
+    }
+  }
+
+  private addChoiceVariantExtraSuppliers(
+    cone: RelevanceCone,
+    v: PlacementVariantDelta,
+    step: WitnessSupplyStep,
+    addSup: (k: string, s: WitnessSupplyStep) => void,
+  ): void {
+    for (const d of v.damagedItems) {
+      if (cone.damagedItems.has(d.item)) {
+        addSup(`dmgItem:${d.item}`, step);
+      }
+    }
+    for (const d of v.damagedFurniture) {
+      if (cone.damagedFurniture.has(d.furniture)) {
+        addSup(`dmgFurn:${d.furniture}`, step);
+      }
+    }
+    for (const emb of v.embeddedDonors) {
+      for (const l of emb.donor.liquids) {
+        if (cone.liquids.has(l.liquid)) {
+          addSup(`liq:${l.liquid}`, step);
+        }
+      }
+    }
+    this.addChoiceVariantWorldSuppliers(cone, v, step, addSup);
+  }
+
+  private addChoiceVariantSuppliers(
+    cone: RelevanceCone,
+    prunedGroups: ReadonlyMap<string, readonly PrunedChoiceVariant[]>,
+    addSup: (k: string, s: WitnessSupplyStep) => void,
+  ): void {
+    for (const [groupId, variants] of prunedGroups) {
+      for (const pv of variants) {
+        const v = pv.variant;
+        const step: WitnessSupplyStep = { kind: 'choice', groupId, variantIdx: pv.variantIdx, variant: v };
+        this.addChoiceVariantResourceSuppliers(cone, v, step, addSup);
+        this.addChoiceVariantExtraSuppliers(cone, v, step, addSup);
+      }
+    }
+  }
+
+  private addFurnitureSlotSupplySteps(
+    cone: RelevanceCone,
+    fId: string,
+    step: WitnessSupplyStep,
+    addSup: (k: string, s: WitnessSupplyStep) => void,
+  ): void {
+    for (const s of this.index.partBlueprintByFurniture.get(fId)?.slots ?? []) {
+      if (s.initial && cone.items.has(s.initial.item)) {
+        addSup(`item:${s.initial.item}`, step);
+      }
+      if (s.failed && cone.items.has(s.failed.item)) {
+        addSup(`item:${s.failed.item}`, step);
+      }
+    }
+  }
+
+  private addSingleFurnitureSupplySteps(
+    cone: RelevanceCone,
+    fId: string,
+    def: NonNullable<ReturnType<Registry['furniture']['get']>>,
+    addSup: (k: string, s: WitnessSupplyStep) => void,
+  ): void {
+    const step: WitnessSupplyStep = { kind: 'furn', furnId: fId };
+    if (!isNonBodyDoor(def) && def.ruin) {
+      for (const d of def.ruin.debris) {
+        if (cone.items.has(d.item)) {
+          addSup(`item:${d.item}`, step);
+        }
+      }
+    }
+    if (def.window && cone.items.has(def.window.shards.item)) {
+      addSup(`item:${def.window.shards.item}`, step);
+    }
+    for (const y of def.takeApart?.yield?.yields ?? []) {
+      if (cone.items.has(y.item)) {
+        addSup(`item:${y.item}`, step);
+      }
+    }
+    this.addFurnitureSlotSupplySteps(cone, fId, step, addSup);
+  }
+
+  private addEmbeddedDonorLiquidSupplySteps(
+    cone: RelevanceCone,
+    itemId: string,
+    step: WitnessSupplyStep,
+    addSup: (k: string, s: WitnessSupplyStep) => void,
+  ): void {
+    for (const donor of this.world.embeddedCraftedDonors.get(itemId) ?? []) {
+      for (const l of donor.liquids) {
+        if (cone.liquids.has(l.liquid)) {
+          addSup(`liq:${l.liquid}`, step);
+        }
+      }
+    }
+  }
+
+  private addSingleItemSupplySteps(
+    cone: RelevanceCone,
+    itemId: string,
+    def: ItemDef,
+    addSup: (k: string, s: WitnessSupplyStep) => void,
+  ): void {
+    const step: WitnessSupplyStep = { kind: 'item', itemId };
+    for (const outId of [def.serving?.empty, def.unpack?.item]) {
+      if (outId !== undefined && cone.items.has(outId)) {
+        addSup(`item:${outId}`, step);
+      }
+    }
+    for (const row of [...(def.salvage ?? []), ...(def.disassembly?.yields ?? [])]) {
+      if (cone.items.has(row.item)) {
+        addSup(`item:${row.item}`, step);
+      }
+    }
+    this.addEmbeddedDonorLiquidSupplySteps(cone, itemId, step, addSup);
+  }
+
+  private addBoardingSupplySteps(cone: RelevanceCone, addSup: (k: string, s: WitnessSupplyStep) => void): void {
+    const { registry } = this.index;
+    for (const bId of cone.boardings) {
+      const step: WitnessSupplyStep = { kind: 'boarding', boardingId: bId };
+      for (const y of registry.boardings.get(bId)?.takeApart?.yields ?? []) {
+        if (cone.items.has(y.item)) {
+          addSup(`item:${y.item}`, step);
+        }
+      }
+    }
+  }
+
+  private addVehicleSupplySteps(cone: RelevanceCone, addSup: (k: string, s: WitnessSupplyStep) => void): void {
+    for (const [vIdx, veh] of this.world.vehicles.entries()) {
+      for (const fit of cachedVehicleFittingPlan(this.index, veh.blueprint, veh.removed)) {
+        if (fit.removable && cone.vehicleKeys.has(`${VEHICLE_PREFIX}${vIdx}:${fit.id}`) && cone.items.has(fit.part)) {
+          addSup(`item:${fit.part}`, { kind: 'vehicle', vIdx, fitId: fit.id });
+        }
+      }
+    }
+  }
+
+  private addWorldSupplySteps(cone: RelevanceCone, addSup: (k: string, s: WitnessSupplyStep) => void): void {
+    const { registry } = this.index;
+    for (const fId of cone.furniture) {
+      const def = registry.furniture.get(fId);
+      if (def) {
+        this.addSingleFurnitureSupplySteps(cone, fId, def, addSup);
+      }
+    }
+    for (const itemId of cone.items) {
+      const def = registry.items.get(itemId);
+      if (def) {
+        this.addSingleItemSupplySteps(cone, itemId, def, addSup);
+      }
+    }
+    this.addBoardingSupplySteps(cone, addSup);
+    this.addVehicleSupplySteps(cone, addSup);
+  }
+
+  private addRecipeSupplySteps(cone: RelevanceCone, addSup: (k: string, s: WitnessSupplyStep) => void): void {
+    for (const r of cone.recipes) {
+      if (isRepairRecipe(r)) {
+        continue;
+      }
+      const step: WitnessSupplyStep = { kind: 'recipe', recipe: r };
+      if ('item' in r.result) {
+        if (cone.items.has(r.result.item)) {
+          addSup(`item:${r.result.item}`, step);
+        }
+        const liq = this.index.initialLiquidByVessel.get(r.result.item);
+        if (liq !== undefined && cone.liquids.has(liq)) {
+          addSup(`liq:${liq}`, step);
+        }
+      } else if ('entity' in r.result && cone.furniture.has(r.result.entity)) {
+        addSup(`furn:${r.result.entity}`, step);
+      }
+    }
+  }
+
+  private addChargerSupplySteps(cone: RelevanceCone, addSup: (k: string, s: WitnessSupplyStep) => void): void {
+    for (const cId of cone.consumables) {
+      if (!this.index.registry.items.get(cId)?.consumable?.rechargeable) {
+        continue;
+      }
+      for (const ch of this.index.chargersAcceptingCell.get(cId) ?? []) {
+        if (cone.machines.has(ch)) {
+          addSup(`charge:${cId}`, { kind: 'charger', chargerId: ch, cellId: cId });
+        }
+      }
+    }
+  }
+
+  private addRecipeAndChargerSupplySteps(cone: RelevanceCone, addSup: (k: string, s: WitnessSupplyStep) => void): void {
+    this.addRecipeSupplySteps(cone, addSup);
+    this.addChargerSupplySteps(cone, addSup);
+    for (const calibre of cone.caseProductionCalibres) {
+      const sc = spentCaseId(calibre);
+      if (cone.items.has(sc)) {
+        addSup(`item:${sc}`, { kind: 'shot', calibre });
+      }
+    }
+  }
+
+  private buildConeSupplyGraph(params: {
+    readonly cone: RelevanceCone;
+    readonly prunedBudgets: ReadonlyMap<string, readonly LootRollOption[]>;
+    readonly prunedGroups: ReadonlyMap<string, readonly PrunedChoiceVariant[]>;
+  }): Map<string, WitnessSupplyStep[]> {
+    const { cone, prunedBudgets, prunedGroups } = params;
+    const suppliers = new Map<string, WitnessSupplyStep[]>();
+    const addSup = (k: string, s: WitnessSupplyStep) => this.recordSupplyStep(suppliers, k, s);
+    this.addBudgetSuppliers(cone, prunedBudgets, addSup);
+    this.addChoiceVariantSuppliers(cone, prunedGroups, addSup);
+    this.addWorldSupplySteps(cone, addSup);
+    this.addRecipeAndChargerSupplySteps(cone, addSup);
+    return suppliers;
+  }
+
+  private enqueueQualityItems(
+    cone: RelevanceCone,
+    qualities: Readonly<Record<string, number>> | undefined,
+    enqueue: (k: string) => void,
+  ): void {
+    for (const [q, lvl] of Object.entries(qualities ?? {})) {
+      for (const e of this.index.itemsByQuality.get(q) ?? []) {
+        if (e.level >= lvl && cone.items.has(e.item)) {
+          enqueue(`item:${e.item}`);
+        }
+      }
+    }
+  }
+
+  private enqueueFurnSupplyPrereqs(cone: RelevanceCone, furnId: string, enqueue: (k: string) => void): void {
+    enqueue(`furn:${furnId}`);
+    this.enqueueQualityItems(cone, this.index.registry.furniture.get(furnId)?.takeApart?.yield?.qualities, enqueue);
+    for (const slot of this.index.partBlueprintByFurniture.get(furnId)?.slots ?? []) {
+      this.enqueueQualityItems(cone, slot.service.qualities, enqueue);
+    }
+  }
+
+  private enqueueRecipeComponentPrereqs(
+    recipe: RecipeDef,
+    curPool: MutableFinitePool,
+    enqueue: (k: string) => void,
+  ): void {
+    for (const group of recipe.components) {
+      for (const alt of group) {
+        if ('item' in alt && (curPool.stock.get(alt.item) ?? 0) < alt.count) {
+          enqueue(`item:${alt.item}`);
+        } else if ('liquid' in alt && (curPool.liquids.get(alt.liquid) ?? 0) < alt.volumeMicrolitres) {
+          enqueue(`liq:${alt.liquid}`);
+        }
+      }
+    }
+  }
+
+  private enqueueRecipeSupplyPrereqs(params: {
+    readonly recipe: RecipeDef;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly curPool: MutableFinitePool;
+    readonly enqueue: (k: string) => void;
+  }): void {
+    const { recipe, cone, state, curPool, enqueue } = params;
+    this.enqueueRecipeComponentPrereqs(recipe, curPool, enqueue);
+    if (typeof recipe.workstation === 'string') {
+      for (const fId of this.index.furnitureByWorkstation.get(recipe.workstation) ?? []) {
+        if (cone.furniture.has(fId) && poolFurnitureCount(curPool, fId) < 1) {
+          enqueue(`furn:${fId}`);
+        }
+      }
+    }
+    for (const [q, lvl] of Object.entries(recipe.qualities)) {
+      if (
+        !poolMeetsQualities({
+          index: this.index,
+          state,
+          pool: curPool,
+          segments: this.segments,
+          qualities: { [q]: lvl },
+        })
+      ) {
+        this.enqueueQualityItems(cone, { [q]: lvl }, enqueue);
+      }
+    }
+  }
+
+  private enqueueChargerSupplyPrereqs(
+    curPool: MutableFinitePool,
+    chargerId: string,
+    cellId: string,
+    enqueue: (k: string) => void,
+  ): void {
+    if (poolFurnitureCount(curPool, chargerId) < 1) {
+      enqueue(`furn:${chargerId}`);
+    }
+    if ((curPool.stock.get(cellId) ?? 0) < 1) {
+      enqueue(`item:${cellId}`);
+    }
+  }
+
+  private enqueueShotSupplyPrereqs(
+    cone: RelevanceCone,
+    curPool: MutableFinitePool,
+    calibre: string,
+    enqueue: (k: string) => void,
+  ): void {
+    for (const gun of this.index.firearmsByCalibre.get(calibre) ?? []) {
+      if (cone.items.has(gun) && (curPool.stock.get(gun) ?? 0) < 1) {
+        enqueue(`item:${gun}`);
+      }
+    }
+    for (const ammo of this.index.ammoByCalibre.get(calibre) ?? []) {
+      if (cone.items.has(ammo) && (curPool.stock.get(ammo) ?? 0) < 1) {
+        enqueue(`item:${ammo}`);
+      }
+    }
+  }
+
+  private enqueueSupplyPrereqs(params: {
+    readonly step: WitnessSupplyStep;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly curPool: MutableFinitePool;
+    readonly enqueue: (k: string) => void;
+  }): void {
+    const { step: s, cone, state, curPool, enqueue } = params;
+    const { registry } = this.index;
+    switch (s.kind) {
+      case 'budget':
+        enqueue(`budget:${s.budgetId}`);
+        return;
+      case 'choice':
+        enqueue(`choice:${s.groupId}`);
+        return;
+      case 'furn':
+        this.enqueueFurnSupplyPrereqs(cone, s.furnId, enqueue);
+        return;
+      case 'boarding':
+        enqueue(`boarding:${s.boardingId}`);
+        this.enqueueQualityItems(cone, registry.boardings.get(s.boardingId)?.takeApart?.qualities, enqueue);
+        return;
+      case 'item': {
+        enqueue(`item:${s.itemId}`);
+        const def = registry.items.get(s.itemId);
+        this.enqueueQualityItems(cone, def?.disassembly?.qualities, enqueue);
+        this.enqueueQualityItems(cone, def?.unpack?.qualities, enqueue);
+        return;
+      }
+      case 'charger':
+        this.enqueueChargerSupplyPrereqs(curPool, s.chargerId, s.cellId, enqueue);
+        return;
+      case 'recipe':
+        this.enqueueRecipeSupplyPrereqs({ recipe: s.recipe, cone, state, curPool, enqueue });
+        return;
+      case 'shot':
+        this.enqueueShotSupplyPrereqs(cone, curPool, s.calibre, enqueue);
+        return;
+      default:
+        return;
+    }
+  }
+
+  private tryImmediateSupplyAction(params: {
+    readonly step: WitnessSupplyStep;
+    readonly cur: SearchNode;
+    readonly cone: RelevanceCone;
+    readonly neededUnits: number;
+    readonly makeChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => SearchNode;
+  }): SearchNode | undefined {
+    const { step: s, cur, cone, neededUnits, makeChild } = params;
+    if (s.kind === 'budget') {
+      const bKey = `${LOOT_PREFIX}${s.budgetId}`;
+      const have = cur.pool.stock.get(bKey) ?? 0;
+      if (have < 1) {
+        return undefined;
+      }
+      const rolls = Math.min(have, Math.max(1, neededUnits));
+      const nextPool = cloneFinitePool(cur.pool);
+      spendStock(nextPool.stock, bKey, rolls);
+      applyLootOptionToPool({ index: this.index, world: this.world, pool: nextPool, option: s.option, rolls, cone });
+      return makeChild({ nextProg: cur.prog, nextPool, costDelta: 0.1 * rolls });
+    }
+    if (s.kind === 'choice') {
+      const gKey = `${CHOICE_PREFIX}${s.groupId}`;
+      const have = cur.pool.stock.get(gKey) ?? 0;
+      if (have < 1) {
+        return undefined;
+      }
+      const group = this.world.placementChoiceGroups.get(s.groupId);
+      const cap = choiceVariantRemainingCap(cur.pool, group, s.variantIdx);
+      if (cap < 1) {
+        return undefined;
+      }
+      const picks = Math.min(have, cap, Math.max(1, neededUnits));
+      const nextPool = cloneFinitePool(cur.pool);
+      spendStock(nextPool.stock, gKey, picks);
+      applyVariantDeltaToPool({
+        index: this.index,
+        world: this.world,
+        pool: nextPool,
+        groupId: s.groupId,
+        variantIdx: s.variantIdx,
+        variant: s.variant,
+        count: picks,
+        cone,
+      });
+      return makeChild({ nextProg: cur.prog, nextPool, costDelta: 0.1 * picks });
+    }
+    return undefined;
+  }
+
+  private recordGainedConeStockOutputs(params: {
+    readonly curPool: MutableFinitePool;
+    readonly nextPool: MutableFinitePool;
+    readonly node: SearchNode;
+    readonly cone: RelevanceCone;
+    readonly out: { readonly key: string; readonly node: SearchNode }[];
+  }): void {
+    const { curPool, nextPool, node, cone, out } = params;
+    for (const id of cone.items) {
+      if ((nextPool.stock.get(id) ?? 0) > (curPool.stock.get(id) ?? 0)) {
+        out.push({ key: `item:${id}`, node });
+      }
+    }
+    for (const liq of cone.liquids) {
+      if ((nextPool.liquids.get(liq) ?? 0) > (curPool.liquids.get(liq) ?? 0) + EPSILON) {
+        out.push({ key: `liq:${liq}`, node });
+      }
+    }
+  }
+
+  private recordGainedConeFurnAndChargeOutputs(params: {
+    readonly curPool: MutableFinitePool;
+    readonly nextPool: MutableFinitePool;
+    readonly node: SearchNode;
+    readonly cone: RelevanceCone;
+    readonly out: { readonly key: string; readonly node: SearchNode }[];
+  }): void {
+    const { curPool, nextPool, node, cone, out } = params;
+    for (const fId of cone.furniture) {
+      if (poolFurnitureCount(nextPool, fId) > poolFurnitureCount(curPool, fId)) {
+        out.push({ key: `furn:${fId}`, node });
+      }
+    }
+    for (const cId of cone.consumables) {
+      const prevMax = (curPool.consumableCells.get(cId) ?? [])[0]?.charge ?? 0;
+      const nextMax = (nextPool.consumableCells.get(cId) ?? [])[0]?.charge ?? 0;
+      if (nextMax > prevMax + EPSILON) {
+        out.push({ key: `charge:${cId}`, node });
+      }
+    }
+  }
+
+  private recordGainedConeDamagedOutputs(params: {
+    readonly curPool: MutableFinitePool;
+    readonly nextPool: MutableFinitePool;
+    readonly node: SearchNode;
+    readonly cone: RelevanceCone;
+    readonly out: { readonly key: string; readonly node: SearchNode }[];
+  }): void {
+    const { curPool, nextPool, node, cone, out } = params;
+    for (const id of cone.damagedItems) {
+      if (totalDamagedItemCount(nextPool, id) > totalDamagedItemCount(curPool, id)) {
+        out.push({ key: `dmgItem:${id}`, node });
+      }
+    }
+    for (const id of cone.damagedFurniture) {
+      if (totalDamagedFurnitureCount(nextPool, id) > totalDamagedFurnitureCount(curPool, id)) {
+        out.push({ key: `dmgFurn:${id}`, node });
+      }
+    }
+    for (const id of cone.damagedBlocks) {
+      if (totalDamagedBlockCount(nextPool, id) > totalDamagedBlockCount(curPool, id)) {
+        out.push({ key: `dmgBlock:${id}`, node });
+      }
+    }
+  }
+
+  private recordGainedConeOutputs(params: {
+    readonly curPool: MutableFinitePool;
+    readonly nextPool: MutableFinitePool;
+    readonly node: SearchNode;
+    readonly cone: RelevanceCone;
+    readonly out: { readonly key: string; readonly node: SearchNode }[];
+  }): void {
+    this.recordGainedConeStockOutputs(params);
+    this.recordGainedConeFurnAndChargeOutputs(params);
+    this.recordGainedConeDamagedOutputs(params);
+  }
+
+  private collectReadyWitnessProducers(params: {
+    readonly cur: SearchNode;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly currentSkills: ReadonlyMap<string, number>;
+    readonly makeChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => SearchNode;
+  }): { readonly key: string; readonly node: SearchNode }[] {
+    const { cur, cone, state, replenishing, currentSkills, makeChild } = params;
+    const out: { readonly key: string; readonly node: SearchNode }[] = [];
+    const collect = (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => {
+      this.recordGainedConeOutputs({
+        curPool: cur.pool,
+        nextPool: child.nextPool,
+        node: makeChild(child),
+        cone,
+        out,
+      });
+    };
+    this.expandNonCraftProducers({
+      pool: cur.pool,
+      prog: cur.prog,
+      cone,
+      state,
+      skills: currentSkills,
+      pushChild: collect,
+    });
+    this.expandFiniteChargerTransitions({
+      pool: cur.pool,
+      prog: cur.prog,
+      cone,
+      state,
+      skills: currentSkills,
+      pushChild: collect,
+    });
+    this.expandFiniteDamageTransitions({
+      pool: cur.pool,
+      prog: cur.prog,
+      cone,
+      state,
+      replenishingItems: replenishing.items,
+      pushChild: collect,
+    });
+    this.expandRecipeActions({
+      pool: cur.pool,
+      prog: cur.prog,
+      cone,
+      state,
+      replenishing,
+      skills: currentSkills,
+      pushChild: collect,
+    });
+    if (cone.caseProductionCalibres.size > 0) {
+      this.expandFirearmShots({ pool: cur.pool, prog: cur.prog, cone, replenishing, pushChild: collect });
+    }
+    return out;
+  }
+
+  private collectGroupComponentDeficit(
+    group: RecipeDef['components'][number],
+    curPool: MutableFinitePool,
+    cone: RelevanceCone,
+    replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> },
+  ): { readonly targets: string[]; readonly need: number } | undefined {
+    const satisfied = group.some((a) =>
+      'item' in a
+        ? replenishing.items.has(a.item) || (curPool.stock.get(a.item) ?? 0) >= a.count
+        : replenishing.liquids.has(a.liquid) || (curPool.liquids.get(a.liquid) ?? 0) >= a.volumeMicrolitres,
+    );
+    if (satisfied) {
+      return undefined;
+    }
+    const targets: string[] = [];
+    let minNeed = Number.POSITIVE_INFINITY;
+    for (const a of group) {
+      if ('item' in a && cone.items.has(a.item)) {
+        targets.push(`item:${a.item}`);
+        minNeed = Math.min(minNeed, Math.max(1, a.count - (curPool.stock.get(a.item) ?? 0)));
+      } else if ('liquid' in a && cone.liquids.has(a.liquid)) {
+        targets.push(`liq:${a.liquid}`);
+        minNeed = Math.min(minNeed, Math.max(1, a.volumeMicrolitres - (curPool.liquids.get(a.liquid) ?? 0)));
+      }
+    }
+    return { targets, need: Number.isFinite(minNeed) ? minNeed : 1 };
+  }
+
+  private collectMissingQualityTargets(cone: RelevanceCone, quality: string, level: number): string[] {
+    const targets: string[] = [];
+    for (const e of this.index.itemsByQuality.get(quality) ?? []) {
+      if (e.level < level || !cone.items.has(e.item)) {
+        continue;
+      }
+      targets.push(`item:${e.item}`);
+      const slot = this.index.registry.items.get(e.item)?.consumableSlot;
+      for (const cId of slot?.accepts ?? []) {
+        if (cone.consumables.has(cId)) {
+          targets.push(`item:${cId}`, `charge:${cId}`);
+        }
+      }
+    }
+    return targets;
+  }
+
+  private collectRepairTargetDeficit(params: {
+    readonly recipe: RecipeDef;
+    readonly curPool: MutableFinitePool;
+    readonly state: SkillClosureView;
+    readonly replenishingItems: ReadonlySet<string>;
+  }): { readonly targets: string[]; readonly need: number } | undefined {
+    const { recipe, curPool, state, replenishingItems } = params;
+    if (
+      !isRepairRecipe(recipe) ||
+      hasRecurringRepairWear({ index: this.index, world: this.world, state, replenishingItems, recipe })
+    ) {
+      return undefined;
+    }
+    if (recipe.repair?.entity !== undefined) {
+      return totalDamagedFurnitureCount(curPool, recipe.repair.entity) < 1
+        ? { targets: [`dmgFurn:${recipe.repair.entity}`], need: 1 }
+        : undefined;
+    }
+    if (recipe.repair?.block !== undefined) {
+      return totalDamagedBlockCount(curPool, recipe.repair.block) < 1
+        ? { targets: [`dmgBlock:${recipe.repair.block}`], need: 1 }
+        : undefined;
+    }
+    if ('item' in recipe.result && totalDamagedItemCount(curPool, recipe.result.item) < 1) {
+      return { targets: [`dmgItem:${recipe.result.item}`], need: 1 };
+    }
+    return undefined;
+  }
+
+  private collectRecipeWitnessDeficits(params: {
+    readonly recipe: RecipeDef;
+    readonly cur: SearchNode;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly currentSkills: ReadonlyMap<string, number>;
+  }): { readonly targets: string[]; readonly need: number }[] {
+    const { recipe, cur, cone, state, replenishing, currentSkills } = params;
+    const deficits: { readonly targets: string[]; readonly need: number }[] = [];
+    if (!recipeKnownAt(recipe, state.unconditionalNonSkillKnowledge, cur.pool.learnedRecipes, currentSkills)) {
+      const books = cone.conditionalBookRecipes.get(recipe.id) ?? [];
+      deficits.push({ targets: books.map((b) => `item:${b}`), need: 1 });
+    }
+    for (const group of recipe.components) {
+      const deficit = this.collectGroupComponentDeficit(group, cur.pool, cone, replenishing);
+      if (deficit) {
+        deficits.push(deficit);
+      }
+    }
+    if (typeof recipe.workstation === 'string') {
+      const providers = this.index.furnitureByWorkstation.get(recipe.workstation) ?? [];
+      if (
+        !providers.some((fId) =>
+          poolWorkstationActive({
+            index: this.index,
+            state,
+            pool: cur.pool,
+            segments: this.segments,
+            furnitureId: fId,
+          }),
+        )
+      ) {
+        const targets = providers.filter((f) => cone.furniture.has(f)).map((f) => `furn:${f}`);
+        deficits.push({ targets, need: 1 });
+      }
+    }
+    for (const [q, lvl] of Object.entries(recipe.qualities)) {
+      if (
+        !poolMeetsQualities({
+          index: this.index,
+          state,
+          pool: cur.pool,
+          segments: this.segments,
+          qualities: { [q]: lvl },
+        })
+      ) {
+        deficits.push({ targets: this.collectMissingQualityTargets(cone, q, lvl), need: 1 });
+      }
+    }
+    const repairDeficit = this.collectRepairTargetDeficit({
+      recipe,
+      curPool: cur.pool,
+      state,
+      replenishingItems: replenishing.items,
+    });
+    if (repairDeficit) {
+      deficits.push(repairDeficit);
+    }
+    if (!recipeSkillsMetAt(this.index.registry, recipe, currentSkills)) {
+      return [];
+    }
+    return deficits;
+  }
+
+  private materializeWitnessTarget(params: {
+    readonly targetKeys: readonly string[];
+    readonly neededUnits: number;
+    readonly suppliers: ReadonlyMap<string, readonly WitnessSupplyStep[]>;
+    readonly cur: SearchNode;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly currentSkills: ReadonlyMap<string, number>;
+    readonly producerCache: { items?: { readonly key: string; readonly node: SearchNode }[] | undefined };
+    readonly makeChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => SearchNode;
+  }): SearchNode | undefined {
+    const {
+      targetKeys,
+      neededUnits,
+      suppliers,
+      cur,
+      cone,
+      state,
+      replenishing,
+      currentSkills,
+      producerCache,
+      makeChild,
+    } = params;
+    const visitedTargets = new Set<string>(targetKeys);
+    const queue = [...targetKeys];
+    const enqueue = (k: string) => {
+      if (!visitedTargets.has(k)) {
+        visitedTargets.add(k);
+        queue.push(k);
+      }
+    };
+    while (queue.length > 0) {
+      const target = queue.shift()!;
+      const steps = suppliers.get(target);
+      if (steps) {
+        for (const step of steps) {
+          const immediate = this.tryImmediateSupplyAction({ step, cur, cone, neededUnits, makeChild });
+          if (immediate) {
+            return immediate;
+          }
+        }
+      }
+      producerCache.items ??= this.collectReadyWitnessProducers({
+        cur,
+        cone,
+        state,
+        replenishing,
+        currentSkills,
+        makeChild,
+      });
+      const ready = producerCache.items.find((p) => p.key === target);
+      if (ready) {
+        return ready.node;
+      }
+      for (const step of steps ?? []) {
+        this.enqueueSupplyPrereqs({ step, cone, state, curPool: cur.pool, enqueue });
+      }
+    }
+    return undefined;
+  }
+
+  private isRecipeWitnessDeficitCandidate(params: {
+    readonly recipe: RecipeDef;
+    readonly cur: SearchNode;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly currentSkills: ReadonlyMap<string, number>;
+    readonly isUsefulAward: (a: PracticeAward) => boolean;
+  }): boolean {
+    const { recipe, cur, cone, state, currentSkills, isUsefulAward } = params;
+    const knownNow = recipeKnownAt(
+      recipe,
+      state.unconditionalNonSkillKnowledge,
+      cur.pool.learnedRecipes,
+      currentSkills,
+    );
+    const bookable = !knownNow && (cone.conditionalBookRecipes.get(recipe.id)?.length ?? 0) > 0;
+    return (
+      (knownNow || bookable) &&
+      recipeSkillsMetAt(this.index.registry, recipe, currentSkills) &&
+      recipeAwardsFor(this.index.registry, recipe).some(isUsefulAward)
+    );
+  }
+
+  private pickRecipeWitnessDeficitStep(params: {
+    readonly cur: SearchNode;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly currentSkills: ReadonlyMap<string, number>;
+    readonly isUsefulAward: (a: PracticeAward) => boolean;
+    readonly materializeTarget: (targetKeys: readonly string[], neededUnits: number) => SearchNode | undefined;
+  }): SearchNode | undefined {
+    const { cur, cone, state, replenishing, currentSkills, isUsefulAward, materializeTarget } = params;
+    for (const recipe of cone.trainingRecipes) {
+      if (!this.isRecipeWitnessDeficitCandidate({ recipe, cur, cone, state, currentSkills, isUsefulAward })) {
+        continue;
+      }
+      const deficits = this.collectRecipeWitnessDeficits({ recipe, cur, cone, state, replenishing, currentSkills });
+      const step = materializeFirstWitnessDeficit(deficits, materializeTarget);
+      if (step) {
+        return step;
+      }
+    }
+    return undefined;
+  }
+
+  private tryMaterializeCalibreShotDeficit(params: {
+    readonly cal: string;
+    readonly entry: { readonly awards: readonly PracticeAward[]; readonly requireLongGun: boolean };
+    readonly cur: SearchNode;
+    readonly cone: RelevanceCone;
+    readonly replenishingItems: ReadonlySet<string>;
+    readonly isUsefulAward: (a: PracticeAward) => boolean;
+    readonly materializeTarget: (targetKeys: readonly string[], neededUnits: number) => SearchNode | undefined;
+  }): SearchNode | undefined {
+    const { cal, entry, cur, cone, replenishingItems, isUsefulAward, materializeTarget } = params;
+    if (!entry.awards.some(isUsefulAward)) {
+      return undefined;
+    }
+    const allGuns = (this.index.firearmsByCalibre.get(cal) ?? []).filter(
+      (g) => !entry.requireLongGun || this.index.longGuns.has(g),
+    );
+    const ammos = (this.index.ammoByCalibre.get(cal) ?? []).filter(
+      (a) => cone.items.has(a) && !replenishingItems.has(a),
+    );
+    const hasGun = allGuns.some((g) => (cur.pool.stock.get(g) ?? 0) >= 1);
+    const hasAmmo = ammos.some((a) => (cur.pool.stock.get(a) ?? 0) >= 1);
+    const gunStep = hasGun
+      ? undefined
+      : materializeTarget(
+          allGuns.filter((g) => cone.items.has(g)).map((g) => `item:${g}`),
+          1,
+        );
+    const ammoStep = hasAmmo
+      ? undefined
+      : materializeTarget(
+          ammos.map((a) => `item:${a}`),
+          this.runsNeededForNextLevel(cur.prog, entry.awards, cone.roles),
+        );
+    return (hasGun || gunStep !== undefined) && (hasAmmo || ammoStep !== undefined) ? (gunStep ?? ammoStep) : undefined;
+  }
+
+  private pickShotWitnessDeficitStep(params: {
+    readonly cur: SearchNode;
+    readonly cone: RelevanceCone;
+    readonly replenishingItems: ReadonlySet<string>;
+    readonly isUsefulAward: (a: PracticeAward) => boolean;
+    readonly materializeTarget: (targetKeys: readonly string[], neededUnits: number) => SearchNode | undefined;
+  }): SearchNode | undefined {
+    const { cur, cone, replenishingItems, isUsefulAward, materializeTarget } = params;
+    for (const [cal, byRole] of cone.shotCalibres) {
+      for (const entry of byRole.values()) {
+        const step = this.tryMaterializeCalibreShotDeficit({
+          cal,
+          entry,
+          cur,
+          cone,
+          replenishingItems,
+          isUsefulAward,
+          materializeTarget,
+        });
+        if (step) {
+          return step;
+        }
+      }
+    }
+    return undefined;
+  }
+
+  private pickWitnessDeficitStep(params: {
+    readonly cur: SearchNode;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly currentSkills: ReadonlyMap<string, number>;
+    readonly materializeTarget: (targetKeys: readonly string[], neededUnits: number) => SearchNode | undefined;
+  }): SearchNode | undefined {
+    const { cur, cone, state, replenishing, currentSkills, materializeTarget } = params;
+    const isUsefulAward = (a: PracticeAward) => {
+      const lvl = cur.prog.levels.get(a.role) ?? 0;
+      return (
+        cone.roles.includes(a.role) &&
+        a.amount > 0 &&
+        lvl < (cone.goalLevels.get(a.role) ?? 0) &&
+        lvl < Math.min(SKILL_LEVEL_MAX, a.tier)
+      );
+    };
+    return (
+      this.pickRecipeWitnessDeficitStep({
+        cur,
+        cone,
+        state,
+        replenishing,
+        currentSkills,
+        isUsefulAward,
+        materializeTarget,
+      }) ??
+      this.pickShotWitnessDeficitStep({
+        cur,
+        cone,
+        replenishingItems: replenishing.items,
+        isUsefulAward,
+        materializeTarget,
+      })
+    );
+  }
+
+  private pickBestWitnessTrainingStep(params: {
+    readonly cur: SearchNode;
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly currentSkills: ReadonlyMap<string, number>;
+    readonly makeChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => SearchNode;
+  }): SearchNode | undefined {
+    const { cur, cone, state, replenishing, currentSkills, makeChild } = params;
+    let bestTrain: SearchNode | undefined;
+    let bestTrainScore = -1;
+    const considerTrain = (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => {
+      const cand = makeChild(child);
+      const levelDelta = cand.priorityKey[0] - cur.priorityKey[0];
+      const progDelta = cand.priorityKey[1] - cur.priorityKey[1];
+      if (levelDelta <= 0 && progDelta <= EPSILON) {
+        return;
+      }
+      const score = levelDelta * 1_000_000 + (progDelta * 10_000) / (child.costDelta + 0.5);
+      if (score > bestTrainScore) {
+        bestTrainScore = score;
+        bestTrain = cand;
+      }
+    };
+    this.expandRecipeActions({
+      pool: cur.pool,
+      prog: cur.prog,
+      cone,
+      state,
+      replenishing,
+      skills: currentSkills,
+      pushChild: considerTrain,
+      recipeFilter: cone.trainingRecipes,
+    });
+    this.expandFirearmShots({ pool: cur.pool, prog: cur.prog, cone, replenishing, pushChild: considerTrain });
+    return bestTrain;
+  }
+
+  private runSoundWitness(params: {
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly prunedBudgets: ReadonlyMap<string, readonly LootRollOption[]>;
+    readonly prunedGroups: ReadonlyMap<string, readonly PrunedChoiceVariant[]>;
+    readonly startNode: SearchNode;
+    readonly floorLevels: ReadonlyMap<string, number>;
+    readonly reachedAllGoals: (prog: ProgSnapshot) => boolean;
+    readonly isValidRaising: (prog: ProgSnapshot) => boolean;
+  }): SearchNode | undefined {
+    const {
+      cone,
+      state,
+      replenishing,
+      prunedBudgets,
+      prunedGroups,
+      startNode,
+      floorLevels,
+      reachedAllGoals,
+      isValidRaising,
+    } = params;
+    const suppliers = this.buildConeSupplyGraph({ cone, prunedBudgets, prunedGroups });
+    const projKeys = buildProjectedKeys(cone, this.index, this.world);
+    const seenKeys = new Set<string>();
+    let cur = startNode;
+    let bestRaised: SearchNode | undefined;
+
+    for (let stepIdx = 0; stepIdx < 256; stepIdx += 1) {
+      if (isValidRaising(cur.prog) && (!bestRaised || compareNodePriority(cur, bestRaised) < 0)) {
+        bestRaised = cur;
+      }
+      if (reachedAllGoals(cur.prog)) {
+        return cur;
+      }
+      const key = `${progKeyFor(cur.prog, projKeys.roles, this.index.registry)}||${extractNumericPoolVector(cur.pool, projKeys).join(',')}|${discretePoolExtrasKey(cur.pool, projKeys)}`;
+      if (seenKeys.has(key)) {
+        break;
+      }
+      seenKeys.add(key);
+
+      const currentSkills = this.mergedSkillsAt(cur.prog);
+      const makeChild = (child: {
+        readonly nextProg: ProgSnapshot;
+        readonly nextPool: MutableFinitePool;
+        readonly costDelta: number;
+      }): SearchNode => {
+        this.normalizeSearchPool({ pool: child.nextPool, cone, state, prunedBudgets, prunedGroups });
+        const finalProg = this.applyDynamicRepeatableRecipesToProg({
+          prog: child.nextProg,
+          pool: child.nextPool,
+          cone,
+          state,
+        });
+        return {
+          prog: finalProg,
+          pool: child.nextPool,
+          finiteCost: cur.finiteCost + child.costDelta,
+          priorityKey: this.nodePriority(finalProg, cone, floorLevels, cur.finiteCost + child.costDelta),
+        };
+      };
+
+      const bestTrain = this.pickBestWitnessTrainingStep({
+        cur,
+        cone,
+        state,
+        replenishing,
+        currentSkills,
+        makeChild,
+      });
+      if (bestTrain) {
+        cur = bestTrain;
+        continue;
+      }
+
+      const producerCache: { items?: { readonly key: string; readonly node: SearchNode }[] | undefined } = {};
+      const nextStep = this.pickWitnessDeficitStep({
+        cur,
+        cone,
+        state,
+        replenishing,
+        currentSkills,
+        materializeTarget: (targetKeys, neededUnits) =>
+          this.materializeWitnessTarget({
+            targetKeys,
+            neededUnits,
+            suppliers,
+            cur,
+            cone,
+            state,
+            replenishing,
+            currentSkills,
+            producerCache,
+            makeChild,
+          }),
+      });
+      if (!nextStep) {
+        break;
+      }
+      cur = nextStep;
+    }
+    return bestRaised;
+  }
+
+  private checkAndUpdateParetoFrontiers(params: {
+    readonly current: SearchNode;
+    readonly projKeys: ProjectedKeys;
+    readonly byPoolFrontier: Map<string, ProgSnapshot[]>;
+    readonly byProgFrontier: Map<string, number[][]>;
+  }): boolean {
+    const { current, projKeys, byPoolFrontier, byProgFrontier } = params;
+    const { registry } = this.index;
+    const pKey = progKeyFor(current.prog, projKeys.roles, registry);
+    const vec = extractNumericPoolVector(current.pool, projKeys);
+    const extras = discretePoolExtrasKey(current.pool, projKeys);
+    const poolKey = `${vec.join(',')}|${extras}`;
+    const progExtrasKey = `${pKey}||${extras}`;
+
+    const samePool = byPoolFrontier.get(poolKey);
+    if (samePool?.some((prev) => progDominates(prev, current.prog, projKeys.roles, registry))) {
+      return false;
+    }
+    const sameProg = byProgFrontier.get(progExtrasKey);
+    if (sameProg?.some((prev) => vectorDominates(prev, vec))) {
+      return false;
+    }
+    const keptPool = samePool
+      ? samePool.filter((prev) => !progDominates(current.prog, prev, projKeys.roles, registry))
+      : [];
+    keptPool.push(current.prog);
+    byPoolFrontier.set(poolKey, keptPool);
+
+    const keptProg = sameProg ? sameProg.filter((prev) => !vectorDominates(vec, prev)) : [];
+    keptProg.push(vec);
+    byProgFrontier.set(progExtrasKey, keptProg);
+    return true;
+  }
+
+  private admitSearchNode(params: {
+    readonly node: SearchNode;
+    readonly projKeys: ProjectedKeys;
+    readonly visited: Set<string>;
+    readonly queue: ReturnType<typeof createPriorityQueue<SearchNode>>;
+  }): void {
+    const { node, projKeys, visited, queue } = params;
+    const pKey = progKeyFor(node.prog, projKeys.roles, this.index.registry);
+    const vec = extractNumericPoolVector(node.pool, projKeys);
+    const extras = discretePoolExtrasKey(node.pool, projKeys);
+    const fullKey = `${pKey}||${vec.join(',')}|${extras}`;
+    if (!visited.has(fullKey)) {
+      visited.add(fullKey);
+      queue.push(node);
+    }
+  }
+
+  private runExactComponentSearch(params: {
+    readonly cone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly prunedBudgets: ReadonlyMap<string, readonly LootRollOption[]>;
+    readonly prunedGroups: ReadonlyMap<string, readonly PrunedChoiceVariant[]>;
+    readonly startNode: SearchNode;
+    readonly floorLevels: ReadonlyMap<string, number>;
+    readonly witness: SearchNode | undefined;
+    readonly reachedAllGoals: (prog: ProgSnapshot) => boolean;
+    readonly isValidRaising: (prog: ProgSnapshot) => boolean;
+  }): { readonly winner: SearchNode | undefined; readonly exhausted: boolean; readonly reachedAll: boolean } {
+    const {
+      cone,
+      state,
+      replenishing,
+      prunedBudgets,
+      prunedGroups,
+      startNode,
+      floorLevels,
+      witness,
+      reachedAllGoals,
+      isValidRaising,
+    } = params;
+    const projKeys = buildProjectedKeys(cone, this.index, this.world);
+    const queue = createPriorityQueue<SearchNode>(compareNodePriority);
+    const visited = new Set<string>();
+    const byPoolFrontier = new Map<string, ProgSnapshot[]>();
+    const byProgFrontier = new Map<string, number[][]>();
+    const emit = (node: SearchNode) => this.admitSearchNode({ node, projKeys, visited, queue });
+
+    emit(startNode);
+    let bestRaisedNode: SearchNode | undefined = witness && isValidRaising(witness.prog) ? witness : undefined;
+    let expanded = 0;
+
+    while (queue.size() > 0) {
+      const current = queue.pop()!;
+      if (!this.checkAndUpdateParetoFrontiers({ current, projKeys, byPoolFrontier, byProgFrontier })) {
+        continue;
+      }
+      if (isValidRaising(current.prog) && (!bestRaisedNode || compareNodePriority(current, bestRaisedNode) < 0)) {
+        bestRaisedNode = current;
+      }
+      if (reachedAllGoals(current.prog)) {
+        return { winner: current, exhausted: false, reachedAll: true };
+      }
+      if (expanded >= MAX_SKILL_SEARCH_STATES) {
+        return { winner: bestRaisedNode, exhausted: true, reachedAll: false };
+      }
+      expanded += 1;
+      this.expandSearchState({
+        node: current,
+        cone,
+        state,
+        replenishing,
+        prunedBudgets,
+        prunedGroups,
+        floorLevels,
+        emit,
+      });
+    }
+    return { winner: bestRaisedNode, exhausted: false, reachedAll: false };
+  }
+
+  private buildPrunedConeSources(cone: RelevanceCone): {
+    readonly prunedBudgets: Map<string, readonly LootRollOption[]>;
+    readonly prunedGroups: Map<string, readonly PrunedChoiceVariant[]>;
+  } {
+    const prunedBudgets = new Map<string, readonly LootRollOption[]>();
+    for (const bId of cone.lootBudgets) {
+      const budget = this.world.lootRollBudgets.get(bId);
+      if (budget) {
+        prunedBudgets.set(bId, pruneLootOptionsForCone(budget, cone));
+      }
+    }
+    const prunedGroups = new Map<string, readonly PrunedChoiceVariant[]>();
+    for (const gId of cone.choiceGroups) {
+      const group = this.world.placementChoiceGroups.get(gId);
+      if (group) {
+        prunedGroups.set(gId, pruneVariantsForCone(group, cone));
+      }
+    }
+    return { prunedBudgets, prunedGroups };
+  }
+
+  private applyWinnerLevels(winner: SearchNode, cone: RelevanceCone, state: SkillClosureView): boolean {
+    let raised = false;
+    const entry = { cone, winner };
+    for (const role of cone.roles) {
+      const next = winner.prog.levels.get(role) ?? SKILL_LEVEL_MIN;
+      const cur = state.skills.get(role) ?? SKILL_LEVEL_MIN;
+      if (next > cur) {
+        state.skills.set(role, next);
+        this.winnerByRole.set(role, entry);
+        raised = true;
+      } else if (next >= cur && next > (this.repeatableFloor.get(role) ?? SKILL_LEVEL_MIN)) {
+        this.winnerByRole.set(role, entry);
+      }
+    }
+    return raised;
+  }
+
+  private recordExhaustedConeRoles(cone: RelevanceCone, state: SkillClosureView): void {
+    for (const role of cone.roles) {
+      if ((state.skills.get(role) ?? SKILL_LEVEL_MIN) < (cone.goalLevels.get(role) ?? SKILL_LEVEL_MIN)) {
+        this.unprovenRoles.add(role);
+      }
+    }
+  }
+
+  private searchComponent(
+    cone: RelevanceCone,
+    state: SkillClosureView,
+    replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> },
+  ): boolean {
+    const prevLevels = new Map<string, number>();
+    for (const role of cone.roles) {
+      prevLevels.set(role, state.skills.get(role) ?? SKILL_LEVEL_MIN);
+    }
+    if (cone.roles.every((role) => (prevLevels.get(role) ?? 0) >= (cone.goalLevels.get(role) ?? 0))) {
+      return false;
+    }
+
+    const { prunedBudgets, prunedGroups } = this.buildPrunedConeSources(cone);
+    const startPool = projectPoolForCone({ basePool: this.basePool, cone, index: this.index, state, replenishing });
+    this.normalizeSearchPool({ pool: startPool, cone, state, prunedBudgets, prunedGroups });
+
+    const floorProg = this.snapshotProgAtFloor(cone.roles);
+    const floorLevels = new Map(floorProg.levels);
+    const initialProg = this.applyDynamicRepeatableRecipesToProg({ prog: floorProg, pool: startPool, cone, state });
+
+    this.pruneImpossibleRolesInCone({
+      cone,
+      startPool,
+      state,
+      replenishing,
+      prunedBudgets,
+      prunedGroups,
+      initialProg,
+      prevLevels,
+    });
+
+    const reachedAllGoals = (prog: ProgSnapshot): boolean =>
+      cone.roles.every((role) => (prog.levels.get(role) ?? 0) >= (cone.goalLevels.get(role) ?? 0));
+    const isValidRaising = (prog: ProgSnapshot): boolean =>
+      cone.roles.every((role) => (prog.levels.get(role) ?? 0) >= (prevLevels.get(role) ?? 0)) &&
+      cone.roles.some((role) => (prog.levels.get(role) ?? 0) > (prevLevels.get(role) ?? 0));
+
+    if (cone.roles.every((role) => (prevLevels.get(role) ?? 0) >= (cone.goalLevels.get(role) ?? 0))) {
+      return false;
+    }
+
+    const startNode: SearchNode = {
+      prog: initialProg,
+      pool: startPool,
+      finiteCost: 0,
+      priorityKey: this.nodePriority(initialProg, cone, floorLevels, 0),
+    };
+    if (reachedAllGoals(initialProg)) {
+      return this.applyWinnerLevels(startNode, cone, state);
+    }
+
+    const witness = this.runSoundWitness({
+      cone,
+      state,
+      replenishing,
+      prunedBudgets,
+      prunedGroups,
+      startNode,
+      floorLevels,
+      reachedAllGoals,
+      isValidRaising,
+    });
+    if (witness && reachedAllGoals(witness.prog)) {
+      return this.applyWinnerLevels(witness, cone, state);
+    }
+
+    const outcome = this.runExactComponentSearch({
+      cone,
+      state,
+      replenishing,
+      prunedBudgets,
+      prunedGroups,
+      startNode,
+      floorLevels,
+      witness,
+      reachedAllGoals,
+      isValidRaising,
+    });
+    const raised = outcome.winner ? this.applyWinnerLevels(outcome.winner, cone, state) : false;
+    // Record exhaustion independently of partial progress so an incomplete search never loses its unproven status.
+    if (outcome.exhausted) {
+      this.recordExhaustedConeRoles(cone, state);
+    }
+    return raised;
+  }
+
+  private overlayConeStockIntoPool(target: MutableFinitePool, cone: RelevanceCone, src: MutableFinitePool): void {
+    const syncKey = (k: string) => {
+      const v = src.stock.get(k);
+      if (v !== undefined && v > 0) {
+        target.stock.set(k, v);
+      } else {
+        target.stock.delete(k);
+      }
+    };
+    for (const id of cone.items) {
+      syncKey(id);
+    }
+    for (const fId of cone.furniture) {
+      syncKey(`${FURN_REM_PREFIX}${fId}`);
+      syncKey(`${FURN_FIXED_PREFIX}${fId}`);
+      syncKey(`${FURN_ESS_PREFIX}${fId}`);
+      syncKey(`${PROD_FURN_PREFIX}${fId}`);
+      for (const slot of this.index.partBlueprintByFurniture.get(fId)?.slots ?? []) {
+        syncKey(`${SLOT_PREFIX}${fId}:${slot.id}`);
+      }
+    }
+    for (const bId of cone.blocks) {
+      syncKey(`${BLOCK_PREFIX}${bId}`);
+    }
+    for (const bId of cone.boardings) {
+      syncKey(`${BOARDING_PREFIX}${bId}`);
+    }
+    for (const vKey of cone.vehicleKeys) {
+      syncKey(vKey);
+    }
+    for (const bId of cone.lootBudgets) {
+      syncKey(`${LOOT_PREFIX}${bId}`);
+    }
+    for (const gId of cone.choiceGroups) {
+      syncKey(`${CHOICE_PREFIX}${gId}`);
+    }
+    for (const aId of cone.actorDamageIds) {
+      syncKey(`${ACTOR_DMG_PREFIX}${aId}`);
+    }
+  }
+
+  private overlayConeExtrasIntoPool(target: MutableFinitePool, cone: RelevanceCone, src: MutableFinitePool): void {
+    for (const liq of cone.liquids) {
+      const v = src.liquids.get(liq);
+      if (v !== undefined && v > EPSILON) {
+        target.liquids.set(liq, v);
+      } else {
+        target.liquids.delete(liq);
+      }
+    }
+    syncPoolBinMap(target.consumableCells, src.consumableCells, cone.consumables);
+    syncPoolBinMap(target.damagedItems, src.damagedItems, cone.damagedItems);
+    syncPoolBinMap(target.damagedFurniture, src.damagedFurniture, cone.damagedFurniture);
+    syncPoolBinMap(target.damagedBlocks, src.damagedBlocks, cone.damagedBlocks);
+    syncDefinedMapKeys(target.powerGenFuel, src.powerGenFuel, cone.powerGenIds);
+    syncDefinedMapKeys(target.powerBatWh, src.powerBatWh, cone.powerBatIds);
+    addAllToSet(target.repairedPowerNodes, src.repairedPowerNodes);
+    for (const [ck, cnt] of src.committedChoiceCounts) {
+      target.committedChoiceCounts.set(ck, cnt);
+    }
+    addAllToSet(target.unlockedConditionals, src.unlockedConditionals);
+    addAllToSet(target.learnedRecipes, src.learnedRecipes);
+    overlayEmbeddedDonorsIntoPool(target, cone, src);
+  }
+
+  private poolToResidualSnapshot(pool: MutableFinitePool): ResidualWorldPoolSnapshot {
+    const items = new Map<string, number>();
+    const removableFurniture = new Map<string, number>();
+    const fixedFurniture = new Map<string, number>();
+    const essentialFurniture = new Map<string, number>();
+    const producedFurniture = new Map<string, number>();
+    const housingSlots = new Map<string, number>();
+    const blocks = new Map<string, number>();
+    const boardings = new Map<string, number>();
+    const vehicleFittings = new Map<string, number>();
+    const actorDamage = new Map<string, number>();
+    const rolls = new Map<string, number>();
+    const pendingGroupCounts = new Map<string, number>();
+
+    const prefixedTargets: readonly (readonly [string, Map<string, number>])[] = [
+      [FURN_REM_PREFIX, removableFurniture],
+      [FURN_FIXED_PREFIX, fixedFurniture],
+      [FURN_ESS_PREFIX, essentialFurniture],
+      [PROD_FURN_PREFIX, producedFurniture],
+      [SLOT_PREFIX, housingSlots],
+      [BLOCK_PREFIX, blocks],
+      [BOARDING_PREFIX, boardings],
+      [VEHICLE_PREFIX, vehicleFittings],
+      [ACTOR_DMG_PREFIX, actorDamage],
+      [LOOT_PREFIX, rolls],
+      [CHOICE_PREFIX, pendingGroupCounts],
+    ];
+
+    for (const [k, v] of pool.stock) {
+      if (v <= 0) {
+        continue;
+      }
+      if (!k.startsWith('~')) {
+        items.set(k, v);
+        continue;
+      }
+      const match = prefixedTargets.find(([prefix]) => k.startsWith(prefix));
+      if (match) {
+        match[1].set(k.slice(match[0].length), v);
+      }
+    }
+
+    return {
+      items,
+      liquids: new Map(pool.liquids),
+      removableFurniture,
+      fixedFurniture,
+      essentialFurniture,
+      producedFurniture,
+      housingSlots,
+      blocks,
+      boardings,
+      vehicleFittings,
+      actorDamage,
+      consumableCells: new Map([...pool.consumableCells].map(([k, list]) => [k, list.map((b) => ({ ...b }))])),
+      powerGenFuel: new Map(pool.powerGenFuel),
+      powerBatWh: new Map(pool.powerBatWh),
+      repairedPowerNodes: new Set(pool.repairedPowerNodes),
+      rolls,
+      pendingGroupCounts,
+      committedChoiceCounts: new Map(pool.committedChoiceCounts),
+      unlockedConditionals: new Set(pool.unlockedConditionals),
+      embeddedDonors: pool.embeddedDonors.map((d) => ({ ...d })),
+      damagedItems: new Map([...pool.damagedItems].map(([k, list]) => [k, list.map((s) => ({ ...s }))])),
+      damagedFurniture: new Map([...pool.damagedFurniture].map(([k, list]) => [k, list.map((s) => ({ ...s }))])),
+      damagedBlocks: new Map([...pool.damagedBlocks].map(([k, list]) => [k, list.map((s) => ({ ...s }))])),
+      learnedRecipes: new Set(pool.learnedRecipes),
+    };
+  }
+
+  private buildResidualSnapshotFromOverlays(
+    overlays: readonly { readonly cone: RelevanceCone; readonly pool: MutableFinitePool }[],
+  ): ResidualWorldPoolSnapshot {
+    const merged = cloneFinitePool(this.basePool);
+    for (const { cone, pool } of overlays) {
+      this.overlayConeStockIntoPool(merged, cone, pool);
+      this.overlayConeExtrasIntoPool(merged, cone, pool);
+    }
+    return this.poolToResidualSnapshot(merged);
+  }
+
+  private collectDisjointCachedWinners(
+    relevantFiniteRoles: ReadonlySet<string>,
+  ): { readonly cone: RelevanceCone; readonly winner: SearchNode }[] | undefined {
+    const uniqueEntries: { readonly cone: RelevanceCone; readonly winner: SearchNode }[] = [];
+    for (const role of relevantFiniteRoles) {
+      const entry = this.winnerByRole.get(role);
+      if (entry && !uniqueEntries.includes(entry)) {
+        uniqueEntries.push(entry);
+      }
+    }
+    if (uniqueEntries.length === 0) {
+      return undefined;
+    }
+    for (let i = 0; i < uniqueEntries.length; i += 1) {
+      for (let j = i + 1; j < uniqueEntries.length; j += 1) {
+        if (conesShareResource(uniqueEntries[i]!.cone, uniqueEntries[j]!.cone, this.repeatableFloor, this.index)) {
+          return undefined;
+        }
+      }
+    }
+    return uniqueEntries;
+  }
+
+  private mergeWinnerSkillsAndLearned(
+    entries: readonly { readonly cone: RelevanceCone; readonly winner: SearchNode }[],
+  ): { readonly achievedSkills: Map<string, number>; readonly learnedRecipes: Set<string> } {
+    const achievedSkills = new Map(this.repeatableFloor);
+    const learnedRecipes = new Set<string>();
+    for (const { cone, winner } of entries) {
+      for (const role of cone.roles) {
+        achievedSkills.set(role, Math.max(achievedSkills.get(role) ?? 0, winner.prog.levels.get(role) ?? 0));
+      }
+      addAllToSet(learnedRecipes, winner.pool.learnedRecipes);
+    }
+    return { achievedSkills, learnedRecipes };
+  }
+
+  private tryCachedWinnersForRecipe(params: {
+    readonly recipe: RecipeDef;
+    readonly state: SkillClosureView;
+    readonly relevantFiniteRoles: ReadonlySet<string>;
+    readonly checkExecutionWitness: (exec: {
+      readonly skills: ReadonlyMap<string, number>;
+      readonly poolSnapshot: ResidualWorldPoolSnapshot;
+      readonly learnedRecipes: ReadonlySet<string>;
+    }) => { readonly feasible: boolean; readonly unproven: boolean };
+  }): boolean {
+    const { recipe, state, relevantFiniteRoles, checkExecutionWitness } = params;
+    const uniqueEntries = this.collectDisjointCachedWinners(relevantFiniteRoles);
+    if (!uniqueEntries) {
+      return false;
+    }
+    const { achievedSkills, learnedRecipes } = this.mergeWinnerSkillsAndLearned(uniqueEntries);
+    if (!recipeSkillsMetAt(this.index.registry, recipe, achievedSkills)) {
+      return false;
+    }
+    const knownBySkillOrBook =
+      recipeKnownAt(recipe, state.unconditionalNonSkillKnowledge, learnedRecipes, achievedSkills) ||
+      (state.allowBooks && (this.index.booksByRecipe.get(recipe.id) ?? []).some((b) => state.items.has(b)));
+    if (!knownBySkillOrBook) {
+      return false;
+    }
+    const poolSnapshot = this.buildResidualSnapshotFromOverlays(
+      uniqueEntries.map(({ cone, winner }) => ({ cone, pool: winner.pool })),
+    );
+    return checkExecutionWitness({ skills: achievedSkills, poolSnapshot, learnedRecipes }).feasible;
+  }
+
+  private buildCoupledRecipeCone(params: {
+    readonly recipe: RecipeDef;
+    readonly state: SkillClosureView;
+    readonly executableRecipes: readonly RecipeDef[];
+    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly relevantFiniteRoles: ReadonlySet<string>;
+    readonly requiredWorkstationFurnitureId?: string | undefined;
+  }): RelevanceCone | undefined {
+    const { recipe, state, executableRecipes, replenishing, relevantFiniteRoles, requiredWorkstationFurnitureId } =
+      params;
+    const allCones = this.buildRoleCones(state, executableRecipes, replenishing);
+    const selected = allCones.filter((c) => c.roles.some((r) => relevantFiniteRoles.has(r)));
+    if (selected.length === 0) {
+      return undefined;
+    }
+    const jointCone = emptyCone([]);
+    for (const c of selected) {
+      mergeCones(jointCone, c);
+    }
+    jointCone.goalLevels.clear();
+    for (const role of relevantFiniteRoles) {
+      const target = state.skills.get(role) ?? SKILL_LEVEL_MIN;
+      jointCone.goalLevels.set(role, Math.max(jointCone.goalLevels.get(role) ?? 0, target));
+    }
+    const rev = buildReverseSourceMaps(this.index, this.world, state, executableRecipes);
+    const ctx: ConeBuildCtx = { index: this.index, world: this.world, state, executableRecipes, replenishing, ...rev };
+    populateBackwardCone(ctx, jointCone, { recipe, requiredWorkstationFurnitureId });
+    return jointCone;
+  }
+
+  private canCheckCoupledNodeExecution(params: {
+    readonly recipe: RecipeDef;
+    readonly state: SkillClosureView;
+    readonly currentSkills: ReadonlyMap<string, number>;
+    readonly learnedRecipes: ReadonlySet<string>;
+    readonly hasReachableBook: boolean;
+  }): boolean {
+    const { recipe, state, currentSkills, learnedRecipes, hasReachableBook } = params;
+    let aboveFloor = false;
+    for (const [role, lvl] of currentSkills) {
+      if (lvl > (this.repeatableFloor.get(role) ?? SKILL_LEVEL_MIN)) {
+        aboveFloor = true;
+        break;
+      }
+    }
+    if (!(aboveFloor && recipeSkillsMetAt(this.index.registry, recipe, currentSkills))) {
+      return false;
+    }
+    return (
+      recipeKnownAt(recipe, state.unconditionalNonSkillKnowledge, learnedRecipes, currentSkills) || hasReachableBook
+    );
+  }
+
+  private evaluateCoupledSearchNode(params: {
+    readonly recipe: RecipeDef;
+    readonly jointCone: RelevanceCone;
+    readonly state: SkillClosureView;
+    readonly current: SearchNode;
+    readonly currentSkills: ReadonlyMap<string, number>;
+    readonly curSkillSig: string;
+    readonly prevCheckedSig: string;
+    readonly hasReachableBook: boolean;
+    readonly projKeys: ProjectedKeys;
+    readonly checkedExecKeys: Set<string>;
+    readonly checkExecutionWitness: (exec: {
+      readonly skills: ReadonlyMap<string, number>;
+      readonly poolSnapshot: ResidualWorldPoolSnapshot;
+      readonly learnedRecipes: ReadonlySet<string>;
+    }) => { readonly feasible: boolean; readonly unproven: boolean };
+  }): { readonly feasible: boolean; readonly unproven: boolean; readonly nextCheckedSig: string } {
+    const {
+      recipe,
+      jointCone,
+      state,
+      current,
+      currentSkills,
+      curSkillSig,
+      prevCheckedSig,
+      hasReachableBook,
+      projKeys,
+      checkedExecKeys,
+      checkExecutionWitness,
+    } = params;
+    if (
+      curSkillSig === prevCheckedSig ||
+      !this.canCheckCoupledNodeExecution({
+        recipe,
+        state,
+        currentSkills,
+        learnedRecipes: current.pool.learnedRecipes,
+        hasReachableBook,
+      })
+    ) {
+      return { feasible: false, unproven: false, nextCheckedSig: prevCheckedSig };
+    }
+    const execKey = `${curSkillSig}|${extractNumericPoolVector(current.pool, projKeys).join(',')}|${discretePoolExtrasKey(current.pool, projKeys)}`;
+    if (checkedExecKeys.has(execKey)) {
+      return { feasible: false, unproven: false, nextCheckedSig: curSkillSig };
+    }
+    checkedExecKeys.add(execKey);
+    const poolSnapshot = this.buildResidualSnapshotFromOverlays([{ cone: jointCone, pool: current.pool }]);
+    const res = checkExecutionWitness({
+      skills: currentSkills,
+      poolSnapshot,
+      learnedRecipes: current.pool.learnedRecipes,
+    });
+    return { feasible: res.feasible, unproven: res.unproven, nextCheckedSig: curSkillSig };
+  }
+
+  private searchCoupledRecipeWitness(params: {
+    readonly recipe: RecipeDef;
+    readonly jointCone: RelevanceCone;
+    readonly relevantFiniteRoles: ReadonlySet<string>;
+    readonly state: SkillClosureView;
+    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly checkExecutionWitness: (exec: {
+      readonly skills: ReadonlyMap<string, number>;
+      readonly poolSnapshot: ResidualWorldPoolSnapshot;
+      readonly learnedRecipes: ReadonlySet<string>;
+    }) => { readonly feasible: boolean; readonly unproven: boolean };
+  }): { readonly feasible: boolean; readonly unproven: boolean } {
+    const { recipe, jointCone, relevantFiniteRoles, state, replenishing, checkExecutionWitness } = params;
+    const { prunedBudgets, prunedGroups } = this.buildPrunedConeSources(jointCone);
+    const startPool = projectPoolForCone({
+      basePool: this.basePool,
+      cone: jointCone,
+      index: this.index,
+      state,
+      replenishing,
+    });
+    this.normalizeSearchPool({ pool: startPool, cone: jointCone, state, prunedBudgets, prunedGroups });
+
+    const floorProg = this.snapshotProgAtFloor(jointCone.roles);
+    const floorLevels = new Map(floorProg.levels);
+    const initialProg = this.applyDynamicRepeatableRecipesToProg({
+      prog: floorProg,
+      pool: startPool,
+      cone: jointCone,
+      state,
+    });
+    const startNode: SearchNode = {
+      prog: initialProg,
+      pool: startPool,
+      finiteCost: 0,
+      priorityKey: this.nodePriority(initialProg, jointCone, floorLevels, 0),
+    };
+
+    const relevantRoles = [...relevantFiniteRoles].sort(compareCodeUnits);
+    const projKeys = buildProjectedKeys(jointCone, this.index, this.world);
+    const queue = createPriorityQueue<SearchNode>(compareNodePriority);
+    const visited = new Set<string>();
+    const checkedExecKeys = new Set<string>();
+    const byPoolFrontier = new Map<string, ProgSnapshot[]>();
+    const byProgFrontier = new Map<string, number[][]>();
+    const lastCheckedSig = new WeakMap<SearchNode, string>();
+    let activeParentCheckedSig = '';
+    const emit = (node: SearchNode) => {
+      lastCheckedSig.set(node, activeParentCheckedSig);
+      this.admitSearchNode({ node, projKeys, visited, queue });
+    };
+    const hasReachableBook =
+      state.allowBooks && (this.index.booksByRecipe.get(recipe.id) ?? []).some((b) => state.items.has(b));
+
+    emit(startNode);
+    let expanded = 0;
+    let anyChildUnproven = false;
+
+    while (queue.size() > 0) {
+      const current = queue.pop()!;
+      if (!this.checkAndUpdateParetoFrontiers({ current, projKeys, byPoolFrontier, byProgFrontier })) {
+        continue;
+      }
+      const currentSkills = this.mergedSkillsAt(current.prog);
+      const curSkillSig = relevantRoles.map((r) => `${r}=${currentSkills.get(r) ?? SKILL_LEVEL_MIN}`).join(',');
+      const evalRes = this.evaluateCoupledSearchNode({
+        recipe,
+        jointCone,
+        state,
+        current,
+        currentSkills,
+        curSkillSig,
+        prevCheckedSig: lastCheckedSig.get(current) ?? '',
+        hasReachableBook,
+        projKeys,
+        checkedExecKeys,
+        checkExecutionWitness,
+      });
+      if (evalRes.feasible) {
+        return { feasible: true, unproven: false };
+      }
+      anyChildUnproven = anyChildUnproven || evalRes.unproven;
+      if (
+        relevantRoles.every(
+          (r) => (currentSkills.get(r) ?? SKILL_LEVEL_MIN) >= (jointCone.goalLevels.get(r) ?? SKILL_LEVEL_MIN),
+        )
+      ) {
+        continue;
+      }
+      if (expanded >= MAX_SKILL_SEARCH_STATES) {
+        return { feasible: false, unproven: true };
+      }
+      expanded += 1;
+      activeParentCheckedSig = evalRes.nextCheckedSig;
+      this.expandSearchState({
+        node: current,
+        cone: jointCone,
+        state,
+        replenishing,
+        prunedBudgets,
+        prunedGroups,
+        floorLevels,
+        emit,
+      });
+    }
+    return { feasible: false, unproven: anyChildUnproven };
+  }
+
+  /**
+   * Verifies that `recipe` has a joint skill-training + execution witness sharing a single residual world pool:
+   * first attempts the cached disjoint component training winners on `basePool` in O(1), falling back to a
+   * bounded joint-cone search over training + recipe resources whenever the default training trajectory conflicts.
+   */
+  verifyRecipeWithTraining(params: {
+    readonly recipe: RecipeDef;
+    readonly state: SkillClosureView;
+    readonly executableRecipes: readonly RecipeDef[];
+    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly relevantFiniteRoles: ReadonlySet<string>;
+    readonly requiredWorkstationFurnitureId?: string | undefined;
+    readonly checkExecutionWitness: (exec: {
+      readonly skills: ReadonlyMap<string, number>;
+      readonly poolSnapshot: ResidualWorldPoolSnapshot;
+      readonly learnedRecipes: ReadonlySet<string>;
+    }) => { readonly feasible: boolean; readonly unproven: boolean };
+  }): { readonly feasible: boolean; readonly unproven: boolean } {
+    const {
+      recipe,
+      state,
+      executableRecipes,
+      replenishing,
+      relevantFiniteRoles,
+      requiredWorkstationFurnitureId,
+      checkExecutionWitness,
+    } = params;
+    if (this.tryCachedWinnersForRecipe({ recipe, state, relevantFiniteRoles, checkExecutionWitness })) {
+      return { feasible: true, unproven: false };
+    }
+    const jointCone = this.buildCoupledRecipeCone({
+      recipe,
+      state,
+      executableRecipes,
+      replenishing,
+      relevantFiniteRoles,
+      requiredWorkstationFurnitureId,
+    });
+    if (!jointCone) {
+      return { feasible: false, unproven: false };
+    }
+    return this.searchCoupledRecipeWitness({
+      recipe,
+      jointCone,
+      relevantFiniteRoles,
+      state,
+      replenishing,
+      checkExecutionWitness,
+    });
+  }
+
+  /**
+   * Advances skills monotonically forward using currently executable activities and fresh cone searches from
+   * `(repeatableFloor, basePool)`. Writes updated levels into `state.skills` and returns true iff any skill rose.
+   */
+  advance(
+    state: SkillClosureView,
+    executableRecipes: readonly RecipeDef[],
+    replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> },
+  ): boolean {
+    this.unprovenRoles.clear();
+    const floorRaised = this.applyRepeatableActivities(state, executableRecipes, replenishing);
+    if (floorRaised) {
+      for (const [role, entry] of [...this.winnerByRole]) {
+        const floorLvl = this.repeatableFloor.get(role) ?? SKILL_LEVEL_MIN;
+        if ((entry.winner.prog.levels.get(role) ?? SKILL_LEVEL_MIN) <= floorLvl) {
+          this.winnerByRole.delete(role);
+        }
+      }
+    }
+    let anyLevelRaised = floorRaised;
+    for (const cone of this.buildRoleCones(state, executableRecipes, replenishing)) {
+      if (this.searchComponent(cone, state, replenishing)) {
+        anyLevelRaised = true;
+      }
+    }
+    return anyLevelRaised;
+  }
+}

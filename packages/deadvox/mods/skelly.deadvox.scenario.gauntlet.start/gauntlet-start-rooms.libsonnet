@@ -36,6 +36,7 @@ local palette = {
   k: { furniture: 'kitchen_cupboard', fixed: true, facing: 's', loot: 'kitchen_cupboard' },
   f: { furniture: 'fridge', loot: 'fridge' },
   t: { furniture: 'workbench', facing: 's' },
+  G: { furniture: 'grinding_wheel', facing: 's' },
   p: { furniture: 'workshop_scrap_pile', loot: 'building_parts' },
   Z: { spawn: 'shambler', chance: 0.8 },
 };
@@ -102,6 +103,7 @@ local pieces = [
   piece('cupboard', [['kk'], ['kk']]),
   piece('fridge', [['ff', 'ff'], ['ff', 'ff'], ['ff', 'ff'], ['ff', 'ff']]),
   piece('workbench', [['ttt', 'ttt'], ['ttt', 'ttt']]),
+  piece('grinding_wheel', [['GG', 'GG'], ['GG', 'GG']]),
   piece('scrap', [['pppp', 'pppp', 'pppp']]),
   piece('shambler', [['Z'], ['.'], ['.'], ['.'], ['.'], ['.'], ['.']]) + {
     ownership: { layers: [['R'], ['R'], ['R'], ['R'], ['R'], ['R'], ['R']] },
@@ -224,8 +226,8 @@ local airPlans = {
     '#qqqqqqqqqqqqqq#..........pppp.#',
     '############DD##hh.............#',
     '#..............#...............#',
-    '#.ttt.KK.......#####DD#####DD###',
-    '#.ttt.KK.......#...............#',
+    '#.ttt.KK.GG....#####DD#####DD###',
+    '#.ttt.KK.GG....#...............#',
     '+..............#.oooo........bb#',
     '+..............#.oooo........bb+',
     '#..............D......___....bb+',
@@ -348,7 +350,7 @@ local hall(y) = [
   ]) + furnish(33, [
     ['desk',23,4], ['desk',28,4], ['workbench',33,4], ['chair',24,6], ['chair',29,6], ['scrap',32,8], ['shelf',22,11],
     ['sofa',23,23,2], ['sofa',30,23,2], ['bed',35,15], ['soldier',23,15], ['burst_crate',32,19],
-    ['workbench',8,13], ['tool_crate',12,13], ['scrap',8,19], ['parts_crate',17,22], ['shelf',13,24,2], ['shambler',15,18],
+    ['workbench',8,13], ['tool_crate',12,13], ['grinding_wheel',15,13], ['scrap',8,19], ['parts_crate',17,22], ['shelf',13,24,2], ['shambler',15,18],
   ]) + furnish(41, [
     ['roof_snack_crate',19,12], ['medical_crate',24,12], ['roof_snack_crate',19,16], ['burst_crate',24,16],
   ]),

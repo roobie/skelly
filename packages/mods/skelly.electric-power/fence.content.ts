@@ -32,6 +32,7 @@ const work = (id: string, timeGameMinutes: number, components: Record<string, nu
   tags: ['electrical', 'metal'],
   searchTerms: ['fence'],
   timeGameMinutes,
+  coreStage: 2,
   skillUnlock: { skill: 'mechanics', level: 1 },
   skills: { mechanics: 1 },
   qualities: { screwing: 1 },

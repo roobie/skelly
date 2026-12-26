@@ -287,6 +287,7 @@
           }
         ]
       ],
+      "coreStage": 2,
       "id": "make_electrical_repair_kit",
       "qualities": {
         "screwing": 1
@@ -296,6 +297,10 @@
         "item": "electrical_repair_kit"
       },
       "searchTerms": [],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "mechanics"
+      },
       "skills": {
         "mechanics": 0
       },
@@ -313,6 +318,7 @@
           }
         ]
       ],
+      "coreStage": 1,
       "id": "strip_wire",
       "qualities": {
         "cutting": 1
@@ -322,6 +328,10 @@
         "item": "copper_wire"
       },
       "searchTerms": ["strip"],
+      "skillUnlock": {
+        "level": 0,
+        "skill": "mechanics"
+      },
       "skills": {
         "mechanics": 0
       },

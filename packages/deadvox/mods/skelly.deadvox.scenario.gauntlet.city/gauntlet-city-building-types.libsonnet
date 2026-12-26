@@ -186,7 +186,7 @@ local yard(block) = { role: 'trim', block: block };
     ] },
     { id: 'gauntlet_ammunition', rolls: [1, 2], entries: [
       item('cartridge_357_h_magnum', 2, count=[2, 6]),
-      item('cartridge_box_357_h_magnum', 1), item('cartridge_box_9x19', 1),
+      item('cartridge_box_357_h_magnum', 1),
       item('shell_12_gauge_00_buck', 3, count=[2, 5]),
       item('shotshell_box', 1), nothing(4),
     ] },

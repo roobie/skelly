@@ -49,6 +49,7 @@ export default {
       result: { entity: 'siren', count: 1 },
       placementReviewOrder: 'review-first',
       timeGameMinutes: 30,
+      coreStage: 2,
       skillUnlock: { skill: 'mechanics', level: 1 },
       skills: { mechanics: 1 },
       qualities: { screwing: 1 },

@@ -48,6 +48,7 @@ export default {
   layouts: [
     {
       id: site,
+      demo: true,
       bounds: { x0: -32, z0: -32, x1: 32, z1: 32 },
       ground: 21,
       terrain: [],

@@ -1422,6 +1422,17 @@
           "finish": "paint-sand",
           "id": "starter_motor",
           "part": "starter_motor_light",
+          "service": {
+            "mount": "starter_motor_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "starter_motor",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -3325,6 +3336,17 @@
           "finish": "paint-sand",
           "id": "starter_motor",
           "part": "starter_motor_light",
+          "service": {
+            "mount": "starter_motor_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "starter_motor",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -3990,6 +4012,17 @@
           "finish": "paint-sand",
           "id": "starter_motor",
           "part": "starter_motor_light",
+          "service": {
+            "mount": "starter_motor_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "starter_motor",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -7470,6 +7503,17 @@
           "finish": "paint-olive",
           "id": "starter_motor",
           "part": "starter_motor_light",
+          "service": {
+            "mount": "starter_motor_light",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "starter_motor",
+            "provider": "engine_i6_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
