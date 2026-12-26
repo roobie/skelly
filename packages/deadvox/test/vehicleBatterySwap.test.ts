@@ -8,9 +8,12 @@ import type { Registry } from '@skelly/engine/content';
 import { coreMessage, refusalText } from '@skelly/engine/internal/core/coreText.ts';
 import { vehicleContentIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import type { Item } from '@skelly/engine/inventory';
+import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import type { Vec3 } from '@skelly/engine/world';
+import { contentLookup } from '@skelly/presentation/ui';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { registerFuelled } from './fixtures/fuelledVehicle.ts';
+import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 import { sweepGroup } from './sweeps.ts';
 import { ORIGIN, registry } from './vehicleDriveReplaySupport.ts';
 import { fleet } from './vehicleFleetSupport.ts';
@@ -193,6 +196,30 @@ describe('a battery from another car', () => {
     { from: 'hoist', to: 'saloon' },
   ])('goes from the $from into the $to by hand and bag, keeping its charge, and starts it', ({ from, to }) => {
     carryOver(registry, from, to);
+  });
+
+  it('keeps its charge through a save and a load while it is half fitted', async () => {
+    const { id } = placesOf(registry, 'saloon').battery;
+    const game = carGame('saloon', FLAT, { charge: { [id]: 0.5 } });
+    uncover(game, registry, 'saloon');
+    const battery = itemAt(game, id)!;
+    const charged = battery.batteryMicrojoules;
+    job(game, id);
+    hold(game, battery);
+    expect(game.session.sim.actions.beginCraft(planFor(game, id, battery))).toBeUndefined();
+    game.frames(20);
+    expect(itemAt(game, id)).toBeUndefined();
+    const { snapshot } = await decodeSave(await encodeFixture(game.capture()), {
+      version: formatVersion,
+      contentLookup: (...query) => contentLookup(registry, ...query),
+    });
+
+    const loaded = carGame('saloon', FLAT, { restore: snapshot as SaveSnapshot });
+    // Half way, the job goes on by itself.
+    expect(vehicleOf(loaded).work).toBeDefined();
+    run(loaded, () => vehicleOf(loaded).work === undefined, 40_000);
+    expect(itemAt(loaded, id)?.uid).toBe(battery.uid);
+    expect(itemAt(loaded, id)?.batteryMicrojoules).toBe(charged);
   });
 
   it('is out of reach for both jobs while the bonnet is shut', () => {
