@@ -857,13 +857,29 @@ describe('what a drawing reads of a car', () => {
       ...ports,
     });
 
-  /** The seated driver drives a short way in first gear, starting the engine if it is off, and brakes to a park. */
-  const driveAndPark = (f: ReturnType<typeof fixture>, whileDriving: () => void = () => undefined): void => {
-    if (!f.inventory.vehicles.driven(f.id)?.powertrain?.running) {
-      f.hold({ starter: true });
-      f.run(2);
-    }
+  const running = (f: ReturnType<typeof fixture>): boolean =>
+    f.inventory.vehicles.driven(f.id)?.powertrain?.running === true;
+  const startEngine = (f: ReturnType<typeof fixture>): void => {
+    f.hold({ starter: true });
+    f.run(2);
     f.hold({});
+  };
+  /** The seated driver works the door and gets out. */
+  const getOut = (f: ReturnType<typeof fixture>): void => {
+    const way = ownDoorway(f.session);
+    f.session.seat.door(way);
+    f.run(3);
+    expect(f.session.seat.leave(way)).toBe('left');
+  };
+  /** The driver gets back in and shuts the door behind them. */
+  const getIn = (f: ReturnType<typeof fixture>): void => {
+    f.seat();
+    f.session.seat.door(ownDoorway(f.session));
+    f.run(3);
+  };
+
+  /** The seated driver drives a short way in first gear and brakes to a park. */
+  const driveAndPark = (f: ReturnType<typeof fixture>, whileDriving: () => void = () => undefined): void => {
     f.session.drive.press('drive.gear.1');
     f.hold({ throttle: true });
     f.run(1);
@@ -879,6 +895,7 @@ describe('what a drawing reads of a car', () => {
   const parkedManual = () => {
     const f = fixture({ blueprint: MANUAL_BUILD, solver: true });
     f.seat();
+    startEngine(f);
     driveAndPark(f);
     return f;
   };
@@ -920,12 +937,18 @@ describe('what a drawing reads of a car', () => {
       ],
       [() => f.inventory.vehicleTransfer({ ...target, kind: 'install' }), true],
     ] as const) {
+      getOut(f);
       const stood = f.carried().pose;
       expect(work()).toBeUndefined();
       f.run(1);
 
       expect(f.moving()).toBe(false);
       expect(f.carried().pose).toEqual(stood);
+      getIn(f);
+      // As a player finds it: the starter only if the engine is off.
+      if (!running(f)) {
+        startEngine(f);
+      }
       expect(drawsWheelDriving()).toBe(fitted);
     }
   });
@@ -933,6 +956,7 @@ describe('what a drawing reads of a car', () => {
   it('gives a parked car the driver’s steering and a clutch held out, without starting it off', () => {
     const f = parkedManual();
     const stood = f.carried().pose;
+    expect(f.inventory.vehicles.driven(f.id)?.powertrain).toMatchObject({ running: true, gear: 1 });
 
     f.hold({ left: true });
     f.run(1);
