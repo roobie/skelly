@@ -12,7 +12,7 @@ import { type CoreMessageKey, coreLabel, coreMessage } from './coreText.ts';
 import { HandlingQueue, type MoveJob } from './handling.ts';
 import { usedItem } from './holders.ts';
 import { dropSpots, type HandSide, type Inventory, type Plan, type Target } from './inventory.ts';
-import { defOf, type Item } from './items.ts';
+import { defOf, type Item, restoreItem, snapshotItem } from './items.ts';
 import { chargeOf, darkLightReason } from './lights.ts';
 import type { LiquidTransferRefusal } from './liquids.ts';
 import type { ReachSnapshot } from './reach.ts';
@@ -660,18 +660,53 @@ const liveTargetFor = (inv: Inventory, target: Target): Target | undefined => {
   return owner ? { ...target, owner } : undefined;
 };
 
-/** A copy to plan a sequence of moves on; it lands drops as the live inventory does. */
+/**
+ * Gives a planning copy what the live inventory asks of the world. Every reach question belongs here, with whatever
+ * else a move asks outside the items: a hook left at its default on the copy says yes to anything.
+ */
+const shareWorldAnswers = (copy: Inventory, inv: Inventory): void => {
+  Object.assign(copy, {
+    landing: inv.landing,
+    dropFeet: inv.dropFeet,
+    actorPosition: inv.actorPosition,
+    handHold: inv.handHold,
+    canReach: inv.canReach,
+    canReachEntity: inv.canReachEntity,
+    canReachVehicle: inv.canReachVehicle,
+    canReachFiller: inv.canReachFiller,
+    canReachCell: inv.canReachCell,
+    canReachFacePoint: inv.canReachFacePoint,
+    canReachDeadBody: inv.canReachDeadBody,
+    canReachDownedActor: inv.canReachDownedActor,
+  } satisfies Partial<Inventory>);
+};
+
+/** Gives a planning copy the searched downed actors' kit, as trees of its own for planned moves to change. */
+const copyActorKits = (copy: Inventory, inv: Inventory): void => {
+  const foodAt = inv.foodClock();
+  const own = (item: Item) => restoreItem(inv.registry, snapshotItem(item, foodAt));
+  const kits = new Map(
+    [...inv.actorItems()].flatMap(([id]) => {
+      const actor = inv.searchedActor(id);
+      if (!actor) {
+        return [];
+      }
+      const worn = Object.fromEntries(Object.entries(actor.worn).map(([slot, item]) => [slot, item && own(item)]));
+      return [[id, { ...actor, worn, carry: actor.carry.map(own) }] as const];
+    }),
+  );
+  copy.actorById = (id) => kits.get(id);
+  copy.actorItems = () => kits;
+};
+
+/**
+ * A copy to plan a sequence of moves on. What `Inventory.project` leaves out is added here, as taking is what needs it:
+ * the other projections keep their own narrower sources.
+ */
 const planningCopy = (inv: Inventory): Inventory => {
-  // With the vehicles' own items, or a thing stowed on one is missing from the copy.
   const copy = inv.project();
-  copy.landing = inv.landing;
-  copy.dropFeet = inv.dropFeet;
-  copy.actorPosition = inv.actorPosition;
-  copy.canReach = inv.canReach;
-  copy.canReachEntity = inv.canReachEntity;
-  copy.canReachVehicle = inv.canReachVehicle;
-  copy.canReachFiller = inv.canReachFiller;
-  copy.handHold = inv.handHold;
+  shareWorldAnswers(copy, inv);
+  copyActorKits(copy, inv);
   return copy;
 };
 
@@ -799,13 +834,44 @@ const stowRoom = (inv: Inventory, held: Item, way: MakeWay): Target | undefined 
 const stowsHeldFirst = (inv: Inventory, displaced: readonly Item[], way: MakeWay): boolean =>
   displaced.length > 0 && displaced.every((held) => stowRoom(inv, held, way));
 
-const plannedStowTarget = (inv: Inventory, item: Item, feet: Vec3, way: MakeWay = {}): Target | undefined => {
+/** Where a displaced thing goes, or with no room and nowhere to land, why it can't be dropped. */
+const plannedStowTarget = (
+  inv: Inventory,
+  item: Item,
+  feet: Vec3,
+  way: MakeWay = {},
+): { target: Target } | { reason: string } => {
   const room = stowRoom(inv, item, way);
   if (room) {
-    return room;
+    return { target: room };
   }
   const drop = dropTarget(inv, item, feet);
-  return drop.plan.ok ? drop.target : undefined;
+  return drop.plan.ok ? { target: drop.target } : { reason: drop.plan.reason };
+};
+
+/** A displaced thing's move on the planning copy and where it goes live, or why it can't be put away. */
+const plannedPutAway = ({
+  inv,
+  planned,
+  held,
+  feet,
+  way,
+}: {
+  readonly inv: Inventory;
+  readonly planned: Inventory;
+  readonly held: Item;
+  readonly feet: Vec3;
+  readonly way: MakeWay;
+}): { item: Item; target: Target; live: Target } | { reason: string } => {
+  const item = planned.itemByUid(held.uid);
+  const away = item && plannedStowTarget(planned, item, feet, way);
+  if (away && 'reason' in away) {
+    return away;
+  }
+  const live = away && liveTargetFor(inv, away.target);
+  return item && away && live
+    ? { item, target: away.target, live }
+    : { reason: coreMessage(inv.registry, 'cantFreeHands') };
 };
 
 /**
@@ -827,20 +893,18 @@ const takeAfterStowing = (args: {
   const way = wayOf(planned);
   const stows: MoveJob[] = [];
   for (const held of displaced) {
-    const plannedHeld = planned.itemByUid(held.uid);
-    const plannedTarget = plannedHeld && plannedStowTarget(planned, plannedHeld, feet, way);
-    const liveTarget = plannedTarget && liveTargetFor(inv, plannedTarget);
-    if (!(plannedHeld && plannedTarget && liveTarget)) {
+    const away = plannedPutAway({ inv, planned, held, feet, way });
+    if ('reason' in away) {
       cancelStows(queue, stows);
-      return coreMessage(inv.registry, 'cantFreeHands');
+      return away.reason;
     }
-    const stow = queue.enqueue(held, liveTarget, held.count, stows.length > 0);
+    const stow = queue.enqueue(held, away.live, held.count, stows.length > 0);
     if (!stow.ok) {
       cancelStows(queue, stows);
       return stow.reason;
     }
     stows.push(stow.job);
-    if (!planned.move(plannedHeld, plannedTarget).ok) {
+    if (!planned.move(away.item, away.target).ok) {
       cancelStows(queue, stows);
       return coreMessage(inv.registry, 'cantFreeHands');
     }

@@ -1,10 +1,13 @@
 import { posedHumanoidRegionBoxes } from '@skelly/engine/internal/core/actorRegions.ts';
+import { dominantSide } from '@skelly/engine/internal/core/character.ts';
+import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
+import type { FaceAnchor } from '@skelly/engine/internal/core/faceAnchor.ts';
 import { snapshotItem } from '@skelly/engine/internal/core/items.ts';
 import { savedItemTree } from '@skelly/engine/internal/core/itemTree.ts';
 import { reach } from '@skelly/engine/internal/core/reach.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { validateWornState } from '@skelly/engine/internal/core/wornState.ts';
-import { HandlingQueue, Inventory, SLING_SLOT } from '@skelly/engine/inventory';
+import { HandlingQueue, Inventory, SLING_SLOT, toHands } from '@skelly/engine/inventory';
 import { actorPoseInputFor } from '@skelly/engine/pose';
 import { decodeSave } from '@skelly/engine/save';
 import { contentLookup } from '@skelly/presentation/ui';
@@ -15,6 +18,7 @@ import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import {
   advance,
   registry as base,
+  blockId,
   capture,
   createRuntime,
   encodeFixture,
@@ -60,6 +64,26 @@ const registry = {
     selfView: 'hidden' as const,
   }),
 };
+const explosive = [...base.items.values()].find((item) => item.explosive)!;
+const charge = {
+  ...explosive,
+  id: 'fixture_actor_charge',
+  explosive: {
+    ...explosive.explosive!,
+    blast: { ...explosive.explosive!.blast, materialTargets: 'face-neighbours' as const },
+  },
+};
+registry.items.set(charge.id, charge);
+const mountHost = {
+  id: 'fixture_mount_host',
+  name: 'Host',
+  material: 'wood',
+  breach: { minimumStrength: 1, durability: 1 },
+  color: '#888888',
+  size: [1, 1, 1] as [number, number, number],
+  massKg: 1,
+};
+registry.furniture.set(mountHost.id, mountHost);
 const options = { registry, fixtureFigures: { [type.id]: 'shambler' } };
 
 // A supplied save is the fixture's initial state, not a production equipment/spawn API.
@@ -330,6 +354,79 @@ describe('live actor equipment ownership', () => {
     expect(fitting.candidates(shotgun.uid, SLING_SLOT)).not.toContain(sling);
     expect(runtime.inventory.move(sling, { kind: 'pile', pos: [100, 3, 100] }).ok).toBe(true);
     expect(fitting.candidates(shotgun.uid, SLING_SLOT)).toContain(sling);
+  });
+
+  const holdIn = (runtime: ReturnType<typeof restore>, side: 'left' | 'right') => {
+    const held = runtime.inventory.create(food.id);
+    if (!runtime.inventory.add(held, { kind: 'hand', side })) {
+      throw new Error('Fixture hand was not free');
+    }
+    return held;
+  };
+  const take = (runtime: ReturnType<typeof restore>, uid: number) =>
+    toHands(runtime.inventory, runtime.handling, runtime.inventory.itemByUid(uid)!, runtime.inventory.dropFeet()!);
+
+  it.each([
+    ['one-handed', stock.id],
+    ['two-handed', 'pump_shotgun'],
+  ])('takes a %s tool out of a searched downed actor’s kit with a hand full', (_, looseType) => {
+    const { runtime, actor } = searchDowned(looseType);
+    // Ground under the feet, where what was held goes.
+    for (let x = 98; x <= 102; x++) {
+      for (let z = 99; z <= 103; z++) {
+        runtime.world.setBlock(x, 2, z, blockId('planks'));
+      }
+    }
+    const held = holdIn(runtime, dominantSide(runtime.inventory.character));
+    const { uid } = actor.carry[0]!;
+    expect(take(runtime, uid)).toBeUndefined();
+    expect(runtime.handling.tick(runtime.handling.remaining).failed).toEqual([]);
+    expect(runtime.inventory.locate(runtime.inventory.itemByUid(uid)!)?.kind).toBe('hand');
+    expect(actor.carry).toEqual([]);
+    expect(runtime.inventory.locate(held)).toBeDefined();
+  });
+
+  it('says why nothing can be put away with no room and no ground to land on', () => {
+    const { runtime, actor } = searchDowned('pump_shotgun');
+    holdIn(runtime, dominantSide(runtime.inventory.character));
+    expect(take(runtime, actor.carry[0]!.uid)).toBe(coreMessage(runtime.inventory.registry, 'noLanding'));
+    expect(runtime.handling.jobs).toEqual([]);
+  });
+
+  /** A take with a hand full, beside what a move of the same thing is refused with. */
+  const takeWithHandFull = (runtime: ReturnType<typeof restore>, uid: number) => {
+    const moved = runtime.inventory.plan(runtime.inventory.itemByUid(uid)!, { kind: 'hand', side: 'left' });
+    holdIn(runtime, dominantSide(runtime.inventory.character));
+    return { moveRefusal: moved.ok ? undefined : moved.reason, takeRefusal: take(runtime, uid) };
+  };
+
+  it('puts nothing away for a thing on a dead body out of reach', () => {
+    const { runtime, id, actor } = searchDowned();
+    const { uid } = actor.carry[0]!;
+    expect(runtime.actors.finishDowned(id, false)).toBeUndefined();
+    runtime.player.body.pos = [60, 3, 101];
+    const { moveRefusal, takeRefusal } = takeWithHandFull(runtime, uid);
+    expect(moveRefusal).toBeDefined();
+    expect(takeRefusal).toBe(moveRefusal);
+    expect(runtime.handling.jobs).toEqual([]);
+  });
+
+  it('puts nothing away for a mounted thing out of reach', () => {
+    const runtime = createRuntime(undefined, false, undefined, { ...options, spawn: [100, 3, 101] });
+    const host = runtime.inventory.furnish({ type: mountHost.id, pos: [100, 3, 102], size: [1, 1, 1], facing: 'n' })!;
+    for (const held of Object.values(runtime.inventory.hands)) {
+      expect(runtime.inventory.move(held!, { kind: 'pile', pos: [100, 3, 101] }).ok).toBe(true);
+    }
+    const mounted = runtime.inventory.create(charge.id);
+    expect(runtime.inventory.add(mounted, { kind: 'hand', side: 'right' })).toBe(true);
+    const anchor = { kind: 'piece', uid: host.uid, part: 'body', box: 0, point: [0.5, 0.5, 0], normal: [0, 0, -1] };
+    const mount = runtime.inventory.move(mounted, { kind: 'face', anchor: anchor as FaceAnchor });
+    expect(mount.ok, mount.ok ? undefined : mount.reason).toBe(true);
+    runtime.player.body.pos = [60, 3, 101];
+    const { moveRefusal, takeRefusal } = takeWithHandFull(runtime, mounted.uid);
+    expect(moveRefusal).toBeDefined();
+    expect(takeRefusal).toBe(moveRefusal);
+    expect(runtime.handling.jobs).toEqual([]);
   });
 
   it.each(['vitals', 'finish'] as const)(
