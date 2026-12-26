@@ -918,19 +918,16 @@ export class LongActions {
       return;
     }
     this.settlePower(job);
-    // A job that always runs at 1× loses a second at most, and crediting it would land a blow.
-    if (!(job.stopped || alwaysRunsAt1x(job.jobType)) && this.sim.time > job.last) {
-      this.workTo(job, this.sim.time, true);
+    // Strike work is left alone: a strike lands, burns gas and can be refused only on the job's own tick.
+    if (!(job.stopped || isStrikeJob(job.jobType)) && this.sim.time > job.last) {
+      this.workTo(job, this.sim.time);
     }
   }
   interruptExposure(reason: string): void {
     const job = this.current;
     if (job && !job.stopped) {
       this.creditRunning();
-      // A refused strike on the way has stopped the job and said why.
-      if (!job.stopped) {
-        this.stopOrInterrupt(job, reason);
-      }
+      this.stopOrInterrupt(job, reason);
     }
   }
   interruptUncompressed(reason: string): void {
@@ -1065,7 +1062,7 @@ export class LongActions {
     }
   }
   /** Works a job from its cursor to `time`; true when that ends it. */
-  private workTo(job: LongJob, time: number, holdLastStrike = false): boolean {
+  private workTo(job: LongJob, time: number): boolean {
     const fromTime = job.last;
     const simSecondsElapsed = Math.max(0, time - fromTime);
     const elapsed =
@@ -1073,9 +1070,9 @@ export class LongActions {
         ? simSecondsElapsed
         : gameSecondsOver(this.sim.clock, simSecondsElapsed, time);
     job.last = time;
-    return this.advanceJob(job, elapsed, fromTime, holdLastStrike);
+    return this.advanceJob(job, elapsed, fromTime);
   }
-  private advanceJob(job: LongJob, seconds: number, fromTime: number, holdLastStrike = false): boolean {
+  private advanceJob(job: LongJob, seconds: number, fromTime: number): boolean {
     if (job.jobType === 'forceDoor') {
       const previous = job.elapsed;
       job.elapsed = workedTo(previous + seconds, job.duration);
@@ -1087,7 +1084,7 @@ export class LongActions {
       return job.elapsed === job.duration;
     }
     if (job.jobType === 'cutCell') {
-      return this.advanceCutting(job, seconds, fromTime, holdLastStrike);
+      return this.advanceCutting(job, seconds, fromTime);
     }
     if (job.jobType === 'craft') {
       return this.craft!.advance(job.workUid, seconds);
@@ -1123,12 +1120,7 @@ export class LongActions {
     return wakeAtGameTimestamp === undefined && this.sim.needs.fatigue <= 0;
   }
   /** Lands each strike due in `seconds`; the job ends when a strike breaks the cell, and stops when one is refused. */
-  private advanceCutting(
-    job: Extract<LongJob, { jobType: 'cutCell' }>,
-    seconds: number,
-    fromTime: number,
-    holdLastStrike: boolean,
-  ): boolean {
+  private advanceCutting(job: Extract<LongJob, { jobType: 'cutCell' }>, seconds: number, fromTime: number): boolean {
     let time = fromTime;
     const end = fromTime + seconds;
     for (;;) {
@@ -1136,11 +1128,6 @@ export class LongActions {
       // Tick lengths sum with rounding error, so a strike due within the slack lands now.
       if (progress.simSeconds < job.strikeIntervalSimSeconds - WORK_END_SLACK) {
         job.sinceStrike = progress.simSeconds;
-        job.strikeGameSeconds = progress.gameSeconds;
-        return false;
-      }
-      if (holdLastStrike && this.cutting!.strikesLeft(job.cell, job.toolUid, 1) === 1) {
-        job.sinceStrike = job.strikeIntervalSimSeconds - WORK_END_SLACK;
         job.strikeGameSeconds = progress.gameSeconds;
         return false;
       }

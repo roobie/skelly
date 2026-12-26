@@ -160,6 +160,7 @@ describe('a job on a powered workstation', () => {
       for (let frame = 0; frame < 10_000 && !stopped(session); frame++) {
         session.session.sim.scheduler.advance(1 / 60, 30);
       }
+      expect(stopped(session)).toBe(true);
       return session.session.sim.time;
     };
     expect(stopTime(machineSession({ restore: saved }))).toBeCloseTo(stopTime(f), 6);

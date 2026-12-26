@@ -209,11 +209,10 @@ describe('work ends when its time is up while time is sped up', () => {
     expect(Math.abs(effectAt! - from - 10 * sim.clock.ratio)).toBeLessThan(BOUND_GAME_SECONDS);
   });
 
-  // A treatment, and a cut whose last strike falls due.
-  it.each([WORK[0]!, WORK[4]!])('$kind interrupted as it falls due is done on Continue at once', ({ start }) => {
+  it('a treatment interrupted as it falls due is done on Continue at once', () => {
     const sim = make();
     let effectAt: number | undefined;
-    const { refusal, shown } = start(sim, () => {
+    const { refusal, shown } = treatment(100.3).start(sim, () => {
       effectAt = sim.calendar;
     });
     expect(refusal).toBeUndefined();
