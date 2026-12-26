@@ -96,6 +96,14 @@ const LOW_RANGE_BUILD = [...registry.vehicleBlueprints.keys()].find((blueprint) 
   return driverSeatOf(registry, vehicle) && carModelOf(registry, vehicle).drive?.lowRange !== undefined;
 })!;
 
+/** A build a driver can sit in whose clutch a driver sees: a box they shift by hand. */
+const MANUAL_BUILD = [...registry.vehicleBlueprints.keys()].find((blueprint) => {
+  const probe = new Inventory(registry, undefined, new BlockEntities(registry, 1));
+  const id = probe.registerVehicle({ blueprint, placementKey: 'motion.probe', origin: ORIGIN, facing: 'n' });
+  const vehicle = probe.vehicles.get(id)!;
+  return driverSeatOf(registry, vehicle) && carModelOf(registry, vehicle).drive?.gearbox.shift === 'manual';
+})!;
+
 /**
  * Stands in for the physics: a car that runs along -z, pulled by the throttle and stopped by the brakes. What a case
  * scripts is in `script`; what the owner did with the port is in the logs.
@@ -848,6 +856,94 @@ describe('what a drawing reads of a car', () => {
       keysRefused: () => false,
       ...ports,
     });
+
+  /** The seated driver drives a short way in first gear, starting the engine if it is off, and brakes to a park. */
+  const driveAndPark = (f: ReturnType<typeof fixture>, whileDriving: () => void = () => undefined): void => {
+    if (!f.inventory.vehicles.driven(f.id)?.powertrain?.running) {
+      f.hold({ starter: true });
+      f.run(2);
+    }
+    f.hold({});
+    f.session.drive.press('drive.gear.1');
+    f.hold({ throttle: true });
+    f.run(1);
+    whileDriving();
+    f.hold({ brake: true });
+    f.run(5);
+    f.hold({});
+    f.run(8);
+    if (f.moving()) {
+      throw new Error('The fixture car did not park');
+    }
+  };
+  const parkedManual = () => {
+    const f = fixture({ blueprint: MANUAL_BUILD, solver: true });
+    f.seat();
+    driveAndPark(f);
+    return f;
+  };
+
+  it('draws a wheel taken off a parked car and fitted back, without moving the car', () => {
+    const f = parkedManual();
+    let drawn = new Set<string>();
+    const driver = driverOf(f, {
+      meshes: {
+        carry: (_id, carry) => {
+          drawn = new Set(carry?.parts.keys());
+        },
+      },
+    });
+    // A rear wheel: the car keeps its steering without it.
+    const wheel = carModelOf(registry, f.inventory.vehicles.get(f.id)!).wheels.find(({ steered }) => !steered)!
+      .fittingId!;
+    const fitting = f.inventory.vehicles.get(f.id)!.fittings.find(({ id }) => id === wheel)!;
+    const target = { vehicleId: f.id, fittingId: wheel, itemUid: fitting.item.uid, placement: fitting };
+    const drawsWheelDriving = (): boolean => {
+      let drew = false;
+      driveAndPark(f, () => {
+        driver.advance();
+        drew = drawn.has(wheel);
+      });
+      return drew;
+    };
+    expect(drawsWheelDriving()).toBe(true);
+
+    for (const [work, fitted] of [
+      [
+        () =>
+          f.inventory.vehicleTransfer({
+            ...target,
+            kind: 'remove',
+            output: { kind: 'pile', pos: [ORIGIN[0] - 4, 1, ORIGIN[2] - 4] },
+          }),
+        false,
+      ],
+      [() => f.inventory.vehicleTransfer({ ...target, kind: 'install' }), true],
+    ] as const) {
+      const stood = f.carried().pose;
+      expect(work()).toBeUndefined();
+      f.run(1);
+
+      expect(f.moving()).toBe(false);
+      expect(f.carried().pose).toEqual(stood);
+      expect(drawsWheelDriving()).toBe(fitted);
+    }
+  });
+
+  it('gives a parked car the driver’s steering and a clutch held out, without starting it off', () => {
+    const f = parkedManual();
+    const stood = f.carried().pose;
+
+    f.hold({ left: true });
+    f.run(1);
+    const view = f.session.drive.view(f.id)!;
+
+    expect(view.input.steer).not.toBe(0);
+    // In gear with its engine running and no throttle, an engaged clutch would stall it.
+    expect(view.clutchEngagement).toBeLessThan(1);
+    expect(f.moving()).toBe(false);
+    expect(f.carried().pose).toEqual(stood);
+  });
 
   it('sounds an engine left running from outside, after a load too', async () => {
     const quiet = fixture();
