@@ -136,6 +136,8 @@ export interface Actor {
   incapacitated: boolean;
   /** An incapacitated actor the player has searched: its worn and carried things are then in reach like a body's. */
   searched?: boolean;
+  /** Set where the actor was put before its blocks were read; cleared once it is asked whether it stands clear. */
+  awaitsGround?: boolean | undefined;
   attackWait: number;
   /** Seconds left in the current attack's telegraph windup; 0 = not winding up. Set to
    * type.attack.windup when an attack starts (alongside attackWait), counts down to exactly 0, then the
@@ -291,6 +293,7 @@ const actorSnapshotFields = [
   'figureSeed',
   'incapacitated',
   'searched',
+  'awaitsGround',
   'attackWait',
   'attackWindup',
   'spitWindup',
@@ -362,6 +365,7 @@ const actorSnapshotProjectors = {
   figureSeed: (actor) => actor.figureSeed,
   incapacitated: (actor) => actor.incapacitated,
   searched: (actor) => actor.searched,
+  awaitsGround: (actor) => actor.awaitsGround,
   attackWait: (actor) => actor.attackWait,
   attackWindup: (actor) => actor.attackWindup,
   spitWindup: (actor) => actor.spitWindup,
