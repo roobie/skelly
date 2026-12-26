@@ -2,6 +2,7 @@
 read_if:
   - you judge by play how a car runs out of fuel, stays stopped and is filled again
   - you change the dry stop, its notice, the starter's refusal or the pour into a car
+  - you judge by play how kit is taken off a vehicle by aiming at it, or how fast its doors and hatches swing
 ---
 
 # Last drops look

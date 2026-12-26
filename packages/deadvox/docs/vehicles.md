@@ -193,8 +193,11 @@ taken (`packages/engine/src/core/stowage.ts`, `StowedBody.aim`). A tap of the us
 hands, by the act that takes a loose item, because what a vehicle carries is fetched to be used and the look already
 says which thing is meant. A part with one slot answers as its kit, since its strap or bracket lies in front of what it
 holds; a part with several does not, since its own wall cannot say which thing is meant. A hold keeps every choice the
-part has, taking first (`packages/presentation/src/ui/vehicleActions.ts`, `targetKit` and `vehiclePress`). See
-`test/vehicleKit.test.ts`. Stowing or taking out kit is a change of its
+part has, taking first (`packages/presentation/src/ui/vehicleActions.ts`, `targetKit` and `vehiclePress`). Getting in
+and opening are the holder's, so its kit offers them too, and a part held in work offers neither, since both would be
+refused (`packages/presentation/src/ui/vehicleActions.ts`, `vehicleOffers`). The player can walk under an open ring, so
+it lasts only while the look finds what it was opened at, and Wield never takes a thing not asked for
+(`packages/presentation/src/ui/vehicleActions.ts`, `vehicleRingAim`). See `test/vehicleKit.test.ts`. Stowing or taking out kit is a change of its
 build, recorded in the store's journal, so only that build re-projects (`packages/engine/src/core/vehicleInstances.ts`,
 `restowed`). A pile resting on kit does not settle when the kit alone is taken out until #2551. Kit is not stowed
 where its cells would close on a body standing there, for the reason a part is not shut on one

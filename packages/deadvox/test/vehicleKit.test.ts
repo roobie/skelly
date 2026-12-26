@@ -60,10 +60,10 @@ const floor = (): World => {
   return world;
 };
 
-const startSession = (spawn: Vec3, restore?: Readonly<SaveSnapshot>) => {
+const startSession = (spawn: Vec3, restore?: Readonly<SaveSnapshot>, content = registry) => {
   const solid = (_x: number, y: number) => y === 0;
   const session = createSession({
-    registry,
+    registry: content,
     actorFigureFiles: figures,
     ...(restore ? { restore } : {}),
     world: floor(),
@@ -87,7 +87,7 @@ const startSession = (spawn: Vec3, restore?: Readonly<SaveSnapshot>) => {
     onRead: () => undefined,
   });
   session.sim.paused = false;
-  const ports = routerPorts({ registry });
+  const ports = routerPorts({ registry: content });
   const router = createCommandRouter({
     ...ports,
     session: () => session,
@@ -401,6 +401,42 @@ describe('a tap on stowed kit', () => {
     expect(queue.jobs).toEqual([]);
     finish(run);
     expect(whereabouts()).toEqual(before);
+  });
+
+  it('finds kit that stands out from the car by a look that crosses nothing else of it', () => {
+    // The shipped can lies within its car, so this one is drawn long: it blocks nothing and reaches out past the car.
+    const model = registry.items.get(bracket.fitting.stowed![bracketSlot]!)!.model!;
+    const drawn = registry.models.get(model)!;
+    const { min, max } = drawn.drawnBounds!;
+    const content = {
+      ...registry,
+      models: new Map(registry.models).set(model, {
+        ...drawn,
+        drawnBounds: { min: [min[0] - 6, min[1], min[2]], max: [max[0] + 6, max[1], max[2]] },
+      }),
+    };
+    const inventory = new Inventory(content, new ItemFactory(), new BlockEntities(content, 17));
+    const id = inventory.registerVehicle({ blueprint: bracket.blueprint, placementKey: 'fixture.kit', ...parkedAt });
+    const parts = VehicleParts.of(content, inventory.vehicles, s);
+    const car = parts.boxesOf(id);
+    const can = parts.partsOf(id).find(({ fittingId }) => fittingId === bracket.fitting.id)!.stowed[0]!.aimBoxes[0]!;
+    const high = (axis: number) => Math.max(...car.map((box) => box.max[axis]!));
+    const out = [0, 2].find((axis) => can.max[axis]! > high(axis) + 2)!;
+    const across = 2 - out;
+    const aim = centre([can]);
+    aim[out] = high(out) + 1;
+    const spawn: Vec3 = [aim[0] / s, 1, aim[2] / s];
+    spawn[across] = (can.min[across]! - 1) / s;
+
+    const { session, router } = startSession(spawn, undefined, content);
+    session.inventory.registerVehicle({ blueprint: bracket.blueprint, placementKey: 'fixture.kit', ...parkedAt });
+    const eye = session.playerEye();
+
+    expect(router.interactionTargetAt(eye, aim.map((metres, axis) => metres / s - eye[axis]!) as Vec3)).toMatchObject({
+      kind: 'vehicle',
+      fittingId: bracket.fitting.id,
+      slot: bracketSlot,
+    });
   });
 
   it('offers what the holder offers from its kit as from the holder', () => {
