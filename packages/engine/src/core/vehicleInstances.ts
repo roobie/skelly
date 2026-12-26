@@ -290,12 +290,15 @@ export const copyVehiclePlacement = ({
   supportedBy: [...supportedBy],
 });
 
-/** Whether a fitting is closed away: the part it is behind is fitted and shut. A missing closure hides nothing. */
-export const shutAway = (vehicle: Pick<VehicleInstance, 'fittings'>, fittingId: string): boolean => {
-  const behind = vehicle.fittings.find(({ id }) => id === fittingId)?.behind;
+/** Whether the closure `behind` names is fitted and shut. A missing closure hides nothing. */
+export const shutBehind = (vehicle: Pick<VehicleInstance, 'fittings'>, behind: string | undefined): boolean => {
   const closure = behind === undefined ? undefined : vehicle.fittings.find(({ id }) => id === behind);
   return closure !== undefined && !closure.open;
 };
+
+/** Whether a fitting is closed away, by the closure it is behind. */
+export const shutAway = (vehicle: Pick<VehicleInstance, 'fittings'>, fittingId: string): boolean =>
+  shutBehind(vehicle, vehicle.fittings.find(({ id }) => id === fittingId)?.behind);
 
 /** A fitting with its placement copied and its part given as `item`, so a save, a restore and a rebuild keep its pose. */
 export const copyVehicleFitting = <From, To>(fitting: VehicleFitting<From>, item: To): VehicleFitting<To> => ({

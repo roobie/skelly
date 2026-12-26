@@ -3750,11 +3750,12 @@
       "name": "Car battery",
       "size": [3, 2],
       "vehicle": {
-        "capabilities": ["electricity"],
+        "capabilities": ["battery"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "car_battery",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -3806,6 +3807,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "battery": "Battery"
         }
       },
       "workInProgress": false
@@ -3829,6 +3833,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "battery": "Battery"
         }
       },
       "workInProgress": false
@@ -4239,6 +4246,7 @@
           "sound": true
         },
         "sites": {
+          "bonnet": "Bonnet",
           "front_strut": {
             "far": "Far front strut",
             "near": "Near front strut"
@@ -4371,11 +4379,12 @@
       "name": "Hatchback bonnet",
       "size": [12, 6],
       "vehicle": {
-        "capabilities": ["protection"],
+        "capabilities": ["bonnet", "protection"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "hatchback_bonnet",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -5062,6 +5071,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "battery": "Battery"
         }
       },
       "workInProgress": false
@@ -6824,11 +6836,12 @@
       "name": "Muscle car bonnet",
       "size": [12, 6],
       "vehicle": {
-        "capabilities": ["protection"],
+        "capabilities": ["bonnet", "protection"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "muscle_car_bonnet",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -7015,6 +7028,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "bonnet": "Bonnet"
         }
       },
       "workInProgress": false
@@ -7169,6 +7185,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "bonnet": "Bonnet"
         }
       },
       "workInProgress": false
@@ -7225,11 +7244,12 @@
       "name": "Saloon bonnet",
       "size": [12, 6],
       "vehicle": {
-        "capabilities": ["protection"],
+        "capabilities": ["bonnet", "protection"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "saloon_bonnet",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -7372,6 +7392,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "bonnet": "Bonnet"
         }
       },
       "workInProgress": false
@@ -7709,6 +7732,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "bonnet": "Bonnet"
         }
       },
       "workInProgress": false
@@ -7721,11 +7747,12 @@
       "name": "Tactical vehicle bonnet",
       "size": [12, 6],
       "vehicle": {
-        "capabilities": ["protection"],
+        "capabilities": ["bonnet", "protection"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "light_tactical_vehicle_bonnet",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -8471,6 +8498,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "battery": "Battery"
         }
       },
       "workInProgress": false
@@ -9578,6 +9608,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "bonnet": "Bonnet"
         }
       },
       "workInProgress": false
@@ -9674,11 +9707,12 @@
       "name": "4×4 bonnet",
       "size": [12, 6],
       "vehicle": {
-        "capabilities": ["protection"],
+        "capabilities": ["bonnet", "protection"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "classic_4x4_bonnet",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -182970,6 +183004,17 @@
           "at": [0, 0, 0],
           "id": "bonnet",
           "part": "hatchback_bonnet",
+          "service": {
+            "mount": "hatchback_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "hatchback_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -183512,8 +183557,20 @@
         },
         {
           "at": [-0.41999999999999998, 0.5625, 1.54],
+          "behind": "bonnet",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "hatchback_battery_platform"
+          },
           "supportedBy": ["battery_tray"]
         }
       ],
@@ -183532,6 +183589,17 @@
           "at": [-0.34999999999999998, 0.83000000000000007, 1.8999999999999999],
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "pickup_battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         },
         {
@@ -184059,6 +184127,17 @@
           "at": [-0.6825, 0.43625000000000003, 1.3125],
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "pickup_battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         }
       ],
@@ -184100,6 +184179,17 @@
           "finish": "paint-police-blue",
           "id": "bonnet",
           "part": "saloon_bonnet",
+          "service": {
+            "mount": "saloon_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "police_car_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -184578,8 +184668,20 @@
         },
         {
           "at": [0.44, 0.53000000000000003, 1.1699999999999999],
+          "behind": "bonnet",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         }
       ],
@@ -184622,6 +184724,17 @@
           "finish": "paint-signal-yellow",
           "id": "bonnet",
           "part": "saloon_bonnet",
+          "service": {
+            "mount": "saloon_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "saloon_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -185075,8 +185188,20 @@
         },
         {
           "at": [0.44, 0.53000000000000003, 1.1699999999999999],
+          "behind": "bonnet",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         },
         {
@@ -185146,6 +185271,17 @@
           "at": [0, 0, 0],
           "id": "bonnet",
           "part": "muscle_car_bonnet",
+          "service": {
+            "mount": "muscle_car_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "muscle_car_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -185469,8 +185605,20 @@
         },
         {
           "at": [0.44, 0.53000000000000003, 0.90000000000000002],
+          "behind": "bonnet",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         }
       ],
@@ -185507,6 +185655,17 @@
           "finish": "paint-fde",
           "id": "bonnet",
           "part": "light_tactical_vehicle_bonnet",
+          "service": {
+            "mount": "light_tactical_vehicle_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "light_tactical_vehicle_hull"
+          },
           "supportedBy": ["hull"]
         },
         {
@@ -185906,9 +186065,21 @@
         },
         {
           "at": [0.5, 0.93000000000000005, 1.25],
+          "behind": "bonnet",
           "finish": "paint-fde",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "truck_battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         }
       ],
@@ -186759,6 +186930,17 @@
           "finish": "paint-olive",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "truck_battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         },
         {
@@ -186970,6 +187152,17 @@
           "finish": "paint-sand",
           "id": "bonnet",
           "part": "classic_4x4_bonnet",
+          "service": {
+            "mount": "classic_4x4_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "classic_4x4_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -187560,9 +187753,21 @@
         },
         {
           "at": [0.44, 0.75, 0.94999999999999996],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         }
       ],
@@ -187606,6 +187811,17 @@
           "finish": "paint-silver",
           "id": "bonnet",
           "part": "saloon_bonnet",
+          "service": {
+            "mount": "saloon_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "saloon_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -188109,9 +188325,21 @@
         },
         {
           "at": [0.44, 0.53000000000000003, 1.1699999999999999],
+          "behind": "bonnet",
           "finish": "paint-silver",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         }
       ],
@@ -188641,6 +188869,17 @@
           "finish": "paint-olive",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         }
       ],
@@ -188730,6 +188969,41 @@
       "name": "compact brake shoes mount"
     },
     {
+      "capability": "battery",
+      "id": "car_battery",
+      "name": "battery mount"
+    },
+    {
+      "capability": "bonnet",
+      "id": "hatchback_bonnet",
+      "name": "hatchback bonnet mount"
+    },
+    {
+      "capability": "bonnet",
+      "id": "muscle_car_bonnet",
+      "name": "muscle car bonnet mount"
+    },
+    {
+      "capability": "bonnet",
+      "id": "saloon_bonnet",
+      "name": "saloon bonnet mount"
+    },
+    {
+      "capability": "bonnet",
+      "id": "light_tactical_vehicle_bonnet",
+      "name": "tactical vehicle bonnet mount"
+    },
+    {
+      "capability": "bonnet",
+      "id": "classic_4x4_bonnet",
+      "name": "4×4 bonnet mount"
+    },
+    {
+      "capability": "bonnet",
+      "id": "military_truck_bonnet",
+      "name": "military truck bonnet mount"
+    },
+    {
       "capability": "storage",
       "id": "cargo_space",
       "name": "cargo space mount"
@@ -188741,6 +189015,16 @@
     }
   ],
   "vehiclePartKinds": [
+    {
+      "capability": "battery",
+      "handKilograms": 120,
+      "id": "battery"
+    },
+    {
+      "capability": "bonnet",
+      "handKilograms": 120,
+      "id": "bonnet"
+    },
     {
       "capability": "track",
       "handKilograms": 120,

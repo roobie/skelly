@@ -186,6 +186,17 @@
           "at": [0, 0, 0],
           "id": "bonnet",
           "part": "hatchback_bonnet",
+          "service": {
+            "mount": "hatchback_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "hatchback_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -728,8 +739,20 @@
         },
         {
           "at": [-0.41999999999999998, 0.5625, 1.54],
+          "behind": "bonnet",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "hatchback_battery_platform"
+          },
           "supportedBy": ["battery_tray"]
         },
         {
@@ -775,6 +798,17 @@
           "at": [0, 0, 0],
           "id": "bonnet",
           "part": "hatchback_bonnet",
+          "service": {
+            "mount": "hatchback_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "hatchback_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -1317,8 +1351,20 @@
         },
         {
           "at": [-0.41999999999999998, 0.5625, 1.54],
+          "behind": "bonnet",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "hatchback_battery_platform"
+          },
           "supportedBy": ["battery_tray"]
         },
         {
@@ -1373,6 +1419,17 @@
           "finish": "paint-sand",
           "id": "bonnet",
           "part": "classic_4x4_bonnet",
+          "service": {
+            "mount": "classic_4x4_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "classic_4x4_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -1957,9 +2014,21 @@
         },
         {
           "at": [0.44, 0.75, 0.94999999999999996],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         },
         {
@@ -2041,6 +2110,17 @@
           "at": [0, 0, 0],
           "id": "bonnet",
           "part": "hatchback_bonnet",
+          "service": {
+            "mount": "hatchback_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "hatchback_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -2583,8 +2663,20 @@
         },
         {
           "at": [-0.41999999999999998, 0.5625, 1.54],
+          "behind": "bonnet",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "hatchback_battery_platform"
+          },
           "supportedBy": ["battery_tray"]
         },
         {
@@ -2654,6 +2746,17 @@
           "at": [0, 0, 0],
           "id": "bonnet",
           "part": "hatchback_bonnet",
+          "service": {
+            "mount": "hatchback_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "hatchback_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -3196,8 +3299,20 @@
         },
         {
           "at": [-0.41999999999999998, 0.5625, 1.54],
+          "behind": "bonnet",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "hatchback_battery_platform"
+          },
           "supportedBy": ["battery_tray"]
         },
         {
@@ -3276,6 +3391,17 @@
           "finish": "paint-sand",
           "id": "bonnet",
           "part": "classic_4x4_bonnet",
+          "service": {
+            "mount": "classic_4x4_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "classic_4x4_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -3866,9 +3992,21 @@
         },
         {
           "at": [0.44, 0.75, 0.94999999999999996],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         },
         {
@@ -3941,6 +4079,17 @@
           "finish": "paint-sand",
           "id": "bonnet",
           "part": "classic_4x4_bonnet",
+          "service": {
+            "mount": "classic_4x4_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "classic_4x4_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -4525,9 +4674,21 @@
         },
         {
           "at": [0.44, 0.75, 0.94999999999999996],
+          "behind": "bonnet",
           "finish": "paint-sand",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         },
         {
@@ -4630,6 +4791,17 @@
           "finish": "paint-fde",
           "id": "bonnet",
           "part": "light_tactical_vehicle_bonnet",
+          "service": {
+            "mount": "light_tactical_vehicle_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "light_tactical_vehicle_hull"
+          },
           "supportedBy": ["hull"]
         },
         {
@@ -5029,9 +5201,21 @@
         },
         {
           "at": [0.5, 0.93000000000000005, 1.25],
+          "behind": "bonnet",
           "finish": "paint-fde",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "truck_battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         },
         {
@@ -5095,6 +5279,17 @@
           "finish": "paint-olive",
           "id": "bonnet",
           "part": "military_truck_bonnet",
+          "service": {
+            "mount": "military_truck_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "military_truck_cab"
+          },
           "supportedBy": ["cab"]
         },
         {
@@ -5337,6 +5532,17 @@
           "finish": "paint-olive",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "truck_battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         },
         {
@@ -5755,6 +5961,17 @@
           "finish": "paint-olive",
           "id": "bonnet",
           "part": "military_truck_bonnet",
+          "service": {
+            "mount": "military_truck_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "military_truck_cab"
+          },
           "supportedBy": ["cab"]
         },
         {
@@ -5997,6 +6214,17 @@
           "finish": "paint-olive",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "truck_battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         },
         {
@@ -7226,6 +7454,17 @@
           "finish": "paint-olive",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "truck_battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         },
         {
@@ -7972,6 +8211,17 @@
           "finish": "paint-olive",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         },
         {

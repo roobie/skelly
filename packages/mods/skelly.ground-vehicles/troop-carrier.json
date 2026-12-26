@@ -1175,6 +1175,17 @@
           "finish": "paint-olive",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "truck_battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         }
       ],

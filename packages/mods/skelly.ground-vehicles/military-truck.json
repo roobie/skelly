@@ -217,6 +217,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "bonnet": "Bonnet"
         }
       },
       "workInProgress": false
@@ -273,11 +276,12 @@
       "name": "Military truck bonnet",
       "size": [12, 6],
       "vehicle": {
-        "capabilities": ["protection"],
+        "capabilities": ["bonnet", "protection"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "military_truck_bonnet",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -22850,6 +22854,17 @@
           "finish": "paint-olive",
           "id": "bonnet",
           "part": "military_truck_bonnet",
+          "service": {
+            "mount": "military_truck_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "military_truck_cab"
+          },
           "supportedBy": ["cab"]
         },
         {
@@ -23092,6 +23107,17 @@
           "finish": "paint-olive",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "truck_battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         },
         {
@@ -23414,6 +23440,17 @@
           "finish": "paint-olive",
           "id": "bonnet",
           "part": "military_truck_bonnet",
+          "service": {
+            "mount": "military_truck_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "military_truck_cab"
+          },
           "supportedBy": ["cab"]
         },
         {
@@ -23656,6 +23693,17 @@
           "finish": "paint-olive",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "truck_battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         },
         {

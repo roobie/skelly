@@ -409,10 +409,11 @@ const fittingIssues = (registry: Registry, fittings: readonly VehicleFittingDef[
   ...fittings.flatMap((fitting, i) => stowedFillIssues(registry, fitting, `.fittings[${i}].stowedFill`)),
   ...fittings.flatMap(({ id, behind }, i): PathIssue[] => {
     const closure = behind === undefined ? undefined : fittings.find((other) => other.id === behind);
-    if (behind === undefined || (closure && closure.id !== id && registry.items.get(closure.part)?.vehicle?.opening)) {
+    const movable = closure && (closure.service !== undefined || registry.items.get(closure.part)?.vehicle?.opening);
+    if (behind === undefined || (movable && closure.id !== id)) {
       return [];
     }
-    return [[`.fittings[${i}].behind`, `no other fitting "${behind}" that opens`]];
+    return [[`.fittings[${i}].behind`, `no other fitting "${behind}" that opens or comes off`]];
   }),
   ...openingIssues(registry, fittings),
   ...fillerIssues(registry, fittings),
@@ -717,8 +718,38 @@ const blueprintIssues = (
     ...driveIssues(registry, fittings),
     ...brakeIssues(registry, fittings),
     ...fuelIssues(registry, fittings),
+    ...coverIssues(registry, fittings),
   ];
 };
+
+/**
+ * A battery is worked on behind the bonnet that lies over its tray, by the models' own boxes, and behind nothing where
+ * none does: a `behind` written by hand could otherwise drift from what a player sees.
+ */
+const coverIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
+  const can = (fitting: VehicleFittingDef, capability: VehicleCapability): boolean =>
+    registry.items.get(fitting.part)!.vehicle!.capabilities.includes(capability);
+  const bonnets = fittings.filter((fitting) => can(fitting, 'bonnet'));
+  return fittings.flatMap((fitting, i): PathIssue[] => {
+    if (!can(fitting, 'battery')) {
+      return [];
+    }
+    const trays = fittings.filter(({ id }) => fitting.supportedBy.includes(id));
+    const boxes = trays.flatMap((tray) => placeFitting(registry, tray).collision);
+    const over = bonnets.find((bonnet) =>
+      placeFitting(registry, bonnet).collision.some((lid) => boxes.some((box) => liesOver(lid, box))),
+    );
+    if (fitting.behind === over?.id) {
+      return [];
+    }
+    const message = over ? `"${over.id}" lies over this battery, so it is behind it` : 'no bonnet lies over this battery';
+    return [[`.fittings[${i}].behind`, message]];
+  });
+};
+
+/** Whether `lid` reaches above `box` somewhere over its footprint. */
+const liesOver = (lid: ModelBox, box: ModelBox): boolean =>
+  lid.max[1] > box.max[1] && [0, 2].every((axis) => lid.min[axis]! < box.max[axis]! && lid.max[axis]! > box.min[axis]!);
 
 /** Whether a part's model moves it of its own: what decides, in content and saves alike, what else it may carry. */
 export const partMoves = (registry: Registry, part: string): boolean => {

@@ -18,7 +18,7 @@ type Fitting = VehicleInstance['fittings'][number];
 export const batteriesOf = (registry: Registry, vehicle: VehicleInstance): readonly Fitting[] =>
   vehicle.fittings.filter(
     ({ item }) =>
-      registry.items.get(item.type)?.vehicle?.capabilities.includes('electricity') === true &&
+      registry.items.get(item.type)?.vehicle?.capabilities.includes('battery') === true &&
       batteryCapacityMicrojoules(registry, item.type) !== undefined,
   );
 

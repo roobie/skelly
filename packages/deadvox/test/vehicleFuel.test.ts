@@ -314,7 +314,7 @@ describe('parts taken off a car whose engine runs', () => {
   const having = (test: (fitting: (typeof fitted)[number]) => boolean) => fitted.filter(test).map(({ id }) => id);
   const wheels = having(({ part }) => registry.items.get(part)!.vehicle!.capabilities.includes('wheel'));
   const driveStruts = having(({ drive, service }) => drive !== undefined && service !== undefined);
-  const batteries = having(({ part }) => registry.items.get(part)!.vehicle!.capabilities.includes('electricity'));
+  const batteries = having(({ part }) => registry.items.get(part)!.vehicle!.capabilities.includes('battery'));
   const modelOf = (game: DriveGame): CarModel => carModelOf(registry, vehicleOf(game));
 
   it.each([
@@ -555,7 +555,7 @@ describe('a starter the car refuses', () => {
   const engines = withAllThatRests(fittingsOf((part) => part.engine !== undefined));
   const gearboxes = withAllThatRests(fittingsOf((part) => part.gearbox !== undefined));
   const tanks = fittingsWith('fuel');
-  const batteries = fittingsWith('electricity');
+  const batteries = fittingsWith('battery');
   const flat = Object.fromEntries(batteries.map((id) => [id, 0]));
 
   it.each([
@@ -636,7 +636,7 @@ describe('a starter the car refuses', () => {
 /** The charge each fitted battery holds, in build order. */
 const charges = (game: DriveGame): number[] =>
   batteriesOf(registry, vehicleOf(game)).map(({ item }) => batteryEnergy(registry, item));
-const [batteryId] = fittingsWith('electricity');
+const [batteryId] = fittingsWith('battery');
 const parts = registry.vehicleBlueprints.get(SMALLEST_DRIVABLE)!.fittings;
 const partOf = (test: (fitting: (typeof parts)[number]) => boolean): string => parts.find(test)!.part;
 const CAPACITY = batteryCapacityMicrojoules(
@@ -687,7 +687,8 @@ const ownBattery = (change: Parameters<typeof withEngines>[0] = {}) => {
 /** A car with a second battery, which no shipped build has. */
 const twoBatteries = (() => {
   const blueprint = registry.vehicleBlueprints.get(SMALLEST_DRIVABLE)!;
-  const first = blueprint.fittings.find(({ id }) => id === batteryId)!;
+  // With no work of its own: two places in a build may not read alike.
+  const { service: _service, site: _site, ...first } = blueprint.fittings.find(({ id }) => id === batteryId)!;
   return {
     ...registry,
     vehicleBlueprints: new Map(registry.vehicleBlueprints).set(SMALLEST_DRIVABLE, {

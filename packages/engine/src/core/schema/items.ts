@@ -98,7 +98,9 @@ const VEHICLE_CAPABILITIES = [
   /** Makes the drive: an engine. */
   'power',
   'fuel',
-  'electricity',
+  'battery',
+  /** A lid over the engine bay, which may hide what lies under it. */
+  'bonnet',
   'storage',
   'seat',
   /** A door or hatch a player gets in through. */
