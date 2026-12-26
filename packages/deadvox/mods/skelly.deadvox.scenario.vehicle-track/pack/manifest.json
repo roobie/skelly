@@ -30,7 +30,7 @@
       "path": "vehicles.json"
     }
   ],
-  "id": "skelly.deadvox.scenario.drive-spike",
+  "id": "skelly.deadvox.scenario.vehicle-track",
   "optIn": true,
   "overrides": [],
   "product": false,

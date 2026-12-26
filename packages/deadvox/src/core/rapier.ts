@@ -13,7 +13,10 @@ export * from '../../vendor/rapier-f64/rapier.js';
 
 let initialization: ReturnType<typeof initRapierWasm> | undefined;
 
-/** The vendored WASM file, for hosts that read it from disk. */
+/**
+ * The vendored WASM file, for hosts that read it from disk.
+ * @internal No product code reads it.
+ */
 export const rapierWasmUrl = (): URL => new URL('../../vendor/rapier-f64/rapier_wasm3d_bg.wasm', import.meta.url);
 
 /**

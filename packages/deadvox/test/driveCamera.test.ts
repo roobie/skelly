@@ -1,7 +1,7 @@
 import type { Placement } from '@skelly/presentation/vehicles';
 import { Euler, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { DRIVE_CAMERA_MODES, DriveCamera, type DriveCameraMode } from '../src/debug/driveSpike/driveCamera.ts';
+import { DRIVE_CAMERA_MODES, DriveCamera, type DriveCameraMode } from '../src/debug/driveView/driveCamera.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 
 const CLOSE = 6;

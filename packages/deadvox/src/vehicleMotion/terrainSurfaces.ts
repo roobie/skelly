@@ -205,7 +205,7 @@ const rampCellOf = (patch: TerrainPatch, at: number) => {
 };
 
 /** The corners of a ramp cell's two surface triangles, `at` its first index in `patch.ramps`, each as three (x, y, z) points in metres. */
-export const rampTriangles = (patch: TerrainPatch, at: number): [Float64Array, Float64Array] => {
+const rampTriangles = (patch: TerrainPatch, at: number): [Float64Array, Float64Array] => {
   const cell = rampCellOf(patch, at);
   return surfaceTriangles(cell, patch.cellMetres).map((triangle) =>
     Float64Array.from(triangle.flatMap((corner) => corner.map((value, axis) => value + cell.origin[axis]!))),

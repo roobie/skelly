@@ -73,8 +73,6 @@
         "!src/bench/shamblerWorld.ts!",
         // The vehicle feasibility experiment is development-only; see `packages/deadvox/docs/vehicle-feasibility.md`.
         "!src/feasibility/**!",
-        // The Rapier f64 seam has no product importer until physics integration lands; see `packages/deadvox/docs/vehicle-feasibility.md`, "Numeric eligibility and supply".
-        "!src/core/rapier.ts!",
         "playtests/**/*.js!",
         "test/**/*.{js,mjs,ts,tsx}",
         "tools/**/*.{js,mjs,ts,tsx}",

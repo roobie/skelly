@@ -99,7 +99,7 @@ describe('page links', () => {
 
   it('builds only links the game reads back without refusing them', () => {
     const page =
-      'https://example.org/deadvox/?mods=fixture&start-mod=fixture.start&render=0#{debug:true,seed:3,radius:64,cam:[1,2,3,0,0,0]}';
+      'https://example.org/deadvox/?mods=fixture&start-mod=fixture.start&render=0#{debug:true,seed:3,radius:64,cam:[1,2,3,0,0,0],drive:chase}';
     const { hash } = readPageUrl(new URL(page).search, new URL(page).hash);
     const links = {
       newWorld: newWorldHref(page, hash, 4),

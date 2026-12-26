@@ -450,12 +450,6 @@ const dispatchDebugCommand = (
     readonly syncMenuState: () => void;
   },
 ): boolean => {
-  if (isDriverCommandFor(options.debugTools, action)) {
-    const handled = options.debugTools?.handleAction(action) === true;
-    // The command may hand the avatar back, as getting out does, which changes the input context.
-    options.syncMenuState();
-    return handled;
-  }
   if (!(action.startsWith('debug.') || action.startsWith('spawn.'))) {
     return false;
   }
@@ -810,7 +804,9 @@ const createInitialInputRecording = (deathSnapshot: Readonly<SaveSnapshot> | und
 };
 
 /** The physics that drives a run's vehicles, as the product makes it for an engine; its binary is loaded already. */
-export type VehiclePhysics = (engine: Engine) => NonNullable<Parameters<typeof createSession>[0]['vehicleMotion']>;
+export type VehiclePhysics = (engine: Engine) => NonNullable<Parameters<typeof createSession>[0]['vehicleMotion']> & {
+  readonly colliderLines: DebugHooks['colliderLines'];
+};
 
 export interface StartPlayOptions {
   readonly vehiclePhysics: VehiclePhysics;
@@ -1256,16 +1252,8 @@ const startPlayWith = (
     return entity && furnitureMenuEntries(entity);
   };
   let audio: GameAudio;
-  let vehicleVoiceFeeds: readonly VehicleVoiceFeed[] = [];
   /** Nothing of a vehicle sounds while the game is paused, so an engine does not idle under the menu. */
-  const heardVehicleVoices = (): readonly VehicleVoiceFeed[] => {
-    if (sim.paused) {
-      return [];
-    }
-    // A car the debug tools drive is theirs to sound.
-    const theirs = new Set(vehicleVoiceFeeds.map(({ key }) => key));
-    return [...vehicleVoiceFeeds, ...(driver?.voices.filter(({ key }) => !theirs.has(key)) ?? [])];
-  };
+  const heardVehicleVoices = (): readonly VehicleVoiceFeed[] => (sim.paused ? [] : (driver?.voices ?? []));
   const playSessionSound = (sound: Readonly<SoundEmission>): void =>
     audio.play(sound, sound.position.map((v) => v * s) as Vec3);
 
@@ -1318,10 +1306,9 @@ const startPlayWith = (
       throwVisual: (launch, owner) => itemThrows.spawn(launch, owner),
       spectatorAllows: (action) =>
         spectator.allowsCommand(action) ||
-        isDriverCommandFor(debugTools, action) ||
         isDriverCommandFor(driver, action) ||
         // In a car the use key is the seat's, as the driving keys are.
-        (action === 'world.interact' && (debugTools?.carContext ?? driver?.carContext) !== undefined),
+        (action === 'world.interact' && driver?.carContext !== undefined),
       screenInputCommand: (command) => screen.onInputCommand(command),
       locomotionPressed: (action) => resetOrbitOnLocomotion(action, thirdPersonOrbit),
       modal: {
@@ -1444,9 +1431,10 @@ const startPlayWith = (
     },
   });
   const startDef = requireStart(config.content, config.startId, config.debug);
+  const vehiclePhysics = options.vehiclePhysics(engine);
   const session = createSession({
     registry,
-    vehicleMotion: options.vehiclePhysics(engine),
+    vehicleMotion: vehiclePhysics,
     actorFigureFiles,
     aroundActorTick: framePhases.actorTick,
     ...(options.restore
@@ -2204,7 +2192,6 @@ const startPlayWith = (
     },
   };
   driver = createDriver({
-    yielded: () => debugTools?.carContext !== undefined,
     registry,
     blockSize: s,
     vehicles: inventory.vehicles,
@@ -2256,12 +2243,8 @@ const startPlayWith = (
     actorRenderer: actorMeshes,
     seat: session.seat,
     drive: session.drive,
-    vehicleMeshes: view.vehicles,
-    vehicleAudio: {
-      feed: (feeds) => {
-        vehicleVoiceFeeds = feeds;
-      },
-    },
+    driveLook: driver.driveLook,
+    colliderLines: vehiclePhysics.colliderLines,
     capsuleShadows: view.capsuleShadows,
     fixtureLightSlots: () =>
       view.lightPool.lights.slice(view.lightPool.itemSlots).map((light) => ({
@@ -2637,7 +2620,7 @@ const startPlayWith = (
     if (compression.interruption !== undefined) {
       return 'interrupted';
     }
-    const carContext = debugTools?.carContext ?? driver?.carContext;
+    const carContext = driver?.carContext;
     if (carContext) {
       return carContext;
     }
@@ -2701,13 +2684,8 @@ const startPlayWith = (
       }
     }
   };
-  const handleDebugRelease = (action: string): boolean => {
-    const consumer = isDriverCommandFor(driver, action) ? driver : debugTools;
-    if (!isDriverCommandFor(consumer, action)) {
-      return false;
-    }
-    return consumer?.handleRelease(action) === true;
-  };
+  const handleDebugRelease = (action: string): boolean =>
+    isDriverCommandFor(driver, action) && driver?.handleRelease(action) === true;
   const handleDebugCommand = (action: string, at: number): boolean => {
     if (driver?.handleAction(action)) {
       syncMenuState();
@@ -2825,7 +2803,7 @@ const startPlayWith = (
   };
 
   /** What the player aims along from the seat they are in; undefined on foot and while not seeing from its eyes. */
-  const seatAim = (): SeatAim | undefined => (debugTools?.carContext ? debugTools.seatAim : driver?.seatAim);
+  const seatAim = (): SeatAim | undefined => (debugTools?.detachedView ? debugTools.seatAim : driver?.seatAim);
   /**
    * The view's pick for the affordance, the interact press and the debug ray; hand use picks from the session's eye.
    * From a seat it is another seat or a doorway of the player's own, aimed at from the seated eye.
@@ -4032,9 +4010,14 @@ const startPlayWith = (
 
   /** A debug tool's camera or the driver's over the spectator's, as it takes the view wherever the spectator was. */
   const detachedViewOf = (): DetachedView | undefined => {
-    const taken = debugTools?.detachedView ?? driver?.detachedView;
-    if (taken) {
-      return taken;
+    const fromDebug = debugTools?.detachedView;
+    const fromSeat = driver?.detachedView;
+    if (fromDebug) {
+      // A debug camera on a car keeps the ground meshed as the driver's view would.
+      return fromSeat?.meshShape ? { ...fromDebug, meshShape: fromSeat.meshShape } : fromDebug;
+    }
+    if (fromSeat) {
+      return fromSeat;
     }
     return spectator.body
       ? { position: [...spectator.body.pos], yaw: input.controls.yaw, pitch: input.controls.pitch }
@@ -4063,7 +4046,7 @@ const startPlayWith = (
       soleLiftMetres: session.playerSoleLiftMetres,
       lean: session.lean,
       lie: avatarLie(),
-      seat: debugTools?.avatarSeat ?? driver?.avatarSeat,
+      seat: driver?.avatarSeat,
       ads: adsViewPose(),
       adsAim: adsAimShown,
       eye: eye(),

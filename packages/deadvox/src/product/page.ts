@@ -46,10 +46,11 @@ export const newWorldHref = (href: string, hash: HashState, seed: number): strin
 };
 
 /**
- * The page again with debug on and the camera and freeze dropped, so a stashed replay starts from its own view.
+ * The page again with debug on and the camera, freeze and drive dropped, so a stashed replay starts from its own view
+ * and nothing that was not recorded seats its player.
  * @internal Exported for tests.
  */
-export const replayHref = (href: string, { cam: _cam, freeze: _freeze, ...hash }: HashState): string => {
+export const replayHref = (href: string, { cam: _cam, freeze: _freeze, drive: _drive, ...hash }: HashState): string => {
   const url = new URL(href);
   url.hash = writeHash({ ...hash, debug: true });
   return url.href;

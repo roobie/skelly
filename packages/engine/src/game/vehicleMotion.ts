@@ -168,7 +168,7 @@ export class VehicleMotion {
       const { vehicleId } = this.moving;
       drove = this.advance(this.moving, at === vehicleId ? this.admitStarter(vehicleId, sampled) : undefined);
     } else if (at !== undefined && !vehicles.carried(at)?.moving) {
-      // A build something else is moving, as the debug drive does, is left to it.
+      // A build already counted as moving has no body here to drive.
       drove = this.stand(at, this.admitStarter(at, sampled));
     }
     // Before any early return: engines run on whether or not anyone sits in a car or a body is awake.

@@ -1,5 +1,5 @@
 import { driverSeatOf } from '@skelly/engine/vehicles';
-import { carryOf, PoseTrail, seatedFigureAt } from '@skelly/presentation/vehicles';
+import { carryOf, drawnAt, seatedFigureAt } from '@skelly/presentation/vehicles';
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { registry } from './snapshotTestSupport.ts';
@@ -30,8 +30,7 @@ describe('the driver seat of a driven car', () => {
     });
     expect(seated.length).toBeGreaterThan(0);
     // The car turns, climbs and leans through the step, so a seat that kept the parked turn or level would show.
-    const trail = new PoseTrail();
-    trail.record(poseAt(new Vector3(3, 12, -4), new Euler(0.1, 0.4, -0.2, 'YXZ')));
+    const stepStart = poseAt(new Vector3(3, 12, -4), new Euler(0.1, 0.4, -0.2, 'YXZ'));
     const stepEnd = poseAt(new Vector3(5, 13, -1), new Euler(-0.3, 1.9, 0.25, 'YXZ'));
 
     for (const { blueprint, model, placement, hips } of seated) {
@@ -45,7 +44,7 @@ describe('the driver seat of a driven car', () => {
       // Only the body's carry is read, so the build needs no cab parts.
       const carry = carryOf(placement, { ...model, steeringWheels: [], pedals: [], gauges: [] });
       for (const share of [0, 0.5, 1]) {
-        const drawn = trail.drawn(stepEnd, share);
+        const drawn = drawnAt({ from: stepStart, pose: stepEnd, share });
         const seat = seatedFigureAt(hips, drawn);
         const carried = parkedHips
           .clone()
