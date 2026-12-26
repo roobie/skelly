@@ -24,16 +24,15 @@ export const placeFloor = (runtime: Runtime) => {
   }
 };
 
+/** As in play: what rested on the cells a car leaves is judged. */
+export const terrainDestruction = (world: Runtime['world']) => ({
+  terrain: new CanonicalTerrain(world, fixtureTerrain({ scale })),
+  source: { furnitureIn: () => [], lootPointsIn: () => [], supplySourcesIn: () => [], actorsIn: () => [] },
+});
+
 /** A hatchback on its last wheel beside the player, with the tools at the feet and empty hands. */
 export const oneWheelLeft = () => {
-  const runtime = createRuntime(undefined, false, undefined, {
-    spawn,
-    // As in play: what rested on the cells a car leaves is judged.
-    terrainDestruction: (world) => ({
-      terrain: new CanonicalTerrain(world, fixtureTerrain({ scale })),
-      source: { furnitureIn: () => [], lootPointsIn: () => [], supplySourcesIn: () => [], actorsIn: () => [] },
-    }),
-  });
+  const runtime = createRuntime(undefined, false, undefined, { spawn, terrainDestruction });
   placeFloor(runtime);
   const { inventory } = runtime;
   const feet = () => ({ kind: 'pile' as const, pos: inventory.dropFeet()! });

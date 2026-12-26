@@ -69,6 +69,7 @@ const around = ({ blocks = [], furniture = [], holes = [], over = {} }: World = 
   const slopes = over.slopes ?? (() => undefined);
   return {
     solid: (x, y, z) => terrain(x, y, z) || has(furniture, x, y, z),
+    floorY: 0,
     terrain,
     ground: groundOf(terrain, slopes, s),
     slopes,

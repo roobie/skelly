@@ -106,6 +106,7 @@ import {
   floorLockedPlacement,
   furnitureMoveStamina,
   liftFurniture,
+  pilesWhere,
   placeFurniture,
   placement,
   releaseEndpoints,
@@ -256,7 +257,7 @@ import { type SettleJob, vehiclePartHosts } from '../core/vehiclePartJob.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
 import { applyPose } from '../core/vehiclePose.ts';
 import { buildFramePose, seatedKitHulls } from '../core/vehicleProjection.ts';
-import { completeVehicleRemoval } from '../core/vehicleRemoval.ts';
+import { completeVehicleLift, completeVehicleRemoval } from '../core/vehicleRemoval.ts';
 import { planSettling } from '../core/vehicleSettling.ts';
 import { vehicleInCells, vehicleRays, vehicleSolids } from '../core/vehicleSolids.ts';
 import { deepWater, type LiquidAt, waterAtFeet, waterMotion } from '../core/water.ts';
@@ -1806,17 +1807,20 @@ export const createSession = (options: SessionOptions) => {
   /** A player's finished vehicle work moves its part, settling what a removal disturbs. */
   const transferVehiclePart = (request: VehicleTransfer): string | undefined => {
     const context = options.terrainDestruction;
-    return request.kind === 'remove' && context
-      ? completeVehicleRemoval(
-          {
-            terrain: context.terrain,
-            supply: columnSupply.project(context.source),
-            blockSize: s,
-            feet: inventory.dropFeet()!,
-          },
-          request,
-        )
-      : inventory.vehicleTransfer(request);
+    // A fit that moves nothing out of the car's way is the transfer alone.
+    const lifts = Boolean(request.carried && request.keepClear && pilesWhere(inventory, request.keepClear).length > 0);
+    if (!(context && (request.kind === 'remove' || lifts))) {
+      return inventory.vehicleTransfer(request);
+    }
+    return (request.kind === 'remove' ? completeVehicleRemoval : completeVehicleLift)(
+      {
+        terrain: context.terrain,
+        supply: columnSupply.project(context.source),
+        blockSize: s,
+        feet: inventory.dropFeet()!,
+      },
+      request,
+    );
   };
   const terrainAlone = (x: number, y: number, z: number): boolean =>
     isSolid(x, y, z) && !inventory.entities.isSolid(x, y, z);
@@ -1826,6 +1830,7 @@ export const createSession = (options: SessionOptions) => {
       inventory,
       {
         solid: isSolid,
+        floorY: scale.minCy * CHUNK,
         terrain: terrainAlone,
         ground: groundOf(terrainAlone, ground.slopeAt, s),
         slopes: ground.slopeAt,

@@ -634,6 +634,9 @@ a slope, and what falls off the roof may land under it.
   and a corner clipped on the way costs nothing.
 - **The wheel taken off is laid clear of the car as it will lie,** so the game never puts a thing where the next job
   complains of it.
+- **A loose thing does not stop the car.** As the car moves, what lies on or under it is laid beside it with the same
+  care as the wheel, since there is nowhere else it could go and picking it up first is a chore with no choice in it.
+  The job refuses only where there is no room for it in reach.
 - **The Work on screen judges the shown site alone, and its rows share verdicts until reach changes,** because
   judging where a car would go takes long enough to stall the screen. Start, and the job, judge for themselves. A
   refusal for somebody in the way is asked again while it shows, since they can leave without reach changing.

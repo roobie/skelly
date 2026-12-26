@@ -101,7 +101,7 @@ const beforeRelocating = (mover: FurnitureContext, pieces: readonly BlockEntity[
   }
 };
 
-interface PileMove {
+export interface PileMove {
   placed: Placed;
   to: Vec3;
   at: Spot;
@@ -646,14 +646,22 @@ const without = (cells: Iterable<Vec3>, left: SolidAt): Iterable<Vec3> => ({
   },
 });
 
+/** The piles lying in cells `at` names, in an order that a save and a replay keep. */
+export const pilesWhere = (inventory: Inventory, at: SolidAt): Pile[] =>
+  [...inventory.piles.values()]
+    .filter(({ pos }) => at(...pos))
+    .sort(({ pos: a }, { pos: b }) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+
 /**
  * Part and load admission share reservations so neither can consume the other's room. Nothing is laid in a cell
  * `keepClear` names, which is not a floor either: a pile falls through it and is turned away only where it lands.
+ * The piles `inWay` of a car are laid out of those cells as the part is.
  */
 export const planVehicleRemovalPiles = (
   context: Pick<FurnitureMover, 'inventory' | 'terrainSolid'> & { minY: number; feet: Vec3; keepClear?: SolidAt },
   boxes: readonly { pos: Vec3; size: Vec3 }[],
-  part: Item,
+  part: Item | undefined,
+  inWay: readonly Pile[] = [],
 ): PileMove[] | 'noGround' | undefined => {
   const { inventory, terrainSolid, minY, feet, keepClear = () => false } = context;
   const shadow = new Shadow(terrainSolid, inventory.entities, undefined, minY);
@@ -672,10 +680,14 @@ export const planVehicleRemovalPiles = (
   if (partTargets[Symbol.iterator]().next().done) {
     return 'noGround';
   }
-  return resettlePiles(context, shadow, pilesOver(inventory, boxes), {
+  const resting = pilesOver(inventory, boxes).filter((pile) => !inWay.includes(pile));
+  return resettlePiles(context, shadow, resting, {
     fallTargets: (from) =>
       columnTargets(shadow, from).length > 0 ? without(spreadFrom(shadow, [from as Vec3]), keepClear) : partTargets,
-    loose: [{ items: [{ item: part, x: 0, y: 0, rotated: false }], targets: partTargets }],
+    loose: [
+      ...inWay.map(({ items }) => ({ items, targets: partTargets })),
+      ...(part ? [{ items: [{ item: part, x: 0, y: 0, rotated: false }], targets: partTargets }] : []),
+    ],
   });
 };
 

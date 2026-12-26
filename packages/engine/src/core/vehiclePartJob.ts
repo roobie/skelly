@@ -161,12 +161,12 @@ const partMove = (
   moved: Settling | undefined,
   output: VehicleTransfer['output'],
 ): VehicleTransfer => {
-  const carried = moved?.carried ? { carried: moved.carried } : {};
-  if (!output) {
-    return { ...move, ...carried, kind: 'install' };
-  }
-  const keepClear = moved?.keepClear ? { keepClear: moved.keepClear } : {};
-  return { ...move, ...carried, ...keepClear, kind: 'remove', output };
+  const moving = {
+    ...move,
+    ...(moved?.carried ? { carried: moved.carried } : {}),
+    ...(moved?.keepClear ? { keepClear: moved.keepClear } : {}),
+  };
+  return output ? { ...moving, kind: 'remove', output } : { ...moving, kind: 'install' };
 };
 
 /**

@@ -16,7 +16,9 @@ import {
 } from './convexQuery.ts';
 import type { Vec3 } from './coords.ts';
 import { coreMessage } from './coreText.ts';
+import { pilesWhere, planVehicleRemovalPiles } from './furnitureMove.ts';
 import type { Inventory } from './inventory.ts';
+import type { Item } from './items.ts';
 import { type Body, bodyBounds, bodyOverlapsPieces } from './physics.ts';
 import type { SlopeAt } from './rampGround.ts';
 import type { VehicleInstance } from './vehicleInstances.ts';
@@ -41,6 +43,8 @@ type SolidAt = (x: number, y: number, z: number) => boolean;
 export interface SettleSurroundings {
   /** Terrain and furniture. */
   readonly solid: SolidAt;
+  /** The lowest row anything falls to. */
+  readonly floorY: number;
   /** Terrain alone: what the car may be in where it starts, and into the earth of which a held car's tyre may go. */
   readonly terrain: SolidAt;
   /** The terrain's surface, with its slopes. */
@@ -400,6 +404,7 @@ export const planSettling = (
     incoming: sourcesOf(registry, vehicle, after, incomingWheels(registry, vehicle, after)),
     hubs,
     onWheels: had > 0 && !taking,
+    leaving: vehicle.fittings.find(({ id }) => !after.some((fitting) => fitting.id === id))?.item,
     resting: () =>
       restingFrame(
         { solid: lies ? sources : sourcesOf(registry, vehicle, wheelsOf(registry, after)), hubs },
@@ -443,8 +448,37 @@ interface Tried {
   readonly hubs: readonly Readonly<Vec3>[];
   /** It takes a wheel while it already stands on one. */
   readonly onWheels: boolean;
+  /** The part the job takes off. */
+  readonly leaving: Item | undefined;
   readonly resting: () => RigidPose | Unheld;
 }
+
+/**
+ * Whether what lies in the cells the car covers, and the part it loses, have somewhere in reach to be laid: what
+ * completion does (`vehicleRemoval.ts`), asked without moving anything.
+ */
+const roomBeside = (
+  inventory: Inventory,
+  around: SettleSurroundings,
+  { keepClear, leaving }: { keepClear: SolidAt; leaving: Item | undefined },
+): boolean => {
+  const inWay = pilesWhere(inventory, keepClear);
+  if (inWay.length === 0) {
+    return true;
+  }
+  const feet = inventory.dropFeet();
+  return (
+    feet !== undefined &&
+    Array.isArray(
+      planVehicleRemovalPiles(
+        { inventory, feet, minY: around.floorY, terrainSolid: around.solid, keepClear },
+        [],
+        leaving,
+        inWay,
+      ),
+    )
+  );
+};
 
 /** The cells on and under the car as it stands, which `occupied` claims, and as it will at `next`. */
 const coveredAt = (
@@ -498,7 +532,7 @@ const movedTo = (inventory: Inventory, around: SettleSurroundings, tried: Tried)
   if (around.seatedIn() === vehicleId) {
     return somebodyIn(registry, 'player');
   }
-  if ([...cells.values()].some((cell) => inventory.pileAt(cell))) {
+  if (!roomBeside(inventory, around, { keepClear, leaving: tried.leaving })) {
     return { refusal: coreMessage(registry, 'carClearFirst') };
   }
   const way = { standing, sources, from: frame, to: next };

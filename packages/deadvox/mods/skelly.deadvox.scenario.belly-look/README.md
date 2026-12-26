@@ -21,8 +21,8 @@ say) or on any other part that doesn't open, then pick the wheel place marked **
 3. Do the same to the truck.
 4. Get into the car on the crown, start it and drive it onto the flank of the hill. Stop there and set the handbrake,
    get out and take its wheels off.
-5. Take three wheels off a car, climb onto its roof, drop something there and climb down. The last wheel is refused.
-   Pick the thing up, and the last wheel comes off.
+5. Take three wheels off a car, climb onto its roof, drop something there and climb down. Take the last wheel: the
+   car comes down and the thing lies beside it.
 
 Judge:
 
@@ -30,4 +30,5 @@ Judge:
   in the ground, no lean on flat ground;
 - whether on the slope it lies along the ground;
 - whether the step down and the step up read as the jack's work, or as a jump;
-- whether it is clear why a wheel is refused when something lies on or under the car or somebody is in the way.
+- whether a thing laid beside the car is where you would look for it;
+- whether it is clear why a wheel is refused when somebody is in the way.
