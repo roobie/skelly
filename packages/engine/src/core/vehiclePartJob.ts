@@ -13,6 +13,7 @@ import {
   type PlannedVehicleSite,
   startSpareRefusal,
 } from './partService.ts';
+import { needsLiftingGear } from './vehicleBlueprint.ts';
 import { copyVehicleWorkPlacement, siteWiring, type VehicleInstance } from './vehicleInstances.ts';
 import type { Settling } from './vehicleSettling.ts';
 
@@ -107,6 +108,9 @@ const partServiceRefusal = (
   const placement = inventory.vehiclePlacementRefusal(vehicleId, target, item.uid);
   if (placement) {
     return placement;
+  }
+  if (needsLiftingGear(registry, item.type)) {
+    return coreMessage(registry, 'partNeedsLifting');
   }
   const { qualities } = inventory.vehiclePlacementService(vehicleId, target, item.uid)!;
   const status = toolSkillStatus({ skills: {}, qualities: { ...qualities } }, context.snapshot, context.character);

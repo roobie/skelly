@@ -519,6 +519,7 @@
         "outOfReach": "I can't reach it",
         "partCount": "I can't move {count} of {total}",
         "partDoesNotFit": "It doesn't fit there",
+        "partNeedsLifting": "It takes lifting gear",
         "partNeedsSupport": "Nothing holds it there",
         "partSupportsOthers": "Another part rests on it",
         "placementBothEnds": "both ends",
