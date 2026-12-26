@@ -484,14 +484,178 @@ const conditionStepWearValid = (wearPerUse: number, ceiling: number): boolean =>
   return kMin * wearPerUse < 1 - EPSILON;
 };
 
-const finiteShotsForAmmo = (world: WorldSources, state: RepairTargetState, ammoList: readonly string[]): number => {
-  let shots = 0;
-  for (const ammo of ammoList) {
-    if (state.items.has(ammo) || world.startCartridges.has(ammo)) {
-      shots += world.finiteItemCaps.get(ammo) ?? 1;
+const derivedAmmoYieldForSet = (
+  index: StaticReachabilityIndex,
+  itemId: string,
+  ammoSet: ReadonlySet<string>,
+  visiting: Set<string>,
+): number => {
+  if (ammoSet.has(itemId)) {
+    return 1;
+  }
+  if (visiting.has(itemId)) {
+    return 0;
+  }
+  const def = index.registry.items.get(itemId);
+  if (!def) {
+    return 0;
+  }
+  visiting.add(itemId);
+  let best = 0;
+  if (def.unpack) {
+    best = Math.max(best, def.unpack.count * derivedAmmoYieldForSet(index, def.unpack.item, ammoSet, visiting));
+  }
+  if (def.disassembly) {
+    let sum = 0;
+    for (const row of def.disassembly.yields) {
+      sum += row.count * derivedAmmoYieldForSet(index, row.item, ammoSet, visiting);
+    }
+    best = Math.max(best, sum);
+  }
+  if (def.salvage) {
+    let sum = 0;
+    for (const row of def.salvage) {
+      sum += row.count * derivedAmmoYieldForSet(index, row.item, ammoSet, visiting);
+    }
+    best = Math.max(best, sum);
+  }
+  visiting.delete(itemId);
+  return best;
+};
+
+const maxJointAmmoShotsForCalibre = (
+  index: StaticReachabilityIndex,
+  world: WorldSources,
+  state: RepairTargetState,
+  ammoList: readonly string[],
+): number => {
+  const ammoSet = new Set(ammoList.filter((a) => state.items.has(a) || world.startCartridges.has(a)));
+  if (ammoSet.size === 0) {
+    return 0;
+  }
+  // If any compatible ammo is craftable via a recipe, allow optimistic finite count here (joint recipe/constructive
+  // admission verifies exact multiplicity when components are finite).
+  for (const ammo of ammoSet) {
+    const recipes = index.recipesByResultItem.get(ammo) ?? [];
+    if (recipes.length > 0 && (world.finiteItemCaps.get(ammo) ?? 0) === 0) {
+      return MAX_FINITE_STOCK;
     }
   }
-  return shots;
+  const yieldMemo = new Map<string, number>();
+  const itemShots = (itemId: string): number => {
+    const cached = yieldMemo.get(itemId);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const y = derivedAmmoYieldForSet(index, itemId, ammoSet, new Set());
+    yieldMemo.set(itemId, y);
+    return y;
+  };
+  let total = 0;
+  for (const [itemId, cap] of world.directFiniteItemCaps) {
+    const y = itemShots(itemId);
+    if (y > 0 && cap > 0) {
+      if (cap === Number.POSITIVE_INFINITY) {
+        return Number.POSITIVE_INFINITY;
+      }
+      total = Math.min(MAX_FINITE_STOCK, total + cap * y);
+    }
+  }
+  // Also include removable vehicle stowed/fitted parts if any directly provide compatible ammo.
+  const budgetMemo = new Map<string, number>();
+  const budgetMaxShots = (budgetId: string, visiting: Set<string>): number => {
+    const cached = budgetMemo.get(budgetId);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const budget = world.lootRollBudgets.get(budgetId);
+    if (!budget || visiting.has(budgetId)) {
+      return 0;
+    }
+    visiting.add(budgetId);
+    let best = 0;
+    for (const opt of budget.options) {
+      let optTotal = 0;
+      for (const e of opt.items) {
+        const y = itemShots(e.item);
+        if (y > 0) {
+          optTotal = Math.min(MAX_FINITE_STOCK, optTotal + e.count * y);
+        }
+      }
+      for (const sub of opt.subRolls) {
+        const subMax = budgetMaxShots(sub.budgetId, visiting);
+        if (subMax > 0) {
+          optTotal = Math.min(MAX_FINITE_STOCK, optTotal + subMax * sub.count);
+        }
+      }
+      if (optTotal > best) {
+        best = optTotal;
+      }
+    }
+    visiting.delete(budgetId);
+    budgetMemo.set(budgetId, best);
+    return best;
+  };
+  for (const budget of world.lootRollBudgets.values()) {
+    if (budget.initialRolls > 0) {
+      const perRoll = budgetMaxShots(budget.id, new Set());
+      if (perRoll > 0) {
+        total = Math.min(MAX_FINITE_STOCK, total + perRoll * budget.initialRolls);
+      }
+    }
+  }
+  const groupMemo = new Map<string, number>();
+  const groupMaxShots = (groupId: string, visiting: Set<string>): number => {
+    const cached = groupMemo.get(groupId);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const group = world.placementChoiceGroups.get(groupId);
+    if (!group || visiting.has(groupId)) {
+      return 0;
+    }
+    visiting.add(groupId);
+    const draws = group.initialCount ?? 1;
+    const perVariant = group.variants.map((v, vIdx) => {
+      let vSum = 0;
+      for (const e of v.items) {
+        const y = itemShots(e.item);
+        if (y > 0) {
+          vSum = Math.min(MAX_FINITE_STOCK, vSum + e.count * y);
+        }
+      }
+      for (const r of v.lootRolls) {
+        const perRoll = budgetMaxShots(r.budgetId, new Set());
+        if (perRoll > 0) {
+          vSum = Math.min(MAX_FINITE_STOCK, vSum + perRoll * r.rolls);
+        }
+      }
+      for (const c of v.childGroups) {
+        vSum = Math.min(MAX_FINITE_STOCK, vSum + groupMaxShots(c, visiting));
+      }
+      return { val: vSum, cap: group.variantCaps?.[vIdx] ?? draws };
+    });
+    visiting.delete(groupId);
+    perVariant.sort((a, b) => b.val - a.val);
+    let rem = draws;
+    let best = 0;
+    for (const entry of perVariant) {
+      if (rem <= 0 || entry.val <= 0) {
+        break;
+      }
+      const take = Math.min(rem, entry.cap);
+      best = Math.min(MAX_FINITE_STOCK, best + entry.val * take);
+      rem -= take;
+    }
+    groupMemo.set(groupId, best);
+    return best;
+  };
+  for (const group of world.placementChoiceGroups.values()) {
+    if (group.root) {
+      total = Math.min(MAX_FINITE_STOCK, total + groupMaxShots(group.id, new Set()));
+    }
+  }
+  return total;
 };
 
 const attachmentWearStatus = (params: {
@@ -521,7 +685,7 @@ const attachmentWearStatus = (params: {
     if (ammoList.some((ammo) => replenishingItems.has(ammo))) {
       return { any: true, recurring: true };
     }
-    if (finiteShotsForAmmo(world, state, ammoList) >= kMin) {
+    if (maxJointAmmoShotsForCalibre(index, world, state, ammoList) >= kMin) {
       any = true;
     }
   }
@@ -1000,7 +1164,8 @@ interface MutableFinitePool {
   readonly consumableCells: Map<string, ConsumableCellBin[]>;
   readonly powerGenFuel: Map<string, number>;
   readonly powerBatWh: Map<string, number>;
-  readonly committedChoices: Map<string, number>;
+  /** Count of committed picks per `(groupId, variantIdx)`, keyed by `${groupId}\0${variantIdx}`. */
+  readonly committedChoiceCounts: Map<string, number>;
   readonly unlockedConditionals: Set<number>;
   readonly damagedItems: Map<string, DamagedItemSlot[]>;
   readonly damagedFurniture: Map<string, DamagedFurnitureSlot[]>;
@@ -1008,13 +1173,35 @@ interface MutableFinitePool {
   readonly embeddedDonors: EmbeddedDonorPoolEntry[];
 }
 
+const committedChoiceKey = (groupId: string, variantIdx: number): string => `${groupId}\0${variantIdx}`;
+
+const getCommittedChoiceCount = (pool: MutableFinitePool, groupId: string, variantIdx: number): number =>
+  pool.committedChoiceCounts.get(committedChoiceKey(groupId, variantIdx)) ?? 0;
+
+const incCommittedChoiceCount = (pool: MutableFinitePool, groupId: string, variantIdx: number, delta = 1): void => {
+  const key = committedChoiceKey(groupId, variantIdx);
+  pool.committedChoiceCounts.set(key, (pool.committedChoiceCounts.get(key) ?? 0) + delta);
+};
+
+const choiceVariantRemainingCap = (
+  pool: MutableFinitePool,
+  group: PlacementChoiceGroup | undefined,
+  variantIdx: number,
+): number => {
+  if (!group?.variantCaps) {
+    return Number.POSITIVE_INFINITY;
+  }
+  const cap = group.variantCaps[variantIdx] ?? group.initialCount ?? 1;
+  return Math.max(0, cap - getCommittedChoiceCount(pool, group.id, variantIdx));
+};
+
 const cloneFinitePool = (pool: MutableFinitePool): MutableFinitePool => ({
   stock: new Map(pool.stock),
   liquids: new Map(pool.liquids),
   consumableCells: new Map([...pool.consumableCells].map(([k, list]) => [k, list.map((b) => ({ ...b }))])),
   powerGenFuel: new Map(pool.powerGenFuel),
   powerBatWh: new Map(pool.powerBatWh),
-  committedChoices: new Map(pool.committedChoices),
+  committedChoiceCounts: new Map(pool.committedChoiceCounts),
   unlockedConditionals: new Set(pool.unlockedConditionals),
   damagedItems: new Map([...pool.damagedItems].map(([k, list]) => [k, list.map((s) => ({ ...s }))])),
   damagedFurniture: new Map([...pool.damagedFurniture].map(([k, list]) => [k, list.map((s) => ({ ...s }))])),
@@ -1358,7 +1545,7 @@ const isWitnessReadyInPool = (
   witness: PowerGridWitness,
 ): boolean => {
   for (const tag of witness.exclusiveChoices) {
-    if (pool.committedChoices.get(tag.group) !== tag.variant) {
+    if (getCommittedChoiceCount(pool, tag.group, tag.variant) < (tag.minCount ?? 1)) {
       return false;
     }
   }
@@ -1584,12 +1771,13 @@ const applyLootOptionItemsToPool = (params: {
 
 const applyLootOptionToPool = (params: {
   readonly index: StaticReachabilityIndex;
+  readonly world?: WorldSources | undefined;
   readonly pool: MutableFinitePool;
   readonly option: LootRollOption;
   readonly rolls: number;
   readonly cone?: RelevanceCone | undefined;
 }): void => {
-  const { index, pool, option, rolls, cone } = params;
+  const { index, world, pool, option, rolls, cone } = params;
   applyLootOptionItemsToPool({ index, pool, items: option.items, rolls, cone });
   for (const liq of option.liquids) {
     if (!cone || cone.liquids.has(liq.liquid)) {
@@ -1606,6 +1794,19 @@ const applyLootOptionToPool = (params: {
       addStock(pool.stock, `${LOOT_PREFIX}${sub.budgetId}`, scaleRollAmount(sub.count, rolls));
     }
   }
+  for (const emb of option.embeddedDonors ?? []) {
+    addEmbeddedDonorToPool(
+      pool,
+      emb.item,
+      { ...emb.donor, count: scaleRollAmount(emb.donor.count, rolls) },
+      cone,
+    );
+  }
+  for (const actorId of option.actorTypes ?? []) {
+    if ((!cone || cone.actorDamageIds.has(actorId)) && !world?.replenishingActors.has(actorId)) {
+      addStock(pool.stock, `${ACTOR_DMG_PREFIX}${actorId}`, scaleRollAmount(1, rolls));
+    }
+  }
 };
 
 const applyVariantFurnitureToPool = (params: {
@@ -1614,20 +1815,22 @@ const applyVariantFurnitureToPool = (params: {
   readonly pool: MutableFinitePool;
   readonly list: readonly { readonly furniture: string; readonly count: number }[];
   readonly prefix: string;
+  readonly multiplier: number;
   readonly cone?: RelevanceCone | undefined;
 }): void => {
-  const { index, world, pool, list, prefix, cone } = params;
+  const { index, world, pool, list, prefix, multiplier, cone } = params;
   for (const f of list) {
     if (cone && !cone.furniture.has(f.furniture)) {
       continue;
     }
+    const total = scaleRollAmount(f.count, multiplier);
     if ((world.destructibleFurnitureCounts.get(f.furniture) ?? 0) > 0) {
-      addStock(pool.stock, `${prefix}${f.furniture}`, f.count);
+      addStock(pool.stock, `${prefix}${f.furniture}`, total);
       for (const slot of index.partBlueprintByFurniture.get(f.furniture)?.slots ?? []) {
-        addStock(pool.stock, `${SLOT_PREFIX}${f.furniture}:${slot.id}`, f.count);
+        addStock(pool.stock, `${SLOT_PREFIX}${f.furniture}:${slot.id}`, total);
       }
     } else {
-      addStock(pool.stock, `${FURN_ESS_PREFIX}${f.furniture}`, f.count);
+      addStock(pool.stock, `${FURN_ESS_PREFIX}${f.furniture}`, total);
     }
   }
 };
@@ -1657,25 +1860,27 @@ const applyVariantResourcesToPool = (params: {
   readonly world: WorldSources;
   readonly pool: MutableFinitePool;
   readonly variant: PlacementVariantDelta;
+  readonly multiplier: number;
   readonly cone?: RelevanceCone | undefined;
 }): void => {
-  const { index, world, pool, variant, cone } = params;
+  const { index, world, pool, variant, multiplier, cone } = params;
   for (const entry of variant.items) {
+    const total = scaleRollAmount(entry.count, multiplier);
     if (!cone || cone.items.has(entry.item)) {
-      addStock(pool.stock, entry.item, entry.count);
+      addStock(pool.stock, entry.item, total);
     }
     creditConsumableToPool({
       index,
       pool,
       itemId: entry.item,
-      count: entry.count,
+      count: total,
       chargeShare: entry.chargeShare ?? 1,
       cone,
     });
   }
   for (const liq of variant.liquids) {
     if (!cone || cone.liquids.has(liq.liquid)) {
-      addStock(pool.liquids, liq.liquid, liq.volumeMicrolitres, MAX_LIQUID_STOCK);
+      addStock(pool.liquids, liq.liquid, scaleRollAmount(liq.volumeMicrolitres, multiplier), MAX_LIQUID_STOCK);
     }
   }
   applyVariantFurnitureToPool({
@@ -1684,20 +1889,30 @@ const applyVariantResourcesToPool = (params: {
     pool,
     list: variant.removableFurniture,
     prefix: FURN_REM_PREFIX,
+    multiplier,
     cone,
   });
-  applyVariantFurnitureToPool({ index, world, pool, list: variant.fixedFurniture, prefix: FURN_FIXED_PREFIX, cone });
+  applyVariantFurnitureToPool({
+    index,
+    world,
+    pool,
+    list: variant.fixedFurniture,
+    prefix: FURN_FIXED_PREFIX,
+    multiplier,
+    cone,
+  });
 };
 
 const applyVariantDamagedToPool = (
   index: StaticReachabilityIndex,
   pool: MutableFinitePool,
   variant: PlacementVariantDelta,
+  multiplier: number,
   cone?: RelevanceCone,
 ): void => {
   for (const dmg of variant.damagedItems) {
     if (!cone || cone.damagedItems.has(dmg.item)) {
-      addDamagedItemSlot(pool.damagedItems, dmg.item, dmg.count, dmg.condition);
+      addDamagedItemSlot(pool.damagedItems, dmg.item, scaleRollAmount(dmg.count, multiplier), dmg.condition);
     }
   }
   for (const dmg of variant.damagedFurniture) {
@@ -1709,7 +1924,7 @@ const applyVariantDamagedToPool = (
       addDamagedFurnitureSlot({
         map: pool.damagedFurniture,
         furnitureId: dmg.furniture,
-        count: dmg.count,
+        count: scaleRollAmount(dmg.count, multiplier),
         damage: dmg.wear * def.breach.durability,
         durability: def.breach.durability,
       });
@@ -1718,26 +1933,44 @@ const applyVariantDamagedToPool = (
 };
 
 const applyVariantExtrasToPool = (
+  world: WorldSources,
   pool: MutableFinitePool,
   variant: PlacementVariantDelta,
+  multiplier: number,
   cone?: RelevanceCone,
 ): void => {
   for (const b of variant.boardings) {
     if (!cone || cone.boardings.has(b.boarding)) {
-      addStock(pool.stock, `${BOARDING_PREFIX}${b.boarding}`, b.count);
+      addStock(pool.stock, `${BOARDING_PREFIX}${b.boarding}`, scaleRollAmount(b.count, multiplier));
     }
   }
   for (const roll of variant.lootRolls) {
     if (!cone || cone.lootBudgets.has(roll.budgetId)) {
-      addStock(pool.stock, `${LOOT_PREFIX}${roll.budgetId}`, roll.rolls);
+      addStock(pool.stock, `${LOOT_PREFIX}${roll.budgetId}`, scaleRollAmount(roll.rolls, multiplier));
     }
   }
   for (const emb of variant.embeddedDonors) {
-    addEmbeddedDonorToPool(pool, emb.item, emb.donor, cone);
+    addEmbeddedDonorToPool(
+      pool,
+      emb.item,
+      { ...emb.donor, count: scaleRollAmount(emb.donor.count, multiplier) },
+      cone,
+    );
+  }
+  for (const blockId of variant.blocks) {
+    if (!cone || cone.blocks.has(blockId)) {
+      pool.stock.set(`${BLOCK_PREFIX}${blockId}`, Number.POSITIVE_INFINITY);
+    }
+  }
+  for (const entry of variant.actorTypes) {
+    if ((!cone || cone.actorDamageIds.has(entry.actor)) && !world.replenishingActors.has(entry.actor)) {
+      addStock(pool.stock, `${ACTOR_DMG_PREFIX}${entry.actor}`, scaleRollAmount(entry.count, multiplier));
+    }
   }
   for (const childId of variant.childGroups) {
     if (!cone || cone.choiceGroups.has(childId)) {
-      addStock(pool.stock, `${CHOICE_PREFIX}${childId}`, 1);
+      const childDraws = world.placementChoiceGroups.get(childId)?.initialCount ?? 1;
+      addStock(pool.stock, `${CHOICE_PREFIX}${childId}`, scaleRollAmount(childDraws, multiplier));
     }
   }
 };
@@ -1749,13 +1982,17 @@ const applyVariantDeltaToPool = (params: {
   readonly groupId: string;
   readonly variantIdx: number;
   readonly variant: PlacementVariantDelta;
+  readonly count?: number | undefined;
   readonly cone?: RelevanceCone | undefined;
 }): void => {
-  const { index, world, pool, groupId, variantIdx, variant, cone } = params;
-  pool.committedChoices.set(groupId, variantIdx);
-  applyVariantResourcesToPool({ index, world, pool, variant, cone });
-  applyVariantDamagedToPool(index, pool, variant, cone);
-  applyVariantExtrasToPool(pool, variant, cone);
+  const { index, world, pool, groupId, variantIdx, variant, count = 1, cone } = params;
+  if (count <= 0) {
+    return;
+  }
+  incCommittedChoiceCount(pool, groupId, variantIdx, count);
+  applyVariantResourcesToPool({ index, world, pool, variant, multiplier: count, cone });
+  applyVariantDamagedToPool(index, pool, variant, count, cone);
+  applyVariantExtrasToPool(world, pool, variant, count, cone);
 };
 
 const recipeAwardsFor = (registry: Registry, recipe: RecipeDef): PracticeAward[] => {
@@ -1825,6 +2062,8 @@ interface RelevanceCone {
   readonly repeatableRecipes: Set<RecipeDef>;
   /** Deduplicated per `(calibre, role)` with explicit long-gun eligibility flag. */
   readonly shotCalibres: Map<string, Map<string, CalibreRoleAwards>>;
+  /** Calibres whose `spent_case_<cal>` is consumed by a recipe/recovery in this cone (even with zero firearm practice). */
+  readonly caseProductionCalibres: Set<string>;
   /** Items consumed ONLY by firearm shots (never by any recipe, recovery, attachment wear, or tool in the cone). */
   readonly pureShotAmmo: Set<string>;
 }
@@ -1853,6 +2092,7 @@ const emptyCone = (roles: string[]): RelevanceCone => ({
   trainingRecipes: new Set(),
   repeatableRecipes: new Set(),
   shotCalibres: new Map(),
+  caseProductionCalibres: new Set(),
   pureShotAmmo: new Set(),
 });
 
@@ -2590,6 +2830,22 @@ const expandConeItem = (ctx: ConeBuildCtx, cone: RelevanceCone, itemId: string, 
   }
   expandConeItemFurnitureAndBoardings(ctx, cone, itemId, handles);
   expandConeItemVehicles(ctx, cone, itemId, handles);
+  const caseCal = index.calibreBySpentCase.get(itemId);
+  if (caseCal !== undefined && !cone.caseProductionCalibres.has(caseCal)) {
+    const guns = (index.firearmsByCalibre.get(caseCal) ?? []).filter((g) => ctx.state.items.has(g));
+    const ammos = (index.ammoByCalibre.get(caseCal) ?? []).filter(
+      (a) => ctx.state.items.has(a) || ctx.state.cartridges.has(a),
+    );
+    if (guns.length > 0 && ammos.length > 0) {
+      cone.caseProductionCalibres.add(caseCal);
+      for (const g of guns) {
+        handles.addItem(g);
+      }
+      for (const a of ammos) {
+        handles.addItem(a);
+      }
+    }
+  }
 };
 
 const expandConeLiquid = (ctx: ConeBuildCtx, cone: RelevanceCone, liq: string, handles: ConeEnqueueHandles): void => {
@@ -2633,6 +2889,10 @@ const markConeLootBudgets = (world: WorldSources, cone: RelevanceCone): void => 
         opt.items.some((e) => cone.items.has(e.item)) ||
         opt.liquids.some((l) => cone.liquids.has(l.liquid)) ||
         opt.damagedItems.some((d) => cone.damagedItems.has(d.item)) ||
+        (opt.embeddedDonors ?? []).some(
+          (e) => cone.items.has(e.item) || e.donor.liquids.some((l) => cone.liquids.has(l.liquid)),
+        ) ||
+        (opt.actorTypes ?? []).some((a) => cone.actorDamageIds.has(a)) ||
         opt.subRolls.some((s) => checkBudget(s.budgetId, visiting)),
     );
     visiting.delete(budgetId);
@@ -2660,6 +2920,8 @@ const variantTouchesCone = (
   v.fixedFurniture.some((f) => cone.furniture.has(f.furniture)) ||
   v.boardings.some((b) => cone.boardings.has(b.boarding)) ||
   v.embeddedDonors.some((e) => cone.items.has(e.item) || e.donor.liquids.some((l) => cone.liquids.has(l.liquid))) ||
+  v.blocks.some((b) => cone.blocks.has(b)) ||
+  v.actorTypes.some((a) => cone.actorDamageIds.has(a.actor)) ||
   v.lootRolls.some((r) => cone.lootBudgets.has(r.budgetId)) ||
   v.childGroups.some((c) => checkGroup(c));
 
@@ -2742,6 +3004,9 @@ const classifyConePureShotAmmo = (index: StaticReachabilityIndex, cone: Relevanc
     }
   }
   for (const cal of cone.shotCalibres.keys()) {
+    if (cone.caseProductionCalibres.has(cal)) {
+      continue;
+    }
     for (const ammo of index.ammoByCalibre.get(cal) ?? []) {
       if (cone.items.has(ammo) && !nonShotUsedItems.has(ammo)) {
         cone.pureShotAmmo.add(ammo);
@@ -2981,6 +3246,7 @@ const mergeCones = (target: RelevanceCone, src: RelevanceCone): void => {
   addAll(target.recipes, src.recipes);
   addAll(target.trainingRecipes, src.trainingRecipes);
   addAll(target.repeatableRecipes, src.repeatableRecipes);
+  addAll(target.caseProductionCalibres, src.caseProductionCalibres);
   addAll(target.pureShotAmmo, src.pureShotAmmo);
   for (const [gId, variants] of src.witnessChoiceTags) {
     let set = target.witnessChoiceTags.get(gId);
@@ -3036,6 +3302,16 @@ const projectedOptionSignature = (opt: LootRollOption, cone: RelevanceCone): str
     .map((d) => `d:${d.item}@${canonNum(d.condition)}=${d.count}`)
     .sort(compareCodeUnits);
   parts.push(...dmgs);
+  const embs = (opt.embeddedDonors ?? [])
+    .filter((e) => cone.items.has(e.item) || e.donor.liquids.some((l) => cone.liquids.has(l.liquid)))
+    .map((e) => embeddedDonorSignature(e.item, e.donor))
+    .sort(compareCodeUnits);
+  parts.push(...embs);
+  const acts = (opt.actorTypes ?? [])
+    .filter((a) => cone.actorDamageIds.has(a))
+    .map((a) => `act:${a}`)
+    .sort(compareCodeUnits);
+  parts.push(...acts);
   const subs = opt.subRolls
     .filter((s) => cone.lootBudgets.has(s.budgetId))
     .map((s) => `s:${s.budgetId}=${s.count}`)
@@ -3133,6 +3409,16 @@ const projectedVariantSignature = (
   }
   appendVariantItemsAndLiquids(v, cone, parts);
   appendVariantFurnitureAndBoardings(v, cone, parts);
+  for (const b of v.blocks) {
+    if (cone.blocks.has(b)) {
+      parts.push(`blk:${b}`);
+    }
+  }
+  for (const a of v.actorTypes) {
+    if (cone.actorDamageIds.has(a.actor)) {
+      parts.push(`act:${a.actor}=${a.count}`);
+    }
+  }
   for (const r of v.lootRolls) {
     if (cone.lootBudgets.has(r.budgetId)) {
       parts.push(`r:${r.budgetId}=${r.rolls}`);
@@ -3150,10 +3436,11 @@ const projectedVariantSignature = (
 const pruneVariantsForCone = (group: PlacementChoiceGroup, cone: RelevanceCone): PrunedChoiceVariant[] => {
   const seen = new Set<string>();
   const unique: PrunedChoiceVariant[] = [];
+  const preserveCappedDuplicates = group.variantCaps !== undefined;
   for (let variantIdx = 0; variantIdx < group.variants.length; variantIdx += 1) {
     const variant = group.variants[variantIdx]!;
     const sig = projectedVariantSignature(group.id, variantIdx, variant, cone);
-    if (sig === '' || seen.has(sig)) {
+    if (sig === '' || (!preserveCappedDuplicates && seen.has(sig))) {
       continue;
     }
     seen.add(sig);
@@ -4054,6 +4341,16 @@ const projectPoolForCone = (params: {
     }
   }
   const { powerGenFuel, powerBatWh } = seedConeWitnessPowerMaps(state, cone);
+  for (const [k, v] of basePool.powerGenFuel) {
+    if (cone.powerGenIds.has(k)) {
+      powerGenFuel.set(k, v <= EPSILON ? 0 : v);
+    }
+  }
+  for (const [k, v] of basePool.powerBatWh) {
+    if (cone.powerBatIds.has(k)) {
+      powerBatWh.set(k, v <= EPSILON ? 0 : v);
+    }
+  }
   const damagedItems = projectDamagedMap(basePool.damagedItems, cone.damagedItems);
   const damagedFurniture = projectDamagedMap(basePool.damagedFurniture, cone.damagedFurniture);
   const damagedBlocks = projectDamagedMap(basePool.damagedBlocks, cone.damagedBlocks);
@@ -4072,7 +4369,7 @@ const projectPoolForCone = (params: {
     consumableCells,
     powerGenFuel,
     powerBatWh,
-    committedChoices: new Map(),
+    committedChoiceCounts: new Map(),
     unlockedConditionals: new Set(),
     damagedItems,
     damagedFurniture,
@@ -4166,7 +4463,11 @@ interface ProjectedKeys {
   readonly damagedBlockKeys: readonly string[];
 }
 
-const buildProjectedKeys = (cone: RelevanceCone, index: StaticReachabilityIndex): ProjectedKeys => {
+const buildProjectedKeys = (
+  cone: RelevanceCone,
+  index: StaticReachabilityIndex,
+  world: WorldSources,
+): ProjectedKeys => {
   const stockKeySet = new Set<string>();
   for (const id of cone.items) {
     stockKeySet.add(id);
@@ -4197,6 +4498,12 @@ const buildProjectedKeys = (cone: RelevanceCone, index: StaticReachabilityIndex)
   for (const aId of cone.actorDamageIds) {
     stockKeySet.add(`${ACTOR_DMG_PREFIX}${aId}`);
   }
+  const trackedChoiceGroups = new Set<string>(cone.witnessChoiceTags.keys());
+  for (const gId of cone.choiceGroups) {
+    if (world.placementChoiceGroups.get(gId)?.variantCaps !== undefined) {
+      trackedChoiceGroups.add(gId);
+    }
+  }
   return {
     roles: [...cone.roles].sort(compareCodeUnits),
     stockKeys: [...stockKeySet].sort(compareCodeUnits),
@@ -4204,7 +4511,7 @@ const buildProjectedKeys = (cone: RelevanceCone, index: StaticReachabilityIndex)
     consumableKeys: [...cone.consumables].sort(compareCodeUnits),
     powerGenKeys: [...cone.powerGenIds].sort(compareCodeUnits),
     powerBatKeys: [...cone.powerBatIds].sort(compareCodeUnits),
-    witnessChoiceGroupKeys: [...cone.witnessChoiceTags.keys()].sort(compareCodeUnits),
+    witnessChoiceGroupKeys: [...trackedChoiceGroups].sort(compareCodeUnits),
     damagedItemKeys: [...cone.damagedItems].sort(compareCodeUnits),
     damagedFurnitureKeys: [...cone.damagedFurniture].sort(compareCodeUnits),
     damagedBlockKeys: [...cone.damagedBlocks].sort(compareCodeUnits),
@@ -4238,10 +4545,32 @@ const appendDiscreteCellAndChoiceKeys = (pool: MutableFinitePool, keys: Projecte
       parts.push(`cc:${k}=${bins.join(',')}`);
     }
   }
-  for (const gId of keys.witnessChoiceGroupKeys) {
-    const v = pool.committedChoices.get(gId);
-    if (v !== undefined) {
-      parts.push(`ch:${gId}=${v}`);
+  if (keys.witnessChoiceGroupKeys.length > 0 && pool.committedChoiceCounts.size > 0) {
+    const tracked = new Set(keys.witnessChoiceGroupKeys);
+    const byGroup = new Map<string, string[]>();
+    for (const [k, cnt] of pool.committedChoiceCounts) {
+      if (cnt <= 0) {
+        continue;
+      }
+      const sep = k.indexOf('\0');
+      const gId = k.slice(0, sep);
+      if (!tracked.has(gId)) {
+        continue;
+      }
+      const vIdx = k.slice(sep + 1);
+      let list = byGroup.get(gId);
+      if (!list) {
+        list = [];
+        byGroup.set(gId, list);
+      }
+      list.push(`${vIdx}:${cnt}`);
+    }
+    for (const gId of keys.witnessChoiceGroupKeys) {
+      const entries = byGroup.get(gId);
+      if (entries && entries.length > 0) {
+        entries.sort(compareCodeUnits);
+        parts.push(`ch:${gId}=${entries.join(',')}`);
+      }
     }
   }
   if (pool.unlockedConditionals.size > 0) {
@@ -4389,15 +4718,11 @@ const replaceCellCharge = (params: {
 const applyPowerRunResultToPool = (pool: MutableFinitePool, res: PowerWitnessRunResult): void => {
   pool.powerGenFuel.clear();
   for (const [k, v] of res.nextGenOwnFuelLitres) {
-    if (v > EPSILON) {
-      pool.powerGenFuel.set(k, v);
-    }
+    pool.powerGenFuel.set(k, v <= EPSILON ? 0 : v);
   }
   pool.powerBatWh.clear();
   for (const [k, v] of res.nextBatteryStoredWh) {
-    if (v > EPSILON) {
-      pool.powerBatWh.set(k, v);
-    }
+    pool.powerBatWh.set(k, v <= EPSILON ? 0 : v);
   }
   pool.liquids.clear();
   for (const [k, v] of res.nextLiquidVolumeMicrolitres) {
@@ -4447,6 +4772,7 @@ type WitnessSupplyStep =
   | { readonly kind: 'vehicle'; readonly vIdx: number; readonly fitId: string }
   | { readonly kind: 'item'; readonly itemId: string }
   | { readonly kind: 'recipe'; readonly recipe: RecipeDef }
+  | { readonly kind: 'shot'; readonly calibre: string }
   | { readonly kind: 'charger'; readonly chargerId: string; readonly cellId: string };
 
 /**
@@ -4542,12 +4868,12 @@ export class SkillProgressionEngine {
     }
     for (const group of world.placementChoiceGroups.values()) {
       if (group.root) {
-        addStock(stock, `${CHOICE_PREFIX}${group.id}`, 1);
+        addStock(stock, `${CHOICE_PREFIX}${group.id}`, group.initialCount ?? 1);
       }
     }
-    for (const actorId of world.actorTypes) {
-      if (!world.replenishingActors.has(actorId)) {
-        addStock(stock, `${ACTOR_DMG_PREFIX}${actorId}`, 1);
+    for (const [actorId, count] of world.directActorDamageCounts) {
+      if (count > 0 && !world.replenishingActors.has(actorId)) {
+        addStock(stock, `${ACTOR_DMG_PREFIX}${actorId}`, count);
       }
     }
   }
@@ -4559,7 +4885,7 @@ export class SkillProgressionEngine {
       addStock(stock, item, cap);
     }
     this.seedFurnitureStock(stock);
-    for (const blockId of world.placedBlocks) {
+    for (const blockId of world.directPlacedBlocks) {
       stock.set(`${BLOCK_PREFIX}${blockId}`, Number.POSITIVE_INFINITY);
     }
     for (const [boardingId, count] of world.directPlacedBoardingCounts) {
@@ -4632,7 +4958,7 @@ export class SkillProgressionEngine {
       consumableCells,
       powerGenFuel: new Map(),
       powerBatWh: new Map(),
-      committedChoices: new Map(),
+      committedChoiceCounts: new Map(),
       unlockedConditionals: new Set(),
       damagedItems,
       damagedFurniture: this.initDamagedFurniturePool(),
@@ -5614,20 +5940,27 @@ export class SkillProgressionEngine {
     let changed = false;
     for (const gId of cone.choiceGroups) {
       const key = `${CHOICE_PREFIX}${gId}`;
-      if ((pool.stock.get(key) ?? 0) < 1) {
+      const rem = pool.stock.get(key) ?? 0;
+      if (rem < 1) {
         continue;
       }
-      const variants = prunedGroups.get(gId) ?? [];
-      if (variants.length <= 1) {
-        spendStock(pool.stock, key, 1);
-        if (variants.length === 1) {
+      const group = this.world.placementChoiceGroups.get(gId);
+      const eligible = (prunedGroups.get(gId) ?? []).filter(
+        (pv) => choiceVariantRemainingCap(pool, group, pv.variantIdx) >= 1,
+      );
+      if (eligible.length <= 1) {
+        pool.stock.delete(key);
+        if (eligible.length === 1) {
+          const only = eligible[0]!;
+          const take = Math.min(rem, choiceVariantRemainingCap(pool, group, only.variantIdx));
           applyVariantDeltaToPool({
             index: this.index,
             world: this.world,
             pool,
             groupId: gId,
-            variantIdx: variants[0]!.variantIdx,
-            variant: variants[0]!.variant,
+            variantIdx: only.variantIdx,
+            variant: only.variant,
+            count: take,
             cone,
           });
         }
@@ -5653,7 +5986,7 @@ export class SkillProgressionEngine {
       if (opts.length <= 1) {
         pool.stock.delete(key);
         if (opts.length === 1) {
-          applyLootOptionToPool({ index: this.index, pool, option: opts[0]!, rolls, cone });
+          applyLootOptionToPool({ index: this.index, world: this.world, pool, option: opts[0]!, rolls, cone });
         }
         changed = true;
       }
@@ -5676,7 +6009,7 @@ export class SkillProgressionEngine {
         continue;
       }
       const choicesOk = (cond.exclusiveChoices ?? []).every(
-        (tag) => pool.committedChoices.get(tag.group) === tag.variant,
+        (tag) => getCommittedChoiceCount(pool, tag.group, tag.variant) >= (tag.minCount ?? 1),
       );
       if (!choicesOk) {
         continue;
@@ -5993,16 +6326,34 @@ export class SkillProgressionEngine {
     }
   }
 
-  private emitSingleAttachmentAmmoWear(params: {
+  private isSharedNonShotAmmoInCone(cone: RelevanceCone, ammo: string): boolean {
+    const def = this.index.registry.items.get(ammo);
+    if (def?.disassembly || def?.salvage || def?.unpack || def?.serving?.empty || def?.tool) {
+      return true;
+    }
+    for (const r of cone.recipes) {
+      if (r.components.some((g) => g.some((a) => 'item' in a && a.item === ammo))) {
+        return true;
+      }
+      for (const q of Object.keys(r.qualities)) {
+        if ((this.index.itemsByQuality.get(q) ?? []).some((e) => e.item === ammo)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  private emitAttachmentAmmoAllocation(params: {
     readonly pool: MutableFinitePool;
     readonly prog: ProgSnapshot;
     readonly cone: RelevanceCone;
     readonly itemId: string;
     readonly cal: string;
-    readonly ammo: string;
     readonly spentCase: string;
     readonly isLongGun: boolean;
-    readonly kMin: number;
+    readonly allocation: readonly { readonly ammo: string; readonly count: number }[];
+    readonly totalShots: number;
     readonly nextCond: number;
     readonly atCeiling: DamagedItemSlot | undefined;
     readonly pushChild: (child: {
@@ -6011,20 +6362,85 @@ export class SkillProgressionEngine {
       readonly costDelta: number;
     }) => void;
   }): void {
-    const { pool, prog, cone, itemId, cal, ammo, spentCase, isLongGun, kMin, nextCond, atCeiling, pushChild } = params;
+    const {
+      pool,
+      prog,
+      cone,
+      itemId,
+      cal,
+      spentCase,
+      isLongGun,
+      allocation,
+      totalShots,
+      nextCond,
+      atCeiling,
+      pushChild,
+    } = params;
     const nextPool = cloneFinitePool(pool);
-    if (!spendPoolItem(nextPool, ammo, kMin)) {
-      return;
+    for (const { ammo, count } of allocation) {
+      if (count > 0 && !spendPoolItem(nextPool, ammo, count)) {
+        return;
+      }
     }
-    creditItemToPool({ index: this.index, pool: nextPool, itemId: spentCase, count: kMin, cone });
+    creditItemToPool({ index: this.index, pool: nextPool, itemId: spentCase, count: totalShots, cone });
     if (atCeiling) {
       this.decrementDamagedItemSlot(nextPool, itemId, atCeiling.condition);
     }
     addDamagedItemSlot(nextPool.damagedItems, itemId, 1, nextCond);
     const rawAwards = this.eligibleShotAwardsForCalibre(cone, cal, isLongGun);
-    const scaled = rawAwards.map((a) => ({ ...a, amount: a.amount * kMin }));
+    const scaled = rawAwards.map((a) => ({ ...a, amount: a.amount * totalShots }));
     const nextProg = scaled.length > 0 ? this.stepProg(prog, scaled, cone.roles) : prog;
-    pushChild({ nextProg, nextPool, costDelta: kMin });
+    pushChild({ nextProg, nextPool, costDelta: totalShots });
+  }
+
+  private enumerateSharedAmmoAllocations(
+    shared: readonly { readonly ammo: string; readonly have: number }[],
+    need: number,
+    cap: number,
+  ): { readonly ammo: string; readonly count: number }[][] | undefined {
+    const n = shared.length;
+    const suffixCap = new Array<number>(n + 1).fill(0);
+    for (let i = n - 1; i >= 0; i -= 1) {
+      suffixCap[i] = suffixCap[i + 1]! + Math.min(shared[i]!.have, need);
+    }
+    if (suffixCap[0]! < need) {
+      return [];
+    }
+    const out: { readonly ammo: string; readonly count: number }[][] = [];
+    const cur: { readonly ammo: string; readonly count: number }[] = [];
+    let overflow = false;
+    const dfs = (idx: number, left: number): void => {
+      if (overflow) {
+        return;
+      }
+      if (idx === n - 1) {
+        if (left >= 0 && left <= shared[idx]!.have) {
+          if (out.length >= cap) {
+            overflow = true;
+            return;
+          }
+          const copy = left > 0 ? [...cur, { ammo: shared[idx]!.ammo, count: left }] : [...cur];
+          out.push(copy);
+        }
+        return;
+      }
+      const lo = Math.max(0, left - suffixCap[idx + 1]!);
+      const hi = Math.min(shared[idx]!.have, left);
+      for (let take = hi; take >= lo; take -= 1) {
+        if (take > 0) {
+          cur.push({ ammo: shared[idx]!.ammo, count: take });
+        }
+        dfs(idx + 1, left - take);
+        if (take > 0) {
+          cur.pop();
+        }
+        if (overflow) {
+          return;
+        }
+      }
+    };
+    dfs(0, need);
+    return overflow ? undefined : out;
   }
 
   private emitFiniteAttachmentWearForCalibre(params: {
@@ -6034,6 +6450,8 @@ export class SkillProgressionEngine {
     readonly itemId: string;
     readonly cal: string;
     readonly isLongGun: boolean;
+    readonly startCond: number;
+    readonly wearPerShot: number;
     readonly kMin: number;
     readonly nextCond: number;
     readonly atCeiling: DamagedItemSlot | undefined;
@@ -6045,18 +6463,89 @@ export class SkillProgressionEngine {
       readonly costDelta: number;
     }) => void;
   }): void {
-    const { pool, cal, isLongGun, kMin, replenishingItems, seenCalAmmo } = params;
+    const { pool, cone, cal, isLongGun, startCond, wearPerShot, kMin, nextCond, replenishingItems, seenCalAmmo } =
+      params;
+    const calKey = `${cal}:${isLongGun ? 1 : 0}`;
+    if (seenCalAmmo.has(calKey)) {
+      return;
+    }
+    seenCalAmmo.add(calKey);
     const spentCase = spentCaseId(cal);
+    const available: { readonly ammo: string; readonly have: number }[] = [];
+    let totalAvail = 0;
     for (const ammo of this.index.ammoByCalibre.get(cal) ?? []) {
-      if (replenishingItems.has(ammo) || (pool.stock.get(ammo) ?? 0) < kMin) {
-        continue;
+      const have = pool.stock.get(ammo) ?? 0;
+      if (!replenishingItems.has(ammo) && have >= 1) {
+        available.push({ ammo, have });
+        totalAvail = totalAvail === Number.POSITIVE_INFINITY || have === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : totalAvail + have;
       }
-      const key = `${cal}:${ammo}:${isLongGun ? 1 : 0}`;
-      if (seenCalAmmo.has(key)) {
-        continue;
+    }
+    if (available.length === 0) {
+      return;
+    }
+    const emitSingleShotSteps = () => {
+      const stepCond = startCond - wearPerShot;
+      if (stepCond <= EPSILON) {
+        return;
       }
-      seenCalAmmo.add(key);
-      this.emitSingleAttachmentAmmoWear({ ...params, ammo, spentCase });
+      for (const { ammo } of available) {
+        this.emitAttachmentAmmoAllocation({
+          ...params,
+          spentCase,
+          allocation: [{ ammo, count: 1 }],
+          totalShots: 1,
+          nextCond: stepCond,
+        });
+      }
+    };
+    if (totalAvail < kMin) {
+      if (cone.caseProductionCalibres.has(cal)) {
+        emitSingleShotSteps();
+      }
+      return;
+    }
+    const shotOnly: { readonly ammo: string; readonly have: number }[] = [];
+    const shared: { readonly ammo: string; readonly have: number }[] = [];
+    for (const entry of available) {
+      if (this.isSharedNonShotAmmoInCone(cone, entry.ammo)) {
+        shared.push(entry);
+      } else {
+        shotOnly.push(entry);
+      }
+    }
+    const prefixAlloc: { readonly ammo: string; readonly count: number }[] = [];
+    let remaining = kMin;
+    for (const entry of shotOnly) {
+      if (remaining <= 0) {
+        break;
+      }
+      const take = Math.min(remaining, entry.have);
+      prefixAlloc.push({ ammo: entry.ammo, count: take });
+      remaining -= take;
+    }
+    if (remaining === 0) {
+      this.emitAttachmentAmmoAllocation({
+        ...params,
+        spentCase,
+        allocation: prefixAlloc,
+        totalShots: kMin,
+        nextCond,
+      });
+      return;
+    }
+    const sharedAllocs = this.enumerateSharedAmmoAllocations(shared, remaining, 32);
+    if (!sharedAllocs) {
+      emitSingleShotSteps();
+      return;
+    }
+    for (const tail of sharedAllocs) {
+      this.emitAttachmentAmmoAllocation({
+        ...params,
+        spentCase,
+        allocation: [...prefixAlloc, ...tail],
+        totalShots: kMin,
+        nextCond,
+      });
     }
   }
 
@@ -6087,6 +6576,7 @@ export class SkillProgressionEngine {
       return;
     }
     const seenCalAmmo = new Set<string>();
+    const bestLongByCal = new Map<string, boolean>();
     for (const gun of index.firearmsAcceptingAttachment.get(itemId) ?? []) {
       if ((pool.stock.get(gun) ?? 0) < 1) {
         continue;
@@ -6095,13 +6585,18 @@ export class SkillProgressionEngine {
       if (cal === undefined) {
         continue;
       }
+      bestLongByCal.set(cal, (bestLongByCal.get(cal) ?? false) || index.longGuns.has(gun));
+    }
+    for (const [cal, isLongGun] of bestLongByCal) {
       this.emitFiniteAttachmentWearForCalibre({
         pool,
         prog,
         cone,
         itemId,
         cal,
-        isLongGun: index.longGuns.has(gun),
+        isLongGun,
+        startCond,
+        wearPerShot,
         kMin,
         nextCond,
         atCeiling,
@@ -6698,10 +7193,16 @@ export class SkillProgressionEngine {
     const { pool, prog, cone, prunedGroups, pushChild } = params;
     for (const gId of cone.choiceGroups) {
       const key = `${CHOICE_PREFIX}${gId}`;
-      if ((pool.stock.get(key) ?? 0) < 1) {
+      const rem = pool.stock.get(key) ?? 0;
+      if (rem < 1) {
         continue;
       }
+      const group = this.world.placementChoiceGroups.get(gId);
       for (const { variantIdx, variant } of prunedGroups.get(gId) ?? []) {
+        const cap = choiceVariantRemainingCap(pool, group, variantIdx);
+        if (cap < 1) {
+          continue;
+        }
         const nextPool = cloneFinitePool(pool);
         spendStock(nextPool.stock, key, 1);
         applyVariantDeltaToPool({
@@ -6711,9 +7212,26 @@ export class SkillProgressionEngine {
           groupId: gId,
           variantIdx,
           variant,
+          count: 1,
           cone,
         });
         pushChild({ nextProg: prog, nextPool, costDelta: 0.1 });
+        const maxTake = Math.min(rem, cap);
+        if (maxTake >= 2) {
+          const batchPool = cloneFinitePool(pool);
+          spendStock(batchPool.stock, key, maxTake);
+          applyVariantDeltaToPool({
+            index: this.index,
+            world: this.world,
+            pool: batchPool,
+            groupId: gId,
+            variantIdx,
+            variant,
+            count: maxTake,
+            cone,
+          });
+          pushChild({ nextProg: prog, nextPool: batchPool, costDelta: 0.1 * maxTake });
+        }
       }
       return;
     }
@@ -6742,12 +7260,12 @@ export class SkillProgressionEngine {
       for (const opt of prunedBudgets.get(bId) ?? []) {
         const nextPool = cloneFinitePool(pool);
         spendStock(nextPool.stock, key, 1);
-        applyLootOptionToPool({ index: this.index, pool: nextPool, option: opt, rolls: 1, cone });
+        applyLootOptionToPool({ index: this.index, world: this.world, pool: nextPool, option: opt, rolls: 1, cone });
         pushChild({ nextProg: prog, nextPool, costDelta: 0.1 });
         if (rolls >= 2) {
           const allPool = cloneFinitePool(pool);
           spendStock(allPool.stock, key, rolls);
-          applyLootOptionToPool({ index: this.index, pool: allPool, option: opt, rolls, cone });
+          applyLootOptionToPool({ index: this.index, world: this.world, pool: allPool, option: opt, rolls, cone });
           pushChild({ nextProg: prog, nextPool: allPool, costDelta: 0.1 * rolls });
         }
       }
@@ -7743,6 +8261,7 @@ export class SkillProgressionEngine {
     readonly cone: RelevanceCone;
     readonly calibre: string;
     readonly awards: readonly PracticeAward[];
+    readonly practiceUseful: boolean;
     readonly replenishingItems: ReadonlySet<string>;
     readonly emittedPureShot: { value: boolean };
     readonly pushChild: (child: {
@@ -7751,15 +8270,15 @@ export class SkillProgressionEngine {
       readonly costDelta: number;
     }) => void;
   }): void {
-    const { pool, prog, cone, calibre, awards, replenishingItems, emittedPureShot, pushChild } = params;
+    const { pool, prog, cone, calibre, awards, practiceUseful, replenishingItems, emittedPureShot, pushChild } = params;
     const spentCase = spentCaseId(calibre);
     for (const ammo of this.index.ammoByCalibre.get(calibre) ?? []) {
       const have = pool.stock.get(ammo) ?? 0;
       if (replenishingItems.has(ammo) || have < 1) {
         continue;
       }
-      const runsNeeded = this.runsNeededForNextLevel(prog, awards, cone.roles);
-      if (cone.pureShotAmmo.has(ammo) && !prog.charState) {
+      const runsNeeded = practiceUseful ? this.runsNeededForNextLevel(prog, awards, cone.roles) : 1;
+      if (practiceUseful && cone.pureShotAmmo.has(ammo) && !prog.charState) {
         if (emittedPureShot.value) {
           continue;
         }
@@ -7777,9 +8296,11 @@ export class SkillProgressionEngine {
         continue;
       }
       this.emitShotTransition({ pool, prog, cone, ammo, spentCase, runs: 1, awards, pushChild });
-      const batchRuns = Math.min(have, runsNeeded);
-      if (batchRuns >= 2 && !prog.charState) {
-        this.emitShotTransition({ pool, prog, cone, ammo, spentCase, runs: batchRuns, awards, pushChild });
+      if (practiceUseful) {
+        const batchRuns = Math.min(have, runsNeeded);
+        if (batchRuns >= 2 && !prog.charState) {
+          this.emitShotTransition({ pool, prog, cone, ammo, spentCase, runs: batchRuns, awards, pushChild });
+        }
       }
     }
   }
@@ -7797,10 +8318,11 @@ export class SkillProgressionEngine {
   }): void {
     const { pool, prog, cone, replenishing, pushChild } = params;
     const emittedPureShot = { value: false };
-    const sortedCalibres = [...cone.shotCalibres.entries()].sort(
-      ([cA, a], [cB, b]) => b.size - a.size || compareCodeUnits(cA, cB),
+    const allCalibres = new Set<string>([...cone.shotCalibres.keys(), ...cone.caseProductionCalibres]);
+    const sortedCalibres = [...allCalibres].sort(
+      (cA, cB) => (cone.shotCalibres.get(cB)?.size ?? 0) - (cone.shotCalibres.get(cA)?.size ?? 0) || compareCodeUnits(cA, cB),
     );
-    for (const [calibre] of sortedCalibres) {
+    for (const calibre of sortedCalibres) {
       const guns = this.index.firearmsByCalibre.get(calibre) ?? [];
       const hasAnyGun = guns.some((g) => (pool.stock.get(g) ?? 0) >= 1);
       if (!hasAnyGun) {
@@ -7808,13 +8330,14 @@ export class SkillProgressionEngine {
       }
       const hasLongGun = guns.some((g) => this.index.longGuns.has(g) && (pool.stock.get(g) ?? 0) >= 1);
       const awards = this.eligibleShotAwardsForCalibre(cone, calibre, hasLongGun);
-      const useful = awards.some(
+      const practiceUseful = awards.some(
         (a) =>
           cone.roles.includes(a.role) &&
           a.amount > 0 &&
           (prog.levels.get(a.role) ?? 0) < Math.min(SKILL_LEVEL_MAX, a.tier),
       );
-      if (!useful) {
+      const caseUseful = cone.caseProductionCalibres.has(calibre);
+      if (!(practiceUseful || caseUseful)) {
         continue;
       }
       this.expandCalibreShots({
@@ -7823,6 +8346,7 @@ export class SkillProgressionEngine {
         cone,
         calibre,
         awards,
+        practiceUseful,
         replenishingItems: replenishing.items,
         emittedPureShot,
         pushChild,
@@ -7845,161 +8369,283 @@ export class SkillProgressionEngine {
     map.set(key, Math.max(map.get(key) ?? 0, val));
   }
 
-  private relaxVariantLiquidsIntoMap(
-    variant: PlacementVariantDelta,
-    cone: RelevanceCone,
-    maxLiq: Map<string, number>,
+  private addNestedSum(outer: Map<string, Map<number, number>>, k1: string, k2: number, delta: number): void {
+    if (delta <= 0) {
+      return;
+    }
+    let m = outer.get(k1);
+    if (!m) {
+      m = new Map();
+      outer.set(k1, m);
+    }
+    m.set(k2, this.addCapped(m.get(k2) ?? 0, delta));
+  }
+
+  private pushCappedEntry(
+    map: Map<string, { readonly val: number; readonly cap: number }[]>,
+    key: string,
+    val: number,
+    cap: number,
   ): void {
+    if (val <= 0 || cap <= 0) {
+      return;
+    }
+    let list = map.get(key);
+    if (!list) {
+      list = [];
+      map.set(key, list);
+    }
+    list.push({ val, cap });
+  }
+
+  private pushNestedCappedEntry(
+    outer: Map<string, Map<number, { readonly val: number; readonly cap: number }[]>>,
+    k1: string,
+    k2: number,
+    val: number,
+    cap: number,
+  ): void {
+    if (val <= 0 || cap <= 0) {
+      return;
+    }
+    let m = outer.get(k1);
+    if (!m) {
+      m = new Map();
+      outer.set(k1, m);
+    }
+    let list = m.get(k2);
+    if (!list) {
+      list = [];
+      m.set(k2, list);
+    }
+    list.push({ val, cap });
+  }
+
+  private boundedTopDrawsSum(
+    entries: readonly { readonly val: number; readonly cap: number }[],
+    draws: number,
+    maxCap = MAX_FINITE_STOCK,
+  ): number {
+    if (entries.length === 0 || draws <= 0) {
+      return 0;
+    }
+    if (draws === Number.POSITIVE_INFINITY) {
+      return entries.some((e) => e.val > 0 && e.cap > 0) ? Number.POSITIVE_INFINITY : 0;
+    }
+    const sorted = [...entries].sort((a, b) => b.val - a.val);
+    let rem = draws;
+    let total = 0;
+    for (const { val, cap } of sorted) {
+      if (rem <= 0 || val <= 0) {
+        break;
+      }
+      const take = Math.min(rem, cap);
+      if (take <= 0) {
+        continue;
+      }
+      total = this.addCapped(total, scaleRollAmount(val, take), maxCap);
+      rem -= take;
+    }
+    return total;
+  }
+
+  private collectVariantSummedTotals(variant: PlacementVariantDelta, cone: RelevanceCone) {
+    const item = new Map<string, number>();
+    const liq = new Map<string, number>();
+    const furn = new Map<string, number>();
+    const board = new Map<string, number>();
+    const rolls = new Map<string, number>();
+    const dmgItem = new Map<string, Map<number, number>>();
+    const dmgFurn = new Map<string, Map<number, number>>();
+    const blocks = new Set<string>();
+    const actors = new Map<string, number>();
+    const childGroups = new Map<string, number>();
+    for (const e of variant.items) {
+      if (cone.items.has(e.item)) {
+        addStock(item, e.item, e.count);
+      }
+    }
     for (const l of variant.liquids) {
       if (cone.liquids.has(l.liquid)) {
-        this.noteMapMax(maxLiq, l.liquid, l.volumeMicrolitres);
+        addStock(liq, l.liquid, l.volumeMicrolitres, MAX_LIQUID_STOCK);
       }
     }
     for (const emb of variant.embeddedDonors) {
       for (const l of emb.donor.liquids) {
         if (cone.liquids.has(l.liquid)) {
-          this.noteMapMax(maxLiq, l.liquid, scaleRollAmount(l.volumeMicrolitres, emb.donor.count));
+          addStock(liq, l.liquid, scaleRollAmount(l.volumeMicrolitres, emb.donor.count), MAX_LIQUID_STOCK);
         }
       }
     }
-  }
-
-  private relaxVariantDamagedAndChildren(params: {
-    readonly variant: PlacementVariantDelta;
-    readonly cone: RelevanceCone;
-    readonly count: number;
-    readonly optStock: Map<string, number>;
-    readonly groupQueue: string[];
-    readonly dmgItem: Map<string, Map<number, number>>;
-    readonly dmgFurn: Map<string, Map<number, number>>;
-  }): void {
-    const { variant: v, cone, count, optStock, groupQueue, dmgItem, dmgFurn } = params;
-    for (const d of v.damagedItems) {
+    for (const f of [...variant.removableFurniture, ...variant.fixedFurniture]) {
+      if (cone.furniture.has(f.furniture)) {
+        addStock(furn, f.furniture, f.count);
+      }
+    }
+    for (const b of variant.boardings) {
+      if (cone.boardings.has(b.boarding)) {
+        addStock(board, b.boarding, b.count);
+      }
+    }
+    for (const r of variant.lootRolls) {
+      if (cone.lootBudgets.has(r.budgetId)) {
+        addStock(rolls, r.budgetId, r.rolls);
+      }
+    }
+    for (const d of variant.damagedItems) {
       if (cone.damagedItems.has(d.item)) {
-        this.noteNestedMax(dmgItem, d.item, d.condition, d.count);
+        this.addNestedSum(dmgItem, d.item, d.condition, d.count);
       }
     }
-    for (const d of v.damagedFurniture) {
+    for (const d of variant.damagedFurniture) {
       if (cone.damagedFurniture.has(d.furniture)) {
-        this.noteNestedMax(dmgFurn, d.furniture, d.wear, d.count);
+        this.addNestedSum(dmgFurn, d.furniture, d.wear, d.count);
       }
     }
-    for (const c of v.childGroups) {
+    for (const b of variant.blocks) {
+      if (cone.blocks.has(b)) {
+        blocks.add(b);
+      }
+    }
+    for (const a of variant.actorTypes) {
+      if (cone.actorDamageIds.has(a.actor) && !this.world.replenishingActors.has(a.actor)) {
+        addStock(actors, a.actor, a.count);
+      }
+    }
+    for (const c of variant.childGroups) {
       if (cone.choiceGroups.has(c)) {
-        addStock(optStock, `${CHOICE_PREFIX}${c}`, count);
-        groupQueue.push(c);
+        addStock(childGroups, c, this.world.placementChoiceGroups.get(c)?.initialCount ?? 1);
       }
     }
+    return { item, liq, furn, board, rolls, dmgItem, dmgFurn, blocks, actors, childGroups };
   }
 
   private relaxVariantIntoMaps(params: {
     readonly variant: PlacementVariantDelta;
+    readonly variantCap: number;
     readonly cone: RelevanceCone;
-    readonly count: number;
-    readonly optStock: Map<string, number>;
-    readonly groupQueue: string[];
     readonly maxMaps: {
-      readonly item: Map<string, number>;
-      readonly liq: Map<string, number>;
-      readonly furn: Map<string, number>;
-      readonly board: Map<string, number>;
-      readonly rolls: Map<string, number>;
-      readonly dmgItem: Map<string, Map<number, number>>;
-      readonly dmgFurn: Map<string, Map<number, number>>;
+      readonly item: Map<string, { readonly val: number; readonly cap: number }[]>;
+      readonly liq: Map<string, { readonly val: number; readonly cap: number }[]>;
+      readonly furn: Map<string, { readonly val: number; readonly cap: number }[]>;
+      readonly board: Map<string, { readonly val: number; readonly cap: number }[]>;
+      readonly rolls: Map<string, { readonly val: number; readonly cap: number }[]>;
+      readonly dmgItem: Map<string, Map<number, { readonly val: number; readonly cap: number }[]>>;
+      readonly dmgFurn: Map<string, Map<number, { readonly val: number; readonly cap: number }[]>>;
+      readonly blocks: Set<string>;
+      readonly actors: Map<string, { readonly val: number; readonly cap: number }[]>;
+      readonly childGroups: Map<string, { readonly val: number; readonly cap: number }[]>;
     };
   }): void {
-    const { variant: v, cone, count, optStock, groupQueue, maxMaps } = params;
-    for (const e of v.items) {
-      if (cone.items.has(e.item)) {
-        this.noteMapMax(maxMaps.item, e.item, e.count);
+    const { variant, variantCap, cone, maxMaps } = params;
+    if (variantCap <= 0) {
+      return;
+    }
+    const sums = this.collectVariantSummedTotals(variant, cone);
+    for (const [k, v] of sums.item) {
+      this.pushCappedEntry(maxMaps.item, k, v, variantCap);
+    }
+    for (const [k, v] of sums.liq) {
+      this.pushCappedEntry(maxMaps.liq, k, v, variantCap);
+    }
+    for (const [k, v] of sums.furn) {
+      this.pushCappedEntry(maxMaps.furn, k, v, variantCap);
+    }
+    for (const [k, v] of sums.board) {
+      this.pushCappedEntry(maxMaps.board, k, v, variantCap);
+    }
+    for (const [k, v] of sums.rolls) {
+      this.pushCappedEntry(maxMaps.rolls, k, v, variantCap);
+    }
+    for (const [item, condMap] of sums.dmgItem) {
+      for (const [cond, cnt] of condMap) {
+        this.pushNestedCappedEntry(maxMaps.dmgItem, item, cond, cnt, variantCap);
       }
     }
-    this.relaxVariantLiquidsIntoMap(v, cone, maxMaps.liq);
-    for (const f of [...v.removableFurniture, ...v.fixedFurniture]) {
-      if (cone.furniture.has(f.furniture)) {
-        this.noteMapMax(maxMaps.furn, f.furniture, f.count);
+    for (const [fId, wearMap] of sums.dmgFurn) {
+      for (const [wear, cnt] of wearMap) {
+        this.pushNestedCappedEntry(maxMaps.dmgFurn, fId, wear, cnt, variantCap);
       }
     }
-    for (const b of v.boardings) {
-      if (cone.boardings.has(b.boarding)) {
-        this.noteMapMax(maxMaps.board, b.boarding, b.count);
-      }
+    for (const b of sums.blocks) {
+      maxMaps.blocks.add(b);
     }
-    for (const r of v.lootRolls) {
-      if (cone.lootBudgets.has(r.budgetId)) {
-        this.noteMapMax(maxMaps.rolls, r.budgetId, r.rolls);
-      }
+    for (const [k, v] of sums.actors) {
+      this.pushCappedEntry(maxMaps.actors, k, v, variantCap);
     }
-    this.relaxVariantDamagedAndChildren({
-      variant: v,
-      cone,
-      count,
-      optStock,
-      groupQueue,
-      dmgItem: maxMaps.dmgItem,
-      dmgFurn: maxMaps.dmgFurn,
-    });
+    for (const [k, v] of sums.childGroups) {
+      this.pushCappedEntry(maxMaps.childGroups, k, v, variantCap);
+    }
   }
 
-  private flushDamagedFurnitureMaxes(
-    dmgFurn: ReadonlyMap<string, ReadonlyMap<number, number>>,
-    count: number,
-    optDamagedFurn: Map<string, DamagedFurnitureSlot[]>,
-  ): void {
-    for (const [fId, wearMap] of dmgFurn) {
+  private flushChoiceGroupRelaxedMaxes(params: {
+    readonly maxMaps: {
+      readonly item: ReadonlyMap<string, readonly { readonly val: number; readonly cap: number }[]>;
+      readonly liq: ReadonlyMap<string, readonly { readonly val: number; readonly cap: number }[]>;
+      readonly furn: ReadonlyMap<string, readonly { readonly val: number; readonly cap: number }[]>;
+      readonly board: ReadonlyMap<string, readonly { readonly val: number; readonly cap: number }[]>;
+      readonly rolls: ReadonlyMap<string, readonly { readonly val: number; readonly cap: number }[]>;
+      readonly dmgItem: ReadonlyMap<string, ReadonlyMap<number, readonly { readonly val: number; readonly cap: number }[]>>;
+      readonly dmgFurn: ReadonlyMap<string, ReadonlyMap<number, readonly { readonly val: number; readonly cap: number }[]>>;
+      readonly blocks: ReadonlySet<string>;
+      readonly actors: ReadonlyMap<string, readonly { readonly val: number; readonly cap: number }[]>;
+      readonly childGroups: ReadonlyMap<string, readonly { readonly val: number; readonly cap: number }[]>;
+    };
+    readonly count: number;
+    readonly groupQueue: string[];
+    readonly optStock: Map<string, number>;
+    readonly optLiquids: Map<string, number>;
+    readonly optDamagedItems: Map<string, DamagedItemSlot[]>;
+    readonly optDamagedFurn: Map<string, DamagedFurnitureSlot[]>;
+  }): void {
+    const { maxMaps, count, groupQueue, optStock, optLiquids, optDamagedItems, optDamagedFurn } = params;
+    for (const [k, entries] of maxMaps.item) {
+      addStock(optStock, k, this.boundedTopDrawsSum(entries, count));
+    }
+    for (const [k, entries] of maxMaps.liq) {
+      addStock(optLiquids, k, this.boundedTopDrawsSum(entries, count, MAX_LIQUID_STOCK), MAX_LIQUID_STOCK);
+    }
+    for (const [k, entries] of maxMaps.furn) {
+      addStock(optStock, `${FURN_REM_PREFIX}${k}`, this.boundedTopDrawsSum(entries, count));
+    }
+    for (const [k, entries] of maxMaps.board) {
+      addStock(optStock, `${BOARDING_PREFIX}${k}`, this.boundedTopDrawsSum(entries, count));
+    }
+    for (const [k, entries] of maxMaps.rolls) {
+      addStock(optStock, `${LOOT_PREFIX}${k}`, this.boundedTopDrawsSum(entries, count));
+    }
+    for (const b of maxMaps.blocks) {
+      optStock.set(`${BLOCK_PREFIX}${b}`, Number.POSITIVE_INFINITY);
+    }
+    for (const [k, entries] of maxMaps.actors) {
+      addStock(optStock, `${ACTOR_DMG_PREFIX}${k}`, this.boundedTopDrawsSum(entries, count));
+    }
+    for (const [c, entries] of maxMaps.childGroups) {
+      const draws = this.boundedTopDrawsSum(entries, count);
+      if (draws > 0) {
+        addStock(optStock, `${CHOICE_PREFIX}${c}`, draws);
+        groupQueue.push(c);
+      }
+    }
+    for (const [item, condMap] of maxMaps.dmgItem) {
+      for (const [cond, entries] of condMap) {
+        addDamagedItemSlot(optDamagedItems, item, this.boundedTopDrawsSum(entries, count), cond);
+      }
+    }
+    for (const [fId, wearMap] of maxMaps.dmgFurn) {
       const def = this.index.registry.furniture.get(fId);
       if (def && def.breach.durability > 0) {
-        for (const [wear, cnt] of wearMap) {
+        for (const [wear, entries] of wearMap) {
           addDamagedFurnitureSlot({
             map: optDamagedFurn,
             furnitureId: fId,
-            count: cnt * count,
+            count: this.boundedTopDrawsSum(entries, count),
             damage: wear * def.breach.durability,
             durability: def.breach.durability,
           });
         }
       }
     }
-  }
-
-  private flushChoiceGroupRelaxedMaxes(params: {
-    readonly maxMaps: {
-      readonly item: ReadonlyMap<string, number>;
-      readonly liq: ReadonlyMap<string, number>;
-      readonly furn: ReadonlyMap<string, number>;
-      readonly board: ReadonlyMap<string, number>;
-      readonly rolls: ReadonlyMap<string, number>;
-      readonly dmgItem: ReadonlyMap<string, ReadonlyMap<number, number>>;
-      readonly dmgFurn: ReadonlyMap<string, ReadonlyMap<number, number>>;
-    };
-    readonly count: number;
-    readonly optStock: Map<string, number>;
-    readonly optLiquids: Map<string, number>;
-    readonly optDamagedItems: Map<string, DamagedItemSlot[]>;
-    readonly optDamagedFurn: Map<string, DamagedFurnitureSlot[]>;
-  }): void {
-    const { maxMaps, count, optStock, optLiquids, optDamagedItems, optDamagedFurn } = params;
-    for (const [k, v] of maxMaps.item) {
-      addStock(optStock, k, v * count);
-    }
-    for (const [k, v] of maxMaps.liq) {
-      addStock(optLiquids, k, v * count, MAX_LIQUID_STOCK);
-    }
-    for (const [k, v] of maxMaps.furn) {
-      addStock(optStock, `${FURN_REM_PREFIX}${k}`, v * count);
-    }
-    for (const [k, v] of maxMaps.board) {
-      addStock(optStock, `${BOARDING_PREFIX}${k}`, v * count);
-    }
-    for (const [k, v] of maxMaps.rolls) {
-      addStock(optStock, `${LOOT_PREFIX}${k}`, v * count);
-    }
-    for (const [item, condMap] of maxMaps.dmgItem) {
-      for (const [cond, cnt] of condMap) {
-        addDamagedItemSlot(optDamagedItems, item, cnt * count, cond);
-      }
-    }
-    this.flushDamagedFurnitureMaxes(maxMaps.dmgFurn, count, optDamagedFurn);
   }
 
   private relaxAllChoiceGroups(params: {
@@ -8025,19 +8671,32 @@ export class SkillProgressionEngine {
         continue;
       }
       expandedGroups.add(gId);
+      const group = this.world.placementChoiceGroups.get(gId);
       const maxMaps = {
-        item: new Map<string, number>(),
-        liq: new Map<string, number>(),
-        furn: new Map<string, number>(),
-        board: new Map<string, number>(),
-        rolls: new Map<string, number>(),
-        dmgItem: new Map<string, Map<number, number>>(),
-        dmgFurn: new Map<string, Map<number, number>>(),
+        item: new Map<string, { readonly val: number; readonly cap: number }[]>(),
+        liq: new Map<string, { readonly val: number; readonly cap: number }[]>(),
+        furn: new Map<string, { readonly val: number; readonly cap: number }[]>(),
+        board: new Map<string, { readonly val: number; readonly cap: number }[]>(),
+        rolls: new Map<string, { readonly val: number; readonly cap: number }[]>(),
+        dmgItem: new Map<string, Map<number, { readonly val: number; readonly cap: number }[]>>(),
+        dmgFurn: new Map<string, Map<number, { readonly val: number; readonly cap: number }[]>>(),
+        blocks: new Set<string>(),
+        actors: new Map<string, { readonly val: number; readonly cap: number }[]>(),
+        childGroups: new Map<string, { readonly val: number; readonly cap: number }[]>(),
       };
-      for (const { variant } of prunedGroups.get(gId) ?? []) {
-        this.relaxVariantIntoMaps({ variant, cone, count, optStock, groupQueue, maxMaps });
+      for (const { variantIdx, variant } of prunedGroups.get(gId) ?? []) {
+        const variantCap = group?.variantCaps ? (group.variantCaps[variantIdx] ?? count) : count;
+        this.relaxVariantIntoMaps({ variant, variantCap, cone, maxMaps });
       }
-      this.flushChoiceGroupRelaxedMaxes({ maxMaps, count, optStock, optLiquids, optDamagedItems, optDamagedFurn });
+      this.flushChoiceGroupRelaxedMaxes({
+        maxMaps,
+        count,
+        groupQueue,
+        optStock,
+        optLiquids,
+        optDamagedItems,
+        optDamagedFurn,
+      });
     }
   }
 
@@ -8120,22 +8779,53 @@ export class SkillProgressionEngine {
     readonly maxItem: Map<string, number>;
     readonly maxLiq: Map<string, number>;
     readonly maxDmg: Map<string, Map<number, number>>;
+    readonly maxActors: Map<string, number>;
   }): void {
-    const { opt, cone, maxItem, maxLiq, maxDmg } = params;
+    const { opt, cone, maxItem, maxLiq, maxDmg, maxActors } = params;
+    const sumItem = new Map<string, number>();
+    const sumLiq = new Map<string, number>();
+    const sumDmg = new Map<string, Map<number, number>>();
+    const sumActors = new Map<string, number>();
     for (const e of opt.items) {
       if (cone.items.has(e.item)) {
-        this.noteMapMax(maxItem, e.item, e.count);
+        addStock(sumItem, e.item, e.count);
       }
     }
     for (const l of opt.liquids) {
       if (cone.liquids.has(l.liquid)) {
-        this.noteMapMax(maxLiq, l.liquid, l.volumeMicrolitres);
+        addStock(sumLiq, l.liquid, l.volumeMicrolitres, MAX_LIQUID_STOCK);
+      }
+    }
+    for (const emb of opt.embeddedDonors ?? []) {
+      for (const l of emb.donor.liquids) {
+        if (cone.liquids.has(l.liquid)) {
+          addStock(sumLiq, l.liquid, scaleRollAmount(l.volumeMicrolitres, emb.donor.count), MAX_LIQUID_STOCK);
+        }
       }
     }
     for (const d of opt.damagedItems) {
       if (cone.damagedItems.has(d.item)) {
-        this.noteNestedMax(maxDmg, d.item, d.condition, d.count);
+        this.addNestedSum(sumDmg, d.item, d.condition, d.count);
       }
+    }
+    for (const actorId of opt.actorTypes ?? []) {
+      if (cone.actorDamageIds.has(actorId) && !this.world.replenishingActors.has(actorId)) {
+        addStock(sumActors, actorId, 1);
+      }
+    }
+    for (const [k, v] of sumItem) {
+      this.noteMapMax(maxItem, k, v);
+    }
+    for (const [k, v] of sumLiq) {
+      this.noteMapMax(maxLiq, k, v);
+    }
+    for (const [item, condMap] of sumDmg) {
+      for (const [cond, cnt] of condMap) {
+        this.noteNestedMax(maxDmg, item, cond, cnt);
+      }
+    }
+    for (const [k, v] of sumActors) {
+      this.noteMapMax(maxActors, k, v);
     }
   }
 
@@ -8151,14 +8841,18 @@ export class SkillProgressionEngine {
     const maxItem = new Map<string, number>();
     const maxLiq = new Map<string, number>();
     const maxDmg = new Map<string, Map<number, number>>();
+    const maxActors = new Map<string, number>();
     for (const opt of options) {
-      this.recordLootOptionIntoMaxes({ opt, cone, maxItem, maxLiq, maxDmg });
+      this.recordLootOptionIntoMaxes({ opt, cone, maxItem, maxLiq, maxDmg, maxActors });
     }
     for (const [k, v] of maxItem) {
       addStock(optStock, k, scaleRollAmount(v, rolls));
     }
     for (const [k, v] of maxLiq) {
       addStock(optLiquids, k, scaleRollAmount(v, rolls), MAX_LIQUID_STOCK);
+    }
+    for (const [k, v] of maxActors) {
+      addStock(optStock, `${ACTOR_DMG_PREFIX}${k}`, scaleRollAmount(v, rolls));
     }
     for (const [item, condMap] of maxDmg) {
       for (const [cond, cnt] of condMap) {
@@ -8431,6 +9125,15 @@ export class SkillProgressionEngine {
         total = this.addCapped(total, scaleRollAmount(der.count, optItemCount(der.source)));
       }
     }
+    const caseCal = this.index.calibreBySpentCase.get(id);
+    if (caseCal !== undefined && cone.caseProductionCalibres.has(caseCal)) {
+      const guns = this.index.firearmsByCalibre.get(caseCal) ?? [];
+      if (guns.some((g) => optItemCount(g) >= 1)) {
+        for (const ammo of this.index.ammoByCalibre.get(caseCal) ?? []) {
+          total = this.addCapped(total, optItemCount(ammo));
+        }
+      }
+    }
     for (const r of recipesByItem.get(id) ?? []) {
       if ('item' in r.result) {
         total = this.addCapped(total, scaleRollAmount(r.result.count, optRecipeRuns(r)));
@@ -8485,26 +9188,23 @@ export class SkillProgressionEngine {
     }
     const { index } = this;
     const { registry } = index;
-    let bestBonus = 0;
-    let hasUnpowered = false;
-    let bestCover = 0;
+    // Continuous single-craft cover is not an upper bound on repeated sequential practice across independent
+    // stations, renewable solar days, or recharged batteries; only prune when no station can complete even one run.
     for (const fId of index.furnitureByWorkstation.get(recipe.workstation) ?? []) {
       const def = registry.furniture.get(fId);
       if (!def?.workstation || optStandingFurnCount(fId) < 1) {
         continue;
       }
-      bestBonus = Math.max(bestBonus, def.workstation.workFactorBonus);
-      if (isMachine(def)) {
-        bestCover = Math.max(bestCover, state.power.maxCoverGameSecondsByFurniture.get(fId) ?? 0);
-      } else {
-        hasUnpowered = true;
+      if (!isMachine(def) || state.power.unprovenTargets.has(fId)) {
+        return Number.POSITIVE_INFINITY;
+      }
+      const minDur = recipeWorkDurationSeconds(registry, recipe, maxSkills, def.workstation.workFactorBonus);
+      const cover = state.power.maxCoverGameSecondsByFurniture.get(fId) ?? 0;
+      if (minDur <= EPSILON ? cover > EPSILON : cover >= minDur - EPSILON) {
+        return Number.POSITIVE_INFINITY;
       }
     }
-    if (hasUnpowered || bestCover === Number.POSITIVE_INFINITY) {
-      return Number.POSITIVE_INFINITY;
-    }
-    const minDur = recipeWorkDurationSeconds(registry, recipe, maxSkills, bestBonus);
-    return minDur > EPSILON ? Math.floor((bestCover + EPSILON) / minDur) : 0;
+    return 0;
   }
 
   private createOptimisticEvaluator(params: {
@@ -8842,9 +9542,21 @@ export class SkillProgressionEngine {
         addSup(`liq:${l.liquid}`, step);
       }
     }
+    for (const emb of option.embeddedDonors ?? []) {
+      for (const l of emb.donor.liquids) {
+        if (cone.liquids.has(l.liquid)) {
+          addSup(`liq:${l.liquid}`, step);
+        }
+      }
+    }
     for (const d of option.damagedItems) {
       if (cone.damagedItems.has(d.item)) {
         addSup(`dmgItem:${d.item}`, step);
+      }
+    }
+    for (const actorId of option.actorTypes ?? []) {
+      if (cone.actorDamageIds.has(actorId)) {
+        addSup(`actor:${actorId}`, step);
       }
     }
     for (const sub of option.subRolls) {
@@ -8908,6 +9620,23 @@ export class SkillProgressionEngine {
     for (const d of v.damagedFurniture) {
       if (cone.damagedFurniture.has(d.furniture)) {
         addSup(`dmgFurn:${d.furniture}`, step);
+      }
+    }
+    for (const emb of v.embeddedDonors) {
+      for (const l of emb.donor.liquids) {
+        if (cone.liquids.has(l.liquid)) {
+          addSup(`liq:${l.liquid}`, step);
+        }
+      }
+    }
+    for (const b of v.blocks) {
+      if (cone.blocks.has(b)) {
+        addSup(`block:${b}`, step);
+      }
+    }
+    for (const a of v.actorTypes) {
+      if (cone.actorDamageIds.has(a.actor)) {
+        addSup(`actor:${a.actor}`, step);
       }
     }
     for (const r of v.lootRolls) {
@@ -9090,6 +9819,12 @@ export class SkillProgressionEngine {
   private addRecipeAndChargerSupplySteps(cone: RelevanceCone, addSup: (k: string, s: WitnessSupplyStep) => void): void {
     this.addRecipeSupplySteps(cone, addSup);
     this.addChargerSupplySteps(cone, addSup);
+    for (const calibre of cone.caseProductionCalibres) {
+      const sc = spentCaseId(calibre);
+      if (cone.items.has(sc)) {
+        addSup(`item:${sc}`, { kind: 'shot', calibre });
+      }
+    }
   }
 
   private buildConeSupplyGraph(params: {
@@ -9217,6 +9952,19 @@ export class SkillProgressionEngine {
       case 'recipe':
         this.enqueueRecipeSupplyPrereqs({ recipe: s.recipe, cone, state, curPool, enqueue });
         return;
+      case 'shot': {
+        for (const gun of this.index.firearmsByCalibre.get(s.calibre) ?? []) {
+          if (cone.items.has(gun) && (curPool.stock.get(gun) ?? 0) < 1) {
+            enqueue(`item:${gun}`);
+          }
+        }
+        for (const ammo of this.index.ammoByCalibre.get(s.calibre) ?? []) {
+          if (cone.items.has(ammo) && (curPool.stock.get(ammo) ?? 0) < 1) {
+            enqueue(`item:${ammo}`);
+          }
+        }
+        return;
+      }
       default:
         return;
     }
@@ -9243,16 +9991,23 @@ export class SkillProgressionEngine {
       const rolls = Math.min(have, Math.max(1, neededUnits));
       const nextPool = cloneFinitePool(cur.pool);
       spendStock(nextPool.stock, bKey, rolls);
-      applyLootOptionToPool({ index: this.index, pool: nextPool, option: s.option, rolls, cone });
+      applyLootOptionToPool({ index: this.index, world: this.world, pool: nextPool, option: s.option, rolls, cone });
       return makeChild({ nextProg: cur.prog, nextPool, costDelta: 0.1 * rolls });
     }
     if (s.kind === 'choice') {
       const gKey = `${CHOICE_PREFIX}${s.groupId}`;
-      if ((cur.pool.stock.get(gKey) ?? 0) < 1) {
+      const have = cur.pool.stock.get(gKey) ?? 0;
+      if (have < 1) {
         return undefined;
       }
+      const group = this.world.placementChoiceGroups.get(s.groupId);
+      const cap = choiceVariantRemainingCap(cur.pool, group, s.variantIdx);
+      if (cap < 1) {
+        return undefined;
+      }
+      const picks = Math.min(have, cap, Math.max(1, neededUnits));
       const nextPool = cloneFinitePool(cur.pool);
-      spendStock(nextPool.stock, gKey, 1);
+      spendStock(nextPool.stock, gKey, picks);
       applyVariantDeltaToPool({
         index: this.index,
         world: this.world,
@@ -9260,9 +10015,10 @@ export class SkillProgressionEngine {
         groupId: s.groupId,
         variantIdx: s.variantIdx,
         variant: s.variant,
+        count: picks,
         cone,
       });
-      return makeChild({ nextProg: cur.prog, nextPool, costDelta: 0.1 });
+      return makeChild({ nextProg: cur.prog, nextPool, costDelta: 0.1 * picks });
     }
     return undefined;
   }
@@ -9406,6 +10162,9 @@ export class SkillProgressionEngine {
       skills: currentSkills,
       pushChild: collect,
     });
+    if (cone.caseProductionCalibres.size > 0) {
+      this.expandFirearmShots({ pool: cur.pool, prog: cur.prog, cone, replenishing, pushChild: collect });
+    }
     return out;
   }
 
@@ -9821,7 +10580,7 @@ export class SkillProgressionEngine {
       isValidRaising,
     } = params;
     const suppliers = this.buildConeSupplyGraph({ cone, prunedBudgets, prunedGroups });
-    const projKeys = buildProjectedKeys(cone, this.index);
+    const projKeys = buildProjectedKeys(cone, this.index, this.world);
     const seenKeys = new Set<string>();
     let cur = startNode;
     let bestRaised: SearchNode | undefined;
@@ -9977,7 +10736,7 @@ export class SkillProgressionEngine {
       reachedAllGoals,
       isValidRaising,
     } = params;
-    const projKeys = buildProjectedKeys(cone, this.index);
+    const projKeys = buildProjectedKeys(cone, this.index, this.world);
     const queue = createPriorityQueue<SearchNode>(compareNodePriority);
     const visited = new Set<string>();
     const byPoolFrontier = new Map<string, ProgSnapshot[]>();

@@ -39,22 +39,77 @@ export const isEssentialShelterPiece = (
   );
 };
 
+export interface ChoiceGroupBounds {
+  readonly initialCount?: number | undefined;
+  readonly variantCaps?: readonly number[] | undefined;
+}
+
 export interface ExclusiveTag {
   readonly group: string;
   readonly variant: number;
+  readonly minCount?: number | undefined;
 }
 
-/** True iff two mutually-exclusive choice paths assign no conflicting variants to the same group. */
+const tagMinCount = (tag: ExclusiveTag): number => tag.minCount ?? 1;
+
+const mergeGroupTagDemand = (
+  byGroup: Map<string, Map<number, number>>,
+  tags: readonly ExclusiveTag[],
+): void => {
+  for (const tag of tags) {
+    let byVar = byGroup.get(tag.group);
+    if (!byVar) {
+      byVar = new Map();
+      byGroup.set(tag.group, byVar);
+    }
+    const prev = byVar.get(tag.variant) ?? 0;
+    const need = tagMinCount(tag);
+    if (need > prev) {
+      byVar.set(tag.variant, need);
+    }
+  }
+};
+
+/**
+ * True iff two choice-tag lists can coexist under each group's draw budget and optional per-variant caps.
+ * Without `groups` (or for single-draw groups), distinct variants of the same group are mutually exclusive.
+ */
 export const choicesCompatible = (
   a: readonly ExclusiveTag[] | undefined,
   b: readonly ExclusiveTag[] | undefined,
+  groups?: ReadonlyMap<string, ChoiceGroupBounds>,
 ): boolean => {
   if (!(a && b) || a.length === 0 || b.length === 0) {
     return true;
   }
-  for (const tagA of a) {
-    for (const tagB of b) {
-      if (tagA.group === tagB.group && tagA.variant !== tagB.variant) {
+  const hasMultiDraw =
+    groups !== undefined &&
+    (a.some((t) => (groups.get(t.group)?.initialCount ?? 1) > 1 || tagMinCount(t) > 1) ||
+      b.some((t) => (groups.get(t.group)?.initialCount ?? 1) > 1 || tagMinCount(t) > 1));
+  if (!hasMultiDraw) {
+    for (const tagA of a) {
+      for (const tagB of b) {
+        if (tagA.group === tagB.group && tagA.variant !== tagB.variant) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+  const byGroup = new Map<string, Map<number, number>>();
+  mergeGroupTagDemand(byGroup, a);
+  mergeGroupTagDemand(byGroup, b);
+  for (const [groupId, byVar] of byGroup) {
+    const bounds = groups.get(groupId);
+    const maxDraws = bounds?.initialCount ?? 1;
+    let total = 0;
+    for (const [variant, need] of byVar) {
+      const cap = bounds?.variantCaps?.[variant] ?? maxDraws;
+      if (need > cap) {
+        return false;
+      }
+      total += need;
+      if (total > maxDraws) {
         return false;
       }
     }
@@ -75,8 +130,11 @@ export const mergeExclusiveChoices = (
   }
   const out = [...a];
   for (const tagB of b) {
-    if (!out.some((tagA) => tagA.group === tagB.group && tagA.variant === tagB.variant)) {
+    const idx = out.findIndex((tagA) => tagA.group === tagB.group && tagA.variant === tagB.variant);
+    if (idx < 0) {
       out.push(tagB);
+    } else if (tagMinCount(tagB) > tagMinCount(out[idx]!)) {
+      out[idx] = { group: tagB.group, variant: tagB.variant, minCount: tagMinCount(tagB) };
     }
   }
   return out;
@@ -213,6 +271,7 @@ export interface StaticReachabilityIndex {
   readonly magazineWellCalibre: ReadonlyMap<string, string>;
   readonly magazinesByCalibre: ReadonlyMap<string, readonly string[]>;
   readonly ammoByCalibre: ReadonlyMap<string, readonly string[]>;
+  readonly calibreBySpentCase: ReadonlyMap<string, string>;
   readonly longGuns: ReadonlySet<string>;
   readonly longGunsByLightMountKind: ReadonlyMap<string, readonly string[]>;
   readonly firearmsAcceptingAttachment: ReadonlyMap<string, readonly string[]>;
@@ -814,6 +873,14 @@ export const buildStaticIndex = (registry: Registry): StaticReachabilityIndex =>
   const rubbleIds = rubbleBlockIds(registry);
   const blockRecovery = computeBlockRecovery(registry, rubbleIds);
 
+  const calibreBySpentCase = new Map<string, string>();
+  for (const calibre of maps.ammoByCalibre.keys()) {
+    calibreBySpentCase.set(spentCaseId(calibre), calibre);
+  }
+  for (const calibre of maps.firearmsByCalibre.keys()) {
+    calibreBySpentCase.set(spentCaseId(calibre), calibre);
+  }
+
   return {
     registry,
     attachmentByModelAttachmentId: maps.attachmentByModelAttachmentId,
@@ -823,6 +890,7 @@ export const buildStaticIndex = (registry: Registry): StaticReachabilityIndex =>
     magazineWellCalibre: maps.wellCalibre,
     magazinesByCalibre: maps.magazinesByCalibre,
     ammoByCalibre: maps.ammoByCalibre,
+    calibreBySpentCase,
     longGuns: maps.longGuns,
     longGunsByLightMountKind: maps.longGunsByLightMountKind,
     firearmsAcceptingAttachment,

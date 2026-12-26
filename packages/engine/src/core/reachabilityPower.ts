@@ -1102,14 +1102,43 @@ const computeMultiBatteryDrainSkip = (
   return anyDraining && Number.isFinite(safeCycles) && safeCycles >= 1 ? safeCycles : 0;
 };
 
+const computeMultiBatteryChargeSkip = (
+  sim: ComponentSimState,
+  before: CycleSnapshot,
+  cycleMinBatWhs: readonly number[],
+  cycleMaxBatWhs: readonly number[],
+): number => {
+  let anyCharging = false;
+  let safeCycles = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < sim.batteries.length; i += 1) {
+    const bat = sim.batteries[i]!;
+    const delta = bat.storedWh - before.batWhs[i]!;
+    if (delta < -EPSILON) {
+      return 0;
+    }
+    if (delta > EPSILON) {
+      if (
+        before.batWhs[i]! <= EPSILON ||
+        cycleMinBatWhs[i]! <= EPSILON ||
+        cycleMaxBatWhs[i]! >= bat.capacityWh - EPSILON
+      ) {
+        return 0;
+      }
+      anyCharging = true;
+      safeCycles = Math.min(safeCycles, Math.floor((bat.capacityWh - cycleMaxBatWhs[i]! - EPSILON) / delta));
+    }
+  }
+  return anyCharging && Number.isFinite(safeCycles) && safeCycles >= 1 ? safeCycles : 0;
+};
+
 /**
  * Exact cycle fast-forward:
- * - Self-sustaining `Infinity` requires no fuel drop, identical `restartBlocked` state, and every individual battery
- *   non-decreasing across the cycle.
- * - Fuel fast-forward requires every individual battery periodic and identical `restartBlocked` state.
- * - Multi-battery net-drain fast-forward applies when no fuel burned, no battery hit ceiling, `restartBlocked` did
- *   not change, no battery climbed, and every draining battery stays strictly below capacity and above zero across
- *   all skipped cycles.
+ * - Self-sustaining `Infinity` requires an exact periodic state: no fuel drop, identical `restartBlocked` mask, and
+ *   every individual battery returning to its cycle-start charge (never claiming infinity merely from rising charge,
+ *   because reaching full storage can reactivate a restart-blocked competitor).
+ * - Fuel fast-forward requires every individual battery periodic and identical `restartBlocked` mask.
+ * - Multi-battery net-drain and net-charge fast-forwards skip only cycles that stay strictly interior to `(0, cap)`
+ *   with invariant `restartBlocked`, landing directly before the next empty or full-storage boundary.
  */
 const applyMultiBatteryDrainSkip = (
   sim: ComponentSimState,
@@ -1133,23 +1162,50 @@ const applyMultiBatteryDrainSkip = (
   return drainCycles * SECONDS_PER_DAY;
 };
 
+const applyMultiBatteryChargeSkip = (
+  sim: ComponentSimState,
+  before: CycleSnapshot,
+  cycleMinBatWhs: readonly number[],
+  cycleMaxBatWhs: readonly number[],
+  maxCyclesAllowed: number,
+): number => {
+  if (sim.batteries.length === 0) {
+    return 0;
+  }
+  const chargeCycles = Math.min(
+    computeMultiBatteryChargeSkip(sim, before, cycleMinBatWhs, cycleMaxBatWhs),
+    maxCyclesAllowed,
+  );
+  if (chargeCycles < 1) {
+    return 0;
+  }
+  for (let i = 0; i < sim.batteries.length; i += 1) {
+    const gain = sim.batteries[i]!.storedWh - before.batWhs[i]!;
+    if (gain > EPSILON) {
+      sim.batteries[i]!.storedWh = Math.min(sim.batteries[i]!.capacityWh, sim.batteries[i]!.storedWh + gain * chargeCycles);
+    }
+  }
+  return chargeCycles * SECONDS_PER_DAY;
+};
+
 const tryFastForwardCycle = (params: {
   readonly sim: ComponentSimState;
   readonly before: CycleSnapshot;
   readonly hitCeiling: boolean;
+  readonly restartChanged: boolean;
   readonly cycleMinBatWhs: readonly number[];
+  readonly cycleMaxBatWhs: readonly number[];
   readonly maxCyclesAllowed: number;
 }): { readonly infinite: boolean; readonly addedGameSeconds: number } => {
-  const { sim, before, hitCeiling, cycleMinBatWhs, maxCyclesAllowed } = params;
+  const { sim, before, hitCeiling, restartChanged, cycleMinBatWhs, cycleMaxBatWhs, maxCyclesAllowed } = params;
   if (restartBlockedKey(sim.restartBlocked) !== before.restartBlockedMask) {
     return { infinite: false, addedGameSeconds: 0 };
   }
   const { fuelDropped, maxSafeCycles } = findSafeFuelCycles(sim, before);
-  const everyBatteryNonDecreasing = sim.batteries.every((b, i) => b.storedWh >= before.batWhs[i]! - EPSILON);
-  if (!fuelDropped && everyBatteryNonDecreasing) {
+  const everyBatteryPeriodic = sim.batteries.every((b, i) => Math.abs(b.storedWh - before.batWhs[i]!) <= EPSILON);
+  if (!fuelDropped && everyBatteryPeriodic) {
     return { infinite: true, addedGameSeconds: 0 };
   }
-  const everyBatteryPeriodic = sim.batteries.every((b, i) => Math.abs(b.storedWh - before.batWhs[i]!) <= EPSILON);
   if (fuelDropped && everyBatteryPeriodic && maxSafeCycles >= 1 && Number.isFinite(maxSafeCycles)) {
     const skip = Math.min(maxSafeCycles, maxCyclesAllowed);
     if (skip >= 1) {
@@ -1157,11 +1213,15 @@ const tryFastForwardCycle = (params: {
       return { infinite: false, addedGameSeconds: skip * SECONDS_PER_DAY };
     }
   }
-  if (!(fuelDropped || hitCeiling)) {
-    return {
-      infinite: false,
-      addedGameSeconds: applyMultiBatteryDrainSkip(sim, before, cycleMinBatWhs, maxCyclesAllowed),
-    };
+  if (!(fuelDropped || hitCeiling || restartChanged)) {
+    const drainAdded = applyMultiBatteryDrainSkip(sim, before, cycleMinBatWhs, maxCyclesAllowed);
+    if (drainAdded > 0) {
+      return { infinite: false, addedGameSeconds: drainAdded };
+    }
+    const chargeAdded = applyMultiBatteryChargeSkip(sim, before, cycleMinBatWhs, cycleMaxBatWhs, maxCyclesAllowed);
+    if (chargeAdded > 0) {
+      return { infinite: false, addedGameSeconds: chargeAdded };
+    }
   }
   return { infinite: false, addedGameSeconds: 0 };
 };
@@ -1172,31 +1232,44 @@ const advanceSolarSegment = (params: {
   readonly segDurationGameSeconds: number;
   readonly startElapsedGameSeconds: number;
   readonly maxDurationGameSeconds: number;
+  readonly baselineRestartMask?: string | undefined;
 }): {
   readonly elapsedGameSeconds: number;
   readonly stopped: boolean;
   readonly reachedGoal: boolean;
   readonly hitCeiling: boolean;
+  readonly restartChanged: boolean;
   readonly minBatWhs: number[];
+  readonly maxBatWhs: number[];
 } => {
-  const { sim, phase, segDurationGameSeconds, startElapsedGameSeconds, maxDurationGameSeconds } = params;
+  const { sim, phase, segDurationGameSeconds, startElapsedGameSeconds, maxDurationGameSeconds, baselineRestartMask } =
+    params;
   let elapsedGameSeconds = startElapsedGameSeconds;
   let segRemaining = Math.min(segDurationGameSeconds, Math.max(0, maxDurationGameSeconds - elapsedGameSeconds));
   let hitCeiling = false;
+  let restartChanged = false;
   const minBatWhs = sim.batteries.map((b) => b.storedWh);
+  const maxBatWhs = sim.batteries.map((b) => b.storedWh);
   while (segRemaining > EPSILON) {
     const served = checkTargetServedAtInstant(sim, phase, elapsedGameSeconds === 0);
+    if (baselineRestartMask !== undefined && restartBlockedKey(sim.restartBlocked) !== baselineRestartMask) {
+      restartChanged = true;
+    }
     if (!served.ok) {
-      return { elapsedGameSeconds, stopped: true, reachedGoal: false, hitCeiling, minBatWhs };
+      return { elapsedGameSeconds, stopped: true, reachedGoal: false, hitCeiling, restartChanged, minBatWhs, maxBatWhs };
     }
     const step = computeStepLimit(sim, served.netWatts, segRemaining);
     if (step.dt <= EPSILON) {
-      return { elapsedGameSeconds, stopped: true, reachedGoal: false, hitCeiling, minBatWhs };
+      return { elapsedGameSeconds, stopped: true, reachedGoal: false, hitCeiling, restartChanged, minBatWhs, maxBatWhs };
     }
     hitCeiling = applyStepDelta(sim, step, served.netWatts) || hitCeiling;
     for (let i = 0; i < sim.batteries.length; i += 1) {
-      if (sim.batteries[i]!.storedWh < minBatWhs[i]!) {
-        minBatWhs[i] = sim.batteries[i]!.storedWh;
+      const wh = sim.batteries[i]!.storedWh;
+      if (wh < minBatWhs[i]!) {
+        minBatWhs[i] = wh;
+      }
+      if (wh > maxBatWhs[i]!) {
+        maxBatWhs[i] = wh;
       }
     }
     elapsedGameSeconds += step.dt;
@@ -1207,7 +1280,9 @@ const advanceSolarSegment = (params: {
     stopped: false,
     reachedGoal: elapsedGameSeconds >= maxDurationGameSeconds - EPSILON,
     hitCeiling,
+    restartChanged,
     minBatWhs,
+    maxBatWhs,
   };
 };
 
@@ -1219,23 +1294,36 @@ const mergeMinWhs = (target: number[], next: readonly number[]): void => {
   }
 };
 
+const mergeMaxWhs = (target: number[], next: readonly number[]): void => {
+  for (let i = 0; i < target.length; i += 1) {
+    if (next[i]! > target[i]!) {
+      target[i] = next[i]!;
+    }
+  }
+};
+
 const runFullSolarCycleSegments = (params: {
   readonly sim: ComponentSimState;
   readonly segments: readonly PowerPhaseSegment[];
   readonly loopStartIdx: number;
   readonly startElapsedGameSeconds: number;
   readonly maxDurationGameSeconds: number;
+  readonly baselineRestartMask: string;
 }): {
   readonly elapsedGameSeconds: number;
   readonly reachedGoal: boolean;
   readonly stopped: boolean;
   readonly hitCeiling: boolean;
+  readonly restartChanged: boolean;
   readonly cycleMinBatWhs: number[];
+  readonly cycleMaxBatWhs: number[];
 } => {
-  const { sim, segments, loopStartIdx, maxDurationGameSeconds } = params;
+  const { sim, segments, loopStartIdx, maxDurationGameSeconds, baselineRestartMask } = params;
   let elapsedGameSeconds = params.startElapsedGameSeconds;
   let hitCeiling = false;
+  let restartChanged = false;
   const cycleMinBatWhs = sim.batteries.map((b) => b.storedWh);
+  const cycleMaxBatWhs = sim.batteries.map((b) => b.storedWh);
   for (let offset = 0; offset < segments.length; offset += 1) {
     const seg = segments[(loopStartIdx + offset) % segments.length]!;
     const stepRes = advanceSolarSegment({
@@ -1244,21 +1332,34 @@ const runFullSolarCycleSegments = (params: {
       segDurationGameSeconds: seg.durationGameSeconds,
       startElapsedGameSeconds: elapsedGameSeconds,
       maxDurationGameSeconds,
+      baselineRestartMask,
     });
     ({ elapsedGameSeconds } = stepRes);
     hitCeiling = hitCeiling || stepRes.hitCeiling;
+    restartChanged = restartChanged || stepRes.restartChanged;
     mergeMinWhs(cycleMinBatWhs, stepRes.minBatWhs);
+    mergeMaxWhs(cycleMaxBatWhs, stepRes.maxBatWhs);
     if (stepRes.reachedGoal || stepRes.stopped) {
       return {
         elapsedGameSeconds,
         reachedGoal: stepRes.reachedGoal,
         stopped: stepRes.stopped,
         hitCeiling,
+        restartChanged,
         cycleMinBatWhs,
+        cycleMaxBatWhs,
       };
     }
   }
-  return { elapsedGameSeconds, reachedGoal: false, stopped: false, hitCeiling, cycleMinBatWhs };
+  return {
+    elapsedGameSeconds,
+    reachedGoal: false,
+    stopped: false,
+    hitCeiling,
+    restartChanged,
+    cycleMinBatWhs,
+    cycleMaxBatWhs,
+  };
 };
 
 const runInitialPartialSolarSegment = (params: {
@@ -1338,6 +1439,7 @@ const runSolarLoop = (params: {
       loopStartIdx,
       startElapsedGameSeconds: elapsedGameSeconds,
       maxDurationGameSeconds,
+      baselineRestartMask: beforeCycle.restartBlockedMask,
     });
     ({ elapsedGameSeconds } = cyc);
     if (cyc.reachedGoal || cyc.stopped) {
@@ -1347,7 +1449,9 @@ const runSolarLoop = (params: {
       sim,
       before: beforeCycle,
       hitCeiling: cyc.hitCeiling,
+      restartChanged: cyc.restartChanged,
       cycleMinBatWhs: cyc.cycleMinBatWhs,
+      cycleMaxBatWhs: cyc.cycleMaxBatWhs,
       maxCyclesAllowed: computeMaxCyclesAllowed(maxDurationGameSeconds, elapsedGameSeconds),
     });
     if (fast.infinite) {
@@ -1614,11 +1718,11 @@ const extractWitnessRunResult = (
 ): PowerWitnessRunResult => {
   const nextGenOwnFuelLitres = new Map(input.genOwnFuelLitres);
   for (const gen of sim.generators) {
-    nextGenOwnFuelLitres.set(gen.id, gen.ownFuelLitres);
+    nextGenOwnFuelLitres.set(gen.id, gen.ownFuelLitres <= EPSILON ? 0 : gen.ownFuelLitres);
   }
   const nextBatteryStoredWh = new Map(input.batteryStoredWh);
   for (const bat of sim.batteries) {
-    nextBatteryStoredWh.set(bat.id, bat.storedWh);
+    nextBatteryStoredWh.set(bat.id, bat.storedWh <= EPSILON ? 0 : bat.storedWh);
   }
   const nextLiquidVolumeMicrolitres = new Map(input.liquidVolumeMicrolitres);
   for (const [liquid, litres] of sim.sharedFuelLitres) {
@@ -1858,8 +1962,8 @@ const choicesSignature = (choices: readonly ExclusiveTag[]): string =>
   choices.length === 0
     ? ''
     : [...choices]
-        .sort((a, b) => compareCodeUnits(a.group, b.group) || a.variant - b.variant)
-        .map((t) => `${t.group}=${t.variant}`)
+        .sort((a, b) => compareCodeUnits(a.group, b.group) || a.variant - b.variant || (a.minCount ?? 1) - (b.minCount ?? 1))
+        .map((t) => `${t.group}=${t.variant}${(t.minCount ?? 1) > 1 ? `x${t.minCount}` : ''}`)
         .join(',');
 
 const collectNodeChoiceGroups = (
@@ -2023,7 +2127,7 @@ const splitGridIntoConflictFreeComponents = (params: {
   readonly variantResourceKey: (groupId: string, variant: number) => string;
 }): BuiltComponent[] => {
   const { grid, wired, baseChoices, nodes, allGroups, otherPowerVariantsByGroup, variantResourceKey } = params;
-  const compatible = nodes.filter((n) => choicesCompatible(n.exclusiveChoices, baseChoices));
+  const compatible = nodes.filter((n) => choicesCompatible(n.exclusiveChoices, baseChoices, allGroups));
   const out: BuiltComponent[] = [];
   let variantIdx = 0;
 
@@ -2053,7 +2157,7 @@ const splitGridIntoConflictFreeComponents = (params: {
     for (const v of conflict.variants) {
       const pick: ExclusiveTag = { group: conflict.group, variant: v };
       const nextChoices = mergeExclusiveChoices(currentChoices, [pick]);
-      const nextNodes = currentNodes.filter((n) => choicesCompatible(n.exclusiveChoices, nextChoices));
+      const nextNodes = currentNodes.filter((n) => choicesCompatible(n.exclusiveChoices, nextChoices, allGroups));
       recurse(nextNodes, nextChoices, nextResolved);
     }
   };
@@ -2866,9 +2970,11 @@ const buildExclusiveResourceSolver = (input: PowerEvaluationInput): ExclusiveRes
     return embVol > 0 ? addVol(vol, embVol) : vol;
   };
 
+  type ChosenCountsMap = ReadonlyMap<string, ReadonlyMap<number, number>>;
+
   interface GroupDpQuery {
     readonly groupId: string;
-    readonly chosenMap: ReadonlyMap<string, number>;
+    readonly chosenCounts: ChosenCountsMap;
     readonly fuelLiquid: string | undefined;
     readonly cap: number;
     readonly budgetMemo: Map<string, readonly number[]>;
@@ -2900,14 +3006,49 @@ const buildExclusiveResourceSolver = (input: PowerEvaluationInput): ExclusiveRes
   };
 
   const evalFixedGroupDp = (group: PlacementChoiceGroup, query: GroupDpQuery): readonly number[] => {
-    const fixedKey = `${query.groupId}|${query.fuelLiquid ?? ''}|${query.cap}`;
+    const draws = group.initialCount ?? 1;
+    const fixedKey = `${query.groupId}|${query.fuelLiquid ?? ''}|${query.cap}|${draws}`;
     const cached = fixedGroupDpCache.get(fixedKey);
     if (cached) {
       return cached;
     }
-    const computed = group.variants.length > 0 ? evalVariantDp(group, 0, query) : zeroCableFuelDp(query.cap);
+    const single = group.variants.length > 0 ? evalVariantDp(group, 0, query) : zeroCableFuelDp(query.cap);
+    const computed = draws > 1 ? repeatCableFuel(single, draws, query.cap) : single;
     fixedGroupDpCache.set(fixedKey, computed);
     return computed;
+  };
+
+  const boundedMultiDrawCableFuelDp = (
+    variantDps: readonly (readonly number[])[],
+    remCaps: readonly number[],
+    remDraws: number,
+    cap: number,
+  ): number[] => {
+    let layers: number[][] = Array.from({ length: remDraws + 1 }, () =>
+      new Array<number>(cap + 1).fill(Number.NEGATIVE_INFINITY),
+    );
+    layers[0]![0] = 0;
+    for (let v = 0; v < variantDps.length; v += 1) {
+      const vCap = Math.min(remDraws, remCaps[v]!);
+      if (vCap <= 0) {
+        continue;
+      }
+      const vDp = variantDps[v]!;
+      const next = layers.map((row) => [...row]);
+      for (let used = 0; used < remDraws; used += 1) {
+        if (layers[used]!.every((val) => val < 0)) {
+          continue;
+        }
+        let acc = layers[used]!;
+        const limit = Math.min(vCap, remDraws - used);
+        for (let k = 1; k <= limit; k += 1) {
+          acc = convolveCableFuel(acc, vDp, cap);
+          maxArrayInto(next[used + k]!, acc);
+        }
+      }
+      layers = next;
+    }
+    return layers[remDraws]!;
   };
 
   const evalGroupDp = (query: GroupDpQuery): readonly number[] => {
@@ -2915,18 +3056,56 @@ const buildExclusiveResourceSolver = (input: PowerEvaluationInput): ExclusiveRes
     if (!group) {
       return zeroCableFuelDp(query.cap);
     }
+    const draws = group.initialCount ?? 1;
     if (!choiceDependentGroups.has(query.groupId)) {
       return evalFixedGroupDp(group, query);
     }
-    const locked = query.chosenMap.get(query.groupId);
-    if (locked !== undefined && locked >= 0 && locked < group.variants.length) {
-      return evalVariantDp(group, locked, query);
+    const locked = query.chosenCounts.get(query.groupId);
+    if (draws === 1) {
+      if (locked && locked.size > 0) {
+        if (locked.size > 1) {
+          return new Array<number>(query.cap + 1).fill(Number.NEGATIVE_INFINITY);
+        }
+        const [entry] = locked;
+        const [vIdx, need] = entry!;
+        if (need > 1 || vIdx < 0 || vIdx >= group.variants.length) {
+          return new Array<number>(query.cap + 1).fill(Number.NEGATIVE_INFINITY);
+        }
+        return evalVariantDp(group, vIdx, query);
+      }
+      const best = new Array<number>(query.cap + 1).fill(Number.NEGATIVE_INFINITY);
+      for (let vIdx = 0; vIdx < group.variants.length; vIdx += 1) {
+        maxArrayInto(best, evalVariantDp(group, vIdx, query));
+      }
+      return best;
     }
-    const best = new Array<number>(query.cap + 1).fill(Number.NEGATIVE_INFINITY);
-    for (let vIdx = 0; vIdx < group.variants.length; vIdx += 1) {
-      maxArrayInto(best, evalVariantDp(group, vIdx, query));
+    let dp = zeroCableFuelDp(query.cap);
+    let usedDraws = 0;
+    const remCaps = group.variants.map((_, vIdx) => group.variantCaps?.[vIdx] ?? draws);
+    for (const [vIdx, need] of locked ?? []) {
+      if (vIdx < 0 || vIdx >= group.variants.length || need > remCaps[vIdx]!) {
+        return new Array<number>(query.cap + 1).fill(Number.NEGATIVE_INFINITY);
+      }
+      remCaps[vIdx] = remCaps[vIdx]! - need;
+      usedDraws += need;
+      dp = convolveCableFuel(dp, repeatCableFuel(evalVariantDp(group, vIdx, query), need, query.cap), query.cap);
     }
-    return best;
+    const remDraws = draws - usedDraws;
+    if (remDraws < 0) {
+      return new Array<number>(query.cap + 1).fill(Number.NEGATIVE_INFINITY);
+    }
+    if (remDraws === 0) {
+      return dp;
+    }
+    const variantDps = group.variants.map((_, vIdx) => evalVariantDp(group, vIdx, query));
+    if (remCaps.every((c) => c >= remDraws)) {
+      const bestSingle = new Array<number>(query.cap + 1).fill(Number.NEGATIVE_INFINITY);
+      for (const vDp of variantDps) {
+        maxArrayInto(bestSingle, vDp);
+      }
+      return convolveCableFuel(dp, repeatCableFuel(bestSingle, remDraws, query.cap), query.cap);
+    }
+    return convolveCableFuel(dp, boundedMultiDrawCableFuelDp(variantDps, remCaps, remDraws, query.cap), query.cap);
   };
 
   const optionMaxCables = (opt: LootRollOption, memo: Map<string, number>, visiting: Set<string>): number => {
@@ -2963,18 +3142,29 @@ const buildExclusiveResourceSolver = (input: PowerEvaluationInput): ExclusiveRes
 
   const maxCablesCache = new Map<string, number>();
   const singleLiquidCache = new Map<string, number>();
-  const relevantChosenMap = (
+  const relevantChosenCounts = (
     chosenChoices: readonly ExclusiveTag[],
-  ): { readonly key: string; readonly map: Map<string, number> } => {
+  ): { readonly key: string; readonly counts: ChosenCountsMap } => {
     const filtered = chosenChoices.filter((t) => choiceDependentGroups.has(t.group));
-    const map = new Map(filtered.map((t) => [t.group, t.variant]));
+    const counts = new Map<string, Map<number, number>>();
+    for (const tag of filtered) {
+      let byVar = counts.get(tag.group);
+      if (!byVar) {
+        byVar = new Map();
+        counts.set(tag.group, byVar);
+      }
+      const need = tag.minCount ?? 1;
+      if (need > (byVar.get(tag.variant) ?? 0)) {
+        byVar.set(tag.variant, need);
+      }
+    }
     const key = filtered.length === 0 ? '' : choicesSignature(filtered);
-    return { key, map };
+    return { key, counts };
   };
 
   const evalVariantCables = (
     variant: PlacementChoiceGroup['variants'][number],
-    chosenMap: ReadonlyMap<string, number>,
+    chosenCounts: ChosenCountsMap,
     budgetMemo: Map<string, number>,
   ): number => {
     let sum = variant.cableCount;
@@ -2985,7 +3175,7 @@ const buildExclusiveResourceSolver = (input: PowerEvaluationInput): ExclusiveRes
     }
     for (const childId of variant.childGroups) {
       if (relevantGroups.has(childId)) {
-        sum += evalGroupCables(childId, chosenMap, budgetMemo);
+        sum += evalGroupCables(childId, chosenCounts, budgetMemo);
       }
     }
     return sum;
@@ -2993,39 +3183,74 @@ const buildExclusiveResourceSolver = (input: PowerEvaluationInput): ExclusiveRes
 
   const evalFixedGroupCables = (
     group: PlacementChoiceGroup,
-    chosenMap: ReadonlyMap<string, number>,
+    chosenCounts: ChosenCountsMap,
     budgetMemo: Map<string, number>,
   ): number => {
     const cached = fixedGroupCablesCache.get(group.id);
     if (cached !== undefined) {
       return cached;
     }
-    const computed = group.variants.length > 0 ? evalVariantCables(group.variants[0]!, chosenMap, budgetMemo) : 0;
+    const draws = group.initialCount ?? 1;
+    const computed = group.variants.length > 0 ? evalVariantCables(group.variants[0]!, chosenCounts, budgetMemo) * draws : 0;
     fixedGroupCablesCache.set(group.id, computed);
     return computed;
   };
 
   const evalGroupCables = (
     groupId: string,
-    chosenMap: ReadonlyMap<string, number>,
+    chosenCounts: ChosenCountsMap,
     budgetMemo: Map<string, number>,
   ): number => {
     const group = relevantGroups.has(groupId) ? groups?.get(groupId) : undefined;
     if (!group) {
       return 0;
     }
+    const draws = group.initialCount ?? 1;
     if (!choiceDependentGroups.has(groupId)) {
-      return evalFixedGroupCables(group, chosenMap, budgetMemo);
+      return evalFixedGroupCables(group, chosenCounts, budgetMemo);
     }
-    const locked = chosenMap.get(groupId);
-    if (locked !== undefined && locked >= 0 && locked < group.variants.length) {
-      return evalVariantCables(group.variants[locked]!, chosenMap, budgetMemo);
+    const locked = chosenCounts.get(groupId);
+    if (draws === 1) {
+      if (locked && locked.size === 1) {
+        const [entry] = locked;
+        const [vIdx] = entry!;
+        if (vIdx >= 0 && vIdx < group.variants.length) {
+          return evalVariantCables(group.variants[vIdx]!, chosenCounts, budgetMemo);
+        }
+      }
+      let best = 0;
+      for (const variant of group.variants) {
+        best = Math.max(best, evalVariantCables(variant, chosenCounts, budgetMemo));
+      }
+      return best;
     }
-    let best = 0;
-    for (const variant of group.variants) {
-      best = Math.max(best, evalVariantCables(variant, chosenMap, budgetMemo));
+    const remCaps = group.variants.map((_, vIdx) => group.variantCaps?.[vIdx] ?? draws);
+    let sum = 0;
+    let usedDraws = 0;
+    for (const [vIdx, need] of locked ?? []) {
+      if (vIdx >= 0 && vIdx < group.variants.length) {
+        const take = Math.min(need, remCaps[vIdx]!);
+        remCaps[vIdx] = remCaps[vIdx]! - take;
+        usedDraws += take;
+        sum += evalVariantCables(group.variants[vIdx]!, chosenCounts, budgetMemo) * take;
+      }
     }
-    return best;
+    let remDraws = Math.max(0, draws - usedDraws);
+    if (remDraws === 0) {
+      return sum;
+    }
+    const ranked = group.variants
+      .map((variant, vIdx) => ({ cables: evalVariantCables(variant, chosenCounts, budgetMemo), cap: remCaps[vIdx]! }))
+      .sort((a, b) => b.cables - a.cables);
+    for (const entry of ranked) {
+      if (remDraws <= 0 || entry.cables <= 0) {
+        break;
+      }
+      const take = Math.min(remDraws, entry.cap);
+      sum += entry.cables * take;
+      remDraws -= take;
+    }
+    return sum;
   };
 
   const maxCablesForChoices = (chosenChoices: readonly ExclusiveTag[]): number => {
@@ -3033,7 +3258,7 @@ const buildExclusiveResourceSolver = (input: PowerEvaluationInput): ExclusiveRes
     if (direct === Number.POSITIVE_INFINITY) {
       return Number.POSITIVE_INFINITY;
     }
-    const { key, map: chosenMap } = relevantChosenMap(chosenChoices);
+    const { key, counts: chosenCounts } = relevantChosenCounts(chosenChoices);
     const cached = maxCablesCache.get(key);
     if (cached !== undefined) {
       return cached;
@@ -3041,7 +3266,7 @@ const buildExclusiveResourceSolver = (input: PowerEvaluationInput): ExclusiveRes
     const budgetMemo = new Map<string, number>();
     let total = direct;
     for (const group of rootGroups) {
-      total += evalGroupCables(group.id, chosenMap, budgetMemo);
+      total += evalGroupCables(group.id, chosenCounts, budgetMemo);
     }
     for (const budget of rootBudgets) {
       total += maxCablesFromBudget(budget.id, budgetMemo, new Set()) * budget.initialRolls;
@@ -3052,7 +3277,7 @@ const buildExclusiveResourceSolver = (input: PowerEvaluationInput): ExclusiveRes
 
   const solveSingleLiquid = (
     choiceKey: string,
-    chosenMap: ReadonlyMap<string, number>,
+    chosenCounts: ChosenCountsMap,
     cableDeficit: number,
     fuelLiquid: string | undefined,
   ): number => {
@@ -3066,7 +3291,7 @@ const buildExclusiveResourceSolver = (input: PowerEvaluationInput): ExclusiveRes
     for (const group of rootGroups) {
       dp = convolveCableFuel(
         dp,
-        evalGroupDp({ groupId: group.id, chosenMap, fuelLiquid, cap: cableDeficit, budgetMemo }),
+        evalGroupDp({ groupId: group.id, chosenCounts, fuelLiquid, cap: cableDeficit, budgetMemo }),
         cableDeficit,
       );
     }
@@ -3141,11 +3366,49 @@ const buildExclusiveResourceSolver = (input: PowerEvaluationInput): ExclusiveRes
 
   interface MultiGroupQuery {
     readonly groupId: string;
-    readonly chosenMap: ReadonlyMap<string, number>;
+    readonly chosenCounts: ChosenCountsMap;
     readonly liquids: readonly string[];
     readonly cap: number;
     readonly budgetMemo: Map<string, MultiCableDp>;
   }
+
+  const emptyMultiCableDp = (cap: number): MultiCableDp => ({
+    byCable: Array.from({ length: cap + 1 }, () => []),
+    truncated: false,
+  });
+
+  const boundedMultiDrawMultiLiquidDp = (
+    variantDps: readonly MultiCableDp[],
+    remCaps: readonly number[],
+    remDraws: number,
+    cap: number,
+    numLiquids: number,
+  ): MultiCableDp => {
+    let layers: MultiCableDp[] = Array.from({ length: remDraws + 1 }, (_, i) =>
+      i === 0 ? zeroMultiCableDp(cap, numLiquids) : emptyMultiCableDp(cap),
+    );
+    for (let v = 0; v < variantDps.length; v += 1) {
+      const vCap = Math.min(remDraws, remCaps[v]!);
+      if (vCap <= 0) {
+        continue;
+      }
+      const vDp = variantDps[v]!;
+      const next = layers.map((layer) => layer);
+      for (let used = 0; used < remDraws; used += 1) {
+        if (layers[used]!.byCable.every((list) => list.length === 0)) {
+          continue;
+        }
+        let acc = layers[used]!;
+        const limit = Math.min(vCap, remDraws - used);
+        for (let k = 1; k <= limit; k += 1) {
+          acc = convolveMultiCableDp(acc, vDp, cap);
+          next[used + k] = mergeMultiCableDps([next[used + k]!, acc], cap);
+        }
+      }
+      layers = next;
+    }
+    return layers[remDraws]!;
+  };
 
   const evalMultiVariantDp = (group: PlacementChoiceGroup, vIdx: number, query: MultiGroupQuery): MultiCableDp => {
     const variant = group.variants[vIdx]!;
@@ -3178,24 +3441,69 @@ const buildExclusiveResourceSolver = (input: PowerEvaluationInput): ExclusiveRes
     if (!group) {
       return zeroMultiCableDp(query.cap, query.liquids.length);
     }
+    const draws = group.initialCount ?? 1;
     if (!choiceDependentGroups.has(query.groupId)) {
-      return group.variants.length > 0
-        ? evalMultiVariantDp(group, 0, query)
+      if (group.variants.length === 0) {
+        return zeroMultiCableDp(query.cap, query.liquids.length);
+      }
+      const single = evalMultiVariantDp(group, 0, query);
+      return draws > 1 ? repeatMultiCableDp(single, draws, query.cap, query.liquids.length) : single;
+    }
+    const locked = query.chosenCounts.get(query.groupId);
+    if (draws === 1) {
+      if (locked && locked.size > 0) {
+        if (locked.size > 1) {
+          return emptyMultiCableDp(query.cap);
+        }
+        const [entry] = locked;
+        const [vIdx, need] = entry!;
+        if (need > 1 || vIdx < 0 || vIdx >= group.variants.length) {
+          return emptyMultiCableDp(query.cap);
+        }
+        return evalMultiVariantDp(group, vIdx, query);
+      }
+      const variantDps = group.variants.map((_, vIdx) => evalMultiVariantDp(group, vIdx, query));
+      return variantDps.length > 0
+        ? mergeMultiCableDps(variantDps, query.cap)
         : zeroMultiCableDp(query.cap, query.liquids.length);
     }
-    const locked = query.chosenMap.get(query.groupId);
-    if (locked !== undefined && locked >= 0 && locked < group.variants.length) {
-      return evalMultiVariantDp(group, locked, query);
+    let dp = zeroMultiCableDp(query.cap, query.liquids.length);
+    let usedDraws = 0;
+    const remCaps = group.variants.map((_, vIdx) => group.variantCaps?.[vIdx] ?? draws);
+    for (const [vIdx, need] of locked ?? []) {
+      if (vIdx < 0 || vIdx >= group.variants.length || need > remCaps[vIdx]!) {
+        return emptyMultiCableDp(query.cap);
+      }
+      remCaps[vIdx] = remCaps[vIdx]! - need;
+      usedDraws += need;
+      dp = convolveMultiCableDp(
+        dp,
+        repeatMultiCableDp(evalMultiVariantDp(group, vIdx, query), need, query.cap, query.liquids.length),
+        query.cap,
+      );
+    }
+    const remDraws = draws - usedDraws;
+    if (remDraws < 0) {
+      return emptyMultiCableDp(query.cap);
+    }
+    if (remDraws === 0) {
+      return dp;
     }
     const variantDps = group.variants.map((_, vIdx) => evalMultiVariantDp(group, vIdx, query));
-    return variantDps.length > 0
-      ? mergeMultiCableDps(variantDps, query.cap)
-      : zeroMultiCableDp(query.cap, query.liquids.length);
+    if (remCaps.every((c) => c >= remDraws)) {
+      const mergedSingle = mergeMultiCableDps(variantDps, query.cap);
+      return convolveMultiCableDp(dp, repeatMultiCableDp(mergedSingle, remDraws, query.cap, query.liquids.length), query.cap);
+    }
+    return convolveMultiCableDp(
+      dp,
+      boundedMultiDrawMultiLiquidDp(variantDps, remCaps, remDraws, query.cap, query.liquids.length),
+      query.cap,
+    );
   };
 
   const solveMultiLiquid = (
     choiceKey: string,
-    chosenMap: ReadonlyMap<string, number>,
+    chosenCounts: ChosenCountsMap,
     cableDeficit: number,
     liquids: readonly string[],
   ): MultiCableDp => {
@@ -3209,7 +3517,7 @@ const buildExclusiveResourceSolver = (input: PowerEvaluationInput): ExclusiveRes
     for (const group of rootGroups) {
       dp = convolveMultiCableDp(
         dp,
-        evalMultiGroupDp({ groupId: group.id, chosenMap, liquids, cap: cableDeficit, budgetMemo }),
+        evalMultiGroupDp({ groupId: group.id, chosenCounts, liquids, cap: cableDeficit, budgetMemo }),
         cableDeficit,
       );
     }
@@ -3233,13 +3541,13 @@ const buildExclusiveResourceSolver = (input: PowerEvaluationInput): ExclusiveRes
 
   const resolveNeededLiquids = (
     choiceKey: string,
-    chosenMap: ReadonlyMap<string, number>,
+    chosenCounts: ChosenCountsMap,
     cableDeficit: number,
     neededLiquids: ReadonlySet<string>,
   ): SubsetLiquidResolution | undefined => {
     if (neededLiquids.size === 1) {
       const [liquid] = neededLiquids;
-      const extraFuel = solveSingleLiquid(choiceKey, chosenMap, cableDeficit, liquid!);
+      const extraFuel = solveSingleLiquid(choiceKey, chosenCounts, cableDeficit, liquid!);
       if (extraFuel < 0) {
         return undefined;
       }
@@ -3248,7 +3556,7 @@ const buildExclusiveResourceSolver = (input: PowerEvaluationInput): ExclusiveRes
       return { liquidMaps: [out], unproven: false };
     }
     const sortedLiquids = [...neededLiquids].sort(compareCodeUnits);
-    const dp = solveMultiLiquid(choiceKey, chosenMap, cableDeficit, sortedLiquids);
+    const dp = solveMultiLiquid(choiceKey, chosenCounts, cableDeficit, sortedLiquids);
     const frontier = dp.byCable[cableDeficit]!;
     if (frontier.length === 0) {
       return undefined;
@@ -3271,14 +3579,14 @@ const buildExclusiveResourceSolver = (input: PowerEvaluationInput): ExclusiveRes
   ): SubsetLiquidResolution | undefined => {
     const directCables = input.directCableCount ?? 0;
     const cableDeficit = directCables === Number.POSITIVE_INFINITY ? 0 : Math.max(0, cablesNeeded - directCables);
-    const { key, map: chosenMap } = relevantChosenMap(chosenChoices);
+    const { key, counts: chosenCounts } = relevantChosenCounts(chosenChoices);
     if (neededLiquids.size > 0) {
-      return resolveNeededLiquids(key, chosenMap, cableDeficit, neededLiquids);
+      return resolveNeededLiquids(key, chosenCounts, cableDeficit, neededLiquids);
     }
     if (cableDeficit === 0) {
       return { liquidMaps: [directLiquids], unproven: false };
     }
-    return solveSingleLiquid(key, chosenMap, cableDeficit, undefined) >= 0
+    return solveSingleLiquid(key, chosenCounts, cableDeficit, undefined) >= 0
       ? { liquidMaps: [directLiquids], unproven: false }
       : undefined;
   };
@@ -3564,13 +3872,14 @@ const collapseSymmetricChoiceVariants = (params: {
   readonly orderMaps: PriorityOrderMaps;
   readonly constrainedGroups: ReadonlySet<string>;
   readonly resourceSolver: ExclusiveResourceSolver;
+  readonly allGroups: ReadonlyMap<string, PlacementChoiceGroup> | undefined;
 }): { readonly active: BuiltComponent[]; readonly constrainedGroups: Set<string> } => {
-  const { baseComponent, active, orderMaps, constrainedGroups, resourceSolver } = params;
+  const { baseComponent, active, orderMaps, constrainedGroups, resourceSolver, allGroups } = params;
   const baseGroups = new Set(baseComponent.exclusiveChoices.map((t) => t.group));
   const dropped = new Set<BuiltComponent>();
 
   for (const groupId of constrainedGroups) {
-    if (baseGroups.has(groupId)) {
+    if (baseGroups.has(groupId) || (allGroups?.get(groupId)?.initialCount ?? 1) > 1) {
       continue;
     }
     const buckets = bucketHelpersByVariant(active, dropped, groupId);
@@ -3721,11 +4030,21 @@ const collectTargetBlockers = (
   return blockers;
 };
 
-const pushRelayCandidate = (helper: BuiltComponent, riskyRelays: BuiltComponent[], relaySockets: number[]): void => {
+const helperHasActiveConsumer = (helper: BuiltComponent, targetId: string): boolean =>
+  helper.nodes.some((node) => isCompetingConsumer(node, targetId));
+
+const pushRelayCandidate = (
+  helper: BuiltComponent,
+  targetId: string,
+  riskyRelays: BuiltComponent[],
+  relaySockets: number[],
+): void => {
   if (helper.socketCount < 3) {
     return;
   }
-  if (helper.exclusiveChoices.length > 0) {
+  // Only electrically inert, unconditional helpers can be abstracted to pure socket counts;
+  // any load-bearing relay must enter `evaluateConcreteSubset` so its demand participates in admission.
+  if (helper.exclusiveChoices.length > 0 || helperHasActiveConsumer(helper, targetId)) {
     riskyRelays.push(helper);
   } else {
     relaySockets.push(helper.socketCount);
@@ -3737,8 +4056,9 @@ const splitActiveAndRelays = (
   baseComponent: BuiltComponent,
   target: ResolvedNode,
   craftedProviderCount: number,
+  allGroups: ReadonlyMap<string, PlacementChoiceGroup> | undefined,
 ): { readonly active: BuiltComponent[]; readonly relaySockets: number[] } => {
-  const compatible = helpers.filter((h) => choicesCompatible(baseComponent.exclusiveChoices, h.exclusiveChoices));
+  const compatible = helpers.filter((h) => choicesCompatible(baseComponent.exclusiveChoices, h.exclusiveChoices, allGroups));
   const providers: BuiltComponent[] = [];
   const pureConsumers: BuiltComponent[] = [];
   const otherHelpers: BuiltComponent[] = [];
@@ -3759,11 +4079,11 @@ const splitActiveAndRelays = (
     if (helperCanDisplaceBlocker(helper, blockers, target.id)) {
       active.push(helper);
     } else {
-      pushRelayCandidate(helper, riskyRelays, relaySockets);
+      pushRelayCandidate(helper, target.id, riskyRelays, relaySockets);
     }
   }
   for (const helper of otherHelpers) {
-    pushRelayCandidate(helper, riskyRelays, relaySockets);
+    pushRelayCandidate(helper, target.id, riskyRelays, relaySockets);
   }
   if (!providersNeedRelays(active, baseComponent.socketCount)) {
     return { active, relaySockets: [] };
@@ -4131,6 +4451,7 @@ interface StreamingSearchParams {
   readonly craftedProviders: readonly ResolvedNode[];
   readonly segments: readonly PowerPhaseSegment[];
   readonly resourceSolver: ExclusiveResourceSolver;
+  readonly allGroups: ReadonlyMap<string, PlacementChoiceGroup> | undefined;
   readonly initialBest: number;
   readonly initialUnproven: boolean;
   readonly witnessesByKey: Map<string, PowerGridWitness>;
@@ -4301,7 +4622,7 @@ const tryTakeSubsetGroup = (
   const group = params.groups[state.groupIdx]!;
   const rep = group[0]!;
   const repChoices = rep.exclusiveChoices.filter((t) => params.constrainedGroups.has(t.group));
-  if (!choicesCompatible(state.currentChoices, repChoices)) {
+  if (!choicesCompatible(state.currentChoices, repChoices, params.allGroups)) {
     return false;
   }
   const nextChoices = mergeExclusiveChoices(state.currentChoices, repChoices);
@@ -4421,6 +4742,7 @@ const evaluateTargetInSubsets = (params: {
   readonly craftedProviders: readonly ResolvedNode[];
   readonly segments: readonly PowerPhaseSegment[];
   readonly resourceSolver: ExclusiveResourceSolver;
+  readonly allGroups: ReadonlyMap<string, PlacementChoiceGroup> | undefined;
   readonly directCableCount: number | undefined;
   readonly maxCablesCap?: number | undefined;
 }): TargetEvalOutcome => {
@@ -4433,6 +4755,7 @@ const evaluateTargetInSubsets = (params: {
     craftedProviders,
     segments,
     resourceSolver,
+    allGroups,
     directCableCount,
     maxCablesCap,
   } = params;
@@ -4481,6 +4804,7 @@ const evaluateTargetInSubsets = (params: {
     baseComponent,
     target,
     craftedProviders.length,
+    allGroups,
   );
   if (
     !(subsetHasSupply([baseComponent], craftedProviders.length) || subsetHasSupply(rawActive, craftedProviders.length))
@@ -4507,6 +4831,7 @@ const evaluateTargetInSubsets = (params: {
     orderMaps,
     constrainedGroups: initialConstrained,
     resourceSolver,
+    allGroups,
   });
   const groups = groupEquivalentHelpers(active, orderMaps, constrainedGroups);
   return searchCabledHelperSubsets({
@@ -4521,6 +4846,7 @@ const evaluateTargetInSubsets = (params: {
     craftedProviders,
     segments,
     resourceSolver,
+    allGroups,
     initialBest: baseRes.cover,
     initialUnproven: baseRes.unproven,
     witnessesByKey,
@@ -4592,6 +4918,7 @@ const bestCraftedTargetCover = (
       craftedProviders: ctx.craftedProviders,
       segments: ctx.segments,
       resourceSolver: ctx.resourceSolver,
+      allGroups: ctx.input.placementChoiceGroups ?? ctx.input.powerWorld.exclusiveResourceGroups,
       directCableCount: ctx.input.directCableCount,
       maxCablesCap: minFreeInfiniteCables - 1,
     });
@@ -4617,6 +4944,7 @@ const bestCraftedTargetCover = (
       craftedProviders: ctx.craftedProviders,
       segments: ctx.segments,
       resourceSolver: ctx.resourceSolver,
+      allGroups: ctx.input.placementChoiceGroups ?? ctx.input.powerWorld.exclusiveResourceGroups,
       directCableCount: ctx.input.directCableCount,
       maxCablesCap: minFreeInfiniteCables - 1,
     });
@@ -4693,6 +5021,7 @@ const evaluateComponentTargets = (params: {
       craftedProviders: ctx.craftedProviders,
       segments: ctx.segments,
       resourceSolver: ctx.resourceSolver,
+      allGroups: ctx.input.placementChoiceGroups ?? ctx.input.powerWorld.exclusiveResourceGroups,
       directCableCount: ctx.input.directCableCount,
       maxCablesCap: prevMinCables - 1,
     });
