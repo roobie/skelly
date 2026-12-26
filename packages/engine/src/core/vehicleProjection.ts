@@ -503,6 +503,7 @@ const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): rea
   return vehicle.fittings.map((fitting, index) => {
     const pose = poses.get(fitting.id)!;
     const moved = inWorld(toWorld, pose);
+    const posed = carried ? composePoses(carried, moved) : moved;
     const hulls = lazyOwnHulls(rig, shapeOf(registry, fitting), pose);
     return {
       vehicleId,
@@ -510,9 +511,9 @@ const partsOfRig = (registry: Registry, vehicleId: number, rig: VehicleRig): rea
       item: fitting.item,
       model: registry.items.get(fitting.item.type)?.model,
       transform: vehicleFittingTransform(vehicle, fitting, blockSize),
-      pose: carried ? composePoses(carried, moved) : moved,
+      pose: posed,
       boxes: worldBoxes(rig, rig.placed[index]!.collision, pose),
-      boxFrame: composePoses(carried ? composePoses(carried, moved) : moved, toWorld),
+      boxFrame: composePoses(posed, toWorld),
       ownBoxes: rig.placed[index]!.collision,
       get hulls() {
         return hulls();
