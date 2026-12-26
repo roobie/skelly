@@ -23,6 +23,10 @@ import { loadSolver } from './vehicleRapierSupport.ts';
 beforeAll(async () => void (await loadSolver()));
 
 const LIST_INDEX = /\[\d+\]/;
+const INDEX = /\d+/;
+/** The first name a content message quotes, and then both, where it quotes the two bonnets. */
+const QUOTED = /"([^"]+)"/;
+const BOTH_BONNETS = /"bonnet".*"second_bonnet"/;
 
 const capacityOf = (content: Registry): number =>
   content.items.get('car_battery')!.consumable!.rechargeable!.microjoulesPerCharge;
@@ -274,7 +278,7 @@ const issuesWith = (
   return vehicleContentIssues({
     ...registry,
     vehicleBlueprints: new Map([[blueprint, { ...build, fittings: [...fittings, ...added(fittings)] }]]),
-  }).map(({ path, message }) => ({ at: Number(/\d+/.exec(path)?.[0]), path: path.replace(LIST_INDEX, ''), message }));
+  }).map(({ path, message }) => ({ at: Number(INDEX.exec(path)?.[0]), path: path.replace(LIST_INDEX, ''), message }));
 };
 const indexOf = (blueprint: string, id: string): number =>
   registry.vehicleBlueprints.get(blueprint)!.fittings.findIndex((fitting) => fitting.id === id);
@@ -284,9 +288,7 @@ describe('validation of a battery and a bonnet that hold each other', () => {
   const car = 'light_tactical_vehicle';
   /** Which parts can never come off, and the part each message names as holding it. */
   const held = (issues: ReturnType<typeof issuesWith>) =>
-    issues
-      .filter(({ path }) => path === '.fittings')
-      .map(({ at, message }) => [at, /"([^"]+)"/.exec(message)?.[1]]);
+    issues.filter(({ path }) => path === '.fittings').map(({ at, message }) => [at, QUOTED.exec(message)?.[1]]);
   const each = [
     [indexOf(car, 'bonnet'), 'battery'],
     [indexOf(car, 'battery'), 'bonnet'],
@@ -317,7 +319,7 @@ describe('validation of the tray a bonnet lies over', () => {
     });
     const behind = issues.filter(({ path }) => path === '.fittings.behind');
     expect(behind.map(({ at }) => at)).toEqual([indexOf('saloon', 'battery')]);
-    expect(behind[0]!.message).toMatch(/"bonnet".*"second_bonnet"/);
+    expect(behind[0]!.message).toMatch(BOTH_BONNETS);
   });
 });
 

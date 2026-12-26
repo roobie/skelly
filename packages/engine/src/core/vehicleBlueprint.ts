@@ -816,8 +816,7 @@ const partWorkIssues = (registry: Registry, fittings: readonly VehicleFittingDef
   const comesOffFirst = ({ id, behind }: VehicleFittingDef): VehicleFittingDef[] =>
     fittings.filter(
       (other) =>
-        other.supportedBy.includes(id) ||
-        (other.id === behind && !registry.items.get(other.part)?.vehicle?.opening),
+        other.supportedBy.includes(id) || (other.id === behind && !registry.items.get(other.part)?.vehicle?.opening),
     );
   const free = new Set<string>();
   /** The part that holds `fitting` on for good: one with no work, or one that waits on a part that waits on it. */
@@ -828,10 +827,10 @@ const partWorkIssues = (registry: Registry, fittings: readonly VehicleFittingDef
     waiting.add(fitting.id);
     let holder: VehicleFittingDef | undefined;
     for (const first of comesOffFirst(fitting)) {
-      if (!worked(first)) {
-        holder ??= first;
-      } else {
+      if (worked(first)) {
         holder ??= waiting.has(first.id) ? fitting : holderOf(first, waiting);
+      } else {
+        holder ??= first;
       }
     }
     waiting.delete(fitting.id);
