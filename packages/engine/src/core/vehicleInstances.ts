@@ -210,10 +210,10 @@ const validDriven = ({ handbrake, powertrain, fuelRemainder = 0, chargeRemainder
   if (typeof handbrake !== 'boolean' || !powertrain) {
     return typeof handbrake === 'boolean';
   }
-  const { running, starterHeld = 0, gear, low, shifting, slipLeft, pullingAway, engagement } = powertrain;
+  const { running, starterHeld = 0, gear, low, shifting, slipped, pullingAway, engagement } = powertrain;
   return (
     [running, low, pullingAway].every((flag) => typeof flag === 'boolean') &&
-    [starterHeld, shifting, slipLeft, engagement].every(Number.isFinite) &&
+    [starterHeld, shifting, slipped, engagement].every(Number.isFinite) &&
     Number.isInteger(gear)
   );
 };

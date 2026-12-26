@@ -204,7 +204,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 117;
+export const SAVE_SCHEMA_VERSION = 118;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -816,7 +816,7 @@ const powertrainSchema = obj({
   gear: safeInt,
   low: bool,
   shifting: finite,
-  slipLeft: finite,
+  slipped: nonNegative,
   pullingAway: bool,
   engagement: finite,
 });

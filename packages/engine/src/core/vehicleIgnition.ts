@@ -10,13 +10,6 @@ import type { VehicleInstance } from './vehicleInstances.ts';
 /** A core message key (`packages/engine/src/core/coreText.ts`, `CORE_MESSAGE_SLOTS`). */
 export type StarterRefusal = 'noEngine' | 'noBattery' | 'flatBattery' | 'noFuelTank' | 'outOfFuel';
 
-/** Whether anything fitted rolls, a wheel or a track. A build with nothing that does would drop on its belly. */
-export const hasWheels = (registry: Registry, vehicle: VehicleInstance): boolean =>
-  vehicle.fittings.some(({ item }) => {
-    const capabilities = registry.items.get(item.type)?.vehicle?.capabilities;
-    return capabilities?.includes('wheel') || capabilities?.includes('track');
-  });
-
 /**
  * The first thing the engine lacks, or nothing: whether the car can then be driven is not the starter's to say. Charge
  * and fuel are asked only of a build with an engine, which says what a start takes and what it burns.

@@ -11,23 +11,32 @@ export interface StandingControls {
   /** Whether the handbrake was on before this step. */
   readonly handbrakeOn: boolean;
   readonly steersByTracks: boolean;
+  /** Whether anything fitted rolls, a wheel or a track. */
+  readonly hasWheels: boolean;
+  /** Whether the engine turns any of them (`packages/engine/src/core/vehicleDriveline.ts`, `drivesAWheel`). */
+  readonly drivesWheel: boolean;
 }
 
 /**
  * Whether the driver asks the car to start. A handbrake left on is no ask, and neither is steering on wheels, which only
- * turns them where the car stands.
+ * turns them where the car stands. A car whose engine turns no wheel is moved by nothing but its brakes letting it
+ * roll, so only they ask; one with no wheels would drop on its belly, so nothing does.
  */
 export const asksToStart = (
   { throttle, brake, steer, handbrake, starter, shift, changeRange }: DriveInput,
-  { handbrakeOn, steersByTracks }: StandingControls,
-): boolean =>
-  throttle > 0 ||
-  brake > 0 ||
-  starter ||
-  (steersByTracks && steer !== 0) ||
-  (handbrakeOn && !handbrake) ||
-  shift !== undefined ||
-  changeRange === true;
+  { handbrakeOn, steersByTracks, hasWheels, drivesWheel }: StandingControls,
+): boolean => {
+  if (!hasWheels) {
+    return false;
+  }
+  const brakes = brake > 0 || (handbrakeOn && !handbrake);
+  if (!drivesWheel) {
+    return brakes;
+  }
+  return (
+    brakes || throttle > 0 || starter || (steersByTracks && steer !== 0) || shift !== undefined || changeRange === true
+  );
+};
 
 /**
  * The slack is well under a block, the grain a standing build blocks at, and wider than the trembling of a car held on

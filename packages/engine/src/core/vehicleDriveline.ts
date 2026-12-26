@@ -486,7 +486,11 @@ export interface PowertrainState {
   readonly gear: number;
   readonly low: boolean;
   readonly shifting: number;
-  readonly slipLeft: number;
+  /**
+   * How long a manual box's clutch has slipped towards a stall. Counted up, so none is a rested clutch in whatever box
+   * is fitted, or in none.
+   */
+  readonly slipped: number;
   readonly pullingAway: boolean;
   readonly engagement: number;
 }
@@ -563,8 +567,8 @@ export class Powertrain {
   private low = false;
   /** How much longer a manual box's shift leaves the drive open. */
   private shifting = 0;
-  /** How much longer a manual box's clutch may slip under the throttle with the wheels turning the engine below idle. */
-  private slipLeft: number;
+  /** See `PowertrainState.slipped`. */
+  private slipped = 0;
   /** Whether a manual box's clutch is slipping to pull the build away, until the wheels turn the engine at `heldRevs`. */
   private pullingAway = false;
   /**
@@ -594,7 +598,6 @@ export class Powertrain {
     this.wheelsOnLeg = plan.legs.map((_, leg) => legOf.filter((own) => own === leg).length);
     this.drivesWheel = drivesAWheel(legOf);
     this.stepSimSeconds = timestepSeconds;
-    this.slipLeft = plan.gearbox?.shift === 'manual' ? plan.gearbox.slipSimSeconds : 0;
     this.running = from.running;
     this.gear = plan.gearbox ? 1 : NEUTRAL_GEAR;
     if ('gear' in from) {
@@ -603,21 +606,21 @@ export class Powertrain {
       this.gear = plan.gearbox ? Math.min(from.gear, plan.gearbox.ratios.length) : NEUTRAL_GEAR;
       this.low = from.low;
       this.shifting = from.shifting;
-      this.slipLeft = from.slipLeft;
+      this.slipped = from.slipped;
       this.pullingAway = from.pullingAway;
       this.engagement = from.engagement;
     }
   }
 
   state(): PowertrainState {
-    const { running, starterHeld, gear, low, shifting, slipLeft, pullingAway, engagement } = this;
+    const { running, starterHeld, gear, low, shifting, slipped, pullingAway, engagement } = this;
     return {
       running,
       ...(starterHeld === undefined ? {} : { starterHeld }),
       gear,
       low,
       shifting,
-      slipLeft,
+      slipped,
       pullingAway,
       engagement,
     };
@@ -869,7 +872,7 @@ export class Powertrain {
     const ratio = this.ratioOf(this.gear);
     this.pullingAway &&= throttle > 0 && turning < this.heldRevs(throttle);
     if (turning >= engine.idleRevs) {
-      this.slipLeft = Math.min(gearbox.slipSimSeconds, this.slipLeft + this.stepSimSeconds);
+      this.restClutch();
       if (this.pullingAway) {
         return this.slipping(throttle, ratio, turning);
       }
@@ -886,11 +889,11 @@ export class Powertrain {
     if (throttle <= 0) {
       // Off the throttle below idle the clutch is out, as a driver stopping in gear holds it.
       this.engagement = 0;
-      this.slipLeft = Math.min(gearbox.slipSimSeconds, this.slipLeft + this.stepSimSeconds);
+      this.restClutch();
       return { revs: engine.idleRevs, drive: 0, braking: 0 };
     }
-    this.slipLeft -= this.stepSimSeconds;
-    if (this.slipLeft <= 0) {
+    this.slipped += this.stepSimSeconds;
+    if (this.slipped >= gearbox.slipSimSeconds) {
       this.stop();
       // The starter, if held, cranks the stalled engine from here.
       this.starterHeld = 0;
@@ -898,6 +901,11 @@ export class Powertrain {
     }
     this.pullingAway = true;
     return this.slipping(throttle, ratio, turning);
+  }
+
+  /** A step on which the clutch does not slip under load gives back that much of the time it has slipped. */
+  private restClutch(): void {
+    this.slipped = Math.max(0, this.slipped - this.stepSimSeconds);
   }
 
   /**
@@ -945,8 +953,7 @@ export class Powertrain {
       this.stop();
     } else {
       this.running = true;
-      const { gearbox } = this.plan;
-      this.slipLeft = gearbox?.shift === 'manual' ? gearbox.slipSimSeconds : 0;
+      this.slipped = 0;
     }
   }
 
