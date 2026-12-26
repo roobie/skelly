@@ -21,7 +21,7 @@ export interface Footing {
 export const STANDING_REACH = 12;
 const RISE = 4;
 /** The most places one search tries, so ground that holds nobody costs a bounded time. */
-const SPOTS = 4000;
+const SPOTS = 1000;
 
 const supported = ({ clear }: Footing, [x, y, z]: Readonly<Vec3>, within: number): boolean => {
   for (let drop = 2 * CONTACT_SKIN; drop < within; drop = Math.floor(drop) + 1) {
@@ -32,12 +32,9 @@ const supported = ({ clear }: Footing, [x, y, z]: Readonly<Vec3>, within: number
   return !clear([x, y - within, z]);
 };
 
-/**
- * Whether the body can stay where it is: inside nothing, and with ground within a step under it. A falling body
- * needs no ground.
- */
-export const standsClear = (footing: Footing, pos: Vec3, grounded: boolean): boolean =>
-  footing.clear(pos) && (!grounded || supported(footing, pos, footing.step));
+/** Whether the body can stay where it is: inside nothing, and with ground within a step under it. */
+export const standsClear = (footing: Footing, pos: Vec3): boolean =>
+  footing.clear(pos) && supported(footing, pos, footing.step);
 
 // Places are tried at whole heights, but a fused mass on uneven ground meets it with flesh above its foot and so rests
 // between them. Just short of a block down, each surface still answers for one height only.
@@ -86,7 +83,7 @@ const searchOffsets = (stride: number): readonly Vec3[] => {
 /** The highest surface in the body's own column, however crowded or closed in. */
 const onTop = (footing: Footing, [x, , z]: Readonly<Vec3>): Vec3 | undefined => {
   const [lowest, highest] = footing.heights;
-  for (let y = highest; y >= lowest; y -= 1) {
+  for (let y = Math.floor(highest); y >= lowest; y -= 1) {
     const pos: Vec3 = [x, y, z];
     if (footing.clear(pos) && supported(footing, pos, SEATED)) {
       return pos;

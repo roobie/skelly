@@ -1620,26 +1620,33 @@ export class ActorSystem {
   }
 
   /**
-   * Asks each newly placed actor whose ground is ready, one at a time in id order, whether it stands clear, and moves
-   * one that doesn't before anything ticks it. Placement can't know the blocks, so this is where they are read.
+   * Asks each newly placed actor whose ground is ready, in store order, whether it stands clear; placement can't know
+   * the blocks, so this is where they are read. A search for another place is dear, so a step makes one: the others
+   * that can't stay keep their mark for a later step. One waiting is asked as standing even after the physics has
+   * set it falling, or the wait would leave it where nothing was ever meant to drop it.
    */
   private standReadyActors(entries: readonly (readonly [EntityId, Actor])[]): void {
+    let searched = false;
     for (const [id, actor] of entries) {
-      if (actor.awaitsGround && actor.tier !== 'unloaded') {
-        actor.awaitsGround = undefined;
-        if (!(actor.incapacitated || actor.body.buried || this.options.restrained?.(id) === true)) {
-          this.standClear(actor);
+      if (!actor.awaitsGround || actor.tier === 'unloaded') {
+        continue;
+      }
+      if (!(actor.incapacitated || actor.body.buried || this.options.restrained?.(id) === true)) {
+        const footing = this.footingOf(actor);
+        if (!standsClear(footing, actor.body.pos)) {
+          if (searched) {
+            continue;
+          }
+          searched = true;
+          this.moveToFooting(actor, footing);
         }
       }
+      actor.awaitsGround = undefined;
     }
   }
 
-  private standClear(actor: Actor): void {
+  private moveToFooting(actor: Actor, footing: Footing): void {
     const { body } = actor;
-    const footing = this.footingOf(actor);
-    if (standsClear(footing, body.pos, body.onGround)) {
-      return;
-    }
     const spot = standingSpot(footing, body.pos);
     if (!spot) {
       return;
@@ -1779,8 +1786,6 @@ export class ActorSystem {
     const entries = [...this.store.entries()].filter(
       ([id, actor]) => actor.tier === 'background' && id % sliceCount === sliceIndex,
     );
-    // One placed since the last tick has not been asked yet.
-    this.standReadyActors(entries);
     this.agent.indexIdleSoundDensity();
     for (const [id, actor] of entries) {
       this.captureRenderPrevious(actor, time);

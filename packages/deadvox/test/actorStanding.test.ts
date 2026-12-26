@@ -79,11 +79,20 @@ const release = (system: CoreActorSystem, center: Vec3): readonly Actor[] => {
   return membersOf(system);
 };
 
-/** A release after its first tick. */
+/** Ticks, each too short to walk in, until every placed member has been asked. */
+const settle = (system: CoreActorSystem): void => {
+  let steps = 0;
+  do {
+    system.tick(1e-6);
+    steps += 1;
+  } while (steps < MEMBERS && membersOf(system).some(({ awaitsGround }) => awaitsGround));
+};
+
+/** A release once it has settled. */
 const released = (isSolid: Solid, center: Vec3, ground: Ground = {}) => {
   const system = systemOn(isSolid, ground);
   release(system, center);
-  system.tick(TICK);
+  settle(system);
   return membersOf(system);
 };
 
@@ -130,12 +139,11 @@ describe('where the members of a release stand', () => {
       y < 1 || (y < 20 && penned(x, z) && (((x % 3) + 3) % 3 === 0 || ((z % 3) + 3) % 3 === 0));
     const system = systemOn(isSolid);
     const placed = release(system, [0, 1, 0]).map(({ body }) => [...body.pos]);
+    // The first is searched for before the physics has pushed anybody sideways.
     system.tick(TICK);
-    const moved = membersOf(system).filter(
-      ({ body }, index) => Math.hypot(body.pos[0] - placed[index]![0]!, body.pos[2] - placed[index]![2]!) > 0.5,
-    );
-    expect(moved.length).toBeGreaterThan(0);
-    expect(moved.filter(({ body }) => penned(Math.floor(body.pos[0]), Math.floor(body.pos[2])))).toEqual([]);
+    const [first] = membersOf(system);
+    expect(Math.hypot(first!.body.pos[0] - placed[0]![0]!, first!.body.pos[2] - placed[0]![2]!)).toBeGreaterThan(0.5);
+    expect(penned(Math.floor(first!.body.pos[0]), Math.floor(first!.body.pos[2]))).toBe(false);
   });
 
   it('brings members down to ground dug out from under them', () => {
@@ -148,7 +156,7 @@ describe('where the members of a release stand', () => {
     const isSolid: Solid = (_x, y, z) => y < 2 + 2 * z;
     const system = systemOn(isSolid, { floor: () => -10 });
     system.releaseHordes('fixture', [{ type: mass, count: 4 }], { center: [0, -10, 0], target: [200, 10, 0] });
-    system.tick(TICK);
+    settle(system);
     // Its flesh, not its box, is what meets the ground.
     const buried = membersOf(system).filter(({ body }) => system.shapeOf(body)!.overlapsTerrain(body.pos));
     expect(buried.map(({ body }) => body.pos)).toEqual([]);
@@ -160,7 +168,7 @@ describe('where the members of a release stand', () => {
     for (let index = 0; index < 3; index += 1) {
       system.addOccupant(humanoid, [0, 1, 0], [0, 0, -1]);
     }
-    system.tick(TICK);
+    settle(system);
     const [a, b, c] = membersOf(system).map(({ body }) => body.pos);
     const apart = [
       [a!, b!],
@@ -178,7 +186,7 @@ describe('where the members of a release stand', () => {
     const liquid: Solid = (x, y, z) => flooded(x, z) && y >= -2 && y < 1;
     const system = systemOn(isSolid, { liquid });
     const placed = release(system, [0, 1, 0]).map(({ body }) => [...body.pos]);
-    system.tick(TICK);
+    settle(system);
     const moved = membersOf(system).filter(({ body }, index) =>
       body.pos.some((value, axis) => Math.abs(value - placed[index]![axis]!) > 0.5),
     );
@@ -201,7 +209,7 @@ describe('where the members of a release stand', () => {
     const vehicles = { overlaps: (min: Vec3) => min[1] < 4, overlapping: () => [], sweep: () => undefined };
     const system = systemOn(isSolid, { physics: { terrainShapeOf: () => window, vehicles: vehicles as never } });
     release(system, [0, 4, 0]);
-    system.tick(TICK);
+    settle(system);
     const humanoids = membersOf(system).filter(({ type }) => type === humanoid);
     expect(humanoids.filter(({ body }) => body.pos[1] < 3)).toEqual([]);
   });
@@ -211,12 +219,12 @@ describe('where the members of a release stand', () => {
     const isSolid: Solid = (x, y, z) => y < 1 || (y < 40 && Math.abs(x) < 80 && Math.abs(z) < 80);
     const system = systemOn(isSolid);
     const placed = release(system, [0, 1, 0]).map(({ body }) => [...body.pos]);
+    // The first is searched for before the physics has pushed anybody sideways.
     system.tick(TICK);
-    for (const [index, { body }] of membersOf(system).entries()) {
-      const [x, , z] = placed[index]!;
-      expect(body.pos[1]).toBeGreaterThan(39);
-      expect(Math.hypot(body.pos[0] - x!, body.pos[2] - z!)).toBeLessThan(0.5);
-    }
+    const [first] = membersOf(system);
+    const [fromX, , fromZ] = placed[0]!;
+    expect(first!.body.pos[1]).toBeGreaterThan(39);
+    expect(Math.hypot(first!.body.pos[0] - fromX!, first!.body.pos[2] - fromZ!)).toBeLessThan(0.5);
   });
 
   it('keeps every member on the surface where no spot has room to walk away', () => {
@@ -234,7 +242,7 @@ describe('where the members of a release stand', () => {
     const reload = (from: CoreActorSystem, isSolid: Solid) => {
       const system = systemOn(isSolid);
       system.restoreState(structuredClone(from.snapshotState()), (id) => registry.actors.get(id));
-      system.tick(TICK);
+      settle(system);
       return system;
     };
     const hill: Solid = (_x, y) => y < 5;
@@ -258,6 +266,27 @@ describe('where the members of a release stand', () => {
     restored.restoreState(structuredClone(running.snapshotState()), (id) => registry.actors.get(id));
     for (const system of [running, restored]) {
       system.tick(TICK);
+    }
+    const places = (system: CoreActorSystem) => membersOf(system).map(({ body }) => body.pos);
+    expect(places(restored)).toEqual(places(running));
+  });
+
+  it('moves one member a step, in store order, and goes on the same after a load', () => {
+    const posts = [0, 8];
+    const isSolid: Solid = (x, y, z) => y < 1 || (y < 6 && z === 0 && posts.includes(x));
+    const running = systemOn(isSolid);
+    for (const x of posts) {
+      running.addOccupant(humanoid, [x + 0.5, 1, 0.5], [0, 0, -1]);
+    }
+    const inside = (system: CoreActorSystem) =>
+      membersOf(system).map(({ body }) => spawnOverlappingSolidBlock(body.pos, body, isSolid) !== undefined);
+    running.tick(TICK);
+    expect(inside(running)).toEqual([false, true]);
+    const restored = systemOn(isSolid);
+    restored.restoreState(structuredClone(running.snapshotState()), (id) => registry.actors.get(id));
+    for (const system of [running, restored]) {
+      system.tick(TICK);
+      expect(inside(system)).toEqual([false, false]);
     }
     const places = (system: CoreActorSystem) => membersOf(system).map(({ body }) => body.pos);
     expect(places(restored)).toEqual(places(running));
@@ -338,7 +367,7 @@ describe('where the members of a release stand', () => {
     }
     expect(entities.isSolid(...at)).toBe(true);
     loaded = true;
-    session.actors.tick(TICK);
+    settle(session.actors);
     expect(faults(membersOf(session.actors), worldSolid(world, registry, entities))).toEqual({
       inside: 0,
       hanging: 0,
