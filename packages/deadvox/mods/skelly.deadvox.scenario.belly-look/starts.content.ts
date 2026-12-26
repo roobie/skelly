@@ -1,10 +1,7 @@
 import { day, fixture, fixtureBase, notSiteDefault } from '../../../../tools/content/lib/start-kit.ts';
 
-// A wrench and a jack beside each car, in reach of its wheels and off the ground it lies on. Cells, two to the metre.
-const beside = (car: string, [x, y, z]: [number, number, number]) =>
-  ['wrench', 'scissor_jack'].map(
-    (item) => ({ id: `${car}_${item}`, item, destination: { kind: 'pile', pos: [x, y, z] } }) as const,
-  );
+// On the player's back the tools are in reach at every wheel, down the hill and on a roof, and both hands are free.
+const inPack = { kind: 'pocket', parent: 'pack', pocket: 0 } as const;
 
 export default {
   starts: [
@@ -17,9 +14,9 @@ export default {
         viewRadiusM: 64,
         kit: [
           ...fixtureBase.kit,
-          ...beside('hatchback', [-1, 42, -4]),
-          ...beside('truck', [-1, 42, 17]),
-          ...beside('crown', [59, 48, -45]),
+          { id: 'pack', item: 'school_backpack', destination: { kind: 'worn' } },
+          { id: 'wrench', item: 'wrench', destination: inPack },
+          { id: 'jack', item: 'scissor_jack', destination: inPack },
         ],
       }),
     ),
