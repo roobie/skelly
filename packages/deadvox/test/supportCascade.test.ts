@@ -160,6 +160,7 @@ const fixture = (
     spawn?: Vec3;
     breathes?: boolean;
     spill?: (registry: ReturnType<typeof fixtureRegistry>) => SiteSpill;
+    actorReady?: () => boolean;
   } = {},
 ) => {
   const { layout = structures, spawn = [20, 1, 20] } = options;
@@ -211,7 +212,7 @@ const fixture = (
     isSolid: (x, y, z) => registry.blocks[world.getBlock(x, y, z)]!.solid,
     isOpaque: (x, y, z) => registry.blocks[world.getBlock(x, y, z)]!.solid,
     ready: () => false,
-    actorReady: () => true,
+    actorReady: options.actorReady ?? (() => true),
     controls: {
       active: () => true,
       intent: () => IDLE,
@@ -498,6 +499,26 @@ describe('support cascade', () => {
       restored.session.sim.scheduler.advance(work!.duration / restored.session.sim.clock.ratio + 1);
     }
     expect(victim.body.buried).toBeUndefined();
+  });
+
+  it('leaves an actor buried before its ground was ready where it lies', () => {
+    let ready = false;
+    const f = fixture(undefined, undefined, false, {
+      layout: chamber,
+      spawn: [7.65, 1, Z + 0.5],
+      actorReady: () => ready,
+    });
+    const shambler = f.registry.actors.get('shambler')!;
+    const id = f.session.actors.addOccupant(shambler, [4.5, 1, Z + 0.5], [1, 0, 0]);
+    expect(f.strike([2, 6, Z])).toBe(true);
+    settle(f);
+    const actor = f.session.actors.store.get(id)!;
+    expect(actor.body.buried?.length).toBeGreaterThan(0);
+    const position = [...actor.body.pos];
+    ready = true;
+    f.tick();
+    expect(actor.awaitsGround).toBeUndefined();
+    expect(actor.body.pos).toEqual(position);
   });
 
   it('uses the content breathing flag for living NPC suffocation and the existing death path', () => {

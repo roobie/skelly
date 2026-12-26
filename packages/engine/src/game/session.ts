@@ -2695,6 +2695,7 @@ export const createSession = (options: SessionOptions) => {
     seed: sim.seed,
     isLoaded: actorReady,
     terrainFloor: options.terrainFloor,
+    heightRange: [scale.minCy * CHUNK, (scale.maxCy + 1) * CHUNK],
     isSolid: physicalSolid,
     bodySolid: isSolid,
     solidBricks: solidBricksFor(world, registry, inventory, s),

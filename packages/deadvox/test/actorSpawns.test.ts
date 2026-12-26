@@ -38,7 +38,7 @@ interface Spawned {
 }
 const actorSystemFor = (spawned: Spawned[]): ActorSystem =>
   ({
-    add: (type: ActorDef, pos: Vec3) => {
+    addOccupant: (type: ActorDef, pos: Vec3) => {
       spawned.push({ type: type.id, pos });
       return spawned.length;
     },
