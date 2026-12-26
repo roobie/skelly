@@ -45,7 +45,7 @@ type Position = Readonly<{ x: number; z: number }>;
 const distance = (from: Position, to: Position): number => Math.hypot(to.x - from.x, to.z - from.z);
 const charges = (game: DriveGame): number[] =>
   batteriesOf(registry, game.inventory.vehicles.get(game.id)!).map(({ item }) => batteryEnergy(registry, item));
-const controlsOf =(game: DriveGame) => game.capture().character.player.driver!.controls;
+const controlsOf = (game: DriveGame) => game.capture().character.player.driver!.controls;
 const startEngineAndPullAway = (game: DriveGame): void => {
   game.press('drive.starter');
   game.frames(120);
