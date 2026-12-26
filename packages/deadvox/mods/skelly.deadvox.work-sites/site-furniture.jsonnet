@@ -1,6 +1,5 @@
 // The work sites' own fittings and stock: what tells a building site, a depot or a laboratory apart from a
-// store with the same shell. Shapes are in blocks, the front at z 0. Plant and steelwork resist as a vehicle does;
-// see `tools/jsonnet/lib/furniture-breach.libsonnet`, `kindOf`.
+// store with the same shell. Shapes are in blocks, the front at z 0.
 local shape = import 'tools/jsonnet/lib/furniture-shape.libsonnet';
 local breach = import 'tools/jsonnet/lib/furniture-breach.libsonnet';
 local socket = import 'tools/jsonnet/lib/power-socket.libsonnet';

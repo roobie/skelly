@@ -35,7 +35,7 @@
         ],
         [
           "#########RRRRRR#########", "#.......SSSSS..........#", "#.......SSSSS..........#", "#.......SSSSSBB........E",
-          "#......zSSSSSBB........E", "#.......SSSSS..........#", "#.......SSSSS.r........#", "#.......SSSSS..........#",
+          "#....z..SSSSSBB........E", "#.......SSSSS..........#", "#.......SSSSS.r........#", "#.......SSSSS..........#",
           "#.......SSSSSBB........#", "#VVVVV..SSSSSBB........#", "#VVVVV..SSSSS..........#", "#VVVVV...LLLL..........E",
           "#VVVVV...LLLL..........E", "#VVVVV.PPLLLL..........#", "#VVVVV.PPLLLL..........#", "#VVVVV.PPLLLL..........#",
           "#VVVVV.PPLLLL..........#", "#VVVVV.PPLLLL..........#", "#VVVVV.PPLLLL...WWW.GG.#", "#.......zLLLL...WWW.GG.#",
