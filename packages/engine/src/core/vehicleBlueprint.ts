@@ -762,16 +762,20 @@ const partKindIssues = ({ vehiclePartKinds }: Registry): VehicleIssue[] => {
  */
 const partWorkIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
   const kinds = new Set([...registry.vehiclePartKinds.values()].flatMap(({ capability }) => capability ?? []));
-  const worked = ({ part, service }: VehicleFittingDef): boolean =>
-    (service ?? registry.items.get(part)?.vehicle?.service) !== undefined;
+  // The work is the site's: a part on a blueprint's own site is taken off by no service its item names.
+  const worked = ({ service }: VehicleFittingDef): boolean => service !== undefined;
+  // Broken supports have their own issue, and there is no way up through a loop.
+  const walkable = supportProblems(fittings).length === 0;
+  const found = new Map<string, VehicleFittingDef | undefined>();
   const stuckOn = (id: string): VehicleFittingDef | undefined => {
-    for (const resting of fittings.filter(({ supportedBy }) => supportedBy.includes(id))) {
-      const stuck = worked(resting) ? stuckOn(resting.id) : resting;
-      if (stuck) {
-        return stuck;
+    if (!found.has(id)) {
+      let stuck: VehicleFittingDef | undefined;
+      for (const resting of fittings.filter(({ supportedBy }) => supportedBy.includes(id))) {
+        stuck ??= worked(resting) ? stuckOn(resting.id) : resting;
       }
+      found.set(id, stuck);
     }
-    return undefined;
+    return found.get(id);
   };
   return fittings.flatMap((fitting, i): PathIssue[] => {
     const kind = registry.items.get(fitting.part)?.vehicle?.capabilities.find((capability) => kinds.has(capability));
@@ -781,7 +785,7 @@ const partWorkIssues = (registry: Registry, fittings: readonly VehicleFittingDef
     if (!worked(fitting)) {
       return [[`.fittings[${i}].service`, `a ${kind} needs the work that takes it off`]];
     }
-    const stuck = stuckOn(fitting.id);
+    const stuck = walkable ? stuckOn(fitting.id) : undefined;
     return stuck ? [[`.fittings[${i}]`, `this ${kind} can never come off: nothing takes "${stuck.id}" off it`]] : [];
   });
 };
