@@ -9,6 +9,7 @@ import { modelMassKg } from '@skelly/thing-core/mass';
 import type { ModelBox, ModelParts } from '@skelly/thing-core/schema';
 import { claimed } from './capabilities.ts';
 import { type CargoCells, cargoGrid, fitIssue, placementRegion } from './cargoSpace.ts';
+import { batteryCapacityMicrojoules } from './consumable.ts';
 import type { Registry } from './content.ts';
 import { boxSource, type ConvexSource, piecesOf, transformSource } from './convexQuery.ts';
 import { holdsFactoryLiquid } from './fill.ts';
@@ -105,6 +106,13 @@ const gaugeIssues = (registry: Registry): VehicleIssue[] =>
     const message = indicates && (motion ? indicatingMotionError(motion) : 'a model that shows a value needs a motion');
     return message ? [{ section: 'models', id, path: '.motion', message }] : [];
   });
+
+/** A car starts on what its batteries hold and charges them back, so each of them can hold charge. */
+const chargeIssues = (registry: Registry, itemId: string): PathIssue[] =>
+  registry.items.get(itemId)!.vehicle!.capabilities.includes('battery') &&
+  batteryCapacityMicrojoules(registry, itemId) === undefined
+    ? [['.consumable', 'a vehicle part with the battery capability is rechargeable']]
+    : [];
 
 /** Whether a part's model moves as what the part is for needs: to open or to work a control. */
 const motionIssues = (registry: Registry, itemId: string): PathIssue[] => {
@@ -865,6 +873,7 @@ export const vehicleContentIssues = (registry: Registry): VehicleIssue[] => {
       issues.push(
         ...[
           ...motionIssues(registry, item.id),
+          ...chargeIssues(registry, item.id),
           ...partMetadataIssues(item.vehicle, registry),
           ...mountIssues(item.vehicle, registry),
         ].map(([path, problem]) => ({ section: 'items' as const, id: item.id, path, message: problem })),
