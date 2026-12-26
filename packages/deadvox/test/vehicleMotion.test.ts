@@ -881,11 +881,17 @@ describe('what a drawing reads of a car', () => {
     f.run(3);
   };
 
-  /** The seated driver drives a short way in first gear and brakes to a park. */
-  const driveAndPark = (f: ReturnType<typeof fixture>, whileDriving: () => void = () => undefined): void => {
+  /**
+   * The seated driver drives a short way in first gear and brakes to a park. Returns how far across the ground the car
+   * went in the second the throttle was held.
+   */
+  const driveAndPark = (f: ReturnType<typeof fixture>, whileDriving: () => void = () => undefined): number => {
     f.session.drive.press('drive.gear.1');
+    const at = () => f.session.drive.view(f.id)!.pose.position;
+    const from = at();
     f.hold({ throttle: true });
     f.run(1);
+    const travelled = Math.hypot(at().x - from.x, at().z - from.z);
     whileDriving();
     f.hold({ brake: true });
     f.run(5);
@@ -894,7 +900,13 @@ describe('what a drawing reads of a car', () => {
     if (f.moving()) {
       throw new Error('The fixture car did not park');
     }
+    return travelled;
   };
+  /**
+   * What a car under its engine covers in that second at the least: half a metre is a mere 1 m/s² from rest, while
+   * the car stands on flat ground, where nothing rolls it, and settling moves it by less than its springs' travel.
+   */
+  const drivenMetres = 0.5;
   const parkedManual = () => {
     const f = fixture({ blueprint: MANUAL_BUILD, solver: true });
     f.seat();
@@ -918,15 +930,17 @@ describe('what a drawing reads of a car', () => {
       .fittingId!;
     const fitting = f.inventory.vehicles.get(f.id)!.fittings.find(({ id }) => id === wheel)!;
     const target = { vehicleId: f.id, fittingId: wheel, itemUid: fitting.item.uid, placement: fitting };
-    const drawsWheelDriving = (): boolean => {
+    const drawsWheelDriving = (): { drew: boolean; travelled: number } => {
       let drew = false;
-      driveAndPark(f, () => {
+      const travelled = driveAndPark(f, () => {
         driver.advance();
         drew = drawn.has(wheel);
       });
-      return drew;
+      return { drew, travelled };
     };
-    expect(drawsWheelDriving()).toBe(true);
+    const before = drawsWheelDriving();
+    expect(before.drew).toBe(true);
+    expect(before.travelled).toBeGreaterThan(drivenMetres);
 
     for (const [work, fitted] of [
       [
@@ -952,7 +966,9 @@ describe('what a drawing reads of a car', () => {
       if (!running(f)) {
         startEngine(f);
       }
-      expect(drawsWheelDriving()).toBe(fitted);
+      const after = drawsWheelDriving();
+      expect(after.drew).toBe(fitted);
+      expect(after.travelled).toBeGreaterThan(drivenMetres);
     }
   });
 

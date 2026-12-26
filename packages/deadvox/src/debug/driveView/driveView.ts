@@ -67,9 +67,9 @@ export const createDriveDebugView = (hooks: DebugHooks): DriveDebugView => {
 
   const cycle = (): void => {
     // One head looks from every view, so what it looked at in the view left is kept in the one entered.
-    const { yaw, pitch } = camera.isGameView ? hooks.driveLook : camera.look;
+    const left = camera.isGameView ? hooks.driveLook : camera.look;
     camera.cycle();
-    Object.assign(camera.isGameView ? hooks.driveLook : camera.look, { yaw, pitch });
+    (camera.isGameView ? hooks.driveLook : camera.look).takeFrom(left);
   };
 
   return {
