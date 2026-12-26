@@ -9366,32 +9366,32 @@
         },
         "sites": {
           "road_wheel_0": {
-            "far": "Far first road wheel",
-            "near": "Near first road wheel"
+            "far": "Far seventh road wheel",
+            "near": "Near seventh road wheel"
           },
           "road_wheel_1": {
-            "far": "Far second road wheel",
-            "near": "Near second road wheel"
+            "far": "Far sixth road wheel",
+            "near": "Near sixth road wheel"
           },
           "road_wheel_2": {
-            "far": "Far third road wheel",
-            "near": "Near third road wheel"
+            "far": "Far fifth road wheel",
+            "near": "Near fifth road wheel"
           },
           "road_wheel_3": {
             "far": "Far fourth road wheel",
             "near": "Near fourth road wheel"
           },
           "road_wheel_4": {
-            "far": "Far fifth road wheel",
-            "near": "Near fifth road wheel"
+            "far": "Far third road wheel",
+            "near": "Near third road wheel"
           },
           "road_wheel_5": {
-            "far": "Far sixth road wheel",
-            "near": "Near sixth road wheel"
+            "far": "Far second road wheel",
+            "near": "Near second road wheel"
           },
           "road_wheel_6": {
-            "far": "Far seventh road wheel",
-            "near": "Near seventh road wheel"
+            "far": "Far first road wheel",
+            "near": "Near first road wheel"
           }
         }
       },

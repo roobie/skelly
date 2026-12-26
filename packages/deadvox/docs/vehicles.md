@@ -337,9 +337,9 @@ standard, so its mount names no vehicle and one wheel serves every build that ha
 body fits no other, so its mount carries that body's name.
 
 Geometry is not measured in play, so a mount promises what its parts do and the room they take. Content validation
-holds every part of a mount to the capability, and a wheel to having a tyre. Room is checked for wheels only: a wheel
-is built about its axle, so one wheel's reach can be held against another's. No rule says what room another kind of
-part takes, so whoever gives two such parts one mount must see that each fits wherever the other goes. Grip and wear
+holds every part of a mount to the capability, and a wheel or a track to having a tyre. Room is checked for wheels
+only: a wheel is built about its axle, so one wheel's reach can be held against another's. No rule says what room
+another kind of part takes, so whoever gives two such parts one mount must see that each fits wherever the other goes. Grip and wear
 may differ, since that is what makes one wheel better than another. A blueprint's work site asks for the mount of the
 part it parks there, or that part could not go back. See `packages/engine/src/core/schema/items.ts`,
 `VehicleMountSchema`, and `packages/engine/src/core/vehicleBlueprint.ts`, `mountRoomIssues` and `fittingIssues`.

@@ -1348,7 +1348,8 @@ local cabOverBeam(wheel, arch) = {
     part('headlamp_military', 'Military headlamp', [2, 2], ['light', 'glazing']),
     // One arm part serves every row, so it names a site for each.
     part('cv9040_road_arm', 'Fighting vehicle road arm', [5, 3], ['structure'])
-    + std.foldl(function(sites, row) sites + wheelSite('road_wheel_%d' % row, '%s road wheel' % ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh'][row]), std.range(0, 6), {}),
+    // The rows are numbered from the rear and a player counts from the front.
+    + std.foldl(function(sites, row) sites + wheelSite('road_wheel_%d' % row, '%s road wheel' % ['seventh', 'sixth', 'fifth', 'fourth', 'third', 'second', 'first'][row]), std.range(0, 6), {}),
     part('road_wheel_armoured', 'Armoured road wheel', [6, 6], ['wheel']) + tyred(tyres.track) + { vehicle+: { mount: roadWheelHub } },
     part('track_sprocket_armoured', 'Track drive sprocket', [6, 6], []) + { vehicle+: { finalDrive: 5.6 } } + wheelSite('track', 'track') + braked(32000, 20000),
     part('track_idler_armoured', 'Track idler', [6, 6], []),
