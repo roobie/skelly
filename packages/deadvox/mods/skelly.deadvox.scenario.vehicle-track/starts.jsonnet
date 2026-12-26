@@ -1,10 +1,10 @@
 local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
 {
   starts: [kit.fixture + kit.notSiteDefault + {
-    id: 'drivespike',
-    site: 'driveSpike',
+    id: 'vehicletrack',
+    site: 'vehicleTrack',
     startTimeGameTimeOfDay: kit.day.noonGameTimeOfDay,
-    // Less ground to mesh and stream, so the spike loads quickly.
+    // Less ground to mesh and stream, so the track loads quickly.
     viewRadiusM: 64,
   }],
 }

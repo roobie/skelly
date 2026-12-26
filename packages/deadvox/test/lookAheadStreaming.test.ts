@@ -21,14 +21,14 @@ import { CHUNK, createWorldSetup, toChunk, type ViewShape, type WorldSetup } fro
 import { ChunkMeshes } from '@skelly/presentation/render';
 import { LookAheadCircles } from '@skelly/presentation/vehicles';
 import { expect, it } from 'vitest';
-import spikeManifest from '../mods/skelly.deadvox.scenario.drive-spike/pack/manifest.json' with { type: 'json' };
+import trackManifest from '../mods/skelly.deadvox.scenario.vehicle-track/pack/manifest.json' with { type: 'json' };
 import { productModIntake } from '../src/product/mods.ts';
 import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
 import { withReusedBuilds } from './bundledContentReuse.ts';
 import { sweepGroup } from './sweeps.ts';
 
 /*
- * Streams the drive spike fixture as a car on its straight would see it, meshing the full disc around the view or led
+ * Streams the vehicle track as a car on its straight would see it, meshing the full disc around the view or led
  * ahead of the car, and reports what each costs, how far ahead it draws, what a turn leaves undrawn and what a stop
  * does. Time is simulated: frames come 60 a second, and each mesher
  * is busy for as long as the one build of each mesh really took here, so throughput and lag compare between the modes
@@ -268,10 +268,10 @@ interface Setting {
 }
 
 const rigOf = ({ build, radiusM }: Setting): Rig => {
-  const query = new URLSearchParams({ 'start-mod': spikeManifest.id });
+  const query = new URLSearchParams({ 'start-mod': trackManifest.id });
   const linked = withReusedBuilds(() =>
     selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], {
-      startMod: { form: 'id', id: spikeManifest.id },
+      startMod: { form: 'id', id: trackManifest.id },
     }),
   );
   const hash = radiusM === undefined ? { debug: true } : { debug: true, radius: radiusM };
@@ -578,7 +578,7 @@ it('looks ahead only as far as the ground is generated along the heading, and no
   expect(ahead({ x: 0, z: 1 }, columnMetres)).toBe(columnMetres);
 });
 
-sweepGroup('the drive spike look-ahead meshing on the fixture straight', () => {
+sweepGroup('the look-ahead meshing on the vehicle track’s straight', () => {
   it('reports streaming cost, reach and void after turns and a stop for each mode at each speed', () => {
     const build = buildingOnce();
     const rows = VIEW_RADII_M.flatMap((radiusM) =>

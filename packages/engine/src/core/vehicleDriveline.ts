@@ -640,8 +640,8 @@ export class Powertrain {
 
   /**
    * The gear, the range and the clutch as the drive has them now. A step's reading holds them too, but a shift or a
-   * change of range changes them, so a model that does not step a build it holds still or lets sleep shows its driver
-   * the change from here.
+   * change of range changes them, so a model that does not step a build it holds still shows its driver the change
+   * from here.
    */
   get selected(): Pick<DriveReading, 'gear' | 'range' | 'clutchEngagement'> {
     return {

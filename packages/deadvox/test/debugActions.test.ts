@@ -288,8 +288,6 @@ const makeActions = (
   let laserEnabled = true;
   let interactionRayEnabled = false;
   let shadowRedrawsShown = false;
-  let wireframeShown = true;
-  let lookAheadOn = false;
   const spawnCounts: number[] = [];
   const spawnRequests: { typeId: string; count: number }[] = [];
   const replayCalls: string[] = [];
@@ -304,31 +302,7 @@ const makeActions = (
       spawnMenu.isOpen = !spawnMenu.isOpen;
     },
     playPerf: { toggle: () => undefined, state: 'off' },
-    driveSpike: {
-      takeNearestCar: async () => undefined,
-      cycleModel: () => undefined,
-      toggleRecording: () => undefined,
-      togglePerfRecording: () => undefined,
-      perfState: 'off',
-      replay: async () => undefined,
-      saveLap: () => undefined,
-      loadLap: async () => undefined,
-      toggleWireframe: () => {
-        wireframeShown = !wireframeShown;
-      },
-      get wireframe() {
-        return wireframeShown;
-      },
-      toggleLookAhead: () => {
-        lookAheadOn = !lookAheadOn;
-      },
-      get lookAhead() {
-        return lookAheadOn;
-      },
-      model: 'arcade',
-      car: undefined,
-      lapState: 'no lap',
-    },
+    wireframe: { shown: false },
     takeApartTarget: () => 'no piece under the crosshair',
     isNoclip: () => noclip,
     toggleNoclip: () => {

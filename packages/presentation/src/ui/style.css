@@ -390,10 +390,6 @@ body.unconscious::after {
   top: auto;
   bottom: 0;
 }
-#debug-ui-root #debug-drive-readout {
-  top: var(--debug-corner-inset);
-}
-
 #crosshair {
   position: fixed;
   left: 50%;

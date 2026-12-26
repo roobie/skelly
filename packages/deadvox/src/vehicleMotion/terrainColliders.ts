@@ -69,12 +69,6 @@ export const workOf = (patch: TerrainPatch): number => {
   return voxels + field + patch.ramps.length / RAMP_CELL_FLOATS / RAMPS_PER_WORK;
 };
 
-/**
- * Why the terrain colliders changed: the car crossed into new pieces (travel), an edit landed in what a piece was
- * built from (edit), or the world was set up or changed under the car (other).
- */
-export type RebuildCause = 'travel' | 'edit' | 'other';
-
 /** How far the terrain colliders reach around a car, which they follow piece by piece. */
 export const DEFAULT_REACH: PatchReach = { halfMetres: 12, belowMetres: 6, aboveMetres: 8 };
 
@@ -84,28 +78,12 @@ export interface TerrainSpec {
   readonly reach: PatchReach;
 }
 
-/**
- * Told where an update's two halves begin and end, so a caller that measures them can read its own clock; the
- * colliders read none. An update that changes nothing stops before the last call.
- */
-export interface TerrainObserver {
-  readonly updateStarted: () => void;
-  readonly piecesCollected: () => void;
-  readonly collidersBuilt: () => void;
-}
-
 /** One change to the terrain colliders. */
 export interface TerrainUpdate {
-  readonly cause: RebuildCause;
-  /** How many pieces were gathered, and how many dropped: one rebuilt for an edit counts in both. */
-  readonly built: number;
-  readonly dropped: number;
+  /** The car crossed into new pieces (travel), or an edit landed in what a piece was built from (edit). */
+  readonly cause: 'travel' | 'edit';
   /** How many of the gathered pieces lie near the car, where a ray cast before the next step would miss them. */
   readonly near: number;
-  /** How many pieces of the window still wait for a later step. */
-  readonly waiting: number;
-  /** The blocks the window covers once every piece is built. */
-  readonly window: BlockWindow;
 }
 
 const tileOf = (block: number) => Math.floor(block / TILE_BLOCKS);
@@ -218,8 +196,6 @@ export class TerrainColliders {
   private readonly api: Pick<RapierApi, 'ColliderDesc' | 'TriMeshFlags'>;
   private readonly world: MotionWorld;
   private readonly source: TerrainSource;
-  /** Told how far each update has got. */
-  observer: TerrainObserver | undefined;
   private readonly voxels: Collider;
   private readonly pieces = new Map<string, Piece>();
   private readonly dirty = new Set<string>();
@@ -231,7 +207,6 @@ export class TerrainColliders {
   private credit = WORK_PER_STEP;
   private readonly unwatch: () => void;
   private built: { readonly signature: string; readonly waiting: number } | undefined;
-  private changes = 0;
 
   /** Starts empty, or takes back `saved` from a `world` restored from the snapshot taken with it. */
   constructor(
@@ -289,11 +264,6 @@ export class TerrainColliders {
     }
   }
 
-  /** Counts the changes, so a reader of `patches` knows when to read them again. */
-  get revision(): number {
-    return this.changes;
-  }
-
   /**
    * The patches the colliders were built from, one per piece. After a restore a stale piece's ramps are the new
    * ground's until it is rebuilt, since a save keeps no drawing of the old ones.
@@ -336,16 +306,14 @@ export class TerrainColliders {
   /**
    * Brings the colliders towards the window `spec` asks for: drops the pieces that left it, and gathers those that
    * entered it or that an edit made stale, the ones near the car at once and the rest nearest first within the step's
-   * budget. Returns undefined when nothing changed. `cause` names a change made under the car rather than by its
-   * travel.
+   * budget. Returns undefined when nothing changed.
    */
-  update(spec: TerrainSpec, cause?: RebuildCause): TerrainUpdate | undefined {
+  update(spec: TerrainSpec): TerrainUpdate | undefined {
     const range = windowRange(this.source, spec.centre, spec.reach);
     const signature = pieceKey(range);
     if (signature === this.built?.signature && this.dirty.size === 0 && this.built.waiting === 0) {
       return undefined;
     }
-    this.observer?.updateStarted();
     const car = tileAt(this.source, spec.centre);
     const wanted = new Map(windowTiles(this.source, range).map((box) => [pieceKey(box), box]));
     const missing = [...wanted]
@@ -365,7 +333,6 @@ export class TerrainColliders {
       this.credit -= workOf(patch);
       gathered.push({ key, box, patch });
     }
-    this.observer?.piecesCollected();
     const edited = gathered.some(({ key }) => this.dirty.has(key));
     const replaced = new Set(gathered.map(({ key }) => key));
     const dropped = [...this.pieces.keys()]
@@ -382,22 +349,9 @@ export class TerrainColliders {
     for (const { key, patch, box } of gathered) {
       this.add(key, patch, box);
     }
-    this.observer?.collidersBuilt();
     this.freshNear ||= near.length > 0;
-    const window = {
-      min: [range.min[0] * TILE_BLOCKS, range.min[1] * TILE_BLOCKS, range.min[2] * TILE_BLOCKS],
-      max: [range.max[0] * TILE_BLOCKS, range.max[1] * TILE_BLOCKS, range.max[2] * TILE_BLOCKS],
-    } as const;
     this.built = { signature, waiting };
-    this.changes += 1;
-    return {
-      cause: cause ?? (edited ? 'edit' : 'travel'),
-      built: gathered.length,
-      dropped: dropped.length,
-      near: near.length,
-      waiting,
-      window,
-    };
+    return { cause: edited ? 'edit' : 'travel', near: near.length };
   }
 
   dispose(): void {

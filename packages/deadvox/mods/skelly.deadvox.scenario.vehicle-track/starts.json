@@ -4,7 +4,7 @@
       "allSkills": 10,
       "debugOnly": true,
       "density": null,
-      "id": "drivespike",
+      "id": "vehicletrack",
       "kit": [
         {
           "condition": 0.69999999999999996,
@@ -187,7 +187,7 @@
         "wounds": []
       },
       "seed": 1,
-      "site": "driveSpike",
+      "site": "vehicleTrack",
       "skills": {},
       "startTimeGameTimeOfDay": "12:00",
       "storeys": 1,

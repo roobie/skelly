@@ -35,7 +35,8 @@ The sound pipeline plays recorded or rendered one-shots and loops of them; see
   `packages/engine/src/core/vehicleSound.ts`, `VehicleSoundState` (engine speed and load; per wheel contact,
   rolling speed, slip and ground), and `vehicleVoiceParams` maps it to synth settings without Web Audio. The
   mapping is pure, so its contracts are tested without a browser.
-- **A tyre is heard by the slip its force follows, or by none.** The drive spike fills the state from the
+- **A tyre is heard by the slip its force follows, or by none.** The state is filled
+  (`packages/presentation/src/vehicle/soundState.ts`, `vehicleSoundStateOf`) from the
   driveline's engine speed and from the slip each contact model states for its wheels
   (`packages/engine/src/core/vehicleDriveInput.ts`, `WheelPose`), which is the tyre model's own measure
   (`packages/engine/src/core/vehicleTyres.ts`, `tyreSlip`), so the voice and the force answer to one slip. A model
@@ -83,7 +84,7 @@ The tyre voice is one band per ground and not CNOSSOS octave bands, and a track 
 A tracked build's belt stations carry no wheel part, so a track is silent until a track part has a voice of its
 own.
 
-A squeal grows with the wheel's rolling speed, which the drive spike reads as the car's, so a wheel spun where the
+A squeal grows with the wheel's rolling speed, which is read as the car's, so a wheel spun where the
 car stands slips unheard until the car moves.
 
 A squeal starts well inside the grip until #2276 sets its values by ear: the squeal rows on the tyre voices

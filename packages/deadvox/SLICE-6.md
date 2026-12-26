@@ -9,7 +9,6 @@ read_if:
   - you're retiring the TypeScript vehicle spike or building a vehicle without a blueprint
   - you're building the driving contact models, the driving surface or driven-car terrain colliders
   - you're drawing the line between the vehicle handling modules and Slice 6's integration
-  - you're removing the drive spike's debug comparison bench
 ---
 
 # Slice 6 — Wheels
@@ -17,7 +16,7 @@ read_if:
 **Status: design settled; implementation and play acceptance remain.** The vehicle
 goal is in `DESIGN.md`, "Vehicles"; the slice process is in
 `EPIC.md`, "How each slice runs". This plan states implementation intent, not a
-claim that the spike already provides the game systems.
+claim that the game already provides all of it.
 
 ## The smallest useful loop
 
@@ -204,13 +203,11 @@ motion and recovery. The arcade model has no airborne handling, so it refuses dr
 stops at a ledge. Fuel and electricity retain pools rather than cable and pipe graphs.
 
 Handling (suspension geometry, sway and roll, tyres and brakes, and the driveline) is
-built ahead of this slice's integration, as production modules that read their data from
-the parts, with the drive spike only driving them as a bench; see
-`docs/decisions/0015-handling-on-parts.md`, "Decision". The handling Slice 6 integrates
-has then been driven and measured rather than guessed from stand-in cars, and none of it
-has to be lifted out of `src/debug/`. The modules own how a car's parts make it move.
-Slice 6 owns what makes a moving car part of the world: the contact models in the game,
-saves and identity, residency and regional departure, and exit from a moving car.
+production modules that read their data from the parts; see
+`docs/decisions/0015-handling-on-parts.md`, "Decision". The modules own how a car's parts
+make it move. Slice 6 owns what makes a moving car part of the world: the contact models in
+the game, saves and identity, residency and regional departure, and exit from a moving
+car.
 
 The driving surface is eased ramps over voxel steps, with the run set per block type;
 see `docs/decisions/0013-ramps-over-voxel-steps.md`, "Decision". A driven car's
@@ -218,7 +215,7 @@ terrain colliders are kept in tiles, built as they enter the window within a ste
 budget and rebuilt piece by piece for an edit, because every whole-window rebuild
 showed as a hitch on the reference hardware
 (`src/vehicleMotion/terrainColliders.ts`, `TerrainColliders`);
-see `docs/vehicle-feasibility.md`, "Drive spike physics world".
+see `docs/vehicle-feasibility.md`, "Terrain colliders".
 A parked street's cost follows its collider count, so parked builds need a coarse
 collision proxy. The chase camera is never base-game; see `DESIGN.md`, "First person only". Jointed wheels are not built; see the same ADR.
 
@@ -285,8 +282,8 @@ and reason-doc update rather than leaving saves to an integration finale.
    moving between hosts and an add-on at a legal player-chosen placement.
 4. **Cabin, cargo and driving.** Add seated access, animated doors, channel-specific
    glazing, fitted storage and resource handling. Build both contact models on the
-   handling modules, and the ramp surface, with the controls and engine noise, and
-   remove the drive spike code they replace. Prove blocked entry/exit and swing
+   handling modules, and the ramp surface, with the controls and engine noise.
+   Prove blocked entry/exit and swing
    refusal, moving-to-parked handoff, braking, lost propulsion and save/load in motion. Include safe
    placement when exiting a moving vehicle without arresting the vehicle. BR checks
    interior visibility. Compare mass-placement variants while holding
@@ -344,23 +341,17 @@ and reason-doc update rather than leaving saves to an integration finale.
 - **Pipes, wiring topology, trailers, mounted weapons and mobile workshops:** #322
   expansion work when a player decision needs that topology or interaction. The
   mobile hoist is in the first loop; it does not imply a complete mobile workshop.
-- **Drive spike removal:** the Slice 6 implementation under #322. The spike merges as a
-  debug comparison bench; remove whatever of it the real models and colliders leave
-  unneeded, rather than keeping a second implementation to maintain.
 - **Arcade airborne handling:** the Slice 6 implementation under #322. The arcade model
   refuses drops, so it stops at a ledge; it needs airborne handling before it can drive
   off one, within the constrained-controller boundaries above.
-- **Production terrain colliders and a parked collision proxy:** the Slice 6
-  implementation under #322, when driving leaves the spike for the game's own
-  colliders.
+- **A parked collision proxy:** the Slice 6 implementation under #322.
 - **Portable replay math:** #2148, before either contact model's replay is claimed
   across engines. The seam is in
   `docs/vehicle-feasibility.md`, "Missing production seams".
 - **Complete pickup:** the Slice 6 content round under #322. The game's pickup
   blueprint is only a bed kit, with no cab, chassis or wheels.
-- **Camera work:** #322, after the spike. Free look in the chase view
-  stays where the player leaves it and eases into the centre when steered back near it;
-  a collision-wireframe toggle joins the debug panel with it.
+- **Camera work:** #322. Free look in the chase view
+  stays where the player leaves it and eases into the centre when steered back near it.
 - **Full VAT UI and public launcher:** #323 after the export contract is proven.
   Productionising a tool is separate from declaring its output authoritative.
 

@@ -1,10 +1,10 @@
-// The handbrake look's fixture site: one of the drive spike's rough hills on open ground, with a front-driven hatchback
+// The handbrake look's fixture site: one of the vehicle track's rough hills on open ground, with a front-driven hatchback
 // parked on its crown, nose down the long flank. A parked build stands on a levelled lot, so it cannot be parked on the
 // grade itself; from the crown, once its engine is started, the car rolls onto the slope at the first touch of the
 // throttle.
-local spike = import '../skelly.deadvox.scenario.drive-spike/layouts.jsonnet';
+local track = import '../skelly.deadvox.scenario.vehicle-track/layouts.jsonnet';
 local ground = 20.5;
-local hill = spike.roughHill(40);
+local hill = track.roughHill(40);
 local crown = hill.centre;
 local top = ground + hill.rise + 0.5;
 {
@@ -20,7 +20,11 @@ local top = ground + hill.rise + 0.5;
     woodlands: [],
     // Facing north puts the nose along world +x, down the hill's longer flank.
     vehicles: [
-      { blueprint: 'hatchback', placementKey: 'handbrakeHillLook.hatchback', position: [crown[0], top, crown[1]], facing: 'n' },
+      {
+        blueprint: 'hatchback', placementKey: 'handbrakeHillLook.hatchback', position: [crown[0], top, crown[1]], facing: 'n',
+        // An engine does not start on an empty tank.
+        liquids: { fuel_tank: { liquid: 'gasoline', volumeMicrolitres: 20000000 } },
+      },
     ],
     actors: [],
     // Beside the car on its lot, so the look link's drive view takes it.

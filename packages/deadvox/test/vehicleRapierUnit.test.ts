@@ -5,9 +5,9 @@
 
 import type { DriveInput, MotionStep } from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { shiftedByBench } from '../src/debug/driveSpike/spikeWorld.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 import { createRapierPort, SOLVER_UNITS, type SolverUnits } from '../src/vehicleMotion/rapierPort.ts';
+import { shiftedByBench } from './vehicleBench.ts';
 import {
   againstWall,
   bodyOf,
@@ -23,9 +23,9 @@ import {
   WALL_FACE,
   walled,
 } from './vehicleRapierSupport.ts';
-import { api, driveSpikeRegistry, GRAVITY, parkedCars } from './vehicleTestSupport.ts';
+import { api, GRAVITY, parkedCars, vehicleTrackRegistry } from './vehicleTestSupport.ts';
 
-const registry = driveSpikeRegistry();
+const registry = vehicleTrackRegistry();
 const carOf = (id: string) => parkedCars(registry).find(({ blueprint }) => blueprint === id)!;
 const seconds = (value: number): number => Math.round(value / STEP_SECONDS);
 
