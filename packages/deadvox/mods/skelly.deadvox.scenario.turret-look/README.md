@@ -21,7 +21,8 @@ The group starts far out to the north and roams, so it may drift in on its own; 
 - While one is about to fire, stand in its line: it holds fire until you step out.
 - Tap **F** on the breaker: the lenses go dark and nothing fires. Tap again to power them.
 - With both hands empty, hold **F** on the loose turret, choose Lift and turn about: in your hands too, its back and its
-  front must differ at a glance. Look at the ground ahead and tap **F** to set it down.
+  front must differ at a glance. Then look at the slab it stood on, just south of the yard, and tap **F** to set it back:
+  inside the yard it would join the grid by itself and need no cable.
 - Wire it with the cable and switch it on with **F**.
 - It is worn: hold **F** on it, choose Repair and start it, with the screwdriver, circuit board and wire on the ground by
   the cable.
