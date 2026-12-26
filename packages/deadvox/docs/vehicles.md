@@ -309,7 +309,8 @@ needs no battery to go on running, so a battery taken out stops nothing until th
 content, on the engine (`packages/engine/src/core/schema/items.ts`, `VehicleEngineSchema`).
 
 A parked vehicle's battery is full unless its placement gives it a share
-(`packages/engine/src/core/schema/layouts.ts`, `ParkedVehicleFields`).
+(`packages/engine/src/core/schema/layouts.ts`, `ParkedVehicleFields`) or its wreck's state draws one
+([Wrecks](#wrecks)).
 
 ### A battery from another car
 
@@ -694,15 +695,16 @@ look, until #2732's site work replaces them.
 - **A part is taken only if its group is in the row,** so frames, cabs and axles stay. The capability names the group,
   and an item whose capabilities tell it apart from nothing names its own.
 - **A wreck always lacks something a player must find before driving it.** Driving is open wherever a car is, so a row
-  names the groups of which at least one goes: whatever a car needs to start and move.
+  names the groups of which at least one goes: whatever a car needs to start and move. A vehicle's batteries go together,
+  as its wheels do, since one left behind would start it.
 - **A battery left on a wreck may be flat,** so finding one in place is not yet finding a start. The row says how many
   are, and how much the others hold at most, as it does for fuel.
 - **What the placement says by hand holds,** and the draw leaves those parts and what they rest on alone. A part
   removed by hand takes what rests on it, as the draw does, so an author names the engine and not its starter. Removing
   one wheel by hand does not count as removing the set, so the state still takes the rest, or another group it must
   take.
-- **Only a whole vehicle is parked,** so that a wreck can be made whole again: it rolls, has an engine and seats a driver
-  who can get in, before anything is taken off. A state that could take so much that no build is left is refused too,
+- **Only a whole vehicle is parked,** so that a wreck can be made whole again: it rolls, has an engine, carries a battery
+  to start it and seats a driver who can get in, before anything is taken off. A state that could take so much that no build is left is refused too,
   from the worst any draw can do rather than from drawing. See `packages/engine/src/core/parkedVehicles.ts`,
   `parkedVehicleIssues`.
 - **A wreck without wheels is built lying,** lower than it was placed, so it needs nothing saved and no part of the

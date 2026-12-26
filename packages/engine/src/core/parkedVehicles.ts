@@ -98,8 +98,8 @@ const buildWithout = (
 };
 
 /**
- * Why a blueprint is no whole vehicle: only one that rolls, has an engine and seats a driver who can get in is parked,
- * judged before anything is taken off it.
+ * Why a blueprint is no whole vehicle: only one that rolls, has an engine, carries a battery to start it and seats a
+ * driver who can get in is parked, judged before anything is taken off it.
  */
 const wholenessProblems = (registry: Registry, id: string): readonly string[] => {
   const { fittings } = registry.vehicleBlueprints.get(id)!;
@@ -111,6 +111,7 @@ const wholenessProblems = (registry: Registry, id: string): readonly string[] =>
       ? []
       : ['has nothing to roll on']),
     ...(roles.some((role) => role?.engine) ? [] : ['has no engine']),
+    ...(roles.some((role) => role?.capabilities.includes('battery')) ? [] : ['has no battery']),
     ...(wayIn?.length ? [] : ["has no driver's seat with a way in"]),
   ];
 };

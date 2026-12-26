@@ -1064,7 +1064,7 @@ local cabOverBeam(wheel, arch) = {
   // What the shares a player meets come to, the chances below having been set by counting drawn wrecks.
   local groups = {
     wheel: { gone: 0.25, together: true },
-    battery: { gone: 0.85 },
+    battery: { gone: 0.85, together: true },
     power: { gone: 0.3 },
     transmission: { gone: 0.23 },
     seat: { gone: 0.25 },

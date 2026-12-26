@@ -325,7 +325,7 @@ describe('a wreck in the world', () => {
     const [none, some] = held(runtime);
     expect(none).toBe(0);
     expect(some).toBeGreaterThan(0);
-    expect(some).toBeLessThan(batteryCapacityMicrojoules(registry, battery!.part)!);
+    expect(some).toBeLessThanOrEqual(states[0]!.battery.most * batteryCapacityMicrojoules(registry, battery!.part)!);
     expect(held(await resume(runtime))).toEqual([none, some]);
   });
 
@@ -647,6 +647,18 @@ describe('what may be parked', () => {
   it('refuses a blueprint that is no whole vehicle, however much its state would take', () => {
     const half = [...registry.vehicleBlueprints.values()].find((blueprint) => wheelsOf(blueprint).length === 0)!;
     expect(issues({ blueprint: half.id, placementKey: 'probe' })).toContain('.blueprint');
+  });
+
+  it('refuses a blueprint with no place for a battery, which could never be started', () => {
+    const batteries = new Set(fittingsWith(car, 'battery').map(({ id }) => id));
+    const without = { ...car, fittings: car.fittings.filter(({ id }) => !batteries.has(id)) };
+    const content = {
+      ...registry,
+      vehicleBlueprints: new Map(registry.vehicleBlueprints).set(car.id, without),
+    } as Registry;
+    const paths = (from: Registry) =>
+      parkedVehicleIssues(from, [{ blueprint: car.id, placementKey: 'probe' }]).map(([, path]) => path);
+    expect([paths(registry), paths(content)]).toEqual([[], ['.blueprint']]);
   });
 
   it('refuses a state whose takings the placement keeps by hand', () => {

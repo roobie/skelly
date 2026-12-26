@@ -51,7 +51,7 @@
         {
           "blueprint": "saloon",
           "facing": "w",
-          "placementKey": "wreckLook.saloon46",
+          "placementKey": "wreckLook.saloon98",
           "position": [-9, 21.5, -4],
           "state": "roadside"
         },

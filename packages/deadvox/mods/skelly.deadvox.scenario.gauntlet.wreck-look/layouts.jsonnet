@@ -27,7 +27,7 @@ local wreck(blueprint, at, state, draw) =
         liquids: { fuel_tank: { liquid: 'gasoline', volumeMicrolitres: 5000000 } },
       }),
       // Lacks its battery and nothing else a car needs, and its draw left some fuel in it.
-      wreck('saloon', -9, 'roadside', '46'),
+      wreck('saloon', -9, 'roadside', '98'),
       wreck('light_tactical_vehicle', 0, 'army', '423'),
       wreck('hoist', 9, 'yard', '511'),
       wreck('military_cargo_truck', 18, 'army', '65'),
