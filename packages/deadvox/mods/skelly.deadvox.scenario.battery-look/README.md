@@ -25,8 +25,8 @@ beside its car; pick it up and have it in your hand to fit it.
 
 Judge:
 
-- whether a lifted bonnet leaves the battery easy to see, and whether you can find it with your aim: on the 4x4 only
-  from beside the wing, on the saloon not at all, where **Work on** is the way;
+- whether a lifted bonnet leaves the battery easy to see, and whether you can find it with your aim: on the saloon
+  stand close to the wing by the battery, a little toward the nose, since from farther out the wing hides it;
 - whether the tray reads as empty once the battery is out;
 - whether taking a bonnet off reads as the way in where it cannot open;
 - whether where the bonnet ends up on the ground is where you would look for it.
