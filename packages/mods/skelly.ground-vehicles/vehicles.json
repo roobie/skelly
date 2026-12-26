@@ -4160,6 +4160,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "group": "mirror",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -4370,6 +4371,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "group": "bonnet",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -4401,6 +4403,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "group": "wing",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -4734,6 +4737,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "group": "radiator",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -5525,6 +5529,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "group": "radiator",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -5776,6 +5781,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "group": "bonnet",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -6820,6 +6826,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "group": "bonnet",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -6957,6 +6964,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "group": "wing",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -7199,6 +7207,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "group": "radiator",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -7221,6 +7230,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "group": "bonnet",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -7305,6 +7315,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "group": "wing",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -7717,6 +7728,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "group": "bonnet",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -8367,6 +8379,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "group": "radiator",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -8587,6 +8600,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "group": "bonnet",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -9132,6 +9146,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "group": "radiator",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -9666,6 +9681,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "group": "bonnet",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -9851,6 +9867,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "group": "mirror",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -9917,6 +9934,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "group": "wing",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -10823,6 +10841,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "group": "radiator",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -11284,6 +11303,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "group": "radiator",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -11965,6 +11985,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "group": "bonnet",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -12974,6 +12995,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "group": "mirror",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -13150,6 +13172,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "group": "bonnet",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -13419,6 +13442,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "group": "mirror",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -13868,6 +13892,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "group": "radiator",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -188812,6 +188837,191 @@
     {
       "handKilograms": 120,
       "id": "other"
+    }
+  ],
+  "vehicleStates": [
+    {
+      "condition": {
+        "mean": 0.25,
+        "spread": 0.02
+      },
+      "damaged": {
+        "mean": 0.080000000000000002,
+        "share": 0.20000000000000001,
+        "spread": 0.45000000000000001
+      },
+      "fuel": {
+        "dry": 0.69999999999999996,
+        "most": 0.050000000000000003
+      },
+      "groups": {
+        "bonnet": {
+          "gone": 0.29999999999999999,
+          "openWhenGone": ["electricity", "power"],
+          "standsOpen": 0.20000000000000001
+        },
+        "electricity": {
+          "gone": 0.90000000000000002
+        },
+        "entry": {
+          "gone": 0.25,
+          "standsOpen": 0.34999999999999998
+        },
+        "light": {
+          "gone": 0.45000000000000001
+        },
+        "mirror": {
+          "gone": 0.5
+        },
+        "power": {
+          "gone": 0.47999999999999998
+        },
+        "radiator": {
+          "gone": 0.40000000000000002
+        },
+        "seat": {
+          "gone": 0.25
+        },
+        "spare_wheel": {
+          "gone": 0.84999999999999998
+        },
+        "transmission": {
+          "gone": 0.33000000000000002
+        },
+        "wheel": {
+          "gone": 0.16,
+          "together": true
+        },
+        "wing": {
+          "gone": 0.20000000000000001
+        }
+      },
+      "id": "roadside",
+      "kit": 0.14999999999999999,
+      "mustTake": ["wheel", "power", "transmission"],
+      "severitySwing": 0.90000000000000002
+    },
+    {
+      "condition": {
+        "mean": 0.25,
+        "spread": 0.02
+      },
+      "damaged": {
+        "mean": 0.080000000000000002,
+        "share": 0.20000000000000001,
+        "spread": 0.45000000000000001
+      },
+      "fuel": {
+        "dry": 0.69999999999999996,
+        "most": 0.050000000000000003
+      },
+      "groups": {
+        "bonnet": {
+          "gone": 0.29999999999999999,
+          "openWhenGone": ["electricity", "power"],
+          "standsOpen": 0.20000000000000001
+        },
+        "electricity": {
+          "gone": 0.90000000000000002
+        },
+        "entry": {
+          "gone": 0.34999999999999998,
+          "standsOpen": 0.34999999999999998
+        },
+        "light": {
+          "gone": 0.55000000000000004
+        },
+        "mirror": {
+          "gone": 0.5
+        },
+        "power": {
+          "gone": 0.47999999999999998
+        },
+        "radiator": {
+          "gone": 0.5
+        },
+        "seat": {
+          "gone": 0.25
+        },
+        "spare_wheel": {
+          "gone": 0.84999999999999998
+        },
+        "transmission": {
+          "gone": 0.33000000000000002
+        },
+        "wheel": {
+          "gone": 0.16,
+          "together": true
+        },
+        "wing": {
+          "gone": 0.20000000000000001
+        }
+      },
+      "id": "yard",
+      "kit": 0.14999999999999999,
+      "mustTake": ["wheel", "power", "transmission"],
+      "severitySwing": 0.90000000000000002
+    },
+    {
+      "condition": {
+        "mean": 0.25,
+        "spread": 0.02
+      },
+      "damaged": {
+        "mean": 0.080000000000000002,
+        "share": 0.20000000000000001,
+        "spread": 0.45000000000000001
+      },
+      "fuel": {
+        "dry": 0.69999999999999996,
+        "most": 0.050000000000000003
+      },
+      "groups": {
+        "bonnet": {
+          "gone": 0.29999999999999999,
+          "openWhenGone": ["electricity", "power"],
+          "standsOpen": 0.20000000000000001
+        },
+        "electricity": {
+          "gone": 0.90000000000000002
+        },
+        "entry": {
+          "gone": 0.14999999999999999,
+          "standsOpen": 0.20000000000000001
+        },
+        "light": {
+          "gone": 0.45000000000000001
+        },
+        "mirror": {
+          "gone": 0.29999999999999999
+        },
+        "power": {
+          "gone": 0.47999999999999998
+        },
+        "radiator": {
+          "gone": 0.40000000000000002
+        },
+        "seat": {
+          "gone": 0.14999999999999999
+        },
+        "spare_wheel": {
+          "gone": 0.84999999999999998
+        },
+        "transmission": {
+          "gone": 0.33000000000000002
+        },
+        "wheel": {
+          "gone": 0.16,
+          "together": true
+        },
+        "wing": {
+          "gone": 0.20000000000000001
+        }
+      },
+      "id": "army",
+      "kit": 0.14999999999999999,
+      "mustTake": ["wheel", "power", "transmission"],
+      "severitySwing": 0.90000000000000002
     }
   ]
 }

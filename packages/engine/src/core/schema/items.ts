@@ -133,6 +133,42 @@ export const VehiclePartKindSchema = strictObject({
   handKilograms: Positive,
 });
 
+/**
+ * What an abandoned vehicle is missing and how what is left has fared, for vehicles parked in this state. A group of
+ * parts is named by the word its items give themselves, else by a capability they have; a part in no group named here
+ * stays on. See `packages/deadvox/docs/vehicles.md`, "Wrecks".
+ */
+export const VehicleStateSchema = strictObject({
+  id: Id,
+  /** How far one vehicle's luck moves all its chances, from none to as far as each can go without its mean moving. */
+  severitySwing: Fraction,
+  groups: record(
+    Id,
+    strictObject({
+      /** The chance a part of the group is gone. */
+      gone: Fraction,
+      /** The group goes or stays as one, as a set of wheels does. */
+      together: optional(literal(true)),
+      /** The chance a part left that opens stands open. */
+      standsOpen: optional(Fraction),
+      /** With a part of any of these groups gone, a part of this one left that opens stands open. */
+      openWhenGone: optional(array(Id)),
+    }),
+  ),
+  /** Of these groups at least one part is gone from every vehicle in this state. */
+  mustTake: pipe(array(Id), minLength(1)),
+  /** The condition of the parts left, a share of new. */
+  condition: strictObject({ mean: Fraction, spread: Fraction }),
+  /** Of the parts left, the share badly damaged instead, and their condition. */
+  damaged: strictObject({ share: Fraction, mean: Fraction, spread: Fraction }),
+  /** The share of tanks left dry, and the most a tank that is not holds, as a share of it. */
+  fuel: strictObject({ dry: Fraction, most: Fraction }),
+  /** The chance that each thing the factory stows is still there. */
+  kit: Fraction,
+});
+
+export type VehicleStateDef = InferOutput<typeof VehicleStateSchema>;
+
 /** A named interface between a part and the places that take it. */
 export const VehicleMountSchema = strictObject({
   id: Id,
@@ -1254,6 +1290,8 @@ export const ItemSchema = strictObject({
   vehicle: optional(
     strictObject({
       drops: optional(record(Id, Id)),
+      /** The group a vehicle state knows the part by, where no capability tells it from others. */
+      group: optional(Id),
       /** Content identity of the service interface this loose part can occupy. */
       mount: optional(Id),
       service: optional(strictObject(VehicleServiceFields)),

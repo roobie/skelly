@@ -3236,7 +3236,7 @@ rejoin them, and gain a field where it stops, once it parks. See `packages/engin
 `packages/presentation/src/render/skyAnchor.ts`, `OwnGeometry`,
 `packages/presentation/src/render/skylight.ts`, `RESIDENT_FIELDS`,
 `packages/engine/src/core/vehicleOccupancy.ts`, `VehicleOccupancy.boxes`, and
-`packages/engine/src/game/layoutVehicles.ts`, `layoutVehicleSkyBoxes`.
+`packages/engine/src/game/layoutVehicles.ts`, `resolveLayoutVehicles`.
 
 Rules that ask whether a place is lit enough, such as reading a page or a sign, take the
 renderer's falloff and its content tuning, so light levels for the rules are never tuned

@@ -51,6 +51,54 @@
           },
           "id": "bandages",
           "item": "bandage"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-31, 42, -12]
+          },
+          "id": "wheel0",
+          "item": "wheel_205_55r16_steel"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-31, 42, -10]
+          },
+          "id": "wheel1",
+          "item": "wheel_205_55r16_steel"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-31, 42, -8]
+          },
+          "id": "wheel2",
+          "item": "wheel_205_55r16_steel"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-31, 42, -6]
+          },
+          "id": "wheel3",
+          "item": "wheel_205_55r16_steel"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-31, 42, -4]
+          },
+          "id": "jack",
+          "item": "scissor_jack"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-31, 42, -2]
+          },
+          "id": "wrench",
+          "item": "wrench"
         }
       ],
       "recipes": [
@@ -186,11 +234,12 @@
         "spawnAttemptsPerFrame": 16,
         "wounds": []
       },
-      "seed": 1,
+      "seed": 7,
       "site": "gauntletStreetWrecks",
       "skills": {},
       "startTimeGameTimeOfDay": "12:00",
       "storeys": 1,
+      "viewRadiusM": 64,
       "wounds": []
     }
   ]
