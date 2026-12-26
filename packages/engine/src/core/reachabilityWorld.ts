@@ -114,6 +114,7 @@ export interface PlacementVariantVehicle {
 export interface DamagedItemBin {
   count: number;
   readonly condition: number;
+  readonly maxCondition?: number | undefined;
 }
 
 export interface DamagedFurnitureBin {
@@ -149,7 +150,12 @@ export interface LootRollOptionItem {
 export interface LootRollOption {
   readonly items: readonly LootRollOptionItem[];
   readonly liquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
-  readonly damagedItems: readonly { readonly item: string; readonly count: number; readonly condition: number }[];
+  readonly damagedItems: readonly {
+    readonly item: string;
+    readonly count: number;
+    readonly condition: number;
+    readonly maxCondition?: number | undefined;
+  }[];
   readonly subRolls: readonly { readonly budgetId: string; readonly count: number }[];
   readonly embeddedDonors?: readonly { readonly item: string; readonly donor: EmbeddedCraftedDonor }[] | undefined;
   readonly actorTypes?: readonly string[] | undefined;
@@ -164,7 +170,12 @@ export interface LootRollBudget {
 export interface PlacementVariantDelta {
   readonly items: readonly LootRollOptionItem[];
   readonly liquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
-  readonly damagedItems: readonly { readonly item: string; readonly count: number; readonly condition: number }[];
+  readonly damagedItems: readonly {
+    readonly item: string;
+    readonly count: number;
+    readonly condition: number;
+    readonly maxCondition?: number | undefined;
+  }[];
   readonly damagedFurniture: readonly { readonly furniture: string; readonly wear: number; readonly count: number }[];
   readonly removableFurniture: readonly { readonly furniture: string; readonly count: number }[];
   readonly fixedFurniture: readonly { readonly furniture: string; readonly count: number }[];
@@ -195,6 +206,8 @@ export interface WorldSources {
   readonly found: Set<string>;
   readonly placed: Set<string>;
   readonly rolled: Set<string>;
+  /** World items that have at least one pristine (`condition >= 1`) placement, start-kit, vehicle, or loot source. */
+  readonly pristineItems: Set<string>;
   readonly replenishingItems: Set<string>;
   /** Marginal upper bound per item (summed across disjoint sources, max across exclusive variants/entries). */
   readonly finiteItemCaps: Map<string, number>;
@@ -272,6 +285,7 @@ interface LootTableWalkResult {
   readonly budgetId: string;
   readonly maxRolls: number;
   readonly items: Map<string, number>;
+  readonly pristineItems: Set<string>;
   readonly damagedItems: Map<string, DamagedItemBin[]>;
   readonly holders: Map<string, number>;
   readonly cartridges: Map<string, number>;
@@ -401,51 +415,59 @@ const maxLiquidVolume = (volumes: Map<string, number>, liquid: string, microlitr
   }
 };
 
+const damagedBinMatches = (bin: DamagedItemBin, condition: number, maxCondition?: number): boolean => {
+  const binMax = bin.maxCondition ?? bin.condition;
+  const targetMax = maxCondition ?? condition;
+  return Math.abs(bin.condition - condition) <= EPSILON && Math.abs(binMax - targetMax) <= EPSILON;
+};
+
+const makeDamagedBinEntry = (count: number, condition: number, maxCondition?: number): DamagedItemBin => {
+  const capped = count === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.min(MAX_FINITE_CAP, count);
+  const keepMax = maxCondition !== undefined && Math.abs(maxCondition - condition) > EPSILON;
+  return keepMax ? { count: capped, condition, maxCondition } : { count: capped, condition };
+};
+
+interface DamagedItemBinInput {
+  readonly count: number;
+  readonly condition: number;
+  readonly maxCondition?: number | undefined;
+}
+
 const recordDamagedItemBin = (
   damaged: Map<string, DamagedItemBin[]>,
   item: string,
-  count: number,
-  condition: number,
+  entry: DamagedItemBinInput,
 ): void => {
+  const { count, condition, maxCondition } = entry;
   if (count <= 0 || condition >= 1 - EPSILON) {
     return;
   }
   const list = damaged.get(item) ?? [];
-  const existing = list.find((bin) => Math.abs(bin.condition - condition) <= EPSILON);
+  const existing = list.find((bin) => damagedBinMatches(bin, condition, maxCondition));
   if (existing) {
     existing.count =
       existing.count === Number.POSITIVE_INFINITY || count === Number.POSITIVE_INFINITY
         ? Number.POSITIVE_INFINITY
         : Math.min(MAX_FINITE_CAP, existing.count + count);
   } else {
-    list.push({
-      count: count === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.min(MAX_FINITE_CAP, count),
-      condition,
-    });
+    list.push(makeDamagedBinEntry(count, condition, maxCondition));
     damaged.set(item, list);
   }
 };
 
-const maxDamagedItemBin = (
-  damaged: Map<string, DamagedItemBin[]>,
-  item: string,
-  count: number,
-  condition: number,
-): void => {
+const maxDamagedItemBin = (damaged: Map<string, DamagedItemBin[]>, item: string, entry: DamagedItemBinInput): void => {
+  const { count, condition, maxCondition } = entry;
   if (count <= 0 || condition >= 1 - EPSILON) {
     return;
   }
   const list = damaged.get(item) ?? [];
-  const existing = list.find((bin) => Math.abs(bin.condition - condition) <= EPSILON);
+  const existing = list.find((bin) => damagedBinMatches(bin, condition, maxCondition));
   if (existing) {
     if (count > existing.count) {
       existing.count = count === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.min(MAX_FINITE_CAP, count);
     }
   } else {
-    list.push({
-      count: count === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.min(MAX_FINITE_CAP, count),
-      condition,
-    });
+    list.push(makeDamagedBinEntry(count, condition, maxCondition));
     damaged.set(item, list);
   }
 };
@@ -568,7 +590,7 @@ const sumMarginalInto = (target: MarginalSummary, src: MarginalSummary): void =>
   }
   for (const [id, bins] of src.damagedItems) {
     for (const bin of bins) {
-      recordDamagedItemBin(target.damagedItems, id, bin.count, bin.condition);
+      recordDamagedItemBin(target.damagedItems, id, bin);
     }
   }
   for (const [id, bins] of src.damagedFurniture) {
@@ -599,7 +621,7 @@ const maxSingleMarginalSummary = (out: MarginalSummary, src: MarginalSummary): v
   }
   for (const [id, bins] of src.damagedItems) {
     for (const bin of bins) {
-      maxDamagedItemBin(out.damagedItems, id, bin.count, bin.condition);
+      maxDamagedItemBin(out.damagedItems, id, bin);
     }
   }
   for (const [id, bins] of src.damagedFurniture) {
@@ -646,7 +668,11 @@ const scaleMapInto = (
 const scaleDamagedBinsInto = (out: MarginalSummary, src: MarginalSummary, mult: number): void => {
   for (const [id, bins] of src.damagedItems) {
     for (const bin of bins) {
-      recordDamagedItemBin(out.damagedItems, id, scaleQuantity(bin.count, mult), bin.condition);
+      recordDamagedItemBin(out.damagedItems, id, {
+        count: scaleQuantity(bin.count, mult),
+        condition: bin.condition,
+        maxCondition: bin.maxCondition,
+      });
     }
   }
   for (const [id, bins] of src.damagedFurniture) {
@@ -716,6 +742,63 @@ const boundedMaxMapInto = (params: {
   }
 };
 
+const boundedMaxDamagedItemsInto = (
+  target: Map<string, DamagedItemBin[]>,
+  summaries: readonly MarginalSummary[],
+  caps: readonly number[],
+  draws: number,
+): void => {
+  const dmgItemsByKey = new Map<
+    string,
+    { readonly item: string; readonly cond: number; readonly maxCond?: number | undefined }
+  >();
+  for (const s of summaries) {
+    for (const [id, bins] of s.damagedItems) {
+      for (const bin of bins) {
+        dmgItemsByKey.set(`${id}\0${bin.condition}\0${bin.maxCondition ?? bin.condition}`, {
+          item: id,
+          cond: bin.condition,
+          maxCond: bin.maxCondition,
+        });
+      }
+    }
+  }
+  for (const { item, cond, maxCond } of dmgItemsByKey.values()) {
+    const entries = summaries.map((s, i) => ({
+      val: (s.damagedItems.get(item) ?? []).find((b) => damagedBinMatches(b, cond, maxCond))?.count ?? 0,
+      cap: caps[i]!,
+    }));
+    recordDamagedItemBin(target, item, {
+      count: boundedTopSum(entries, draws),
+      condition: cond,
+      maxCondition: maxCond,
+    });
+  }
+};
+
+const boundedMaxDamagedFurnitureInto = (
+  target: Map<string, DamagedFurnitureBin[]>,
+  summaries: readonly MarginalSummary[],
+  caps: readonly number[],
+  draws: number,
+): void => {
+  const dmgFurnByKey = new Map<string, { readonly furn: string; readonly wear: number }>();
+  for (const s of summaries) {
+    for (const [id, bins] of s.damagedFurniture) {
+      for (const bin of bins) {
+        dmgFurnByKey.set(`${id}\0${bin.wear}`, { furn: id, wear: bin.wear });
+      }
+    }
+  }
+  for (const { furn, wear } of dmgFurnByKey.values()) {
+    const entries = summaries.map((s, i) => ({
+      val: (s.damagedFurniture.get(furn) ?? []).find((b) => Math.abs(b.wear - wear) <= EPSILON)?.count ?? 0,
+      cap: caps[i]!,
+    }));
+    recordDamagedFurnitureBin(target, furn, boundedTopSum(entries, draws), wear);
+  }
+};
+
 const boundedMaxMarginalSummaries = (
   summaries: readonly MarginalSummary[],
   draws: number,
@@ -767,36 +850,8 @@ const boundedMaxMarginalSummaries = (
     draws,
     addFn: addFiniteCap,
   });
-  const dmgItemsByKey = new Map<string, { readonly item: string; readonly cond: number }>();
-  for (const s of summaries) {
-    for (const [id, bins] of s.damagedItems) {
-      for (const bin of bins) {
-        dmgItemsByKey.set(`${id}\0${bin.condition}`, { item: id, cond: bin.condition });
-      }
-    }
-  }
-  for (const { item, cond } of dmgItemsByKey.values()) {
-    const entries = summaries.map((s, i) => ({
-      val: (s.damagedItems.get(item) ?? []).find((b) => Math.abs(b.condition - cond) <= EPSILON)?.count ?? 0,
-      cap: caps[i]!,
-    }));
-    recordDamagedItemBin(out.damagedItems, item, boundedTopSum(entries, draws), cond);
-  }
-  const dmgFurnByKey = new Map<string, { readonly furn: string; readonly wear: number }>();
-  for (const s of summaries) {
-    for (const [id, bins] of s.damagedFurniture) {
-      for (const bin of bins) {
-        dmgFurnByKey.set(`${id}\0${bin.wear}`, { furn: id, wear: bin.wear });
-      }
-    }
-  }
-  for (const { furn, wear } of dmgFurnByKey.values()) {
-    const entries = summaries.map((s, i) => ({
-      val: (s.damagedFurniture.get(furn) ?? []).find((b) => Math.abs(b.wear - wear) <= EPSILON)?.count ?? 0,
-      cap: caps[i]!,
-    }));
-    recordDamagedFurnitureBin(out.damagedFurniture, furn, boundedTopSum(entries, draws), wear);
-  }
+  boundedMaxDamagedItemsInto(out.damagedItems, summaries, caps, draws);
+  boundedMaxDamagedFurnitureInto(out.damagedFurniture, summaries, caps, draws);
   return out;
 };
 
@@ -809,7 +864,7 @@ const applyMarginalToWorld = (world: WorldSources, summary: MarginalSummary): vo
   }
   for (const [id, bins] of summary.damagedItems) {
     for (const bin of bins) {
-      recordDamagedItemBin(world.damagedItemBins, id, bin.count, bin.condition);
+      recordDamagedItemBin(world.damagedItemBins, id, bin);
     }
   }
   for (const [id, bins] of summary.damagedFurniture) {
@@ -1351,6 +1406,7 @@ const createWorldAccumulator = (): WorldSources => ({
   found: new Set(),
   placed: new Set(),
   rolled: new Set(),
+  pristineItems: new Set(),
   replenishingItems: new Set(),
   finiteItemCaps: new Map(),
   directFiniteItemCaps: new Map(),
@@ -1420,11 +1476,15 @@ const recordItemStock = (params: {
   readonly channel: 'placed' | 'rolled';
   readonly replenishing?: boolean | undefined;
   readonly chargeShare?: number | undefined;
+  readonly damaged?: boolean | undefined;
   readonly target?: ResourceTarget | undefined;
 }): void => {
-  const { index, world, itemId, cap, channel, replenishing, chargeShare, target } = params;
+  const { index, world, itemId, cap, channel, replenishing, chargeShare, damaged, target } = params;
   const set = channel === 'placed' ? world.placed : world.rolled;
   set.add(itemId);
+  if (!damaged) {
+    world.pristineItems.add(itemId);
+  }
   const effectiveCap = replenishing ? Number.POSITIVE_INFINITY : cap;
   if (replenishing) {
     world.replenishingItems.add(itemId);
@@ -1639,12 +1699,50 @@ const buildEntryMagazineCartridges = (params: {
 
 interface SingleEntryOutcome {
   readonly marginalItems: Map<string, number>;
+  readonly pristineItems: Set<string>;
   readonly marginalDamagedItems: Map<string, DamagedItemBin[]>;
   readonly marginalHolders: Map<string, number>;
   readonly marginalCartridges: Map<string, number>;
   readonly marginalLiquids: Map<string, number>;
   readonly option: LootRollOption | undefined;
 }
+
+const recordLootEntryCondition = (params: {
+  readonly itemId: string;
+  readonly perRollUnits: number;
+  readonly condition: readonly [number, number] | undefined;
+  readonly pristineItems: Set<string>;
+  readonly marginalDamagedItems: Map<string, DamagedItemBin[]>;
+  readonly optionDamaged: {
+    readonly item: string;
+    readonly count: number;
+    readonly condition: number;
+    readonly maxCondition?: number | undefined;
+  }[];
+}): void => {
+  const { itemId, perRollUnits, condition, pristineItems, marginalDamagedItems, optionDamaged } = params;
+  if (condition === undefined) {
+    pristineItems.add(itemId);
+    return;
+  }
+  const [minCond, maxCond] = condition;
+  if (maxCond >= 1 - EPSILON) {
+    pristineItems.add(itemId);
+  }
+  if (minCond < 1 - EPSILON) {
+    recordDamagedItemBin(marginalDamagedItems, itemId, {
+      count: perRollUnits,
+      condition: minCond,
+      maxCondition: maxCond,
+    });
+    optionDamaged.push({
+      item: itemId,
+      count: perRollUnits,
+      condition: minCond,
+      ...(Math.abs(maxCond - minCond) > EPSILON ? { maxCondition: maxCond } : {}),
+    });
+  }
+};
 
 const evaluateSingleLootItemEntry = (params: {
   readonly index: StaticReachabilityIndex;
@@ -1659,6 +1757,7 @@ const evaluateSingleLootItemEntry = (params: {
   const { registry } = index;
   const empty: SingleEntryOutcome = {
     marginalItems: new Map(),
+    pristineItems: new Set(),
     marginalDamagedItems: new Map(),
     marginalHolders: new Map(),
     marginalCartridges: new Map(),
@@ -1679,13 +1778,22 @@ const evaluateSingleLootItemEntry = (params: {
 
   const optionItems: LootRollOptionItem[] = [{ item: entry.item, count: perRollUnits, chargeShare: 1 }];
   const optionLiquids: { readonly liquid: string; readonly volumeMicrolitres: number }[] = [];
-  const optionDamaged: { readonly item: string; readonly count: number; readonly condition: number }[] = [];
+  const optionDamaged: {
+    readonly item: string;
+    readonly count: number;
+    readonly condition: number;
+    readonly maxCondition?: number | undefined;
+  }[] = [];
 
   addFiniteCap(empty.marginalItems, entry.item, perRollUnits);
-  if (entry.condition !== undefined && entry.condition[0] < 1 - EPSILON) {
-    recordDamagedItemBin(empty.marginalDamagedItems, entry.item, perRollUnits, entry.condition[0]);
-    optionDamaged.push({ item: entry.item, count: perRollUnits, condition: entry.condition[0] });
-  }
+  recordLootEntryCondition({
+    itemId: entry.item,
+    perRollUnits,
+    condition: entry.condition,
+    pristineItems: empty.pristineItems,
+    marginalDamagedItems: empty.marginalDamagedItems,
+    optionDamaged,
+  });
   if (itemDef?.vessel?.initialContents.kind === 'filled' && itemDef.vessel.initialContents.volumeMicrolitres > 0) {
     const vol = itemDef.vessel.initialContents.volumeMicrolitres * perRollUnits;
     addLiquidVolume(empty.marginalLiquids, itemDef.vessel.initialContents.liquid, vol);
@@ -1693,15 +1801,18 @@ const evaluateSingleLootItemEntry = (params: {
   }
   for (const fitted of defaultFittedForItem(index, entry.item)) {
     addFiniteCap(empty.marginalItems, fitted.item, perRollUnits);
+    empty.pristineItems.add(fitted.item);
     optionItems.push({ item: fitted.item, count: perRollUnits, chargeShare: 1 });
   }
   const comesWith = itemDef?.consumableSlot?.comesWith;
   if (comesWith !== undefined) {
     addFiniteCap(empty.marginalItems, comesWith, perRollUnits);
+    empty.pristineItems.add(comesWith);
     optionItems.push({ item: comesWith, count: perRollUnits, chargeShare: 1 });
   }
   if (holder !== undefined) {
     addFiniteCap(empty.marginalHolders, holder, rawEntryCount);
+    empty.pristineItems.add(holder);
     optionItems.push({ item: holder, count: rawEntryCount, chargeShare: 1 });
   }
 
@@ -1744,6 +1855,7 @@ const scaleOption = (option: LootRollOption, mult: number): LootRollOption => ({
 const mergeLootRollMax = (
   target: {
     readonly items: Map<string, number>;
+    readonly pristineItems: Set<string>;
     readonly damagedItems: Map<string, DamagedItemBin[]>;
     readonly holders: Map<string, number>;
     readonly cartridges: Map<string, number>;
@@ -1751,6 +1863,7 @@ const mergeLootRollMax = (
   },
   candidate: {
     readonly items: ReadonlyMap<string, number>;
+    readonly pristineItems: ReadonlySet<string>;
     readonly damagedItems: ReadonlyMap<string, readonly DamagedItemBin[]>;
     readonly holders: ReadonlyMap<string, number>;
     readonly cartridges: ReadonlyMap<string, number>;
@@ -1760,9 +1873,12 @@ const mergeLootRollMax = (
   for (const [id, cap] of candidate.items) {
     maxFiniteCap(target.items, id, cap);
   }
+  for (const id of candidate.pristineItems) {
+    target.pristineItems.add(id);
+  }
   for (const [id, bins] of candidate.damagedItems) {
     for (const bin of bins) {
-      maxDamagedItemBin(target.damagedItems, id, bin.count, bin.condition);
+      maxDamagedItemBin(target.damagedItems, id, bin);
     }
   }
   for (const [id, cap] of candidate.holders) {
@@ -1779,6 +1895,7 @@ const mergeLootRollMax = (
 const scaleLootResult = (
   base: {
     readonly items: ReadonlyMap<string, number>;
+    readonly pristineItems: ReadonlySet<string>;
     readonly damagedItems: ReadonlyMap<string, readonly DamagedItemBin[]>;
     readonly holders: ReadonlyMap<string, number>;
     readonly cartridges: ReadonlyMap<string, number>;
@@ -1787,6 +1904,7 @@ const scaleLootResult = (
   rolls: number,
 ) => {
   const items = new Map<string, number>();
+  const pristineItems = new Set(base.pristineItems);
   const damagedItems = new Map<string, DamagedItemBin[]>();
   const holders = new Map<string, number>();
   const cartridges = new Map<string, number>();
@@ -1796,7 +1914,11 @@ const scaleLootResult = (
   }
   for (const [id, bins] of base.damagedItems) {
     for (const bin of bins) {
-      recordDamagedItemBin(damagedItems, id, bin.count * rolls, bin.condition);
+      recordDamagedItemBin(damagedItems, id, {
+        count: bin.count * rolls,
+        condition: bin.condition,
+        maxCondition: bin.maxCondition,
+      });
     }
   }
   for (const [id, cap] of base.holders) {
@@ -1808,7 +1930,7 @@ const scaleLootResult = (
   for (const [liq, vol] of base.liquids) {
     addLiquidVolume(liquids, liq, vol * rolls);
   }
-  return { items, damagedItems, holders, cartridges, liquids };
+  return { items, pristineItems, damagedItems, holders, cartridges, liquids };
 };
 
 const recordChildLootTableOption = (
@@ -1839,6 +1961,7 @@ const emptyLootTableWalkResult = (budgetId: string, maxRolls = 0): LootTableWalk
   budgetId,
   maxRolls,
   items: new Map(),
+  pristineItems: new Set(),
   damagedItems: new Map(),
   holders: new Map(),
   cartridges: new Map(),
@@ -1860,6 +1983,7 @@ const walkLootTableEntries = (params: {
   const magSpread = claimed(index.registry.lootPolicy, 'magazines')?.magazineLoad;
   const oneRollMax = {
     items: new Map<string, number>(),
+    pristineItems: new Set<string>(),
     damagedItems: new Map<string, DamagedItemBin[]>(),
     holders: new Map<string, number>(),
     cartridges: new Map<string, number>(),
@@ -1884,6 +2008,7 @@ const walkLootTableEntries = (params: {
       });
       mergeLootRollMax(oneRollMax, {
         items: outcome.marginalItems,
+        pristineItems: outcome.pristineItems,
         damagedItems: outcome.marginalDamagedItems,
         holders: outcome.marginalHolders,
         cartridges: outcome.marginalCartridges,
@@ -1990,13 +2115,39 @@ const creditDirectOptionToTarget = (params: {
     if (target?.variant) {
       target.variant.damagedItems.push(row);
     } else {
-      recordDamagedItemBin(world.directDamagedItemBins, row.item, row.count, row.condition);
+      recordDamagedItemBin(world.directDamagedItemBins, row.item, row);
     }
   }
 };
 
 const scaleRolledCap = (perRollMax: number, multiplier: number, ceiling: number): number =>
   multiplier === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.min(ceiling, perRollMax * multiplier);
+
+const applyWalkedDamagedItems = (params: {
+  readonly walkedDamaged: ReadonlyMap<string, readonly DamagedItemBin[]>;
+  readonly marginalDamaged: Map<string, DamagedItemBin[]>;
+  readonly directDamaged: Map<string, DamagedItemBin[]>;
+  readonly multiplier: number;
+  readonly replenishing: boolean;
+}): void => {
+  const { walkedDamaged, marginalDamaged, directDamaged, multiplier, replenishing } = params;
+  for (const [itemId, bins] of walkedDamaged) {
+    for (const bin of bins) {
+      recordDamagedItemBin(marginalDamaged, itemId, {
+        count: scaleRolledCap(bin.count, multiplier, MAX_FINITE_CAP),
+        condition: bin.condition,
+        maxCondition: bin.maxCondition,
+      });
+      if (replenishing) {
+        recordDamagedItemBin(directDamaged, itemId, {
+          count: Number.POSITIVE_INFINITY,
+          condition: bin.condition,
+          maxCondition: bin.maxCondition,
+        });
+      }
+    }
+  }
+};
 
 const applyWalkedTableMarginals = (params: {
   readonly registry: Registry;
@@ -2032,11 +2183,16 @@ const applyWalkedTableMarginals = (params: {
   for (const [itemId, perRollMax] of walked.items) {
     noteRolledItem(itemId, perRollMax);
   }
+  for (const itemId of walked.pristineItems) {
+    world.pristineItems.add(itemId);
+  }
   for (const [holder, perRollMax] of walked.holders) {
+    world.pristineItems.add(holder);
     noteRolledItem(holder, perRollMax);
   }
   for (const [cartridge, perRollMax] of walked.cartridges) {
     world.startCartridges.add(cartridge);
+    world.pristineItems.add(cartridge);
     noteRolledItem(cartridge, perRollMax);
   }
   for (const [liquid, vol] of walked.liquids) {
@@ -2046,19 +2202,13 @@ const applyWalkedTableMarginals = (params: {
       addLiquidVolume(world.directLiquidVolumeMicrolitres, liquid, Number.POSITIVE_INFINITY);
     }
   }
-  for (const [itemId, bins] of walked.damagedItems) {
-    for (const bin of bins) {
-      recordDamagedItemBin(
-        marginalDamaged,
-        itemId,
-        scaleRolledCap(bin.count, multiplier, MAX_FINITE_CAP),
-        bin.condition,
-      );
-      if (replenishing) {
-        recordDamagedItemBin(world.directDamagedItemBins, itemId, Number.POSITIVE_INFINITY, bin.condition);
-      }
-    }
-  }
+  applyWalkedDamagedItems({
+    walkedDamaged: walked.damagedItems,
+    marginalDamaged,
+    directDamaged: world.directDamagedItemBins,
+    multiplier,
+    replenishing,
+  });
 };
 
 const addTableStock = (params: {
@@ -2279,11 +2429,11 @@ const recordFixedItemDamageAndFitted = (params: {
   const { registry } = index;
   if (row.condition !== undefined && row.condition < 1 - EPSILON) {
     const marginalDamaged = target ? target.marginal.damagedItems : world.damagedItemBins;
-    recordDamagedItemBin(marginalDamaged, row.item, cap, row.condition);
+    recordDamagedItemBin(marginalDamaged, row.item, { count: cap, condition: row.condition });
     if (target?.variant && !replenishing) {
       target.variant.damagedItems.push({ item: row.item, count: cap, condition: row.condition });
     } else {
-      recordDamagedItemBin(world.directDamagedItemBins, row.item, cap, row.condition);
+      recordDamagedItemBin(world.directDamagedItemBins, row.item, { count: cap, condition: row.condition });
     }
   }
   const skipSlots = new Set(Object.keys(row.fitted ?? {}));
@@ -2354,6 +2504,7 @@ const addFixedItemStock = (params: {
     channel: 'placed',
     replenishing,
     chargeShare: row.charge ?? 1,
+    damaged: row.condition !== undefined && row.condition < 1 - EPSILON,
     target,
   });
   noteConsumableFill(registry, world.maxConsumableFill, row.item, row.charge ?? 1);
@@ -4343,10 +4494,11 @@ const addStartKitEntry = (
     cap: count,
     channel: 'placed',
     chargeShare: entry.fill ?? 1,
+    damaged: entry.condition !== undefined && entry.condition < 1 - EPSILON,
   });
   if (entry.condition !== undefined && entry.condition < 1 - EPSILON) {
-    recordDamagedItemBin(world.damagedItemBins, entry.item, count, entry.condition);
-    recordDamagedItemBin(world.directDamagedItemBins, entry.item, count, entry.condition);
+    recordDamagedItemBin(world.damagedItemBins, entry.item, { count, condition: entry.condition });
+    recordDamagedItemBin(world.directDamagedItemBins, entry.item, { count, condition: entry.condition });
   }
   noteConsumableFill(registry, world.maxConsumableFill, entry.item, entry.fill ?? 1);
   recordVesselInitialLiquid({ registry, world, itemId: entry.item, count, fillShare: entry.fill ?? 1 });
@@ -4601,7 +4753,7 @@ const mergeDamagedItemBins = (
 ): void => {
   for (const [id, bins] of source) {
     for (const bin of bins) {
-      recordDamagedItemBin(target, id, bin.count, bin.condition);
+      recordDamagedItemBin(target, id, bin);
     }
   }
 };
@@ -4701,6 +4853,7 @@ const mergeSiteFragment = (target: WorldSources, env: ExtractionEnv, fragment: S
   const { world: src } = fragment;
   mergeSet(target.placed, src.placed);
   mergeSet(target.rolled, src.rolled);
+  mergeSet(target.pristineItems, src.pristineItems);
   mergeSet(target.replenishingItems, src.replenishingItems);
   mergeSet(target.filledLiquids, src.filledLiquids);
   mergeSet(target.startCartridges, src.startCartridges);

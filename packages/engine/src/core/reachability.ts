@@ -43,6 +43,7 @@ import {
   type PowerEvaluation,
   type PowerPhaseSegment,
   recipeWorkDurationSeconds,
+  serializePartRequirements,
 } from './reachabilityPower.ts';
 import {
   bestValidBlowDamage,
@@ -202,6 +203,9 @@ interface ClosureState {
   readonly freshlyProducedItems: Set<string>;
   readonly uncoveredVehicleLiquids: Set<string>;
   readonly uncoveredVehicleCovers: Set<string>;
+  readonly pristineItems: Set<string>;
+  readonly maxHousingItemCondition: Map<string, number>;
+  readonly housingDamagedItems: Map<string, number>;
   readonly soleHousingSource: Map<string, string>;
   readonly filledLiquids: Set<string>;
   readonly liquidContributions: Map<string, Map<string, number>>;
@@ -904,6 +908,42 @@ const handleExistingItem = (params: {
   return becameCraftable;
 };
 
+const noteItemConditionBounds = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: ClosureState;
+  readonly worklist: ClosureWorklist;
+  readonly itemId: string;
+  readonly fromWorldSeed?: boolean | undefined;
+  readonly housingConditionRange?: readonly [number, number] | undefined;
+}): boolean => {
+  const { index, state, worklist, itemId, fromWorldSeed, housingConditionRange } = params;
+  let changed = false;
+  if (housingConditionRange !== undefined) {
+    const [low, high] = housingConditionRange;
+    if (high >= 1 - EPSILON && !state.pristineItems.has(itemId)) {
+      state.pristineItems.add(itemId);
+      changed = true;
+    }
+    if (high > (state.maxHousingItemCondition.get(itemId) ?? -1) + EPSILON) {
+      state.maxHousingItemCondition.set(itemId, high);
+      changed = true;
+    }
+    if (low < 1 - EPSILON && low < (state.housingDamagedItems.get(itemId) ?? 1) - EPSILON) {
+      state.housingDamagedItems.set(itemId, low);
+      enqueueScopedRecipes(worklist, index.recipesByRepairTargetItem.get(itemId));
+      worklist.skillsDirty = true;
+      changed = true;
+    }
+  } else if (!(fromWorldSeed || state.pristineItems.has(itemId))) {
+    state.pristineItems.add(itemId);
+    changed = true;
+  }
+  if (changed && index.furnitureAcceptingPart.has(itemId)) {
+    worklist.powerDirty = true;
+  }
+  return changed;
+};
+
 const addItemToState = (params: {
   readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
@@ -913,7 +953,9 @@ const addItemToState = (params: {
   readonly allowBooks: boolean;
   readonly fromCraftOrRecovery?: boolean | undefined;
   readonly fromCraft?: boolean | undefined;
+  readonly fromWorldSeed?: boolean | undefined;
   readonly housingOwner?: string | undefined;
+  readonly housingConditionRange?: readonly [number, number] | undefined;
   readonly chargeShare?: number | undefined;
   readonly skipVesselLiquid?: boolean | undefined;
 }): boolean => {
@@ -926,13 +968,23 @@ const addItemToState = (params: {
     allowBooks,
     fromCraftOrRecovery,
     fromCraft,
+    fromWorldSeed,
     housingOwner,
+    housingConditionRange,
     chargeShare = 1,
     skipVesselLiquid = false,
   } = params;
   const refs: ClosureRefs = { index, world, state, worklist };
   const def = index.registry.items.get(itemId);
   const sourceWidened = noteItemHousingSource(state, itemId, housingOwner);
+  const condWidened = noteItemConditionBounds({
+    index,
+    state,
+    worklist,
+    itemId,
+    fromWorldSeed,
+    housingConditionRange,
+  });
   if (sourceWidened && index.furnitureAcceptingPart.has(itemId)) {
     worklist.powerDirty = true;
   }
@@ -946,7 +998,7 @@ const addItemToState = (params: {
       becameCraftable,
       chargeShare,
     });
-    return sourceWidened || updated;
+    return sourceWidened || condWidened || updated;
   }
 
   state.items.add(itemId);
@@ -2007,11 +2059,16 @@ const canServiceHousingSlot = (
   (recoveryQualitiesMet(ctx.state, slot.service.qualities) &&
     skillsReady(ctx.index.registry, slot.service.skills, ctx.state.skills));
 
-const propagateFurnitureParts = (
-  ctx: DerivationCtx,
-  furnitureId: string,
-  add: (id: string | undefined, housingOwner?: string) => void,
-): void => {
+interface DerivedItemMeta {
+  readonly housingOwner?: string | undefined;
+  readonly housingConditionRange?: readonly [number, number] | undefined;
+  readonly chargeShare?: number | undefined;
+  readonly skipVesselLiquid?: boolean | undefined;
+}
+
+type AddDerivedItem = (id: string | undefined, meta?: DerivedItemMeta) => void;
+
+const propagateFurnitureParts = (ctx: DerivationCtx, furnitureId: string, add: AddDerivedItem): void => {
   const { index, world, state, preserveSoleItems } = ctx;
   if (!hasDestructibleFurniture(world, furnitureId)) {
     return;
@@ -2028,11 +2085,11 @@ const propagateFurnitureParts = (
     if (!canServiceHousingSlot(ctx, slot)) {
       continue;
     }
-    if (!(among.length === 1 && among[0] === slot.id)) {
-      add(slot.initial?.item, housingOwner);
+    if (!(among.length === 1 && among[0] === slot.id) && slot.initial) {
+      add(slot.initial.item, { housingOwner, housingConditionRange: slot.initial.condition });
     }
-    if (among.includes(slot.id)) {
-      add(slot.failed?.item, housingOwner);
+    if (among.includes(slot.id) && slot.failed) {
+      add(slot.failed.item, { housingOwner, housingConditionRange: slot.failed.condition });
     }
   }
 };
@@ -2074,11 +2131,7 @@ const propagateFurnitureTakeApart = (
 };
 
 /** Essential shelter pieces in structural-floor mode stay standing providers and never yield destructive outputs. */
-const propagateSingleFurnitureDerivation = (
-  ctx: DerivationCtx,
-  furnitureId: string,
-  add: (id: string | undefined, housingOwner?: string) => void,
-): void => {
+const propagateSingleFurnitureDerivation = (ctx: DerivationCtx, furnitureId: string, add: AddDerivedItem): void => {
   if (!(hasDestructibleFurniture(ctx.world, furnitureId) || ctx.state.craftableEntities.has(furnitureId))) {
     return;
   }
@@ -2143,19 +2196,14 @@ const creditUncoveredVehicleResources = (params: {
   readonly vIdx: number;
   readonly plan: readonly VehicleFittingPlan[];
   readonly coverId: string;
-  readonly add: (
-    id: string | undefined,
-    housingOwner?: string,
-    chargeShare?: number,
-    skipVesselLiquid?: boolean,
-  ) => void;
+  readonly add: AddDerivedItem;
 }): boolean => {
   const { ctx, vIdx, plan, coverId, add } = params;
   const { index, state, worklist } = ctx;
   const unlocks = vehicleCoverGatedUnlocks(index, plan, coverId);
   let changed = false;
   for (const entry of unlocks.items) {
-    add(entry.item, undefined, 1, entry.skipVesselLiquid);
+    add(entry.item, { skipVesselLiquid: entry.skipVesselLiquid });
   }
   const coverKey = `${vIdx}:${coverId}`;
   if ((unlocks.items.length > 0 || unlocks.liquids.length > 0) && !state.uncoveredVehicleCovers.has(coverKey)) {
@@ -2207,12 +2255,7 @@ const propagateSingleVehiclePeeling = (params: {
   readonly ctx: DerivationCtx;
   readonly vIdx: number;
   readonly vehicle: WorldSources['vehicles'][number];
-  readonly add: (
-    id: string | undefined,
-    housingOwner?: string,
-    chargeShare?: number,
-    skipVesselLiquid?: boolean,
-  ) => void;
+  readonly add: AddDerivedItem;
 }): boolean => {
   const { ctx, vIdx, vehicle, add } = params;
   const plan = cachedVehicleFittingPlan(ctx.index, vehicle);
@@ -2226,7 +2269,7 @@ const propagateSingleVehiclePeeling = (params: {
         continue;
       }
       peeled.add(fitting.id);
-      add(fitting.part, undefined, fitting.chargeShare);
+      add(fitting.part, { chargeShare: fitting.chargeShare });
       if (creditUncoveredVehicleResources({ ctx, vIdx, plan, coverId: fitting.id, add })) {
         changed = true;
       }
@@ -2284,7 +2327,7 @@ const drainSet = (set: Set<string>, fn: (id: string) => void): void => {
 const drainDerivationWorklist = (ctx: DerivationCtx): boolean => {
   const { index, world, state, worklist, allowBooks } = ctx;
   let changed = refreshConditionalFurnitureRemovals(ctx);
-  const add = (id: string | undefined, housingOwner?: string, chargeShare?: number, skipVesselLiquid?: boolean) => {
+  const add: AddDerivedItem = (id, meta) => {
     if (
       id !== undefined &&
       addItemToState({
@@ -2295,9 +2338,10 @@ const drainDerivationWorklist = (ctx: DerivationCtx): boolean => {
         itemId: id,
         allowBooks,
         fromCraftOrRecovery: true,
-        housingOwner,
-        chargeShare,
-        skipVesselLiquid,
+        housingOwner: meta?.housingOwner,
+        housingConditionRange: meta?.housingConditionRange,
+        chargeShare: meta?.chargeShare,
+        skipVesselLiquid: meta?.skipVesselLiquid,
       })
     ) {
       changed = true;
@@ -2984,7 +3028,10 @@ const buildBundleBaseKey = (req: ConstructedBundleRequest): string => {
     .sort(compareCodeUnits)
     .join(',');
   const liquidsKey = [...req.neededLiquids].sort(compareCodeUnits).join(',');
-  const servicePartsKey = [...(req.requiredServiceParts ?? [])].sort(compareCodeUnits).join(',');
+  const servicePartsKey =
+    req.requiredServicePartRequirements === undefined
+      ? [...(req.requiredServiceParts ?? [])].sort(compareCodeUnits).join(',')
+      : serializePartRequirements(req.requiredServicePartRequirements);
   const serviceQualsKey = Object.entries(req.requiredServiceQualities ?? {})
     .sort(([a], [b]) => compareCodeUnits(a, b))
     .map(([q, lvl]) => `${q}=${lvl}`)
@@ -3011,6 +3058,7 @@ const createMemoizedBundleResolver = (
         lockedChoices: req.chosenChoices,
         neededLiquids: req.neededLiquids,
         requiredServiceParts: req.requiredServiceParts,
+        requiredServicePartRequirements: req.requiredServicePartRequirements,
         requiredServiceQualities: req.requiredServiceQualities,
       });
       baseCache.set(baseKey, baseRes);
@@ -3040,6 +3088,7 @@ const createMemoizedBundleResolver = (
       lockedChoices: req.chosenChoices,
       neededLiquids: req.neededLiquids,
       requiredServiceParts: req.requiredServiceParts,
+      requiredServicePartRequirements: req.requiredServicePartRequirements,
       requiredServiceQualities: req.requiredServiceQualities,
       requiredSurvivingFurniture: relevantSurviving,
     });
@@ -3089,6 +3138,40 @@ const rechargeReachableBatteries = (
   return changed;
 };
 
+const maxRepairCeilingForItem = (index: StaticReachabilityIndex, state: ClosureState, itemId: string): number => {
+  let best = 0;
+  for (const rId of index.recipesByRepairTargetItem.get(itemId) ?? []) {
+    if (!state.executableRecipes.has(rId)) {
+      continue;
+    }
+    const r = index.registry.recipes.get(rId);
+    if (r && isRepairRecipe(r) && 'item' in r.result && r.result.item === itemId) {
+      best = Math.max(best, safeRepairCeiling(index, r));
+    }
+  }
+  return best;
+};
+
+const computeMaxItemConditionMap = (
+  index: StaticReachabilityIndex,
+  world: WorldSources,
+  state: ClosureState,
+): Map<string, number> => {
+  const out = new Map<string, number>();
+  for (const itemId of state.items) {
+    if (state.pristineItems.has(itemId)) {
+      out.set(itemId, 1);
+      continue;
+    }
+    let best = Math.max(state.maxHousingItemCondition.get(itemId) ?? 0, maxRepairCeilingForItem(index, state, itemId));
+    for (const bin of world.damagedItemBins.get(itemId) ?? []) {
+      best = Math.max(best, bin.maxCondition ?? bin.condition);
+    }
+    out.set(itemId, best);
+  }
+  return out;
+};
+
 const stepClosurePower = (refs: ClosureRefs, preserveSoleItems?: ReadonlySet<string>): boolean => {
   const { index, world, state, worklist } = refs;
   state.replenishing = computeReplenishingPool(index, world, state, worklist.scopeRecipeMap);
@@ -3102,6 +3185,7 @@ const stepClosurePower = (refs: ClosureRefs, preserveSoleItems?: ReadonlySet<str
       state.items.has(cableId) && (state.craftableItems.has(cableId) || state.freshlyProducedItems.has(cableId)),
   );
   const craftableVesselLiquids = collectProducedVesselLiquids(index, state);
+  const maxItemCondition = computeMaxItemConditionMap(index, world, state);
   const constructiveView = toConstructiveView(state, preserveSoleItems);
   const resolveConstructedBundle = createMemoizedBundleResolver(index, world, constructiveView, refs.powerSegments);
   state.lastDirectCableCount = directCableCount;
@@ -3114,6 +3198,7 @@ const stepClosurePower = (refs: ClosureRefs, preserveSoleItems?: ReadonlySet<str
     powerWorld: world.powerWorld,
     craftableEntities: state.craftableEntities,
     reachableItems: state.items,
+    maxItemCondition,
     soleHousingSource: state.soleHousingSource,
     filledLiquids: state.filledLiquids,
     liquidVolumeMicrolitres: state.liquidVolumeMicrolitres,
@@ -3479,7 +3564,10 @@ const markRecipeExecutable = (refs: ClosureRefs, recipe: RecipeDef, recipeId: st
   state.executableRecipes.add(recipeId);
   if ('item' in recipe.result && recipe.result.count >= 1) {
     state.witnessedItems.add(recipe.result.item);
-    if (worklist.powerBundleRelevantItems.has(recipe.result.item)) {
+    if (
+      worklist.powerBundleRelevantItems.has(recipe.result.item) ||
+      (isRepairRecipe(recipe) && index.furnitureAcceptingPart.has(recipe.result.item))
+    ) {
       worklist.powerDirty = true;
     }
   } else if (
@@ -3603,7 +3691,7 @@ const seedInitialClosureWork = (params: {
   const { refs, known, allowBooks } = params;
   const { index, world, state, worklist } = refs;
   for (const item of world.found) {
-    addItemToState({ index, world, state, worklist, itemId: item, allowBooks });
+    addItemToState({ index, world, state, worklist, itemId: item, allowBooks, fromWorldSeed: true });
   }
   for (const item of world.startCaseItems) {
     addItemToState({ index, world, state, worklist, itemId: item, allowBooks });
@@ -3824,6 +3912,9 @@ const createClosureStateAndWorklist = (params: {
     freshlyProducedItems: new Set(),
     uncoveredVehicleLiquids: new Set(),
     uncoveredVehicleCovers: new Set(),
+    pristineItems: new Set(world.pristineItems),
+    maxHousingItemCondition: new Map(),
+    housingDamagedItems: new Map(),
     soleHousingSource: new Map(),
     filledLiquids: new Set(world.filledLiquids),
     liquidContributions: initLiquidContributionMap(world.liquidVolumeMicrolitres, 'world:base'),
@@ -4068,6 +4159,7 @@ const runClosure = ({
     cartridges: state.cartridges,
     craftableEntities: state.craftableEntities,
     craftableBlocks: state.craftableBlocks,
+    housingDamagedItems: state.housingDamagedItems,
     nonSkillKnowledge: state.nonSkillKnowledge,
     unconditionalNonSkillKnowledge: state.unconditionalNonSkillKnowledge,
     allowBooks,

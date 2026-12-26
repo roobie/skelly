@@ -60,12 +60,95 @@ export interface ExclusiveEmbeddedLiquidSource {
   readonly exclusiveChoices: readonly ExclusiveTag[];
 }
 
+export interface ServicePartRequirement {
+  readonly item: string;
+  readonly minCondition: number;
+}
+
+/** Exact match for runtime `partFailure`: `minimum` omitted means strictly above ruin (`> 0`). */
+export const conditionMeetsMinimum = (condition: number, minCondition: number): boolean => {
+  if (minCondition <= 0) {
+    return true;
+  }
+  if (minCondition <= Number.MIN_VALUE) {
+    return condition >= Number.MIN_VALUE;
+  }
+  return condition >= minCondition - EPSILON;
+};
+
+export const formatMinCondition = (minCondition: number): string => {
+  if (minCondition <= 0) {
+    return '0';
+  }
+  if (minCondition <= Number.MIN_VALUE) {
+    return '>0';
+  }
+  return String(Math.round(minCondition * 1e6) / 1e6);
+};
+
+const thresholdAtMost = (a: number, b: number): boolean => {
+  if (a <= 0) {
+    return true;
+  }
+  if (b <= 0) {
+    return false;
+  }
+  if (a <= Number.MIN_VALUE) {
+    return true;
+  }
+  if (b <= Number.MIN_VALUE) {
+    return false;
+  }
+  return a <= b + EPSILON;
+};
+
+export const groupPartRequirements = (reqs: readonly ServicePartRequirement[]): Map<string, number[]> => {
+  const m = new Map<string, number[]>();
+  for (const r of reqs) {
+    const list = m.get(r.item);
+    if (list) {
+      list.push(r.minCondition);
+    } else {
+      m.set(r.item, [r.minCondition]);
+    }
+  }
+  for (const list of m.values()) {
+    list.sort((a, b) => b - a);
+  }
+  return m;
+};
+
+export const partRequirementsSubsumedBy = (
+  sub: ReadonlyMap<string, readonly number[]>,
+  sup: ReadonlyMap<string, readonly number[]>,
+): boolean => {
+  for (const [item, subReqs] of sub) {
+    const supReqs = sup.get(item);
+    if (!supReqs || supReqs.length < subReqs.length) {
+      return false;
+    }
+    for (let i = 0; i < subReqs.length; i += 1) {
+      if (!thresholdAtMost(subReqs[i]!, supReqs[i]!)) {
+        return false;
+      }
+    }
+  }
+  return true;
+};
+
+export const serializePartRequirements = (reqs: readonly ServicePartRequirement[]): string =>
+  [...reqs]
+    .sort((a, b) => compareCodeUnits(a.item, b.item) || b.minCondition - a.minCondition)
+    .map((r) => `${r.item}@${formatMinCondition(r.minCondition)}`)
+    .join('+');
+
 export interface ConstructedBundleRequest {
   readonly requiredCraftedEntities: readonly string[];
   readonly cablesNeeded: number;
   readonly chosenChoices: readonly ExclusiveTag[];
   readonly neededLiquids: ReadonlySet<string>;
   readonly requiredServiceParts?: readonly string[] | undefined;
+  readonly requiredServicePartRequirements?: readonly ServicePartRequirement[] | undefined;
   readonly requiredServiceQualities?: Readonly<Record<string, number>> | undefined;
   readonly requiredSurvivingFurniture?: readonly string[] | undefined;
 }
@@ -82,6 +165,8 @@ export interface PowerEvaluationInput {
   readonly powerWorld: PowerWorldSummary;
   readonly craftableEntities: ReadonlySet<string>;
   readonly reachableItems: ReadonlySet<string>;
+  /** Best attainable condition in `[0, 1]` per reachable item (1 if any pristine source exists; otherwise max damaged/housing/repaired condition). */
+  readonly maxItemCondition?: ReadonlyMap<string, number> | undefined;
   readonly soleHousingSource?: ReadonlyMap<string, string> | undefined;
   readonly filledLiquids: ReadonlySet<string>;
   /** Marginal accessible volume in microlitres per liquid (`Infinity` when replenishing). */
@@ -136,6 +221,7 @@ export interface PowerWitnessServiceNode {
   readonly nodeId: string;
   readonly furniture: string;
   readonly parts: readonly string[];
+  readonly partRequirements: readonly ServicePartRequirement[];
   readonly qualities: Readonly<Record<string, number>>;
   readonly skills: Readonly<Record<string, number>>;
 }
@@ -153,6 +239,7 @@ export interface PowerGridWitness {
   readonly requiredCraftedEntities: readonly string[];
   readonly requiredServiceNodes: readonly PowerWitnessServiceNode[];
   readonly requiredServiceParts: readonly string[];
+  readonly requiredServicePartRequirements: readonly ServicePartRequirement[];
   readonly requiredServiceQualities: Readonly<Record<string, number>>;
   readonly tankLiquids: readonly string[];
   readonly maxCoverGameSeconds: number;
@@ -242,7 +329,7 @@ const requirementSkillsMet = (
 };
 
 interface NodeServiceSpec {
-  readonly partPlans: readonly (readonly string[])[];
+  readonly partPlans: readonly (readonly ServicePartRequirement[])[];
   readonly qualities: Readonly<Record<string, number>>;
   readonly skills: Readonly<Record<string, number>>;
   readonly truncated: boolean;
@@ -258,80 +345,94 @@ const mergeQualityLevels = (target: Record<string, number>, source: Readonly<Rec
   }
 };
 
-const multisetFromSorted = (items: readonly string[]): Map<string, number> => {
-  const m = new Map<string, number>();
-  for (const item of items) {
-    m.set(item, (m.get(item) ?? 0) + 1);
-  }
-  return m;
-};
-
-const sortedFromMultiset = (m: ReadonlyMap<string, number>): string[] => {
-  const out: string[] = [];
-  for (const [item, count] of [...m.entries()].sort((a, b) => compareCodeUnits(a[0], b[0]))) {
-    for (let i = 0; i < count; i += 1) {
-      out.push(item);
+const sortedPartReqsFromGrouped = (m: ReadonlyMap<string, readonly number[]>): ServicePartRequirement[] => {
+  const out: ServicePartRequirement[] = [];
+  for (const [item, mins] of [...m.entries()].sort((a, b) => compareCodeUnits(a[0], b[0]))) {
+    for (const minCondition of mins) {
+      out.push({ item, minCondition });
     }
   }
   return out;
 };
 
-const pruneDominatedPartPlans = (raw: readonly (readonly string[])[]): string[][] => {
-  const unique = new Map<string, string[]>();
+const pruneDominatedPartPlans = (raw: readonly (readonly ServicePartRequirement[])[]): ServicePartRequirement[][] => {
+  const unique = new Map<string, ServicePartRequirement[]>();
   for (const plan of raw) {
-    const sorted = [...plan].sort(compareCodeUnits);
-    const key = sorted.join('\0');
+    const sorted = [...plan].sort((a, b) => compareCodeUnits(a.item, b.item) || b.minCondition - a.minCondition);
+    const key = serializePartRequirements(sorted);
     if (!unique.has(key)) {
       unique.set(key, sorted);
     }
   }
   const ordered = [...unique.values()].sort(
-    (a, b) => a.length - b.length || compareCodeUnits(a.join('\0'), b.join('\0')),
+    (a, b) => a.length - b.length || compareCodeUnits(serializePartRequirements(a), serializePartRequirements(b)),
   );
-  const kept: { readonly plan: string[]; readonly counts: Map<string, number> }[] = [];
+  const kept: { readonly plan: ServicePartRequirement[]; readonly grouped: Map<string, number[]> }[] = [];
   for (const plan of ordered) {
-    const counts = multisetFromSorted(plan);
-    const dominated = kept.some((prev) => countsSubsumedBy(prev.counts, counts));
+    const grouped = groupPartRequirements(plan);
+    const dominated = kept.some((prev) => partRequirementsSubsumedBy(prev.grouped, grouped));
     if (!dominated) {
-      kept.push({ plan, counts });
+      kept.push({ plan, grouped });
     }
   }
   return kept.map((k) => k.plan);
 };
 
-const expandSlotPartStep = (
-  plans: readonly Map<string, number>[],
-  options: readonly string[],
+const addPartReqToGrouped = (
+  base: ReadonlyMap<string, readonly number[]>,
+  req: ServicePartRequirement,
   mode: 'sum' | 'max',
-): { readonly plans: Map<string, number>[]; readonly truncated: boolean } => {
-  const nextByKey = new Map<string, Map<string, number>>();
+): Map<string, number[]> => {
+  const next = new Map<string, number[]>();
+  for (const [k, v] of base) {
+    next.set(k, [...v]);
+  }
+  const cur = next.get(req.item) ?? [];
+  if (mode === 'sum') {
+    cur.push(req.minCondition);
+    cur.sort((a, b) => b - a);
+    next.set(req.item, cur);
+  } else if (cur.length === 0) {
+    next.set(req.item, [req.minCondition]);
+  } else {
+    cur[0] = Math.max(cur[0]!, req.minCondition);
+    next.set(req.item, cur);
+  }
+  return next;
+};
+
+const expandSlotPartStep = (
+  plans: readonly Map<string, number[]>[],
+  options: readonly ServicePartRequirement[],
+  mode: 'sum' | 'max',
+): { readonly plans: Map<string, number[]>[]; readonly truncated: boolean } => {
+  const nextByKey = new Map<string, Map<string, number[]>>();
   for (const base of plans) {
-    for (const part of options) {
-      const next = new Map(base);
-      next.set(part, mode === 'sum' ? (next.get(part) ?? 0) + 1 : Math.max(next.get(part) ?? 0, 1));
-      const key = sortedFromMultiset(next).join('\0');
+    for (const partReq of options) {
+      const next = addPartReqToGrouped(base, partReq, mode);
+      const key = serializePartRequirements(sortedPartReqsFromGrouped(next));
       if (nextByKey.has(key)) {
         continue;
       }
       if (nextByKey.size >= MAX_NODE_SERVICE_PLANS) {
-        const pruned = pruneDominatedPartPlans([...nextByKey.values()].map(sortedFromMultiset));
-        return { plans: pruned.map(multisetFromSorted), truncated: true };
+        const pruned = pruneDominatedPartPlans([...nextByKey.values()].map(sortedPartReqsFromGrouped));
+        return { plans: pruned.map(groupPartRequirements), truncated: true };
       }
       nextByKey.set(key, next);
     }
   }
-  const pruned = pruneDominatedPartPlans([...nextByKey.values()].map(sortedFromMultiset));
-  return { plans: pruned.map(multisetFromSorted), truncated: false };
+  const pruned = pruneDominatedPartPlans([...nextByKey.values()].map(sortedPartReqsFromGrouped));
+  return { plans: pruned.map(groupPartRequirements), truncated: false };
 };
 
 const combineSlotPartOptions = (
-  slotOptions: readonly (readonly string[])[],
+  slotOptions: readonly (readonly ServicePartRequirement[])[],
   mode: 'sum' | 'max',
-): { readonly plans: string[][]; readonly truncated: boolean } => {
+): { readonly plans: ServicePartRequirement[][]; readonly truncated: boolean } => {
   if (slotOptions.length === 0) {
     return { plans: [[]], truncated: false };
   }
-  let plans: Map<string, number>[] = [new Map()];
+  let plans: Map<string, number[]>[] = [new Map()];
   let truncated = false;
   for (const options of slotOptions) {
     const { plans: nextPlans, truncated: stepTruncated } = expandSlotPartStep(plans, options, mode);
@@ -340,18 +441,18 @@ const combineSlotPartOptions = (
       truncated = true;
     }
   }
-  return { plans: plans.map(sortedFromMultiset), truncated };
+  return { plans: plans.map(sortedPartReqsFromGrouped), truncated };
 };
 
 const combineAlwaysAndSeededPlans = (
-  alwaysPlans: readonly (readonly string[])[],
-  seededPlans: readonly (readonly string[])[],
-): { readonly plans: string[][]; readonly truncated: boolean } => {
-  const combined: string[][] = [];
+  alwaysPlans: readonly (readonly ServicePartRequirement[])[],
+  seededPlans: readonly (readonly ServicePartRequirement[])[],
+): { readonly plans: ServicePartRequirement[][]; readonly truncated: boolean } => {
+  const combined: ServicePartRequirement[][] = [];
   let truncated = false;
   for (const a of alwaysPlans) {
     for (const s of seededPlans) {
-      combined.push([...a, ...s].sort(compareCodeUnits));
+      combined.push([...a, ...s].sort((x, y) => compareCodeUnits(x.item, y.item) || y.minCondition - x.minCondition));
       if (combined.length >= MAX_NODE_SERVICE_PLANS * 2) {
         truncated = true;
         break;
@@ -377,7 +478,7 @@ const collectSlotReplacementParts = (
   furnitureId: string,
   slot: NonNullable<ReturnType<typeof housingBlueprint>>['slots'][number],
   slotReqs: readonly PartRequirementEntry[],
-): string[] | undefined => {
+): ServicePartRequirement[] | undefined => {
   if (
     !(
       input.canMeetQualities(slot.service.qualities) &&
@@ -386,14 +487,17 @@ const collectSlotReplacementParts = (
   ) {
     return undefined;
   }
+  const minCondition = slotReqs.reduce((acc, req) => Math.max(acc, req.minimum ?? Number.MIN_VALUE), 0);
   const valid = slot.accepts
     .filter(
       (part) =>
         slotReqs.every((req) => req.parts.includes(part)) &&
         input.reachableItems.has(part) &&
-        input.soleHousingSource?.get(part) !== furnitureId,
+        input.soleHousingSource?.get(part) !== furnitureId &&
+        conditionMeetsMinimum(input.maxItemCondition?.get(part) ?? 1, minCondition),
     )
-    .sort(compareCodeUnits);
+    .sort(compareCodeUnits)
+    .map((item) => ({ item, minCondition }));
   return valid.length > 0 ? valid : undefined;
 };
 
@@ -415,7 +519,7 @@ type SlotServiceClassification =
   | { readonly status: 'fail' }
   | {
       readonly status: 'always' | 'seeded';
-      readonly parts: string[];
+      readonly parts: ServicePartRequirement[];
       readonly qualities: Readonly<Record<string, number>>;
       readonly skills: Readonly<Record<string, number>>;
     };
@@ -453,8 +557,8 @@ const classifySlotServiceRequirement = (params: {
 
 /**
  * Non-circular housing requirement check: every always-broken, critical, or failure-eligible slot must be replaceable
- * using ALREADY-reachable parts, tools and skills, returning joint part-assignment plans (simultaneous sum for
- * always-broken slots; worst-case elementwise max across mutually-exclusive `failure.among` slots).
+ * using ALREADY-reachable parts meeting each slot's minimum condition, tools and skills, returning joint part-assignment
+ * plans (simultaneous sum for always-broken slots; worst-case elementwise max across mutually-exclusive `failure.among` slots).
  */
 const resolveNodeServiceSpec = (
   input: PowerEvaluationInput,
@@ -469,8 +573,8 @@ const resolveNodeServiceSpec = (
     return { ok: false, spec: undefined };
   }
   const failureSlots = new Set(blueprint.failure?.among ?? []);
-  const alwaysBrokenOptions: string[][] = [];
-  const seededFailureOptions: string[][] = [];
+  const alwaysBrokenOptions: ServicePartRequirement[][] = [];
+  const seededFailureOptions: ServicePartRequirement[][] = [];
   const qualities: Record<string, number> = {};
   const skills: Record<string, number> = {};
   for (const [slotId, slotReqs] of groupRequirementsBySlot(requires)) {
@@ -4679,7 +4783,7 @@ const serializeNodeServiceSpec = (spec: NodeServiceSpec | undefined): string => 
   if (!spec) {
     return '';
   }
-  const plans = spec.partPlans.map((p) => p.join('+')).join('/');
+  const plans = spec.partPlans.map((p) => serializePartRequirements(p)).join('/');
   const quals = Object.entries(spec.qualities)
     .sort(([a], [b]) => compareCodeUnits(a, b))
     .map(([k, v]) => `${k}=${v}`)
@@ -5732,7 +5836,7 @@ const serviceNodesSignature = (serviceNodes: readonly PowerWitnessServiceNode[])
     return '';
   }
   return serviceNodes
-    .map((sn) => `${sn.nodeId}=${sn.parts.join('+')}`)
+    .map((sn) => `${sn.nodeId}=${serializePartRequirements(sn.partRequirements)}`)
     .sort(compareCodeUnits)
     .join(';');
 };
@@ -5795,6 +5899,7 @@ const buildConcreteWitness = (params: {
   readonly requiredCraftedEntities: readonly string[];
   readonly requiredServiceNodes: readonly PowerWitnessServiceNode[];
   readonly requiredServiceParts: readonly string[];
+  readonly requiredServicePartRequirements: readonly ServicePartRequirement[];
   readonly requiredServiceQualities: Readonly<Record<string, number>>;
   readonly helperPools: readonly PowerWitnessHelperPool[];
   readonly chosenChoices: readonly ExclusiveTag[];
@@ -5810,6 +5915,7 @@ const buildConcreteWitness = (params: {
     requiredCraftedEntities,
     requiredServiceNodes,
     requiredServiceParts,
+    requiredServicePartRequirements,
     requiredServiceQualities,
     helperPools,
     chosenChoices,
@@ -5847,6 +5953,7 @@ const buildConcreteWitness = (params: {
     requiredCraftedEntities: [...requiredCraftedEntities],
     requiredServiceNodes: [...requiredServiceNodes],
     requiredServiceParts: [...requiredServiceParts],
+    requiredServicePartRequirements: [...requiredServicePartRequirements],
     requiredServiceQualities: { ...requiredServiceQualities },
     tankLiquids,
     maxCoverGameSeconds: cover,
@@ -5982,7 +6089,7 @@ interface IndexedPurePool {
 interface IndexedWitnessForPrune {
   readonly w: PowerGridWitness;
   readonly craftedCounts: ReadonlyMap<string, number>;
-  readonly servicePartCounts: ReadonlyMap<string, number>;
+  readonly servicePartReqs: ReadonlyMap<string, readonly number[]>;
   readonly serviceSkills: Readonly<Record<string, number>>;
   readonly consumableCounts: ReadonlyMap<string, number>;
   readonly competingConsumers: ReadonlyMap<string, number>;
@@ -6094,7 +6201,7 @@ const getIndexedWitness = (registry: Registry, w: PowerGridWitness): IndexedWitn
   const indexed: IndexedWitnessForPrune = {
     w,
     craftedCounts: countStrings(w.requiredCraftedEntities),
-    servicePartCounts: countStrings(w.requiredServiceParts),
+    servicePartReqs: groupPartRequirements(w.requiredServicePartRequirements),
     serviceSkills: mergeServiceSkills(w.requiredServiceNodes),
     consumableCounts: countStrings(
       w.nodes.filter((n) => isConsumableFurniture(registry, n.furniture)).map((n) => n.furniture),
@@ -6119,7 +6226,7 @@ const witnessCostSubsumesCandidate = (params: {
   readonly curReqCounts: ReadonlyMap<string, number>;
   readonly curConsumableCounts: ReadonlyMap<string, number>;
   readonly curServiceNodes: readonly PowerWitnessServiceNode[];
-  readonly curServicePartCounts: ReadonlyMap<string, number>;
+  readonly curServicePartReqs: ReadonlyMap<string, readonly number[]>;
   readonly curServiceQualities: Readonly<Record<string, number>>;
   readonly curServiceSkills: Readonly<Record<string, number>>;
 }): boolean => {
@@ -6130,7 +6237,7 @@ const witnessCostSubsumesCandidate = (params: {
     curReqCounts,
     curConsumableCounts,
     curServiceNodes,
-    curServicePartCounts,
+    curServicePartReqs,
     curServiceQualities,
     curServiceSkills,
   } = params;
@@ -6148,7 +6255,7 @@ const witnessCostSubsumesCandidate = (params: {
   if (
     prev.requiredServiceNodes.length > 0 &&
     !(
-      countsSubsumedBy(prevIdx.servicePartCounts, curServicePartCounts) &&
+      partRequirementsSubsumedBy(prevIdx.servicePartReqs, curServicePartReqs) &&
       skillsSubsumedBy(prevIdx.serviceSkills, curServiceSkills)
     )
   ) {
@@ -6454,7 +6561,7 @@ const isFiniteCandidateDominatedBySubsumers = (params: {
 interface CandidateDominanceProfile {
   readonly curReqCounts: ReadonlyMap<string, number>;
   readonly curConsumableCounts: ReadonlyMap<string, number>;
-  readonly curServicePartCounts: ReadonlyMap<string, number>;
+  readonly curServicePartReqs: ReadonlyMap<string, readonly number[]>;
   readonly curServiceSkills: Readonly<Record<string, number>>;
   readonly candProf: FinitePowerDeviceProfile;
   readonly candLiquids: ReadonlySet<string>;
@@ -6470,7 +6577,7 @@ const buildCandidateDominanceProfile = (params: {
   readonly cablesNeeded: number;
   readonly requiredCraftedEntities: readonly string[];
   readonly requiredServiceNodes: readonly PowerWitnessServiceNode[];
-  readonly requiredServiceParts: readonly string[];
+  readonly requiredServicePartRequirements: readonly ServicePartRequirement[];
 }): CandidateDominanceProfile => {
   const {
     registry,
@@ -6480,7 +6587,7 @@ const buildCandidateDominanceProfile = (params: {
     cablesNeeded,
     requiredCraftedEntities,
     requiredServiceNodes,
-    requiredServiceParts,
+    requiredServicePartRequirements,
   } = params;
   const candLiquids = collectNeededLiquids(chosenNodes);
   let competingCache: ReadonlyMap<string, number> | undefined;
@@ -6490,7 +6597,7 @@ const buildCandidateDominanceProfile = (params: {
     curConsumableCounts: countStrings(
       chosenNodes.filter((n) => isConsumableFurniture(registry, n.furniture)).map((n) => n.furniture),
     ),
-    curServicePartCounts: countStrings(requiredServiceParts),
+    curServicePartReqs: groupPartRequirements(requiredServicePartRequirements),
     curServiceSkills: mergeServiceSkills(requiredServiceNodes),
     candProf: collectFiniteDeviceProfile(chosenNodes),
     candLiquids,
@@ -6613,7 +6720,7 @@ const isDominatedByExistingWitness = (params: {
       curReqCounts: profile.curReqCounts,
       curConsumableCounts: profile.curConsumableCounts,
       curServiceNodes: requiredServiceNodes,
-      curServicePartCounts: profile.curServicePartCounts,
+      curServicePartReqs: profile.curServicePartReqs,
       curServiceQualities: requiredServiceQualities,
       curServiceSkills: profile.curServiceSkills,
     });
@@ -6644,6 +6751,7 @@ interface ResolvedServicePlan {
   readonly activeNodes: readonly ResolvedNode[];
   readonly serviceNodes: readonly PowerWitnessServiceNode[];
   readonly serviceParts: readonly string[];
+  readonly servicePartRequirements: readonly ServicePartRequirement[];
   readonly serviceQualities: Readonly<Record<string, number>>;
 }
 
@@ -6652,7 +6760,7 @@ const hasActivePowerProvider = (nodes: readonly ResolvedNode[]): boolean =>
 
 interface ServicePartCombo {
   readonly serviceNodes: PowerWitnessServiceNode[];
-  readonly parts: string[];
+  readonly partRequirements: ServicePartRequirement[];
 }
 
 const extendServicePartCombos = (
@@ -6673,12 +6781,13 @@ const extendServicePartCombos = (
           {
             nodeId: node.id,
             furniture: node.furniture,
-            parts: partPlan,
+            parts: partPlan.map((r) => r.item),
+            partRequirements: partPlan,
             qualities: spec.qualities,
             skills: spec.skills,
           },
         ],
-        parts: [...base.parts, ...partPlan],
+        partRequirements: [...base.partRequirements, ...partPlan],
       });
     }
   }
@@ -6691,7 +6800,7 @@ const expandPartAssignmentsForSubset = (
   out: ResolvedServicePlan[],
 ): boolean => {
   let truncated = false;
-  let combos: ServicePartCombo[] = [{ serviceNodes: [], parts: [] }];
+  let combos: ServicePartCombo[] = [{ serviceNodes: [], partRequirements: [] }];
   const qualities: Record<string, number> = {};
   for (const node of repaired) {
     const spec = node.serviceSpec!;
@@ -6703,10 +6812,14 @@ const expandPartAssignmentsForSubset = (
     }
   }
   for (const c of combos) {
+    const sortedReqs = [...c.partRequirements].sort(
+      (a, b) => compareCodeUnits(a.item, b.item) || b.minCondition - a.minCondition,
+    );
     out.push({
       activeNodes,
       serviceNodes: c.serviceNodes,
-      serviceParts: [...c.parts].sort(compareCodeUnits),
+      serviceParts: sortedReqs.map((r) => r.item),
+      servicePartRequirements: sortedReqs,
       serviceQualities: qualities,
     });
   }
@@ -6735,7 +6848,15 @@ const enumerateNodeServicePlans = (
   if (serviceable.length === 0) {
     return {
       plans: hasActivePowerProvider(nodes)
-        ? [{ activeNodes: nodes, serviceNodes: [], serviceParts: [], serviceQualities: {} }]
+        ? [
+            {
+              activeNodes: nodes,
+              serviceNodes: [],
+              serviceParts: [],
+              servicePartRequirements: [],
+              serviceQualities: {},
+            },
+          ]
         : [],
       truncated: false,
     };
@@ -6898,6 +7019,7 @@ const resolveConstructedPlanResolution = (params: {
     chosenChoices,
     neededLiquids: bundleNeededLiquids,
     requiredServiceParts: plan.serviceParts,
+    requiredServicePartRequirements: plan.servicePartRequirements,
     requiredServiceQualities: plan.serviceQualities,
     requiredSurvivingFurniture,
   });
@@ -7000,7 +7122,7 @@ const evaluateServicePlanCandidate = (params: {
     cablesNeeded,
     requiredCraftedEntities,
     requiredServiceNodes: plan.serviceNodes,
-    requiredServiceParts: plan.serviceParts,
+    requiredServicePartRequirements: plan.servicePartRequirements,
   });
   const infDom = isDominatedByExistingWitness({
     registry,
@@ -7101,6 +7223,7 @@ const evaluateServicePlanCandidate = (params: {
     requiredCraftedEntities,
     requiredServiceNodes: plan.serviceNodes,
     requiredServiceParts: plan.serviceParts,
+    requiredServicePartRequirements: plan.servicePartRequirements,
     requiredServiceQualities: plan.serviceQualities,
     helperPools,
     chosenChoices,
@@ -8060,9 +8183,9 @@ const singleServiceNodeFullyCoveredByInfinite = (params: {
   if (zeroInf.length === 0) {
     return false;
   }
-  return spec.partPlans.every((parts) => {
-    const partCounts = countStrings(parts);
-    return zeroInf.some((idx) => countsSubsumedBy(idx.servicePartCounts, partCounts));
+  return spec.partPlans.every((partReqs) => {
+    const groupedReqs = groupPartRequirements(partReqs);
+    return zeroInf.some((idx) => partRequirementsSubsumedBy(idx.servicePartReqs, groupedReqs));
   });
 };
 
@@ -9919,7 +10042,7 @@ const witnessCostSubsumesIndexed = (dom: IndexedWitnessForPrune, target: Indexed
   choicesSubsumedBy(dom.w.exclusiveChoices, target.w.exclusiveChoices) &&
   serviceNodeIdsSubsumedBy(dom.w.requiredServiceNodes, target.w.requiredServiceNodes) &&
   countsSubsumedBy(dom.craftedCounts, target.craftedCounts) &&
-  countsSubsumedBy(dom.servicePartCounts, target.servicePartCounts) &&
+  partRequirementsSubsumedBy(dom.servicePartReqs, target.servicePartReqs) &&
   qualitiesSubsumedBy(dom.w.requiredServiceQualities, target.w.requiredServiceQualities) &&
   skillsSubsumedBy(dom.serviceSkills, target.serviceSkills) &&
   countsSubsumedBy(dom.consumableCounts, target.consumableCounts);

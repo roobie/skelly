@@ -40,6 +40,8 @@ import {
   buildPowerPhaseSegments,
   chargerAddedChargeUnits,
   chargerAddedMicrojoules,
+  conditionMeetsMinimum,
+  groupPartRequirements,
   heatAvailable,
   type PowerEvaluation,
   type PowerGridWitness,
@@ -47,6 +49,7 @@ import {
   type PowerWitnessRunResult,
   type PowerWitnessServiceNode,
   recipeWorkDurationSeconds,
+  type ServicePartRequirement,
   simulatePowerWitnessAlternativesForDuration,
   simulatePowerWitnessForDuration,
 } from './reachabilityPower.ts';
@@ -124,6 +127,7 @@ export interface RepairTargetState {
   readonly craftableBlocks: ReadonlySet<string>;
   readonly maxConsumableFill?: ReadonlyMap<string, number> | undefined;
   readonly power?: PowerEvaluation | undefined;
+  readonly housingDamagedItems?: ReadonlyMap<string, number> | undefined;
 }
 
 export type RepairExecutabilityIssue = 'missing-target' | 'no-damage-path';
@@ -898,6 +902,43 @@ const blockDamagePathStatus = (params: {
   return { any, recurring: false };
 };
 
+const housingSlotHasDamagedItemBelow = (
+  slot: NonNullable<ReturnType<StaticReachabilityIndex['partBlueprintByFurniture']['get']>>['slots'][number],
+  among: readonly string[],
+  itemId: string,
+  ceiling: number,
+): boolean => {
+  const inAmong = among.includes(slot.id);
+  const alwaysFailed = among.length === 1 && among[0] === slot.id;
+  if (!alwaysFailed && slot.initial?.item === itemId && slot.initial.condition[0] < ceiling - EPSILON) {
+    return true;
+  }
+  return inAmong && slot.failed?.item === itemId && slot.failed.condition[0] < ceiling - EPSILON;
+};
+
+const hasHousingDamagedItemBelow = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly state: RepairTargetState;
+  readonly itemId: string;
+  readonly ceiling: number;
+}): boolean => {
+  const { index, world, state, itemId, ceiling } = params;
+  if (state.housingDamagedItems !== undefined) {
+    return (state.housingDamagedItems.get(itemId) ?? 1) < ceiling - EPSILON;
+  }
+  for (const [furnId, bp] of index.partBlueprintByFurniture) {
+    if ((world.destructibleFurnitureCounts.get(furnId) ?? 0) <= 0) {
+      continue;
+    }
+    const among = bp.failure?.among ?? [];
+    if (bp.slots.some((slot) => housingSlotHasDamagedItemBelow(slot, among, itemId, ceiling))) {
+      return true;
+    }
+  }
+  return false;
+};
+
 const itemDamagePathStatus = (params: {
   readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
@@ -927,6 +968,9 @@ const itemDamagePathStatus = (params: {
   if (!any) {
     const bins = world.damagedItemBins.get(itemId) ?? [];
     any = bins.some((bin) => bin.count > 0 && bin.condition < ceiling - EPSILON);
+  }
+  if (!any) {
+    any = hasHousingDamagedItemBelow({ index, world, state, itemId, ceiling });
   }
   return { any, recurring };
 };
@@ -1421,7 +1465,10 @@ export interface ResidualWorldPoolSnapshot {
     readonly liquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
     readonly burnShare: number;
   }[];
-  readonly damagedItems: ReadonlyMap<string, readonly { readonly count: number; readonly condition: number }[]>;
+  readonly damagedItems: ReadonlyMap<
+    string,
+    readonly { readonly count: number; readonly condition: number; readonly maxCondition?: number | undefined }[]
+  >;
   readonly damagedFurniture: ReadonlyMap<
     string,
     readonly { readonly count: number; readonly damage: number; readonly durability: number }[]
@@ -1454,6 +1501,7 @@ export interface SkillClosureView {
   readonly handheldLevelForModifier: (quality: string, excludeItem?: string) => number;
   readonly hasFillableVesselFor: (liquid: string) => boolean;
   readonly hasMultipleCopies: (itemId: string) => boolean;
+  readonly housingDamagedItems?: ReadonlyMap<string, number> | undefined;
 }
 
 interface PracticeAward {
@@ -1465,6 +1513,7 @@ interface PracticeAward {
 interface DamagedItemSlot {
   count: number;
   readonly condition: number;
+  readonly maxCondition?: number | undefined;
 }
 
 interface DamagedFurnitureSlot {
@@ -1501,6 +1550,7 @@ interface MutableFinitePool {
   readonly damagedBlocks: Map<string, DamagedBlockSlot[]>;
   readonly embeddedDonors: EmbeddedDonorPoolEntry[];
   readonly learnedRecipes: Set<string>;
+  readonly dropDamagedOnSpend?: ReadonlySet<string> | undefined;
 }
 
 const committedChoiceKey = (groupId: string, variantIdx: number): string => `${groupId}\0${variantIdx}`;
@@ -1539,6 +1589,7 @@ const cloneFinitePool = (pool: MutableFinitePool): MutableFinitePool => ({
   damagedBlocks: new Map([...pool.damagedBlocks].map(([k, list]) => [k, list.map((s) => ({ ...s }))])),
   embeddedDonors: pool.embeddedDonors.map((d) => ({ ...d, liquids: d.liquids })),
   learnedRecipes: new Set(pool.learnedRecipes),
+  ...(pool.dropDamagedOnSpend ? { dropDamagedOnSpend: pool.dropDamagedOnSpend } : {}),
 });
 
 const addStock = (map: Map<string, number>, key: string, delta: number, cap = MAX_FINITE_STOCK): void => {
@@ -1772,9 +1823,61 @@ const clampEmbeddedDonorsToStock = (pool: MutableFinitePool, itemId: string): vo
   }
 };
 
-const spendPoolItem = (pool: MutableFinitePool, itemId: string, amount: number): boolean => {
+const slotUpperCondition = (slot: DamagedItemSlot): number => slot.maxCondition ?? slot.condition;
+
+const damagedSlotMatches = (slot: DamagedItemSlot, cond: number, maxCond: number | undefined): boolean => {
+  if (Math.abs(slot.condition - cond) > EPSILON) {
+    return false;
+  }
+  if (maxCond === undefined) {
+    return slot.maxCondition === undefined;
+  }
+  return slot.maxCondition !== undefined && Math.abs(slot.maxCondition - maxCond) <= EPSILON;
+};
+
+const formatDamagedItemSlot = (slot: DamagedItemSlot): string =>
+  slot.maxCondition !== undefined && Math.abs(slot.maxCondition - slot.condition) > EPSILON
+    ? `${canonNum(slot.condition)}..${canonNum(slot.maxCondition)}:${slot.count}`
+    : `${canonNum(slot.condition)}:${slot.count}`;
+
+const dropLowestConditionPoolDamagedSlots = (pool: MutableFinitePool, itemId: string, amount: number): void => {
+  const list = pool.damagedItems.get(itemId);
+  if (!list || list.length === 0 || amount <= 0 || amount === Number.POSITIVE_INFINITY) {
+    return;
+  }
+  list.sort((a, b) => slotUpperCondition(a) - slotUpperCondition(b) || a.condition - b.condition);
+  let rem = amount;
+  for (const slot of list) {
+    if (rem <= 0) {
+      break;
+    }
+    if (slot.count === Number.POSITIVE_INFINITY) {
+      rem = 0;
+      break;
+    }
+    const take = Math.min(slot.count, rem);
+    slot.count -= take;
+    rem -= take;
+  }
+  const kept = list.filter((s) => s.count > 0);
+  if (kept.length === 0) {
+    pool.damagedItems.delete(itemId);
+  } else {
+    pool.damagedItems.set(itemId, kept);
+  }
+};
+
+const spendPoolItem = (
+  pool: MutableFinitePool,
+  itemId: string,
+  amount: number,
+  skipDropDamagedPreference = false,
+): boolean => {
   if (!spendStock(pool.stock, itemId, amount)) {
     return false;
+  }
+  if (!skipDropDamagedPreference && pool.dropDamagedOnSpend?.has(itemId)) {
+    dropLowestConditionPoolDamagedSlots(pool, itemId, amount);
   }
   clampConsumableCellsToStock(pool, itemId);
   clampDamagedItemsToStock(pool, itemId);
@@ -1836,24 +1939,33 @@ const spendPoolFurniture = (pool: MutableFinitePool, prefix: string, furnitureId
   return true;
 };
 
-const addDamagedItemSlot = (map: Map<string, DamagedItemSlot[]>, itemId: string, count: number, condition: number) => {
+interface DamagedItemSlotInput {
+  readonly count: number;
+  readonly condition: number;
+  readonly maxCondition?: number | undefined;
+}
+
+const addDamagedItemSlot = (map: Map<string, DamagedItemSlot[]>, itemId: string, entry: DamagedItemSlotInput) => {
+  const { count, condition, maxCondition } = entry;
   if (count <= 0 || condition >= 1 - EPSILON) {
     return;
   }
   const c = canonNum(condition);
+  const mc =
+    maxCondition !== undefined && Math.abs(canonNum(maxCondition) - c) > EPSILON ? canonNum(maxCondition) : undefined;
   let list = map.get(itemId);
   if (!list) {
     list = [];
     map.set(itemId, list);
   }
-  const existing = list.find((s) => Math.abs(s.condition - c) <= EPSILON);
+  const existing = list.find((s) => damagedSlotMatches(s, c, mc));
   if (existing) {
     existing.count =
       existing.count === Number.POSITIVE_INFINITY || count === Number.POSITIVE_INFINITY
         ? Number.POSITIVE_INFINITY
         : Math.min(MAX_FINITE_STOCK, existing.count + count);
   } else {
-    list.push({ count, condition: c });
+    list.push(mc === undefined ? { count, condition: c } : { count, condition: c, maxCondition: mc });
   }
 };
 
@@ -2071,16 +2183,155 @@ const poolCablesAfterPartNeeds = (
   return total;
 };
 
+const collectAvailablePoolConditions = (
+  total: number,
+  slots: readonly DamagedItemSlot[],
+): { readonly cond: number; count: number }[] | 'infinite-pristine' => {
+  let hasInfDamaged = false;
+  let finiteDamaged = 0;
+  const available: { readonly cond: number; count: number }[] = [];
+  for (const s of slots) {
+    if (s.count === Number.POSITIVE_INFINITY) {
+      hasInfDamaged = true;
+    } else {
+      finiteDamaged += s.count;
+    }
+    available.push({ cond: slotUpperCondition(s), count: s.count });
+  }
+  if (total === Number.POSITIVE_INFINITY) {
+    return hasInfDamaged ? available : 'infinite-pristine';
+  }
+  const pristine = Math.max(0, total - finiteDamaged);
+  if (pristine > 0) {
+    available.push({ cond: 1, count: pristine });
+  }
+  return available;
+};
+
+const poolMeetsItemConditionReqs = (
+  pool: MutableFinitePool,
+  itemId: string,
+  minConditions: readonly number[],
+): boolean => {
+  if (minConditions.length === 0) {
+    return true;
+  }
+  const total = pool.stock.get(itemId) ?? 0;
+  if (total < minConditions.length) {
+    return false;
+  }
+  const slots = (pool.damagedItems.get(itemId) ?? []).filter((s) => s.count > 0);
+  if (slots.length === 0) {
+    return true;
+  }
+  const available = collectAvailablePoolConditions(total, slots);
+  if (available === 'infinite-pristine') {
+    return true;
+  }
+  available.sort((a, b) => b.cond - a.cond);
+  let idx = 0;
+  for (const reqMin of minConditions) {
+    while (idx < available.length && available[idx]!.count <= 0) {
+      idx += 1;
+    }
+    if (idx >= available.length || !conditionMeetsMinimum(available[idx]!.cond, reqMin)) {
+      return false;
+    }
+    if (available[idx]!.count !== Number.POSITIVE_INFINITY) {
+      available[idx]!.count -= 1;
+    }
+  }
+  return true;
+};
+
+const findLowestQualifyingPoolSlot = (
+  list: readonly DamagedItemSlot[],
+  minCondition: number,
+): DamagedItemSlot | undefined => {
+  let bestSlot: DamagedItemSlot | undefined;
+  for (const slot of list) {
+    if (slot.count <= 0 || !conditionMeetsMinimum(slotUpperCondition(slot), minCondition)) {
+      continue;
+    }
+    if (!bestSlot || slotUpperCondition(slot) < slotUpperCondition(bestSlot) - EPSILON) {
+      bestSlot = slot;
+    }
+  }
+  return bestSlot;
+};
+
+const decrementPoolDamagedSlot = (
+  pool: MutableFinitePool,
+  itemId: string,
+  list: DamagedItemSlot[],
+  slot: DamagedItemSlot,
+): void => {
+  if (slot.count === Number.POSITIVE_INFINITY) {
+    return;
+  }
+  slot.count -= 1;
+  if (slot.count <= 0) {
+    const kept = list.filter((s) => s.count > 0);
+    if (kept.length === 0) {
+      pool.damagedItems.delete(itemId);
+    } else {
+      pool.damagedItems.set(itemId, kept);
+    }
+  }
+};
+
+const poolHasPristineCopy = (total: number, list: readonly DamagedItemSlot[]): boolean => {
+  if (total === Number.POSITIVE_INFINITY) {
+    return true;
+  }
+  let totalDamaged = 0;
+  for (const slot of list) {
+    totalDamaged = addBoundedBinCount(totalDamaged, slot.count);
+  }
+  return total - totalDamaged >= 1;
+};
+
+const spendPoolServicePart = (pool: MutableFinitePool, itemId: string, minCondition: number): boolean => {
+  const total = pool.stock.get(itemId) ?? 0;
+  if (total < 1) {
+    return false;
+  }
+  const list = pool.damagedItems.get(itemId);
+  if (list && list.length > 0) {
+    const bestSlot = findLowestQualifyingPoolSlot(list, minCondition);
+    if (bestSlot) {
+      decrementPoolDamagedSlot(pool, itemId, list, bestSlot);
+    } else if (!poolHasPristineCopy(total, list)) {
+      return false;
+    }
+  }
+  return spendPoolItem(pool, itemId, 1, true);
+};
+
 const applyWitnessServiceRepairToPool = (
   pool: MutableFinitePool,
   unrepaired: readonly PowerWitnessServiceNode[],
 ): boolean => {
+  const byItem = new Map<string, number[]>();
   for (const sn of unrepaired) {
-    for (const partId of sn.parts) {
-      if (!spendStock(pool.stock, partId, 1)) {
+    for (const req of sn.partRequirements) {
+      const list = byItem.get(req.item);
+      if (list) {
+        list.push(req.minCondition);
+      } else {
+        byItem.set(req.item, [req.minCondition]);
+      }
+    }
+  }
+  for (const [itemId, mins] of byItem) {
+    mins.sort((a, b) => a - b);
+    for (const minCond of mins) {
+      if (!spendPoolServicePart(pool, itemId, minCond)) {
         return false;
       }
     }
+  }
+  for (const sn of unrepaired) {
     pool.repairedPowerNodes.add(sn.nodeId);
   }
   return true;
@@ -2106,20 +2357,23 @@ const collectPoolServiceNeeds = (
   unrepaired: readonly PowerWitnessServiceNode[],
 ): {
   readonly partNeeds: Map<string, number>;
+  readonly partReqs: Map<string, number[]>;
   readonly qualities: Record<string, number>;
   readonly reqSkills: Record<string, number>;
 } => {
   const partNeeds = new Map<string, number>();
+  const allReqs: ServicePartRequirement[] = [];
   const qualities: Record<string, number> = {};
   const reqSkills: Record<string, number> = {};
   for (const sn of unrepaired) {
     for (const p of sn.parts) {
       partNeeds.set(p, (partNeeds.get(p) ?? 0) + 1);
     }
+    allReqs.push(...sn.partRequirements);
     mergeMaxLevelMap(qualities, sn.qualities);
     mergeMaxLevelMap(reqSkills, sn.skills);
   }
-  return { partNeeds, qualities, reqSkills };
+  return { partNeeds, partReqs: groupPartRequirements(allReqs), qualities, reqSkills };
 };
 
 const poolSatisfiesWitnessBaseNodes = (
@@ -2170,12 +2424,17 @@ const poolSatisfiesWitnessService = (params: {
   readonly skills?: ReadonlyMap<string, number> | undefined;
 }): boolean => {
   const { index, pool, witness, unrepaired, state, skills } = params;
-  const { partNeeds, qualities, reqSkills } = collectPoolServiceNeeds(unrepaired);
+  const { partNeeds, partReqs, qualities, reqSkills } = collectPoolServiceNeeds(unrepaired);
   if (!poolMeetsServiceSkillReqs(index, reqSkills, skills ?? state?.skills)) {
     return false;
   }
   for (const [partId, need] of partNeeds) {
     if ((pool.stock.get(partId) ?? 0) < need) {
+      return false;
+    }
+  }
+  for (const [partId, mins] of partReqs) {
+    if (!poolMeetsItemConditionReqs(pool, partId, mins)) {
       return false;
     }
   }
@@ -2495,7 +2754,11 @@ const applyLootOptionToPool = (params: {
   }
   for (const dmg of option.damagedItems) {
     if (!cone || cone.damagedItems.has(dmg.item)) {
-      addDamagedItemSlot(pool.damagedItems, dmg.item, scaleRollAmount(dmg.count, rolls), dmg.condition);
+      addDamagedItemSlot(pool.damagedItems, dmg.item, {
+        count: scaleRollAmount(dmg.count, rolls),
+        condition: dmg.condition,
+        maxCondition: dmg.maxCondition,
+      });
     }
   }
   applyLootOptionExtrasToPool({ world, pool, option, rolls, cone });
@@ -2623,7 +2886,11 @@ const applyVariantDamagedToPool = (params: {
   const { index, pool, variant, multiplier, cone } = params;
   for (const dmg of variant.damagedItems) {
     if (!cone || cone.damagedItems.has(dmg.item)) {
-      addDamagedItemSlot(pool.damagedItems, dmg.item, scaleRollAmount(dmg.count, multiplier), dmg.condition);
+      addDamagedItemSlot(pool.damagedItems, dmg.item, {
+        count: scaleRollAmount(dmg.count, multiplier),
+        condition: dmg.condition,
+        maxCondition: dmg.maxCondition,
+      });
     }
   }
   for (const dmg of variant.damagedFurniture) {
@@ -2795,6 +3062,7 @@ interface RelevanceCone {
   readonly blocks: Set<string>;
   readonly boardings: Set<string>;
   readonly vehicleKeys: Set<string>;
+  readonly vehicleBlockerKeys: Set<string>;
   readonly vehicleSpecs: Set<string>;
   readonly lootBudgets: Set<string>;
   readonly choiceGroups: Set<string>;
@@ -2804,6 +3072,8 @@ interface RelevanceCone {
   readonly powerGenIds: Set<string>;
   readonly powerBatIds: Set<string>;
   readonly damagedItems: Set<string>;
+  readonly serviceConditionItems: Set<string>;
+  readonly repairPracticeDamagedItems: Set<string>;
   readonly damagedFurniture: Set<string>;
   readonly damagedBlocks: Set<string>;
   readonly actorDamageIds: Set<string>;
@@ -2834,6 +3104,7 @@ const emptyCone = (roles: string[]): RelevanceCone => ({
   blocks: new Set(),
   boardings: new Set(),
   vehicleKeys: new Set(),
+  vehicleBlockerKeys: new Set(),
   vehicleSpecs: new Set(),
   lootBudgets: new Set(),
   choiceGroups: new Set(),
@@ -2843,6 +3114,8 @@ const emptyCone = (roles: string[]): RelevanceCone => ({
   powerGenIds: new Set(),
   powerBatIds: new Set(),
   damagedItems: new Set(),
+  serviceConditionItems: new Set(),
+  repairPracticeDamagedItems: new Set(),
   damagedFurniture: new Set(),
   damagedBlocks: new Set(),
   actorDamageIds: new Set(),
@@ -3054,6 +3327,27 @@ const recordWitnessChoiceTag = (cone: RelevanceCone, group: string, variant: num
   set.add(variant);
 };
 
+const registerConeServicePartRequirements = (
+  ctx: ConeBuildCtx,
+  cone: RelevanceCone,
+  partRequirements: readonly ServicePartRequirement[],
+  handles: ConeEnqueueHandles,
+): void => {
+  for (const req of partRequirements) {
+    if (req.minCondition <= 0) {
+      continue;
+    }
+    cone.serviceConditionItems.add(req.item);
+    cone.damagedItems.add(req.item);
+    for (const rId of ctx.index.recipesByRepairTargetItem.get(req.item) ?? []) {
+      const r = ctx.executableRecipes.find((cand) => cand.id === rId);
+      if (r && isRepairRecipe(r) && r.repair?.entity === undefined && r.repair?.block === undefined) {
+        handles.addRecipe(r);
+      }
+    }
+  }
+};
+
 const expandSingleConeMachineWitness = (
   ctx: ConeBuildCtx,
   cone: RelevanceCone,
@@ -3081,6 +3375,7 @@ const expandSingleConeMachineWitness = (
     for (const partId of sn.parts) {
       handles.addItem(partId);
     }
+    registerConeServicePartRequirements(ctx, cone, sn.partRequirements, handles);
     addQualityToolsToCone({ ctx, cone, qualities: sn.qualities, handles, includeConsumables: false });
   }
   for (const tag of witness.exclusiveChoices) {
@@ -3498,6 +3793,7 @@ const expandConeRepairTargetAndWear = (
     handles.addItem(recipe.result.item);
     if (!recurring) {
       cone.damagedItems.add(recipe.result.item);
+      cone.repairPracticeDamagedItems.add(recipe.result.item);
       expandConeFiniteItemRepairSources({ ctx, cone, itemId: recipe.result.item, ceiling, handles });
     }
   }
@@ -3588,6 +3884,7 @@ const addVehicleSourcesToCone = (
         });
       }
       for (const blockerId of fit?.blockedBy ?? []) {
+        cone.vehicleBlockerKeys.add(`${VEHICLE_PREFIX}${vs.vIdx}:${blockerId}`);
         addFittingWithDependants(blockerId);
       }
     };
@@ -4149,6 +4446,7 @@ const mergeCones = (target: RelevanceCone, src: RelevanceCone): void => {
   addAllToSet(target.blocks, src.blocks);
   addAllToSet(target.boardings, src.boardings);
   addAllToSet(target.vehicleKeys, src.vehicleKeys);
+  addAllToSet(target.vehicleBlockerKeys, src.vehicleBlockerKeys);
   addAllToSet(target.vehicleSpecs, src.vehicleSpecs);
   addAllToSet(target.lootBudgets, src.lootBudgets);
   addAllToSet(target.choiceGroups, src.choiceGroups);
@@ -4157,6 +4455,8 @@ const mergeCones = (target: RelevanceCone, src: RelevanceCone): void => {
   addAllToSet(target.powerGenIds, src.powerGenIds);
   addAllToSet(target.powerBatIds, src.powerBatIds);
   addAllToSet(target.damagedItems, src.damagedItems);
+  addAllToSet(target.serviceConditionItems, src.serviceConditionItems);
+  addAllToSet(target.repairPracticeDamagedItems, src.repairPracticeDamagedItems);
   addAllToSet(target.damagedFurniture, src.damagedFurniture);
   addAllToSet(target.damagedBlocks, src.damagedBlocks);
   addAllToSet(target.actorDamageIds, src.actorDamageIds);
@@ -4204,7 +4504,11 @@ const projectedOptionSignature = (opt: LootRollOption, cone: RelevanceCone): str
   appendProjectedOptionItemsAndLiquids(opt, cone, parts);
   const dmgs = opt.damagedItems
     .filter((d) => cone.damagedItems.has(d.item))
-    .map((d) => `d:${d.item}@${canonNum(d.condition)}=${d.count}`)
+    .map((d) =>
+      d.maxCondition !== undefined && Math.abs(d.maxCondition - d.condition) > EPSILON
+        ? `d:${d.item}@${canonNum(d.condition)}..${canonNum(d.maxCondition)}=${d.count}`
+        : `d:${d.item}@${canonNum(d.condition)}=${d.count}`,
+    )
     .sort(compareCodeUnits);
   parts.push(...dmgs);
   const embs = (opt.embeddedDonors ?? [])
@@ -4255,7 +4559,11 @@ const embeddedDonorSignature = (item: string, donor: EmbeddedCraftedDonor): stri
 const appendVariantDamageAndEmbedded = (v: PlacementVariantDelta, cone: RelevanceCone, parts: string[]): void => {
   for (const d of v.damagedItems) {
     if (cone.damagedItems.has(d.item)) {
-      parts.push(`di:${d.item}@${canonNum(d.condition)}=${d.count}`);
+      parts.push(
+        d.maxCondition !== undefined && Math.abs(d.maxCondition - d.condition) > EPSILON
+          ? `di:${d.item}@${canonNum(d.condition)}..${canonNum(d.maxCondition)}=${d.count}`
+          : `di:${d.item}@${canonNum(d.condition)}=${d.count}`,
+      );
     }
   }
   for (const d of v.damagedFurniture) {
@@ -5062,6 +5370,21 @@ const poolPaidMachinesSurvive = (params: {
   return true;
 };
 
+const reservedPoolCellBinsSurvive = (pool: MutableFinitePool, usedCellBins: ReadonlyMap<string, number>): boolean => {
+  for (const [binKey, need] of usedCellBins) {
+    const sep = binKey.lastIndexOf('@');
+    const cId = binKey.slice(0, sep);
+    const chargeKey = binKey.slice(sep + 1);
+    const matching = (pool.consumableCells.get(cId) ?? []).find(
+      (b) => b.count > 0 && poolCellBinChargeKey(b) === chargeKey,
+    );
+    if ((matching?.count ?? 0) < need) {
+      return false;
+    }
+  }
+  return true;
+};
+
 const reservedToolsAndCellsSurvive = (params: {
   readonly index: StaticReachabilityIndex;
   readonly state: SkillClosureView;
@@ -5082,6 +5405,9 @@ const reservedToolsAndCellsSurvive = (params: {
     if ((pool.stock.get(cId) ?? 0) < need) {
       return false;
     }
+  }
+  if (!reservedPoolCellBinsSurvive(pool, branch.usedCellBins)) {
+    return false;
   }
   for (const [quality, level] of branch.freeQualities) {
     if (!isQualityCoveredFreeInBranch({ index, state, pool, paidMachines, quality, level })) {
@@ -5501,7 +5827,40 @@ const consumeDamagedBlockSlot = (slots: DamagedBlockSlot[] | undefined, ceiling:
   return true;
 };
 
-const consumeDamagedItemSlot = (slots: DamagedItemSlot[] | undefined, ceiling: number, gain: number): boolean => {
+const repairSingleDamagedItemSlot = (params: {
+  readonly pool: MutableFinitePool;
+  readonly itemId: string;
+  readonly slot: DamagedItemSlot;
+  readonly ceiling: number;
+  readonly gain: number;
+}): boolean => {
+  const { pool, itemId, slot, ceiling, gain } = params;
+  const list = pool.damagedItems.get(itemId);
+  const match = list?.find((s) => s.count > 0 && damagedSlotMatches(s, slot.condition, slot.maxCondition));
+  if (!(list && match)) {
+    return false;
+  }
+  if (match.count !== Number.POSITIVE_INFINITY) {
+    match.count -= 1;
+    const kept = list.filter((s) => s.count > 0);
+    if (kept.length === 0) {
+      pool.damagedItems.delete(itemId);
+    } else {
+      pool.damagedItems.set(itemId, kept);
+    }
+  }
+  const nextLow = Math.min(ceiling, slot.condition + gain);
+  const prevHigh = slotUpperCondition(slot);
+  const nextHigh = Math.max(prevHigh, Math.min(ceiling, prevHigh + gain));
+  // Preserve residual condition when `ceiling < 1` so subsequent wear starts from `ceiling`, not pristine `1`.
+  if (nextLow < 1 - EPSILON) {
+    addDamagedItemSlot(pool.damagedItems, itemId, { count: 1, condition: nextLow, maxCondition: nextHigh });
+  }
+  return true;
+};
+
+const consumeDamagedItemSlot = (pool: MutableFinitePool, itemId: string, ceiling: number, gain: number): boolean => {
+  const slots = pool.damagedItems.get(itemId);
   if (!slots || slots.length === 0) {
     return false;
   }
@@ -5509,13 +5868,7 @@ const consumeDamagedItemSlot = (slots: DamagedItemSlot[] | undefined, ceiling: n
   if (!slot) {
     return false;
   }
-  const nextCond = Math.min(ceiling, slot.condition + gain);
-  slot.count -= 1;
-  // Preserve residual condition when `ceiling < 1` so subsequent wear starts from `ceiling`, not pristine `1`.
-  if (nextCond < 1 - EPSILON) {
-    addDamagedItemSlot(new Map([['_', slots]]), '_', 1, nextCond);
-  }
-  return true;
+  return repairSingleDamagedItemSlot({ pool, itemId, slot, ceiling, gain });
 };
 
 const consumeOneFiniteRepairTarget = (
@@ -5545,7 +5898,7 @@ const consumeOneFiniteRepairTarget = (
   if (!('item' in recipe.result)) {
     return false;
   }
-  return consumeDamagedItemSlot(pool.damagedItems.get(recipe.result.item), ceiling, gain);
+  return consumeDamagedItemSlot(pool, recipe.result.item, ceiling, gain);
 };
 
 // ---- Priority Queue & Search State Representation ----
@@ -5738,6 +6091,12 @@ const projectPoolForCone = (params: {
   const damagedFurniture = projectDamagedMap(basePool.damagedFurniture, cone.damagedFurniture);
   const damagedBlocks = projectDamagedMap(basePool.damagedBlocks, cone.damagedBlocks);
   const embeddedDonors = projectConeEmbeddedDonors(basePool.embeddedDonors, cone);
+  const dropDamagedOnSpend = new Set<string>();
+  for (const itemId of cone.serviceConditionItems) {
+    if (!cone.repairPracticeDamagedItems.has(itemId)) {
+      dropDamagedOnSpend.add(itemId);
+    }
+  }
   return {
     stock,
     liquids,
@@ -5752,6 +6111,7 @@ const projectPoolForCone = (params: {
     damagedBlocks,
     embeddedDonors,
     learnedRecipes: new Set(basePool.learnedRecipes),
+    ...(dropDamagedOnSpend.size > 0 ? { dropDamagedOnSpend } : {}),
   };
 };
 
@@ -5830,6 +6190,7 @@ const createPriorityQueue = <T>(compare: (a: T, b: T) => number): PriorityQueue<
 interface ProjectedKeys {
   readonly roles: readonly string[];
   readonly stockKeys: readonly string[];
+  readonly vehicleBlockerKeys: readonly string[];
   readonly liquidKeys: readonly string[];
   readonly consumableKeys: readonly string[];
   readonly powerGenKeys: readonly string[];
@@ -5898,6 +6259,7 @@ const buildProjectedKeys = (
   return {
     roles: [...cone.roles].sort(compareCodeUnits),
     stockKeys: [...stockKeySet].sort(compareCodeUnits),
+    vehicleBlockerKeys: [...cone.vehicleBlockerKeys].sort(compareCodeUnits),
     liquidKeys: [...cone.liquids].sort(compareCodeUnits),
     consumableKeys: [...cone.consumables].sort(compareCodeUnits),
     powerGenKeys: [...cone.powerGenIds].sort(compareCodeUnits),
@@ -5978,13 +6340,19 @@ const appendDiscreteCellAndChoiceKeys = (pool: MutableFinitePool, keys: Projecte
   if (pool.learnedRecipes.size > 0) {
     parts.push(`lr:${[...pool.learnedRecipes].sort(compareCodeUnits).join(',')}`);
   }
+  for (const k of keys.vehicleBlockerKeys) {
+    const cnt = pool.stock.get(k) ?? 0;
+    if (cnt > 0) {
+      parts.push(`vb:${k}=${cnt}`);
+    }
+  }
 };
 
 const appendDiscreteDamageAndDonorKeys = (pool: MutableFinitePool, keys: ProjectedKeys, parts: string[]): void => {
   for (const k of keys.damagedItemKeys) {
     const slots = (pool.damagedItems.get(k) ?? [])
       .filter((s) => s.count > 0)
-      .map((s) => `${canonNum(s.condition)}:${s.count}`)
+      .map(formatDamagedItemSlot)
       .sort(compareCodeUnits);
     if (slots.length > 0) {
       parts.push(`di:${k}=${slots.join(',')}`);
@@ -6462,7 +6830,7 @@ export class SkillProgressionEngine {
     const damagedItems = new Map<string, DamagedItemSlot[]>();
     for (const [itemId, bins] of world.directDamagedItemBins) {
       for (const bin of bins) {
-        addDamagedItemSlot(damagedItems, itemId, bin.count, bin.condition);
+        addDamagedItemSlot(damagedItems, itemId, bin);
       }
     }
     return {
@@ -8100,7 +8468,7 @@ export class SkillProgressionEngine {
     if (atCeiling) {
       this.decrementDamagedItemSlot(nextPool, itemId, atCeiling.condition);
     }
-    addDamagedItemSlot(nextPool.damagedItems, itemId, 1, nextCond);
+    addDamagedItemSlot(nextPool.damagedItems, itemId, { count: 1, condition: nextCond });
     const rawAwards = this.eligibleShotAwardsForCalibre(cone, cal, isLongGun);
     const scaled = rawAwards.map((a) => ({ ...a, amount: a.amount * totalShots }));
     const nextProg = scaled.length > 0 ? this.stepProg(prog, scaled, cone.roles) : prog;
@@ -8415,7 +8783,7 @@ export class SkillProgressionEngine {
       if (atCeiling) {
         this.decrementDamagedItemSlot(nextPool, itemId, atCeiling.condition);
       }
-      addDamagedItemSlot(nextPool.damagedItems, itemId, 1, nextCond);
+      addDamagedItemSlot(nextPool.damagedItems, itemId, { count: 1, condition: nextCond });
       pushChild({ nextProg: prog, nextPool, costDelta: 0.5 });
     }
   }
@@ -8518,7 +8886,7 @@ export class SkillProgressionEngine {
     if (nextWeaponCond <= EPSILON) {
       spendPoolItem(nextPool, itemId, 1);
     } else {
-      addDamagedItemSlot(nextPool.damagedItems, itemId, 1, nextWeaponCond);
+      addDamagedItemSlot(nextPool.damagedItems, itemId, { count: 1, condition: nextWeaponCond });
     }
     applyDamage(nextPool, damage);
     pushChild({ nextProg: prog, nextPool, costDelta: 0.5 });
@@ -9226,20 +9594,30 @@ export class SkillProgressionEngine {
     slot: NonNullable<ReturnType<StaticReachabilityIndex['partBlueprintByFurniture']['get']>>['slots'][number],
     among: readonly string[],
     cone: RelevanceCone,
-  ): { readonly item: string; readonly budgetKey: string | undefined }[] {
-    const candidates: { readonly item: string; readonly budgetKey: string | undefined }[] = [];
+  ): {
+    readonly item: string;
+    readonly conditionRange: readonly [number, number];
+    readonly budgetKey: string | undefined;
+  }[] {
+    const candidates: {
+      readonly item: string;
+      readonly conditionRange: readonly [number, number];
+      readonly budgetKey: string | undefined;
+    }[] = [];
     const inAmong = among.includes(slot.id);
     const alwaysFailed = among.length === 1 && among[0] === slot.id;
     const multiAmong = among.length >= 2 && inAmong;
     if (slot.initial && !alwaysFailed && cone.items.has(slot.initial.item)) {
       candidates.push({
         item: slot.initial.item,
+        conditionRange: slot.initial.condition,
         budgetKey: multiAmong ? `${HOUSING_INTACT_PREFIX}${fId}` : undefined,
       });
     }
     if (slot.failed && inAmong && cone.items.has(slot.failed.item)) {
       candidates.push({
         item: slot.failed.item,
+        conditionRange: slot.failed.condition,
         budgetKey: multiAmong ? `${HOUSING_FAIL_PREFIX}${fId}` : undefined,
       });
     }
@@ -9294,6 +9672,13 @@ export class SkillProgressionEngine {
         spendStock(nextPool.stock, cand.budgetKey, 1);
       }
       creditItemToPool({ index: this.index, pool: nextPool, itemId: cand.item, count: 1, cone });
+      if (cand.conditionRange[0] < 1 - EPSILON && cone.damagedItems.has(cand.item)) {
+        addDamagedItemSlot(nextPool.damagedItems, cand.item, {
+          count: 1,
+          condition: cand.conditionRange[0],
+          maxCondition: cand.conditionRange[1],
+        });
+      }
       pushChild({ nextProg: prog, nextPool, costDelta: 0.5 });
     }
   }
@@ -9901,6 +10286,61 @@ export class SkillProgressionEngine {
     });
   }
 
+  private emitServiceConditionItemRepairBranches(params: {
+    readonly basePool: MutableFinitePool;
+    readonly recipe: RecipeDef;
+    readonly itemId: string;
+    readonly givesUsefulPractice: boolean;
+    readonly nextProg: ProgSnapshot;
+    readonly skills: ReadonlyMap<string, number>;
+    readonly costDelta: number;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): boolean {
+    const { basePool, recipe, itemId, givesUsefulPractice, nextProg, skills, costDelta, pushChild } = params;
+    const { repair } = recipe;
+    if (!repair) {
+      return false;
+    }
+    const ceiling = safeRepairCeiling(this.index, recipe);
+    const repairSkillLevel = claimed(this.index.registry.skills, repair.skill)
+      ? (skills.get(repair.skill) ?? SKILL_LEVEL_MIN)
+      : SKILL_LEVEL_MIN;
+    const gain = repair.amount + repair.perSkill * skillEffectLevel(repairSkillLevel);
+    if (gain <= EPSILON) {
+      return false;
+    }
+    const qualifying = (basePool.damagedItems.get(itemId) ?? []).filter(
+      (s) =>
+        s.count > 0 &&
+        (givesUsefulPractice ? s.condition < ceiling - EPSILON : slotUpperCondition(s) < ceiling - EPSILON),
+    );
+    let emitted = false;
+    for (const slot of qualifying) {
+      const childPool = cloneFinitePool(basePool);
+      if (repairSingleDamagedItemSlot({ pool: childPool, itemId, slot, ceiling, gain })) {
+        pushChild({ nextProg, nextPool: childPool, costDelta });
+        emitted = true;
+      }
+    }
+    return emitted;
+  }
+
+  private serviceConditionRepairTarget(recipe: RecipeDef, cone: RelevanceCone): string | undefined {
+    if (
+      !isRepairRecipe(recipe) ||
+      recipe.repair?.entity !== undefined ||
+      recipe.repair?.block !== undefined ||
+      !('item' in recipe.result)
+    ) {
+      return undefined;
+    }
+    return cone.serviceConditionItems.has(recipe.result.item) ? recipe.result.item : undefined;
+  }
+
   private emitRecipeOperatingTransition(params: {
     readonly pool: MutableFinitePool;
     readonly postSpend: MutableFinitePool;
@@ -9939,7 +10379,24 @@ export class SkillProgressionEngine {
     if (!this.spendOperatingPlanFromPool(nextPool, op)) {
       return;
     }
-    if (
+    const nextProg = givesUsefulPractice ? this.stepProg(prog, awards, cone.roles) : prog;
+    const costDelta = [...inputs.items.values()].reduce((s, c) => s + c, 0) + inputs.liquids.size + 1;
+    const serviceRepairItemId = this.serviceConditionRepairTarget(recipe, cone);
+    if (serviceRepairItemId !== undefined) {
+      this.emitServiceConditionItemRepairBranches({
+        basePool: nextPool,
+        recipe,
+        itemId: serviceRepairItemId,
+        givesUsefulPractice,
+        nextProg,
+        skills,
+        costDelta,
+        pushChild,
+      });
+      if (!(givesUsefulPractice && recurringRepair)) {
+        return;
+      }
+    } else if (
       isRepairRecipe(recipe) &&
       !recurringRepair &&
       !consumeOneFiniteRepairTarget(this.index, nextPool, recipe, skills)
@@ -9952,8 +10409,6 @@ export class SkillProgressionEngine {
         ? Number.POSITIVE_INFINITY
         : 1;
     this.applyRecipeResultToPool(nextPool, cone, recipe, creditRuns);
-    const nextProg = givesUsefulPractice ? this.stepProg(prog, awards, cone.roles) : prog;
-    const costDelta = [...inputs.items.values()].reduce((s, c) => s + c, 0) + inputs.liquids.size + 1;
     pushChild({ nextProg, nextPool, costDelta });
 
     if (
@@ -9993,7 +10448,12 @@ export class SkillProgressionEngine {
       return { relevant: true, givesUsefulPractice: true };
     }
     if (isRepairRecipe(recipe)) {
-      return { relevant: false, givesUsefulPractice: false };
+      const relevant =
+        recipe.repair?.entity === undefined &&
+        recipe.repair?.block === undefined &&
+        'item' in recipe.result &&
+        cone.serviceConditionItems.has(recipe.result.item);
+      return { relevant, givesUsefulPractice: false };
     }
     if ('item' in recipe.result) {
       const liq = this.index.initialLiquidByVessel.get(recipe.result.item);
@@ -10572,7 +11032,10 @@ export class SkillProgressionEngine {
     const { dmgItem, dmgFurn, count, optDamagedItems, optDamagedFurn } = params;
     for (const [item, condMap] of dmgItem) {
       for (const [cond, entries] of condMap) {
-        addDamagedItemSlot(optDamagedItems, item, this.boundedTopDrawsSum(entries, count), cond);
+        addDamagedItemSlot(optDamagedItems, item, {
+          count: this.boundedTopDrawsSum(entries, count),
+          condition: cond,
+        });
       }
     }
     for (const [fId, wearMap] of dmgFurn) {
@@ -10895,7 +11358,7 @@ export class SkillProgressionEngine {
     }
     for (const [item, condMap] of maxDmg) {
       for (const [cond, cnt] of condMap) {
-        addDamagedItemSlot(optDamagedItems, item, scaleRollAmount(cnt, rolls), cond);
+        addDamagedItemSlot(optDamagedItems, item, { count: scaleRollAmount(cnt, rolls), condition: cond });
       }
     }
   }

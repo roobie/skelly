@@ -17,6 +17,7 @@
 
 import type { DamageKind } from './body.ts';
 import { claimed } from './capabilities.ts';
+import { skillEffectLevel } from './character.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import {
   batteryCapacityMicrojoules,
@@ -42,12 +43,16 @@ import {
   buildPowerPhaseSegments,
   chargerAddedChargeUnits,
   chargerAddedMicrojoules,
+  conditionMeetsMinimum,
+  groupPartRequirements,
   type PowerEvaluation,
   type PowerGridWitness,
   type PowerPhaseSegment,
   type PowerWitnessRunResult,
   type PowerWitnessServiceNode,
   recipeWorkDurationSeconds,
+  type ServicePartRequirement,
+  serializePartRequirements,
   simulatePowerWitnessAlternativesForDuration,
   simulatePowerWitnessForDuration,
 } from './reachabilityPower.ts';
@@ -94,6 +99,7 @@ const HOUSING_FAIL_PFX = 'hf:';
 const HOUSING_INTACT_PFX = 'hi:';
 const VEH_PFX = 'vf:';
 const VEH_PEEL_PFX = 'vp:';
+const REP_ITEM_PFX = 'ri:';
 const ACTOR_PFX = 'a:';
 
 const canonNum = (n: number): number => (Number.isFinite(n) ? Math.round(n * 1e6) / 1e6 : n);
@@ -160,6 +166,7 @@ export interface ConstructiveBundleQuery {
   readonly lockedChoices: readonly ExclusiveTag[];
   readonly neededLiquids: ReadonlySet<string>;
   readonly requiredServiceParts?: readonly string[] | undefined;
+  readonly requiredServicePartRequirements?: readonly ServicePartRequirement[] | undefined;
   readonly requiredServiceQualities?: Readonly<Record<string, number>> | undefined;
   readonly requiredSurvivingFurniture?: readonly string[] | undefined;
 }
@@ -209,6 +216,7 @@ interface EmbeddedDonorState {
 interface DamagedItemBin {
   count: number;
   readonly condition: number;
+  readonly maxCondition?: number | undefined;
 }
 
 interface DamagedTargetBin {
@@ -224,7 +232,19 @@ type OpKind =
   | { readonly tag: 'disassembly'; readonly itemId: string; readonly def: ItemDef }
   | { readonly tag: 'furnRuin'; readonly furnId: string }
   | { readonly tag: 'furnTakeApart'; readonly furnId: string; readonly def: FurnitureDef }
-  | { readonly tag: 'housingSlot'; readonly furnId: string; readonly slotId: string }
+  | {
+      readonly tag: 'housingSlot';
+      readonly furnId: string;
+      readonly slotId: string;
+      readonly conditionRange: readonly [number, number];
+    }
+  | {
+      readonly tag: 'itemRepair';
+      readonly recipe: RecipeDef;
+      readonly itemId: string;
+      readonly ceiling: number;
+      readonly gain: number;
+    }
   | {
       readonly tag: 'boardingTakeApart';
       readonly boardingId: string;
@@ -271,6 +291,7 @@ interface ConeData {
   readonly coneActorDamageIds: Set<string>;
   readonly coneRepairBlowItems: Set<string>;
   readonly coneDamagedItems: Set<string>;
+  readonly serviceConditionItems: Set<string>;
   readonly coneDamagedFurniture: Set<string>;
   readonly coneDamagedBlocks: Set<string>;
   readonly trackedChoiceGroups: Set<string>;
@@ -312,6 +333,8 @@ interface SearchState {
   readonly damagedFurniture: Map<string, DamagedTargetBin[]>;
   readonly damagedBlocks: Map<string, DamagedTargetBin[]>;
   readonly learnedRecipes: Set<string>;
+  /** Shared immutable set of items whose normal non-service spending should consume lowest-condition copies first. */
+  readonly dropDamagedOnSpend?: ReadonlySet<string> | undefined;
 }
 
 interface InternalEnv {
@@ -333,6 +356,7 @@ interface InternalEnv {
   readonly initialPoolOverride?: ResidualWorldPoolSnapshot | undefined;
   readonly requiredEntities?: ReadonlyMap<string, number> | undefined;
   readonly requiredServiceParts?: ReadonlyMap<string, number> | undefined;
+  readonly requiredServicePartReqs?: ReadonlyMap<string, readonly number[]> | undefined;
   readonly requiredServiceQualities?: Readonly<Record<string, number>> | undefined;
   readonly requiredSurvivingFurniture?: ReadonlyMap<string, number> | undefined;
   readonly cablesNeeded?: number | undefined;
@@ -554,26 +578,43 @@ const creditConsumable = (params: {
   });
 };
 
-const addDamagedItemBin = (
-  map: Map<string, DamagedItemBin[]>,
-  itemId: string,
-  count: number,
-  condition: number,
-): void => {
+const binUpperCondition = (b: DamagedItemBin): number => b.maxCondition ?? b.condition;
+
+const damagedBinMatches = (b: DamagedItemBin, cond: number, maxCond?: number): boolean =>
+  Math.abs(b.condition - cond) <= EPSILON && Math.abs(binUpperCondition(b) - (maxCond ?? cond)) <= EPSILON;
+
+const formatDamagedItemBin = (b: DamagedItemBin): string =>
+  b.maxCondition !== undefined && Math.abs(b.maxCondition - b.condition) > EPSILON
+    ? `${canonNum(b.condition)}..${canonNum(b.maxCondition)}:${b.count}`
+    : `${canonNum(b.condition)}:${b.count}`;
+
+interface DamagedItemBinInput {
+  readonly count: number;
+  readonly condition: number;
+  readonly maxCondition?: number | undefined;
+}
+
+const addDamagedItemBin = (map: Map<string, DamagedItemBin[]>, itemId: string, entry: DamagedItemBinInput): void => {
+  const { count, condition, maxCondition } = entry;
   if (count <= 0 || condition >= 1 - EPSILON) {
     return;
   }
   const c = canonNum(condition);
+  const mc = maxCondition === undefined ? undefined : canonNum(Math.max(condition, maxCondition));
   let list = map.get(itemId);
   if (!list) {
     list = [];
     map.set(itemId, list);
   }
-  const existing = list.find((b) => Math.abs(b.condition - c) <= EPSILON);
+  const existing = list.find((b) => damagedBinMatches(b, c, mc));
   if (existing) {
     existing.count = addBounded(existing.count, count);
   } else {
-    list.push({ count, condition: c });
+    list.push(
+      mc !== undefined && Math.abs(mc - c) > EPSILON
+        ? { count, condition: c, maxCondition: mc }
+        : { count, condition: c },
+    );
   }
 };
 
@@ -714,12 +755,41 @@ const clampFurnitureAttachments = (s: SearchState, furnId: string): void => {
   }
 };
 
-const spendKey = (
-  s: SearchState,
-  key: string,
-  amount: number,
-  preserveSoleItems: ReadonlySet<string> | undefined,
-): boolean => {
+const dropLowestConditionDamagedBins = (s: SearchState, itemId: string, amount: number): void => {
+  const list = s.damagedItems.get(itemId);
+  if (!list || list.length === 0 || amount <= 0 || amount === Number.POSITIVE_INFINITY) {
+    return;
+  }
+  list.sort((a, b) => binUpperCondition(a) - binUpperCondition(b) || a.condition - b.condition);
+  let rem = amount;
+  for (const bin of list) {
+    if (rem <= 0) {
+      break;
+    }
+    if (bin.count === Number.POSITIVE_INFINITY) {
+      rem = 0;
+      break;
+    }
+    const take = Math.min(bin.count, rem);
+    bin.count -= take;
+    rem -= take;
+  }
+  const kept = list.filter((b) => b.count > 0);
+  if (kept.length === 0) {
+    s.damagedItems.delete(itemId);
+  } else {
+    s.damagedItems.set(itemId, kept);
+  }
+};
+
+const spendKeyWithOptions = (params: {
+  readonly s: SearchState;
+  readonly key: string;
+  readonly amount: number;
+  readonly preserveSoleItems: ReadonlySet<string> | undefined;
+  readonly skipDropDamagedPreference: boolean;
+}): boolean => {
+  const { s, key, amount, preserveSoleItems, skipDropDamagedPreference } = params;
   if (amount <= EPSILON) {
     return true;
   }
@@ -738,13 +808,24 @@ const spendKey = (
     s.stock.set(key, next);
   }
   if (key.startsWith(ITEM_PFX)) {
-    clampItemAttachments(s, key.slice(ITEM_PFX.length));
+    const itemId = key.slice(ITEM_PFX.length);
+    if (!skipDropDamagedPreference && s.dropDamagedOnSpend?.has(itemId)) {
+      dropLowestConditionDamagedBins(s, itemId, amount);
+    }
+    clampItemAttachments(s, itemId);
   } else if (key.startsWith(FURN_REM_PFX) || key.startsWith(FURN_FIX_PFX) || key.startsWith(FURN_ESS_PFX)) {
     const furnId = key.slice(3);
     clampFurnitureAttachments(s, furnId);
   }
   return true;
 };
+
+const spendKey = (
+  s: SearchState,
+  key: string,
+  amount: number,
+  preserveSoleItems: ReadonlySet<string> | undefined,
+): boolean => spendKeyWithOptions({ s, key, amount, preserveSoleItems, skipDropDamagedPreference: false });
 
 const replaceCellCharge = (params: {
   readonly s: SearchState;
@@ -838,6 +919,7 @@ const cloneSearchState = (s: SearchState): SearchState => ({
   damagedFurniture: new Map([...s.damagedFurniture].map(([k, list]) => [k, list.map((b) => ({ ...b }))])),
   damagedBlocks: new Map([...s.damagedBlocks].map(([k, list]) => [k, list.map((b) => ({ ...b }))])),
   learnedRecipes: new Set(s.learnedRecipes),
+  ...(s.dropDamagedOnSpend ? { dropDamagedOnSpend: s.dropDamagedOnSpend } : {}),
 });
 
 const pushPowerAndServiceSerialization = (s: SearchState, parts: string[]): void => {
@@ -925,7 +1007,7 @@ const serializeSearchState = (s: SearchState, trackedGroups: ReadonlySet<string>
     parts.push(
       `di:${[...s.damagedItems.entries()]
         .sort((a, b) => compareCodeUnits(a[0], b[0]))
-        .map(([k, list]) => `${k}=${list.map((b) => `${canonNum(b.condition)}:${b.count}`).join('+')}`)
+        .map(([k, list]) => `${k}=${list.map(formatDamagedItemBin).sort(compareCodeUnits).join('+')}`)
         .join(';')}`,
     );
   }
@@ -1083,20 +1165,23 @@ const collectUnrepairedServiceNeeds = (
   unrepaired: readonly PowerWitnessServiceNode[],
 ): {
   readonly partNeeds: Map<string, number>;
+  readonly partReqs: Map<string, number[]>;
   readonly qualities: Record<string, number>;
   readonly skills: Record<string, number>;
 } => {
   const partNeeds = new Map<string, number>();
+  const allReqs: ServicePartRequirement[] = [];
   const qualities: Record<string, number> = {};
   const skills: Record<string, number> = {};
   for (const sn of unrepaired) {
     for (const part of sn.parts) {
       partNeeds.set(part, (partNeeds.get(part) ?? 0) + 1);
     }
+    allReqs.push(...sn.partRequirements);
     mergeMaxLevels(qualities, sn.qualities);
     mergeMaxLevels(skills, sn.skills);
   }
-  return { partNeeds, qualities, skills };
+  return { partNeeds, partReqs: groupPartRequirements(allReqs), qualities, skills };
 };
 
 const stockHasServiceQualityItem = (params: {
@@ -1231,16 +1316,156 @@ const cablesAvailableAfterPartNeeds = (
   return total;
 };
 
+const collectAvailableItemConditions = (
+  total: number,
+  bins: readonly DamagedItemBin[],
+): { readonly cond: number; count: number }[] | 'infinite-pristine' => {
+  let hasInfDamaged = false;
+  let finiteDamaged = 0;
+  const available: { readonly cond: number; count: number }[] = [];
+  for (const b of bins) {
+    if (b.count === Number.POSITIVE_INFINITY) {
+      hasInfDamaged = true;
+    } else {
+      finiteDamaged += b.count;
+    }
+    available.push({ cond: binUpperCondition(b), count: b.count });
+  }
+  if (total === Number.POSITIVE_INFINITY) {
+    return hasInfDamaged ? available : 'infinite-pristine';
+  }
+  const pristine = Math.max(0, total - finiteDamaged);
+  if (pristine > 0) {
+    available.push({ cond: 1, count: pristine });
+  }
+  return available;
+};
+
+const stockMeetsItemConditionReqs = (s: SearchState, itemId: string, minConditions: readonly number[]): boolean => {
+  if (minConditions.length === 0) {
+    return true;
+  }
+  const total = s.stock.get(`${ITEM_PFX}${itemId}`) ?? 0;
+  if (total < minConditions.length) {
+    return false;
+  }
+  const bins = (s.damagedItems.get(itemId) ?? []).filter((b) => b.count > 0);
+  if (bins.length === 0) {
+    return true;
+  }
+  const available = collectAvailableItemConditions(total, bins);
+  if (available === 'infinite-pristine') {
+    return true;
+  }
+  available.sort((a, b) => b.cond - a.cond);
+  let idx = 0;
+  for (const reqMin of minConditions) {
+    while (idx < available.length && available[idx]!.count <= 0) {
+      idx += 1;
+    }
+    if (idx >= available.length || !conditionMeetsMinimum(available[idx]!.cond, reqMin)) {
+      return false;
+    }
+    if (available[idx]!.count !== Number.POSITIVE_INFINITY) {
+      available[idx]!.count -= 1;
+    }
+  }
+  return true;
+};
+
+const findLowestQualifyingDamagedBin = (
+  list: readonly DamagedItemBin[],
+  minCondition: number,
+): DamagedItemBin | undefined => {
+  let bestBin: DamagedItemBin | undefined;
+  for (const bin of list) {
+    if (bin.count <= 0 || !conditionMeetsMinimum(binUpperCondition(bin), minCondition)) {
+      continue;
+    }
+    if (!bestBin || binUpperCondition(bin) < binUpperCondition(bestBin) - EPSILON) {
+      bestBin = bin;
+    }
+  }
+  return bestBin;
+};
+
+const decrementDamagedBinEntry = (
+  map: Map<string, DamagedItemBin[]>,
+  itemId: string,
+  list: DamagedItemBin[],
+  bin: DamagedItemBin,
+): void => {
+  if (bin.count === Number.POSITIVE_INFINITY) {
+    return;
+  }
+  bin.count -= 1;
+  if (bin.count <= 0) {
+    const kept = list.filter((b) => b.count > 0);
+    if (kept.length === 0) {
+      map.delete(itemId);
+    } else {
+      map.set(itemId, kept);
+    }
+  }
+};
+
+const hasPristineCopyAvailable = (total: number, list: readonly DamagedItemBin[]): boolean => {
+  if (total === Number.POSITIVE_INFINITY) {
+    return true;
+  }
+  let totalDamaged = 0;
+  for (const bin of list) {
+    totalDamaged = addBounded(totalDamaged, bin.count);
+  }
+  return total - totalDamaged >= 1;
+};
+
+const spendServicePartWithMinCondition = (s: SearchState, itemId: string, minCondition: number): boolean => {
+  const total = s.stock.get(`${ITEM_PFX}${itemId}`) ?? 0;
+  if (total < 1) {
+    return false;
+  }
+  const list = s.damagedItems.get(itemId);
+  if (list && list.length > 0) {
+    const bestBin = findLowestQualifyingDamagedBin(list, minCondition);
+    if (bestBin) {
+      decrementDamagedBinEntry(s.damagedItems, itemId, list, bestBin);
+    } else if (!hasPristineCopyAvailable(total, list)) {
+      return false;
+    }
+  }
+  return spendKeyWithOptions({
+    s,
+    key: `${ITEM_PFX}${itemId}`,
+    amount: 1,
+    preserveSoleItems: undefined,
+    skipDropDamagedPreference: true,
+  });
+};
+
+const allItemConditionReqsMet = (
+  s: SearchState,
+  partReqs: ReadonlyMap<string, readonly number[]> | undefined,
+): boolean => {
+  for (const [partId, mins] of partReqs ?? []) {
+    if (!stockMeetsItemConditionReqs(s, partId, mins)) {
+      return false;
+    }
+  }
+  return true;
+};
+
 const stateHasServiceNeeds = (params: {
   readonly env: InternalEnv;
   readonly s: SearchState;
   readonly partNeeds: ReadonlyMap<string, number>;
+  readonly partReqs?: ReadonlyMap<string, readonly number[]> | undefined;
   readonly qualities: Readonly<Record<string, number>>;
   readonly skills?: Readonly<Record<string, number>> | undefined;
   readonly cablesNeeded: number;
   readonly excludeFurniture?: string | undefined;
 }): boolean => {
-  const { env, s, partNeeds, qualities, skills, cablesNeeded, excludeFurniture } = params;
+  const { env, s, partNeeds, partReqs, qualities, skills, cablesNeeded, excludeFurniture } = params;
   const { index, state } = env;
   for (const [role, lvl] of Object.entries(skills ?? {})) {
     if (claimed(index.registry.skills, role) && (state.skills.get(role) ?? 0) < lvl) {
@@ -1251,6 +1476,9 @@ const stateHasServiceNeeds = (params: {
     if ((s.stock.get(`${ITEM_PFX}${partId}`) ?? 0) < need) {
       return false;
     }
+  }
+  if (!allItemConditionReqsMet(s, partReqs)) {
+    return false;
   }
   if (cablesNeeded > 0 && cablesAvailableAfterPartNeeds(index, s.stock, partNeeds) < cablesNeeded) {
     return false;
@@ -1265,12 +1493,27 @@ const stateHasServiceNeeds = (params: {
 };
 
 const applyWitnessServiceRepair = (s: SearchState, unrepaired: readonly PowerWitnessServiceNode[]): boolean => {
+  const byItem = new Map<string, number[]>();
   for (const sn of unrepaired) {
-    for (const partId of sn.parts) {
-      if (!spendKey(s, `${ITEM_PFX}${partId}`, 1, undefined)) {
+    for (const req of sn.partRequirements) {
+      const list = byItem.get(req.item);
+      if (list) {
+        list.push(req.minCondition);
+      } else {
+        byItem.set(req.item, [req.minCondition]);
+      }
+    }
+  }
+  for (const [itemId, mins] of byItem) {
+    // Match smallest required thresholds to lowest qualifying copies first so residual conditions stay maximal.
+    mins.sort((a, b) => a - b);
+    for (const minCond of mins) {
+      if (!spendServicePartWithMinCondition(s, itemId, minCond)) {
         return false;
       }
     }
+  }
+  for (const sn of unrepaired) {
     s.repairedPowerNodes.add(sn.nodeId);
   }
   return true;
@@ -1305,11 +1548,12 @@ const isWitnessReadyInState = (env: InternalEnv, s: SearchState, witness: PowerG
   if (unrepaired.length === 0) {
     return true;
   }
-  const { partNeeds, qualities, skills } = collectUnrepairedServiceNeeds(unrepaired);
+  const { partNeeds, partReqs, qualities, skills } = collectUnrepairedServiceNeeds(unrepaired);
   return stateHasServiceNeeds({
     env,
     s,
     partNeeds,
+    partReqs,
     qualities,
     skills,
     cablesNeeded: witness.cablesNeeded,
@@ -1920,6 +2164,19 @@ const paidMachineWitnessesSurvive = (
   return true;
 };
 
+const reservedCellBinsSurvive = (state: SearchState, reservedCellBins: ReadonlyMap<string, number>): boolean => {
+  for (const [binKey, need] of reservedCellBins) {
+    const sep = binKey.indexOf('\0');
+    const cellId = binKey.slice(0, sep);
+    const chargeKey = binKey.slice(sep + 1);
+    const bin = (state.consumableCells.get(cellId) ?? []).find((b) => cellBinChargeKey(b) === chargeKey);
+    if (!bin || (bin.count !== Number.POSITIVE_INFINITY && bin.count < need)) {
+      return false;
+    }
+  }
+  return true;
+};
+
 const qualityBranchSurvivesPostRepair = (params: {
   readonly env: InternalEnv;
   readonly state: SearchState;
@@ -1939,6 +2196,9 @@ const qualityBranchSurvivesPostRepair = (params: {
     if ((state.stock.get(`${ITEM_PFX}${cellId}`) ?? 0) < need) {
       return false;
     }
+  }
+  if (!reservedCellBinsSurvive(state, branch.reservedCellBins)) {
+    return false;
   }
   for (const [q, lvl] of branch.freeQualities) {
     if (
@@ -2393,6 +2653,7 @@ const createEmptyCone = (): ConeData => ({
   coneActorDamageIds: new Set(),
   coneRepairBlowItems: new Set(),
   coneDamagedItems: new Set(),
+  serviceConditionItems: new Set(),
   coneDamagedFurniture: new Set(),
   coneDamagedBlocks: new Set(),
   trackedChoiceGroups: new Set(),
@@ -2464,6 +2725,7 @@ interface ConeBuilder {
   readonly registerQualities: (qualities: Readonly<Record<string, number>> | undefined, includeFuel: boolean) => void;
   readonly registerWorkstation: (stationId: string | undefined) => void;
   readonly registerMachineWitnesses: (furnId: string) => void;
+  readonly registerServicePartCondition: (itemId: string) => void;
 }
 
 const registerPowerNodeDevice = (cone: ConeData, n: PowerGridWitness['nodes'][number]): void => {
@@ -2531,6 +2793,11 @@ const registerWitnessDependencies = (b: ConeBuilder, witness: PowerGridWitness):
   for (const sn of witness.requiredServiceNodes) {
     for (const partId of sn.parts) {
       b.queueKey(`${ITEM_PFX}${partId}`);
+    }
+    for (const req of sn.partRequirements) {
+      if (req.minCondition > 0) {
+        b.registerServicePartCondition(req.item);
+      }
     }
     b.registerQualities(sn.qualities, false);
   }
@@ -2711,6 +2978,7 @@ const createConeBuilder = (params: {
     registerQualities: (qualities, includeFuel) => registerConeQualities(builder, qualities, includeFuel),
     registerWorkstation: (stationId) => registerConeWorkstation(builder, stationId),
     registerMachineWitnesses: (furnId) => registerConeMachineWitnesses(builder, furnId),
+    registerServicePartCondition: (itemId) => addItemRepairOpsForServicePart(builder, itemId),
   };
   return builder;
 };
@@ -2833,6 +3101,91 @@ const addRecipeOpsToCone = (b: ConeBuilder, recipeId: string): void => {
     outputs.push({ key: `${PROD_FURN_PFX}${recipe.result.entity}`, amount: 1 });
   }
   pushRecipeComboOps({ b, recipe, station, outputs, combos: expanded.combos });
+};
+
+const pushItemRepairComboOps = (params: {
+  readonly b: ConeBuilder;
+  readonly recipe: RecipeDef;
+  readonly itemId: string;
+  readonly ceiling: number;
+  readonly gain: number;
+  readonly station: string | undefined;
+  readonly combos: readonly (readonly ResourceAmount[])[];
+}): void => {
+  const { b, recipe, itemId, ceiling, gain, station, combos } = params;
+  const qualities = Object.keys(recipe.qualities).length > 0 ? recipe.qualities : undefined;
+  for (let i = 0; i < combos.length; i += 1) {
+    const opId = `irep:${recipe.id}#${i}`;
+    if (b.seenOpIds.has(opId)) {
+      continue;
+    }
+    b.seenOpIds.add(opId);
+    const inputs = combos[i]!;
+    b.cone.ops.push({
+      id: opId,
+      kind: { tag: 'itemRepair', recipe, itemId, ceiling, gain },
+      inputs,
+      outputs: [],
+      qualities,
+      workstation: station,
+      dynamicToolModifiers: false,
+    });
+    for (const inp of inputs) {
+      b.queueKey(inp.key);
+    }
+  }
+};
+
+const tryAddItemRepairRecipeForPart = (b: ConeBuilder, itemId: string, rId: string): void => {
+  if (rId === b.skipRecipeId || !b.state.executableRecipes.has(rId)) {
+    return;
+  }
+  const recipe = b.index.registry.recipes.get(rId);
+  if (
+    !(
+      recipe &&
+      isRepairRecipe(recipe) &&
+      recipe.repair &&
+      recipe.repair.entity === undefined &&
+      recipe.repair.block === undefined &&
+      'item' in recipe.result &&
+      recipe.result.item === itemId &&
+      stateMeetsRecipeSkills(b.index.registry, b.state, recipe) &&
+      registerHelperRecipeBookRequirement(b, recipe)
+    )
+  ) {
+    return;
+  }
+  const ceiling = safeRepairCeiling(b.index, recipe);
+  const skillLevel = claimed(b.index.registry.skills, recipe.repair.skill)
+    ? (b.state.skills.get(recipe.repair.skill) ?? SKILL_LEVEL_MIN)
+    : SKILL_LEVEL_MIN;
+  const gain = recipe.repair.amount + recipe.repair.perSkill * skillEffectLevel(skillLevel);
+  if (gain <= EPSILON) {
+    return;
+  }
+  const expanded = expandRecipeCombinations(recipe, b.state);
+  if (!expanded) {
+    return;
+  }
+  if (expanded.truncated) {
+    b.cone.truncatedCombinations = true;
+  }
+  const station = typeof recipe.workstation === 'string' ? recipe.workstation : undefined;
+  b.registerWorkstation(station);
+  b.registerQualities(recipe.qualities, true);
+  pushItemRepairComboOps({ b, recipe, itemId, ceiling, gain, station, combos: expanded.combos });
+};
+
+const addItemRepairOpsForServicePart = (b: ConeBuilder, itemId: string): void => {
+  if (b.cone.serviceConditionItems.has(itemId)) {
+    return;
+  }
+  b.cone.serviceConditionItems.add(itemId);
+  b.cone.coneDamagedItems.add(itemId);
+  for (const rId of b.index.recipesByRepairTargetItem.get(itemId) ?? []) {
+    tryAddItemRepairRecipeForPart(b, itemId, rId);
+  }
 };
 
 const addDisassemblyDeriverOp = (b: ConeBuilder, opId: string, srcId: string, def: ItemDef): void => {
@@ -3048,10 +3401,11 @@ const pushHousingSlotAlternativeOp = (params: {
   readonly slotId: string;
   readonly variant: 'init' | 'fail';
   readonly itemId: string;
+  readonly conditionRange: readonly [number, number];
   readonly budgetKey?: string | undefined;
   readonly qualities: Readonly<Record<string, number>>;
 }): void => {
-  const { b, furnId, slotId, variant, itemId, budgetKey, qualities } = params;
+  const { b, furnId, slotId, variant, itemId, conditionRange, budgetKey, qualities } = params;
   const opId = `hslot:${furnId}:${slotId}:${variant}`;
   if (b.seenOpIds.has(opId)) {
     return;
@@ -3065,7 +3419,7 @@ const pushHousingSlotAlternativeOp = (params: {
   }
   b.cone.ops.push({
     id: opId,
-    kind: { tag: 'housingSlot', furnId, slotId },
+    kind: { tag: 'housingSlot', furnId, slotId, conditionRange },
     inputs,
     outputs: [{ key: `${ITEM_PFX}${itemId}`, amount: 1 }],
     qualities,
@@ -3104,6 +3458,7 @@ const addHousingSlotOp = (params: {
       slotId: slot.id,
       variant: 'init',
       itemId: slot.initial!.item,
+      conditionRange: slot.initial!.condition,
       budgetKey: multiAmong ? `${HOUSING_INTACT_PFX}${furnId}` : undefined,
       qualities: slot.service.qualities,
     });
@@ -3115,6 +3470,7 @@ const addHousingSlotOp = (params: {
       slotId: slot.id,
       variant: 'fail',
       itemId: slot.failed!.item,
+      conditionRange: slot.failed!.condition,
       budgetKey: multiAmong ? `${HOUSING_FAIL_PFX}${furnId}` : undefined,
       qualities: slot.service.qualities,
     });
@@ -3968,7 +4324,10 @@ const projectedOptionKey = (
   const dmgs = joinFilteredSorted(
     opt.damagedItems,
     (d) => d.count > 0 && cone.coneDamagedItems.has(d.item),
-    (d) => `${d.item}:${d.count}@${canonNum(d.condition)}`,
+    (d) =>
+      d.maxCondition !== undefined && Math.abs(d.maxCondition - d.condition) > EPSILON
+        ? `${d.item}:${d.count}@${canonNum(d.condition)}..${canonNum(d.maxCondition)}`
+        : `${d.item}:${d.count}@${canonNum(d.condition)}`,
   );
   const embs = joinFilteredSorted(
     opt.embeddedDonors,
@@ -4051,7 +4410,10 @@ const projectedVariantKey = (params: {
   const dmgI = joinFilteredSorted(
     v.damagedItems,
     (d) => d.count > 0 && cone.coneDamagedItems.has(d.item),
-    (d) => `${d.item}:${d.count}@${canonNum(d.condition)}`,
+    (d) =>
+      d.maxCondition !== undefined && Math.abs(d.maxCondition - d.condition) > EPSILON
+        ? `${d.item}:${d.count}@${canonNum(d.condition)}..${canonNum(d.maxCondition)}`
+        : `${d.item}:${d.count}@${canonNum(d.condition)}`,
   );
   const dmgF = joinFilteredSorted(
     v.damagedFurniture,
@@ -4437,7 +4799,12 @@ const creditItemsAndLiquids = (params: {
 const creditDamagedItemsAndDonors = (params: {
   readonly cone: ConeData;
   readonly s: SearchState;
-  readonly damagedItems: readonly { readonly item: string; readonly count: number; readonly condition: number }[];
+  readonly damagedItems: readonly {
+    readonly item: string;
+    readonly count: number;
+    readonly condition: number;
+    readonly maxCondition?: number | undefined;
+  }[];
   readonly embeddedDonors: readonly {
     readonly item: string;
     readonly donor: {
@@ -4451,7 +4818,11 @@ const creditDamagedItemsAndDonors = (params: {
   const { cone, s, damagedItems, embeddedDonors, multiplier } = params;
   for (const dmg of damagedItems) {
     if (cone.coneDamagedItems.has(dmg.item)) {
-      addDamagedItemBin(s.damagedItems, dmg.item, scaleAmount(dmg.count, multiplier), dmg.condition);
+      addDamagedItemBin(s.damagedItems, dmg.item, {
+        count: scaleAmount(dmg.count, multiplier),
+        condition: dmg.condition,
+        maxCondition: dmg.maxCondition,
+      });
     }
   }
   for (const emb of embeddedDonors) {
@@ -5025,7 +5396,7 @@ const seedInitialDamagedTargets = (
   const damagedItems = new Map<string, DamagedItemBin[]>();
   for (const itemId of cone.coneDamagedItems) {
     for (const bin of world.directDamagedItemBins.get(itemId) ?? []) {
-      addDamagedItemBin(damagedItems, itemId, bin.count, bin.condition);
+      addDamagedItemBin(damagedItems, itemId, bin);
     }
   }
   const damagedFurniture = new Map<string, DamagedTargetBin[]>();
@@ -5221,7 +5592,7 @@ const seedOverrideDamagedMaps = (
   const damagedItems = new Map<string, DamagedItemBin[]>();
   for (const itemId of cone.coneDamagedItems) {
     for (const bin of override.damagedItems.get(itemId) ?? []) {
-      addDamagedItemBin(damagedItems, itemId, bin.count, bin.condition);
+      addDamagedItemBin(damagedItems, itemId, bin);
     }
   }
   const damagedFurniture = new Map<string, DamagedTargetBin[]>();
@@ -5300,6 +5671,23 @@ const seedOverrideEmbeddedDonors = (cone: ConeData, override: ResidualWorldPoolS
   return embeddedDonors;
 };
 
+const computeDropDamagedOnSpend = (env: InternalEnv): ReadonlySet<string> | undefined => {
+  if (env.cone.serviceConditionItems.size === 0) {
+    return undefined;
+  }
+  const repairTargetItem =
+    env.repairTargetMode && env.targetRecipe && 'item' in env.targetRecipe.result
+      ? env.targetRecipe.result.item
+      : undefined;
+  const out = new Set<string>();
+  for (const itemId of env.cone.serviceConditionItems) {
+    if (itemId !== repairTargetItem) {
+      out.add(itemId);
+    }
+  }
+  return out.size > 0 ? out : undefined;
+};
+
 const seedInitialStateFromOverride = (env: InternalEnv, override: ResidualWorldPoolSnapshot): SearchState => {
   const { cone } = env;
   const stock = new Map<string, number>();
@@ -5312,6 +5700,7 @@ const seedInitialStateFromOverride = (env: InternalEnv, override: ResidualWorldP
   const { rolls, pendingGroupCounts } = seedOverridePendingSources(env, override);
   const embeddedDonors = seedOverrideEmbeddedDonors(cone, override);
   const { damagedItems, damagedFurniture, damagedBlocks } = seedOverrideDamagedMaps(cone, override);
+  const dropDamagedOnSpend = computeDropDamagedOnSpend(env);
   return {
     stock,
     consumableCells,
@@ -5327,6 +5716,7 @@ const seedInitialStateFromOverride = (env: InternalEnv, override: ResidualWorldP
     damagedFurniture,
     damagedBlocks,
     learnedRecipes: new Set(override.learnedRecipes),
+    ...(dropDamagedOnSpend ? { dropDamagedOnSpend } : {}),
   };
 };
 
@@ -5344,6 +5734,7 @@ const seedInitialState = (env: InternalEnv): SearchState | undefined => {
     const embeddedDonors = seedInitialEmbeddedDonors(env);
     const { damagedItems, damagedFurniture } = seedInitialDamagedTargets(env);
     const { rolls, pendingGroupCounts } = seedInitialPendingSources(env);
+    const dropDamagedOnSpend = computeDropDamagedOnSpend(env);
 
     root = {
       stock,
@@ -5361,6 +5752,7 @@ const seedInitialState = (env: InternalEnv): SearchState | undefined => {
       damagedFurniture,
       damagedBlocks: new Map(),
       learnedRecipes: new Set(),
+      ...(dropDamagedOnSpend ? { dropDamagedOnSpend } : {}),
     };
   }
 
@@ -5459,6 +5851,46 @@ const opChargeMicrojoules = (op: ConstructiveOp): number | undefined =>
 const opFitPart = (op: ConstructiveOp): string | undefined =>
   op.kind.tag === 'vehiclePeel' ? op.kind.fitPart : undefined;
 
+const opHousingConditionRange = (op: ConstructiveOp): readonly [number, number] | undefined =>
+  op.kind.tag === 'housingSlot' ? op.kind.conditionRange : undefined;
+
+const creditSingleItemOutput = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly itemId: string;
+  readonly outKey: string;
+  readonly delta: number;
+  readonly runs: number;
+  readonly chargeShare: number;
+  readonly energyMicrojoules?: number | undefined;
+  readonly fitPart?: string | undefined;
+  readonly housingConditionRange?: readonly [number, number] | undefined;
+}): void => {
+  const { env, s, itemId, outKey, delta, runs, chargeShare, energyMicrojoules, fitPart, housingConditionRange } =
+    params;
+  const { index, cone } = env;
+  if (
+    housingConditionRange !== undefined &&
+    housingConditionRange[0] < 1 - EPSILON &&
+    cone.coneDamagedItems.has(itemId)
+  ) {
+    addDamagedItemBin(s.damagedItems, itemId, {
+      count: delta,
+      condition: housingConditionRange[0],
+      maxCondition: housingConditionRange[1],
+    });
+  }
+  if (fitPart !== undefined && itemId === fitPart) {
+    const fitCopies = Math.min(delta, scaleAmount(1, runs, capForKey(outKey)));
+    creditConsumable({ index, s, cone, itemId, count: fitCopies, chargeShare, energyMicrojoules });
+    if (delta !== Number.POSITIVE_INFINITY && delta > fitCopies) {
+      creditConsumable({ index, s, cone, itemId, count: delta - fitCopies, chargeShare: 1 });
+    }
+  } else {
+    creditConsumable({ index, s, cone, itemId, count: delta, chargeShare: 1 });
+  }
+};
+
 const creditOpOutputs = (params: {
   readonly env: InternalEnv;
   readonly s: SearchState;
@@ -5467,9 +5899,9 @@ const creditOpOutputs = (params: {
   readonly chargeShare?: number | undefined;
   readonly energyMicrojoules?: number | undefined;
   readonly fitPart?: string | undefined;
+  readonly housingConditionRange?: readonly [number, number] | undefined;
 }): void => {
-  const { env, s, outputs, runs, chargeShare = 1, energyMicrojoules, fitPart } = params;
-  const { index, cone } = env;
+  const { env, s, outputs, runs, chargeShare = 1, energyMicrojoules, fitPart, housingConditionRange } = params;
   for (const out of outputs) {
     const delta = scaleAmount(out.amount, runs, capForKey(out.key));
     if (delta <= 0) {
@@ -5479,16 +5911,18 @@ const creditOpOutputs = (params: {
     if (!out.key.startsWith(ITEM_PFX)) {
       continue;
     }
-    const itemId = out.key.slice(ITEM_PFX.length);
-    if (fitPart !== undefined && itemId === fitPart) {
-      const fitCopies = Math.min(delta, scaleAmount(1, runs, capForKey(out.key)));
-      creditConsumable({ index, s, cone, itemId, count: fitCopies, chargeShare, energyMicrojoules });
-      if (delta !== Number.POSITIVE_INFINITY && delta > fitCopies) {
-        creditConsumable({ index, s, cone, itemId, count: delta - fitCopies, chargeShare: 1 });
-      }
-    } else {
-      creditConsumable({ index, s, cone, itemId, count: delta, chargeShare: 1 });
-    }
+    creditSingleItemOutput({
+      env,
+      s,
+      itemId: out.key.slice(ITEM_PFX.length),
+      outKey: out.key,
+      delta,
+      runs,
+      chargeShare,
+      energyMicrojoules,
+      fitPart,
+      housingConditionRange,
+    });
   }
 };
 
@@ -5507,23 +5941,35 @@ const hasSufficientInputsInState = (
   return true;
 };
 
+const hasConditionalRecipeBook = (env: InternalEnv, s: SearchState, recipeId: string): boolean => {
+  const reqBooks = env.cone.conditionalBookRecipes.get(recipeId);
+  return (
+    !reqBooks || s.learnedRecipes.has(recipeId) || reqBooks.some((b) => (s.stock.get(`${ITEM_PFX}${b}`) ?? 0) >= 1)
+  );
+};
+
+const hasRepairableDamagedBin = (s: SearchState, itemId: string, ceiling: number): boolean =>
+  (s.stock.get(`${ITEM_PFX}${itemId}`) ?? 0) >= 1 &&
+  (s.damagedItems.get(itemId) ?? []).some((b) => b.count > 0 && binUpperCondition(b) < ceiling - EPSILON);
+
+const isNoopInfiniteOp = (s: SearchState, op: ConstructiveOp): boolean =>
+  op.kind.tag !== 'itemRepair' &&
+  op.inputs.length === 0 &&
+  !op.dynamicToolModifiers &&
+  op.outputs.every((o) => (s.stock.get(o.key) ?? 0) === Number.POSITIVE_INFINITY);
+
 const checkSingleOpPreconditions = (env: InternalEnv, s: SearchState, op: ConstructiveOp): boolean => {
+  if (isNoopInfiniteOp(s, op)) {
+    return false;
+  }
   if (
-    op.inputs.length === 0 &&
-    !op.dynamicToolModifiers &&
-    op.outputs.every((o) => (s.stock.get(o.key) ?? 0) === Number.POSITIVE_INFINITY)
+    (op.kind.tag === 'recipe' || op.kind.tag === 'itemRepair') &&
+    !hasConditionalRecipeBook(env, s, op.kind.recipe.id)
   ) {
     return false;
   }
-  if (op.kind.tag === 'recipe') {
-    const reqBooks = env.cone.conditionalBookRecipes.get(op.kind.recipe.id);
-    if (
-      reqBooks &&
-      !s.learnedRecipes.has(op.kind.recipe.id) &&
-      !reqBooks.some((b) => (s.stock.get(`${ITEM_PFX}${b}`) ?? 0) >= 1)
-    ) {
-      return false;
-    }
+  if (op.kind.tag === 'itemRepair' && !hasRepairableDamagedBin(s, op.kind.itemId, op.kind.ceiling)) {
+    return false;
   }
   if (op.kind.tag === 'vehiclePeel') {
     const myRem = s.stock.get(op.inputs[0]!.key) ?? 0;
@@ -5545,7 +5991,7 @@ const expandSingleOpBranches = (
   postSpend: SearchState,
   op: ConstructiveOp,
 ): { readonly state: SearchState; readonly zeroFiniteCost: boolean }[] => {
-  if (op.kind.tag !== 'recipe') {
+  if (op.kind.tag !== 'recipe' && op.kind.tag !== 'itemRepair') {
     return stateMeetsAllStaticQualities(env, postSpend, op.qualities)
       ? [{ state: postSpend, zeroFiniteCost: true }]
       : [];
@@ -5568,6 +6014,39 @@ const expandSingleOpBranches = (
   return branches;
 };
 
+const emitItemRepairOpBranches = (params: {
+  readonly br: SearchState;
+  readonly itemId: string;
+  readonly ceiling: number;
+  readonly gain: number;
+  readonly out: SearchState[];
+}): void => {
+  const { br, itemId, ceiling, gain, out } = params;
+  if ((br.stock.get(`${ITEM_PFX}${itemId}`) ?? 0) < 1) {
+    return;
+  }
+  const qualifying = (br.damagedItems.get(itemId) ?? []).filter(
+    (b) => b.count > 0 && binUpperCondition(b) < ceiling - EPSILON,
+  );
+  for (let i = 0; i < qualifying.length; i += 1) {
+    const targetBin = qualifying[i]!;
+    const next = i === qualifying.length - 1 ? br : cloneSearchState(br);
+    const list = next.damagedItems.get(itemId);
+    const match = list?.find((b) => b.count > 0 && damagedBinMatches(b, targetBin.condition, targetBin.maxCondition));
+    if (!(list && match)) {
+      continue;
+    }
+    decrementDamagedBinEntry(next.damagedItems, itemId, list, match);
+    const nextLow = Math.min(ceiling, targetBin.condition + gain);
+    const prevHigh = binUpperCondition(targetBin);
+    const nextHigh = Math.max(prevHigh, Math.min(ceiling, prevHigh + gain));
+    if (nextLow < 1 - EPSILON) {
+      addDamagedItemBin(next.damagedItems, itemId, { count: 1, condition: nextLow, maxCondition: nextHigh });
+    }
+    out.push(next);
+  }
+};
+
 const finalizeExecutedOpBranches = (
   env: InternalEnv,
   op: ConstructiveOp,
@@ -5575,9 +6054,17 @@ const finalizeExecutedOpBranches = (
   allInputsInfinite: boolean,
 ): SearchState[] => {
   const out: SearchState[] = [];
+  if (op.kind.tag === 'itemRepair') {
+    const { itemId, ceiling, gain } = op.kind;
+    for (const { state: br } of rawBranches) {
+      emitItemRepairOpBranches({ br, itemId, ceiling, gain, out });
+    }
+    return out;
+  }
   const chargeShare = opChargeShare(op);
   const energyMicrojoules = opChargeMicrojoules(op);
   const fitPart = opFitPart(op);
+  const housingConditionRange = opHousingConditionRange(op);
   for (const { state: br, zeroFiniteCost } of rawBranches) {
     const outputs = computeDynamicOpOutputs(env, op, br);
     const runs = op.kind.tag === 'recipe' && allInputsInfinite && zeroFiniteCost ? Number.POSITIVE_INFINITY : 1;
@@ -5587,7 +6074,7 @@ const finalizeExecutedOpBranches = (
     ) {
       continue;
     }
-    creditOpOutputs({ env, s: br, outputs, runs, chargeShare, energyMicrojoules, fitPart });
+    creditOpOutputs({ env, s: br, outputs, runs, chargeShare, energyMicrojoules, fitPart, housingConditionRange });
     out.push(br);
   }
   return out;
@@ -6227,8 +6714,16 @@ const decrementDamagedTargetBin = (list: DamagedTargetBin[] | undefined, damage:
   }
 };
 
-const decrementDamagedItemBin = (list: DamagedItemBin[] | undefined, condition: number): void => {
-  const slot = list?.find((b) => b.count > 0 && Math.abs(b.condition - condition) <= EPSILON);
+const decrementDamagedItemBin = (
+  list: DamagedItemBin[] | undefined,
+  condition: number,
+  maxCondition?: number,
+): void => {
+  const slot = list?.find((b) =>
+    b.count > 0 && maxCondition !== undefined
+      ? damagedBinMatches(b, condition, maxCondition)
+      : Math.abs(b.condition - condition) <= EPSILON,
+  );
   if (slot) {
     slot.count -= 1;
   }
@@ -6323,7 +6818,7 @@ const tryEmitFiniteMeleeBlowEntry = (
       return;
     }
   } else {
-    addDamagedItemBin(next.damagedItems, entry.item, 1, nextCond);
+    addDamagedItemBin(next.damagedItems, entry.item, { count: 1, condition: nextCond });
   }
   applyBin(next, hit.damage);
   out.push(next);
@@ -6558,7 +7053,7 @@ const emitWearableActorRepairDamage = (params: {
     if (atCeiling) {
       decrementDamagedItemBin(next.damagedItems.get(itemId), atCeiling.condition);
     }
-    addDamagedItemBin(next.damagedItems, itemId, 1, nextCond);
+    addDamagedItemBin(next.damagedItems, itemId, { count: 1, condition: nextCond });
     out.push(next);
   }
 };
@@ -6591,7 +7086,7 @@ const applyAttachmentAmmoAllocation = (params: {
   if (atCeiling) {
     decrementDamagedItemBin(next.damagedItems.get(itemId), atCeiling.condition);
   }
-  addDamagedItemBin(next.damagedItems, itemId, 1, cond);
+  addDamagedItemBin(next.damagedItems, itemId, { count: 1, condition: cond });
   out.push(next);
 };
 
@@ -6897,7 +7392,8 @@ const isOpUncontested = (params: {
     env.initialPoolOverride !== undefined ||
     op.dynamicToolModifiers ||
     op.kind.tag === 'vehiclePeel' ||
-    op.kind.tag === 'firearmShot'
+    op.kind.tag === 'firearmShot' ||
+    op.kind.tag === 'itemRepair'
   ) {
     return false;
   }
@@ -7325,6 +7821,7 @@ const tryRunUncontestedOp = (
     chargeShare: opChargeShare(op),
     energyMicrojoules: opChargeMicrojoules(op),
     fitPart: opFitPart(op),
+    housingConditionRange: opHousingConditionRange(op),
   });
   if (avail === Number.POSITIVE_INFINITY) {
     exhaustedInfinite.add(op.id);
@@ -8108,13 +8605,15 @@ const computeScore = (stock: ReadonlyMap<string, number>, targetWeights: Readonl
 
 const satisfiesBundleServiceAndCables = (env: InternalEnv, s: SearchState): boolean => {
   const partNeeds = env.requiredServiceParts;
+  const partReqs = env.requiredServicePartReqs;
   const serviceQualities = env.requiredServiceQualities;
   const cablesNeed = env.cablesNeeded ?? 0;
-  if (partNeeds && partNeeds.size > 0) {
+  if ((partNeeds && partNeeds.size > 0) || (partReqs && partReqs.size > 0)) {
     return stateHasServiceNeeds({
       env,
       s,
-      partNeeds,
+      partNeeds: partNeeds ?? new Map(),
+      partReqs,
       qualities: serviceQualities ?? {},
       cablesNeeded: cablesNeed,
     });
@@ -8340,6 +8839,8 @@ const indexOpsByOutputKey = (ops: readonly ConstructiveOp[]): Map<string, Constr
     }
     if (op.kind.tag === 'vehiclePeel') {
       pushMapList(outMap, `${VEH_PEEL_PFX}${op.kind.vIdx}:${op.kind.fitId}`, op);
+    } else if (op.kind.tag === 'itemRepair') {
+      pushMapList(outMap, `${REP_ITEM_PFX}${op.kind.itemId}`, op);
     }
   }
   return outMap;
@@ -8707,11 +9208,16 @@ const witnessServiceMissingCost = (env: InternalEnv, s: SearchState, w: PowerGri
     return 0;
   }
   let missing = 0;
-  const { partNeeds, qualities } = collectUnrepairedServiceNeeds(unrepaired);
+  const { partNeeds, partReqs, qualities } = collectUnrepairedServiceNeeds(unrepaired);
   for (const [partId, need] of partNeeds) {
     const have = s.stock.get(`${ITEM_PFX}${partId}`) ?? 0;
     if (have < need) {
       missing += (need - have) * 3;
+    }
+  }
+  for (const [partId, mins] of partReqs) {
+    if ((s.stock.get(`${ITEM_PFX}${partId}`) ?? 0) >= mins.length && !stockMeetsItemConditionReqs(s, partId, mins)) {
+      missing += 3;
     }
   }
   for (const [q, lvl] of Object.entries(qualities)) {
@@ -8811,10 +9317,16 @@ const seedSingleWitnessServiceDeps = (params: {
   if (unrepaired.length === 0) {
     return;
   }
-  const { partNeeds, qualities } = collectUnrepairedServiceNeeds(unrepaired);
+  const { partNeeds, partReqs, qualities } = collectUnrepairedServiceNeeds(unrepaired);
   for (const [partId, need] of partNeeds) {
     if ((s.stock.get(`${ITEM_PFX}${partId}`) ?? 0) < need) {
       addSeed(`${ITEM_PFX}${partId}`);
+    }
+  }
+  for (const [partId, mins] of partReqs) {
+    if (!stockMeetsItemConditionReqs(s, partId, mins)) {
+      addSeed(`${ITEM_PFX}${partId}`);
+      addSeed(`${REP_ITEM_PFX}${partId}`);
     }
   }
   seedMissingServiceQualities({
@@ -9150,7 +9662,7 @@ const propagateOpInputsDeficit = (params: {
 };
 
 const opWorkstationDurationForProvider = (env: InternalEnv, op: ConstructiveOp, workFactorBonus: number): number =>
-  op.kind.tag === 'recipe'
+  op.kind.tag === 'recipe' || op.kind.tag === 'itemRepair'
     ? recipeWorkDurationSeconds(env.index.registry, op.kind.recipe, env.state.skills, workFactorBonus)
     : 1;
 
@@ -9229,7 +9741,7 @@ const evalIntermediateRecipePostSpend = (
   s: SearchState,
   op: ConstructiveOp,
 ): { readonly stationOk: boolean; readonly qualOk: boolean; readonly spentInputs: boolean } => {
-  if (op.kind.tag !== 'recipe') {
+  if (op.kind.tag !== 'recipe' && op.kind.tag !== 'itemRepair') {
     return { stationOk: true, qualOk: true, spentInputs: false };
   }
   const { recipe } = op.kind;
@@ -9276,7 +9788,7 @@ const shouldCheckIntermediateRecipeJointReadiness = (
   op: ConstructiveOp,
   opQualEntries: readonly (readonly [string, number])[] | undefined,
 ): boolean => {
-  if (op.kind.tag !== 'recipe') {
+  if (op.kind.tag !== 'recipe' && op.kind.tag !== 'itemRepair') {
     return false;
   }
   const qualCount = opQualEntries?.length ?? 0;
@@ -9314,7 +9826,7 @@ const seedIndividualMissingOpQualities = (params: {
     return false;
   }
   const opDur =
-    op.kind.tag === 'recipe'
+    op.kind.tag === 'recipe' || op.kind.tag === 'itemRepair'
       ? recipeWorkDurationSeconds(
           env.index.registry,
           op.kind.recipe,
@@ -9432,6 +9944,18 @@ const propagateFirearmShotDeficit = (
   }
 };
 
+const propagateItemRepairDeficit = (
+  env: InternalEnv,
+  s: SearchState,
+  kind: Extract<OpKind, { readonly tag: 'itemRepair' }>,
+  addNext: (k: string) => void,
+): void => {
+  propagateRecipeBookDeficit(env, s, kind.recipe.id, addNext);
+  if (!hasRepairableDamagedBin(s, kind.itemId, kind.ceiling)) {
+    addNext(`${ITEM_PFX}${kind.itemId}`);
+  }
+};
+
 const propagateOpSpecialDepsDeficit = (
   env: InternalEnv,
   s: SearchState,
@@ -9440,6 +9964,10 @@ const propagateOpSpecialDepsDeficit = (
 ): void => {
   if (op.kind.tag === 'recipe') {
     propagateRecipeBookDeficit(env, s, op.kind.recipe.id, addNext);
+    return;
+  }
+  if (op.kind.tag === 'itemRepair') {
+    propagateItemRepairDeficit(env, s, op.kind, addNext);
     return;
   }
   if (op.kind.tag === 'vehiclePeel') {
@@ -9740,6 +10268,49 @@ const propagateDeficitBackward = (params: {
   };
 };
 
+const sumUpperItemCondition = (s: SearchState, itemId: string): number => {
+  const total = s.stock.get(`${ITEM_PFX}${itemId}`) ?? 0;
+  if (total <= 0) {
+    return 0;
+  }
+  const bins = (s.damagedItems.get(itemId) ?? []).filter((b) => b.count > 0);
+  if (bins.length === 0) {
+    return total;
+  }
+  let finiteDamaged = 0;
+  let hasInfDamaged = false;
+  let sumCond = 0;
+  let maxInfCond = 0;
+  for (const b of bins) {
+    const upper = binUpperCondition(b);
+    if (b.count === Number.POSITIVE_INFINITY) {
+      hasInfDamaged = true;
+      if (upper > maxInfCond) {
+        maxInfCond = upper;
+      }
+    } else {
+      finiteDamaged += b.count;
+      sumCond += b.count * upper;
+    }
+  }
+  if (total === Number.POSITIVE_INFINITY) {
+    return hasInfDamaged ? maxInfCond + sumCond : Number.POSITIVE_INFINITY;
+  }
+  return Math.max(0, total - finiteDamaged) + sumCond;
+};
+
+const keyShowsDeficitProgress = (cur: SearchState, cand: SearchState, k: string): boolean => {
+  if (k.startsWith(VEH_PEEL_PFX)) {
+    const vKey = `${VEH_PFX}${k.slice(VEH_PEEL_PFX.length)}`;
+    return (cand.stock.get(vKey) ?? 0) < (cur.stock.get(vKey) ?? 0) - EPSILON;
+  }
+  if (k.startsWith(REP_ITEM_PFX)) {
+    const itemId = k.slice(REP_ITEM_PFX.length);
+    return sumUpperItemCondition(cand, itemId) > sumUpperItemCondition(cur, itemId) + EPSILON;
+  }
+  return (cand.stock.get(k) ?? 0) > (cur.stock.get(k) ?? 0) + EPSILON;
+};
+
 const scoreStockDeficitProgress = (
   cur: SearchState,
   cand: SearchState,
@@ -9747,14 +10318,7 @@ const scoreStockDeficitProgress = (
 ): number => {
   let score = 0;
   for (const [k, d] of distByKey) {
-    if (k.startsWith(VEH_PEEL_PFX)) {
-      const vKey = `${VEH_PFX}${k.slice(VEH_PEEL_PFX.length)}`;
-      if ((cand.stock.get(vKey) ?? 0) < (cur.stock.get(vKey) ?? 0) - EPSILON) {
-        score += 100 / (1 + d);
-      }
-      continue;
-    }
-    if ((cand.stock.get(k) ?? 0) > (cur.stock.get(k) ?? 0) + EPSILON) {
+    if (keyShowsDeficitProgress(cur, cand, k)) {
       score += 100 / (1 + d);
     }
   }
@@ -10798,6 +11362,12 @@ const seedBundleServiceDeficits = (params: {
       addSeed(`${ITEM_PFX}${partId}`);
     }
   }
+  for (const [partId, mins] of env.requiredServicePartReqs ?? []) {
+    if (!stockMeetsItemConditionReqs(s, partId, mins)) {
+      addSeed(`${ITEM_PFX}${partId}`);
+      addSeed(`${REP_ITEM_PFX}${partId}`);
+    }
+  }
   for (const [furnId, need] of env.requiredSurvivingFurniture ?? []) {
     seedSurvivingFurnitureDeficit({ env, s, furnId, need, addSeed });
   }
@@ -11125,6 +11695,11 @@ const dropsRequiredEntities = (env: InternalEnv, cur: SearchState, ch: SearchSta
 const dropsRequiredServiceParts = (env: InternalEnv, cur: SearchState, ch: SearchState): boolean => {
   for (const [partId, need] of env.requiredServiceParts ?? []) {
     if ((cur.stock.get(`${ITEM_PFX}${partId}`) ?? 0) >= need && (ch.stock.get(`${ITEM_PFX}${partId}`) ?? 0) < need) {
+      return true;
+    }
+  }
+  for (const [partId, mins] of env.requiredServicePartReqs ?? []) {
+    if (stockMeetsItemConditionReqs(cur, partId, mins) && !stockMeetsItemConditionReqs(ch, partId, mins)) {
       return true;
     }
   }
@@ -11526,14 +12101,23 @@ const runBundleGreedy = (params: {
   });
 };
 
+const resolveQueryServicePartReqs = (
+  query: Pick<ConstructiveBundleQuery, 'requiredServiceParts' | 'requiredServicePartRequirements'>,
+): Map<string, number[]> =>
+  groupPartRequirements(
+    query.requiredServicePartRequirements ??
+      (query.requiredServiceParts ?? []).map((item) => ({ item, minCondition: 0 })),
+  );
+
 const buildBundleCone = (params: {
   readonly query: ConstructiveBundleQuery;
   readonly reqEntities: ReadonlyMap<string, number>;
   readonly reqServiceParts: ReadonlyMap<string, number>;
+  readonly reqServicePartReqs: ReadonlyMap<string, readonly number[]>;
   readonly reqSurvivingFurniture: ReadonlyMap<string, number>;
   readonly neededLiquidList: readonly string[];
 }): { readonly cone: ConeData; readonly lockedByGroup: Map<string, Map<number, number>> } => {
-  const { query, reqEntities, reqServiceParts, reqSurvivingFurniture, neededLiquidList } = params;
+  const { query, reqEntities, reqServiceParts, reqServicePartReqs, reqSurvivingFurniture, neededLiquidList } = params;
   const { index, world, state, cablesNeeded, lockedChoices } = query;
   const cone = createEmptyCone();
   const lockedByGroup = buildLockedGroupMap(world, lockedChoices, cone.trackedChoiceGroups);
@@ -11550,6 +12134,11 @@ const buildBundleCone = (params: {
   for (const [partId, need] of reqServiceParts) {
     cone.targetWeights.set(`${ITEM_PFX}${partId}`, need);
     builder.queueKey(`${ITEM_PFX}${partId}`);
+  }
+  for (const [partId, mins] of reqServicePartReqs) {
+    if (mins.some((m) => m > 0)) {
+      builder.registerServicePartCondition(partId);
+    }
   }
   if (query.requiredServiceQualities) {
     builder.registerQualities(query.requiredServiceQualities, false);
@@ -11757,6 +12346,7 @@ interface OptimalUnconstrainedWitness {
 interface PreparedBundleShape {
   readonly reqEntities: ReadonlyMap<string, number>;
   readonly reqServiceParts: ReadonlyMap<string, number>;
+  readonly reqServicePartReqs: ReadonlyMap<string, readonly number[]>;
   readonly reqServiceQualities: Readonly<Record<string, number>> | undefined;
   readonly reqSurvivingFurniture: ReadonlyMap<string, number>;
   readonly neededLiquidList: readonly string[];
@@ -11813,6 +12403,7 @@ const buildBundleShapeBaseEnv = (params: {
   repairTargetMode: false,
   requiredEntities: params.shape.reqEntities,
   requiredServiceParts: params.shape.reqServiceParts,
+  requiredServicePartReqs: params.shape.reqServicePartReqs,
   requiredServiceQualities: params.shape.reqServiceQualities,
   requiredSurvivingFurniture: params.shape.reqSurvivingFurniture,
   cablesNeeded: params.cablesNeeded,
@@ -11891,7 +12482,7 @@ const canonicalWitnessSigForGroup = (w: PowerGridWitness, groupId: string): stri
     .join(',');
   const reqs = [...w.requiredCraftedEntities].sort(compareCodeUnits).join(',');
   const svcs = w.requiredServiceNodes
-    .map((sn) => `${sn.furniture}=${sn.parts.join('+')}`)
+    .map((sn) => `${sn.furniture}=${serializePartRequirements(sn.partRequirements)}`)
     .sort(compareCodeUnits)
     .join(';');
   const liqs = [...w.tankLiquids].sort(compareCodeUnits).join(',');
@@ -12776,15 +13367,20 @@ export const createConstructiveBundleSession = (session: {
     readonly query: Omit<ConstructiveBundleQuery, 'index' | 'world' | 'state'>;
     readonly reqEntities: Map<string, number>;
     readonly reqServiceParts: Map<string, number>;
+    readonly reqServicePartReqs: Map<string, number[]>;
     readonly reqSurvivingFurniture: Map<string, number>;
     readonly finiteLiquidList: readonly string[];
   }): PreparedBundleShape => {
-    const { query, reqEntities, reqServiceParts, reqSurvivingFurniture, finiteLiquidList } = params;
+    const { query, reqEntities, reqServiceParts, reqServicePartReqs, reqSurvivingFurniture, finiteLiquidList } = params;
     const qualsKey = Object.entries(query.requiredServiceQualities ?? {})
       .sort(([a], [b]) => compareCodeUnits(a, b))
       .map(([q, lvl]) => `${q}=${lvl}`)
       .join(',');
-    const shapeKey = `${serializeCountMap(reqEntities)}|${query.cablesNeeded > 0 ? 1 : 0}|${finiteLiquidList.join(',')}|${serializeCountMap(reqServiceParts)}|${qualsKey}|${serializeCountMap(reqSurvivingFurniture)}`;
+    const reqsKey = serializePartRequirements(
+      query.requiredServicePartRequirements ??
+        (query.requiredServiceParts ?? []).map((item) => ({ item, minCondition: 0 })),
+    );
+    const shapeKey = `${serializeCountMap(reqEntities)}|${query.cablesNeeded > 0 ? 1 : 0}|${finiteLiquidList.join(',')}|${serializeCountMap(reqServiceParts)}|${reqsKey}|${qualsKey}|${serializeCountMap(reqSurvivingFurniture)}`;
     let shape = shapes.get(shapeKey);
     if (shape) {
       return shape;
@@ -12793,6 +13389,7 @@ export const createConstructiveBundleSession = (session: {
       query: { ...query, index, world, state, lockedChoices: [] },
       reqEntities,
       reqServiceParts,
+      reqServicePartReqs,
       reqSurvivingFurniture,
       neededLiquidList: finiteLiquidList,
     });
@@ -12812,6 +13409,7 @@ export const createConstructiveBundleSession = (session: {
       repairTargetMode: false,
       requiredEntities: reqEntities,
       requiredServiceParts: reqServiceParts,
+      requiredServicePartReqs: reqServicePartReqs,
       requiredServiceQualities: query.requiredServiceQualities,
       requiredSurvivingFurniture: reqSurvivingFurniture,
       cablesNeeded: query.cablesNeeded > 0 ? 1 : 0,
@@ -12822,6 +13420,7 @@ export const createConstructiveBundleSession = (session: {
     shape = {
       reqEntities,
       reqServiceParts,
+      reqServicePartReqs,
       reqServiceQualities: query.requiredServiceQualities,
       reqSurvivingFurniture,
       neededLiquidList: finiteLiquidList,
@@ -12920,6 +13519,7 @@ export const createConstructiveBundleSession = (session: {
     }
     const reqEntities = countStringEntries(query.requiredCraftedEntities);
     const reqServiceParts = countStringEntries(query.requiredServiceParts);
+    const reqServicePartReqs = resolveQueryServicePartReqs(query);
     const reqSurvivingFurniture = countStringEntries(query.requiredSurvivingFurniture);
     const neededLiquidList = [...query.neededLiquids].sort(compareCodeUnits);
     const finiteLiquidList = neededLiquidList.filter((l) => !state.replenishingLiquids.has(l));
@@ -12927,6 +13527,7 @@ export const createConstructiveBundleSession = (session: {
       query,
       reqEntities,
       reqServiceParts,
+      reqServicePartReqs,
       reqSurvivingFurniture,
       finiteLiquidList,
     });
@@ -13045,6 +13646,7 @@ export const solveConstructiveBundle = (query: ConstructiveBundleQuery): Constru
   }
   const reqEntities = countStringEntries(requiredCraftedEntities);
   const reqServiceParts = countStringEntries(query.requiredServiceParts);
+  const reqServicePartReqs = resolveQueryServicePartReqs(query);
   const reqSurvivingFurniture = countStringEntries(query.requiredSurvivingFurniture);
   const neededLiquidList = [...neededLiquids].sort(compareCodeUnits);
   const finiteLiquidList = neededLiquidList.filter((l) => !state.replenishingLiquids.has(l));
@@ -13052,6 +13654,7 @@ export const solveConstructiveBundle = (query: ConstructiveBundleQuery): Constru
     query,
     reqEntities,
     reqServiceParts,
+    reqServicePartReqs,
     reqSurvivingFurniture,
     neededLiquidList,
   });
@@ -13074,6 +13677,7 @@ export const solveConstructiveBundle = (query: ConstructiveBundleQuery): Constru
     repairTargetMode: false,
     requiredEntities: reqEntities,
     requiredServiceParts: reqServiceParts,
+    requiredServicePartReqs: reqServicePartReqs,
     requiredServiceQualities: query.requiredServiceQualities,
     requiredSurvivingFurniture: reqSurvivingFurniture,
     cablesNeeded,
@@ -14011,11 +14615,14 @@ const addClaimedRole = (registry: Registry, roles: Set<string>, role: string | u
 
 const collectOpTrainingRoles = (index: StaticReachabilityIndex, op: ConstructiveOp, roles: Set<string>): void => {
   const { registry } = index;
-  if (op.kind.tag === 'recipe') {
+  if (op.kind.tag === 'recipe' || op.kind.tag === 'itemRepair') {
     for (const r of Object.keys(op.kind.recipe.skills)) {
       addClaimedRole(registry, roles, r);
     }
     addClaimedRole(registry, roles, op.kind.recipe.skillUnlock?.skill);
+    if (op.kind.tag === 'itemRepair') {
+      addClaimedRole(registry, roles, op.kind.recipe.repair?.skill);
+    }
   } else if (op.kind.tag === 'disassembly') {
     addClaimedRole(registry, roles, op.kind.def.disassembly?.skill);
   } else if (op.kind.tag === 'furnTakeApart') {
