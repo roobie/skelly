@@ -1655,7 +1655,14 @@ describe('runtime-faithful capability validation', () => {
         ({ code }) => code,
       ),
     ).toContain('holdout-floor-workbench');
-    sawSalvage.registry.templates.get('fixture_saw_shed')!.palette.S!.items![0]!.count = 2;
+    sawSalvage.registry.templates.get('fixture_saw_shed')!.palette.S = {
+      furniture: 'fixture_box',
+      items: [
+        { item: 'hand_saw', count: 2 },
+        { item: 'hammer', count: 1 },
+        { item: 'nails', count: 20 },
+      ],
+    };
     expect(checkHoldoutStructuralFloor(sawSalvage.registry, sawSalvage.mutatedScenario, start).issues).toEqual([]);
 
     // Mutation 3 (isolated essential-shelter exclusion): marking plank chair fixed fails holdout-floor-plank.
