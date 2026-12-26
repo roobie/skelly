@@ -3270,6 +3270,7 @@ interface SubsetLiquidResolution {
 
 interface ExclusiveResourceSolver {
   readonly hasExclusiveSources: boolean;
+  readonly liquidVolumeMicrolitres: ReadonlyMap<string, number>;
   readonly resourceGroupIds: ReadonlySet<string>;
   readonly variantResourceKey: (groupId: string, variant: number) => string;
   readonly maxCablesForChoices: (chosenChoices: readonly ExclusiveTag[]) => number;
@@ -3718,6 +3719,7 @@ const buildExclusiveResourceSolver = (input: PowerEvaluationInput): ExclusiveRes
   if (!hasExclusiveSources) {
     return {
       hasExclusiveSources: false,
+      liquidVolumeMicrolitres: input.liquidVolumeMicrolitres,
       resourceGroupIds: new Set(),
       variantResourceKey: () => '',
       maxCablesForChoices: () => input.cableCount,
@@ -3762,6 +3764,7 @@ const buildExclusiveResourceSolver = (input: PowerEvaluationInput): ExclusiveRes
     });
     return {
       hasExclusiveSources: true,
+      liquidVolumeMicrolitres: input.liquidVolumeMicrolitres,
       resourceGroupIds: analysis.choiceDependentGroups,
       variantResourceKey: analysis.variantResourceKey,
       maxCablesForChoices: () => directCables,
@@ -4602,6 +4605,7 @@ const buildExclusiveResourceSolver = (input: PowerEvaluationInput): ExclusiveRes
 
   return {
     hasExclusiveSources: true,
+    liquidVolumeMicrolitres: input.liquidVolumeMicrolitres,
     resourceGroupIds: choiceDependentGroups,
     variantResourceKey,
     maxCablesForChoices,
@@ -4947,24 +4951,79 @@ const solarUsefulCopies = (params: {
   return Math.max(copies, solarDarkRechargeCopies({ outputWatts, demand, segments, minRoundTripEff }));
 };
 
+const recordFiniteGeneratorNode = (
+  node: ResolvedNode,
+  liquidVolumeMicrolitres: ReadonlyMap<string, number>,
+  maxWhPerLitreByLiquid: Map<string, number>,
+): number => {
+  if (!node.canProduce || node.device.kind !== 'generator') {
+    return 0;
+  }
+  const { outputWatts, burnLitresPerGameHour, tank } = node.device;
+  if (outputWatts <= EPSILON || burnLitresPerGameHour <= EPSILON) {
+    return 0;
+  }
+  const whPerLitre = outputWatts / burnLitresPerGameHour;
+  const ownWh = node.fuelLitres > EPSILON ? node.fuelLitres * whPerLitre : 0;
+  const liq = tank?.liquid;
+  if (liq !== undefined) {
+    const vol = liquidVolumeMicrolitres.get(liq) ?? 0;
+    if (vol > EPSILON && Number.isFinite(vol) && whPerLitre > (maxWhPerLitreByLiquid.get(liq) ?? 0)) {
+      maxWhPerLitreByLiquid.set(liq, whPerLitre);
+    }
+  }
+  return ownWh;
+};
+
+const computeFiniteGeneratorMaxWh = (
+  nodeGroups: readonly (readonly ResolvedNode[])[],
+  liquidVolumeMicrolitres: ReadonlyMap<string, number>,
+): number => {
+  let totalWh = 0;
+  const maxWhPerLitreByLiquid = new Map<string, number>();
+  for (const nodes of nodeGroups) {
+    for (const node of nodes) {
+      totalWh += recordFiniteGeneratorNode(node, liquidVolumeMicrolitres, maxWhPerLitreByLiquid);
+    }
+  }
+  for (const [liq, whPerLitre] of maxWhPerLitreByLiquid) {
+    const volLitres = (liquidVolumeMicrolitres.get(liq) ?? 0) / MICROLITRES_PER_LITRE;
+    totalWh += volLitres * whPerLitre;
+  }
+  return totalWh;
+};
+
 const batteryUsefulCopies = (params: {
   readonly capacityWh: number;
+  readonly chargeEfficiency: number;
   readonly dischargeEfficiency: number;
   readonly demand: number;
   readonly segments: readonly PowerPhaseSegment[];
   readonly hasProducer: boolean;
   readonly hasWeakProducer: boolean;
+  readonly finiteGeneratorMaxWh: number;
 }): { readonly copies: number; readonly capped: boolean } => {
-  const { capacityWh, dischargeEfficiency, demand, segments, hasProducer, hasWeakProducer } = params;
+  const {
+    capacityWh,
+    chargeEfficiency,
+    dischargeEfficiency,
+    demand,
+    segments,
+    hasProducer,
+    hasWeakProducer,
+    finiteGeneratorMaxWh,
+  } = params;
   if (!hasProducer || capacityWh <= EPSILON || dischargeEfficiency <= EPSILON) {
     return { copies: 0, capped: false };
   }
-  const cycleSeconds = segments.reduce((sum, seg) => sum + seg.durationGameSeconds, 0) || SECONDS_PER_DAY;
-  const maxDayWh = (demand * cycleSeconds) / 3600 / dischargeEfficiency;
-  const raw = Math.max(1, Math.ceil(maxDayWh / capacityWh));
   if (hasWeakProducer) {
     return { copies: MAX_CRAFTED_BATTERY_COPIES, capped: true };
   }
+  const cycleSeconds = segments.reduce((sum, seg) => sum + seg.durationGameSeconds, 0) || SECONDS_PER_DAY;
+  const maxDayWh = (demand * cycleSeconds) / 3600 / dischargeEfficiency;
+  const maxFiniteGenChargeWh =
+    finiteGeneratorMaxWh > EPSILON && chargeEfficiency > EPSILON ? finiteGeneratorMaxWh * chargeEfficiency : 0;
+  const raw = Math.max(1, Math.ceil(Math.max(maxDayWh, maxFiniteGenChargeWh) / capacityWh));
   return { copies: Math.min(MAX_CRAFTED_BATTERY_COPIES, raw), capped: raw > MAX_CRAFTED_BATTERY_COPIES };
 };
 
@@ -4975,19 +5034,31 @@ const maxUsefulCopiesForProvider = (params: {
   readonly hasBattery: boolean;
   readonly hasProducer: boolean;
   readonly hasWeakProducer?: boolean | undefined;
+  readonly finiteGeneratorMaxWh?: number | undefined;
   readonly minRoundTripEff: number;
 }): { readonly copies: number; readonly capped: boolean } => {
-  const { provider, totalDemandWatts, segments, hasBattery, hasProducer, hasWeakProducer, minRoundTripEff } = params;
+  const {
+    provider,
+    totalDemandWatts,
+    segments,
+    hasBattery,
+    hasProducer,
+    hasWeakProducer,
+    finiteGeneratorMaxWh,
+    minRoundTripEff,
+  } = params;
   const demand = Math.max(EPSILON, totalDemandWatts);
   const { device } = provider;
   if (device.kind === 'battery') {
     return batteryUsefulCopies({
       capacityWh: device.capacityWh,
+      chargeEfficiency: device.chargeEfficiency,
       dischargeEfficiency: device.dischargeEfficiency,
       demand,
       segments,
       hasProducer,
       hasWeakProducer: hasWeakProducer === true,
+      finiteGeneratorMaxWh: finiteGeneratorMaxWh ?? 0,
     });
   }
   if (!provider.canProduce) {
@@ -5018,6 +5089,7 @@ const craftedProvidersAsComponents = (params: {
   readonly hasBattery: boolean;
   readonly hasProducer: boolean;
   readonly hasWeakProducer: boolean;
+  readonly finiteGeneratorMaxWh: number;
   readonly minRoundTripEff: number;
   readonly maxCables: number;
 }): { readonly components: BuiltComponent[]; readonly copyCapByFurniture: Map<string, number> } => {
@@ -5028,6 +5100,7 @@ const craftedProvidersAsComponents = (params: {
     hasBattery,
     hasProducer,
     hasWeakProducer,
+    finiteGeneratorMaxWh,
     minRoundTripEff,
     maxCables,
   } = params;
@@ -5047,6 +5120,7 @@ const craftedProvidersAsComponents = (params: {
       hasBattery,
       hasProducer,
       hasWeakProducer,
+      finiteGeneratorMaxWh,
       minRoundTripEff,
     });
     const limit = Math.min(maxCables, copies);
@@ -7406,14 +7480,19 @@ const collectBoundedWiredCandidates = (params: {
   readonly target: ResolvedNode;
   readonly extraWiredCandidates: readonly ResolvedNode[];
   readonly segments: readonly PowerPhaseSegment[];
+  readonly liquidVolumeMicrolitres: ReadonlyMap<string, number>;
 }): {
   readonly activeCandidates: ResolvedNode[];
   readonly maxCopies: number[];
   readonly suffixMax: number[];
   readonly cappedIndices: number[];
 } => {
-  const { placedNodes, target, extraWiredCandidates, segments } = params;
+  const { placedNodes, target, extraWiredCandidates, segments, liquidVolumeMicrolitres } = params;
   const profile = subsetDemandProfile(placedNodes, target, extraWiredCandidates, segments);
+  const finiteGeneratorMaxWh = computeFiniteGeneratorMaxWh(
+    [placedNodes, extraWiredCandidates],
+    liquidVolumeMicrolitres,
+  );
   const activeCandidates: ResolvedNode[] = [];
   const maxCopies: number[] = [];
   const cappedIndices: number[] = [];
@@ -7425,6 +7504,7 @@ const collectBoundedWiredCandidates = (params: {
       hasBattery: profile.hasBattery,
       hasProducer: profile.hasProducer,
       hasWeakProducer: profile.hasWeakProducer,
+      finiteGeneratorMaxWh,
       minRoundTripEff: profile.minRoundTripEff,
     });
     if (bound.copies <= 0) {
@@ -7537,6 +7617,7 @@ const evaluateConcreteSubset = (params: EvaluateConcreteSubsetParams): ConcreteS
     target,
     extraWiredCandidates,
     segments,
+    liquidVolumeMicrolitres: params.resourceSolver.liquidVolumeMicrolitres,
   });
   if (activeCandidates.length === 0) {
     return {
@@ -8665,6 +8746,7 @@ interface GlobalDemandProfile {
   readonly hasBattery: boolean;
   readonly hasProducer: boolean;
   readonly hasWeakProducer: boolean;
+  readonly finiteGeneratorMaxWh: number;
   readonly minRoundTripEff: number;
 }
 
@@ -8781,6 +8863,17 @@ const probeSocketCopiesBeyondCapFeasible = (params: {
   return probe.feasible || probe.unproven;
 };
 
+const targetFiniteGeneratorMaxWh = (ctx: PowerEvalContext, baseComponent: BuiltComponent | undefined): number => {
+  const groups: (readonly ResolvedNode[])[] = [ctx.craftedProviders];
+  if (baseComponent) {
+    groups.push(baseComponent.nodes);
+  }
+  for (const h of ctx.usefulPlacedHelpers) {
+    groups.push(h.nodes);
+  }
+  return computeFiniteGeneratorMaxWh(groups, ctx.input.liquidVolumeMicrolitres);
+};
+
 const isCraftedSocketProviderCapped = (params: {
   readonly ctx: PowerEvalContext;
   readonly target: ResolvedNode;
@@ -8789,6 +8882,7 @@ const isCraftedSocketProviderCapped = (params: {
   readonly targetDemand: number;
   readonly maxCables: number;
   readonly hasWeakProducer: boolean;
+  readonly finiteGeneratorMaxWh: number;
   readonly witnesses: readonly PowerGridWitness[];
   readonly baseNodeIds: ReadonlySet<string>;
   readonly baseChoiceKeys: ReadonlySet<string>;
@@ -8802,6 +8896,7 @@ const isCraftedSocketProviderCapped = (params: {
     targetDemand,
     maxCables,
     hasWeakProducer,
+    finiteGeneratorMaxWh,
     witnesses,
     baseNodeIds,
     baseChoiceKeys,
@@ -8818,6 +8913,7 @@ const isCraftedSocketProviderCapped = (params: {
     hasBattery: ctx.globalDemand.hasBattery,
     hasProducer: ctx.globalDemand.hasProducer,
     hasWeakProducer,
+    finiteGeneratorMaxWh,
     minRoundTripEff: ctx.globalDemand.minRoundTripEff,
   });
   if (!(bound.capped || bound.copies > emitted)) {
@@ -8870,6 +8966,7 @@ const isSocketHelperCappedForTarget = (
     ? ctx.resourceSolver.maxCablesForChoices(baseComponent.exclusiveChoices)
     : ctx.input.cableCount;
   const hasWeakProducer = targetHasWeakProducerNode(ctx, baseComponent, targetDemand);
+  const finiteGeneratorMaxWh = targetFiniteGeneratorMaxWh(ctx, baseComponent);
   const baseNodeIds = new Set(baseComponent ? baseComponent.nodes.map((n) => n.id) : [target.id]);
   const baseChoiceKeys = new Set(
     (baseComponent?.exclusiveChoices ?? []).map((t) => `${t.group}:${t.variant}:${t.minCount ?? 1}`),
@@ -8886,6 +8983,7 @@ const isSocketHelperCappedForTarget = (
       targetDemand,
       maxCables,
       hasWeakProducer,
+      finiteGeneratorMaxWh,
       witnesses,
       baseNodeIds,
       baseChoiceKeys,
@@ -9958,12 +10056,17 @@ const computeGlobalCraftedDemandProfile = (
   const hasWeakProducer =
     placedComponents.some((comp) => comp.nodes.some((n) => isWeakProducerNode(n, totalDemandWatts, segments))) ||
     craftedProviders.some((cp) => isWeakProducerNode(cp, totalDemandWatts, segments));
+  const finiteGeneratorMaxWh = computeFiniteGeneratorMaxWh(
+    [...placedComponents.map((comp) => comp.nodes), craftedProviders],
+    input.liquidVolumeMicrolitres,
+  );
   return {
     totalDemandWatts,
     maxCompetingSum: acc.maxCompetingSum,
     hasBattery: acc.hasBattery,
     hasProducer: acc.hasProducer,
     hasWeakProducer,
+    finiteGeneratorMaxWh,
     minRoundTripEff: acc.minRoundTripEff === Number.POSITIVE_INFINITY ? 0 : acc.minRoundTripEff,
   };
 };
@@ -9993,6 +10096,7 @@ export const evaluatePowerState = (input: PowerEvaluationInput): PowerEvaluation
       hasBattery: globalDemand.hasBattery,
       hasProducer: globalDemand.hasProducer,
       hasWeakProducer: globalDemand.hasWeakProducer,
+      finiteGeneratorMaxWh: globalDemand.finiteGeneratorMaxWh,
       minRoundTripEff: globalDemand.minRoundTripEff,
       maxCables: input.cableCount,
     });

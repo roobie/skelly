@@ -2806,23 +2806,36 @@ const powerWitnessSignaturesChanged = (prev: PowerEvaluation, next: PowerEvaluat
   return false;
 };
 
+const witnessSatisfiesSurvivingCounts = (
+  surviving: ReadonlyMap<string, number> | undefined,
+  neededCounts: ReadonlyMap<string, number>,
+): boolean => {
+  if (!surviving) {
+    return false;
+  }
+  for (const [fId, need] of neededCounts) {
+    if ((surviving.get(fId) ?? 0) < need) {
+      return false;
+    }
+  }
+  return true;
+};
+
 const survivingFurnitureSatisfied = (
-  minSurviving: ReadonlyMap<string, number> | undefined,
+  baseRes: ConstructiveBundleResult,
   relevantSurviving: readonly string[],
 ): boolean => {
-  if (!minSurviving) {
+  const { frontierWitnesses } = baseRes;
+  if (!frontierWitnesses || frontierWitnesses.length === 0 || frontierWitnesses.length !== baseRes.liquidMaps.length) {
     return false;
   }
   const neededCounts = new Map<string, number>();
   for (const fId of relevantSurviving) {
     neededCounts.set(fId, (neededCounts.get(fId) ?? 0) + 1);
   }
-  for (const [fId, need] of neededCounts) {
-    if ((minSurviving.get(fId) ?? 0) < need) {
-      return false;
-    }
-  }
-  return true;
+  return frontierWitnesses.every((bucket) =>
+    bucket.some((witness) => witnessSatisfiesSurvivingCounts(witness.survivingFurniture, neededCounts)),
+  );
 };
 
 const buildBundleBaseKey = (req: ConstructedBundleRequest): string => {
@@ -2874,7 +2887,7 @@ const createMemoizedBundleResolver = (
     if (relevantSurviving.length === 0) {
       return baseRes;
     }
-    if (!baseRes.unproven && survivingFurnitureSatisfied(baseRes.survivingFurnitureMin, relevantSurviving)) {
+    if (!baseRes.unproven && survivingFurnitureSatisfied(baseRes, relevantSurviving)) {
       return baseRes;
     }
     const fullKey = `${baseKey}|${relevantSurviving.join(',')}`;

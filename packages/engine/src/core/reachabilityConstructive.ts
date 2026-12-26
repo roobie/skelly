@@ -149,12 +149,17 @@ export interface ConstructiveBundleQuery {
   readonly requiredSurvivingFurniture?: readonly string[] | undefined;
 }
 
+export interface ConstructiveBundleWitnessSummary {
+  readonly availableCables: number;
+  readonly survivingFurniture: ReadonlyMap<string, number> | undefined;
+}
+
 export interface ConstructiveBundleResult {
   readonly feasible: boolean;
   readonly unproven: boolean;
   readonly liquidMaps: readonly ReadonlyMap<string, number>[];
   readonly destructibleFurnitureInCone?: ReadonlySet<string> | undefined;
-  readonly survivingFurnitureMin?: ReadonlyMap<string, number> | undefined;
+  readonly frontierWitnesses?: readonly (readonly ConstructiveBundleWitnessSummary[])[] | undefined;
 }
 
 export interface ConstructiveRecipeWitnessQuery {
@@ -9994,11 +9999,13 @@ const seedBundleEntityDeficits = (env: InternalEnv, s: SearchState, addSeed: (k:
   }
 };
 
+const LIQUID_PRE_BUNDLE_DIST_OFFSET = 1000;
+
 const seedBundleCableAndLiquidDeficits = (
   env: InternalEnv,
   s: SearchState,
-  includeLiquids: boolean,
-  addSeed: (k: string) => void,
+  liquidSeedDist: number | undefined,
+  addSeed: (k: string, dist?: number) => void,
 ): void => {
   if ((env.cablesNeeded ?? 0) > 0 && totalCablesInStock(env.index, s.stock) < env.cablesNeeded!) {
     for (const cableId of env.index.cableItems) {
@@ -10007,11 +10014,11 @@ const seedBundleCableAndLiquidDeficits = (
       }
     }
   }
-  if (!includeLiquids) {
+  if (liquidSeedDist === undefined) {
     return;
   }
   for (const liq of env.neededLiquidList ?? []) {
-    addSeed(`${LIQ_PFX}${liq}`);
+    addSeed(`${LIQ_PFX}${liq}`, liquidSeedDist);
   }
 };
 
@@ -10032,22 +10039,23 @@ const computeBundleDeficit = (
   env: InternalEnv,
   deficitIndex: RecipeDeficitIndex,
   s: SearchState,
-  includeLiquids: boolean,
+  liquidSeedDist: number | undefined,
 ): RecipeDeficit => {
   const distByKey = new Map<string, number>();
   const activeGroups = new Set<string>();
   const requiredChoiceVariants = new Set<string>();
   const queue: string[] = [];
-  const addSeed = (k: string) => {
-    if (!distByKey.has(k)) {
-      distByKey.set(k, 0);
+  const addSeed = (k: string, dist = 0) => {
+    const prev = distByKey.get(k);
+    if (prev === undefined || dist < prev) {
+      distByKey.set(k, dist);
       queue.push(k);
     }
   };
   seedBundleChoiceDeficits(env, s, activeGroups, requiredChoiceVariants);
   seedBundleEntityDeficits(env, s, addSeed);
   seedBundleServiceDeficits(env, s, addSeed);
-  seedBundleCableAndLiquidDeficits(env, s, includeLiquids, addSeed);
+  seedBundleCableAndLiquidDeficits(env, s, liquidSeedDist, addSeed);
   return propagateDeficitBackward({
     env,
     deficitIndex,
@@ -10453,7 +10461,7 @@ const runBundleGreedyPhaseA = (params: {
       return undefined;
     }
     seen.add(sig);
-    const deficit = computeBundleDeficit(env, deficitIndex, cur, false);
+    const deficit = computeBundleDeficit(env, deficitIndex, cur, undefined);
     const next = pickBundlePhaseAStep({ env, cur, deficit, deficitIndex, seen });
     if (!next) {
       break;
@@ -10698,7 +10706,7 @@ const runBundleGreedyPhaseB = (params: {
       break;
     }
     liqSeen.add(sig);
-    const liqDeficit = computeBundleDeficit(env, deficitIndex, cur, true);
+    const liqDeficit = computeBundleDeficit(env, deficitIndex, cur, 0);
     const next = pickBundlePhaseBStep({ env, cur, liqDeficit, deficitIndex, liqSeen, batchSingleLiq });
     if (!next) {
       break;
@@ -10906,7 +10914,11 @@ const exploreBundleDfs = (ctx: BundleDfsContext, cur: SearchState): boolean => {
     ctx.exhausted = true;
     return true;
   }
-  const deficit = computeBundleDeficit(ctx.env, ctx.deficitIndex, cur, ctx.hasFiniteLiquids && satisfied);
+  let liquidSeedDist: number | undefined;
+  if (ctx.hasFiniteLiquids) {
+    liquidSeedDist = satisfied ? 0 : LIQUID_PRE_BUNDLE_DIST_OFFSET;
+  }
+  const deficit = computeBundleDeficit(ctx.env, ctx.deficitIndex, cur, liquidSeedDist);
   return exploreBundleChoicesOrOps(ctx, cur, deficit);
 };
 
@@ -10947,17 +10959,21 @@ const allPositiveCapVariants = (group: PlacementChoiceGroup): ProjectedVariant[]
 
 interface CachedChoicesBundleEntry {
   readonly solvedAtCables: number;
-  readonly minAvailableCables: number;
   readonly result: ConstructiveBundleResult;
+}
+
+interface OptimalUnconstrainedWitnessRecord {
+  readonly availableCables: number;
+  readonly survivingFurniture: ReadonlyMap<string, number> | undefined;
+  readonly committedPicks: ReadonlyMap<string, ReadonlyMap<number, number>>;
+  readonly pendingGroupCounts: ReadonlyMap<string, number>;
 }
 
 interface OptimalUnconstrainedWitness {
   readonly result: ConstructiveBundleResult;
   readonly solvedAtCables: number;
-  readonly availableCables: number;
   readonly hitsZeroCableDual: boolean;
-  readonly committedPicks: ReadonlyMap<string, ReadonlyMap<number, number>>;
-  readonly pendingGroupCounts: ReadonlyMap<string, number>;
+  readonly witnesses: readonly OptimalUnconstrainedWitnessRecord[];
 }
 
 interface PreparedBundleShape {
@@ -11447,125 +11463,116 @@ const snapshotDestructibleFurniture = (
   return out;
 };
 
-const mergeMaxSurvivingCounts = (target: Map<string, number>, candidate: ReadonlyMap<string, number>): void => {
-  for (const [fId, cnt] of candidate) {
-    if (cnt > (target.get(fId) ?? 0)) {
-      target.set(fId, cnt);
+const MAX_WITNESSES_PER_FRONTIER_POINT = 16;
+
+interface BundleWitnessRecord {
+  readonly availableCables: number;
+  readonly survivingFurniture: ReadonlyMap<string, number> | undefined;
+  readonly state: SearchState | undefined;
+}
+
+const survivingMapDominates = (
+  a: ReadonlyMap<string, number> | undefined,
+  b: ReadonlyMap<string, number> | undefined,
+): boolean => {
+  if (!b) {
+    return true;
+  }
+  if (!a) {
+    return false;
+  }
+  for (const [fId, cnt] of b) {
+    if ((a.get(fId) ?? 0) < cnt) {
+      return false;
     }
   }
+  return true;
 };
 
-const mergeParetoFrontierTie = (params: {
-  readonly index: number;
-  readonly frontierSurviving: Map<string, number>[];
-  readonly frontierCables: number[];
-  readonly frontierStates: SearchState[] | undefined;
-  readonly survivingSnap: Map<string, number> | undefined;
-  readonly availableCables: number;
-  readonly state: SearchState;
-}): void => {
-  const { index, frontierSurviving, frontierCables, frontierStates, survivingSnap, availableCables, state } = params;
-  if (survivingSnap) {
-    mergeMaxSurvivingCounts(frontierSurviving[index]!, survivingSnap);
+const witnessRecordDominates = (
+  a: BundleWitnessRecord,
+  b: BundleWitnessRecord,
+  preserveChoiceProvenance: boolean,
+): boolean => {
+  if (preserveChoiceProvenance) {
+    return false;
   }
-  if (availableCables > frontierCables[index]!) {
-    frontierCables[index] = availableCables;
-    if (frontierStates) {
-      frontierStates[index] = cloneSearchState(state);
+  return a.availableCables >= b.availableCables && survivingMapDominates(a.survivingFurniture, b.survivingFurniture);
+};
+
+const appendFrontierTieWitness = (params: {
+  readonly bucket: BundleWitnessRecord[];
+  readonly candidate: BundleWitnessRecord;
+  readonly preserveChoiceProvenance: boolean;
+}): void => {
+  const { bucket, candidate, preserveChoiceProvenance } = params;
+  for (const existing of bucket) {
+    if (witnessRecordDominates(existing, candidate, preserveChoiceProvenance)) {
+      return;
     }
+  }
+  if (!preserveChoiceProvenance) {
+    for (let i = bucket.length - 1; i >= 0; i -= 1) {
+      if (witnessRecordDominates(candidate, bucket[i]!, false)) {
+        bucket.splice(i, 1);
+      }
+    }
+  }
+  if (bucket.length < MAX_WITNESSES_PER_FRONTIER_POINT) {
+    bucket.push(candidate);
   }
 };
 
 const pruneDominatedParetoEntries = (params: {
   readonly frontier: number[][];
-  readonly frontierSurviving: Map<string, number>[];
-  readonly frontierCables: number[];
-  readonly frontierStates: SearchState[] | undefined;
+  readonly frontierWitnesses: BundleWitnessRecord[][];
   readonly vec: readonly number[];
-  readonly hasSurviving: boolean;
 }): void => {
-  const { frontier, frontierSurviving, frontierCables, frontierStates, vec, hasSurviving } = params;
+  const { frontier, frontierWitnesses, vec } = params;
   for (let i = frontier.length - 1; i >= 0; i -= 1) {
     if (vec.every((v, idx) => v >= frontier[i]![idx]! - EPSILON)) {
       frontier.splice(i, 1);
-      frontierCables.splice(i, 1);
-      if (hasSurviving) {
-        frontierSurviving.splice(i, 1);
-      }
-      frontierStates?.splice(i, 1);
+      frontierWitnesses.splice(i, 1);
     }
   }
 };
 
-const recordParetoLiquidsWithSurviving = (params: {
+const recordParetoLiquidsWithWitnesses = (params: {
   readonly frontier: number[][];
-  readonly frontierSurviving: Map<string, number>[];
-  readonly frontierCables: number[];
-  readonly frontierStates: SearchState[] | undefined;
+  readonly frontierWitnesses: BundleWitnessRecord[][];
   readonly vec: number[];
-  readonly survivingSnap: Map<string, number> | undefined;
-  readonly availableCables: number;
-  readonly state: SearchState;
+  readonly record: BundleWitnessRecord;
+  readonly preserveChoiceProvenance: boolean;
 }): { readonly added: boolean; readonly truncated: boolean } => {
-  const { frontier, frontierSurviving, frontierCables, frontierStates, vec, survivingSnap, availableCables, state } =
-    params;
+  const { frontier, frontierWitnesses, vec, record, preserveChoiceProvenance } = params;
   for (let j = 0; j < frontier.length; j += 1) {
     const existing = frontier[j]!;
     if (existing.every((v, i) => v >= vec[i]! - EPSILON)) {
       if (vec.every((v, i) => v >= existing[i]! - EPSILON)) {
-        mergeParetoFrontierTie({
-          index: j,
-          frontierSurviving,
-          frontierCables,
-          frontierStates,
-          survivingSnap,
-          availableCables,
-          state,
+        appendFrontierTieWitness({
+          bucket: frontierWitnesses[j]!,
+          candidate: record,
+          preserveChoiceProvenance,
         });
       }
       return { added: false, truncated: false };
     }
   }
-  pruneDominatedParetoEntries({
-    frontier,
-    frontierSurviving,
-    frontierCables,
-    frontierStates,
-    vec,
-    hasSurviving: survivingSnap !== undefined,
-  });
+  pruneDominatedParetoEntries({ frontier, frontierWitnesses, vec });
   if (frontier.length >= MAX_BUNDLE_LIQUID_FRONTIER) {
     return { added: false, truncated: true };
   }
   frontier.push(vec);
-  frontierCables.push(availableCables);
-  if (survivingSnap) {
-    frontierSurviving.push(survivingSnap);
-  }
-  frontierStates?.push(cloneSearchState(state));
+  frontierWitnesses.push([record]);
   return { added: true, truncated: false };
 };
 
-const minSurvivingAcrossFrontier = (
-  destructibleList: readonly string[],
-  snaps: readonly ReadonlyMap<string, number>[],
-): Map<string, number> | undefined => {
-  if (destructibleList.length === 0 || snaps.length === 0) {
-    return undefined;
-  }
-  const out = new Map<string, number>();
-  for (const fId of destructibleList) {
-    let minVal = Number.POSITIVE_INFINITY;
-    for (const snap of snaps) {
-      const cnt = snap.get(fId) ?? 0;
-      if (cnt < minVal) {
-        minVal = cnt;
-      }
-    }
-    out.set(fId, minVal === Number.POSITIVE_INFINITY ? 0 : minVal);
-  }
-  return out;
-};
+const toFrontierWitnessSummaries = (
+  records: readonly (readonly BundleWitnessRecord[])[],
+): readonly (readonly ConstructiveBundleWitnessSummary[])[] =>
+  records.map((bucket) =>
+    bucket.map((r) => ({ availableCables: r.availableCables, survivingFurniture: r.survivingFurniture })),
+  );
 
 const parseCommittedPicksMap = (raw: ReadonlyMap<string, number>): Map<string, Map<number, number>> => {
   const byGroup = new Map<string, Map<number, number>>();
@@ -11646,10 +11653,10 @@ const canOverlayLockedChoicesOnWitness = (params: {
   readonly world: WorldSources;
   readonly rev: WorldExclusiveReverseIndex;
   readonly shape: PreparedBundleShape;
-  readonly opt: OptimalUnconstrainedWitness;
+  readonly witness: OptimalUnconstrainedWitnessRecord;
   readonly relevantLockedByGroup: ReadonlyMap<string, ReadonlyMap<number, number>>;
 }): boolean => {
-  const { world, rev, shape, opt, relevantLockedByGroup } = params;
+  const { world, rev, shape, witness, relevantLockedByGroup } = params;
   const ordered = [...relevantLockedByGroup.keys()];
   if (ordered.some((gId) => rev.childParentMulti.has(gId) || !world.placementChoiceGroups.has(gId))) {
     return false;
@@ -11658,8 +11665,8 @@ const canOverlayLockedChoicesOnWitness = (params: {
   const pending = new Map<string, number>();
   const committed = new Map<string, Map<number, number>>();
   for (const gId of ordered) {
-    pending.set(gId, shape.baseRelevantGroups.has(gId) ? (opt.pendingGroupCounts.get(gId) ?? 0) : 0);
-    committed.set(gId, new Map(opt.committedPicks.get(gId)));
+    pending.set(gId, shape.baseRelevantGroups.has(gId) ? (witness.pendingGroupCounts.get(gId) ?? 0) : 0);
+    committed.set(gId, new Map(witness.committedPicks.get(gId)));
   }
   return ordered.every((gId) =>
     applyLockedGroupOverlayStep({
@@ -11670,6 +11677,24 @@ const canOverlayLockedChoicesOnWitness = (params: {
       pending,
     }),
   );
+};
+
+const filterFrontierWitnessesForCables = (
+  frontierWitnesses: readonly (readonly ConstructiveBundleWitnessSummary[])[] | undefined,
+  cablesNeeded: number,
+): readonly (readonly ConstructiveBundleWitnessSummary[])[] | undefined => {
+  if (!frontierWitnesses || frontierWitnesses.length === 0) {
+    return undefined;
+  }
+  const filtered: ConstructiveBundleWitnessSummary[][] = [];
+  for (const bucket of frontierWitnesses) {
+    const kept = bucket.filter((w) => w.availableCables >= cablesNeeded);
+    if (kept.length === 0) {
+      return undefined;
+    }
+    filtered.push(kept);
+  }
+  return filtered;
 };
 
 const lookupCachedChoicesBundle = (
@@ -11686,11 +11711,14 @@ const lookupCachedChoicesBundle = (
     if (entry.result.unproven) {
       continue;
     }
-    if (entry.result.feasible && entry.solvedAtCables <= cablesNeeded && cablesNeeded <= entry.minAvailableCables) {
-      return entry.result;
-    }
     if (!entry.result.feasible && entry.solvedAtCables <= cablesNeeded) {
       return entry.result;
+    }
+    if (entry.result.feasible && entry.solvedAtCables <= cablesNeeded) {
+      const filtered = filterFrontierWitnessesForCables(entry.result.frontierWitnesses, cablesNeeded);
+      if (filtered) {
+        return { ...entry.result, frontierWitnesses: filtered };
+      }
     }
   }
   return undefined;
@@ -11698,7 +11726,6 @@ const lookupCachedChoicesBundle = (
 
 interface BundleCoreRunOutcome {
   readonly result: ConstructiveBundleResult;
-  readonly minAvailableCables: number;
   readonly unconstrainedOptimal: OptimalUnconstrainedWitness | undefined;
 }
 
@@ -11707,22 +11734,34 @@ const buildOptimalUnconstrainedWitness = (params: {
   readonly result: ConstructiveBundleResult;
   readonly finiteLiquidList: readonly string[];
   readonly frontier: readonly (readonly number[])[];
-  readonly frontierStates: readonly SearchState[] | undefined;
-  readonly zeroLiquidState: SearchState | undefined;
+  readonly frontierWitnesses: readonly (readonly BundleWitnessRecord[])[];
+  readonly zeroLiquidWitness: BundleWitnessRecord | undefined;
   readonly liquidDuals: readonly DualEvaluator[] | undefined;
   readonly root: SearchState;
 }): OptimalUnconstrainedWitness | undefined => {
-  const { env, result, finiteLiquidList, frontier, frontierStates, zeroLiquidState, liquidDuals, root } = params;
+  const { env, result, finiteLiquidList, frontier, frontierWitnesses, zeroLiquidWitness, liquidDuals, root } = params;
   if (!(env.trackAllPicks && result.feasible && !result.unproven)) {
     return undefined;
   }
-  let winState: SearchState | undefined;
+  let sourceRecords: readonly BundleWitnessRecord[] = [];
   if (finiteLiquidList.length === 0) {
-    winState = zeroLiquidState;
+    sourceRecords = zeroLiquidWitness ? [zeroLiquidWitness] : [];
   } else if (frontier.length === 1) {
-    winState = frontierStates?.[0];
+    sourceRecords = frontierWitnesses[0] ?? [];
   }
-  if (!winState?.allCommittedPicks) {
+  const witnesses: OptimalUnconstrainedWitnessRecord[] = [];
+  for (const rec of sourceRecords) {
+    if (!rec.state?.allCommittedPicks) {
+      continue;
+    }
+    witnesses.push({
+      availableCables: rec.availableCables,
+      survivingFurniture: rec.survivingFurniture,
+      committedPicks: parseCommittedPicksMap(rec.state.allCommittedPicks),
+      pendingGroupCounts: new Map(rec.state.pendingGroupCounts),
+    });
+  }
+  if (witnesses.length === 0) {
     return undefined;
   }
   let hitsZeroCableDual = finiteLiquidList.length === 0;
@@ -11732,14 +11771,12 @@ const buildOptimalUnconstrainedWitness = (params: {
   }
   // Any completed (`!unproven`) unconstrained solve with a single dominating frontier point yields the
   // exact global optimum over all choice commitments at `env.cablesNeeded` (and all higher cable counts
-  // up to `availableCables`), even when the linear dual relaxation is loose.
+  // achieved by the matched witness), even when the linear dual relaxation is loose.
   return {
     result,
     solvedAtCables: env.cablesNeeded ?? 0,
-    availableCables: totalCablesInStock(env.index, winState.stock),
     hitsZeroCableDual,
-    committedPicks: parseCommittedPicksMap(winState.allCommittedPicks),
-    pendingGroupCounts: new Map(winState.pendingGroupCounts),
+    witnesses,
   };
 };
 
@@ -11767,19 +11804,14 @@ const runBundleSolverCore = (params: {
   if (!(root && normalizeState(env, root, uncontestedOps))) {
     return {
       result: { feasible: false, unproven: false, liquidMaps: [] },
-      minAvailableCables: 0,
       unconstrainedOptimal: undefined,
     };
   }
 
   const frontier: number[][] = [];
-  const frontierSurviving: Map<string, number>[] = [];
-  const frontierCables: number[] = [];
-  const frontierStates: SearchState[] | undefined = env.trackAllPicks ? [] : undefined;
+  const frontierWitnesses: BundleWitnessRecord[][] = [];
   const destructibleList = [...destructibleFurnitureInCone];
-  let zeroLiquidSurviving: Map<string, number> | undefined;
-  let zeroLiquidCables = 0;
-  let zeroLiquidState: SearchState | undefined;
+  let zeroLiquidWitness: BundleWitnessRecord | undefined;
   let feasible = false;
   let frontierTruncated = false;
   let cachedLiquidDuals: readonly DualEvaluator[] | undefined;
@@ -11790,25 +11822,22 @@ const runBundleSolverCore = (params: {
     }
     feasible = true;
     const snap = destructibleList.length > 0 ? snapshotDestructibleFurniture(env, s, destructibleList) : undefined;
-    const availCables = totalCablesInStock(env.index, s.stock);
+    const record: BundleWitnessRecord = {
+      availableCables: totalCablesInStock(env.index, s.stock),
+      survivingFurniture: snap,
+      state: env.trackAllPicks ? cloneSearchState(s) : undefined,
+    };
     if (finiteLiquidList.length === 0) {
-      zeroLiquidSurviving = snap;
-      zeroLiquidCables = availCables;
-      if (env.trackAllPicks) {
-        zeroLiquidState = cloneSearchState(s);
-      }
+      zeroLiquidWitness = record;
       return true;
     }
     const vec = finiteLiquidList.map((liq) => s.stock.get(`${LIQ_PFX}${liq}`) ?? 0);
-    const rec = recordParetoLiquidsWithSurviving({
+    const rec = recordParetoLiquidsWithWitnesses({
       frontier,
-      frontierSurviving,
-      frontierCables,
-      frontierStates,
+      frontierWitnesses,
       vec,
-      survivingSnap: snap,
-      availableCables: availCables,
-      state: s,
+      record,
+      preserveChoiceProvenance: env.trackAllPicks === true,
     });
     if (rec.truncated) {
       frontierTruncated = true;
@@ -11827,34 +11856,30 @@ const runBundleSolverCore = (params: {
       replenishingLiquids: env.state.replenishingLiquids,
       frontier,
     });
-    let survivingFurnitureMin: ReadonlyMap<string, number> | undefined;
-    let minAvailableCables = 0;
+    let witnessSummaries: readonly (readonly ConstructiveBundleWitnessSummary[])[] | undefined;
     if (formatted.feasible && !formatted.unproven) {
-      survivingFurnitureMin =
-        finiteLiquidList.length === 0
-          ? zeroLiquidSurviving
-          : minSurvivingAcrossFrontier(destructibleList, frontierSurviving);
-      minAvailableCables =
-        finiteLiquidList.length === 0
-          ? zeroLiquidCables
-          : frontierCables.reduce((min, v) => Math.min(min, v), Number.POSITIVE_INFINITY);
+      if (finiteLiquidList.length === 0) {
+        witnessSummaries = zeroLiquidWitness ? toFrontierWitnessSummaries([[zeroLiquidWitness]]) : undefined;
+      } else {
+        witnessSummaries = toFrontierWitnessSummaries(frontierWitnesses);
+      }
     }
     const result: ConstructiveBundleResult = {
       ...formatted,
       destructibleFurnitureInCone,
-      survivingFurnitureMin,
+      frontierWitnesses: witnessSummaries,
     };
     const unconstrainedOptimal = buildOptimalUnconstrainedWitness({
       env,
       result,
       finiteLiquidList,
       frontier,
-      frontierStates,
-      zeroLiquidState,
+      frontierWitnesses,
+      zeroLiquidWitness,
       liquidDuals: cachedLiquidDuals,
       root,
     });
-    return { result, minAvailableCables, unconstrainedOptimal };
+    return { result, unconstrainedOptimal };
   };
 
   if (noteSolution(root)) {
@@ -11922,6 +11947,30 @@ const runBundleSolverCore = (params: {
   return buildResult(dfsCtx.exhausted);
 };
 
+const attachNeededReplenishingLiquids = (
+  result: ConstructiveBundleResult,
+  neededLiquidList: readonly string[],
+  replenishingLiquids: ReadonlySet<string>,
+): ConstructiveBundleResult => {
+  if (!result.feasible || result.liquidMaps.length === 0) {
+    return result;
+  }
+  const neededReplenishing = neededLiquidList.filter((liq) => replenishingLiquids.has(liq));
+  if (neededReplenishing.length === 0) {
+    return result;
+  }
+  return {
+    ...result,
+    liquidMaps: result.liquidMaps.map((baseMap) => {
+      const next = new Map(baseMap);
+      for (const liq of neededReplenishing) {
+        next.set(liq, Number.POSITIVE_INFINITY);
+      }
+      return next;
+    }),
+  };
+};
+
 /**
  * Creates a per-wave constructive bundle solver session over an immutable `(index, world, state)` snapshot.
  * Reuses each bundle shape's backward cone, relevant choice-group/budget projections, contention partition,
@@ -11950,10 +11999,9 @@ export const createConstructiveBundleSession = (session: {
     readonly reqEntities: Map<string, number>;
     readonly reqServiceParts: Map<string, number>;
     readonly reqSurvivingFurniture: Map<string, number>;
-    readonly neededLiquidList: readonly string[];
     readonly finiteLiquidList: readonly string[];
   }): PreparedBundleShape => {
-    const { query, reqEntities, reqServiceParts, reqSurvivingFurniture, neededLiquidList, finiteLiquidList } = params;
+    const { query, reqEntities, reqServiceParts, reqSurvivingFurniture, finiteLiquidList } = params;
     const qualsKey = Object.entries(query.requiredServiceQualities ?? {})
       .sort(([a], [b]) => compareCodeUnits(a, b))
       .map(([q, lvl]) => `${q}=${lvl}`)
@@ -11968,7 +12016,7 @@ export const createConstructiveBundleSession = (session: {
       reqEntities,
       reqServiceParts,
       reqSurvivingFurniture,
-      neededLiquidList,
+      neededLiquidList: finiteLiquidList,
     });
     const { relevantBudgets: baseRelevantBudgets, relevantGroups: baseRelevantGroups } =
       collectRelevantExclusiveSources(world, baseCone, skipReplenishing);
@@ -11998,7 +12046,7 @@ export const createConstructiveBundleSession = (session: {
       reqServiceParts,
       reqServiceQualities: query.requiredServiceQualities,
       reqSurvivingFurniture,
-      neededLiquidList,
+      neededLiquidList: finiteLiquidList,
       finiteLiquidList,
       baseCone,
       skipReplenishing,
@@ -12043,17 +12091,30 @@ export const createConstructiveBundleSession = (session: {
     if (
       relevantLockedByGroup.size > 0 &&
       opt &&
-      cablesNeeded <= opt.availableCables &&
-      (shape.finiteLiquidList.length === 0 || cablesNeeded >= opt.solvedAtCables || opt.hitsZeroCableDual) &&
-      canOverlayLockedChoicesOnWitness({
-        world,
-        rev,
-        shape,
-        opt,
-        relevantLockedByGroup,
-      })
+      (shape.finiteLiquidList.length === 0 || cablesNeeded >= opt.solvedAtCables || opt.hitsZeroCableDual)
     ) {
-      return opt.result;
+      const matching = opt.witnesses.filter(
+        (witness) =>
+          cablesNeeded <= witness.availableCables &&
+          canOverlayLockedChoicesOnWitness({
+            world,
+            rev,
+            shape,
+            witness,
+            relevantLockedByGroup,
+          }),
+      );
+      if (matching.length > 0) {
+        return {
+          ...opt.result,
+          frontierWitnesses: [
+            matching.map((w) => ({
+              availableCables: w.availableCables,
+              survivingFurniture: w.survivingFurniture,
+            })),
+          ],
+        };
+      }
     }
     return undefined;
   };
@@ -12089,7 +12150,6 @@ export const createConstructiveBundleSession = (session: {
       reqEntities,
       reqServiceParts,
       reqSurvivingFurniture,
-      neededLiquidList,
       finiteLiquidList,
     });
     const projected = projectLockedChoicesForShape({
@@ -12109,7 +12169,7 @@ export const createConstructiveBundleSession = (session: {
       relevantLockedByGroup: projected.relevantLockedByGroup,
     });
     if (fastHit) {
-      return fastHit;
+      return attachNeededReplenishingLiquids(fastHit, neededLiquidList, state.replenishingLiquids);
     }
 
     const { cone, relevantGroups } = buildQueryConeAndGroups(shape, projected.relevantLockedByGroup);
@@ -12178,7 +12238,7 @@ export const createConstructiveBundleSession = (session: {
       uncontestedOps: shape.uncontestedOps,
       deficitIndex: shape.deficitIndex,
       destructibleFurnitureInCone: shape.destructibleFurnitureInCone,
-      neededLiquidList,
+      neededLiquidList: finiteLiquidList,
       finiteLiquidList,
       getLiquidDuals,
       getBundleDuals,
@@ -12186,14 +12246,13 @@ export const createConstructiveBundleSession = (session: {
     const list = shape.cacheByChoices.get(projected.cacheKey) ?? [];
     list.push({
       solvedAtCables: query.cablesNeeded,
-      minAvailableCables: outcome.minAvailableCables,
       result: outcome.result,
     });
     shape.cacheByChoices.set(projected.cacheKey, list);
     if (outcome.unconstrainedOptimal && !shape.unconstrainedOptimal) {
       shape.unconstrainedOptimal = outcome.unconstrainedOptimal;
     }
-    return outcome.result;
+    return attachNeededReplenishingLiquids(outcome.result, neededLiquidList, state.replenishingLiquids);
   };
 };
 
