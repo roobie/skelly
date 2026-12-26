@@ -129,7 +129,8 @@ export const job = (game: DriveGame, fittingId: string, spare?: Item): void => {
   if (refusal !== undefined) {
     throw new Error(refusalText(refusal));
   }
-  run(game, () => vehicleOf(game).work === undefined);
+  // A track takes far more of the clock than a wheel.
+  run(game, () => vehicleOf(game).work === undefined, 40_000);
 };
 
 /** Takes every wheel of `sites` off; returns what came off each. */
@@ -138,6 +139,10 @@ export const takeOff = (game: DriveGame, sites: readonly string[]): Map<string, 
     sites.map((id) => {
       const { item } = vehicleOf(game).fittings.find((fitting) => fitting.id === id)!;
       job(game, id);
+      // A build with more of these than the ground in reach holds: the player carries each off as it comes.
+      if (sites.length > 8) {
+        game.inventory.consume(item);
+      }
       return [id, item] as const;
     }),
   );
@@ -203,7 +208,7 @@ export const lean = (game: DriveGame, ground: (x: number, z: number) => number):
 
 /** Every corner of the parts `pick` names, in the world. */
 export const corners = (game: DriveGame, pick: (fittingId: string) => boolean = () => true): Vec3[] =>
-  projectBuild(registry, game.inventory.vehicles, s, game.id)
+  projectBuild(game.inventory.registry, game.inventory.vehicles, s, game.id)
     .filter(({ fittingId }) => pick(fittingId))
     .flatMap(({ hulls }) => hulls.flatMap(({ vertices }) => [...vertices]));
 
