@@ -58,13 +58,17 @@ export const apertureShapes = (entities: BlockEntities, nonWindowSolid: SolidAt,
         return [...touchedWindows(entities, min, max)].some((entity) => {
           const definition = entities.defOf(entity);
           const head = [...max] as Vec3;
-          head[1] -= definition.window!.passageLeewayMetres / blockSize;
+          const leeway = definition.window!.passageLeewayMetres / blockSize;
+          head[1] -= leeway;
+          const rail = definition.window!.frameWidthBlocks;
           // The frame's bottom rail is no ledge of its own: a body that steps onto the wall under it would need a
-          // second whole step to clear it, into the top of the opening. So the feet pass the frame by its width.
-          const feet = [...min] as Vec3;
-          feet[1] += definition.window!.frameWidthBlocks + CONTACT_SKIN;
+          // second whole step to clear it, into the top of the opening. So the rail lets by the feet of a body that
+          // fits between the rails, once they are up at its base.
+          const stepsOverSill =
+            basis.height - leeway <= entity.size[1] - 2 * rail && min[1] >= entity.pos[1] - CONTACT_SKIN;
           return windowParts(entity, definition, 1, entities.boardingOf(entity)).some(({ kind, box }) => {
-            if (kind === 'curtain' || (entity.window!.open && kind !== 'frame')) {
+            const bottomRail = kind === 'frame' && box.center[1] + box.size[1] / 2 <= rail + CONTACT_SKIN;
+            if (kind === 'curtain' || (entity.window!.open && kind !== 'frame') || (bottomRail && stepsOverSill)) {
               return false;
             }
             const c = Math.cos(box.rotationY);
@@ -80,7 +84,7 @@ export const apertureShapes = (entities: BlockEntities, nonWindowSolid: SolidAt,
               (Math.abs(s) * box.size[0] + Math.abs(c) * box.size[2]) / 2,
             ];
             return intersects(
-              kind === 'frame' ? feet : min,
+              min,
               head,
               center.map((v, axis) => v - half[axis]!) as Vec3,
               center.map((v, axis) => v + half[axis]!) as Vec3,

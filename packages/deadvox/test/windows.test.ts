@@ -294,10 +294,15 @@ describe('fitted windows', () => {
     expect(cross(clearance / 2)).toBe(true);
   });
 
+  // What the fixture's opening lets by, rail to rail, and the head's leeway.
+  const opening = registry.furniture.get('window_test_low_back')!.size[1] - 2 * pane.frameWidthBlocks;
+  const headLeeway = pane.passageLeewayMetres / 0.5;
+
   it.each([
-    ['lets a body that fits step out over a wall a step high', 1, true],
-    ['stops it at a wall one block higher than a step', 2, false],
-  ])('%s', (_rule, wallBlocks, out) => {
+    ['lets a body that fits step out over a wall a step high', 1, opening, true],
+    ['stops it at a wall one block higher than a step', 2, opening, false],
+    ['stops a body just too tall for the opening', 1, opening + headLeeway + pane.frameWidthBlocks / 2, false],
+  ])('%s', (_rule, wallBlocks, height, out) => {
     const inventory = new Inventory(registry);
     const { entities } = inventory;
     const type = 'window_test_low_back';
@@ -312,8 +317,7 @@ describe('fitted windows', () => {
       pos: [size[0] / 2, CONTACT_SKIN, 3] as Vec3,
       vel: [0, 0, 0] as Vec3,
       halfWidth: 0.6,
-      // Fits the opening, but not raised a second step inside it, so the rail cannot be climbed as a ledge.
-      height: 4.2,
+      height,
       onGround: true,
     };
     const params = { gravity: 30, stepHeight: 1, terrainShapeOf: apertureShapes(entities, solid, 0.5) };
@@ -322,6 +326,24 @@ describe('fitted windows', () => {
       stepBody(body, 1 / 60, solid, params);
     }
     expect(body.pos[2] < 0).toBe(out);
+  });
+
+  it('lands a body on the whole height of the upper rail', () => {
+    const { entities, entity } = make();
+    const top = entity.pos[1] + entity.size[1];
+    const body = {
+      pos: [entity.size[0] / 2, top + 1, entity.size[2] / 2] as Vec3,
+      vel: [0, 0, 0] as Vec3,
+      halfWidth: 0.6,
+      height: 2,
+      onGround: false,
+    };
+    const params = { gravity: 30, stepHeight: 0, terrainShapeOf: apertureShapes(entities, () => false, 0.5) };
+    for (let frame = 0; frame < 60; frame++) {
+      stepBody(body, 1 / 60, () => false, params);
+    }
+    expect(body.onGround).toBe(true);
+    expect(body.pos[1]).toBeGreaterThan(top - CONTACT_SKIN);
   });
 
   it('targets an open pane where drawn, but never targets the hole after it breaks', () => {
