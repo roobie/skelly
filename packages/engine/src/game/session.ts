@@ -2598,11 +2598,6 @@ export const createSession = (options: SessionOptions) => {
           .map(([id, actor]) => [id, actor.body] as const),
       enemy: standingEnemy,
       sight: (from, id, look) => actorSystem.sightLine(from, id, look),
-      locking: ({ lockSound }, pivot) => {
-        if (lockSound !== undefined) {
-          playNoisyWorldSound(lockSound, pivot);
-        }
-      },
       fire: ({ from, rangeBlocks, kind, ...line }) =>
         actorSystem.fireBeam({ ...line, origin: from, damageKind: kind, rangeMetres: rangeBlocks * s }),
     });
@@ -4352,6 +4347,7 @@ export const createSession = (options: SessionOptions) => {
       return wonByControlledCharacter;
     },
     power,
+    turretWhines: () => turrets.whines(),
     /** Where each powered lamp's light is walled off, for the picture to drop it by. */
     lampReach,
     skyFields,

@@ -36,8 +36,6 @@ const range = ({ type = TURRET, facing = 'n', tip }: Placing = {}, origins: Vec3
   const enemies = new Map<number, Body>();
   const hidden = new Set<number>();
   const shot: { id: number; time: number }[] = [];
-  /** When each lock began. */
-  const locked: number[] = [];
   const origin: { sight: Vec3[]; fire: Vec3[] } = { sight: [], fire: [] };
   /** What each shot was given to fly. */
   const flown: SightLine[] = [];
@@ -74,7 +72,6 @@ const range = ({ type = TURRET, facing = 'n', tip }: Placing = {}, origins: Vec3
       const distance = Math.hypot(...to);
       return world.line ?? { direction: to.map((value) => value / distance) as Vec3, distance };
     },
-    locking: () => locked.push(time),
     fire: ({ from, direction, rangeBlocks }) => {
       origin.fire.push(from);
       flown.push({ direction, distance: rangeBlocks });
@@ -95,7 +92,7 @@ const range = ({ type = TURRET, facing = 'n', tip }: Placing = {}, origins: Vec3
     enemies,
     hidden,
     shot,
-    locked,
+    whines: () => turrets.whines(),
     origin,
     player,
     world,
@@ -267,21 +264,6 @@ describe('turning, locking and firing', () => {
     expect(yard.shot[0]!.time - restored).toBeGreaterThanOrEqual(turretSpec.lockSimSeconds - 1e-6);
   });
 
-  it('tells of a lock once, a whole lock before its first shot, and of the next lock on the same target', () => {
-    const yard = range();
-    yard.add(1, feet(8));
-    yard.run(turretSpec.lockSimSeconds + 2 * turretSpec.intervalSimSeconds + 1);
-    expect(yard.shot.length).toBeGreaterThan(1);
-    expect(yard.locked).toHaveLength(1);
-    // The step that begins the lock counts toward it.
-    expect(yard.shot[0]!.time - yard.locked[0]!).toBeCloseTo(turretSpec.lockSimSeconds - DT, 6);
-    yard.hidden.add(1);
-    yard.run(1);
-    yard.hidden.delete(1);
-    yard.run(1);
-    expect(yard.locked).toHaveLength(2);
-  });
-
   it('never fires on a target that goes behind a wall between two looks', () => {
     const yard = range();
     // Level with the pivot, so the head is on it from the first look and its lock fills between two looks.
@@ -377,6 +359,76 @@ describe('turning, locking and firing', () => {
     expect(spared.fired).toEqual(spared.uids);
     const killed = bothReady(true);
     expect(killed.fired).toEqual([killed.uids[0]]);
+  });
+});
+
+describe('the whine of a lock', () => {
+  /** What whines after each step, by key. */
+  const heard = (yard: ReturnType<typeof range>, seconds: number): string[][] =>
+    Array.from({ length: Math.round(seconds / DT) }, () => {
+      yard.run(DT);
+      return yard.whines().map(({ key }) => key);
+    });
+
+  it('sounds from each of two turrets that lock at once, at its own head', () => {
+    const yard = range({}, [
+      [0, 0, 0],
+      [2, 0, 0],
+    ]);
+    yard.add(1, feet(16));
+    const together = heard(yard, 2).find((keys) => keys.length === 2);
+    expect(new Set(together).size).toBe(2);
+    yard.reload();
+    yard.hidden.add(1);
+    yard.run(1);
+    yard.hidden.delete(1);
+    for (let step = 0; step < 40 && yard.whines().length < 2; step++) {
+      yard.run(DT);
+    }
+    const [left, right] = yard.whines();
+    expect(left!.pos).toEqual(yard.pivot);
+    expect(right!.pos).toEqual([yard.pivot[0]! + 2, yard.pivot[1], yard.pivot[2]]);
+  });
+
+  it('is one voice from the start of a lock to its shot, and none while the turret fires on', () => {
+    const yard = range();
+    yard.add(1, feet(8));
+    const steps = heard(yard, turretSpec.lockSimSeconds + 2 * turretSpec.intervalSimSeconds + 1);
+    expect(yard.shot.length).toBeGreaterThan(1);
+    const sounding = steps.flatMap((keys, step) => (keys.length > 0 ? [step] : []));
+    expect(new Set(steps.flat()).size).toBe(1);
+    // The step that begins the lock counts toward it, and the one that fills it fires.
+    expect(sounding.length * DT).toBeCloseTo(turretSpec.lockSimSeconds - DT, 6);
+    expect((sounding.at(-1)! + 2) * DT).toBeCloseTo(yard.shot[0]!.time, 6);
+  });
+
+  it('stops when a flickering target is lost, so one turret never has two', () => {
+    const yard = range();
+    yard.place(1, { ahead: 8 });
+    let locks = 0;
+    for (let round = 0; round < 6; round++) {
+      yard.hidden.delete(1);
+      const shown = heard(yard, turretSpec.lockSimSeconds - 2 * DT);
+      locks += shown.some((keys) => keys.length > 0) ? 1 : 0;
+      expect(shown.every((keys) => keys.length <= 1)).toBe(true);
+      yard.hidden.add(1);
+      // A target is given up on the next look, a quarter of a second away at most.
+      expect(heard(yard, 0.25).at(-1)).toEqual([]);
+    }
+    expect(locks).toBeGreaterThan(1);
+    expect(yard.shot).toEqual([]);
+  });
+
+  it('stops on the step on which the power goes', () => {
+    const yard = range();
+    yard.add(1, feet(8));
+    for (let step = 0; step < 40 && yard.whines().length === 0; step++) {
+      yard.run(DT);
+    }
+    expect(yard.whines()).toHaveLength(1);
+    yard.world.powered = false;
+    yard.run(DT);
+    expect(yard.whines()).toEqual([]);
   });
 });
 

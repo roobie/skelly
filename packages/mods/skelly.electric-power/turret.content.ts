@@ -313,11 +313,9 @@ export default {
         'A laser turret locks on: a relay closes and its bank charges with a whine that climbs into the shot.',
       gain: 0.12,
       referenceMetres: 3,
-      // The whine and the lock it ends with take the same time.
       pitchJitter: [1, 1],
-      gainJitter: [0.9, 1],
-      // A target that keeps slipping from view starts the lock over and over.
-      minIntervalSimSeconds: 0.35,
+      gainJitter: [1, 1],
+      minIntervalSimSeconds: 0,
       category: 'world',
       noise: { enabled: false, radiusMetres: 1 },
       variants: ['assets/audio/laser-turret-lock-01.ogg'],

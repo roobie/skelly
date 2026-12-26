@@ -162,6 +162,7 @@ import {
   faceCell,
   NOT_LOADED,
   OutwardSearch,
+  type PoweredSound,
   panelFor,
   pickFace,
   placementCells,
@@ -4587,12 +4588,17 @@ const startPlayWith = (
     }
   };
 
-  const worldLoops = (): WorldLoop[] =>
-    (session.power?.sounds() ?? []).map(({ key, sound, pos }) => ({
+  const worldLoops = (): WorldLoop[] => {
+    const loopOf = ({ key, sound, pos }: Pick<PoweredSound, 'key' | 'sound' | 'pos'>): WorldLoop => ({
       key,
       event: sound,
       positionMetres: pos.map((v) => v * s) as Vec3,
-    }));
+    });
+    return [
+      ...(session.power?.sounds() ?? []).map(loopOf),
+      ...session.turretWhines().map((whine) => ({ ...loopOf(whine), once: true })),
+    ];
+  };
 
   const updateBuriedPresentation = (): void => {
     const tuning = claimed(registry.supportTuning, 'support');

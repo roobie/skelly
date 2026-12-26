@@ -778,9 +778,9 @@
       "category": "world",
       "description": "A laser turret locks on: a relay closes and its bank charges with a whine that climbs into the shot.",
       "gain": 0.12,
-      "gainJitter": [0.9, 1],
+      "gainJitter": [1, 1],
       "id": "laser_turret_lock",
-      "minIntervalSimSeconds": 0.35,
+      "minIntervalSimSeconds": 0,
       "noise": {
         "enabled": false,
         "radiusMetres": 1

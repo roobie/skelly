@@ -279,7 +279,6 @@ describe('a turret and its own mount', () => {
         sight: (from, _id, look) => {
           asked.push({ from, look });
         },
-        locking: () => undefined,
         fire: () => undefined,
       });
     }

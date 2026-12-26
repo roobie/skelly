@@ -30,6 +30,7 @@ export const turretSpec = {
   wedge: { widthDegrees: 90, downDegrees: 45, upDegrees: 30 },
   turnDegreesPerSimSecond: 90,
   lockSimSeconds: 0.5,
+  lockSound: TURRET_SOUND,
   intervalSimSeconds: 1,
   holdFireClearanceMetres: 0.4,
   beam: { damage: 7, kind: 'heat', sound: TURRET_SOUND, color: '#ff2020' },

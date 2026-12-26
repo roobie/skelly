@@ -13,6 +13,7 @@ import { type Rotation, rotatedPoint, rotationOf } from './orientation.ts';
 import type { Body } from './physics.ts';
 import type { SolidAt } from './raycast.ts';
 import type { FurnitureDef } from './schema.ts';
+import type { SoundId } from './soundEvents.ts';
 
 type TurretDef = NonNullable<FurnitureDef['turret']>;
 
@@ -46,8 +47,6 @@ export interface TurretContacts {
   enemy: (id: EntityId) => Body | undefined;
   /** The line from `from` to where it meets an enemy, among points admitted; none when the enemy is hidden. */
   sight: (from: Vec3, id: EntityId, look: Required<SightLook>) => SightLine | undefined;
-  /** A head over `pivot` came to rest on a target and begins to lock. */
-  locking: (turret: TurretDef, pivot: Vec3) => void;
   /**
    * Fires along a line by the same rule as `sight`, past the same `own` cells; returns how far the beam went before it
    * struck, none when it struck nothing.
@@ -68,6 +67,14 @@ export interface TurretShot {
   readonly from: Vec3;
   readonly to: Vec3;
   readonly beam: TurretDef['beam'];
+}
+
+/** The sound of one lock while it fills, in blocks: played once, and stopped when it is no longer told of. */
+interface TurretWhine {
+  /** Names this lock across steps. */
+  readonly key: string;
+  readonly sound: SoundId;
+  readonly pos: Vec3;
 }
 
 const LOOKS_PER_SIM_SECOND = 4;
@@ -211,17 +218,9 @@ const turn = (state: TurretState, toward: { yaw: number; pitch: number }, width:
 };
 
 /** Fills the lock of a head at rest on its target by a step; returns whether it may fire. */
-const lockOn = (
-  state: TurretState,
-  { def, pivot }: Pick<Mount, 'def' | 'pivot'>,
-  { contacts, dt }: { contacts: TurretContacts; dt: number },
-): boolean => {
-  const begins = state.lock === 0 && def.lockSimSeconds > 0;
-  state.lock = Math.min(def.lockSimSeconds, state.lock + dt);
-  if (begins) {
-    contacts.locking(def, pivot);
-  }
-  return state.lock >= def.lockSimSeconds - EPSILON && state.wait === 0;
+const lockOn = (state: TurretState, lockSimSeconds: number, dt: number): boolean => {
+  state.lock = Math.min(lockSimSeconds, state.lock + dt);
+  return state.lock >= lockSimSeconds - EPSILON && state.wait === 0;
 };
 
 /** Whether this step is one on which this turret looks for a target; turrets take their turns by id. */
@@ -281,6 +280,22 @@ export class Turrets {
     return shots;
   }
 
+  /** The whine of every lock that fills now. The locks alone tell it, so a lost target or a power cut ends one. */
+  whines(): TurretWhine[] {
+    return this.entities.turretPieces().flatMap((piece) => {
+      const { lockSound, lockSimSeconds } = this.entities.defOf(piece).turret!;
+      const { target, lock = 0 } = piece.turret ?? {};
+      return lockSound !== undefined && lock > 0 && lock < lockSimSeconds - EPSILON
+        ? [{ key: `turret-lock:${piece.uid}:${target}`, sound: lockSound, pos: this.pivotOf(piece) }]
+        : [];
+    });
+  }
+
+  private pivotOf(piece: BlockEntity): Vec3 {
+    const { turret, size } = this.entities.defOf(piece);
+    return rotatedPoint(turret!.pivot, size, rotationOf(piece)).map((value, axis) => value + piece.pos[axis]!) as Vec3;
+  }
+
   private memoryOf(piece: BlockEntity): SightMemory {
     const memory: SightMemory = this.memories.get(piece) ?? new WeakMap();
     this.memories.set(piece, memory);
@@ -292,19 +307,14 @@ export class Turrets {
     step: { contacts: TurretContacts; dt: number; enemies: () => readonly Enemy[] },
   ): TurretShot | undefined {
     const { contacts, dt } = step;
-    const furniture = this.entities.defOf(piece);
-    const def = furniture.turret!;
+    const def = this.entities.defOf(piece).turret!;
     const state = piece.turret ?? { yaw: 0, pitch: 0, lock: 0, wait: 0 };
     state.wait = state.wait - dt > EPSILON ? state.wait - dt : 0;
-    const rotation = rotationOf(piece);
-    const pivot = rotatedPoint(def.pivot, furniture.size, rotation).map(
-      (value, axis) => value + piece.pos[axis]!,
-    ) as Vec3;
     const mount: Mount = {
       uid: piece.uid,
       def,
-      pivot,
-      rotation,
+      pivot: this.pivotOf(piece),
+      rotation: rotationOf(piece),
       memory: this.memoryOf(piece),
       own: (x, y, z) => this.entities.at(x, y, z) === piece,
     };
@@ -323,7 +333,7 @@ export class Turrets {
       def.turnDegreesPerSimSecond * DEGREES * dt,
     );
     let shot: TurretShot | undefined;
-    if (aim && onTarget && lockOn(state, mount, step)) {
+    if (aim && onTarget && lockOn(state, def.lockSimSeconds, dt)) {
       state.wait = def.intervalSimSeconds;
       shot = this.shoot(mount, aim, contacts);
     }
