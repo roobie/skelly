@@ -36,7 +36,8 @@ const spawn: [number, number, number] = [
   (scale.maxCy - 1) * CHUNK + 1.0001,
   fixtureActorColumn[1] * CHUNK + 8.5,
 ];
-const ORIGIN: [number, number, number] = [spawn[0], Math.floor(spawn[1]), spawn[2] + 2];
+/** The car's side stands clear of the player, so a part taken off has ground to land on. */
+const ORIGIN: [number, number, number] = [spawn[0], Math.floor(spawn[1]), spawn[2] + 7];
 
 beforeAll(async () => {
   await awaitRapier(readFileSync(rapierWasmUrl()));

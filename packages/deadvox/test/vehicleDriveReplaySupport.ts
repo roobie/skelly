@@ -140,7 +140,7 @@ export const driveGame = ({
   }
   const port: RapierPort = createRapierPort({
     api,
-    registry,
+    registry: content,
     source: simulationTerrainSource({ terrain: world, blocks: registry.blocks, blockSize: scale.blockSize, minCy: 0 }),
     gravity: GRAVITY,
   });
@@ -238,7 +238,7 @@ export const driveGame = ({
     : registerFuelled(inventory, { blueprint, placementKey: 'drive', origin, facing: 'n' }, { litres, absent });
   driver = createDriver({
     yielded: () => false,
-    registry,
+    registry: content,
     blockSize: scale.blockSize,
     vehicles: inventory.vehicles,
     seat: session.seat,

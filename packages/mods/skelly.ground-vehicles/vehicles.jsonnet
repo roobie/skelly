@@ -35,6 +35,15 @@ local sided(site, side) = if site == null then null else site + { position: side
 local wheelService = vehicles.wheelService;
 local carHub = 'hub_5x112';
 local fieldHub = 'hub_5x165';
+local wideCarHub = 'hub_5x114';
+local cabOverHub = 'hub_5x139';
+local lightTruckHub = 'hub_6x205';
+local tacticalHub = 'hub_8x165';
+local roadWheelHub = 'hub_road_wheel';
+local trackRun = 'track_run';
+local wheelWork(hub, provider, key='wheel') = { service: wheelService(hub), site: site(provider, key) };
+// A site a part provides for the wheel `end` names, on each side.
+local wheelSite(key, end) = { vehicle+: { sites+: { [key]: { near: 'Near %s' % end, far: 'Far %s' % end } } } };
 // A refusal reads each name inside a sentence.
 local mount(id, name, capability) = { id: id, name: name, capability: capability };
 // A near-side fitting and its far-side twin, reflected across the centre plane. `0 - x` rather than `-x`
@@ -61,7 +70,7 @@ local pileSize = vehicles.pileSize;
 // A portal axle gears down twice, at its differential and again in the drop box at each hub, and its final drive is
 // the product of the two.
 local portalAxle(id, name, finalDrive, capabilities=['structure']) = part(id, name, [12, 4], capabilities) + { vehicle+: { finalDrive: finalDrive } };
-local wheelSites(end) = { vehicle+: { sites: { wheel: { near: 'Near %s wheel' % end, far: 'Far %s wheel' % end } } } };
+local wheelSites(end) = wheelSite('wheel', '%s wheel' % end);
 local frontStrut = part('front_strut', 'Front strut', [4, 6], ['steered', 'structure']) + { vehicle+: { finalDrive: 4.1 } } + wheelSites('front') + braked(900);
 // A car axle's bar, as stiff at the wheels as a road car's.
 local carAntiRoll = { stiffnessNewtonsPerMetre: 20000, dampingNewtonSimSecondsPerMetre: 1000 };
@@ -152,7 +161,7 @@ local hatchback = [
 // The crane truck's parts are authored where they sit on it, near-side ones for their `pair`; the
 // crossmembers and wheels repeat, so they are placed by their own frames.
 local rails = ['frame_rail_near', 'frame_rail_far'];
-local hoist = pair('frame_rail', 'hoist_frame_rail', origin, on()) + [
+local hoistFittings = pair('frame_rail', 'hoist_frame_rail', origin, on()) + [
   fitting('crossmember_rear', 'hoist_crossmember', [0.4375, 0.40625, -2.875], rails),
   fitting('crossmember_mid', 'hoist_crossmember', [0.4375, 0.40625, -2.125], rails),
   fitting('crossmember_gearbox', 'hoist_crossmember', [0.4375, 0.40625, 0.8125], rails),
@@ -199,6 +208,10 @@ local hoist = pair('frame_rail', 'hoist_frame_rail', origin, on()) + [
   + pair('stabiliser', 'hoist_stabiliser', origin, on(['crane_base']))
   + headlamps(-0.64, 1.125, 2.88, ['front_panel'])
   + batteryBay('pickup_battery_tray', [-0.6825, 0.40625, 1.3125], ['frame_rail_near']);
+local hoist = vehicles.worked(hoistFittings, {
+  front_wheel: wheelWork(lightTruckHub, 'hoist_front_axle'),
+  rear_wheel: wheelWork(lightTruckHub, 'hoist_rear_axle'),
+});
 // The bed's factory cargo space runs between the wheel tubs; the strips beside them stay free floor.
 local pickup = batteryBay('pickup_battery_tray', [-0.35, 0.8, 1.9]) + headlamps(-0.65, 0.85, 2.35) + [
   fitting('bed_floor', 'pickup_bed_floor', origin),
@@ -260,6 +273,9 @@ local lightTacticalVehicle = releasedFittings(tacticalSites, tacticalSupports, '
   front_seat_far: through('hull', 'front_door_far'),
   rear_seat_near: through('hull', 'rear_door_near'),
   rear_seat_far: through('hull', 'rear_door_far'),
+}, work={
+  front_wheel: wheelWork(tacticalHub, 'light_tactical_vehicle_portal_axle', 'front_wheel'),
+  rear_wheel: wheelWork(tacticalHub, 'light_tactical_vehicle_portal_axle', 'rear_wheel'),
 });
 // The tracked fighting vehicle's hull is welded plate, so its panels rest on the belly; the running gear hangs from
 // the hull on each side, and each track rests on the sprocket, idler and road wheels it wraps. What a track rests on is
@@ -317,6 +333,11 @@ local fightingVehicle = releasedFittings(fightingVehicleSites, fightingVehicleSu
 }, wayIn={
   driver_seat: through('roof', 'driver_hatch'),
   troop_seat: through('rear', 'rear_door'),
+}, work={
+  ['road_wheel_%d' % row]: wheelWork(roadWheelHub, 'cv9040_road_arm', 'road_wheel_%d' % row)
+  for row in std.range(0, 6)
+} + {
+  track: { service: vehicles.kindService('track', trackRun), site: site('track_sprocket_armoured', 'track') },
 });
 local spareWheelCarrier = import 'packages/skelly-assets/built/skelly.ground-vehicles/things/spare_wheel_wall_carrier_205r16.model.json';
 // The classic 4×4's body stands on a ladder chassis, which carries the engine and, on its links and arms, both beam
@@ -525,6 +546,9 @@ local muscleCar = releasedFittings(muscleCarSites, muscleCarSupports, null, ['fr
 }, wayIn={
   front_seat_near: through('shell', 'front_door_near'),
   front_seat_far: through('shell', 'front_door_far'),
+}, work={
+  front_wheel: wheelWork(wideCarHub, 'front_strut'),
+  rear_wheel: wheelWork(wideCarHub, 'beam_axle_light'),
 });
 // The cab-over 4×4 is body-on-frame on two portal axles, with a transfer case of its own behind the gearbox. Its forward
 // air box sits between the rails under the cab floor; the jerry can's bracket hangs outboard of the rear door on the
@@ -597,6 +621,9 @@ local cabOverFieldCar = releasedFittings(cabOverSites, cabOverSupports, 'paint-o
   front_seat_far: through('hull', 'cab_door_far'),
   crew_seat_near: through('hull', 'side_door_near'),
   crew_seat_far: through('hull', 'side_door_far'),
+}, work={
+  front_wheel: wheelWork(cabOverHub, 'cab_over_field_car_front_axle'),
+  rear_wheel: wheelWork(cabOverHub, 'cab_over_field_car_rear_axle'),
 });
 local cabOverSpareCarrier = import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_spare_wheel_carrier.model.json';
 local cabOverCanBracket = import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_jerry_can_bracket.model.json';
@@ -1012,9 +1039,18 @@ local cabOverBeam(wheel, arch) = {
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/engine_i6_petrol_core.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/radiator_small.model.json',
   ],
+  vehiclePartKinds: vehicles.partKindRows,
   vehicleMounts: [
     mount(carHub, 'car hub', 'wheel'),
     mount(fieldHub, '4×4 hub', 'wheel'),
+    mount(wideCarHub, 'five-stud 114 mm hub', 'wheel'),
+    mount(cabOverHub, 'five-stud 139 mm hub', 'wheel'),
+    mount(lightTruckHub, 'six-stud hub', 'wheel'),
+    mount(tacticalHub, 'wide eight-stud hub', 'wheel'),
+    mount(vehicles.truckRimHub, 'ten-stud 285 mm hub', 'wheel'),
+    mount(vehicles.smallCircleRimHub, 'ten-stud 225 mm hub', 'wheel'),
+    mount(roadWheelHub, 'road-wheel hub', 'wheel'),
+    mount(trackRun, 'track run', 'track'),
     mount('hatchback_front_strut', 'hatchback front strut mount', 'structure'),
     mount('hatchback_rear_axle', 'hatchback rear axle mount', 'structure'),
     mount('brake_disc_compact', 'compact brake disc mount', 'structure'),
@@ -1101,9 +1137,9 @@ local cabOverBeam(wheel, arch) = {
     part('hatchback_battery_platform', 'Hatchback battery platform', [3, 2], ['structure']),
     part('hoist_frame_rail', 'Truck frame rail', pileSize, ['structure']),
     part('hoist_crossmember', 'Truck crossmember', [4, 2], ['structure']),
-    part('hoist_wheel', 'Truck wheel', [6, 6], ['wheel'], tyreVoice=voices.tyres.heavy) + tyred(tyres.heavy),
-    part('hoist_front_axle', 'Truck front axle', [12, 4], ['steered', 'structure']) + braked(3900),
-    part('hoist_rear_axle', 'Truck rear axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.1 } } + braked(1100, 2900),
+    part('hoist_wheel', 'Truck wheel', [6, 6], ['wheel'], tyreVoice=voices.tyres.heavy) + tyred(tyres.heavy) + { vehicle+: { mount: lightTruckHub } },
+    part('hoist_front_axle', 'Truck front axle', [12, 4], ['steered', 'structure']) + wheelSites('front') + braked(3900),
+    part('hoist_rear_axle', 'Truck rear axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.1 } } + wheelSites('rear') + braked(1100, 2900),
     engine('hoist_engine', 'Truck diesel engine', [8, 6], voices.engines.dieselSix, {
       idleRevs: 700,
       redlineRevs: 2900,
@@ -1173,7 +1209,7 @@ local cabOverBeam(wheel, arch) = {
     part('box_van_front', 'Box van front wall', pileSize, ['protection']),
     part('box_van_roof', 'Box van roof', pileSize, ['protection']),
     part('beacon_blue', 'Blue beacon', [2, 2], ['light']),
-    part('beam_axle_light', 'Live axle', [12, 3], ['structure']) + liveAxle + braked(1700, 3400),
+    part('beam_axle_light', 'Live axle', [12, 3], ['structure']) + liveAxle + wheelSites('rear') + braked(1700, 3400),
     part('bench_seat_2', 'Two-seat rear bench', pileSize, ['seat']),
     part('bench_seat_3', 'Three-seat rear bench', pileSize, ['seat']),
     engine('engine_v8_petrol_core', 'V8 petrol engine block', [8, 6], voices.engines.petrolV8, {
@@ -1231,7 +1267,7 @@ local cabOverBeam(wheel, arch) = {
     part('taxi_rear_door_band', 'Taxi rear door band', pileSize, []),
     // The beam joining the two trailing arms twists as they part, so it is the axle's anti-roll bar.
     part('twist_beam', 'Twist beam axle', [12, 3], ['structure']) + { vehicle+: { antiRoll: carAntiRoll } } + wheelSites('rear') + braked(1300, 2800),
-    part('wheel_235_75r15', 'Wheel 235/75 R15', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain),
+    part('wheel_235_75r15', 'Wheel 235/75 R15', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain) + { vehicle+: { mount: wideCarHub } },
     part('light_tactical_vehicle_frame', 'Tactical vehicle frame', pileSize, ['structure']),
     part('light_tactical_vehicle_hull', 'Tactical vehicle hull', pileSize, ['structure', 'protection', 'storage']),
     part('light_tactical_vehicle_bonnet', 'Tactical vehicle bonnet', pileSize, ['protection']),
@@ -1244,9 +1280,9 @@ local cabOverBeam(wheel, arch) = {
     part('light_tactical_vehicle_roof_hatch', 'Tactical vehicle roof hatch', pileSize, ['entry', 'protection']),
     part('light_tactical_vehicle_steering_box', 'Tactical vehicle steering box', [4, 3], ['steered']),
     // One part front and rear, so its handbrake holds both axles.
-    portalAxle('light_tactical_vehicle_portal_axle', 'Portal axle', 4.6) + braked(3600, 2500),
+    portalAxle('light_tactical_vehicle_portal_axle', 'Portal axle', 4.6) + wheelSite('front_wheel', 'front wheel') + wheelSite('rear_wheel', 'rear wheel') + braked(3600, 2500),
     part('light_tactical_vehicle_rear_prop_shaft', 'Tactical vehicle rear prop shaft', [12, 1], []),
-    part('light_tactical_vehicle_wheel', 'Tactical vehicle wheel', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain),
+    part('light_tactical_vehicle_wheel', 'Tactical vehicle wheel', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain) + { vehicle+: { mount: tacticalHub } },
     part('light_tactical_vehicle_front_door', 'Tactical vehicle front door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
     part('light_tactical_vehicle_rear_door', 'Tactical vehicle rear door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
     part('light_tactical_vehicle_headlamp', 'Tactical vehicle headlamp', [2, 2], ['light', 'glazing']),
@@ -1310,11 +1346,14 @@ local cabOverBeam(wheel, arch) = {
     part('apc_periscope', 'Hull periscope', [3, 2], ['glazing']),
     part('cv9040_troop_seat', 'Troop seat', [4, 10], ['seat']),
     part('headlamp_military', 'Military headlamp', [2, 2], ['light', 'glazing']),
-    part('cv9040_road_arm', 'Fighting vehicle road arm', [5, 3], ['structure']),
-    part('road_wheel_armoured', 'Armoured road wheel', [6, 6], ['wheel']) + tyred(tyres.track),
-    part('track_sprocket_armoured', 'Track drive sprocket', [6, 6], []) + { vehicle+: { finalDrive: 5.6 } } + braked(32000, 20000),
+    // One arm part serves every row, so it names a site for each.
+    part('cv9040_road_arm', 'Fighting vehicle road arm', [5, 3], ['structure'])
+    // The rows are numbered from the rear and a player counts from the front.
+    + std.foldl(function(sites, row) sites + wheelSite('road_wheel_%d' % row, '%s road wheel' % ['seventh', 'sixth', 'fifth', 'fourth', 'third', 'second', 'first'][row]), std.range(0, 6), {}),
+    part('road_wheel_armoured', 'Armoured road wheel', [6, 6], ['wheel']) + tyred(tyres.track) + { vehicle+: { mount: roadWheelHub } },
+    part('track_sprocket_armoured', 'Track drive sprocket', [6, 6], []) + { vehicle+: { finalDrive: 5.6 } } + wheelSite('track', 'track') + braked(32000, 20000),
     part('track_idler_armoured', 'Track idler', [6, 6], []),
-    part('cv9040_track_band', 'Fighting vehicle track', pileSize, ['track']) + tyred(tyres.track),
+    part('cv9040_track_band', 'Fighting vehicle track', pileSize, ['track']) + tyred(tyres.track) + { vehicle+: { mount: trackRun } },
     part('classic_4x4_chassis', '4×4 chassis', pileSize, ['structure']),
     part('classic_4x4_shell', '4×4 body shell', pileSize, ['structure', 'protection', 'storage']),
     part('classic_4x4_windscreen', '4×4 windscreen', pileSize, ['glazing']),
@@ -1446,15 +1485,15 @@ local cabOverBeam(wheel, arch) = {
     automatic(gearboxHeavy),
     withTransferCase(automatic(gearboxHeavy)),
     part('apc_driver_panel', 'Troop carrier driver panel', pileSize, ['structure']),
-    part('apc_axle_steered', 'Steered axle', [12, 4], ['steered', 'structure']) + braked(11500),
-    part('apc_axle_driven', 'Driven axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.8 } } + braked(4000, 6000),
-    part('wheel_military_22_5', 'Military wheel 22.5 in', [6, 6], ['wheel'], tyreVoice=voices.tyres.heavy) + tyred(tyres.heavy),
+    part('apc_axle_steered', 'Steered axle', [12, 4], ['steered', 'structure']) + wheelSite('wheel_0', 'front wheel') + wheelSite('wheel_1', 'second wheel') + braked(11500),
+    part('apc_axle_driven', 'Driven axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.8 } } + wheelSite('wheel_2', 'third wheel') + wheelSite('wheel_3', 'rear wheel') + braked(4000, 6000),
+    part('wheel_military_22_5', 'Military wheel 22.5 in', [6, 6], ['wheel'], tyreVoice=voices.tyres.heavy) + tyred(tyres.heavy) + { vehicle+: { mount: vehicles.smallCircleRimHub } },
     part('apc_applique', 'Appliqué armour plate', pileSize, ['protection']),
     part('apc_bench', 'Troop bench', pileSize, ['seat']),
     // A wheeled troop carrier's tank, 250 to 400 L.
     part('apc_fuel_tank', 'Troop carrier fuel tank', [8, 4], ['fuel']) + vehicles.fuelTank(300, 'diesel'),
-    part('steered_axle_heavy_bare', 'Heavy steered axle', [12, 4], ['steered', 'structure']) + braked(23000),
-    part('beam_axle_truck_bare', 'Heavy drive axle', [12, 3], ['structure']) + { vehicle+: { finalDrive: 5.6 } } + braked(16000, 16000),
+    part('steered_axle_heavy_bare', 'Heavy steered axle', [12, 4], ['steered', 'structure']) + wheelSites('front') + braked(23000),
+    part('beam_axle_truck_bare', 'Heavy drive axle', [12, 3], ['structure']) + { vehicle+: { finalDrive: 5.6 } } + wheelSite('rear_wheel', 'rear outer wheel') + wheelSite('rear_inner_wheel', 'rear inner wheel') + braked(16000, 16000),
     engine('engine_i6_heavy_diesel', 'Heavy six-cylinder diesel engine', pileSize, voices.engines.dieselSix, {
       idleRevs: 650,
       redlineRevs: 2800,
@@ -1469,7 +1508,7 @@ local cabOverBeam(wheel, arch) = {
     part('fuel_tank_truck', 'Heavy truck fuel tank', [9, 6], ['fuel']) + vehicles.fuelTank(300, 'diesel'),
     part('exhaust_long', 'Long exhaust', [12, 2], []),
     part('prop_shaft_long', 'Long prop shaft', [12, 1], []),
-    part('wheel_295_80r22_5', 'Wheel 295/80 R22.5', [6, 6], ['wheel'], tyreVoice=voices.tyres.heavy) + tyred(tyres.heavy),
+    part('wheel_295_80r22_5', 'Wheel 295/80 R22.5', [6, 6], ['wheel'], tyreVoice=voices.tyres.heavy) + tyred(tyres.heavy) + { vehicle+: { mount: vehicles.truckRimHub } },
     part('brake_disc_heavy', 'Heavy brake disc', [4, 4], []),
     part('brake_caliper_heavy', 'Heavy brake caliper', [2, 4], []),
     part('seat_riser', 'Seat riser', [4, 5], ['structure']),
@@ -1501,18 +1540,18 @@ local cabOverBeam(wheel, arch) = {
     portalAxle('cab_over_field_car_rear_axle', 'Cab-over 4×4 rear axle', cabOverFinalDrive) + {
       model: 'cab_over_field_car_axle',
       vehicle+: cabOverBeam('rear_wheel_near', cabOver.rearArch),
-    } + braked(2550, 5100),
+    } + wheelSites('rear') + braked(2550, 5100),
     portalAxle('cab_over_field_car_front_axle', 'Cab-over 4×4 front axle', cabOverFinalDrive, ['steered', 'structure']) + {
       model: 'cab_over_field_car_axle',
       vehicle+: cabOverBeam('front_wheel_near', cabOver.frontArch),
-    } + braked(2700),
+    } + wheelSites('front') + braked(2700),
     part('cab_over_field_car_transfer_case', 'Cab-over 4×4 transfer case', [4, 3], ['transmission', 'structure']) + {
       vehicle+: coupledHalves + { lowRange: lt230LowRange },
     },
     part('cab_over_field_car_front_prop_shaft', 'Cab-over 4×4 front prop shaft', [12, 1], []),
     part('cab_over_field_car_rear_prop_shaft', 'Cab-over 4×4 rear prop shaft', [3, 1], []),
     part('cab_over_field_car_downpipe', 'Cab-over 4×4 exhaust downpipe', [4, 2], []),
-    part('cab_over_field_car_wheel', 'Cab-over 4×4 wheel', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain),
+    part('cab_over_field_car_wheel', 'Cab-over 4×4 wheel', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain) + { vehicle+: { mount: cabOverHub } },
     i6PetrolCore,
     part('radiator_small', 'Small radiator', [6, 4], []),
   ],

@@ -24,16 +24,15 @@ export const placeFloor = (runtime: Runtime) => {
   }
 };
 
-/** A hatchback on its last wheel beside the player, with the tools at the feet and empty hands. */
-export const oneWheelLeft = () => {
-  const runtime = createRuntime(undefined, false, undefined, {
-    spawn,
-    // As in play: what rested on the cells a car leaves is judged.
-    terrainDestruction: (world) => ({
-      terrain: new CanonicalTerrain(world, fixtureTerrain({ scale })),
-      source: { furnitureIn: () => [], lootPointsIn: () => [], supplySourcesIn: () => [], actorsIn: () => [] },
-    }),
-  });
+/** As in play: what rested on the cells a car leaves is judged. */
+export const terrainDestruction = (world: Runtime['world']) => ({
+  terrain: new CanonicalTerrain(world, fixtureTerrain({ scale })),
+  source: { furnitureIn: () => [], lootPointsIn: () => [], supplySourcesIn: () => [], actorsIn: () => [] },
+});
+
+/** A hatchback without the `absent` wheels beside the player, with the tools at the feet and empty hands. */
+export const parkedHatchback = (absent: readonly string[] = []) => {
+  const runtime = createRuntime(undefined, false, undefined, { spawn, terrainDestruction });
   placeFloor(runtime);
   const { inventory } = runtime;
   const feet = () => ({ kind: 'pile' as const, pos: inventory.dropFeet()! });
@@ -51,11 +50,13 @@ export const oneWheelLeft = () => {
   }
   const id = inventory.registerVehicle(
     { blueprint: 'hatchback', placementKey: 'off.wheels', origin: [spawn[0] + 1, spawn[1], spawn[2] + 3], facing: 'n' },
-    ['front_wheel_near', 'front_wheel_far', 'rear_wheel_far'],
+    absent,
   );
   return { runtime, inventory, id };
 };
-export type Stage = ReturnType<typeof oneWheelLeft>;
+export type Stage = ReturnType<typeof parkedHatchback>;
+
+export const oneWheelLeft = () => parkedHatchback(['front_wheel_near', 'front_wheel_far', 'rear_wheel_far']);
 
 export const boundsOf = ({ inventory, id }: Stage) => {
   const points = corners({ inventory, id } as CarGame);

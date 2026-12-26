@@ -5115,6 +5115,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "hub_6x205",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -5225,6 +5226,12 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "wheel": {
+            "far": "Far front wheel",
+            "near": "Near front wheel"
+          }
         }
       },
       "workInProgress": false
@@ -5252,6 +5259,12 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "wheel": {
+            "far": "Far rear wheel",
+            "near": "Near rear wheel"
+          }
         }
       },
       "workInProgress": false
@@ -6374,6 +6387,12 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "wheel": {
+            "far": "Far rear wheel",
+            "near": "Near rear wheel"
+          }
         },
         "suspension": {
           "articulationMetres": 0.40000000000000002,
@@ -7548,6 +7567,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "hub_5x114",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -7902,6 +7922,16 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "front_wheel": {
+            "far": "Far front wheel",
+            "near": "Near front wheel"
+          },
+          "rear_wheel": {
+            "far": "Far rear wheel",
+            "near": "Near rear wheel"
+          }
         }
       },
       "workInProgress": false
@@ -7941,6 +7971,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "hub_8x165",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -9332,6 +9363,36 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "road_wheel_0": {
+            "far": "Far seventh road wheel",
+            "near": "Near seventh road wheel"
+          },
+          "road_wheel_1": {
+            "far": "Far sixth road wheel",
+            "near": "Near sixth road wheel"
+          },
+          "road_wheel_2": {
+            "far": "Far fifth road wheel",
+            "near": "Near fifth road wheel"
+          },
+          "road_wheel_3": {
+            "far": "Far fourth road wheel",
+            "near": "Near fourth road wheel"
+          },
+          "road_wheel_4": {
+            "far": "Far third road wheel",
+            "near": "Near third road wheel"
+          },
+          "road_wheel_5": {
+            "far": "Far second road wheel",
+            "near": "Near second road wheel"
+          },
+          "road_wheel_6": {
+            "far": "Far first road wheel",
+            "near": "Near first road wheel"
+          }
         }
       },
       "workInProgress": false
@@ -9349,6 +9410,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "hub_road_wheel",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -9393,6 +9455,12 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "track": {
+            "far": "Far track",
+            "near": "Near track"
+          }
         }
       },
       "workInProgress": false
@@ -9432,6 +9500,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "track_run",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -12181,6 +12250,16 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "wheel_0": {
+            "far": "Far front wheel",
+            "near": "Near front wheel"
+          },
+          "wheel_1": {
+            "far": "Far second wheel",
+            "near": "Near second wheel"
+          }
         }
       },
       "workInProgress": false
@@ -12208,6 +12287,16 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "wheel_2": {
+            "far": "Far third wheel",
+            "near": "Near third wheel"
+          },
+          "wheel_3": {
+            "far": "Far rear wheel",
+            "near": "Near rear wheel"
+          }
         }
       },
       "workInProgress": false
@@ -12225,6 +12314,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "hub_10x225",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -12408,6 +12498,12 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "wheel": {
+            "far": "Far front wheel",
+            "near": "Near front wheel"
+          }
         }
       },
       "workInProgress": false
@@ -12435,6 +12531,16 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "rear_inner_wheel": {
+            "far": "Far rear inner wheel",
+            "near": "Near rear inner wheel"
+          },
+          "rear_wheel": {
+            "far": "Far rear outer wheel",
+            "near": "Near rear outer wheel"
+          }
         }
       },
       "workInProgress": false
@@ -12667,6 +12773,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "hub_10x285",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -13357,6 +13464,12 @@
           "sight": true,
           "sound": true
         },
+        "sites": {
+          "wheel": {
+            "far": "Far rear wheel",
+            "near": "Near rear wheel"
+          }
+        },
         "suspension": {
           "articulationMetres": 0.34716922133973432,
           "kind": "solid",
@@ -13387,6 +13500,12 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "wheel": {
+            "far": "Far front wheel",
+            "near": "Near front wheel"
+          }
         },
         "suspension": {
           "articulationMetres": 0.3813167883647573,
@@ -13503,6 +13622,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "hub_5x139",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -183734,6 +183854,19 @@
           "at": [-0.703125, 0.375, -1.5],
           "id": "rear_wheel_near",
           "part": "hoist_wheel",
+          "service": {
+            "mount": "hub_6x205",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "wheel",
+            "position": "near",
+            "provider": "hoist_rear_axle"
+          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
@@ -183742,6 +183875,19 @@
           "id": "rear_wheel_far",
           "mirror": true,
           "part": "hoist_wheel",
+          "service": {
+            "mount": "hub_6x205",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "wheel",
+            "position": "far",
+            "provider": "hoist_rear_axle"
+          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
@@ -183749,6 +183895,19 @@
           "at": [-0.703125, 0.375, 1.90625],
           "id": "front_wheel_near",
           "part": "hoist_wheel",
+          "service": {
+            "mount": "hub_6x205",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "wheel",
+            "position": "near",
+            "provider": "hoist_front_axle"
+          },
           "spin": true,
           "supportedBy": ["front_axle"]
         },
@@ -183757,6 +183916,19 @@
           "id": "front_wheel_far",
           "mirror": true,
           "part": "hoist_wheel",
+          "service": {
+            "mount": "hub_6x205",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "wheel",
+            "position": "far",
+            "provider": "hoist_front_axle"
+          },
           "spin": true,
           "supportedBy": ["front_axle"]
         },
@@ -185130,6 +185302,19 @@
           "at": [-0.81000000000000005, 0.36699999999999999, 1.55],
           "id": "front_wheel_near",
           "part": "wheel_235_75r15",
+          "service": {
+            "mount": "hub_5x114",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "wheel",
+            "position": "near",
+            "provider": "front_strut"
+          },
           "spin": true,
           "supportedBy": ["front_strut_near"]
         },
@@ -185138,6 +185323,19 @@
           "id": "front_wheel_far",
           "mirror": true,
           "part": "wheel_235_75r15",
+          "service": {
+            "mount": "hub_5x114",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "wheel",
+            "position": "far",
+            "provider": "front_strut"
+          },
           "spin": true,
           "supportedBy": ["front_strut_far"]
         },
@@ -185145,6 +185343,19 @@
           "at": [-0.81000000000000005, 0.36699999999999999, -1.2],
           "id": "rear_wheel_near",
           "part": "wheel_235_75r15",
+          "service": {
+            "mount": "hub_5x114",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "wheel",
+            "position": "near",
+            "provider": "beam_axle_light"
+          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
@@ -185153,6 +185364,19 @@
           "id": "rear_wheel_far",
           "mirror": true,
           "part": "wheel_235_75r15",
+          "service": {
+            "mount": "hub_5x114",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "wheel",
+            "position": "far",
+            "provider": "beam_axle_light"
+          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
@@ -185414,6 +185638,19 @@
           "finish": "paint-fde",
           "id": "front_wheel_near",
           "part": "light_tactical_vehicle_wheel",
+          "service": {
+            "mount": "hub_8x165",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "front_wheel",
+            "position": "near",
+            "provider": "light_tactical_vehicle_portal_axle"
+          },
           "spin": true,
           "supportedBy": ["front_axle", "steering_box"]
         },
@@ -185423,6 +185660,19 @@
           "id": "front_wheel_far",
           "mirror": true,
           "part": "light_tactical_vehicle_wheel",
+          "service": {
+            "mount": "hub_8x165",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "front_wheel",
+            "position": "far",
+            "provider": "light_tactical_vehicle_portal_axle"
+          },
           "spin": true,
           "supportedBy": ["front_axle", "steering_box"]
         },
@@ -185431,6 +185681,19 @@
           "finish": "paint-fde",
           "id": "rear_wheel_near",
           "part": "light_tactical_vehicle_wheel",
+          "service": {
+            "mount": "hub_8x165",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "rear_wheel",
+            "position": "near",
+            "provider": "light_tactical_vehicle_portal_axle"
+          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
@@ -185440,6 +185703,19 @@
           "id": "rear_wheel_far",
           "mirror": true,
           "part": "light_tactical_vehicle_wheel",
+          "service": {
+            "mount": "hub_8x165",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "rear_wheel",
+            "position": "far",
+            "provider": "light_tactical_vehicle_portal_axle"
+          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
@@ -185877,6 +186153,19 @@
           "finish": "paint-olive",
           "id": "track_near",
           "part": "cv9040_track_band",
+          "service": {
+            "mount": "track_run",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "track",
+            "position": "near",
+            "provider": "track_sprocket_armoured"
+          },
           "supportedBy": [
             "sprocket_near",
             "idler_near",
@@ -185895,6 +186184,19 @@
           "id": "track_far",
           "mirror": true,
           "part": "cv9040_track_band",
+          "service": {
+            "mount": "track_run",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 30
+          },
+          "site": {
+            "key": "track",
+            "position": "far",
+            "provider": "track_sprocket_armoured"
+          },
           "supportedBy": [
             "sprocket_far",
             "idler_far",
@@ -185952,6 +186254,19 @@
           "finish": "paint-olive",
           "id": "road_wheel_0_near",
           "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "road_wheel_0",
+            "position": "near",
+            "provider": "cv9040_road_arm"
+          },
           "spin": true,
           "supportedBy": ["road_arm_0_near"]
         },
@@ -185961,6 +186276,19 @@
           "id": "road_wheel_0_far",
           "mirror": true,
           "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "road_wheel_0",
+            "position": "far",
+            "provider": "cv9040_road_arm"
+          },
           "spin": true,
           "supportedBy": ["road_arm_0_far"]
         },
@@ -185969,6 +186297,19 @@
           "finish": "paint-olive",
           "id": "road_wheel_1_near",
           "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "road_wheel_1",
+            "position": "near",
+            "provider": "cv9040_road_arm"
+          },
           "spin": true,
           "supportedBy": ["road_arm_1_near"]
         },
@@ -185978,6 +186319,19 @@
           "id": "road_wheel_1_far",
           "mirror": true,
           "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "road_wheel_1",
+            "position": "far",
+            "provider": "cv9040_road_arm"
+          },
           "spin": true,
           "supportedBy": ["road_arm_1_far"]
         },
@@ -185986,6 +186340,19 @@
           "finish": "paint-olive",
           "id": "road_wheel_2_near",
           "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "road_wheel_2",
+            "position": "near",
+            "provider": "cv9040_road_arm"
+          },
           "spin": true,
           "supportedBy": ["road_arm_2_near"]
         },
@@ -185995,6 +186362,19 @@
           "id": "road_wheel_2_far",
           "mirror": true,
           "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "road_wheel_2",
+            "position": "far",
+            "provider": "cv9040_road_arm"
+          },
           "spin": true,
           "supportedBy": ["road_arm_2_far"]
         },
@@ -186003,6 +186383,19 @@
           "finish": "paint-olive",
           "id": "road_wheel_3_near",
           "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "road_wheel_3",
+            "position": "near",
+            "provider": "cv9040_road_arm"
+          },
           "spin": true,
           "supportedBy": ["road_arm_3_near"]
         },
@@ -186012,6 +186405,19 @@
           "id": "road_wheel_3_far",
           "mirror": true,
           "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "road_wheel_3",
+            "position": "far",
+            "provider": "cv9040_road_arm"
+          },
           "spin": true,
           "supportedBy": ["road_arm_3_far"]
         },
@@ -186020,6 +186426,19 @@
           "finish": "paint-olive",
           "id": "road_wheel_4_near",
           "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "road_wheel_4",
+            "position": "near",
+            "provider": "cv9040_road_arm"
+          },
           "spin": true,
           "supportedBy": ["road_arm_4_near"]
         },
@@ -186029,6 +186448,19 @@
           "id": "road_wheel_4_far",
           "mirror": true,
           "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "road_wheel_4",
+            "position": "far",
+            "provider": "cv9040_road_arm"
+          },
           "spin": true,
           "supportedBy": ["road_arm_4_far"]
         },
@@ -186037,6 +186469,19 @@
           "finish": "paint-olive",
           "id": "road_wheel_5_near",
           "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "road_wheel_5",
+            "position": "near",
+            "provider": "cv9040_road_arm"
+          },
           "spin": true,
           "supportedBy": ["road_arm_5_near"]
         },
@@ -186046,6 +186491,19 @@
           "id": "road_wheel_5_far",
           "mirror": true,
           "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "road_wheel_5",
+            "position": "far",
+            "provider": "cv9040_road_arm"
+          },
           "spin": true,
           "supportedBy": ["road_arm_5_far"]
         },
@@ -186054,6 +186512,19 @@
           "finish": "paint-olive",
           "id": "road_wheel_6_near",
           "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "road_wheel_6",
+            "position": "near",
+            "provider": "cv9040_road_arm"
+          },
           "spin": true,
           "supportedBy": ["road_arm_6_near"]
         },
@@ -186063,6 +186534,19 @@
           "id": "road_wheel_6_far",
           "mirror": true,
           "part": "road_wheel_armoured",
+          "service": {
+            "mount": "hub_road_wheel",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "road_wheel_6",
+            "position": "far",
+            "provider": "cv9040_road_arm"
+          },
           "spin": true,
           "supportedBy": ["road_arm_6_far"]
         },
@@ -187871,6 +188355,19 @@
           "finish": "paint-olive",
           "id": "front_wheel_near",
           "part": "cab_over_field_car_wheel",
+          "service": {
+            "mount": "hub_5x139",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "wheel",
+            "position": "near",
+            "provider": "cab_over_field_car_front_axle"
+          },
           "spin": true,
           "supportedBy": ["front_axle"]
         },
@@ -187880,6 +188377,19 @@
           "id": "front_wheel_far",
           "mirror": true,
           "part": "cab_over_field_car_wheel",
+          "service": {
+            "mount": "hub_5x139",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "wheel",
+            "position": "far",
+            "provider": "cab_over_field_car_front_axle"
+          },
           "spin": true,
           "supportedBy": ["front_axle"]
         },
@@ -187888,6 +188398,19 @@
           "finish": "paint-olive",
           "id": "rear_wheel_near",
           "part": "cab_over_field_car_wheel",
+          "service": {
+            "mount": "hub_5x139",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "wheel",
+            "position": "near",
+            "provider": "cab_over_field_car_rear_axle"
+          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
@@ -187897,6 +188420,19 @@
           "id": "rear_wheel_far",
           "mirror": true,
           "part": "cab_over_field_car_wheel",
+          "service": {
+            "mount": "hub_5x139",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "wheel",
+            "position": "far",
+            "provider": "cab_over_field_car_rear_axle"
+          },
           "spin": true,
           "supportedBy": ["rear_axle"]
         },
@@ -188098,6 +188634,46 @@
       "name": "4×4 hub"
     },
     {
+      "capability": "wheel",
+      "id": "hub_5x114",
+      "name": "five-stud 114 mm hub"
+    },
+    {
+      "capability": "wheel",
+      "id": "hub_5x139",
+      "name": "five-stud 139 mm hub"
+    },
+    {
+      "capability": "wheel",
+      "id": "hub_6x205",
+      "name": "six-stud hub"
+    },
+    {
+      "capability": "wheel",
+      "id": "hub_8x165",
+      "name": "wide eight-stud hub"
+    },
+    {
+      "capability": "wheel",
+      "id": "hub_10x285",
+      "name": "ten-stud 285 mm hub"
+    },
+    {
+      "capability": "wheel",
+      "id": "hub_10x225",
+      "name": "ten-stud 225 mm hub"
+    },
+    {
+      "capability": "wheel",
+      "id": "hub_road_wheel",
+      "name": "road-wheel hub"
+    },
+    {
+      "capability": "track",
+      "id": "track_run",
+      "name": "track run"
+    },
+    {
       "capability": "structure",
       "id": "hatchback_front_strut",
       "name": "hatchback front strut mount"
@@ -188136,6 +188712,22 @@
       "capability": "structure",
       "id": "mounting_plate",
       "name": "mounting plate mount"
+    }
+  ],
+  "vehiclePartKinds": [
+    {
+      "capability": "track",
+      "handKilograms": 120,
+      "id": "track"
+    },
+    {
+      "capability": "wheel",
+      "handKilograms": 200,
+      "id": "wheel"
+    },
+    {
+      "handKilograms": 120,
+      "id": "other"
     }
   ]
 }

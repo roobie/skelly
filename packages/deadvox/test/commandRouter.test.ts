@@ -66,7 +66,7 @@ import {
   shedLamp,
 } from './powerCableFixture.ts';
 import { COMPRESSION_CAPS_FIXTURE, Simulation as SimulationFixture } from './simulationFixture.ts';
-import { createRuntime } from './snapshotTestSupport.ts';
+import { blockId, createRuntime } from './snapshotTestSupport.ts';
 
 const registry = baseRegistry();
 
@@ -162,11 +162,19 @@ describe('command router job commands', () => {
     for (const type of ['wrench', 'scissor_jack']) {
       expect(inventory.add(inventory.create(type), { kind: 'pile', pos: inventory.dropFeet()! })).toBe(true);
     }
+    // The player spawns in the air here: the wheel needs ground to land on.
+    const [fx, fy, fz] = inventory.dropFeet()!;
+    for (const dx of [-1, 0, 1]) {
+      for (const dz of [-1, 0, 1]) {
+        runtime.world.setBlock(fx + dx, fy - 1, fz + dz, blockId('planks'));
+      }
+    }
     const [x, y, z] = runtime.player.body.pos;
     const vehicleId = inventory.registerVehicle({
       blueprint: 'hatchback',
       placementKey: 'router.wheel',
-      origin: [x + 1, y, z + 3],
+      // Not over the player's feet, where the wheel would land.
+      origin: [x + 6, y, z + 3],
       facing: 'n',
     });
     const wheel = inventory.vehicles.get(vehicleId)!.sites.find(({ id }) => id === 'front_wheel_near')!;
