@@ -4277,7 +4277,7 @@
         },
         "opening": {
           "closeSound": "vehicle_door_close",
-          "handlingSimSeconds": 0.59999999999999998,
+          "handlingSimSeconds": 0.29999999999999999,
           "openSound": "vehicle_door_open",
           "verbs": {
             "close": "Shut",
@@ -4308,7 +4308,7 @@
         },
         "opening": {
           "closeSound": "vehicle_door_close",
-          "handlingSimSeconds": 0.59999999999999998,
+          "handlingSimSeconds": 0.29999999999999999,
           "openSound": "vehicle_door_open",
           "verbs": {
             "close": "Shut",
@@ -5731,7 +5731,7 @@
         },
         "opening": {
           "closeSound": "vehicle_door_close",
-          "handlingSimSeconds": 0.59999999999999998,
+          "handlingSimSeconds": 0.29999999999999999,
           "openSound": "vehicle_door_open",
           "verbs": {
             "close": "Shut",
@@ -6956,7 +6956,7 @@
         },
         "opening": {
           "closeSound": "vehicle_door_close",
-          "handlingSimSeconds": 0.59999999999999998,
+          "handlingSimSeconds": 0.29999999999999999,
           "openSound": "vehicle_door_open",
           "verbs": {
             "close": "Shut",
@@ -7311,7 +7311,7 @@
         },
         "opening": {
           "closeSound": "vehicle_door_close",
-          "handlingSimSeconds": 0.59999999999999998,
+          "handlingSimSeconds": 0.29999999999999999,
           "openSound": "vehicle_door_open",
           "verbs": {
             "close": "Shut",
@@ -7364,7 +7364,7 @@
         },
         "opening": {
           "closeSound": "vehicle_door_close",
-          "handlingSimSeconds": 0.59999999999999998,
+          "handlingSimSeconds": 0.29999999999999999,
           "openSound": "vehicle_door_open",
           "verbs": {
             "close": "Shut",
@@ -8121,7 +8121,7 @@
         },
         "opening": {
           "closeSound": "vehicle_door_close",
-          "handlingSimSeconds": 0.59999999999999998,
+          "handlingSimSeconds": 0.29999999999999999,
           "openSound": "vehicle_door_open",
           "verbs": {
             "close": "Shut",
@@ -8152,7 +8152,7 @@
         },
         "opening": {
           "closeSound": "vehicle_door_close",
-          "handlingSimSeconds": 0.59999999999999998,
+          "handlingSimSeconds": 0.29999999999999999,
           "openSound": "vehicle_door_open",
           "verbs": {
             "close": "Shut",
@@ -8658,7 +8658,7 @@
         },
         "opening": {
           "closeSound": "vehicle_hatch_close",
-          "handlingSimSeconds": 1.2,
+          "handlingSimSeconds": 0.59999999999999998,
           "openSound": "vehicle_hatch_open",
           "verbs": {
             "close": "Close",
@@ -8865,7 +8865,7 @@
         },
         "opening": {
           "closeSound": "vehicle_hatch_close",
-          "handlingSimSeconds": 1.2,
+          "handlingSimSeconds": 0.59999999999999998,
           "openSound": "vehicle_hatch_open",
           "verbs": {
             "close": "Close",
@@ -9284,7 +9284,7 @@
         },
         "opening": {
           "closeSound": "vehicle_hatch_close",
-          "handlingSimSeconds": 1.2,
+          "handlingSimSeconds": 0.59999999999999998,
           "openSound": "vehicle_hatch_open",
           "verbs": {
             "close": "Close",
@@ -9315,7 +9315,7 @@
         },
         "opening": {
           "closeSound": "vehicle_hatch_close",
-          "handlingSimSeconds": 1.2,
+          "handlingSimSeconds": 0.59999999999999998,
           "openSound": "vehicle_hatch_open",
           "verbs": {
             "close": "Close",
@@ -10016,7 +10016,7 @@
         },
         "opening": {
           "closeSound": "vehicle_door_close",
-          "handlingSimSeconds": 0.59999999999999998,
+          "handlingSimSeconds": 0.29999999999999999,
           "openSound": "vehicle_door_open",
           "verbs": {
             "close": "Shut",
@@ -11739,7 +11739,7 @@
         },
         "opening": {
           "closeSound": "vehicle_hatch_close",
-          "handlingSimSeconds": 1.2,
+          "handlingSimSeconds": 0.59999999999999998,
           "openSound": "vehicle_hatch_open",
           "verbs": {
             "close": "Close",
@@ -11880,7 +11880,7 @@
         },
         "opening": {
           "closeSound": "vehicle_hatch_close",
-          "handlingSimSeconds": 1.2,
+          "handlingSimSeconds": 0.59999999999999998,
           "openSound": "vehicle_hatch_open",
           "verbs": {
             "close": "Close",
@@ -11955,7 +11955,7 @@
         },
         "opening": {
           "closeSound": "vehicle_hatch_close",
-          "handlingSimSeconds": 1.2,
+          "handlingSimSeconds": 0.59999999999999998,
           "openSound": "vehicle_hatch_open",
           "verbs": {
             "close": "Close",
@@ -11986,7 +11986,7 @@
         },
         "opening": {
           "closeSound": "vehicle_hatch_close",
-          "handlingSimSeconds": 1.2,
+          "handlingSimSeconds": 0.59999999999999998,
           "openSound": "vehicle_hatch_open",
           "verbs": {
             "close": "Close",
@@ -13228,7 +13228,7 @@
         },
         "opening": {
           "closeSound": "vehicle_door_close",
-          "handlingSimSeconds": 0.59999999999999998,
+          "handlingSimSeconds": 0.29999999999999999,
           "openSound": "vehicle_door_open",
           "verbs": {
             "close": "Shut",
@@ -13259,7 +13259,7 @@
         },
         "opening": {
           "closeSound": "vehicle_door_close",
-          "handlingSimSeconds": 0.59999999999999998,
+          "handlingSimSeconds": 0.29999999999999999,
           "openSound": "vehicle_door_open",
           "verbs": {
             "close": "Shut",
@@ -13290,7 +13290,7 @@
         },
         "opening": {
           "closeSound": "vehicle_door_close",
-          "handlingSimSeconds": 0.59999999999999998,
+          "handlingSimSeconds": 0.29999999999999999,
           "openSound": "vehicle_door_open",
           "verbs": {
             "close": "Shut",

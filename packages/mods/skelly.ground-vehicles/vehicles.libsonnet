@@ -36,7 +36,7 @@ local siteName(id) =
   // so every door handles alike and one change retunes them all; a part unlike its family authors its own.
   opens:: {
     door: {
-      handlingSimSeconds: 0.6,
+      handlingSimSeconds: 0.3,
       openSound: 'vehicle_door_open',
       closeSound: 'vehicle_door_close',
       verbs: { open: 'Open', close: 'Shut' },
@@ -50,7 +50,7 @@ local siteName(id) =
     },
     // An armoured hatch or ramp is heavy plate, slower to swing than a road car's door.
     hatch: {
-      handlingSimSeconds: 1.2,
+      handlingSimSeconds: 0.6,
       openSound: 'vehicle_hatch_open',
       closeSound: 'vehicle_hatch_close',
       verbs: { open: 'Open', close: 'Close' },
