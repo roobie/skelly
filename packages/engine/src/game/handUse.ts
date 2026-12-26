@@ -125,7 +125,6 @@ export function createHandUse(deps: HandUseDeps): HandUse {
           vehicles: deps.inventory().vehicles,
           parts: vehicleParts,
           vehicleIds: nearVehicles,
-          blockSize: s,
           origin: origin.map((value) => value * s) as Vec3,
           direction: unit,
           maxDistanceMetres: maxDistance * s,

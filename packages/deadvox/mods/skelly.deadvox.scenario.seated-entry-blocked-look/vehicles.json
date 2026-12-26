@@ -221,6 +221,17 @@
           "finish": "paint-silver",
           "id": "bonnet",
           "part": "saloon_bonnet",
+          "service": {
+            "mount": "saloon_bonnet",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "bonnet",
+            "provider": "saloon_shell"
+          },
           "supportedBy": ["shell"]
         },
         {
@@ -724,9 +735,21 @@
         },
         {
           "at": [0.44, 0.53000000000000003, 1.1699999999999999],
+          "behind": "bonnet",
           "finish": "paint-silver",
           "id": "battery",
           "part": "car_battery",
+          "service": {
+            "mount": "car_battery",
+            "qualities": {
+              "wrenching": 1
+            },
+            "timeGameMinutes": 2
+          },
+          "site": {
+            "key": "battery",
+            "provider": "battery_tray"
+          },
           "supportedBy": ["battery_tray"]
         },
         {

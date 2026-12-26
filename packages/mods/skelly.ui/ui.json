@@ -59,7 +59,11 @@
             "torso": 180
           },
           "vehicle": {
-            "get_in": 0
+            "get_in": 45,
+            "inventory": 90,
+            "operate": 270,
+            "take": 0,
+            "work": 180
           }
         },
         "entryCap": 8,
@@ -451,6 +455,7 @@
         "doorOpen": "The door is open",
         "fitted": "It's fitted to the firearm",
         "fittedToVehicle": "It's fitted to the vehicle",
+        "flatBattery": "The battery's flat",
         "gone": "It isn't there any more",
         "handsBusy": "My hands are busy",
         "handsFull": "My hands are full",
@@ -478,6 +483,7 @@
         "needsBothHands": "It needs both hands",
         "needsSling": "It needs a sling to go on my shoulder",
         "noActivation": "There's nothing to activate on the {item}",
+        "noBattery": "There's no battery",
         "noConsumable": "There's no {item} in it",
         "noCurtain": "There's no curtain",
         "noDrive": "The engine doesn't reach the wheels",
@@ -1135,13 +1141,15 @@
           "getIn": "Get in",
           "moveSeat": "{key} (hold): move to the {part}",
           "noPart": "No part in reach fits",
+          "openInventory": "Open inventory",
           "operate": "{key}: {action} the {part} ({vehicle}) · {key} (hold): work on it",
           "operateSeat": "{key}: {action} the {part} ({vehicle}) · {key} (hold): get in",
           "seat": "{key}: work on the {part} ({vehicle}) · {key} (hold): get in",
-          "stowed": "{key}: open the inventory for the {part} ({vehicle})",
+          "stowed": "{key}: wield {item} ({vehicle}) · {key} (hold): actions",
           "tank": "{key}: work on the {part} ({vehicle}) · {key} (hold): draw fuel",
           "vesselInHand": "{item} {hand}",
-          "work": "{key}: work on the {part} ({vehicle})"
+          "work": "{key}: work on the {part} ({vehicle})",
+          "workOn": "Work on it"
         },
         "win": {
           "export": "Export attempt",

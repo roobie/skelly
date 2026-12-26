@@ -1,4 +1,5 @@
 import { cargoSpaceItem } from './cargoSpace.ts';
+import { batteryCapacityMicrojoules } from './consumable.ts';
 import type { Registry } from './content.ts';
 import { ItemFactory } from './items.ts';
 import { vesselAccepts } from './liquids.ts';
@@ -10,7 +11,7 @@ import { keepsAllItMustLose, mostItCouldLose } from './vehicleState.ts';
 
 type ParkedVehicle = Pick<
   LayoutVehicle,
-  'blueprint' | 'placementKey' | 'wear' | 'liquids' | 'open' | 'removed' | 'state'
+  'blueprint' | 'placementKey' | 'wear' | 'liquids' | 'charge' | 'open' | 'removed' | 'state'
 >;
 
 /** Why a parked vehicle's fitted vessel cannot hold what its placement fills it with, if it cannot. */
@@ -38,7 +39,7 @@ const liquidIssue = (
  * state loses what rests on a part with it, as its draw has it, so only one the placement also keeps is refused.
  */
 export const removedIssues = (
-  vehicle: Pick<ParkedVehicle, 'wear' | 'liquids' | 'open' | 'removed' | 'state'>,
+  vehicle: Pick<ParkedVehicle, 'wear' | 'liquids' | 'charge' | 'open' | 'removed' | 'state'>,
   blueprint: { readonly id: string; readonly fittings: readonly VehicleFittingDef[] },
 ): [path: string, message: string][] => {
   const removed = vehicle.removed ?? [];
@@ -46,6 +47,7 @@ export const removedIssues = (
   const states = [
     ['worn', Object.keys(vehicle.wear ?? {})],
     ['filled', Object.keys(vehicle.liquids ?? {})],
+    ['charged', Object.keys(vehicle.charge ?? {})],
     ['open', vehicle.open ?? []],
   ] as const;
   const issues = removed.flatMap((fittingId, index): [string, string][] => {
@@ -96,8 +98,8 @@ const buildWithout = (
 };
 
 /**
- * Why a blueprint is no whole vehicle: only one that rolls, has an engine and seats a driver who can get in is parked,
- * judged before anything is taken off it.
+ * Why a blueprint is no whole vehicle: only one that rolls, has an engine, carries a battery to start it and seats a
+ * driver who can get in is parked, judged before anything is taken off it.
  */
 const wholenessProblems = (registry: Registry, id: string): readonly string[] => {
   const { fittings } = registry.vehicleBlueprints.get(id)!;
@@ -109,6 +111,7 @@ const wholenessProblems = (registry: Registry, id: string): readonly string[] =>
       ? []
       : ['has nothing to roll on']),
     ...(roles.some((role) => role?.engine) ? [] : ['has no engine']),
+    ...(roles.some((role) => role?.capabilities.includes('battery')) ? [] : ['has no battery']),
     ...(wayIn?.length ? [] : ["has no driver's seat with a way in"]),
   ];
 };
@@ -150,6 +153,15 @@ const vehicleIssues = (registry: Registry, vehicle: ParkedVehicle): [path: strin
       const part = partOf(fittingId);
       const issue = part === undefined ? missing(fittingId) : liquidIssue(registry, part, amount);
       return issue ? [[`.liquids.${fittingId}`, issue]] : [];
+    }),
+    ...Object.keys(vehicle.charge ?? {}).flatMap((fittingId): [string, string][] => {
+      const part = partOf(fittingId);
+      if (part === undefined) {
+        return [[`.charge.${fittingId}`, missing(fittingId)]];
+      }
+      return batteryCapacityMicrojoules(registry, part) === undefined
+        ? [[`.charge.${fittingId}`, `"${part}" holds no charge`]]
+        : [];
     }),
     ...(vehicle.open ?? []).flatMap((fittingId, index): [string, string][] => {
       const part = partOf(fittingId);

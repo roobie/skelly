@@ -2,7 +2,10 @@
 // (`packages/deadvox/docs/vehicles.md`, "Wrecks").
 
 import type { Registry } from '@skelly/engine/content';
+import { batteryCapacityMicrojoules, batteryEnergy } from '@skelly/engine/internal/core/consumable.ts';
 import { parkedVehicleIssues } from '@skelly/engine/internal/core/parkedVehicles.ts';
+import { VehicleStateSchema } from '@skelly/engine/internal/core/schema/items.ts';
+import { batteriesOf } from '@skelly/engine/internal/core/vehicleBattery.ts';
 import { placeFitting, vehicleContentIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import { sweepReach } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { blockingBoxes, projectBuild, vehiclePartBoxesAt } from '@skelly/engine/internal/core/vehicleProjection.ts';
@@ -18,6 +21,7 @@ import { decodeSave } from '@skelly/engine/save';
 import { starterRefusal } from '@skelly/engine/vehicles';
 import { BlockEntities } from '@skelly/engine/world';
 import { type Motion, posePoint } from '@skelly/motion/motion';
+import { safeParse } from 'valibot';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { parkVehicles } from './parkVehicles.ts';
 import {
@@ -35,7 +39,7 @@ import {
 } from './snapshotTestSupport.ts';
 import { sweepGroup } from './sweeps.ts';
 import { ORIGIN } from './vehicleDriveReplaySupport.ts';
-import { carGame, takeOff } from './vehicleOffWheelsSupport.ts';
+import { beside, carGame, FLAT, job, run, startEngine, takeOff } from './vehicleOffWheelsSupport.ts';
 import { loadSolver } from './vehicleRapierSupport.ts';
 
 beforeAll(async () => void (await loadSolver()));
@@ -49,6 +53,8 @@ const spawn: [number, number, number] = [
 ];
 const floor = Math.floor(spawn[1]);
 const states = [...registry.vehicleStates.values()];
+/** What a wreck may not keep all of: without one of these it does not drive off. */
+const NEEDED_TO_DRIVE: readonly string[] = ['wheel', 'battery', 'power', 'transmission'];
 
 const roleOf = (part: string) => registry.items.get(part)!.vehicle!;
 const blueprintOf = (id: string): Blueprint => registry.vehicleBlueprints.get(id)!;
@@ -88,8 +94,14 @@ const drawn = (blueprint: Blueprint, placementKey: string, state = states[0]!, h
   drawVehicleState(registry, { state, blueprint, placementKey, hand }, seed);
 
 /** The first key whose wreck of `blueprint`, in the first state, is as asked. */
-const keyWhere = (blueprint: Blueprint, is: (wreck: ReturnType<typeof drawn>) => boolean): string => {
-  const key = Array.from({ length: 200 }, (_, at) => `wreck.${at}`).find((tried) => is(drawn(blueprint, tried)));
+const keyWhere = (
+  blueprint: Blueprint,
+  is: (wreck: ReturnType<typeof drawn>) => boolean,
+  hand: HandSet = {},
+): string => {
+  const key = Array.from({ length: 200 }, (_, at) => `wreck.${at}`).find((tried) =>
+    is(drawn(blueprint, tried, states[0]!, hand)),
+  );
   if (!key) {
     throw new Error(`No key draws the ${blueprint.id} the test asks for`);
   }
@@ -211,16 +223,23 @@ describe('the draw of a wreck', () => {
   });
 
   it('leaves each part its placement names by hand as the placement has it', () => {
-    const [battery] = fittingsWith(car, 'electricity');
+    const [battery] = fittingsWith(car, 'battery');
+    const mirror = car.fittings.find(({ part }) => roleOf(part).group === 'mirror')!;
     const wheels = wheelsOf(car);
     const hand = {
-      wear: { [battery!.id]: 0.25 },
+      wear: { [mirror.id]: 0.25 },
+      charge: { [battery!.id]: 0.75 },
       open: [car.fittings.find(({ part }) => roleOf(part).opening)!.id],
       removed: wheels,
     };
+    // A wreck that would lose its battery, were nothing said of the battery.
+    const { charge: _, ...unsaid } = hand;
+    const key = keyWhere(car, ({ removed }) => removed.includes(battery!.id), unsaid);
     for (const state of states) {
-      const wreck = drawn(car, 'wreck.0', state, hand);
-      expect(wreck.wear[battery!.id]).toBe(0.25);
+      const wreck = drawn(car, key, state, hand);
+      expect(wreck.wear[mirror.id]).toBe(0.25);
+      expect(wreck.removed).not.toContain(mirror.id);
+      expect(wreck.charge[battery!.id]).toBe(0.75);
       expect(wreck.removed).not.toContain(battery!.id);
       expect(wreck.open).toContain(hand.open[0]);
       expect(wreck.removed).not.toContain(hand.open[0]);
@@ -230,7 +249,7 @@ describe('the draw of a wreck', () => {
 });
 
 sweepGroup('every state on every whole blueprint', () => {
-  it('leaves no part resting on one that is gone, and always takes a wheel, the engine or the gearbox', () => {
+  it('leaves no part resting on one that is gone, and always takes a wheel, the battery, engine or gearbox', () => {
     const whole = [...registry.vehicleBlueprints.values()].filter(
       ({ id }) => parkedVehicleIssues(registry, [{ blueprint: id, placementKey: 'probe' }]).length === 0,
     );
@@ -242,8 +261,7 @@ sweepGroup('every state on every whole blueprint', () => {
             ({ id, supportedBy }) => !gone.has(id) && supportedBy.some((support) => gone.has(support)),
           );
           const took = blueprint.fittings.some(
-            ({ id, part }) =>
-              gone.has(id) && roleOf(part).capabilities.some((c) => ['wheel', 'power', 'transmission'].includes(c)),
+            ({ id, part }) => gone.has(id) && roleOf(part).capabilities.some((c) => NEEDED_TO_DRIVE.includes(c)),
           );
           return took && !hanging ? [] : [`${state.id} ${blueprint.id} ${key}${hanging ? ' hanging' : ' spared'}`];
         }),
@@ -288,6 +306,66 @@ describe('a wreck in the world', () => {
     expect(standing.top - lying.top).toBeGreaterThan(0.1);
     expect(Math.abs(born.top - lying.top)).toBeLessThan(0.02);
     expect(Math.abs(born.bottom - lying.bottom)).toBeLessThan(0.02);
+  });
+
+  it('leaves some batteries flat and others charged, each the same after a save and a load', async () => {
+    const [battery] = fittingsWith(car, 'battery');
+    const kept = (flat: boolean) =>
+      keyWhere(car, ({ removed, charge }) => !removed.includes(battery!.id) && (charge[battery!.id] === 0) === flat);
+    const runtime = session();
+    park(runtime, [
+      placed(car.id, 0, { placementKey: kept(true), state: states[0]!.id }),
+      placed(car.id, 20, { placementKey: kept(false), state: states[0]!.id }),
+    ]);
+    const held = (parked: Runtime) =>
+      builds(parked)
+        .flatMap((build) => batteriesOf(registry, build))
+        .map(({ item }) => batteryEnergy(registry, item));
+
+    const [none, some] = held(runtime);
+    expect(none).toBe(0);
+    expect(some).toBeGreaterThan(0);
+    expect(some).toBeLessThanOrEqual(states[0]!.battery.most * batteryCapacityMicrojoules(registry, battery!.part)!);
+    expect(held(await resume(runtime))).toEqual([none, some]);
+  });
+
+  it('refuses a wreck that lost only its battery at the starter, and starts it once a charged one is fitted', () => {
+    const [battery] = fittingsWith(car, 'battery');
+    const state = {
+      ...fixtureState({ battery: { gone: 1 } }, ['battery']),
+      // Some fuel in every tank, so the battery is all it lacks.
+      fuel: { dry: 0, most: 0.5 },
+    };
+    const content = { ...registry, vehicleStates: new Map([[state.id, state]]) } as Registry;
+    const game = carGame(car.id, undefined, undefined, content);
+    const [x, ground, z] = ORIGIN;
+    const origin: [number, number, number] = [x - 24, ground, z];
+    const wreck: LayoutVehicle = {
+      blueprint: car.id,
+      placementKey: 'wreck.battery',
+      facing: 'n',
+      position: origin.map((value) => value * scale.blockSize) as [number, number, number],
+      state: state.id,
+    };
+    park(game, [wreck], { groundAt: () => ground * scale.blockSize });
+    const id = game.inventory.vehicles.idForPlacementKey(wreck.placementKey)!;
+    const build = () => game.inventory.vehicles.get(id)!;
+    expect(starterRefusal(content, build())).toBe('noBattery');
+
+    game.session.body.pos = beside(content, car.id, origin, FLAT);
+    game.layTools();
+    const worked = { ...game, id };
+    const spare = worked.inHand(battery!.part);
+    if (battery!.behind !== undefined) {
+      expect(worked.session.operateVehiclePart(id, battery!.behind)).toBeUndefined();
+      run(worked, () => build().fittings.some((fitting) => fitting.id === battery!.behind && fitting.open === true));
+    }
+    job(worked, battery!.id, spare);
+    expect(starterRefusal(content, build())).toBeUndefined();
+    expect(worked.session.seat.sit(id)).toBe('seated');
+    worked.frames(2);
+    startEngine(worked);
+    expect(worked.inventory.vehicles.driven(id)?.powertrain?.running).toBe(true);
   });
 
   it('keeps shut a part its state stood open where there is no room for it, also after a load', async () => {
@@ -508,7 +586,7 @@ describe('a wreck in the world', () => {
     const left = game.inventory.vehicles.get(id);
 
     const saved = await decodeSave(await encodeFixture(game.capture()), { version: formatVersion, contentLookup });
-    const resumed = carGame(car.id, undefined, saved.snapshot);
+    const resumed = carGame(car.id, undefined, { restore: saved.snapshot });
     expect(resumed.inventory.vehicles.get(id)).toEqual(left);
     // With the wall gone it is the saved answer alone that keeps the parts shut.
     park(resumed, [wreck], onItsGround);
@@ -571,10 +649,20 @@ describe('what may be parked', () => {
     expect(issues({ blueprint: half.id, placementKey: 'probe' })).toContain('.blueprint');
   });
 
+  it('refuses a blueprint with no place for a battery, which could never be started', () => {
+    const batteries = new Set(fittingsWith(car, 'battery').map(({ id }) => id));
+    const without = { ...car, fittings: car.fittings.filter(({ id }) => !batteries.has(id)) };
+    const content = {
+      ...registry,
+      vehicleBlueprints: new Map(registry.vehicleBlueprints).set(car.id, without),
+    } as Registry;
+    const paths = (from: Registry) =>
+      parkedVehicleIssues(from, [{ blueprint: car.id, placementKey: 'probe' }]).map(([, path]) => path);
+    expect([paths(registry), paths(content)]).toEqual([[], ['.blueprint']]);
+  });
+
   it('refuses a state whose takings the placement keeps by hand', () => {
-    const must = car.fittings.filter(({ part }) =>
-      roleOf(part).capabilities.some((c) => ['wheel', 'power', 'transmission'].includes(c)),
-    );
+    const must = car.fittings.filter(({ part }) => roleOf(part).capabilities.some((c) => NEEDED_TO_DRIVE.includes(c)));
     const wear = Object.fromEntries(must.map(({ id }) => [id, 0.5]));
     expect(issues({ blueprint: car.id, placementKey: 'probe', state: states[0]!.id, wear })).toContain('.state');
     // One gone by hand does not stand for a group that goes together.
@@ -593,6 +681,12 @@ describe('what may be parked', () => {
     expect(issuesWith(state, parked)).toContain('.state');
     const wear = Object.fromEntries(fittingsWith(car, 'structure').map(({ id }) => [id, 0.5]));
     expect(issuesWith(state, { ...parked, wear })).toEqual([]);
+  });
+
+  it.each(['flat', 'most'] as const)('refuses a battery share %s outside none to all, as a fuel share', (share) => {
+    const accepts = (value: number) =>
+      safeParse(VehicleStateSchema, { ...states[0]!, battery: { ...states[0]!.battery, [share]: value } }).success;
+    expect([accepts(0), accepts(1), accepts(-0.1), accepts(1.1)]).toEqual([true, true, false, false]);
   });
 
   it('refuses a state that must take a group it can never take', () => {

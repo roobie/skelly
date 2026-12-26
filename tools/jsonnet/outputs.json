@@ -261,6 +261,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.rural-sites/templates-medical.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.battery-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.battery-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.battery-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.battery-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.battery-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.battery-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.belly-look/layouts.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.belly-look/layouts.json"
     },

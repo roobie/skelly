@@ -182,21 +182,33 @@ type Placed = ReturnType<typeof layoutVehiclePlacements>[number];
 
 /** The parts the vehicle's state stands open, in the blueprint's order; those its placement opens are not among them. */
 const opensByState = (registry: Registry, vehicle: Placed, seed: number): readonly string[] => {
-  const { placementKey, wear, liquids, open = [], removed } = vehicle;
+  const { placementKey, wear, liquids, charge, open = [], removed } = vehicle;
   const state = vehicle.state === undefined ? undefined : registry.vehicleStates.get(vehicle.state);
   const blueprint = registry.vehicleBlueprints.get(vehicle.blueprint);
   if (!(state && blueprint)) {
     return [];
   }
-  const hand = { ...(wear && { wear }), ...(liquids && { liquids }), open, ...(removed && { removed }) };
+  const hand = {
+    ...(wear && { wear }),
+    ...(liquids && { liquids }),
+    ...(charge && { charge }),
+    open,
+    ...(removed && { removed }),
+  };
   const drawn = drawVehicleState(registry, { state, blueprint, placementKey, hand }, seed);
   return blueprint.fittings.map(({ id }) => id).filter((id) => drawn.open.includes(id) && !open.includes(id));
 };
 
 /** Registers `vehicle` with every part its state opens shut, resting as it then is. */
 const parkShut = (inventory: Inventory, vehicle: Placed, { blockSize, seed }: ParkingSite) => {
-  const { wear, liquids, open, removed, state, ...placement } = vehicle;
-  const inputs = { ...(state && { state }), ...(wear && { wear }), ...(liquids && { liquids }), ...(open && { open }) };
+  const { wear, liquids, charge, open, removed, state, ...placement } = vehicle;
+  const inputs = {
+    ...(state && { state }),
+    ...(wear && { wear }),
+    ...(liquids && { liquids }),
+    ...(charge && { charge }),
+    ...(open && { open }),
+  };
   const drawnOpen = opensByState(inventory.registry, vehicle, seed);
   const vehicleId = inventory.registerVehicle(placement, removed, { ...inputs, shut: drawnOpen }, (build) =>
     restedOrigin(inventory.registry, build, blockSize),

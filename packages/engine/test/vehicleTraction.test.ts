@@ -17,6 +17,8 @@ const ENGINE: VehicleEngine = {
   fuel: 'gasoline',
   idleLitresPerSimHour: 1,
   litresPerKilowattHour: 0.3,
+  startWattHours: 1,
+  chargingWatts: 100,
 };
 const RATIOS = { ratios: [3.5, 2, 1.3, 0.9], reverseRatio: 3.2 };
 const AUTOMATIC: VehicleGearbox = { shift: 'automatic', ...RATIOS, shiftMargin: 0.05 };

@@ -324,9 +324,12 @@ describe('F interaction target selection', () => {
   it('picks the vehicle part the ray meets first, unless a wall stands before it', () => {
     const inventory = new Inventory(registry);
     // Boxes are in world metres; at 0.5 m blocks the near part spans blocks 2–3 along the ray.
+    const boxFrame = { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0] } as const;
+    const part = (fittingId: string, box: { min: Vec3; max: Vec3 }) =>
+      ({ vehicleId: 3, fittingId, boxes: [box], boxFrame, ownBoxes: [box], stowed: [] }) as const;
     const vehicleParts = [
-      { vehicleId: 3, fittingId: 'far', boxes: [{ min: [0, 0, 2] as Vec3, max: [1, 1, 3] as Vec3 }], stowed: [] },
-      { vehicleId: 3, fittingId: 'near', boxes: [{ min: [0, 0, 1] as Vec3, max: [1, 1, 1.5] as Vec3 }], stowed: [] },
+      part('far', { min: [0, 0, 2], max: [1, 1, 3] }),
+      part('near', { min: [0, 0, 1], max: [1, 1, 1.5] }),
     ];
     const ray = options(inventory, [0.5, 0.5, 0], [0, 0, 1]);
 

@@ -10,6 +10,7 @@ read_if:
   - you pick a real vehicle as the reference for a new one
   - you change what a fuel tank holds, or fill a parked vehicle's tank
   - you change what an engine burns, when it stops, or why a car refuses to start
+  - you change what a start takes from a battery, or how a running engine charges it
   - you fit a part that draws a fuel cap, or change which tank a cap fills
   - you stow a vessel in a vehicle's load-out, or change how full a stowed vessel comes
   - you park a vehicle in a layout, change the ground a parked vehicle stands on or park one with parts open
@@ -187,8 +188,19 @@ while kit is cargo. Its boxes travel with its holding part's projection, apart f
 them and occupancy, a build's bounds, reach, the sky field and removing the part read both
 (`packages/engine/src/core/vehicleProjection.ts`, `blockingBoxes`). A layout keeps clear the ground a parked
 vehicle's factory kit takes up as well as its parts' (`packages/engine/src/core/vehicleProjection.ts`, `parkedBoxes`).
-Kit is picked as itself, by its slot, and a press on it opens the inventory, where its holder is listed, rather than working its holder's opening
-(`packages/engine/src/core/interactionPick.ts`, `nearestVehiclePart`). Stowing or taking out kit is a change of its
+Kit is picked as itself, by its slot (`packages/engine/src/core/interactionPick.ts`, `nearestVehiclePart`). A model
+that bakes no box, as a hand tool's does, is aimed at by the bounds it is drawn in, or its kit would be seen and never
+taken (`packages/engine/src/core/stowage.ts`, `StowedBody.aim`). A tap of the use key takes the aimed kit into the
+hands, by the act that takes a loose item, because what a vehicle carries is fetched to be used and the look already
+says which thing is meant. A part with one slot answers as its kit, since its strap or bracket lies in front of what it
+holds; a part with several does not, since its own wall cannot say which thing is meant. A hold keeps every choice the
+part has, taking first (`packages/presentation/src/ui/vehicleActions.ts`, `targetKit` and `vehiclePress`). Getting in
+and opening are the holder's, so its kit offers them too, and a part held in work offers none of the three, since each
+would be refused (`packages/presentation/src/ui/vehicleActions.ts`, `vehicleOffers`). The player can walk under an open ring, so
+it lasts only while the look finds what it was opened at, and Wield never takes a thing not asked for
+(`packages/presentation/src/ui/vehicleActions.ts`, `vehicleRingAim`). A release that beats the frame closing it acts
+on nothing, whatever the look has moved to (`packages/presentation/src/presentation/play.ts`,
+`closesLeftVehicleRing`). See `test/vehicleKit.test.ts`. Stowing or taking out kit is a change of its
 build, recorded in the store's journal, so only that build re-projects (`packages/engine/src/core/vehicleInstances.ts`,
 `restowed`). A pile resting on kit does not settle when the kit alone is taken out until #2551. Kit is not stowed
 where its cells would close on a body standing there, for the reason a part is not shut on one
@@ -295,6 +307,32 @@ with nothing that rolls is refused before anything wakes its body, which would o
 off never trap a running engine: the starter still switches it off where nothing can carry or drive the build, and an
 engine fitted in another's place has not been started.
 
+### A car starts on its battery
+
+A car that has fuel and a flat or missing battery does not start, so a battery is part of what a player salvages and
+looks after. It is a rechargeable item like a smaller cell, so it keeps its charge when it leaves a car. The batteries
+of one vehicle are one pool, and a start is taken from them as the engine catches, so a starter let go early costs
+nothing. See `packages/engine/src/core/vehicleBattery.ts`, `payStart`.
+
+A running engine gives the charge back on the simulation clock, as it burns, whether or not anyone sits in the car; it
+needs no battery to go on running, so a battery taken out stops nothing until the engine is next off. See
+`packages/engine/src/core/vehicleBattery.ts`, `chargeBatteries`. What a start takes and what a running engine gives are
+content, on the engine (`packages/engine/src/core/schema/items.ts`, `VehicleEngineSchema`).
+
+A parked vehicle's battery is full unless its placement gives it a share
+(`packages/engine/src/core/schema/layouts.ts`, `ParkedVehicleFields`) or its wreck's state draws one
+([Wrecks](#wrecks)).
+
+### A battery from another car
+
+A flat or missing battery is made good from another car, so a battery comes off every vehicle and fits every one. A
+bonnet is a kind of part too, and one with no hinge comes off, so no battery is ever out of reach. A shut bonnet keeps
+the place under it out of reach, the battery in it or out, at the start of a job, on going on and at its end. Which
+bonnet lies over a battery's tray is written on the battery's place and checked against the models' own boxes, so it
+cannot drift from what the player sees. Reach stays the vehicle's, as for every part job. See
+`packages/engine/src/core/vehicleBlueprint.ts`, `coverIssues`, and `packages/engine/src/core/vehiclePartJob.ts`,
+`coverRefusal`.
+
 ### Fuel tanks hold liquid
 
 A part with the fuel capability is a liquid vessel, and only such a part is one, so a placement that fills a vehicle can
@@ -363,7 +401,8 @@ costs performance, the cost is what gets solved.
 
 - **Work belongs to the kind of part.** One table holds what every part of a kind asks; a blueprint adds only the mount
   and the place's name. A kind lands on every blueprint of every pack in one change, and content validation keeps it so:
-  a part of a listed kind needs its work, and whatever rests on it needs work too, or it could never come off. See
+  a part of a listed kind needs its work, and so does whatever rests on it and a cover over it that does not open, none
+  of them waiting on the part itself, or it could never come off. See
   `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `partKinds`, and
   `packages/engine/src/core/vehicleBlueprint.ts`, `partWorkIssues`.
 - **A hub is a real fit.** Two vehicles share one only where either's wheel would bolt to the other and take the same
@@ -420,9 +459,11 @@ moment as it poses the saved one, riders and mirrored twins included, so the pic
 comes to rest, as the build is anchored once and not each frame.
 
 A part blocks where it stands, not where it was built: its collision is the bounds of its boxes as posed, and riders
-come along through their carrier (`packages/engine/src/core/vehicleProjection.ts`, `projectBuild`). Picking,
-occupancy, sight and sound all read those boxes, so an open door is walked around, aimed past and heard from where it
-hangs, with no second notion of where the part is to keep in step.
+come along through their carrier (`packages/engine/src/core/vehicleProjection.ts`, `projectBuild`). Occupancy, sight
+and sound all read those bounds, so an open door is walked around and heard from where it hangs, and hides and muffles
+there, with no second notion of where the part is to keep in step. A look meets a part's own shape where it is posed
+instead, so it passes beside a turned part whose bounds reach the eye (`packages/engine/src/core/vehiclePartRay.ts`,
+`vehiclePartAlong`).
 
 A build likewise blocks where it is, not where it was placed. Whatever moves a build away from its placement is the
 one owner of where it is and tells the instance store, and the simulation's readers, which are its cells, picks,
@@ -693,13 +734,16 @@ look, until #2732's site work replaces them.
 - **A part is taken only if its group is in the row,** so frames, cabs and axles stay. The capability names the group,
   and an item whose capabilities tell it apart from nothing names its own.
 - **A wreck always lacks something a player must find before driving it.** Driving is open wherever a car is, so a row
-  names the groups of which at least one goes. A battery is not among them while a car starts without one.
+  names the groups of which at least one goes: whatever a car needs to start and move. A vehicle's batteries go together,
+  as its wheels do, since one left behind would start it.
+- **A battery left on a wreck may be flat,** so finding one in place is not yet finding a start. The row says how many
+  are, and how much the others hold at most, as it does for fuel.
 - **What the placement says by hand holds,** and the draw leaves those parts and what they rest on alone. A part
   removed by hand takes what rests on it, as the draw does, so an author names the engine and not its starter. Removing
   one wheel by hand does not count as removing the set, so the state still takes the rest, or another group it must
   take.
-- **Only a whole vehicle is parked,** so that a wreck can be made whole again: it rolls, has an engine and seats a driver
-  who can get in, before anything is taken off. A state that could take so much that no build is left is refused too,
+- **Only a whole vehicle is parked,** so that a wreck can be made whole again: it rolls, has an engine, carries a battery
+  to start it and seats a driver who can get in, before anything is taken off. A state that could take so much that no build is left is refused too,
   from the worst any draw can do rather than from drawing. See `packages/engine/src/core/parkedVehicles.ts`,
   `parkedVehicleIssues`.
 - **A wreck without wheels is built lying,** lower than it was placed, so it needs nothing saved and no part of the

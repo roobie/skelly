@@ -33,7 +33,7 @@
           "blueprint": "hatchback",
           "facing": "w",
           "placementKey": "wreckLook.whole",
-          "position": [-27, 21, -4]
+          "position": [-27, 21.5, -4]
         },
         {
           "blueprint": "hatchback",
@@ -45,42 +45,42 @@
             }
           },
           "placementKey": "wreckLook.wheelless",
-          "position": [-18, 21, -4],
+          "position": [-18, 21.5, -4],
           "removed": ["front_wheel_near", "front_wheel_far", "rear_wheel_near", "rear_wheel_far"]
         },
         {
           "blueprint": "saloon",
           "facing": "w",
-          "placementKey": "wreckLook.saloon7",
-          "position": [-9, 21, -4],
+          "placementKey": "wreckLook.saloon98",
+          "position": [-9, 21.5, -4],
           "state": "roadside"
         },
         {
           "blueprint": "light_tactical_vehicle",
           "facing": "w",
-          "placementKey": "wreckLook.light_tactical_vehicle10",
-          "position": [0, 21, -4],
+          "placementKey": "wreckLook.light_tactical_vehicle423",
+          "position": [0, 21.5, -4],
           "state": "army"
         },
         {
           "blueprint": "hoist",
           "facing": "w",
-          "placementKey": "wreckLook.hoist16",
-          "position": [9, 21, -4],
+          "placementKey": "wreckLook.hoist511",
+          "position": [9, 21.5, -4],
           "state": "yard"
         },
         {
           "blueprint": "military_cargo_truck",
           "facing": "w",
-          "placementKey": "wreckLook.military_cargo_truck38",
-          "position": [18, 21, -4],
+          "placementKey": "wreckLook.military_cargo_truck65",
+          "position": [18, 21.5, -4],
           "state": "army"
         },
         {
           "blueprint": "police_car",
           "facing": "w",
-          "placementKey": "wreckLook.police_car38",
-          "position": [27, 21, -4],
+          "placementKey": "wreckLook.police_car232",
+          "position": [27, 21.5, -4],
           "state": "yard"
         }
       ],

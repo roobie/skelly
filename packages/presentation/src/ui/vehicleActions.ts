@@ -1,8 +1,63 @@
 // What a tap and a hold do to an aimed vehicle part, so the hint that names them and the press that acts agree.
-import type { SeatAdmission } from '@skelly/engine/session';
-import { type RadialAction, radialEntries } from '@skelly/engine/sim';
+import type { ReplayActionPayload } from '@skelly/engine/input';
+import type { Inventory, Item } from '@skelly/engine/inventory';
+import type { SeatAdmission, Session } from '@skelly/engine/session';
+import { type InteractionTarget, type RadialAction, radialEntries } from '@skelly/engine/sim';
 import { fillText } from '@skelly/engine/text';
+import { fittedOpening, stowedKit, underRemoval } from '@skelly/engine/vehicles';
 import type { LiquidPourPayload, TankDraw } from './tankPours.ts';
+
+/**
+ * The stowed item a press on a vehicle target takes: the aimed slot's, or that of a part with a single slot, since
+ * such a holder lies across what it holds and a player aiming at the one meets the other. A part with several slots
+ * gives only what is aimed at.
+ */
+export const targetKit = (
+  { registry, vehicles }: Pick<Inventory, 'registry' | 'vehicles'>,
+  { vehicleId, fittingId, slot, filler }: Extract<InteractionTarget, { kind: 'vehicle' }>,
+): { readonly slot: string; readonly item: Item } | undefined => {
+  const owner = vehicles.get(vehicleId)?.fittings.find(({ id }) => id === fittingId)?.item;
+  if (!owner || filler) {
+    return undefined;
+  }
+  const slots = registry.items.get(owner.type)?.container?.pockets.filter((pocket) => pocket.slot !== undefined) ?? [];
+  const wanted = slot ?? (slots.length === 1 ? slots[0]!.slot : undefined);
+  return stowedKit(registry, owner).find((kit) => kit.slot === wanted);
+};
+
+/**
+ * What the presses on an aimed part can act on. The kit is what a press there takes. Getting in and opening are asked
+ * of the holder, wherever on it or its kit the look met it. A part that a paused removal holds in work refuses both, so
+ * it offers none of the three and the Work on screen is left.
+ */
+export const vehicleOffers = (
+  inventory: Inventory,
+  seat: Pick<Session['seat'], 'seatOf' | 'admission'>,
+  target: Extract<InteractionTarget, { kind: 'vehicle' }>,
+) => {
+  const { vehicleId, fittingId } = target;
+  const fitted = fittedOpening(inventory, vehicleId, fittingId);
+  const inWork = underRemoval(inventory.vehicles.get(vehicleId), fittingId);
+  const seatId = inWork ? undefined : seat.seatOf(vehicleId, fittingId);
+  return {
+    kit: inWork ? undefined : targetKit(inventory, target),
+    verbs: inWork ? undefined : fitted?.opening?.verbs,
+    open: fitted?.open === true,
+    admission: seatId === undefined ? undefined : seat.admission(vehicleId, seatId).kind,
+  };
+};
+
+/**
+ * What a ring over a vehicle was opened at, by what a press there acts on: the part or its cap, and the very item a
+ * press takes, so a holder and its one piece of kit are one thing. A ring lasts while the look finds the same.
+ */
+export const vehicleRingAim = (
+  inventory: Pick<Inventory, 'registry' | 'vehicles'>,
+  target: InteractionTarget | undefined,
+): string | undefined =>
+  target?.kind === 'vehicle'
+    ? JSON.stringify([target.vehicleId, target.fittingId, target.filler?.port, targetKit(inventory, target)?.item.uid])
+    : undefined;
 
 /** How a ring words and places a choice the core may refuse. */
 export interface RefusableRing {
@@ -39,17 +94,74 @@ export const tankDrawMenu = (draws: () => readonly TankDraw[], ring: RefusableRi
 };
 export type TankDrawMenu = ReturnType<typeof tankDrawMenu>;
 
-/** A seat's held action instead of opening the Work on screen: getting into one with a way in, refused or not. */
+/**
+ * What a hold at a part offers. A seat with a way in offers getting into it, refused or not, instead of opening the
+ * Work on screen. Where the tap takes stowed kit that choice leads, and what the tap and hold would otherwise have
+ * done stays beside it: working a part that opens, the Work on screen and the inventory that lists the kit.
+ */
 export const vehicleHeldEntries = (
-  admission: SeatAdmission['kind'] | undefined,
-  label: string,
+  {
+    admission,
+    kit,
+    operate,
+  }: {
+    readonly admission: SeatAdmission['kind'] | undefined;
+    /** A tap takes stowed kit. */
+    readonly kit: boolean;
+    /** The verb of a part that opens. */
+    readonly operate?: string | undefined;
+  },
+  labels: { readonly take: string; readonly getIn: string; readonly work: string; readonly inventory: string },
   directions: Parameters<typeof radialEntries>[1],
-): RadialAction[] =>
-  radialEntries(admission === undefined || admission === 'noWayIn' ? [] : [{ id: 'get_in', label }], directions);
+): RadialAction[] => {
+  const entries = [
+    { id: 'take', label: kit ? labels.take : undefined },
+    { id: 'get_in', label: admission === undefined || admission === 'noWayIn' ? undefined : labels.getIn },
+    { id: 'operate', label: kit ? operate : undefined },
+    { id: 'work', label: kit ? labels.work : undefined },
+    { id: 'inventory', label: kit ? labels.inventory : undefined },
+  ];
+  return radialEntries(
+    entries.flatMap(({ id, label }) => (label === undefined ? [] : [{ id, label }])),
+    directions,
+  );
+};
+
+/** The command a press or a choice sends; none for one that opens a screen, or for one that no longer holds. */
+export const vehicleChoicePayload = (
+  chosen: string | undefined,
+  {
+    vehicleId,
+    fittingId,
+    kit,
+    seatId,
+    draws,
+    feet,
+  }: {
+    readonly vehicleId: number;
+    readonly fittingId: string;
+    readonly kit: Item | undefined;
+    readonly seatId: string | undefined;
+    readonly draws: TankDrawMenu;
+    readonly feet: () => [number, number, number];
+  },
+): ReplayActionPayload | undefined => {
+  switch (chosen) {
+    // Into the hands by the act that takes a loose item there, so one set of rules and refusals serves both.
+    case 'take':
+      return kit && { kind: 'item.pickup', itemUid: kit.uid, mode: 'wield', feet: feet() };
+    case 'operate':
+      return { kind: 'vehicle.part', vehicleId, fittingId };
+    case 'get_in':
+      return seatId === undefined ? undefined : { kind: 'vehicle.seat', vehicleId, fittingId: seatId };
+    default:
+      return draws.payload(chosen);
+  }
+};
 
 interface VehiclePartPresses {
-  /** The presses are on stowed kit, whose own uses are none of the part's. */
-  readonly stowed: boolean;
+  /** The tap takes stowed kit. */
+  readonly kit: boolean;
   /** The verbs of a part that opens, which its tap works; undefined for any other. */
   readonly verbs: { readonly open: string; readonly close: string } | undefined;
   readonly open: boolean;
@@ -59,14 +171,14 @@ interface VehiclePartPresses {
 
 /** The line that names the presses, and the verb of the tap on a part that opens. */
 export const vehiclePartHintLine = ({
-  stowed,
+  kit,
   verbs,
   open,
   held,
 }: VehiclePartPresses):
   | { readonly line: 'operate' | 'operateSeat'; readonly action: string }
   | { readonly line: 'stowed' | 'seat' | 'tank' | 'work' } => {
-  if (stowed) {
+  if (kit) {
     return { line: 'stowed' };
   }
   const getsIn = held.some(({ id }) => id === 'get_in');
@@ -116,20 +228,20 @@ export const doorwayHintLine = ({
 };
 
 /** What a press of the use key on a vehicle part does. */
-export type VehiclePress = 'confirm' | 'inventory' | 'operate' | 'menu' | 'work';
+export type VehiclePress = 'confirm' | 'take' | 'operate' | 'menu' | 'work';
 
 /** Which of a part's uses a press takes: the first that applies, the Work on screen at the part when none does. */
 export const vehiclePress = ({
   menuOpen,
-  stowed,
+  kit,
   mode,
   opens,
   held,
 }: {
   /** The vehicle's action menu is open. */
   readonly menuOpen: boolean;
-  /** The press is on stowed kit, which the inventory lists under what holds it. */
-  readonly stowed: boolean;
+  /** A tap takes stowed kit. */
+  readonly kit: boolean;
   /** A tap pockets and a hold wields. */
   readonly mode: 'pocket' | 'wield';
   /** The part opens and shuts. */
@@ -140,8 +252,8 @@ export const vehiclePress = ({
   if (menuOpen) {
     return 'confirm';
   }
-  if (stowed) {
-    return 'inventory';
+  if (kit && mode === 'pocket') {
+    return 'take';
   }
   if (mode === 'pocket' && opens) {
     return 'operate';

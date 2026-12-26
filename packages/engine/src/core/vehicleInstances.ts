@@ -157,6 +157,8 @@ export interface VehicleFactory {
   readonly absent?: readonly string[];
   readonly wear?: Readonly<Record<string, number>>;
   readonly liquids?: Readonly<Record<string, LiquidAmount>>;
+  /** The share of its capacity each named battery starts with. */
+  readonly charge?: Readonly<Record<string, number>>;
   readonly open?: readonly string[];
 }
 
@@ -185,16 +187,24 @@ export interface DrivenState {
    * (`packages/engine/src/core/vehicleFuel.ts`, `burnFuel`). Absent when it owes nothing.
    */
   readonly fuelRemainder?: number;
+  /**
+   * The charge the engine has given that no battery has taken yet, below one microjoule
+   * (`packages/engine/src/core/vehicleBattery.ts`, `chargeBatteries`). Absent when it owes nothing.
+   */
+  readonly chargeRemainder?: number;
 }
 
-const copyDriven = ({ handbrake, powertrain, fuelRemainder }: DrivenState): DrivenState => ({
+const copyDriven = ({ handbrake, powertrain, fuelRemainder, chargeRemainder }: DrivenState): DrivenState => ({
   handbrake,
   ...(powertrain && { powertrain: { ...powertrain } }),
   ...(fuelRemainder && { fuelRemainder }),
+  ...(chargeRemainder && { chargeRemainder }),
 });
 
-const validDriven = ({ handbrake, powertrain, fuelRemainder = 0 }: DrivenState): boolean => {
-  if (!(fuelRemainder >= 0 && fuelRemainder < 1)) {
+const belowOne = (remainder: number): boolean => remainder >= 0 && remainder < 1;
+
+const validDriven = ({ handbrake, powertrain, fuelRemainder = 0, chargeRemainder = 0 }: DrivenState): boolean => {
+  if (!(belowOne(fuelRemainder) && belowOne(chargeRemainder))) {
     return false;
   }
   if (typeof handbrake !== 'boolean' || !powertrain) {
@@ -284,12 +294,15 @@ export const copyVehiclePlacement = ({
   supportedBy: [...supportedBy],
 });
 
-/** Whether a fitting is closed away: the part it is behind is fitted and shut. A missing closure hides nothing. */
-export const shutAway = (vehicle: Pick<VehicleInstance, 'fittings'>, fittingId: string): boolean => {
-  const behind = vehicle.fittings.find(({ id }) => id === fittingId)?.behind;
+/** Whether the closure `behind` names is fitted and shut. A missing closure hides nothing. */
+export const shutBehind = (vehicle: Pick<VehicleInstance, 'fittings'>, behind: string | undefined): boolean => {
   const closure = behind === undefined ? undefined : vehicle.fittings.find(({ id }) => id === behind);
   return closure !== undefined && !closure.open;
 };
+
+/** Whether a fitting is closed away, by the closure it is behind. */
+export const shutAway = (vehicle: Pick<VehicleInstance, 'fittings'>, fittingId: string): boolean =>
+  shutBehind(vehicle, vehicle.fittings.find(({ id }) => id === fittingId)?.behind);
 
 /** A fitting with its placement copied and its part given as `item`, so a save, a restore and a rebuild keep its pose. */
 export const copyVehicleFitting = <From, To>(fitting: VehicleFitting<From>, item: To): VehicleFitting<To> => ({
@@ -807,13 +820,13 @@ export class VehicleInstances {
     return this.drives.entries();
   }
 
-  /** A changed engine starts stopped and owing no fuel: what ran and what was owed were the one before's. */
+  /** A changed engine starts stopped, owing no fuel or charge: what ran and what was owed were the one before's. */
   private forgetEngineState(registry: Registry, id: number, before: VehicleInstance, after: VehicleInstance): void {
     const engineUid = ({ fittings }: VehicleInstance) =>
       fittings.find(({ item }) => registry.items.get(item.type)?.vehicle?.engine)?.item.uid;
     const state = this.drives.get(id);
     if (state && engineUid(before) !== engineUid(after)) {
-      const { fuelRemainder: _, powertrain, ...kept } = state;
+      const { fuelRemainder: _, chargeRemainder: __, powertrain, ...kept } = state;
       this.drives.set(id, {
         ...kept,
         ...(powertrain && {
