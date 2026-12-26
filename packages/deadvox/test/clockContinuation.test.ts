@@ -190,14 +190,13 @@ describe('a saved world under a different day length', () => {
         expect(labelled()).toContain(formatClock(chosen));
       }
       sim.paused = false;
-      const latest = (sim.scheduler.stepOf('long-action', sim.compression.limits.cap) + 0.5) * sim.clock.ratio;
-      for (let frame = 0; frame < 1000 && sim.actions.rest && sim.calendar < chosen + latest; frame++) {
+      for (let frame = 0; frame < 1000 && sim.actions.rest && sim.calendar < chosen + 1; frame++) {
         restored.session.frame(0.5);
       }
       expect(sim.actions.rest).toBeUndefined();
       // The tick that lands on the hour may sum to a rounding error short of it.
       expect(sim.calendar).toBeGreaterThan(chosen - 1e-3);
-      expect(sim.calendar).toBeLessThan(chosen + latest);
+      expect(sim.calendar).toBeLessThan(chosen + 1);
     },
   );
 
