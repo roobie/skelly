@@ -97,6 +97,12 @@ local apcSupports = {
     }, parts={ gearbox: 'gearbox_heavy_automatic_4wd' }, wayIn={
       driver_seat: vehicles.through('roof', 'driver_hatch'),
       bench: vehicles.through('rear', 'ramp'),
+    }, work={
+      ['wheel_%d' % row]: {
+        service: vehicles.wheelService(vehicles.truckRimHub),
+        site: { provider: if row < 2 then 'apc_axle_steered' else 'apc_axle_driven', key: 'wheel_%d' % row },
+      }
+      for row in std.range(0, 3)
     }) },
   ],
 }))

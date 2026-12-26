@@ -743,6 +743,19 @@
           "finish": "paint-olive",
           "id": "wheel_0_near",
           "part": "wheel_military_22_5",
+          "service": {
+            "mount": "hub_10x285",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "wheel_0",
+            "position": "near",
+            "provider": "apc_axle_steered"
+          },
           "spin": true,
           "supportedBy": ["axle_0"]
         },
@@ -752,6 +765,19 @@
           "id": "wheel_0_far",
           "mirror": true,
           "part": "wheel_military_22_5",
+          "service": {
+            "mount": "hub_10x285",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "wheel_0",
+            "position": "far",
+            "provider": "apc_axle_steered"
+          },
           "spin": true,
           "supportedBy": ["axle_0"]
         },
@@ -760,6 +786,19 @@
           "finish": "paint-olive",
           "id": "wheel_1_near",
           "part": "wheel_military_22_5",
+          "service": {
+            "mount": "hub_10x285",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "wheel_1",
+            "position": "near",
+            "provider": "apc_axle_steered"
+          },
           "spin": true,
           "supportedBy": ["axle_1"]
         },
@@ -769,6 +808,19 @@
           "id": "wheel_1_far",
           "mirror": true,
           "part": "wheel_military_22_5",
+          "service": {
+            "mount": "hub_10x285",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "wheel_1",
+            "position": "far",
+            "provider": "apc_axle_steered"
+          },
           "spin": true,
           "supportedBy": ["axle_1"]
         },
@@ -777,6 +829,19 @@
           "finish": "paint-olive",
           "id": "wheel_2_near",
           "part": "wheel_military_22_5",
+          "service": {
+            "mount": "hub_10x285",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "wheel_2",
+            "position": "near",
+            "provider": "apc_axle_driven"
+          },
           "spin": true,
           "supportedBy": ["axle_2"]
         },
@@ -786,6 +851,19 @@
           "id": "wheel_2_far",
           "mirror": true,
           "part": "wheel_military_22_5",
+          "service": {
+            "mount": "hub_10x285",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "wheel_2",
+            "position": "far",
+            "provider": "apc_axle_driven"
+          },
           "spin": true,
           "supportedBy": ["axle_2"]
         },
@@ -794,6 +872,19 @@
           "finish": "paint-olive",
           "id": "wheel_3_near",
           "part": "wheel_military_22_5",
+          "service": {
+            "mount": "hub_10x285",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "wheel_3",
+            "position": "near",
+            "provider": "apc_axle_driven"
+          },
           "spin": true,
           "supportedBy": ["axle_3"]
         },
@@ -803,6 +894,19 @@
           "id": "wheel_3_far",
           "mirror": true,
           "part": "wheel_military_22_5",
+          "service": {
+            "mount": "hub_10x285",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "wheel_3",
+            "position": "far",
+            "provider": "apc_axle_driven"
+          },
           "spin": true,
           "supportedBy": ["axle_3"]
         },

@@ -141,6 +141,10 @@ local fireEngineStowed = {
       seat_near: vehicles.through('cab', 'door_near'),
       seat_far: vehicles.through('cab', 'door_far'),
       crew_bench: vehicles.through('cab', 'crew_door_near'),
+    }, work={
+      front_wheel: { service: vehicles.wheelService(vehicles.truckRimHub), site: { provider: 'steered_axle_heavy_bare', key: 'wheel' } },
+      rear_wheel: { service: vehicles.wheelService(vehicles.truckRimHub), site: { provider: 'beam_axle_truck_bare', key: 'rear_wheel' } },
+      rear_inner_wheel: { service: vehicles.wheelService(vehicles.truckRimHub), site: { provider: 'beam_axle_truck_bare', key: 'rear_inner_wheel' } },
     }) },
   ],
 }))

@@ -197,8 +197,44 @@ local siteName(id) =
       lateral: { friction: 0.5, peakSlip: 0.3, relaxationMetres: 0.45 },
     },
   },
+  // What every part of a kind asks, whatever vehicle carries it (`packages/deadvox/docs/vehicles.md`, "Every part of a
+  // kind comes off"): the work, which a place completes with its mount, and the most one person handles by hand. A kind
+  // is named for the capability its parts have; `otherHandKilograms` speaks for every part no row names.
+  partKinds:: {
+    wheel: { timeGameMinutes: 4, qualities: { wrenching: 1, jacking: 1 }, handKilograms: 200 },
+    // A track is broken at a link and walked off its wheels, far longer work than one wheel's nuts.
+    track: { timeGameMinutes: 30, qualities: { wrenching: 1, jacking: 1 }, handKilograms: 120 },
+  },
+  otherHandKilograms:: 120,
+  // The rows content validation and part jobs read.
+  partKindRows:: [
+    { id: kind, capability: kind, handKilograms: $.partKinds[kind].handKilograms }
+    for kind in std.objectFields($.partKinds)
+  ] + [{ id: 'other', handKilograms: $.otherHandKilograms }],
+  kindService(kind, mount):: {
+    mount: mount,
+    timeGameMinutes: $.partKinds[kind].timeGameMinutes,
+    qualities: $.partKinds[kind].qualities,
+  },
   // A wheel fits wherever its hub does, so a mount is named for the hub's bolt pattern, never for a vehicle.
-  wheelService(hub):: { mount: hub, timeGameMinutes: 4, qualities: { wrenching: 1, jacking: 1 } },
+  // The one hub whose wheels more than one of the pack's files fit.
+  truckRimHub:: 'hub_10x285',
+  wheelService(hub):: $.kindService('wheel', hub),
+  // Gives each fitting the work and site name `work` has for its id, else its numbered row, else its stem; a site on a
+  // pair takes the fitting's side. Without the check, a fitting renamed would drop its work unnoticed.
+  worked(fittings, work)::
+    local keysOf(id) = local name = siteName(id); [id, name.stem + name.row, name.stem];
+    local unmatched = std.setDiff(std.objectFields(work), std.set(std.flattenArrays([keysOf(fitting.id) for fitting in fittings])));
+    assert unmatched == [] : 'no fitting for the work authored on: ' + std.join(', ', unmatched);
+    [
+      local found = [key for key in keysOf(fitting.id) if std.objectHas(work, key)];
+      local side = siteName(fitting.id).side;
+      if found == [] then fitting else fitting + {
+        service: work[found[0]].service,
+        site: work[found[0]].site + (if side == '' then {} else { position: std.substr(side, 1, std.length(side) - 1) }),
+      }
+      for fitting in fittings
+    ],
   // The part a tyre family gives to a wheel or track.
   tyred(tyre):: { vehicle+: { tyre: tyre } },
   // The brakes a part gives the wheels resting on it, or the track round it (`packages/engine/src/core/schema/items.ts`,
@@ -294,18 +330,15 @@ local siteName(id) =
   // centred site at 0, since -0 doesn't survive a JSON round trip.
   blueprintSites(fittings):: [site { at: [0 - site.at[2], site.at[1], site.at[0]] } for site in fittings],
   // `wayIn` is how a body gets to each seat, by site id or stem; a release places seats but not the way to them.
-  // `work` is what a site stem lets a player do: `service` to fit and remove its part, and `site`, the part-provided
-  // site that names it, without its side.
+  // `work` is what a site lets a player do, as `worked` takes it: `service` to fit and remove its part, and `site`,
+  // the part-provided site that names it, without its side.
   // A null `supports` keeps each site's own, as a blueprint authors them. A null `finish` keeps the release's paint: a
   // site it paints only `paint` takes that finish, as a panel borrowed from another body is drawn in that body's colour.
   // A site it paints in more colours is pressed for its car, so its model has them already and a finish would paint
   // them all one.
   releasedFittings(sites, supports, finish, spins=[], stowed={}, drives={}, parts={}, stowedFill={}, wayIn={}, work={})::
     local ids = std.set([site.id for site in sites]);
-    // Without this, an asset release that renames a site would drop its service unnoticed.
-    local unmatched = std.setDiff(std.objectFields(work), std.set([siteName(id).stem for id in ids]));
-    assert unmatched == [] : 'the release has no site for the work authored on: ' + std.join(', ', unmatched);
-    [
+    $.worked([
       local name = siteName(site.id);
       local driveKey = if std.objectHas(drives, site.id) then site.id else name.stem;
       local wayInKey = if std.objectHas(wayIn, site.id) then site.id else name.stem;
@@ -327,10 +360,6 @@ local siteName(id) =
       + (if std.objectHas(stowedFill, name.stem) then { stowedFill: stowedFill[name.stem] } else {})
       + (if std.objectHas(drives, driveKey) then { drive: drives[driveKey] { from: own(drives[driveKey].from)[0] } } else {})
       + (if std.objectHas(wayIn, wayInKey) then { wayIn: wayIn[wayInKey] } else {})
-      + (if std.objectHas(work, name.stem) then {
-           service: work[name.stem].service,
-           site: work[name.stem].site + (if name.side == '' then {} else { position: std.substr(name.side, 1, std.length(name.side) - 1) }),
-         } else {})
       for site in sites
-    ],
+    ], work),
 }

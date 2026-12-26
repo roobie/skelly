@@ -354,6 +354,24 @@ a driver would take one for another by. The engine says which parts fit and why 
 so a row never disagrees with the command. See `packages/engine/src/core/craftCommands.ts`,
 `CraftCommands.vehicleFitOptions`.
 
+### Every part of a kind comes off
+
+Everything that looks like a vehicle is a vehicle in the same way, with no exceptions: a player who has taken a wheel off
+one car expects it of every other, so which vehicle carries a part never decides what can be done with it. Where that
+costs performance, the cost is what gets solved.
+
+- **Work belongs to the kind of part.** One table holds what every part of a kind asks; a blueprint adds only the mount
+  and the place's name. A kind lands on every blueprint of every pack in one change, and content validation keeps it so:
+  a part of a listed kind needs its work, and whatever rests on it needs work too, or it could never come off. See
+  `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `partKinds`, and
+  `packages/engine/src/core/vehicleBlueprint.ts`, `partWorkIssues`.
+- **A hub is a real fit.** Two vehicles share one only where either's wheel would bolt to the other and take the same
+  room there.
+- **Every place in a build has its own name,** so a player and a refusal can say which of eight wheels is meant.
+- **A part too heavy by hand keeps its work and is refused,** saying it takes lifting gear. The work is true of it
+  whoever lifts, so what changes with the gear is the refusal alone. The same limit holds for fitting one. See
+  `packages/engine/src/core/vehiclePartJob.ts`, `partServiceRefusal`.
+
 ### Parked vehicles hold level ground
 
 A parked vehicle holds a lot of its own, as a building does: its outline at the floor its wheels stand on, blended into

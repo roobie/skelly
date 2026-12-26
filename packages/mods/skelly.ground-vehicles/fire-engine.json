@@ -12002,6 +12002,19 @@
           "finish": "paint-red",
           "id": "rear_wheel_0_near",
           "part": "wheel_295_80r22_5",
+          "service": {
+            "mount": "hub_10x285",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "rear_wheel",
+            "position": "near",
+            "provider": "beam_axle_truck_bare"
+          },
           "spin": true,
           "supportedBy": ["rear_axle_0"]
         },
@@ -12011,6 +12024,19 @@
           "id": "rear_wheel_0_far",
           "mirror": true,
           "part": "wheel_295_80r22_5",
+          "service": {
+            "mount": "hub_10x285",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "rear_wheel",
+            "position": "far",
+            "provider": "beam_axle_truck_bare"
+          },
           "spin": true,
           "supportedBy": ["rear_axle_0"]
         },
@@ -12019,6 +12045,19 @@
           "finish": "paint-red",
           "id": "rear_inner_wheel_0_near",
           "part": "wheel_295_80r22_5",
+          "service": {
+            "mount": "hub_10x285",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "rear_inner_wheel",
+            "position": "near",
+            "provider": "beam_axle_truck_bare"
+          },
           "spin": true,
           "supportedBy": ["rear_axle_0"]
         },
@@ -12028,6 +12067,19 @@
           "id": "rear_inner_wheel_0_far",
           "mirror": true,
           "part": "wheel_295_80r22_5",
+          "service": {
+            "mount": "hub_10x285",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "rear_inner_wheel",
+            "position": "far",
+            "provider": "beam_axle_truck_bare"
+          },
           "spin": true,
           "supportedBy": ["rear_axle_0"]
         },
@@ -12068,6 +12120,19 @@
           "finish": "paint-red",
           "id": "front_wheel_near",
           "part": "wheel_295_80r22_5",
+          "service": {
+            "mount": "hub_10x285",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "wheel",
+            "position": "near",
+            "provider": "steered_axle_heavy_bare"
+          },
           "spin": true,
           "supportedBy": ["front_axle"]
         },
@@ -12077,6 +12142,19 @@
           "id": "front_wheel_far",
           "mirror": true,
           "part": "wheel_295_80r22_5",
+          "service": {
+            "mount": "hub_10x285",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 4
+          },
+          "site": {
+            "key": "wheel",
+            "position": "far",
+            "provider": "steered_axle_heavy_bare"
+          },
           "spin": true,
           "supportedBy": ["front_axle"]
         },
