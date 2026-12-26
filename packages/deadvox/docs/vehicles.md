@@ -388,7 +388,8 @@ costs performance, the cost is what gets solved.
 
 - **Work belongs to the kind of part.** One table holds what every part of a kind asks; a blueprint adds only the mount
   and the place's name. A kind lands on every blueprint of every pack in one change, and content validation keeps it so:
-  a part of a listed kind needs its work, and whatever rests on it needs work too, or it could never come off. See
+  a part of a listed kind needs its work, and so does whatever rests on it and a cover over it that does not open, none
+  of them waiting on the part itself, or it could never come off. See
   `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `partKinds`, and
   `packages/engine/src/core/vehicleBlueprint.ts`, `partWorkIssues`.
 - **A hub is a real fit.** Two vehicles share one only where either's wheel would bolt to the other and take the same
@@ -445,9 +446,11 @@ moment as it poses the saved one, riders and mirrored twins included, so the pic
 comes to rest, as the build is anchored once and not each frame.
 
 A part blocks where it stands, not where it was built: its collision is the bounds of its boxes as posed, and riders
-come along through their carrier (`packages/engine/src/core/vehicleProjection.ts`, `projectBuild`). Picking,
-occupancy, sight and sound all read those boxes, so an open door is walked around, aimed past and heard from where it
-hangs, with no second notion of where the part is to keep in step.
+come along through their carrier (`packages/engine/src/core/vehicleProjection.ts`, `projectBuild`). Occupancy, sight
+and sound all read those bounds, so an open door is walked around and heard from where it hangs, and hides and muffles
+there, with no second notion of where the part is to keep in step. A look meets a part's own shape where it is posed
+instead, so it passes beside a turned part whose bounds reach the eye (`packages/engine/src/core/vehiclePartRay.ts`,
+`vehiclePartAlong`).
 
 A build likewise blocks where it is, not where it was placed. Whatever moves a build away from its placement is the
 one owner of where it is and tells the instance store, and the simulation's readers, which are its cells, picks,
