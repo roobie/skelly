@@ -431,6 +431,22 @@ describe('torch cutting a steel cell', () => {
     expect(f.blockAt(slab)).not.toBe('slab_deck');
   });
 
+  it('takes as long sped up as at the pace of play', () => {
+    const cutTime = (c: number) => {
+      const f = cutFixture('open');
+      f.holdFuelled(canisterCapacity);
+      f.sim.scheduler.advance(3.1);
+      expect(f.session.cutCell(joist)).toBeUndefined();
+      const from = f.sim.calendar;
+      for (let frame = 0; frame < 100_000 && f.sim.actions.job; frame++) {
+        f.sim.scheduler.advance(1 / 60, c);
+      }
+      expect(f.blockAt(joist)).not.toBe('steel_joist');
+      return f.sim.calendar - from;
+    };
+    expect(Math.abs(cutTime(30) - cutTime(1))).toBeLessThan(1);
+  });
+
   it('cuts a strut and a joist through the same terrain blow', () => {
     for (const cell of [strut, joist]) {
       const f = cutFixture('open');

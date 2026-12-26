@@ -561,6 +561,13 @@ multiplayer and cross-browser replay hold; see
 [ADR 0008](docs/decisions/0008-deterministic-world.md). Systems communicate through events rather than calling one
 another directly, which keeps consequences observable and boundaries testable.
 
+A step also ends where the running work is due to, because a large step would
+otherwise charge the player the rest of it on top of the time the work was shown
+to take. Shortening every step instead would make a long rest costly. The needs
+end their step there too, since they count a rest only while its job stands. See
+`packages/engine/src/core/longAction.ts`, `LongActions.endsAt`.
+
+
 
 ## Saves
 

@@ -163,6 +163,8 @@ export class Simulation {
       enabled: () => !this.dead,
       rate: NEEDS_RATE,
       maxStep: NEEDS_MAX_STEP,
+      // The needs must reach the end of work before the work ends: they count a rest only while its job stands.
+      nextEvent: () => this.actions.endsAt(),
       tick: (dt, time) => {
         const { boundaries, rest, start, onsetEnd, wake } = this.needsTiming(time, dt);
         const awake = awakeRates(this.body);
@@ -184,6 +186,7 @@ export class Simulation {
       enabled: () => !this.dead,
       rate: 1,
       maxStep: 30,
+      nextEvent: () => this.actions.endsAt(),
       tick: (_dt, time) => this.actions.advance(time),
     });
     this.scheduler.register({

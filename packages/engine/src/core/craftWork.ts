@@ -19,8 +19,9 @@ import {
 } from './disassembly.ts';
 import { type Inventory, validateWorkItem } from './inventory.ts';
 import { type Item, repairCeiling } from './items.ts';
-import type { CraftActionHooks, CraftRepair } from './longAction.ts';
+import { type CraftActionHooks, type CraftRepair, workedTo } from './longAction.ts';
 import type { PartHosts, PartJob, PartJobContext, PartServiceWork } from './partService.ts';
+import { POWER_UNITS } from './powerContent.ts';
 import type { ReachSnapshot } from './reach.ts';
 import { recipeSkillRequirements } from './recipeSkills.ts';
 import { type CellDisassemblyPlan, rubbleClearWork } from './rubble.ts';
@@ -641,10 +642,25 @@ export const craftActionHooks = (
     const work = inventory.itemByUid(uid)!.work!;
     // A machine's job moves by the power it is served (`src/core/machineWork.ts`, `MachineWork`), not by this.
     if (!(work.kind === 'craft' && work.machine !== undefined)) {
-      work.elapsed = Math.min(work.duration, work.elapsed + seconds);
+      work.elapsed = workedTo(work.elapsed + seconds, work.duration);
       inventory.version += 1;
     }
     return work.elapsed === work.duration;
+  },
+  remaining: (uid) => {
+    const work = inventory.itemByUid(uid)?.work;
+    if (!work) {
+      return;
+    }
+    const gameSeconds = work.duration - work.elapsed;
+    if (!(work.kind === 'craft' && work.machine !== undefined)) {
+      return { gameSeconds };
+    }
+    // Power counts whole Game milliseconds, rounded down, so the end asks for one more.
+    return {
+      gameSeconds: gameSeconds + 1 / POWER_UNITS.gameMillisecondsPerGameSecond,
+      since: inventory.machinesSettledAt(),
+    };
   },
   finish: (uid): ActionRefusal | undefined => {
     const item = inventory.itemByUid(uid);

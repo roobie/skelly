@@ -129,6 +129,20 @@ describe('a job on a powered workstation', () => {
     expect(demand(cancelled), 'cancelled').toBe(idle);
   });
 
+  it('sped up, is done when its time is up', () => {
+    const f = machineSession();
+    const { sim } = f.session;
+    sim.scheduler.advance(3.1);
+    started(f);
+    const from = sim.calendar;
+    const { duration } = f.work()!.work!;
+    for (let frame = 0; frame < 100_000 && !planks(f); frame++) {
+      sim.scheduler.advance(1 / 60, 30);
+    }
+    expect(planks(f)).toBe(true);
+    expect(Math.abs(sim.calendar - from - duration)).toBeLessThan(1);
+  });
+
   it('stops when the power goes, keeps its progress and inputs, and continues only when asked', () => {
     const f = started();
     const loose = f.sticks();

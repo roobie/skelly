@@ -84,6 +84,33 @@ const strikeOf = (registry: Registry, clock: ClockConversion, tool: Item, progre
   };
 };
 
+/** How many more strikes of this tool break the cell; undefined when it can't. */
+export const strikesToCut = (
+  inventory: Inventory,
+  world: CutWorld,
+  cell: Readonly<Vec3>,
+  toolUid: number,
+): number | undefined => {
+  const { registry } = inventory;
+  const target = cutTarget(world, registry, cell);
+  const tool = inventory.carriedTools().find((item) => item.uid === toolUid);
+  const cut = tool && defOf(registry, tool.type).tool?.cut;
+  if (!(target && cut)) {
+    return undefined;
+  }
+  let { damage } = target;
+  for (let strikes = 1; ; strikes++) {
+    const bash = bashBlock({ material: target.material, damage }, { strength: cut.strength, kind: cut.damageKind });
+    if (bash.outcome === 'resisted') {
+      return undefined;
+    }
+    if (bash.outcome === 'broken') {
+      return strikes;
+    }
+    ({ damage } = bash);
+  }
+};
+
 /**
  * The carried tool that cuts the cell now, or why none does; `toolUid` pins the tool a resumed cut asks for, and
  * `clock` turns a strike's Sim seconds into the Game time its consumable drains over, less what `progressOf` says

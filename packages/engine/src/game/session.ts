@@ -50,7 +50,7 @@ import { assertCableReferences } from '../core/cableState.ts';
 import type { CanonicalTerrain } from '../core/canonicalTerrain.ts';
 import { claimed, claimedId } from '../core/capabilities.ts';
 import type { CastShotEnd } from '../core/castVolleys.ts';
-import { cellCutPlan } from '../core/cellCutting.ts';
+import { cellCutPlan, strikesToCut } from '../core/cellCutting.ts';
 import { Character, dominantSide, offSide } from '../core/character.ts';
 import { type ClockSettings, continueClock, hourOfDay } from '../core/clock.ts';
 import { collapseBlockingCells, reachableCollapseExit, refreshBurial } from '../core/collapse.ts';
@@ -4115,6 +4115,7 @@ export const createSession = (options: SessionOptions) => {
       progressOf: (tool, interval) => sim.actions.strikeProgress(cell, tool, interval),
     });
   const cutting: NonNullable<Simulation['actions']['cutting']> = {
+    strikesLeft: (cell, toolUid) => strikesToCut(inventory, world, cell, toolUid),
     validate: (cell, toolUid) => {
       const plan = cutPlan(cell, toolUid);
       return plan.ok ? undefined : plan.reason;
