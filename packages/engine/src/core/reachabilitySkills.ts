@@ -70,7 +70,7 @@ const canonNum = (val: number): number => {
 const isNonBodyDoor = (def: { readonly door?: unknown; readonly shape?: unknown; readonly container?: unknown }) =>
   Boolean(def.door && !(def.shape && def.container));
 
-// ---- R2.4: Runtime-faithful repair admission & damage/wear predicates ----
+// ---- Runtime-faithful repair admission & damage/wear predicates ----
 
 export const isRepairRecipe = (recipe: RecipeDef): boolean =>
   recipe.kind === 'repair' || recipe.activation === 'sharpen';
@@ -723,7 +723,7 @@ export const repairExecutabilityIssue = (params: {
   return repairDamageStatus(params).any ? undefined : 'no-damage-path';
 };
 
-// ---- R2.2: Operating resource replenishment predicate ----
+// ---- Operating resource replenishment predicate ----
 
 const stationFurnitureReplenishesQuality = (params: {
   readonly index: StaticReachabilityIndex;
@@ -8726,6 +8726,34 @@ export class SkillProgressionEngine {
     return optPractice;
   }
 
+  private isRoleOptimisticallyFeasible(params: {
+    readonly cone: RelevanceCone;
+    readonly role: string;
+    readonly initLvl: number;
+    readonly initPractice: number;
+    readonly curStateLvl: number;
+    readonly optItemCount: (id: string) => number;
+    readonly optRecipeRuns: (recipe: RecipeDef) => number;
+  }): boolean {
+    const { cone, role, initLvl, initPractice, curStateLvl, optItemCount, optRecipeRuns } = params;
+    // Every cut level k in [initLvl .. curStateLvl] requires activities with tier > k to supply at least
+    // sum_{lvl=k}^{curStateLvl} thresholdAt(lvl) (minus initPractice at k === initLvl), because tier-capped
+    // activities at tier <= k discard excess practice and cannot advance the character past level k.
+    let suffixNeed = 0;
+    for (let cutLvl = curStateLvl; cutLvl >= initLvl; cutLvl -= 1) {
+      suffixNeed += this.thresholdAt(cutLvl);
+      const need = cutLvl === initLvl ? suffixNeed - initPractice : suffixNeed;
+      if (
+        need > EPSILON &&
+        this.optimisticRolePractice({ cone, role, curStateLvl: cutLvl, need, optItemCount, optRecipeRuns }) <
+          need - EPSILON
+      ) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   private pruneImpossibleRolesInCone(params: {
     readonly cone: RelevanceCone;
     readonly startPool: MutableFinitePool;
@@ -8766,21 +8794,23 @@ export class SkillProgressionEngine {
       if (curStateLvl >= goalLvl || hasWaiting) {
         continue;
       }
-      const initLvl = initialProg.levels.get(role) ?? 0;
-      let need = -(initialProg.practice.get(role) ?? 0);
-      for (let lvl = initLvl; lvl <= curStateLvl; lvl += 1) {
-        need += this.thresholdAt(lvl);
-      }
       if (
-        this.optimisticRolePractice({ cone, role, curStateLvl, need, optItemCount, optRecipeRuns }) <
-        need - EPSILON
+        !this.isRoleOptimisticallyFeasible({
+          cone,
+          role,
+          initLvl: initialProg.levels.get(role) ?? 0,
+          initPractice: initialProg.practice.get(role) ?? 0,
+          curStateLvl,
+          optItemCount,
+          optRecipeRuns,
+        })
       ) {
         cone.goalLevels.set(role, curStateLvl);
       }
     }
   }
 
-  // ---- Deficit-Driven Sound Witness Fast Path & Exact Forward Component Search ----
+  // ---- Deficit-Driven Sound Witness Fast Path & Bounded Exact Forward Component Search ----
 
   private recordSupplyStep(
     suppliers: Map<string, WitnessSupplyStep[]>,

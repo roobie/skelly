@@ -2198,7 +2198,7 @@ const collectCraftedPowerProviders = (input: PowerEvaluationInput): readonly Res
   return all;
 };
 
-// ---- Exact joint (cables, fuel) DP across exclusive placement groups and multi-entry loot rolls ----
+// ---- Bounded Pareto-exact joint (cables, fuel) DP across exclusive placement groups and multi-entry loot rolls ----
 
 const addVol = (a: number, b: number): number => {
   if (a < 0 || b < 0) {
@@ -3292,7 +3292,7 @@ const buildExclusiveResourceSolver = (input: PowerEvaluationInput): ExclusiveRes
   };
 };
 
-// ---- Exact consumer & battery priority-run signatures (R2.5) ----
+// ---- Global consumer & battery priority-run signatures ----
 
 interface PriorityOrderMaps {
   readonly consumerRunById: ReadonlyMap<string, number>;
@@ -4353,7 +4353,7 @@ const buildSubsetOutcome = (
 });
 
 /**
- * Exact streaming iterative-cardinality DFS ordered by descending peak provider output with sound pruning
+ * Bounded iterative-cardinality DFS ordered by descending peak provider output with sound pruning
  * (choice compatibility, socket-degree upper bound, supply existence). Short-circuits immediately ONLY when an
  * unconditional infinite witness is found; hitting `MAX_POWER_SUBSETS` with `best < Infinity` sets `unproven: true`.
  */

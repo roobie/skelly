@@ -368,7 +368,7 @@ const enqueueSkillDependents = (refs: ClosureRefs, role: string): void => {
   }
 };
 
-// ---- R2.7: Per-source non-accumulating liquid ledger ----
+// ---- Per-source non-accumulating liquid ledger ----
 
 const sumSourceContributions = (bySource: ReadonlyMap<string, number>): number => {
   let sum = 0;
@@ -516,7 +516,7 @@ const noteItemHousingSource = (state: ClosureState, itemId: string, housingOwner
   return prev !== undefined;
 };
 
-// ---- R2.2: Finite copy bounds for craftable cables, filled vessels, and self-disassembly tools ----
+// ---- Constructive finite copy bounds for craftable cables, filled vessels, and self-disassembly tools ----
 
 const addBounded = (a: number, b: number, cap = MAX_FINITE_COPIES): number => {
   if (a === Number.POSITIVE_INFINITY || b === Number.POSITIVE_INFINITY) {
@@ -1658,7 +1658,7 @@ const drainDerivationWorklist = (ctx: DerivationCtx): boolean => {
   return changed;
 };
 
-// ---- Indexed incremental replenishing pool (R2.2: gated on operating resource replenishment) ----
+// ---- Indexed incremental replenishing pool (gated on operating resource replenishment) ----
 
 const propagateReplenishingDisassembly = (params: {
   readonly index: StaticReachabilityIndex;
@@ -3423,7 +3423,7 @@ export const checkHoldoutZeroBook = (
   };
 };
 
-// ---- Source / sink compatibility lints (R2.9: concrete accessible operations only) ----
+// ---- Source / sink compatibility lints (concrete accessible operations only) ----
 
 const isDirectlyUsableItem = (def: ItemDef): boolean =>
   Boolean(
@@ -3790,7 +3790,7 @@ const stepVacantVehicleMountPass = (params: {
 };
 
 /**
- * R2.9: Vacant vehicle mounts are accepted ONLY when all supporting fittings are present (or restorable by a
+ * Vacant vehicle mounts are accepted ONLY when all supporting fittings are present (or restorable by a
  * reachable part) AND all `fitting.service.qualities` are met.
  */
 const collectVacantVehicleMounts = (params: {
@@ -4305,7 +4305,7 @@ const hasWeaponOrAttachmentSink = (def: ItemDef, sink: SinkContext): boolean => 
   );
 };
 
-/** R2.9: Pourable empty vessels require a liquid that is BOTH reachable (`filledLiquids`) AND consumed (`reachableLiquidsConsumed`). */
+/** Pourable empty vessels require a liquid that is BOTH reachable (`filledLiquids`) AND consumed (`reachableLiquidsConsumed`). */
 const hasVesselSink = (vessel: NonNullable<ItemDef['vessel']>, sink: SinkContext): boolean => {
   const filledSink =
     vessel.initialContents.kind === 'filled' && sink.reachableLiquidsConsumed.has(vessel.initialContents.liquid);

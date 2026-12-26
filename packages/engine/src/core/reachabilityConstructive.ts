@@ -1,5 +1,6 @@
 // Constructive realizable-copy witness for static reachability admission:
-// computes exact realizable maximum copies/weights respecting shared finite inputs, competing recipes,
+// computes bounded exact realizable maximum copies/weights (reporting `unproven` if `MAX_CONSTRUCTIVE_STATES`
+// is exhausted before proving optimality) respecting shared finite inputs, competing recipes,
 // accessible recoveries (actual disassembly outputs), destructible vs essential furniture counts,
 // removable vs non-removable furniture copies, surviving sole tool/workstation providers, and (when
 // not `directOnly`) mutually exclusive placement choices and loot rolls.
