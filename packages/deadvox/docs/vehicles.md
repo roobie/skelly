@@ -448,12 +448,7 @@ cannot pose a part differently from the content tools that validated it (`motion
 around the placed model and keys the pose into the build's render signature, so opening a door rebuilds that vehicle
 alone (`packages/presentation/src/render/vehicles.ts`, `VehicleMeshes`).
 
-Opening and shutting are both judged along the whole way between, because the state flips at once: a part that only had
-to fit where it ends would pass through a post standing between. A part may still start against something, as a door does
-that the solver left resting on a wall, so what it already touches it may draw off but never press further into; refusing
-on the first touch would leave such a door open for good (`packages/engine/src/core/vehicleProjection.ts`,
-`vehiclePartSweep`; `packages/engine/src/core/convexQuery.ts`, `neverPressesDeeper`). See
-`test/vehiclePlacementWork.test.ts`.
+What a swinging part must clear on its way is in "Opening parts".
 
 The sim keeps a part shut or open and nothing between, and a fitting is saved as one or the other; the swing
 between is a clock the engine owns and saves apart from it, started when the part's handling finishes (`packages/engine/src/core/vehicleInstances.ts`,
@@ -806,16 +801,18 @@ its outcome is heard and refused through the door's own `heardSwing`, so the two
 fitted, and what stands in its way are all that refuse. On a car under way only the door of the seat's own doorway is
 worked, as "A moving build" says.
 
-A part is refused, opening or shutting, when its swing meets terrain, furniture or another vehicle, because only the
-end states are simulated and a door would otherwise pass through a post. A body anywhere on the swing refuses an
+A part is refused, opening or shutting, when its swing meets terrain, furniture or another vehicle. The whole way is
+judged because the state flips at once: a part that only had to fit where it ends would pass through a post standing
+between. A body anywhere on the swing refuses an
 opening, and a shutting on a car under way. On a parked vehicle only a body where the part shuts refuses its shutting,
 since a player who gets out lands against the open door or in its path and must be able to shut it behind them. Bodies are judged by the
 rule a building's door shuts by (`packages/engine/src/core/blockEntities.ts`, `bodyInTheWay`). What the part already
-rests against it may only draw off, or a door the car came to rest against could never shut again. The vehicle's own body never stops its parts, since
+rests against it may only draw off and never press further into, or a door the car came to rest against could never
+shut again (`packages/engine/src/core/convexQuery.ts`, `neverPressesDeeper`). The vehicle's own body never stops its parts, since
 a door is built to clear its own frame. A part is in the way only where its drawn pieces are, or another vehicle parked
 beside it could keep a door shut across a gap a player can see. Looks alone would pass a thin shape between them, so
 each stretch of the swing is judged with a margin covering all its travel and halved while anything comes within it
-(`packages/engine/src/core/vehicleProjection.ts`, `vehiclePartSweep`).
+(`packages/engine/src/core/vehicleProjection.ts`, `vehiclePartSweep`). See `test/vehiclePlacementWork.test.ts`.
 
 ### Wheels turn at their own rate
 
