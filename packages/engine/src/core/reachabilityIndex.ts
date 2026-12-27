@@ -874,23 +874,82 @@ const addonHostClearanceSignature = (
   return out;
 };
 
-const addonClearanceStrictlyImproved = (
-  base: ReadonlyMap<string, ReadonlyMap<string, number>>,
-  after: ReadonlyMap<string, ReadonlyMap<string, number>>,
+const clearanceRegionReduced = (
+  pairClearance: ReadonlyMap<string, number>,
+  openClearance: ReadonlyMap<string, number>,
 ): boolean => {
-  for (const [hostKey, clearAfter] of after) {
-    const clearBase = base.get(hostKey);
-    if (!clearBase) {
-      continue;
-    }
-    for (const [cellKey, heightAfter] of clearAfter) {
-      const heightBase = clearBase.get(cellKey);
-      if (heightBase === undefined || heightAfter > heightBase + 1e-6) {
-        return true;
-      }
+  for (const [cellKey, openHeight] of openClearance) {
+    const pairHeight = pairClearance.get(cellKey);
+    if (pairHeight === undefined || pairHeight + 1e-6 < openHeight) {
+      return true;
     }
   }
   return false;
+};
+
+const collectAddonHostObstructors = (params: {
+  readonly placedHost: ReturnType<typeof placeFitting>;
+  readonly caps: readonly AddonHostCapability[];
+  readonly placed: readonly ReturnType<typeof placeFitting>[];
+  readonly cell: number;
+}): ReadonlySet<string> => {
+  const { placedHost, caps, placed, cell } = params;
+  const obstructors = new Set<string>();
+  for (const cap of caps) {
+    const openRegion = placementRegion([placedHost], placedHost.id, cell, { requires: cap });
+    if (!openRegion || openRegion.clearance.size === 0) {
+      continue;
+    }
+    for (const other of placed) {
+      if (other.id === placedHost.id || obstructors.has(other.id)) {
+        continue;
+      }
+      const pairRegion = placementRegion([placedHost, other], placedHost.id, cell, { requires: cap });
+      if (!pairRegion || clearanceRegionReduced(pairRegion.clearance, openRegion.clearance)) {
+        obstructors.add(other.id);
+      }
+    }
+  }
+  return obstructors;
+};
+
+const EMPTY_ADDON_OBSTRUCTORS: ReadonlyMap<string, ReadonlySet<string>> = new Map();
+
+/**
+ * Maps each add-on host fitting id in `fittings` to the set of other fitting ids in `fittings`
+ * whose collision narrows that host's open (unobstructed) placement region.
+ */
+export const addonHostObstructorIds = (
+  registry: Registry,
+  fittings: readonly VehicleFittingDef[],
+): ReadonlyMap<string, ReadonlySet<string>> => {
+  if (!fittings.some((f) => hasAddonHostCapability(registry, f.part))) {
+    return EMPTY_ADDON_OBSTRUCTORS;
+  }
+  const cell = claimed(registry.inventory, 'player')?.cellMetres;
+  if (cell === undefined || !fittings.every((f) => canPlaceVehicleFitting(registry, f.part))) {
+    return EMPTY_ADDON_OBSTRUCTORS;
+  }
+  const placed = fittings.map((f) => placeFitting(registry, f));
+  const placedById = new Map(placed.map((p) => [p.id, p]));
+  const out = new Map<string, ReadonlySet<string>>();
+  for (const f of fittings) {
+    const placedHost = placedById.get(f.id);
+    if (!placedHost) {
+      continue;
+    }
+    const caps = (registry.items.get(f.part)?.vehicle?.capabilities ?? []).filter((cap) =>
+      Object.hasOwn(VEHICLE_ADDON_FACES, cap),
+    ) as AddonHostCapability[];
+    if (caps.length === 0) {
+      continue;
+    }
+    const obstructors = collectAddonHostObstructors({ placedHost, caps, placed, cell });
+    if (obstructors.size > 0) {
+      out.set(f.id, obstructors);
+    }
+  }
+  return out;
 };
 
 const addonClearanceDominated = (
@@ -945,6 +1004,24 @@ const removedFittingUnblocksService = (params: {
   );
 };
 
+const extraGoneObstructsSurvivingAddonHost = (
+  addonObstructorsByHost: ReadonlyMap<string, ReadonlySet<string>>,
+  alwaysGone: ReadonlySet<string>,
+  extraGone: ReadonlySet<string>,
+): boolean => {
+  for (const [hostId, obstructors] of addonObstructorsByHost) {
+    if (extraGone.has(hostId)) {
+      continue;
+    }
+    for (const removedId of extraGone) {
+      if (!alwaysGone.has(removedId) && obstructors.has(removedId)) {
+        return true;
+      }
+    }
+  }
+  return false;
+};
+
 const unitUnblocksValuableFitting = (params: {
   readonly registry: Registry;
   readonly blueprint: NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>;
@@ -953,10 +1030,11 @@ const unitUnblocksValuableFitting = (params: {
   readonly valuable: ReadonlySet<string>;
   readonly openIds: ReadonlySet<string>;
   readonly alwaysGone: ReadonlySet<string>;
-  readonly baseAddonClearance: ReadonlyMap<string, ReadonlyMap<string, number>>;
+  readonly addonObstructorsByHost: ReadonlyMap<string, ReadonlySet<string>>;
   readonly unit: VehicleDrawUnit;
 }): boolean => {
-  const { registry, blueprint, present, presentById, valuable, openIds, alwaysGone, baseAddonClearance, unit } = params;
+  const { registry, blueprint, present, presentById, valuable, openIds, alwaysGone, addonObstructorsByHost, unit } =
+    params;
   const extraGone = fallenWith(blueprint.fittings, [...alwaysGone, ...unit.fittings]);
   const vehicleSurvives = extraGone.size < blueprint.fittings.length;
   for (const removedId of extraGone) {
@@ -980,13 +1058,11 @@ const unitUnblocksValuableFitting = (params: {
       return true;
     }
   }
-  if (vehicleSurvives && baseAddonClearance.size > 0) {
-    const afterPresent = present.filter((f) => !extraGone.has(f.id));
-    if (addonClearanceStrictlyImproved(baseAddonClearance, addonHostClearanceSignature(registry, afterPresent))) {
-      return true;
-    }
-  }
-  return false;
+  return (
+    vehicleSurvives &&
+    addonObstructorsByHost.size > 0 &&
+    extraGoneObstructsSurvivingAddonHost(addonObstructorsByHost, alwaysGone, extraGone)
+  );
 };
 
 const collectUsefulBlockerUnits = (params: {
@@ -1000,7 +1076,7 @@ const collectUsefulBlockerUnits = (params: {
   const { registry, blueprint, stateDef, openIds, alwaysGone, remainingUnits } = params;
   const present = blueprint.fittings.filter(({ id }) => !alwaysGone.has(id));
   const presentById = new Map(present.map((f) => [f.id, f]));
-  const baseAddonClearance = addonHostClearanceSignature(registry, present);
+  const addonObstructorsByHost = addonHostObstructorIds(registry, present);
   const valuable = new Set<string>();
   for (const f of present) {
     if (
@@ -1022,7 +1098,7 @@ const collectUsefulBlockerUnits = (params: {
         valuable,
         openIds,
         alwaysGone,
-        baseAddonClearance,
+        addonObstructorsByHost,
         unit,
       }),
   );
@@ -1362,7 +1438,7 @@ const selectMustTakeChoices = (params: {
   }
   const present = blueprint.fittings.filter(({ id }) => !alwaysGone.has(id));
   const presentById = new Map(present.map((f) => [f.id, f]));
-  const baseAddonClearance = addonHostClearanceSignature(registry, present);
+  const addonObstructorsByHost = addonHostObstructorIds(registry, present);
   const valuable = new Set(
     present
       .filter(
@@ -1385,7 +1461,7 @@ const selectMustTakeChoices = (params: {
         valuable,
         openIds,
         alwaysGone,
-        baseAddonClearance,
+        addonObstructorsByHost,
         unit,
       })
     ) {
