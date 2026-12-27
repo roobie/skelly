@@ -101,6 +101,8 @@ const UiScreenTextSchema = strictObject({
     missingForDrive: [],
     driveOption: [],
     noPart: [],
+    /** An empty place named as missing that offers no work. */
+    noWork: [],
     cancel: [],
   }),
   /**

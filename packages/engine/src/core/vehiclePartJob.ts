@@ -105,8 +105,16 @@ const partServiceRefusal = (
 ): string | undefined => {
   const { registry } = inventory;
   const { vehicleId, target } = job.site;
-  const blocked =
-    vehicleRefusal(inventory, job, context.work) ?? siteRefusal(inventory, job) ?? coverRefusal(inventory, job);
+  const unworkable = vehicleRefusal(inventory, job, context.work);
+  if (unworkable) {
+    return unworkable;
+  }
+  const item = movedPart(inventory, job, context.work);
+  // Said before what rests on the place or covers it, since nothing the player clears away lets hands lift this.
+  if (item && needsLiftingGear(registry, item.type)) {
+    return coreMessage(registry, 'partNeedsLifting');
+  }
+  const blocked = siteRefusal(inventory, job) ?? coverRefusal(inventory, job);
   if (blocked) {
     return blocked;
   }
@@ -116,16 +124,12 @@ const partServiceRefusal = (
       return held;
     }
   }
-  const item = movedPart(inventory, job, context.work);
   if (!item) {
     return coreMessage(registry, 'gone');
   }
   const placement = inventory.vehiclePlacementRefusal(vehicleId, target, item.uid);
   if (placement) {
     return placement;
-  }
-  if (needsLiftingGear(registry, item.type)) {
-    return coreMessage(registry, 'partNeedsLifting');
   }
   const { qualities } = inventory.vehiclePlacementService(vehicleId, target, item.uid)!;
   const status = toolSkillStatus({ skills: {}, qualities: { ...qualities } }, context.snapshot, context.character);

@@ -1142,6 +1142,7 @@
           "moveSeat": "{key} (hold): move to the {part}",
           "noDrive": "No drive: {parts}",
           "noPart": "No part in reach fits",
+          "noWork": "No work available",
           "openInventory": "Open inventory",
           "operate": "{key}: {action} the {part} ({vehicle}) · {key} (hold): work on it",
           "operateSeat": "{key}: {action} the {part} ({vehicle}) · {key} (hold): get in",

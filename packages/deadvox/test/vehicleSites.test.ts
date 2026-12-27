@@ -4,7 +4,7 @@ import { simSeconds, simToGameSeconds } from '@skelly/engine/internal/core/time.
 import { legalAddonPlacements } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
 import type { Item } from '@skelly/engine/inventory';
 import { coreMessage } from '@skelly/engine/text';
-import { copyVehicleWorkPlacement, type VehicleWorkPlacement } from '@skelly/engine/vehicles';
+import { copyVehicleWorkPlacement, missingForDrive, type VehicleWorkPlacement } from '@skelly/engine/vehicles';
 import { CHUNK } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
@@ -82,6 +82,22 @@ const stage = (absent: string[] = [], blueprint = 'hatchback') => {
   return { runtime, id };
 };
 
+/** A place and everything that rests on it, which a build lacks together. */
+const without = (blueprint: string, place: string): string[] => {
+  const gone = new Set([place]);
+  const { fittings } = registry.vehicleBlueprints.get(blueprint)!;
+  let before = 0;
+  while (gone.size > before) {
+    before = gone.size;
+    for (const { id, supportedBy } of fittings) {
+      if (supportedBy.some((support) => gone.has(support))) {
+        gone.add(id);
+      }
+    }
+  }
+  return [...gone];
+};
+
 const listed = (runtime: Runtime, id: number) =>
   listedVehicle(runtime.inventory, id, { crafting: runtime.session.crafting }).sites;
 const siteOf = (runtime: Runtime, id: number, fittingId: string) =>
@@ -117,6 +133,35 @@ const addOn = (runtime: Runtime, id: number) => {
 const run = (runtime: Runtime, seconds: number) => runtime.sim.scheduler.advance(seconds);
 
 describe("a vehicle's work sites", () => {
+  it('list a marked place for every part a status line names as missing, on every build', () => {
+    let named = 0;
+    for (const { id: blueprint, fittings } of registry.vehicleBlueprints.values()) {
+      for (const fitting of fittings.filter(({ id, drive }) => drive !== undefined || id === 'engine')) {
+        const { runtime, id } = stage(without(blueprint, fitting.id), blueprint);
+        const missing = missingForDrive(registry, vehicleOf(runtime, id));
+        const sites = listed(runtime, id);
+        for (const place of [...(missing?.shared ?? []), ...(missing?.alternatives ?? [])]) {
+          const site = sites.find((entry) => entry.id === place.id);
+          expect([blueprint, place.id, site?.fault !== undefined]).toEqual([blueprint, place.id, true]);
+          named += 1;
+        }
+      }
+    }
+    expect(named).toBeGreaterThan(0);
+  });
+
+  it('say why an empty place with no work offers nothing, naming lifting gear for a heavy part', () => {
+    const at = (blueprint: string) => {
+      const { runtime, id } = stage(without(blueprint, 'engine'), blueprint);
+      return siteOf(runtime, id, 'engine');
+    };
+    for (const blueprint of ['saloon', 'cv9040']) {
+      expect(at(blueprint).kept).toBe(true);
+      expect(at(blueprint).services).toEqual([]);
+    }
+    expect(at('cv9040').blocked).toBe(coreMessage(registry, 'partNeedsLifting'));
+  });
+
   it('send each service for the vehicle, place and spare they show, offering only spares that fit the mount', () => {
     const { runtime, id } = stage(['front_wheel_near']);
     const spare = placed(runtime, 'wheel_205_55r16');

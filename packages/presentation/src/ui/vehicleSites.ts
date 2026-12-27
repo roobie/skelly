@@ -19,6 +19,7 @@ import {
   engineOf,
   type MissingForDrive,
   missingForDrive,
+  needsLiftingGear,
   projectVehicleParts,
   type ReadonlyView,
   type StarterRefusal,
@@ -385,10 +386,55 @@ const vacantSite = (
       itemName: name,
       kind: 'fit_part',
       length: craftTime(timeGameMinutes, craftingText(registry)),
-      reason: claimed(registry.ui, 'interface')!.screenText.vehicle.noPart,
+      // No spare to judge, so the place itself says where no hands can fit its part.
+      reason: heavyAt(context, placement.id)
+        ? coreMessage(registry, 'partNeedsLifting')
+        : vehicleText(registry).noPart,
     });
     return [{ row, start: undefined }];
   });
+};
+
+/** The part the factory fits at a place. */
+const factoryPart = ({ source, vehicle }: Context, siteId: string): string | undefined =>
+  source.registry.vehicleBlueprints.get(vehicle.blueprint ?? '')?.fittings.find(({ id }) => id === siteId)?.part;
+
+const heavyAt = (context: Context, siteId: string): boolean => {
+  const part = factoryPart(context, siteId);
+  return part !== undefined && needsLiftingGear(context.source.registry, part);
+};
+
+/**
+ * An empty place with no work, listed because the status lines name its part: a missing engine, or a part the build
+ * lacks to drive. It says why it offers nothing.
+ */
+const unworkedSites = (context: Context): ((site: VehicleView['sites'][number]) => WorkSite[]) => {
+  const { source, vehicleId } = context;
+  const { registry } = source;
+  const faultAt = driveFaults(context);
+  const engineless = source.refusal(vehicleId) === 'noEngine';
+  return (site) => {
+    const part = factoryPart(context, site.id);
+    if (part === undefined) {
+      return [];
+    }
+    const { fault } = faultAt(site.id);
+    if (!(fault || (engineless && registry.items.get(part)!.vehicle!.engine))) {
+      return [];
+    }
+    const text = vehicleText(registry);
+    return [
+      {
+        id: site.id,
+        name: site.site ? vehicleSiteName(registry, site.site) : registry.items.get(part)!.name,
+        ...anchorAt(context, site, { type: part }),
+        fault: fault ?? { label: text.missingForDrive, detail: undefined },
+        blocked: needsLiftingGear(registry, part) ? coreMessage(registry, 'partNeedsLifting') : text.noWork,
+        kept: true,
+        services: [],
+      },
+    ];
+  };
 };
 
 const vehicleText = (registry: Registry) => claimed(registry.ui, 'interface')!.screenText.vehicle;
@@ -443,7 +489,8 @@ const statusOf = (context: Context): string[] => {
 
 /**
  * A build's work sites: its authored sites, the fitted add-ons no authored site covers, and the place of a held job
- * neither covers. The held job's site leads. An empty site that takes no parts isn't listed.
+ * neither covers. The held job's site leads. An empty site that takes no parts is listed only where the status lines
+ * name its part.
  */
 const sitesOf = (context: Context): WorkSite[] => {
   const { source, vehicle } = context;
@@ -453,6 +500,7 @@ const sitesOf = (context: Context): WorkSite[] => {
   const fittings = new Map(vehicle.fittings.map((fitting) => [fitting.id, fitting]));
   const start = startOf(registry, vehicle);
   const faultAt = driveFaults(context);
+  const unworked = unworkedSites(context);
   const authored = vehicle.sites.flatMap((site): WorkSite[] => {
     const fitted = fittings.get(site.id);
     const { service } = site;
@@ -462,7 +510,7 @@ const sitesOf = (context: Context): WorkSite[] => {
       return [filledSite(context, { placement: site, fitted, name, workable: service !== undefined, start }, isHeld)];
     }
     if (!(service && name)) {
-      return [];
+      return unworked(site);
     }
     if (isHeld) {
       return [

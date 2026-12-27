@@ -3,6 +3,7 @@ export { seatedPose, stowedKit } from './core/stowage.ts';
 export { startMicrojoules } from './core/vehicleBattery.ts';
 export {
   type AssembledVehicle,
+  needsLiftingGear,
   PEDAL_CONTROLS,
   type PedalControl,
   type PlacedFitting,

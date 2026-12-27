@@ -54,6 +54,8 @@ export interface WorkSite {
     readonly itemUid?: number;
   };
   readonly fault?: SiteFault;
+  /** Why the site offers no work, where it has to say so. */
+  readonly blocked?: string;
   /** What the fitted part holds, in words. */
   readonly holds?: string;
   /**

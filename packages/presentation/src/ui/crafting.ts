@@ -268,6 +268,7 @@ const slotSection = (parts: CraftPartsView, actions: CraftPanelActions, text: Cr
     ${slot.fault ? html`<div class="craft-gap">${slot.fault.detail ? factDetail(slot.fault.label, slot.fault.detail) : slot.fault.label}</div>` : nothing}
     ${ownLine ? html`<div>${partLine(text, partName(slot.part!.name), slot.part!.condition)}</div>` : nothing}
     ${slot.part || service ? nothing : html`<div>${text.emptySlot}</div>`}
+    ${slot.blocked === undefined ? nothing : html`<div class="craft-gap">${slot.blocked}</div>`}
     ${service ? slotServices(parts, service, { actions, text, part: removal ? partName(service.itemName) : undefined }) : nothing}
   </section>`;
 };
