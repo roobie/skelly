@@ -126,7 +126,10 @@ const fillPiece = (part: Object3D, name: string): Object3D | undefined => {
 const dressMesh = (mesh: Mesh, dressing: Dressing): void => {
   const { model, state, registry, acquire } = dressing;
   const materials: Material[] = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-  const marked = materials.some((material) => recipeFor(material, dressing));
+  // Only standard materials take a copy to draw on, as in `copyMaterial`.
+  const marked = materials.some(
+    (material) => material instanceof MeshStandardMaterial && recipeFor(material, dressing) !== undefined,
+  );
   const copy = (material: Material) => copyMaterial(material, dressing);
   mesh.material = Array.isArray(mesh.material) ? mesh.material.map(copy) : copy(mesh.material);
   if (marked && state.marks) {
