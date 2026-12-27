@@ -45,6 +45,19 @@ const unfit = [
     piece: spec({ pivot: [0.5, 4, 0.5] }),
     refusal: 'must stay within the furniture size',
   },
+  {
+    // It is cover as the head rests, and nothing finds a piece in a cell that is not its own.
+    title: 'armour beside the piece',
+    piece: turretPiece({
+      power: {
+        device: TURRET,
+        fuelLitres: 0,
+        enabled: true,
+        instruments: { ...turretLook, yoke: [{ position: [1, -0.3, 0], size: [0.4, 0.1, 0.2], color: '#555555' }] },
+      },
+    }),
+    refusal: 'must stay within the furniture size as the head rests',
+  },
 ];
 
 describe('turret content', () => {

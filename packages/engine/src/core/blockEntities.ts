@@ -447,7 +447,7 @@ const worldCell = (entity: BlockEntity, size: Readonly<Vec3>, block: Readonly<Ve
  * The boxes of a turret's gunhouse as it rests, in its piece's cells. They turn, so they are drawn apart from the
  * piece's `shape`, but a player takes them for the same armour. Its round parts only fill out what its boxes stand in.
  */
-const restingGunhouse = ({ turret, power }: FurnitureDef): readonly ShapeBox[] => {
+export const restingGunhouse = ({ turret, power }: FurnitureDef): readonly ShapeBox[] => {
   const look = power?.instruments;
   if (!turret || look?.kind !== 'turret') {
     return [];
