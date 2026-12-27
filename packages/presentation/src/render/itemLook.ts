@@ -68,8 +68,11 @@ const MARKS_SPACE = 0x77_65_61_72;
 const inventoryBands = new WeakMap<Registry, readonly { readonly from: number }[]>();
 
 const conditionBandsOf = (registry: Registry): readonly { readonly from: number }[] => {
-  const bands = inventoryBands.get(registry) ?? claimed(registry.inventory, 'player')!.conditionBands;
-  inventoryBands.set(registry, bands);
+  let bands = inventoryBands.get(registry);
+  if (!bands) {
+    bands = claimed(registry.inventory, 'player')!.conditionBands;
+    inventoryBands.set(registry, bands);
+  }
   return bands;
 };
 
