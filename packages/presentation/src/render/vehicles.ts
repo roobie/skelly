@@ -20,8 +20,14 @@ import {
 import { CHUNK, toChunk, type Vec3 } from '@skelly/engine/world';
 import type { ModelBox } from '@skelly/thing-core/schema';
 import { Box3, type BufferGeometry, Group, type Material, Matrix4, Mesh, type Object3D, Vector3 } from 'three';
-import { type ItemLook, itemFinishLook, itemFinishName, itemLook } from './itemLook.ts';
-import { applyItemStateLook, disposeItemState, disposeItemStateMaterials, materialLook } from './itemStateLook.ts';
+import { type ItemLook, itemFinishLook, itemFinishName, itemLook, partBand, partMarks } from './itemLook.ts';
+import {
+  applyItemStateLook,
+  disposeItemState,
+  disposeItemStateMaterials,
+  materialLook,
+  takeStateGeometry,
+} from './itemStateLook.ts';
 import type { ModelLibrary } from './models.ts';
 import { setShadowCasterClass } from './shadowCasterClasses.ts';
 import { type SharedCopy, SharedSkyMaterials } from './sharedSkyMaterials.ts';
@@ -49,8 +55,14 @@ interface Kit {
  */
 interface DrawnFrom {
   readonly vehicle: Vehicle;
-  /** Per fitting, as `itemFinishName` paints it. */
-  readonly items: readonly (readonly [type: string, cargo: Item['cargo'], finish: string | undefined])[];
+  /** Per fitting, as `itemFinishName` paints it, and the identity and band its marks show. */
+  readonly items: readonly (readonly [
+    type: string,
+    cargo: Item['cargo'],
+    finish: string | undefined,
+    uid: number,
+    band: number | undefined,
+  ])[];
   /**
    * Per fitting, its stowed kit's slots and look keys. Kit changes in place inside the fitted item, which no record
    * replacement shows, but always with the inventory's version; so it is read again only once that has moved.
@@ -95,6 +107,7 @@ export interface DrawnPart {
   readonly fittingId: string;
   readonly model: string | undefined;
   readonly finish: ReturnType<typeof itemFinishLook>;
+  readonly marks: ReturnType<typeof partMarks>;
   readonly transform: VehiclePartProjection['transform'];
   readonly pose: PartPose;
   readonly kit: readonly { readonly look: ItemLook; readonly pose: PartPose }[];
@@ -104,6 +117,7 @@ const drawnPart = (registry: Registry, part: VehiclePartProjection, kit: readonl
   fittingId: part.fittingId,
   model: part.model,
   finish: itemFinishLook(registry, part.item),
+  marks: partMarks(registry, part.item),
   transform: part.transform,
   pose: part.pose,
   kit: kit.map(({ slot, item, look }) => ({
@@ -595,7 +609,8 @@ export class VehicleMeshes {
     const model = new Group();
     try {
       for (const part of parts) {
-        const partPose = this.drawPart(part);
+        // No coat: it mirrors the world's sky, which this drawing is away from.
+        const partPose = this.drawPart(part, { coat: false });
         if (partPose) {
           model.add(partPose);
         }
@@ -608,7 +623,7 @@ export class VehicleMeshes {
   }
 
   /** A part's posing group, holding its placed model and its stowed kit; nothing until its model loads. */
-  private drawPart(part: DrawnPart): Group | undefined {
+  private drawPart(part: DrawnPart, { coat } = { coat: true }): Group | undefined {
     const model = part.model === undefined ? undefined : this.models.part(part.model);
     if (!model) {
       return undefined;
@@ -619,7 +634,7 @@ export class VehicleMeshes {
     });
     // The part's pose is not in the build's group yet, so a failure releases the part here.
     try {
-      this.dress(model, part);
+      this.dress(model, part, coat);
       const holder = new Group();
       holder.position.set(...part.transform.position);
       holder.rotation.y = part.transform.yaw;
@@ -649,7 +664,16 @@ export class VehicleMeshes {
       .flatMap(({ look }) => [look.model, ...look.slots.flatMap(({ model }) => model ?? [])]);
     return {
       vehicle,
-      items: vehicle.fittings.map(({ item }) => [item.type, item.cargo, itemFinishName(this.registry, item)] as const),
+      items: vehicle.fittings.map(
+        ({ item }) =>
+          [
+            item.type,
+            item.cargo,
+            itemFinishName(this.registry, item),
+            item.uid,
+            partBand(this.registry, item),
+          ] as const,
+      ),
       kit: kits.map(kitKey),
       kitVersion: version,
       finished: this.finishes?.enabled ?? false,
@@ -666,8 +690,14 @@ export class VehicleMeshes {
       drawn.vehicle === vehicle &&
       drawn.finished === (this.finishes?.enabled ?? false) &&
       vehicle.fittings.every(({ item }, index) => {
-        const [type, cargo, finish] = drawn.items[index]!;
-        return item.type === type && item.cargo === cargo && itemFinishName(this.registry, item) === finish;
+        const [type, cargo, finish, uid, band] = drawn.items[index]!;
+        return (
+          item.type === type &&
+          item.cargo === cargo &&
+          item.uid === uid &&
+          partBand(this.registry, item) === band &&
+          itemFinishName(this.registry, item) === finish
+        );
       }) &&
       (drawn.kitVersion === version ||
         vehicle.fittings.every(({ item }, index) => kitKey(kitOf(this.registry, item)) === drawn.kit[index]))
@@ -728,12 +758,13 @@ export class VehicleMeshes {
     rendered.swung = new Set(held.keys());
   }
 
-  private dress(model: Object3D, { finish, model: modelId }: DrawnPart): void {
-    if (finish && modelId !== undefined) {
-      applyItemStateLook(model, { model: modelId, state: { finish }, slots: [], hidden: [], key: '' }, this.registry);
+  private dress(model: Object3D, { finish, marks, model: modelId }: DrawnPart, coat: boolean): void {
+    if ((finish || marks) && modelId !== undefined) {
+      const state = { ...(finish ? { finish } : {}), ...(marks ? { marks } : {}) };
+      applyItemStateLook(model, { model: modelId, state, slots: [], hidden: [], key: '' }, this.registry);
     }
     // After the paint, which copies its material as a plain standard one and would drop a finished copy's coat.
-    if (this.finishes?.enabled) {
+    if (coat && this.finishes?.enabled) {
       this.finishes.dress(model);
     }
   }
@@ -772,7 +803,8 @@ export class VehicleMeshes {
     const ownGeometry = new OwnGeometry(own);
     let vertices = 0;
     for (const mesh of meshes) {
-      const geometry = mesh.geometry.clone();
+      // A marked part's geometry is already this drawing's own, and passes to the build here.
+      const geometry = takeStateGeometry(mesh.geometry) ? mesh.geometry : mesh.geometry.clone();
       owned.push(geometry);
       vertices += geometry.getAttribute('position').count;
       addSkyCellAnchors(geometry, {
