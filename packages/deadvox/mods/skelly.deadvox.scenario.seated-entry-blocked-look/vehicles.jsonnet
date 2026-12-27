@@ -41,7 +41,13 @@ local pieceOf(box) = {
 local partOf(box) = {
   kit: { node: 'sewing_kit', massKg: 0.22, centreOfMass: [0, 0, 0], collision: [box], collisionPieces: [pieceOf(box)] },
 };
-local rackModel = standIn + { id: 'look_rack_model', parts: partOf(peg), stowage: { slots: [hook] } };
+// The rack is a vehicle part, so its model chooses a wear recipe for each material.
+local rackModel = standIn + {
+  id: 'look_rack_model',
+  parts: partOf(peg),
+  stowage: { slots: [hook] },
+  itemPresentation+: { recipes: ['plastic', 'cloth', 'bare', 'plastic'] },
+};
 local kitModel = standIn + { id: 'look_kit_model', parts: partOf(kitBox), stowage: { seats: [seat] } };
 
 local rack = itemOf(groundVehicles.items, 'saloon_tail_lamp') + {

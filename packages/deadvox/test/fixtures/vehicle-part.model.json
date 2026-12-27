@@ -1,6 +1,12 @@
 {
   "id": "car_battery",
   "file": "assets/models/car_battery.glb",
+  "itemPresentation": {
+    "materials": ["polymer", "polymer"],
+    "recipes": ["plastic", "plastic"],
+    "wear": "core",
+    "supply": { "kind": "none" }
+  },
   "parts": {
     "body": {
       "node": "body:carton",

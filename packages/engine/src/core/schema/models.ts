@@ -738,7 +738,7 @@ export const ItemWearSchema = strictObject({
       tints: record(Id, Pigment),
     }),
   ),
-  /** Surface marks for the parts that show them, in place of `bands`' tints (`core/itemPresentation.ts`). */
+  /** Surface marks for the parts that show them, in place of `bands`' tints (see `../itemPresentation.ts`). */
   recipes: optional(record(Id, WearRecipeSchema)),
   /** How far the marks show in each inventory condition band, lowest band first. */
   strengths: optional(array(pipe(number(), integer(), minValue(0), maxValue(255)))),
