@@ -3113,45 +3113,32 @@ const FLOAT64_BUF = new ArrayBuffer(8);
 const FLOAT64_VIEW = new Float64Array(FLOAT64_BUF);
 const UINT64_VIEW = new BigUint64Array(FLOAT64_BUF);
 
-const nextFloatDown = (x: number): number => {
-  if (!(x > 0 && Number.isFinite(x))) {
-    return x;
-  }
+const floatToBits = (x: number): bigint => {
   FLOAT64_VIEW[0] = x;
-  UINT64_VIEW[0] = UINT64_VIEW[0]! - 1n;
-  return FLOAT64_VIEW[0]!;
+  return UINT64_VIEW[0]!;
 };
 
-const nextFloatUp = (x: number): number => {
-  if (!(x >= 0 && Number.isFinite(x))) {
-    return x;
-  }
-  if (x === 0) {
-    return Number.MIN_VALUE;
-  }
-  FLOAT64_VIEW[0] = x;
-  UINT64_VIEW[0] = UINT64_VIEW[0]! + 1n;
+const bitsToFloat = (bits: bigint): number => {
+  UINT64_VIEW[0] = bits;
   return FLOAT64_VIEW[0]!;
 };
 
 /** Exact smallest non-negative IEEE-754 float `x` satisfying `x + gain >= target`. */
 const smallestRepairPreimage = (target: number, gain: number): number => {
-  if (target <= gain) {
+  if (!(target > gain && Number.isFinite(target) && Number.isFinite(gain) && gain >= 0)) {
     return 0;
   }
-  let x = target - gain;
-  while (x + gain < target) {
-    x = nextFloatUp(x);
-  }
-  while (x > 0) {
-    const down = nextFloatDown(x);
-    if (down + gain >= target) {
-      x = down;
+  let lo = 0n;
+  let hi = floatToBits(target);
+  while (lo + 1n < hi) {
+    const mid = (lo + hi) >> 1n;
+    if (bitsToFloat(mid) + gain >= target) {
+      hi = mid;
     } else {
-      break;
+      lo = mid;
     }
   }
-  return x;
+  return bitsToFloat(hi);
 };
 
 const MAX_SHARED_ROLL_BACKPROP_TARGETS = 256;

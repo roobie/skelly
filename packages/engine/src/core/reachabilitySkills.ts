@@ -297,13 +297,10 @@ const cutToolConsumableStatus = (
     }
     const cDef = index.registry.items.get(cId);
     const fill = state.maxConsumableFill?.get(cId) ?? cDef?.consumable?.capacity ?? 0;
-    if (fill >= strikeFuel - EPSILON) {
+    if (fill >= strikeFuel) {
       usable = true;
     }
-    if (
-      (cDef?.consumable?.capacity ?? 0) >= strikeFuel - EPSILON &&
-      isCellRecurring(index, state, replenishingItems, cId)
-    ) {
+    if ((cDef?.consumable?.capacity ?? 0) >= strikeFuel && isCellRecurring(index, state, replenishingItems, cId)) {
       recurring = true;
     }
   }
@@ -994,7 +991,7 @@ const itemDamagePathStatus = (params: {
   recurring = recurring || att.recurring;
   if (!any) {
     const bins = world.damagedItemBins.get(itemId) ?? [];
-    any = bins.some((bin) => bin.count > 0 && bin.condition < ceiling);
+    any = bins.some((bin) => bin.count > 0 && (bin.minRepairCondition ?? bin.condition) < ceiling);
   }
   if (!any) {
     any = hasHousingDamagedItemBelow({ index, world, state, itemId, ceiling });
@@ -1222,7 +1219,7 @@ const collectRepeatableQualityTools = (params: {
   for (const entry of candidates) {
     const slot = index.registry.items.get(entry.item)?.consumableSlot;
     const drain = slot ? slot.drainPerGameHour * durationGameSeconds : 0;
-    if (!slot || drain <= EPSILON) {
+    if (!slot || drain <= 0) {
       return true;
     }
     const validCells = slot.accepts.filter((cId) => cellRepeatablePhysicalCap(cId, drain) >= 1);
@@ -1301,11 +1298,11 @@ const cellRepeatablePhysicalCapForState = (params: {
   readonly drain: number;
 }): number => {
   const { index, items, maxConsumableFill, replenishingItems, power, cellPhysicalCount, cellId, drain } = params;
-  if (!items.has(cellId) || (maxConsumableFill.get(cellId) ?? 0) < drain - EPSILON) {
+  if (!items.has(cellId) || (maxConsumableFill.get(cellId) ?? 0) < drain) {
     return 0;
   }
   const cDef = index.registry.items.get(cellId)?.consumable;
-  if (!cDef || cDef.capacity < drain - EPSILON) {
+  if (!cDef || cDef.capacity < drain) {
     return 0;
   }
   if (replenishingItems.has(cellId)) {
@@ -1442,7 +1439,7 @@ export const recipeOperatingResourcesUnconditionallyReplenish = (params: {
     hasToolItem: hasUncondItem,
     cellRepeatablePhysicalCap: (cId, drain) => {
       const cDef = index.registry.items.get(cId)?.consumable;
-      if (!cDef || cDef.capacity < drain - EPSILON) {
+      if (!cDef || cDef.capacity < drain) {
         return 0;
       }
       if (replenishingItems.has(cId)) {
@@ -1506,6 +1503,7 @@ export interface ResidualWorldPoolSnapshot {
       readonly condition: number;
       readonly maxCondition?: number | undefined;
       readonly maxInclusive?: boolean | undefined;
+      readonly minRepairCondition?: number | undefined;
     }[]
   >;
   readonly damagedFurniture: ReadonlyMap<
@@ -1555,6 +1553,7 @@ interface DamagedItemSlot {
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
   readonly conditionSupport?: ConditionSupport | undefined;
+  readonly minRepairCondition?: number | undefined;
 }
 
 interface DamagedFurnitureSlot {
@@ -1726,7 +1725,7 @@ const poolCellBinCondMatches = (params: {
 };
 
 const poolCellBinChargeKey = (bin: ConsumableCellBin): string =>
-  bin.energyMicrojoules === undefined ? `${canonNum(bin.charge)}` : `e${bin.energyMicrojoules}`;
+  bin.energyMicrojoules === undefined ? `${bin.charge}` : `e${bin.energyMicrojoules}`;
 
 const poolCellBinCondKey = (bin: ConsumableCellBin): string => {
   if (poolCellBinIsPristine(bin)) {
@@ -1748,10 +1747,13 @@ const poolCellBinCovers = (registry: Registry, cId: string, bin: ConsumableCellB
   if (bin.count <= 0) {
     return false;
   }
+  if (drain <= 0) {
+    return true;
+  }
   if (bin.energyMicrojoules !== undefined) {
     return batteryMicrojoulesCovers(registry, cId, bin.energyMicrojoules, drain);
   }
-  return bin.charge >= drain - EPSILON;
+  return bin.charge >= drain;
 };
 
 const addBoundedBinCount = (current: number, delta: number): number =>
@@ -1909,18 +1911,17 @@ const addConsumableCellBin = (params: {
     });
     return;
   }
-  if (!keepZero && charge <= EPSILON) {
+  if (!keepZero && charge <= 0) {
     return;
   }
-  const c = Math.max(0, canonNum(charge));
+  const c = Math.max(0, charge);
   upsertConsumableCellBinEntry({
     map,
     itemId,
     count,
     entry: { count, charge: c, ...condFields },
     matches: (b) =>
-      Math.abs(b.charge - c) <= EPSILON &&
-      poolCellBinCondMatches({ bin: b, condition, maxCondition, maxInclusive, conditionSupport }),
+      b.charge === c && poolCellBinCondMatches({ bin: b, condition, maxCondition, maxInclusive, conditionSupport }),
   });
 };
 
@@ -2051,24 +2052,36 @@ const damagedSlotMatches = (params: {
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
   readonly conditionSupport?: ConditionSupport | undefined;
+  readonly minRepairCondition?: number | undefined;
 }): boolean => {
-  const { slot, condition: cond, maxCondition: maxCond, maxInclusive: maxInc = true, conditionSupport } = params;
+  const {
+    slot,
+    condition: cond,
+    maxCondition: maxCond,
+    maxInclusive: maxInc = true,
+    conditionSupport,
+    minRepairCondition,
+  } = params;
   const targetMax = maxCond ?? cond;
   const normSup = normalizeConditionSupport(cond, targetMax, maxInc, conditionSupport);
+  const slotRepair = slot.minRepairCondition ?? slot.condition;
+  const targetRepair = minRepairCondition ?? cond;
   return (
     slot.condition === cond &&
     slotUpperCondition(slot) === targetMax &&
     slotMaxInclusive(slot) === maxInc &&
-    conditionSupportEquals(slot.conditionSupport, normSup)
+    conditionSupportEquals(slot.conditionSupport, normSup) &&
+    slotRepair === targetRepair
   );
 };
 
 const formatDamagedItemSlot = (slot: DamagedItemSlot): string => {
   const close = slotMaxInclusive(slot) ? '' : ')';
   const sup = formatConditionSupportTag(slot.conditionSupport);
+  const rep = slot.minRepairCondition === undefined ? '' : `!${formatCondNum(slot.minRepairCondition)}`;
   return slot.maxCondition !== undefined && slot.maxCondition !== slot.condition
-    ? `${formatCondNum(slot.condition)}..${formatCondNum(slot.maxCondition)}${close}${sup}:${slot.count}`
-    : `${formatCondNum(slot.condition)}${close}${sup}:${slot.count}`;
+    ? `${formatCondNum(slot.condition)}..${formatCondNum(slot.maxCondition)}${close}${sup}${rep}:${slot.count}`
+    : `${formatCondNum(slot.condition)}${close}${sup}${rep}:${slot.count}`;
 };
 
 const repairedPoolConditionBounds = (params: {
@@ -2299,6 +2312,7 @@ interface DamagedItemSlotInput {
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
   readonly conditionSupport?: ConditionSupport | undefined;
+  readonly minRepairCondition?: number | undefined;
 }
 
 const makeDamagedItemSlot = (params: {
@@ -2307,37 +2321,58 @@ const makeDamagedItemSlot = (params: {
   readonly maxCondition: number | undefined;
   readonly maxInc: boolean;
   readonly normSup: ConditionSupport | undefined;
+  readonly minRepairCondition: number | undefined;
 }): DamagedItemSlot => {
-  const { count, condition, maxCondition, maxInc, normSup } = params;
+  const { count, condition, maxCondition, maxInc, normSup, minRepairCondition } = params;
+  const keepRepair = minRepairCondition !== undefined && minRepairCondition > condition;
   return {
     count,
     condition,
     ...(maxCondition !== undefined && maxCondition !== condition ? { maxCondition } : {}),
     ...(maxInc ? {} : { maxInclusive: false }),
     ...(normSup ? { conditionSupport: normSup } : {}),
+    ...(keepRepair ? { minRepairCondition } : {}),
   };
 };
 
 const addDamagedItemSlot = (map: Map<string, DamagedItemSlot[]>, itemId: string, entry: DamagedItemSlotInput) => {
-  const { count, condition, maxCondition, conditionSupport } = entry;
+  const { count, condition, maxCondition, conditionSupport, minRepairCondition } = entry;
   const maxInc = entry.maxInclusive !== false;
   if (count <= 0 || (condition >= 1 && maxInc)) {
     return;
   }
   const mc = maxCondition === undefined ? undefined : Math.max(condition, maxCondition);
   const normSup = normalizeConditionSupport(condition, mc ?? condition, maxInc, conditionSupport);
+  const keepRepair =
+    minRepairCondition !== undefined && minRepairCondition > condition ? minRepairCondition : undefined;
   let list = map.get(itemId);
   if (!list) {
     list = [];
     map.set(itemId, list);
   }
   const existing = list.find((s) =>
-    damagedSlotMatches({ slot: s, condition, maxCondition: mc, maxInclusive: maxInc, conditionSupport: normSup }),
+    damagedSlotMatches({
+      slot: s,
+      condition,
+      maxCondition: mc,
+      maxInclusive: maxInc,
+      conditionSupport: normSup,
+      minRepairCondition: keepRepair,
+    }),
   );
   if (existing) {
     existing.count = addBoundedBinCount(existing.count, count);
   } else {
-    list.push(makeDamagedItemSlot({ count, condition, maxCondition: mc, maxInc, normSup }));
+    list.push(
+      makeDamagedItemSlot({
+        count,
+        condition,
+        maxCondition: mc,
+        maxInc,
+        normSup,
+        minRepairCondition: keepRepair,
+      }),
+    );
   }
 };
 
@@ -2557,6 +2592,22 @@ const poolCablesAfterPartNeeds = (
 
 const hasInfiniteDamagedSlot = (slots: readonly { readonly count: number }[] | undefined): boolean =>
   slots?.some((s) => s.count === Number.POSITIVE_INFINITY) ?? false;
+
+const snapshotPoolPristineBeforeInfiniteDamage = (pool: MutableFinitePool, itemId: string): void => {
+  const existingSlots = pool.damagedItems.get(itemId);
+  if (hasInfiniteDamagedSlot(existingSlots)) {
+    return;
+  }
+  const existingPristine = explicitPoolPristineCount(
+    pool.stock.get(itemId) ?? 0,
+    existingSlots,
+    pool.pristineItems,
+    itemId,
+  );
+  if (existingPristine > 0) {
+    pool.pristineItems.set(itemId, existingPristine);
+  }
+};
 
 const addPoolPristineIfTracked = (pool: MutableFinitePool, itemId: string, delta: number): void => {
   if (delta <= 0 || !hasInfiniteDamagedSlot(pool.damagedItems.get(itemId))) {
@@ -3887,21 +3938,25 @@ const applyLootOptionToPool = (params: {
   readonly cone?: RelevanceCone | undefined;
 }): void => {
   const { index, world, pool, option, rolls, cone } = params;
-  applyLootOptionItemsToPool({ index, pool, items: option.items, rolls, cone });
-  for (const liq of option.liquids) {
-    if (!cone || cone.liquids.has(liq.liquid)) {
-      addStock(pool.liquids, liq.liquid, scaleRollAmount(liq.volumeMicrolitres, rolls), MAX_LIQUID_STOCK);
-    }
-  }
   for (const dmg of option.damagedItems) {
     if (!cone || cone.damagedItems.has(dmg.item)) {
+      const scaled = scaleRollAmount(dmg.count, rolls);
+      if (scaled === Number.POSITIVE_INFINITY) {
+        snapshotPoolPristineBeforeInfiniteDamage(pool, dmg.item);
+      }
       addDamagedItemSlot(pool.damagedItems, dmg.item, {
-        count: scaleRollAmount(dmg.count, rolls),
+        count: scaled,
         condition: dmg.condition,
         maxCondition: dmg.maxCondition,
         maxInclusive: dmg.maxInclusive,
         conditionSupport: dmg.conditionSupport,
       });
+    }
+  }
+  applyLootOptionItemsToPool({ index, pool, items: option.items, rolls, cone });
+  for (const liq of option.liquids) {
+    if (!cone || cone.liquids.has(liq.liquid)) {
+      addStock(pool.liquids, liq.liquid, scaleRollAmount(liq.volumeMicrolitres, rolls), MAX_LIQUID_STOCK);
     }
   }
   applyLootOptionExtrasToPool({ world, pool, option, rolls, cone });
@@ -4037,8 +4092,12 @@ const applyVariantDamagedToPool = (params: {
   const { index, pool, variant, multiplier, cone } = params;
   for (const dmg of variant.damagedItems) {
     if (!cone || cone.damagedItems.has(dmg.item)) {
+      const scaled = scaleRollAmount(dmg.count, multiplier);
+      if (scaled === Number.POSITIVE_INFINITY) {
+        snapshotPoolPristineBeforeInfiniteDamage(pool, dmg.item);
+      }
       addDamagedItemSlot(pool.damagedItems, dmg.item, {
-        count: scaleRollAmount(dmg.count, multiplier),
+        count: scaled,
         condition: dmg.condition,
         maxCondition: dmg.maxCondition,
         maxInclusive: dmg.maxInclusive,
@@ -4158,8 +4217,8 @@ const applyVariantDeltaToPool = (params: {
     return;
   }
   incCommittedChoiceCount(pool, groupId, variantIdx, count);
-  applyVariantResourcesToPool({ index, world, pool, variant, multiplier: count, cone });
   applyVariantDamagedToPool({ index, pool, variant, multiplier: count, cone });
+  applyVariantResourcesToPool({ index, world, pool, variant, multiplier: count, cone });
   applyVariantExtrasToPool({ index, world, pool, variant, multiplier: count, cone });
 };
 
@@ -6383,8 +6442,8 @@ const canonicalCellDrainsKey = (drains: readonly ToolCellDrain[]): string =>
         conditionSupport: d.conditionSupport,
       });
       return d.fromEnergyMicrojoules === undefined
-        ? `${d.itemId}@${canonNum(d.fromCharge)}${condKey}-${canonNum(d.drain)}`
-        : `${d.itemId}@e${d.fromEnergyMicrojoules}${condKey}-${canonNum(d.drain)}`;
+        ? `${d.itemId}@${d.fromCharge}${condKey}-${d.drain}`
+        : `${d.itemId}@e${d.fromEnergyMicrojoules}${condKey}-${d.drain}`;
     })
     .sort(compareCodeUnits)
     .join('|');
@@ -6534,7 +6593,7 @@ const satisfySkillBranchCandidateTool = (params: {
     return false;
   }
   const drain = slot.drainPerGameHour * durationGameSeconds;
-  if (drain <= EPSILON) {
+  if (drain <= 0) {
     const paidTools = new Set(branch.paidTools);
     paidTools.add(toolItem);
     nextBranches.push({ ...branch, paidTools });
@@ -7250,6 +7309,7 @@ const repairSingleDamagedItemSlot = (params: {
         maxCondition: slot.maxCondition,
         maxInclusive: prevInc,
         conditionSupport: slot.conditionSupport,
+        minRepairCondition: slot.minRepairCondition,
       }),
   );
   if (!(list && match)) {
@@ -7272,6 +7332,8 @@ const repairSingleDamagedItemSlot = (params: {
     ceiling,
     gain,
   });
+  const nextMinRepair =
+    slot.minRepairCondition === undefined ? undefined : Math.min(ceiling, slot.minRepairCondition + gain);
   // Preserve residual condition when `ceiling < 1` so subsequent wear starts from `ceiling`, not pristine `1`.
   if (nextLow < 1 || !nextInc) {
     addDamagedItemSlot(pool.damagedItems, itemId, {
@@ -7280,6 +7342,7 @@ const repairSingleDamagedItemSlot = (params: {
       maxCondition: nextHigh,
       maxInclusive: nextInc,
       conditionSupport: nextSupport,
+      minRepairCondition: nextMinRepair,
     });
   } else {
     addPoolPristineIfTracked(pool, itemId, 1);
@@ -7311,7 +7374,7 @@ const consumeDamagedItemSlot = (pool: MutableFinitePool, itemId: string, ceiling
   if (!slots || slots.length === 0) {
     return false;
   }
-  const slot = slots.find((s) => s.count > 0 && s.condition < ceiling);
+  const slot = slots.find((s) => s.count > 0 && (s.minRepairCondition ?? s.condition) < ceiling);
   if (!slot) {
     return false;
   }
@@ -7983,9 +8046,7 @@ const replaceCellCharge = (params: {
   const bin = list.find(
     (b) =>
       b.count > 0 &&
-      (fromEnergyMicrojoules === undefined
-        ? Math.abs(b.charge - fromCharge) <= EPSILON
-        : b.energyMicrojoules === fromEnergyMicrojoules) &&
+      (fromEnergyMicrojoules === undefined ? b.charge === fromCharge : b.energyMicrojoules === fromEnergyMicrojoules) &&
       poolCellBinCondMatches({ bin: b, condition, maxCondition, maxInclusive, conditionSupport }),
   );
   if (!bin) {
@@ -8559,7 +8620,7 @@ export class SkillProgressionEngine {
       hasToolItem: (itemId) => this.hasUnconditionalItem(itemId, replenishingItems),
       cellRepeatablePhysicalCap: (cId, drain) => {
         const cDef = this.index.registry.items.get(cId)?.consumable;
-        if (!cDef || cDef.capacity < drain - EPSILON) {
+        if (!cDef || cDef.capacity < drain) {
           return 0;
         }
         if (replenishingItems.has(cId)) {
@@ -9182,7 +9243,7 @@ export class SkillProgressionEngine {
       hasToolItem: (itemId) => (pool.stock.get(itemId) ?? 0) >= 1,
       cellRepeatablePhysicalCap: (cId, drain) => {
         const cDef = this.index.registry.items.get(cId)?.consumable;
-        if (!cDef || cDef.capacity < drain - EPSILON) {
+        if (!cDef || cDef.capacity < drain) {
           return 0;
         }
         const have = pool.stock.get(cId) ?? 0;
@@ -12097,7 +12158,11 @@ export class SkillProgressionEngine {
       return false;
     }
     const qualifying = (basePool.damagedItems.get(itemId) ?? []).filter(
-      (s) => s.count > 0 && (givesUsefulPractice ? s.condition < ceiling : damagedSlotCanImproveUpper(s, ceiling)),
+      (s) =>
+        s.count > 0 &&
+        (givesUsefulPractice
+          ? (s.minRepairCondition ?? s.condition) < ceiling
+          : damagedSlotCanImproveUpper(s, ceiling)),
     );
     let emitted = false;
     for (const slot of qualifying) {

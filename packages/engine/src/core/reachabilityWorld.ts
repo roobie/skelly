@@ -124,6 +124,11 @@ export interface DamagedItemBin {
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
   readonly conditionSupport?: ConditionSupport | undefined;
+  /**
+   * Conservative worst-case (highest) starting condition for repair-practice eligibility across intersected
+   * guaranteed-floor variants when variants disagree on condition. Omitted when equal to `condition`.
+   */
+  readonly minRepairCondition?: number | undefined;
 }
 
 export interface DamagedFurnitureBin {
@@ -452,16 +457,20 @@ const damagedBinMatches = (params: {
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
   readonly conditionSupport?: ConditionSupport | undefined;
+  readonly minRepairCondition?: number | undefined;
 }): boolean => {
-  const { bin, condition, maxCondition, maxInclusive = true, conditionSupport } = params;
+  const { bin, condition, maxCondition, maxInclusive = true, conditionSupport, minRepairCondition } = params;
   const binMax = bin.maxCondition ?? bin.condition;
   const targetMax = maxCondition ?? condition;
   const normSup = normalizeConditionSupport(condition, targetMax, maxInclusive, conditionSupport);
+  const binRepair = bin.minRepairCondition ?? bin.condition;
+  const targetRepair = minRepairCondition ?? condition;
   return (
     bin.condition === condition &&
     binMax === targetMax &&
     (bin.maxInclusive !== false) === maxInclusive &&
-    conditionSupportEquals(bin.conditionSupport, normSup)
+    conditionSupportEquals(bin.conditionSupport, normSup) &&
+    binRepair === targetRepair
   );
 };
 
@@ -471,21 +480,24 @@ interface DamagedItemBinInput {
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
   readonly conditionSupport?: ConditionSupport | undefined;
+  readonly minRepairCondition?: number | undefined;
 }
 
 const makeDamagedBinEntry = (entry: DamagedItemBinInput): DamagedItemBin => {
-  const { count, condition, maxCondition, conditionSupport } = entry;
+  const { count, condition, maxCondition, conditionSupport, minRepairCondition } = entry;
   const maxInc = entry.maxInclusive !== false;
   const capped = count === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.min(MAX_FINITE_CAP, count);
   const targetMax = maxCondition ?? condition;
   const keepMax = maxCondition !== undefined && maxCondition !== condition;
   const normSup = normalizeConditionSupport(condition, targetMax, maxInc, conditionSupport);
+  const keepRepair = minRepairCondition !== undefined && minRepairCondition > condition;
   return {
     count: capped,
     condition,
     ...(keepMax ? { maxCondition } : {}),
     ...(maxInc ? {} : { maxInclusive: false }),
     ...(normSup ? { conditionSupport: normSup } : {}),
+    ...(keepRepair ? { minRepairCondition } : {}),
   };
 };
 
@@ -494,14 +506,14 @@ const recordDamagedItemBin = (
   item: string,
   entry: DamagedItemBinInput,
 ): void => {
-  const { count, condition, maxCondition, conditionSupport } = entry;
+  const { count, condition, maxCondition, conditionSupport, minRepairCondition } = entry;
   const maxInc = entry.maxInclusive !== false;
   if (count <= 0 || (condition >= 1 && maxInc)) {
     return;
   }
   const list = damaged.get(item) ?? [];
   const existing = list.find((bin) =>
-    damagedBinMatches({ bin, condition, maxCondition, maxInclusive: maxInc, conditionSupport }),
+    damagedBinMatches({ bin, condition, maxCondition, maxInclusive: maxInc, conditionSupport, minRepairCondition }),
   );
   if (existing) {
     existing.count =
@@ -515,14 +527,14 @@ const recordDamagedItemBin = (
 };
 
 const maxDamagedItemBin = (damaged: Map<string, DamagedItemBin[]>, item: string, entry: DamagedItemBinInput): void => {
-  const { count, condition, maxCondition, conditionSupport } = entry;
+  const { count, condition, maxCondition, conditionSupport, minRepairCondition } = entry;
   const maxInc = entry.maxInclusive !== false;
   if (count <= 0 || (condition >= 1 && maxInc)) {
     return;
   }
   const list = damaged.get(item) ?? [];
   const existing = list.find((bin) =>
-    damagedBinMatches({ bin, condition, maxCondition, maxInclusive: maxInc, conditionSupport }),
+    damagedBinMatches({ bin, condition, maxCondition, maxInclusive: maxInc, conditionSupport, minRepairCondition }),
   );
   if (existing) {
     if (count > existing.count) {
@@ -1085,17 +1097,17 @@ const recordConsumableCellBin = (params: {
     });
     return;
   }
-  if (!keepZero && charge <= EPSILON) {
+  if (!keepZero && charge <= 0) {
     return;
   }
-  const normalizedCharge = charge <= EPSILON ? 0 : charge;
+  const normalizedCharge = Math.max(0, charge);
   upsertWorldCellBin({
     binsMap,
     itemId,
     count,
     entry: { count: boundedCount, charge: normalizedCharge, ...condFields },
     matches: (bin) =>
-      Math.abs(bin.charge - normalizedCharge) <= EPSILON &&
+      bin.charge === normalizedCharge &&
       cellBinConditionMatches({ bin, condition, maxCondition, maxInclusive, conditionSupport }),
   });
 };
@@ -5473,6 +5485,7 @@ export const extractWorldSources = (index: StaticReachabilityIndex, scope: World
 interface GuaranteedBundle {
   readonly items: Map<string, number>;
   readonly pristineItems: Map<string, number>;
+  readonly damagedItemBins: Map<string, DamagedItemBin[]>;
   readonly consumableCharge: Map<string, number>;
   readonly consumableCellBins: Map<string, ConsumableCellBin[]>;
   readonly nonEssentialRemovableFurniture: Map<string, number>;
@@ -5494,6 +5507,7 @@ interface GuaranteedWalkEnv {
 const emptyBundle = (): GuaranteedBundle => ({
   items: new Map(),
   pristineItems: new Map(),
+  damagedItemBins: new Map(),
   consumableCharge: new Map(),
   consumableCellBins: new Map(),
   nonEssentialRemovableFurniture: new Map(),
@@ -5511,6 +5525,7 @@ const unionBundles = (bundles: readonly GuaranteedBundle[]): GuaranteedBundle =>
   for (const bundle of bundles) {
     mergeCountMap(out.items, bundle.items);
     mergeCountMap(out.pristineItems, bundle.pristineItems);
+    mergeDamagedItemBins(out.damagedItemBins, bundle.damagedItemBins);
     for (const [id, charge] of bundle.consumableCharge) {
       out.consumableCharge.set(id, (out.consumableCharge.get(id) ?? 0) + charge);
     }
@@ -5679,6 +5694,152 @@ const intersectCellBinMaps = (
   return result;
 };
 
+const lowerDamagedBinPair = (ba: DamagedItemBin, bb: DamagedItemBin, take: number): DamagedItemBinInput => {
+  const aMax = ba.maxCondition ?? ba.condition;
+  const bMax = bb.maxCondition ?? bb.condition;
+  const aInc = ba.maxInclusive !== false;
+  const bInc = bb.maxInclusive !== false;
+  const minCond = Math.min(ba.condition, bb.condition);
+  const maxCond = Math.min(aMax, bMax);
+  let maxInc: boolean;
+  if (aMax < bMax) {
+    maxInc = aInc;
+  } else if (bMax < aMax) {
+    maxInc = bInc;
+  } else {
+    maxInc = aInc && bInc;
+  }
+  const minRepair = Math.max(ba.minRepairCondition ?? ba.condition, bb.minRepairCondition ?? bb.condition);
+  const sameSupport =
+    ba.condition === bb.condition &&
+    aMax === bMax &&
+    aInc === bInc &&
+    conditionSupportEquals(ba.conditionSupport, bb.conditionSupport);
+  return {
+    count: take,
+    condition: minCond,
+    ...(maxCond === minCond ? {} : { maxCondition: maxCond }),
+    ...(maxInc ? {} : { maxInclusive: false }),
+    ...(sameSupport && ba.conditionSupport ? { conditionSupport: ba.conditionSupport } : {}),
+    ...(minRepair > minCond ? { minRepairCondition: minRepair } : {}),
+  };
+};
+
+const pairDamagedBinsDescending = (
+  sa: DamagedItemBin[],
+  sb: DamagedItemBin[],
+  out: Map<string, DamagedItemBin[]>,
+): { readonly ia: number; readonly ib: number } => {
+  let ia = 0;
+  let ib = 0;
+  while (ia < sa.length && ib < sb.length) {
+    const ba = sa[ia]!;
+    const bb = sb[ib]!;
+    const take = Math.min(ba.count, bb.count);
+    if (take > 0) {
+      recordDamagedItemBin(out, '~', lowerDamagedBinPair(ba, bb, take));
+    }
+    if (take === Number.POSITIVE_INFINITY) {
+      break;
+    }
+    if (ba.count !== Number.POSITIVE_INFINITY) {
+      ba.count -= take;
+    }
+    if (bb.count !== Number.POSITIVE_INFINITY) {
+      bb.count -= take;
+    }
+    if (ba.count <= 0) {
+      ia += 1;
+    }
+    if (bb.count <= 0) {
+      ib += 1;
+    }
+  }
+  return { ia, ib };
+};
+
+const pairLeftoverDamagedWithPristine = (
+  list: readonly DamagedItemBin[],
+  startIdx: number,
+  availPristine: number,
+  out: Map<string, DamagedItemBin[]>,
+): void => {
+  let rem = availPristine;
+  for (let i = startIdx; i < list.length && rem > 0; i += 1) {
+    const bin = list[i]!;
+    const take = Math.min(bin.count, rem);
+    if (take > 0) {
+      recordDamagedItemBin(out, '~', {
+        count: take,
+        condition: bin.condition,
+        maxCondition: bin.maxCondition,
+        maxInclusive: bin.maxInclusive,
+        conditionSupport: bin.conditionSupport,
+        minRepairCondition: 1,
+      });
+    }
+    if (rem !== Number.POSITIVE_INFINITY) {
+      rem -= take;
+    }
+  }
+};
+
+const sortDamagedBinsDesc = (list: readonly DamagedItemBin[]): DamagedItemBin[] =>
+  [...list]
+    .filter((b) => b.count > 0)
+    .sort((x, y) => (y.maxCondition ?? y.condition) - (x.maxCondition ?? x.condition) || y.condition - x.condition)
+    .map((b) => ({ ...b }));
+
+const intersectTwoDamagedCopySets = (params: {
+  readonly aDamaged: readonly DamagedItemBin[];
+  readonly aPristine: number;
+  readonly bDamaged: readonly DamagedItemBin[];
+  readonly bPristine: number;
+}): { readonly pristine: number; readonly damaged: DamagedItemBin[] } => {
+  const { aDamaged, aPristine, bDamaged, bPristine } = params;
+  const pristine = Math.min(aPristine, bPristine);
+  const remAPristine = aPristine === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : aPristine - pristine;
+  const remBPristine = bPristine === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : bPristine - pristine;
+  const sa = sortDamagedBinsDesc(aDamaged);
+  const sb = sortDamagedBinsDesc(bDamaged);
+  const out = new Map<string, DamagedItemBin[]>();
+  const { ia, ib } = pairDamagedBinsDescending(sa, sb, out);
+  pairLeftoverDamagedWithPristine(sa, ia, remBPristine, out);
+  pairLeftoverDamagedWithPristine(sb, ib, remAPristine, out);
+  return { pristine, damaged: out.get('~') ?? [] };
+};
+
+const intersectDamagedItemBinMaps = (
+  bundles: readonly GuaranteedBundle[],
+  intersectedItems: ReadonlyMap<string, number>,
+): Map<string, DamagedItemBin[]> => {
+  const result = new Map<string, DamagedItemBin[]>();
+  if (bundles.length === 0) {
+    return result;
+  }
+  for (const id of intersectedItems.keys()) {
+    let curPristine = bundles[0]!.pristineItems.get(id) ?? 0;
+    let curDamaged = (bundles[0]!.damagedItemBins.get(id) ?? []).map((b) => ({ ...b }));
+    for (const other of bundles.slice(1)) {
+      const next = intersectTwoDamagedCopySets({
+        aDamaged: curDamaged,
+        aPristine: curPristine,
+        bDamaged: other.damagedItemBins.get(id) ?? [],
+        bPristine: other.pristineItems.get(id) ?? 0,
+      });
+      curPristine = next.pristine;
+      curDamaged = next.damaged;
+      if (curPristine <= 0 && curDamaged.length === 0) {
+        break;
+      }
+    }
+    if (curDamaged.length > 0) {
+      result.set(id, curDamaged);
+    }
+  }
+  return result;
+};
+
 const intersectBundles = (bundles: readonly GuaranteedBundle[]): GuaranteedBundle => {
   if (bundles.length === 0) {
     return emptyBundle();
@@ -5686,9 +5847,11 @@ const intersectBundles = (bundles: readonly GuaranteedBundle[]): GuaranteedBundl
   if (bundles.length === 1) {
     return bundles[0]!;
   }
+  const items = intersectCountMaps(bundles.map((bundle) => bundle.items));
   return {
-    items: intersectCountMaps(bundles.map((bundle) => bundle.items)),
+    items,
     pristineItems: intersectCountMaps(bundles.map((bundle) => bundle.pristineItems)),
+    damagedItemBins: intersectDamagedItemBinMaps(bundles, items),
     consumableCharge: intersectCountMaps(bundles.map((bundle) => bundle.consumableCharge)),
     consumableCellBins: intersectCellBinMaps(bundles.map((bundle) => bundle.consumableCellBins)),
     nonEssentialRemovableFurniture: intersectCountMaps(bundles.map((bundle) => bundle.nonEssentialRemovableFurniture)),
@@ -5801,6 +5964,8 @@ const addGuaranteedFixedRow = (
   addFiniteCap(bundle.items, row.item, cap);
   if ((row.condition ?? 1) >= 1) {
     addFiniteCap(bundle.pristineItems, row.item, cap);
+  } else {
+    recordDamagedItemBin(bundle.damagedItemBins, row.item, { count: cap, condition: row.condition! });
   }
   noteConsumableFill(registry, bundle.maxConsumableFill, row.item, { share: row.charge ?? 1, chargeMode });
   addDirectConsumableCharge({
@@ -6006,6 +6171,8 @@ const mergeGuaranteedBundleIntoWorld = (world: WorldSources, guaranteed: Guarant
     world.pristineItems.add(item);
     addFiniteCap(world.directPristineItemCaps, item, count);
   }
+  mergeDamagedItemBins(world.damagedItemBins, guaranteed.damagedItemBins);
+  mergeDamagedItemBins(world.directDamagedItemBins, guaranteed.damagedItemBins);
   for (const [item, charge] of guaranteed.consumableCharge) {
     world.directConsumableCharge.set(item, (world.directConsumableCharge.get(item) ?? 0) + charge);
   }

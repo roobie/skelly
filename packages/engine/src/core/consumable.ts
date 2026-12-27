@@ -149,7 +149,7 @@ export const batteryMicrojoulesCovers = (
   if (mpc === undefined || energyMicrojoules <= 0) {
     return false;
   }
-  return energyMicrojoules / mpc >= amount * (1 - 1e-12);
+  return energyMicrojoules / mpc >= amount;
 };
 
 export const batteryEnergy = (

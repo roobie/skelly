@@ -1517,7 +1517,11 @@ const hasDirectRepairItemWear = (params: {
 }): boolean => {
   const { index, world, state, itemSpend, targetId, ceiling } = params;
   const { registry } = index;
-  if ((world.directDamagedItemBins.get(targetId) ?? []).some((b) => b.count > 0 && b.condition < ceiling - EPSILON)) {
+  if (
+    (world.directDamagedItemBins.get(targetId) ?? []).some(
+      (b) => b.count > 0 && (b.minRepairCondition ?? b.condition) < ceiling - EPSILON,
+    )
+  ) {
     return true;
   }
   const def = registry.items.get(targetId);
@@ -9585,10 +9589,9 @@ const hasCutOperationSink = (def: ItemDef, sink: SinkContext): boolean => {
     const clockRatio = registry.dayCycle?.clockRatio ?? 1;
     const span = Math.round(cut.strikeIntervalSimSeconds * clockRatio * 1e6) / 1e6;
     const strikeFuel = slot.drainPerGameHour * span;
-    if (strikeFuel > EPSILON) {
+    if (strikeFuel > 0) {
       const hasFuel = slot.accepts.some(
-        (cellId) =>
-          sink.reachableItems.has(cellId) && (sink.maxConsumableFill.get(cellId) ?? 0) >= strikeFuel - EPSILON,
+        (cellId) => sink.reachableItems.has(cellId) && (sink.maxConsumableFill.get(cellId) ?? 0) >= strikeFuel,
       );
       if (!hasFuel) {
         return false;
