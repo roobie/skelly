@@ -109,7 +109,7 @@ export const cyclicSite = (registry: Registry, base: CityPlan, scale: Scale): Ci
               type: 'roof_hatch',
               pos: hatchPos,
               size: [3, 1, 2],
-              facing: 'w',
+              facing: 'n',
               lock: { id: 'cycle_b', locked: true },
             },
             loot: [],

@@ -197,6 +197,24 @@ export class VehicleMotion {
     }
   }
 
+  /**
+   * Opens or shuts a part whose swing has been judged. A car under way takes it only where its solver has room for the
+   * shape, and one counted as moving that this owner does not move takes none.
+   */
+  swingOpening(
+    vehicleId: number,
+    change: { readonly fittingId: string; readonly open: boolean },
+    atSimSeconds: number,
+  ): 'inTheWay' | 'stillMoving' | undefined {
+    const { registry, vehicles, port } = this.options;
+    const moving = this.moving?.vehicleId === vehicleId;
+    if (!moving && vehicles.carried(vehicleId)?.moving) {
+      return 'stillMoving';
+    }
+    const takes = (next: VehicleInstance) => port!.reshape(vehicleId, next);
+    return vehicles.swingOpen(registry, vehicleId, { ...change, ...(moving && { takes }) }, atSimSeconds);
+  }
+
   driveView(vehicleId: number): DriveView | undefined {
     if (!this.options.vehicles.get(vehicleId)) {
       return undefined;
@@ -329,9 +347,13 @@ export class VehicleMotion {
 
   /**
    * The build's drive and wheels, which only another instance changes, so each build's are read once. The mass in it
-   * goes stale as kit is stowed: `start` reads the body it wakes afresh.
+   * goes stale as kit is stowed: `start` reads the body it wakes afresh. A car under way keeps the one that drives it,
+   * though a door worked on the move makes the build anew.
    */
   private shapeOf(vehicleId: number): CarModel {
+    if (this.moving?.vehicleId === vehicleId) {
+      return this.moving.car;
+    }
     const { registry, vehicles } = this.options;
     const vehicle = vehicles.get(vehicleId)!;
     let shape = this.shapes.get(vehicle);

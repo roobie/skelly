@@ -2,10 +2,14 @@ import type { Registry } from '@skelly/engine/content';
 import { Inventory } from '@skelly/engine/inventory';
 import { blockingBoxes, projectVehicleParts } from '@skelly/engine/vehicles';
 import { CHUNK, type Vec3 } from '@skelly/engine/world';
+import { ItemPictures } from '@skelly/presentation/internal/render/itemPictures.ts';
 import { applyItemStateLook, materialLook } from '@skelly/presentation/internal/render/itemStateLook.ts';
+import { ItemThrows } from '@skelly/presentation/internal/render/itemThrows.ts';
 import { indexModelMaterials, type ModelLibrary } from '@skelly/presentation/internal/render/models.ts';
+import { WEAR_ATTRIBUTE } from '@skelly/presentation/internal/render/partWear.ts';
 import { VehicleFinishes } from '@skelly/presentation/internal/render/vehicleFinishes.ts';
-import { VehicleMeshes } from '@skelly/presentation/internal/render/vehicles.ts';
+import { VehicleMeshes, vehicleDrawing } from '@skelly/presentation/internal/render/vehicles.ts';
+import { PileMeshes } from '@skelly/presentation/render';
 import {
   Box3,
   BoxGeometry,
@@ -19,6 +23,7 @@ import {
   Vector3,
 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { presentationFlight } from './itemFlightFixture.ts';
 import { carriedAbout } from './parkedPoseSupport.ts';
 import { scale, registry as shipped } from './snapshotTestSupport.ts';
 import { far, kitType, near, parkedFixture, registry } from './stowedKitSupport.ts';
@@ -216,12 +221,33 @@ describe('a build no column of which is shown', () => {
   });
 });
 
+/** A surface as a loaded model's: its material's index picks the recipe a marked part draws it by. */
+const surface = (userData: Record<string, unknown> = {}): MeshStandardMaterial => {
+  const material = new MeshStandardMaterial();
+  material.userData = { itemMaterialIndex: 0, ...userData };
+  return material;
+};
+
+/** Records every clone made through `prototype`, each with a count of the times it is released. */
+const copiesOf = (kind: MeshStandardMaterial | BoxGeometry) => {
+  // Both count a release the same way, so the narrower type only has to name one.
+  const prototype = kind as MeshStandardMaterial;
+  const freed: ReturnType<typeof vi.fn>[] = [];
+  const { clone } = prototype;
+  const spy = vi.spyOn(prototype, 'clone').mockImplementation(function (this: MeshStandardMaterial) {
+    const copy = clone.call(this);
+    const released = vi.fn();
+    copy.addEventListener('dispose', released);
+    freed.push(released);
+    return copy;
+  });
+  return { freed, restore: () => spy.mockRestore() };
+};
+
 /** A shipped build with a painted and an unpainted material in every part's model, and its sharing told apart. */
 const paintedModels = () => {
-  const paint = new MeshStandardMaterial();
-  paint.userData = { paintable: 'paint', itemMaterialIndex: 0 };
-  const glass = new MeshStandardMaterial();
-  glass.userData = { itemMaterialIndex: 0 };
+  const paint = surface({ paintable: 'paint' });
+  const glass = surface();
   const scene = new Group().add(new Mesh(new BoxGeometry(), paint), new Mesh(new BoxGeometry(), glass));
   return { has: () => true, part: () => scene.clone() } as never;
 };
@@ -274,7 +300,7 @@ const heavyModels = (content: Registry, inventory: Inventory, id: number) => {
   const [heavyId] = inventory.vehicles
     .get(id)!
     .fittings.flatMap(({ item }) => content.items.get(item.type)?.model ?? []);
-  const heavy = new Group().add(new Mesh(new BoxGeometry(1, 1, 1, 60, 60, 60), new MeshStandardMaterial()));
+  const heavy = new Group().add(new Mesh(new BoxGeometry(1, 1, 1, 60, 60, 60), surface()));
   return { has: () => true, part: (model: string) => (model === heavyId ? heavy.clone() : new Group()) } as never;
 };
 
@@ -311,18 +337,12 @@ describe('first drawings', () => {
 });
 
 describe('a drawing that fails half way', () => {
-  it('leaves the drawing before it, and holds no material', () => {
+  it('leaves the drawing before it, and releases every material and geometry it copied', () => {
     const { content, inventory, ids } = paintedBuilds(['fixture_coat_a']);
     const [id] = ids as [number];
-    const fine = new Group().add(new Mesh(new BoxGeometry(), new MeshStandardMaterial()));
+    const fine = new Group().add(new Mesh(new BoxGeometry(), surface()));
     // A material only the failing drawing takes, ahead of a mesh no anchor can be worked out for.
-    const source = new MeshStandardMaterial();
-    const freed = vi.fn();
-    vi.spyOn(source, 'clone').mockImplementation(() => {
-      const copy = new MeshStandardMaterial();
-      copy.addEventListener('dispose', freed);
-      return copy as never;
-    });
+    const source = surface();
     const unanchorable = new BoxGeometry();
     unanchorable.deleteAttribute('normal');
     const broken = new Group().add(new Mesh(new BoxGeometry(), source), new Mesh(unanchorable, source));
@@ -338,12 +358,18 @@ describe('a drawing that fails half way', () => {
     const [x, y, z] = build.origin;
     inventory.vehicles.replace(content, id, { ...build, origin: [x + 1, y, z] });
     scene = broken;
+    const materials = copiesOf(MeshStandardMaterial.prototype);
+    const geometries = copiesOf(BoxGeometry.prototype);
 
     expect(() => rendered.sync(inventory, 1)).toThrow();
 
     expect(rendered.group.children).toEqual([before]);
     expect(rendered.groupFor(id)).toBe(before);
-    expect(freed, 'the copy it took').toHaveBeenCalledTimes(1);
+    for (const copies of [materials, geometries]) {
+      expect(copies.freed.length).toBeGreaterThan(0);
+      expect(copies.freed.map((freed) => freed.mock.calls.length)).toEqual(copies.freed.map(() => 1));
+      copies.restore();
+    }
     rendered.dispose();
   });
 });
@@ -397,9 +423,13 @@ describe('materials shared between builds', () => {
     const rendered = new VehicleMeshes(content, paintedModels(), scale.blockSize);
     rendered.sync(inventory, 0);
     const other = materialsOf(rendered, two);
-    const unshared = [...materialsOf(rendered, one)].filter((material) => !other.has(material));
+    const own = [...materialsOf(rendered, one)];
 
-    expect(unshared, "the first build's paint").toHaveLength(1);
+    expect(own.filter((material) => material.userData.paintable).length, 'painted surfaces').toBeGreaterThan(0);
+    expect(own.filter((material) => !material.userData.paintable).length, 'unpainted surfaces').toBeGreaterThan(0);
+    for (const material of own) {
+      expect(other.has(material), 'only unpainted surfaces are shared').toBe(!material.userData.paintable);
+    }
     rendered.dispose();
   });
 
@@ -427,8 +457,10 @@ describe('materials shared between builds', () => {
     const plain = materialsOf(rendered, two);
     const coated = [...materialsOf(rendered, one)].filter((material) => !plain.has(material));
 
-    expect(coated, 'the coated paint').toHaveLength(1);
-    expect((coated[0] as MeshStandardMaterial & { clearcoat: number }).clearcoat).toBe(1);
+    expect(coated.length, 'the coated paint').toBeGreaterThan(0);
+    for (const material of coated) {
+      expect((material as MeshStandardMaterial & { clearcoat: number }).clearcoat).toBe(1);
+    }
     rendered.dispose();
   });
 
@@ -453,5 +485,143 @@ describe('materials shared between builds', () => {
 
     expect(look(wear[0])).toBe(look(wear[0]));
     expect(look(wear[0])).not.toBe(look(wear[1]));
+  });
+});
+
+/** Every mesh build `id` draws with. */
+const meshesOf = (rendered: VehicleMeshes, id: number): Mesh[] => {
+  const meshes: Mesh[] = [];
+  rendered.groupFor(id)!.traverse((node) => {
+    if (node instanceof Mesh) {
+      meshes.push(node);
+    }
+  });
+  return meshes;
+};
+
+/** The bytes of one vertex's field: its two offsets, its strength and its height. */
+const fieldOf = (mesh: Mesh): number[] => {
+  const field = mesh.geometry.getAttribute(WEAR_ATTRIBUTE);
+  return [field.getX(0), field.getY(0), field.getZ(0), field.getW(0)].map((value) => Math.round(value * 255));
+};
+
+describe('a part whose condition changes', () => {
+  it('is drawn again only across a band, with its marks further on and then back where they were', () => {
+    const { content, inventory, ids } = paintedBuilds(['fixture_coat_a']);
+    const [id] = ids as [number];
+    const rendered = new VehicleMeshes(content, paintedModels(), scale.blockSize);
+    rendered.sync(inventory, 0);
+    const { item } = inventory.vehicles.get(id)!.fittings[0]!;
+    // The fixture's first fitting is drawn first, with one mesh to each of its model's two surfaces.
+    const fields = () => meshesOf(rendered, id).map(fieldOf);
+    const pristine = fields();
+    const before = rendered.groupFor(id);
+    const released = meshesOf(rendered, id).map((mesh) => vi.spyOn(mesh.geometry, 'dispose'));
+
+    expect(inventory.changeCondition(item.uid, -0.001)).toBe(true);
+    rendered.sync(inventory, 1);
+    expect(rendered.groupFor(id), 'within its band').toBe(before);
+
+    expect(inventory.changeCondition(item.uid, -0.6)).toBe(true);
+    rendered.sync(inventory, 2);
+    expect(rendered.groupFor(id), 'into a lower band').not.toBe(before);
+    for (const spy of released) {
+      expect(spy, 'the drawing it replaced').toHaveBeenCalledOnce();
+    }
+    const worn = fields();
+    expect(worn[0]![2]).toBeGreaterThan(pristine[0]![2]!);
+    expect(worn.map(([x, y, , height]) => [x, y, height])).toEqual(pristine.map(([x, y, , height]) => [x, y, height]));
+
+    expect(inventory.changeCondition(item.uid, 0.601)).toBe(true);
+    rendered.sync(inventory, 3);
+    expect(fields(), 'repaired').toEqual(pristine);
+    rendered.dispose();
+  });
+
+  it('shares one anchored material between parts whose marks differ, each with its own field', () => {
+    const { content, inventory, ids } = paintedBuilds(['fixture_coat_a', 'fixture_coat_a']);
+    const [one, two] = ids as [number, number];
+    expect(inventory.changeCondition(inventory.vehicles.get(two)!.fittings[0]!.item.uid, -0.6)).toBe(true);
+    const rendered = new VehicleMeshes(content, paintedModels(), scale.blockSize);
+    rendered.sync(inventory, 0);
+
+    const [first] = meshesOf(rendered, one);
+    const [other] = meshesOf(rendered, two);
+    expect(other!.material).toBe(first!.material);
+    expect(fieldOf(other!)).not.toEqual(fieldOf(first!));
+    rendered.dispose();
+  });
+
+  it('is never one material for two recipes drawn from one library surface', () => {
+    const library = surface();
+    const dressed = new Map<string, string>();
+    for (const def of shipped.items.values()) {
+      const presentation = def.vehicle && def.model ? shipped.models.get(def.model)?.itemPresentation : undefined;
+      const recipe = presentation?.recipes?.[0];
+      if (recipe && !dressed.has(recipe)) {
+        const mesh = new Mesh(new BoxGeometry(), library);
+        const state = { marks: { offsets: [0, 0] as const, band: 0 } };
+        applyItemStateLook(mesh, { model: def.model!, state, slots: [], hidden: [], key: '' }, shipped);
+        dressed.set(recipe, materialLook(mesh.material as Material));
+      }
+    }
+    expect(dressed.size).toBeGreaterThan(1);
+    expect(new Set(dressed.values()).size).toBe(dressed.size);
+  });
+
+  it('draws the same field and recipe fitted, depicted, piled, thrown and pictured', () => {
+    const { content, inventory, ids } = paintedBuilds(['fixture_coat_a']);
+    const [id] = ids as [number];
+    const { item } = inventory.vehicles.get(id)!.fittings[0]!;
+    expect(inventory.changeCondition(item.uid, -0.6)).toBe(true);
+    const scene = new Group().add(new Mesh(new BoxGeometry(), surface({ paintable: 'paint' })));
+    const copy = () => scene.clone();
+    const models = { version: 0, has: () => true, part: copy, partLook: copy, groundLook: copy } as never;
+    const drawn = (root: Object3D) => {
+      let found: Mesh | undefined;
+      root.traverse((node) => {
+        if (node instanceof Mesh) {
+          found ??= node;
+        }
+      });
+      const material = found!.material as Material;
+      return { field: fieldOf(found!), recipe: material.userData.partWear };
+    };
+    const rendered = new VehicleMeshes(content, models, scale.blockSize);
+    rendered.sync(inventory, 0);
+    const fitted = drawn(rendered.groupFor(id)!);
+    expect(fitted.recipe).toBeDefined();
+    const depiction = rendered.depict(vehicleDrawing(content, id, inventory.vehicles.get(id)!, scale.blockSize));
+    expect(drawn(depiction.model), 'depicted').toEqual(fitted);
+    depiction.dispose();
+    rendered.dispose();
+
+    // The build gone, its part is loose.
+    inventory.vehicles.end(id);
+    expect(inventory.add(item, { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
+    const piles = new PileMeshes(1, models);
+    piles.sync(inventory);
+    expect(drawn(piles.drawnModel(item.uid)!), 'piled').toEqual(fitted);
+    const throws = new ItemThrows(content, models, 1);
+    throws.spawn({ origin: [0, 1, 0], item, flight: presentationFlight }, inventory);
+    expect(drawn(throws.drawn(item.uid)!), 'thrown').toEqual(fitted);
+    let flying: Mesh | undefined;
+    throws.drawn(item.uid)!.traverse((node) => {
+      if (node instanceof Mesh) {
+        flying ??= node;
+      }
+    });
+    const landed = vi.spyOn(flying!.geometry, 'dispose');
+    throws.update(presentationFlight.durationSimSeconds, inventory);
+    expect(landed, 'its copy, once it lands').toHaveBeenCalledOnce();
+    const pictures = new ItemPictures(content, models, 1, {
+      painter: { paint: vi.fn(), view: vi.fn(), dispose: vi.fn() },
+    });
+    const pictured = pictures.model(item)!;
+    expect(drawn(pictured), 'pictured').toEqual(fitted);
+    pictures.disposeModel(pictured);
+    pictures.dispose();
+    throws.dispose();
+    piles.dispose();
   });
 });

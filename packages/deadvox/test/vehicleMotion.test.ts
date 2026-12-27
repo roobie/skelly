@@ -20,7 +20,7 @@ import { carModelOf, copyVehicleWorkPlacement, driverSeatOf, seatRoute, VehicleP
 import { BlockEntities, CHUNK, Chunk, makeScale, type Vec3, World } from '@skelly/engine/world';
 import { createDriver } from '@skelly/presentation/internal/presentation/driver.ts';
 import { contentLookup } from '@skelly/presentation/ui';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { createRapierPort, type RapierPort, type RapierPortState } from '../src/vehicleMotion/rapierPort.ts';
 import { simulationTerrainSource } from '../src/vehicleMotion/terrainSource.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
@@ -115,6 +115,8 @@ const scriptedPort = () => {
     /** Metres the car shakes to and fro, step about. */
     tremble: 0,
     heldUp: (_pose: BodyPose): boolean => true,
+    /** Whether the car's solver finds no room for a shape offered under way. */
+    refusesShape: false,
     /** Run on each step the owner takes. */
     onStep: (_request: MotionStepRequest): void => undefined,
   };
@@ -145,6 +147,7 @@ const scriptedPort = () => {
       steps.push({ request, pose, heldUp, low: request.powertrain?.state().low });
       return { pose, velocity, heldUp, wheels: [] };
     },
+    reshape: () => (script.refusesShape ? 'inTheWay' : undefined),
     wheelSpeeds: () => new Array<number>(car!.wheels).fill(0),
     snapshot: () => ({ pose: car!.pose, speed: car!.speed, steps: car!.steps }),
     restore(state) {
@@ -200,14 +203,17 @@ const fixture = ({
 } = {}) => {
   const scripted = scriptedPort();
   const world = floorWorld();
-  const port = solver
-    ? createRapierPort({
-        api,
-        registry: content,
-        source: simulationTerrainSource({ terrain: world, blocks: content.blocks, blockSize, minCy: 0 }),
-        gravity: GRAVITY,
-      })
-    : scripted.port;
+  const realPort = () => {
+    const real = createRapierPort({
+      api,
+      registry: content,
+      source: simulationTerrainSource({ terrain: world, blocks: content.blocks, blockSize, minCy: 0 }),
+      gravity: GRAVITY,
+    });
+    onTestFinished(() => real.release());
+    return real;
+  };
+  const port = solver ? realPort() : scripted.port;
   onPort?.(port);
   const hands = {
     keys: NONE,
@@ -659,6 +665,22 @@ describe('a moving car does not change', () => {
     f.run(2);
     expect(f.moving()).toBe(false);
     expect(refusals()).not.toContain(stillMoving);
+  });
+
+  it('leaves a door as it was, and says why, where the car under way has no room for its new shape', () => {
+    const failed: string[] = [];
+    const f = fixture({ onHandlingOutcomes: (result) => failed.push(...result.failed.map(({ reason }) => reason)) });
+    f.driveOff(0.2);
+    f.script.refusesShape = true;
+    const [closure] = f.session.seat.doorway(ownDoorway(f.session))!.closures;
+    const before = f.inventory.vehicles.get(f.id);
+
+    expect(f.session.seat.door(ownDoorway(f.session))).toBe('operating');
+    f.run(3);
+
+    expect(failed).toEqual([actionText(registry).vehicleParts.inTheWay.other]);
+    expect(f.inventory.vehicles.get(f.id)).toBe(before);
+    expect(f.inventory.vehicles.swingingAt(f.id, closure!, f.session.sim.time)).toBe(false);
   });
 
   it('starts with a door still swinging as it does with the door shut, and the door swings on', async () => {
@@ -1438,6 +1460,222 @@ describe('a car on the game’s own physics', () => {
     expect(f.moving()).toBe(true);
     const position = standsAt(f);
     expect(Math.hypot(position.x - parked.x, position.y - parked.y, position.z - parked.z)).toBeLessThan(0.02);
+  });
+
+  describe('the driver’s own door, worked under way', () => {
+    /** Simulated seconds by which a door has been worked and has swung to its stop. */
+    const workedSeconds = 3;
+    const openParts = (f: ReturnType<typeof fixture>): string[] =>
+      f.inventory.vehicles
+        .get(f.id)!
+        .fittings.filter(({ open }) => open)
+        .map(({ id }) => id);
+    const door = (f: ReturnType<typeof fixture>) => f.session.seat.door(ownDoorway(f.session));
+    /** At the wheel with the engine running in first gear, standing. */
+    const atTheWheel = (onHandlingOutcomes?: (result: TickResult) => void) => {
+      const f = fixture({ solver: true, ...(onHandlingOutcomes && { onHandlingOutcomes }) });
+      f.seat();
+      f.hold({ starter: true });
+      f.run(2);
+      f.hold({});
+      f.session.drive.press('drive.gear.1');
+      return f;
+    };
+    const pullAway = (f: ReturnType<typeof fixture>): void => {
+      f.hold({ throttle: true });
+      f.run(0.7);
+      f.hold({});
+    };
+    const comeToRest = (f: ReturnType<typeof fixture>): void => {
+      f.hold({ brake: true });
+      f.run(3);
+      f.hold({});
+      f.run(8);
+    };
+    const cellKeys = (cells: readonly Vec3[]): Set<string> => new Set(cells.map((cell) => cell.join(',')));
+
+    /** The cells the open door blocks that the shut car leaves free, asked of a car standing where it was placed. */
+    const doorOnly = (): Vec3[] => {
+      const f = atTheWheel();
+      pullAway(f);
+      comeToRest(f);
+      const shut = cellKeys(carCells(f));
+      door(f);
+      f.run(workedSeconds);
+      return carCells(f).filter((cell) => !shut.has(cell.join(',')));
+    };
+    /**
+     * Works the door and waits out the handling, but not the swing: the car has taken the new shape once it is done.
+     * Answers whether the press was taken and the car was still under way to take it.
+     */
+    const handled = (f: ReturnType<typeof fixture>): boolean => {
+      const outcome = door(f);
+      // Far longer than any door takes to handle, in simulated steps.
+      for (let step = 0; step < 600 && f.session.queue.jobs.length > 0; step++) {
+        f.run(STEP);
+      }
+      if (f.session.queue.jobs.length > 0) {
+        throw new Error('The door was never handled');
+      }
+      return outcome === 'operating' && f.moving();
+    };
+    /** Road beyond the fixture's floor, enough to coast to rest on. */
+    const extendRoad = (world: World): void => {
+      const chunks = [2, 3].flatMap((cx) => [-1, 0, 1].map((cz) => [cx, cz] as const));
+      for (const [cx, cz] of chunks) {
+        const floor = new Chunk(cx, 0, cz);
+        for (let at = 0; at < CHUNK * CHUNK; at++) {
+          floor.set(at % CHUNK, 0, Math.floor(at / CHUNK), SOLID);
+        }
+        world.addChunk(floor);
+        world.addChunk(new Chunk(cx, 1, cz));
+      }
+    };
+    /** The cells a car standing where it was placed blocks: never yet moved it carries no pose to look around. */
+    const placedCells = (f: ReturnType<typeof fixture>): Vec3[] => {
+      const around = (axis: 0 | 2) => Array.from({ length: 21 }, (_, n) => ORIGIN[axis] - 10 + n);
+      return around(0)
+        .flatMap((x) => around(2).flatMap((z) => [1, 2, 3, 4, 5, 6, 7].map((y): Vec3 => [x, y, z])))
+        .filter((cell) => f.session.physicalSolid(...cell));
+    };
+    const buildingDoor = [...registry.furniture.values()].find((def) => def.door && !def.door.hatch && !def.shape)!;
+    const [wide, tall, deep] = buildingDoor.size;
+    const footprint = ([x, y, z]: Vec3): string[] =>
+      Array.from({ length: wide * tall * deep }, (_, n) =>
+        [x + (n % wide), y + (Math.floor(n / wide) % tall), z + Math.floor(n / (wide * tall))].join(','),
+      );
+    /** Where a building door would take in cells of `opened` and none of `shut`. */
+    const besideOnly = (opened: readonly Vec3[], shut: ReadonlySet<string>): Vec3 | undefined => {
+      const openKeys = cellKeys(opened);
+      return opened
+        .flatMap(([x, , z]) =>
+          Array.from({ length: wide * deep }, (_, n): Vec3 => [x - (n % wide), ORIGIN[1], z - Math.floor(n / wide)]),
+        )
+        .find((at) => {
+          const cells = footprint(at);
+          return cells.every((cell) => !shut.has(cell)) && cells.some((cell) => openKeys.has(cell));
+        });
+    };
+    /**
+     * Shuts a building door stood at `at`, beside a car under way where it was placed, its own door opened first or left
+     * shut; answers whether the building door is still open, and why.
+     */
+    const shutBeside = (at: Vec3, opened: boolean) => {
+      const failed: string[] = [];
+      const f = atTheWheel((result) => failed.push(...result.failed.map(({ reason }) => reason)));
+      const taken = !opened || handled(f);
+      f.run(workedSeconds);
+      const { type, size } = { type: buildingDoor.id, size: buildingDoor.size };
+      const building = f.inventory.entities.add({ type, pos: at, size, facing: 'n' })!;
+      f.inventory.entities.setOpen(building, true);
+      f.session.queue.enqueueAction(DOOR_ACTION, 'fixture', 1, { entityUid: building.uid, closing: true });
+      f.run(1.5);
+      return { taken, open: building.open, failed };
+    };
+
+    it('opens and shuts while the car drives on, and stays as it was left once parked', () => {
+      const f = atTheWheel();
+      pullAway(f);
+      expect(f.moving()).toBe(true);
+
+      expect(door(f)).toBe('operating');
+      f.run(workedSeconds);
+      expect(f.moving(), 'open under way').toBe(true);
+      const opened = openParts(f);
+      expect(opened).not.toEqual([]);
+
+      expect(door(f)).toBe('operating');
+      f.run(workedSeconds);
+      expect(f.moving(), 'shut under way').toBe(true);
+      expect(openParts(f)).toEqual([]);
+
+      expect(door(f)).toBe('operating');
+      f.run(workedSeconds);
+      comeToRest(f);
+      expect(f.moving()).toBe(false);
+      expect(openParts(f), 'parked open').toEqual(opened);
+    });
+
+    it('finishes under way a door begun at rest, from the seat but from nowhere else', () => {
+      const failed: string[] = [];
+      // Seated with the engine off the car stands, and the throttle held takes it under way.
+      const seated = fixture({ solver: true });
+      seated.seat();
+      expect(door(seated)).toBe('operating');
+      pullAway(seated);
+      expect(seated.moving()).toBe(true);
+      seated.run(workedSeconds);
+      expect(openParts(seated)).not.toEqual([]);
+
+      const generic = fixture({
+        solver: true,
+        onHandlingOutcomes: (result) => failed.push(...result.failed.map(({ reason }) => reason)),
+      });
+      generic.seat();
+      const [closure] = generic.session.seat.doorway(ownDoorway(generic.session))!.closures;
+      expect(generic.session.operateVehiclePart(generic.id, closure!)).toBeUndefined();
+      pullAway(generic);
+      expect(generic.moving()).toBe(true);
+      generic.run(workedSeconds);
+      expect(failed).toEqual([stillMoving]);
+      expect(openParts(generic)).toEqual([]);
+    });
+
+    it('catches on what the shut car passes, until it is shut again', () => {
+      const own = doorOnly();
+      const abreast = new Set(
+        (() => {
+          const f = atTheWheel();
+          pullAway(f);
+          comeToRest(f);
+          return carCells(f).map(([, , z]) => z);
+        })(),
+      );
+      // A row beside the car that only the open door reaches, stood across the road ahead of it.
+      const beside = own.find(([, , z]) => !abreast.has(z))!;
+      expect(beside, 'the open door reaches past the shut car').toBeDefined();
+      // Far enough on that the door can be shut again before the car gets there.
+      const post = [Math.max(...own.map(([x]) => x)) + 36, beside[2]] as const;
+      /** Drives two legs past the post, working the door `presses` times, once a leg, and answers where it stops. */
+      const travelled = (presses: 0 | 1 | 2): number => {
+        const f = atTheWheel();
+        for (let y = 1; y < 4; y++) {
+          f.world.setBlock(post[0], y, post[1], SOLID);
+        }
+        extendRoad(f.world);
+        for (const leg of [0, 1]) {
+          pullAway(f);
+          if (leg < presses) {
+            expect(handled(f)).toBe(true);
+          }
+          f.run(workedSeconds);
+        }
+        comeToRest(f);
+        return standsAt(f).x;
+      };
+      const shut = travelled(0);
+
+      expect(travelled(1), 'caught by the open door').toBeLessThan(shut - 0.5);
+      expect(travelled(2), 'past it, shut again').toBeGreaterThan(shut - 0.5);
+    });
+
+    it('takes a door opened under way for the shape a building door shuts against', () => {
+      // A car under way blocks no cells a test can read, so they are read off one standing where it was placed.
+      const standing = fixture({ solver: true });
+      standing.seat();
+      const shut = cellKeys(placedCells(standing));
+      expect(door(standing)).toBe('operating');
+      standing.run(workedSeconds);
+      const at = besideOnly(placedCells(standing), shut)!;
+      expect(at, 'the open door reaches past the shut car').toBeDefined();
+
+      expect(shutBeside(at, false), 'the shut car leaves it room').toEqual({ taken: true, open: false, failed: [] });
+      expect(shutBeside(at, true)).toEqual({
+        taken: true,
+        open: true,
+        failed: [registry.ui.get(fixtureIds.ui)!.doorCloseBlockedMessages.vehicle],
+      });
+    });
   });
 
   /** Starts the seated car from rest, drives it a short way and brakes it, then answers where it started from. */

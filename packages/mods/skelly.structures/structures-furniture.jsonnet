@@ -410,8 +410,10 @@ local unshaped = [
   {
     id: 'roof_hatch',
     name: 'Roof hatch',
-    // Deep enough along the ladder's facing for the climber's body, which the ladder holds on its centre line.
-    size: [2, 1, 3],
+    // Long enough along the climb for the climber's body, which the ladder holds on its centre line. A piece faces
+    // its hinge, so it is placed with a long side hinged: the open lid then stands beside the climb, and neither way off
+    // the ladder's top runs into it.
+    size: [3, 1, 2],
     color: '#8d969a',
     material: 'steel',
     breach: { minimumStrength: 9, durability: 300 },

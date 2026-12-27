@@ -1,8 +1,10 @@
-import { fabricOf } from '@skelly/presentation/internal/render/fabricGrain.ts';
+import { fabricGrain, fabricOf } from '@skelly/presentation/internal/render/fabricGrain.ts';
 import { glowingCopy } from '@skelly/presentation/internal/render/itemEmissive.ts';
+import { applyItemStateLook } from '@skelly/presentation/internal/render/itemStateLook.ts';
 import { MaterialPatches } from '@skelly/presentation/internal/render/materialPatches.ts';
 import { applyModelMaterials, modelMaterialWarmUp } from '@skelly/presentation/internal/render/modelMaterials.ts';
-import { prepareModel } from '@skelly/presentation/internal/render/models.ts';
+import { indexModelMaterials, prepareModel } from '@skelly/presentation/internal/render/models.ts';
+import { partWear } from '@skelly/presentation/internal/render/partWear.ts';
 import { skyAnchoredCopy } from '@skelly/presentation/internal/render/skyAnchor.ts';
 import { VehicleFinishes } from '@skelly/presentation/internal/render/vehicleFinishes.ts';
 import { MATERIALS } from '@skelly/thing-core/materials';
@@ -16,11 +18,13 @@ import {
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   NormalBlending,
+  type Object3D,
   SRGBColorSpace,
   Texture,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { describe, expect, it, vi } from 'vitest';
+import { baseRegistry } from './baseRegistry.ts';
 import { thingModels } from './thingModels.ts';
 
 const table = {
@@ -194,6 +198,67 @@ it('warm-up stand-ins share a program with every material the pack models draw, 
     ),
   );
   expect([...new Set(finishedKeys)].filter((key) => !warmedFinishes.has(key))).toEqual([]);
+});
+
+it('warm-up stand-ins share a program with every marked vehicle part, fitted, piled, held and finished', async () => {
+  const registry = baseRegistry();
+  const parts = new Set([...registry.items.values()].flatMap((def) => (def.vehicle && def.model ? [def.model] : [])));
+  const sources = thingModels().filter(({ id }) => parts.has(id));
+  expect(sources).not.toHaveLength(0);
+  const loader = new GLTFLoader();
+  const patches = new MaterialPatches();
+  patches.add(fabricGrain);
+  patches.add(partWear);
+  const finishes = new VehicleFinishes({ texture: new Texture(), update: vi.fn() }, 0.25, patches);
+  finishes.setEnabled(true);
+  const keysOf = (root: Object3D): string[] => {
+    patches.apply(root);
+    const keys: string[] = [];
+    root.traverse((object) => {
+      if (object instanceof Mesh) {
+        for (const material of [object.material].flat() as Material[]) {
+          keys.push(programKey(object, material));
+        }
+      }
+    });
+    return keys;
+  };
+  const anchored = (root: Object3D): Object3D => {
+    root.traverse((object) => {
+      if (object instanceof Mesh) {
+        const copies = [object.material].flat().map(skyAnchoredCopy);
+        object.material = Array.isArray(object.material) ? copies : copies[0]!;
+      }
+    });
+    return root;
+  };
+  const loose = new Group();
+  const fitted = new Group();
+  const coated = new Group();
+  const loaded = await Promise.all(
+    sources.map(async ({ id, glb }) => ({ id, gltf: await loader.parseAsync(Uint8Array.from(glb).buffer, '') })),
+  );
+  for (const { id, gltf } of loaded) {
+    const { scene } = gltf;
+    indexModelMaterials(gltf);
+    prepareModel(registry.models.get(id)!, scene);
+    const look = { model: id, state: { marks: { offsets: [1, 2] as const, band: 0 } }, slots: [], hidden: [], key: '' };
+    applyItemStateLook(scene, look as never, registry);
+    const finished = scene.clone();
+    finishes.dress(finished);
+    loose.add(scene);
+    fitted.add(anchored(scene.clone()));
+    coated.add(anchored(finished));
+  }
+  const missing = (keys: string[], scene: { instanced: boolean; skyAnchored: boolean }) => {
+    const warm = modelMaterialWarmUp({ ...scene, finishedVariants: finishes.warmUpVariants });
+    const warmed = new Set(keysOf(warm));
+    return [...new Set(keys)].filter((key) => !warmed.has(key));
+  };
+  expect(missing(keysOf(loose), { instanced: false, skyAnchored: false })).toEqual([]);
+  expect(
+    missing([...keysOf(loose), ...keysOf(fitted), ...keysOf(coated)], { instanced: true, skyAnchored: true }),
+  ).toEqual([]);
 });
 
 describe('material reference validation', () => {

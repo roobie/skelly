@@ -63,6 +63,38 @@ type Desc = NonNullable<ReturnType<RapierApi['ColliderDesc']['convexHull']>>;
 const cuts = (car: readonly MotionCollider[], collider: MotionCollider): boolean =>
   car.some((part) => (part.contactCollider(collider, 0)?.distance ?? 0) < -TOUCH);
 
+/** A hull of the car as it is, and the shape it would take where it lies. */
+export interface ReshapedHull {
+  readonly collider: MotionCollider;
+  readonly shape: Desc['shape'];
+}
+
+/** Where a shape lies in the world. */
+export interface ShapePose {
+  readonly translation: { readonly x: number; readonly y: number; readonly z: number };
+  readonly rotation: Quaternion;
+}
+
+/** How far the solver's distance between two shapes that only touch can read from none, in metres. */
+const NUMERICAL_CONTACT = 1e-6;
+
+/**
+ * Whether `hull` would come to overlap the shape at `at` by more than `allowed` metres, and more than it does now.
+ * Unlike an overlap the car already has, one a new shape begins with is the solver's to push out on the next step, so a
+ * new shape is allowed none.
+ */
+export const deepens = (
+  { collider, shape }: ReshapedHull,
+  other: Desc['shape'],
+  { translation, rotation }: ShapePose,
+  allowed: number = NUMERICAL_CONTACT,
+): boolean => {
+  const then =
+    shape.contactShape(collider.translation(), collider.rotation(), other, translation, rotation, 0)?.distance ?? 0;
+  const now = collider.contactShape(other, translation, rotation, 0)?.distance ?? 0;
+  return then < -allowed && then < Math.min(now, 0) - NUMERICAL_CONTACT;
+};
+
 /** `v` turned by the quaternion. */
 const turned = ({ x, y, z, w }: Quaternion, [vx, vy, vz]: Point): Point => {
   const tx = 2 * (y * vz - z * vy);
@@ -71,7 +103,7 @@ const turned = ({ x, y, z, w }: Quaternion, [vx, vy, vz]: Point): Point => {
   return [vx + w * tx + (y * tz - z * ty), vy + w * ty + (z * tx - x * tz), vz + w * tz + (x * ty - y * tx)];
 };
 
-const placed = (
+export const placed = (
   { x, y, z }: { readonly x: number; readonly y: number; readonly z: number },
   rotation: Quaternion,
   corner: Point,
@@ -118,7 +150,7 @@ const waysOf = (rotation: Quaternion): Point[] =>
   });
 
 /** A collider for `shape`, or none for a flat hull. */
-const descOf = (api: Pick<RapierApi, 'ColliderDesc'>, shape: ObstacleShape): Desc | undefined => {
+export const descOf = (api: Pick<RapierApi, 'ColliderDesc'>, shape: ObstacleShape): Desc | undefined => {
   if (shape.kind === 'box') {
     const [x, y, z] = shape.centre;
     const [hx, hy, hz] = shape.half;
@@ -282,6 +314,44 @@ export class ObstacleColliders {
         throw new Error(`Obstacle ${key} has a flat shape`);
       }
       return desc;
+    });
+  }
+
+  /**
+   * Whether the car, its hulls `car` taking the shapes in `changed`, would go further into a wall that stays. A wall
+   * the car would then need no more is no bar, since it comes down before the next step.
+   */
+  walls(car: readonly MotionCollider[], changed: readonly ReshapedHull[]): boolean {
+    return this.inOrder().some(({ colliders, wall }) => {
+      if (wall === null) {
+        return false;
+      }
+      const stays = colliders
+        .map((handle) => this.world.getCollider(handle))
+        .filter((collider) => meetsNothing(collider.collisionGroups()))
+        .some((hidden) =>
+          car.some((part) => {
+            const next = changed.find(({ collider }) => collider.handle === part.handle);
+            const contact = next
+              ? next.shape.contactShape(
+                  part.translation(),
+                  part.rotation(),
+                  hidden.shape,
+                  hidden.translation(),
+                  hidden.rotation(),
+                  0,
+                )
+              : part.contactCollider(hidden, 0);
+            return (contact?.distance ?? 0) < -TOUCH;
+          }),
+        );
+      const solid = this.world.getCollider(wall);
+      return (
+        stays &&
+        changed.some((hull) =>
+          deepens(hull, solid.shape, { translation: solid.translation(), rotation: solid.rotation() }, TOUCH),
+        )
+      );
     });
   }
 

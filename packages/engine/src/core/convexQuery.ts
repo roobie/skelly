@@ -363,6 +363,59 @@ export const boxWithin = (box: TurnedBox, piece: ConvexPiece, margin: number): b
   return axesBetween(box, piece).every((axis) => overlapOn(box, own, axis) > CONTACT_EPSILON - margin);
 };
 
+/** The directions square to an edge of each of two pieces, as unit vectors. */
+const edgePairAxes = (a: ConvexPiece, b: ConvexPiece): Vec3[] =>
+  a.edges.flatMap((edge) =>
+    b.edges.flatMap((other): Vec3[] => {
+      const turned = cross(edge, other);
+      const length = lengthOf(...turned);
+      return length < PARALLEL ? [] : [scale(turned, 1 / length)];
+    }),
+  );
+
+/**
+ * The directions, from `fixed` towards `moving`, along which the two overlap least: the way out by how deep they press
+ * into each other, or for pieces apart, across the widest gap.
+ */
+export const leastOverlapAxes = (moving: ConvexPiece, fixed: ConvexPiece): readonly Vec3[] => {
+  const ways = [
+    ...fixed.planes.map(({ normal }) => normal),
+    ...moving.planes.map(({ normal }) => scale(normal, -1)),
+    ...edgePairAxes(moving, fixed).flatMap((axis) => [axis, scale(axis, -1)]),
+  ];
+  const depths = ways.map((way) => pieceInterval(fixed, way)[1] - pieceInterval(moving, way)[0]);
+  const least = Math.min(...depths);
+  return ways.filter((_, at) => depths[at]! <= least + CONTACT_EPSILON);
+};
+
+/**
+ * Whether a piece's least reach along `axis` never falls while it turns or slides one way through three looks evenly
+ * apart, so it never presses further against what lies behind it that way. `halfTurnCos` is the cosine of half the
+ * angle between the first look and the last, 1 for a slide.
+ *
+ * A vertex runs along `c + a cos t + b sin t`, so three looks fix whether it rises the whole way: the minimum is taken
+ * among those that do, and each of the others has to stay above all of them.
+ */
+export const neverPressesDeeper = (
+  looks: readonly [ConvexPiece, ConvexPiece, ConvexPiece],
+  axis: Readonly<Vec3>,
+  halfTurnCos: number,
+): boolean => {
+  const [first, middle, last] = looks.map(({ vertices }) => vertices.map((vertex) => dot(vertex, axis)));
+  let rising = Number.POSITIVE_INFINITY;
+  let lowest = Number.POSITIVE_INFINITY;
+  for (const [at, from] of first!.entries()) {
+    const [half, to] = [middle![at]!, last![at]!];
+    const bend = Math.abs(2 * half - from - to);
+    if ((to - from) * halfTurnCos + CONTACT_EPSILON >= bend * (1 + halfTurnCos)) {
+      rising = Math.min(rising, to);
+    } else {
+      lowest = Math.min(lowest, Math.min(from, half, to) - bend);
+    }
+  }
+  return rising < Number.POSITIVE_INFINITY && lowest + CONTACT_EPSILON >= rising;
+};
+
 /**
  * Whether two pieces strictly overlap, by the faces of each and the edge pairs between them; touching does not. With a
  * `margin` in metres, coming that near counts too, as `boxWithin` judges it.
@@ -371,13 +424,7 @@ export const piecesOverlap = (a: ConvexPiece, b: ConvexPiece, margin = 0): boole
   const axes = [
     ...a.planes.map(({ normal }) => normal),
     ...b.planes.map(({ normal }) => normal),
-    ...a.edges.flatMap((edge) =>
-      b.edges.flatMap((other): Vec3[] => {
-        const turned = cross(edge, other);
-        const length = lengthOf(...turned);
-        return length < PARALLEL ? [] : [scale(turned, 1 / length)];
-      }),
-    ),
+    ...edgePairAxes(a, b),
   ];
   return axes.every((direction) => {
     const [aLow, aHigh] = pieceInterval(a, direction);

@@ -3,10 +3,28 @@
 // the hands and on the ground.
 
 import type { Registry } from '@skelly/engine/content';
-import { CONSUMABLE_SLOT, defOf, heldKind, type Item, LIGHT_MOUNT_SLOT, supplyShare } from '@skelly/engine/inventory';
+import {
+  CONSUMABLE_SLOT,
+  claimed,
+  defOf,
+  heldKind,
+  type Item,
+  LIGHT_MOUNT_SLOT,
+  supplyShare,
+} from '@skelly/engine/inventory';
+import { hash3 } from '@skelly/engine/math';
 import type { Vec3 } from '@skelly/engine/world';
 
+/** Where one vehicle part's surface marks lie, and how far the inventory condition band shows them. */
+export interface PartMarks {
+  readonly offsets: readonly [number, number];
+  /** The inventory condition band, lowest first. */
+  readonly band: number;
+}
+
 export interface ItemStateLook {
+  /** A vehicle part's surface marks, which it shows instead of `wear`. */
+  readonly marks?: PartMarks;
   readonly on?: boolean;
   readonly glow?: { readonly color: string; readonly intensity: number };
   readonly wear?: number;
@@ -43,10 +61,45 @@ const bandOf = (bands: readonly { readonly from: number }[], share: number): num
     bands.findLastIndex((band) => band.from <= share),
   );
 
+/** Sets the marks' hashes apart from every other seeded value. */
+const MARKS_SPACE = 0x77_65_61_72;
+
+/** Looked up once a registry: a claim walks the content, and parts are compared every frame. */
+const inventoryBands = new WeakMap<Registry, readonly { readonly from: number }[]>();
+
+const conditionBandsOf = (registry: Registry): readonly { readonly from: number }[] => {
+  let bands = inventoryBands.get(registry);
+  if (!bands) {
+    bands = claimed(registry.inventory, 'player')!.conditionBands;
+    inventoryBands.set(registry, bands);
+  }
+  return bands;
+};
+
+/** The condition band a vehicle part's marks show; nothing for any other item. */
+export const partBand = (registry: Registry, item: Item): number | undefined =>
+  defOf(registry, item.type).vehicle ? bandOf(conditionBandsOf(registry), item.condition) : undefined;
+
+/**
+ * A vehicle part's marks, from its own identity and condition alone, so they stay with it wherever it goes and
+ * nothing is saved; nothing for any other item.
+ */
+export const partMarks = (registry: Registry, item: Item): PartMarks | undefined => {
+  const band = partBand(registry, item);
+  if (band === undefined) {
+    return undefined;
+  }
+  // Both halves of the identity, as the hash takes 32 bits of each.
+  const offset = (axis: number): number =>
+    Math.floor(hash3(MARKS_SPACE, item.uid, Math.floor(item.uid / 2 ** 32), axis) * 256);
+  return { offsets: [offset(0), offset(1)], band };
+};
+
 export const itemStateLook = (registry: Registry, item: Item, model: string): ItemStateLook => {
   const def = defOf(registry, item.type);
   const presentation = registry.models.get(model)?.itemPresentation;
-  const wear = presentation && registry.itemWear.get(presentation.wear);
+  const marks = partMarks(registry, item);
+  const wear = !marks && presentation ? registry.itemWear.get(presentation.wear) : undefined;
   const supply = supplyShare(registry, item);
   const finish = itemFinishLook(registry, item);
   let supplyLook: ItemStateLook['supply'];
@@ -61,6 +114,7 @@ export const itemStateLook = (registry: Registry, item: Item, model: string): It
     ...(def.light?.color !== undefined && def.light.emissive !== undefined
       ? { glow: { color: def.light.color, intensity: def.light.emissive } }
       : {}),
+    ...(marks ? { marks } : {}),
     ...(wear ? { wear: bandOf(wear.bands, item.condition) } : {}),
     ...(supplyLook === undefined ? {} : { supply: supplyLook }),
     ...(finish ? { finish } : {}),
@@ -91,6 +145,19 @@ export interface ItemLook {
   /** Composition and banded-state cache identity, including supply presence. */
   readonly key: string;
 }
+
+/**
+ * Which models are put together, where each sits and what is shed, whatever their state: the identity of the
+ * undecorated mesh.
+ */
+export const compositionKey = ({ model, slots, hidden }: Pick<ItemLook, 'model' | 'slots' | 'hidden'>): string =>
+  [
+    model,
+    ...slots.map(({ slot, model: fitted, at, turn, direction, up, mountFrame }) =>
+      JSON.stringify([slot, fitted, at, turn, direction, up, mountFrame]),
+    ),
+    ...hidden.map((group) => `-${group}`),
+  ].join('+');
 
 /** A pulled pin leaves the model until it goes back in; a lit fuse has let the lever go for good. */
 const shedGroups = (registry: Registry, model: string, item: Item): string[] => {
@@ -141,10 +208,9 @@ export const itemLook = (registry: Registry, item: Item): ItemLook | undefined =
     slots,
     hidden,
     key: [
-      model,
+      compositionKey({ model, slots, hidden }),
       JSON.stringify(state),
-      ...slots.map((entry) => `${entry.slot}=${entry.model ?? ''}:${JSON.stringify(entry.state)}`),
-      ...hidden.map((group) => `-${group}`),
+      ...slots.map((entry) => JSON.stringify(entry.state)),
     ].join('+'),
   };
 };

@@ -38,7 +38,7 @@ holds the reasons behind the content rules, and the lessons the vehicle slice pr
 
 The content model is the only vehicle model, and no vehicle is authored in code. Two code paths that model one concept
 drift apart, and a vehicle written in code is a second copy of a look the assets release already holds. Features
-content lacks, such as part noise, a rider point and paint wear, are added to content when a reader needs them.
+content lacks, such as part noise and a rider point, are added to content when a reader needs them.
 
 A build owns its fitting state, so a build can omit or change fittings without a second model, and two vehicles of one
 blueprint change independently. A part type is an item, so a removed part stays the same type across vehicles. See
@@ -168,9 +168,8 @@ Kit in a slot is drawn with its own look, its seat mated to the slot as ports ma
 or is carried takes its kit with it. A far twin's kit stands at the reflected slot turned half a turn, never reflected,
 because an item is a real thing rather than a mirrored part. Where kit sits is the engine's, so whatever later places or
 reaches kit by its slot reads the same pose (`packages/engine/src/core/stowage.ts`, `seatedPose` and `stowedKit`). Kit
-behind a shut closure is drawn too. A swing starts with a rebuild and kit is in view for the whole of it, so leaving out
-kit behind a shut closure would take a second rebuild as each shutting swing ends; the cost is the draws the closure
-hides. A vehicle prop draws its blueprint's load-out the same way, or a prop of a stowing vehicle would stand with its
+behind a shut closure is drawn too, as a swing keeps the drawing: leaving it out would mean changing the drawing as
+each swing starts and ends. The cost is the draws the closure hides. A vehicle prop draws its blueprint's load-out the same way, or a prop of a stowing vehicle would stand with its
 slots empty (`packages/presentation/src/render/workshopVehicle.ts`, `contentDisplay`). See `test/stowedKit.test.ts`.
 
 Kit in a slot weighs where it is seated, with everything it holds at its own mass centre, in the build's mass, centre
@@ -278,12 +277,14 @@ Vehicle noise is a hearing radius, so it joins sound admission without a second 
 source radii add in quadrature, and each fitted damper scales the total, so taking one off never makes the vehicle
 quieter.
 
-### Seeded wear
+### Wear follows the part
 
-Cosmetic wear seeded from the vehicle's and the fitting's identity is repeatable and differs between two vehicles of
-one blueprint without storing anything. Wear changes only finishes, never shape, so it implies no functional damage, and
-the part keeps its look through disassembly and refitting. A worn fitting can no longer share its part type's mesh, so
-wear detail stays bounded by mesh cost.
+A part's marks are laid out from its item's identity, so two parts in one condition differ, and one part keeps its
+marks fitted, loose and on another vehicle, with nothing stored for them. Marks change surfaces, never shape, so they
+imply no particular damage. What differs between parts lies on their meshes, so parts share material instances and
+save the upkeep and uniform binding of a material each. The price is geometry: a marked copy carries its own field, so
+memory grows with its vertices, and shading the marks costs by the pixels they cover. See
+`packages/presentation/src/render/partWear.ts`, `withWearField`.
 
 ### An engine burns its car's fuel
 
@@ -459,11 +460,12 @@ content and saved builds refuse it by one rule, so a save cannot hold a build co
 
 A pose is read off thing-core's `posePoint` as one rigid move rather than re-deriving hinges and slides, so the game
 cannot pose a part differently from the content tools that validated it (`motionPose`). Rendering applies the pose
-around the placed model and keys the pose into the build's render signature, so opening a door rebuilds that vehicle
-alone (`packages/presentation/src/render/vehicles.ts`, `VehicleMeshes`).
+around the placed model (`packages/presentation/src/render/vehicles.ts`, `VehicleMeshes`).
 
-The sim keeps a part shut or open and nothing between, so a save or replay never holds a half-open door; the swing
-between is a clock the engine owns, started when the part's handling finishes (`packages/engine/src/core/vehicleInstances.ts`,
+What a swinging part must clear on its way is in "Opening parts".
+
+The sim keeps a part shut or open and nothing between, and a fitting is saved as one or the other; the swing
+between is a clock the engine owns and saves apart from it, started when the part's handling finishes (`packages/engine/src/core/vehicleInstances.ts`,
 `swingOpen`), so what draws a door and what asks whether it has settled read one clock and cannot disagree. It runs on
 sim time over the part's own handling time, so a paused game holds it and a part that feels slow to work also swings
 slowly, and it starts from where the part is, so one turned back midway returns from there
@@ -474,7 +476,8 @@ still running at the sim second it is taken, and a swing goes with a part that i
 a swing that has settled or one that cannot load. The engine poses each drawn
 moment as it poses the saved one, riders and mirrored twins included, so the picture cannot part from the rig
 (`packages/engine/src/core/vehicleProjection.ts`, `vehiclePartPoses`). A swinging part samples the sky from where it
-comes to rest, as the build is anchored once and not each frame.
+comes to rest, as a build is lit for its saved poses and not for each frame; that light follows a change of pose late
+(`DESIGN.md`, "Light").
 
 A part blocks where it stands, not where it was built: its collision is the bounds of its boxes as posed, and riders
 come along through their carrier (`packages/engine/src/core/vehicleProjection.ts`, `projectBuild`). Occupancy, sight
@@ -568,9 +571,11 @@ driver's seat to reach the brake (`packages/presentation/src/presentation/driver
 
 While the build is moving, nobody gets out and the driver does not leave the wheel; a passenger still changes seats,
 so one in reach of the driver's seat can get back to the brake (`packages/engine/src/game/playerSeat.ts`,
-`PlayerSeat.leave`). Moving is the build's own mark, which holds until the car comes to rest, with no speed below which
-a door opens: stepping out of a slowly rolling car would leave it moving with nobody in it. A car trembling in place
-comes to rest, so nobody is held in a stopped one for good (`packages/engine/src/core/vehicleRest.ts`, `restStep`).
+`PlayerSeat.leave`). The door of the seat's own doorway still works, being something a seated body does without getting
+out; no other handling reaches a moving build's parts. Moving is the build's own mark, which holds until the car comes
+to rest, with no speed below which anyone gets out: stepping out of a slowly rolling car would leave it moving with
+nobody in it. A car trembling in place comes to rest, so nobody is held in a stopped one for good
+(`packages/engine/src/core/vehicleRest.ts`, `restStep`).
 
 A player whose every way is blocked stays in: squeezing past a shut door and kicking out glass are not offered.
 
@@ -594,10 +599,17 @@ test can script what the car does (`packages/engine/src/core/vehicleMotionPort.t
   are published, and takes one step at a time so a car seated and throttled within one frame waits too. A slow stream
   then slows the game rather than changing where the car goes (`packages/engine/src/game/session.ts`,
   `advanceOnPublishedGround`).
-- **It does not change.** Its doors, parts and slotted kit are its shape and its weight, so changing them waits for rest,
-  and so does pouring, taking or using up anything in that kit. A light burning liquid fuel in a slot is the exception
-  and goes on using it, which is accepted because a start reads the shape and weight once, and the fuel one drive burns
-  weighs too little to change how the car goes. The world around it may change, and what it held up as it stood falls
+- **It changes only by a door worked from its seat.** Its parts and slotted kit are its shape and its weight, so
+  changing them waits for rest. A door swung from the seat changes its shape alone, and only where the solver has room
+  for it (`packages/engine/src/game/vehicleMotion.ts`, `VehicleMotion.swingOpening`). Only the seat's own doorway,
+  because that is what a seated body reaches without getting up. The solver takes the door's end shape as its handling
+  ends, while the picture swings to it: a part is shut or open and nothing between, so no swing is held in the solver
+  to be restored, and an open door catches a post from that moment, as a parked one does. The weight stays that of the
+  parts as they are built, not as posed (`packages/engine/src/core/vehicleProjection.ts`, `assembledBuild`), so a door
+  worked on the move changes what the car meets and not how it drives. Pouring, taking and using up
+  anything in that kit wait for rest too. A light burning liquid fuel in a slot is the exception and goes on using it,
+  which is accepted because a start reads the shape and weight once, and the fuel one drive burns weighs too little to
+  change how the car goes. The world around it may change, and what it held up as it stood falls
   when it leaves.
 - **It always parks.** A dead driver's car gets a bounded time to come to rest, then parks, falling back to the last pose
   something held it up, so no save carries an endless fall and a new character's arrival is not put off for good. A
@@ -636,6 +648,12 @@ draws it between the last two physics steps, so the frame rate shows in the pict
   drawn out, because a box costs the solver almost nothing to meet. It stands only while the car cuts what it stands for,
   and then that is solid again at its own shape, so no unseen wall is left to drive into. The wheels do not stand on it
   (`packages/deadvox/src/vehicleMotion/obstacleColliders.ts`, `ObstacleColliders`).
+- **A moving car takes a new shape only where it fits.** Posing a part gives its colliders new hulls, so the body, its
+  mass and its motion carry on. A hull fills the hollows of its pieces, which the swing of the pieces does not look at,
+  so the new hulls are also held against the ground, the things standing about and any wall that stays, and one that
+  would push them further in is refused before anything changes: the solver would answer the overlap with a kick
+  (`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `createRapierPort`). See
+  `test/vehicleRapierRestore.test.ts`.
 - **Wheels stand on ground and builds, not on fixtures.** The suspension casts see builds at rest but pass through
   furniture, doors and windows, so a car is stopped by a barricade rather than lifted onto it
   (`packages/deadvox/src/vehicleMotion/collisionGroups.ts`).
@@ -795,18 +813,21 @@ it and a hold opens the Work on screen at it, as a building's door taps open whi
 (`packages/presentation/src/presentation/play.ts`, `vehiclePartPayload`). Handling is replanned when it completes, and
 its outcome is heard and refused through the door's own `heardSwing`, so the two families of opening cannot drift apart
 (`packages/engine/src/game/vehiclePartAction.ts`). A parked vehicle has no locks, so reach, the part still being
-fitted, and what stands in its way are all that refuse.
+fitted, and what stands in its way are all that refuse. On a car under way only the door of the seat's own doorway is
+worked, as "A moving build" says.
 
-A part is refused shutting while a body stands where it shuts, by the rule about bodies that a building's door shuts
-by too, so the two cannot disagree about who is in the way (`packages/engine/src/core/blockEntities.ts`,
-`bodyInTheWay`). Opening is refused too when the swing meets terrain, a wall, another vehicle or a body, because only
-the end states are simulated and a door would otherwise open through a post it could never pass. The vehicle's own body
-never stops its parts, since
-a door is built to clear its own frame. A part is in the way only where its drawn pieces are, or another vehicle
-parked beside it could keep a door shut across a gap a player can see. Looks alone would pass a thin shape between
-them, so each stretch of the swing is judged with a margin covering all its travel and halved while anything comes within
-it (`packages/engine/src/core/vehicleProjection.ts`, `vehiclePartSweep`). Shutting a part is checked against bodies
-alone; a building's door also heeds furniture and vehicles.
+A part is refused, opening or shutting, when its swing meets terrain, furniture or another vehicle. The whole way is
+judged because the state flips at once: a part that only had to fit where it ends would pass through a post standing
+between. A body anywhere on the swing refuses an
+opening, and a shutting on a car under way. On a parked vehicle only a body where the part shuts refuses its shutting,
+since a player who gets out lands against the open door or in its path and must be able to shut it behind them. Bodies are judged by the
+rule a building's door shuts by (`packages/engine/src/core/blockEntities.ts`, `bodyInTheWay`). What the part already
+rests against it may only draw off and never press further into, or a door the car came to rest against could never
+shut again (`packages/engine/src/core/convexQuery.ts`, `neverPressesDeeper`). The vehicle's own body never stops its parts, since
+a door is built to clear its own frame. A part is in the way only where its drawn pieces are, or another vehicle parked
+beside it could keep a door shut across a gap a player can see. Looks alone would pass a thin shape between them, so
+each stretch of the swing is judged with a margin covering all its travel and halved while anything comes within it
+(`packages/engine/src/core/vehicleProjection.ts`, `vehiclePartSweep`). See `test/vehiclePlacementWork.test.ts`.
 
 ### Wheels turn at their own rate
 

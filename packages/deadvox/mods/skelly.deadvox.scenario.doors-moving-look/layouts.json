@@ -1,0 +1,53 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "bounds": {
+        "x0": -100,
+        "x1": 100,
+        "z0": -100,
+        "z1": 100
+      },
+      "buildings": [
+        {
+          "position": [14, 20.5, -2],
+          "rotation": 0,
+          "template": "doors_moving_look_post"
+        },
+        {
+          "position": [26, 20.5, -2],
+          "rotation": 0,
+          "template": "doors_moving_look_wall"
+        }
+      ],
+      "demo": true,
+      "ground": 20.5,
+      "id": "doorsMovingLook",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "player": {
+        "bearing": 180,
+        "position": [0.5, 21, -2.6]
+      },
+      "terrain": [],
+      "tracks": [],
+      "vehicles": [
+        {
+          "blueprint": "saloon",
+          "facing": "n",
+          "liquids": {
+            "fuel_tank": {
+              "liquid": "gasoline",
+              "volumeMicrolitres": 30000000
+            }
+          },
+          "placementKey": "doorsMovingLook.car",
+          "position": [0, 21, 0]
+        }
+      ],
+      "woodlands": []
+    }
+  ]
+}

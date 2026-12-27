@@ -6,13 +6,13 @@ import { coreMessage } from '../core/coreText.ts';
 export type RouteRefusal = 'noDoor' | 'doorMoving' | 'doorShut' | 'blocked';
 
 /**
- * Why a body outside is not let into a seat: the seat is being taken out, the way is shut, or the body is on the wrong
- * side of it.
+ * Why a body outside is not let into a seat: the seat is being taken out, the build is under way, the way is shut, or
+ * the body is on the wrong side of it.
  */
-export type EntryRefusal = RouteRefusal | 'wrongSide' | 'inWork';
+export type EntryRefusal = RouteRefusal | 'wrongSide' | 'inWork' | 'stillMoving';
 
 /** Why a body was not let into a seat, out of it, or from it to another. */
-export type SeatRefusal = EntryRefusal | 'noSeat' | 'alreadySeated' | 'trapped' | 'tooFar' | 'noRoom' | 'stillMoving';
+export type SeatRefusal = EntryRefusal | 'noSeat' | 'alreadySeated' | 'trapped' | 'tooFar' | 'noRoom';
 
 /**
  * Whether a player may get into a seat from where they stand: it is neither the driver's seat nor one with a way in, it

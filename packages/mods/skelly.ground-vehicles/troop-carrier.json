@@ -164,6 +164,7 @@
       "id": "apc_rifle_rack",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -226,6 +227,7 @@
       "id": "apc_ammo_rack",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["bare", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -291,6 +293,7 @@
       "id": "apc_stowage_bin",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -390,6 +393,7 @@
       "id": "apc_wall_locker",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "bare"],
         "supply": {
           "kind": "none"
         },

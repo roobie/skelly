@@ -1426,7 +1426,10 @@ const standRefusal = (mover: FurnitureContext, shadow: Shadow, pos: Vec3, piece:
     : undefined;
 };
 
-/** Whether cells fill the side of a ladder its climber stands on. */
+/**
+ * Whether cells fill the side a ladder faces, its authored approach. A climber may hold either face; only this one is
+ * kept clear of furniture.
+ */
 const blocksApproach = (inventory: Inventory, entity: BlockEntity, cells: ReadonlySet<string>): boolean => {
   if (!inventory.entities.defOf(entity).climbable) {
     return false;

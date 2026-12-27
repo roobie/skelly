@@ -1,8 +1,10 @@
+import { restingGunhouse } from '@skelly/engine/internal/core/blockEntities.ts';
 import { FurnitureSchema } from '@skelly/engine/internal/core/schema/furniture.ts';
+import { BlockEntities, type Vec3 } from '@skelly/engine/world';
 import { safeParse } from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { baseContentSources } from './baseContentFiles.ts';
-import { baseRegistry } from './baseRegistry.ts';
+import { baseRegistry, overlayContent } from './baseRegistry.ts';
 import { buildFixtureRegistry } from './economyFixtures.ts';
 import { TURRET, turretDevice, turretLook, turretPiece, turretSound, turretSpec, withTurret } from './turretFixture.ts';
 
@@ -45,11 +47,36 @@ const unfit = [
     piece: spec({ pivot: [0.5, 4, 0.5] }),
     refusal: 'must stay within the furniture size',
   },
+  {
+    // It is cover as the head rests, and nothing finds a piece in a cell that is not its own.
+    title: 'armour beside the piece',
+    piece: turretPiece({
+      power: {
+        device: TURRET,
+        fuelLitres: 0,
+        enabled: true,
+        instruments: { ...turretLook, yoke: [{ position: [1, -0.3, 0], size: [0.4, 0.1, 0.2], color: '#555555' }] },
+      },
+    }),
+    refusal: 'must stay within the furniture size as the head rests',
+  },
 ];
+
+/** Armour flush with the piece's left face, which rounding puts a sliver outside it; any sliver counts as filled. */
+const flush = turretPiece({
+  id: `${TURRET}_flush`,
+  solidFill: 0,
+  power: {
+    device: TURRET,
+    fuelLitres: 0,
+    enabled: true,
+    instruments: { ...turretLook, yoke: [{ position: [-0.4, -0.3, 0], size: [0.2, 0.1, 0.2], color: '#555555' }] },
+  },
+});
 
 describe('turret content', () => {
   // One build holds every case, since each build validates the whole base content.
-  const furniture = [turretPiece(), ...unfit.map(({ piece }, at) => ({ ...piece, id: `${TURRET}_${at}` }))];
+  const furniture = [turretPiece(), ...unfit.map(({ piece }, at) => ({ ...piece, id: `${TURRET}_${at}` })), flush];
   const { issues } = buildFixtureRegistry([
     ...baseContentSources(),
     { source: 'turret-fixture', data: { sounds, powerDevices: [turretDevice], furniture } },
@@ -66,6 +93,20 @@ describe('turret content', () => {
 
   it.each(unfit.map(({ title, refusal }, at) => [title, refusal, at + 1] as const))('refuses %s', (_, refusal, at) => {
     expect(refusals(at)).toContain(refusal);
+  });
+
+  it('admits armour flush with a face, and blocks no cell beside the piece for its rounding', () => {
+    expect(refusals(furniture.indexOf(flush))).toEqual([]);
+    const registry = overlayContent(withTurret(baseRegistry()), [
+      { source: 'flush-turret', data: { furniture: [flush] } },
+    ]);
+    expect(restingGunhouse(registry.furniture.get(flush.id)!)[0]!.position[0]).toBeLessThan(0);
+    const entities = new BlockEntities(registry);
+    const pos: Vec3 = [4, 1, 4];
+    const piece = entities.add({ type: flush.id, pos, size: [1, 3, 1], facing: 'n' })!;
+    const blocked = entities.blockingBoxes(piece).map((box) => box.pos);
+    expect(blocked).toContainEqual([4, 2, 4]);
+    expect(blocked.filter(([x, , z]) => x !== pos[0] || z !== pos[2])).toEqual([]);
   });
 
   it.each([

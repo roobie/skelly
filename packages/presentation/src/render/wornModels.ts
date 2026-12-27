@@ -4,7 +4,7 @@ import { type FigureModelEntry, wornFigureEntries, wornFigureFit } from '@skelly
 import type { Vec3 } from '@skelly/engine/world';
 import { Group, Mesh, type Object3D } from 'three';
 import { type ItemLook, itemLook, itemStateLook } from './itemLook.ts';
-import { applyItemStateLook, disposeItemStateMaterials } from './itemStateLook.ts';
+import { applyItemStateLook, disposeItemState } from './itemStateLook.ts';
 import type { ModelLibrary } from './models.ts';
 import type { WornPresentation } from './playerFigure.ts';
 import { castsAndReceives } from './shadowFlags.ts';
@@ -123,15 +123,31 @@ export class WornModels {
       if (!item || available.length === 0) {
         continue;
       }
-      const groups = available.flatMap((entry) => this.attach(slot, entry, source!.registry) ?? []);
-      this.attachments.set(slot, { item, key, groups });
+      this.attachAll(slot, { item, key }, available, source!.registry);
     }
     this.syncCoverage();
   }
 
+  /** Recorded as each is attached, so a failure part-way leaves nothing that a later detach cannot release. */
+  private attachAll(
+    slot: WearSlot,
+    { item, key }: { readonly item: Item; readonly key: string },
+    entries: readonly WornEntry[],
+    registry: Registry,
+  ): void {
+    const groups: Attachment[] = [];
+    this.attachments.set(slot, { item, key, groups });
+    for (const entry of entries) {
+      const attachment = this.attach(slot, entry, registry);
+      if (attachment) {
+        groups.push(attachment);
+      }
+    }
+  }
+
   private detach(slot: WearSlot): void {
     for (const { group } of this.attachments.get(slot)?.groups ?? []) {
-      disposeItemStateMaterials(group);
+      disposeItemState(group);
       group.removeFromParent();
     }
     this.attachments.delete(slot);

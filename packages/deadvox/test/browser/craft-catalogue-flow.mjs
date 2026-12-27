@@ -758,8 +758,72 @@ export const aimVehiclePart = (page, want) =>
 const swingShots = 6;
 
 /**
- * A tap of the use key on an aimed door opens it in the sim and redraws its vehicle, and a second tap, aimed where
- * the door has swung to, shuts it. With `output`, the look shots follow each swing from the redraw to rest.
+ * Where one fitting's own drawn node stands in its build, as one string; false while it is not drawn or stands at
+ * `before`. A part that swings keeps its build's drawing, and anything else in that drawing may change meanwhile.
+ * It throws once the sim's swing is over and the part still stands there, since the flows wait without a time limit.
+ * @param {{ id: number; part: string; before: string; still?: number }} wanted
+ */
+const drawnPlaceBeyond = (wanted) => {
+  const { id, part, before } = wanted;
+  // The renderer's own map of each fitting's posing node, private to it.
+  const vehicles = /** @type {any} */ (globalThis.skellyPlayTest.view.vehicles);
+  const build = vehicles.rendered.get(id);
+  // A build out of view keeps its drawing but leaves the scene.
+  const node = build?.group.parent === vehicles.group ? build.posed.get(part) : undefined;
+  let meshes = /** @type {boolean} */ (false);
+  node?.traverse((/** @type {{ isMesh?: boolean }} */ child) => {
+    meshes ||= child.isMesh === true;
+  });
+  const place = meshes && node.matrix.elements.join();
+  if (place && place !== before) {
+    return place;
+  }
+  const { session } = globalThis.skellyPlayTest;
+  if (before && !session.inventory.vehicles.swingingAt(id, part, session.sim.time)) {
+    // A few frames, so the one that stands it at rest has passed.
+    wanted.still = (wanted.still ?? 0) + 1;
+    if (wanted.still > 10) {
+      throw new Error(`${part} has swung in the sim and is still drawn where it was`);
+    }
+  }
+  return false;
+};
+
+/**
+ * Where the fitting stands now, which it must be drawn to have.
+ * @param {Page} page
+ * @param {number} id
+ * @param {string} part
+ */
+export const drawnPlace = async (page, id, part) => {
+  const place = await page.evaluate(drawnPlaceBeyond, { id, part, before: '' });
+  assert.ok(place, `${part} is drawn`);
+  return /** @type {string} */ (place);
+};
+
+/** @param {Page} page @param {number} id @param {string} part @param {string} before */
+export const drawnToMove = (page, id, part, before) => page.waitForFunction(drawnPlaceBeyond, { id, part, before });
+
+/**
+ * Waits for a swung part to be drawn at rest: the sim has it there, and a frame has stood it by that.
+ * @param {Page} page
+ * @param {number} id
+ * @param {string} fittingId
+ */
+export const drawnAtRest = async (page, id, fittingId) => {
+  await page.waitForFunction(
+    ({ id: build, part }) => {
+      const { session } = globalThis.skellyPlayTest;
+      return !session.inventory.vehicles.swingingAt(build, part, session.sim.time);
+    },
+    { id, part: fittingId },
+  );
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+};
+
+/**
+ * A tap of the use key on an aimed door opens it in the sim and swings it on screen, and a second tap, aimed where
+ * the door has swung to, shuts it. With `output`, the look shots follow each swing from its first drawn move.
  * @param {Page} page
  * @param {string} fittingId
  * @param {string | undefined} output
@@ -769,13 +833,8 @@ const useVehicleDoor = async (page, fittingId, output) => {
     const step = `vehicle door: ${open ? 'open' : 'shut'}`;
     process.stdout.write(`${step}\n`);
     const { vehicleId } = await aimVehiclePart(page, { fittingId });
-    const before = await page.evaluate(
-      (id) => ({
-        drawn: globalThis.skellyPlayTest.view.vehicles.groupFor(id)?.uuid,
-        notice: globalThis.skellyPlayTest.notice,
-      }),
-      vehicleId,
-    );
+    const place = await drawnPlace(page, vehicleId, fittingId);
+    const noticeBefore = await page.evaluate(() => globalThis.skellyPlayTest.notice);
     await tapAction(page, 'world.interact');
     // A refusal ends the wait as a flip does, so a refused tap fails here with its own words.
     const settled = await page.waitForFunction(
@@ -788,19 +847,18 @@ const useVehicleDoor = async (page, fittingId, output) => {
         };
         return (state.open === want || state.refused !== null) && state;
       },
-      { id: vehicleId, door: fittingId, notice: before.notice, want: open },
+      { id: vehicleId, door: fittingId, notice: noticeBefore, want: open },
     );
     assert.deepEqual(await settled.jsonValue(), { open, refused: null }, `${step} in the sim`);
     process.stdout.write(`${step} in the sim\n`);
-    await page.waitForFunction(
-      ({ id, drawn }) => globalThis.skellyPlayTest.view.vehicles.groupFor(id)?.uuid !== drawn,
-      { id: vehicleId, drawn: before.drawn },
-    );
+    await drawnToMove(page, vehicleId, fittingId, place);
     if (output) {
       for (let frame = 0; frame < swingShots; frame += 1) {
         await page.screenshot({ path: join(output, `vehicle-door-${open ? 'opening' : 'shutting'}-${frame}.png`) });
       }
     }
+    // The next aim is at where the door stands.
+    await drawnAtRest(page, vehicleId, fittingId);
   }
 };
 

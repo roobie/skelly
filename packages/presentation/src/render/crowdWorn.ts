@@ -19,7 +19,7 @@ import {
 import { CROWD_VERTEX_DECLARATIONS } from './crowd.ts';
 import { cachedWearFit, type FitBody, type FittedPart } from './crowdWearFit.ts';
 import { patchHeightFog } from './heightFog.ts';
-import { disposeItemStateMaterials } from './itemStateLook.ts';
+import { disposeItemState } from './itemStateLook.ts';
 import type { ModelLibrary } from './models.ts';
 import { SHADOW_CROWD_LAYER } from './shadowFlags.ts';
 import { drawnModels, wornEntries, wornPart } from './wornModels.ts';
@@ -200,23 +200,27 @@ export class CrowdWorn {
       }
       return posed;
     };
-    model.traverseVisible((node) => {
-      if (node instanceof Mesh) {
-        const source: BufferGeometry = node.geometry.clone().applyMatrix4(node.matrixWorld);
-        source.computeBoundingSphere();
-        bounds.union(source.boundingSphere!);
-        for (const [target, mirror] of [
-          [colour, false],
-          [mirrored, true],
-        ] as const) {
-          const materials = Array.isArray(node.material)
-            ? node.material.map(copy(mirror))
-            : copy(mirror)(node.material);
-          this.addMesh(target, source, materials, false);
+    // The batch draws its own copies, so the dressed model goes whether or not they are all made.
+    try {
+      model.traverseVisible((node) => {
+        if (node instanceof Mesh) {
+          const source: BufferGeometry = node.geometry.clone().applyMatrix4(node.matrixWorld);
+          source.computeBoundingSphere();
+          bounds.union(source.boundingSphere!);
+          for (const [target, mirror] of [
+            [colour, false],
+            [mirrored, true],
+          ] as const) {
+            const materials = Array.isArray(node.material)
+              ? node.material.map(copy(mirror))
+              : copy(mirror)(node.material);
+            this.addMesh(target, source, materials, false);
+          }
         }
-      }
-    });
-    disposeItemStateMaterials(model);
+      });
+    } finally {
+      disposeItemState(model);
+    }
     const batch: Batch = { colour, mirrored, shadows: [], bounds, instances: new Set(), dirty: true };
     this.ensureShadows(batch);
     this.batches.set(look.key, batch);

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import process from 'node:process';
-import { aimVehiclePart, parkCursorOn } from './craft-catalogue-flow.mjs';
+import { aimVehiclePart, drawnAtRest, drawnPlace, drawnToMove, parkCursorOn } from './craft-catalogue-flow.mjs';
 import { inlineStartMod } from './gameUrl.mjs';
 import { holdAction, pressAction, tapAction } from './input-actions.mjs';
 
@@ -136,19 +136,14 @@ const bootToPlay = async (page, url) => {
 };
 
 /**
- * A tap of the use key on the aimed shutter raises it in the sim and redraws its vehicle.
+ * A tap of the use key on the aimed shutter raises it in the sim, and the drawn shutter swings to where it rests.
  * @param {Page} page
  * @param {string} fittingId
  */
 const raiseShutter = async (page, fittingId) => {
   const { vehicleId } = await aimVehiclePart(page, { fittingId });
-  const before = await page.evaluate(
-    (id) => ({
-      drawn: globalThis.skellyPlayTest.view.vehicles.groupFor(id)?.uuid,
-      notice: globalThis.skellyPlayTest.notice,
-    }),
-    vehicleId,
-  );
+  const place = await drawnPlace(page, vehicleId, fittingId);
+  const noticeBefore = await page.evaluate(() => globalThis.skellyPlayTest.notice);
   await tapAction(page, 'world.interact');
   // A refusal ends the wait as a raise does, so a refused tap fails here with its own words.
   const settled = await page.waitForFunction(
@@ -160,13 +155,11 @@ const raiseShutter = async (page, fittingId) => {
       };
       return (state.open || state.refused !== null) && state;
     },
-    { id: vehicleId, part: fittingId, notice: before.notice },
+    { id: vehicleId, part: fittingId, notice: noticeBefore },
   );
   assert.deepEqual(await settled.jsonValue(), { open: true, refused: null }, 'the shutter rises in the sim');
-  await page.waitForFunction(({ id, drawn }) => globalThis.skellyPlayTest.view.vehicles.groupFor(id)?.uuid !== drawn, {
-    id: vehicleId,
-    drawn: before.drawn,
-  });
+  await drawnToMove(page, vehicleId, fittingId, place);
+  await drawnAtRest(page, vehicleId, fittingId);
   return vehicleId;
 };
 
@@ -284,8 +277,116 @@ const carAsIs = (page, vehicleId) =>
   }, vehicleId);
 
 /**
- * Gets into the hatchback by its door, starts it, drives it a few metres, stops it and gets out, all by the player's
- * keys, leaving the engine running.
+ * The prompt under the crosshair comes to name `count` presses.
+ * @param {Page} page
+ * @param {number} count
+ */
+const promptNames = (page, count) =>
+  page.waitForFunction((keys) => document.querySelectorAll('#prompt .keycap').length === keys, count);
+
+/**
+ * Where the car, the camera and the drawn car are along the way it drives, in metres and all of one frame, with the
+ * drawing's identity. Undefined for none drawn.
+ * @param {Page} page
+ * @param {number} vehicleId
+ */
+const alongTheWay = (page, vehicleId) =>
+  page.evaluate((id) => {
+    const { session, engine, view } = globalThis.skellyPlayTest;
+    const group = view.vehicles.groupFor(id);
+    const vehicle = session.inventory.vehicles.get(id);
+    // The build's own origin as drawn, which stays put against the car however it turns a little.
+    const origin = group && vehicle ? view.vehicles.drawnBounds(id, vehicle, [[0, 0, 0]]) : undefined;
+    return {
+      car: session.drive.view(id)?.pose.position.x ?? Number.NaN,
+      camera: engine.camera.position.x,
+      drawn: origin?.min[0] ?? Number.NaN,
+      group: group?.uuid,
+    };
+  }, vehicleId);
+
+/**
+ * How far, in metres, the camera and the drawing may differ from the car in how far they went: both are drawn between
+ * two physics steps, while the car is read at the later one.
+ */
+const BETWEEN_STEPS = 0.5;
+
+/**
+ * Lets the car go on, then asks that the camera and the drawing went with it.
+ * @param {Page} page
+ * @param {number} vehicleId
+ */
+const followsOn = async (page, vehicleId) => {
+  const from = await alongTheWay(page, vehicleId);
+  await page.waitForFunction(
+    ({ id, x }) => (globalThis.skellyPlayTest.session.drive.view(id)?.pose.position.x ?? x) - x > 3,
+    { id: vehicleId, x: from.car },
+  );
+  const to = await alongTheWay(page, vehicleId);
+  assert.equal(to.group, from.group, 'the same drawing is followed');
+  for (const follower of /** @type {const} */ (['camera', 'drawn'])) {
+    const apart = Math.abs(to[follower] - from[follower] - (to.car - from.car));
+    assert.ok(apart < BETWEEN_STEPS, `the ${follower} went on with the car, ${apart} m apart`);
+  }
+};
+
+/**
+ * Holds the use key on the doorway aimed at until the refusal a car under way gives, or fails once the simulation has
+ * run on without it, since a look that has left the door would otherwise wait for good.
+ * @param {Page} page
+ */
+const holdRefusedOnTheMove = async (page) => {
+  const { aimed, expected, notice, time } = await page.evaluate(() => {
+    const { session, interactionTargetAt, notice: now } = globalThis.skellyPlayTest;
+    const ui = [...session.inventory.registry.ui.values()].find((row) => row.capability === 'interface');
+    return {
+      aimed: interactionTargetAt()?.kind,
+      expected: ui?.actionText?.vehicleParts.stillMoving,
+      notice: now,
+      time: session.sim.time,
+    };
+  });
+  assert.equal(aimed, 'doorway', 'the hold starts on the doorway');
+  assert.ok(expected && notice !== expected, 'the refusal is still to come');
+  await holdUntil(
+    page,
+    'world.interact',
+    (/** @type {{ expected: string; until: number }} */ { expected: refusal, until }) => {
+      const { session, notice: now } = globalThis.skellyPlayTest;
+      if (now !== refusal && session.sim.time > until) {
+        throw new Error(`the car under way gave no refusal: ${now}`);
+      }
+      return now === refusal;
+    },
+    { expected, until: time + 5 },
+  );
+};
+
+/**
+ * With the throttle held: a tap on the door beside the driver opens it as the car rolls on, the camera and the car's
+ * new drawing go on with it, the prompt names the tap alone, and a hold is refused with the driver still in the seat.
+ * @param {Page} page
+ * @param {number} vehicleId
+ */
+const workDoorOnTheMove = async (page, vehicleId) => {
+  await aimFromSeat(page);
+  const { group: before } = await alongTheWay(page, vehicleId);
+  await tapAction(page, 'world.interact');
+  await doorAtRest(page, vehicleId, true);
+  const { group: after } = await alongTheWay(page, vehicleId);
+  assert.ok(before && after, 'the car under way is drawn before and after its door opens');
+  assert.notEqual(after, before, 'it is drawn anew with its door open');
+  await followsOn(page, vehicleId);
+
+  await aimFromSeat(page);
+  await promptNames(page, 1);
+  await holdRefusedOnTheMove(page);
+  assert.equal((await carAsIs(page, vehicleId)).seated, true, 'nobody gets out of a car under way');
+};
+
+/**
+ * Gets into the hatchback by its door, starts it, drives it, opens its door on the way, stops it and gets out, all by
+ * the player's keys, leaving the engine running.
  * @param {Page} page
  * @returns {Promise<number>} the build driven
  */
@@ -315,12 +416,16 @@ const driveCar = async (page) => {
     vehicleId,
   );
   await pressAction(page, 'drive.gear.1');
-  await holdUntil(
-    page,
-    'drive.throttle',
-    ({ id, x, metres }) => (globalThis.skellyPlayTest.session.drive.view(id)?.pose.position.x ?? x) - x > metres,
-    { id: vehicleId, x: from[0] ?? 0, metres: car.metres },
-  );
+  const release = await holdAction(page, 'drive.throttle');
+  try {
+    await page.waitForFunction(
+      ({ id, x, metres }) => (globalThis.skellyPlayTest.session.drive.view(id)?.pose.position.x ?? x) - x > metres,
+      { id: vehicleId, x: from[0] ?? 0, metres: car.metres },
+    );
+    await workDoorOnTheMove(page, vehicleId);
+  } finally {
+    await release();
+  }
   await pressAction(page, 'drive.handbrake');
   await holdUntil(
     page,
@@ -337,11 +442,10 @@ const driveCar = async (page) => {
     vehicleId,
   );
 
-  await aimFromSeat(page);
-  await tapAction(page, 'world.interact');
+  // The door stays as it was left, and at rest the prompt offers the way out beside it.
   await doorAtRest(page, vehicleId, true);
-  // The open door may have left the look, so it is found again before the hold.
   await aimFromSeat(page);
+  await promptNames(page, 2);
   await holdUntil(
     page,
     'world.interact',
@@ -381,6 +485,49 @@ const driveAndLoad = async ({ page, reached }) => {
 };
 
 /**
+ * A part's marks only spread as its condition falls, and once the item painter has drawn a marked part, drawing
+ * another of its kind links no further program, though each picture's model is disposed of.
+ * @param {Page} page
+ * @param {number} vehicleId
+ */
+const partWearShows = async (page, vehicleId) => {
+  const measured = await page.waitForFunction(async (id) => {
+    const probe = await import('/test/browser/part-wear-probe.ts');
+    const { engine, session, view } = globalThis.skellyPlayTest;
+    const door = session.inventory.vehicles
+      .get(id)
+      ?.fittings.find((fitting) => engine.registry.items.get(fitting.item.type)?.vehicle && !fitting.item.pockets);
+    const modelId = door && engine.registry.items.get(door.item.type)?.model;
+    if (!(door && modelId && view.models.has(modelId))) {
+      return false;
+    }
+    // Copies no inventory holds, each a different part in a different band: a new picture every time.
+    const [first, second] = probe.linksPerPicture(engine.registry, view.models, [
+      { ...door.item, uid: door.item.uid + 100_000, condition: 0.45 },
+      { ...door.item, uid: door.item.uid + 200_000, condition: 0.05 },
+    ]);
+    const shipped = engine.registry.itemWear.get('core')?.strengths ?? [];
+    const strengths = shipped.toReversed();
+    return { first, second, strengths, covered: probe.coveredSamples(strengths) };
+  }, vehicleId);
+  const { first, second, strengths, covered } = /** @type {any} */ (await measured.jsonValue());
+  assert.ok(first.links > 0, 'the painter links for the first marked part');
+  assert.equal(second.links, 0, 'the painter keeps the program for the next picture');
+  assert.ok(second.picture && second.picture !== first.picture, 'the second picture is drawn anew');
+  for (const [at, samples] of covered.entries()) {
+    const next = new Set(covered[at + 1] ?? samples);
+    assert.ok(
+      samples.every((/** @type {number} */ sample) => next.has(sample)),
+      `no covered sample is lost above strength ${strengths[at]}`,
+    );
+  }
+  assert.equal(covered[0].length, 0, 'nothing is covered at no strength');
+  const [lesser, most] = covered.slice(-2);
+  assert.ok(lesser.length > 0 && most.length > lesser.length, 'the covered set grows');
+  assert.ok(most.length < 64 * 64, 'paint remains at full strength');
+};
+
+/**
  * A raised shutter opens the locker behind it as a container in "Around you", and its stowed item goes to the hands.
  * With `output`, shots show the raised shutter, the listed locker and the take.
  * @param {{ page: Page; url: string; output: string | undefined }} options
@@ -398,6 +545,11 @@ export const vehicleLockerFlow = async ({ page, url, output }) => {
     process.stdout.write(`vehicle locker: ${step} at ${Math.round(performance.now() - began)} ms\n`);
   await bootToPlay(page, url);
   reached('in play');
+  const firstVehicle = await page.evaluate(
+    () => [...globalThis.skellyPlayTest.session.inventory.vehicles.records][0]?.[0] ?? -1,
+  );
+  await partWearShows(page, firstVehicle);
+  reached('part wear measured');
   await page.evaluate(() => globalThis.skellyPlayTest.input.lock());
   const vehicleId = await raiseShutter(page, locker.shutter);
   reached('shutter raised');

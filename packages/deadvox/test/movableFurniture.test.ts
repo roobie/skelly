@@ -506,6 +506,7 @@ describe('movable furniture', () => {
         entities: inventory.entities,
         body: furniture.player,
         inventory,
+        collides: () => false,
         reachBelow: 0.5,
         reach: 50,
         bodyMassKg: PLAYER.bodyMassKg,
