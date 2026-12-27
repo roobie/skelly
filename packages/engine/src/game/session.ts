@@ -1375,6 +1375,10 @@ export const createSession = (options: SessionOptions) => {
   const reach = bindReach(reachPlayer);
   const otherBuildOverlaps = (piece: ConvexPiece, vehicleId: number, margin?: number): boolean =>
     vehicleOccupancy.piecesOverlap(piece, vehicleId, margin);
+  const vehicleObstacles = (): VehicleObstacles =>
+    new VehicleObstacles({ registry, entities: inventory.entities, vehicles: inventory.vehicles, blockSize: s });
+  /** Asked only for what stands near, which leaves the moving car's own reader to hear of every change. */
+  const obstaclesForParts = vehicleObstacles();
   const playerSeat = new PlayerSeat(
     {
       registry,
@@ -1402,12 +1406,7 @@ export const createSession = (options: SessionOptions) => {
       seat: playerSeat,
       body: () => body,
       port: options.vehicleMotion?.port,
-      obstacles: new VehicleObstacles({
-        registry,
-        entities: inventory.entities,
-        vehicles: inventory.vehicles,
-        blockSize: s,
-      }),
+      obstacles: vehicleObstacles(),
       dead: () => sim.dead !== undefined,
       unconscious: () => sim.body.unconscious,
       compressed: () => compression.active || compression.c > 1,
@@ -1452,7 +1451,11 @@ export const createSession = (options: SessionOptions) => {
     inventory,
     blockSize: s,
     solid: isSolid,
-    otherBuildOverlaps,
+    slope: ground.slopeAt,
+    standingPieces: (bounds, vehicleId) => [
+      ...obstaclesForParts.swungNear(bounds),
+      ...vehicleOccupancy.hullsWithin(bounds.min, bounds.max, vehicleId),
+    ],
     seatClosures: (at) => playerSeat.doorway(at)?.closures,
     player: bodyAmongBodies,
     others: standingActorBodies,

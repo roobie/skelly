@@ -448,6 +448,13 @@ cannot pose a part differently from the content tools that validated it (`motion
 around the placed model and keys the pose into the build's render signature, so opening a door rebuilds that vehicle
 alone (`packages/presentation/src/render/vehicles.ts`, `VehicleMeshes`).
 
+Opening and shutting are both judged along the whole way between, because the state flips at once: a part that only had
+to fit where it ends would pass through a post standing between. A part may still start against something, as a door does
+that the solver left resting on a wall, so what it already touches it may draw off but never press further into; refusing
+on the first touch would leave such a door open for good (`packages/engine/src/core/vehicleProjection.ts`,
+`vehiclePartSweep`; `packages/engine/src/core/convexQuery.ts`, `neverPressesDeeper`). See
+`test/vehiclePlacementWork.test.ts`.
+
 The sim keeps a part shut or open and nothing between, so a save or replay never holds a half-open door; the swing
 between is a clock the engine owns, started when the part's handling finishes (`packages/engine/src/core/vehicleInstances.ts`,
 `swingOpen`), so what draws a door and what asks whether it has settled read one clock and cannot disagree. It runs on

@@ -1,16 +1,19 @@
 import type { ModelBox } from '@skelly/thing-core/schema';
 import { actionText } from '../core/actionText.ts';
-import { bodyInTheWay } from '../core/blockEntities.ts';
-import { boxWithin, type ConvexPiece, type TurnedBox } from '../core/convexQuery.ts';
+import { type BlockingBox, bodyInTheWay } from '../core/blockEntities.ts';
+import { boxSource, type ConvexPiece, convexPiece } from '../core/convexQuery.ts';
 import type { Vec3 } from '../core/coords.ts';
 import type { HandlingQueue, JobValue } from '../core/handling.ts';
 import type { Inventory } from '../core/inventory.ts';
 import { bodyOverlapsPieces } from '../core/physics.ts';
+import type { SlopeAt } from '../core/rampGround.ts';
 import type { SolidAt } from '../core/raycast.ts';
 import type { VehicleInstances } from '../core/vehicleInstances.ts';
+import { rampPieces } from '../core/vehicleLie.ts';
+import { mergeBoxes } from '../core/vehicleObstacles.ts';
 import { type VehicleOpeningPlan, vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import type { VehicleParts } from '../core/vehicleParts.ts';
-import { type Swing, vehiclePartHullsAt, vehiclePartSweep } from '../core/vehicleProjection.ts';
+import { vehiclePartSweep } from '../core/vehicleProjection.ts';
 import { type DoorActionOptions, heardSwing } from './doorAction.ts';
 import type { SeatDoorway } from './playerSeat.ts';
 
@@ -60,33 +63,52 @@ export interface VehiclePartActionOptions extends Pick<DoorActionOptions, 'playe
   readonly inventory: Inventory;
   readonly parts: Pick<VehicleParts, 'partsOf'>;
   readonly blockSize: number;
-  /** What a swing meets: terrain, walls and furniture, whole cells in blocks... */
+  /** What a swing meets: terrain, walls and furniture, whole cells in blocks, */
   readonly solid: SolidAt;
-  /** ...and whether a piece in metres comes within `margin` of a piece of any vehicle but the one whose part swings. */
-  readonly otherBuildOverlaps: (piece: ConvexPiece, exceptVehicleId: number, margin: number) => boolean;
+  /** the ramps over them, */
+  readonly slope: SlopeAt;
+  /**
+   * and what else stands within a box of world metres: the doors and sashes swung out of their cells, and every vehicle
+   * but the one whose part swings.
+   */
+  readonly standingPieces: (bounds: ModelBox, exceptVehicleId: number) => readonly ConvexPiece[];
   /** The parts that shut a doorway of the occupied seat, or none where the player no longer sits to work it. */
   readonly seatClosures: (at: SeatDoorway) => readonly string[] | undefined;
 }
 
-/** Whether a piece in metres strictly overlaps a solid cell, in blocks of `blockSize`, or comes within `margin` of it. */
-const touchesSolid = (piece: ConvexPiece, solid: SolidAt, blockSize: number, margin: number): boolean => {
-  const low = piece.bounds.min.map((value) => (value - margin) / blockSize);
-  const high = piece.bounds.max.map((value) => (value + margin) / blockSize);
+/**
+ * The ground, walls and furniture cells within a box of world metres, as solids: cells joined into as few boxes as
+ * they make, so a wall is one face and not a row of seams a part could seem to be pressed into, and the ramps.
+ */
+const groundPieces = (
+  { solid, slope, blockSize }: Pick<VehiclePartActionOptions, 'solid' | 'slope' | 'blockSize'>,
+  { min, max }: ModelBox,
+): ConvexPiece[] => {
+  const [low, high] = [min.map((value) => value / blockSize), max.map((value) => value / blockSize)];
+  const cells: BlockingBox[] = [];
+  const ramps: ConvexPiece[] = [];
   for (let x = Math.floor(low[0]!); x < Math.ceil(high[0]!); x++) {
     for (let y = Math.floor(low[1]!); y < Math.ceil(high[1]!); y++) {
       for (let z = Math.floor(low[2]!); z < Math.ceil(high[2]!); z++) {
-        const cell: TurnedBox = {
-          centre: [x + 0.5, y + 0.5, z + 0.5].map((value) => value * blockSize) as Vec3,
-          half: [blockSize / 2, blockSize / 2, blockSize / 2],
-          yaw: 0,
-        };
-        if (solid(x, y, z) && boxWithin(cell, piece, margin)) {
-          return true;
+        if (solid(x, y, z)) {
+          cells.push({ pos: [x, y, z], size: [1, 1, 1] });
+        }
+        const ramp = slope(x, y, z);
+        if (ramp) {
+          ramps.push(...rampPieces([x, y, z], ramp, blockSize));
         }
       }
     }
   }
-  return false;
+  const boxes = mergeBoxes(cells).map(({ pos, size }) =>
+    convexPiece(
+      boxSource({
+        min: pos.map((value) => value * blockSize) as Vec3,
+        max: pos.map((value, axis) => (value + size[axis]!) * blockSize) as Vec3,
+      }),
+    ),
+  );
+  return [...boxes, ...ramps];
 };
 
 /** The middle of a part's boxes in world metres, where it is heard. */
@@ -98,7 +120,7 @@ const centreOf = (boxes: readonly ModelBox[]): Vec3 =>
 /** What decides whether a part can swing. */
 export type VehiclePartWorld = Pick<
   VehiclePartActionOptions,
-  'inventory' | 'blockSize' | 'solid' | 'otherBuildOverlaps' | 'seatClosures' | 'player' | 'others'
+  'inventory' | 'blockSize' | 'solid' | 'slope' | 'standingPieces' | 'seatClosures' | 'player' | 'others'
 >;
 
 type VehiclePartVerdict =
@@ -107,16 +129,18 @@ type VehiclePartVerdict =
 
 /**
  * Whether the part can be opened or shut as things stand, or why not; `struck` when something is where it would go.
- * The one answer the operation acts on. Opening sweeps the swing and refuses on anything it meets; shutting refuses
- * while a body stands where the shut part goes, as a building's door does. Handling queued from a seat through
- * `doorway` holds only while the player still sits there and the part still shuts that doorway.
+ * The one answer the operation acts on. The whole way between shut and open is looked along, either way: a body
+ * anywhere on it refuses, and so does anything solid the part would have to pass through; one it already rests against
+ * it may only draw off. Handling queued from a seat through `doorway` holds only while the player still sits there and
+ * the part still shuts that doorway.
  */
 export const judgeVehiclePart = (
-  { inventory, blockSize, solid, otherBuildOverlaps, seatClosures, player, others }: VehiclePartWorld,
+  world: VehiclePartWorld,
   vehicleId: number,
   fittingId: string,
   doorway?: SeatDoorway,
 ): VehiclePartVerdict => {
+  const { inventory, blockSize, standingPieces, seatClosures, player, others } = world;
   const plan = vehicleOpeningPlan(inventory, vehicleId, fittingId);
   if (!plan.ok) {
     return { ...plan, struck: false };
@@ -125,24 +149,18 @@ export const judgeVehiclePart = (
   if (doorway && !seatClosures(doorway)?.includes(fittingId)) {
     return { ok: false, reason: actionText(registry).common.gone, struck: false };
   }
-  // What a part is solid with is its pieces, the swing's as the shut part's, as for every body that meets them.
-  const part = { vehicleId, fittingId };
-  const shut = (): Swing => {
-    const pieces = vehiclePartHullsAt(registry, vehicles, blockSize, { ...part, clock: 0 });
-    return (meets) => pieces.some((piece) => meets(piece, 0));
-  };
-  const goes = plan.opening ? vehiclePartSweep(registry, vehicles, blockSize, part) : shut();
+  // What a part is solid with is its pieces, as for every body that meets them.
+  const sweep = vehiclePartSweep(registry, vehicles, blockSize, { vehicleId, fittingId });
   const body = bodyInTheWay(
-    (standing) => goes((piece, margin) => bodyOverlapsPieces(standing, [piece], blockSize, margin)),
+    (standing) => sweep.meets((piece, margin) => bodyOverlapsPieces(standing, [piece], blockSize, margin)),
     player(),
     others(),
   );
-  const met =
-    plan.opening &&
-    goes(
-      (piece, margin) => touchesSolid(piece, solid, blockSize, margin) || otherBuildOverlaps(piece, vehicleId, margin),
-    );
-  const blocker = body ?? (met ? 'other' : undefined);
+  const blocker =
+    body ??
+    (sweep.passes([...groundPieces(world, sweep.bounds), ...standingPieces(sweep.bounds, vehicleId)], plan.opening)
+      ? undefined
+      : 'other');
   return blocker ? { ok: false, reason: actionText(registry).vehicleParts.inTheWay[blocker], struck: true } : plan;
 };
 
