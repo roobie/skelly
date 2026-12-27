@@ -55,6 +55,139 @@ const startEngineAndPullAway = (game: DriveGame): void => {
   game.press('drive.throttle');
 };
 
+const openParts = (of: DriveGame): string[] =>
+  of.inventory.vehicles
+    .get(of.id)!
+    .fittings.filter(({ open }) => open)
+    .map(({ id }) => id);
+const swinging = (game: DriveGame): boolean =>
+  game.inventory.vehicles.swingClocks(game.id, game.session.sim.time).size > 0;
+const pressOwnDoor = (game: DriveGame): void => {
+  game.command({ kind: 'vehicle.doorway', ...ownDoorway(game.session), act: 'door' });
+};
+/** Frames enough to see the handling of a door through, and then its swing. */
+const DOOR_FRAMES = 240;
+
+/** Fails a drive that no longer gets where it says, rather than letting a test go on from somewhere else. */
+const reached = (there: boolean, where: string): void => {
+  if (!there) {
+    throw new Error(`The drive did not reach: ${where}`);
+  }
+};
+
+/** Drives off and presses the driver's door, leaving it in the middle of its handling. */
+const pressedOnTheMove = (options?: Parameters<typeof driveGame>[0]): DriveGame => {
+  const game = driveGame(options);
+  game.startRecording();
+  startEngineAndPullAway(game);
+  game.frames(60);
+  reached(speed(game) > 1, 'on the move');
+  pressOwnDoor(game);
+  // A press is taken at the next tick.
+  game.frames(2);
+  reached(game.session.queue.jobs.length === 1, 'the handling waiting');
+  return game;
+};
+
+/** The same, run on until the handling is done and the door is swinging. */
+const swingingOnTheMove = (options?: Parameters<typeof driveGame>[0]): DriveGame => {
+  const game = pressedOnTheMove(options);
+  game.until(() => game.session.queue.jobs.length === 0, DOOR_FRAMES);
+  reached(swinging(game) && openParts(game).length > 0, 'the door swinging open');
+  return game;
+};
+
+/** Brings the car to rest and lets it park. */
+const park = (game: DriveGame): void => {
+  game.release('drive.throttle');
+  game.press('drive.brake');
+  game.until(() => speed(game) < 0.1, 1200);
+  // Out of gear and held by its lever, nothing asks the car to move and it comes to rest.
+  game.tap('drive.gear-neutral');
+  game.tap('drive.handbrake');
+  game.release('drive.brake');
+  game.until(() => game.inventory.vehicles.carried(game.id)?.moving === false, 1200);
+};
+
+/** Whether the open door has pushed on anything. */
+const doorStruck = (game: DriveGame): boolean => {
+  const world = game.port.world()!;
+  const open = new Set(openParts(game));
+  return game.port.envelopes().some(({ fittingId, collider }) => {
+    if (!open.has(fittingId)) {
+      return false;
+    }
+    const door = world.getCollider(collider);
+    let pushed = false;
+    world.contactPairsWith(door, (other) => {
+      world.contactPair(door, other, (manifold) => {
+        for (let contact = 0; contact < manifold.numContacts(); contact++) {
+          pushed ||= manifold.contactImpulse(contact) > 0;
+        }
+      });
+    });
+    return pushed;
+  });
+};
+
+/**
+ * Saves `game` coasting, runs it and the game loaded from the save on for the same time, and gives the fingerprint of
+ * each and of the save. A fingerprint takes in the solver's own bytes, so it holds the contacts and not only the car's
+ * place.
+ */
+const goneOnBoth = async (game: DriveGame) => {
+  game.release('drive.throttle');
+  game.frame();
+  const saved = game.capture();
+  const loaded = driveGame({ restore: saved });
+  reached(swinging(loaded) === swinging(game), 'the save with the swing as it was');
+  game.frames(DOOR_FRAMES);
+  loaded.frames(DOOR_FRAMES);
+  const [atSave, unbroken, restored] = await Promise.all(
+    [saved, game.capture(), loaded.capture()].map(replayStateFingerprint),
+  );
+  return { atSave, unbroken, restored };
+};
+
+describe('a door worked from a moving car, saved', () => {
+  it('loads a save taken while the door is being handled with the door shut and nothing pending', () => {
+    const game = pressedOnTheMove();
+    const loaded = driveGame({ restore: game.capture() });
+    game.frames(DOOR_FRAMES);
+    loaded.frames(DOOR_FRAMES);
+
+    expect(openParts(game), 'unbroken, the handling opens it').not.toEqual([]);
+    expect(openParts(loaded)).toEqual([]);
+    expect(loaded.session.queue.jobs).toHaveLength(0);
+  });
+
+  it('goes on from a save taken in the middle of the swing as it would have', async () => {
+    const { atSave, unbroken, restored } = await goneOnBoth(swingingOnTheMove());
+
+    expect(restored).toBe(unbroken);
+    expect(unbroken, 'and it did go on').not.toBe(atSave);
+  });
+
+  it('goes on from a save taken after the open door struck a post as it would have', async () => {
+    // A shut building door standing ahead where only the car's open door reaches.
+    const furnish: NonNullable<Parameters<typeof driveGame>[0]>['furnish'] = (session) => {
+      session.inventory.entities.add({
+        type: 'wood_door',
+        pos: [ORIGIN[0] + 28, 1, ORIGIN[2] + 3],
+        size: [1, 4, 2],
+        facing: 'w',
+      });
+    };
+    const game = swingingOnTheMove({ furnish });
+    game.until(() => doorStruck(game), 600);
+
+    const { atSave, unbroken, restored } = await goneOnBoth(game);
+
+    expect(restored).toBe(unbroken);
+    expect(unbroken, 'and it did go on').not.toBe(atSave);
+  });
+});
+
 describe('a recorded drive', () => {
   it('replays each window from its own start save, the second starting mid-drive and meeting a solid door', async () => {
     const game = driveGame({
@@ -238,17 +371,19 @@ describe('a recorded drive', () => {
     const seat = game.session.seat.occupied;
     game.command({ ...doorway, act: 'door' });
     game.command({ ...doorway, act: 'leave' });
+    // Coasting from here keeps the drive on the fixture's ground.
+    game.release('drive.throttle');
     game.frames(120);
     expect(speed(game), 'still on the move').toBeGreaterThan(1);
     const { stillMoving } = actionText(registry).vehicleParts;
     expect(game.refusals, 'only the way out was refused').toEqual([stillMoving]);
     expect(game.session.seat.occupied, 'still seated').toEqual(seat);
-    const openParts = (of: DriveGame): string[] =>
-      of.inventory.vehicles
-        .get(of.id)!
-        .fittings.filter(({ open }) => open)
-        .map(({ id }) => id);
     expect(openParts(game), 'the door opened').not.toEqual([]);
+    game.command({ ...doorway, act: 'door' });
+    game.frames(DOOR_FRAMES);
+    expect(speed(game), 'on the move as it shut').toBeGreaterThan(1);
+    expect(openParts(game), 'and shut again').toEqual([]);
+    park(game);
 
     const recorder = game.recording.recorder!;
     const window = await exportWindow(recorder, game.capture());
@@ -259,7 +394,23 @@ describe('a recorded drive', () => {
     expect(openParts(replayed)).toEqual(openParts(game));
     expect(replayed.session.seat.occupied).toEqual(seat);
     expect(charges(replayed), 'and the replay pays and charges alike').toEqual(charges(game));
-    expect(actionsOf(game, 'vehicle.doorway'), 'both presses are in the recording').toHaveLength(2);
+    expect(actionsOf(game, 'vehicle.doorway'), 'every press is in the recording').toHaveLength(3);
+  });
+
+  it('replays a window that begins in the middle of a swing on the move', async () => {
+    const game = swingingOnTheMove();
+    game.startRecording();
+    const recorder = game.recording.recorder!;
+    expect(swinging(game), 'the window starts mid-swing').toBe(true);
+    game.release('drive.throttle');
+    game.frames(DOOR_FRAMES);
+    park(game);
+
+    const window = await exportWindow(recorder, game.capture());
+    const { game: replayed } = await playBack(window);
+
+    expect(replayed.stepper.replayVerification).toBe('matched');
+    expect(openParts(replayed)).toEqual(openParts(game));
   });
 
   /** Records `gesture` at a parked car and plays it back. */
