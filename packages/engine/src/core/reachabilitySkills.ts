@@ -5753,7 +5753,12 @@ const seedExtraServiceTarget = (
 const populateBackwardCone = (
   ctx: ConeBuildCtx,
   cone: RelevanceCone,
-  extraTarget?: { readonly recipe: RecipeDef; readonly requiredWorkstationFurnitureId?: string | undefined },
+  extraTarget?: {
+    readonly recipe: RecipeDef;
+    readonly requiredWorkstationFurnitureId?: string | undefined;
+    readonly requiredToolItem?: string | undefined;
+    readonly requiredCoexistingItem?: string | undefined;
+  },
   extraServiceTarget?: SkillServiceTarget,
 ): void => {
   const { index, world, replenishing } = ctx;
@@ -5807,6 +5812,18 @@ const populateBackwardCone = (
       handles,
       requiredWorkstationFurnitureId: extraTarget.requiredWorkstationFurnitureId,
     });
+    if (extraTarget.requiredToolItem !== undefined) {
+      seedConeToolItemRequirement({
+        ctx,
+        cone,
+        toolId: extraTarget.requiredToolItem,
+        handles,
+        includeConsumables: true,
+      });
+    }
+    if (extraTarget.requiredCoexistingItem !== undefined) {
+      handles.addItem(extraTarget.requiredCoexistingItem);
+    }
   }
   if (extraServiceTarget) {
     seedExtraServiceTarget(ctx, cone, extraServiceTarget, handles);
@@ -16112,9 +16129,19 @@ export class SkillProgressionEngine {
     readonly replenishing: ReplenishingPool;
     readonly relevantFiniteRoles: ReadonlySet<string>;
     readonly requiredWorkstationFurnitureId?: string | undefined;
+    readonly requiredToolItem?: string | undefined;
+    readonly requiredCoexistingItem?: string | undefined;
   }): RelevanceCone | undefined {
-    const { recipe, state, executableRecipes, replenishing, relevantFiniteRoles, requiredWorkstationFurnitureId } =
-      params;
+    const {
+      recipe,
+      state,
+      executableRecipes,
+      replenishing,
+      relevantFiniteRoles,
+      requiredWorkstationFurnitureId,
+      requiredToolItem,
+      requiredCoexistingItem,
+    } = params;
     const allCones = this.buildRoleCones(state, executableRecipes, replenishing);
     const selected = allCones.filter((c) => c.roles.some((r) => relevantFiniteRoles.has(r)));
     if (selected.length === 0) {
@@ -16131,7 +16158,12 @@ export class SkillProgressionEngine {
     }
     const rev = buildReverseSourceMaps(this.index, this.world, state, executableRecipes);
     const ctx: ConeBuildCtx = { index: this.index, world: this.world, state, executableRecipes, replenishing, ...rev };
-    populateBackwardCone(ctx, jointCone, { recipe, requiredWorkstationFurnitureId });
+    populateBackwardCone(ctx, jointCone, {
+      recipe,
+      requiredWorkstationFurnitureId,
+      requiredToolItem,
+      requiredCoexistingItem,
+    });
     return jointCone;
   }
 
@@ -16335,6 +16367,8 @@ export class SkillProgressionEngine {
     readonly replenishing: ReplenishingPool;
     readonly relevantFiniteRoles: ReadonlySet<string>;
     readonly requiredWorkstationFurnitureId?: string | undefined;
+    readonly requiredToolItem?: string | undefined;
+    readonly requiredCoexistingItem?: string | undefined;
     readonly checkExecutionWitness: (exec: {
       readonly skills: ReadonlyMap<string, number>;
       readonly poolSnapshot: ResidualWorldPoolSnapshot;
@@ -16348,6 +16382,8 @@ export class SkillProgressionEngine {
       replenishing,
       relevantFiniteRoles,
       requiredWorkstationFurnitureId,
+      requiredToolItem,
+      requiredCoexistingItem,
       checkExecutionWitness,
     } = params;
     if (this.tryCachedWinnersForRecipe({ recipe, state, relevantFiniteRoles, checkExecutionWitness })) {
@@ -16360,6 +16396,8 @@ export class SkillProgressionEngine {
       replenishing,
       relevantFiniteRoles,
       requiredWorkstationFurnitureId,
+      requiredToolItem,
+      requiredCoexistingItem,
     });
     if (!jointCone) {
       return { feasible: false, unproven: false };

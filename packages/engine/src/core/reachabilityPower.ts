@@ -10554,6 +10554,7 @@ export interface CraftFuelCheckInput {
   readonly reachableItems: ReadonlySet<string>;
   readonly maxConsumableFill: ReadonlyMap<string, number>;
   readonly operationalWorkstationQualities: ReadonlyMap<string, number>;
+  readonly isToolUsable?: ((itemId: string) => boolean) | undefined;
 }
 
 /**
@@ -10569,6 +10570,7 @@ export const craftFuelIssues = ({
   reachableItems,
   maxConsumableFill,
   operationalWorkstationQualities,
+  isToolUsable,
 }: CraftFuelCheckInput): readonly {
   readonly quality: string;
   readonly level: number;
@@ -10580,7 +10582,7 @@ export const craftFuelIssues = ({
       continue;
     }
     const candidates = (index.itemsByQuality.get(quality) ?? []).filter(
-      (entry) => entry.level >= level && reachableItems.has(entry.item),
+      (entry) => entry.level >= level && reachableItems.has(entry.item) && (isToolUsable?.(entry.item) ?? true),
     );
     if (candidates.length === 0) {
       missing.push({ quality, level, reason: 'missing' });

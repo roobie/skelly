@@ -62,6 +62,7 @@ export {
   checkSourceSinkLints,
   checkStartReachability,
   type ReachabilityScope,
+  type ReachabilityWitnessContext,
   type RecipeDiagnostic,
 } from './core/reachability.ts';
 export {
