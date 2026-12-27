@@ -311,6 +311,15 @@ neutral, whatever gear is in: one rule, with no stand-in part and no second kind
 brakes letting it roll, and with no wheels for nothing, as it would drop on its belly. See
 `packages/engine/src/core/vehicleRest.ts`, `asksToStart`.
 
+So a running engine can still move nothing, and "Work on" judges that apart from the starter: under the starter's
+refusal it names what a factory build lacks to drive. A car with any driven wheel or track gets no such line, however
+badly it goes, as the line answers only why nothing moves. It names one way back, the shortest, since a list of every
+part gone would not say which to fetch first; where equally short ways differ only in the wheel or track they end at,
+each is offered. A way counts only if the build as it stands with just those parts added drives by the simulation's own
+judgement, so the line never promises what fitting would not give. An empty place it names is marked where "Work on"
+lists one; a part nothing can put back yet is named in the line alone. A build from no blueprint has no factory build to
+go back to. See `packages/engine/src/core/vehicleDriveGaps.ts`, `missingForDrive`.
+
 ### A car starts on its battery
 
 A car that has fuel and a flat or missing battery does not start, so a battery is part of what a player salvages and

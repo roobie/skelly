@@ -2,6 +2,7 @@
 read_if:
   - you review by eye or by play an engine that runs in a car without wheels, gearbox or shafts
   - you judge how a car short of driven wheels goes
+  - you judge what "Work on" says a car lacks to drive
 ---
 
 # Engine starts look
@@ -12,10 +13,15 @@ Six cars stand side by side ahead, noses away from you, and a tracked fighting v
 All have fuel and a full battery. You wear a backpack with a wrench and a scissor jack in it. The rule under judgement
 is `packages/deadvox/docs/vehicles.md`, "An engine burns its car's fuel".
 
+To start or stop an engine, get into the driver's seat and hold E. To see what a car lacks, look at it from outside and
+hold F, then choose "Work on".
+
 From the left:
 
-1. **A hatchback without wheels.** Start it, rev it and stop it. It lies still all the while.
-2. **A saloon without its gearbox.** Start it and rev it. It stays where it is.
+1. **A hatchback without wheels.** Start it, rev it and stop it. It lies still all the while. Open "Work on": it asks
+   for either front wheel. Take one off the whole hatchback (6), fit it at either front place and open "Work on" again:
+   the car no longer asks for anything to drive. Take it back to where it was.
+2. **A saloon without its gearbox.** Start it and rev it. It stays where it is. "Work on" names the gearbox.
 3. **A 4x4 without front wheels.** Drive it.
 4. **The same 4x4, also without the shaft to its front axle.** Drive it, and compare the two.
 5. **A hatchback without one front wheel.** Drive it.
@@ -31,4 +37,6 @@ Judge:
 
 - whether a car on its belly lies as still as stone while its engine revs;
 - whether a car short of driven wheels goes badly enough;
-- whether the engine's sound tells you it runs but drives nothing.
+- whether the engine's sound tells you it runs but drives nothing;
+- whether "Work on" tells you, on the cars that cannot move, what to fetch and where it goes, and says nothing of the
+  kind on the cars that can.
