@@ -155,7 +155,7 @@ if (vWearField.z > 0.0) {
   float wearFine = 1.0 - smoothstep(0.6, 1.6, length(fwidth(vWearPosition)) / wearChip);
   float broad = wearNoise(wearAt / (wearPatch * vec3(1.4, 0.8, 1.4)) + seed);
   float chips = mix(0.5, wearNoise(wearAt / wearChip + seed.zxy), wearFine);
-  float score = broad * 0.68 + chips * 0.32 + wearLowBias * 0.16 * (0.5 - vWearField.w);
+  float score = broad * 0.76 + chips * 0.24 + wearLowBias * 0.16 * (0.5 - vWearField.w);
   float edge = mix(0.86, 0.5, strength);
   float rim = step(edge, score) * wearRim.a;
   float core = step(edge + 0.07, score) * wearCore.a;
