@@ -186,9 +186,13 @@ export interface BrokenFilledVesselEntry {
   readonly count: number;
 }
 
+export type SealedFilledVesselEntry = BrokenFilledVesselEntry;
+
 export interface LootRollOption {
   readonly items: readonly LootRollOptionItem[];
   readonly liquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
+  readonly pourableLiquids?: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[] | undefined;
+  readonly sealedFilledVessels?: readonly SealedFilledVesselEntry[] | undefined;
   readonly brokenFilledVessels?: readonly BrokenFilledVesselEntry[] | undefined;
   readonly damagedItems: readonly {
     readonly item: string;
@@ -212,6 +216,9 @@ export interface LootRollBudget {
 export interface PlacementVariantDelta {
   readonly items: readonly LootRollOptionItem[];
   readonly liquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
+  readonly pourableLiquids?: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[] | undefined;
+  readonly vehicleTankLiquids?: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[] | undefined;
+  readonly sealedFilledVessels?: readonly SealedFilledVesselEntry[] | undefined;
   readonly brokenFilledVessels?: readonly BrokenFilledVesselEntry[] | undefined;
   readonly damagedItems: readonly {
     readonly item: string;
@@ -280,10 +287,23 @@ export interface WorldSources {
   readonly filledLiquids: Set<string>;
   /** Liquids with an unbounded serviceable replenishing world source (honoring empty overrides and condition). */
   readonly replenishingLiquids: Set<string>;
-  /** Marginal upper bound per liquid in microlitres. */
+  /** Liquids with an unbounded serviceable replenishing pourable loose vessel source. */
+  readonly replenishingPourableLiquids: Set<string>;
+  /** Marginal upper bound per liquid in microlitres (union of pourable, vehicle tank, and sealed loose stock). */
   readonly liquidVolumeMicrolitres: Map<string, number>;
-  /** Direct non-exclusive deterministic liquid volume in microlitres. */
+  /** Direct non-exclusive deterministic liquid volume in microlitres (union). */
   readonly directLiquidVolumeMicrolitres: Map<string, number>;
+  /** Marginal serviceable loose pourable liquid volume in microlitres. */
+  readonly pourableLiquidVolumeMicrolitres: Map<string, number>;
+  /** Direct non-exclusive serviceable loose pourable liquid volume in microlitres. */
+  readonly directPourableLiquidVolumeMicrolitres: Map<string, number>;
+  /** Marginal mounted vehicle tank liquid volume in microlitres (requires a pourable loose vessel to draw). */
+  readonly vehicleTankLiquidVolumeMicrolitres: Map<string, number>;
+  /** Direct non-exclusive mounted vehicle tank liquid volume in microlitres. */
+  readonly directVehicleTankLiquidVolumeMicrolitres: Map<string, number>;
+  /** Serviceable non-pourable loose vessels spawning filled; usable by crafting/self-light, never transferable. */
+  readonly sealedFilledVessels: Map<string, SealedFilledVesselEntry[]>;
+  readonly directSealedFilledVessels: Map<string, SealedFilledVesselEntry[]>;
   /** Filled vessels spawning broken (`condition <= 0`); liquid stays locked until a copy is repaired. */
   readonly brokenFilledVessels: Map<string, BrokenFilledVesselEntry[]>;
   readonly directBrokenFilledVessels: Map<string, BrokenFilledVesselEntry[]>;
@@ -309,9 +329,11 @@ export interface WorldSources {
   readonly directPlacedDoorLocks: Set<string>;
   readonly placedLockedDoorFurniture: Set<string>;
   readonly directPlacedLockedDoorFurniture: Set<string>;
+  readonly directPlacedLockedDoorFurnitureCounts: Map<string, number>;
   /** Initially unlocked keyed doors (`${furnitureId}\0${lockId}`), lockable via matching key before prying. */
   readonly placedUnlockedKeyedDoors: Set<string>;
   readonly directPlacedUnlockedKeyedDoors: Set<string>;
+  readonly directPlacedUnlockedKeyedDoorCounts: Map<string, number>;
   /** Vessels observed spawning serviceable with positive liquid volume (excludes fill:0 / empty / broken overrides). */
   readonly filledVesselLiquids: Map<string, Set<string>>;
   readonly placedBlocks: Set<string>;
@@ -355,6 +377,8 @@ interface LootTableWalkResult {
   readonly holders: Map<string, number>;
   readonly cartridges: Map<string, number>;
   readonly liquids: Map<string, number>;
+  readonly pourableLiquids: Map<string, number>;
+  readonly sealedFilledVessels: Map<string, SealedFilledVesselEntry[]>;
   readonly brokenFilledVessels: Map<string, BrokenFilledVesselEntry[]>;
   readonly options: readonly LootRollOption[];
   readonly subBudgets: ReadonlyMap<string, LootRollBudget>;
@@ -385,6 +409,8 @@ interface TransformFrame {
 interface MarginalSummary {
   readonly items: Map<string, number>;
   readonly liquids: Map<string, number>;
+  readonly pourableLiquids: Map<string, number>;
+  readonly vehicleTankLiquids: Map<string, number>;
   readonly damagedItems: Map<string, DamagedItemBin[]>;
   readonly damagedFurniture: Map<string, DamagedFurnitureBin[]>;
   readonly placedFurnitureCounts: Map<string, number>;
@@ -396,6 +422,9 @@ interface MarginalSummary {
 interface MutableVariantDelta {
   readonly items: LootRollOptionItem[];
   readonly liquids: { readonly liquid: string; readonly volumeMicrolitres: number }[];
+  readonly pourableLiquids: { readonly liquid: string; readonly volumeMicrolitres: number }[];
+  readonly vehicleTankLiquids: { readonly liquid: string; readonly volumeMicrolitres: number }[];
+  readonly sealedFilledVessels: SealedFilledVesselEntry[];
   readonly brokenFilledVessels: BrokenFilledVesselEntry[];
   readonly damagedItems: {
     readonly item: string;
@@ -630,6 +659,8 @@ const maxDamagedFurnitureBin = (
 const emptyMarginalSummary = (): MarginalSummary => ({
   items: new Map(),
   liquids: new Map(),
+  pourableLiquids: new Map(),
+  vehicleTankLiquids: new Map(),
   damagedItems: new Map(),
   damagedFurniture: new Map(),
   placedFurnitureCounts: new Map(),
@@ -641,6 +672,9 @@ const emptyMarginalSummary = (): MarginalSummary => ({
 const createVariantDelta = (): MutableVariantDelta => ({
   items: [],
   liquids: [],
+  pourableLiquids: [],
+  vehicleTankLiquids: [],
+  sealedFilledVessels: [],
   brokenFilledVessels: [],
   damagedItems: [],
   damagedFurniture: [],
@@ -707,6 +741,12 @@ const sumMarginalInto = (target: MarginalSummary, src: MarginalSummary): void =>
   for (const [liq, vol] of src.liquids) {
     addLiquidVolume(target.liquids, liq, vol);
   }
+  for (const [liq, vol] of src.pourableLiquids) {
+    addLiquidVolume(target.pourableLiquids, liq, vol);
+  }
+  for (const [liq, vol] of src.vehicleTankLiquids) {
+    addLiquidVolume(target.vehicleTankLiquids, liq, vol);
+  }
   for (const [id, bins] of src.damagedItems) {
     for (const bin of bins) {
       recordDamagedItemBin(target.damagedItems, id, bin);
@@ -737,6 +777,12 @@ const maxSingleMarginalSummary = (out: MarginalSummary, src: MarginalSummary): v
   }
   for (const [liq, vol] of src.liquids) {
     maxLiquidVolume(out.liquids, liq, vol);
+  }
+  for (const [liq, vol] of src.pourableLiquids) {
+    maxLiquidVolume(out.pourableLiquids, liq, vol);
+  }
+  for (const [liq, vol] of src.vehicleTankLiquids) {
+    maxLiquidVolume(out.vehicleTankLiquids, liq, vol);
   }
   for (const [id, bins] of src.damagedItems) {
     for (const bin of bins) {
@@ -813,6 +859,8 @@ const scaleMarginalSummary = (src: MarginalSummary, mult: number): MarginalSumma
   }
   scaleMapInto(out.items, src.items, mult, addFiniteCap);
   scaleMapInto(out.liquids, src.liquids, mult, addLiquidVolume);
+  scaleMapInto(out.pourableLiquids, src.pourableLiquids, mult, addLiquidVolume);
+  scaleMapInto(out.vehicleTankLiquids, src.vehicleTankLiquids, mult, addLiquidVolume);
   scaleDamagedBinsInto(out, src, mult);
   scaleMapInto(out.placedFurnitureCounts, src.placedFurnitureCounts, mult, addFiniteCap);
   scaleMapInto(out.destructibleFurnitureCounts, src.destructibleFurnitureCounts, mult, addFiniteCap);
@@ -962,6 +1010,20 @@ const boundedMaxMarginalSummaries = (
     addFn: addLiquidVolume,
   });
   boundedMaxMapInto({
+    target: out.pourableLiquids,
+    maps: summaries.map((s) => s.pourableLiquids),
+    caps,
+    draws,
+    addFn: addLiquidVolume,
+  });
+  boundedMaxMapInto({
+    target: out.vehicleTankLiquids,
+    maps: summaries.map((s) => s.vehicleTankLiquids),
+    caps,
+    draws,
+    addFn: addLiquidVolume,
+  });
+  boundedMaxMapInto({
     target: out.placedFurnitureCounts,
     maps: summaries.map((s) => s.placedFurnitureCounts),
     caps,
@@ -1000,6 +1062,12 @@ const applyMarginalToWorld = (world: WorldSources, summary: MarginalSummary): vo
   }
   for (const [liq, vol] of summary.liquids) {
     addLiquidVolume(world.liquidVolumeMicrolitres, liq, vol);
+  }
+  for (const [liq, vol] of summary.pourableLiquids) {
+    addLiquidVolume(world.pourableLiquidVolumeMicrolitres, liq, vol);
+  }
+  for (const [liq, vol] of summary.vehicleTankLiquids) {
+    addLiquidVolume(world.vehicleTankLiquidVolumeMicrolitres, liq, vol);
   }
   for (const [id, bins] of summary.damagedItems) {
     for (const bin of bins) {
@@ -1607,22 +1675,28 @@ const classifyPieceClearMode = (registry: Registry, piece: StandingPieceBox): 'f
   return def.takeApart?.yield === undefined ? 'stuck' : 'takeApart';
 };
 
-const collectAboveBlockers = (
+const collectAboveBlockerIndices = (
   aboveIndices: readonly number[],
-  blockersFor: readonly ReadonlySet<string>[],
+  blockerIndicesFor: readonly (readonly number[])[],
   ownClearMode: readonly ('free' | 'takeApart' | 'stuck')[],
-  pieces: readonly StandingPieceBox[],
-): Set<string> => {
-  const needed = new Set<string>();
+): number[] => {
+  const seen = new Set<number>();
+  const ordered: number[] = [];
+  const push = (idx: number) => {
+    if (!seen.has(idx)) {
+      seen.add(idx);
+      ordered.push(idx);
+    }
+  };
   for (const j of aboveIndices) {
-    for (const blocker of blockersFor[j]!) {
-      needed.add(blocker);
+    for (const upperIdx of blockerIndicesFor[j]!) {
+      push(upperIdx);
     }
     if (ownClearMode[j] === 'takeApart') {
-      needed.add(pieces[j]!.furniture);
+      push(j);
     }
   }
-  return needed;
+  return ordered;
 };
 
 /**
@@ -1635,7 +1709,7 @@ const evaluatePieceRemovability = (registry: Registry, pieces: readonly Standing
   const ownClearMode = pieces.map((piece) => classifyPieceClearMode(registry, piece));
 
   const clearable = new Array<boolean>(n).fill(false);
-  const blockersFor = Array.from({ length: n }, () => new Set<string>());
+  const blockerIndicesFor: number[][] = Array.from({ length: n }, () => []);
   let progressed = true;
   while (progressed) {
     progressed = false;
@@ -1644,9 +1718,7 @@ const evaluatePieceRemovability = (registry: Registry, pieces: readonly Standing
         continue;
       }
       clearable[i] = true;
-      for (const blocker of collectAboveBlockers(above[i]!, blockersFor, ownClearMode, pieces)) {
-        blockersFor[i]!.add(blocker);
-      }
+      blockerIndicesFor[i] = collectAboveBlockerIndices(above[i]!, blockerIndicesFor, ownClearMode);
       progressed = true;
     }
   }
@@ -1657,7 +1729,9 @@ const evaluatePieceRemovability = (registry: Registry, pieces: readonly Standing
     }
     return {
       removable: true,
-      takeApartBlockers: [...collectAboveBlockers(above[i]!, blockersFor, ownClearMode, pieces)],
+      takeApartBlockers: collectAboveBlockerIndices(above[i]!, blockerIndicesFor, ownClearMode).map(
+        (idx) => pieces[idx]!.furniture,
+      ),
     };
   });
 };
@@ -1680,8 +1754,15 @@ const createWorldAccumulator = (): WorldSources => ({
   directDamagedFurnitureBins: new Map(),
   filledLiquids: new Set(),
   replenishingLiquids: new Set(),
+  replenishingPourableLiquids: new Set(),
   liquidVolumeMicrolitres: new Map(),
   directLiquidVolumeMicrolitres: new Map(),
+  pourableLiquidVolumeMicrolitres: new Map(),
+  directPourableLiquidVolumeMicrolitres: new Map(),
+  vehicleTankLiquidVolumeMicrolitres: new Map(),
+  directVehicleTankLiquidVolumeMicrolitres: new Map(),
+  sealedFilledVessels: new Map(),
+  directSealedFilledVessels: new Map(),
   brokenFilledVessels: new Map(),
   directBrokenFilledVessels: new Map(),
   embeddedCraftedDonors: new Map(),
@@ -1704,8 +1785,10 @@ const createWorldAccumulator = (): WorldSources => ({
   directPlacedDoorLocks: new Set(),
   placedLockedDoorFurniture: new Set(),
   directPlacedLockedDoorFurniture: new Set(),
+  directPlacedLockedDoorFurnitureCounts: new Map(),
   placedUnlockedKeyedDoors: new Set(),
   directPlacedUnlockedKeyedDoors: new Set(),
+  directPlacedUnlockedKeyedDoorCounts: new Map(),
   filledVesselLiquids: new Map(),
   placedBlocks: new Set(),
   directPlacedBlocks: new Set(),
@@ -1906,29 +1989,61 @@ const recordLiquidStock = (params: {
   readonly world: WorldSources;
   readonly liquid: string;
   readonly microlitres: number;
+  readonly source: 'pourable' | 'vehicleTank' | 'sealed';
   readonly replenishing?: boolean | undefined;
   readonly target?: ResourceTarget | undefined;
 }): void => {
-  const { world, liquid, microlitres, replenishing, target } = params;
+  const { world, liquid, microlitres, source, replenishing, target } = params;
   if (microlitres <= 0) {
     return;
   }
   world.filledLiquids.add(liquid);
   if (replenishing) {
     world.replenishingLiquids.add(liquid);
+    if (source === 'pourable') {
+      world.replenishingPourableLiquids.add(liquid);
+    }
   }
   const effective = replenishing ? Number.POSITIVE_INFINITY : microlitres;
-  if (target) {
-    addLiquidVolume(target.marginal.liquids, liquid, effective);
-    if (target.variant && !replenishing) {
-      target.variant.liquids.push({ liquid, volumeMicrolitres: effective });
+  const recordBucket = (
+    worldMarginal: Map<string, number>,
+    worldDirect: Map<string, number>,
+    targetMarginal: Map<string, number> | undefined,
+    variantList: { readonly liquid: string; readonly volumeMicrolitres: number }[] | undefined,
+  ): void => {
+    if (target) {
+      addLiquidVolume(targetMarginal!, liquid, effective);
+      if (target.variant && !replenishing) {
+        variantList!.push({ liquid, volumeMicrolitres: effective });
+        return;
+      }
+      addLiquidVolume(worldDirect, liquid, effective);
       return;
     }
-    addLiquidVolume(world.directLiquidVolumeMicrolitres, liquid, effective);
-    return;
+    addLiquidVolume(worldMarginal, liquid, effective);
+    addLiquidVolume(worldDirect, liquid, effective);
+  };
+  recordBucket(
+    world.liquidVolumeMicrolitres,
+    world.directLiquidVolumeMicrolitres,
+    target?.marginal.liquids,
+    target?.variant?.liquids,
+  );
+  if (source === 'pourable') {
+    recordBucket(
+      world.pourableLiquidVolumeMicrolitres,
+      world.directPourableLiquidVolumeMicrolitres,
+      target?.marginal.pourableLiquids,
+      target?.variant?.pourableLiquids,
+    );
+  } else if (source === 'vehicleTank') {
+    recordBucket(
+      world.vehicleTankLiquidVolumeMicrolitres,
+      world.directVehicleTankLiquidVolumeMicrolitres,
+      target?.marginal.vehicleTankLiquids,
+      target?.variant?.vehicleTankLiquids,
+    );
   }
-  addLiquidVolume(world.liquidVolumeMicrolitres, liquid, effective);
-  addLiquidVolume(world.directLiquidVolumeMicrolitres, liquid, effective);
 };
 
 const addBrokenFilledVesselEntry = (
@@ -1977,6 +2092,29 @@ const recordBrokenFilledVessel = (params: {
   addBrokenFilledVesselEntry(world.directBrokenFilledVessels, entry);
 };
 
+const recordSealedFilledVessel = (params: {
+  readonly world: WorldSources;
+  readonly itemId: string;
+  readonly liquid: string;
+  readonly volumeMicrolitres: number;
+  readonly count: number;
+  readonly replenishing?: boolean | undefined;
+  readonly target?: ResourceTarget | undefined;
+}): void => {
+  const { world, itemId, liquid, volumeMicrolitres, count, replenishing, target } = params;
+  if (count <= 0 || volumeMicrolitres <= 0) {
+    return;
+  }
+  const effCount = replenishing ? Number.POSITIVE_INFINITY : count;
+  const entry: SealedFilledVesselEntry = { item: itemId, liquid, volumeMicrolitres, count: effCount };
+  addBrokenFilledVesselEntry(world.sealedFilledVessels, entry);
+  if (target?.variant && !replenishing) {
+    target.variant.sealedFilledVessels.push(entry);
+    return;
+  }
+  addBrokenFilledVesselEntry(world.directSealedFilledVessels, entry);
+};
+
 const recordFilledVesselLiquid = (world: WorldSources, itemId: string, liquid: string): void => {
   let set = world.filledVesselLiquids.get(itemId);
   if (!set) {
@@ -2017,9 +2155,28 @@ const recordVesselInitialLiquid = (params: {
     return;
   }
   recordFilledVesselLiquid(world, itemId, liq.liquid);
+  const isPourable = registry.items.get(itemId)?.vessel?.pour !== undefined;
+  if (!isPourable) {
+    recordSealedFilledVessel({
+      world,
+      itemId,
+      liquid: liq.liquid,
+      volumeMicrolitres: liq.volumeMicrolitres,
+      count,
+      replenishing,
+      target,
+    });
+  }
   const total =
     replenishing || count === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : liq.volumeMicrolitres * count;
-  recordLiquidStock({ world, liquid: liq.liquid, microlitres: total, replenishing, target });
+  recordLiquidStock({
+    world,
+    liquid: liq.liquid,
+    microlitres: total,
+    source: isPourable ? 'pourable' : 'sealed',
+    replenishing,
+    target,
+  });
 };
 
 const addDefaultFitted = (params: {
@@ -2178,6 +2335,8 @@ interface SingleEntryOutcome {
   readonly marginalHolders: Map<string, number>;
   readonly marginalCartridges: Map<string, number>;
   readonly marginalLiquids: Map<string, number>;
+  readonly marginalPourableLiquids: Map<string, number>;
+  readonly marginalSealedFilledVessels: Map<string, SealedFilledVesselEntry[]>;
   readonly marginalBrokenFilledVessels: Map<string, BrokenFilledVesselEntry[]>;
   readonly options: readonly LootRollOption[];
 }
@@ -2248,6 +2407,54 @@ const lootEntryConditionFields = (
   return cellBinConditionFields(roundedCondition[0], roundedCondition[1], true, support);
 };
 
+const buildSharedConditionRolledOption = (params: {
+  readonly itemId: string;
+  readonly perRollUnits: number;
+  readonly cond: number;
+  readonly tailItems: readonly LootRollOptionItem[];
+  readonly optionLiquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
+  readonly optionPourableLiquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
+  readonly optionSealedFilledVessels: readonly SealedFilledVesselEntry[];
+  readonly optionBrokenFilledVessels: readonly BrokenFilledVesselEntry[];
+  readonly subRolls: readonly { readonly budgetId: string; readonly count: number }[];
+}): LootRollOption => {
+  const {
+    itemId,
+    perRollUnits,
+    cond,
+    tailItems,
+    optionLiquids,
+    optionPourableLiquids,
+    optionSealedFilledVessels,
+    optionBrokenFilledVessels,
+    subRolls,
+  } = params;
+  let brokenEntries: readonly BrokenFilledVesselEntry[] | undefined;
+  if (cond <= 0 && (optionBrokenFilledVessels.length > 0 || optionLiquids.length > 0)) {
+    brokenEntries =
+      optionBrokenFilledVessels.length > 0
+        ? optionBrokenFilledVessels
+        : optionLiquids.map((l) => ({
+            item: itemId,
+            liquid: l.liquid,
+            volumeMicrolitres: l.volumeMicrolitres / perRollUnits,
+            count: perRollUnits,
+          }));
+  }
+  return {
+    items: [
+      { item: itemId, count: perRollUnits, chargeShare: 1, ...cellBinConditionFields(cond, cond, true) },
+      ...tailItems,
+    ],
+    liquids: cond > 0 ? optionLiquids : [],
+    ...(cond > 0 && optionPourableLiquids.length > 0 ? { pourableLiquids: optionPourableLiquids } : {}),
+    ...(cond > 0 && optionSealedFilledVessels.length > 0 ? { sealedFilledVessels: optionSealedFilledVessels } : {}),
+    ...(brokenEntries ? { brokenFilledVessels: brokenEntries } : {}),
+    damagedItems: cond < 1 ? [{ item: itemId, count: perRollUnits, condition: cond }] : [],
+    subRolls,
+  };
+};
+
 const buildSingleLootEntryOptions = (params: {
   readonly index: StaticReachabilityIndex;
   readonly itemId: string;
@@ -2256,6 +2463,8 @@ const buildSingleLootEntryOptions = (params: {
   readonly entryCondFields: ReturnType<typeof cellBinConditionFields>;
   readonly tailItems: readonly LootRollOptionItem[];
   readonly optionLiquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
+  readonly optionPourableLiquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
+  readonly optionSealedFilledVessels: readonly SealedFilledVesselEntry[];
   readonly optionBrokenFilledVessels: readonly BrokenFilledVesselEntry[];
   readonly optionDamaged: readonly {
     readonly item: string;
@@ -2274,6 +2483,8 @@ const buildSingleLootEntryOptions = (params: {
     entryCondFields,
     tailItems,
     optionLiquids,
+    optionPourableLiquids,
+    optionSealedFilledVessels,
     optionBrokenFilledVessels,
     optionDamaged,
     subRolls,
@@ -2287,34 +2498,27 @@ const buildSingleLootEntryOptions = (params: {
       {
         items: [{ item: itemId, count: perRollUnits, chargeShare: 1, ...entryCondFields }, ...tailItems],
         liquids: optionLiquids,
+        ...(optionPourableLiquids.length > 0 ? { pourableLiquids: optionPourableLiquids } : {}),
+        ...(optionSealedFilledVessels.length > 0 ? { sealedFilledVessels: optionSealedFilledVessels } : {}),
         ...(optionBrokenFilledVessels.length > 0 ? { brokenFilledVessels: optionBrokenFilledVessels } : {}),
         damagedItems: optionDamaged,
         subRolls,
       },
     ];
   }
-  return sharedConds.map((cond) => ({
-    items: [
-      { item: itemId, count: perRollUnits, chargeShare: 1, ...cellBinConditionFields(cond, cond, true) },
-      ...tailItems,
-    ],
-    liquids: cond > 0 ? optionLiquids : [],
-    ...(cond <= 0 && (optionBrokenFilledVessels.length > 0 || optionLiquids.length > 0)
-      ? {
-          brokenFilledVessels:
-            optionBrokenFilledVessels.length > 0
-              ? optionBrokenFilledVessels
-              : optionLiquids.map((l) => ({
-                  item: itemId,
-                  liquid: l.liquid,
-                  volumeMicrolitres: l.volumeMicrolitres / perRollUnits,
-                  count: perRollUnits,
-                })),
-        }
-      : {}),
-    damagedItems: cond < 1 ? [{ item: itemId, count: perRollUnits, condition: cond }] : [],
-    subRolls,
-  }));
+  return sharedConds.map((cond) =>
+    buildSharedConditionRolledOption({
+      itemId,
+      perRollUnits,
+      cond,
+      tailItems,
+      optionLiquids,
+      optionPourableLiquids,
+      optionSealedFilledVessels,
+      optionBrokenFilledVessels,
+      subRolls,
+    }),
+  );
 };
 
 const recordRolledVesselContents = (params: {
@@ -2324,6 +2528,10 @@ const recordRolledVesselContents = (params: {
   readonly roundedCondition: readonly [number, number] | undefined;
   readonly marginalLiquids: Map<string, number>;
   readonly optionLiquids: { readonly liquid: string; readonly volumeMicrolitres: number }[];
+  readonly marginalPourableLiquids: Map<string, number>;
+  readonly optionPourableLiquids: { readonly liquid: string; readonly volumeMicrolitres: number }[];
+  readonly marginalSealedFilledVessels: Map<string, SealedFilledVesselEntry[]>;
+  readonly optionSealedFilledVessels: SealedFilledVesselEntry[];
   readonly marginalBrokenFilledVessels: Map<string, BrokenFilledVesselEntry[]>;
   readonly optionBrokenFilledVessels: BrokenFilledVesselEntry[];
 }): void => {
@@ -2334,6 +2542,10 @@ const recordRolledVesselContents = (params: {
     roundedCondition,
     marginalLiquids,
     optionLiquids,
+    marginalPourableLiquids,
+    optionPourableLiquids,
+    marginalSealedFilledVessels,
+    optionSealedFilledVessels,
     marginalBrokenFilledVessels,
     optionBrokenFilledVessels,
   } = params;
@@ -2343,10 +2555,24 @@ const recordRolledVesselContents = (params: {
   }
   const minRolledCond = roundedCondition === undefined ? 1 : roundedCondition[0];
   const maxRolledCond = roundedCondition === undefined ? 1 : roundedCondition[1];
+  const isPourable = itemDef?.vessel?.pour !== undefined;
   if (maxRolledCond > 0) {
     const vol = rolledInit.volumeMicrolitres * perRollUnits;
     addLiquidVolume(marginalLiquids, rolledInit.liquid, vol);
     optionLiquids.push({ liquid: rolledInit.liquid, volumeMicrolitres: vol });
+    if (isPourable) {
+      addLiquidVolume(marginalPourableLiquids, rolledInit.liquid, vol);
+      optionPourableLiquids.push({ liquid: rolledInit.liquid, volumeMicrolitres: vol });
+    } else {
+      const sealedEntry: SealedFilledVesselEntry = {
+        item: itemId,
+        liquid: rolledInit.liquid,
+        volumeMicrolitres: rolledInit.volumeMicrolitres,
+        count: perRollUnits,
+      };
+      addBrokenFilledVesselEntry(marginalSealedFilledVessels, sealedEntry);
+      optionSealedFilledVessels.push(sealedEntry);
+    }
   }
   if (minRolledCond <= 0) {
     const brokenEntry: BrokenFilledVesselEntry = {
@@ -2380,6 +2606,8 @@ const evaluateSingleLootItemEntry = (params: {
     marginalHolders: new Map(),
     marginalCartridges: new Map(),
     marginalLiquids: new Map(),
+    marginalPourableLiquids: new Map(),
+    marginalSealedFilledVessels: new Map(),
     marginalBrokenFilledVessels: new Map(),
     options: [],
   };
@@ -2399,6 +2627,8 @@ const evaluateSingleLootItemEntry = (params: {
   const entryCondFields = lootEntryConditionFields(roundedCondition);
   const tailItems: LootRollOptionItem[] = [];
   const optionLiquids: { readonly liquid: string; readonly volumeMicrolitres: number }[] = [];
+  const optionPourableLiquids: { readonly liquid: string; readonly volumeMicrolitres: number }[] = [];
+  const optionSealedFilledVessels: SealedFilledVesselEntry[] = [];
   const optionBrokenFilledVessels: BrokenFilledVesselEntry[] = [];
   const optionDamaged: {
     readonly item: string;
@@ -2424,6 +2654,10 @@ const evaluateSingleLootItemEntry = (params: {
     roundedCondition,
     marginalLiquids: empty.marginalLiquids,
     optionLiquids,
+    marginalPourableLiquids: empty.marginalPourableLiquids,
+    optionPourableLiquids,
+    marginalSealedFilledVessels: empty.marginalSealedFilledVessels,
+    optionSealedFilledVessels,
     marginalBrokenFilledVessels: empty.marginalBrokenFilledVessels,
     optionBrokenFilledVessels,
   });
@@ -2469,6 +2703,8 @@ const evaluateSingleLootItemEntry = (params: {
       entryCondFields,
       tailItems,
       optionLiquids,
+      optionPourableLiquids,
+      optionSealedFilledVessels,
       optionBrokenFilledVessels,
       optionDamaged,
       subRolls: mag.subRolls,
@@ -2482,6 +2718,22 @@ const scaleOption = (option: LootRollOption, mult: number): LootRollOption => ({
     ...row,
     volumeMicrolitres: Math.min(MAX_LIQUID_MICROLITRES, row.volumeMicrolitres * mult),
   })),
+  ...(option.pourableLiquids && option.pourableLiquids.length > 0
+    ? {
+        pourableLiquids: option.pourableLiquids.map((row) => ({
+          ...row,
+          volumeMicrolitres: Math.min(MAX_LIQUID_MICROLITRES, row.volumeMicrolitres * mult),
+        })),
+      }
+    : {}),
+  ...(option.sealedFilledVessels && option.sealedFilledVessels.length > 0
+    ? {
+        sealedFilledVessels: option.sealedFilledVessels.map((row) => ({
+          ...row,
+          count: Math.min(MAX_FINITE_CAP, row.count * mult),
+        })),
+      }
+    : {}),
   ...(option.brokenFilledVessels && option.brokenFilledVessels.length > 0
     ? {
         brokenFilledVessels: option.brokenFilledVessels.map((row) => ({
@@ -2502,6 +2754,8 @@ const mergeLootRollMax = (
     readonly holders: Map<string, number>;
     readonly cartridges: Map<string, number>;
     readonly liquids: Map<string, number>;
+    readonly pourableLiquids: Map<string, number>;
+    readonly sealedFilledVessels: Map<string, SealedFilledVesselEntry[]>;
     readonly brokenFilledVessels: Map<string, BrokenFilledVesselEntry[]>;
   },
   candidate: {
@@ -2511,6 +2765,8 @@ const mergeLootRollMax = (
     readonly holders: ReadonlyMap<string, number>;
     readonly cartridges: ReadonlyMap<string, number>;
     readonly liquids: ReadonlyMap<string, number>;
+    readonly pourableLiquids: ReadonlyMap<string, number>;
+    readonly sealedFilledVessels: ReadonlyMap<string, readonly SealedFilledVesselEntry[]>;
     readonly brokenFilledVessels: ReadonlyMap<string, readonly BrokenFilledVesselEntry[]>;
   },
 ): void => {
@@ -2534,6 +2790,14 @@ const mergeLootRollMax = (
   for (const [liq, vol] of candidate.liquids) {
     maxLiquidVolume(target.liquids, liq, vol);
   }
+  for (const [liq, vol] of candidate.pourableLiquids) {
+    maxLiquidVolume(target.pourableLiquids, liq, vol);
+  }
+  for (const entries of candidate.sealedFilledVessels.values()) {
+    for (const entry of entries) {
+      maxBrokenFilledVesselEntry(target.sealedFilledVessels, entry);
+    }
+  }
   for (const entries of candidate.brokenFilledVessels.values()) {
     for (const entry of entries) {
       maxBrokenFilledVesselEntry(target.brokenFilledVessels, entry);
@@ -2549,6 +2813,8 @@ const scaleLootResult = (
     readonly holders: ReadonlyMap<string, number>;
     readonly cartridges: ReadonlyMap<string, number>;
     readonly liquids: ReadonlyMap<string, number>;
+    readonly pourableLiquids: ReadonlyMap<string, number>;
+    readonly sealedFilledVessels: ReadonlyMap<string, readonly SealedFilledVesselEntry[]>;
     readonly brokenFilledVessels: ReadonlyMap<string, readonly BrokenFilledVesselEntry[]>;
   },
   rolls: number,
@@ -2559,6 +2825,8 @@ const scaleLootResult = (
   const holders = new Map<string, number>();
   const cartridges = new Map<string, number>();
   const liquids = new Map<string, number>();
+  const pourableLiquids = new Map<string, number>();
+  const sealedFilledVessels = new Map<string, SealedFilledVesselEntry[]>();
   const brokenFilledVessels = new Map<string, BrokenFilledVesselEntry[]>();
   for (const [id, cap] of base.items) {
     addFiniteCap(items, id, cap * rolls);
@@ -2583,6 +2851,17 @@ const scaleLootResult = (
   for (const [liq, vol] of base.liquids) {
     addLiquidVolume(liquids, liq, vol * rolls);
   }
+  for (const [liq, vol] of base.pourableLiquids) {
+    addLiquidVolume(pourableLiquids, liq, vol * rolls);
+  }
+  for (const entries of base.sealedFilledVessels.values()) {
+    for (const entry of entries) {
+      addBrokenFilledVesselEntry(sealedFilledVessels, {
+        ...entry,
+        count: Math.min(MAX_FINITE_CAP, entry.count * rolls),
+      });
+    }
+  }
   for (const entries of base.brokenFilledVessels.values()) {
     for (const entry of entries) {
       addBrokenFilledVesselEntry(brokenFilledVessels, {
@@ -2591,7 +2870,17 @@ const scaleLootResult = (
       });
     }
   }
-  return { items, pristineItems, damagedItems, holders, cartridges, liquids, brokenFilledVessels };
+  return {
+    items,
+    pristineItems,
+    damagedItems,
+    holders,
+    cartridges,
+    liquids,
+    pourableLiquids,
+    sealedFilledVessels,
+    brokenFilledVessels,
+  };
 };
 
 const recordChildLootTableOption = (
@@ -2627,6 +2916,8 @@ const emptyLootTableWalkResult = (budgetId: string, maxRolls = 0): LootTableWalk
   holders: new Map(),
   cartridges: new Map(),
   liquids: new Map(),
+  pourableLiquids: new Map(),
+  sealedFilledVessels: new Map(),
   brokenFilledVessels: new Map(),
   options: [],
   subBudgets: new Map(),
@@ -2650,6 +2941,8 @@ const walkLootTableEntries = (params: {
     holders: new Map<string, number>(),
     cartridges: new Map<string, number>(),
     liquids: new Map<string, number>(),
+    pourableLiquids: new Map<string, number>(),
+    sealedFilledVessels: new Map<string, SealedFilledVesselEntry[]>(),
     brokenFilledVessels: new Map<string, BrokenFilledVesselEntry[]>(),
   };
   const options: LootRollOption[] = [];
@@ -2676,6 +2969,8 @@ const walkLootTableEntries = (params: {
         holders: outcome.marginalHolders,
         cartridges: outcome.marginalCartridges,
         liquids: outcome.marginalLiquids,
+        pourableLiquids: outcome.marginalPourableLiquids,
+        sealedFilledVessels: outcome.marginalSealedFilledVessels,
         brokenFilledVessels: outcome.marginalBrokenFilledVessels,
       });
       if (outcome.options.length > 0) {
@@ -2774,6 +3069,33 @@ const creditDirectOptionRow = (
   });
 };
 
+const creditDirectOptionLiquidsAndVessels = (
+  world: WorldSources,
+  scaled: LootRollOption,
+  target: ResourceTarget | undefined,
+): void => {
+  const variant = target?.variant;
+  if (variant) {
+    variant.liquids.push(...scaled.liquids);
+    variant.pourableLiquids.push(...(scaled.pourableLiquids ?? []));
+    variant.sealedFilledVessels.push(...(scaled.sealedFilledVessels ?? []));
+    variant.brokenFilledVessels.push(...(scaled.brokenFilledVessels ?? []));
+    return;
+  }
+  for (const row of scaled.liquids) {
+    addLiquidVolume(world.directLiquidVolumeMicrolitres, row.liquid, row.volumeMicrolitres);
+  }
+  for (const row of scaled.pourableLiquids ?? []) {
+    addLiquidVolume(world.directPourableLiquidVolumeMicrolitres, row.liquid, row.volumeMicrolitres);
+  }
+  for (const row of scaled.sealedFilledVessels ?? []) {
+    addBrokenFilledVesselEntry(world.directSealedFilledVessels, row);
+  }
+  for (const row of scaled.brokenFilledVessels ?? []) {
+    addBrokenFilledVesselEntry(world.directBrokenFilledVessels, row);
+  }
+};
+
 const creditDirectOptionToTarget = (params: {
   readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
@@ -2786,20 +3108,7 @@ const creditDirectOptionToTarget = (params: {
   for (const row of scaled.items) {
     creditDirectOptionRow(index, world, row, target);
   }
-  for (const row of scaled.liquids) {
-    if (target?.variant) {
-      target.variant.liquids.push(row);
-    } else {
-      addLiquidVolume(world.directLiquidVolumeMicrolitres, row.liquid, row.volumeMicrolitres);
-    }
-  }
-  for (const row of scaled.brokenFilledVessels ?? []) {
-    if (target?.variant) {
-      target.variant.brokenFilledVessels.push(row);
-    } else {
-      addBrokenFilledVesselEntry(world.directBrokenFilledVessels, row);
-    }
-  }
+  creditDirectOptionLiquidsAndVessels(world, scaled, target);
   for (const row of scaled.damagedItems) {
     if (target?.variant) {
       target.variant.damagedItems.push(row);
@@ -2879,6 +3188,55 @@ const recordWalkedBrokenVessels = (
   }
 };
 
+const recordWalkedSealedVessels = (
+  world: WorldSources,
+  walked: LootTableWalkResult,
+  multiplier: number,
+  replenishing: boolean,
+): void => {
+  for (const entries of walked.sealedFilledVessels.values()) {
+    for (const entry of entries) {
+      const scaledEntry: SealedFilledVesselEntry = {
+        ...entry,
+        count: scaleRolledCap(entry.count, multiplier, MAX_FINITE_CAP),
+      };
+      addBrokenFilledVesselEntry(world.sealedFilledVessels, scaledEntry);
+      if (replenishing) {
+        addBrokenFilledVesselEntry(world.directSealedFilledVessels, {
+          ...entry,
+          count: Number.POSITIVE_INFINITY,
+        });
+      }
+    }
+  }
+};
+
+const applyWalkedTableLiquidMarginals = (params: {
+  readonly world: WorldSources;
+  readonly walked: LootTableWalkResult;
+  readonly marginalLiquids: Map<string, number>;
+  readonly marginalPourableLiquids: Map<string, number>;
+  readonly multiplier: number;
+  readonly replenishing: boolean;
+}): void => {
+  const { world, walked, marginalLiquids, marginalPourableLiquids, multiplier, replenishing } = params;
+  for (const [liquid, vol] of walked.liquids) {
+    world.filledLiquids.add(liquid);
+    addLiquidVolume(marginalLiquids, liquid, scaleRolledCap(vol, multiplier, MAX_LIQUID_MICROLITRES));
+    if (replenishing && vol > 0) {
+      world.replenishingLiquids.add(liquid);
+      addLiquidVolume(world.directLiquidVolumeMicrolitres, liquid, Number.POSITIVE_INFINITY);
+    }
+  }
+  for (const [liquid, vol] of walked.pourableLiquids) {
+    addLiquidVolume(marginalPourableLiquids, liquid, scaleRolledCap(vol, multiplier, MAX_LIQUID_MICROLITRES));
+    if (replenishing && vol > 0) {
+      world.replenishingPourableLiquids.add(liquid);
+      addLiquidVolume(world.directPourableLiquidVolumeMicrolitres, liquid, Number.POSITIVE_INFINITY);
+    }
+  }
+};
+
 const applyWalkedTableMarginals = (params: {
   readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
@@ -2891,6 +3249,7 @@ const applyWalkedTableMarginals = (params: {
   const { registry } = index;
   const marginalItems = target ? target.marginal.items : world.finiteItemCaps;
   const marginalLiquids = target ? target.marginal.liquids : world.liquidVolumeMicrolitres;
+  const marginalPourableLiquids = target ? target.marginal.pourableLiquids : world.pourableLiquidVolumeMicrolitres;
   const marginalDamaged = target ? target.marginal.damagedItems : world.damagedItemBins;
 
   const noteRolledItem = (itemId: string, perRollMax: number, isPristine: boolean) => {
@@ -2936,14 +3295,15 @@ const applyWalkedTableMarginals = (params: {
     world.pristineItems.add(cartridge);
     noteRolledItem(cartridge, perRollMax, true);
   }
-  for (const [liquid, vol] of walked.liquids) {
-    world.filledLiquids.add(liquid);
-    addLiquidVolume(marginalLiquids, liquid, scaleRolledCap(vol, multiplier, MAX_LIQUID_MICROLITRES));
-    if (replenishing && vol > 0) {
-      world.replenishingLiquids.add(liquid);
-      addLiquidVolume(world.directLiquidVolumeMicrolitres, liquid, Number.POSITIVE_INFINITY);
-    }
-  }
+  applyWalkedTableLiquidMarginals({
+    world,
+    walked,
+    marginalLiquids,
+    marginalPourableLiquids,
+    multiplier,
+    replenishing,
+  });
+  recordWalkedSealedVessels(world, walked, multiplier, replenishing);
   recordWalkedBrokenVessels(world, walked, multiplier, replenishing);
   applyWalkedDamagedItems({
     index,
@@ -3052,6 +3412,39 @@ const recordEmbeddedCraftedDonors = (params: {
   }
 };
 
+const recordExplicitFixedLiquidContents = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly itemId: string;
+  readonly liquid: string;
+  readonly volumeMicrolitres: number;
+  readonly count: number;
+  readonly broken: boolean;
+  readonly replenishing?: boolean | undefined;
+  readonly target?: ResourceTarget | undefined;
+}): void => {
+  const { index, world, itemId, liquid, volumeMicrolitres, count, broken, replenishing, target } = params;
+  if (broken) {
+    recordBrokenFilledVessel({ world, itemId, liquid, volumeMicrolitres, count, replenishing, target });
+    return;
+  }
+  recordFilledVesselLiquid(world, itemId, liquid);
+  const isPourable = index.registry.items.get(itemId)?.vessel?.pour !== undefined;
+  if (!isPourable) {
+    recordSealedFilledVessel({ world, itemId, liquid, volumeMicrolitres, count, replenishing, target });
+  }
+  const total =
+    replenishing || count === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : volumeMicrolitres * count;
+  recordLiquidStock({
+    world,
+    liquid,
+    microlitres: total,
+    source: isPourable ? 'pourable' : 'sealed',
+    replenishing,
+    target,
+  });
+};
+
 const addFixedLiquids = (params: {
   readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
@@ -3073,24 +3466,17 @@ const addFixedLiquids = (params: {
       target,
     });
   } else if (row.liquidContents.kind === 'filled' && row.liquidContents.volumeMicrolitres > 0) {
-    if (broken) {
-      recordBrokenFilledVessel({
-        world,
-        itemId: row.item,
-        liquid: row.liquidContents.liquid,
-        volumeMicrolitres: row.liquidContents.volumeMicrolitres,
-        count,
-        replenishing,
-        target,
-      });
-    } else {
-      recordFilledVesselLiquid(world, row.item, row.liquidContents.liquid);
-      const total =
-        replenishing || count === Number.POSITIVE_INFINITY
-          ? Number.POSITIVE_INFINITY
-          : row.liquidContents.volumeMicrolitres * count;
-      recordLiquidStock({ world, liquid: row.liquidContents.liquid, microlitres: total, replenishing, target });
-    }
+    recordExplicitFixedLiquidContents({
+      index,
+      world,
+      itemId: row.item,
+      liquid: row.liquidContents.liquid,
+      volumeMicrolitres: row.liquidContents.volumeMicrolitres,
+      count,
+      broken,
+      replenishing,
+      target,
+    });
   }
   recordEmbeddedCraftedDonors({ world, row, count, replenishing, target });
 };
@@ -3408,18 +3794,20 @@ const recordFurnitureLockPresence = (
   if (lockLocked) {
     world.placedLockedDoorFurniture.add(furnitureId);
     if (target?.variant) {
-      pushUniqueString(target.variant.lockedDoorFurniture, furnitureId);
+      target.variant.lockedDoorFurniture.push(furnitureId);
     } else {
       world.directPlacedLockedDoorFurniture.add(furnitureId);
+      addFiniteCap(world.directPlacedLockedDoorFurnitureCounts, furnitureId, 1);
     }
     return;
   }
   const unlockedKey = `${furnitureId}\0${lockId}`;
   world.placedUnlockedKeyedDoors.add(unlockedKey);
   if (target?.variant) {
-    pushUniqueString(target.variant.unlockedKeyedDoors, unlockedKey);
+    target.variant.unlockedKeyedDoors.push(unlockedKey);
   } else {
     world.directPlacedUnlockedKeyedDoors.add(unlockedKey);
+    addFiniteCap(world.directPlacedUnlockedKeyedDoorCounts, unlockedKey, 1);
   }
 };
 
@@ -3509,6 +3897,7 @@ const recordConcreteVehicleOutcome = (params: {
         world,
         liquid: fitting.liquid.liquid,
         microlitres: fitting.liquid.volumeMicrolitres * count,
+        source: 'vehicleTank',
         target,
       });
     }
@@ -3683,6 +4072,8 @@ const addSingleOutfitStock = (params: {
 const buildOutfitOptionFromVariant = (tempVariant: MutableVariantDelta): LootRollOption => ({
   items: tempVariant.items,
   liquids: tempVariant.liquids,
+  ...(tempVariant.pourableLiquids.length > 0 ? { pourableLiquids: tempVariant.pourableLiquids } : {}),
+  ...(tempVariant.sealedFilledVessels.length > 0 ? { sealedFilledVessels: tempVariant.sealedFilledVessels } : {}),
   ...(tempVariant.brokenFilledVessels.length > 0 ? { brokenFilledVessels: tempVariant.brokenFilledVessels } : {}),
   damagedItems: tempVariant.damagedItems,
   subRolls: tempVariant.lootRolls.map((r) => ({ budgetId: r.budgetId, count: r.rolls })),
@@ -5624,6 +6015,16 @@ const mergeWorldVesselMaps = (target: WorldSources, src: WorldSources): void => 
       recordFilledVesselLiquid(target, itemId, liquid);
     }
   }
+  for (const entries of src.sealedFilledVessels.values()) {
+    for (const entry of entries) {
+      addBrokenFilledVesselEntry(target.sealedFilledVessels, entry);
+    }
+  }
+  for (const entries of src.directSealedFilledVessels.values()) {
+    for (const entry of entries) {
+      addBrokenFilledVesselEntry(target.directSealedFilledVessels, entry);
+    }
+  }
   for (const entries of src.brokenFilledVessels.values()) {
     for (const entry of entries) {
       addBrokenFilledVesselEntry(target.brokenFilledVessels, entry);
@@ -5633,6 +6034,23 @@ const mergeWorldVesselMaps = (target: WorldSources, src: WorldSources): void => 
     for (const entry of entries) {
       addBrokenFilledVesselEntry(target.directBrokenFilledVessels, entry);
     }
+  }
+};
+
+const mergeLiquidVolumeMap = (target: Map<string, number>, src: ReadonlyMap<string, number>): void => {
+  for (const [liquid, volume] of src) {
+    addLiquidVolume(target, liquid, volume);
+  }
+};
+
+const mergeEmbeddedDonorMap = (
+  target: Map<string, EmbeddedCraftedDonor[]>,
+  src: ReadonlyMap<string, readonly EmbeddedCraftedDonor[]>,
+): void => {
+  for (const [itemId, entries] of src) {
+    const list = target.get(itemId) ?? [];
+    list.push(...entries);
+    target.set(itemId, list);
   }
 };
 
@@ -5654,22 +6072,14 @@ const mergeWorldMaps = (target: WorldSources, src: WorldSources): void => {
   mergeDamagedItemBins(target.directDamagedItemBins, src.directDamagedItemBins);
   mergeDamagedFurnitureBins(target.damagedFurnitureBins, src.damagedFurnitureBins);
   mergeDamagedFurnitureBins(target.directDamagedFurnitureBins, src.directDamagedFurnitureBins);
-  for (const [liquid, volume] of src.liquidVolumeMicrolitres) {
-    addLiquidVolume(target.liquidVolumeMicrolitres, liquid, volume);
-  }
-  for (const [liquid, volume] of src.directLiquidVolumeMicrolitres) {
-    addLiquidVolume(target.directLiquidVolumeMicrolitres, liquid, volume);
-  }
-  for (const [itemId, entries] of src.embeddedCraftedDonors) {
-    const list = target.embeddedCraftedDonors.get(itemId) ?? [];
-    list.push(...entries);
-    target.embeddedCraftedDonors.set(itemId, list);
-  }
-  for (const [itemId, entries] of src.directEmbeddedCraftedDonors) {
-    const list = target.directEmbeddedCraftedDonors.get(itemId) ?? [];
-    list.push(...entries);
-    target.directEmbeddedCraftedDonors.set(itemId, list);
-  }
+  mergeLiquidVolumeMap(target.liquidVolumeMicrolitres, src.liquidVolumeMicrolitres);
+  mergeLiquidVolumeMap(target.directLiquidVolumeMicrolitres, src.directLiquidVolumeMicrolitres);
+  mergeLiquidVolumeMap(target.pourableLiquidVolumeMicrolitres, src.pourableLiquidVolumeMicrolitres);
+  mergeLiquidVolumeMap(target.directPourableLiquidVolumeMicrolitres, src.directPourableLiquidVolumeMicrolitres);
+  mergeLiquidVolumeMap(target.vehicleTankLiquidVolumeMicrolitres, src.vehicleTankLiquidVolumeMicrolitres);
+  mergeLiquidVolumeMap(target.directVehicleTankLiquidVolumeMicrolitres, src.directVehicleTankLiquidVolumeMicrolitres);
+  mergeEmbeddedDonorMap(target.embeddedCraftedDonors, src.embeddedCraftedDonors);
+  mergeEmbeddedDonorMap(target.directEmbeddedCraftedDonors, src.directEmbeddedCraftedDonors);
   mergeMaxMap(target.maxConsumableFill, src.maxConsumableFill);
   mergeCountMap(target.placedFurnitureCounts, src.placedFurnitureCounts);
   mergeCountMap(target.directPlacedFurnitureCounts, src.directPlacedFurnitureCounts);
@@ -5679,6 +6089,8 @@ const mergeWorldMaps = (target: WorldSources, src: WorldSources): void => {
   mergeCountMap(target.directRemovableFurnitureCounts, src.directRemovableFurnitureCounts);
   mergeCountMap(target.placedBoardingCounts, src.placedBoardingCounts);
   mergeCountMap(target.directPlacedBoardingCounts, src.directPlacedBoardingCounts);
+  mergeCountMap(target.directPlacedLockedDoorFurnitureCounts, src.directPlacedLockedDoorFurnitureCounts);
+  mergeCountMap(target.directPlacedUnlockedKeyedDoorCounts, src.directPlacedUnlockedKeyedDoorCounts);
   mergeWorldVesselMaps(target, src);
   for (const budget of src.lootRollBudgets.values()) {
     registerLootBudget(target, budget, budget.initialRolls);
@@ -5695,6 +6107,7 @@ const mergeSiteFragment = (target: WorldSources, env: ExtractionEnv, fragment: S
   mergeSet(target.replenishingPristineItems, src.replenishingPristineItems);
   mergeSet(target.filledLiquids, src.filledLiquids);
   mergeSet(target.replenishingLiquids, src.replenishingLiquids);
+  mergeSet(target.replenishingPourableLiquids, src.replenishingPourableLiquids);
   mergeSet(target.startCartridges, src.startCartridges);
   mergeSet(target.startCaseItems, src.startCaseItems);
   mergeSet(target.placedFurniture, src.placedFurniture);
@@ -5867,6 +6280,8 @@ interface GuaranteedBundle {
   readonly blocks: Set<string>;
   readonly filledLiquids: Set<string>;
   readonly liquidVolumeMicrolitres: Map<string, number>;
+  readonly pourableLiquidVolumeMicrolitres: Map<string, number>;
+  readonly sealedFilledVessels: Map<string, SealedFilledVesselEntry[]>;
   readonly maxConsumableFill: Map<string, number>;
 }
 
@@ -5889,6 +6304,8 @@ const emptyBundle = (): GuaranteedBundle => ({
   blocks: new Set(),
   filledLiquids: new Set(),
   liquidVolumeMicrolitres: new Map(),
+  pourableLiquidVolumeMicrolitres: new Map(),
+  sealedFilledVessels: new Map(),
   maxConsumableFill: new Map(),
 });
 
@@ -5910,6 +6327,14 @@ const unionBundles = (bundles: readonly GuaranteedBundle[]): GuaranteedBundle =>
     mergeSet(out.filledLiquids, bundle.filledLiquids);
     for (const [liquid, vol] of bundle.liquidVolumeMicrolitres) {
       addLiquidVolume(out.liquidVolumeMicrolitres, liquid, vol);
+    }
+    for (const [liquid, vol] of bundle.pourableLiquidVolumeMicrolitres) {
+      addLiquidVolume(out.pourableLiquidVolumeMicrolitres, liquid, vol);
+    }
+    for (const entries of bundle.sealedFilledVessels.values()) {
+      for (const entry of entries) {
+        addBrokenFilledVesselEntry(out.sealedFilledVessels, entry);
+      }
     }
     mergeMaxMap(out.maxConsumableFill, bundle.maxConsumableFill);
   }
@@ -6360,6 +6785,30 @@ const intersectDamagedItemBinMaps = (
   return result;
 };
 
+const intersectSealedFilledVesselMaps = (
+  bundles: readonly GuaranteedBundle[],
+): Map<string, SealedFilledVesselEntry[]> => {
+  const result = new Map<string, SealedFilledVesselEntry[]>();
+  if (bundles.length === 0) {
+    return result;
+  }
+  for (const [itemId, firstEntries] of bundles[0]!.sealedFilledVessels) {
+    for (const entry of firstEntries) {
+      let minCount = entry.count;
+      for (let i = 1; i < bundles.length && minCount > 0; i += 1) {
+        const match = (bundles[i]!.sealedFilledVessels.get(itemId) ?? []).find(
+          (e) => e.liquid === entry.liquid && e.volumeMicrolitres === entry.volumeMicrolitres,
+        );
+        minCount = Math.min(minCount, match?.count ?? 0);
+      }
+      if (minCount > 0) {
+        addBrokenFilledVesselEntry(result, { ...entry, count: minCount });
+      }
+    }
+  }
+  return result;
+};
+
 const intersectBundles = (bundles: readonly GuaranteedBundle[]): GuaranteedBundle => {
   if (bundles.length === 0) {
     return emptyBundle();
@@ -6381,6 +6830,10 @@ const intersectBundles = (bundles: readonly GuaranteedBundle[]): GuaranteedBundl
     blocks: intersectSets(bundles.map((bundle) => bundle.blocks)),
     filledLiquids: intersectSets(bundles.map((bundle) => bundle.filledLiquids)),
     liquidVolumeMicrolitres: intersectCountMaps(bundles.map((bundle) => bundle.liquidVolumeMicrolitres)),
+    pourableLiquidVolumeMicrolitres: intersectCountMaps(
+      bundles.map((bundle) => bundle.pourableLiquidVolumeMicrolitres),
+    ),
+    sealedFilledVessels: intersectSealedFilledVesselMaps(bundles),
     maxConsumableFill: intersectCountMaps(bundles.map((bundle) => bundle.maxConsumableFill)),
   };
 };
@@ -6456,6 +6909,16 @@ const addGuaranteedFixedRowLiquids = (
   if (contents?.kind === 'filled' && contents.volumeMicrolitres > 0) {
     bundle.filledLiquids.add(contents.liquid);
     addLiquidVolume(bundle.liquidVolumeMicrolitres, contents.liquid, contents.volumeMicrolitres * cap);
+    if (def.vessel?.pour === undefined) {
+      addBrokenFilledVesselEntry(bundle.sealedFilledVessels, {
+        item: row.item,
+        liquid: contents.liquid,
+        volumeMicrolitres: contents.volumeMicrolitres,
+        count: cap,
+      });
+    } else {
+      addLiquidVolume(bundle.pourableLiquidVolumeMicrolitres, contents.liquid, contents.volumeMicrolitres * cap);
+    }
   }
 };
 
@@ -6706,6 +7169,16 @@ const mergeGuaranteedBundleIntoWorld = (world: WorldSources, guaranteed: Guarant
   for (const [liquid, vol] of guaranteed.liquidVolumeMicrolitres) {
     addLiquidVolume(world.liquidVolumeMicrolitres, liquid, vol);
     addLiquidVolume(world.directLiquidVolumeMicrolitres, liquid, vol);
+  }
+  for (const [liquid, vol] of guaranteed.pourableLiquidVolumeMicrolitres) {
+    addLiquidVolume(world.pourableLiquidVolumeMicrolitres, liquid, vol);
+    addLiquidVolume(world.directPourableLiquidVolumeMicrolitres, liquid, vol);
+  }
+  for (const entries of guaranteed.sealedFilledVessels.values()) {
+    for (const entry of entries) {
+      addBrokenFilledVesselEntry(world.sealedFilledVessels, entry);
+      addBrokenFilledVesselEntry(world.directSealedFilledVessels, entry);
+    }
   }
   mergeMaxMap(world.maxConsumableFill, guaranteed.maxConsumableFill);
   // Standing guaranteed furniture registers for workstations, while ONLY non-essential furniture counts enter
@@ -7214,6 +7687,43 @@ const computeSuffixVesselCapacities = (
   return { suffixTotal, suffixByDemand };
 };
 
+const chargeVesselSearchBudget = (budget: { nodes: number; truncated: boolean }): boolean => {
+  if (budget.truncated || budget.nodes >= MAX_VESSEL_ASSIGNMENT_NODES) {
+    budget.truncated = true;
+    return false;
+  }
+  budget.nodes += 1;
+  return true;
+};
+
+const suffixCoversEveryRemainingDemand = (rem: readonly number[], suffixCaps: readonly number[]): boolean => {
+  for (let d = 0; d < rem.length; d += 1) {
+    const need = rem[d]!;
+    if (need > EPSILON && suffixCaps[d]! < need - EPSILON) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const computeGroupAllocationBounds = (
+  g: SharedVesselGroup,
+  needy: readonly number[],
+  rem: readonly number[],
+  nextSuffix: readonly number[],
+): { readonly caps: number[]; readonly lo: number[]; readonly suffixLo: number[] } => {
+  const caps = needy.map((d) => Math.ceil((rem[d]! - EPSILON) / g.capacity));
+  const lo = needy.map((d) => {
+    const mustCover = rem[d]! - nextSuffix[d]!;
+    return mustCover > EPSILON ? Math.ceil((mustCover - EPSILON) / g.capacity) : 0;
+  });
+  const suffixLo = new Array<number>(needy.length + 1).fill(0);
+  for (let i = needy.length - 1; i >= 0; i -= 1) {
+    suffixLo[i] = suffixLo[i + 1]! + lo[i]!;
+  }
+  return { caps, lo, suffixLo };
+};
+
 const searchSharedVesselAssignment = (params: {
   readonly groups: readonly SharedVesselGroup[];
   readonly suffixTotal: readonly number[];
@@ -7224,32 +7734,32 @@ const searchSharedVesselAssignment = (params: {
 }): boolean => {
   const { groups, suffixTotal, suffixByDemand, rem, gIdx, budget } = params;
   let totalNeed = 0;
-  for (let d = 0; d < rem.length; d += 1) {
-    const need = rem[d]!;
+  for (const need of rem) {
     if (need > EPSILON) {
-      if (suffixByDemand[gIdx]![d]! < need - EPSILON) {
-        return false;
-      }
       totalNeed += need;
     }
   }
   if (totalNeed <= EPSILON) {
     return true;
   }
+  if (!chargeVesselSearchBudget(budget)) {
+    return false;
+  }
   if (gIdx >= groups.length || suffixTotal[gIdx]! < totalNeed - EPSILON) {
     return false;
   }
-  if (budget.nodes >= MAX_VESSEL_ASSIGNMENT_NODES) {
-    budget.truncated = true;
+  if (!suffixCoversEveryRemainingDemand(rem, suffixByDemand[gIdx]!)) {
     return false;
   }
-  budget.nodes += 1;
   const g = groups[gIdx]!;
   const needy = g.compat.filter((d) => rem[d]! > EPSILON);
   if (needy.length === 0) {
     return searchSharedVesselAssignment({ ...params, gIdx: gIdx + 1 });
   }
-  const caps = needy.map((d) => Math.ceil((rem[d]! - EPSILON) / g.capacity));
+  const { caps, lo, suffixLo } = computeGroupAllocationBounds(g, needy, rem, suffixByDemand[gIdx + 1]!);
+  if (suffixLo[0]! > g.count) {
+    return false;
+  }
   const sumCaps = caps.reduce((a, b) => a + b, 0);
   if (g.count >= sumCaps) {
     const nextRem = [...rem];
@@ -7259,16 +7769,23 @@ const searchSharedVesselAssignment = (params: {
     return searchSharedVesselAssignment({ ...params, rem: nextRem, gIdx: gIdx + 1 });
   }
   const assignCopies = (pos: number, left: number, curRem: number[]): boolean => {
+    if (!chargeVesselSearchBudget(budget)) {
+      return false;
+    }
+    const loPos = lo[pos]!;
+    const maxForPos = left - suffixLo[pos + 1]!;
+    const hi = Math.min(maxForPos, caps[pos]!);
+    if (hi < loPos) {
+      return false;
+    }
     if (pos === needy.length - 1) {
       const d = needy[pos]!;
-      const use = Math.min(left, caps[pos]!);
       const nextRem = [...curRem];
-      nextRem[d] = Math.max(0, nextRem[d]! - use * g.capacity);
+      nextRem[d] = Math.max(0, nextRem[d]! - hi * g.capacity);
       return searchSharedVesselAssignment({ ...params, rem: nextRem, gIdx: gIdx + 1 });
     }
     const d = needy[pos]!;
-    const hi = Math.min(left, caps[pos]!);
-    for (let use = hi; use >= 0; use -= 1) {
+    for (let use = hi; use >= loPos; use -= 1) {
       const nextRem = [...curRem];
       nextRem[d] = Math.max(0, nextRem[d]! - use * g.capacity);
       if (assignCopies(pos + 1, left - use, nextRem)) {
@@ -7360,23 +7877,33 @@ const pruneParetoClampedVectors = (vectors: readonly (readonly number[])[]): num
   return list.filter((a, i) => !list.some((b, j) => i !== j && vectorDominates(b, a))).map((a) => [...a]);
 };
 
+interface ClampGroupState {
+  truncated: boolean;
+  steps: number;
+}
+
 const expandClampGroupStep = (params: {
   readonly g: SharedVesselGroup;
   readonly needy: readonly number[];
   readonly caps: readonly number[];
   readonly maxNeeds: readonly number[];
-  readonly nextRaw: number[][];
   readonly pushVec: (vec: number[]) => void;
+  readonly clampState: ClampGroupState;
   readonly onTruncated?: (() => void) | undefined;
   readonly pos: number;
   readonly left: number;
   readonly vec: number[];
 }): void => {
-  const { g, needy, caps, maxNeeds, nextRaw, pushVec, onTruncated, pos, left, vec } = params;
-  if (nextRaw.length >= MAX_VESSEL_CLAMP_BRANCHES) {
+  const { g, needy, caps, maxNeeds, pushVec, clampState, onTruncated, pos, left, vec } = params;
+  if (clampState.truncated) {
+    return;
+  }
+  if (clampState.steps >= MAX_VESSEL_ASSIGNMENT_NODES) {
+    clampState.truncated = true;
     onTruncated?.();
     return;
   }
+  clampState.steps += 1;
   const d = needy[pos]!;
   const hi = Math.min(left, caps[pos]!);
   if (pos === needy.length - 1) {
@@ -7385,14 +7912,68 @@ const expandClampGroupStep = (params: {
     pushVec(fin);
     return;
   }
-  for (let use = hi; use >= 0; use -= 1) {
+  for (let use = hi; use >= 0 && !clampState.truncated; use -= 1) {
     const nxt = [...vec];
     nxt[d] = Math.min(maxNeeds[d]!, nxt[d]! + use * g.capacity);
     expandClampGroupStep({ ...params, pos: pos + 1, left: left - use, vec: nxt });
-    if (nextRaw.length >= MAX_VESSEL_CLAMP_BRANCHES) {
+  }
+};
+
+const expandClampFrontierForGroup = (params: {
+  readonly g: SharedVesselGroup;
+  readonly frontier: readonly number[][];
+  readonly maxNeeds: readonly number[];
+  readonly onTruncated?: (() => void) | undefined;
+}): number[][] => {
+  const { g, frontier, maxNeeds, onTruncated } = params;
+  const nextRaw: number[][] = [];
+  const seen = new Set<string>();
+  const clampState: ClampGroupState = { truncated: false, steps: 0 };
+  const pushVec = (vec: number[]) => {
+    const key = vec.join(',');
+    if (seen.has(key)) {
       return;
     }
+    if (nextRaw.length >= MAX_VESSEL_CLAMP_BRANCHES) {
+      clampState.truncated = true;
+      onTruncated?.();
+      return;
+    }
+    seen.add(key);
+    nextRaw.push(vec);
+  };
+  for (const cur of frontier) {
+    if (clampState.truncated) {
+      break;
+    }
+    const needy = g.compat.filter((d) => cur[d]! < maxNeeds[d]! - EPSILON);
+    if (needy.length === 0) {
+      pushVec([...cur]);
+      continue;
+    }
+    const caps = needy.map((d) => Math.ceil((maxNeeds[d]! - cur[d]! - EPSILON) / g.capacity));
+    if (g.count >= caps.reduce((a, b) => a + b, 0)) {
+      const filled = [...cur];
+      for (const d of needy) {
+        filled[d] = maxNeeds[d]!;
+      }
+      pushVec(filled);
+      continue;
+    }
+    expandClampGroupStep({
+      g,
+      needy,
+      caps,
+      maxNeeds,
+      pushVec,
+      clampState,
+      onTruncated,
+      pos: 0,
+      left: g.count,
+      vec: cur,
+    });
   }
+  return pruneParetoClampedVectors(nextRaw);
 };
 
 const enumerateSharedClampCapacities = (params: {
@@ -7401,47 +7982,9 @@ const enumerateSharedClampCapacities = (params: {
   readonly onTruncated?: (() => void) | undefined;
 }): number[][] => {
   const { groups, maxNeeds, onTruncated } = params;
-  const k = maxNeeds.length;
-  let frontier: number[][] = [new Array<number>(k).fill(0)];
+  let frontier: number[][] = [new Array<number>(maxNeeds.length).fill(0)];
   for (const g of groups) {
-    const nextRaw: number[][] = [];
-    const seen = new Set<string>();
-    const pushVec = (vec: number[]) => {
-      const key = vec.join(',');
-      if (!seen.has(key)) {
-        seen.add(key);
-        nextRaw.push(vec);
-      }
-    };
-    for (const cur of frontier) {
-      const needy = g.compat.filter((d) => cur[d]! < maxNeeds[d]! - EPSILON);
-      if (needy.length === 0) {
-        pushVec([...cur]);
-        continue;
-      }
-      const caps = needy.map((d) => Math.ceil((maxNeeds[d]! - cur[d]! - EPSILON) / g.capacity));
-      if (g.count >= caps.reduce((a, b) => a + b, 0)) {
-        const filled = [...cur];
-        for (const d of needy) {
-          filled[d] = maxNeeds[d]!;
-        }
-        pushVec(filled);
-        continue;
-      }
-      expandClampGroupStep({
-        g,
-        needy,
-        caps,
-        maxNeeds,
-        nextRaw,
-        pushVec,
-        onTruncated,
-        pos: 0,
-        left: g.count,
-        vec: cur,
-      });
-    }
-    frontier = pruneParetoClampedVectors(nextRaw);
+    frontier = expandClampFrontierForGroup({ g, frontier, maxNeeds, onTruncated });
   }
   return frontier;
 };

@@ -2926,6 +2926,29 @@ const serializePlacementVariantDelta = (
     .map((l) => `${l.liquid}=${l.volumeMicrolitres}`)
     .sort(compareCodeUnits)
     .join(',');
+  const pourableLiquids = (variant.pourableLiquids ?? [])
+    .map((l) => `${l.liquid}=${l.volumeMicrolitres}`)
+    .sort(compareCodeUnits)
+    .join(',');
+  const tankLiquids = (variant.vehicleTankLiquids ?? [])
+    .map((l) => `${l.liquid}=${l.volumeMicrolitres}`)
+    .sort(compareCodeUnits)
+    .join(',');
+  const sealedVessels = (variant.sealedFilledVessels ?? [])
+    .map((v) => `${v.item}:${v.liquid}=${v.volumeMicrolitres}*${v.count}`)
+    .sort(compareCodeUnits)
+    .join(',');
+  const brokenVessels = (variant.brokenFilledVessels ?? [])
+    .map((v) => `${v.item}:${v.liquid}=${v.volumeMicrolitres}*${v.count}`)
+    .sort(compareCodeUnits)
+    .join(',');
+  const locks = [
+    ...variant.doorLocks.map((l) => `dl:${l}`),
+    ...variant.lockedDoorFurniture.map((f) => `ldf:${f}`),
+    ...variant.unlockedKeyedDoors.map((u) => `ukd:${u}`),
+  ]
+    .sort(compareCodeUnits)
+    .join(',');
   const furn = [
     ...variant.removableFurniture.map((f) => `r:${f.furniture}*${f.count}`),
     ...variant.fixedFurniture.map((f) => `f:${f.furniture}*${f.count}`),
@@ -2969,7 +2992,7 @@ const serializePlacementVariantDelta = (
     .sort(compareCodeUnits)
     .join(',');
   const condRem = (variant.conditionalRemovals ?? [])
-    .map((c) => `${c.furniture}[${[...c.blockers].sort(compareCodeUnits).join('+')}]`)
+    .map((c) => `${c.furniture}[${c.blockers.join('+')}]`)
     .sort(compareCodeUnits)
     .join(',');
   const vehicles = variant.vehicles
@@ -2977,7 +3000,7 @@ const serializePlacementVariantDelta = (
     .sort(compareCodeUnits)
     .join(',');
   const children = variant.childGroups.map(childGroupKey).sort(compareCodeUnits).join(',');
-  return `${variant.cableCount}|${items}|${liquids}|${furn}|${condRem}|${vehicles}|${dmg}|${emb}|${rolls}|${blocks}|${actors}|${children}`;
+  return `${variant.cableCount}|${items}|${liquids}|${pourableLiquids}|${tankLiquids}|${sealedVessels}|${brokenVessels}|${locks}|${furn}|${condRem}|${vehicles}|${dmg}|${emb}|${rolls}|${blocks}|${actors}|${children}`;
 };
 
 const fullVariantExecutionSignature = (params: {
@@ -3617,7 +3640,7 @@ const collectRelevantResourceBudgetsAndGroups = (params: {
     for (const opt of budget.options) {
       if (
         opt.items.some((e) => input.index.cableItems.has(e.item) && e.count > 0) ||
-        opt.liquids.some((l) => relevantLiquids.has(l.liquid) && l.volumeMicrolitres > 0) ||
+        (opt.pourableLiquids ?? []).some((l) => relevantLiquids.has(l.liquid) && l.volumeMicrolitres > 0) ||
         opt.subRolls.some((sub) => sub.count > 0 && isBudgetRelevant(sub.budgetId))
       ) {
         rel = true;
@@ -3655,7 +3678,7 @@ const collectRelevantResourceBudgetsAndGroups = (params: {
       if (
         v.cableCount > 0 ||
         hasEmb ||
-        v.liquids.some((l) => relevantLiquids.has(l.liquid) && l.volumeMicrolitres > 0) ||
+        (v.pourableLiquids ?? []).some((l) => relevantLiquids.has(l.liquid) && l.volumeMicrolitres > 0) ||
         v.lootRolls.some((r) => r.rolls > 0 && relevantBudgets.has(r.budgetId)) ||
         v.childGroups.some((c) => isGroupRelevant(c))
       ) {
@@ -3700,7 +3723,7 @@ const formatVariantLiquidsPart = (
   relevantLiquids: ReadonlySet<string>,
 ): string => {
   const totals = new Map<string, number>();
-  for (const liq of variant.liquids) {
+  for (const liq of variant.pourableLiquids ?? []) {
     if (relevantLiquids.has(liq.liquid)) {
       totals.set(liq.liquid, addVol(totals.get(liq.liquid) ?? 0, liq.volumeMicrolitres));
     }
@@ -3920,7 +3943,7 @@ const buildExclusiveResourceSolver = (input: PowerEvaluationInput): ExclusiveRes
       return 0;
     }
     let vol = 0;
-    for (const liq of opt.liquids) {
+    for (const liq of opt.pourableLiquids ?? []) {
       if (liq.liquid === fuelLiquid) {
         vol = addVol(vol, liq.volumeMicrolitres);
       }
@@ -3983,7 +4006,7 @@ const buildExclusiveResourceSolver = (input: PowerEvaluationInput): ExclusiveRes
     }
     const variant = group.variants[vIdx]!;
     let vol = 0;
-    for (const liq of variant.liquids) {
+    for (const liq of variant.pourableLiquids ?? []) {
       if (liq.liquid === fuelLiquid) {
         vol = addVol(vol, liq.volumeMicrolitres);
       }

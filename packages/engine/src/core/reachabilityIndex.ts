@@ -1753,22 +1753,47 @@ const mergeMarginalVehicleFittingPlan = (outcomes: readonly VehicleDrawOutcome[]
 export const vehicleFittingPlan = (registry: Registry, spec: VehicleFittingSpec): readonly VehicleFittingPlan[] =>
   mergeMarginalVehicleFittingPlan(vehicleDrawOutcomes(registry, spec).outcomes);
 
+export interface VehicleCoverSealedVessel {
+  readonly item: string;
+  readonly liquid: string;
+  readonly volumeMicrolitres: number;
+}
+
 export interface VehicleCoverGatedUnlocks {
   readonly items: readonly { readonly item: string; readonly skipVesselLiquid: boolean }[];
   readonly liquids: readonly LiquidAmount[];
+  readonly pourableLiquids: readonly LiquidAmount[];
+  readonly vehicleTankLiquids: readonly LiquidAmount[];
+  readonly sealedFilledVessels: readonly VehicleCoverSealedVessel[];
+}
+
+interface CoverUnlockBucket {
+  readonly items: { readonly item: string; readonly skipVesselLiquid: boolean }[];
+  readonly liquids: LiquidAmount[];
+  readonly pourableLiquids: LiquidAmount[];
+  readonly vehicleTankLiquids: LiquidAmount[];
+  readonly sealedFilledVessels: VehicleCoverSealedVessel[];
 }
 
 const appendStowedCoverUnlocks = (
   index: StaticReachabilityIndex,
   stowed: VehicleStowedEntry,
-  items: { readonly item: string; readonly skipVesselLiquid: boolean }[],
-  liquids: LiquidAmount[],
+  bucket: CoverUnlockBucket,
 ): void => {
   const pushWithLiquid = (itemId: string, fill?: number | readonly [number, number] | undefined) => {
-    items.push({ item: itemId, skipVesselLiquid: true });
+    bucket.items.push({ item: itemId, skipVesselLiquid: true });
     const liq = vesselInitialLiquidForFill(index.registry, itemId, fill);
     if (liq) {
-      liquids.push(liq);
+      bucket.liquids.push(liq);
+      if (index.registry.items.get(itemId)?.vessel?.pour === undefined) {
+        bucket.sealedFilledVessels.push({
+          item: itemId,
+          liquid: liq.liquid,
+          volumeMicrolitres: liq.volumeMicrolitres,
+        });
+      } else {
+        bucket.pourableLiquids.push(liq);
+      }
     }
   };
   pushWithLiquid(stowed.item, stowed.fillRange);
@@ -1781,30 +1806,34 @@ const appendStowedCoverUnlocks = (
   }
 };
 
-const EMPTY_COVER_UNLOCKS: VehicleCoverGatedUnlocks = { items: [], liquids: [] };
+const EMPTY_COVER_UNLOCKS: VehicleCoverGatedUnlocks = {
+  items: [],
+  liquids: [],
+  pourableLiquids: [],
+  vehicleTankLiquids: [],
+  sealedFilledVessels: [],
+};
 
 const buildVehicleCoverUnlocksMap = (
   index: StaticReachabilityIndex,
   plan: readonly VehicleFittingPlan[],
 ): Map<string, VehicleCoverGatedUnlocks> => {
-  const builders = new Map<
-    string,
-    { items: { readonly item: string; readonly skipVesselLiquid: boolean }[]; liquids: LiquidAmount[] }
-  >();
+  const builders = new Map<string, CoverUnlockBucket>();
   for (const covered of plan) {
     if (covered.shutCoverId === undefined) {
       continue;
     }
     let bucket = builders.get(covered.shutCoverId);
     if (!bucket) {
-      bucket = { items: [], liquids: [] };
+      bucket = { items: [], liquids: [], pourableLiquids: [], vehicleTankLiquids: [], sealedFilledVessels: [] };
       builders.set(covered.shutCoverId, bucket);
     }
     if (covered.liquid && covered.liquid.volumeMicrolitres > 0) {
       bucket.liquids.push(covered.liquid);
+      bucket.vehicleTankLiquids.push(covered.liquid);
     }
     for (const stowed of covered.stowed) {
-      appendStowedCoverUnlocks(index, stowed, bucket.items, bucket.liquids);
+      appendStowedCoverUnlocks(index, stowed, bucket);
     }
   }
   const byCover = new Map<string, VehicleCoverGatedUnlocks>();
@@ -1968,6 +1997,7 @@ export interface StaticReachabilityIndex {
   readonly initialLiquidByVessel: ReadonlyMap<string, string>;
   readonly fillableVesselsByLiquid: ReadonlyMap<string, readonly string[]>;
   readonly anyFillableVessels: readonly string[];
+  readonly keysByLock: ReadonlyMap<string, readonly string[]>;
   readonly cableItems: ReadonlySet<string>;
   readonly meleeBlowItems: readonly MeleeBlowItemEntry[];
   readonly cutToolBlowItems: readonly CutToolBlowItemEntry[];
@@ -2183,6 +2213,7 @@ interface ItemCapabilityMaps {
   readonly initialLiquidByVessel: Map<string, string>;
   readonly fillableVesselsByLiquid: Map<string, string[]>;
   readonly anyFillableVessels: string[];
+  readonly keysByLock: Map<string, string[]>;
   readonly cableItems: Set<string>;
   readonly meleeBlowItems: MeleeBlowItemEntry[];
   readonly cutToolBlowItems: CutToolBlowItemEntry[];
@@ -2289,10 +2320,7 @@ const indexVesselItem = (itemId: string, vessel: NonNullable<ItemDef['vessel']>,
   }
 };
 
-const indexUtilityItem = (item: ItemDef, maps: ItemCapabilityMaps): void => {
-  if (item.cable !== undefined) {
-    maps.cableItems.add(item.id);
-  }
+const indexUtilityCombatAndTools = (item: ItemDef, maps: ItemCapabilityMaps): void => {
   const melee = item.weapon?.melee;
   if (melee && melee.impulse > 0) {
     maps.meleeBlowItems.push({
@@ -2310,15 +2338,25 @@ const indexUtilityItem = (item: ItemDef, maps: ItemCapabilityMaps): void => {
   for (const accepted of item.consumableSlot?.accepts ?? []) {
     pushMapList(maps.devicesAcceptingConsumable, accepted, item.id);
   }
-  if (item.vessel) {
-    indexVesselItem(item.id, item.vessel, maps);
-  }
   for (const [quality, level] of Object.entries(item.tool?.qualities ?? {})) {
     pushMapList(maps.itemsByQuality, quality, {
       item: item.id,
       level,
       hasConsumableSlot: item.consumableSlot !== undefined,
     });
+  }
+};
+
+const indexUtilityItem = (item: ItemDef, maps: ItemCapabilityMaps): void => {
+  if (item.cable !== undefined) {
+    maps.cableItems.add(item.id);
+  }
+  indexUtilityCombatAndTools(item, maps);
+  if (item.vessel) {
+    indexVesselItem(item.id, item.vessel, maps);
+  }
+  if (item.key) {
+    pushMapList(maps.keysByLock, item.key.lock, item.id);
   }
   if (item.book) {
     maps.recipesByBook.set(item.id, [...item.book.recipes]);
@@ -2716,6 +2754,7 @@ export const buildStaticIndex = (registry: Registry): StaticReachabilityIndex =>
     initialLiquidByVessel: new Map(),
     fillableVesselsByLiquid: new Map(),
     anyFillableVessels: [],
+    keysByLock: new Map(),
     cableItems: new Set(),
     meleeBlowItems: [],
     cutToolBlowItems: [],
@@ -2779,6 +2818,7 @@ export const buildStaticIndex = (registry: Registry): StaticReachabilityIndex =>
     initialLiquidByVessel: maps.initialLiquidByVessel,
     fillableVesselsByLiquid: maps.fillableVesselsByLiquid,
     anyFillableVessels: maps.anyFillableVessels,
+    keysByLock: maps.keysByLock,
     cableItems: maps.cableItems,
     meleeBlowItems: maps.meleeBlowItems,
     cutToolBlowItems: maps.cutToolBlowItems,
