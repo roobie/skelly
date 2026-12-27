@@ -716,10 +716,10 @@ export class CraftCommands {
     if (!moved) {
       return undefined;
     }
-    // A part the site refuses has no service there, and the row still shows what the site's own work takes.
+    // A site's own work is shown whether or not the part goes there; an add-on's is its own only where it fits.
     const service =
-      this.inventory.vehiclePlacementService(vehicleId, site, moved.uid) ??
-      this.inventory.vehicles.get(vehicleId)?.sites.find(({ id }) => id === site.id)?.service;
+      this.inventory.vehicles.get(vehicleId)?.sites.find(({ id }) => id === site.id)?.service ??
+      this.inventory.vehiclePlacementService(vehicleId, site, moved.uid);
     const job = { operation: request.operation, part: moved.type, ...(spare ? { spare } : {}) };
     const plan = planVehiclePartService(target, job, service?.timeGameMinutes ?? 0);
     const status = toolSkillStatus({ skills: {}, qualities: { ...service?.qualities } }, this.reach(), this.character);

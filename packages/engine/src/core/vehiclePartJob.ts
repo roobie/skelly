@@ -127,7 +127,7 @@ const partServiceRefusal = (
   if (needsLiftingGear(registry, item.type)) {
     return coreMessage(registry, 'partNeedsLifting');
   }
-  const { qualities } = inventory.vehiclePlacementService(vehicleId, target, item.uid)!;
+  const { qualities } = inventory.vehicleAskedService(vehicleId, target, item.uid)!;
   const status = toolSkillStatus({ skills: {}, qualities: { ...qualities } }, context.snapshot, context.character);
   // Whether the car may move is asked before the job, at each resume and, by `finish`, as it ends; a job under way is
   // not held up by somebody passing.

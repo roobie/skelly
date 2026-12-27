@@ -1289,12 +1289,22 @@ export class Inventory {
     target: VehicleWorkTarget,
     itemUid: number,
   ): ReturnType<Inventory['vehicleService']> {
-    if (this.vehiclePlacementRefusal(vehicleId, target, itemUid)) {
-      return undefined;
-    }
+    return this.vehiclePlacementRefusal(vehicleId, target, itemUid)
+      ? undefined
+      : this.vehicleAskedService(vehicleId, target, itemUid);
+  }
+
+  /**
+   * What the work at `target` asks: the site's own, else the add-on part's. Whether the part goes there is not asked, so
+   * a caller that has just had `vehiclePlacementRefusal`'s answer does not have it worked out twice.
+   */
+  vehicleAskedService(
+    vehicleId: number,
+    target: VehicleWorkTarget,
+    itemUid: number,
+  ): ReturnType<Inventory['vehicleService']> {
     const site = this.vehicles.get(vehicleId)!.sites.find(({ id }) => id === target.id);
-    const part = this.registry.items.get(this.itemByUid(itemUid)!.type)!.vehicle!;
-    return site?.service ?? part.service;
+    return site?.service ?? this.registry.items.get(this.itemByUid(itemUid)!.type)!.vehicle!.service;
   }
 
   private supportsVehiclePlacement(
