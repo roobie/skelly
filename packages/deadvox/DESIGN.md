@@ -764,9 +764,10 @@ intentional opportunities to fight from above.
 - **Climbing.** Grabbing a ladder is an explicit interaction, so walking into one
   never catches a player by surprise. A face the player can walk up to works,
   since nothing on a ladder shows a wrong one. The hold keeps its face until
-  release, so that looking around or being centred never inverts the controls,
-  and coming from above takes the face that lets walking into the opening go
-  down. The climber stays centred so the body fits through a hatch, whose lid is
+  release, so that looking around, being centred or grabbing again never inverts
+  the controls. Coming from a landing at the top takes the face that lets walking
+  into the opening go down; a climber caught in the air beside the top has no
+  landing under them, so their own face already climbs down. The climber stays centred so the body fits through a hatch, whose lid is
   hinged clear of both ways off. Saves keep a hold, reached or not, so a resumed
   climb answers the same input. Climbing costs no stamina and ignores sprinting,
   load and injury. See `LadderHold` and `climb` in
@@ -792,9 +793,12 @@ intentional opportunities to fight from above.
   and `refuseForLadder` in `packages/engine/src/game/throwCharge.ts`.
 - **Top and fall.** Roof-edge and hatch ladders must provide a usable transition
   rather than ending in blocked space. Authored routes are proven for the face a
-  piece faces, so the other face may have nothing to step onto past the top;
-  there the climber stays on the ladder and backs off the way they came, rather
-  than walking into a fall. Releasing preserves climb momentum: an upward climber
+  piece faces, so the other face may have nowhere to stand past the top; there
+  the climber stays on the ladder rather than walking into a fall, and backs off
+  the way they came or, where that offers nowhere to stand either, climbs back
+  down, so the top never traps them. A landing is judged by the body that would
+  stand on it, where it is across the rungs, because support or room elsewhere
+  says nothing about that body. Releasing preserves climb momentum: an upward climber
   drifts a little before gravity brings them down, because letting go is not an
   abrupt stop. Climbing down is not a fall, so landing harm begins with release
   rather than the climb above it. See `packages/engine/src/core/ladders.ts`,

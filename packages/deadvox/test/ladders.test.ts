@@ -148,6 +148,7 @@ const holdInHand = (runtime: Runtime, type: string, side?: HandSide): Item => {
   }
   return item;
 };
+const hardLanding = claimed(registry.body, 'player')!.sounds.landing;
 const itemDefs = [...registry.items.values()];
 // The smallest, so it fits the worn pocket a case carries it in.
 const twoHandedType = itemDefs
@@ -180,7 +181,6 @@ const resume = (original: Runtime): Runtime => {
 };
 
 describe('landing sounds', () => {
-  const hardLanding = claimed(registry.body, 'player')!.sounds.landing;
   const ledgeBlocks = 2;
   const jumpMetres = PLAYER.jump ** 2 / (2 * PLAYER.gravityMetresPerSimSecondSquared);
   const senses = claimed(registry.senses, 'player')!;
@@ -337,7 +337,33 @@ describe('ladders', () => {
     const { body } = session;
     expect(body.onGround).toBe(true);
     expect(body.pos[1]).toBeCloseTo(1, 3);
-    expect(runtime.sounds).not.toContain('player_landing_hard');
+    expect(runtime.sounds).not.toContain(hardLanding);
+  });
+
+  it('climbs down when caught on the open side at roof height, clear of the roof', () => {
+    // At the roof's very edge, so the jump clears the ladder's middle while still low enough to reach it.
+    const runtime = houseWithLadder([-0.2, roofTop, 1]);
+    const { session } = runtime;
+    const { body } = session;
+    runtime.advance(10);
+    runtime.set({ ...IDLE, forward: 1, jump: true }, FACING_WEST);
+    const ladderMiddle = LADDER_FOOT[0] + 0.5;
+    for (let frame = 0; frame < 60 && body.pos[0] >= ladderMiddle; frame++) {
+      runtime.advance(1);
+    }
+    expect(body.pos[0]).toBeLessThan(ladderMiddle);
+    expect(body.pos[1]).toBeGreaterThanOrEqual(roofTop);
+    runtime.set({ ...IDLE }, FACING_WEST);
+    expect(session.grabLadder(session.entities.at(-1, roofTop - 1, 0)!)).toBeUndefined();
+    expect(session.ladderHold.on).toBe(true);
+    // Still looking and pressing away from the wall.
+    runtime.set({ ...IDLE, forward: 1, walk: true }, FACING_WEST);
+    runtime.advance(30);
+    expect(session.ladderHold.on).toBe(true);
+    expect(body.pos[1]).toBeLessThan(roofTop);
+    advanceUntilStandingAt(runtime, 1, climbFrames(roofHeight));
+    expect(body.pos[1]).toBeCloseTo(1, 3);
+    expect(runtime.sounds).not.toContain(hardLanding);
   });
 
   it('lets go while jump is held', () => {
@@ -772,9 +798,35 @@ describe('roof hatches', () => {
     session.entities.setOpen(hatch, true);
     expect(session.grabLadder(session.entities.at(0, slab - 1, 1)!)).toBeUndefined();
     runtime.set({ ...IDLE, forward: 1, walk: true }, from.towards);
+    const halfWay = slab / 2;
+    for (let frame = 0; frame < climbFrames(slab) && session.body.pos[1] > halfWay; frame++) {
+      runtime.advance(1);
+    }
+    // Part way down the climber still holds on, no faster than the ladder's climb: it is not falling.
+    const climbSpeed = registry.furniture.get('ladder')!.climbable!.speedMetresPerSimSecond / scale.blockSize;
+    expect(session.ladderHold.on).toBe(true);
+    expect(session.body.onGround).toBe(false);
+    expect(session.body.vel[1]).toBeLessThan(0);
+    expect(session.body.vel[1]).toBeGreaterThanOrEqual(-climbSpeed - 1e-6);
     advanceUntilStandingAt(runtime, 1, climbFrames(slab));
     expect(session.body.pos[1]).toBeCloseTo(1, 3);
-    expect(runtime.sounds).not.toContain('player_landing_hard');
+    expect(runtime.sounds).not.toContain(hardLanding);
+  });
+
+  it('keeps the face it climbs when the ladder is grabbed again', () => {
+    const { hatch, runtime } = underHatch([3, 1, 0.4]);
+    const { session } = runtime;
+    session.entities.setOpen(hatch, true);
+    expect(session.grabLadder(session.entities.at(0, 1, 0)!)).toBeUndefined();
+    runtime.set({ ...IDLE, forward: 1, walk: true }, FACING_WEST);
+    // High enough that the climber is on the ladder's centre line, where its place says nothing about its face.
+    for (let frame = 0; frame < climbFrames(slab) && session.body.pos[1] < 3; frame++) {
+      runtime.advance(1);
+    }
+    expect(session.grabLadder(session.entities.at(0, 2, 0)!)).toBeUndefined();
+    const [, before] = session.body.pos;
+    runtime.advance(10);
+    expect(session.body.pos[1]).toBeGreaterThan(before);
   });
 
   it('keeps a climb from the far side through a save, so the same input goes on up and back down', () => {
@@ -822,6 +874,66 @@ describe('roof hatches', () => {
     expect(session.ladderHold.on).toBe(false);
     expect(session.body.onGround).toBe(true);
     expect(session.body.pos[1]).toBeCloseTo(roofTop, 3);
+  });
+
+  /**
+   * A ladder standing free at x = -2, a cell out from the house's roof edge, with `extra` blocks about its top, and a
+   * climber who has taken it from the roof side and is climbing.
+   */
+  const climbingFreeLadder = (extra: SolidAt) => {
+    const entities = new BlockEntities(registry);
+    for (let y = 1; y < roofTop; y++) {
+      entities.add({ type: 'ladder', pos: [-2, y, 0], size: ladderSize('w'), facing: 'w' });
+    }
+    const runtime = makeRuntime((x, y, z) => house(x, y, z) || extra(x, y, z), [-0.7, 1, 1], entities);
+    const refused = runtime.session.grabLadder(entities.at(-2, 1, 0)!);
+    if (refused) {
+      throw new Error(`Could not grab the ladder fixture: ${refused}`);
+    }
+    runtime.set({ ...IDLE, forward: 1, walk: true }, FACING_WEST);
+    return runtime;
+  };
+  /** Holds `intent`, looking west, until `done` or the time for a climb of `blocks` runs out. */
+  const holdUntil = (runtime: Runtime, intent: Partial<MoveIntent>, blocks: number, done: () => boolean) => {
+    runtime.set({ ...IDLE, walk: true, ...intent }, FACING_WEST);
+    for (let frame = 0; frame < climbFrames(blocks) && !done(); frame++) {
+      runtime.advance(1);
+    }
+    if (!done()) {
+      throw new Error(`The climber never got there; it is at ${runtime.session.body.pos.join(', ')}`);
+    }
+  };
+
+  it('lets a climber back down where a wall keeps them off the only landing', () => {
+    const runtime = climbingFreeLadder((x, y) => x === 0 && y >= roofTop && y < roofTop + 3);
+    runtime.advance(climbFrames(roofHeight));
+    expect(runtime.session.ladderHold.on).toBe(true);
+    expect(runtime.session.body.pos[1]).toBeCloseTo(roofTop, 3);
+    runtime.set({ ...IDLE, forward: 1, walk: true }, FACING_EAST);
+    advanceUntilStandingAt(runtime, 1, climbFrames(roofHeight));
+    expect(runtime.session.body.pos[1]).toBeCloseTo(1, 3);
+    expect(runtime.sounds).not.toContain(hardLanding);
+  });
+
+  it('does not walk a climber off beside a landing that reaches only part of the way across', () => {
+    // Past the ladder on the far side, a rim no wider than the near half of the rungs, clear of the climb up.
+    const runtime = climbingFreeLadder((x, y, z) => x >= -7 && x < -3 && y === roofTop - 1 && z === 0);
+    const { body } = runtime.session;
+    // Nearly up, then across the rungs until the body is wholly beside the rim, and on up there.
+    holdUntil(runtime, { forward: 1 }, roofHeight, () => body.pos[1] >= roofTop - 0.5);
+    holdUntil(runtime, { right: -1 }, 1, () => body.pos[2] - body.halfWidth > 1);
+    holdUntil(runtime, { forward: 1, right: -1 }, 1, () => body.pos[1] >= roofTop - 1e-3);
+    expect(runtime.session.ladderHold.on).toBe(true);
+    expect(body.pos[2] - body.halfWidth).toBeGreaterThan(1);
+
+    runtime.set({ ...IDLE, forward: 1, walk: true }, FACING_WEST);
+    let [, lowest] = body.pos;
+    for (let frame = 0; frame < climbFrames(1) && body.pos[0] > -4; frame++) {
+      runtime.advance(1);
+      lowest = Math.min(lowest, body.pos[1]);
+    }
+    expect(lowest).toBeCloseTo(roofTop, 3);
+    expect(body.onGround).toBe(true);
   });
 
   it('is picked through the ladder by a climber, shut from below and open from above, while the ground picks the ladder', () => {

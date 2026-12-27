@@ -157,6 +157,7 @@ import {
   CONTACT_SKIN,
   type PhysicsParams,
   stepBody,
+  terrainHits,
 } from '../core/physics.ts';
 import { playerAdsPose } from '../core/playerAdsPose.ts';
 import { PlayerCombat } from '../core/playerCombat.ts';
@@ -1984,7 +1985,7 @@ export const createSession = (options: SessionOptions) => {
       entities,
       body,
       inventory,
-      isSolid: (x, y, z) => physicalSolid(x, y, z),
+      collides: (at) => terrainHits(at, { ...physics, isSolid }),
       reachBelow: physics.stepHeight,
       reach: Player.reach / s,
       bodyMassKg: Player.bodyMassKg,

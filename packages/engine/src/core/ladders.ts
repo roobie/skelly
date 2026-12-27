@@ -10,8 +10,7 @@ import { dominantSide, offSide } from './character.ts';
 import { coreMessage } from './coreText.ts';
 import type { HandHold, HandSide, Inventory } from './inventory.ts';
 import { defOf, type Item } from './items.ts';
-import type { Body } from './physics.ts';
-import type { SolidAt } from './raycast.ts';
+import { type Body, CONTACT_SKIN } from './physics.ts';
 import type { Facing } from './templates.ts';
 
 /** The horizontal direction a facing points, as [x, z]; north is -z (coords.ts, `WORLD_NORTH`). */
@@ -74,8 +73,8 @@ export interface LadderGrip {
   /** The horizontal direction the held face points, as [x, z]. */
   readonly outward: readonly [number, number];
   /**
-   * Set at the top of a face whose way over has nothing to stand on, which would walk a climber into a fall: whether the
-   * face the climber came up has something to step back onto.
+   * Set at the top of a face whose way over offers nowhere to stand, which would walk a climber into a fall: whether the
+   * face the climber came up does.
    */
   readonly deadEnd?: { readonly wayBack: boolean } | undefined;
 }
@@ -131,7 +130,8 @@ export interface LadderHoldOptions {
   readonly entities: BlockEntities;
   readonly body: Body;
   readonly inventory: Inventory;
-  readonly isSolid: SolidAt;
+  /** Whether a body where it stands is inside the world, by the geometry its movement meets. */
+  readonly collides: (body: Body) => boolean;
   /** Blocks under the feet a ladder still holds the body: a step's height. */
   readonly reachBelow: number;
   /** Blocks from a grabbed ladder's centre the player walks before letting go of it. */
@@ -219,7 +219,10 @@ export class LadderHold implements HandHold {
     return this.on && defOf(this.options.inventory.registry, item.type).twoHanded === true;
   }
 
-  /** F at a ladder grabs it, the climb starting once the body reaches it; returns why not. */
+  /**
+   * F at a ladder grabs it, the climb starting once the body reaches it; returns why not. A climber keeps its face: on
+   * the centre line its place no longer says which it took.
+   */
   grab(entity: BlockEntity): string | undefined {
     const { inventory } = this.options;
     if (this.options.entities.carrying()) {
@@ -228,6 +231,9 @@ export class LadderHold implements HandHold {
     const reserved = this.options.entities.useRefusal(entity);
     if (reserved) {
       return reserved;
+    }
+    if (this.on) {
+      return undefined;
     }
     const reached = this.reached();
     this.hold = reached ? { on: true, side: this.sideToTake(reached) } : { on: false, grabbed: entity };
@@ -242,14 +248,14 @@ export class LadderHold implements HandHold {
     }
     const outward = [-ox, -oz] as const;
     const atTop = this.options.body.pos[1] >= ladder.pos[1] + ladder.size[1] - AT_TOP;
-    if (!atTop || this.footingBeside(ladder, [ox, oz])) {
+    if (!atTop || this.landing(ladder, [ox, oz])) {
       return { outward };
     }
-    return { outward, deadEnd: { wayBack: this.footingBeside(ladder, outward) } };
+    return { outward, deadEnd: { wayBack: this.landing(ladder, outward) } };
   }
 
   /**
-   * The face the body takes when the hold reaches `piece`: the one it is on, or, coming from above onto the ladder's
+   * The face the body takes when the hold reaches `piece`: the one it is on, or, coming from a landing at the ladder's
    * top, the far one, so that moving on into the opening climbs down. A body level with the ladder's middle takes the
    * front.
    */
@@ -257,29 +263,30 @@ export class LadderHold implements HandHold {
     const { pos } = this.options.body;
     const [ox, oz] = ladderOutward(piece.facing);
     const out = (pos[0] - (piece.pos[0] + piece.size[0] / 2)) * ox + (pos[2] - (piece.pos[2] + piece.size[2] / 2)) * oz;
-    const fromAbove = pos[1] >= piece.pos[1] + piece.size[1] - AT_TOP;
-    return (fromAbove ? -out : out) < -AT_TOP ? 'back' : 'front';
+    if (Math.abs(out) <= AT_TOP) {
+      return 'front';
+    }
+    const [side, far] = out > 0 ? (['front', 'back'] as const) : (['back', 'front'] as const);
+    const toward = out > 0 ? ([ox, oz] as const) : ([-ox, -oz] as const);
+    const fromLanding = pos[1] >= piece.pos[1] + piece.size[1] - AT_TOP && this.landing(piece, toward);
+    return fromLanding ? far : side;
   }
 
-  /** Whether there is ground near the top of `ladder` to stand on just past it, toward `[dx, dz]`. */
-  private footingBeside(ladder: BlockEntity, [dx, dz]: readonly [number, number]): boolean {
-    const { body, isSolid, reachBelow } = this.options;
-    const halfX = body.halfWidth;
-    const halfZ = body.halfDepth ?? halfX;
-    // Where the body first stands clear of the ladder's cells.
-    const cx = ladder.pos[0] + ladder.size[0] / 2 + dx * (ladder.size[0] / 2 + halfX);
-    const cz = ladder.pos[2] + ladder.size[2] / 2 + dz * (ladder.size[2] / 2 + halfZ);
+  /**
+   * Whether the climber can stand just past `ladder` toward `[dx, dz]`, where it is across the rungs: clear at the
+   * ladder's top or a step up, with something under it no further than a step below the top.
+   */
+  private landing(ladder: BlockEntity, [dx, dz]: readonly [number, number]): boolean {
+    const { body, collides, reachBelow } = this.options;
+    const past = (axis: 0 | 2, toward: number, half: number): number =>
+      toward === 0
+        ? body.pos[axis]
+        : ladder.pos[axis] + ladder.size[axis] / 2 + toward * (ladder.size[axis] / 2 + half);
+    const x = past(0, dx, body.halfWidth);
+    const z = past(2, dz, body.halfDepth ?? body.halfWidth);
     const top = ladder.pos[1] + ladder.size[1];
-    for (let y = Math.floor(top - reachBelow) - 1; y < top + reachBelow; y++) {
-      for (let z = Math.floor(cz - halfZ); z < cz + halfZ; z++) {
-        for (let x = Math.floor(cx - halfX); x < cx + halfX; x++) {
-          if (isSolid(x, y, z)) {
-            return true;
-          }
-        }
-      }
-    }
-    return false;
+    const at = (y: number): boolean => collides({ ...body, pos: [x, y, z] });
+    return at(top - reachBelow - 2 * CONTACT_SKIN) && !(at(top) && at(top + reachBelow));
   }
 
   /** Lets go of a ladder that is being removed, so the hold never names a missing piece. */
