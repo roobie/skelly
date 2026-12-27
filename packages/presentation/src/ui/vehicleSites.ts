@@ -15,9 +15,13 @@ import type { Session } from '@skelly/engine/session';
 import { coreLabel, coreMessage, countText, fillText, tankText, volumeText } from '@skelly/engine/text';
 import {
   copyVehicleWorkPlacement,
+  type DrivePlace,
   engineOf,
+  type MissingForDrive,
+  missingForDrive,
   projectVehicleParts,
   type ReadonlyView,
+  type StarterRefusal,
   starterRefusal,
   startMicrojoules,
   type VehicleView,
@@ -63,8 +67,10 @@ export interface VehicleSiteSource {
     placement: Placement,
     part: { readonly itemUid: number } | { readonly type: string } | { readonly mount: string },
   ) => { readonly position: Triple; readonly size: Triple } | undefined;
-  /** Why the starter would be refused, in words; a running engine never is. */
-  readonly refusal: (vehicleId: number) => string | undefined;
+  /** Why the starter would be refused; a running engine never is. */
+  readonly refusal: (vehicleId: number) => StarterRefusal | undefined;
+  /** What the build lacks to drive, running or not. */
+  readonly missing: (vehicleId: number) => MissingForDrive | undefined;
   /** Changes whenever what a vehicle's sites show may have, a tank's burnt fuel included. */
   readonly version: (vehicleId: number) => unknown;
 }
@@ -136,6 +142,8 @@ export const vehicleSiteSource = (
     );
     return type && shaped(type.id);
   };
+  // The screen asks on every redraw, and the answer changes only with what a build is made of.
+  let diagnosed: { vehicleId: number; built: number; missing: MissingForDrive | undefined } | undefined;
   return {
     registry,
     vehicle: (vehicleId) => inventory.vehicles.get(vehicleId),
@@ -181,8 +189,15 @@ export const vehicleSiteSource = (
     },
     refusal: (vehicleId) => {
       const running = inventory.vehicles.driven(vehicleId)?.powertrain?.running;
-      const refusal = running ? undefined : starterRefusal(registry, inventory.vehicles.get(vehicleId)!);
-      return refusal && coreMessage(registry, refusal);
+      return running ? undefined : starterRefusal(registry, inventory.vehicles.get(vehicleId)!);
+    },
+    missing: (vehicleId) => {
+      const built = inventory.vehicles.builtRevision;
+      if (diagnosed?.vehicleId !== vehicleId || diagnosed.built !== built) {
+        const missing = missingForDrive(registry, inventory.vehicles.get(vehicleId)!);
+        diagnosed = { vehicleId, built, missing };
+      }
+      return diagnosed.missing;
     },
     version: (vehicleId) => {
       const vehicle = inventory.vehicles.get(vehicleId)!;
@@ -337,7 +352,8 @@ const vacantSite = (
     name,
     mount,
     timeGameMinutes,
-  }: { placement: Placement; name: string; mount: string; timeGameMinutes: number },
+    fault,
+  }: { placement: Placement; name: string; mount: string; timeGameMinutes: number; fault: Pick<WorkSite, 'fault'> },
 ): WorkSite => {
   const { source } = context;
   const target = targetAt(context, placement);
@@ -347,6 +363,7 @@ const vacantSite = (
     name,
     // A near miss has another part's shape, so it never marks the place.
     ...anchorAt(context, placement, first === undefined ? { mount } : { itemUid: first }),
+    ...fault,
     kept: true,
   };
   return judgedWhenRead(site, () => {
@@ -374,6 +391,51 @@ const vacantSite = (
   });
 };
 
+const vehicleText = (registry: Registry) => claimed(registry.ui, 'interface')!.screenText.vehicle;
+
+/** The mark an empty place carries when the build lacks its part to drive. */
+const driveFaults = ({ source, vehicleId }: Context): ((siteId: string) => Pick<WorkSite, 'fault'>) => {
+  const missing = source.missing(vehicleId);
+  const lacking = new Set([...(missing?.shared ?? []), ...(missing?.alternatives ?? [])].map(({ id }) => id));
+  const fault = { label: vehicleText(source.registry).missingForDrive, detail: undefined };
+  return (siteId) => (lacking.has(siteId) ? { fault } : {});
+};
+
+/**
+ * What the build lacks to drive, as one line; none where nothing is, or the engine is all it lacks and another line
+ * names that already.
+ */
+const driveLine = ({ source, vehicleId, vehicle }: Context, engineNamed: boolean): string | undefined => {
+  const missing = source.missing(vehicleId);
+  if (!missing) {
+    return undefined;
+  }
+  const { registry } = source;
+  const text = vehicleText(registry);
+  const sites = new Map(vehicle.sites.map(({ id, site }) => [id, site]));
+  const named = ({ id, part }: DrivePlace): string => {
+    const site = sites.get(id);
+    return site ? vehicleSiteName(registry, site) : registry.items.get(part)!.name;
+  };
+  const shared = missing.shared
+    .filter(({ part }) => !(engineNamed && registry.items.get(part)!.vehicle!.engine))
+    .map(named);
+  const choices = missing.alternatives.map(named);
+  const either = choices.length > 0 ? [choices.reduce((list, part) => fillText(text.partChoice, { list, part }))] : [];
+  const places = [...shared, ...either];
+  return places.length > 0
+    ? fillText(text.noDrive, { parts: places.reduce((list, part) => fillText(text.partList, { list, part })) })
+    : undefined;
+};
+
+/** The starter's refusal and then what the build lacks to drive. */
+const statusOf = (context: Context): string[] => {
+  const { source, vehicleId } = context;
+  const refusal = source.refusal(vehicleId);
+  const lines = [refusal && coreMessage(source.registry, refusal), driveLine(context, refusal === 'noEngine')];
+  return lines.filter((line) => line !== undefined);
+};
+
 /**
  * A build's work sites: its authored sites, the fitted add-ons no authored site covers, and the place of a held job
  * neither covers. The held job's site leads. An empty site that takes no parts isn't listed.
@@ -385,6 +447,7 @@ const sitesOf = (context: Context): WorkSite[] => {
   const held = job?.kind === 'partService' && job.site.kind === 'vehicle' ? { ...job, target: job.site.target } : null;
   const fittings = new Map(vehicle.fittings.map((fitting) => [fitting.id, fitting]));
   const start = startOf(registry, vehicle);
+  const faultAt = driveFaults(context);
   const authored = vehicle.sites.flatMap((site): WorkSite[] => {
     const fitted = fittings.get(site.id);
     const { service } = site;
@@ -398,14 +461,14 @@ const sitesOf = (context: Context): WorkSite[] => {
     }
     if (isHeld) {
       return [
-        judgedWhenRead({ id: site.id, name, ...anchorAt(context, site, { type: held.part }), kept: true }, () =>
-          heldServices(context),
+        judgedWhenRead(
+          { id: site.id, name, ...anchorAt(context, site, { type: held.part }), ...faultAt(site.id), kept: true },
+          () => heldServices(context),
         ),
       ];
     }
-    return [
-      vacantSite(context, { placement: site, name, mount: service.mount, timeGameMinutes: service.timeGameMinutes }),
-    ];
+    const { mount, timeGameMinutes } = service;
+    return [vacantSite(context, { placement: site, name, mount, timeGameMinutes, fault: faultAt(site.id) })];
   });
   const sited = new Set(vehicle.sites.map(({ id }) => id));
   const addOns = vehicle.fittings
@@ -431,6 +494,7 @@ const sitesOf = (context: Context): WorkSite[] => {
         site: registry.items.get(held.part)!.name,
       }),
       ...anchorAt(context, held.target, { type: held.part }),
+      ...faultAt(held.target.id),
       kept: true,
     };
     sites.push(judgedWhenRead(site, () => heldServices(context)));
@@ -448,7 +512,7 @@ export const vehicleSites = (source: VehicleSiteSource): WorkSiteProducer => {
     serves: (target) => contextOf(target) !== undefined,
     name: (target) => vehicleName(source.registry, contextOf(target)!.vehicle),
     sites: (target) => sitesOf(contextOf(target)!),
-    status: (target) => source.refusal(contextOf(target)!.vehicleId),
+    status: (target) => statusOf(contextOf(target)!),
     drawState: (target) => source.version(contextOf(target)!.vehicleId),
   };
 };

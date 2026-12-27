@@ -46,8 +46,8 @@ export interface CraftWorldView {
  * which a site without work has none of.
  */
 export interface CraftPartsView {
-  /** The model's one line about itself; none says nothing. */
-  status?: string | undefined;
+  /** The model's lines about itself, in order; none says nothing. */
+  status: readonly string[];
   workable: readonly WorkSite[];
   others: readonly WorkSite[];
   othersOpen: boolean;
@@ -317,7 +317,7 @@ const partsReviewTemplate = (
   html`<article class="craft-recipe" data-recipe=${parts.service?.id ?? nothing}>
     <div class="craft-review-scroll">
       <div class="craft-parts-pane">${targetTemplate(world, actions, text, parts)}<div class="craft-requirements">
-        ${parts.status === undefined ? nothing : html`<div class="craft-gap craft-status">${parts.status}</div>`}
+        ${parts.status.map((line) => html`<div class="craft-gap craft-status">${line}</div>`)}
         ${slotList(parts, actions, text)}
         ${slotSection(parts, actions, text)}
       </div></div>

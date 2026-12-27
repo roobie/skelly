@@ -93,6 +93,12 @@ const UiScreenTextSchema = strictObject({
     /** A vessel in one hand while the other holds one too, as the item of a pour. */
     vesselInHand: ['item', 'hand'],
     empty: ['site'],
+    /** The line naming what a build lacks to drive, and how its places are listed: in turn, or any one of several. */
+    noDrive: ['parts'],
+    partList: ['list', 'part'],
+    partChoice: ['list', 'part'],
+    /** The mark on an empty place that line names. */
+    missingForDrive: [],
     noPart: [],
     cancel: [],
   }),

@@ -72,8 +72,8 @@ export interface WorkSiteProducer {
   /** The name the review's heading gives a served target. */
   readonly name: (target: WorkTarget) => string;
   readonly sites: (target: WorkTarget) => WorkSite[];
-  /** One line about the whole model, over its sites; none says nothing. */
-  readonly status?: (target: WorkTarget) => string | undefined;
+  /** Lines about the whole model, over its sites, in order; none says nothing. */
+  readonly status?: (target: WorkTarget) => readonly string[];
   /** What the target's sites show beyond the screen's own choices, so a change to it redraws the review. */
   readonly drawState: (target: WorkTarget) => unknown;
 }
@@ -88,7 +88,7 @@ export const eitherSites = (...producers: readonly WorkSiteProducer[]): WorkSite
     serves: (target) => serving(target) !== undefined,
     name: (target) => serving(target)?.name(target) ?? '',
     sites: (target) => serving(target)?.sites(target) ?? [],
-    status: (target) => serving(target)?.status?.(target),
+    status: (target) => serving(target)?.status?.(target) ?? [],
     drawState: (target) => serving(target)?.drawState(target),
   };
 };
