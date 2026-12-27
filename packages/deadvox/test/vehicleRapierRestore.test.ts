@@ -3,8 +3,9 @@
  * from, and the ground under a moving car may change.
  */
 
+import type { Vec3 } from '@skelly/engine/internal/core/coords.ts';
 import { VIEW_RADIUS_BOUNDS_M } from '@skelly/engine/session';
-import type { DriveInput, MotionStep } from '@skelly/engine/vehicles';
+import type { DriveInput, MotionStep, ObstacleSource } from '@skelly/engine/vehicles';
 import { chunksFor, toChunk, World } from '@skelly/engine/world';
 import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -24,10 +25,10 @@ import {
   flat,
   loadSolver,
   poseOfPlacement,
-  reshape,
   throwAt,
   unitOf,
   walled,
+  worldPoints,
 } from './vehicleRapierSupport.ts';
 import { DRIVES, type Drive, type DriveName, editableGround, voxelCells } from './vehicleRestoreDrives.ts';
 import { api, GROUND_BLOCK, HARD, parkedCars, sharedRegistry, sourceOf } from './vehicleTestSupport.ts';
@@ -307,12 +308,133 @@ const heldAtPost = (contactModel?: ContactModelName) => {
   return driven;
 };
 
+/** Gives the moving car of `driven` the shape of `to`, the same build standing otherwise, which must be taken. */
+const reshape = (driven: Driven, to: ReturnType<typeof shutSaloon>): void => {
+  if (driven.port.reshape(1, to.vehicle)) {
+    throw new Error('The car refused the shape');
+  }
+};
+
+/** The corners of the door's envelope in the world, as `driven` lies. */
+const doorPoints = (driven: Driven): Vector3[] => {
+  const { x, y, z } = bodyOf(driven).translation();
+  const turn = bodyOf(driven).rotation();
+  const { points } = driven.port.envelopes().find(({ fittingId, part }) => fittingId === DOOR && part === 'body')!;
+  return points.map(([px, py, pz]) =>
+    new Vector3(px, py, pz).applyQuaternion(new Quaternion(turn.x, turn.y, turn.z, turn.w)).add(new Vector3(x, y, z)),
+  );
+};
+
+/** A box standing where `boxes` says, which may change, as the only thing about the car. */
+const standingThings = () => {
+  const things: { centre: Vec3; half: Vec3 }[] = [];
+  let changed = false;
+  const source: ObstacleSource = {
+    changed: () => {
+      const was = changed;
+      changed = false;
+      return was;
+    },
+    near: () => ({
+      obstacles: things.map(({ centre, half }, index) => ({
+        key: `thing:${index}`,
+        signature: centre.join(),
+        build: false,
+        shapes: [{ kind: 'box', centre, half, yaw: 0 }],
+      })),
+      examined: things.length,
+    }),
+  };
+  const stand = (centre: Vec3, half: Vec3) => {
+    things.push({ centre, half });
+    changed = true;
+  };
+  return { source, stand, clear: () => void things.splice(0) };
+};
+
+const parkedOnFlat = (car: ReturnType<typeof shutSaloon>, obstacles?: ObstacleSource, source = flat()) => {
+  const driven = driveCar(car, source, { registry, ...(obstacles && { obstacles }) });
+  driven.run(seconds(2));
+  return driven;
+};
+
+/** The middle of where the open door stands, read off a car of its own. */
+const whereDoorOpens = (): Vec3 => {
+  const probe = parkedOnFlat(openSaloon());
+  const points = doorPoints(probe);
+  probe.port.release();
+  const middle = points.reduce((sum, point) => sum.add(point), new Vector3()).divideScalar(points.length);
+  return [middle.x, middle.y, middle.z];
+};
+
+describe('a moving car asked for a doorway something stands in', () => {
+  it.each(['ground', 'a thing'] as const)('is refused it by %s, and nothing changes', (what) => {
+    const [x, y, z] = whereDoorOpens();
+    const column = [x, z].map((value) => Math.floor(value / scale.blockSize));
+    let raised = false;
+    const things = standingThings();
+    const ground = sourceOf((bx, bz) => GROUND_BLOCK + (raised && bx === column[0] && bz === column[1] ? 4 : 0), HARD);
+    const driven = parkedOnFlat(shutSaloon(), things.source, ground);
+    if (what === 'ground') {
+      raised = true;
+    } else {
+      things.stand([x, y, z], [0.1, 0.5, 0.1]);
+    }
+    const before = saveOf(driven);
+    const hulls = hullsOf(driven);
+    expect(driven.port.reshape(1, openSaloon().vehicle)).toBe('inTheWay');
+    expect(saveOf(driven)).toEqual(before);
+    expect(hullsOf(driven)).toEqual(hulls);
+
+    raised = false;
+    things.clear();
+    reshape(driven, openSaloon());
+    driven.port.release();
+  });
+
+  it('is let shut a door off a thing that appeared through it', () => {
+    const probe = parkedOnFlat(openSaloon());
+    const tip = doorPoints(probe).toSorted((a, b) => a.x - b.x)[0]!;
+    probe.port.release();
+    const things = standingThings();
+    const driven = parkedOnFlat(openSaloon(), things.source);
+    things.stand([tip.x, tip.y, tip.z], [0.06, 0.06, 0.06]);
+    driven.step({});
+    expect(saveOf(driven).port.obstacles.map(({ wall }) => wall !== null)).toEqual([true]);
+    reshape(driven, shutSaloon());
+    driven.step({});
+    expect(saveOf(driven).port.obstacles.map(({ wall }) => wall !== null)).toEqual([false]);
+    driven.port.release();
+  });
+
+  it('is not let open a door into the wall kept up for what another part of the car cuts', () => {
+    const shut = parkedOnFlat(shutSaloon());
+    const [shutDoor, body] = [doorPoints(shut), worldPoints(shut, shut.step({}).pose)];
+    shut.port.release();
+    const [x, y, z] = whereDoorOpens();
+    // The door's side of the car, and a way along it behind the door.
+    const side = Math.sign(z - shutDoor[0]!.z);
+    const flank = Math.max(...body.map((point) => point.z * side)) * side;
+    const behind = Math.min(...shutDoor.map((point) => point.x), x) - 0.8;
+
+    const things = standingThings();
+    const driven = parkedOnFlat(shutSaloon(), things.source);
+    things.stand([behind, y, flank + side * 0.1], [0.2, 0.4, 0.25]);
+    driven.step({});
+    expect(saveOf(driven).port.obstacles.map(({ wall }) => wall !== null)).toEqual([true]);
+    const before = saveOf(driven);
+    expect(driven.port.reshape(1, openSaloon().vehicle)).toBe('inTheWay');
+    expect(saveOf(driven)).toEqual(before);
+    driven.port.release();
+  });
+});
+
 describe('a moving car given the shape of another doorway', () => {
   it('meets with the new door what the shut car passes, on the first step too', () => {
     const [passing, opened] = [settled(shutSaloon()), settled(shutSaloon())];
     throwAt(passing, AT_POST);
     throwAt(opened, AT_POST);
-    reshape(opened, shutSaloon(), openSaloon());
+    reshape(opened, openSaloon());
     const [clear, caught] = [passing.step(), opened.step()];
     expect(caught.pose.position.x).toBeLessThan(clear.pose.position.x - 0.05);
     const [on, held] = [passing.run(5), opened.run(5)];
@@ -325,7 +447,7 @@ describe('a moving car given the shape of another doorway', () => {
     const driven = heldAtPost();
     expect(contactsOfDoor(driven)).toBeGreaterThan(0);
     const before = driven.step({ throttle: 1 });
-    reshape(driven, openSaloon(), shutSaloon());
+    reshape(driven, shutSaloon());
     const after = driven.step({ throttle: 1 });
     expect(contactsOfDoor(driven)).toBe(0);
     expect(after.velocity.x).toBeGreaterThan(before.velocity.x);
@@ -334,8 +456,8 @@ describe('a moving car given the shape of another doorway', () => {
   });
 
   it('keeps its body, motion, colliders and contact history, and holds the new hulls', () => {
-    const made = settled(openSaloon());
-    const driven = settled(shutSaloon());
+    const made = parkedOnFlat(openSaloon());
+    const driven = parkedOnFlat(shutSaloon());
     driven.run(seconds(1), TURNING);
     const factsOf = () => {
       const body = bodyOf(driven);
@@ -353,7 +475,7 @@ describe('a moving car given the shape of another doorway', () => {
       };
     };
     const before = factsOf();
-    reshape(driven, shutSaloon(), openSaloon());
+    reshape(driven, openSaloon());
     expect(factsOf()).toEqual(before);
     expect(hullsOf(driven)).toEqual(hullsOf(made));
     made.port.release();
@@ -374,7 +496,7 @@ describe('a moving car given the shape of another doorway', () => {
       throwAt(original, AT_POST);
     }
     const unchanged = hullsOf(original);
-    reshape(original, from(), to());
+    reshape(original, to());
     const saved = saveOf(original);
     const changed = hullsOf(original);
     expect(changed).not.toEqual(unchanged);

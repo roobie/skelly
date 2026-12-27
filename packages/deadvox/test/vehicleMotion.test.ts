@@ -145,6 +145,7 @@ const scriptedPort = () => {
       steps.push({ request, pose, heldUp, low: request.powertrain?.state().low });
       return { pose, velocity, heldUp, wheels: [] };
     },
+    reshape: () => undefined,
     wheelSpeeds: () => new Array<number>(car!.wheels).fill(0),
     snapshot: () => ({ pose: car!.pose, speed: car!.speed, steps: car!.steps }),
     restore(state) {

@@ -629,6 +629,12 @@ draws it between the last two physics steps, so the frame rate shows in the pict
   drawn out, because a box costs the solver almost nothing to meet. It stands only while the car cuts what it stands for,
   and then that is solid again at its own shape, so no unseen wall is left to drive into. The wheels do not stand on it
   (`packages/deadvox/src/vehicleMotion/obstacleColliders.ts`, `ObstacleColliders`).
+- **A moving car takes a new shape only where it fits.** Posing a part gives its colliders new hulls, so the body, its
+  mass and its motion carry on. A hull fills the hollows of its pieces, which the swing of the pieces does not look at,
+  so the new hulls are also held against the ground, the things standing about and any wall that stays, and one that
+  would push them further in is refused before anything changes: the solver would answer the overlap with a kick
+  (`packages/deadvox/src/vehicleMotion/rapierPort.ts`, `createRapierPort`). See
+  `test/vehicleRapierRestore.test.ts`.
 - **Wheels stand on ground and builds, not on fixtures.** The suspension casts see builds at rest but pass through
   furniture, doors and windows, so a car is stopped by a barricade rather than lifted onto it
   (`packages/deadvox/src/vehicleMotion/collisionGroups.ts`).
