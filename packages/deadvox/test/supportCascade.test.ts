@@ -457,9 +457,7 @@ describe('support cascade', () => {
         facing: 'n',
       });
       expect(session.seat.sit(car)).toBe('seated');
-      session.sim.scheduler.advance(step);
     } else {
-      // Noclip goes off right after the first step that leaves the rubble, with no tick between.
       for (let steps = 0; steps < 600 && inside(); steps++) {
         if (way === 'flying') {
           session.sim.scheduler.advance(step);
@@ -468,6 +466,7 @@ describe('support cascade', () => {
         }
       }
     }
+    // Noclip goes off right after what took them out of the rubble, with no tick between.
     expect(inside()).toBe(false);
     noclip = false;
     intent = IDLE;

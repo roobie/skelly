@@ -1175,6 +1175,7 @@ export const createSession = (options: SessionOptions) => {
       stanceController = createStanceController(playerStance);
       body.height = Player.height / s;
       playerChestMetres = chests.standing;
+      settleBurial();
     }
     return outcome;
   };
@@ -4844,13 +4845,19 @@ export const createSession = (options: SessionOptions) => {
           return seatRefusalText(registry, refusal);
         }
         const outcome = playerSeat.move(vehicleId, from, to, body);
+        settleBurial();
         return outcome === 'moved' ? undefined : seatRefusalText(registry, outcome);
       },
       /** Gets the player out beside the seat's build through the doorway, unless they cannot act. */
       leave: (at: SeatDoorway): LeaveOutcome => {
         // A replay runs the command past the router's refusal of input.
         const refusal = sim.dead?.cause ?? sim.body.actionRefusal;
-        return refusal === undefined ? playerSeat.leave(body, at) : { refusal };
+        if (refusal !== undefined) {
+          return { refusal };
+        }
+        const outcome = playerSeat.leave(body, at);
+        settleBurial();
+        return outcome;
       },
       /** Starts opening or shutting the door of the doorway, as a tap on it does. */
       door: (at: SeatDoorway): DoorOutcome => {
