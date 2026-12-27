@@ -845,33 +845,22 @@ const canPlaceVehicleFitting = (registry: Registry, part: string): boolean => {
   return Boolean(item?.vehicle && item.model !== undefined && registry.models.get(item.model)?.parts);
 };
 
-const EMPTY_ADDON_CLEARANCE: ReadonlyMap<string, ReadonlyMap<string, number>> = new Map();
-
-const addonHostClearanceSignature = (
-  registry: Registry,
-  fittings: readonly VehicleFittingDef[],
-): ReadonlyMap<string, ReadonlyMap<string, number>> => {
-  if (!fittings.some((f) => hasAddonHostCapability(registry, f.part))) {
-    return EMPTY_ADDON_CLEARANCE;
-  }
-  const cell = claimed(registry.inventory, 'player')?.cellMetres;
-  if (cell === undefined || !fittings.every((f) => canPlaceVehicleFitting(registry, f.part))) {
-    return EMPTY_ADDON_CLEARANCE;
-  }
-  const placed = fittings.map((f) => placeFitting(registry, f));
-  const out = new Map<string, ReadonlyMap<string, number>>();
-  for (const f of fittings) {
-    for (const cap of registry.items.get(f.part)?.vehicle?.capabilities ?? []) {
-      if (!Object.hasOwn(VEHICLE_ADDON_FACES, cap)) {
-        continue;
-      }
-      const region = placementRegion(placed, f.id, cell, { requires: cap as AddonHostCapability });
-      if (region) {
-        out.set(`${f.id}\0${cap}`, region.clearance);
+const addonObstructorsDominated = (
+  a: ReadonlyMap<string, ReadonlySet<string>>,
+  b: ReadonlyMap<string, ReadonlySet<string>>,
+): boolean => {
+  for (const [hostId, obsB] of b) {
+    const obsA = a.get(hostId);
+    if (!obsA) {
+      return false;
+    }
+    for (const obsId of obsA) {
+      if (!obsB.has(obsId)) {
+        return false;
       }
     }
   }
-  return out;
+  return true;
 };
 
 const clearanceRegionReduced = (
@@ -915,15 +904,66 @@ const collectAddonHostObstructors = (params: {
 
 const EMPTY_ADDON_OBSTRUCTORS: ReadonlyMap<string, ReadonlySet<string>> = new Map();
 
+const candidateAddonHostPartsForFitting = (registry: Registry, f: VehicleFittingDef): readonly string[] => {
+  const parts: string[] = [];
+  if (hasAddonHostCapability(registry, f.part) && canPlaceVehicleFitting(registry, f.part)) {
+    parts.push(f.part);
+  }
+  const mount = f.service?.mount;
+  if (mount !== undefined) {
+    for (const item of registry.items.values()) {
+      if (
+        item.id !== f.part &&
+        item.vehicle?.mount === mount &&
+        hasAddonHostCapability(registry, item.id) &&
+        canPlaceVehicleFitting(registry, item.id)
+      ) {
+        parts.push(item.id);
+      }
+    }
+  }
+  return parts;
+};
+
+const collectFittingCandidateObstructors = (params: {
+  readonly registry: Registry;
+  readonly fitting: VehicleFittingDef;
+  readonly parts: readonly string[];
+  readonly placed: readonly ReturnType<typeof placeFitting>[];
+  readonly placedById: ReadonlyMap<string, ReturnType<typeof placeFitting>>;
+  readonly cell: number;
+}): ReadonlySet<string> => {
+  const { registry, fitting, parts, placed, placedById, cell } = params;
+  const obstructors = new Set<string>();
+  for (const part of parts) {
+    const placedHost =
+      part === fitting.part ? placedById.get(fitting.id) : placeFitting(registry, { ...fitting, part });
+    if (!placedHost) {
+      continue;
+    }
+    const caps = (registry.items.get(part)?.vehicle?.capabilities ?? []).filter((cap) =>
+      Object.hasOwn(VEHICLE_ADDON_FACES, cap),
+    ) as AddonHostCapability[];
+    for (const obsId of collectAddonHostObstructors({ placedHost, caps, placed, cell })) {
+      obstructors.add(obsId);
+    }
+  }
+  return obstructors;
+};
+
 /**
- * Maps each add-on host fitting id in `fittings` to the set of other fitting ids in `fittings`
- * whose collision narrows that host's open (unobstructed) placement region.
+ * Maps each add-on host fitting id in `fittings` (including serviceable sites whose mount accepts
+ * an add-on host part) to the set of other fitting ids in `fittings` whose collision narrows that
+ * host's open (unobstructed) placement region.
  */
 export const addonHostObstructorIds = (
   registry: Registry,
   fittings: readonly VehicleFittingDef[],
 ): ReadonlyMap<string, ReadonlySet<string>> => {
-  if (!fittings.some((f) => hasAddonHostCapability(registry, f.part))) {
+  const hostCandidates = fittings
+    .map((f) => ({ fitting: f, parts: candidateAddonHostPartsForFitting(registry, f) }))
+    .filter(({ parts }) => parts.length > 0);
+  if (hostCandidates.length === 0) {
     return EMPTY_ADDON_OBSTRUCTORS;
   }
   const cell = claimed(registry.inventory, 'player')?.cellMetres;
@@ -933,42 +973,13 @@ export const addonHostObstructorIds = (
   const placed = fittings.map((f) => placeFitting(registry, f));
   const placedById = new Map(placed.map((p) => [p.id, p]));
   const out = new Map<string, ReadonlySet<string>>();
-  for (const f of fittings) {
-    const placedHost = placedById.get(f.id);
-    if (!placedHost) {
-      continue;
-    }
-    const caps = (registry.items.get(f.part)?.vehicle?.capabilities ?? []).filter((cap) =>
-      Object.hasOwn(VEHICLE_ADDON_FACES, cap),
-    ) as AddonHostCapability[];
-    if (caps.length === 0) {
-      continue;
-    }
-    const obstructors = collectAddonHostObstructors({ placedHost, caps, placed, cell });
+  for (const { fitting, parts } of hostCandidates) {
+    const obstructors = collectFittingCandidateObstructors({ registry, fitting, parts, placed, placedById, cell });
     if (obstructors.size > 0) {
-      out.set(f.id, obstructors);
+      out.set(fitting.id, obstructors);
     }
   }
   return out;
-};
-
-const addonClearanceDominated = (
-  a: ReadonlyMap<string, ReadonlyMap<string, number>>,
-  b: ReadonlyMap<string, ReadonlyMap<string, number>>,
-): boolean => {
-  for (const [hostKey, clearB] of b) {
-    const clearA = a.get(hostKey);
-    if (!clearA) {
-      return false;
-    }
-    for (const [cellKey, heightB] of clearB) {
-      const heightA = clearA.get(cellKey);
-      if (heightA === undefined || heightA + 1e-6 < heightB) {
-        return false;
-      }
-    }
-  }
-  return true;
 };
 
 const removedFittingUnblocksService = (params: {
@@ -1006,11 +1017,12 @@ const removedFittingUnblocksService = (params: {
 
 const extraGoneObstructsSurvivingAddonHost = (
   addonObstructorsByHost: ReadonlyMap<string, ReadonlySet<string>>,
+  serviceableHostIds: ReadonlySet<string>,
   alwaysGone: ReadonlySet<string>,
   extraGone: ReadonlySet<string>,
 ): boolean => {
   for (const [hostId, obstructors] of addonObstructorsByHost) {
-    if (extraGone.has(hostId)) {
+    if (extraGone.has(hostId) && !serviceableHostIds.has(hostId)) {
       continue;
     }
     for (const removedId of extraGone) {
@@ -1031,10 +1043,21 @@ const unitUnblocksValuableFitting = (params: {
   readonly openIds: ReadonlySet<string>;
   readonly alwaysGone: ReadonlySet<string>;
   readonly addonObstructorsByHost: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly serviceableHostIds: ReadonlySet<string>;
   readonly unit: VehicleDrawUnit;
 }): boolean => {
-  const { registry, blueprint, present, presentById, valuable, openIds, alwaysGone, addonObstructorsByHost, unit } =
-    params;
+  const {
+    registry,
+    blueprint,
+    present,
+    presentById,
+    valuable,
+    openIds,
+    alwaysGone,
+    addonObstructorsByHost,
+    serviceableHostIds,
+    unit,
+  } = params;
   const extraGone = fallenWith(blueprint.fittings, [...alwaysGone, ...unit.fittings]);
   const vehicleSurvives = extraGone.size < blueprint.fittings.length;
   for (const removedId of extraGone) {
@@ -1061,7 +1084,7 @@ const unitUnblocksValuableFitting = (params: {
   return (
     vehicleSurvives &&
     addonObstructorsByHost.size > 0 &&
-    extraGoneObstructsSurvivingAddonHost(addonObstructorsByHost, alwaysGone, extraGone)
+    extraGoneObstructsSurvivingAddonHost(addonObstructorsByHost, serviceableHostIds, alwaysGone, extraGone)
   );
 };
 
@@ -1072,11 +1095,21 @@ const collectUsefulBlockerUnits = (params: {
   readonly openIds: ReadonlySet<string>;
   readonly alwaysGone: ReadonlySet<string>;
   readonly remainingUnits: readonly VehicleDrawUnit[];
+  readonly addonObstructorsByHost: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly serviceableHostIds: ReadonlySet<string>;
 }): readonly VehicleDrawUnit[] => {
-  const { registry, blueprint, stateDef, openIds, alwaysGone, remainingUnits } = params;
+  const {
+    registry,
+    blueprint,
+    stateDef,
+    openIds,
+    alwaysGone,
+    remainingUnits,
+    addonObstructorsByHost,
+    serviceableHostIds,
+  } = params;
   const present = blueprint.fittings.filter(({ id }) => !alwaysGone.has(id));
   const presentById = new Map(present.map((f) => [f.id, f]));
-  const addonObstructorsByHost = addonHostObstructorIds(registry, present);
   const valuable = new Set<string>();
   for (const f of present) {
     if (
@@ -1099,6 +1132,7 @@ const collectUsefulBlockerUnits = (params: {
         openIds,
         alwaysGone,
         addonObstructorsByHost,
+        serviceableHostIds,
         unit,
       }),
   );
@@ -1122,6 +1156,7 @@ interface DominanceContext {
   readonly fittingById: ReadonlyMap<string, VehicleFittingDef>;
   readonly supportRefIds: ReadonlySet<string>;
   readonly openIds: ReadonlySet<string>;
+  readonly addonObstructorsByHost: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 const addFittingResourcesToMaps = (
@@ -1185,19 +1220,35 @@ const recordGatedFittingResources = (
   addFittingResourcesToMaps(fit, gated.liquids, gated.stowed);
 };
 
+const collectOutcomeAddonObstructors = (
+  ctx: DominanceContext,
+  planById: ReadonlyMap<string, VehicleFittingPlan>,
+  vacantSites: ReadonlyMap<string, VacantSiteAccess>,
+): Map<string, ReadonlySet<string>> => {
+  const out = new Map<string, ReadonlySet<string>>();
+  for (const [hostId, allObs] of ctx.addonObstructorsByHost) {
+    if (!(planById.has(hostId) || vacantSites.has(hostId))) {
+      continue;
+    }
+    const presentObs = new Set<string>();
+    for (const obsId of allObs) {
+      if (planById.has(obsId)) {
+        presentObs.add(obsId);
+      }
+    }
+    out.set(hostId, presentObs);
+  }
+  return out;
+};
+
 const summarizeOutcomeForDominance = (ctx: DominanceContext, outcome: VehicleDrawOutcome) => {
   const liquids = new Map<string, number>();
   const stowed = new Map<string, number>();
   const gatedByCover = new Map<string, GatedCoverResources>();
   const removable = new Map<string, { readonly chargeShare: number; readonly blockedBy: ReadonlySet<string> }>();
   const presentSupportIds = new Set<string>();
-  const presentDefs: VehicleFittingDef[] = [];
   const planById = new Map(outcome.plan.map((fit) => [fit.id, fit]));
   for (const fit of outcome.plan) {
-    const def = ctx.fittingById.get(fit.id);
-    if (def) {
-      presentDefs.push(def);
-    }
     if (!fit.removable || ctx.supportRefIds.has(fit.id) || hasAddonHostCapability(ctx.registry, fit.part)) {
       presentSupportIds.add(fit.id);
     }
@@ -1210,12 +1261,13 @@ const summarizeOutcomeForDominance = (ctx: DominanceContext, outcome: VehicleDra
       removable.set(fit.id, { chargeShare: fit.chargeShare, blockedBy: new Set(fit.blockedBy) });
     }
   }
+  const vacantSites = collectOutcomeVacantSites(ctx, planById);
   return {
     outcome,
     survives: outcome.plan.length > 0,
     presentSupportIds,
-    vacantSites: collectOutcomeVacantSites(ctx, planById),
-    addonClearance: addonHostClearanceSignature(ctx.registry, presentDefs),
+    vacantSites,
+    addonObstructors: collectOutcomeAddonObstructors(ctx, planById, vacantSites),
     liquids,
     stowed,
     gatedByCover,
@@ -1335,7 +1387,7 @@ const outcomeSummaryDominates = (a: OutcomeDomSummary, b: OutcomeDomSummary): bo
   if (!vacantSitesDominated(a.vacantSites, b.vacantSites)) {
     return false;
   }
-  if (!addonClearanceDominated(a.addonClearance, b.addonClearance)) {
+  if (!addonObstructorsDominated(a.addonObstructors, b.addonObstructors)) {
     return false;
   }
   const freeLiqSurplus = computeMapSurplus(a.liquids, b.liquids);
@@ -1372,6 +1424,43 @@ const pruneDominatedVehicleOutcomes = (
   return kept.map((k) => k.outcome);
 };
 
+const MAX_WRECK_DRAW_STEPS = MAX_WRECK_DRAW_CANDIDATES * 4;
+
+const goneSetKey = (gone: ReadonlySet<string>): string => [...gone].sort(compareCodeUnits).join('\0');
+
+const orderUsefulBlockersByCascade = (
+  blueprint: NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>,
+  alwaysGone: ReadonlySet<string>,
+  usefulBlockers: readonly VehicleDrawUnit[],
+): readonly VehicleDrawUnit[] => {
+  if (usefulBlockers.length <= 1) {
+    return usefulBlockers;
+  }
+  const scores = new Map(
+    usefulBlockers.map((u) => [u, fallenWith(blueprint.fittings, [...alwaysGone, ...u.fittings]).size]),
+  );
+  return [...usefulBlockers].sort((a, b) => (scores.get(b) ?? 0) - (scores.get(a) ?? 0));
+};
+
+const advanceImpliedBlockerIndex = (params: {
+  readonly ordered: readonly VehicleDrawUnit[];
+  readonly allMustSet: ReadonlySet<VehicleDrawUnit>;
+  readonly currentGone: ReadonlySet<string>;
+  readonly hasMust: boolean;
+  readonly startIdx: number;
+}): number => {
+  const { ordered, allMustSet, currentGone, hasMust, startIdx } = params;
+  let idx = startIdx;
+  while (
+    idx < ordered.length &&
+    (hasMust || !allMustSet.has(ordered[idx]!)) &&
+    ordered[idx]!.fittings.every((id) => currentGone.has(id))
+  ) {
+    idx += 1;
+  }
+  return idx;
+};
+
 const enumerateCandidateDrawGoneSets = (params: {
   readonly blueprint: NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>;
   readonly alwaysGone: ReadonlySet<string>;
@@ -1380,11 +1469,13 @@ const enumerateCandidateDrawGoneSets = (params: {
   readonly usefulBlockers: readonly VehicleDrawUnit[];
 }): { readonly goneSets: readonly ReadonlySet<string>[]; readonly truncated: boolean } => {
   const { blueprint, alwaysGone, allMustSet, mustChoices, usefulBlockers } = params;
+  const ordered = orderUsefulBlockersByCascade(blueprint, alwaysGone, usefulBlockers);
   const seen = new Map<string, ReadonlySet<string>>();
+  const visitedPrefixes = new Set<string>();
+  let steps = 0;
   let truncated = false;
-  const recordDraw = (picked: readonly VehicleDrawUnit[]) => {
-    const gone = fallenWith(blueprint.fittings, [...alwaysGone, ...picked.flatMap((u) => u.fittings)]);
-    const key = [...gone].sort(compareCodeUnits).join('\0');
+  const recordGone = (gone: ReadonlySet<string>): void => {
+    const key = goneSetKey(gone);
     if (seen.has(key)) {
       return;
     }
@@ -1394,33 +1485,46 @@ const enumerateCandidateDrawGoneSets = (params: {
     }
     seen.set(key, gone);
   };
-  const emitDrawAtLeaf = (picked: readonly VehicleDrawUnit[]): void => {
-    if (mustChoices.length === 0 || picked.some((u) => allMustSet.has(u))) {
-      recordDraw(picked);
+  const emitDrawAtLeaf = (currentGone: ReadonlySet<string>, hasMust: boolean): void => {
+    if (mustChoices.length === 0 || hasMust) {
+      recordGone(currentGone);
       return;
     }
     for (const m of mustChoices) {
-      recordDraw([...picked, m]);
+      recordGone(fallenWith(blueprint.fittings, [...currentGone, ...m.fittings]));
       if (truncated) {
         return;
       }
     }
   };
-  const chosen: VehicleDrawUnit[] = [];
-  const walk = (idx: number): void => {
+  const walk = (startIdx: number, currentGone: ReadonlySet<string>, hasMust: boolean): void => {
     if (truncated) {
       return;
     }
-    if (idx === usefulBlockers.length) {
-      emitDrawAtLeaf(chosen);
+    const idx = advanceImpliedBlockerIndex({ ordered, allMustSet, currentGone, hasMust, startIdx });
+    if (idx === ordered.length) {
+      emitDrawAtLeaf(currentGone, hasMust);
       return;
     }
-    walk(idx + 1);
-    chosen.push(usefulBlockers[idx]!);
-    walk(idx + 1);
-    chosen.pop();
+    const prefixKey = `${idx}\0${hasMust ? 1 : 0}\0${goneSetKey(currentGone)}`;
+    if (visitedPrefixes.has(prefixKey)) {
+      return;
+    }
+    if (steps >= MAX_WRECK_DRAW_STEPS) {
+      truncated = true;
+      return;
+    }
+    steps += 1;
+    visitedPrefixes.add(prefixKey);
+    const unit = ordered[idx]!;
+    const unitIsMust = allMustSet.has(unit);
+    walk(idx + 1, currentGone, hasMust);
+    const nextGone = unit.fittings.every((id) => currentGone.has(id))
+      ? currentGone
+      : fallenWith(blueprint.fittings, [...currentGone, ...unit.fittings]);
+    walk(idx + 1, nextGone, hasMust || unitIsMust);
   };
-  walk(0);
+  walk(0, alwaysGone, false);
   return { goneSets: [...seen.values()], truncated };
 };
 
@@ -1430,15 +1534,16 @@ const selectMustTakeChoices = (params: {
   readonly openIds: ReadonlySet<string>;
   readonly alwaysGone: ReadonlySet<string>;
   readonly allMustUnits: readonly VehicleDrawUnit[];
+  readonly addonObstructorsByHost: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly serviceableHostIds: ReadonlySet<string>;
 }): readonly VehicleDrawUnit[] => {
-  const { registry, blueprint, openIds, alwaysGone, allMustUnits } = params;
+  const { registry, blueprint, openIds, alwaysGone, allMustUnits, addonObstructorsByHost, serviceableHostIds } = params;
   const alwaysGoneRep = allMustUnits.find((u) => u.fittings.every((id) => alwaysGone.has(id)));
   if (!alwaysGoneRep) {
     return allMustUnits;
   }
   const present = blueprint.fittings.filter(({ id }) => !alwaysGone.has(id));
   const presentById = new Map(present.map((f) => [f.id, f]));
-  const addonObstructorsByHost = addonHostObstructorIds(registry, present);
   const valuable = new Set(
     present
       .filter(
@@ -1462,6 +1567,7 @@ const selectMustTakeChoices = (params: {
         openIds,
         alwaysGone,
         addonObstructorsByHost,
+        serviceableHostIds,
         unit,
       })
     ) {
@@ -1501,9 +1607,21 @@ export const vehicleDrawOutcomes = (registry: Registry, spec: VehicleFittingSpec
   }
   const openIds = new Set(spec.open ?? []);
   const remainingUnits = units.filter((u) => !u.fittings.every((id) => alwaysGone.has(id)));
+  const addonObstructorsByHost = addonHostObstructorIds(registry, blueprint.fittings);
+  const serviceableHostIds = new Set(
+    blueprint.fittings.filter((f) => f.service !== undefined && addonObstructorsByHost.has(f.id)).map((f) => f.id),
+  );
   const mustChoices = mustSatisfied
     ? []
-    : selectMustTakeChoices({ registry, blueprint, openIds, alwaysGone, allMustUnits });
+    : selectMustTakeChoices({
+        registry,
+        blueprint,
+        openIds,
+        alwaysGone,
+        allMustUnits,
+        addonObstructorsByHost,
+        serviceableHostIds,
+      });
   const usefulBlockers = collectUsefulBlockerUnits({
     registry,
     blueprint,
@@ -1511,6 +1629,8 @@ export const vehicleDrawOutcomes = (registry: Registry, spec: VehicleFittingSpec
     openIds,
     alwaysGone,
     remainingUnits,
+    addonObstructorsByHost,
+    serviceableHostIds,
   });
   const { goneSets, truncated: goneTruncated } = enumerateCandidateDrawGoneSets({
     blueprint,
@@ -1547,6 +1667,7 @@ export const vehicleDrawOutcomes = (registry: Registry, spec: VehicleFittingSpec
     fittingById: new Map(blueprint.fittings.map((f) => [f.id, f])),
     supportRefIds: new Set(blueprint.fittings.flatMap((f) => f.supportedBy)),
     openIds,
+    addonObstructorsByHost,
   };
   return { outcomes: pruneDominatedVehicleOutcomes(dominanceCtx, rawOutcomes), truncated };
 };
@@ -2988,18 +3109,49 @@ const collectItemRepairSpecs = (
   return specs;
 };
 
+const FLOAT64_BUF = new ArrayBuffer(8);
+const FLOAT64_VIEW = new Float64Array(FLOAT64_BUF);
+const UINT64_VIEW = new BigUint64Array(FLOAT64_BUF);
+
+const nextFloatDown = (x: number): number => {
+  if (!(x > 0 && Number.isFinite(x))) {
+    return x;
+  }
+  FLOAT64_VIEW[0] = x;
+  UINT64_VIEW[0] = UINT64_VIEW[0]! - 1n;
+  return FLOAT64_VIEW[0]!;
+};
+
+const nextFloatUp = (x: number): number => {
+  if (!(x >= 0 && Number.isFinite(x))) {
+    return x;
+  }
+  if (x === 0) {
+    return Number.MIN_VALUE;
+  }
+  FLOAT64_VIEW[0] = x;
+  UINT64_VIEW[0] = UINT64_VIEW[0]! + 1n;
+  return FLOAT64_VIEW[0]!;
+};
+
+/** Exact smallest non-negative IEEE-754 float `x` satisfying `x + gain >= target`. */
 const smallestRepairPreimage = (target: number, gain: number): number => {
-  const base = target - gain;
-  if (base <= 0) {
+  if (target <= gain) {
     return 0;
   }
-  for (const delta of [-2, -1, 0, 1, 2]) {
-    const cand = base + delta * Number.EPSILON;
-    if (cand >= 0 && cand + gain >= target) {
-      return cand;
+  let x = target - gain;
+  while (x + gain < target) {
+    x = nextFloatUp(x);
+  }
+  while (x > 0) {
+    const down = nextFloatDown(x);
+    if (down + gain >= target) {
+      x = down;
+    } else {
+      break;
     }
   }
-  return base;
+  return x;
 };
 
 const MAX_SHARED_ROLL_BACKPROP_TARGETS = 256;
