@@ -1012,7 +1012,7 @@ describe('vehicle part opening command', () => {
     expect(judge(true)).toBe(false);
   });
 
-  it('refuses to shut a part across a body standing between where it is open and where it shuts', () => {
+  it('shuts a parked part past a body between its open and shut places, which refuses it opening or under way', () => {
     // A door on an upright hinge, whose arc bulges past both where it starts and where it stops.
     const registry = baseRegistry();
     const { runtime, spec } = standing(registry);
@@ -1033,8 +1033,9 @@ describe('vehicle part opening command', () => {
           !bodyOverlapsPieces(standingAt(pos), ends, scale.blockSize),
       );
     expect(spot, 'a spot only the way between meets').toBeDefined();
-    vehicles.setOpen(registry, vehicleId, fittingId, true);
-    const judge = (others: readonly ReturnType<typeof standingAt>[]) =>
+    // Worked from a seat, as only that works a car under way.
+    const doorway = { vehicleId, seat: 'front_seat_near', owner: fittingId, opening: 'doorway' };
+    const judge = () =>
       judgeVehiclePart(
         {
           inventory,
@@ -1042,20 +1043,24 @@ describe('vehicle part opening command', () => {
           solid: () => false,
           slope: () => undefined,
           standingPieces: () => [],
-          seatClosures: () => undefined,
+          seatClosures: () => [fittingId],
           player: () => undefined,
-          others: () => others,
+          others: () => [standingAt(spot!)],
         },
         vehicleId,
         fittingId,
+        doorway,
       );
+    const struck = { ok: false, reason: actionText(registry).vehicleParts.inTheWay.other, struck: true };
 
-    expect(judge([]).ok, 'with nobody there').toBe(true);
-    expect(judge([standingAt(spot!)])).toEqual({
-      ok: false,
-      reason: actionText(registry).vehicleParts.inTheWay.other,
-      struck: true,
+    expect(judge(), 'opening, parked').toEqual(struck);
+    vehicles.setOpen(registry, vehicleId, fittingId, true);
+    expect(judge().ok, 'shutting, parked').toBe(true);
+    vehicles.carry(vehicleId, {
+      pose: { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0] },
+      moving: true,
     });
+    expect(judge(), 'shutting, under way').toEqual(struck);
   });
 
   it('refuses to shut a door on a post hooked behind its mirror, which it could draw off without one', () => {

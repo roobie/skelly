@@ -13,7 +13,7 @@ import { rampPieces } from '../core/vehicleLie.ts';
 import { mergeBoxes } from '../core/vehicleObstacles.ts';
 import { type VehicleOpeningPlan, vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import type { VehicleParts } from '../core/vehicleParts.ts';
-import { vehiclePartSweep } from '../core/vehicleProjection.ts';
+import { vehiclePartHullsAt, vehiclePartSweep } from '../core/vehicleProjection.ts';
 import { type DoorActionOptions, heardSwing } from './doorAction.ts';
 import type { SeatDoorway } from './playerSeat.ts';
 import type { VehicleMotion } from './vehicleMotion.ts';
@@ -132,10 +132,11 @@ type VehiclePartVerdict =
 
 /**
  * Whether the part can be opened or shut as things stand, or why not; `struck` when something is where it would go.
- * The one answer the operation acts on. The whole way between shut and open is looked along, either way: a body
- * anywhere on it refuses, and so does anything solid the part would have to pass through; one it already rests against
- * it may only draw off. Handling queued from a seat through `doorway` holds only while the player still sits there and
- * the part still shuts that doorway, and only such handling works a car under way, judged where the car is now.
+ * The one answer the operation acts on. The whole way between shut and open is looked along, either way: anything
+ * solid the part would have to pass through refuses, and what it already rests against it may only draw off. A body
+ * anywhere on the way refuses too, but for shutting a parked car's part, which only a body where it shuts refuses.
+ * Handling queued from a seat through `doorway` holds only while the player still sits there and the part still shuts
+ * that doorway, and only such handling works a car under way, judged where the car is now.
  */
 export const judgeVehiclePart = (
   world: VehiclePartWorld,
@@ -155,8 +156,14 @@ export const judgeVehiclePart = (
   }
   // What a part is solid with is its pieces, as for every body that meets them.
   const sweep = vehiclePartSweep(registry, vehicles, blockSize, { vehicleId, fittingId });
+  // A player who gets out lands against the open door or in its path, so shutting a parked part asks only where it shuts.
+  const shutPlace = (): typeof sweep.meets => {
+    const pieces = vehiclePartHullsAt(registry, vehicles, blockSize, { vehicleId, fittingId, clock: 0 });
+    return (meets) => pieces.some((piece) => meets(piece, 0));
+  };
+  const goes = plan.opening || vehicles.carried(vehicleId)?.moving ? sweep.meets : shutPlace();
   const body = bodyInTheWay(
-    (standing) => sweep.meets((piece, margin) => bodyOverlapsPieces(standing, [piece], blockSize, margin)),
+    (standing) => goes((piece, margin) => bodyOverlapsPieces(standing, [piece], blockSize, margin)),
     player(),
     others(),
   );

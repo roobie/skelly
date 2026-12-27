@@ -800,11 +800,12 @@ its outcome is heard and refused through the door's own `heardSwing`, so the two
 (`packages/engine/src/game/vehiclePartAction.ts`). A parked vehicle has no locks, so reach, the part still being
 fitted, and what stands in its way are all that refuse.
 
-A part is refused, opening or shutting, when its swing meets a body, terrain, furniture or another vehicle, because
-only the end states are simulated and a door would otherwise pass through a post. Bodies are judged by the rule a
-building's door shuts by, so the two cannot disagree about who is in the way
-(`packages/engine/src/core/blockEntities.ts`, `bodyInTheWay`). What the part already rests against it may only draw
-off, or a door the car came to rest against could never shut again. The vehicle's own body never stops its parts, since
+A part is refused, opening or shutting, when its swing meets terrain, furniture or another vehicle, because only the
+end states are simulated and a door would otherwise pass through a post. A body anywhere on the swing refuses an
+opening, and a shutting on a car under way. On a parked vehicle only a body where the part shuts refuses its shutting,
+since a player who gets out lands against the open door or in its path and must be able to shut it behind them. Bodies are judged by the
+rule a building's door shuts by (`packages/engine/src/core/blockEntities.ts`, `bodyInTheWay`). What the part already
+rests against it may only draw off, or a door the car came to rest against could never shut again. The vehicle's own body never stops its parts, since
 a door is built to clear its own frame. A part is in the way only where its drawn pieces are, or another vehicle parked
 beside it could keep a door shut across a gap a player can see. Looks alone would pass a thin shape between them, so
 each stretch of the swing is judged with a margin covering all its travel and halved while anything comes within it

@@ -2,7 +2,7 @@ import { actionText } from '@skelly/engine/input';
 import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { boxSource, convexPiece } from '@skelly/engine/internal/core/convexQuery.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
-import { bodyOverlapsBlock, bodyOverlapsVehicles } from '@skelly/engine/internal/core/physics.ts';
+import { bodyOverlapsBlock, bodyOverlapsPieces, bodyOverlapsVehicles } from '@skelly/engine/internal/core/physics.ts';
 import { settledEyeMetres } from '@skelly/engine/internal/core/playerLookPose.ts';
 import { rayBoxDistance } from '@skelly/engine/internal/core/rayBox.ts';
 import { vehicleContentIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
@@ -12,6 +12,7 @@ import {
   livePartBoxes,
   placedFittings,
   vehiclePartHullsAt,
+  vehiclePartSweep,
   vehiclePartSwing,
 } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { PlayerSeat } from '@skelly/engine/internal/game/playerSeat.ts';
@@ -704,6 +705,26 @@ describe('a driver who takes the wheel and drives off', () => {
     workDoor(doored);
     doored.run(SECONDS_TO_SWING * 60);
     expect(leaveBy(doored), 'with the door open').toBe('left');
+  });
+
+  it('lets a driver who has got out shut the door from where they land beside it', () => {
+    // A build whose way out lands the body flush against its open door.
+    const f = fixture(undefined, 'classic_4x4');
+    f.session.seat.sit(f.id);
+    const { vehicles } = f.session.inventory;
+    const fittingId = doorOf(vehicles, f.id, f.session.seat.occupied!.fittingId);
+    openSeatDoor(f);
+    expect(leaveBy(f)).toBe('left');
+    f.run();
+    const onTheWay = vehiclePartSweep(registry, vehicles, blockSize, { vehicleId: f.id, fittingId }).meets(
+      (piece, margin) => bodyOverlapsPieces(f.session.body, [piece], blockSize, margin),
+    );
+    expect(onTheWay, 'a look along the whole way counts the body').toBe(true);
+
+    expect(f.session.operateVehiclePart(f.id, fittingId)).toBeUndefined();
+    f.run(SECONDS_TO_SWING * 60);
+
+    expect(vehicles.get(f.id)!.fittings.find(({ id }) => id === fittingId)!.open).not.toBe(true);
   });
 
   it('keeps the driver seated while the door by the seat opens or shuts, and says why', () => {
