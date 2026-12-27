@@ -79,6 +79,7 @@ import {
 } from './reachabilitySkills.ts';
 import {
   type ConsumableCellBin,
+  cellBinChargeAtMost,
   compareCellBinCharge,
   directUsableToolCount,
   itemCanBeBrokenInWorld,
@@ -86,6 +87,7 @@ import {
   type LootRollOption,
   type PlacementChoiceGroup,
   type PlacementVariantDelta,
+  unconsumedVesselCapacityCoversLiquids,
   usableToolCopiesAfterParts,
   usableToolCopyCount,
   type WorldSources,
@@ -111,6 +113,8 @@ const FURN_ESS_PFX = 'fe:';
 const PROD_FURN_PFX = 'pf:';
 const BLOCK_PFX = 'b:';
 const BOARD_PFX = 'bd:';
+const LOCK_PFX = 'dl:';
+const LOCKFURN_PFX = 'ldf:';
 const SLOT_PFX = 'hs:';
 const HOUSING_FAIL_PFX = 'hf:';
 const HOUSING_INTACT_PFX = 'hi:';
@@ -203,7 +207,10 @@ export interface ConstructiveBundleQuery {
   readonly requiredServiceParts?: readonly string[] | undefined;
   readonly requiredServicePartRequirements?: readonly ServicePartRequirement[] | undefined;
   readonly requiredServiceQualities?: Readonly<Record<string, number>> | undefined;
+  readonly excludeFurnitureFromServiceQualities?: string | undefined;
   readonly requiredToolItem?: string | undefined;
+  readonly requiredToolFuel?: number | undefined;
+  readonly allowBrokenRequiredTool?: boolean | undefined;
   readonly preliminaryServiceStages?: readonly PreliminaryServiceStage[] | undefined;
   readonly requiredSurvivingFurniture?: readonly string[] | undefined;
   /** Housing/furniture ids that must physically remain standing (placed or crafted, without requiring intact power slots). */
@@ -216,6 +223,8 @@ export interface ConstructiveBundleQuery {
   readonly requiredSurvivingVehicleFittings?: readonly { readonly vIdx: number; readonly fitId: string }[] | undefined;
   readonly requiredActorTypes?: readonly string[] | undefined;
   readonly requiredBoardings?: readonly string[] | undefined;
+  readonly requiredDoorLocks?: readonly string[] | undefined;
+  readonly requiredLockedDoorFurniture?: readonly string[] | undefined;
   readonly requiredCutTool?: RequiredCutToolTarget | undefined;
   readonly initialPoolOverride?: ResidualWorldPoolSnapshot | undefined;
 }
@@ -350,6 +359,8 @@ interface ConeData {
   readonly coneFurniture: Set<string>;
   readonly housingFurniture: Set<string>;
   readonly coneBoardings: Set<string>;
+  readonly coneDoorLocks: Set<string>;
+  readonly coneLockedDoorFurniture: Set<string>;
   readonly coneBlocks: Set<string>;
   readonly coneVehicleKeys: Set<string>;
   readonly coneVehicleSpecs: Set<string>;
@@ -435,6 +446,9 @@ interface InternalEnv {
   readonly requiredServiceParts?: ReadonlyMap<string, number> | undefined;
   readonly requiredServicePartReqs?: ReadonlyMap<string, readonly number[]> | undefined;
   readonly requiredServiceQualities?: Readonly<Record<string, number>> | undefined;
+  readonly excludeFurnitureFromServiceQualities?: string | undefined;
+  readonly requiredToolFuel?: number | undefined;
+  readonly allowBrokenRequiredTool?: boolean | undefined;
   readonly requiredServiceStagesCount?: number | undefined;
   readonly requiredSurvivingFurniture?: ReadonlyMap<string, number> | undefined;
   readonly requiredPresentFurniture?: ReadonlyMap<string, number> | undefined;
@@ -446,6 +460,8 @@ interface InternalEnv {
   readonly requiredLiquids?: readonly string[] | undefined;
   readonly requiredActorTypes?: readonly string[] | undefined;
   readonly requiredBoardings?: readonly string[] | undefined;
+  readonly requiredDoorLocks?: readonly string[] | undefined;
+  readonly requiredLockedDoorFurniture?: readonly string[] | undefined;
   readonly requiredCutTool?: RequiredCutToolTarget | undefined;
   readonly cablesNeeded?: number | undefined;
   readonly neededLiquidList?: readonly string[] | undefined;
@@ -1659,10 +1675,18 @@ const stockHasServiceQualityItem = (params: {
   readonly partReqs?: ReadonlyMap<string, readonly number[]> | undefined;
   readonly quality: string;
   readonly level: number;
+  readonly allowBrokenTools?: boolean | undefined;
 }): boolean => {
-  const { index, s, partNeeds, partReqs, quality, level } = params;
+  const { index, s, partNeeds, partReqs, quality, level, allowBrokenTools = false } = params;
   for (const entry of index.itemsByQuality.get(quality) ?? []) {
     if (entry.level < level) {
+      continue;
+    }
+    if (allowBrokenTools) {
+      const have = s.stock.get(`${ITEM_PFX}${entry.item}`) ?? 0;
+      if (have === Number.POSITIVE_INFINITY || have - (partNeeds.get(entry.item) ?? 0) >= 1) {
+        return true;
+      }
       continue;
     }
     if (usableStateToolCopiesAfterParts({ s, itemId: entry.item, partNeeds, partReqs }) >= 1) {
@@ -1755,11 +1779,12 @@ const stockMeetsServiceQualitiesAfterParts = (params: {
   readonly partReqs?: ReadonlyMap<string, readonly number[]> | undefined;
   readonly qualities: Readonly<Record<string, number>>;
   readonly excludeFurniture?: string | undefined;
+  readonly allowBrokenTools?: boolean | undefined;
 }): boolean => {
-  const { env, s, partNeeds, partReqs, qualities, excludeFurniture } = params;
+  const { env, s, partNeeds, partReqs, qualities, excludeFurniture, allowBrokenTools } = params;
   for (const [quality, level] of Object.entries(qualities)) {
     const met =
-      stockHasServiceQualityItem({ index: env.index, s, partNeeds, partReqs, quality, level }) ||
+      stockHasServiceQualityItem({ index: env.index, s, partNeeds, partReqs, quality, level, allowBrokenTools }) ||
       stockHasServiceQualityWorkstation({ env, s, partNeeds, quality, level, excludeFurniture });
     if (!met) {
       return false;
@@ -2032,17 +2057,30 @@ const paretoMinimalQualifyingNonCellCandidates = (params: {
   return filterParetoMinimalNonCellCandidates(qualifying, ignoreLowCond);
 };
 
-const cellBinSpendDominates = (a: ConsumableCellBin, b: ConsumableCellBin, ignoreLowCond: boolean): boolean =>
-  compareCellBinCharge(a, b) <= 0 &&
-  upperBoundAtMost(cellBinCondMax(a), cellBinCondMaxInclusive(a), cellBinCondMax(b), cellBinCondMaxInclusive(b)) &&
-  (ignoreLowCond ||
-    (cellBinCondMin(a) >= cellBinCondMin(b) && conditionSupportContainedIn(a.conditionSupport, b.conditionSupport)));
+const cellBinSpendDominates = (params: {
+  readonly registry: Registry;
+  readonly itemId: string;
+  readonly a: ConsumableCellBin;
+  readonly b: ConsumableCellBin;
+  readonly ignoreLowCond: boolean;
+}): boolean => {
+  const { registry, itemId, a, b, ignoreLowCond } = params;
+  return (
+    cellBinChargeAtMost(registry, itemId, a, b) &&
+    upperBoundAtMost(cellBinCondMax(a), cellBinCondMaxInclusive(a), cellBinCondMax(b), cellBinCondMaxInclusive(b)) &&
+    (ignoreLowCond ||
+      (cellBinCondMin(a) >= cellBinCondMin(b) && conditionSupportContainedIn(a.conditionSupport, b.conditionSupport)))
+  );
+};
 
-const paretoMinimalQualifyingCellBins = (
-  list: readonly ConsumableCellBin[],
-  minCondition: number,
-  ignoreLowCond = false,
-): ConsumableCellBin[] => {
+const paretoMinimalQualifyingCellBins = (params: {
+  readonly registry: Registry;
+  readonly itemId: string;
+  readonly list: readonly ConsumableCellBin[];
+  readonly minCondition: number;
+  readonly ignoreLowCond?: boolean | undefined;
+}): ConsumableCellBin[] => {
+  const { registry, itemId, list, minCondition, ignoreLowCond = false } = params;
   const qualifying = list.filter(
     (b) => b.count > 0 && conditionMeetsMinimum(cellBinCondMax(b), minCondition, cellBinCondMaxInclusive(b)),
   );
@@ -2059,8 +2097,8 @@ const paretoMinimalQualifyingCellBins = (
       }
       const other = qualifying[j]!;
       if (
-        cellBinSpendDominates(other, cand, ignoreLowCond) &&
-        (!cellBinSpendDominates(cand, other, ignoreLowCond) || j < i)
+        cellBinSpendDominates({ registry, itemId, a: other, b: cand, ignoreLowCond }) &&
+        (!cellBinSpendDominates({ registry, itemId, a: cand, b: other, ignoreLowCond }) || j < i)
       ) {
         dominated = true;
         break;
@@ -2194,6 +2232,7 @@ let constructiveServiceSpendClones = 0;
 export const getConstructiveServiceSpendClones = (): number => constructiveServiceSpendClones;
 
 const appendCellServicePartBranches = (params: {
+  readonly registry: Registry;
   readonly s: SearchState;
   readonly itemId: string;
   readonly cellList: readonly ConsumableCellBin[];
@@ -2203,8 +2242,14 @@ const appendCellServicePartBranches = (params: {
   readonly seen: Set<string>;
   readonly out: SearchState[];
 }): boolean => {
-  const { s, itemId, cellList, minCondition, ignoreLowCond, trackedItemIds, seen, out } = params;
-  const candidates = paretoMinimalQualifyingCellBins(cellList, minCondition, ignoreLowCond);
+  const { registry, s, itemId, cellList, minCondition, ignoreLowCond, trackedItemIds, seen, out } = params;
+  const candidates = paretoMinimalQualifyingCellBins({
+    registry,
+    itemId,
+    list: cellList,
+    minCondition,
+    ignoreLowCond,
+  });
   for (let i = 0; i < candidates.length; i += 1) {
     let child: SearchState;
     if (i === candidates.length - 1) {
@@ -2261,6 +2306,7 @@ const appendNonCellServicePartBranches = (params: {
 };
 
 const appendServicePartBranches = (params: {
+  readonly registry: Registry;
   readonly s: SearchState;
   readonly itemId: string;
   readonly minCondition: number;
@@ -2268,7 +2314,7 @@ const appendServicePartBranches = (params: {
   readonly seen: Set<string>;
   readonly out: SearchState[];
 }): boolean => {
-  const { s, itemId, minCondition, trackedItemIds, seen, out } = params;
+  const { registry, s, itemId, minCondition, trackedItemIds, seen, out } = params;
   const total = s.stock.get(`${ITEM_PFX}${itemId}`) ?? 0;
   if (total < 1) {
     return false;
@@ -2277,6 +2323,7 @@ const appendServicePartBranches = (params: {
   const cellList = s.consumableCells.get(itemId);
   if (cellList) {
     return appendCellServicePartBranches({
+      registry,
       s,
       itemId,
       cellList,
@@ -2436,6 +2483,7 @@ const prepareFrontierItemSpendEntry = (params: {
 };
 
 const expandFrontierSingleCellUnit = (params: {
+  readonly registry: Registry;
   readonly entry: FrontierSpendEntry;
   readonly itemId: string;
   readonly preserveSoleItems: ReadonlySet<string> | undefined;
@@ -2443,9 +2491,15 @@ const expandFrontierSingleCellUnit = (params: {
   readonly seen: Set<string>;
   readonly out: FrontierSpendEntry[];
 }): boolean => {
-  const { entry, itemId, preserveSoleItems, trackedItemIds, seen, out } = params;
+  const { registry, entry, itemId, preserveSoleItems, trackedItemIds, seen, out } = params;
   const list = entry.st.consumableCells.get(itemId) ?? [];
-  const cands = paretoMinimalQualifyingCellBins(list, 0, Boolean(entry.st.dropDamagedOnSpend?.has(itemId)));
+  const cands = paretoMinimalQualifyingCellBins({
+    registry,
+    itemId,
+    list,
+    minCondition: 0,
+    ignoreLowCond: Boolean(entry.st.dropDamagedOnSpend?.has(itemId)),
+  });
   for (let i = 0; i < cands.length; i += 1) {
     const child = i === cands.length - 1 ? entry.st : cloneSearchState(entry.st);
     if (
@@ -2511,13 +2565,14 @@ const expandFrontierSingleDualNonCellUnit = (params: {
 };
 
 const stepFrontierItemUnit = (params: {
+  readonly registry: Registry;
   readonly entries: readonly FrontierSpendEntry[];
   readonly itemId: string;
   readonly preserveSoleItems: ReadonlySet<string> | undefined;
   readonly trackedItemIds: readonly string[];
   readonly onTruncated?: (() => void) | undefined;
 }): FrontierSpendEntry[] => {
-  const { entries, itemId, preserveSoleItems, trackedItemIds, onTruncated } = params;
+  const { registry, entries, itemId, preserveSoleItems, trackedItemIds, onTruncated } = params;
   const nextEntries: FrontierSpendEntry[] = [];
   const seen = new Set<string>();
   for (const entry of entries) {
@@ -2530,7 +2585,15 @@ const stepFrontierItemUnit = (params: {
     }
     const truncated =
       (entry.st.consumableCells.get(itemId)?.length ?? 0) > 0
-        ? expandFrontierSingleCellUnit({ entry, itemId, preserveSoleItems, trackedItemIds, seen, out: nextEntries })
+        ? expandFrontierSingleCellUnit({
+            registry,
+            entry,
+            itemId,
+            preserveSoleItems,
+            trackedItemIds,
+            seen,
+            out: nextEntries,
+          })
         : expandFrontierSingleDualNonCellUnit({
             entry,
             itemId,
@@ -2548,6 +2611,7 @@ const stepFrontierItemUnit = (params: {
 };
 
 const spendKeyOnFrontier = (params: {
+  readonly registry: Registry;
   readonly states: SearchState[];
   readonly key: string;
   readonly amount: number;
@@ -2555,7 +2619,7 @@ const spendKeyOnFrontier = (params: {
   readonly trackedItemIds: readonly string[];
   readonly onTruncated?: (() => void) | undefined;
 }): SearchState[] => {
-  const { states, key, amount, preserveSoleItems, trackedItemIds, onTruncated } = params;
+  const { registry, states, key, amount, preserveSoleItems, trackedItemIds, onTruncated } = params;
   if (!key.startsWith(ITEM_PFX) || amount <= EPSILON) {
     return states.filter((st) => spendKey(st, key, amount, preserveSoleItems));
   }
@@ -2568,12 +2632,13 @@ const spendKeyOnFrontier = (params: {
     }
   }
   while (entries.length > 0 && entries.some((e) => e.rem > 0)) {
-    entries = stepFrontierItemUnit({ entries, itemId, preserveSoleItems, trackedItemIds, onTruncated });
+    entries = stepFrontierItemUnit({ registry, entries, itemId, preserveSoleItems, trackedItemIds, onTruncated });
   }
   return entries.map((e) => e.st);
 };
 
 const spendKeyBranches = (params: {
+  readonly registry: Registry;
   readonly s: SearchState;
   readonly key: string;
   readonly amount: number;
@@ -2581,6 +2646,7 @@ const spendKeyBranches = (params: {
   readonly onTruncated?: (() => void) | undefined;
 }): SearchState[] =>
   spendKeyOnFrontier({
+    registry: params.registry,
     states: [params.s],
     key: params.key,
     amount: params.amount,
@@ -2589,12 +2655,14 @@ const spendKeyBranches = (params: {
     onTruncated: params.onTruncated,
   });
 
-const spendInputsBranches = (
-  baseState: SearchState,
-  inputs: readonly ResourceAmount[],
-  preserveSoleItems: ReadonlySet<string> | undefined,
-  onTruncated?: (() => void) | undefined,
-): SearchState[] => {
+const spendInputsBranches = (params: {
+  readonly registry: Registry;
+  readonly baseState: SearchState;
+  readonly inputs: readonly ResourceAmount[];
+  readonly preserveSoleItems: ReadonlySet<string> | undefined;
+  readonly onTruncated?: (() => void) | undefined;
+}): SearchState[] => {
+  const { registry, baseState, inputs, preserveSoleItems, onTruncated } = params;
   let states: SearchState[] = [cloneSearchState(baseState)];
   const trackedItemIds: string[] = [];
   for (const inp of inputs) {
@@ -2605,6 +2673,7 @@ const spendInputsBranches = (
       }
     }
     states = spendKeyOnFrontier({
+      registry,
       states,
       key: inp.key,
       amount: inp.amount,
@@ -2640,8 +2709,9 @@ const stateHasServiceNeeds = (params: {
   readonly skills?: Readonly<Record<string, number>> | undefined;
   readonly cablesNeeded: number;
   readonly excludeFurniture?: string | undefined;
+  readonly allowBrokenTools?: boolean | undefined;
 }): boolean => {
-  const { env, s, partNeeds, partReqs, qualities, skills, cablesNeeded, excludeFurniture } = params;
+  const { env, s, partNeeds, partReqs, qualities, skills, cablesNeeded, excludeFurniture, allowBrokenTools } = params;
   const { index, state } = env;
   for (const [role, lvl] of Object.entries(skills ?? {})) {
     if (claimed(index.registry.skills, role) && (state.skills.get(role) ?? 0) < lvl) {
@@ -2666,6 +2736,7 @@ const stateHasServiceNeeds = (params: {
     partReqs,
     qualities,
     excludeFurniture,
+    allowBrokenTools,
   });
 };
 
@@ -2685,17 +2756,28 @@ const collectServicePartMinsByItem = (unrepaired: readonly PowerWitnessServiceNo
 };
 
 const spendServicePartStepUnique = (params: {
+  readonly registry: Registry;
   readonly states: SearchState[];
   readonly itemId: string;
   readonly minCond: number;
   readonly trackedItemIds: readonly string[];
   readonly onTruncated?: (() => void) | undefined;
 }): SearchState[] => {
-  const { states, itemId, minCond, trackedItemIds, onTruncated } = params;
+  const { registry, states, itemId, minCond, trackedItemIds, onTruncated } = params;
   const nextStates: SearchState[] = [];
   const seen = new Set<string>();
   for (const st of states) {
-    if (appendServicePartBranches({ s: st, itemId, minCondition: minCond, trackedItemIds, seen, out: nextStates })) {
+    if (
+      appendServicePartBranches({
+        registry,
+        s: st,
+        itemId,
+        minCondition: minCond,
+        trackedItemIds,
+        seen,
+        out: nextStates,
+      })
+    ) {
       onTruncated?.();
       return nextStates;
     }
@@ -2704,6 +2786,7 @@ const spendServicePartStepUnique = (params: {
 };
 
 const applyWitnessServiceRepairBranches = (
+  registry: Registry,
   baseState: SearchState,
   unrepaired: readonly PowerWitnessServiceNode[],
   onTruncated?: (() => void) | undefined,
@@ -2716,7 +2799,7 @@ const applyWitnessServiceRepairBranches = (
     // Match smallest required thresholds to lowest qualifying copies first so residual conditions stay maximal.
     mins.sort((a, b) => a - b);
     for (const minCond of mins) {
-      states = spendServicePartStepUnique({ states, itemId, minCond, trackedItemIds, onTruncated });
+      states = spendServicePartStepUnique({ registry, states, itemId, minCond, trackedItemIds, onTruncated });
       if (states.length === 0) {
         return [];
       }
@@ -2907,6 +2990,13 @@ const stateHasQualityItem = (params: {
   return false;
 };
 
+const workstationBlockedByQuality = (
+  def: FurnitureDef,
+  blockedQualityForWorkstations: readonly [string, number] | undefined,
+): boolean =>
+  blockedQualityForWorkstations !== undefined &&
+  (def.workstation?.qualities[blockedQualityForWorkstations[0]] ?? 0) >= blockedQualityForWorkstations[1];
+
 const isActiveQualityWorkstationFurniture = (params: {
   readonly env: InternalEnv;
   readonly s: SearchState;
@@ -2916,10 +3006,15 @@ const isActiveQualityWorkstationFurniture = (params: {
   readonly durationGameSeconds: number;
   readonly paidMachines: PaidMachineWitnessMap | undefined;
   readonly freeOnly: boolean;
+  readonly blockedQualityForWorkstations?: readonly [string, number] | undefined;
 }): boolean => {
-  const { env, s, fId, quality, level, durationGameSeconds, paidMachines, freeOnly } = params;
+  const { env, s, fId, quality, level, durationGameSeconds, paidMachines, freeOnly, blockedQualityForWorkstations } =
+    params;
   const def = env.index.registry.furniture.get(fId);
-  if (!(def?.workstation && (def.workstation.qualities[quality] ?? 0) >= level && furnCount(s.stock, fId) >= 1)) {
+  if (
+    !(def?.workstation && (def.workstation.qualities[quality] ?? 0) >= level && furnCount(s.stock, fId) >= 1) ||
+    workstationBlockedByQuality(def, blockedQualityForWorkstations)
+  ) {
     return false;
   }
   if (!isMachine(def)) {
@@ -2939,8 +3034,18 @@ const stateHasActiveQualityWorkstation = (params: {
   readonly durationGameSeconds?: number | undefined;
   readonly paidMachines?: PaidMachineWitnessMap | undefined;
   readonly freeOnly?: boolean | undefined;
+  readonly blockedQualityForWorkstations?: readonly [string, number] | undefined;
 }): boolean => {
-  const { env, s, quality, level, durationGameSeconds = 1, paidMachines, freeOnly = false } = params;
+  const {
+    env,
+    s,
+    quality,
+    level,
+    durationGameSeconds = 1,
+    paidMachines,
+    freeOnly = false,
+    blockedQualityForWorkstations,
+  } = params;
   for (const furnIds of env.index.furnitureByWorkstation.values()) {
     for (const fId of furnIds) {
       if (
@@ -2953,6 +3058,7 @@ const stateHasActiveQualityWorkstation = (params: {
           durationGameSeconds,
           paidMachines,
           freeOnly,
+          blockedQualityForWorkstations,
         })
       ) {
         return true;
@@ -2971,6 +3077,7 @@ const stateMeetsQualityWithoutFuel = (params: {
   readonly durationGameSeconds?: number | undefined;
   readonly paidMachines?: PaidMachineWitnessMap | undefined;
   readonly freeMachinesOnly?: boolean | undefined;
+  readonly blockedQualityForWorkstations?: readonly [string, number] | undefined;
 }): boolean => {
   const {
     env,
@@ -2981,6 +3088,7 @@ const stateMeetsQualityWithoutFuel = (params: {
     durationGameSeconds = 1,
     paidMachines,
     freeMachinesOnly = false,
+    blockedQualityForWorkstations,
   } = params;
   return (
     stateHasQualityItem({ index: env.index, s, quality, level, allowFuelledWithZeroDrain }) ||
@@ -2992,6 +3100,7 @@ const stateMeetsQualityWithoutFuel = (params: {
       durationGameSeconds,
       paidMachines,
       freeOnly: freeMachinesOnly,
+      blockedQualityForWorkstations,
     })
   );
 };
@@ -3145,7 +3254,7 @@ const tryAppendMachineWitnessBranch = (params: {
     env.powerBindingTruncated = true;
   };
   if (w.isZeroPowerResourceInfinite) {
-    const repairedStates = applyWitnessServiceRepairBranches(postSpend, unrepaired, onTruncated);
+    const repairedStates = applyWitnessServiceRepairBranches(env.index.registry, postSpend, unrepaired, onTruncated);
     if (repairedStates.length === 0) {
       return 'none';
     }
@@ -3175,7 +3284,9 @@ const tryAppendMachineWitnessBranch = (params: {
     return 'none';
   }
   const repairedBase =
-    unrepaired.length > 0 ? applyWitnessServiceRepairBranches(postSpend, unrepaired, onTruncated) : [postSpend];
+    unrepaired.length > 0
+      ? applyWitnessServiceRepairBranches(env.index.registry, postSpend, unrepaired, onTruncated)
+      : [postSpend];
   if (repairedBase.length === 0) {
     return 'none';
   }
@@ -3373,10 +3484,14 @@ const isQualityWorkstationUnconditionallySafe = (params: {
   readonly level: number;
   readonly paidMachines: PaidMachineWitnessMap | undefined;
   readonly cableSafe: boolean;
+  readonly blockedQualityForWorkstations?: readonly [string, number] | undefined;
 }): boolean => {
-  const { env, s, fId, quality, level, paidMachines, cableSafe } = params;
+  const { env, s, fId, quality, level, paidMachines, cableSafe, blockedQualityForWorkstations } = params;
   const def = env.index.registry.furniture.get(fId);
-  if (!(def?.workstation && (def.workstation.qualities[quality] ?? 0) >= level && furnCount(s.stock, fId) >= 1)) {
+  if (
+    !(def?.workstation && (def.workstation.qualities[quality] ?? 0) >= level && furnCount(s.stock, fId) >= 1) ||
+    workstationBlockedByQuality(def, blockedQualityForWorkstations)
+  ) {
     return false;
   }
   if (
@@ -3395,8 +3510,9 @@ const isQualityUnconditionallySafeFree = (params: {
   readonly quality: string;
   readonly level: number;
   readonly paidMachines: PaidMachineWitnessMap | undefined;
+  readonly blockedQualityForWorkstations?: readonly [string, number] | undefined;
 }): boolean => {
-  const { env, s, quality, level, paidMachines } = params;
+  const { env, s, quality, level, paidMachines, blockedQualityForWorkstations } = params;
   const { index } = env;
   for (const entry of index.itemsByQuality.get(quality) ?? []) {
     if (
@@ -3411,7 +3527,18 @@ const isQualityUnconditionallySafeFree = (params: {
   const cableSafe = !hasAnyCableServicePart(index);
   for (const furnIds of index.furnitureByWorkstation.values()) {
     for (const fId of furnIds) {
-      if (isQualityWorkstationUnconditionallySafe({ env, s, fId, quality, level, paidMachines, cableSafe })) {
+      if (
+        isQualityWorkstationUnconditionallySafe({
+          env,
+          s,
+          fId,
+          quality,
+          level,
+          paidMachines,
+          cableSafe,
+          blockedQualityForWorkstations,
+        })
+      ) {
         return true;
       }
     }
@@ -3453,8 +3580,9 @@ const qualityBranchSurvivesPostRepair = (params: {
   readonly state: SearchState;
   readonly branch: QualityBranch;
   readonly paidMachines: PaidMachineWitnessMap;
+  readonly blockedQualityForWorkstations?: readonly [string, number] | undefined;
 }): boolean => {
-  const { env, state, branch, paidMachines } = params;
+  const { env, state, branch, paidMachines, blockedQualityForWorkstations } = params;
   if (!paidMachineWitnessesSurvive(env, state, paidMachines)) {
     return false;
   }
@@ -3481,6 +3609,7 @@ const qualityBranchSurvivesPostRepair = (params: {
         allowFuelledWithZeroDrain: false,
         paidMachines,
         freeMachinesOnly: true,
+        blockedQualityForWorkstations,
       })
     ) {
       return false;
@@ -3684,14 +3813,28 @@ const appendQualityMachineBranchesForFurniture = (params: {
   readonly durationGameSeconds: number;
   readonly liquids: ReadonlyMap<string, number>;
   readonly nextBranches: QualityBranch[];
+  readonly blockedQualityForWorkstations?: readonly [string, number] | undefined;
 }): void => {
-  const { env, branch, fId, quality, level, durationGameSeconds, liquids, nextBranches } = params;
+  const {
+    env,
+    branch,
+    fId,
+    quality,
+    level,
+    durationGameSeconds,
+    liquids,
+    nextBranches,
+    blockedQualityForWorkstations,
+  } = params;
   const cur = branch.state;
   if (branch.paidMachines.has(fId) || furnCount(cur.stock, fId) < 1) {
     return;
   }
   const def = env.index.registry.furniture.get(fId);
-  if (!(def?.workstation && isMachine(def) && (def.workstation.qualities[quality] ?? 0) >= level)) {
+  if (
+    !(def?.workstation && isMachine(def) && (def.workstation.qualities[quality] ?? 0) >= level) ||
+    workstationBlockedByQuality(def, blockedQualityForWorkstations)
+  ) {
     return;
   }
   const mBranches: WorkstationBranch[] = [];
@@ -3707,7 +3850,15 @@ const appendQualityMachineBranchesForFurniture = (params: {
   for (const mb of mBranches) {
     const paidMachines = new Map(branch.paidMachines);
     paidMachines.set(fId, mb.activeWitness);
-    if (!qualityBranchSurvivesPostRepair({ env, state: mb.state, branch, paidMachines })) {
+    if (
+      !qualityBranchSurvivesPostRepair({
+        env,
+        state: mb.state,
+        branch,
+        paidMachines,
+        blockedQualityForWorkstations,
+      })
+    ) {
       continue;
     }
     nextBranches.push({
@@ -3730,8 +3881,9 @@ const expandQualityMachineBranches = (params: {
   readonly level: number;
   readonly durationGameSeconds: number;
   readonly nextBranches: QualityBranch[];
+  readonly blockedQualityForWorkstations?: readonly [string, number] | undefined;
 }): void => {
-  const { env, branch, quality, level, durationGameSeconds, nextBranches } = params;
+  const { env, branch, quality, level, durationGameSeconds, nextBranches, blockedQualityForWorkstations } = params;
   const liquids = extractLiquidMap(branch.state.stock, env.cone.coneLiquids);
   for (const furnIds of env.index.furnitureByWorkstation.values()) {
     for (const fId of furnIds) {
@@ -3744,6 +3896,7 @@ const expandQualityMachineBranches = (params: {
         durationGameSeconds,
         liquids,
         nextBranches,
+        blockedQualityForWorkstations,
       });
     }
   }
@@ -3786,10 +3939,20 @@ const expandQualityForBranch = (params: {
   readonly level: number;
   readonly durationGameSeconds: number;
   readonly nextBranches: QualityBranch[];
+  readonly blockedQualityForWorkstations?: readonly [string, number] | undefined;
 }): void => {
-  const { env, branch, quality, level, durationGameSeconds, nextBranches } = params;
+  const { env, branch, quality, level, durationGameSeconds, nextBranches, blockedQualityForWorkstations } = params;
   const cur = branch.state;
-  if (isQualityUnconditionallySafeFree({ env, s: cur, quality, level, paidMachines: branch.paidMachines })) {
+  if (
+    isQualityUnconditionallySafeFree({
+      env,
+      s: cur,
+      quality,
+      level,
+      paidMachines: branch.paidMachines,
+      blockedQualityForWorkstations,
+    })
+  ) {
     nextBranches.push(branch);
     return;
   }
@@ -3801,6 +3964,7 @@ const expandQualityForBranch = (params: {
     allowFuelledWithZeroDrain: false,
     paidMachines: branch.paidMachines,
     freeMachinesOnly: true,
+    blockedQualityForWorkstations,
   });
   if (hasFragileFree) {
     nextBranches.push({ ...branch, freeQualities: [...branch.freeQualities, [quality, level]] });
@@ -3827,7 +3991,15 @@ const expandQualityForBranch = (params: {
       return;
     }
   }
-  expandQualityMachineBranches({ env, branch, quality, level, durationGameSeconds, nextBranches });
+  expandQualityMachineBranches({
+    env,
+    branch,
+    quality,
+    level,
+    durationGameSeconds,
+    nextBranches,
+    blockedQualityForWorkstations,
+  });
 };
 
 const finalizeQualityBranch = (
@@ -3907,13 +4079,22 @@ const expandQualityLayerBounded = (params: {
   readonly quality: string;
   readonly level: number;
   readonly durationGameSeconds: number;
+  readonly blockedQualityForWorkstations?: readonly [string, number] | undefined;
 }): QualityBranch[] => {
-  const { env, baseState, branches, quality, level, durationGameSeconds } = params;
+  const { env, baseState, branches, quality, level, durationGameSeconds, blockedQualityForWorkstations } = params;
   const nextBranches: QualityBranch[] = [];
   const seen = new Set<string>();
   for (const branch of branches) {
     const stepNext: QualityBranch[] = [];
-    expandQualityForBranch({ env, branch, quality, level, durationGameSeconds, nextBranches: stepNext });
+    expandQualityForBranch({
+      env,
+      branch,
+      quality,
+      level,
+      durationGameSeconds,
+      nextBranches: stepNext,
+      blockedQualityForWorkstations,
+    });
     for (const cand of stepNext) {
       const sig = qualityBranchSignature(cand, baseState, env.cone.trackedChoiceGroups);
       if (seen.has(sig)) {
@@ -3976,6 +4157,82 @@ const resolveToolEligibleQualityEntries = (params: {
   return toolEligibleEntries;
 };
 
+const runQualityLayersForCandidate = (params: {
+  readonly env: InternalEnv;
+  readonly branchState: SearchState;
+  readonly seeded: readonly QualityBranch[];
+  readonly toolEligibleEntries: readonly (readonly [string, number])[];
+  readonly durationGameSeconds: number;
+  readonly blockedQualityForWorkstations: readonly [string, number] | undefined;
+}): QualityBranch[] => {
+  const { env, branchState, seeded, toolEligibleEntries, durationGameSeconds, blockedQualityForWorkstations } = params;
+  let branches: readonly QualityBranch[] = seeded;
+  for (const [quality, level] of toolEligibleEntries) {
+    const nextBranches = expandQualityLayerBounded({
+      env,
+      baseState: branchState,
+      branches,
+      quality,
+      level,
+      durationGameSeconds,
+      blockedQualityForWorkstations,
+    });
+    if (nextBranches.length === 0) {
+      return [];
+    }
+    branches = nextBranches;
+  }
+  return [...branches];
+};
+
+const appendFinalizedQualityBranches = (params: {
+  readonly env: InternalEnv;
+  readonly branches: readonly QualityBranch[];
+  readonly seenOut: Set<string> | undefined;
+  readonly out: { readonly state: SearchState; readonly zeroFiniteCost: boolean }[];
+}): void => {
+  const { env, branches, seenOut, out } = params;
+  for (const branch of branches) {
+    const finalized = finalizeQualityBranch(branch);
+    if (!finalized) {
+      continue;
+    }
+    if (seenOut) {
+      const sig = `${finalized.zeroFiniteCost ? 1 : 0}|${serializeSearchState(finalized.state, env.cone.trackedChoiceGroups)}`;
+      if (seenOut.has(sig)) {
+        continue;
+      }
+      seenOut.add(sig);
+    }
+    out.push(finalized);
+  }
+};
+
+const collectFinalizedQualityOutputs = (params: {
+  readonly env: InternalEnv;
+  readonly branchState: SearchState;
+  readonly seeded: readonly QualityBranch[];
+  readonly toolEligibleEntries: readonly (readonly [string, number])[];
+  readonly durationGameSeconds: number;
+  readonly blockedCandidates: readonly (readonly [string, number] | undefined)[];
+}): { readonly state: SearchState; readonly zeroFiniteCost: boolean }[] => {
+  const { env, branchState, seeded, toolEligibleEntries, durationGameSeconds, blockedCandidates } = params;
+  const out: { readonly state: SearchState; readonly zeroFiniteCost: boolean }[] = [];
+  const seenOut = blockedCandidates.length > 1 ? new Set<string>() : undefined;
+  for (const blockedQualityForWorkstations of blockedCandidates) {
+    const branches = runQualityLayersForCandidate({
+      env,
+      branchState,
+      seeded,
+      toolEligibleEntries,
+      durationGameSeconds,
+      blockedQualityForWorkstations,
+    });
+    appendFinalizedQualityBranches({ env, branches, seenOut, out });
+  }
+  return out;
+};
+
 const applyRecipeQualitiesToBranch = (params: {
   readonly env: InternalEnv;
   readonly branchState: SearchState;
@@ -4023,35 +4280,30 @@ const applyRecipeQualitiesToBranch = (params: {
     deferredDrains: [],
     zeroFiniteCost: initialZeroFiniteCost,
   };
-  let branches: QualityBranch[] =
+  const seeded: QualityBranch[] =
     requiredToolItem === undefined
       ? [initBranch]
       : seedRequiredToolBranches({ env, initBranch, requiredToolItem, durationGameSeconds });
-  if (branches.length === 0) {
+  if (seeded.length === 0) {
     return [];
   }
-  for (const [quality, level] of toolEligibleEntries) {
-    const nextBranches = expandQualityLayerBounded({
-      env,
-      baseState: branchState,
-      branches,
-      quality,
-      level,
-      durationGameSeconds,
-    });
-    if (nextBranches.length === 0) {
-      return [];
-    }
-    branches = nextBranches;
-  }
-  const out: { readonly state: SearchState; readonly zeroFiniteCost: boolean }[] = [];
-  for (const branch of branches) {
-    const finalized = finalizeQualityBranch(branch);
-    if (finalized) {
-      out.push(finalized);
-    }
-  }
-  return out;
+  // When verifying handheld participation, `crafting.ts`, `bestCraftAllocation`, excludes any quality supplied
+  // by an in-reach workstation; therefore at least one quality covered by `requiredToolItem` must remain
+  // unshadowed by every workstation used for the recipe's other qualities.
+  const reqToolQuals =
+    requiredToolItem === undefined ? undefined : env.index.registry.items.get(requiredToolItem)?.tool?.qualities;
+  const blockedCandidates: readonly (readonly [string, number] | undefined)[] =
+    requiredToolItem === undefined
+      ? [undefined]
+      : toolEligibleEntries.filter(([q, lvl]) => (reqToolQuals?.[q] ?? 0) >= lvl);
+  return collectFinalizedQualityOutputs({
+    env,
+    branchState,
+    seeded,
+    toolEligibleEntries,
+    durationGameSeconds,
+    blockedCandidates,
+  });
 };
 
 // ---- Backward cone construction ----
@@ -4065,6 +4317,8 @@ const createEmptyCone = (): ConeData => ({
   coneFurniture: new Set(),
   housingFurniture: new Set(),
   coneBoardings: new Set(),
+  coneDoorLocks: new Set(),
+  coneLockedDoorFurniture: new Set(),
   coneBlocks: new Set(),
   coneVehicleKeys: new Set(),
   coneVehicleSpecs: new Set(),
@@ -4440,6 +4694,89 @@ const recipePrimaryOutput = (recipe: RecipeDef): ResourceAmount | undefined => {
   return undefined;
 };
 
+const inputsConsumeVesselAndLiquid = (registry: Registry, inputs: readonly ResourceAmount[]): boolean => {
+  let hasVessel = false;
+  let hasLiquid = false;
+  for (const inp of inputs) {
+    if (inp.amount <= EPSILON) {
+      continue;
+    }
+    if (inp.key.startsWith(LIQ_PFX)) {
+      hasLiquid = true;
+    } else if (inp.key.startsWith(ITEM_PFX) && registry.items.get(inp.key.slice(ITEM_PFX.length))?.vessel) {
+      hasVessel = true;
+    }
+    if (hasVessel && hasLiquid) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const reachableVesselsForLiquid = (
+  index: StaticReachabilityIndex,
+  state: ConstructiveClosureView,
+  liquid: string,
+): Set<string> => {
+  const out = new Set<string>();
+  for (const v of index.fillableVesselsByLiquid.get(liquid) ?? []) {
+    if (state.items.has(v)) {
+      out.add(v);
+    }
+  }
+  for (const v of index.anyFillableVessels) {
+    if (state.items.has(v)) {
+      out.add(v);
+    }
+  }
+  for (const [v, initLiq] of index.initialLiquidByVessel) {
+    if (initLiq === liquid && state.items.has(v)) {
+      out.add(v);
+    }
+  }
+  return out;
+};
+
+const queueVesselsForComboLiquids = (b: ConeBuilder, inputs: readonly ResourceAmount[]): void => {
+  if (!inputsConsumeVesselAndLiquid(b.index.registry, inputs)) {
+    return;
+  }
+  for (const inp of inputs) {
+    if (!inp.key.startsWith(LIQ_PFX) || inp.amount <= EPSILON) {
+      continue;
+    }
+    for (const v of reachableVesselsForLiquid(b.index, b.state, inp.key.slice(LIQ_PFX.length))) {
+      registerToolRepairIfBreakable(b, v);
+      b.queueKey(`${ITEM_PFX}${v}`);
+    }
+  }
+};
+
+const postSpendSatisfiesRecipeVesselConservation = (
+  env: InternalEnv,
+  inputs: readonly ResourceAmount[],
+  postSpend: SearchState,
+): boolean => {
+  if (!inputsConsumeVesselAndLiquid(env.index.registry, inputs)) {
+    return true;
+  }
+  const liquidSpend = new Map<string, number>();
+  for (const inp of inputs) {
+    if (inp.key.startsWith(LIQ_PFX) && inp.amount > EPSILON) {
+      const liq = inp.key.slice(LIQ_PFX.length);
+      liquidSpend.set(liq, (liquidSpend.get(liq) ?? 0) + inp.amount);
+    }
+  }
+  return unconsumedVesselCapacityCoversLiquids({
+    index: env.index,
+    liquidSpend,
+    vesselCountAfterSpend: (vId) =>
+      env.state.replenishingPristineItems.has(vId)
+        ? Number.POSITIVE_INFINITY
+        : usableStateToolCopyCount(postSpend, vId),
+  });
+};
+
 const pushRecipeComboOps = (params: {
   readonly b: ConeBuilder;
   readonly recipe: RecipeDef;
@@ -4468,6 +4805,7 @@ const pushRecipeComboOps = (params: {
     for (const inp of inputs) {
       b.queueKey(inp.key);
     }
+    queueVesselsForComboLiquids(b, inputs);
   }
 };
 
@@ -4577,6 +4915,7 @@ const pushItemRepairComboOps = (params: {
     for (const inp of inputs) {
       b.queueKey(inp.key);
     }
+    queueVesselsForComboLiquids(b, inputs);
   }
 };
 
@@ -5044,22 +5383,62 @@ const addVehicleFitAndBlockers = (
   }
 };
 
-const addVehiclePeelOpsForItem = (b: ConeBuilder, targetItem: string): void => {
-  const { index, world } = b;
+interface WorldVehiclePeelEntry {
+  readonly vIdx: number;
+  readonly plan: readonly VehicleFittingPlan[];
+  readonly fitId: string;
+}
+
+interface WorldVehiclePeelIndex {
+  readonly byItem: ReadonlyMap<string, readonly WorldVehiclePeelEntry[]>;
+  readonly byLiquid: ReadonlyMap<string, readonly WorldVehiclePeelEntry[]>;
+}
+
+const worldVehiclePeelIndexCache = new WeakMap<WorldSources, WorldVehiclePeelIndex>();
+
+const getWorldVehiclePeelIndex = (index: StaticReachabilityIndex, world: WorldSources): WorldVehiclePeelIndex => {
+  const cached = worldVehiclePeelIndexCache.get(world);
+  if (cached) {
+    return cached;
+  }
+  const byItem = new Map<string, WorldVehiclePeelEntry[]>();
+  const byLiquid = new Map<string, WorldVehiclePeelEntry[]>();
+  const pushEntry = (map: Map<string, WorldVehiclePeelEntry[]>, key: string, entry: WorldVehiclePeelEntry): void => {
+    const list = map.get(key);
+    if (!list) {
+      map.set(key, [entry]);
+      return;
+    }
+    const last = list.at(-1);
+    if (!(last && last.vIdx === entry.vIdx && last.fitId === entry.fitId)) {
+      list.push(entry);
+    }
+  };
   for (let vIdx = 0; vIdx < world.vehicles.length; vIdx += 1) {
-    const veh = world.vehicles[vIdx]!;
-    const plan = cachedVehicleFittingPlan(index, veh);
+    const plan = cachedVehicleFittingPlan(index, world.vehicles[vIdx]!);
     for (const fit of plan) {
       if (!fit.removable) {
         continue;
       }
-      if (
-        fit.part === targetItem ||
-        vehicleCoverGatedUnlocks(index, plan, fit.id).items.some((e) => e.item === targetItem)
-      ) {
-        addVehicleFitAndBlockers(b, vIdx, plan, fit.id);
+      const entry: WorldVehiclePeelEntry = { vIdx, plan, fitId: fit.id };
+      pushEntry(byItem, fit.part, entry);
+      const unlocks = vehicleCoverGatedUnlocks(index, plan, fit.id);
+      for (const e of unlocks.items) {
+        pushEntry(byItem, e.item, entry);
+      }
+      for (const l of unlocks.liquids) {
+        pushEntry(byLiquid, l.liquid, entry);
       }
     }
+  }
+  const built: WorldVehiclePeelIndex = { byItem, byLiquid };
+  worldVehiclePeelIndexCache.set(world, built);
+  return built;
+};
+
+const addVehiclePeelOpsForItem = (b: ConeBuilder, targetItem: string): void => {
+  for (const entry of getWorldVehiclePeelIndex(b.index, b.world).byItem.get(targetItem) ?? []) {
+    addVehicleFitAndBlockers(b, entry.vIdx, entry.plan, entry.fitId);
   }
 };
 
@@ -5106,13 +5485,8 @@ const expandConeLiquid = (b: ConeBuilder, liquid: string): void => {
       expandConeLiquidEmbeddedDonor(b, liquid, donorItem);
     }
   }
-  for (let vIdx = 0; vIdx < world.vehicles.length; vIdx += 1) {
-    const plan = cachedVehicleFittingPlan(index, world.vehicles[vIdx]!);
-    for (const fit of plan) {
-      if (fit.removable && vehicleCoverGatedUnlocks(index, plan, fit.id).liquids.some((l) => l.liquid === liquid)) {
-        addVehicleFitAndBlockers(b, vIdx, plan, fit.id);
-      }
-    }
+  for (const entry of getWorldVehiclePeelIndex(index, world).byLiquid.get(liquid) ?? []) {
+    addVehicleFitAndBlockers(b, entry.vIdx, entry.plan, entry.fitId);
   }
 };
 
@@ -5444,6 +5818,8 @@ interface WorldExclusiveReverseIndex {
   readonly groupsByLiquid: Map<string, string[]>;
   readonly groupsByFurniture: Map<string, string[]>;
   readonly groupsByBoarding: Map<string, string[]>;
+  readonly groupsByDoorLock: Map<string, string[]>;
+  readonly groupsByLockedDoorFurniture: Map<string, string[]>;
   readonly groupsByBlock: Map<string, string[]>;
   readonly groupsByVehicleSpec: Map<string, string[]>;
   readonly groupsByActor: Map<string, string[]>;
@@ -5522,6 +5898,15 @@ const indexBudgetOptionIntoReverse = (idx: WorldExclusiveReverseIndex, bId: stri
   }
 };
 
+const indexVariantLocksIntoReverse = (idx: WorldExclusiveReverseIndex, gId: string, v: PlacementVariantDelta): void => {
+  for (const lockId of v.doorLocks) {
+    pushUniqueTail(idx.groupsByDoorLock, lockId, gId);
+  }
+  for (const furnId of v.lockedDoorFurniture) {
+    pushUniqueTail(idx.groupsByLockedDoorFurniture, furnId, gId);
+  }
+};
+
 const indexVariantFurnitureIntoReverse = (
   idx: WorldExclusiveReverseIndex,
   gId: string,
@@ -5543,6 +5928,7 @@ const indexVariantFurnitureIntoReverse = (
       pushUniqueTail(idx.groupsByBoarding, b.boarding, gId);
     }
   }
+  indexVariantLocksIntoReverse(idx, gId, v);
   for (const bl of v.blocks) {
     if (!directPlacedBlocks.has(bl)) {
       pushUniqueTail(idx.groupsByBlock, bl, gId);
@@ -5620,6 +6006,8 @@ const buildWorldExclusiveReverseIndex = (world: WorldSources): WorldExclusiveRev
     groupsByLiquid: new Map(),
     groupsByFurniture: new Map(),
     groupsByBoarding: new Map(),
+    groupsByDoorLock: new Map(),
+    groupsByLockedDoorFurniture: new Map(),
     groupsByBlock: new Map(),
     groupsByVehicleSpec: new Map(),
     groupsByActor: new Map(),
@@ -5800,50 +6188,160 @@ const projectedOptionKey = (
   relevantBudgetIds: ReadonlySet<string>,
   skip?: SkipReplenishingResources,
 ): string => {
-  const items = joinFilteredSorted(
-    opt.items,
-    (e) =>
-      e.count > 0 &&
-      !(skip?.items.has(e.item) ?? false) &&
-      (cone.coneItems.has(e.item) || cone.coneConsumables.has(e.item)),
-    (e) => formatProjectedOptionItem(e, cone.coneConsumables.has(e.item)),
-  );
-  const liqs = joinFilteredSorted(
-    opt.liquids,
-    (l) => l.volumeMicrolitres > 0 && !(skip?.liquids.has(l.liquid) ?? false) && cone.coneLiquids.has(l.liquid),
-    (l) => `${l.liquid}:${formatCondNum(l.volumeMicrolitres)}`,
-  );
-  const dmgs = joinFilteredSorted(
-    opt.damagedItems,
-    (d) => d.count > 0 && cone.coneDamagedItems.has(d.item),
-    (d) => {
-      const close = d.maxInclusive === false ? ')' : '';
-      const sup = formatConditionSupportTag(d.conditionSupport);
-      return d.maxCondition !== undefined && d.maxCondition !== d.condition
-        ? `${d.item}:${d.count}@${formatCondNum(d.condition)}..${formatCondNum(d.maxCondition)}${close}${sup}`
-        : `${d.item}:${d.count}@${formatCondNum(d.condition)}${close}${sup}`;
-    },
-  );
-  const embs = joinFilteredSorted(
-    opt.embeddedDonors,
-    (e) =>
-      e.donor.count > 0 &&
-      (cone.embeddedDonorItems.has(e.item) ||
-        e.donor.liquids.some((l) => !(skip?.liquids.has(l.liquid) ?? false) && cone.coneLiquids.has(l.liquid))),
-    formatEmbeddedDonor,
-    ';',
-  );
-  const actors = joinFilteredSorted(
-    opt.actorTypes,
-    (a) => !(skip?.actors.has(a) ?? false) && cone.coneActorDamageIds.has(a),
-    (a) => a,
-  );
-  const subs = joinFilteredSorted(
-    opt.subRolls,
-    (s) => s.count > 0 && relevantBudgetIds.has(s.budgetId),
-    (s) => `${s.budgetId}*${s.count}`,
-  );
+  const items =
+    cone.coneItems.size > 0 || cone.coneConsumables.size > 0
+      ? joinFilteredSorted(
+          opt.items,
+          (e) =>
+            e.count > 0 &&
+            !(skip?.items.has(e.item) ?? false) &&
+            (cone.coneItems.has(e.item) || cone.coneConsumables.has(e.item)),
+          (e) => formatProjectedOptionItem(e, cone.coneConsumables.has(e.item)),
+        )
+      : '';
+  const liqs =
+    cone.coneLiquids.size > 0
+      ? joinFilteredSorted(
+          opt.liquids,
+          (l) => l.volumeMicrolitres > 0 && !(skip?.liquids.has(l.liquid) ?? false) && cone.coneLiquids.has(l.liquid),
+          (l) => `${l.liquid}:${formatCondNum(l.volumeMicrolitres)}`,
+        )
+      : '';
+  const dmgs =
+    cone.coneDamagedItems.size > 0
+      ? joinFilteredSorted(
+          opt.damagedItems,
+          (d) => d.count > 0 && cone.coneDamagedItems.has(d.item),
+          (d) => {
+            const close = d.maxInclusive === false ? ')' : '';
+            const sup = formatConditionSupportTag(d.conditionSupport);
+            return d.maxCondition !== undefined && d.maxCondition !== d.condition
+              ? `${d.item}:${d.count}@${formatCondNum(d.condition)}..${formatCondNum(d.maxCondition)}${close}${sup}`
+              : `${d.item}:${d.count}@${formatCondNum(d.condition)}${close}${sup}`;
+          },
+        )
+      : '';
+  const embs =
+    cone.embeddedDonorItems.size > 0 || cone.coneLiquids.size > 0
+      ? joinFilteredSorted(
+          opt.embeddedDonors,
+          (e) =>
+            e.donor.count > 0 &&
+            (cone.embeddedDonorItems.has(e.item) ||
+              e.donor.liquids.some((l) => !(skip?.liquids.has(l.liquid) ?? false) && cone.coneLiquids.has(l.liquid))),
+          formatEmbeddedDonor,
+          ';',
+        )
+      : '';
+  const actors =
+    cone.coneActorDamageIds.size > 0
+      ? joinFilteredSorted(
+          opt.actorTypes,
+          (a) => !(skip?.actors.has(a) ?? false) && cone.coneActorDamageIds.has(a),
+          (a) => a,
+        )
+      : '';
+  const subs =
+    relevantBudgetIds.size > 0
+      ? joinFilteredSorted(
+          opt.subRolls,
+          (s) => s.count > 0 && relevantBudgetIds.has(s.budgetId),
+          (s) => `${s.budgetId}*${s.count}`,
+        )
+      : '';
   return `${items}|${liqs}|${dmgs}|${embs}|${actors}|${subs}`;
+};
+
+const projectedVariantPrimaryKey = (params: {
+  readonly variant: PlacementVariantDelta;
+  readonly cone: ConeData;
+  readonly directPlacedBlocks?: ReadonlySet<string> | undefined;
+  readonly skip?: SkipReplenishingResources | undefined;
+}): string => {
+  const { variant: v, cone, directPlacedBlocks, skip } = params;
+  const items =
+    cone.coneItems.size > 0 || cone.coneConsumables.size > 0
+      ? joinFilteredSorted(
+          v.items,
+          (e) =>
+            e.count > 0 &&
+            !(skip?.items.has(e.item) ?? false) &&
+            (cone.coneItems.has(e.item) || cone.coneConsumables.has(e.item)),
+          (e) => formatProjectedOptionItem(e, cone.coneConsumables.has(e.item)),
+        )
+      : '';
+  const liqs =
+    cone.coneLiquids.size > 0
+      ? joinFilteredSorted(
+          v.liquids,
+          (l) => l.volumeMicrolitres > 0 && !(skip?.liquids.has(l.liquid) ?? false) && cone.coneLiquids.has(l.liquid),
+          (l) => `${l.liquid}:${formatCondNum(l.volumeMicrolitres)}`,
+        )
+      : '';
+  const hasFurn = cone.coneFurniture.size > 0 || cone.housingFurniture.size > 0;
+  const remF = hasFurn
+    ? joinFilteredSorted(
+        v.removableFurniture,
+        (f) => f.count > 0 && (cone.coneFurniture.has(f.furniture) || cone.housingFurniture.has(f.furniture)),
+        (f) => `${f.furniture}:${f.count}`,
+      )
+    : '';
+  const fixF = hasFurn
+    ? joinFilteredSorted(
+        v.fixedFurniture,
+        (f) => f.count > 0 && (cone.coneFurniture.has(f.furniture) || cone.housingFurniture.has(f.furniture)),
+        (f) => `${f.furniture}:${f.count}`,
+      )
+    : '';
+  const condRem =
+    cone.coneFurniture.size > 0
+      ? joinFilteredSorted(
+          v.conditionalRemovals ?? [],
+          (c) => cone.coneFurniture.has(c.furniture),
+          (c) => `${c.furniture}[${[...c.blockers].sort(compareCodeUnits).join('+')}]`,
+        )
+      : '';
+  const bds =
+    cone.coneBoardings.size > 0
+      ? joinFilteredSorted(
+          v.boardings,
+          (b) => b.count > 0 && cone.coneBoardings.has(b.boarding),
+          (b) => `${b.boarding}:${b.count}`,
+        )
+      : '';
+  const dls =
+    cone.coneDoorLocks.size > 0
+      ? joinFilteredSorted(
+          v.doorLocks,
+          (l) => cone.coneDoorLocks.has(l),
+          (l) => l,
+        )
+      : '';
+  const ldfs =
+    cone.coneLockedDoorFurniture.size > 0
+      ? joinFilteredSorted(
+          v.lockedDoorFurniture,
+          (f) => cone.coneLockedDoorFurniture.has(f),
+          (f) => f,
+        )
+      : '';
+  const blks =
+    cone.coneBlocks.size > 0
+      ? joinFilteredSorted(
+          v.blocks,
+          (b) => cone.coneBlocks.has(b) && !(directPlacedBlocks?.has(b) ?? false),
+          (b) => b,
+        )
+      : '';
+  const vehs =
+    cone.coneVehicleSpecs.size > 0
+      ? joinFilteredSorted(
+          v.vehicles,
+          (ve) => ve.count > 0 && cone.coneVehicleSpecs.has(ve.specKey),
+          (ve) => `${ve.specKey}*${ve.count}`,
+        )
+      : '';
+  return `${items}|${liqs}|${remF}|${fixF}|${condRem}|${bds}|${dls}|${ldfs}|${blks}|${vehs}`;
 };
 
 const projectedVariantKey = (params: {
@@ -5864,90 +6362,66 @@ const projectedVariantKey = (params: {
     skip,
     childGroupSig = (c: string) => c,
   } = params;
-  const items = joinFilteredSorted(
-    v.items,
-    (e) =>
-      e.count > 0 &&
-      !(skip?.items.has(e.item) ?? false) &&
-      (cone.coneItems.has(e.item) || cone.coneConsumables.has(e.item)),
-    (e) => formatProjectedOptionItem(e, cone.coneConsumables.has(e.item)),
-  );
-  const liqs = joinFilteredSorted(
-    v.liquids,
-    (l) => l.volumeMicrolitres > 0 && !(skip?.liquids.has(l.liquid) ?? false) && cone.coneLiquids.has(l.liquid),
-    (l) => `${l.liquid}:${formatCondNum(l.volumeMicrolitres)}`,
-  );
-  const remF = joinFilteredSorted(
-    v.removableFurniture,
-    (f) => f.count > 0 && (cone.coneFurniture.has(f.furniture) || cone.housingFurniture.has(f.furniture)),
-    (f) => `${f.furniture}:${f.count}`,
-  );
-  const fixF = joinFilteredSorted(
-    v.fixedFurniture,
-    (f) => f.count > 0 && (cone.coneFurniture.has(f.furniture) || cone.housingFurniture.has(f.furniture)),
-    (f) => `${f.furniture}:${f.count}`,
-  );
-  const bds = joinFilteredSorted(
-    v.boardings,
-    (b) => b.count > 0 && cone.coneBoardings.has(b.boarding),
-    (b) => `${b.boarding}:${b.count}`,
-  );
-  const blks = joinFilteredSorted(
-    v.blocks,
-    (b) => cone.coneBlocks.has(b) && !(directPlacedBlocks?.has(b) ?? false),
-    (b) => b,
-  );
-  const acts = joinFilteredSorted(
-    v.actorTypes,
-    (a) => a.count > 0 && !(skip?.actors.has(a.actor) ?? false) && cone.coneActorDamageIds.has(a.actor),
-    (a) => `${a.actor}:${a.count}`,
-  );
-  const dmgI = joinFilteredSorted(
-    v.damagedItems,
-    (d) => d.count > 0 && cone.coneDamagedItems.has(d.item),
-    (d) => {
-      const close = d.maxInclusive === false ? ')' : '';
-      const sup = formatConditionSupportTag(d.conditionSupport);
-      return d.maxCondition !== undefined && d.maxCondition !== d.condition
-        ? `${d.item}:${d.count}@${formatCondNum(d.condition)}..${formatCondNum(d.maxCondition)}${close}${sup}`
-        : `${d.item}:${d.count}@${formatCondNum(d.condition)}${close}${sup}`;
-    },
-  );
-  const dmgF = joinFilteredSorted(
-    v.damagedFurniture,
-    (d) => d.count > 0 && cone.coneDamagedFurniture.has(d.furniture),
-    (d) => `${d.furniture}:${d.count}@${formatCondNum(d.wear)}`,
-  );
-  const embs = joinFilteredSorted(
-    v.embeddedDonors,
-    (e) =>
-      e.donor.count > 0 &&
-      (cone.embeddedDonorItems.has(e.item) ||
-        e.donor.liquids.some((l) => !(skip?.liquids.has(l.liquid) ?? false) && cone.coneLiquids.has(l.liquid))),
-    formatEmbeddedDonor,
-    ';',
-  );
-  const rolls = joinFilteredSorted(
-    v.lootRolls,
-    (r) => r.rolls > 0 && relevantBudgets.has(r.budgetId),
-    (r) => `${r.budgetId}*${r.rolls}`,
-  );
-  const ch = joinFilteredSorted(
-    v.childGroups,
-    (c) => relevantGroupIds.has(c),
-    (c) => childGroupSig(c),
-  );
-  const condRem = joinFilteredSorted(
-    v.conditionalRemovals ?? [],
-    (c) => cone.coneFurniture.has(c.furniture),
-    (c) => `${c.furniture}[${[...c.blockers].sort(compareCodeUnits).join('+')}]`,
-  );
-  const vehs = joinFilteredSorted(
-    v.vehicles,
-    (ve) => ve.count > 0 && cone.coneVehicleSpecs.has(ve.specKey),
-    (ve) => `${ve.specKey}*${ve.count}`,
-  );
-  return `${items}|${liqs}|${remF}|${fixF}|${condRem}|${bds}|${blks}|${vehs}|${acts}|${dmgI}|${dmgF}|${embs}|${rolls}|${ch}`;
+  const primary = projectedVariantPrimaryKey({ variant: v, cone, directPlacedBlocks, skip });
+  const acts =
+    cone.coneActorDamageIds.size > 0
+      ? joinFilteredSorted(
+          v.actorTypes,
+          (a) => a.count > 0 && !(skip?.actors.has(a.actor) ?? false) && cone.coneActorDamageIds.has(a.actor),
+          (a) => `${a.actor}:${a.count}`,
+        )
+      : '';
+  const dmgI =
+    cone.coneDamagedItems.size > 0
+      ? joinFilteredSorted(
+          v.damagedItems,
+          (d) => d.count > 0 && cone.coneDamagedItems.has(d.item),
+          (d) => {
+            const close = d.maxInclusive === false ? ')' : '';
+            const sup = formatConditionSupportTag(d.conditionSupport);
+            return d.maxCondition !== undefined && d.maxCondition !== d.condition
+              ? `${d.item}:${d.count}@${formatCondNum(d.condition)}..${formatCondNum(d.maxCondition)}${close}${sup}`
+              : `${d.item}:${d.count}@${formatCondNum(d.condition)}${close}${sup}`;
+          },
+        )
+      : '';
+  const dmgF =
+    cone.coneDamagedFurniture.size > 0
+      ? joinFilteredSorted(
+          v.damagedFurniture,
+          (d) => d.count > 0 && cone.coneDamagedFurniture.has(d.furniture),
+          (d) => `${d.furniture}:${d.count}@${formatCondNum(d.wear)}`,
+        )
+      : '';
+  const embs =
+    cone.embeddedDonorItems.size > 0 || cone.coneLiquids.size > 0
+      ? joinFilteredSorted(
+          v.embeddedDonors,
+          (e) =>
+            e.donor.count > 0 &&
+            (cone.embeddedDonorItems.has(e.item) ||
+              e.donor.liquids.some((l) => !(skip?.liquids.has(l.liquid) ?? false) && cone.coneLiquids.has(l.liquid))),
+          formatEmbeddedDonor,
+          ';',
+        )
+      : '';
+  const rolls =
+    relevantBudgets.size > 0
+      ? joinFilteredSorted(
+          v.lootRolls,
+          (r) => r.rolls > 0 && relevantBudgets.has(r.budgetId),
+          (r) => `${r.budgetId}*${r.rolls}`,
+        )
+      : '';
+  const ch =
+    relevantGroupIds.size > 0
+      ? joinFilteredSorted(
+          v.childGroups,
+          (c) => relevantGroupIds.has(c),
+          (c) => childGroupSig(c),
+        )
+      : '';
+  return `${primary}|${acts}|${dmgI}|${dmgF}|${embs}|${rolls}|${ch}`;
 };
 
 const dedupBudgetOptions = (
@@ -6026,30 +6500,37 @@ const collectRelevantBudgets = (
   return relevantBudgets;
 };
 
+const EMPTY_VARIANT_KEY = '|||||||||||||||';
+
 const variantHasRelevantPrimary = (
   v: PlacementVariantDelta,
   cone: ConeData,
   directPlacedBlocks: ReadonlySet<string>,
   skip?: SkipReplenishingResources,
 ): boolean =>
-  v.items.some(
-    (e) =>
-      e.count > 0 &&
-      !(skip?.items.has(e.item) ?? false) &&
-      (cone.coneItems.has(e.item) || cone.coneConsumables.has(e.item)),
-  ) ||
-  v.liquids.some(
-    (l) => l.volumeMicrolitres > 0 && !(skip?.liquids.has(l.liquid) ?? false) && cone.coneLiquids.has(l.liquid),
-  ) ||
-  v.removableFurniture.some(
-    (f) => f.count > 0 && (cone.coneFurniture.has(f.furniture) || cone.housingFurniture.has(f.furniture)),
-  ) ||
-  v.fixedFurniture.some(
-    (f) => f.count > 0 && (cone.coneFurniture.has(f.furniture) || cone.housingFurniture.has(f.furniture)),
-  ) ||
-  v.boardings.some((b) => b.count > 0 && cone.coneBoardings.has(b.boarding)) ||
-  v.blocks.some((b) => cone.coneBlocks.has(b) && !directPlacedBlocks.has(b)) ||
-  v.vehicles.some((ve) => ve.count > 0 && cone.coneVehicleSpecs.has(ve.specKey));
+  ((cone.coneItems.size > 0 || cone.coneConsumables.size > 0) &&
+    v.items.some(
+      (e) =>
+        e.count > 0 &&
+        !(skip?.items.has(e.item) ?? false) &&
+        (cone.coneItems.has(e.item) || cone.coneConsumables.has(e.item)),
+    )) ||
+  (cone.coneLiquids.size > 0 &&
+    v.liquids.some(
+      (l) => l.volumeMicrolitres > 0 && !(skip?.liquids.has(l.liquid) ?? false) && cone.coneLiquids.has(l.liquid),
+    )) ||
+  ((cone.coneFurniture.size > 0 || cone.housingFurniture.size > 0) &&
+    (v.removableFurniture.some(
+      (f) => f.count > 0 && (cone.coneFurniture.has(f.furniture) || cone.housingFurniture.has(f.furniture)),
+    ) ||
+      v.fixedFurniture.some(
+        (f) => f.count > 0 && (cone.coneFurniture.has(f.furniture) || cone.housingFurniture.has(f.furniture)),
+      ))) ||
+  (cone.coneBoardings.size > 0 && v.boardings.some((b) => b.count > 0 && cone.coneBoardings.has(b.boarding))) ||
+  (cone.coneDoorLocks.size > 0 && v.doorLocks.some((l) => cone.coneDoorLocks.has(l))) ||
+  (cone.coneLockedDoorFurniture.size > 0 && v.lockedDoorFurniture.some((f) => cone.coneLockedDoorFurniture.has(f))) ||
+  (cone.coneBlocks.size > 0 && v.blocks.some((b) => cone.coneBlocks.has(b) && !directPlacedBlocks.has(b))) ||
+  (cone.coneVehicleSpecs.size > 0 && v.vehicles.some((ve) => ve.count > 0 && cone.coneVehicleSpecs.has(ve.specKey)));
 
 const variantHasRelevantSecondary = (params: {
   readonly v: PlacementVariantDelta;
@@ -6060,19 +6541,22 @@ const variantHasRelevantSecondary = (params: {
 }): boolean => {
   const { v, cone, relevantBudgets, relevantGroupIds, skip } = params;
   return (
-    v.actorTypes.some(
-      (a) => a.count > 0 && !(skip?.actors.has(a.actor) ?? false) && cone.coneActorDamageIds.has(a.actor),
-    ) ||
-    v.damagedItems.some((d) => d.count > 0 && cone.coneDamagedItems.has(d.item)) ||
-    v.damagedFurniture.some((d) => d.count > 0 && cone.coneDamagedFurniture.has(d.furniture)) ||
-    v.embeddedDonors.some(
-      (e) =>
-        e.donor.count > 0 &&
-        (cone.embeddedDonorItems.has(e.item) ||
-          e.donor.liquids.some((l) => !(skip?.liquids.has(l.liquid) ?? false) && cone.coneLiquids.has(l.liquid))),
-    ) ||
-    v.lootRolls.some((r) => r.rolls > 0 && relevantBudgets.has(r.budgetId)) ||
-    v.childGroups.some((c) => relevantGroupIds.has(c))
+    (cone.coneActorDamageIds.size > 0 &&
+      v.actorTypes.some(
+        (a) => a.count > 0 && !(skip?.actors.has(a.actor) ?? false) && cone.coneActorDamageIds.has(a.actor),
+      )) ||
+    (cone.coneDamagedItems.size > 0 && v.damagedItems.some((d) => d.count > 0 && cone.coneDamagedItems.has(d.item))) ||
+    (cone.coneDamagedFurniture.size > 0 &&
+      v.damagedFurniture.some((d) => d.count > 0 && cone.coneDamagedFurniture.has(d.furniture))) ||
+    ((cone.embeddedDonorItems.size > 0 || cone.coneLiquids.size > 0) &&
+      v.embeddedDonors.some(
+        (e) =>
+          e.donor.count > 0 &&
+          (cone.embeddedDonorItems.has(e.item) ||
+            e.donor.liquids.some((l) => !(skip?.liquids.has(l.liquid) ?? false) && cone.coneLiquids.has(l.liquid))),
+      )) ||
+    (relevantBudgets.size > 0 && v.lootRolls.some((r) => r.rolls > 0 && relevantBudgets.has(r.budgetId))) ||
+    (relevantGroupIds.size > 0 && v.childGroups.some((c) => relevantGroupIds.has(c)))
   );
 };
 
@@ -6087,16 +6571,11 @@ const shouldKeepUntrackedVariant = (params: {
   readonly seen: Set<string>;
 }): boolean => {
   const { v, hasCaps, cone, relevantBudgets, relevantGroupIds, directPlacedBlocks, skip, seen } = params;
-  if (
-    !(
+  if (hasCaps) {
+    return (
       variantHasRelevantPrimary(v, cone, directPlacedBlocks, skip) ||
       variantHasRelevantSecondary({ v, cone, relevantBudgets, relevantGroupIds, skip })
-    )
-  ) {
-    return false;
-  }
-  if (hasCaps) {
-    return true;
+    );
   }
   const sig = projectedVariantKey({
     variant: v,
@@ -6106,7 +6585,7 @@ const shouldKeepUntrackedVariant = (params: {
     directPlacedBlocks,
     skip,
   });
-  if (seen.has(sig)) {
+  if (sig === EMPTY_VARIANT_KEY || seen.has(sig)) {
     return false;
   }
   seen.add(sig);
@@ -6195,6 +6674,13 @@ const seedRelevantGroupIds = (params: {
   seedReverseIds({ keys: cone.coneFurniture, map: rev.groupsByFurniture, seen: relevantGroupIds, queue });
   seedReverseIds({ keys: cone.housingFurniture, map: rev.groupsByFurniture, seen: relevantGroupIds, queue });
   seedReverseIds({ keys: cone.coneBoardings, map: rev.groupsByBoarding, seen: relevantGroupIds, queue });
+  seedReverseIds({ keys: cone.coneDoorLocks, map: rev.groupsByDoorLock, seen: relevantGroupIds, queue });
+  seedReverseIds({
+    keys: cone.coneLockedDoorFurniture,
+    map: rev.groupsByLockedDoorFurniture,
+    seen: relevantGroupIds,
+    queue,
+  });
   seedReverseIds({ keys: cone.coneBlocks, map: rev.groupsByBlock, seen: relevantGroupIds, queue });
   seedReverseIds({ keys: cone.coneVehicleSpecs, map: rev.groupsByVehicleSpec, seen: relevantGroupIds, queue });
   seedReverseIds({
@@ -6490,6 +6976,24 @@ const creditVariantVehicles = (
   }
 };
 
+const creditVariantLockDeltas = (
+  cone: ConeData,
+  s: SearchState,
+  variant: PlacementVariantDelta,
+  count: number,
+): void => {
+  for (const lockId of variant.doorLocks) {
+    if (cone.coneDoorLocks.has(lockId)) {
+      addStock(s.stock, `${LOCK_PFX}${lockId}`, count);
+    }
+  }
+  for (const furnId of variant.lockedDoorFurniture) {
+    if (cone.coneLockedDoorFurniture.has(furnId)) {
+      addStock(s.stock, `${LOCKFURN_PFX}${furnId}`, count);
+    }
+  }
+};
+
 const creditVariantWorldDeltas = (
   env: InternalEnv,
   s: SearchState,
@@ -6502,6 +7006,7 @@ const creditVariantWorldDeltas = (
       addStock(s.stock, `${BOARD_PFX}${b.boarding}`, scaleAmount(b.count, count));
     }
   }
+  creditVariantLockDeltas(cone, s, variant, count);
   for (const blockId of variant.blocks) {
     if (cone.coneBlocks.has(blockId)) {
       s.stock.set(`${BLOCK_PFX}${blockId}`, Number.POSITIVE_INFINITY);
@@ -6694,6 +7199,16 @@ const seedInitialWorldObjectStock = (env: InternalEnv, stock: Map<string, number
     const cnt = world.directPlacedBoardingCounts.get(bId) ?? 0;
     if (cnt > 0) {
       stock.set(`${BOARD_PFX}${bId}`, cnt);
+    }
+  }
+  for (const lockId of cone.coneDoorLocks) {
+    if (world.directPlacedDoorLocks.has(lockId)) {
+      stock.set(`${LOCK_PFX}${lockId}`, 1);
+    }
+  }
+  for (const furnId of cone.coneLockedDoorFurniture) {
+    if (world.directPlacedLockedDoorFurniture.has(furnId)) {
+      stock.set(`${LOCKFURN_PFX}${furnId}`, 1);
     }
   }
   for (const blockId of cone.coneBlocks) {
@@ -7136,6 +7651,48 @@ const seedOverrideVehicleOutcomes = (
   }
 };
 
+const addMatchingConeIds = (
+  coneSet: ReadonlySet<string>,
+  source: Iterable<string> | undefined,
+  out: Set<string>,
+): void => {
+  for (const id of source ?? []) {
+    if (coneSet.has(id)) {
+      out.add(id);
+    }
+  }
+};
+
+const seedOverrideDoorLockStock = (
+  world: WorldSources,
+  cone: ConeData,
+  override: ResidualWorldPoolSnapshot,
+  stock: Map<string, number>,
+): void => {
+  if (cone.coneDoorLocks.size === 0 && cone.coneLockedDoorFurniture.size === 0) {
+    return;
+  }
+  const locks = new Set<string>();
+  const lockedFurns = new Set<string>();
+  addMatchingConeIds(cone.coneDoorLocks, world.directPlacedDoorLocks, locks);
+  addMatchingConeIds(cone.coneLockedDoorFurniture, world.directPlacedLockedDoorFurniture, lockedFurns);
+  for (const [k, cnt] of override.committedChoiceCounts) {
+    if (cnt <= 0) {
+      continue;
+    }
+    const sep = k.indexOf('\0');
+    const variant = world.placementChoiceGroups.get(k.slice(0, sep))?.variants[Number(k.slice(sep + 1))];
+    addMatchingConeIds(cone.coneDoorLocks, variant?.doorLocks, locks);
+    addMatchingConeIds(cone.coneLockedDoorFurniture, variant?.lockedDoorFurniture, lockedFurns);
+  }
+  for (const lockId of locks) {
+    stock.set(`${LOCK_PFX}${lockId}`, 1);
+  }
+  for (const furnId of lockedFurns) {
+    stock.set(`${LOCKFURN_PFX}${furnId}`, 1);
+  }
+};
+
 const seedOverrideWorldStock = (
   env: InternalEnv,
   override: ResidualWorldPoolSnapshot,
@@ -7146,6 +7703,7 @@ const seedOverrideWorldStock = (
   for (const bId of cone.coneBoardings) {
     setPositiveStock(stock, `${BOARD_PFX}${bId}`, override.boardings.get(bId) ?? 0);
   }
+  seedOverrideDoorLockStock(world, cone, override, stock);
   for (const blockId of cone.coneBlocks) {
     setPositiveStock(stock, `${BLOCK_PFX}${blockId}`, override.blocks.get(blockId) ?? 0);
   }
@@ -7801,7 +8359,7 @@ const cellBinsDominateOutput = (params: {
     if (b.count !== Number.POSITIVE_INFINITY) {
       return false;
     }
-    if (compareCellBinCharge(b, targetBin) < 0) {
+    if (!cellBinChargeAtMost(env.index.registry, itemId, targetBin, b)) {
       return false;
     }
     return isPristine
@@ -8157,14 +8715,24 @@ const executeSingleOp = (env: InternalEnv, s: SearchState, op: ConstructiveOp): 
     return [];
   }
   const allInputsInfinite = op.inputs.every((inp) => (s.stock.get(inp.key) ?? 0) === Number.POSITIVE_INFINITY);
-  const postSpends = spendInputsBranches(s, op.inputs, state.preserveSoleItems, () => {
-    env.powerBindingTruncated = true;
+  const postSpends = spendInputsBranches({
+    registry: index.registry,
+    baseState: s,
+    inputs: op.inputs,
+    preserveSoleItems: state.preserveSoleItems,
+    onTruncated: () => {
+      env.powerBindingTruncated = true;
+    },
   });
   if (postSpends.length === 0) {
     return [];
   }
+  const checkVesselConservation = op.kind.tag === 'recipe' || op.kind.tag === 'itemRepair';
   const expanded: ReturnType<typeof expandSingleOpBranches> = [];
   for (const postSpend of postSpends) {
+    if (checkVesselConservation && !postSpendSatisfiesRecipeVesselConservation(env, op.inputs, postSpend)) {
+      continue;
+    }
     if (op.kind.tag === 'firearmShot') {
       const guns = index.firearmsByCalibre.get(op.kind.calibre) ?? [];
       if (!guns.some((g) => (postSpend.stock.get(`${ITEM_PFX}${g}`) ?? 0) >= 1)) {
@@ -8217,6 +8785,7 @@ const tryApplyEmbeddedDonorOp = (params: {
     clonedDonor.remainingCount = Math.max(0, clonedDonor.remainingCount - 1);
   }
   const spentStates = spendKeyBranches({
+    registry: index.registry,
     s: base,
     key: `${ITEM_PFX}${donor.item}`,
     amount: 1,
@@ -8360,7 +8929,7 @@ const emitZeroCostChargerBranches = (params: {
   const repairedStates =
     unrepaired.length === 0
       ? [cloneSearchState(s)]
-      : applyWitnessServiceRepairBranches(s, unrepaired, () => {
+      : applyWitnessServiceRepairBranches(env.index.registry, s, unrepaired, () => {
           env.powerBindingTruncated = true;
         });
   for (const next of repairedStates) {
@@ -8417,7 +8986,7 @@ const expandSingleChargerBinWitness = (params: {
   }
   const repairedBase =
     unrepaired.length > 0
-      ? applyWitnessServiceRepairBranches(s, unrepaired, () => {
+      ? applyWitnessServiceRepairBranches(env.index.registry, s, unrepaired, () => {
           env.powerBindingTruncated = true;
         })
       : [s];
@@ -9581,11 +10150,19 @@ const canExecuteTargetRecipeCombo = (params: {
   const coexistingKey =
     env.requiredCoexistingItem === undefined ? undefined : `${ITEM_PFX}${env.requiredCoexistingItem}`;
   const comboConsumesCoexisting = coexistingKey !== undefined && inputs.some((inp) => inp.key === coexistingKey);
-  const postSpends = spendInputsBranches(s, inputs, state.preserveSoleItems, () => {
-    env.powerBindingTruncated = true;
+  const postSpends = spendInputsBranches({
+    registry: env.index.registry,
+    baseState: s,
+    inputs,
+    preserveSoleItems: state.preserveSoleItems,
+    onTruncated: () => {
+      env.powerBindingTruncated = true;
+    },
   });
-  return postSpends.some((postSpend) =>
-    canExecuteTargetRecipePostSpend({ env, postSpend, targetRecipe, repair, hasDamaged, comboConsumesCoexisting }),
+  return postSpends.some(
+    (postSpend) =>
+      postSpendSatisfiesRecipeVesselConservation(env, inputs, postSpend) &&
+      canExecuteTargetRecipePostSpend({ env, postSpend, targetRecipe, repair, hasDamaged, comboConsumesCoexisting }),
   );
 };
 
@@ -9694,6 +10271,9 @@ const isOpUncontested = (params: {
   if (op.kind.tag === 'recipe' && env.cone.conditionalBookRecipes.has(op.kind.recipe.id)) {
     return false;
   }
+  if (op.kind.tag === 'recipe' && inputsConsumeVesselAndLiquid(env.index.registry, op.inputs)) {
+    return false;
+  }
   if (op.workstation !== undefined && !hasUncontestedDirectWorkstation(env, op.workstation, protectedKeys)) {
     return false;
   }
@@ -9770,6 +10350,49 @@ const addVehicleProtectedKeys = (env: InternalEnv, protectedKeys: Set<string>): 
   }
 };
 
+const protectRecipeVesselsForInputs = (
+  env: InternalEnv,
+  inputs: readonly ResourceAmount[],
+  protectedKeys: Set<string>,
+): void => {
+  if (!inputsConsumeVesselAndLiquid(env.index.registry, inputs)) {
+    return;
+  }
+  for (const inp of inputs) {
+    if (inp.key.startsWith(LIQ_PFX) && inp.amount > EPSILON) {
+      addPrefixedKeysProtected(
+        protectedKeys,
+        ITEM_PFX,
+        reachableVesselsForLiquid(env.index, env.state, inp.key.slice(LIQ_PFX.length)),
+      );
+    }
+  }
+};
+
+const addRecipeAndEntityProtectedKeys = (env: InternalEnv, protectedKeys: Set<string>): void => {
+  const { cone, index } = env;
+  for (const entId of env.requiredEntities?.keys() ?? []) {
+    addFurnitureKeysProtected(protectedKeys, entId, true);
+  }
+  for (const furnId of env.requiredSurvivingFurniture?.keys() ?? []) {
+    addFurnitureKeysProtected(protectedKeys, furnId);
+    for (const req of index.registry.furniture.get(furnId)?.power?.requires ?? []) {
+      protectedKeys.add(`${SLOT_PFX}${furnId}:${req.slot}`);
+    }
+  }
+  for (const furnId of env.requiredPresentFurniture?.keys() ?? []) {
+    addFurnitureKeysProtected(protectedKeys, furnId);
+  }
+  for (const combo of env.targetRecipeCombos ?? []) {
+    protectRecipeVesselsForInputs(env, combo, protectedKeys);
+  }
+  for (const op of cone.ops) {
+    if (op.kind.tag === 'recipe' || op.kind.tag === 'itemRepair') {
+      protectRecipeVesselsForInputs(env, op.inputs, protectedKeys);
+    }
+  }
+};
+
 const addBaseProtectedKeys = (env: InternalEnv, protectedKeys: Set<string>): void => {
   const { cone, state, index } = env;
   addPrefixedKeysProtected(protectedKeys, ITEM_PFX, state.preserveSoleItems);
@@ -9783,24 +10406,15 @@ const addBaseProtectedKeys = (env: InternalEnv, protectedKeys: Set<string>): voi
     }
   }
   addPrefixedKeysProtected(protectedKeys, LIQ_PFX, cone.coneLiquids);
-  for (const entId of env.requiredEntities?.keys() ?? []) {
-    addFurnitureKeysProtected(protectedKeys, entId, true);
-  }
-  for (const furnId of env.requiredSurvivingFurniture?.keys() ?? []) {
-    addFurnitureKeysProtected(protectedKeys, furnId);
-    for (const req of index.registry.furniture.get(furnId)?.power?.requires ?? []) {
-      protectedKeys.add(`${SLOT_PFX}${furnId}:${req.slot}`);
-    }
-  }
-  for (const furnId of env.requiredPresentFurniture?.keys() ?? []) {
-    addFurnitureKeysProtected(protectedKeys, furnId);
-  }
+  addRecipeAndEntityProtectedKeys(env, protectedKeys);
   addPrefixedKeysProtected(protectedKeys, ITEM_PFX, env.requiredServiceParts?.keys());
   if (env.requiredToolItem !== undefined) {
     protectedKeys.add(`${ITEM_PFX}${env.requiredToolItem}`);
   }
   addPrefixedKeysProtected(protectedKeys, ACTOR_PFX, env.requiredActorTypes);
   addPrefixedKeysProtected(protectedKeys, BOARD_PFX, env.requiredBoardings);
+  addPrefixedKeysProtected(protectedKeys, LOCK_PFX, env.requiredDoorLocks);
+  addPrefixedKeysProtected(protectedKeys, LOCKFURN_PFX, env.requiredLockedDoorFurniture);
   if (env.requiredCutTool !== undefined) {
     protectedKeys.add(`${ITEM_PFX}${env.requiredCutTool.itemId}`);
     addPrefixedKeysProtected(protectedKeys, BLOCK_PFX, env.requiredCutTool.cuttableBlocks);
@@ -10662,29 +11276,39 @@ interface DualWeightPresence {
   readonly hasFurnWeight: boolean;
   readonly hasSlotWeight: boolean;
   readonly hasBoardWeight: boolean;
+  readonly hasLockWeight: boolean;
   readonly hasVehicleWeight: boolean;
 }
+
+const isFurnDualKey = (k: string): boolean =>
+  k.startsWith(FURN_REM_PFX) || k.startsWith(FURN_FIX_PFX) || k.startsWith(FURN_ESS_PFX);
+
+const isSlotDualKey = (k: string): boolean =>
+  k.startsWith(SLOT_PFX) || k.startsWith(HOUSING_FAIL_PFX) || k.startsWith(HOUSING_INTACT_PFX);
 
 const summarizeDualWeightPresence = (weights: ReadonlyMap<string, number>): DualWeightPresence => {
   let hasFurnWeight = false;
   let hasSlotWeight = false;
   let hasBoardWeight = false;
+  let hasLockWeight = false;
   let hasVehicleWeight = false;
   for (const [k, w] of weights) {
     if (w <= 0) {
       continue;
     }
-    if (k.startsWith(FURN_REM_PFX) || k.startsWith(FURN_FIX_PFX) || k.startsWith(FURN_ESS_PFX)) {
+    if (isFurnDualKey(k)) {
       hasFurnWeight = true;
-    } else if (k.startsWith(SLOT_PFX) || k.startsWith(HOUSING_FAIL_PFX) || k.startsWith(HOUSING_INTACT_PFX)) {
+    } else if (isSlotDualKey(k)) {
       hasSlotWeight = true;
     } else if (k.startsWith(BOARD_PFX)) {
       hasBoardWeight = true;
+    } else if (k.startsWith(LOCK_PFX) || k.startsWith(LOCKFURN_PFX)) {
+      hasLockWeight = true;
     } else if (k.startsWith(VEH_PFX) || k.startsWith(VEH_OUTCOME_PFX)) {
       hasVehicleWeight = true;
     }
   }
-  return { hasFurnWeight, hasSlotWeight, hasBoardWeight, hasVehicleWeight };
+  return { hasFurnWeight, hasSlotWeight, hasBoardWeight, hasLockWeight, hasVehicleWeight };
 };
 
 const evalVariantVehiclesDual = (
@@ -10747,6 +11371,14 @@ const evalPlacementVariantDual = (params: {
   if (weightPresence.hasBoardWeight) {
     for (const b of v.boardings) {
       val += (weights.get(`${BOARD_PFX}${b.boarding}`) ?? 0) * b.count;
+    }
+  }
+  if (weightPresence.hasLockWeight) {
+    for (const lockId of v.doorLocks) {
+      val += weights.get(`${LOCK_PFX}${lockId}`) ?? 0;
+    }
+    for (const furnId of v.lockedDoorFurniture) {
+      val += weights.get(`${LOCKFURN_PFX}${furnId}`) ?? 0;
     }
   }
   if (weightPresence.hasVehicleWeight) {
@@ -11014,16 +11646,39 @@ const computeScore = (stock: ReadonlyMap<string, number>, targetWeights: Readonl
   return total;
 };
 
-const hasRequiredToolAfterParts = (
-  s: SearchState,
-  partNeeds: ReadonlyMap<string, number> | undefined,
-  partReqs: ReadonlyMap<string, readonly number[]> | undefined,
-  requiredToolItem: string | undefined,
-): boolean => {
+const hasRequiredToolAfterParts = (params: {
+  readonly s: SearchState;
+  readonly partNeeds: ReadonlyMap<string, number> | undefined;
+  readonly partReqs: ReadonlyMap<string, readonly number[]> | undefined;
+  readonly requiredToolItem: string | undefined;
+  readonly allowBroken?: boolean | undefined;
+}): boolean => {
+  const { s, partNeeds, partReqs, requiredToolItem, allowBroken = false } = params;
   if (requiredToolItem === undefined) {
     return true;
   }
+  if (allowBroken) {
+    const have = s.stock.get(`${ITEM_PFX}${requiredToolItem}`) ?? 0;
+    return have === Number.POSITIVE_INFINITY || have - (partNeeds?.get(requiredToolItem) ?? 0) >= 1;
+  }
   return usableStateToolCopiesAfterParts({ s, itemId: requiredToolItem, partNeeds, partReqs }) >= 1;
+};
+
+const hasRequiredToolFuelInState = (env: InternalEnv, s: SearchState): boolean => {
+  const fuel = env.requiredToolFuel ?? 0;
+  if (fuel <= EPSILON || env.requiredToolItem === undefined) {
+    return true;
+  }
+  const accepts = env.index.registry.items.get(env.requiredToolItem)?.consumableSlot?.accepts;
+  if (!accepts || accepts.length === 0) {
+    return false;
+  }
+  return accepts.some((cId) => cellCoversToolDrainInState(env, s, cId, fuel));
+};
+
+const effectiveExcludedServiceFurniture = (env: InternalEnv, s: SearchState): string | undefined => {
+  const excl = env.excludeFurnitureFromServiceQualities;
+  return excl !== undefined && furnCount(s.stock, excl) < 2 ? excl : undefined;
 };
 
 const satisfiesBundleServiceAndCables = (env: InternalEnv, s: SearchState): boolean => {
@@ -11031,9 +11686,21 @@ const satisfiesBundleServiceAndCables = (env: InternalEnv, s: SearchState): bool
   const partReqs = env.requiredServicePartReqs;
   const serviceQualities = env.requiredServiceQualities;
   const cablesNeed = env.cablesNeeded ?? 0;
-  if (!hasRequiredToolAfterParts(s, partNeeds, partReqs, env.requiredToolItem)) {
+  const allowBroken = env.allowBrokenRequiredTool === true;
+  if (
+    !(
+      hasRequiredToolAfterParts({
+        s,
+        partNeeds,
+        partReqs,
+        requiredToolItem: env.requiredToolItem,
+        allowBroken,
+      }) && hasRequiredToolFuelInState(env, s)
+    )
+  ) {
     return false;
   }
+  const excludeFurniture = effectiveExcludedServiceFurniture(env, s);
   if ((partNeeds && partNeeds.size > 0) || (partReqs && partReqs.size > 0)) {
     return stateHasServiceNeeds({
       env,
@@ -11042,6 +11709,8 @@ const satisfiesBundleServiceAndCables = (env: InternalEnv, s: SearchState): bool
       partReqs,
       qualities: serviceQualities ?? {},
       cablesNeeded: cablesNeed,
+      excludeFurniture,
+      allowBrokenTools: allowBroken,
     });
   }
   if (
@@ -11052,6 +11721,8 @@ const satisfiesBundleServiceAndCables = (env: InternalEnv, s: SearchState): bool
       s,
       partNeeds: new Map(),
       qualities: serviceQualities,
+      excludeFurniture,
+      allowBrokenTools: allowBroken,
     })
   ) {
     return false;
@@ -11200,23 +11871,25 @@ const satisfiesBundleCutTool = (env: InternalEnv, s: SearchState): boolean => {
   return accepts.some((cId) => cellCoversToolDrainInState(env, s, cId, cut.strikeFuel));
 };
 
+const stockHasAllUnitPrefixed = (
+  stock: ReadonlyMap<string, number>,
+  prefix: string,
+  ids: readonly string[] | undefined,
+): boolean => (ids ?? []).every((id) => (stock.get(`${prefix}${id}`) ?? 0) >= 1);
+
 const satisfiesBundleWorldAndLiquids = (env: InternalEnv, s: SearchState): boolean => {
   for (const liq of env.requiredLiquids ?? []) {
     if ((s.stock.get(`${LIQ_PFX}${liq}`) ?? 0) <= EPSILON) {
       return false;
     }
   }
-  for (const aId of env.requiredActorTypes ?? []) {
-    if ((s.stock.get(`${ACTOR_PFX}${aId}`) ?? 0) < 1) {
-      return false;
-    }
-  }
-  for (const bId of env.requiredBoardings ?? []) {
-    if ((s.stock.get(`${BOARD_PFX}${bId}`) ?? 0) < 1) {
-      return false;
-    }
-  }
-  return satisfiesBundleCutTool(env, s);
+  return (
+    stockHasAllUnitPrefixed(s.stock, ACTOR_PFX, env.requiredActorTypes) &&
+    stockHasAllUnitPrefixed(s.stock, BOARD_PFX, env.requiredBoardings) &&
+    stockHasAllUnitPrefixed(s.stock, LOCK_PFX, env.requiredDoorLocks) &&
+    stockHasAllUnitPrefixed(s.stock, LOCKFURN_PFX, env.requiredLockedDoorFurniture) &&
+    satisfiesBundleCutTool(env, s)
+  );
 };
 
 const satisfiesBundle = (env: InternalEnv, s: SearchState): boolean => {
@@ -11559,6 +12232,35 @@ const indexVariantVehicleDeficit = (
   }
 };
 
+const indexVariantWorldObjectsDeficit = (params: {
+  readonly cone: ConeData;
+  readonly gId: string;
+  readonly v: PlacementVariantDelta;
+  readonly groupsByKey: Map<string, string[]>;
+}): void => {
+  const { cone, gId, v, groupsByKey } = params;
+  for (const lockId of v.doorLocks) {
+    if (cone.coneDoorLocks.has(lockId)) {
+      pushMapUnique(groupsByKey, `${LOCK_PFX}${lockId}`, gId);
+    }
+  }
+  for (const furnId of v.lockedDoorFurniture) {
+    if (cone.coneLockedDoorFurniture.has(furnId)) {
+      pushMapUnique(groupsByKey, `${LOCKFURN_PFX}${furnId}`, gId);
+    }
+  }
+  for (const bl of v.blocks) {
+    if (cone.coneBlocks.has(bl)) {
+      pushMapUnique(groupsByKey, `${BLOCK_PFX}${bl}`, gId);
+    }
+  }
+  for (const a of v.actorTypes) {
+    if (cone.coneActorDamageIds.has(a.actor)) {
+      pushMapUnique(groupsByKey, `${ACTOR_PFX}${a.actor}`, gId);
+    }
+  }
+};
+
 const indexVariantStockDeficit = (params: {
   readonly env: InternalEnv;
   readonly gId: string;
@@ -11582,16 +12284,7 @@ const indexVariantStockDeficit = (params: {
       pushMapUnique(groupsByKey, `${BOARD_PFX}${b.boarding}`, gId);
     }
   }
-  for (const bl of v.blocks) {
-    if (cone.coneBlocks.has(bl)) {
-      pushMapUnique(groupsByKey, `${BLOCK_PFX}${bl}`, gId);
-    }
-  }
-  for (const a of v.actorTypes) {
-    if (cone.coneActorDamageIds.has(a.actor)) {
-      pushMapUnique(groupsByKey, `${ACTOR_PFX}${a.actor}`, gId);
-    }
-  }
+  indexVariantWorldObjectsDeficit({ cone, gId, v, groupsByKey });
   indexVariantVehicleDeficit(env, gId, v.vehicles, groupsByKey);
 };
 
@@ -11862,6 +12555,7 @@ const seedMissingServiceQualities = (params: {
   readonly partReqs?: ReadonlyMap<string, readonly number[]> | undefined;
   readonly qualities: Readonly<Record<string, number>>;
   readonly excludeFurniture?: string | undefined;
+  readonly allowBrokenTools?: boolean | undefined;
   readonly addSeed: (k: string) => void;
   readonly activeGroups: Set<string>;
   readonly requiredChoiceVariants: Set<string> | undefined;
@@ -11875,6 +12569,7 @@ const seedMissingServiceQualities = (params: {
     partReqs,
     qualities,
     excludeFurniture,
+    allowBrokenTools,
     addSeed,
     activeGroups,
     requiredChoiceVariants,
@@ -11891,6 +12586,7 @@ const seedMissingServiceQualities = (params: {
         partReqs,
         qualities: { [q]: lvl },
         excludeFurniture,
+        allowBrokenTools,
       })
     ) {
       continue;
@@ -12467,9 +13163,15 @@ const evalIntermediateRecipePostSpend = (
   let evalStates: SearchState[] = [s];
   let spentInputs = false;
   if (canConflict && hasSufficientInputsInState(s, op.inputs, env.state.preserveSoleItems)) {
-    const postSpends = spendInputsBranches(s, op.inputs, env.state.preserveSoleItems, () => {
-      env.powerBindingTruncated = true;
-    });
+    const postSpends = spendInputsBranches({
+      registry: env.index.registry,
+      baseState: s,
+      inputs: op.inputs,
+      preserveSoleItems: env.state.preserveSoleItems,
+      onTruncated: () => {
+        env.powerBindingTruncated = true;
+      },
+    }).filter((st) => postSpendSatisfiesRecipeVesselConservation(env, op.inputs, st));
     if (postSpends.length > 0) {
       evalStates = postSpends;
       spentInputs = true;
@@ -13198,40 +13900,45 @@ const scoreVariantFurnitureForDeficit = (
   return score;
 };
 
-const scoreVariantStockForDeficit = (v: PlacementVariantDelta, distByKey: ReadonlyMap<string, number>): number => {
+const scorePrefixedIdsForDeficit = (
+  prefix: string,
+  ids: Iterable<string>,
+  distByKey: ReadonlyMap<string, number>,
+): number => {
   let score = 0;
-  for (const e of v.items) {
-    const d = distByKey.get(`${ITEM_PFX}${e.item}`);
-    if (d !== undefined) {
-      score += 100 / (1 + d);
-    }
-  }
-  for (const l of v.liquids) {
-    const d = distByKey.get(`${LIQ_PFX}${l.liquid}`);
-    if (d !== undefined) {
-      score += 100 / (1 + d);
-    }
-  }
-  for (const b of v.boardings) {
-    const d = distByKey.get(`${BOARD_PFX}${b.boarding}`);
-    if (d !== undefined) {
-      score += 100 / (1 + d);
-    }
-  }
-  for (const bl of v.blocks) {
-    const d = distByKey.get(`${BLOCK_PFX}${bl}`);
-    if (d !== undefined) {
-      score += 100 / (1 + d);
-    }
-  }
-  for (const a of v.actorTypes) {
-    const d = distByKey.get(`${ACTOR_PFX}${a.actor}`);
+  for (const id of ids) {
+    const d = distByKey.get(`${prefix}${id}`);
     if (d !== undefined) {
       score += 100 / (1 + d);
     }
   }
   return score;
 };
+
+const scoreVariantStockForDeficit = (v: PlacementVariantDelta, distByKey: ReadonlyMap<string, number>): number =>
+  scorePrefixedIdsForDeficit(
+    ITEM_PFX,
+    v.items.map((e) => e.item),
+    distByKey,
+  ) +
+  scorePrefixedIdsForDeficit(
+    LIQ_PFX,
+    v.liquids.map((l) => l.liquid),
+    distByKey,
+  ) +
+  scorePrefixedIdsForDeficit(
+    BOARD_PFX,
+    v.boardings.map((b) => b.boarding),
+    distByKey,
+  ) +
+  scorePrefixedIdsForDeficit(LOCK_PFX, v.doorLocks, distByKey) +
+  scorePrefixedIdsForDeficit(LOCKFURN_PFX, v.lockedDoorFurniture, distByKey) +
+  scorePrefixedIdsForDeficit(BLOCK_PFX, v.blocks, distByKey) +
+  scorePrefixedIdsForDeficit(
+    ACTOR_PFX,
+    v.actorTypes.map((a) => a.actor),
+    distByKey,
+  );
 
 const scoreEmbeddedDonorLiquidsForDeficit = (
   donors: readonly { readonly donor: { readonly liquids: readonly { readonly liquid: string }[] } }[] | undefined,
@@ -14194,20 +14901,63 @@ const seedBundleCutToolDeficit = (params: {
   }
 };
 
+const seedMissingUnitPrefixed = (
+  stock: ReadonlyMap<string, number>,
+  prefix: string,
+  ids: readonly string[] | undefined,
+  addSeed: (k: string) => void,
+): void => {
+  for (const id of ids ?? []) {
+    if ((stock.get(`${prefix}${id}`) ?? 0) < 1) {
+      addSeed(`${prefix}${id}`);
+    }
+  }
+};
+
 const seedBundleWorldObjectDeficits = (env: InternalEnv, s: SearchState, addSeed: (k: string) => void): void => {
   for (const [furnId, need] of env.requiredSurvivingFurniture ?? []) {
     seedSurvivingFurnitureDeficit({ env, s, furnId, need, addSeed });
   }
   seedPresentFurnitureDeficits(env, s, addSeed);
-  for (const aId of env.requiredActorTypes ?? []) {
-    if ((s.stock.get(`${ACTOR_PFX}${aId}`) ?? 0) < 1) {
-      addSeed(`${ACTOR_PFX}${aId}`);
+  seedMissingUnitPrefixed(s.stock, ACTOR_PFX, env.requiredActorTypes, addSeed);
+  seedMissingUnitPrefixed(s.stock, BOARD_PFX, env.requiredBoardings, addSeed);
+  seedMissingUnitPrefixed(s.stock, LOCK_PFX, env.requiredDoorLocks, addSeed);
+  seedMissingUnitPrefixed(s.stock, LOCKFURN_PFX, env.requiredLockedDoorFurniture, addSeed);
+};
+
+const seedBundleRequiredToolDeficits = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly partNeeds: ReadonlyMap<string, number>;
+  readonly allowBroken: boolean;
+  readonly addSeed: (k: string) => void;
+  readonly activeGroups: Set<string>;
+  readonly requiredChoiceVariants: Set<string>;
+}): void => {
+  const { env, s, partNeeds, allowBroken, addSeed, activeGroups, requiredChoiceVariants } = params;
+  if (
+    !hasRequiredToolAfterParts({
+      s,
+      partNeeds,
+      partReqs: env.requiredServicePartReqs,
+      requiredToolItem: env.requiredToolItem,
+      allowBroken,
+    })
+  ) {
+    addSeed(`${ITEM_PFX}${env.requiredToolItem!}`);
+    if (!allowBroken && env.cone.serviceConditionItems.has(env.requiredToolItem!)) {
+      addSeed(`${REP_ITEM_PFX}${env.requiredToolItem!}`);
     }
   }
-  for (const bId of env.requiredBoardings ?? []) {
-    if ((s.stock.get(`${BOARD_PFX}${bId}`) ?? 0) < 1) {
-      addSeed(`${BOARD_PFX}${bId}`);
-    }
+  if (!hasRequiredToolFuelInState(env, s) && env.requiredToolItem !== undefined) {
+    seedQualityItemFuelDeps({
+      env,
+      s,
+      itemId: env.requiredToolItem,
+      addKey: addSeed,
+      activeGroups,
+      requiredChoiceVariants,
+    });
   }
 };
 
@@ -14225,12 +14975,8 @@ const seedBundleServiceDeficits = (params: {
       addSeed(`${ITEM_PFX}${partId}`);
     }
   }
-  if (!hasRequiredToolAfterParts(s, partNeeds, env.requiredServicePartReqs, env.requiredToolItem)) {
-    addSeed(`${ITEM_PFX}${env.requiredToolItem!}`);
-    if (env.cone.serviceConditionItems.has(env.requiredToolItem!)) {
-      addSeed(`${REP_ITEM_PFX}${env.requiredToolItem!}`);
-    }
-  }
+  const allowBroken = env.allowBrokenRequiredTool === true;
+  seedBundleRequiredToolDeficits({ env, s, partNeeds, allowBroken, addSeed, activeGroups, requiredChoiceVariants });
   for (const [partId, mins] of env.requiredServicePartReqs ?? []) {
     if (!stockMeetsItemConditionReqs(s, partId, mins)) {
       addSeed(`${ITEM_PFX}${partId}`);
@@ -14245,6 +14991,8 @@ const seedBundleServiceDeficits = (params: {
     partNeeds,
     partReqs: env.requiredServicePartReqs,
     qualities: env.requiredServiceQualities ?? {},
+    excludeFurniture: effectiveExcludedServiceFurniture(env, s),
+    allowBrokenTools: allowBroken,
     addSeed,
     activeGroups,
     requiredChoiceVariants,
@@ -14652,6 +15400,13 @@ const dropsRequiredWorldOrLiquids = (env: InternalEnv, cur: SearchState, ch: Sea
   dropsAnyRequiredKey({ cur, ch, prefix: LIQ_PFX, ids: env.requiredLiquids, threshold: EPSILON }) ||
   dropsAnyRequiredKey({ cur, ch, prefix: ACTOR_PFX, ids: env.requiredActorTypes, threshold: 0 }) ||
   dropsAnyRequiredKey({ cur, ch, prefix: BOARD_PFX, ids: env.requiredBoardings, threshold: 0 }) ||
+  dropsAnyRequiredKey({ cur, ch, prefix: LOCK_PFX, ids: env.requiredDoorLocks, threshold: 0 }) ||
+  dropsAnyRequiredKey({ cur, ch, prefix: LOCKFURN_PFX, ids: env.requiredLockedDoorFurniture, threshold: 0 }) ||
+  Boolean(
+    (env.requiredToolFuel ?? 0) > EPSILON &&
+      hasRequiredToolFuelInState(env, cur) &&
+      !hasRequiredToolFuelInState(env, ch),
+  ) ||
   Boolean(env.requiredCutTool && satisfiesBundleCutTool(env, cur) && !satisfiesBundleCutTool(env, ch));
 
 const violatesBundlePreservation = (env: InternalEnv, cur: SearchState, ch: SearchState): boolean =>
@@ -15147,6 +15902,21 @@ const appendPreliminaryStageOps = (stages: readonly PreliminaryServiceStage[], c
   }
 };
 
+const registerBundleWorldTargetSets = (query: ConstructiveBundleQuery, cone: ConeData): void => {
+  for (const aId of query.requiredActorTypes ?? []) {
+    cone.coneActorDamageIds.add(aId);
+  }
+  for (const bId of query.requiredBoardings ?? []) {
+    cone.coneBoardings.add(bId);
+  }
+  for (const lockId of query.requiredDoorLocks ?? []) {
+    cone.coneDoorLocks.add(lockId);
+  }
+  for (const furnId of query.requiredLockedDoorFurniture ?? []) {
+    cone.coneLockedDoorFurniture.add(furnId);
+  }
+};
+
 const registerBundleToolAndWorldTargets = (
   query: ConstructiveBundleQuery,
   cone: ConeData,
@@ -15155,15 +15925,15 @@ const registerBundleToolAndWorldTargets = (
   if (query.requiredToolItem !== undefined) {
     const toolKey = `${ITEM_PFX}${query.requiredToolItem}`;
     cone.targetWeights.set(toolKey, (cone.targetWeights.get(toolKey) ?? 0) + 1);
-    registerToolRepairIfBreakable(builder, query.requiredToolItem);
+    if (!query.allowBrokenRequiredTool) {
+      registerToolRepairIfBreakable(builder, query.requiredToolItem);
+    }
+    if ((query.requiredToolFuel ?? 0) > EPSILON) {
+      registerQualityFuelForItem(builder, query.requiredToolItem);
+    }
     builder.queueKey(toolKey);
   }
-  for (const aId of query.requiredActorTypes ?? []) {
-    cone.coneActorDamageIds.add(aId);
-  }
-  for (const bId of query.requiredBoardings ?? []) {
-    cone.coneBoardings.add(bId);
-  }
+  registerBundleWorldTargetSets(query, cone);
   if (query.requiredCutTool !== undefined) {
     const cutKey = `${ITEM_PFX}${query.requiredCutTool.itemId}`;
     cone.targetWeights.set(cutKey, (cone.targetWeights.get(cutKey) ?? 0) + 1);
@@ -15547,7 +16317,10 @@ interface PreparedBundleShape {
   readonly reqServiceParts: ReadonlyMap<string, number>;
   readonly reqServicePartReqs: ReadonlyMap<string, readonly number[]>;
   readonly reqServiceQualities: Readonly<Record<string, number>> | undefined;
+  readonly excludeFurnitureFromServiceQualities: string | undefined;
   readonly reqToolItem: string | undefined;
+  readonly reqToolFuel: number | undefined;
+  readonly allowBrokenRequiredTool: boolean | undefined;
   readonly reqServiceStagesCount: number;
   readonly reqSurvivingFurniture: ReadonlyMap<string, number>;
   readonly reqPresentFurniture: ReadonlyMap<string, number>;
@@ -15559,6 +16332,8 @@ interface PreparedBundleShape {
   readonly reqLiquids: readonly string[];
   readonly reqActorTypes: readonly string[];
   readonly reqBoardings: readonly string[];
+  readonly reqDoorLocks: readonly string[];
+  readonly reqLockedDoorFurniture: readonly string[];
   readonly reqCutTool: RequiredCutToolTarget | undefined;
   readonly neededLiquidList: readonly string[];
   readonly finiteLiquidList: readonly string[];
@@ -15617,7 +16392,10 @@ const buildBundleShapeBaseEnv = (params: {
   requiredServiceParts: params.shape.reqServiceParts,
   requiredServicePartReqs: params.shape.reqServicePartReqs,
   requiredServiceQualities: params.shape.reqServiceQualities,
+  excludeFurnitureFromServiceQualities: params.shape.excludeFurnitureFromServiceQualities,
   requiredToolItem: params.shape.reqToolItem,
+  requiredToolFuel: params.shape.reqToolFuel,
+  allowBrokenRequiredTool: params.shape.allowBrokenRequiredTool,
   requiredServiceStagesCount: params.shape.reqServiceStagesCount,
   requiredSurvivingFurniture: params.shape.reqSurvivingFurniture,
   requiredPresentFurniture: params.shape.reqPresentFurniture,
@@ -15629,6 +16407,8 @@ const buildBundleShapeBaseEnv = (params: {
   requiredLiquids: params.shape.reqLiquids,
   requiredActorTypes: params.shape.reqActorTypes,
   requiredBoardings: params.shape.reqBoardings,
+  requiredDoorLocks: params.shape.reqDoorLocks,
+  requiredLockedDoorFurniture: params.shape.reqLockedDoorFurniture,
   requiredCutTool: params.shape.reqCutTool,
   cablesNeeded: params.cablesNeeded,
   neededLiquidList: params.shape.finiteLiquidList,
@@ -16593,6 +17373,8 @@ export const createConstructiveBundleSession = (session: {
       .sort(compareCodeUnits);
     const reqActorTypes = [...new Set(query.requiredActorTypes ?? [])].sort(compareCodeUnits);
     const reqBoardings = [...new Set(query.requiredBoardings ?? [])].sort(compareCodeUnits);
+    const reqDoorLocks = [...new Set(query.requiredDoorLocks ?? [])].sort(compareCodeUnits);
+    const reqLockedDoorFurniture = [...new Set(query.requiredLockedDoorFurniture ?? [])].sort(compareCodeUnits);
     const reqCutTool = query.requiredCutTool
       ? {
           itemId: query.requiredCutTool.itemId,
@@ -16603,8 +17385,13 @@ export const createConstructiveBundleSession = (session: {
     const cutKey = reqCutTool
       ? `${reqCutTool.itemId}@${formatCondNum(reqCutTool.strikeFuel)}[${reqCutTool.cuttableBlocks.join(',')}]`
       : '';
-    const worldKey = `${reqLiquids.join(',')}|${reqActorTypes.join(',')}|${reqBoardings.join(',')}|${cutKey}`;
-    return { reqLiquids, reqActorTypes, reqBoardings, reqCutTool, worldKey };
+    const worldKey = `${reqLiquids.join(',')}|${reqActorTypes.join(',')}|${reqBoardings.join(',')}|${reqDoorLocks.join(',')}|${reqLockedDoorFurniture.join(',')}|${cutKey}`;
+    return { reqLiquids, reqActorTypes, reqBoardings, reqDoorLocks, reqLockedDoorFurniture, reqCutTool, worldKey };
+  };
+
+  const formatBundleToolOptsKey = (query: Omit<ConstructiveBundleQuery, 'index' | 'world' | 'state'>): string => {
+    const toolFuelKey = query.requiredToolFuel === undefined ? '' : formatCondNum(query.requiredToolFuel);
+    return `${query.excludeFurnitureFromServiceQualities ?? ''}|${toolFuelKey}|${query.allowBrokenRequiredTool ? 1 : 0}`;
   };
 
   const parseBundleShapeTargets = (params: {
@@ -16640,9 +17427,28 @@ export const createConstructiveBundleSession = (session: {
     const reqSurvivingVehicleOutcomes = [...new Set(query.requiredSurvivingVehicleOutcomes ?? [])].sort(
       (a, b) => a - b,
     );
-    const { reqLiquids, reqActorTypes, reqBoardings, reqCutTool, worldKey } = normalizeBundleWorldTargets(query);
+    const { reqLiquids, reqActorTypes, reqBoardings, reqDoorLocks, reqLockedDoorFurniture, reqCutTool, worldKey } =
+      normalizeBundleWorldTargets(query);
     const targetPeelsKey = reqTargetVehiclePeels === undefined ? '*' : serializeCountMap(reqTargetVehiclePeels);
-    const shapeKey = `${serializeCountMap(reqEntities)}|${query.cablesNeeded > 0 ? 1 : 0}|${finiteLiquidList.join(',')}|${serializeCountMap(reqServiceParts)}|${reqsKey}|${qualsKey}|${query.requiredToolItem ?? ''}|${serializePreliminaryStages(query.preliminaryServiceStages)}|${serializeCountMap(reqSurvivingFurniture)}|${serializeCountMap(reqPresentFurniture)}|${serializeNumberCountMap(reqVehicleOutcomes)}|${serializeCountMap(reqVehiclePeels)}|${targetPeelsKey}|${reqSurvivingVehicleOutcomes.join(',')}|${reqSurvivingVehicleFittings.join(',')}|${worldKey}`;
+    const shapeKey = [
+      serializeCountMap(reqEntities),
+      query.cablesNeeded > 0 ? '1' : '0',
+      finiteLiquidList.join(','),
+      serializeCountMap(reqServiceParts),
+      reqsKey,
+      qualsKey,
+      query.requiredToolItem ?? '',
+      formatBundleToolOptsKey(query),
+      serializePreliminaryStages(query.preliminaryServiceStages),
+      serializeCountMap(reqSurvivingFurniture),
+      serializeCountMap(reqPresentFurniture),
+      serializeNumberCountMap(reqVehicleOutcomes),
+      serializeCountMap(reqVehiclePeels),
+      targetPeelsKey,
+      reqSurvivingVehicleOutcomes.join(','),
+      reqSurvivingVehicleFittings.join(','),
+      worldKey,
+    ].join('|');
     return {
       shapeKey,
       reqVehicleOutcomes,
@@ -16654,6 +17460,8 @@ export const createConstructiveBundleSession = (session: {
       reqLiquids,
       reqActorTypes,
       reqBoardings,
+      reqDoorLocks,
+      reqLockedDoorFurniture,
       reqCutTool,
     };
   };
@@ -16687,6 +17495,8 @@ export const createConstructiveBundleSession = (session: {
       reqLiquids,
       reqActorTypes,
       reqBoardings,
+      reqDoorLocks,
+      reqLockedDoorFurniture,
       reqCutTool,
     } = parseBundleShapeTargets({
       query,
@@ -16728,7 +17538,10 @@ export const createConstructiveBundleSession = (session: {
       requiredServiceParts: reqServiceParts,
       requiredServicePartReqs: reqServicePartReqs,
       requiredServiceQualities: query.requiredServiceQualities,
+      excludeFurnitureFromServiceQualities: query.excludeFurnitureFromServiceQualities,
       requiredToolItem: query.requiredToolItem,
+      requiredToolFuel: query.requiredToolFuel,
+      allowBrokenRequiredTool: query.allowBrokenRequiredTool,
       requiredServiceStagesCount: reqServiceStagesCount,
       requiredSurvivingFurniture: reqSurvivingFurniture,
       requiredPresentFurniture: reqPresentFurniture,
@@ -16740,6 +17553,8 @@ export const createConstructiveBundleSession = (session: {
       requiredLiquids: reqLiquids,
       requiredActorTypes: reqActorTypes,
       requiredBoardings: reqBoardings,
+      requiredDoorLocks: reqDoorLocks,
+      requiredLockedDoorFurniture: reqLockedDoorFurniture,
       requiredCutTool: reqCutTool,
       cablesNeeded: query.cablesNeeded > 0 ? 1 : 0,
       neededLiquidList: finiteLiquidList,
@@ -16751,7 +17566,10 @@ export const createConstructiveBundleSession = (session: {
       reqServiceParts,
       reqServicePartReqs,
       reqServiceQualities: query.requiredServiceQualities,
+      excludeFurnitureFromServiceQualities: query.excludeFurnitureFromServiceQualities,
       reqToolItem: query.requiredToolItem,
+      reqToolFuel: query.requiredToolFuel,
+      allowBrokenRequiredTool: query.allowBrokenRequiredTool,
       reqServiceStagesCount,
       reqSurvivingFurniture,
       reqPresentFurniture,
@@ -16763,6 +17581,8 @@ export const createConstructiveBundleSession = (session: {
       reqLiquids,
       reqActorTypes,
       reqBoardings,
+      reqDoorLocks,
+      reqLockedDoorFurniture,
       reqCutTool,
       neededLiquidList: finiteLiquidList,
       finiteLiquidList,
@@ -17052,7 +17872,10 @@ export const solveConstructiveBundle = (query: ConstructiveBundleQuery): Constru
     requiredServiceParts: reqServiceParts,
     requiredServicePartReqs: reqServicePartReqs,
     requiredServiceQualities: query.requiredServiceQualities,
+    excludeFurnitureFromServiceQualities: query.excludeFurnitureFromServiceQualities,
     requiredToolItem: query.requiredToolItem,
+    requiredToolFuel: query.requiredToolFuel,
+    allowBrokenRequiredTool: query.allowBrokenRequiredTool,
     requiredServiceStagesCount: query.preliminaryServiceStages?.length ?? 0,
     requiredSurvivingFurniture: reqSurvivingFurniture,
     requiredPresentFurniture: reqPresentFurniture,
@@ -17070,6 +17893,8 @@ export const solveConstructiveBundle = (query: ConstructiveBundleQuery): Constru
       .sort(compareCodeUnits),
     requiredActorTypes: [...new Set(query.requiredActorTypes ?? [])].sort(compareCodeUnits),
     requiredBoardings: [...new Set(query.requiredBoardings ?? [])].sort(compareCodeUnits),
+    requiredDoorLocks: [...new Set(query.requiredDoorLocks ?? [])].sort(compareCodeUnits),
+    requiredLockedDoorFurniture: [...new Set(query.requiredLockedDoorFurniture ?? [])].sort(compareCodeUnits),
     requiredCutTool: query.requiredCutTool
       ? {
           itemId: query.requiredCutTool.itemId,
@@ -17327,8 +18152,14 @@ const trySpendComboForDeficit = (
   if (!allAffordable) {
     return [];
   }
-  const postSpends = spendInputsBranches(s, combo, preserveSoleItems, () => {
-    env.powerBindingTruncated = true;
+  const postSpends = spendInputsBranches({
+    registry: env.index.registry,
+    baseState: s,
+    inputs: combo,
+    preserveSoleItems,
+    onTruncated: () => {
+      env.powerBindingTruncated = true;
+    },
   });
   if (postSpends.length === 0) {
     for (const inp of combo) {
@@ -17461,6 +18292,30 @@ const seedPostSpendMissingToolOrCoexisting = (params: {
   return false;
 };
 
+const seedPostSpendVesselConservationDeficit = (
+  env: InternalEnv,
+  combo: readonly ResourceAmount[],
+  addSeed: (k: string) => void,
+): void => {
+  for (const inp of combo) {
+    if (!inp.key.startsWith(LIQ_PFX) || inp.amount <= EPSILON) {
+      continue;
+    }
+    for (const v of reachableVesselsForLiquid(env.index, env.state, inp.key.slice(LIQ_PFX.length))) {
+      addSeed(`${ITEM_PFX}${v}`);
+      if (env.cone.serviceConditionItems.has(v)) {
+        addSeed(`${REP_ITEM_PFX}${v}`);
+      }
+    }
+  }
+};
+
+const seedComboKeys = (combo: readonly ResourceAmount[], addSeed: (k: string) => void): void => {
+  for (const inp of combo) {
+    addSeed(inp.key);
+  }
+};
+
 const checkPostSpendStationAndQualityDeficit = (params: {
   readonly env: InternalEnv;
   readonly postSpend: SearchState;
@@ -17475,6 +18330,10 @@ const checkPostSpendStationAndQualityDeficit = (params: {
   const coexistingKey =
     env.requiredCoexistingItem === undefined ? undefined : `${ITEM_PFX}${env.requiredCoexistingItem}`;
   const needSurvivingCoexisting = coexistingKey !== undefined && !combo.some((inp) => inp.key === coexistingKey);
+  if (!postSpendSatisfiesRecipeVesselConservation(env, combo, postSpend)) {
+    seedPostSpendVesselConservationDeficit(env, combo, addSeed);
+    return;
+  }
   if (
     seedPostSpendMissingToolOrCoexisting({ env, postSpend, combo, needSurvivingCoexisting, coexistingKey, addSeed })
   ) {
@@ -17496,9 +18355,7 @@ const checkPostSpendStationAndQualityDeficit = (params: {
   if (wsBranches.length === 0) {
     flags.anyPostSpendStationFail = true;
     if (stationOkBeforeSpend) {
-      for (const inp of combo) {
-        addSeed(inp.key);
-      }
+      seedComboKeys(combo, addSeed);
     }
     return;
   }
@@ -18146,6 +19003,7 @@ const buildRecipeWitnessCone = (
     for (const inp of combo) {
       builder.queueKey(inp.key);
     }
+    queueVesselsForComboLiquids(builder, combo);
   }
   if (requiredAnyBook && requiredAnyBook.length > 0) {
     cone.conditionalBookRecipes.set(recipe.id, requiredAnyBook);

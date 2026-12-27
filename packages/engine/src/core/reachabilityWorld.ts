@@ -11,7 +11,7 @@ import { claimed } from './capabilities.ts';
 import { benchmarkCityGrid } from './cityPlan.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import { fillCells } from './composeFill.ts';
-import { CONSUMABLE_SLOT, quantizeBatteryFillShare } from './consumable.ts';
+import { CONSUMABLE_SLOT, quantizeBatteryFillShare, quantizeBatteryMicrojoules } from './consumable.ts';
 import type { FurnitureDef, Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { liftableFurniture } from './furnitureMove.ts';
@@ -213,6 +213,8 @@ export interface PlacementVariantDelta {
     | readonly { readonly furniture: string; readonly blockers: readonly string[] }[]
     | undefined;
   readonly boardings: readonly { readonly boarding: string; readonly count: number }[];
+  readonly doorLocks: readonly string[];
+  readonly lockedDoorFurniture: readonly string[];
   readonly lootRolls: readonly { readonly budgetId: string; readonly rolls: number }[];
   readonly embeddedDonors: readonly { readonly item: string; readonly donor: EmbeddedCraftedDonor }[];
   readonly blocks: readonly string[];
@@ -283,6 +285,11 @@ export interface WorldSources {
   readonly placedBoardingCounts: Map<string, number>;
   readonly directPlacedBoardingCounts: Map<string, number>;
   readonly placedDoorLocks: Set<string>;
+  readonly directPlacedDoorLocks: Set<string>;
+  readonly placedLockedDoorFurniture: Set<string>;
+  readonly directPlacedLockedDoorFurniture: Set<string>;
+  /** Vessels observed spawning with positive liquid volume (excludes fill:0 / empty overrides). */
+  readonly filledVesselLiquids: Map<string, Set<string>>;
   readonly placedBlocks: Set<string>;
   /** Direct non-exclusive placed/terrain blocks (excludes variant-only placement blocks). */
   readonly directPlacedBlocks: Set<string>;
@@ -377,6 +384,8 @@ interface MutableVariantDelta {
   readonly fixedFurniture: { readonly furniture: string; readonly count: number }[];
   readonly conditionalRemovals: { readonly furniture: string; readonly blockers: readonly string[] }[];
   readonly boardings: { readonly boarding: string; readonly count: number }[];
+  readonly doorLocks: string[];
+  readonly lockedDoorFurniture: string[];
   readonly lootRolls: { readonly budgetId: string; readonly rolls: number }[];
   readonly embeddedDonors: { readonly item: string; readonly donor: EmbeddedCraftedDonor }[];
   readonly blocks: string[];
@@ -611,6 +620,8 @@ const createVariantDelta = (): MutableVariantDelta => ({
   fixedFurniture: [],
   conditionalRemovals: [],
   boardings: [],
+  doorLocks: [],
+  lockedDoorFurniture: [],
   lootRolls: [],
   embeddedDonors: [],
   blocks: [],
@@ -1658,6 +1669,10 @@ const createWorldAccumulator = (): WorldSources => ({
   placedBoardingCounts: new Map(),
   directPlacedBoardingCounts: new Map(),
   placedDoorLocks: new Set(),
+  directPlacedDoorLocks: new Set(),
+  placedLockedDoorFurniture: new Set(),
+  directPlacedLockedDoorFurniture: new Set(),
+  filledVesselLiquids: new Map(),
   placedBlocks: new Set(),
   directPlacedBlocks: new Set(),
   powerWorld: { nodes: [], wiredGrids: new Set(), wiredGridChoices: new Map(), exclusiveResourceGroups: new Map() },
@@ -1879,6 +1894,15 @@ const recordLiquidStock = (params: {
   addLiquidVolume(world.directLiquidVolumeMicrolitres, liquid, effective);
 };
 
+const recordFilledVesselLiquid = (world: WorldSources, itemId: string, liquid: string): void => {
+  let set = world.filledVesselLiquids.get(itemId);
+  if (!set) {
+    set = new Set();
+    world.filledVesselLiquids.set(itemId, set);
+  }
+  set.add(liquid);
+};
+
 const recordVesselInitialLiquid = (params: {
   readonly registry: Registry;
   readonly world: WorldSources;
@@ -1896,6 +1920,7 @@ const recordVesselInitialLiquid = (params: {
   if (!liq) {
     return;
   }
+  recordFilledVesselLiquid(world, itemId, liq.liquid);
   const total =
     replenishing || count === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : liq.volumeMicrolitres * count;
   recordLiquidStock({ world, liquid: liq.liquid, microlitres: total, replenishing, target });
@@ -2628,6 +2653,10 @@ const applyWalkedTableMarginals = (params: {
     world.rolled.add(itemId);
     addFiniteCap(marginalItems, itemId, scaleRolledCap(perRollMax, multiplier, MAX_FINITE_CAP));
     noteConsumableFill(registry, world.maxConsumableFill, itemId, 1);
+    const rolledInit = registry.items.get(itemId)?.vessel?.initialContents;
+    if (rolledInit?.kind === 'filled' && rolledInit.volumeMicrolitres > 0) {
+      recordFilledVesselLiquid(world, itemId, rolledInit.liquid);
+    }
     if (replenishing) {
       world.replenishingItems.add(itemId);
       addFiniteCap(world.directFiniteItemCaps, itemId, Number.POSITIVE_INFINITY);
@@ -2759,7 +2788,8 @@ const recordEmbeddedCraftedDonors = (params: {
   const donor: EmbeddedCraftedDonor = {
     count: effectiveCount,
     liquids,
-    burnShare: clampShare(row.charge),
+    // Authored fixed loot cannot set `burnRemainingGameSeconds`, so placed donors always spawn unburned.
+    burnShare: 1,
     ...(choices ? { exclusiveChoices: choices } : {}),
   };
   const list = world.embeddedCraftedDonors.get(row.item) ?? [];
@@ -2786,6 +2816,7 @@ const addFixedLiquids = (params: {
   if (row.liquidContents === undefined) {
     recordVesselInitialLiquid({ registry: index.registry, world, itemId: row.item, count, replenishing, target });
   } else if (row.liquidContents.kind === 'filled' && row.liquidContents.volumeMicrolitres > 0) {
+    recordFilledVesselLiquid(world, row.item, row.liquidContents.liquid);
     const total =
       replenishing || count === Number.POSITIVE_INFINITY
         ? Number.POSITIVE_INFINITY
@@ -2996,6 +3027,7 @@ interface FurniturePresenceOptions {
   readonly storedShare?: number | undefined;
   readonly enabledOverride?: boolean | undefined;
   readonly lockId?: string | undefined;
+  readonly lockLocked?: boolean | undefined;
   readonly boardingType?: string | undefined;
   readonly wear?: number | undefined;
   readonly removal?: PieceRemovalStatus | undefined;
@@ -3112,6 +3144,19 @@ const addFurniturePresence = (
   recordFurnitureRemoval(world, furnitureId, options.removal ?? { removable: true, takeApartBlockers: [] }, target);
   if (options.lockId !== undefined) {
     world.placedDoorLocks.add(options.lockId);
+    if (target?.variant) {
+      pushUniqueString(target.variant.doorLocks, options.lockId);
+    } else {
+      world.directPlacedDoorLocks.add(options.lockId);
+    }
+    if (options.lockLocked) {
+      world.placedLockedDoorFurniture.add(furnitureId);
+      if (target?.variant) {
+        pushUniqueString(target.variant.lockedDoorFurniture, furnitureId);
+      } else {
+        world.directPlacedLockedDoorFurniture.add(furnitureId);
+      }
+    }
   }
   recordFurniturePowerNode(registry, world, furnitureId, options);
 };
@@ -3693,6 +3738,7 @@ const visitTemplatePiece = (
     storedShare: piece.stored,
     enabledOverride: switchOverride,
     lockId: piece.lockId,
+    lockLocked: piece.lockLocked,
     boardingType: piece.boardingType,
     wear: piece.wear,
     removal: options.removal,
@@ -5318,6 +5364,11 @@ const mergeWorldMaps = (target: WorldSources, src: WorldSources): void => {
   mergeCountMap(target.directRemovableFurnitureCounts, src.directRemovableFurnitureCounts);
   mergeCountMap(target.placedBoardingCounts, src.placedBoardingCounts);
   mergeCountMap(target.directPlacedBoardingCounts, src.directPlacedBoardingCounts);
+  for (const [itemId, liquids] of src.filledVesselLiquids) {
+    for (const liquid of liquids) {
+      recordFilledVesselLiquid(target, itemId, liquid);
+    }
+  }
   for (const budget of src.lootRollBudgets.values()) {
     registerLootBudget(target, budget, budget.initialRolls);
   }
@@ -5337,6 +5388,9 @@ const mergeSiteFragment = (target: WorldSources, env: ExtractionEnv, fragment: S
   mergeSet(target.placedFurniture, src.placedFurniture);
   mergeSet(target.placedBoardings, src.placedBoardings);
   mergeSet(target.placedDoorLocks, src.placedDoorLocks);
+  mergeSet(target.directPlacedDoorLocks, src.directPlacedDoorLocks);
+  mergeSet(target.placedLockedDoorFurniture, src.placedLockedDoorFurniture);
+  mergeSet(target.directPlacedLockedDoorFurniture, src.directPlacedLockedDoorFurniture);
   mergeSet(target.placedBlocks, src.placedBlocks);
   mergeSet(target.directPlacedBlocks, src.directPlacedBlocks);
   mergeSet(target.actorTypes, src.actorTypes);
@@ -6436,8 +6490,8 @@ export const extractGuaranteedComposedSite = (
 };
 
 /**
- * Total order over consumable cell bins consistent with both initial draw coverage and post-draw
- * quantized microjoules (equal charge orders quantized below raw because draw floors raw charges).
+ * Total order over consumable cell bins consistent with initial draw coverage and post-draw
+ * quantized microjoules (equal charge orders raw below quantized because draw floors raw charges).
  */
 export const compareCellBinCharge = (a: ConsumableCellBin, b: ConsumableCellBin): number => {
   if (a.energyMicrojoules !== undefined && b.energyMicrojoules !== undefined) {
@@ -6446,7 +6500,28 @@ export const compareCellBinCharge = (a: ConsumableCellBin, b: ConsumableCellBin)
   if (a.charge !== b.charge) {
     return a.charge - b.charge;
   }
-  return (b.energyMicrojoules === undefined ? 0 : 1) - (a.energyMicrojoules === undefined ? 0 : 1);
+  return (a.energyMicrojoules === undefined ? 0 : 1) - (b.energyMicrojoules === undefined ? 0 : 1);
+};
+
+/**
+ * True when spending bin `a` instead of bin `b` cannot lose any future draw witness:
+ * `b` covers every initial draw `a` covers and retains at least as much post-draw energy.
+ */
+export const cellBinChargeAtMost = (
+  registry: Registry,
+  itemId: string,
+  a: ConsumableCellBin,
+  b: ConsumableCellBin,
+): boolean => {
+  if (a.charge > b.charge) {
+    return false;
+  }
+  if (registry.items.get(itemId)?.consumable?.rechargeable === undefined) {
+    return true;
+  }
+  const effA = a.energyMicrojoules ?? quantizeBatteryMicrojoules(registry, itemId, a.charge);
+  const effB = b.energyMicrojoules ?? quantizeBatteryMicrojoules(registry, itemId, b.charge);
+  return effA === undefined || effB === undefined ? true : effA <= effB;
 };
 
 const summarizeToolDamagedBins = (
@@ -6538,6 +6613,39 @@ export const directUsableToolCount = (world: WorldSources, itemId: string): numb
   );
 };
 
+const worldStaticBrokenItemsCache = new WeakMap<WorldSources, ReadonlySet<string>>();
+
+const collectBlueprintBrokenItems = (index: StaticReachabilityIndex, broken: Set<string>): void => {
+  for (const bp of index.partBlueprintByFurniture.values()) {
+    for (const slot of bp.slots) {
+      if (slot.initial && slot.initial.condition[1] <= 0) {
+        broken.add(slot.initial.item);
+      }
+      if (slot.failed && slot.failed.condition[1] <= 0) {
+        broken.add(slot.failed.item);
+      }
+    }
+  }
+};
+
+const staticBrokenItemsInWorld = (index: StaticReachabilityIndex, world: WorldSources): ReadonlySet<string> => {
+  const cached = worldStaticBrokenItemsCache.get(world);
+  if (cached) {
+    return cached;
+  }
+  const broken = new Set<string>();
+  collectBlueprintBrokenItems(index, broken);
+  for (const veh of world.vehicles) {
+    for (const fit of cachedVehicleFittingPlan(index, veh)) {
+      if (fit.conditionMax <= 0) {
+        broken.add(fit.part);
+      }
+    }
+  }
+  worldStaticBrokenItemsCache.set(world, broken);
+  return broken;
+};
+
 export const itemCanBeBrokenInWorld = (
   index: StaticReachabilityIndex,
   world: WorldSources,
@@ -6550,20 +6658,105 @@ export const itemCanBeBrokenInWorld = (
   if (extraDamaged?.some((b) => b.count > 0 && (b.maxCondition ?? b.condition) <= 0)) {
     return true;
   }
-  for (const bp of index.partBlueprintByFurniture.values()) {
-    for (const slot of bp.slots) {
-      if (
-        (slot.initial?.item === itemId && slot.initial.condition[1] <= 0) ||
-        (slot.failed?.item === itemId && slot.failed.condition[1] <= 0)
-      ) {
-        return true;
-      }
+  return staticBrokenItemsInWorld(index, world).has(itemId);
+};
+
+const collectVesselsHoldingLiquid = (index: StaticReachabilityIndex, liquid: string): Set<string> => {
+  const candidates = new Set<string>([
+    ...(index.fillableVesselsByLiquid.get(liquid) ?? []),
+    ...index.anyFillableVessels,
+  ]);
+  for (const [vId, initLiq] of index.initialLiquidByVessel) {
+    if (initLiq === liquid) {
+      candidates.add(vId);
     }
   }
-  for (const veh of world.vehicles) {
-    if (cachedVehicleFittingPlan(index, veh).some((fit) => fit.part === itemId && fit.conditionMax <= 0)) {
+  return candidates;
+};
+
+const vesselCandidatesCoverLiquidNeed = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly candidates: ReadonlySet<string>;
+  readonly need: number;
+  readonly vesselCountAfterSpend: (vesselId: string) => number;
+  readonly unionVessels: Set<string>;
+}): boolean => {
+  const { index, candidates, need, vesselCountAfterSpend, unionVessels } = params;
+  let liquidCap = 0;
+  for (const vId of candidates) {
+    const vessel = index.registry.items.get(vId)?.vessel;
+    if (!vessel) {
+      continue;
+    }
+    unionVessels.add(vId);
+    const rem = vesselCountAfterSpend(vId);
+    if (rem === Number.POSITIVE_INFINITY) {
       return true;
     }
+    if (rem > 0) {
+      liquidCap += rem * vessel.capacityMicrolitres;
+    }
   }
-  return false;
+  return liquidCap >= need - EPSILON;
+};
+
+const unionVesselsCoverJointLiquids = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly unionVessels: ReadonlySet<string>;
+  readonly distinctLiquids: number;
+  readonly totalNeed: number;
+  readonly vesselCountAfterSpend: (vesselId: string) => number;
+}): boolean => {
+  const { index, unionVessels, distinctLiquids, totalNeed, vesselCountAfterSpend } = params;
+  let jointCap = 0;
+  let jointCopies = 0;
+  for (const vId of unionVessels) {
+    const vessel = index.registry.items.get(vId)?.vessel;
+    if (!vessel) {
+      continue;
+    }
+    const rem = vesselCountAfterSpend(vId);
+    if (rem === Number.POSITIVE_INFINITY) {
+      return true;
+    }
+    if (rem > 0) {
+      jointCopies += rem;
+      jointCap += rem * vessel.capacityMicrolitres;
+    }
+  }
+  return jointCopies >= distinctLiquids && jointCap >= totalNeed - EPSILON;
+};
+
+/**
+ * Checks that vessels remaining unconsumed after paying item components can physically hold all required liquids.
+ * Runtime (`crafting.ts`, `indexCraftReach` -> `items.ts`, `craftComponentEligible`) excludes filled vessels from
+ * item component selection, so a single filled vessel cannot supply both an empty component and its liquid.
+ */
+export const unconsumedVesselCapacityCoversLiquids = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly liquidSpend: ReadonlyMap<string, number>;
+  readonly vesselCountAfterSpend: (vesselId: string) => number;
+}): boolean => {
+  const { index, liquidSpend, vesselCountAfterSpend } = params;
+  if (liquidSpend.size === 0) {
+    return true;
+  }
+  const unionVessels = new Set<string>();
+  let distinctLiquids = 0;
+  let totalNeed = 0;
+  for (const [liquid, need] of liquidSpend) {
+    if (need <= EPSILON) {
+      continue;
+    }
+    distinctLiquids += 1;
+    totalNeed += need;
+    const candidates = collectVesselsHoldingLiquid(index, liquid);
+    if (!vesselCandidatesCoverLiquidNeed({ index, candidates, need, vesselCountAfterSpend, unionVessels })) {
+      return false;
+    }
+  }
+  return (
+    distinctLiquids <= 1 ||
+    unionVesselsCoverJointLiquids({ index, unionVessels, distinctLiquids, totalNeed, vesselCountAfterSpend })
+  );
 };

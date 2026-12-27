@@ -1781,6 +1781,42 @@ const appendStowedCoverUnlocks = (
   }
 };
 
+const EMPTY_COVER_UNLOCKS: VehicleCoverGatedUnlocks = { items: [], liquids: [] };
+const vehicleCoverUnlocksCache = new WeakMap<readonly VehicleFittingPlan[], Map<string, VehicleCoverGatedUnlocks>>();
+
+const buildVehicleCoverUnlocksMap = (
+  index: StaticReachabilityIndex,
+  plan: readonly VehicleFittingPlan[],
+): Map<string, VehicleCoverGatedUnlocks> => {
+  const builders = new Map<
+    string,
+    { items: { readonly item: string; readonly skipVesselLiquid: boolean }[]; liquids: LiquidAmount[] }
+  >();
+  for (const covered of plan) {
+    if (covered.shutCoverId === undefined) {
+      continue;
+    }
+    let bucket = builders.get(covered.shutCoverId);
+    if (!bucket) {
+      bucket = { items: [], liquids: [] };
+      builders.set(covered.shutCoverId, bucket);
+    }
+    if (covered.liquid && covered.liquid.volumeMicrolitres > 0) {
+      bucket.liquids.push(covered.liquid);
+    }
+    for (const stowed of covered.stowed) {
+      appendStowedCoverUnlocks(index, stowed, bucket.items, bucket.liquids);
+    }
+  }
+  const byCover = new Map<string, VehicleCoverGatedUnlocks>();
+  for (const [id, bucket] of builders) {
+    if (bucket.items.length > 0 || bucket.liquids.length > 0) {
+      byCover.set(id, bucket);
+    }
+  }
+  return byCover;
+};
+
 /**
  * Stowed items (with their default-fitted attachments / starter consumables) and liquids behind a shut
  * non-opening peelable cover `coverId`, unlocked only when `coverId` is actually peeled.
@@ -1790,20 +1826,12 @@ export const vehicleCoverGatedUnlocks = (
   plan: readonly VehicleFittingPlan[],
   coverId: string,
 ): VehicleCoverGatedUnlocks => {
-  const items: { readonly item: string; readonly skipVesselLiquid: boolean }[] = [];
-  const liquids: LiquidAmount[] = [];
-  for (const covered of plan) {
-    if (covered.shutCoverId !== coverId) {
-      continue;
-    }
-    if (covered.liquid && covered.liquid.volumeMicrolitres > 0) {
-      liquids.push(covered.liquid);
-    }
-    for (const stowed of covered.stowed) {
-      appendStowedCoverUnlocks(index, stowed, items, liquids);
-    }
+  let byCover = vehicleCoverUnlocksCache.get(plan);
+  if (!byCover) {
+    byCover = buildVehicleCoverUnlocksMap(index, plan);
+    vehicleCoverUnlocksCache.set(plan, byCover);
   }
-  return { items, liquids };
+  return byCover.get(coverId) ?? EMPTY_COVER_UNLOCKS;
 };
 
 export const cachedVehicleFittingPlan = (
@@ -1834,6 +1862,7 @@ export interface TemplatePieceSummary {
   readonly lootDepth?: CompiledTemplate['pieces'][number]['lootDepth'];
   readonly items?: readonly FixedLootItemDef[] | undefined;
   readonly lockId?: string | undefined;
+  readonly lockLocked?: boolean | undefined;
   readonly boardingType?: string | undefined;
   readonly stored?: number | undefined;
 }
@@ -2813,7 +2842,7 @@ const summarizeTemplatePiece = (
       ...(piece.lootUsage === undefined ? {} : { lootUsage: piece.lootUsage }),
       ...(piece.lootDepth === undefined ? {} : { lootDepth: piece.lootDepth }),
       ...(piece.items === undefined ? {} : { items: piece.items }),
-      ...(piece.lock && def?.door ? { lockId: piece.lock.id } : {}),
+      ...(piece.lock && def?.door ? { lockId: piece.lock.id, ...(piece.lock.locked ? { lockLocked: true } : {}) } : {}),
       ...(piece.boarding ? { boardingType: piece.boarding.type } : {}),
       ...(piece.stored === undefined ? {} : { stored: piece.stored }),
     },

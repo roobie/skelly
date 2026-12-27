@@ -67,6 +67,7 @@ import {
 } from './reachabilityPower.ts';
 import {
   type ConsumableCellBin,
+  cellBinChargeAtMost,
   compareCellBinCharge,
   directUsableToolCount,
   type EmbeddedCraftedDonor,
@@ -75,6 +76,7 @@ import {
   type LootRollOption,
   type PlacementChoiceGroup,
   type PlacementVariantDelta,
+  unconsumedVesselCapacityCoversLiquids,
   usableToolCopiesAfterParts,
   usableToolCopyCount,
   type WorldSources,
@@ -2887,23 +2889,36 @@ const paretoMinimalQualifyingPoolNonCellCandidates = (params: {
   return filterParetoMinimalPoolNonCellCandidates(qualifying, ignoreLowCond);
 };
 
-const poolCellBinSpendDominates = (a: ConsumableCellBin, b: ConsumableCellBin, ignoreLowCond: boolean): boolean =>
-  compareCellBinCharge(a, b) <= 0 &&
-  poolUpperBoundAtMost(
-    poolCellBinCondMax(a),
-    poolCellBinCondMaxInclusive(a),
-    poolCellBinCondMax(b),
-    poolCellBinCondMaxInclusive(b),
-  ) &&
-  (ignoreLowCond ||
-    (poolCellBinCondMin(a) >= poolCellBinCondMin(b) &&
-      conditionSupportContainedIn(a.conditionSupport, b.conditionSupport)));
+const poolCellBinSpendDominates = (params: {
+  readonly registry: Registry;
+  readonly itemId: string;
+  readonly a: ConsumableCellBin;
+  readonly b: ConsumableCellBin;
+  readonly ignoreLowCond: boolean;
+}): boolean => {
+  const { registry, itemId, a, b, ignoreLowCond } = params;
+  return (
+    cellBinChargeAtMost(registry, itemId, a, b) &&
+    poolUpperBoundAtMost(
+      poolCellBinCondMax(a),
+      poolCellBinCondMaxInclusive(a),
+      poolCellBinCondMax(b),
+      poolCellBinCondMaxInclusive(b),
+    ) &&
+    (ignoreLowCond ||
+      (poolCellBinCondMin(a) >= poolCellBinCondMin(b) &&
+        conditionSupportContainedIn(a.conditionSupport, b.conditionSupport)))
+  );
+};
 
-const paretoMinimalQualifyingPoolCellBins = (
-  list: readonly ConsumableCellBin[],
-  minCondition: number,
-  ignoreLowCond = false,
-): ConsumableCellBin[] => {
+const paretoMinimalQualifyingPoolCellBins = (params: {
+  readonly registry: Registry;
+  readonly itemId: string;
+  readonly list: readonly ConsumableCellBin[];
+  readonly minCondition: number;
+  readonly ignoreLowCond?: boolean | undefined;
+}): ConsumableCellBin[] => {
+  const { registry, itemId, list, minCondition, ignoreLowCond = false } = params;
   const qualifying = list.filter(
     (b) => b.count > 0 && conditionMeetsMinimum(poolCellBinCondMax(b), minCondition, poolCellBinCondMaxInclusive(b)),
   );
@@ -2920,8 +2935,8 @@ const paretoMinimalQualifyingPoolCellBins = (
       }
       const other = qualifying[j]!;
       if (
-        poolCellBinSpendDominates(other, cand, ignoreLowCond) &&
-        (!poolCellBinSpendDominates(cand, other, ignoreLowCond) || j < i)
+        poolCellBinSpendDominates({ registry, itemId, a: other, b: cand, ignoreLowCond }) &&
+        (!poolCellBinSpendDominates({ registry, itemId, a: cand, b: other, ignoreLowCond }) || j < i)
       ) {
         dominated = true;
         break;
@@ -3057,6 +3072,7 @@ let skillServiceSpendClones = 0;
 export const getSkillServiceSpendClones = (): number => skillServiceSpendClones;
 
 const appendPoolCellServicePartBranches = (params: {
+  readonly registry: Registry;
   readonly branch: PoolServiceRepairBranch;
   readonly itemId: string;
   readonly cellList: readonly ConsumableCellBin[];
@@ -3066,8 +3082,14 @@ const appendPoolCellServicePartBranches = (params: {
   readonly seen: Set<string>;
   readonly out: PoolServiceRepairBranch[];
 }): boolean => {
-  const { branch, itemId, cellList, minCondition, ignoreLowCond, trackedItemIds, seen, out } = params;
-  const candidates = paretoMinimalQualifyingPoolCellBins(cellList, minCondition, ignoreLowCond);
+  const { registry, branch, itemId, cellList, minCondition, ignoreLowCond, trackedItemIds, seen, out } = params;
+  const candidates = paretoMinimalQualifyingPoolCellBins({
+    registry,
+    itemId,
+    list: cellList,
+    minCondition,
+    ignoreLowCond,
+  });
   for (let i = 0; i < candidates.length; i += 1) {
     const cand = candidates[i]!;
     let childPool: MutableFinitePool;
@@ -3142,6 +3164,7 @@ const appendPoolNonCellServicePartBranches = (params: {
 };
 
 const appendPoolServicePartBranches = (params: {
+  readonly registry: Registry;
   readonly branch: PoolServiceRepairBranch;
   readonly itemId: string;
   readonly minCondition: number;
@@ -3149,7 +3172,7 @@ const appendPoolServicePartBranches = (params: {
   readonly seen: Set<string>;
   readonly out: PoolServiceRepairBranch[];
 }): boolean => {
-  const { branch, itemId, minCondition, trackedItemIds, seen, out } = params;
+  const { registry, branch, itemId, minCondition, trackedItemIds, seen, out } = params;
   const { pool } = branch;
   const total = pool.stock.get(itemId) ?? 0;
   if (total < 1) {
@@ -3159,6 +3182,7 @@ const appendPoolServicePartBranches = (params: {
   const cellList = pool.consumableCells.get(itemId);
   if (cellList) {
     return appendPoolCellServicePartBranches({
+      registry,
       branch,
       itemId,
       cellList,
@@ -3278,15 +3302,22 @@ const preparePoolFrontierSpendEntry = (
 };
 
 const expandPoolFrontierSingleCellUnit = (params: {
+  readonly registry: Registry;
   readonly entry: PoolFrontierSpendEntry;
   readonly itemId: string;
   readonly trackedItemIds: readonly string[];
   readonly seen: Set<string>;
   readonly out: PoolFrontierSpendEntry[];
 }): boolean => {
-  const { entry, itemId, trackedItemIds, seen, out } = params;
+  const { registry, entry, itemId, trackedItemIds, seen, out } = params;
   const list = entry.pool.consumableCells.get(itemId) ?? [];
-  const cands = paretoMinimalQualifyingPoolCellBins(list, 0, Boolean(entry.pool.dropDamagedOnSpend?.has(itemId)));
+  const cands = paretoMinimalQualifyingPoolCellBins({
+    registry,
+    itemId,
+    list,
+    minCondition: 0,
+    ignoreLowCond: Boolean(entry.pool.dropDamagedOnSpend?.has(itemId)),
+  });
   for (let i = 0; i < cands.length; i += 1) {
     const child = i === cands.length - 1 ? entry.pool : cloneFinitePool(entry.pool);
     if (
@@ -3350,12 +3381,13 @@ const expandPoolFrontierSingleDualNonCellUnit = (params: {
 };
 
 const stepPoolFrontierItemUnit = (params: {
+  readonly registry: Registry;
   readonly entries: readonly PoolFrontierSpendEntry[];
   readonly itemId: string;
   readonly trackedItemIds: readonly string[];
   readonly onTruncated?: (() => void) | undefined;
 }): PoolFrontierSpendEntry[] => {
-  const { entries, itemId, trackedItemIds, onTruncated } = params;
+  const { registry, entries, itemId, trackedItemIds, onTruncated } = params;
   const nextEntries: PoolFrontierSpendEntry[] = [];
   const seen = new Set<string>();
   for (const entry of entries) {
@@ -3368,7 +3400,7 @@ const stepPoolFrontierItemUnit = (params: {
     }
     const truncated =
       (entry.pool.consumableCells.get(itemId)?.length ?? 0) > 0
-        ? expandPoolFrontierSingleCellUnit({ entry, itemId, trackedItemIds, seen, out: nextEntries })
+        ? expandPoolFrontierSingleCellUnit({ registry, entry, itemId, trackedItemIds, seen, out: nextEntries })
         : expandPoolFrontierSingleDualNonCellUnit({ entry, itemId, trackedItemIds, seen, out: nextEntries });
     if (truncated) {
       onTruncated?.();
@@ -3379,13 +3411,14 @@ const stepPoolFrontierItemUnit = (params: {
 };
 
 const spendPoolItemOnFrontier = (params: {
+  readonly registry: Registry;
   readonly pools: MutableFinitePool[];
   readonly itemId: string;
   readonly amount: number;
   readonly trackedItemIds: readonly string[];
   readonly onTruncated?: (() => void) | undefined;
 }): MutableFinitePool[] => {
-  const { pools, itemId, amount, trackedItemIds, onTruncated } = params;
+  const { registry, pools, itemId, amount, trackedItemIds, onTruncated } = params;
   if (amount <= EPSILON) {
     return pools;
   }
@@ -3397,18 +3430,21 @@ const spendPoolItemOnFrontier = (params: {
     }
   }
   while (entries.length > 0 && entries.some((e) => e.rem > 0)) {
-    entries = stepPoolFrontierItemUnit({ entries, itemId, trackedItemIds, onTruncated });
+    entries = stepPoolFrontierItemUnit({ registry, entries, itemId, trackedItemIds, onTruncated });
   }
   return entries.map((e) => e.pool);
 };
 
-const spendPoolItemBranches = (
-  pool: MutableFinitePool,
-  itemId: string,
-  amount: number,
-  onTruncated?: (() => void) | undefined,
-): MutableFinitePool[] =>
-  spendPoolItemOnFrontier({ pools: [pool], itemId, amount, trackedItemIds: [itemId], onTruncated });
+const spendPoolItemBranches = (params: {
+  readonly registry: Registry;
+  readonly pool: MutableFinitePool;
+  readonly itemId: string;
+  readonly amount: number;
+  readonly onTruncated?: (() => void) | undefined;
+}): MutableFinitePool[] => {
+  const { registry, pool, itemId, amount, onTruncated } = params;
+  return spendPoolItemOnFrontier({ registry, pools: [pool], itemId, amount, trackedItemIds: [itemId], onTruncated });
+};
 
 const poolItemSpendHasAmbiguousBins = (pool: MutableFinitePool, itemId: string): boolean => {
   const have = pool.stock.get(itemId) ?? 0;
@@ -3441,18 +3477,20 @@ const collectPoolServicePartMinsByItem = (unrepaired: readonly PowerWitnessServi
 };
 
 const spendPoolServicePartStepUnique = (params: {
+  readonly registry: Registry;
   readonly branches: PoolServiceRepairBranch[];
   readonly itemId: string;
   readonly minCond: number;
   readonly trackedItemIds: readonly string[];
   readonly onTruncated?: (() => void) | undefined;
 }): PoolServiceRepairBranch[] => {
-  const { branches, itemId, minCond, trackedItemIds, onTruncated } = params;
+  const { registry, branches, itemId, minCond, trackedItemIds, onTruncated } = params;
   const nextBranches: PoolServiceRepairBranch[] = [];
   const seen = new Set<string>();
   for (const br of branches) {
     if (
       appendPoolServicePartBranches({
+        registry,
         branch: br,
         itemId,
         minCondition: minCond,
@@ -3469,6 +3507,7 @@ const spendPoolServicePartStepUnique = (params: {
 };
 
 const applyWitnessServiceRepairToPoolBranches = (
+  registry: Registry,
   basePool: MutableFinitePool,
   unrepaired: readonly PowerWitnessServiceNode[],
   onTruncated?: (() => void) | undefined,
@@ -3480,7 +3519,7 @@ const applyWitnessServiceRepairToPoolBranches = (
     trackedItemIds.push(itemId);
     mins.sort((a, b) => a - b);
     for (const minCond of mins) {
-      branches = spendPoolServicePartStepUnique({ branches, itemId, minCond, trackedItemIds, onTruncated });
+      branches = spendPoolServicePartStepUnique({ registry, branches, itemId, minCond, trackedItemIds, onTruncated });
       if (branches.length === 0) {
         return [];
       }
@@ -4317,6 +4356,8 @@ interface RelevanceCone {
   readonly furniture: Set<string>;
   readonly blocks: Set<string>;
   readonly boardings: Set<string>;
+  readonly doorLocks: Set<string>;
+  readonly lockedDoorFurniture: Set<string>;
   readonly vehicleKeys: Set<string>;
   readonly vehicleBlockerKeys: Set<string>;
   readonly vehicleSpecs: Set<string>;
@@ -4359,6 +4400,8 @@ const emptyCone = (roles: string[]): RelevanceCone => ({
   furniture: new Set(),
   blocks: new Set(),
   boardings: new Set(),
+  doorLocks: new Set(),
+  lockedDoorFurniture: new Set(),
   vehicleKeys: new Set(),
   vehicleBlockerKeys: new Set(),
   vehicleSpecs: new Set(),
@@ -4764,19 +4807,89 @@ const addToolModifiersToCone = (
   }
 };
 
-const expandConeRecipeComponents = (ctx: ConeBuildCtx, recipe: RecipeDef, handles: ConeEnqueueHandles): void => {
-  const { state, replenishing } = ctx;
-  for (const group of recipe.components) {
-    if (group.some((a) => ('item' in a ? replenishing.items.has(a.item) : replenishing.liquids.has(a.liquid)))) {
-      continue;
-    }
-    for (const alt of group) {
-      if ('item' in alt && state.items.has(alt.item)) {
-        handles.addItem(alt.item);
-      } else if ('liquid' in alt && state.filledLiquids.has(alt.liquid)) {
-        handles.addLiquid(alt.liquid);
+const enqueueConeVesselsForLiquids = (
+  ctx: ConeBuildCtx,
+  liquids: ReadonlySet<string>,
+  handles: ConeEnqueueHandles,
+): void => {
+  const { index, state } = ctx;
+  for (const liq of liquids) {
+    for (const v of [...(index.fillableVesselsByLiquid.get(liq) ?? []), ...index.anyFillableVessels]) {
+      if (state.items.has(v)) {
+        handles.addItem(v);
       }
     }
+    for (const [v, initLiq] of index.initialLiquidByVessel) {
+      if (initLiq === liq && state.items.has(v)) {
+        handles.addItem(v);
+      }
+    }
+  }
+};
+
+const scanConeRecipeAlt = (params: {
+  readonly ctx: ConeBuildCtx;
+  readonly alt: RecipeDef['components'][number][number];
+  readonly enqueueMissing: boolean;
+  readonly handles: ConeEnqueueHandles;
+  readonly recipeLiquids: Set<string>;
+}): boolean => {
+  const { ctx, alt, enqueueMissing, handles, recipeLiquids } = params;
+  const { index, state } = ctx;
+  if ('item' in alt) {
+    if (enqueueMissing && state.items.has(alt.item)) {
+      handles.addItem(alt.item);
+    }
+    return (!enqueueMissing || state.items.has(alt.item)) && index.registry.items.get(alt.item)?.vessel !== undefined;
+  }
+  if (state.filledLiquids.has(alt.liquid)) {
+    if (enqueueMissing) {
+      handles.addLiquid(alt.liquid);
+    }
+    recipeLiquids.add(alt.liquid);
+  }
+  return false;
+};
+
+const scanConeRecipeGroupAlts = (params: {
+  readonly ctx: ConeBuildCtx;
+  readonly group: RecipeDef['components'][number];
+  readonly enqueueMissing: boolean;
+  readonly handles: ConeEnqueueHandles;
+  readonly recipeLiquids: Set<string>;
+}): boolean => {
+  const { ctx, group, enqueueMissing, handles, recipeLiquids } = params;
+  let hasVessel = false;
+  for (const alt of group) {
+    if (scanConeRecipeAlt({ ctx, alt, enqueueMissing, handles, recipeLiquids })) {
+      hasVessel = true;
+    }
+  }
+  return hasVessel;
+};
+
+const expandConeRecipeComponents = (ctx: ConeBuildCtx, recipe: RecipeDef, handles: ConeEnqueueHandles): void => {
+  const { replenishing } = ctx;
+  let hasVesselAlt = false;
+  const recipeLiquids = new Set<string>();
+  for (const group of recipe.components) {
+    const hasReplenishing = group.some((a) =>
+      'item' in a ? replenishing.items.has(a.item) : replenishing.liquids.has(a.liquid),
+    );
+    if (
+      scanConeRecipeGroupAlts({
+        ctx,
+        group,
+        enqueueMissing: !hasReplenishing,
+        handles,
+        recipeLiquids,
+      })
+    ) {
+      hasVesselAlt = true;
+    }
+  }
+  if (hasVesselAlt && recipeLiquids.size > 0) {
+    enqueueConeVesselsForLiquids(ctx, recipeLiquids, handles);
   }
 };
 
@@ -5369,6 +5482,8 @@ const variantTouchesCone = (
   v.removableFurniture.some((f) => cone.furniture.has(f.furniture)) ||
   v.fixedFurniture.some((f) => cone.furniture.has(f.furniture)) ||
   v.boardings.some((b) => cone.boardings.has(b.boarding)) ||
+  v.doorLocks.some((lock) => cone.doorLocks.has(lock)) ||
+  v.lockedDoorFurniture.some((f) => cone.lockedDoorFurniture.has(f)) ||
   v.embeddedDonors.some((e) => cone.items.has(e.item) || e.donor.liquids.some((l) => cone.liquids.has(l.liquid))) ||
   v.blocks.some((b) => cone.blocks.has(b)) ||
   v.vehicles.some((ve) => ve.count > 0 && cone.vehicleSpecs.has(ve.specKey)) ||
@@ -5570,6 +5685,8 @@ export interface SkillServiceTarget {
   readonly neededLiquids?: ReadonlySet<string> | undefined;
   readonly requiredActorTypes?: readonly string[] | undefined;
   readonly requiredBoardings?: readonly string[] | undefined;
+  readonly requiredDoorLocks?: readonly string[] | undefined;
+  readonly requiredLockedDoorFurniture?: readonly string[] | undefined;
   readonly requiredBlocks?: readonly string[] | undefined;
   readonly requiredCutTool?:
     | {
@@ -5703,6 +5820,12 @@ const seedExtraServiceWorldRequirements = (
   }
   for (const boardingId of serviceTarget.requiredBoardings ?? []) {
     cone.boardings.add(boardingId);
+  }
+  for (const lockId of serviceTarget.requiredDoorLocks ?? []) {
+    cone.doorLocks.add(lockId);
+  }
+  for (const furnId of serviceTarget.requiredLockedDoorFurniture ?? []) {
+    cone.lockedDoorFurniture.add(furnId);
   }
   seedConeBlocks(ctx, cone, serviceTarget.requiredBlocks, handles);
   if (serviceTarget.requiredCutTool !== undefined) {
@@ -6372,7 +6495,7 @@ const walkRecipeGroupCombinations = (params: {
   }
 };
 
-/** Enumerates EVERY satisfiable component combination available in `pool` (no arbitrary `.slice(0, 3)` or cap 8). */
+/** Enumerates every satisfiable component combination available in `pool`. */
 const enumerateSatisfiableRecipeInputs = (
   recipe: RecipeDef,
   replenishing: ReplenishingPool,
@@ -7037,7 +7160,12 @@ const applyQualityMachineOutcomeToBranches = (params: {
   const paidMachines = new Map(branch.paidMachines);
   paidMachines.set(furnId, outcome.witness);
   const serviceBranches: PoolServiceRepairBranch[] = hasService
-    ? applyWitnessServiceRepairToPoolBranches(branch.pool, outcome.repairedServiceNodes, onPowerBindingTruncated)
+    ? applyWitnessServiceRepairToPoolBranches(
+        index.registry,
+        branch.pool,
+        outcome.repairedServiceNodes,
+        onPowerBindingTruncated,
+      )
     : [{ pool: outcome.powerRes === undefined ? branch.pool : cloneFinitePool(branch.pool), spentCellBins: [] }];
   const out: SkillQualityBranch[] = [];
   for (const sr of serviceBranches) {
@@ -7206,15 +7334,22 @@ const expandSkillQualityForBranch = (params: {
   });
 };
 
-const seedInitialSkillQualityBranches = (
-  postSpendPool: MutableFinitePool,
-  sOpt: { readonly furnId: string | undefined },
-  mRun: MachineRunOutcome,
-  onPowerBindingTruncated?: (() => void) | undefined,
-): SkillQualityBranch[] => {
+const seedInitialSkillQualityBranches = (params: {
+  readonly registry: Registry;
+  readonly postSpendPool: MutableFinitePool;
+  readonly sOpt: { readonly furnId: string | undefined };
+  readonly mRun: MachineRunOutcome;
+  readonly onPowerBindingTruncated?: (() => void) | undefined;
+}): SkillQualityBranch[] => {
+  const { registry, postSpendPool, sOpt, mRun, onPowerBindingTruncated } = params;
   const hasService = mRun.repairedServiceNodes.length > 0;
   const serviceBranches: PoolServiceRepairBranch[] = hasService
-    ? applyWitnessServiceRepairToPoolBranches(postSpendPool, mRun.repairedServiceNodes, onPowerBindingTruncated)
+    ? applyWitnessServiceRepairToPoolBranches(
+        registry,
+        postSpendPool,
+        mRun.repairedServiceNodes,
+        onPowerBindingTruncated,
+      )
     : [{ pool: mRun.powerRes === undefined ? postSpendPool : cloneFinitePool(postSpendPool), spentCellBins: [] }];
   const initialPaidMachines = new Map<string, PowerGridWitness | undefined>();
   if (sOpt.furnId !== undefined) {
@@ -7357,7 +7492,13 @@ const appendOperatingPlansForMachineRun = (params: {
     plans,
     onPowerBindingTruncated,
   } = params;
-  let branches = seedInitialSkillQualityBranches(postSpendPool, sOpt, mRun, onPowerBindingTruncated);
+  let branches = seedInitialSkillQualityBranches({
+    registry: index.registry,
+    postSpendPool,
+    sOpt,
+    mRun,
+    onPowerBindingTruncated,
+  });
   if (branches.length === 0) {
     return;
   }
@@ -9991,7 +10132,12 @@ export class SkillProgressionEngine {
     const repaired =
       unrepaired.length === 0
         ? [{ pool: cloneFinitePool(pool), spentCellBins: [] }]
-        : applyWitnessServiceRepairToPoolBranches(pool, unrepaired, this.markPowerBindingTruncated);
+        : applyWitnessServiceRepairToPoolBranches(
+            this.index.registry,
+            pool,
+            unrepaired,
+            this.markPowerBindingTruncated,
+          );
     for (const br of repaired) {
       const spentKey = [...br.spentCellBins].sort(compareCodeUnits).join(',');
       const key = `${capEnergy === undefined ? formatCondNum(capacity) : `e${capEnergy}`}|inf|${svcKey}|${spentKey}`;
@@ -10104,7 +10250,12 @@ export class SkillProgressionEngine {
     const repaired =
       unrepaired.length === 0
         ? [{ pool: cloneFinitePool(pool), spentCellBins: [] }]
-        : applyWitnessServiceRepairToPoolBranches(pool, unrepaired, this.markPowerBindingTruncated);
+        : applyWitnessServiceRepairToPoolBranches(
+            this.index.registry,
+            pool,
+            unrepaired,
+            this.markPowerBindingTruncated,
+          );
     for (const br of repaired) {
       const spentKey = [...br.spentCellBins].sort(compareCodeUnits).join(',');
       const key = `${toEnergyMicrojoules === undefined ? formatCondNum(nextCharge) : `e${toEnergyMicrojoules}`}|${powerRunResidualKey(res)}|${svcKey}|${spentKey}`;
@@ -11951,7 +12102,13 @@ export class SkillProgressionEngine {
   }): void {
     const { pool, prog, cone, state, itemId, def, pushChild } = params;
     if (def.serving?.empty !== undefined && cone.items.has(def.serving.empty)) {
-      for (const nextPool of spendPoolItemBranches(cloneFinitePool(pool), itemId, 1, this.markPowerBindingTruncated)) {
+      for (const nextPool of spendPoolItemBranches({
+        registry: this.index.registry,
+        pool: cloneFinitePool(pool),
+        itemId,
+        amount: 1,
+        onTruncated: this.markPowerBindingTruncated,
+      })) {
         creditItemToPool({ index: this.index, pool: nextPool, itemId: def.serving.empty, count: 1, cone });
         pushChild({ nextProg: prog, nextPool, costDelta: 0.4 });
       }
@@ -11969,7 +12126,13 @@ export class SkillProgressionEngine {
         onPowerBindingTruncated: this.markPowerBindingTruncated,
       })
     ) {
-      for (const nextPool of spendPoolItemBranches(cloneFinitePool(pool), itemId, 1, this.markPowerBindingTruncated)) {
+      for (const nextPool of spendPoolItemBranches({
+        registry: this.index.registry,
+        pool: cloneFinitePool(pool),
+        itemId,
+        amount: 1,
+        onTruncated: this.markPowerBindingTruncated,
+      })) {
         creditItemToPool({
           index: this.index,
           pool: nextPool,
@@ -12104,7 +12267,13 @@ export class SkillProgressionEngine {
     if (nextDonor.remainingCount !== Number.POSITIVE_INFINITY) {
       nextDonor.remainingCount -= 1;
     }
-    for (const nextPool of spendPoolItemBranches(basePool, itemId, 1, this.markPowerBindingTruncated)) {
+    for (const nextPool of spendPoolItemBranches({
+      registry: this.index.registry,
+      pool: basePool,
+      itemId,
+      amount: 1,
+      onTruncated: this.markPowerBindingTruncated,
+    })) {
       for (const o of outputs) {
         creditItemToPool({ index: this.index, pool: nextPool, itemId: o.item, count: o.count, cone });
       }
@@ -12149,7 +12318,13 @@ export class SkillProgressionEngine {
         ? Number.POSITIVE_INFINITY
         : Math.max(0, count - (totalDonorCount === Number.POSITIVE_INFINITY ? count : totalDonorCount));
     if (nonDonorCount > 0 && itemRelevant) {
-      for (const nextPool of spendPoolItemBranches(cloneFinitePool(pool), itemId, 1, this.markPowerBindingTruncated)) {
+      for (const nextPool of spendPoolItemBranches({
+        registry: this.index.registry,
+        pool: cloneFinitePool(pool),
+        itemId,
+        amount: 1,
+        onTruncated: this.markPowerBindingTruncated,
+      })) {
         for (const o of outputs) {
           creditItemToPool({ index: this.index, pool: nextPool, itemId: o.item, count: o.count, cone });
         }
@@ -12284,6 +12459,27 @@ export class SkillProgressionEngine {
     }
   }
 
+  private poolSatisfiesVesselConservation(inputs: AggregatedInputs, pool: MutableFinitePool): boolean {
+    if (inputs.liquids.size === 0) {
+      return true;
+    }
+    let consumesVessel = false;
+    for (const itemId of inputs.items.keys()) {
+      if (this.index.registry.items.get(itemId)?.vessel !== undefined) {
+        consumesVessel = true;
+        break;
+      }
+    }
+    if (!consumesVessel) {
+      return true;
+    }
+    return unconsumedVesselCapacityCoversLiquids({
+      index: this.index,
+      liquidSpend: inputs.liquids,
+      vesselCountAfterSpend: (vId) => usablePoolToolCopyCount(pool, vId),
+    });
+  }
+
   private spendRecipeInputsFromPoolBranches(
     basePool: MutableFinitePool,
     inputs: AggregatedInputs,
@@ -12296,6 +12492,7 @@ export class SkillProgressionEngine {
         trackedItemIds.push(id);
       }
       pools = spendPoolItemOnFrontier({
+        registry: this.index.registry,
         pools,
         itemId: id,
         amount: cnt * multiplier,
@@ -12318,7 +12515,7 @@ export class SkillProgressionEngine {
         return [];
       }
     }
-    return pools;
+    return pools.filter((p) => this.poolSatisfiesVesselConservation(inputs, p));
   }
 
   private spendRecipeInputsFromPool(pool: MutableFinitePool, inputs: AggregatedInputs, multiplier = 1): boolean {
@@ -12332,7 +12529,7 @@ export class SkillProgressionEngine {
         return false;
       }
     }
-    return true;
+    return this.poolSatisfiesVesselConservation(inputs, pool);
   }
 
   private spendOperatingPlanCellDrains(pool: MutableFinitePool, op: OperatingCostPlan): boolean {
