@@ -66,16 +66,20 @@ import {
   simulatePowerWitnessForDuration,
 } from './reachabilityPower.ts';
 import {
+  type BrokenFilledVesselEntry,
   type ConsumableCellBin,
   cellBinChargeAtMost,
   compareCellBinCharge,
+  computeVesselClampedLiquidBranches,
   directUsableToolCount,
   type EmbeddedCraftedDonor,
+  type ExtraLiquidHolder,
   itemCanBeBrokenInWorld,
   type LootRollBudget,
   type LootRollOption,
   type PlacementChoiceGroup,
   type PlacementVariantDelta,
+  replenishingCellCoversDrain,
   unconsumedVesselCapacityCoversLiquids,
   usableToolCopiesAfterParts,
   usableToolCopyCount,
@@ -259,16 +263,20 @@ const blowSourceProducesRepairableDamage = (params: {
     repairFloor: params.repairFloor,
   }) !== undefined;
 
-const isCellRecurring = (
-  index: StaticReachabilityIndex,
-  state: RepairTargetState,
-  replenishingItems: ReadonlySet<string>,
-  cellId: string,
-): boolean => {
-  if (replenishingItems.has(cellId)) {
+const isCellRecurring = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly state: RepairTargetState;
+  readonly replenishingFactoryFullCells: ReadonlySet<string>;
+  readonly cellId: string;
+  readonly drain: number;
+}): boolean => {
+  const { index, world, state, replenishingFactoryFullCells, cellId, drain } = params;
+  if (replenishingCellCoversDrain({ index, world, factoryFullCells: replenishingFactoryFullCells, cellId, drain })) {
     return true;
   }
-  if (!(index.registry.items.get(cellId)?.consumable?.rechargeable && state.power)) {
+  const cDef = index.registry.items.get(cellId)?.consumable;
+  if (!(cDef?.rechargeable && cDef.capacity >= drain && state.power)) {
     return false;
   }
   const chargers = index.chargersAcceptingCell.get(cellId) ?? [];
@@ -286,15 +294,17 @@ export const cutToolStrikeFuel = (registry: Registry, def: ItemDef): number => {
   return slot.drainPerGameHour * span;
 };
 
-const cutToolConsumableStatus = (
-  index: StaticReachabilityIndex,
-  state: RepairTargetState,
-  replenishingItems: ReadonlySet<string>,
-  def: ItemDef,
-): { readonly usable: boolean; readonly recurring: boolean } => {
+const cutToolConsumableStatus = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly state: RepairTargetState;
+  readonly replenishingFactoryFullCells: ReadonlySet<string>;
+  readonly def: ItemDef;
+}): { readonly usable: boolean; readonly recurring: boolean } => {
+  const { index, world, state, replenishingFactoryFullCells, def } = params;
   const slot = def.consumableSlot;
   const strikeFuel = cutToolStrikeFuel(index.registry, def);
-  if (!slot || strikeFuel <= EPSILON) {
+  if (!slot || strikeFuel <= 0) {
     return { usable: true, recurring: true };
   }
   let usable = false;
@@ -308,7 +318,7 @@ const cutToolConsumableStatus = (
     if (fill >= strikeFuel) {
       usable = true;
     }
-    if ((cDef?.consumable?.capacity ?? 0) >= strikeFuel && isCellRecurring(index, state, replenishingItems, cId)) {
+    if (isCellRecurring({ index, world, state, replenishingFactoryFullCells, cellId: cId, drain: strikeFuel })) {
       recurring = true;
     }
   }
@@ -326,12 +336,14 @@ const resolvePlayerOuterWearMultiplier = (
 
 const collectItemBlowSources = (params: {
   readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
   readonly state: RepairTargetState;
   readonly replenishingItems: ReadonlySet<string>;
+  readonly replenishingFactoryFullCells: ReadonlySet<string>;
   readonly includeCutTools: boolean;
   readonly sources: BlowSource[];
 }): void => {
-  const { index, state, replenishingItems, includeCutTools, sources } = params;
+  const { index, world, state, replenishingItems, replenishingFactoryFullCells, includeCutTools, sources } = params;
   for (const entry of index.meleeBlowItems) {
     if (!state.items.has(entry.item)) {
       continue;
@@ -353,7 +365,7 @@ const collectItemBlowSources = (params: {
     if (!def) {
       continue;
     }
-    const status = cutToolConsumableStatus(index, state, replenishingItems, def);
+    const status = cutToolConsumableStatus({ index, world, state, replenishingFactoryFullCells, def });
     if (status.usable) {
       sources.push({
         blow: { strength: entry.strength, kind: entry.damageKind as DamageKind },
@@ -369,9 +381,10 @@ const collectWorldBlowSources = (params: {
   readonly world: WorldSources;
   readonly state: RepairTargetState;
   readonly replenishingItems: ReadonlySet<string>;
+  readonly replenishingFactoryFullCells: ReadonlySet<string>;
   readonly includeCutTools: boolean;
 }): BlowSource[] => {
-  const { index, world, state, replenishingItems, includeCutTools } = params;
+  const { index, world, state, replenishingItems, replenishingFactoryFullCells, includeCutTools } = params;
   const { registry } = index;
   const sources: BlowSource[] = [];
   const unarmedBody = claimed(registry.meleeClasses, 'unarmed')?.body;
@@ -382,7 +395,15 @@ const collectWorldBlowSources = (params: {
       recurring: true,
     });
   }
-  collectItemBlowSources({ index, state, replenishingItems, includeCutTools, sources });
+  collectItemBlowSources({
+    index,
+    world,
+    state,
+    replenishingItems,
+    replenishingFactoryFullCells,
+    includeCutTools,
+    sources,
+  });
   for (const actorId of world.actorTypes) {
     const actor = readActorSummary(index, actorId);
     if (!actor?.canBashObstacle) {
@@ -837,10 +858,11 @@ const entityDamagePathStatus = (params: {
   readonly world: WorldSources;
   readonly state: RepairTargetState;
   readonly replenishingItems: ReadonlySet<string>;
+  readonly replenishingFactoryFullCells: ReadonlySet<string>;
   readonly entityId: string;
   readonly ceiling: number;
 }): { readonly any: boolean; readonly recurring: boolean } => {
-  const { index, world, state, replenishingItems, entityId, ceiling } = params;
+  const { index, world, state, replenishingItems, replenishingFactoryFullCells, entityId, ceiling } = params;
   const { registry } = index;
   const def = registry.furniture.get(entityId);
   if (!def || def.breach.durability <= 0) {
@@ -851,7 +873,14 @@ const entityDamagePathStatus = (params: {
   let any = false;
   const recurring = false;
   if (mat) {
-    for (const source of collectWorldBlowSources({ index, world, state, replenishingItems, includeCutTools: false })) {
+    for (const source of collectWorldBlowSources({
+      index,
+      world,
+      state,
+      replenishingItems,
+      replenishingFactoryFullCells,
+      includeCutTools: false,
+    })) {
       if (
         blowSourceProducesRepairableDamage({
           source,
@@ -886,10 +915,11 @@ const blockDamagePathStatus = (params: {
   readonly world: WorldSources;
   readonly state: RepairTargetState;
   readonly replenishingItems: ReadonlySet<string>;
+  readonly replenishingFactoryFullCells: ReadonlySet<string>;
   readonly blockId: string;
   readonly ceiling: number;
 }): { readonly any: boolean; readonly recurring: boolean } => {
-  const { index, world, state, replenishingItems, blockId, ceiling } = params;
+  const { index, world, state, replenishingItems, replenishingFactoryFullCells, blockId, ceiling } = params;
   const { registry } = index;
   const idx = registry.blockIds.get(blockId);
   const block = idx === undefined ? undefined : registry.blocks[idx];
@@ -899,7 +929,14 @@ const blockDamagePathStatus = (params: {
   }
   const repairFloor = damageAtCondition(ceiling, mat.durability);
   let any = false;
-  for (const source of collectWorldBlowSources({ index, world, state, replenishingItems, includeCutTools: true })) {
+  for (const source of collectWorldBlowSources({
+    index,
+    world,
+    state,
+    replenishingItems,
+    replenishingFactoryFullCells,
+    includeCutTools: true,
+  })) {
     if (
       blowSourceProducesRepairableDamage({
         source,
@@ -1012,9 +1049,10 @@ const repairDamageStatus = (params: {
   readonly world: WorldSources;
   readonly state: RepairTargetState;
   readonly replenishingItems: ReadonlySet<string>;
+  readonly replenishingFactoryFullCells: ReadonlySet<string>;
   readonly recipe: RecipeDef;
 }): { readonly any: boolean; readonly recurring: boolean } => {
-  const { index, world, state, replenishingItems, recipe } = params;
+  const { index, world, state, replenishingItems, replenishingFactoryFullCells, recipe } = params;
   const ceiling = safeRepairCeiling(index, recipe);
   if (recipe.repair?.entity !== undefined) {
     return entityDamagePathStatus({
@@ -1022,6 +1060,7 @@ const repairDamageStatus = (params: {
       world,
       state,
       replenishingItems,
+      replenishingFactoryFullCells,
       entityId: recipe.repair.entity,
       ceiling,
     });
@@ -1032,6 +1071,7 @@ const repairDamageStatus = (params: {
       world,
       state,
       replenishingItems,
+      replenishingFactoryFullCells,
       blockId: recipe.repair.block,
       ceiling,
     });
@@ -1054,6 +1094,7 @@ export const hasRecurringRepairWear = (params: {
   readonly world: WorldSources;
   readonly state: RepairTargetState;
   readonly replenishingItems: ReadonlySet<string>;
+  readonly replenishingFactoryFullCells: ReadonlySet<string>;
   readonly recipe: RecipeDef;
 }): boolean =>
   repairTargetReachable(params.index.registry, params.world, params.state, params.recipe) &&
@@ -1064,6 +1105,7 @@ export const repairHasDamageOrWearPath = (params: {
   readonly world: WorldSources;
   readonly state: RepairTargetState;
   readonly replenishingItems: ReadonlySet<string>;
+  readonly replenishingFactoryFullCells: ReadonlySet<string>;
   readonly recipe: RecipeDef;
 }): boolean =>
   repairTargetReachable(params.index.registry, params.world, params.state, params.recipe) &&
@@ -1075,6 +1117,7 @@ export const repairExecutabilityIssue = (params: {
   readonly world: WorldSources;
   readonly state: RepairTargetState;
   readonly replenishingItems: ReadonlySet<string>;
+  readonly replenishingFactoryFullCells: ReadonlySet<string>;
   readonly recipe: RecipeDef;
 }): RepairExecutabilityIssue | undefined => {
   if (!repairTargetReachable(params.index.registry, params.world, params.state, params.recipe)) {
@@ -1297,15 +1340,26 @@ const hasInfiniteChargerForCell = (index: StaticReachabilityIndex, power: PowerE
 
 const cellRepeatablePhysicalCapForState = (params: {
   readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
   readonly items: ReadonlySet<string>;
   readonly maxConsumableFill: ReadonlyMap<string, number>;
-  readonly replenishingItems: ReadonlySet<string>;
+  readonly replenishingFactoryFullCells: ReadonlySet<string>;
   readonly power: PowerEvaluation;
   readonly cellPhysicalCount?: ((cellId: string) => number) | undefined;
   readonly cellId: string;
   readonly drain: number;
 }): number => {
-  const { index, items, maxConsumableFill, replenishingItems, power, cellPhysicalCount, cellId, drain } = params;
+  const {
+    index,
+    world,
+    items,
+    maxConsumableFill,
+    replenishingFactoryFullCells,
+    power,
+    cellPhysicalCount,
+    cellId,
+    drain,
+  } = params;
   if (!items.has(cellId) || (maxConsumableFill.get(cellId) ?? 0) < drain) {
     return 0;
   }
@@ -1313,7 +1367,7 @@ const cellRepeatablePhysicalCapForState = (params: {
   if (!cDef || cDef.capacity < drain) {
     return 0;
   }
-  if (replenishingItems.has(cellId)) {
+  if (replenishingCellCoversDrain({ index, world, factoryFullCells: replenishingFactoryFullCells, cellId, drain })) {
     return Number.POSITIVE_INFINITY;
   }
   if (cDef.rechargeable && hasInfiniteChargerForCell(index, power, cellId)) {
@@ -1328,25 +1382,27 @@ const cellRepeatablePhysicalCapForState = (params: {
  */
 export const recipeOperatingResourcesReplenish = (params: {
   readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
   readonly recipe: RecipeDef;
   readonly items: ReadonlySet<string>;
   readonly skills: ReadonlyMap<string, number>;
   readonly unpoweredWorkstations: ReadonlySet<string>;
   readonly workstationBonuses: ReadonlyMap<string, number>;
   readonly maxConsumableFill: ReadonlyMap<string, number>;
-  readonly replenishingItems: ReadonlySet<string>;
+  readonly replenishingFactoryFullCells: ReadonlySet<string>;
   readonly power: PowerEvaluation;
   readonly cellPhysicalCount?: ((cellId: string) => number) | undefined;
 }): boolean => {
   const {
     index,
+    world,
     recipe,
     items,
     skills,
     unpoweredWorkstations,
     workstationBonuses,
     maxConsumableFill,
-    replenishingItems,
+    replenishingFactoryFullCells,
     power,
     cellPhysicalCount,
   } = params;
@@ -1375,9 +1431,10 @@ export const recipeOperatingResourcesReplenish = (params: {
     cellRepeatablePhysicalCap: (cellId, drain) =>
       cellRepeatablePhysicalCapForState({
         index,
+        world,
         items,
         maxConsumableFill,
-        replenishingItems,
+        replenishingFactoryFullCells,
         power,
         cellPhysicalCount,
         cellId,
@@ -1398,9 +1455,10 @@ export const recipeOperatingResourcesUnconditionallyReplenish = (params: {
   readonly recipe: RecipeDef;
   readonly skills: ReadonlyMap<string, number>;
   readonly replenishingItems: ReadonlySet<string>;
+  readonly replenishingFactoryFullCells: ReadonlySet<string>;
   readonly power: PowerEvaluation;
 }): boolean => {
-  const { index, world, recipe, skills, replenishingItems, power } = params;
+  const { index, world, recipe, skills, replenishingItems, replenishingFactoryFullCells, power } = params;
   if (!heatAvailable(0)) {
     return false;
   }
@@ -1466,7 +1524,15 @@ export const recipeOperatingResourcesUnconditionallyReplenish = (params: {
       if (!cDef || cDef.capacity < drain) {
         return 0;
       }
-      if (replenishingItems.has(cId)) {
+      if (
+        replenishingCellCoversDrain({
+          index,
+          world,
+          factoryFullCells: replenishingFactoryFullCells,
+          cellId: cId,
+          drain,
+        })
+      ) {
         return Number.POSITIVE_INFINITY;
       }
       const directCopies = world.directFiniteItemCaps.get(cId) ?? 0;
@@ -1488,6 +1554,7 @@ export const recipeOperatingResourcesUnconditionallyReplenish = (params: {
 export interface ReplenishingPool {
   readonly items: ReadonlySet<string>;
   readonly pristineItems: ReadonlySet<string>;
+  readonly factoryFullCells: ReadonlySet<string>;
   readonly liquids: ReadonlySet<string>;
 }
 
@@ -1520,6 +1587,14 @@ export interface ResidualWorldPoolSnapshot {
     readonly liquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
     readonly burnShare: number;
   }[];
+  readonly brokenFilledVessels?:
+    | readonly {
+        readonly item: string;
+        readonly liquid: string;
+        readonly volumeMicrolitres: number;
+        readonly remainingCount: number;
+      }[]
+    | undefined;
   readonly damagedItems: ReadonlyMap<
     string,
     readonly {
@@ -1599,6 +1674,13 @@ interface EmbeddedDonorPoolEntry {
   readonly burnShare: number;
 }
 
+interface BrokenFilledVesselPoolEntry {
+  readonly item: string;
+  readonly liquid: string;
+  readonly volumeMicrolitres: number;
+  remainingCount: number;
+}
+
 interface MutableFinitePool {
   readonly stock: Map<string, number>;
   readonly liquids: Map<string, number>;
@@ -1615,6 +1697,7 @@ interface MutableFinitePool {
   readonly damagedFurniture: Map<string, DamagedFurnitureSlot[]>;
   readonly damagedBlocks: Map<string, DamagedBlockSlot[]>;
   readonly embeddedDonors: EmbeddedDonorPoolEntry[];
+  readonly brokenFilledVessels: BrokenFilledVesselPoolEntry[];
   readonly learnedRecipes: Set<string>;
   readonly dropDamagedOnSpend?: ReadonlySet<string> | undefined;
   readonly serviceConditionItems?: ReadonlySet<string> | undefined;
@@ -1656,6 +1739,7 @@ const cloneFinitePool = (pool: MutableFinitePool): MutableFinitePool => ({
   damagedFurniture: new Map([...pool.damagedFurniture].map(([k, list]) => [k, list.map((s) => ({ ...s }))])),
   damagedBlocks: new Map([...pool.damagedBlocks].map(([k, list]) => [k, list.map((s) => ({ ...s }))])),
   embeddedDonors: pool.embeddedDonors.map((d) => ({ ...d, liquids: d.liquids })),
+  brokenFilledVessels: pool.brokenFilledVessels.map((b) => ({ ...b })),
   learnedRecipes: new Set(pool.learnedRecipes),
   ...(pool.dropDamagedOnSpend ? { dropDamagedOnSpend: pool.dropDamagedOnSpend } : {}),
   ...(pool.serviceConditionItems ? { serviceConditionItems: pool.serviceConditionItems } : {}),
@@ -2068,6 +2152,60 @@ const clampEmbeddedDonorsToStock = (pool: MutableFinitePool, itemId: string): vo
   }
 };
 
+const countBrokenPoolItemCopies = (pool: MutableFinitePool, itemId: string): number => {
+  const stock = pool.stock.get(itemId) ?? 0;
+  if (stock <= 0) {
+    return 0;
+  }
+  let broken = 0;
+  for (const s of pool.damagedItems.get(itemId) ?? []) {
+    if (s.count > 0 && s.condition <= 0) {
+      if (s.count === Number.POSITIVE_INFINITY) {
+        return stock;
+      }
+      broken = Math.min(MAX_FINITE_STOCK, broken + s.count);
+    }
+  }
+  return Math.min(stock, broken);
+};
+
+const sumBrokenFilledVesselCount = (pool: MutableFinitePool, itemId: string): number => {
+  let total = 0;
+  for (const bfv of pool.brokenFilledVessels) {
+    if (bfv.item === itemId && bfv.remainingCount > 0) {
+      total =
+        total === Number.POSITIVE_INFINITY || bfv.remainingCount === Number.POSITIVE_INFINITY
+          ? Number.POSITIVE_INFINITY
+          : total + bfv.remainingCount;
+    }
+  }
+  return total;
+};
+
+const clampBrokenFilledVesselsToPool = (pool: MutableFinitePool, itemId: string): void => {
+  if (pool.brokenFilledVessels.length === 0) {
+    return;
+  }
+  const brokenCap = countBrokenPoolItemCopies(pool, itemId);
+  if (brokenCap === Number.POSITIVE_INFINITY) {
+    return;
+  }
+  const total = sumBrokenFilledVesselCount(pool, itemId);
+  if (total <= brokenCap) {
+    return;
+  }
+  let excess = total === Number.POSITIVE_INFINITY ? MAX_FINITE_STOCK : total - brokenCap;
+  for (let i = pool.brokenFilledVessels.length - 1; i >= 0 && excess > 0; i -= 1) {
+    const bfv = pool.brokenFilledVessels[i]!;
+    if (bfv.item !== itemId || bfv.remainingCount <= 0) {
+      continue;
+    }
+    const trimmed = trimCountExcess(bfv.remainingCount, excess, brokenCap);
+    bfv.remainingCount = trimmed.next;
+    excess = trimmed.remainingExcess;
+  }
+};
+
 const slotUpperCondition = (slot: DamagedItemSlot): number => slot.maxCondition ?? slot.condition;
 
 const slotMaxInclusive = (slot: DamagedItemSlot): boolean => slot.maxInclusive !== false;
@@ -2247,6 +2385,7 @@ const spendPoolItemUnclamped = (pool: MutableFinitePool, itemId: string, amount:
   if (prevStock !== Number.POSITIVE_INFINITY) {
     clampEmbeddedDonorsToStock(pool, itemId);
   }
+  clampBrokenFilledVesselsToPool(pool, itemId);
   return true;
 };
 
@@ -2267,6 +2406,7 @@ const spendPoolItem = (
     clampConsumableCellsToStock(pool, itemId);
     clampDamagedItemsToStock(pool, itemId);
     clampEmbeddedDonorsToStock(pool, itemId);
+    clampBrokenFilledVesselsToPool(pool, itemId);
     return true;
   }
   if (!skipDropDamagedPreference && pool.dropDamagedOnSpend?.has(itemId)) {
@@ -2275,6 +2415,7 @@ const spendPoolItem = (
   clampConsumableCellsToStock(pool, itemId);
   clampDamagedItemsToStock(pool, itemId);
   clampEmbeddedDonorsToStock(pool, itemId);
+  clampBrokenFilledVesselsToPool(pool, itemId);
   return true;
 };
 
@@ -3988,6 +4129,31 @@ const applyLootOptionItemsToPool = (params: {
   }
 };
 
+const addBrokenFilledVesselToPool = (
+  pool: MutableFinitePool,
+  entry: BrokenFilledVesselEntry,
+  multiplier: number,
+  cone?: RelevanceCone,
+): void => {
+  const total = scaleRollAmount(entry.count, multiplier);
+  if (total <= 0 || entry.volumeMicrolitres <= 0 || (cone && !cone.liquids.has(entry.liquid))) {
+    return;
+  }
+  const existing = pool.brokenFilledVessels.find(
+    (b) => b.item === entry.item && b.liquid === entry.liquid && b.volumeMicrolitres === entry.volumeMicrolitres,
+  );
+  if (existing) {
+    existing.remainingCount = addBoundedBinCount(existing.remainingCount, total);
+    return;
+  }
+  pool.brokenFilledVessels.push({
+    item: entry.item,
+    liquid: entry.liquid,
+    volumeMicrolitres: entry.volumeMicrolitres,
+    remainingCount: total,
+  });
+};
+
 const applyLootOptionExtrasToPool = (params: {
   readonly world?: WorldSources | undefined;
   readonly pool: MutableFinitePool;
@@ -4003,6 +4169,9 @@ const applyLootOptionExtrasToPool = (params: {
   }
   for (const emb of option.embeddedDonors ?? []) {
     addEmbeddedDonorToPool(pool, emb.item, { ...emb.donor, count: scaleRollAmount(emb.donor.count, rolls) }, cone);
+  }
+  for (const bfv of option.brokenFilledVessels ?? []) {
+    addBrokenFilledVesselToPool(pool, bfv, rolls, cone);
   }
   for (const actorId of option.actorTypes ?? []) {
     if ((!cone || cone.actorDamageIds.has(actorId)) && !world?.replenishingActors.has(actorId)) {
@@ -4282,6 +4451,9 @@ const applyVariantExtrasToPool = (params: {
   for (const emb of variant.embeddedDonors) {
     addEmbeddedDonorToPool(pool, emb.item, { ...emb.donor, count: scaleRollAmount(emb.donor.count, multiplier) }, cone);
   }
+  for (const bfv of variant.brokenFilledVessels ?? []) {
+    addBrokenFilledVesselToPool(pool, bfv, multiplier, cone);
+  }
   applyVariantWorldExtrasToPool({ index, world, pool, variant, multiplier, cone });
 };
 
@@ -4358,6 +4530,7 @@ interface RelevanceCone {
   readonly boardings: Set<string>;
   readonly doorLocks: Set<string>;
   readonly lockedDoorFurniture: Set<string>;
+  readonly unlockedKeyedDoors: Set<string>;
   readonly vehicleKeys: Set<string>;
   readonly vehicleBlockerKeys: Set<string>;
   readonly vehicleSpecs: Set<string>;
@@ -4402,6 +4575,7 @@ const emptyCone = (roles: string[]): RelevanceCone => ({
   boardings: new Set(),
   doorLocks: new Set(),
   lockedDoorFurniture: new Set(),
+  unlockedKeyedDoors: new Set(),
   vehicleKeys: new Set(),
   vehicleBlockerKeys: new Set(),
   vehicleSpecs: new Set(),
@@ -5198,7 +5372,14 @@ const expandConeRepairTargetAndWear = (
   if (!repair) {
     return;
   }
-  const recurring = hasRecurringRepairWear({ index, world, state, replenishingItems: replenishing.items, recipe });
+  const recurring = hasRecurringRepairWear({
+    index,
+    world,
+    state,
+    replenishingItems: replenishing.items,
+    replenishingFactoryFullCells: replenishing.factoryFullCells,
+    recipe,
+  });
   const ceiling = safeRepairCeiling(index, recipe);
   if (repair.entity !== undefined) {
     expandConeRepairEntityWear({ ctx, cone, entityId: repair.entity, ceiling, recurring, handles });
@@ -5410,12 +5591,50 @@ const expandConeItem = (ctx: ConeBuildCtx, cone: RelevanceCone, itemId: string, 
   expandConeItemSpentCase(ctx, cone, itemId, handles);
 };
 
+const addConeVesselItemIfReachable = (
+  ctx: ConeBuildCtx,
+  cone: RelevanceCone,
+  vesselId: string,
+  handles: ConeEnqueueHandles,
+): void => {
+  if (!ctx.state.items.has(vesselId)) {
+    return;
+  }
+  handles.addItem(vesselId);
+  if (itemCanBeBrokenInWorld(ctx.index, ctx.world, vesselId)) {
+    registerConeServicePartRequirements(ctx, cone, [{ item: vesselId, minCondition: Number.MIN_VALUE }], handles);
+  }
+};
+
+const addConeBrokenVesselSourcesForLiquid = (
+  ctx: ConeBuildCtx,
+  cone: RelevanceCone,
+  liq: string,
+  handles: ConeEnqueueHandles,
+): void => {
+  for (const [vesselId, entries] of ctx.world.brokenFilledVessels) {
+    if (entries.some((e) => e.liquid === liq && e.count > 0)) {
+      handles.addItem(vesselId);
+      registerConeServicePartRequirements(ctx, cone, [{ item: vesselId, minCondition: Number.MIN_VALUE }], handles);
+    }
+  }
+};
+
 const expandConeLiquid = (ctx: ConeBuildCtx, cone: RelevanceCone, liq: string, handles: ConeEnqueueHandles): void => {
   const { index, world, state } = ctx;
   for (const r of ctx.recipesByOutputLiquid.get(liq) ?? []) {
     handles.addRecipe(r);
   }
   addVehicleSourcesToCone(ctx, cone, ctx.vehicleLiquidSources.get(liq) ?? [], handles);
+  for (const v of [...(index.fillableVesselsByLiquid.get(liq) ?? []), ...index.anyFillableVessels]) {
+    addConeVesselItemIfReachable(ctx, cone, v, handles);
+  }
+  for (const [v, initLiq] of index.initialLiquidByVessel) {
+    if (initLiq === liq) {
+      addConeVesselItemIfReachable(ctx, cone, v, handles);
+    }
+  }
+  addConeBrokenVesselSourcesForLiquid(ctx, cone, liq, handles);
   for (const [embItem, donors] of world.embeddedCraftedDonors) {
     if (!(state.items.has(embItem) && donors.some((d) => d.liquids.some((l) => l.liquid === liq)))) {
       continue;
@@ -5423,11 +5642,6 @@ const expandConeLiquid = (ctx: ConeBuildCtx, cone: RelevanceCone, liq: string, h
     handles.addItem(embItem);
     const def = index.registry.items.get(embItem);
     addQualityToolsToCone({ ctx, cone, qualities: def?.disassembly?.qualities, handles, includeConsumables: false });
-    for (const v of [...(index.fillableVesselsByLiquid.get(liq) ?? []), ...index.anyFillableVessels]) {
-      if (state.items.has(v)) {
-        handles.addItem(v);
-      }
-    }
   }
 };
 
@@ -5451,6 +5665,7 @@ const markConeLootBudgets = (world: WorldSources, cone: RelevanceCone): void => 
       (opt) =>
         opt.items.some((e) => cone.items.has(e.item)) ||
         opt.liquids.some((l) => cone.liquids.has(l.liquid)) ||
+        (opt.brokenFilledVessels ?? []).some((b) => cone.liquids.has(b.liquid)) ||
         opt.damagedItems.some((d) => cone.damagedItems.has(d.item)) ||
         (opt.embeddedDonors ?? []).some(
           (e) => cone.items.has(e.item) || e.donor.liquids.some((l) => cone.liquids.has(l.liquid)),
@@ -5477,6 +5692,7 @@ const variantTouchesCone = (
 ): boolean =>
   v.items.some((e) => cone.items.has(e.item)) ||
   v.liquids.some((l) => cone.liquids.has(l.liquid)) ||
+  (v.brokenFilledVessels ?? []).some((b) => cone.liquids.has(b.liquid)) ||
   v.damagedItems.some((d) => cone.damagedItems.has(d.item)) ||
   v.damagedFurniture.some((d) => cone.damagedFurniture.has(d.furniture)) ||
   v.removableFurniture.some((f) => cone.furniture.has(f.furniture)) ||
@@ -5484,6 +5700,7 @@ const variantTouchesCone = (
   v.boardings.some((b) => cone.boardings.has(b.boarding)) ||
   v.doorLocks.some((lock) => cone.doorLocks.has(lock)) ||
   v.lockedDoorFurniture.some((f) => cone.lockedDoorFurniture.has(f)) ||
+  v.unlockedKeyedDoors.some((u) => cone.unlockedKeyedDoors.has(u)) ||
   v.embeddedDonors.some((e) => cone.items.has(e.item) || e.donor.liquids.some((l) => cone.liquids.has(l.liquid))) ||
   v.blocks.some((b) => cone.blocks.has(b)) ||
   v.vehicles.some((ve) => ve.count > 0 && cone.vehicleSpecs.has(ve.specKey)) ||
@@ -5676,7 +5893,9 @@ export interface SkillServicePreliminaryStage {
 
 export interface SkillServiceTarget {
   readonly requiredFurniture?: readonly string[] | undefined;
+  readonly requiredRemovableFurniture?: readonly string[] | undefined;
   readonly requiredParts?: readonly string[] | undefined;
+  readonly requiredPartRequirements?: readonly ServicePartRequirement[] | undefined;
   readonly requiredQualities?: Readonly<Record<string, number>> | undefined;
   readonly requiredToolItem?: string | undefined;
   readonly requiredVehicleOutcomes?: readonly number[] | undefined;
@@ -5687,6 +5906,7 @@ export interface SkillServiceTarget {
   readonly requiredBoardings?: readonly string[] | undefined;
   readonly requiredDoorLocks?: readonly string[] | undefined;
   readonly requiredLockedDoorFurniture?: readonly string[] | undefined;
+  readonly requiredUnlockedKeyedDoors?: readonly string[] | undefined;
   readonly requiredBlocks?: readonly string[] | undefined;
   readonly requiredCutTool?:
     | {
@@ -5827,6 +6047,9 @@ const seedExtraServiceWorldRequirements = (
   for (const furnId of serviceTarget.requiredLockedDoorFurniture ?? []) {
     cone.lockedDoorFurniture.add(furnId);
   }
+  for (const ukDoor of serviceTarget.requiredUnlockedKeyedDoors ?? []) {
+    cone.unlockedKeyedDoors.add(ukDoor);
+  }
   seedConeBlocks(ctx, cone, serviceTarget.requiredBlocks, handles);
   if (serviceTarget.requiredCutTool !== undefined) {
     const { itemId, strikeFuel, cuttableBlocks } = serviceTarget.requiredCutTool;
@@ -5841,7 +6064,7 @@ const seedExtraServiceTarget = (
   serviceTarget: SkillServiceTarget,
   handles: ConeEnqueueHandles,
 ): void => {
-  for (const fId of serviceTarget.requiredFurniture ?? []) {
+  for (const fId of [...(serviceTarget.requiredFurniture ?? []), ...(serviceTarget.requiredRemovableFurniture ?? [])]) {
     const def = ctx.index.registry.furniture.get(fId);
     if (def && isMachine(def)) {
       handles.addMachine(fId);
@@ -5851,6 +6074,9 @@ const seedExtraServiceTarget = (
   }
   for (const partId of serviceTarget.requiredParts ?? []) {
     handles.addItem(partId);
+  }
+  if (serviceTarget.requiredPartRequirements && serviceTarget.requiredPartRequirements.length > 0) {
+    registerConeServicePartRequirements(ctx, cone, serviceTarget.requiredPartRequirements, handles);
   }
   if (serviceTarget.requiredToolItem !== undefined) {
     seedConeToolItemRequirement({
@@ -6019,6 +6245,9 @@ const conesShareResource = (
     overlaps(a.furniture, b.furniture) ||
     overlaps(a.blocks, b.blocks) ||
     overlaps(a.boardings, b.boardings) ||
+    overlaps(a.doorLocks, b.doorLocks) ||
+    overlaps(a.lockedDoorFurniture, b.lockedDoorFurniture) ||
+    overlaps(a.unlockedKeyedDoors, b.unlockedKeyedDoors) ||
     overlaps(a.vehicleKeys, b.vehicleKeys) ||
     overlaps(a.vehicleSpecs, b.vehicleSpecs) ||
     overlaps(a.lootBudgets, b.lootBudgets) ||
@@ -6093,6 +6322,9 @@ const mergeCones = (target: RelevanceCone, src: RelevanceCone): void => {
   addAllToSet(target.furniture, src.furniture);
   addAllToSet(target.blocks, src.blocks);
   addAllToSet(target.boardings, src.boardings);
+  addAllToSet(target.doorLocks, src.doorLocks);
+  addAllToSet(target.lockedDoorFurniture, src.lockedDoorFurniture);
+  addAllToSet(target.unlockedKeyedDoors, src.unlockedKeyedDoors);
   addAllToSet(target.vehicleKeys, src.vehicleKeys);
   addAllToSet(target.vehicleBlockerKeys, src.vehicleBlockerKeys);
   addAllToSet(target.vehicleSpecs, src.vehicleSpecs);
@@ -6204,6 +6436,11 @@ const projectedOptionSignature = (opt: LootRollOption, cone: RelevanceCone): str
     .map((e) => embeddedDonorSignature(e.item, e.donor))
     .sort(compareCodeUnits);
   parts.push(...embs);
+  const bfvs = (opt.brokenFilledVessels ?? [])
+    .filter((b) => cone.liquids.has(b.liquid))
+    .map((b) => `bfv:${b.item}:${b.liquid}@${formatCondNum(b.volumeMicrolitres)}=${b.count}`)
+    .sort(compareCodeUnits);
+  parts.push(...bfvs);
   const acts = (opt.actorTypes ?? [])
     .filter((a) => cone.actorDamageIds.has(a))
     .map((a) => `act:${a}`)
@@ -6268,6 +6505,11 @@ const appendVariantDamageAndEmbedded = (v: PlacementVariantDelta, cone: Relevanc
       parts.push(embeddedDonorSignature(e.item, e.donor));
     }
   }
+  for (const b of v.brokenFilledVessels ?? []) {
+    if (cone.liquids.has(b.liquid)) {
+      parts.push(`bfv:${b.item}:${b.liquid}@${formatCondNum(b.volumeMicrolitres)}=${b.count}`);
+    }
+  }
 };
 
 const appendVariantItemsAndLiquids = (v: PlacementVariantDelta, cone: RelevanceCone, parts: string[]): void => {
@@ -6282,6 +6524,24 @@ const appendVariantItemsAndLiquids = (v: PlacementVariantDelta, cone: RelevanceC
     }
   }
   appendVariantDamageAndEmbedded(v, cone, parts);
+};
+
+const appendVariantDoorLockKeys = (v: PlacementVariantDelta, cone: RelevanceCone, parts: string[]): void => {
+  for (const lock of v.doorLocks) {
+    if (cone.doorLocks.has(lock)) {
+      parts.push(`dl:${lock}`);
+    }
+  }
+  for (const furn of v.lockedDoorFurniture) {
+    if (cone.lockedDoorFurniture.has(furn)) {
+      parts.push(`ldf:${furn}`);
+    }
+  }
+  for (const ukd of v.unlockedKeyedDoors) {
+    if (cone.unlockedKeyedDoors.has(ukd)) {
+      parts.push(`ukd:${ukd}`);
+    }
+  }
 };
 
 const appendVariantFurnitureAndBoardings = (v: PlacementVariantDelta, cone: RelevanceCone, parts: string[]): void => {
@@ -6305,6 +6565,7 @@ const appendVariantFurnitureAndBoardings = (v: PlacementVariantDelta, cone: Rele
       parts.push(`b:${b.boarding}=${b.count}`);
     }
   }
+  appendVariantDoorLockKeys(v, cone, parts);
 };
 
 const appendVariantVehicles = (v: PlacementVariantDelta, cone: RelevanceCone, parts: string[]): void => {
@@ -7722,6 +7983,43 @@ const updateRepairedPoolCellBin = (params: {
   });
 };
 
+const findMatchingPoolCellKeyForSlot = (
+  pool: MutableFinitePool,
+  itemId: string,
+  slot: DamagedItemSlot,
+  prevInc: boolean,
+): string | undefined => {
+  const matching = (pool.consumableCells.get(itemId) ?? []).find(
+    (b) =>
+      b.count > 0 &&
+      poolCellBinCondMatches({
+        bin: b,
+        condition: slot.condition,
+        maxCondition: slot.maxCondition,
+        maxInclusive: prevInc,
+        conditionSupport: slot.conditionSupport,
+      }),
+  );
+  return matching ? poolCellBinIdentityKey(matching) : undefined;
+};
+
+const unlockRepairedBrokenPoolVessel = (
+  pool: MutableFinitePool,
+  itemId: string,
+  targetBrokenVesselIdx: number | undefined,
+): void => {
+  const bfvIdx =
+    targetBrokenVesselIdx ?? pool.brokenFilledVessels.findIndex((b) => b.item === itemId && b.remainingCount > 0);
+  const bfv = bfvIdx >= 0 ? pool.brokenFilledVessels[bfvIdx] : undefined;
+  if (!(bfv && bfv.item === itemId && bfv.remainingCount > 0)) {
+    return;
+  }
+  if (bfv.remainingCount !== Number.POSITIVE_INFINITY) {
+    bfv.remainingCount = Math.max(0, bfv.remainingCount - 1);
+  }
+  addStock(pool.liquids, bfv.liquid, bfv.volumeMicrolitres, MAX_LIQUID_STOCK);
+};
+
 const repairSingleDamagedItemSlot = (params: {
   readonly pool: MutableFinitePool;
   readonly itemId: string;
@@ -7729,8 +8027,9 @@ const repairSingleDamagedItemSlot = (params: {
   readonly ceiling: number;
   readonly gain: number;
   readonly targetCellKey?: string | undefined;
+  readonly targetBrokenVesselIdx?: number | undefined;
 }): boolean => {
-  const { pool, itemId, slot, ceiling, gain, targetCellKey } = params;
+  const { pool, itemId, slot, ceiling, gain, targetCellKey, targetBrokenVesselIdx } = params;
   const prevInc = slotMaxInclusive(slot);
   const list = pool.damagedItems.get(itemId);
   const match = list?.find(
@@ -7780,24 +8079,12 @@ const repairSingleDamagedItemSlot = (params: {
   } else {
     addPoolPristineIfTracked(pool, itemId, 1);
   }
-  const cellKey =
-    targetCellKey ??
-    (() => {
-      const matching = (pool.consumableCells.get(itemId) ?? []).find(
-        (b) =>
-          b.count > 0 &&
-          poolCellBinCondMatches({
-            bin: b,
-            condition: slot.condition,
-            maxCondition: slot.maxCondition,
-            maxInclusive: prevInc,
-            conditionSupport: slot.conditionSupport,
-          }),
-      );
-      return matching ? poolCellBinIdentityKey(matching) : undefined;
-    })();
+  const cellKey = targetCellKey ?? findMatchingPoolCellKeyForSlot(pool, itemId, slot, prevInc);
   if (cellKey !== undefined) {
     updateRepairedPoolCellBin({ pool, itemId, cellKey, nextLow, nextHigh, nextInc, nextSupport });
+  }
+  if (slot.condition <= 0 && nextHigh > 0) {
+    unlockRepairedBrokenPoolVessel(pool, itemId, targetBrokenVesselIdx);
   }
   return true;
 };
@@ -8000,6 +8287,19 @@ const projectConeEmbeddedDonors = (
   return projected;
 };
 
+const projectConeBrokenFilledVessels = (
+  vessels: readonly BrokenFilledVesselPoolEntry[],
+  cone: RelevanceCone,
+): BrokenFilledVesselPoolEntry[] => {
+  const projected: BrokenFilledVesselPoolEntry[] = [];
+  for (const bfv of vessels) {
+    if (bfv.remainingCount > 0 && bfv.volumeMicrolitres > 0 && cone.liquids.has(bfv.liquid)) {
+      projected.push({ ...bfv });
+    }
+  }
+  return projected;
+};
+
 const projectConePristineItems = (
   damagedItems: ReadonlyMap<string, readonly DamagedItemSlot[]>,
   replenishingPristineItems: ReadonlySet<string>,
@@ -8022,10 +8322,10 @@ const projectConeConsumableCells = (
   index: StaticReachabilityIndex,
   basePool: MutableFinitePool,
   cone: RelevanceCone,
-  replenishingPristineItems: ReadonlySet<string>,
+  replenishingFactoryFullCells: ReadonlySet<string>,
 ): Map<string, ConsumableCellBin[]> => {
   const consumableCells = projectDamagedMap(basePool.consumableCells, cone.consumables);
-  for (const id of replenishingPristineItems) {
+  for (const id of replenishingFactoryFullCells) {
     const def = index.registry.items.get(id);
     if (def?.consumable && cone.consumables.has(id)) {
       const capEnergy = batteryCapacityMicrojoules(index.registry, id);
@@ -8056,7 +8356,7 @@ const projectPoolForCone = (params: {
   for (const liq of replenishing.liquids) {
     liquids.set(liq, Number.POSITIVE_INFINITY);
   }
-  const consumableCells = projectConeConsumableCells(index, basePool, cone, replenishing.pristineItems);
+  const consumableCells = projectConeConsumableCells(index, basePool, cone, replenishing.factoryFullCells);
   const { powerGenFuel, powerBatWh } = seedConeWitnessPowerMaps(state, cone);
   applyConePowerOverrides(powerGenFuel, basePool.powerGenFuel, cone.powerGenIds);
   applyConePowerOverrides(powerBatWh, basePool.powerBatWh, cone.powerBatIds);
@@ -8065,6 +8365,7 @@ const projectPoolForCone = (params: {
   const damagedFurniture = projectDamagedMap(basePool.damagedFurniture, cone.damagedFurniture);
   const damagedBlocks = projectDamagedMap(basePool.damagedBlocks, cone.damagedBlocks);
   const embeddedDonors = projectConeEmbeddedDonors(basePool.embeddedDonors, cone);
+  const brokenFilledVessels = projectConeBrokenFilledVessels(basePool.brokenFilledVessels, cone);
   const dropDamagedOnSpend = new Set<string>();
   for (const itemId of cone.serviceConditionItems) {
     if (!cone.repairPracticeDamagedItems.has(itemId)) {
@@ -8086,6 +8387,7 @@ const projectPoolForCone = (params: {
     damagedFurniture,
     damagedBlocks,
     embeddedDonors,
+    brokenFilledVessels,
     learnedRecipes: new Set(basePool.learnedRecipes),
     ...(dropDamagedOnSpend.size > 0 ? { dropDamagedOnSpend } : {}),
     ...(serviceConditionItems ? { serviceConditionItems } : {}),
@@ -8228,8 +8530,19 @@ const buildProjectedKeys = (
     stockKeySet.add(`${ACTOR_DMG_PREFIX}${aId}`);
   }
   const trackedChoiceGroups = new Set<string>(cone.witnessChoiceTags.keys());
+  const trackDoors = cone.doorLocks.size > 0 || cone.lockedDoorFurniture.size > 0 || cone.unlockedKeyedDoors.size > 0;
   for (const gId of cone.choiceGroups) {
-    if (world.placementChoiceGroups.get(gId)?.variantCaps !== undefined) {
+    const group = world.placementChoiceGroups.get(gId);
+    if (
+      group?.variantCaps !== undefined ||
+      (trackDoors &&
+        group?.variants.some(
+          (v) =>
+            v.doorLocks.some((l) => cone.doorLocks.has(l)) ||
+            v.lockedDoorFurniture.some((f) => cone.lockedDoorFurniture.has(f)) ||
+            v.unlockedKeyedDoors.some((u) => cone.unlockedKeyedDoors.has(u)),
+        ))
+    ) {
       trackedChoiceGroups.add(gId);
     }
   }
@@ -8362,6 +8675,13 @@ const appendDiscreteDamageAndDonorKeys = (pool: MutableFinitePool, keys: Project
     .sort(compareCodeUnits);
   if (donors.length > 0) {
     parts.push(`em:${donors.join(';')}`);
+  }
+  const brokenVessels = pool.brokenFilledVessels
+    .filter((b) => b.remainingCount > 0)
+    .map((b) => `${b.item}:${b.liquid}@${formatCondNum(b.volumeMicrolitres)}:${b.remainingCount}`)
+    .sort(compareCodeUnits);
+  if (brokenVessels.length > 0) {
+    parts.push(`bfv:${brokenVessels.join(';')}`);
   }
 };
 
@@ -8629,6 +8949,21 @@ const overlayEmbeddedDonorsIntoPool = (
   }
 };
 
+const overlayBrokenFilledVesselsIntoPool = (
+  target: MutableFinitePool,
+  cone: RelevanceCone,
+  src: MutableFinitePool,
+): void => {
+  const kept = target.brokenFilledVessels.filter((b) => !cone.liquids.has(b.liquid));
+  target.brokenFilledVessels.length = 0;
+  target.brokenFilledVessels.push(...kept);
+  for (const b of src.brokenFilledVessels) {
+    if (b.remainingCount > 0) {
+      target.brokenFilledVessels.push({ ...b });
+    }
+  }
+};
+
 const embeddedDonorProfileKey = (d: EmbeddedDonorPoolEntry): string =>
   `${d.item}@${canonNum(d.burnShare)}[${d.liquids
     .map((l) => `${l.liquid}=${canonNum(l.volumeMicrolitres)}`)
@@ -8825,6 +9160,23 @@ export class SkillProgressionEngine {
     return embeddedDonors;
   }
 
+  private initBrokenFilledVesselsPool(): BrokenFilledVesselPoolEntry[] {
+    const brokenFilledVessels: BrokenFilledVesselPoolEntry[] = [];
+    for (const entries of this.world.directBrokenFilledVessels.values()) {
+      for (const entry of entries) {
+        if (entry.count > 0 && entry.volumeMicrolitres > 0) {
+          brokenFilledVessels.push({
+            item: entry.item,
+            liquid: entry.liquid,
+            volumeMicrolitres: entry.volumeMicrolitres,
+            remainingCount: entry.count,
+          });
+        }
+      }
+    }
+    return brokenFilledVessels;
+  }
+
   private initBasePool(): MutableFinitePool {
     const { index, world } = this;
     const liquids = new Map<string, number>();
@@ -8875,6 +9227,7 @@ export class SkillProgressionEngine {
       damagedFurniture: this.initDamagedFurniturePool(),
       damagedBlocks: new Map(),
       embeddedDonors: this.initEmbeddedDonorsPool(),
+      brokenFilledVessels: this.initBrokenFilledVesselsPool(),
       learnedRecipes: new Set(),
     };
   }
@@ -9035,7 +9388,7 @@ export class SkillProgressionEngine {
   private isRecipeOperatingResourcesUnconditionallyInfinite(
     recipe: RecipeDef,
     state: SkillClosureView,
-    replenishingItems: ReadonlySet<string>,
+    replenishing: ReplenishingPool,
     skills: ReadonlyMap<string, number>,
   ): boolean {
     if (!heatAvailable(0)) {
@@ -9054,14 +9407,22 @@ export class SkillProgressionEngine {
       hasFreeStationQuality: (q, lvl) => this.hasUnconditionalInfiniteWorkstationQuality(q, lvl, state),
       hasToolItem: (itemId) =>
         usablePoolToolCopyCount(this.basePool, itemId) >= 1 ||
-        (replenishingItems.has(itemId) &&
+        (replenishing.items.has(itemId) &&
           (this.world.replenishingPristineItems.has(itemId) || !this.world.replenishingItems.has(itemId))),
       cellRepeatablePhysicalCap: (cId, drain) => {
         const cDef = this.index.registry.items.get(cId)?.consumable;
         if (!cDef || cDef.capacity < drain) {
           return 0;
         }
-        if (replenishingItems.has(cId)) {
+        if (
+          replenishingCellCoversDrain({
+            index: this.index,
+            world: this.world,
+            factoryFullCells: replenishing.factoryFullCells,
+            cellId: cId,
+            drain,
+          })
+        ) {
           return Number.POSITIVE_INFINITY;
         }
         const directCopies = this.basePool.stock.get(cId) ?? 0;
@@ -9111,13 +9472,14 @@ export class SkillProgressionEngine {
     if (
       !recipeOperatingResourcesReplenish({
         index: this.index,
+        world: this.world,
         recipe,
         items: state.items,
         skills: state.skills,
         unpoweredWorkstations: state.unpoweredWorkstations,
         workstationBonuses: state.workstationBonuses,
         maxConsumableFill: state.maxConsumableFill,
-        replenishingItems: replenishing.items,
+        replenishingFactoryFullCells: replenishing.factoryFullCells,
         power: state.power,
       })
     ) {
@@ -9130,6 +9492,7 @@ export class SkillProgressionEngine {
         world: this.world,
         state,
         replenishingItems: replenishing.items,
+        replenishingFactoryFullCells: replenishing.factoryFullCells,
         recipe,
       })
     );
@@ -9163,12 +9526,7 @@ export class SkillProgressionEngine {
     ) {
       return false;
     }
-    return this.isRecipeOperatingResourcesUnconditionallyInfinite(
-      recipe,
-      state,
-      replenishing.items,
-      this.repeatableFloor,
-    );
+    return this.isRecipeOperatingResourcesUnconditionallyInfinite(recipe, state, replenishing, this.repeatableFloor);
   }
 
   private collectNonRecipeRepeatableTiers(
@@ -11253,7 +11611,7 @@ export class SkillProgressionEngine {
       const def = registry.items.get(entry.item);
       const strikeFuel = def ? cutToolStrikeFuel(registry, def) : 0;
       const hit =
-        def && strikeFuel > EPSILON
+        def && strikeFuel > 0
           ? bestValidBlowDamage({
               blow: { strength: entry.strength, kind: entry.damageKind as DamageKind },
               maxChargeMultiplier: 1,
@@ -11532,19 +11890,26 @@ export class SkillProgressionEngine {
     readonly prog: ProgSnapshot;
     readonly cone: RelevanceCone;
     readonly state: SkillClosureView;
-    readonly replenishingItems: ReadonlySet<string>;
+    readonly replenishing: ReplenishingPool;
     readonly pushChild: (child: {
       readonly nextProg: ProgSnapshot;
       readonly nextPool: MutableFinitePool;
       readonly costDelta: number;
     }) => void;
   }): void {
-    const { pool, prog, cone, state, replenishingItems, pushChild } = params;
+    const { pool, prog, cone, state, replenishing, pushChild } = params;
     const seen = new Set<string>();
     for (const recipe of cone.recipes) {
       if (
         !isRepairRecipe(recipe) ||
-        hasRecurringRepairWear({ index: this.index, world: this.world, state, replenishingItems, recipe })
+        hasRecurringRepairWear({
+          index: this.index,
+          world: this.world,
+          state,
+          replenishingItems: replenishing.items,
+          replenishingFactoryFullCells: replenishing.factoryFullCells,
+          recipe,
+        })
       ) {
         continue;
       }
@@ -11554,7 +11919,14 @@ export class SkillProgressionEngine {
         continue;
       }
       seen.add(key);
-      this.expandSingleRepairFiniteDamage({ recipe, pool, prog, cone, replenishingItems, pushChild });
+      this.expandSingleRepairFiniteDamage({
+        recipe,
+        pool,
+        prog,
+        cone,
+        replenishingItems: replenishing.items,
+        pushChild,
+      });
     }
   }
 
@@ -11700,7 +12072,7 @@ export class SkillProgressionEngine {
       prog,
       cone,
       state,
-      replenishingItems: replenishing.items,
+      replenishing,
       pushChild,
     });
     this.expandRecipeActions({ pool, prog, cone, state, replenishing, skills: currentSkills, pushChild });
@@ -12087,6 +12459,121 @@ export class SkillProgressionEngine {
     }
   }
 
+  private countPoolVehiclesBySpecKey(pool: MutableFinitePool, specKey: string, directCount: number): number {
+    let total = directCount;
+    for (const [k, cnt] of pool.committedChoiceCounts) {
+      if (cnt <= 0) {
+        continue;
+      }
+      const sep = k.indexOf('\0');
+      const variant = this.world.placementChoiceGroups.get(k.slice(0, sep))?.variants[Number(k.slice(sep + 1))];
+      for (const ve of variant?.vehicles ?? []) {
+        if (ve.specKey === specKey && ve.count > 0) {
+          total =
+            total === Number.POSITIVE_INFINITY || cnt === Number.POSITIVE_INFINITY
+              ? Number.POSITIVE_INFINITY
+              : Math.min(MAX_FINITE_STOCK, total + ve.count * cnt);
+        }
+      }
+    }
+    return total;
+  }
+
+  private mountedFittingCountInPool(params: {
+    readonly pool: MutableFinitePool;
+    readonly cone: RelevanceCone;
+    readonly vIdx: number;
+    readonly vCount: number;
+    readonly fit: VehicleFittingPlan;
+  }): number {
+    const { pool, cone, vIdx, vCount, fit } = params;
+    const fitKey = `${VEHICLE_PREFIX}${vIdx}:${fit.id}`;
+    let mounted = fit.removable && cone.vehicleKeys.has(fitKey) ? (pool.stock.get(fitKey) ?? 0) : vCount;
+    if (fit.shutCoverId !== undefined) {
+      const coverKey = `${VEHICLE_PREFIX}${vIdx}:${fit.shutCoverId}`;
+      mounted = cone.vehicleKeys.has(coverKey)
+        ? Math.min(mounted, Math.max(0, vCount - (pool.stock.get(coverKey) ?? 0)))
+        : 0;
+    }
+    return mounted;
+  }
+
+  private collectMountedVehicleTankHolders(pool: MutableFinitePool, cone: RelevanceCone): ExtraLiquidHolder[] {
+    const holders: ExtraLiquidHolder[] = [];
+    for (let vIdx = 0; vIdx < this.world.vehicles.length; vIdx += 1) {
+      const veh = this.world.vehicles[vIdx]!;
+      const relevant = cachedVehicleFittingPlan(this.index, veh).filter(
+        (fit) => fit.liquid && fit.liquid.volumeMicrolitres > 0 && pool.liquids.has(fit.liquid.liquid),
+      );
+      if (relevant.length === 0) {
+        continue;
+      }
+      const vCount = this.countPoolVehiclesBySpecKey(pool, veh.specKey, veh.count);
+      if (vCount <= 0) {
+        continue;
+      }
+      for (const fit of relevant) {
+        const mounted = this.mountedFittingCountInPool({ pool, cone, vIdx, vCount, fit });
+        if (mounted > 0) {
+          holders.push({ capacity: fit.liquid!.volumeMicrolitres, count: mounted, accepts: [fit.liquid!.liquid] });
+        }
+      }
+    }
+    return holders;
+  }
+
+  private clampPoolLiquidsToVessels(pool: MutableFinitePool, cone: RelevanceCone): MutableFinitePool[] {
+    if (pool.liquids.size === 0) {
+      return [pool];
+    }
+    const extraHolders = this.collectMountedVehicleTankHolders(pool, cone);
+    const clampedMaps = computeVesselClampedLiquidBranches({
+      index: this.index,
+      currentLiquids: pool.liquids,
+      vesselCount: (vId) => usablePoolToolCopyCount(pool, vId),
+      extraHolders,
+      onTruncated: this.markPowerBindingTruncated,
+    });
+    if (clampedMaps.length === 1 && clampedMaps[0] === pool.liquids) {
+      return [pool];
+    }
+    const out: MutableFinitePool[] = [];
+    for (let i = 0; i < clampedMaps.length; i += 1) {
+      const next = i === clampedMaps.length - 1 ? pool : cloneFinitePool(pool);
+      next.liquids.clear();
+      for (const [liq, vol] of clampedMaps[i]!) {
+        if (vol > EPSILON) {
+          next.liquids.set(liq, vol);
+        }
+      }
+      out.push(next);
+    }
+    return out;
+  }
+
+  private spendOnePoolItemClampingVessels(
+    basePool: MutableFinitePool,
+    cone: RelevanceCone,
+    itemId: string,
+  ): MutableFinitePool[] {
+    const isVessel = this.index.registry.items.get(itemId)?.vessel !== undefined;
+    const spent = spendPoolItemBranches({
+      registry: this.index.registry,
+      pool: basePool,
+      itemId,
+      amount: 1,
+      onTruncated: this.markPowerBindingTruncated,
+    });
+    if (!isVessel) {
+      return spent;
+    }
+    const out: MutableFinitePool[] = [];
+    for (const p of spent) {
+      out.push(...this.clampPoolLiquidsToVessels(p, cone));
+    }
+    return out;
+  }
+
   private expandItemServingAndUnpack(params: {
     readonly pool: MutableFinitePool;
     readonly prog: ProgSnapshot;
@@ -12102,13 +12589,7 @@ export class SkillProgressionEngine {
   }): void {
     const { pool, prog, cone, state, itemId, def, pushChild } = params;
     if (def.serving?.empty !== undefined && cone.items.has(def.serving.empty)) {
-      for (const nextPool of spendPoolItemBranches({
-        registry: this.index.registry,
-        pool: cloneFinitePool(pool),
-        itemId,
-        amount: 1,
-        onTruncated: this.markPowerBindingTruncated,
-      })) {
+      for (const nextPool of this.spendOnePoolItemClampingVessels(cloneFinitePool(pool), cone, itemId)) {
         creditItemToPool({ index: this.index, pool: nextPool, itemId: def.serving.empty, count: 1, cone });
         pushChild({ nextProg: prog, nextPool, costDelta: 0.4 });
       }
@@ -12126,13 +12607,7 @@ export class SkillProgressionEngine {
         onPowerBindingTruncated: this.markPowerBindingTruncated,
       })
     ) {
-      for (const nextPool of spendPoolItemBranches({
-        registry: this.index.registry,
-        pool: cloneFinitePool(pool),
-        itemId,
-        amount: 1,
-        onTruncated: this.markPowerBindingTruncated,
-      })) {
+      for (const nextPool of this.spendOnePoolItemClampingVessels(cloneFinitePool(pool), cone, itemId)) {
         creditItemToPool({
           index: this.index,
           pool: nextPool,
@@ -12267,13 +12742,7 @@ export class SkillProgressionEngine {
     if (nextDonor.remainingCount !== Number.POSITIVE_INFINITY) {
       nextDonor.remainingCount -= 1;
     }
-    for (const nextPool of spendPoolItemBranches({
-      registry: this.index.registry,
-      pool: basePool,
-      itemId,
-      amount: 1,
-      onTruncated: this.markPowerBindingTruncated,
-    })) {
+    for (const nextPool of this.spendOnePoolItemClampingVessels(basePool, cone, itemId)) {
       for (const o of outputs) {
         creditItemToPool({ index: this.index, pool: nextPool, itemId: o.item, count: o.count, cone });
       }
@@ -12318,13 +12787,7 @@ export class SkillProgressionEngine {
         ? Number.POSITIVE_INFINITY
         : Math.max(0, count - (totalDonorCount === Number.POSITIVE_INFINITY ? count : totalDonorCount));
     if (nonDonorCount > 0 && itemRelevant) {
-      for (const nextPool of spendPoolItemBranches({
-        registry: this.index.registry,
-        pool: cloneFinitePool(pool),
-        itemId,
-        amount: 1,
-        onTruncated: this.markPowerBindingTruncated,
-      })) {
+      for (const nextPool of this.spendOnePoolItemClampingVessels(cloneFinitePool(pool), cone, itemId)) {
         for (const o of outputs) {
           creditItemToPool({ index: this.index, pool: nextPool, itemId: o.item, count: o.count, cone });
         }
@@ -12463,31 +12926,51 @@ export class SkillProgressionEngine {
     if (inputs.liquids.size === 0) {
       return true;
     }
-    let consumesVessel = false;
-    for (const itemId of inputs.items.keys()) {
-      if (this.index.registry.items.get(itemId)?.vessel !== undefined) {
-        consumesVessel = true;
-        break;
-      }
-    }
-    if (!consumesVessel) {
-      return true;
-    }
-    return unconsumedVesselCapacityCoversLiquids({
+    const res = unconsumedVesselCapacityCoversLiquids({
       index: this.index,
       liquidSpend: inputs.liquids,
       vesselCountAfterSpend: (vId) => usablePoolToolCopyCount(pool, vId),
     });
+    if (res.unproven) {
+      this.markPowerBindingTruncated();
+    }
+    return res.ok;
+  }
+
+  private spendLiquidsOnPoolFrontier(
+    initialPools: MutableFinitePool[],
+    liquids: ReadonlyMap<string, number>,
+    multiplier: number,
+  ): MutableFinitePool[] {
+    let pools = initialPools;
+    for (const [id, vol] of liquids) {
+      const nextPools: MutableFinitePool[] = [];
+      for (const p of pools) {
+        if (spendStock(p.liquids, id, vol * multiplier)) {
+          nextPools.push(p);
+        }
+      }
+      pools = nextPools;
+      if (pools.length === 0) {
+        return [];
+      }
+    }
+    return pools;
   }
 
   private spendRecipeInputsFromPoolBranches(
     basePool: MutableFinitePool,
+    cone: RelevanceCone,
     inputs: AggregatedInputs,
     multiplier = 1,
   ): MutableFinitePool[] {
     let pools: MutableFinitePool[] = [cloneFinitePool(basePool)];
     const trackedItemIds: string[] = [];
+    let spentVessel = false;
     for (const [id, cnt] of inputs.items) {
+      if (this.index.registry.items.get(id)?.vessel !== undefined) {
+        spentVessel = true;
+      }
       if (!trackedItemIds.includes(id)) {
         trackedItemIds.push(id);
       }
@@ -12503,26 +12986,55 @@ export class SkillProgressionEngine {
         return [];
       }
     }
-    for (const [id, vol] of inputs.liquids) {
-      const nextPools: MutableFinitePool[] = [];
-      for (const p of pools) {
-        if (spendStock(p.liquids, id, vol * multiplier)) {
-          nextPools.push(p);
-        }
-      }
-      pools = nextPools;
-      if (pools.length === 0) {
-        return [];
-      }
+    if (spentVessel) {
+      pools = pools.flatMap((p) => this.clampPoolLiquidsToVessels(p, cone));
     }
-    return pools.filter((p) => this.poolSatisfiesVesselConservation(inputs, p));
+    return this.spendLiquidsOnPoolFrontier(pools, inputs.liquids, multiplier).filter((p) =>
+      this.poolSatisfiesVesselConservation(inputs, p),
+    );
   }
 
-  private spendRecipeInputsFromPool(pool: MutableFinitePool, inputs: AggregatedInputs, multiplier = 1): boolean {
+  private clampPoolLiquidsToFitInputs(
+    pool: MutableFinitePool,
+    cone: RelevanceCone,
+    liquids: ReadonlyMap<string, number>,
+    multiplier: number,
+  ): boolean {
+    const branches = this.clampPoolLiquidsToVessels(cloneFinitePool(pool), cone);
+    const matching = branches.find((b) =>
+      [...liquids].every(([id, vol]) => (b.liquids.get(id) ?? 0) >= vol * multiplier - EPSILON),
+    );
+    if (!matching) {
+      return false;
+    }
+    pool.liquids.clear();
+    for (const [id, vol] of matching.liquids) {
+      pool.liquids.set(id, vol);
+    }
+    return true;
+  }
+
+  private spendRecipeInputsFromPool(
+    pool: MutableFinitePool,
+    cone: RelevanceCone,
+    inputs: AggregatedInputs,
+    multiplier = 1,
+  ): boolean {
+    let spentVessel = false;
     for (const [id, cnt] of inputs.items) {
+      if (this.index.registry.items.get(id)?.vessel !== undefined) {
+        spentVessel = true;
+      }
       if (!spendPoolItem(pool, id, cnt * multiplier)) {
         return false;
       }
+    }
+    if (
+      spentVessel &&
+      pool.liquids.size > 0 &&
+      !this.clampPoolLiquidsToFitInputs(pool, cone, inputs.liquids, multiplier)
+    ) {
+      return false;
     }
     for (const [id, vol] of inputs.liquids) {
       if (!spendStock(pool.liquids, id, vol * multiplier)) {
@@ -12599,7 +13111,7 @@ export class SkillProgressionEngine {
       return;
     }
     const batchPool = cloneFinitePool(pool);
-    if (!this.spendRecipeInputsFromPool(batchPool, inputs, extraRuns)) {
+    if (!this.spendRecipeInputsFromPool(batchPool, cone, inputs, extraRuns)) {
       return;
     }
     if (isRepairRecipe(recipe) && !repairTargetPresentInPool(batchPool, recipe)) {
@@ -12624,6 +13136,25 @@ export class SkillProgressionEngine {
       nextPool: batchPool,
       costDelta: costDelta * extraRuns,
     });
+  }
+
+  private collectUnlockableBrokenVesselIndices(
+    basePool: MutableFinitePool,
+    itemId: string,
+    slotCondition: number,
+    nextHigh: number,
+  ): (number | undefined)[] {
+    if (!(slotCondition <= 0 && nextHigh > 0)) {
+      return [undefined];
+    }
+    const indices: (number | undefined)[] = [];
+    for (let i = 0; i < basePool.brokenFilledVessels.length; i += 1) {
+      const bfv = basePool.brokenFilledVessels[i]!;
+      if (bfv.item === itemId && bfv.remainingCount > 0) {
+        indices.push(i);
+      }
+    }
+    return indices.length > 0 ? indices : [undefined];
   }
 
   private emitSlotServiceRepairBranches(params: {
@@ -12655,12 +13186,33 @@ export class SkillProgressionEngine {
     );
     const cellKeys: (string | undefined)[] =
       matchingCells.length > 0 ? matchingCells.map((c) => poolCellBinIdentityKey(c)) : [undefined];
+    const { nextHigh } = repairedPoolConditionBounds({
+      low: slot.condition,
+      high: slotUpperCondition(slot),
+      maxInc: prevInc,
+      support: slot.conditionSupport,
+      ceiling,
+      gain,
+    });
+    const brokenVesselIndices = this.collectUnlockableBrokenVesselIndices(basePool, itemId, slot.condition, nextHigh);
     let emitted = false;
     for (const targetCellKey of cellKeys) {
-      const childPool = cloneFinitePool(basePool);
-      if (repairSingleDamagedItemSlot({ pool: childPool, itemId, slot, ceiling, gain, targetCellKey })) {
-        pushChild({ nextProg, nextPool: childPool, costDelta });
-        emitted = true;
+      for (const targetBrokenVesselIdx of brokenVesselIndices) {
+        const childPool = cloneFinitePool(basePool);
+        if (
+          repairSingleDamagedItemSlot({
+            pool: childPool,
+            itemId,
+            slot,
+            ceiling,
+            gain,
+            targetCellKey,
+            targetBrokenVesselIdx,
+          })
+        ) {
+          pushChild({ nextProg, nextPool: childPool, costDelta });
+          emitted = true;
+        }
       }
     }
     return emitted;
@@ -12900,10 +13452,17 @@ export class SkillProgressionEngine {
     }
     const recurringRepair =
       !isRepairRecipe(recipe) ||
-      hasRecurringRepairWear({ index, world, state, replenishingItems: replenishing.items, recipe });
+      hasRecurringRepairWear({
+        index,
+        world,
+        state,
+        replenishingItems: replenishing.items,
+        replenishingFactoryFullCells: replenishing.factoryFullCells,
+        recipe,
+      });
 
     for (const inputs of enumerateSatisfiableRecipeInputs(recipe, replenishing, pool)) {
-      const postSpends = this.spendRecipeInputsFromPoolBranches(pool, inputs, 1);
+      const postSpends = this.spendRecipeInputsFromPoolBranches(pool, cone, inputs, 1);
       for (const postSpend of postSpends) {
         if (isRepairRecipe(recipe) && !repairTargetPresentInPool(postSpend, recipe)) {
           continue;
@@ -13255,6 +13814,11 @@ export class SkillProgressionEngine {
         if (cone.liquids.has(l.liquid)) {
           addStock(liq, l.liquid, scaleRollAmount(l.volumeMicrolitres, emb.donor.count), MAX_LIQUID_STOCK);
         }
+      }
+    }
+    for (const bfv of variant.brokenFilledVessels ?? []) {
+      if (cone.liquids.has(bfv.liquid)) {
+        addStock(liq, bfv.liquid, scaleRollAmount(bfv.volumeMicrolitres, bfv.count), MAX_LIQUID_STOCK);
       }
     }
     return liq;
@@ -13677,6 +14241,11 @@ export class SkillProgressionEngine {
         }
       }
     }
+    for (const bfv of opt.brokenFilledVessels ?? []) {
+      if (cone.liquids.has(bfv.liquid)) {
+        addStock(sumLiq, bfv.liquid, scaleRollAmount(bfv.volumeMicrolitres, bfv.count), MAX_LIQUID_STOCK);
+      }
+    }
     return sumLiq;
   }
 
@@ -13761,6 +14330,28 @@ export class SkillProgressionEngine {
     }
   }
 
+  private addStartPoolLiquidExtrasToOptimistic(
+    cone: RelevanceCone,
+    startPool: MutableFinitePool,
+    optLiquids: Map<string, number>,
+  ): void {
+    for (const donor of startPool.embeddedDonors) {
+      if (donor.remainingCount <= 0) {
+        continue;
+      }
+      for (const l of donor.liquids) {
+        if (cone.liquids.has(l.liquid)) {
+          addStock(optLiquids, l.liquid, scaleRollAmount(l.volumeMicrolitres, donor.remainingCount), MAX_LIQUID_STOCK);
+        }
+      }
+    }
+    for (const bfv of startPool.brokenFilledVessels) {
+      if (bfv.remainingCount > 0 && cone.liquids.has(bfv.liquid)) {
+        addStock(optLiquids, bfv.liquid, scaleRollAmount(bfv.volumeMicrolitres, bfv.remainingCount), MAX_LIQUID_STOCK);
+      }
+    }
+  }
+
   private relaxAllLootBudgets(params: {
     readonly cone: RelevanceCone;
     readonly startPool: MutableFinitePool;
@@ -13783,16 +14374,7 @@ export class SkillProgressionEngine {
         });
       }
     }
-    for (const donor of startPool.embeddedDonors) {
-      if (donor.remainingCount <= 0) {
-        continue;
-      }
-      for (const l of donor.liquids) {
-        if (cone.liquids.has(l.liquid)) {
-          addStock(optLiquids, l.liquid, scaleRollAmount(l.volumeMicrolitres, donor.remainingCount), MAX_LIQUID_STOCK);
-        }
-      }
-    }
+    this.addStartPoolLiquidExtrasToOptimistic(cone, startPool, optLiquids);
   }
 
   private optimisticWorkItemYield(
@@ -13835,7 +14417,7 @@ export class SkillProgressionEngine {
   private hasActiveFiniteDamagePath(
     recipe: RecipeDef,
     state: SkillClosureView,
-    replenishingItems: ReadonlySet<string>,
+    replenishing: ReplenishingPool,
   ): boolean {
     const { index, world } = this;
     const ceiling = safeRepairCeiling(index, recipe);
@@ -13846,7 +14428,14 @@ export class SkillProgressionEngine {
         return false;
       }
       const repairFloor = damageAtCondition(ceiling, def.breach.durability);
-      return collectWorldBlowSources({ index, world, state, replenishingItems, includeCutTools: false }).some((s) =>
+      return collectWorldBlowSources({
+        index,
+        world,
+        state,
+        replenishingItems: replenishing.items,
+        replenishingFactoryFullCells: replenishing.factoryFullCells,
+        includeCutTools: false,
+      }).some((s) =>
         blowSourceProducesRepairableDamage({
           source: s,
           resistance: mat.resistance,
@@ -13861,7 +14450,8 @@ export class SkillProgressionEngine {
         index,
         world,
         state,
-        replenishingItems,
+        replenishingItems: replenishing.items,
+        replenishingFactoryFullCells: replenishing.factoryFullCells,
         blockId: recipe.repair.block,
         ceiling,
       }).any;
@@ -13875,7 +14465,7 @@ export class SkillProgressionEngine {
     }
     return (
       wearableWearStatus(index, world, def).any ||
-      attachmentWearStatus({ index, world, state, replenishingItems, def, ceiling }).any
+      attachmentWearStatus({ index, world, state, replenishingItems: replenishing.items, def, ceiling }).any
     );
   }
 
@@ -13914,16 +14504,23 @@ export class SkillProgressionEngine {
   private optimisticRepairCap(params: {
     readonly recipe: RecipeDef;
     readonly state: SkillClosureView;
-    readonly replenishingItems: ReadonlySet<string>;
+    readonly replenishing: ReplenishingPool;
     readonly optDamagedItems: ReadonlyMap<string, readonly DamagedItemSlot[]>;
     readonly optDamagedFurn: ReadonlyMap<string, readonly DamagedFurnitureSlot[]>;
   }): number {
-    const { recipe, state, replenishingItems, optDamagedItems, optDamagedFurn } = params;
+    const { recipe, state, replenishing, optDamagedItems, optDamagedFurn } = params;
     const { index, world } = this;
     if (
       !isRepairRecipe(recipe) ||
-      hasRecurringRepairWear({ index, world, state, replenishingItems, recipe }) ||
-      this.hasActiveFiniteDamagePath(recipe, state, replenishingItems)
+      hasRecurringRepairWear({
+        index,
+        world,
+        state,
+        replenishingItems: replenishing.items,
+        replenishingFactoryFullCells: replenishing.factoryFullCells,
+        recipe,
+      }) ||
+      this.hasActiveFiniteDamagePath(recipe, state, replenishing)
     ) {
       return Number.POSITIVE_INFINITY;
     }
@@ -14253,7 +14850,7 @@ export class SkillProgressionEngine {
         this.optimisticRepairCap({
           recipe,
           state,
-          replenishingItems: replenishing.items,
+          replenishing,
           optDamagedItems,
           optDamagedFurn,
         }),
@@ -14550,6 +15147,30 @@ export class SkillProgressionEngine {
     }
   }
 
+  private addDonorAndBrokenVesselLiquidSuppliers(params: {
+    readonly cone: RelevanceCone;
+    readonly embeddedDonors:
+      | readonly { readonly donor: { readonly liquids: readonly { readonly liquid: string }[] } }[]
+      | undefined;
+    readonly brokenFilledVessels: readonly BrokenFilledVesselEntry[] | undefined;
+    readonly step: WitnessSupplyStep;
+    readonly addSup: (k: string, s: WitnessSupplyStep) => void;
+  }): void {
+    const { cone, embeddedDonors, brokenFilledVessels, step, addSup } = params;
+    for (const emb of embeddedDonors ?? []) {
+      for (const l of emb.donor.liquids) {
+        if (cone.liquids.has(l.liquid)) {
+          addSup(`liq:${l.liquid}`, step);
+        }
+      }
+    }
+    for (const bfv of brokenFilledVessels ?? []) {
+      if (cone.liquids.has(bfv.liquid)) {
+        addSup(`liq:${bfv.liquid}`, step);
+      }
+    }
+  }
+
   private addSingleBudgetOptionSuppliers(
     cone: RelevanceCone,
     budgetId: string,
@@ -14567,13 +15188,13 @@ export class SkillProgressionEngine {
         addSup(`liq:${l.liquid}`, step);
       }
     }
-    for (const emb of option.embeddedDonors ?? []) {
-      for (const l of emb.donor.liquids) {
-        if (cone.liquids.has(l.liquid)) {
-          addSup(`liq:${l.liquid}`, step);
-        }
-      }
-    }
+    this.addDonorAndBrokenVesselLiquidSuppliers({
+      cone,
+      embeddedDonors: option.embeddedDonors,
+      brokenFilledVessels: option.brokenFilledVessels,
+      step,
+      addSup,
+    });
     this.addBudgetOptionExtraSuppliers(cone, option, step, addSup);
   }
 
@@ -14684,13 +15305,13 @@ export class SkillProgressionEngine {
         addSup(`dmgFurn:${d.furniture}`, step);
       }
     }
-    for (const emb of v.embeddedDonors) {
-      for (const l of emb.donor.liquids) {
-        if (cone.liquids.has(l.liquid)) {
-          addSup(`liq:${l.liquid}`, step);
-        }
-      }
-    }
+    this.addDonorAndBrokenVesselLiquidSuppliers({
+      cone,
+      embeddedDonors: v.embeddedDonors,
+      brokenFilledVessels: v.brokenFilledVessels,
+      step,
+      addSup,
+    });
     this.addChoiceVariantWorldSuppliers(cone, v, step, addSup);
   }
 
@@ -14872,12 +15493,29 @@ export class SkillProgressionEngine {
     this.addVehicleSupplySteps(cone, addSup);
   }
 
+  private addRepairRecipeLiquidSuppliers(
+    cone: RelevanceCone,
+    recipe: RecipeDef,
+    step: WitnessSupplyStep,
+    addSup: (k: string, s: WitnessSupplyStep) => void,
+  ): void {
+    if (recipe.repair?.entity !== undefined || recipe.repair?.block !== undefined || !('item' in recipe.result)) {
+      return;
+    }
+    for (const bfv of this.world.brokenFilledVessels.get(recipe.result.item) ?? []) {
+      if (bfv.count > 0 && cone.liquids.has(bfv.liquid)) {
+        addSup(`liq:${bfv.liquid}`, step);
+      }
+    }
+  }
+
   private addRecipeSupplySteps(cone: RelevanceCone, addSup: (k: string, s: WitnessSupplyStep) => void): void {
     for (const r of cone.recipes) {
+      const step: WitnessSupplyStep = { kind: 'recipe', recipe: r };
       if (isRepairRecipe(r)) {
+        this.addRepairRecipeLiquidSuppliers(cone, r, step, addSup);
         continue;
       }
-      const step: WitnessSupplyStep = { kind: 'recipe', recipe: r };
       if ('item' in r.result) {
         if (cone.items.has(r.result.item)) {
           addSup(`item:${r.result.item}`, step);
@@ -15318,7 +15956,7 @@ export class SkillProgressionEngine {
       prog: cur.prog,
       cone,
       state,
-      replenishingItems: replenishing.items,
+      replenishing,
       pushChild: collect,
     });
     this.expandRecipeActions({
@@ -15385,12 +16023,19 @@ export class SkillProgressionEngine {
     readonly recipe: RecipeDef;
     readonly curPool: MutableFinitePool;
     readonly state: SkillClosureView;
-    readonly replenishingItems: ReadonlySet<string>;
+    readonly replenishing: ReplenishingPool;
   }): { readonly targets: string[]; readonly need: number } | undefined {
-    const { recipe, curPool, state, replenishingItems } = params;
+    const { recipe, curPool, state, replenishing } = params;
     if (
       !isRepairRecipe(recipe) ||
-      hasRecurringRepairWear({ index: this.index, world: this.world, state, replenishingItems, recipe })
+      hasRecurringRepairWear({
+        index: this.index,
+        world: this.world,
+        state,
+        replenishingItems: replenishing.items,
+        replenishingFactoryFullCells: replenishing.factoryFullCells,
+        recipe,
+      })
     ) {
       return undefined;
     }
@@ -15466,7 +16111,7 @@ export class SkillProgressionEngine {
       recipe,
       curPool: cur.pool,
       state,
-      replenishingItems: replenishing.items,
+      replenishing,
     });
     if (repairDeficit) {
       deficits.push(repairDeficit);
@@ -16161,6 +16806,7 @@ export class SkillProgressionEngine {
     addAllToSet(target.unlockedConditionals, src.unlockedConditionals);
     addAllToSet(target.learnedRecipes, src.learnedRecipes);
     overlayEmbeddedDonorsIntoPool(target, cone, src);
+    overlayBrokenFilledVesselsIntoPool(target, cone, src);
   }
 
   private poolToResidualSnapshot(pool: MutableFinitePool): ResidualWorldPoolSnapshot {
@@ -16233,6 +16879,7 @@ export class SkillProgressionEngine {
       committedChoiceCounts: new Map(pool.committedChoiceCounts),
       unlockedConditionals: new Set(pool.unlockedConditionals),
       embeddedDonors: pool.embeddedDonors.map((d) => ({ ...d })),
+      brokenFilledVessels: pool.brokenFilledVessels.map((b) => ({ ...b })),
       damagedItems: new Map([...pool.damagedItems].map(([k, list]) => [k, list.map((s) => ({ ...s }))])),
       damagedFurniture: new Map([...pool.damagedFurniture].map(([k, list]) => [k, list.map((s) => ({ ...s }))])),
       damagedBlocks: new Map([...pool.damagedBlocks].map(([k, list]) => [k, list.map((s) => ({ ...s }))])),

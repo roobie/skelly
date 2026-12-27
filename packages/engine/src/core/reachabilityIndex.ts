@@ -1782,7 +1782,6 @@ const appendStowedCoverUnlocks = (
 };
 
 const EMPTY_COVER_UNLOCKS: VehicleCoverGatedUnlocks = { items: [], liquids: [] };
-const vehicleCoverUnlocksCache = new WeakMap<readonly VehicleFittingPlan[], Map<string, VehicleCoverGatedUnlocks>>();
 
 const buildVehicleCoverUnlocksMap = (
   index: StaticReachabilityIndex,
@@ -1826,10 +1825,10 @@ export const vehicleCoverGatedUnlocks = (
   plan: readonly VehicleFittingPlan[],
   coverId: string,
 ): VehicleCoverGatedUnlocks => {
-  let byCover = vehicleCoverUnlocksCache.get(plan);
+  let byCover = index.vehicleCoverUnlocksCache.get(plan);
   if (!byCover) {
     byCover = buildVehicleCoverUnlocksMap(index, plan);
-    vehicleCoverUnlocksCache.set(plan, byCover);
+    index.vehicleCoverUnlocksCache.set(plan, byCover);
   }
   return byCover.get(coverId) ?? EMPTY_COVER_UNLOCKS;
 };
@@ -2006,6 +2005,10 @@ export interface StaticReachabilityIndex {
   readonly templateSummaries: Map<CompiledTemplate, TemplateSummary>;
   readonly vehicleFittingPlanCache: Map<string, readonly VehicleFittingPlan[]>;
   readonly vehicleDrawOutcomesCache: Map<string, VehicleDrawOutcomesResult>;
+  readonly vehicleCoverUnlocksCache: WeakMap<
+    readonly VehicleFittingPlan[],
+    ReadonlyMap<string, VehicleCoverGatedUnlocks>
+  >;
 }
 
 const pushMapList = <K, V>(map: Map<K, V[]>, key: K, value: V): void => {
@@ -2801,6 +2804,7 @@ export const buildStaticIndex = (registry: Registry): StaticReachabilityIndex =>
     templateSummaries: new Map(),
     vehicleFittingPlanCache: new Map(),
     vehicleDrawOutcomesCache: new Map(),
+    vehicleCoverUnlocksCache: new WeakMap(),
   };
 };
 
@@ -2913,6 +2917,7 @@ export const withIndexRegistry = (index: StaticReachabilityIndex, registry: Regi
   templateSummaries: new Map(),
   vehicleFittingPlanCache: new Map(),
   vehicleDrawOutcomesCache: new Map(),
+  vehicleCoverUnlocksCache: new WeakMap(),
 });
 
 /**
