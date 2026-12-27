@@ -589,8 +589,8 @@ export class LongActions {
     // What the hands met may have opened a wound, which refuses compression.
     return this.startTiming('craft');
   }
-  /** Admit and secure compression before any structural escrow effect. */
-  beginCraft(plan: WorkPlan, repair?: CraftRepair): ActionRefusal | undefined {
+  /** What the body and a job already running say against a new work job, which `beginCraft` asks before it admits. */
+  beginRefusal(plan: WorkPlan, repair?: CraftRepair): ActionRefusal | undefined {
     const actionRefusal = this.bodyActionRefusal();
     if (actionRefusal) {
       return actionRefusal;
@@ -607,9 +607,13 @@ export class LongActions {
     if (this.current?.jobType === 'reading' && !this.current.stopped) {
       return coreMessage(this.sim.registry, 'busyReading');
     }
-    const striking = strikeJobRefusal(this.sim.registry, this.current);
-    if (striking) {
-      return striking;
+    return strikeJobRefusal(this.sim.registry, this.current);
+  }
+  /** Admit and secure compression before any structural escrow effect. */
+  beginCraft(plan: WorkPlan, repair?: CraftRepair): ActionRefusal | undefined {
+    const blocked = this.beginRefusal(plan, repair);
+    if (blocked || !this.craft) {
+      return blocked;
     }
     const reason = this.craft.admit(plan, repair);
     if (reason) {

@@ -180,10 +180,12 @@ export interface CellRepairProjection {
   refusal: ActionRefusal | undefined;
 }
 
-/** A service as asked about, with the plan its Start begins. */
+/** A service as asked about, with the plan its Start begins, before the job path has been asked. */
 interface PlannedService {
   plan: PartServicePlan;
-  option: PartServiceOption;
+  /** Why it is refused ahead of the job path's admission. */
+  refused: ActionRefusal | undefined;
+  option: Omit<PartServiceOption, 'refusal' | 'somebody'>;
 }
 
 export class CraftCommands {
@@ -605,19 +607,19 @@ export class CraftCommands {
     }
     const snapshot = this.reach();
     const views = this.inventory.entities.housingView(entity);
+    const offered = (slot: ServiceSlot, job: Parameters<CraftCommands['serviceOption']>[2]): PartServiceOption =>
+      this.judgedOption(this.serviceOption(entity, slot, job, snapshot));
     return blueprint.slots.flatMap((slot) => {
       const part = views.find((view) => view.slot === slot.id)?.part;
       if (part) {
-        return [this.serviceOption(entity, slot, { operation: 'remove', part: part.type }, snapshot).option];
+        return [offered(slot, { operation: 'remove', part: part.type })];
       }
       return slot.accepts.flatMap((type) => {
         const spares = fittingSpares(slot, type, snapshot, (item) => !this.inventory.fittingSourceRefusal(item));
         if (spares.length === 0) {
-          return [this.serviceOption(entity, slot, { operation: 'fit', part: type }, snapshot).option];
+          return [offered(slot, { operation: 'fit', part: type })];
         }
-        return spares.map(
-          (spare) => this.serviceOption(entity, slot, { operation: 'fit', part: type, spare }, snapshot).option,
-        );
+        return spares.map((spare) => offered(slot, { operation: 'fit', part: type, spare }));
       });
     });
   }
@@ -633,7 +635,9 @@ export class CraftCommands {
     const { fits, nearMisses } = this.vehicleSpares(target, snapshot);
     const verdicts = this.verdictsAt(snapshot);
     const options = (items: readonly Item[]) =>
-      items.map(({ uid }) => this.vehiclePlan(target, { target, operation: 'fit', itemUid: uid }, verdicts)!.option);
+      items.map(({ uid }) =>
+        this.judgedOption(this.vehiclePlan(target, { target, operation: 'fit', itemUid: uid })!, verdicts),
+      );
     return { fits: options(fits), nearMisses: options(nearMisses) };
   }
   /** The item of each fit `vehicleFitOptions` offers, in its order, with none of them judged. */
@@ -671,19 +675,34 @@ export class CraftCommands {
   }
   /** The one service a request names, judged live; a fit's request names its spare. */
   previewPartService(request: PartServiceRequest): PartServiceOption | undefined {
-    return this.servicePlan(request, this.verdictsAt(this.reach()))?.option;
+    const verdicts = this.verdictsAt(this.reach());
+    const planned = this.servicePlan(request);
+    return planned && this.judgedOption(planned, verdicts);
   }
   servicePart(request: PartServiceRequest): ActionRefusal | undefined {
-    // A command judges afresh: somebody may have walked up since the rows were read.
     const planned = this.servicePlan(request);
     if (!planned) {
       return coreMessage(this.inventory.registry, 'gone');
     }
-    return planned.option.refusal ?? this.sim.actions.beginCraft(planned.plan);
+    if (planned.refused) {
+      return planned.refused;
+    }
+    // `beginCraft` admits, and afresh: somebody may have walked up since the rows were read. It asks the body and a
+    // running job first, so where those refuse, the row's own reason is still the one said.
+    const blocked = this.sim.actions.beginRefusal(planned.plan);
+    return blocked ? (this.judgedOption(planned).refusal ?? blocked) : this.sim.actions.beginCraft(planned.plan);
   }
-  private servicePlan(request: PartServiceRequest, judged?: PreviewVerdicts): PlannedService | undefined {
+  /** The row as the screen shows it, with the refusal Start would give now. */
+  private judgedOption({ plan, refused, option }: PlannedService, judged?: PreviewVerdicts): PartServiceOption {
+    const { craft } = this.sim.actions;
+    // This row's own, so what is heard of it is said of no other.
+    const heard = judged && { ...judged };
+    const refusal = refused ?? (craft ? craft.admit(plan, undefined, heard) : 'Missing craft action owner');
+    return { ...option, refusal, ...(heard?.somebody ? { somebody: true } : {}) };
+  }
+  private servicePlan(request: PartServiceRequest): PlannedService | undefined {
     const { target } = request;
-    return target.kind === 'piece' ? this.slotPlan(target, request) : this.vehiclePlan(target, request, judged);
+    return target.kind === 'piece' ? this.slotPlan(target, request) : this.vehiclePlan(target, request);
   }
   private slotPlan(
     target: Extract<PartServiceTarget, { kind: 'piece' }>,
@@ -705,7 +724,6 @@ export class CraftCommands {
   private vehiclePlan(
     target: Extract<PartServiceTarget, { kind: 'vehicle' }>,
     request: PartServiceRequest,
-    judged?: PreviewVerdicts,
   ): PlannedService | undefined {
     const { vehicleId, site } = target;
     const spare = request.operation === 'fit' ? this.inventory.itemByUid(request.itemUid) : undefined;
@@ -725,7 +743,7 @@ export class CraftCommands {
     const status = toolSkillStatus({ skills: {}, qualities: { ...service?.qualities } }, this.reach(), this.character);
     // A wrong mount stays wrong, so it is said ahead of anything the player could change.
     const never = spare && this.inventory.vehicleMountRefusal(vehicleId, site, spare.uid);
-    return this.servicePlanned(plan, status, { slot: site.id, housed: moved, never, judged });
+    return this.servicePlanned(plan, status, { slot: site.id, housed: moved, never });
   }
   private serviceOption(
     entity: BlockEntity,
@@ -745,29 +763,13 @@ export class CraftCommands {
   private servicePlanned(
     plan: PartServicePlan,
     status: Pick<CraftRequirements, 'skills' | 'qualities'>,
-    {
-      slot,
-      housed,
-      never,
-      judged,
-    }: {
-      slot: string;
-      housed: { condition: number } | undefined;
-      never?: string | undefined;
-      judged?: PreviewVerdicts | undefined;
-    },
+    { slot, housed, never }: { slot: string; housed: { condition: number } | undefined; never?: string | undefined },
   ): PlannedService {
     const location = plan.spare && this.inventory.locate(plan.spare);
     const where = location && spareWhere(this.inventory.registry, location);
-    const { craft } = this.sim.actions;
-    // This row's own, so what is heard of it is said of no other.
-    const heard = judged && { ...judged };
-    const refusal =
-      never ??
-      this.startReason(plan.spare) ??
-      (craft ? craft.admit(plan, undefined, heard) : 'Missing craft action owner');
     return {
       plan,
+      refused: never ?? this.startReason(plan.spare),
       option: {
         slot,
         operation: plan.operation,
@@ -777,8 +779,6 @@ export class CraftCommands {
         timeGameMinutes: plan.timeGameMinutes,
         qualities: status.qualities.map(({ quality, required, available }) => ({ quality, required, best: available })),
         skills: status.skills.map(({ skill, required, available }) => ({ skill, required, available })),
-        refusal,
-        ...(heard?.somebody ? { somebody: true } : {}),
       },
     };
   }
