@@ -599,19 +599,25 @@ describe('a drawn build whose parts swing', () => {
     try {
       const { rendered, id, openables, share, sync } = build;
       const shut = anchorArrays(pictureOf(rendered, id));
+      const group = rendered.groupFor(id);
       share.budget = 1;
       build.work(openables[0]!, true);
       sync();
       sync();
+      const standing = pictureOf(rendered, id).map(({ at }) => at);
       view.shown = false;
       share.budget = Number.POSITIVE_INFINITY;
+      build.work(openables[1]!, true);
       build.settle();
       expect(anchorArrays(pictureOf(rendered, id)), 'relit while hidden').toEqual(shut);
 
-      // The swing ended unseen, so only the change of pose is left to stand the part by.
+      // That swing ended unseen, so only the change of pose is left to stand the part by.
       view.shown = true;
       sync();
-      expect(pictureOf(rendered, id).map(({ at }) => at)).toEqual(build.fresh().map(({ at }) => at));
+      const saved = build.fresh().map(({ at }) => at);
+      expect(saved, 'the second part moved').not.toEqual(standing);
+      expect(rendered.groupFor(id)).toBe(group);
+      expect(pictureOf(rendered, id).map(({ at }) => at)).toEqual(saved);
       sync();
       expect(pictureOf(rendered, id)).toEqual(build.fresh());
     } finally {
