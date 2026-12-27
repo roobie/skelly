@@ -6,10 +6,14 @@ import process from 'node:process';
 import { CONTENT_CAPABILITIES } from '@skelly/engine/internal/core/capabilities.ts';
 import { describe, expect, it } from 'vitest';
 import { validate as runValidation } from '../src/cli/validate.ts';
+import { FIXTURE_MATERIAL, fixtureBreach, fixtureMaterialContent } from './economyFixtures.ts';
 import { fixtureReentry } from './fixtures/debugStarts.ts';
 
 const COMBINATION_CAP =
   /FAIL {2}test\/fixtures\/content\/recipe-too-many-combinations\.json recipes\[0\]\.components: (\d+) component combinations exceeds maximum (\d+)/;
+const PROV_CONSTRUCTIVE_RECIPE = /fixture\.prov\/prov\.json recipes\[0\]: Start "start_prov_c5":.*fixture_prov_crepair/;
+const PROV_SKILL_TRUNCATION = /fixture\.prov\/starts\.json starts\[1\]\.skills\.crafting: Start "start_prov_s5":/;
+const PROV_ORPHAN_ITEM = /fixture\.prov\/prov\.json items\[7\]: Catalogue:.*fixture_prov_orphan/;
 
 const validateAt = (root: string, ...files: string[]) => {
   const output: string[] = [];
@@ -959,6 +963,248 @@ describe('validate CLI', () => {
         'Start "start_missing_gear": repair recipe "fixture_shared_repair" has no reachable repair target',
       );
       expect(sharedRepairRun.stdout).not.toContain('Start "start_has_gear": repair recipe "fixture_shared_repair"');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('resolves capability diagnostic provenance to authored content sections and formats fallback paths cleanly', () => {
+    const root = makeMinimalPack();
+    const pack = (dir: string, manifest: object, files: Record<string, object>, listed: object[] = []) => {
+      mkdirSync(join(root, 'mods', dir, 'pack'), { recursive: true });
+      for (const [path, data] of Object.entries(files)) {
+        writeFileSync(join(root, 'mods', dir, path), JSON.stringify(data));
+      }
+      writeFileSync(
+        join(root, 'mods', dir, 'pack/manifest.json'),
+        JSON.stringify({
+          version: '1',
+          overrides: [],
+          ...manifest,
+          files: [...Object.keys(files).map((path) => ({ path, kind: 'content' })), ...listed],
+        }),
+      );
+    };
+    const cellIds = Array.from({ length: 5 }, (_, i) => `fixture_prov_c${i}`);
+    const cellItems = cellIds.map((id) => ({
+      id,
+      name: id,
+      category: 'material',
+      size: [1, 1],
+      weight: 1,
+      workInProgress: false,
+      consumable: { capacity: 100 },
+    }));
+    const slots = cellIds.map((item, idx) => ({
+      id: `s${idx}`,
+      name: `s${idx}`,
+      accepts: [item],
+      service: { timeGameMinutes: 1, qualities: {}, skills: {} },
+    }));
+    const kitFor = (c0HighCond: number, extra: object[] = []) => [
+      { id: 'mat', item: 'fixture_prov_mat', destination: { kind: 'pile', pos: [1, 0, 1] } },
+      { id: 'c0_lo', item: cellIds[0], destination: { kind: 'pile', pos: [1, 0, 1] }, condition: 0.5, fill: 0.1 },
+      {
+        id: 'c0_hi',
+        item: cellIds[0],
+        destination: { kind: 'pile', pos: [1, 0, 1] },
+        condition: c0HighCond,
+        fill: 0.9,
+      },
+      ...cellIds.slice(1).flatMap((item, idx) => [
+        { id: `lo_${idx}`, item, destination: { kind: 'pile', pos: [1, 0, 1] }, condition: 1, fill: 0.1 },
+        { id: `hi_${idx}`, item, destination: { kind: 'pile', pos: [1, 0, 1] }, condition: 0.5, fill: 0.9 },
+      ]),
+      ...extra,
+    ];
+    try {
+      pack(
+        'fixture.pack',
+        { id: 'skelly.deadvox', tier: 'product', product: true, dependencies: [] },
+        {
+          'sounds.json': { sounds: [] },
+          'world.json': {
+            ...fixtureMaterialContent(),
+            skills: [{ id: 'crafting', capability: 'crafting', name: 'Crafting', training: { craftingTierOffset: 1 } }],
+            skillProgression: [
+              {
+                id: 'fixture_prog',
+                capability: 'progression',
+                practicePerLevel: 10,
+                recoveryConditions: [],
+              },
+            ],
+            powerDevices: [
+              { id: 'fixture_prov_gdev', kind: 'inexhaustible', priority: 0, outputWatts: 200 },
+              { id: 'fixture_prov_mdev', kind: 'consumer', priority: 1, demandWatts: 100 },
+            ],
+            recipeCategories: [{ id: 'fixture_cat', label: 'Fixture', order: 0 }],
+          },
+        },
+        [{ path: 'assets/manifest.json', kind: 'json' }],
+      );
+      pack(
+        'fixture.prov',
+        {
+          id: 'skelly.fixture-prov',
+          tier: 'scenario',
+          product: false,
+          optIn: true,
+          dependencies: ['skelly.deadvox'],
+        },
+        {
+          'prov.json': {
+            items: [
+              ...cellItems,
+              {
+                id: 'fixture_prov_mat',
+                name: 'Prov mat',
+                category: 'material',
+                size: [1, 1],
+                weight: 1,
+                workInProgress: false,
+              },
+              {
+                id: 'fixture_prov_out',
+                name: 'Prov out',
+                category: 'material',
+                size: [1, 1],
+                weight: 1,
+                workInProgress: false,
+              },
+              {
+                id: 'fixture_prov_orphan',
+                name: 'Prov orphan',
+                category: 'material',
+                size: [1, 1],
+                weight: 1,
+                workInProgress: false,
+              },
+            ],
+            partBlueprints: [{ id: 'fixture_prov_gen_bp', slots }],
+            furniture: [
+              {
+                id: 'fixture_prov_gen',
+                name: 'Prov gen',
+                size: [1, 1, 1],
+                color: '#888888',
+                material: FIXTURE_MATERIAL,
+                massKg: 100,
+                breach: fixtureBreach(),
+                takeApart: { parts: 'fixture_prov_gen_bp' },
+                power: {
+                  device: 'fixture_prov_gdev',
+                  fuelLitres: 0,
+                  enabled: true,
+                  requires: slots.map((s, idx) => ({
+                    slot: s.id,
+                    parts: [cellIds[idx]],
+                    minimum: 0.5,
+                    critical: true,
+                  })),
+                },
+              },
+              {
+                id: 'fixture_prov_mill',
+                name: 'Prov mill',
+                size: [1, 1, 1],
+                color: '#888888',
+                material: FIXTURE_MATERIAL,
+                massKg: 100,
+                breach: fixtureBreach(),
+                workstation: { id: 'fixture_prov_ws', qualities: {}, workFactorBonus: 0 },
+                power: { device: 'fixture_prov_mdev', fuelLitres: 0, enabled: false },
+              },
+            ],
+            templates: [
+              {
+                id: 'fixture_prov_tpl',
+                lootContext: { usage: ['Residential'], tier: 'Tier1' },
+                size: [2, 1, 1],
+                layers: [['GM']],
+                palette: { G: { furniture: 'fixture_prov_gen' }, M: { furniture: 'fixture_prov_mill' } },
+              },
+            ],
+            layouts: [
+              {
+                id: 'site_prov',
+                lootContext: { usage: ['Residential'], tier: 'Tier1' },
+                demo: false,
+                bounds: { x0: 0, z0: 0, x1: 8, z1: 8 },
+                ground: 0,
+                terrain: [],
+                buildings: [{ template: 'fixture_prov_tpl', position: [1, 0, 1], rotation: 0 }],
+                player: { position: [6, 0.5, 6], bearing: 0 },
+                actors: [],
+                woodlands: [],
+                tracks: [],
+              },
+            ],
+            recipes: [
+              {
+                id: 'fixture_prov_crepair',
+                category: 'fixture_cat',
+                tags: [],
+                searchTerms: [],
+                kind: 'repair',
+                repair: { amount: 0.05, perSkill: 0, skill: 'crafting' },
+                result: { item: cellIds[0], count: 1 },
+                timeGameMinutes: 5,
+                skills: { crafting: 0 },
+                qualities: {},
+                workstation: 'fixture_prov_ws',
+                components: [],
+              },
+              {
+                id: 'fixture_prov_cjob1',
+                category: 'fixture_cat',
+                tags: [],
+                searchTerms: [],
+                result: { item: 'fixture_prov_out', count: 1 },
+                timeGameMinutes: 1,
+                skills: { crafting: 1 },
+                qualities: {},
+                workstation: 'fixture_prov_ws',
+                components: [[{ item: 'fixture_prov_mat', count: 1 }]],
+              },
+            ],
+          },
+          'starts.json': {
+            starts: [
+              {
+                id: 'start_prov_c5',
+                reentry: fixtureReentry(),
+                site: 'site_prov',
+                kit: kitFor(1, [
+                  { id: 'orph', item: 'fixture_prov_orphan', destination: { kind: 'pile', pos: [1, 0, 1] } },
+                ]),
+                wounds: [],
+                skills: {},
+                recipes: ['fixture_prov_crepair', 'fixture_prov_cjob1'],
+              },
+              {
+                id: 'start_prov_s5',
+                reentry: fixtureReentry(),
+                site: 'site_prov',
+                kit: kitFor(0.98),
+                wounds: [],
+                skills: {},
+                recipes: ['fixture_prov_crepair', 'fixture_prov_cjob1'],
+              },
+            ],
+          },
+        },
+      );
+      const run = validateAt(root, '--pack', 'skelly.fixture-prov');
+      expect(run.status).toBe(1);
+      // Constructive truncation emits `recipe:fixture_prov_crepair` and must resolve to `prov.json recipes[0]`.
+      expect(run.stdout).toMatch(PROV_CONSTRUCTIVE_RECIPE);
+      expect(run.stdout).not.toContain('starts[0]recipe:');
+      // Skill-search truncation emits `.skills.crafting` and must format cleanly onto the start's own origin.
+      expect(run.stdout).toMatch(PROV_SKILL_TRUNCATION);
+      // Orphan-source lint emits `items:fixture_prov_orphan` and must resolve to `prov.json items[6]`.
+      expect(run.stdout).toMatch(PROV_ORPHAN_ITEM);
+      expect(run.stdout).not.toContain('starts[0]items:');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
