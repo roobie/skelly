@@ -484,6 +484,29 @@ describe('the powertrain', () => {
     expect(powertrain.changeRange(rolling(0))).toBe(false);
     expect(powertrain.selected).toMatchObject({ gear: NEUTRAL_GEAR, clutchEngagement: 1 });
   });
+
+  // No work in play fits a gearbox, so the saved state is carried into the other plan by hand.
+  it('saves an engine started without a gearbox with a clutch that a manual box then pulls away on', () => {
+    const bare = drivePlanOf(admitted(rearDrive(['gearbox']), rearDrive()))!;
+    const started = new Powertrain(bare, [undefined, undefined], STEP, { running: false });
+    for (let step = 0; step * STEP < 2 * ENGINE.startSimSeconds; step++) {
+      started.step(STARTER, unmoved(rolling(0), [0, 0]));
+    }
+    expect(started.stopped).toBe(false);
+
+    const manual = drivePlanOf(admitted(rearDrive([], MANUAL)))!;
+    const powertrain = new Powertrain(manual, [0, 0], STEP, started.state());
+    expect(powertrain.shift(1, rolling(0))).toBe(true);
+    let [metresPerSecond, stalled] = [0, false];
+    for (let step = 0; step * STEP < 2 * MANUAL.slipSimSeconds; step++) {
+      const reading = powertrain.step(THROTTLE, unmoved(rolling(metresPerSecond), ahead()));
+      const force = reading.torques.reduce((sum, torque) => sum + torque / WHEEL_RADIUS, 0);
+      metresPerSecond += (force / 1200) * STEP;
+      stalled ||= reading.stopped;
+    }
+    expect(stalled).toBe(false);
+    expect(metresPerSecond).toBeGreaterThan(0);
+  });
 });
 
 describe('what a coupled case passes between its axles', () => {

@@ -12,7 +12,7 @@ import { PHYSICS_RATE } from '@skelly/engine/session';
 import { carModelOf } from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ownDoorway } from './seatDoorwaySupport.ts';
-import { type DriveGame, driveGame, registry, scale } from './vehicleDriveReplaySupport.ts';
+import { type DriveGame, driveGame, type Floor, ORIGIN, registry, scale } from './vehicleDriveReplaySupport.ts';
 import {
   carGame,
   carried,
@@ -117,6 +117,12 @@ const layToolsBy = (game: ReturnType<typeof carGame>): void => {
   game.layTools(feet < middle(game)[1] ? -2 : 2);
 };
 
+/** Steep enough to run a car down it with its struts dragging, which {@link SLOPE_ALONG} is not. */
+const STEEP_ALONG: Floor = {
+  block: SLOPE_ALONG.block,
+  top: (x) => Math.max(0, 10 + Math.floor((ORIGIN[0] - x) / 3)),
+};
+
 /** What a car's body shows of itself: where it stands, to the last bit. */
 const standing = (game: DriveGame) => JSON.stringify([corners(game), carried(game)]);
 
@@ -140,18 +146,27 @@ describe('an engine that turns no wheel', () => {
   });
 
   it.each([
-    { box: 'manual', blueprint: 'hatchback', gear: 'drive.gear.1' },
-    { box: 'manual', blueprint: 'hatchback', gear: 'drive.gear-reverse' },
-    { box: 'automatic', blueprint: 'police_car', gear: 'drive.gear.1' },
-    { box: 'automatic', blueprint: 'police_car', gear: 'drive.gear-reverse' },
-  ])('revs to its redline in $gear with both driven wheels gone and the others on, $box', ({ blueprint, gear }) => {
-    const game = driveGame({ blueprint, absent: drivenWheelsOf(blueprint) });
+    { box: 'manual', blueprint: 'hatchback', gear: 'drive.gear.1', engaged: 1 },
+    { box: 'manual', blueprint: 'hatchback', gear: 'drive.gear-reverse', engaged: -1 },
+    { box: 'automatic', blueprint: 'police_car', gear: 'drive.gear.1', engaged: 1 },
+    { box: 'automatic', blueprint: 'police_car', gear: 'drive.gear-reverse', engaged: -1 },
+  ])('revs to its redline in $gear, rolling on its other wheels with the driven ones gone, $box', (each) => {
+    const { blueprint, gear, engaged } = each;
+    const game = carGame(blueprint, STEEP_ALONG, { absent: drivenWheelsOf(blueprint) });
     const car = carModelOf(registry, vehicleOf(game));
     expect(car.wheels.length).toBeGreaterThan(0);
     expect(car.drive!.legs.length).toBeGreaterThan(0);
     sit(game);
-    holdStarter(game);
+    game.press('drive.brake');
+    game.frames(5 * PHYSICS_RATE);
+    stop(game);
+    startEngine(game);
+    game.tap('drive.handbrake');
+    game.until(() => speed(game) > 1, 10 * PHYSICS_RATE);
+    const [from] = middle(game);
     expect(revsAtFullPedal(game, gear)).toBe(engineFor(game).redlineRevs);
+    expect(powertrain(game)?.gear).toBe(engaged);
+    expect(middle(game)[0]).toBeGreaterThan(from + 1);
     expect(running(game)).toBe(true);
   });
 
@@ -314,25 +329,6 @@ describe('an engine that turns no wheel', () => {
     game.press('drive.throttle');
     game.until(() => speed(game) > 1, 10 * PHYSICS_RATE);
     expect(running(game)).toBe(true);
-  });
-
-  it('pulls away with a manual box fitted to an engine started without one, gear and throttle at once', () => {
-    const game = driveGame({ blueprint: 'hatchback' });
-    const whole = vehicleOf(game);
-    const without = new Set(gearboxOf('hatchback'));
-    game.inventory.vehicles.replace(registry, game.id, {
-      ...whole,
-      fittings: whole.fittings.filter(({ id }) => !without.has(id)),
-    });
-    sit(game);
-    holdStarter(game);
-    expect(running(game)).toBe(true);
-    game.inventory.vehicles.replace(registry, game.id, { ...vehicleOf(game), fittings: whole.fittings });
-    game.tap('drive.gear.1');
-    game.press('drive.throttle');
-    game.frames(5 * PHYSICS_RATE);
-    expect(running(game)).toBe(true);
-    expect(speed(game)).toBeGreaterThan(1);
   });
 
   it('wakes a body of the new mass once the spare wheel has left its carrier', () => {
