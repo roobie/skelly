@@ -11,7 +11,7 @@ import {
   supplyShare,
   toggleLight,
 } from '@skelly/engine/inventory';
-import { type ItemLook, itemLook } from '@skelly/presentation/internal/render/itemLook.ts';
+import { compositionKey, type ItemLook, itemLook, partMarks } from '@skelly/presentation/internal/render/itemLook.ts';
 import { ItemPictures } from '@skelly/presentation/internal/render/itemPictures.ts';
 import {
   applyItemStateLook,
@@ -252,6 +252,50 @@ it('keeps battery level text-only while activation changes the still cache withi
   pictures.picture(item);
   expect(paint).toHaveBeenCalledTimes(2);
   pictures.dispose();
+});
+
+it('shows a vehicle part by marks and ordinary kit sharing its model by tint', () => {
+  const base = baseRegistry();
+  const part = [...base.items.values()].find((def) => def.vehicle)!;
+  const kit = { ...part, id: 'fixture_kit', vehicle: undefined };
+  const registry = { ...base, items: new Map([...base.items, [kit.id, kit]]) };
+  const factory = new ItemFactory();
+  const look = (type: string) => itemLook(registry, factory.create(registry, type, 1, { condition: 0.2 }))!;
+  expect(look(part.id).state?.marks).toBeDefined();
+  expect(look(part.id).state?.wear).toBeUndefined();
+  expect(look(kit.id).state?.marks).toBeUndefined();
+  expect(look(kit.id).state?.wear).toBeDefined();
+});
+
+it('keeps a part’s marks in place as its band follows its condition, and lays them differently on other parts', () => {
+  const registry = baseRegistry();
+  const type = [...registry.items.values()].find((def) => def.vehicle)!.id;
+  const inventory = new Inventory(registry);
+  const [first, ...others] = Array.from({ length: 8 }, () => inventory.create(type));
+  expect(inventory.add(first!, { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
+  const marks = () => partMarks(registry, first!)!;
+  const pristine = marks();
+  expect(inventory.changeCondition(first!.uid, -0.9)).toBe(true);
+  expect(marks().offsets).toEqual(pristine.offsets);
+  expect(marks().band).toBeLessThan(pristine.band);
+  const laid = new Set([first!, ...others].map((item) => String(partMarks(registry, item)!.offsets)));
+  expect(laid.size).toBeGreaterThan(1);
+});
+
+it('shares the undecorated mesh across states but not across what is fitted', () => {
+  const base = baseRegistry();
+  const parentDef = [...base.items.values()].find((def) => def.firearm && def.twoHanded && def.lightMountSite)!;
+  const childDef = [...base.items.values()].find((def) => def.lightMount?.kind === parentDef.lightMountSite!.kind)!;
+  const inventory = new Inventory(base);
+  const parent = inventory.create(parentDef.id);
+  const bare = itemLook(base, parent)!;
+  inventory.fitSlot(parent, LIGHT_MOUNT_SLOT, inventory.create(childDef.id));
+  const fitted = itemLook(base, parent)!;
+  parent.condition = 0.2;
+  const worn = itemLook(base, parent)!;
+  expect(worn.key).not.toBe(fitted.key);
+  expect(compositionKey(worn)).toBe(compositionKey(fitted));
+  expect(compositionKey(fitted)).not.toBe(compositionKey(bare));
 });
 
 it('keys fitted child wear independently and applies it only inside the named child group', () => {

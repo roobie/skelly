@@ -26,7 +26,7 @@ import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { bundledAssetUrl, type PackAssetFiles } from '../presentation/bundledAssets.ts';
 import { asParseFailure, type Cancel, type FetchRetry, retrying } from './fetchRetry.ts';
 import { type ActionPartPath, actionPartPaths, cloneHeldModel, type HeldModel, namedNodes } from './firearmModel.ts';
-import type { ItemLook, ItemLookSlot } from './itemLook.ts';
+import { compositionKey, type ItemLook, type ItemLookSlot } from './itemLook.ts';
 import { fittedStateGroup, forgetStateLook } from './itemStateLook.ts';
 import { applyModelMaterials } from './modelMaterials.ts';
 
@@ -298,7 +298,7 @@ export class ModelLibrary {
   version = 0;
   private readonly ready = new Map<string, Prepared & { actionParts: readonly ActionPartPath[] }>();
   private readonly skins = new Map<string, Object3D>();
-  /** Composed ground looks by `ItemLook.key`, so piles build each distinct look once. */
+  /** Undecorated ground meshes by `compositionKey`, so items that differ only in state are built once. */
   private readonly composedGround = new Map<string, Object3D>();
   private readonly pending: [ModelDef, string][];
   private next = 0;
@@ -511,10 +511,11 @@ export class ModelLibrary {
     return root;
   }
 
-  /** An item's look on the ground, resting on y = 0 with whatever is fitted; built once per look. */
+  /** An item's look on the ground, resting on y = 0 with whatever is fitted; built once per composition. */
   groundLook(look: ItemLook): Object3D | undefined {
     this.requestLook(look);
-    const cached = this.composedGround.get(look.key);
+    const composition = compositionKey(look);
+    const cached = this.composedGround.get(composition);
     if (cached) {
       return cached.clone();
     }
@@ -530,7 +531,7 @@ export class ModelLibrary {
       frame.position.y -= visibleBounds(root).min.y;
     }
     if (look.slots.every((slot) => slot.model === undefined || this.ready.has(slot.model))) {
-      this.composedGround.set(look.key, root); // A part still loading would leave this look incomplete.
+      this.composedGround.set(composition, root); // A part still loading would leave this look incomplete.
     }
     return root.clone();
   }
