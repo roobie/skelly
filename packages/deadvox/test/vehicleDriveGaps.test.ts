@@ -125,6 +125,31 @@ describe('what is missing for a factory build to drive', () => {
     );
   });
 
+  it('walks no route over a build whose drive links admission refuses, as they may loop', () => {
+    const content = sharedRegistry();
+    const build = parker(content)('hatchback', ['front_wheel_near', 'front_wheel_far']).vehicle();
+    // The walk back to the engine never ends on a loop, and no timeout stops it, so the link counts who reads it.
+    let reads = 0;
+    const looped = build.sites.map((site) =>
+      site.id === 'gearbox'
+        ? {
+            ...site,
+            drive: {
+              ...site.drive!,
+              get from(): string {
+                reads += 1;
+                if (reads > 10_000) {
+                  throw new Error('The walk went round the loop');
+                }
+                return 'front_strut_near';
+              },
+            },
+          }
+        : site,
+    );
+    expect(missingForDrive(content, { ...build, sites: looped })).toBeUndefined();
+  });
+
   it('names the shortest way, its wheels as alternatives, and otherwise the first in site order', () => {
     const base = sharedRegistry();
     const factory = base.vehicleBlueprints.get('hatchback')!;

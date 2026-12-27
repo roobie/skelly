@@ -10,6 +10,7 @@ read_if:
   - you pick a real vehicle as the reference for a new one
   - you change what a fuel tank holds, or fill a parked vehicle's tank
   - you change what an engine burns, when it stops, or why a car refuses to start
+  - you change what "Work on" says a vehicle lacks to drive
   - you change what a start takes from a battery, or how a running engine charges it
   - you fit a part that draws a fuel cap, or change which tank a cap fills
   - you stow a vessel in a vehicle's load-out, or change how full a stowed vessel comes
@@ -313,12 +314,16 @@ brakes letting it roll, and with no wheels for nothing, as it would drop on its 
 
 So a running engine can still move nothing, and "Work on" judges that apart from the starter: under the starter's
 refusal it names what a factory build lacks to drive. A car with any driven wheel or track gets no such line, however
-badly it goes, as the line answers only why nothing moves. It names one way back, the shortest, since a list of every
-part gone would not say which to fetch first; where equally short ways differ only in the wheel or track they end at,
-each is offered. A way counts only if the build as it stands with just those parts added drives by the simulation's own
-judgement, so the line never promises what fitting would not give. An empty place it names is marked where "Work on"
-lists one; a part nothing can put back yet is named in the line alone. A build from no blueprint has no factory build to
-go back to. See `packages/engine/src/core/vehicleDriveGaps.ts`, `missingForDrive`.
+badly it goes, as the line answers only why nothing moves. It names one way back, the shortest verified factory route,
+since a list of every part gone would not say which to fetch first. A route goes through the first carrier the factory's
+drive reaches each wheel or track by, so it is not promised to be the fewest places there could be: finding that would
+take a planner for conversions no factory build makes. Where equally short routes differ only in the wheel or track they
+end at, each is offered. A route counts only if the build as it stands with just those parts added drives by the
+simulation's own judgement, so the line never promises what fitting would not give. An empty place it names is marked
+where "Work on" lists one, and a place any one of several would do is marked apart from one that is needed, so no option
+reads as a requirement once the line is out of view. A part nothing can put back yet is named in the line alone. A build
+from no blueprint has no factory build to go back to. See `packages/engine/src/core/vehicleDriveGaps.ts`,
+`missingForDrive`.
 
 ### A car starts on its battery
 

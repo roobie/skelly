@@ -14,7 +14,7 @@ export interface DrivePlace {
   readonly part: string;
 }
 
-/** The fewest empty places to fill so that the build drives. */
+/** The empty places of the shortest verified factory route: filling them lets the build drive. */
 export interface MissingForDrive {
   /** The places needed whatever else is chosen, from the engine towards the ground, supports before what they carry. */
   readonly shared: readonly DrivePlace[];
@@ -40,7 +40,11 @@ const reachOf = (sites: readonly DriveSite[], parts: readonly DriveFitting[]) =>
 const drives = (reach: ReturnType<typeof reachOf>): boolean =>
   reach !== undefined && drivesAWheel([...reach.roadWheels, ...reach.runs].map(({ leg }) => leg));
 
-/** The wheels and bands the factory build drives, each with the part whose final drive turns it. */
+/**
+ * The wheels and bands the factory build drives, each with the first part whose final drive the factory's drive reaches
+ * it by. A route goes through that carrier alone, so one that another carrier could give in fewer places is not looked
+ * for.
+ */
 const drivenEnds = (factory: readonly DriveFitting[]) => {
   const reach = reachOf(factory, factory);
   const ends = [
@@ -72,16 +76,19 @@ const differInEnd = (a: Route, b: Route): boolean => {
 };
 
 /**
- * The shortest verified way for a build to drive again, or nothing for one that drives already, or has no factory
- * blueprint to say what its empty places take, or has no factory part that would help. Each candidate is a wheel or
- * band the factory drives, the places on its drive back to the engine and everything those rest on; it counts only if
- * the build with its own parts and just those added drives, so an unrelated part that does not fit hides nothing.
+ * The shortest verified factory route for a build to drive again, or nothing for one that drives already, or whose own
+ * drive admission refuses, or has no factory blueprint to say what its empty places take, or has no factory part that
+ * would help. Each candidate is a wheel or band the factory drives, the places on its drive back to the engine and
+ * everything those rest on; it counts only if the build with its own parts and just those added drives, so an unrelated
+ * part that does not fit hides nothing.
  */
 export const missingForDrive = (registry: Registry, vehicle: VehicleInstance): MissingForDrive | undefined => {
   const fitted = vehicle.fittings.map(({ item, ...fitting }) =>
     driveFittingOf(registry, { ...fitting, part: item.type }),
   );
-  if (drives(reachOf(vehicle.sites, fitted))) {
+  const live = reachOf(vehicle.sites, fitted);
+  // No route is walked over links admission refuses: they may loop.
+  if (!live || drives(live)) {
     return undefined;
   }
   const factory = registry.vehicleBlueprints.get(vehicle.blueprint ?? '')?.fittings;
@@ -95,7 +102,7 @@ export const missingForDrive = (registry: Registry, vehicle: VehicleInstance): M
   /** The empty places on the way from the engine to `end` driven by `carrier`, or none known where one has no part. */
   const routeTo = (end: string, carrier: string): Route | undefined => {
     const chain: string[] = [];
-    // Admission of the live build refuses loops in the sites' links.
+    // The live build's drive was admitted above, which refuses loops in the sites' links, so the walk ends.
     for (let at: string | undefined = carrier; at !== undefined; at = siteOf.get(at)?.site.drive?.from) {
       chain.unshift(at);
     }
