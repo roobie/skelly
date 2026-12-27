@@ -113,15 +113,16 @@ vWearNormal = normal;
 const FRAGMENT_HEAD = /* glsl */ `
 #define PART_WEAR
 ${VARYINGS}
-uniform vec4 wearRim;
-uniform vec4 wearCore;
-uniform vec4 wearFloor;
-uniform float wearChip;
-uniform float wearPatch;
-uniform float wearLowBias;
-uniform float wearRoughness;
-uniform float wearMetalness;
-uniform float wearCoat;
+uniform vec4 wearRecipe[5];
+#define wearRim wearRecipe[0]
+#define wearCore wearRecipe[1]
+#define wearFloor wearRecipe[2]
+#define wearChip wearRecipe[3].x
+#define wearPatch wearRecipe[3].y
+#define wearLowBias wearRecipe[3].z
+#define wearRoughness wearRecipe[3].w
+#define wearMetalness wearRecipe[4].x
+#define wearCoat wearRecipe[4].y
 float partWearCoat = 0.0;
 float wearHash(ivec3 cell) {
   uvec3 q = uvec3(cell) * uvec3(1597334673u, 3812015801u, 2798796415u);
@@ -179,9 +180,26 @@ if (vWearField.z > 0.0) {
 const VERTEX_HOOK = '#include <begin_vertex>';
 const SURFACE_HOOK = '#include <emissivemap_fragment>';
 
-const pigment = ({ color, mix }: SurfaceRecipe['rim']): { value: number[] } => ({
-  value: [...new Color(color).toArray(), mix],
-});
+const pigment = ({ color, mix }: SurfaceRecipe['rim']): number[] => [...new Color(color).toArray(), mix];
+
+/**
+ * A recipe's numbers in one uniform array, because three sends each of a material's uniforms in a GL call of its own
+ * at every change of material, and a yard of parts changes material hundreds of times a frame.
+ */
+const packed = (recipe: SurfaceRecipe): Float32Array =>
+  Float32Array.of(
+    ...pigment(recipe.rim),
+    ...pigment(recipe.core),
+    ...pigment(recipe.floor),
+    recipe.chipMetres,
+    recipe.patchMetres,
+    recipe.lowBias,
+    recipe.roughness,
+    recipe.metalness,
+    recipe.coat,
+    0,
+    0,
+  );
 
 /** One program for every recipe, whose numbers are uniforms. */
 export const partWear = materialPatch({
@@ -192,17 +210,7 @@ export const partWear = materialPatch({
     if (recipe === undefined) {
       return;
     }
-    Object.assign(shader.uniforms, {
-      wearRim: pigment(recipe.rim),
-      wearCore: pigment(recipe.core),
-      wearFloor: pigment(recipe.floor),
-      wearChip: { value: recipe.chipMetres },
-      wearPatch: { value: recipe.patchMetres },
-      wearLowBias: { value: recipe.lowBias },
-      wearRoughness: { value: recipe.roughness },
-      wearMetalness: { value: recipe.metalness },
-      wearCoat: { value: recipe.coat },
-    });
+    shader.uniforms.wearRecipe = { value: packed(recipe) };
     shader.vertexShader = replaceHook(
       `attribute vec4 ${WEAR_ATTRIBUTE};\n${VARYINGS}${shader.vertexShader}`,
       VERTEX_HOOK,

@@ -566,9 +566,9 @@ it('draws every recipe with one program and each surface with its own recipe’s
   const [painted, cloth] = dress(0.05);
   const [repainted, unchanged] = dress(0.3);
   expect(cloth!.program).toBe(painted!.program);
-  expect(repainted!.uniforms.wearChip!.value).not.toBe(painted!.uniforms.wearChip!.value);
+  expect(repainted!.uniforms.wearRecipe!.value).not.toEqual(painted!.uniforms.wearRecipe!.value);
   expect(unchanged!.uniforms).toEqual(cloth!.uniforms);
-  expect(cloth!.uniforms.wearChip!.value).not.toBe(painted!.uniforms.wearChip!.value);
+  expect(cloth!.uniforms.wearRecipe!.value).not.toEqual(painted!.uniforms.wearRecipe!.value);
 });
 
 it('draws a painter’s marked surfaces with one retained material per look, giving each model back as it was', () => {
