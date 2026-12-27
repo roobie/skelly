@@ -794,7 +794,8 @@ const vehiclePartKind = ({ vehiclePartKinds }: Registry, capabilities: readonly 
 /** Whether the part moves only with lifting gear: its model's mass is over what its kind's row lets hands take. */
 export const needsLiftingGear = (registry: Registry, part: string): boolean => {
   const item = registry.items.get(part)!;
-  const kind = vehiclePartKind(registry, item.vehicle!.capabilities);
+  // What a player offers as a spare need be no vehicle part at all.
+  const kind = item.vehicle && vehiclePartKind(registry, item.vehicle.capabilities);
   return kind !== undefined && modelMassKg({ parts: registry.models.get(item.model!)!.parts! }) > kind.handKilograms;
 };
 
