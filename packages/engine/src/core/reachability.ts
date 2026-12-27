@@ -243,7 +243,7 @@ interface ClosureState {
   readonly handheldTopTwo: Map<string, TopTwoTracker>;
   readonly workstationTopTwo: Map<string, TopTwoTracker>;
   readonly executableRecipes: Set<string>;
-  replenishing: { readonly items: Set<string>; readonly liquids: Set<string> };
+  replenishing: { readonly items: Set<string>; readonly pristineItems: Set<string>; readonly liquids: Set<string> };
   power: PowerEvaluation;
   lastDirectCableCount: number;
   lastMarginalCableCount: number;
@@ -615,6 +615,7 @@ const toConstructiveView = (
   executableRecipes: overrides?.executableRecipes ?? state.executableRecipes,
   skills: overrides?.skills ?? state.skills,
   replenishingItems: state.replenishing.items,
+  replenishingPristineItems: state.replenishing.pristineItems,
   replenishingLiquids: state.replenishing.liquids,
   power: state.power,
   preserveSoleItems,
@@ -2645,8 +2646,9 @@ const computeReplenishingPool = (
   world: WorldSources,
   state: ClosureState,
   scopeRecipeMap: ReadonlyMap<string, RecipeDef>,
-): { readonly items: Set<string>; readonly liquids: Set<string> } => {
+): { readonly items: Set<string>; readonly pristineItems: Set<string>; readonly liquids: Set<string> } => {
   const items = new Set<string>();
+  const pristineItems = new Set<string>();
   const liquids = new Set<string>();
   const itemQueue: string[] = [];
   const pendingRecipes = new Set<string>();
@@ -2671,8 +2673,23 @@ const computeReplenishingPool = (
     enqueueExecutable(index.recipesByInputLiquid.get(liquid));
   };
 
-  const addItem = (id: string | undefined) => {
-    if (id === undefined || !state.items.has(id) || items.has(id)) {
+  const enqueueConsumableDeviceRecipes = (id: string) => {
+    for (const devId of index.devicesAcceptingConsumable.get(id) ?? []) {
+      const dev = index.registry.items.get(devId);
+      for (const quality of Object.keys(dev?.tool?.qualities ?? {})) {
+        enqueueExecutable(index.recipesByQuality.get(quality));
+      }
+    }
+  };
+
+  const addItem = (id: string | undefined, pristine = true) => {
+    if (id === undefined || !state.items.has(id)) {
+      return;
+    }
+    if (pristine) {
+      pristineItems.add(id);
+    }
+    if (items.has(id)) {
       return;
     }
     items.add(id);
@@ -2682,12 +2699,7 @@ const computeReplenishingPool = (
       addLiquid(liquid);
     }
     enqueueExecutable(index.recipesByInputItem.get(id));
-    for (const devId of index.devicesAcceptingConsumable.get(id) ?? []) {
-      const dev = index.registry.items.get(devId);
-      for (const quality of Object.keys(dev?.tool?.qualities ?? {})) {
-        enqueueExecutable(index.recipesByQuality.get(quality));
-      }
-    }
+    enqueueConsumableDeviceRecipes(id);
     enqueueReplenishingToolAndBookEffects({
       index,
       state,
@@ -2702,7 +2714,7 @@ const computeReplenishingPool = (
   };
 
   for (const id of world.replenishingItems) {
-    addItem(id);
+    addItem(id, world.replenishingPristineItems.has(id));
   }
   enqueueExecutable(index.recipesNoInputs);
 
@@ -2725,7 +2737,7 @@ const computeReplenishingPool = (
       });
     }
   }
-  return { items, liquids };
+  return { items, pristineItems, liquids };
 };
 
 const sumLiquidWithoutKey = (bySource: ReadonlyMap<string, number> | undefined, skipKey: string): number => {
@@ -3990,7 +4002,11 @@ const createClosureStateAndWorklist = (params: {
     handheldTopTwo: new Map(),
     workstationTopTwo: new Map(),
     executableRecipes: new Set(),
-    replenishing: { items: new Set(world.replenishingItems), liquids: new Set() },
+    replenishing: {
+      items: new Set(world.replenishingItems),
+      pristineItems: new Set(world.replenishingPristineItems),
+      liquids: new Set(),
+    },
     power: {
       operationalMachines: new Set(),
       operationalChargers: new Set(),
@@ -7846,6 +7862,7 @@ const buildStandaloneSinkConstructiveView = (params: {
   executableRecipes: params.executableRecipeIds,
   skills: params.skills,
   replenishingItems: params.world.replenishingItems,
+  replenishingPristineItems: params.world.replenishingPristineItems,
   replenishingLiquids: new Set(),
   power: params.power ?? synthesizeStandalonePower(params.operationalMachines),
 });

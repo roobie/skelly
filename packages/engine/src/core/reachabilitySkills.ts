@@ -1464,8 +1464,15 @@ export const recipeOperatingResourcesUnconditionallyReplenish = (params: {
 
 // ---- Shared ResidualWorldPoolSnapshot, SkillClosureView & MutableFinitePool ----
 
+export interface ReplenishingPool {
+  readonly items: ReadonlySet<string>;
+  readonly pristineItems: ReadonlySet<string>;
+  readonly liquids: ReadonlySet<string>;
+}
+
 export interface ResidualWorldPoolSnapshot {
   readonly items: ReadonlyMap<string, number>;
+  readonly pristineItems: ReadonlyMap<string, number>;
   readonly liquids: ReadonlyMap<string, number>;
   readonly removableFurniture: ReadonlyMap<string, number>;
   readonly fixedFurniture: ReadonlyMap<string, number>;
@@ -1580,6 +1587,8 @@ interface MutableFinitePool {
   readonly committedChoiceCounts: Map<string, number>;
   readonly unlockedConditionals: Set<number>;
   readonly damagedItems: Map<string, DamagedItemSlot[]>;
+  /** Exact pristine (`condition >= 1`) counts for items that also have an infinite damaged slot. */
+  readonly pristineItems: Map<string, number>;
   readonly damagedFurniture: Map<string, DamagedFurnitureSlot[]>;
   readonly damagedBlocks: Map<string, DamagedBlockSlot[]>;
   readonly embeddedDonors: EmbeddedDonorPoolEntry[];
@@ -1620,6 +1629,7 @@ const cloneFinitePool = (pool: MutableFinitePool): MutableFinitePool => ({
   committedChoiceCounts: new Map(pool.committedChoiceCounts),
   unlockedConditionals: new Set(pool.unlockedConditionals),
   damagedItems: new Map([...pool.damagedItems].map(([k, list]) => [k, list.map((s) => ({ ...s }))])),
+  pristineItems: new Map(pool.pristineItems),
   damagedFurniture: new Map([...pool.damagedFurniture].map(([k, list]) => [k, list.map((s) => ({ ...s }))])),
   damagedBlocks: new Map([...pool.damagedBlocks].map(([k, list]) => [k, list.map((s) => ({ ...s }))])),
   embeddedDonors: pool.embeddedDonors.map((d) => ({ ...d, liquids: d.liquids })),
@@ -2545,9 +2555,71 @@ const poolCablesAfterPartNeeds = (
   return total;
 };
 
+const hasInfiniteDamagedSlot = (slots: readonly { readonly count: number }[] | undefined): boolean =>
+  slots?.some((s) => s.count === Number.POSITIVE_INFINITY) ?? false;
+
+const addPoolPristineIfTracked = (pool: MutableFinitePool, itemId: string, delta: number): void => {
+  if (delta <= 0 || !hasInfiniteDamagedSlot(pool.damagedItems.get(itemId))) {
+    return;
+  }
+  const cur = pool.pristineItems.get(itemId) ?? 0;
+  if (cur === Number.POSITIVE_INFINITY) {
+    return;
+  }
+  pool.pristineItems.set(itemId, addBoundedBinCount(cur, delta));
+};
+
+const spendPoolPristineIfTracked = (pool: MutableFinitePool, itemId: string, amount: number): boolean => {
+  if (amount <= 0 || !hasInfiniteDamagedSlot(pool.damagedItems.get(itemId))) {
+    return true;
+  }
+  const cur = pool.pristineItems.get(itemId) ?? 0;
+  if (cur === Number.POSITIVE_INFINITY) {
+    return true;
+  }
+  if (cur < amount) {
+    return false;
+  }
+  const next = cur - amount;
+  if (next <= 0) {
+    pool.pristineItems.delete(itemId);
+  } else {
+    pool.pristineItems.set(itemId, next);
+  }
+  return true;
+};
+
+const explicitPoolPristineCount = (
+  total: number,
+  slots: readonly DamagedItemSlot[] | undefined,
+  pristineItems: ReadonlyMap<string, number>,
+  itemId: string,
+): number => {
+  if (total <= 0) {
+    return 0;
+  }
+  let finiteDamaged = 0;
+  let hasInfDamaged = false;
+  for (const s of slots ?? []) {
+    if (s.count === Number.POSITIVE_INFINITY) {
+      hasInfDamaged = true;
+    } else {
+      finiteDamaged += s.count;
+    }
+  }
+  if (hasInfDamaged) {
+    return pristineItems.get(itemId) ?? 0;
+  }
+  if (total === Number.POSITIVE_INFINITY) {
+    return Number.POSITIVE_INFINITY;
+  }
+  return Math.max(0, total - finiteDamaged);
+};
+
 const collectAvailablePoolConditions = (
   total: number,
   slots: readonly DamagedItemSlot[],
+  explicitPristine?: number | undefined,
 ): { readonly cond: number; readonly maxInc: boolean; count: number }[] | 'infinite-pristine' => {
   let hasInfDamaged = false;
   let finiteDamaged = 0;
@@ -2560,8 +2632,18 @@ const collectAvailablePoolConditions = (
     }
     available.push({ cond: slotUpperCondition(s), maxInc: slotMaxInclusive(s), count: s.count });
   }
+  if (hasInfDamaged) {
+    const pristine = explicitPristine ?? 0;
+    if (pristine === Number.POSITIVE_INFINITY) {
+      return 'infinite-pristine';
+    }
+    if (pristine > 0) {
+      available.push({ cond: 1, maxInc: true, count: pristine });
+    }
+    return available;
+  }
   if (total === Number.POSITIVE_INFINITY) {
-    return hasInfDamaged ? available : 'infinite-pristine';
+    return 'infinite-pristine';
   }
   const pristine = Math.max(0, total - finiteDamaged);
   if (pristine > 0) {
@@ -2586,7 +2668,7 @@ const poolMeetsItemConditionReqs = (
   if (slots.length === 0) {
     return true;
   }
-  const available = collectAvailablePoolConditions(total, slots);
+  const available = collectAvailablePoolConditions(total, slots, pool.pristineItems.get(itemId));
   if (available === 'infinite-pristine') {
     return true;
   }
@@ -2629,7 +2711,14 @@ const decrementPoolDamagedSlot = (
   }
 };
 
-const poolHasPristineCopy = (total: number, list: readonly DamagedItemSlot[]): boolean => {
+const poolHasPristineCopy = (
+  total: number,
+  list: readonly DamagedItemSlot[],
+  explicitPristine?: number | undefined,
+): boolean => {
+  if (hasInfiniteDamagedSlot(list)) {
+    return (explicitPristine ?? 0) >= 1;
+  }
   if (total === Number.POSITIVE_INFINITY) {
     return true;
   }
@@ -2693,10 +2782,11 @@ const filterParetoMinimalPoolNonCellCandidates = (
 const paretoMinimalQualifyingPoolNonCellCandidates = (params: {
   readonly total: number;
   readonly list: readonly DamagedItemSlot[];
+  readonly explicitPristine?: number | undefined;
   readonly minCondition: number;
   readonly ignoreLowCond: boolean;
 }): PoolNonCellSpendCandidate[] => {
-  const { total, list, minCondition, ignoreLowCond } = params;
+  const { total, list, explicitPristine, minCondition, ignoreLowCond } = params;
   const qualifying: PoolNonCellSpendCandidate[] = [];
   for (const slot of list) {
     if (slot.count > 0 && conditionMeetsMinimum(slotUpperCondition(slot), minCondition, slotMaxInclusive(slot))) {
@@ -2708,7 +2798,7 @@ const paretoMinimalQualifyingPoolNonCellCandidates = (params: {
       });
     }
   }
-  if (poolHasPristineCopy(total, list)) {
+  if (poolHasPristineCopy(total, list, explicitPristine)) {
     qualifying.push({ slot: undefined, condMin: 1, condMax: 1, maxInc: true });
   }
   return filterParetoMinimalPoolNonCellCandidates(qualifying, ignoreLowCond);
@@ -2788,7 +2878,8 @@ const poolItemBinStateSignature = (pool: MutableFinitePool, itemId: string): str
     .map(formatDamagedItemSlot)
     .sort(compareCodeUnits)
     .join(',');
-  return `${cells}|${dmgs}`;
+  const pristine = pool.pristineItems.get(itemId);
+  return pristine === undefined ? `${cells}|${dmgs}` : `${cells}|${dmgs}|p:${pristine}`;
 };
 
 const poolItemsBinStateSignature = (pool: MutableFinitePool, itemIds: readonly string[]): string =>
@@ -2813,7 +2904,11 @@ const spendChosenPoolCellBinForItem = (pool: MutableFinitePool, itemId: string, 
       }
     }
   }
-  if (!poolCellBinIsPristine(match)) {
+  if (poolCellBinIsPristine(match)) {
+    if (!spendPoolPristineIfTracked(pool, itemId, 1)) {
+      return false;
+    }
+  } else {
     decrementMatchingPoolDamagedSlot({
       pool,
       itemId,
@@ -2849,6 +2944,8 @@ const spendChosenPoolNonCellCandidate = (
       return false;
     }
     decrementPoolDamagedSlot(pool, itemId, list, match);
+  } else if (!spendPoolPristineIfTracked(pool, itemId, 1)) {
+    return false;
   }
   return spendPoolItemUnclamped(pool, itemId, 1);
 };
@@ -2922,7 +3019,13 @@ const appendPoolNonCellServicePartBranches = (params: {
   readonly out: PoolServiceRepairBranch[];
 }): boolean => {
   const { branch, itemId, total, list, minCondition, ignoreLowCond, trackedItemIds, seen, out } = params;
-  const candidates = paretoMinimalQualifyingPoolNonCellCandidates({ total, list, minCondition, ignoreLowCond });
+  const candidates = paretoMinimalQualifyingPoolNonCellCandidates({
+    total,
+    list,
+    explicitPristine: branch.pool.pristineItems.get(itemId),
+    minCondition,
+    ignoreLowCond,
+  });
   for (let i = 0; i < candidates.length; i += 1) {
     const cand = candidates[i]!;
     const childPool = i === candidates.length - 1 ? branch.pool : cloneFinitePool(branch.pool);
@@ -3128,7 +3231,13 @@ const expandPoolFrontierSingleDualNonCellUnit = (params: {
     }
     return false;
   }
-  const cands = paretoMinimalQualifyingPoolNonCellCandidates({ total, list, minCondition: 0, ignoreLowCond: false });
+  const cands = paretoMinimalQualifyingPoolNonCellCandidates({
+    total,
+    list,
+    explicitPristine: entry.pool.pristineItems.get(itemId),
+    minCondition: 0,
+    ignoreLowCond: false,
+  });
   for (let i = 0; i < cands.length; i += 1) {
     const child = i === cands.length - 1 ? entry.pool : cloneFinitePool(entry.pool);
     if (
@@ -3658,6 +3767,9 @@ const creditItemToPool = (params: {
   }
   if (!cone || cone.items.has(itemId)) {
     addStock(pool.stock, itemId, count);
+    if ((condition ?? 1) >= 1 && maxInclusive !== false) {
+      addPoolPristineIfTracked(pool, itemId, count);
+    }
   }
   const def = index.registry.items.get(itemId);
   if (!def) {
@@ -3707,6 +3819,9 @@ const applyLootOptionItemsToPool = (params: {
     const total = scaleRollAmount(entry.count, rolls);
     if (!cone || cone.items.has(entry.item)) {
       addStock(pool.stock, entry.item, total);
+      if ((entry.condition ?? 1) >= 1 && entry.maxInclusive !== false) {
+        addPoolPristineIfTracked(pool, entry.item, total);
+      }
     }
     creditConsumableToPool({
       index,
@@ -3853,6 +3968,9 @@ const applyVariantResourcesToPool = (params: {
     const total = scaleRollAmount(entry.count, multiplier);
     if (!cone || cone.items.has(entry.item)) {
       addStock(pool.stock, entry.item, total);
+      if ((entry.condition ?? 1) >= 1 && entry.maxInclusive !== false) {
+        addPoolPristineIfTracked(pool, entry.item, total);
+      }
     }
     creditConsumableToPool({
       index,
@@ -4153,7 +4271,7 @@ interface ConeBuildCtx {
   readonly world: WorldSources;
   readonly state: SkillClosureView;
   readonly executableRecipes: readonly RecipeDef[];
-  readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+  readonly replenishing: ReplenishingPool;
   readonly recipesByOutputItem: ReadonlyMap<string, readonly RecipeDef[]>;
   readonly recipesByOutputEntity: ReadonlyMap<string, readonly RecipeDef[]>;
   readonly recipesByOutputBlock: ReadonlyMap<string, readonly RecipeDef[]>;
@@ -4358,6 +4476,9 @@ const registerConeServicePartRequirements = (
     }
     cone.serviceConditionItems.add(req.item);
     cone.damagedItems.add(req.item);
+    if (ctx.index.registry.items.get(req.item)?.consumable) {
+      cone.consumables.add(req.item);
+    }
     for (const rId of ctx.index.recipesByRepairTargetItem.get(req.item) ?? []) {
       const r = ctx.executableRecipes.find((cand) => cand.id === rId);
       if (r && isRepairRecipe(r) && r.repair?.entity === undefined && r.repair?.block === undefined) {
@@ -5310,7 +5431,7 @@ const populateBackwardCone = (
 
   const handles: ConeEnqueueHandles = {
     addItem: (id) => {
-      if (!(replenishing.items.has(id) || cone.items.has(id))) {
+      if (!(replenishing.pristineItems.has(id) || cone.items.has(id))) {
         cone.items.add(id);
         itemQueue.push(id);
       }
@@ -5784,7 +5905,7 @@ type RecipeGroupChoice =
 
 const collectSingleGroupChoices = (
   group: RecipeDef['components'][number],
-  replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> },
+  replenishing: ReplenishingPool,
   pool: MutableFinitePool,
 ): RecipeGroupChoice[] => {
   if (group.some((a) => ('item' in a ? replenishing.items.has(a.item) : replenishing.liquids.has(a.liquid)))) {
@@ -5803,7 +5924,7 @@ const collectSingleGroupChoices = (
 
 const collectSatisfiableGroupChoices = (
   recipe: RecipeDef,
-  replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> },
+  replenishing: ReplenishingPool,
   pool: MutableFinitePool,
 ): RecipeGroupChoice[][] | undefined => {
   const groupChoices: RecipeGroupChoice[][] = [];
@@ -5891,7 +6012,7 @@ const walkRecipeGroupCombinations = (params: {
 /** Enumerates EVERY satisfiable component combination available in `pool` (no arbitrary `.slice(0, 3)` or cap 8). */
 const enumerateSatisfiableRecipeInputs = (
   recipe: RecipeDef,
-  replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> },
+  replenishing: ReplenishingPool,
   pool: MutableFinitePool,
 ): AggregatedInputs[] => {
   const groupChoices = collectSatisfiableGroupChoices(recipe, replenishing, pool);
@@ -7144,6 +7265,8 @@ const repairSingleDamagedItemSlot = (params: {
       maxInclusive: nextInc,
       conditionSupport: nextSupport,
     });
+  } else {
+    addPoolPristineIfTracked(pool, itemId, 1);
   }
   const cellKey =
     targetCellKey ??
@@ -7365,12 +7488,55 @@ const projectConeEmbeddedDonors = (
   return projected;
 };
 
+const projectConePristineItems = (
+  damagedItems: ReadonlyMap<string, readonly DamagedItemSlot[]>,
+  replenishingPristineItems: ReadonlySet<string>,
+  sourcePristine: ReadonlyMap<string, number>,
+): Map<string, number> => {
+  const pristineItems = new Map<string, number>();
+  for (const [id, slots] of damagedItems) {
+    if (!hasInfiniteDamagedSlot(slots)) {
+      continue;
+    }
+    const cnt = replenishingPristineItems.has(id) ? Number.POSITIVE_INFINITY : (sourcePristine.get(id) ?? 0);
+    if (cnt > 0) {
+      pristineItems.set(id, cnt);
+    }
+  }
+  return pristineItems;
+};
+
+const projectConeConsumableCells = (
+  index: StaticReachabilityIndex,
+  basePool: MutableFinitePool,
+  cone: RelevanceCone,
+  replenishingPristineItems: ReadonlySet<string>,
+): Map<string, ConsumableCellBin[]> => {
+  const consumableCells = projectDamagedMap(basePool.consumableCells, cone.consumables);
+  for (const id of replenishingPristineItems) {
+    const def = index.registry.items.get(id);
+    if (def?.consumable && cone.consumables.has(id)) {
+      const capEnergy = batteryCapacityMicrojoules(index.registry, id);
+      const keepZero = Boolean(def.consumable.rechargeable) || index.furnitureAcceptingPart.has(id);
+      addConsumableCellBin({
+        map: consumableCells,
+        itemId: id,
+        count: Number.POSITIVE_INFINITY,
+        charge: def.consumable.capacity,
+        ...(capEnergy === undefined ? {} : { energyMicrojoules: capEnergy }),
+        keepZero,
+      });
+    }
+  }
+  return consumableCells;
+};
+
 const projectPoolForCone = (params: {
   readonly basePool: MutableFinitePool;
   readonly cone: RelevanceCone;
   readonly index: StaticReachabilityIndex;
   readonly state: SkillClosureView;
-  readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+  readonly replenishing: ReplenishingPool;
 }): MutableFinitePool => {
   const { basePool, cone, index, state, replenishing } = params;
   const stock = projectConeStockMap(basePool, cone, index, replenishing.items);
@@ -7378,24 +7544,12 @@ const projectPoolForCone = (params: {
   for (const liq of replenishing.liquids) {
     liquids.set(liq, Number.POSITIVE_INFINITY);
   }
-  const consumableCells = projectDamagedMap(basePool.consumableCells, cone.consumables);
-  for (const id of replenishing.items) {
-    const def = index.registry.items.get(id);
-    if (def?.consumable && cone.consumables.has(id)) {
-      const capEnergy = batteryCapacityMicrojoules(index.registry, id);
-      consumableCells.set(id, [
-        {
-          count: Number.POSITIVE_INFINITY,
-          charge: def.consumable.capacity,
-          ...(capEnergy === undefined ? {} : { energyMicrojoules: capEnergy }),
-        },
-      ]);
-    }
-  }
+  const consumableCells = projectConeConsumableCells(index, basePool, cone, replenishing.pristineItems);
   const { powerGenFuel, powerBatWh } = seedConeWitnessPowerMaps(state, cone);
   applyConePowerOverrides(powerGenFuel, basePool.powerGenFuel, cone.powerGenIds);
   applyConePowerOverrides(powerBatWh, basePool.powerBatWh, cone.powerBatIds);
   const damagedItems = projectDamagedMap(basePool.damagedItems, cone.damagedItems);
+  const pristineItems = projectConePristineItems(damagedItems, replenishing.pristineItems, basePool.pristineItems);
   const damagedFurniture = projectDamagedMap(basePool.damagedFurniture, cone.damagedFurniture);
   const damagedBlocks = projectDamagedMap(basePool.damagedBlocks, cone.damagedBlocks);
   const embeddedDonors = projectConeEmbeddedDonors(basePool.embeddedDonors, cone);
@@ -7416,6 +7570,7 @@ const projectPoolForCone = (params: {
     committedChoiceCounts: new Map(),
     unlockedConditionals: new Set(),
     damagedItems,
+    pristineItems,
     damagedFurniture,
     damagedBlocks,
     embeddedDonors,
@@ -7594,6 +7749,9 @@ const extractNumericPoolVector = (pool: MutableFinitePool, keys: ProjectedKeys):
   }
   for (const k of keys.powerBatKeys) {
     vec.push(canonNum(pool.powerBatWh.get(k) ?? 0));
+  }
+  for (const k of keys.damagedItemKeys) {
+    vec.push(pool.pristineItems.get(k) ?? 0);
   }
   return vec;
 };
@@ -8186,6 +8344,11 @@ export class SkillProgressionEngine {
         addDamagedItemSlot(damagedItems, itemId, bin);
       }
     }
+    const pristineItems = projectConePristineItems(
+      damagedItems,
+      world.replenishingPristineItems,
+      world.directPristineItemCaps,
+    );
     return {
       stock: this.initWorldStock(),
       liquids,
@@ -8196,6 +8359,7 @@ export class SkillProgressionEngine {
       committedChoiceCounts: new Map(),
       unlockedConditionals: new Set(),
       damagedItems,
+      pristineItems,
       damagedFurniture: this.initDamagedFurniturePool(),
       damagedBlocks: new Map(),
       embeddedDonors: this.initEmbeddedDonorsPool(),
@@ -8418,7 +8582,7 @@ export class SkillProgressionEngine {
   private isRecipeZeroFiniteCostCandidate(
     recipe: RecipeDef,
     state: SkillClosureView,
-    replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> },
+    replenishing: ReplenishingPool,
   ): boolean {
     if (Object.keys(recipe.skills).length === 0) {
       return false;
@@ -8459,7 +8623,7 @@ export class SkillProgressionEngine {
   private isUnconditionallyRepeatableAtFloor(
     recipe: RecipeDef,
     state: SkillClosureView,
-    replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> },
+    replenishing: ReplenishingPool,
   ): boolean {
     if (!this.isRecipeZeroFiniteCostCandidate(recipe, state, replenishing)) {
       return false;
@@ -8527,7 +8691,7 @@ export class SkillProgressionEngine {
   private collectRecipeRepeatableTiers(params: {
     readonly state: SkillClosureView;
     readonly executableRecipes: readonly RecipeDef[];
-    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly replenishing: ReplenishingPool;
     readonly raise: (role: string, tier: number) => void;
   }): void {
     const { state, executableRecipes, replenishing, raise } = params;
@@ -8559,7 +8723,7 @@ export class SkillProgressionEngine {
   private applyRepeatableActivities(
     state: SkillClosureView,
     executableRecipes: readonly RecipeDef[],
-    replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> },
+    replenishing: ReplenishingPool,
   ): boolean {
     const { registry } = this.index;
     let anyRaised = false;
@@ -8766,7 +8930,7 @@ export class SkillProgressionEngine {
   private seedTrainingRecipeRoleCones(params: {
     readonly state: SkillClosureView;
     readonly executableRecipes: readonly RecipeDef[];
-    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly replenishing: ReplenishingPool;
     readonly ensureRole: (role: string) => { readonly cone: RelevanceCone; maxTier: number };
   }): void {
     const { state, executableRecipes, replenishing, ensureRole } = params;
@@ -8790,7 +8954,7 @@ export class SkillProgressionEngine {
   private buildRoleCones(
     state: SkillClosureView,
     executableRecipes: readonly RecipeDef[],
-    replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> },
+    replenishing: ReplenishingPool,
   ): RelevanceCone[] {
     const { index, world } = this;
     const rev = buildReverseSourceMaps(index, world, state, executableRecipes);
@@ -9834,7 +9998,8 @@ export class SkillProgressionEngine {
     if (atCeiling) {
       return { startCond: atCeiling.condition, atCeiling };
     }
-    const hasPristine = (pool.stock.get(itemId) ?? 0) > totalDamagedItemCount(pool, itemId);
+    const hasPristine =
+      explicitPoolPristineCount(pool.stock.get(itemId) ?? 0, existingSlots, pool.pristineItems, itemId) >= 1;
     return hasPristine ? { startCond: 1, atCeiling: undefined } : undefined;
   }
 
@@ -9926,6 +10091,8 @@ export class SkillProgressionEngine {
     creditItemToPool({ index: this.index, pool: nextPool, itemId: spentCase, count: totalShots, cone });
     if (atCeiling) {
       this.decrementDamagedItemSlot(nextPool, itemId, atCeiling.condition);
+    } else if (!spendPoolPristineIfTracked(nextPool, itemId, 1)) {
+      return;
     }
     addDamagedItemSlot(nextPool.damagedItems, itemId, { count: 1, condition: nextCond });
     const rawAwards = this.eligibleShotAwardsForCalibre(cone, cal, isLongGun);
@@ -10241,6 +10408,8 @@ export class SkillProgressionEngine {
       spendStock(nextPool.stock, tokenKey, 1);
       if (atCeiling) {
         this.decrementDamagedItemSlot(nextPool, itemId, atCeiling.condition);
+      } else if (!spendPoolPristineIfTracked(nextPool, itemId, 1)) {
+        continue;
       }
       addDamagedItemSlot(nextPool.damagedItems, itemId, { count: 1, condition: nextCond });
       pushChild({ nextProg: prog, nextPool, costDelta: 0.5 });
@@ -10258,7 +10427,13 @@ export class SkillProgressionEngine {
     if (existing) {
       return { weaponCond: existing.condition, existing };
     }
-    const hasPristine = (pool.stock.get(itemId) ?? 0) > totalDamagedItemCount(pool, itemId);
+    const hasPristine =
+      explicitPoolPristineCount(
+        pool.stock.get(itemId) ?? 0,
+        pool.damagedItems.get(itemId),
+        pool.pristineItems,
+        itemId,
+      ) >= 1;
     if (hasPristine && minCondition + EPSILON < 1) {
       return { weaponCond: 1, existing: undefined };
     }
@@ -10341,6 +10516,8 @@ export class SkillProgressionEngine {
     const nextWeaponCond = weapon.weaponCond - totalWear;
     if (weapon.existing) {
       this.decrementDamagedItemSlot(nextPool, itemId, weapon.existing.condition);
+    } else if (!spendPoolPristineIfTracked(nextPool, itemId, 1)) {
+      return;
     }
     if (nextWeaponCond <= EPSILON) {
       spendPoolItem(nextPool, itemId, 1);
@@ -10925,7 +11102,7 @@ export class SkillProgressionEngine {
     readonly node: SearchNode;
     readonly cone: RelevanceCone;
     readonly state: SkillClosureView;
-    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly replenishing: ReplenishingPool;
     readonly prunedBudgets: ReadonlyMap<string, readonly LootRollOption[]>;
     readonly prunedGroups: ReadonlyMap<string, readonly PrunedChoiceVariant[]>;
     readonly floorLevels: ReadonlyMap<string, number>;
@@ -12081,7 +12258,7 @@ export class SkillProgressionEngine {
     readonly prog: ProgSnapshot;
     readonly cone: RelevanceCone;
     readonly state: SkillClosureView;
-    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly replenishing: ReplenishingPool;
     readonly skills: ReadonlyMap<string, number>;
     readonly pushChild: (child: {
       readonly nextProg: ProgSnapshot;
@@ -12148,7 +12325,7 @@ export class SkillProgressionEngine {
     readonly prog: ProgSnapshot;
     readonly cone: RelevanceCone;
     readonly state: SkillClosureView;
-    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly replenishing: ReplenishingPool;
     readonly skills: ReadonlyMap<string, number>;
     readonly pushChild: (child: {
       readonly nextProg: ProgSnapshot;
@@ -12307,7 +12484,7 @@ export class SkillProgressionEngine {
     readonly pool: MutableFinitePool;
     readonly prog: ProgSnapshot;
     readonly cone: RelevanceCone;
-    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly replenishing: ReplenishingPool;
     readonly pushChild: (child: {
       readonly nextProg: ProgSnapshot;
       readonly nextPool: MutableFinitePool;
@@ -13335,7 +13512,7 @@ export class SkillProgressionEngine {
   private createOptimisticEvaluator(params: {
     readonly cone: RelevanceCone;
     readonly state: SkillClosureView;
-    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly replenishing: ReplenishingPool;
     readonly optStock: ReadonlyMap<string, number>;
     readonly optLiquids: ReadonlyMap<string, number>;
     readonly optDamagedItems: ReadonlyMap<string, readonly DamagedItemSlot[]>;
@@ -13665,7 +13842,7 @@ export class SkillProgressionEngine {
     readonly cone: RelevanceCone;
     readonly startPool: MutableFinitePool;
     readonly state: SkillClosureView;
-    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly replenishing: ReplenishingPool;
     readonly prunedBudgets: ReadonlyMap<string, readonly LootRollOption[]>;
     readonly prunedGroups: ReadonlyMap<string, readonly PrunedChoiceVariant[]>;
     readonly initialProg: ProgSnapshot;
@@ -14483,7 +14660,7 @@ export class SkillProgressionEngine {
     readonly cur: SearchNode;
     readonly cone: RelevanceCone;
     readonly state: SkillClosureView;
-    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly replenishing: ReplenishingPool;
     readonly currentSkills: ReadonlyMap<string, number>;
     readonly makeChild: (child: {
       readonly nextProg: ProgSnapshot;
@@ -14549,7 +14726,7 @@ export class SkillProgressionEngine {
     group: RecipeDef['components'][number],
     curPool: MutableFinitePool,
     cone: RelevanceCone,
-    replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> },
+    replenishing: ReplenishingPool,
   ): { readonly targets: string[]; readonly need: number } | undefined {
     const satisfied = group.some((a) =>
       'item' in a
@@ -14624,7 +14801,7 @@ export class SkillProgressionEngine {
     readonly cur: SearchNode;
     readonly cone: RelevanceCone;
     readonly state: SkillClosureView;
-    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly replenishing: ReplenishingPool;
     readonly currentSkills: ReadonlyMap<string, number>;
   }): { readonly targets: string[]; readonly need: number }[] {
     const { recipe, cur, cone, state, replenishing, currentSkills } = params;
@@ -14693,7 +14870,7 @@ export class SkillProgressionEngine {
     readonly cur: SearchNode;
     readonly cone: RelevanceCone;
     readonly state: SkillClosureView;
-    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly replenishing: ReplenishingPool;
     readonly currentSkills: ReadonlyMap<string, number>;
     readonly producerCache: { items?: { readonly key: string; readonly node: SearchNode }[] | undefined };
     readonly makeChild: (child: {
@@ -14779,7 +14956,7 @@ export class SkillProgressionEngine {
     readonly cur: SearchNode;
     readonly cone: RelevanceCone;
     readonly state: SkillClosureView;
-    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly replenishing: ReplenishingPool;
     readonly currentSkills: ReadonlyMap<string, number>;
     readonly isUsefulAward: (a: PracticeAward) => boolean;
     readonly materializeTarget: (targetKeys: readonly string[], neededUnits: number) => SearchNode | undefined;
@@ -14865,7 +15042,7 @@ export class SkillProgressionEngine {
     readonly cur: SearchNode;
     readonly cone: RelevanceCone;
     readonly state: SkillClosureView;
-    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly replenishing: ReplenishingPool;
     readonly currentSkills: ReadonlyMap<string, number>;
     readonly materializeTarget: (targetKeys: readonly string[], neededUnits: number) => SearchNode | undefined;
   }): SearchNode | undefined {
@@ -14903,7 +15080,7 @@ export class SkillProgressionEngine {
     readonly cur: SearchNode;
     readonly cone: RelevanceCone;
     readonly state: SkillClosureView;
-    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly replenishing: ReplenishingPool;
     readonly currentSkills: ReadonlyMap<string, number>;
     readonly makeChild: (child: {
       readonly nextProg: ProgSnapshot;
@@ -14948,7 +15125,7 @@ export class SkillProgressionEngine {
   private runSoundWitness(params: {
     readonly cone: RelevanceCone;
     readonly state: SkillClosureView;
-    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly replenishing: ReplenishingPool;
     readonly prunedBudgets: ReadonlyMap<string, readonly LootRollOption[]>;
     readonly prunedGroups: ReadonlyMap<string, readonly PrunedChoiceVariant[]>;
     readonly startNode: SearchNode;
@@ -15103,7 +15280,7 @@ export class SkillProgressionEngine {
   private runExactComponentSearch(params: {
     readonly cone: RelevanceCone;
     readonly state: SkillClosureView;
-    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly replenishing: ReplenishingPool;
     readonly prunedBudgets: ReadonlyMap<string, readonly LootRollOption[]>;
     readonly prunedGroups: ReadonlyMap<string, readonly PrunedChoiceVariant[]>;
     readonly startNode: SearchNode;
@@ -15211,11 +15388,7 @@ export class SkillProgressionEngine {
     }
   }
 
-  private searchComponent(
-    cone: RelevanceCone,
-    state: SkillClosureView,
-    replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> },
-  ): boolean {
+  private searchComponent(cone: RelevanceCone, state: SkillClosureView, replenishing: ReplenishingPool): boolean {
     const prevLevels = new Map<string, number>();
     for (const role of cone.roles) {
       prevLevels.set(role, state.skills.get(role) ?? SKILL_LEVEL_MIN);
@@ -15355,6 +15528,14 @@ export class SkillProgressionEngine {
     }
     syncPoolBinMap(target.consumableCells, src.consumableCells, cone.consumables);
     syncPoolBinMap(target.damagedItems, src.damagedItems, cone.damagedItems);
+    for (const id of cone.damagedItems) {
+      const v = src.pristineItems.get(id);
+      if (v !== undefined && v > 0) {
+        target.pristineItems.set(id, v);
+      } else {
+        target.pristineItems.delete(id);
+      }
+    }
     syncPoolBinMap(target.damagedFurniture, src.damagedFurniture, cone.damagedFurniture);
     syncPoolBinMap(target.damagedBlocks, src.damagedBlocks, cone.damagedBlocks);
     syncDefinedMapKeys(target.powerGenFuel, src.powerGenFuel, cone.powerGenIds);
@@ -15416,6 +15597,7 @@ export class SkillProgressionEngine {
 
     return {
       items,
+      pristineItems: new Map(pool.pristineItems),
       liquids: new Map(pool.liquids),
       removableFurniture,
       fixedFurniture,
@@ -15527,7 +15709,7 @@ export class SkillProgressionEngine {
     readonly recipe: RecipeDef;
     readonly state: SkillClosureView;
     readonly executableRecipes: readonly RecipeDef[];
-    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly replenishing: ReplenishingPool;
     readonly relevantFiniteRoles: ReadonlySet<string>;
     readonly requiredWorkstationFurnitureId?: string | undefined;
   }): RelevanceCone | undefined {
@@ -15637,7 +15819,7 @@ export class SkillProgressionEngine {
     readonly jointCone: RelevanceCone;
     readonly relevantFiniteRoles: ReadonlySet<string>;
     readonly state: SkillClosureView;
-    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly replenishing: ReplenishingPool;
     readonly checkExecutionWitness: (exec: {
       readonly skills: ReadonlyMap<string, number>;
       readonly poolSnapshot: ResidualWorldPoolSnapshot;
@@ -15750,7 +15932,7 @@ export class SkillProgressionEngine {
     readonly recipe: RecipeDef;
     readonly state: SkillClosureView;
     readonly executableRecipes: readonly RecipeDef[];
-    readonly replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> };
+    readonly replenishing: ReplenishingPool;
     readonly relevantFiniteRoles: ReadonlySet<string>;
     readonly requiredWorkstationFurnitureId?: string | undefined;
     readonly checkExecutionWitness: (exec: {
@@ -15796,11 +15978,7 @@ export class SkillProgressionEngine {
    * Advances skills monotonically forward using currently executable activities and fresh cone searches from
    * `(repeatableFloor, basePool)`. Writes updated levels into `state.skills` and returns true iff any skill rose.
    */
-  advance(
-    state: SkillClosureView,
-    executableRecipes: readonly RecipeDef[],
-    replenishing: { readonly items: ReadonlySet<string>; readonly liquids: ReadonlySet<string> },
-  ): boolean {
+  advance(state: SkillClosureView, executableRecipes: readonly RecipeDef[], replenishing: ReplenishingPool): boolean {
     this.unprovenRoles.clear();
     const floorRaised = this.applyRepeatableActivities(state, executableRecipes, replenishing);
     if (floorRaised) {

@@ -144,6 +144,7 @@ export interface ConstructiveClosureView {
   readonly executableRecipes: ReadonlySet<string>;
   readonly skills: ReadonlyMap<string, number>;
   readonly replenishingItems: ReadonlySet<string>;
+  readonly replenishingPristineItems: ReadonlySet<string>;
   readonly replenishingLiquids: ReadonlySet<string>;
   readonly power: PowerEvaluation;
   readonly preserveSoleItems?: ReadonlySet<string> | undefined;
@@ -355,6 +356,8 @@ interface SearchState {
   readonly unlockedConditionals: Set<number>;
   readonly embeddedDonors: EmbeddedDonorState[];
   readonly damagedItems: Map<string, DamagedItemBin[]>;
+  /** Exact pristine (`condition >= 1`) counts for items that also have an infinite damaged bin. */
+  readonly pristineItems: Map<string, number>;
   readonly damagedFurniture: Map<string, DamagedTargetBin[]>;
   readonly damagedBlocks: Map<string, DamagedTargetBin[]>;
   readonly learnedRecipes: Set<string>;
@@ -1249,6 +1252,7 @@ const cloneSearchState = (s: SearchState): SearchState => ({
   unlockedConditionals: new Set(s.unlockedConditionals),
   embeddedDonors: s.embeddedDonors.map((d) => ({ ...d })),
   damagedItems: new Map([...s.damagedItems].map(([k, list]) => [k, list.map((b) => ({ ...b }))])),
+  pristineItems: new Map(s.pristineItems),
   damagedFurniture: new Map([...s.damagedFurniture].map(([k, list]) => [k, list.map((b) => ({ ...b }))])),
   damagedBlocks: new Map([...s.damagedBlocks].map(([k, list]) => [k, list.map((b) => ({ ...b }))])),
   learnedRecipes: new Set(s.learnedRecipes),
@@ -1343,6 +1347,15 @@ const serializeSearchState = (s: SearchState, trackedGroups: ReadonlySet<string>
         .sort((a, b) => compareCodeUnits(a[0], b[0]))
         .map(([k, list]) => `${k}=${list.map(formatDamagedItemBin).sort(compareCodeUnits).join('+')}`)
         .join(';')}`,
+    );
+  }
+  if (s.pristineItems.size > 0) {
+    parts.push(
+      `pr:${[...s.pristineItems.entries()]
+        .filter(([, v]) => v > 0)
+        .sort((a, b) => compareCodeUnits(a[0], b[0]))
+        .map(([k, v]) => `${k}=${canonNum(v)}`)
+        .join(',')}`,
     );
   }
   if (s.damagedFurniture.size > 0) {
@@ -1650,9 +1663,71 @@ const cablesAvailableAfterPartNeeds = (
   return total;
 };
 
+const hasInfiniteDamagedBin = (bins: readonly { readonly count: number }[] | undefined): boolean =>
+  bins?.some((b) => b.count === Number.POSITIVE_INFINITY) ?? false;
+
+const addPristineItemIfTracked = (s: SearchState, itemId: string, delta: number): void => {
+  if (delta <= 0 || !hasInfiniteDamagedBin(s.damagedItems.get(itemId))) {
+    return;
+  }
+  const cur = s.pristineItems.get(itemId) ?? 0;
+  if (cur === Number.POSITIVE_INFINITY) {
+    return;
+  }
+  s.pristineItems.set(itemId, addBounded(cur, delta));
+};
+
+const spendPristineItemIfTracked = (s: SearchState, itemId: string, amount: number): boolean => {
+  if (amount <= 0 || !hasInfiniteDamagedBin(s.damagedItems.get(itemId))) {
+    return true;
+  }
+  const cur = s.pristineItems.get(itemId) ?? 0;
+  if (cur === Number.POSITIVE_INFINITY) {
+    return true;
+  }
+  if (cur < amount) {
+    return false;
+  }
+  const next = cur - amount;
+  if (next <= 0) {
+    s.pristineItems.delete(itemId);
+  } else {
+    s.pristineItems.set(itemId, next);
+  }
+  return true;
+};
+
+const explicitPristineItemCount = (
+  total: number,
+  bins: readonly DamagedItemBin[] | undefined,
+  pristineItems: ReadonlyMap<string, number>,
+  itemId: string,
+): number => {
+  if (total <= 0) {
+    return 0;
+  }
+  let finiteDamaged = 0;
+  let hasInfDamaged = false;
+  for (const b of bins ?? []) {
+    if (b.count === Number.POSITIVE_INFINITY) {
+      hasInfDamaged = true;
+    } else {
+      finiteDamaged += b.count;
+    }
+  }
+  if (hasInfDamaged) {
+    return pristineItems.get(itemId) ?? 0;
+  }
+  if (total === Number.POSITIVE_INFINITY) {
+    return Number.POSITIVE_INFINITY;
+  }
+  return Math.max(0, total - finiteDamaged);
+};
+
 const collectAvailableItemConditions = (
   total: number,
   bins: readonly DamagedItemBin[],
+  explicitPristine?: number | undefined,
 ): { readonly cond: number; readonly maxInc: boolean; count: number }[] | 'infinite-pristine' => {
   let hasInfDamaged = false;
   let finiteDamaged = 0;
@@ -1665,8 +1740,18 @@ const collectAvailableItemConditions = (
     }
     available.push({ cond: binUpperCondition(b), maxInc: binMaxInclusive(b), count: b.count });
   }
+  if (hasInfDamaged) {
+    const pristine = explicitPristine ?? 0;
+    if (pristine === Number.POSITIVE_INFINITY) {
+      return 'infinite-pristine';
+    }
+    if (pristine > 0) {
+      available.push({ cond: 1, maxInc: true, count: pristine });
+    }
+    return available;
+  }
   if (total === Number.POSITIVE_INFINITY) {
-    return hasInfDamaged ? available : 'infinite-pristine';
+    return 'infinite-pristine';
   }
   const pristine = Math.max(0, total - finiteDamaged);
   if (pristine > 0) {
@@ -1687,7 +1772,7 @@ const stockMeetsItemConditionReqs = (s: SearchState, itemId: string, minConditio
   if (bins.length === 0) {
     return true;
   }
-  const available = collectAvailableItemConditions(total, bins);
+  const available = collectAvailableItemConditions(total, bins, s.pristineItems.get(itemId));
   if (available === 'infinite-pristine') {
     return true;
   }
@@ -1730,7 +1815,14 @@ const decrementDamagedBinEntry = (
   }
 };
 
-const hasPristineCopyAvailable = (total: number, list: readonly DamagedItemBin[]): boolean => {
+const hasPristineCopyAvailable = (
+  total: number,
+  list: readonly DamagedItemBin[],
+  explicitPristine?: number | undefined,
+): boolean => {
+  if (hasInfiniteDamagedBin(list)) {
+    return (explicitPristine ?? 0) >= 1;
+  }
   if (total === Number.POSITIVE_INFINITY) {
     return true;
   }
@@ -1785,10 +1877,11 @@ const filterParetoMinimalNonCellCandidates = (
 const paretoMinimalQualifyingNonCellCandidates = (params: {
   readonly total: number;
   readonly list: readonly DamagedItemBin[];
+  readonly explicitPristine?: number | undefined;
   readonly minCondition: number;
   readonly ignoreLowCond: boolean;
 }): NonCellSpendCandidate[] => {
-  const { total, list, minCondition, ignoreLowCond } = params;
+  const { total, list, explicitPristine, minCondition, ignoreLowCond } = params;
   const qualifying: NonCellSpendCandidate[] = [];
   for (const bin of list) {
     if (bin.count > 0 && conditionMeetsMinimum(binUpperCondition(bin), minCondition, binMaxInclusive(bin))) {
@@ -1800,7 +1893,7 @@ const paretoMinimalQualifyingNonCellCandidates = (params: {
       });
     }
   }
-  if (hasPristineCopyAvailable(total, list)) {
+  if (hasPristineCopyAvailable(total, list, explicitPristine)) {
     qualifying.push({ bin: undefined, condMin: 1, condMax: 1, maxInc: true });
   }
   return filterParetoMinimalNonCellCandidates(qualifying, ignoreLowCond);
@@ -1874,7 +1967,8 @@ const itemBinStateSignature = (s: SearchState, itemId: string): string => {
     .map(formatDamagedItemBin)
     .sort(compareCodeUnits)
     .join(',');
-  return `${cells}|${dmgs}`;
+  const pristine = s.pristineItems.get(itemId);
+  return pristine === undefined ? `${cells}|${dmgs}` : `${cells}|${dmgs}|p:${pristine}`;
 };
 
 const itemsBinStateSignature = (s: SearchState, itemIds: readonly string[]): string =>
@@ -1905,7 +1999,11 @@ const spendChosenCellBinForItem = (params: {
       }
     }
   }
-  if (!cellBinIsPristine(match)) {
+  if (cellBinIsPristine(match)) {
+    if (!spendPristineItemIfTracked(s, itemId, 1)) {
+      return false;
+    }
+  } else {
     decrementMatchingDamagedBin({
       map: s.damagedItems,
       itemId,
@@ -1950,6 +2048,8 @@ const spendChosenNonCellCandidate = (params: {
       return false;
     }
     decrementDamagedBinEntry(s.damagedItems, itemId, list, match);
+  } else if (!spendPristineItemIfTracked(s, itemId, 1)) {
+    return false;
   }
   return spendKeyWithOptions({
     s,
@@ -1997,7 +2097,13 @@ const appendNonCellServicePartBranches = (params: {
   readonly out: SearchState[];
 }): boolean => {
   const { s, itemId, total, list, minCondition, ignoreLowCond, trackedItemIds, seen, out } = params;
-  const candidates = paretoMinimalQualifyingNonCellCandidates({ total, list, minCondition, ignoreLowCond });
+  const candidates = paretoMinimalQualifyingNonCellCandidates({
+    total,
+    list,
+    explicitPristine: s.pristineItems.get(itemId),
+    minCondition,
+    ignoreLowCond,
+  });
   for (let i = 0; i < candidates.length; i += 1) {
     const child = i === candidates.length - 1 ? s : cloneSearchState(s);
     if (
@@ -2236,7 +2342,13 @@ const expandFrontierSingleDualNonCellUnit = (params: {
     }
     return false;
   }
-  const cands = paretoMinimalQualifyingNonCellCandidates({ total, list, minCondition: 0, ignoreLowCond: false });
+  const cands = paretoMinimalQualifyingNonCellCandidates({
+    total,
+    list,
+    explicitPristine: entry.st.pristineItems.get(itemId),
+    minCondition: 0,
+    ignoreLowCond: false,
+  });
   for (let i = 0; i < cands.length; i += 1) {
     const child = i === cands.length - 1 ? entry.st : cloneSearchState(entry.st);
     if (
@@ -3318,8 +3430,10 @@ const expandQualityToolCellDrains = (params: {
     return false;
   }
   if (
-    (state.replenishingItems.has(cellId) || totalPhysical === Number.POSITIVE_INFINITY) &&
-    cDef.capacity >= drain - EPSILON
+    (state.replenishingPristineItems.has(cellId) && cDef.capacity >= drain - EPSILON) ||
+    (cur.consumableCells.get(cellId) ?? []).some(
+      (b) => b.count === Number.POSITIVE_INFINITY && cellBinCovers(index.registry, cellId, b, drain),
+    )
   ) {
     const paidTools = new Set(branch.paidTools);
     paidTools.add(toolItem);
@@ -5902,6 +6016,9 @@ const creditItemsAndLiquids = (params: {
     const total = scaleAmount(row.count, multiplier);
     if (cone.coneItems.has(row.item)) {
       addStock(s.stock, `${ITEM_PFX}${row.item}`, total);
+      if ((row.condition ?? 1) >= 1 && row.maxInclusive !== false) {
+        addPristineItemIfTracked(s, row.item, total);
+      }
     }
     creditConsumable({
       index,
@@ -6310,31 +6427,54 @@ const seedInitialWorldObjectStock = (env: InternalEnv, stock: Map<string, number
   seedInitialVehicleAndActorStock(env, stock);
 };
 
-const seedConsumableCellBinsForItem = (
-  env: InternalEnv,
-  stock: ReadonlyMap<string, number>,
-  consumableCells: Map<string, ConsumableCellBin[]>,
-  cId: string,
-): void => {
-  const { index, world, state } = env;
+const appendUnbinnedZeroChargeCells = (params: {
+  readonly cDef: NonNullable<ItemDef['consumable']>;
+  readonly stock: ReadonlyMap<string, number>;
+  readonly damagedItems: ReadonlyMap<string, readonly DamagedItemBin[]>;
+  readonly pristineItems: ReadonlyMap<string, number>;
+  readonly consumableCells: Map<string, ConsumableCellBin[]>;
+  readonly cId: string;
+  readonly binnedCount: number;
+  readonly binnedPristine: number;
+}): void => {
+  const { cDef, stock, damagedItems, pristineItems, consumableCells, cId, binnedCount, binnedPristine } = params;
+  const dmgList = damagedItems.get(cId);
+  const totalHave = stock.get(`${ITEM_PFX}${cId}`) ?? 0;
+  const needed = hasInfiniteDamagedBin(dmgList)
+    ? explicitPristineItemCount(totalHave, dmgList, pristineItems, cId)
+    : totalHave;
+  const binned = hasInfiniteDamagedBin(dmgList) ? binnedPristine : binnedCount;
+  if (needed > binned) {
+    addCellBin({
+      map: consumableCells,
+      itemId: cId,
+      count: needed === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : needed - binned,
+      charge: 0,
+      ...(cDef.rechargeable ? { energyMicrojoules: 0 } : {}),
+      keepZero: true,
+    });
+  }
+};
+
+const seedConsumableCellBinsFromSource = (params: {
+  readonly env: InternalEnv;
+  readonly sourceBins: readonly ConsumableCellBin[] | undefined;
+  readonly stock: ReadonlyMap<string, number>;
+  readonly damagedItems: ReadonlyMap<string, readonly DamagedItemBin[]>;
+  readonly pristineItems: ReadonlyMap<string, number>;
+  readonly consumableCells: Map<string, ConsumableCellBin[]>;
+  readonly cId: string;
+}): void => {
+  const { env, sourceBins, stock, damagedItems, pristineItems, consumableCells, cId } = params;
+  const { index, state } = env;
   const cDef = index.registry.items.get(cId)?.consumable;
   if (!cDef) {
     return;
   }
-  if (state.replenishingItems.has(cId)) {
-    const capEnergy = batteryCapacityMicrojoules(index.registry, cId);
-    consumableCells.set(cId, [
-      {
-        count: Number.POSITIVE_INFINITY,
-        charge: cDef.capacity,
-        ...(capEnergy === undefined ? {} : { energyMicrojoules: capEnergy }),
-      },
-    ]);
-    return;
-  }
   const keepZero = Boolean(cDef.rechargeable) || index.furnitureAcceptingPart.has(cId);
   let binnedCount = 0;
-  for (const bin of world.directConsumableCellBins.get(cId) ?? []) {
+  let binnedPristine = 0;
+  for (const bin of sourceBins ?? []) {
     addCellBin({
       map: consumableCells,
       itemId: cId,
@@ -6348,27 +6488,58 @@ const seedConsumableCellBinsForItem = (
       keepZero,
     });
     binnedCount = addBounded(binnedCount, bin.count);
+    if (cellBinIsPristine(bin)) {
+      binnedPristine = addBounded(binnedPristine, bin.count);
+    }
   }
-  const totalHave = keepZero ? (stock.get(`${ITEM_PFX}${cId}`) ?? 0) : 0;
-  if (keepZero && totalHave > binnedCount) {
+  if (state.replenishingPristineItems.has(cId)) {
+    const capEnergy = batteryCapacityMicrojoules(index.registry, cId);
     addCellBin({
       map: consumableCells,
       itemId: cId,
-      count: totalHave === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : totalHave - binnedCount,
-      charge: 0,
-      ...(cDef.rechargeable ? { energyMicrojoules: 0 } : {}),
-      keepZero: true,
+      count: Number.POSITIVE_INFINITY,
+      charge: cDef.capacity,
+      ...(capEnergy === undefined ? {} : { energyMicrojoules: capEnergy }),
+      keepZero,
+    });
+    return;
+  }
+  if (keepZero) {
+    appendUnbinnedZeroChargeCells({
+      cDef,
+      stock,
+      damagedItems,
+      pristineItems,
+      consumableCells,
+      cId,
+      binnedCount,
+      binnedPristine,
     });
   }
 };
 
+const seedConsumableCellBinsForItem = (params: {
+  readonly env: InternalEnv;
+  readonly stock: ReadonlyMap<string, number>;
+  readonly damagedItems: ReadonlyMap<string, readonly DamagedItemBin[]>;
+  readonly pristineItems: ReadonlyMap<string, number>;
+  readonly consumableCells: Map<string, ConsumableCellBin[]>;
+  readonly cId: string;
+}): void =>
+  seedConsumableCellBinsFromSource({
+    ...params,
+    sourceBins: params.env.world.directConsumableCellBins.get(params.cId),
+  });
+
 const seedInitialConsumableCells = (
   env: InternalEnv,
   stock: ReadonlyMap<string, number>,
+  damagedItems: ReadonlyMap<string, readonly DamagedItemBin[]>,
+  pristineItems: ReadonlyMap<string, number>,
 ): Map<string, ConsumableCellBin[]> => {
   const consumableCells = new Map<string, ConsumableCellBin[]>();
   for (const cId of env.cone.coneConsumables) {
-    seedConsumableCellBinsForItem(env, stock, consumableCells, cId);
+    seedConsumableCellBinsForItem({ env, stock, damagedItems, pristineItems, consumableCells, cId });
   }
   return consumableCells;
 };
@@ -6680,63 +6851,31 @@ const seedOverrideConsumableItem = (params: {
   readonly env: InternalEnv;
   readonly override: ResidualWorldPoolSnapshot;
   readonly stock: ReadonlyMap<string, number>;
+  readonly damagedItems: ReadonlyMap<string, readonly DamagedItemBin[]>;
+  readonly pristineItems: ReadonlyMap<string, number>;
   readonly consumableCells: Map<string, ConsumableCellBin[]>;
   readonly cId: string;
-}): void => {
-  const { env, override, stock, consumableCells, cId } = params;
-  const cDef = env.index.registry.items.get(cId)?.consumable;
-  if (!cDef) {
-    return;
-  }
-  if (env.state.replenishingItems.has(cId)) {
-    const capEnergy = batteryCapacityMicrojoules(env.index.registry, cId);
-    consumableCells.set(cId, [
-      {
-        count: Number.POSITIVE_INFINITY,
-        charge: cDef.capacity,
-        ...(capEnergy === undefined ? {} : { energyMicrojoules: capEnergy }),
-      },
-    ]);
-    return;
-  }
-  const keepZero = Boolean(cDef.rechargeable) || env.index.furnitureAcceptingPart.has(cId);
-  let binnedCount = 0;
-  for (const bin of override.consumableCells.get(cId) ?? []) {
-    addCellBin({
-      map: consumableCells,
-      itemId: cId,
-      count: bin.count,
-      charge: bin.charge,
-      energyMicrojoules: bin.energyMicrojoules,
-      condition: bin.condition,
-      maxCondition: bin.maxCondition,
-      maxInclusive: bin.maxInclusive,
-      conditionSupport: bin.conditionSupport,
-      keepZero,
-    });
-    binnedCount = addBounded(binnedCount, bin.count);
-  }
-  const totalHave = keepZero ? (stock.get(`${ITEM_PFX}${cId}`) ?? 0) : 0;
-  if (keepZero && totalHave > binnedCount) {
-    addCellBin({
-      map: consumableCells,
-      itemId: cId,
-      count: totalHave === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : totalHave - binnedCount,
-      charge: 0,
-      ...(cDef.rechargeable ? { energyMicrojoules: 0 } : {}),
-      keepZero: true,
-    });
-  }
-};
+}): void =>
+  seedConsumableCellBinsFromSource({
+    env: params.env,
+    sourceBins: params.override.consumableCells.get(params.cId),
+    stock: params.stock,
+    damagedItems: params.damagedItems,
+    pristineItems: params.pristineItems,
+    consumableCells: params.consumableCells,
+    cId: params.cId,
+  });
 
-const seedOverrideConsumableCells = (
-  env: InternalEnv,
-  override: ResidualWorldPoolSnapshot,
-  stock: ReadonlyMap<string, number>,
-): Map<string, ConsumableCellBin[]> => {
+const seedOverrideConsumableCells = (params: {
+  readonly env: InternalEnv;
+  readonly override: ResidualWorldPoolSnapshot;
+  readonly stock: ReadonlyMap<string, number>;
+  readonly damagedItems: ReadonlyMap<string, readonly DamagedItemBin[]>;
+  readonly pristineItems: ReadonlyMap<string, number>;
+}): Map<string, ConsumableCellBin[]> => {
   const consumableCells = new Map<string, ConsumableCellBin[]>();
-  for (const cId of env.cone.coneConsumables) {
-    seedOverrideConsumableItem({ env, override, stock, consumableCells, cId });
+  for (const cId of params.env.cone.coneConsumables) {
+    seedOverrideConsumableItem({ ...params, consumableCells, cId });
   }
   return consumableCells;
 };
@@ -6848,18 +6987,43 @@ const computeDropDamagedOnSpend = (env: InternalEnv): ReadonlySet<string> | unde
   return out.size > 0 ? out : undefined;
 };
 
+const seedTrackedPristineItems = (
+  damagedItems: ReadonlyMap<string, readonly DamagedItemBin[]>,
+  replenishingPristineItems: ReadonlySet<string>,
+  sourcePristineCaps: ReadonlyMap<string, number>,
+): Map<string, number> => {
+  const pristineItems = new Map<string, number>();
+  for (const [itemId, bins] of damagedItems) {
+    if (!hasInfiniteDamagedBin(bins)) {
+      continue;
+    }
+    const cap = replenishingPristineItems.has(itemId)
+      ? Number.POSITIVE_INFINITY
+      : (sourcePristineCaps.get(itemId) ?? 0);
+    if (cap > 0) {
+      pristineItems.set(itemId, cap);
+    }
+  }
+  return pristineItems;
+};
+
 const seedInitialStateFromOverride = (env: InternalEnv, override: ResidualWorldPoolSnapshot): SearchState => {
   const { cone } = env;
   const stock = new Map<string, number>();
   seedOverrideItemLiquidAndFurnStock(env, override, stock);
   seedOverrideWorldStock(env, override, stock);
-  const consumableCells = seedOverrideConsumableCells(env, override, stock);
+  const { damagedItems, damagedFurniture, damagedBlocks } = seedOverrideDamagedMaps(cone, override);
+  const pristineItems = seedTrackedPristineItems(
+    damagedItems,
+    env.state.replenishingPristineItems,
+    override.pristineItems,
+  );
+  const consumableCells = seedOverrideConsumableCells({ env, override, stock, damagedItems, pristineItems });
   const { powerGenFuel, powerBatWh } = seedInitialPowerResources(env);
   applyPowerOverrideMap(powerGenFuel, override.powerGenFuel, cone.conePowerGenIds);
   applyPowerOverrideMap(powerBatWh, override.powerBatWh, cone.conePowerBatIds);
   const { rolls, pendingGroupCounts } = seedOverridePendingSources(env, override);
   const embeddedDonors = seedOverrideEmbeddedDonors(cone, override);
-  const { damagedItems, damagedFurniture, damagedBlocks } = seedOverrideDamagedMaps(cone, override);
   const dropDamagedOnSpend = computeDropDamagedOnSpend(env);
   const serviceConditionItems = cone.serviceConditionItems.size > 0 ? cone.serviceConditionItems : undefined;
   return {
@@ -6874,6 +7038,7 @@ const seedInitialStateFromOverride = (env: InternalEnv, override: ResidualWorldP
     unlockedConditionals: new Set(override.unlockedConditionals),
     embeddedDonors,
     damagedItems,
+    pristineItems,
     damagedFurniture,
     damagedBlocks,
     learnedRecipes: new Set(override.learnedRecipes),
@@ -6891,10 +7056,15 @@ const seedInitialState = (env: InternalEnv): SearchState | undefined => {
     seedInitialItemAndLiquidStock(env, stock);
     seedInitialFurnitureStock(env, stock);
     seedInitialWorldObjectStock(env, stock);
-    const consumableCells = seedInitialConsumableCells(env, stock);
+    const { damagedItems, damagedFurniture } = seedInitialDamagedTargets(env);
+    const pristineItems = seedTrackedPristineItems(
+      damagedItems,
+      env.state.replenishingPristineItems,
+      env.world.directPristineItemCaps,
+    );
+    const consumableCells = seedInitialConsumableCells(env, stock, damagedItems, pristineItems);
     const { powerGenFuel, powerBatWh } = seedInitialPowerResources(env);
     const embeddedDonors = seedInitialEmbeddedDonors(env);
-    const { damagedItems, damagedFurniture } = seedInitialDamagedTargets(env);
     const { rolls, pendingGroupCounts } = seedInitialPendingSources(env);
     const dropDamagedOnSpend = computeDropDamagedOnSpend(env);
     const serviceConditionItems = env.cone.serviceConditionItems.size > 0 ? env.cone.serviceConditionItems : undefined;
@@ -6912,6 +7082,7 @@ const seedInitialState = (env: InternalEnv): SearchState | undefined => {
       unlockedConditionals: new Set(),
       embeddedDonors,
       damagedItems,
+      pristineItems,
       damagedFurniture,
       damagedBlocks: new Map(),
       learnedRecipes: new Set(),
@@ -7040,6 +7211,46 @@ const opHousingConditionRange = (op: ConstructiveOp): readonly [number, number] 
 const opHousingConditionMaxInclusive = (op: ConstructiveOp): boolean | undefined =>
   op.kind.tag === 'housingSlot' ? op.kind.conditionMaxInclusive : undefined;
 
+const creditConditionedItemOutput = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly cone: ConeData;
+  readonly s: SearchState;
+  readonly itemId: string;
+  readonly count: number;
+  readonly chargeShare: number;
+  readonly energyMicrojoules?: number | undefined;
+  readonly min: number;
+  readonly max: number;
+  readonly maxInclusive: boolean;
+  readonly support?: ConditionSupport | undefined;
+}): void => {
+  const { index, cone, s, itemId, count, chargeShare, energyMicrojoules, min, max, maxInclusive, support } = params;
+  if (min >= 1 && maxInclusive) {
+    addPristineItemIfTracked(s, itemId, count);
+  } else if (cone.coneDamagedItems.has(itemId)) {
+    addDamagedItemBin(s.damagedItems, itemId, {
+      count,
+      condition: min,
+      maxCondition: max,
+      maxInclusive,
+      conditionSupport: support,
+    });
+  }
+  creditConsumable({
+    index,
+    s,
+    cone,
+    itemId,
+    count,
+    chargeShare,
+    energyMicrojoules,
+    condition: min,
+    maxCondition: max,
+    maxInclusive,
+    conditionSupport: support,
+  });
+};
+
 const creditSingleItemOutput = (params: {
   readonly env: InternalEnv;
   readonly s: SearchState;
@@ -7077,60 +7288,40 @@ const creditSingleItemOutput = (params: {
   } = params;
   const { index, cone } = env;
   if (housingConditionRange !== undefined) {
-    const hInc = housingConditionMaxInclusive !== false;
-    if ((housingConditionRange[0] < 1 || !hInc) && cone.coneDamagedItems.has(itemId)) {
-      addDamagedItemBin(s.damagedItems, itemId, {
-        count: delta,
-        condition: housingConditionRange[0],
-        maxCondition: housingConditionRange[1],
-        maxInclusive: hInc,
-      });
-    }
-    creditConsumable({
+    creditConditionedItemOutput({
       index,
-      s,
       cone,
+      s,
       itemId,
       count: delta,
       chargeShare: 1,
-      condition: housingConditionRange[0],
-      maxCondition: housingConditionRange[1],
-      maxInclusive: hInc,
+      min: housingConditionRange[0],
+      max: housingConditionRange[1],
+      maxInclusive: housingConditionMaxInclusive !== false,
     });
     return;
   }
   if (fitPart !== undefined && itemId === fitPart) {
     const fitCopies = Math.min(delta, scaleAmount(1, runs, capForKey(outKey)));
-    if (
-      fitCondition !== undefined &&
-      (fitCondition.min < 1 || !fitCondition.maxInclusive) &&
-      cone.coneDamagedItems.has(itemId)
-    ) {
-      addDamagedItemBin(s.damagedItems, itemId, {
-        count: fitCopies,
-        condition: fitCondition.min,
-        maxCondition: fitCondition.max,
-        maxInclusive: fitCondition.maxInclusive,
-        conditionSupport: fitCondition.support,
-      });
-    }
-    creditConsumable({
+    creditConditionedItemOutput({
       index,
-      s,
       cone,
+      s,
       itemId,
       count: fitCopies,
       chargeShare,
       energyMicrojoules,
-      condition: fitCondition?.min,
-      maxCondition: fitCondition?.max,
-      maxInclusive: fitCondition?.maxInclusive,
-      conditionSupport: fitCondition?.support,
+      min: fitCondition?.min ?? 1,
+      max: fitCondition?.max ?? 1,
+      maxInclusive: fitCondition?.maxInclusive ?? true,
+      support: fitCondition?.support,
     });
     if (delta !== Number.POSITIVE_INFINITY && delta > fitCopies) {
+      addPristineItemIfTracked(s, itemId, delta - fitCopies);
       creditConsumable({ index, s, cone, itemId, count: delta - fitCopies, chargeShare: 1 });
     }
   } else {
+    addPristineItemIfTracked(s, itemId, delta);
     creditConsumable({ index, s, cone, itemId, count: delta, chargeShare: 1 });
   }
 };
@@ -7356,6 +7547,8 @@ const applyDamagedBinRepairToState = (params: {
       maxInclusive: nextInc,
       conditionSupport: nextSupport,
     });
+  } else {
+    addPristineItemIfTracked(next, itemId, 1);
   }
   if (cellKey !== undefined) {
     updateRepairedCellBin({ next, itemId, cellKey, nextLow, nextHigh, nextInc, nextSupport });
@@ -7862,9 +8055,6 @@ const expandFiniteChargerActions = (env: InternalEnv, s: SearchState): SearchSta
 
 // ---- Repair target checks & finite damage transitions (for targetRecipe witnesses) ----
 
-const totalDamagedItemBins = (s: SearchState, itemId: string): number =>
-  (s.damagedItems.get(itemId) ?? []).reduce((sum, b) => addBounded(sum, b.count), 0);
-
 const totalDamagedTargetBins = (map: ReadonlyMap<string, readonly DamagedTargetBin[]>, id: string): number =>
   (map.get(id) ?? []).reduce((sum, b) => addBounded(sum, b.count), 0);
 
@@ -8242,7 +8432,13 @@ const selectMeleeWearStartCondition = (
   if (existing) {
     return { startCond: existing.condition, existing };
   }
-  const hasPristine = (s.stock.get(`${ITEM_PFX}${itemId}`) ?? 0) > totalDamagedItemBins(s, itemId);
+  const hasPristine =
+    explicitPristineItemCount(
+      s.stock.get(`${ITEM_PFX}${itemId}`) ?? 0,
+      s.damagedItems.get(itemId),
+      s.pristineItems,
+      itemId,
+    ) >= 1;
   if (hasPristine && minCond + EPSILON < 1) {
     return { startCond: 1, existing: undefined };
   }
@@ -8276,6 +8472,8 @@ const tryEmitFiniteMeleeBlowEntry = (
   const nextCond = picked.startCond - hit.kMin * wearPerHit;
   if (picked.existing) {
     decrementDamagedItemBin(next.damagedItems.get(entry.item), picked.existing.condition);
+  } else if (!spendPristineItemIfTracked(next, entry.item, 1)) {
+    return;
   }
   if (nextCond <= EPSILON) {
     if (!spendKey(next, `${ITEM_PFX}${entry.item}`, 1, state.preserveSoleItems)) {
@@ -8554,6 +8752,8 @@ const emitWearableActorRepairDamage = (params: {
     spendKey(next, aKey, 1, undefined);
     if (atCeiling) {
       decrementDamagedItemBin(next.damagedItems.get(itemId), atCeiling.condition);
+    } else if (!spendPristineItemIfTracked(next, itemId, 1)) {
+      continue;
     }
     addDamagedItemBin(next.damagedItems, itemId, { count: 1, condition: nextCond });
     out.push(next);
@@ -8584,9 +8784,12 @@ const applyAttachmentAmmoAllocation = (params: {
   }
   if (env.cone.coneItems.has(spentCase)) {
     addStock(next.stock, `${ITEM_PFX}${spentCase}`, shots);
+    addPristineItemIfTracked(next, spentCase, shots);
   }
   if (atCeiling) {
     decrementDamagedItemBin(next.damagedItems.get(itemId), atCeiling.condition);
+  } else if (!spendPristineItemIfTracked(next, itemId, 1)) {
+    return;
   }
   addDamagedItemBin(next.damagedItems, itemId, { count: 1, condition: cond });
   out.push(next);
@@ -8707,7 +8910,8 @@ const expandItemRepairDamageActions = (
   }
   const existing = s.damagedItems.get(itemId) ?? [];
   const atCeiling = existing.find((b) => b.count > 0 && b.condition >= ceiling - EPSILON && b.condition < 1 - EPSILON);
-  const hasPristine = (s.stock.get(`${ITEM_PFX}${itemId}`) ?? 0) > totalDamagedItemBins(s, itemId);
+  const hasPristine =
+    explicitPristineItemCount(s.stock.get(`${ITEM_PFX}${itemId}`) ?? 0, existing, s.pristineItems, itemId) >= 1;
   let startCond: number | undefined;
   if (atCeiling) {
     startCond = atCeiling.condition;
@@ -10875,7 +11079,12 @@ const cellCoversToolDrainInState = (env: InternalEnv, s: SearchState, cellId: st
   if (!cDef || (s.stock.get(`${ITEM_PFX}${cellId}`) ?? 0) < 1) {
     return false;
   }
-  if (env.state.replenishingItems.has(cellId) && cDef.capacity >= drain - EPSILON) {
+  if (
+    (env.state.replenishingPristineItems.has(cellId) && cDef.capacity >= drain - EPSILON) ||
+    (s.consumableCells.get(cellId) ?? []).some(
+      (b) => b.count === Number.POSITIVE_INFINITY && cellBinCovers(env.index.registry, cellId, b, drain),
+    )
+  ) {
     return true;
   }
   if (cDef.rechargeable && cDef.capacity >= drain - EPSILON && hasInfiniteChargerInState(env, s, cellId)) {
@@ -13137,7 +13346,7 @@ export const solveConstructiveMaxTarget = (query: ConstructiveQuery): Constructi
   }
   const cone = buildMaxTargetCone(query);
   const skipReplenishing: SkipReplenishingResources = {
-    items: query.state.replenishingItems,
+    items: query.state.replenishingPristineItems,
     liquids: query.state.replenishingLiquids,
     actors: query.world.replenishingActors,
   };
@@ -15354,7 +15563,7 @@ export const createConstructiveBundleSession = (session: {
   const { index, world, state } = session;
   const segments = session.segments ?? buildPowerPhaseSegments(index.registry.dayCycle);
   const skipReplenishing: SkipReplenishingResources = {
-    items: state.replenishingItems,
+    items: state.replenishingPristineItems,
     liquids: state.replenishingLiquids,
     actors: world.replenishingActors,
   };

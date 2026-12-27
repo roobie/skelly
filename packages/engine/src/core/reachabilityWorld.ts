@@ -231,10 +231,14 @@ export interface WorldSources {
   /** World items that have at least one pristine (`condition >= 1`) placement, start-kit, vehicle, or loot source. */
   readonly pristineItems: Set<string>;
   readonly replenishingItems: Set<string>;
+  /** World items with an unbounded pristine (`condition >= 1`) replenishing source. */
+  readonly replenishingPristineItems: Set<string>;
   /** Marginal upper bound per item (summed across disjoint sources, max across exclusive variants/entries). */
   readonly finiteItemCaps: Map<string, number>;
   /** Direct non-exclusive deterministic finite stock (excludes multi-entry loot rolls and exclusive placement variants). */
   readonly directFiniteItemCaps: Map<string, number>;
+  /** Direct non-exclusive deterministic strictly-pristine (`condition >= 1`) stock per item. */
+  readonly directPristineItemCaps: Map<string, number>;
   /** Direct non-exclusive total initial charge units per consumable item. */
   readonly directConsumableCharge: Map<string, number>;
   /** Direct non-exclusive individual consumable cell bins preserving exact per-cell charge and count. */
@@ -1608,8 +1612,10 @@ const createWorldAccumulator = (): WorldSources => ({
   rolled: new Set(),
   pristineItems: new Set(),
   replenishingItems: new Set(),
+  replenishingPristineItems: new Set(),
   finiteItemCaps: new Map(),
   directFiniteItemCaps: new Map(),
+  directPristineItemCaps: new Map(),
   directConsumableCharge: new Map(),
   directConsumableCellBins: new Map(),
   damagedItemBins: new Map(),
@@ -1672,16 +1678,21 @@ const recordDirectItemAndCharge = (params: {
   readonly world: WorldSources;
   readonly itemId: string;
   readonly effectiveCap: number;
+  readonly pristineCap: number;
   readonly chargeShare?: number | undefined;
   readonly chargeMode?: ChargeQuantizeMode | undefined;
   readonly condFields: ReturnType<typeof cellBinConditionFields>;
   readonly alsoFiniteCaps: boolean;
 }): void => {
-  const { index, world, itemId, effectiveCap, chargeShare, chargeMode, condFields, alsoFiniteCaps } = params;
+  const { index, world, itemId, effectiveCap, pristineCap, chargeShare, chargeMode, condFields, alsoFiniteCaps } =
+    params;
   if (alsoFiniteCaps) {
     addFiniteCap(world.finiteItemCaps, itemId, effectiveCap);
   }
   addFiniteCap(world.directFiniteItemCaps, itemId, effectiveCap);
+  if (pristineCap > 0) {
+    addFiniteCap(world.directPristineItemCaps, itemId, pristineCap);
+  }
   addDirectConsumableCharge({
     index,
     charges: world.directConsumableCharge,
@@ -1720,6 +1731,34 @@ const pushVariantItemStock = (params: {
   }
 };
 
+const recordItemStockAvailability = (params: {
+  readonly world: WorldSources;
+  readonly itemId: string;
+  readonly cap: number;
+  readonly channel: 'placed' | 'rolled';
+  readonly replenishing?: boolean | undefined;
+  readonly condition?: number | undefined;
+  readonly maxCondition?: number | undefined;
+  readonly maxInclusive?: boolean | undefined;
+}): { readonly effectiveCap: number; readonly pristineCap: number } => {
+  const { world, itemId, cap, channel, replenishing, condition, maxCondition, maxInclusive } = params;
+  (channel === 'placed' ? world.placed : world.rolled).add(itemId);
+  const canBePristine = (maxCondition ?? condition ?? 1) >= 1 && maxInclusive !== false;
+  const strictlyPristine = (condition ?? 1) >= 1 && maxInclusive !== false;
+  if (canBePristine) {
+    world.pristineItems.add(itemId);
+  }
+  const effectiveCap = replenishing ? Number.POSITIVE_INFINITY : cap;
+  if (replenishing) {
+    world.replenishingItems.add(itemId);
+    if (canBePristine) {
+      world.replenishingPristineItems.add(itemId);
+    }
+  }
+  const pristineCap = strictlyPristine || (replenishing && canBePristine) ? effectiveCap : 0;
+  return { effectiveCap, pristineCap };
+};
+
 const recordItemStock = (params: {
   readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
@@ -1750,21 +1789,24 @@ const recordItemStock = (params: {
     conditionSupport,
     target,
   } = params;
-  (channel === 'placed' ? world.placed : world.rolled).add(itemId);
-  if ((maxCondition ?? condition ?? 1) >= 1 && maxInclusive !== false) {
-    world.pristineItems.add(itemId);
-  }
+  const { effectiveCap, pristineCap } = recordItemStockAvailability({
+    world,
+    itemId,
+    cap,
+    channel,
+    replenishing,
+    condition,
+    maxCondition,
+    maxInclusive,
+  });
   const condFields = cellBinConditionFields(condition, maxCondition, maxInclusive, conditionSupport);
-  const effectiveCap = replenishing ? Number.POSITIVE_INFINITY : cap;
-  if (replenishing) {
-    world.replenishingItems.add(itemId);
-  }
   if (!target) {
     recordDirectItemAndCharge({
       index,
       world,
       itemId,
       effectiveCap,
+      pristineCap,
       chargeShare,
       chargeMode,
       condFields,
@@ -1790,6 +1832,7 @@ const recordItemStock = (params: {
     world,
     itemId,
     effectiveCap,
+    pristineCap,
     chargeShare,
     chargeMode,
     condFields,
@@ -2446,6 +2489,38 @@ const walkLootTable = (params: {
   return result;
 };
 
+const creditDirectOptionRow = (
+  index: StaticReachabilityIndex,
+  world: WorldSources,
+  row: LootRollOption['items'][number],
+  target: ResourceTarget | undefined,
+): void => {
+  if (target?.variant) {
+    target.variant.items.push(row);
+    if (isCableItem(index.registry, row.item)) {
+      target.variant.cableCount = Math.min(MAX_FINITE_CAP, target.variant.cableCount + row.count);
+    }
+    return;
+  }
+  addFiniteCap(world.directFiniteItemCaps, row.item, row.count);
+  if ((row.condition ?? 1) >= 1 && row.maxInclusive !== false) {
+    addFiniteCap(world.directPristineItemCaps, row.item, row.count);
+  }
+  addDirectConsumableCharge({
+    index,
+    charges: world.directConsumableCharge,
+    cellBins: world.directConsumableCellBins,
+    itemId: row.item,
+    count: row.count,
+    share: row.chargeShare,
+    energyMicrojoules: row.energyMicrojoules,
+    condition: row.condition,
+    maxCondition: row.maxCondition,
+    maxInclusive: row.maxInclusive,
+    conditionSupport: row.conditionSupport,
+  });
+};
+
 const creditDirectOptionToTarget = (params: {
   readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
@@ -2456,27 +2531,7 @@ const creditDirectOptionToTarget = (params: {
   const { index, world, option, rolls, target } = params;
   const scaled = scaleOption(option, rolls);
   for (const row of scaled.items) {
-    if (target?.variant) {
-      target.variant.items.push(row);
-      if (isCableItem(index.registry, row.item)) {
-        target.variant.cableCount = Math.min(MAX_FINITE_CAP, target.variant.cableCount + row.count);
-      }
-    } else {
-      addFiniteCap(world.directFiniteItemCaps, row.item, row.count);
-      addDirectConsumableCharge({
-        index,
-        charges: world.directConsumableCharge,
-        cellBins: world.directConsumableCellBins,
-        itemId: row.item,
-        count: row.count,
-        share: row.chargeShare,
-        energyMicrojoules: row.energyMicrojoules,
-        condition: row.condition,
-        maxCondition: row.maxCondition,
-        maxInclusive: row.maxInclusive,
-        conditionSupport: row.conditionSupport,
-      });
-    }
+    creditDirectOptionRow(index, world, row, target);
   }
   for (const row of scaled.liquids) {
     if (target?.variant) {
@@ -2498,13 +2553,15 @@ const scaleRolledCap = (perRollMax: number, multiplier: number, ceiling: number)
   multiplier === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.min(ceiling, perRollMax * multiplier);
 
 const applyWalkedDamagedItems = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
   readonly walkedDamaged: ReadonlyMap<string, readonly DamagedItemBin[]>;
   readonly marginalDamaged: Map<string, DamagedItemBin[]>;
   readonly directDamaged: Map<string, DamagedItemBin[]>;
   readonly multiplier: number;
   readonly replenishing: boolean;
 }): void => {
-  const { walkedDamaged, marginalDamaged, directDamaged, multiplier, replenishing } = params;
+  const { index, world, walkedDamaged, marginalDamaged, directDamaged, multiplier, replenishing } = params;
   for (const [itemId, bins] of walkedDamaged) {
     for (const bin of bins) {
       recordDamagedItemBin(marginalDamaged, itemId, {
@@ -2517,6 +2574,18 @@ const applyWalkedDamagedItems = (params: {
       if (replenishing) {
         recordDamagedItemBin(directDamaged, itemId, {
           count: Number.POSITIVE_INFINITY,
+          condition: bin.condition,
+          maxCondition: bin.maxCondition,
+          maxInclusive: bin.maxInclusive,
+          conditionSupport: bin.conditionSupport,
+        });
+        addDirectConsumableCharge({
+          index,
+          charges: world.directConsumableCharge,
+          cellBins: world.directConsumableCellBins,
+          itemId,
+          count: Number.POSITIVE_INFINITY,
+          share: 1,
           condition: bin.condition,
           maxCondition: bin.maxCondition,
           maxInclusive: bin.maxInclusive,
@@ -2541,38 +2610,42 @@ const applyWalkedTableMarginals = (params: {
   const marginalLiquids = target ? target.marginal.liquids : world.liquidVolumeMicrolitres;
   const marginalDamaged = target ? target.marginal.damagedItems : world.damagedItemBins;
 
-  const noteRolledItem = (itemId: string, perRollMax: number) => {
+  const noteRolledItem = (itemId: string, perRollMax: number, isPristine: boolean) => {
     world.rolled.add(itemId);
     addFiniteCap(marginalItems, itemId, scaleRolledCap(perRollMax, multiplier, MAX_FINITE_CAP));
     noteConsumableFill(registry, world.maxConsumableFill, itemId, 1);
     if (replenishing) {
       world.replenishingItems.add(itemId);
       addFiniteCap(world.directFiniteItemCaps, itemId, Number.POSITIVE_INFINITY);
-      addDirectConsumableCharge({
-        index,
-        charges: world.directConsumableCharge,
-        cellBins: world.directConsumableCellBins,
-        itemId,
-        count: Number.POSITIVE_INFINITY,
-        share: 1,
-      });
+      if (isPristine) {
+        world.replenishingPristineItems.add(itemId);
+        addFiniteCap(world.directPristineItemCaps, itemId, Number.POSITIVE_INFINITY);
+        addDirectConsumableCharge({
+          index,
+          charges: world.directConsumableCharge,
+          cellBins: world.directConsumableCellBins,
+          itemId,
+          count: Number.POSITIVE_INFINITY,
+          share: 1,
+        });
+      }
     }
   };
 
   for (const [itemId, perRollMax] of walked.items) {
-    noteRolledItem(itemId, perRollMax);
+    noteRolledItem(itemId, perRollMax, walked.pristineItems.has(itemId));
   }
   for (const itemId of walked.pristineItems) {
     world.pristineItems.add(itemId);
   }
   for (const [holder, perRollMax] of walked.holders) {
     world.pristineItems.add(holder);
-    noteRolledItem(holder, perRollMax);
+    noteRolledItem(holder, perRollMax, true);
   }
   for (const [cartridge, perRollMax] of walked.cartridges) {
     world.startCartridges.add(cartridge);
     world.pristineItems.add(cartridge);
-    noteRolledItem(cartridge, perRollMax);
+    noteRolledItem(cartridge, perRollMax, true);
   }
   for (const [liquid, vol] of walked.liquids) {
     world.filledLiquids.add(liquid);
@@ -2582,6 +2655,8 @@ const applyWalkedTableMarginals = (params: {
     }
   }
   applyWalkedDamagedItems({
+    index,
+    world,
     walkedDamaged: walked.damagedItems,
     marginalDamaged,
     directDamaged: world.directDamagedItemBins,
@@ -5188,6 +5263,7 @@ const mergePlacementChoiceGroups = (target: WorldSources, src: WorldSources): vo
 const mergeWorldMaps = (target: WorldSources, src: WorldSources): void => {
   mergeCountMap(target.finiteItemCaps, src.finiteItemCaps);
   mergeCountMap(target.directFiniteItemCaps, src.directFiniteItemCaps);
+  mergeCountMap(target.directPristineItemCaps, src.directPristineItemCaps);
   for (const [id, charge] of src.directConsumableCharge) {
     const prev = target.directConsumableCharge.get(id) ?? 0;
     target.directConsumableCharge.set(
@@ -5239,6 +5315,7 @@ const mergeSiteFragment = (target: WorldSources, env: ExtractionEnv, fragment: S
   mergeSet(target.rolled, src.rolled);
   mergeSet(target.pristineItems, src.pristineItems);
   mergeSet(target.replenishingItems, src.replenishingItems);
+  mergeSet(target.replenishingPristineItems, src.replenishingPristineItems);
   mergeSet(target.filledLiquids, src.filledLiquids);
   mergeSet(target.startCartridges, src.startCartridges);
   mergeSet(target.startCaseItems, src.startCaseItems);
@@ -5395,6 +5472,7 @@ export const extractWorldSources = (index: StaticReachabilityIndex, scope: World
 
 interface GuaranteedBundle {
   readonly items: Map<string, number>;
+  readonly pristineItems: Map<string, number>;
   readonly consumableCharge: Map<string, number>;
   readonly consumableCellBins: Map<string, ConsumableCellBin[]>;
   readonly nonEssentialRemovableFurniture: Map<string, number>;
@@ -5415,6 +5493,7 @@ interface GuaranteedWalkEnv {
 
 const emptyBundle = (): GuaranteedBundle => ({
   items: new Map(),
+  pristineItems: new Map(),
   consumableCharge: new Map(),
   consumableCellBins: new Map(),
   nonEssentialRemovableFurniture: new Map(),
@@ -5431,6 +5510,7 @@ const unionBundles = (bundles: readonly GuaranteedBundle[]): GuaranteedBundle =>
   const out = emptyBundle();
   for (const bundle of bundles) {
     mergeCountMap(out.items, bundle.items);
+    mergeCountMap(out.pristineItems, bundle.pristineItems);
     for (const [id, charge] of bundle.consumableCharge) {
       out.consumableCharge.set(id, (out.consumableCharge.get(id) ?? 0) + charge);
     }
@@ -5608,6 +5688,7 @@ const intersectBundles = (bundles: readonly GuaranteedBundle[]): GuaranteedBundl
   }
   return {
     items: intersectCountMaps(bundles.map((bundle) => bundle.items)),
+    pristineItems: intersectCountMaps(bundles.map((bundle) => bundle.pristineItems)),
     consumableCharge: intersectCountMaps(bundles.map((bundle) => bundle.consumableCharge)),
     consumableCellBins: intersectCellBinMaps(bundles.map((bundle) => bundle.consumableCellBins)),
     nonEssentialRemovableFurniture: intersectCountMaps(bundles.map((bundle) => bundle.nonEssentialRemovableFurniture)),
@@ -5634,6 +5715,7 @@ const addGuaranteedDefaultFitted = (params: {
   const chargeMode: ChargeQuantizeMode = row.charge === undefined ? 'fill' : 'fixedLoot';
   for (const childId of Object.values(row.fitted ?? {})) {
     addFiniteCap(bundle.items, childId, count);
+    addFiniteCap(bundle.pristineItems, childId, count);
     noteConsumableFill(registry, bundle.maxConsumableFill, childId, { share: row.charge ?? 1, chargeMode });
     addDirectConsumableCharge({
       index,
@@ -5648,6 +5730,7 @@ const addGuaranteedDefaultFitted = (params: {
   for (const fitted of defaultFittedForItem(index, row.item)) {
     if (!skipped.has(fitted.slot)) {
       addFiniteCap(bundle.items, fitted.item, count);
+      addFiniteCap(bundle.pristineItems, fitted.item, count);
       noteConsumableFill(registry, bundle.maxConsumableFill, fitted.item, { share: row.charge ?? 1, chargeMode });
       addDirectConsumableCharge({
         index,
@@ -5663,6 +5746,7 @@ const addGuaranteedDefaultFitted = (params: {
   const comesWith = def.consumableSlot?.comesWith;
   if (comesWith !== undefined && !skipped.has(CONSUMABLE_SLOT)) {
     addFiniteCap(bundle.items, comesWith, count);
+    addFiniteCap(bundle.pristineItems, comesWith, count);
     noteConsumableFill(registry, bundle.maxConsumableFill, comesWith, { share: row.charge ?? 1, chargeMode });
     addDirectConsumableCharge({
       index,
@@ -5715,6 +5799,9 @@ const addGuaranteedFixedRow = (
   const cap = holderCount * perHolder;
   const chargeMode: ChargeQuantizeMode = row.charge === undefined ? 'fill' : 'fixedLoot';
   addFiniteCap(bundle.items, row.item, cap);
+  if ((row.condition ?? 1) >= 1) {
+    addFiniteCap(bundle.pristineItems, row.item, cap);
+  }
   noteConsumableFill(registry, bundle.maxConsumableFill, row.item, { share: row.charge ?? 1, chargeMode });
   addDirectConsumableCharge({
     index,
@@ -5728,12 +5815,14 @@ const addGuaranteedFixedRow = (
   });
   if (holder !== undefined) {
     addFiniteCap(bundle.items, holder, holderCount);
+    addFiniteCap(bundle.pristineItems, holder, holderCount);
   }
   addGuaranteedFixedRowLiquids(bundle, row, def, cap);
   addGuaranteedDefaultFitted({ index, bundle, row, def, count: cap });
   // Only deterministic authored cartridges/loads count as guaranteed; rolled magazine loads do not.
   if (row.cartridge !== undefined && (row.load ?? 0) > 0) {
     addFiniteCap(bundle.items, row.cartridge, row.load! * holderCount);
+    addFiniteCap(bundle.pristineItems, row.cartridge, row.load! * holderCount);
   }
 };
 
@@ -5912,6 +6001,10 @@ const mergeGuaranteedBundleIntoWorld = (world: WorldSources, guaranteed: Guarant
     world.placed.add(item);
     addFiniteCap(world.finiteItemCaps, item, count);
     addFiniteCap(world.directFiniteItemCaps, item, count);
+  }
+  for (const [item, count] of guaranteed.pristineItems) {
+    world.pristineItems.add(item);
+    addFiniteCap(world.directPristineItemCaps, item, count);
   }
   for (const [item, charge] of guaranteed.consumableCharge) {
     world.directConsumableCharge.set(item, (world.directConsumableCharge.get(item) ?? 0) + charge);
