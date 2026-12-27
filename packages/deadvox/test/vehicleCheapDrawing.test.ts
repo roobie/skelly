@@ -423,8 +423,11 @@ describe('materials shared between builds', () => {
     const rendered = new VehicleMeshes(content, paintedModels(), scale.blockSize);
     rendered.sync(inventory, 0);
     const other = materialsOf(rendered, two);
+    const own = [...materialsOf(rendered, one)];
 
-    for (const material of materialsOf(rendered, one)) {
+    expect(own.filter((material) => material.userData.paintable).length, 'painted surfaces').toBeGreaterThan(0);
+    expect(own.filter((material) => !material.userData.paintable).length, 'unpainted surfaces').toBeGreaterThan(0);
+    for (const material of own) {
       expect(other.has(material), 'only unpainted surfaces are shared').toBe(!material.userData.paintable);
     }
     rendered.dispose();
