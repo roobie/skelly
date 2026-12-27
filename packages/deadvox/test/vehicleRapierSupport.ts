@@ -16,7 +16,7 @@ import {
 } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { carHull, setCarHulls } from '../src/vehicleMotion/carHulls.ts';
+import { carHull } from '../src/vehicleMotion/carHulls.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 import type { ContactModelName } from '../src/vehicleMotion/contactModels.ts';
 import { createRapierPort, type RapierPort } from '../src/vehicleMotion/rapierPort.ts';
@@ -145,7 +145,10 @@ export const reshape = (driven: Driven, from: ParkedCar, to: ParkedCar): void =>
     }
     return [{ collider, hull }];
   });
-  setCarHulls(driven.port.world()!, hulls);
+  // Every hull is proven before the first collider takes one.
+  for (const { collider, hull } of hulls) {
+    driven.port.world()!.getCollider(collider).setShape(hull);
+  }
 };
 
 /** The moving car's body, for a test that reads it, puts it somewhere or sends it somewhere. */
