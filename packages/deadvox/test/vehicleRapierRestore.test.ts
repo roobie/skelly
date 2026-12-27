@@ -286,7 +286,7 @@ const settled = (car: ReturnType<typeof shutSaloon>, contactModel?: ContactModel
 /** Too fast for the post to be met gently: more than the post's width in one step. */
 const AT_POST = { x: 45, y: 0, z: 0 };
 
-/** The open door's collider, found as the one whose envelope the opening moves furthest out. */
+/** The collider of the door's own envelope. */
 const doorCollider = (driven: Driven) => {
   const { collider } = driven.port.envelopes().find(({ fittingId, part }) => fittingId === DOOR && part === 'body')!;
   return driven.port.world()!.getCollider(collider);
@@ -413,6 +413,28 @@ describe('a moving car asked for a doorway something stands in', () => {
 
     raised = false;
     things.clear();
+    reshape(driven, openSaloon());
+    driven.port.release();
+  });
+
+  it('is refused it by a thing its new hull would reach only shallowly into, and nothing changes', () => {
+    const probe = parkedOnFlat(openSaloon());
+    const out = Math.sign(whereDoorOpens()[2] - bodyOf(probe).translation().z);
+    const tip = doorPoints(probe).toSorted((a, b) => (b.z - a.z) * out)[0]!;
+    probe.port.release();
+    const things = standingThings();
+    const driven = parkedOnFlat(shutSaloon(), things.source);
+    // Well inside what the solver leaves between shapes that only touch, which is no room for a new shape.
+    const [depth, half] = [0.002, 0.1];
+    things.stand([tip.x, tip.y, tip.z + out * (half - depth)], [half, half, half]);
+    const before = saveOf(driven);
+    const hulls = hullsOf(driven);
+    expect(driven.port.reshape(1, openSaloon().vehicle)).toBe('inTheWay');
+    expect(saveOf(driven)).toEqual(before);
+    expect(hullsOf(driven)).toEqual(hulls);
+
+    things.clear();
+    things.stand([tip.x, tip.y, tip.z + out * (half + depth)], [half, half, half]);
     reshape(driven, openSaloon());
     driven.port.release();
   });
@@ -577,11 +599,19 @@ describe('a moving car given the shape of another doorway', () => {
     expect(changed).not.toEqual(unchanged);
     const expected = Array.from({ length: seconds(1) }, () => factsAfter(original, { throttle: 1 }));
 
-    const restored = driveCar(from(), postBeside(), { registry, contactModel: model, from: saved.powertrain });
+    // A load activates the fitting as it was saved, which is the doorway's new side.
+    const restored = driveCar(to(), postBeside(), { registry, contactModel: model, from: saved.powertrain });
     restored.port.restore(saved.port);
     expect(hullsOf(restored)).toEqual(changed);
     expect(Array.from({ length: seconds(1) }, () => factsAfter(restored, { throttle: 1 }))).toEqual(expected);
     expect(restored.port.world()!.takeSnapshot()).toEqual(original.port.world()!.takeSnapshot());
+    expect(restored.port.envelopes()).toEqual(original.port.envelopes());
+
+    const both = [original, restored] as const;
+    expect(both.map((driven) => driven.port.reshape(1, from().vehicle))).toEqual([undefined, undefined]);
+    expect(hullsOf(original)).toEqual(unchanged);
+    expect(hullsOf(restored)).toEqual(unchanged);
+    expect(factsAfter(restored, { throttle: 1 })).toEqual(factsAfter(original, { throttle: 1 }));
     original.port.release();
     restored.port.release();
   });

@@ -75,15 +75,24 @@ export interface ShapePose {
   readonly rotation: Quaternion;
 }
 
-/** Whether `hull` would come to overlap the shape at `at`, or overlap it more than it does. */
+/** How far the solver's distance between two shapes that only touch can read from none, in metres. */
+const NUMERICAL_CONTACT = 1e-6;
+
+/**
+ * Whether `hull` would come to overlap the shape at `at` by more than `allowed` metres, and more than it does now.
+ * Unlike an overlap the car already has, one a new shape begins with is the solver's to push out on the next step, so a
+ * new shape is allowed none.
+ */
 export const deepens = (
   { collider, shape }: ReshapedHull,
   other: Desc['shape'],
   { translation, rotation }: ShapePose,
+  allowed: number = NUMERICAL_CONTACT,
 ): boolean => {
   const then =
     shape.contactShape(collider.translation(), collider.rotation(), other, translation, rotation, 0)?.distance ?? 0;
-  return then < -TOUCH && then < (collider.contactShape(other, translation, rotation, 0)?.distance ?? 0);
+  const now = collider.contactShape(other, translation, rotation, 0)?.distance ?? 0;
+  return then < -allowed && then < Math.min(now, 0) - NUMERICAL_CONTACT;
 };
 
 /** `v` turned by the quaternion. */
@@ -340,7 +349,7 @@ export class ObstacleColliders {
       return (
         stays &&
         changed.some((hull) =>
-          deepens(hull, solid.shape, { translation: solid.translation(), rotation: solid.rotation() }),
+          deepens(hull, solid.shape, { translation: solid.translation(), rotation: solid.rotation() }, TOUCH),
         )
       );
     });
