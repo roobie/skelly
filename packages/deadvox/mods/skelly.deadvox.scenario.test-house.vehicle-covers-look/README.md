@@ -1,0 +1,31 @@
+---
+read_if:
+  - you review by eye or by play the vehicles' opening covers, the military truck's spare wheel or the fuel needle
+---
+
+# Vehicle covers look
+
+Open the [start](/?start-mod=skelly.deadvox.scenario.test-house.vehicle-covers-look#{debug:true}). It starts at noon
+in the open south of the test house's garden wall.
+
+Ahead on your left stands the light tactical vehicle and on your right the military cargo truck, without one front
+wheel. Past each stands a classic 4×4: the one past the tactical vehicle has a part-filled tank, the one past the truck
+an empty one. A wrench and a scissor jack lie at your feet.
+
+## Check
+
+Press F on a cover to open or shut it.
+
+1. On the tactical vehicle, open the bonnet, lower the tailgate and, from a back seat, open the roof hatch.
+2. On the truck, open the bonnet from the side and lower the tailgate from behind.
+3. Take the truck's spare wheel down from between the cab and the bed: keep your hands empty and press F on it.
+4. Carry it to the empty front wheel place and fit it: press F on the truck there, pick the place marked **Empty**.
+   The tools must be on you or in reach.
+5. Get into each 4×4 and read the fuel needle, then look at it from outside through the window.
+
+Judge:
+
+- whether each cover reads as the thing it is, shut and open, and swings without cutting through its neighbours;
+- whether the truck's spare sits in its carrier, and whether the empty carrier reads as a place a wheel goes;
+- whether the fuel needle can be read from the seat, and the part-filled tank told from the empty one;
+- whether a needle that rests while nobody sits in the car is acceptable.
