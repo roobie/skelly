@@ -155,7 +155,12 @@ function* reread(
 const publish = ({ attribute, values, first, last }: Staged): void => {
   const [start, end] = [first * 3, (last + 1) * 3];
   (attribute.array as Float32Array).set(values.subarray(start, end), start);
-  attribute.addUpdateRange(start, end - start);
+  // three.js clears the ranges only when it uploads, so a mesh out of sight would gather one per publication.
+  const pending = attribute.updateRanges;
+  const low = Math.min(start, ...pending.map((range) => range.start));
+  const high = Math.max(end, ...pending.map((range) => range.start + range.count));
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(low, high - low);
   attribute.needsUpdate = true;
 };
 

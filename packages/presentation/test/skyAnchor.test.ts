@@ -184,6 +184,24 @@ it('stops a search at own geometry met just past its reach exactly as testing ev
   expect(anchorWith(new OwnGeometry([box]))).toEqual(exact);
 });
 
+it('keeps one upload range that still covers an earlier one a mesh out of sight never uploaded', () => {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array([0.6, 0, 0, 0.6, 10, 0]), 3));
+  geometry.setAttribute('normal', new BufferAttribute(new Float32Array([1, 0, 0, 1, 0, 0]), 3));
+  const attribute = new BufferAttribute(new Float32Array(6), 3);
+  geometry.setAttribute(SKY_ANCHOR_ATTRIBUTE, attribute);
+  attribute.addUpdateRange(3, 3);
+  const poses = new Map([['receiver', { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0] } as const]]);
+  const lit = (cells: readonly Vec3[]): Lighting => ({ poses, boxes: new Map([['receiver', []]]), cells });
+  // The claimed cell is in front of the first vertex only, so the second is not read again.
+  const run = relight([{ fittingId: 'receiver', mesh: new Mesh(geometry), chain: [] }], lit([]), lit([[1, 0, 0]]), 1);
+  while (!run.next().done) {
+    // Work to the end.
+  }
+
+  expect(attribute.updateRanges).toEqual([{ start: 0, count: 6 }]);
+});
+
 /** A cell or box beside the ray: what it takes to change nothing about the receiver. */
 const aside: SkyBounds = { min: [0, 5, 0], max: [1, 6, 1] };
 
