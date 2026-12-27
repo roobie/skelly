@@ -1381,6 +1381,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.outfit-fit-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.part-wear-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.part-wear-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.part-wear-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.part-wear-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.part-wear-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.part-wear-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.playtest.debug/catalogue.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.playtest.debug/catalogue.json"
     },

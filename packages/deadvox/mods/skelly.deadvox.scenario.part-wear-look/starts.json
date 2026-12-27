@@ -1,0 +1,359 @@
+{
+  "starts": [
+    {
+      "allSkills": 10,
+      "debugOnly": true,
+      "density": null,
+      "id": "partwearlook",
+      "kit": [
+        {
+          "condition": 0.7,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "jeans",
+          "item": "jeans"
+        },
+        {
+          "condition": 0.8,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "sneakers",
+          "item": "sneakers"
+        },
+        {
+          "condition": 0.8,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "hoodie",
+          "item": "hoodie"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "hoodie",
+            "pocket": 0
+          },
+          "id": "matches",
+          "item": "matches"
+        },
+        {
+          "count": 2,
+          "destination": {
+            "kind": "pocket",
+            "parent": "jeans",
+            "pocket": 2
+          },
+          "id": "bandages",
+          "item": "bandage"
+        },
+        {
+          "condition": 1,
+          "destination": {
+            "kind": "pile",
+            "pos": [24, 43, -28]
+          },
+          "id": "saloon_front_door_pristine",
+          "item": "saloon_front_door"
+        },
+        {
+          "condition": 1,
+          "destination": {
+            "kind": "pile",
+            "pos": [24, 43, -24]
+          },
+          "id": "wheel_205_55r16_pristine",
+          "item": "wheel_205_55r16"
+        },
+        {
+          "condition": 1,
+          "destination": {
+            "kind": "pile",
+            "pos": [28, 43, -28]
+          },
+          "id": "front_seat_pristine",
+          "item": "front_seat"
+        },
+        {
+          "condition": 1,
+          "destination": {
+            "kind": "pile",
+            "pos": [28, 43, -24]
+          },
+          "id": "saloon_windscreen_pristine",
+          "item": "saloon_windscreen"
+        },
+        {
+          "condition": 0.75,
+          "destination": {
+            "kind": "pile",
+            "pos": [24, 43, -16]
+          },
+          "id": "saloon_front_door_worn",
+          "item": "saloon_front_door"
+        },
+        {
+          "condition": 0.75,
+          "destination": {
+            "kind": "pile",
+            "pos": [24, 43, -12]
+          },
+          "id": "wheel_205_55r16_worn",
+          "item": "wheel_205_55r16"
+        },
+        {
+          "condition": 0.75,
+          "destination": {
+            "kind": "pile",
+            "pos": [28, 43, -16]
+          },
+          "id": "front_seat_worn",
+          "item": "front_seat"
+        },
+        {
+          "condition": 0.45,
+          "destination": {
+            "kind": "pile",
+            "pos": [24, 43, -4]
+          },
+          "id": "saloon_front_door_damaged",
+          "item": "saloon_front_door"
+        },
+        {
+          "condition": 0.45,
+          "destination": {
+            "kind": "pile",
+            "pos": [24, 43, 0]
+          },
+          "id": "wheel_205_55r16_damaged",
+          "item": "wheel_205_55r16"
+        },
+        {
+          "condition": 0.45,
+          "destination": {
+            "kind": "pile",
+            "pos": [28, 43, -4]
+          },
+          "id": "front_seat_damaged",
+          "item": "front_seat"
+        },
+        {
+          "condition": 0.2,
+          "destination": {
+            "kind": "pile",
+            "pos": [24, 43, 8]
+          },
+          "id": "saloon_front_door_badly",
+          "item": "saloon_front_door"
+        },
+        {
+          "condition": 0.2,
+          "destination": {
+            "kind": "pile",
+            "pos": [24, 43, 12]
+          },
+          "id": "wheel_205_55r16_badly",
+          "item": "wheel_205_55r16"
+        },
+        {
+          "condition": 0.2,
+          "destination": {
+            "kind": "pile",
+            "pos": [28, 43, 8]
+          },
+          "id": "front_seat_badly",
+          "item": "front_seat"
+        },
+        {
+          "condition": 0.05,
+          "destination": {
+            "kind": "pile",
+            "pos": [24, 43, 20]
+          },
+          "id": "saloon_front_door_ruined",
+          "item": "saloon_front_door"
+        },
+        {
+          "condition": 0.05,
+          "destination": {
+            "kind": "pile",
+            "pos": [24, 43, 24]
+          },
+          "id": "wheel_205_55r16_ruined",
+          "item": "wheel_205_55r16"
+        },
+        {
+          "condition": 0.05,
+          "destination": {
+            "kind": "pile",
+            "pos": [28, 43, 20]
+          },
+          "id": "front_seat_ruined",
+          "item": "front_seat"
+        },
+        {
+          "condition": 0.05,
+          "destination": {
+            "kind": "pile",
+            "pos": [28, 43, 24]
+          },
+          "id": "saloon_windscreen_ruined",
+          "item": "saloon_windscreen"
+        },
+        {
+          "condition": 0.2,
+          "destination": {
+            "kind": "hand",
+            "role": "dominant"
+          },
+          "id": "spare_door",
+          "item": "saloon_front_door"
+        }
+      ],
+      "recipes": [
+        "torch",
+        "candle",
+        "repair_kit",
+        "repair_crowbar",
+        "repair_brick",
+        "repair_planks",
+        "door_bar",
+        "build_sawhorse",
+        "make_rope",
+        "assemble_fastener_pack",
+        "rag_to_cloth_strip",
+        "build_plank_wall",
+        "build_plank_floor",
+        "build_timber_beam",
+        "build_wood_door",
+        "build_wood_shelf",
+        "build_workbench",
+        "board_up_door",
+        "board_up_window",
+        "panel_window",
+        "hang_window_curtain",
+        "repair_plank_wall",
+        "repair_plank_floor",
+        "repair_improvised_wood_door",
+        "repair_wood_shelf",
+        "cut_sheet_steel_torch",
+        "cut_sheet_steel_saw",
+        "cut_small_sheet_steel_torch",
+        "cut_small_sheet_steel_saw",
+        "grind_kitchen_knife",
+        "hone_kitchen_knife",
+        "grind_kabar",
+        "hone_kabar",
+        "grind_machete",
+        "hone_machete"
+      ],
+      "reentry": {
+        "abilities": [],
+        "allSkills": 10,
+        "attributes": {},
+        "blockedSpawnRadiusMetres": 100,
+        "id": "debug_reentry",
+        "kit": [
+          {
+            "condition": 0.7,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "jeans",
+            "item": "jeans"
+          },
+          {
+            "condition": 0.8,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "sneakers",
+            "item": "sneakers"
+          },
+          {
+            "condition": 0.8,
+            "count": 1,
+            "destination": {
+              "kind": "worn"
+            },
+            "id": "hoodie",
+            "item": "hoodie"
+          },
+          {
+            "destination": {
+              "kind": "pocket",
+              "parent": "hoodie",
+              "pocket": 0
+            },
+            "id": "matches",
+            "item": "matches"
+          },
+          {
+            "count": 2,
+            "destination": {
+              "kind": "pocket",
+              "parent": "jeans",
+              "pocket": 2
+            },
+            "id": "bandages",
+            "item": "bandage"
+          }
+        ],
+        "pools": [],
+        "recipes": [
+          "torch",
+          "candle",
+          "repair_kit",
+          "repair_crowbar",
+          "repair_brick",
+          "repair_planks",
+          "door_bar",
+          "build_sawhorse",
+          "make_rope",
+          "assemble_fastener_pack",
+          "rag_to_cloth_strip",
+          "build_plank_wall",
+          "build_plank_floor",
+          "build_timber_beam",
+          "build_wood_door",
+          "build_wood_shelf",
+          "build_workbench",
+          "board_up_door",
+          "board_up_window",
+          "panel_window",
+          "hang_window_curtain",
+          "repair_plank_wall",
+          "repair_plank_floor",
+          "repair_improvised_wood_door",
+          "repair_wood_shelf",
+          "cut_sheet_steel_torch",
+          "cut_sheet_steel_saw",
+          "cut_small_sheet_steel_torch",
+          "cut_small_sheet_steel_saw",
+          "grind_kitchen_knife",
+          "hone_kitchen_knife",
+          "grind_kabar",
+          "hone_kabar",
+          "grind_machete",
+          "hone_machete"
+        ],
+        "skills": {},
+        "spawnAttemptsPerFrame": 16,
+        "wounds": []
+      },
+      "seed": 1,
+      "site": "partWearLook",
+      "skills": {},
+      "startTimeGameTimeOfDay": "09:00",
+      "storeys": 1,
+      "wounds": []
+    }
+  ]
+}
