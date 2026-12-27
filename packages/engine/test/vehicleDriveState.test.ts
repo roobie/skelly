@@ -165,7 +165,7 @@ const DRIVES: readonly Drive[] = [
     name: 'a clutch slipping into a stall',
     running: true,
     script: turns(2 * Math.ceil(1.5 / STEP_SECONDS), { throttle: true }, { press: ['drive.gear.3', 'drive.throttle'] }),
-    reaches: ({ powertrain: { slipLeft } }) => slipLeft > 0 && slipLeft < 1,
+    reaches: ({ powertrain: { slipped } }) => slipped > 0.5 && slipped < 1.5,
   },
   {
     name: 'a range change',

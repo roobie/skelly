@@ -38,7 +38,7 @@ import { routerPorts } from './commandRouterPorts.ts';
 import { registerFuelled } from './fixtures/fuelledVehicle.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
 import { formatWorldOptions } from './snapshotTestSupport.ts';
-import { api, GRAVITY } from './vehicleTestSupport.ts';
+import { api, drivesWheels, GRAVITY } from './vehicleTestSupport.ts';
 
 export const registry: Registry = baseRegistry();
 export const scale = { ...makeScale(0.5), minCy: 0, maxCy: 1 };
@@ -53,7 +53,7 @@ export const SMALLEST_DRIVABLE = (() => {
       const id = inventory.registerVehicle({ blueprint, placementKey: blueprint, origin: ORIGIN, facing: 'n' });
       const vehicle = inventory.vehicles.get(id)!;
       const car = carModelOf(registry, vehicle);
-      return driverSeatOf(registry, vehicle) && car.drive ? [{ blueprint, massKg: car.massKg }] : [];
+      return driverSeatOf(registry, vehicle) && drivesWheels(car) ? [{ blueprint, massKg: car.massKg }] : [];
     })
     .sort((a, b) => a.massKg - b.massKg);
   return lightest!.blueprint;

@@ -112,10 +112,11 @@ describe('the drive links', () => {
     expect(plan?.legs[0]?.carries.has('wheel_far')).toBe(true);
   });
 
-  it('leave the wheels undriven once a part on the way is stripped, its site left vacant', () => {
-    for (const stripped of ['shaft', 'gearbox', 'engine']) {
-      expect(drivePlanOf(admitted(rearDrive([stripped]), rearDrive()))).toBeUndefined();
+  it('leave no legs once a part on the way is stripped, its site left vacant, and no plan only without the engine', () => {
+    for (const stripped of ['shaft', 'gearbox', 'axle']) {
+      expect(drivePlanOf(admitted(rearDrive([stripped]), rearDrive()))?.legs).toEqual([]);
     }
+    expect(drivePlanOf(admitted(rearDrive(['engine']), rearDrive()))).toBeUndefined();
   });
 
   it('give every axle a share of the drive that together makes the whole, however the drive is divided', () => {
@@ -457,6 +458,54 @@ describe('the powertrain', () => {
     const { torques } = new Powertrain(plan, [0, undefined], STEP).step(THROTTLE, unmoved(rolling(5), ahead()));
     expect(torques[0]).toBeGreaterThan(0);
     expect(torques[1]).toBe(0);
+  });
+
+  it.each([
+    { box: 'manual', gearbox: MANUAL },
+    { box: 'automatic', gearbox: GEARBOX },
+  ])('runs an engine that turns no wheel free to its redline, past the $box box’s slip time', ({ gearbox }) => {
+    const plan = drivePlanOf(admitted(rearDrive([], gearbox)))!;
+    const powertrain = new Powertrain(plan, [undefined, undefined], STEP);
+    let reading = powertrain.step(THROTTLE, unmoved(rolling(0), [0, 0]));
+    for (let step = 0; step * STEP < 2 * MANUAL.slipSimSeconds; step++) {
+      reading = powertrain.step(THROTTLE, unmoved(rolling(0), [0, 0]));
+    }
+    expect(reading).toMatchObject({ stopped: false, revs: ENGINE.redlineRevs, gear: 1, torques: [0, 0] });
+  });
+
+  it('takes no gear without a gearbox, and holds a saved one, reverse too, in neutral', () => {
+    const plan = drivePlanOf(admitted(rearDrive(['gearbox']), rearDrive()))!;
+    const saved = new Powertrain(drivePlanOf(admitted(rearDrive()))!, [0, 0], STEP);
+    expect(saved.shift(REVERSE_GEAR, rolling(0))).toBe(true);
+    const powertrain = new Powertrain(plan, [undefined, undefined], STEP, saved.state());
+    for (const gear of [1, REVERSE_GEAR, NEUTRAL_GEAR]) {
+      expect(powertrain.shift(gear, rolling(0))).toBe(false);
+    }
+    expect(powertrain.changeRange(rolling(0))).toBe(false);
+    expect(powertrain.selected).toMatchObject({ gear: NEUTRAL_GEAR, clutchEngagement: 1 });
+  });
+
+  // No work in play fits a gearbox, so the saved state is carried into the other plan by hand.
+  it('saves an engine started without a gearbox with a clutch that a manual box then pulls away on', () => {
+    const bare = drivePlanOf(admitted(rearDrive(['gearbox']), rearDrive()))!;
+    const started = new Powertrain(bare, [undefined, undefined], STEP, { running: false });
+    for (let step = 0; step * STEP < 2 * ENGINE.startSimSeconds; step++) {
+      started.step(STARTER, unmoved(rolling(0), [0, 0]));
+    }
+    expect(started.stopped).toBe(false);
+
+    const manual = drivePlanOf(admitted(rearDrive([], MANUAL)))!;
+    const powertrain = new Powertrain(manual, [0, 0], STEP, started.state());
+    expect(powertrain.shift(1, rolling(0))).toBe(true);
+    let [metresPerSecond, stalled] = [0, false];
+    for (let step = 0; step * STEP < 2 * MANUAL.slipSimSeconds; step++) {
+      const reading = powertrain.step(THROTTLE, unmoved(rolling(metresPerSecond), ahead()));
+      const force = reading.torques.reduce((sum, torque) => sum + torque / WHEEL_RADIUS, 0);
+      metresPerSecond += (force / 1200) * STEP;
+      stalled ||= reading.stopped;
+    }
+    expect(stalled).toBe(false);
+    expect(metresPerSecond).toBeGreaterThan(0);
   });
 });
 

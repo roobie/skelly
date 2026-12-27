@@ -81,7 +81,7 @@ beforeAll(async () => {
 /** One build shows a rule of the box in the default run; whether every build's own numbers keep it is the sweep's. */
 const driven = (): ParkedCar[] => (runSweeps ? handShifted : handShifted.slice(0, 1));
 
-const topGearOf = (car: ParkedCar): number => car.model.drive!.gearbox.ratios.length;
+const topGearOf = (car: ParkedCar): number => car.model.drive!.gearbox!.ratios.length;
 const startSecondsOf = (car: ParkedCar): number => car.model.drive!.engine.startSimSeconds;
 
 describe('the starter on a standing car', () => {
@@ -141,7 +141,7 @@ describe('the starter on a standing car', () => {
 describe('the hand-shifted builds', () => {
   it('are some of the shipped builds, beside ones that shift themselves', () => {
     expect(handShifted.length).toBeGreaterThan(0);
-    expect(parkedCars().some(({ model }) => model.drive?.gearbox.shift === 'automatic')).toBe(true);
+    expect(parkedCars().some(({ model }) => model.drive?.gearbox?.shift === 'automatic')).toBe(true);
   });
 
   it('pull away up a hill in first gear without stalling', () => {

@@ -43,7 +43,8 @@ export interface DriveCoupling {
 /** What drives a build: its engine and gearbox, the legs the gearbox's output reaches, and what couples them. */
 export interface DrivePlan {
   readonly engine: VehicleEngine;
-  readonly gearbox: VehicleGearbox;
+  /** None on a build with no gearbox, whose engine then drives nothing. */
+  readonly gearbox?: VehicleGearbox;
   /**
    * The ratio the low range gears every leg down by, on a build with a part that offers one. It is one ratio for the
    * whole drive because such a part stands ahead of every leg (`admitDrive`), so a coupling, which works between
@@ -119,9 +120,15 @@ const sharesOf = (
 };
 
 /**
- * The plan for the drive that reaches the wheels, or none when it does not: no engine, no gearbox between the engine
- * and a part with a final drive, or a chain of links a vacant site interrupts. The first engine in the build is the
- * one that drives it.
+ * Whether the drive turns a wheel, `legOf` giving each wheel's leg, if any. The legs alone don't answer it: a build
+ * without its front wheels keeps their leg.
+ */
+export const drivesAWheel = (legOf: readonly (number | undefined)[]): boolean => legOf.some((leg) => leg !== undefined);
+
+/**
+ * The plan for a build's engine, or none for a build with no engine; the first engine in the build is the one that
+ * drives it. The drive goes as far as parts are fitted: without a gearbox between the engine and a part with a final
+ * drive, or past a chain of links a vacant site interrupts, it has no legs.
  */
 export const drivePlanOf = (placed: DriveTopology): DrivePlan | undefined => {
   const engine = placed.find((fitting) => fitting.engine);
@@ -207,17 +214,15 @@ export const drivePlanOf = (placed: DriveTopology): DrivePlan | undefined => {
     }
   };
   walk(engine, 1, false, { within: [] });
-  return geared.box && legs.length > 0
-    ? {
-        engine: engine.engine!,
-        gearbox: geared.box,
-        ...(geared.lowRange === undefined ? {} : { lowRange: geared.lowRange }),
-        legs,
-        couplings: couplings
-          .map((outputs) => ({ outputs: outputs.filter((legsOf) => legsOf.length > 0) }))
-          .filter(({ outputs }) => outputs.length > 1),
-      }
-    : undefined;
+  return {
+    engine: engine.engine!,
+    ...(geared.box && { gearbox: geared.box }),
+    ...(geared.lowRange === undefined ? {} : { lowRange: geared.lowRange }),
+    legs,
+    couplings: couplings
+      .map((outputs) => ({ outputs: outputs.filter((legsOf) => legsOf.length > 0) }))
+      .filter(({ outputs }) => outputs.length > 1),
+  };
 };
 
 /** Whether a split declares `output` itself, so a name an object inherits, such as `constructor`, is none. */
@@ -481,7 +486,11 @@ export interface PowertrainState {
   readonly gear: number;
   readonly low: boolean;
   readonly shifting: number;
-  readonly slipLeft: number;
+  /**
+   * How long a manual box's clutch has slipped towards a stall. Counted up, so none is a rested clutch in whatever box
+   * is fitted, or in none.
+   */
+  readonly slipped: number;
   readonly pullingAway: boolean;
   readonly engagement: number;
 }
@@ -489,6 +498,9 @@ export interface PowertrainState {
 /**
  * An engine through a gearbox, driven by what the wheels do. The driver's shifts come in through `shift` and the pedal
  * through `step`, so a shift the box refuses is gone and cannot take hold later by itself.
+ *
+ * An engine whose drive turns no wheel runs as it does in neutral whatever gear is in, so nothing stalls it. Without a
+ * gearbox it is in neutral and the box takes no shift.
  *
  * A stopped engine gives nothing, under either box, until the starter has been held for its start time. Holding the
  * starter that long on a running engine stops it. The starter has to be let go between the two, so a key held on past a
@@ -540,6 +552,7 @@ export class Powertrain {
   private readonly plan: DrivePlan;
   private readonly legOf: readonly (number | undefined)[];
   private readonly wheelsOnLeg: readonly number[];
+  private readonly drivesWheel: boolean;
   private readonly stepSimSeconds: number;
   /**
    * The revs of the engine's peak torque: an automatic box keeps the engine at least this fast under the throttle, and
@@ -554,8 +567,8 @@ export class Powertrain {
   private low = false;
   /** How much longer a manual box's shift leaves the drive open. */
   private shifting = 0;
-  /** How much longer a manual box's clutch may slip under the throttle with the wheels turning the engine below idle. */
-  private slipLeft: number;
+  /** See `PowertrainState.slipped`. */
+  private slipped = 0;
   /** Whether a manual box's clutch is slipping to pull the build away, until the wheels turn the engine at `heldRevs`. */
   private pullingAway = false;
   /**
@@ -583,29 +596,31 @@ export class Powertrain {
     this.launchRevs = peakRevsOf(plan.engine);
     this.legOf = legOf;
     this.wheelsOnLeg = plan.legs.map((_, leg) => legOf.filter((own) => own === leg).length);
+    this.drivesWheel = drivesAWheel(legOf);
     this.stepSimSeconds = timestepSeconds;
-    this.slipLeft = plan.gearbox.shift === 'manual' ? plan.gearbox.slipSimSeconds : 0;
     this.running = from.running;
+    this.gear = plan.gearbox ? 1 : NEUTRAL_GEAR;
     if ('gear' in from) {
       this.starterHeld = from.starterHeld;
-      this.gear = from.gear;
+      // A gearbox changed at rest may have fewer gears than the one left in, or be gone.
+      this.gear = plan.gearbox ? Math.min(from.gear, plan.gearbox.ratios.length) : NEUTRAL_GEAR;
       this.low = from.low;
       this.shifting = from.shifting;
-      this.slipLeft = from.slipLeft;
+      this.slipped = from.slipped;
       this.pullingAway = from.pullingAway;
       this.engagement = from.engagement;
     }
   }
 
   state(): PowertrainState {
-    const { running, starterHeld, gear, low, shifting, slipLeft, pullingAway, engagement } = this;
+    const { running, starterHeld, gear, low, shifting, slipped, pullingAway, engagement } = this;
     return {
       running,
       ...(starterHeld === undefined ? {} : { starterHeld }),
       gear,
       low,
       shifting,
-      slipLeft,
+      slipped,
       pullingAway,
       engagement,
     };
@@ -657,20 +672,23 @@ export class Powertrain {
    * gear, as far as the last step that drove the gear let it in.
    */
   private clutchNow(): number {
-    if (this.plan.gearbox.shift === 'automatic') {
+    const { gearbox } = this.plan;
+    if (!gearbox || gearbox.shift === 'automatic') {
       return 1;
     }
     if (!this.running) {
       return 0;
     }
-    if (this.gear === NEUTRAL_GEAR) {
+    if (this.gear === NEUTRAL_GEAR || !this.drivesWheel) {
       return 1;
     }
     return this.shifting > 0 ? 0 : this.engagement;
   }
 
+  /** Asked only of a gear a box is in. */
   private ratioOf(gear: number): number {
-    return gear === REVERSE_GEAR ? this.plan.gearbox.reverseRatio : this.plan.gearbox.ratios[gear - 1]!;
+    const gearbox = this.plan.gearbox!;
+    return gear === REVERSE_GEAR ? gearbox.reverseRatio : gearbox.ratios[gear - 1]!;
   }
 
   /** The ratio the range the drive is in gears everything behind the box down by: one in the high range. */
@@ -733,7 +751,12 @@ export class Powertrain {
    * `step` takes it. An automatic box takes any forward gear as drive. Returns whether the box took it.
    */
   shift(to: number, speeds: readonly number[]): boolean {
-    const { gearbox, engine } = this.plan;
+    const { gearbox } = this.plan;
+    return gearbox !== undefined && this.shiftIn(gearbox, to, speeds);
+  }
+
+  private shiftIn(gearbox: VehicleGearbox, to: number, speeds: readonly number[]): boolean {
+    const { engine } = this.plan;
     const automatic = gearbox.shift === 'automatic';
     if (to === NEUTRAL_GEAR) {
       this.gear = NEUTRAL_GEAR;
@@ -764,7 +787,7 @@ export class Powertrain {
    */
   changeRange(speeds: readonly number[]): boolean {
     const { gearbox, engine, lowRange } = this.plan;
-    if (lowRange === undefined) {
+    if (lowRange === undefined || !gearbox) {
       return false;
     }
     const crawling = Math.abs(this.speedBehindRange(speeds) ?? 0) * lowRange * gearbox.ratios[0]! * REVS_PER_RADIAN;
@@ -849,7 +872,7 @@ export class Powertrain {
     const ratio = this.ratioOf(this.gear);
     this.pullingAway &&= throttle > 0 && turning < this.heldRevs(throttle);
     if (turning >= engine.idleRevs) {
-      this.slipLeft = Math.min(gearbox.slipSimSeconds, this.slipLeft + this.stepSimSeconds);
+      this.restClutch();
       if (this.pullingAway) {
         return this.slipping(throttle, ratio, turning);
       }
@@ -866,11 +889,11 @@ export class Powertrain {
     if (throttle <= 0) {
       // Off the throttle below idle the clutch is out, as a driver stopping in gear holds it.
       this.engagement = 0;
-      this.slipLeft = Math.min(gearbox.slipSimSeconds, this.slipLeft + this.stepSimSeconds);
+      this.restClutch();
       return { revs: engine.idleRevs, drive: 0, braking: 0 };
     }
-    this.slipLeft -= this.stepSimSeconds;
-    if (this.slipLeft <= 0) {
+    this.slipped += this.stepSimSeconds;
+    if (this.slipped >= gearbox.slipSimSeconds) {
       this.stop();
       // The starter, if held, cranks the stalled engine from here.
       this.starterHeld = 0;
@@ -878,6 +901,11 @@ export class Powertrain {
     }
     this.pullingAway = true;
     return this.slipping(throttle, ratio, turning);
+  }
+
+  /** A step on which the clutch does not slip under load gives back that much of the time it has slipped. */
+  private restClutch(): void {
+    this.slipped = Math.max(0, this.slipped - this.stepSimSeconds);
   }
 
   /**
@@ -925,8 +953,7 @@ export class Powertrain {
       this.stop();
     } else {
       this.running = true;
-      const { gearbox } = this.plan;
-      this.slipLeft = gearbox.shift === 'manual' ? gearbox.slipSimSeconds : 0;
+      this.slipped = 0;
     }
   }
 
@@ -947,7 +974,9 @@ export class Powertrain {
       // The step that ends a shift drove no gear, so the clutch is still out until one does.
       this.engagement = 0;
     }
-    if (shifting || this.gear === NEUTRAL_GEAR) {
+    // Asked before either box is: no clutch slips and stalls an engine that drives nothing, and no automatic holds
+    // its pull-away revs.
+    if (shifting || this.gear === NEUTRAL_GEAR || !(gearbox && this.drivesWheel)) {
       return { revs: this.freeRevs(throttle), drive: 0, braking: 0 };
     }
     return gearbox.shift === 'manual'

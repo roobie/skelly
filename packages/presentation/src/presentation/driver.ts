@@ -198,7 +198,7 @@ export const createDriver = (ports: DriverPorts): Driver => {
   };
 
   /**
-   * Answered by the press's own check, not by the last reading: a build with no drive has none. A running engine is
+   * Answered by the press's own check, not by the last reading: a build with no engine has none. A running engine is
    * never refused, as the starter only switches it off.
    */
   const promptFor = (id: number, state: State, context: CarContext): Driver['prompt'] => {

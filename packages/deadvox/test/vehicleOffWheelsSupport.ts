@@ -21,12 +21,13 @@ const s = scale.blockSize;
 /** Ground that eases its steps into slopes. */
 const soil = registry.blocks.findIndex(({ rampLength, solid }) => solid && rampLength !== undefined);
 
-/** A block up in every `RUN` cells toward the car's front: a little over ten degrees. */
+/** A block up in every `RUN` cells: a little over ten degrees. */
 const RUN = 5;
-export const SLOPE: Floor = {
-  block: soil,
-  top: (_x, z) => Math.min(50, Math.max(0, 10 + Math.floor((ORIGIN[2] - z) / RUN))),
-};
+const risen = (cells: number): number => Math.min(50, Math.max(0, 10 + Math.floor(cells / RUN)));
+/** A slope lying across a car, which its tyres' side grip holds it on. */
+export const SLOPE: Floor = { block: soil, top: (_x, z) => risen(ORIGIN[2] - z) };
+/** A slope running along a car, which only its brakes hold it on. */
+export const SLOPE_ALONG: Floor = { block: soil, top: (x) => risen(ORIGIN[0] - x) };
 export const FLAT: Floor = { block: soil, top: () => 0 };
 
 /** The cell a player stands in behind a parked `blueprint`, where a drive forward leaves their things clear of it. */
@@ -41,15 +42,20 @@ export const beside = (content: Registry, blueprint: string, origin: Vec3, floor
 export const carGame = (
   blueprint: string,
   floor: Floor = FLAT,
-  /** A save to go on from, and the share of charge in each named battery, full where unnamed. */
+  /** A save to go on from, the share of charge in each named battery, full where unnamed, and fittings left out. */
   {
     restore,
     charge,
-  }: { readonly restore?: Readonly<SaveSnapshot>; readonly charge?: Readonly<Record<string, number>> } = {},
+    absent,
+  }: {
+    readonly restore?: Readonly<SaveSnapshot>;
+    readonly charge?: Readonly<Record<string, number>>;
+    readonly absent?: readonly string[];
+  } = {},
   content: Registry = registry,
 ) => {
   // Above the slope under the whole car, so it comes down onto it as the physics wakes it.
-  const origin: Vec3 = floor === SLOPE ? [ORIGIN[0], 13, ORIGIN[2]] : ORIGIN;
+  const origin: Vec3 = floor.top(ORIGIN[0], ORIGIN[2]) > 0 ? [ORIGIN[0], 13, ORIGIN[2]] : ORIGIN;
   const spawn = beside(content, blueprint, origin, floor);
   const game = driveGame({
     blueprint,
@@ -58,6 +64,7 @@ export const carGame = (
     spawn,
     content,
     ...(charge && { charge }),
+    ...(absent && { absent }),
     ...(restore && { restore }),
   });
   const { inventory } = game;
