@@ -8559,6 +8559,22 @@ const availableUncontestedOpRuns = (s: SearchState, inputs: readonly ResourceAmo
   return avail;
 };
 
+const opProducesTrackableDamagedItem = (env: InternalEnv, op: ConstructiveOp): boolean => {
+  if (op.kind.tag === 'housingSlot') {
+    const [low] = op.kind.conditionRange;
+    const isDamaged = low < 1 || !op.kind.conditionMaxInclusive;
+    return (
+      isDamaged &&
+      op.outputs.some((o) => o.key.startsWith(ITEM_PFX) && env.cone.coneDamagedItems.has(o.key.slice(ITEM_PFX.length)))
+    );
+  }
+  if (op.kind.tag === 'vehiclePeel') {
+    const isDamaged = op.kind.conditionMin < 1 || !op.kind.conditionMaxInclusive;
+    return isDamaged && env.cone.coneDamagedItems.has(op.kind.fitPart);
+  }
+  return false;
+};
+
 const tryRunUncontestedOp = (
   env: InternalEnv,
   s: SearchState,
@@ -8568,7 +8584,10 @@ const tryRunUncontestedOp = (
   if (exhaustedInfinite.has(op.id)) {
     return false;
   }
-  if (op.outputs.every((o) => (s.stock.get(o.key) ?? 0) === Number.POSITIVE_INFINITY)) {
+  if (
+    !opProducesTrackableDamagedItem(env, op) &&
+    op.outputs.every((o) => (s.stock.get(o.key) ?? 0) === Number.POSITIVE_INFINITY)
+  ) {
     exhaustedInfinite.add(op.id);
     return false;
   }
@@ -11233,8 +11252,32 @@ const scoreChoiceDeficitProgress = (
   return score;
 };
 
+const totalDamagedBinCount = (bins: readonly DamagedItemBin[] | undefined): number => {
+  let total = 0;
+  for (const b of bins ?? []) {
+    if (b.count === Number.POSITIVE_INFINITY) {
+      return Number.POSITIVE_INFINITY;
+    }
+    total += b.count;
+  }
+  return total;
+};
+
+const scoreDamagedDeficitProgress = (cur: SearchState, cand: SearchState): number => {
+  let score = 0;
+  for (const [itemId, bins] of cand.damagedItems) {
+    if (totalDamagedBinCount(bins) > totalDamagedBinCount(cur.damagedItems.get(itemId))) {
+      score += 100;
+    }
+  }
+  return score;
+};
+
 const scoreDeficitProgress = (cur: SearchState, cand: SearchState, deficit: RecipeDeficit): number => {
   let score = scoreStockDeficitProgress(cur, cand, deficit.distByKey);
+  if (deficit.needDamagedTarget) {
+    score += scoreDamagedDeficitProgress(cur, cand);
+  }
   for (const bId of deficit.activeBudgets) {
     if ((cand.rolls.get(bId) ?? 0) > (cur.rolls.get(bId) ?? 0)) {
       score += 20;
@@ -15145,6 +15188,9 @@ const seedRecipeRepairDeficits = (params: {
     flags.anyPostSpendRepairWearFail ||
     !(hasDamagedBelowCeilingInState(env.index, s, recipe) || hasActiveRecurringRepairWearInState(env, s, recipe))
   ) {
+    if (!(recipe.repair?.entity || recipe.repair?.block) && 'item' in recipe.result) {
+      addSeed(`${ITEM_PFX}${recipe.result.item}`);
+    }
     const hasWorldWearSource = !flags.anyPostSpendRepairWearFail && hasAvailableActorOrBlowWearInState(env, s);
     seedRepairWearDeps({ env, s, recipe, forceActorAndBlowDeps: flags.anyPostSpendRepairWearFail, addSeed });
     return !hasWorldWearSource;

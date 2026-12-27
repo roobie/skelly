@@ -10303,14 +10303,17 @@ export class SkillProgressionEngine {
     const inAmong = among.includes(slot.id);
     const alwaysFailed = among.length === 1 && among[0] === slot.id;
     const multiAmong = among.length >= 2 && inAmong;
-    if (slot.initial && !alwaysFailed && cone.items.has(slot.initial.item)) {
+    const wantPart = (part: { readonly item: string; readonly condition: readonly [number, number] }) =>
+      cone.items.has(part.item) ||
+      (cone.damagedItems.has(part.item) && (part.condition[0] < 1 || part.condition[0] !== part.condition[1]));
+    if (slot.initial && !alwaysFailed && wantPart(slot.initial)) {
       candidates.push({
         item: slot.initial.item,
         conditionRange: slot.initial.condition,
         budgetKey: multiAmong ? `${HOUSING_INTACT_PREFIX}${fId}` : undefined,
       });
     }
-    if (slot.failed && inAmong && cone.items.has(slot.failed.item)) {
+    if (slot.failed && inAmong && wantPart(slot.failed)) {
       candidates.push({
         item: slot.failed.item,
         conditionRange: slot.failed.condition,
