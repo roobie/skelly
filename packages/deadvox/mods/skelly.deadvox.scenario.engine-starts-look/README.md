@@ -21,7 +21,9 @@ From the left:
 1. **A hatchback without wheels.** Start it, rev it and stop it. It lies still all the while. Open "Work on": it asks
    for either front wheel. Take one off the whole hatchback (6), fit it at either front place and open "Work on" again:
    the car no longer asks for anything to drive. Take it back to where it was.
-2. **A saloon without its gearbox.** Start it and rev it. It stays where it is. "Work on" names the gearbox.
+2. **A saloon without its gearbox.** Start it and rev it. It stays where it is. Stop it and open "Work on": it names
+   the gearbox and marks its empty place. A transaxle, a wrench and a jack lie on the ground by its front quarter, on
+   the side of the 4x4. Fit the box from there, see the mark go, then start it and drive away.
 3. **A 4x4 without front wheels.** Drive it.
 4. **The same 4x4, also without the shaft to its front axle.** Drive it, and compare the two.
 5. **A hatchback without one front wheel.** Drive it.
