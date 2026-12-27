@@ -455,8 +455,8 @@ on the first touch would leave such a door open for good (`packages/engine/src/c
 `vehiclePartSweep`; `packages/engine/src/core/convexQuery.ts`, `neverPressesDeeper`). See
 `test/vehiclePlacementWork.test.ts`.
 
-The sim keeps a part shut or open and nothing between, so a save or replay never holds a half-open door; the swing
-between is a clock the engine owns, started when the part's handling finishes (`packages/engine/src/core/vehicleInstances.ts`,
+The sim keeps a part shut or open and nothing between, and a fitting is saved as one or the other; the swing
+between is a clock the engine owns and saves apart from it, started when the part's handling finishes (`packages/engine/src/core/vehicleInstances.ts`,
 `swingOpen`), so what draws a door and what asks whether it has settled read one clock and cannot disagree. It runs on
 sim time over the part's own handling time, so a paused game holds it and a part that feels slow to work also swings
 slowly, and it starts from where the part is, so one turned back midway returns from there
@@ -591,7 +591,12 @@ test can script what the car does (`packages/engine/src/core/vehicleMotionPort.t
   `advanceOnPublishedGround`).
 - **It changes only by a door worked from its seat.** Its parts and slotted kit are its shape and its weight, so
   changing them waits for rest. A door swung from the seat changes its shape alone, and only where the solver has room
-  for it (`packages/engine/src/game/vehicleMotion.ts`, `VehicleMotion.swingOpening`). Pouring, taking and using up
+  for it (`packages/engine/src/game/vehicleMotion.ts`, `VehicleMotion.swingOpening`). Only the seat's own doorway,
+  because that is what a seated body reaches without getting up. The solver takes the door's end shape as its handling
+  ends, while the picture swings to it: a part is shut or open and nothing between, so no swing is held in the solver
+  to be restored, and an open door catches a post from that moment, as a parked one does. The weight stays that of the
+  parts as they are built, not as posed (`packages/engine/src/core/vehicleProjection.ts`, `assembledBuild`), so a door
+  worked on the move changes what the car meets and not how it drives. Pouring, taking and using up
   anything in that kit wait for rest too. A light burning liquid fuel in a slot is the exception and goes on using it,
   which is accepted because a start reads the shape and weight once, and the fuel one drive burns weighs too little to
   change how the car goes. The world around it may change, and what it held up as it stood falls
@@ -798,7 +803,8 @@ it and a hold opens the Work on screen at it, as a building's door taps open whi
 (`packages/presentation/src/presentation/play.ts`, `vehiclePartPayload`). Handling is replanned when it completes, and
 its outcome is heard and refused through the door's own `heardSwing`, so the two families of opening cannot drift apart
 (`packages/engine/src/game/vehiclePartAction.ts`). A parked vehicle has no locks, so reach, the part still being
-fitted, and what stands in its way are all that refuse.
+fitted, and what stands in its way are all that refuse. On a car under way only the door of the seat's own doorway is
+worked, as "A moving build" says.
 
 A part is refused, opening or shutting, when its swing meets terrain, furniture or another vehicle, because only the
 end states are simulated and a door would otherwise pass through a post. A body anywhere on the swing refuses an
