@@ -761,15 +761,16 @@ Roof perches reward exploration and can make the finale easier, but do not
 reduce the horde or amalgam threat. The workshop roof and FOB armoury are
 intentional opportunities to fight from above.
 
-- **Climbing.** Grabbing a ladder is an explicit interaction; walking into one
-  does nothing. Climbing begins when the body reaches it. Moving toward the
-  ladder climbs up and away climbs down. Jump releases the ladder anywhere;
-  stepping off an edge, being knocked out, or walking away before reaching it
-  also releases. Saves preserve an active hold, including an unreached grab, and
-  reject a grab that names no ladder. The climber stays centred so the body fits
-  through a hatch. Each piece climbs at its own fixed speed and costs no stamina,
-  unaffected by sprinting, load, or injury. See `LadderHold` in `packages/engine/src/core/ladders.ts` and
-  `grabbedLadder` in `packages/engine/src/core/saveFormat.ts`.
+- **Climbing.** Grabbing a ladder is an explicit interaction, so walking into one
+  never catches a player by surprise. A face the player can walk up to works,
+  since nothing on a ladder shows a wrong one. The hold keeps its face until
+  release, so that looking around or being centred never inverts the controls,
+  and coming from above takes the face that lets walking into the opening go
+  down. The climber stays centred so the body fits through a hatch, whose lid is
+  hinged clear of both ways off. Saves keep a hold, reached or not, so a resumed
+  climb answers the same input. Climbing costs no stamina and ignores sprinting,
+  load and injury. See `LadderHold` and `climb` in
+  `packages/engine/src/core/ladders.ts`.
 - **Downspouts.** A downspout is a climb that can fail, so a pipe is a gamble a
   ladder is not. Each segment bears a limited load, scaled by that segment's own
   condition rather than by fresh and rusted variants, so wear reads segment by
@@ -790,11 +791,14 @@ intentional opportunities to fight from above.
   that carries it out. See `freeHand` and `refusal` in `packages/engine/src/core/ladders.ts`,
   and `refuseForLadder` in `packages/engine/src/game/throwCharge.ts`.
 - **Top and fall.** Roof-edge and hatch ladders must provide a usable transition
-  rather than ending in blocked space. Releasing preserves climb momentum: an
-  upward climber drifts a little before gravity brings them down, because
-  letting go is not an abrupt stop. Climbing down is not a fall, so landing
-  harm begins with release rather than the climb above it. See
-  `packages/engine/src/core/ladders.ts`, `climb` and `LadderHold.piece`, and
+  rather than ending in blocked space. Authored routes are proven for the face a
+  piece faces, so the other face may have nothing to step onto past the top;
+  there the climber stays on the ladder and backs off the way they came, rather
+  than walking into a fall. Releasing preserves climb momentum: an upward climber
+  drifts a little before gravity brings them down, because letting go is not an
+  abrupt stop. Climbing down is not a fall, so landing harm begins with release
+  rather than the climb above it. See `packages/engine/src/core/ladders.ts`,
+  `climb`, `LadderHold.grip` and `LadderHold.piece`, and
   `packages/engine/src/core/physics.ts`, `stepBody`.
 - **Shamblers.** They do not climb and remain on the ground.
 - **Hatches and placement.** A hatch is a roof or floor door: shut blocks,

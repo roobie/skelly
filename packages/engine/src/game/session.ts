@@ -1984,6 +1984,7 @@ export const createSession = (options: SessionOptions) => {
       entities,
       body,
       inventory,
+      isSolid: (x, y, z) => physicalSolid(x, y, z),
       reachBelow: physics.stepHeight,
       reach: Player.reach / s,
       bodyMassKg: Player.bodyMassKg,
@@ -3556,6 +3557,7 @@ export const createSession = (options: SessionOptions) => {
         speed: entities.defOf(ladder).climbable!.speedMetresPerSimSecond / s,
         dt,
         strafing: steered.right !== 0,
+        grip: ladderHold.grip(ladder),
       });
     const contacts: Vec3[] = [];
     const landingSpeed = stepBody(body, dt, isSolid, {
