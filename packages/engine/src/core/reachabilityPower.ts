@@ -2916,7 +2916,10 @@ const serializePlacementVariantDelta = (
   directPlacedBlocks?: ReadonlySet<string> | undefined,
 ): string => {
   const items = variant.items
-    .map((e) => `${e.item}*${e.count}@${e.chargeShare ?? ''}`)
+    .map(
+      (e) =>
+        `${e.item}*${e.count}@${e.chargeShare ?? ''}${e.energyMicrojoules === undefined ? '' : `#${e.energyMicrojoules}`}`,
+    )
     .sort(compareCodeUnits)
     .join(',');
   const liquids = variant.liquids

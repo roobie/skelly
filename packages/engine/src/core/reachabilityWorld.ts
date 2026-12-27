@@ -11,7 +11,7 @@ import { claimed } from './capabilities.ts';
 import { benchmarkCityGrid } from './cityPlan.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import { fillCells } from './composeFill.ts';
-import { CONSUMABLE_SLOT, quantizeBatteryFillShare } from './consumable.ts';
+import { CONSUMABLE_SLOT, quantizeBatteryFillShare, quantizeFixedLootBatteryCharge } from './consumable.ts';
 import type { FurnitureDef, Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { liftableFurniture } from './furnitureMove.ts';
@@ -32,6 +32,7 @@ import {
   choicesCompatible,
   type ExclusiveTag,
   isEssentialShelterPiece,
+  MAX_RNG_NEXT,
   reachabilityStaticKey,
   readActorSummary,
   type StaticReachabilityIndex,
@@ -150,6 +151,7 @@ export interface LootRollOptionItem {
   readonly item: string;
   readonly count: number;
   readonly chargeShare?: number | undefined;
+  readonly energyMicrojoules?: number | undefined;
   readonly condition?: number | undefined;
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
@@ -1049,13 +1051,34 @@ const recordConsumableCellBin = (params: {
   });
 };
 
-const noteConsumableFill = (registry: Registry, fills: Map<string, number>, itemId: string, share = 1): void => {
+type ChargeQuantizeMode = 'fill' | 'fixedLoot';
+
+const quantizeChargeForMode = (
+  registry: Registry,
+  itemId: string,
+  clampedShare: number,
+  chargeMode: ChargeQuantizeMode,
+): number | undefined =>
+  chargeMode === 'fixedLoot'
+    ? quantizeFixedLootBatteryCharge(registry, itemId, clampedShare)
+    : quantizeBatteryFillShare(registry, itemId, clampedShare);
+
+const noteConsumableFill = (
+  registry: Registry,
+  fills: Map<string, number>,
+  itemId: string,
+  shareOrOpts:
+    | number
+    | { readonly share?: number | undefined; readonly chargeMode?: ChargeQuantizeMode | undefined } = 1,
+): void => {
   const consumable = registry.items.get(itemId)?.consumable;
   if (!consumable) {
     return;
   }
+  const share = typeof shareOrOpts === 'number' ? shareOrOpts : (shareOrOpts.share ?? 1);
+  const chargeMode: ChargeQuantizeMode = typeof shareOrOpts === 'number' ? 'fill' : (shareOrOpts.chargeMode ?? 'fill');
   const clamped = clampShare(share);
-  const energyMicrojoules = quantizeBatteryFillShare(registry, itemId, clamped);
+  const energyMicrojoules = quantizeChargeForMode(registry, itemId, clamped, chargeMode);
   const value =
     energyMicrojoules !== undefined && consumable.rechargeable
       ? energyMicrojoules / consumable.rechargeable.microjoulesPerCharge
@@ -1073,18 +1096,33 @@ const addDirectConsumableCharge = (params: {
   readonly itemId: string;
   readonly count: number;
   readonly share?: number | undefined;
+  readonly energyMicrojoules?: number | undefined;
+  readonly chargeMode?: ChargeQuantizeMode | undefined;
   readonly condition?: number | undefined;
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
 }): void => {
-  const { index, charges, cellBins, itemId, count, share = 1, condition, maxCondition, maxInclusive } = params;
+  const {
+    index,
+    charges,
+    cellBins,
+    itemId,
+    count,
+    share = 1,
+    energyMicrojoules: explicitEnergy,
+    chargeMode = 'fill',
+    condition,
+    maxCondition,
+    maxInclusive,
+  } = params;
   const { registry } = index;
   const consumable = registry.items.get(itemId)?.consumable;
   if (!consumable || count <= 0) {
     return;
   }
   const clamped = clampShare(share);
-  const energyMicrojoules = quantizeBatteryFillShare(registry, itemId, clamped);
+  const energyMicrojoules =
+    explicitEnergy === undefined ? quantizeChargeForMode(registry, itemId, clamped, chargeMode) : explicitEnergy;
   const perCopy =
     energyMicrojoules !== undefined && consumable.rechargeable
       ? energyMicrojoules / consumable.rechargeable.microjoulesPerCharge
@@ -1587,10 +1625,11 @@ const recordDirectItemAndCharge = (params: {
   readonly itemId: string;
   readonly effectiveCap: number;
   readonly chargeShare?: number | undefined;
+  readonly chargeMode?: ChargeQuantizeMode | undefined;
   readonly condFields: ReturnType<typeof cellBinConditionFields>;
   readonly alsoFiniteCaps: boolean;
 }): void => {
-  const { index, world, itemId, effectiveCap, chargeShare, condFields, alsoFiniteCaps } = params;
+  const { index, world, itemId, effectiveCap, chargeShare, chargeMode, condFields, alsoFiniteCaps } = params;
   if (alsoFiniteCaps) {
     addFiniteCap(world.finiteItemCaps, itemId, effectiveCap);
   }
@@ -1602,8 +1641,35 @@ const recordDirectItemAndCharge = (params: {
     itemId,
     count: effectiveCap,
     share: chargeShare,
+    chargeMode,
     ...condFields,
   });
+};
+
+const pushVariantItemStock = (params: {
+  readonly registry: Registry;
+  readonly variant: MutableVariantDelta;
+  readonly itemId: string;
+  readonly effectiveCap: number;
+  readonly chargeShare?: number | undefined;
+  readonly chargeMode?: ChargeQuantizeMode | undefined;
+  readonly condFields: ReturnType<typeof cellBinConditionFields>;
+}): void => {
+  const { registry, variant, itemId, effectiveCap, chargeShare, chargeMode, condFields } = params;
+  const energyMicrojoules =
+    chargeMode === 'fixedLoot'
+      ? quantizeFixedLootBatteryCharge(registry, itemId, clampShare(chargeShare ?? 1))
+      : undefined;
+  variant.items.push({
+    item: itemId,
+    count: effectiveCap,
+    ...(chargeShare === undefined ? {} : { chargeShare }),
+    ...(energyMicrojoules === undefined ? {} : { energyMicrojoules }),
+    ...condFields,
+  });
+  if (isCableItem(registry, itemId)) {
+    variant.cableCount = Math.min(MAX_FINITE_CAP, variant.cableCount + effectiveCap);
+  }
 };
 
 const recordItemStock = (params: {
@@ -1614,6 +1680,7 @@ const recordItemStock = (params: {
   readonly channel: 'placed' | 'rolled';
   readonly replenishing?: boolean | undefined;
   readonly chargeShare?: number | undefined;
+  readonly chargeMode?: ChargeQuantizeMode | undefined;
   readonly condition?: number | undefined;
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
@@ -1627,6 +1694,7 @@ const recordItemStock = (params: {
     channel,
     replenishing,
     chargeShare,
+    chargeMode,
     condition,
     maxCondition,
     maxInclusive,
@@ -1642,23 +1710,41 @@ const recordItemStock = (params: {
     world.replenishingItems.add(itemId);
   }
   if (!target) {
-    recordDirectItemAndCharge({ index, world, itemId, effectiveCap, chargeShare, condFields, alsoFiniteCaps: true });
+    recordDirectItemAndCharge({
+      index,
+      world,
+      itemId,
+      effectiveCap,
+      chargeShare,
+      chargeMode,
+      condFields,
+      alsoFiniteCaps: true,
+    });
     return;
   }
   addFiniteCap(target.marginal.items, itemId, effectiveCap);
   if (target.variant && !replenishing) {
-    target.variant.items.push({
-      item: itemId,
-      count: effectiveCap,
-      ...(chargeShare === undefined ? {} : { chargeShare }),
-      ...condFields,
+    pushVariantItemStock({
+      registry: index.registry,
+      variant: target.variant,
+      itemId,
+      effectiveCap,
+      chargeShare,
+      chargeMode,
+      condFields,
     });
-    if (isCableItem(index.registry, itemId)) {
-      target.variant.cableCount = Math.min(MAX_FINITE_CAP, target.variant.cableCount + effectiveCap);
-    }
     return;
   }
-  recordDirectItemAndCharge({ index, world, itemId, effectiveCap, chargeShare, condFields, alsoFiniteCaps: false });
+  recordDirectItemAndCharge({
+    index,
+    world,
+    itemId,
+    effectiveCap,
+    chargeShare,
+    chargeMode,
+    condFields,
+    alsoFiniteCaps: false,
+  });
 };
 
 const recordLiquidStock = (params: {
@@ -1716,11 +1802,12 @@ const addDefaultFitted = (params: {
   readonly count: number;
   readonly skipSlots?: ReadonlySet<string> | undefined;
   readonly chargeShare?: number | undefined;
+  readonly chargeMode?: ChargeQuantizeMode | undefined;
   readonly replenishing?: boolean | undefined;
   readonly channel: 'placed' | 'rolled';
   readonly target?: ResourceTarget | undefined;
 }): void => {
-  const { index, world, itemId, count, skipSlots, chargeShare, replenishing, channel, target } = params;
+  const { index, world, itemId, count, skipSlots, chargeShare, chargeMode, replenishing, channel, target } = params;
   const { registry } = index;
   const def = registry.items.get(itemId);
   if (!def) {
@@ -1738,9 +1825,13 @@ const addDefaultFitted = (params: {
       channel,
       replenishing,
       chargeShare: chargeShare ?? 1,
+      chargeMode,
       target,
     });
-    noteConsumableFill(registry, world.maxConsumableFill, fitted.item, chargeShare ?? 1);
+    noteConsumableFill(registry, world.maxConsumableFill, fitted.item, {
+      share: chargeShare ?? 1,
+      chargeMode,
+    });
   }
   const comesWith = def.consumableSlot?.comesWith;
   if (comesWith !== undefined && !skipSlots?.has(CONSUMABLE_SLOT)) {
@@ -1752,9 +1843,13 @@ const addDefaultFitted = (params: {
       channel,
       replenishing,
       chargeShare: chargeShare ?? 1,
+      chargeMode,
       target,
     });
-    noteConsumableFill(registry, world.maxConsumableFill, comesWith, chargeShare ?? 1);
+    noteConsumableFill(registry, world.maxConsumableFill, comesWith, {
+      share: chargeShare ?? 1,
+      chargeMode,
+    });
   }
 };
 
@@ -1839,6 +1934,20 @@ interface SingleEntryOutcome {
   readonly option: LootRollOption | undefined;
 }
 
+/**
+ * Exact inclusive hundredths bounds `[min, max]` produced by `loot.ts`, `rollOnce`:
+ * `Math.round(rng.range(low, high) * 100) / 100`, where `rng.range(low, high)` is half-open `[low, high)`.
+ */
+const roundedLootConditionBounds = ([low, high]: readonly [number, number]): readonly [number, number] => {
+  const minRounded = Math.round(low * 100) / 100;
+  if (high <= low) {
+    return [minRounded, minRounded];
+  }
+  const maxDraw = low + MAX_RNG_NEXT * (high - low);
+  const maxRounded = Math.round(maxDraw * 100) / 100;
+  return [minRounded, Math.max(minRounded, maxRounded)];
+};
+
 const recordLootEntryCondition = (params: {
   readonly itemId: string;
   readonly perRollUnits: number;
@@ -1908,8 +2017,9 @@ const evaluateSingleLootItemEntry = (params: {
   const rawEntryCount = entry.count?.[1] ?? 1;
   const perRollUnits = Math.min(MAX_FINITE_CAP, rawEntryCount * unitCount);
 
+  const roundedCondition = entry.condition === undefined ? undefined : roundedLootConditionBounds(entry.condition);
   const entryCondFields =
-    entry.condition === undefined ? {} : cellBinConditionFields(entry.condition[0], entry.condition[1], true);
+    roundedCondition === undefined ? {} : cellBinConditionFields(roundedCondition[0], roundedCondition[1], true);
   const optionItems: LootRollOptionItem[] = [
     { item: entry.item, count: perRollUnits, chargeShare: 1, ...entryCondFields },
   ];
@@ -1925,7 +2035,7 @@ const evaluateSingleLootItemEntry = (params: {
   recordLootEntryCondition({
     itemId: entry.item,
     perRollUnits,
-    condition: entry.condition,
+    condition: roundedCondition,
     pristineItems: empty.pristineItems,
     marginalDamagedItems: empty.marginalDamagedItems,
     optionDamaged,
@@ -2238,6 +2348,7 @@ const creditDirectOptionToTarget = (params: {
         itemId: row.item,
         count: row.count,
         share: row.chargeShare,
+        energyMicrojoules: row.energyMicrojoules,
         condition: row.condition,
         maxCondition: row.maxCondition,
         maxInclusive: row.maxInclusive,
@@ -2580,6 +2691,7 @@ const recordFixedItemDamageAndFitted = (params: {
     }
   }
   const skipSlots = new Set(Object.keys(row.fitted ?? {}));
+  const chargeMode: ChargeQuantizeMode = row.charge === undefined ? 'fill' : 'fixedLoot';
   for (const childId of Object.values(row.fitted ?? {})) {
     recordItemStock({
       index,
@@ -2589,9 +2701,10 @@ const recordFixedItemDamageAndFitted = (params: {
       channel: 'placed',
       replenishing,
       chargeShare: row.charge ?? 1,
+      chargeMode,
       target,
     });
-    noteConsumableFill(registry, world.maxConsumableFill, childId, row.charge ?? 1);
+    noteConsumableFill(registry, world.maxConsumableFill, childId, { share: row.charge ?? 1, chargeMode });
   }
   addDefaultFitted({
     index,
@@ -2600,6 +2713,7 @@ const recordFixedItemDamageAndFitted = (params: {
     count: cap,
     skipSlots,
     chargeShare: row.charge,
+    chargeMode,
     channel: 'placed',
     replenishing,
     target,
@@ -2638,6 +2752,7 @@ const addFixedItemStock = (params: {
   const perHolder = resolveHolderUnitCount(def, holder, row.fill);
   const holderCount = (row.count ?? 1) * (multiplier ?? 1);
   const cap = replenishing ? Number.POSITIVE_INFINITY : Math.min(MAX_FINITE_CAP, holderCount * perHolder);
+  const chargeMode: ChargeQuantizeMode = row.charge === undefined ? 'fill' : 'fixedLoot';
 
   recordItemStock({
     index,
@@ -2647,10 +2762,11 @@ const addFixedItemStock = (params: {
     channel: 'placed',
     replenishing,
     chargeShare: row.charge ?? 1,
+    chargeMode,
     condition: row.condition,
     target,
   });
-  noteConsumableFill(registry, world.maxConsumableFill, row.item, row.charge ?? 1);
+  noteConsumableFill(registry, world.maxConsumableFill, row.item, { share: row.charge ?? 1, chargeMode });
   if (holder !== undefined) {
     recordItemStock({ index, world, itemId: holder, cap: holderCount, channel: 'placed', replenishing, target });
   }
@@ -4649,7 +4765,6 @@ const addStartKitEntry = (
     itemId: entry.item,
     count,
     skipSlots,
-    chargeShare: entry.fill,
     channel: 'placed',
   });
   for (const round of [...(entry.cartridges ?? []), ...(entry.tube ?? [])]) {
@@ -5385,9 +5500,10 @@ const addGuaranteedDefaultFitted = (params: {
   const { index, bundle, row, def, count } = params;
   const { registry } = index;
   const skipped = new Set(Object.keys(row.fitted ?? {}));
+  const chargeMode: ChargeQuantizeMode = row.charge === undefined ? 'fill' : 'fixedLoot';
   for (const childId of Object.values(row.fitted ?? {})) {
     addFiniteCap(bundle.items, childId, count);
-    noteConsumableFill(registry, bundle.maxConsumableFill, childId, row.charge ?? 1);
+    noteConsumableFill(registry, bundle.maxConsumableFill, childId, { share: row.charge ?? 1, chargeMode });
     addDirectConsumableCharge({
       index,
       charges: bundle.consumableCharge,
@@ -5395,12 +5511,13 @@ const addGuaranteedDefaultFitted = (params: {
       itemId: childId,
       count,
       share: row.charge ?? 1,
+      chargeMode,
     });
   }
   for (const fitted of defaultFittedForItem(index, row.item)) {
     if (!skipped.has(fitted.slot)) {
       addFiniteCap(bundle.items, fitted.item, count);
-      noteConsumableFill(registry, bundle.maxConsumableFill, fitted.item, row.charge ?? 1);
+      noteConsumableFill(registry, bundle.maxConsumableFill, fitted.item, { share: row.charge ?? 1, chargeMode });
       addDirectConsumableCharge({
         index,
         charges: bundle.consumableCharge,
@@ -5408,13 +5525,14 @@ const addGuaranteedDefaultFitted = (params: {
         itemId: fitted.item,
         count,
         share: row.charge ?? 1,
+        chargeMode,
       });
     }
   }
   const comesWith = def.consumableSlot?.comesWith;
   if (comesWith !== undefined && !skipped.has(CONSUMABLE_SLOT)) {
     addFiniteCap(bundle.items, comesWith, count);
-    noteConsumableFill(registry, bundle.maxConsumableFill, comesWith, row.charge ?? 1);
+    noteConsumableFill(registry, bundle.maxConsumableFill, comesWith, { share: row.charge ?? 1, chargeMode });
     addDirectConsumableCharge({
       index,
       charges: bundle.consumableCharge,
@@ -5422,7 +5540,21 @@ const addGuaranteedDefaultFitted = (params: {
       itemId: comesWith,
       count,
       share: row.charge ?? 1,
+      chargeMode,
     });
+  }
+};
+
+const addGuaranteedFixedRowLiquids = (
+  bundle: GuaranteedBundle,
+  row: FixedLootItemDef,
+  def: NonNullable<ReturnType<Registry['items']['get']>>,
+  cap: number,
+): void => {
+  const contents = row.liquidContents ?? def.vessel?.initialContents;
+  if (contents?.kind === 'filled' && contents.volumeMicrolitres > 0) {
+    bundle.filledLiquids.add(contents.liquid);
+    addLiquidVolume(bundle.liquidVolumeMicrolitres, contents.liquid, contents.volumeMicrolitres * cap);
   }
 };
 
@@ -5450,8 +5582,9 @@ const addGuaranteedFixedRow = (
   const perHolder = resolveHolderUnitCount(def, holder, row.fill);
   const holderCount = row.count ?? 1;
   const cap = holderCount * perHolder;
+  const chargeMode: ChargeQuantizeMode = row.charge === undefined ? 'fill' : 'fixedLoot';
   addFiniteCap(bundle.items, row.item, cap);
-  noteConsumableFill(registry, bundle.maxConsumableFill, row.item, row.charge ?? 1);
+  noteConsumableFill(registry, bundle.maxConsumableFill, row.item, { share: row.charge ?? 1, chargeMode });
   addDirectConsumableCharge({
     index,
     charges: bundle.consumableCharge,
@@ -5459,29 +5592,13 @@ const addGuaranteedFixedRow = (
     itemId: row.item,
     count: cap,
     share: row.charge ?? 1,
+    chargeMode,
     condition: row.condition,
   });
   if (holder !== undefined) {
     addFiniteCap(bundle.items, holder, holderCount);
   }
-  if (row.liquidContents === undefined) {
-    const { vessel } = def;
-    if (vessel?.initialContents.kind === 'filled' && vessel.initialContents.volumeMicrolitres > 0) {
-      bundle.filledLiquids.add(vessel.initialContents.liquid);
-      addLiquidVolume(
-        bundle.liquidVolumeMicrolitres,
-        vessel.initialContents.liquid,
-        vessel.initialContents.volumeMicrolitres * cap,
-      );
-    }
-  } else if (row.liquidContents.kind === 'filled' && row.liquidContents.volumeMicrolitres > 0) {
-    bundle.filledLiquids.add(row.liquidContents.liquid);
-    addLiquidVolume(
-      bundle.liquidVolumeMicrolitres,
-      row.liquidContents.liquid,
-      row.liquidContents.volumeMicrolitres * cap,
-    );
-  }
+  addGuaranteedFixedRowLiquids(bundle, row, def, cap);
   addGuaranteedDefaultFitted({ index, bundle, row, def, count: cap });
   // Only deterministic authored cartridges/loads count as guaranteed; rolled magazine loads do not.
   if (row.cartridge !== undefined && (row.load ?? 0) > 0) {

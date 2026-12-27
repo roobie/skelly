@@ -77,6 +77,23 @@ export const quantizeBatteryFillShare = (
   return Math.max(0, Math.min(cap, Math.floor(Math.max(0, fillShare) * cap)));
 };
 
+/**
+ * Quantizes an authored fixed-loot `charge` share in `[0, 1]` of a rechargeable cell to integer microjoules,
+ * matching `inventory.ts`, `rolledItem` (`charges = charge * capacity`) followed by `batteryEnergy`.
+ */
+export const quantizeFixedLootBatteryCharge = (
+  registry: Registry,
+  itemType: string,
+  chargeShare: number,
+): number | undefined => {
+  const consumable = registry.items.get(itemType)?.consumable;
+  if (!consumable?.rechargeable) {
+    return undefined;
+  }
+  const clamped = Math.max(0, Math.min(1, chargeShare));
+  return quantizeBatteryMicrojoules(registry, itemType, clamped * consumable.capacity);
+};
+
 /** Remaining integer microjoules of a rechargeable cell after drawing `amount`, matching `drawConsumable`. */
 export const drawBatteryMicrojoules = (
   registry: Registry,

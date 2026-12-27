@@ -4732,6 +4732,27 @@ const formatEmbeddedDonor = (e: {
 }): string =>
   `${e.item}:${e.donor.count}@${canonNum(e.donor.burnShare)}[${e.donor.liquids.map((l) => `${l.liquid}=${l.volumeMicrolitres}`).join(',')}]`;
 
+const formatProjectedOptionItem = (e: {
+  readonly item: string;
+  readonly count: number;
+  readonly chargeShare?: number | undefined;
+  readonly energyMicrojoules?: number | undefined;
+  readonly condition?: number | undefined;
+  readonly maxCondition?: number | undefined;
+  readonly maxInclusive?: boolean | undefined;
+}): string => {
+  const energy = e.energyMicrojoules === undefined ? '' : `#${e.energyMicrojoules}`;
+  const lo = e.condition ?? 1;
+  const hi = e.maxCondition ?? lo;
+  const inc = e.maxInclusive !== false;
+  let cond = '';
+  if (!(lo >= 1 && hi >= 1 && inc)) {
+    const close = inc ? ']' : ')';
+    cond = lo === hi ? `[${formatCondNum(lo)}${close}` : `[${formatCondNum(lo)}..${formatCondNum(hi)}${close}`;
+  }
+  return `${e.item}:${e.count}@${canonNum(e.chargeShare ?? 1)}${energy}${cond}`;
+};
+
 const projectedOptionKey = (
   opt: LootRollOption,
   cone: ConeData,
@@ -4744,7 +4765,7 @@ const projectedOptionKey = (
       e.count > 0 &&
       !(skip?.items.has(e.item) ?? false) &&
       (cone.coneItems.has(e.item) || cone.coneConsumables.has(e.item)),
-    (e) => `${e.item}:${e.count}@${canonNum(e.chargeShare ?? 1)}`,
+    formatProjectedOptionItem,
   );
   const liqs = joinFilteredSorted(
     opt.liquids,
@@ -4805,7 +4826,7 @@ const projectedVariantKey = (params: {
       e.count > 0 &&
       !(skip?.items.has(e.item) ?? false) &&
       (cone.coneItems.has(e.item) || cone.coneConsumables.has(e.item)),
-    (e) => `${e.item}:${e.count}@${canonNum(e.chargeShare ?? 1)}`,
+    formatProjectedOptionItem,
   );
   const liqs = joinFilteredSorted(
     v.liquids,
@@ -5202,6 +5223,7 @@ const creditItemsAndLiquids = (params: {
     readonly item: string;
     readonly count: number;
     readonly chargeShare?: number | undefined;
+    readonly energyMicrojoules?: number | undefined;
     readonly condition?: number | undefined;
     readonly maxCondition?: number | undefined;
     readonly maxInclusive?: boolean | undefined;
@@ -5223,6 +5245,7 @@ const creditItemsAndLiquids = (params: {
       itemId: row.item,
       count: total,
       chargeShare: row.chargeShare ?? 1,
+      energyMicrojoules: row.energyMicrojoules,
       condition: row.condition,
       maxCondition: row.maxCondition,
       maxInclusive: row.maxInclusive,

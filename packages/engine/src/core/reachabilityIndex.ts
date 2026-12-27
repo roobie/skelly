@@ -171,7 +171,7 @@ export interface VehicleFittingSpec extends HandSet {
 }
 
 /** Strict `< 1` maximum returned by `Rng.next()` (`(0xffff_ffff >>> 0) / 0x1_0000_0000`). */
-const MAX_RNG_NEXT = 4_294_967_295 / 4_294_967_296;
+export const MAX_RNG_NEXT = 4_294_967_295 / 4_294_967_296;
 const MAX_WRECK_DRAW_CANDIDATES = 256;
 
 export interface VehicleFittingPlan {
@@ -338,12 +338,22 @@ export const vesselInitialLiquidForFill = (
   return volumeMicrolitres > 0 ? { liquid: vessel.initialContents.liquid, volumeMicrolitres } : undefined;
 };
 
+/**
+ * Exact runtime vehicle condition produced by `vehicleState.ts`, `drawVehicleState` (`worn = 1 - draw`)
+ * followed by `inventory.ts`, `factoryVehicle` (`condition = 1 - worn`).
+ */
+const reconstructDrawnVehicleCondition = (raw: number): number => {
+  const worn = 1 - raw;
+  return worn > 0 ? 1 - Math.min(worn, 1) : 1;
+};
+
 const conditionDistributionBounds = (
   mean: number,
   spread: number,
 ): { readonly min: number; readonly max: number; readonly maxInclusive: boolean } => {
   if (spread <= 0 || mean <= 0 || mean >= 1) {
-    return { min: mean, max: mean, maxInclusive: true };
+    const exact = reconstructDrawnVehicleCondition(mean);
+    return { min: exact, max: exact, maxInclusive: true };
   }
   return { min: 0, max: 1, maxInclusive: true };
 };
@@ -396,31 +406,61 @@ const resolveFittingCondition = (params: {
 const initialVesselLiquid = (registry: Registry, partId: string): LiquidAmount | undefined =>
   vesselInitialLiquidForFill(registry, partId);
 
-const resolveFittingLiquid = (params: {
+const drawnFuelTankLiquid = (params: {
+  readonly stateDef: VehicleStateDef;
+  readonly engineFuel: string | undefined;
+  readonly capacity: number;
+}): LiquidAmount | undefined => {
+  const { stateDef, engineFuel, capacity } = params;
+  if (!(engineFuel !== undefined && capacity > 0 && stateDef.fuel.dry < 1 && stateDef.fuel.most > 0)) {
+    return undefined;
+  }
+  const maxVol = Math.floor(MAX_RNG_NEXT * stateDef.fuel.most * capacity);
+  return maxVol > 0 ? { liquid: engineFuel, volumeMicrolitres: maxVol } : undefined;
+};
+
+const combineDrawnAndFactoryTankLiquids = (
+  drawn: LiquidAmount | undefined,
+  factory: LiquidAmount | undefined,
+): readonly LiquidAmount[] => {
+  if (!drawn) {
+    return factory ? [factory] : [];
+  }
+  if (!factory) {
+    return [drawn];
+  }
+  if (factory.liquid === drawn.liquid) {
+    return [{ liquid: drawn.liquid, volumeMicrolitres: Math.max(drawn.volumeMicrolitres, factory.volumeMicrolitres) }];
+  }
+  // `drawVehicleState` omits the liquid override whenever the draw yields 0 (including `rng.next() === 0`),
+  // leaving `factory` contents intact; a single vehicle copy gets either `drawn` or `factory`, never both.
+  return [drawn, factory];
+};
+
+const resolveFittingLiquidOptions = (params: {
   readonly registry: Registry;
   readonly spec: VehicleFittingSpec;
   readonly stateDef: VehicleStateDef | undefined;
   readonly named: ReadonlySet<string>;
   readonly engineFuel: string | undefined;
   readonly fitting: VehicleFittingDef;
-}): LiquidAmount | undefined => {
+}): readonly LiquidAmount[] => {
   const { registry, spec, stateDef, named, engineFuel, fitting } = params;
   const override = spec.liquids?.[fitting.id];
   if (override !== undefined) {
-    return override.volumeMicrolitres > 0 ? override : undefined;
+    return override.volumeMicrolitres > 0 ? [override] : [];
   }
+  const factory = initialVesselLiquid(registry, fitting.part);
   const partDef = registry.items.get(fitting.part);
   if (stateDef !== undefined && !named.has(fitting.id) && partDef?.vehicle?.capabilities.includes('fuel')) {
-    const capacity = partDef.vessel?.capacityMicrolitres ?? 0;
-    if (engineFuel !== undefined && capacity > 0 && stateDef.fuel.dry < 1 && stateDef.fuel.most > 0) {
-      const maxVol = Math.floor(MAX_RNG_NEXT * stateDef.fuel.most * capacity);
-      if (maxVol > 0) {
-        return { liquid: engineFuel, volumeMicrolitres: maxVol };
-      }
-    }
-    return initialVesselLiquid(registry, fitting.part);
+    const drawn = drawnFuelTankLiquid({
+      stateDef,
+      engineFuel,
+      capacity: partDef.vessel?.capacityMicrolitres ?? 0,
+    });
+    return combineDrawnAndFactoryTankLiquids(drawn, factory);
   }
-  return initialVesselLiquid(registry, fitting.part);
+  return factory ? [factory] : [];
 };
 
 const fittingOwnRemovable = (registry: Registry, fitting: VehicleFittingDef): boolean => {
@@ -447,7 +487,7 @@ const buildOutcomeFittingPlanEntry = (params: {
   readonly shutCoverId: string | undefined;
   readonly blockedBy: readonly string[];
   readonly service: VehicleFittingDef['service'] | undefined;
-}): VehicleFittingPlan => {
+}): { readonly entry: VehicleFittingPlan; readonly liquidOptions: readonly LiquidAmount[] } => {
   const {
     registry,
     spec,
@@ -470,39 +510,101 @@ const buildOutcomeFittingPlanEntry = (params: {
         ...(fitting.stowedFill?.[slot] ? { fillRange: fitting.stowedFill[slot] } : {}),
       }))
     : [];
-  const liquid = permanentlyShut
-    ? undefined
-    : resolveFittingLiquid({ registry, spec, stateDef, named, engineFuel, fitting });
+  const liquidOptions = permanentlyShut
+    ? []
+    : resolveFittingLiquidOptions({ registry, spec, stateDef, named, engineFuel, fitting });
+  const [liquid] = liquidOptions;
   const charge = resolveFittingCharge({ registry, spec, stateDef, named, fitting });
   const condition = resolveFittingCondition({ spec, stateDef, named, fitting });
   return {
-    id: fitting.id,
-    part: fitting.part,
-    supportedBy: fitting.supportedBy.filter((support) => presentById.has(support)),
-    blockedBy,
-    removable: peelable.has(fitting.id),
-    ...(coverPeelable ? { shutCoverId } : {}),
-    ...(fitting.service ? { serviceMount: fitting.service.mount } : {}),
-    qualities: Object.entries(service?.qualities ?? {}),
-    stowed,
-    chargeShare: charge.chargeShare,
-    ...(charge.chargeMicrojoules === undefined ? {} : { chargeMicrojoules: charge.chargeMicrojoules }),
-    conditionMin: condition.conditionMin,
-    conditionMax: condition.conditionMax,
-    conditionMaxInclusive: condition.conditionMaxInclusive,
-    ...(liquid ? { liquid } : {}),
+    entry: {
+      id: fitting.id,
+      part: fitting.part,
+      supportedBy: fitting.supportedBy.filter((support) => presentById.has(support)),
+      blockedBy,
+      removable: peelable.has(fitting.id),
+      ...(coverPeelable ? { shutCoverId } : {}),
+      ...(fitting.service ? { serviceMount: fitting.service.mount } : {}),
+      qualities: Object.entries(service?.qualities ?? {}),
+      stowed,
+      chargeShare: charge.chargeShare,
+      ...(charge.chargeMicrojoules === undefined ? {} : { chargeMicrojoules: charge.chargeMicrojoules }),
+      conditionMin: condition.conditionMin,
+      conditionMax: condition.conditionMax,
+      conditionMaxInclusive: condition.conditionMaxInclusive,
+      ...(liquid ? { liquid } : {}),
+    },
+    liquidOptions,
   };
 };
 
-const buildConcreteVehicleOutcome = (params: {
+const expandConcreteVehicleLiquidBranches = (params: {
+  readonly baseOutcomeKey: string;
+  readonly baseSpec: VehicleFittingSpec;
+  readonly built: readonly { readonly entry: VehicleFittingPlan; readonly liquidOptions: readonly LiquidAmount[] }[];
+  readonly maxBranches: number;
+}): { readonly outcomes: readonly VehicleDrawOutcome[]; readonly truncated: boolean } => {
+  const { baseOutcomeKey, baseSpec, built, maxBranches } = params;
+  const branchIndices: number[] = [];
+  for (let i = 0; i < built.length; i += 1) {
+    if (built[i]!.liquidOptions.length > 1) {
+      branchIndices.push(i);
+    }
+  }
+  if (branchIndices.length === 0) {
+    return {
+      outcomes: [{ outcomeKey: baseOutcomeKey, spec: baseSpec, plan: built.map((b) => b.entry) }],
+      truncated: false,
+    };
+  }
+  const outcomes: VehicleDrawOutcome[] = [];
+  let truncated = false;
+  const picks: number[] = [];
+  const walk = (depth: number): void => {
+    if (truncated) {
+      return;
+    }
+    if (depth === branchIndices.length) {
+      if (outcomes.length >= maxBranches) {
+        truncated = true;
+        return;
+      }
+      const plan = built.map((b) => b.entry);
+      const tagParts: string[] = [];
+      for (let k = 0; k < branchIndices.length; k += 1) {
+        const idx = branchIndices[k]!;
+        const liq = built[idx]!.liquidOptions[picks[k]!]!;
+        plan[idx] = { ...plan[idx]!, liquid: liq };
+        tagParts.push(`${plan[idx]!.id}=${liq.liquid}:${liq.volumeMicrolitres}`);
+      }
+      outcomes.push({
+        outcomeKey: `${baseOutcomeKey}\0liq:${tagParts.join(',')}`,
+        spec: baseSpec,
+        plan,
+      });
+      return;
+    }
+    const opts = built[branchIndices[depth]!]!.liquidOptions;
+    for (let optIdx = 0; optIdx < opts.length; optIdx += 1) {
+      picks.push(optIdx);
+      walk(depth + 1);
+      picks.pop();
+    }
+  };
+  walk(0);
+  return { outcomes, truncated };
+};
+
+const buildConcreteVehicleOutcomes = (params: {
   readonly registry: Registry;
   readonly spec: VehicleFittingSpec;
   readonly baseSpecKey: string;
   readonly blueprint: NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>;
   readonly stateDef: VehicleStateDef | undefined;
   readonly gone: ReadonlySet<string>;
-}): VehicleDrawOutcome => {
-  const { registry, spec, baseSpecKey, blueprint, stateDef, gone } = params;
+  readonly maxBranches?: number | undefined;
+}): { readonly outcomes: readonly VehicleDrawOutcome[]; readonly truncated: boolean } => {
+  const { registry, spec, baseSpecKey, blueprint, stateDef, gone, maxBranches = MAX_WRECK_DRAW_CANDIDATES } = params;
   const present = blueprint.fittings.filter(({ id }) => !gone.has(id));
   const presentById = new Map(present.map((f) => [f.id, f]));
   const openIds = new Set(spec.open ?? []);
@@ -531,7 +633,7 @@ const buildConcreteVehicleOutcome = (params: {
     raw.map((r) => ({ id: r.fitting.id, ownRemovable: r.ownRemovable, blockedBy: r.blockedBy })),
   );
 
-  const plan: VehicleFittingPlan[] = raw.map(({ fitting, shutCoverId, blockedBy, service }) =>
+  const built = raw.map(({ fitting, shutCoverId, blockedBy, service }) =>
     buildOutcomeFittingPlanEntry({
       registry,
       spec,
@@ -548,11 +650,12 @@ const buildConcreteVehicleOutcome = (params: {
   );
 
   const sortedGone = [...gone].sort(compareCodeUnits);
-  return {
-    outcomeKey: `${baseSpecKey}\0gone:${sortedGone.join(',')}`,
-    spec: { ...spec, removed: sortedGone },
-    plan,
-  };
+  return expandConcreteVehicleLiquidBranches({
+    baseOutcomeKey: `${baseSpecKey}\0gone:${sortedGone.join(',')}`,
+    baseSpec: { ...spec, removed: sortedGone },
+    built,
+    maxBranches,
+  });
 };
 
 const unitUnblocksValuableFitting = (params: {
@@ -884,10 +987,7 @@ export const vehicleDrawOutcomes = (registry: Registry, spec: VehicleFittingSpec
   const stateDef = spec.state === undefined ? undefined : registry.vehicleStates.get(spec.state);
   if (!stateDef) {
     const gone = fallenWith(blueprint.fittings, spec.removed ?? []);
-    return {
-      outcomes: [buildConcreteVehicleOutcome({ registry, spec, baseSpecKey, blueprint, stateDef: undefined, gone })],
-      truncated: false,
-    };
+    return buildConcreteVehicleOutcomes({ registry, spec, baseSpecKey, blueprint, stateDef: undefined, gone });
   }
   const { units, goneByHand } = vehicleStateDrawInfo(registry, stateDef, blueprint, spec);
   const alwaysGoneUnits = units.filter((u) => (stateDef.groups[u.group]?.gone ?? 0) >= 1);
@@ -914,16 +1014,35 @@ export const vehicleDrawOutcomes = (registry: Registry, spec: VehicleFittingSpec
     alwaysGone,
     remainingUnits,
   });
-  const { goneSets, truncated } = enumerateCandidateDrawGoneSets({
+  const { goneSets, truncated: goneTruncated } = enumerateCandidateDrawGoneSets({
     blueprint,
     alwaysGone,
     allMustSet: new Set(allMustUnits),
     mustChoices,
     usefulBlockers,
   });
-  const rawOutcomes = goneSets.map((gone) =>
-    buildConcreteVehicleOutcome({ registry, spec, baseSpecKey, blueprint, stateDef, gone }),
-  );
+  const rawOutcomes: VehicleDrawOutcome[] = [];
+  let truncated = goneTruncated;
+  for (const gone of goneSets) {
+    const remaining = Math.max(0, MAX_WRECK_DRAW_CANDIDATES - rawOutcomes.length);
+    if (remaining === 0) {
+      truncated = true;
+      break;
+    }
+    const built = buildConcreteVehicleOutcomes({
+      registry,
+      spec,
+      baseSpecKey,
+      blueprint,
+      stateDef,
+      gone,
+      maxBranches: remaining,
+    });
+    rawOutcomes.push(...built.outcomes);
+    if (built.truncated) {
+      truncated = true;
+    }
+  }
   return { outcomes: pruneDominatedVehicleOutcomes(rawOutcomes), truncated };
 };
 
