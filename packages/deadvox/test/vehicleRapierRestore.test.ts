@@ -3,7 +3,12 @@
  * from, and the ground under a moving car may change.
  */
 
+import { boxSource, convexPiece } from '@skelly/engine/internal/core/convexQuery.ts';
 import type { Vec3 } from '@skelly/engine/internal/core/coords.ts';
+import { parkedPlacementOf } from '@skelly/engine/internal/core/vehicleCarModel.ts';
+import { type BodyPose, carriedPose } from '@skelly/engine/internal/core/vehiclePose.ts';
+import { vehiclePartSweep } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import { judgeVehiclePart } from '@skelly/engine/internal/game/vehiclePartAction.ts';
 import { VIEW_RADIUS_BOUNDS_M } from '@skelly/engine/session';
 import type { DriveInput, MotionStep, ObstacleSource } from '@skelly/engine/vehicles';
 import { chunksFor, toChunk, World } from '@skelly/engine/world';
@@ -15,7 +20,7 @@ import { CONTACT_MODEL_NAMES, type ContactModelName } from '../src/vehicleMotion
 import { type RapierPortState, SOLVER_UNITS } from '../src/vehicleMotion/rapierPort.ts';
 import { loadVehiclePhysics } from '../src/vehicleMotion/vehiclePhysics.ts';
 import { fixtureHatch } from './fixtureCar.ts';
-import { scale } from './snapshotTestSupport.ts';
+import { createRuntime, scale } from './snapshotTestSupport.ts';
 import {
   againstWall,
   bodyOf,
@@ -27,8 +32,10 @@ import {
   poseOfPlacement,
   throwAt,
   unitOf,
+  WALL,
   walled,
   worldPoints,
+  yawed,
 } from './vehicleRapierSupport.ts';
 import { DRIVES, type Drive, type DriveName, editableGround, voxelCells } from './vehicleRestoreDrives.ts';
 import { api, GROUND_BLOCK, HARD, parkedCars, sharedRegistry, sourceOf } from './vehicleTestSupport.ts';
@@ -358,6 +365,24 @@ const parkedOnFlat = (car: ReturnType<typeof shutSaloon>, obstacles?: ObstacleSo
   return driven;
 };
 
+/** A saloon of a runtime of its own, carried to where the solver has a car's body at `pose`. */
+const carriedTo = (pose: BodyPose, { open = false }: { open?: boolean } = {}) => {
+  const { inventory, player } = createRuntime(undefined, false, undefined, { registry });
+  const vehicleId = inventory.registerVehicle({
+    placementKey: 'carried.saloon',
+    blueprint: 'saloon',
+    origin: [0, GROUND_BLOCK + 1, 0],
+    facing: 'n',
+  });
+  inventory.vehicles.setOpen(registry, vehicleId, DOOR, open);
+  const placed = inventory.vehicles.get(vehicleId)!;
+  inventory.vehicles.carry(vehicleId, {
+    pose: carriedPose(parkedPlacementOf(placed, scale.blockSize), pose),
+    moving: false,
+  });
+  return { inventory, player, vehicleId };
+};
+
 /** The middle of where the open door stands, read off a car of its own. */
 const whereDoorOpens = (): Vec3 => {
   const probe = parkedOnFlat(openSaloon());
@@ -425,6 +450,56 @@ describe('a moving car asked for a doorway something stands in', () => {
     const before = saveOf(driven);
     expect(driven.port.reshape(1, openSaloon().vehicle)).toBe('inTheWay');
     expect(saveOf(driven)).toEqual(before);
+    driven.port.release();
+  });
+});
+
+describe('what only a ramp, or only the hull it drives with, puts in a new doorway', () => {
+  it('refuses a moving car the doorway a slope alone stands in', () => {
+    // A one-block step just past where the door swings to: only the slope that eases it reaches under the door.
+    let raised = false;
+    const ground = sourceOf((_x, z) => GROUND_BLOCK + (raised && z >= 4 ? 1 : 0));
+    const driven = parkedOnFlat(shutSaloon(), undefined, ground);
+    raised = true;
+    const before = saveOf(driven);
+    expect(driven.port.reshape(1, openSaloon().vehicle)).toBe('inTheWay');
+    expect(saveOf(driven)).toEqual(before);
+    driven.port.release();
+  });
+
+  it('refuses a moving car a doorway whose hull fills a hollow that the swinging pieces clear', () => {
+    const things = standingThings();
+    const driven = parkedOnFlat(shutSaloon(), things.source);
+    const rest = driven.step({}).pose;
+    const { inventory, vehicleId } = carriedTo(rest);
+    const sweep = vehiclePartSweep(registry, inventory.vehicles, scale.blockSize, { vehicleId, fittingId: DOOR });
+    reshape(driven, openSaloon());
+    const points = doorPoints(driven);
+    reshape(driven, shutSaloon());
+    const along = (axis: 'x' | 'y' | 'z') => {
+      const values = points.map((point) => point[axis]);
+      const [low, high] = [Math.min(...values), Math.max(...values)];
+      return Array.from({ length: Math.ceil((high - low) / 0.06) }, (_, step) => low + 0.02 + step * 0.06);
+    };
+    const half: Vec3 = [0.01, 0.01, 0.01];
+    const refusedThere = (centre: Vec3): boolean => {
+      const box = {
+        min: centre.map((value) => value - 0.01) as Vec3,
+        max: centre.map((value) => value + 0.01) as Vec3,
+      };
+      if (!sweep.passes([convexPiece(boxSource(box))], true)) {
+        return false;
+      }
+      things.stand(centre, half);
+      const refused = driven.port.reshape(1, openSaloon().vehicle) === 'inTheWay';
+      if (!refused) {
+        reshape(driven, shutSaloon());
+        things.clear();
+      }
+      return refused;
+    };
+    const spots = along('y').flatMap((y) => along('x').flatMap((x) => along('z').map((z): Vec3 => [x, y, z])));
+    expect(spots.find(refusedThere), 'a spot the pieces pass and the hull fills').toBeDefined();
     driven.port.release();
   });
 });
@@ -573,5 +648,45 @@ describe.each(CONTACT_MODEL_NAMES)('a drive under the %s model, restored into a 
     expect(keptBy(restored)).toEqual(atSave);
     expect(goOn(drive, restored, ground, original.savedAt)).toEqual(expected);
     restored.port.release();
+  });
+});
+
+describe('a door the solver brought to rest against a wall', () => {
+  it('can still be shut, parked or under way', () => {
+    // The car turned so its open door is what it leads with, and sent sideways onto the wall until the door meets it.
+    const centreZ = (of: Driven, points: Vector3[]) =>
+      points.reduce((sum, point) => sum + point.z, 0) / points.length - bodyOf(of).translation().z;
+    const probe = parkedOnFlat(openSaloon());
+    const side = Math.sign(centreZ(probe, doorPoints(probe)));
+    probe.port.release();
+    const car = openSaloon();
+    const parked = poseOfPlacement(car.placement).rotation;
+    const rotation = yawed(side > 0 ? 0 : Math.PI).multiply(new Quaternion(parked.x, parked.y, parked.z, parked.w));
+    const pose = againstWall(registry, car, { axis: 'z', overlap: -0.02, rotation });
+    const driven = driveCar(car, walled('z'), { registry, pose });
+    throwAt(driven, { x: 0, y: 0, z: 1 });
+    const rest = driven.run(seconds(3)).pose;
+    expect(contactsOfDoor(driven), 'the open door is on the wall').toBeGreaterThan(0);
+
+    // The same car where the solver left it, judged as the game judges a shut: the ground and the wall as cells.
+    const { inventory, player, vehicleId } = carriedTo(rest, { open: true });
+    inventory.canReachVehicle = () => true;
+    const verdict = judgeVehiclePart(
+      {
+        inventory,
+        blockSize: scale.blockSize,
+        solid: (_x, y, z) => y <= (z >= WALL ? GROUND_BLOCK + 12 : GROUND_BLOCK),
+        slope: () => undefined,
+        standingPieces: () => [],
+        seatClosures: () => undefined,
+        player: () => player.body,
+        others: () => [],
+      },
+      vehicleId,
+      DOOR,
+    );
+    expect(verdict.ok, verdict.ok ? '' : verdict.reason).toBe(true);
+    reshape(driven, shutSaloon());
+    driven.port.release();
   });
 });

@@ -52,6 +52,8 @@ import {
   formatVersion,
   scale,
 } from './snapshotTestSupport.ts';
+import { near } from './stowedKitSupport.ts';
+import { hullRegistry } from './vehicleHullSupport.ts';
 
 const duration = 2;
 /** The game time of work that takes `seconds` to play. */
@@ -1008,6 +1010,180 @@ describe('vehicle part opening command', () => {
       ).ok;
     expect(judge(false), 'with no ramp').toBe(true);
     expect(judge(true)).toBe(false);
+  });
+
+  it('refuses to shut a part across a body standing between where it is open and where it shuts', () => {
+    // A door on an upright hinge, whose arc bulges past both where it starts and where it stops.
+    const registry = baseRegistry();
+    const { runtime, spec } = standing(registry);
+    const { inventory, player } = runtime;
+    const { vehicles } = inventory;
+    const vehicleId = inventory.registerVehicle({ ...spec, blueprint: 'saloon', placementKey: 'fixture.saloon' });
+    const fittingId = 'front_door_near';
+    const hullsAt = (clock: number) =>
+      vehiclePartHullsAt(registry, vehicles, scale.blockSize, { vehicleId, fittingId, clock });
+    const [ends, between] = [[...hullsAt(0), ...hullsAt(1)], hullsAt(0.5)];
+    // Narrow, so it fits where the shut and the open part leave room and the way between does not.
+    const standingAt = (pos: Vec3) => ({ ...player.body, pos, halfWidth: 0.05 });
+    const spot = vehiclePartCellsAt(registry, vehicles, scale.blockSize, { vehicleId, fittingId, clock: 0.5 })
+      .flatMap(([x, y, z]) => spotsAround([x + 0.5, y, z + 0.5]))
+      .find(
+        (pos) =>
+          bodyOverlapsPieces(standingAt(pos), between, scale.blockSize) &&
+          !bodyOverlapsPieces(standingAt(pos), ends, scale.blockSize),
+      );
+    expect(spot, 'a spot only the way between meets').toBeDefined();
+    vehicles.setOpen(registry, vehicleId, fittingId, true);
+    const judge = (others: readonly ReturnType<typeof standingAt>[]) =>
+      judgeVehiclePart(
+        {
+          inventory,
+          blockSize: scale.blockSize,
+          solid: () => false,
+          slope: () => undefined,
+          standingPieces: () => [],
+          seatClosures: () => undefined,
+          player: () => undefined,
+          others: () => others,
+        },
+        vehicleId,
+        fittingId,
+      );
+
+    expect(judge([]).ok, 'with nobody there').toBe(true);
+    expect(judge([standingAt(spot!)])).toEqual({
+      ok: false,
+      reason: actionText(registry).vehicleParts.inTheWay.other,
+      struck: true,
+    });
+  });
+
+  it('refuses to shut a door on a post hooked behind its mirror, which it could draw off without one', () => {
+    const registry = baseRegistry();
+    const { runtime, spec } = standing(registry);
+    const { inventory, player } = runtime;
+    const fittingId = 'front_door_near';
+    const parked = (placementKey: string, absent: readonly string[]) => {
+      const vehicleId = inventory.registerVehicle({ ...spec, blueprint: 'saloon', placementKey }, absent);
+      const at = (clock: number) =>
+        vehiclePartHullsAt(registry, inventory.vehicles, scale.blockSize, { vehicleId, fittingId, clock });
+      const [open, nearlyOpen] = [at(1), at(0.98)];
+      inventory.vehicles.setOpen(registry, vehicleId, fittingId, true);
+      return { vehicleId, open, nearlyOpen };
+    };
+    const [whole, bare] = [parked('fixture.whole', []), parked('fixture.bare', ['door_mirror_near'])];
+    const shapes = new Set(bare.open.map(({ vertices }) => JSON.stringify(vertices)));
+    const mirror = whole.open.filter(({ vertices }) => !shapes.has(JSON.stringify(vertices)));
+    expect(mirror.length, 'the door carries its mirror').toBeGreaterThan(0);
+
+    // The frame of the open door's outer face: out from it, up, and along it.
+    const middleOf = (vertices: readonly Readonly<Vec3>[]): Vec3 =>
+      [0, 1, 2].map((axis) => vertices.reduce((sum, v) => sum + v[axis]!, 0) / vertices.length) as Vec3;
+    const [from, to] = [bare.nearlyOpen, bare.open].map((pieces) => middleOf(pieces.flatMap((p) => p.vertices))) as [
+      Vec3,
+      Vec3,
+    ];
+    const leads = (way: Readonly<Vec3>) => way[0] * (to[0] - from[0]) + way[2] * (to[2] - from[2]);
+    const [{ normal }] = bare.open
+      .flatMap((piece) => piece.planes)
+      .filter((plane) => Math.abs(plane.normal[1]) < 1e-9)
+      .toSorted((a, b) => leads(b.normal) - leads(a.normal)) as [ConvexPiece['planes'][number]];
+    const out = (v: Readonly<Vec3>) => v[0] * normal[0] + v[2] * normal[2];
+    const along = (v: Readonly<Vec3>) => v[2] * normal[0] - v[0] * normal[2];
+    const reach = (piece: ConvexPiece) => Math.max(...piece.vertices.map(out));
+    const [head] = mirror.toSorted((a, b) => reach(b) - reach(a)) as [ConvexPiece];
+    const between = (values: readonly number[]) => (Math.min(...values) + Math.max(...values)) / 2;
+    const t = between(head.vertices.map(along));
+    const y = between(head.vertices.map((v) => v[1])) - 0.02;
+    /** A small post from `depth` metres out, level with the mirror's head. */
+    const post = (depth: number) =>
+      convexPiece(
+        transformSource(
+          boxSource({ min: [depth, y - 0.01, t - 0.01], max: [depth + 0.01, y + 0.01, t + 0.01] }),
+          ([o, h, a]) => [o * normal[0] - a * normal[2], h, o * normal[2] + a * normal[0]],
+        ),
+      );
+    // Slid in from under the mirror's head until the door itself meets it, and left resting there.
+    const headIn = Math.min(...head.vertices.map(out));
+    const inner = Array.from({ length: 400 }, (_, step) => headIn - step * 5e-4).find((at) =>
+      bare.open.some((piece) => piecesOverlap(piece, post(at))),
+    );
+    expect(inner, 'the post reaches the door').toBeDefined();
+    const pin = post(inner!);
+    expect(
+      mirror.some((piece) => piecesOverlap(piece, pin)),
+      'the mirror starts clear of it',
+    ).toBe(false);
+    const shuts = (vehicleId: number) =>
+      judgeVehiclePart(
+        {
+          inventory,
+          blockSize: scale.blockSize,
+          solid: () => false,
+          slope: () => undefined,
+          standingPieces: () => [pin],
+          seatClosures: () => undefined,
+          player: () => player.body,
+          others: () => [],
+        },
+        vehicleId,
+        fittingId,
+      ).ok;
+
+    expect(shuts(bare.vehicleId), 'without the mirror').toBe(true);
+    expect(shuts(whole.vehicleId)).toBe(false);
+  });
+
+  it('refuses to shut a part whose stowed kit alone would pass through what stands there', () => {
+    const registry = hullRegistry();
+    const { runtime, spec } = standing(registry);
+    const { inventory, player } = runtime;
+    const { vehicles } = inventory;
+    const fittingId = near.id;
+    const vehicleId = inventory.registerVehicle({ ...spec, blueprint: 'fixture_kit', placementKey: 'fixture.kit' });
+    inventory.canReachVehicle = () => true;
+    const hullsAt = (clock: number) =>
+      vehiclePartHullsAt(registry, vehicles, scale.blockSize, { vehicleId, fittingId, clock });
+    const halfway = hullsAt(0.5);
+    const [kit] = vehicles.get(vehicleId)!.fittings.find(({ id }) => id === fittingId)!.item.pockets![0]!;
+    const takeKit = () => expect(inventory.move(kit!.item, { kind: 'pile', pos: inventory.dropFeet()! }).ok).toBe(true);
+    vehicles.setOpen(registry, vehicleId, fittingId, true);
+    const shuts = (standingPieces: readonly ConvexPiece[]) =>
+      judgeVehiclePart(
+        {
+          inventory,
+          blockSize: scale.blockSize,
+          solid: () => false,
+          slope: () => undefined,
+          standingPieces: () => standingPieces,
+          seatClosures: () => undefined,
+          player: () => player.body,
+          others: () => [],
+        },
+        vehicleId,
+        fittingId,
+      ).ok;
+    // Small posts spread through each piece the part has halfway, some of which only the kit meets.
+    const posts = halfway.flatMap(({ bounds }) =>
+      [0.05, 0.5, 0.95].flatMap((u) =>
+        [0.05, 0.5, 0.95].flatMap((v) =>
+          [0.05, 0.5, 0.95].map((w) => {
+            const [x, y, z] = [u, v, w].map(
+              (share, axis) => bounds.min[axis]! + (bounds.max[axis]! - bounds.min[axis]!) * share,
+            ) as Vec3;
+            return convexPiece(boxSource({ min: [x - 0.01, y - 0.01, z - 0.01], max: [x + 0.01, y + 0.01, z + 0.01] }));
+          }),
+        ),
+      ),
+    );
+    const refused = posts.filter((post) => !shuts([post]));
+    expect(shuts([]), 'with nothing in the way').toBe(true);
+
+    takeKit();
+    expect(
+      refused.some((post) => shuts([post])),
+      'a post the part passes once its kit is out',
+    ).toBe(true);
   });
 
   it('refuses to shut a part on the player standing where it shuts', () => {
