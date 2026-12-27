@@ -54,8 +54,9 @@ import { LEFT, UP } from './frameAxes.ts';
 
 /** The suspension's own choices; what a car weighs, where its weight sits and how hard it brakes come from the build. */
 const RAYCAST_TUNING = {
+  /** The spring of a wheel whose parts state none. */
   suspensionHz: 2,
-  /** 1 is critically damped. */
+  /** 1 is critically damped; every spring is damped to it, so a soft one has a soft damper. */
   dampingRatio: 0.7,
   /** The spring's length with the car parked: the hub hangs this far below its mount. */
   parkedLengthMetres: 0.15,
@@ -210,14 +211,16 @@ export const createRaycastModel = (context: ContactContext): ContactModel => {
   const wheelInertias = car.wheels.map(
     ({ massKg }, index) => (Math.max(massKg, RAYCAST_TUNING.lightestWheelKg) * radii[index]! * radii[index]!) / 2,
   );
-  const omega = 2 * Math.PI * RAYCAST_TUNING.suspensionHz;
-  // A spring's length is its rest length less this sag under its share of the weight; the cast reaches no further than
-  // the rest length, so a wheel can extend by the sag and no more before it leaves the ground.
-  const sag = gravity / (omega * omega);
-  const rest = sag + RAYCAST_TUNING.parkedLengthMetres;
+  const omegas = car.wheels.map(
+    ({ springCyclesPerSimSecond }) => 2 * Math.PI * (springCyclesPerSimSecond ?? RAYCAST_TUNING.suspensionHz),
+  );
+  // A spring's length is its rest length less its sag under its share of the weight; the cast reaches no further than
+  // the rest length, so a wheel can extend by the sag and no more before it leaves the ground. A soft spring sags
+  // further, so its wheel follows deeper ground.
+  const rests = omegas.map((omega) => gravity / (omega * omega) + RAYCAST_TUNING.parkedLengthMetres);
   const reach = RAYCAST_TUNING.castHeadroomMetres;
   // Spring and damper are per unit of the car's mass, as the controller defines them.
-  const stiffness = shares.map((share) => omega * omega * share);
+  const stiffness = shares.map((share, index) => omegas[index]! * omegas[index]! * share);
   // A wheel on a beam may hang below its spring's rest length, as far as the beam articulates, so it casts that far.
   const droop = car.wheels.map(() => 0);
   // A wheel's force is capped by the load it carries; a beam or an anti-roll bar may rest its whole pair's load on one
@@ -254,7 +257,7 @@ export const createRaycastModel = (context: ContactContext): ContactModel => {
   let creeps: readonly TyreCreep[] = car.wheels.map(() => NO_CREEP);
   /** Where each wheel's contact was on the last step, on the body and in the world; none for a wheel off the ground. */
   let footings: readonly (Footing | undefined)[] = car.wheels.map(() => undefined);
-  const lengths = car.wheels.map(() => rest);
+  const lengths = [...rests];
   /** How fast each wheel turns, in radians a second, positive along the nose. */
   const spinRates = car.wheels.map(() => 0);
   /** How far each wheel has turned, as it is drawn. */
@@ -322,7 +325,7 @@ export const createRaycastModel = (context: ContactContext): ContactModel => {
       vectorOf(scale(frame.up, -1)),
       shapes[index]!,
       0,
-      reach + rest + droop[index]!,
+      reach + rests[index]! + droop[index]!,
       true,
       undefined,
       SUSPENSION_GROUPS,
@@ -354,7 +357,7 @@ export const createRaycastModel = (context: ContactContext): ContactModel => {
     const radius = Math.max(car.wheels[index]!.rollingRadiusMetres, RAYCAST_TUNING.thinnestWheelMetres);
     const hit = world.castRayAndGetNormal(
       new api.Ray(vectorOf(start), vectorOf(scale(frame.up, -1))),
-      reach + rest + droop[index]! + radius,
+      reach + rests[index]! + droop[index]! + radius,
       true,
       undefined,
       SUSPENSION_GROUPS,
@@ -412,7 +415,7 @@ export const createRaycastModel = (context: ContactContext): ContactModel => {
    */
   const suspend = (frame: BodyFrame, contact: WheelContact, press: number): number => {
     const share = shares[contact.index]!;
-    const damping = 2 * RAYCAST_TUNING.dampingRatio * omega * share;
+    const damping = 2 * RAYCAST_TUNING.dampingRatio * omegas[contact.index]! * share;
     const perMass = press * slantOf(frame, contact).slant - damping * extendingAt(frame, contact);
     return clamp(perMass * car.massKg, 0, peakOf(contact.index));
   };
@@ -691,12 +694,12 @@ export const createRaycastModel = (context: ContactContext): ContactModel => {
       const casts = car.wheels.map((_, index) => cast(frame, index));
       const hung = hangWheels(
         coupling,
-        casts.map((contact) => contact && rest - contact.length),
+        casts.map((contact) => contact && rests[contact.index]! - contact.length),
         stiffness,
       );
       const contacts = casts.flatMap((contact, index) => (contact && hung[index]!.touching ? [contact] : []));
       hung.forEach(({ compression }, index) => {
-        lengths[index] = rest - compression;
+        lengths[index] = rests[index]! - compression;
       });
       touching.fill(false);
       loads.fill(0);

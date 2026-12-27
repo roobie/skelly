@@ -138,10 +138,10 @@ const ratingIssue = ({
   return !lifts && ratedLoadKg !== undefined ? 'only a lifting part has a rated load' : undefined;
 };
 
-/** A suspension or an anti-roll bar couples the wheels resting on the part, so only a part others rest on has one. */
+/** A suspension, a spring or an anti-roll bar acts on the wheels resting on the part, so only a part others rest on has one. */
 const couplingIssue = (
   capabilities: readonly VehicleCapability[],
-  coupling: VehicleSuspension | VehicleAntiRoll | undefined,
+  coupling: VehicleSuspension | VehicleAntiRoll | number | undefined,
   what: string,
 ) =>
   coupling && !capabilities.includes('structure')
@@ -228,7 +228,11 @@ const partMetadataIssues = (
   if (antiRoll) {
     issues.push(['.vehicle.antiRoll', antiRoll]);
   }
-  issues.push(...driveDataIssues(part), ...voiceIssues(part, registry), ...engineFuelIssues(part, registry));
+  const spring = couplingIssue(part.capabilities, part.springCyclesPerSimSecond, 'a spring');
+  if (spring) {
+    issues.push(['.vehicle.springCyclesPerSimSecond', spring]);
+  }
+  issues.push(...driveDataIssues(part),...voiceIssues(part, registry), ...engineFuelIssues(part, registry));
   if (part.tyre !== undefined && !part.capabilities.includes('wheel') && !part.capabilities.includes('track')) {
     issues.push(['.vehicle.tyre', 'only a wheel or track part has a tyre']);
   }
@@ -961,6 +965,8 @@ export interface PlacedFitting {
   readonly suspension?: VehicleSuspension;
   /** How it resists the two wheels resting on it rolling against each other. */
   readonly antiRoll?: VehicleAntiRoll;
+  /** How often the body would bounce on the springs under the wheels resting on it. */
+  readonly springCyclesPerSimSecond?: number;
   /** How it brakes the wheels resting on it, or the track that runs round it. */
   readonly brake?: VehicleBrake;
   /** How a wheel or a track grips the ground. */
@@ -1116,6 +1122,9 @@ export const placeFitting = (registry: Registry, fitting: VehicleFittingDef): Pl
     ...(item.vehicle.addon ? { addon: item.vehicle.addon } : {}),
     ...(item.vehicle.suspension ? { suspension: placeSuspension(fitting, item.vehicle.suspension) } : {}),
     ...(item.vehicle.antiRoll ? { antiRoll: item.vehicle.antiRoll } : {}),
+    ...(item.vehicle.springCyclesPerSimSecond === undefined
+      ? {}
+      : { springCyclesPerSimSecond: item.vehicle.springCyclesPerSimSecond }),
     ...(item.vehicle.brake ? { brake: item.vehicle.brake } : {}),
     ...(item.vehicle.tyre ? { tyre: item.vehicle.tyre } : {}),
     ...placeDrive(item.vehicle, fitting),

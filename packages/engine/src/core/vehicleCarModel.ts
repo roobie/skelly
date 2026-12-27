@@ -8,7 +8,7 @@ import { type DrivePlan, drivePlanOf } from './vehicleDriveline.ts';
 import { buildDrive, type VehicleInstance } from './vehicleInstances.ts';
 import type { ParkedPlacement } from './vehiclePose.ts';
 import { assembledBuild, yawForFacing } from './vehicleProjection.ts';
-import { type AntiRollBar, type SuspensionBeam, suspensionOf } from './vehicleSuspension.ts';
+import { type AntiRollBar, type SuspensionBeam, springsOf, suspensionOf } from './vehicleSuspension.ts';
 
 type Vec3 = readonly [number, number, number];
 type Box = PlacedFitting['collision'][number];
@@ -43,6 +43,8 @@ export interface WheelFitting {
    * to the hull and only turns, though a contact model springs it like any other wheel.
    */
   readonly sprung: boolean;
+  /** How soft its spring is, as `springsOf` reads it; without one the contact model's own holds it. */
+  readonly springCyclesPerSimSecond?: number;
   /**
    * For a wheel in a track, the side of the build its track runs on: 1 to the left of the middle of the build's
    * tracks, -1 to the right, 0 on it. A build steers by driving the two sides apart, so a lone track cannot. Absent on
@@ -272,7 +274,12 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
   }));
   const runningGear = new Set([...tracks.map(({ id }) => id), ...trackOf.keys()]);
   const roadWheels = wheelsOn(undefined);
-  const wheels = [...roadWheels, ...bands.flatMap(({ stations }) => stations)];
+  const unsprung = [...roadWheels, ...bands.flatMap(({ stations }) => stations)];
+  const springs = springsOf(placed, unsprung);
+  const wheels = unsprung.map((wheel, index) => {
+    const spring = springs[index];
+    return spring === undefined ? wheel : { ...wheel, springCyclesPerSimSecond: spring };
+  });
   // A road wheel turns on its own; everything a band runs under turns with the band.
   const turning = [
     ...roadWheels.map(({ fittingId }) => fittingId),
