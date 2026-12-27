@@ -138,7 +138,210 @@
           }
         }
       ],
-      "id": "core"
+      "id": "core",
+      "recipes": {
+        "bare": {
+          "chipMetres": 0.03125,
+          "coat": 1,
+          "core": {
+            "color": "#3a2a22",
+            "mix": 0.80000000000000004
+          },
+          "floor": {
+            "color": "#6e5a4a",
+            "mix": 0.20000000000000001
+          },
+          "lowBias": 0.59999999999999998,
+          "metalness": 0.59999999999999998,
+          "patchMetres": 0.25,
+          "rim": {
+            "color": "#6e5242",
+            "mix": 0.65000000000000002
+          },
+          "roughness": 0.69999999999999996
+        },
+        "cloth": {
+          "chipMetres": 0.0625,
+          "coat": 0,
+          "core": {
+            "color": "#989182",
+            "mix": 0.11
+          },
+          "floor": {
+            "color": "#908b80",
+            "mix": 0.050000000000000003
+          },
+          "lowBias": 0.20000000000000001,
+          "metalness": 0,
+          "patchMetres": 0.25,
+          "rim": {
+            "color": "#908a7c",
+            "mix": 0.070000000000000007
+          },
+          "roughness": 0.29999999999999999
+        },
+        "gentle": {
+          "chipMetres": 0.03125,
+          "coat": 0,
+          "core": {
+            "color": "#77736a",
+            "mix": 0.34999999999999998
+          },
+          "floor": {
+            "color": "#8a867c",
+            "mix": 0.10000000000000001
+          },
+          "lowBias": 0.59999999999999998,
+          "metalness": 0,
+          "patchMetres": 0.25,
+          "rim": {
+            "color": "#9a968c",
+            "mix": 0.25
+          },
+          "roughness": 0.29999999999999999
+        },
+        "glass": {
+          "chipMetres": 0.03125,
+          "coat": 0,
+          "core": {
+            "color": "#8a877c",
+            "mix": 0.40000000000000002
+          },
+          "floor": {
+            "color": "#a5a49c",
+            "mix": 0.12
+          },
+          "lowBias": 0,
+          "metalness": 0,
+          "patchMetres": 0.34999999999999998,
+          "rim": {
+            "color": "#9a9890",
+            "mix": 0.25
+          },
+          "roughness": 0.5
+        },
+        "graphic": {
+          "chipMetres": 0.03125,
+          "coat": 0,
+          "core": {
+            "color": "#000000",
+            "mix": 0
+          },
+          "floor": {
+            "color": "#000000",
+            "mix": 0
+          },
+          "lowBias": 0.59999999999999998,
+          "metalness": 0,
+          "patchMetres": 0.25,
+          "rim": {
+            "color": "#000000",
+            "mix": 0
+          },
+          "roughness": 0
+        },
+        "painted": {
+          "chipMetres": 0.03125,
+          "coat": 0.90000000000000002,
+          "core": {
+            "color": "#5a4438",
+            "mix": 0.90000000000000002
+          },
+          "floor": {
+            "color": "#8a857a",
+            "mix": 0.17999999999999999
+          },
+          "lowBias": 0.59999999999999998,
+          "metalness": 0.80000000000000004,
+          "patchMetres": 0.25,
+          "rim": {
+            "color": "#8e8a81",
+            "mix": 0.84999999999999998
+          },
+          "roughness": 0.69999999999999996
+        },
+        "plastic": {
+          "chipMetres": 0.03125,
+          "coat": 0.5,
+          "core": {
+            "color": "#a5a39a",
+            "mix": 0.32000000000000001
+          },
+          "floor": {
+            "color": "#8a8880",
+            "mix": 0.080000000000000002
+          },
+          "lowBias": 0.59999999999999998,
+          "metalness": 0,
+          "patchMetres": 0.25,
+          "rim": {
+            "color": "#8f8d85",
+            "mix": 0.25
+          },
+          "roughness": 0.40000000000000002
+        },
+        "protected": {
+          "chipMetres": 0.03125,
+          "coat": 0.80000000000000004,
+          "core": {
+            "color": "#8b9094",
+            "mix": 0.59999999999999998
+          },
+          "floor": {
+            "color": "#a8acae",
+            "mix": 0.14999999999999999
+          },
+          "lowBias": 0.59999999999999998,
+          "metalness": 0.29999999999999999,
+          "patchMetres": 0.25,
+          "rim": {
+            "color": "#b7bcc0",
+            "mix": 0.45000000000000001
+          },
+          "roughness": 0.5
+        },
+        "rubber": {
+          "chipMetres": 0.03125,
+          "coat": 0,
+          "core": {
+            "color": "#47474b",
+            "mix": 0.59999999999999998
+          },
+          "floor": {
+            "color": "#55555a",
+            "mix": 0.12
+          },
+          "lowBias": 0.59999999999999998,
+          "metalness": 0,
+          "patchMetres": 0.25,
+          "rim": {
+            "color": "#66656a",
+            "mix": 0.40000000000000002
+          },
+          "roughness": 0.5
+        },
+        "wood": {
+          "chipMetres": 0.03125,
+          "coat": 0,
+          "core": {
+            "color": "#6f6b63",
+            "mix": 0.65000000000000002
+          },
+          "floor": {
+            "color": "#8a857a",
+            "mix": 0.17999999999999999
+          },
+          "lowBias": 0.59999999999999998,
+          "metalness": 0,
+          "patchMetres": 0.25,
+          "rim": {
+            "color": "#8f8b82",
+            "mix": 0.5
+          },
+          "roughness": 0.5
+        }
+      },
+      "strengths": [255, 190, 120, 55, 0]
     }
   ]
 }

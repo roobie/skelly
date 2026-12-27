@@ -2030,10 +2030,14 @@ an appearance the owned item does not have. See `packages/presentation/src/rende
 Battery level stays text-only because hidden charge has no visible indicator.
 Fuel fill is visible only through authored clear geometry, never through an
 opaque vessel. Material-class wear distinguishes rust, fading and greying
-rather than treating every surface as the same substance. Content bands bound
-appearance variants and cold still renders without quantizing simulation state.
+rather than treating every surface as the same substance. A vehicle part shows
+marks over its paint where an ordinary item takes a tint: a tint across a whole
+panel reads as another paint. Content bands bound how often one item's appearance
+changes without quantizing simulation state. They do not bound cold still renders
+across vehicle parts, since each part lays its marks out its own way.
 See `packages/engine/src/core/lights.ts`, `supplyShare`, `tools/jsonnet/lib/item-presentation.libsonnet`,
-`decorate`, and `packages/mods/skelly.inventory/item-wear.jsonnet`, `classes`.
+`decorate`, `packages/mods/skelly.inventory/item-wear.jsonnet`, `classes`, and
+`packages/presentation/src/render/itemLook.ts`, `partMarks`.
 
 Model material indices preserve coverage even for unnamed glTF materials. The
 export refresh owns asset metadata; validation rejects incomplete class coverage
@@ -4285,12 +4289,12 @@ build to protect its name would strand its last part. Its id is never reused, so
 an assembly id cannot pass to a later build, and its placement stays empty rather than being built again.
 See `packages/engine/src/core/vehicleInstances.ts`, `VehicleInstances.end`.
 
-3. **Condition is not attachment or appearance.** Part types are immutable content;
-   fittings own instance state. A fitting places an item on a vehicle without changing
-   its identity or condition vocabulary. Cosmetic weathering
-   stays separate from functional condition, so rust is not a mechanical diagnosis
-   and refitting does not repaint a part. Functional wear comes from damaging events,
-   not distance or time: repair follows consequences rather than scheduled chores.
+3. **Condition belongs to the part, not its fitting.** Part types are immutable content; fittings own instance state.
+   Fitting a part preserves its identity, paint and condition. As its condition falls through the shared item bands,
+   the same surface marks become more prominent, so a player can compare spares by eye. Wear suggests condition,
+   not a particular fault, whether the vehicle runs or whether the part remains attached. Refitting does not repaint
+   the part or move its marks. Functional wear comes from damaging events, not distance or time: repair follows
+   consequences rather than scheduled chores.
    Impact may detach struck parts and cascade through unsupported dependents, retaining
    surviving parts as world items. Broken attached mass still matters; detached mass
    does not. A part type is an item, `packages/engine/src/core/schema/items.ts`, `ItemSchema`;
@@ -4392,7 +4396,7 @@ choose their parts. See `packages/engine/src/core/items.ts`, `ItemState`, and
 
 Paint is cosmetic and per copy, so no copy shares another's paint: it replaces only
 materials the asset marks `paintable`, and mass, strength and collision never read it.
-Wear and damage draw over paint where they are drawn; a fitted part draws no wear. See
+A part shows the same wear over its paint whether fitted or loose. See
 `packages/presentation/src/render/itemStateLook.ts`, `applyItemStateLook`, and
 `packages/presentation/src/render/vehicles.ts`, `VehicleMeshes`. A finish names a library
 entry and wears all of it, as a model's own material would, so any entry looks the same

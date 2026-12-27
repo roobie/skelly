@@ -17,6 +17,7 @@ import {
 import { parse } from 'valibot';
 import { checkFabric } from './fabricGrain.ts';
 import { glowingCopy } from './itemEmissive.ts';
+import { markSurface, STAND_IN_RECIPE } from './partWear.ts';
 import { skyAnchoredCopy } from './skyAnchor.ts';
 import { freezeMatrices } from './staticMatrices.ts';
 
@@ -176,6 +177,24 @@ export const modelMaterialWarmUp = ({
     meshes.push(...variants.map((plain) => new Mesh(geometry, skyAnchoredCopy(plain))));
   }
   for (const material of finishedVariants ? base.flatMap(finishedVariants) : []) {
+    meshes.push(new Mesh(geometry, skyAnchoredCopy(material)));
+  }
+  // The forms vehicle parts' models come in: opaque, glass and cloth, all one-sided and untextured. Another form
+  // compiles on first draw.
+  const parts = [
+    new MeshStandardMaterial(),
+    new MeshStandardMaterial({ transparent: true }),
+    fabricStandIn(FABRIC_KINDS[0]),
+  ];
+  for (const material of parts) {
+    markSurface(material, STAND_IN_RECIPE);
+    meshes.push(new Mesh(geometry, material));
+    if (skyAnchored) {
+      meshes.push(new Mesh(geometry, skyAnchoredCopy(material)));
+    }
+  }
+  // Paint and glass take a coat; cloth does not.
+  for (const material of finishedVariants ? parts.slice(0, 2).flatMap(finishedVariants) : []) {
     meshes.push(new Mesh(geometry, skyAnchoredCopy(material)));
   }
   const group = new Group();

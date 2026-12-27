@@ -14,7 +14,7 @@ import type { Vec3 } from '@skelly/engine/world';
 import { createCompass } from '@skelly/presentation/internal/render/compass.ts';
 import { presentHeldDisplay } from '@skelly/presentation/internal/render/heldDisplay.ts';
 import { itemLook } from '@skelly/presentation/internal/render/itemLook.ts';
-import { applyItemStateLook } from '@skelly/presentation/internal/render/itemStateLook.ts';
+import { applyItemStateLook, fittedStateGroup } from '@skelly/presentation/internal/render/itemStateLook.ts';
 import {
   fittedPartFrame,
   groundModelFrame,
@@ -623,6 +623,30 @@ it("draws a grenade without the pin and lever it has shed, by the exported glb's
   expect(shed.filter((name) => !meshes.some((mesh) => mesh.geometry.userData.piece === name))).toEqual([]);
   expect(meshes.some((mesh) => !isShed(mesh))).toBe(true);
   expect(meshes.filter((mesh) => mesh.visible === isShed(mesh))).toEqual([]);
+});
+
+it('places a fitted part where each look says, though the looks fit the same models', async () => {
+  const def = registry.models.get('lamp')!;
+  const loads: Promise<void>[] = [];
+  const spy = vi.spyOn(GLTFLoader.prototype, 'load').mockImplementation((_path, onLoad) => {
+    loads.push(parseGlb(readFileSync('test/fixtures/packs/lamp/assets/models/lamp.glb')).then(onLoad));
+  });
+  const models = new ModelLibrary(
+    { ...registry, models: new Map([['lamp', def]]) },
+    (message) => {
+      throw new Error(message);
+    },
+    { [def.file]: def.file },
+    { modelLoadConcurrency: 1, modelFetchRetry: { retries: 0, backoffRealSeconds: 0 } },
+  );
+  spy.mockRestore();
+  await Promise.all(loads);
+  const fittedAt = (x: number): number => {
+    const slots = [{ slot: 'light_mount', at: [x, 0, 0] as Vec3, model: 'lamp' }];
+    const root = models.groundLook({ model: 'lamp', slots, hidden: [], key: '' })!;
+    return root.getObjectByName(fittedStateGroup('light_mount'))!.position.x;
+  };
+  expect([fittedAt(1), fittedAt(2)]).toEqual([1, 2]);
 });
 
 describe('model forms', () => {

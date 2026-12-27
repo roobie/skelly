@@ -712,14 +712,36 @@ export type HandsModelDef = InferOutput<typeof HandsModelSchema>;
 const PresentationBands = <T extends BaseSchema<unknown, unknown, BaseIssue<unknown>>>(entry: T) =>
   pipe(array(entry), minLength(1));
 
+const Pigment = strictObject({ color: Color, mix: Fraction });
+
+/** How one surface takes marks: `rim` shows first and `core` inside it, over a `floor` of rub on the whole surface. */
+export const WearRecipeSchema = strictObject({
+  /** Sizes, in the model's metres, of the coarse cells the marks step in and of the broad field that places them. */
+  chipMetres: Positive,
+  patchMetres: Positive,
+  /** How strongly marks gather towards the bottom of the model. */
+  lowBias: Fraction,
+  rim: Pigment,
+  core: Pigment,
+  floor: Pigment,
+  /** The shares of the way to fully rough, of metalness lost and of clearcoat lost where the surface is marked. */
+  roughness: Fraction,
+  metalness: Fraction,
+  coat: Fraction,
+});
+
 export const ItemWearSchema = strictObject({
   id: Id,
   bands: PresentationBands(
     strictObject({
       from: pipe(number(), minValue(0), maxValue(1)),
-      tints: record(Id, strictObject({ color: Color, mix: pipe(number(), minValue(0), maxValue(1)) })),
+      tints: record(Id, Pigment),
     }),
   ),
+  /** Surface marks for the parts that show them, in place of `bands`' tints (see `../itemPresentation.ts`). */
+  recipes: optional(record(Id, WearRecipeSchema)),
+  /** How far the marks show in each inventory condition band, lowest band first. */
+  strengths: optional(array(pipe(number(), integer(), minValue(0), maxValue(255)))),
 });
 
 export const ModelSchema = pipe(
@@ -742,6 +764,8 @@ export const ModelSchema = pipe(
       strictObject({
         materials: array(Id),
         wear: Id,
+        /** One recipe of the wear look per material; read only for an item that is a vehicle part. */
+        recipes: optional(array(Id)),
         supply: union([
           strictObject({ kind: literal('none') }),
           strictObject({

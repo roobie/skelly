@@ -37,7 +37,7 @@ holds the reasons behind the content rules, and the lessons the vehicle slice pr
 
 The content model is the only vehicle model, and no vehicle is authored in code. Two code paths that model one concept
 drift apart, and a vehicle written in code is a second copy of a look the assets release already holds. Features
-content lacks, such as part noise, a rider point and paint wear, are added to content when a reader needs them.
+content lacks, such as part noise and a rider point, are added to content when a reader needs them.
 
 A build owns its fitting state, so a build can omit or change fittings without a second model, and two vehicles of one
 blueprint change independently. A part type is an item, so a removed part stays the same type across vehicles. See
@@ -277,12 +277,14 @@ Vehicle noise is a hearing radius, so it joins sound admission without a second 
 source radii add in quadrature, and each fitted damper scales the total, so taking one off never makes the vehicle
 quieter.
 
-### Seeded wear
+### Wear follows the part
 
-Cosmetic wear seeded from the vehicle's and the fitting's identity is repeatable and differs between two vehicles of
-one blueprint without storing anything. Wear changes only finishes, never shape, so it implies no functional damage, and
-the part keeps its look through disassembly and refitting. A worn fitting can no longer share its part type's mesh, so
-wear detail stays bounded by mesh cost.
+A part's marks are laid out from its item's identity, so two parts in one condition differ, and one part keeps its
+marks fitted, loose and on another vehicle, with nothing stored for them. Marks change surfaces, never shape, so they
+imply no particular damage. What differs between parts lies on their meshes, so parts share material instances and
+save the upkeep and uniform binding of a material each. The price is geometry: a marked copy carries its own field, so
+memory grows with its vertices, and shading the marks costs by the pixels they cover. See
+`packages/presentation/src/render/partWear.ts`, `withWearField`.
 
 ### An engine burns its car's fuel
 

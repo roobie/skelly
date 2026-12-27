@@ -15,6 +15,7 @@ import { fabricGrain } from '../render/fabricGrain.ts';
 import { itemLightSlots } from '../render/lightPool.ts';
 import { MaterialPatches } from '../render/materialPatches.ts';
 import { Mood } from '../render/mood.ts';
+import { partWear } from '../render/partWear.ts';
 import { OPTIC_BODY_LAYER, PLAYER_FIGURE_LAYER } from '../render/shadowFlags.ts';
 import { Shadows } from '../render/shadows.ts';
 import { applySky, type SkyTargets } from '../render/sky.ts';
@@ -149,6 +150,7 @@ export function createEngine(
   const { skyFields } = worldSetup;
   const materialPatches = new MaterialPatches();
   materialPatches.add(fabricGrain);
+  materialPatches.add(partWear);
   materialPatches.watch(scene);
   const skylight =
     skyFields.fields.length > 0
