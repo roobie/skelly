@@ -526,7 +526,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "wheel",
@@ -548,7 +548,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "wheel",
@@ -601,7 +601,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "wheel",
@@ -623,7 +623,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "wheel",
@@ -744,7 +744,7 @@
             "qualities": {
               "wrenching": 1
             },
-            "timeGameMinutes": 2
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "battery",
