@@ -3779,6 +3779,7 @@ const solveServiceBundleAtView = (params: {
     cablesNeeded: 0,
     lockedChoices: [],
     neededLiquids: params.query.neededLiquids ?? new Set(),
+    requiredLiquids: params.query.neededLiquids,
     requiredPresentFurniture: params.query.requiredFurniture,
     requiredServiceParts: params.query.requiredParts,
     requiredServiceQualities: params.query.requiredQualities,
@@ -5236,7 +5237,9 @@ export const checkHoldoutStructuralFloor = (
 
   const issues: CapabilityDiagnostic[] = [...state.unproven];
   const hasPhysicalHandSaw =
-    state.items.has('hand_saw') && (registry.items.get('hand_saw')?.tool?.qualities.sawing ?? 0) >= 1;
+    state.items.has('hand_saw') &&
+    toolCanBeUsableInClosure(index, world, state, 'hand_saw') &&
+    (registry.items.get('hand_saw')?.tool?.qualities.sawing ?? 0) >= 1;
   if (!hasPhysicalHandSaw) {
     issues.push({
       code: 'holdout-floor-sawing',
