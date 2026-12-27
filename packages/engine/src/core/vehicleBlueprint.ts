@@ -633,15 +633,22 @@ const couplingIssues = (registry: Registry, fittings: readonly VehicleFittingDef
 };
 
 /**
- * Drive links a factory build's parts cannot carry; each fitting is its own site. The fittings are not placed, since a
- * cargo space's body needs the inventory cell size, which the drive does not.
+ * What a fitting's drive and the reach of it are read from, without placing its model: a cargo space's body needs the
+ * inventory cell size, which the drive does not.
  */
-const driveIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
-  const fitted = fittings.map((fitting) => ({
+export const driveFittingOf = (registry: Registry, fitting: VehicleFittingDef) => {
+  const vehicle = registry.items.get(fitting.part)?.vehicle;
+  return {
     id: fitting.id,
     supportedBy: fitting.supportedBy,
-    ...placeDrive(registry.items.get(fitting.part)?.vehicle ?? {}, fitting),
-  }));
+    capabilities: vehicle?.capabilities ?? [],
+    ...placeDrive(vehicle ?? {}, fitting),
+  };
+};
+
+/** Drive links a factory build's parts cannot carry; each fitting is its own site. */
+const driveIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
+  const fitted = fittings.map((fitting) => driveFittingOf(registry, fitting));
   const admission = admitDrive(fitted, fitted);
   return admission.ok
     ? []
