@@ -474,7 +474,10 @@ const drawnBlocks = (
     return contentVehicleBlocks(registry, def.vehicle, def.size, blockSize);
   }
   if (def.shape !== undefined && def.solidFill !== undefined) {
-    return shapeBlocks([...def.shape, ...restingGunhouse(def)], def.solidFill);
+    // Armour flush with a face can round past it, and even that sliver would claim a block that is not the piece's own.
+    return shapeBlocks([...def.shape, ...restingGunhouse(def)], def.solidFill).filter((block) =>
+      block.every((cell, axis) => cell >= 0 && cell < def.size[axis]!),
+    );
   }
   return def.shape !== undefined && def.solid === false && def.door === undefined
     ? shapeBlocks(def.shape, 0)
