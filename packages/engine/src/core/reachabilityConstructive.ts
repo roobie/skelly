@@ -104,6 +104,7 @@ const HOUSING_FAIL_PFX = 'hf:';
 const HOUSING_INTACT_PFX = 'hi:';
 const VEH_PFX = 'vf:';
 const VEH_PEEL_PFX = 'vp:';
+const VEH_OUTCOME_PFX = 'vo:';
 const REP_ITEM_PFX = 'ri:';
 const ACTOR_PFX = 'a:';
 
@@ -174,6 +175,8 @@ export interface ConstructiveBundleQuery {
   readonly requiredServicePartRequirements?: readonly ServicePartRequirement[] | undefined;
   readonly requiredServiceQualities?: Readonly<Record<string, number>> | undefined;
   readonly requiredSurvivingFurniture?: readonly string[] | undefined;
+  readonly requiredVehicleOutcomes?: readonly number[] | undefined;
+  readonly requiredVehiclePeels?: readonly { readonly vIdx: number; readonly fitId: string }[] | undefined;
 }
 
 export interface ConstructiveBundleWitnessSummary {
@@ -294,6 +297,8 @@ interface ConeData {
   readonly coneBlocks: Set<string>;
   readonly coneVehicleKeys: Set<string>;
   readonly coneVehicleSpecs: Set<string>;
+  readonly coneVehicleOutcomes: Set<number>;
+  readonly coneVehiclePeels: Set<string>;
   readonly coneConsumables: Set<string>;
   readonly coneMachines: Set<string>;
   readonly conePowerGenIds: Set<string>;
@@ -369,6 +374,8 @@ interface InternalEnv {
   readonly requiredServicePartReqs?: ReadonlyMap<string, readonly number[]> | undefined;
   readonly requiredServiceQualities?: Readonly<Record<string, number>> | undefined;
   readonly requiredSurvivingFurniture?: ReadonlyMap<string, number> | undefined;
+  readonly requiredVehicleOutcomes?: readonly number[] | undefined;
+  readonly requiredVehiclePeels?: readonly string[] | undefined;
   readonly cablesNeeded?: number | undefined;
   readonly neededLiquidList?: readonly string[] | undefined;
   readonly trackAllPicks?: boolean | undefined;
@@ -3051,6 +3058,8 @@ const createEmptyCone = (): ConeData => ({
   coneBlocks: new Set(),
   coneVehicleKeys: new Set(),
   coneVehicleSpecs: new Set(),
+  coneVehicleOutcomes: new Set(),
+  coneVehiclePeels: new Set(),
   coneConsumables: new Set(),
   coneMachines: new Set(),
   conePowerGenIds: new Set(),
@@ -3968,6 +3977,10 @@ const addVehicleFitAndBlockers = (
   const quals = fit.qualities.length > 0 ? Object.fromEntries(fit.qualities) : undefined;
   b.registerQualities(quals, false);
   const rawOutputs: ResourceAmount[] = [{ key: `${ITEM_PFX}${fit.part}`, amount: 1 }];
+  const vpKey = `${VEH_PEEL_PFX}${vIdx}:${fit.id}`;
+  if (b.cone.coneVehiclePeels.has(vpKey)) {
+    rawOutputs.push({ key: vpKey, amount: 1 });
+  }
   const unlocks = vehicleCoverGatedUnlocks(b.index, plan, fit.id);
   for (const entry of unlocks.items) {
     rawOutputs.push({ key: `${ITEM_PFX}${entry.item}`, amount: 1 });
@@ -5380,6 +5393,9 @@ const creditVariantVehicles = (
       continue;
     }
     const added = scaleAmount(ve.count, count);
+    if (cone.coneVehicleOutcomes.has(vIdx)) {
+      addStock(s.stock, `${VEH_OUTCOME_PFX}${vIdx}`, added);
+    }
     for (const fit of cachedVehicleFittingPlan(index, world.vehicles[vIdx]!)) {
       const vKey = `${VEH_PFX}${vIdx}:${fit.id}`;
       if (fit.removable && cone.coneVehicleKeys.has(vKey)) {
@@ -5550,19 +5566,32 @@ const seedInitialFurnitureStock = (env: InternalEnv, stock: Map<string, number>)
   }
 };
 
+const seedInitialSingleVehicleStock = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly cone: ConeData;
+  readonly stock: Map<string, number>;
+  readonly vIdx: number;
+  readonly veh: WorldSources['vehicles'][number];
+}): void => {
+  const { index, cone, stock, vIdx, veh } = params;
+  if (veh.count <= 0) {
+    return;
+  }
+  if (cone.coneVehicleOutcomes.has(vIdx)) {
+    stock.set(`${VEH_OUTCOME_PFX}${vIdx}`, veh.count);
+  }
+  for (const fit of cachedVehicleFittingPlan(index, veh)) {
+    const vKey = `${VEH_PFX}${vIdx}:${fit.id}`;
+    if (fit.removable && cone.coneVehicleKeys.has(vKey)) {
+      stock.set(vKey, veh.count);
+    }
+  }
+};
+
 const seedInitialVehicleAndActorStock = (env: InternalEnv, stock: Map<string, number>): void => {
   const { index, world, cone } = env;
   for (let vIdx = 0; vIdx < world.vehicles.length; vIdx += 1) {
-    const veh = world.vehicles[vIdx]!;
-    if (veh.count <= 0) {
-      continue;
-    }
-    for (const fit of cachedVehicleFittingPlan(index, veh)) {
-      const vKey = `${VEH_PFX}${vIdx}:${fit.id}`;
-      if (fit.removable && cone.coneVehicleKeys.has(vKey)) {
-        stock.set(vKey, veh.count);
-      }
-    }
+    seedInitialSingleVehicleStock({ index, cone, stock, vIdx, veh: world.vehicles[vIdx]! });
   }
   for (const actorId of cone.coneActorDamageIds) {
     const cnt = world.replenishingActors.has(actorId)
@@ -7947,6 +7976,49 @@ const expandTargetRepairDamageActions = (env: InternalEnv, s: SearchState): Sear
   return [];
 };
 
+const repairTargetAndWearSurviveInState = (env: InternalEnv, s: SearchState, targetRecipe: RecipeDef): boolean =>
+  repairTargetPresentInState(s, targetRecipe) &&
+  (hasDamagedBelowCeilingInState(env.index, s, targetRecipe) ||
+    hasActiveRecurringRepairWearInState(env, s, targetRecipe));
+
+const collectRecipeOperatingStates = (params: {
+  readonly env: InternalEnv;
+  readonly postSpend: SearchState;
+  readonly recipe: RecipeDef;
+  readonly stopAtFirstWorkstation: boolean;
+  readonly requiredFurnitureId?: string | undefined;
+}): { readonly wsBranches: readonly WorkstationBranch[]; readonly finalStates: readonly SearchState[] } => {
+  const { env, postSpend, recipe, stopAtFirstWorkstation, requiredFurnitureId } = params;
+  const wsBranches = resolveWorkstationBranches({
+    env,
+    postSpend,
+    recipe,
+    stopAtFirst: stopAtFirstWorkstation,
+    requiredFurnitureId,
+  });
+  if (wsBranches.length === 0) {
+    return { wsBranches, finalStates: [] };
+  }
+  if (Object.keys(recipe.qualities).length === 0) {
+    return { wsBranches, finalStates: wsBranches.map((wb) => wb.state) };
+  }
+  const finalStates: SearchState[] = [];
+  for (const wb of wsBranches) {
+    for (const qb of applyRecipeQualitiesToBranch({
+      env,
+      branchState: wb.state,
+      qualities: recipe.qualities,
+      durationGameSeconds: wb.durationGameSeconds,
+      activeFurnitureId: wb.activeFurnitureId,
+      activeWitness: wb.activeWitness,
+      initialZeroFiniteCost: wb.zeroFiniteCost,
+    })) {
+      finalStates.push(qb.state);
+    }
+  }
+  return { wsBranches, finalStates };
+};
+
 const canExecuteTargetRecipeCombo = (params: {
   readonly env: InternalEnv;
   readonly s: SearchState;
@@ -7976,26 +8048,14 @@ const canExecuteTargetRecipeCombo = (params: {
     }
   }
   const hasQualities = Object.keys(targetRecipe.qualities).length > 0;
-  const wsBranches = resolveWorkstationBranches({
+  const { finalStates } = collectRecipeOperatingStates({
     env,
     postSpend,
     recipe: targetRecipe,
-    stopAtFirst: !hasQualities,
+    stopAtFirstWorkstation: !(hasQualities || repair),
     requiredFurnitureId: env.requiredWorkstationFurnitureId,
   });
-  return wsBranches.some(
-    (wb) =>
-      !hasQualities ||
-      applyRecipeQualitiesToBranch({
-        env,
-        branchState: wb.state,
-        qualities: targetRecipe.qualities,
-        durationGameSeconds: wb.durationGameSeconds,
-        activeFurnitureId: wb.activeFurnitureId,
-        activeWitness: wb.activeWitness,
-        initialZeroFiniteCost: wb.zeroFiniteCost,
-      }).length > 0,
-  );
+  return finalStates.some((st) => !repair || repairTargetAndWearSurviveInState(env, st, targetRecipe));
 };
 
 const hasTargetBookLearnedInState = (env: InternalEnv, s: SearchState): boolean => {
@@ -8185,6 +8245,13 @@ const addBaseProtectedKeys = (env: InternalEnv, protectedKeys: Set<string>): voi
   addPrefixedKeysProtected(protectedKeys, ITEM_PFX, env.requiredServiceParts?.keys());
   addConditionalBookKeysProtected(cone, protectedKeys);
   addQualityProvidersProtected(index, env.requiredServiceQualities, protectedKeys);
+  for (const vIdx of env.requiredVehicleOutcomes ?? []) {
+    protectedKeys.add(`${VEH_OUTCOME_PFX}${vIdx}`);
+  }
+  for (const vpKey of env.requiredVehiclePeels ?? []) {
+    protectedKeys.add(vpKey);
+    protectedKeys.add(`${VEH_PFX}${vpKey.slice(VEH_PEEL_PFX.length)}`);
+  }
 };
 
 const addMachineSummaryProtectedKeys = (
@@ -8971,7 +9038,7 @@ const summarizeDualWeightPresence = (weights: ReadonlyMap<string, number>): Dual
       hasSlotWeight = true;
     } else if (k.startsWith(BOARD_PFX)) {
       hasBoardWeight = true;
-    } else if (k.startsWith(VEH_PFX)) {
+    } else if (k.startsWith(VEH_PFX) || k.startsWith(VEH_OUTCOME_PFX)) {
       hasVehicleWeight = true;
     }
   }
@@ -8989,6 +9056,7 @@ const evalVariantVehiclesDual = (
     if (vIdx === undefined) {
       continue;
     }
+    val += (weights.get(`${VEH_OUTCOME_PFX}${vIdx}`) ?? 0) * ve.count;
     for (const fit of cachedVehicleFittingPlan(env.index, env.world.vehicles[vIdx]!)) {
       if (fit.removable) {
         val += (weights.get(`${VEH_PFX}${vIdx}:${fit.id}`) ?? 0) * ve.count;
@@ -9334,6 +9402,20 @@ const satisfiesBundleServiceAndCables = (env: InternalEnv, s: SearchState): bool
   return cablesNeed <= 0 || totalCablesInStock(env.index, s.stock) >= cablesNeed;
 };
 
+const satisfiesBundleVehicles = (env: InternalEnv, s: SearchState): boolean => {
+  for (const vIdx of env.requiredVehicleOutcomes ?? []) {
+    if ((s.stock.get(`${VEH_OUTCOME_PFX}${vIdx}`) ?? 0) < 1) {
+      return false;
+    }
+  }
+  for (const vpKey of env.requiredVehiclePeels ?? []) {
+    if ((s.stock.get(vpKey) ?? 0) < 1) {
+      return false;
+    }
+  }
+  return true;
+};
+
 const satisfiesBundle = (env: InternalEnv, s: SearchState): boolean => {
   for (const tag of env.lockedChoices) {
     if (getChoiceCount(s, tag.group, tag.variant) < (tag.minCount ?? 1)) {
@@ -9350,7 +9432,7 @@ const satisfiesBundle = (env: InternalEnv, s: SearchState): boolean => {
       return false;
     }
   }
-  return satisfiesBundleServiceAndCables(env, s);
+  return satisfiesBundleVehicles(env, s) && satisfiesBundleServiceAndCables(env, s);
 };
 
 const cloneWithChoiceGroupTake = (params: {
@@ -9660,6 +9742,9 @@ const indexVariantVehicleDeficit = (
     if (vIdx === undefined) {
       continue;
     }
+    if (cone.coneVehicleOutcomes.has(vIdx)) {
+      pushMapUnique(groupsByKey, `${VEH_OUTCOME_PFX}${vIdx}`, gId);
+    }
     for (const fit of cachedVehicleFittingPlan(env.index, env.world.vehicles[vIdx]!)) {
       const vKey = `${VEH_PFX}${vIdx}:${fit.id}`;
       if (fit.removable && cone.coneVehicleKeys.has(vKey)) {
@@ -9966,6 +10051,7 @@ const seedMissingServiceQualities = (params: {
   readonly activeGroups: Set<string>;
   readonly requiredChoiceVariants: Set<string> | undefined;
   readonly visitedWitnessFurniture?: Set<string> | undefined;
+  readonly forceJointContention?: boolean | undefined;
 }): void => {
   const {
     env,
@@ -9977,9 +10063,11 @@ const seedMissingServiceQualities = (params: {
     activeGroups,
     requiredChoiceVariants,
     visitedWitnessFurniture,
+    forceJointContention = false,
   } = params;
   for (const [q, lvl] of Object.entries(qualities)) {
     if (
+      !forceJointContention &&
       stockMeetsServiceQualitiesAfterParts({
         env,
         s,
@@ -10000,6 +10088,7 @@ const seedMissingServiceQualities = (params: {
       requiredChoiceVariants,
       excludeFurniture,
       visitedWitnessFurniture,
+      forceJointContention,
     });
   }
 };
@@ -10012,22 +10101,34 @@ const seedSingleWitnessServiceDeps = (params: {
   readonly activeGroups: Set<string>;
   readonly requiredChoiceVariants: Set<string> | undefined;
   readonly visitedWitnessFurniture: Set<string>;
+  readonly forceJointContention?: boolean | undefined;
 }): void => {
-  const { env, s, w, addSeed, activeGroups, requiredChoiceVariants, visitedWitnessFurniture } = params;
+  const {
+    env,
+    s,
+    w,
+    addSeed,
+    activeGroups,
+    requiredChoiceVariants,
+    visitedWitnessFurniture,
+    forceJointContention = false,
+  } = params;
   const unrepaired = unrepairedServiceNodes(s, w);
   if (unrepaired.length === 0) {
     return;
   }
   const { partNeeds, partReqs, qualities } = collectUnrepairedServiceNeeds(unrepaired);
   for (const [partId, need] of partNeeds) {
-    if ((s.stock.get(`${ITEM_PFX}${partId}`) ?? 0) < need) {
+    if (forceJointContention || (s.stock.get(`${ITEM_PFX}${partId}`) ?? 0) < need) {
       addSeed(`${ITEM_PFX}${partId}`);
     }
   }
   for (const [partId, mins] of partReqs) {
-    if (!stockMeetsItemConditionReqs(s, partId, mins)) {
+    if (forceJointContention || !stockMeetsItemConditionReqs(s, partId, mins)) {
       addSeed(`${ITEM_PFX}${partId}`);
-      addSeed(`${REP_ITEM_PFX}${partId}`);
+      if (!forceJointContention || mins.some((m) => m > 0)) {
+        addSeed(`${REP_ITEM_PFX}${partId}`);
+      }
     }
   }
   seedMissingServiceQualities({
@@ -10040,6 +10141,7 @@ const seedSingleWitnessServiceDeps = (params: {
     activeGroups,
     requiredChoiceVariants,
     visitedWitnessFurniture,
+    forceJointContention,
   });
 };
 
@@ -10064,18 +10166,20 @@ const seedSurvivingFurnitureDeficit = (params: {
   }
 };
 
-const seedSingleWitnessNodeAndEntityDeps = (
-  env: InternalEnv,
-  s: SearchState,
-  w: PowerGridWitness,
-  addSeed: (k: string) => void,
-): void => {
+const seedSingleWitnessNodeAndEntityDeps = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly w: PowerGridWitness;
+  readonly addSeed: (k: string) => void;
+  readonly forceJointContention?: boolean | undefined;
+}): void => {
+  const { env, s, w, addSeed, forceJointContention = false } = params;
   const meta = compiledWitnessMeta(w);
   for (const [ent, need] of meta.reqCounts) {
-    if ((s.stock.get(`${PROD_FURN_PFX}${ent}`) ?? 0) < need) {
+    if (forceJointContention || (s.stock.get(`${PROD_FURN_PFX}${ent}`) ?? 0) < need) {
       addSeed(`${PROD_FURN_PFX}${ent}`);
     }
-    if (furnCount(s.stock, ent) < need) {
+    if (forceJointContention || furnCount(s.stock, ent) < need) {
       addSeed(`${FURN_REM_PFX}${ent}`);
     }
   }
@@ -10084,20 +10188,24 @@ const seedSingleWitnessNodeAndEntityDeps = (
   }
 };
 
-const seedSingleWitnessCableDeps = (
-  env: InternalEnv,
-  s: SearchState,
-  w: PowerGridWitness,
-  addSeed: (k: string) => void,
-): void => {
+const seedSingleWitnessCableDeps = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly w: PowerGridWitness;
+  readonly addSeed: (k: string) => void;
+  readonly forceJointContention?: boolean | undefined;
+}): void => {
+  const { env, s, w, addSeed, forceJointContention = false } = params;
   if (w.cablesNeeded <= 0) {
     return;
   }
-  const unrepaired = unrepairedServiceNodes(s, w);
-  const partNeeds =
-    unrepaired.length > 0 ? collectUnrepairedServiceNeeds(unrepaired).partNeeds : new Map<string, number>();
-  if (cablesAvailableAfterPartNeeds(env.index, s.stock, partNeeds) >= w.cablesNeeded) {
-    return;
+  if (!forceJointContention) {
+    const unrepaired = unrepairedServiceNodes(s, w);
+    const partNeeds =
+      unrepaired.length > 0 ? collectUnrepairedServiceNeeds(unrepaired).partNeeds : new Map<string, number>();
+    if (cablesAvailableAfterPartNeeds(env.index, s.stock, partNeeds) >= w.cablesNeeded) {
+      return;
+    }
   }
   for (const cId of env.index.cableItems) {
     if (env.state.items.has(cId)) {
@@ -10114,19 +10222,21 @@ const seedSingleWitnessDeps = (params: {
   readonly activeGroups: Set<string>;
   readonly requiredChoiceVariants: Set<string> | undefined;
   readonly visitedWitnessFurniture: Set<string>;
+  readonly forceJointContention?: boolean | undefined;
 }): void => {
-  const { env, s, w, addSeed, activeGroups, requiredChoiceVariants, visitedWitnessFurniture } = params;
+  const { env, s, w, addSeed, activeGroups, requiredChoiceVariants, visitedWitnessFurniture, forceJointContention } =
+    params;
   for (const tag of w.exclusiveChoices) {
     if (getChoiceCount(s, tag.group, tag.variant) < (tag.minCount ?? 1)) {
       activeGroups.add(tag.group);
       requiredChoiceVariants?.add(choiceCountKey(tag.group, tag.variant));
     }
   }
-  seedSingleWitnessNodeAndEntityDeps(env, s, w, addSeed);
+  seedSingleWitnessNodeAndEntityDeps({ env, s, w, addSeed, forceJointContention });
   for (const liq of w.tankLiquids) {
     addSeed(`${LIQ_PFX}${liq}`);
   }
-  seedSingleWitnessCableDeps(env, s, w, addSeed);
+  seedSingleWitnessCableDeps({ env, s, w, addSeed, forceJointContention });
   seedSingleWitnessServiceDeps({
     env,
     s,
@@ -10135,6 +10245,7 @@ const seedSingleWitnessDeps = (params: {
     activeGroups,
     requiredChoiceVariants,
     visitedWitnessFurniture,
+    forceJointContention,
   });
 };
 
@@ -10181,6 +10292,7 @@ const seedWitnessDeficitDeps = (params: {
   readonly requiredChoiceVariants: Set<string> | undefined;
   readonly singleBestWitness?: boolean | undefined;
   readonly visitedWitnessFurniture?: Set<string> | undefined;
+  readonly forceJointContention?: boolean | undefined;
 }): void => {
   const {
     env,
@@ -10192,12 +10304,14 @@ const seedWitnessDeficitDeps = (params: {
     requiredChoiceVariants,
     singleBestWitness = false,
     visitedWitnessFurniture,
+    forceJointContention = false,
   } = params;
   const visited = visitedWitnessFurniture ?? new Set<string>();
-  if (visited.has(fId)) {
+  const visitKey = forceJointContention ? `force:${fId}` : fId;
+  if (visited.has(visitKey)) {
     return;
   }
-  visited.add(fId);
+  visited.add(visitKey);
   if (furnCount(s.stock, fId) < 1) {
     addSeed(`${FURN_REM_PFX}${fId}`);
     addSeed(`${FURN_FIX_PFX}${fId}`);
@@ -10215,6 +10329,7 @@ const seedWitnessDeficitDeps = (params: {
     activeGroups,
     requiredChoiceVariants,
     visitedWitnessFurniture: visited,
+    forceJointContention,
   });
   if (singleBestWitness) {
     return;
@@ -10231,6 +10346,7 @@ const seedWitnessDeficitDeps = (params: {
         activeGroups,
         requiredChoiceVariants: undefined,
         visitedWitnessFurniture: visited,
+        forceJointContention,
       });
     }
   }
@@ -10244,8 +10360,18 @@ const seedQualityItemFuelDeps = (params: {
   readonly activeGroups: Set<string>;
   readonly requiredChoiceVariants: Set<string> | undefined;
   readonly visitedWitnessFurniture?: Set<string> | undefined;
+  readonly forceJointContention?: boolean | undefined;
 }): void => {
-  const { env, s, itemId, addKey, activeGroups, requiredChoiceVariants, visitedWitnessFurniture } = params;
+  const {
+    env,
+    s,
+    itemId,
+    addKey,
+    activeGroups,
+    requiredChoiceVariants,
+    visitedWitnessFurniture,
+    forceJointContention,
+  } = params;
   const { index, state, world } = env;
   for (const cId of index.registry.items.get(itemId)?.consumableSlot?.accepts ?? []) {
     if (!state.items.has(cId)) {
@@ -10266,6 +10392,7 @@ const seedQualityItemFuelDeps = (params: {
           activeGroups,
           requiredChoiceVariants,
           visitedWitnessFurniture,
+          forceJointContention,
         });
       }
     }
@@ -10282,9 +10409,20 @@ const seedQualityWorkstationDeficitDeps = (params: {
   readonly requiredChoiceVariants: Set<string> | undefined;
   readonly excludeFurniture?: string | undefined;
   readonly visitedWitnessFurniture?: Set<string> | undefined;
+  readonly forceJointContention?: boolean | undefined;
 }): void => {
-  const { env, s, q, lvl, addKey, activeGroups, requiredChoiceVariants, excludeFurniture, visitedWitnessFurniture } =
-    params;
+  const {
+    env,
+    s,
+    q,
+    lvl,
+    addKey,
+    activeGroups,
+    requiredChoiceVariants,
+    excludeFurniture,
+    visitedWitnessFurniture,
+    forceJointContention,
+  } = params;
   const { index } = env;
   for (const furnIds of index.furnitureByWorkstation.values()) {
     for (const fId of furnIds) {
@@ -10302,6 +10440,7 @@ const seedQualityWorkstationDeficitDeps = (params: {
           activeGroups,
           requiredChoiceVariants,
           visitedWitnessFurniture,
+          forceJointContention,
         });
       }
     }
@@ -10318,8 +10457,19 @@ const seedQualityDeficitDeps = (params: {
   readonly requiredChoiceVariants: Set<string> | undefined;
   readonly excludeFurniture?: string | undefined;
   readonly visitedWitnessFurniture?: Set<string> | undefined;
+  readonly forceJointContention?: boolean | undefined;
 }): void => {
-  const { env, s, q, lvl, addKey, activeGroups, requiredChoiceVariants, visitedWitnessFurniture } = params;
+  const {
+    env,
+    s,
+    q,
+    lvl,
+    addKey,
+    activeGroups,
+    requiredChoiceVariants,
+    visitedWitnessFurniture,
+    forceJointContention,
+  } = params;
   const { index, state } = env;
   for (const e of index.itemsByQuality.get(q) ?? []) {
     if (e.level < lvl || !state.items.has(e.item)) {
@@ -10335,6 +10485,7 @@ const seedQualityDeficitDeps = (params: {
         activeGroups,
         requiredChoiceVariants,
         visitedWitnessFurniture,
+        forceJointContention,
       });
     }
   }
@@ -10372,12 +10523,23 @@ const propagateOpWorkstationDeficit = (params: {
   readonly s: SearchState;
   readonly op: ConstructiveOp;
   readonly forceAlternativeStations: boolean;
+  readonly forceJointContention?: boolean | undefined;
   readonly nextDist: number;
   readonly addKey: (k: string, d: number) => void;
   readonly activeGroups: Set<string>;
   readonly requiredChoiceVariants: Set<string>;
 }): void => {
-  const { env, s, op, forceAlternativeStations, nextDist, addKey, activeGroups, requiredChoiceVariants } = params;
+  const {
+    env,
+    s,
+    op,
+    forceAlternativeStations,
+    forceJointContention = false,
+    nextDist,
+    addKey,
+    activeGroups,
+    requiredChoiceVariants,
+  } = params;
   if (op.workstation === undefined) {
     return;
   }
@@ -10414,6 +10576,7 @@ const propagateOpWorkstationDeficit = (params: {
       addSeed: (wk) => addKey(wk, nextDist),
       activeGroups,
       requiredChoiceVariants,
+      forceJointContention,
     });
   }
 };
@@ -10441,11 +10604,17 @@ const evalIntermediateRecipePostSpend = (
   env: InternalEnv,
   s: SearchState,
   op: ConstructiveOp,
-): { readonly stationOk: boolean; readonly qualOk: boolean; readonly spentInputs: boolean } => {
+): {
+  readonly stationOk: boolean;
+  readonly qualOk: boolean;
+  readonly targetOk: boolean;
+  readonly spentInputs: boolean;
+} => {
   if (op.kind.tag !== 'recipe' && op.kind.tag !== 'itemRepair') {
-    return { stationOk: true, qualOk: true, spentInputs: false };
+    return { stationOk: true, qualOk: true, targetOk: true, spentInputs: false };
   }
   const { recipe } = op.kind;
+  const isItemRepair = op.kind.tag === 'itemRepair';
   const canConflict = op.inputs.some((inp) => inputCanConflictWithStationOrQualities(env.index, inp.key));
   let evalState = s;
   let spentInputs = false;
@@ -10457,31 +10626,24 @@ const evalIntermediateRecipePostSpend = (
     }
   }
   const hasQualities = Object.keys(recipe.qualities).length > 0;
-  const wsBranches = resolveWorkstationBranches({
+  const { wsBranches, finalStates } = collectRecipeOperatingStates({
     env,
     postSpend: evalState,
     recipe,
-    stopAtFirst: !hasQualities,
+    stopAtFirstWorkstation: !(hasQualities || isItemRepair),
   });
   if (wsBranches.length === 0) {
-    return { stationOk: false, qualOk: !hasQualities, spentInputs };
+    return { stationOk: false, qualOk: !hasQualities, targetOk: true, spentInputs };
   }
-  if (!hasQualities) {
-    return { stationOk: true, qualOk: true, spentInputs };
+  if (finalStates.length === 0) {
+    return { stationOk: true, qualOk: false, targetOk: true, spentInputs };
   }
-  const qualOk = wsBranches.some(
-    (wb) =>
-      applyRecipeQualitiesToBranch({
-        env,
-        branchState: wb.state,
-        qualities: recipe.qualities,
-        durationGameSeconds: wb.durationGameSeconds,
-        activeFurnitureId: wb.activeFurnitureId,
-        activeWitness: wb.activeWitness,
-        initialZeroFiniteCost: wb.zeroFiniteCost,
-      }).length > 0,
-  );
-  return { stationOk: true, qualOk, spentInputs };
+  const itemRepairKind = op.kind.tag === 'itemRepair' ? op.kind : undefined;
+  const targetOk =
+    itemRepairKind === undefined ||
+    !hasRepairableDamagedBin(evalState, itemRepairKind.itemId, itemRepairKind.ceiling) ||
+    finalStates.some((st) => hasRepairableDamagedBin(st, itemRepairKind.itemId, itemRepairKind.ceiling));
+  return { stationOk: true, qualOk: true, targetOk, spentInputs };
 };
 
 const shouldCheckIntermediateRecipeJointReadiness = (
@@ -10494,6 +10656,9 @@ const shouldCheckIntermediateRecipeJointReadiness = (
   }
   const qualCount = opQualEntries?.length ?? 0;
   if (qualCount >= 2 || (qualCount >= 1 && op.workstation !== undefined)) {
+    return true;
+  }
+  if (op.kind.tag === 'itemRepair' && (op.workstation !== undefined || qualCount >= 1)) {
     return true;
   }
   return (
@@ -10552,18 +10717,21 @@ const seedJointOpDeficitIfFailed = (params: {
   readonly opQualEntries: readonly (readonly [string, number])[] | undefined;
   readonly nextDist: number;
   readonly addKey: (k: string, d: number) => void;
-  readonly seedQual: (q: string, lvl: number) => void;
+  readonly seedQual: (q: string, lvl: number, forceJointContention: boolean) => void;
 }): boolean => {
   const { env, s, op, opQualEntries, nextDist, addKey, seedQual } = params;
   if (!shouldCheckIntermediateRecipeJointReadiness(env, op, opQualEntries)) {
     return false;
   }
   const joint = evalIntermediateRecipePostSpend(env, s, op);
-  if (joint.stationOk && joint.qualOk) {
+  if (joint.stationOk && joint.qualOk && joint.targetOk) {
     return false;
   }
   for (const [q, lvl] of opQualEntries ?? []) {
-    seedQual(q, lvl);
+    seedQual(q, lvl, true);
+  }
+  if (!joint.targetOk && op.kind.tag === 'itemRepair') {
+    addKey(`${ITEM_PFX}${op.kind.itemId}`, nextDist);
   }
   if (joint.spentInputs) {
     seedOpConflictingInputs(env.index, op, nextDist, addKey);
@@ -10583,11 +10751,12 @@ const propagateOpWorkstationAndQualitiesDeficit = (params: {
 }): void => {
   const { env, s, op, opQualEntries, nextDist, addKey, activeGroups, requiredChoiceVariants } = params;
   const seededQualities = new Set<string>();
-  const seedQual = (q: string, lvl: number) => {
-    if (seededQualities.has(q)) {
+  const seedQual = (q: string, lvl: number, forceJointContention: boolean) => {
+    const key = forceJointContention ? `force:${q}` : q;
+    if (seededQualities.has(key)) {
       return;
     }
-    seededQualities.add(q);
+    seededQualities.add(key);
     seedQualityDeficitDeps({
       env,
       s,
@@ -10596,16 +10765,25 @@ const propagateOpWorkstationAndQualitiesDeficit = (params: {
       addKey: (qk) => addKey(qk, nextDist),
       activeGroups,
       requiredChoiceVariants,
+      forceJointContention,
     });
   };
-  const forceAlternativeStations =
-    seedIndividualMissingOpQualities({ env, s, op, opQualEntries, seedQual }) ||
-    seedJointOpDeficitIfFailed({ env, s, op, opQualEntries, nextDist, addKey, seedQual });
+  const jointFailed = seedJointOpDeficitIfFailed({ env, s, op, opQualEntries, nextDist, addKey, seedQual });
+  const indivFailed =
+    !jointFailed &&
+    seedIndividualMissingOpQualities({
+      env,
+      s,
+      op,
+      opQualEntries,
+      seedQual: (q, lvl) => seedQual(q, lvl, false),
+    });
   propagateOpWorkstationDeficit({
     env,
     s,
     op,
-    forceAlternativeStations,
+    forceAlternativeStations: jointFailed || indivFailed,
+    forceJointContention: jointFailed,
     nextDist,
     addKey,
     activeGroups,
@@ -10673,12 +10851,9 @@ const propagateOpSpecialDepsDeficit = (
   }
   if (op.kind.tag === 'vehiclePeel') {
     const myRem = s.stock.get(op.inputs[0]!.key) ?? 0;
-    if (myRem < 1) {
-      return;
-    }
     const pfx = `${VEH_PFX}${op.kind.vIdx}:`;
     for (const blKey of op.kind.blockers) {
-      if ((s.stock.get(blKey) ?? 0) >= myRem) {
+      if (myRem < 1 || (s.stock.get(blKey) ?? 0) >= myRem) {
         addNext(`${VEH_PEEL_PFX}${op.kind.vIdx}:${blKey.slice(pfx.length)}`);
       }
     }
@@ -11017,6 +11192,9 @@ const sumUpperItemCondition = (s: SearchState, itemId: string): number => {
 
 const keyShowsDeficitProgress = (cur: SearchState, cand: SearchState, k: string): boolean => {
   if (k.startsWith(VEH_PEEL_PFX)) {
+    if ((cand.stock.get(k) ?? 0) > (cur.stock.get(k) ?? 0) + EPSILON) {
+      return true;
+    }
     const vKey = `${VEH_PFX}${k.slice(VEH_PEEL_PFX.length)}`;
     return (cand.stock.get(vKey) ?? 0) < (cur.stock.get(vKey) ?? 0) - EPSILON;
   }
@@ -11305,6 +11483,10 @@ const scoreVariantVehiclesForDeficit = (
     const vIdx = env.world.vehicleIdxBySpecKey.get(ve.specKey);
     if (vIdx === undefined) {
       continue;
+    }
+    const voDist = distByKey.get(`${VEH_OUTCOME_PFX}${vIdx}`);
+    if (voDist !== undefined) {
+      score += 100 / (1 + voDist);
     }
     for (const fit of cachedVehicleFittingPlan(env.index, env.world.vehicles[vIdx]!)) {
       const d = distByKey.get(`${VEH_PFX}${vIdx}:${fit.id}`);
@@ -12098,6 +12280,19 @@ const seedBundleServiceDeficits = (params: {
   });
 };
 
+const seedBundleVehicleDeficits = (env: InternalEnv, s: SearchState, addSeed: (k: string) => void): void => {
+  for (const vIdx of env.requiredVehicleOutcomes ?? []) {
+    if ((s.stock.get(`${VEH_OUTCOME_PFX}${vIdx}`) ?? 0) < 1) {
+      addSeed(`${VEH_OUTCOME_PFX}${vIdx}`);
+    }
+  }
+  for (const vpKey of env.requiredVehiclePeels ?? []) {
+    if ((s.stock.get(vpKey) ?? 0) < 1) {
+      addSeed(vpKey);
+    }
+  }
+};
+
 const computeBundleDeficit = (
   env: InternalEnv,
   deficitIndex: RecipeDeficitIndex,
@@ -12117,6 +12312,7 @@ const computeBundleDeficit = (
   };
   seedBundleChoiceDeficits(env, s, activeGroups, requiredChoiceVariants);
   seedBundleEntityDeficits(env, s, addSeed);
+  seedBundleVehicleDeficits(env, s, addSeed);
   seedBundleServiceDeficits({ env, s, addSeed, activeGroups, requiredChoiceVariants });
   seedBundleCableAndLiquidDeficits(env, s, liquidSeedDist, addSeed);
   return propagateDeficitBackward({
@@ -12825,6 +13021,31 @@ const resolveQueryServicePartReqs = (
       (query.requiredServiceParts ?? []).map((item) => ({ item, minCondition: 0 })),
   );
 
+const registerBundleVehicleTargets = (query: ConstructiveBundleQuery, cone: ConeData, builder: ConeBuilder): void => {
+  const { index, world } = query;
+  for (const vIdx of query.requiredVehicleOutcomes ?? []) {
+    const veh = world.vehicles[vIdx];
+    if (!veh) {
+      continue;
+    }
+    cone.coneVehicleOutcomes.add(vIdx);
+    cone.coneVehicleSpecs.add(veh.specKey);
+    cone.targetWeights.set(`${VEH_OUTCOME_PFX}${vIdx}`, 1);
+  }
+  for (const { vIdx, fitId } of query.requiredVehiclePeels ?? []) {
+    const veh = world.vehicles[vIdx];
+    if (!veh) {
+      continue;
+    }
+    const vpKey = `${VEH_PEEL_PFX}${vIdx}:${fitId}`;
+    cone.coneVehiclePeels.add(vpKey);
+    cone.coneVehicleOutcomes.add(vIdx);
+    cone.coneVehicleSpecs.add(veh.specKey);
+    cone.targetWeights.set(vpKey, 1);
+    addVehicleFitAndBlockers(builder, vIdx, cachedVehicleFittingPlan(index, veh), fitId);
+  }
+};
+
 const buildBundleCone = (params: {
   readonly query: ConstructiveBundleQuery;
   readonly reqEntities: ReadonlyMap<string, number>;
@@ -12859,6 +13080,7 @@ const buildBundleCone = (params: {
   if (query.requiredServiceQualities) {
     builder.registerQualities(query.requiredServiceQualities, false);
   }
+  registerBundleVehicleTargets(query, cone, builder);
   if (cablesNeeded > 0) {
     for (const cableId of index.cableItems) {
       if (state.items.has(cableId)) {
@@ -13065,6 +13287,8 @@ interface PreparedBundleShape {
   readonly reqServicePartReqs: ReadonlyMap<string, readonly number[]>;
   readonly reqServiceQualities: Readonly<Record<string, number>> | undefined;
   readonly reqSurvivingFurniture: ReadonlyMap<string, number>;
+  readonly reqVehicleOutcomes: readonly number[];
+  readonly reqVehiclePeels: readonly string[];
   readonly neededLiquidList: readonly string[];
   readonly finiteLiquidList: readonly string[];
   readonly baseCone: ConeData;
@@ -13122,6 +13346,8 @@ const buildBundleShapeBaseEnv = (params: {
   requiredServicePartReqs: params.shape.reqServicePartReqs,
   requiredServiceQualities: params.shape.reqServiceQualities,
   requiredSurvivingFurniture: params.shape.reqSurvivingFurniture,
+  requiredVehicleOutcomes: params.shape.reqVehicleOutcomes,
+  requiredVehiclePeels: params.shape.reqVehiclePeels,
   cablesNeeded: params.cablesNeeded,
   neededLiquidList: params.shape.finiteLiquidList,
   trackAllPicks: params.trackAllPicks,
@@ -14096,7 +14322,11 @@ export const createConstructiveBundleSession = (session: {
       query.requiredServicePartRequirements ??
         (query.requiredServiceParts ?? []).map((item) => ({ item, minCondition: 0 })),
     );
-    const shapeKey = `${serializeCountMap(reqEntities)}|${query.cablesNeeded > 0 ? 1 : 0}|${finiteLiquidList.join(',')}|${serializeCountMap(reqServiceParts)}|${reqsKey}|${qualsKey}|${serializeCountMap(reqSurvivingFurniture)}`;
+    const reqVehicleOutcomes = [...new Set(query.requiredVehicleOutcomes ?? [])].sort((a, b) => a - b);
+    const reqVehiclePeels = [
+      ...new Set((query.requiredVehiclePeels ?? []).map((p) => `${VEH_PEEL_PFX}${p.vIdx}:${p.fitId}`)),
+    ].sort(compareCodeUnits);
+    const shapeKey = `${serializeCountMap(reqEntities)}|${query.cablesNeeded > 0 ? 1 : 0}|${finiteLiquidList.join(',')}|${serializeCountMap(reqServiceParts)}|${reqsKey}|${qualsKey}|${serializeCountMap(reqSurvivingFurniture)}|${reqVehicleOutcomes.join(',')}|${reqVehiclePeels.join(',')}`;
     let shape = shapes.get(shapeKey);
     if (shape) {
       return shape;
@@ -14128,6 +14358,8 @@ export const createConstructiveBundleSession = (session: {
       requiredServicePartReqs: reqServicePartReqs,
       requiredServiceQualities: query.requiredServiceQualities,
       requiredSurvivingFurniture: reqSurvivingFurniture,
+      requiredVehicleOutcomes: reqVehicleOutcomes,
+      requiredVehiclePeels: reqVehiclePeels,
       cablesNeeded: query.cablesNeeded > 0 ? 1 : 0,
       neededLiquidList: finiteLiquidList,
     };
@@ -14139,6 +14371,8 @@ export const createConstructiveBundleSession = (session: {
       reqServicePartReqs,
       reqServiceQualities: query.requiredServiceQualities,
       reqSurvivingFurniture,
+      reqVehicleOutcomes,
+      reqVehiclePeels,
       neededLiquidList: finiteLiquidList,
       finiteLiquidList,
       baseCone,
@@ -14396,6 +14630,10 @@ export const solveConstructiveBundle = (query: ConstructiveBundleQuery): Constru
     requiredServicePartReqs: reqServicePartReqs,
     requiredServiceQualities: query.requiredServiceQualities,
     requiredSurvivingFurniture: reqSurvivingFurniture,
+    requiredVehicleOutcomes: [...new Set(query.requiredVehicleOutcomes ?? [])].sort((a, b) => a - b),
+    requiredVehiclePeels: [
+      ...new Set((query.requiredVehiclePeels ?? []).map((p) => `${VEH_PEEL_PFX}${p.vIdx}:${p.fitId}`)),
+    ].sort(compareCodeUnits),
     cablesNeeded,
     neededLiquidList: finiteLiquidList,
   };
@@ -14710,6 +14948,37 @@ const recordFailedPostSpendQualities = (
   }
 };
 
+const recordPostSpendRepairTargetConflict = (params: {
+  readonly env: InternalEnv;
+  readonly postSpend: SearchState;
+  readonly finalStates: readonly SearchState[];
+  readonly recipe: RecipeDef;
+  readonly hasQualities: boolean;
+  readonly flags: PostSpendDeficitFlags;
+}): void => {
+  const { env, postSpend, finalStates, recipe, hasQualities, flags } = params;
+  if (!env.repairTargetMode || finalStates.some((st) => repairTargetAndWearSurviveInState(env, st, recipe))) {
+    return;
+  }
+  const targetBefore = repairTargetPresentInState(postSpend, recipe);
+  if (!targetBefore) {
+    return;
+  }
+  if (!finalStates.some((st) => repairTargetPresentInState(st, recipe))) {
+    flags.anyPostSpendRepairTargetFail = true;
+  } else if (repairTargetAndWearSurviveInState(env, postSpend, recipe)) {
+    flags.anyPostSpendRepairWearFail = true;
+  } else {
+    return;
+  }
+  if (recipe.workstation !== undefined) {
+    flags.anyPostSpendStationFail = true;
+  }
+  if (hasQualities) {
+    flags.anyPostSpendJointQualityFail = true;
+  }
+};
+
 const checkPostSpendStationAndQualityDeficit = (params: {
   readonly env: InternalEnv;
   readonly postSpend: SearchState;
@@ -14722,11 +14991,11 @@ const checkPostSpendStationAndQualityDeficit = (params: {
 }): void => {
   const { env, postSpend, recipe, combo, stationOkBeforeSpend, qualitiesOkBeforeSpend, addSeed, flags } = params;
   const hasQualities = Object.keys(recipe.qualities).length > 0;
-  const wsBranches = resolveWorkstationBranches({
+  const { wsBranches, finalStates } = collectRecipeOperatingStates({
     env,
     postSpend,
     recipe,
-    stopAtFirst: !hasQualities,
+    stopAtFirstWorkstation: !(hasQualities || env.repairTargetMode),
     requiredFurnitureId: env.requiredWorkstationFurnitureId,
   });
   if (wsBranches.length === 0) {
@@ -14738,27 +15007,14 @@ const checkPostSpendStationAndQualityDeficit = (params: {
     }
     return;
   }
-  if (!hasQualities) {
-    return;
-  }
-  const qualOk = wsBranches.some(
-    (wb) =>
-      applyRecipeQualitiesToBranch({
-        env,
-        branchState: wb.state,
-        qualities: recipe.qualities,
-        durationGameSeconds: wb.durationGameSeconds,
-        activeFurnitureId: wb.activeFurnitureId,
-        activeWitness: wb.activeWitness,
-        initialZeroFiniteCost: wb.zeroFiniteCost,
-      }).length > 0,
-  );
-  if (!qualOk) {
+  if (finalStates.length === 0) {
     recordFailedPostSpendQualities(env, wsBranches, recipe.qualities, flags);
     if (qualitiesOkBeforeSpend) {
       seedQualityConflictComboInputs(env.index.registry, combo, addSeed);
     }
+    return;
   }
+  recordPostSpendRepairTargetConflict({ env, postSpend, finalStates, recipe, hasQualities, flags });
 };
 
 const seedRecipeWorkstationDeficits = (params: {
@@ -14767,11 +15023,22 @@ const seedRecipeWorkstationDeficits = (params: {
   readonly recipe: RecipeDef;
   readonly station: string;
   readonly singleBestWitness: boolean;
+  readonly forceJointContention?: boolean | undefined;
   readonly addSeed: (k: string) => void;
   readonly activeGroups: Set<string>;
   readonly requiredChoiceVariants: Set<string>;
 }): void => {
-  const { env, s, recipe, station, singleBestWitness, addSeed, activeGroups, requiredChoiceVariants } = params;
+  const {
+    env,
+    s,
+    recipe,
+    station,
+    singleBestWitness,
+    forceJointContention = false,
+    addSeed,
+    activeGroups,
+    requiredChoiceVariants,
+  } = params;
   const { index, state } = env;
   const { registry } = index;
   for (const fId of index.furnitureByWorkstation.get(station) ?? []) {
@@ -14792,6 +15059,7 @@ const seedRecipeWorkstationDeficits = (params: {
       activeGroups,
       requiredChoiceVariants,
       singleBestWitness,
+      forceJointContention,
     });
   }
 };
@@ -14822,6 +15090,8 @@ const seedRecipeStationAndQualityDeficits = (params: {
     activeGroups,
     requiredChoiceVariants,
   } = params;
+  const postSpendContention =
+    flags.anyPostSpendStationFail || flags.anyPostSpendJointQualityFail || flags.failedPostSpendQualities.size > 0;
   let anyQualityDeficit = false;
   for (const [q, lvl] of Object.entries(recipe.qualities)) {
     if (
@@ -14830,16 +15100,26 @@ const seedRecipeStationAndQualityDeficits = (params: {
       !stateSatisfiesQualityInState({ env, s, quality: q, level: lvl, durationGameSeconds: baseDurationGameSeconds })
     ) {
       anyQualityDeficit = true;
-      seedQualityDeficitDeps({ env, s, q, lvl, addKey: addSeed, activeGroups, requiredChoiceVariants });
+      seedQualityDeficitDeps({
+        env,
+        s,
+        q,
+        lvl,
+        addKey: addSeed,
+        activeGroups,
+        requiredChoiceVariants,
+        forceJointContention: postSpendContention,
+      });
     }
   }
-  if (station !== undefined && (flags.anyPostSpendStationFail || !stationOkBeforeSpend || anyQualityDeficit)) {
+  if (station !== undefined && (postSpendContention || !stationOkBeforeSpend || anyQualityDeficit)) {
     seedRecipeWorkstationDeficits({
       env,
       s,
       recipe,
       station,
-      singleBestWitness: singleBestWitness && !anyQualityDeficit,
+      singleBestWitness: singleBestWitness && !anyQualityDeficit && !postSpendContention,
+      forceJointContention: postSpendContention,
       addSeed,
       activeGroups,
       requiredChoiceVariants,

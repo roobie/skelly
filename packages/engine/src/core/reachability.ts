@@ -16,6 +16,7 @@ import {
   type ConstructiveClosureView,
   type ConstructiveRecipeWitnessResult,
   createConstructiveBundleSession,
+  solveConstructiveBundle,
   solveConstructiveMaxTarget,
   solveConstructiveRecipeWitness,
 } from './reachabilityConstructive.ts';
@@ -70,8 +71,6 @@ import type { StartDef } from './schema/starts.ts';
 import { SKILL_LEVEL_MIN } from './skillLevels.ts';
 import { startSkills } from './startState.ts';
 import type { CompiledTemplate } from './templates.ts';
-import { fallenWith } from './vehicleBlueprint.ts';
-import { mostItCouldLose } from './vehicleState.ts';
 
 const MAX_TOOL_QUALITY_LEVEL = 5;
 const MAX_LIQUID_MICROLITRES = 1_000_000_000_000;
@@ -5204,8 +5203,7 @@ interface SinkContext {
   readonly usedToolQualityMinLevel: ReadonlyMap<string, number>;
   readonly reachableLiquidsConsumed: ReadonlySet<string>;
   readonly accessibleHousingParts: ReadonlySet<string>;
-  readonly reachableVehicleMounts: ReadonlySet<string>;
-  readonly reachableVehicleAddonFloors: ReadonlySet<string>;
+  readonly reachableVehicleParts: ReadonlySet<string>;
   readonly hasSocketedFurniture: boolean;
   readonly availableQualities: ReadonlyMap<string, TopTwoTracker>;
 }
@@ -5456,239 +5454,705 @@ const collectWorldFurnitureAndActorSinks = (params: {
   return hasSocketedFurniture;
 };
 
-const isVacantSiteBlockedByCover = (params: {
-  readonly registry: Registry;
-  readonly fitting: NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>['fittings'][number];
-  readonly fittingById: ReadonlyMap<
-    string,
-    NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>['fittings'][number]
-  >;
-  readonly openIds: ReadonlySet<string>;
-  readonly peeled: ReadonlySet<string>;
-  readonly gone: ReadonlySet<string>;
-}): boolean => {
-  const { registry, fitting, fittingById, openIds, peeled, gone } = params;
-  const cover = fitting.behind === undefined ? undefined : fittingById.get(fitting.behind);
-  return (
-    cover !== undefined &&
-    !gone.has(cover.id) &&
-    !peeled.has(cover.id) &&
-    isShutNonOpeningCover(registry, cover, openIds)
-  );
-};
+const MAX_SUPPORT_SPARE_COMBOS = 64;
 
-const stepVacantVehicleMountPass = (params: {
-  readonly registry: Registry;
-  readonly blueprint: NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>;
-  readonly fittingById: ReadonlyMap<
-    string,
-    NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>['fittings'][number]
-  >;
-  readonly openIds: ReadonlySet<string>;
-  readonly peeled: ReadonlySet<string>;
-  readonly gone: ReadonlySet<string>;
-  readonly reachableMountKinds: ReadonlySet<string>;
-  readonly availableQualities: ReadonlyMap<string, TopTwoTracker>;
-  readonly presentOrRestorable: Set<string>;
-  readonly accepted: Set<string>;
-  readonly mounts: Set<string>;
-  readonly usedToolQualityMinLevel: Map<string, number>;
-}): boolean => {
-  const {
-    registry,
-    blueprint,
-    fittingById,
-    openIds,
-    peeled,
-    gone,
-    reachableMountKinds,
-    availableQualities,
-    presentOrRestorable,
-    accepted,
-    mounts,
-    usedToolQualityMinLevel,
-  } = params;
-  let progressed = false;
-  for (const fitting of blueprint.fittings) {
-    if (!(gone.has(fitting.id) && fitting.service) || accepted.has(fitting.id)) {
-      continue;
-    }
-    const shutBlocked = isVacantSiteBlockedByCover({ registry, fitting, fittingById, openIds, peeled, gone });
-    const supported = !shutBlocked && fitting.supportedBy.every((sup) => presentOrRestorable.has(sup));
-    if (!(supported && allQualitiesMetIn(availableQualities, fitting.service.qualities))) {
-      continue;
-    }
-    accepted.add(fitting.id);
-    mounts.add(fitting.service.mount);
-    for (const [q, level] of Object.entries(fitting.service.qualities)) {
-      noteMinQualityLevel(usedToolQualityMinLevel, q, level);
-    }
-    if (reachableMountKinds.has(fitting.service.mount)) {
-      presentOrRestorable.add(fitting.id);
-      progressed = true;
-    }
+const mergeQualityReqs = (target: Record<string, number>, reqs: Readonly<Record<string, number>> | undefined): void => {
+  if (!reqs) {
+    return;
   }
-  return progressed;
-};
-
-/**
- * Vacant vehicle mounts are accepted ONLY when no present unpeeled shut non-opening cover blocks the site,
- * all supporting fittings are present (or restorable by a reachable part), AND all `fitting.service.qualities` are met.
- */
-const collectVacantVehicleMounts = (params: {
-  readonly registry: Registry;
-  readonly blueprint: NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>;
-  readonly openIds: ReadonlySet<string>;
-  readonly peeled: ReadonlySet<string>;
-  readonly gone: ReadonlySet<string>;
-  readonly reachableItems: ReadonlySet<string>;
-  readonly availableQualities: ReadonlyMap<string, TopTwoTracker>;
-  readonly mounts: Set<string>;
-  readonly usedToolQualityMinLevel: Map<string, number>;
-}): void => {
-  const {
-    registry,
-    blueprint,
-    openIds,
-    peeled,
-    gone,
-    reachableItems,
-    availableQualities,
-    mounts,
-    usedToolQualityMinLevel,
-  } = params;
-  const reachableMountKinds = new Set<string>();
-  for (const itemId of reachableItems) {
-    const m = registry.items.get(itemId)?.vehicle?.mount;
-    if (m !== undefined && !partNeedsLiftingGear(registry, itemId)) {
-      reachableMountKinds.add(m);
-    }
-  }
-  const fittingById = new Map(blueprint.fittings.map((f) => [f.id, f]));
-  const presentOrRestorable = new Set(blueprint.fittings.filter(({ id }) => !gone.has(id)).map(({ id }) => id));
-  const accepted = new Set<string>();
-  while (
-    stepVacantVehicleMountPass({
-      registry,
-      blueprint,
-      fittingById,
-      openIds,
-      peeled,
-      gone,
-      reachableMountKinds,
-      availableQualities,
-      presentOrRestorable,
-      accepted,
-      mounts,
-      usedToolQualityMinLevel,
-    })
-  ) {
-    // Repeat until no newly restorable fitting unlocks further supported mounts.
-  }
-};
-
-const collectPresentVehicleParts = (params: {
-  readonly registry: Registry;
-  readonly plan: readonly VehicleFittingPlan[];
-  readonly addonFloors: Set<string>;
-  readonly reachableLiquidsConsumed: Set<string>;
-}): void => {
-  const { registry, plan, addonFloors, reachableLiquidsConsumed } = params;
-  for (const fitting of plan) {
-    const partDef = registry.items.get(fitting.part)?.vehicle;
-    for (const cap of partDef?.capabilities ?? []) {
-      addonFloors.add(cap);
-    }
-    if (partDef?.engine?.fuel !== undefined) {
-      reachableLiquidsConsumed.add(partDef.engine.fuel);
+  for (const [q, lvl] of Object.entries(reqs)) {
+    if (lvl > (target[q] ?? 0)) {
+      target[q] = lvl;
     }
   }
 };
 
-const canPeelVehicleSinkFitting = (
-  fitting: VehicleFittingPlan,
-  peeled: ReadonlySet<string>,
-  availableQualities: ReadonlyMap<string, TopTwoTracker>,
+const isPlanFittingTransitivelyRemovable = (
+  planById: ReadonlyMap<string, VehicleFittingPlan>,
+  fitId: string,
+  visited = new Set<string>(),
 ): boolean => {
-  if (peeled.has(fitting.id) || !fitting.removable) {
+  if (visited.has(fitId)) {
+    return true;
+  }
+  visited.add(fitId);
+  const entry = planById.get(fitId);
+  if (!entry?.removable) {
     return false;
   }
-  if (fitting.blockedBy.some((blockerId) => !peeled.has(blockerId))) {
-    return false;
-  }
-  return fitting.qualities.every(([q, lvl]) => topTwoExcluding(availableQualities, q) >= lvl);
+  return entry.blockedBy.every((bl) => isPlanFittingTransitivelyRemovable(planById, bl, visited));
 };
 
-const peelServiceableVehicleMounts = (
-  plan: readonly VehicleFittingPlan[],
-  availableQualities: ReadonlyMap<string, TopTwoTracker>,
-  mounts: Set<string>,
-  usedToolQualityMinLevel: Map<string, number>,
-): ReadonlySet<string> => {
-  const peeled = new Set<string>();
-  let progressed = true;
-  while (progressed) {
-    progressed = false;
-    for (const fitting of plan) {
-      if (!canPeelVehicleSinkFitting(fitting, peeled, availableQualities)) {
+const collectTransitivePeelQualities = (
+  planById: ReadonlyMap<string, VehicleFittingPlan>,
+  fitIds: readonly string[],
+  out: Record<string, number>,
+): boolean => {
+  const seen = new Set<string>();
+  const stack = [...fitIds];
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (seen.has(id)) {
+      continue;
+    }
+    seen.add(id);
+    const entry = planById.get(id);
+    if (!entry?.removable) {
+      return false;
+    }
+    for (const [q, lvl] of entry.qualities) {
+      if (lvl > (out[q] ?? 0)) {
+        out[q] = lvl;
+      }
+    }
+    for (const bl of entry.blockedBy) {
+      stack.push(bl);
+    }
+  }
+  return true;
+};
+
+interface VacantMountPlan {
+  readonly requiredPeels: readonly string[];
+  readonly installQualities: Readonly<Record<string, number>>;
+  readonly vacantSupportMounts: readonly string[];
+}
+
+type BlueprintFittingDef = NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>['fittings'][number];
+
+const collectCoverPeelForFitting = (params: {
+  readonly registry: Registry;
+  readonly fittingById: ReadonlyMap<string, BlueprintFittingDef>;
+  readonly planById: ReadonlyMap<string, VehicleFittingPlan>;
+  readonly presentIds: ReadonlySet<string>;
+  readonly openIds: ReadonlySet<string>;
+  readonly fitting: BlueprintFittingDef;
+  readonly requiredPeels: Set<string>;
+}): boolean => {
+  const { registry, fittingById, planById, presentIds, openIds, fitting, requiredPeels } = params;
+  const cover = fitting.behind === undefined ? undefined : fittingById.get(fitting.behind);
+  if (cover === undefined || !presentIds.has(cover.id) || !isShutNonOpeningCover(registry, cover, openIds)) {
+    return true;
+  }
+  if (!isPlanFittingTransitivelyRemovable(planById, cover.id)) {
+    return false;
+  }
+  requiredPeels.add(cover.id);
+  return true;
+};
+
+const visitVacantMountFitting = (params: {
+  readonly registry: Registry;
+  readonly fittingById: ReadonlyMap<string, BlueprintFittingDef>;
+  readonly planById: ReadonlyMap<string, VehicleFittingPlan>;
+  readonly presentIds: ReadonlySet<string>;
+  readonly openIds: ReadonlySet<string>;
+  readonly fitting: BlueprintFittingDef;
+  readonly isTarget: boolean;
+  readonly visited: Set<string>;
+  readonly requiredPeels: Set<string>;
+  readonly installQualities: Record<string, number>;
+  readonly vacantSupportMounts: string[];
+}): boolean => {
+  const { fitting, isTarget, visited, installQualities, vacantSupportMounts } = params;
+  if (visited.has(fitting.id)) {
+    return true;
+  }
+  visited.add(fitting.id);
+  if (!(fitting.service && collectCoverPeelForFitting(params))) {
+    return false;
+  }
+  mergeQualityReqs(installQualities, fitting.service.qualities);
+  if (!isTarget) {
+    vacantSupportMounts.push(fitting.service.mount);
+  }
+  for (const supId of fitting.supportedBy) {
+    if (params.presentIds.has(supId)) {
+      continue;
+    }
+    const sup = params.fittingById.get(supId);
+    if (!(sup && visitVacantMountFitting({ ...params, fitting: sup, isTarget: false }))) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const collectVacantMountRequirements = (params: {
+  readonly registry: Registry;
+  readonly fittingById: ReadonlyMap<string, BlueprintFittingDef>;
+  readonly planById: ReadonlyMap<string, VehicleFittingPlan>;
+  readonly presentIds: ReadonlySet<string>;
+  readonly openIds: ReadonlySet<string>;
+  readonly fitting: BlueprintFittingDef;
+}): VacantMountPlan | undefined => {
+  const requiredPeels = new Set<string>();
+  const installQualities: Record<string, number> = {};
+  const vacantSupportMounts: string[] = [];
+  const ok = visitVacantMountFitting({
+    ...params,
+    isTarget: true,
+    visited: new Set<string>(),
+    requiredPeels,
+    installQualities,
+    vacantSupportMounts,
+  });
+  return ok ? { requiredPeels: [...requiredPeels], installQualities, vacantSupportMounts } : undefined;
+};
+
+const directItemQualityMetExcludingParts = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly quality: string;
+  readonly level: number;
+  readonly partNeeds: ReadonlyMap<string, number>;
+}): boolean => {
+  const { index, world, quality, level, partNeeds } = params;
+  for (const e of index.itemsByQuality.get(quality) ?? []) {
+    if (e.level < level || e.hasConsumableSlot) {
+      continue;
+    }
+    if (world.replenishingItems.has(e.item)) {
+      return true;
+    }
+    if ((world.directFiniteItemCaps.get(e.item) ?? 0) - (partNeeds.get(e.item) ?? 0) >= 1) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const directFurnitureQualityMet = (
+  index: StaticReachabilityIndex,
+  world: WorldSources,
+  quality: string,
+  level: number,
+): boolean => {
+  for (const furnIds of index.furnitureByWorkstation.values()) {
+    for (const fId of furnIds) {
+      if ((world.directPlacedFurnitureCounts.get(fId) ?? 0) < 1) {
         continue;
       }
-      peeled.add(fitting.id);
-      for (const [q, level] of fitting.qualities) {
-        noteMinQualityLevel(usedToolQualityMinLevel, q, level);
+      const def = index.registry.furniture.get(fId);
+      if (def?.workstation && !isMachine(def) && (def.workstation.qualities[quality] ?? 0) >= level) {
+        return true;
       }
-      if (fitting.serviceMount !== undefined) {
-        mounts.add(fitting.serviceMount);
-      }
-      progressed = true;
     }
   }
-  return peeled;
+  return false;
+};
+
+const directQualityMetExcludingParts = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly quality: string;
+  readonly level: number;
+  readonly partNeeds: ReadonlyMap<string, number>;
+}): boolean =>
+  directItemQualityMetExcludingParts(params) ||
+  directFurnitureQualityMet(params.index, params.world, params.quality, params.level);
+
+const hasDirectVehicleMountWitness = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly vIdx: number;
+  readonly planById: ReadonlyMap<string, VehicleFittingPlan>;
+  readonly requiredPeels: readonly string[];
+  readonly requiredParts: readonly string[];
+  readonly installQualities: Readonly<Record<string, number>> | undefined;
+}): boolean => {
+  const { index, world, vIdx, planById, requiredPeels, requiredParts, installQualities } = params;
+  if ((world.vehicles[vIdx]?.count ?? 0) < 1) {
+    return false;
+  }
+  const partNeeds = new Map<string, number>();
+  for (const part of requiredParts) {
+    partNeeds.set(part, (partNeeds.get(part) ?? 0) + 1);
+  }
+  for (const [part, need] of partNeeds) {
+    if (!(world.replenishingItems.has(part) || (world.directFiniteItemCaps.get(part) ?? 0) >= need)) {
+      return false;
+    }
+  }
+  const allQualities: Record<string, number> = {};
+  mergeQualityReqs(allQualities, installQualities);
+  if (!collectTransitivePeelQualities(planById, requiredPeels, allQualities)) {
+    return false;
+  }
+  for (const [q, lvl] of Object.entries(allQualities)) {
+    if (!directQualityMetExcludingParts({ index, world, quality: q, level: lvl, partNeeds })) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const hasJointVehicleMountWitness = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly constructiveView: ConstructiveClosureView;
+  readonly vIdx: number;
+  readonly planById: ReadonlyMap<string, VehicleFittingPlan>;
+  readonly requiredPeels: readonly string[];
+  readonly requiredParts: readonly string[];
+  readonly installQualities: Readonly<Record<string, number>> | undefined;
+}): boolean => {
+  const { index, world, constructiveView, vIdx, planById, requiredPeels, requiredParts, installQualities } = params;
+  if (hasDirectVehicleMountWitness({ index, world, vIdx, planById, requiredPeels, requiredParts, installQualities })) {
+    return true;
+  }
+  return solveConstructiveBundle({
+    index,
+    world,
+    state: constructiveView,
+    requiredCraftedEntities: [],
+    cablesNeeded: 0,
+    lockedChoices: [],
+    neededLiquids: new Set(),
+    requiredVehicleOutcomes: [vIdx],
+    requiredVehiclePeels: requiredPeels.map((fitId) => ({ vIdx, fitId })),
+    requiredServiceParts: requiredParts,
+    requiredServiceQualities: installQualities,
+  }).feasible;
+};
+
+const appendSupportSpareLayer = (
+  combos: readonly (readonly string[])[],
+  candidates: readonly string[],
+  world: WorldSources,
+): string[][] => {
+  const ordered = [...candidates].sort((a, b) => {
+    const aDirect = world.replenishingItems.has(a) || (world.directFiniteItemCaps.get(a) ?? 0) >= 1 ? 0 : 1;
+    const bDirect = world.replenishingItems.has(b) || (world.directFiniteItemCaps.get(b) ?? 0) >= 1 ? 0 : 1;
+    return aDirect - bDirect || compareCodeUnits(a, b);
+  });
+  const next: string[][] = [];
+  for (const prefix of combos) {
+    for (const item of ordered) {
+      next.push([...prefix, item]);
+      if (next.length >= MAX_SUPPORT_SPARE_COMBOS) {
+        return next;
+      }
+    }
+  }
+  return next;
+};
+
+const enumerateSupportSpareCombos = (
+  vacantSupportMounts: readonly string[],
+  reachableSparesByMount: ReadonlyMap<string, readonly string[]>,
+  world: WorldSources,
+): readonly (readonly string[])[] => {
+  let combos: readonly (readonly string[])[] = [[]];
+  for (const mount of vacantSupportMounts) {
+    const candidates = reachableSparesByMount.get(mount);
+    if (!candidates || candidates.length === 0) {
+      return [];
+    }
+    combos = appendSupportSpareLayer(combos, candidates, world);
+  }
+  return combos;
+};
+
+const needsToolQualityUpdate = (
+  usedToolQualityMinLevel: ReadonlyMap<string, number>,
+  qualities: Readonly<Record<string, number>> | undefined,
+): boolean => {
+  if (!qualities) {
+    return false;
+  }
+  for (const [q, lvl] of Object.entries(qualities)) {
+    if (lvl > 0) {
+      const prev = usedToolQualityMinLevel.get(q);
+      if (prev === undefined || lvl < prev) {
+        return true;
+      }
+    }
+  }
+  return false;
+};
+
+const noteQualityRecord = (
+  usedToolQualityMinLevel: Map<string, number>,
+  qualities: Readonly<Record<string, number>> | undefined,
+): void => {
+  if (!qualities) {
+    return;
+  }
+  for (const [q, lvl] of Object.entries(qualities)) {
+    noteMinQualityLevel(usedToolQualityMinLevel, q, lvl);
+  }
+};
+
+const collectOccupiedFittingSinks = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly constructiveView: ConstructiveClosureView;
+  readonly vIdx: number;
+  readonly fitting: VehicleFittingPlan;
+  readonly planById: ReadonlyMap<string, VehicleFittingPlan>;
+  readonly availableQualities: ReadonlyMap<string, TopTwoTracker>;
+  readonly reachableSparesByMount: ReadonlyMap<string, readonly string[]>;
+  readonly reachableVehicleParts: Set<string>;
+  readonly usedToolQualityMinLevel: Map<string, number>;
+}): void => {
+  const {
+    index,
+    world,
+    constructiveView,
+    vIdx,
+    fitting,
+    planById,
+    availableQualities,
+    reachableSparesByMount,
+    reachableVehicleParts,
+    usedToolQualityMinLevel,
+  } = params;
+  const peelQuals: Record<string, number> = {};
+  if (
+    !(
+      fitting.removable &&
+      isPlanFittingTransitivelyRemovable(planById, fitting.id) &&
+      collectTransitivePeelQualities(planById, [fitting.id], peelQuals) &&
+      allQualitiesMetIn(availableQualities, peelQuals)
+    )
+  ) {
+    return;
+  }
+  const fitQuals = Object.fromEntries(fitting.qualities);
+  const spares = fitting.serviceMount === undefined ? [] : (reachableSparesByMount.get(fitting.serviceMount) ?? []);
+  const needPeelCheck =
+    needsToolQualityUpdate(usedToolQualityMinLevel, fitQuals) ||
+    spares.some((spare) => !reachableVehicleParts.has(spare));
+  if (
+    !(
+      needPeelCheck &&
+      hasJointVehicleMountWitness({
+        index,
+        world,
+        constructiveView,
+        vIdx,
+        planById,
+        requiredPeels: [fitting.id],
+        requiredParts: [],
+        installQualities: undefined,
+      })
+    )
+  ) {
+    return;
+  }
+  noteQualityRecord(usedToolQualityMinLevel, fitQuals);
+  for (const spare of spares) {
+    if (reachableVehicleParts.has(spare)) {
+      continue;
+    }
+    if (
+      spare === fitting.part ||
+      hasJointVehicleMountWitness({
+        index,
+        world,
+        constructiveView,
+        vIdx,
+        planById,
+        requiredPeels: [fitting.id],
+        requiredParts: [spare],
+        installQualities: fitQuals,
+      })
+    ) {
+      reachableVehicleParts.add(spare);
+    }
+  }
+};
+
+const collectOccupiedVehicleOutcomeSinks = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly constructiveView: ConstructiveClosureView;
+  readonly vIdx: number;
+  readonly plan: readonly VehicleFittingPlan[];
+  readonly planById: ReadonlyMap<string, VehicleFittingPlan>;
+  readonly availableQualities: ReadonlyMap<string, TopTwoTracker>;
+  readonly reachableSparesByMount: ReadonlyMap<string, readonly string[]>;
+  readonly reachableVehicleParts: Set<string>;
+  readonly usedToolQualityMinLevel: Map<string, number>;
+}): void => {
+  for (const fitting of params.plan) {
+    collectOccupiedFittingSinks({ ...params, fitting });
+  }
+};
+
+const collectVacantFittingSinks = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly constructiveView: ConstructiveClosureView;
+  readonly vIdx: number;
+  readonly fitting: BlueprintFittingDef;
+  readonly fittingById: ReadonlyMap<string, BlueprintFittingDef>;
+  readonly planById: ReadonlyMap<string, VehicleFittingPlan>;
+  readonly presentIds: ReadonlySet<string>;
+  readonly openIds: ReadonlySet<string>;
+  readonly availableQualities: ReadonlyMap<string, TopTwoTracker>;
+  readonly reachableSparesByMount: ReadonlyMap<string, readonly string[]>;
+  readonly reachableVehicleParts: Set<string>;
+  readonly usedToolQualityMinLevel: Map<string, number>;
+}): void => {
+  const {
+    index,
+    world,
+    constructiveView,
+    vIdx,
+    fitting,
+    fittingById,
+    planById,
+    presentIds,
+    openIds,
+    availableQualities,
+    reachableSparesByMount,
+    reachableVehicleParts,
+    usedToolQualityMinLevel,
+  } = params;
+  if (presentIds.has(fitting.id) || !fitting.service) {
+    return;
+  }
+  const spares = reachableSparesByMount.get(fitting.service.mount);
+  if (!spares || spares.length === 0) {
+    return;
+  }
+  const reqs = collectVacantMountRequirements({
+    registry: index.registry,
+    fittingById,
+    planById,
+    presentIds,
+    openIds,
+    fitting,
+  });
+  if (!(reqs && allQualitiesMetIn(availableQualities, reqs.installQualities))) {
+    return;
+  }
+  const supportCombos = enumerateSupportSpareCombos(reqs.vacantSupportMounts, reachableSparesByMount, world);
+  if (supportCombos.length === 0) {
+    return;
+  }
+  for (const spare of spares) {
+    if (reachableVehicleParts.has(spare) && !needsToolQualityUpdate(usedToolQualityMinLevel, reqs.installQualities)) {
+      continue;
+    }
+    const feasible = supportCombos.some((supParts) =>
+      hasJointVehicleMountWitness({
+        index,
+        world,
+        constructiveView,
+        vIdx,
+        planById,
+        requiredPeels: reqs.requiredPeels,
+        requiredParts: [spare, ...supParts],
+        installQualities: reqs.installQualities,
+      }),
+    );
+    if (feasible) {
+      reachableVehicleParts.add(spare);
+      noteQualityRecord(usedToolQualityMinLevel, reqs.installQualities);
+    }
+  }
+};
+
+const collectVacantVehicleOutcomeSinks = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly constructiveView: ConstructiveClosureView;
+  readonly vIdx: number;
+  readonly blueprint: NonNullable<ReturnType<Registry['vehicleBlueprints']['get']>>;
+  readonly planById: ReadonlyMap<string, VehicleFittingPlan>;
+  readonly presentIds: ReadonlySet<string>;
+  readonly openIds: ReadonlySet<string>;
+  readonly availableQualities: ReadonlyMap<string, TopTwoTracker>;
+  readonly reachableSparesByMount: ReadonlyMap<string, readonly string[]>;
+  readonly reachableVehicleParts: Set<string>;
+  readonly usedToolQualityMinLevel: Map<string, number>;
+}): void => {
+  const fittingById = new Map(params.blueprint.fittings.map((f) => [f.id, f]));
+  for (const fitting of params.blueprint.fittings) {
+    collectVacantFittingSinks({ ...params, fitting, fittingById });
+  }
+};
+
+const collectVehicleFloorCapabilities = (registry: Registry, plan: readonly VehicleFittingPlan[]): Set<string> => {
+  const floorCaps = new Set<string>();
+  for (const fitting of plan) {
+    for (const cap of registry.items.get(fitting.part)?.vehicle?.capabilities ?? []) {
+      floorCaps.add(cap);
+    }
+  }
+  return floorCaps;
+};
+
+const collectVehicleAddonOutcomeSinks = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly constructiveView: ConstructiveClosureView;
+  readonly vIdx: number;
+  readonly plan: readonly VehicleFittingPlan[];
+  readonly planById: ReadonlyMap<string, VehicleFittingPlan>;
+  readonly availableQualities: ReadonlyMap<string, TopTwoTracker>;
+  readonly reachableAddonsByFloor: ReadonlyMap<string, readonly ItemDef[]>;
+  readonly reachableVehicleParts: Set<string>;
+  readonly usedToolQualityMinLevel: Map<string, number>;
+}): void => {
+  const {
+    index,
+    world,
+    constructiveView,
+    vIdx,
+    plan,
+    planById,
+    availableQualities,
+    reachableAddonsByFloor,
+    reachableVehicleParts,
+    usedToolQualityMinLevel,
+  } = params;
+  for (const cap of collectVehicleFloorCapabilities(index.registry, plan)) {
+    for (const def of reachableAddonsByFloor.get(cap) ?? []) {
+      const quals = def.vehicle?.service?.qualities;
+      if (
+        (reachableVehicleParts.has(def.id) && !needsToolQualityUpdate(usedToolQualityMinLevel, quals)) ||
+        !allQualitiesMetIn(availableQualities, quals)
+      ) {
+        continue;
+      }
+      if (
+        hasJointVehicleMountWitness({
+          index,
+          world,
+          constructiveView,
+          vIdx,
+          planById,
+          requiredPeels: [],
+          requiredParts: [def.id],
+          installQualities: quals,
+        })
+      ) {
+        reachableVehicleParts.add(def.id);
+        noteQualityRecord(usedToolQualityMinLevel, quals);
+      }
+    }
+  }
+};
+
+const indexReachableVehicleSparesAndAddons = (
+  registry: Registry,
+  reachableItems: ReadonlySet<string>,
+): {
+  readonly sparesByMount: Map<string, string[]>;
+  readonly addonsByFloor: Map<string, ItemDef[]>;
+} => {
+  const sparesByMount = new Map<string, string[]>();
+  const addonsByFloor = new Map<string, ItemDef[]>();
+  for (const itemId of reachableItems) {
+    const def = registry.items.get(itemId);
+    if (!def?.vehicle || partNeedsLiftingGear(registry, itemId)) {
+      continue;
+    }
+    if (def.vehicle.mount !== undefined) {
+      const list = sparesByMount.get(def.vehicle.mount);
+      if (list) {
+        list.push(itemId);
+      } else {
+        sparesByMount.set(def.vehicle.mount, [itemId]);
+      }
+    }
+    if (def.vehicle.addon !== undefined) {
+      const list = addonsByFloor.get(def.vehicle.addon.requires);
+      if (list) {
+        list.push(def);
+      } else {
+        addonsByFloor.set(def.vehicle.addon.requires, [def]);
+      }
+    }
+  }
+  return { sparesByMount, addonsByFloor };
 };
 
 /**
- * Gathers ONLY operationally serviceable vehicle mounts (vacant `fitting.service` sites whose supports,
- * non-opening covers and service qualities are met, or peelable occupied `fitting.service` sites) and addon floor capabilities.
+ * Gathers ONLY operationally serviceable vehicle part sinks verified over concrete vehicle outcomes:
+ * each accepted part or addon has a consistent joint witness carrying the vehicle outcome, required cover/occupied
+ * peels, compatible spare(s), and service qualities in one branch.
  */
 const collectVehicleSinks = (params: {
   readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
+  readonly constructiveView: ConstructiveClosureView;
   readonly reachableItems: ReadonlySet<string>;
   readonly availableQualities: ReadonlyMap<string, TopTwoTracker>;
   readonly usedToolQualityMinLevel: Map<string, number>;
   readonly reachableLiquidsConsumed: Set<string>;
-}): { readonly mounts: Set<string>; readonly addonFloors: Set<string> } => {
-  const { index, world, reachableItems, availableQualities, usedToolQualityMinLevel, reachableLiquidsConsumed } =
-    params;
+}): Set<string> => {
+  const {
+    index,
+    world,
+    constructiveView,
+    reachableItems,
+    availableQualities,
+    usedToolQualityMinLevel,
+    reachableLiquidsConsumed,
+  } = params;
   const { registry } = index;
-  const mounts = new Set<string>();
-  const addonFloors = new Set<string>();
+  const reachableVehicleParts = new Set<string>();
+  const { sparesByMount, addonsByFloor } = indexReachableVehicleSparesAndAddons(registry, reachableItems);
 
-  for (const vehicle of world.parkedVehicleSpecs) {
+  for (const [vIdx, vehicle] of world.vehicles.entries()) {
     const blueprint = registry.vehicleBlueprints.get(vehicle.blueprint);
     if (!blueprint) {
       continue;
     }
     const plan = cachedVehicleFittingPlan(index, vehicle);
-    const peeled = peelServiceableVehicleMounts(plan, availableQualities, mounts, usedToolQualityMinLevel);
-    const stateDef = vehicle.state === undefined ? undefined : registry.vehicleStates.get(vehicle.state);
-    const gone = stateDef
-      ? mostItCouldLose(registry, stateDef, blueprint, vehicle)
-      : fallenWith(blueprint.fittings, vehicle.removed ?? []);
-    collectVacantVehicleMounts({
-      registry,
-      blueprint,
-      openIds: new Set(vehicle.open ?? []),
-      peeled,
-      gone,
-      reachableItems,
+    for (const fitting of plan) {
+      const fuel = registry.items.get(fitting.part)?.vehicle?.engine?.fuel;
+      if (fuel !== undefined) {
+        reachableLiquidsConsumed.add(fuel);
+      }
+    }
+    const planById = new Map(plan.map((f) => [f.id, f]));
+    const presentIds = new Set(plan.map((f) => f.id));
+    collectOccupiedVehicleOutcomeSinks({
+      index,
+      world,
+      constructiveView,
+      vIdx,
+      plan,
+      planById,
       availableQualities,
-      mounts,
+      reachableSparesByMount: sparesByMount,
+      reachableVehicleParts,
       usedToolQualityMinLevel,
     });
-    collectPresentVehicleParts({ registry, plan, addonFloors, reachableLiquidsConsumed });
+    collectVacantVehicleOutcomeSinks({
+      index,
+      world,
+      constructiveView,
+      vIdx,
+      blueprint,
+      planById,
+      presentIds,
+      openIds: new Set(vehicle.open ?? []),
+      availableQualities,
+      reachableSparesByMount: sparesByMount,
+      reachableVehicleParts,
+      usedToolQualityMinLevel,
+    });
+    collectVehicleAddonOutcomeSinks({
+      index,
+      world,
+      constructiveView,
+      vIdx,
+      plan,
+      planById,
+      availableQualities,
+      reachableAddonsByFloor: addonsByFloor,
+      reachableVehicleParts,
+      usedToolQualityMinLevel,
+    });
   }
-  return { mounts, addonFloors };
+  return reachableVehicleParts;
 };
 
 const synthesizeStandalonePower = (operationalMachines: ReadonlySet<string>): PowerEvaluation => {
@@ -5978,9 +6442,21 @@ const buildSinkContext = (params: {
     reachableLiquidsConsumed,
     accessibleHousingParts,
   });
-  const { mounts, addonFloors } = collectVehicleSinks({
+  const constructiveView = buildStandaloneSinkConstructiveView({
+    world,
+    reachableItems,
+    filledLiquids,
+    craftableEntities,
+    craftableBlocks,
+    operationalMachines,
+    power,
+    executableRecipeIds,
+    skills,
+  });
+  const reachableVehicleParts = collectVehicleSinks({
     index,
     world,
+    constructiveView,
     reachableItems,
     availableQualities,
     usedToolQualityMinLevel,
@@ -6000,8 +6476,7 @@ const buildSinkContext = (params: {
     usedToolQualityMinLevel,
     reachableLiquidsConsumed,
     accessibleHousingParts,
-    reachableVehicleMounts: mounts,
-    reachableVehicleAddonFloors: addonFloors,
+    reachableVehicleParts,
     hasSocketedFurniture,
     availableQualities,
   };
@@ -6096,18 +6571,8 @@ const hasCutOperationSink = (def: ItemDef, sink: SinkContext): boolean => {
   return false;
 };
 
-const hasVehiclePartSink = (def: ItemDef, sink: SinkContext): boolean => {
-  if (!def.vehicle || partNeedsLiftingGear(sink.index.registry, def.id)) {
-    return false;
-  }
-  if (def.vehicle.addon) {
-    return (
-      sink.reachableVehicleAddonFloors.has(def.vehicle.addon.requires) &&
-      allQualitiesMetIn(sink.availableQualities, def.vehicle.service?.qualities)
-    );
-  }
-  return Boolean(def.vehicle.mount && sink.reachableVehicleMounts.has(def.vehicle.mount));
-};
+const hasVehiclePartSink = (def: ItemDef, sink: SinkContext): boolean =>
+  Boolean(def.vehicle && !partNeedsLiftingGear(sink.index.registry, def.id) && sink.reachableVehicleParts.has(def.id));
 
 const hasToolVesselOrPartSink = (def: ItemDef, sink: SinkContext): boolean => {
   const { index, reachableItems } = sink;

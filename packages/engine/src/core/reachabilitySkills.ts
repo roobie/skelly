@@ -4096,6 +4096,37 @@ const expandConeWearableActorRepairSources = (
   }
 };
 
+const expandConeHousingAndVehicleRepairSources = (params: {
+  readonly ctx: ConeBuildCtx;
+  readonly cone: RelevanceCone;
+  readonly itemId: string;
+  readonly ceiling: number;
+  readonly handles: ConeEnqueueHandles;
+}): void => {
+  const { ctx, cone, itemId, ceiling, handles } = params;
+  const { index } = ctx;
+  for (const fId of ctx.furnHousingSources.get(itemId) ?? []) {
+    const bp = index.partBlueprintByFurniture.get(fId);
+    const among = bp?.failure?.among ?? [];
+    let hasDamaged = false;
+    for (const slot of bp?.slots ?? []) {
+      if (housingSlotHasDamagedItemBelow(slot, among, itemId, ceiling)) {
+        hasDamaged = true;
+        addQualityToolsToCone({ ctx, cone, qualities: slot.service.qualities, handles, includeConsumables: false });
+      }
+    }
+    if (hasDamaged) {
+      handles.addFurn(fId);
+    }
+  }
+  const wornVehicleSources = (ctx.vehicleSources.get(itemId) ?? []).filter((src) => {
+    const veh = ctx.world.vehicles[src.vIdx];
+    const fit = veh ? cachedVehicleFittingPlan(index, veh).find((f) => f.id === src.fittingId) : undefined;
+    return Boolean(fit?.removable && fit.conditionMin < ceiling);
+  });
+  addVehicleSourcesToCone(ctx, cone, wornVehicleSources, handles);
+};
+
 const expandConeFiniteItemRepairSources = (params: {
   readonly ctx: ConeBuildCtx;
   readonly cone: RelevanceCone;
@@ -4110,6 +4141,7 @@ const expandConeFiniteItemRepairSources = (params: {
   }
   expandConeAttachmentRepairSources({ ctx, itemId, def, ceiling, handles });
   expandConeWearableActorRepairSources(ctx, cone, def, ceiling);
+  expandConeHousingAndVehicleRepairSources({ ctx, cone, itemId, ceiling, handles });
 };
 
 const expandConeRepairEntityWear = (params: {
@@ -11060,6 +11092,17 @@ export class SkillProgressionEngine {
     return cone.serviceConditionItems.has(recipe.result.item) ? recipe.result.item : undefined;
   }
 
+  private prepareOperatingTransitionPool(op: OperatingCostPlan, recipe: RecipeDef): MutableFinitePool | undefined {
+    const nextPool = cloneFinitePool(op.postServicePool);
+    if (!this.spendOperatingPlanCellDrains(nextPool, op)) {
+      return undefined;
+    }
+    if (isRepairRecipe(recipe) && !repairTargetPresentInPool(nextPool, recipe)) {
+      return undefined;
+    }
+    return nextPool;
+  }
+
   private emitRecipeOperatingTransition(params: {
     readonly pool: MutableFinitePool;
     readonly prog: ProgSnapshot;
@@ -11092,8 +11135,8 @@ export class SkillProgressionEngine {
       skills,
       pushChild,
     } = params;
-    const nextPool = cloneFinitePool(op.postServicePool);
-    if (!this.spendOperatingPlanCellDrains(nextPool, op)) {
+    const nextPool = this.prepareOperatingTransitionPool(op, recipe);
+    if (!nextPool) {
       return;
     }
     const nextProg = givesUsefulPractice ? this.stepProg(prog, awards, cone.roles) : prog;
@@ -12218,9 +12261,13 @@ export class SkillProgressionEngine {
   private sumFiniteItemRepairRuns(slots: readonly DamagedItemSlot[], ceiling: number, minGain: number): number {
     let cap = 0;
     for (const s of slots) {
-      if (s.count > 0 && s.condition < ceiling - EPSILON) {
-        cap += s.count * Math.ceil((ceiling - s.condition - EPSILON) / minGain);
+      if (s.count <= 0 || !(s.condition < ceiling)) {
+        continue;
       }
+      if (s.count === Number.POSITIVE_INFINITY) {
+        return Number.POSITIVE_INFINITY;
+      }
+      cap = this.addCapped(cap, s.count * Math.max(1, Math.ceil((ceiling - s.condition) / minGain)));
     }
     return cap;
   }
@@ -12688,6 +12735,86 @@ export class SkillProgressionEngine {
     return true;
   }
 
+  private addOptimisticHousingSlotDamagedItem(
+    optDamagedItems: Map<string, DamagedItemSlot[]>,
+    part: { readonly item: string; readonly condition: readonly [number, number] },
+    furnCount: number,
+  ): void {
+    const [lo, hi] = part.condition;
+    const maxInc = lo === hi;
+    if (lo < 1 || !maxInc) {
+      addDamagedItemSlot(optDamagedItems, part.item, {
+        count: furnCount,
+        condition: lo,
+        maxCondition: hi,
+        maxInclusive: maxInc,
+      });
+    }
+  }
+
+  private addOptimisticBlueprintDamagedItems(
+    bp: NonNullable<ReturnType<StaticReachabilityIndex['partBlueprintByFurniture']['get']>>,
+    furnCount: number,
+    optDamagedItems: Map<string, DamagedItemSlot[]>,
+  ): void {
+    const among = bp.failure?.among ?? [];
+    for (const slot of bp.slots) {
+      if (slot.initial && !(among.length === 1 && among[0] === slot.id)) {
+        this.addOptimisticHousingSlotDamagedItem(optDamagedItems, slot.initial, furnCount);
+      }
+      if (slot.failed && among.includes(slot.id)) {
+        this.addOptimisticHousingSlotDamagedItem(optDamagedItems, slot.failed, furnCount);
+      }
+    }
+  }
+
+  private addOptimisticHousingDamagedItems(params: {
+    readonly cone: RelevanceCone;
+    readonly optStock: ReadonlyMap<string, number>;
+    readonly optDamagedItems: Map<string, DamagedItemSlot[]>;
+  }): void {
+    const { cone, optStock, optDamagedItems } = params;
+    for (const fId of cone.furniture) {
+      const bp = this.index.partBlueprintByFurniture.get(fId);
+      const furnCount =
+        (optStock.get(`${FURN_REM_PREFIX}${fId}`) ?? 0) + (optStock.get(`${FURN_FIXED_PREFIX}${fId}`) ?? 0);
+      if (bp && furnCount > 0) {
+        this.addOptimisticBlueprintDamagedItems(bp, furnCount, optDamagedItems);
+      }
+    }
+  }
+
+  private addOptimisticVehicleDamagedItems(
+    optStock: ReadonlyMap<string, number>,
+    optDamagedItems: Map<string, DamagedItemSlot[]>,
+  ): void {
+    for (const [vIdx, veh] of this.world.vehicles.entries()) {
+      for (const fit of cachedVehicleFittingPlan(this.index, veh)) {
+        if (!fit.removable || (fit.conditionMin >= 1 && fit.conditionMaxInclusive)) {
+          continue;
+        }
+        const cnt = optStock.get(`${VEHICLE_PREFIX}${vIdx}:${fit.id}`) ?? 0;
+        if (cnt > 0) {
+          addDamagedItemSlot(optDamagedItems, fit.part, {
+            count: cnt,
+            condition: fit.conditionMin,
+            maxCondition: fit.conditionMax,
+            maxInclusive: fit.conditionMaxInclusive,
+          });
+        }
+      }
+    }
+  }
+
+  private addOptimisticHousingAndVehicleDamagedItems(params: {
+    readonly cone: RelevanceCone;
+    readonly optStock: ReadonlyMap<string, number>;
+    readonly optDamagedItems: Map<string, DamagedItemSlot[]>;
+  }): void {
+    this.addOptimisticHousingDamagedItems(params);
+    this.addOptimisticVehicleDamagedItems(params.optStock, params.optDamagedItems);
+  }
+
   private pruneImpossibleRolesInCone(params: {
     readonly cone: RelevanceCone;
     readonly startPool: MutableFinitePool;
@@ -12710,6 +12837,7 @@ export class SkillProgressionEngine {
 
     this.relaxAllChoiceGroups({ cone, prunedGroups, optStock, optLiquids, optDamagedItems, optDamagedFurn });
     this.relaxAllLootBudgets({ cone, startPool, prunedBudgets, optStock, optLiquids, optDamagedItems });
+    this.addOptimisticHousingAndVehicleDamagedItems({ cone, optStock, optDamagedItems });
     const { optItemCount, optRecipeRuns } = this.createOptimisticEvaluator({
       cone,
       state,
@@ -12941,18 +13069,35 @@ export class SkillProgressionEngine {
     }
   }
 
+  private addHousingSlotItemAndDamageSup(params: {
+    readonly cone: RelevanceCone;
+    readonly part: { readonly item: string; readonly condition: readonly [number, number] };
+    readonly step: WitnessSupplyStep;
+    readonly addSup: (k: string, s: WitnessSupplyStep) => void;
+  }): void {
+    const { cone, part, step, addSup } = params;
+    if (cone.items.has(part.item)) {
+      addSup(`item:${part.item}`, step);
+    }
+    if (cone.damagedItems.has(part.item) && part.condition[0] < 1) {
+      addSup(`dmgItem:${part.item}`, step);
+    }
+  }
+
   private addFurnitureSlotSupplySteps(
     cone: RelevanceCone,
     fId: string,
     step: WitnessSupplyStep,
     addSup: (k: string, s: WitnessSupplyStep) => void,
   ): void {
-    for (const s of this.index.partBlueprintByFurniture.get(fId)?.slots ?? []) {
-      if (s.initial && cone.items.has(s.initial.item)) {
-        addSup(`item:${s.initial.item}`, step);
+    const bp = this.index.partBlueprintByFurniture.get(fId);
+    const among = bp?.failure?.among ?? [];
+    for (const s of bp?.slots ?? []) {
+      if (s.initial && !(among.length === 1 && among[0] === s.id)) {
+        this.addHousingSlotItemAndDamageSup({ cone, part: s.initial, step, addSup });
       }
-      if (s.failed && cone.items.has(s.failed.item)) {
-        addSup(`item:${s.failed.item}`, step);
+      if (s.failed && among.includes(s.id)) {
+        this.addHousingSlotItemAndDamageSup({ cone, part: s.failed, step, addSup });
       }
     }
   }
@@ -13041,6 +13186,9 @@ export class SkillProgressionEngine {
     addSup(`vpeel:${vIdx}:${fit.id}`, step);
     if (cone.items.has(fit.part)) {
       addSup(`item:${fit.part}`, step);
+    }
+    if (cone.damagedItems.has(fit.part) && fit.conditionMin < 1) {
+      addSup(`dmgItem:${fit.part}`, step);
     }
     const unlocks = vehicleCoverGatedUnlocks(this.index, plan, fit.id);
     for (const entry of unlocks.items) {
