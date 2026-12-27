@@ -1663,6 +1663,10 @@ const checkStockpileStack = (item: ItemDef, registry: Registry, report: Report):
   if (item.vessel || item.explosive) {
     rejectStackFields(item, report, 'per-instance liquid or explosive state cannot stack');
   }
+  if (item.vehicle) {
+    // A stack merge loses the part's identity, which seeds where its wear shows.
+    rejectStackFields(item, report, 'a vehicle part keeps its own identity and wear, so it cannot stack');
+  }
   const hasFittedSlots =
     itemHasFittedSlots(registry, item.id) ||
     item.firearm !== undefined ||

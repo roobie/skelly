@@ -88,6 +88,19 @@ describe('content-owned item and world policies', () => {
     ]);
   });
 
+  it('lets a vehicle part pass alone and refuses either stack field, which would merge away its identity', () => {
+    const part = [...baseRegistry.items.values()].find((item) => item.vehicle && !item.pockets)!;
+    const copy = { ...part, id: 'fixture_stacked_part', name: 'Fixture stacked part' };
+    const issuesOf = (item: object) =>
+      buildRegistry([...base, { source: 'fixture-stacked-part.json', data: { items: [item] } }]).issues;
+    expect(issuesOf(copy)).toEqual([]);
+    for (const field of ['stack', 'stockpileStack'] as const) {
+      expect(issuesOf({ ...copy, [field]: 2 })).toEqual([
+        expect.objectContaining({ source: 'fixture-stacked-part.json', path: `items[0].${field}` }),
+      ]);
+    }
+  });
+
   it('allows an explosive without a fragmentation casing', () => {
     const grenade = baseRegistry.items.get('frag_grenade')!;
     expect(
