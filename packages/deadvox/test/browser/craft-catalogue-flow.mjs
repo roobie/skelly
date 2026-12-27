@@ -758,27 +758,49 @@ export const aimVehiclePart = (page, want) =>
 const swingShots = 6;
 
 /**
- * Where every node of a drawn build stands, as one string; false while it equals `before`, so a wait on it ends once
- * a part is drawn elsewhere. A part that swings keeps its build's drawing, so only its place shows the move.
- * @param {{ id: number; before: string }} wanted
+ * Where one fitting's own drawn node stands in its build, as one string; false while it is not drawn or stands at
+ * `before`. A part that swings keeps its build's drawing, and anything else in that drawing may change meanwhile.
+ * It throws once the sim's swing is over and the part still stands there, since the flows wait without a time limit.
+ * @param {{ id: number; part: string; before: string; still?: number }} wanted
  */
-const drawnStanceBeyond = ({ id, before }) => {
-  /** @type {number[]} */
-  const at = [];
-  const build = globalThis.skellyPlayTest.view.vehicles.groupFor(id);
-  // A render-free page draws nothing, so nothing else composes the world places.
-  build?.updateWorldMatrix(true, true);
-  build?.traverse((node) => at.push(...node.matrixWorld.elements));
-  const stance = at.join();
-  return stance !== before && stance;
+const drawnPlaceBeyond = (wanted) => {
+  const { id, part, before } = wanted;
+  // The renderer's own map of each fitting's posing node, private to it.
+  const vehicles = /** @type {any} */ (globalThis.skellyPlayTest.view.vehicles);
+  const node = vehicles.rendered.get(id)?.posed.get(part);
+  let meshes = /** @type {boolean} */ (false);
+  node?.traverse((/** @type {{ isMesh?: boolean }} */ child) => {
+    meshes ||= child.isMesh === true;
+  });
+  const place = meshes && node.matrix.elements.join();
+  if (place && place !== before) {
+    return place;
+  }
+  const { session } = globalThis.skellyPlayTest;
+  if (before && !session.inventory.vehicles.swingingAt(id, part, session.sim.time)) {
+    // A few frames, so the one that stands it at rest has passed.
+    wanted.still = (wanted.still ?? 0) + 1;
+    if (wanted.still > 10) {
+      throw new Error(`${part} has swung in the sim and is still drawn where it was`);
+    }
+  }
+  return false;
 };
 
-/** @param {Page} page @param {number} id */
-export const drawnStance = async (page, id) =>
-  /** @type {string} */ (await page.evaluate(drawnStanceBeyond, { id, before: '' }));
+/**
+ * Where the fitting stands now, which it must be drawn to have.
+ * @param {Page} page
+ * @param {number} id
+ * @param {string} part
+ */
+export const drawnPlace = async (page, id, part) => {
+  const place = await page.evaluate(drawnPlaceBeyond, { id, part, before: '' });
+  assert.ok(place, `${part} is drawn`);
+  return /** @type {string} */ (place);
+};
 
-/** @param {Page} page @param {number} id @param {string} before */
-export const drawnToMove = (page, id, before) => page.waitForFunction(drawnStanceBeyond, { id, before });
+/** @param {Page} page @param {number} id @param {string} part @param {string} before */
+export const drawnToMove = (page, id, part, before) => page.waitForFunction(drawnPlaceBeyond, { id, part, before });
 
 /**
  * Waits for a swung part to be drawn at rest: the sim has it there, and a frame has stood it by that.
@@ -809,7 +831,7 @@ const useVehicleDoor = async (page, fittingId, output) => {
     const step = `vehicle door: ${open ? 'open' : 'shut'}`;
     process.stdout.write(`${step}\n`);
     const { vehicleId } = await aimVehiclePart(page, { fittingId });
-    const stance = await drawnStance(page, vehicleId);
+    const place = await drawnPlace(page, vehicleId, fittingId);
     const noticeBefore = await page.evaluate(() => globalThis.skellyPlayTest.notice);
     await tapAction(page, 'world.interact');
     // A refusal ends the wait as a flip does, so a refused tap fails here with its own words.
@@ -827,7 +849,7 @@ const useVehicleDoor = async (page, fittingId, output) => {
     );
     assert.deepEqual(await settled.jsonValue(), { open, refused: null }, `${step} in the sim`);
     process.stdout.write(`${step} in the sim\n`);
-    await drawnToMove(page, vehicleId, stance);
+    await drawnToMove(page, vehicleId, fittingId, place);
     if (output) {
       for (let frame = 0; frame < swingShots; frame += 1) {
         await page.screenshot({ path: join(output, `vehicle-door-${open ? 'opening' : 'shutting'}-${frame}.png`) });
