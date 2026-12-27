@@ -18,6 +18,7 @@ import { type CarPose, VehicleBench } from './vehicleBench.ts';
 import { stanceOfCar } from './vehicleContactRollover.ts';
 import {
   cruise,
+  drivesWheels,
   FLAT,
   GRAVITY,
   GROUND_BLOCK,
@@ -213,7 +214,7 @@ const steadyTurn = (car: ParkedCar) => {
 sweepGroup('steady turn probe', () => {
   it('reports the sideways g each driven build settles at in a full-lock turn', () => {
     const cars = [...carsByBlueprint().values()].filter(
-      ({ blueprint, model }) => model.drive !== undefined && !blueprint.endsWith('_loaded'),
+      ({ blueprint, model }) => drivesWheels(model) && !blueprint.endsWith('_loaded'),
     );
     expect(cars.length, 'driven builds').toBeGreaterThan(0);
     const report = [

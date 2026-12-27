@@ -11,6 +11,7 @@ import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 import { sweepGroup } from './sweeps.ts';
 import { VehicleBench } from './vehicleBench.ts';
 import {
+  drivesWheels,
   FLAT,
   type ParkedCar,
   parkedCars,
@@ -69,7 +70,7 @@ beforeAll(async () => {
 
 sweepGroup('driveline probe', () => {
   it('reports each driven build’s time to 100 km/h, its top speed and the seconds it spends in each gear', () => {
-    const driven = parkedCars(vehicleTrackRegistry()).filter(({ model }) => model.drive !== undefined);
+    const driven = parkedCars(vehicleTrackRegistry()).filter(({ model }) => drivesWheels(model));
     expect(driven.length, 'driven builds').toBeGreaterThan(0);
     const report = [
       '| build | range | 0-100 km/h (s) | top speed (km/h) | seconds in gear |',

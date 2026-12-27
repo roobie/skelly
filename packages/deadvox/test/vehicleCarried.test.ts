@@ -82,7 +82,12 @@ const takenBuild = () => {
    * owner's rule; the body rides if asked.
    */
   const step = (riding = false): void => {
-    const asked = asksToStart(bench.driveInput, { handbrakeOn, steersByTracks: steersByTracks(car.model) });
+    const asked = asksToStart(bench.driveInput, {
+      handbrakeOn,
+      steersByTracks: steersByTracks(car.model),
+      hasWheels: true,
+      drivesWheel: true,
+    });
     handbrakeOn = bench.driveInput.handbrake;
     bench.step();
     const pose = bench.carPose();

@@ -141,7 +141,7 @@ const ledgeAt =
 /** A one-in-six climb ahead of the start and fall behind it. */
 const SLOPE: Ground = (_x, z) => GROUND_BLOCK + Math.floor(z / 6);
 
-const topGearOf = ({ model }: DrivableCar): number => model.drive!.gearbox.ratios.length;
+const topGearOf = ({ model }: DrivableCar): number => model.drive!.gearbox!.ratios.length;
 
 const FULL_THROTTLE: Partial<DriveInput> = { throttle: 1 };
 const seconds = (count: number): number => Math.round(count / STEP_SECONDS);

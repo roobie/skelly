@@ -66,7 +66,7 @@ const MANUAL_GEARBOX: DrivePlan['gearbox'] = {
 };
 
 /** An engine and a five-speed box of their own, since the replay reads no content; the gears are what it exercises. */
-const POWERTRAIN: Pick<DrivePlan, 'engine' | 'gearbox'> & { readonly finalDrive: number } = {
+const POWERTRAIN: Required<Pick<DrivePlan, 'engine' | 'gearbox'>> & { readonly finalDrive: number } = {
   engine: {
     idleRevs: 800,
     redlineRevs: 6500,

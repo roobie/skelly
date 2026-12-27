@@ -559,7 +559,9 @@ const gripBound = ({ accelerationOn }: Bench, rise: number, torques: readonly nu
 const gearOf = (bench: Bench, range: DriveRange, rangeRatio: number, gear: number): GearTraction => {
   const { build, peakTorque, outputPerSpeed, loadsAt, wheelTorques, accelerationOn, leastSpinUpOn } = bench;
   const { wheels, drive } = build;
-  const { engine, gearbox } = drive;
+  // A build whose drive turns a wheel has a box, and only such a build is predicted (`tractionOf`).
+  const { engine } = drive;
+  const gearbox = drive.gearbox!;
   const ratio = gearbox.ratios[gear - 1]! * rangeRatio;
   const manual = gearbox.shift === 'manual';
   const atPeak = wheelTorques(ratio, peakTorque);
@@ -648,6 +650,6 @@ export const tractionOf = (build: TractionBuild, world: TractionWorld): GearTrac
     ...(lowRange === undefined ? [] : [['low', lowRange] as const]),
   ];
   return ranges.flatMap(([range, rangeRatio]) =>
-    gearbox.ratios.map((_, index) => gearOf(bench, range, rangeRatio, index + 1)),
+    gearbox!.ratios.map((_, index) => gearOf(bench, range, rangeRatio, index + 1)),
   );
 };

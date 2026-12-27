@@ -302,10 +302,14 @@ An engine that runs dry stays stopped until the starter is held again, as a gene
 never sets a car moving by itself. The starter, the prompt at the wheel and Work on answer from one check, so none
 offers what another refuses and a driver learns at the car what a press would say; see
 `packages/engine/src/core/vehicleIgnition.ts`, `starterRefusal`. A running engine is never refused, as the starter
-only switches it off. A build
-with nothing that rolls is refused before anything wakes its body, which would otherwise drop on its belly. Parts taken
-off never trap a running engine: the starter still switches it off where nothing can carry or drive the build, and an
-engine fitted in another's place has not been started.
+only switches it off. An engine fitted in another's place has not been started.
+
+The starter asks only for what the engine itself needs, so an engine can be tried in a car that is still missing its
+wheels or gearbox. The drive goes as far as parts are fitted, and an engine that turns no wheel runs as it does in
+neutral, whatever gear is in: one rule, with no stand-in part and no second kind of engine. See
+`packages/engine/src/core/vehicleDriveline.ts`, `Powertrain`. Such a car's body wakes only for what can move it, its
+brakes letting it roll, and with no wheels for nothing, as it would drop on its belly. See
+`packages/engine/src/core/vehicleRest.ts`, `asksToStart`.
 
 ### A car starts on its battery
 

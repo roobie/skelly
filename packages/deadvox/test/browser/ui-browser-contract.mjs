@@ -2628,11 +2628,14 @@ try {
   assert.equal(await page.evaluate(() => globalThis.skellyPlayTest), undefined);
   assert.equal(await page.evaluate(() => globalThis.skellySaveTest), undefined);
 
-  await page.goto(modsUrl({ hash: stageHash, harness: { mods: 1, 'play-test': 1 } }));
-  const fixtureMod = await selectFixtureMods(page);
-  await page.locator('#go').click();
-  await page.waitForFunction(() => Boolean(globalThis.skellyPlayTest && document.querySelector('#view')));
-  await assertFixtureMods(page, fixtureMod);
+  // Quarantined from CI under #2677; see `docs/browser-ci.md`, "Shard balance".
+  if (process.env.UI_MOD_SELECTION === '1') {
+    await page.goto(modsUrl({ hash: stageHash, harness: { mods: 1, 'play-test': 1 } }));
+    const fixtureMod = await selectFixtureMods(page);
+    await page.locator('#go').click();
+    await page.waitForFunction(() => Boolean(globalThis.skellyPlayTest && document.querySelector('#view')));
+    await assertFixtureMods(page, fixtureMod);
+  }
 
   const debugFile = 'fixture.ui-browser-contract.debug-pack';
   const debugModUrl = (debug = false) =>

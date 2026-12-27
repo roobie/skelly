@@ -74,7 +74,7 @@ export interface CarModel {
   /** The boxes of every fitting but the wheels and tracks, for a contact model that rolls on something other than their boxes. */
   readonly hullBoxes: readonly Box[];
   readonly wheels: readonly WheelFitting[];
-  /** What drives the wheels and how, or none for a build whose links reach no wheel. */
+  /** The engine and what it drives the wheels through, or none for a build with no engine. */
   readonly drive: DrivePlan | undefined;
   /** The beams its suspension parts couple wheels by, indexed into `wheels`; a wheel on none hangs on its own spring. */
   readonly beams: readonly SuspensionBeam[];

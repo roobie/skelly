@@ -101,7 +101,7 @@ const MANUAL_BUILD = [...registry.vehicleBlueprints.keys()].find((blueprint) => 
   const probe = new Inventory(registry, undefined, new BlockEntities(registry, 1));
   const id = probe.registerVehicle({ blueprint, placementKey: 'motion.probe', origin: ORIGIN, facing: 'n' });
   const vehicle = probe.vehicles.get(id)!;
-  return driverSeatOf(registry, vehicle) && carModelOf(registry, vehicle).drive?.gearbox.shift === 'manual';
+  return driverSeatOf(registry, vehicle) && carModelOf(registry, vehicle).drive?.gearbox?.shift === 'manual';
 })!;
 
 /**

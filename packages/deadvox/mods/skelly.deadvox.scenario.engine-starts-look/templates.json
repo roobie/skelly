@@ -1,0 +1,17 @@
+{
+  "templates": [
+    {
+      "id": "engine_starts_look_steps",
+      "layers": [["cc", "cc", "cc"], ["..", "cc", "cc"], ["..", "..", "cc"]],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "palette": {
+        ".": "air",
+        "c": "concrete"
+      },
+      "size": [2, 3, 3]
+    }
+  ]
+}

@@ -199,21 +199,11 @@ describe('the draw of a wreck', () => {
     expect(resting.filter(({ id }) => !gone.has(id))).toEqual([]);
   });
 
-  it('takes the rest of the wheels when the placement takes one, so the wreck cannot be driven off', () => {
+  it('takes the rest of the wheels when the placement takes one', () => {
     const [one] = wheelsOf(car);
     const state = fixtureState({ wheel: { gone: 0.01, together: true } }, ['wheel']);
-    const [tank] = fittingsWith(car, 'fuel');
-    const { capacityMicrolitres } = registry.items.get(tank!.part)!.vessel!;
-    const fuel = car.fittings.map(({ part }) => roleOf(part).engine?.fuel).find((found) => found !== undefined)!;
     const { removed } = drawn(car, 'wreck.0', state, { removed: [one!] });
-    const runtime = session();
-    park(runtime, [
-      placed(car.id, 0, {
-        removed: [...removed],
-        liquids: { [tank!.id]: { liquid: fuel, volumeMicrolitres: capacityMicrolitres } },
-      }),
-    ]);
-    expect(starterRefusal(registry, builds(runtime)[0]!)).toBeDefined();
+    expect(removed).toEqual(expect.arrayContaining(wheelsOf(car)));
   });
 
   it('takes a part named like a group by itself', () => {
