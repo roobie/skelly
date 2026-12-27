@@ -4,7 +4,17 @@ import { glowingCopy } from './itemEmissive.ts';
 import type { ItemLook, ItemStateLook } from './itemLook.ts';
 import { paintedCopy } from './modelMaterials.ts';
 
-const owned = new WeakSet<Material>();
+/** A material or geometry private to one decorated model; never a library's. */
+interface StateResource {
+  dispose: () => void;
+}
+const owned = new WeakSet<StateResource>();
+type Acquire = <T extends StateResource>(resource: T) => T;
+const release = (resource: StateResource): void => {
+  if (owned.delete(resource)) {
+    resource.dispose();
+  }
+};
 /** Marks a state copy in its user data, which three.js carries into every clone of the copy. */
 const STATE_LOOK = 'stateLook';
 /** What `material` draws: the same for copies a state look made alike, and any other material's own. */
@@ -30,7 +40,15 @@ const tintFor = (material: Material, model: ModelDef, state: ItemStateLook, regi
   return tint;
 };
 
-const copyMaterial = (material: Material, model: ModelDef, state: ItemStateLook, registry: Registry): Material => {
+/** One part's decoration: what it shows, and where its private copies are recorded. */
+interface Dressing {
+  readonly model: ModelDef;
+  readonly state: ItemStateLook;
+  readonly registry: Registry;
+  readonly acquire: Acquire;
+}
+
+const copyMaterial = (material: Material, { model, state, registry, acquire }: Dressing): Material => {
   if (!(material instanceof MeshStandardMaterial)) {
     return material;
   }
@@ -45,9 +63,13 @@ const copyMaterial = (material: Material, model: ModelDef, state: ItemStateLook,
   const painted = finish ? paintedCopy(material, finish) : material;
   let copy: MeshStandardMaterial;
   if (glow) {
-    copy = glowingCopy(painted, glow.color, glow.intensity);
+    copy = acquire(glowingCopy(painted, glow.color, glow.intensity));
+    // The paint copy only fed the glow copy.
+    if (finish) {
+      painted.dispose();
+    }
   } else {
-    copy = finish ? painted : material.clone();
+    copy = acquire(finish ? painted : material.clone());
   }
   // Wear draws over the paint.
   if (tint) {
@@ -55,7 +77,6 @@ const copyMaterial = (material: Material, model: ModelDef, state: ItemStateLook,
   }
   // Everything done to `material` above, so copies that come out alike can be told (`materialLook`).
   copy.userData = { ...copy.userData, [STATE_LOOK]: JSON.stringify([materialLook(material), finish, glow, tint]) };
-  owned.add(copy);
   return copy;
 };
 
@@ -69,13 +90,14 @@ const fillPiece = (part: Object3D, name: string): Object3D | undefined => {
   return found;
 };
 
-const applyPart = (part: Object3D, model: ModelDef, state: ItemStateLook, registry: Registry): void => {
+const applyPart = (part: Object3D, dressing: Dressing): void => {
+  const { model, state } = dressing;
   const visit = (object: Object3D): void => {
     if (object !== part && object.name.startsWith('item-slot:')) {
       return;
     }
     if (object instanceof Mesh) {
-      const copy = (material: Material) => copyMaterial(material, model, state, registry);
+      const copy = (material: Material) => copyMaterial(material, dressing);
       object.material = Array.isArray(object.material) ? object.material.map(copy) : copy(object.material);
     }
     for (const child of object.children) {
@@ -94,33 +116,59 @@ const applyPart = (part: Object3D, model: ModelDef, state: ItemStateLook, regist
   }
 };
 
-/** Each part owns its copies: tinting a fitted light must not tint its parent or the model library. */
+/**
+ * Each part owns its copies: tinting a fitted light must not tint its parent or the model library. A failure releases
+ * every copy made so far, attached or not, so the caller has only its own model to drop.
+ */
 export const applyItemStateLook = (root: Object3D, look: ItemLook, registry: Registry): void => {
+  const acquired: StateResource[] = [];
+  const acquire: Acquire = (resource) => {
+    owned.add(resource);
+    acquired.push(resource);
+    return resource;
+  };
   const apply = (part: Object3D, modelId: string, state: ItemStateLook | undefined): void => {
     const model = registry.models.get(modelId);
     if (state && model) {
-      applyPart(part, model, state, registry);
+      applyPart(part, { model, state, registry, acquire });
     }
   };
-  apply(root, look.model, look.state);
-  for (const slot of look.slots) {
-    const part = root.getObjectByName(fittedStateGroup(slot.slot));
-    if (part && slot.model) {
-      apply(part, slot.model, slot.state);
+  try {
+    apply(root, look.model, look.state);
+    for (const slot of look.slots) {
+      const part = root.getObjectByName(fittedStateGroup(slot.slot));
+      if (part && slot.model) {
+        apply(part, slot.model, slot.state);
+      }
     }
+  } catch (error) {
+    for (const resource of acquired) {
+      release(resource);
+    }
+    throw error;
   }
 };
 
-/** Releases only state-owned copies, never shared library or flame materials. */
+/**
+ * Releases the state-owned materials under `root`, never shared library or flame materials, and keeps its private
+ * geometry: for a drawing that hands its geometry on to copies of other materials.
+ */
 export const disposeItemStateMaterials = (root: Object3D): void => {
   root.traverse((object) => {
     if (object instanceof Mesh) {
       for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
-        if (owned.has(material)) {
-          owned.delete(material);
-          material.dispose();
-        }
+        release(material);
       }
+    }
+  });
+};
+
+/** Releases everything state-owned under `root`, when the model itself is dropped. */
+export const disposeItemState = (root: Object3D): void => {
+  disposeItemStateMaterials(root);
+  root.traverse((object) => {
+    if (object instanceof Mesh) {
+      release(object.geometry);
     }
   });
 };

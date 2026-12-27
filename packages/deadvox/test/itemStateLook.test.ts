@@ -18,10 +18,12 @@ import {
   disposeItemStateMaterials,
   fittedStateGroup,
 } from '@skelly/presentation/internal/render/itemStateLook.ts';
+import { ItemThrows } from '@skelly/presentation/internal/render/itemThrows.ts';
 import { type ModelLibrary, PileMeshes } from '@skelly/presentation/render';
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial, type Object3D } from 'three';
 import { expect, it, vi } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
+import { presentationFlight } from './itemFlightFixture.ts';
 
 const fixture = () => {
   const light = { radius: 2, seenFrom: 4, color: '#ffcc88', intensity: 1 };
@@ -401,6 +403,48 @@ it('disposes still-owned material copies even when painting throws, without disp
   expect(dispose).toHaveBeenCalledOnce();
   expect(sharedDispose).not.toHaveBeenCalled();
   pictures.dispose();
+});
+
+it('releases the copies a failed dressing made before they were attached, never the library’s', () => {
+  const { registry, create } = fixture();
+  const { shared } = sceneFactory();
+  const unclassified = shared.clone();
+  unclassified.userData.itemMaterialIndex = 5;
+  const root = new Group().add(new Mesh(new BoxGeometry(), [shared, unclassified]));
+  const released = vi.spyOn(MeshStandardMaterial.prototype, 'dispose');
+  try {
+    expect(() => applyItemStateLook(root, itemLook(registry, create('plain', 0.2))!, registry)).toThrow();
+    expect(released).toHaveBeenCalledOnce();
+    expect(released.mock.contexts).not.toContain(shared);
+    expect(released.mock.contexts).not.toContain(unclassified);
+  } finally {
+    released.mockRestore();
+  }
+});
+
+it('releases what a flight dressed when it lands, keeping the library’s', () => {
+  const { registry: own, create } = fixture();
+  const base = baseRegistry();
+  const registry = {
+    ...base,
+    items: new Map([...base.items, ...own.items]),
+    models: new Map([...base.models, ...own.models]),
+    itemWear: new Map([...base.itemWear, ...own.itemWear]),
+  };
+  const inventory = new Inventory(registry);
+  const item = create('plain', 0.2);
+  expect(inventory.add(item, { kind: 'pile', pos: [2, 0, 0] })).toBe(true);
+  const { models, shared } = sceneFactory();
+  const libraryReleased = vi.spyOn(shared, 'dispose');
+  const throws = new ItemThrows(registry, models, 1);
+  throws.spawn({ origin: [0, 1, 0], item, flight: presentationFlight }, inventory);
+  const released = vi.spyOn(firstMaterial(throws.drawn(item.uid)!), 'dispose');
+  throws.update(presentationFlight.durationSimSeconds, inventory);
+  expect(throws.activeCount).toBe(0);
+  expect(released).toHaveBeenCalledOnce();
+  expect(libraryReleased).not.toHaveBeenCalled();
+  throws.dispose();
+  expect(released).toHaveBeenCalledOnce();
 });
 
 it('rejects marks that are missing, leave a surface uncovered or grow as a part gets better', () => {

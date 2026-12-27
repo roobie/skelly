@@ -4,7 +4,7 @@ import type { Camera, Object3D } from 'three';
 import { AmbientLight, DirectionalLight, OrthographicCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import { fabricGrain } from './fabricGrain.ts';
 import { itemLook } from './itemLook.ts';
-import { applyItemStateLook, disposeItemStateMaterials } from './itemStateLook.ts';
+import { applyItemStateLook, disposeItemState } from './itemStateLook.ts';
 import { MaterialPatches } from './materialPatches.ts';
 import { ModelFlames } from './modelFlame.ts';
 import { groundModelFrame, type ModelLibrary, visibleBounds } from './models.ts';
@@ -279,13 +279,18 @@ export class ItemPictures {
     const model = this.models.groundLook(look);
     if (model) {
       applyItemStateLook(model, look, this.registry);
-      this.flames.onModel(this.registry, item, model, groundModelFrame);
+      try {
+        this.flames.onModel(this.registry, item, model, groundModelFrame);
+      } catch (error) {
+        this.disposeModel(model);
+        throw error;
+      }
     }
     return model;
   }
 
   disposeModel(model: Object3D): void {
-    disposeItemStateMaterials(model);
+    disposeItemState(model);
   }
 
   /** Draws a model from `model` with the pictures' own renderer, so the viewer needs no second context. */

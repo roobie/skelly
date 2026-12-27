@@ -21,7 +21,7 @@ import { CHUNK, toChunk, type Vec3 } from '@skelly/engine/world';
 import type { ModelBox } from '@skelly/thing-core/schema';
 import { Box3, type BufferGeometry, Group, type Material, Matrix4, Mesh, type Object3D, Vector3 } from 'three';
 import { type ItemLook, itemFinishLook, itemFinishName, itemLook } from './itemLook.ts';
-import { applyItemStateLook, disposeItemStateMaterials, materialLook } from './itemStateLook.ts';
+import { applyItemStateLook, disposeItemState, disposeItemStateMaterials, materialLook } from './itemStateLook.ts';
 import type { ModelLibrary } from './models.ts';
 import { setShadowCasterClass } from './shadowCasterClasses.ts';
 import { type SharedCopy, SharedSkyMaterials } from './sharedSkyMaterials.ts';
@@ -579,7 +579,7 @@ export class VehicleMeshes {
       });
       return { group, posed, owned, vertices };
     } catch (error) {
-      disposeItemStateMaterials(group);
+      disposeItemState(group);
       for (const resource of owned) {
         resource.dispose();
       }
@@ -593,13 +593,18 @@ export class VehicleMeshes {
    */
   depict(parts: readonly DrawnPart[]): { readonly model: Group; readonly dispose: () => void } {
     const model = new Group();
-    for (const part of parts) {
-      const partPose = this.drawPart(part);
-      if (partPose) {
-        model.add(partPose);
+    try {
+      for (const part of parts) {
+        const partPose = this.drawPart(part);
+        if (partPose) {
+          model.add(partPose);
+        }
       }
+    } catch (error) {
+      disposeItemState(model);
+      throw error;
     }
-    return { model, dispose: () => disposeItemStateMaterials(model) };
+    return { model, dispose: () => disposeItemState(model) };
   }
 
   /** A part's posing group, holding its placed model and its stowed kit; nothing until its model loads. */
@@ -612,19 +617,25 @@ export class VehicleMeshes {
       object.castShadow = true;
       object.receiveShadow = true;
     });
-    this.dress(model, part);
-    const holder = new Group();
-    holder.position.set(...part.transform.position);
-    holder.rotation.y = part.transform.yaw;
-    holder.scale.x = part.transform.mirror ? -1 : 1;
-    holder.add(model);
-    const partPose = posedHolder(part.pose);
-    partPose.add(holder);
-    const kitHolder = this.kitHolder(part);
-    if (kitHolder) {
-      partPose.add(kitHolder);
+    // The part's pose is not in the build's group yet, so a failure releases the part here.
+    try {
+      this.dress(model, part);
+      const holder = new Group();
+      holder.position.set(...part.transform.position);
+      holder.rotation.y = part.transform.yaw;
+      holder.scale.x = part.transform.mirror ? -1 : 1;
+      holder.add(model);
+      const partPose = posedHolder(part.pose);
+      partPose.add(holder);
+      const kitHolder = this.kitHolder(part);
+      if (kitHolder) {
+        partPose.add(kitHolder);
+      }
+      return partPose;
+    } catch (error) {
+      disposeItemState(model);
+      throw error;
     }
-    return partPose;
   }
 
   private drawnFrom(
@@ -670,17 +681,22 @@ export class VehicleMeshes {
    * the draws the closure hides.
    */
   private kitHolder({ transform, kit }: DrawnPart): Group | undefined {
-    return kitSite(
-      transform,
-      kit.flatMap(({ look, pose }) => {
+    const dressed: { pose: PartPose; model: Object3D }[] = [];
+    try {
+      for (const { look, pose } of kit) {
         const model = this.models.partLook(look);
-        if (!model) {
-          return [];
+        if (model) {
+          applyItemStateLook(model, look, this.registry);
+          dressed.push({ pose, model });
         }
-        applyItemStateLook(model, look, this.registry);
-        return [{ pose, model }];
-      }),
-    );
+      }
+    } catch (error) {
+      for (const { model } of dressed) {
+        disposeItemState(model);
+      }
+      throw error;
+    }
+    return kitSite(transform, dressed);
   }
 
   /**
