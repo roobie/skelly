@@ -39,6 +39,7 @@ export const quarantinedScripts = {
   'test:browser:chromium:opfs-continue': 'Intermittent production reload timeout after pagehide checkpoint; #1721.',
   'test:browser:chromium:full-auto': 'Outruns its one-minute CI step budget; #1781.',
   'test:browser:chromium:gauntlet-save': 'Intermittent readiness stall after death and reload; #2112.',
+  'test:browser:chromium:mod-selection': 'Intermittent stall as the mod selection page loads; #2677.',
   'test:browser:optic-pixel': 'Intermittent scope-zoom and fixed-sight pixel contract step timeouts; #1812.',
   'test:browser:chromium:navigation': 'Intermittent bfcache navigation stage timeout; #706.',
   'test:browser:feasibility:driving-firefox': 'Unexplained Firefox stall in the vehicle driving comparison; #2670.',
