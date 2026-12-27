@@ -11,7 +11,7 @@ import { claimed } from './capabilities.ts';
 import { benchmarkCityGrid } from './cityPlan.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import { fillCells } from './composeFill.ts';
-import { CONSUMABLE_SLOT, quantizeBatteryFillShare, quantizeFixedLootBatteryCharge } from './consumable.ts';
+import { CONSUMABLE_SLOT, quantizeBatteryFillShare } from './consumable.ts';
 import type { FurnitureDef, Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { liftableFurniture } from './furnitureMove.ts';
@@ -30,6 +30,7 @@ import {
   type ActorReachabilitySummary,
   type ConditionSupport,
   cachedVehicleDrawOutcomes,
+  cachedVehicleFittingPlan,
   choicesCompatible,
   conditionSupportEquals,
   type ExclusiveTag,
@@ -164,6 +165,8 @@ export interface LootRollOptionItem {
   readonly count: number;
   readonly chargeShare?: number | undefined;
   readonly energyMicrojoules?: number | undefined;
+  /** True for authored fixed-loot `charge` rows, which runtime keeps as raw `charges` until first draw/charge. */
+  readonly rawCharge?: boolean | undefined;
   readonly condition?: number | undefined;
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
@@ -1109,6 +1112,7 @@ const recordConsumableCellBin = (params: {
     count,
     entry: { count: boundedCount, charge: normalizedCharge, ...condFields },
     matches: (bin) =>
+      bin.energyMicrojoules === undefined &&
       bin.charge === normalizedCharge &&
       cellBinConditionMatches({ bin, condition, maxCondition, maxInclusive, conditionSupport }),
   });
@@ -1122,9 +1126,7 @@ const quantizeChargeForMode = (
   clampedShare: number,
   chargeMode: ChargeQuantizeMode,
 ): number | undefined =>
-  chargeMode === 'fixedLoot'
-    ? quantizeFixedLootBatteryCharge(registry, itemId, clampedShare)
-    : quantizeBatteryFillShare(registry, itemId, clampedShare);
+  chargeMode === 'fixedLoot' ? undefined : quantizeBatteryFillShare(registry, itemId, clampedShare);
 
 const noteConsumableFill = (
   registry: Registry,
@@ -1730,15 +1732,11 @@ const pushVariantItemStock = (params: {
   readonly condFields: ReturnType<typeof cellBinConditionFields>;
 }): void => {
   const { registry, variant, itemId, effectiveCap, chargeShare, chargeMode, condFields } = params;
-  const energyMicrojoules =
-    chargeMode === 'fixedLoot'
-      ? quantizeFixedLootBatteryCharge(registry, itemId, clampShare(chargeShare ?? 1))
-      : undefined;
   variant.items.push({
     item: itemId,
     count: effectiveCap,
     ...(chargeShare === undefined ? {} : { chargeShare }),
-    ...(energyMicrojoules === undefined ? {} : { energyMicrojoules }),
+    ...(chargeMode === 'fixedLoot' ? { rawCharge: true } : {}),
     ...condFields,
   });
   if (isCableItem(registry, itemId)) {
@@ -2529,6 +2527,7 @@ const creditDirectOptionRow = (
     count: row.count,
     share: row.chargeShare,
     energyMicrojoules: row.energyMicrojoules,
+    chargeMode: row.rawCharge ? 'fixedLoot' : 'fill',
     condition: row.condition,
     maxCondition: row.maxCondition,
     maxInclusive: row.maxInclusive,
@@ -5589,7 +5588,10 @@ const pickLowerChargeBin = (a: ConsumableCellBin, b: ConsumableCellBin): Consuma
   if (a.energyMicrojoules !== undefined && b.energyMicrojoules !== undefined) {
     return a.energyMicrojoules <= b.energyMicrojoules ? a : b;
   }
-  return a.charge <= b.charge ? a : b;
+  if (a.charge !== b.charge) {
+    return a.charge < b.charge ? a : b;
+  }
+  return a.energyMicrojoules === undefined ? b : a;
 };
 
 const lowerCellBin = (a: ConsumableCellBin, b: ConsumableCellBin): ConsumableCellBin => {
@@ -5699,7 +5701,62 @@ const intersectCellBinMaps = (
   return result;
 };
 
-const lowerDamagedBinPair = (ba: DamagedItemBin, bb: DamagedItemBin, take: number): DamagedItemBinInput => {
+interface DescendingConditionEntry {
+  count: number;
+  readonly condition: number;
+  readonly maxCondition?: number | undefined;
+  readonly maxInclusive?: boolean | undefined;
+  readonly conditionSupport?: ConditionSupport | undefined;
+  readonly minRepairCondition: number;
+}
+
+interface AscendingRepairEntry {
+  count: number;
+  readonly repair: number;
+}
+
+const buildDescendingConditionList = (
+  damaged: readonly DamagedItemBin[],
+  pristine: number,
+): DescendingConditionEntry[] => {
+  const list: DescendingConditionEntry[] = damaged
+    .filter((b) => b.count > 0)
+    .map((b) => ({
+      count: b.count,
+      condition: b.condition,
+      maxCondition: b.maxCondition,
+      maxInclusive: b.maxInclusive,
+      conditionSupport: b.conditionSupport,
+      minRepairCondition: b.minRepairCondition ?? b.condition,
+    }));
+  if (pristine > 0) {
+    list.push({ count: pristine, condition: 1, minRepairCondition: 1 });
+  }
+  list.sort(
+    (x, y) =>
+      (y.maxCondition ?? y.condition) - (x.maxCondition ?? x.condition) ||
+      Number(y.maxInclusive !== false) - Number(x.maxInclusive !== false) ||
+      y.condition - x.condition,
+  );
+  return list;
+};
+
+const buildAscendingRepairList = (damaged: readonly DamagedItemBin[], pristine: number): AscendingRepairEntry[] => {
+  const list: AscendingRepairEntry[] = damaged
+    .filter((b) => b.count > 0)
+    .map((b) => ({ count: b.count, repair: b.minRepairCondition ?? b.condition }));
+  if (pristine > 0) {
+    list.push({ count: pristine, repair: 1 });
+  }
+  list.sort((x, y) => x.repair - y.repair);
+  return list;
+};
+
+const lowerConditionEntryPair = (
+  ba: DescendingConditionEntry,
+  bb: DescendingConditionEntry,
+  take: number,
+): DescendingConditionEntry => {
   const aMax = ba.maxCondition ?? ba.condition;
   const bMax = bb.maxCondition ?? bb.condition;
   const aInc = ba.maxInclusive !== false;
@@ -5714,7 +5771,6 @@ const lowerDamagedBinPair = (ba: DamagedItemBin, bb: DamagedItemBin, take: numbe
   } else {
     maxInc = aInc && bInc;
   }
-  const minRepair = Math.max(ba.minRepairCondition ?? ba.condition, bb.minRepairCondition ?? bb.condition);
   const sameSupport =
     ba.condition === bb.condition &&
     aMax === bMax &&
@@ -5726,15 +5782,15 @@ const lowerDamagedBinPair = (ba: DamagedItemBin, bb: DamagedItemBin, take: numbe
     ...(maxCond === minCond ? {} : { maxCondition: maxCond }),
     ...(maxInc ? {} : { maxInclusive: false }),
     ...(sameSupport && ba.conditionSupport ? { conditionSupport: ba.conditionSupport } : {}),
-    ...(minRepair > minCond ? { minRepairCondition: minRepair } : {}),
+    minRepairCondition: Math.max(ba.minRepairCondition, bb.minRepairCondition),
   };
 };
 
-const pairDamagedBinsDescending = (
-  sa: DamagedItemBin[],
-  sb: DamagedItemBin[],
-  out: Map<string, DamagedItemBin[]>,
-): { readonly ia: number; readonly ib: number } => {
+const pairTopConditionDescending = (
+  sa: DescendingConditionEntry[],
+  sb: DescendingConditionEntry[],
+): DescendingConditionEntry[] => {
+  const out: DescendingConditionEntry[] = [];
   let ia = 0;
   let ib = 0;
   while (ia < sa.length && ib < sb.length) {
@@ -5742,7 +5798,7 @@ const pairDamagedBinsDescending = (
     const bb = sb[ib]!;
     const take = Math.min(ba.count, bb.count);
     if (take > 0) {
-      recordDamagedItemBin(out, '~', lowerDamagedBinPair(ba, bb, take));
+      out.push(lowerConditionEntryPair(ba, bb, take));
     }
     if (take === Number.POSITIVE_INFINITY) {
       break;
@@ -5760,40 +5816,108 @@ const pairDamagedBinsDescending = (
       ib += 1;
     }
   }
-  return { ia, ib };
+  return out;
 };
 
-const pairLeftoverDamagedWithPristine = (
-  list: readonly DamagedItemBin[],
-  startIdx: number,
-  availPristine: number,
+const pairBottomRepairAscending = (sa: AscendingRepairEntry[], sb: AscendingRepairEntry[]): AscendingRepairEntry[] => {
+  const out: AscendingRepairEntry[] = [];
+  let ia = 0;
+  let ib = 0;
+  while (ia < sa.length && ib < sb.length) {
+    const ba = sa[ia]!;
+    const bb = sb[ib]!;
+    const take = Math.min(ba.count, bb.count);
+    if (take > 0) {
+      out.push({ count: take, repair: Math.max(ba.repair, bb.repair) });
+    }
+    if (take === Number.POSITIVE_INFINITY) {
+      break;
+    }
+    if (ba.count !== Number.POSITIVE_INFINITY) {
+      ba.count -= take;
+    }
+    if (bb.count !== Number.POSITIVE_INFINITY) {
+      bb.count -= take;
+    }
+    if (ba.count <= 0) {
+      ia += 1;
+    }
+    if (bb.count <= 0) {
+      ib += 1;
+    }
+  }
+  return out;
+};
+
+const emitIntersectedCopyEntry = (params: {
+  readonly entry: DescendingConditionEntry;
+  readonly repair: number;
+  readonly count: number;
+  readonly out: Map<string, DamagedItemBin[]>;
+  readonly pristineRef: { count: number };
+}): void => {
+  const { entry, repair, count, out, pristineRef } = params;
+  if (count <= 0) {
+    return;
+  }
+  if (entry.condition >= 1 && entry.maxInclusive !== false && repair >= 1) {
+    pristineRef.count =
+      pristineRef.count === Number.POSITIVE_INFINITY || count === Number.POSITIVE_INFINITY
+        ? Number.POSITIVE_INFINITY
+        : Math.min(MAX_FINITE_CAP, pristineRef.count + count);
+    return;
+  }
+  const minRepair = Math.max(entry.condition, repair);
+  recordDamagedItemBin(out, '~', {
+    count,
+    condition: entry.condition,
+    maxCondition: entry.maxCondition,
+    maxInclusive: entry.maxInclusive,
+    conditionSupport: entry.conditionSupport,
+    ...(minRepair > entry.condition ? { minRepairCondition: minRepair } : {}),
+  });
+};
+
+const emitFiniteBottomRepairBins = (
+  botBins: readonly AscendingRepairEntry[],
+  infTop: DescendingConditionEntry | undefined,
   out: Map<string, DamagedItemBin[]>,
 ): void => {
-  let rem = availPristine;
-  for (let i = startIdx; i < list.length && rem > 0; i += 1) {
-    const bin = list[i]!;
-    const take = Math.min(bin.count, rem);
-    if (take > 0) {
-      recordDamagedItemBin(out, '~', {
-        count: take,
-        condition: bin.condition,
-        maxCondition: bin.maxCondition,
-        maxInclusive: bin.maxInclusive,
-        conditionSupport: bin.conditionSupport,
-        minRepairCondition: 1,
-      });
+  for (const bot of botBins) {
+    if (bot.count === Number.POSITIVE_INFINITY) {
+      break;
     }
-    if (rem !== Number.POSITIVE_INFINITY) {
-      rem -= take;
+    const baseCond = infTop ? Math.min(infTop.condition, bot.repair) : bot.repair;
+    if (baseCond < 1 || bot.repair < 1) {
+      recordDamagedItemBin(out, '~', {
+        count: bot.count,
+        condition: baseCond,
+        ...(bot.repair > baseCond ? { minRepairCondition: bot.repair } : {}),
+      });
     }
   }
 };
 
-const sortDamagedBinsDesc = (list: readonly DamagedItemBin[]): DamagedItemBin[] =>
-  [...list]
-    .filter((b) => b.count > 0)
-    .sort((x, y) => (y.maxCondition ?? y.condition) - (x.maxCondition ?? x.condition) || y.condition - x.condition)
-    .map((b) => ({ ...b }));
+const intersectInfiniteDamagedCopySets = (
+  topBins: readonly DescendingConditionEntry[],
+  botBins: readonly AscendingRepairEntry[],
+  out: Map<string, DamagedItemBin[]>,
+  pristineRef: { count: number },
+): void => {
+  const infTop = topBins.find((b) => b.count === Number.POSITIVE_INFINITY);
+  const infBot = botBins.find((b) => b.count === Number.POSITIVE_INFINITY);
+  for (const top of topBins) {
+    const repair =
+      top.count === Number.POSITIVE_INFINITY && infBot && infBot.repair >= top.condition
+        ? infBot.repair
+        : top.minRepairCondition;
+    emitIntersectedCopyEntry({ entry: top, repair, count: top.count, out, pristineRef });
+  }
+  if (infBot && (!infTop || infBot.repair < infTop.condition) && infBot.repair < 1) {
+    recordDamagedItemBin(out, '~', { count: Number.POSITIVE_INFINITY, condition: infBot.repair });
+  }
+  emitFiniteBottomRepairBins(botBins, infTop, out);
+};
 
 const intersectTwoDamagedCopySets = (params: {
   readonly aDamaged: readonly DamagedItemBin[];
@@ -5802,16 +5926,39 @@ const intersectTwoDamagedCopySets = (params: {
   readonly bPristine: number;
 }): { readonly pristine: number; readonly damaged: DamagedItemBin[] } => {
   const { aDamaged, aPristine, bDamaged, bPristine } = params;
-  const pristine = Math.min(aPristine, bPristine);
-  const remAPristine = aPristine === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : aPristine - pristine;
-  const remBPristine = bPristine === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : bPristine - pristine;
-  const sa = sortDamagedBinsDesc(aDamaged);
-  const sb = sortDamagedBinsDesc(bDamaged);
+  const topBins = pairTopConditionDescending(
+    buildDescendingConditionList(aDamaged, aPristine),
+    buildDescendingConditionList(bDamaged, bPristine),
+  );
+  const botBins = pairBottomRepairAscending(
+    buildAscendingRepairList(aDamaged, aPristine),
+    buildAscendingRepairList(bDamaged, bPristine),
+  );
   const out = new Map<string, DamagedItemBin[]>();
-  const { ia, ib } = pairDamagedBinsDescending(sa, sb, out);
-  pairLeftoverDamagedWithPristine(sa, ia, remBPristine, out);
-  pairLeftoverDamagedWithPristine(sb, ib, remAPristine, out);
-  return { pristine, damaged: out.get('~') ?? [] };
+  const pristineRef = { count: 0 };
+  if (topBins.some((b) => b.count === Number.POSITIVE_INFINITY)) {
+    intersectInfiniteDamagedCopySets(topBins, botBins, out, pristineRef);
+    return { pristine: pristineRef.count, damaged: out.get('~') ?? [] };
+  }
+  const topAsc = [...topBins].reverse().map((b) => ({ ...b }));
+  const botAsc = botBins.map((b) => ({ ...b }));
+  let it = 0;
+  let ib = 0;
+  while (it < topAsc.length && ib < botAsc.length) {
+    const top = topAsc[it]!;
+    const bot = botAsc[ib]!;
+    const take = Math.min(top.count, bot.count);
+    emitIntersectedCopyEntry({ entry: top, repair: bot.repair, count: take, out, pristineRef });
+    top.count -= take;
+    bot.count -= take;
+    if (top.count <= 0) {
+      it += 1;
+    }
+    if (bot.count <= 0) {
+      ib += 1;
+    }
+  }
+  return { pristine: pristineRef.count, damaged: out.get('~') ?? [] };
 };
 
 const intersectDamagedItemBinMaps = (
@@ -6286,4 +6433,137 @@ export const extractGuaranteedComposedSite = (
   }
   (world as { hasSolidWorld: boolean }).hasSolidWorld = true;
   return world;
+};
+
+/**
+ * Total order over consumable cell bins consistent with both initial draw coverage and post-draw
+ * quantized microjoules (equal charge orders quantized below raw because draw floors raw charges).
+ */
+export const compareCellBinCharge = (a: ConsumableCellBin, b: ConsumableCellBin): number => {
+  if (a.energyMicrojoules !== undefined && b.energyMicrojoules !== undefined) {
+    return a.energyMicrojoules - b.energyMicrojoules;
+  }
+  if (a.charge !== b.charge) {
+    return a.charge - b.charge;
+  }
+  return (b.energyMicrojoules === undefined ? 0 : 1) - (a.energyMicrojoules === undefined ? 0 : 1);
+};
+
+const summarizeToolDamagedBins = (
+  damagedBins: readonly DamagedItemBin[],
+): {
+  readonly hasInfUsable: boolean;
+  readonly hasInfBroken: boolean;
+  readonly finiteBroken: number;
+  readonly finiteUsableDamaged: number;
+} => {
+  let hasInfBroken = false;
+  let finiteBroken = 0;
+  let finiteUsableDamaged = 0;
+  for (const bin of damagedBins) {
+    if (bin.count <= 0) {
+      continue;
+    }
+    const upper = bin.maxCondition ?? bin.condition;
+    if (upper <= 0) {
+      if (bin.count === Number.POSITIVE_INFINITY) {
+        hasInfBroken = true;
+      } else {
+        finiteBroken += bin.count;
+      }
+    } else if (bin.count === Number.POSITIVE_INFINITY) {
+      return { hasInfUsable: true, hasInfBroken, finiteBroken, finiteUsableDamaged };
+    } else {
+      finiteUsableDamaged += bin.count;
+    }
+  }
+  return { hasInfUsable: false, hasInfBroken, finiteBroken, finiteUsableDamaged };
+};
+
+/**
+ * Counts copies of a tool item that can satisfy a quality requirement (`condition > 0`), matching
+ * `crafting.ts`, `indexCraftReach`.
+ */
+export const usableToolCopyCount = (
+  total: number,
+  damagedBins: readonly DamagedItemBin[] | undefined,
+  explicitPristine?: number | undefined,
+): number => {
+  if (total <= 0) {
+    return 0;
+  }
+  if (!damagedBins || damagedBins.length === 0) {
+    return total;
+  }
+  const { hasInfUsable, hasInfBroken, finiteBroken, finiteUsableDamaged } = summarizeToolDamagedBins(damagedBins);
+  if (hasInfUsable) {
+    return Number.POSITIVE_INFINITY;
+  }
+  if (hasInfBroken) {
+    const prist = explicitPristine ?? 0;
+    return prist === Number.POSITIVE_INFINITY
+      ? Number.POSITIVE_INFINITY
+      : Math.min(MAX_FINITE_CAP, prist + finiteUsableDamaged);
+  }
+  return total === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.max(0, total - finiteBroken);
+};
+
+/** Remaining usable (`condition > 0`) tool copies after reserving `reservedTotal` (of which `reservedUsable` require `condition > 0`). */
+export const usableToolCopiesAfterParts = (params: {
+  readonly total: number;
+  readonly damagedBins: readonly DamagedItemBin[] | undefined;
+  readonly explicitPristine?: number | undefined;
+  readonly reservedTotal: number;
+  readonly reservedUsable?: number | undefined;
+}): number => {
+  const { total, damagedBins, explicitPristine, reservedTotal, reservedUsable = 0 } = params;
+  const usable = usableToolCopyCount(total, damagedBins, explicitPristine);
+  if (usable <= 0) {
+    return 0;
+  }
+  const usableLeft =
+    usable === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.max(0, usable - reservedUsable);
+  const totalLeft = total === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.max(0, total - reservedTotal);
+  return Math.min(usableLeft, totalLeft);
+};
+
+export const directUsableToolCount = (world: WorldSources, itemId: string): number => {
+  if (world.replenishingPristineItems.has(itemId)) {
+    return Number.POSITIVE_INFINITY;
+  }
+  return usableToolCopyCount(
+    world.directFiniteItemCaps.get(itemId) ?? 0,
+    world.directDamagedItemBins.get(itemId),
+    world.directPristineItemCaps.get(itemId) ?? 0,
+  );
+};
+
+export const itemCanBeBrokenInWorld = (
+  index: StaticReachabilityIndex,
+  world: WorldSources,
+  itemId: string,
+  extraDamaged?: readonly DamagedItemBin[] | undefined,
+): boolean => {
+  if (world.damagedItemBins.get(itemId)?.some((b) => b.count > 0 && (b.maxCondition ?? b.condition) <= 0)) {
+    return true;
+  }
+  if (extraDamaged?.some((b) => b.count > 0 && (b.maxCondition ?? b.condition) <= 0)) {
+    return true;
+  }
+  for (const bp of index.partBlueprintByFurniture.values()) {
+    for (const slot of bp.slots) {
+      if (
+        (slot.initial?.item === itemId && slot.initial.condition[1] <= 0) ||
+        (slot.failed?.item === itemId && slot.failed.condition[1] <= 0)
+      ) {
+        return true;
+      }
+    }
+  }
+  for (const veh of world.vehicles) {
+    if (cachedVehicleFittingPlan(index, veh).some((fit) => fit.part === itemId && fit.conditionMax <= 0)) {
+      return true;
+    }
+  }
+  return false;
 };
