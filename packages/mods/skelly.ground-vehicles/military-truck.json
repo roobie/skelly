@@ -23114,7 +23114,7 @@
             "qualities": {
               "wrenching": 1
             },
-            "timeGameMinutes": 2
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "battery",
@@ -23133,7 +23133,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "front_wheel",
@@ -23155,7 +23155,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "front_wheel",
@@ -23176,7 +23176,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "middle_wheel",
@@ -23198,7 +23198,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "middle_wheel",
@@ -23219,7 +23219,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "rear_wheel",
@@ -23241,7 +23241,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "rear_wheel",
@@ -23700,7 +23700,7 @@
             "qualities": {
               "wrenching": 1
             },
-            "timeGameMinutes": 2
+            "timeGameMinutes": 4
           },
           "site": {
             "key": "battery",
@@ -23719,7 +23719,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "front_wheel",
@@ -23741,7 +23741,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "front_wheel",
@@ -23762,7 +23762,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "middle_wheel",
@@ -23784,7 +23784,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "middle_wheel",
@@ -23805,7 +23805,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "rear_wheel",
@@ -23827,7 +23827,7 @@
               "jacking": 1,
               "wrenching": 1
             },
-            "timeGameMinutes": 4
+            "timeGameMinutes": 8
           },
           "site": {
             "key": "rear_wheel",
