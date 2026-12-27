@@ -290,9 +290,19 @@ const issuesWith = (
 const indexOf = (blueprint: string, id: string): number =>
   registry.vehicleBlueprints.get(blueprint)!.fittings.findIndex((fitting) => fitting.id === id);
 
-// The bonnet of the light tactical vehicle does not open, and lies over its battery.
+// The light tactical vehicle's bonnet lies over its battery. A bonnet with no hinge can hold one that comes off first,
+// so the cases take the hinge off it.
 describe('validation of a battery and a bonnet that hold each other', () => {
   const car = 'light_tactical_vehicle';
+  const { part } = placesOf(registry, car).bonnet!;
+  const item = registry.items.get(part)!;
+  const { opening: _opening, ...role } = item.vehicle!;
+  const { motion: _motion, ...model } = registry.models.get(item.model!)!;
+  const bolted: Registry = {
+    ...registry,
+    items: new Map(registry.items).set(part, { ...item, vehicle: role }),
+    models: new Map(registry.models).set(item.model!, model),
+  };
   /** Which parts can never come off, and the part each message names as holding it. */
   const held = (issues: ReturnType<typeof issuesWith>) =>
     issues.filter(({ path }) => path === '.fittings').map(({ at, message }) => [at, QUOTED.exec(message)?.[1]]);
@@ -302,12 +312,15 @@ describe('validation of a battery and a bonnet that hold each other', () => {
   ].toSorted(([a], [b]) => (a as number) - (b as number));
 
   it('refuses a bonnet without a hinge that is behind its own battery', () => {
-    expect(held(issuesWith(car, { bonnet: (fitting) => ({ ...fitting, behind: 'battery' }) }))).toEqual(each);
+    expect(issuesWith(car, {}, undefined, bolted)).toEqual([]);
+    const behind = { bonnet: (fitting: FittingDef) => ({ ...fitting, behind: 'battery' }) };
+    expect(held(issuesWith(car, behind, undefined, bolted))).toEqual(each);
   });
 
   it('refuses a battery that rests on the bonnet it is behind', () => {
+    expect(issuesWith(car, {}, undefined, bolted)).toEqual([]);
     const resting = (fitting: FittingDef) => ({ ...fitting, supportedBy: [...fitting.supportedBy, 'bonnet'] });
-    expect(held(issuesWith(car, { battery: resting }))).toEqual(each);
+    expect(held(issuesWith(car, { battery: resting }, undefined, bolted))).toEqual(each);
   });
 });
 

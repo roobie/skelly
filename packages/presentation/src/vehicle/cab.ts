@@ -68,12 +68,14 @@ const pressing = (control: PedalControl, pedals: PedalReading): number => {
 export const pedalClock = ({ control, rest, pressed }: CabModel['pedals'][number], pedals: PedalReading): number =>
   rest + Math.min(1, Math.max(0, pressing(control, pedals))) * (pressed - rest);
 
-/** What the car shows on its gauges, each quantity in its SI unit: speed in metres a second. */
+/** What the car shows on its gauges: speed in metres a second, and the fuel as the share of its tanks that is full. */
 export type GaugeReading = { readonly [Q in Quantity]: number };
 
-/** Each quantity's dial units from the SI unit `GaugeReading` holds it in. */
+/** Each quantity's dial units from the unit `GaugeReading` holds it in. */
 const DIAL_UNITS: { readonly [Q in Quantity]: Readonly<Record<(typeof QUANTITY_UNITS)[Q][number], number>> } = {
   speed: { 'km/h': 3.6 },
+  // biome-ignore lint/style/useNamingConvention: the released quantity's name.
+  fuel_level: { full: 1 },
 };
 
 /** How many of the unit `indicates` is printed in make one of its quantity's SI unit. */

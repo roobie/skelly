@@ -677,6 +677,9 @@ indicates, so a build gets moving pedals and needles from content alone and code
 shows what the drive does with it; a driver's own clutch input would be a scope change, since the drive would then
 answer to it. The speedometer reads what the driven wheels turn the gearbox at, as a mechanical one does, so a spinning
 wheel races it and a locked one stops it (`packages/engine/src/core/vehicleDriveline.ts`, `Powertrain`, `roadSpeed`).
+The fuel needle reads the share of all the tanks that is full, because one needle stands for however many a build fits
+(`packages/engine/src/core/vehicleFuel.ts`, `fuelLevel`). Needles are posed with the rest of the cab, only while the
+car is carried, so a parked and empty car shows them at rest whatever its tanks hold.
 
 The base game drives in first person only (`packages/deadvox/DESIGN.md`, "First person only"). Debugging aids stand
 the camera behind the car, and aim it at the wheel, pedals and gauges
