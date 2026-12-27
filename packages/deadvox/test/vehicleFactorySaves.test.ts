@@ -6,11 +6,17 @@ import { foodMillisecondsAt } from '@skelly/engine/internal/core/food.ts';
 import { savedItemTree } from '@skelly/engine/internal/core/itemTree.ts';
 import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { replayStateFingerprint } from '@skelly/engine/internal/game/inputReplay.ts';
-import { Inventory } from '@skelly/engine/inventory';
+import { Inventory, type Item } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
 import { SessionRestoreError } from '@skelly/engine/session';
 import { copyVehicleWorkPlacement, VehicleParts } from '@skelly/engine/vehicles';
 import { CHUNK } from '@skelly/engine/world';
+import { itemLook } from '@skelly/presentation/internal/render/itemLook.ts';
+import { applyItemStateLook } from '@skelly/presentation/internal/render/itemStateLook.ts';
+import type { ModelLibrary } from '@skelly/presentation/internal/render/models.ts';
+import { WEAR_ATTRIBUTE } from '@skelly/presentation/internal/render/partWear.ts';
+import { VehicleMeshes, vehicleDrawing } from '@skelly/presentation/internal/render/vehicles.ts';
+import { BoxGeometry, Group, Mesh, MeshStandardMaterial, type Object3D } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { carriedAbout } from './parkedPoseSupport.ts';
 import { parkVehicles } from './parkVehicles.ts';
@@ -534,6 +540,99 @@ describe('what a save holds of a vehicle', () => {
     const decoded = await load(snapshot);
     expect(() => createRuntime(decoded)).toThrow('Missing occupied seat');
     expect(() => createRuntime(decoded)).toThrow(SessionRestoreError);
+  });
+});
+
+/** A model copy of one box, its surface the model's first material. */
+const oneBox = (): Group => {
+  const material = new MeshStandardMaterial();
+  material.userData = { itemMaterialIndex: 0 };
+  return new Group().add(new Mesh(new BoxGeometry(), material));
+};
+
+const markBytes = (model: Object3D): number[] =>
+  Array.from((model.children[0] as Mesh).geometry.getAttribute(WEAR_ATTRIBUTE).array);
+
+/** The mark bytes each fitting of a build is drawn with, as a renderer started now draws it. */
+const drawnMarks = (runtime: Runtime, { id }: Parked) => {
+  const copies: Group[] = [];
+  const rendered = new VehicleMeshes(
+    registry,
+    {
+      version: 0,
+      has: () => true,
+      part: () => {
+        const copy = oneBox();
+        copies.push(copy);
+        return copy;
+      },
+      partLook: () => new Group(),
+    } as unknown as ModelLibrary,
+    scale.blockSize,
+  );
+  rendered.sync(runtime.inventory, 0);
+  const build = rendered.groupFor(id)!;
+  const own = copies.filter((copy) => {
+    let node: Object3D | null = copy;
+    while (node && node !== build) {
+      node = node.parent;
+    }
+    return node === build;
+  });
+  const drawn = vehicleDrawing(registry, id, runtime.inventory.vehicles.get(id)!, scale.blockSize);
+  const marks = new Map(
+    drawn.filter(({ model }) => model !== undefined).map(({ fittingId }, at) => [fittingId, markBytes(own[at]!)]),
+  );
+  rendered.dispose();
+  return marks;
+};
+
+/** The mark bytes `item` is drawn with when it is no part of any vehicle. */
+const looseMarks = (item: Item) => {
+  const copy = oneBox();
+  applyItemStateLook(copy, itemLook(registry, item)!, registry);
+  return markBytes(copy);
+};
+
+/** A field's strength is its third byte. */
+const strengthOf = (bytes: readonly number[]) => bytes[2];
+
+describe("a vehicle part's marks through a save", () => {
+  it('are the same on a worn car saved short, which drawing it leaves short', async () => {
+    const runtime = build();
+    const car = park(runtime, 'hatchback', 8, { inputs: { wear: { front_wheel_near: 0.6 } } });
+    const before = drawnMarks(runtime, car);
+    expect(strengthOf(before.get('front_wheel_near')!)).toBeGreaterThan(0);
+    expect(savedOf(runtime, car)).not.toHaveProperty('fittings');
+
+    const resumed = createRuntime(await load(capture(runtime)));
+    expect(drawnMarks(resumed, car)).toEqual(before);
+  });
+
+  it('go with each wheel off its car, loose and onto the other side of another', async () => {
+    const runtime = build();
+    reachAll(runtime);
+    const inputs = { wear: { front_wheel_near: 0.6, front_wheel_far: 0.3 } };
+    const one = park(runtime, 'hatchback', 8, { inputs });
+    const other = park(runtime, 'hatchback', 16, { inputs });
+    const own = [
+      drawnMarks(runtime, one).get('front_wheel_near')!,
+      drawnMarks(runtime, other).get('front_wheel_far')!,
+    ] as const;
+    expect(own[0]).not.toEqual(own[1]);
+
+    const near = takeOff(runtime, one, 'front_wheel_near');
+    const far = takeOff(runtime, other, 'front_wheel_far');
+    expect([looseMarks(near.item), looseMarks(far.item)]).toEqual(own);
+
+    putOn(runtime, one, near, far.item.uid);
+    putOn(runtime, other, far, near.item.uid);
+    const swapped = (session: Runtime) => [
+      drawnMarks(session, other).get('front_wheel_far')!,
+      drawnMarks(session, one).get('front_wheel_near')!,
+    ];
+    expect(swapped(runtime)).toEqual(own);
+    expect(swapped(createRuntime(await load(capture(runtime))))).toEqual(own);
   });
 });
 
