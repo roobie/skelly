@@ -20,7 +20,7 @@ import { carModelOf, copyVehicleWorkPlacement, driverSeatOf, seatRoute, VehicleP
 import { BlockEntities, CHUNK, Chunk, makeScale, type Vec3, World } from '@skelly/engine/world';
 import { createDriver } from '@skelly/presentation/internal/presentation/driver.ts';
 import { contentLookup } from '@skelly/presentation/ui';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { createRapierPort, type RapierPort, type RapierPortState } from '../src/vehicleMotion/rapierPort.ts';
 import { simulationTerrainSource } from '../src/vehicleMotion/terrainSource.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
@@ -203,14 +203,17 @@ const fixture = ({
 } = {}) => {
   const scripted = scriptedPort();
   const world = floorWorld();
-  const port = solver
-    ? createRapierPort({
-        api,
-        registry: content,
-        source: simulationTerrainSource({ terrain: world, blocks: content.blocks, blockSize, minCy: 0 }),
-        gravity: GRAVITY,
-      })
-    : scripted.port;
+  const realPort = () => {
+    const real = createRapierPort({
+      api,
+      registry: content,
+      source: simulationTerrainSource({ terrain: world, blocks: content.blocks, blockSize, minCy: 0 }),
+      gravity: GRAVITY,
+    });
+    onTestFinished(() => real.release());
+    return real;
+  };
+  const port = solver ? realPort() : scripted.port;
   onPort?.(port);
   const hands = {
     keys: NONE,
@@ -1507,8 +1510,12 @@ describe('a car on the game’s own physics', () => {
      */
     const handled = (f: ReturnType<typeof fixture>): boolean => {
       const outcome = door(f);
-      while (f.session.queue.jobs.length > 0) {
+      // Far longer than any door takes to handle, in simulated steps.
+      for (let step = 0; step < 600 && f.session.queue.jobs.length > 0; step++) {
         f.run(STEP);
+      }
+      if (f.session.queue.jobs.length > 0) {
+        throw new Error('The door was never handled');
       }
       return outcome === 'operating' && f.moving();
     };
