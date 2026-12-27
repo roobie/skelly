@@ -184,7 +184,28 @@ interface PackSummary {
 }
 
 const HOLDOUT_PACK_ID = 'skelly.deadvox.scenario.holdout';
-const ORIGIN_PATH_PREFIX = /^([a-zA-Z]+:[^.]+)(.*)$/;
+const ORIGIN_PATH_PREFIX = /^([a-zA-Z]+):([^.\0]+)(.*)$/;
+const DIAGNOSTIC_ORIGIN_SECTIONS: Readonly<Record<string, string>> = {
+  recipe: 'recipes',
+  recipes: 'recipes',
+  item: 'items',
+  items: 'items',
+  entity: 'furniture',
+  furniture: 'furniture',
+  vehicle: 'vehicleBlueprints',
+  vehicleBlueprints: 'vehicleBlueprints',
+};
+
+const formatFallbackDiagnosticPath = (basePath: string, diagPath: string): string => {
+  if (diagPath.length === 0) {
+    return basePath;
+  }
+  if (diagPath.startsWith('.') || diagPath.startsWith('[')) {
+    return `${basePath}${diagPath}`;
+  }
+  const normalized = diagPath.replace(/[:\0]+/g, '.');
+  return basePath.length > 0 ? `${basePath}.${normalized}` : normalized;
+};
 
 const packOfContent = (packs: readonly PackSummary[], source: string | undefined): PackSummary | undefined =>
   packs.find(({ source: root }) => source === root || source?.startsWith(`${root}/`));
@@ -268,15 +289,18 @@ const capabilityToContentIssue = (
 ): ContentIssue => {
   const match = ORIGIN_PATH_PREFIX.exec(diagnostic.path);
   if (match) {
-    const origin = registry.contentOrigins.get(match[1]!);
+    const section = DIAGNOSTIC_ORIGIN_SECTIONS[match[1]!] ?? match[1]!;
+    const origin = registry.contentOrigins.get(`${section}:${match[2]!}`);
     if (origin) {
-      return { source: origin.source, path: origin.path + match[2]!, message: `${prefix}${diagnostic.message}` };
+      const tail = match[3]!;
+      const suffix = tail.startsWith('.') || tail.startsWith('[') ? tail : '';
+      return { source: origin.source, path: origin.path + suffix, message: `${prefix}${diagnostic.message}` };
     }
   }
   const fallback = registry.contentOrigins.get(fallbackOriginKey);
   return {
     source: fallback?.source ?? fallbackOriginKey,
-    path: (fallback?.path ?? '') + diagnostic.path,
+    path: formatFallbackDiagnosticPath(fallback?.path ?? '', diagnostic.path),
     message: `${prefix}${diagnostic.message}`,
   };
 };
