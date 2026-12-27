@@ -119,6 +119,16 @@ describe('block damage foundation', () => {
     });
   });
 
+  it('forgives a rounding error in the sum of a crowd and never in one blow', () => {
+    const { material } = fixture();
+    const kind = 'blunt';
+    const passes = 1 - material.resistance[kind]!;
+    const short = (material.minimumStrength - 1e-12) / passes;
+    expect(bashBlock({ material, damage: 0 }, { kind, strength: short }).outcome).toBe('resisted');
+    const half = { kind, strength: short / 2 };
+    expect(bashBlock({ material, damage: 0 }, half, [half, half]).outcome).toBe('damaged');
+  });
+
   it('reads both stamping passes in scratch, then installs whole columns preserving resident chunks', () => {
     const { world, canonical, wall, rubble } = fixture();
     expect(canonical.getBlock(...stampCell)).toBe(rubble);

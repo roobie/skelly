@@ -1,6 +1,6 @@
 import type { BlockEntities } from './blockEntities.ts';
 import type { Vec3 } from './coords.ts';
-import { type Body, type BodyShape, bodyOverlapsTerrain, type ShapeOf } from './physics.ts';
+import { type Body, type BodyShape, bodyOverlapsTerrain, CONTACT_SKIN, type ShapeOf } from './physics.ts';
 import type { SolidAt } from './raycast.ts';
 import { windowParts } from './windowParts.ts';
 
@@ -58,9 +58,17 @@ export const apertureShapes = (entities: BlockEntities, nonWindowSolid: SolidAt,
         return [...touchedWindows(entities, min, max)].some((entity) => {
           const definition = entities.defOf(entity);
           const head = [...max] as Vec3;
-          head[1] -= definition.window!.passageLeewayMetres / blockSize;
+          const leeway = definition.window!.passageLeewayMetres / blockSize;
+          head[1] -= leeway;
+          const rail = definition.window!.frameWidthBlocks;
+          // The frame's bottom rail is no ledge of its own: a body that steps onto the wall under it would need a
+          // second whole step to clear it, into the top of the opening. So the rail lets by the feet of a body that
+          // fits between the rails, once they are up at its base.
+          const stepsOverSill =
+            basis.height - leeway <= entity.size[1] - 2 * rail && min[1] >= entity.pos[1] - CONTACT_SKIN;
           return windowParts(entity, definition, 1, entities.boardingOf(entity)).some(({ kind, box }) => {
-            if (kind === 'curtain' || (entity.window!.open && kind !== 'frame')) {
+            const bottomRail = kind === 'frame' && box.center[1] + box.size[1] / 2 <= rail + CONTACT_SKIN;
+            if (kind === 'curtain' || (entity.window!.open && kind !== 'frame') || (bottomRail && stepsOverSill)) {
               return false;
             }
             const c = Math.cos(box.rotationY);

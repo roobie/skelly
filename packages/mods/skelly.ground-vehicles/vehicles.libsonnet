@@ -204,10 +204,10 @@ local siteName(id) =
   // kind comes off"): the work, which a place completes with its mount, and the most one person handles by hand. A kind
   // is named for the capability its parts have; `otherHandKilograms` speaks for every part no row names.
   partKinds:: {
-    wheel: { timeGameMinutes: 4, qualities: { wrenching: 1, jacking: 1 }, handKilograms: 200 },
+    wheel: { timeGameMinutes: 8, qualities: { wrenching: 1, jacking: 1 }, handKilograms: 200 },
     // A track is broken at a link and walked off its wheels, far longer work than one wheel's nuts.
     track: { timeGameMinutes: 30, qualities: { wrenching: 1, jacking: 1 }, handKilograms: 120 },
-    battery: { timeGameMinutes: 2, qualities: { wrenching: 1 }, handKilograms: 120 },
+    battery: { timeGameMinutes: 4, qualities: { wrenching: 1 }, handKilograms: 120 },
     bonnet: { timeGameMinutes: 4, qualities: { wrenching: 1 }, handKilograms: 120 },
   },
   otherHandKilograms:: 120,
