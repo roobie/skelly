@@ -177,6 +177,8 @@ export interface ConstructiveBundleQuery {
   readonly requiredSurvivingFurniture?: readonly string[] | undefined;
   readonly requiredVehicleOutcomes?: readonly number[] | undefined;
   readonly requiredVehiclePeels?: readonly { readonly vIdx: number; readonly fitId: string }[] | undefined;
+  readonly requireSurvivingVehicle?: boolean | undefined;
+  readonly requiredSurvivingVehicleFittings?: readonly { readonly vIdx: number; readonly fitId: string }[] | undefined;
 }
 
 export interface ConstructiveBundleWitnessSummary {
@@ -378,6 +380,8 @@ interface InternalEnv {
   readonly requiredSurvivingFurniture?: ReadonlyMap<string, number> | undefined;
   readonly requiredVehicleOutcomes?: readonly number[] | undefined;
   readonly requiredVehiclePeels?: readonly string[] | undefined;
+  readonly requireSurvivingVehicle?: boolean | undefined;
+  readonly requiredSurvivingVehicleFittings?: readonly string[] | undefined;
   readonly cablesNeeded?: number | undefined;
   readonly neededLiquidList?: readonly string[] | undefined;
   readonly trackAllPicks?: boolean | undefined;
@@ -8558,6 +8562,19 @@ const addConditionalBookKeysProtected = (cone: ConeData, protectedKeys: Set<stri
   }
 };
 
+const addVehicleProtectedKeys = (env: InternalEnv, protectedKeys: Set<string>): void => {
+  for (const vIdx of env.requiredVehicleOutcomes ?? []) {
+    protectedKeys.add(`${VEH_OUTCOME_PFX}${vIdx}`);
+  }
+  for (const vpKey of env.requiredVehiclePeels ?? []) {
+    protectedKeys.add(vpKey);
+    protectedKeys.add(`${VEH_PFX}${vpKey.slice(VEH_PEEL_PFX.length)}`);
+  }
+  for (const vKey of env.requiredSurvivingVehicleFittings ?? []) {
+    protectedKeys.add(vKey);
+  }
+};
+
 const addBaseProtectedKeys = (env: InternalEnv, protectedKeys: Set<string>): void => {
   const { cone, state, index } = env;
   addPrefixedKeysProtected(protectedKeys, ITEM_PFX, state.preserveSoleItems);
@@ -8583,13 +8600,7 @@ const addBaseProtectedKeys = (env: InternalEnv, protectedKeys: Set<string>): voi
   addPrefixedKeysProtected(protectedKeys, ITEM_PFX, env.requiredServiceParts?.keys());
   addConditionalBookKeysProtected(cone, protectedKeys);
   addQualityProvidersProtected(index, env.requiredServiceQualities, protectedKeys);
-  for (const vIdx of env.requiredVehicleOutcomes ?? []) {
-    protectedKeys.add(`${VEH_OUTCOME_PFX}${vIdx}`);
-  }
-  for (const vpKey of env.requiredVehiclePeels ?? []) {
-    protectedKeys.add(vpKey);
-    protectedKeys.add(`${VEH_PFX}${vpKey.slice(VEH_PEEL_PFX.length)}`);
-  }
+  addVehicleProtectedKeys(env, protectedKeys);
 };
 
 const addMachineSummaryProtectedKeys = (
@@ -9759,18 +9770,91 @@ const satisfiesBundleServiceAndCables = (env: InternalEnv, s: SearchState): bool
   return cablesNeed <= 0 || totalCablesInStock(env.index, s.stock) >= cablesNeed;
 };
 
-const satisfiesBundleVehicles = (env: InternalEnv, s: SearchState): boolean => {
-  for (const vIdx of env.requiredVehicleOutcomes ?? []) {
-    if ((s.stock.get(`${VEH_OUTCOME_PFX}${vIdx}`) ?? 0) < 1) {
-      return false;
+const collectVehicleTransitivePeelSet = (
+  planById: ReadonlyMap<string, VehicleFittingPlan>,
+  fitIds: readonly string[],
+): Set<string> => {
+  const seen = new Set<string>();
+  const stack = [...fitIds];
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (seen.has(id)) {
+      continue;
+    }
+    seen.add(id);
+    for (const bl of planById.get(id)?.blockedBy ?? []) {
+      stack.push(bl);
     }
   }
-  for (const vpKey of env.requiredVehiclePeels ?? []) {
-    if ((s.stock.get(vpKey) ?? 0) < 1) {
+  return seen;
+};
+
+const fittingSurvivesPeelSet = (params: {
+  readonly env: InternalEnv;
+  readonly s: SearchState;
+  readonly vIdx: number;
+  readonly planById: ReadonlyMap<string, VehicleFittingPlan>;
+  readonly peelSet: ReadonlySet<string>;
+  readonly fit: VehicleFittingPlan;
+}): boolean => {
+  const { env, s, vIdx, planById, peelSet, fit } = params;
+  if (peelSet.has(fit.id)) {
+    return false;
+  }
+  const total = s.stock.get(`${VEH_OUTCOME_PFX}${vIdx}`) ?? 0;
+  const vKey = `${VEH_PFX}${vIdx}:${fit.id}`;
+  const rem = fit.removable && env.cone.coneVehicleKeys.has(vKey) ? (s.stock.get(vKey) ?? 0) : total;
+  if (rem < 1) {
+    return false;
+  }
+  const blockersOfFit = collectVehicleTransitivePeelSet(planById, fit.blockedBy);
+  for (const pId of peelSet) {
+    if (!blockersOfFit.has(pId)) {
+      continue;
+    }
+    const pFit = planById.get(pId);
+    const pKey = `${VEH_PFX}${vIdx}:${pId}`;
+    const pRem = pFit?.removable && env.cone.coneVehicleKeys.has(pKey) ? (s.stock.get(pKey) ?? 0) : total;
+    if (rem <= pRem) {
       return false;
     }
   }
   return true;
+};
+
+const vehicleOutcomeSurvivesPeels = (env: InternalEnv, s: SearchState, vIdx: number): boolean => {
+  const veh = env.world.vehicles[vIdx];
+  if (!veh) {
+    return false;
+  }
+  const plan = cachedVehicleFittingPlan(env.index, veh);
+  const planById = new Map(plan.map((f) => [f.id, f]));
+  const pfx = `${VEH_PEEL_PFX}${vIdx}:`;
+  const reqFitIds = (env.requiredVehiclePeels ?? []).filter((k) => k.startsWith(pfx)).map((k) => k.slice(pfx.length));
+  const peelSet = collectVehicleTransitivePeelSet(planById, reqFitIds);
+  const vPfx = `${VEH_PFX}${vIdx}:`;
+  const reqSurviving = (env.requiredSurvivingVehicleFittings ?? [])
+    .filter((k) => k.startsWith(vPfx))
+    .map((k) => k.slice(vPfx.length));
+  if (reqSurviving.length > 0) {
+    return reqSurviving.every((fitId) => {
+      const fit = planById.get(fitId);
+      return fit !== undefined && fittingSurvivesPeelSet({ env, s, vIdx, planById, peelSet, fit });
+    });
+  }
+  return plan.some((fit) => fittingSurvivesPeelSet({ env, s, vIdx, planById, peelSet, fit }));
+};
+
+const satisfiesBundleVehicles = (env: InternalEnv, s: SearchState): boolean => {
+  const outcomes = env.requiredVehicleOutcomes ?? [];
+  if (!outcomes.every((vIdx) => (s.stock.get(`${VEH_OUTCOME_PFX}${vIdx}`) ?? 0) >= 1)) {
+    return false;
+  }
+  if (!(env.requiredVehiclePeels ?? []).every((vpKey) => (s.stock.get(vpKey) ?? 0) >= 1)) {
+    return false;
+  }
+  const needSurviving = Boolean(env.requireSurvivingVehicle) || (env.requiredSurvivingVehicleFittings?.length ?? 0) > 0;
+  return !needSurviving || outcomes.every((vIdx) => vehicleOutcomeSurvivesPeels(env, s, vIdx));
 };
 
 const satisfiesBundle = (env: InternalEnv, s: SearchState): boolean => {
@@ -12687,10 +12771,46 @@ const seedBundleServiceDeficits = (params: {
   });
 };
 
+const seedSurvivingVehicleOutcomeDeficit = (
+  env: InternalEnv,
+  s: SearchState,
+  vIdx: number,
+  addSeed: (k: string) => void,
+): void => {
+  const needSurviving = Boolean(env.requireSurvivingVehicle) || (env.requiredSurvivingVehicleFittings?.length ?? 0) > 0;
+  if (!(needSurviving && (s.stock.get(`${VEH_OUTCOME_PFX}${vIdx}`) ?? 0) >= 1)) {
+    return;
+  }
+  if (vehicleOutcomeSurvivesPeels(env, s, vIdx)) {
+    return;
+  }
+  addSeed(`${VEH_OUTCOME_PFX}${vIdx}`);
+  const veh = env.world.vehicles[vIdx];
+  if (!veh) {
+    return;
+  }
+  const plan = cachedVehicleFittingPlan(env.index, veh);
+  const planById = new Map(plan.map((f) => [f.id, f]));
+  const pfx = `${VEH_PEEL_PFX}${vIdx}:`;
+  const reqFitIds = (env.requiredVehiclePeels ?? []).filter((k) => k.startsWith(pfx)).map((k) => k.slice(pfx.length));
+  const peelSet = collectVehicleTransitivePeelSet(planById, reqFitIds);
+  for (const pId of peelSet) {
+    addSeed(`${VEH_PEEL_PFX}${vIdx}:${pId}`);
+  }
+  for (const fit of plan) {
+    const vKey = `${VEH_PFX}${vIdx}:${fit.id}`;
+    if (!peelSet.has(fit.id) && fit.removable && env.cone.coneVehicleKeys.has(vKey)) {
+      addSeed(vKey);
+    }
+  }
+};
+
 const seedBundleVehicleDeficits = (env: InternalEnv, s: SearchState, addSeed: (k: string) => void): void => {
   for (const vIdx of env.requiredVehicleOutcomes ?? []) {
     if ((s.stock.get(`${VEH_OUTCOME_PFX}${vIdx}`) ?? 0) < 1) {
       addSeed(`${VEH_OUTCOME_PFX}${vIdx}`);
+    } else {
+      seedSurvivingVehicleOutcomeDeficit(env, s, vIdx, addSeed);
     }
   }
   for (const vpKey of env.requiredVehiclePeels ?? []) {
@@ -13696,6 +13816,8 @@ interface PreparedBundleShape {
   readonly reqSurvivingFurniture: ReadonlyMap<string, number>;
   readonly reqVehicleOutcomes: readonly number[];
   readonly reqVehiclePeels: readonly string[];
+  readonly requireSurvivingVehicle: boolean;
+  readonly reqSurvivingVehicleFittings: readonly string[];
   readonly neededLiquidList: readonly string[];
   readonly finiteLiquidList: readonly string[];
   readonly baseCone: ConeData;
@@ -13755,6 +13877,8 @@ const buildBundleShapeBaseEnv = (params: {
   requiredSurvivingFurniture: params.shape.reqSurvivingFurniture,
   requiredVehicleOutcomes: params.shape.reqVehicleOutcomes,
   requiredVehiclePeels: params.shape.reqVehiclePeels,
+  requireSurvivingVehicle: params.shape.requireSurvivingVehicle,
+  requiredSurvivingVehicleFittings: params.shape.reqSurvivingVehicleFittings,
   cablesNeeded: params.cablesNeeded,
   neededLiquidList: params.shape.finiteLiquidList,
   trackAllPicks: params.trackAllPicks,
@@ -14733,7 +14857,11 @@ export const createConstructiveBundleSession = (session: {
     const reqVehiclePeels = [
       ...new Set((query.requiredVehiclePeels ?? []).map((p) => `${VEH_PEEL_PFX}${p.vIdx}:${p.fitId}`)),
     ].sort(compareCodeUnits);
-    const shapeKey = `${serializeCountMap(reqEntities)}|${query.cablesNeeded > 0 ? 1 : 0}|${finiteLiquidList.join(',')}|${serializeCountMap(reqServiceParts)}|${reqsKey}|${qualsKey}|${serializeCountMap(reqSurvivingFurniture)}|${reqVehicleOutcomes.join(',')}|${reqVehiclePeels.join(',')}`;
+    const reqSurvivingVehicleFittings = [
+      ...new Set((query.requiredSurvivingVehicleFittings ?? []).map((p) => `${VEH_PFX}${p.vIdx}:${p.fitId}`)),
+    ].sort(compareCodeUnits);
+    const requireSurvivingVehicle = Boolean(query.requireSurvivingVehicle);
+    const shapeKey = `${serializeCountMap(reqEntities)}|${query.cablesNeeded > 0 ? 1 : 0}|${finiteLiquidList.join(',')}|${serializeCountMap(reqServiceParts)}|${reqsKey}|${qualsKey}|${serializeCountMap(reqSurvivingFurniture)}|${reqVehicleOutcomes.join(',')}|${reqVehiclePeels.join(',')}|${requireSurvivingVehicle ? 1 : 0}|${reqSurvivingVehicleFittings.join(',')}`;
     let shape = shapes.get(shapeKey);
     if (shape) {
       return shape;
@@ -14767,6 +14895,8 @@ export const createConstructiveBundleSession = (session: {
       requiredSurvivingFurniture: reqSurvivingFurniture,
       requiredVehicleOutcomes: reqVehicleOutcomes,
       requiredVehiclePeels: reqVehiclePeels,
+      requireSurvivingVehicle,
+      requiredSurvivingVehicleFittings: reqSurvivingVehicleFittings,
       cablesNeeded: query.cablesNeeded > 0 ? 1 : 0,
       neededLiquidList: finiteLiquidList,
     };
@@ -14780,6 +14910,8 @@ export const createConstructiveBundleSession = (session: {
       reqSurvivingFurniture,
       reqVehicleOutcomes,
       reqVehiclePeels,
+      requireSurvivingVehicle,
+      reqSurvivingVehicleFittings,
       neededLiquidList: finiteLiquidList,
       finiteLiquidList,
       baseCone,
@@ -15040,6 +15172,10 @@ export const solveConstructiveBundle = (query: ConstructiveBundleQuery): Constru
     requiredVehicleOutcomes: [...new Set(query.requiredVehicleOutcomes ?? [])].sort((a, b) => a - b),
     requiredVehiclePeels: [
       ...new Set((query.requiredVehiclePeels ?? []).map((p) => `${VEH_PEEL_PFX}${p.vIdx}:${p.fitId}`)),
+    ].sort(compareCodeUnits),
+    requireSurvivingVehicle: Boolean(query.requireSurvivingVehicle),
+    requiredSurvivingVehicleFittings: [
+      ...new Set((query.requiredSurvivingVehicleFittings ?? []).map((p) => `${VEH_PFX}${p.vIdx}:${p.fitId}`)),
     ].sort(compareCodeUnits),
     cablesNeeded,
     neededLiquidList: finiteLiquidList,

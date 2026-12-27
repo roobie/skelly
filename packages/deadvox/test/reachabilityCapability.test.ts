@@ -3986,20 +3986,36 @@ describe('runtime-faithful capability validation', () => {
     registry.scenarios.clear();
 
     // (a) Vacant vehicle mount missing service quality vs tool present.
-    const sampleVeh = structuredClone(baseline.items.get('starter_motor_light')!.vehicle!);
-    putItem(
-      registry,
-      materialItem('fixture_vac_part', { vehicle: { ...structuredClone(sampleVeh), mount: 'fixture_vac_mount' } }),
-    );
+    const {
+      car: vacCar,
+      wheelItem: vacWheelItem,
+      bareFit: vacBareFit,
+      vehBase: vacVehBase,
+    } = fixtureLightVehicleKit(registry, 'fixture_vac_mount');
+    const { drive: _vacNoDrive, ...vacCleanFit } = vacBareFit;
+    registry.items.set('fixture_vac_frame', {
+      ...vacWheelItem,
+      id: 'fixture_vac_frame',
+      vehicle: { ...vacVehBase, mount: undefined, capabilities: ['light'], group: undefined },
+    });
+    registry.items.set('fixture_vac_part', {
+      ...vacWheelItem,
+      id: 'fixture_vac_part',
+      vehicle: { ...vacVehBase, mount: 'fixture_vac_mount', capabilities: ['light'], group: undefined },
+    });
     putItem(registry, materialItem('fixture_vac_tool', { category: 'tool', tool: { qualities: { fixturevacq: 1 } } }));
-    const sampleBp = structuredClone(baseline.vehicleBlueprints.values().next().value!);
-    const sampleFit = structuredClone(sampleBp.fittings[0]!);
     registry.vehicleBlueprints.set('fixture_vac_bp', {
-      ...sampleBp,
+      ...vacCar,
       id: 'fixture_vac_bp',
       fittings: [
         {
-          ...sampleFit,
+          ...vacCleanFit,
+          id: 'frame',
+          part: 'fixture_vac_frame',
+          supportedBy: [],
+        },
+        {
+          ...vacCleanFit,
           id: 'vac_slot',
           part: 'fixture_vac_part',
           supportedBy: [],
@@ -4007,6 +4023,7 @@ describe('runtime-faithful capability validation', () => {
         },
       ],
     });
+    expect(vehicleContentIssues(registry)).toEqual([]);
 
     // (b) Empty pourable vessel with compatible dry generator but NO reachable gasoline vs filled gasoline source.
     putPowerDevice(registry, {
@@ -14456,31 +14473,37 @@ describe('runtime-faithful capability validation', () => {
   it('gates stowed cargo, tank fuel, and vacant mount sinks behind tool-gated shut non-opening covers', () => {
     const registry = fresh();
     setProgression(registry, { practicePerLevel: 5, attributes: undefined });
-    const car = structuredClone(baseline.vehicleBlueprints.get('hatchback')!);
-    const wheelFit = car.fittings.find(
-      (f) => f.service && baseline.items.get(f.part)!.vehicle!.capabilities.includes('wheel'),
-    )!;
+    const { car, wheelItem, bareFit: rawBareFit, vehBase: closedVehBase, mountId } = fixtureLightVehicleKit(registry);
     const engineFit = car.fittings.find((f) => baseline.items.get(f.part)!.vehicle!.engine !== undefined)!;
-    const wheelItem = baseline.items.get(wheelFit.part)!;
     const engineFuel = baseline.items.get(engineFit.part)!.vehicle!.engine!.fuel;
-    const { stowed: _kit, service: _noService, ...bareFit } = wheelFit;
-    const mountId = wheelFit.service!.mount;
-    const { service: _noPartSvc, addon: _noAddon, opening: _noOpen, ...closedVehBase } = wheelItem.vehicle!;
+    const { drive: _noDrive, ...bareFit } = rawBareFit;
+    const {
+      site: _noEngSite,
+      drive: _noEngDrive,
+      stowed: _noEngStowed,
+      service: _noEngService,
+      ...cleanEngineFit
+    } = engineFit;
+    registry.vehicleMounts.set('fixture_cg_vac_mount', {
+      id: 'fixture_cg_vac_mount',
+      name: 'fixture_cg_vac_mount',
+      capability: 'light',
+    });
 
     registry.items.set('fixture_cg_panel', {
       ...wheelItem,
       id: 'fixture_cg_panel',
-      vehicle: { ...closedVehBase, mount: mountId, capabilities: ['light'], group: 'cg_panel' },
+      vehicle: { ...closedVehBase, mount: mountId, capabilities: ['light'], group: undefined },
     });
     registry.items.set('fixture_cg_tray', {
       ...wheelItem,
       id: 'fixture_cg_tray',
-      vehicle: { ...closedVehBase, mount: undefined, capabilities: ['light'], group: 'cg_tray' },
+      vehicle: { ...closedVehBase, mount: undefined, capabilities: ['light'], group: undefined },
     });
     registry.items.set('fixture_cg_tank', {
       ...wheelItem,
       id: 'fixture_cg_tank',
-      vehicle: { ...closedVehBase, mount: undefined, capabilities: ['fuel'], group: 'cg_tank' },
+      vehicle: { ...closedVehBase, mount: undefined, capabilities: ['fuel'], group: undefined },
       vessel: {
         capacityMicrolitres: 1000,
         accepts: [engineFuel],
@@ -14491,7 +14514,7 @@ describe('runtime-faithful capability validation', () => {
     registry.items.set('fixture_cg_spare', {
       ...wheelItem,
       id: 'fixture_cg_spare',
-      vehicle: { ...closedVehBase, mount: 'fixture_cg_vac_mount', capabilities: ['light'], group: 'cg_spare' },
+      vehicle: { ...closedVehBase, mount: 'fixture_cg_vac_mount', capabilities: ['light'], group: undefined },
     });
     putItem(registry, materialItem('fixture_cg_cargo'));
     putItem(
@@ -14509,7 +14532,7 @@ describe('runtime-faithful capability validation', () => {
       ...car,
       id: 'fixture_cg_bp',
       fittings: [
-        { ...engineFit, id: 'eng', supportedBy: [] },
+        { ...cleanEngineFit, id: 'eng', supportedBy: [] },
         {
           ...bareFit,
           id: 'cover',
@@ -14542,6 +14565,7 @@ describe('runtime-faithful capability validation', () => {
         },
       ],
     });
+    expect(vehicleContentIssues(registry).filter((i) => !i.path.includes('.stowed.'))).toEqual([]);
     putRecipe(
       registry,
       plainRecipe('fixture_cg_train', 'fixture_cg_train_out', {
@@ -16705,6 +16729,34 @@ describe('runtime-faithful capability validation', () => {
       fittings: [
         {
           ...bareFit,
+          id: 'frame',
+          part: 'fixture_vs_panel',
+          supportedBy: [],
+        },
+        {
+          ...bareFit,
+          id: 'cover',
+          part: 'fixture_vs_panel',
+          supportedBy: [],
+          service: { mount: mountId, timeGameMinutes: gameMinutes(1), qualities: { fixturevscov: 1 } },
+        },
+        {
+          ...bareFit,
+          id: 'vac_site',
+          part: 'fixture_vs_spare',
+          supportedBy: [],
+          behind: 'cover',
+          service: { mount: 'fixture_vs_mount', timeGameMinutes: gameMinutes(1), qualities: { fixturevsinst: 1 } },
+        },
+      ],
+    });
+    // Last-cover negative control: once vac_site is absent, peeling cover removes the last part and ends the vehicle.
+    registry.vehicleBlueprints.set('fixture_vs_last_cover_bp', {
+      ...car,
+      id: 'fixture_vs_last_cover_bp',
+      fittings: [
+        {
+          ...bareFit,
           id: 'cover',
           part: 'fixture_vs_panel',
           supportedBy: [],
@@ -16772,6 +16824,20 @@ describe('runtime-faithful capability validation', () => {
         ],
       }),
     );
+    registry.layouts.set(
+      'site_vs_last_cover',
+      simpleLayout('site_vs_last_cover', 'fixture_vs_plain_tpl', {
+        vehicles: [
+          {
+            blueprint: 'fixture_vs_last_cover_bp',
+            placementKey: 'vvs3',
+            position: [0, 0, 0],
+            facing: 'n',
+            removed: ['vac_site'],
+          },
+        ],
+      }),
+    );
     const scope = new Set<string>();
 
     // Exclusive roll drops EITHER spare OR cover-removal wrench: no single branch can install the spare.
@@ -16803,6 +16869,24 @@ describe('runtime-faithful capability validation', () => {
     );
     expect(coAvailable.unproven).toEqual([]);
     expect(checkSourceSinkLints(registry, coAvailable, { recipes: scope }).map(({ path }) => path)).not.toContain(
+      'items:fixture_vs_spare',
+    );
+
+    // Last-cover negative control: peeling the sole remaining cover ends the vehicle, leaving no site to fit the spare.
+    const lastCoverEnds = checkStartReachability(
+      registry,
+      minimalStart('vs_last_cover', 'site_vs_last_cover', {
+        recipes: [],
+        kit: pileKit([
+          { id: 'it', item: 'fixture_vs_inst_tool', count: 1 },
+          { id: 'sp', item: 'fixture_vs_spare', count: 1 },
+          { id: 'wr', item: 'fixture_vs_wrench', count: 1 },
+        ]),
+      }),
+      { sites: new Set(['site_vs_last_cover']), recipes: scope },
+    );
+    expect(lastCoverEnds.unproven).toEqual([]);
+    expect(checkSourceSinkLints(registry, lastCoverEnds, { recipes: scope }).map(({ path }) => path)).toContain(
       'items:fixture_vs_spare',
     );
   });
