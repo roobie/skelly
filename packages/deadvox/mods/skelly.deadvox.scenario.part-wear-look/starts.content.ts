@@ -23,6 +23,23 @@ const loose = conditions.flatMap((condition, index) => {
   }));
 });
 
+// Beside the player: small spares, a factory-clean door, a part worn to nothing and the tools for work on the car
+// there.
+const nearby = [
+  ...[1, 0.2, 0.05].map((condition, index) => ({
+    id: `headlamp_${index}`,
+    item: 'car_headlamp',
+    condition,
+    destination: pile(18, -4),
+  })),
+  { id: 'clean_door', item: 'saloon_front_door', condition: 1, destination: pile(19, -6) },
+  // The same part and condition as the badly damaged one in the row.
+  { id: 'twin_door', item: 'saloon_front_door', condition: 0.2, destination: pile(17, -6) },
+  { id: 'spent_seat', item: 'front_seat', condition: 0, destination: pile(17, -4) },
+  { id: 'wrench', item: 'wrench', condition: 1, destination: pile(21, -1) },
+  { id: 'jack', item: 'scissor_jack', condition: 1, destination: pile(21, -1) },
+];
+
 export default {
   starts: [
     notSiteDefault(
@@ -34,10 +51,11 @@ export default {
         kit: [
           ...fixtureBase.kit,
           ...loose,
+          ...nearby,
           {
-            // The same part as the badly damaged one lying out.
-            id: 'spare_door',
-            item: 'saloon_front_door',
+            // A spare light enough to throw.
+            id: 'spare_lamp',
+            item: 'car_headlamp',
             condition: 0.2,
             destination: { kind: 'hand', role: 'dominant' },
           },

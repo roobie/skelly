@@ -7,5 +7,10 @@ export default packManifest({
   tier: 'scenario',
   optIn: true,
   content: ['layouts', 'starts'],
-  dependencies: dependencies(['skelly.ground-vehicles']),
+  dependencies: dependencies([
+    'skelly.deadvox.buildings',
+    'skelly.deadvox.site-generation',
+    'skelly.deadvox.work-sites',
+    'skelly.ground-vehicles',
+  ]),
 });

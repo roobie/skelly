@@ -9,10 +9,12 @@ read_if:
 Open the [start](/?start-mod=skelly.deadvox.scenario.part-wear-look#{debug:true}).
 
 Mid-morning on a hardstand, five saloons stand side by side from pristine to ruined, with a loose door, wheel and seat
-of the same condition near each and a loose windscreen at both ends. A badly damaged door is in your hand. You start
-on the sunlit side of the row. Behind you stand two cargo trucks, a tactical vehicle and a crane truck. Past one end of
-the row, a mixed pair of saloons and two ruined cars of other colours stand apart. See `layouts.content.ts` and
-`starts.content.ts`.
+of the same condition near each and a loose windscreen at both ends. You start on the sunlit side of the row, with a
+badly damaged headlamp in your hand to throw. Next to you are small spares, a factory-clean and a badly damaged door,
+tools, and a worn saloon with one clean replacement door and its bonnet up to start work on. Behind you stand two cargo trucks, a
+tactical vehicle and a crane truck. Past one end of the row, a mixed pair of saloons and two ruined cars of other
+colours stand apart, and farther out is a vehicle shed whose wrecks wear as the world draws them. See
+`layouts.content.ts` and `starts.content.ts`.
 
 Judge by eye:
 

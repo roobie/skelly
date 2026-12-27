@@ -206,13 +206,85 @@
           "item": "saloon_windscreen"
         },
         {
+          "condition": 1,
+          "destination": {
+            "kind": "pile",
+            "pos": [36, 43, -8]
+          },
+          "id": "headlamp_0",
+          "item": "car_headlamp"
+        },
+        {
+          "condition": 0.2,
+          "destination": {
+            "kind": "pile",
+            "pos": [36, 43, -8]
+          },
+          "id": "headlamp_1",
+          "item": "car_headlamp"
+        },
+        {
+          "condition": 0.05,
+          "destination": {
+            "kind": "pile",
+            "pos": [36, 43, -8]
+          },
+          "id": "headlamp_2",
+          "item": "car_headlamp"
+        },
+        {
+          "condition": 1,
+          "destination": {
+            "kind": "pile",
+            "pos": [38, 43, -12]
+          },
+          "id": "clean_door",
+          "item": "saloon_front_door"
+        },
+        {
+          "condition": 0.2,
+          "destination": {
+            "kind": "pile",
+            "pos": [34, 43, -12]
+          },
+          "id": "twin_door",
+          "item": "saloon_front_door"
+        },
+        {
+          "condition": 0,
+          "destination": {
+            "kind": "pile",
+            "pos": [34, 43, -8]
+          },
+          "id": "spent_seat",
+          "item": "front_seat"
+        },
+        {
+          "condition": 1,
+          "destination": {
+            "kind": "pile",
+            "pos": [42, 43, -2]
+          },
+          "id": "wrench",
+          "item": "wrench"
+        },
+        {
+          "condition": 1,
+          "destination": {
+            "kind": "pile",
+            "pos": [42, 43, -2]
+          },
+          "id": "jack",
+          "item": "scissor_jack"
+        },
+        {
           "condition": 0.2,
           "destination": {
             "kind": "hand",
             "role": "dominant"
           },
-          "id": "spare_door",
-          "item": "saloon_front_door"
+          "id": "spare_lamp",
+          "item": "car_headlamp"
         }
       ],
       "recipes": [
