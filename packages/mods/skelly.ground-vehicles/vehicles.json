@@ -189086,7 +189086,7 @@
         },
         "bonnet": {
           "gone": 0.29999999999999999,
-          "openWhenGone": ["battery", "power"],
+          "openWhenGone": ["power"],
           "standsOpen": 0.20000000000000001
         },
         "entry": {
@@ -189152,7 +189152,7 @@
         },
         "bonnet": {
           "gone": 0.29999999999999999,
-          "openWhenGone": ["battery", "power"],
+          "openWhenGone": ["power"],
           "standsOpen": 0.20000000000000001
         },
         "entry": {
@@ -189218,7 +189218,7 @@
         },
         "bonnet": {
           "gone": 0.29999999999999999,
-          "openWhenGone": ["battery", "power"],
+          "openWhenGone": ["power"],
           "standsOpen": 0.20000000000000001
         },
         "entry": {

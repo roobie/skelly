@@ -1070,7 +1070,7 @@ local cabOverBeam(wheel, arch) = {
     seat: { gone: 0.25 },
     entry: { gone: 0.25, standsOpen: 0.35 },
     light: { gone: 0.45 },
-    bonnet: { gone: 0.3, standsOpen: 0.2, openWhenGone: ['battery', 'power'] },
+    bonnet: { gone: 0.3, standsOpen: 0.2, openWhenGone: ['power'] },
     wing: { gone: 0.2 },
     mirror: { gone: 0.5 },
     radiator: { gone: 0.4 },

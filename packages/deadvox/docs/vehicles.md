@@ -749,6 +749,9 @@ The Gauntlet's wrecks are not yet these but furniture with a vehicle's look, unt
   to start it and seats a driver who can get in, before anything is taken off. A state that could take so much that no
   build is left is refused too, from the worst any draw can do rather than from drawing. See
   `packages/engine/src/core/parkedVehicles.ts`, `parkedVehicleIssues`.
+- **A cover stands open where what lay behind it is gone,** since whoever took it left the cover so, and one whose part
+  never lay under it stays as it was left. A state also opens a cover for the loss of a group it names, as a bonnet's
+  row does for the engine, which no content writes behind it.
 - **A wreck without wheels is built lying,** lower than it was placed, so it needs nothing saved and no part of the
   world loaded. It is taken to stand on a flat floor.
 - **World setup decides once which parts stand open,** and the sky, the session and the benchmarks read that answer, so
