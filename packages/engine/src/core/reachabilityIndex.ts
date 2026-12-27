@@ -362,6 +362,7 @@ export interface VehicleDrawOutcome {
 export interface VehicleDrawOutcomesResult {
   readonly outcomes: readonly VehicleDrawOutcome[];
   readonly truncated: boolean;
+  readonly drawVisits: number;
 }
 
 /** Mirrors runtime `vehiclePartJob.ts` hand-lifting gate while tolerating model-free test fixtures. */
@@ -1467,12 +1468,13 @@ const enumerateCandidateDrawGoneSets = (params: {
   readonly allMustSet: ReadonlySet<VehicleDrawUnit>;
   readonly mustChoices: readonly VehicleDrawUnit[];
   readonly usefulBlockers: readonly VehicleDrawUnit[];
-}): { readonly goneSets: readonly ReadonlySet<string>[]; readonly truncated: boolean } => {
+}): { readonly goneSets: readonly ReadonlySet<string>[]; readonly truncated: boolean; readonly drawVisits: number } => {
   const { blueprint, alwaysGone, allMustSet, mustChoices, usefulBlockers } = params;
   const ordered = orderUsefulBlockersByCascade(blueprint, alwaysGone, usefulBlockers);
   const seen = new Map<string, ReadonlySet<string>>();
   const visitedPrefixes = new Set<string>();
   let steps = 0;
+  let drawVisits = 0;
   let truncated = false;
   const recordGone = (gone: ReadonlySet<string>): void => {
     const key = goneSetKey(gone);
@@ -1487,10 +1489,12 @@ const enumerateCandidateDrawGoneSets = (params: {
   };
   const emitDrawAtLeaf = (currentGone: ReadonlySet<string>, hasMust: boolean): void => {
     if (mustChoices.length === 0 || hasMust) {
+      drawVisits += 1;
       recordGone(currentGone);
       return;
     }
     for (const m of mustChoices) {
+      drawVisits += 1;
       recordGone(fallenWith(blueprint.fittings, [...currentGone, ...m.fittings]));
       if (truncated) {
         return;
@@ -1501,6 +1505,7 @@ const enumerateCandidateDrawGoneSets = (params: {
     if (truncated) {
       return;
     }
+    drawVisits += 1;
     const idx = advanceImpliedBlockerIndex({ ordered, allMustSet, currentGone, hasMust, startIdx });
     if (idx === ordered.length) {
       emitDrawAtLeaf(currentGone, hasMust);
@@ -1525,7 +1530,7 @@ const enumerateCandidateDrawGoneSets = (params: {
     walk(idx + 1, nextGone, hasMust || unitIsMust);
   };
   walk(0, alwaysGone, false);
-  return { goneSets: [...seen.values()], truncated };
+  return { goneSets: [...seen.values()], truncated, drawVisits };
 };
 
 const selectMustTakeChoices = (params: {
@@ -1585,13 +1590,16 @@ const selectMustTakeChoices = (params: {
 export const vehicleDrawOutcomes = (registry: Registry, spec: VehicleFittingSpec): VehicleDrawOutcomesResult => {
   const blueprint = registry.vehicleBlueprints.get(spec.blueprint);
   if (!blueprint) {
-    return { outcomes: [], truncated: false };
+    return { outcomes: [], truncated: false, drawVisits: 0 };
   }
   const baseSpecKey = vehicleFittingSpecKey(spec);
   const stateDef = spec.state === undefined ? undefined : registry.vehicleStates.get(spec.state);
   if (!stateDef) {
     const gone = fallenWith(blueprint.fittings, spec.removed ?? []);
-    return buildConcreteVehicleOutcomes({ registry, spec, baseSpecKey, blueprint, stateDef: undefined, gone });
+    return {
+      ...buildConcreteVehicleOutcomes({ registry, spec, baseSpecKey, blueprint, stateDef: undefined, gone }),
+      drawVisits: 1,
+    };
   }
   const { units, goneByHand } = vehicleStateDrawInfo(registry, stateDef, blueprint, spec);
   const alwaysGoneUnits = units.filter((u) => (stateDef.groups[u.group]?.gone ?? 0) >= 1);
@@ -1632,7 +1640,11 @@ export const vehicleDrawOutcomes = (registry: Registry, spec: VehicleFittingSpec
     addonObstructorsByHost,
     serviceableHostIds,
   });
-  const { goneSets, truncated: goneTruncated } = enumerateCandidateDrawGoneSets({
+  const {
+    goneSets,
+    truncated: goneTruncated,
+    drawVisits,
+  } = enumerateCandidateDrawGoneSets({
     blueprint,
     alwaysGone,
     allMustSet: new Set(allMustUnits),
@@ -1669,7 +1681,7 @@ export const vehicleDrawOutcomes = (registry: Registry, spec: VehicleFittingSpec
     openIds,
     addonObstructorsByHost,
   };
-  return { outcomes: pruneDominatedVehicleOutcomes(dominanceCtx, rawOutcomes), truncated };
+  return { outcomes: pruneDominatedVehicleOutcomes(dominanceCtx, rawOutcomes), truncated, drawVisits };
 };
 
 export const cachedVehicleDrawOutcomes = (

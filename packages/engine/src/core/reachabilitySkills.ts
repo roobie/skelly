@@ -5493,10 +5493,49 @@ const drainConeQueues = (params: {
   }
 };
 
+interface SkillServiceTarget {
+  readonly requiredFurniture?: readonly string[] | undefined;
+  readonly requiredParts?: readonly string[] | undefined;
+  readonly requiredQualities?: Readonly<Record<string, number>> | undefined;
+  readonly requiredToolItem?: string | undefined;
+}
+
+const seedExtraServiceTarget = (
+  ctx: ConeBuildCtx,
+  cone: RelevanceCone,
+  serviceTarget: SkillServiceTarget,
+  handles: ConeEnqueueHandles,
+): void => {
+  for (const fId of serviceTarget.requiredFurniture ?? []) {
+    const def = ctx.index.registry.furniture.get(fId);
+    if (def && isMachine(def)) {
+      handles.addMachine(fId);
+    } else {
+      handles.addFurn(fId);
+    }
+  }
+  for (const partId of serviceTarget.requiredParts ?? []) {
+    handles.addItem(partId);
+  }
+  if (serviceTarget.requiredToolItem !== undefined) {
+    handles.addItem(serviceTarget.requiredToolItem);
+  }
+  if (serviceTarget.requiredQualities) {
+    addQualityToolsToCone({
+      ctx,
+      cone,
+      qualities: serviceTarget.requiredQualities,
+      handles,
+      includeConsumables: false,
+    });
+  }
+};
+
 const populateBackwardCone = (
   ctx: ConeBuildCtx,
   cone: RelevanceCone,
   extraTarget?: { readonly recipe: RecipeDef; readonly requiredWorkstationFurnitureId?: string | undefined },
+  extraServiceTarget?: SkillServiceTarget,
 ): void => {
   const { index, world, replenishing } = ctx;
   const itemQueue: string[] = [];
@@ -5549,6 +5588,9 @@ const populateBackwardCone = (
       handles,
       requiredWorkstationFurnitureId: extraTarget.requiredWorkstationFurnitureId,
     });
+  }
+  if (extraServiceTarget) {
+    seedExtraServiceTarget(ctx, cone, extraServiceTarget, handles);
   }
   seedConeFirearmCalibres(ctx, cone, handles);
   drainConeQueues({ ctx, cone, recipeQueue, itemQueue, liquidQueue, furnQueue, handles });
@@ -16047,6 +16089,270 @@ export class SkillProgressionEngine {
     }
     return this.searchCoupledRecipeWitness({
       recipe,
+      jointCone,
+      relevantFiniteRoles,
+      state,
+      replenishing,
+      checkExecutionWitness,
+    });
+  }
+
+  private skillsRecordMetAt(
+    requiredSkills: Readonly<Record<string, number>>,
+    currentSkills: ReadonlyMap<string, number>,
+  ): boolean {
+    for (const [role, reqLvl] of Object.entries(requiredSkills)) {
+      if (claimed(this.index.registry.skills, role) && (currentSkills.get(role) ?? SKILL_LEVEL_MIN) < reqLvl) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private tryCachedWinnersForService(params: {
+    readonly requiredSkills: Readonly<Record<string, number>>;
+    readonly relevantFiniteRoles: ReadonlySet<string>;
+    readonly checkExecutionWitness: (exec: {
+      readonly skills: ReadonlyMap<string, number>;
+      readonly poolSnapshot: ResidualWorldPoolSnapshot;
+    }) => { readonly feasible: boolean; readonly unproven: boolean };
+  }): boolean {
+    const { requiredSkills, relevantFiniteRoles, checkExecutionWitness } = params;
+    const uniqueEntries = this.collectDisjointCachedWinners(relevantFiniteRoles);
+    if (!uniqueEntries) {
+      return false;
+    }
+    const { achievedSkills } = this.mergeWinnerSkillsAndLearned(uniqueEntries);
+    if (!this.skillsRecordMetAt(requiredSkills, achievedSkills)) {
+      return false;
+    }
+    const poolSnapshot = this.buildResidualSnapshotFromOverlays(
+      uniqueEntries.map(({ cone, winner }) => ({ cone, pool: winner.pool })),
+    );
+    return checkExecutionWitness({ skills: achievedSkills, poolSnapshot }).feasible;
+  }
+
+  private buildCoupledServiceCone(params: {
+    readonly requiredSkills: Readonly<Record<string, number>>;
+    readonly state: SkillClosureView;
+    readonly executableRecipes: readonly RecipeDef[];
+    readonly replenishing: ReplenishingPool;
+    readonly relevantFiniteRoles: ReadonlySet<string>;
+    readonly target: SkillServiceTarget;
+  }): RelevanceCone | undefined {
+    const { requiredSkills, state, executableRecipes, replenishing, relevantFiniteRoles, target } = params;
+    const allCones = this.buildRoleCones(state, executableRecipes, replenishing);
+    const selected = allCones.filter((c) => c.roles.some((r) => relevantFiniteRoles.has(r)));
+    if (selected.length === 0) {
+      return undefined;
+    }
+    const jointCone = emptyCone([]);
+    for (const c of selected) {
+      mergeCones(jointCone, c);
+    }
+    jointCone.goalLevels.clear();
+    for (const role of relevantFiniteRoles) {
+      const cap = state.skills.get(role) ?? SKILL_LEVEL_MIN;
+      const req = requiredSkills[role];
+      const goal = req === undefined ? cap : Math.min(cap, req);
+      jointCone.goalLevels.set(role, Math.max(jointCone.goalLevels.get(role) ?? 0, goal));
+    }
+    const rev = buildReverseSourceMaps(this.index, this.world, state, executableRecipes);
+    const ctx: ConeBuildCtx = { index: this.index, world: this.world, state, executableRecipes, replenishing, ...rev };
+    populateBackwardCone(ctx, jointCone, undefined, target);
+    return jointCone;
+  }
+
+  private evaluateCoupledServiceNode(params: {
+    readonly requiredSkills: Readonly<Record<string, number>>;
+    readonly jointCone: RelevanceCone;
+    readonly current: SearchNode;
+    readonly currentSkills: ReadonlyMap<string, number>;
+    readonly curSkillSig: string;
+    readonly prevCheckedSig: string;
+    readonly projKeys: ProjectedKeys;
+    readonly checkedExecKeys: Set<string>;
+    readonly checkExecutionWitness: (exec: {
+      readonly skills: ReadonlyMap<string, number>;
+      readonly poolSnapshot: ResidualWorldPoolSnapshot;
+    }) => { readonly feasible: boolean; readonly unproven: boolean };
+  }): { readonly feasible: boolean; readonly unproven: boolean; readonly nextCheckedSig: string } {
+    const {
+      requiredSkills,
+      jointCone,
+      current,
+      currentSkills,
+      curSkillSig,
+      prevCheckedSig,
+      projKeys,
+      checkedExecKeys,
+      checkExecutionWitness,
+    } = params;
+    let aboveFloor = false;
+    for (const [role, lvl] of currentSkills) {
+      if (lvl > (this.repeatableFloor.get(role) ?? SKILL_LEVEL_MIN)) {
+        aboveFloor = true;
+        break;
+      }
+    }
+    if (curSkillSig === prevCheckedSig || !aboveFloor || !this.skillsRecordMetAt(requiredSkills, currentSkills)) {
+      return { feasible: false, unproven: false, nextCheckedSig: prevCheckedSig };
+    }
+    const execKey = `${curSkillSig}|${extractNumericPoolVector(current.pool, projKeys).join(',')}|${discretePoolExtrasKey(current.pool, projKeys)}`;
+    if (checkedExecKeys.has(execKey)) {
+      return { feasible: false, unproven: false, nextCheckedSig: curSkillSig };
+    }
+    checkedExecKeys.add(execKey);
+    const poolSnapshot = this.buildResidualSnapshotFromOverlays([{ cone: jointCone, pool: current.pool }]);
+    const res = checkExecutionWitness({ skills: currentSkills, poolSnapshot });
+    return { feasible: res.feasible, unproven: res.unproven, nextCheckedSig: curSkillSig };
+  }
+
+  private searchCoupledServiceWitness(params: {
+    readonly requiredSkills: Readonly<Record<string, number>>;
+    readonly jointCone: RelevanceCone;
+    readonly relevantFiniteRoles: ReadonlySet<string>;
+    readonly state: SkillClosureView;
+    readonly replenishing: ReplenishingPool;
+    readonly checkExecutionWitness: (exec: {
+      readonly skills: ReadonlyMap<string, number>;
+      readonly poolSnapshot: ResidualWorldPoolSnapshot;
+    }) => { readonly feasible: boolean; readonly unproven: boolean };
+  }): { readonly feasible: boolean; readonly unproven: boolean } {
+    const { requiredSkills, jointCone, relevantFiniteRoles, state, replenishing, checkExecutionWitness } = params;
+    const { prunedBudgets, prunedGroups } = this.buildPrunedConeSources(jointCone);
+    const startPool = projectPoolForCone({
+      basePool: this.basePool,
+      cone: jointCone,
+      index: this.index,
+      state,
+      replenishing,
+    });
+    this.normalizeSearchPool({ pool: startPool, cone: jointCone, state, prunedBudgets, prunedGroups });
+
+    const floorProg = this.snapshotProgAtFloor(jointCone.roles);
+    const floorLevels = new Map(floorProg.levels);
+    const initialProg = this.applyDynamicRepeatableRecipesToProg({
+      prog: floorProg,
+      pool: startPool,
+      cone: jointCone,
+      state,
+    });
+    const startNode: SearchNode = {
+      prog: initialProg,
+      pool: startPool,
+      finiteCost: 0,
+      priorityKey: this.nodePriority(initialProg, jointCone, floorLevels, 0),
+    };
+
+    const relevantRoles = [...relevantFiniteRoles].sort(compareCodeUnits);
+    const projKeys = buildProjectedKeys(jointCone, this.index, this.world);
+    const queue = createPriorityQueue<SearchNode>(compareNodePriority);
+    const visited = new Set<string>();
+    const checkedExecKeys = new Set<string>();
+    const byPoolFrontier = new Map<string, ProgSnapshot[]>();
+    const byProgFrontier = new Map<string, number[][]>();
+    const lastCheckedSig = new WeakMap<SearchNode, string>();
+    let activeParentCheckedSig = '';
+    const emit = (node: SearchNode) => {
+      lastCheckedSig.set(node, activeParentCheckedSig);
+      this.admitSearchNode({ node, projKeys, visited, queue });
+    };
+
+    emit(startNode);
+    let expanded = 0;
+    let anyChildUnproven = false;
+    this.powerBindingTruncated = false;
+
+    while (queue.size() > 0) {
+      const current = queue.pop()!;
+      if (!this.checkAndUpdateParetoFrontiers({ current, projKeys, byPoolFrontier, byProgFrontier })) {
+        continue;
+      }
+      const currentSkills = this.mergedSkillsAt(current.prog);
+      const curSkillSig = relevantRoles.map((r) => `${r}=${currentSkills.get(r) ?? SKILL_LEVEL_MIN}`).join(',');
+      const evalRes = this.evaluateCoupledServiceNode({
+        requiredSkills,
+        jointCone,
+        current,
+        currentSkills,
+        curSkillSig,
+        prevCheckedSig: lastCheckedSig.get(current) ?? '',
+        projKeys,
+        checkedExecKeys,
+        checkExecutionWitness,
+      });
+      if (evalRes.feasible) {
+        return { feasible: true, unproven: false };
+      }
+      anyChildUnproven = anyChildUnproven || evalRes.unproven;
+      if (
+        relevantRoles.every(
+          (r) => (currentSkills.get(r) ?? SKILL_LEVEL_MIN) >= (jointCone.goalLevels.get(r) ?? SKILL_LEVEL_MIN),
+        )
+      ) {
+        continue;
+      }
+      if (expanded >= MAX_SKILL_SEARCH_STATES) {
+        return { feasible: false, unproven: true };
+      }
+      expanded += 1;
+      activeParentCheckedSig = evalRes.nextCheckedSig;
+      this.expandSearchState({
+        node: current,
+        cone: jointCone,
+        state,
+        replenishing,
+        prunedBudgets,
+        prunedGroups,
+        floorLevels,
+        emit,
+      });
+    }
+    return { feasible: false, unproven: anyChildUnproven || this.powerBindingTruncated };
+  }
+
+  /**
+   * Verifies that a service or installation target requiring finite trained skills shares a single
+   * residual world pool with the training trajectory that raised those skills.
+   */
+  verifyServiceWithTraining(params: {
+    readonly requiredSkills: Readonly<Record<string, number>>;
+    readonly state: SkillClosureView;
+    readonly executableRecipes: readonly RecipeDef[];
+    readonly replenishing: ReplenishingPool;
+    readonly relevantFiniteRoles: ReadonlySet<string>;
+    readonly target: SkillServiceTarget;
+    readonly checkExecutionWitness: (exec: {
+      readonly skills: ReadonlyMap<string, number>;
+      readonly poolSnapshot: ResidualWorldPoolSnapshot;
+    }) => { readonly feasible: boolean; readonly unproven: boolean };
+  }): { readonly feasible: boolean; readonly unproven: boolean } {
+    const {
+      requiredSkills,
+      state,
+      executableRecipes,
+      replenishing,
+      relevantFiniteRoles,
+      target,
+      checkExecutionWitness,
+    } = params;
+    if (this.tryCachedWinnersForService({ requiredSkills, relevantFiniteRoles, checkExecutionWitness })) {
+      return { feasible: true, unproven: false };
+    }
+    const jointCone = this.buildCoupledServiceCone({
+      requiredSkills,
+      state,
+      executableRecipes,
+      replenishing,
+      relevantFiniteRoles,
+      target,
+    });
+    if (!jointCone) {
+      return { feasible: false, unproven: false };
+    }
+    return this.searchCoupledServiceWitness({
+      requiredSkills,
       jointCone,
       relevantFiniteRoles,
       state,

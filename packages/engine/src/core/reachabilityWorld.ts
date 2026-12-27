@@ -290,6 +290,8 @@ export interface WorldSources {
   readonly vehicleIdxBySpecKey: Map<string, number>;
   /** Vehicle specs whose wreck draw enumeration hit `MAX_WRECK_DRAW_CANDIDATES` before exhausting all draws. */
   readonly unprovenVehicleDraws: Set<string>;
+  /** Total wreck-draw candidate traversal visits across all vehicle specs extracted into this world. */
+  wreckDrawVisits: number;
   readonly actorTypes: Set<string>;
   /** Direct non-exclusive actor types (excludes variant-only and multi-actor-choice spawns). */
   readonly directActorTypes: Set<string>;
@@ -1662,6 +1664,7 @@ const createWorldAccumulator = (): WorldSources => ({
   vehicles: [],
   vehicleIdxBySpecKey: new Map(),
   unprovenVehicleDraws: new Set(),
+  wreckDrawVisits: 0,
   actorTypes: new Set(),
   directActorTypes: new Set(),
   directActorDamageCounts: new Map(),
@@ -3257,7 +3260,8 @@ const addVehiclePresence = (
   options: { readonly count?: number | undefined; readonly target?: ResourceTarget | undefined } = {},
 ): void => {
   const { count = 1, target } = options;
-  const { outcomes, truncated } = cachedVehicleDrawOutcomes(index, vehicle);
+  const { outcomes, truncated, drawVisits } = cachedVehicleDrawOutcomes(index, vehicle);
+  world.wreckDrawVisits += drawVisits;
   if (truncated) {
     world.unprovenVehicleDraws.add(vehicleFittingSpecKey(vehicle));
   }
@@ -5356,6 +5360,7 @@ const mergeSiteFragment = (target: WorldSources, env: ExtractionEnv, fragment: S
     });
   }
   mergeSet(target.unprovenVehicleDraws, src.unprovenVehicleDraws);
+  target.wreckDrawVisits += src.wreckDrawVisits;
   if (src.hasSolidWorld) {
     (target as { hasSolidWorld: boolean }).hasSolidWorld = true;
   }
