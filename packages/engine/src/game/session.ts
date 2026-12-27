@@ -210,6 +210,7 @@ import type { SeatAim } from '../core/seatAim.ts';
 import { severedItem } from '../core/severedItem.ts';
 import { sharpGroundContact, soleLeg } from '../core/sharpGround.ts';
 import { type ShotTrace, traceShot } from '../core/shotTrace.ts';
+import { chunkLegs } from '../core/siegeLegs.ts';
 import { type HitEffects, type SimEvent, Simulation, type Timed } from '../core/sim.ts';
 import type { SimulationWorld } from '../core/simulationTerrain.ts';
 import type { ColumnSource } from '../core/site.ts';
@@ -237,7 +238,9 @@ import type { SoundId } from '../core/soundEvents.ts';
 import { type SoundEmission, type SoundEmissionMeta, SoundPicker } from '../core/soundPicker.ts';
 import { applyPersonalStartState, applyStartState } from '../core/startState.ts';
 import { type Placement, placedPieces } from '../core/templates.ts';
+import { NOT_LOADED } from '../core/terrainRead.ts';
 import {
+  type CrowdBlow,
   cascadeSupport,
   releaseRestingOn,
   type StrikeOrigin,
@@ -1172,6 +1175,7 @@ export const createSession = (options: SessionOptions) => {
       stanceController = createStanceController(playerStance);
       body.height = Player.height / s;
       playerChestMetres = chests.standing;
+      settleBurial();
     }
     return outcome;
   };
@@ -1297,6 +1301,11 @@ export const createSession = (options: SessionOptions) => {
   const commandSupply = (source: ColumnSource) => {
     inventory.settlePower();
     return columnSupply.project(source);
+  };
+  /** Whether such a projection would have nothing to furnish in a column, with power brought to now just the same. */
+  const commandColumnTakenIn = (source: ColumnSource, cx: number, cz: number): boolean => {
+    inventory.settlePower();
+    return columnSupply.takenIn(cx, cz, source);
   };
   inventory.burial = world.rubble;
   const fuses = new Fuses(
@@ -2353,9 +2362,9 @@ export const createSession = (options: SessionOptions) => {
   /** Lands one blow on a terrain cell; undefined when nothing there takes it. */
   const applyTerrainStrike = (
     cell: Vec3,
-    blow: Blow,
+    blow: CrowdBlow,
     origin: StrikeOrigin,
-    sound = true,
+    { sound = true }: { readonly sound?: boolean } = {},
   ): TerrainStrikeResult | undefined => {
     const context = options.terrainDestruction;
     if (!context) {
@@ -2366,6 +2375,7 @@ export const createSession = (options: SessionOptions) => {
       {
         terrain: context.terrain,
         project: () => commandSupply(context.source),
+        takenIn: (cx, cz) => commandColumnTakenIn(context.source, cx, cz),
         mover: furnitureMover(),
         obstructed: (x, y, z) => vehicleOccupancy.isSolid(x, y, z),
       },
@@ -2400,7 +2410,7 @@ export const createSession = (options: SessionOptions) => {
     origin: StrikeOrigin,
     { sound = true, refusal = true }: { readonly sound?: boolean; readonly refusal?: boolean } = {},
   ): boolean => {
-    const result = applyTerrainStrike(cell, blow, origin, sound);
+    const result = applyTerrainStrike(cell, blow, origin, { sound });
     if (refusal && result?.cause === 'canopy') {
       (options.refusal ?? options.notice)(coreMessage(registry, 'trunkHoldsCanopy'));
     }
@@ -2428,6 +2438,26 @@ export const createSession = (options: SessionOptions) => {
     return undefined;
   };
   inventory.buried = () => body.buried !== undefined;
+  /** Whether burial holds the player still and suffocates them: noclip lifts the body's rules, this one too. */
+  const pinned = (): boolean => body.buried !== undefined && !debug?.()?.noclip;
+  /**
+   * Ends the player's burial as the blocks that hold them go, and on noclip also once they are clear of those blocks,
+   * however they got there, so that neither turning noclip off nor a save finds them held by blocks they have left.
+   */
+  const settleBurial = (): void => {
+    if (
+      refreshBurial(body, collapseSolid) &&
+      debug?.()?.noclip &&
+      !body.buried!.some((cell) => boxIntersectsBody(cell, [1, 1, 1], body))
+    ) {
+      body.buried = undefined;
+    }
+  };
+  /** Flies the player for one noclip step and settles their burial where it left them, so that they are free at once. */
+  const flyNoclip = (flight: Omit<DebugNoclipStep, 'body' | 'scale'>): void => {
+    debug?.()?.stepNoclip({ body, scale, ...flight });
+    settleBurial();
+  };
   const collapseSolid = (x: number, y: number, z: number): boolean =>
     (options.terrainDestruction
       ? registry.blocks[options.terrainDestruction.terrain.getBlock(x, y, z)]!.solid
@@ -2723,6 +2753,30 @@ export const createSession = (options: SessionOptions) => {
     strikePiece: (cell, blow, striker) => {
       const piece = entities.at(...cell);
       return piece && strikeStandingPiece(piece, blow, striker);
+    },
+    strikeLeg: (cell, blow, together) => {
+      // The horde remembers a cell; only what stands in it now says whether it is still a leg.
+      const at = world.getBlock(...cell);
+      if (at === NOT_LOADED || !registry.blocks[at]?.siegeLeg) {
+        return;
+      }
+      const outcome = applyTerrainStrike(cell, { ...blow, together }, 'force')?.outcome;
+      return outcome === undefined || outcome === 'refused' ? undefined : { outcome, shoved: false };
+    },
+    legTerrain: {
+      kind: (cell) => {
+        const id = world.getBlock(...cell);
+        const block = id === NOT_LOADED ? undefined : registry.blocks[id];
+        if (!block) {
+          return;
+        }
+        if (block.siegeLeg) {
+          return 'leg';
+        }
+        return block.solid && !standingRubble(world, registry, cell) ? 'footing' : 'other';
+      },
+      damage: (cell) => world.blockDamage.get(cell)?.damage ?? 0,
+      mayHoldLeg: chunkLegs(world, registry),
     },
     bashableAhead: (ahead) => entities.pieceTouching(ahead) !== undefined || terrainCellTouching(ahead) !== undefined,
     standingChanges: {
@@ -3715,11 +3769,7 @@ export const createSession = (options: SessionOptions) => {
     playerInput = controls.sampleAtPlayerTick?.(tick, live, time, compressionAtTick) ?? live;
     updateStance();
     const moving =
-      playerInput.active &&
-      !playerInput.inputLocked &&
-      !sim.body.actionRefusal &&
-      !traps.holds(undefined) &&
-      !body.buried;
+      playerInput.active && !playerInput.inputLocked && !sim.body.actionRefusal && !traps.holds(undefined) && !pinned();
     // A seated body rides its seat: it neither walks, jumps nor leans.
     const intent = moving && !playerSeat.occupied ? playerInput.intent : IDLE;
     if (
@@ -3849,15 +3899,12 @@ export const createSession = (options: SessionOptions) => {
    * makes footsteps nor has a fall to land. False for a body on foot.
    */
   const moveBodyOffFoot = (dt: number, pacedIntent: MoveIntent): boolean => {
-    const tools = debug?.();
-    if (!(playerSeat.occupied || tools?.noclip)) {
+    if (!(playerSeat.occupied || debug?.()?.noclip)) {
       return false;
     }
     footstepClock = advanceFootsteps(footstepClock, 'still', 0, senseTuning.footsteps).clock;
     if (!playerSeat.occupied) {
-      tools?.stepNoclip({
-        body,
-        scale,
+      flyNoclip({
         yaw: sampledInput().yaw,
         pitch: sampledInput().pitch,
         intent: pacedIntent,
@@ -3880,7 +3927,8 @@ export const createSession = (options: SessionOptions) => {
       const compressionAtTick = sim.compression.c;
       const tuning = claimed(registry.supportTuning, 'support');
       playerSeat.follow(body);
-      if (refreshBurial(body, collapseSolid)) {
+      settleBurial();
+      if (pinned()) {
         sim.hurt(tuning!.suffocationDamagePerSimSecond * dt, tuning!.suffocationCause, true);
       }
       const step = preparePlayerStep(dt, time, compressionAtTick);
@@ -3889,7 +3937,7 @@ export const createSession = (options: SessionOptions) => {
         sampled.active && !sampled.inputLocked && !sim.body.actionRefusal ? sampled.drive : undefined,
       );
       applyAimViewPitchShift();
-      if (!playerInput?.worldReady || body.buried) {
+      if (!playerInput?.worldReady || pinned()) {
         sim.body.recoverResources(gameSecondsOver(sim.clock, dt, time), simSeconds(dt), sim.needs, false);
         return;
       }
@@ -4132,7 +4180,7 @@ export const createSession = (options: SessionOptions) => {
         return { stop: plan.reason };
       }
       spendConsumable(inventory, plan.tool, plan.strikeFuel);
-      const result = applyTerrainStrike([...cell], plan.blow, 'work', false);
+      const result = applyTerrainStrike([...cell], plan.blow, 'work', { sound: false });
       if (!result) {
         return { stop: coreMessage(registry, 'gone') };
       }
@@ -4797,13 +4845,19 @@ export const createSession = (options: SessionOptions) => {
           return seatRefusalText(registry, refusal);
         }
         const outcome = playerSeat.move(vehicleId, from, to, body);
+        settleBurial();
         return outcome === 'moved' ? undefined : seatRefusalText(registry, outcome);
       },
       /** Gets the player out beside the seat's build through the doorway, unless they cannot act. */
       leave: (at: SeatDoorway): LeaveOutcome => {
         // A replay runs the command past the router's refusal of input.
         const refusal = sim.dead?.cause ?? sim.body.actionRefusal;
-        return refusal === undefined ? playerSeat.leave(body, at) : { refusal };
+        if (refusal !== undefined) {
+          return { refusal };
+        }
+        const outcome = playerSeat.leave(body, at);
+        settleBurial();
+        return outcome;
       },
       /** Starts opening or shutting the door of the doorway, as a tap on it does. */
       door: (at: SeatDoorway): DoorOutcome => {
@@ -4840,6 +4894,7 @@ export const createSession = (options: SessionOptions) => {
       return figureFeet();
     },
     strikeTerrainCell,
+    flyNoclip,
     igniteTerrainCell,
     damageTerrainCell,
     projectSupply: commandSupply,

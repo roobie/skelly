@@ -4275,9 +4275,7 @@ const startPlayWith = (
     ) {
       return;
     }
-    debugTools.stepNoclip({
-      body,
-      scale,
+    session.flyNoclip({
       yaw: input.controls.yaw,
       pitch: input.controls.pitch,
       intent: input.controls.intent(),

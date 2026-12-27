@@ -10,12 +10,25 @@ import { freezeSnapshot, warnRestoreIssue } from './snapshotData.ts';
 import { NOT_LOADED, type TerrainRead } from './terrainRead.ts';
 import type { World } from './world.ts';
 
+const STRENGTH_ROUNDING = 1e-9;
+
 export interface BlockBash {
   outcome: 'resisted' | 'damaged' | 'broken';
   damage: number;
 }
 
-export const bashBlock = (cell: { material: BlockMaterialDef; damage: number }, blow: Blow): BlockBash => {
+/**
+ * A material gives to a blow that gets its minimum strength past its resistance. `together`, the blows of a crowd with
+ * the striker's own among them, asks that of their sum instead; the cell is still hurt by `blow` alone. `takes` is the
+ * damage that breaks the cell under such blows. It scales their harm onto the material's durability, so that the cell
+ * keeps one record of damage for every kind of blow.
+ */
+export const bashBlock = (
+  cell: { material: BlockMaterialDef; damage: number },
+  blow: Blow,
+  together?: readonly Blow[],
+  takes = cell.material.durability,
+): BlockBash => {
   const { material, damage } = cell;
   if (
     !(
@@ -33,14 +46,18 @@ export const bashBlock = (cell: { material: BlockMaterialDef; damage: number }, 
   if (!material.breakable) {
     return { outcome: 'resisted', damage };
   }
-  if (strength <= 0 || strength < material.minimumStrength) {
+  const asked = together?.reduce((sum, each) => sum + strengthPast(each, material.resistance), 0) ?? strength;
+  // A crowd's blows that add up to the minimum on paper must not fall short of it by a rounding error.
+  if (strength <= 0 || asked < material.minimumStrength - (together ? STRENGTH_ROUNDING : 0)) {
     return { outcome: 'resisted', damage };
   }
   const result = resolveDestructibleHit(
     damage,
-    { force: strength, continuation: 0 },
+    // The ratio first, so that a blow with no `takes` of its own does exactly its strength.
+    { force: strength * (material.durability / takes), continuation: 0 },
     {
-      minimumForce: material.minimumStrength,
+      // The minimum is asked above, of the sum where there is one.
+      minimumForce: 0,
       breakForce: material.durability,
       forceTaken: material.durability,
     },
