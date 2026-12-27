@@ -64,11 +64,18 @@ const bandOf = (bands: readonly { readonly from: number }[], share: number): num
 /** Sets the marks' hashes apart from every other seeded value. */
 const MARKS_SPACE = 0x77_65_61_72;
 
+/** Looked up once a registry: a claim walks the content, and parts are compared every frame. */
+const inventoryBands = new WeakMap<Registry, readonly { readonly from: number }[]>();
+
+const conditionBandsOf = (registry: Registry): readonly { readonly from: number }[] => {
+  const bands = inventoryBands.get(registry) ?? claimed(registry.inventory, 'player')!.conditionBands;
+  inventoryBands.set(registry, bands);
+  return bands;
+};
+
 /** The condition band a vehicle part's marks show; nothing for any other item. */
 export const partBand = (registry: Registry, item: Item): number | undefined =>
-  defOf(registry, item.type).vehicle
-    ? bandOf(claimed(registry.inventory, 'player')!.conditionBands, item.condition)
-    : undefined;
+  defOf(registry, item.type).vehicle ? bandOf(conditionBandsOf(registry), item.condition) : undefined;
 
 /**
  * A vehicle part's marks, from its own identity and condition alone, so they stay with it wherever it goes and
