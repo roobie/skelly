@@ -9136,7 +9136,9 @@ describe('runtime-faithful capability validation', () => {
           id: slotId,
           name: slotId,
           accepts: ['fixture_sp_part'],
-          initial: { item: 'fixture_sp_part', condition: [0.5, 1] as [number, number] },
+          ...(opts.failureAmong
+            ? { initial: { item: 'fixture_sp_part', condition: [0.5, 1] as [number, number] } }
+            : {}),
           service: {
             timeGameMinutes: gameMinutes(1),
             qualities: opts.serviceQualities ?? {},
@@ -9900,7 +9902,6 @@ describe('runtime-faithful capability validation', () => {
         id: slotId,
         name: slotId,
         accepts: ['fixture_inv_part'],
-        initial: { item: 'fixture_inv_part', condition: [0.5, 1] as [number, number] },
         service: { timeGameMinutes: gameMinutes(1), qualities: {}, skills: {} },
       })),
     });
@@ -11688,7 +11689,6 @@ describe('runtime-faithful capability validation', () => {
         id: slotId,
         name: slotId,
         accepts: ['fixture_cd_core'],
-        initial: { item: 'fixture_cd_core', condition: [0.5, 1] as [number, number] },
         service: { timeGameMinutes: gameMinutes(1), qualities: {}, skills: {} },
       })),
     });

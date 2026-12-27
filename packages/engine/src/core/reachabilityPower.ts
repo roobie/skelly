@@ -550,7 +550,7 @@ const classifySlotServiceRequirement = (params: {
     slot.initial !== undefined &&
     slotReqs.every((req) => !partFailure(req, { type: slot.initial!.item, condition: slot.initial!.condition[0] }));
   const isSeededFailure = initialPasses && failureSlots.has(slot.id);
-  const isAlwaysBroken = !initialPasses || (!isSeededFailure && slotReqs.some((req) => req.critical));
+  const isAlwaysBroken = !initialPasses;
   if (!(isAlwaysBroken || isSeededFailure)) {
     return { status: 'none' };
   }
@@ -567,7 +567,7 @@ const classifySlotServiceRequirement = (params: {
 };
 
 /**
- * Non-circular housing requirement check: every always-broken, critical, or failure-eligible slot must be replaceable
+ * Non-circular housing requirement check: every always-broken or failure-eligible slot must be replaceable
  * using ALREADY-reachable parts meeting each slot's minimum condition, tools and skills, returning joint part-assignment
  * plans (simultaneous sum for always-broken slots; worst-case elementwise max across mutually-exclusive `failure.among` slots).
  */
@@ -4862,15 +4862,25 @@ const isPureGenHelperComponent = (comp: BuiltComponent): boolean =>
       !(n.canProduce && (n.device.kind !== 'generator' || n.fuelLitres === Number.POSITIVE_INFINITY)),
   );
 
-const groupEquivalentHelpers = (
-  registry: Registry,
-  helpers: readonly BuiltComponent[],
-  orderMaps: PriorityOrderMaps,
-  constrainedGroups: ReadonlySet<string>,
-): BuiltComponent[][] => {
+const helperGroupBucket = (comp: BuiltComponent, riskyRelaySet: ReadonlySet<BuiltComponent>): number => {
+  if (riskyRelaySet.has(comp)) {
+    return 2;
+  }
+  return isPureGenHelperComponent(comp) ? 1 : 0;
+};
+
+const groupEquivalentHelpers = (params: {
+  readonly registry: Registry;
+  readonly helpers: readonly BuiltComponent[];
+  readonly orderMaps: PriorityOrderMaps;
+  readonly constrainedGroups: ReadonlySet<string>;
+  readonly riskyRelaySet: ReadonlySet<BuiltComponent>;
+}): BuiltComponent[][] => {
+  const { registry, helpers, orderMaps, constrainedGroups, riskyRelaySet } = params;
   const bySig = new Map<string, BuiltComponent[]>();
   for (const helper of helpers) {
-    const baseSig = `${componentSignature(helper, orderMaps, constrainedGroups)}||${choicesSignature(helper.exclusiveChoices)}`;
+    const relayTag = riskyRelaySet.has(helper) ? '||R' : '';
+    const baseSig = `${componentSignature(helper, orderMaps, constrainedGroups)}||${choicesSignature(helper.exclusiveChoices)}${relayTag}`;
     // Finite serviceable helpers are excluded from `trackPool`, so keep each physical instance distinct
     // rather than collapsing them onto a single representative whose fuel/service identity would be locked.
     const sig =
@@ -4887,7 +4897,7 @@ const groupEquivalentHelpers = (
   const groups = [...bySig.values()];
   groups.sort(
     (a, b) =>
-      Number(!isPureGenHelperComponent(b[0]!)) - Number(!isPureGenHelperComponent(a[0]!)) ||
+      helperGroupBucket(a[0]!, riskyRelaySet) - helperGroupBucket(b[0]!, riskyRelaySet) ||
       Number(
         componentHasInexhaustibleProvider(b[0]!) &&
           b[0]!.exclusiveChoices.length === 0 &&
@@ -5665,7 +5675,11 @@ const splitActiveAndRelays = (params: {
   readonly target: ResolvedNode;
   readonly craftedProviderCount: number;
   readonly allGroups: ReadonlyMap<string, PlacementChoiceGroup> | undefined;
-}): { readonly active: BuiltComponent[]; readonly relaySockets: number[] } => {
+}): {
+  readonly active: BuiltComponent[];
+  readonly riskyRelaySet: ReadonlySet<BuiltComponent>;
+  readonly relaySockets: number[];
+} => {
   const { registry, helpers, baseComponent, target, craftedProviderCount, allGroups } = params;
   const compatible = helpers.filter(
     (h) =>
@@ -5699,10 +5713,10 @@ const splitActiveAndRelays = (params: {
     pushRelayCandidate({ registry, helper, targetId: target.id, riskyRelays, relaySockets });
   }
   if (!providersNeedRelays(active, baseComponent.socketCount)) {
-    return { active, relaySockets: [] };
+    return { active, riskyRelaySet: new Set(), relaySockets: [] };
   }
   relaySockets.sort((a, b) => b - a);
-  return { active: [...active, ...riskyRelays], relaySockets };
+  return { active: [...active, ...riskyRelays], riskyRelaySet: new Set(riskyRelays), relaySockets };
 };
 
 interface TargetEvalOutcome {
@@ -7902,6 +7916,7 @@ interface StreamingSearchParams {
   readonly baseComponent: BuiltComponent;
   readonly basePool?: BaseComponentPool | undefined;
   readonly groups: readonly (readonly BuiltComponent[])[];
+  readonly riskyRelaySet: ReadonlySet<BuiltComponent>;
   readonly constrainedGroups: ReadonlySet<string>;
   readonly relaySockets: readonly number[];
   readonly maxCables: number;
@@ -7924,23 +7939,61 @@ interface StreamingSearchParams {
 const buildGroupPruningTables = (
   groups: readonly (readonly BuiltComponent[])[],
   craftedProviderCount: number,
+  targetId: string,
+  riskyRelayStartIdx: number,
 ): {
   readonly suffixHasSupply: boolean[];
   readonly suffixMaxSingleSockets: number[];
   readonly suffixTotalCount: number[];
+  readonly suffixNonPureConsumerCompetingWatts: number[];
+  readonly suffixMaxSocketDeficitBeforeRelays: number[];
 } => {
   const n = groups.length;
   const suffixHasSupply = new Array<boolean>(n + 1).fill(false);
   const suffixMaxSingleSockets = new Array<number>(n + 1).fill(0);
   const suffixTotalCount = new Array<number>(n + 1).fill(0);
+  const suffixNonPureConsumerCompetingWatts = new Array<number>(n + 1).fill(0);
+  const suffixMaxSocketDeficitBeforeRelays = new Array<number>(n + 1).fill(0);
   for (let i = n - 1; i >= 0; i -= 1) {
     const rep = groups[i]![0]!;
     const hasSupply = rep.hasPowerProvider || (rep.wired && craftedProviderCount > 0);
     suffixHasSupply[i] = hasSupply || suffixHasSupply[i + 1]!;
     suffixMaxSingleSockets[i] = Math.max(rep.socketCount, suffixMaxSingleSockets[i + 1]!);
     suffixTotalCount[i] = groups[i]!.length + suffixTotalCount[i + 1]!;
+    const isPureCons = !hasSupply && rep.socketCount < 3 && rep.hasCompetingConsumer;
+    const compWatts = isPureCons ? 0 : componentCompetingWatts(rep, targetId) * groups[i]!.length;
+    suffixNonPureConsumerCompetingWatts[i] = compWatts + suffixNonPureConsumerCompetingWatts[i + 1]!;
+    const deficitPerCopy = i < riskyRelayStartIdx && rep.socketCount < 2 ? 2 - rep.socketCount : 0;
+    suffixMaxSocketDeficitBeforeRelays[i] =
+      deficitPerCopy * groups[i]!.length + suffixMaxSocketDeficitBeforeRelays[i + 1]!;
   }
-  return { suffixHasSupply, suffixMaxSingleSockets, suffixTotalCount };
+  return {
+    suffixHasSupply,
+    suffixMaxSingleSockets,
+    suffixTotalCount,
+    suffixNonPureConsumerCompetingWatts,
+    suffixMaxSocketDeficitBeforeRelays,
+  };
+};
+
+const componentCompetingWatts = (comp: BuiltComponent, targetId: string): number => {
+  let sum = 0;
+  for (const n of comp.nodes) {
+    if (isCompetingConsumer(n, targetId) && n.device.kind === 'consumer') {
+      sum += n.device.demandWatts;
+    }
+  }
+  return sum;
+};
+
+const componentMinCompetingWatts = (comp: BuiltComponent, targetId: string): number => {
+  let min = Number.POSITIVE_INFINITY;
+  for (const n of comp.nodes) {
+    if (isCompetingConsumer(n, targetId) && n.device.kind === 'consumer') {
+      min = Math.min(min, n.device.demandWatts);
+    }
+  }
+  return min;
 };
 
 const groupHasFiniteResource = (comp: BuiltComponent): boolean =>
@@ -7979,6 +8032,7 @@ interface SubsetDfsState {
   readonly extraSoFar: number;
   readonly sumSockets: number;
   readonly hasSupply: boolean;
+  readonly otherCompetingWatts: number;
   readonly currentChoices: readonly ExclusiveTag[];
 }
 
@@ -7992,10 +8046,13 @@ interface SubsetSearchRunner {
   readonly maxExtra: number;
   readonly initialState: SubsetDfsState;
   readonly pureGenTailStartIdx: number;
+  readonly riskyRelayStartIdx: number;
   effectiveMaxCables: number;
   readonly suffixHasSupply: readonly boolean[];
   readonly suffixMaxSingleSockets: readonly number[];
   readonly suffixTotalCount: readonly number[];
+  readonly suffixNonPureConsumerCompetingWatts: readonly number[];
+  readonly suffixMaxSocketDeficitBeforeRelays: readonly number[];
   readonly chosen: BuiltComponent[];
   readonly chosenTakes: number[];
   readonly dominantSubsets: DominantHelperSubset[];
@@ -8008,10 +8065,36 @@ interface SubsetSearchRunner {
   foundOptimalFreeInfinite: boolean;
 }
 
+const isPrefixDominatedByZeroResourceInf = (runner: SubsetSearchRunner, targetExtra: number): boolean => {
+  const { params, chosen } = runner;
+  const zeroInf = getWitnessDomIndex(params.registry, params.witnessesByKey).zeroResourceInf;
+  if (zeroInf.length === 0) {
+    return false;
+  }
+  const eligible = zeroInf.filter(
+    (idx) => idx.w.requiredServiceNodes.length === 0 && idx.w.cablesNeeded <= targetExtra,
+  );
+  if (eligible.length === 0) {
+    return false;
+  }
+  const chosenChoices = mergeSubsetChoices(chosen);
+  const baseCrafted = countStrings(collectRequiredCraftedEntities(chosen, params.target, params.extraTargetInBase, []));
+  const chosenNodes = collectSubsetNodes(chosen, params.target, params.extraTargetInBase, []);
+  const chosenConsumables = countStrings(
+    chosenNodes.filter((n) => isConsumableFurniture(params.registry, n.furniture)).map((n) => n.furniture),
+  );
+  return eligible.some(
+    (idx) =>
+      choicesSubsumedBy(idx.w.exclusiveChoices, chosenChoices) &&
+      countsSubsumedBy(idx.craftedCounts, baseCrafted) &&
+      countsSubsumedBy(idx.consumableCounts, chosenConsumables),
+  );
+};
+
 const isSubsetDominated = (runner: SubsetSearchRunner, targetExtra: number): boolean =>
   runner.dominantSubsets.some(
     (dom) => dom.cablesNeeded <= targetExtra && dom.takes.every(([idx, need]) => runner.chosenTakes[idx]! >= need),
-  );
+  ) || isPrefixDominatedByZeroResourceInf(runner, targetExtra);
 
 const recordDominantSubset = (runner: SubsetSearchRunner, cablesNeeded: number): void => {
   if (runner.dominantSubsets.length >= 64) {
@@ -8069,11 +8152,37 @@ const mergeSubsetChoices = (subset: readonly BuiltComponent[]): readonly Exclusi
   return acc;
 };
 
+const isPureConsumerHelper = (comp: BuiltComponent, craftedProviderCount: number): boolean =>
+  !(comp.hasPowerProvider || (comp.wired && craftedProviderCount > 0)) &&
+  comp.socketCount < 3 &&
+  comp.hasCompetingConsumer;
+
+const hasUnsatisfiedPureConsumer = (
+  chosen: readonly BuiltComponent[],
+  craftedProviderCount: number,
+  targetId: string,
+  otherCompetingWatts: number,
+): boolean => {
+  for (let i = 1; i < chosen.length; i += 1) {
+    const comp = chosen[i]!;
+    if (
+      isPureConsumerHelper(comp, craftedProviderCount) &&
+      otherCompetingWatts <= componentMinCompetingWatts(comp, targetId) + EPSILON
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
 const finishSubsetCandidate = (runner: SubsetSearchRunner, state: SubsetDfsState, targetExtra: number): boolean => {
   if (!state.hasSupply || isSubsetDominated(runner, targetExtra)) {
     return false;
   }
   const { params, effectiveMaxCables, chosen, activePools } = runner;
+  if (hasUnsatisfiedPureConsumer(chosen, params.craftedProviders.length, params.target.id, state.otherCompetingWatts)) {
+    return false;
+  }
   const cablesNeeded = minCablesWithRelays(targetExtra, state.sumSockets, effectiveMaxCables, params.relaySockets);
   if (cablesNeeded === Number.POSITIVE_INFINITY) {
     return false;
@@ -8226,21 +8335,20 @@ const classifyChosenForPureGenPrune = (params: {
 }): boolean => {
   const { runner, chosenChoices, targetExtra, baseCrafted, chosenConsumables } = params;
   const serviceNodes = collectChosenNonPureServiceNodes(runner.chosen);
-  if (!serviceNodes || serviceNodes.length > 1) {
+  if (!serviceNodes) {
     return false;
   }
-  if (serviceNodes.length === 0) {
-    return true;
-  }
-  return singleServiceNodeFullyCoveredByInfinite({
-    registry: runner.params.registry,
-    node: serviceNodes[0]!,
-    chosenChoices,
-    targetExtra,
-    baseCrafted,
-    chosenConsumables,
-    witnessesByKey: runner.params.witnessesByKey,
-  });
+  return serviceNodes.every((node) =>
+    singleServiceNodeFullyCoveredByInfinite({
+      registry: runner.params.registry,
+      node,
+      chosenChoices,
+      targetExtra,
+      baseCrafted,
+      chosenConsumables,
+      witnessesByKey: runner.params.witnessesByKey,
+    }),
+  );
 };
 
 const collectPureGenEntriesForPrune = (
@@ -8275,7 +8383,7 @@ const collectPureGenEntriesForPrune = (
   for (const comp of runner.chosen) {
     pushComp(comp, true);
   }
-  for (let i = groupIdx; i < groups.length; i += 1) {
+  for (let i = groupIdx; i < runner.riskyRelayStartIdx; i += 1) {
     const group = groups[i]!;
     if (!choicesCompatible(chosenChoices, group[0]!.exclusiveChoices, allGroups)) {
       continue;
@@ -8447,6 +8555,12 @@ const isPureGenSuffixDominated = (
   if (allPureEntriesCoveredSingle({ entries, pureWitnesses, chosenChoices, chosenConsumables })) {
     return true;
   }
+  if (
+    runner.riskyRelayStartIdx < params.groups.length &&
+    state.sumSockets < 2 * state.extraSoFar + runner.suffixMaxSocketDeficitBeforeRelays[state.groupIdx]!
+  ) {
+    return false;
+  }
   if (chosenGenCount + rem < 2) {
     return false;
   }
@@ -8466,6 +8580,15 @@ const runSubsetDfs = (runner: SubsetSearchRunner, state: SubsetDfsState, targetE
   if (rem === 0) {
     return finishSubsetCandidate(runner, state, targetExtra);
   }
+  if (state.extraSoFar === 0 && state.groupIdx === 0 && isSubsetDominated(runner, targetExtra)) {
+    return false;
+  }
+  if (
+    state.groupIdx >= runner.riskyRelayStartIdx &&
+    (state.extraSoFar === 0 || state.sumSockets >= 2 * state.extraSoFar)
+  ) {
+    return false;
+  }
   if (!canSubsetReachTarget(runner, state, targetExtra, rem)) {
     return false;
   }
@@ -8478,6 +8601,23 @@ const runSubsetDfs = (runner: SubsetSearchRunner, state: SubsetDfsState, targetE
   return runSubsetDfs(runner, { ...state, groupIdx: state.groupIdx + 1 }, targetExtra);
 };
 
+const shouldTrackHelperPool = (group: readonly BuiltComponent[]): boolean => {
+  if (group.length <= 1) {
+    return false;
+  }
+  const rep = group[0]!;
+  if (rep.nodes.some((n) => n.fromCrafted || n.serviceSpec !== undefined) || !groupHasFiniteResource(rep)) {
+    return false;
+  }
+  const repFullChoicesKey = choicesSignature(rep.exclusiveChoices);
+  return group.every((c) => choicesSignature(c.exclusiveChoices) === repFullChoicesKey);
+};
+
+const isPureConsumerGroupPruned = (runner: SubsetSearchRunner, state: SubsetDfsState, rep: BuiltComponent): boolean =>
+  isPureConsumerHelper(rep, runner.params.craftedProviders.length) &&
+  state.otherCompetingWatts + runner.suffixNonPureConsumerCompetingWatts[state.groupIdx + 1]! <=
+    componentMinCompetingWatts(rep, runner.params.target.id) + EPSILON;
+
 const tryTakeSubsetGroup = (
   runner: SubsetSearchRunner,
   state: SubsetDfsState,
@@ -8487,24 +8627,27 @@ const tryTakeSubsetGroup = (
   const { params, chosen, activePools } = runner;
   const group = params.groups[state.groupIdx]!;
   const rep = group[0]!;
+  if (isPureConsumerGroupPruned(runner, state, rep)) {
+    return false;
+  }
   const repChoices = rep.exclusiveChoices.filter((t) => params.constrainedGroups.has(t.group));
   if (!choicesCompatible(state.currentChoices, repChoices, params.allGroups)) {
     return false;
   }
   const nextChoices = mergeExclusiveChoices(state.currentChoices, repChoices);
   const repHasSupply = state.hasSupply || rep.hasPowerProvider || (rep.wired && params.craftedProviders.length > 0);
+  const repCompetingWatts = isPureConsumerHelper(rep, params.craftedProviders.length)
+    ? 0
+    : componentCompetingWatts(rep, params.target.id);
   const maxTake = Math.min(group.length, rem);
-  const repFullChoicesKey = choicesSignature(rep.exclusiveChoices);
-  const trackPool =
-    group.length > 1 &&
-    !rep.nodes.some((n) => n.fromCrafted || n.serviceSpec !== undefined) &&
-    groupHasFiniteResource(rep) &&
-    group.every((c) => choicesSignature(c.exclusiveChoices) === repFullChoicesKey);
+  const trackPool = shouldTrackHelperPool(group);
   let addedSockets = state.sumSockets;
+  let addedOtherCompeting = state.otherCompetingWatts;
   for (let take = 1; take <= maxTake; take += 1) {
     chosen.push(group[take - 1]!);
     runner.chosenTakes[state.groupIdx] = take;
     addedSockets += group[take - 1]!.socketCount;
+    addedOtherCompeting += repCompetingWatts;
     if (isSubsetDominated(runner, targetExtra)) {
       chosen.length -= take;
       runner.chosenTakes[state.groupIdx] = 0;
@@ -8521,6 +8664,7 @@ const tryTakeSubsetGroup = (
         extraSoFar: state.extraSoFar + take,
         sumSockets: addedSockets,
         hasSupply: repHasSupply,
+        otherCompetingWatts: addedOtherCompeting,
         currentChoices: nextChoices,
       },
       targetExtra,
@@ -8571,19 +8715,27 @@ const createSubsetSearchRunner = (params: StreamingSearchParams): SubsetSearchRu
   if (effectiveMaxCables <= 0 || baseComponent.socketCount <= 0 || groups.length === 0) {
     return undefined;
   }
-  const { suffixHasSupply, suffixMaxSingleSockets, suffixTotalCount } = buildGroupPruningTables(
-    groups,
-    craftedProviders.length,
-  );
+  let riskyRelayStartIdx = groups.length;
+  while (riskyRelayStartIdx > 0 && params.riskyRelaySet.has(groups[riskyRelayStartIdx - 1]![0]!)) {
+    riskyRelayStartIdx -= 1;
+  }
+  const {
+    suffixHasSupply,
+    suffixMaxSingleSockets,
+    suffixTotalCount,
+    suffixNonPureConsumerCompetingWatts,
+    suffixMaxSocketDeficitBeforeRelays,
+  } = buildGroupPruningTables(groups, craftedProviders.length, params.target.id, riskyRelayStartIdx);
   const maxExtra = Math.min(effectiveMaxCables, suffixTotalCount[0]!);
   const initialState: SubsetDfsState = {
     groupIdx: 0,
     extraSoFar: 0,
     sumSockets: baseComponent.socketCount,
     hasSupply: subsetHasSupply([baseComponent], craftedProviders.length),
+    otherCompetingWatts: componentCompetingWatts(baseComponent, params.target.id),
     currentChoices: baseComponent.exclusiveChoices.filter((t) => constrainedGroups.has(t.group)),
   };
-  let pureGenTailStartIdx = groups.length;
+  let pureGenTailStartIdx = riskyRelayStartIdx;
   while (pureGenTailStartIdx > 0 && isPureGenHelperComponent(groups[pureGenTailStartIdx - 1]![0]!)) {
     pureGenTailStartIdx -= 1;
   }
@@ -8592,10 +8744,13 @@ const createSubsetSearchRunner = (params: StreamingSearchParams): SubsetSearchRu
     maxExtra,
     initialState,
     pureGenTailStartIdx,
+    riskyRelayStartIdx,
     effectiveMaxCables,
     suffixHasSupply,
     suffixMaxSingleSockets,
     suffixTotalCount,
+    suffixNonPureConsumerCompetingWatts,
+    suffixMaxSocketDeficitBeforeRelays,
     chosen: [baseComponent],
     chosenTakes: new Array<number>(groups.length).fill(0),
     dominantSubsets: [],
@@ -8726,7 +8881,11 @@ const prepareTargetStreamingParams = (params: {
     witnessesByKey,
     baseRes,
   } = params;
-  const { active: rawActive, relaySockets } = splitActiveAndRelays({
+  const {
+    active: rawActive,
+    riskyRelaySet,
+    relaySockets,
+  } = splitActiveAndRelays({
     registry,
     helpers: allHelpers,
     baseComponent,
@@ -8758,12 +8917,19 @@ const prepareTargetStreamingParams = (params: {
     powerChoiceGroups,
     directPlacedBlocks,
   });
-  const groups = groupEquivalentHelpers(registry, active, orderMaps, constrainedGroups);
+  const groups = groupEquivalentHelpers({
+    registry,
+    helpers: active,
+    orderMaps,
+    constrainedGroups,
+    riskyRelaySet,
+  });
   return {
     registry,
     baseComponent,
     basePool,
     groups,
+    riskyRelaySet,
     constrainedGroups,
     relaySockets,
     maxCables,
