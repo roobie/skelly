@@ -88,6 +88,14 @@ function inspect(baseline, driving) {
  * @param {ReturnType<typeof ContactReplay.runContactReplay>} replays
  */
 function inspectReplays(replays) {
+  const traceOf = (/** @type {string} */ scenario) =>
+    JSON.stringify(Object.entries(replays).find(([cell]) => cell.startsWith(scenario))?.[1].trace);
+  // Otherwise the engines would agree on a drive in which the shape taken on the way never told.
+  assert.notEqual(
+    traceOf('four-wheel door opened on the way'),
+    traceOf('four-wheel door kept shut'),
+    'the door opened on the way shapes the trace',
+  );
   for (const [cell, { movedMetres, gears, rangesWhenAsked, stalledAt, launch }] of Object.entries(replays)) {
     assert(movedMetres > REPLAY_MOVED_METRES, `${cell}: the replayed car moves (${movedMetres} m)`);
     if (cell.startsWith('four-wheel gear change')) {
