@@ -28,11 +28,15 @@ import { magazineSpec } from './magazine.ts';
 import { populationOutfitMix } from './populationOutfits.ts';
 import {
   type ActorReachabilitySummary,
+  type ConditionSupport,
   cachedVehicleDrawOutcomes,
   choicesCompatible,
+  conditionSupportEquals,
   type ExclusiveTag,
+  formatConditionSupportTag,
   isEssentialShelterPiece,
   MAX_RNG_NEXT,
+  normalizeConditionSupport,
   reachabilityStaticKey,
   readActorSummary,
   type StaticReachabilityIndex,
@@ -118,6 +122,7 @@ export interface DamagedItemBin {
   readonly condition: number;
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
+  readonly conditionSupport?: ConditionSupport | undefined;
 }
 
 export interface DamagedFurnitureBin {
@@ -132,6 +137,7 @@ export interface ConsumableCellBin {
   readonly condition?: number | undefined;
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
+  readonly conditionSupport?: ConditionSupport | undefined;
 }
 
 export interface EmbeddedCraftedDonor {
@@ -155,6 +161,7 @@ export interface LootRollOptionItem {
   readonly condition?: number | undefined;
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
+  readonly conditionSupport?: ConditionSupport | undefined;
 }
 
 export interface LootRollOption {
@@ -166,6 +173,7 @@ export interface LootRollOption {
     readonly condition: number;
     readonly maxCondition?: number | undefined;
     readonly maxInclusive?: boolean | undefined;
+    readonly conditionSupport?: ConditionSupport | undefined;
   }[];
   readonly subRolls: readonly { readonly budgetId: string; readonly count: number }[];
   readonly embeddedDonors?: readonly { readonly item: string; readonly donor: EmbeddedCraftedDonor }[] | undefined;
@@ -187,6 +195,7 @@ export interface PlacementVariantDelta {
     readonly condition: number;
     readonly maxCondition?: number | undefined;
     readonly maxInclusive?: boolean | undefined;
+    readonly conditionSupport?: ConditionSupport | undefined;
   }[];
   readonly damagedFurniture: readonly { readonly furniture: string; readonly wear: number; readonly count: number }[];
   readonly removableFurniture: readonly { readonly furniture: string; readonly count: number }[];
@@ -346,6 +355,7 @@ interface MutableVariantDelta {
     readonly condition: number;
     readonly maxCondition?: number | undefined;
     readonly maxInclusive?: boolean | undefined;
+    readonly conditionSupport?: ConditionSupport | undefined;
   }[];
   readonly damagedFurniture: { readonly furniture: string; readonly wear: number; readonly count: number }[];
   readonly removableFurniture: { readonly furniture: string; readonly count: number }[];
@@ -431,31 +441,23 @@ const maxLiquidVolume = (volumes: Map<string, number>, liquid: string, microlitr
   }
 };
 
-const damagedBinMatches = (
-  bin: DamagedItemBin,
-  condition: number,
-  maxCondition?: number,
-  maxInclusive = true,
-): boolean => {
+const damagedBinMatches = (params: {
+  readonly bin: DamagedItemBin;
+  readonly condition: number;
+  readonly maxCondition?: number | undefined;
+  readonly maxInclusive?: boolean | undefined;
+  readonly conditionSupport?: ConditionSupport | undefined;
+}): boolean => {
+  const { bin, condition, maxCondition, maxInclusive = true, conditionSupport } = params;
   const binMax = bin.maxCondition ?? bin.condition;
   const targetMax = maxCondition ?? condition;
-  return bin.condition === condition && binMax === targetMax && (bin.maxInclusive !== false) === maxInclusive;
-};
-
-const makeDamagedBinEntry = (
-  count: number,
-  condition: number,
-  maxCondition?: number,
-  maxInclusive = true,
-): DamagedItemBin => {
-  const capped = count === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.min(MAX_FINITE_CAP, count);
-  const keepMax = maxCondition !== undefined && maxCondition !== condition;
-  return {
-    count: capped,
-    condition,
-    ...(keepMax ? { maxCondition } : {}),
-    ...(maxInclusive ? {} : { maxInclusive: false }),
-  };
+  const normSup = normalizeConditionSupport(condition, targetMax, maxInclusive, conditionSupport);
+  return (
+    bin.condition === condition &&
+    binMax === targetMax &&
+    (bin.maxInclusive !== false) === maxInclusive &&
+    conditionSupportEquals(bin.conditionSupport, normSup)
+  );
 };
 
 interface DamagedItemBinInput {
@@ -463,45 +465,66 @@ interface DamagedItemBinInput {
   readonly condition: number;
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
+  readonly conditionSupport?: ConditionSupport | undefined;
 }
+
+const makeDamagedBinEntry = (entry: DamagedItemBinInput): DamagedItemBin => {
+  const { count, condition, maxCondition, conditionSupport } = entry;
+  const maxInc = entry.maxInclusive !== false;
+  const capped = count === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.min(MAX_FINITE_CAP, count);
+  const targetMax = maxCondition ?? condition;
+  const keepMax = maxCondition !== undefined && maxCondition !== condition;
+  const normSup = normalizeConditionSupport(condition, targetMax, maxInc, conditionSupport);
+  return {
+    count: capped,
+    condition,
+    ...(keepMax ? { maxCondition } : {}),
+    ...(maxInc ? {} : { maxInclusive: false }),
+    ...(normSup ? { conditionSupport: normSup } : {}),
+  };
+};
 
 const recordDamagedItemBin = (
   damaged: Map<string, DamagedItemBin[]>,
   item: string,
   entry: DamagedItemBinInput,
 ): void => {
-  const { count, condition, maxCondition } = entry;
+  const { count, condition, maxCondition, conditionSupport } = entry;
   const maxInc = entry.maxInclusive !== false;
   if (count <= 0 || (condition >= 1 && maxInc)) {
     return;
   }
   const list = damaged.get(item) ?? [];
-  const existing = list.find((bin) => damagedBinMatches(bin, condition, maxCondition, maxInc));
+  const existing = list.find((bin) =>
+    damagedBinMatches({ bin, condition, maxCondition, maxInclusive: maxInc, conditionSupport }),
+  );
   if (existing) {
     existing.count =
       existing.count === Number.POSITIVE_INFINITY || count === Number.POSITIVE_INFINITY
         ? Number.POSITIVE_INFINITY
         : Math.min(MAX_FINITE_CAP, existing.count + count);
   } else {
-    list.push(makeDamagedBinEntry(count, condition, maxCondition, maxInc));
+    list.push(makeDamagedBinEntry(entry));
     damaged.set(item, list);
   }
 };
 
 const maxDamagedItemBin = (damaged: Map<string, DamagedItemBin[]>, item: string, entry: DamagedItemBinInput): void => {
-  const { count, condition, maxCondition } = entry;
+  const { count, condition, maxCondition, conditionSupport } = entry;
   const maxInc = entry.maxInclusive !== false;
   if (count <= 0 || (condition >= 1 && maxInc)) {
     return;
   }
   const list = damaged.get(item) ?? [];
-  const existing = list.find((bin) => damagedBinMatches(bin, condition, maxCondition, maxInc));
+  const existing = list.find((bin) =>
+    damagedBinMatches({ bin, condition, maxCondition, maxInclusive: maxInc, conditionSupport }),
+  );
   if (existing) {
     if (count > existing.count) {
       existing.count = count === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.min(MAX_FINITE_CAP, count);
     }
   } else {
-    list.push(makeDamagedBinEntry(count, condition, maxCondition, maxInc));
+    list.push(makeDamagedBinEntry(entry));
     damaged.set(item, list);
   }
 };
@@ -707,6 +730,7 @@ const scaleDamagedBinsInto = (out: MarginalSummary, src: MarginalSummary, mult: 
         condition: bin.condition,
         maxCondition: bin.maxCondition,
         maxInclusive: bin.maxInclusive,
+        conditionSupport: bin.conditionSupport,
       });
     }
   }
@@ -790,24 +814,33 @@ const boundedMaxDamagedItemsInto = (
       readonly cond: number;
       readonly maxCond?: number | undefined;
       readonly maxInc: boolean;
+      readonly conditionSupport?: ConditionSupport | undefined;
     }
   >();
   for (const s of summaries) {
     for (const [id, bins] of s.damagedItems) {
       for (const bin of bins) {
         const maxInc = bin.maxInclusive !== false;
-        dmgItemsByKey.set(`${id}\0${bin.condition}\0${bin.maxCondition ?? bin.condition}\0${maxInc ? ']' : ')'}`, {
-          item: id,
-          cond: bin.condition,
-          maxCond: bin.maxCondition,
-          maxInc,
-        });
+        const supTag = formatConditionSupportTag(bin.conditionSupport);
+        dmgItemsByKey.set(
+          `${id}\0${bin.condition}\0${bin.maxCondition ?? bin.condition}\0${maxInc ? ']' : ')'}${supTag}`,
+          {
+            item: id,
+            cond: bin.condition,
+            maxCond: bin.maxCondition,
+            maxInc,
+            conditionSupport: bin.conditionSupport,
+          },
+        );
       }
     }
   }
-  for (const { item, cond, maxCond, maxInc } of dmgItemsByKey.values()) {
+  for (const { item, cond, maxCond, maxInc, conditionSupport } of dmgItemsByKey.values()) {
     const entries = summaries.map((s, i) => ({
-      val: (s.damagedItems.get(item) ?? []).find((b) => damagedBinMatches(b, cond, maxCond, maxInc))?.count ?? 0,
+      val:
+        (s.damagedItems.get(item) ?? []).find((b) =>
+          damagedBinMatches({ bin: b, condition: cond, maxCondition: maxCond, maxInclusive: maxInc, conditionSupport }),
+        )?.count ?? 0,
       cap: caps[i]!,
     }));
     recordDamagedItemBin(target, item, {
@@ -815,6 +848,7 @@ const boundedMaxDamagedItemsInto = (
       condition: cond,
       maxCondition: maxCond,
       maxInclusive: maxInc,
+      conditionSupport,
     });
   }
 };
@@ -952,39 +986,47 @@ const upsertWorldCellBin = (params: {
   binsMap.set(itemId, list);
 };
 
-const cellBinConditionMatches = (
-  bin: ConsumableCellBin,
-  condition?: number,
-  maxCondition?: number,
-  maxInclusive?: boolean,
-): boolean => {
+const cellBinConditionMatches = (params: {
+  readonly bin: ConsumableCellBin;
+  readonly condition?: number | undefined;
+  readonly maxCondition?: number | undefined;
+  readonly maxInclusive?: boolean | undefined;
+  readonly conditionSupport?: ConditionSupport | undefined;
+}): boolean => {
+  const { bin, condition, maxCondition, maxInclusive, conditionSupport } = params;
   const bMin = bin.condition ?? 1;
   const bMax = bin.maxCondition ?? bMin;
   const bInc = bin.maxInclusive !== false;
   const tMin = condition ?? 1;
   const tMax = maxCondition ?? tMin;
   const tInc = maxInclusive !== false;
-  return bMin === tMin && bMax === tMax && bInc === tInc;
+  const normSup = normalizeConditionSupport(tMin, tMax, tInc, conditionSupport);
+  return bMin === tMin && bMax === tMax && bInc === tInc && conditionSupportEquals(bin.conditionSupport, normSup);
 };
 
 const cellBinConditionFields = (
   condition?: number,
   maxCondition?: number,
   maxInclusive?: boolean,
+  conditionSupport?: ConditionSupport,
 ): {
   readonly condition?: number | undefined;
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
+  readonly conditionSupport?: ConditionSupport | undefined;
 } => {
   const maxInc = maxInclusive !== false;
   if (condition === undefined || (condition >= 1 && maxInc)) {
     return {};
   }
+  const targetMax = maxCondition ?? condition;
   const keepMax = maxCondition !== undefined && maxCondition !== condition;
+  const normSup = normalizeConditionSupport(condition, targetMax, maxInc, conditionSupport);
   return {
     condition,
     ...(keepMax ? { maxCondition } : {}),
     ...(maxInc ? {} : { maxInclusive: false }),
+    ...(normSup ? { conditionSupport: normSup } : {}),
   };
 };
 
@@ -997,6 +1039,7 @@ const recordConsumableCellBin = (params: {
   readonly condition?: number | undefined;
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
+  readonly conditionSupport?: ConditionSupport | undefined;
   readonly keepZero?: boolean | undefined;
 }): void => {
   const {
@@ -1008,13 +1051,14 @@ const recordConsumableCellBin = (params: {
     condition,
     maxCondition,
     maxInclusive,
+    conditionSupport,
     keepZero = false,
   } = params;
   if (count <= 0) {
     return;
   }
   const boundedCount = count === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.min(MAX_FINITE_CAP, count);
-  const condFields = cellBinConditionFields(condition, maxCondition, maxInclusive);
+  const condFields = cellBinConditionFields(condition, maxCondition, maxInclusive, conditionSupport);
   if (energyMicrojoules !== undefined) {
     const normalizedEnergy = Math.max(0, Math.floor(energyMicrojoules));
     if (!keepZero && normalizedEnergy <= 0) {
@@ -1032,7 +1076,7 @@ const recordConsumableCellBin = (params: {
       },
       matches: (bin) =>
         bin.energyMicrojoules === normalizedEnergy &&
-        cellBinConditionMatches(bin, condition, maxCondition, maxInclusive),
+        cellBinConditionMatches({ bin, condition, maxCondition, maxInclusive, conditionSupport }),
     });
     return;
   }
@@ -1047,7 +1091,7 @@ const recordConsumableCellBin = (params: {
     entry: { count: boundedCount, charge: normalizedCharge, ...condFields },
     matches: (bin) =>
       Math.abs(bin.charge - normalizedCharge) <= EPSILON &&
-      cellBinConditionMatches(bin, condition, maxCondition, maxInclusive),
+      cellBinConditionMatches({ bin, condition, maxCondition, maxInclusive, conditionSupport }),
   });
 };
 
@@ -1101,6 +1145,7 @@ const addDirectConsumableCharge = (params: {
   readonly condition?: number | undefined;
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
+  readonly conditionSupport?: ConditionSupport | undefined;
 }): void => {
   const {
     index,
@@ -1114,6 +1159,7 @@ const addDirectConsumableCharge = (params: {
     condition,
     maxCondition,
     maxInclusive,
+    conditionSupport,
   } = params;
   const { registry } = index;
   const consumable = registry.items.get(itemId)?.consumable;
@@ -1141,6 +1187,7 @@ const addDirectConsumableCharge = (params: {
       condition,
       maxCondition,
       maxInclusive,
+      conditionSupport,
       keepZero,
     });
   }
@@ -1684,6 +1731,7 @@ const recordItemStock = (params: {
   readonly condition?: number | undefined;
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
+  readonly conditionSupport?: ConditionSupport | undefined;
   readonly target?: ResourceTarget | undefined;
 }): void => {
   const {
@@ -1698,13 +1746,14 @@ const recordItemStock = (params: {
     condition,
     maxCondition,
     maxInclusive,
+    conditionSupport,
     target,
   } = params;
   (channel === 'placed' ? world.placed : world.rolled).add(itemId);
   if ((maxCondition ?? condition ?? 1) >= 1 && maxInclusive !== false) {
     world.pristineItems.add(itemId);
   }
-  const condFields = cellBinConditionFields(condition, maxCondition, maxInclusive);
+  const condFields = cellBinConditionFields(condition, maxCondition, maxInclusive, conditionSupport);
   const effectiveCap = replenishing ? Number.POSITIVE_INFINITY : cap;
   if (replenishing) {
     world.replenishingItems.add(itemId);
@@ -1959,6 +2008,7 @@ const recordLootEntryCondition = (params: {
     readonly count: number;
     readonly condition: number;
     readonly maxCondition?: number | undefined;
+    readonly conditionSupport?: ConditionSupport | undefined;
   }[];
 }): void => {
   const { itemId, perRollUnits, condition, pristineItems, marginalDamagedItems, optionDamaged } = params;
@@ -1967,6 +2017,7 @@ const recordLootEntryCondition = (params: {
     return;
   }
   const [minCond, maxCond] = condition;
+  const conditionSupport: ConditionSupport | undefined = minCond < maxCond ? { kind: 'grid', offset: 0 } : undefined;
   if (maxCond >= 1) {
     pristineItems.add(itemId);
   }
@@ -1975,14 +2026,27 @@ const recordLootEntryCondition = (params: {
       count: perRollUnits,
       condition: minCond,
       maxCondition: maxCond,
+      conditionSupport,
     });
     optionDamaged.push({
       item: itemId,
       count: perRollUnits,
       condition: minCond,
       ...(maxCond === minCond ? {} : { maxCondition: maxCond }),
+      ...(conditionSupport ? { conditionSupport } : {}),
     });
   }
+};
+
+const lootEntryConditionFields = (
+  roundedCondition: readonly [number, number] | undefined,
+): ReturnType<typeof cellBinConditionFields> => {
+  if (roundedCondition === undefined) {
+    return {};
+  }
+  const support: ConditionSupport | undefined =
+    roundedCondition[0] < roundedCondition[1] ? { kind: 'grid', offset: 0 } : undefined;
+  return cellBinConditionFields(roundedCondition[0], roundedCondition[1], true, support);
 };
 
 const evaluateSingleLootItemEntry = (params: {
@@ -2018,8 +2082,7 @@ const evaluateSingleLootItemEntry = (params: {
   const perRollUnits = Math.min(MAX_FINITE_CAP, rawEntryCount * unitCount);
 
   const roundedCondition = entry.condition === undefined ? undefined : roundedLootConditionBounds(entry.condition);
-  const entryCondFields =
-    roundedCondition === undefined ? {} : cellBinConditionFields(roundedCondition[0], roundedCondition[1], true);
+  const entryCondFields = lootEntryConditionFields(roundedCondition);
   const optionItems: LootRollOptionItem[] = [
     { item: entry.item, count: perRollUnits, chargeShare: 1, ...entryCondFields },
   ];
@@ -2029,6 +2092,7 @@ const evaluateSingleLootItemEntry = (params: {
     readonly count: number;
     readonly condition: number;
     readonly maxCondition?: number | undefined;
+    readonly conditionSupport?: ConditionSupport | undefined;
   }[] = [];
 
   addFiniteCap(empty.marginalItems, entry.item, perRollUnits);
@@ -2165,6 +2229,7 @@ const scaleLootResult = (
         condition: bin.condition,
         maxCondition: bin.maxCondition,
         maxInclusive: bin.maxInclusive,
+        conditionSupport: bin.conditionSupport,
       });
     }
   }
@@ -2352,6 +2417,7 @@ const creditDirectOptionToTarget = (params: {
         condition: row.condition,
         maxCondition: row.maxCondition,
         maxInclusive: row.maxInclusive,
+        conditionSupport: row.conditionSupport,
       });
     }
   }
@@ -2389,6 +2455,7 @@ const applyWalkedDamagedItems = (params: {
         condition: bin.condition,
         maxCondition: bin.maxCondition,
         maxInclusive: bin.maxInclusive,
+        conditionSupport: bin.conditionSupport,
       });
       if (replenishing) {
         recordDamagedItemBin(directDamaged, itemId, {
@@ -2396,6 +2463,7 @@ const applyWalkedDamagedItems = (params: {
           condition: bin.condition,
           maxCondition: bin.maxCondition,
           maxInclusive: bin.maxInclusive,
+          conditionSupport: bin.conditionSupport,
         });
       }
     }
@@ -5039,6 +5107,7 @@ const mergeConsumableCellBins = (
         condition: bin.condition,
         maxCondition: bin.maxCondition,
         maxInclusive: bin.maxInclusive,
+        conditionSupport: bin.conditionSupport,
         keepZero: true,
       });
     }
@@ -5387,11 +5456,15 @@ const lowerCellBin = (a: ConsumableCellBin, b: ConsumableCellBin): ConsumableCel
     maxCond = aMax;
     maxInc = aInc && bInc;
   }
+  const preservedSupport =
+    aMin === bMin && aMax === bMax && aInc === bInc && conditionSupportEquals(a.conditionSupport, b.conditionSupport)
+      ? a.conditionSupport
+      : undefined;
   return {
     count: Math.min(a.count, b.count),
     charge: chargeLower.charge,
     ...(chargeLower.energyMicrojoules === undefined ? {} : { energyMicrojoules: chargeLower.energyMicrojoules }),
-    ...cellBinConditionFields(minCond, maxCond, maxInc),
+    ...cellBinConditionFields(minCond, maxCond, maxInc, preservedSupport),
   };
 };
 
@@ -5419,6 +5492,7 @@ const intersectTwoCellBinLists = (
         condition: lower.condition,
         maxCondition: lower.maxCondition,
         maxInclusive: lower.maxInclusive,
+        conditionSupport: lower.conditionSupport,
         keepZero: true,
       });
     }

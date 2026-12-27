@@ -174,6 +174,149 @@ export interface VehicleFittingSpec extends HandSet {
 export const MAX_RNG_NEXT = 4_294_967_295 / 4_294_967_296;
 const MAX_WRECK_DRAW_CANDIDATES = 256;
 
+/**
+ * Optional exact non-continuous support for a damaged item's condition interval `[min, max]`:
+ * - `discrete`: sorted unique finite values (length >= 2), e.g. `[0.2, 0.9]` or `[0, 1]` from constant/Bernoulli draws.
+ * - `grid`: shifted hundredths grid `{ k / 100 + offset | min <= k / 100 + offset <= max } ∪ { max }`
+ *   from rounded loot draws (`loot.ts`, `rollOnce`), closed under arbitrary chains of repairs.
+ */
+export type ConditionSupport =
+  | { readonly kind: 'discrete'; readonly values: readonly number[] }
+  | { readonly kind: 'grid'; readonly offset: number };
+
+const formatSupportNum = (n: number): string => (Object.is(n, -0) ? '0' : String(n));
+
+export const normalizeConditionSupport = (
+  min: number,
+  max: number,
+  maxInc: boolean,
+  support?: ConditionSupport,
+): ConditionSupport | undefined => {
+  if (!support || max <= min) {
+    return undefined;
+  }
+  if (support.kind === 'discrete') {
+    return support.values.length >= 2 ? support : undefined;
+  }
+  return maxInc ? support : undefined;
+};
+
+export const conditionSupportEquals = (a: ConditionSupport | undefined, b: ConditionSupport | undefined): boolean => {
+  if (a === b) {
+    return true;
+  }
+  if (!(a && b) || a.kind !== b.kind) {
+    return false;
+  }
+  if (a.kind === 'grid' && b.kind === 'grid') {
+    return a.offset === b.offset;
+  }
+  if (a.kind === 'discrete' && b.kind === 'discrete') {
+    return a.values.length === b.values.length && a.values.every((v, i) => v === b.values[i]);
+  }
+  return false;
+};
+
+/** True when every value in `a`'s support is guaranteed covered by `b` given `[aMin, aMax] ⊆ [bMin, bMax]`. */
+export const conditionSupportContainedIn = (
+  a: ConditionSupport | undefined,
+  b: ConditionSupport | undefined,
+): boolean => b === undefined || conditionSupportEquals(a, b);
+
+export const formatConditionSupportTag = (support: ConditionSupport | undefined): string => {
+  if (!support) {
+    return '';
+  }
+  if (support.kind === 'grid') {
+    return `@g${formatSupportNum(support.offset)}`;
+  }
+  return `@d[${support.values.map(formatSupportNum).join(',')}]`;
+};
+
+const uniqueSortedNumbers = (values: readonly number[]): number[] => {
+  const sorted = [...values].sort((a, b) => a - b);
+  const out: number[] = [];
+  for (const v of sorted) {
+    if (out.length === 0 || out.at(-1) !== v) {
+      out.push(v);
+    }
+  }
+  return out;
+};
+
+const highestEligibleGridCondition = (low: number, high: number, offset: number, ceiling: number): number => {
+  if (high < ceiling) {
+    return high;
+  }
+  const kLo = Math.round((low - offset) * 100);
+  const kHi = Math.floor((high - offset) * 100 + 1e-9);
+  let kCand = Math.min(kHi, Math.floor((ceiling - offset) * 100));
+  while (kCand < kHi && (kCand + 1) / 100 + offset < ceiling) {
+    kCand += 1;
+  }
+  while (kCand >= kLo && kCand / 100 + offset >= ceiling) {
+    kCand -= 1;
+  }
+  return kCand >= kLo ? kCand / 100 + offset : low;
+};
+
+export const repairedConditionSupportBounds = (params: {
+  readonly low: number;
+  readonly high: number;
+  readonly maxInc: boolean;
+  readonly support?: ConditionSupport | undefined;
+  readonly ceiling: number;
+  readonly gain: number;
+}): {
+  readonly nextLow: number;
+  readonly nextHigh: number;
+  readonly nextInc: boolean;
+  readonly nextSupport?: ConditionSupport | undefined;
+} => {
+  const { low, high, maxInc, support, ceiling, gain } = params;
+  if (support?.kind === 'discrete') {
+    const eligible = support.values.filter((v) => v < ceiling);
+    if (eligible.length === 0) {
+      return { nextLow: low, nextHigh: high, nextInc: maxInc, nextSupport: support };
+    }
+    const nextVals = uniqueSortedNumbers(eligible.map((v) => Math.min(ceiling, v + Math.max(0, gain))));
+    const nextLow = nextVals[0]!;
+    const nextHigh = nextVals.at(-1)!;
+    return {
+      nextLow,
+      nextHigh,
+      nextInc: true,
+      ...(nextVals.length >= 2 ? { nextSupport: { kind: 'discrete', values: nextVals } } : {}),
+    };
+  }
+  if (support?.kind === 'grid') {
+    const eligibleHigh = highestEligibleGridCondition(low, high, support.offset, ceiling);
+    const effGain = Math.max(0, gain);
+    const nextLow = Math.min(ceiling, low + effGain);
+    const nextHigh = Math.min(ceiling, eligibleHigh + effGain);
+    return {
+      nextLow,
+      nextHigh,
+      nextInc: true,
+      ...(nextLow < nextHigh ? { nextSupport: { kind: 'grid', offset: support.offset + effGain } } : {}),
+    };
+  }
+  const eligibleHigh = high < ceiling ? high : ceiling;
+  const eligibleInc = high < ceiling ? maxInc : false;
+  const nextLow = Math.min(ceiling, low + gain);
+  if (gain <= 0) {
+    return { nextLow, nextHigh: eligibleHigh, nextInc: eligibleInc };
+  }
+  const boosted = eligibleHigh + gain;
+  if (boosted > ceiling) {
+    return { nextLow, nextHigh: ceiling, nextInc: true };
+  }
+  if (boosted === ceiling) {
+    return { nextLow, nextHigh: ceiling, nextInc: eligibleInc };
+  }
+  return { nextLow, nextHigh: boosted, nextInc: eligibleInc };
+};
+
 export interface VehicleFittingPlan {
   readonly id: string;
   readonly part: string;
@@ -195,6 +338,7 @@ export interface VehicleFittingPlan {
   readonly conditionMin: number;
   readonly conditionMax: number;
   readonly conditionMaxInclusive: boolean;
+  readonly conditionSupport?: ConditionSupport | undefined;
   /** Maximum attainable liquid contents for this fitting in this outcome, if accessible. */
   readonly liquid?: LiquidAmount | undefined;
 }
@@ -347,30 +491,52 @@ const reconstructDrawnVehicleCondition = (raw: number): number => {
   return worn > 0 ? 1 - Math.min(worn, 1) : 1;
 };
 
-const conditionDistributionBounds = (
-  mean: number,
-  spread: number,
-): { readonly min: number; readonly max: number; readonly maxInclusive: boolean } => {
+type ConditionDistComponent =
+  | { readonly kind: 'discrete'; readonly values: readonly number[] }
+  | { readonly kind: 'continuous'; readonly min: number; readonly max: number; readonly maxInclusive: boolean };
+
+interface ResolvedFittingCondition {
+  readonly conditionMin: number;
+  readonly conditionMax: number;
+  readonly conditionMaxInclusive: boolean;
+  readonly conditionSupport?: ConditionSupport | undefined;
+}
+
+const conditionDistributionBounds = (mean: number, spread: number): ConditionDistComponent => {
   if (spread <= 0 || mean <= 0 || mean >= 1) {
-    const exact = reconstructDrawnVehicleCondition(mean);
-    return { min: exact, max: exact, maxInclusive: true };
+    return { kind: 'discrete', values: [reconstructDrawnVehicleCondition(mean)] };
   }
-  return { min: 0, max: 1, maxInclusive: true };
+  if (spread >= 1) {
+    return { kind: 'discrete', values: [0, 1] };
+  }
+  return { kind: 'continuous', min: 0, max: 1, maxInclusive: true };
 };
 
-const mergeConditionDistBounds = (
-  dists: readonly { readonly min: number; readonly max: number; readonly maxInclusive: boolean }[],
-): { readonly conditionMin: number; readonly conditionMax: number; readonly conditionMaxInclusive: boolean } => {
+const mergeConditionDistBounds = (dists: readonly ConditionDistComponent[]): ResolvedFittingCondition => {
+  if (dists.every((d) => d.kind === 'discrete')) {
+    const values = uniqueSortedNumbers(dists.flatMap((d) => d.values));
+    const conditionMin = values[0]!;
+    const conditionMax = values.at(-1)!;
+    return {
+      conditionMin,
+      conditionMax,
+      conditionMaxInclusive: true,
+      ...(values.length >= 2 ? { conditionSupport: { kind: 'discrete', values } } : {}),
+    };
+  }
   let conditionMin = 1;
   let conditionMax = 0;
   let conditionMaxInclusive = false;
   for (const d of dists) {
-    conditionMin = Math.min(conditionMin, d.min);
-    if (d.max > conditionMax) {
-      conditionMax = d.max;
-      conditionMaxInclusive = d.maxInclusive;
-    } else if (d.max === conditionMax) {
-      conditionMaxInclusive = conditionMaxInclusive || d.maxInclusive;
+    const lo = d.kind === 'discrete' ? d.values[0]! : d.min;
+    const hi = d.kind === 'discrete' ? d.values.at(-1)! : d.max;
+    const inc = d.kind === 'discrete' ? true : d.maxInclusive;
+    conditionMin = Math.min(conditionMin, lo);
+    if (hi > conditionMax) {
+      conditionMax = hi;
+      conditionMaxInclusive = inc;
+    } else if (hi === conditionMax) {
+      conditionMaxInclusive = conditionMaxInclusive || inc;
     }
   }
   return { conditionMin, conditionMax, conditionMaxInclusive };
@@ -381,7 +547,7 @@ const resolveFittingCondition = (params: {
   readonly stateDef: VehicleStateDef | undefined;
   readonly named: ReadonlySet<string>;
   readonly fitting: VehicleFittingDef;
-}): { readonly conditionMin: number; readonly conditionMax: number; readonly conditionMaxInclusive: boolean } => {
+}): ResolvedFittingCondition => {
   const { spec, stateDef, named, fitting } = params;
   const handWear = spec.wear?.[fitting.id];
   if (handWear !== undefined) {
@@ -391,7 +557,7 @@ const resolveFittingCondition = (params: {
   if (stateDef === undefined || named.has(fitting.id)) {
     return { conditionMin: 1, conditionMax: 1, conditionMaxInclusive: true };
   }
-  const dists: { readonly min: number; readonly max: number; readonly maxInclusive: boolean }[] = [];
+  const dists: ConditionDistComponent[] = [];
   if (stateDef.damaged.share < 1) {
     dists.push(conditionDistributionBounds(stateDef.condition.mean, stateDef.condition.spread));
   }
@@ -532,6 +698,7 @@ const buildOutcomeFittingPlanEntry = (params: {
       conditionMin: condition.conditionMin,
       conditionMax: condition.conditionMax,
       conditionMaxInclusive: condition.conditionMaxInclusive,
+      ...(condition.conditionSupport ? { conditionSupport: condition.conditionSupport } : {}),
       ...(liquid ? { liquid } : {}),
     },
     liquidOptions,
@@ -1060,14 +1227,19 @@ export const cachedVehicleDrawOutcomes = (
   return outcomes;
 };
 
-const mergeConditionMaxInclusive = (prev: VehicleFittingPlan, fit: VehicleFittingPlan): boolean => {
-  if (fit.conditionMax > prev.conditionMax) {
-    return fit.conditionMaxInclusive;
+const fittingConditionComponent = (fit: VehicleFittingPlan): ConditionDistComponent => {
+  if (fit.conditionSupport?.kind === 'discrete') {
+    return { kind: 'discrete', values: fit.conditionSupport.values };
   }
-  if (prev.conditionMax > fit.conditionMax) {
-    return prev.conditionMaxInclusive;
+  if (fit.conditionMin === fit.conditionMax) {
+    return { kind: 'discrete', values: [fit.conditionMin] };
   }
-  return prev.conditionMaxInclusive || fit.conditionMaxInclusive;
+  return {
+    kind: 'continuous',
+    min: fit.conditionMin,
+    max: fit.conditionMax,
+    maxInclusive: fit.conditionMaxInclusive,
+  };
 };
 
 const mergeFittingPlanEntry = (prev: VehicleFittingPlan, fit: VehicleFittingPlan): VehicleFittingPlan => {
@@ -1076,9 +1248,7 @@ const mergeFittingPlanEntry = (prev: VehicleFittingPlan, fit: VehicleFittingPlan
     (fit.liquid?.volumeMicrolitres ?? 0) > (prev.liquid?.volumeMicrolitres ?? 0) ? fit.liquid : prev.liquid;
   const bestCharge = fit.chargeShare > prev.chargeShare ? fit : prev;
   const shutCoverId = prev.shutCoverId === undefined || fit.shutCoverId === undefined ? undefined : prev.shutCoverId;
-  const conditionMin = Math.min(prev.conditionMin, fit.conditionMin);
-  const conditionMax = Math.max(prev.conditionMax, fit.conditionMax);
-  const conditionMaxInclusive = mergeConditionMaxInclusive(prev, fit);
+  const mergedCond = mergeConditionDistBounds([fittingConditionComponent(prev), fittingConditionComponent(fit)]);
   return {
     ...prev,
     blockedBy,
@@ -1087,9 +1257,10 @@ const mergeFittingPlanEntry = (prev: VehicleFittingPlan, fit: VehicleFittingPlan
     stowed: prev.stowed.length >= fit.stowed.length ? prev.stowed : fit.stowed,
     chargeShare: bestCharge.chargeShare,
     ...(bestCharge.chargeMicrojoules === undefined ? {} : { chargeMicrojoules: bestCharge.chargeMicrojoules }),
-    conditionMin,
-    conditionMax,
-    conditionMaxInclusive,
+    conditionMin: mergedCond.conditionMin,
+    conditionMax: mergedCond.conditionMax,
+    conditionMaxInclusive: mergedCond.conditionMaxInclusive,
+    conditionSupport: mergedCond.conditionSupport,
     ...(liquid ? { liquid } : {}),
   };
 };

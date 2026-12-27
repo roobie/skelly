@@ -34,8 +34,14 @@ import { isMachine } from './machineWork.ts';
 import { modified } from './modifiers.ts';
 import {
   type ActorReachabilitySummary,
+  type ConditionSupport,
   cachedVehicleFittingPlan,
+  conditionSupportContainedIn,
+  conditionSupportEquals,
+  formatConditionSupportTag,
+  normalizeConditionSupport,
   readActorSummary,
+  repairedConditionSupportBounds,
   type StaticReachabilityIndex,
   spentCaseId,
   type VehicleFittingPlan,
@@ -1541,6 +1547,7 @@ interface DamagedItemSlot {
   readonly condition: number;
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
+  readonly conditionSupport?: ConditionSupport | undefined;
 }
 
 interface DamagedFurnitureSlot {
@@ -1667,33 +1674,45 @@ const poolCellBinCondFields = (
   condition?: number,
   maxCondition?: number,
   maxInclusive?: boolean,
+  conditionSupport?: ConditionSupport,
 ): {
   readonly condition?: number | undefined;
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
+  readonly conditionSupport?: ConditionSupport | undefined;
 } => {
   const maxInc = maxInclusive !== false;
   if (condition === undefined || (condition >= 1 && maxInc)) {
     return {};
   }
   const hi = maxCondition === undefined ? condition : Math.max(condition, maxCondition);
+  const normSup = normalizeConditionSupport(condition, hi, maxInc, conditionSupport);
   return {
     condition,
     ...(hi === condition ? {} : { maxCondition: hi }),
     ...(maxInc ? {} : { maxInclusive: false }),
+    ...(normSup ? { conditionSupport: normSup } : {}),
   };
 };
 
-const poolCellBinCondMatches = (
-  b: ConsumableCellBin,
-  condition?: number,
-  maxCondition?: number,
-  maxInclusive?: boolean,
-): boolean => {
+const poolCellBinCondMatches = (params: {
+  readonly bin: ConsumableCellBin;
+  readonly condition?: number | undefined;
+  readonly maxCondition?: number | undefined;
+  readonly maxInclusive?: boolean | undefined;
+  readonly conditionSupport?: ConditionSupport | undefined;
+}): boolean => {
+  const { bin: b, condition, maxCondition, maxInclusive, conditionSupport } = params;
   const tMin = condition ?? 1;
   const tMax = maxCondition === undefined ? tMin : Math.max(tMin, maxCondition);
   const tInc = maxInclusive !== false;
-  return poolCellBinCondMin(b) === tMin && poolCellBinCondMax(b) === tMax && poolCellBinCondMaxInclusive(b) === tInc;
+  const normSup = normalizeConditionSupport(tMin, tMax, tInc, conditionSupport);
+  return (
+    poolCellBinCondMin(b) === tMin &&
+    poolCellBinCondMax(b) === tMax &&
+    poolCellBinCondMaxInclusive(b) === tInc &&
+    conditionSupportEquals(b.conditionSupport, normSup)
+  );
 };
 
 const poolCellBinChargeKey = (bin: ConsumableCellBin): string =>
@@ -1706,7 +1725,10 @@ const poolCellBinCondKey = (bin: ConsumableCellBin): string => {
   const lo = poolCellBinCondMin(bin);
   const hi = poolCellBinCondMax(bin);
   const close = poolCellBinCondMaxInclusive(bin) ? '' : ')';
-  return lo === hi ? `@${formatCondNum(lo)}${close}` : `@${formatCondNum(lo)}..${formatCondNum(hi)}${close}`;
+  const sup = formatConditionSupportTag(bin.conditionSupport);
+  return lo === hi
+    ? `@${formatCondNum(lo)}${close}${sup}`
+    : `@${formatCondNum(lo)}..${formatCondNum(hi)}${close}${sup}`;
 };
 
 const poolCellBinIdentityKey = (bin: ConsumableCellBin): string =>
@@ -1764,13 +1786,25 @@ const addConsumableCellBin = (params: {
   readonly condition?: number | undefined;
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
+  readonly conditionSupport?: ConditionSupport | undefined;
   readonly keepZero: boolean;
 }): void => {
-  const { map, itemId, count, charge, energyMicrojoules, condition, maxCondition, maxInclusive, keepZero } = params;
+  const {
+    map,
+    itemId,
+    count,
+    charge,
+    energyMicrojoules,
+    condition,
+    maxCondition,
+    maxInclusive,
+    conditionSupport,
+    keepZero,
+  } = params;
   if (count <= 0) {
     return;
   }
-  const condFields = poolCellBinCondFields(condition, maxCondition, maxInclusive);
+  const condFields = poolCellBinCondFields(condition, maxCondition, maxInclusive, conditionSupport);
   if (energyMicrojoules !== undefined) {
     const normalizedEnergy = Math.max(0, Math.floor(energyMicrojoules));
     if (!keepZero && normalizedEnergy <= 0) {
@@ -1787,7 +1821,8 @@ const addConsumableCellBin = (params: {
         ...condFields,
       },
       matches: (b) =>
-        b.energyMicrojoules === normalizedEnergy && poolCellBinCondMatches(b, condition, maxCondition, maxInclusive),
+        b.energyMicrojoules === normalizedEnergy &&
+        poolCellBinCondMatches({ bin: b, condition, maxCondition, maxInclusive, conditionSupport }),
     });
     return;
   }
@@ -1801,7 +1836,8 @@ const addConsumableCellBin = (params: {
     count,
     entry: { count, charge: c, ...condFields },
     matches: (b) =>
-      Math.abs(b.charge - c) <= EPSILON && poolCellBinCondMatches(b, condition, maxCondition, maxInclusive),
+      Math.abs(b.charge - c) <= EPSILON &&
+      poolCellBinCondMatches({ bin: b, condition, maxCondition, maxInclusive, conditionSupport }),
   });
 };
 
@@ -1926,39 +1962,45 @@ const slotUpperCondition = (slot: DamagedItemSlot): number => slot.maxCondition 
 
 const slotMaxInclusive = (slot: DamagedItemSlot): boolean => slot.maxInclusive !== false;
 
-const damagedSlotMatches = (slot: DamagedItemSlot, cond: number, maxCond: number | undefined, maxInc = true): boolean =>
-  slot.condition === cond && slotUpperCondition(slot) === (maxCond ?? cond) && slotMaxInclusive(slot) === maxInc;
+const damagedSlotMatches = (params: {
+  readonly slot: DamagedItemSlot;
+  readonly condition: number;
+  readonly maxCondition?: number | undefined;
+  readonly maxInclusive?: boolean | undefined;
+  readonly conditionSupport?: ConditionSupport | undefined;
+}): boolean => {
+  const { slot, condition: cond, maxCondition: maxCond, maxInclusive: maxInc = true, conditionSupport } = params;
+  const targetMax = maxCond ?? cond;
+  const normSup = normalizeConditionSupport(cond, targetMax, maxInc, conditionSupport);
+  return (
+    slot.condition === cond &&
+    slotUpperCondition(slot) === targetMax &&
+    slotMaxInclusive(slot) === maxInc &&
+    conditionSupportEquals(slot.conditionSupport, normSup)
+  );
+};
 
 const formatDamagedItemSlot = (slot: DamagedItemSlot): string => {
   const close = slotMaxInclusive(slot) ? '' : ')';
+  const sup = formatConditionSupportTag(slot.conditionSupport);
   return slot.maxCondition !== undefined && slot.maxCondition !== slot.condition
-    ? `${formatCondNum(slot.condition)}..${formatCondNum(slot.maxCondition)}${close}:${slot.count}`
-    : `${formatCondNum(slot.condition)}${close}:${slot.count}`;
+    ? `${formatCondNum(slot.condition)}..${formatCondNum(slot.maxCondition)}${close}${sup}:${slot.count}`
+    : `${formatCondNum(slot.condition)}${close}${sup}:${slot.count}`;
 };
 
 const repairedPoolConditionBounds = (params: {
   readonly low: number;
   readonly high: number;
   readonly maxInc: boolean;
+  readonly support?: ConditionSupport | undefined;
   readonly ceiling: number;
   readonly gain: number;
-}): { readonly nextLow: number; readonly nextHigh: number; readonly nextInc: boolean } => {
-  const { low, high, maxInc, ceiling, gain } = params;
-  const eligibleHigh = high < ceiling ? high : ceiling;
-  const eligibleInc = high < ceiling ? maxInc : false;
-  const nextLow = Math.min(ceiling, low + gain);
-  if (gain <= 0) {
-    return { nextLow, nextHigh: eligibleHigh, nextInc: eligibleInc };
-  }
-  const boosted = eligibleHigh + gain;
-  if (boosted > ceiling) {
-    return { nextLow, nextHigh: ceiling, nextInc: true };
-  }
-  if (boosted === ceiling) {
-    return { nextLow, nextHigh: ceiling, nextInc: eligibleInc };
-  }
-  return { nextLow, nextHigh: boosted, nextInc: eligibleInc };
-};
+}): {
+  readonly nextLow: number;
+  readonly nextHigh: number;
+  readonly nextInc: boolean;
+  readonly nextSupport?: ConditionSupport | undefined;
+} => repairedConditionSupportBounds(params);
 
 const damagedSlotCanImproveUpper = (slot: DamagedItemSlot, ceiling: number): boolean => {
   const hi = slotUpperCondition(slot);
@@ -1972,13 +2014,16 @@ const decrementMatchingPoolDamagedSlot = (params: {
   readonly condition: number;
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
+  readonly conditionSupport?: ConditionSupport | undefined;
 }): void => {
-  const { pool, itemId, count, condition, maxCondition, maxInclusive = true } = params;
+  const { pool, itemId, count, condition, maxCondition, maxInclusive = true, conditionSupport } = params;
   const list = pool.damagedItems.get(itemId);
   if (!list || count <= 0) {
     return;
   }
-  const match = list.find((s) => s.count > 0 && damagedSlotMatches(s, condition, maxCondition, maxInclusive));
+  const match = list.find(
+    (s) => s.count > 0 && damagedSlotMatches({ slot: s, condition, maxCondition, maxInclusive, conditionSupport }),
+  );
   if (!match || match.count === Number.POSITIVE_INFINITY) {
     return;
   }
@@ -2032,6 +2077,7 @@ const spendPoolConsumableCellsInLockstep = (pool: MutableFinitePool, itemId: str
         condition: poolCellBinCondMin(bin),
         maxCondition: bin.maxCondition,
         maxInclusive: poolCellBinCondMaxInclusive(bin),
+        conditionSupport: bin.conditionSupport,
       });
     }
   }
@@ -2169,33 +2215,46 @@ interface DamagedItemSlotInput {
   readonly condition: number;
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
+  readonly conditionSupport?: ConditionSupport | undefined;
 }
 
+const makeDamagedItemSlot = (params: {
+  readonly count: number;
+  readonly condition: number;
+  readonly maxCondition: number | undefined;
+  readonly maxInc: boolean;
+  readonly normSup: ConditionSupport | undefined;
+}): DamagedItemSlot => {
+  const { count, condition, maxCondition, maxInc, normSup } = params;
+  return {
+    count,
+    condition,
+    ...(maxCondition !== undefined && maxCondition !== condition ? { maxCondition } : {}),
+    ...(maxInc ? {} : { maxInclusive: false }),
+    ...(normSup ? { conditionSupport: normSup } : {}),
+  };
+};
+
 const addDamagedItemSlot = (map: Map<string, DamagedItemSlot[]>, itemId: string, entry: DamagedItemSlotInput) => {
-  const { count, condition, maxCondition } = entry;
+  const { count, condition, maxCondition, conditionSupport } = entry;
   const maxInc = entry.maxInclusive !== false;
   if (count <= 0 || (condition >= 1 && maxInc)) {
     return;
   }
   const mc = maxCondition === undefined ? undefined : Math.max(condition, maxCondition);
+  const normSup = normalizeConditionSupport(condition, mc ?? condition, maxInc, conditionSupport);
   let list = map.get(itemId);
   if (!list) {
     list = [];
     map.set(itemId, list);
   }
-  const existing = list.find((s) => damagedSlotMatches(s, condition, mc, maxInc));
+  const existing = list.find((s) =>
+    damagedSlotMatches({ slot: s, condition, maxCondition: mc, maxInclusive: maxInc, conditionSupport: normSup }),
+  );
   if (existing) {
-    existing.count =
-      existing.count === Number.POSITIVE_INFINITY || count === Number.POSITIVE_INFINITY
-        ? Number.POSITIVE_INFINITY
-        : Math.min(MAX_FINITE_STOCK, existing.count + count);
+    existing.count = addBoundedBinCount(existing.count, count);
   } else {
-    list.push({
-      count,
-      condition,
-      ...(mc !== undefined && mc !== condition ? { maxCondition: mc } : {}),
-      ...(maxInc ? {} : { maxInclusive: false }),
-    });
+    list.push(makeDamagedItemSlot({ count, condition, maxCondition: mc, maxInc, normSup }));
   }
 };
 
@@ -2522,7 +2581,8 @@ const poolNonCellCandidateIdentityKey = (cand: PoolNonCellSpendCandidate): strin
     return 'pristine';
   }
   const close = cand.maxInc ? '' : ')';
-  return `dmg:${formatCondNum(cand.condMin)}..${formatCondNum(cand.condMax)}${close}`;
+  const sup = formatConditionSupportTag(cand.slot.conditionSupport);
+  return `dmg:${formatCondNum(cand.condMin)}..${formatCondNum(cand.condMax)}${close}${sup}`;
 };
 
 const poolNonCellCandidateDominates = (
@@ -2530,7 +2590,9 @@ const poolNonCellCandidateDominates = (
   b: PoolNonCellSpendCandidate,
   ignoreLowCond: boolean,
 ): boolean =>
-  poolUpperBoundAtMost(a.condMax, a.maxInc, b.condMax, b.maxInc) && (ignoreLowCond || a.condMin >= b.condMin);
+  poolUpperBoundAtMost(a.condMax, a.maxInc, b.condMax, b.maxInc) &&
+  (ignoreLowCond ||
+    (a.condMin >= b.condMin && conditionSupportContainedIn(a.slot?.conditionSupport, b.slot?.conditionSupport)));
 
 const filterParetoMinimalPoolNonCellCandidates = (
   qualifying: readonly PoolNonCellSpendCandidate[],
@@ -2590,7 +2652,9 @@ const poolCellBinSpendDominates = (a: ConsumableCellBin, b: ConsumableCellBin, i
       poolCellBinCondMax(b),
       poolCellBinCondMaxInclusive(b),
     ) &&
-    (ignoreLowCond || poolCellBinCondMin(a) >= poolCellBinCondMin(b))
+    (ignoreLowCond ||
+      (poolCellBinCondMin(a) >= poolCellBinCondMin(b) &&
+        conditionSupportContainedIn(a.conditionSupport, b.conditionSupport)))
   );
 };
 
@@ -2684,6 +2748,7 @@ const spendChosenPoolCellBinForItem = (pool: MutableFinitePool, itemId: string, 
       condition: poolCellBinCondMin(match),
       maxCondition: match.maxCondition,
       maxInclusive: poolCellBinCondMaxInclusive(match),
+      conditionSupport: match.conditionSupport,
     });
   }
   return spendPoolItemUnclamped(pool, itemId, 1);
@@ -2697,7 +2762,15 @@ const spendChosenPoolNonCellCandidate = (
   if (cand.slot !== undefined) {
     const list = pool.damagedItems.get(itemId);
     const match = list?.find(
-      (s) => s.count > 0 && damagedSlotMatches(s, cand.slot!.condition, cand.slot!.maxCondition, cand.maxInc),
+      (s) =>
+        s.count > 0 &&
+        damagedSlotMatches({
+          slot: s,
+          condition: cand.slot!.condition,
+          maxCondition: cand.slot!.maxCondition,
+          maxInclusive: cand.maxInc,
+          conditionSupport: cand.slot!.conditionSupport,
+        }),
     );
     if (!(list && match)) {
       return false;
@@ -3370,10 +3443,22 @@ const creditConsumableToPool = (params: {
   readonly condition?: number | undefined;
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
+  readonly conditionSupport?: ConditionSupport | undefined;
   readonly cone?: RelevanceCone | undefined;
 }): void => {
-  const { index, pool, itemId, count, chargeShare, energyMicrojoules, condition, maxCondition, maxInclusive, cone } =
-    params;
+  const {
+    index,
+    pool,
+    itemId,
+    count,
+    chargeShare,
+    energyMicrojoules,
+    condition,
+    maxCondition,
+    maxInclusive,
+    conditionSupport,
+    cone,
+  } = params;
   const def = index.registry.items.get(itemId);
   if (!(def?.consumable && (!cone || cone.consumables.has(itemId)))) {
     return;
@@ -3396,6 +3481,7 @@ const creditConsumableToPool = (params: {
     condition,
     maxCondition,
     maxInclusive,
+    conditionSupport,
     keepZero: Boolean(def.consumable.rechargeable) || index.furnitureAcceptingPart.has(itemId),
   });
 };
@@ -3410,6 +3496,7 @@ const creditItemToPool = (params: {
   readonly condition?: number | undefined;
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
+  readonly conditionSupport?: ConditionSupport | undefined;
   readonly skipVesselLiquid?: boolean | undefined;
   readonly cone?: RelevanceCone | undefined;
 }): void => {
@@ -3423,6 +3510,7 @@ const creditItemToPool = (params: {
     condition,
     maxCondition,
     maxInclusive,
+    conditionSupport,
     skipVesselLiquid = false,
     cone,
   } = params;
@@ -3446,6 +3534,7 @@ const creditItemToPool = (params: {
     condition,
     maxCondition,
     maxInclusive,
+    conditionSupport,
     cone,
   });
   const { vessel } = def;
@@ -3490,6 +3579,7 @@ const applyLootOptionItemsToPool = (params: {
       condition: entry.condition,
       maxCondition: entry.maxCondition,
       maxInclusive: entry.maxInclusive,
+      conditionSupport: entry.conditionSupport,
       cone,
     });
   }
@@ -3540,6 +3630,7 @@ const applyLootOptionToPool = (params: {
         condition: dmg.condition,
         maxCondition: dmg.maxCondition,
         maxInclusive: dmg.maxInclusive,
+        conditionSupport: dmg.conditionSupport,
       });
     }
   }
@@ -3634,6 +3725,7 @@ const applyVariantResourcesToPool = (params: {
       condition: entry.condition,
       maxCondition: entry.maxCondition,
       maxInclusive: entry.maxInclusive,
+      conditionSupport: entry.conditionSupport,
       cone,
     });
   }
@@ -3677,6 +3769,7 @@ const applyVariantDamagedToPool = (params: {
         condition: dmg.condition,
         maxCondition: dmg.maxCondition,
         maxInclusive: dmg.maxInclusive,
+        conditionSupport: dmg.conditionSupport,
       });
     }
   }
@@ -5303,6 +5396,7 @@ const formatProjectedPoolItemKey = (e: {
   readonly condition?: number | undefined;
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
+  readonly conditionSupport?: ConditionSupport | undefined;
 }): string => {
   const energy = e.energyMicrojoules === undefined ? '' : `#${e.energyMicrojoules}`;
   const lo = e.condition ?? 1;
@@ -5311,7 +5405,9 @@ const formatProjectedPoolItemKey = (e: {
   let cond = '';
   if (!(lo >= 1 && hi >= 1 && inc)) {
     const close = inc ? ']' : ')';
-    cond = lo === hi ? `[${formatCondNum(lo)}${close}` : `[${formatCondNum(lo)}..${formatCondNum(hi)}${close}`;
+    const sup = formatConditionSupportTag(e.conditionSupport);
+    cond =
+      lo === hi ? `[${formatCondNum(lo)}${close}${sup}` : `[${formatCondNum(lo)}..${formatCondNum(hi)}${close}${sup}`;
   }
   return `${e.item}@${canonNum(e.chargeShare ?? 1)}${energy}${cond}`;
 };
@@ -5343,11 +5439,13 @@ const projectedOptionSignature = (opt: LootRollOption, cone: RelevanceCone): str
   appendProjectedOptionItemsAndLiquids(opt, cone, parts);
   const dmgs = opt.damagedItems
     .filter((d) => cone.damagedItems.has(d.item))
-    .map((d) =>
-      d.maxCondition !== undefined && Math.abs(d.maxCondition - d.condition) > EPSILON
-        ? `d:${d.item}@${canonNum(d.condition)}..${canonNum(d.maxCondition)}=${d.count}`
-        : `d:${d.item}@${canonNum(d.condition)}=${d.count}`,
-    )
+    .map((d) => {
+      const close = d.maxInclusive === false ? ')' : '';
+      const sup = formatConditionSupportTag(d.conditionSupport);
+      return d.maxCondition !== undefined && Math.abs(d.maxCondition - d.condition) > EPSILON
+        ? `d:${d.item}@${canonNum(d.condition)}..${canonNum(d.maxCondition)}${close}${sup}=${d.count}`
+        : `d:${d.item}@${canonNum(d.condition)}${close}${sup}=${d.count}`;
+    })
     .sort(compareCodeUnits);
   parts.push(...dmgs);
   const embs = (opt.embeddedDonors ?? [])
@@ -5395,14 +5493,18 @@ const embeddedDonorSignature = (item: string, donor: EmbeddedCraftedDonor): stri
   return `e:${item}x${donor.count}@${canonNum(donor.burnShare)}[${liqs}]`;
 };
 
+const formatProjectedDamagedItemKey = (prefix: string, d: PlacementVariantDelta['damagedItems'][number]): string => {
+  const close = d.maxInclusive === false ? ')' : '';
+  const sup = formatConditionSupportTag(d.conditionSupport);
+  return d.maxCondition !== undefined && Math.abs(d.maxCondition - d.condition) > EPSILON
+    ? `${prefix}:${d.item}@${canonNum(d.condition)}..${canonNum(d.maxCondition)}${close}${sup}=${d.count}`
+    : `${prefix}:${d.item}@${canonNum(d.condition)}${close}${sup}=${d.count}`;
+};
+
 const appendVariantDamageAndEmbedded = (v: PlacementVariantDelta, cone: RelevanceCone, parts: string[]): void => {
   for (const d of v.damagedItems) {
     if (cone.damagedItems.has(d.item)) {
-      parts.push(
-        d.maxCondition !== undefined && Math.abs(d.maxCondition - d.condition) > EPSILON
-          ? `di:${d.item}@${canonNum(d.condition)}..${canonNum(d.maxCondition)}=${d.count}`
-          : `di:${d.item}@${canonNum(d.condition)}=${d.count}`,
-      );
+      parts.push(formatProjectedDamagedItemKey('di', d));
     }
   }
   for (const d of v.damagedFurniture) {
@@ -5672,6 +5774,7 @@ interface ToolCellDrain {
   readonly condition?: number | undefined;
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
+  readonly conditionSupport?: ConditionSupport | undefined;
   readonly drain: number;
 }
 
@@ -5996,6 +6099,7 @@ const canonicalCellDrainsKey = (drains: readonly ToolCellDrain[]): string =>
         condition: d.condition,
         maxCondition: d.maxCondition,
         maxInclusive: d.maxInclusive,
+        conditionSupport: d.conditionSupport,
       });
       return d.fromEnergyMicrojoules === undefined
         ? `${d.itemId}@${canonNum(d.fromCharge)}${condKey}-${canonNum(d.drain)}`
@@ -6030,6 +6134,7 @@ const withPaidToolCellBin = (params: {
   readonly condition?: number | undefined;
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
+  readonly conditionSupport?: ConditionSupport | undefined;
   readonly drain: number;
 }): SkillQualityBranch => {
   const {
@@ -6044,6 +6149,7 @@ const withPaidToolCellBin = (params: {
     condition,
     maxCondition,
     maxInclusive,
+    conditionSupport,
     drain,
   } = params;
   const paidTools = new Set(branch.paidTools);
@@ -6063,7 +6169,7 @@ const withPaidToolCellBin = (params: {
         itemId: cId,
         fromCharge,
         ...(fromEnergyMicrojoules === undefined ? {} : { fromEnergyMicrojoules }),
-        ...poolCellBinCondFields(condition, maxCondition, maxInclusive),
+        ...poolCellBinCondFields(condition, maxCondition, maxInclusive, conditionSupport),
         drain,
       },
     ],
@@ -6125,6 +6231,7 @@ const expandSkillBranchCellBins = (params: {
         condition: bin.condition,
         maxCondition: bin.maxCondition,
         maxInclusive: bin.maxInclusive,
+        conditionSupport: bin.conditionSupport,
         drain,
       }),
     );
@@ -6720,8 +6827,9 @@ const updateRepairedPoolCellBin = (params: {
   readonly nextLow: number;
   readonly nextHigh: number;
   readonly nextInc: boolean;
+  readonly nextSupport?: ConditionSupport | undefined;
 }): void => {
-  const { pool, itemId, cellKey, nextLow, nextHigh, nextInc } = params;
+  const { pool, itemId, cellKey, nextLow, nextHigh, nextInc, nextSupport } = params;
   const list = pool.consumableCells.get(itemId);
   const match = list?.find((b) => b.count > 0 && poolCellBinIdentityKey(b) === cellKey);
   if (!(list && match)) {
@@ -6745,7 +6853,9 @@ const updateRepairedPoolCellBin = (params: {
     count: 1,
     charge,
     energyMicrojoules,
-    ...(nextLow < 1 || !nextInc ? { condition: nextLow, maxCondition: nextHigh, maxInclusive: nextInc } : {}),
+    ...(nextLow < 1 || !nextInc
+      ? { condition: nextLow, maxCondition: nextHigh, maxInclusive: nextInc, conditionSupport: nextSupport }
+      : {}),
     keepZero: true,
   });
 };
@@ -6761,7 +6871,17 @@ const repairSingleDamagedItemSlot = (params: {
   const { pool, itemId, slot, ceiling, gain, targetCellKey } = params;
   const prevInc = slotMaxInclusive(slot);
   const list = pool.damagedItems.get(itemId);
-  const match = list?.find((s) => s.count > 0 && damagedSlotMatches(s, slot.condition, slot.maxCondition, prevInc));
+  const match = list?.find(
+    (s) =>
+      s.count > 0 &&
+      damagedSlotMatches({
+        slot: s,
+        condition: slot.condition,
+        maxCondition: slot.maxCondition,
+        maxInclusive: prevInc,
+        conditionSupport: slot.conditionSupport,
+      }),
+  );
   if (!(list && match)) {
     return false;
   }
@@ -6774,10 +6894,11 @@ const repairSingleDamagedItemSlot = (params: {
       pool.damagedItems.set(itemId, kept);
     }
   }
-  const { nextLow, nextHigh, nextInc } = repairedPoolConditionBounds({
+  const { nextLow, nextHigh, nextInc, nextSupport } = repairedPoolConditionBounds({
     low: slot.condition,
     high: slotUpperCondition(slot),
     maxInc: prevInc,
+    support: slot.conditionSupport,
     ceiling,
     gain,
   });
@@ -6788,18 +6909,27 @@ const repairSingleDamagedItemSlot = (params: {
       condition: nextLow,
       maxCondition: nextHigh,
       maxInclusive: nextInc,
+      conditionSupport: nextSupport,
     });
   }
   const cellKey =
     targetCellKey ??
     (() => {
       const matching = (pool.consumableCells.get(itemId) ?? []).find(
-        (b) => b.count > 0 && poolCellBinCondMatches(b, slot.condition, slot.maxCondition, prevInc),
+        (b) =>
+          b.count > 0 &&
+          poolCellBinCondMatches({
+            bin: b,
+            condition: slot.condition,
+            maxCondition: slot.maxCondition,
+            maxInclusive: prevInc,
+            conditionSupport: slot.conditionSupport,
+          }),
       );
       return matching ? poolCellBinIdentityKey(matching) : undefined;
     })();
   if (cellKey !== undefined) {
-    updateRepairedPoolCellBin({ pool, itemId, cellKey, nextLow, nextHigh, nextInc });
+    updateRepairedPoolCellBin({ pool, itemId, cellKey, nextLow, nextHigh, nextInc, nextSupport });
   }
   return true;
 };
@@ -7423,6 +7553,7 @@ const replaceCellCharge = (params: {
   readonly condition?: number | undefined;
   readonly maxCondition?: number | undefined;
   readonly maxInclusive?: boolean | undefined;
+  readonly conditionSupport?: ConditionSupport | undefined;
   readonly keepZero: boolean;
 }): boolean => {
   const {
@@ -7435,6 +7566,7 @@ const replaceCellCharge = (params: {
     condition,
     maxCondition,
     maxInclusive,
+    conditionSupport,
     keepZero,
   } = params;
   const list = pool.consumableCells.get(itemId);
@@ -7447,7 +7579,7 @@ const replaceCellCharge = (params: {
       (fromEnergyMicrojoules === undefined
         ? Math.abs(b.charge - fromCharge) <= EPSILON
         : b.energyMicrojoules === fromEnergyMicrojoules) &&
-      poolCellBinCondMatches(b, condition, maxCondition, maxInclusive),
+      poolCellBinCondMatches({ bin: b, condition, maxCondition, maxInclusive, conditionSupport }),
   );
   if (!bin) {
     return false;
@@ -7471,6 +7603,7 @@ const replaceCellCharge = (params: {
     condition: bin.condition,
     maxCondition: bin.maxCondition,
     maxInclusive: bin.maxInclusive,
+    conditionSupport: bin.conditionSupport,
     keepZero,
   });
   return true;
@@ -7809,6 +7942,7 @@ export class SkillProgressionEngine {
           condition: bin.condition,
           maxCondition: bin.maxCondition,
           maxInclusive: bin.maxInclusive,
+          conditionSupport: bin.conditionSupport,
           keepZero,
         });
       }
@@ -9054,6 +9188,7 @@ export class SkillProgressionEngine {
     readonly condition?: number | undefined;
     readonly maxCondition?: number | undefined;
     readonly maxInclusive?: boolean | undefined;
+    readonly conditionSupport?: ConditionSupport | undefined;
     readonly capacity: number;
     readonly unrepaired: readonly PowerWitnessServiceNode[];
     readonly svcKey: string;
@@ -9073,6 +9208,7 @@ export class SkillProgressionEngine {
       condition,
       maxCondition,
       maxInclusive,
+      conditionSupport,
       capacity,
       unrepaired,
       svcKey,
@@ -9101,6 +9237,7 @@ export class SkillProgressionEngine {
           condition,
           maxCondition,
           maxInclusive,
+          conditionSupport,
           keepZero: true,
         })
       ) {
@@ -9146,6 +9283,7 @@ export class SkillProgressionEngine {
     readonly condition?: number | undefined;
     readonly maxCondition?: number | undefined;
     readonly maxInclusive?: boolean | undefined;
+    readonly conditionSupport?: ConditionSupport | undefined;
     readonly capacity: number;
     readonly unrepaired: readonly PowerWitnessServiceNode[];
     readonly svcKey: string;
@@ -9167,6 +9305,7 @@ export class SkillProgressionEngine {
       condition,
       maxCondition,
       maxInclusive,
+      conditionSupport,
       capacity,
       unrepaired,
       svcKey,
@@ -9211,6 +9350,7 @@ export class SkillProgressionEngine {
           condition,
           maxCondition,
           maxInclusive,
+          conditionSupport,
           keepZero: true,
         })
       ) {
@@ -9232,6 +9372,7 @@ export class SkillProgressionEngine {
     readonly condition?: number | undefined;
     readonly maxCondition?: number | undefined;
     readonly maxInclusive?: boolean | undefined;
+    readonly conditionSupport?: ConditionSupport | undefined;
     readonly capacity: number;
     readonly targetCharges: readonly number[];
     readonly seen: Set<string>;
@@ -9253,6 +9394,7 @@ export class SkillProgressionEngine {
       condition,
       maxCondition,
       maxInclusive,
+      conditionSupport,
       capacity,
       targetCharges,
       seen,
@@ -9273,6 +9415,7 @@ export class SkillProgressionEngine {
         condition,
         maxCondition,
         maxInclusive,
+        conditionSupport,
         capacity,
         unrepaired,
         svcKey,
@@ -9305,6 +9448,7 @@ export class SkillProgressionEngine {
           condition,
           maxCondition,
           maxInclusive,
+          conditionSupport,
           capacity,
           unrepaired,
           svcKey,
@@ -9328,6 +9472,7 @@ export class SkillProgressionEngine {
     readonly condition?: number | undefined;
     readonly maxCondition?: number | undefined;
     readonly maxInclusive?: boolean | undefined;
+    readonly conditionSupport?: ConditionSupport | undefined;
     readonly capacity: number;
     readonly pushChild: (child: {
       readonly nextProg: ProgSnapshot;
@@ -9347,6 +9492,7 @@ export class SkillProgressionEngine {
       condition,
       maxCondition,
       maxInclusive,
+      conditionSupport,
       capacity,
       pushChild,
     } = params;
@@ -9374,6 +9520,7 @@ export class SkillProgressionEngine {
           condition,
           maxCondition,
           maxInclusive,
+          conditionSupport,
           capacity,
           targetCharges,
           seen,
@@ -9419,6 +9566,7 @@ export class SkillProgressionEngine {
             condition: bin.condition,
             maxCondition: bin.maxCondition,
             maxInclusive: bin.maxInclusive,
+            conditionSupport: bin.conditionSupport,
             capacity,
             pushChild,
           });
@@ -10099,6 +10247,7 @@ export class SkillProgressionEngine {
           condition: bin.condition,
           maxCondition: bin.maxCondition,
           maxInclusive: bin.maxInclusive,
+          conditionSupport: bin.conditionSupport,
           keepZero,
         });
         applyDamage(nextPool, damage);
@@ -10888,6 +11037,7 @@ export class SkillProgressionEngine {
       condition: fit.conditionMin,
       maxCondition: fit.conditionMax,
       maxInclusive: fit.conditionMaxInclusive,
+      conditionSupport: fit.conditionSupport,
       skipVesselLiquid: true,
       cone,
     });
@@ -10897,6 +11047,7 @@ export class SkillProgressionEngine {
         condition: fit.conditionMin,
         maxCondition: fit.conditionMax,
         maxInclusive: fit.conditionMaxInclusive,
+        conditionSupport: fit.conditionSupport,
       });
     }
     const unlocks = vehicleCoverGatedUnlocks(this.index, plan, fit.id);
@@ -11387,6 +11538,7 @@ export class SkillProgressionEngine {
           condition: drain.condition,
           maxCondition: drain.maxCondition,
           maxInclusive: drain.maxInclusive,
+          conditionSupport: drain.conditionSupport,
           keepZero,
         })
       ) {
@@ -11468,7 +11620,15 @@ export class SkillProgressionEngine {
     const { basePool, itemId, slot, ceiling, gain, nextProg, costDelta, pushChild } = params;
     const prevInc = slotMaxInclusive(slot);
     const matchingCells = (basePool.consumableCells.get(itemId) ?? []).filter(
-      (b) => b.count > 0 && poolCellBinCondMatches(b, slot.condition, slot.maxCondition, prevInc),
+      (b) =>
+        b.count > 0 &&
+        poolCellBinCondMatches({
+          bin: b,
+          condition: slot.condition,
+          maxCondition: slot.maxCondition,
+          maxInclusive: prevInc,
+          conditionSupport: slot.conditionSupport,
+        }),
     );
     const cellKeys: (string | undefined)[] =
       matchingCells.length > 0 ? matchingCells.map((c) => poolCellBinIdentityKey(c)) : [undefined];
@@ -13252,6 +13412,7 @@ export class SkillProgressionEngine {
             condition: fit.conditionMin,
             maxCondition: fit.conditionMax,
             maxInclusive: fit.conditionMaxInclusive,
+            conditionSupport: fit.conditionSupport,
           });
         }
       }
