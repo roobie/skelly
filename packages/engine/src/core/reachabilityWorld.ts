@@ -11,7 +11,7 @@ import { claimed } from './capabilities.ts';
 import { benchmarkCityGrid } from './cityPlan.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import { fillCells } from './composeFill.ts';
-import { CONSUMABLE_SLOT, quantizeBatteryMicrojoules } from './consumable.ts';
+import { CONSUMABLE_SLOT, quantizeBatteryFillShare } from './consumable.ts';
 import type { FurnitureDef, Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { liftableFurniture } from './furnitureMove.ts';
@@ -45,6 +45,7 @@ import {
   type VehicleFittingPlan,
   type VehicleFittingSpec,
   vehicleFittingSpecKey,
+  vesselInitialLiquidForFill,
   withIndexRegistry,
 } from './reachabilityIndex.ts';
 import type { PowerWorldSummary, StaticPowerNode } from './reachabilityPower.ts';
@@ -115,6 +116,7 @@ export interface DamagedItemBin {
   count: number;
   readonly condition: number;
   readonly maxCondition?: number | undefined;
+  readonly maxInclusive?: boolean | undefined;
 }
 
 export interface DamagedFurnitureBin {
@@ -126,6 +128,9 @@ export interface ConsumableCellBin {
   count: number;
   readonly charge: number;
   readonly energyMicrojoules?: number | undefined;
+  readonly condition?: number | undefined;
+  readonly maxCondition?: number | undefined;
+  readonly maxInclusive?: boolean | undefined;
 }
 
 export interface EmbeddedCraftedDonor {
@@ -145,6 +150,9 @@ export interface LootRollOptionItem {
   readonly item: string;
   readonly count: number;
   readonly chargeShare?: number | undefined;
+  readonly condition?: number | undefined;
+  readonly maxCondition?: number | undefined;
+  readonly maxInclusive?: boolean | undefined;
 }
 
 export interface LootRollOption {
@@ -155,6 +163,7 @@ export interface LootRollOption {
     readonly count: number;
     readonly condition: number;
     readonly maxCondition?: number | undefined;
+    readonly maxInclusive?: boolean | undefined;
   }[];
   readonly subRolls: readonly { readonly budgetId: string; readonly count: number }[];
   readonly embeddedDonors?: readonly { readonly item: string; readonly donor: EmbeddedCraftedDonor }[] | undefined;
@@ -175,6 +184,7 @@ export interface PlacementVariantDelta {
     readonly count: number;
     readonly condition: number;
     readonly maxCondition?: number | undefined;
+    readonly maxInclusive?: boolean | undefined;
   }[];
   readonly damagedFurniture: readonly { readonly furniture: string; readonly wear: number; readonly count: number }[];
   readonly removableFurniture: readonly { readonly furniture: string; readonly count: number }[];
@@ -330,7 +340,13 @@ interface MarginalSummary {
 interface MutableVariantDelta {
   readonly items: LootRollOptionItem[];
   readonly liquids: { readonly liquid: string; readonly volumeMicrolitres: number }[];
-  readonly damagedItems: { readonly item: string; readonly count: number; readonly condition: number }[];
+  readonly damagedItems: {
+    readonly item: string;
+    readonly count: number;
+    readonly condition: number;
+    readonly maxCondition?: number | undefined;
+    readonly maxInclusive?: boolean | undefined;
+  }[];
   readonly damagedFurniture: { readonly furniture: string; readonly wear: number; readonly count: number }[];
   readonly removableFurniture: { readonly furniture: string; readonly count: number }[];
   readonly fixedFurniture: { readonly furniture: string; readonly count: number }[];
@@ -415,22 +431,38 @@ const maxLiquidVolume = (volumes: Map<string, number>, liquid: string, microlitr
   }
 };
 
-const damagedBinMatches = (bin: DamagedItemBin, condition: number, maxCondition?: number): boolean => {
+const damagedBinMatches = (
+  bin: DamagedItemBin,
+  condition: number,
+  maxCondition?: number,
+  maxInclusive = true,
+): boolean => {
   const binMax = bin.maxCondition ?? bin.condition;
   const targetMax = maxCondition ?? condition;
-  return Math.abs(bin.condition - condition) <= EPSILON && Math.abs(binMax - targetMax) <= EPSILON;
+  return bin.condition === condition && binMax === targetMax && (bin.maxInclusive !== false) === maxInclusive;
 };
 
-const makeDamagedBinEntry = (count: number, condition: number, maxCondition?: number): DamagedItemBin => {
+const makeDamagedBinEntry = (
+  count: number,
+  condition: number,
+  maxCondition?: number,
+  maxInclusive = true,
+): DamagedItemBin => {
   const capped = count === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.min(MAX_FINITE_CAP, count);
-  const keepMax = maxCondition !== undefined && Math.abs(maxCondition - condition) > EPSILON;
-  return keepMax ? { count: capped, condition, maxCondition } : { count: capped, condition };
+  const keepMax = maxCondition !== undefined && maxCondition !== condition;
+  return {
+    count: capped,
+    condition,
+    ...(keepMax ? { maxCondition } : {}),
+    ...(maxInclusive ? {} : { maxInclusive: false }),
+  };
 };
 
 interface DamagedItemBinInput {
   readonly count: number;
   readonly condition: number;
   readonly maxCondition?: number | undefined;
+  readonly maxInclusive?: boolean | undefined;
 }
 
 const recordDamagedItemBin = (
@@ -439,35 +471,37 @@ const recordDamagedItemBin = (
   entry: DamagedItemBinInput,
 ): void => {
   const { count, condition, maxCondition } = entry;
-  if (count <= 0 || condition >= 1 - EPSILON) {
+  const maxInc = entry.maxInclusive !== false;
+  if (count <= 0 || (condition >= 1 && maxInc)) {
     return;
   }
   const list = damaged.get(item) ?? [];
-  const existing = list.find((bin) => damagedBinMatches(bin, condition, maxCondition));
+  const existing = list.find((bin) => damagedBinMatches(bin, condition, maxCondition, maxInc));
   if (existing) {
     existing.count =
       existing.count === Number.POSITIVE_INFINITY || count === Number.POSITIVE_INFINITY
         ? Number.POSITIVE_INFINITY
         : Math.min(MAX_FINITE_CAP, existing.count + count);
   } else {
-    list.push(makeDamagedBinEntry(count, condition, maxCondition));
+    list.push(makeDamagedBinEntry(count, condition, maxCondition, maxInc));
     damaged.set(item, list);
   }
 };
 
 const maxDamagedItemBin = (damaged: Map<string, DamagedItemBin[]>, item: string, entry: DamagedItemBinInput): void => {
   const { count, condition, maxCondition } = entry;
-  if (count <= 0 || condition >= 1 - EPSILON) {
+  const maxInc = entry.maxInclusive !== false;
+  if (count <= 0 || (condition >= 1 && maxInc)) {
     return;
   }
   const list = damaged.get(item) ?? [];
-  const existing = list.find((bin) => damagedBinMatches(bin, condition, maxCondition));
+  const existing = list.find((bin) => damagedBinMatches(bin, condition, maxCondition, maxInc));
   if (existing) {
     if (count > existing.count) {
       existing.count = count === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.min(MAX_FINITE_CAP, count);
     }
   } else {
-    list.push(makeDamagedBinEntry(count, condition, maxCondition));
+    list.push(makeDamagedBinEntry(count, condition, maxCondition, maxInc));
     damaged.set(item, list);
   }
 };
@@ -672,6 +706,7 @@ const scaleDamagedBinsInto = (out: MarginalSummary, src: MarginalSummary, mult: 
         count: scaleQuantity(bin.count, mult),
         condition: bin.condition,
         maxCondition: bin.maxCondition,
+        maxInclusive: bin.maxInclusive,
       });
     }
   }
@@ -750,28 +785,36 @@ const boundedMaxDamagedItemsInto = (
 ): void => {
   const dmgItemsByKey = new Map<
     string,
-    { readonly item: string; readonly cond: number; readonly maxCond?: number | undefined }
+    {
+      readonly item: string;
+      readonly cond: number;
+      readonly maxCond?: number | undefined;
+      readonly maxInc: boolean;
+    }
   >();
   for (const s of summaries) {
     for (const [id, bins] of s.damagedItems) {
       for (const bin of bins) {
-        dmgItemsByKey.set(`${id}\0${bin.condition}\0${bin.maxCondition ?? bin.condition}`, {
+        const maxInc = bin.maxInclusive !== false;
+        dmgItemsByKey.set(`${id}\0${bin.condition}\0${bin.maxCondition ?? bin.condition}\0${maxInc ? ']' : ')'}`, {
           item: id,
           cond: bin.condition,
           maxCond: bin.maxCondition,
+          maxInc,
         });
       }
     }
   }
-  for (const { item, cond, maxCond } of dmgItemsByKey.values()) {
+  for (const { item, cond, maxCond, maxInc } of dmgItemsByKey.values()) {
     const entries = summaries.map((s, i) => ({
-      val: (s.damagedItems.get(item) ?? []).find((b) => damagedBinMatches(b, cond, maxCond))?.count ?? 0,
+      val: (s.damagedItems.get(item) ?? []).find((b) => damagedBinMatches(b, cond, maxCond, maxInc))?.count ?? 0,
       cap: caps[i]!,
     }));
     recordDamagedItemBin(target, item, {
       count: boundedTopSum(entries, draws),
       condition: cond,
       maxCondition: maxCond,
+      maxInclusive: maxInc,
     });
   }
 };
@@ -909,19 +952,69 @@ const upsertWorldCellBin = (params: {
   binsMap.set(itemId, list);
 };
 
+const cellBinConditionMatches = (
+  bin: ConsumableCellBin,
+  condition?: number,
+  maxCondition?: number,
+  maxInclusive?: boolean,
+): boolean => {
+  const bMin = bin.condition ?? 1;
+  const bMax = bin.maxCondition ?? bMin;
+  const bInc = bin.maxInclusive !== false;
+  const tMin = condition ?? 1;
+  const tMax = maxCondition ?? tMin;
+  const tInc = maxInclusive !== false;
+  return bMin === tMin && bMax === tMax && bInc === tInc;
+};
+
+const cellBinConditionFields = (
+  condition?: number,
+  maxCondition?: number,
+  maxInclusive?: boolean,
+): {
+  readonly condition?: number | undefined;
+  readonly maxCondition?: number | undefined;
+  readonly maxInclusive?: boolean | undefined;
+} => {
+  const maxInc = maxInclusive !== false;
+  if (condition === undefined || (condition >= 1 && maxInc)) {
+    return {};
+  }
+  const keepMax = maxCondition !== undefined && maxCondition !== condition;
+  return {
+    condition,
+    ...(keepMax ? { maxCondition } : {}),
+    ...(maxInc ? {} : { maxInclusive: false }),
+  };
+};
+
 const recordConsumableCellBin = (params: {
   readonly binsMap: Map<string, ConsumableCellBin[]>;
   readonly itemId: string;
   readonly count: number;
   readonly charge: number;
   readonly energyMicrojoules?: number | undefined;
+  readonly condition?: number | undefined;
+  readonly maxCondition?: number | undefined;
+  readonly maxInclusive?: boolean | undefined;
   readonly keepZero?: boolean | undefined;
 }): void => {
-  const { binsMap, itemId, count, charge, energyMicrojoules, keepZero = false } = params;
+  const {
+    binsMap,
+    itemId,
+    count,
+    charge,
+    energyMicrojoules,
+    condition,
+    maxCondition,
+    maxInclusive,
+    keepZero = false,
+  } = params;
   if (count <= 0) {
     return;
   }
   const boundedCount = count === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.min(MAX_FINITE_CAP, count);
+  const condFields = cellBinConditionFields(condition, maxCondition, maxInclusive);
   if (energyMicrojoules !== undefined) {
     const normalizedEnergy = Math.max(0, Math.floor(energyMicrojoules));
     if (!keepZero && normalizedEnergy <= 0) {
@@ -931,8 +1024,15 @@ const recordConsumableCellBin = (params: {
       binsMap,
       itemId,
       count,
-      entry: { count: boundedCount, charge: normalizedEnergy === 0 ? 0 : charge, energyMicrojoules: normalizedEnergy },
-      matches: (bin) => bin.energyMicrojoules === normalizedEnergy,
+      entry: {
+        count: boundedCount,
+        charge: normalizedEnergy === 0 ? 0 : charge,
+        energyMicrojoules: normalizedEnergy,
+        ...condFields,
+      },
+      matches: (bin) =>
+        bin.energyMicrojoules === normalizedEnergy &&
+        cellBinConditionMatches(bin, condition, maxCondition, maxInclusive),
     });
     return;
   }
@@ -944,8 +1044,10 @@ const recordConsumableCellBin = (params: {
     binsMap,
     itemId,
     count,
-    entry: { count: boundedCount, charge: normalizedCharge },
-    matches: (bin) => Math.abs(bin.charge - normalizedCharge) <= EPSILON,
+    entry: { count: boundedCount, charge: normalizedCharge, ...condFields },
+    matches: (bin) =>
+      Math.abs(bin.charge - normalizedCharge) <= EPSILON &&
+      cellBinConditionMatches(bin, condition, maxCondition, maxInclusive),
   });
 };
 
@@ -954,12 +1056,12 @@ const noteConsumableFill = (registry: Registry, fills: Map<string, number>, item
   if (!consumable) {
     return;
   }
-  const rawValue = clampShare(share) * consumable.capacity;
-  const energyMicrojoules = quantizeBatteryMicrojoules(registry, itemId, rawValue);
+  const clamped = clampShare(share);
+  const energyMicrojoules = quantizeBatteryFillShare(registry, itemId, clamped);
   const value =
     energyMicrojoules !== undefined && consumable.rechargeable
       ? energyMicrojoules / consumable.rechargeable.microjoulesPerCharge
-      : rawValue;
+      : clamped * consumable.capacity;
   const previous = fills.get(itemId);
   if (previous === undefined || value > previous) {
     fills.set(itemId, value);
@@ -967,30 +1069,44 @@ const noteConsumableFill = (registry: Registry, fills: Map<string, number>, item
 };
 
 const addDirectConsumableCharge = (params: {
-  readonly registry: Registry;
+  readonly index: StaticReachabilityIndex;
   readonly charges: Map<string, number>;
   readonly cellBins?: Map<string, ConsumableCellBin[]> | undefined;
   readonly itemId: string;
   readonly count: number;
   readonly share?: number | undefined;
+  readonly condition?: number | undefined;
+  readonly maxCondition?: number | undefined;
+  readonly maxInclusive?: boolean | undefined;
 }): void => {
-  const { registry, charges, cellBins, itemId, count, share = 1 } = params;
+  const { index, charges, cellBins, itemId, count, share = 1, condition, maxCondition, maxInclusive } = params;
+  const { registry } = index;
   const consumable = registry.items.get(itemId)?.consumable;
   if (!consumable || count <= 0) {
     return;
   }
-  const rawPerCopy = clampShare(share) * consumable.capacity;
-  const energyMicrojoules = quantizeBatteryMicrojoules(registry, itemId, rawPerCopy);
+  const clamped = clampShare(share);
+  const energyMicrojoules = quantizeBatteryFillShare(registry, itemId, clamped);
   const perCopy =
     energyMicrojoules !== undefined && consumable.rechargeable
       ? energyMicrojoules / consumable.rechargeable.microjoulesPerCharge
-      : rawPerCopy;
-  const keepZero = Boolean(consumable.rechargeable);
+      : clamped * consumable.capacity;
+  const keepZero = Boolean(consumable.rechargeable) || index.furnitureAcceptingPart.has(itemId);
   if (perCopy <= 0 && !keepZero) {
     return;
   }
   if (cellBins) {
-    recordConsumableCellBin({ binsMap: cellBins, itemId, count, charge: perCopy, energyMicrojoules, keepZero });
+    recordConsumableCellBin({
+      binsMap: cellBins,
+      itemId,
+      count,
+      charge: perCopy,
+      energyMicrojoules,
+      condition,
+      maxCondition,
+      maxInclusive,
+      keepZero,
+    });
   }
   if (perCopy <= 0) {
     return;
@@ -1468,6 +1584,31 @@ const registerLootBudget = (world: WorldSources, budget: LootRollBudget, addedIn
   });
 };
 
+const recordDirectItemAndCharge = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly itemId: string;
+  readonly effectiveCap: number;
+  readonly chargeShare?: number | undefined;
+  readonly condFields: ReturnType<typeof cellBinConditionFields>;
+  readonly alsoFiniteCaps: boolean;
+}): void => {
+  const { index, world, itemId, effectiveCap, chargeShare, condFields, alsoFiniteCaps } = params;
+  if (alsoFiniteCaps) {
+    addFiniteCap(world.finiteItemCaps, itemId, effectiveCap);
+  }
+  addFiniteCap(world.directFiniteItemCaps, itemId, effectiveCap);
+  addDirectConsumableCharge({
+    index,
+    charges: world.directConsumableCharge,
+    cellBins: world.directConsumableCellBins,
+    itemId,
+    count: effectiveCap,
+    share: chargeShare,
+    ...condFields,
+  });
+};
+
 const recordItemStock = (params: {
   readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
@@ -1476,53 +1617,51 @@ const recordItemStock = (params: {
   readonly channel: 'placed' | 'rolled';
   readonly replenishing?: boolean | undefined;
   readonly chargeShare?: number | undefined;
-  readonly damaged?: boolean | undefined;
+  readonly condition?: number | undefined;
+  readonly maxCondition?: number | undefined;
+  readonly maxInclusive?: boolean | undefined;
   readonly target?: ResourceTarget | undefined;
 }): void => {
-  const { index, world, itemId, cap, channel, replenishing, chargeShare, damaged, target } = params;
-  const set = channel === 'placed' ? world.placed : world.rolled;
-  set.add(itemId);
-  if (!damaged) {
+  const {
+    index,
+    world,
+    itemId,
+    cap,
+    channel,
+    replenishing,
+    chargeShare,
+    condition,
+    maxCondition,
+    maxInclusive,
+    target,
+  } = params;
+  (channel === 'placed' ? world.placed : world.rolled).add(itemId);
+  if ((maxCondition ?? condition ?? 1) >= 1 && maxInclusive !== false) {
     world.pristineItems.add(itemId);
   }
+  const condFields = cellBinConditionFields(condition, maxCondition, maxInclusive);
   const effectiveCap = replenishing ? Number.POSITIVE_INFINITY : cap;
   if (replenishing) {
     world.replenishingItems.add(itemId);
   }
-  if (target) {
-    addFiniteCap(target.marginal.items, itemId, effectiveCap);
-    if (target.variant && !replenishing) {
-      target.variant.items.push({
-        item: itemId,
-        count: effectiveCap,
-        ...(chargeShare === undefined ? {} : { chargeShare }),
-      });
-      if (isCableItem(index.registry, itemId)) {
-        target.variant.cableCount = Math.min(MAX_FINITE_CAP, target.variant.cableCount + effectiveCap);
-      }
-      return;
-    }
-    addFiniteCap(world.directFiniteItemCaps, itemId, effectiveCap);
-    addDirectConsumableCharge({
-      registry: index.registry,
-      charges: world.directConsumableCharge,
-      cellBins: world.directConsumableCellBins,
-      itemId,
-      count: effectiveCap,
-      share: chargeShare,
-    });
+  if (!target) {
+    recordDirectItemAndCharge({ index, world, itemId, effectiveCap, chargeShare, condFields, alsoFiniteCaps: true });
     return;
   }
-  addFiniteCap(world.finiteItemCaps, itemId, effectiveCap);
-  addFiniteCap(world.directFiniteItemCaps, itemId, effectiveCap);
-  addDirectConsumableCharge({
-    registry: index.registry,
-    charges: world.directConsumableCharge,
-    cellBins: world.directConsumableCellBins,
-    itemId,
-    count: effectiveCap,
-    share: chargeShare,
-  });
+  addFiniteCap(target.marginal.items, itemId, effectiveCap);
+  if (target.variant && !replenishing) {
+    target.variant.items.push({
+      item: itemId,
+      count: effectiveCap,
+      ...(chargeShare === undefined ? {} : { chargeShare }),
+      ...condFields,
+    });
+    if (isCableItem(index.registry, itemId)) {
+      target.variant.cableCount = Math.min(MAX_FINITE_CAP, target.variant.cableCount + effectiveCap);
+    }
+    return;
+  }
+  recordDirectItemAndCharge({ index, world, itemId, effectiveCap, chargeShare, condFields, alsoFiniteCaps: false });
 };
 
 const recordLiquidStock = (params: {
@@ -1556,25 +1695,21 @@ const recordVesselInitialLiquid = (params: {
   readonly world: WorldSources;
   readonly itemId: string;
   readonly count: number;
-  readonly fillShare?: number | undefined;
+  readonly fillShare?: number | readonly [number, number] | undefined;
   readonly replenishing?: boolean | undefined;
   readonly target?: ResourceTarget | undefined;
 }): void => {
   const { registry, world, itemId, count, fillShare, replenishing, target } = params;
-  const vessel = registry.items.get(itemId)?.vessel;
-  if (vessel?.initialContents.kind !== 'filled') {
+  if (count <= 0) {
     return;
   }
-  const share = fillShare ?? 1;
-  if (share <= 0) {
+  const liq = vesselInitialLiquidForFill(registry, itemId, fillShare);
+  if (!liq) {
     return;
   }
-  const perVessel = Math.round(vessel.initialContents.volumeMicrolitres * Math.min(1, share));
-  if (perVessel <= 0) {
-    return;
-  }
-  const total = replenishing || count === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : perVessel * count;
-  recordLiquidStock({ world, liquid: vessel.initialContents.liquid, microlitres: total, replenishing, target });
+  const total =
+    replenishing || count === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : liq.volumeMicrolitres * count;
+  recordLiquidStock({ world, liquid: liq.liquid, microlitres: total, replenishing, target });
 };
 
 const addDefaultFitted = (params: {
@@ -1726,10 +1861,10 @@ const recordLootEntryCondition = (params: {
     return;
   }
   const [minCond, maxCond] = condition;
-  if (maxCond >= 1 - EPSILON) {
+  if (maxCond >= 1) {
     pristineItems.add(itemId);
   }
-  if (minCond < 1 - EPSILON) {
+  if (minCond < 1) {
     recordDamagedItemBin(marginalDamagedItems, itemId, {
       count: perRollUnits,
       condition: minCond,
@@ -1739,7 +1874,7 @@ const recordLootEntryCondition = (params: {
       item: itemId,
       count: perRollUnits,
       condition: minCond,
-      ...(Math.abs(maxCond - minCond) > EPSILON ? { maxCondition: maxCond } : {}),
+      ...(maxCond === minCond ? {} : { maxCondition: maxCond }),
     });
   }
 };
@@ -1776,7 +1911,11 @@ const evaluateSingleLootItemEntry = (params: {
   const rawEntryCount = entry.count?.[1] ?? 1;
   const perRollUnits = Math.min(MAX_FINITE_CAP, rawEntryCount * unitCount);
 
-  const optionItems: LootRollOptionItem[] = [{ item: entry.item, count: perRollUnits, chargeShare: 1 }];
+  const entryCondFields =
+    entry.condition === undefined ? {} : cellBinConditionFields(entry.condition[0], entry.condition[1], true);
+  const optionItems: LootRollOptionItem[] = [
+    { item: entry.item, count: perRollUnits, chargeShare: 1, ...entryCondFields },
+  ];
   const optionLiquids: { readonly liquid: string; readonly volumeMicrolitres: number }[] = [];
   const optionDamaged: {
     readonly item: string;
@@ -1918,6 +2057,7 @@ const scaleLootResult = (
         count: bin.count * rolls,
         condition: bin.condition,
         maxCondition: bin.maxCondition,
+        maxInclusive: bin.maxInclusive,
       });
     }
   }
@@ -2095,12 +2235,15 @@ const creditDirectOptionToTarget = (params: {
     } else {
       addFiniteCap(world.directFiniteItemCaps, row.item, row.count);
       addDirectConsumableCharge({
-        registry: index.registry,
+        index,
         charges: world.directConsumableCharge,
         cellBins: world.directConsumableCellBins,
         itemId: row.item,
         count: row.count,
         share: row.chargeShare,
+        condition: row.condition,
+        maxCondition: row.maxCondition,
+        maxInclusive: row.maxInclusive,
       });
     }
   }
@@ -2137,12 +2280,14 @@ const applyWalkedDamagedItems = (params: {
         count: scaleRolledCap(bin.count, multiplier, MAX_FINITE_CAP),
         condition: bin.condition,
         maxCondition: bin.maxCondition,
+        maxInclusive: bin.maxInclusive,
       });
       if (replenishing) {
         recordDamagedItemBin(directDamaged, itemId, {
           count: Number.POSITIVE_INFINITY,
           condition: bin.condition,
           maxCondition: bin.maxCondition,
+          maxInclusive: bin.maxInclusive,
         });
       }
     }
@@ -2150,14 +2295,15 @@ const applyWalkedDamagedItems = (params: {
 };
 
 const applyWalkedTableMarginals = (params: {
-  readonly registry: Registry;
+  readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
   readonly walked: LootTableWalkResult;
   readonly multiplier: number;
   readonly replenishing: boolean;
   readonly target?: ResourceTarget | undefined;
 }): void => {
-  const { registry, world, walked, multiplier, replenishing, target } = params;
+  const { index, world, walked, multiplier, replenishing, target } = params;
+  const { registry } = index;
   const marginalItems = target ? target.marginal.items : world.finiteItemCaps;
   const marginalLiquids = target ? target.marginal.liquids : world.liquidVolumeMicrolitres;
   const marginalDamaged = target ? target.marginal.damagedItems : world.damagedItemBins;
@@ -2170,7 +2316,7 @@ const applyWalkedTableMarginals = (params: {
       world.replenishingItems.add(itemId);
       addFiniteCap(world.directFiniteItemCaps, itemId, Number.POSITIVE_INFINITY);
       addDirectConsumableCharge({
-        registry,
+        index,
         charges: world.directConsumableCharge,
         cellBins: world.directConsumableCellBins,
         itemId,
@@ -2228,7 +2374,7 @@ const addTableStock = (params: {
   const multiplier = isReplenishing ? Number.POSITIVE_INFINITY : (count ?? 1);
 
   applyWalkedTableMarginals({
-    registry: index.registry,
+    index,
     world,
     walked,
     multiplier,
@@ -2427,7 +2573,7 @@ const recordFixedItemDamageAndFitted = (params: {
 }): void => {
   const { index, world, row, cap, replenishing, target } = params;
   const { registry } = index;
-  if (row.condition !== undefined && row.condition < 1 - EPSILON) {
+  if (row.condition !== undefined && row.condition < 1) {
     const marginalDamaged = target ? target.marginal.damagedItems : world.damagedItemBins;
     recordDamagedItemBin(marginalDamaged, row.item, { count: cap, condition: row.condition });
     if (target?.variant && !replenishing) {
@@ -2504,7 +2650,7 @@ const addFixedItemStock = (params: {
     channel: 'placed',
     replenishing,
     chargeShare: row.charge ?? 1,
-    damaged: row.condition !== undefined && row.condition < 1 - EPSILON,
+    condition: row.condition,
     target,
   });
   noteConsumableFill(registry, world.maxConsumableFill, row.item, row.charge ?? 1);
@@ -2709,16 +2855,14 @@ const recordConcreteVehicleOutcome = (params: {
       recordItemStock({ index, world, itemId: stowed.item, cap: count, channel: 'placed', chargeShare: 1, target });
       noteConsumableFill(registry, world.maxConsumableFill, stowed.item, 1);
       addDefaultFitted({ index, world, itemId: stowed.item, count, channel: 'placed', target });
-      if (stowed.fillRange === undefined || stowed.fillRange[1] > 0) {
-        recordVesselInitialLiquid({
-          registry,
-          world,
-          itemId: stowed.item,
-          count,
-          fillShare: stowed.fillRange?.[1] ?? 1,
-          target,
-        });
-      }
+      recordVesselInitialLiquid({
+        registry,
+        world,
+        itemId: stowed.item,
+        count,
+        fillShare: stowed.fillRange,
+        target,
+      });
     }
   }
 };
@@ -4494,14 +4638,14 @@ const addStartKitEntry = (
     cap: count,
     channel: 'placed',
     chargeShare: entry.fill ?? 1,
-    damaged: entry.condition !== undefined && entry.condition < 1 - EPSILON,
+    condition: entry.condition,
   });
-  if (entry.condition !== undefined && entry.condition < 1 - EPSILON) {
+  if (entry.condition !== undefined && entry.condition < 1) {
     recordDamagedItemBin(world.damagedItemBins, entry.item, { count, condition: entry.condition });
     recordDamagedItemBin(world.directDamagedItemBins, entry.item, { count, condition: entry.condition });
   }
   noteConsumableFill(registry, world.maxConsumableFill, entry.item, entry.fill ?? 1);
-  recordVesselInitialLiquid({ registry, world, itemId: entry.item, count, fillShare: entry.fill ?? 1 });
+  recordVesselInitialLiquid({ registry, world, itemId: entry.item, count, fillShare: entry.fill });
   const skipSlots = new Set<string>([...(entry.emptySlots ?? []), ...(occupiedSlotsByParent.get(entry.id) ?? [])]);
   addDefaultFitted({
     index,
@@ -4781,7 +4925,10 @@ const mergeConsumableCellBins = (
         count: bin.count,
         charge: bin.charge,
         energyMicrojoules: bin.energyMicrojoules,
-        keepZero: bin.energyMicrojoules !== undefined,
+        condition: bin.condition,
+        maxCondition: bin.maxCondition,
+        maxInclusive: bin.maxInclusive,
+        keepZero: true,
       });
     }
   }
@@ -5102,11 +5249,40 @@ const intersectSets = (sets: readonly ReadonlySet<string>[]): Set<string> => {
   return result;
 };
 
-const lowerCellBin = (a: ConsumableCellBin, b: ConsumableCellBin): ConsumableCellBin => {
+const pickLowerChargeBin = (a: ConsumableCellBin, b: ConsumableCellBin): ConsumableCellBin => {
   if (a.energyMicrojoules !== undefined && b.energyMicrojoules !== undefined) {
     return a.energyMicrojoules <= b.energyMicrojoules ? a : b;
   }
   return a.charge <= b.charge ? a : b;
+};
+
+const lowerCellBin = (a: ConsumableCellBin, b: ConsumableCellBin): ConsumableCellBin => {
+  const chargeLower = pickLowerChargeBin(a, b);
+  const aMin = a.condition ?? 1;
+  const bMin = b.condition ?? 1;
+  const aMax = a.maxCondition ?? aMin;
+  const bMax = b.maxCondition ?? bMin;
+  const aInc = a.maxInclusive !== false;
+  const bInc = b.maxInclusive !== false;
+  const minCond = Math.min(aMin, bMin);
+  let maxCond: number;
+  let maxInc: boolean;
+  if (aMax < bMax) {
+    maxCond = aMax;
+    maxInc = aInc;
+  } else if (bMax < aMax) {
+    maxCond = bMax;
+    maxInc = bInc;
+  } else {
+    maxCond = aMax;
+    maxInc = aInc && bInc;
+  }
+  return {
+    count: Math.min(a.count, b.count),
+    charge: chargeLower.charge,
+    ...(chargeLower.energyMicrojoules === undefined ? {} : { energyMicrojoules: chargeLower.energyMicrojoules }),
+    ...cellBinConditionFields(minCond, maxCond, maxInc),
+  };
 };
 
 const intersectTwoCellBinLists = (
@@ -5130,7 +5306,10 @@ const intersectTwoCellBinLists = (
         count: take,
         charge: lower.charge,
         energyMicrojoules: lower.energyMicrojoules,
-        keepZero: lower.energyMicrojoules !== undefined,
+        condition: lower.condition,
+        maxCondition: lower.maxCondition,
+        maxInclusive: lower.maxInclusive,
+        keepZero: true,
       });
     }
     if (ba.count !== Number.POSITIVE_INFINITY) {
@@ -5215,7 +5394,7 @@ const addGuaranteedDefaultFitted = (params: {
     addFiniteCap(bundle.items, childId, count);
     noteConsumableFill(registry, bundle.maxConsumableFill, childId, row.charge ?? 1);
     addDirectConsumableCharge({
-      registry,
+      index,
       charges: bundle.consumableCharge,
       cellBins: bundle.consumableCellBins,
       itemId: childId,
@@ -5228,7 +5407,7 @@ const addGuaranteedDefaultFitted = (params: {
       addFiniteCap(bundle.items, fitted.item, count);
       noteConsumableFill(registry, bundle.maxConsumableFill, fitted.item, row.charge ?? 1);
       addDirectConsumableCharge({
-        registry,
+        index,
         charges: bundle.consumableCharge,
         cellBins: bundle.consumableCellBins,
         itemId: fitted.item,
@@ -5242,7 +5421,7 @@ const addGuaranteedDefaultFitted = (params: {
     addFiniteCap(bundle.items, comesWith, count);
     noteConsumableFill(registry, bundle.maxConsumableFill, comesWith, row.charge ?? 1);
     addDirectConsumableCharge({
-      registry,
+      index,
       charges: bundle.consumableCharge,
       cellBins: bundle.consumableCellBins,
       itemId: comesWith,
@@ -5279,12 +5458,13 @@ const addGuaranteedFixedRow = (
   addFiniteCap(bundle.items, row.item, cap);
   noteConsumableFill(registry, bundle.maxConsumableFill, row.item, row.charge ?? 1);
   addDirectConsumableCharge({
-    registry,
+    index,
     charges: bundle.consumableCharge,
     cellBins: bundle.consumableCellBins,
     itemId: row.item,
     count: cap,
     share: row.charge ?? 1,
+    condition: row.condition,
   });
   if (holder !== undefined) {
     addFiniteCap(bundle.items, holder, holderCount);

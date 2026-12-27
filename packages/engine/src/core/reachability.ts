@@ -5,7 +5,7 @@ import { bashBlock } from './blockDamage.ts';
 import type { DamageKind } from './body.ts';
 import { claimed } from './capabilities.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
-import { quantizeBatteryMicrojoules } from './consumable.ts';
+import { quantizeBatteryFillShare } from './consumable.ts';
 import type { FurnitureDef, ItemDef, RecipeDef, Registry } from './content.ts';
 import { disassemblyLiquidOutputs, disassemblyOutputs, pieceDisassemblyOutputs } from './disassembly.ts';
 import { damageAtCondition } from './items.ts';
@@ -33,6 +33,7 @@ import {
 } from './reachabilityIndex.ts';
 import {
   buildPowerPhaseSegments,
+  type ConditionUpperBound,
   type ConstructedBundleRequest,
   type ConstructedBundleResolution,
   chargerAddedChargeUnits,
@@ -204,7 +205,7 @@ interface ClosureState {
   readonly uncoveredVehicleLiquids: Set<string>;
   readonly uncoveredVehicleCovers: Set<string>;
   readonly pristineItems: Set<string>;
-  readonly maxHousingItemCondition: Map<string, number>;
+  readonly maxHousingItemCondition: Map<string, ConditionUpperBound>;
   readonly housingDamagedItems: Map<string, number>;
   readonly soleHousingSource: Map<string, string>;
   readonly filledLiquids: Set<string>;
@@ -717,12 +718,12 @@ const applyCraftOrRecoveryFills = (params: {
     worklist.powerDirty = true;
   }
   if (def.consumable) {
-    const rawFill = def.consumable.capacity * Math.max(0, Math.min(1, chargeShare));
-    const energy = quantizeBatteryMicrojoules(index.registry, itemId, rawFill);
+    const clampedShare = Math.max(0, Math.min(1, chargeShare));
+    const energy = quantizeBatteryFillShare(index.registry, itemId, clampedShare);
     const fill =
       energy !== undefined && def.consumable.rechargeable
         ? energy / def.consumable.rechargeable.microjoulesPerCharge
-        : rawFill;
+        : def.consumable.capacity * clampedShare;
     if (fill > 0) {
       raiseConsumableFill({ index, state, worklist, itemId, fill, isBase: true });
     }
@@ -866,12 +867,12 @@ const raiseRecoveredConsumableFill = (params: {
   if (!def?.consumable) {
     return false;
   }
-  const rawFill = def.consumable.capacity * Math.max(0, Math.min(1, chargeShare));
-  const energy = quantizeBatteryMicrojoules(refs.index.registry, itemId, rawFill);
+  const clampedShare = Math.max(0, Math.min(1, chargeShare));
+  const energy = quantizeBatteryFillShare(refs.index.registry, itemId, clampedShare);
   const fill =
     energy !== undefined && def.consumable.rechargeable
       ? energy / def.consumable.rechargeable.microjoulesPerCharge
-      : rawFill;
+      : def.consumable.capacity * clampedShare;
   return fill > 0 && raiseConsumableFill({ ...refs, itemId, fill, isBase: true });
 };
 
@@ -882,8 +883,9 @@ const handleExistingItem = (params: {
   readonly fromCraftOrRecovery: boolean;
   readonly becameCraftable: boolean;
   readonly chargeShare?: number | undefined;
+  readonly skipVesselLiquid?: boolean | undefined;
 }): boolean => {
-  const { refs, itemId, def, fromCraftOrRecovery, becameCraftable, chargeShare = 1 } = params;
+  const { refs, itemId, def, fromCraftOrRecovery, becameCraftable, chargeShare = 1, skipVesselLiquid = false } = params;
   const { index, world, state, worklist } = refs;
   if ((fromCraftOrRecovery || becameCraftable) && state.capSensitiveItems.size > 0) {
     worklist.craftedCapsDirty = true;
@@ -891,11 +893,11 @@ const handleExistingItem = (params: {
   if ((fromCraftOrRecovery || becameCraftable) && worklist.powerBundleRelevantItems.has(itemId)) {
     worklist.powerDirty = true;
   }
-  if (fromCraftOrRecovery && !state.freshlyProducedItems.has(itemId)) {
+  if (fromCraftOrRecovery && !skipVesselLiquid && !state.freshlyProducedItems.has(itemId)) {
     state.freshlyProducedItems.add(itemId);
     worklist.pendingItems.add(itemId);
     if (def) {
-      applyCraftOrRecoveryFills({ index, world, state, worklist, itemId, def, chargeShare });
+      applyCraftOrRecoveryFills({ index, world, state, worklist, itemId, def, chargeShare, skipVesselLiquid });
     }
     return true;
   }
@@ -908,6 +910,11 @@ const handleExistingItem = (params: {
   return becameCraftable;
 };
 
+const betterConditionUpperBound = (current: ConditionUpperBound | undefined, candidate: ConditionUpperBound): boolean =>
+  current === undefined ||
+  candidate.max > current.max ||
+  (candidate.max === current.max && candidate.inclusive && !current.inclusive);
+
 const noteItemConditionBounds = (params: {
   readonly index: StaticReachabilityIndex;
   readonly state: ClosureState;
@@ -915,20 +922,23 @@ const noteItemConditionBounds = (params: {
   readonly itemId: string;
   readonly fromWorldSeed?: boolean | undefined;
   readonly housingConditionRange?: readonly [number, number] | undefined;
+  readonly conditionMaxInclusive?: boolean | undefined;
 }): boolean => {
-  const { index, state, worklist, itemId, fromWorldSeed, housingConditionRange } = params;
+  const { index, state, worklist, itemId, fromWorldSeed, housingConditionRange, conditionMaxInclusive } = params;
   let changed = false;
   if (housingConditionRange !== undefined) {
     const [low, high] = housingConditionRange;
-    if (high >= 1 - EPSILON && !state.pristineItems.has(itemId)) {
+    const maxInc = conditionMaxInclusive !== false;
+    if (high >= 1 && maxInc && !state.pristineItems.has(itemId)) {
       state.pristineItems.add(itemId);
       changed = true;
     }
-    if (high > (state.maxHousingItemCondition.get(itemId) ?? -1) + EPSILON) {
-      state.maxHousingItemCondition.set(itemId, high);
+    const candidate: ConditionUpperBound = { max: high, inclusive: maxInc };
+    if (betterConditionUpperBound(state.maxHousingItemCondition.get(itemId), candidate)) {
+      state.maxHousingItemCondition.set(itemId, candidate);
       changed = true;
     }
-    if (low < 1 - EPSILON && low < (state.housingDamagedItems.get(itemId) ?? 1) - EPSILON) {
+    if (low < 1 && low < (state.housingDamagedItems.get(itemId) ?? 1)) {
       state.housingDamagedItems.set(itemId, low);
       enqueueScopedRecipes(worklist, index.recipesByRepairTargetItem.get(itemId));
       worklist.skillsDirty = true;
@@ -956,6 +966,7 @@ const addItemToState = (params: {
   readonly fromWorldSeed?: boolean | undefined;
   readonly housingOwner?: string | undefined;
   readonly housingConditionRange?: readonly [number, number] | undefined;
+  readonly conditionMaxInclusive?: boolean | undefined;
   readonly chargeShare?: number | undefined;
   readonly skipVesselLiquid?: boolean | undefined;
 }): boolean => {
@@ -971,6 +982,7 @@ const addItemToState = (params: {
     fromWorldSeed,
     housingOwner,
     housingConditionRange,
+    conditionMaxInclusive,
     chargeShare = 1,
     skipVesselLiquid = false,
   } = params;
@@ -984,6 +996,7 @@ const addItemToState = (params: {
     itemId,
     fromWorldSeed,
     housingConditionRange,
+    conditionMaxInclusive,
   });
   if (sourceWidened && index.furnitureAcceptingPart.has(itemId)) {
     worklist.powerDirty = true;
@@ -997,6 +1010,7 @@ const addItemToState = (params: {
       fromCraftOrRecovery: fromCraftOrRecovery === true,
       becameCraftable,
       chargeShare,
+      skipVesselLiquid,
     });
     return sourceWidened || condWidened || updated;
   }
@@ -2062,6 +2076,7 @@ const canServiceHousingSlot = (
 interface DerivedItemMeta {
   readonly housingOwner?: string | undefined;
   readonly housingConditionRange?: readonly [number, number] | undefined;
+  readonly conditionMaxInclusive?: boolean | undefined;
   readonly chargeShare?: number | undefined;
   readonly skipVesselLiquid?: boolean | undefined;
 }
@@ -2086,10 +2101,18 @@ const propagateFurnitureParts = (ctx: DerivationCtx, furnitureId: string, add: A
       continue;
     }
     if (!(among.length === 1 && among[0] === slot.id) && slot.initial) {
-      add(slot.initial.item, { housingOwner, housingConditionRange: slot.initial.condition });
+      add(slot.initial.item, {
+        housingOwner,
+        housingConditionRange: slot.initial.condition,
+        conditionMaxInclusive: slot.initial.condition[0] === slot.initial.condition[1],
+      });
     }
     if (among.includes(slot.id) && slot.failed) {
-      add(slot.failed.item, { housingOwner, housingConditionRange: slot.failed.condition });
+      add(slot.failed.item, {
+        housingOwner,
+        housingConditionRange: slot.failed.condition,
+        conditionMaxInclusive: slot.failed.condition[0] === slot.failed.condition[1],
+      });
     }
   }
 };
@@ -2269,7 +2292,12 @@ const propagateSingleVehiclePeeling = (params: {
         continue;
       }
       peeled.add(fitting.id);
-      add(fitting.part, { chargeShare: fitting.chargeShare });
+      add(fitting.part, {
+        chargeShare: fitting.chargeShare,
+        housingConditionRange: [fitting.conditionMin, fitting.conditionMax],
+        conditionMaxInclusive: fitting.conditionMaxInclusive,
+        skipVesselLiquid: true,
+      });
       if (creditUncoveredVehicleResources({ ctx, vIdx, plan, coverId: fitting.id, add })) {
         changed = true;
       }
@@ -2340,6 +2368,7 @@ const drainDerivationWorklist = (ctx: DerivationCtx): boolean => {
         fromCraftOrRecovery: true,
         housingOwner: meta?.housingOwner,
         housingConditionRange: meta?.housingConditionRange,
+        conditionMaxInclusive: meta?.conditionMaxInclusive,
         chargeShare: meta?.chargeShare,
         skipVesselLiquid: meta?.skipVesselLiquid,
       })
@@ -3156,16 +3185,26 @@ const computeMaxItemConditionMap = (
   index: StaticReachabilityIndex,
   world: WorldSources,
   state: ClosureState,
-): Map<string, number> => {
-  const out = new Map<string, number>();
+): Map<string, ConditionUpperBound> => {
+  const out = new Map<string, ConditionUpperBound>();
   for (const itemId of state.items) {
     if (state.pristineItems.has(itemId)) {
-      out.set(itemId, 1);
+      out.set(itemId, { max: 1, inclusive: true });
       continue;
     }
-    let best = Math.max(state.maxHousingItemCondition.get(itemId) ?? 0, maxRepairCeilingForItem(index, state, itemId));
+    let best: ConditionUpperBound = state.maxHousingItemCondition.get(itemId) ?? { max: 0, inclusive: true };
+    const repairCeiling = maxRepairCeilingForItem(index, state, itemId);
+    if (repairCeiling > 0 && betterConditionUpperBound(best, { max: repairCeiling, inclusive: true })) {
+      best = { max: repairCeiling, inclusive: true };
+    }
     for (const bin of world.damagedItemBins.get(itemId) ?? []) {
-      best = Math.max(best, bin.maxCondition ?? bin.condition);
+      const candidate: ConditionUpperBound = {
+        max: bin.maxCondition ?? bin.condition,
+        inclusive: bin.maxInclusive !== false,
+      };
+      if (betterConditionUpperBound(best, candidate)) {
+        best = candidate;
+      }
     }
     out.set(itemId, best);
   }

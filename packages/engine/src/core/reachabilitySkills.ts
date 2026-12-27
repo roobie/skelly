@@ -24,7 +24,8 @@ import {
   batteryCapacityMicrojoules,
   batteryMicrojoulesCovers,
   drawBatteryMicrojoules,
-  quantizeBatteryMicrojoules,
+  drawBatteryMicrojoulesSteps,
+  quantizeBatteryFillShare,
 } from './consumable.ts';
 import type { ItemDef, RecipeDef, Registry } from './content.ts';
 import { disassemblyLiquidOutputs, disassemblyOutputs, pieceDisassemblyOutputs } from './disassembly.ts';
@@ -914,10 +915,26 @@ const housingSlotHasDamagedItemBelow = (
 ): boolean => {
   const inAmong = among.includes(slot.id);
   const alwaysFailed = among.length === 1 && among[0] === slot.id;
-  if (!alwaysFailed && slot.initial?.item === itemId && slot.initial.condition[0] < ceiling - EPSILON) {
+  if (!alwaysFailed && slot.initial?.item === itemId && slot.initial.condition[0] < ceiling) {
     return true;
   }
-  return inAmong && slot.failed?.item === itemId && slot.failed.condition[0] < ceiling - EPSILON;
+  return inAmong && slot.failed?.item === itemId && slot.failed.condition[0] < ceiling;
+};
+
+const hasRemovableWornVehiclePartBelow = (
+  index: StaticReachabilityIndex,
+  world: WorldSources,
+  itemId: string,
+  ceiling: number,
+): boolean => {
+  for (const veh of world.vehicles) {
+    for (const fit of cachedVehicleFittingPlan(index, veh)) {
+      if (fit.removable && fit.part === itemId && fit.conditionMin < ceiling) {
+        return true;
+      }
+    }
+  }
+  return false;
 };
 
 const hasHousingDamagedItemBelow = (params: {
@@ -929,7 +946,7 @@ const hasHousingDamagedItemBelow = (params: {
 }): boolean => {
   const { index, world, state, itemId, ceiling } = params;
   if (state.housingDamagedItems !== undefined) {
-    return (state.housingDamagedItems.get(itemId) ?? 1) < ceiling - EPSILON;
+    return (state.housingDamagedItems.get(itemId) ?? 1) < ceiling;
   }
   for (const [furnId, bp] of index.partBlueprintByFurniture) {
     if ((world.destructibleFurnitureCounts.get(furnId) ?? 0) <= 0) {
@@ -940,7 +957,7 @@ const hasHousingDamagedItemBelow = (params: {
       return true;
     }
   }
-  return false;
+  return hasRemovableWornVehiclePartBelow(index, world, itemId, ceiling);
 };
 
 const itemDamagePathStatus = (params: {
@@ -971,7 +988,7 @@ const itemDamagePathStatus = (params: {
   recurring = recurring || att.recurring;
   if (!any) {
     const bins = world.damagedItemBins.get(itemId) ?? [];
-    any = bins.some((bin) => bin.count > 0 && bin.condition < ceiling - EPSILON);
+    any = bins.some((bin) => bin.count > 0 && bin.condition < ceiling);
   }
   if (!any) {
     any = hasHousingDamagedItemBelow({ index, world, state, itemId, ceiling });
@@ -1471,7 +1488,12 @@ export interface ResidualWorldPoolSnapshot {
   }[];
   readonly damagedItems: ReadonlyMap<
     string,
-    readonly { readonly count: number; readonly condition: number; readonly maxCondition?: number | undefined }[]
+    readonly {
+      readonly count: number;
+      readonly condition: number;
+      readonly maxCondition?: number | undefined;
+      readonly maxInclusive?: boolean | undefined;
+    }[]
   >;
   readonly damagedFurniture: ReadonlyMap<
     string,
@@ -1518,6 +1540,7 @@ interface DamagedItemSlot {
   count: number;
   readonly condition: number;
   readonly maxCondition?: number | undefined;
+  readonly maxInclusive?: boolean | undefined;
 }
 
 interface DamagedFurnitureSlot {
@@ -1627,8 +1650,65 @@ const spendStock = (map: Map<string, number>, key: string, amount: number): bool
   return true;
 };
 
+const formatCondNum = (n: number): string => (Object.is(n, -0) ? '0' : String(n));
+
+const poolCellBinCondMin = (b: ConsumableCellBin): number => b.condition ?? 1;
+
+const poolCellBinCondMax = (b: ConsumableCellBin): number => b.maxCondition ?? b.condition ?? 1;
+
+const poolCellBinCondMaxInclusive = (b: ConsumableCellBin): boolean => b.maxInclusive !== false;
+
+const poolCellBinIsPristine = (b: ConsumableCellBin): boolean =>
+  poolCellBinCondMin(b) >= 1 && poolCellBinCondMaxInclusive(b);
+
+const poolCellBinCondFields = (
+  condition?: number,
+  maxCondition?: number,
+  maxInclusive?: boolean,
+): {
+  readonly condition?: number | undefined;
+  readonly maxCondition?: number | undefined;
+  readonly maxInclusive?: boolean | undefined;
+} => {
+  const maxInc = maxInclusive !== false;
+  if (condition === undefined || (condition >= 1 && maxInc)) {
+    return {};
+  }
+  const hi = maxCondition === undefined ? condition : Math.max(condition, maxCondition);
+  return {
+    condition,
+    ...(hi === condition ? {} : { maxCondition: hi }),
+    ...(maxInc ? {} : { maxInclusive: false }),
+  };
+};
+
+const poolCellBinCondMatches = (
+  b: ConsumableCellBin,
+  condition?: number,
+  maxCondition?: number,
+  maxInclusive?: boolean,
+): boolean => {
+  const tMin = condition ?? 1;
+  const tMax = maxCondition === undefined ? tMin : Math.max(tMin, maxCondition);
+  const tInc = maxInclusive !== false;
+  return poolCellBinCondMin(b) === tMin && poolCellBinCondMax(b) === tMax && poolCellBinCondMaxInclusive(b) === tInc;
+};
+
 const poolCellBinChargeKey = (bin: ConsumableCellBin): string =>
   bin.energyMicrojoules === undefined ? `${canonNum(bin.charge)}` : `e${bin.energyMicrojoules}`;
+
+const poolCellBinCondKey = (bin: ConsumableCellBin): string => {
+  if (poolCellBinIsPristine(bin)) {
+    return '';
+  }
+  const lo = poolCellBinCondMin(bin);
+  const hi = poolCellBinCondMax(bin);
+  const close = poolCellBinCondMaxInclusive(bin) ? '' : ')';
+  return lo === hi ? `@${formatCondNum(lo)}${close}` : `@${formatCondNum(lo)}..${formatCondNum(hi)}${close}`;
+};
+
+const poolCellBinIdentityKey = (bin: ConsumableCellBin): string =>
+  `${poolCellBinChargeKey(bin)}${poolCellBinCondKey(bin)}`;
 
 const poolCellBinCovers = (registry: Registry, cId: string, bin: ConsumableCellBin, drain: number): boolean => {
   if (bin.count <= 0) {
@@ -1664,7 +1744,13 @@ const upsertConsumableCellBinEntry = (params: {
     return;
   }
   list.push(entry);
-  list.sort((a, b) => (b.energyMicrojoules ?? b.charge) - (a.energyMicrojoules ?? a.charge));
+  list.sort(
+    (a, b) =>
+      (b.energyMicrojoules ?? b.charge) - (a.energyMicrojoules ?? a.charge) ||
+      poolCellBinCondMax(b) - poolCellBinCondMax(a) ||
+      Number(poolCellBinCondMaxInclusive(b)) - Number(poolCellBinCondMaxInclusive(a)) ||
+      poolCellBinCondMin(b) - poolCellBinCondMin(a),
+  );
 };
 
 const addConsumableCellBin = (params: {
@@ -1673,12 +1759,16 @@ const addConsumableCellBin = (params: {
   readonly count: number;
   readonly charge: number;
   readonly energyMicrojoules?: number | undefined;
+  readonly condition?: number | undefined;
+  readonly maxCondition?: number | undefined;
+  readonly maxInclusive?: boolean | undefined;
   readonly keepZero: boolean;
 }): void => {
-  const { map, itemId, count, charge, energyMicrojoules, keepZero } = params;
+  const { map, itemId, count, charge, energyMicrojoules, condition, maxCondition, maxInclusive, keepZero } = params;
   if (count <= 0) {
     return;
   }
+  const condFields = poolCellBinCondFields(condition, maxCondition, maxInclusive);
   if (energyMicrojoules !== undefined) {
     const normalizedEnergy = Math.max(0, Math.floor(energyMicrojoules));
     if (!keepZero && normalizedEnergy <= 0) {
@@ -1692,8 +1782,10 @@ const addConsumableCellBin = (params: {
         count,
         charge: normalizedEnergy === 0 ? 0 : Math.max(0, charge),
         energyMicrojoules: normalizedEnergy,
+        ...condFields,
       },
-      matches: (b) => b.energyMicrojoules === normalizedEnergy,
+      matches: (b) =>
+        b.energyMicrojoules === normalizedEnergy && poolCellBinCondMatches(b, condition, maxCondition, maxInclusive),
     });
     return;
   }
@@ -1705,8 +1797,9 @@ const addConsumableCellBin = (params: {
     map,
     itemId,
     count,
-    entry: { count, charge: c },
-    matches: (b) => Math.abs(b.charge - c) <= EPSILON,
+    entry: { count, charge: c, ...condFields },
+    matches: (b) =>
+      Math.abs(b.charge - c) <= EPSILON && poolCellBinCondMatches(b, condition, maxCondition, maxInclusive),
   });
 };
 
@@ -1829,20 +1922,123 @@ const clampEmbeddedDonorsToStock = (pool: MutableFinitePool, itemId: string): vo
 
 const slotUpperCondition = (slot: DamagedItemSlot): number => slot.maxCondition ?? slot.condition;
 
-const damagedSlotMatches = (slot: DamagedItemSlot, cond: number, maxCond: number | undefined): boolean => {
-  if (Math.abs(slot.condition - cond) > EPSILON) {
-    return false;
-  }
-  if (maxCond === undefined) {
-    return slot.maxCondition === undefined;
-  }
-  return slot.maxCondition !== undefined && Math.abs(slot.maxCondition - maxCond) <= EPSILON;
+const slotMaxInclusive = (slot: DamagedItemSlot): boolean => slot.maxInclusive !== false;
+
+const damagedSlotMatches = (slot: DamagedItemSlot, cond: number, maxCond: number | undefined, maxInc = true): boolean =>
+  slot.condition === cond && slotUpperCondition(slot) === (maxCond ?? cond) && slotMaxInclusive(slot) === maxInc;
+
+const formatDamagedItemSlot = (slot: DamagedItemSlot): string => {
+  const close = slotMaxInclusive(slot) ? '' : ')';
+  return slot.maxCondition !== undefined && slot.maxCondition !== slot.condition
+    ? `${formatCondNum(slot.condition)}..${formatCondNum(slot.maxCondition)}${close}:${slot.count}`
+    : `${formatCondNum(slot.condition)}${close}:${slot.count}`;
 };
 
-const formatDamagedItemSlot = (slot: DamagedItemSlot): string =>
-  slot.maxCondition !== undefined && Math.abs(slot.maxCondition - slot.condition) > EPSILON
-    ? `${canonNum(slot.condition)}..${canonNum(slot.maxCondition)}:${slot.count}`
-    : `${canonNum(slot.condition)}:${slot.count}`;
+const repairedPoolConditionBounds = (params: {
+  readonly low: number;
+  readonly high: number;
+  readonly maxInc: boolean;
+  readonly ceiling: number;
+  readonly gain: number;
+}): { readonly nextLow: number; readonly nextHigh: number; readonly nextInc: boolean } => {
+  const { low, high, maxInc, ceiling, gain } = params;
+  const nextLow = Math.min(ceiling, low + gain);
+  if (high > ceiling || (high === ceiling && maxInc)) {
+    return { nextLow, nextHigh: high, nextInc: maxInc };
+  }
+  const boosted = high + gain;
+  if (boosted > ceiling) {
+    return { nextLow, nextHigh: ceiling, nextInc: true };
+  }
+  if (boosted === ceiling) {
+    return { nextLow, nextHigh: ceiling, nextInc: maxInc };
+  }
+  return { nextLow, nextHigh: boosted, nextInc: maxInc };
+};
+
+const damagedSlotCanImproveUpper = (slot: DamagedItemSlot, ceiling: number): boolean => {
+  const hi = slotUpperCondition(slot);
+  return hi < ceiling || (hi === ceiling && !slotMaxInclusive(slot));
+};
+
+const decrementMatchingPoolDamagedSlot = (params: {
+  readonly pool: MutableFinitePool;
+  readonly itemId: string;
+  readonly count: number;
+  readonly condition: number;
+  readonly maxCondition?: number | undefined;
+  readonly maxInclusive?: boolean | undefined;
+}): void => {
+  const { pool, itemId, count, condition, maxCondition, maxInclusive = true } = params;
+  const list = pool.damagedItems.get(itemId);
+  if (!list || count <= 0) {
+    return;
+  }
+  const match = list.find((s) => s.count > 0 && damagedSlotMatches(s, condition, maxCondition, maxInclusive));
+  if (!match || match.count === Number.POSITIVE_INFINITY) {
+    return;
+  }
+  match.count = Math.max(0, match.count - count);
+  if (match.count <= 0) {
+    const kept = list.filter((s) => s.count > 0);
+    if (kept.length === 0) {
+      pool.damagedItems.delete(itemId);
+    } else {
+      pool.damagedItems.set(itemId, kept);
+    }
+  }
+};
+
+const comparePoolCellBinsForSpend = (a: ConsumableCellBin, b: ConsumableCellBin, dropDamagedFirst: boolean): number => {
+  const chDiff = (a.energyMicrojoules ?? a.charge) - (b.energyMicrojoules ?? b.charge);
+  if (chDiff !== 0) {
+    return chDiff;
+  }
+  const incDiff = Number(poolCellBinCondMaxInclusive(a)) - Number(poolCellBinCondMaxInclusive(b));
+  if (dropDamagedFirst) {
+    return poolCellBinCondMax(a) - poolCellBinCondMax(b) || incDiff || poolCellBinCondMin(a) - poolCellBinCondMin(b);
+  }
+  return poolCellBinCondMin(b) - poolCellBinCondMin(a) || poolCellBinCondMax(a) - poolCellBinCondMax(b) || incDiff;
+};
+
+const spendPoolConsumableCellsInLockstep = (pool: MutableFinitePool, itemId: string, amount: number): boolean => {
+  const list = pool.consumableCells.get(itemId);
+  if (!list || list.length === 0 || amount <= 0 || amount === Number.POSITIVE_INFINITY) {
+    return false;
+  }
+  const dropDamagedFirst = Boolean(pool.dropDamagedOnSpend?.has(itemId));
+  const ordered = [...list].sort((a, b) => comparePoolCellBinsForSpend(a, b, dropDamagedFirst));
+  let rem = amount;
+  for (const bin of ordered) {
+    if (rem <= 0) {
+      break;
+    }
+    if (bin.count === Number.POSITIVE_INFINITY) {
+      rem = 0;
+      break;
+    }
+    const take = Math.min(bin.count, rem);
+    bin.count -= take;
+    rem -= take;
+    if (!poolCellBinIsPristine(bin)) {
+      decrementMatchingPoolDamagedSlot({
+        pool,
+        itemId,
+        count: take,
+        condition: poolCellBinCondMin(bin),
+        maxCondition: bin.maxCondition,
+        maxInclusive: poolCellBinCondMaxInclusive(bin),
+      });
+    }
+  }
+  const kept = list.filter((b) => b.count > 0);
+  if (kept.length === 0) {
+    pool.consumableCells.delete(itemId);
+  } else {
+    pool.consumableCells.set(itemId, kept);
+  }
+  return true;
+};
 
 const dropLowestConditionPoolDamagedSlots = (pool: MutableFinitePool, itemId: string, amount: number): void => {
   const list = pool.damagedItems.get(itemId);
@@ -1871,14 +2067,35 @@ const dropLowestConditionPoolDamagedSlots = (pool: MutableFinitePool, itemId: st
   }
 };
 
+const spendPoolItemUnclamped = (pool: MutableFinitePool, itemId: string, amount: number): boolean => {
+  const prevStock = pool.stock.get(itemId) ?? 0;
+  if (!spendStock(pool.stock, itemId, amount)) {
+    return false;
+  }
+  if (prevStock !== Number.POSITIVE_INFINITY) {
+    clampEmbeddedDonorsToStock(pool, itemId);
+  }
+  return true;
+};
+
 const spendPoolItem = (
   pool: MutableFinitePool,
   itemId: string,
   amount: number,
   skipDropDamagedPreference = false,
 ): boolean => {
+  const prevStock = pool.stock.get(itemId) ?? 0;
   if (!spendStock(pool.stock, itemId, amount)) {
     return false;
+  }
+  if (prevStock === Number.POSITIVE_INFINITY) {
+    return true;
+  }
+  if (spendPoolConsumableCellsInLockstep(pool, itemId, amount)) {
+    clampConsumableCellsToStock(pool, itemId);
+    clampDamagedItemsToStock(pool, itemId);
+    clampEmbeddedDonorsToStock(pool, itemId);
+    return true;
   }
   if (!skipDropDamagedPreference && pool.dropDamagedOnSpend?.has(itemId)) {
     dropLowestConditionPoolDamagedSlots(pool, itemId, amount);
@@ -1947,29 +2164,34 @@ interface DamagedItemSlotInput {
   readonly count: number;
   readonly condition: number;
   readonly maxCondition?: number | undefined;
+  readonly maxInclusive?: boolean | undefined;
 }
 
 const addDamagedItemSlot = (map: Map<string, DamagedItemSlot[]>, itemId: string, entry: DamagedItemSlotInput) => {
   const { count, condition, maxCondition } = entry;
-  if (count <= 0 || condition >= 1 - EPSILON) {
+  const maxInc = entry.maxInclusive !== false;
+  if (count <= 0 || (condition >= 1 && maxInc)) {
     return;
   }
-  const c = canonNum(condition);
-  const mc =
-    maxCondition !== undefined && Math.abs(canonNum(maxCondition) - c) > EPSILON ? canonNum(maxCondition) : undefined;
+  const mc = maxCondition === undefined ? undefined : Math.max(condition, maxCondition);
   let list = map.get(itemId);
   if (!list) {
     list = [];
     map.set(itemId, list);
   }
-  const existing = list.find((s) => damagedSlotMatches(s, c, mc));
+  const existing = list.find((s) => damagedSlotMatches(s, condition, mc, maxInc));
   if (existing) {
     existing.count =
       existing.count === Number.POSITIVE_INFINITY || count === Number.POSITIVE_INFINITY
         ? Number.POSITIVE_INFINITY
         : Math.min(MAX_FINITE_STOCK, existing.count + count);
   } else {
-    list.push(mc === undefined ? { count, condition: c } : { count, condition: c, maxCondition: mc });
+    list.push({
+      count,
+      condition,
+      ...(mc !== undefined && mc !== condition ? { maxCondition: mc } : {}),
+      ...(maxInc ? {} : { maxInclusive: false }),
+    });
   }
 };
 
@@ -2190,24 +2412,24 @@ const poolCablesAfterPartNeeds = (
 const collectAvailablePoolConditions = (
   total: number,
   slots: readonly DamagedItemSlot[],
-): { readonly cond: number; count: number }[] | 'infinite-pristine' => {
+): { readonly cond: number; readonly maxInc: boolean; count: number }[] | 'infinite-pristine' => {
   let hasInfDamaged = false;
   let finiteDamaged = 0;
-  const available: { readonly cond: number; count: number }[] = [];
+  const available: { readonly cond: number; readonly maxInc: boolean; count: number }[] = [];
   for (const s of slots) {
     if (s.count === Number.POSITIVE_INFINITY) {
       hasInfDamaged = true;
     } else {
       finiteDamaged += s.count;
     }
-    available.push({ cond: slotUpperCondition(s), count: s.count });
+    available.push({ cond: slotUpperCondition(s), maxInc: slotMaxInclusive(s), count: s.count });
   }
   if (total === Number.POSITIVE_INFINITY) {
     return hasInfDamaged ? available : 'infinite-pristine';
   }
   const pristine = Math.max(0, total - finiteDamaged);
   if (pristine > 0) {
-    available.push({ cond: 1, count: pristine });
+    available.push({ cond: 1, maxInc: true, count: pristine });
   }
   return available;
 };
@@ -2232,13 +2454,13 @@ const poolMeetsItemConditionReqs = (
   if (available === 'infinite-pristine') {
     return true;
   }
-  available.sort((a, b) => b.cond - a.cond);
+  available.sort((a, b) => b.cond - a.cond || Number(b.maxInc) - Number(a.maxInc));
   let idx = 0;
   for (const reqMin of minConditions) {
     while (idx < available.length && available[idx]!.count <= 0) {
       idx += 1;
     }
-    if (idx >= available.length || !conditionMeetsMinimum(available[idx]!.cond, reqMin)) {
+    if (idx >= available.length || !conditionMeetsMinimum(available[idx]!.cond, reqMin, available[idx]!.maxInc)) {
       return false;
     }
     if (available[idx]!.count !== Number.POSITIVE_INFINITY) {
@@ -2248,16 +2470,33 @@ const poolMeetsItemConditionReqs = (
   return true;
 };
 
+const poolUpperBoundLessThan = (aCond: number, aInc: boolean, bCond: number, bInc: boolean): boolean =>
+  aCond < bCond || (aCond === bCond && !aInc && bInc);
+
+const poolUpperBoundAtMost = (aCond: number, aInc: boolean, bCond: number, bInc: boolean): boolean =>
+  aCond < bCond || (aCond === bCond && (!aInc || bInc));
+
 const findLowestQualifyingPoolSlot = (
   list: readonly DamagedItemSlot[],
   minCondition: number,
 ): DamagedItemSlot | undefined => {
   let bestSlot: DamagedItemSlot | undefined;
   for (const slot of list) {
-    if (slot.count <= 0 || !conditionMeetsMinimum(slotUpperCondition(slot), minCondition)) {
+    if (slot.count <= 0 || !conditionMeetsMinimum(slotUpperCondition(slot), minCondition, slotMaxInclusive(slot))) {
       continue;
     }
-    if (!bestSlot || slotUpperCondition(slot) < slotUpperCondition(bestSlot) - EPSILON) {
+    if (
+      !bestSlot ||
+      poolUpperBoundLessThan(
+        slotUpperCondition(slot),
+        slotMaxInclusive(slot),
+        slotUpperCondition(bestSlot),
+        slotMaxInclusive(bestSlot),
+      ) ||
+      (slotUpperCondition(slot) === slotUpperCondition(bestSlot) &&
+        slotMaxInclusive(slot) === slotMaxInclusive(bestSlot) &&
+        slot.condition > bestSlot.condition)
+    ) {
       bestSlot = slot;
     }
   }
@@ -2295,6 +2534,86 @@ const poolHasPristineCopy = (total: number, list: readonly DamagedItemSlot[]): b
   return total - totalDamaged >= 1;
 };
 
+const poolCellBinSpendDominates = (a: ConsumableCellBin, b: ConsumableCellBin): boolean => {
+  const aCharge = a.energyMicrojoules ?? a.charge;
+  const bCharge = b.energyMicrojoules ?? b.charge;
+  return (
+    aCharge <= bCharge &&
+    poolUpperBoundAtMost(
+      poolCellBinCondMax(a),
+      poolCellBinCondMaxInclusive(a),
+      poolCellBinCondMax(b),
+      poolCellBinCondMaxInclusive(b),
+    ) &&
+    poolCellBinCondMin(a) >= poolCellBinCondMin(b)
+  );
+};
+
+const paretoMinimalQualifyingPoolCellBins = (
+  list: readonly ConsumableCellBin[],
+  minCondition: number,
+): ConsumableCellBin[] => {
+  const qualifying = list.filter(
+    (b) => b.count > 0 && conditionMeetsMinimum(poolCellBinCondMax(b), minCondition, poolCellBinCondMaxInclusive(b)),
+  );
+  if (qualifying.length <= 1) {
+    return qualifying;
+  }
+  const kept: ConsumableCellBin[] = [];
+  for (let i = 0; i < qualifying.length; i += 1) {
+    const cand = qualifying[i]!;
+    let dominated = false;
+    for (let j = 0; j < qualifying.length; j += 1) {
+      if (i === j) {
+        continue;
+      }
+      const other = qualifying[j]!;
+      if (poolCellBinSpendDominates(other, cand) && (!poolCellBinSpendDominates(cand, other) || j < i)) {
+        dominated = true;
+        break;
+      }
+    }
+    if (!dominated) {
+      kept.push(cand);
+    }
+  }
+  return kept;
+};
+
+const spendChosenPoolCellBinAsServicePart = (
+  pool: MutableFinitePool,
+  itemId: string,
+  chosen: ConsumableCellBin,
+): boolean => {
+  const list = pool.consumableCells.get(itemId);
+  const match = list?.find((b) => b.count > 0 && poolCellBinIdentityKey(b) === poolCellBinIdentityKey(chosen));
+  if (!(list && match)) {
+    return false;
+  }
+  if (match.count !== Number.POSITIVE_INFINITY) {
+    match.count -= 1;
+    if (match.count <= 0) {
+      const kept = list.filter((b) => b.count > 0);
+      if (kept.length === 0) {
+        pool.consumableCells.delete(itemId);
+      } else {
+        pool.consumableCells.set(itemId, kept);
+      }
+    }
+  }
+  if (!poolCellBinIsPristine(match)) {
+    decrementMatchingPoolDamagedSlot({
+      pool,
+      itemId,
+      count: 1,
+      condition: poolCellBinCondMin(match),
+      maxCondition: match.maxCondition,
+      maxInclusive: poolCellBinCondMaxInclusive(match),
+    });
+  }
+  return spendPoolItemUnclamped(pool, itemId, 1);
+};
+
 const spendPoolServicePart = (pool: MutableFinitePool, itemId: string, minCondition: number): boolean => {
   const total = pool.stock.get(itemId) ?? 0;
   if (total < 1) {
@@ -2309,13 +2628,44 @@ const spendPoolServicePart = (pool: MutableFinitePool, itemId: string, minCondit
       return false;
     }
   }
-  return spendPoolItem(pool, itemId, 1, true);
+  return spendPoolItemUnclamped(pool, itemId, 1);
 };
 
-const applyWitnessServiceRepairToPool = (
-  pool: MutableFinitePool,
-  unrepaired: readonly PowerWitnessServiceNode[],
-): boolean => {
+interface PoolServiceRepairBranch {
+  readonly pool: MutableFinitePool;
+  readonly spentCellBins: readonly string[];
+}
+
+const spendPoolServicePartBranches = (
+  branch: PoolServiceRepairBranch,
+  itemId: string,
+  minCondition: number,
+): PoolServiceRepairBranch[] => {
+  const { pool } = branch;
+  const total = pool.stock.get(itemId) ?? 0;
+  if (total < 1) {
+    return [];
+  }
+  const cellList = pool.consumableCells.get(itemId);
+  if (cellList) {
+    const candidates = paretoMinimalQualifyingPoolCellBins(cellList, minCondition);
+    const out: PoolServiceRepairBranch[] = [];
+    for (let i = 0; i < candidates.length; i += 1) {
+      const cand = candidates[i]!;
+      const childPool = i === candidates.length - 1 ? pool : cloneFinitePool(pool);
+      if (spendChosenPoolCellBinAsServicePart(childPool, itemId, cand)) {
+        out.push({
+          pool: childPool,
+          spentCellBins: [...branch.spentCellBins, `${itemId}:${poolCellBinIdentityKey(cand)}`],
+        });
+      }
+    }
+    return out;
+  }
+  return spendPoolServicePart(pool, itemId, minCondition) ? [branch] : [];
+};
+
+const collectPoolServicePartMinsByItem = (unrepaired: readonly PowerWitnessServiceNode[]): Map<string, number[]> => {
   const byItem = new Map<string, number[]>();
   for (const sn of unrepaired) {
     for (const req of sn.partRequirements) {
@@ -2327,18 +2677,30 @@ const applyWitnessServiceRepairToPool = (
       }
     }
   }
+  return byItem;
+};
+
+const applyWitnessServiceRepairToPoolBranches = (
+  basePool: MutableFinitePool,
+  unrepaired: readonly PowerWitnessServiceNode[],
+): PoolServiceRepairBranch[] => {
+  const byItem = collectPoolServicePartMinsByItem(unrepaired);
+  let branches: PoolServiceRepairBranch[] = [{ pool: cloneFinitePool(basePool), spentCellBins: [] }];
   for (const [itemId, mins] of byItem) {
     mins.sort((a, b) => a - b);
     for (const minCond of mins) {
-      if (!spendPoolServicePart(pool, itemId, minCond)) {
-        return false;
+      branches = branches.flatMap((br) => spendPoolServicePartBranches(br, itemId, minCond));
+      if (branches.length === 0) {
+        return [];
       }
     }
   }
-  for (const sn of unrepaired) {
-    pool.repairedPowerNodes.add(sn.nodeId);
+  for (const br of branches) {
+    for (const sn of unrepaired) {
+      br.pool.repairedPowerNodes.add(sn.nodeId);
+    }
   }
-  return true;
+  return branches;
 };
 
 const countStringIds = (items: readonly string[]): Map<string, number> => {
@@ -2629,27 +2991,36 @@ const creditConsumableToPool = (params: {
   readonly count: number;
   readonly chargeShare: number;
   readonly energyMicrojoules?: number | undefined;
+  readonly condition?: number | undefined;
+  readonly maxCondition?: number | undefined;
+  readonly maxInclusive?: boolean | undefined;
   readonly cone?: RelevanceCone | undefined;
 }): void => {
-  const { index, pool, itemId, count, chargeShare, energyMicrojoules, cone } = params;
+  const { index, pool, itemId, count, chargeShare, energyMicrojoules, condition, maxCondition, maxInclusive, cone } =
+    params;
   const def = index.registry.items.get(itemId);
   if (!(def?.consumable && (!cone || cone.consumables.has(itemId)))) {
     return;
   }
-  const rawCharge = def.consumable.capacity * Math.max(0, Math.min(1, chargeShare));
+  const clampedShare = Math.max(0, Math.min(1, chargeShare));
   const resolvedEnergy =
-    energyMicrojoules === undefined ? quantizeBatteryMicrojoules(index.registry, itemId, rawCharge) : energyMicrojoules;
+    energyMicrojoules === undefined
+      ? quantizeBatteryFillShare(index.registry, itemId, clampedShare)
+      : energyMicrojoules;
   const charge =
     resolvedEnergy !== undefined && def.consumable.rechargeable
       ? resolvedEnergy / def.consumable.rechargeable.microjoulesPerCharge
-      : rawCharge;
+      : def.consumable.capacity * clampedShare;
   addConsumableCellBin({
     map: pool.consumableCells,
     itemId,
     count,
     charge,
     energyMicrojoules: resolvedEnergy,
-    keepZero: Boolean(def.consumable.rechargeable),
+    condition,
+    maxCondition,
+    maxInclusive,
+    keepZero: Boolean(def.consumable.rechargeable) || index.furnitureAcceptingPart.has(itemId),
   });
 };
 
@@ -2660,10 +3031,25 @@ const creditItemToPool = (params: {
   readonly count: number;
   readonly chargeShare?: number | undefined;
   readonly energyMicrojoules?: number | undefined;
+  readonly condition?: number | undefined;
+  readonly maxCondition?: number | undefined;
+  readonly maxInclusive?: boolean | undefined;
   readonly skipVesselLiquid?: boolean | undefined;
   readonly cone?: RelevanceCone | undefined;
 }): void => {
-  const { index, pool, itemId, count, chargeShare = 1, energyMicrojoules, skipVesselLiquid = false, cone } = params;
+  const {
+    index,
+    pool,
+    itemId,
+    count,
+    chargeShare = 1,
+    energyMicrojoules,
+    condition,
+    maxCondition,
+    maxInclusive,
+    skipVesselLiquid = false,
+    cone,
+  } = params;
   if (count <= 0) {
     return;
   }
@@ -2674,7 +3060,18 @@ const creditItemToPool = (params: {
   if (!def) {
     return;
   }
-  creditConsumableToPool({ index, pool, itemId, count, chargeShare, energyMicrojoules, cone });
+  creditConsumableToPool({
+    index,
+    pool,
+    itemId,
+    count,
+    chargeShare,
+    energyMicrojoules,
+    condition,
+    maxCondition,
+    maxInclusive,
+    cone,
+  });
   const { vessel } = def;
   if (
     !skipVesselLiquid &&
@@ -2713,6 +3110,9 @@ const applyLootOptionItemsToPool = (params: {
       itemId: entry.item,
       count: total,
       chargeShare: entry.chargeShare ?? 1,
+      condition: entry.condition,
+      maxCondition: entry.maxCondition,
+      maxInclusive: entry.maxInclusive,
       cone,
     });
   }
@@ -2762,6 +3162,7 @@ const applyLootOptionToPool = (params: {
         count: scaleRollAmount(dmg.count, rolls),
         condition: dmg.condition,
         maxCondition: dmg.maxCondition,
+        maxInclusive: dmg.maxInclusive,
       });
     }
   }
@@ -2852,6 +3253,9 @@ const applyVariantResourcesToPool = (params: {
       itemId: entry.item,
       count: total,
       chargeShare: entry.chargeShare ?? 1,
+      condition: entry.condition,
+      maxCondition: entry.maxCondition,
+      maxInclusive: entry.maxInclusive,
       cone,
     });
   }
@@ -2894,6 +3298,7 @@ const applyVariantDamagedToPool = (params: {
         count: scaleRollAmount(dmg.count, multiplier),
         condition: dmg.condition,
         maxCondition: dmg.maxCondition,
+        maxInclusive: dmg.maxInclusive,
       });
     }
   }
@@ -4834,6 +5239,9 @@ interface ToolCellDrain {
   readonly itemId: string;
   readonly fromCharge: number;
   readonly fromEnergyMicrojoules?: number | undefined;
+  readonly condition?: number | undefined;
+  readonly maxCondition?: number | undefined;
+  readonly maxInclusive?: boolean | undefined;
   readonly drain: number;
 }
 
@@ -4844,6 +5252,7 @@ interface MachineRunOutcome {
 }
 
 interface OperatingCostPlan {
+  readonly postServicePool: MutableFinitePool;
   readonly machineWitnessResult?: PowerWitnessRunResult | undefined;
   readonly repairedServiceNodes?: readonly PowerWitnessServiceNode[] | undefined;
   readonly cellDrains: readonly ToolCellDrain[];
@@ -5139,6 +5548,7 @@ interface SkillQualityBranch {
   readonly pool: MutableFinitePool;
   readonly powerRes: PowerWitnessRunResult | undefined;
   readonly repairedServiceNodes: readonly PowerWitnessServiceNode[];
+  readonly spentServiceCellBins: readonly string[];
   readonly paidTools: ReadonlySet<string>;
   readonly paidMachines: PoolPaidMachineWitnessMap;
   readonly freeQualities: readonly (readonly [string, number])[];
@@ -5149,29 +5559,33 @@ interface SkillQualityBranch {
 
 const canonicalCellDrainsKey = (drains: readonly ToolCellDrain[]): string =>
   [...drains]
-    .sort(
-      (a, b) =>
-        compareCodeUnits(a.itemId, b.itemId) ||
-        (b.fromEnergyMicrojoules ?? b.fromCharge) - (a.fromEnergyMicrojoules ?? a.fromCharge) ||
-        b.drain - a.drain,
-    )
-    .map((d) =>
-      d.fromEnergyMicrojoules === undefined
-        ? `${d.itemId}@${canonNum(d.fromCharge)}-${canonNum(d.drain)}`
-        : `${d.itemId}@e${d.fromEnergyMicrojoules}-${canonNum(d.drain)}`,
-    )
+    .map((d) => {
+      const condKey = poolCellBinCondKey({
+        count: 1,
+        charge: d.fromCharge,
+        condition: d.condition,
+        maxCondition: d.maxCondition,
+        maxInclusive: d.maxInclusive,
+      });
+      return d.fromEnergyMicrojoules === undefined
+        ? `${d.itemId}@${canonNum(d.fromCharge)}${condKey}-${canonNum(d.drain)}`
+        : `${d.itemId}@e${d.fromEnergyMicrojoules}${condKey}-${canonNum(d.drain)}`;
+    })
+    .sort(compareCodeUnits)
     .join('|');
 
 const skillOperatingPlanKey = (
   powerRes: PowerWitnessRunResult | undefined,
   repairedServiceNodes: readonly PowerWitnessServiceNode[],
+  spentServiceCellBins: readonly string[],
   cellDrains: readonly ToolCellDrain[],
 ): string => {
   const svcKey = repairedServiceNodes
     .map((sn) => `${sn.nodeId}:${sn.parts.join('+')}`)
     .sort(compareCodeUnits)
     .join(';');
-  return `${powerRes ? powerRunResidualKey(powerRes) : 'inf'}|${svcKey}|${canonicalCellDrainsKey(cellDrains)}`;
+  const spentKey = [...spentServiceCellBins].sort(compareCodeUnits).join(',');
+  return `${powerRes ? powerRunResidualKey(powerRes) : 'inf'}|${svcKey}|${spentKey}|${canonicalCellDrainsKey(cellDrains)}`;
 };
 
 const withPaidToolCellBin = (params: {
@@ -5183,9 +5597,25 @@ const withPaidToolCellBin = (params: {
   readonly usedPhysical: number;
   readonly fromCharge: number;
   readonly fromEnergyMicrojoules?: number | undefined;
+  readonly condition?: number | undefined;
+  readonly maxCondition?: number | undefined;
+  readonly maxInclusive?: boolean | undefined;
   readonly drain: number;
 }): SkillQualityBranch => {
-  const { branch, toolItem, cId, binKey, usedInBin, usedPhysical, fromCharge, fromEnergyMicrojoules, drain } = params;
+  const {
+    branch,
+    toolItem,
+    cId,
+    binKey,
+    usedInBin,
+    usedPhysical,
+    fromCharge,
+    fromEnergyMicrojoules,
+    condition,
+    maxCondition,
+    maxInclusive,
+    drain,
+  } = params;
   const paidTools = new Set(branch.paidTools);
   paidTools.add(toolItem);
   const usedCellBins = new Map(branch.usedCellBins);
@@ -5203,6 +5633,7 @@ const withPaidToolCellBin = (params: {
         itemId: cId,
         fromCharge,
         ...(fromEnergyMicrojoules === undefined ? {} : { fromEnergyMicrojoules }),
+        ...poolCellBinCondFields(condition, maxCondition, maxInclusive),
         drain,
       },
     ],
@@ -5244,7 +5675,7 @@ const expandSkillBranchCellBins = (params: {
       nextBranches.push({ ...branch, paidTools });
       return isPoolToolSafeFromServiceRepair(index, branch.pool, toolItem);
     }
-    const binKey = `${cId}@${poolCellBinChargeKey(bin)}`;
+    const binKey = `${cId}\0${poolCellBinIdentityKey(bin)}`;
     const usedInBin = branch.usedCellBins.get(binKey) ?? 0;
     const sig = `${toolItem}:${binKey}`;
     if (usedInBin >= bin.count || seenDrains.has(sig)) {
@@ -5261,6 +5692,9 @@ const expandSkillBranchCellBins = (params: {
         usedPhysical,
         fromCharge: bin.charge,
         fromEnergyMicrojoules: bin.energyMicrojoules,
+        condition: bin.condition,
+        maxCondition: bin.maxCondition,
+        maxInclusive: bin.maxInclusive,
         drain,
       }),
     );
@@ -5376,11 +5810,11 @@ const poolPaidMachinesSurvive = (params: {
 
 const reservedPoolCellBinsSurvive = (pool: MutableFinitePool, usedCellBins: ReadonlyMap<string, number>): boolean => {
   for (const [binKey, need] of usedCellBins) {
-    const sep = binKey.lastIndexOf('@');
+    const sep = binKey.indexOf('\0');
     const cId = binKey.slice(0, sep);
-    const chargeKey = binKey.slice(sep + 1);
+    const idKey = binKey.slice(sep + 1);
     const matching = (pool.consumableCells.get(cId) ?? []).find(
-      (b) => b.count > 0 && poolCellBinChargeKey(b) === chargeKey,
+      (b) => b.count > 0 && poolCellBinIdentityKey(b) === idKey,
     );
     if ((matching?.count ?? 0) < need) {
       return false;
@@ -5421,40 +5855,43 @@ const reservedToolsAndCellsSurvive = (params: {
   return true;
 };
 
-const applyQualityMachineOutcomeToBranch = (params: {
+const applyQualityMachineOutcomeToBranches = (params: {
   readonly index: StaticReachabilityIndex;
   readonly state: SkillClosureView;
   readonly branch: SkillQualityBranch;
   readonly furnId: string;
   readonly outcome: MachineRunOutcome;
-}): SkillQualityBranch | undefined => {
+}): SkillQualityBranch[] => {
   const { index, state, branch, furnId, outcome } = params;
   const hasService = outcome.repairedServiceNodes.length > 0;
-  const nextPool = hasService || outcome.powerRes !== undefined ? cloneFinitePool(branch.pool) : branch.pool;
   const paidMachines = new Map(branch.paidMachines);
   paidMachines.set(furnId, outcome.witness);
-  if (
-    hasService &&
-    !(
-      applyWitnessServiceRepairToPool(nextPool, outcome.repairedServiceNodes) &&
-      reservedToolsAndCellsSurvive({ index, state, pool: nextPool, branch, paidMachines })
-    )
-  ) {
-    return undefined;
+  const serviceBranches: PoolServiceRepairBranch[] = hasService
+    ? applyWitnessServiceRepairToPoolBranches(branch.pool, outcome.repairedServiceNodes)
+    : [{ pool: outcome.powerRes === undefined ? branch.pool : cloneFinitePool(branch.pool), spentCellBins: [] }];
+  const out: SkillQualityBranch[] = [];
+  for (const sr of serviceBranches) {
+    if (hasService && !reservedToolsAndCellsSurvive({ index, state, pool: sr.pool, branch, paidMachines })) {
+      continue;
+    }
+    if (outcome.powerRes !== undefined) {
+      applyPowerRunResultToPool(sr.pool, outcome.powerRes);
+    }
+    const repairedServiceNodes = hasService
+      ? [...branch.repairedServiceNodes, ...outcome.repairedServiceNodes]
+      : branch.repairedServiceNodes;
+    const spentServiceCellBins =
+      sr.spentCellBins.length > 0 ? [...branch.spentServiceCellBins, ...sr.spentCellBins] : branch.spentServiceCellBins;
+    out.push({
+      ...branch,
+      pool: sr.pool,
+      powerRes: outcome.powerRes ?? branch.powerRes,
+      repairedServiceNodes,
+      spentServiceCellBins,
+      paidMachines,
+    });
   }
-  if (outcome.powerRes !== undefined) {
-    applyPowerRunResultToPool(nextPool, outcome.powerRes);
-  }
-  const repairedServiceNodes = hasService
-    ? [...branch.repairedServiceNodes, ...outcome.repairedServiceNodes]
-    : branch.repairedServiceNodes;
-  return {
-    ...branch,
-    pool: nextPool,
-    powerRes: outcome.powerRes ?? branch.powerRes,
-    repairedServiceNodes,
-    paidMachines,
-  };
+  return out;
 };
 
 const appendQualityMachineOutcomesForFurniture = (params: {
@@ -5501,10 +5938,7 @@ const appendQualityMachineOutcomesForFurniture = (params: {
     onPowerBindingTruncated,
   });
   for (const outcome of outcomes) {
-    const nextBranch = applyQualityMachineOutcomeToBranch({ index, state, branch, furnId, outcome });
-    if (nextBranch) {
-      nextBranches.push(nextBranch);
-    }
+    nextBranches.push(...applyQualityMachineOutcomeToBranches({ index, state, branch, furnId, outcome }));
   }
 };
 
@@ -5593,34 +6027,36 @@ const expandSkillQualityForBranch = (params: {
   });
 };
 
-const seedInitialSkillQualityBranch = (
+const seedInitialSkillQualityBranches = (
   postSpendPool: MutableFinitePool,
   sOpt: { readonly furnId: string | undefined },
   mRun: MachineRunOutcome,
-): SkillQualityBranch | undefined => {
+): SkillQualityBranch[] => {
   const hasService = mRun.repairedServiceNodes.length > 0;
-  const evalPool = hasService || mRun.powerRes !== undefined ? cloneFinitePool(postSpendPool) : postSpendPool;
-  if (hasService && !applyWitnessServiceRepairToPool(evalPool, mRun.repairedServiceNodes)) {
-    return undefined;
-  }
-  if (mRun.powerRes !== undefined) {
-    applyPowerRunResultToPool(evalPool, mRun.powerRes);
-  }
+  const serviceBranches: PoolServiceRepairBranch[] = hasService
+    ? applyWitnessServiceRepairToPoolBranches(postSpendPool, mRun.repairedServiceNodes)
+    : [{ pool: mRun.powerRes === undefined ? postSpendPool : cloneFinitePool(postSpendPool), spentCellBins: [] }];
   const initialPaidMachines = new Map<string, PowerGridWitness | undefined>();
   if (sOpt.furnId !== undefined) {
     initialPaidMachines.set(sOpt.furnId, mRun.witness);
   }
-  return {
-    pool: evalPool,
-    powerRes: mRun.powerRes,
-    repairedServiceNodes: mRun.repairedServiceNodes,
-    paidTools: new Set(),
-    paidMachines: initialPaidMachines,
-    freeQualities: [],
-    usedCellBins: new Map(),
-    usedCellsByItem: new Map(),
-    cellDrains: [],
-  };
+  return serviceBranches.map((sr) => {
+    if (mRun.powerRes !== undefined) {
+      applyPowerRunResultToPool(sr.pool, mRun.powerRes);
+    }
+    return {
+      pool: sr.pool,
+      powerRes: mRun.powerRes,
+      repairedServiceNodes: mRun.repairedServiceNodes,
+      spentServiceCellBins: sr.spentCellBins,
+      paidTools: new Set(),
+      paidMachines: initialPaidMachines,
+      freeQualities: [],
+      usedCellBins: new Map(),
+      usedCellsByItem: new Map(),
+      cellDrains: [],
+    };
+  });
 };
 
 const appendOperatingPlansForMachineRun = (params: {
@@ -5649,11 +6085,10 @@ const appendOperatingPlansForMachineRun = (params: {
     plans,
     onPowerBindingTruncated,
   } = params;
-  const initial = seedInitialSkillQualityBranch(postSpendPool, sOpt, mRun);
-  if (!initial) {
+  let branches = seedInitialSkillQualityBranches(postSpendPool, sOpt, mRun);
+  if (branches.length === 0) {
     return;
   }
-  let branches: SkillQualityBranch[] = [initial];
   for (const [quality, level] of Object.entries(recipe.qualities)) {
     const nextBranches: SkillQualityBranch[] = [];
     for (const branch of branches) {
@@ -5677,12 +6112,18 @@ const appendOperatingPlansForMachineRun = (params: {
   }
   const seen = new Set<string>();
   for (const branch of branches) {
-    const key = skillOperatingPlanKey(branch.powerRes, branch.repairedServiceNodes, branch.cellDrains);
+    const key = skillOperatingPlanKey(
+      branch.powerRes,
+      branch.repairedServiceNodes,
+      branch.spentServiceCellBins,
+      branch.cellDrains,
+    );
     if (seen.has(key)) {
       continue;
     }
     seen.add(key);
     plans.push({
+      postServicePool: branch.pool,
       machineWitnessResult: branch.powerRes,
       repairedServiceNodes: branch.repairedServiceNodes.length > 0 ? branch.repairedServiceNodes : undefined,
       cellDrains: branch.cellDrains,
@@ -5831,16 +6272,55 @@ const consumeDamagedBlockSlot = (slots: DamagedBlockSlot[] | undefined, ceiling:
   return true;
 };
 
+const updateRepairedPoolCellBin = (params: {
+  readonly pool: MutableFinitePool;
+  readonly itemId: string;
+  readonly cellKey: string;
+  readonly nextLow: number;
+  readonly nextHigh: number;
+  readonly nextInc: boolean;
+}): void => {
+  const { pool, itemId, cellKey, nextLow, nextHigh, nextInc } = params;
+  const list = pool.consumableCells.get(itemId);
+  const match = list?.find((b) => b.count > 0 && poolCellBinIdentityKey(b) === cellKey);
+  if (!(list && match)) {
+    return;
+  }
+  const { charge, energyMicrojoules } = match;
+  if (match.count !== Number.POSITIVE_INFINITY) {
+    match.count -= 1;
+    if (match.count <= 0) {
+      const kept = list.filter((b) => b.count > 0);
+      if (kept.length === 0) {
+        pool.consumableCells.delete(itemId);
+      } else {
+        pool.consumableCells.set(itemId, kept);
+      }
+    }
+  }
+  addConsumableCellBin({
+    map: pool.consumableCells,
+    itemId,
+    count: 1,
+    charge,
+    energyMicrojoules,
+    ...(nextLow < 1 || !nextInc ? { condition: nextLow, maxCondition: nextHigh, maxInclusive: nextInc } : {}),
+    keepZero: true,
+  });
+};
+
 const repairSingleDamagedItemSlot = (params: {
   readonly pool: MutableFinitePool;
   readonly itemId: string;
   readonly slot: DamagedItemSlot;
   readonly ceiling: number;
   readonly gain: number;
+  readonly targetCellKey?: string | undefined;
 }): boolean => {
-  const { pool, itemId, slot, ceiling, gain } = params;
+  const { pool, itemId, slot, ceiling, gain, targetCellKey } = params;
+  const prevInc = slotMaxInclusive(slot);
   const list = pool.damagedItems.get(itemId);
-  const match = list?.find((s) => s.count > 0 && damagedSlotMatches(s, slot.condition, slot.maxCondition));
+  const match = list?.find((s) => s.count > 0 && damagedSlotMatches(s, slot.condition, slot.maxCondition, prevInc));
   if (!(list && match)) {
     return false;
   }
@@ -5853,12 +6333,32 @@ const repairSingleDamagedItemSlot = (params: {
       pool.damagedItems.set(itemId, kept);
     }
   }
-  const nextLow = Math.min(ceiling, slot.condition + gain);
-  const prevHigh = slotUpperCondition(slot);
-  const nextHigh = Math.max(prevHigh, Math.min(ceiling, prevHigh + gain));
+  const { nextLow, nextHigh, nextInc } = repairedPoolConditionBounds({
+    low: slot.condition,
+    high: slotUpperCondition(slot),
+    maxInc: prevInc,
+    ceiling,
+    gain,
+  });
   // Preserve residual condition when `ceiling < 1` so subsequent wear starts from `ceiling`, not pristine `1`.
-  if (nextLow < 1 - EPSILON) {
-    addDamagedItemSlot(pool.damagedItems, itemId, { count: 1, condition: nextLow, maxCondition: nextHigh });
+  if (nextLow < 1 || !nextInc) {
+    addDamagedItemSlot(pool.damagedItems, itemId, {
+      count: 1,
+      condition: nextLow,
+      maxCondition: nextHigh,
+      maxInclusive: nextInc,
+    });
+  }
+  const cellKey =
+    targetCellKey ??
+    (() => {
+      const matching = (pool.consumableCells.get(itemId) ?? []).find(
+        (b) => b.count > 0 && poolCellBinCondMatches(b, slot.condition, slot.maxCondition, prevInc),
+      );
+      return matching ? poolCellBinIdentityKey(matching) : undefined;
+    })();
+  if (cellKey !== undefined) {
+    updateRepairedPoolCellBin({ pool, itemId, cellKey, nextLow, nextHigh, nextInc });
   }
   return true;
 };
@@ -5868,7 +6368,7 @@ const consumeDamagedItemSlot = (pool: MutableFinitePool, itemId: string, ceiling
   if (!slots || slots.length === 0) {
     return false;
   }
-  const slot = slots.find((s) => s.count > 0 && s.condition < ceiling - EPSILON);
+  const slot = slots.find((s) => s.count > 0 && s.condition < ceiling);
   if (!slot) {
     return false;
   }
@@ -6328,7 +6828,7 @@ const appendDiscreteCellAndChoiceKeys = (pool: MutableFinitePool, keys: Projecte
   for (const k of keys.consumableKeys) {
     const bins = (pool.consumableCells.get(k) ?? [])
       .filter((b) => b.count > 0)
-      .map((b) => `${poolCellBinChargeKey(b)}:${b.count}`)
+      .map((b) => `${poolCellBinIdentityKey(b)}:${b.count}`)
       .sort(compareCodeUnits);
     if (bins.length > 0) {
       parts.push(`cc:${k}=${bins.join(',')}`);
@@ -6477,9 +6977,23 @@ const replaceCellCharge = (params: {
   readonly toCharge: number;
   readonly fromEnergyMicrojoules?: number | undefined;
   readonly toEnergyMicrojoules?: number | undefined;
+  readonly condition?: number | undefined;
+  readonly maxCondition?: number | undefined;
+  readonly maxInclusive?: boolean | undefined;
   readonly keepZero: boolean;
 }): boolean => {
-  const { pool, itemId, fromCharge, toCharge, fromEnergyMicrojoules, toEnergyMicrojoules, keepZero } = params;
+  const {
+    pool,
+    itemId,
+    fromCharge,
+    toCharge,
+    fromEnergyMicrojoules,
+    toEnergyMicrojoules,
+    condition,
+    maxCondition,
+    maxInclusive,
+    keepZero,
+  } = params;
   const list = pool.consumableCells.get(itemId);
   if (!list) {
     return false;
@@ -6489,7 +7003,8 @@ const replaceCellCharge = (params: {
       b.count > 0 &&
       (fromEnergyMicrojoules === undefined
         ? Math.abs(b.charge - fromCharge) <= EPSILON
-        : b.energyMicrojoules === fromEnergyMicrojoules),
+        : b.energyMicrojoules === fromEnergyMicrojoules) &&
+      poolCellBinCondMatches(b, condition, maxCondition, maxInclusive),
   );
   if (!bin) {
     return false;
@@ -6510,6 +7025,9 @@ const replaceCellCharge = (params: {
     count: 1,
     charge: toCharge,
     energyMicrojoules: toEnergyMicrojoules,
+    condition: bin.condition,
+    maxCondition: bin.maxCondition,
+    maxInclusive: bin.maxInclusive,
     keepZero,
   });
   return true;
@@ -6836,7 +7354,8 @@ export class SkillProgressionEngine {
     }
     const consumableCells = new Map<string, ConsumableCellBin[]>();
     for (const [itemId, bins] of world.directConsumableCellBins) {
-      const keepZero = Boolean(index.registry.items.get(itemId)?.consumable?.rechargeable);
+      const keepZero =
+        Boolean(index.registry.items.get(itemId)?.consumable?.rechargeable) || index.furnitureAcceptingPart.has(itemId);
       for (const bin of bins) {
         addConsumableCellBin({
           map: consumableCells,
@@ -6844,6 +7363,9 @@ export class SkillProgressionEngine {
           count: bin.count,
           charge: bin.charge,
           energyMicrojoules: bin.energyMicrojoules,
+          condition: bin.condition,
+          maxCondition: bin.maxCondition,
+          maxInclusive: bin.maxInclusive,
           keepZero,
         });
       }
@@ -8086,6 +8608,9 @@ export class SkillProgressionEngine {
     readonly cellId: string;
     readonly fromCharge: number;
     readonly fromEnergyMicrojoules?: number | undefined;
+    readonly condition?: number | undefined;
+    readonly maxCondition?: number | undefined;
+    readonly maxInclusive?: boolean | undefined;
     readonly capacity: number;
     readonly unrepaired: readonly PowerWitnessServiceNode[];
     readonly svcKey: string;
@@ -8096,27 +8621,76 @@ export class SkillProgressionEngine {
       readonly costDelta: number;
     }) => void;
   }): void {
-    const { pool, prog, cellId, fromCharge, fromEnergyMicrojoules, capacity, unrepaired, svcKey, seen, pushChild } =
-      params;
+    const {
+      pool,
+      prog,
+      cellId,
+      fromCharge,
+      fromEnergyMicrojoules,
+      condition,
+      maxCondition,
+      maxInclusive,
+      capacity,
+      unrepaired,
+      svcKey,
+      seen,
+      pushChild,
+    } = params;
     const capEnergy = batteryCapacityMicrojoules(this.index.registry, cellId);
-    const key = `${capEnergy === undefined ? canonNum(capacity) : `e${capEnergy}`}|inf|${svcKey}`;
-    if (seen.has(key)) {
-      return;
+    const repaired =
+      unrepaired.length === 0
+        ? [{ pool: cloneFinitePool(pool), spentCellBins: [] }]
+        : applyWitnessServiceRepairToPoolBranches(pool, unrepaired);
+    for (const br of repaired) {
+      const spentKey = [...br.spentCellBins].sort(compareCodeUnits).join(',');
+      const key = `${capEnergy === undefined ? canonNum(capacity) : `e${capEnergy}`}|inf|${svcKey}|${spentKey}`;
+      if (seen.has(key)) {
+        continue;
+      }
+      if (
+        replaceCellCharge({
+          pool: br.pool,
+          itemId: cellId,
+          fromCharge,
+          toCharge: capacity,
+          fromEnergyMicrojoules,
+          toEnergyMicrojoules: capEnergy,
+          condition,
+          maxCondition,
+          maxInclusive,
+          keepZero: true,
+        })
+      ) {
+        seen.add(key);
+        pushChild({ nextProg: prog, nextPool: br.pool, costDelta: 0.25 });
+      }
     }
-    seen.add(key);
-    const nextPool = cloneFinitePool(pool);
-    if (unrepaired.length === 0 || applyWitnessServiceRepairToPool(nextPool, unrepaired)) {
-      replaceCellCharge({
-        pool: nextPool,
-        itemId: cellId,
-        fromCharge,
-        toCharge: capacity,
-        fromEnergyMicrojoules,
-        toEnergyMicrojoules: capEnergy,
-        keepZero: true,
-      });
-      pushChild({ nextProg: prog, nextPool, costDelta: 0.25 });
+  }
+
+  private computePoolChargedCellOutcome(params: {
+    readonly chargerId: string;
+    readonly cellId: string;
+    readonly fromCharge: number;
+    readonly fromEnergyMicrojoules?: number | undefined;
+    readonly capacity: number;
+    readonly achievedGameSeconds: number;
+  }): { readonly nextCharge: number; readonly toEnergyMicrojoules?: number | undefined } | undefined {
+    const { chargerId, cellId, fromCharge, fromEnergyMicrojoules, capacity, achievedGameSeconds } = params;
+    const mpc = this.index.registry.items.get(cellId)?.consumable?.rechargeable?.microjoulesPerCharge;
+    const capEnergy = mpc === undefined ? undefined : capacity * mpc;
+    if (fromEnergyMicrojoules !== undefined && capEnergy !== undefined && mpc !== undefined) {
+      const addedEnergy = chargerAddedMicrojoules(this.index.registry, chargerId, cellId, achievedGameSeconds);
+      const toEnergyMicrojoules = Math.min(capEnergy, fromEnergyMicrojoules + addedEnergy);
+      if (toEnergyMicrojoules <= fromEnergyMicrojoules) {
+        return undefined;
+      }
+      return { nextCharge: toEnergyMicrojoules / mpc, toEnergyMicrojoules };
     }
+    const nextCharge = Math.min(
+      capacity,
+      fromCharge + chargerAddedChargeUnits(this.index.registry, chargerId, cellId, achievedGameSeconds),
+    );
+    return nextCharge <= fromCharge + EPSILON ? undefined : { nextCharge };
   }
 
   private emitSingleChargerRunResult(params: {
@@ -8126,6 +8700,9 @@ export class SkillProgressionEngine {
     readonly cellId: string;
     readonly fromCharge: number;
     readonly fromEnergyMicrojoules?: number | undefined;
+    readonly condition?: number | undefined;
+    readonly maxCondition?: number | undefined;
+    readonly maxInclusive?: boolean | undefined;
     readonly capacity: number;
     readonly unrepaired: readonly PowerWitnessServiceNode[];
     readonly svcKey: string;
@@ -8144,6 +8721,9 @@ export class SkillProgressionEngine {
       cellId,
       fromCharge,
       fromEnergyMicrojoules,
+      condition,
+      maxCondition,
+      maxInclusive,
       capacity,
       unrepaired,
       svcKey,
@@ -8154,46 +8734,47 @@ export class SkillProgressionEngine {
     if (res.achievedGameSeconds <= EPSILON) {
       return;
     }
-    const mpc = this.index.registry.items.get(cellId)?.consumable?.rechargeable?.microjoulesPerCharge;
-    const capEnergy = mpc === undefined ? undefined : capacity * mpc;
-    let nextCharge: number;
-    let toEnergyMicrojoules: number | undefined;
-    if (fromEnergyMicrojoules !== undefined && capEnergy !== undefined && mpc !== undefined) {
-      const addedEnergy = chargerAddedMicrojoules(this.index.registry, chargerId, cellId, res.achievedGameSeconds);
-      toEnergyMicrojoules = Math.min(capEnergy, fromEnergyMicrojoules + addedEnergy);
-      if (toEnergyMicrojoules <= fromEnergyMicrojoules) {
-        return;
-      }
-      nextCharge = toEnergyMicrojoules / mpc;
-    } else {
-      nextCharge = Math.min(
-        capacity,
-        fromCharge + chargerAddedChargeUnits(this.index.registry, chargerId, cellId, res.achievedGameSeconds),
-      );
-      if (nextCharge <= fromCharge + EPSILON) {
-        return;
-      }
-    }
-    const key = `${toEnergyMicrojoules === undefined ? canonNum(nextCharge) : `e${toEnergyMicrojoules}`}|${powerRunResidualKey(res)}|${svcKey}`;
-    if (seen.has(key)) {
-      return;
-    }
-    seen.add(key);
-    const nextPool = cloneFinitePool(pool);
-    if (unrepaired.length > 0 && !applyWitnessServiceRepairToPool(nextPool, unrepaired)) {
-      return;
-    }
-    applyPowerRunResultToPool(nextPool, res);
-    replaceCellCharge({
-      pool: nextPool,
-      itemId: cellId,
+    const outcome = this.computePoolChargedCellOutcome({
+      chargerId,
+      cellId,
       fromCharge,
-      toCharge: nextCharge,
       fromEnergyMicrojoules,
-      toEnergyMicrojoules,
-      keepZero: true,
+      capacity,
+      achievedGameSeconds: res.achievedGameSeconds,
     });
-    pushChild({ nextProg: prog, nextPool, costDelta: 0.25 });
+    if (!outcome) {
+      return;
+    }
+    const { nextCharge, toEnergyMicrojoules } = outcome;
+    const repaired =
+      unrepaired.length === 0
+        ? [{ pool: cloneFinitePool(pool), spentCellBins: [] }]
+        : applyWitnessServiceRepairToPoolBranches(pool, unrepaired);
+    for (const br of repaired) {
+      const spentKey = [...br.spentCellBins].sort(compareCodeUnits).join(',');
+      const key = `${toEnergyMicrojoules === undefined ? canonNum(nextCharge) : `e${toEnergyMicrojoules}`}|${powerRunResidualKey(res)}|${svcKey}|${spentKey}`;
+      if (seen.has(key)) {
+        continue;
+      }
+      applyPowerRunResultToPool(br.pool, res);
+      if (
+        replaceCellCharge({
+          pool: br.pool,
+          itemId: cellId,
+          fromCharge,
+          toCharge: nextCharge,
+          fromEnergyMicrojoules,
+          toEnergyMicrojoules,
+          condition,
+          maxCondition,
+          maxInclusive,
+          keepZero: true,
+        })
+      ) {
+        seen.add(key);
+        pushChild({ nextProg: prog, nextPool: br.pool, costDelta: 0.25 });
+      }
+    }
   }
 
   private expandChargerWitnessForCellTargets(params: {
@@ -8205,6 +8786,9 @@ export class SkillProgressionEngine {
     readonly cellId: string;
     readonly fromCharge: number;
     readonly fromEnergyMicrojoules?: number | undefined;
+    readonly condition?: number | undefined;
+    readonly maxCondition?: number | undefined;
+    readonly maxInclusive?: boolean | undefined;
     readonly capacity: number;
     readonly targetCharges: readonly number[];
     readonly seen: Set<string>;
@@ -8223,6 +8807,9 @@ export class SkillProgressionEngine {
       cellId,
       fromCharge,
       fromEnergyMicrojoules,
+      condition,
+      maxCondition,
+      maxInclusive,
       capacity,
       targetCharges,
       seen,
@@ -8240,6 +8827,9 @@ export class SkillProgressionEngine {
         cellId,
         fromCharge,
         fromEnergyMicrojoules,
+        condition,
+        maxCondition,
+        maxInclusive,
         capacity,
         unrepaired,
         svcKey,
@@ -8269,6 +8859,9 @@ export class SkillProgressionEngine {
           cellId,
           fromCharge,
           fromEnergyMicrojoules,
+          condition,
+          maxCondition,
+          maxInclusive,
           capacity,
           unrepaired,
           svcKey,
@@ -8289,6 +8882,9 @@ export class SkillProgressionEngine {
     readonly cellId: string;
     readonly fromCharge: number;
     readonly fromEnergyMicrojoules?: number | undefined;
+    readonly condition?: number | undefined;
+    readonly maxCondition?: number | undefined;
+    readonly maxInclusive?: boolean | undefined;
     readonly capacity: number;
     readonly pushChild: (child: {
       readonly nextProg: ProgSnapshot;
@@ -8296,7 +8892,21 @@ export class SkillProgressionEngine {
       readonly costDelta: number;
     }) => void;
   }): void {
-    const { pool, prog, cone, state, skills, cellId, fromCharge, fromEnergyMicrojoules, capacity, pushChild } = params;
+    const {
+      pool,
+      prog,
+      cone,
+      state,
+      skills,
+      cellId,
+      fromCharge,
+      fromEnergyMicrojoules,
+      condition,
+      maxCondition,
+      maxInclusive,
+      capacity,
+      pushChild,
+    } = params;
     const { index } = this;
     const targetCharges = this.collectNeededCellThresholds({ cone, cellId, fromCharge, capacity, skills });
     const seen = new Set<string>();
@@ -8318,6 +8928,9 @@ export class SkillProgressionEngine {
           cellId,
           fromCharge,
           fromEnergyMicrojoules,
+          condition,
+          maxCondition,
+          maxInclusive,
           capacity,
           targetCharges,
           seen,
@@ -8360,6 +8973,9 @@ export class SkillProgressionEngine {
             cellId: cId,
             fromCharge: bin.charge,
             fromEnergyMicrojoules: bin.energyMicrojoules,
+            condition: bin.condition,
+            maxCondition: bin.maxCondition,
+            maxInclusive: bin.maxInclusive,
             capacity,
             pushChild,
           });
@@ -8399,9 +9015,7 @@ export class SkillProgressionEngine {
   }
 
   private decrementDamagedItemSlot(pool: MutableFinitePool, itemId: string, condition: number): void {
-    const clonedSlot = (pool.damagedItems.get(itemId) ?? []).find(
-      (s) => s.count > 0 && Math.abs(s.condition - condition) <= EPSILON,
-    );
+    const clonedSlot = (pool.damagedItems.get(itemId) ?? []).find((s) => s.count > 0 && s.condition === condition);
     if (clonedSlot) {
       clonedSlot.count -= 1;
     }
@@ -8976,11 +9590,40 @@ export class SkillProgressionEngine {
     }
   }
 
+  private computePoolCutToolBinDrain(params: {
+    readonly cId: string;
+    readonly mpc: number | undefined;
+    readonly bin: ConsumableCellBin;
+    readonly strikeFuel: number;
+    readonly steps: number;
+  }): { readonly toCharge: number; readonly toEnergyMicrojoules?: number | undefined } | undefined {
+    const { cId, mpc, bin, strikeFuel, steps } = params;
+    if (bin.energyMicrojoules !== undefined && mpc !== undefined) {
+      const res = drawBatteryMicrojoulesSteps({
+        registry: this.index.registry,
+        itemType: cId,
+        currentMicrojoules: bin.energyMicrojoules,
+        amountPerStep: strikeFuel,
+        steps,
+      });
+      if (!res.covered) {
+        return undefined;
+      }
+      return { toCharge: res.remainingMicrojoules / mpc, toEnergyMicrojoules: res.remainingMicrojoules };
+    }
+    const totalFuel = steps * strikeFuel;
+    if (!poolCellBinCovers(this.index.registry, cId, bin, totalFuel)) {
+      return undefined;
+    }
+    return { toCharge: Math.max(0, bin.charge - totalFuel) };
+  }
+
   private emitCutToolFuelDamageTransitions(params: {
     readonly pool: MutableFinitePool;
     readonly prog: ProgSnapshot;
     readonly accepts: readonly string[];
-    readonly totalFuel: number;
+    readonly strikeFuel: number;
+    readonly steps: number;
     readonly damage: number;
     readonly applyDamage: (nextPool: MutableFinitePool, nextDamage: number) => void;
     readonly pushChild: (child: {
@@ -8989,31 +9632,30 @@ export class SkillProgressionEngine {
       readonly costDelta: number;
     }) => void;
   }): void {
-    const { pool, prog, accepts, totalFuel, damage, applyDamage, pushChild } = params;
+    const { pool, prog, accepts, strikeFuel, steps, damage, applyDamage, pushChild } = params;
     for (const cId of accepts) {
       const cDef = this.index.registry.items.get(cId)?.consumable;
-      const keepZero = Boolean(cDef?.rechargeable);
-      const mpc = cDef?.rechargeable?.microjoulesPerCharge;
+      if (!cDef) {
+        continue;
+      }
+      const keepZero = Boolean(cDef.rechargeable) || this.index.furnitureAcceptingPart.has(cId);
+      const mpc = cDef.rechargeable?.microjoulesPerCharge;
       for (const bin of pool.consumableCells.get(cId) ?? []) {
-        if (!poolCellBinCovers(this.index.registry, cId, bin, totalFuel)) {
+        const drained = this.computePoolCutToolBinDrain({ cId, mpc, bin, strikeFuel, steps });
+        if (!drained) {
           continue;
         }
         const nextPool = cloneFinitePool(pool);
-        const toEnergyMicrojoules =
-          bin.energyMicrojoules === undefined
-            ? undefined
-            : drawBatteryMicrojoules(this.index.registry, cId, bin.energyMicrojoules, totalFuel);
-        const toCharge =
-          toEnergyMicrojoules !== undefined && mpc !== undefined
-            ? toEnergyMicrojoules / mpc
-            : Math.max(0, bin.charge - totalFuel);
         replaceCellCharge({
           pool: nextPool,
           itemId: cId,
           fromCharge: bin.charge,
-          toCharge,
+          toCharge: drained.toCharge,
           fromEnergyMicrojoules: bin.energyMicrojoules,
-          toEnergyMicrojoules,
+          toEnergyMicrojoules: drained.toEnergyMicrojoules,
+          condition: bin.condition,
+          maxCondition: bin.maxCondition,
+          maxInclusive: bin.maxInclusive,
           keepZero,
         });
         applyDamage(nextPool, damage);
@@ -9065,7 +9707,8 @@ export class SkillProgressionEngine {
         pool,
         prog,
         accepts: def!.consumableSlot?.accepts ?? [],
-        totalFuel: hit.kMin * strikeFuel,
+        strikeFuel,
+        steps: hit.kMin,
         damage: hit.damage,
         applyDamage,
         pushChild,
@@ -9692,12 +10335,23 @@ export class SkillProgressionEngine {
       if (cand.budgetKey !== undefined) {
         spendStock(nextPool.stock, cand.budgetKey, 1);
       }
-      creditItemToPool({ index: this.index, pool: nextPool, itemId: cand.item, count: 1, cone });
-      if (cand.conditionRange[0] < 1 - EPSILON && cone.damagedItems.has(cand.item)) {
+      const hInc = cand.conditionRange[0] === cand.conditionRange[1];
+      creditItemToPool({
+        index: this.index,
+        pool: nextPool,
+        itemId: cand.item,
+        count: 1,
+        condition: cand.conditionRange[0],
+        maxCondition: cand.conditionRange[1],
+        maxInclusive: hInc,
+        cone,
+      });
+      if ((cand.conditionRange[0] < 1 || !hInc) && cone.damagedItems.has(cand.item)) {
         addDamagedItemSlot(nextPool.damagedItems, cand.item, {
           count: 1,
           condition: cand.conditionRange[0],
           maxCondition: cand.conditionRange[1],
+          maxInclusive: hInc,
         });
       }
       pushChild({ nextProg: prog, nextPool, costDelta: 0.5 });
@@ -9785,8 +10439,20 @@ export class SkillProgressionEngine {
       count: 1,
       chargeShare: fit.chargeShare,
       energyMicrojoules: fit.chargeMicrojoules,
+      condition: fit.conditionMin,
+      maxCondition: fit.conditionMax,
+      maxInclusive: fit.conditionMaxInclusive,
+      skipVesselLiquid: true,
       cone,
     });
+    if ((fit.conditionMin < 1 || !fit.conditionMaxInclusive) && cone.damagedItems.has(fit.part)) {
+      addDamagedItemSlot(nextPool.damagedItems, fit.part, {
+        count: 1,
+        condition: fit.conditionMin,
+        maxCondition: fit.conditionMax,
+        maxInclusive: fit.conditionMaxInclusive,
+      });
+    }
     const unlocks = vehicleCoverGatedUnlocks(this.index, plan, fit.id);
     for (const entry of unlocks.items) {
       creditItemToPool({
@@ -10217,20 +10883,10 @@ export class SkillProgressionEngine {
     return true;
   }
 
-  private spendOperatingPlanFromPool(pool: MutableFinitePool, op: OperatingCostPlan): boolean {
-    if (
-      op.repairedServiceNodes &&
-      op.repairedServiceNodes.length > 0 &&
-      !applyWitnessServiceRepairToPool(pool, op.repairedServiceNodes)
-    ) {
-      return false;
-    }
-    if (op.machineWitnessResult) {
-      applyPowerRunResultToPool(pool, op.machineWitnessResult);
-    }
+  private spendOperatingPlanCellDrains(pool: MutableFinitePool, op: OperatingCostPlan): boolean {
     for (const drain of op.cellDrains) {
       const cDef = this.index.registry.items.get(drain.itemId)?.consumable;
-      const keepZero = Boolean(cDef?.rechargeable);
+      const keepZero = Boolean(cDef?.rechargeable) || this.index.furnitureAcceptingPart.has(drain.itemId);
       const mpc = cDef?.rechargeable?.microjoulesPerCharge;
       const toEnergyMicrojoules =
         drain.fromEnergyMicrojoules === undefined
@@ -10248,6 +10904,9 @@ export class SkillProgressionEngine {
           toCharge,
           fromEnergyMicrojoules: drain.fromEnergyMicrojoules,
           toEnergyMicrojoules,
+          condition: drain.condition,
+          maxCondition: drain.maxCondition,
+          maxInclusive: drain.maxInclusive,
           keepZero,
         })
       ) {
@@ -10307,6 +10966,38 @@ export class SkillProgressionEngine {
     });
   }
 
+  private emitSlotServiceRepairBranches(params: {
+    readonly basePool: MutableFinitePool;
+    readonly itemId: string;
+    readonly slot: DamagedItemSlot;
+    readonly ceiling: number;
+    readonly gain: number;
+    readonly nextProg: ProgSnapshot;
+    readonly costDelta: number;
+    readonly pushChild: (child: {
+      readonly nextProg: ProgSnapshot;
+      readonly nextPool: MutableFinitePool;
+      readonly costDelta: number;
+    }) => void;
+  }): boolean {
+    const { basePool, itemId, slot, ceiling, gain, nextProg, costDelta, pushChild } = params;
+    const prevInc = slotMaxInclusive(slot);
+    const matchingCells = (basePool.consumableCells.get(itemId) ?? []).filter(
+      (b) => b.count > 0 && poolCellBinCondMatches(b, slot.condition, slot.maxCondition, prevInc),
+    );
+    const cellKeys: (string | undefined)[] =
+      matchingCells.length > 0 ? matchingCells.map((c) => poolCellBinIdentityKey(c)) : [undefined];
+    let emitted = false;
+    for (const targetCellKey of cellKeys) {
+      const childPool = cloneFinitePool(basePool);
+      if (repairSingleDamagedItemSlot({ pool: childPool, itemId, slot, ceiling, gain, targetCellKey })) {
+        pushChild({ nextProg, nextPool: childPool, costDelta });
+        emitted = true;
+      }
+    }
+    return emitted;
+  }
+
   private emitServiceConditionItemRepairBranches(params: {
     readonly basePool: MutableFinitePool;
     readonly recipe: RecipeDef;
@@ -10335,15 +11026,22 @@ export class SkillProgressionEngine {
       return false;
     }
     const qualifying = (basePool.damagedItems.get(itemId) ?? []).filter(
-      (s) =>
-        s.count > 0 &&
-        (givesUsefulPractice ? s.condition < ceiling - EPSILON : slotUpperCondition(s) < ceiling - EPSILON),
+      (s) => s.count > 0 && (givesUsefulPractice ? s.condition < ceiling : damagedSlotCanImproveUpper(s, ceiling)),
     );
     let emitted = false;
     for (const slot of qualifying) {
-      const childPool = cloneFinitePool(basePool);
-      if (repairSingleDamagedItemSlot({ pool: childPool, itemId, slot, ceiling, gain })) {
-        pushChild({ nextProg, nextPool: childPool, costDelta });
+      if (
+        this.emitSlotServiceRepairBranches({
+          basePool,
+          itemId,
+          slot,
+          ceiling,
+          gain,
+          nextProg,
+          costDelta,
+          pushChild,
+        })
+      ) {
         emitted = true;
       }
     }
@@ -10364,7 +11062,6 @@ export class SkillProgressionEngine {
 
   private emitRecipeOperatingTransition(params: {
     readonly pool: MutableFinitePool;
-    readonly postSpend: MutableFinitePool;
     readonly prog: ProgSnapshot;
     readonly cone: RelevanceCone;
     readonly state: SkillClosureView;
@@ -10383,7 +11080,6 @@ export class SkillProgressionEngine {
   }): void {
     const {
       pool,
-      postSpend,
       prog,
       cone,
       state,
@@ -10396,8 +11092,8 @@ export class SkillProgressionEngine {
       skills,
       pushChild,
     } = params;
-    const nextPool = cloneFinitePool(postSpend);
-    if (!this.spendOperatingPlanFromPool(nextPool, op)) {
+    const nextPool = cloneFinitePool(op.postServicePool);
+    if (!this.spendOperatingPlanCellDrains(nextPool, op)) {
       return;
     }
     const nextProg = givesUsefulPractice ? this.stepProg(prog, awards, cone.roles) : prog;
@@ -10543,7 +11239,6 @@ export class SkillProgressionEngine {
       for (const op of opPlans) {
         this.emitRecipeOperatingTransition({
           pool,
-          postSpend,
           prog,
           cone,
           state,

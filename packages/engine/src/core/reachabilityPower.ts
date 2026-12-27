@@ -66,15 +66,23 @@ export interface ServicePartRequirement {
   readonly minCondition: number;
 }
 
-/** Exact match for runtime `partFailure`: `minimum` omitted means strictly above ruin (`> 0`). */
-export const conditionMeetsMinimum = (condition: number, minCondition: number): boolean => {
+export interface ConditionUpperBound {
+  readonly max: number;
+  readonly inclusive: boolean;
+}
+
+/**
+ * Exact match for runtime `housing.ts`, `partFailure`: `minimum` omitted means strictly above ruin (`> 0`),
+ * and half-open `[low, high)` ranges (`maxInclusive = false`) never attain their upper endpoint.
+ */
+export const conditionMeetsMinimum = (condition: number, minCondition: number, maxInclusive = true): boolean => {
   if (minCondition <= 0) {
     return true;
   }
   if (minCondition <= Number.MIN_VALUE) {
-    return condition >= Number.MIN_VALUE;
+    return maxInclusive ? condition >= Number.MIN_VALUE : condition > 0;
   }
-  return condition >= minCondition - EPSILON;
+  return maxInclusive ? condition >= minCondition : condition > minCondition;
 };
 
 export const formatMinCondition = (minCondition: number): string => {
@@ -84,7 +92,7 @@ export const formatMinCondition = (minCondition: number): string => {
   if (minCondition <= Number.MIN_VALUE) {
     return '>0';
   }
-  return String(Math.round(minCondition * 1e6) / 1e6);
+  return Object.is(minCondition, -0) ? '0' : String(minCondition);
 };
 
 const thresholdAtMost = (a: number, b: number): boolean => {
@@ -100,7 +108,7 @@ const thresholdAtMost = (a: number, b: number): boolean => {
   if (b <= Number.MIN_VALUE) {
     return false;
   }
-  return a <= b + EPSILON;
+  return a <= b;
 };
 
 export const groupPartRequirements = (reqs: readonly ServicePartRequirement[]): Map<string, number[]> => {
@@ -166,8 +174,8 @@ export interface PowerEvaluationInput {
   readonly powerWorld: PowerWorldSummary;
   readonly craftableEntities: ReadonlySet<string>;
   readonly reachableItems: ReadonlySet<string>;
-  /** Best attainable condition in `[0, 1]` per reachable item (1 if any pristine source exists; otherwise max damaged/housing/repaired condition). */
-  readonly maxItemCondition?: ReadonlyMap<string, number> | undefined;
+  /** Best attainable condition bound in `[0, 1]` per reachable item (closed `[1, 1]` if pristine; tracks half-open housing bounds). */
+  readonly maxItemCondition?: ReadonlyMap<string, ConditionUpperBound> | undefined;
   readonly soleHousingSource?: ReadonlyMap<string, string> | undefined;
   readonly filledLiquids: ReadonlySet<string>;
   /** Marginal accessible volume in microlitres per liquid (`Infinity` when replenishing). */
@@ -490,13 +498,15 @@ const collectSlotReplacementParts = (
   }
   const minCondition = slotReqs.reduce((acc, req) => Math.max(acc, req.minimum ?? Number.MIN_VALUE), 0);
   const valid = slot.accepts
-    .filter(
-      (part) =>
+    .filter((part) => {
+      const bound = input.maxItemCondition?.get(part);
+      return (
         slotReqs.every((req) => req.parts.includes(part)) &&
         input.reachableItems.has(part) &&
         input.soleHousingSource?.get(part) !== furnitureId &&
-        conditionMeetsMinimum(input.maxItemCondition?.get(part) ?? 1, minCondition),
-    )
+        conditionMeetsMinimum(bound?.max ?? 1, minCondition, bound?.inclusive ?? true)
+      );
+    })
     .sort(compareCodeUnits)
     .map((item) => ({ item, minCondition }));
   return valid.length > 0 ? valid : undefined;

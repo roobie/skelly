@@ -191,6 +191,10 @@ export interface VehicleFittingPlan {
   readonly chargeShare: number;
   /** Exact integer microjoules for rechargeable battery fittings when peeled (`undefined` for non-rechargeables). */
   readonly chargeMicrojoules?: number | undefined;
+  /** Attainable condition bounds in `[0, 1]` when peeled, matching `inventory.ts`, `factoryVehicle` (`1 - worn`). */
+  readonly conditionMin: number;
+  readonly conditionMax: number;
+  readonly conditionMaxInclusive: boolean;
   /** Maximum attainable liquid contents for this fitting in this outcome, if accessible. */
   readonly liquid?: LiquidAmount | undefined;
 }
@@ -313,13 +317,84 @@ const resolveFittingCharge = (params: {
   return quantizeBatteryCharge(registry, fitting.part, 1);
 };
 
-const initialVesselLiquid = (registry: Registry, partId: string): LiquidAmount | undefined => {
-  const init = registry.items.get(partId)?.vessel?.initialContents;
-  if (init?.kind === 'filled' && init.volumeMicrolitres > 0) {
-    return { liquid: init.liquid, volumeMicrolitres: init.volumeMicrolitres };
+/**
+ * Computes the liquid contents of a filled vessel matching `fill.ts`, `setInitialFill` / `drawInitialFill`:
+ * omitted `fill` preserves factory `initialContents.volumeMicrolitres`, whereas an explicit fill share or
+ * spread multiplies `vessel.capacityMicrolitres`.
+ */
+export const vesselInitialLiquidForFill = (
+  registry: Registry,
+  itemId: string,
+  fill?: number | readonly [number, number] | undefined,
+): LiquidAmount | undefined => {
+  const vessel = registry.items.get(itemId)?.vessel;
+  if (vessel?.initialContents.kind !== 'filled') {
+    return undefined;
   }
-  return undefined;
+  const volumeMicrolitres =
+    fill === undefined
+      ? vessel.initialContents.volumeMicrolitres
+      : Math.round(Math.max(0, Math.min(1, typeof fill === 'number' ? fill : fill[1])) * vessel.capacityMicrolitres);
+  return volumeMicrolitres > 0 ? { liquid: vessel.initialContents.liquid, volumeMicrolitres } : undefined;
 };
+
+const conditionDistributionBounds = (
+  mean: number,
+  spread: number,
+): { readonly min: number; readonly max: number; readonly maxInclusive: boolean } => {
+  if (spread <= 0 || mean <= 0 || mean >= 1) {
+    return { min: mean, max: mean, maxInclusive: true };
+  }
+  return { min: 0, max: 1, maxInclusive: true };
+};
+
+const mergeConditionDistBounds = (
+  dists: readonly { readonly min: number; readonly max: number; readonly maxInclusive: boolean }[],
+): { readonly conditionMin: number; readonly conditionMax: number; readonly conditionMaxInclusive: boolean } => {
+  let conditionMin = 1;
+  let conditionMax = 0;
+  let conditionMaxInclusive = false;
+  for (const d of dists) {
+    conditionMin = Math.min(conditionMin, d.min);
+    if (d.max > conditionMax) {
+      conditionMax = d.max;
+      conditionMaxInclusive = d.maxInclusive;
+    } else if (d.max === conditionMax) {
+      conditionMaxInclusive = conditionMaxInclusive || d.maxInclusive;
+    }
+  }
+  return { conditionMin, conditionMax, conditionMaxInclusive };
+};
+
+const resolveFittingCondition = (params: {
+  readonly spec: VehicleFittingSpec;
+  readonly stateDef: VehicleStateDef | undefined;
+  readonly named: ReadonlySet<string>;
+  readonly fitting: VehicleFittingDef;
+}): { readonly conditionMin: number; readonly conditionMax: number; readonly conditionMaxInclusive: boolean } => {
+  const { spec, stateDef, named, fitting } = params;
+  const handWear = spec.wear?.[fitting.id];
+  if (handWear !== undefined) {
+    const cond = Math.max(0, Math.min(1, 1 - handWear));
+    return { conditionMin: cond, conditionMax: cond, conditionMaxInclusive: true };
+  }
+  if (stateDef === undefined || named.has(fitting.id)) {
+    return { conditionMin: 1, conditionMax: 1, conditionMaxInclusive: true };
+  }
+  const dists: { readonly min: number; readonly max: number; readonly maxInclusive: boolean }[] = [];
+  if (stateDef.damaged.share < 1) {
+    dists.push(conditionDistributionBounds(stateDef.condition.mean, stateDef.condition.spread));
+  }
+  if (stateDef.damaged.share > 0) {
+    dists.push(conditionDistributionBounds(stateDef.damaged.mean, stateDef.damaged.spread));
+  }
+  return dists.length > 0
+    ? mergeConditionDistBounds(dists)
+    : { conditionMin: 1, conditionMax: 1, conditionMaxInclusive: true };
+};
+
+const initialVesselLiquid = (registry: Registry, partId: string): LiquidAmount | undefined =>
+  vesselInitialLiquidForFill(registry, partId);
 
 const resolveFittingLiquid = (params: {
   readonly registry: Registry;
@@ -399,6 +474,7 @@ const buildOutcomeFittingPlanEntry = (params: {
     ? undefined
     : resolveFittingLiquid({ registry, spec, stateDef, named, engineFuel, fitting });
   const charge = resolveFittingCharge({ registry, spec, stateDef, named, fitting });
+  const condition = resolveFittingCondition({ spec, stateDef, named, fitting });
   return {
     id: fitting.id,
     part: fitting.part,
@@ -411,6 +487,9 @@ const buildOutcomeFittingPlanEntry = (params: {
     stowed,
     chargeShare: charge.chargeShare,
     ...(charge.chargeMicrojoules === undefined ? {} : { chargeMicrojoules: charge.chargeMicrojoules }),
+    conditionMin: condition.conditionMin,
+    conditionMax: condition.conditionMax,
+    conditionMaxInclusive: condition.conditionMaxInclusive,
     ...(liquid ? { liquid } : {}),
   };
 };
@@ -862,12 +941,25 @@ export const cachedVehicleDrawOutcomes = (
   return outcomes;
 };
 
+const mergeConditionMaxInclusive = (prev: VehicleFittingPlan, fit: VehicleFittingPlan): boolean => {
+  if (fit.conditionMax > prev.conditionMax) {
+    return fit.conditionMaxInclusive;
+  }
+  if (prev.conditionMax > fit.conditionMax) {
+    return prev.conditionMaxInclusive;
+  }
+  return prev.conditionMaxInclusive || fit.conditionMaxInclusive;
+};
+
 const mergeFittingPlanEntry = (prev: VehicleFittingPlan, fit: VehicleFittingPlan): VehicleFittingPlan => {
   const blockedBy = prev.blockedBy.filter((b) => fit.blockedBy.includes(b));
   const liquid =
     (fit.liquid?.volumeMicrolitres ?? 0) > (prev.liquid?.volumeMicrolitres ?? 0) ? fit.liquid : prev.liquid;
   const bestCharge = fit.chargeShare > prev.chargeShare ? fit : prev;
   const shutCoverId = prev.shutCoverId === undefined || fit.shutCoverId === undefined ? undefined : prev.shutCoverId;
+  const conditionMin = Math.min(prev.conditionMin, fit.conditionMin);
+  const conditionMax = Math.max(prev.conditionMax, fit.conditionMax);
+  const conditionMaxInclusive = mergeConditionMaxInclusive(prev, fit);
   return {
     ...prev,
     blockedBy,
@@ -876,6 +968,9 @@ const mergeFittingPlanEntry = (prev: VehicleFittingPlan, fit: VehicleFittingPlan
     stowed: prev.stowed.length >= fit.stowed.length ? prev.stowed : fit.stowed,
     chargeShare: bestCharge.chargeShare,
     ...(bestCharge.chargeMicrojoules === undefined ? {} : { chargeMicrojoules: bestCharge.chargeMicrojoules }),
+    conditionMin,
+    conditionMax,
+    conditionMaxInclusive,
     ...(liquid ? { liquid } : {}),
   };
 };
@@ -908,25 +1003,20 @@ const appendStowedCoverUnlocks = (
   items: { readonly item: string; readonly skipVesselLiquid: boolean }[],
   liquids: LiquidAmount[],
 ): void => {
-  const emptyVessel = stowed.fillRange !== undefined && stowed.fillRange[1] <= 0;
-  items.push({ item: stowed.item, skipVesselLiquid: emptyVessel });
+  const pushWithLiquid = (itemId: string, fill?: number | readonly [number, number] | undefined) => {
+    items.push({ item: itemId, skipVesselLiquid: true });
+    const liq = vesselInitialLiquidForFill(index.registry, itemId, fill);
+    if (liq) {
+      liquids.push(liq);
+    }
+  };
+  pushWithLiquid(stowed.item, stowed.fillRange);
   for (const fitted of index.defaultFittedByItem.get(stowed.item) ?? []) {
-    items.push({ item: fitted.item, skipVesselLiquid: false });
+    pushWithLiquid(fitted.item);
   }
   const def = index.registry.items.get(stowed.item);
   if (def?.consumableSlot?.comesWith !== undefined) {
-    items.push({ item: def.consumableSlot.comesWith, skipVesselLiquid: false });
-  }
-  if (
-    emptyVessel ||
-    def?.vessel?.initialContents.kind !== 'filled' ||
-    def.vessel.initialContents.volumeMicrolitres <= 0
-  ) {
-    return;
-  }
-  const vol = Math.round(def.vessel.initialContents.volumeMicrolitres * Math.min(1, stowed.fillRange?.[1] ?? 1));
-  if (vol > 0) {
-    liquids.push({ liquid: def.vessel.initialContents.liquid, volumeMicrolitres: vol });
+    pushWithLiquid(def.consumableSlot.comesWith);
   }
 };
 
