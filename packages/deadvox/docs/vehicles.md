@@ -281,9 +281,10 @@ quieter.
 
 A part's marks are laid out from its item's identity, so two parts in one condition differ, and one part keeps its
 marks fitted, loose and on another vehicle, with nothing stored for them. Marks change surfaces, never shape, so they
-imply no particular damage. Parts share materials, because a material each would cost a shader program and a draw per
-part. A marked copy carries its own field on its mesh instead, so it cannot share its model's geometry, and mesh size
-bounds what wear costs. See `packages/presentation/src/render/partWear.ts`, `withWearField`.
+imply no particular damage. What differs between parts lies on their meshes, so parts share material instances and
+save the upkeep and uniform binding of a material each. The price is geometry: a marked copy carries its own field, so
+memory grows with its vertices, and shading the marks costs by the pixels they cover. See
+`packages/presentation/src/render/partWear.ts`, `withWearField`.
 
 ### An engine burns its car's fuel
 

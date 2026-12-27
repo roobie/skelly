@@ -9,6 +9,7 @@ import { MaterialPatches } from '@skelly/presentation/internal/render/materialPa
 import { markSurface, partWear, withWearField } from '@skelly/presentation/internal/render/partWear.ts';
 import {
   AmbientLight,
+  type BufferGeometry,
   Mesh,
   MeshStandardMaterial,
   OrthographicCamera,
@@ -21,7 +22,10 @@ const SIDE = 64;
 /** A plane many patches across, so what is covered does not hang on where a few of them happen to fall. */
 const METRES = 4;
 
-/** The sample indices of the plane the marks cover at each of `strengths`, which are bytes. */
+/**
+ * The sample indices of the plane the marks cover at each of `strengths`, which are bytes. Rim and core are drawn in
+ * one colour, so this is their union: it says nothing about either alone.
+ */
 export const coveredSamples = (strengths: readonly number[]): number[][] => {
   const renderer = new WebGLRenderer({ canvas: document.createElement('canvas') });
   renderer.setSize(SIDE, SIDE, false);
@@ -46,8 +50,10 @@ export const coveredSamples = (strengths: readonly number[]): number[][] => {
   patches.add(partWear);
   const pixels = new Uint8Array(SIDE * SIDE * 4);
   const covered = strengths.map((strength) => {
-    const geometry = withWearField(plane, { offsets: [12, 200], band: 0 }, strength);
-    const scene = new Scene().add(new AmbientLight(0xff_ff_ff, 3), new Mesh(geometry, material));
+    const mesh = new Mesh<BufferGeometry>(plane, material);
+    const geometry = withWearField(mesh, { offsets: [12, 200], band: 0 }, strength);
+    mesh.geometry = geometry;
+    const scene = new Scene().add(new AmbientLight(0xff_ff_ff, 3), mesh);
     patches.apply(scene);
     renderer.render(scene, camera);
     const gl = renderer.getContext();

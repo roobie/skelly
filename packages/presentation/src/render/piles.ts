@@ -253,7 +253,10 @@ export class PileMeshes {
     }
   }
 
-  /** Releases owned instanced buffers; model geometry and materials remain shared with ModelLibrary. */
+  /**
+   * Releases owned instanced buffers and each drawn item's private state copies, its marked geometry among them; model
+   * geometry and materials remain shared with ModelLibrary.
+   */
   dispose(): void {
     for (const visual of this.caseVisuals.values()) {
       this.releaseCaseVisual(visual);
