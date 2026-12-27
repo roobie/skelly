@@ -3225,8 +3225,17 @@ Reusing a part's anchors while its model and placement stand would not do: a fit
 the geometry its neighbours' searches stop at, so nearly every part of a compact car is
 re-anchored anyway. Instead each ray tests only the boxes it can reach first, through a tree
 built once per build: a box beyond every search's reach, or behind a nearer entry, changes no
-anchor, so the pass is cheap and its anchors stay exactly those of testing every box. A
-build is drawn anew only when what it is drawn from changes, and not before each of its part
+anchor, so the pass is cheap and its anchors stay exactly those of testing every box.
+
+A part swinging open or shut changes no model, so its build keeps its drawing: a player works
+doors over and over, and drawing the build anew for each stalled a frame. Only the anchors that
+could differ are read again, those of the parts that moved and of surfaces whose search meets a
+changed box or cell, a little each frame. The light is therefore late: for part of a swing
+surfaces keep the light they had. It is never mixed or approximate, because a build's anchors are
+published together and are then those of a full search at the saved pose
+(`packages/presentation/src/render/vehicleRelight.ts`, `relight`).
+
+A build is drawn anew only when what it is drawn from changes, and not before each of its part
 models has loaded or failed: the model library loads its models after the world appears,
 redrawing every build on each of those loads held the frame rate to a crawl, and redrawing one
 as each of its own arrived froze frames. A build the player sits in or a mover draws is never

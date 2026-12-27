@@ -2,6 +2,7 @@
 read_if:
   - you check by play that a player gets into and out of a build, against a wall, on open ground and on a slope
   - you change how a player gets into a seat, or how a seated driver works the door or gets out
+  - you judge by eye how a vehicle's light follows a swinging door or bonnet
 ---
 
 # Seated exit look
@@ -31,6 +32,11 @@ Everything below is the world-interaction key
   the key. A parked build stands on a levelled lot, so the slope is reached by driving; see
   `layouts.content.ts`. A door that meets the slope as it swings stays shut, and you get out by moving to
   a seat whose door opens.
+
+**Light on a swinging part.** From the same start, tap the driver's door open and shut, watching the door
+and the cab, then walk to the nose and do the same with the bonnet. A part moves at once and its light
+follows a few frames later (`packages/deadvox/DESIGN.md`, "Light"): judge whether you can see it arrive,
+above all as a dark or bright flash.
 
 Why a body gets in and out by an open door and how the search for a spot goes on past the
 build's boxes is in

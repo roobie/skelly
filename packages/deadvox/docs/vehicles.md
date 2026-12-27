@@ -167,9 +167,8 @@ Kit in a slot is drawn with its own look, its seat mated to the slot as ports ma
 or is carried takes its kit with it. A far twin's kit stands at the reflected slot turned half a turn, never reflected,
 because an item is a real thing rather than a mirrored part. Where kit sits is the engine's, so whatever later places or
 reaches kit by its slot reads the same pose (`packages/engine/src/core/stowage.ts`, `seatedPose` and `stowedKit`). Kit
-behind a shut closure is drawn too. A swing starts with a rebuild and kit is in view for the whole of it, so leaving out
-kit behind a shut closure would take a second rebuild as each shutting swing ends; the cost is the draws the closure
-hides. A vehicle prop draws its blueprint's load-out the same way, or a prop of a stowing vehicle would stand with its
+behind a shut closure is drawn too, as a swing keeps the drawing: leaving it out would mean changing the drawing as
+each swing starts and ends. The cost is the draws the closure hides. A vehicle prop draws its blueprint's load-out the same way, or a prop of a stowing vehicle would stand with its
 slots empty (`packages/presentation/src/render/workshopVehicle.ts`, `contentDisplay`). See `test/stowedKit.test.ts`.
 
 Kit in a slot weighs where it is seated, with everything it holds at its own mass centre, in the build's mass, centre
@@ -447,8 +446,7 @@ content and saved builds refuse it by one rule, so a save cannot hold a build co
 
 A pose is read off thing-core's `posePoint` as one rigid move rather than re-deriving hinges and slides, so the game
 cannot pose a part differently from the content tools that validated it (`motionPose`). Rendering applies the pose
-around the placed model and keys the pose into the build's render signature, so opening a door rebuilds that vehicle
-alone (`packages/presentation/src/render/vehicles.ts`, `VehicleMeshes`).
+around the placed model (`packages/presentation/src/render/vehicles.ts`, `VehicleMeshes`).
 
 The sim keeps a part shut or open and nothing between, so a save or replay never holds a half-open door; the swing
 between is a clock the engine owns, started when the part's handling finishes (`packages/engine/src/core/vehicleInstances.ts`,
@@ -462,7 +460,8 @@ still running at the sim second it is taken, and a swing goes with a part that i
 a swing that has settled or one that cannot load. The engine poses each drawn
 moment as it poses the saved one, riders and mirrored twins included, so the picture cannot part from the rig
 (`packages/engine/src/core/vehicleProjection.ts`, `vehiclePartPoses`). A swinging part samples the sky from where it
-comes to rest, as the build is anchored once and not each frame.
+comes to rest, as a build is lit for its saved poses and not for each frame; that light follows a change of pose late
+(`DESIGN.md`, "Light").
 
 A part blocks where it stands, not where it was built: its collision is the bounds of its boxes as posed, and riders
 come along through their carrier (`packages/engine/src/core/vehicleProjection.ts`, `projectBuild`). Occupancy, sight

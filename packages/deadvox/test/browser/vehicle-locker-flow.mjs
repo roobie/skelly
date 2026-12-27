@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import process from 'node:process';
-import { aimVehiclePart, parkCursorOn } from './craft-catalogue-flow.mjs';
+import { aimVehiclePart, drawnAtRest, drawnPlace, drawnToMove, parkCursorOn } from './craft-catalogue-flow.mjs';
 import { inlineStartMod } from './gameUrl.mjs';
 import { holdAction, pressAction, tapAction } from './input-actions.mjs';
 
@@ -136,19 +136,14 @@ const bootToPlay = async (page, url) => {
 };
 
 /**
- * A tap of the use key on the aimed shutter raises it in the sim and redraws its vehicle.
+ * A tap of the use key on the aimed shutter raises it in the sim, and the drawn shutter swings to where it rests.
  * @param {Page} page
  * @param {string} fittingId
  */
 const raiseShutter = async (page, fittingId) => {
   const { vehicleId } = await aimVehiclePart(page, { fittingId });
-  const before = await page.evaluate(
-    (id) => ({
-      drawn: globalThis.skellyPlayTest.view.vehicles.groupFor(id)?.uuid,
-      notice: globalThis.skellyPlayTest.notice,
-    }),
-    vehicleId,
-  );
+  const place = await drawnPlace(page, vehicleId, fittingId);
+  const noticeBefore = await page.evaluate(() => globalThis.skellyPlayTest.notice);
   await tapAction(page, 'world.interact');
   // A refusal ends the wait as a raise does, so a refused tap fails here with its own words.
   const settled = await page.waitForFunction(
@@ -160,13 +155,11 @@ const raiseShutter = async (page, fittingId) => {
       };
       return (state.open || state.refused !== null) && state;
     },
-    { id: vehicleId, part: fittingId, notice: before.notice },
+    { id: vehicleId, part: fittingId, notice: noticeBefore },
   );
   assert.deepEqual(await settled.jsonValue(), { open: true, refused: null }, 'the shutter rises in the sim');
-  await page.waitForFunction(({ id, drawn }) => globalThis.skellyPlayTest.view.vehicles.groupFor(id)?.uuid !== drawn, {
-    id: vehicleId,
-    drawn: before.drawn,
-  });
+  await drawnToMove(page, vehicleId, fittingId, place);
+  await drawnAtRest(page, vehicleId, fittingId);
   return vehicleId;
 };
 
