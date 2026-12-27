@@ -6,6 +6,10 @@ export default packManifest({
   id: 'skelly.deadvox.scenario.engine-starts-look',
   tier: 'scenario',
   optIn: true,
-  content: ['layouts', 'starts'],
-  dependencies: dependencies(['skelly.deadvox.site-generation', 'skelly.ground-vehicles']),
+  content: ['layouts', 'starts', 'templates'],
+  dependencies: dependencies([
+    'skelly.deadvox.site-generation',
+    'skelly.ground-vehicles',
+    'skelly.manufactured-blocks',
+  ]),
 });

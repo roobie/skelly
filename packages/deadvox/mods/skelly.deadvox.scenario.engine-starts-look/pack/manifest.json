@@ -5,6 +5,7 @@
     "skelly.ground-vehicles",
     "skelly.hand-tools",
     "skelly.light-sources",
+    "skelly.manufactured-blocks",
     "skelly.medicine",
     "skelly.melee",
     "skelly.packaged-foods",
@@ -18,6 +19,10 @@
     {
       "kind": "content",
       "path": "starts.json"
+    },
+    {
+      "kind": "content",
+      "path": "templates.json"
     }
   ],
   "id": "skelly.deadvox.scenario.engine-starts-look",

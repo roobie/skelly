@@ -21,8 +21,11 @@ From the left:
 5. **A hatchback without one front wheel.** Drive it.
 6. **A whole hatchback.** Start it, get out and take both front wheels off with the engine running. Get in and rev it.
    Put the wheels back and drive away without starting it again.
-7. **The tracked fighting vehicle, one track gone.** Get in at the driver's hatch and drive. It pulls round to one
-   side.
+7. **The tracked fighting vehicle, one track gone.** Walk up the concrete steps onto its roof. Tap the
+   world-interaction key (`packages/mods/skelly.controls/controls.jsonnet`, "world.interact") on the driver's hatch,
+   the one beside the steps, to open it. Stand by the open lid, crouch, and look forward and down into the hatch until
+   the driver's seat is offered, then hold the same key to get in; the spot to aim at is small. Drive: it pulls round
+   to one side.
 
 Judge:
 

@@ -9,7 +9,13 @@
         "z0": -48,
         "z1": 64
       },
-      "buildings": [],
+      "buildings": [
+        {
+          "position": [0, 21, 14.5],
+          "rotation": 0,
+          "template": "engine_starts_look_steps"
+        }
+      ],
       "demo": true,
       "ground": 20.5,
       "id": "engineStartsLook",
