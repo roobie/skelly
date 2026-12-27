@@ -1139,7 +1139,7 @@ export interface LegalAddonPlacements {
 export const legalAddonPlacements = (
   registry: Registry,
   item: Item,
-  vehicle: VehicleInstance,
+  vehicle: Pick<VehicleInstance, 'fittings'>,
 ): LegalAddonPlacements[] => {
   const part = registry.items.get(item.type)?.vehicle;
   if (!part?.addon || (part.cargoSpace && !item.cargo)) {
