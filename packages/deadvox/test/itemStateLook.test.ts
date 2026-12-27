@@ -1,4 +1,5 @@
 import { buildRegistry, modelPresentationAssetIssues } from '@skelly/engine/content';
+import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { CONSUMABLE_SLOT } from '@skelly/engine/internal/core/consumable.ts';
 import { itemPresentationIssues } from '@skelly/engine/internal/core/itemPresentation.ts';
 import { snapshotItem } from '@skelly/engine/internal/core/items.ts';
@@ -356,6 +357,45 @@ it('disposes still-owned material copies even when painting throws, without disp
   expect(dispose).toHaveBeenCalledOnce();
   expect(sharedDispose).not.toHaveBeenCalled();
   pictures.dispose();
+});
+
+it('rejects marks that are missing, leave a surface uncovered or grow as a part gets better', () => {
+  const { registry: own } = fixture();
+  const base = baseRegistry();
+  const bandCount = claimed(base.inventory, 'player')!.conditionBands.length;
+  const pigment = { color: '#808080', mix: 0.5 };
+  const recipe = {
+    chipMetres: 0.05,
+    patchMetres: 0.2,
+    lowBias: 0.5,
+    rim: pigment,
+    core: pigment,
+    floor: pigment,
+    roughness: 0.5,
+    metalness: 0.5,
+    coat: 0.5,
+  };
+  const strengths = Array.from({ length: bandCount }, (_, band) => (bandCount - 1 - band) * 10);
+  const wear = { ...own.itemWear.get('wear')!, recipes: { painted: recipe }, strengths };
+  const plain = own.models.get('plain')!;
+  const issues = (look: typeof wear, recipes: string[]) =>
+    itemPresentationIssues({
+      ...own,
+      inventory: base.inventory,
+      itemWear: new Map([['wear', look]]),
+      models: new Map([['plain', { ...plain, itemPresentation: { ...plain.itemPresentation!, recipes } }]]),
+    });
+  expect(issues(wear, ['painted', 'painted'])).toEqual([]);
+  expect(issues(wear, ['painted'])).not.toEqual([]);
+  expect(issues(wear, ['painted', 'absent'])).not.toEqual([]);
+  expect(issues({ ...wear, strengths: strengths.toReversed() }, ['painted', 'painted'])).not.toEqual([]);
+  expect(issues({ ...wear, strengths: strengths.slice(1) }, ['painted', 'painted'])).not.toEqual([]);
+  // A surface drawn without a glTF material is a slot of its own.
+  const asset = { materials: [{}], meshes: [{ primitives: [{ material: 0 }, {}] }] };
+  const assetIssues = (recipes: string[]) =>
+    modelPresentationAssetIssues({ ...plain, itemPresentation: { ...plain.itemPresentation!, recipes } }, asset);
+  expect(assetIssues(['painted', 'painted'])).toEqual([]);
+  expect(assetIssues(['painted'])).not.toEqual([]);
 });
 
 it('rejects untagged asset materials, missing fill pieces and missing material-class tints', () => {
