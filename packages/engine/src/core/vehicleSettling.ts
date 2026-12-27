@@ -97,15 +97,24 @@ const hubsOf = (registry: Registry, vehicle: VehicleInstance, after: Fittings): 
   return [...new Map([...wheels, ...hubSites].map(({ at }) => [at.join(), at])).values()];
 };
 
-/** The solid pieces of `of` among the `fittings` the build has. */
-const sourcesOf = (
-  registry: Registry,
-  vehicle: VehicleInstance,
-  fittings: Fittings,
-  of: Fittings = fittings,
-): readonly ConvexSource[] => {
-  const boxes = livePartBoxes(registry, { ...vehicle, fittings }, new Map());
-  return of.flatMap(({ id }) => boxes.get(id)!.pieces);
+/**
+ * The solid pieces of `of` among the `fittings` the build has, for one movement: the same fittings are asked for as the
+ * car's shape, its new wheel's and its tyres', and each set is built once.
+ */
+const solidsOf = (registry: Registry, vehicle: VehicleInstance) => {
+  const built = new Map<string, ReturnType<typeof livePartBoxes>>();
+  return (fittings: Fittings, of: Fittings = fittings): readonly ConvexSource[] => {
+    if (of.length === 0) {
+      return [];
+    }
+    const key = fittings.map(({ id, item }) => `${id}:${item.uid}`).join();
+    let boxes = built.get(key);
+    if (!boxes) {
+      boxes = livePartBoxes(registry, { ...vehicle, fittings }, new Map());
+      built.set(key, boxes);
+    }
+    return of.flatMap(({ id }) => boxes.get(id)!.pieces);
+  };
 };
 
 function* cellsUnder({ bounds }: Pick<PosedPart, 'bounds'>, blockSize: number): Generator<Vec3> {
@@ -382,7 +391,7 @@ export const restedOrigin = (registry: Registry, vehicle: VehicleInstance, block
   if (wheelsOf(registry, vehicle.fittings).length > 0) {
     return vehicle.origin;
   }
-  const parts = posedParts(sourcesOf(registry, vehicle, vehicle.fittings), placedPose(vehicle, blockSize));
+  const parts = posedParts(solidsOf(registry, vehicle)(vehicle.fittings), placedPose(vehicle, blockSize));
   const lowest = Math.min(...parts.map(({ bounds }) => bounds.min[1]));
   const [x, y, z] = vehicle.origin;
   return [x, y + (y * blockSize - lowest) / blockSize, z];
@@ -436,35 +445,32 @@ const movementOf = (
   }
   const taking = has < had;
   const lies = has === 0 || taking;
-  const sources = sourcesOf(registry, vehicle, taking ? bare : after);
+  const solids = solidsOf(registry, vehicle);
+  const sources = solids(taking ? bare : after);
   const frame = buildFramePose(vehicles, blockSize, vehicleId);
   const tried: Tried = {
     vehicleId,
     blockSize,
     frame,
-    standing: posedParts(sourcesOf(registry, vehicle, vehicle.fittings), frame),
+    standing: posedParts(solids(vehicle.fittings), frame),
     sources,
-    incoming: sourcesOf(registry, vehicle, after, incomingWheels(registry, vehicle, after)),
+    incoming: solids(after, incomingWheels(registry, vehicle, after)),
     hubs,
     onWheels: had > 0 && !taking,
     resting: () =>
-      restingFrame(
-        { solid: lies ? sources : sourcesOf(registry, vehicle, wheelsOf(registry, after)), hubs },
-        tried.frame,
-        {
-          ground: around.ground,
-          blockSize,
-          onlyRaise: !lies,
-          loaded: (x, z) => around.loaded(Math.floor(x / blockSize), Math.floor(z / blockSize)),
-        },
-      ),
+      restingFrame({ solid: lies ? sources : solids(after, wheelsOf(registry, after)), hubs }, tried.frame, {
+        ground: around.ground,
+        blockSize,
+        onlyRaise: !lies,
+        loaded: (x, z) => around.loaded(Math.floor(x / blockSize), Math.floor(z / blockSize)),
+      }),
   };
   // A car with a wheel left stays as it stands. Where its part may not lie is worked out only as the part is laid.
   if (taking && has > 0) {
     let cells: Cells | undefined;
     return {
       keepClear: (x, y, z) => {
-        cells ??= coveredAt(tried, poseOf(tried.resting()));
+        cells ??= coveredAt(tried, poseOf(tried.resting()), coveredNow(tried));
         return cells.has(`${x},${y},${z}`);
       },
     };
@@ -493,14 +499,16 @@ interface Tried {
   readonly resting: () => RigidPose | Unheld;
 }
 
-/** The cells on and under the car as it stands, which `occupied` claims, and as it will at `next`. */
-const coveredAt = (
-  { standing, sources, blockSize }: Tried,
-  next: RigidPose | undefined,
-  occupied: readonly Readonly<Vec3>[] = [],
-): Cells => {
+/** The cells on and under the car as it stands, which `occupied` claims. */
+const coveredNow = ({ standing, blockSize }: Tried, occupied: readonly Readonly<Vec3>[] = []): Cells => {
   const cells = new Map<string, Vec3>();
   shadowOf(standing, blockSize, cells, occupied);
+  return cells;
+};
+
+/** `now` and the cells on and under the car as it will lie at `next`. */
+const coveredAt = ({ sources, blockSize }: Tried, next: RigidPose | undefined, now: Cells): Cells => {
+  const cells = new Map(now);
   if (next) {
     shadowOf(posedParts(sources, next), blockSize, cells);
   }
@@ -522,7 +530,8 @@ const movedTo = (inventory: Inventory, around: SettleSurroundings, tried: Tried)
   const published = (columns: Iterable<Readonly<Vec3>>) => [...columns].every(([x, , z]) => around.loaded(x, z));
   const occupied = VehicleOccupancy.of(registry, vehicles, blockSize).cellsOf(vehicleId);
   const hubCells = tried.hubs.map((hub) => applyPose(frame, hub).map((at) => Math.floor(at / blockSize)) as Vec3);
-  if (!(published(coveredAt(tried, undefined, occupied).values()) && published(hubCells))) {
+  const now = coveredNow(tried, occupied);
+  if (!(published(now.values()) && published(hubCells))) {
     return unheld;
   }
   const next = tried.resting();
@@ -533,7 +542,7 @@ const movedTo = (inventory: Inventory, around: SettleSurroundings, tried: Tried)
     }
     return closingRefusal(registry, around, tried, { passes: (cell) => around.terrain(...cell), ramps: false });
   }
-  const cells = coveredAt(tried, next, occupied);
+  const cells = coveredAt(tried, next, now);
   if (!published(cells.values())) {
     return unheld;
   }
