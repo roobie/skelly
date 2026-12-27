@@ -280,7 +280,7 @@ const either = (...places: string[]): string =>
 /** The places the fixture build drives by: the struts that carry its drive, and the wheels on them. */
 const driveStruts = registry.vehicleBlueprints
   .get(SMALLEST_DRIVABLE)!
-  .fittings.filter(({ drive, service }) => drive !== undefined && service !== undefined)
+  .fittings.filter(({ part, drive }) => drive !== undefined && registry.items.get(part)!.vehicle!.finalDrive)
   .map(({ id }) => id);
 const drivenWheels = registry.vehicleBlueprints
   .get(SMALLEST_DRIVABLE)!
@@ -654,7 +654,8 @@ describe('a starter the car refuses', () => {
   const flat = Object.fromEntries(batteries.map((id) => [id, 0]));
 
   const gearboxName = placeName(gearboxes[0]!);
-  const wheelsLine = either(...drivenWheels.map(placeName));
+  // The shafts rest on the box, so a build without it lacks them, and one of them is on the way to a wheel.
+  const boxAndShaft = [gearboxName, placeName('half_shaft_near')];
 
   it.each([
     { car: 'whole, with fuel', absent: [], litres: undefined, reason: undefined },
@@ -663,15 +664,15 @@ describe('a starter the car refuses', () => {
       absent: [...wheels, ...engines],
       litres: 0,
       reason: 'noEngine',
-      drive: noDrive(gearboxName, wheelsLine),
+      drive: noDrive(...boxAndShaft, placeName(drivenWheels[0]!)),
     },
-    { car: 'no engine or fuel', absent: engines, litres: 0, reason: 'noEngine', drive: noDrive(gearboxName) },
+    { car: 'no engine or fuel', absent: engines, litres: 0, reason: 'noEngine', drive: noDrive(...boxAndShaft) },
     {
       car: 'no gearbox or battery',
       absent: [...gearboxes, ...batteries],
       litres: 0,
       reason: 'noBattery',
-      drive: noDrive(gearboxName),
+      drive: noDrive(...boxAndShaft),
     },
     { car: 'no battery or tank', absent: [...batteries, ...tanks], litres: 0, reason: 'noBattery' },
     { car: 'a flat battery and no tank', absent: tanks, charge: flat, litres: 0, reason: 'flatBattery' },

@@ -320,11 +320,12 @@ since a list of every part gone would not say which to fetch first. A route goes
 drive reaches each wheel or track by, so it is not promised to be the fewest places there could be: finding that would
 take a planner for conversions no factory build makes. Where equally short routes differ only in the wheel or track they
 end at, each is offered. A route counts only if the build as it stands with just those parts added drives by the
-simulation's own judgement, so the line never promises what fitting would not give. An empty place it names is marked
-where "Work on" lists one, and a place any one of several would do is marked apart from one that is needed, so no option
-reads as a requirement once the line is out of view. A part nothing can put back yet is named in the line alone. A build
-from no blueprint has no factory build to go back to. See `packages/engine/src/core/vehicleDriveGaps.ts`,
-`missingForDrive`.
+simulation's own judgement, so the line never promises what fitting would not give. Every empty place it names is
+marked in "Work on", one with no work too, saying why nothing is offered there, so a player never hunts for a place the
+screen does not show. A place any one of several would do is marked apart from one that is needed, so no option reads as a
+requirement once the line is out of view. A build from no blueprint has no factory build to go back to. See
+`packages/engine/src/core/vehicleDriveGaps.ts`, `missingForDrive`, and `packages/presentation/src/ui/vehicleSites.ts`,
+`unworkedSites`.
 
 ### A car starts on its battery
 
@@ -430,6 +431,13 @@ costs performance, the cost is what gets solved.
 - **A part too heavy by hand keeps its work and is refused,** saying it takes lifting gear. The work is true of it
   whoever lifts, so what changes with the gear is the refusal alone. The same limit holds for fitting one. See
   `packages/engine/src/core/vehiclePartJob.ts`, `partServiceRefusal`.
+- **Every part that carries the drive interrupts it.** A factory build wires each shaft it shows into the leg it drives,
+  so no part comes off and leaves its wheel turning. A box that feeds two shafts splits between them as an open
+  differential does. See `packages/engine/src/core/vehicleDriveline.ts`, `admitDrive`.
+- **Drive work waits for a stopped engine.** A player does not undo a drive that is turning, and the job never stops the
+  engine for them. A running engine whose drive is lost some other way goes on idling. A box taken out takes the chosen
+  gear with it, so another box starts in neutral. See `packages/engine/src/core/vehiclePartJob.ts`,
+  `partServiceRefusal`, and `packages/engine/src/core/vehicleInstances.ts`, `forgetGearState`.
 
 ### Parked vehicles hold level ground
 

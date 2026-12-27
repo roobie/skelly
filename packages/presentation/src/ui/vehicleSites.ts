@@ -206,6 +206,8 @@ export const vehicleSiteSource = (
       return [
         inventory.version,
         inventory.vehicles.revision,
+        // Drive work is refused while the engine runs, which changes neither revision.
+        inventory.vehicles.driven(vehicleId)?.powertrain?.running,
         ...vehicle.fittings.map(({ item }) => holding(registry, item, start)),
       ];
     },

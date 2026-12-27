@@ -125,6 +125,20 @@ describe('what is missing for a factory build to drive', () => {
     );
   });
 
+  it('keeps one wheel driven when the hatchback lacks one half shaft, and none when it lacks both', () => {
+    const content = sharedRegistry();
+    const park = parker(content);
+    const driven = (absent: readonly string[]) =>
+      carModelOf(content, park('hatchback', absent).vehicle())
+        .wheels.filter(({ leg }) => leg !== undefined)
+        .map(({ fittingId }) => fittingId);
+
+    expect(driven([])).toEqual(expect.arrayContaining(['front_wheel_near', 'front_wheel_far']));
+    expect(driven(['half_shaft_near'])).toEqual(['front_wheel_far']);
+    expect(driven(['half_shaft_far'])).toEqual(['front_wheel_near']);
+    expect(driven(['half_shaft_near', 'half_shaft_far'])).toEqual([]);
+  });
+
   it('walks no route over a build whose drive links admission refuses, as they may loop', () => {
     const content = sharedRegistry();
     const build = parker(content)('hatchback', ['front_wheel_near', 'front_wheel_far']).vehicle();

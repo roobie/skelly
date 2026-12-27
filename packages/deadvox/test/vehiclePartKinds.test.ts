@@ -6,14 +6,26 @@
 import type { Registry } from '@skelly/engine/content';
 import { coreMessage, refusalText } from '@skelly/engine/internal/core/coreText.ts';
 import { needsLiftingGear, vehicleContentIssues } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
-import { vehicleSiteName } from '@skelly/engine/vehicles';
+import { carModelOf, vehicleSiteName } from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { ownDoorway } from './seatDoorwaySupport.ts';
 import { createRuntime } from './snapshotTestSupport.ts';
 import { registry } from './vehicleDriveReplaySupport.ts';
 import { fleet } from './vehicleFleetSupport.ts';
-import { carGame, planFor, run, takeOff, wheelSites } from './vehicleOffWheelsSupport.ts';
+import {
+  type CarGame,
+  carGame,
+  getOut,
+  planFor,
+  putOn,
+  run,
+  sit,
+  startEngine,
+  takeOff,
+  wheelSites,
+} from './vehicleOffWheelsSupport.ts';
 import { loadSolver } from './vehicleRapierSupport.ts';
-import { GROUND_BLOCK } from './vehicleTestSupport.ts';
+import { drivesWheels, GROUND_BLOCK } from './vehicleTestSupport.ts';
 
 beforeAll(async () => void (await loadSolver()));
 
@@ -86,14 +98,15 @@ describe('every vehicle of every pack', () => {
     expect(alike).toEqual([]);
   });
 
-  it('asks lifting gear for nothing it lets a player take off but a track', () => {
+  it('asks lifting gear for nothing it lets a player take off but a track or a heavy part of the drive', () => {
+    const mayBeHeavy = new Set(['track', 'transmission', 'sprocket']);
     const heavy = builds.flatMap(({ blueprint, content }) =>
       content.vehicleBlueprints
         .get(blueprint)!
         .fittings.flatMap(({ part, service }) =>
           service &&
           needsLiftingGear(content, part) &&
-          !content.items.get(part)!.vehicle!.capabilities.includes('track')
+          !content.items.get(part)!.vehicle!.capabilities.some((capability) => mayBeHeavy.has(capability))
             ? [`${blueprint}: ${part}`]
             : [],
         ),
@@ -143,6 +156,74 @@ describe('a pair of dual wheels', () => {
     const site = game.inventory.vehicles.get(game.id)!.sites.find(({ id }) => id === inner)!;
     const wider = game.inHand('wheel_military_22_5');
     expect(game.inventory.vehicleMountRefusal(game.id, site, wider.uid)).toBeDefined();
+  });
+});
+
+describe('a part of the drive', () => {
+  const running = coreMessage(registry, 'engineRunning');
+  const drives = (game: CarGame) => drivesWheels(carModelOf(registry, game.inventory.vehicles.get(game.id)!));
+  const fittedAt = (game: CarGame, place: string) =>
+    game.inventory.vehicles.get(game.id)!.fittings.find(({ id }) => id === place)?.item;
+  /** Gets in, does `deed` at the wheel, gets out and walks back to the tools. */
+  const atTheWheel = (game: CarGame, deed: () => void) => {
+    const { body } = game.session;
+    const home: [number, number, number] = [...body.pos];
+    sit(game);
+    deed();
+    // The car rocks a while on its springs, and a driver does not get out of a moving one.
+    game.frames(600);
+    // The door stays open behind a driver who got out before, where working its handle again would shut it.
+    if (game.session.seat.leave(ownDoorway(game.session)) !== 'left') {
+      getOut(game);
+    }
+    body.pos = home;
+    game.frames(2);
+  };
+  /** Holds the starter, which also switches a running engine off. */
+  const atTheKey = (game: CarGame, on: boolean) =>
+    atTheWheel(game, () => {
+      if (on) {
+        startEngine(game);
+      } else {
+        game.press('drive.starter');
+        game.frames(120);
+        game.release('drive.starter');
+        game.frames(2);
+      }
+      expect(game.inventory.vehicles.driven(game.id)?.powertrain?.running).toBe(on);
+    });
+
+  it('comes off and goes back as the same part, losing the drive and leaving the box out of gear', () => {
+    const game = carGame('hatchback');
+    const gear = () => game.inventory.vehicles.driven(game.id)!.powertrain!.gear;
+    atTheWheel(game, () => {
+      game.tap('drive.gear.1');
+      game.frames(60);
+    });
+    expect(gear()).not.toBe(0);
+    const places = ['half_shaft_near', 'half_shaft_far', 'gearbox'];
+    const taken = takeOff(game, places);
+    expect(drives(game)).toBe(false);
+    expect(gear()).toBe(0);
+    putOn(game, places.toReversed(), taken);
+    expect(places.map((place) => fittedAt(game, place))).toEqual(places.map((place) => taken.get(place)));
+    expect(drives(game)).toBe(true);
+  });
+
+  it('is left alone while the engine runs, at the start and on taking the job up again', () => {
+    const game = carGame('hatchback');
+    const { actions } = game.session.sim;
+    const place = 'half_shaft_near';
+    atTheKey(game, true);
+    expect(refusalText(actions.beginCraft(planFor(game, place))!)).toBe(running);
+    atTheKey(game, false);
+    run(game, () => game.inventory.vehicles.stands(game.id));
+    expect(actions.beginCraft(planFor(game, place))).toBeUndefined();
+    const { uid } = game.inventory.vehicles.get(game.id)!.work!;
+    actions.stop();
+    atTheKey(game, true);
+    expect(game.session.crafting.act(uid, 'continue')).toBe(running);
+    expect(fittedAt(game, place)).toBeDefined();
   });
 });
 

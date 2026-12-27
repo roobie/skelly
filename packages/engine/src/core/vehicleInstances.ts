@@ -10,6 +10,7 @@ import { ID_PATTERN } from './schema/primitives.ts';
 import type { VehicleFittingDef } from './schema.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import type { Facing } from './templates.ts';
+import { NEUTRAL_GEAR } from './vehicleDriveline.ts';
 import {
   type PlacedFitting,
   partMoves,
@@ -836,6 +837,33 @@ export class VehicleInstances {
     }
   }
 
+  /** A changed box starts in neutral and high range: the gear in and the clutch's wear were the one before's. */
+  private forgetGearState(registry: Registry, id: number, before: VehicleInstance, after: VehicleInstance): void {
+    const boxes = ({ fittings }: VehicleInstance) =>
+      fittings
+        .filter(({ item }) => {
+          const role = registry.items.get(item.type)?.vehicle;
+          return role?.gearbox !== undefined || role?.lowRange !== undefined;
+        })
+        .map(({ item }) => item.uid)
+        .join();
+    const state = this.drives.get(id);
+    if (state?.powertrain && boxes(before) !== boxes(after)) {
+      this.drives.set(id, {
+        ...state,
+        powertrain: {
+          ...state.powertrain,
+          gear: NEUTRAL_GEAR,
+          low: false,
+          shifting: 0,
+          slipped: 0,
+          engagement: 0,
+          pullingAway: false,
+        },
+      });
+    }
+  }
+
   /**
    * Records that kit came into, left or changed in a stowage slot of the fitted part `part`, if a build holds it. Kit
    * blocks and is picked with its build, but a part's pockets are the inventory's to change in place, so the inventory
@@ -940,6 +968,7 @@ export class VehicleInstances {
     return () => {
       this.store.replace(id, vehicle);
       this.forgetEngineState(registry, id, before, vehicle);
+      this.forgetGearState(registry, id, before, vehicle);
       // A part that is no longer fitted has nothing left to swing, and a save of its swing would name a part not there.
       const swings = this.swings.get(id);
       for (const fittingId of swings?.keys() ?? []) {

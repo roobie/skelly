@@ -109,6 +109,12 @@ const partServiceRefusal = (
   if (unworkable) {
     return unworkable;
   }
+  const turning =
+    inventory.vehicles.driven(vehicleId)?.powertrain?.running &&
+    inventory.vehicles.get(vehicleId)!.sites.some(({ id, drive }) => id === target.id && drive !== undefined);
+  if (turning) {
+    return coreMessage(registry, 'engineRunning');
+  }
   const item = movedPart(inventory, job, context.work);
   // Said before what rests on the place or covers it, since nothing the player clears away lets hands lift this.
   if (item && needsLiftingGear(registry, item.type)) {

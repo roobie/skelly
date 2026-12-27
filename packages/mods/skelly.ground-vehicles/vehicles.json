@@ -4731,11 +4731,22 @@
           "shiftSimSeconds": 0.25,
           "slipSimSeconds": 1.5
         },
+        "mount": "transaxle_hatchback",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "half_shaft": {
+            "far": "Far half shaft",
+            "near": "Near half shaft"
+          }
+        },
+        "split": {
+          "far": 0.5,
+          "near": 0.5
         }
       },
       "workInProgress": false
@@ -4898,6 +4909,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "gearbox": "Gearbox"
         }
       },
       "workInProgress": false
@@ -5020,11 +5034,12 @@
       "name": "Hatchback near half shaft",
       "size": [8, 1],
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["shaft"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "hatchback_half_shaft_near",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -5042,11 +5057,12 @@
       "name": "Hatchback far half shaft",
       "size": [2, 1],
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["shaft"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "hatchback_half_shaft_far",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -5432,6 +5448,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "gearbox": "Gearbox"
         }
       },
       "workInProgress": false
@@ -5455,11 +5474,15 @@
           "shift": "automatic",
           "shiftMargin": 0.050000000000000003
         },
+        "mount": "gearbox_light_truck",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "prop_shaft": "Prop shaft"
         }
       },
       "workInProgress": false
@@ -5472,11 +5495,12 @@
       "name": "Truck prop shaft",
       "size": [12, 1],
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["shaft"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "shaft_light_truck",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -6602,6 +6626,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "gearbox": "Gearbox"
         }
       },
       "workInProgress": false
@@ -6767,11 +6794,15 @@
           "shiftSimSeconds": 0.25,
           "slipSimSeconds": 1.5
         },
+        "mount": "gearbox_longitudinal_car",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "prop_shaft": "Prop shaft"
         }
       },
       "workInProgress": false
@@ -6796,6 +6827,7 @@
           "shiftSimSeconds": 0.25,
           "slipSimSeconds": 1.5
         },
+        "mount": "transaxle_car",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -6824,6 +6856,7 @@
           "shift": "automatic",
           "shiftMargin": 0.050000000000000003
         },
+        "mount": "transaxle_car",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -7206,11 +7239,12 @@
       "name": "Prop shaft",
       "size": [8, 1],
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["shaft"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "prop_shaft_short",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -7991,11 +8025,12 @@
       "name": "Tactical vehicle rear prop shaft",
       "size": [12, 1],
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["shaft"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "shaft_tactical_rear",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -8332,6 +8367,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "gearbox": "Gearbox"
         }
       },
       "workInProgress": false
@@ -8387,11 +8425,16 @@
           "slipSimSeconds": 1.5
         },
         "lowRange": 2.7200000000000002,
+        "mount": "gearbox_truck_integral_transfer",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "front_prop_shaft": "Front prop shaft",
+          "rear_prop_shaft": "Rear prop shaft"
         },
         "split": {
           "front": 0.5,
@@ -8532,6 +8575,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "transmission": "Transmission"
         }
       },
       "workInProgress": false
@@ -9214,11 +9260,18 @@
           "shift": "automatic",
           "shiftMargin": 0.050000000000000003
         },
+        "mount": "transmission_tracked",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "sprocket": {
+            "far": "Far drive sprocket",
+            "near": "Near drive sprocket"
+          }
         }
       },
       "workInProgress": false
@@ -9501,12 +9554,13 @@
           "handbrakeNewtonMetres": 20000,
           "torqueNewtonMetres": 32000
         },
-        "capabilities": [],
+        "capabilities": ["sprocket"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
         "finalDrive": 5.5999999999999996,
+        "mount": "sprocket_armoured",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -10306,6 +10360,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "gearbox": "Gearbox"
         }
       },
       "workInProgress": false
@@ -10440,11 +10497,15 @@
           "shiftSimSeconds": 0.25,
           "slipSimSeconds": 1.5
         },
+        "mount": "gearbox_classic_4x4",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "transfer_case": "Transfer case"
         }
       },
       "workInProgress": false
@@ -10464,11 +10525,16 @@
           "default": "item_drop_wood"
         },
         "lowRange": 2.721311475409836,
+        "mount": "transfer_classic_4x4",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "front_prop_shaft": "Front prop shaft",
+          "rear_prop_shaft": "Rear prop shaft"
         },
         "split": {
           "front": 0.5,
@@ -10485,11 +10551,12 @@
       "name": "4×4 front prop shaft",
       "size": [8, 1],
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["shaft"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "shaft_classic_front",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -10507,11 +10574,12 @@
       "name": "4×4 rear prop shaft",
       "size": [8, 1],
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["shaft"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "shaft_classic_rear",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -11325,6 +11393,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "gearbox": "Gearbox"
         }
       },
       "workInProgress": false
@@ -12185,6 +12256,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "gearbox": "Gearbox"
         }
       },
       "workInProgress": false
@@ -12209,11 +12283,16 @@
           "shiftSimSeconds": 0.40000000000000002,
           "slipSimSeconds": 1.5
         },
+        "mount": "gearbox_heavy",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "front_prop_shaft": "Front prop shaft",
+          "rear_prop_shaft": "Rear prop shaft"
         }
       },
       "workInProgress": false
@@ -12237,11 +12316,16 @@
           "shift": "automatic",
           "shiftMargin": 0.050000000000000003
         },
+        "mount": "gearbox_heavy",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "front_prop_shaft": "Front prop shaft",
+          "rear_prop_shaft": "Rear prop shaft"
         }
       },
       "workInProgress": false
@@ -12266,11 +12350,16 @@
           "shift": "automatic",
           "shiftMargin": 0.050000000000000003
         },
+        "mount": "gearbox_heavy_integral",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "front_prop_shaft": "Front prop shaft",
+          "rear_prop_shaft": "Rear prop shaft"
         },
         "split": {
           "front": 0.5,
@@ -12757,6 +12846,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "gearbox": "Gearbox"
         }
       },
       "workInProgress": false
@@ -12820,11 +12912,12 @@
       "name": "Long prop shaft",
       "size": [12, 1],
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["shaft"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "prop_shaft_long",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -13066,6 +13159,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "transfer_case": "Transfer case"
         }
       },
       "workInProgress": false
@@ -13607,11 +13703,16 @@
           "default": "item_drop_wood"
         },
         "lowRange": 2.721311475409836,
+        "mount": "transfer_cab_over",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "front_prop_shaft": "Front prop shaft",
+          "rear_prop_shaft": "Rear prop shaft"
         },
         "split": {
           "front": 0.5,
@@ -13628,11 +13729,12 @@
       "name": "Cab-over 4×4 front prop shaft",
       "size": [12, 1],
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["shaft"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "shaft_cab_over_front",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -13650,11 +13752,12 @@
       "name": "Cab-over 4×4 rear prop shaft",
       "size": [3, 1],
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["shaft"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "shaft_cab_over_rear",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -13917,6 +14020,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "gearbox": "Gearbox"
         }
       },
       "workInProgress": false
@@ -183427,6 +183533,18 @@
           },
           "id": "gearbox",
           "part": "hatchback_gearbox",
+          "service": {
+            "mount": "transaxle_hatchback",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "hatchback_gearbox_mount"
+          },
           "supportedBy": ["engine", "gearbox_mount", "torque_stay"]
         },
         {
@@ -183558,7 +183676,7 @@
         {
           "at": [0, 0, 0],
           "drive": {
-            "from": "gearbox"
+            "from": "half_shaft_near"
           },
           "id": "front_strut_near",
           "part": "hatchback_front_strut",
@@ -183579,7 +183697,7 @@
         {
           "at": [0, 0, 0],
           "drive": {
-            "from": "gearbox"
+            "from": "half_shaft_far"
           },
           "id": "front_strut_far",
           "mirror": true,
@@ -183600,14 +183718,48 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "gearbox",
+            "output": "near"
+          },
           "id": "half_shaft_near",
           "part": "hatchback_half_shaft_near",
+          "service": {
+            "mount": "hatchback_half_shaft_near",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "half_shaft",
+            "position": "near",
+            "provider": "hatchback_gearbox"
+          },
           "supportedBy": ["gearbox"]
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "gearbox",
+            "output": "far"
+          },
           "id": "half_shaft_far",
           "part": "hatchback_half_shaft_far",
+          "service": {
+            "mount": "hatchback_half_shaft_far",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "half_shaft",
+            "position": "far",
+            "provider": "hatchback_gearbox"
+          },
           "supportedBy": ["gearbox"]
         },
         {
@@ -184112,6 +184264,18 @@
           },
           "id": "gearbox",
           "part": "hoist_gearbox",
+          "service": {
+            "mount": "gearbox_light_truck",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "hoist_engine"
+          },
           "supportedBy": ["engine", "crossmember_gearbox"]
         },
         {
@@ -184121,6 +184285,18 @@
           },
           "id": "prop_shaft",
           "part": "hoist_prop_shaft",
+          "service": {
+            "mount": "shaft_light_truck",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "prop_shaft",
+            "provider": "hoist_gearbox"
+          },
           "supportedBy": ["gearbox", "rear_axle"]
         },
         {
@@ -184603,6 +184779,18 @@
           },
           "id": "gearbox",
           "part": "gearbox_transaxle_automatic",
+          "service": {
+            "mount": "transaxle_car",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "engine_i4_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -185148,6 +185336,18 @@
           },
           "id": "gearbox",
           "part": "gearbox_transaxle_automatic",
+          "service": {
+            "mount": "transaxle_car",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "engine_i4_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -185695,6 +185895,18 @@
           },
           "id": "gearbox",
           "part": "gearbox_inline",
+          "service": {
+            "mount": "gearbox_longitudinal_car",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "engine_v8_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -185713,6 +185925,18 @@
           },
           "id": "prop_shaft",
           "part": "prop_shaft_short",
+          "service": {
+            "mount": "prop_shaft_short",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "prop_shaft",
+            "provider": "gearbox_inline"
+          },
           "supportedBy": ["gearbox", "rear_axle"]
         },
         {
@@ -186109,6 +186333,18 @@
           "finish": "paint-fde",
           "id": "gearbox",
           "part": "gearbox_truck_4wd",
+          "service": {
+            "mount": "gearbox_truck_integral_transfer",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "engine_i6_diesel"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -186120,6 +186356,18 @@
           "finish": "paint-fde",
           "id": "rear_prop_shaft",
           "part": "light_tactical_vehicle_rear_prop_shaft",
+          "service": {
+            "mount": "shaft_tactical_rear",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "rear_prop_shaft",
+            "provider": "gearbox_truck_4wd"
+          },
           "supportedBy": ["gearbox", "rear_axle"]
         },
         {
@@ -186131,6 +186379,18 @@
           "finish": "paint-fde",
           "id": "front_prop_shaft",
           "part": "prop_shaft_short",
+          "service": {
+            "mount": "prop_shaft_short",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "front_prop_shaft",
+            "provider": "gearbox_truck_4wd"
+          },
           "supportedBy": ["gearbox", "front_axle"]
         },
         {
@@ -186643,6 +186903,18 @@
           "finish": "paint-olive",
           "id": "transmission",
           "part": "cv9040_transmission",
+          "service": {
+            "mount": "transmission_tracked",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "transmission",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -186764,6 +187036,19 @@
           "finish": "paint-olive",
           "id": "sprocket_near",
           "part": "track_sprocket_armoured",
+          "service": {
+            "mount": "sprocket_armoured",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 12
+          },
+          "site": {
+            "key": "sprocket",
+            "position": "near",
+            "provider": "cv9040_transmission"
+          },
           "spin": true,
           "supportedBy": ["transmission"]
         },
@@ -186776,6 +187061,19 @@
           "id": "sprocket_far",
           "mirror": true,
           "part": "track_sprocket_armoured",
+          "service": {
+            "mount": "sprocket_armoured",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 12
+          },
+          "site": {
+            "key": "sprocket",
+            "position": "far",
+            "provider": "cv9040_transmission"
+          },
           "spin": true,
           "supportedBy": ["transmission"]
         },
@@ -187593,6 +187891,18 @@
           "finish": "paint-sand",
           "id": "gearbox",
           "part": "classic_4x4_gearbox",
+          "service": {
+            "mount": "gearbox_classic_4x4",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -187603,6 +187913,18 @@
           "finish": "paint-sand",
           "id": "transfer_case",
           "part": "classic_4x4_transfer_case",
+          "service": {
+            "mount": "transfer_classic_4x4",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "transfer_case",
+            "provider": "classic_4x4_gearbox"
+          },
           "supportedBy": ["gearbox"]
         },
         {
@@ -187697,6 +188019,18 @@
           "finish": "paint-sand",
           "id": "prop_shaft",
           "part": "classic_4x4_rear_shaft",
+          "service": {
+            "mount": "shaft_classic_rear",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "rear_prop_shaft",
+            "provider": "classic_4x4_transfer_case"
+          },
           "supportedBy": ["transfer_case", "rear_axle"]
         },
         {
@@ -187708,6 +188042,18 @@
           "finish": "paint-sand",
           "id": "front_prop_shaft",
           "part": "classic_4x4_front_shaft",
+          "service": {
+            "mount": "shaft_classic_front",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "front_prop_shaft",
+            "provider": "classic_4x4_transfer_case"
+          },
           "supportedBy": ["transfer_case", "front_axle"]
         },
         {
@@ -188245,6 +188591,18 @@
           "finish": "paint-silver",
           "id": "gearbox",
           "part": "gearbox_transaxle",
+          "service": {
+            "mount": "transaxle_car",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "engine_i4_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -188871,6 +189229,18 @@
           "finish": "paint-olive",
           "id": "gearbox",
           "part": "gearbox_inline",
+          "service": {
+            "mount": "gearbox_longitudinal_car",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "engine_i6_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -188881,6 +189251,18 @@
           "finish": "paint-olive",
           "id": "transfer_case",
           "part": "cab_over_field_car_transfer_case",
+          "service": {
+            "mount": "transfer_cab_over",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "transfer_case",
+            "provider": "cab_over_field_car_frame"
+          },
           "supportedBy": ["frame"]
         },
         {
@@ -188892,6 +189274,18 @@
           "finish": "paint-olive",
           "id": "front_prop_shaft",
           "part": "cab_over_field_car_front_prop_shaft",
+          "service": {
+            "mount": "shaft_cab_over_front",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "front_prop_shaft",
+            "provider": "cab_over_field_car_transfer_case"
+          },
           "supportedBy": ["transfer_case", "front_axle"]
         },
         {
@@ -188903,6 +189297,18 @@
           "finish": "paint-olive",
           "id": "rear_prop_shaft",
           "part": "cab_over_field_car_rear_prop_shaft",
+          "service": {
+            "mount": "shaft_cab_over_rear",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "rear_prop_shaft",
+            "provider": "cab_over_field_car_transfer_case"
+          },
           "supportedBy": ["transfer_case", "rear_axle"]
         },
         {
@@ -189362,6 +189768,126 @@
       "capability": "structure",
       "id": "mounting_plate",
       "name": "mounting plate mount"
+    },
+    {
+      "capability": "transmission",
+      "id": "transaxle_hatchback",
+      "name": "hatchback transaxle mount"
+    },
+    {
+      "capability": "transmission",
+      "id": "transaxle_car",
+      "name": "car transaxle mount"
+    },
+    {
+      "capability": "transmission",
+      "id": "gearbox_longitudinal_car",
+      "name": "longitudinal car gearbox mount"
+    },
+    {
+      "capability": "transmission",
+      "id": "gearbox_classic_4x4",
+      "name": "4×4 gearbox mount"
+    },
+    {
+      "capability": "transmission",
+      "id": "gearbox_light_truck",
+      "name": "light truck gearbox mount"
+    },
+    {
+      "capability": "transmission",
+      "id": "gearbox_truck_integral_transfer",
+      "name": "truck four-wheel-drive gearbox mount"
+    },
+    {
+      "capability": "transmission",
+      "id": "gearbox_heavy",
+      "name": "heavy gearbox mount"
+    },
+    {
+      "capability": "transmission",
+      "id": "gearbox_heavy_integral",
+      "name": "heavy four-wheel-drive gearbox mount"
+    },
+    {
+      "capability": "transmission",
+      "id": "transmission_tracked",
+      "name": "tracked transmission mount"
+    },
+    {
+      "capability": "transmission",
+      "id": "transfer_classic_4x4",
+      "name": "4×4 transfer case mount"
+    },
+    {
+      "capability": "transmission",
+      "id": "transfer_cab_over",
+      "name": "cab-over transfer case mount"
+    },
+    {
+      "capability": "transmission",
+      "id": "transfer_military",
+      "name": "military transfer case mount"
+    },
+    {
+      "capability": "shaft",
+      "id": "hatchback_half_shaft_near",
+      "name": "hatchback near half shaft mount"
+    },
+    {
+      "capability": "shaft",
+      "id": "hatchback_half_shaft_far",
+      "name": "hatchback far half shaft mount"
+    },
+    {
+      "capability": "shaft",
+      "id": "shaft_light_truck",
+      "name": "light truck prop shaft mount"
+    },
+    {
+      "capability": "shaft",
+      "id": "prop_shaft_short",
+      "name": "short prop shaft mount"
+    },
+    {
+      "capability": "shaft",
+      "id": "prop_shaft_long",
+      "name": "long prop shaft mount"
+    },
+    {
+      "capability": "shaft",
+      "id": "shaft_tactical_rear",
+      "name": "tactical vehicle rear prop shaft mount"
+    },
+    {
+      "capability": "shaft",
+      "id": "shaft_classic_front",
+      "name": "4×4 front prop shaft mount"
+    },
+    {
+      "capability": "shaft",
+      "id": "shaft_classic_rear",
+      "name": "4×4 rear prop shaft mount"
+    },
+    {
+      "capability": "shaft",
+      "id": "shaft_cab_over_front",
+      "name": "cab-over front prop shaft mount"
+    },
+    {
+      "capability": "shaft",
+      "id": "shaft_cab_over_rear",
+      "name": "cab-over rear prop shaft mount"
+    },
+    {
+      "capability": "shaft",
+      "id": "shaft_military_front",
+      "name": "military truck front shaft mount"
+    },
+    {
+      "capability": "sprocket",
+      "id": "sprocket_armoured",
+      "name": "armoured drive sprocket mount"
     }
   ],
   "vehiclePartKinds": [
@@ -189376,9 +189902,24 @@
       "id": "bonnet"
     },
     {
+      "capability": "shaft",
+      "handKilograms": 60,
+      "id": "shaft"
+    },
+    {
+      "capability": "sprocket",
+      "handKilograms": 60,
+      "id": "sprocket"
+    },
+    {
       "capability": "track",
       "handKilograms": 120,
       "id": "track"
+    },
+    {
+      "capability": "transmission",
+      "handKilograms": 60,
+      "id": "transmission"
     },
     {
       "capability": "wheel",

@@ -453,6 +453,7 @@
         "craftLiquidUnavailable": "I can't draw {liquid} from {vessel}",
         "craftSourcesShort": "Not enough liquid in the selected vessels",
         "doorOpen": "The door is open",
+        "engineRunning": "The engine's running",
         "fitted": "It's fitted to the firearm",
         "fittedToVehicle": "It's fitted to the vehicle",
         "flatBattery": "The battery's flat",

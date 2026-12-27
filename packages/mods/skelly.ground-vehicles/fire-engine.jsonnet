@@ -147,6 +147,9 @@ local fireEngineStowed = {
       rear_wheel: { service: vehicles.wheelService(vehicles.truckRimHub), site: { provider: 'beam_axle_truck_bare', key: 'rear_wheel' } },
       rear_inner_wheel: { service: vehicles.wheelService(vehicles.truckRimHub), site: { provider: 'beam_axle_truck_bare', key: 'rear_inner_wheel' } },
       battery: vehicles.batteryWork('truck_battery_tray'),
+      gearbox: vehicles.kindWork('transmission', 'gearbox_heavy', 'engine_i6_heavy_diesel', 'gearbox'),
+      prop_shaft_0: vehicles.kindWork('shaft', 'prop_shaft_long', 'gearbox_heavy_automatic', 'front_prop_shaft'),
+      prop_shaft_1: vehicles.kindWork('shaft', 'prop_shaft_long', 'gearbox_heavy_automatic', 'rear_prop_shaft'),
     }) },
   ],
 }))

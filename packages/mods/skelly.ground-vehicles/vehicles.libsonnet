@@ -209,6 +209,10 @@ local siteName(id) =
     track: { timeGameMinutes: 30, qualities: { wrenching: 1, jacking: 1 }, handKilograms: 120 },
     battery: { timeGameMinutes: 4, qualities: { wrenching: 1 }, handKilograms: 120 },
     bonnet: { timeGameMinutes: 4, qualities: { wrenching: 1 }, handKilograms: 120 },
+    // The drive is worked from below. Its hand limit lets one person refit a car's box but no truck's.
+    transmission: { timeGameMinutes: 20, qualities: { wrenching: 1, jacking: 1 }, handKilograms: 60 },
+    shaft: { timeGameMinutes: 6, qualities: { wrenching: 1, jacking: 1 }, handKilograms: 60 },
+    sprocket: { timeGameMinutes: 12, qualities: { wrenching: 1, jacking: 1 }, handKilograms: 60 },
   },
   otherHandKilograms:: 120,
   // The rows content validation and part jobs read.
@@ -221,6 +225,8 @@ local siteName(id) =
     timeGameMinutes: $.partKinds[kind].timeGameMinutes,
     qualities: $.partKinds[kind].qualities,
   },
+  // Work for `worked` on a part of a kind, at the place `provider` names by `key`.
+  kindWork(kind, mount, provider, key):: { service: $.kindService(kind, mount), site: { provider: provider, key: key } },
   // A wheel fits wherever its hub does, so a mount is named for the hub's bolt pattern, never for a vehicle.
   // The hubs one of the pack's files names and another fits. Their tyres differ in width, and dual wheels spaced for
   // the narrower leave no room for the wider, so the two are not one hub.

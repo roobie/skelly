@@ -151,6 +151,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "gearbox": "Gearbox"
         }
       },
       "workInProgress": false
@@ -195,6 +198,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "transfer_case": "Transfer case"
         }
       },
       "workInProgress": false
@@ -415,6 +421,7 @@
           "sound": true
         },
         "sites": {
+          "inter_axle_shaft": "Inter-axle shaft",
           "middle_wheel": {
             "far": "Far middle wheel",
             "near": "Near middle wheel"
@@ -446,11 +453,16 @@
           "default": "item_drop_wood"
         },
         "lowRange": 1.6538461538461537,
+        "mount": "transfer_military",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "front_shaft": "Front prop shaft",
+          "prop_shaft": "Rear prop shaft"
         },
         "split": {
           "front": 0.40000000000000002,
@@ -467,11 +479,12 @@
       "name": "Military truck front shaft",
       "size": [8, 1],
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["shaft"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "shaft_military_front",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -22970,6 +22983,18 @@
           "finish": "paint-olive",
           "id": "gearbox",
           "part": "gearbox_heavy",
+          "service": {
+            "mount": "gearbox_heavy",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "engine_v8_diesel"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -22980,6 +23005,18 @@
           "finish": "paint-olive",
           "id": "transfer_case",
           "part": "military_truck_transfer_case",
+          "service": {
+            "mount": "transfer_military",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "transfer_case",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -22991,6 +23028,18 @@
           "finish": "paint-olive",
           "id": "front_shaft",
           "part": "military_truck_front_shaft",
+          "service": {
+            "mount": "shaft_military_front",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "front_shaft",
+            "provider": "military_truck_transfer_case"
+          },
           "supportedBy": ["transfer_case", "front_axle"]
         },
         {
@@ -23009,6 +23058,18 @@
           "finish": "paint-olive",
           "id": "prop_shaft",
           "part": "prop_shaft_long",
+          "service": {
+            "mount": "prop_shaft_long",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "prop_shaft",
+            "provider": "military_truck_transfer_case"
+          },
           "supportedBy": ["transfer_case", "rear_axle_0"]
         },
         {
@@ -23020,6 +23081,18 @@
           "finish": "paint-olive",
           "id": "inter_axle_shaft",
           "part": "prop_shaft_short",
+          "service": {
+            "mount": "prop_shaft_short",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "inter_axle_shaft",
+            "provider": "military_truck_axle"
+          },
           "supportedBy": ["rear_axle_0", "rear_axle_1"]
         },
         {
@@ -23556,6 +23629,18 @@
           "finish": "paint-olive",
           "id": "gearbox",
           "part": "gearbox_heavy",
+          "service": {
+            "mount": "gearbox_heavy",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "engine_v8_diesel"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -23566,6 +23651,18 @@
           "finish": "paint-olive",
           "id": "transfer_case",
           "part": "military_truck_transfer_case",
+          "service": {
+            "mount": "transfer_military",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "transfer_case",
+            "provider": "military_truck_chassis"
+          },
           "supportedBy": ["chassis"]
         },
         {
@@ -23577,6 +23674,18 @@
           "finish": "paint-olive",
           "id": "front_shaft",
           "part": "military_truck_front_shaft",
+          "service": {
+            "mount": "shaft_military_front",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "front_shaft",
+            "provider": "military_truck_transfer_case"
+          },
           "supportedBy": ["transfer_case", "front_axle"]
         },
         {
@@ -23595,6 +23704,18 @@
           "finish": "paint-olive",
           "id": "prop_shaft",
           "part": "prop_shaft_long",
+          "service": {
+            "mount": "prop_shaft_long",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "prop_shaft",
+            "provider": "military_truck_transfer_case"
+          },
           "supportedBy": ["transfer_case", "rear_axle_0"]
         },
         {
@@ -23606,6 +23727,18 @@
           "finish": "paint-olive",
           "id": "inter_axle_shaft",
           "part": "prop_shaft_short",
+          "service": {
+            "mount": "prop_shaft_short",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "inter_axle_shaft",
+            "provider": "military_truck_axle"
+          },
           "supportedBy": ["rear_axle_0", "rear_axle_1"]
         },
         {

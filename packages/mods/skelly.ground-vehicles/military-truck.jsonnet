@@ -78,6 +78,11 @@ local cargoTruck = { id: 'military_cargo_truck', name: 'Military cargo truck', f
   rear_wheel: wheelWork('military_truck_axle', 'rear_wheel'),
   battery: vehicles.batteryWork('truck_battery_tray'),
   bonnet: vehicles.bonnetWork('military_truck_cab', 'military_truck_bonnet'),
+  gearbox: vehicles.kindWork('transmission', 'gearbox_heavy', 'engine_v8_diesel', 'gearbox'),
+  transfer_case: vehicles.kindWork('transmission', 'transfer_military', 'military_truck_chassis', 'transfer_case'),
+  front_shaft: vehicles.kindWork('shaft', 'shaft_military_front', 'military_truck_transfer_case', 'front_shaft'),
+  prop_shaft: vehicles.kindWork('shaft', 'prop_shaft_long', 'military_truck_transfer_case', 'prop_shaft'),
+  inter_axle_shaft: vehicles.kindWork('shaft', 'prop_shaft_short', 'military_truck_axle', 'inter_axle_shaft'),
 }) };
 // The bogie twin hangs its two rear axles from a tandem bogie, whose walking beams share the load between them about a
 // trunnion midway between the axles, where the truck's own axles each hang on their own springs. It weighs one bogie
@@ -152,10 +157,11 @@ local bogieTruck = cargoTruck + {
           idleLitresPerSimHour: 2.0,
           litresPerKilowattHour: 0.235,
         },
+        sites: { gearbox: 'Gearbox' },
       },
     },
     part('exhaust_side_high', 'High side exhaust', [8, 3], []),
-    part('military_truck_chassis', 'Military truck chassis', pileSize, ['structure']),
+    part('military_truck_chassis', 'Military truck chassis', pileSize, ['structure']) + { vehicle+: { sites+: { transfer_case: 'Transfer case' } } },
     part('military_truck_cab', 'Military truck cab', pileSize, ['structure', 'protection']) + { vehicle+: { sites+: { bonnet: 'Bonnet' } } },
     part('military_truck_windscreen', 'Military truck windscreen', pileSize, ['glazing']),
     part('military_truck_dashboard', 'Military truck dashboard', pileSize, ['structure']),
@@ -170,9 +176,18 @@ local bogieTruck = cargoTruck + {
     // range is the real low gear over the real high one, since the high range is direct here and the final drives carry
     // the rest.
     part('military_truck_front_axle', 'Military truck front axle', [12, 4], ['steered', 'structure']) + { vehicle+: { finalDrive: 5.8 } } + vehicles.braked(9000) + wheelSite('front_wheel', 'front'),
-    part('military_truck_axle', 'Military truck rear axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.8, split: { wheels: 0.5, through: 0.5 }, coupled: true } } + vehicles.braked(8500, 6000) + wheelSite('middle_wheel', 'middle') + wheelSite('rear_wheel', 'rear'),
-    part('military_truck_transfer_case', 'Military truck transfer case', [4, 3], ['transmission', 'structure']) + { vehicle+: { split: { front: 0.4, rear: 0.6 }, coupled: true, lowRange: 2.15 / 1.3 } },
-    part('military_truck_front_shaft', 'Military truck front shaft', [8, 1], []),
+    part('military_truck_axle', 'Military truck rear axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.8, split: { wheels: 0.5, through: 0.5 }, coupled: true } } + vehicles.braked(8500, 6000) + wheelSite('middle_wheel', 'middle') + wheelSite('rear_wheel', 'rear')
+    + { vehicle+: { sites+: { inter_axle_shaft: 'Inter-axle shaft' } } },
+    part('military_truck_transfer_case', 'Military truck transfer case', [4, 3], ['transmission', 'structure']) + {
+      vehicle+: {
+        mount: 'transfer_military',
+        split: { front: 0.4, rear: 0.6 },
+        coupled: true,
+        lowRange: 2.15 / 1.3,
+        sites: { front_shaft: 'Front prop shaft', prop_shaft: 'Rear prop shaft' },
+      },
+    },
+    part('military_truck_front_shaft', 'Military truck front shaft', [8, 1], ['shaft']) + { vehicle+: { mount: 'shaft_military_front' } },
     part('military_truck_winch', 'Military truck winch', [6, 4], []),
     // A military cargo truck's tank, 270 to 360 L.
     part('military_truck_fuel_tank', 'Military truck fuel tank', [9, 5], ['fuel']) + vehicles.fuelTank(300, 'diesel'),
