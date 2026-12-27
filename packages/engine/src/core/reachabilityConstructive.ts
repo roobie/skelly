@@ -1776,6 +1776,17 @@ const paretoMinimalQualifyingCellBins = (
       kept.push(cand);
     }
   }
+  kept.sort((a, b) => {
+    const chargeDiff = (a.energyMicrojoules ?? a.charge) - (b.energyMicrojoules ?? b.charge);
+    if (chargeDiff !== 0) {
+      return chargeDiff;
+    }
+    const maxDiff = cellBinCondMax(a) - cellBinCondMax(b);
+    if (maxDiff !== 0) {
+      return maxDiff;
+    }
+    return cellBinCondMin(b) - cellBinCondMin(a);
+  });
   return kept;
 };
 
@@ -1792,6 +1803,11 @@ const itemBinStateSignature = (s: SearchState, itemId: string): string => {
     .join(',');
   return `${cells}|${dmgs}`;
 };
+
+const itemsBinStateSignature = (s: SearchState, itemIds: readonly string[]): string =>
+  itemIds.length === 1
+    ? itemBinStateSignature(s, itemIds[0]!)
+    : itemIds.map((id) => `${id}=${itemBinStateSignature(s, id)}`).join(';');
 
 const spendChosenCellBinForItem = (params: {
   readonly s: SearchState;
@@ -1936,125 +1952,47 @@ const totalCellBinCount = (list: readonly ConsumableCellBin[]): number => {
   return total;
 };
 
-const pushUniqueItemSpendBranch = (child: SearchState, itemId: string, seen: Set<string>, out: SearchState[]): void => {
-  if (out.length >= MAX_ITEM_SPEND_BRANCHES) {
-    return;
-  }
-  const sig = itemBinStateSignature(child, itemId);
-  if (!seen.has(sig)) {
-    seen.add(sig);
-    out.push(child);
-  }
-};
-
-const spendSingleCellUnitStep = (
-  states: SearchState[],
-  itemId: string,
-  preserveSoleItems: ReadonlySet<string> | undefined,
-): SearchState[] => {
-  const nextStates: SearchState[] = [];
-  const seen = new Set<string>();
-  for (const st of states) {
-    const list = st.consumableCells.get(itemId) ?? [];
-    const cands = paretoMinimalQualifyingCellBins(list, 0, Boolean(st.dropDamagedOnSpend?.has(itemId)));
-    for (let i = 0; i < cands.length; i += 1) {
-      const child = i === cands.length - 1 ? st : cloneSearchState(st);
-      if (spendChosenCellBinForItem({ s: child, itemId, chosen: cands[i]!, preserveSoleItems })) {
-        pushUniqueItemSpendBranch(child, itemId, seen, nextStates);
-      }
-    }
-  }
-  return nextStates;
-};
-
-const spendItemFromCellsBranches = (params: {
-  readonly s: SearchState;
-  readonly itemId: string;
-  readonly amount: number;
-  readonly have: number;
-  readonly preserveSoleItems: ReadonlySet<string> | undefined;
-}): SearchState[] => {
-  const { s, itemId, amount, have, preserveSoleItems } = params;
-  const list = s.consumableCells.get(itemId);
-  if (!list || list.length === 0) {
-    return spendKey(s, `${ITEM_PFX}${itemId}`, amount, preserveSoleItems) ? [s] : [];
-  }
-  const totalCells = totalCellBinCount(list);
-  const untracked = totalCells === Number.POSITIVE_INFINITY ? 0 : Math.max(0, have - totalCells);
-  const spendUntracked = Math.min(amount, untracked);
-  if (spendUntracked > EPSILON) {
-    if (
-      !spendKeyWithOptions({
-        s,
-        key: `${ITEM_PFX}${itemId}`,
-        amount: spendUntracked,
-        preserveSoleItems,
-        skipDropDamagedPreference: false,
-        skipCellAndDamageClamp: true,
-      })
-    ) {
-      return [];
-    }
-    clampMapBins(s.damagedItems, itemId, s.stock.get(`${ITEM_PFX}${itemId}`) ?? 0, (a, b) => a.condition - b.condition);
-  }
-  const remAmount = amount - spendUntracked;
-  if (remAmount <= EPSILON) {
-    return [s];
-  }
-  if (list.length <= 1) {
-    return spendKey(s, `${ITEM_PFX}${itemId}`, remAmount, preserveSoleItems) ? [s] : [];
-  }
-  const units = Math.round(remAmount);
-  let states: SearchState[] = [s];
-  for (let u = 0; u < units && states.length > 0; u += 1) {
-    states = spendSingleCellUnitStep(states, itemId, preserveSoleItems);
-  }
-  return states;
-};
-
-const expandSingleDualNonCellState = (params: {
-  readonly st: SearchState;
-  readonly itemId: string;
-  readonly preserveSoleItems: ReadonlySet<string> | undefined;
+const pushUniqueItemSpendBranch = (params: {
+  readonly child: SearchState;
+  readonly itemIds: readonly string[];
   readonly seen: Set<string>;
   readonly out: SearchState[];
-}): void => {
-  const { st, itemId, preserveSoleItems, seen, out } = params;
-  const key = `${ITEM_PFX}${itemId}`;
-  const total = st.stock.get(key) ?? 0;
-  const list = st.damagedItems.get(itemId);
-  if (!list || list.length === 0) {
-    if (spendKey(st, key, 1, preserveSoleItems)) {
-      pushUniqueItemSpendBranch(st, itemId, seen, out);
-    }
-    return;
+}): boolean => {
+  const { child, itemIds, seen, out } = params;
+  const sig = itemsBinStateSignature(child, itemIds);
+  if (seen.has(sig)) {
+    return false;
   }
-  const cands = paretoMinimalQualifyingNonCellCandidates({ total, list, minCondition: 0, ignoreLowCond: false });
-  for (let i = 0; i < cands.length; i += 1) {
-    const child = i === cands.length - 1 ? st : cloneSearchState(st);
-    if (spendChosenNonCellCandidate({ s: child, itemId, cand: cands[i]!, preserveSoleItems })) {
-      pushUniqueItemSpendBranch(child, itemId, seen, out);
-    }
+  if (out.length >= MAX_ITEM_SPEND_BRANCHES) {
+    return true;
   }
+  seen.add(sig);
+  out.push(child);
+  return false;
 };
 
-const spendDualNonCellBranches = (
-  s: SearchState,
-  itemId: string,
-  amount: number,
-  preserveSoleItems: ReadonlySet<string> | undefined,
-): SearchState[] => {
-  const units = Math.round(amount);
-  let states: SearchState[] = [s];
-  for (let u = 0; u < units && states.length > 0; u += 1) {
-    const nextStates: SearchState[] = [];
-    const seen = new Set<string>();
-    for (const st of states) {
-      expandSingleDualNonCellState({ st, itemId, preserveSoleItems, seen, out: nextStates });
-    }
-    states = nextStates;
+interface FrontierSpendEntry {
+  readonly st: SearchState;
+  readonly rem: number;
+}
+
+const pushUniqueFrontierSpendEntry = (params: {
+  readonly entry: FrontierSpendEntry;
+  readonly itemIds: readonly string[];
+  readonly seen: Set<string>;
+  readonly out: FrontierSpendEntry[];
+}): boolean => {
+  const { entry, itemIds, seen, out } = params;
+  const sig = `${entry.rem}|${itemsBinStateSignature(entry.st, itemIds)}`;
+  if (seen.has(sig)) {
+    return false;
   }
-  return states;
+  if (out.length >= MAX_ITEM_SPEND_BRANCHES) {
+    return true;
+  }
+  seen.add(sig);
+  out.push(entry);
+  return false;
 };
 
 const isDualRoleNonCellItem = (s: SearchState, itemId: string): boolean => {
@@ -2064,41 +2002,241 @@ const isDualRoleNonCellItem = (s: SearchState, itemId: string): boolean => {
   );
 };
 
-const spendKeyBranches = (
-  s: SearchState,
-  key: string,
-  amount: number,
-  preserveSoleItems: ReadonlySet<string> | undefined,
-): SearchState[] => {
-  if (!key.startsWith(ITEM_PFX) || amount <= EPSILON) {
-    return spendKey(s, key, amount, preserveSoleItems) ? [s] : [];
+const prepareFrontierCellSpendEntry = (params: {
+  readonly st: SearchState;
+  readonly key: string;
+  readonly itemId: string;
+  readonly amount: number;
+  readonly have: number;
+  readonly list: readonly ConsumableCellBin[];
+  readonly preserveSoleItems: ReadonlySet<string> | undefined;
+}): FrontierSpendEntry | undefined => {
+  const { st, key, itemId, amount, have, list, preserveSoleItems } = params;
+  const totalCells = totalCellBinCount(list);
+  const untracked = totalCells === Number.POSITIVE_INFINITY ? 0 : Math.max(0, have - totalCells);
+  const spendUntracked = Math.min(amount, untracked);
+  if (spendUntracked > EPSILON) {
+    if (
+      !spendKeyWithOptions({
+        s: st,
+        key,
+        amount: spendUntracked,
+        preserveSoleItems,
+        skipDropDamagedPreference: false,
+        skipCellAndDamageClamp: true,
+      })
+    ) {
+      return undefined;
+    }
+    clampMapBins(st.damagedItems, itemId, st.stock.get(key) ?? 0, (a, b) => a.condition - b.condition);
   }
-  const have = s.stock.get(key) ?? 0;
+  const remAmount = amount - spendUntracked;
+  if (remAmount <= EPSILON) {
+    return { st, rem: 0 };
+  }
+  if (list.length <= 1) {
+    return spendKey(st, key, remAmount, preserveSoleItems) ? { st, rem: 0 } : undefined;
+  }
+  return { st, rem: Math.round(remAmount) };
+};
+
+const prepareFrontierItemSpendEntry = (params: {
+  readonly st: SearchState;
+  readonly key: string;
+  readonly itemId: string;
+  readonly amount: number;
+  readonly preserveSoleItems: ReadonlySet<string> | undefined;
+}): FrontierSpendEntry | undefined => {
+  const { st, key, itemId, amount, preserveSoleItems } = params;
+  const have = st.stock.get(key) ?? 0;
   if (have === Number.POSITIVE_INFINITY) {
-    return [s];
+    return { st, rem: 0 };
   }
-  const itemId = key.slice(ITEM_PFX.length);
   const minKeep = preserveSoleItems?.has(itemId) ? 1 : 0;
   if (have - amount < minKeep - EPSILON) {
-    return [];
+    return undefined;
   }
-  if ((s.consumableCells.get(itemId)?.length ?? 0) > 0) {
-    return spendItemFromCellsBranches({ s, itemId, amount, have, preserveSoleItems });
+  const list = st.consumableCells.get(itemId);
+  if (list && list.length > 0) {
+    return prepareFrontierCellSpendEntry({ st, key, itemId, amount, have, list, preserveSoleItems });
   }
-  if (isDualRoleNonCellItem(s, itemId)) {
-    return spendDualNonCellBranches(s, itemId, amount, preserveSoleItems);
+  if (isDualRoleNonCellItem(st, itemId)) {
+    return { st, rem: Math.round(amount) };
   }
-  return spendKey(s, key, amount, preserveSoleItems) ? [s] : [];
+  return spendKey(st, key, amount, preserveSoleItems) ? { st, rem: 0 } : undefined;
 };
+
+const expandFrontierSingleCellUnit = (params: {
+  readonly entry: FrontierSpendEntry;
+  readonly itemId: string;
+  readonly preserveSoleItems: ReadonlySet<string> | undefined;
+  readonly trackedItemIds: readonly string[];
+  readonly seen: Set<string>;
+  readonly out: FrontierSpendEntry[];
+}): boolean => {
+  const { entry, itemId, preserveSoleItems, trackedItemIds, seen, out } = params;
+  const list = entry.st.consumableCells.get(itemId) ?? [];
+  const cands = paretoMinimalQualifyingCellBins(list, 0, Boolean(entry.st.dropDamagedOnSpend?.has(itemId)));
+  for (let i = 0; i < cands.length; i += 1) {
+    const child = i === cands.length - 1 ? entry.st : cloneSearchState(entry.st);
+    if (
+      spendChosenCellBinForItem({ s: child, itemId, chosen: cands[i]!, preserveSoleItems }) &&
+      pushUniqueFrontierSpendEntry({
+        entry: { st: child, rem: entry.rem - 1 },
+        itemIds: trackedItemIds,
+        seen,
+        out,
+      })
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const expandFrontierSingleDualNonCellUnit = (params: {
+  readonly entry: FrontierSpendEntry;
+  readonly itemId: string;
+  readonly preserveSoleItems: ReadonlySet<string> | undefined;
+  readonly trackedItemIds: readonly string[];
+  readonly seen: Set<string>;
+  readonly out: FrontierSpendEntry[];
+}): boolean => {
+  const { entry, itemId, preserveSoleItems, trackedItemIds, seen, out } = params;
+  const key = `${ITEM_PFX}${itemId}`;
+  const total = entry.st.stock.get(key) ?? 0;
+  const list = entry.st.damagedItems.get(itemId);
+  if (!list || list.length === 0) {
+    if (spendKey(entry.st, key, 1, preserveSoleItems)) {
+      return pushUniqueFrontierSpendEntry({
+        entry: { st: entry.st, rem: entry.rem - 1 },
+        itemIds: trackedItemIds,
+        seen,
+        out,
+      });
+    }
+    return false;
+  }
+  const cands = paretoMinimalQualifyingNonCellCandidates({ total, list, minCondition: 0, ignoreLowCond: false });
+  for (let i = 0; i < cands.length; i += 1) {
+    const child = i === cands.length - 1 ? entry.st : cloneSearchState(entry.st);
+    if (
+      spendChosenNonCellCandidate({ s: child, itemId, cand: cands[i]!, preserveSoleItems }) &&
+      pushUniqueFrontierSpendEntry({
+        entry: { st: child, rem: entry.rem - 1 },
+        itemIds: trackedItemIds,
+        seen,
+        out,
+      })
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const stepFrontierItemUnit = (params: {
+  readonly entries: readonly FrontierSpendEntry[];
+  readonly itemId: string;
+  readonly preserveSoleItems: ReadonlySet<string> | undefined;
+  readonly trackedItemIds: readonly string[];
+  readonly onTruncated?: (() => void) | undefined;
+}): FrontierSpendEntry[] => {
+  const { entries, itemId, preserveSoleItems, trackedItemIds, onTruncated } = params;
+  const nextEntries: FrontierSpendEntry[] = [];
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    if (entry.rem <= 0) {
+      if (pushUniqueFrontierSpendEntry({ entry, itemIds: trackedItemIds, seen, out: nextEntries })) {
+        onTruncated?.();
+        return nextEntries;
+      }
+      continue;
+    }
+    const truncated =
+      (entry.st.consumableCells.get(itemId)?.length ?? 0) > 0
+        ? expandFrontierSingleCellUnit({ entry, itemId, preserveSoleItems, trackedItemIds, seen, out: nextEntries })
+        : expandFrontierSingleDualNonCellUnit({
+            entry,
+            itemId,
+            preserveSoleItems,
+            trackedItemIds,
+            seen,
+            out: nextEntries,
+          });
+    if (truncated) {
+      onTruncated?.();
+      return nextEntries;
+    }
+  }
+  return nextEntries;
+};
+
+const spendKeyOnFrontier = (params: {
+  readonly states: SearchState[];
+  readonly key: string;
+  readonly amount: number;
+  readonly preserveSoleItems: ReadonlySet<string> | undefined;
+  readonly trackedItemIds: readonly string[];
+  readonly onTruncated?: (() => void) | undefined;
+}): SearchState[] => {
+  const { states, key, amount, preserveSoleItems, trackedItemIds, onTruncated } = params;
+  if (!key.startsWith(ITEM_PFX) || amount <= EPSILON) {
+    return states.filter((st) => spendKey(st, key, amount, preserveSoleItems));
+  }
+  const itemId = key.slice(ITEM_PFX.length);
+  let entries: FrontierSpendEntry[] = [];
+  for (const st of states) {
+    const prepared = prepareFrontierItemSpendEntry({ st, key, itemId, amount, preserveSoleItems });
+    if (prepared) {
+      entries.push(prepared);
+    }
+  }
+  while (entries.length > 0 && entries.some((e) => e.rem > 0)) {
+    entries = stepFrontierItemUnit({ entries, itemId, preserveSoleItems, trackedItemIds, onTruncated });
+  }
+  return entries.map((e) => e.st);
+};
+
+const spendKeyBranches = (params: {
+  readonly s: SearchState;
+  readonly key: string;
+  readonly amount: number;
+  readonly preserveSoleItems: ReadonlySet<string> | undefined;
+  readonly onTruncated?: (() => void) | undefined;
+}): SearchState[] =>
+  spendKeyOnFrontier({
+    states: [params.s],
+    key: params.key,
+    amount: params.amount,
+    preserveSoleItems: params.preserveSoleItems,
+    trackedItemIds: params.key.startsWith(ITEM_PFX) ? [params.key.slice(ITEM_PFX.length)] : [],
+    onTruncated: params.onTruncated,
+  });
 
 const spendInputsBranches = (
   baseState: SearchState,
   inputs: readonly ResourceAmount[],
   preserveSoleItems: ReadonlySet<string> | undefined,
+  onTruncated?: (() => void) | undefined,
 ): SearchState[] => {
   let states: SearchState[] = [cloneSearchState(baseState)];
+  const trackedItemIds: string[] = [];
   for (const inp of inputs) {
-    states = states.flatMap((st) => spendKeyBranches(st, inp.key, inp.amount, preserveSoleItems));
+    if (inp.key.startsWith(ITEM_PFX)) {
+      const itemId = inp.key.slice(ITEM_PFX.length);
+      if (!trackedItemIds.includes(itemId)) {
+        trackedItemIds.push(itemId);
+      }
+    }
+    states = spendKeyOnFrontier({
+      states,
+      key: inp.key,
+      amount: inp.amount,
+      preserveSoleItems,
+      trackedItemIds,
+      onTruncated,
+    });
     if (states.length === 0) {
       return [];
     }
@@ -2170,12 +2308,22 @@ const collectServicePartMinsByItem = (unrepaired: readonly PowerWitnessServiceNo
   return byItem;
 };
 
-const spendServicePartStepUnique = (states: SearchState[], itemId: string, minCond: number): SearchState[] => {
+const spendServicePartStepUnique = (params: {
+  readonly states: SearchState[];
+  readonly itemId: string;
+  readonly minCond: number;
+  readonly trackedItemIds: readonly string[];
+  readonly onTruncated?: (() => void) | undefined;
+}): SearchState[] => {
+  const { states, itemId, minCond, trackedItemIds, onTruncated } = params;
   const nextStates: SearchState[] = [];
   const seen = new Set<string>();
   for (const st of states) {
     for (const ch of spendServicePartBranches(st, itemId, minCond)) {
-      pushUniqueItemSpendBranch(ch, itemId, seen, nextStates);
+      if (pushUniqueItemSpendBranch({ child: ch, itemIds: trackedItemIds, seen, out: nextStates })) {
+        onTruncated?.();
+        return nextStates;
+      }
     }
   }
   return nextStates;
@@ -2184,14 +2332,17 @@ const spendServicePartStepUnique = (states: SearchState[], itemId: string, minCo
 const applyWitnessServiceRepairBranches = (
   baseState: SearchState,
   unrepaired: readonly PowerWitnessServiceNode[],
+  onTruncated?: (() => void) | undefined,
 ): SearchState[] => {
   const byItem = collectServicePartMinsByItem(unrepaired);
   let states: SearchState[] = [cloneSearchState(baseState)];
+  const trackedItemIds: string[] = [];
   for (const [itemId, mins] of byItem) {
+    trackedItemIds.push(itemId);
     // Match smallest required thresholds to lowest qualifying copies first so residual conditions stay maximal.
     mins.sort((a, b) => a - b);
     for (const minCond of mins) {
-      states = spendServicePartStepUnique(states, itemId, minCond);
+      states = spendServicePartStepUnique({ states, itemId, minCond, trackedItemIds, onTruncated });
       if (states.length === 0) {
         return [];
       }
@@ -2600,8 +2751,11 @@ const tryAppendMachineWitnessBranch = (params: {
     });
     return isCableFragileZeroCostWitness(env.index, w) ? 'added' : 'zero_cost';
   }
+  const onTruncated = (): void => {
+    env.powerBindingTruncated = true;
+  };
   if (w.isZeroPowerResourceInfinite) {
-    const repairedStates = applyWitnessServiceRepairBranches(postSpend, unrepaired);
+    const repairedStates = applyWitnessServiceRepairBranches(postSpend, unrepaired, onTruncated);
     if (repairedStates.length === 0) {
       return 'none';
     }
@@ -2630,7 +2784,8 @@ const tryAppendMachineWitnessBranch = (params: {
   if (results.length === 0) {
     return 'none';
   }
-  const repairedBase = unrepaired.length > 0 ? applyWitnessServiceRepairBranches(postSpend, unrepaired) : [postSpend];
+  const repairedBase =
+    unrepaired.length > 0 ? applyWitnessServiceRepairBranches(postSpend, unrepaired, onTruncated) : [postSpend];
   if (repairedBase.length === 0) {
     return 'none';
   }
@@ -7075,7 +7230,9 @@ const executeSingleOp = (env: InternalEnv, s: SearchState, op: ConstructiveOp): 
     return [];
   }
   const allInputsInfinite = op.inputs.every((inp) => (s.stock.get(inp.key) ?? 0) === Number.POSITIVE_INFINITY);
-  const postSpends = spendInputsBranches(s, op.inputs, state.preserveSoleItems);
+  const postSpends = spendInputsBranches(s, op.inputs, state.preserveSoleItems, () => {
+    env.powerBindingTruncated = true;
+  });
   if (postSpends.length === 0) {
     return [];
   }
@@ -7132,7 +7289,15 @@ const tryApplyEmbeddedDonorOp = (params: {
   if (clonedDonor.remainingCount !== Number.POSITIVE_INFINITY) {
     clonedDonor.remainingCount = Math.max(0, clonedDonor.remainingCount - 1);
   }
-  const spentStates = spendKeyBranches(base, `${ITEM_PFX}${donor.item}`, 1, state.preserveSoleItems);
+  const spentStates = spendKeyBranches({
+    s: base,
+    key: `${ITEM_PFX}${donor.item}`,
+    amount: 1,
+    preserveSoleItems: state.preserveSoleItems,
+    onTruncated: () => {
+      env.powerBindingTruncated = true;
+    },
+  });
   const out: SearchState[] = [];
   const role = opKind === 'disassembly' ? def.disassembly?.skill : def.salvageLiquidRecovery?.skill;
   const skillLvl =
@@ -7252,6 +7417,7 @@ const computeChargedCellOutcome = (params: {
 };
 
 const emitZeroCostChargerBranches = (params: {
+  readonly env: InternalEnv;
   readonly s: SearchState;
   readonly unrepaired: readonly PowerWitnessServiceNode[];
   readonly cId: string;
@@ -7260,9 +7426,13 @@ const emitZeroCostChargerBranches = (params: {
   readonly bin: ConsumableCellBin;
   readonly out: SearchState[];
 }): void => {
-  const { s, unrepaired, cId, capacity, capEnergy, bin, out } = params;
+  const { env, s, unrepaired, cId, capacity, capEnergy, bin, out } = params;
   const repairedStates =
-    unrepaired.length === 0 ? [cloneSearchState(s)] : applyWitnessServiceRepairBranches(s, unrepaired);
+    unrepaired.length === 0
+      ? [cloneSearchState(s)]
+      : applyWitnessServiceRepairBranches(s, unrepaired, () => {
+          env.powerBindingTruncated = true;
+        });
   for (const next of repairedStates) {
     if (
       replaceCellCharge({
@@ -7299,7 +7469,7 @@ const expandSingleChargerBinWitness = (params: {
   const unrepaired = unrepairedServiceNodes(s, w);
   const capEnergy = batteryCapacityMicrojoules(env.index.registry, cId);
   if (w.isZeroPowerResourceInfinite) {
-    emitZeroCostChargerBranches({ s, unrepaired, cId, capacity, capEnergy, bin, out });
+    emitZeroCostChargerBranches({ env, s, unrepaired, cId, capacity, capEnergy, bin, out });
     return;
   }
   const { results, truncated } = simulatePowerWitnessAlternativesForDuration({
@@ -7314,7 +7484,12 @@ const expandSingleChargerBinWitness = (params: {
   if (truncated) {
     env.powerBindingTruncated = true;
   }
-  const repairedBase = unrepaired.length > 0 ? applyWitnessServiceRepairBranches(s, unrepaired) : [s];
+  const repairedBase =
+    unrepaired.length > 0
+      ? applyWitnessServiceRepairBranches(s, unrepaired, () => {
+          env.powerBindingTruncated = true;
+        })
+      : [s];
   if (repairedBase.length === 0) {
     return;
   }
@@ -8392,7 +8567,9 @@ const canExecuteTargetRecipeCombo = (params: {
   if (!hasSufficientInputsInState(s, inputs, state.preserveSoleItems)) {
     return false;
   }
-  const postSpends = spendInputsBranches(s, inputs, state.preserveSoleItems);
+  const postSpends = spendInputsBranches(s, inputs, state.preserveSoleItems, () => {
+    env.powerBindingTruncated = true;
+  });
   return postSpends.some((postSpend) =>
     canExecuteTargetRecipePostSpend({ env, postSpend, targetRecipe, repair, hasDamaged }),
   );
@@ -11087,7 +11264,9 @@ const evalIntermediateRecipePostSpend = (
   let evalStates: SearchState[] = [s];
   let spentInputs = false;
   if (canConflict && hasSufficientInputsInState(s, op.inputs, env.state.preserveSoleItems)) {
-    const postSpends = spendInputsBranches(s, op.inputs, env.state.preserveSoleItems);
+    const postSpends = spendInputsBranches(s, op.inputs, env.state.preserveSoleItems, () => {
+      env.powerBindingTruncated = true;
+    });
     if (postSpends.length > 0) {
       evalStates = postSpends;
       spentInputs = true;
@@ -12645,9 +12824,10 @@ export const solveConstructiveMaxTarget = (query: ConstructiveQuery): Constructi
     return { value: best, unproven: false };
   }
 
+  const hasTruncation = (): boolean => cone.truncatedCombinations || env.powerBindingTruncated === true;
   const duals = createDualEvaluator(env, cone.targetWeights);
   const rootUb = duals.upperBound(root);
-  if (!cone.truncatedCombinations && isMaxTargetPrunedByBound(query, rootUb, best)) {
+  if (!hasTruncation() && isMaxTargetPrunedByBound(query, rootUb, best)) {
     return { value: best, unproven: false };
   }
 
@@ -12656,11 +12836,7 @@ export const solveConstructiveMaxTarget = (query: ConstructiveQuery): Constructi
     best,
     runMaxTargetGreedy({ env, deficitIndex, root, uncontestedOps, contestedOps, goal: query.goal }),
   );
-  if (
-    best >= query.goal ||
-    best === Number.POSITIVE_INFINITY ||
-    (!cone.truncatedCombinations && rootUb <= best + DUAL_TOL)
-  ) {
+  if (best >= query.goal || best === Number.POSITIVE_INFINITY || (!hasTruncation() && rootUb <= best + DUAL_TOL)) {
     return { value: best, unproven: false };
   }
 
@@ -15418,7 +15594,9 @@ const trySpendComboForDeficit = (
   if (!allAffordable) {
     return [];
   }
-  const postSpends = spendInputsBranches(s, combo, preserveSoleItems);
+  const postSpends = spendInputsBranches(s, combo, preserveSoleItems, () => {
+    env.powerBindingTruncated = true;
+  });
   if (postSpends.length === 0) {
     for (const inp of combo) {
       addSeed(inp.key);

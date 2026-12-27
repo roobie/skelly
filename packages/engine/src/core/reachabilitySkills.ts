@@ -2626,6 +2626,17 @@ const paretoMinimalQualifyingPoolCellBins = (
       kept.push(cand);
     }
   }
+  kept.sort((a, b) => {
+    const chargeDiff = (a.energyMicrojoules ?? a.charge) - (b.energyMicrojoules ?? b.charge);
+    if (chargeDiff !== 0) {
+      return chargeDiff;
+    }
+    const maxDiff = poolCellBinCondMax(a) - poolCellBinCondMax(b);
+    if (maxDiff !== 0) {
+      return maxDiff;
+    }
+    return poolCellBinCondMin(b) - poolCellBinCondMin(a);
+  });
   return kept;
 };
 
@@ -2642,6 +2653,11 @@ const poolItemBinStateSignature = (pool: MutableFinitePool, itemId: string): str
     .join(',');
   return `${cells}|${dmgs}`;
 };
+
+const poolItemsBinStateSignature = (pool: MutableFinitePool, itemIds: readonly string[]): string =>
+  itemIds.length === 1
+    ? poolItemBinStateSignature(pool, itemIds[0]!)
+    : itemIds.map((id) => `${id}=${poolItemBinStateSignature(pool, id)}`).join(';');
 
 const spendChosenPoolCellBinForItem = (pool: MutableFinitePool, itemId: string, chosen: ConsumableCellBin): boolean => {
   const list = pool.consumableCells.get(itemId);
@@ -2773,135 +2789,212 @@ const totalPoolCellBinCount = (list: readonly ConsumableCellBin[]): number => {
   return total;
 };
 
-const pushUniquePoolSpendBranch = (
-  child: MutableFinitePool,
-  itemId: string,
-  seen: Set<string>,
-  out: MutableFinitePool[],
-): void => {
+interface PoolFrontierSpendEntry {
+  readonly pool: MutableFinitePool;
+  readonly rem: number;
+}
+
+const pushUniquePoolFrontierSpendEntry = (params: {
+  readonly entry: PoolFrontierSpendEntry;
+  readonly itemIds: readonly string[];
+  readonly seen: Set<string>;
+  readonly out: PoolFrontierSpendEntry[];
+}): boolean => {
+  const { entry, itemIds, seen, out } = params;
+  const sig = `${entry.rem}|${poolItemsBinStateSignature(entry.pool, itemIds)}`;
+  if (seen.has(sig)) {
+    return false;
+  }
   if (out.length >= MAX_POOL_ITEM_SPEND_BRANCHES) {
-    return;
+    return true;
   }
-  const sig = poolItemBinStateSignature(child, itemId);
-  if (!seen.has(sig)) {
-    seen.add(sig);
-    out.push(child);
-  }
+  seen.add(sig);
+  out.push(entry);
+  return false;
 };
 
-const spendSinglePoolCellUnitStep = (pools: MutableFinitePool[], itemId: string): MutableFinitePool[] => {
-  const nextPools: MutableFinitePool[] = [];
-  const seen = new Set<string>();
-  for (const p of pools) {
-    const list = p.consumableCells.get(itemId) ?? [];
-    const cands = paretoMinimalQualifyingPoolCellBins(list, 0, Boolean(p.dropDamagedOnSpend?.has(itemId)));
-    for (let i = 0; i < cands.length; i += 1) {
-      const child = i === cands.length - 1 ? p : cloneFinitePool(p);
-      if (spendChosenPoolCellBinForItem(child, itemId, cands[i]!)) {
-        pushUniquePoolSpendBranch(child, itemId, seen, nextPools);
-      }
-    }
-  }
-  return nextPools;
+const isDualRolePoolNonCellItem = (pool: MutableFinitePool, itemId: string): boolean => {
+  const dmgList = pool.damagedItems.get(itemId);
+  return Boolean(
+    dmgList && dmgList.length > 0 && !pool.dropDamagedOnSpend?.has(itemId) && pool.serviceConditionItems?.has(itemId),
+  );
 };
 
-const spendPoolItemFromCellsBranches = (
-  pool: MutableFinitePool,
-  itemId: string,
-  amount: number,
-  have: number,
-): MutableFinitePool[] => {
-  const list = pool.consumableCells.get(itemId);
-  if (!list || list.length === 0) {
-    return spendPoolItem(pool, itemId, amount) ? [pool] : [];
-  }
-  const totalCells = totalPoolCellBinCount(list);
+const preparePoolFrontierCellSpendEntry = (params: {
+  readonly pool: MutableFinitePool;
+  readonly itemId: string;
+  readonly amount: number;
+  readonly have: number;
+  readonly cellList: readonly ConsumableCellBin[];
+}): PoolFrontierSpendEntry | undefined => {
+  const { pool, itemId, amount, have, cellList } = params;
+  const totalCells = totalPoolCellBinCount(cellList);
   const untracked = totalCells === Number.POSITIVE_INFINITY ? 0 : Math.max(0, have - totalCells);
   const spendUntracked = Math.min(amount, untracked);
   if (spendUntracked > EPSILON) {
     if (!spendPoolItemUnclamped(pool, itemId, spendUntracked)) {
-      return [];
+      return undefined;
     }
     clampDamagedItemsToStock(pool, itemId);
   }
   const remAmount = amount - spendUntracked;
   if (remAmount <= EPSILON) {
-    return [pool];
+    return { pool, rem: 0 };
   }
-  if (list.length <= 1) {
-    return spendPoolItem(pool, itemId, remAmount) ? [pool] : [];
+  if (cellList.length <= 1) {
+    return spendPoolItem(pool, itemId, remAmount) ? { pool, rem: 0 } : undefined;
   }
-  const units = Math.round(remAmount);
-  let pools: MutableFinitePool[] = [pool];
-  for (let u = 0; u < units && pools.length > 0; u += 1) {
-    pools = spendSinglePoolCellUnitStep(pools, itemId);
-  }
-  return pools;
+  return { pool, rem: Math.round(remAmount) };
 };
 
-const expandSinglePoolDualNonCellState = (
-  p: MutableFinitePool,
+const preparePoolFrontierSpendEntry = (
+  pool: MutableFinitePool,
   itemId: string,
-  seen: Set<string>,
-  out: MutableFinitePool[],
-): void => {
-  const total = p.stock.get(itemId) ?? 0;
-  const list = p.damagedItems.get(itemId);
-  if (!list || list.length === 0) {
-    if (spendPoolItem(p, itemId, 1)) {
-      pushUniquePoolSpendBranch(p, itemId, seen, out);
-    }
-    return;
-  }
-  const cands = paretoMinimalQualifyingPoolNonCellCandidates({ total, list, minCondition: 0, ignoreLowCond: false });
-  for (let i = 0; i < cands.length; i += 1) {
-    const child = i === cands.length - 1 ? p : cloneFinitePool(p);
-    if (spendChosenPoolNonCellCandidate(child, itemId, cands[i]!)) {
-      pushUniquePoolSpendBranch(child, itemId, seen, out);
-    }
-  }
-};
-
-const spendSinglePoolDualNonCellUnitStep = (pools: MutableFinitePool[], itemId: string): MutableFinitePool[] => {
-  const nextPools: MutableFinitePool[] = [];
-  const seen = new Set<string>();
-  for (const p of pools) {
-    expandSinglePoolDualNonCellState(p, itemId, seen, nextPools);
-  }
-  return nextPools;
-};
-
-const spendPoolItemBranches = (pool: MutableFinitePool, itemId: string, amount: number): MutableFinitePool[] => {
-  if (amount <= EPSILON) {
-    return [pool];
-  }
+  amount: number,
+): PoolFrontierSpendEntry | undefined => {
   const have = pool.stock.get(itemId) ?? 0;
   if (have === Number.POSITIVE_INFINITY) {
-    return [pool];
+    return { pool, rem: 0 };
   }
   if (have < amount - EPSILON) {
-    return [];
+    return undefined;
   }
   const cellList = pool.consumableCells.get(itemId);
   if (cellList && cellList.length > 0) {
-    return spendPoolItemFromCellsBranches(pool, itemId, amount, have);
+    return preparePoolFrontierCellSpendEntry({ pool, itemId, amount, have, cellList });
   }
-  const dmgList = pool.damagedItems.get(itemId);
-  if (
-    dmgList &&
-    dmgList.length > 0 &&
-    !pool.dropDamagedOnSpend?.has(itemId) &&
-    pool.serviceConditionItems?.has(itemId)
-  ) {
-    const units = Math.round(amount);
-    let pools: MutableFinitePool[] = [pool];
-    for (let u = 0; u < units && pools.length > 0; u += 1) {
-      pools = spendSinglePoolDualNonCellUnitStep(pools, itemId);
+  if (isDualRolePoolNonCellItem(pool, itemId)) {
+    return { pool, rem: Math.round(amount) };
+  }
+  return spendPoolItem(pool, itemId, amount) ? { pool, rem: 0 } : undefined;
+};
+
+const expandPoolFrontierSingleCellUnit = (params: {
+  readonly entry: PoolFrontierSpendEntry;
+  readonly itemId: string;
+  readonly trackedItemIds: readonly string[];
+  readonly seen: Set<string>;
+  readonly out: PoolFrontierSpendEntry[];
+}): boolean => {
+  const { entry, itemId, trackedItemIds, seen, out } = params;
+  const list = entry.pool.consumableCells.get(itemId) ?? [];
+  const cands = paretoMinimalQualifyingPoolCellBins(list, 0, Boolean(entry.pool.dropDamagedOnSpend?.has(itemId)));
+  for (let i = 0; i < cands.length; i += 1) {
+    const child = i === cands.length - 1 ? entry.pool : cloneFinitePool(entry.pool);
+    if (
+      spendChosenPoolCellBinForItem(child, itemId, cands[i]!) &&
+      pushUniquePoolFrontierSpendEntry({
+        entry: { pool: child, rem: entry.rem - 1 },
+        itemIds: trackedItemIds,
+        seen,
+        out,
+      })
+    ) {
+      return true;
     }
+  }
+  return false;
+};
+
+const expandPoolFrontierSingleDualNonCellUnit = (params: {
+  readonly entry: PoolFrontierSpendEntry;
+  readonly itemId: string;
+  readonly trackedItemIds: readonly string[];
+  readonly seen: Set<string>;
+  readonly out: PoolFrontierSpendEntry[];
+}): boolean => {
+  const { entry, itemId, trackedItemIds, seen, out } = params;
+  const total = entry.pool.stock.get(itemId) ?? 0;
+  const list = entry.pool.damagedItems.get(itemId);
+  if (!list || list.length === 0) {
+    if (spendPoolItem(entry.pool, itemId, 1)) {
+      return pushUniquePoolFrontierSpendEntry({
+        entry: { pool: entry.pool, rem: entry.rem - 1 },
+        itemIds: trackedItemIds,
+        seen,
+        out,
+      });
+    }
+    return false;
+  }
+  const cands = paretoMinimalQualifyingPoolNonCellCandidates({ total, list, minCondition: 0, ignoreLowCond: false });
+  for (let i = 0; i < cands.length; i += 1) {
+    const child = i === cands.length - 1 ? entry.pool : cloneFinitePool(entry.pool);
+    if (
+      spendChosenPoolNonCellCandidate(child, itemId, cands[i]!) &&
+      pushUniquePoolFrontierSpendEntry({
+        entry: { pool: child, rem: entry.rem - 1 },
+        itemIds: trackedItemIds,
+        seen,
+        out,
+      })
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const stepPoolFrontierItemUnit = (params: {
+  readonly entries: readonly PoolFrontierSpendEntry[];
+  readonly itemId: string;
+  readonly trackedItemIds: readonly string[];
+  readonly onTruncated?: (() => void) | undefined;
+}): PoolFrontierSpendEntry[] => {
+  const { entries, itemId, trackedItemIds, onTruncated } = params;
+  const nextEntries: PoolFrontierSpendEntry[] = [];
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    if (entry.rem <= 0) {
+      if (pushUniquePoolFrontierSpendEntry({ entry, itemIds: trackedItemIds, seen, out: nextEntries })) {
+        onTruncated?.();
+        return nextEntries;
+      }
+      continue;
+    }
+    const truncated =
+      (entry.pool.consumableCells.get(itemId)?.length ?? 0) > 0
+        ? expandPoolFrontierSingleCellUnit({ entry, itemId, trackedItemIds, seen, out: nextEntries })
+        : expandPoolFrontierSingleDualNonCellUnit({ entry, itemId, trackedItemIds, seen, out: nextEntries });
+    if (truncated) {
+      onTruncated?.();
+      return nextEntries;
+    }
+  }
+  return nextEntries;
+};
+
+const spendPoolItemOnFrontier = (params: {
+  readonly pools: MutableFinitePool[];
+  readonly itemId: string;
+  readonly amount: number;
+  readonly trackedItemIds: readonly string[];
+  readonly onTruncated?: (() => void) | undefined;
+}): MutableFinitePool[] => {
+  const { pools, itemId, amount, trackedItemIds, onTruncated } = params;
+  if (amount <= EPSILON) {
     return pools;
   }
-  return spendPoolItem(pool, itemId, amount) ? [pool] : [];
+  let entries: PoolFrontierSpendEntry[] = [];
+  for (const pool of pools) {
+    const prepared = preparePoolFrontierSpendEntry(pool, itemId, amount);
+    if (prepared) {
+      entries.push(prepared);
+    }
+  }
+  while (entries.length > 0 && entries.some((e) => e.rem > 0)) {
+    entries = stepPoolFrontierItemUnit({ entries, itemId, trackedItemIds, onTruncated });
+  }
+  return entries.map((e) => e.pool);
 };
+
+const spendPoolItemBranches = (
+  pool: MutableFinitePool,
+  itemId: string,
+  amount: number,
+  onTruncated?: (() => void) | undefined,
+): MutableFinitePool[] =>
+  spendPoolItemOnFrontier({ pools: [pool], itemId, amount, trackedItemIds: [itemId], onTruncated });
 
 const poolItemSpendHasAmbiguousBins = (pool: MutableFinitePool, itemId: string): boolean => {
   const have = pool.stock.get(itemId) ?? 0;
@@ -2933,20 +3026,28 @@ const collectPoolServicePartMinsByItem = (unrepaired: readonly PowerWitnessServi
   return byItem;
 };
 
-const spendPoolServicePartStepUnique = (
-  branches: PoolServiceRepairBranch[],
-  itemId: string,
-  minCond: number,
-): PoolServiceRepairBranch[] => {
+const spendPoolServicePartStepUnique = (params: {
+  readonly branches: PoolServiceRepairBranch[];
+  readonly itemId: string;
+  readonly minCond: number;
+  readonly trackedItemIds: readonly string[];
+  readonly onTruncated?: (() => void) | undefined;
+}): PoolServiceRepairBranch[] => {
+  const { branches, itemId, minCond, trackedItemIds, onTruncated } = params;
   const nextBranches: PoolServiceRepairBranch[] = [];
   const seen = new Set<string>();
   for (const br of branches) {
     for (const ch of spendPoolServicePartBranches(br, itemId, minCond)) {
-      const sig = poolItemBinStateSignature(ch.pool, itemId);
-      if (!seen.has(sig) && nextBranches.length < MAX_POOL_ITEM_SPEND_BRANCHES) {
-        seen.add(sig);
-        nextBranches.push(ch);
+      const sig = poolItemsBinStateSignature(ch.pool, trackedItemIds);
+      if (seen.has(sig)) {
+        continue;
       }
+      if (nextBranches.length >= MAX_POOL_ITEM_SPEND_BRANCHES) {
+        onTruncated?.();
+        return nextBranches;
+      }
+      seen.add(sig);
+      nextBranches.push(ch);
     }
   }
   return nextBranches;
@@ -2955,13 +3056,16 @@ const spendPoolServicePartStepUnique = (
 const applyWitnessServiceRepairToPoolBranches = (
   basePool: MutableFinitePool,
   unrepaired: readonly PowerWitnessServiceNode[],
+  onTruncated?: (() => void) | undefined,
 ): PoolServiceRepairBranch[] => {
   const byItem = collectPoolServicePartMinsByItem(unrepaired);
   let branches: PoolServiceRepairBranch[] = [{ pool: cloneFinitePool(basePool), spentCellBins: [] }];
+  const trackedItemIds: string[] = [];
   for (const [itemId, mins] of byItem) {
+    trackedItemIds.push(itemId);
     mins.sort((a, b) => a - b);
     for (const minCond of mins) {
-      branches = spendPoolServicePartStepUnique(branches, itemId, minCond);
+      branches = spendPoolServicePartStepUnique({ branches, itemId, minCond, trackedItemIds, onTruncated });
       if (branches.length === 0) {
         return [];
       }
@@ -6187,13 +6291,14 @@ const applyQualityMachineOutcomeToBranches = (params: {
   readonly branch: SkillQualityBranch;
   readonly furnId: string;
   readonly outcome: MachineRunOutcome;
+  readonly onPowerBindingTruncated?: (() => void) | undefined;
 }): SkillQualityBranch[] => {
-  const { index, state, branch, furnId, outcome } = params;
+  const { index, state, branch, furnId, outcome, onPowerBindingTruncated } = params;
   const hasService = outcome.repairedServiceNodes.length > 0;
   const paidMachines = new Map(branch.paidMachines);
   paidMachines.set(furnId, outcome.witness);
   const serviceBranches: PoolServiceRepairBranch[] = hasService
-    ? applyWitnessServiceRepairToPoolBranches(branch.pool, outcome.repairedServiceNodes)
+    ? applyWitnessServiceRepairToPoolBranches(branch.pool, outcome.repairedServiceNodes, onPowerBindingTruncated)
     : [{ pool: outcome.powerRes === undefined ? branch.pool : cloneFinitePool(branch.pool), spentCellBins: [] }];
   const out: SkillQualityBranch[] = [];
   for (const sr of serviceBranches) {
@@ -6264,7 +6369,16 @@ const appendQualityMachineOutcomesForFurniture = (params: {
     onPowerBindingTruncated,
   });
   for (const outcome of outcomes) {
-    nextBranches.push(...applyQualityMachineOutcomeToBranches({ index, state, branch, furnId, outcome }));
+    nextBranches.push(
+      ...applyQualityMachineOutcomeToBranches({
+        index,
+        state,
+        branch,
+        furnId,
+        outcome,
+        onPowerBindingTruncated,
+      }),
+    );
   }
 };
 
@@ -6357,10 +6471,11 @@ const seedInitialSkillQualityBranches = (
   postSpendPool: MutableFinitePool,
   sOpt: { readonly furnId: string | undefined },
   mRun: MachineRunOutcome,
+  onPowerBindingTruncated?: (() => void) | undefined,
 ): SkillQualityBranch[] => {
   const hasService = mRun.repairedServiceNodes.length > 0;
   const serviceBranches: PoolServiceRepairBranch[] = hasService
-    ? applyWitnessServiceRepairToPoolBranches(postSpendPool, mRun.repairedServiceNodes)
+    ? applyWitnessServiceRepairToPoolBranches(postSpendPool, mRun.repairedServiceNodes, onPowerBindingTruncated)
     : [{ pool: mRun.powerRes === undefined ? postSpendPool : cloneFinitePool(postSpendPool), spentCellBins: [] }];
   const initialPaidMachines = new Map<string, PowerGridWitness | undefined>();
   if (sOpt.furnId !== undefined) {
@@ -6411,7 +6526,7 @@ const appendOperatingPlansForMachineRun = (params: {
     plans,
     onPowerBindingTruncated,
   } = params;
-  let branches = seedInitialSkillQualityBranches(postSpendPool, sOpt, mRun);
+  let branches = seedInitialSkillQualityBranches(postSpendPool, sOpt, mRun, onPowerBindingTruncated);
   if (branches.length === 0) {
     return;
   }
@@ -8968,7 +9083,7 @@ export class SkillProgressionEngine {
     const repaired =
       unrepaired.length === 0
         ? [{ pool: cloneFinitePool(pool), spentCellBins: [] }]
-        : applyWitnessServiceRepairToPoolBranches(pool, unrepaired);
+        : applyWitnessServiceRepairToPoolBranches(pool, unrepaired, this.markPowerBindingTruncated);
     for (const br of repaired) {
       const spentKey = [...br.spentCellBins].sort(compareCodeUnits).join(',');
       const key = `${capEnergy === undefined ? canonNum(capacity) : `e${capEnergy}`}|inf|${svcKey}|${spentKey}`;
@@ -9077,7 +9192,7 @@ export class SkillProgressionEngine {
     const repaired =
       unrepaired.length === 0
         ? [{ pool: cloneFinitePool(pool), spentCellBins: [] }]
-        : applyWitnessServiceRepairToPoolBranches(pool, unrepaired);
+        : applyWitnessServiceRepairToPoolBranches(pool, unrepaired, this.markPowerBindingTruncated);
     for (const br of repaired) {
       const spentKey = [...br.spentCellBins].sort(compareCodeUnits).join(',');
       const key = `${toEnergyMicrojoules === undefined ? canonNum(nextCharge) : `e${toEnergyMicrojoules}`}|${powerRunResidualKey(res)}|${svcKey}|${spentKey}`;
@@ -10864,7 +10979,7 @@ export class SkillProgressionEngine {
   }): void {
     const { pool, prog, cone, state, itemId, def, pushChild } = params;
     if (def.serving?.empty !== undefined && cone.items.has(def.serving.empty)) {
-      for (const nextPool of spendPoolItemBranches(cloneFinitePool(pool), itemId, 1)) {
+      for (const nextPool of spendPoolItemBranches(cloneFinitePool(pool), itemId, 1, this.markPowerBindingTruncated)) {
         creditItemToPool({ index: this.index, pool: nextPool, itemId: def.serving.empty, count: 1, cone });
         pushChild({ nextProg: prog, nextPool, costDelta: 0.4 });
       }
@@ -10882,7 +10997,7 @@ export class SkillProgressionEngine {
         onPowerBindingTruncated: this.markPowerBindingTruncated,
       })
     ) {
-      for (const nextPool of spendPoolItemBranches(cloneFinitePool(pool), itemId, 1)) {
+      for (const nextPool of spendPoolItemBranches(cloneFinitePool(pool), itemId, 1, this.markPowerBindingTruncated)) {
         creditItemToPool({
           index: this.index,
           pool: nextPool,
@@ -11017,7 +11132,7 @@ export class SkillProgressionEngine {
     if (nextDonor.remainingCount !== Number.POSITIVE_INFINITY) {
       nextDonor.remainingCount -= 1;
     }
-    for (const nextPool of spendPoolItemBranches(basePool, itemId, 1)) {
+    for (const nextPool of spendPoolItemBranches(basePool, itemId, 1, this.markPowerBindingTruncated)) {
       for (const o of outputs) {
         creditItemToPool({ index: this.index, pool: nextPool, itemId: o.item, count: o.count, cone });
       }
@@ -11062,7 +11177,7 @@ export class SkillProgressionEngine {
         ? Number.POSITIVE_INFINITY
         : Math.max(0, count - (totalDonorCount === Number.POSITIVE_INFINITY ? count : totalDonorCount));
     if (nonDonorCount > 0 && itemRelevant) {
-      for (const nextPool of spendPoolItemBranches(cloneFinitePool(pool), itemId, 1)) {
+      for (const nextPool of spendPoolItemBranches(cloneFinitePool(pool), itemId, 1, this.markPowerBindingTruncated)) {
         for (const o of outputs) {
           creditItemToPool({ index: this.index, pool: nextPool, itemId: o.item, count: o.count, cone });
         }
@@ -11203,8 +11318,18 @@ export class SkillProgressionEngine {
     multiplier = 1,
   ): MutableFinitePool[] {
     let pools: MutableFinitePool[] = [cloneFinitePool(basePool)];
+    const trackedItemIds: string[] = [];
     for (const [id, cnt] of inputs.items) {
-      pools = pools.flatMap((p) => spendPoolItemBranches(p, id, cnt * multiplier));
+      if (!trackedItemIds.includes(id)) {
+        trackedItemIds.push(id);
+      }
+      pools = spendPoolItemOnFrontier({
+        pools,
+        itemId: id,
+        amount: cnt * multiplier,
+        trackedItemIds,
+        onTruncated: this.markPowerBindingTruncated,
+      });
       if (pools.length === 0) {
         return [];
       }
