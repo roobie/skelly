@@ -89,7 +89,7 @@ describe('content-owned item and world policies', () => {
   });
 
   it('lets a vehicle part pass alone and refuses either stack field, which would merge away its identity', () => {
-    const part = [...baseRegistry.items.values()].find((item) => item.vehicle && !item.pockets)!;
+    const part = [...baseRegistry.items.values()].find((item) => item.vehicle)!;
     const copy = { ...part, id: 'fixture_stacked_part', name: 'Fixture stacked part' };
     const issuesOf = (item: object) =>
       buildRegistry([...base, { source: 'fixture-stacked-part.json', data: { items: [item] } }]).issues;
