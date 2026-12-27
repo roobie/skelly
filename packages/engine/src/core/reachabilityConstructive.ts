@@ -10787,16 +10787,21 @@ const propagateOpWorkstationAndQualitiesDeficit = (params: {
       forceJointContention,
     });
   };
-  const jointFailed = seedJointOpDeficitIfFailed({ env, s, op, opQualEntries, nextDist, addKey, seedQual });
-  const indivFailed =
-    !jointFailed &&
-    seedIndividualMissingOpQualities({
-      env,
-      s,
-      op,
-      opQualEntries,
-      seedQual: (q, lvl) => seedQual(q, lvl, false),
-    });
+  const indivFailed = seedIndividualMissingOpQualities({
+    env,
+    s,
+    op,
+    opQualEntries,
+    seedQual: (q, lvl) => seedQual(q, lvl, false),
+  });
+  const stationOkBeforeSpend =
+    op.workstation === undefined ||
+    ((op.kind.tag === 'recipe' || op.kind.tag === 'itemRepair') &&
+      resolveWorkstationBranches({ env, postSpend: s, recipe: op.kind.recipe, stopAtFirst: true }).length > 0);
+  const jointFailed =
+    !indivFailed &&
+    stationOkBeforeSpend &&
+    seedJointOpDeficitIfFailed({ env, s, op, opQualEntries, nextDist, addKey, seedQual });
   propagateOpWorkstationDeficit({
     env,
     s,
@@ -15112,8 +15117,8 @@ const seedRecipeStationAndQualityDeficits = (params: {
   readonly s: SearchState;
   readonly recipe: RecipeDef;
   readonly station: string | undefined;
-  readonly baseDurationGameSeconds: number;
   readonly stationOkBeforeSpend: boolean;
+  readonly satisfiedQualitiesBeforeSpend: ReadonlySet<string>;
   readonly flags: PostSpendDeficitFlags;
   readonly singleBestWitness: boolean;
   readonly addSeed: (k: string) => void;
@@ -15125,23 +15130,25 @@ const seedRecipeStationAndQualityDeficits = (params: {
     s,
     recipe,
     station,
-    baseDurationGameSeconds,
     stationOkBeforeSpend,
+    satisfiedQualitiesBeforeSpend,
     flags,
     singleBestWitness,
     addSeed,
     activeGroups,
     requiredChoiceVariants,
   } = params;
-  const postSpendContention =
-    flags.anyPostSpendStationFail || flags.anyPostSpendJointQualityFail || flags.failedPostSpendQualities.size > 0;
+  const stationContention = flags.anyPostSpendStationFail && stationOkBeforeSpend;
+  const jointQualityContention = flags.anyPostSpendJointQualityFail;
+  const anyPostSpendBrokenQuality = [...flags.failedPostSpendQualities].some((q) =>
+    satisfiedQualitiesBeforeSpend.has(q),
+  );
+  const postSpendContention = stationContention || jointQualityContention || anyPostSpendBrokenQuality;
   let anyQualityDeficit = false;
   for (const [q, lvl] of Object.entries(recipe.qualities)) {
-    if (
-      flags.anyPostSpendJointQualityFail ||
-      flags.failedPostSpendQualities.has(q) ||
-      !stateSatisfiesQualityInState({ env, s, quality: q, level: lvl, durationGameSeconds: baseDurationGameSeconds })
-    ) {
+    const missingBeforeSpend = !satisfiedQualitiesBeforeSpend.has(q);
+    const brokenAfterSpend = flags.failedPostSpendQualities.has(q) && !missingBeforeSpend;
+    if (jointQualityContention || flags.failedPostSpendQualities.has(q) || missingBeforeSpend) {
       anyQualityDeficit = true;
       seedQualityDeficitDeps({
         env,
@@ -15151,7 +15158,7 @@ const seedRecipeStationAndQualityDeficits = (params: {
         addKey: addSeed,
         activeGroups,
         requiredChoiceVariants,
-        forceJointContention: postSpendContention,
+        forceJointContention: jointQualityContention || brokenAfterSpend || stationContention,
       });
     }
   }
@@ -15239,9 +15246,15 @@ const computeRecipeDeficit = (params: {
       stopAtFirst: true,
       requiredFurnitureId: env.requiredWorkstationFurnitureId,
     }).length > 0;
-  const qualitiesOkBeforeSpend = Object.entries(recipe.qualities).every(([q, lvl]) =>
-    stateSatisfiesQualityInState({ env, s, quality: q, level: lvl, durationGameSeconds: baseDurationGameSeconds }),
-  );
+  const satisfiedQualitiesBeforeSpend = new Set<string>();
+  for (const [q, lvl] of Object.entries(recipe.qualities)) {
+    if (
+      stateSatisfiesQualityInState({ env, s, quality: q, level: lvl, durationGameSeconds: baseDurationGameSeconds })
+    ) {
+      satisfiedQualitiesBeforeSpend.add(q);
+    }
+  }
+  const qualitiesOkBeforeSpend = satisfiedQualitiesBeforeSpend.size === Object.keys(recipe.qualities).length;
   const flags: PostSpendDeficitFlags = {
     anyPostSpendStationFail: false,
     anyPostSpendJointQualityFail: false,
@@ -15271,8 +15284,8 @@ const computeRecipeDeficit = (params: {
     s,
     recipe,
     station,
-    baseDurationGameSeconds,
     stationOkBeforeSpend,
+    satisfiedQualitiesBeforeSpend,
     flags,
     singleBestWitness,
     addSeed,

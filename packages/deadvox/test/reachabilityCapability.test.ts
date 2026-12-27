@@ -16806,4 +16806,118 @@ describe('runtime-faithful capability validation', () => {
       'items:fixture_vs_spare',
     );
   });
+
+  it('seeds only missing individual qualities on multi-quality intermediate recipes before escalating to joint contention', () => {
+    const registry = fresh();
+    registry.recipes.clear();
+    registry.layouts.clear();
+    registry.scenarios.clear();
+
+    for (const id of [
+      'fixture_dq_mat',
+      'fixture_dq_tool1a',
+      'fixture_dq_tool1b',
+      'fixture_dq_tool1c',
+      'fixture_dq_tool1d',
+      'fixture_dq_tool2',
+      'fixture_dq_rep_tool',
+      'fixture_dq_club',
+    ]) {
+      registry.itemEconomy.set(id, { id, ...fixtureEconomy(), notLoot: false });
+    }
+    putItem(registry, materialItem('fixture_dq_mat', { stack: 20 }));
+    for (const id of ['fixture_dq_tool1a', 'fixture_dq_tool1b', 'fixture_dq_tool1c', 'fixture_dq_tool1d']) {
+      putItem(registry, materialItem(id, { category: 'tool', tool: { qualities: { dqone: 1 } } }));
+    }
+    putItem(registry, materialItem('fixture_dq_tool2', { category: 'tool', tool: { qualities: { dqtwo: 1 } } }));
+    putItem(registry, materialItem('fixture_dq_rep_tool', { category: 'tool', tool: { qualities: { dqrep: 1 } } }));
+
+    const baseWall = registry.furniture.get('crate')!;
+    registry.furniture.set('fixture_dq_door', {
+      ...structuredClone(baseWall),
+      id: 'fixture_dq_door',
+      name: 'fixture_dq_door',
+      workstation: undefined,
+      power: undefined,
+    });
+    const baseClub = [...registry.items.values()].find(
+      (item) =>
+        item.weapon?.melee !== undefined && item.weapon.melee.impulse >= (baseWall.breach?.minimumStrength ?? 0),
+    )!;
+    putItem(registry, {
+      ...structuredClone(baseClub),
+      id: 'fixture_dq_club',
+      name: 'fixture_dq_club',
+      tool: undefined,
+    });
+
+    putRecipe(registry, {
+      ...plainRecipe('fixture_dq_build_door', 'fixture_dq_mat', {
+        qualities: { dqone: 1, dqtwo: 1 },
+        components: [[{ item: 'fixture_dq_mat', count: 2 }]],
+      }),
+      placementReviewOrder: 'review-first',
+      result: { entity: 'fixture_dq_door', count: 1 },
+    });
+    putRecipe(registry, {
+      ...plainRecipe('fixture_dq_repair_door', 'fixture_dq_mat', {
+        qualities: { dqrep: 1 },
+        components: [[{ item: 'fixture_dq_mat', count: 1 }]],
+      }),
+      kind: 'repair',
+      repair: { skill: 'crafting', amount: 20, perSkill: 10, entity: 'fixture_dq_door' },
+    });
+
+    registry.loot.set('fixture_dq_loot_d', {
+      id: 'fixture_dq_loot_d',
+      rolls: [1, 1],
+      entries: [
+        { id: 'e1a', item: 'fixture_dq_tool1a', weight: 1 },
+        { id: 'e2', item: 'fixture_dq_tool2', weight: 1 },
+      ],
+    });
+    for (const id of ['fixture_dq_loot_a', 'fixture_dq_loot_b', 'fixture_dq_loot_c']) {
+      registry.loot.set(id, {
+        id,
+        rolls: [6, 6],
+        entries: [
+          { id: 'e1a', item: 'fixture_dq_tool1a', weight: 1 },
+          { id: 'e1b', item: 'fixture_dq_tool1b', weight: 1 },
+          { id: 'e1c', item: 'fixture_dq_tool1c', weight: 1 },
+          { id: 'e1d', item: 'fixture_dq_tool1d', weight: 1 },
+        ],
+      });
+    }
+    registry.templates.set('fixture_dq_tpl', {
+      id: 'fixture_dq_tpl',
+      lootContext: fixtureLootContext(),
+      size: [4, 1, 1],
+      layers: [['ABCD']],
+      palette: {
+        A: { furniture: 'fixture_box', loot: 'fixture_dq_loot_d' },
+        B: { furniture: 'fixture_box', loot: 'fixture_dq_loot_a' },
+        C: { furniture: 'fixture_box', loot: 'fixture_dq_loot_b' },
+        D: { furniture: 'fixture_box', loot: 'fixture_dq_loot_c' },
+      },
+    });
+    registry.layouts.set('site_dq', simpleLayout('site_dq', 'fixture_dq_tpl'));
+
+    const scope = new Set(['fixture_dq_build_door', 'fixture_dq_repair_door']);
+    const result = checkStartReachability(
+      registry,
+      minimalStart('dq', 'site_dq', {
+        recipes: [...scope],
+        kit: pileKit([
+          { id: 'm', item: 'fixture_dq_mat', count: 6 },
+          { id: 't1', item: 'fixture_dq_tool1a', count: 1 },
+          { id: 'tr', item: 'fixture_dq_rep_tool', count: 1 },
+          { id: 'cl', item: 'fixture_dq_club', count: 1 },
+        ]),
+      }),
+      { sites: new Set(['site_dq']), recipes: scope },
+    );
+    expect(result.unproven).toEqual([]);
+    expect(result.executableRecipes.has('fixture_dq_build_door')).toBe(true);
+    expect(result.executableRecipes.has('fixture_dq_repair_door')).toBe(true);
+  });
 });
