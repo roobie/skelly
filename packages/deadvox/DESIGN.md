@@ -797,8 +797,9 @@ intentional opportunities to fight from above.
   the climber stays on the ladder rather than walking into a fall, and backs off
   the way they came or, where that offers nowhere to stand either, climbs back
   down, so the top never traps them. A landing is judged by the body that would
-  stand on it, where it is across the rungs, because support or room elsewhere
-  says nothing about that body. Releasing preserves climb momentum: an upward climber
+  stand on it, where it is across the rungs, and by the whole way there, because
+  support or room elsewhere says nothing about that body. Refusing a doubtful
+  landing only costs a climb down. Releasing preserves climb momentum: an upward climber
   drifts a little before gravity brings them down, because letting go is not an
   abrupt stop. Climbing down is not a fall, so landing harm begins with release
   rather than the climb above it. See `packages/engine/src/core/ladders.ts`,

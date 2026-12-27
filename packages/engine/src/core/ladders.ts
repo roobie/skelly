@@ -273,8 +273,9 @@ export class LadderHold implements HandHold {
   }
 
   /**
-   * Whether the climber can stand just past `ladder` toward `[dx, dz]`, where it is across the rungs: clear at the
-   * ladder's top or a step up, with something under it no further than a step below the top.
+   * Whether the climber can get to and stand just past `ladder` toward `[dx, dz]`, where it is across the rungs: the
+   * whole way there from where it is clear at the ladder's top or a step up, with something under it there no further
+   * than a step below the top. A way shut anywhere is no landing, which costs only a climb down.
    */
   private landing(ladder: BlockEntity, [dx, dz]: readonly [number, number]): boolean {
     const { body, collides, reachBelow } = this.options;
@@ -285,8 +286,16 @@ export class LadderHold implements HandHold {
     const x = past(0, dx, body.halfWidth);
     const z = past(2, dz, body.halfDepth ?? body.halfWidth);
     const top = ladder.pos[1] + ladder.size[1];
-    const at = (y: number): boolean => collides({ ...body, pos: [x, y, z] });
-    return at(top - reachBelow - 2 * CONTACT_SKIN) && !(at(top) && at(top + reachBelow));
+    const [fromX, , fromZ] = body.pos;
+    // The body's own box at steps no longer than its width, which together fill the way. One wide box would fill the
+    // same space, but window shapes are kept for every body size they are asked about.
+    const steps = Math.max(1, Math.ceil(Math.hypot(x - fromX, z - fromZ) / (2 * body.halfWidth)));
+    const shut = (y: number): boolean =>
+      Array.from({ length: steps + 1 }, (_, step) => step / steps).some((share) =>
+        collides({ ...body, pos: [fromX + (x - fromX) * share, y, fromZ + (z - fromZ) * share] }),
+      );
+    const supported = collides({ ...body, pos: [x, top - reachBelow - 2 * CONTACT_SKIN, z] });
+    return supported && !(shut(top) && shut(top + reachBelow));
   }
 
   /** Lets go of a ladder that is being removed, so the hold never names a missing piece. */

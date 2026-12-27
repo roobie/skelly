@@ -904,8 +904,13 @@ describe('roof hatches', () => {
     }
   };
 
-  it('lets a climber back down where a wall keeps them off the only landing', () => {
-    const runtime = climbingFreeLadder((x, y) => x === 0 && y >= roofTop && y < roofTop + 3);
+  const shutWays: { by: string; extra: SolidAt }[] = [
+    { by: 'a wall', extra: (x, y) => x === 0 && y >= roofTop && y < roofTop + 3 },
+    // The landing itself has room a step up; the rim is too high to walk onto, the ceiling too low to step up under.
+    { by: 'a rim under a low ceiling', extra: (x, y) => (x === 0 && y === roofTop) || (x < -1 && y === roofTop + 4) },
+  ];
+  it.each(shutWays)('lets a climber back down where $by shuts the way to the only landing', ({ extra }) => {
+    const runtime = climbingFreeLadder(extra);
     runtime.advance(climbFrames(roofHeight));
     expect(runtime.session.ladderHold.on).toBe(true);
     expect(runtime.session.body.pos[1]).toBeCloseTo(roofTop, 3);
