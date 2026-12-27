@@ -578,7 +578,7 @@ const raiseConsumableFill = (params: {
     }
   }
   const prev = state.maxConsumableFill.get(itemId) ?? 0;
-  if (fill <= prev + EPSILON) {
+  if (fill <= prev) {
     return false;
   }
   state.maxConsumableFill.set(itemId, fill);
@@ -5478,6 +5478,14 @@ interface AccessibleVehicleQualityOp {
   readonly acceptedQualities: Readonly<Record<string, number>>;
 }
 
+interface PendingVehicleToolTracker {
+  readonly pending: Map<string, Readonly<Record<string, number>>>;
+  readonly verified: Set<string>;
+  readonly unproven: Set<string>;
+  readonly needsQuality: (quals: Readonly<Record<string, number>> | undefined) => boolean;
+  readonly recordOp: (op: AccessibleVehicleQualityOp) => void;
+}
+
 interface SinkContext {
   readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
@@ -5498,7 +5506,10 @@ interface SinkContext {
   readonly accessibleQualityRecipes: readonly RecipeDef[];
   readonly candidateHousingOps: readonly CandidateHousingQualityOp[];
   readonly accessibleSimpleQualityOps: readonly AccessibleSimpleQualityOp[];
-  readonly accessibleVehicleOps: readonly AccessibleVehicleQualityOp[];
+  readonly preVerifiedToolSinks: ReadonlySet<string>;
+  readonly preUnprovenToolSinks: ReadonlySet<string>;
+  readonly verifiedVehicleToolSinks: ReadonlySet<string>;
+  readonly unprovenVehicleToolSinks: ReadonlySet<string>;
   readonly usedToolQualityMinLevel: ReadonlyMap<string, number>;
   readonly reachableLiquidsConsumed: ReadonlySet<string>;
   readonly accessibleHousingParts: ReadonlySet<string>;
@@ -7809,8 +7820,7 @@ const collectOccupiedFittingSinks = (params: {
   readonly reachableSparesByMount: ReadonlyMap<string, readonly string[]>;
   readonly cargoDonorsByPart: ReadonlyMap<string, readonly CargoSpaceDonor[]>;
   readonly getVehicleCopyUpperBound: VehicleCopyUpperBoundFn;
-  readonly nonDirectQualityTools: ReadonlySet<string>;
-  readonly accessibleVehicleOps: AccessibleVehicleQualityOp[];
+  readonly vehicleToolTracker: PendingVehicleToolTracker;
   readonly reachableVehicleParts: Set<string>;
   readonly usedToolQualityMinLevel: Map<string, number>;
   readonly unprovenVehicleParts: Set<string>;
@@ -7825,8 +7835,7 @@ const collectOccupiedFittingSinks = (params: {
     planById,
     availableQualities,
     reachableSparesByMount,
-    nonDirectQualityTools,
-    accessibleVehicleOps,
+    vehicleToolTracker,
     reachableVehicleParts,
     usedToolQualityMinLevel,
     unprovenVehicleParts,
@@ -7845,7 +7854,7 @@ const collectOccupiedFittingSinks = (params: {
   }
   const fitQuals = Object.fromEntries(fitting.qualities);
   const spares = fitting.serviceMount === undefined ? [] : (reachableSparesByMount.get(fitting.serviceMount) ?? []);
-  const needToolRecord = Object.keys(peelQuals).some((q) => nonDirectQualityTools.has(q));
+  const needToolRecord = vehicleToolTracker.needsQuality(peelQuals);
   const needPeelCheck =
     needToolRecord ||
     needsToolQualityUpdate(usedToolQualityMinLevel, fitQuals) ||
@@ -7875,7 +7884,7 @@ const collectOccupiedFittingSinks = (params: {
   }
   noteQualityRecord(usedToolQualityMinLevel, fitQuals);
   if (Object.keys(peelQuals).length > 0) {
-    accessibleVehicleOps.push({
+    vehicleToolTracker.recordOp({
       vIdx,
       planById,
       requiredPeels: [fitting.id],
@@ -7903,8 +7912,7 @@ const collectOccupiedVehicleOutcomeSinks = (params: {
   readonly reachableSparesByMount: ReadonlyMap<string, readonly string[]>;
   readonly cargoDonorsByPart: ReadonlyMap<string, readonly CargoSpaceDonor[]>;
   readonly getVehicleCopyUpperBound: VehicleCopyUpperBoundFn;
-  readonly nonDirectQualityTools: ReadonlySet<string>;
-  readonly accessibleVehicleOps: AccessibleVehicleQualityOp[];
+  readonly vehicleToolTracker: PendingVehicleToolTracker;
   readonly reachableVehicleParts: Set<string>;
   readonly usedToolQualityMinLevel: Map<string, number>;
   readonly unprovenVehicleParts: Set<string>;
@@ -7963,7 +7971,7 @@ const testVacantCargoDonorCandidate = (params: {
   readonly buildCtx: VehicleBuildCheckContext;
   readonly requiredSurvivingFittings: readonly string[];
   readonly getVehicleCopyUpperBound: VehicleCopyUpperBoundFn;
-  readonly accessibleVehicleOps?: AccessibleVehicleQualityOp[] | undefined;
+  readonly vehicleToolTracker?: PendingVehicleToolTracker | undefined;
 }): { readonly feasible: boolean; readonly unproven: boolean } => {
   const {
     index,
@@ -7982,7 +7990,7 @@ const testVacantCargoDonorCandidate = (params: {
     buildCtx,
     requiredSurvivingFittings,
     getVehicleCopyUpperBound,
-    accessibleVehicleOps,
+    vehicleToolTracker,
   } = params;
   const allDonors = [...combo.donors, donor];
   if (!donorsRespectCopyBounds(vIdx, allDonors, getVehicleCopyUpperBound)) {
@@ -8056,8 +8064,8 @@ const testVacantCargoDonorCandidate = (params: {
     requireSurvivingVehicle: true,
     requiredSurvivingFittings,
   });
-  if (res.feasible && accessibleVehicleOps && Object.keys(reqs.installQualities).length > 0) {
-    accessibleVehicleOps.push({
+  if (res.feasible && vehicleToolTracker && Object.keys(reqs.installQualities).length > 0) {
+    vehicleToolTracker.recordOp({
       vIdx,
       planById,
       requiredPeels: targetPeels,
@@ -8092,8 +8100,9 @@ const testVacantCargoDonorsForCombo = (params: {
   readonly buildCtx: VehicleBuildCheckContext;
   readonly requiredSurvivingFittings: readonly string[];
   readonly getVehicleCopyUpperBound: VehicleCopyUpperBoundFn;
-  readonly accessibleVehicleOps?: AccessibleVehicleQualityOp[] | undefined;
+  readonly vehicleToolTracker?: PendingVehicleToolTracker | undefined;
 }): { readonly feasible: boolean; readonly unproven: boolean } => {
+  let anyFeasible = false;
   let anyUnproven = false;
   for (const donor of expandSameVehicleDistinctCopyDonors(
     params.vIdx,
@@ -8102,11 +8111,15 @@ const testVacantCargoDonorsForCombo = (params: {
   )) {
     const res = testVacantCargoDonorCandidate({ ...params, donor });
     if (res.feasible) {
-      return { feasible: true, unproven: false };
+      if (!params.vehicleToolTracker?.needsQuality(params.reqs.installQualities)) {
+        return { feasible: true, unproven: false };
+      }
+      anyFeasible = true;
+    } else {
+      anyUnproven = anyUnproven || res.unproven;
     }
-    anyUnproven = anyUnproven || res.unproven;
   }
-  return { feasible: false, unproven: anyUnproven };
+  return anyFeasible ? { feasible: true, unproven: false } : { feasible: false, unproven: anyUnproven };
 };
 
 const testVacantRegularSpareForCombo = (params: {
@@ -8122,7 +8135,7 @@ const testVacantRegularSpareForCombo = (params: {
   readonly allVacant: readonly BlueprintFittingDef[];
   readonly buildCtx: VehicleBuildCheckContext;
   readonly requiredSurvivingFittings: readonly string[];
-  readonly accessibleVehicleOps?: AccessibleVehicleQualityOp[] | undefined;
+  readonly vehicleToolTracker?: PendingVehicleToolTracker | undefined;
 }): { readonly feasible: boolean; readonly unproven: boolean } => {
   const {
     index,
@@ -8137,7 +8150,7 @@ const testVacantRegularSpareForCombo = (params: {
     allVacant,
     buildCtx,
     requiredSurvivingFittings,
-    accessibleVehicleOps,
+    vehicleToolTracker,
   } = params;
   const candidateFitted = new Map(combo.fittedById);
   candidateFitted.set(fitting.id, spare);
@@ -8197,8 +8210,8 @@ const testVacantRegularSpareForCombo = (params: {
     requireSurvivingVehicle: true,
     requiredSurvivingFittings,
   });
-  if (res.feasible && accessibleVehicleOps && Object.keys(reqs.installQualities).length > 0) {
-    accessibleVehicleOps.push({
+  if (res.feasible && vehicleToolTracker && Object.keys(reqs.installQualities).length > 0) {
+    vehicleToolTracker.recordOp({
       vIdx,
       planById,
       requiredPeels: targetPeels,
@@ -8234,15 +8247,17 @@ const testVacantFittingSpare = (params: {
   readonly getVehicleCopyUpperBound: VehicleCopyUpperBoundFn;
   readonly requiredSurvivingFittings: readonly string[];
   readonly cargoDonorsByPart: ReadonlyMap<string, readonly CargoSpaceDonor[]>;
-  readonly accessibleVehicleOps?: AccessibleVehicleQualityOp[] | undefined;
+  readonly vehicleToolTracker?: PendingVehicleToolTracker | undefined;
 }): { readonly feasible: boolean; readonly unproven: boolean } => {
   const { index, fitting, spare, reqs, supportCombos, supportTruncated, getCopyUpperBound, cargoDonorsByPart } = params;
-  const isCargoSpace = Boolean(index.registry.items.get(spare)?.vehicle?.cargoSpace);
-  const cargoDonors = isCargoSpace ? (cargoDonorsByPart.get(spare) ?? []) : undefined;
-  if (isCargoSpace && (!cargoDonors || cargoDonors.length === 0)) {
+  const cargoDonors = index.registry.items.get(spare)?.vehicle?.cargoSpace
+    ? (cargoDonorsByPart.get(spare) ?? [])
+    : undefined;
+  if (cargoDonors?.length === 0) {
     return { feasible: false, unproven: false };
   }
   const allVacant = [...reqs.vacantSupports, fitting];
+  let anyFeasible = false;
   let anyUnproven = supportTruncated;
   for (const combo of supportCombos) {
     const needSpare = (combo.counts.get(spare) ?? 0) + 1;
@@ -8252,12 +8267,13 @@ const testVacantFittingSpare = (params: {
     const res = cargoDonors
       ? testVacantCargoDonorsForCombo({ ...params, cargoDonors, combo, allVacant })
       : testVacantRegularSpareForCombo({ ...params, combo, allVacant });
-    if (res.feasible) {
+    if (res.feasible && !params.vehicleToolTracker?.needsQuality(reqs.installQualities)) {
       return { feasible: true, unproven: false };
     }
+    anyFeasible = anyFeasible || res.feasible;
     anyUnproven = anyUnproven || res.unproven;
   }
-  return { feasible: false, unproven: anyUnproven };
+  return anyFeasible ? { feasible: true, unproven: false } : { feasible: false, unproven: anyUnproven };
 };
 
 const recordVacantFittingSpares = (params: {
@@ -8277,8 +8293,7 @@ const recordVacantFittingSpares = (params: {
   readonly getVehicleCopyUpperBound: VehicleCopyUpperBoundFn;
   readonly requiredSurvivingFittings: readonly string[];
   readonly cargoDonorsByPart: ReadonlyMap<string, readonly CargoSpaceDonor[]>;
-  readonly nonDirectQualityTools: ReadonlySet<string>;
-  readonly accessibleVehicleOps: AccessibleVehicleQualityOp[];
+  readonly vehicleToolTracker: PendingVehicleToolTracker;
   readonly reachableVehicleParts: Set<string>;
   readonly usedToolQualityMinLevel: Map<string, number>;
   readonly unprovenVehicleParts: Set<string>;
@@ -8301,17 +8316,15 @@ const recordVacantFittingSpares = (params: {
     getVehicleCopyUpperBound,
     requiredSurvivingFittings,
     cargoDonorsByPart,
-    nonDirectQualityTools,
-    accessibleVehicleOps,
+    vehicleToolTracker,
     reachableVehicleParts,
     usedToolQualityMinLevel,
     unprovenVehicleParts,
     unprovenVehicleQualityMinLevel,
   } = params;
-  const needToolRecord = Object.keys(reqs.installQualities).some((q) => nonDirectQualityTools.has(q));
   for (const spare of spares) {
     if (
-      !needToolRecord &&
+      !vehicleToolTracker.needsQuality(reqs.installQualities) &&
       reachableVehicleParts.has(spare) &&
       !needsToolQualityUpdate(usedToolQualityMinLevel, reqs.installQualities)
     ) {
@@ -8335,7 +8348,7 @@ const recordVacantFittingSpares = (params: {
       getVehicleCopyUpperBound,
       requiredSurvivingFittings,
       cargoDonorsByPart,
-      accessibleVehicleOps,
+      vehicleToolTracker,
     });
     if (res.feasible) {
       reachableVehicleParts.add(spare);
@@ -8363,8 +8376,7 @@ const collectVacantFittingSinks = (params: {
   readonly availableQualities: ReadonlyMap<string, TopTwoTracker>;
   readonly reachableSparesByMount: ReadonlyMap<string, readonly string[]>;
   readonly cargoDonorsByPart: ReadonlyMap<string, readonly CargoSpaceDonor[]>;
-  readonly nonDirectQualityTools: ReadonlySet<string>;
-  readonly accessibleVehicleOps: AccessibleVehicleQualityOp[];
+  readonly vehicleToolTracker: PendingVehicleToolTracker;
   readonly reachableVehicleParts: Set<string>;
   readonly usedToolQualityMinLevel: Map<string, number>;
   readonly unprovenVehicleParts: Set<string>;
@@ -8388,8 +8400,7 @@ const collectVacantFittingSinks = (params: {
     availableQualities,
     reachableSparesByMount,
     cargoDonorsByPart,
-    nonDirectQualityTools,
-    accessibleVehicleOps,
+    vehicleToolTracker,
     reachableVehicleParts,
     usedToolQualityMinLevel,
     unprovenVehicleParts,
@@ -8473,8 +8484,7 @@ const collectVacantFittingSinks = (params: {
     getVehicleCopyUpperBound,
     requiredSurvivingFittings,
     cargoDonorsByPart,
-    nonDirectQualityTools,
-    accessibleVehicleOps,
+    vehicleToolTracker,
     reachableVehicleParts,
     usedToolQualityMinLevel,
     unprovenVehicleParts,
@@ -8497,8 +8507,7 @@ const collectVacantVehicleOutcomeSinks = (params: {
   readonly availableQualities: ReadonlyMap<string, TopTwoTracker>;
   readonly reachableSparesByMount: ReadonlyMap<string, readonly string[]>;
   readonly cargoDonorsByPart: ReadonlyMap<string, readonly CargoSpaceDonor[]>;
-  readonly nonDirectQualityTools: ReadonlySet<string>;
-  readonly accessibleVehicleOps: AccessibleVehicleQualityOp[];
+  readonly vehicleToolTracker: PendingVehicleToolTracker;
   readonly reachableVehicleParts: Set<string>;
   readonly usedToolQualityMinLevel: Map<string, number>;
   readonly unprovenVehicleParts: Set<string>;
@@ -9423,7 +9432,7 @@ const testAddonWitnessOnHostItem = (params: {
   readonly addonSpec: AddonProbeSpec;
   readonly quals: Readonly<Record<string, number>> | undefined;
   readonly getVehicleCopyUpperBound: VehicleCopyUpperBoundFn;
-  readonly accessibleVehicleOps?: AccessibleVehicleQualityOp[] | undefined;
+  readonly vehicleToolTracker?: PendingVehicleToolTracker | undefined;
   readonly addonClearanceStats?: { addonClearanceVisits: number } | undefined;
 }): { readonly feasible: boolean; readonly unproven: boolean } => {
   const {
@@ -9441,7 +9450,7 @@ const testAddonWitnessOnHostItem = (params: {
     addonSpec,
     quals,
     getVehicleCopyUpperBound,
-    accessibleVehicleOps,
+    vehicleToolTracker,
     addonClearanceStats,
   } = params;
   const allDonors = addonSpec.donor ? [...host.hostDonors, addonSpec.donor] : host.hostDonors;
@@ -9503,8 +9512,8 @@ const testAddonWitnessOnHostItem = (params: {
       requireSurvivingVehicle: true,
       requiredSurvivingFittings: host.requiredSurvivingFittings,
     });
-    if (res.feasible && accessibleVehicleOps && Object.keys(neededQuals).length > 0) {
-      accessibleVehicleOps.push({
+    if (res.feasible && vehicleToolTracker && Object.keys(neededQuals).length > 0) {
+      vehicleToolTracker.recordOp({
         vIdx,
         planById,
         requiredPeels: mount.targetPeels,
@@ -9564,6 +9573,12 @@ const testAddonWitnessOnHostItem = (params: {
   });
 };
 
+const addonHostNeedsPendingTool = (
+  tracker: PendingVehicleToolTracker | undefined,
+  quals: Readonly<Record<string, number>> | undefined,
+  hostQuals: Readonly<Record<string, number>> | undefined,
+): boolean => Boolean(tracker && (tracker.needsQuality(quals) || tracker.needsQuality(hostQuals)));
+
 const hasAddonWitnessOnAnyHost = (params: {
   readonly index: StaticReachabilityIndex;
   readonly world: WorldSources;
@@ -9580,7 +9595,7 @@ const hasAddonWitnessOnAnyHost = (params: {
   readonly cargoDonorsByPart: ReadonlyMap<string, readonly CargoSpaceDonor[]>;
   readonly quals: Readonly<Record<string, number>> | undefined;
   readonly getVehicleCopyUpperBound: VehicleCopyUpperBoundFn;
-  readonly accessibleVehicleOps?: AccessibleVehicleQualityOp[] | undefined;
+  readonly vehicleToolTracker?: PendingVehicleToolTracker | undefined;
   readonly addonClearanceStats?: { addonClearanceVisits: number } | undefined;
 }): { readonly feasible: boolean; readonly unproven: boolean } => {
   const addonSpecs = addonProbeSpecsForPart(
@@ -9592,19 +9607,22 @@ const hasAddonWitnessOnAnyHost = (params: {
   if (addonSpecs.length === 0) {
     return { feasible: false, unproven: false };
   }
+  let anyFeasible = false;
   let anyUnproven = params.hostTruncated;
   for (const host of params.hosts) {
     for (const addonSpec of addonSpecs) {
       const res = testAddonWitnessOnHostItem({ ...params, host, addonSpec });
       if (res.feasible) {
-        return { feasible: true, unproven: false };
+        anyFeasible = true;
+        if (!addonHostNeedsPendingTool(params.vehicleToolTracker, params.quals, host.hostInstallQualities)) {
+          return { feasible: true, unproven: false };
+        }
+        continue;
       }
-      if (res.unproven) {
-        anyUnproven = true;
-      }
+      anyUnproven = anyUnproven || res.unproven;
     }
   }
-  return { feasible: false, unproven: anyUnproven };
+  return anyFeasible ? { feasible: true, unproven: false } : { feasible: false, unproven: anyUnproven };
 };
 
 const collectAddonCapSinks = (params: {
@@ -9621,8 +9639,7 @@ const collectAddonCapSinks = (params: {
   readonly hostTruncated: boolean;
   readonly addons: readonly ItemDef[];
   readonly cargoDonorsByPart: ReadonlyMap<string, readonly CargoSpaceDonor[]>;
-  readonly nonDirectQualityTools: ReadonlySet<string>;
-  readonly accessibleVehicleOps: AccessibleVehicleQualityOp[];
+  readonly vehicleToolTracker: PendingVehicleToolTracker;
   readonly addonClearanceStats?: { addonClearanceVisits: number } | undefined;
   readonly reachableVehicleParts: Set<string>;
   readonly usedToolQualityMinLevel: Map<string, number>;
@@ -9632,8 +9649,9 @@ const collectAddonCapSinks = (params: {
 }): void => {
   const {
     availableQualities,
+    hosts,
     addons,
-    nonDirectQualityTools,
+    vehicleToolTracker,
     reachableVehicleParts,
     usedToolQualityMinLevel,
     unprovenVehicleParts,
@@ -9641,7 +9659,9 @@ const collectAddonCapSinks = (params: {
   } = params;
   for (const def of addons) {
     const quals = def.vehicle?.service?.qualities;
-    const needToolRecord = Object.keys(quals ?? {}).some((q) => nonDirectQualityTools.has(q));
+    const needToolRecord =
+      vehicleToolTracker.needsQuality(quals) ||
+      hosts.some((h) => vehicleToolTracker.needsQuality(h.hostInstallQualities));
     if (
       (!needToolRecord &&
         reachableVehicleParts.has(def.id) &&
@@ -9677,8 +9697,7 @@ const collectVehicleAddonOutcomeSinks = (params: {
   readonly reachableSparesByMount: ReadonlyMap<string, readonly string[]>;
   readonly reachableAddonsByFloor: ReadonlyMap<string, readonly ItemDef[]>;
   readonly cargoDonorsByPart: ReadonlyMap<string, readonly CargoSpaceDonor[]>;
-  readonly nonDirectQualityTools: ReadonlySet<string>;
-  readonly accessibleVehicleOps: AccessibleVehicleQualityOp[];
+  readonly vehicleToolTracker: PendingVehicleToolTracker;
   readonly addonClearanceStats?: { addonClearanceVisits: number } | undefined;
   readonly reachableVehicleParts: Set<string>;
   readonly usedToolQualityMinLevel: Map<string, number>;
@@ -9703,8 +9722,7 @@ const collectVehicleAddonOutcomeSinks = (params: {
     reachableSparesByMount,
     reachableAddonsByFloor,
     cargoDonorsByPart,
-    nonDirectQualityTools,
-    accessibleVehicleOps,
+    vehicleToolTracker,
     addonClearanceStats,
     reachableVehicleParts,
     usedToolQualityMinLevel,
@@ -9759,8 +9777,7 @@ const collectVehicleAddonOutcomeSinks = (params: {
       hostTruncated: truncatedCaps.has(cap),
       addons: reachableAddonsByFloor.get(cap) ?? [],
       cargoDonorsByPart,
-      nonDirectQualityTools,
-      accessibleVehicleOps,
+      vehicleToolTracker,
       addonClearanceStats,
       reachableVehicleParts,
       usedToolQualityMinLevel,
@@ -9888,8 +9905,7 @@ const collectVehicleSinks = (params: {
   readonly constructiveView: ConstructiveClosureView;
   readonly reachableItems: ReadonlySet<string>;
   readonly availableQualities: ReadonlyMap<string, TopTwoTracker>;
-  readonly nonDirectQualityTools: ReadonlySet<string>;
-  readonly accessibleVehicleOps: AccessibleVehicleQualityOp[];
+  readonly vehicleToolTracker: PendingVehicleToolTracker;
   readonly addonClearanceStats?: { addonClearanceVisits: number } | undefined;
   readonly usedToolQualityMinLevel: Map<string, number>;
   readonly reachableLiquidsConsumed: Set<string>;
@@ -9904,8 +9920,7 @@ const collectVehicleSinks = (params: {
     constructiveView,
     reachableItems,
     availableQualities,
-    nonDirectQualityTools,
-    accessibleVehicleOps,
+    vehicleToolTracker,
     addonClearanceStats,
     usedToolQualityMinLevel,
     reachableLiquidsConsumed,
@@ -9951,8 +9966,7 @@ const collectVehicleSinks = (params: {
       reachableSparesByMount: sparesByMount,
       cargoDonorsByPart,
       getVehicleCopyUpperBound,
-      nonDirectQualityTools,
-      accessibleVehicleOps,
+      vehicleToolTracker,
       reachableVehicleParts,
       usedToolQualityMinLevel,
       unprovenVehicleParts,
@@ -9973,8 +9987,7 @@ const collectVehicleSinks = (params: {
       availableQualities,
       reachableSparesByMount: sparesByMount,
       cargoDonorsByPart,
-      nonDirectQualityTools,
-      accessibleVehicleOps,
+      vehicleToolTracker,
       reachableVehicleParts,
       usedToolQualityMinLevel,
       unprovenVehicleParts,
@@ -9998,8 +10011,7 @@ const collectVehicleSinks = (params: {
       reachableSparesByMount: sparesByMount,
       reachableAddonsByFloor: addonsByFloor,
       cargoDonorsByPart,
-      nonDirectQualityTools,
-      accessibleVehicleOps,
+      vehicleToolTracker,
       addonClearanceStats,
       reachableVehicleParts,
       usedToolQualityMinLevel,
@@ -10220,28 +10232,132 @@ const buildAvailableQualities = (params: {
   return qualities;
 };
 
-const collectNonDirectQualityTools = (
-  registry: Registry,
-  world: WorldSources,
-  reachableItems: ReadonlySet<string>,
-): Set<string> => {
-  const out = new Set<string>();
-  for (const itemId of reachableItems) {
-    const def = registry.items.get(itemId);
-    if (!def?.tool) {
+const hasImmediateNonVehicleToolSink = (def: ItemDef, partialSink: SinkContext): boolean => {
+  const { index, world, reachableItems } = partialSink;
+  const unconditionalDirect =
+    def.consumableSlot === undefined &&
+    (world.replenishingItems.has(def.id) || (world.directFiniteItemCaps.get(def.id) ?? 0) >= 1);
+  if (
+    unconditionalDirect ||
+    isDirectlyUsableItem(def) ||
+    partialSink.recipeInputItems.has(def.id) ||
+    hasAccessibleRecoverySink(def, partialSink) ||
+    partialSink.accessibleHousingParts.has(def.id)
+  ) {
+    return true;
+  }
+  if (
+    def.book?.recipes.some((id) => partialSink.executableRecipeIds.has(id)) ||
+    (def.key !== undefined && world.placedDoorLocks.has(def.key.lock)) ||
+    (def.cable !== undefined && partialSink.hasSocketedFurniture) ||
+    hasWeaponOrAttachmentSink(def, partialSink) ||
+    hasCutOperationSink(def, partialSink)
+  ) {
+    return true;
+  }
+  return (
+    def.consumable !== undefined &&
+    (index.devicesAcceptingConsumable.get(def.id) ?? []).some((dev) => reachableItems.has(dev))
+  );
+};
+
+const checkPendingVehicleToolsOnOp = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly constructiveView: ConstructiveClosureView;
+  readonly op: AccessibleVehicleQualityOp;
+  readonly pending: Map<string, Readonly<Record<string, number>>>;
+  readonly verified: Set<string>;
+  readonly unproven: Set<string>;
+}): void => {
+  const { index, world, constructiveView, op, pending, verified, unproven } = params;
+  for (const [toolId, toolQuals] of [...pending.entries()]) {
+    if (!toolMatchesQualityRecord(toolQuals, op.acceptedQualities)) {
       continue;
     }
-    const unconditionalDirect =
-      def.consumableSlot === undefined &&
-      (world.replenishingItems.has(itemId) || (world.directFiniteItemCaps.get(itemId) ?? 0) >= 1);
-    if (unconditionalDirect) {
-      continue;
-    }
-    for (const q of Object.keys(def.tool.qualities)) {
-      out.add(q);
+    const res = hasJointVehicleMountWitness({
+      index,
+      world,
+      constructiveView,
+      vIdx: op.vIdx,
+      planById: op.planById,
+      requiredPeels: op.requiredPeels,
+      requiredParts: op.requiredParts,
+      directRequiredParts: op.directRequiredParts,
+      extraVehicleOutcomes: op.extraVehicleOutcomes,
+      extraVehiclePeels: op.extraVehiclePeels,
+      installQualities: op.installQualities,
+      preliminaryStages: op.preliminaryStages,
+      requiredToolItem: toolId,
+      requireSurvivingVehicle: op.requireSurvivingVehicle,
+      requiredSurvivingFittings: op.requiredSurvivingFittings,
+    });
+    if (res.feasible) {
+      verified.add(toolId);
+      pending.delete(toolId);
+    } else if (res.unproven) {
+      unproven.add(toolId);
     }
   }
-  return out;
+};
+
+const createPendingVehicleToolTracker = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly world: WorldSources;
+  readonly constructiveView: ConstructiveClosureView;
+  readonly partialSink: SinkContext;
+  readonly preVerifiedToolSinks: Set<string>;
+  readonly preUnprovenToolSinks: Set<string>;
+}): PendingVehicleToolTracker => {
+  const { index, world, constructiveView, partialSink, preVerifiedToolSinks, preUnprovenToolSinks } = params;
+  const pending = new Map<string, Readonly<Record<string, number>>>();
+  const verified = new Set<string>();
+  const unproven = new Set<string>();
+  for (const itemId of partialSink.reachableItems) {
+    const def = index.registry.items.get(itemId);
+    if (
+      !def?.tool ||
+      Object.keys(def.tool.qualities).length === 0 ||
+      hasImmediateNonVehicleToolSink(def, partialSink)
+    ) {
+      continue;
+    }
+    const primary = verifyToolAgainstRecipesAndHousing(def.id, def.tool.qualities, partialSink);
+    if (primary.feasible) {
+      preVerifiedToolSinks.add(def.id);
+      continue;
+    }
+    const simple = verifyToolAgainstSimpleOps(def.id, def.tool.qualities, partialSink);
+    if (simple.feasible) {
+      preVerifiedToolSinks.add(def.id);
+      continue;
+    }
+    if (primary.unproven || simple.unproven) {
+      preUnprovenToolSinks.add(def.id);
+    }
+    pending.set(def.id, def.tool.qualities);
+  }
+  return {
+    pending,
+    verified,
+    unproven,
+    needsQuality: (quals) => {
+      if (!quals || pending.size === 0) {
+        return false;
+      }
+      for (const toolQuals of pending.values()) {
+        if (toolMatchesQualityRecord(toolQuals, quals)) {
+          return true;
+        }
+      }
+      return false;
+    },
+    recordOp: (op) => {
+      if (pending.size > 0) {
+        checkPendingVehicleToolsOnOp({ index, world, constructiveView, op, pending, verified, unproven });
+      }
+    },
+  };
 };
 
 const buildSinkContext = (params: {
@@ -10290,14 +10406,14 @@ const buildSinkContext = (params: {
   const accessibleQualityRecipes: RecipeDef[] = [];
   const candidateHousingOps: CandidateHousingQualityOp[] = [];
   const accessibleSimpleQualityOps: AccessibleSimpleQualityOp[] = [];
-  const accessibleVehicleOps: AccessibleVehicleQualityOp[] = [];
   const usedToolQualityMinLevel = new Map<string, number>();
   const reachableLiquidsConsumed = new Set<string>();
   const accessibleHousingParts = new Set<string>();
   const unprovenHousingParts = new Set<string>();
   const unprovenHousingQualityMinLevel = new Map<string, number>();
+  const preVerifiedToolSinks = new Set<string>();
+  const preUnprovenToolSinks = new Set<string>();
   const allFurniture = new Set<string>([...world.placedFurniture, ...craftableEntities]);
-  const nonDirectQualityTools = collectNonDirectQualityTools(index.registry, world, reachableItems);
   const availableQualities = buildAvailableQualities({
     index,
     world,
@@ -10361,20 +10477,8 @@ const buildSinkContext = (params: {
     unprovenHousingParts,
     unprovenHousingQualityMinLevel,
   });
-  const { reachableVehicleParts, unprovenVehicleParts, unprovenVehicleQualityMinLevel } = collectVehicleSinks({
-    index,
-    world,
-    constructiveView,
-    reachableItems,
-    availableQualities,
-    nonDirectQualityTools,
-    accessibleVehicleOps,
-    addonClearanceStats,
-    usedToolQualityMinLevel,
-    reachableLiquidsConsumed,
-  });
-
-  return {
+  const unprovenConstructiveItems = new Set<string>();
+  const partialSink: SinkContext = {
     index,
     world,
     constructiveView,
@@ -10394,18 +10498,49 @@ const buildSinkContext = (params: {
     accessibleQualityRecipes,
     candidateHousingOps,
     accessibleSimpleQualityOps,
-    accessibleVehicleOps,
+    preVerifiedToolSinks,
+    preUnprovenToolSinks,
+    verifiedVehicleToolSinks: new Set(),
+    unprovenVehicleToolSinks: new Set(),
     usedToolQualityMinLevel,
     reachableLiquidsConsumed,
     accessibleHousingParts,
     unprovenHousingParts,
     unprovenHousingQualityMinLevel,
+    reachableVehicleParts: new Set(),
+    unprovenVehicleParts: new Set(),
+    unprovenVehicleQualityMinLevel: new Map(),
+    unprovenConstructiveItems,
+    hasSocketedFurniture,
+    availableQualities,
+  };
+  const vehicleToolTracker = createPendingVehicleToolTracker({
+    index,
+    world,
+    constructiveView,
+    partialSink,
+    preVerifiedToolSinks,
+    preUnprovenToolSinks,
+  });
+  const { reachableVehicleParts, unprovenVehicleParts, unprovenVehicleQualityMinLevel } = collectVehicleSinks({
+    index,
+    world,
+    constructiveView,
+    reachableItems,
+    availableQualities,
+    vehicleToolTracker,
+    addonClearanceStats,
+    usedToolQualityMinLevel,
+    reachableLiquidsConsumed,
+  });
+
+  return {
+    ...partialSink,
+    verifiedVehicleToolSinks: vehicleToolTracker.verified,
+    unprovenVehicleToolSinks: vehicleToolTracker.unproven,
     reachableVehicleParts,
     unprovenVehicleParts,
     unprovenVehicleQualityMinLevel,
-    unprovenConstructiveItems: new Set(),
-    hasSocketedFurniture,
-    availableQualities,
   };
 };
 
@@ -10691,41 +10826,6 @@ const verifyToolAgainstSimpleOps = (
   return { feasible: false, unproven: anyUnproven };
 };
 
-const verifyToolAgainstVehicleOps = (
-  toolId: string,
-  toolQuals: Readonly<Record<string, number>>,
-  sink: SinkContext,
-): { readonly feasible: boolean; readonly unproven: boolean } => {
-  let anyUnproven = false;
-  for (const op of sink.accessibleVehicleOps) {
-    if (!toolMatchesQualityRecord(toolQuals, op.acceptedQualities)) {
-      continue;
-    }
-    const res = hasJointVehicleMountWitness({
-      index: sink.index,
-      world: sink.world,
-      constructiveView: sink.constructiveView,
-      vIdx: op.vIdx,
-      planById: op.planById,
-      requiredPeels: op.requiredPeels,
-      requiredParts: op.requiredParts,
-      directRequiredParts: op.directRequiredParts,
-      extraVehicleOutcomes: op.extraVehicleOutcomes,
-      extraVehiclePeels: op.extraVehiclePeels,
-      installQualities: op.installQualities,
-      preliminaryStages: op.preliminaryStages,
-      requiredToolItem: toolId,
-      requireSurvivingVehicle: op.requireSurvivingVehicle,
-      requiredSurvivingFittings: op.requiredSurvivingFittings,
-    });
-    if (res.feasible) {
-      return { feasible: true, unproven: false };
-    }
-    anyUnproven = anyUnproven || res.unproven;
-  }
-  return { feasible: false, unproven: anyUnproven };
-};
-
 const hasVerifiedToolQualitySink = (def: ItemDef, sink: SinkContext): boolean => {
   const toolQuals = def.tool?.qualities;
   if (!toolQuals) {
@@ -10741,24 +10841,14 @@ const hasVerifiedToolQualitySink = (def: ItemDef, sink: SinkContext): boolean =>
   const unconditionalDirect =
     def.consumableSlot === undefined &&
     (sink.world.replenishingItems.has(def.id) || (sink.world.directFiniteItemCaps.get(def.id) ?? 0) >= 1);
-  if (unconditionalDirect) {
+  if (unconditionalDirect || sink.preVerifiedToolSinks.has(def.id) || sink.verifiedVehicleToolSinks.has(def.id)) {
     return true;
   }
-  const primary = verifyToolAgainstRecipesAndHousing(def.id, toolQuals, sink);
-  if (primary.feasible) {
-    return true;
-  }
-  const simple = verifyToolAgainstSimpleOps(def.id, toolQuals, sink);
-  if (simple.feasible) {
-    return true;
-  }
-  const vehicle = verifyToolAgainstVehicleOps(def.id, toolQuals, sink);
-  if (vehicle.feasible) {
-    return true;
-  }
-  if (vehicle.unproven) {
+  if (sink.unprovenVehicleToolSinks.has(def.id)) {
     sink.unprovenVehicleParts.add(def.id);
-  } else if (primary.unproven || simple.unproven) {
+    return false;
+  }
+  if (sink.preUnprovenToolSinks.has(def.id)) {
     sink.unprovenConstructiveItems.add(def.id);
   }
   return false;
