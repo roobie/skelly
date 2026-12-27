@@ -338,6 +338,7 @@ import {
   registerVehiclePartAction,
   VEHICLE_PART_ACTION,
   type VehiclePartWorld,
+  vehiclePartJob,
 } from './vehiclePartAction.ts';
 import { vehicleStanding } from './vehicleStanding.ts';
 import { registerWindowAction } from './windowAction.ts';
@@ -1452,6 +1453,7 @@ export const createSession = (options: SessionOptions) => {
     blockSize: s,
     solid: isSolid,
     otherBuildOverlaps,
+    seatClosures: (at) => playerSeat.doorway(at)?.closures,
     player: bodyAmongBodies,
     others: standingActorBodies,
   });
@@ -1685,13 +1687,16 @@ export const createSession = (options: SessionOptions) => {
 
   let queue = makeQueue();
   /** Starts opening a shut vehicle part or shutting an open one, as handling named by its own verb; returns why not. */
-  const operateVehiclePart = (vehicleId: number, fittingId: string): string | undefined => {
+  const queueVehiclePart = (vehicleId: number, fittingId: string, doorway?: SeatDoorway): string | undefined => {
     const plan = vehicleOpeningPlan(inventory, vehicleId, fittingId);
     if (plan.ok) {
-      queue.enqueueAction(VEHICLE_PART_ACTION, plan.label, plan.durationSimSeconds, { vehicleId, fittingId });
+      const job = vehiclePartJob(vehicleId, fittingId, doorway);
+      queue.enqueueAction(VEHICLE_PART_ACTION, plan.label, plan.durationSimSeconds, job);
     }
     return plan.ok ? undefined : plan.reason;
   };
+  const operateVehiclePart = (vehicleId: number, fittingId: string): string | undefined =>
+    queueVehiclePart(vehicleId, fittingId);
   // Where bodies stopped the committed shot's pellets: `onShot` resolves them just before `onTrajectory` traces.
   let bodyStops: readonly (number | undefined)[] = [];
   const makeFirearms = (): FirearmMechanics =>
@@ -4877,7 +4882,7 @@ export const createSession = (options: SessionOptions) => {
           }
         }
         for (const part of parts) {
-          operateVehiclePart(at.vehicleId, part);
+          queueVehiclePart(at.vehicleId, part, at);
         }
         return 'operating';
       },

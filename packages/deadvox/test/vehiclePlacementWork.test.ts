@@ -826,6 +826,7 @@ describe('vehicle part opening command', () => {
           blockSize: scale.blockSize,
           solid: () => false,
           otherBuildOverlaps,
+          seatClosures: () => undefined,
           player: () => player.body,
           others: () => [],
         },

@@ -1600,6 +1600,57 @@ describe('a seated player who changes seats, in a parked build or a moving one',
 
     expect(leaveBy(f)).toBe('stillMoving');
   });
+
+  const openParts = (f: ReturnType<typeof fixture>): string[] =>
+    f.session.inventory.vehicles
+      .get(f.id)!
+      .fittings.filter(({ open }) => open)
+      .map(({ id }) => id);
+
+  it('drops a door queued from a seat the player has left before the handling is done', () => {
+    const { f, beside } = atWheel();
+    const open = openParts(f);
+    expect(workDoor(f)).toBe('operating');
+    expect(f.session.seat.move(f.id, f.session.seat.occupied!.fittingId, beside)).toBeUndefined();
+    expect(f.session.queue.jobs, 'the handling still waits').toHaveLength(1);
+
+    f.run(SECONDS_TO_SWING * 60);
+
+    expect(f.session.queue.jobs).toHaveLength(0);
+    expect(openParts(f)).toEqual(open);
+  });
+
+  it('works no doorway but one of the occupied seat, however it is named', () => {
+    const { f, wheel } = atWheel();
+    const own = ownDoorway(f.session);
+    const vehicle = f.session.inventory.vehicles.get(f.id)!;
+    const across = seatAcross(f);
+    const [step] = vehicle.fittings.find(({ id }) => id === across)!.wayIn![0]!;
+
+    expect(f.session.seat.door({ vehicleId: f.id, seat: wheel, ...step! }), "another seat's doorway").toBe('noDoor');
+    expect(f.session.seat.door({ ...own, seat: across }), 'named from another seat').toBe('noSeat');
+    expect(f.session.queue.jobs).toHaveLength(0);
+  });
+
+  it('admits nobody into a build that is under way, and admits them again once it rests', () => {
+    const probe = fixture(undefined, SEAT_BUILDS.twoASide);
+    const driver = driverSeatOf(registry, probe.session.inventory.vehicles.get(probe.id)!)!.fittingId;
+    const route = driverRoute(probe.session.inventory.vehicles, probe.id);
+    const beside = [0, 1, 2].map((axis) =>
+      axis === 1 ? 1 : route.centre[axis]! / blockSize + route.outward[axis]!,
+    ) as Vec3;
+    const f = fixture(undefined, SEAT_BUILDS.twoASide, beside);
+    f.session.inventory.vehicles.setOpen(registry, f.id, doorOf(f.session.inventory.vehicles, f.id, driver), true);
+    const { stillMoving } = actionText(registry).vehicleParts;
+    mark(f, true);
+
+    expect(f.session.seat.admission(f.id, driver)).toMatchObject({ kind: 'refused', cause: 'stillMoving' });
+    expect(f.session.seat.enter(f.id, driver)).toBe(stillMoving);
+    expect(f.session.seat.occupied).toBeUndefined();
+
+    mark(f, false);
+    expect(f.session.seat.enter(f.id, driver)).toBeUndefined();
+  });
 });
 
 describe('a seat aimed at from another seat', () => {

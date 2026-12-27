@@ -321,6 +321,10 @@ export class PlayerSeat {
     if (underRemoval(vehicle, fittingId)) {
       return 'inWork';
     }
+    // Nobody climbs into a car that is under way.
+    if (this.moving(vehicleId)) {
+      return 'stillMoving';
+    }
     const ways = vehicle?.fittings.find(({ id }) => id === fittingId)?.wayIn ?? [];
     const { blockSize: s, standingEyeMetres } = this.options;
     const eye: Vec3 = [body.pos[0] * s, body.pos[1] * s + standingEyeMetres, body.pos[2] * s];

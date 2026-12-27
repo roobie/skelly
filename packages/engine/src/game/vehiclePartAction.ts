@@ -3,7 +3,7 @@ import { actionText } from '../core/actionText.ts';
 import { bodyInTheWay } from '../core/blockEntities.ts';
 import { boxWithin, type ConvexPiece, type TurnedBox } from '../core/convexQuery.ts';
 import type { Vec3 } from '../core/coords.ts';
-import type { HandlingQueue } from '../core/handling.ts';
+import type { HandlingQueue, JobValue } from '../core/handling.ts';
 import type { Inventory } from '../core/inventory.ts';
 import { bodyOverlapsPieces } from '../core/physics.ts';
 import type { SolidAt } from '../core/raycast.ts';
@@ -12,8 +12,28 @@ import { type VehicleOpeningPlan, vehicleOpeningPlan } from '../core/vehicleOpen
 import type { VehicleParts } from '../core/vehicleParts.ts';
 import { type Swing, vehiclePartHullsAt, vehiclePartSweep } from '../core/vehicleProjection.ts';
 import { type DoorActionOptions, heardSwing } from './doorAction.ts';
+import type { SeatDoorway } from './playerSeat.ts';
 
 export const VEHICLE_PART_ACTION = 'vehicle.part';
+
+/** A part's handling as its job carries it: worked from the seat through `doorway`, or as any part in reach is. */
+export const vehiclePartJob = (vehicleId: number, fittingId: string, doorway?: SeatDoorway) => ({
+  vehicleId,
+  fittingId,
+  ...(doorway && { doorway: { seat: doorway.seat, owner: doorway.owner, opening: doorway.opening } }),
+});
+
+/** The doorway a job was queued from, or none for one that was not queued from a seat. */
+const doorwayOfJob = (vehicleId: number, value: JobValue | undefined): SeatDoorway | undefined => {
+  if (value === undefined) {
+    return undefined;
+  }
+  const { seat, owner, opening } = (value ?? {}) as Partial<Record<'seat' | 'owner' | 'opening', JobValue>>;
+  if (typeof seat !== 'string' || typeof owner !== 'string' || typeof opening !== 'string') {
+    throw new Error('Invalid vehicle part doorway');
+  }
+  return { vehicleId, seat, owner, opening };
+};
 
 /**
  * Whether the part is being opened or shut at sim second `time`: its handling is queued or under way, or it has
@@ -44,6 +64,8 @@ export interface VehiclePartActionOptions extends Pick<DoorActionOptions, 'playe
   readonly solid: SolidAt;
   /** ...and whether a piece in metres comes within `margin` of a piece of any vehicle but the one whose part swings. */
   readonly otherBuildOverlaps: (piece: ConvexPiece, exceptVehicleId: number, margin: number) => boolean;
+  /** The parts that shut a doorway of the occupied seat, or none where the player no longer sits to work it. */
+  readonly seatClosures: (at: SeatDoorway) => readonly string[] | undefined;
 }
 
 /** Whether a piece in metres strictly overlaps a solid cell, in blocks of `blockSize`, or comes within `margin` of it. */
@@ -76,7 +98,7 @@ const centreOf = (boxes: readonly ModelBox[]): Vec3 =>
 /** What decides whether a part can swing. */
 export type VehiclePartWorld = Pick<
   VehiclePartActionOptions,
-  'inventory' | 'blockSize' | 'solid' | 'otherBuildOverlaps' | 'player' | 'others'
+  'inventory' | 'blockSize' | 'solid' | 'otherBuildOverlaps' | 'seatClosures' | 'player' | 'others'
 >;
 
 type VehiclePartVerdict =
@@ -86,18 +108,23 @@ type VehiclePartVerdict =
 /**
  * Whether the part can be opened or shut as things stand, or why not; `struck` when something is where it would go.
  * The one answer the operation acts on. Opening sweeps the swing and refuses on anything it meets; shutting refuses
- * while a body stands where the shut part goes, as a building's door does.
+ * while a body stands where the shut part goes, as a building's door does. Handling queued from a seat through
+ * `doorway` holds only while the player still sits there and the part still shuts that doorway.
  */
 export const judgeVehiclePart = (
-  { inventory, blockSize, solid, otherBuildOverlaps, player, others }: VehiclePartWorld,
+  { inventory, blockSize, solid, otherBuildOverlaps, seatClosures, player, others }: VehiclePartWorld,
   vehicleId: number,
   fittingId: string,
+  doorway?: SeatDoorway,
 ): VehiclePartVerdict => {
   const plan = vehicleOpeningPlan(inventory, vehicleId, fittingId);
   if (!plan.ok) {
     return { ...plan, struck: false };
   }
   const { registry, vehicles } = inventory;
+  if (doorway && !seatClosures(doorway)?.includes(fittingId)) {
+    return { ok: false, reason: actionText(registry).common.gone, struck: false };
+  }
   // What a part is solid with is its pieces, the swing's as the shut part's, as for every body that meets them.
   const part = { vehicleId, fittingId };
   const shut = (): Swing => {
@@ -130,7 +157,7 @@ export const registerVehiclePartAction = (options: VehiclePartActionOptions): vo
     if (typeof vehicleId !== 'number' || !Number.isSafeInteger(vehicleId) || typeof fittingId !== 'string') {
       throw new Error('Invalid vehicle part target');
     }
-    const verdict = judgeVehiclePart(options, vehicleId, fittingId);
+    const verdict = judgeVehiclePart(options, vehicleId, fittingId, doorwayOfJob(vehicleId, params.doorway));
     if (!(verdict.ok || verdict.struck)) {
       return verdict.reason;
     }
