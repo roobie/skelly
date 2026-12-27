@@ -4,7 +4,7 @@ import type { Registry } from './content.ts';
 import type { VehicleTyre } from './schema.ts';
 import { type PlacedFitting, rollingRadius } from './vehicleBlueprint.ts';
 import { brakesOf, type WheelBrake } from './vehicleBrakes.ts';
-import { type DrivePlan, drivePlanOf } from './vehicleDriveline.ts';
+import { type DrivePlan, type DriveTopology, drivePlanOf } from './vehicleDriveline.ts';
 import { buildDrive, type VehicleInstance } from './vehicleInstances.ts';
 import type { ParkedPlacement } from './vehiclePose.ts';
 import { assembledBuild, yawForFacing } from './vehicleProjection.ts';
@@ -192,6 +192,35 @@ const hubPartsOf = (
   return hubs;
 };
 
+/** What the reach of a build's drive reads of a fitting besides its drive data. */
+type RunningPart = Pick<PlacedFitting, 'id' | 'supportedBy' | 'capabilities'>;
+
+/**
+ * Where a build's admitted drive gets to on the ground: its plan, the road wheels and the track runs it stands on, and
+ * the leg that drives each, if any. It reads `parts` alone, so it answers without the build being assembled.
+ */
+export const driveReachOf = <Part extends RunningPart>(drive: DriveTopology, parts: readonly Part[]) => {
+  const plan = drivePlanOf(drive);
+  const legOf = (id: string): number | undefined => {
+    const leg = plan?.legs.findIndex(({ carries }) => carries.has(id));
+    return leg === undefined || leg < 0 ? undefined : leg;
+  };
+  const tracks = parts.filter(({ capabilities }) => capabilities.includes('track'));
+  // A track wraps what it rests on: its sprocket, its idler and its road wheels.
+  const trackOf = new Map(tracks.flatMap((track) => track.supportedBy.map((id) => [id, track] as const)));
+  return {
+    plan,
+    roadWheels: parts.flatMap((part) =>
+      !trackOf.has(part.id) && part.capabilities.includes('wheel') ? [{ part, leg: legOf(part.id) }] : [],
+    ),
+    // The sprocket drives the band, and the band every wheel it runs under, so a run takes the band's leg.
+    runs: tracks.flatMap((track) => {
+      const wrapped = parts.filter(({ id }) => trackOf.get(id) === track);
+      return wrapped.length > 0 ? [{ track, wrapped, leg: legOf(track.id) }] : [];
+    }),
+  };
+};
+
 /**
  * Reads a parked build as a body at rest, in the vehicle frame: its fittings' own collision, and the mass, mass centre
  * and inertia of the build with the kit it holds.
@@ -199,15 +228,10 @@ const hubPartsOf = (
 export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarModel => {
   const { fittings: placed, massKg, centreOfMass, inertiaDiagonal } = assembledBuild(registry, vehicle);
   const steered = resting(placed, 'steered');
-  const drive = drivePlanOf(buildDrive(vehicle, placed));
-  const legOf = (id: string): number | undefined => {
-    const leg = drive?.legs.findIndex(({ carries }) => carries.has(id));
-    return leg === undefined || leg < 0 ? undefined : leg;
-  };
+  const { plan: drive, roadWheels: onRoad, runs: onTracks } = driveReachOf(buildDrive(vehicle, placed), placed);
   const authored = registry.vehicleBlueprints.get(vehicle.blueprint ?? '')?.fittings ?? [];
   const tracks = placed.filter(({ capabilities }) => capabilities.includes('track'));
-  // A track wraps what it rests on: its sprocket, its idler and its road wheels.
-  const trackOf = new Map(tracks.flatMap((track) => track.supportedBy.map((id) => [id, track] as const)));
+  const at = new Map(vehicle.fittings.map((fitting) => [fitting.id, fitting.at]));
   /** A wheel grips by its own tyre, and a wheel in a track by the track's, which is what meets the ground. */
   const tyreOf = ({ id, tyre }: PlacedFitting): VehicleTyre => {
     if (!tyre) {
@@ -216,45 +240,34 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
     return tyre;
   };
   const spinning = new Set(authored.flatMap(({ id, spin }) => (spin === true ? [id] : [])));
-  const wheelOf = (fitting: PlacedFitting, index: number, grip: PlacedFitting = fitting): WheelFitting => ({
+  const wheelOf = (fitting: PlacedFitting, leg: number | undefined, grip: PlacedFitting = fitting): WheelFitting => ({
     fittingId: fitting.id,
     tyre: tyreOf(grip),
-    axle: [...vehicle.fittings[index]!.at],
-    rollingRadiusMetres: rollingRadius(vehicle.fittings[index]!.at, fitting.collision),
+    axle: [...at.get(fitting.id)!],
+    rollingRadiusMetres: rollingRadius(at.get(fitting.id)!, fitting.collision),
     widthMetres:
       Math.max(...fitting.collision.map(({ max }) => max[0])) - Math.min(...fitting.collision.map(({ min }) => min[0])),
     massKg: fitting.massKg,
     spins: spinning.has(fitting.id),
     steered: steered.has(fitting.id),
-    leg: legOf(fitting.id),
+    leg,
     sprung: fitting.capabilities.includes('wheel'),
   });
-  const rimsOn = (track: PlacedFitting | undefined): WheelFitting[] =>
-    placed.flatMap((fitting, index) =>
-      trackOf.get(fitting.id) === track && (track !== undefined || fitting.capabilities.includes('wheel'))
-        ? [wheelOf(fitting, index, track)]
-        : [],
-    );
-  const hubs = hubPartsOf(
-    placed,
-    [undefined, ...tracks].flatMap(rimsOn),
-    new Map(vehicle.fittings.map(({ id, at }) => [id, at])),
-    spinning,
-  );
-  const wheelsOn = (track: PlacedFitting | undefined): WheelFitting[] =>
-    rimsOn(track).map((rim) => {
-      const hubParts = hubs.get(rim.fittingId!);
-      return hubParts ? { ...rim, hubParts } : rim;
-    });
-  const runs = tracks.flatMap((track) => {
-    const rims = wheelsOn(track);
-    if (rims.length === 0) {
-      return [];
-    }
+  const roadRims = onRoad.map(({ part, leg }) => wheelOf(part, leg));
+  const trackRims = onTracks.map(({ track, wrapped, leg }) => ({
+    track,
+    rims: wrapped.map((fitting) => wheelOf(fitting, leg, track)),
+  }));
+  const hubs = hubPartsOf(placed, [...roadRims, ...trackRims.flatMap(({ rims }) => rims)], at, spinning);
+  const withHubs = (rim: WheelFitting): WheelFitting => {
+    const hubParts = hubs.get(rim.fittingId!);
+    return hubParts ? { ...rim, hubParts } : rim;
+  };
+  const runs = trackRims.map(({ track, rims }) => {
     // The build stands on the band, which reaches below the rims it runs under by its own thickness.
     const lowestRim = Math.min(...rims.map(({ axle, rollingRadiusMetres }) => axle[1] - rollingRadiusMetres));
     const bandMetres = Math.max(0, lowestRim - Math.min(...track.collision.map(({ min }) => min[1])));
-    return [{ track, bandMetres, rims, x: mean(rims.map(({ axle }) => axle[0])) }];
+    return { track, bandMetres, rims: rims.map(withHubs), x: mean(rims.map(({ axle }) => axle[0])) };
   });
   const middle = mean(runs.map(({ x }) => x));
   const bands = runs.map(({ track, bandMetres, rims, x }) => ({
@@ -263,15 +276,13 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
       rims.map((rim) => ({
         ...rim,
         rollingRadiusMetres: rim.rollingRadiusMetres + bandMetres,
-        // The sprocket drives the band, and the band every wheel it runs under.
-        leg: legOf(track.id),
         trackSide: Math.sign(x - middle) as -1 | 0 | 1,
       })),
       track.massKg,
     ),
   }));
-  const runningGear = new Set([...tracks.map(({ id }) => id), ...trackOf.keys()]);
-  const roadWheels = wheelsOn(undefined);
+  const runningGear = new Set([...tracks.map(({ id }) => id), ...tracks.flatMap(({ supportedBy }) => supportedBy)]);
+  const roadWheels = roadRims.map(withHubs);
   const wheels = [...roadWheels, ...bands.flatMap(({ stations }) => stations)];
   // A road wheel turns on its own; everything a band runs under turns with the band.
   const turning = [
