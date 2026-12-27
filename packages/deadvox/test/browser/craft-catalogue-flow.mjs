@@ -767,7 +767,9 @@ const drawnPlaceBeyond = (wanted) => {
   const { id, part, before } = wanted;
   // The renderer's own map of each fitting's posing node, private to it.
   const vehicles = /** @type {any} */ (globalThis.skellyPlayTest.view.vehicles);
-  const node = vehicles.rendered.get(id)?.posed.get(part);
+  const build = vehicles.rendered.get(id);
+  // A build out of view keeps its drawing but leaves the scene.
+  const node = build?.group.parent === vehicles.group ? build.posed.get(part) : undefined;
   let meshes = /** @type {boolean} */ (false);
   node?.traverse((/** @type {{ isMesh?: boolean }} */ child) => {
     meshes ||= child.isMesh === true;
