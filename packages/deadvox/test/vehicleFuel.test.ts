@@ -181,14 +181,16 @@ const carState = (game: DriveGame) => ({ tanks: inTanks(game), driven: driven(ga
 
 describe('what a fuel gauge reads', () => {
   it('reads the share of its tanks that is full, and nothing where there is no tank', () => {
-    const game = driveGame({ litres: 10 });
-    const tanks = fuelTanksOf(registry, vehicleOf(game));
-    const [{ item }] = tanks as [(typeof tanks)[number]];
-    const { capacityMicrolitres } = registry.items.get(item.type)!.vessel!;
+    const filled = fuelTanksOf(registry, vehicleOf(driveGame({ litres: 10 })));
+    const empty = fuelTanksOf(registry, vehicleOf(driveGame({ litres: 0 })));
+    const tanks = [...filled, ...empty];
+    const capacity = tanks.reduce(
+      (sum, { item }) => sum + registry.items.get(item.type)!.vessel!.capacityMicrolitres,
+      0,
+    );
 
-    expect(fuelLevel(registry, tanks)).toBeCloseTo(10_000_000 / capacityMicrolitres);
-    item.liquidContents = { kind: 'empty' };
-    expect(fuelLevel(registry, tanks)).toBe(0);
+    expect(fuelLevel(registry, tanks)).toBeCloseTo(10_000_000 / capacity);
+    expect(fuelLevel(registry, empty)).toBe(0);
     expect(fuelLevel(registry, [])).toBe(0);
   });
 });
