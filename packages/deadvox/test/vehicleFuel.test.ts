@@ -343,7 +343,8 @@ describe('parts taken off a car whose engine runs', () => {
       gone: (game: DriveGame) => modelOf(game).wheels.length === 0,
       reason: 'engineOff',
       lines: [noDrive(either(...drivenWheels.map(placeName)))],
-      marked: drivenWheels,
+      needed: [],
+      options: drivenWheels,
       refit: drivenWheels.slice(0, 1),
     },
     {
@@ -352,7 +353,8 @@ describe('parts taken off a car whose engine runs', () => {
       gone: (game: DriveGame) => !drivesWheels(modelOf(game)),
       reason: 'engineOff',
       lines: [noDrive(placeName(driveStruts[0]!), placeName(drivenWheels[0]!))],
-      marked: [driveStruts[0]!, drivenWheels[0]!],
+      needed: [driveStruts[0]!, drivenWheels[0]!],
+      options: [],
       refit: [driveStruts[0]!, drivenWheels[0]!],
     },
     {
@@ -361,11 +363,12 @@ describe('parts taken off a car whose engine runs', () => {
       gone: (game: DriveGame) => batteriesOf(registry, vehicleOf(game)).length === 0,
       reason: 'noBattery',
       lines: [],
-      marked: [],
+      needed: [],
+      options: [],
       refit: [],
     },
   ])('leave the starter able to switch it off, on a car that lost $lost', (each) => {
-    const { ids, gone, reason, lines, marked, refit } = each;
+    const { ids, gone, reason, lines, needed, options, refit } = each;
     const game = runningUnattended();
     const whole = [...vehicleOf(game).fittings];
     takeOff(game, ids);
@@ -376,8 +379,13 @@ describe('parts taken off a car whose engine runs', () => {
     expect(promptOf(game)).toBeUndefined();
     const listed = listedVehicle(game.inventory, game.id);
     expect(listed.status).toEqual(lines);
-    const faulted = listed.sites.filter(({ fault }) => fault?.label === vehicleText.missingForDrive);
-    expect(faulted.map(({ id }) => id).sort()).toEqual([...marked].sort());
+    const markedAs = (label: string) =>
+      listed.sites
+        .filter(({ fault }) => fault?.label === label)
+        .map(({ id }) => id)
+        .sort();
+    expect(markedAs(vehicleText.missingForDrive)).toEqual([...needed].sort());
+    expect(markedAs(vehicleText.driveOption)).toEqual([...options].sort());
     holdStarter(game);
     expect(running(game)).toBe(false);
     expect(game.notices).toEqual([]);

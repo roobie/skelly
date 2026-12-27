@@ -97,8 +97,9 @@ const UiScreenTextSchema = strictObject({
     noDrive: ['parts'],
     partList: ['list', 'part'],
     partChoice: ['list', 'part'],
-    /** The mark on an empty place that line names. */
+    /** The marks on the empty places that line names: one needed whatever else is chosen, or any one of several. */
     missingForDrive: [],
+    driveOption: [],
     noPart: [],
     cancel: [],
   }),

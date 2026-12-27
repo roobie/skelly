@@ -44,6 +44,7 @@
     partList: '{list}, {part}',
     partChoice: '{list} or {part}',
     missingForDrive: 'Missing for drive',
+    driveOption: 'Drive option',
     noPart: 'No part in reach fits',
     cancel: 'Cancel',
   },

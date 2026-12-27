@@ -393,12 +393,17 @@ const vacantSite = (
 
 const vehicleText = (registry: Registry) => claimed(registry.ui, 'interface')!.screenText.vehicle;
 
-/** The mark an empty place carries when the build lacks its part to drive. */
+/** The mark an empty place carries when the build lacks its part to drive, or could drive with it or another's. */
 const driveFaults = ({ source, vehicleId }: Context): ((siteId: string) => Pick<WorkSite, 'fault'>) => {
   const missing = source.missing(vehicleId);
-  const lacking = new Set([...(missing?.shared ?? []), ...(missing?.alternatives ?? [])].map(({ id }) => id));
-  const fault = { label: vehicleText(source.registry).missingForDrive, detail: undefined };
-  return (siteId) => (lacking.has(siteId) ? { fault } : {});
+  const text = vehicleText(source.registry);
+  const marked = (places: readonly DrivePlace[], label: string) =>
+    places.map(({ id }) => [id, { fault: { label, detail: undefined } }] as const);
+  const faults = new Map([
+    ...marked(missing?.shared ?? [], text.missingForDrive),
+    ...marked(missing?.alternatives ?? [], text.driveOption),
+  ]);
+  return (siteId) => faults.get(siteId) ?? {};
 };
 
 /**

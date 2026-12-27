@@ -1133,6 +1133,7 @@
           "doorwayOpen": "{key}: {action} the {part} · {key} (hold): get out",
           "doorwayShut": "{key}: {action} the {part}",
           "drawOut": "Draw into {item}",
+          "driveOption": "Drive option",
           "driverSeat": "driver's seat",
           "empty": "{site}: empty",
           "engineOff": "{starter} (hold): start the engine",
