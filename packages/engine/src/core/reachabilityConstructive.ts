@@ -2064,6 +2064,10 @@ const spendChosenNonCellCandidate = (params: {
   });
 };
 
+let constructiveServiceSpendClones = 0;
+
+export const getConstructiveServiceSpendClones = (): number => constructiveServiceSpendClones;
+
 const appendCellServicePartBranches = (params: {
   readonly s: SearchState;
   readonly itemId: string;
@@ -2077,7 +2081,13 @@ const appendCellServicePartBranches = (params: {
   const { s, itemId, cellList, minCondition, ignoreLowCond, trackedItemIds, seen, out } = params;
   const candidates = paretoMinimalQualifyingCellBins(cellList, minCondition, ignoreLowCond);
   for (let i = 0; i < candidates.length; i += 1) {
-    const child = i === candidates.length - 1 ? s : cloneSearchState(s);
+    let child: SearchState;
+    if (i === candidates.length - 1) {
+      child = s;
+    } else {
+      constructiveServiceSpendClones += 1;
+      child = cloneSearchState(s);
+    }
     if (
       spendChosenCellBinForItem({ s: child, itemId, chosen: candidates[i]!, preserveSoleItems: undefined }) &&
       pushUniqueItemSpendBranch({ child, itemIds: trackedItemIds, seen, out })
@@ -2108,7 +2118,13 @@ const appendNonCellServicePartBranches = (params: {
     ignoreLowCond,
   });
   for (let i = 0; i < candidates.length; i += 1) {
-    const child = i === candidates.length - 1 ? s : cloneSearchState(s);
+    let child: SearchState;
+    if (i === candidates.length - 1) {
+      child = s;
+    } else {
+      constructiveServiceSpendClones += 1;
+      child = cloneSearchState(s);
+    }
     if (
       spendChosenNonCellCandidate({ s: child, itemId, cand: candidates[i]!, preserveSoleItems: undefined }) &&
       pushUniqueItemSpendBranch({ child, itemIds: trackedItemIds, seen, out })

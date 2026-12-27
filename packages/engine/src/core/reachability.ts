@@ -17,6 +17,7 @@ import {
   type ConstructiveClosureView,
   type ConstructiveRecipeWitnessResult,
   createConstructiveBundleSession,
+  getConstructiveServiceSpendClones,
   solveConstructiveBundle,
   solveConstructiveMaxTarget,
   solveConstructiveRecipeWitness,
@@ -53,6 +54,7 @@ import {
   bestValidBlowDamage,
   conditionStepWearValid,
   cutToolStrikeFuel,
+  getSkillServiceSpendClones,
   isRepairRecipe,
   recipeOperatingResourcesUnconditionallyReplenish,
   repairExecutabilityIssue,
@@ -98,6 +100,8 @@ export interface CapabilityDiagnostic {
 export interface ClosureStats {
   readonly recipeEvaluations: number;
   readonly itemPropagations: number;
+  readonly constructiveServiceSpendClones: number;
+  readonly skillServiceSpendClones: number;
 }
 
 export interface ReachabilityScope {
@@ -248,7 +252,12 @@ interface ClosureState {
   lastDirectCableCount: number;
   lastMarginalCableCount: number;
   hasIgniter: boolean;
-  readonly stats: { recipeEvaluations: number; itemPropagations: number };
+  readonly stats: {
+    recipeEvaluations: number;
+    itemPropagations: number;
+    constructiveServiceSpendClones: number;
+    skillServiceSpendClones: number;
+  };
   readonly constructiveUnproven: Set<string>;
   readonly unproven: CapabilityDiagnostic[];
   verifyBoundRecipeWitness?: (
@@ -4016,7 +4025,12 @@ const createClosureStateAndWorklist = (params: {
     lastDirectCableCount: -1,
     lastMarginalCableCount: -1,
     hasIgniter: false,
-    stats: { recipeEvaluations: 0, itemPropagations: 0 },
+    stats: {
+      recipeEvaluations: 0,
+      itemPropagations: 0,
+      constructiveServiceSpendClones: 0,
+      skillServiceSpendClones: 0,
+    },
     constructiveUnproven: new Set(),
     unproven: [],
   };
@@ -4236,10 +4250,15 @@ const runClosure = ({
 
   advanceSkillUnlocks(index, state, worklist);
   const derivCtx: DerivationCtx = { index, world, state, worklist, tools, allowBooks, preserveSoleItems };
+  const constructiveClonesBefore = getConstructiveServiceSpendClones();
+  const skillClonesBefore = getSkillServiceSpendClones();
 
   while (stepClosureIteration({ refs, derivCtx, tools, allowBooks, skillEngine, skillView })) {
     // Advance until fixed point.
   }
+
+  state.stats.constructiveServiceSpendClones = getConstructiveServiceSpendClones() - constructiveClonesBefore;
+  state.stats.skillServiceSpendClones = getSkillServiceSpendClones() - skillClonesBefore;
 
   if (tools) {
     state.verifyBoundRecipeWitness = (recipe, requiredWorkstationFurnitureId) =>
@@ -4612,6 +4631,8 @@ export const checkReachability = (
     stats: {
       recipeEvaluations: toolState.stats.recipeEvaluations,
       itemPropagations: toolState.stats.itemPropagations,
+      constructiveServiceSpendClones: toolState.stats.constructiveServiceSpendClones,
+      skillServiceSpendClones: toolState.stats.skillServiceSpendClones,
     } as ClosureStats,
     count: eligible.filter((id) => componentState.items.has(id)).length,
     defined: eligible.length,

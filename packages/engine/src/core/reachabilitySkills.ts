@@ -2974,6 +2974,10 @@ const pushUniquePoolServicePartBranch = (params: {
   return false;
 };
 
+let skillServiceSpendClones = 0;
+
+export const getSkillServiceSpendClones = (): number => skillServiceSpendClones;
+
 const appendPoolCellServicePartBranches = (params: {
   readonly branch: PoolServiceRepairBranch;
   readonly itemId: string;
@@ -2988,7 +2992,13 @@ const appendPoolCellServicePartBranches = (params: {
   const candidates = paretoMinimalQualifyingPoolCellBins(cellList, minCondition, ignoreLowCond);
   for (let i = 0; i < candidates.length; i += 1) {
     const cand = candidates[i]!;
-    const childPool = i === candidates.length - 1 ? branch.pool : cloneFinitePool(branch.pool);
+    let childPool: MutableFinitePool;
+    if (i === candidates.length - 1) {
+      childPool = branch.pool;
+    } else {
+      skillServiceSpendClones += 1;
+      childPool = cloneFinitePool(branch.pool);
+    }
     if (
       spendChosenPoolCellBinForItem(childPool, itemId, cand) &&
       pushUniquePoolServicePartBranch({
@@ -3028,7 +3038,13 @@ const appendPoolNonCellServicePartBranches = (params: {
   });
   for (let i = 0; i < candidates.length; i += 1) {
     const cand = candidates[i]!;
-    const childPool = i === candidates.length - 1 ? branch.pool : cloneFinitePool(branch.pool);
+    let childPool: MutableFinitePool;
+    if (i === candidates.length - 1) {
+      childPool = branch.pool;
+    } else {
+      skillServiceSpendClones += 1;
+      childPool = cloneFinitePool(branch.pool);
+    }
     if (
       spendChosenPoolNonCellCandidate(childPool, itemId, cand) &&
       pushUniquePoolServicePartBranch({
