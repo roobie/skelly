@@ -4,6 +4,7 @@ import {
   type BodyPose,
   carModelOf,
   type DriveInput,
+  envelopesOf,
   IDLE_INPUT,
   type MotionStep,
   NO_OBSTACLES,
@@ -15,6 +16,7 @@ import {
 } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
+import { carHull, setCarHulls } from '../src/vehicleMotion/carHulls.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 import type { ContactModelName } from '../src/vehicleMotion/contactModels.ts';
 import { createRapierPort, type RapierPort } from '../src/vehicleMotion/rapierPort.ts';
@@ -122,6 +124,28 @@ export const driveCar = (
       return last;
     },
   };
+};
+
+/**
+ * Gives the moving car of `driven`, shaped as `from`, the shape of `to`, the same build standing otherwise, on the
+ * colliders it has. Only the envelopes that differ are touched, each proven first.
+ */
+export const reshape = (driven: Driven, from: ParkedCar, to: ParkedCar): void => {
+  const registry = sharedRegistry();
+  const before = envelopesOf(registry, from.vehicle, from.model);
+  const next = envelopesOf(registry, to.vehicle, to.model);
+  const hulls = driven.port.envelopes().flatMap(({ collider }, index) => {
+    const envelope = next[index]!;
+    if (JSON.stringify(envelope.points) === JSON.stringify(before[index]!.points)) {
+      return [];
+    }
+    const hull = carHull(api, envelope);
+    if (!hull) {
+      throw new Error(`${envelope.fittingId}/${envelope.part} has a flat shape`);
+    }
+    return [{ collider, hull }];
+  });
+  setCarHulls(driven.port.world()!, hulls);
 };
 
 /** The moving car's body, for a test that reads it, puts it somewhere or sends it somewhere. */

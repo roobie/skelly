@@ -8,6 +8,7 @@ import type { DriveInput, MotionStep } from '@skelly/engine/vehicles';
 import { chunksFor, toChunk, World } from '@skelly/engine/world';
 import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { carHull } from '../src/vehicleMotion/carHulls.ts';
 import { STEP_SECONDS } from '../src/vehicleMotion/contactModel.ts';
 import { CONTACT_MODEL_NAMES, type ContactModelName } from '../src/vehicleMotion/contactModels.ts';
 import { type RapierPortState, SOLVER_UNITS } from '../src/vehicleMotion/rapierPort.ts';
@@ -17,17 +18,19 @@ import { scale } from './snapshotTestSupport.ts';
 import {
   againstWall,
   bodyOf,
+  buildCar,
   type Driven,
   driveCar,
   flat,
   loadSolver,
   poseOfPlacement,
+  reshape,
   throwAt,
   unitOf,
   walled,
 } from './vehicleRapierSupport.ts';
 import { DRIVES, type Drive, type DriveName, editableGround, voxelCells } from './vehicleRestoreDrives.ts';
-import { GROUND_BLOCK, HARD, parkedCars, sharedRegistry, sourceOf } from './vehicleTestSupport.ts';
+import { api, GROUND_BLOCK, HARD, parkedCars, sharedRegistry, sourceOf } from './vehicleTestSupport.ts';
 
 const registry = sharedRegistry();
 const carOf = (id: string) => parkedCars(registry).find(({ blueprint }) => blueprint === id)!;
@@ -258,6 +261,144 @@ const factsAfter = (driven: Driven, input: Partial<DriveInput>) => {
   const [step] = trace(driven, input, 1);
   return { step: unsigned(step!), kept: keptBy(driven) };
 };
+
+const DOOR = 'front_door_near';
+const shutSaloon = () => buildCar(registry, 'saloon');
+const openSaloon = () => buildCar(registry, 'saloon', { open: [DOOR] });
+
+/** Flat ground with a post ahead of the car and clear of its side, which only its open door reaches out to. */
+const postBeside = () => sourceOf((x, z) => GROUND_BLOCK + (x === 2 && z === 3 ? 4 : 0), HARD);
+
+const settled = (car: ReturnType<typeof shutSaloon>, contactModel?: ContactModelName) => {
+  const driven = driveCar(car, postBeside(), { registry, ...(contactModel && { contactModel }) });
+  driven.run(seconds(2));
+  return driven;
+};
+
+/** Too fast for the post to be met gently: more than the post's width in one step. */
+const AT_POST = { x: 45, y: 0, z: 0 };
+
+/** The open door's collider, found as the one whose envelope the opening moves furthest out. */
+const doorCollider = (driven: Driven) => {
+  const { collider } = driven.port.envelopes().find(({ fittingId, part }) => fittingId === DOOR && part === 'body')!;
+  return driven.port.world()!.getCollider(collider);
+};
+
+const contactsOfDoor = (driven: Driven): number => {
+  const world = driven.port.world()!;
+  const door = doorCollider(driven);
+  let contacts = 0;
+  world.contactPairsWith(door, (other) => {
+    world.contactPair(door, other, (manifold) => {
+      contacts += manifold.numContacts();
+    });
+  });
+  return contacts;
+};
+
+/** Read from the solver: the shape a collider was made with is cached on this side of it. */
+const hullsOf = (driven: Driven) =>
+  driven.port.envelopes().map(({ collider }) => [...driven.port.world()!.getCollider(collider).vertices()]);
+
+/** The open car driven into the post and held there by its door. */
+const heldAtPost = (contactModel?: ContactModelName) => {
+  const driven = settled(openSaloon(), contactModel);
+  driven.run(seconds(2), { throttle: 1 });
+  return driven;
+};
+
+describe('a moving car given the shape of another doorway', () => {
+  it('meets with the new door what the shut car passes, on the first step too', () => {
+    const [passing, opened] = [settled(shutSaloon()), settled(shutSaloon())];
+    throwAt(passing, AT_POST);
+    throwAt(opened, AT_POST);
+    reshape(opened, shutSaloon(), openSaloon());
+    const [clear, caught] = [passing.step(), opened.step()];
+    expect(caught.pose.position.x).toBeLessThan(clear.pose.position.x - 0.05);
+    const [on, held] = [passing.run(5), opened.run(5)];
+    expect(held.velocity.x).toBeLessThan(on.velocity.x * 0.75);
+    passing.port.release();
+    opened.port.release();
+  });
+
+  it('lets go of what only the door it takes back was touching', () => {
+    const driven = heldAtPost();
+    expect(contactsOfDoor(driven)).toBeGreaterThan(0);
+    const before = driven.step({ throttle: 1 });
+    reshape(driven, openSaloon(), shutSaloon());
+    const after = driven.step({ throttle: 1 });
+    expect(contactsOfDoor(driven)).toBe(0);
+    expect(after.velocity.x).toBeGreaterThan(before.velocity.x);
+    expect(driven.run(seconds(1), { throttle: 1 }).pose.position.x).toBeGreaterThan(before.pose.position.x + 1);
+    driven.port.release();
+  });
+
+  it('keeps its body, motion, colliders and contact history, and holds the new hulls', () => {
+    const made = settled(openSaloon());
+    const driven = settled(shutSaloon());
+    driven.run(seconds(1), TURNING);
+    const factsOf = () => {
+      const body = bodyOf(driven);
+      const { colliders, contact, bearing, body: handle } = driven.port.snapshot() as RapierPortState;
+      return {
+        handle,
+        colliders,
+        contact,
+        bearing,
+        mass: body.mass(),
+        position: body.translation(),
+        rotation: body.rotation(),
+        velocity: body.linvel(),
+        turning: body.angvel(),
+      };
+    };
+    const before = factsOf();
+    reshape(driven, shutSaloon(), openSaloon());
+    expect(factsOf()).toEqual(before);
+    expect(hullsOf(driven)).toEqual(hullsOf(made));
+    made.port.release();
+    driven.port.release();
+  });
+
+  it.each(
+    CONTACT_MODEL_NAMES.flatMap(
+      (model) =>
+        [
+          [model, 'opening onto', shutSaloon, openSaloon],
+          [model, 'shutting off', openSaloon, shutSaloon],
+        ] as const,
+    ),
+  )('under the %s model goes on from a save taken as soon as a door is %s a post', (model, way, from, to) => {
+    const original = way === 'opening onto' ? settled(from(), model) : heldAtPost(model);
+    if (way === 'opening onto') {
+      throwAt(original, AT_POST);
+    }
+    const unchanged = hullsOf(original);
+    reshape(original, from(), to());
+    const saved = saveOf(original);
+    const changed = hullsOf(original);
+    expect(changed).not.toEqual(unchanged);
+    const expected = Array.from({ length: seconds(1) }, () => factsAfter(original, { throttle: 1 }));
+
+    const restored = driveCar(from(), postBeside(), { registry, contactModel: model, from: saved.powertrain });
+    restored.port.restore(saved.port);
+    expect(hullsOf(restored)).toEqual(changed);
+    expect(Array.from({ length: seconds(1) }, () => factsAfter(restored, { throttle: 1 }))).toEqual(expected);
+    expect(restored.port.world()!.takeSnapshot()).toEqual(original.port.world()!.takeSnapshot());
+    original.port.release();
+    restored.port.release();
+  });
+
+  it('is refused a hull the solver cannot make', () => {
+    const line = [
+      [0, 0, 0],
+      [1, 0, 0],
+      [2, 0, 0],
+      [3, 0, 0],
+    ] as const;
+    expect(carHull(api, { fittingId: 'f', part: 'p', points: line })).toBeUndefined();
+  });
+});
 
 const fixture = fixtureHatch(1200);
 /** A save is looked for no longer than this. */

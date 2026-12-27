@@ -22,6 +22,7 @@ import {
 } from '@skelly/engine/vehicles';
 import { toChunk } from '@skelly/engine/world';
 import { carBodyDesc } from './carBody.ts';
+import { carHull } from './carHulls.ts';
 import {
   BUILD_GROUPS,
   CAR_GROUPS,
@@ -323,12 +324,14 @@ export const createRapierPort = (options: RapierPortOptions): RapierPort => {
     try {
       const body = world.createRigidBody(carBodyDesc(api, build.car, pose).setCcdEnabled(true).setCanSleep(false));
       const envelopes = shapeOf(build);
-      const colliders = envelopes.map(({ fittingId, slot, part, points }) => {
-        const desc = api.ColliderDesc.convexHull(Float64Array.from(points.flat()));
-        if (!desc) {
+      const colliders = envelopes.map((envelope) => {
+        const hull = carHull(api, envelope);
+        if (!hull) {
+          const { fittingId, slot, part } = envelope;
           throw new Error(`Vehicle ${build.vehicleId} ${fittingId}/${slot ?? ''}/${part} has a flat shape`);
         }
-        return world.createCollider(desc.setDensity(0).setCollisionGroups(CAR_GROUPS), body).handle;
+        const desc = new api.ColliderDesc(hull).setDensity(0).setCollisionGroups(CAR_GROUPS);
+        return world.createCollider(desc, body).handle;
       });
       const context = contextOf(world, body, build);
       active = {
