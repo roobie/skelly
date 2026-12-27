@@ -15639,6 +15639,22 @@ describe('runtime-faithful capability validation', () => {
     expect(twoFusesBroken.executableRecipes.has('fixture_rt_repair')).toBe(true);
     expect(twoFusesBroken.executableRecipes.has('fixture_rt_job1')).toBe(true);
 
+    // One 0.6-condition fuse + one pristine fuse: installing the pristine fuse preserves the damaged repair target.
+    const pristineAndDamagedBroken = checkStartReachability(
+      registry,
+      minimalStart('rt_pristine_and_dmg_broken', 'site_rt_broken', {
+        recipes: [...scope],
+        kit: pileKit([
+          { id: 'f1', item: 'fixture_rt_fuse', count: 1, condition: 0.6 },
+          { id: 'f2', item: 'fixture_rt_fuse', count: 1, condition: 1 },
+        ]),
+      }),
+      { sites: new Set(['site_rt_broken']), recipes: scope },
+    );
+    expect(pristineAndDamagedBroken.unproven).toEqual([]);
+    expect(pristineAndDamagedBroken.executableRecipes.has('fixture_rt_repair')).toBe(true);
+    expect(pristineAndDamagedBroken.executableRecipes.has('fixture_rt_job1')).toBe(true);
+
     // One 0.6-condition fuse + alternative intact power witness: repair keeps its target loose.
     const oneFuseAlt = checkStartReachability(
       registry,
@@ -17003,5 +17019,1324 @@ describe('runtime-faithful capability validation', () => {
     expect(result.unproven).toEqual([]);
     expect(result.executableRecipes.has('fixture_dq_build_door')).toBe(true);
     expect(result.executableRecipes.has('fixture_dq_repair_door')).toBe(true);
+  });
+
+  it('branches across incomparable cell bins when a powered recipe consumes a cell as a component', () => {
+    const registry = fresh();
+    setProgression(registry, { practicePerLevel: 5, attributes: undefined });
+    putItem(
+      registry,
+      materialItem('fixture_cc2_cell', {
+        consumable: { capacity: 10, rechargeable: { microjoulesPerCharge: 100 } },
+      }),
+    );
+    putItem(registry, materialItem('fixture_cc2_out'));
+    putItem(registry, materialItem('fixture_cc2_out2'));
+    putPowerDevice(registry, { id: 'fixture_cc2_gdev', kind: 'inexhaustible', priority: 0, outputWatts: 200 });
+    putPowerDevice(registry, { id: 'fixture_cc2_mdev', kind: 'consumer', priority: 1, demandWatts: 100 });
+    registry.partBlueprints.set('fixture_cc2_gen_bp', {
+      id: 'fixture_cc2_gen_bp',
+      slots: [
+        {
+          id: 'cell',
+          name: 'cell',
+          accepts: ['fixture_cc2_cell'],
+          service: { timeGameMinutes: gameMinutes(1), qualities: {}, skills: {} },
+        },
+      ],
+    });
+    putFurniture(registry, {
+      ...registry.furniture.get('fixture_box')!,
+      id: 'fixture_cc2_gen',
+      takeApart: { parts: 'fixture_cc2_gen_bp' },
+      power: {
+        device: 'fixture_cc2_gdev',
+        fuelLitres: 0,
+        enabled: true,
+        requires: [{ slot: 'cell', parts: ['fixture_cc2_cell'], minimum: 0.8, critical: true }],
+      },
+    });
+    putFurniture(registry, {
+      ...registry.furniture.get('fixture_box')!,
+      id: 'fixture_cc2_mill',
+      workstation: { id: 'fixture_cc2_ws', qualities: {}, workFactorBonus: 0 },
+      power: { device: 'fixture_cc2_mdev', fuelLitres: 0, enabled: false },
+    });
+    putRecipe(
+      registry,
+      plainRecipe('fixture_cc2_craft', 'fixture_cc2_out', {
+        timeGameMinutes: gameMinutes(5),
+        skills: { crafting: 0 },
+        workstation: 'fixture_cc2_ws',
+        components: [[{ item: 'fixture_cc2_cell', count: 1 }]],
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_cc2_job1', 'fixture_cc2_out2', {
+        skills: { crafting: 1 },
+        components: [[{ item: 'fixture_cc2_out', count: 1 }]],
+      }),
+    );
+    registry.templates.set('fixture_cc2_tpl', {
+      id: 'fixture_cc2_tpl',
+      lootContext: fixtureLootContext(),
+      size: [2, 1, 1],
+      layers: [['GM']],
+      palette: { G: { furniture: 'fixture_cc2_gen' }, M: { furniture: 'fixture_cc2_mill' } },
+    });
+    registry.layouts.set('site_cc2', simpleLayout('site_cc2', 'fixture_cc2_tpl'));
+    const scope = new Set(['fixture_cc2_craft', 'fixture_cc2_job1']);
+
+    // Pristine empty cell + damaged full cell: consuming the damaged cell leaves the pristine cell for the generator.
+    const mixed = checkStartReachability(
+      registry,
+      minimalStart('cc2_mixed', 'site_cc2', {
+        recipes: [...scope],
+        kit: pileKit([
+          { id: 'c_pristine_empty', item: 'fixture_cc2_cell', count: 1, fill: 0, condition: 1 },
+          { id: 'c_dmg_full', item: 'fixture_cc2_cell', count: 1, fill: 1, condition: 0.4 },
+        ]),
+      }),
+      { sites: new Set(['site_cc2']), recipes: scope },
+    );
+    expect(mixed.unproven).toEqual([]);
+    expect(mixed.executableRecipes.has('fixture_cc2_craft')).toBe(true);
+    expect(mixed.executableRecipes.has('fixture_cc2_job1')).toBe(true);
+
+    // Negative control: two damaged full cells cannot meet the generator's 0.8 minimum.
+    const bothDamaged = checkStartReachability(
+      registry,
+      minimalStart('cc2_both_dmg', 'site_cc2', {
+        recipes: [...scope],
+        kit: pileKit([
+          { id: 'c1', item: 'fixture_cc2_cell', count: 1, fill: 1, condition: 0.4 },
+          { id: 'c2', item: 'fixture_cc2_cell', count: 1, fill: 1, condition: 0.4 },
+        ]),
+      }),
+      { sites: new Set(['site_cc2']), recipes: scope },
+    );
+    expect(bothDamaged.unproven).toEqual([]);
+    expect(bothDamaged.executableRecipes.has('fixture_cc2_craft')).toBe(false);
+    expect(bothDamaged.executableRecipes.has('fixture_cc2_job1')).toBe(false);
+
+    // Negative control: one pristine empty cell cannot both power the generator and be consumed.
+    const singlePristine = checkStartReachability(
+      registry,
+      minimalStart('cc2_one', 'site_cc2', {
+        recipes: [...scope],
+        kit: pileKit([{ id: 'c1', item: 'fixture_cc2_cell', count: 1, fill: 0, condition: 1 }]),
+      }),
+      { sites: new Set(['site_cc2']), recipes: scope },
+    );
+    expect(singlePristine.unproven).toEqual([]);
+    expect(singlePristine.executableRecipes.has('fixture_cc2_craft')).toBe(false);
+    expect(singlePristine.executableRecipes.has('fixture_cc2_job1')).toBe(false);
+  });
+
+  it('caps repaired condition upper bounds at the repair ceiling during practice', () => {
+    const registry = fresh();
+    setProgression(registry, { practicePerLevel: 5, attributes: undefined });
+    const bands = [...registry.inventory.values()].find((i) => i.capability === 'player')!.conditionBands;
+    const midIdx = bands.findIndex(
+      (_, i) => i + 1 < bands.length && bands[i + 1]!.from >= 0.4 && bands[i + 1]!.from <= 0.75,
+    );
+    const midBand = bands[midIdx]!;
+    putItem(registry, materialItem('fixture_rc_part'));
+    putItem(registry, materialItem('fixture_rc_out'));
+    registry.itemEconomy.set('fixture_rc_part', { id: 'fixture_rc_part', notLoot: false, ...fixtureEconomy() });
+    const repairRec = plainRecipe('fixture_rc_repair', 'fixture_rc_part', {
+      kind: 'repair',
+      repair: { amount: 0.2, perSkill: 0, skill: 'crafting', ceiling: midBand.word },
+      timeGameMinutes: gameMinutes(5),
+      skills: { crafting: 0 },
+    });
+    const ceilVal = repairCeiling(registry, repairRec);
+    const highMin = Math.min(0.95, ceilVal + 0.15);
+    expect(highMin).toBeGreaterThan(ceilVal);
+    expect(highMin).toBeLessThan(0.96);
+
+    putPowerDevice(registry, { id: 'fixture_rc_gdev', kind: 'inexhaustible', priority: 0, outputWatts: 200 });
+    putPowerDevice(registry, { id: 'fixture_rc_mdev', kind: 'consumer', priority: 1, demandWatts: 100 });
+    registry.partBlueprints.set('fixture_rc_gen_bp', {
+      id: 'fixture_rc_gen_bp',
+      slots: [
+        {
+          id: 'part',
+          name: 'part',
+          accepts: ['fixture_rc_part'],
+          service: { timeGameMinutes: gameMinutes(1), qualities: {}, skills: {} },
+        },
+      ],
+    });
+    putFurniture(registry, {
+      ...registry.furniture.get('fixture_box')!,
+      id: 'fixture_rc_gen',
+      takeApart: { parts: 'fixture_rc_gen_bp' },
+      power: {
+        device: 'fixture_rc_gdev',
+        fuelLitres: 0,
+        enabled: true,
+        requires: [{ slot: 'part', parts: ['fixture_rc_part'], minimum: highMin, critical: true }],
+      },
+    });
+    putFurniture(registry, {
+      ...registry.furniture.get('fixture_box')!,
+      id: 'fixture_rc_mill',
+      workstation: { id: 'fixture_rc_ws', qualities: {}, workFactorBonus: 0 },
+      power: { device: 'fixture_rc_mdev', fuelLitres: 0, enabled: false },
+    });
+    putRecipe(registry, repairRec);
+    putRecipe(
+      registry,
+      plainRecipe('fixture_rc_job1', 'fixture_rc_out', {
+        skills: { crafting: 1 },
+        workstation: 'fixture_rc_ws',
+      }),
+    );
+
+    putLoot(registry, {
+      id: 'fixture_rc_loot_one',
+      rolls: [1, 1],
+      entries: [{ id: 'p', item: 'fixture_rc_part', weight: 1, condition: [0.2, 0.96] }],
+    });
+    putLoot(registry, {
+      id: 'fixture_rc_loot_two',
+      rolls: [2, 2],
+      entries: [{ id: 'p', item: 'fixture_rc_part', weight: 1, condition: [0.2, 0.96] }],
+    });
+    registry.templates.set('fixture_rc_tpl_one', {
+      id: 'fixture_rc_tpl_one',
+      lootContext: fixtureLootContext(),
+      size: [3, 1, 1],
+      layers: [['BGM']],
+      palette: {
+        B: { furniture: 'fixture_box', loot: 'fixture_rc_loot_one' },
+        G: { furniture: 'fixture_rc_gen' },
+        M: { furniture: 'fixture_rc_mill' },
+      },
+    });
+    registry.templates.set('fixture_rc_tpl_two', {
+      id: 'fixture_rc_tpl_two',
+      lootContext: fixtureLootContext(),
+      size: [3, 1, 1],
+      layers: [['BGM']],
+      palette: {
+        B: { furniture: 'fixture_box', loot: 'fixture_rc_loot_two' },
+        G: { furniture: 'fixture_rc_gen' },
+        M: { furniture: 'fixture_rc_mill' },
+      },
+    });
+    registry.layouts.set('site_rc_one', simpleLayout('site_rc_one', 'fixture_rc_tpl_one'));
+    registry.layouts.set('site_rc_two', simpleLayout('site_rc_two', 'fixture_rc_tpl_two'));
+    const scope = new Set(['fixture_rc_repair', 'fixture_rc_job1']);
+
+    // One copy in [0.2, 0.96]: repairing it for practice caps its post-repair upper bound at ceilVal < highMin.
+    const oneCopy = checkStartReachability(registry, minimalStart('rc_one', 'site_rc_one', { recipes: [...scope] }), {
+      sites: new Set(['site_rc_one']),
+      recipes: scope,
+    });
+    expect(oneCopy.unproven).toEqual([]);
+    expect(oneCopy.executableRecipes.has('fixture_rc_repair')).toBe(true);
+    expect(oneCopy.executableRecipes.has('fixture_rc_job1')).toBe(false);
+
+    // Positive control: two copies let one earn practice (< ceilVal) while the second rolls >= highMin for the generator.
+    const twoCopies = checkStartReachability(registry, minimalStart('rc_two', 'site_rc_two', { recipes: [...scope] }), {
+      sites: new Set(['site_rc_two']),
+      recipes: scope,
+    });
+    expect(twoCopies.unproven).toEqual([]);
+    expect(twoCopies.executableRecipes.has('fixture_rc_repair')).toBe(true);
+    expect(twoCopies.executableRecipes.has('fixture_rc_job1')).toBe(true);
+  });
+
+  it('preserves fixed-loot charge quantization separately from start-kit fill quantization', () => {
+    const registry = fresh();
+    // capacity 5, 20 uJ/charge: fixed-loot charge 0.58 yields raw charges 2.9 -> batteryEnergy 58 uJ,
+    // whereas start-kit fill 0.58 yields setInitialFill floor(0.58 * 100) = 57 uJ.
+    putItem(
+      registry,
+      materialItem('fixture_flq_cell', {
+        consumable: { capacity: 5, rechargeable: { microjoulesPerCharge: 20 } },
+      }),
+    );
+    putItem(
+      registry,
+      materialItem('fixture_flq_tool_bare', {
+        category: 'tool',
+        tool: { qualities: { fixtureflqq: 1 } },
+        consumableSlot: {
+          accepts: ['fixture_flq_cell'],
+          swapSimSeconds: simSeconds(1),
+          drainPerGameHour: gamePerHour(60),
+        },
+      }),
+    );
+    putItem(
+      registry,
+      materialItem('fixture_flq_tool', {
+        category: 'tool',
+        tool: { qualities: { fixtureflqq: 1 } },
+        consumableSlot: {
+          accepts: ['fixture_flq_cell'],
+          comesWith: 'fixture_flq_cell',
+          swapSimSeconds: simSeconds(1),
+          drainPerGameHour: gamePerHour(60),
+        },
+      }),
+    );
+    putItem(registry, materialItem('fixture_flq_out'));
+    putRecipe(
+      registry,
+      plainRecipe('fixture_flq_57', 'fixture_flq_out', {
+        timeGameMinutes: gameMinutes(2.85),
+        qualities: { fixtureflqq: 1 },
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_flq_58', 'fixture_flq_out', {
+        timeGameMinutes: gameMinutes(2.9),
+        qualities: { fixtureflqq: 1 },
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_flq_59', 'fixture_flq_out', {
+        timeGameMinutes: gameMinutes(2.95),
+        qualities: { fixtureflqq: 1 },
+      }),
+    );
+    registry.templates.set('fixture_flq_tpl', {
+      id: 'fixture_flq_tpl',
+      lootContext: fixtureLootContext(),
+      size: [1, 1, 1],
+      layers: [['B']],
+      palette: { B: { furniture: 'fixture_box' } },
+    });
+    registry.layouts.set('site_flq_empty', simpleLayout('site_flq_empty', 'fixture_flq_tpl'));
+    registry.layouts.set(
+      'site_flq_loose',
+      simpleLayout('site_flq_loose', 'fixture_flq_tpl', {
+        buildings: [
+          {
+            template: 'fixture_flq_tpl',
+            position: [1, 0, 1],
+            rotation: 0,
+            fixedLoot: [{ at: [0, 0, 0], items: [{ item: 'fixture_flq_cell', count: 1, charge: 0.58 }] }],
+          },
+        ],
+      }),
+    );
+    registry.layouts.set(
+      'site_flq_fitted',
+      simpleLayout('site_flq_fitted', 'fixture_flq_tpl', {
+        buildings: [
+          {
+            template: 'fixture_flq_tpl',
+            position: [1, 0, 1],
+            rotation: 0,
+            fixedLoot: [{ at: [0, 0, 0], items: [{ item: 'fixture_flq_tool', count: 1, charge: 0.58 }] }],
+          },
+        ],
+      }),
+    );
+    const scope = new Set(['fixture_flq_57', 'fixture_flq_58', 'fixture_flq_59']);
+
+    const fixedLoose = checkStartReachability(
+      registry,
+      minimalStart('flq_loose', 'site_flq_loose', {
+        recipes: [...scope],
+        kit: pileKit([{ id: 't', item: 'fixture_flq_tool_bare', count: 1 }]),
+      }),
+      { sites: new Set(['site_flq_loose']), recipes: scope },
+    );
+    expect(fixedLoose.unproven).toEqual([]);
+    expect(fixedLoose.executableRecipes.has('fixture_flq_58')).toBe(true);
+    expect(fixedLoose.executableRecipes.has('fixture_flq_59')).toBe(false);
+
+    const fixedFitted = checkStartReachability(
+      registry,
+      minimalStart('flq_fitted', 'site_flq_fitted', { recipes: [...scope] }),
+      { sites: new Set(['site_flq_fitted']), recipes: scope },
+    );
+    expect(fixedFitted.unproven).toEqual([]);
+    expect(fixedFitted.executableRecipes.has('fixture_flq_58')).toBe(true);
+    expect(fixedFitted.executableRecipes.has('fixture_flq_59')).toBe(false);
+
+    const startFill = checkStartReachability(
+      registry,
+      minimalStart('flq_start', 'site_flq_empty', {
+        recipes: [...scope],
+        kit: pileKit([
+          { id: 't', item: 'fixture_flq_tool_bare', count: 1 },
+          { id: 'c', item: 'fixture_flq_cell', count: 1, fill: 0.58 },
+        ]),
+      }),
+      { sites: new Set(['site_flq_empty']), recipes: scope },
+    );
+    expect(startFill.unproven).toEqual([]);
+    expect(startFill.executableRecipes.has('fixture_flq_57')).toBe(true);
+    expect(startFill.executableRecipes.has('fixture_flq_58')).toBe(false);
+  });
+
+  it('rounds loot condition bounds to hundredths to match runtime rollOnce', () => {
+    const registry = fresh();
+    putItem(registry, materialItem('fixture_lr_part'));
+    putItem(registry, materialItem('fixture_lr_out'));
+    registry.itemEconomy.set('fixture_lr_part', { id: 'fixture_lr_part', notLoot: false, ...fixtureEconomy() });
+    putPowerDevice(registry, { id: 'fixture_lr_gdev', kind: 'inexhaustible', priority: 0, outputWatts: 200 });
+    putPowerDevice(registry, { id: 'fixture_lr_mdev', kind: 'consumer', priority: 1, demandWatts: 100 });
+    registry.partBlueprints.set('fixture_lr_gen_bp', {
+      id: 'fixture_lr_gen_bp',
+      slots: [
+        {
+          id: 'part',
+          name: 'part',
+          accepts: ['fixture_lr_part'],
+          service: { timeGameMinutes: gameMinutes(1), qualities: {}, skills: {} },
+        },
+      ],
+    });
+    for (const [id, minimum] of [
+      ['fixture_lr_gen_80', 0.8],
+      ['fixture_lr_gen_803', 0.803],
+    ] as const) {
+      putFurniture(registry, {
+        ...registry.furniture.get('fixture_box')!,
+        id,
+        takeApart: { parts: 'fixture_lr_gen_bp' },
+        power: {
+          device: 'fixture_lr_gdev',
+          fuelLitres: 0,
+          enabled: true,
+          requires: [{ slot: 'part', parts: ['fixture_lr_part'], minimum, critical: true }],
+        },
+      });
+    }
+    putFurniture(registry, {
+      ...registry.furniture.get('fixture_box')!,
+      id: 'fixture_lr_mill',
+      workstation: { id: 'fixture_lr_ws', qualities: {}, workFactorBonus: 0 },
+      power: { device: 'fixture_lr_mdev', fuelLitres: 0, enabled: false },
+    });
+    putRecipe(registry, plainRecipe('fixture_lr_job', 'fixture_lr_out', { workstation: 'fixture_lr_ws' }));
+    putLoot(registry, {
+      id: 'fixture_lr_loot_804',
+      rolls: [1, 1],
+      entries: [{ id: 'p', item: 'fixture_lr_part', weight: 1, condition: [0.804, 0.804] }],
+    });
+    putLoot(registry, {
+      id: 'fixture_lr_loot_796',
+      rolls: [1, 1],
+      entries: [{ id: 'p', item: 'fixture_lr_part', weight: 1, condition: [0.796, 0.796] }],
+    });
+
+    const runCase = (id: string, loot: string, gen: string) => {
+      const tplId = `fixture_lr_tpl_${id}`;
+      const siteId = `site_lr_${id}`;
+      registry.templates.set(tplId, {
+        id: tplId,
+        lootContext: fixtureLootContext(),
+        size: [3, 1, 1],
+        layers: [['BGM']],
+        palette: {
+          B: { furniture: 'fixture_box', loot },
+          G: { furniture: gen },
+          M: { furniture: 'fixture_lr_mill' },
+        },
+      });
+      registry.layouts.set(siteId, simpleLayout(siteId, tplId));
+      const scope = new Set(['fixture_lr_job']);
+      return checkStartReachability(registry, minimalStart(`lr_${id}`, siteId, { recipes: [...scope] }), {
+        sites: new Set([siteId]),
+        recipes: scope,
+      });
+    };
+
+    // [0.804, 0.804] rounds to 0.80: fails minimum 0.803, passes minimum 0.80.
+    const r804Fail = runCase('804_fail', 'fixture_lr_loot_804', 'fixture_lr_gen_803');
+    expect(r804Fail.unproven).toEqual([]);
+    expect(r804Fail.executableRecipes.has('fixture_lr_job')).toBe(false);
+
+    const r804Pass = runCase('804_pass', 'fixture_lr_loot_804', 'fixture_lr_gen_80');
+    expect(r804Pass.unproven).toEqual([]);
+    expect(r804Pass.executableRecipes.has('fixture_lr_job')).toBe(true);
+
+    // [0.796, 0.796] rounds to 0.80: passes minimum 0.80, fails minimum 0.803.
+    const r796Pass = runCase('796_pass', 'fixture_lr_loot_796', 'fixture_lr_gen_80');
+    expect(r796Pass.unproven).toEqual([]);
+    expect(r796Pass.executableRecipes.has('fixture_lr_job')).toBe(true);
+
+    const r796Fail = runCase('796_fail', 'fixture_lr_loot_796', 'fixture_lr_gen_803');
+    expect(r796Fail.unproven).toEqual([]);
+    expect(r796Fail.executableRecipes.has('fixture_lr_job')).toBe(false);
+  });
+
+  it('preserves exact wear-roundtrip arithmetic for drawn vehicle condition bounds', () => {
+    const registry = fresh();
+    const { car, wheelItem, bareFit, vehBase, mountId } = fixtureLightVehicleKit(registry);
+    registry.items.set('fixture_vw_frame', {
+      ...wheelItem,
+      id: 'fixture_vw_frame',
+      vehicle: { ...vehBase, mount: mountId, capabilities: ['light'], group: undefined },
+    });
+    registry.items.set('fixture_vw_part', {
+      ...wheelItem,
+      id: 'fixture_vw_part',
+      vehicle: { ...vehBase, mount: mountId, capabilities: ['light'], group: undefined },
+    });
+    putItem(registry, materialItem('fixture_vw_out'));
+    putPowerDevice(registry, { id: 'fixture_vw_gdev', kind: 'inexhaustible', priority: 0, outputWatts: 200 });
+    putPowerDevice(registry, { id: 'fixture_vw_mdev', kind: 'consumer', priority: 1, demandWatts: 100 });
+    registry.partBlueprints.set('fixture_vw_gen_bp', {
+      id: 'fixture_vw_gen_bp',
+      slots: [
+        {
+          id: 'part',
+          name: 'part',
+          accepts: ['fixture_vw_part'],
+          service: { timeGameMinutes: gameMinutes(1), qualities: {}, skills: {} },
+        },
+      ],
+    });
+    for (const [id, minimum] of [
+      ['fixture_vw_gen_20', 0.2],
+      ['fixture_vw_gen_19', 0.19],
+    ] as const) {
+      putFurniture(registry, {
+        ...registry.furniture.get('fixture_box')!,
+        id,
+        takeApart: { parts: 'fixture_vw_gen_bp' },
+        power: {
+          device: 'fixture_vw_gdev',
+          fuelLitres: 0,
+          enabled: true,
+          requires: [{ slot: 'part', parts: ['fixture_vw_part'], minimum, critical: true }],
+        },
+      });
+    }
+    putFurniture(registry, {
+      ...registry.furniture.get('fixture_box')!,
+      id: 'fixture_vw_mill',
+      workstation: { id: 'fixture_vw_ws', qualities: {}, workFactorBonus: 0 },
+      power: { device: 'fixture_vw_mdev', fuelLitres: 0, enabled: false },
+    });
+    putRecipe(registry, plainRecipe('fixture_vw_job', 'fixture_vw_out', { workstation: 'fixture_vw_ws' }));
+
+    // Constant draw mean 0.2 -> worn = 1 - 0.2 -> condition = 1 - worn = 0.19999999999999996 < 0.2.
+    registry.vehicleStates.set('fixture_vw_state', {
+      id: 'fixture_vw_state',
+      severitySwing: 0,
+      groups: {},
+      mustTake: [],
+      condition: { mean: 0.2, spread: 0 },
+      damaged: { share: 0, mean: 0.2, spread: 0 },
+      fuel: { dry: 1, most: 0 },
+      battery: { flat: 1, most: 0 },
+      kit: 0,
+    });
+    registry.vehicleBlueprints.set('fixture_vw_bp', {
+      ...car,
+      id: 'fixture_vw_bp',
+      fittings: [
+        { ...bareFit, id: 'frame', part: 'fixture_vw_frame', supportedBy: [] },
+        {
+          ...bareFit,
+          id: 'donor',
+          part: 'fixture_vw_part',
+          supportedBy: [],
+          service: { mount: mountId, timeGameMinutes: gameMinutes(1), qualities: {} },
+        },
+      ],
+    });
+    expect(vehicleContentIssues(registry)).toEqual([]);
+
+    const runCase = (id: string, gen: string) => {
+      const tplId = `fixture_vw_tpl_${id}`;
+      const siteId = `site_vw_${id}`;
+      registry.templates.set(tplId, {
+        id: tplId,
+        lootContext: fixtureLootContext(),
+        size: [2, 1, 1],
+        layers: [['GM']],
+        palette: { G: { furniture: gen }, M: { furniture: 'fixture_vw_mill' } },
+      });
+      registry.layouts.set(
+        siteId,
+        simpleLayout(siteId, tplId, {
+          vehicles: [
+            {
+              blueprint: 'fixture_vw_bp',
+              placementKey: `vvw_${id}`,
+              position: [0, 0, 0],
+              facing: 'n',
+              state: 'fixture_vw_state',
+            },
+          ],
+        }),
+      );
+      const scope = new Set(['fixture_vw_job']);
+      return checkStartReachability(registry, minimalStart(`vw_${id}`, siteId, { recipes: [...scope] }), {
+        sites: new Set([siteId]),
+        recipes: scope,
+      });
+    };
+
+    const atExact02 = runCase('exact_20', 'fixture_vw_gen_20');
+    expect(atExact02.unproven).toEqual([]);
+    expect(atExact02.executableRecipes.has('fixture_vw_job')).toBe(false);
+
+    const at019 = runCase('at_19', 'fixture_vw_gen_19');
+    expect(at019.unproven).toEqual([]);
+    expect(at019.executableRecipes.has('fixture_vw_job')).toBe(true);
+  });
+
+  it('requires a surviving vehicle and surviving supports for occupied and vacant vehicle mounts', () => {
+    const registry = fresh();
+    const { car, wheelItem, bareFit, vehBase, mountId } = fixtureLightVehicleKit(registry);
+    registry.vehicleMounts.set('fixture_os_mount', {
+      id: 'fixture_os_mount',
+      name: 'fixture_os_mount',
+      capability: 'light',
+    });
+    registry.items.set('fixture_os_frame', {
+      ...wheelItem,
+      id: 'fixture_os_frame',
+      vehicle: {
+        ...vehBase,
+        mount: mountId,
+        capabilities: ['light'],
+        group: undefined,
+        sites: { fixtureOsSlot: 'Fixture slot' },
+      },
+    });
+    registry.items.set('fixture_os_seat', {
+      ...wheelItem,
+      id: 'fixture_os_seat',
+      vehicle: { ...vehBase, mount: mountId, capabilities: ['light'], group: undefined },
+    });
+    registry.items.set('fixture_os_wheel', {
+      ...wheelItem,
+      id: 'fixture_os_wheel',
+      vehicle: { ...vehBase, mount: 'fixture_os_mount', capabilities: ['light'], group: undefined },
+    });
+    registry.items.set('fixture_os_spare', {
+      ...wheelItem,
+      id: 'fixture_os_spare',
+      vehicle: { ...vehBase, mount: 'fixture_os_mount', capabilities: ['light'], group: undefined },
+    });
+    putItem(registry, materialItem('fixture_os_wrench', { category: 'tool', tool: { qualities: { fixtureosw: 1 } } }));
+    for (const id of ['fixture_os_wheel', 'fixture_os_spare', 'fixture_os_wrench']) {
+      registry.itemEconomy.set(id, { id, notLoot: false, ...fixtureEconomy() });
+    }
+    putRecipe(
+      registry,
+      plainRecipe('fixture_os_make_spare', 'fixture_os_spare', {
+        components: [[{ item: 'fixture_os_frame', count: 1 }]],
+      }),
+    );
+
+    // 1. Sole occupied fitting: peeling it calls endVehicle, so neither another spare nor the same part can be reinstalled.
+    registry.vehicleBlueprints.set('fixture_os_sole_bp', {
+      ...car,
+      id: 'fixture_os_sole_bp',
+      fittings: [
+        {
+          ...bareFit,
+          id: 'only_wheel',
+          part: 'fixture_os_wheel',
+          supportedBy: [],
+          service: { mount: 'fixture_os_mount', timeGameMinutes: gameMinutes(1), qualities: { fixtureosw: 1 } },
+        },
+      ],
+    });
+    // 2. Two-part vehicle: frame survives while only_wheel is swapped.
+    registry.vehicleBlueprints.set('fixture_os_with_frame_bp', {
+      ...car,
+      id: 'fixture_os_with_frame_bp',
+      fittings: [
+        { ...bareFit, id: 'frame', part: 'fixture_os_frame', supportedBy: [] },
+        {
+          ...bareFit,
+          id: 'only_wheel',
+          part: 'fixture_os_wheel',
+          supportedBy: ['frame'],
+          site: { provider: 'fixture_os_frame', key: 'fixtureOsSlot' },
+          service: { mount: 'fixture_os_mount', timeGameMinutes: gameMinutes(1), qualities: { fixtureosw: 1 } },
+        },
+      ],
+    });
+    // 3. Vacant site supported by removable frame + unrelated seat: peeling frame to craft spare destroys vac_site's support.
+    registry.vehicleBlueprints.set('fixture_os_peeled_sup_bp', {
+      ...car,
+      id: 'fixture_os_peeled_sup_bp',
+      fittings: [
+        {
+          ...bareFit,
+          id: 'frame',
+          part: 'fixture_os_frame',
+          supportedBy: [],
+          service: { mount: mountId, timeGameMinutes: gameMinutes(1), qualities: { fixtureosw: 1 } },
+        },
+        { ...bareFit, id: 'seat', part: 'fixture_os_seat', supportedBy: [] },
+        {
+          ...bareFit,
+          id: 'vac_site',
+          part: 'fixture_os_spare',
+          supportedBy: ['frame'],
+          site: { provider: 'fixture_os_frame', key: 'fixtureOsSlot' },
+          service: { mount: 'fixture_os_mount', timeGameMinutes: gameMinutes(1), qualities: { fixtureosw: 1 } },
+        },
+      ],
+    });
+    expect(vehicleContentIssues(registry)).toEqual([]);
+
+    for (const [id, vehicle] of [
+      [
+        'sole',
+        {
+          blueprint: 'fixture_os_sole_bp',
+          placementKey: 'vos_sole',
+          position: [0, 0, 0] as [number, number, number],
+          facing: 'n' as const,
+        },
+      ],
+      [
+        'framed',
+        {
+          blueprint: 'fixture_os_with_frame_bp',
+          placementKey: 'vos_framed',
+          position: [0, 0, 0] as [number, number, number],
+          facing: 'n' as const,
+        },
+      ],
+      [
+        'peeled_sup',
+        {
+          blueprint: 'fixture_os_peeled_sup_bp',
+          placementKey: 'vos_peeled_sup',
+          position: [0, 0, 0] as [number, number, number],
+          facing: 'n' as const,
+          removed: ['vac_site'],
+        },
+      ],
+    ] satisfies [string, NonNullable<ReturnType<typeof simpleLayout>['vehicles']>[number]][]) {
+      const tplId = `fixture_os_tpl_${id}`;
+      const siteId = `site_os_${id}`;
+      registry.templates.set(tplId, {
+        id: tplId,
+        lootContext: fixtureLootContext(),
+        size: [1, 1, 1],
+        layers: [['B']],
+        palette: { B: { furniture: 'fixture_box' } },
+      });
+      registry.layouts.set(siteId, simpleLayout(siteId, tplId, { vehicles: [vehicle] }));
+    }
+
+    const emptyScope = new Set<string>();
+    const soleRes = checkStartReachability(
+      registry,
+      minimalStart('os_sole', 'site_os_sole', {
+        recipes: [],
+        kit: pileKit([
+          { id: 'w', item: 'fixture_os_wrench', count: 1 },
+          { id: 's', item: 'fixture_os_spare', count: 1 },
+        ]),
+      }),
+      { sites: new Set(['site_os_sole']), recipes: emptyScope },
+    );
+    expect(soleRes.unproven).toEqual([]);
+    const soleOrphans = checkSourceSinkLints(registry, soleRes, { recipes: emptyScope }).map(({ path }) => path);
+    // Removal quality still credits the wrench, while both spares lack a surviving vehicle to mount onto.
+    expect(soleOrphans).not.toContain('items:fixture_os_wrench');
+    expect(soleOrphans).toContain('items:fixture_os_spare');
+    expect(soleOrphans).toContain('items:fixture_os_wheel');
+
+    const framedRes = checkStartReachability(
+      registry,
+      minimalStart('os_framed', 'site_os_framed', {
+        recipes: [],
+        kit: pileKit([
+          { id: 'w', item: 'fixture_os_wrench', count: 1 },
+          { id: 's', item: 'fixture_os_spare', count: 1 },
+        ]),
+      }),
+      { sites: new Set(['site_os_framed']), recipes: emptyScope },
+    );
+    expect(framedRes.unproven).toEqual([]);
+    const framedOrphans = checkSourceSinkLints(registry, framedRes, { recipes: emptyScope }).map(({ path }) => path);
+    expect(framedOrphans).not.toContain('items:fixture_os_spare');
+    expect(framedOrphans).not.toContain('items:fixture_os_wheel');
+
+    const peeledSupScope = new Set(['fixture_os_make_spare']);
+    const peeledSupRes = checkStartReachability(
+      registry,
+      minimalStart('os_peeled_sup', 'site_os_peeled_sup', {
+        recipes: [...peeledSupScope],
+        kit: pileKit([{ id: 'w', item: 'fixture_os_wrench', count: 1 }]),
+      }),
+      { sites: new Set(['site_os_peeled_sup']), recipes: peeledSupScope },
+    );
+    expect(peeledSupRes.unproven).toEqual([]);
+    expect(checkSourceSinkLints(registry, peeledSupRes, { recipes: peeledSupScope }).map(({ path }) => path)).toContain(
+      'items:fixture_os_spare',
+    );
+  });
+
+  it('validates vacant vehicle support assignments against runtime site provider rules', () => {
+    const registry = fresh();
+    const { car, wheelItem, bareFit, vehBase, mountId } = fixtureLightVehicleKit(registry);
+    registry.vehicleMounts.set('fixture_vp_sup_mount', {
+      id: 'fixture_vp_sup_mount',
+      name: 'fixture_vp_sup_mount',
+      capability: 'light',
+    });
+    registry.vehicleMounts.set('fixture_vp_child_mount', {
+      id: 'fixture_vp_child_mount',
+      name: 'fixture_vp_child_mount',
+      capability: 'light',
+    });
+    registry.items.set('fixture_vp_frame', {
+      ...wheelItem,
+      id: 'fixture_vp_frame',
+      vehicle: {
+        ...vehBase,
+        mount: mountId,
+        capabilities: ['light'],
+        group: undefined,
+        sites: { fixtureVpSupSlot: 'Support slot' },
+      },
+    });
+    registry.items.set('fixture_vp_prov_a', {
+      ...wheelItem,
+      id: 'fixture_vp_prov_a',
+      vehicle: {
+        ...vehBase,
+        mount: 'fixture_vp_sup_mount',
+        capabilities: ['light'],
+        group: undefined,
+        sites: { fixtureVpChildSlot: 'Child slot' },
+      },
+    });
+    registry.items.set('fixture_vp_other_b', {
+      ...wheelItem,
+      id: 'fixture_vp_other_b',
+      vehicle: { ...vehBase, mount: 'fixture_vp_sup_mount', capabilities: ['light'], group: undefined },
+    });
+    registry.items.set('fixture_vp_child_spare', {
+      ...wheelItem,
+      id: 'fixture_vp_child_spare',
+      vehicle: { ...vehBase, mount: 'fixture_vp_child_mount', capabilities: ['light'], group: undefined },
+    });
+    putItem(registry, materialItem('fixture_vp_wrench', { category: 'tool', tool: { qualities: { fixturevpw: 1 } } }));
+    for (const id of ['fixture_vp_prov_a', 'fixture_vp_other_b', 'fixture_vp_child_spare', 'fixture_vp_wrench']) {
+      registry.itemEconomy.set(id, { id, notLoot: false, ...fixtureEconomy() });
+    }
+
+    registry.vehicleBlueprints.set('fixture_vp_bp', {
+      ...car,
+      id: 'fixture_vp_bp',
+      fittings: [
+        { ...bareFit, id: 'frame', part: 'fixture_vp_frame', supportedBy: [] },
+        {
+          ...bareFit,
+          id: 'sup',
+          part: 'fixture_vp_prov_a',
+          supportedBy: ['frame'],
+          site: { provider: 'fixture_vp_frame', key: 'fixtureVpSupSlot' },
+          service: { mount: 'fixture_vp_sup_mount', timeGameMinutes: gameMinutes(1), qualities: { fixturevpw: 1 } },
+        },
+        {
+          ...bareFit,
+          id: 'child',
+          part: 'fixture_vp_child_spare',
+          supportedBy: ['sup'],
+          site: { provider: 'fixture_vp_prov_a', key: 'fixtureVpChildSlot' },
+          service: { mount: 'fixture_vp_child_mount', timeGameMinutes: gameMinutes(1), qualities: { fixturevpw: 1 } },
+        },
+      ],
+    });
+    expect(vehicleContentIssues(registry)).toEqual([]);
+
+    registry.templates.set('fixture_vp_tpl', {
+      id: 'fixture_vp_tpl',
+      lootContext: fixtureLootContext(),
+      size: [1, 1, 1],
+      layers: [['B']],
+      palette: { B: { furniture: 'fixture_box' } },
+    });
+    registry.layouts.set(
+      'site_vp',
+      simpleLayout('site_vp', 'fixture_vp_tpl', {
+        vehicles: [
+          {
+            blueprint: 'fixture_vp_bp',
+            placementKey: 'vvp_1',
+            position: [0, 0, 0],
+            facing: 'n',
+            removed: ['sup', 'child'],
+          },
+        ],
+      }),
+    );
+    const scope = new Set<string>();
+
+    // Negative: fixture_vp_other_b shares sup's mount but is not child's site.provider fixture_vp_prov_a.
+    const wrongSupport = checkStartReachability(
+      registry,
+      minimalStart('vp_wrong', 'site_vp', {
+        recipes: [],
+        kit: pileKit([
+          { id: 'w', item: 'fixture_vp_wrench', count: 1 },
+          { id: 'b', item: 'fixture_vp_other_b', count: 1 },
+          { id: 'c', item: 'fixture_vp_child_spare', count: 1 },
+        ]),
+      }),
+      { sites: new Set(['site_vp']), recipes: scope },
+    );
+    expect(wrongSupport.unproven).toEqual([]);
+    expect(checkSourceSinkLints(registry, wrongSupport, { recipes: scope }).map(({ path }) => path)).toContain(
+      'items:fixture_vp_child_spare',
+    );
+
+    // Positive: fixture_vp_prov_a satisfies vehicleSitesIssues and admits fixture_vp_child_spare.
+    const rightSupport = checkStartReachability(
+      registry,
+      minimalStart('vp_right', 'site_vp', {
+        recipes: [],
+        kit: pileKit([
+          { id: 'w', item: 'fixture_vp_wrench', count: 1 },
+          { id: 'a', item: 'fixture_vp_prov_a', count: 1 },
+          { id: 'c', item: 'fixture_vp_child_spare', count: 1 },
+        ]),
+      }),
+      { sites: new Set(['site_vp']), recipes: scope },
+    );
+    expect(rightSupport.unproven).toEqual([]);
+    expect(checkSourceSinkLints(registry, rightSupport, { recipes: scope }).map(({ path }) => path)).not.toContain(
+      'items:fixture_vp_child_spare',
+    );
+  });
+
+  it('prunes stock-infeasible support prefixes and reports unproven-vehicle-mount on cap truncation', () => {
+    const registry = fresh();
+    const { car, wheelItem, bareFit, vehBase, mountId } = fixtureLightVehicleKit(registry);
+    registry.vehicleMounts.set('fixture_se_sup_mount', {
+      id: 'fixture_se_sup_mount',
+      name: 'fixture_se_sup_mount',
+      capability: 'light',
+    });
+    registry.vehicleMounts.set('fixture_se_target_mount', {
+      id: 'fixture_se_target_mount',
+      name: 'fixture_se_target_mount',
+      capability: 'light',
+    });
+    const supIds = Array.from({ length: 8 }, (_, i) => `sup${i}`);
+    registry.items.set('fixture_se_frame', {
+      ...wheelItem,
+      id: 'fixture_se_frame',
+      vehicle: {
+        ...vehBase,
+        mount: mountId,
+        capabilities: ['light'],
+        group: undefined,
+        sites: {
+          ...Object.fromEntries(supIds.map((id) => [id, `Support slot ${id}`])),
+          fixtureSeTargetSlot: 'Target slot',
+        },
+      },
+    });
+    for (const id of ['fixture_se_a', 'fixture_se_b', 'fixture_se_c1', 'fixture_se_c2']) {
+      registry.items.set(id, {
+        ...wheelItem,
+        id,
+        vehicle: { ...vehBase, mount: 'fixture_se_sup_mount', capabilities: ['light'], group: undefined },
+      });
+    }
+    registry.items.set('fixture_se_target', {
+      ...wheelItem,
+      id: 'fixture_se_target',
+      vehicle: { ...vehBase, mount: 'fixture_se_target_mount', capabilities: ['light'], group: undefined },
+    });
+    putItem(registry, materialItem('fixture_se_wrench', { category: 'tool', tool: { qualities: { fixturesew: 1 } } }));
+    for (const id of [
+      'fixture_se_a',
+      'fixture_se_b',
+      'fixture_se_c1',
+      'fixture_se_c2',
+      'fixture_se_target',
+      'fixture_se_wrench',
+    ]) {
+      registry.itemEconomy.set(id, { id, notLoot: false, ...fixtureEconomy() });
+    }
+
+    registry.vehicleBlueprints.set('fixture_se_bp', {
+      ...car,
+      id: 'fixture_se_bp',
+      fittings: [
+        { ...bareFit, id: 'frame', part: 'fixture_se_frame', supportedBy: [] },
+        ...supIds.map((id) => ({
+          ...bareFit,
+          id,
+          part: 'fixture_se_b',
+          supportedBy: ['frame'],
+          site: { provider: 'fixture_se_frame', key: id },
+          service: { mount: 'fixture_se_sup_mount', timeGameMinutes: gameMinutes(1), qualities: { fixturesew: 1 } },
+        })),
+        {
+          ...bareFit,
+          id: 'target',
+          part: 'fixture_se_target',
+          supportedBy: ['frame', ...supIds],
+          site: { provider: 'fixture_se_frame', key: 'fixtureSeTargetSlot' },
+          service: { mount: 'fixture_se_target_mount', timeGameMinutes: gameMinutes(1), qualities: { fixturesew: 1 } },
+        },
+      ],
+    });
+    expect(vehicleContentIssues(registry)).toEqual([]);
+
+    // 1. Stock-pruned enumeration: 1x A and 8x B across 8 vacant supports avoids the 64-combo cap and proves target.
+    registry.templates.set('fixture_se_tpl_pruned', {
+      id: 'fixture_se_tpl_pruned',
+      lootContext: fixtureLootContext(),
+      size: [1, 1, 1],
+      layers: [['B']],
+      palette: { B: { furniture: 'fixture_box' } },
+    });
+    const seVehicle = {
+      blueprint: 'fixture_se_bp',
+      placementKey: 'vse_1',
+      position: [0, 0, 0] as [number, number, number],
+      facing: 'n' as const,
+      removed: [...supIds, 'target'],
+    };
+    registry.layouts.set(
+      'site_se_pruned',
+      simpleLayout('site_se_pruned', 'fixture_se_tpl_pruned', { vehicles: [seVehicle] }),
+    );
+    const emptyScope = new Set<string>();
+    const prunedRes = checkStartReachability(
+      registry,
+      minimalStart('se_pruned', 'site_se_pruned', {
+        recipes: [],
+        kit: pileKit([
+          { id: 'w', item: 'fixture_se_wrench', count: 1 },
+          { id: 'a', item: 'fixture_se_a', count: 1 },
+          { id: 'b', item: 'fixture_se_b', count: 8 },
+          { id: 't', item: 'fixture_se_target', count: 1 },
+        ]),
+      }),
+      { sites: new Set(['site_se_pruned']), recipes: emptyScope },
+    );
+    expect(prunedRes.unproven).toEqual([]);
+    expect(checkSourceSinkLints(registry, prunedRes, { recipes: emptyScope })).toEqual([]);
+
+    // 2. Cap truncation: two mutually exclusive branches each supply 8 copies (c1 vs c2+target). All 2^8 combos pass
+    // per-item bounds, so the first 64 combos all pick c1 on sup0 (mutually exclusive with target), emitting unproven.
+    const seStyleId = registry.mapStyles.keys().next().value!;
+    registry.mapPieces.set('fixture_se_piece_c1', {
+      id: 'fixture_se_piece_c1',
+      lootContext: fixtureLootContext(),
+      size: [1, 1, 1],
+      style: seStyleId,
+      layers: [['B']],
+      palette: {
+        B: {
+          furniture: 'fixture_box',
+          groundLoot: { kind: 'fixed', items: [{ item: 'fixture_se_c1', count: 8 }] },
+        },
+      },
+      ownership: { layers: [['.']] },
+      anchors: {},
+      ports: [],
+    });
+    registry.mapPieces.set('fixture_se_piece_c2', {
+      id: 'fixture_se_piece_c2',
+      lootContext: fixtureLootContext(),
+      size: [1, 1, 1],
+      style: seStyleId,
+      layers: [['B']],
+      palette: {
+        B: {
+          furniture: 'fixture_box',
+          groundLoot: {
+            kind: 'fixed',
+            items: [
+              { item: 'fixture_se_c2', count: 8 },
+              { item: 'fixture_se_target', count: 1 },
+            ],
+          },
+        },
+      },
+      ownership: { layers: [['.']] },
+      anchors: {},
+      ports: [],
+    });
+    registry.mapAssemblies.set('fixture_se_asm', {
+      id: 'fixture_se_asm',
+      lootContext: fixtureLootContext(),
+      size: [1, 1, 1],
+      slots: [
+        {
+          id: 'pick',
+          at: [0, 0, 0],
+          size: [1, 1, 1],
+          turn: 0,
+          choices: [
+            { ref: { kind: 'piece', id: 'fixture_se_piece_c1' }, weight: 1 },
+            { ref: { kind: 'piece', id: 'fixture_se_piece_c2' }, weight: 1 },
+          ],
+        },
+      ],
+      joins: [],
+      anchors: {},
+      ports: [],
+    });
+    registry.layouts.set('site_se_trunc', {
+      ...simpleLayout('site_se_trunc', 'fixture_se_tpl_pruned', { vehicles: [seVehicle] }),
+      buildings: [
+        { template: 'fixture_se_tpl_pruned', position: [1, 0, 1], rotation: 0 },
+        { template: 'fixture_se_asm', position: [4, 0, 1], rotation: 0 },
+      ],
+    });
+    const truncRes = checkStartReachability(
+      registry,
+      minimalStart('se_trunc', 'site_se_trunc', {
+        recipes: [],
+        kit: pileKit([{ id: 'w', item: 'fixture_se_wrench', count: 1 }]),
+      }),
+      { sites: new Set(['site_se_trunc']), recipes: emptyScope },
+    );
+    expect(truncRes.unproven).toEqual([]);
+    const truncLints = checkSourceSinkLints(registry, truncRes, { recipes: emptyScope });
+    expect(truncLints).toContainEqual(
+      expect.objectContaining({ code: 'unproven-vehicle-mount', path: 'items:fixture_se_target' }),
+    );
+  });
+
+  it('credits factory tank contents on dry vehicle fuel draws without double-crediting drawn fuel', () => {
+    const registry = fresh();
+    const { car, wheelItem, bareFit, vehBase, mountId } = fixtureLightVehicleKit(registry);
+    const engineFit = car.fittings.find((f) => baseline.items.get(f.part)!.vehicle!.engine !== undefined)!;
+    const engineFuel = baseline.items.get(engineFit.part)!.vehicle!.engine!.fuel;
+    const otherLiquid = [...registry.liquids.keys()].find((l) => l !== engineFuel)!;
+    const baseTank = [...registry.items.values()].find((item) => item.vessel !== undefined)!;
+    registry.items.set('fixture_ft_tank_same', {
+      ...wheelItem,
+      id: 'fixture_ft_tank_same',
+      vehicle: { ...vehBase, mount: undefined, capabilities: ['fuel'], group: undefined },
+      vessel: {
+        ...baseTank.vessel!,
+        capacityMicrolitres: 100,
+        accepts: [engineFuel],
+        initialContents: { kind: 'filled', liquid: engineFuel, volumeMicrolitres: 100 },
+      },
+    });
+    registry.items.set('fixture_ft_tank_other', {
+      ...wheelItem,
+      id: 'fixture_ft_tank_other',
+      vehicle: { ...vehBase, mount: undefined, capabilities: ['fuel'], group: undefined },
+      vessel: {
+        ...baseTank.vessel!,
+        capacityMicrolitres: 100,
+        accepts: [engineFuel, otherLiquid],
+        initialContents: { kind: 'filled', liquid: otherLiquid, volumeMicrolitres: 100 },
+      },
+    });
+    registry.items.set('fixture_ft_frame', {
+      ...wheelItem,
+      id: 'fixture_ft_frame',
+      vehicle: { ...vehBase, mount: mountId, capabilities: ['light'], group: undefined },
+    });
+    putItem(registry, materialItem('fixture_ft_out'));
+    putRecipe(
+      registry,
+      plainRecipe('fixture_ft_use_100', 'fixture_ft_out', {
+        components: [[{ liquid: engineFuel, volumeMicrolitres: 100 }]],
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_ft_use_120', 'fixture_ft_out', {
+        components: [[{ liquid: engineFuel, volumeMicrolitres: 120 }]],
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_ft_use_other', 'fixture_ft_out', {
+        components: [[{ liquid: otherLiquid, volumeMicrolitres: 100 }]],
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_ft_use_drawn', 'fixture_ft_out', {
+        components: [[{ liquid: engineFuel, volumeMicrolitres: 40 }]],
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_ft_use_both', 'fixture_ft_out', {
+        components: [
+          [{ liquid: otherLiquid, volumeMicrolitres: 100 }],
+          [{ liquid: engineFuel, volumeMicrolitres: 40 }],
+        ],
+      }),
+    );
+
+    registry.vehicleStates.set('fixture_ft_state', {
+      id: 'fixture_ft_state',
+      severitySwing: 0,
+      groups: {},
+      mustTake: [],
+      condition: { mean: 1, spread: 0 },
+      damaged: { share: 0, mean: 1, spread: 0 },
+      fuel: { dry: 0.5, most: 0.5 },
+      battery: { flat: 1, most: 0 },
+      kit: 0,
+    });
+    const cleanEngineFit = { ...engineFit, drive: undefined, site: undefined, stowed: undefined, service: undefined };
+    registry.vehicleBlueprints.set('fixture_ft_bp_same', {
+      ...car,
+      id: 'fixture_ft_bp_same',
+      fittings: [
+        { ...cleanEngineFit, id: 'eng', supportedBy: [] },
+        { ...bareFit, id: 'tank', part: 'fixture_ft_tank_same', supportedBy: [] },
+      ],
+    });
+    registry.vehicleBlueprints.set('fixture_ft_bp_other', {
+      ...car,
+      id: 'fixture_ft_bp_other',
+      fittings: [
+        { ...cleanEngineFit, id: 'eng', supportedBy: [] },
+        { ...bareFit, id: 'tank', part: 'fixture_ft_tank_other', supportedBy: [] },
+      ],
+    });
+    expect(vehicleContentIssues(registry)).toEqual([]);
+
+    for (const [id, blueprint] of [
+      ['same', 'fixture_ft_bp_same'],
+      ['other', 'fixture_ft_bp_other'],
+    ] as const) {
+      const tplId = `fixture_ft_tpl_${id}`;
+      const siteId = `site_ft_${id}`;
+      registry.templates.set(tplId, {
+        id: tplId,
+        lootContext: fixtureLootContext(),
+        size: [1, 1, 1],
+        layers: [['B']],
+        palette: { B: { furniture: 'fixture_box' } },
+      });
+      registry.layouts.set(
+        siteId,
+        simpleLayout(siteId, tplId, {
+          vehicles: [
+            {
+              blueprint,
+              placementKey: `vft_${id}`,
+              position: [0, 0, 0],
+              facing: 'n',
+              state: 'fixture_ft_state',
+            },
+          ],
+        }),
+      );
+    }
+
+    // Same liquid: dry draw keeps factory 100 uL (passes 100 uL), never double-credits 100 + 49 (fails 120 uL).
+    const sameScope = new Set(['fixture_ft_use_100', 'fixture_ft_use_120']);
+    const sameRes = checkStartReachability(
+      registry,
+      minimalStart('ft_same', 'site_ft_same', { recipes: [...sameScope] }),
+      { sites: new Set(['site_ft_same']), recipes: sameScope },
+    );
+    expect(sameRes.unproven).toEqual([]);
+    expect(sameRes.executableRecipes.has('fixture_ft_use_100')).toBe(true);
+    expect(sameRes.executableRecipes.has('fixture_ft_use_120')).toBe(false);
+
+    // Distinct liquids: dry draw keeps factory 100 uL otherLiquid, positive draw gives <= 49 uL engineFuel, never both.
+    const otherScope = new Set(['fixture_ft_use_other', 'fixture_ft_use_drawn', 'fixture_ft_use_both']);
+    const otherRes = checkStartReachability(
+      registry,
+      minimalStart('ft_other', 'site_ft_other', { recipes: [...otherScope] }),
+      { sites: new Set(['site_ft_other']), recipes: otherScope },
+    );
+    expect(otherRes.unproven).toEqual([]);
+    expect(otherRes.executableRecipes.has('fixture_ft_use_other')).toBe(true);
+    expect(otherRes.executableRecipes.has('fixture_ft_use_drawn')).toBe(true);
+    expect(otherRes.executableRecipes.has('fixture_ft_use_both')).toBe(false);
+  });
+
+  it('keeps passing housings without failure.among operational and prunes dominated zero-resource infinite power subsets', () => {
+    const registry = fresh();
+    putItem(registry, materialItem('fixture_hb_cell'));
+    putItem(registry, materialItem('fixture_hb_out'));
+    putPowerDevice(registry, { id: 'fixture_hb_gdev', kind: 'inexhaustible', priority: 0, outputWatts: 200 });
+    putPowerDevice(registry, {
+      id: 'fixture_hb_bdev',
+      kind: 'battery',
+      priority: 1,
+      capacityWh: 50,
+      chargeEfficiency: 1,
+      dischargeEfficiency: 1,
+    });
+    putPowerDevice(registry, { id: 'fixture_hb_mdev', kind: 'consumer', priority: 2, demandWatts: 100 });
+    registry.partBlueprints.set('fixture_hb_gen_bp', {
+      id: 'fixture_hb_gen_bp',
+      slots: [
+        {
+          id: 'cell',
+          name: 'cell',
+          accepts: ['fixture_hb_cell'],
+          initial: { item: 'fixture_hb_cell', condition: [0.8, 0.8] },
+          service: { timeGameMinutes: gameMinutes(1), qualities: {}, skills: {} },
+        },
+      ],
+    });
+    // Housing with passing initial part and NO failure.among starts working with 0 loose parts.
+    putFurniture(registry, {
+      ...registry.furniture.get('fixture_box')!,
+      id: 'fixture_hb_gen',
+      takeApart: { parts: 'fixture_hb_gen_bp' },
+      power: {
+        device: 'fixture_hb_gdev',
+        fuelLitres: 0,
+        enabled: true,
+        requires: [{ slot: 'cell', parts: ['fixture_hb_cell'], minimum: 0.5, critical: true }],
+      },
+    });
+    putFurniture(registry, {
+      ...registry.furniture.get('fixture_box')!,
+      id: 'fixture_hb_bat',
+      power: { device: 'fixture_hb_bdev', fuelLitres: 0, enabled: true },
+    });
+    putFurniture(registry, {
+      ...registry.furniture.get('fixture_box')!,
+      id: 'fixture_hb_mill',
+      workstation: { id: 'fixture_hb_ws', qualities: {}, workFactorBonus: 0 },
+      power: { device: 'fixture_hb_mdev', fuelLitres: 0, enabled: false },
+    });
+    putRecipe(registry, plainRecipe('fixture_hb_job', 'fixture_hb_out', { workstation: 'fixture_hb_ws' }));
+
+    // Place working 0-cable generator + mill alongside 10 distinct battery props that would otherwise trigger subset cap.
+    registry.templates.set('fixture_hb_tpl', {
+      id: 'fixture_hb_tpl',
+      lootContext: fixtureLootContext(),
+      size: [12, 1, 1],
+      layers: [['GMBBBBBBBBBB']],
+      palette: {
+        G: { furniture: 'fixture_hb_gen' },
+        M: { furniture: 'fixture_hb_mill' },
+        B: { furniture: 'fixture_hb_bat' },
+      },
+    });
+    registry.layouts.set('site_hb', simpleLayout('site_hb', 'fixture_hb_tpl'));
+    const scope = new Set(['fixture_hb_job']);
+    const res = checkStartReachability(registry, minimalStart('hb_check', 'site_hb', { recipes: [...scope] }), {
+      sites: new Set(['site_hb']),
+      recipes: scope,
+    });
+    expect(res.unproven).toEqual([]);
+    expect(res.executableRecipes.has('fixture_hb_job')).toBe(true);
   });
 });
