@@ -1161,6 +1161,30 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.tower-encounter/pack/manifest.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.tower-hatch-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.tower-hatch-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.tower-hatch-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.tower-hatch-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.tower-hatch-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.tower-hatch-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.tower-ladder-look/layouts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.tower-ladder-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.tower-ladder-look/pack/manifest.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.tower-ladder-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.tower-ladder-look/starts.content.ts",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.tower-ladder-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.waves-look/pack/manifest.content.ts",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.holdout.waves-look/pack/manifest.json"
     },
