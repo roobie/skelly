@@ -136,11 +136,18 @@ export interface ItemLook {
   readonly key: string;
 }
 
-/** Which models are put together and what is shed, whatever their state: the identity of the undecorated mesh. */
+/**
+ * Which models are put together, where each sits and what is shed, whatever their state: the identity of the
+ * undecorated mesh.
+ */
 export const compositionKey = ({ model, slots, hidden }: Pick<ItemLook, 'model' | 'slots' | 'hidden'>): string =>
-  [model, ...slots.map((entry) => `${entry.slot}=${entry.model ?? ''}`), ...hidden.map((group) => `-${group}`)].join(
-    '+',
-  );
+  [
+    model,
+    ...slots.map(({ slot, model: fitted, at, turn, direction, up, mountFrame }) =>
+      JSON.stringify([slot, fitted, at, turn, direction, up, mountFrame]),
+    ),
+    ...hidden.map((group) => `-${group}`),
+  ].join('+');
 
 /** A pulled pin leaves the model until it goes back in; a lit fuse has let the lever go for good. */
 const shedGroups = (registry: Registry, model: string, item: Item): string[] => {
@@ -191,10 +198,9 @@ export const itemLook = (registry: Registry, item: Item): ItemLook | undefined =
     slots,
     hidden,
     key: [
-      model,
+      compositionKey({ model, slots, hidden }),
       JSON.stringify(state),
-      ...slots.map((entry) => `${entry.slot}=${entry.model ?? ''}:${JSON.stringify(entry.state)}`),
-      ...hidden.map((group) => `-${group}`),
+      ...slots.map((entry) => JSON.stringify(entry.state)),
     ].join('+'),
   };
 };
