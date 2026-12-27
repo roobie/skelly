@@ -296,7 +296,7 @@
           "furniture": "wood_door"
         },
         "H": {
-          "facing": "s",
+          "facing": "e",
           "fixed": true,
           "furniture": "roof_hatch"
         },

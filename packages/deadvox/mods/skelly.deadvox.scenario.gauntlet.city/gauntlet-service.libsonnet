@@ -65,7 +65,7 @@ local scavengers = [[36, 41, 47], [45, 41, 44], [49, 41, 39]];
     small('gauntlet_service_exhaust', [4, 8, 2], 'gauntlet_look_exhaust', [['FFFF', 'FFFF'], ['FFFF', 'FFFF'], ['FFFF', 'FFFF'], ['FFFF', 'FFFF'], ['FFFF', 'FFFF'], ['FFFF', 'FFFF'], ['FFFF', 'FFFF'], ['FFFF', 'FFFF']], [['SSSS', 'SSSS'], ['SSSS', 'SSSS'], ['SSSS', 'SSSS'], ['SSSS', 'SSSS'], ['SSSS', 'SSSS'], ['SSSS', 'SSSS'], ['SSSS', 'SSSS'], ['SSSS', 'SSSS']]),
     small('gauntlet_service_memo', [2, 2, 2], 'crate', [['FF', 'FF'], ['FF', 'FF']], [['SS', 'SS'], ['SS', 'SS']]) + { palette: { F: { furniture: 'crate', facing: 'n', loot: 'd41_empty' } } },
     small('gauntlet_service_bench', [4, 2, 2], 'gauntlet_look_bench', [['FFFF', 'FFFF'], ['FFFF', 'FFFF']], [['SSSS', 'SSSS'], ['SSSS', 'SSSS']]),
-    small('gauntlet_service_hatch', [3, 1, 2], 'roof_hatch', [['FFF', 'FFF']], [['SSS', 'SSS']], 'w'),
+    small('gauntlet_service_hatch', [3, 1, 2], 'roof_hatch', [['FFF', 'FFF']], [['SSS', 'SSS']]),
     {
       id: 'gauntlet_service_ladder', size: [3, 7, 2], style: 'service_brick', lootContext: context,
       palette: { '.': { role: 'opening', material: 'air' }, H: { furniture: 'ladder', facing: 'w' } },

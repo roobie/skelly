@@ -383,8 +383,8 @@ export const FurnitureSchema = pipe(
       ),
     ),
     /**
-     * The player climbs it; its facing is the side the climber stands on (`packages/deadvox/DESIGN.md`, "Ladders and
-     * hatches"). With a `load`, a piece bears a climber of at most `limitKg` at full condition, scaled by its condition
+     * The player climbs it, from either face. Its facing is the face the routes and placement rules rely on, its back
+     * the one a wall may take (`packages/deadvox/DESIGN.md`, "Ladders and hatches"). With a `load`, a piece bears a climber of at most `limitKg` at full condition, scaled by its condition
      * raised to `conditionExponent`; without one it bears any climber.
      */
     climbable: optional(

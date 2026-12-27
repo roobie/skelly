@@ -10,7 +10,7 @@ local hatch = std.filter(function(row) row.id == 'roof_hatch', (import 'packages
     size: [12, 6, 12],
     palette: {
       '.': 'air', f: 'plank_floor', b: 'brick',
-      H: { furniture: 'stance_look_hatch', facing: 'n', fixed: true },
+      H: { furniture: 'stance_look_hatch', facing: 'e', fixed: true },
     },
     layers: [
       ['ffffffffffff', 'ffffffffffff', 'ffffffffffff', 'ffffffffffff', 'ffffffffffff', 'ffffffffffff', 'ffffffffffff', 'ffffffffffff', 'ffffffffffff', 'ffffffffffff', 'ffffffffffff', 'ffffffffffff'],

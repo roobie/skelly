@@ -157,6 +157,7 @@ import {
   CONTACT_SKIN,
   type PhysicsParams,
   stepBody,
+  terrainHits,
 } from '../core/physics.ts';
 import { playerAdsPose } from '../core/playerAdsPose.ts';
 import { PlayerCombat } from '../core/playerCombat.ts';
@@ -1984,6 +1985,7 @@ export const createSession = (options: SessionOptions) => {
       entities,
       body,
       inventory,
+      collides: (at) => terrainHits(at, { ...physics, isSolid }),
       reachBelow: physics.stepHeight,
       reach: Player.reach / s,
       bodyMassKg: Player.bodyMassKg,
@@ -3556,6 +3558,7 @@ export const createSession = (options: SessionOptions) => {
         speed: entities.defOf(ladder).climbable!.speedMetresPerSimSecond / s,
         dt,
         strafing: steered.right !== 0,
+        grip: ladderHold.grip(ladder),
       });
     const contacts: Vec3[] = [];
     const landingSpeed = stepBody(body, dt, isSolid, {
