@@ -16,11 +16,12 @@ an empty one. A wrench and a scissor jack lie at your feet.
 
 Press F on a cover to open or shut it.
 
-1. On the tactical vehicle, open the bonnet, lower the tailgate and, from a back seat, open the roof hatch.
-2. On the truck, open the bonnet from the side and lower the tailgate from behind.
+1. On the tactical vehicle, open the bonnet and lower the tailgate. Then open the roof hatch from the load bed: it
+   is out of reach from the ground and from the seats, and a jump does not get you into the bed, so use debug noclip.
+2. On the truck, open the bonnet from the side and lower the tailgate from a few paces behind.
 3. Take the truck's spare wheel down from between the cab and the bed: keep your hands empty and press F on it.
-4. Carry it to the empty front wheel place and fit it: press F on the truck there, pick the place marked **Empty**.
-   The tools must be on you or in reach.
+4. Carry it to the empty front wheel place and fit it: aim at a part of the truck there that doesn't open, such as
+   its body, press F and pick the wheel place marked **Empty**. The tools must be on you or in reach.
 5. Get into each 4×4 and read the fuel needle, then look at it from outside through the window.
 
 Judge:
