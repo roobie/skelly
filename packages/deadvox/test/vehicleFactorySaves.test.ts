@@ -571,13 +571,13 @@ const drawnMarks = (runtime: Runtime, { id }: Parked) => {
     scale.blockSize,
   );
   rendered.sync(runtime.inventory, 0);
-  const build = rendered.groupFor(id)!;
+  const group = rendered.groupFor(id)!;
   const own = copies.filter((copy) => {
     let node: Object3D | null = copy;
-    while (node && node !== build) {
+    while (node && node !== group) {
       node = node.parent;
     }
-    return node === build;
+    return node === group;
   });
   const drawn = vehicleDrawing(registry, id, runtime.inventory.vehicles.get(id)!, scale.blockSize);
   const marks = new Map(
@@ -594,15 +594,18 @@ const looseMarks = (item: Item) => {
   return markBytes(copy);
 };
 
+const NEAR = 'front_wheel_near';
+const FAR = 'front_wheel_far';
+
 /** A field's strength is its third byte. */
 const strengthOf = (bytes: readonly number[]) => bytes[2];
 
 describe("a vehicle part's marks through a save", () => {
   it('are the same on a worn car saved short, which drawing it leaves short', async () => {
     const runtime = build();
-    const car = park(runtime, 'hatchback', 8, { inputs: { wear: { front_wheel_near: 0.6 } } });
+    const car = park(runtime, 'hatchback', 8, { inputs: { wear: { [NEAR]: 0.6 } } });
     const before = drawnMarks(runtime, car);
-    expect(strengthOf(before.get('front_wheel_near')!)).toBeGreaterThan(0);
+    expect(strengthOf(before.get(NEAR)!)).toBeGreaterThan(0);
     expect(savedOf(runtime, car)).not.toHaveProperty('fittings');
 
     const resumed = createRuntime(await load(capture(runtime)));
@@ -612,25 +615,19 @@ describe("a vehicle part's marks through a save", () => {
   it('go with each wheel off its car, loose and onto the other side of another', async () => {
     const runtime = build();
     reachAll(runtime);
-    const inputs = { wear: { front_wheel_near: 0.6, front_wheel_far: 0.3 } };
+    const inputs = { wear: { [NEAR]: 0.6, [FAR]: 0.3 } };
     const one = park(runtime, 'hatchback', 8, { inputs });
     const other = park(runtime, 'hatchback', 16, { inputs });
-    const own = [
-      drawnMarks(runtime, one).get('front_wheel_near')!,
-      drawnMarks(runtime, other).get('front_wheel_far')!,
-    ] as const;
+    const own = [drawnMarks(runtime, one).get(NEAR)!, drawnMarks(runtime, other).get(FAR)!] as const;
     expect(own[0]).not.toEqual(own[1]);
 
-    const near = takeOff(runtime, one, 'front_wheel_near');
-    const far = takeOff(runtime, other, 'front_wheel_far');
+    const near = takeOff(runtime, one, NEAR);
+    const far = takeOff(runtime, other, FAR);
     expect([looseMarks(near.item), looseMarks(far.item)]).toEqual(own);
 
     putOn(runtime, one, near, far.item.uid);
     putOn(runtime, other, far, near.item.uid);
-    const swapped = (session: Runtime) => [
-      drawnMarks(session, other).get('front_wheel_far')!,
-      drawnMarks(session, one).get('front_wheel_near')!,
-    ];
+    const swapped = (session: Runtime) => [drawnMarks(session, other).get(FAR)!, drawnMarks(session, one).get(NEAR)!];
     expect(swapped(runtime)).toEqual(own);
     expect(swapped(createRuntime(await load(capture(runtime))))).toEqual(own);
   });
