@@ -34,7 +34,7 @@ import {
 import { type ArmRig, type ArmRigSegmentModel, type ArmSolution, buildArmRig, solveArmRig } from './armRig.ts';
 import { presentHeldDisplay } from './heldDisplay.ts';
 import { itemLook } from './itemLook.ts';
-import { applyItemStateLook, disposeItemStateMaterials } from './itemStateLook.ts';
+import { applyItemStateLook, disposeItemState } from './itemStateLook.ts';
 import { LENS, type ModelLibrary } from './models.ts';
 import type { WornPresentation } from './playerFigure.ts';
 import type { RemoteLamps } from './remoteLamp.ts';
@@ -165,7 +165,7 @@ export class HeldPresentation {
     this.wornFrames.clear();
     this.baseParts.clear();
     for (const held of this.heldByHand.values()) {
-      disposeItemStateMaterials(held);
+      disposeItemState(held);
     }
     for (const object of [...this.arms.values(), ...this.heldByHand.values()]) {
       object.removeFromParent();
@@ -346,6 +346,8 @@ export class HeldPresentation {
     const held = new Group();
     held.name = `held-item-${side}`;
     held.position.set(...heldAt);
+    // Recorded before anything is drawn in it, so `clear` releases it however far this gets.
+    this.heldByHand.set(side, held);
     held.add(shape(item));
     if (def.remote) {
       held.children[0]!.add(this.remoteLamp(item.uid, def.remote.look.lamp));
@@ -356,7 +358,6 @@ export class HeldPresentation {
       this.displayPalms.set(side, palm);
     }
     this.frame.add(held);
-    this.heldByHand.set(side, held);
     this.addArm(side, heldAt, model?.hands?.firing.pose ?? (this.displayPalms.has(side) ? 'open' : 'holding'), {
       ...(model?.hands ? { hold: heldHoldFrame(model, side, 'firing') } : {}),
     });

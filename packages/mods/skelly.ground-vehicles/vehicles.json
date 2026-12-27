@@ -14027,6 +14027,7 @@
       "id": "light_tactical_vehicle_frame",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["protected", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -14801,6 +14802,7 @@
       "id": "light_tactical_vehicle_hull",
       "itemPresentation": {
         "materials": ["metal", "metal", "metal", "metal"],
+        "recipes": ["painted", "painted", "protected", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -21403,6 +21405,7 @@
       "id": "light_tactical_vehicle_bonnet",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -22484,6 +22487,7 @@
       "id": "light_tactical_vehicle_front_body",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -23940,6 +23944,7 @@
       "id": "light_tactical_vehicle_grille",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["protected", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -24139,6 +24144,7 @@
       "id": "light_tactical_vehicle_brush_guard",
       "itemPresentation": {
         "materials": ["metal", "metal", "metal"],
+        "recipes": ["painted", "protected", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -24432,6 +24438,7 @@
       "id": "light_tactical_vehicle_bed_floor",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -24477,6 +24484,7 @@
       "id": "light_tactical_vehicle_tailgate",
       "itemPresentation": {
         "materials": ["metal", "metal", "metal"],
+        "recipes": ["painted", "painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -24613,6 +24621,7 @@
       "id": "light_tactical_vehicle_windscreen",
       "itemPresentation": {
         "materials": ["glass"],
+        "recipes": ["glass"],
         "supply": {
           "kind": "none"
         },
@@ -24751,6 +24760,7 @@
       "id": "light_tactical_vehicle_dashboard",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -24840,6 +24850,7 @@
       "id": "light_tactical_vehicle_roof_hatch",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -25151,6 +25162,7 @@
       "id": "light_tactical_vehicle_steering_box",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["protected", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -25213,6 +25225,7 @@
       "id": "light_tactical_vehicle_portal_axle",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -25403,6 +25416,7 @@
       "id": "light_tactical_vehicle_rear_prop_shaft",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -25450,6 +25464,7 @@
       "id": "light_tactical_vehicle_wheel",
       "itemPresentation": {
         "materials": ["polymer", "metal", "metal"],
+        "recipes": ["rubber", "painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -27136,6 +27151,7 @@
       "id": "light_tactical_vehicle_front_door",
       "itemPresentation": {
         "materials": ["metal", "glass", "metal"],
+        "recipes": ["painted", "glass", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -27460,6 +27476,7 @@
       "id": "light_tactical_vehicle_rear_door",
       "itemPresentation": {
         "materials": ["metal", "glass", "metal"],
+        "recipes": ["painted", "glass", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -27748,6 +27765,7 @@
       "id": "light_tactical_vehicle_headlamp",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["protected", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -27820,6 +27838,7 @@
       "id": "engine_i6_diesel",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["bare", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -28024,6 +28043,7 @@
       "id": "gearbox_truck",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -28069,6 +28089,7 @@
       "id": "radiator_van",
       "itemPresentation": {
         "materials": ["metal", "polymer", "polymer"],
+        "recipes": ["painted", "plastic", "rubber"],
         "supply": {
           "kind": "none"
         },
@@ -28735,6 +28756,7 @@
       "id": "exhaust_military",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -28844,6 +28866,7 @@
       "id": "marker_lamp",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["plastic"],
         "supply": {
           "kind": "none"
         },
@@ -28889,6 +28912,7 @@
       "id": "tail_lamp_small",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["plastic"],
         "supply": {
           "kind": "none"
         },
@@ -28936,6 +28960,7 @@
       "id": "truck_battery_tray",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -29018,6 +29043,7 @@
       "id": "car_battery",
       "itemPresentation": {
         "materials": ["polymer", "polymer"],
+        "recipes": ["plastic", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -29074,6 +29100,7 @@
       "id": "car_headlamp",
       "itemPresentation": {
         "materials": ["glass"],
+        "recipes": ["glass"],
         "supply": {
           "kind": "none"
         },
@@ -29121,6 +29148,7 @@
       "id": "battery_tray",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -29168,6 +29196,7 @@
       "id": "pickup_battery_tray",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -29215,6 +29244,7 @@
       "id": "wheel_205_55r16",
       "itemPresentation": {
         "materials": ["polymer", "metal", "metal"],
+        "recipes": ["rubber", "painted", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -29843,6 +29873,7 @@
       "id": "front_seat",
       "itemPresentation": {
         "materials": ["metal", "cloth"],
+        "recipes": ["bare", "cloth"],
         "supply": {
           "kind": "none"
         },
@@ -30030,6 +30061,7 @@
       "id": "door_mirror",
       "itemPresentation": {
         "materials": ["polymer", "glass"],
+        "recipes": ["plastic", "glass"],
         "supply": {
           "kind": "none"
         },
@@ -30098,6 +30130,7 @@
       "id": "steering_wheel",
       "itemPresentation": {
         "materials": ["polymer", "polymer"],
+        "recipes": ["plastic", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -30362,6 +30395,7 @@
       "id": "gear_lever",
       "itemPresentation": {
         "materials": ["polymer", "metal", "polymer"],
+        "recipes": ["rubber", "bare", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -30465,6 +30499,7 @@
       "id": "hatchback_shell",
       "itemPresentation": {
         "materials": ["metal", "polymer", "metal", "cloth"],
+        "recipes": ["painted", "plastic", "painted", "cloth"],
         "supply": {
           "kind": "none"
         },
@@ -36475,6 +36510,7 @@
       "id": "hatchback_front_door",
       "itemPresentation": {
         "materials": ["metal", "polymer", "glass", "polymer"],
+        "recipes": ["painted", "plastic", "glass", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -36902,6 +36938,7 @@
       "id": "hatchback_rear_door",
       "itemPresentation": {
         "materials": ["metal", "polymer", "glass", "polymer"],
+        "recipes": ["painted", "plastic", "glass", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -37276,6 +37313,7 @@
       "id": "hatchback_tailgate",
       "itemPresentation": {
         "materials": ["metal", "glass", "polymer"],
+        "recipes": ["painted", "glass", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -38143,6 +38181,7 @@
       "id": "hatchback_windscreen",
       "itemPresentation": {
         "materials": ["glass"],
+        "recipes": ["glass"],
         "supply": {
           "kind": "none"
         },
@@ -39306,6 +39345,7 @@
       "id": "hatchback_bonnet",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -39572,6 +39612,7 @@
       "id": "hatchback_front_wing",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -39828,6 +39869,7 @@
       "id": "hatchback_front_bumper",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["painted", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -39944,6 +39986,7 @@
       "id": "hatchback_rear_bumper",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -40024,6 +40067,7 @@
       "id": "hatchback_tail_lamp",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["plastic"],
         "supply": {
           "kind": "none"
         },
@@ -40071,6 +40115,7 @@
       "id": "hatchback_front_strut",
       "itemPresentation": {
         "materials": ["metal", "polymer", "metal"],
+        "recipes": ["painted", "rubber", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -40279,6 +40324,7 @@
       "id": "hatchback_rear_axle",
       "itemPresentation": {
         "materials": ["metal", "polymer", "metal"],
+        "recipes": ["bare", "rubber", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -40518,6 +40564,7 @@
       "id": "hatchback_engine",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["bare", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -40702,6 +40749,7 @@
       "id": "hatchback_gearbox",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -40781,6 +40829,7 @@
       "id": "hatchback_radiator",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -40826,6 +40875,7 @@
       "id": "hatchback_fuel_tank",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["plastic"],
         "supply": {
           "kind": "none"
         },
@@ -40871,6 +40921,7 @@
       "id": "hatchback_exhaust",
       "itemPresentation": {
         "materials": ["metal", "metal", "metal", "metal", "metal"],
+        "recipes": ["protected", "bare", "painted", "protected", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -41412,6 +41463,7 @@
       "id": "hatchback_dashboard",
       "itemPresentation": {
         "materials": ["polymer", "polymer", "polymer"],
+        "recipes": ["plastic", "plastic", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -42078,6 +42130,7 @@
       "id": "hatchback_rear_seat",
       "itemPresentation": {
         "materials": ["metal", "cloth"],
+        "recipes": ["bare", "cloth"],
         "supply": {
           "kind": "none"
         },
@@ -42257,6 +42310,7 @@
       "id": "hatchback_engine_mount",
       "itemPresentation": {
         "materials": ["polymer", "metal"],
+        "recipes": ["rubber", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -42306,6 +42360,7 @@
       "id": "hatchback_gearbox_mount",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["rubber"],
         "supply": {
           "kind": "none"
         },
@@ -42351,6 +42406,7 @@
       "id": "hatchback_torque_stay",
       "itemPresentation": {
         "materials": ["polymer", "metal"],
+        "recipes": ["rubber", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -42413,6 +42469,7 @@
       "id": "hatchback_dash_beam",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -42492,6 +42549,7 @@
       "id": "hatchback_instruments",
       "itemPresentation": {
         "materials": ["polymer", "polymer", "polymer", "polymer"],
+        "recipes": ["plastic", "plastic", "plastic", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -43575,6 +43633,7 @@
       "id": "hatchback_steering_column",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["bare", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -44202,6 +44261,7 @@
       "id": "hatchback_parcel_shelf",
       "itemPresentation": {
         "materials": ["cloth"],
+        "recipes": ["cloth"],
         "supply": {
           "kind": "none"
         },
@@ -44247,6 +44307,7 @@
       "id": "hatchback_half_shaft_near",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["bare", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -44326,6 +44387,7 @@
       "id": "hatchback_half_shaft_far",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["bare", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -44407,6 +44469,7 @@
       "id": "hatchback_battery_platform",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -44454,6 +44517,7 @@
       "id": "wheel_205_55r16_steel",
       "itemPresentation": {
         "materials": ["polymer", "metal", "polymer", "polymer"],
+        "recipes": ["rubber", "painted", "plastic", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -45753,6 +45817,7 @@
       "id": "brake_disc_compact",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["bare", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -45846,6 +45911,7 @@
       "id": "brake_caliper_compact",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -45949,6 +46015,7 @@
       "id": "brake_drum_compact",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -46138,6 +46205,7 @@
       "id": "brake_shoe_assembly_compact",
       "itemPresentation": {
         "materials": ["metal", "metal", "metal"],
+        "recipes": ["painted", "bare", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -46412,6 +46480,7 @@
       "id": "hoist_frame_rail",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -46457,6 +46526,7 @@
       "id": "hoist_crossmember",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -46504,6 +46574,7 @@
       "id": "hoist_wheel",
       "itemPresentation": {
         "materials": ["polymer", "metal"],
+        "recipes": ["rubber", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -46796,6 +46867,7 @@
       "id": "hoist_front_axle",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -46982,6 +47054,7 @@
       "id": "hoist_rear_axle",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -47168,6 +47241,7 @@
       "id": "hoist_engine",
       "itemPresentation": {
         "materials": ["metal", "metal", "metal", "polymer"],
+        "recipes": ["bare", "bare", "painted", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -47377,6 +47451,7 @@
       "id": "hoist_gearbox",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -47439,6 +47514,7 @@
       "id": "hoist_prop_shaft",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -47572,6 +47648,7 @@
       "id": "hoist_fuel_tank",
       "itemPresentation": {
         "materials": ["polymer", "metal", "polymer"],
+        "recipes": ["plastic", "protected", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -47648,6 +47725,7 @@
       "id": "hoist_exhaust",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -47838,6 +47916,7 @@
       "id": "hoist_radiator",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -47883,6 +47962,7 @@
       "id": "hoist_cab_floor",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["painted", "rubber"],
         "supply": {
           "kind": "none"
         },
@@ -48041,6 +48121,7 @@
       "id": "hoist_cab_skirt",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["painted", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -48623,6 +48704,7 @@
       "id": "hoist_cab_back",
       "itemPresentation": {
         "materials": ["metal", "glass"],
+        "recipes": ["painted", "glass"],
         "supply": {
           "kind": "none"
         },
@@ -48719,6 +48801,7 @@
       "id": "hoist_front_panel",
       "itemPresentation": {
         "materials": ["metal", "polymer", "metal"],
+        "recipes": ["painted", "plastic", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -48872,6 +48955,7 @@
       "id": "hoist_a_post",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -48918,6 +49002,7 @@
       "id": "hoist_windscreen",
       "itemPresentation": {
         "materials": ["glass"],
+        "recipes": ["glass"],
         "supply": {
           "kind": "none"
         },
@@ -48963,6 +49048,7 @@
       "id": "hoist_roof",
       "itemPresentation": {
         "materials": ["metal", "cloth"],
+        "recipes": ["painted", "cloth"],
         "supply": {
           "kind": "none"
         },
@@ -49031,6 +49117,7 @@
       "id": "hoist_door",
       "itemPresentation": {
         "materials": ["metal", "cloth", "polymer", "glass", "metal"],
+        "recipes": ["painted", "cloth", "plastic", "glass", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -49249,6 +49336,7 @@
       "id": "hoist_front_bumper",
       "itemPresentation": {
         "materials": ["polymer", "metal", "polymer"],
+        "recipes": ["plastic", "painted", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -49347,6 +49435,7 @@
       "id": "hoist_dashboard",
       "itemPresentation": {
         "materials": ["polymer", "polymer"],
+        "recipes": ["plastic", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -49413,6 +49502,7 @@
       "id": "hoist_engine_cover",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["plastic"],
         "supply": {
           "kind": "none"
         },
@@ -49460,6 +49550,7 @@
       "id": "hoist_bench",
       "itemPresentation": {
         "materials": ["cloth"],
+        "recipes": ["cloth"],
         "supply": {
           "kind": "none"
         },
@@ -49691,6 +49782,7 @@
       "id": "hoist_deck_floor",
       "itemPresentation": {
         "materials": ["wood", "metal"],
+        "recipes": ["wood", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -49770,6 +49862,7 @@
       "id": "hoist_headboard",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -49816,6 +49909,7 @@
       "id": "hoist_mudguard",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["plastic"],
         "supply": {
           "kind": "none"
         },
@@ -50113,6 +50207,7 @@
       "id": "hoist_rear_underrun",
       "itemPresentation": {
         "materials": ["metal", "polymer", "polymer"],
+        "recipes": ["painted", "plastic", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -50263,6 +50358,7 @@
       "id": "hoist_tail_lamp",
       "itemPresentation": {
         "materials": ["polymer", "polymer"],
+        "recipes": ["plastic", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -50312,6 +50408,7 @@
       "id": "hoist_crane_base",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -50391,6 +50488,7 @@
       "id": "hoist_stabiliser",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["painted", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -50470,6 +50568,7 @@
       "id": "hoist_crane_column",
       "itemPresentation": {
         "materials": ["metal", "metal", "metal"],
+        "recipes": ["painted", "painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -50665,6 +50764,7 @@
       "id": "hoist_boom",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -50787,6 +50887,7 @@
       "id": "hoist_boom_extension",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -50915,6 +51016,7 @@
       "id": "hoist_luff_ram",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -51063,6 +51165,7 @@
       "id": "hoist_winch",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -51199,6 +51302,7 @@
       "id": "hoist_hook_block",
       "itemPresentation": {
         "materials": ["polymer", "metal"],
+        "recipes": ["plastic", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -51261,6 +51365,7 @@
       "id": "hoist_boom_rest",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -51306,6 +51411,7 @@
       "id": "cargo_space",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["plastic"],
         "supply": {
           "kind": "none"
         },
@@ -51351,6 +51457,7 @@
       "id": "mounting_plate",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -51396,6 +51503,7 @@
       "id": "pickup_bed_floor",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -51458,6 +51566,7 @@
       "id": "pickup_bed_side",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -51561,6 +51670,7 @@
       "id": "pickup_bed_front",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -51607,6 +51717,7 @@
       "id": "box_van_floor",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -51669,6 +51780,7 @@
       "id": "box_van_side",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["plastic"],
         "supply": {
           "kind": "none"
         },
@@ -51715,6 +51827,7 @@
       "id": "box_van_front",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["plastic"],
         "supply": {
           "kind": "none"
         },
@@ -51761,6 +51874,7 @@
       "id": "box_van_roof",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["plastic"],
         "supply": {
           "kind": "none"
         },
@@ -51807,6 +51921,7 @@
       "id": "beacon_blue",
       "itemPresentation": {
         "materials": ["polymer", "polymer"],
+        "recipes": ["plastic", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -51919,6 +52034,7 @@
       "id": "beam_axle_light",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -52385,6 +52501,7 @@
       "id": "bench_seat_2",
       "itemPresentation": {
         "materials": ["metal", "cloth"],
+        "recipes": ["bare", "cloth"],
         "supply": {
           "kind": "none"
         },
@@ -52509,6 +52626,7 @@
       "id": "bench_seat_3",
       "itemPresentation": {
         "materials": ["metal", "cloth"],
+        "recipes": ["bare", "cloth"],
         "supply": {
           "kind": "none"
         },
@@ -52633,6 +52751,7 @@
       "id": "engine_v8_petrol_core",
       "itemPresentation": {
         "materials": ["metal", "metal", "metal", "metal"],
+        "recipes": ["bare", "painted", "bare", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -53043,6 +53162,7 @@
       "id": "exhaust_small",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["protected", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -53459,6 +53579,7 @@
       "id": "front_strut",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["bare", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -53538,6 +53659,7 @@
       "id": "fuel_tank_car",
       "itemPresentation": {
         "materials": ["polymer", "metal", "polymer"],
+        "recipes": ["plastic", "protected", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -53970,6 +54092,7 @@
       "id": "fuel_tank_van",
       "itemPresentation": {
         "materials": ["polymer", "metal", "polymer"],
+        "recipes": ["plastic", "protected", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -54402,6 +54525,7 @@
       "id": "gearbox_inline",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -54447,6 +54571,7 @@
       "id": "gearbox_transaxle",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -54492,6 +54617,7 @@
       "id": "muscle_car_bonnet",
       "itemPresentation": {
         "materials": ["metal", "polymer", "metal"],
+        "recipes": ["painted", "plastic", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -54760,6 +54886,7 @@
       "id": "muscle_car_boot_lid",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -54968,6 +55095,7 @@
       "id": "muscle_car_dashboard",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["plastic"],
         "supply": {
           "kind": "none"
         },
@@ -55078,6 +55206,7 @@
       "id": "muscle_car_front_bumper",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["bare", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -55140,6 +55269,7 @@
       "id": "muscle_car_front_door",
       "itemPresentation": {
         "materials": ["metal", "polymer", "glass"],
+        "recipes": ["painted", "plastic", "glass"],
         "supply": {
           "kind": "none"
         },
@@ -55591,6 +55721,7 @@
       "id": "muscle_car_front_wing",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -55738,6 +55869,7 @@
       "id": "muscle_car_rear_bumper",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -55797,6 +55929,7 @@
       "id": "muscle_car_shell",
       "itemPresentation": {
         "materials": ["polymer", "metal", "metal", "cloth", "metal", "glass", "metal"],
+        "recipes": ["plastic", "painted", "painted", "cloth", "painted", "glass", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -63315,6 +63448,7 @@
       "id": "muscle_car_tail_lamp",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["plastic"],
         "supply": {
           "kind": "none"
         },
@@ -63360,6 +63494,7 @@
       "id": "muscle_car_windscreen",
       "itemPresentation": {
         "materials": ["glass"],
+        "recipes": ["glass"],
         "supply": {
           "kind": "none"
         },
@@ -63726,6 +63861,7 @@
       "id": "police_car_front_bumper",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["plastic"],
         "supply": {
           "kind": "none"
         },
@@ -63819,6 +63955,7 @@
       "id": "police_car_light_bar",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["plastic"],
         "supply": {
           "kind": "none"
         },
@@ -63898,6 +64035,7 @@
       "id": "police_car_push_bar",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -64080,6 +64218,7 @@
       "id": "police_car_rear_bumper",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["plastic"],
         "supply": {
           "kind": "none"
         },
@@ -64139,6 +64278,7 @@
       "id": "police_car_shell",
       "itemPresentation": {
         "materials": ["metal", "polymer", "metal", "metal", "cloth", "glass"],
+        "recipes": ["painted", "plastic", "painted", "painted", "cloth", "glass"],
         "supply": {
           "kind": "none"
         },
@@ -70130,6 +70270,7 @@
       "id": "prop_shaft_short",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -70175,6 +70316,7 @@
       "id": "radiator_car",
       "itemPresentation": {
         "materials": ["metal", "polymer", "polymer"],
+        "recipes": ["painted", "plastic", "rubber"],
         "supply": {
           "kind": "none"
         },
@@ -70804,6 +70946,7 @@
       "id": "saloon_bonnet",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -70978,6 +71121,7 @@
       "id": "saloon_dashboard",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["plastic"],
         "supply": {
           "kind": "none"
         },
@@ -71136,6 +71280,7 @@
       "id": "saloon_front_door",
       "itemPresentation": {
         "materials": ["metal", "polymer", "glass"],
+        "recipes": ["painted", "plastic", "glass"],
         "supply": {
           "kind": "none"
         },
@@ -71705,6 +71850,7 @@
       "id": "saloon_front_wing",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -71852,6 +71998,7 @@
       "id": "saloon_rear_door",
       "itemPresentation": {
         "materials": ["metal", "polymer", "glass"],
+        "recipes": ["painted", "plastic", "glass"],
         "supply": {
           "kind": "none"
         },
@@ -72446,6 +72593,7 @@
       "id": "saloon_shell",
       "itemPresentation": {
         "materials": ["metal", "polymer", "metal", "cloth", "glass"],
+        "recipes": ["painted", "plastic", "painted", "cloth", "glass"],
         "supply": {
           "kind": "none"
         },
@@ -78437,6 +78585,7 @@
       "id": "saloon_tail_lamp",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["plastic"],
         "supply": {
           "kind": "none"
         },
@@ -78482,6 +78631,7 @@
       "id": "saloon_windscreen",
       "itemPresentation": {
         "materials": ["glass"],
+        "recipes": ["glass"],
         "supply": {
           "kind": "none"
         },
@@ -78857,6 +79007,7 @@
       "id": "taxi_front_bumper",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["painted", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -78950,6 +79101,7 @@
       "id": "taxi_front_door_band",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -79155,6 +79307,7 @@
       "id": "taxi_rear_bumper",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -79200,6 +79353,7 @@
       "id": "taxi_rear_door_band",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -79325,6 +79479,7 @@
       "id": "taxi_roof_sign",
       "itemPresentation": {
         "materials": ["polymer", "polymer"],
+        "recipes": ["plastic", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -79400,6 +79555,7 @@
       "id": "twist_beam",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -79600,6 +79756,7 @@
       "id": "wheel_235_75r15",
       "itemPresentation": {
         "materials": ["polymer", "metal"],
+        "recipes": ["rubber", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -80143,6 +80300,7 @@
       "id": "cv9040_hull_belly",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -80246,6 +80404,7 @@
       "id": "cv9040_hull_nose",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -82823,6 +82982,7 @@
       "id": "cv9040_hull_roof",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -84384,6 +84544,7 @@
       "id": "cv9040_hull_side",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -84563,6 +84724,7 @@
       "id": "cv9040_hull_rear",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -84734,6 +84896,7 @@
       "id": "cv9040_engine_deck",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["painted", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -84808,6 +84971,7 @@
       "id": "cv9040_rear_door",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -84964,6 +85128,7 @@
       "id": "cv9040_side_skirt",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -85014,6 +85179,7 @@
       "id": "cv9040_turret_ring",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -85948,6 +86114,7 @@
       "id": "cv9040_turret_core",
       "itemPresentation": {
         "materials": ["metal", "metal", "metal"],
+        "recipes": ["painted", "protected", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -95660,6 +95827,7 @@
       "id": "bofors_40mm_l70_autocannon",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["protected", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -99522,6 +99690,7 @@
       "id": "ksp_m39_machine_gun",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["protected", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -99841,6 +100010,7 @@
       "id": "ifv_gunner_sight",
       "itemPresentation": {
         "materials": ["metal", "metal", "glass"],
+        "recipes": ["protected", "painted", "glass"],
         "supply": {
           "kind": "none"
         },
@@ -99939,6 +100109,7 @@
       "id": "ifv_commander_sight",
       "itemPresentation": {
         "materials": ["metal", "metal", "glass"],
+        "recipes": ["protected", "painted", "glass"],
         "supply": {
           "kind": "none"
         },
@@ -100044,6 +100215,7 @@
       "id": "ifv_turret_periscope",
       "itemPresentation": {
         "materials": ["metal", "glass"],
+        "recipes": ["protected", "glass"],
         "supply": {
           "kind": "none"
         },
@@ -100108,6 +100280,7 @@
       "id": "ifv_turret_hatch",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -100340,6 +100513,7 @@
       "id": "galix_launcher_76mm",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["protected", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -100432,6 +100606,7 @@
       "id": "engine_v8_diesel_heavy_core",
       "itemPresentation": {
         "materials": ["metal", "metal", "metal", "metal"],
+        "recipes": ["bare", "painted", "bare", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -100889,6 +101064,7 @@
       "id": "alternator_heavy",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["protected", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -100989,6 +101165,7 @@
       "id": "starter_motor_heavy",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -101109,6 +101286,7 @@
       "id": "air_box_heavy",
       "itemPresentation": {
         "materials": ["polymer", "polymer"],
+        "recipes": ["plastic", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -101188,6 +101366,7 @@
       "id": "fuel_pump_heavy",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["protected", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -101256,6 +101435,7 @@
       "id": "drive_belt_heavy",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["rubber"],
         "supply": {
           "kind": "none"
         },
@@ -101657,6 +101837,7 @@
       "id": "radiator_truck",
       "itemPresentation": {
         "materials": ["metal", "metal", "polymer", "polymer"],
+        "recipes": ["painted", "protected", "plastic", "rubber"],
         "supply": {
           "kind": "none"
         },
@@ -103106,6 +103287,7 @@
       "id": "cv9040_transmission",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["bare", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -103280,6 +103462,7 @@
       "id": "cv9040_fuel_tank",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -103330,6 +103513,7 @@
       "id": "cv9040_ammo_rack",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["bare", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -103395,6 +103579,7 @@
       "id": "cv9040_driver_hatch",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -103672,6 +103857,7 @@
       "id": "cv9040_troop_hatch",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -103861,6 +104047,7 @@
       "id": "apc_periscope",
       "itemPresentation": {
         "materials": ["metal", "glass"],
+        "recipes": ["protected", "glass"],
         "supply": {
           "kind": "none"
         },
@@ -103910,6 +104097,7 @@
       "id": "cv9040_troop_seat",
       "itemPresentation": {
         "materials": ["cloth", "metal"],
+        "recipes": ["cloth", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -103989,6 +104177,7 @@
       "id": "headlamp_military",
       "itemPresentation": {
         "materials": ["metal", "polymer", "metal"],
+        "recipes": ["painted", "plastic", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -104202,6 +104391,7 @@
       "id": "cv9040_road_arm",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -104305,6 +104495,7 @@
       "id": "road_wheel_armoured",
       "itemPresentation": {
         "materials": ["metal", "polymer", "metal"],
+        "recipes": ["painted", "rubber", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -104561,6 +104752,7 @@
       "id": "track_sprocket_armoured",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["protected", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -104801,6 +104993,7 @@
       "id": "track_idler_armoured",
       "itemPresentation": {
         "materials": ["metal", "polymer", "metal"],
+        "recipes": ["painted", "rubber", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -105025,6 +105218,7 @@
       "id": "cv9040_track_band",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["protected", "rubber"],
         "supply": {
           "kind": "none"
         },
@@ -113156,6 +113350,7 @@
       "id": "classic_4x4_chassis",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["protected", "rubber"],
         "supply": {
           "kind": "none"
         },
@@ -114116,6 +114311,7 @@
       "id": "classic_4x4_shell",
       "itemPresentation": {
         "materials": ["metal", "polymer", "metal", "cloth", "glass"],
+        "recipes": ["painted", "plastic", "painted", "cloth", "glass"],
         "supply": {
           "kind": "none"
         },
@@ -120250,6 +120446,7 @@
       "id": "classic_4x4_windscreen",
       "itemPresentation": {
         "materials": ["glass"],
+        "recipes": ["glass"],
         "supply": {
           "kind": "none"
         },
@@ -120366,6 +120563,7 @@
       "id": "classic_4x4_tailgate_upper",
       "itemPresentation": {
         "materials": ["glass", "metal"],
+        "recipes": ["glass", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -120540,6 +120738,7 @@
       "id": "classic_4x4_tailgate_lower",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["painted", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -120761,6 +120960,7 @@
       "id": "classic_4x4_bonnet",
       "itemPresentation": {
         "materials": ["metal", "polymer", "metal"],
+        "recipes": ["painted", "plastic", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -121935,6 +122135,7 @@
       "id": "classic_4x4_grille",
       "itemPresentation": {
         "materials": ["polymer", "polymer"],
+        "recipes": ["plastic", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -122320,6 +122521,7 @@
       "id": "classic_4x4_front_bumper",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -122392,6 +122594,7 @@
       "id": "classic_4x4_rear_bumper",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -122458,6 +122661,7 @@
       "id": "classic_4x4_dashboard",
       "itemPresentation": {
         "materials": ["polymer", "polymer", "metal", "polymer"],
+        "recipes": ["plastic", "plastic", "protected", "rubber"],
         "supply": {
           "kind": "none"
         },
@@ -123130,6 +123334,7 @@
       "id": "classic_4x4_instruments",
       "itemPresentation": {
         "materials": ["metal", "metal", "polymer", "polymer", "polymer", "polymer", "polymer", "polymer"],
+        "recipes": ["protected", "bare", "plastic", "plastic", "plastic", "plastic", "plastic", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -125311,6 +125516,7 @@
       },
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["plastic"],
         "supply": {
           "kind": "none"
         },
@@ -125408,6 +125614,7 @@
       "id": "classic_4x4_steering_wheel",
       "itemPresentation": {
         "materials": ["polymer", "polymer"],
+        "recipes": ["plastic", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -126756,6 +126963,7 @@
       "id": "classic_4x4_sun_visor",
       "itemPresentation": {
         "materials": ["cloth", "metal", "polymer"],
+        "recipes": ["cloth", "bare", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -126964,6 +127172,7 @@
       "id": "classic_4x4_interior_mirror",
       "itemPresentation": {
         "materials": ["polymer", "metal", "glass"],
+        "recipes": ["plastic", "protected", "glass"],
         "supply": {
           "kind": "none"
         },
@@ -127160,6 +127369,7 @@
       "id": "transfer_levers",
       "itemPresentation": {
         "materials": ["polymer", "metal", "polymer", "polymer"],
+        "recipes": ["rubber", "protected", "plastic", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -127464,6 +127674,7 @@
       "id": "hand_brake_pull_up",
       "itemPresentation": {
         "materials": ["metal", "metal", "polymer"],
+        "recipes": ["protected", "bare", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -127566,6 +127777,7 @@
       "id": "classic_4x4_front_wing",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -127876,6 +128088,7 @@
       "id": "classic_4x4_front_lamp",
       "itemPresentation": {
         "materials": ["polymer", "polymer"],
+        "recipes": ["plastic", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -127925,6 +128138,7 @@
       "id": "classic_4x4_front_door",
       "itemPresentation": {
         "materials": ["polymer", "metal", "glass"],
+        "recipes": ["plastic", "painted", "glass"],
         "supply": {
           "kind": "none"
         },
@@ -128328,6 +128542,7 @@
       "id": "classic_4x4_tail_lamp",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["plastic"],
         "supply": {
           "kind": "none"
         },
@@ -128375,6 +128590,7 @@
       "id": "classic_4x4_front_seat",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["painted", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -128710,6 +128926,7 @@
       "id": "classic_4x4_front_seat_back",
       "itemPresentation": {
         "materials": ["polymer", "metal"],
+        "recipes": ["plastic", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -128889,6 +129106,7 @@
       "id": "classic_4x4_rear_bench",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["painted", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -129020,6 +129238,7 @@
       "id": "classic_4x4_rear_squab",
       "itemPresentation": {
         "materials": ["polymer", "metal"],
+        "recipes": ["plastic", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -129213,6 +129432,7 @@
       "id": "classic_4x4_engine",
       "itemPresentation": {
         "materials": ["metal", "metal", "metal", "metal", "polymer"],
+        "recipes": ["bare", "painted", "bare", "protected", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -130443,6 +130663,7 @@
       "id": "alternator_light",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["protected", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -130507,6 +130728,7 @@
       "id": "starter_motor_light",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -130573,6 +130795,7 @@
       "id": "air_box_light",
       "itemPresentation": {
         "materials": ["polymer", "polymer"],
+        "recipes": ["plastic", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -130654,6 +130877,7 @@
       "id": "fuel_pump_light",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["protected", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -130720,6 +130944,7 @@
       "id": "drive_belt_light",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["rubber"],
         "supply": {
           "kind": "none"
         },
@@ -131007,6 +131232,7 @@
       "id": "classic_4x4_gearbox",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -131333,6 +131559,7 @@
       "id": "classic_4x4_transfer_case",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -131395,6 +131622,7 @@
       "id": "classic_4x4_front_shaft",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -131440,6 +131668,7 @@
       "id": "classic_4x4_rear_shaft",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -131507,6 +131736,7 @@
       "id": "classic_4x4_front_axle",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["bare", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -132513,6 +132743,7 @@
       "id": "classic_4x4_rear_axle",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -132806,6 +133037,7 @@
       "id": "classic_4x4_front_spring",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -132884,6 +133116,7 @@
       "id": "classic_4x4_rear_spring",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -132965,6 +133198,7 @@
       "id": "classic_4x4_radius_arm",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -133010,6 +133244,7 @@
       "id": "classic_4x4_trailing_link",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -133055,6 +133290,7 @@
       "id": "classic_4x4_a_frame",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -133277,6 +133513,7 @@
       "id": "classic_4x4_levelling_unit",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["bare", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -133326,6 +133563,7 @@
       "id": "classic_4x4_steering",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["protected", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -133769,6 +134007,7 @@
       "id": "classic_4x4_panhard_rod",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -133893,6 +134132,7 @@
       "id": "classic_4x4_brakes",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["protected", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -134134,6 +134374,7 @@
       "id": "classic_4x4_heater",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["protected", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -134187,6 +134428,7 @@
       "id": "classic_4x4_wipers",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -134293,6 +134535,7 @@
       "id": "classic_4x4_wiring",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["plastic"],
         "supply": {
           "kind": "none"
         },
@@ -134355,6 +134598,7 @@
       "id": "classic_4x4_radiator",
       "itemPresentation": {
         "materials": ["metal", "polymer", "polymer"],
+        "recipes": ["painted", "plastic", "rubber"],
         "supply": {
           "kind": "none"
         },
@@ -135021,6 +135265,7 @@
       "id": "classic_4x4_fuel_tank",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["protected", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -135453,6 +135698,7 @@
       "id": "classic_4x4_exhaust",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["protected", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -135667,6 +135913,7 @@
       "id": "spare_wheel_wall_carrier_205r16",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -135746,6 +135993,7 @@
       "id": "tow_hitch",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -135837,6 +136085,7 @@
       "id": "wheel_205r16",
       "itemPresentation": {
         "materials": ["polymer", "metal"],
+        "recipes": ["rubber", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -136157,6 +136406,7 @@
       "id": "headlamp_sealed_beam",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["plastic"],
         "supply": {
           "kind": "none"
         },
@@ -136221,6 +136471,7 @@
       "id": "saloon_boot_lid",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -136393,6 +136644,7 @@
       "id": "saloon_front_bumper",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["painted", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -136487,6 +136739,7 @@
       "id": "saloon_rear_bumper",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -136533,6 +136786,7 @@
       "id": "engine_i4_petrol_core",
       "itemPresentation": {
         "materials": ["metal", "metal", "metal", "metal"],
+        "recipes": ["bare", "painted", "bare", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -136876,6 +137130,7 @@
       "id": "radiator_car_core",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["painted", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -136929,6 +137184,7 @@
       "id": "cooling_fan_light",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["plastic"],
         "supply": {
           "kind": "none"
         },
@@ -137476,6 +137732,7 @@
       "id": "radiator_hose_light",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["rubber"],
         "supply": {
           "kind": "none"
         },
@@ -137531,6 +137788,7 @@
       "id": "fuel_tank_car_body",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["plastic"],
         "supply": {
           "kind": "none"
         },
@@ -137589,6 +137847,7 @@
       "id": "fuel_filler_neck_light",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["protected", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -137665,6 +137924,7 @@
       "id": "fuel_tank_car_strap",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -137744,6 +138004,7 @@
       "id": "exhaust_saloon_front_pipe",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -137853,6 +138114,7 @@
       "id": "exhaust_saloon_mid_pipe",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -137898,6 +138160,7 @@
       "id": "exhaust_saloon_tailpipe",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["protected", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -137947,6 +138210,7 @@
       "id": "catalytic_converter_light",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -138069,6 +138333,7 @@
       "id": "muffler_light",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -138133,6 +138398,7 @@
       "id": "brake_disc_light",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["bare", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -138351,6 +138617,7 @@
       "id": "brake_caliper_light",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -138479,6 +138746,7 @@
       "id": "apc_hull_belly",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -138674,6 +138942,7 @@
       "id": "apc_hull_nose",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -143289,6 +143558,7 @@
       "id": "apc_hull_roof",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -145644,6 +145914,7 @@
       "id": "apc_hull_rear",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -146044,6 +146315,7 @@
       "id": "apc_hull_side",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -146699,6 +146971,7 @@
       "id": "apc_ramp",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -146896,6 +147169,7 @@
       "id": "apc_turret_ring",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -147612,6 +147886,7 @@
       "id": "apc_turret_core",
       "itemPresentation": {
         "materials": ["metal", "metal", "metal"],
+        "recipes": ["painted", "protected", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -156684,6 +156959,7 @@
       "id": "kpvt_heavy_machine_gun",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["protected", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -158699,6 +158975,7 @@
       "id": "pkt_machine_gun",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["protected", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -159018,6 +159295,7 @@
       "id": "turret_day_sight",
       "itemPresentation": {
         "materials": ["metal", "metal", "glass"],
+        "recipes": ["protected", "painted", "glass"],
         "supply": {
           "kind": "none"
         },
@@ -159091,6 +159369,7 @@
       "id": "turret_hatch",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -159314,6 +159593,7 @@
       "id": "smoke_launcher_81mm",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["protected", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -159396,6 +159676,7 @@
       "id": "apc_cupola",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -159733,6 +160014,7 @@
       "id": "apc_driver_hatch",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -159991,6 +160273,7 @@
       "id": "apc_hatch",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -160223,6 +160506,7 @@
       "id": "apc_engine_deck",
       "itemPresentation": {
         "materials": ["metal", "metal", "polymer"],
+        "recipes": ["painted", "protected", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -160464,6 +160748,7 @@
       "id": "engine_v8_turbo_diesel",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["bare", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -160642,6 +160927,7 @@
       "id": "gearbox_heavy",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -160687,6 +160973,7 @@
       "id": "apc_driver_panel",
       "itemPresentation": {
         "materials": ["polymer", "metal"],
+        "recipes": ["plastic", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -160866,6 +161153,7 @@
       "id": "apc_axle_steered",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["protected", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -161165,6 +161453,7 @@
       "id": "apc_axle_driven",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["protected", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -161466,6 +161755,7 @@
       "id": "wheel_military_22_5",
       "itemPresentation": {
         "materials": ["polymer", "metal", "metal"],
+        "recipes": ["rubber", "protected", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -162750,6 +163040,7 @@
       "id": "apc_applique",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -162804,6 +163095,7 @@
       "id": "apc_bench",
       "itemPresentation": {
         "materials": ["cloth", "metal"],
+        "recipes": ["cloth", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -162927,6 +163219,7 @@
       "id": "apc_fuel_tank",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -163096,6 +163389,7 @@
       "id": "steered_axle_heavy_bare",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -163336,6 +163630,7 @@
       "id": "beam_axle_truck_bare",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -163822,6 +164117,7 @@
       "id": "engine_i6_heavy_diesel",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["bare", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -163961,6 +164257,7 @@
       "id": "fuel_tank_truck",
       "itemPresentation": {
         "materials": ["metal", "polymer", "metal"],
+        "recipes": ["protected", "plastic", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -164643,6 +164940,7 @@
       "id": "exhaust_long",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["protected", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -164765,6 +165063,7 @@
       "id": "prop_shaft_long",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -164812,6 +165111,7 @@
       "id": "wheel_295_80r22_5",
       "itemPresentation": {
         "materials": ["polymer", "metal", "metal"],
+        "recipes": ["rubber", "bare", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -168876,6 +169176,7 @@
       "id": "brake_disc_heavy",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["bare", "bare"],
         "supply": {
           "kind": "none"
         },
@@ -169137,6 +169438,7 @@
       "id": "brake_caliper_heavy",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -169487,6 +169789,7 @@
       "id": "seat_riser",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["bare", "rubber"],
         "supply": {
           "kind": "none"
         },
@@ -169594,6 +169897,7 @@
       "id": "instrument_binnacle",
       "itemPresentation": {
         "materials": ["polymer", "polymer"],
+        "recipes": ["plastic", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -169690,6 +169994,7 @@
       "id": "door_mirror_large",
       "itemPresentation": {
         "materials": ["polymer", "glass"],
+        "recipes": ["plastic", "glass"],
         "supply": {
           "kind": "none"
         },
@@ -169771,6 +170076,7 @@
       "id": "cab_over_field_car_frame",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -169924,6 +170230,7 @@
       "id": "cab_over_field_car_hull",
       "itemPresentation": {
         "materials": ["metal", "metal", "polymer", "glass", "metal"],
+        "recipes": ["painted", "painted", "rubber", "glass", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -177524,6 +177831,7 @@
       "id": "cab_over_field_car_front_bumper",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -177843,6 +178151,7 @@
       "id": "cab_over_field_car_rear_bumper",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["painted", "rubber"],
         "supply": {
           "kind": "none"
         },
@@ -177923,6 +178232,7 @@
       "id": "cab_over_field_car_grille",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["protected", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -178049,6 +178359,7 @@
       "id": "cab_over_field_car_windscreen",
       "itemPresentation": {
         "materials": ["polymer", "glass"],
+        "recipes": ["rubber", "glass"],
         "supply": {
           "kind": "none"
         },
@@ -178301,6 +178612,7 @@
       "id": "cab_over_field_car_dashboard",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -178394,6 +178706,7 @@
       "id": "cab_over_field_car_engine_cover",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -178507,6 +178820,7 @@
       "id": "cab_over_field_car_cab_door",
       "itemPresentation": {
         "materials": ["metal", "polymer", "metal", "glass"],
+        "recipes": ["painted", "rubber", "protected", "glass"],
         "supply": {
           "kind": "none"
         },
@@ -179224,6 +179538,7 @@
       "id": "cab_over_field_car_side_door",
       "itemPresentation": {
         "materials": ["metal", "metal", "metal", "polymer", "glass"],
+        "recipes": ["painted", "protected", "painted", "rubber", "glass"],
         "supply": {
           "kind": "none"
         },
@@ -179721,6 +180036,7 @@
       "id": "cab_over_field_car_rear_door",
       "itemPresentation": {
         "materials": ["metal", "glass", "polymer", "metal"],
+        "recipes": ["painted", "glass", "rubber", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -180083,6 +180399,7 @@
       "id": "cab_over_field_car_spare_wheel_carrier",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -180145,6 +180462,7 @@
       "id": "cab_over_field_car_jerry_can_bracket",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["protected", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -180258,6 +180576,7 @@
       "id": "cab_over_field_car_blackout_lamp",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -180303,6 +180622,7 @@
       "id": "cab_over_field_car_headlamp",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["painted", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -180403,6 +180723,7 @@
       "id": "cab_over_field_car_tail_lamp",
       "itemPresentation": {
         "materials": ["metal", "polymer", "polymer"],
+        "recipes": ["protected", "plastic", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -180492,6 +180813,7 @@
       "id": "cab_over_field_car_wiper",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -180537,6 +180859,7 @@
       "id": "cab_over_field_car_door_mirror",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -180629,6 +180952,7 @@
       "id": "cab_over_field_car_crew_seat",
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["plastic"],
         "supply": {
           "kind": "none"
         },
@@ -180691,6 +181015,7 @@
       "id": "cab_over_field_car_axle",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -181182,6 +181507,7 @@
       "id": "cab_over_field_car_transfer_case",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -181227,6 +181553,7 @@
       "id": "cab_over_field_car_front_prop_shaft",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -181272,6 +181599,7 @@
       "id": "cab_over_field_car_rear_prop_shaft",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["painted"],
         "supply": {
           "kind": "none"
         },
@@ -181317,6 +181645,7 @@
       "id": "cab_over_field_car_downpipe",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -181412,6 +181741,7 @@
       "id": "cab_over_field_car_wheel",
       "itemPresentation": {
         "materials": ["polymer", "metal", "metal"],
+        "recipes": ["rubber", "painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -183268,6 +183598,7 @@
       "id": "engine_i6_petrol_core",
       "itemPresentation": {
         "materials": ["metal", "metal", "metal", "metal"],
+        "recipes": ["bare", "painted", "bare", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -183530,6 +183861,7 @@
       "id": "radiator_small",
       "itemPresentation": {
         "materials": ["metal", "polymer", "polymer"],
+        "recipes": ["painted", "plastic", "rubber"],
         "supply": {
           "kind": "none"
         },

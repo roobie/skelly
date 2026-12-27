@@ -16,6 +16,12 @@ const MODEL = {
     },
   },
   anchors: {},
+  // Every part's model chooses its wear recipes; this one draws no materials.
+  itemPresentation: { materials: [], recipes: [], wear: 'fixture_wear', supply: { kind: 'none' } },
+};
+const WEAR = {
+  source: 'wear.json',
+  data: { itemWear: [{ id: 'fixture_wear', bands: [{ from: 0, tints: {} }], recipes: {}, strengths: [] }] },
 };
 
 const TYRE = {
@@ -46,7 +52,7 @@ const part = (id: string, capabilities: readonly string[], vehicle: object = {})
 
 /** The issues content with `items` and `vehicleBlueprints` reports at `path` under `section`. */
 const issuesAt = (data: { items: object[]; vehicleBlueprints?: object[] }, path: RegExp): ContentIssue[] =>
-  buildRegistry([{ source: 'fixture.json', data: { models: [MODEL], ...data } }]).issues.filter((issue) =>
+  buildRegistry([WEAR, { source: 'fixture.json', data: { models: [MODEL], ...data } }]).issues.filter((issue) =>
     path.test(issue.path),
   );
 
@@ -143,6 +149,7 @@ describe('a pedal part', () => {
   /** Every issue of a pedal part with `capabilities` drawn from `model`, bar the drop sounds the fixture has no pack for. */
   const issues = (capabilities: readonly string[], model: { readonly id: string }) =>
     buildRegistry([
+      WEAR,
       {
         source: 'fixture.json',
         data: { models: [MODEL, model], items: [{ ...part('fixture_pedal', capabilities), model: model.id }] },
@@ -183,6 +190,7 @@ describe('a gauge model', () => {
   /** Every issue of a part drawn from `model`, bar the drop sounds the fixture has no pack for. */
   const issues = (model: { readonly id: string }) =>
     buildRegistry([
+      WEAR,
       {
         source: 'fixture.json',
         data: { models: [MODEL, model], items: [{ ...part('fixture_gauge', ['structure']), model: model.id }] },
@@ -253,9 +261,10 @@ describe('the openings of a build', () => {
   /** Every issue of the build, bar the drop sounds the fixture has no sound pack for. */
   const issues = (...args: Parameters<typeof build>) => {
     const { models, ...data } = build(...args);
-    return buildRegistry([
-      { source: 'fixture.json', data: { models: [...new Set([...models, MODEL])], ...data } },
-    ]).issues.filter(({ path }) => !path.endsWith('.vehicle.drops.default'));
+    const content = { models: [...new Set([...models, MODEL])], ...data };
+    return buildRegistry([WEAR, { source: 'fixture.json', data: content }]).issues.filter(
+      ({ path }) => !path.endsWith('.vehicle.drops.default'),
+    );
   };
   const messages = (...args: Parameters<typeof build>) =>
     issues(...args)
@@ -311,6 +320,7 @@ describe('the fuel caps of a build', () => {
   /** The fuel cap issues of a shell that draws one cap, bound as `fillers` says, beside a plate and maybe a tank. */
   const issues = (fillers: Record<string, string | null>, { tank = true } = {}) =>
     buildRegistry([
+      WEAR,
       {
         source: 'fixture.json',
         data: {

@@ -76,6 +76,7 @@
       "id": "look_rack_model",
       "itemPresentation": {
         "materials": ["polymer", "cloth", "metal", "polymer"],
+        "recipes": ["plastic", "cloth", "bare", "plastic"],
         "supply": {
           "kind": "none"
         },

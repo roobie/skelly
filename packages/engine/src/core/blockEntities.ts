@@ -42,7 +42,7 @@ import { type Body, bodyOverlapsBlock } from './physics.ts';
 import { socketPoints, type WorldBox } from './powerInstruments.ts';
 import { BLOCK_SIZE } from './scale.ts';
 import type { BoardingDef, DoorLockDef, InventoryTuningDef, PartBlueprintDef } from './schema.ts';
-import { shapeBlocks } from './shapeSolid.ts';
+import { type ShapeBox, shapeBlocks } from './shapeSolid.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import { cellsOf, type Facing } from './templates.ts';
 import type { TurretState } from './turret.ts';
@@ -443,6 +443,27 @@ const worldCell = (entity: BlockEntity, size: Readonly<Vec3>, block: Readonly<Ve
   ) as Vec3;
 };
 
+/**
+ * The boxes of a turret's gunhouse as it rests, in its piece's cells. They turn, so they are drawn apart from the
+ * piece's `shape`, but a player takes them for the same armour. Its round parts only fill out what its boxes stand in.
+ */
+export const restingGunhouse = ({ turret, power }: FurnitureDef): readonly ShapeBox[] => {
+  const look = power?.instruments;
+  if (!turret || look?.kind !== 'turret') {
+    return [];
+  }
+  return look.yoke.flatMap((part) =>
+    'axis' in part
+      ? []
+      : [
+          {
+            position: part.position.map((centre, axis) => turret.pivot[axis]! + centre - part.size[axis]! / 2),
+            size: part.size,
+          },
+        ],
+  );
+};
+
 /** The piece's own blocks that its drawn look fills, or undefined when the whole box blocks. */
 const drawnBlocks = (
   def: FurnitureDef,
@@ -453,7 +474,10 @@ const drawnBlocks = (
     return contentVehicleBlocks(registry, def.vehicle, def.size, blockSize);
   }
   if (def.shape !== undefined && def.solidFill !== undefined) {
-    return shapeBlocks(def.shape, def.solidFill);
+    // Armour flush with a face can round past it, and even that sliver would claim a block that is not the piece's own.
+    return shapeBlocks([...def.shape, ...restingGunhouse(def)], def.solidFill).filter((block) =>
+      block.every((cell, axis) => cell >= 0 && cell < def.size[axis]!),
+    );
   }
   return def.shape !== undefined && def.solid === false && def.door === undefined
     ? shapeBlocks(def.shape, 0)

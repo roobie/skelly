@@ -761,15 +761,17 @@ Roof perches reward exploration and can make the finale easier, but do not
 reduce the horde or amalgam threat. The workshop roof and FOB armoury are
 intentional opportunities to fight from above.
 
-- **Climbing.** Grabbing a ladder is an explicit interaction; walking into one
-  does nothing. Climbing begins when the body reaches it. Moving toward the
-  ladder climbs up and away climbs down. Jump releases the ladder anywhere;
-  stepping off an edge, being knocked out, or walking away before reaching it
-  also releases. Saves preserve an active hold, including an unreached grab, and
-  reject a grab that names no ladder. The climber stays centred so the body fits
-  through a hatch. Each piece climbs at its own fixed speed and costs no stamina,
-  unaffected by sprinting, load, or injury. See `LadderHold` in `packages/engine/src/core/ladders.ts` and
-  `grabbedLadder` in `packages/engine/src/core/saveFormat.ts`.
+- **Climbing.** Grabbing a ladder is an explicit interaction, so walking into one
+  never catches a player by surprise. A face the player can walk up to works,
+  since nothing on a ladder shows a wrong one. The hold keeps its face until
+  release, so that looking around, being centred or grabbing again never inverts
+  the controls. Coming from a landing at the top takes the face that lets walking
+  into the opening go down; a climber caught in the air beside the top has no
+  landing under them, so their own face already climbs down. The climber stays centred so the body fits through a hatch, whose lid is
+  hinged clear of both ways off. Saves keep a hold, reached or not, so a resumed
+  climb answers the same input. Climbing costs no stamina and ignores sprinting,
+  load and injury. See `LadderHold` and `climb` in
+  `packages/engine/src/core/ladders.ts`.
 - **Downspouts.** A downspout is a climb that can fail, so a pipe is a gamble a
   ladder is not. Each segment bears a limited load, scaled by that segment's own
   condition rather than by fresh and rusted variants, so wear reads segment by
@@ -790,11 +792,18 @@ intentional opportunities to fight from above.
   that carries it out. See `freeHand` and `refusal` in `packages/engine/src/core/ladders.ts`,
   and `refuseForLadder` in `packages/engine/src/game/throwCharge.ts`.
 - **Top and fall.** Roof-edge and hatch ladders must provide a usable transition
-  rather than ending in blocked space. Releasing preserves climb momentum: an
-  upward climber drifts a little before gravity brings them down, because
-  letting go is not an abrupt stop. Climbing down is not a fall, so landing
-  harm begins with release rather than the climb above it. See
-  `packages/engine/src/core/ladders.ts`, `climb` and `LadderHold.piece`, and
+  rather than ending in blocked space. Authored routes are proven for the face a
+  piece faces, so the other face may have nowhere to stand past the top; there
+  the climber stays on the ladder rather than walking into a fall, and backs off
+  the way they came or, where that offers nowhere to stand either, climbs back
+  down, so the top never traps them. A landing is judged by the body that would
+  stand on it, where it is across the rungs, and by the whole way there, because
+  support or room elsewhere says nothing about that body. Refusing a doubtful
+  landing only costs a climb down. Releasing preserves climb momentum: an upward climber
+  drifts a little before gravity brings them down, because letting go is not an
+  abrupt stop. Climbing down is not a fall, so landing harm begins with release
+  rather than the climb above it. See `packages/engine/src/core/ladders.ts`,
+  `climb`, `LadderHold.grip` and `LadderHold.piece`, and
   `packages/engine/src/core/physics.ts`, `stepBody`.
 - **Shamblers.** They do not climb and remain on the ground.
 - **Hatches and placement.** A hatch is a roof or floor door: shut blocks,
@@ -2030,10 +2039,14 @@ an appearance the owned item does not have. See `packages/presentation/src/rende
 Battery level stays text-only because hidden charge has no visible indicator.
 Fuel fill is visible only through authored clear geometry, never through an
 opaque vessel. Material-class wear distinguishes rust, fading and greying
-rather than treating every surface as the same substance. Content bands bound
-appearance variants and cold still renders without quantizing simulation state.
+rather than treating every surface as the same substance. A vehicle part shows
+marks over its paint where an ordinary item takes a tint: a tint across a whole
+panel reads as another paint. Content bands bound how often one item's appearance
+changes without quantizing simulation state. They do not bound cold still renders
+across vehicle parts, since each part lays its marks out its own way.
 See `packages/engine/src/core/lights.ts`, `supplyShare`, `tools/jsonnet/lib/item-presentation.libsonnet`,
-`decorate`, and `packages/mods/skelly.inventory/item-wear.jsonnet`, `classes`.
+`decorate`, `packages/mods/skelly.inventory/item-wear.jsonnet`, `classes`, and
+`packages/presentation/src/render/itemLook.ts`, `partMarks`.
 
 Model material indices preserve coverage even for unnamed glTF materials. The
 export refresh owns asset metadata; validation rejects incomplete class coverage
@@ -3221,8 +3234,17 @@ Reusing a part's anchors while its model and placement stand would not do: a fit
 the geometry its neighbours' searches stop at, so nearly every part of a compact car is
 re-anchored anyway. Instead each ray tests only the boxes it can reach first, through a tree
 built once per build: a box beyond every search's reach, or behind a nearer entry, changes no
-anchor, so the pass is cheap and its anchors stay exactly those of testing every box. A
-build is drawn anew only when what it is drawn from changes, and not before each of its part
+anchor, so the pass is cheap and its anchors stay exactly those of testing every box.
+
+A part swinging open or shut changes no model, so its build keeps its drawing: a player works
+doors over and over, and drawing the build anew for each stalled a frame. Only the anchors that
+could differ are read again, those of the parts that moved and of surfaces whose search meets a
+changed box or cell, a little each frame. The light is therefore late: for part of a swing
+surfaces keep the light they had. It is never mixed or approximate, because a build's anchors are
+published together and are then those of a full search at the saved pose
+(`packages/presentation/src/render/vehicleRelight.ts`, `relight`).
+
+A build is drawn anew only when what it is drawn from changes, and not before each of its part
 models has loaded or failed: the model library loads its models after the world appears,
 redrawing every build on each of those loads held the frame rate to a crawl, and redrawing one
 as each of its own arrived froze frames. A build the player sits in or a mover draws is never
@@ -4285,12 +4307,12 @@ build to protect its name would strand its last part. Its id is never reused, so
 an assembly id cannot pass to a later build, and its placement stays empty rather than being built again.
 See `packages/engine/src/core/vehicleInstances.ts`, `VehicleInstances.end`.
 
-3. **Condition is not attachment or appearance.** Part types are immutable content;
-   fittings own instance state. A fitting places an item on a vehicle without changing
-   its identity or condition vocabulary. Cosmetic weathering
-   stays separate from functional condition, so rust is not a mechanical diagnosis
-   and refitting does not repaint a part. Functional wear comes from damaging events,
-   not distance or time: repair follows consequences rather than scheduled chores.
+3. **Condition belongs to the part, not its fitting.** Part types are immutable content; fittings own instance state.
+   Fitting a part preserves its identity, paint and condition. As its condition falls through the shared item bands,
+   the same surface marks become more prominent, so a player can compare spares by eye. Wear suggests condition,
+   not a particular fault, whether the vehicle runs or whether the part remains attached. Refitting does not repaint
+   the part or move its marks. Functional wear comes from damaging events, not distance or time: repair follows
+   consequences rather than scheduled chores.
    Impact may detach struck parts and cascade through unsupported dependents, retaining
    surviving parts as world items. Broken attached mass still matters; detached mass
    does not. A part type is an item, `packages/engine/src/core/schema/items.ts`, `ItemSchema`;
@@ -4392,7 +4414,7 @@ choose their parts. See `packages/engine/src/core/items.ts`, `ItemState`, and
 
 Paint is cosmetic and per copy, so no copy shares another's paint: it replaces only
 materials the asset marks `paintable`, and mass, strength and collision never read it.
-Wear and damage draw over paint where they are drawn; a fitted part draws no wear. See
+A part shows the same wear over its paint whether fitted or loose. See
 `packages/presentation/src/render/itemStateLook.ts`, `applyItemStateLook`, and
 `packages/presentation/src/render/vehicles.ts`, `VehicleMeshes`. A finish names a library
 entry and wears all of it, as a model's own material would, so any entry looks the same

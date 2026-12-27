@@ -1109,6 +1109,7 @@
       "id": "engine_v8_diesel",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["bare", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -1336,6 +1337,7 @@
       "id": "exhaust_side_high",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -1604,6 +1606,7 @@
       "id": "military_truck_chassis",
       "itemPresentation": {
         "materials": ["metal", "metal", "metal", "metal", "metal"],
+        "recipes": ["protected", "protected", "bare", "painted", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -3440,6 +3443,7 @@
       "id": "military_truck_cab",
       "itemPresentation": {
         "materials": ["metal", "metal", "cloth", "polymer"],
+        "recipes": ["painted", "painted", "cloth", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -5228,6 +5232,7 @@
       "id": "military_truck_windscreen",
       "itemPresentation": {
         "materials": ["glass"],
+        "recipes": ["glass"],
         "supply": {
           "kind": "none"
         },
@@ -5324,6 +5329,7 @@
       "id": "military_truck_dashboard",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -5723,6 +5729,7 @@
       "id": "military_truck_bonnet",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -6177,6 +6184,7 @@
       "id": "military_truck_grille",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["protected", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -6606,6 +6614,7 @@
       "id": "military_truck_front_bumper",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -6686,6 +6695,7 @@
       "id": "military_truck_rear_bumper",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -6765,6 +6775,7 @@
       "id": "military_truck_front_axle",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -7551,6 +7562,7 @@
       "id": "military_truck_axle",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -8425,6 +8437,7 @@
       "id": "military_truck_transfer_case",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -8470,6 +8483,7 @@
       "id": "military_truck_front_shaft",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["bare"],
         "supply": {
           "kind": "none"
         },
@@ -8515,6 +8529,7 @@
       "id": "military_truck_winch",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["bare", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -8973,6 +8988,7 @@
       "id": "military_truck_fuel_tank",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -9059,6 +9075,7 @@
       "id": "military_truck_spare_wheel_carrier",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["protected", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -9318,6 +9335,7 @@
       "id": "military_truck_instruments",
       "itemPresentation": {
         "materials": ["metal", "metal", "polymer", "polymer", "polymer", "polymer", "polymer", "polymer"],
+        "recipes": ["protected", "bare", "plastic", "plastic", "plastic", "plastic", "plastic", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -11291,6 +11309,7 @@
       },
       "itemPresentation": {
         "materials": ["polymer"],
+        "recipes": ["plastic"],
         "supply": {
           "kind": "none"
         },
@@ -11420,6 +11439,7 @@
       "id": "military_truck_steering_wheel",
       "itemPresentation": {
         "materials": ["polymer", "polymer"],
+        "recipes": ["plastic", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -12261,6 +12281,7 @@
       "id": "military_truck_clutch_pedal",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["protected", "rubber"],
         "supply": {
           "kind": "none"
         },
@@ -12430,6 +12451,7 @@
       "id": "military_truck_brake_pedal",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["protected", "rubber"],
         "supply": {
           "kind": "none"
         },
@@ -12574,6 +12596,7 @@
       "id": "military_truck_accelerator_pedal",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["protected", "rubber"],
         "supply": {
           "kind": "none"
         },
@@ -12688,6 +12711,7 @@
       "id": "military_truck_levers",
       "itemPresentation": {
         "materials": ["metal", "polymer", "polymer"],
+        "recipes": ["protected", "plastic", "rubber"],
         "supply": {
           "kind": "none"
         },
@@ -13163,6 +13187,7 @@
       "id": "military_truck_driver_seat",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["painted", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -13371,6 +13396,7 @@
       "id": "military_truck_bench",
       "itemPresentation": {
         "materials": ["metal", "polymer"],
+        "recipes": ["painted", "plastic"],
         "supply": {
           "kind": "none"
         },
@@ -13533,6 +13559,7 @@
       "id": "military_truck_wheel",
       "itemPresentation": {
         "materials": ["polymer", "metal", "metal"],
+        "recipes": ["rubber", "protected", "painted"],
         "supply": {
           "kind": "none"
         },
@@ -15905,6 +15932,7 @@
       "id": "military_truck_door",
       "itemPresentation": {
         "materials": ["metal", "glass", "metal", "metal"],
+        "recipes": ["painted", "glass", "painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -16173,6 +16201,7 @@
       "id": "military_truck_wing",
       "itemPresentation": {
         "materials": ["metal", "metal", "metal"],
+        "recipes": ["painted", "painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -16441,6 +16470,7 @@
       "id": "military_truck_rear_mudguard",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -16722,6 +16752,7 @@
       "id": "military_truck_mudflap",
       "itemPresentation": {
         "materials": ["metal"],
+        "recipes": ["protected"],
         "supply": {
           "kind": "none"
         },
@@ -16828,6 +16859,7 @@
       "id": "military_cargo_truck_bed_floor",
       "itemPresentation": {
         "materials": ["wood"],
+        "recipes": ["wood"],
         "supply": {
           "kind": "none"
         },
@@ -16873,6 +16905,7 @@
       "id": "military_cargo_truck_bed",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -17499,6 +17532,7 @@
       "id": "military_cargo_truck_tailgate",
       "itemPresentation": {
         "materials": ["metal", "metal"],
+        "recipes": ["painted", "protected"],
         "supply": {
           "kind": "none"
         },
@@ -17660,6 +17694,7 @@
       "id": "military_cargo_truck_tilt",
       "itemPresentation": {
         "materials": ["cloth", "cloth", "cloth"],
+        "recipes": ["cloth", "cloth", "cloth"],
         "supply": {
           "kind": "none"
         },

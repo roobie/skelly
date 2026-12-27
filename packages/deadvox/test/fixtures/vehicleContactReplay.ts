@@ -303,7 +303,23 @@ interface Scenario {
   readonly drive: Drive;
   readonly steps: number;
   readonly launch?: LaunchWindow;
+  /** The tick the car, on the move, takes the shape of another, as when a door of it is opened. */
+  readonly reshaped?: { readonly tick: number; readonly to: CarModel };
 }
+
+/** The hatchback with a door on one side, the second of its hulls. */
+const doored = (door: CarModel['hullBoxes'][number]): CarModel => ({
+  ...hatchback,
+  hullBoxes: [...hatchback.hullBoxes, door],
+});
+const DOOR_SHUT = doored({ min: [0.85, 0.15, 0.9], max: [0.95, 1.4, 1.9] });
+// Once open it is lower and further out than shut, so the step and kerbs the car drives over reach it.
+const DOOR_OPEN = doored({ min: [0.85, 0.02, 0.4], max: [1.9, 1.4, 1.9] });
+const DOOR_OPEN_TICK = 60;
+
+/** The replay that opens a door on the way, and the same drive with the door left shut, which it must not repeat. */
+export const DOOR_OPENED = 'four-wheel door opened on the way';
+export const DOOR_KEPT_SHUT = 'four-wheel door kept shut';
 
 /** The cars and drives replayed, by name. */
 const SCENARIOS: Readonly<Record<string, Scenario>> = {
@@ -330,6 +346,14 @@ const SCENARIOS: Readonly<Record<string, Scenario>> = {
     drive: throttleAndWeave,
     steps: 360,
   },
+  [DOOR_OPENED]: {
+    yaw: TOWARDS_KERBS,
+    car: DOOR_SHUT,
+    drive: throttleAndWeave,
+    steps: 360,
+    reshaped: { tick: DOOR_OPEN_TICK, to: DOOR_OPEN },
+  },
+  [DOOR_KEPT_SHUT]: { yaw: TOWARDS_KERBS, car: DOOR_SHUT, drive: throttleAndWeave, steps: 360 },
   'four-wheel anti-roll bars throttle': {
     yaw: TOWARDS_KERBS,
     car: onAxleParts(hatchback, ANTI_ROLL_AXLE),
@@ -382,20 +406,39 @@ const startPose = ([x, y, z]: readonly [number, number, number], yaw: number): B
   return { position: { x, y: y + START_LIFT_METRES, z }, rotation: { x: 0, y: sin, z: 0, w: cos } };
 };
 
-const replayOf = (
+/** A port carrying the scenario's car at its start, and the change of shape the scenario makes, run before each step. */
+const carried = (
   { api, gravity }: { readonly api: MotionApi; readonly gravity: number },
-  { yaw, car, drive, steps, launch }: Scenario,
+  { yaw, car, reshaped }: Scenario,
   contact: ContactModelName,
-): ContactReplay => {
+) => {
+  const start = [1, (GROUND_BLOCK + 1) * BLOCK_METRES, 0] as const;
+  const build = madeUpBuild(car, { position: [...start], yaw });
+  // The port reads a build's shape from its instance, so the other shape is another instance of the same build.
+  const otherShape = { ...build.vehicle };
   const port = createRapierPort({
     api,
     source: ground,
     gravity,
     contactModel: contactModelNamed(contact),
-    envelopes: hullEnvelopes,
+    envelopes: (of) => hullEnvelopes(of.vehicle === otherShape ? { ...of, car: reshaped!.to } : of),
   });
-  const start = [1, (GROUND_BLOCK + 1) * BLOCK_METRES, 0] as const;
-  port.activate(madeUpBuild(car, { position: [...start], yaw }), startPose(start, yaw), NO_OBSTACLES);
+  port.activate(build, startPose(start, yaw), NO_OBSTACLES);
+  const reshapeAt = (tick: number): void => {
+    if (tick === reshaped?.tick && port.reshape(build.vehicleId, otherShape)) {
+      throw new Error('The car refused its other shape');
+    }
+  };
+  return { port, start, reshapeAt };
+};
+
+const replayOf = (
+  motion: { readonly api: MotionApi; readonly gravity: number },
+  scenario: Scenario,
+  contact: ContactModelName,
+): ContactReplay => {
+  const { car, drive, steps, launch } = scenario;
+  const { port, start, reshapeAt } = carried(motion, scenario, contact);
   const powertrain = powertrainFor(car, { running: true });
   let last: MotionStep | undefined;
   const trace: Trace[] = [];
@@ -412,6 +455,7 @@ const replayOf = (
     if (input.changeRange) {
       rangesWhenAsked.push(last?.reading?.range);
     }
+    reshapeAt(tick);
     last = stepAsOwner(port, powertrain, input);
     const {
       pose: { position, rotation },

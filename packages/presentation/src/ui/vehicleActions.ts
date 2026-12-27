@@ -200,28 +200,32 @@ interface DoorwayLeaf {
 
 /**
  * The line that names the presses on a doorway of the player's own seat, with the part the tap works next and its verb.
- * While a leaf is on the move no press is taken, so no press is named.
+ * While a leaf is being worked no press is taken, so no press is named. On a car under way nobody gets out, so the tap
+ * is named alone, by the line for a shut door, and a bare side, which has no tap, gets none.
  */
 export const doorwayHintLine = ({
-  moving,
+  leafBusy,
+  vehicleMoving,
   leaves,
 }: {
-  readonly moving: boolean;
+  readonly leafBusy: boolean;
+  readonly vehicleMoving: boolean;
   readonly leaves: readonly DoorwayLeaf[];
 }):
   | { readonly line: 'doorMoving' }
   | { readonly line: 'doorwayBare' }
-  | { readonly line: 'doorwayOpen' | 'doorwayShut'; readonly action: string; readonly closure: string } => {
-  if (moving) {
+  | { readonly line: 'doorwayOpen' | 'doorwayShut'; readonly action: string; readonly closure: string }
+  | undefined => {
+  if (leafBusy) {
     return { line: 'doorMoving' };
   }
   const next = leaves.find((leaf) => !leaf.open) ?? leaves[0];
   if (!next) {
-    return { line: 'doorwayBare' };
+    return vehicleMoving ? undefined : { line: 'doorwayBare' };
   }
   const { closure, open, verbs } = next;
   return {
-    line: open ? 'doorwayOpen' : 'doorwayShut',
+    line: open && !vehicleMoving ? 'doorwayOpen' : 'doorwayShut',
     action: (open ? verbs.close : verbs.open).toLowerCase(),
     closure,
   };

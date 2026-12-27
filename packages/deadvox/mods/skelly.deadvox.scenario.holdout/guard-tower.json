@@ -59,7 +59,7 @@
           "furniture": "clear_casement_window"
         },
         "T": {
-          "facing": "w",
+          "facing": "n",
           "furniture": "roof_hatch"
         },
         "W": {

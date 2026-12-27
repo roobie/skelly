@@ -17,7 +17,7 @@ import { BoxGeometry, Color, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial
 import { placeholderCaseMesh } from './caseVisual.ts';
 import { withHeightFog } from './heightFog.ts';
 import { itemLook } from './itemLook.ts';
-import { applyItemStateLook, disposeItemStateMaterials } from './itemStateLook.ts';
+import { applyItemStateLook, disposeItemState } from './itemStateLook.ts';
 import type { ModelLibrary } from './models.ts';
 
 const UP = new Vector3(0, 1, 0);
@@ -85,8 +85,7 @@ export class ItemThrows {
     flight.landingAt = landingAt;
     flight.start.set(...from);
     flight.end.set(...from);
-    disposeItemStateMaterials(flight.group);
-    flight.group.clear();
+    this.releaseModel(flight);
     flight.modelVisual = false;
     flight.emissive.visible = false;
 
@@ -143,8 +142,7 @@ export class ItemThrows {
           : undefined;
       const destination = projection && item ? effectivePileItemPosition(projection, item) : undefined;
       if (!destination) {
-        flight.active = false;
-        flight.group.visible = false;
+        this.retire(flight);
         continue;
       }
       this.refreshModel(flight, item);
@@ -153,8 +151,7 @@ export class ItemThrows {
       const progress = duration > 0 ? Math.max(0, (simTime - flight.startedAtSimSeconds) / duration) : 1;
       if (simTime >= flight.landingAt) {
         this.drawFlight(flight, 1);
-        flight.active = false;
-        flight.group.visible = false;
+        this.retire(flight);
         continue;
       }
       this.drawFlight(flight, progress);
@@ -176,7 +173,7 @@ export class ItemThrows {
 
   dispose(): void {
     for (const flight of this.flights) {
-      disposeItemStateMaterials(flight.group);
+      this.releaseModel(flight);
       flight.emissiveMaterial.dispose();
     }
     this.bundleMaterial.dispose();
@@ -228,9 +225,20 @@ export class ItemThrows {
     if (!(item && flight.modelVisual) || itemLook(this.registry, item)?.key === flight.group.children[0]?.name) {
       return;
     }
-    disposeItemStateMaterials(flight.group);
-    flight.group.clear();
+    this.releaseModel(flight);
     this.addModel(flight, item);
+  }
+
+  private releaseModel(flight: Flight): void {
+    disposeItemState(flight.group);
+    flight.group.clear();
+  }
+
+  /** A flight over keeps its pooled group, hidden and holding nothing of the item. */
+  private retire(flight: Flight): void {
+    flight.active = false;
+    flight.group.visible = false;
+    this.releaseModel(flight);
   }
 
   private drawFlight(flight: Flight, progress: number): void {

@@ -108,19 +108,25 @@ const SAMPLES = [
 
 type Point = readonly [number, number];
 
+/** The solids of the ramp over the floor of cell `at`, in world metres. */
+export const rampPieces = (
+  [cx, cy, cz]: Readonly<Vec3>,
+  slope: NonNullable<ReturnType<SlopeAt>>,
+  blockSize: number,
+): ConvexPiece[] => {
+  const [x, floor, z] = [cx * blockSize, cy * blockSize, cz * blockSize];
+  return rampWedges(slope, blockSize).map((wedge) =>
+    convexPiece(transformSource(wedge, ([a, up, b]) => [x + a, floor + up, z + b])),
+  );
+};
+
 /** Whether the ramp over the floor of cell `at` stands more than `deeper` metres into `piece`. */
 export const rampStandsIn = (
   piece: ConvexPiece,
-  [cx, cy, cz]: Readonly<Vec3>,
+  at: Readonly<Vec3>,
   slope: NonNullable<ReturnType<SlopeAt>>,
   { blockSize, deeper }: { blockSize: number; deeper: number },
-): boolean => {
-  const [x, floor, z] = [cx * blockSize, cy * blockSize, cz * blockSize];
-  return rampWedges(slope, blockSize).some((wedge) => {
-    const placed = transformSource(wedge, ([a, up, b]) => [x + a, floor + up, z + b]);
-    return piecesOverlap(piece, convexPiece(placed), -deeper);
-  });
-};
+): boolean => rampPieces(at, slope, blockSize).some((ramp) => piecesOverlap(piece, ramp, -deeper));
 
 /** A part's source never changes, so it is proven a piece once and only carried from then on. */
 const prepared = new WeakMap<ConvexSource, ConvexPiece>();

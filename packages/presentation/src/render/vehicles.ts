@@ -20,14 +20,21 @@ import {
 import { CHUNK, toChunk, type Vec3 } from '@skelly/engine/world';
 import type { ModelBox } from '@skelly/thing-core/schema';
 import { Box3, type BufferGeometry, Group, type Material, Matrix4, Mesh, type Object3D, Vector3 } from 'three';
-import { type ItemLook, itemFinishLook, itemFinishName, itemLook } from './itemLook.ts';
-import { applyItemStateLook, disposeItemStateMaterials, materialLook } from './itemStateLook.ts';
+import { type ItemLook, itemFinishLook, itemFinishName, itemLook, partBand, partMarks } from './itemLook.ts';
+import {
+  applyItemStateLook,
+  disposeItemState,
+  disposeItemStateMaterials,
+  materialLook,
+  takeStateGeometry,
+} from './itemStateLook.ts';
 import type { ModelLibrary } from './models.ts';
 import { setShadowCasterClass } from './shadowCasterClasses.ts';
 import { type SharedCopy, SharedSkyMaterials } from './sharedSkyMaterials.ts';
 import { addSkyCellAnchors, OwnGeometry } from './skyAnchor.ts';
 import { freezeMatrices } from './staticMatrices.ts';
 import { isFinished, type VehicleFinishes } from './vehicleFinishes.ts';
+import { blockedBy, type Lighting, lightingOf, relight, type Surface, samePose } from './vehicleRelight.ts';
 
 type Vehicle = NonNullable<ReturnType<VehicleInstances['get']>>;
 type PartPose = VehiclePartProjection['pose'];
@@ -49,8 +56,14 @@ interface Kit {
  */
 interface DrawnFrom {
   readonly vehicle: Vehicle;
-  /** Per fitting, as `itemFinishName` paints it. */
-  readonly items: readonly (readonly [type: string, cargo: Item['cargo'], finish: string | undefined])[];
+  /** Per fitting, as `itemFinishName` paints it, and the identity and band its marks show. */
+  readonly items: readonly (readonly [
+    type: string,
+    cargo: Item['cargo'],
+    finish: string | undefined,
+    uid: number,
+    band: number | undefined,
+  ])[];
   /**
    * Per fitting, its stowed kit's slots and look keys. Kit changes in place inside the fitted item, which no record
    * replacement shows, but always with the inventory's version; so it is read again only once that has moved.
@@ -73,15 +86,39 @@ interface Frame {
   readonly seatedIn: number | undefined;
 }
 
+/** How long a frame spends bringing anchors up to date, across every build. */
+const RELIGHT_MS = 2;
+
+/** Starts one frame's share of relighting, giving what says, between two runs of it, that the share is spent. */
+type RelightSlice = () => () => boolean;
+
+const timeSlice: RelightSlice = () => {
+  const until = performance.now() + RELIGHT_MS;
+  return () => performance.now() >= until;
+};
+
+/** Anchors on their way to a build's newest poses. */
+interface Relight {
+  readonly run: Generator<undefined, void>;
+  readonly to: Lighting;
+  /** The sync that asked for it, which spends nothing on it: that frame already pays for the change itself. */
+  readonly asked: number;
+}
+
 interface RenderedVehicle {
-  readonly signature: string;
-  /** What the drawing was last found to stand for; a change that leaves the signature alone updates it. */
+  /** `drawingOf` what is drawn, which a part swinging leaves alone. */
+  readonly drawing: string;
+  /** What the drawing was last found to stand for; a change that leaves the drawing alone updates it. */
   drawnFrom: DrawnFrom;
   readonly group: Group;
   /** The geometry anchored for this build alone and its holds on shared materials, given up with it. */
   readonly owned: readonly Pick<BufferGeometry, 'dispose'>[];
   /** Each drawn part's posing group by fitting id, which a swing moves without a rebuild. */
   readonly posed: ReadonlyMap<string, Group>;
+  readonly surfaces: readonly Surface[];
+  /** What the anchors as they are were read from. */
+  lit: Lighting;
+  relight?: Relight | undefined;
   /** The parts posed off where they are saved at the last frame, which the next frame stands right once they rest. */
   swung: ReadonlySet<string>;
   /** The simulation's pose the group is drawn at, when no mover draws it. */
@@ -95,6 +132,7 @@ export interface DrawnPart {
   readonly fittingId: string;
   readonly model: string | undefined;
   readonly finish: ReturnType<typeof itemFinishLook>;
+  readonly marks: ReturnType<typeof partMarks>;
   readonly transform: VehiclePartProjection['transform'];
   readonly pose: PartPose;
   readonly kit: readonly { readonly look: ItemLook; readonly pose: PartPose }[];
@@ -104,6 +142,7 @@ const drawnPart = (registry: Registry, part: VehiclePartProjection, kit: readonl
   fittingId: part.fittingId,
   model: part.model,
   finish: itemFinishLook(registry, part.item),
+  marks: partMarks(registry, part.item),
   transform: part.transform,
   pose: part.pose,
   kit: kit.map(({ slot, item, look }) => ({
@@ -114,7 +153,8 @@ const drawnPart = (registry: Registry, part: VehiclePartProjection, kit: readonl
 
 const materialsOf = (mesh: Mesh): Material[] => (Array.isArray(mesh.material) ? mesh.material : [mesh.material]);
 
-const signatureOf = (
+/** Everything the drawn models come from; the parts' saved poses only say where the same models stand. */
+const drawingOf = (
   parts: readonly VehiclePartProjection[],
   { items, kit, finished, lacking }: Pick<DrawnFrom, 'items' | 'kit' | 'finished' | 'lacking'>,
 ): string =>
@@ -123,16 +163,32 @@ const signatureOf = (
     kit,
     finished,
     lacking,
-    parts.map(({ fittingId, item, model, transform, pose }) => [
+    parts.map(({ fittingId, item, model, transform }) => [
       fittingId,
       item.uid,
       model,
       transform.position,
       transform.yaw,
       transform.mirror,
-      pose,
     ]),
   ]);
+
+/** Each mesh under a build's posing groups, with what stands it there. */
+const surfacesOf = (posed: ReadonlyMap<string, Group>): Surface[] => {
+  const surfaces: Surface[] = [];
+  for (const [fittingId, root] of posed) {
+    root.traverse((mesh) => {
+      if (mesh instanceof Mesh) {
+        const chain: Matrix4[] = [];
+        for (let node: Object3D = mesh; node !== root; node = node.parent!) {
+          chain.unshift(node.matrix.clone());
+        }
+        surfaces.push({ fittingId, mesh, chain });
+      }
+    });
+  }
+  return surfaces;
+};
 
 const poseMatrix = ({ rotation: r, translation: t }: PartPose | RigidPose, into: Matrix4): Matrix4 =>
   into.set(r[0], r[1], r[2], t[0], r[3], r[4], r[5], t[1], r[6], r[7], r[8], t[2], 0, 0, 0, 1);
@@ -246,6 +302,8 @@ export class VehicleMeshes {
   private readonly waiting = new Map<number, DrawnFrom>();
   /** The vertices first drawings have anchored in this sync. */
   private anchored = 0;
+  private syncs = 0;
+  private readonly slice: RelightSlice;
   /** The vehicles' `revision` and `builtRevision` as the reaches were last checked against them. */
   private reachRevision = 0;
   private reachBuilt = 0;
@@ -257,7 +315,13 @@ export class VehicleMeshes {
     {
       finishes,
       reveal,
-    }: { finishes?: Pick<VehicleFinishes, 'enabled' | 'dress'> | undefined; reveal?: ColumnReveal | undefined } = {},
+      slice = timeSlice,
+    }: {
+      finishes?: Pick<VehicleFinishes, 'enabled' | 'dress'> | undefined;
+      reveal?: ColumnReveal | undefined;
+      /** A frame's share of relighting; by default a few milliseconds. */
+      slice?: RelightSlice | undefined;
+    } = {},
   ) {
     setShadowCasterClass(this.group, 'vehicles');
     this.registry = registry;
@@ -265,6 +329,7 @@ export class VehicleMeshes {
     this.blockSize = blockSize;
     this.finishes = finishes;
     this.reveal = reveal;
+    this.slice = slice;
   }
 
   groupFor(id: number): Object3D | undefined {
@@ -391,6 +456,7 @@ export class VehicleMeshes {
       this.reachBuilt = vehicles.builtRevision;
     }
     this.anchored = 0;
+    this.syncs += 1;
     const live = new Set<number>();
     const frame = { vehicles, light: this.occupied.light, simSeconds: time, version, seatedIn };
     for (const [id, vehicle] of vehicles.records) {
@@ -398,6 +464,26 @@ export class VehicleMeshes {
       this.syncVehicle(id, vehicle, frame);
     }
     this.removeMissing(live);
+    this.advanceRelights();
+  }
+
+  /** Spends one frame's share on the shown builds whose anchors are behind their poses, one build after another. */
+  private advanceRelights(): void {
+    let spent: (() => boolean) | undefined;
+    for (const rendered of this.rendered.values()) {
+      const { relight: job, group } = rendered;
+      if (!job || job.asked === this.syncs || group.parent !== this.group) {
+        continue;
+      }
+      spent ??= this.slice();
+      while (!job.run.next().done) {
+        if (spent()) {
+          return;
+        }
+      }
+      rendered.lit = job.to;
+      rendered.relight = undefined;
+    }
   }
 
   /**
@@ -524,15 +610,17 @@ export class VehicleMeshes {
         this.waiting.delete(id);
       }
     };
-    const signature = signatureOf(parts, drawnFrom);
-    if (previous?.signature === signature) {
+    const drawing = drawingOf(parts, drawnFrom);
+    if (previous?.drawing === drawing) {
       settle();
       previous.drawnFrom = drawnFrom;
+      this.restand(previous, parts, id, light);
       this.pose(previous, id, frame);
       return;
     }
-    const { vertices, ...drawing } = this.assemble(id, parts, kits, light);
-    const rendered: RenderedVehicle = { signature, drawnFrom, ...drawing, swung: new Set(previous?.swung) };
+    const lit = lightingOf(id, parts, light, this.blockSize);
+    const { vertices, ...assembled } = this.assemble(parts, kits, lit);
+    const rendered: RenderedVehicle = { drawing, drawnFrom, lit, ...assembled, swung: new Set(previous?.swung) };
     settle();
     // Dropped only now, so what the two drawings share is not freed and made again between them.
     if (previous) {
@@ -545,13 +633,39 @@ export class VehicleMeshes {
     this.pose(rendered, id, frame);
   }
 
-  /** A drawing of build `id`, finished outside the scene; one that fails gives up all it took. */
-  private assemble(
+  /**
+   * Stands a drawing's parts at their saved poses, at once, and asks for the anchors to follow. A swing under way or a
+   * carry then moves them from there, but neither is needed: one that ended unseen leaves nothing to set the part by.
+   */
+  private restand(
+    rendered: RenderedVehicle,
+    parts: readonly VehiclePartProjection[],
     id: number,
+    light: VehicleOccupancy,
+  ): void {
+    const { poses } = rendered.relight?.to ?? rendered.lit;
+    const moved = parts.filter(({ fittingId, pose }) => !samePose(poses.get(fittingId)!, pose));
+    if (moved.length === 0) {
+      return;
+    }
+    for (const { fittingId, pose } of moved) {
+      const posed = rendered.posed.get(fittingId);
+      if (posed) {
+        setPose(posed, pose);
+        freezeMatrices(posed);
+      }
+    }
+    // Always from what the anchors are, never from a target a dropped run did not reach.
+    const to = lightingOf(id, parts, light, this.blockSize);
+    rendered.relight = { to, asked: this.syncs, run: relight(rendered.surfaces, rendered.lit, to, this.blockSize) };
+  }
+
+  /** A drawing of a build, finished outside the scene; one that fails gives up all it took. */
+  private assemble(
     parts: readonly VehiclePartProjection[],
     kits: readonly (readonly Kit[])[],
-    light: VehicleOccupancy,
-  ): Pick<RenderedVehicle, 'group' | 'posed' | 'owned'> & { readonly vertices: number } {
+    { boxes, cells }: Lighting,
+  ): Pick<RenderedVehicle, 'group' | 'posed' | 'owned' | 'surfaces'> & { readonly vertices: number } {
     const posed = new Map<string, Group>();
     const group = new Group();
     const owned: Pick<BufferGeometry, 'dispose'>[] = [];
@@ -563,23 +677,13 @@ export class VehicleMeshes {
           posed.set(part.fittingId, partPose);
         }
       }
-      // A vehicle stands where it is built until its render signature changes and it is rebuilt whole; only a swing
-      // moves a part in place meanwhile.
+      // A vehicle's parts move only when a swing, a carry or a change of pose moves them, each composing them again.
       freezeMatrices(group);
       // Anchored as the build stands saved, so a swinging part samples the sky from where it comes to rest.
-      const vertices = this.anchorToSky(group, owned, {
-        blocked: (x, y, z) => light.isSolidFor(id, x, y, z),
-        own: parts
-          .filter((part) => light.shareOf(part) > 0)
-          .flatMap(blockingBoxes)
-          .map(({ min, max }) => ({
-            min: min.map((value) => value / this.blockSize) as Vec3,
-            max: max.map((value) => value / this.blockSize) as Vec3,
-          })),
-      });
-      return { group, posed, owned, vertices };
+      const vertices = this.anchorToSky(group, owned, { blocked: blockedBy(cells), own: [...boxes.values()].flat() });
+      return { group, posed, owned, surfaces: surfacesOf(posed), vertices };
     } catch (error) {
-      disposeItemStateMaterials(group);
+      disposeItemState(group);
       for (const resource of owned) {
         resource.dispose();
       }
@@ -593,17 +697,23 @@ export class VehicleMeshes {
    */
   depict(parts: readonly DrawnPart[]): { readonly model: Group; readonly dispose: () => void } {
     const model = new Group();
-    for (const part of parts) {
-      const partPose = this.drawPart(part);
-      if (partPose) {
-        model.add(partPose);
+    try {
+      for (const part of parts) {
+        // No coat: it mirrors the world's sky, which this drawing is away from.
+        const partPose = this.drawPart(part, { coat: false });
+        if (partPose) {
+          model.add(partPose);
+        }
       }
+    } catch (error) {
+      disposeItemState(model);
+      throw error;
     }
-    return { model, dispose: () => disposeItemStateMaterials(model) };
+    return { model, dispose: () => disposeItemState(model) };
   }
 
   /** A part's posing group, holding its placed model and its stowed kit; nothing until its model loads. */
-  private drawPart(part: DrawnPart): Group | undefined {
+  private drawPart(part: DrawnPart, { coat } = { coat: true }): Group | undefined {
     const model = part.model === undefined ? undefined : this.models.part(part.model);
     if (!model) {
       return undefined;
@@ -612,19 +722,25 @@ export class VehicleMeshes {
       object.castShadow = true;
       object.receiveShadow = true;
     });
-    this.dress(model, part);
-    const holder = new Group();
-    holder.position.set(...part.transform.position);
-    holder.rotation.y = part.transform.yaw;
-    holder.scale.x = part.transform.mirror ? -1 : 1;
-    holder.add(model);
-    const partPose = posedHolder(part.pose);
-    partPose.add(holder);
-    const kitHolder = this.kitHolder(part);
-    if (kitHolder) {
-      partPose.add(kitHolder);
+    // The part's pose is not in the build's group yet, so a failure releases the part here.
+    try {
+      this.dress(model, part, coat);
+      const holder = new Group();
+      holder.position.set(...part.transform.position);
+      holder.rotation.y = part.transform.yaw;
+      holder.scale.x = part.transform.mirror ? -1 : 1;
+      holder.add(model);
+      const partPose = posedHolder(part.pose);
+      partPose.add(holder);
+      const kitHolder = this.kitHolder(part);
+      if (kitHolder) {
+        partPose.add(kitHolder);
+      }
+      return partPose;
+    } catch (error) {
+      disposeItemState(model);
+      throw error;
     }
-    return partPose;
   }
 
   private drawnFrom(
@@ -638,7 +754,16 @@ export class VehicleMeshes {
       .flatMap(({ look }) => [look.model, ...look.slots.flatMap(({ model }) => model ?? [])]);
     return {
       vehicle,
-      items: vehicle.fittings.map(({ item }) => [item.type, item.cargo, itemFinishName(this.registry, item)] as const),
+      items: vehicle.fittings.map(
+        ({ item }) =>
+          [
+            item.type,
+            item.cargo,
+            itemFinishName(this.registry, item),
+            item.uid,
+            partBand(this.registry, item),
+          ] as const,
+      ),
       kit: kits.map(kitKey),
       kitVersion: version,
       finished: this.finishes?.enabled ?? false,
@@ -655,8 +780,14 @@ export class VehicleMeshes {
       drawn.vehicle === vehicle &&
       drawn.finished === (this.finishes?.enabled ?? false) &&
       vehicle.fittings.every(({ item }, index) => {
-        const [type, cargo, finish] = drawn.items[index]!;
-        return item.type === type && item.cargo === cargo && itemFinishName(this.registry, item) === finish;
+        const [type, cargo, finish, uid, band] = drawn.items[index]!;
+        return (
+          item.type === type &&
+          item.cargo === cargo &&
+          item.uid === uid &&
+          partBand(this.registry, item) === band &&
+          itemFinishName(this.registry, item) === finish
+        );
       }) &&
       (drawn.kitVersion === version ||
         vehicle.fittings.every(({ item }, index) => kitKey(kitOf(this.registry, item)) === drawn.kit[index]))
@@ -665,22 +796,26 @@ export class VehicleMeshes {
 
   /**
    * A part's stowed kit, each item's own look, inside the part's posing group so it swings and is carried with the
-   * part. Kit behind a shut closure is drawn too. A swing starts with a rebuild, and kit is in view for the whole of
-   * it, so leaving out kit behind a shut closure would take a second rebuild as each shutting swing ends; the cost is
-   * the draws the closure hides.
+   * part. Kit behind a shut closure is drawn too, as a swing keeps the drawing: leaving it out would mean changing the
+   * drawing as each swing starts and ends. The cost is the draws the closure hides.
    */
   private kitHolder({ transform, kit }: DrawnPart): Group | undefined {
-    return kitSite(
-      transform,
-      kit.flatMap(({ look, pose }) => {
+    const dressed: { pose: PartPose; model: Object3D }[] = [];
+    try {
+      for (const { look, pose } of kit) {
         const model = this.models.partLook(look);
-        if (!model) {
-          return [];
+        if (model) {
+          applyItemStateLook(model, look, this.registry);
+          dressed.push({ pose, model });
         }
-        applyItemStateLook(model, look, this.registry);
-        return [{ pose, model }];
-      }),
-    );
+      }
+    } catch (error) {
+      for (const { model } of dressed) {
+        disposeItemState(model);
+      }
+      throw error;
+    }
+    return kitSite(transform, dressed);
   }
 
   /**
@@ -712,12 +847,13 @@ export class VehicleMeshes {
     rendered.swung = new Set(held.keys());
   }
 
-  private dress(model: Object3D, { finish, model: modelId }: DrawnPart): void {
-    if (finish && modelId !== undefined) {
-      applyItemStateLook(model, { model: modelId, state: { finish }, slots: [], hidden: [], key: '' }, this.registry);
+  private dress(model: Object3D, { finish, marks, model: modelId }: DrawnPart, coat: boolean): void {
+    if ((finish || marks) && modelId !== undefined) {
+      const state = { ...(finish ? { finish } : {}), ...(marks ? { marks } : {}) };
+      applyItemStateLook(model, { model: modelId, state, slots: [], hidden: [], key: '' }, this.registry);
     }
     // After the paint, which copies its material as a plain standard one and would drop a finished copy's coat.
-    if (this.finishes?.enabled) {
+    if (coat && this.finishes?.enabled) {
       this.finishes.dress(model);
     }
   }
@@ -756,7 +892,8 @@ export class VehicleMeshes {
     const ownGeometry = new OwnGeometry(own);
     let vertices = 0;
     for (const mesh of meshes) {
-      const geometry = mesh.geometry.clone();
+      // A marked part's geometry is already this drawing's own, and passes to the build here.
+      const geometry = takeStateGeometry(mesh.geometry) ? mesh.geometry : mesh.geometry.clone();
       owned.push(geometry);
       vertices += geometry.getAttribute('position').count;
       addSkyCellAnchors(geometry, {
