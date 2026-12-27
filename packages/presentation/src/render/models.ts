@@ -29,6 +29,7 @@ import { type ActionPartPath, actionPartPaths, cloneHeldModel, type HeldModel, n
 import { compositionKey, type ItemLook, type ItemLookSlot } from './itemLook.ts';
 import { fittedStateGroup, forgetStateLook } from './itemStateLook.ts';
 import { applyModelMaterials } from './modelMaterials.ts';
+import { frameWearHeight } from './partWear.ts';
 
 /**
  * A fixture's model URLs keyed by the model's `file`, or the product's bundled ones (`PresentationAssets`, `models`).
@@ -181,6 +182,7 @@ const drawShades = (scene: Object3D): void => {
 export const prepareModel = (def: ModelDef, scene: Object3D): Prepared => {
   drawShades(scene);
   applyModelMaterials(scene, MATERIALS);
+  frameWearHeight(scene);
   const box = visibleBounds(scene);
   const centre = box.getCenter(new Vector3());
   // On the ground: turned as it rests, then centred on x and z over the origin and resting on y = 0.

@@ -64,19 +64,25 @@ const bandOf = (bands: readonly { readonly from: number }[], share: number): num
 /** Sets the marks' hashes apart from every other seeded value. */
 const MARKS_SPACE = 0x77_65_61_72;
 
+/** The condition band a vehicle part's marks show; nothing for any other item. */
+export const partBand = (registry: Registry, item: Item): number | undefined =>
+  defOf(registry, item.type).vehicle
+    ? bandOf(claimed(registry.inventory, 'player')!.conditionBands, item.condition)
+    : undefined;
+
 /**
  * A vehicle part's marks, from its own identity and condition alone, so they stay with it wherever it goes and
  * nothing is saved; nothing for any other item.
  */
 export const partMarks = (registry: Registry, item: Item): PartMarks | undefined => {
-  if (!defOf(registry, item.type).vehicle) {
+  const band = partBand(registry, item);
+  if (band === undefined) {
     return undefined;
   }
   // Both halves of the identity, as the hash takes 32 bits of each.
   const offset = (axis: number): number =>
     Math.floor(hash3(MARKS_SPACE, item.uid, Math.floor(item.uid / 2 ** 32), axis) * 256);
-  const bands = claimed(registry.inventory, 'player')!.conditionBands;
-  return { offsets: [offset(0), offset(1)], band: bandOf(bands, item.condition) };
+  return { offsets: [offset(0), offset(1)], band };
 };
 
 export const itemStateLook = (registry: Registry, item: Item, model: string): ItemStateLook => {

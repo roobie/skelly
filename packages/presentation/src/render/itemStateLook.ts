@@ -3,6 +3,7 @@ import { Color, type Material, Mesh, MeshStandardMaterial, type Object3D } from 
 import { glowingCopy } from './itemEmissive.ts';
 import type { ItemLook, ItemStateLook } from './itemLook.ts';
 import { paintedCopy } from './modelMaterials.ts';
+import { forgetSurface, markSurface, type SurfaceRecipe, withWearField } from './partWear.ts';
 
 /** A material or geometry private to one decorated model; never a library's. */
 interface StateResource {
@@ -22,7 +23,13 @@ export const materialLook = (material: Material): string => material.userData[ST
 /** A loaded file's own extras land in the user data too, so a material is loaded without the mark. */
 export const forgetStateLook = (material: Material): void => {
   delete material.userData[STATE_LOOK];
+  forgetSurface(material);
 };
+/**
+ * Hands a private geometry to the caller, which releases it from then on; false for any other geometry, which the
+ * caller must not change.
+ */
+export const takeStateGeometry = (geometry: StateResource): boolean => owned.delete(geometry);
 export const fittedStateGroup = (slot: string): string => `item-slot:${slot}`;
 
 const tintFor = (material: Material, model: ModelDef, state: ItemStateLook, registry: Registry) => {
@@ -48,16 +55,35 @@ interface Dressing {
   readonly acquire: Acquire;
 }
 
-const copyMaterial = (material: Material, { model, state, registry, acquire }: Dressing): Material => {
+/** The recipe `material`'s marks are drawn by, on a part that shows marks in a model that chooses recipes. */
+const recipeFor = (
+  material: Material,
+  { model, state, registry }: Dressing,
+): { readonly name: string; readonly recipe: SurfaceRecipe } | undefined => {
+  const presentation = model.itemPresentation;
+  if (!(state.marks && presentation?.recipes)) {
+    return undefined;
+  }
+  const name = presentation.recipes[material.userData.itemMaterialIndex as number];
+  const recipe = name === undefined ? undefined : registry.itemWear.get(presentation.wear)?.recipes?.[name];
+  if (!recipe) {
+    throw new Error(`Missing item material recipe in model ${model.id}`);
+  }
+  return { name: `${presentation.wear}/${name}`, recipe };
+};
+
+const copyMaterial = (material: Material, dressing: Dressing): Material => {
   if (!(material instanceof MeshStandardMaterial)) {
     return material;
   }
+  const { model, state, registry, acquire } = dressing;
   const tint = tintFor(material, model, state, registry);
+  const surface = recipeFor(material, dressing);
   const glowing = state.on && state.supply !== 'absent' && material.name === model.emissiveMaterial;
   const glow = glowing ? state.glow : undefined;
   // The mark names the material's paint area; a copy has one finish for all its areas until #2106.
   const finish = typeof material.userData.paintable === 'string' ? state.finish : undefined;
-  if (!(tint || glow || finish)) {
+  if (!(tint || glow || finish || surface)) {
     return material;
   }
   const painted = finish ? paintedCopy(material, finish) : material;
@@ -76,7 +102,13 @@ const copyMaterial = (material: Material, { model, state, registry, acquire }: D
     copy.color.lerp(new Color(tint.color), tint.mix);
   }
   // Everything done to `material` above, so copies that come out alike can be told (`materialLook`).
-  copy.userData = { ...copy.userData, [STATE_LOOK]: JSON.stringify([materialLook(material), finish, glow, tint]) };
+  copy.userData = {
+    ...copy.userData,
+    [STATE_LOOK]: JSON.stringify([materialLook(material), finish, glow, tint, surface?.name]),
+  };
+  if (surface) {
+    markSurface(copy, surface.recipe);
+  }
   return copy;
 };
 
@@ -90,6 +122,19 @@ const fillPiece = (part: Object3D, name: string): Object3D | undefined => {
   return found;
 };
 
+/** Dresses one mesh's materials, and gives a marked one its own geometry to carry the part's field. */
+const dressMesh = (mesh: Mesh, dressing: Dressing): void => {
+  const { model, state, registry, acquire } = dressing;
+  const materials: Material[] = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  const marked = materials.some((material) => recipeFor(material, dressing));
+  const copy = (material: Material) => copyMaterial(material, dressing);
+  mesh.material = Array.isArray(mesh.material) ? mesh.material.map(copy) : copy(mesh.material);
+  if (marked && state.marks) {
+    const wear = registry.itemWear.get(model.itemPresentation!.wear);
+    mesh.geometry = acquire(withWearField(mesh.geometry, state.marks, wear?.strengths?.[state.marks.band] ?? 0));
+  }
+};
+
 const applyPart = (part: Object3D, dressing: Dressing): void => {
   const { model, state } = dressing;
   const visit = (object: Object3D): void => {
@@ -97,8 +142,7 @@ const applyPart = (part: Object3D, dressing: Dressing): void => {
       return;
     }
     if (object instanceof Mesh) {
-      const copy = (material: Material) => copyMaterial(material, dressing);
-      object.material = Array.isArray(object.material) ? object.material.map(copy) : copy(object.material);
+      dressMesh(object, dressing);
     }
     for (const child of object.children) {
       visit(child);

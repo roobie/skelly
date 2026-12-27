@@ -15,12 +15,16 @@ import { compositionKey, type ItemLook, itemLook, partMarks } from '@skelly/pres
 import { ItemPictures } from '@skelly/presentation/internal/render/itemPictures.ts';
 import {
   applyItemStateLook,
+  disposeItemState,
   disposeItemStateMaterials,
   fittedStateGroup,
 } from '@skelly/presentation/internal/render/itemStateLook.ts';
 import { ItemThrows } from '@skelly/presentation/internal/render/itemThrows.ts';
+import { MaterialPatches } from '@skelly/presentation/internal/render/materialPatches.ts';
+import { partWear, WEAR_ATTRIBUTE } from '@skelly/presentation/internal/render/partWear.ts';
+import { retainedSurfaces } from '@skelly/presentation/internal/render/retainedSurfaces.ts';
 import { type ModelLibrary, PileMeshes } from '@skelly/presentation/render';
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial, type Object3D } from 'three';
+import { BoxGeometry, Group, Mesh, MeshStandardMaterial, type Object3D, ShaderLib } from 'three';
 import { expect, it, vi } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { presentationFlight } from './itemFlightFixture.ts';
@@ -445,6 +449,147 @@ it('releases what a flight dressed when it lands, keeping the library’s', () =
   expect(libraryReleased).not.toHaveBeenCalled();
   throws.dispose();
   expect(released).toHaveBeenCalledOnce();
+});
+
+/** The state fixture with a recipe of its own for each of the two surfaces its model draws. */
+const markedFixture = (paintedChip = 0.05) => {
+  const own = fixture().registry;
+  const pigment = { color: '#808080', mix: 0.5 };
+  const recipe = {
+    chipMetres: 0.05,
+    patchMetres: 0.2,
+    lowBias: 0.5,
+    rim: pigment,
+    core: pigment,
+    floor: pigment,
+    roughness: 0.5,
+    metalness: 0.5,
+    coat: 0.5,
+  };
+  const wear = {
+    ...own.itemWear.get('wear')!,
+    recipes: { painted: { ...recipe, chipMetres: paintedChip }, cloth: { ...recipe, chipMetres: 0.1 } },
+    strengths: [200, 0],
+  };
+  const plain = own.models.get('plain')!;
+  const registry = {
+    ...own,
+    itemWear: new Map([['wear', wear]]),
+    models: new Map([
+      ['plain', { ...plain, itemPresentation: { ...plain.itemPresentation!, recipes: ['painted', 'cloth'] } }],
+    ]),
+  };
+  const look: ItemLook = {
+    model: 'plain',
+    state: { marks: { offsets: [12, 200], band: 0 } },
+    slots: [],
+    hidden: [],
+    key: '',
+  };
+  return { registry, look };
+};
+const meshesOf = (root: Object3D): Mesh[] => {
+  const found: Mesh[] = [];
+  root.traverse((object) => {
+    if (object instanceof Mesh) {
+      found.push(object);
+    }
+  });
+  return found;
+};
+/** The uniforms one dressed surface compiles with, and the key three files its program under. */
+const compiled = (mesh: Mesh) => {
+  const material = mesh.material as MeshStandardMaterial;
+  const patches = new MaterialPatches();
+  patches.add(partWear);
+  patches.apply(mesh);
+  const shader = {
+    uniforms: {} as Record<string, { value: unknown }>,
+    vertexShader: ShaderLib.standard.vertexShader,
+    fragmentShader: ShaderLib.standard.fragmentShader,
+  };
+  material.onBeforeCompile(shader as never, undefined as never);
+  return { uniforms: shader.uniforms, program: material.customProgramCacheKey() };
+};
+
+it('gives each marked surface its own copy of the mesh to carry the field, released once, the library’s untouched', () => {
+  const { registry, look } = markedFixture();
+  const { models } = sceneFactory();
+  const root = models.groundLook(look)!;
+  const library = meshesOf(root).map((mesh) => mesh.geometry);
+  applyItemStateLook(root, look, registry);
+  const released = meshesOf(root).map((mesh, index) => {
+    expect(mesh.geometry).not.toBe(library[index]);
+    expect(library[index]!.getAttribute(WEAR_ATTRIBUTE)).toBeUndefined();
+    const field = mesh.geometry.getAttribute(WEAR_ATTRIBUTE);
+    expect(field.count).toBe(mesh.geometry.getAttribute('position').count);
+    expect([field.getX(0), field.getY(0), field.getZ(0)].map((value) => Math.round(value * 255))).toEqual([
+      12, 200, 200,
+    ]);
+    return vi.spyOn(mesh.geometry, 'dispose');
+  });
+  const kept = library.map((geometry) => vi.spyOn(geometry, 'dispose'));
+  expect(released).toHaveLength(2);
+  disposeItemState(root);
+  disposeItemState(root);
+  for (const spy of released) {
+    expect(spy).toHaveBeenCalledOnce();
+  }
+  for (const spy of kept) {
+    expect(spy).not.toHaveBeenCalled();
+  }
+});
+
+it('draws every recipe with one program and each surface with its own recipe’s numbers', () => {
+  const dress = (paintedChip: number) => {
+    const { registry, look } = markedFixture(paintedChip);
+    const root = sceneFactory().models.groundLook(look)!;
+    applyItemStateLook(root, look, registry);
+    return meshesOf(root).map(compiled);
+  };
+  const [painted, cloth] = dress(0.05);
+  const [repainted, unchanged] = dress(0.3);
+  expect(cloth!.program).toBe(painted!.program);
+  expect(repainted!.uniforms.wearChip!.value).not.toBe(painted!.uniforms.wearChip!.value);
+  expect(unchanged!.uniforms).toEqual(cloth!.uniforms);
+  expect(cloth!.uniforms.wearChip!.value).not.toBe(painted!.uniforms.wearChip!.value);
+});
+
+it('draws a painter’s marked surfaces with one retained material per look, giving each model back as it was', () => {
+  const { registry, look } = markedFixture();
+  const { models } = sceneFactory();
+  const dressed = () => {
+    const root = models.groundLook(look)!;
+    applyItemStateLook(root, look, registry);
+    return root;
+  };
+  const retained = retainedSurfaces();
+  const [first, second] = [dressed(), dressed()];
+  const own = meshesOf(first).map((mesh) => mesh.material as MeshStandardMaterial);
+  let drawn: unknown[] = [];
+  retained.draw(first, () => {
+    drawn = meshesOf(first).map((mesh) => mesh.material);
+  });
+  const released = drawn.map((material) => vi.spyOn(material as MeshStandardMaterial, 'dispose'));
+  expect(drawn).not.toContain(own[0]);
+  expect(meshesOf(first).map((mesh) => mesh.material)).toEqual(own);
+  const theirs = meshesOf(second).map((mesh) => mesh.material);
+  expect(() =>
+    retained.draw(second, () => {
+      expect(meshesOf(second).map((mesh) => mesh.material)).toEqual(drawn);
+      throw new Error('paint failed');
+    }),
+  ).toThrow('paint failed');
+  expect(meshesOf(second).map((mesh) => mesh.material)).toEqual(theirs);
+  disposeItemState(first);
+  for (const spy of released) {
+    expect(spy, 'kept past its model').not.toHaveBeenCalled();
+  }
+  retained.dispose();
+  for (const spy of released) {
+    expect(spy).toHaveBeenCalledOnce();
+  }
+  disposeItemState(second);
 });
 
 it('rejects marks that are missing, leave a surface uncovered or grow as a part gets better', () => {
