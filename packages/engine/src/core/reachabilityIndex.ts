@@ -8,6 +8,7 @@
 
 import { claimed } from './capabilities.ts';
 import { placementRegion } from './cargoSpace.ts';
+import { skillEffectLevel } from './character.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import { batteryCapacityMicrojoules } from './consumable.ts';
 import type { FurnitureDef, ItemDef, RecipeDef, Registry } from './content.ts';
@@ -19,6 +20,7 @@ import { blockFallResult, blockTransitions, rubbleBlockIds } from './rubble.ts';
 import type { VehicleFittingDef } from './schema/files.ts';
 import type { VehicleStateDef } from './schema/items.ts';
 import { type FixedLootItemDef, type GroundLootSupply, type PartBlueprintDef, VEHICLE_ADDON_FACES } from './schema.ts';
+import { SKILL_LEVEL_LEGENDARY, SKILL_LEVEL_MIN } from './skillLevels.ts';
 import type { CompiledTemplate } from './templates.ts';
 import { fallenWith, needsLiftingGear, placeFitting } from './vehicleBlueprint.ts';
 import { type HandSet, namedToKeep, type VehicleDrawUnit, vehicleStateDrawInfo } from './vehicleState.ts';
@@ -178,15 +180,35 @@ const MAX_WRECK_DRAW_CANDIDATES = 256;
 
 /**
  * Optional exact non-continuous support for a damaged item's condition interval `[min, max]`:
- * - `discrete`: sorted unique finite values (length >= 2), e.g. `[0.2, 0.9]` or `[0, 1]` from constant/Bernoulli draws.
- * - `grid`: shifted hundredths grid `{ k / 100 + offset | min <= k / 100 + offset <= max } ∪ { max }`
- *   from rounded loot draws (`loot.ts`, `rollOnce`), closed under arbitrary chains of repairs.
+ * - `discrete`: sorted unique finite values (length >= 2), e.g. `[0.2, 0.9]`, `[0, 1]`, or the exact
+ *   repaired image of a finite hundredths set preserving runtime IEEE-754 addition order.
+ * - `hundredths`: unshifted hundredths grid `{ k / 100 | min <= k / 100 <= max }` from rounded loot
+ *   draws (`loot.ts`, `rollOnce`), materialized into `discrete` on the first repair.
  */
 export type ConditionSupport =
   | { readonly kind: 'discrete'; readonly values: readonly number[] }
-  | { readonly kind: 'grid'; readonly offset: number };
+  | { readonly kind: 'hundredths' };
 
 const formatSupportNum = (n: number): string => (Object.is(n, -0) ? '0' : String(n));
+
+export const hundredthsValuesInRange = (low: number, high: number): number[] => {
+  const kLo = Math.max(0, Math.round(low * 100));
+  const kHi = Math.min(100, Math.round(high * 100));
+  const out: number[] = [];
+  for (let k = kLo; k <= kHi; k += 1) {
+    const v = k / 100;
+    if (v >= low && v <= high) {
+      out.push(v);
+    }
+  }
+  if (out.length === 0 || out[0]! > low) {
+    out.unshift(low);
+  }
+  if (out.at(-1)! < high) {
+    out.push(high);
+  }
+  return out;
+};
 
 export const normalizeConditionSupport = (
   min: number,
@@ -210,8 +232,8 @@ export const conditionSupportEquals = (a: ConditionSupport | undefined, b: Condi
   if (!(a && b) || a.kind !== b.kind) {
     return false;
   }
-  if (a.kind === 'grid' && b.kind === 'grid') {
-    return a.offset === b.offset;
+  if (a.kind === 'hundredths') {
+    return true;
   }
   if (a.kind === 'discrete' && b.kind === 'discrete') {
     return a.values.length === b.values.length && a.values.every((v, i) => v === b.values[i]);
@@ -223,14 +245,26 @@ export const conditionSupportEquals = (a: ConditionSupport | undefined, b: Condi
 export const conditionSupportContainedIn = (
   a: ConditionSupport | undefined,
   b: ConditionSupport | undefined,
-): boolean => b === undefined || conditionSupportEquals(a, b);
+): boolean => {
+  if (b === undefined || conditionSupportEquals(a, b)) {
+    return true;
+  }
+  if (a?.kind === 'discrete' && b.kind === 'hundredths') {
+    return a.values.every((v) => Math.round(v * 100) / 100 === v);
+  }
+  if (a?.kind === 'discrete' && b.kind === 'discrete') {
+    const bSet = new Set(b.values);
+    return a.values.every((v) => bSet.has(v));
+  }
+  return false;
+};
 
 export const formatConditionSupportTag = (support: ConditionSupport | undefined): string => {
   if (!support) {
     return '';
   }
-  if (support.kind === 'grid') {
-    return `@g${formatSupportNum(support.offset)}`;
+  if (support.kind === 'hundredths') {
+    return '@h';
   }
   return `@d[${support.values.map(formatSupportNum).join(',')}]`;
 };
@@ -244,22 +278,6 @@ const uniqueSortedNumbers = (values: readonly number[]): number[] => {
     }
   }
   return out;
-};
-
-const highestEligibleGridCondition = (low: number, high: number, offset: number, ceiling: number): number => {
-  if (high < ceiling) {
-    return high;
-  }
-  const kLo = Math.round((low - offset) * 100);
-  const kHi = Math.floor((high - offset) * 100 + 1e-9);
-  let kCand = Math.min(kHi, Math.floor((ceiling - offset) * 100));
-  while (kCand < kHi && (kCand + 1) / 100 + offset < ceiling) {
-    kCand += 1;
-  }
-  while (kCand >= kLo && kCand / 100 + offset >= ceiling) {
-    kCand -= 1;
-  }
-  return kCand >= kLo ? kCand / 100 + offset : low;
 };
 
 export const repairedConditionSupportBounds = (params: {
@@ -276,12 +294,14 @@ export const repairedConditionSupportBounds = (params: {
   readonly nextSupport?: ConditionSupport | undefined;
 } => {
   const { low, high, maxInc, support, ceiling, gain } = params;
-  if (support?.kind === 'discrete') {
-    const eligible = support.values.filter((v) => v < ceiling);
+  if (support?.kind === 'discrete' || support?.kind === 'hundredths') {
+    const sourceValues = support.kind === 'discrete' ? support.values : hundredthsValuesInRange(low, high);
+    const eligible = sourceValues.filter((v) => v < ceiling);
     if (eligible.length === 0) {
       return { nextLow: low, nextHigh: high, nextInc: maxInc, nextSupport: support };
     }
-    const nextVals = uniqueSortedNumbers(eligible.map((v) => Math.min(ceiling, v + Math.max(0, gain))));
+    const effGain = Math.max(0, gain);
+    const nextVals = uniqueSortedNumbers(eligible.map((v) => Math.min(ceiling, v + effGain)));
     const nextLow = nextVals[0]!;
     const nextHigh = nextVals.at(-1)!;
     return {
@@ -289,18 +309,6 @@ export const repairedConditionSupportBounds = (params: {
       nextHigh,
       nextInc: true,
       ...(nextVals.length >= 2 ? { nextSupport: { kind: 'discrete', values: nextVals } } : {}),
-    };
-  }
-  if (support?.kind === 'grid') {
-    const eligibleHigh = highestEligibleGridCondition(low, high, support.offset, ceiling);
-    const effGain = Math.max(0, gain);
-    const nextLow = Math.min(ceiling, low + effGain);
-    const nextHigh = Math.min(ceiling, eligibleHigh + effGain);
-    return {
-      nextLow,
-      nextHigh,
-      nextInc: true,
-      ...(nextLow < nextHigh ? { nextSupport: { kind: 'grid', offset: support.offset + effGain } } : {}),
     };
   }
   const eligibleHigh = high < ceiling ? high : ceiling;
@@ -1730,6 +1738,7 @@ export interface StaticReachabilityIndex {
   readonly furnitureByWorkstation: ReadonlyMap<string, readonly string[]>;
   readonly partBlueprintByFurniture: ReadonlyMap<string, PartBlueprintDef>;
   readonly furnitureAcceptingPart: ReadonlyMap<string, readonly string[]>;
+  readonly itemServiceMinConditions: ReadonlyMap<string, readonly number[]>;
   readonly booksByRecipe: ReadonlyMap<string, readonly string[]>;
   readonly recipesByBook: ReadonlyMap<string, readonly string[]>;
   readonly rubbleIds: ReadonlySet<string>;
@@ -2082,13 +2091,57 @@ const indexUtilityItem = (item: ItemDef, maps: ItemCapabilityMaps): void => {
 interface FurnitureIndexOut {
   readonly partBlueprintByFurniture: Map<string, PartBlueprintDef>;
   readonly furnitureAcceptingPart: Map<string, string[]>;
+  readonly itemServiceMinConditions: Map<string, Set<number>>;
   readonly furnitureByPartServiceQuality: Map<string, string[]>;
   readonly furnitureByPartServiceSkill: Map<string, string[]>;
 }
 
+const recordPartServiceMinCondition = (
+  itemServiceMinConditions: Map<string, Set<number>>,
+  part: string,
+  minCond: number,
+): void => {
+  let set = itemServiceMinConditions.get(part);
+  if (!set) {
+    set = new Set();
+    itemServiceMinConditions.set(part, set);
+  }
+  set.add(minCond);
+};
+
+const recordHousingSlotMinConditions = (
+  furniture: FurnitureDef,
+  blueprint: PartBlueprintDef,
+  itemServiceMinConditions: Map<string, Set<number>>,
+): void => {
+  const requires = furniture.power?.requires;
+  if (!requires || requires.length === 0) {
+    return;
+  }
+  const reqsBySlot = new Map<string, (typeof requires)[number][]>();
+  for (const req of requires) {
+    pushMapList(reqsBySlot, req.slot, req);
+  }
+  for (const slot of blueprint.slots) {
+    const slotReqs = reqsBySlot.get(slot.id);
+    if (!slotReqs || slotReqs.length === 0) {
+      continue;
+    }
+    const minCond = slotReqs.reduce((acc, req) => Math.max(acc, req.minimum ?? Number.MIN_VALUE), 0);
+    if (minCond <= 0) {
+      continue;
+    }
+    for (const part of slot.accepts) {
+      if (slotReqs.every((req) => req.parts.includes(part))) {
+        recordPartServiceMinCondition(itemServiceMinConditions, part, minCond);
+      }
+    }
+  }
+};
+
 const indexFurnitureHousing = (
   registry: Registry,
-  furnitureId: string,
+  furniture: FurnitureDef,
   blueprintId: string,
   out: FurnitureIndexOut,
 ): void => {
@@ -2096,6 +2149,7 @@ const indexFurnitureHousing = (
   if (!blueprint) {
     return;
   }
+  const furnitureId = furniture.id;
   out.partBlueprintByFurniture.set(furnitureId, blueprint);
   const accepted = new Set<string>();
   for (const slot of blueprint.slots) {
@@ -2112,6 +2166,7 @@ const indexFurnitureHousing = (
   for (const part of accepted) {
     pushMapList(out.furnitureAcceptingPart, part, furnitureId);
   }
+  recordHousingSlotMinConditions(furniture, blueprint, out.itemServiceMinConditions);
 };
 
 const indexFurnitureTakeApartYield = (
@@ -2135,6 +2190,7 @@ const indexFurnitureCapabilities = (registry: Registry) => {
   const furnitureByWorkstation = new Map<string, string[]>();
   const partBlueprintByFurniture = new Map<string, PartBlueprintDef>();
   const furnitureAcceptingPart = new Map<string, string[]>();
+  const itemServiceMinConditionSets = new Map<string, Set<number>>();
   const chargersAcceptingCell = new Map<string, string[]>();
   const furnitureByTakeApartQuality = new Map<string, string[]>();
   const furnitureByTakeApartSkill = new Map<string, string[]>();
@@ -2146,9 +2202,10 @@ const indexFurnitureCapabilities = (registry: Registry) => {
       pushMapList(furnitureByWorkstation, furniture.workstation.id, furniture.id);
     }
     if (furniture.takeApart?.parts !== undefined) {
-      indexFurnitureHousing(registry, furniture.id, furniture.takeApart.parts, {
+      indexFurnitureHousing(registry, furniture, furniture.takeApart.parts, {
         partBlueprintByFurniture,
         furnitureAcceptingPart,
+        itemServiceMinConditions: itemServiceMinConditionSets,
         furnitureByPartServiceQuality,
         furnitureByPartServiceSkill,
       });
@@ -2165,10 +2222,18 @@ const indexFurnitureCapabilities = (registry: Registry) => {
       pushMapList(chargersAcceptingCell, cell, furniture.id);
     }
   }
+  const itemServiceMinConditions = new Map<string, readonly number[]>();
+  for (const [part, mins] of itemServiceMinConditionSets) {
+    itemServiceMinConditions.set(
+      part,
+      [...mins].sort((a, b) => a - b),
+    );
+  }
   return {
     furnitureByWorkstation,
     partBlueprintByFurniture,
     furnitureAcceptingPart,
+    itemServiceMinConditions,
     chargersAcceptingCell,
     furnitureByTakeApartQuality,
     furnitureByTakeApartSkill,
@@ -2480,6 +2545,7 @@ export const buildStaticIndex = (registry: Registry): StaticReachabilityIndex =>
     furnitureByWorkstation: furnitureMaps.furnitureByWorkstation,
     partBlueprintByFurniture: furnitureMaps.partBlueprintByFurniture,
     furnitureAcceptingPart: furnitureMaps.furnitureAcceptingPart,
+    itemServiceMinConditions: furnitureMaps.itemServiceMinConditions,
     booksByRecipe: maps.booksByRecipe,
     recipesByBook: maps.recipesByBook,
     rubbleIds,
@@ -2804,6 +2870,164 @@ export const recordReachabilityStaticReads = (
   );
   touchReadFurniture(reading, [summary.world.placedFurniture, summary.craftableEntities]);
   touchReadVehicles(reading, summary.world.vehicles, touchItem);
+};
+
+const repairCeilingForIndexRecipe = (index: StaticReachabilityIndex, recipe: RecipeDef): number => {
+  const tuning = index.playerRepairTuning;
+  if (tuning === undefined) {
+    return 1;
+  }
+  const word = recipe.repair?.ceiling ?? tuning.repairCeiling;
+  const bandIdx = tuning.conditionBands.findIndex((band) => band.word === word);
+  if (bandIdx < 0) {
+    return 1;
+  }
+  return bandIdx === tuning.conditionBands.length - 1 ? 1 : tuning.conditionBands[bandIdx]!.from;
+};
+
+const collectItemRepairSpecs = (
+  index: StaticReachabilityIndex,
+  itemId: string,
+): readonly { readonly ceiling: number; readonly gain: number }[] => {
+  const specs: { readonly ceiling: number; readonly gain: number }[] = [];
+  const seen = new Set<string>();
+  for (const rId of index.recipesByRepairTargetItem.get(itemId) ?? []) {
+    const recipe = index.registry.recipes.get(rId);
+    if (!(recipe?.repair && recipe.repair.entity === undefined && recipe.repair.block === undefined)) {
+      continue;
+    }
+    const ceiling = repairCeilingForIndexRecipe(index, recipe);
+    for (let lvl = SKILL_LEVEL_MIN; lvl <= SKILL_LEVEL_LEGENDARY; lvl += 1) {
+      const gain = recipe.repair.amount + recipe.repair.perSkill * skillEffectLevel(lvl);
+      if (gain <= 0) {
+        continue;
+      }
+      const key = `${ceiling}:${gain}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        specs.push({ ceiling, gain });
+      }
+    }
+  }
+  return specs;
+};
+
+const smallestRepairPreimage = (target: number, gain: number): number => {
+  const base = target - gain;
+  if (base <= 0) {
+    return 0;
+  }
+  for (const delta of [-2, -1, 0, 1, 2]) {
+    const cand = base + delta * Number.EPSILON;
+    if (cand >= 0 && cand + gain >= target) {
+      return cand;
+    }
+  }
+  return base;
+};
+
+const MAX_SHARED_ROLL_BACKPROP_TARGETS = 256;
+
+const backpropagateSingleRepairTarget = (params: {
+  readonly values: readonly number[];
+  readonly minCond: number;
+  readonly target: number;
+  readonly repairSpecs: readonly { readonly ceiling: number; readonly gain: number }[];
+  readonly chosen: Set<number>;
+  readonly seenTargets: Set<number>;
+  readonly queue: number[];
+}): boolean => {
+  const { values, minCond, target, repairSpecs, chosen, seenTargets, queue } = params;
+  for (const { ceiling, gain } of repairSpecs) {
+    if (ceiling < target) {
+      continue;
+    }
+    const hit = values.find((v) => v < ceiling && Math.min(ceiling, v + gain) >= target);
+    if (hit !== undefined) {
+      chosen.add(hit);
+    }
+    const prev = smallestRepairPreimage(target, gain);
+    if (!(prev > minCond && prev < ceiling) || seenTargets.has(prev)) {
+      continue;
+    }
+    if (seenTargets.size >= MAX_SHARED_ROLL_BACKPROP_TARGETS) {
+      return false;
+    }
+    seenTargets.add(prev);
+    queue.push(prev);
+  }
+  return true;
+};
+
+const backpropagateSharedRollRepairTargets = (params: {
+  readonly values: readonly number[];
+  readonly minCond: number;
+  readonly serviceMins: readonly number[];
+  readonly repairSpecs: readonly { readonly ceiling: number; readonly gain: number }[];
+  readonly chosen: Set<number>;
+}): boolean => {
+  const { values, minCond, serviceMins, repairSpecs, chosen } = params;
+  const queue = [...serviceMins];
+  const seenTargets = new Set<number>(serviceMins);
+  while (queue.length > 0) {
+    const target = queue.shift()!;
+    if (
+      !backpropagateSingleRepairTarget({
+        values,
+        minCond,
+        target,
+        repairSpecs,
+        chosen,
+        seenTargets,
+        queue,
+      })
+    ) {
+      return false;
+    }
+  }
+  return true;
+};
+
+/**
+ * Exact Pareto-sufficient concrete hundredths draws for a single loot roll producing multiple copies
+ * of `itemId` with one shared condition in `[minCond, maxCond]` (`loot.ts`, `rollOnce`).
+ * Returns `undefined` when no copy conflict is possible (either no repair recipe or no positive
+ * housing service minimum exists for `itemId`).
+ */
+export const sharedLootRollConditionCandidates = (
+  index: StaticReachabilityIndex,
+  itemId: string,
+  minCond: number,
+  maxCond: number,
+): readonly number[] | undefined => {
+  if (minCond >= maxCond) {
+    return undefined;
+  }
+  const serviceMins = index.itemServiceMinConditions.get(itemId);
+  if (!serviceMins || serviceMins.length === 0) {
+    return undefined;
+  }
+  const repairSpecs = collectItemRepairSpecs(index, itemId);
+  if (repairSpecs.length === 0) {
+    return undefined;
+  }
+  const values = hundredthsValuesInRange(minCond, maxCond);
+  const chosen = new Set<number>([minCond]);
+  for (const minReq of serviceMins) {
+    const hit = values.find((v) => v >= minReq);
+    if (hit !== undefined) {
+      chosen.add(hit);
+    }
+  }
+  if (!backpropagateSharedRollRepairTargets({ values, minCond, serviceMins, repairSpecs, chosen })) {
+    return values;
+  }
+  const maxRepairCeiling = repairSpecs.reduce((acc, s) => Math.max(acc, s.ceiling), 0);
+  const out = new Set<number>();
+  for (const c of chosen) {
+    out.add(c >= maxRepairCeiling ? maxCond : c);
+  }
+  return [...out].sort((a, b) => a - b);
 };
 
 /**

@@ -5385,26 +5385,31 @@ const formatEmbeddedDonor = (e: {
 }): string =>
   `${e.item}:${e.donor.count}@${canonNum(e.donor.burnShare)}[${e.donor.liquids.map((l) => `${l.liquid}=${l.volumeMicrolitres}`).join(',')}]`;
 
-const formatProjectedOptionItem = (e: {
-  readonly item: string;
-  readonly count: number;
-  readonly chargeShare?: number | undefined;
-  readonly energyMicrojoules?: number | undefined;
-  readonly condition?: number | undefined;
-  readonly maxCondition?: number | undefined;
-  readonly maxInclusive?: boolean | undefined;
-  readonly conditionSupport?: ConditionSupport | undefined;
-}): string => {
+const formatProjectedOptionItem = (
+  e: {
+    readonly item: string;
+    readonly count: number;
+    readonly chargeShare?: number | undefined;
+    readonly energyMicrojoules?: number | undefined;
+    readonly condition?: number | undefined;
+    readonly maxCondition?: number | undefined;
+    readonly maxInclusive?: boolean | undefined;
+    readonly conditionSupport?: ConditionSupport | undefined;
+  },
+  includeCondition: boolean,
+): string => {
   const energy = e.energyMicrojoules === undefined ? '' : `#${e.energyMicrojoules}`;
-  const lo = e.condition ?? 1;
-  const hi = e.maxCondition ?? lo;
-  const inc = e.maxInclusive !== false;
   let cond = '';
-  if (!(lo >= 1 && hi >= 1 && inc)) {
-    const close = inc ? ']' : ')';
-    const sup = formatConditionSupportTag(e.conditionSupport);
-    cond =
-      lo === hi ? `[${formatCondNum(lo)}${close}${sup}` : `[${formatCondNum(lo)}..${formatCondNum(hi)}${close}${sup}`;
+  if (includeCondition) {
+    const lo = e.condition ?? 1;
+    const hi = e.maxCondition ?? lo;
+    const inc = e.maxInclusive !== false;
+    if (!(lo >= 1 && hi >= 1 && inc)) {
+      const close = inc ? ']' : ')';
+      const sup = formatConditionSupportTag(e.conditionSupport);
+      cond =
+        lo === hi ? `[${formatCondNum(lo)}${close}${sup}` : `[${formatCondNum(lo)}..${formatCondNum(hi)}${close}${sup}`;
+    }
   }
   return `${e.item}:${e.count}@${canonNum(e.chargeShare ?? 1)}${energy}${cond}`;
 };
@@ -5421,7 +5426,7 @@ const projectedOptionKey = (
       e.count > 0 &&
       !(skip?.items.has(e.item) ?? false) &&
       (cone.coneItems.has(e.item) || cone.coneConsumables.has(e.item)),
-    formatProjectedOptionItem,
+    (e) => formatProjectedOptionItem(e, cone.coneConsumables.has(e.item)),
   );
   const liqs = joinFilteredSorted(
     opt.liquids,
@@ -5485,7 +5490,7 @@ const projectedVariantKey = (params: {
       e.count > 0 &&
       !(skip?.items.has(e.item) ?? false) &&
       (cone.coneItems.has(e.item) || cone.coneConsumables.has(e.item)),
-    formatProjectedOptionItem,
+    (e) => formatProjectedOptionItem(e, cone.coneConsumables.has(e.item)),
   );
   const liqs = joinFilteredSorted(
     v.liquids,

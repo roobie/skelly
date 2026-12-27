@@ -40,6 +40,7 @@ import {
   reachabilityStaticKey,
   readActorSummary,
   type StaticReachabilityIndex,
+  sharedLootRollConditionCandidates,
   spentCaseId,
   summarizeTemplate,
   summarizeTemplateDirect,
@@ -1980,7 +1981,7 @@ interface SingleEntryOutcome {
   readonly marginalHolders: Map<string, number>;
   readonly marginalCartridges: Map<string, number>;
   readonly marginalLiquids: Map<string, number>;
-  readonly option: LootRollOption | undefined;
+  readonly options: readonly LootRollOption[];
 }
 
 /**
@@ -2017,7 +2018,7 @@ const recordLootEntryCondition = (params: {
     return;
   }
   const [minCond, maxCond] = condition;
-  const conditionSupport: ConditionSupport | undefined = minCond < maxCond ? { kind: 'grid', offset: 0 } : undefined;
+  const conditionSupport: ConditionSupport | undefined = minCond < maxCond ? { kind: 'hundredths' } : undefined;
   if (maxCond >= 1) {
     pristineItems.add(itemId);
   }
@@ -2045,8 +2046,61 @@ const lootEntryConditionFields = (
     return {};
   }
   const support: ConditionSupport | undefined =
-    roundedCondition[0] < roundedCondition[1] ? { kind: 'grid', offset: 0 } : undefined;
+    roundedCondition[0] < roundedCondition[1] ? { kind: 'hundredths' } : undefined;
   return cellBinConditionFields(roundedCondition[0], roundedCondition[1], true, support);
+};
+
+const buildSingleLootEntryOptions = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly itemId: string;
+  readonly perRollUnits: number;
+  readonly roundedCondition: readonly [number, number] | undefined;
+  readonly entryCondFields: ReturnType<typeof cellBinConditionFields>;
+  readonly tailItems: readonly LootRollOptionItem[];
+  readonly optionLiquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
+  readonly optionDamaged: readonly {
+    readonly item: string;
+    readonly count: number;
+    readonly condition: number;
+    readonly maxCondition?: number | undefined;
+    readonly conditionSupport?: ConditionSupport | undefined;
+  }[];
+  readonly subRolls: readonly { readonly budgetId: string; readonly count: number }[];
+}): readonly LootRollOption[] => {
+  const {
+    index,
+    itemId,
+    perRollUnits,
+    roundedCondition,
+    entryCondFields,
+    tailItems,
+    optionLiquids,
+    optionDamaged,
+    subRolls,
+  } = params;
+  const sharedConds =
+    perRollUnits > 1 && roundedCondition !== undefined
+      ? sharedLootRollConditionCandidates(index, itemId, roundedCondition[0], roundedCondition[1])
+      : undefined;
+  if (sharedConds === undefined) {
+    return [
+      {
+        items: [{ item: itemId, count: perRollUnits, chargeShare: 1, ...entryCondFields }, ...tailItems],
+        liquids: optionLiquids,
+        damagedItems: optionDamaged,
+        subRolls,
+      },
+    ];
+  }
+  return sharedConds.map((cond) => ({
+    items: [
+      { item: itemId, count: perRollUnits, chargeShare: 1, ...cellBinConditionFields(cond, cond, true) },
+      ...tailItems,
+    ],
+    liquids: optionLiquids,
+    damagedItems: cond < 1 ? [{ item: itemId, count: perRollUnits, condition: cond }] : [],
+    subRolls,
+  }));
 };
 
 const evaluateSingleLootItemEntry = (params: {
@@ -2067,7 +2121,7 @@ const evaluateSingleLootItemEntry = (params: {
     marginalHolders: new Map(),
     marginalCartridges: new Map(),
     marginalLiquids: new Map(),
-    option: undefined,
+    options: [],
   };
   if (entry.item === undefined || (entry.count?.[1] ?? 1) <= 0) {
     return empty;
@@ -2083,9 +2137,7 @@ const evaluateSingleLootItemEntry = (params: {
 
   const roundedCondition = entry.condition === undefined ? undefined : roundedLootConditionBounds(entry.condition);
   const entryCondFields = lootEntryConditionFields(roundedCondition);
-  const optionItems: LootRollOptionItem[] = [
-    { item: entry.item, count: perRollUnits, chargeShare: 1, ...entryCondFields },
-  ];
+  const tailItems: LootRollOptionItem[] = [];
   const optionLiquids: { readonly liquid: string; readonly volumeMicrolitres: number }[] = [];
   const optionDamaged: {
     readonly item: string;
@@ -2112,18 +2164,18 @@ const evaluateSingleLootItemEntry = (params: {
   for (const fitted of defaultFittedForItem(index, entry.item)) {
     addFiniteCap(empty.marginalItems, fitted.item, perRollUnits);
     empty.pristineItems.add(fitted.item);
-    optionItems.push({ item: fitted.item, count: perRollUnits, chargeShare: 1 });
+    tailItems.push({ item: fitted.item, count: perRollUnits, chargeShare: 1 });
   }
   const comesWith = itemDef?.consumableSlot?.comesWith;
   if (comesWith !== undefined) {
     addFiniteCap(empty.marginalItems, comesWith, perRollUnits);
     empty.pristineItems.add(comesWith);
-    optionItems.push({ item: comesWith, count: perRollUnits, chargeShare: 1 });
+    tailItems.push({ item: comesWith, count: perRollUnits, chargeShare: 1 });
   }
   if (holder !== undefined) {
     addFiniteCap(empty.marginalHolders, holder, rawEntryCount);
     empty.pristineItems.add(holder);
-    optionItems.push({ item: holder, count: rawEntryCount, chargeShare: 1 });
+    tailItems.push({ item: holder, count: rawEntryCount, chargeShare: 1 });
   }
 
   const mag = buildEntryMagazineCartridges({
@@ -2139,16 +2191,21 @@ const evaluateSingleLootItemEntry = (params: {
   for (const [cart, cap] of mag.cartridges) {
     addFiniteCap(empty.marginalCartridges, cart, cap);
   }
-  optionItems.push(...mag.directCartridgeItems);
+  tailItems.push(...mag.directCartridgeItems);
 
   return {
     ...empty,
-    option: {
-      items: optionItems,
-      liquids: optionLiquids,
-      damagedItems: optionDamaged,
+    options: buildSingleLootEntryOptions({
+      index,
+      itemId: entry.item,
+      perRollUnits,
+      roundedCondition,
+      entryCondFields,
+      tailItems,
+      optionLiquids,
+      optionDamaged,
       subRolls: mag.subRolls,
-    },
+    }),
   };
 };
 
@@ -2326,8 +2383,8 @@ const walkLootTableEntries = (params: {
         cartridges: outcome.marginalCartridges,
         liquids: outcome.marginalLiquids,
       });
-      if (outcome.option) {
-        options.push(outcome.option);
+      if (outcome.options.length > 0) {
+        options.push(...outcome.options);
       }
       continue;
     }

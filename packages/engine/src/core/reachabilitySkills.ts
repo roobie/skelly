@@ -5528,25 +5528,30 @@ const mergeCones = (target: RelevanceCone, src: RelevanceCone): void => {
 
 // ---- Exact Projected Option Pruning for Loot Budgets & Choice Groups ----
 
-const formatProjectedPoolItemKey = (e: {
-  readonly item: string;
-  readonly chargeShare?: number | undefined;
-  readonly energyMicrojoules?: number | undefined;
-  readonly condition?: number | undefined;
-  readonly maxCondition?: number | undefined;
-  readonly maxInclusive?: boolean | undefined;
-  readonly conditionSupport?: ConditionSupport | undefined;
-}): string => {
+const formatProjectedPoolItemKey = (
+  e: {
+    readonly item: string;
+    readonly chargeShare?: number | undefined;
+    readonly energyMicrojoules?: number | undefined;
+    readonly condition?: number | undefined;
+    readonly maxCondition?: number | undefined;
+    readonly maxInclusive?: boolean | undefined;
+    readonly conditionSupport?: ConditionSupport | undefined;
+  },
+  includeCondition: boolean,
+): string => {
   const energy = e.energyMicrojoules === undefined ? '' : `#${e.energyMicrojoules}`;
-  const lo = e.condition ?? 1;
-  const hi = e.maxCondition ?? lo;
-  const inc = e.maxInclusive !== false;
   let cond = '';
-  if (!(lo >= 1 && hi >= 1 && inc)) {
-    const close = inc ? ']' : ')';
-    const sup = formatConditionSupportTag(e.conditionSupport);
-    cond =
-      lo === hi ? `[${formatCondNum(lo)}${close}${sup}` : `[${formatCondNum(lo)}..${formatCondNum(hi)}${close}${sup}`;
+  if (includeCondition) {
+    const lo = e.condition ?? 1;
+    const hi = e.maxCondition ?? lo;
+    const inc = e.maxInclusive !== false;
+    if (!(lo >= 1 && hi >= 1 && inc)) {
+      const close = inc ? ']' : ')';
+      const sup = formatConditionSupportTag(e.conditionSupport);
+      cond =
+        lo === hi ? `[${formatCondNum(lo)}${close}${sup}` : `[${formatCondNum(lo)}..${formatCondNum(hi)}${close}${sup}`;
+    }
   }
   return `${e.item}@${canonNum(e.chargeShare ?? 1)}${energy}${cond}`;
 };
@@ -5555,7 +5560,7 @@ const appendProjectedOptionItemsAndLiquids = (opt: LootRollOption, cone: Relevan
   const items = new Map<string, number>();
   for (const e of opt.items) {
     if (cone.items.has(e.item) || cone.consumables.has(e.item)) {
-      const k = formatProjectedPoolItemKey(e);
+      const k = formatProjectedPoolItemKey(e, cone.consumables.has(e.item));
       items.set(k, (items.get(k) ?? 0) + e.count);
     }
   }
@@ -5661,7 +5666,7 @@ const appendVariantDamageAndEmbedded = (v: PlacementVariantDelta, cone: Relevanc
 const appendVariantItemsAndLiquids = (v: PlacementVariantDelta, cone: RelevanceCone, parts: string[]): void => {
   for (const e of v.items) {
     if (cone.items.has(e.item) || cone.consumables.has(e.item)) {
-      parts.push(`i:${formatProjectedPoolItemKey(e)}=${e.count}`);
+      parts.push(`i:${formatProjectedPoolItemKey(e, cone.consumables.has(e.item))}=${e.count}`);
     }
   }
   for (const l of v.liquids) {
