@@ -41,13 +41,14 @@ export const STAND_IN_RECIPE: SurfaceRecipe = {
 
 /** The height of a point in a model, from zero at its foot to one at its top, from a vertex's own coordinates. */
 type HeightRow = readonly [x: number, y: number, z: number, constant: number];
-const heights = new WeakMap<BufferGeometry, HeightRow>();
+/** A mesh's row, in its user data: two meshes may draw one geometry at two heights, and every clone keeps its own. */
+const HEIGHT = 'wearHeight';
 
 /** Records each mesh's height within the whole model, from the upright, unposed frame the model is loaded in. */
 export const frameWearHeight = (root: Object3D): void => {
   root.updateMatrixWorld(true);
   const toRoot = root.matrixWorld.clone().invert();
-  const placed: { geometry: BufferGeometry; matrix: Matrix4 }[] = [];
+  const placed: { mesh: Mesh; matrix: Matrix4 }[] = [];
   let low = Number.POSITIVE_INFINITY;
   let high = Number.NEGATIVE_INFINITY;
   root.traverse((object) => {
@@ -60,15 +61,14 @@ export const frameWearHeight = (root: Object3D): void => {
     const box = geometry.boundingBox!.clone().applyMatrix4(matrix);
     low = Math.min(low, box.min.y);
     high = Math.max(high, box.max.y);
-    placed.push({ geometry, matrix });
+    placed.push({ mesh: object, matrix });
   });
-  for (const { geometry, matrix } of placed) {
+  for (const { mesh, matrix } of placed) {
     const e = matrix.elements;
     const span = high - low;
-    heights.set(
-      geometry,
-      span > 0 ? [e[1]! / span, e[5]! / span, e[9]! / span, (e[13]! - low) / span] : [0, 0, 0, 0.5],
-    );
+    mesh.userData[HEIGHT] = (
+      span > 0 ? [e[1]! / span, e[5]! / span, e[9]! / span, (e[13]! - low) / span] : [0, 0, 0, 0.5]
+    ) satisfies HeightRow;
   }
 };
 
@@ -79,10 +79,11 @@ const ownHeight = (geometry: BufferGeometry): HeightRow => {
   return span > 0 ? [0, 1 / span, 0, -min.y / span] : [0, 0, 0, 0.5];
 };
 
-/** A private copy of `geometry` carrying one part's field: the library's buffers are never written. */
-export const withWearField = (geometry: BufferGeometry, marks: PartMarks, strength: number): BufferGeometry => {
+/** A private copy of `mesh`'s geometry carrying one part's field: the library's buffers are never written. */
+export const withWearField = (mesh: Mesh, marks: PartMarks, strength: number): BufferGeometry => {
+  const geometry: BufferGeometry = mesh.geometry;
   const position = geometry.getAttribute('position');
-  const [x, y, z, constant] = heights.get(geometry) ?? ownHeight(geometry);
+  const [x, y, z, constant] = (mesh.userData[HEIGHT] as HeightRow | undefined) ?? ownHeight(geometry);
   const field = new Uint8Array(position.count * 4);
   for (let vertex = 0; vertex < position.count; vertex += 1) {
     const height = x * position.getX(vertex) + y * position.getY(vertex) + z * position.getZ(vertex) + constant;

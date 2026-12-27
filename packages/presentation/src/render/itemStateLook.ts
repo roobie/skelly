@@ -134,7 +134,7 @@ const dressMesh = (mesh: Mesh, dressing: Dressing): void => {
   mesh.material = Array.isArray(mesh.material) ? mesh.material.map(copy) : copy(mesh.material);
   if (marked && state.marks) {
     const wear = registry.itemWear.get(model.itemPresentation!.wear);
-    mesh.geometry = acquire(withWearField(mesh.geometry, state.marks, wear?.strengths?.[state.marks.band] ?? 0));
+    mesh.geometry = acquire(withWearField(mesh, state.marks, wear?.strengths?.[state.marks.band] ?? 0));
   }
 };
 

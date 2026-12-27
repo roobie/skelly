@@ -182,7 +182,9 @@ const drawShades = (scene: Object3D): void => {
 export const prepareModel = (def: ModelDef, scene: Object3D): Prepared => {
   drawShades(scene);
   applyModelMaterials(scene, MATERIALS);
-  frameWearHeight(scene);
+  if (def.itemPresentation?.recipes) {
+    frameWearHeight(scene);
+  }
   const box = visibleBounds(scene);
   const centre = box.getCenter(new Vector3());
   // On the ground: turned as it rests, then centred on x and z over the origin and resting on y = 0.

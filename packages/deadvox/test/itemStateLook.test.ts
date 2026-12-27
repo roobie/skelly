@@ -21,7 +21,7 @@ import {
 } from '@skelly/presentation/internal/render/itemStateLook.ts';
 import { ItemThrows } from '@skelly/presentation/internal/render/itemThrows.ts';
 import { MaterialPatches } from '@skelly/presentation/internal/render/materialPatches.ts';
-import { partWear, WEAR_ATTRIBUTE } from '@skelly/presentation/internal/render/partWear.ts';
+import { frameWearHeight, partWear, WEAR_ATTRIBUTE } from '@skelly/presentation/internal/render/partWear.ts';
 import { retainedSurfaces } from '@skelly/presentation/internal/render/retainedSurfaces.ts';
 import { type ModelLibrary, PileMeshes } from '@skelly/presentation/render';
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial, type Object3D, ShaderLib } from 'three';
@@ -538,6 +538,22 @@ it('gives each marked surface its own copy of the mesh to carry the field, relea
   for (const spy of kept) {
     expect(spy).not.toHaveBeenCalled();
   }
+});
+
+it('ranks each mesh by its own height where two draw one geometry, on a copy of the model too', () => {
+  const { registry, look } = markedFixture();
+  const { shared } = sceneFactory();
+  const geometry = new BoxGeometry();
+  const model = new Group().add(new Mesh(geometry, shared), new Mesh(geometry, shared));
+  model.children[1]!.position.y = 2;
+  frameWearHeight(model);
+  const root = model.clone();
+  applyItemStateLook(root, look, registry);
+  const [foot, top] = meshesOf(root).map((mesh) => {
+    const field = mesh.geometry.getAttribute(WEAR_ATTRIBUTE);
+    return Math.max(...Array.from({ length: field.count }, (_, vertex) => field.getW(vertex)));
+  });
+  expect(top).toBeGreaterThan(foot!);
 });
 
 it('draws every recipe with one program and each surface with its own recipe’s numbers', () => {
