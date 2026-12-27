@@ -226,6 +226,13 @@ const topTwoExcluding = (map: ReadonlyMap<string, TopTwoTracker>, quality: strin
 
 const isNonBodyDoor = (def: FurnitureDef): boolean => Boolean(def.door && !(def.shape && def.container));
 
+interface BoundWitnessHooks {
+  readonly verifyBoundRecipeWitness?: BoundRecipeWitnessFn | undefined;
+  readonly verifyBoundServiceWitness?: BoundServiceWitnessFn | undefined;
+}
+
+const boundWitnessHooks = new WeakMap<object, BoundWitnessHooks>();
+
 interface ClosureState {
   readonly items: Set<string>;
   readonly witnessedItems: Set<string>;
@@ -4791,7 +4798,7 @@ export const checkReachability = (
   const eligible = scope?.skipEconomySummary
     ? []
     : [...registry.itemEconomy.values()].filter((row) => !row.notLoot).map((row) => row.id);
-  return {
+  const result = {
     found: world.found,
     placed: world.placed,
     rolled: world.rolled,
@@ -4813,8 +4820,6 @@ export const checkReachability = (
     world,
     issues,
     unproven: toolState.unproven as readonly CapabilityDiagnostic[],
-    verifyBoundRecipeWitness: toolState.verifyBoundRecipeWitness,
-    verifyBoundServiceWitness: toolState.verifyBoundServiceWitness,
     stats: {
       recipeEvaluations: toolState.stats.recipeEvaluations,
       itemPropagations: toolState.stats.itemPropagations,
@@ -4826,6 +4831,13 @@ export const checkReachability = (
     defined: eligible.length,
     unreachable: eligible.filter((id) => !componentState.items.has(id)).sort(compareCodeUnits),
   };
+  if (toolState.verifyBoundRecipeWitness || toolState.verifyBoundServiceWitness) {
+    boundWitnessHooks.set(result, {
+      verifyBoundRecipeWitness: toolState.verifyBoundRecipeWitness,
+      verifyBoundServiceWitness: toolState.verifyBoundServiceWitness,
+    });
+  }
+  return result;
 };
 
 export const checkStartReachability = (registry: Registry, start: StartDef, scope: ReachabilityScope = {}) =>
@@ -11081,8 +11093,6 @@ export const checkSourceSinkLints = (
     readonly power?: PowerEvaluation | undefined;
     readonly executableRecipes?: ReadonlySet<string> | undefined;
     readonly skills?: ReadonlyMap<string, number> | undefined;
-    readonly verifyBoundRecipeWitness?: BoundRecipeWitnessFn | undefined;
-    readonly verifyBoundServiceWitness?: BoundServiceWitnessFn | undefined;
   },
   options: {
     readonly index?: StaticReachabilityIndex | undefined;
@@ -11093,6 +11103,7 @@ export const checkSourceSinkLints = (
 ): CapabilityDiagnostic[] => {
   const index = options.index ?? buildStaticIndex(registry);
   const recipes = selectRecipes(registry, options.recipes);
+  const hooks = boundWitnessHooks.get(result);
   const craftableItems = result.craftableItems ?? new Set<string>();
   const craftableBlocks = result.craftableBlocks ?? new Set<string>();
   const executableRecipeIds = resolveExecutableRecipeIdsForSinks({
@@ -11120,8 +11131,8 @@ export const checkSourceSinkLints = (
     recipes,
     multiCopyItems: result.multiCopyItems,
     multiCopyEntities: result.multiCopyEntities,
-    verifyBoundRecipeWitness: result.verifyBoundRecipeWitness,
-    verifyBoundServiceWitness: result.verifyBoundServiceWitness,
+    verifyBoundRecipeWitness: hooks?.verifyBoundRecipeWitness,
+    verifyBoundServiceWitness: hooks?.verifyBoundServiceWitness,
     addonClearanceStats: options.stats,
   });
   return collectOrphanSourceDiagnostics({

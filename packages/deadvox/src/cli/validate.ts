@@ -184,7 +184,7 @@ interface PackSummary {
 }
 
 const HOLDOUT_PACK_ID = 'skelly.deadvox.scenario.holdout';
-const ORIGIN_PATH_PREFIX = /^([a-zA-Z]+):([^.\0]+)(.*)$/;
+const ORIGIN_PATH_PREFIX = /^([a-zA-Z]+):([^.\0[]+)(.*)$/;
 const DIAGNOSTIC_ORIGIN_SECTIONS: Readonly<Record<string, string>> = {
   recipe: 'recipes',
   recipes: 'recipes',
@@ -194,6 +194,8 @@ const DIAGNOSTIC_ORIGIN_SECTIONS: Readonly<Record<string, string>> = {
   furniture: 'furniture',
   vehicle: 'vehicleBlueprints',
   vehicleBlueprints: 'vehicleBlueprints',
+  liquid: 'liquids',
+  liquids: 'liquids',
 };
 
 const formatFallbackDiagnosticPath = (basePath: string, diagPath: string): string => {
