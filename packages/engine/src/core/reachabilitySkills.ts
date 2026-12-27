@@ -1777,6 +1777,79 @@ const upsertConsumableCellBinEntry = (params: {
   );
 };
 
+const poolCellBinsEqual = (a: readonly ConsumableCellBin[], b: readonly ConsumableCellBin[]): boolean => {
+  if (a.length !== b.length) {
+    return false;
+  }
+  for (let i = 0; i < a.length; i += 1) {
+    const ba = a[i]!;
+    const bb = b[i]!;
+    if (ba.count !== bb.count || poolCellBinIdentityKey(ba) !== poolCellBinIdentityKey(bb)) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const topUpPoolCellBinsPreservingCondition = (
+  bins: readonly ConsumableCellBin[],
+  count: number,
+  cap: number,
+  capEnergy: number,
+): ConsumableCellBin[] => {
+  const nextMap = new Map<string, ConsumableCellBin[]>();
+  let tracked = 0;
+  let hasInfPristine = false;
+  for (const bin of bins) {
+    if (bin.count <= 0) {
+      continue;
+    }
+    tracked = addBoundedBinCount(tracked, bin.count);
+    const condFields = poolCellBinCondFields(bin.condition, bin.maxCondition, bin.maxInclusive, bin.conditionSupport);
+    if (bin.count === Number.POSITIVE_INFINITY && poolCellBinIsPristine(bin)) {
+      hasInfPristine = true;
+    }
+    upsertConsumableCellBinEntry({
+      map: nextMap,
+      itemId: '_',
+      count: bin.count,
+      entry: { count: bin.count, charge: cap, energyMicrojoules: capEnergy, ...condFields },
+      matches: (existing) =>
+        existing.energyMicrojoules === capEnergy &&
+        poolCellBinCondMatches({
+          bin: existing,
+          condition: condFields.condition,
+          maxCondition: condFields.maxCondition,
+          maxInclusive: condFields.maxInclusive,
+          conditionSupport: condFields.conditionSupport,
+        }),
+    });
+  }
+  if (count === Number.POSITIVE_INFINITY) {
+    if (!hasInfPristine) {
+      upsertConsumableCellBinEntry({
+        map: nextMap,
+        itemId: '_',
+        count: Number.POSITIVE_INFINITY,
+        entry: { count: Number.POSITIVE_INFINITY, charge: cap, energyMicrojoules: capEnergy },
+        matches: (existing) => existing.energyMicrojoules === capEnergy && poolCellBinIsPristine(existing),
+      });
+    }
+  } else {
+    const untracked = tracked === Number.POSITIVE_INFINITY ? 0 : Math.max(0, count - tracked);
+    if (untracked > 0) {
+      upsertConsumableCellBinEntry({
+        map: nextMap,
+        itemId: '_',
+        count: untracked,
+        entry: { count: untracked, charge: cap, energyMicrojoules: capEnergy },
+        matches: (existing) => existing.energyMicrojoules === capEnergy && poolCellBinIsPristine(existing),
+      });
+    }
+  }
+  return nextMap.get('_') ?? [];
+};
+
 const addConsumableCellBin = (params: {
   readonly map: Map<string, ConsumableCellBin[]>;
   readonly itemId: string;
@@ -2785,73 +2858,138 @@ interface PoolServiceRepairBranch {
   readonly spentCellBins: readonly string[];
 }
 
-const spendPoolCellServicePartBranches = (params: {
+const pushUniquePoolServicePartBranch = (params: {
+  readonly child: PoolServiceRepairBranch;
+  readonly trackedItemIds: readonly string[];
+  readonly seen: Set<string>;
+  readonly out: PoolServiceRepairBranch[];
+}): boolean => {
+  const { child, trackedItemIds, seen, out } = params;
+  const sig = poolItemsBinStateSignature(child.pool, trackedItemIds);
+  if (seen.has(sig)) {
+    return false;
+  }
+  if (out.length >= MAX_POOL_ITEM_SPEND_BRANCHES) {
+    return true;
+  }
+  seen.add(sig);
+  out.push(child);
+  return false;
+};
+
+const appendPoolCellServicePartBranches = (params: {
   readonly branch: PoolServiceRepairBranch;
   readonly itemId: string;
   readonly cellList: readonly ConsumableCellBin[];
   readonly minCondition: number;
   readonly ignoreLowCond: boolean;
-}): PoolServiceRepairBranch[] => {
-  const { branch, itemId, cellList, minCondition, ignoreLowCond } = params;
+  readonly trackedItemIds: readonly string[];
+  readonly seen: Set<string>;
+  readonly out: PoolServiceRepairBranch[];
+}): boolean => {
+  const { branch, itemId, cellList, minCondition, ignoreLowCond, trackedItemIds, seen, out } = params;
   const candidates = paretoMinimalQualifyingPoolCellBins(cellList, minCondition, ignoreLowCond);
-  const out: PoolServiceRepairBranch[] = [];
   for (let i = 0; i < candidates.length; i += 1) {
     const cand = candidates[i]!;
     const childPool = i === candidates.length - 1 ? branch.pool : cloneFinitePool(branch.pool);
-    if (spendChosenPoolCellBinForItem(childPool, itemId, cand)) {
-      out.push({
-        pool: childPool,
-        spentCellBins: [...branch.spentCellBins, `${itemId}:${poolCellBinIdentityKey(cand)}`],
-      });
+    if (
+      spendChosenPoolCellBinForItem(childPool, itemId, cand) &&
+      pushUniquePoolServicePartBranch({
+        child: {
+          pool: childPool,
+          spentCellBins: [...branch.spentCellBins, `${itemId}:${poolCellBinIdentityKey(cand)}`],
+        },
+        trackedItemIds,
+        seen,
+        out,
+      })
+    ) {
+      return true;
     }
   }
-  return out;
+  return false;
 };
 
-const spendPoolNonCellServicePartBranches = (params: {
+const appendPoolNonCellServicePartBranches = (params: {
   readonly branch: PoolServiceRepairBranch;
   readonly itemId: string;
   readonly total: number;
   readonly list: readonly DamagedItemSlot[];
   readonly minCondition: number;
   readonly ignoreLowCond: boolean;
-}): PoolServiceRepairBranch[] => {
-  const { branch, itemId, total, list, minCondition, ignoreLowCond } = params;
+  readonly trackedItemIds: readonly string[];
+  readonly seen: Set<string>;
+  readonly out: PoolServiceRepairBranch[];
+}): boolean => {
+  const { branch, itemId, total, list, minCondition, ignoreLowCond, trackedItemIds, seen, out } = params;
   const candidates = paretoMinimalQualifyingPoolNonCellCandidates({ total, list, minCondition, ignoreLowCond });
-  const out: PoolServiceRepairBranch[] = [];
   for (let i = 0; i < candidates.length; i += 1) {
     const cand = candidates[i]!;
     const childPool = i === candidates.length - 1 ? branch.pool : cloneFinitePool(branch.pool);
-    if (spendChosenPoolNonCellCandidate(childPool, itemId, cand)) {
-      out.push({
-        pool: childPool,
-        spentCellBins: [...branch.spentCellBins, `${itemId}:${poolNonCellCandidateIdentityKey(cand)}`],
-      });
+    if (
+      spendChosenPoolNonCellCandidate(childPool, itemId, cand) &&
+      pushUniquePoolServicePartBranch({
+        child: {
+          pool: childPool,
+          spentCellBins: [...branch.spentCellBins, `${itemId}:${poolNonCellCandidateIdentityKey(cand)}`],
+        },
+        trackedItemIds,
+        seen,
+        out,
+      })
+    ) {
+      return true;
     }
   }
-  return out;
+  return false;
 };
 
-const spendPoolServicePartBranches = (
-  branch: PoolServiceRepairBranch,
-  itemId: string,
-  minCondition: number,
-): PoolServiceRepairBranch[] => {
+const appendPoolServicePartBranches = (params: {
+  readonly branch: PoolServiceRepairBranch;
+  readonly itemId: string;
+  readonly minCondition: number;
+  readonly trackedItemIds: readonly string[];
+  readonly seen: Set<string>;
+  readonly out: PoolServiceRepairBranch[];
+}): boolean => {
+  const { branch, itemId, minCondition, trackedItemIds, seen, out } = params;
   const { pool } = branch;
   const total = pool.stock.get(itemId) ?? 0;
   if (total < 1) {
-    return [];
+    return false;
   }
   const ignoreLowCond = Boolean(pool.dropDamagedOnSpend?.has(itemId));
   const cellList = pool.consumableCells.get(itemId);
   if (cellList) {
-    return spendPoolCellServicePartBranches({ branch, itemId, cellList, minCondition, ignoreLowCond });
+    return appendPoolCellServicePartBranches({
+      branch,
+      itemId,
+      cellList,
+      minCondition,
+      ignoreLowCond,
+      trackedItemIds,
+      seen,
+      out,
+    });
   }
   const list = pool.damagedItems.get(itemId);
   if (!list || list.length === 0) {
-    return spendPoolItemUnclamped(pool, itemId, 1) ? [branch] : [];
+    return (
+      spendPoolItemUnclamped(pool, itemId, 1) &&
+      pushUniquePoolServicePartBranch({ child: branch, trackedItemIds, seen, out })
+    );
   }
-  return spendPoolNonCellServicePartBranches({ branch, itemId, total, list, minCondition, ignoreLowCond });
+  return appendPoolNonCellServicePartBranches({
+    branch,
+    itemId,
+    total,
+    list,
+    minCondition,
+    ignoreLowCond,
+    trackedItemIds,
+    seen,
+    out,
+  });
 };
 
 const totalPoolCellBinCount = (list: readonly ConsumableCellBin[]): number => {
@@ -3110,17 +3248,18 @@ const spendPoolServicePartStepUnique = (params: {
   const nextBranches: PoolServiceRepairBranch[] = [];
   const seen = new Set<string>();
   for (const br of branches) {
-    for (const ch of spendPoolServicePartBranches(br, itemId, minCond)) {
-      const sig = poolItemsBinStateSignature(ch.pool, trackedItemIds);
-      if (seen.has(sig)) {
-        continue;
-      }
-      if (nextBranches.length >= MAX_POOL_ITEM_SPEND_BRANCHES) {
-        onTruncated?.();
-        return nextBranches;
-      }
-      seen.add(sig);
-      nextBranches.push(ch);
+    if (
+      appendPoolServicePartBranches({
+        branch: br,
+        itemId,
+        minCondition: minCond,
+        trackedItemIds,
+        seen,
+        out: nextBranches,
+      })
+    ) {
+      onTruncated?.();
+      return nextBranches;
     }
   }
   return nextBranches;
@@ -6626,6 +6765,11 @@ const skillQualityBranchSignature = (branch: SkillQualityBranch, basePool: Mutab
     .sort((a, b) => compareCodeUnits(a[0], b[0]))
     .map(([k, v]) => `${k}:${v}`)
     .join(',');
+  const usedItemsTag = [...branch.usedCellsByItem.entries()]
+    .filter(([, v]) => v > 0)
+    .sort((a, b) => compareCodeUnits(a[0], b[0]))
+    .map(([k, v]) => `${k}:${v}`)
+    .join(',');
   const poolTag =
     branch.pool === basePool
       ? ''
@@ -6635,7 +6779,7 @@ const skillQualityBranchSignature = (branch: SkillQualityBranch, basePool: Mutab
             compareCodeUnits,
           ),
         );
-  return `${planKey}|${toolsTag}|${machinesTag}|${freeTag}|${binsTag}|${poolTag}`;
+  return `${planKey}|${toolsTag}|${machinesTag}|${freeTag}|${binsTag}|${usedItemsTag}|${poolTag}`;
 };
 
 const expandSkillQualityLayerBounded = (params: {
@@ -9163,9 +9307,9 @@ export class SkillProgressionEngine {
       const { capacity, rechargeable } = cDef.consumable;
       const capEnergy = capacity * rechargeable.microjoulesPerCharge;
       const bins = pool.consumableCells.get(cId) ?? [];
-      const alreadyFull = bins.length === 1 && bins[0]!.count === count && bins[0]!.energyMicrojoules === capEnergy;
-      if (!alreadyFull) {
-        pool.consumableCells.set(cId, [{ count, charge: capacity, energyMicrojoules: capEnergy }]);
+      const nextBins = topUpPoolCellBinsPreservingCondition(bins, count, capacity, capEnergy);
+      if (!poolCellBinsEqual(bins, nextBins)) {
+        pool.consumableCells.set(cId, nextBins);
         changed = true;
       }
     }

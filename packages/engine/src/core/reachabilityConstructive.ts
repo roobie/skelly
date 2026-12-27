@@ -1961,69 +1961,106 @@ const spendChosenNonCellCandidate = (params: {
   });
 };
 
-const spendCellServicePartBranches = (params: {
+const appendCellServicePartBranches = (params: {
   readonly s: SearchState;
   readonly itemId: string;
   readonly cellList: readonly ConsumableCellBin[];
   readonly minCondition: number;
   readonly ignoreLowCond: boolean;
-}): SearchState[] => {
-  const { s, itemId, cellList, minCondition, ignoreLowCond } = params;
+  readonly trackedItemIds: readonly string[];
+  readonly seen: Set<string>;
+  readonly out: SearchState[];
+}): boolean => {
+  const { s, itemId, cellList, minCondition, ignoreLowCond, trackedItemIds, seen, out } = params;
   const candidates = paretoMinimalQualifyingCellBins(cellList, minCondition, ignoreLowCond);
-  const out: SearchState[] = [];
   for (let i = 0; i < candidates.length; i += 1) {
     const child = i === candidates.length - 1 ? s : cloneSearchState(s);
-    if (spendChosenCellBinForItem({ s: child, itemId, chosen: candidates[i]!, preserveSoleItems: undefined })) {
-      out.push(child);
+    if (
+      spendChosenCellBinForItem({ s: child, itemId, chosen: candidates[i]!, preserveSoleItems: undefined }) &&
+      pushUniqueItemSpendBranch({ child, itemIds: trackedItemIds, seen, out })
+    ) {
+      return true;
     }
   }
-  return out;
+  return false;
 };
 
-const spendNonCellServicePartBranches = (params: {
+const appendNonCellServicePartBranches = (params: {
   readonly s: SearchState;
   readonly itemId: string;
   readonly total: number;
   readonly list: readonly DamagedItemBin[];
   readonly minCondition: number;
   readonly ignoreLowCond: boolean;
-}): SearchState[] => {
-  const { s, itemId, total, list, minCondition, ignoreLowCond } = params;
+  readonly trackedItemIds: readonly string[];
+  readonly seen: Set<string>;
+  readonly out: SearchState[];
+}): boolean => {
+  const { s, itemId, total, list, minCondition, ignoreLowCond, trackedItemIds, seen, out } = params;
   const candidates = paretoMinimalQualifyingNonCellCandidates({ total, list, minCondition, ignoreLowCond });
-  const out: SearchState[] = [];
   for (let i = 0; i < candidates.length; i += 1) {
     const child = i === candidates.length - 1 ? s : cloneSearchState(s);
-    if (spendChosenNonCellCandidate({ s: child, itemId, cand: candidates[i]!, preserveSoleItems: undefined })) {
-      out.push(child);
+    if (
+      spendChosenNonCellCandidate({ s: child, itemId, cand: candidates[i]!, preserveSoleItems: undefined }) &&
+      pushUniqueItemSpendBranch({ child, itemIds: trackedItemIds, seen, out })
+    ) {
+      return true;
     }
   }
-  return out;
+  return false;
 };
 
-const spendServicePartBranches = (s: SearchState, itemId: string, minCondition: number): SearchState[] => {
+const appendServicePartBranches = (params: {
+  readonly s: SearchState;
+  readonly itemId: string;
+  readonly minCondition: number;
+  readonly trackedItemIds: readonly string[];
+  readonly seen: Set<string>;
+  readonly out: SearchState[];
+}): boolean => {
+  const { s, itemId, minCondition, trackedItemIds, seen, out } = params;
   const total = s.stock.get(`${ITEM_PFX}${itemId}`) ?? 0;
   if (total < 1) {
-    return [];
+    return false;
   }
   const ignoreLowCond = Boolean(s.dropDamagedOnSpend?.has(itemId));
   const cellList = s.consumableCells.get(itemId);
   if (cellList) {
-    return spendCellServicePartBranches({ s, itemId, cellList, minCondition, ignoreLowCond });
+    return appendCellServicePartBranches({
+      s,
+      itemId,
+      cellList,
+      minCondition,
+      ignoreLowCond,
+      trackedItemIds,
+      seen,
+      out,
+    });
   }
   const list = s.damagedItems.get(itemId);
   if (!list || list.length === 0) {
-    return spendKeyWithOptions({
-      s,
-      key: `${ITEM_PFX}${itemId}`,
-      amount: 1,
-      preserveSoleItems: undefined,
-      skipDropDamagedPreference: true,
-      skipCellAndDamageClamp: true,
-    })
-      ? [s]
-      : [];
+    return (
+      spendKeyWithOptions({
+        s,
+        key: `${ITEM_PFX}${itemId}`,
+        amount: 1,
+        preserveSoleItems: undefined,
+        skipDropDamagedPreference: true,
+        skipCellAndDamageClamp: true,
+      }) && pushUniqueItemSpendBranch({ child: s, itemIds: trackedItemIds, seen, out })
+    );
   }
-  return spendNonCellServicePartBranches({ s, itemId, total, list, minCondition, ignoreLowCond });
+  return appendNonCellServicePartBranches({
+    s,
+    itemId,
+    total,
+    list,
+    minCondition,
+    ignoreLowCond,
+    trackedItemIds,
+    seen,
+    out,
+  });
 };
 
 const totalCellBinCount = (list: readonly ConsumableCellBin[]): number => {
@@ -2401,11 +2438,9 @@ const spendServicePartStepUnique = (params: {
   const nextStates: SearchState[] = [];
   const seen = new Set<string>();
   for (const st of states) {
-    for (const ch of spendServicePartBranches(st, itemId, minCond)) {
-      if (pushUniqueItemSpendBranch({ child: ch, itemIds: trackedItemIds, seen, out: nextStates })) {
-        onTruncated?.();
-        return nextStates;
-      }
+    if (appendServicePartBranches({ s: st, itemId, minCondition: minCond, trackedItemIds, seen, out: nextStates })) {
+      onTruncated?.();
+      return nextStates;
     }
   }
   return nextStates;
@@ -3560,8 +3595,13 @@ const qualityBranchSignature = (
     .sort((a, b) => compareCodeUnits(a[0], b[0]))
     .map(([k, v]) => `${k}:${v}`)
     .join(',');
+  const reservedItemsTag = [...branch.reservedCellsByItem.entries()]
+    .filter(([, v]) => v > 0)
+    .sort((a, b) => compareCodeUnits(a[0], b[0]))
+    .map(([k, v]) => `${k}:${v}`)
+    .join(',');
   const drainsTag = branch.deferredDrains.map(deferredDrainKey).sort(compareCodeUnits).join(';');
-  return `${branch.zeroFiniteCost ? 1 : 0}|${toolsTag}|${machinesTag}|${freeTag}|${binsTag}|${drainsTag}|${stateTag}`;
+  return `${branch.zeroFiniteCost ? 1 : 0}|${toolsTag}|${machinesTag}|${freeTag}|${binsTag}|${reservedItemsTag}|${drainsTag}|${stateTag}`;
 };
 
 const expandQualityLayerBounded = (params: {
@@ -9276,6 +9316,79 @@ const unlockReadyConditionalFurniture = (env: InternalEnv, s: SearchState): bool
   return changed;
 };
 
+const cellBinsEqual = (a: readonly ConsumableCellBin[], b: readonly ConsumableCellBin[]): boolean => {
+  if (a.length !== b.length) {
+    return false;
+  }
+  for (let i = 0; i < a.length; i += 1) {
+    const ba = a[i]!;
+    const bb = b[i]!;
+    if (ba.count !== bb.count || cellBinIdentityKey(ba) !== cellBinIdentityKey(bb)) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const topUpCellBinsPreservingCondition = (
+  bins: readonly ConsumableCellBin[],
+  count: number,
+  cap: number,
+  capEnergy: number,
+): ConsumableCellBin[] => {
+  const nextMap = new Map<string, ConsumableCellBin[]>();
+  let tracked = 0;
+  let hasInfPristine = false;
+  for (const bin of bins) {
+    if (bin.count <= 0) {
+      continue;
+    }
+    tracked = addBounded(tracked, bin.count);
+    const condFields = cellBinCondFields(bin.condition, bin.maxCondition, bin.maxInclusive, bin.conditionSupport);
+    if (bin.count === Number.POSITIVE_INFINITY && cellBinIsPristine(bin)) {
+      hasInfPristine = true;
+    }
+    upsertCellBinEntry({
+      map: nextMap,
+      itemId: '_',
+      count: bin.count,
+      entry: { count: bin.count, charge: cap, energyMicrojoules: capEnergy, ...condFields },
+      matches: (existing) =>
+        existing.energyMicrojoules === capEnergy &&
+        cellBinCondMatches({
+          bin: existing,
+          condition: condFields.condition,
+          maxCondition: condFields.maxCondition,
+          maxInclusive: condFields.maxInclusive,
+          conditionSupport: condFields.conditionSupport,
+        }),
+    });
+  }
+  if (count === Number.POSITIVE_INFINITY) {
+    if (!hasInfPristine) {
+      upsertCellBinEntry({
+        map: nextMap,
+        itemId: '_',
+        count: Number.POSITIVE_INFINITY,
+        entry: { count: Number.POSITIVE_INFINITY, charge: cap, energyMicrojoules: capEnergy },
+        matches: (existing) => existing.energyMicrojoules === capEnergy && cellBinIsPristine(existing),
+      });
+    }
+  } else {
+    const untracked = tracked === Number.POSITIVE_INFINITY ? 0 : Math.max(0, count - tracked);
+    if (untracked > 0) {
+      upsertCellBinEntry({
+        map: nextMap,
+        itemId: '_',
+        count: untracked,
+        entry: { count: untracked, charge: cap, energyMicrojoules: capEnergy },
+        matches: (existing) => existing.energyMicrojoules === capEnergy && cellBinIsPristine(existing),
+      });
+    }
+  }
+  return nextMap.get('_') ?? [];
+};
+
 const topUpInfinitelyChargedCells = (env: InternalEnv, s: SearchState): boolean => {
   const { index, cone } = env;
   let changed = false;
@@ -9288,8 +9401,9 @@ const topUpInfinitelyChargedCells = (env: InternalEnv, s: SearchState): boolean 
     const cap = cDef.capacity;
     const capEnergy = cap * cDef.rechargeable.microjoulesPerCharge;
     const bins = s.consumableCells.get(cId) ?? [];
-    if (!(bins.length === 1 && bins[0]!.count === count && bins[0]!.energyMicrojoules === capEnergy)) {
-      s.consumableCells.set(cId, [{ count, charge: cap, energyMicrojoules: capEnergy }]);
+    const nextBins = topUpCellBinsPreservingCondition(bins, count, cap, capEnergy);
+    if (!cellBinsEqual(bins, nextBins)) {
+      s.consumableCells.set(cId, nextBins);
       changed = true;
     }
   }
