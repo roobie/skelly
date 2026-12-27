@@ -49,7 +49,7 @@ const ENTRY_EPSILON = 1e-4;
  * the sample stays a receiver step short of the geometry. Geometry farther along a ray changes no anchor, so a ray
  * stops looking past it; the further half step covers rounding.
  */
-const OWN_GEOMETRY_REACH = CELL_EXIT_REACH + CELL_EXIT_STEP + SKY_RECEIVER_STEP;
+export const OWN_GEOMETRY_REACH = CELL_EXIT_REACH + CELL_EXIT_STEP + SKY_RECEIVER_STEP;
 
 /** Boxes this many or fewer share a leaf of `OwnGeometry`'s tree. */
 const LEAF_BOXES = 4;
@@ -182,20 +182,35 @@ export class OwnGeometry {
  * sky a seat under it sees. A surface that finds no open cell before its own geometry or within reach samples where it
  * stands, short of that geometry, and reads the shade the body's cells carry.
  */
-export const addSkyCellAnchors = (
-  geometry: BufferGeometry,
-  {
-    toWorld,
-    blocked,
-    own,
-    blockSize,
-  }: {
-    toWorld: Matrix4;
-    blocked: (x: number, y: number, z: number) => boolean;
-    own: Pick<OwnGeometry, 'firstEntry'>;
-    blockSize: number;
-  },
-): void => {
+export const addSkyCellAnchors = (geometry: BufferGeometry, surroundings: SkySurroundings): void => {
+  const { count } = geometry.getAttribute('position');
+  const anchorer = skyCellAnchorer(geometry, surroundings);
+  const anchors = new Float32Array(count * 3);
+  for (let vertex = 0; vertex < count; vertex++) {
+    anchorer.write(vertex, anchors);
+  }
+  geometry.setAttribute(SKY_ANCHOR_ATTRIBUTE, new BufferAttribute(anchors, 3));
+};
+
+/** What a placed model's sky anchors are read from (`addSkyCellAnchors`). */
+export interface SkySurroundings {
+  readonly toWorld: Matrix4;
+  readonly blocked: (x: number, y: number, z: number) => boolean;
+  readonly own: Pick<OwnGeometry, 'firstEntry'>;
+  readonly blockSize: number;
+}
+
+/** Slack round a changed region, in blocks, so rounding cannot put a surface that touches one outside it. */
+const CONTACT = 1e-6;
+
+/** Changed blockers and cells, in blocks, as `skyCellAnchorer`'s `meets` reads them. */
+export const skyRegions = (regions: readonly SkyBounds[]): Float64Array =>
+  Float64Array.from(
+    regions.flatMap(({ min, max }) => [...min.map((value) => value - CONTACT), ...max.map((value) => value + CONTACT)]),
+  );
+
+/** `addSkyCellAnchors` one vertex at a time, for a caller that reads only some vertices again. */
+export const skyCellAnchorer = (geometry: BufferGeometry, { toWorld, blocked, own, blockSize }: SkySurroundings) => {
   const position = geometry.getAttribute('position');
   const normal = geometry.getAttribute('normal');
   const toLocal = toWorld.clone().invert();
@@ -203,31 +218,54 @@ export const addSkyCellAnchors = (
   const point = new Vector3();
   const direction = new Vector3();
   const probe = new Vector3();
-  const anchors = new Float32Array(position.count * 3);
-  for (let vertex = 0; vertex < position.count; vertex++) {
+  const ray = new Float64Array(6);
+  const span: Span = { near: 0, far: 0 };
+  const cast = (vertex: number): void => {
     point.fromBufferAttribute(position, vertex).applyMatrix4(toWorld).divideScalar(blockSize);
     direction.fromBufferAttribute(normal, vertex).applyMatrix3(normalToWorld).normalize();
-    // The receiver samples a step past its anchor, so the sample must stop that step short of the body's geometry.
-    const limit = own.firstEntry(point, direction) - SKY_RECEIVER_STEP;
-    let moved = Math.min(0, limit);
-    for (let reach = 0; reach <= CELL_EXIT_REACH && reach < limit; reach += CELL_EXIT_STEP) {
-      probe
-        .copy(direction)
-        .multiplyScalar(reach + SKY_RECEIVER_STEP)
-        .add(point);
-      if (!blocked(Math.floor(probe.x), Math.floor(probe.y), Math.floor(probe.z))) {
-        // The first open probe can sit on the boundary it crossed; half a step on keeps the sample inside the cell.
-        moved = reach > 0 ? Math.min(reach + CELL_EXIT_STEP / 2, limit) : 0;
-        break;
+  };
+  return {
+    /**
+     * Whether anything `vertex`'s anchor is read from lies in `regions` (`skyRegions`): every probe and every entry
+     * that counts is on its normal within `OWN_GEOMETRY_REACH`, so a change that stays off that segment keeps the
+     * anchor.
+     */
+    meets(vertex: number, regions: Float64Array): boolean {
+      cast(vertex);
+      point.toArray(ray, 0);
+      direction.toArray(ray, 3);
+      for (let at = 0; at < regions.length; at += 6) {
+        slab(regions, at, ray, span);
+        if (span.near <= span.far && span.far >= 0 && span.near <= OWN_GEOMETRY_REACH) {
+          return true;
+        }
       }
-    }
-    point.addScaledVector(direction, moved);
-    point
-      .multiplyScalar(blockSize)
-      .applyMatrix4(toLocal)
-      .toArray(anchors, vertex * 3);
-  }
-  geometry.setAttribute(SKY_ANCHOR_ATTRIBUTE, new BufferAttribute(anchors, 3));
+      return false;
+    },
+    /** Writes `vertex`'s anchor into `anchors`, the whole geometry's. */
+    write(vertex: number, anchors: Float32Array): void {
+      cast(vertex);
+      // The receiver samples a step past its anchor, so the sample must stop that step short of the body's geometry.
+      const limit = own.firstEntry(point, direction) - SKY_RECEIVER_STEP;
+      let moved = Math.min(0, limit);
+      for (let reach = 0; reach <= CELL_EXIT_REACH && reach < limit; reach += CELL_EXIT_STEP) {
+        probe
+          .copy(direction)
+          .multiplyScalar(reach + SKY_RECEIVER_STEP)
+          .add(point);
+        if (!blocked(Math.floor(probe.x), Math.floor(probe.y), Math.floor(probe.z))) {
+          // The first open probe can sit on the boundary it crossed; half a step on keeps the sample inside the cell.
+          moved = reach > 0 ? Math.min(reach + CELL_EXIT_STEP / 2, limit) : 0;
+          break;
+        }
+      }
+      point.addScaledVector(direction, moved);
+      point
+        .multiplyScalar(blockSize)
+        .applyMatrix4(toLocal)
+        .toArray(anchors, vertex * 3);
+    },
+  };
 };
 
 /** A copy of `material` that draws with the sky anchors its geometry carries. */
