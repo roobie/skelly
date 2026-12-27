@@ -1,10 +1,11 @@
 // Turrets (`packages/engine/src/core/schema/furniture.ts`, `TurretSchema`): choose, turn, lock, fire, and hold fire
 // for the player. No random numbers, and pieces and enemies are taken in id order, so a run repeats.
-// A turret looks and fires along lines from its pivot, inside its own piece; the lens is only the point on that line
-// where the beam is drawn and heard from, so it can neither stand past a wall nor bend the aim.
+// A turret looks and fires along the line of its gun, from the trunnion: a point inside its own piece that the head
+// carries round the pivot, beside it by the gun's offset. The lens is only the point on that line where the beam is
+// drawn and heard from, so it can neither stand past a wall nor bend the aim.
 
 import { rayBoxEntry } from './actorRegions.ts';
-import type { SightLine, SightLook, SightMemory } from './actorSystem.ts';
+import type { SightLine, SightLook, SightMemory, Viewpoint } from './actorSystem.ts';
 import type { BlockEntities, BlockEntity } from './blockEntities.ts';
 import type { Vec3 } from './coords.ts';
 import type { EntityId } from './entities.ts';
@@ -46,7 +47,7 @@ export interface TurretContacts {
   /** A standing enemy's body; none for one that is down or gone. */
   enemy: (id: EntityId) => Body | undefined;
   /** The line from `from` to where it meets an enemy, among points admitted; none when the enemy is hidden. */
-  sight: (from: Vec3, id: EntityId, look: Required<SightLook>) => SightLine | undefined;
+  sight: (from: Viewpoint, id: EntityId, look: Required<SightLook>) => SightLine | undefined;
   /**
    * Fires along a line by the same rule as `sight`, past the same `own` cells; returns how far the beam went before it
    * struck, none when it struck nothing.
@@ -99,7 +100,7 @@ interface Held {
   readonly aimOffset: Vec3;
 }
 
-/** A target the head can fire on now: the line from the pivot and the head's angles along it. */
+/** A target the head can fire on now: the line from the trunnion and the head's angles along it. */
 interface Aim extends SightLine, Held {
   readonly yaw: number;
   readonly pitch: number;
@@ -126,9 +127,9 @@ const inWedge = ({ widthDegrees, downDegrees, upDegrees }: TurretDef['wedge'], y
   pitch >= -downDegrees * DEGREES - EPSILON &&
   pitch <= upDegrees * DEGREES + EPSILON;
 
-const playerInLine = (player: Body, clearance: number, from: Vec3, { direction, distance }: Aim): boolean => {
+const playerInLine = (player: Body, clearance: number, { origin, direction, distance }: Aim): boolean => {
   const centre = bodyCentre(player);
-  const entry = rayBoxEntry(from.map((value, axis) => value - centre[axis]!) as Vec3, direction, [
+  const entry = rayBoxEntry(origin.map((value, axis) => value - centre[axis]!) as Vec3, direction, [
     player.halfWidth + clearance,
     player.height / 2 + clearance,
     (player.halfDepth ?? player.halfWidth) + clearance,
@@ -136,30 +137,65 @@ const playerInLine = (player: Body, clearance: number, from: Vec3, { direction, 
   return entry !== undefined && entry <= distance;
 };
 
-/** A point's squared distance from the pivot in blocks, or none when the head's range or wedge leaves it out. */
-const covered = ({ def, pivot, rotation }: Mount, point: Vec3, blockSize: number): number | undefined => {
+/** The head laid on a point: its angles, the trunnion they carry the gun to and the line from there, in blocks. */
+interface Laid {
+  readonly yaw: number;
+  readonly pitch: number;
+  readonly origin: Vec3;
+  readonly squared: number;
+}
+
+/**
+ * How the head lies so that the gun's own line goes through `point`, whether or not it covers it; none for a point no
+ * farther from the turn axis than the gun is, which the line passes by at every yaw. One yaw answers any other point,
+ * so a head on a near target cannot waver between two.
+ */
+const lay = (
+  { def: { trunnionRightBlocks: offset }, pivot, rotation }: Mount,
+  point: Readonly<Vec3>,
+): Laid | undefined => {
   const toward: Vec3 = [point[0] - pivot[0], point[1] - pivot[1], point[2] - pivot[2]];
-  const squared = toward[0] * toward[0] + toward[1] * toward[1] + toward[2] * toward[2];
-  if (squared > (def.rangeMetres / blockSize) ** 2) {
+  const x = along(rotation[0]!, toward);
+  const y = along(rotation[1]!, toward);
+  const z = along(rotation[2]!, toward);
+  const beyond = x * x + z * z - offset * offset;
+  if (beyond <= 0) {
     return undefined;
   }
-  // The angles of a direction do not depend on its length.
-  const { yaw, pitch } = anglesOf(rotation, toward);
-  return inWedge(def.wedge, yaw, pitch) ? squared : undefined;
+  // How far ahead of the trunnion the point lies, level with the piece's floor.
+  const ahead = Math.sqrt(beyond);
+  const yaw = Math.atan2(ahead * x + offset * z, offset * x - ahead * z);
+  const right: Vec3 = [offset * Math.cos(yaw), 0, offset * Math.sin(yaw)];
+  const origin = pivot.map(
+    (value, axis) => value + rotation[0]![axis]! * right[0] + rotation[2]![axis]! * right[2],
+  ) as Vec3;
+  return { yaw, pitch: Math.atan2(y, ahead), origin, squared: beyond + y * y };
+};
+
+/** The head laid on a point its range and wedge take in, or none. */
+const covered = (mount: Mount, point: Readonly<Vec3>, blockSize: number): Laid | undefined => {
+  const laid = lay(mount, point);
+  const { rangeMetres, wedge } = mount.def;
+  return laid && laid.squared <= (rangeMetres / blockSize) ** 2 && inWedge(wedge, laid.yaw, laid.pitch)
+    ? laid
+    : undefined;
 };
 
 /** The aim at a covered enemy, or none while no covered point of it shows or the player is in the line. */
 const aimAt = (mount: Mount, id: EntityId, contacts: TurretContacts): Aim | undefined => {
-  const { def, pivot, rotation, memory, own } = mount;
+  const { def, rotation, memory, own } = mount;
+  const view: Viewpoint = (toward) => lay(mount, toward)?.origin;
   const admits = (met: Vec3): boolean => covered(mount, met, contacts.blockSize) !== undefined;
-  const line = contacts.sight(pivot, id, { admits, memory, own });
+  const line = contacts.sight(view, id, { admits, memory, own });
   if (!line) {
     return undefined;
   }
   const feet = contacts.enemy(id)!.pos;
-  const aimOffset = pivot.map((value, axis) => value + line.direction[axis]! * line.distance - feet[axis]!) as Vec3;
+  const aimOffset = line.origin.map(
+    (value, axis) => value + line.direction[axis]! * line.distance - feet[axis]!,
+  ) as Vec3;
   const aim = { id, aimOffset, ...line, ...anglesOf(rotation, line.direction) };
-  if (playerInLine(contacts.player, def.holdFireClearanceMetres / contacts.blockSize, pivot, aim)) {
+  if (playerInLine(contacts.player, def.holdFireClearanceMetres / contacts.blockSize, aim)) {
     return undefined;
   }
   return aim;
@@ -168,19 +204,21 @@ const aimAt = (mount: Mount, id: EntityId, contacts: TurretContacts): Aim | unde
 /** The aim between looks: at the same point of the target wherever that has moved, asking neither sight nor player. */
 const follow = (mount: Mount, { id, aimOffset }: Held, body: Body, blockSize: number): Aim | undefined => {
   const point = body.pos.map((value, axis) => value + aimOffset[axis]!) as Vec3;
-  if (covered(mount, point, blockSize) === undefined) {
+  const laid = covered(mount, point, blockSize);
+  if (!laid) {
     return undefined;
   }
-  const toward = point.map((value, axis) => value - mount.pivot[axis]!) as Vec3;
+  const { origin, yaw, pitch } = laid;
+  const toward = point.map((value, axis) => value - origin[axis]!) as Vec3;
   const distance = Math.hypot(...toward);
   const direction = toward.map((value) => value / distance) as Vec3;
-  return { id, aimOffset, direction, distance, ...anglesOf(mount.rotation, direction) };
+  return { id, aimOffset, origin, direction, distance, yaw, pitch };
 };
 
 /** The aim at the target a turret already holds: looked at when a look is due, else followed. */
 const aimAtHeld = (mount: Mount, held: Held, contacts: TurretContacts, due: boolean): Aim | undefined => {
   const body = contacts.enemy(held.id);
-  if (!body || covered(mount, bodyCentre(body), contacts.blockSize) === undefined) {
+  if (!(body && covered(mount, bodyCentre(body), contacts.blockSize))) {
     return undefined;
   }
   return due ? aimAt(mount, held.id, contacts) : follow(mount, held, body, contacts.blockSize);
@@ -190,9 +228,9 @@ const aimAtHeld = (mount: Mount, held: Held, contacts: TurretContacts, due: bool
 const choose = (mount: Mount, contacts: TurretContacts, enemies: readonly Enemy[]): Aim | undefined => {
   const nearestFirst: { id: EntityId; squared: number }[] = [];
   for (const { id, centre } of enemies) {
-    const squared = covered(mount, centre, contacts.blockSize);
-    if (squared !== undefined) {
-      nearestFirst.push({ id, squared });
+    const laid = covered(mount, centre, contacts.blockSize);
+    if (laid) {
+      nearestFirst.push({ id, squared: laid.squared });
     }
   }
   nearestFirst.sort((a, b) => a.squared - b.squared || a.id - b.id);
@@ -352,11 +390,11 @@ export class Turrets {
     return shot;
   }
 
-  private shoot({ uid, def: { beam, lensBlocks }, pivot, own }: Mount, aim: Aim, contacts: TurretContacts): TurretShot {
-    const { direction, distance } = aim;
+  private shoot({ uid, def: { beam, lensBlocks }, own }: Mount, aim: Aim, contacts: TurretContacts): TurretShot {
+    const { origin, direction, distance } = aim;
     // The beam ends at what was aimed at, so whoever stands behind it is safe.
     const struck = contacts.fire({
-      from: pivot,
+      from: origin,
       direction,
       rangeBlocks: distance,
       damage: beam.damage,
@@ -364,7 +402,7 @@ export class Turrets {
       own,
     });
     const end = struck ?? distance;
-    const at = (blocks: number): Vec3 => pivot.map((value, axis) => value + direction[axis]! * blocks) as Vec3;
+    const at = (blocks: number): Vec3 => origin.map((value, axis) => value + direction[axis]! * blocks) as Vec3;
     return { entityUid: uid, from: at(Math.min(lensBlocks, end)), to: at(end), beam };
   }
 }

@@ -2708,6 +2708,11 @@ const checkFurnitureTurret = (registry: Registry, furniture: FurnitureDef, repor
   if (turret.pivot.some((value, axis) => value > furniture.size[axis]!)) {
     report('furniture', furniture.id, '.turret.pivot', 'must stay within the furniture size');
   }
+  // A gun that swung out of its piece could look from past a wall.
+  const reach = Math.abs(turret.trunnionRightBlocks);
+  if ([0, 2].some((axis) => turret.pivot[axis]! < reach || turret.pivot[axis]! + reach > furniture.size[axis]!)) {
+    report('furniture', furniture.id, '.turret.trunnionRightBlocks', 'must stay within the furniture size all round');
+  }
 };
 
 const checkFurniturePower = (registry: Registry, furniture: FurnitureDef, report: Report) => {

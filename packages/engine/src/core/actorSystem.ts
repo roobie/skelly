@@ -341,10 +341,19 @@ export interface SightLook {
 }
 
 /**
- * A line from a viewpoint, a unit direction and a distance in blocks. A shot takes both as the look walked them:
+ * Where a look toward a point starts, for an observer whose eye moves with what it looks at; none where it cannot look
+ * at that point at all.
+ */
+export type Viewpoint = (toward: Readonly<Vec3>) => Vec3 | undefined;
+
+const viewpointOf = (from: Vec3 | Viewpoint): Viewpoint => (typeof from === 'function' ? from : () => from);
+
+/**
+ * A line from a viewpoint, a unit direction and a distance in blocks. A shot takes all three as the look walked them:
  * worked out again from a rounded point, the line can cross a grid edge on the other side and meet another cell.
  */
 export interface SightLine {
+  readonly origin: Vec3;
   readonly direction: Vec3;
   readonly distance: number;
 }
@@ -3031,20 +3040,22 @@ export class ActorSystem {
   /**
    * The line from `origin` to where it first meets a standing actor's torso, or its head if only that shows, by
    * `sight` and at a point `admits` allows. A line that meets no limb of the actor's own first is preferred.
+   * A viewpoint that moves is asked for each point looked at, so every line tried starts where it would be fired from.
    * `fireBeam` along it, that far and past the same `own` cells, meets the same point.
    */
   sightLine(
-    origin: Vec3,
+    from: Vec3 | Viewpoint,
     id: EntityId,
     { admits = () => true, memory = new WeakMap(), own }: SightLook = {},
   ): SightLine | undefined {
     const actor = this.store.get(id);
     const isBlocked = this.sight(own);
+    const viewpoint = viewpointOf(from);
     if (
       !actor ||
       actor.incapacitated ||
       !this.onReadyGround(actor) ||
-      !this.mayShow(origin, actor, { memory, isBlocked })
+      !this.mayShow(viewpoint, actor, { memory, isBlocked })
     ) {
       return undefined;
     }
@@ -3057,12 +3068,12 @@ export class ActorSystem {
     for (const wanted of ['torso', 'head']) {
       const boxes = regions.filter((region) => actorRegionClass(region) === wanted).flatMap((region) => posed[region]!);
       for (const { voxelCentroid } of boxes) {
-        const met = this.meets({ id, actor, origin, toward: voxelCentroid, isBlocked, poseCache });
+        const met = this.meets({ id, actor, viewpoint, toward: voxelCentroid, isBlocked, poseCache });
         if (!met) {
           continue;
         }
         const { line, region } = met;
-        if (!admits(origin.map((value, axis) => value + line.direction[axis]! * line.distance) as Vec3)) {
+        if (!admits(line.origin.map((value, axis) => value + line.direction[axis]! * line.distance) as Vec3)) {
           continue;
         }
         if (actorRegionClass(region) === wanted) {
@@ -3078,18 +3089,22 @@ export class ActorSystem {
   private meets({
     id,
     actor,
-    origin,
+    viewpoint,
     toward,
     isBlocked,
     poseCache,
   }: {
     id: EntityId;
     actor: Actor;
-    origin: Vec3;
+    viewpoint: Viewpoint;
     toward: Readonly<Vec3>;
     isBlocked: RayAt;
     poseCache: Map<EntityId, Readonly<Record<string, readonly PosedBoneBox[]>>>;
   }): { line: SightLine; region: ActorHitRegion } | undefined {
+    const origin = viewpoint(toward);
+    if (!origin) {
+      return undefined;
+    }
     const direction = unit(sub(toward as Vec3, origin));
     const hit = rayMayHitActor(actor, origin, direction, this.poseScene)
       ? this.nearerRegionHit({ id, actor, origin, direction, isBlocked, poseCache }, undefined)
@@ -3098,7 +3113,7 @@ export class ActorSystem {
       return undefined;
     }
     // A viewpoint inside the body still needs a distance along the ray: the point met gives the head its direction.
-    return { line: { direction, distance: Math.max(hit.distance, 1e-6) }, region: hit.region };
+    return { line: { origin, direction, distance: Math.max(hit.distance, 1e-6) }, region: hit.region };
   }
 
   /**
@@ -3107,7 +3122,7 @@ export class ActorSystem {
    * posed boxes alone.
    */
   private mayShow(
-    origin: Vec3,
+    viewpoint: Viewpoint,
     actor: Actor,
     { memory, isBlocked }: { memory: SightMemory; isBlocked: RayAt },
   ): boolean {
@@ -3118,7 +3133,12 @@ export class ActorSystem {
     const stops = memory.get(actor) ?? [];
     memory.set(actor, stops);
     return [0.9, 0.65].some((share, line) => {
-      const stop = lineStop(origin, [x, y + actor.body.height * share, z], isBlocked, stops[line]);
+      const middle: Vec3 = [x, y + actor.body.height * share, z];
+      const origin = viewpoint(middle);
+      if (!origin) {
+        return false;
+      }
+      const stop = lineStop(origin, middle, isBlocked, stops[line]);
       // A clear line forgets the cell, or every later look would ask for it in vain before walking.
       stops[line] = stop;
       return !stop;

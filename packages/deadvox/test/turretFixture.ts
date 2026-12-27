@@ -25,6 +25,7 @@ export const turretSound = {
 
 export const turretSpec = {
   pivot: [0.5, 2.5, 0.5],
+  trunnionRightBlocks: 0,
   lensBlocks: 0.6,
   rangeMetres: 12,
   wedge: { widthDegrees: 90, downDegrees: 45, upDegrees: 30 },
