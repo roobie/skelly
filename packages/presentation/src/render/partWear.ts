@@ -1,5 +1,5 @@
-// A vehicle part's surface marks (`packages/deadvox/DESIGN.md`, "Condition belongs to the part"): one field through
-// the part's own geometry, revealed further as its condition falls and drawn over whatever paint covers it.
+// A vehicle part's surface marks: one field through the part's own geometry, revealed further as its condition
+// falls and drawn over whatever paint covers it.
 
 import type { Registry } from '@skelly/engine/content';
 import { BufferAttribute, type BufferGeometry, Color, type Material, Matrix4, Mesh, type Object3D } from 'three';
