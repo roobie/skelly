@@ -9,7 +9,7 @@ import {
   BufferGeometry,
   Matrix3,
   Matrix4,
-  type Mesh,
+  Mesh,
   type MeshLambertMaterial,
   Quaternion,
   Vector3,
@@ -17,6 +17,7 @@ import {
 import { expect, it } from 'vitest';
 import { FurnitureMeshes } from '../src/render/furniture.ts';
 import { addSkyCellAnchors, OwnGeometry, SKY_ANCHOR_ATTRIBUTE } from '../src/render/skyAnchor.ts';
+import { blockedBy, type Lighting, relight } from '../src/render/vehicleRelight.ts';
 
 // A slim shaft and a crossarm standing in a wide envelope: the shaft's faces are set back from the envelope's
 // edge by more than the half block the receiver steps out along its normal.
@@ -181,6 +182,57 @@ it('stops a search at own geometry met just past its reach exactly as testing ev
 
   expect(exact, 'own geometry stops this search').not.toEqual(anchorWith(everyBox([])));
   expect(anchorWith(new OwnGeometry([box]))).toEqual(exact);
+});
+
+/** A cell or box beside the ray: what it takes to change nothing about the receiver. */
+const aside: SkyBounds = { min: [0, 5, 0], max: [1, 6, 1] };
+
+/** Past the search's reach, yet near enough that the sample stops short of it (the case above). */
+const pastReach: SkyBounds = { min: [3.15, -1, -1], max: [4, 1, 1] };
+/** A box the ray runs along a face of. */
+const grazed: SkyBounds = { min: [1.5, 0, -1], max: [2, 1, 1] };
+const row = (length: number): Vec3[] => Array.from({ length }, (_, x) => [x, 0, 0]);
+
+it.each([
+  { change: 'a blocker that is gone', from: [pastReach], to: [], cells: [row(3), row(3)] },
+  { change: 'a new blocker inside the same cells', from: [], to: [pastReach], cells: [row(3), row(3)] },
+  { change: 'a new blocker the surface runs along', from: [], to: [grazed], cells: [row(3), row(3)] },
+  { change: 'a newly claimed cell no blocker reaches', from: [aside], to: [aside], cells: [row(1), row(2)] },
+])('relights a surface that stays put for $change', ({ from, to, cells }) => {
+  const identity = { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0] } as const;
+  const poses = new Map([['receiver', identity]]);
+  const lighting = (boxes: readonly SkyBounds[], claimed: readonly Vec3[]): Lighting => ({
+    poses,
+    boxes: new Map([['receiver', boxes]]),
+    cells: claimed,
+  });
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array([0.6, 0, 0]), 3));
+  geometry.setAttribute('normal', new BufferAttribute(new Float32Array([1, 0, 0]), 3));
+  const anchorsUnder = ({ boxes, cells: claimed }: Lighting) => {
+    const copy = geometry.clone();
+    addSkyCellAnchors(copy, {
+      toWorld: new Matrix4(),
+      blocked: blockedBy(claimed),
+      own: new OwnGeometry([...boxes.values()].flat()),
+      blockSize: 1,
+    });
+    return copy.getAttribute(SKY_ANCHOR_ATTRIBUTE) as BufferAttribute;
+  };
+  const was = lighting(from, cells[0]!);
+  const now = lighting(to, cells[1]!);
+  const drawn = anchorsUnder(was);
+  geometry.setAttribute(SKY_ANCHOR_ATTRIBUTE, drawn);
+  const mesh = new Mesh(geometry);
+  const run = relight([{ fittingId: 'receiver', mesh, chain: [] }], was, now, 1);
+  const fresh = [...anchorsUnder(now).array];
+  expect(fresh, 'the change moves this anchor').not.toEqual([...drawn.array]);
+
+  while (!run.next().done) {
+    // Runs to the end.
+  }
+
+  expect([...drawn.array]).toEqual(fresh);
 });
 
 it("never carries a surface's sky sample past its own body's geometry", () => {
