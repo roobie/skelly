@@ -200,6 +200,10 @@ const AgentSchema = strictObject({
   hordeArrivalProgressMetres: Positive,
   /** How long blows that do a piece in the way no harm still hold a horde at it before stall time runs. */
   hordeResistedBashHoldSimSeconds: Positive,
+  /** How near, sideways, a noticed place up on something must be to a leg for a horde of this type to go for it. */
+  hordeSiegeLegMetres: Positive,
+  /** How long a horde that could not hurt a tower's leg leaves that tower alone. */
+  hordeSiegeRefusalSimSeconds: PositiveSimSeconds,
   wander: strictObject({
     obstacleWanderChance: Fraction,
     obstacleWanderDistanceMetres: Positive,

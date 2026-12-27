@@ -179,6 +179,55 @@
       "weatherable": false
     },
     {
+      "color": "#6e4436",
+      "drops": {
+        "brass_case": "brass_case_9mm_on_metal",
+        "default": "item_drop_wood"
+      },
+      "fallsTo": {
+        "yields": [
+          {
+            "count": 1,
+            "item": "scrap_steel"
+          }
+        ]
+      },
+      "footsteps": {
+        "player": "footstep_stone"
+      },
+      "id": "steel_leg",
+      "material": "metal",
+      "name": "Steel tower leg",
+      "siegeLeg": {
+        "durability": 550
+      },
+      "solid": true,
+      "weatherable": false
+    },
+    {
+      "color": "#6e4436",
+      "drops": {
+        "brass_case": "brass_case_9mm_on_metal",
+        "default": "item_drop_wood"
+      },
+      "fallsTo": {
+        "yields": [
+          {
+            "count": 1,
+            "item": "scrap_steel"
+          }
+        ]
+      },
+      "footsteps": {
+        "player": "footstep_stone"
+      },
+      "id": "steel_post",
+      "material": "metal",
+      "name": "Steel tower post",
+      "solid": true,
+      "weatherable": false
+    },
+    {
       "color": "#a0763f",
       "drops": {
         "brass_case": "brass_case_9mm_on_concrete",

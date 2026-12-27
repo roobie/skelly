@@ -1020,6 +1020,11 @@ const playerAudio = obj({
   soundPicker,
 });
 const handling = obj({ jobs: arr(anyJson) });
+const hordeApproach = obj({
+  closestMetres: nonNegative,
+  stalledSimSeconds: nonNegative,
+  resistedSimSeconds: nonNegative,
+});
 const horde = obj({
   id: str({ nonEmpty: true }),
   type: str({ id: true }),
@@ -1029,7 +1034,9 @@ const horde = obj({
   roamTimer: nonNegative,
   riledUntilSimSeconds: opt(nonNegative),
   followed: opt(obj({ tier: enumeration(['near', 'far']), source: str({ nonEmpty: true }) })),
-  approach: opt(obj({ closestMetres: nonNegative, stalledSimSeconds: nonNegative, resistedSimSeconds: nonNegative })),
+  approach: opt(hordeApproach),
+  siege: opt(obj({ leg: vec3, approach: hordeApproach })),
+  refused: opt(obj({ leg: vec3, remainingSimSeconds: positive })),
   habituated: arr(obj({ source: str({ nonEmpty: true }), start: nonNegativeInt })),
   glass: glassMemory,
   lastNoiseId: nonNegativeInt,
