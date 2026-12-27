@@ -1895,8 +1895,23 @@ describe('the doorways of a seat, worked and left by from it', () => {
       open: openIds(f).includes(closure),
       verbs: { open: 'Open', close: 'Close' },
     }));
-    return doorway && leaves && doorwayHintLine({ moving: doorway.moving, leaves }).line;
+    return doorway && leaves && doorwayHintLine({ ...doorway, leaves })?.line;
   };
+
+  it('names no way out of a car under way: an open door is prompted for its tap alone, a bare side not at all', () => {
+    const hints = (blueprint: string) => {
+      const f = fixture(undefined, blueprint);
+      f.session.seat.sit(f.id);
+      f.run();
+      openSeatDoor(f);
+      const standing = hintedLine(f);
+      f.carry(true);
+      return [standing, hintedLine(f)];
+    };
+
+    expect(hints(SEAT_BUILDS.twoASide)).toEqual(['doorwayOpen', 'doorwayShut']);
+    expect(hints(SEAT_BUILDS.openCab)).toEqual(['doorwayBare', undefined]);
+  });
 
   it('refuses a tap, and prompts for none, until the last leaf has come to rest, so a pair never ends half open', () => {
     const { f, pair } = atPairedLeaves();

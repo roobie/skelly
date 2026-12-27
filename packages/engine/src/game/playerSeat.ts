@@ -230,14 +230,21 @@ export class PlayerSeat {
   }
 
   /**
-   * The parts that shut the doorway, none for a side open by design, and whether any of them is still on the move, when
-   * a press on it is refused; undefined for one the occupied seat lacks.
+   * The parts that shut the doorway, none for a side open by design; whether any of them is still being worked, when a
+   * press on it is refused; and whether its car is under way, when nobody gets out. Undefined for one the occupied seat
+   * lacks.
    */
-  doorway(at: SeatDoorway): { readonly closures: readonly string[]; readonly moving: boolean } | undefined {
+  doorway(
+    at: SeatDoorway,
+  ): { readonly closures: readonly string[]; readonly leafBusy: boolean; readonly vehicleMoving: boolean } | undefined {
     const found = this.openingAt(at);
     return typeof found === 'string'
       ? undefined
-      : { closures: found.closures, moving: this.leafMoving(at.vehicleId, found.closures) };
+      : {
+          closures: found.closures,
+          leafBusy: this.leafMoving(at.vehicleId, found.closures),
+          vehicleMoving: this.moving(at.vehicleId),
+        };
   }
 
   /**

@@ -220,7 +220,7 @@ describe('a recorded drive', () => {
     expect(replayed.stepper.replayVerificationTick).toBe(recorder.tickCount);
   });
 
-  it('replays presses on a doorway of a moving car, which are refused and open nothing', async () => {
+  it('replays presses on a doorway of a moving car: the tap works its door, and nobody gets out', async () => {
     const game = driveGame();
     game.startRecording();
     const full = charges(game)[0]!;
@@ -238,24 +238,24 @@ describe('a recorded drive', () => {
     const seat = game.session.seat.occupied;
     game.command({ ...doorway, act: 'door' });
     game.command({ ...doorway, act: 'leave' });
-    game.frames(5);
+    game.frames(120);
     expect(speed(game), 'still on the move').toBeGreaterThan(1);
     const { stillMoving } = actionText(registry).vehicleParts;
-    expect(game.refusals, 'both presses were judged, and refused').toEqual([stillMoving, stillMoving]);
+    expect(game.refusals, 'only the way out was refused').toEqual([stillMoving]);
     expect(game.session.seat.occupied, 'still seated').toEqual(seat);
     const openParts = (of: DriveGame): string[] =>
       of.inventory.vehicles
         .get(of.id)!
         .fittings.filter(({ open }) => open)
         .map(({ id }) => id);
-    expect(openParts(game), 'nothing opened').toEqual([]);
+    expect(openParts(game), 'the door opened').not.toEqual([]);
 
     const recorder = game.recording.recorder!;
     const window = await exportWindow(recorder, game.capture());
     const { game: replayed } = await playBack(window);
 
     expect(replayed.stepper.replayVerification).toBe('matched');
-    expect(replayed.refusals, 'the replay judges both, and refuses them alike').toEqual(game.refusals);
+    expect(replayed.refusals, 'the replay judges both alike').toEqual(game.refusals);
     expect(openParts(replayed)).toEqual(openParts(game));
     expect(replayed.session.seat.occupied).toEqual(seat);
     expect(charges(replayed), 'and the replay pays and charges alike').toEqual(charges(game));

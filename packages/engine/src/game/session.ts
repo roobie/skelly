@@ -1691,7 +1691,7 @@ export const createSession = (options: SessionOptions) => {
   let queue = makeQueue();
   /** Starts opening a shut vehicle part or shutting an open one, as handling named by its own verb; returns why not. */
   const queueVehiclePart = (vehicleId: number, fittingId: string, doorway?: SeatDoorway): string | undefined => {
-    const plan = vehicleOpeningPlan(inventory, vehicleId, fittingId);
+    const plan = vehicleOpeningPlan(inventory, vehicleId, fittingId, { onTheMove: doorway !== undefined });
     if (plan.ok) {
       const job = vehiclePartJob(vehicleId, fittingId, doorway);
       queue.enqueueAction(VEHICLE_PART_ACTION, plan.label, plan.durationSimSeconds, job);
@@ -4109,6 +4109,7 @@ export const createSession = (options: SessionOptions) => {
       queue,
       parts: vehicleParts,
       playWorldSound: playNoisyWorldSound,
+      swing: (vehicleId, change, atSimSeconds) => vehicleMotion.swingOpening(vehicleId, change, atSimSeconds),
     });
     registerDownedBodyAction({ queue, player: reachPlayer, actors: actorSystem });
     registerTrapActions({
@@ -4879,7 +4880,7 @@ export const createSession = (options: SessionOptions) => {
         }
         // Every leaf is asked before any is queued, so a refused one does not leave the doorway half worked.
         for (const part of parts) {
-          const plan = vehicleOpeningPlan(inventory, at.vehicleId, part);
+          const plan = vehicleOpeningPlan(inventory, at.vehicleId, part, { onTheMove: true });
           if (!plan.ok) {
             return { refusal: plan.reason };
           }

@@ -561,9 +561,11 @@ driver's seat to reach the brake (`packages/presentation/src/presentation/driver
 
 While the build is moving, nobody gets out and the driver does not leave the wheel; a passenger still changes seats,
 so one in reach of the driver's seat can get back to the brake (`packages/engine/src/game/playerSeat.ts`,
-`PlayerSeat.leave`). Moving is the build's own mark, which holds until the car comes to rest, with no speed below which
-a door opens: stepping out of a slowly rolling car would leave it moving with nobody in it. A car trembling in place
-comes to rest, so nobody is held in a stopped one for good (`packages/engine/src/core/vehicleRest.ts`, `restStep`).
+`PlayerSeat.leave`). The door of the seat's own doorway still works, being something a seated body does without getting
+out; no other handling reaches a moving build's parts. Moving is the build's own mark, which holds until the car comes
+to rest, with no speed below which anyone gets out: stepping out of a slowly rolling car would leave it moving with
+nobody in it. A car trembling in place comes to rest, so nobody is held in a stopped one for good
+(`packages/engine/src/core/vehicleRest.ts`, `restStep`).
 
 A player whose every way is blocked stays in: squeezing past a shut door and kicking out glass are not offered.
 
@@ -587,10 +589,12 @@ test can script what the car does (`packages/engine/src/core/vehicleMotionPort.t
   are published, and takes one step at a time so a car seated and throttled within one frame waits too. A slow stream
   then slows the game rather than changing where the car goes (`packages/engine/src/game/session.ts`,
   `advanceOnPublishedGround`).
-- **It does not change.** Its doors, parts and slotted kit are its shape and its weight, so changing them waits for rest,
-  and so does pouring, taking or using up anything in that kit. A light burning liquid fuel in a slot is the exception
-  and goes on using it, which is accepted because a start reads the shape and weight once, and the fuel one drive burns
-  weighs too little to change how the car goes. The world around it may change, and what it held up as it stood falls
+- **It changes only by a door worked from its seat.** Its parts and slotted kit are its shape and its weight, so
+  changing them waits for rest. A door swung from the seat changes its shape alone, and only where the solver has room
+  for it (`packages/engine/src/game/vehicleMotion.ts`, `VehicleMotion.swingOpening`). Pouring, taking and using up
+  anything in that kit wait for rest too. A light burning liquid fuel in a slot is the exception and goes on using it,
+  which is accepted because a start reads the shape and weight once, and the fuel one drive burns weighs too little to
+  change how the car goes. The world around it may change, and what it held up as it stood falls
   when it leaves.
 - **It always parks.** A dead driver's car gets a bounded time to come to rest, then parks, falling back to the last pose
   something held it up, so no save carries an endless fall and a new character's arrival is not put off for good. A
@@ -796,16 +800,15 @@ its outcome is heard and refused through the door's own `heardSwing`, so the two
 (`packages/engine/src/game/vehiclePartAction.ts`). A parked vehicle has no locks, so reach, the part still being
 fitted, and what stands in its way are all that refuse.
 
-A part is refused shutting while a body stands where it shuts, by the rule about bodies that a building's door shuts
-by too, so the two cannot disagree about who is in the way (`packages/engine/src/core/blockEntities.ts`,
-`bodyInTheWay`). Opening is refused too when the swing meets terrain, a wall, another vehicle or a body, because only
-the end states are simulated and a door would otherwise open through a post it could never pass. The vehicle's own body
-never stops its parts, since
-a door is built to clear its own frame. A part is in the way only where its drawn pieces are, or another vehicle
-parked beside it could keep a door shut across a gap a player can see. Looks alone would pass a thin shape between
-them, so each stretch of the swing is judged with a margin covering all its travel and halved while anything comes within
-it (`packages/engine/src/core/vehicleProjection.ts`, `vehiclePartSweep`). Shutting a part is checked against bodies
-alone; a building's door also heeds furniture and vehicles.
+A part is refused, opening or shutting, when its swing meets a body, terrain, furniture or another vehicle, because
+only the end states are simulated and a door would otherwise pass through a post. Bodies are judged by the rule a
+building's door shuts by, so the two cannot disagree about who is in the way
+(`packages/engine/src/core/blockEntities.ts`, `bodyInTheWay`). What the part already rests against it may only draw
+off, or a door the car came to rest against could never shut again. The vehicle's own body never stops its parts, since
+a door is built to clear its own frame. A part is in the way only where its drawn pieces are, or another vehicle parked
+beside it could keep a door shut across a gap a player can see. Looks alone would pass a thin shape between them, so
+each stretch of the swing is judged with a margin covering all its travel and halved while anything comes within it
+(`packages/engine/src/core/vehicleProjection.ts`, `vehiclePartSweep`).
 
 ### Wheels turn at their own rate
 

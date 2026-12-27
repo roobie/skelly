@@ -1018,7 +1018,7 @@ export class VehicleInstances {
    * `takes` is shown the build as it would be before anything changes, for what else must take on its shape, and by
    * returning a reason refuses the whole change, which is returned.
    */
-  swingOpen(
+  swingOpen<Refusal extends string = never>(
     registry: Registry,
     id: number,
     {
@@ -1028,10 +1028,10 @@ export class VehicleInstances {
     }: {
       readonly fittingId: string;
       readonly open: boolean;
-      readonly takes?: (next: VehicleInstance) => string | undefined;
+      readonly takes?: (next: VehicleInstance) => Refusal | undefined;
     },
     atSimSeconds: number,
-  ): string | undefined {
+  ): Refusal | undefined {
     const next = this.withOpen(id, fittingId, open);
     const publish = this.prepared(registry, id, next);
     const was = this.store.get(id)!.fittings.find((fitting) => fitting.id === fittingId)!;

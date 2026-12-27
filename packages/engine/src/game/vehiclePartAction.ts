@@ -16,6 +16,7 @@ import type { VehicleParts } from '../core/vehicleParts.ts';
 import { vehiclePartSweep } from '../core/vehicleProjection.ts';
 import { type DoorActionOptions, heardSwing } from './doorAction.ts';
 import type { SeatDoorway } from './playerSeat.ts';
+import type { VehicleMotion } from './vehicleMotion.ts';
 
 export const VEHICLE_PART_ACTION = 'vehicle.part';
 
@@ -74,6 +75,8 @@ export interface VehiclePartActionOptions extends Pick<DoorActionOptions, 'playe
   readonly standingPieces: (bounds: ModelBox, exceptVehicleId: number) => readonly ConvexPiece[];
   /** The parts that shut a doorway of the occupied seat, or none where the player no longer sits to work it. */
   readonly seatClosures: (at: SeatDoorway) => readonly string[] | undefined;
+  /** Makes the change once it is judged; see `VehicleMotion.swingOpening`. */
+  readonly swing: VehicleMotion['swingOpening'];
 }
 
 /**
@@ -132,7 +135,7 @@ type VehiclePartVerdict =
  * The one answer the operation acts on. The whole way between shut and open is looked along, either way: a body
  * anywhere on it refuses, and so does anything solid the part would have to pass through; one it already rests against
  * it may only draw off. Handling queued from a seat through `doorway` holds only while the player still sits there and
- * the part still shuts that doorway.
+ * the part still shuts that doorway, and only such handling works a car under way, judged where the car is now.
  */
 export const judgeVehiclePart = (
   world: VehiclePartWorld,
@@ -141,12 +144,13 @@ export const judgeVehiclePart = (
   doorway?: SeatDoorway,
 ): VehiclePartVerdict => {
   const { inventory, blockSize, standingPieces, seatClosures, player, others } = world;
-  const plan = vehicleOpeningPlan(inventory, vehicleId, fittingId);
+  const ofSeat = doorway !== undefined && seatClosures(doorway)?.includes(fittingId) === true;
+  const plan = vehicleOpeningPlan(inventory, vehicleId, fittingId, { onTheMove: ofSeat });
   if (!plan.ok) {
     return { ...plan, struck: false };
   }
   const { registry, vehicles } = inventory;
-  if (doorway && !seatClosures(doorway)?.includes(fittingId)) {
+  if (doorway && !ofSeat) {
     return { ok: false, reason: actionText(registry).common.gone, struck: false };
   }
   // What a part is solid with is its pieces, as for every body that meets them.
@@ -169,7 +173,7 @@ export const judgeVehiclePart = (
  * or was blocked meanwhile refuses.
  */
 export const registerVehiclePartAction = (options: VehiclePartActionOptions): void => {
-  const { queue, inventory, parts, playWorldSound } = options;
+  const { queue, inventory, parts, playWorldSound, swing } = options;
   queue.registerAction(VEHICLE_PART_ACTION, (params) => {
     const { vehicleId, fittingId } = params;
     if (typeof vehicleId !== 'number' || !Number.isSafeInteger(vehicleId) || typeof fittingId !== 'string') {
@@ -184,12 +188,12 @@ export const registerVehiclePartAction = (options: VehiclePartActionOptions): vo
     if (!verdict.ok) {
       return heardSwing(playWorldSound, at, { refusal: verdict.reason });
     }
-    inventory.vehicles.swingOpen(
-      inventory.registry,
-      vehicleId,
-      { fittingId, open: verdict.opening },
-      inventory.simTimestamp(),
-    );
+    const refused = swing(vehicleId, { fittingId, open: verdict.opening }, inventory.simTimestamp());
+    if (refused) {
+      const { stillMoving, inTheWay } = actionText(inventory.registry).vehicleParts;
+      const refusal = refused === 'inTheWay' ? inTheWay.other : stillMoving;
+      return heardSwing(playWorldSound, at, { refusal });
+    }
     return heardSwing(playWorldSound, at, { sound: verdict.sound });
   });
 };
