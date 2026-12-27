@@ -1,3 +1,4 @@
+import { rayBoxEntry } from '@skelly/engine/internal/core/actorRegions.ts';
 import type { SightLine } from '@skelly/engine/internal/core/actorSystem.ts';
 import { BlockEntities } from '@skelly/engine/internal/core/blockEntities.ts';
 import { bodyCentre } from '@skelly/engine/internal/core/explosive.ts';
@@ -22,6 +23,16 @@ registry.furniture.set(UNEVEN_TURRET, {
   ...even,
   id: UNEVEN_TURRET,
   turret: { ...even.turret!, intervalSimSeconds: UNEVEN_INTERVAL },
+});
+
+const SIDE_TURRET = 'fixture_side_turret';
+/** Far enough out that the gun's line and a line from the turn centre pass well apart. */
+const OFFSET = 2;
+registry.furniture.set(SIDE_TURRET, {
+  ...even,
+  id: SIDE_TURRET,
+  size: [5, 3, 5],
+  turret: { ...even.turret!, pivot: [2.5, 2.5, 2.5], trunnionRightBlocks: OFFSET },
 });
 
 const bodyAt = (pos: Vec3): Body => ({ pos, vel: [0, 0, 0], halfWidth: 0.6, height: 3.4, onGround: true });
@@ -49,7 +60,7 @@ const range = ({ type = TURRET, facing = 'n', tip }: Placing = {}, origins: Vec3
   const shot: { id: number; time: number }[] = [];
   const origin: { sight: Vec3[]; fire: Vec3[] } = { sight: [], fire: [] };
   /** What each shot was given to fly. */
-  const flown: SightLine[] = [];
+  const flown: Omit<SightLine, 'origin'>[] = [];
   const player = bodyAt([100, 0, 100]);
   /** What a case changes while it runs: where an enemy shows, what a shot meets and what a shot does. */
   const world = {
@@ -60,6 +71,8 @@ const range = ({ type = TURRET, facing = 'n', tip }: Placing = {}, origins: Vec3
     onFire: (_id: number): void => undefined,
     /** The line a look walks, where a case sets one; else the line to the point shown. */
     line: undefined as SightLine | undefined,
+    /** Boxes in the air that hide whatever a line reaches through them. */
+    blocks: [] as { centre: Vec3; half: number }[],
   };
   let time = 0;
   let aimedAt = 0;
@@ -73,15 +86,30 @@ const range = ({ type = TURRET, facing = 'n', tip }: Placing = {}, origins: Vec3
     powered: () => world.powered,
     enemies: () => enemies,
     enemy: (id) => enemies.get(id),
-    sight: (from, id, { admits }) => {
-      origin.sight.push(from);
-      if (hidden.has(id) || !enemies.has(id) || !admits!(world.point(id))) {
+    sight: (viewpoint, id, { admits }) => {
+      const from = enemies.has(id) ? viewpoint(world.point(id)) : undefined;
+      if (from) {
+        origin.sight.push(from);
+      }
+      if (!from || hidden.has(id) || !admits!(world.point(id))) {
+        return;
+      }
+      const to = world.point(id).map((value, axis) => value - from[axis]!) as Vec3;
+      const distance = Math.hypot(...to);
+      const direction = to.map((value) => value / distance) as Vec3;
+      const blocked = world.blocks.some(({ centre, half }) => {
+        const entry = rayBoxEntry(from.map((value, axis) => value - centre[axis]!) as Vec3, direction, [
+          half,
+          half,
+          half,
+        ]);
+        return entry !== undefined && entry <= distance;
+      });
+      if (blocked) {
         return;
       }
       aimedAt = id;
-      const to = world.point(id).map((value, axis) => value - from[axis]!) as Vec3;
-      const distance = Math.hypot(...to);
-      return world.line ?? { direction: to.map((value) => value / distance) as Vec3, distance };
+      return world.line ?? { origin: from, direction, distance };
     },
     fire: ({ from, direction, rangeBlocks }) => {
       origin.fire.push(from);
@@ -213,11 +241,16 @@ describe('the line a turret looks and fires along', () => {
     // diagonal that decides which of two cells a shot enters first.
     const yard = range({}, [[1000, 0, 0]]);
     yard.add(1, [1004.5, 0, -3.5]);
-    const line: SightLine = { direction: [Math.SQRT1_2, 0, -Math.SQRT1_2], distance: 3.7 * Math.SQRT2 };
+    const line: SightLine = {
+      origin: yard.pivot as Vec3,
+      direction: [Math.SQRT1_2, 0, -Math.SQRT1_2],
+      distance: 3.7 * Math.SQRT2,
+    };
     yard.world.line = line;
     yard.run(3);
     expect(yard.flown.length).toBeGreaterThan(0);
-    expect(yard.flown.at(-1)).toEqual(line);
+    expect(yard.flown.at(-1)).toEqual({ direction: line.direction, distance: line.distance });
+    expect(yard.origin.fire.at(-1)).toEqual(line.origin);
   });
 
   it('leaves an enemy that shows only outside the wedge, though its middle is inside', () => {
@@ -227,6 +260,74 @@ describe('the line a turret looks and fires along', () => {
     yard.run(3);
     expect(yard.shot).toEqual([]);
     expect(yard.origin.sight.length).toBeGreaterThan(0);
+  });
+});
+
+describe('a gun that stands beside the turn centre', () => {
+  /** A point `ahead` and `right` of the turn centre, level with it, on a turret that faces north. */
+  const at = (pivot: readonly number[], ahead: number, right: number): Vec3 => [
+    pivot[0]! + right,
+    pivot[1]!,
+    pivot[2]! - ahead,
+  ];
+
+  it.each([
+    ['left', -6],
+    ['right', 8],
+  ])(
+    'passes its shot through the trunnion the head carries there and through the aim point, off to the %s',
+    (_, right) => {
+      const yard = range({ type: SIDE_TURRET });
+      yard.place(1, { ahead: 10, right });
+      const shot = yard.run(3)[0]!;
+      const { yaw } = yard.pieces[0]!.turret!;
+      const trunnion = at(yard.pivot, -OFFSET * Math.sin(yaw), OFFSET * Math.cos(yaw));
+      const target = at(yard.pivot, 10, right);
+      const origin = yard.origin.fire.at(-1)!;
+      const direction = shot.to.map((value, axis) => value - origin[axis]!);
+      for (let axis = 0; axis < 3; axis++) {
+        expect(origin[axis]).toBeCloseTo(trunnion[axis]!, 9);
+        expect(shot.to[axis]).toBeCloseTo(target[axis]!, 9);
+      }
+      // The head's own axis: along its yaw, with the trunnion square to it.
+      expect(Math.atan2(direction[0]!, -direction[2]!)).toBeCloseTo(yaw, 9);
+    },
+  );
+
+  // A target straight down the gun's line at rest, and a place on that line or on the turn centre's line to it.
+  const onGunLine = { ahead: 6, right: OFFSET };
+  const onCentreLine = { ahead: 6, right: (OFFSET * 6) / 16 };
+  const shots = (arrange: (yard: ReturnType<typeof range>) => void) => {
+    const yard = range({ type: SIDE_TURRET });
+    yard.place(1, { ahead: 16, right: OFFSET });
+    arrange(yard);
+    yard.run(3);
+    return yard.shot.length;
+  };
+
+  it('is stopped by what hides the target from the trunnion, not by what hides it from the turn centre', () => {
+    const blocking = ({ ahead, right }: { ahead: number; right: number }) =>
+      shots((yard) => yard.world.blocks.push({ centre: at(yard.pivot, ahead, right), half: 0.2 }));
+    expect(blocking(onGunLine)).toBe(0);
+    expect(blocking(onCentreLine)).toBeGreaterThan(0);
+  });
+
+  it('holds fire for a player in the trunnion’s line, not for one in the turn centre’s', () => {
+    // The player is wide, so each stands far enough to its own side to be clear of the other line.
+    const standing = (right: number) =>
+      shots((yard) => {
+        yard.player.pos = [yard.pivot[0]! + right, 0, yard.pivot[2]! - 6];
+      });
+    expect(standing(OFFSET + 1)).toBe(0);
+    expect(standing(0)).toBeGreaterThan(0);
+  });
+
+  it('leaves alone what is nearer the turn axis than the gun is, its head never leaving rest', () => {
+    const yard = range({ type: SIDE_TURRET });
+    yard.add(1, [yard.pivot[0]!, 0, yard.pivot[2]! - OFFSET / 2]);
+    yard.run(3);
+    expect(yard.shot).toEqual([]);
+    expect(yard.pieces[0]!.turret).toBeUndefined();
   });
 });
 

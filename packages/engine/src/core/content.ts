@@ -10,7 +10,7 @@ import { checkActorOutfits } from './actorOutfits.ts';
 import { actorWearFrame } from './actorWearFit.ts';
 import { aftermathIssues } from './aftermathOdds.ts';
 import { authoredLayoutIssues } from './authoredLayout.ts';
-import { boardingFits } from './blockEntities.ts';
+import { boardingFits, restingGunhouse } from './blockEntities.ts';
 import { isFullCube } from './blockShape.ts';
 import { buildingBriefIssues } from './buildingBriefs.ts';
 import type { BundleAdmission } from './bundleAdmission.ts';
@@ -2711,6 +2711,23 @@ const checkFurnitureTurret = (registry: Registry, furniture: FurnitureDef, repor
   }
   if (turret.pivot.some((value, axis) => value > furniture.size[axis]!)) {
     report('furniture', furniture.id, '.turret.pivot', 'must stay within the furniture size');
+  }
+  // A gun that swung out of its piece could look from past a wall.
+  const reach = Math.abs(turret.trunnionRightBlocks);
+  if ([0, 2].some((axis) => turret.pivot[axis]! < reach || turret.pivot[axis]! + reach > furniture.size[axis]!)) {
+    report('furniture', furniture.id, '.turret.trunnionRightBlocks', 'must stay within the furniture size all round');
+  }
+  // It is cover, and nothing finds a piece in a cell that is not its own. A box flush with a face may round past it.
+  const outside = restingGunhouse(furniture).some(({ position, size }) =>
+    position.some((from, axis) => from < -1e-9 || from + size[axis]! > furniture.size[axis]! + 1e-9),
+  );
+  if (outside) {
+    report(
+      'furniture',
+      furniture.id,
+      '.power.instruments.yoke',
+      'must stay within the furniture size as the head rests',
+    );
   }
 };
 

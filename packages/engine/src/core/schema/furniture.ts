@@ -53,7 +53,12 @@ const Elevation = pipe(NonNegative, maxValue(90, 'must be at most 90 degrees'));
 const TurretSchema = strictObject({
   /** The point the head turns about, in the piece's cell coordinates like `shape`. */
   pivot: tuple([NonNegative, NonNegative, NonNegative]),
-  /** How far along the line of aim the beam is drawn and heard from; the head looks and fires from its pivot. */
+  /**
+   * How far to the right of the pivot the gun's trunnion is, negative to the left; the head's yaw carries it round.
+   * It looks and fires from there.
+   */
+  trunnionRightBlocks: FiniteBlocks,
+  /** How far along the line of aim from the trunnion the beam is drawn and heard from. */
   lensBlocks: NonNegative,
   rangeMetres: Positive,
   /** What it watches, about the piece's front. */
