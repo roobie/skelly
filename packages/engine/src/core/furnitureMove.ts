@@ -175,6 +175,8 @@ export const furnitureMoveStamina = (
 class Shadow {
   /** A cell the move fills or empties; `null` is emptied. */
   private readonly changed = new Map<string, { entity: BlockEntity; solid: boolean } | null>();
+  /** Windows the move takes away: an open or broken one fills no cell, so emptying its cells would miss its frame. */
+  private readonly leftWindows = new Set<BlockEntity>();
   private readonly terrainSolid: SolidAt;
   private readonly entities: BlockEntities;
   private readonly readBox: FurnitureMover['readBox'];
@@ -201,6 +203,9 @@ class Shadow {
             .map(key),
         )
       : undefined;
+    if (!solid && entity.window) {
+      this.leftWindows.add(entity);
+    }
     for (const cell of boxCells(pos, entity.size)) {
       if (solid) {
         const original = cell.map((axis, i) => axis - pos[i]! + entity.pos[i]!) as Vec3;
@@ -220,8 +225,16 @@ class Shadow {
     const changed = this.changed.get(key(cell));
     return (
       this.terrainSolid(cell[0], cell[1], cell[2]) ||
-      (changed === undefined ? this.entities.isSolid(cell[0], cell[1], cell[2]) : changed?.solid === true)
+      (changed === undefined ? this.standingSolid(cell) : changed?.solid === true)
     );
+  }
+
+  /** What stands in a cell the move has not touched, without the frame of a window it takes away. */
+  private standingSolid([x, y, z]: Readonly<Vec3>): boolean {
+    const window = this.entities.windowCollisionAt(x, y, z);
+    return window && this.leftWindows.has(window)
+      ? this.entities.nonWindowSolid(x, y, z)
+      : this.entities.isSolid(x, y, z);
   }
 
   free(pos: Readonly<Vec3>, size: Readonly<Vec3>): boolean {
@@ -863,9 +876,12 @@ export const planRuin = (
   {
     drops = [],
     supportLosses = [],
+    burying,
   }: {
     drops?: readonly RuinDrop[];
     supportLosses?: readonly FaceSupportLoss[];
+    /** Cells whose piles stay, to be buried by what falls, and need no room elsewhere. */
+    burying?: readonly Readonly<Vec3>[];
   } = {},
 ): RuinPlan | undefined => {
   const { inventory } = mover;
@@ -922,9 +938,9 @@ export const planRuin = (
     pos: [fallen.pos[0], y, fallen.pos[2]] as Vec3,
     size: fallen.size,
   }));
-  const piles = [...new Set([...affectedPiles, ...pilesOver(inventory, [...left, ...landed])])].sort((a, b) =>
-    cellOrder(a.pos, b.pos),
-  );
+  const piles = [...new Set([...affectedPiles, ...pilesOver(inventory, [...left, ...landed])])]
+    .filter(({ pos }) => !burying?.some((cell) => cell.every((value, axis) => value === pos[axis])))
+    .sort((a, b) => cellOrder(a.pos, b.pos));
   const moves = resettlePiles(mover, shadow, piles, { loose });
   if (!moves) {
     return undefined;

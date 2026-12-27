@@ -66,7 +66,8 @@ first content loop (#2003) is the trigger to prove it. The first gated assemblie
 still allows an assembly to export a pair of gates, because an internal road is a slot with
 two ports, joined locally and re-exported as gates, so exported pairs cost no engine work
 and wait only on content. The site's start stands just outside its start ask's outgoing road gate, facing
-along the road, so the player opens the game standing on it. The transitions are
+along the road, so the player opens the game standing on it. A start may instead stand facing inward, for a start
+about what is behind the gate or past the door, such as a tower's ladder. The transitions are
 authored pieces and the stretch between them is a layout track, so terrain, vegetation
 and paper maps treat the whole road as one surface. See
 `packages/engine/src/core/schema/scenarios.ts`, `SiteLinkSchema`;

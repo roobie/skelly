@@ -270,7 +270,8 @@ export function contractorsDepot(id: string, styles: string[]): Site {
           W: t.window(),
           F: t.fence,
           C: t.column(6),
-          H: t.outdoors(t.thing('site_hulk_crane_truck', 4, 'e')),
+          // A crane truck is the contractor's pickup: the pickup blueprint is a bed with no cab (#2310).
+          H: t.outdoors(t.vehicle('hoist', 5, 'n', 'roadside')),
           K: t.outdoors(t.stocked('site_skip', 3, 'site_construction_stock', 'e')),
           q: t.outdoors(t.stocked('site_pallet_stack', 3, 'building_materials')),
           b: boards,

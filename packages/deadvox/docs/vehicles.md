@@ -721,9 +721,8 @@ car they can do to it. The state is a content row that holds the chances, and th
 world's seed and the placement's key; see `packages/engine/src/core/vehicleState.ts`, `drawVehicleState`. The sites'
 states are rows of `packages/mods/skelly.ground-vehicles/vehicles.jsonnet`, `vehicleStates`.
 
-The hulk pieces of `packages/deadvox/mods/skelly.deadvox.work-sites/site-furniture.jsonnet` and the stripped car of
-`packages/deadvox/mods/skelly.deadvox.buildings/furniture-workshop.jsonnet` are not wrecks but furniture with a vehicle's
-look, until #2732's site work replaces them.
+The Gauntlet's wrecks are not yet these but furniture with a vehicle's look, until #2732 replaces them; see
+`packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.city/gauntlet-city.libsonnet`, `cars`.
 
 - **The save holds the state's name, not the parts,** so a site full of wrecks costs a save next to nothing until the
   player changes one.

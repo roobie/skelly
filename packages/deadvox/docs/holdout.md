@@ -181,6 +181,19 @@ until #1128 accepts its first item, so until then it rolls the same stock as the
 `mods/skelly.deadvox.scenario.holdout/holdout-military-complex.libsonnet`. To review it by eye, use
 `mods/skelly.deadvox.scenario.holdout.military-complex-look/README.md`, "Holdout military complex look".
 
+Two guard towers stand on the complex's perimeter, one in the corner over the main gate and one by the arms fence,
+because a garrison watches its gate and its arms, and they give a besieged player a place to fight from. Only the
+player climbs a ladder, and the cab stands above a leaper's jump, its floor and sill walls blocking acid's line from
+the ground round it. It is no refuge to wait in: a horde that notices the player up there goes for its steel legs,
+and the tower falls with the last of them (`DESIGN.md`, "Hordes at a tower's legs"). Its legs and cab posts fall
+as loose scrap, because rubble bears weight and would hold the cab up where it stood. A crowd is needed to hurt a
+leg, so the player holds the tower by thinning it, firing down through the open hatch, the floor's one opening.
+The hatch is worked by hand: the player can shut it behind them. The cab's casement windows stay: closed they stop shots, open they let the player
+shoot out, or crouch through and drop, a way out that costs the fall. Its floodlight starts dark, so lighting a corner of the camp is work the player chooses, by cabling
+it. The towers stand in from the fence, leaving the strip inside the perimeter clear to walk. See
+`mods/skelly.deadvox.scenario.holdout/guard-tower.content.ts`; to judge them against enemies, use
+`mods/skelly.deadvox.scenario.holdout.tower-encounter/README.md`, "Holdout tower encounter".
+
 The research campus is an institute's grounds behind a chain-link fence, quieter and stranger than the
 complex: few occupants, mostly its own staff, and what the laboratories let out. Its plan follows
 research stations and containment laboratories: zones of rising hazard from the gate inwards, with the

@@ -785,9 +785,9 @@ as cellar rooms for the brief because their floor lies below the ground storey's
 beds, a laboratory's benches, a yard a crane truck turns in. A plan shared between trades
 fitted none of them, so every site draws its own storeys; see
 `mods/skelly.deadvox.work-sites/site-kit.ts`, `site`. Fittings no other pack has, the
-plant, stock piles and wrecks of the trades, are the pack's own; a wreck is a released vehicle
-with what a stripper takes first removed, keeping its wheels and everything they carry, so no
-kept part hangs in the air; see `mods/skelly.deadvox.work-sites/site-furniture.jsonnet`.
+plant and stock piles of the trades, are the pack's own. A wreck is no fitting but a vehicle
+the plan parks, so whatever a player can do to a car they can do to it; see
+`docs/vehicles.md`, "Wrecks".
 
 **A brief describes a building, not a trade.** A lock-up store and a depot are built the same
 whoever stocks them, so several sites answer one brief and the brief's program names rooms any

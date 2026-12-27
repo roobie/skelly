@@ -213,7 +213,7 @@ export const sites: Site[] = [
           D: t.door(),
           W: t.window(),
           // No pickup wreck: its blueprint is a bed with no cab, chassis or wheels (#2310), so the staff car is a hatchback.
-          H: { ...t.outdoors(t.thing('site_hulk_hatchback', 3, 'e')), pad: true },
+          H: { ...t.outdoors(t.vehicle('hatchback', 3, 'n', 'roadside')), pad: true },
           B: t.outdoors(t.thing('medical_bin_enclosure', 2)),
           t: t.desk('medical_filler'),
           K: t.thing('medical_card_file', 2),
@@ -232,8 +232,8 @@ export const sites: Site[] = [
         plan: [
           ',,,,,,,,,,,,,,,::::,,,,,,,,,,,,,,,',
           ',,,,,,,,,,,,,,,;;;;,,,,,,,,,,,,,,,',
-          ',,,,,,,,,,,,,,,;;;;,,,,,,,,,,,,,,,',
           ',,,++++++++++,,;;;;,,,,,,,,,,,,,,,',
+          ',,,HHHHHHHHH+,,;;;;,,,,,,,,,,,,,,,',
           ',,,HHHHHHHHH+,,;;;;,,,,,,,,,,,,,,,',
           ',,,HHHHHHHHH+,,;;;;,,,,,,,,,,,,,,,',
           ',,,HHHHHHHHH+,,;;;;,,,,,,,,,,,,,,,',

@@ -6,7 +6,14 @@ import { claimed } from './capabilities.ts';
 import type { createColumnSupply } from './columnSupply.ts';
 import type { Registry } from './content.ts';
 import { CHUNK, toChunk, type Vec3 } from './coords.ts';
-import { commitRuin, type FurnitureMover, fallingBoxRefusal, hungOnTerrain, planRuin } from './furnitureMove.ts';
+import {
+  commitRuin,
+  type FurnitureMover,
+  fallingBoxRefusal,
+  hungOnTerrain,
+  planRuin,
+  type RuinPlan,
+} from './furnitureMove.ts';
 import { blockBreakYields, blockFallResult, rubbleBlockIds } from './rubble.ts';
 import type { BlockMaterialDef } from './schema.ts';
 import { createSupport, terrainSupportView } from './structureSupport.ts';
@@ -110,23 +117,33 @@ const provisionalMover = ({ terrain, supply, mover, obstructed }: TerrainStrike,
   },
 });
 
-const floorLossRoots = (mover: FurnitureMover, above: Vec3): BlockEntity[] => {
+/** Whether anything under a piece's footprint still carries it. */
+const restsOnSomething = (mover: FurnitureMover, piece: BlockEntity): boolean => {
   const { entities } = mover.inventory;
-  const piece = entities.filling(...above);
-  if (!piece || piece.pos[1] !== above[1]) {
-    return [];
-  }
   mover.readBox?.(piece.pos, piece.size);
   const [x0, y0, z0] = piece.pos;
   const [width, , depth] = piece.size;
   for (let x = x0; x < x0 + width; x++) {
     for (let z = z0; z < z0 + depth; z++) {
-      if (mover.terrainSolid(x, y0 - 1, z) || entities.filling(x, y0 - 1, z)) {
-        return [];
+      const under = [x, y0 - 1, z] as const;
+      if (mover.terrainSolid(...under) || entities.filling(...under) || (piece.window && entities.windowAt(...under))) {
+        return true;
       }
     }
   }
-  return [piece];
+  return false;
+};
+
+/**
+ * What loses its floor with a cell: the piece filling the cell above, and a window fitted there, which goes with the
+ * wall under it whether or not its pane and sash leave the cell open.
+ */
+const floorLossRoots = (mover: FurnitureMover, above: Vec3): BlockEntity[] => {
+  const { entities } = mover.inventory;
+  return [...new Set([entities.filling(...above), entities.windowAt(...above)])].filter(
+    (piece): piece is BlockEntity =>
+      piece !== undefined && piece.pos[1] === above[1] && !restsOnSomething(mover, piece),
+  );
 };
 
 /** What stood on cells that have stopped holding anything, as under a vehicle that has driven off, falls. */
@@ -176,10 +193,19 @@ const preStrikeRefusal = (
  */
 export type StrikeOrigin = 'work' | 'force';
 
+/** A blow that may land beside others, whose sum its material is then asked about. */
+export type CrowdBlow = Blow & { readonly together?: readonly Blow[] };
+
+/** What a single blow needs besides an event's context. */
+type BlowContext = TerrainEventContext & {
+  /** Whether a projection reading this column would furnish nothing. Power is brought to now first, as for one. */
+  readonly takenIn: (cx: number, cz: number) => boolean;
+};
+
 export const strikeTerrain = (
-  context: TerrainEventContext,
+  context: BlowContext,
   cell: Vec3,
-  blow: Blow,
+  blow: CrowdBlow,
   origin: StrikeOrigin,
 ): TerrainStrikeResult | undefined => {
   const { terrain, mover } = context;
@@ -194,20 +220,32 @@ export const strikeTerrain = (
   if (refusal) {
     return refusal;
   }
-  const bash = bashBlock({ material, damage: world.blockDamage.get(cell)?.damage ?? 0 }, blow);
+  const bash = bashBlock(
+    { material, damage: world.blockDamage.get(cell)?.damage ?? 0 },
+    blow,
+    blow.together,
+    // Blows that come together at a leg are a siege's, which its own durability holds against.
+    blow.together && block.siegeLeg?.durability,
+  );
   if (bash.outcome === 'resisted') {
     return { outcome: 'resisted', recordedDamage: false, destroyed: [], edited: [] };
   }
-  const supply = context.project();
-  const ensure = (cx: number, cz: number): void => terrain.ensureColumn(cx, cz);
-  supply.readColumn(toChunk(cell[0]), toChunk(cell[2]));
   if (bash.outcome === 'damaged') {
-    supply.publish(supply.revision, ensure, () => {
+    const record = (): undefined => {
       world.blockDamage.record(terrain, registry, cell, bash.damage);
-    });
+    };
+    const [cx, cz] = [toChunk(cell[0]), toChunk(cell[2])];
+    // A projection copies every owner, which would buy nothing here: there is no supply for it to publish.
+    if (context.takenIn(cx, cz)) {
+      record();
+    } else {
+      const supply = context.project();
+      supply.readColumn(cx, cz);
+      supply.publish(supply.revision, (x, z) => terrain.ensureColumn(x, z), record);
+    }
     return { outcome: 'damaged', recordedDamage: true, destroyed: [], edited: [] };
   }
-  return breakCell({ ...context, supply }, cell, {
+  return breakCell({ ...context, supply: context.project() }, cell, {
     origin,
     yields: blockBreakYields(registry, block),
     damage: bash.damage,
@@ -327,6 +365,26 @@ const fallCell = (
   return { destroyed: broken.destroyed, edited: broken.edited, fell: broken.outcome === 'broken' };
 };
 
+/**
+ * The ruin that makes way for a fall, and the cells whose piles it buries. A fall never stops for want of room: with
+ * none to ruin what it passes, it breaks only what stands where it lands; with none for the pile it carries either,
+ * that pile is buried there with it.
+ */
+const fallPlan = (
+  ruinOf: (cells: readonly Vec3[], burying: readonly Vec3[]) => RuinPlan | null | undefined,
+  path: readonly Vec3[],
+  landing: Vec3,
+  above: Vec3,
+): { plan: RuinPlan | null | undefined; buried: readonly Vec3[] } => {
+  const through = ruinOf(path, [landing]);
+  const plan = through === undefined ? ruinOf([landing], [landing]) : through;
+  if (plan !== undefined) {
+    return { plan, buried: [landing] };
+  }
+  const buried = [landing, above];
+  return { plan: ruinOf([landing], buried), buried };
+};
+
 const fallBlock = (
   context: TerrainEventContext,
   cell: Vec3,
@@ -352,11 +410,9 @@ const fallBlock = (
       if (fallingBoxRefusal(clearing, landing, [1, cell[1] - landing[1] + 1, 1])) {
         return stopped;
       }
-      const roots = [
-        clearing.inventory.entities.filling(...landing),
-        ...floorLossRoots(clearing, [cell[0], cell[1] + 1, cell[2]]),
-        ...hostLossRoots(clearing, [cell[0], cell[1] - 1, cell[2]]),
-      ].filter((root): root is BlockEntity => root !== undefined);
+      const above: Vec3 = [cell[0], cell[1] + 1, cell[2]];
+      const unheld = [...floorLossRoots(clearing, above), ...hostLossRoots(clearing, [cell[0], cell[1] - 1, cell[2]])];
+      const pile = clearing.inventory.pileAt(above);
       const landed = provisionalMover(
         {
           ...strike,
@@ -365,9 +421,28 @@ const fallBlock = (
         },
         cell,
       );
-      const needsRuin = roots.length > 0 || clearing.inventory.mountsOn({ kind: 'cell', cell }).length > 0;
-      const plan = needsRuin ? planRuin(landed, roots, [], { supportLosses: [{ kind: 'cell', cell }] }) : undefined;
-      if (needsRuin && !plan) {
+      /**
+       * The ruin of what stands in `cells` with what lost its hold; null for nothing to ruin, undefined for no room.
+       * The piles of the `burying` cells are left where they are and need no room.
+       */
+      const ruinOf = (cells: readonly Vec3[], burying: readonly Vec3[]) => {
+        const { entities } = clearing.inventory;
+        const roots = [
+          // Also an open window: rubble left standing in its opening leaves its later ruin nowhere to drop to.
+          ...cells.flatMap((at) => [entities.filling(...at), entities.windowAt(...at)]),
+          ...unheld,
+        ].filter((root): root is BlockEntity => root !== undefined);
+        const moving = pile && !burying.includes(above) ? [pile] : [];
+        return roots.length > 0 || moving.length > 0 || clearing.inventory.mountsOn({ kind: 'cell', cell }).length > 0
+          ? planRuin(landed, roots, moving, { supportLosses: [{ kind: 'cell', cell }], burying })
+          : null;
+      };
+      const path = Array.from(
+        { length: cell[1] - landing[1] + 1 },
+        (_, up): Vec3 => [landing[0], landing[1] + up, landing[2]],
+      );
+      const { plan, buried } = fallPlan(ruinOf, path, landing, above);
+      if (plan === undefined) {
         return stopped;
       }
       let destroyed: BlockEntity[] = [];
@@ -379,10 +454,10 @@ const fallBlock = (
         followBurial(mover, cell, landing);
         const block = terrain.world.getBlock(...cell);
         const carried = terrain.world.rubble.release(cell);
-        const buried = live.buryPile(landing);
+        const piled = buried.flatMap((at) => live.buryPile(at));
         edited = terrain.world.setBlock(...cell, 0);
         edited.push(...terrain.world.setBlock(...landing, rubbleId));
-        terrain.world.rubble.bury(landing, [...carried, ...buried]);
+        terrain.world.rubble.bury(landing, [...carried, ...piled]);
         terrain.world.falls.emit({ kind: 'terrain', block, from: [...cell], to: [...landing] });
       });
       return { destroyed: [...impact.destroyed, ...destroyed], edited: [...impact.edited, ...edited], fell: true };

@@ -3,7 +3,7 @@ import { packManifest } from '../../../../../tools/content/lib/pack-manifest.ts'
 export default packManifest({
   id: 'skelly.deadvox.scenario.holdout',
   tier: 'scenario',
-  content: ['holdout', 'campus-workshop', 'wood-lot', 'industrial-estate', 'farmstead'],
+  content: ['holdout', 'campus-workshop', 'wood-lot', 'industrial-estate', 'farmstead', 'guard-tower'],
   dependencies: [
     'skelly.basic-recipes',
     'skelly.building-blocks',

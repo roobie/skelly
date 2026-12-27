@@ -1,19 +1,23 @@
 // Holdout's large sites: each compound is shut with its gates closed, closes each barrier inside it but at its
-// openings, and has every building reachable through each gate alone; each takes one whole fill cell of the land a
-// seed composes; and each great prize stands once in every run, in its large site, and ranks a tier above the site's
-// other buildings. Why a large site is a compound: `docs/holdout.md`, "Large sites".
+// openings, and has every building reachable through each gate alone; the military complex keeps the strip inside its
+// perimeter clear and its guard towers can be climbed; each compound takes one whole fill cell of the land a seed
+// composes; and each great prize stands once in every run, in its large site, and ranks a tier above the site's other
+// buildings. Why a large site is a compound: `docs/holdout.md`, "Large sites".
 import { buildingFootprint, placementOf } from '@skelly/engine/internal/core/authoredPlacement.ts';
 import { composeLayout } from '@skelly/engine/internal/core/composeLayout.ts';
 import { LOOT_TIERS, withLootDepth } from '@skelly/engine/internal/core/loot.ts';
 import { askPools, askTemplates } from '@skelly/engine/internal/core/scenarioComposition.ts';
 import type { ComposedSiteDef, CompoundAskDef } from '@skelly/engine/internal/core/schema/scenarios.ts';
 import type { MapAssemblyDef, MapPoolDef } from '@skelly/engine/internal/core/schema.ts';
+import { templateClimbCertificate } from '@skelly/engine/internal/core/templateSpatial.ts';
 import {
   type CompiledTemplate,
   compileAssembly,
   compileMapPiece,
   compileTemplate,
   kitSlotChoices,
+  placedPieces,
+  placedPoint,
   turned,
 } from '@skelly/engine/internal/core/templates.ts';
 import { describe, expect, it } from 'vitest';
@@ -100,20 +104,27 @@ const composed = (land: Land, ask: CompoundAskDef, seed: number) => {
 
 type Parity = 'as authored or a half turn' | 'a quarter turn off';
 const PARITIES: readonly Parity[] = ['as authored or a half turn', 'a quarter turn off'];
+const TURNS = [0, 1, 2, 3] as const;
 
-/** The compound of the first seed whose plan stands in a turn of the given parity, found when a case first asks. */
-const turnedBy = (land: Land, ask: CompoundAskDef, parity: Parity) => {
+const TOWER = 'military_guard_tower';
+const military = compounds.find(({ children }) => children.some(({ template }) => template === TOWER))!;
+
+/** The compound of the first seed whose plan stands in a turn that `wanted` accepts, found when a case first asks. */
+const standing = (land: Land, ask: CompoundAskDef, wanted: (turn: number) => boolean, what: string) => {
   for (let seed = 1; seed <= SEARCH; seed++) {
     if (land(ask, seed).composition.absent.includes(ask.id)) {
       continue;
     }
     const world = composed(land, ask, seed);
-    if (world.record.turn % 2 === PARITIES.indexOf(parity)) {
-      return world;
+    if (wanted(world.record.turn)) {
+      return { ...world, seed };
     }
   }
-  throw new Error(`no seed up to ${SEARCH} stands ${ask.id} ${parity}`);
+  throw new Error(`no seed up to ${SEARCH} stands ${ask.id} ${what}`);
 };
+
+const turnedBy = (land: Land, ask: CompoundAskDef, parity: Parity) =>
+  standing(land, ask, (turn) => turn % 2 === PARITIES.indexOf(parity), parity);
 
 type World = ReturnType<typeof composed>;
 type Gate = World['record']['gates'][number];
@@ -204,7 +215,7 @@ const flood = (solid: Uint8Array, width: number, depth: number, [sx, sz]: [numbe
 /**
  * The compound's ground as a walker meets it, a block a cell over its rectangle and a margin round it: solid where a
  * child's blocks stand in a body's courses, across every gate but `open`, and over the whole footprint of each `barred`
- * child. Furniture is air, doors and parked hulks alike, so the walk tests the shells and the barriers, not the clutter
+ * child. Furniture and vehicles are air, doors among them, so the walk tests the shells and the barriers, not the clutter
  * inside them.
  */
 const walkGrid = (world: World, open: Gate | 'none', barred: readonly Child[] = []) => {
@@ -391,9 +402,19 @@ describe.each(CASES)("Holdout compound %s's plan, %s", (_, parity, ask) => {
       ).toEqual([]);
     }
   });
+});
 
-  it('lets a walker through each gate alone to every building entrance', () => {
-    const world = turnedBy(planLand, ask, parity);
+/** Each plan in a turn of each parity, and the military complex in all four, as its towers are walked to in each. */
+const WALKS = compounds.flatMap((ask): (readonly [string, string, CompoundAskDef, (turn: number) => boolean])[] =>
+  ask === military
+    ? TURNS.map((turn) => [ask.id, `turn ${turn}`, ask, (seen: number) => seen === turn] as const)
+    : PARITIES.map((parity, odd) => [ask.id, parity, ask, (seen: number) => seen % 2 === odd] as const),
+);
+
+it.each(WALKS)(
+  "lets a walker through each gate of %s's plan alone to every building entrance, %s",
+  (_, what, ask, wanted) => {
+    const world = standing(planLand, ask, wanted, what);
     const { record, children } = world;
     const entrances = children
       .filter(({ origin }) => origin.part === 'building')
@@ -411,6 +432,72 @@ describe.each(CASES)("Holdout compound %s's plan, %s", (_, parity, ask) => {
       for (const { child, cell } of entrances) {
         expect(reached(...cell), `${child} from ${gate.child}`).toBe(true);
       }
+    }
+  },
+);
+
+/** How far inside its perimeter the plan keeps the ground clear, so a walker can go all the way round. */
+const STRIP_METRES = 4;
+/** The perimeter's own course, on the plan's edge, outside the strip. */
+const FENCE_METRES = 0.5;
+
+/** The children that are not the perimeter and stand, in part or whole, in the strip inside it. */
+const inStrip = (world: World): string[] => {
+  const outer = new Set(barriers(world).flatMap(({ pieces, perimeter }) => (perimeter ? pieces : [])));
+  const { rect } = world.record;
+  const depth = FENCE_METRES + STRIP_METRES;
+  return world.children
+    .filter((child) => !outer.has(child))
+    .filter(({ building }) => {
+      const { x0, z0, x1, z1 } = buildingFootprint(registry, building);
+      return x0 < rect.x0 + depth || z0 < rect.z0 + depth || x1 > rect.x1 - depth || z1 > rect.z1 - depth;
+    })
+    .map(({ origin }) => origin.child!);
+};
+
+/** Why the player could not climb `tower` from its entrance to a standing spot on its deck, if they could not. */
+const climbIssue = (tower: Child): string | undefined => {
+  const placement = placementOf(registry, tower.building);
+  const pieces = placedPieces(placement);
+  const [ladder] = pieces
+    .filter((piece) => registry.furniture.get(piece.furniture)?.climbable)
+    .sort(({ pos: [, a] }, { pos: [, b] }) => a - b);
+  const hatch = pieces.find((piece) => registry.furniture.get(piece.furniture)?.door?.hatch);
+  if (!(ladder && hatch)) {
+    return 'no ladder under a hatch';
+  }
+  const lower = placedPoint(placement, placement.template.access!.entrance!);
+  const deck = hatch.pos[1] + hatch.size[1];
+  const { x0, z0, x1, z1 } = blockFootprint(tower);
+  let issue: string | undefined;
+  for (let z = z0 + 0.5; z < z1; z++) {
+    for (let x = x0 + 0.5; x < x1; x++) {
+      issue = templateClimbCertificate(registry, placement, { ladder: ladder.pos, upper: [x, deck, z], lower });
+      if (issue === undefined) {
+        return undefined;
+      }
+    }
+  }
+  return issue;
+};
+
+describe.each(TURNS)("the military complex's plan, turn %i", (turn) => {
+  const turnedWorld = () => standing(planLand, military, (seen) => seen === turn, `in turn ${turn}`);
+
+  it('keeps the strip inside its whole perimeter clear of every child', () => {
+    const world = turnedWorld();
+    expect(barriers(world).filter(({ perimeter }) => perimeter).length, 'one barrier reaches round the plan').toBe(1);
+    expect(inStrip(world)).toEqual([]);
+  });
+
+  it('lets each guard tower be climbed from its entrance to its cab', () => {
+    const towers = turnedWorld().children.filter(
+      ({ building }) => placementOf(registry, building).template.id === TOWER,
+    );
+    expect(towers.length, 'the complex has guard towers').toBeGreaterThan(0);
+    for (const tower of towers) {
+      expect(tower.origin.part, 'the walk to every building entrance reaches it').toBe('building');
+      expect(climbIssue(tower), tower.origin.child!).toBeUndefined();
     }
   });
 });

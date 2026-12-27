@@ -633,6 +633,11 @@ what stands under it goes, and goes with what holds it up: a climbable piece han
 the wall behind it, so a downspout torn off at one segment keeps the segments above,
 and a ceiling mount hangs from the block over it, so a lamp outlasts the cupboard
 under it but not its ceiling. A fitted cupboard stands on its floor and goes with it.
+A fitted window goes with the wall under it, and with rubble falling into or through its opening,
+whatever its pane and sash leave open, so no frame hangs in the air; rubble lying in an
+opening would also leave the window's own drops nowhere to go. A pile where rubble lands
+is buried by it, so it asks for no room elsewhere, and so is the pile a falling cell
+carries when there is no room to set that down: a full floor must not hold a beam in the air.
 See `packages/engine/src/core/furnitureMove.ts`, `planRuin`, `commitRuin` and
 `hungOnTerrain`; `packages/engine/src/core/terrainStrike.ts`, `strikeTerrain`; and
 `packages/engine/src/core/blockEntities.ts`, `BlockEntities.destroy`.
@@ -3073,8 +3078,9 @@ application rather than weapon-class special cases. See `packages/engine/src/cor
   `TerrainCracks` and `crackStrokes`.
 - **Unheld cells fall as rubble.** A structure cell left unheld when the cell that
   held it breaks drops straight down and lands as its material's rubble, so no wall
-  floats after its support goes. The fall crushes bodies in its path and buries what
-  it lands on, because collapse is danger, not deletion. The rules and their reasons
+  floats after its support goes. The fall crushes bodies and breaks furniture along its
+  path, and buries what it lands on, because collapse is danger, not deletion; furniture
+  whose things have no room is passed rather than leaving the cell hanging. The rules and their reasons
   are under `SLICE-5.md`, "Support"; see `packages/engine/src/core/terrainStrike.ts`,
   `fallCell` and `cascadeSupport`, `packages/engine/src/core/collapse.ts`,
   `refreshBurial`, and `packages/engine/src/game/session.ts`, `crushBodies`.
@@ -3789,6 +3795,36 @@ only way a wave learns where the plant is; see
 `EPIC.md`, "4b. The region", moves it. See `packages/engine/src/core/actorSystem.ts`,
 `ActorSystem.releaseHordes`, `packages/engine/src/core/hordeSpread.ts`, `hordeSpread`, and
 `packages/engine/src/core/actorStanding.ts`, `standingSpot`.
+
+### Hordes at a tower's legs
+
+Height that no enemy can answer turns a fight into a wait, so a horde that notices its prey up on a
+tower goes for what holds it up, one leg after another, until none stands. The tower is then a
+position to hold rather than a place to sit out a wave. Only blocks that content marks as a siege leg
+are gone for: a horde that took down whatever its prey stood on would wreck any building. Only prey
+seen up there, or heard near from above a leg, starts it. Prey on the ground is hunted as ever, and a
+wave merely sent to a tower knows nothing of who is in it.
+
+Blows on the legs and whatever else sounds at their foot do not call the horde off its own work, or
+it would keep interrupting itself; prey seen or heard near anywhere but up on the tower does. A member
+that can strike the player does that instead.
+
+A crowd is asked together only at a besieged leg. Everywhere else a material's minimum strength is
+what one striker must have, and walls and doors are tuned on that: summed there, any crowd would
+breach anything. At a leg the sum is what makes numbers matter, and so makes thinning the crowd a
+defence. Each blow still hurts the leg by its own striker's strength, but in a siege a leg takes more
+damage to break than its steel does, so that a horde has to work at it long enough for the player above
+to thin it. Outside a siege it is steel like any other, so that the player's cutting and blasting cost
+what they cost anywhere. Every besieging horde picks the same leg, so two that arrive from opposite
+sides count together.
+
+Blows that do a leg no harm hold a horde only as long as they hold it at any source it cannot hurt,
+and it then leaves that tower alone for a while, or the same sight would start it again at once. The
+siege and the refusal are saved, so loading restarts neither. See
+`packages/engine/src/core/agentHorde.ts`, `AgentHorde.updateHordes` and `AgentHorde.attendSighting`;
+`packages/engine/src/core/siegeLegs.ts`; `packages/engine/src/core/agent.ts`,
+`AgentController.goesFor` and `AgentController.crowdAt`; and
+`packages/engine/src/core/blockDamage.ts`, `bashBlock`.
 
 ### Amalgam body and damage (#308)
 

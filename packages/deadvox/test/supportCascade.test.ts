@@ -1,3 +1,4 @@
+import { boxIntersectsBody } from '@skelly/engine/internal/core/blockEntities.ts';
 import { CanonicalTerrain } from '@skelly/engine/internal/core/canonicalTerrain.ts';
 import { snapshotItem } from '@skelly/engine/internal/core/items.ts';
 import type { ColumnSource } from '@skelly/engine/internal/core/site.ts';
@@ -7,12 +8,14 @@ import { createSupport, terrainSupportView } from '@skelly/engine/internal/core/
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE } from '@skelly/engine/session';
+import { type MoveIntent, playerTuning } from '@skelly/engine/sim';
 import { createTerrainEvaluator, type TerrainPlan, type Vec3, World } from '@skelly/engine/world';
 import { ActorMeshes } from '@skelly/presentation/internal/render/actors.ts';
 import { ChunkMeshes } from '@skelly/presentation/render';
 import { contentLookup } from '@skelly/presentation/ui';
 import { Raycaster, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { stepNoclip } from '../src/debug/noclip.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { blockMaterialFixture, fixtureBlockMaterial } from './blockMaterialFixture.ts';
@@ -161,6 +164,8 @@ const fixture = (
     breathes?: boolean;
     spill?: (registry: ReturnType<typeof fixtureRegistry>) => SiteSpill;
     actorReady?: () => boolean;
+    /** Debug flight: whether it is on, and the keys held. */
+    flight?: { noclip: () => boolean; intent: () => MoveIntent };
   } = {},
 ) => {
   const { layout = structures, spawn = [20, 1, 20] } = options;
@@ -211,11 +216,19 @@ const fixture = (
     siteSpills: options.spill ? [options.spill(registry)] : [],
     isSolid: (x, y, z) => registry.blocks[world.getBlock(x, y, z)]!.solid,
     isOpaque: (x, y, z) => registry.blocks[world.getBlock(x, y, z)]!.solid,
-    ready: () => false,
+    ready: () => options.flight !== undefined,
     actorReady: options.actorReady ?? (() => true),
+    ...(options.flight
+      ? {
+          debug: () => ({
+            noclip: options.flight!.noclip(),
+            stepNoclip: (step) => stepNoclip(step, playerTuning(registry)),
+          }),
+        }
+      : {}),
     controls: {
       active: () => true,
-      intent: () => IDLE,
+      intent: () => options.flight?.intent() ?? IDLE,
       yaw: () => 0,
       pitch: () => 0,
       walking: () => false,
@@ -228,8 +241,7 @@ const fixture = (
   });
   const block = (cell: Vec3) => registry.blocks[canonical.getBlock(...cell)]!.id;
   const tick = (ticks = 1) => session.sim.scheduler.advance(ticks * session.sim.scheduler.stepOf('support', 1));
-  const strike = (cell: Vec3) =>
-    session.strikeTerrainCell(cell, { strength: 100, kind: 'blunt' }, 'work') !== undefined;
+  const strike = (cell: Vec3) => session.strikeTerrainCell(cell, { strength: 100, kind: 'blunt' }, 'work');
   /** Every standing structure cell in the fixture's row, rubble aside, with whether support holds it. */
   const standing = () => {
     const support = createSupport(registry, terrainSupportView(canonical));
@@ -405,6 +417,61 @@ describe('support cascade', () => {
     const damage = reader.read().filter((event) => event.kind === 'damage');
     expect(damage.length).toBeGreaterThan(0);
     expect(damage.every((event) => event.continuous)).toBe(true);
+  });
+
+  // Noclip flies on the player's tick, or through the session alone while the debug freeze stops the clock. A seat
+  // taken on noclip moves the body without a flight.
+  it.each(['flying', 'frozen flight', 'taking a seat'] as const)('frees a buried noclip player by %s', (way) => {
+    let noclip = false;
+    let intent: MoveIntent = IDLE;
+    const f = fixture(undefined, undefined, false, {
+      layout: chamber,
+      spawn: [4.5, 1, Z + 0.5],
+      flight: { noclip: () => noclip, intent: () => intent },
+    });
+    expect(f.strike([2, 6, Z])).toBe(true);
+    settle(f);
+    const { session } = f;
+    const hurtOver = (seconds: number) => {
+      const before = session.sim.body.health;
+      session.sim.scheduler.advance(seconds);
+      return session.sim.body.health < before;
+    };
+    expect(hurtOver(2)).toBe(true);
+    noclip = true;
+    expect(hurtOver(2)).toBe(false);
+    noclip = false;
+    expect(hurtOver(2)).toBe(true);
+
+    const held = [...session.body.buried!];
+    const inside = () => held.some((cell) => boxIntersectsBody(cell, [1, 1, 1], session.body));
+    expect(inside()).toBe(true);
+    noclip = true;
+    intent = { ...IDLE, jump: true };
+    const step = session.sim.scheduler.stepOf('player', 1);
+    if (way === 'taking a seat') {
+      const car = session.inventory.registerVehicle({
+        blueprint: 'hatchback',
+        placementKey: 'buried.seat',
+        origin: [20, 1, 20],
+        facing: 'n',
+      });
+      expect(session.seat.sit(car)).toBe('seated');
+    } else {
+      for (let steps = 0; steps < 600 && inside(); steps++) {
+        if (way === 'flying') {
+          session.sim.scheduler.advance(step);
+        } else {
+          session.flyNoclip({ yaw: 0, pitch: 0, intent, descend: false, dt: step });
+        }
+      }
+    }
+    // Noclip goes off right after what took them out of the rubble, with no tick between.
+    expect(inside()).toBe(false);
+    noclip = false;
+    intent = IDLE;
+    expect(session.body.buried).toBeUndefined();
+    expect(hurtOver(2)).toBe(false);
   });
 
   it('reveals the exposed part after digging one of two body-covering cells, not the still-covered part', () => {
@@ -619,6 +686,34 @@ describe('support cascade', () => {
     expect(f.block([3, 1, Z])).toBe(RUBBLE);
     expect(f.session.inventory.entities.byUid(piece.uid)).toBeUndefined();
     expect([...f.session.inventory.items()].some(({ item }) => item.type === STOCK)).toBe(true);
+  });
+
+  it('drops a beam whose pile finds no room, burying the pile with what lay where it lands', async () => {
+    const f = fixture(undefined, undefined, false, {
+      layout: (registry) => [column(2, 5, registry.blockIds.get(POST)!), row(3, 3, 5, registry.blockIds.get(BEAM)!)],
+    });
+    const { inventory } = f.session;
+    inventory.entities.add({ type: PIECE, pos: [3, 1, Z], size: [1, 1, 1], facing: 'n' });
+    const stack = (pos: Vec3) => {
+      const item = inventory.create(STOCK, 2);
+      return inventory.add(item, { kind: 'pile', pos }) ? item.uid : undefined;
+    };
+    // A full pile on the piece, where no neighbouring cell has a supported spot for what the beam carries.
+    const below: number[] = [];
+    for (let uid = stack([3, 2, Z]); uid !== undefined; uid = stack([3, 2, Z])) {
+      below.push(uid);
+    }
+    expect(below.length).toBeGreaterThan(1);
+    const carried = stack([3, 6, Z])!;
+    expect(f.strike([2, 4, Z])).toBe(true);
+    settle(f);
+    expect(f.canonical.getBlock(3, 5, Z)).toBe(0);
+    expect(f.block([3, 1, Z])).toBe(RUBBLE);
+    const where = (uid: number) => inventory.locate(inventory.itemByUid(uid)!)?.kind;
+    expect(where(carried)).toBe('buried');
+    expect(below.filter((uid) => !where(uid))).toEqual([]);
+    // Encoding refuses an item held twice.
+    await expect(encodeFixture(f.snapshot())).resolves.toBeDefined();
   });
 
   it('hurts and displaces a victim before rubble lands rather than refusing the collapse', () => {

@@ -43,6 +43,10 @@
     {
       "kind": "content",
       "path": "farmstead.json"
+    },
+    {
+      "kind": "content",
+      "path": "guard-tower.json"
     }
   ],
   "id": "skelly.deadvox.scenario.holdout",
