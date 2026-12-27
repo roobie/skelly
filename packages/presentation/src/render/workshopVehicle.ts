@@ -172,7 +172,7 @@ export const vehicleModel = (
   return group;
 };
 
-/** A two-post lift whose collisionless arms support the raised vehicle visually. */
+/** A two-post lift: each post carries a beam along its inner face, and two arms reach in from the beam's ends. */
 export const workshopLift = (entity: BlockEntity, blockSize = BLOCK_SIZE): Group => {
   const group = new Group();
   const [width, height, length] = entity.size;
@@ -181,14 +181,20 @@ export const workshopLift = (entity: BlockEntity, blockSize = BLOCK_SIZE): Group
   group.position.set(entity.pos[0] * blockSize, feetY * blockSize, entity.pos[2] * blockSize);
   const postX = [0.25, width - 0.45] as const;
   const postZ = length / 2;
+  const armY = liftTop - LIFT_ARM_HEIGHT / 2;
   for (const x of postX) {
+    const inward = x < width / 2 ? 1 : -1;
     addBox(group, liftMaterial, blockSize, {
       position: [x, liftTop / 2, postZ],
       size: [0.2, liftTop, 0.2],
     });
+    addBox(group, armMaterial, blockSize, {
+      position: [x + inward * 0.2, armY, postZ],
+      size: [0.2, LIFT_ARM_HEIGHT, 4.38],
+    });
     for (const zOffset of [-2.1, 2.1]) {
       addBox(group, armMaterial, blockSize, {
-        position: [x + (x < width / 2 ? 0.65 : -0.65), liftTop - LIFT_ARM_HEIGHT / 2, postZ + zOffset],
+        position: [x + inward * 0.65, armY, postZ + zOffset],
         size: [1.3, LIFT_ARM_HEIGHT, 0.18],
       });
     }

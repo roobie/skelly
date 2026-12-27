@@ -97,7 +97,5 @@
   'workshop_map_board',
   'workshop_roller_door',
   'workshop_scrap_pile',
-  'workshop_sedan',
   'workshop_service_pit',
-  'workshop_stripped_car',
 ]
