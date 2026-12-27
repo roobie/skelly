@@ -123,17 +123,19 @@ const centre = (boxes: readonly { readonly min: Readonly<Vec3>; readonly max: Re
  */
 const standingBy = (
   { blueprint, fitting }: (typeof stowing)[number],
-  { metres = 1, along }: { metres?: number; along?: 0 | 2 } = {},
+  { metres = 1, along, clear = false }: { metres?: number; along?: 0 | 2; clear?: boolean } = {},
 ) => {
   const { all, own } = boxesOf(blueprint, fitting.id);
   const at = centre(own);
   const from = centre(all);
   const axis = along ?? (Math.abs(at[0] - from[0]) > Math.abs(at[2] - from[2]) ? 0 : 2);
   const spawn: Vec3 = [at[0] / s, 1, at[2] / s];
+  // `clear` measures from the whole vehicle's side rather than the fitting's, for one that stands inside its outline.
+  const outline = clear ? all : own;
   const edge =
     at[axis] < from[axis]
-      ? Math.min(...own.map((box) => box.min[axis]!))
-      : Math.max(...own.map((box) => box.max[axis]!));
+      ? Math.min(...outline.map((box) => box.min[axis]!))
+      : Math.max(...outline.map((box) => box.max[axis]!));
   spawn[axis] = (edge + (at[axis] < from[axis] ? -metres : metres)) / s;
   const run = startSession(spawn);
   const vehicleId = run.session.inventory.registerVehicle({ blueprint, placementKey: 'fixture.kit', ...parkedAt });
@@ -300,6 +302,20 @@ describe('a tap on stowed kit', () => {
     const loaded: Run = { ...run, ...startSession(run.spawn, decoded.snapshot) };
     expect(inHands(loaded)).toContain(can!.uid);
     expect(stowedIn(loaded)).toEqual([]);
+  });
+
+  it('reaches the truck’s spare, high between cab and bed, from the ground beside it', () => {
+    const spare = stowing.find(
+      ({ blueprint, fitting }) => blueprint === 'military_cargo_truck' && fitting.id === 'spare_wheel',
+    )!;
+    const run = standingBy(spare, { along: 2, clear: true, metres: 0.4 });
+    const [wheel] = stowedIn(run);
+
+    expect(tap(run, atKit(run, Object.keys(spare.fitting.stowed!)[0]!))).toEqual({
+      pressed: 'take',
+      reason: undefined,
+    });
+    expect(inHands(run)).toContain(wheel!.uid);
   });
 
   it('leaves an empty holder to what it does without kit', () => {

@@ -407,6 +407,10 @@
     },
     {
       "kind": "json",
+      "path": "things/classic_4x4_fuel_needle.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/classic_4x4_fuel_tank.model.json"
     },
     {
@@ -1171,6 +1175,10 @@
     },
     {
       "kind": "json",
+      "path": "things/light_tactical_vehicle_front_body.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/light_tactical_vehicle_front_door.model.json"
     },
     {
@@ -1323,7 +1331,7 @@
     },
     {
       "kind": "json",
-      "path": "things/military_truck_spare_wheel.model.json"
+      "path": "things/military_truck_spare_wheel_carrier.model.json"
     },
     {
       "kind": "json",
@@ -2016,6 +2024,10 @@
     {
       "kind": "asset",
       "path": "assets/models/classic_4x4_front_wing.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/classic_4x4_fuel_needle.glb"
     },
     {
       "kind": "asset",
@@ -2783,6 +2795,10 @@
     },
     {
       "kind": "asset",
+      "path": "assets/models/light_tactical_vehicle_front_body.glb"
+    },
+    {
+      "kind": "asset",
       "path": "assets/models/light_tactical_vehicle_front_door.glb"
     },
     {
@@ -2935,7 +2951,7 @@
     },
     {
       "kind": "asset",
-      "path": "assets/models/military_truck_spare_wheel.glb"
+      "path": "assets/models/military_truck_spare_wheel_carrier.glb"
     },
     {
       "kind": "asset",

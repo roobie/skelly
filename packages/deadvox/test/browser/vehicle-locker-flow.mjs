@@ -363,19 +363,18 @@ const holdRefusedOnTheMove = async (page) => {
 };
 
 /**
- * With the throttle held: a tap on the door beside the driver opens it as the car rolls on, the camera and the car's
- * new drawing go on with it, the prompt names the tap alone, and a hold is refused with the driver still in the seat.
+ * With the throttle held: a tap on the door beside the driver opens it as the car rolls on, the door is drawn open, the
+ * camera and the drawn car go on with the drive, the prompt names the tap alone, and a hold is refused with the driver still in the seat.
  * @param {Page} page
  * @param {number} vehicleId
  */
 const workDoorOnTheMove = async (page, vehicleId) => {
   await aimFromSeat(page);
-  const { group: before } = await alongTheWay(page, vehicleId);
+  const shut = await drawnPlace(page, vehicleId, car.door);
   await tapAction(page, 'world.interact');
   await doorAtRest(page, vehicleId, true);
-  const { group: after } = await alongTheWay(page, vehicleId);
-  assert.ok(before && after, 'the car under way is drawn before and after its door opens');
-  assert.notEqual(after, before, 'it is drawn anew with its door open');
+  await drawnToMove(page, vehicleId, car.door, shut);
+  await drawnAtRest(page, vehicleId, car.door);
   await followsOn(page, vehicleId);
 
   await aimFromSeat(page);
