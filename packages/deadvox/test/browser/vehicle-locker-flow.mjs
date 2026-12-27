@@ -381,6 +381,49 @@ const driveAndLoad = async ({ page, reached }) => {
 };
 
 /**
+ * A part's marks only spread as its condition falls, and once the item painter has drawn a marked part, drawing
+ * another of its kind links no further program, though each picture's model is disposed of.
+ * @param {Page} page
+ * @param {number} vehicleId
+ */
+const partWearShows = async (page, vehicleId) => {
+  const measured = await page.waitForFunction(async (id) => {
+    const probe = await import('/test/browser/part-wear-probe.ts');
+    const { engine, session, view } = globalThis.skellyPlayTest;
+    const door = session.inventory.vehicles
+      .get(id)
+      ?.fittings.find((fitting) => engine.registry.items.get(fitting.item.type)?.vehicle && !fitting.item.pockets);
+    const modelId = door && engine.registry.items.get(door.item.type)?.model;
+    if (!(door && modelId && view.models.has(modelId))) {
+      return false;
+    }
+    // Copies no inventory holds, each a different part in a different band: a new picture every time.
+    const [first, second] = probe.linksPerPicture(engine.registry, view.models, [
+      { ...door.item, uid: door.item.uid + 100_000, condition: 0.45 },
+      { ...door.item, uid: door.item.uid + 200_000, condition: 0.05 },
+    ]);
+    const shipped = engine.registry.itemWear.get('core')?.strengths ?? [];
+    const strengths = shipped.toReversed();
+    return { first, second, strengths, covered: probe.coveredSamples(strengths) };
+  }, vehicleId);
+  const { first, second, strengths, covered } = /** @type {any} */ (await measured.jsonValue());
+  assert.ok(first.links > 0, 'the painter links for the first marked part');
+  assert.equal(second.links, 0, 'the painter keeps the program for the next picture');
+  assert.ok(second.picture && second.picture !== first.picture, 'the second picture is drawn anew');
+  for (const [at, samples] of covered.entries()) {
+    const next = new Set(covered[at + 1] ?? samples);
+    assert.ok(
+      samples.every((/** @type {number} */ sample) => next.has(sample)),
+      `no covered sample is lost above strength ${strengths[at]}`,
+    );
+  }
+  assert.equal(covered[0].length, 0, 'nothing is covered at no strength');
+  const [lesser, most] = covered.slice(-2);
+  assert.ok(lesser.length > 0 && most.length > lesser.length, 'the covered set grows');
+  assert.ok(most.length < 64 * 64, 'paint remains at full strength');
+};
+
+/**
  * A raised shutter opens the locker behind it as a container in "Around you", and its stowed item goes to the hands.
  * With `output`, shots show the raised shutter, the listed locker and the take.
  * @param {{ page: Page; url: string; output: string | undefined }} options
@@ -398,6 +441,11 @@ export const vehicleLockerFlow = async ({ page, url, output }) => {
     process.stdout.write(`vehicle locker: ${step} at ${Math.round(performance.now() - began)} ms\n`);
   await bootToPlay(page, url);
   reached('in play');
+  const firstVehicle = await page.evaluate(
+    () => [...globalThis.skellyPlayTest.session.inventory.vehicles.records][0]?.[0] ?? -1,
+  );
+  await partWearShows(page, firstVehicle);
+  reached('part wear measured');
   await page.evaluate(() => globalThis.skellyPlayTest.input.lock());
   const vehicleId = await raiseShutter(page, locker.shutter);
   reached('shutter raised');
