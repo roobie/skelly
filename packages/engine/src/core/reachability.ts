@@ -6700,17 +6700,19 @@ const collectFittingAncestors = (fittingById: ReadonlyMap<string, BlueprintFitti
   return ancestors;
 };
 
-const syntheticAddonItemsForPart = (
-  registry: Registry,
+interface AddonProbeSpec {
+  readonly part: string;
+  readonly cargo?: CargoCells | undefined;
+}
+
+const addonProbeSpecsForPart = (
   def: ItemDef,
   cargoSizesByPart: ReadonlyMap<string, readonly CargoCells[]>,
-): Item[] => {
-  const factory = new ItemFactory();
+): AddonProbeSpec[] => {
   if (!def.vehicle?.cargoSpace) {
-    return [factory.create(registry, def.id, 1)];
+    return [{ part: def.id }];
   }
-  const sizes = cargoSizesByPart.get(def.id) ?? [];
-  return sizes.map((cells) => cargoSpaceItem(factory, registry, def.id, cells));
+  return (cargoSizesByPart.get(def.id) ?? []).map((cargo) => ({ part: def.id, cargo }));
 };
 
 const freshAddonProbeId = (fittingById: ReadonlyMap<string, BlueprintFittingDef>): string => {
@@ -6728,14 +6730,14 @@ const hasAdmissibleAddonPlacementOnPlan = (params: {
   readonly plan: readonly VehicleFittingPlan[];
   readonly peelSet: ReadonlySet<string>;
   readonly hostId: string;
-  readonly addonItem: Item;
+  readonly addonSpec: AddonProbeSpec;
 }): boolean => {
-  const { buildCtx, plan, peelSet, hostId, addonItem } = params;
+  const { buildCtx, plan, peelSet, hostId, addonSpec } = params;
   const { registry, blueprint, sites, fittingById, survivingOpenIds } = buildCtx;
   if (!claimed(registry.inventory, 'player')) {
     return true;
   }
-  const itemDef = registry.items.get(addonItem.type);
+  const itemDef = registry.items.get(addonSpec.part);
   if (!(itemDef?.vehicle && itemDef.model !== undefined && registry.models.get(itemDef.model)?.parts)) {
     return false;
   }
@@ -6754,6 +6756,10 @@ const hasAdmissibleAddonPlacementOnPlan = (params: {
   if (!baseFittings) {
     return false;
   }
+  // Mint the probe item from the same ItemFactory as baseFittings so legalAddonPlacements never collides UIDs with an existing fitting.
+  const addonItem = addonSpec.cargo
+    ? cargoSpaceItem(factory, registry, addonSpec.part, addonSpec.cargo)
+    : factory.create(registry, addonSpec.part, 1);
   const placements = legalAddonPlacements(registry, addonItem, { fittings: baseFittings });
   const entry = placements.find(({ support }) => support === hostId);
   if (!entry || entry.cells.length === 0) {
@@ -6775,10 +6781,10 @@ const findMinimalAddonClearancePeels = (params: {
   readonly plan: readonly VehicleFittingPlan[];
   readonly planById: ReadonlyMap<string, VehicleFittingPlan>;
   readonly hostId: string;
-  readonly addonItem: Item;
+  readonly addonSpec: AddonProbeSpec;
 }): readonly string[] | undefined => {
-  const { buildCtx, plan, planById, hostId, addonItem } = params;
-  if (hasAdmissibleAddonPlacementOnPlan({ buildCtx, plan, peelSet: new Set(), hostId, addonItem })) {
+  const { buildCtx, plan, planById, hostId, addonSpec } = params;
+  if (hasAdmissibleAddonPlacementOnPlan({ buildCtx, plan, peelSet: new Set(), hostId, addonSpec })) {
     return [];
   }
   const ancestors = collectFittingAncestors(buildCtx.fittingById, hostId);
@@ -6794,14 +6800,14 @@ const findMinimalAddonClearancePeels = (params: {
     return undefined;
   }
   const maxPeelSet = collectTransitivePeelSet(planById, peelableOthers);
-  if (!hasAdmissibleAddonPlacementOnPlan({ buildCtx, plan, peelSet: maxPeelSet, hostId, addonItem })) {
+  if (!hasAdmissibleAddonPlacementOnPlan({ buildCtx, plan, peelSet: maxPeelSet, hostId, addonSpec })) {
     return undefined;
   }
   let keptRoots = [...peelableOthers];
   for (const id of peelableOthers) {
     const candidate = keptRoots.filter((other) => other !== id);
     const candidateSet = collectTransitivePeelSet(planById, candidate);
-    if (hasAdmissibleAddonPlacementOnPlan({ buildCtx, plan, peelSet: candidateSet, hostId, addonItem })) {
+    if (hasAdmissibleAddonPlacementOnPlan({ buildCtx, plan, peelSet: candidateSet, hostId, addonSpec })) {
       keptRoots = candidate;
     }
   }
@@ -6819,7 +6825,7 @@ const testAddonWitnessOnHostItem = (params: {
   readonly availableQualities: ReadonlyMap<string, TopTwoTracker>;
   readonly hostId: string;
   readonly def: ItemDef;
-  readonly addonItem: Item;
+  readonly addonSpec: AddonProbeSpec;
   readonly quals: Readonly<Record<string, number>> | undefined;
 }): { readonly feasible: boolean; readonly unproven: boolean } => {
   const {
@@ -6833,7 +6839,7 @@ const testAddonWitnessOnHostItem = (params: {
     availableQualities,
     hostId,
     def,
-    addonItem,
+    addonSpec,
     quals,
   } = params;
   const requiredPeels = findMinimalAddonClearancePeels({
@@ -6841,7 +6847,7 @@ const testAddonWitnessOnHostItem = (params: {
     plan,
     planById,
     hostId,
-    addonItem,
+    addonSpec,
   });
   if (!requiredPeels) {
     return { feasible: false, unproven: false };
@@ -6884,14 +6890,14 @@ const hasAddonWitnessOnAnyHost = (params: {
   readonly cargoSizesByPart: ReadonlyMap<string, readonly CargoCells[]>;
   readonly quals: Readonly<Record<string, number>> | undefined;
 }): { readonly feasible: boolean; readonly unproven: boolean } => {
-  const addonItems = syntheticAddonItemsForPart(params.index.registry, params.def, params.cargoSizesByPart);
-  if (addonItems.length === 0) {
+  const addonSpecs = addonProbeSpecsForPart(params.def, params.cargoSizesByPart);
+  if (addonSpecs.length === 0) {
     return { feasible: false, unproven: false };
   }
   let anyUnproven = false;
   for (const hostId of params.hostFittingIds) {
-    for (const addonItem of addonItems) {
-      const res = testAddonWitnessOnHostItem({ ...params, hostId, addonItem });
+    for (const addonSpec of addonSpecs) {
+      const res = testAddonWitnessOnHostItem({ ...params, hostId, addonSpec });
       if (res.feasible) {
         return { feasible: true, unproven: false };
       }

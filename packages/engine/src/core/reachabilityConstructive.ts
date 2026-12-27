@@ -3528,6 +3528,72 @@ const finalizeQualityBranch = (
   return { state: finalState, zeroFiniteCost: branch.zeroFiniteCost };
 };
 
+const MAX_QUALITY_BRANCHES = 32;
+
+const deferredDrainKey = (d: DeferredCellDrain): string => {
+  const condKey = cellBinCondKey({
+    count: 1,
+    charge: d.fromCharge,
+    condition: d.condition,
+    maxCondition: d.maxCondition,
+    maxInclusive: d.maxInclusive,
+    conditionSupport: d.conditionSupport,
+  });
+  return d.fromEnergyMicrojoules === undefined
+    ? `${d.itemId}:${canonNum(d.fromCharge)}->${canonNum(d.toCharge)}${condKey}:${d.keepZero ? 1 : 0}`
+    : `${d.itemId}:e${d.fromEnergyMicrojoules}->e${d.toEnergyMicrojoules ?? ''}${condKey}:${d.keepZero ? 1 : 0}`;
+};
+
+const qualityBranchSignature = (
+  branch: QualityBranch,
+  baseState: SearchState,
+  trackedGroups: ReadonlySet<string>,
+): string => {
+  const stateTag = branch.state === baseState ? '' : serializeSearchState(branch.state, trackedGroups);
+  const toolsTag = [...branch.paidTools].sort(compareCodeUnits).join(',');
+  const machinesTag = [...branch.paidMachines.keys()].sort(compareCodeUnits).join(',');
+  const freeTag = branch.freeQualities
+    .map(([q, lvl]) => `${q}=${lvl}`)
+    .sort(compareCodeUnits)
+    .join(',');
+  const binsTag = [...branch.reservedCellBins.entries()]
+    .sort((a, b) => compareCodeUnits(a[0], b[0]))
+    .map(([k, v]) => `${k}:${v}`)
+    .join(',');
+  const drainsTag = branch.deferredDrains.map(deferredDrainKey).sort(compareCodeUnits).join(';');
+  return `${branch.zeroFiniteCost ? 1 : 0}|${toolsTag}|${machinesTag}|${freeTag}|${binsTag}|${drainsTag}|${stateTag}`;
+};
+
+const expandQualityLayerBounded = (params: {
+  readonly env: InternalEnv;
+  readonly baseState: SearchState;
+  readonly branches: readonly QualityBranch[];
+  readonly quality: string;
+  readonly level: number;
+  readonly durationGameSeconds: number;
+}): QualityBranch[] => {
+  const { env, baseState, branches, quality, level, durationGameSeconds } = params;
+  const nextBranches: QualityBranch[] = [];
+  const seen = new Set<string>();
+  for (const branch of branches) {
+    const stepNext: QualityBranch[] = [];
+    expandQualityForBranch({ env, branch, quality, level, durationGameSeconds, nextBranches: stepNext });
+    for (const cand of stepNext) {
+      const sig = qualityBranchSignature(cand, baseState, env.cone.trackedChoiceGroups);
+      if (seen.has(sig)) {
+        continue;
+      }
+      if (nextBranches.length >= MAX_QUALITY_BRANCHES) {
+        env.powerBindingTruncated = true;
+        return nextBranches;
+      }
+      seen.add(sig);
+      nextBranches.push(cand);
+    }
+  }
+  return nextBranches;
+};
+
 const applyRecipeQualitiesToBranch = (params: {
   readonly env: InternalEnv;
   readonly branchState: SearchState;
@@ -3567,10 +3633,14 @@ const applyRecipeQualitiesToBranch = (params: {
     },
   ];
   for (const [quality, level] of entries) {
-    const nextBranches: QualityBranch[] = [];
-    for (const branch of branches) {
-      expandQualityForBranch({ env, branch, quality, level, durationGameSeconds, nextBranches });
-    }
+    const nextBranches = expandQualityLayerBounded({
+      env,
+      baseState: branchState,
+      branches,
+      quality,
+      level,
+      durationGameSeconds,
+    });
     if (nextBranches.length === 0) {
       return [];
     }

@@ -6607,6 +6607,93 @@ const seedInitialSkillQualityBranches = (
   });
 };
 
+const MAX_SKILL_QUALITY_BRANCHES = 32;
+
+const skillQualityBranchSignature = (branch: SkillQualityBranch, basePool: MutableFinitePool): string => {
+  const planKey = skillOperatingPlanKey(
+    branch.powerRes,
+    branch.repairedServiceNodes,
+    branch.spentServiceCellBins,
+    branch.cellDrains,
+  );
+  const toolsTag = [...branch.paidTools].sort(compareCodeUnits).join(',');
+  const machinesTag = [...branch.paidMachines.keys()].sort(compareCodeUnits).join(',');
+  const freeTag = branch.freeQualities
+    .map(([q, lvl]) => `${q}=${lvl}`)
+    .sort(compareCodeUnits)
+    .join(',');
+  const binsTag = [...branch.usedCellBins.entries()]
+    .sort((a, b) => compareCodeUnits(a[0], b[0]))
+    .map(([k, v]) => `${k}:${v}`)
+    .join(',');
+  const poolTag =
+    branch.pool === basePool
+      ? ''
+      : poolItemsBinStateSignature(
+          branch.pool,
+          [...new Set([...branch.pool.damagedItems.keys(), ...branch.pool.consumableCells.keys()])].sort(
+            compareCodeUnits,
+          ),
+        );
+  return `${planKey}|${toolsTag}|${machinesTag}|${freeTag}|${binsTag}|${poolTag}`;
+};
+
+const expandSkillQualityLayerBounded = (params: {
+  readonly index: StaticReachabilityIndex;
+  readonly state: SkillClosureView;
+  readonly basePool: MutableFinitePool;
+  readonly branches: readonly SkillQualityBranch[];
+  readonly segments: readonly PowerPhaseSegment[];
+  readonly skills: ReadonlyMap<string, number>;
+  readonly quality: string;
+  readonly level: number;
+  readonly durationGameSeconds: number;
+  readonly onPowerBindingTruncated?: (() => void) | undefined;
+}): SkillQualityBranch[] => {
+  const {
+    index,
+    state,
+    basePool,
+    branches,
+    segments,
+    skills,
+    quality,
+    level,
+    durationGameSeconds,
+    onPowerBindingTruncated,
+  } = params;
+  const nextBranches: SkillQualityBranch[] = [];
+  const seen = new Set<string>();
+  for (const branch of branches) {
+    const stepNext: SkillQualityBranch[] = [];
+    expandSkillQualityForBranch({
+      index,
+      state,
+      branch,
+      segments,
+      skills,
+      quality,
+      level,
+      durationGameSeconds,
+      nextBranches: stepNext,
+      onPowerBindingTruncated,
+    });
+    for (const cand of stepNext) {
+      const sig = skillQualityBranchSignature(cand, basePool);
+      if (seen.has(sig)) {
+        continue;
+      }
+      if (nextBranches.length >= MAX_SKILL_QUALITY_BRANCHES) {
+        onPowerBindingTruncated?.();
+        return nextBranches;
+      }
+      seen.add(sig);
+      nextBranches.push(cand);
+    }
+  }
+  return nextBranches;
+};
+
 const appendOperatingPlansForMachineRun = (params: {
   readonly index: StaticReachabilityIndex;
   readonly recipe: RecipeDef;
@@ -6638,21 +6725,18 @@ const appendOperatingPlansForMachineRun = (params: {
     return;
   }
   for (const [quality, level] of Object.entries(recipe.qualities)) {
-    const nextBranches: SkillQualityBranch[] = [];
-    for (const branch of branches) {
-      expandSkillQualityForBranch({
-        index,
-        state,
-        branch,
-        segments,
-        skills,
-        quality,
-        level,
-        durationGameSeconds,
-        nextBranches,
-        onPowerBindingTruncated,
-      });
-    }
+    const nextBranches = expandSkillQualityLayerBounded({
+      index,
+      state,
+      basePool: postSpendPool,
+      branches,
+      segments,
+      skills,
+      quality,
+      level,
+      durationGameSeconds,
+      onPowerBindingTruncated,
+    });
     if (nextBranches.length === 0) {
       return;
     }
