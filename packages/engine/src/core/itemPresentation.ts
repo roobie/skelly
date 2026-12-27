@@ -58,9 +58,24 @@ const modelIssues = (registry: Registry, model: ModelDef): string[] => {
   return issues;
 };
 
+/** A vehicle part shows its condition by surface marks, so its model has to choose them. */
+const unmarkedPartModels = (registry: Registry): ModelDef[] => [
+  ...new Set(
+    [...registry.items.values()].flatMap((item) => {
+      const model = item.vehicle && registry.models.get(item.model ?? '');
+      return model && !model.itemPresentation?.recipes ? [model] : [];
+    }),
+  ),
+];
+
 export const itemPresentationIssues = (
   registry: Registry,
 ): { id: string; section: 'models' | 'itemWear'; message: string }[] => [
+  ...unmarkedPartModels(registry).map((model) => ({
+    id: model.id,
+    section: 'models' as const,
+    message: "a vehicle part's model needs a wear recipe for each material",
+  })),
   ...[...registry.itemWear.values()].flatMap((wear) =>
     [...bandIssues(wear.bands), ...strengthIssues(registry, wear)].map((message) => ({
       id: wear.id,
