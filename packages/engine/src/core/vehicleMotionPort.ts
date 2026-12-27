@@ -10,7 +10,7 @@ import type { ObstacleSource } from './vehicleObstacles.ts';
 import type { BodyPose, ParkedPlacement } from './vehiclePose.ts';
 import type { RestState } from './vehicleRest.ts';
 
-/** The build a port moves. Nothing of it changes while it moves. */
+/** The build a port moves. While it moves only the pose of its parts changes, through `reshape`. */
 export interface MovingBuild {
   readonly vehicleId: number;
   readonly vehicle: VehicleInstance;
@@ -54,6 +54,12 @@ export interface VehicleMotionPort {
   readonly activate: (build: MovingBuild, pose: BodyPose, obstacles: ObstacleSource) => void;
   /** Moves the active build by one physics step. */
   readonly step: (request: MotionStepRequest) => MotionStep;
+  /**
+   * Gives the active build the shape of `vehicle`, the same parts posed otherwise, between two steps: its body, mass,
+   * motion and contact history are kept. Refused, where the new shape would go into what stands about it, nothing
+   * changes.
+   */
+  readonly reshape: (vehicleId: number, vehicle: VehicleInstance) => 'inTheWay' | undefined;
   /** How fast each wheel of the active build turns, indexed like its car model's, which a shift is judged by. */
   readonly wheelSpeeds: () => readonly number[];
   /** Everything the active build needs to continue exactly, as plain JSON. */

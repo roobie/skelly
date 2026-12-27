@@ -17,11 +17,13 @@ import {
   type ObstacleSource,
   type Powertrain,
   type VehicleEnvelope,
+  type VehicleInstance,
   type VehicleMotionPort,
   type Velocity,
 } from '@skelly/engine/vehicles';
 import { toChunk } from '@skelly/engine/world';
 import { carBodyDesc } from './carBody.ts';
+import { carHull } from './carHulls.ts';
 import {
   BUILD_GROUPS,
   CAR_GROUPS,
@@ -41,7 +43,15 @@ import {
   STEP_SECONDS,
 } from './contactModel.ts';
 import type { NamedContactModel } from './contactModels.ts';
-import { ObstacleColliders, type ObstacleCounts, type SavedObstacle } from './obstacleColliders.ts';
+import {
+  deepens,
+  descOf,
+  ObstacleColliders,
+  type ObstacleCounts,
+  placed,
+  type ReshapedHull,
+  type SavedObstacle,
+} from './obstacleColliders.ts';
 import { createRaycastModel } from './raycastModel.ts';
 import {
   DEFAULT_REACH,
@@ -51,7 +61,16 @@ import {
   TILE_BLOCKS,
   windowRange,
 } from './terrainColliders.ts';
-import { type BlockWindow, type PatchReach, readsOf, type TerrainSource } from './terrainSurfaces.ts';
+import {
+  type BlockWindow,
+  type PatchReach,
+  patchOf,
+  pieceColliders,
+  readsOf,
+  type TerrainSource,
+} from './terrainSurfaces.ts';
+
+type Vector = readonly [number, number, number];
 
 /** Nothing to stop: no ground is watched. */
 const NOT_WATCHING = (): void => undefined;
@@ -122,8 +141,8 @@ export interface RapierPortState {
 
 /** A moving car as the port holds it between steps. */
 interface Active {
-  readonly build: MovingBuild;
-  readonly envelopes: readonly VehicleEnvelope[];
+  build: MovingBuild;
+  envelopes: readonly VehicleEnvelope[];
   readonly context: Omit<ContactContext, 'powertrain'> & { powertrain: Powertrain | undefined };
   world: MotionWorld;
   body: MotionBody;
@@ -131,7 +150,7 @@ interface Active {
   readonly source: ObstacleSource;
   obstacles: ObstacleColliders;
   /** How far from the body's origin the car reaches, in metres. */
-  readonly reachMetres: number;
+  reachMetres: number;
   contact: ContactModel;
   /** None between a restore and the first step, when the ground the save read may not be published yet. */
   terrain: TerrainColliders | undefined;
@@ -323,12 +342,14 @@ export const createRapierPort = (options: RapierPortOptions): RapierPort => {
     try {
       const body = world.createRigidBody(carBodyDesc(api, build.car, pose).setCcdEnabled(true).setCanSleep(false));
       const envelopes = shapeOf(build);
-      const colliders = envelopes.map(({ fittingId, slot, part, points }) => {
-        const desc = api.ColliderDesc.convexHull(Float64Array.from(points.flat()));
-        if (!desc) {
+      const colliders = envelopes.map((envelope) => {
+        const hull = carHull(api, envelope);
+        if (!hull) {
+          const { fittingId, slot, part } = envelope;
           throw new Error(`Vehicle ${build.vehicleId} ${fittingId}/${slot ?? ''}/${part} has a flat shape`);
         }
-        return world.createCollider(desc.setDensity(0).setCollisionGroups(CAR_GROUPS), body).handle;
+        const desc = new api.ColliderDesc(hull).setDensity(0).setCollisionGroups(CAR_GROUPS);
+        return world.createCollider(desc, body).handle;
       });
       const context = contextOf(world, body, build);
       active = {
@@ -552,6 +573,82 @@ export const createRapierPort = (options: RapierPortOptions): RapierPort => {
     };
   };
 
+  /**
+   * Whether a hull in `changed`, its corners at `corners` in the world, would go into the ground, its slopes, or what
+   * stands about them. Read off the world itself, since the colliders about the car may not hold all of it yet.
+   */
+  const strikes = (current: Active, changed: readonly ReshapedHull[], corners: readonly Vector[]): boolean => {
+    const axes = [0, 1, 2] as const;
+    const min = axes.map((axis) => Math.min(...corners.map((corner) => corner[axis]))) as [number, number, number];
+    const max = axes.map((axis) => Math.max(...corners.map((corner) => corner[axis]))) as [number, number, number];
+    const s = source.blockSize;
+    const patch = patchOf(source, {
+      // A slope rises out of the block under the one it is in.
+      min: [Math.floor(min[0] / s), Math.max(source.minBlockY, Math.floor(min[1] / s) - 1), Math.floor(min[2] / s)],
+      max: [Math.floor(max[0] / s) + 1, Math.floor(max[1] / s) + 1, Math.floor(max[2] / s) + 1],
+    });
+    const solids = [...pieceColliders(api, patch)];
+    for (let i = 0; i < patch.cells.length; i += 3) {
+      const [x, y, z] = [0, 1, 2].map((axis) => (patch.cells[i + axis]! + 0.5) * s) as [number, number, number];
+      solids.push(api.ColliderDesc.cuboid(s / 2, s / 2, s / 2).setTranslation(x, y, z));
+    }
+    const { obstacles } = current.source.near({ pieces: { min, max }, builds: { min, max } }, current.build.vehicleId);
+    solids.push(...obstacles.flatMap(({ shapes }) => shapes.flatMap((shape) => descOf(api, shape) ?? [])));
+    return changed.some((hull) => solids.some((solid) => deepens(hull, solid.shape, solid)));
+  };
+
+  /**
+   * The hulls of `envelopes` that differ from the car's, each made before any collider takes one, with their corners in
+   * the world; none where the solver cannot make one.
+   */
+  const reshapedHulls = (
+    { world, body, colliders, envelopes: held }: Active,
+    envelopes: readonly VehicleEnvelope[],
+  ): { readonly changed: readonly ReshapedHull[]; readonly corners: readonly Vector[] } | undefined => {
+    const changed: ReshapedHull[] = [];
+    const corners: Vector[] = [];
+    for (const [index, envelope] of envelopes.entries()) {
+      if (JSON.stringify(envelope.points) !== JSON.stringify(held[index]!.points)) {
+        const shape = carHull(api, envelope);
+        if (!shape) {
+          return undefined;
+        }
+        changed.push({ collider: world.getCollider(colliders[index]!), shape });
+        corners.push(...envelope.points.map((point) => placed(body.translation(), body.rotation(), point)));
+      }
+    }
+    return { changed, corners };
+  };
+
+  const reshape = (vehicleId: number, vehicle: VehicleInstance): 'inTheWay' | undefined => {
+    const current = required();
+    if (vehicleId !== current.build.vehicleId) {
+      throw new Error(`Vehicle ${vehicleId} is not the one moving`);
+    }
+    const build = { ...current.build, vehicle };
+    const envelopes = shapeOf(build);
+    const named = ({ fittingId, slot, part }: VehicleEnvelope) => `${fittingId}/${slot ?? ''}/${part}`;
+    if (envelopes.map(named).join() !== current.envelopes.map(named).join()) {
+      throw new Error(`Vehicle ${vehicleId} would gain or lose a shape while it moves`);
+    }
+    const next = reshapedHulls(current, envelopes);
+    if (!next) {
+      return 'inTheWay';
+    }
+    const { changed, corners } = next;
+    const car = current.colliders.map((handle) => current.world.getCollider(handle));
+    if (changed.length > 0 && (strikes(current, changed, corners) || current.obstacles.walls(car, changed))) {
+      return 'inTheWay';
+    }
+    for (const { collider, shape } of changed) {
+      collider.setShape(shape);
+    }
+    current.build = build;
+    current.envelopes = envelopes;
+    current.reachMetres = reachOf(envelopes, build.car);
+    return undefined;
+  };
+
   const groundNeeded = (pose: BodyPose): readonly (readonly [number, number])[] =>
     groundColumns(
       source,
@@ -564,6 +661,7 @@ export const createRapierPort = (options: RapierPortOptions): RapierPort => {
     contactModel: model.name,
     activate,
     step,
+    reshape,
     wheelSpeeds: () => required().contact.wheelSpeeds(),
     snapshot,
     restore,

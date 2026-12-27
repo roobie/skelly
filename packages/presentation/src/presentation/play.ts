@@ -3886,7 +3886,10 @@ const startPlayWith = (
       const fitted = fittedOpening(inventory, target.vehicleId, closure);
       return fitted?.opening ? [{ closure, open: fitted.open, verbs: fitted.opening.verbs }] : [];
     });
-    const presses = doorwayHintLine({ moving: doorway.moving, leaves });
+    const presses = doorwayHintLine({ ...doorway, leaves });
+    if (!presses) {
+      return undefined;
+    }
     if (presses.line === 'doorMoving') {
       return lines.vehicleParts.doorMoving;
     }

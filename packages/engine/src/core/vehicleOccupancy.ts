@@ -255,6 +255,17 @@ export class VehicleOccupancy {
   }
 
   /**
+   * The convex pieces of every build but `except` that may reach into the box between two corners, in metres, the
+   * passable ones included: what a part swung through one would be left inside it.
+   */
+  hullsWithin(low: Readonly<Vec3>, high: Readonly<Vec3>, except: number): ConvexPiece[] {
+    const passable = [...this.vehicles.records].flatMap(([id]) =>
+      id === except || this.vehicles.stands(id) ? [] : this.parts.hullsOf(id),
+    );
+    return [...this.standingHulls(low, high, except).map(({ piece }) => piece), ...passable];
+  }
+
+  /**
    * The convex pieces of standing builds a box strictly overlaps, as `sweepHulls` orders them; touching is not overlap.
    * A build named in `except` is not asked, as a seat's own build is not what stands between it and the ground.
    */
