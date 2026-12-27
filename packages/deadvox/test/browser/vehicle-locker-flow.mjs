@@ -284,8 +284,67 @@ const carAsIs = (page, vehicleId) =>
   }, vehicleId);
 
 /**
- * Gets into the hatchback by its door, starts it, drives it a few metres, stops it and gets out, all by the player's
- * keys, leaving the engine running.
+ * The prompt under the crosshair comes to name `count` presses.
+ * @param {Page} page
+ * @param {number} count
+ */
+const promptNames = (page, count) =>
+  page.waitForFunction((keys) => document.querySelectorAll('#prompt .keycap').length === keys, count);
+
+/**
+ * Where the car and the seated eyes are along the way it drives.
+ * @param {Page} page
+ * @param {number} vehicleId
+ */
+const alongTheWay = async (page, vehicleId) => ({
+  car: (await carAsIs(page, vehicleId)).at?.[0] ?? Number.NaN,
+  eye: await page.evaluate(() => globalThis.skellyPlayTest.eye()[0]),
+});
+
+/**
+ * Waits for the car, and the seated eyes with it, to have gone on past `from`.
+ * @param {Page} page
+ * @param {number} vehicleId
+ * @param {{ car: number; eye: number }} from
+ */
+const rollsOn = (page, vehicleId, from) =>
+  page.waitForFunction(
+    ({ id, car: x, eye }) =>
+      (globalThis.skellyPlayTest.session.drive.view(id)?.pose.position.x ?? x) - x > 1 &&
+      globalThis.skellyPlayTest.eye()[0] - eye > 1,
+    { id: vehicleId, ...from },
+  );
+
+/**
+ * With the throttle held: a tap on the door beside the driver opens it as the car rolls on, the seat still aims at it
+ * once the car is redrawn, the prompt names the tap alone, and a hold is refused with the driver still in the seat.
+ * @param {Page} page
+ * @param {number} vehicleId
+ */
+const workDoorOnTheMove = async (page, vehicleId) => {
+  const drawn = () => page.evaluate((id) => globalThis.skellyPlayTest.view.vehicles.groupFor(id)?.uuid, vehicleId);
+  await aimFromSeat(page);
+  const before = await drawn();
+  await tapAction(page, 'world.interact');
+  await doorAtRest(page, vehicleId, true);
+  assert.notEqual(await drawn(), before, 'the car under way is drawn anew with its door open');
+  await rollsOn(page, vehicleId, await alongTheWay(page, vehicleId));
+
+  await aimFromSeat(page);
+  await promptNames(page, 1);
+  const notice = await page.evaluate(() => globalThis.skellyPlayTest.notice);
+  await holdUntil(
+    page,
+    'world.interact',
+    (/** @type {string} */ was) => ![was, ''].includes(globalThis.skellyPlayTest.notice),
+    notice,
+  );
+  assert.equal((await carAsIs(page, vehicleId)).seated, true, 'nobody gets out of a car under way');
+};
+
+/**
+ * Gets into the hatchback by its door, starts it, drives it, opens its door on the way, stops it and gets out, all by
+ * the player's keys, leaving the engine running.
  * @param {Page} page
  * @returns {Promise<number>} the build driven
  */
@@ -315,12 +374,16 @@ const driveCar = async (page) => {
     vehicleId,
   );
   await pressAction(page, 'drive.gear.1');
-  await holdUntil(
-    page,
-    'drive.throttle',
-    ({ id, x, metres }) => (globalThis.skellyPlayTest.session.drive.view(id)?.pose.position.x ?? x) - x > metres,
-    { id: vehicleId, x: from[0] ?? 0, metres: car.metres },
-  );
+  const release = await holdAction(page, 'drive.throttle');
+  try {
+    await page.waitForFunction(
+      ({ id, x, metres }) => (globalThis.skellyPlayTest.session.drive.view(id)?.pose.position.x ?? x) - x > metres,
+      { id: vehicleId, x: from[0] ?? 0, metres: car.metres },
+    );
+    await workDoorOnTheMove(page, vehicleId);
+  } finally {
+    await release();
+  }
   await pressAction(page, 'drive.handbrake');
   await holdUntil(
     page,
@@ -337,11 +400,10 @@ const driveCar = async (page) => {
     vehicleId,
   );
 
-  await aimFromSeat(page);
-  await tapAction(page, 'world.interact');
+  // The door stays as it was left, and at rest the prompt offers the way out beside it.
   await doorAtRest(page, vehicleId, true);
-  // The open door may have left the look, so it is found again before the hold.
   await aimFromSeat(page);
+  await promptNames(page, 2);
   await holdUntil(
     page,
     'world.interact',
