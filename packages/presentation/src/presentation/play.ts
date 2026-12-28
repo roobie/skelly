@@ -236,6 +236,7 @@ import { mountMenuPointer } from '../ui/menuPointer.ts';
 import { computeMenuState } from '../ui/menuState.ts';
 import { askBeforePageLeave, reloadPage } from '../ui/pageLoad.ts';
 import {
+  aimMarkAllowed,
   conditionedName,
   heldPoolsStatus,
   type PlayStatus,
@@ -4802,11 +4803,18 @@ const startPlayWith = (
     const opticReticleVisible =
       !isPlayerFigureWhole(thirdPersonViewEnabled, cameraDetached()) && view.held.opticLensFrame?.reticle !== undefined;
     const pressChecking = session.pressCheckedFirearm() !== undefined;
-    const crosshair = playCrosshairFrame(visible.crosshair, bore !== undefined, crosshairScreenPosition(bore), {
+    const aimMarks = {
       opticReticle: opticReticleVisible,
       pressCheck: pressChecking,
-    });
-    debugTools?.setCrosshairVisible(visible.crosshair && !opticReticleVisible && !pressChecking);
+      instrument: instrumentLookedThrough() !== undefined,
+    };
+    const crosshair = playCrosshairFrame(
+      visible.crosshair,
+      bore !== undefined,
+      crosshairScreenPosition(bore),
+      aimMarks,
+    );
+    debugTools?.setCrosshairVisible(aimMarkAllowed(visible.crosshair, aimMarks));
     $('throw-stance').hidden = !throwStanceCueVisible(visible.interaction);
     renderPlayHud(
       { hud, prompt, crosshair: $('crosshair') },

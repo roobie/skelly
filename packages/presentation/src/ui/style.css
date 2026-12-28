@@ -302,10 +302,6 @@ body:not(.menu-pointer-locked) .fact-detail:hover > .fact-detail-copy {
 #instrument-housing[hidden] {
   display: none;
 }
-/* An instrument's picture has no reticle. */
-:where(#instrument-housing:not([hidden])) ~ #crosshair {
-  display: none;
-}
 #instrument-housing > div {
   position: absolute;
   top: 50%;
