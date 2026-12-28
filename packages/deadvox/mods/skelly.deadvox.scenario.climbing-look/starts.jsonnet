@@ -1,8 +1,9 @@
 // The survivor starts with a one-handed revolver and an empty off hand. Behind them lie a two-handed hammer and two
 // prepacked packs, a moderate load and one too heavy to climb with.
 local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
-local ground = 21;
-local onGround(x) = { kind: 'pile', pos: [x, ground, 0] };
+// A pile is placed by block cell, two to a metre; the argument is metres east of the survivor.
+local ground = 42;
+local onGround(x) = { kind: 'pile', pos: [2 * x, ground, 0] };
 local pack(id, x, blocks) = [{ id: id, item: 'hiking_backpack', destination: onGround(x) }] + [
   { id: id + '_ballast' + i, item: 'climbing_ballast', destination: { kind: 'pocket', parent: id, pocket: 0 } }
   for i in std.range(1, blocks)
