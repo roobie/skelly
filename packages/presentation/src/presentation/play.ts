@@ -3994,7 +3994,10 @@ const startPlayWith = (
         notice,
         noticeUntil,
         interactionHint,
-        itemActionHint: climb ? fillHint(climb, { jump: keyCap(inputBindings, 'movement.jump') }) : undefined,
+        // A refusal names no key and stays plain text, so the prompt knows a denied hold's answer as the same line.
+        itemActionHint: climb?.includes('{')
+          ? fillHint(climb, { jump: keyCap(inputBindings, 'movement.jump') })
+          : climb,
         interruption: compression.interruption,
         resting: rest.action !== undefined,
       },

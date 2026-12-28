@@ -226,7 +226,7 @@ const firstRoute = (
 
 /** The floor a walking body would step onto at a point, up to a step under its feet. */
 const stepFloor = (query: LedgeQuery, point: Point): number | undefined => {
-  const feet = query.body.pos[1];
+  const [, feet] = query.body.pos;
   return supportAt(query, point, feet + CONTACT_SKIN, feet - query.stepHeight - 4 * CONTACT_SKIN);
 };
 

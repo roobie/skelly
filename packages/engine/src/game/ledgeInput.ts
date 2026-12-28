@@ -170,7 +170,8 @@ export class LedgeInput {
       return undefined;
     }
     if (!found.route) {
-      return { kind: 'refused', reason: this.ports.handFree() ? found.refusal : 'noHand' };
+      // Looking down past a hole nobody could climb into, an open hatch above all, is no question of climbing.
+      return found.down ? undefined : { kind: 'refused', reason: this.ports.handFree() ? found.refusal : 'noHand' };
     }
     const reason = this.refusalOf(found.route);
     if (reason) {
