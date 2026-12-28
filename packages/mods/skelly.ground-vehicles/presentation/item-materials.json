@@ -3669,6 +3669,23 @@
     "bounds": { "min": [-0.6250000000000001, 0, -0.5625000000000001], "max": [0.5625000000000001, 1, 0.59375] },
     "materials": ["steel-grey", "paint-charcoal", "steel-heat-tint", "steel-spall-black"]
   },
+  "assets/models/engine_v8_diesel_narrow.glb": {
+    "bounds": { "min": [-0.4687499999999999, 0, -0.65625], "max": [0.3750000000000001, 1, 0.6250000000000001] },
+    "materials": [
+      "steel-grey",
+      "paint-charcoal",
+      "steel-heat-tint",
+      "steel-spall-black",
+      "alu-bare",
+      "polymer-black",
+      "plastic-black",
+      "rubber-black"
+    ]
+  },
+  "assets/models/engine_v8_diesel_narrow_core.glb": {
+    "bounds": { "min": [-0.3750000000000001, 0, -0.5625000000000001], "max": [0.3750000000000001, 1, 0.59375] },
+    "materials": ["steel-grey", "paint-charcoal", "steel-heat-tint", "steel-spall-black"]
+  },
   "assets/models/engine_v8_petrol.glb": {
     "bounds": { "min": [-0.43750000000000006, 0, -0.40625], "max": [0.43750000000000006, 0.6875, 0.3437500000000001] },
     "materials": [
