@@ -113,6 +113,7 @@ describe('a Work on review of sites with and without work', () => {
     const screen = open([readOnly, workable]);
     expect(screen.picks()).toEqual(['near']);
     expect(screen.others()!.open).toBe(false);
+    expect(screen.others()!.querySelector('[data-craft-slot]'), 'a closed group costs no rows').toBeNull();
     expect(screen.find('[data-craft-slot="near"]')!.closest('details')).toBeNull();
     expect(screen.find('.craft-start'), 'the site with work opens first').not.toBeNull();
 
@@ -152,6 +153,17 @@ describe('a Work on review of sites with and without work', () => {
     expect(screen.find('[data-craft-slot-section]')!.dataset.craftSlotSection).toBe('right');
     expect(screen.services(), 'the site offers only its own spare').toEqual(['c']);
     expect(screen.others()!.open).toBe(true);
+  });
+
+  it('offers a pick on the model just while a site with work has a place on it', () => {
+    const { anchor: _, ...unplaced } = workable;
+    const screen = open([workable, readOnly]);
+
+    screen.change([unplaced, readOnly]);
+    expect(screen.picks()).toEqual([]);
+
+    screen.change([workable, readOnly]);
+    expect(screen.picks()).toEqual(['near']);
   });
 
   it("asks for a part's item details from its name", () => {

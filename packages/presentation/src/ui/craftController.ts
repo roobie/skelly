@@ -584,7 +584,8 @@ export const mountCraftPanel = (
     return JSON.stringify([
       heading,
       status,
-      workable.map(listed),
+      // A site with work has a pick on the model only while it has a place there.
+      workable.map((site) => [...listed(site), site.anchor !== undefined]),
       others.map(listed),
       view.othersOpen,
       listed(slot),
