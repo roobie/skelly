@@ -329,7 +329,7 @@ const standsIn = (registry: Registry, site: NonNullable<VehicleFittingDef['site'
   if (part === site.provider) {
     return true;
   }
-  const mount = registry.items.get(site.provider)!.vehicle!.mount;
+  const { mount } = registry.items.get(site.provider)!.vehicle!;
   return (
     mount !== undefined &&
     registry.items.get(part)?.vehicle?.mount === mount &&

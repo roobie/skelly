@@ -378,13 +378,13 @@ describe('a part too heavy to move by hand', () => {
     const fitted = vehicle().fittings.length;
     const [site] = wheelSites(game);
     expect(game.session.sim.actions.beginCraft(planFor(game, site!.id))).toBeUndefined();
-    const job = vehicle().work!;
+    const held = vehicle().work!;
     game.frames(20);
     expect(game.session.sim.actions.job?.stopped).toBe(false);
     content.vehiclePartKinds.get('wheel')!.handKilograms = 1;
     run(game, () => game.notices.includes(needsLifting));
-    expect(vehicle().work).toBe(job);
-    expect(game.session.crafting.act(job.uid, 'continue')).toBe(needsLifting);
+    expect(vehicle().work).toBe(held);
+    expect(game.session.crafting.act(held.uid, 'continue')).toBe(needsLifting);
     expect(vehicle().fittings.length).toBe(fitted);
   });
 });
