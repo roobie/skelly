@@ -154,6 +154,17 @@ describe('every vehicle of every pack', () => {
     expect(unsound).toEqual([]);
   });
 
+  it('gives every gearbox, transfer case and drive sprocket to both hands', () => {
+    const bulky = new Set(['transmission', 'sprocket']);
+    const oneHanded = builds.flatMap(({ content }) =>
+      [...content.items.values()]
+        .filter(({ vehicle }) => vehicle?.capabilities.some((capability) => bulky.has(capability)))
+        .filter(({ twoHanded }) => !twoHanded)
+        .map(({ id }) => id),
+    );
+    expect(oneHanded).toEqual([]);
+  });
+
   it('carries as each spare a wheel of the type its own hubs carry', () => {
     const spares = builds.flatMap(({ blueprint, content }) => {
       const { fittings } = content.vehicleBlueprints.get(blueprint)!;
@@ -271,6 +282,16 @@ describe('a part of the drive', () => {
     putOn(game, places.toReversed(), taken);
     expect(places.map((place) => fittedAt(game, place))).toEqual(places.map((place) => taken.get(place)));
     expect(drives(game)).toBe(true);
+  });
+
+  it('takes both hands to carry a box, and goes in from them', () => {
+    const game = carGame('saloon', undefined, { absent: ['gearbox'] });
+    const spare = game.inHand('gearbox_transaxle');
+    const rag = game.inventory.create('rag');
+    expect(game.inventory.add(rag, { kind: 'pile', pos: game.inventory.dropFeet()! })).toBe(true);
+    expect(game.inventory.move(rag, { kind: 'hand', side: 'left' }).ok).toBe(false);
+    job(game, 'gearbox', spare);
+    expect(fittedAt(game, 'gearbox')).toBe(spare);
   });
 
   it('starts a box fitted to a car nobody had tried to start in neutral, also after a load', async () => {

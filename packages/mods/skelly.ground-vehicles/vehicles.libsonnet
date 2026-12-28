@@ -309,6 +309,8 @@ local siteName(id) =
     + (if engineVoice == null then {} else { engineVoice: engineVoice })
     + (if tyreVoice == null then {} else { tyreVoice: tyreVoice }),
   } + (if description == null then {} else { description: description }),
+  // A part of the drive too bulky for one hand: a box, a drive sprocket or a long shaft.
+  bulky:: { twoHanded: true },
   // A stowage part's inside is the release's slots, one pocket each, so a pack bump that moves or adds a slot changes
   // the container with it. A pocket is named for what its slot seats, by the slot's first word; a word with no name
   // stops the compile, so a new kind of slot is named before it ships.

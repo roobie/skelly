@@ -4718,6 +4718,7 @@
       "model": "hatchback_gearbox",
       "name": "Hatchback gearbox",
       "size": [3, 3],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission"],
         "drops": {
@@ -5033,6 +5034,7 @@
       "model": "hatchback_half_shaft_near",
       "name": "Hatchback near half shaft",
       "size": [8, 1],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["shaft"],
         "drops": {
@@ -5462,6 +5464,7 @@
       "model": "hoist_gearbox",
       "name": "Hoist truck gearbox",
       "size": [4, 3],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission"],
         "drops": {
@@ -5494,6 +5497,7 @@
       "model": "hoist_prop_shaft",
       "name": "Truck prop shaft",
       "size": [12, 1],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["shaft"],
         "drops": {
@@ -6781,6 +6785,7 @@
       "model": "gearbox_inline",
       "name": "Inline gearbox",
       "size": [4, 3],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission"],
         "drops": {
@@ -6814,6 +6819,7 @@
       "model": "gearbox_transaxle",
       "name": "Transaxle gearbox",
       "size": [4, 3],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission"],
         "drops": {
@@ -6844,6 +6850,7 @@
       "model": "gearbox_transaxle",
       "name": "Automatic transaxle gearbox",
       "size": [4, 3],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission"],
         "drops": {
@@ -7238,6 +7245,7 @@
       "model": "prop_shaft_short",
       "name": "Prop shaft",
       "size": [8, 1],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["shaft"],
         "drops": {
@@ -8073,6 +8081,7 @@
       "model": "light_tactical_vehicle_rear_prop_shaft",
       "name": "Tactical vehicle rear prop shaft",
       "size": [12, 1],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["shaft"],
         "drops": {
@@ -8430,6 +8439,7 @@
       "model": "gearbox_truck",
       "name": "Truck gearbox",
       "size": [4, 3],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission"],
         "drops": {
@@ -8459,6 +8469,7 @@
       "model": "gearbox_truck",
       "name": "Truck gearbox with transfer case",
       "size": [4, 3],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission"],
         "coupled": true,
@@ -9297,6 +9308,7 @@
       "model": "cv9040_transmission",
       "name": "Fighting vehicle transmission",
       "size": [12, 6],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission"],
         "drops": {
@@ -9598,6 +9610,7 @@
       "model": "track_sprocket_armoured",
       "name": "Track drive sprocket",
       "size": [6, 6],
+      "twoHanded": true,
       "vehicle": {
         "brake": {
           "handbrakeNewtonMetres": 20000,
@@ -10555,6 +10568,7 @@
       "model": "classic_4x4_gearbox",
       "name": "4×4 gearbox",
       "size": [4, 3],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission"],
         "drops": {
@@ -10588,6 +10602,7 @@
       "model": "classic_4x4_transfer_case",
       "name": "4×4 transfer case",
       "size": [4, 3],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission", "structure"],
         "coupled": true,
@@ -10621,6 +10636,7 @@
       "model": "classic_4x4_front_shaft",
       "name": "4×4 front prop shaft",
       "size": [8, 1],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["shaft"],
         "drops": {
@@ -10644,6 +10660,7 @@
       "model": "classic_4x4_rear_shaft",
       "name": "4×4 rear prop shaft",
       "size": [8, 1],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["shaft"],
         "drops": {
@@ -12341,6 +12358,7 @@
       "model": "gearbox_heavy",
       "name": "Heavy gearbox",
       "size": [6, 4],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission"],
         "drops": {
@@ -12375,6 +12393,7 @@
       "model": "gearbox_heavy",
       "name": "Automatic heavy gearbox",
       "size": [6, 4],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission"],
         "drops": {
@@ -12408,6 +12427,7 @@
       "model": "gearbox_heavy",
       "name": "Automatic heavy gearbox with transfer case",
       "size": [6, 4],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission"],
         "coupled": true,
@@ -12982,6 +13002,7 @@
       "model": "prop_shaft_long",
       "name": "Long prop shaft",
       "size": [12, 1],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["shaft"],
         "drops": {
@@ -13766,6 +13787,7 @@
       "model": "cab_over_field_car_transfer_case",
       "name": "Cab-over 4×4 transfer case",
       "size": [4, 3],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission", "structure"],
         "coupled": true,
@@ -13799,6 +13821,7 @@
       "model": "cab_over_field_car_front_prop_shaft",
       "name": "Cab-over 4×4 front prop shaft",
       "size": [12, 1],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["shaft"],
         "drops": {

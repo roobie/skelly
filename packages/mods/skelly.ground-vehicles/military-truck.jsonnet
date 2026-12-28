@@ -187,8 +187,8 @@ local bogieTruck = cargoTruck + {
         lowRange: 2.15 / 1.3,
         sites: { front_shaft: 'Front prop shaft', prop_shaft: 'Rear prop shaft' },
       },
-    },
-    part('military_truck_front_shaft', 'Military truck front shaft', [8, 1], ['shaft']) + { vehicle+: { mount: 'shaft_military_front' } },
+    } + vehicles.bulky,
+    part('military_truck_front_shaft', 'Military truck front shaft', [8, 1], ['shaft']) + { vehicle+: { mount: 'shaft_military_front' } } + vehicles.bulky,
     part('military_truck_winch', 'Military truck winch', [6, 4], []),
     // A military cargo truck's tank, 270 to 360 L.
     part('military_truck_fuel_tank', 'Military truck fuel tank', [9, 5], ['fuel']) + vehicles.fuelTank(300, 'diesel'),

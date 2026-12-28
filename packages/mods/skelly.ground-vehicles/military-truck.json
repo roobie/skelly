@@ -454,6 +454,7 @@
       "model": "military_truck_transfer_case",
       "name": "Military truck transfer case",
       "size": [4, 3],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission", "structure"],
         "coupled": true,
@@ -487,6 +488,7 @@
       "model": "military_truck_front_shaft",
       "name": "Military truck front shaft",
       "size": [8, 1],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["shaft"],
         "drops": {

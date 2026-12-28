@@ -97,7 +97,7 @@ local liveAxle = {
 // What an engine and a gearbox give the drive (`packages/engine/src/core/schema/items.ts`, `VehicleEngineSchema`,
 // `VehicleGearboxSchema`).
 local engine(id, name, size, voice, data) = part(id, name, size, ['power'], engineVoice=voice) + { vehicle+: { engine: vehicles.engineElectrics + data } };
-local gearbox(id, name, size, data) = part(id, name, size, ['transmission']) + { vehicle+: { gearbox: data } };
+local gearbox(id, name, size, data) = part(id, name, size, ['transmission']) + vehicles.bulky + { vehicle+: { gearbox: data } };
 // Who shifts a box. A box shifted by hand leaves the drive open for a moment at each shift, and its clutch slips only so
 // long under the throttle before the engine stalls; a heavy box is slower through its gate.
 local byHand = { shift: 'manual', shiftSimSeconds: 0.25, slipSimSeconds: 1.5 };
@@ -1257,7 +1257,7 @@ local cabOverBeam(wheel, arch) = {
     part('hatchback_instruments', 'Hatchback instruments', [3, 2], []),
     part('hatchback_steering_column', 'Hatchback steering column', [3, 3], []),
     part('hatchback_parcel_shelf', 'Hatchback parcel shelf', pileSize, []),
-    part('hatchback_half_shaft_near', 'Hatchback near half shaft', [8, 1], ['shaft']) + fitsAs('hatchback_half_shaft_near'),
+    part('hatchback_half_shaft_near', 'Hatchback near half shaft', [8, 1], ['shaft']) + fitsAs('hatchback_half_shaft_near') + vehicles.bulky,
     part('hatchback_half_shaft_far', 'Hatchback far half shaft', [2, 1], ['shaft']) + fitsAs('hatchback_half_shaft_far'),
     part('hatchback_battery_platform', 'Hatchback battery platform', [3, 2], ['structure']) + holdsBattery,
     part('hoist_frame_rail', 'Truck frame rail', pileSize, ['structure']),
@@ -1277,7 +1277,7 @@ local cabOverBeam(wheel, arch) = {
     }) + holdsGearbox,
     gearbox('hoist_gearbox', 'Hoist truck gearbox', [4, 3], { ratios: [6.2, 3.5, 2.1, 1.35, 1.0, 0.78], reverseRatio: 5.6 } + byItself)
     + fitsAs('gearbox_light_truck') + holds({ prop_shaft: 'Prop shaft' }),
-    part('hoist_prop_shaft', 'Truck prop shaft', [12, 1], ['shaft']) + fitsAs('shaft_light_truck'),
+    part('hoist_prop_shaft', 'Truck prop shaft', [12, 1], ['shaft']) + fitsAs('shaft_light_truck') + vehicles.bulky,
     // A truck-mounted crane's tank, 250 to 400 L.
     part('hoist_fuel_tank', 'Truck fuel tank', [8, 4], ['fuel']) + vehicles.fuelTank(300, 'diesel'),
     part('hoist_exhaust', 'Truck exhaust', [8, 2], []),
@@ -1376,7 +1376,7 @@ local cabOverBeam(wheel, arch) = {
     part('police_car_push_bar', 'Police car push bar', pileSize, ['protection']),
     part('police_car_rear_bumper', 'Police car rear bumper', pileSize, ['protection']),
     part('police_car_shell', 'Police car body shell', pileSize, ['structure', 'protection', 'storage']) + holdsBonnet,
-    part('prop_shaft_short', 'Prop shaft', [8, 1], ['shaft']) + fitsAs('prop_shaft_short'),
+    part('prop_shaft_short', 'Prop shaft', [8, 1], ['shaft']) + fitsAs('prop_shaft_short') + vehicles.bulky,
     part('radiator_car', 'Car radiator', [8, 3], []) + { vehicle+: { group: 'radiator' } },
     part('saloon_bonnet', 'Saloon bonnet', pileSize, ['bonnet', 'protection'], opening=opens.lid) + fitsAs('saloon_bonnet'),
     part('saloon_dashboard', 'Saloon dashboard', pileSize, ['structure']),
@@ -1408,7 +1408,7 @@ local cabOverBeam(wheel, arch) = {
     part('light_tactical_vehicle_steering_box', 'Tactical vehicle steering box', [4, 3], ['steered']),
     // One part front and rear, so its handbrake holds both axles.
     portalAxle('light_tactical_vehicle_portal_axle', 'Portal axle', 4.6) + wheelSite('front_wheel', 'front wheel') + wheelSite('rear_wheel', 'rear wheel') + braked(3600, 2500),
-    part('light_tactical_vehicle_rear_prop_shaft', 'Tactical vehicle rear prop shaft', [12, 1], ['shaft']) + fitsAs('shaft_tactical_rear'),
+    part('light_tactical_vehicle_rear_prop_shaft', 'Tactical vehicle rear prop shaft', [12, 1], ['shaft']) + fitsAs('shaft_tactical_rear') + vehicles.bulky,
     part('light_tactical_vehicle_wheel', 'Tactical vehicle wheel', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain) + { vehicle+: { mount: tacticalHub } },
     part('light_tactical_vehicle_front_door', 'Tactical vehicle front door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
     part('light_tactical_vehicle_rear_door', 'Tactical vehicle rear door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
@@ -1479,7 +1479,7 @@ local cabOverBeam(wheel, arch) = {
     // The rows are numbered from the rear and a player counts from the front.
     + std.foldl(function(sites, row) sites + wheelSite('road_wheel_%d' % row, '%s road wheel' % ['seventh', 'sixth', 'fifth', 'fourth', 'third', 'second', 'first'][row]), std.range(0, 6), {}),
     part('road_wheel_armoured', 'Armoured road wheel', [6, 6], ['wheel']) + tyred(tyres.track) + { vehicle+: { mount: roadWheelHub } },
-    part('track_sprocket_armoured', 'Track drive sprocket', [6, 6], ['sprocket']) + fitsAs('sprocket_armoured')
+    part('track_sprocket_armoured', 'Track drive sprocket', [6, 6], ['sprocket']) + fitsAs('sprocket_armoured') + vehicles.bulky
     + { vehicle+: { finalDrive: 5.6 } } + wheelSite('track', 'track') + braked(32000, 20000),
     part('track_idler_armoured', 'Track idler', [6, 6], []),
     part('cv9040_track_band', 'Fighting vehicle track', pileSize, ['track']) + tyred(tyres.track) + { vehicle+: { mount: trackRun } },
@@ -1529,9 +1529,9 @@ local cabOverBeam(wheel, arch) = {
     + fitsAs('gearbox_classic_4x4') + holds({ transfer_case: 'Transfer case' }),
     part('classic_4x4_transfer_case', '4×4 transfer case', [4, 3], ['transmission', 'structure']) + {
       vehicle+: coupledHalves + { lowRange: lt230LowRange },
-    } + fitsAs('transfer_classic_4x4') + holdsShafts,
-    part('classic_4x4_front_shaft', '4×4 front prop shaft', [8, 1], ['shaft']) + fitsAs('shaft_classic_front'),
-    part('classic_4x4_rear_shaft', '4×4 rear prop shaft', [8, 1], ['shaft']) + fitsAs('shaft_classic_rear'),
+    } + fitsAs('transfer_classic_4x4') + holdsShafts + vehicles.bulky,
+    part('classic_4x4_front_shaft', '4×4 front prop shaft', [8, 1], ['shaft']) + fitsAs('shaft_classic_front') + vehicles.bulky,
+    part('classic_4x4_rear_shaft', '4×4 rear prop shaft', [8, 1], ['shaft']) + fitsAs('shaft_classic_rear') + vehicles.bulky,
     // Live axles at both ends, the front one also steering.
     part('classic_4x4_front_axle', '4×4 front axle', [12, 3], ['steered', 'structure']) + liveAxle + wheelSites('front') + braked(1800),
     part('classic_4x4_rear_axle', '4×4 rear axle', [12, 3], ['structure']) + liveAxle + wheelSites('rear') + braked(1700, 3400),
@@ -1637,7 +1637,7 @@ local cabOverBeam(wheel, arch) = {
     // A heavy truck's tank, 250 to 400 L.
     part('fuel_tank_truck', 'Heavy truck fuel tank', [9, 6], ['fuel']) + vehicles.fuelTank(300, 'diesel'),
     part('exhaust_long', 'Long exhaust', [12, 2], []),
-    part('prop_shaft_long', 'Long prop shaft', [12, 1], ['shaft']) + fitsAs('prop_shaft_long'),
+    part('prop_shaft_long', 'Long prop shaft', [12, 1], ['shaft']) + fitsAs('prop_shaft_long') + vehicles.bulky,
     part('wheel_295_80r22_5', 'Wheel 295/80 R22.5', [6, 6], ['wheel'], tyreVoice=voices.tyres.heavy) + tyred(tyres.heavy) + { vehicle+: { mount: vehicles.truckRimHub } },
     part('brake_disc_heavy', 'Heavy brake disc', [4, 4], []),
     part('brake_caliper_heavy', 'Heavy brake caliper', [2, 4], []),
@@ -1677,8 +1677,8 @@ local cabOverBeam(wheel, arch) = {
     } + wheelSites('front') + braked(2700),
     part('cab_over_field_car_transfer_case', 'Cab-over 4×4 transfer case', [4, 3], ['transmission', 'structure']) + {
       vehicle+: coupledHalves + { lowRange: lt230LowRange },
-    } + fitsAs('transfer_cab_over') + holdsShafts,
-    part('cab_over_field_car_front_prop_shaft', 'Cab-over 4×4 front prop shaft', [12, 1], ['shaft']) + fitsAs('shaft_cab_over_front'),
+    } + fitsAs('transfer_cab_over') + holdsShafts + vehicles.bulky,
+    part('cab_over_field_car_front_prop_shaft', 'Cab-over 4×4 front prop shaft', [12, 1], ['shaft']) + fitsAs('shaft_cab_over_front') + vehicles.bulky,
     part('cab_over_field_car_rear_prop_shaft', 'Cab-over 4×4 rear prop shaft', [3, 1], ['shaft']) + fitsAs('shaft_cab_over_rear'),
     part('cab_over_field_car_downpipe', 'Cab-over 4×4 exhaust downpipe', [4, 2], []),
     part('cab_over_field_car_wheel', 'Cab-over 4×4 wheel', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain) + { vehicle+: { mount: cabOverHub } },
