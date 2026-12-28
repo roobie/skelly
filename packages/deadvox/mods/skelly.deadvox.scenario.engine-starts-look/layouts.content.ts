@@ -35,7 +35,7 @@ export default {
         },
       ],
       woodlands: [],
-      // Up the driver's side of the tracked vehicle: its hatch is only aimed into by someone crouched on its roof.
+      // Up the driver's side of the tracked vehicle: its driver gets in through a hatch on the roof.
       buildings: [{ template: 'engine_starts_look_steps', position: [0, top, 14.5], rotation: 0 }],
       vehicles: [
         parked('hatchback', 'onItsBelly', -12, [...frontWheels, 'rear_wheel_near', 'rear_wheel_far']),
