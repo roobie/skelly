@@ -3,6 +3,7 @@ read_if:
   - you review by eye or by play an engine that runs in a car without wheels, gearbox or shafts
   - you judge how a car short of driven wheels goes
   - you judge what "Work on" says a car lacks to drive
+  - you review by play getting into the tracked fighting vehicle through its driver's hatch
 ---
 
 # Engine starts look
@@ -31,9 +32,9 @@ From the left:
    Put the wheels back and drive away without starting it again.
 7. **The tracked fighting vehicle, one track gone.** Walk up the concrete steps onto its roof. Tap the
    world-interaction key (`packages/mods/skelly.controls/controls.jsonnet`, "world.interact") on the driver's hatch,
-   the one beside the steps, to open it. Stand by the open lid, crouch, and look forward and down into the hatch until
-   the driver's seat is offered, then hold the same key to get in; the spot to aim at is small. Drive: it pulls round
-   to one side.
+   the one beside the steps, to open it: the driver's seat shows through the opening. Stand by the open lid, crouch,
+   and look down into the hatch until the driver's seat is offered, then hold the same key to get in. Look around
+   from the seat. Drive: it pulls round to one side. Stop, look up at the hatch and hold the same key to get out.
 
 Judge:
 
@@ -41,4 +42,5 @@ Judge:
 - whether a car short of driven wheels goes badly enough;
 - whether the engine's sound tells you it runs but drives nothing;
 - whether "Work on" tells you, on the cars that cannot move, what to fetch and where it goes, and says nothing of the
-  kind on the cars that can.
+  kind on the cars that can;
+- whether the tracked vehicle's driver sees enough from the seat to drive it.

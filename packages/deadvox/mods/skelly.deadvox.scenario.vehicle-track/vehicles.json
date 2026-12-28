@@ -7281,45 +7281,45 @@
           "supportedBy": ["turret"]
         },
         {
-          "at": [0.089999999999999997, 0.55000000000000004, 1.1000000000000001],
+          "at": [-0.28000000000000003, 0.55000000000000004, 1.0600000000000001],
           "finish": "paint-olive",
           "id": "engine",
-          "part": "engine_v8_diesel_heavy_core",
+          "part": "engine_v8_diesel_narrow_core",
           "supportedBy": ["belly"]
         },
         {
-          "at": [-0.53000000000000003, 0.75, 1.5550000000000002],
+          "at": [-0.68000000000000005, 0.89000000000000012, 1.5350000000000001],
           "finish": "paint-olive",
           "id": "alternator",
-          "part": "alternator_heavy",
+          "part": "alternator_plant",
           "supportedBy": ["engine"]
         },
         {
-          "at": [-0.43500000000000005, 0.82500000000000007, 0.73500000000000021],
+          "at": [-0.53700000000000003, 0.81500000000000006, 0.66500000000000015],
           "finish": "paint-olive",
           "id": "starter_motor",
-          "part": "starter_motor_heavy",
+          "part": "starter_motor_plant",
           "supportedBy": ["engine"]
         },
         {
-          "at": [-0.68200000000000016, 1.05, 1.1000000000000001],
+          "at": [-0.31000000000000005, 1.3700000000000001, 1.0600000000000001],
           "finish": "paint-olive",
           "id": "air_box",
-          "part": "air_box_heavy",
+          "part": "air_box_plant",
           "supportedBy": ["engine"]
         },
         {
-          "at": [-0.045000000000000012, 1.3700000000000001, 0.55950000000000011],
+          "at": [-0.37, 1.3700000000000001, 0.51950000000000007],
           "finish": "paint-olive",
           "id": "fuel_pump",
-          "part": "fuel_pump_heavy",
+          "part": "fuel_pump_plant",
           "supportedBy": ["engine"]
         },
         {
-          "at": [0.089999999999999997, 0.75, 1.675],
+          "at": [-0.28000000000000003, 0.75, 1.635],
           "finish": "paint-olive",
           "id": "drive_belt",
-          "part": "drive_belt_heavy",
+          "part": "drive_belt_plant",
           "supportedBy": ["engine"]
         },
         {
@@ -7359,7 +7359,7 @@
           "supportedBy": ["roof"]
         },
         {
-          "at": [0.54000000000000004, 0.55000000000000004, 2.1499999999999999],
+          "at": [0.52000000000000002, 0.55000000000000004, 1.24],
           "finish": "paint-olive",
           "id": "driver_seat",
           "part": "front_seat",

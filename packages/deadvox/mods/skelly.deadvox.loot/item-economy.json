@@ -2587,37 +2587,37 @@
       "usage": []
     },
     {
-      "id": "engine_v8_diesel_heavy_core",
+      "id": "engine_v8_diesel_narrow_core",
       "notLoot": false,
       "tiers": [],
       "usage": []
     },
     {
-      "id": "alternator_heavy",
+      "id": "alternator_plant",
       "notLoot": false,
       "tiers": [],
       "usage": []
     },
     {
-      "id": "starter_motor_heavy",
+      "id": "starter_motor_plant",
       "notLoot": false,
       "tiers": [],
       "usage": []
     },
     {
-      "id": "air_box_heavy",
+      "id": "air_box_plant",
       "notLoot": false,
       "tiers": [],
       "usage": []
     },
     {
-      "id": "fuel_pump_heavy",
+      "id": "fuel_pump_plant",
       "notLoot": false,
       "tiers": [],
       "usage": []
     },
     {
-      "id": "drive_belt_heavy",
+      "id": "drive_belt_plant",
       "notLoot": false,
       "tiers": [],
       "usage": []
