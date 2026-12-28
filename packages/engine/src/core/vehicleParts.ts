@@ -59,6 +59,29 @@ const meets = ({ min, max }: ModelBox, low: Readonly<Vec3>, high: Readonly<Vec3>
   min[2] <= high[2] &&
   max[2] >= low[2];
 
+/**
+ * Whether the segment from `origin` to `reach` lengths of `direction` on touches a box grown by `PRUNE_MARGIN`. An axis
+ * the direction does not move along bounds nothing but where the origin stands on it.
+ */
+const crosses = ({ min, max }: ModelBox, origin: Readonly<Vec3>, direction: Readonly<Vec3>, reach: number): boolean => {
+  let enter = 0;
+  let exit = reach;
+  for (let axis = 0; axis < 3; axis++) {
+    const low = min[axis]! - PRUNE_MARGIN - origin[axis]!;
+    const high = max[axis]! + PRUNE_MARGIN - origin[axis]!;
+    const step = direction[axis]!;
+    if (step === 0) {
+      if (low > 0 || high < 0) {
+        return false;
+      }
+    } else {
+      enter = Math.max(enter, (step > 0 ? low : high) / step);
+      exit = Math.min(exit, (step > 0 ? high : low) / step);
+    }
+  }
+  return enter <= exit;
+};
+
 const grown = ({ min, max }: ModelBox): ModelBox => ({
   min: min.map((value) => value - PRUNE_MARGIN) as Vec3,
   max: max.map((value) => value + PRUNE_MARGIN) as Vec3,
@@ -172,32 +195,58 @@ export class VehicleParts {
 
   /**
    * The convex pieces of standing builds whose bounds meet a box in world metres, by ascending build id and, within a
-   * build, in its projection's order: each part's own pieces, then its kit's. A build is pruned by the box holding
-   * all its pieces, and then each run of them by its own, before any is prepared; each build is asked once however many
-   * columns it is filed under.
+   * build, in its projection's order: each part's own pieces, then its kit's.
    */
   hullsNear(low: Readonly<Vec3>, high: Readonly<Vec3>, except?: number): PlacedHull[] {
-    this.refresh();
-    this.fileHulls();
     const [from, to] = [
       low.map((value) => value - PRUNE_MARGIN) as Vec3,
       high.map((value) => value + PRUNE_MARGIN) as Vec3,
     ];
+    return this.piecesWhere(from, to, except, (box) => meets(box, from, to));
+  }
+
+  /**
+   * As `hullsNear`, of the pieces whose bounds the segment from `origin` to `reach` lengths of `direction` on touches.
+   * The box around a long slanted segment holds far more than the segment passes, so it only finds the candidates.
+   */
+  hullsAlong(origin: Readonly<Vec3>, direction: Readonly<Vec3>, reach: number, except?: number): PlacedHull[] {
+    const end = origin.map((value, axis) => value + direction[axis]! * reach);
+    return this.piecesWhere(
+      origin.map((value, axis) => Math.min(value, end[axis]!) - PRUNE_MARGIN) as Vec3,
+      origin.map((value, axis) => Math.max(value, end[axis]!) + PRUNE_MARGIN) as Vec3,
+      except,
+      (box) => crosses(box, origin, direction, reach),
+    );
+  }
+
+  /**
+   * The pieces of standing builds filed under the columns from `from` to `to` whose bounds `touches`. A build is pruned
+   * by the box holding all its pieces, and then each run of them by its own, before any is prepared; each build is asked
+   * once however many columns it is filed under.
+   */
+  private piecesWhere(
+    from: Vec3,
+    to: Vec3,
+    except: number | undefined,
+    touches: (box: ModelBox) => boolean,
+  ): PlacedHull[] {
+    this.refresh();
+    this.fileHulls();
     return [...new Set(this.hullIndex.across(boxColumns(this.toBlocks(from), this.toBlocks(to), CHUNK)))]
       .filter((vehicleId) => vehicleId !== except)
       .sort((a, b) => a - b)
       .flatMap((vehicleId) => {
         const build = this.builds.get(vehicleId)!;
         const near: PlacedHull[] = [];
-        if (!meets(build.pieceBounds()!, from, to)) {
+        if (!touches(build.pieceBounds()!)) {
           return near;
         }
         for (const run of build.runs()) {
-          if (!meets(run.bounds, from, to)) {
+          if (!touches(run.bounds)) {
             continue;
           }
           for (const placed of run.placed()) {
-            if (meets(placed.piece.bounds, from, to)) {
+            if (touches(placed.piece.bounds)) {
               near.push(placed);
             }
           }

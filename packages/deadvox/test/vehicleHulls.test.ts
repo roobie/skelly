@@ -309,6 +309,87 @@ describe('querying the pieces of standing builds', () => {
     expect(wide.map(({ id }) => id)).toEqual(everyHull(f).map(({ id }) => id));
   });
 
+  it('prepares no piece of a build a slanted ray passes by inside the box around it', () => {
+    const stood = () => {
+      const f = fixture('e');
+      parkHulls(f.inventory, 'hulls.beyond', [43, 7, 58]);
+      return f;
+    };
+    // Where the pieces stand, asked of another copy so that nothing here is prepared by asking.
+    const twin = everyHull(stood());
+    const f = stood();
+    const target = twin.find(({ id }) => id.vehicleId !== f.id)!;
+    const aim = centre(target);
+    // Level and diagonal, from far enough back that the box around the ray holds the first build too.
+    const origin: Vec3 = [aim[0] - 34, aim[1], aim[2] - 34];
+    const direction: Vec3 = [Math.SQRT1_2, 0, Math.SQRT1_2];
+    const reach = 60;
+    const occupancy = VehicleOccupancy.of(f.registry, f.vehicles, BLOCK);
+    vi.mocked(convexPiece).mockClear();
+    const hit = occupancy.castRayAtHulls(origin, direction, reach);
+    const prepared = vi.mocked(convexPiece).mock.results.map(({ value }) => value);
+
+    expect({ id: hit?.id, distance: hit?.distance }).toEqual(exhaustive(twin).ray(origin, direction, reach));
+    expect(hit?.id.vehicleId).not.toBe(f.id);
+    const end = origin.map((value, axis) => value + direction[axis]! * reach) as Vec3;
+    const inBox = VehicleParts.of(f.registry, f.vehicles, BLOCK)
+      .hullsNear(origin, end)
+      .filter(({ id }) => id.vehicleId === f.id);
+    expect(inBox.length, 'the box around the ray holds the build passed by').toBeGreaterThan(0);
+    expect(inBox.filter(({ piece }) => prepared.includes(piece))).toEqual([]);
+  });
+
+  it('loses no hit by pruning along the ray: on an axis, along a face or an edge, from inside, and just short', () => {
+    const f = crowd();
+    const hulls = everyHull(f);
+    const occupancy = VehicleOccupancy.of(f.registry, f.vehicles, BLOCK);
+    const truth = exhaustive(hulls);
+    const rays = hulls.flatMap((hull) => {
+      const { min, max } = hull.piece.bounds;
+      const middle = centre(hull);
+      return [0, 1, 2].flatMap((axis) => {
+        const others = [0, 1, 2].filter((other) => other !== axis) as [number, number];
+        // Through the middle, along one face of the box around the piece, and along one edge of it.
+        const lines = [
+          middle,
+          middle.with(others[0], min[others[0]]!),
+          middle.with(others[0], min[others[0]]!).with(others[1], max[others[1]]!),
+        ] as Vec3[];
+        return lines.flatMap((line) =>
+          [1, -1].flatMap((sign) => {
+            const direction = [0, 0, 0].with(axis, sign) as Vec3;
+            const origin = line.with(axis, line[axis]! - 3 * sign) as Vec3;
+            const slanted = direction.with(others[0], 0.1) as Vec3;
+            return [
+              { origin, direction, reach: 8 },
+              { origin, direction: slanted, reach: 8 },
+              { origin: line, direction, reach: 8 },
+            ];
+          }),
+        );
+      });
+    });
+    const met = rays.map(({ origin, direction, reach }) => truth.ray(origin, direction, reach));
+    const short = rays.flatMap((ray, index) => {
+      const distance = met[index]?.distance;
+      return distance ? [-1e-7, 1e-7].map((past) => ({ ...ray, reach: distance + past })) : [];
+    });
+    const all = [...rays, ...short];
+    const expected = [...met, ...short.map(({ origin, direction, reach }) => truth.ray(origin, direction, reach))];
+
+    expect(short.length).toBeGreaterThan(0);
+    expect(
+      met.some((hit) => hit?.distance === 0),
+      'some start inside a piece',
+    ).toBe(true);
+    expect(
+      all.map(({ origin, direction, reach }) => {
+        const hit = occupancy.castRayAtHulls(origin, direction, reach);
+        return hit && { id: hit.id, distance: hit.distance };
+      }),
+    ).toEqual(expected);
+  });
+
   it('keeps the first piece of equal contacts, so a tie never depends on the order the index was walked', () => {
     const registry = hullRegistry(2);
     const inventory = new Inventory(registry);
