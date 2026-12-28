@@ -211,7 +211,7 @@ export class LedgeInput {
     this.ports.grip();
     return {
       kind: 'traversing',
-      traversal: new LedgeTraversal(route, quote.seconds, stanceSeconds, this.ports.tuning()),
+      traversal: new LedgeTraversal(route, quote.simSeconds, stanceSeconds, this.ports.tuning()),
     };
   }
 

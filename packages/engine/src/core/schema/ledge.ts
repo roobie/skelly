@@ -17,7 +17,7 @@ export const LedgeSchema = pipe(
       jumpSpeedShare: Fraction,
       stamina: NonNegative,
     }),
-    time: strictObject({
+    movement: strictObject({
       baseSimSeconds: SimSeconds,
       perMetreSimSeconds: PositiveSimSeconds,
       descentFactor: Positive,
@@ -45,7 +45,7 @@ export const LedgeSchema = pipe(
     }),
   }),
   check(({ maxRiseCrouching, maxRiseStanding }) => maxRiseCrouching <= maxRiseStanding, 'crouched reach is longer'),
-  check(({ time: { shares } }) => {
+  check(({ movement: { shares } }) => {
     const sum = shares.brace + shares.rise + shares.cross + shares.settle;
     return Math.abs(sum - 1) < 1e-9;
   }, 'climb time shares must add up to 1'),

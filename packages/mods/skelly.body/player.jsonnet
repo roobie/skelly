@@ -29,7 +29,7 @@ local doll = import 'doll.libsonnet';
       lookDownDegrees: 35,
       holdSimSeconds: 0.16,
       pushOff: { windowSimSeconds: 0.18, outwardMetresPerSimSecond: 2.2, jumpSpeedShare: 0.75, stamina: 8 },
-      time: {
+      movement: {
         baseSimSeconds: 0.2,
         perMetreSimSeconds: 0.6,
         descentFactor: 0.8,
