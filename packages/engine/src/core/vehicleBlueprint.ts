@@ -1008,11 +1008,12 @@ export interface AssembledVehicle {
   readonly inertiaDiagonal: Vec3;
 }
 
-const place = ({ at, mirror }: VehicleFittingDef, [x, y, z]: Vec3): Vec3 => [
+const place = ({ at, mirror }: Pick<VehicleFittingDef, 'at' | 'mirror'>, [x, y, z]: Vec3): Vec3 => [
   mirror ? at[0] - x : at[0] + x,
   at[1] + y,
   at[2] + z,
 ];
+export { place as placedPoint };
 
 const placeBox = (fitting: VehicleFittingDef, { min, max }: ModelBox): ModelBox => {
   const [a, b] = [place(fitting, min), place(fitting, max)];
