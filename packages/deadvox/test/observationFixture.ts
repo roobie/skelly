@@ -22,7 +22,7 @@ if (!(swinging && root)) {
 }
 const rootItem = shipped.items.get(root.part)!;
 
-/** Forward and a little down, turned outward toward the near side: lopsided, so a mirrored copy cannot pass for it. */
+/** Level, forward and turned outward toward the near side: lopsided, so a mirrored copy cannot pass for it. */
 export const SIDE_OPTIC = {
   id: 'glass',
   centre: [-0.1, 0.05, 0.12],
