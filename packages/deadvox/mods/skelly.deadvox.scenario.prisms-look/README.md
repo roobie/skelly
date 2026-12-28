@@ -12,8 +12,8 @@ fighting vehicle, hatch shut, stopped on a lane.
 
 Keys are the bindings named here, in `packages/mods/skelly.controls/controls.jsonnet`.
 
-1. Look ahead, or a little up, and tap "world.interact" to lean in to the periscope; the prompt says when a tap will.
-   Tap it again to lean back. The drivable trial has no eyepieces: looking roughly toward where the periscopes sit
+1. Look ahead and tap "world.interact" to lean in to the periscope; the prompt says when a tap will. Looking up at the
+   hatch, the tap works the hatch instead. Tap again to lean back. The drivable trial has no eyepieces: looking ahead
    stands in for them.
 2. Turn the mouse wheel to change to the periscope on either side. The two side ones look outward in this look's data
    alone; their glass is still drawn facing forward.
