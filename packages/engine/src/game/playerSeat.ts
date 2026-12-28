@@ -6,6 +6,7 @@ import { type Body, bodyOverlapsTerrain, bodyOverlapsVehicles, vehicleBears } fr
 import { type RayAt, raycast, type SolidAt } from '../core/raycast.ts';
 import { pickFromSeat, type SeatAim, type SeatedPick } from '../core/seatAim.ts';
 import { underRemoval, type VehicleInstance, type VehicleInstances } from '../core/vehicleInstances.ts';
+import { aimedInstrument, type Instrument, instrumentsOf, usableFrom } from '../core/vehicleObservation.ts';
 import { applyPose, boxCorners } from '../core/vehiclePose.ts';
 import { buildFramePose, livePartBoxes } from '../core/vehicleProjection.ts';
 import {
@@ -65,6 +66,11 @@ export interface PlayerSeatOptions {
   /** How far out from an opening a body may step to stand, in metres: the reach of an arm. */
   readonly stepMetres: number;
 }
+
+const sameInstrument = (
+  a: Pick<Instrument, 'fittingId' | 'id'>,
+  b: Pick<Instrument, 'fittingId' | 'id'>,
+): boolean => a.fittingId === b.fittingId && a.id === b.id;
 
 /** How far a step out of a build moves before looking again, in blocks: fine beside a body half a block wide. */
 const STEP_OUT_BLOCKS = 0.25;
@@ -163,6 +169,8 @@ const keptUntil = (revision: () => number) => {
 export class PlayerSeat {
   private readonly options: PlayerSeatOptions;
   private seat: VehicleSeat | undefined;
+  /** The instrument being looked through from the seat; a view only, so no save keeps it. */
+  private watching: { readonly fittingId: string; readonly id: string; readonly eye: Readonly<Vec3> } | undefined;
   /** The seat's place in the vehicle frame, read again whenever the build may have changed. */
   private place: { readonly at: SeatPlace; readonly revision: number } | undefined;
   /**
@@ -227,6 +235,63 @@ export class PlayerSeat {
       reachMetres,
     });
     return picked && { vehicleId, ...picked };
+  }
+
+  /** The instrument a look from the occupied seat would take up; undefined on foot or looking elsewhere. */
+  instrumentAimed(aim: SeatAim): Instrument | undefined {
+    return aimedInstrument(usableFrom(this.instruments(), aim.eye), aim);
+  }
+
+  /** Looks out through the instrument `aim` picks; false when it picks none. The body stays where it sits. */
+  observe(aim: SeatAim): boolean {
+    const picked = this.instrumentAimed(aim);
+    this.watching = picked && { fittingId: picked.fittingId, id: picked.id, eye: [...aim.eye] };
+    return picked !== undefined;
+  }
+
+  /** Moves to the neighbouring instrument, leftward for a negative `step`; the outermost one has no further. */
+  observeStep(step: -1 | 1): void {
+    const { watching } = this;
+    if (!watching) {
+      return;
+    }
+    const usable = usableFrom(this.instruments(), watching.eye);
+    const at = usable.findIndex((each) => sameInstrument(each, watching));
+    const next = usable[at + step];
+    if (at >= 0 && next) {
+      this.watching = { fittingId: next.fittingId, id: next.id, eye: watching.eye };
+    }
+  }
+
+  /** The instrument looked through, as its build stands now. Losing the seat or the part ends the view. */
+  get observed(): Instrument | undefined {
+    const { watching } = this;
+    if (!watching) {
+      return undefined;
+    }
+    const found = this.instruments().find((each) => sameInstrument(each, watching));
+    if (!found) {
+      this.watching = undefined;
+    }
+    return found;
+  }
+
+  stopObserving(): void {
+    this.watching = undefined;
+  }
+
+  /** The occupied build's instruments, but those of a part a job is taking out. */
+  private instruments(): readonly Instrument[] {
+    const { registry, vehicles, swingClocks } = this.options;
+    const { seat } = this;
+    const vehicle = seat && vehicles.get(seat.vehicleId);
+    if (!(seat && vehicle && this.placeOf(seat))) {
+      return [];
+    }
+    const clocks = swingClocks(seat.vehicleId);
+    return this.keptAtRest(clocks, `instruments:${seat.vehicleId}`, () =>
+      instrumentsOf(registry, vehicle, clocks),
+    ).filter(({ fittingId }) => !underRemoval(vehicle, fittingId));
   }
 
   /**
@@ -475,9 +540,11 @@ export class PlayerSeat {
   end(): void {
     this.seat = undefined;
     this.place = undefined;
+    this.watching = undefined;
   }
 
   private seatAt(seat: VehicleSeat, at: SeatPlace, body: Body): SitOutcome {
+    this.watching = undefined;
     this.seat = seat;
     this.place = { at, revision: this.options.vehicles.builtRevision };
     this.follow(body);

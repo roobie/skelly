@@ -8,7 +8,7 @@ import type { Vec3 } from './coords.ts';
 import type { ObservationDef } from './schema/items.ts';
 import type { SeatAim } from './seatAim.ts';
 import { placedPoint } from './vehicleBlueprint.ts';
-import { underRemoval, type VehicleInstance } from './vehicleInstances.ts';
+import type { VehicleInstance } from './vehicleInstances.ts';
 import { applyPose } from './vehiclePose.ts';
 import { fittingPosesOf } from './vehicleProjection.ts';
 
@@ -47,7 +47,7 @@ export const instrumentsOf = (
 ): readonly Instrument[] => {
   const carriers = vehicle.fittings.flatMap((fitting) => {
     const optics = registry.items.get(fitting.item.type)?.vehicle?.observation;
-    return optics && !underRemoval(vehicle, fitting.id) ? [{ fitting, optics }] : [];
+    return optics ? [{ fitting, optics }] : [];
   });
   if (carriers.length === 0) {
     return [];

@@ -4825,6 +4825,20 @@ export const createSession = (options: SessionOptions) => {
         const seat = playerSeat.occupied!.fittingId;
         return { kind: 'doorway', vehicleId, seat, owner, opening, distanceBlocks };
       },
+      /** The instrument the occupant's look `aim` would take up, if it points at one they can use. */
+      instrumentAimed: (look: SeatAim) => playerSeat.instrumentAimed(look),
+      /** Looks out through the instrument `look` points at; false when it points at none or the player cannot act. */
+      observe: (look: SeatAim): boolean =>
+        (sim.dead?.cause ?? sim.body.actionRefusal) === undefined && playerSeat.observe(look),
+      /** The instrument looked through, if one is: a view only, which dying or passing out ends. */
+      get observing() {
+        if (sim.dead || sim.body.unconscious) {
+          playerSeat.stopObserving();
+        }
+        return playerSeat.observed;
+      },
+      observeStep: (step: -1 | 1) => playerSeat.observeStep(step),
+      stopObserving: () => playerSeat.stopObserving(),
       /** The parts that shut a doorway of the occupied seat. */
       doorway: (at: SeatDoorway) => playerSeat.doorway(at),
       /** The points of the build's own frame that outline what a seated look is on. */
