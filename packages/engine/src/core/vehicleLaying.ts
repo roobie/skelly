@@ -12,8 +12,9 @@ import type { SolidAt } from './raycast.ts';
 import type { VehicleInstance, VehicleInstances } from './vehicleInstances.ts';
 import { KeptGeometry, shapeKey } from './vehicleKept.ts';
 import { VehicleOccupancy } from './vehicleOccupancy.ts';
+import { VehicleParts } from './vehicleParts.ts';
 import type { RigidPose } from './vehiclePose.ts';
-import { blockingBoxes, projectBuild } from './vehicleProjection.ts';
+import { blockingBoxes } from './vehicleProjection.ts';
 
 export interface LayingWorld {
   /** Holds the piles and the furniture. */
@@ -59,7 +60,9 @@ const cellBoxes = (
   { vehicleId, fittingId }: { vehicleId: number; fittingId: string },
 ): CellBox[] =>
   blockingBoxes(
-    projectBuild(registry, vehicles, blockSize, vehicleId).find((part) => part.fittingId === fittingId)!,
+    VehicleParts.of(registry, vehicles, blockSize)
+      .partsOf(vehicleId)
+      .find((part) => part.fittingId === fittingId)!,
   ).map(({ min, max }) => {
     const pos = min.map((value) => Math.floor(value / blockSize)) as Vec3;
     return { pos, size: max.map((value, axis) => Math.ceil(value / blockSize) - pos[axis]!) as Vec3 };

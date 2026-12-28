@@ -240,31 +240,52 @@ const stepsOf = (sources: readonly ConvexSource[], from: RigidPose, to: RigidPos
   return Math.max(1, Math.ceil(farthest / SWEEP_STEP));
 };
 
-/** Whether a part is deep in a cell, which follows from the two alone, so is worked out once for each part asked. */
-const deepIn = new WeakMap<PosedPart, Map<string, boolean>>();
+/**
+ * A cell the bounds of some parts reach into, with those parts and, once it was found solid, whether any is deep in it.
+ */
+interface Reached {
+  readonly cell: Vec3;
+  readonly parts: PosedPart[];
+  deep: boolean | undefined;
+}
 
-const isDeepIn = (part: PosedPart, cell: Readonly<Vec3>, blockSize: number): boolean => {
-  let cells = deepIn.get(part);
-  if (!cells) {
-    cells = new Map();
-    deepIn.set(part, cells);
+/**
+ * The cells each list of parts reaches, which follows from the shapes alone, so is worked out once for a list asked
+ * again, and the world is asked about each cell once rather than once for every part over it.
+ */
+const reachedBy = new WeakMap<readonly PosedPart[], readonly Reached[]>();
+
+const cellsReached = (parts: readonly PosedPart[], blockSize: number): readonly Reached[] => {
+  let reached = reachedBy.get(parts);
+  if (!reached) {
+    const byCell = new Map<string, Reached>();
+    for (const part of parts) {
+      for (const cell of cellsDeepIn(part.bounds, blockSize)) {
+        const key = cell.join();
+        const known = byCell.get(key);
+        if (known) {
+          known.parts.push(part);
+        } else {
+          byCell.set(key, { cell, parts: [part], deep: undefined });
+        }
+      }
+    }
+    reached = [...byCell.values()];
+    reachedBy.set(parts, reached);
   }
-  const key = `${cell.join()},${blockSize}`;
-  let deep = cells.get(key);
-  if (deep === undefined) {
-    deep = boxWithin(cellBox(cell, blockSize), part.piece(), -TOUCHING);
-    cells.set(key, deep);
-  }
-  return deep;
+  return reached;
 };
 
 /** The solid cells the parts reach into. */
 function* solidCells(parts: readonly PosedPart[], solid: SolidAt, blockSize: number): Generator<Vec3> {
-  for (const part of parts) {
-    for (const cell of cellsDeepIn(part.bounds, blockSize)) {
-      if (solid(...cell) && isDeepIn(part, cell, blockSize)) {
-        yield cell;
-      }
+  for (const reached of cellsReached(parts, blockSize)) {
+    const { cell } = reached;
+    if (!solid(...cell)) {
+      continue;
+    }
+    reached.deep ??= reached.parts.some((part) => boxWithin(cellBox(cell, blockSize), part.piece(), -TOUCHING));
+    if (reached.deep) {
+      yield cell;
     }
   }
 }
@@ -391,9 +412,9 @@ const inTheWay = (
   }
   // Ground the car or its incoming tyre is in where it starts, as a bare hub on the earth, is left on the way and
   // never ended in.
-  const start = [...standing, ...way.at(0)];
   const left = new Set(
-    [...solidCells(start, around.solid, blockSize)]
+    [standing, way.at(0)]
+      .flatMap((parts) => [...solidCells(parts, around.solid, blockSize)])
       .filter((cell) => around.terrain(...cell))
       .map((cell) => cell.join()),
   );
