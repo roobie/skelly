@@ -26,7 +26,9 @@ export type Stock =
   | { readonly dim: 'energy'; readonly carrier: string }
   | { readonly dim: 'harvest'; readonly kind: string }
   | { readonly dim: 'repairOpportunity'; readonly target: string; readonly recipe: string }
-  | { readonly dim: 'placed'; readonly type: string };
+  | { readonly dim: 'placed'; readonly type: string }
+  | { readonly dim: 'vehiclePart'; readonly vehicle: string; readonly fitting: string }
+  | { readonly dim: 'housingPart'; readonly housing: string; readonly slot: string };
 
 export const stockKey = (stock: Stock): string => {
   switch (stock.dim) {
@@ -44,6 +46,10 @@ export const stockKey = (stock: Stock): string => {
       return `repairOpportunity:${stock.target}:${stock.recipe}`;
     case 'placed':
       return `placed:${stock.type}`;
+    case 'vehiclePart':
+      return `vehiclePart:${stock.vehicle}:${stock.fitting}`;
+    case 'housingPart':
+      return `housingPart:${stock.housing}:${stock.slot}`;
     default: {
       const neverStock: never = stock;
       throw new Error(`Unknown stock dim: ${String(neverStock)}`);
@@ -79,6 +85,18 @@ export const repairOpportunityStock = (
 export const placedStock = (type: string): Extract<Stock, { dim: 'placed' }> => ({
   dim: 'placed',
   type,
+});
+
+export const vehiclePartStock = (vehicle: string, fitting: string): Extract<Stock, { dim: 'vehiclePart' }> => ({
+  dim: 'vehiclePart',
+  vehicle,
+  fitting,
+});
+
+export const housingPartStock = (housing: string, slot: string): Extract<Stock, { dim: 'housingPart' }> => ({
+  dim: 'housingPart',
+  housing,
+  slot,
 });
 
 export type DamageSource =
@@ -134,7 +152,8 @@ export type AtomicRequirement =
   | { readonly kind: 'placed'; readonly type: string }
   | { readonly kind: 'mayHaveTwo'; readonly type: string }
   | { readonly kind: 'distinctLooseCopy'; readonly type: string; readonly excludeRemovalOp?: string | undefined }
-  | { readonly kind: 'litLight'; readonly item: string };
+  | { readonly kind: 'litLight'; readonly item: string }
+  | { readonly kind: 'vehicleEngine'; readonly vehicle: string };
 
 export type Requirement = AtomicRequirement | { readonly anyOf: readonly AtomicRequirement[] };
 
@@ -166,6 +185,7 @@ export interface OperationMint {
   readonly amount: Rational;
   readonly maxCondition?: number | undefined;
   readonly mayBeEmpty?: boolean | undefined;
+  readonly maxCharge?: number | undefined;
 }
 
 export interface OperationTransition {
