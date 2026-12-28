@@ -2,7 +2,7 @@
 
 import { buildRegistry } from '@skelly/engine/content';
 import { claimed } from '@skelly/engine/inventory';
-import { applyUiTokens, controlsPageAddress, mountControlsPage } from '@skelly/presentation/ui';
+import { applyUiTokens, controlsPageAddress, mountControlsPage } from '@skelly/presentation/controlsPage';
 import cursorFile from '../../mods/skelly.ui/cursor.json' with { type: 'json' };
 import uiFile from '../../mods/skelly.ui/ui.json' with { type: 'json' };
 import { cursorFiles } from './product/cursorFiles.ts';

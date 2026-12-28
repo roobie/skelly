@@ -1,4 +1,4 @@
-import { bundledAssetFiles } from '@skelly/presentation/ui';
+import { bundledAssetFiles } from '@skelly/presentation/controlsPage';
 import { EXTERNAL_ASSET_ROOT } from './externalRoot.ts';
 import { bundledPacks } from './packs.ts';
 

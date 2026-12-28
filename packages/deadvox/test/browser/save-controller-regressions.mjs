@@ -312,7 +312,8 @@ try {
         const listed = await controlsPage
           .locator('[data-input-action]')
           .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-input-action')));
-        assert.ok(topics?.includes('movement.forward'), 'the first step teaches movement');
+        assert.ok(topics, 'the live guide has a first step');
+        assert.ok(topics.includes('movement.forward'), 'the first step teaches movement');
         assert.deepEqual(
           listed.toSorted(),
           topics.toSorted(),

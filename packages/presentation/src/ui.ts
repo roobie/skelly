@@ -1,7 +1,5 @@
-export { bundledAssetFiles } from './presentation/bundledAssets.ts';
-export { controlsPageAddress, controlsPageHref } from './presentation/controls.ts';
+export { controlsPageHref } from './presentation/controls.ts';
 export { comboBox } from './ui/comboBox.ts';
-export { mountControlsPage } from './ui/controlsPage.ts';
 export { mountCredits } from './ui/credits.ts';
 export { appendError, installErrorLogCopy, setError } from './ui/errorLog.ts';
 export { feedbackUrl, installErrorReportHandler, PLAYTEST_FEEDBACK_FIELD_IDS } from './ui/errorReport.ts';

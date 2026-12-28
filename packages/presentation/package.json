@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     "./audio": "./src/audio.ts",
+    "./controlsPage": "./src/controlsPage.ts",
     "./debug": "./src/debug.ts",
     "./input": "./src/input.ts",
     "./play": "./src/play.ts",
