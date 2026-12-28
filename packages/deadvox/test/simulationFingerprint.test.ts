@@ -369,7 +369,7 @@ describe('simulation source fingerprint', () => {
 
     const capability = await mutateSimulationSource(
       host,
-      'engine/game/primaryAction.ts',
+      'engine/core/primaryAction.ts',
       "{ kind: 'light', supports:",
       "{ kind: 'melee', supports:",
     );

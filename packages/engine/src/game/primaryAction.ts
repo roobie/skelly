@@ -2,33 +2,11 @@
 // pure so hand bindings, unsupported items, and empty-hand fists are testable without the game loop.
 
 import { dominantSide, offSide } from '../core/character.ts';
-import type { ItemDef } from '../core/content.ts';
 import type { HandSide, Inventory } from '../core/inventory.ts';
 import { defOf, type Item } from '../core/items.ts';
-import { magazineSpec } from '../core/magazine.ts';
-import { isReadableItem } from '../core/options.ts';
+import { type PrimaryItemAction, primaryActionForItemType } from '../core/primaryAction.ts';
 import { openingTargetForHand } from './canOpening.ts';
 import { type MeleeReadinessInput, shouldEnterMeleeReady } from './melee.ts';
-
-type PrimaryItemAction =
-  | 'cast'
-  | 'melee'
-  | 'light'
-  | 'ignite'
-  | 'firearm'
-  | 'key'
-  | 'bar'
-  | 'cable'
-  | 'remote'
-  | 'unpack'
-  | 'open-can'
-  | 'sharpen'
-  | 'continue-work'
-  | 'pin'
-  | 'read'
-  | 'use'
-  | 'magazine'
-  | 'none';
 
 export type PrimaryActionSelection =
   | {
@@ -70,42 +48,6 @@ export const primaryMeleeAction = (
   (action.kind === 'melee' || action.kind === 'fists') && shouldEnterMeleeReady(readiness)
     ? { kind: 'swing', ...(action.hand === undefined ? {} : { hand: action.hand }) }
     : undefined;
-
-interface CapabilityDispatch {
-  readonly kind: Exclude<PrimaryItemAction, 'none'>;
-  readonly supports: (definition: ItemDef) => boolean;
-}
-
-/** Add a new action capability here when its item data enters the content schema. */
-const CAPABILITY_DISPATCH: readonly CapabilityDispatch[] = [
-  // First, because content makes an item a focus to cast with it, even one that could also strike or light.
-  { kind: 'cast', supports: (definition) => definition.casting !== undefined },
-  { kind: 'melee', supports: (definition) => definition.weapon?.melee !== undefined },
-  { kind: 'sharpen', supports: (definition) => definition.tool?.qualities.sharpening !== undefined },
-  { kind: 'ignite', supports: (definition) => definition.igniter !== undefined },
-  { kind: 'light', supports: (definition) => definition.light !== undefined },
-  { kind: 'firearm', supports: (definition) => definition.firearm !== undefined },
-  { kind: 'key', supports: (definition) => definition.key !== undefined },
-  { kind: 'bar', supports: (definition) => definition.doorBar !== undefined },
-  { kind: 'cable', supports: (definition) => definition.cable !== undefined },
-  { kind: 'remote', supports: (definition) => definition.remote !== undefined },
-  { kind: 'unpack', supports: (definition) => definition.unpack !== undefined },
-  { kind: 'pin', supports: (definition) => definition.explosive !== undefined },
-  { kind: 'read', supports: isReadableItem },
-  {
-    kind: 'use',
-    supports: (definition) =>
-      definition.serving !== undefined ||
-      definition.food !== undefined ||
-      definition.analgesic !== undefined ||
-      definition.category === 'medical' ||
-      definition.treatment !== undefined ||
-      definition.consumable !== undefined,
-  },
-];
-
-const primaryActionForDefinition = (definition: ItemDef): PrimaryItemAction =>
-  CAPABILITY_DISPATCH.find(({ supports }) => supports(definition))?.kind ?? 'none';
 
 export const ignitionTargetForHand = (inventory: Inventory, hand: HandSide): Item | undefined => {
   const otherHand: HandSide = hand === 'right' ? 'left' : 'right';
@@ -150,9 +92,7 @@ export const selectPrimaryAction = (
     return otherHeld ? { kind: 'fists', hand } : { kind: 'fists' };
   }
 
-  const definition = defOf(registry, item.type);
-  // A magazine's capacity lives in its model, so its item actions are found through the registry.
-  const own = magazineSpec(registry, item.type) ? 'magazine' : primaryActionForDefinition(definition);
+  const own = primaryActionForItemType(registry, item.type);
   const kind = pairedAction(own, inventory, hand, selectedAction);
   if (kind === 'melee' && item.condition <= 0) {
     return { kind: 'none', item };
