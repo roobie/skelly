@@ -10,6 +10,7 @@ import { ModelFlames } from './modelFlame.ts';
 import { groundModelFrame, type ModelLibrary, visibleBounds } from './models.ts';
 import { partWear } from './partWear.ts';
 import { retainedSurfaces } from './retainedSurfaces.ts';
+import { siteMarkMaterials } from './slotSockets.ts';
 
 /** Where the reference camera sits around a model: radians, and a framing extent per bounding radius for views or a margin over projected still bounds. */
 export interface ReferencePose {
@@ -184,6 +185,8 @@ export const referencePainter = (
 };
 
 export class ItemPictures {
+  /** The materials of the site marks drawn through `view`. */
+  readonly siteMarkMaterials = siteMarkMaterials();
   private readonly cache = new Map<string, string>();
   private readonly flames = new ModelFlames('picture-light-flame');
 
@@ -234,6 +237,7 @@ export class ItemPictures {
     }
     this.disposed = true;
     this.cache.clear();
+    this.siteMarkMaterials.dispose();
     this.painter.dispose();
     this.flames.dispose();
   }

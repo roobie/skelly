@@ -34,7 +34,7 @@ const frontYaw = (frame: Matrix4): number => {
 
 /** Draws the pinned target with the item pictures' renderer and reference lighting. */
 interface TargetView {
-  pictures: Pick<ItemPictures, 'view'>;
+  pictures: Pick<ItemPictures, 'view' | 'siteMarkMaterials'>;
   /** A depiction per draw, disposed once drawn. */
   depiction: (target: WorkTarget) => Depiction;
   /** Changes when a depiction of the target would look different, beyond what the screen itself knows of it. */
@@ -359,7 +359,7 @@ export const mountCraftPanel = (
       return;
     }
     const depiction = controls.targetView.depiction(world.target);
-    const marks = siteMarks(sites, frame, siteMark);
+    const marks = siteMarks(sites, frame, siteMark, controls.targetView.pictures.siteMarkMaterials);
     const model = new Group().add(depiction.model, marks.model);
     const image = controls.targetView.pictures.view(model, pose, width, height);
     const context = canvas.getContext('2d');

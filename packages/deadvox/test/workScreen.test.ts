@@ -3,6 +3,7 @@
 // model and not only for the one kind content has.
 import { conditionBand } from '@skelly/engine/inventory';
 import type { Session } from '@skelly/engine/session';
+import { ItemPictures } from '@skelly/presentation/internal/render/itemPictures.ts';
 import { mountCraftPanel } from '@skelly/presentation/internal/ui/craftController.ts';
 import type { CraftRow } from '@skelly/presentation/internal/ui/craftReadout.ts';
 import {
@@ -11,7 +12,7 @@ import {
   type WorkSiteProducer,
   type WorkTarget,
 } from '@skelly/presentation/internal/ui/workSite.ts';
-import { Group, Matrix4 } from 'three';
+import { Group, type Material, Matrix4, type Mesh, type Object3D } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 
@@ -53,7 +54,23 @@ afterEach(() => {
   }
 });
 
-const open = (initial: readonly WorkSite[], site?: string) => {
+/** Item pictures whose painter draws nothing, keeping each model handed to it. */
+const drawing = () => {
+  const drawn: Object3D[] = [];
+  const view = (model: Object3D): never => {
+    drawn.push(model);
+    return undefined as never;
+  };
+  const pictures = new ItemPictures(registry, { has: () => true, groundLook: () => undefined }, 1, {
+    painter: { paint: vi.fn(), view, dispose: vi.fn() },
+  });
+  return { drawn, pictures };
+};
+
+const markMaterial = (model: Object3D): Material =>
+  (model.getObjectByName('site-mark:near')!.children[0] as Mesh).material as Material;
+
+const open = (initial: readonly WorkSite[], site?: string, pictures = drawing().pictures) => {
   let sites = initial;
   const root = document.createElement('section');
   document.body.append(root);
@@ -77,7 +94,7 @@ const open = (initial: readonly WorkSite[], site?: string) => {
     sites: producer,
     details,
     targetView: {
-      pictures: { view: vi.fn() },
+      pictures,
       depiction: () => ({ model: new Group(), dispose: () => undefined }),
       frame: () => new Matrix4(),
     },
@@ -164,6 +181,31 @@ describe('a Work on review of sites with and without work', () => {
 
     screen.change([workable, readOnly]);
     expect(screen.picks()).toEqual(['near']);
+  });
+
+  it('marks the model again with the material of the last draw', () => {
+    const { drawn, pictures } = drawing();
+    const screen = open([workable, readOnly], undefined, pictures);
+    const first = markMaterial(drawn.at(-1)!);
+    const freed = vi.fn();
+    first.addEventListener('dispose', freed);
+
+    screen.press('[data-craft-turn="1"]');
+
+    expect(drawn).toHaveLength(2);
+    expect(markMaterial(drawn[1]!)).toBe(first);
+    expect(freed).not.toHaveBeenCalled();
+  });
+
+  it("frees the marks' material with the pictures that drew it", () => {
+    const { drawn, pictures } = drawing();
+    open([workable, readOnly], undefined, pictures);
+    const freed = vi.fn();
+    markMaterial(drawn[0]!).addEventListener('dispose', freed);
+
+    pictures.dispose();
+
+    expect(freed).toHaveBeenCalledOnce();
   });
 
   it("asks for a part's item details from its name", () => {
