@@ -3,6 +3,7 @@ export { seatedPose, stowedKit } from './core/stowage.ts';
 export { startMicrojoules } from './core/vehicleBattery.ts';
 export {
   type AssembledVehicle,
+  needsLiftingGear,
   PEDAL_CONTROLS,
   type PedalControl,
   type PlacedFitting,
@@ -10,6 +11,7 @@ export {
 } from './core/vehicleBlueprint.ts';
 export { brakesOf, brakeTorque, type WheelBrake } from './core/vehicleBrakes.ts';
 export { type CarModel, carModelOf, parkedPlacementOf, type WheelFitting } from './core/vehicleCarModel.ts';
+export { type DrivePlace, type MissingForDrive, missingForDrive } from './core/vehicleDriveGaps.ts';
 export { type DriveInput, IDLE_INPUT, STRAIGHT_AHEAD, type WheelPose } from './core/vehicleDriveInput.ts';
 export {
   couplingsOf,

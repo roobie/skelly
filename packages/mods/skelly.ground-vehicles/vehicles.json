@@ -4720,6 +4720,7 @@
       "model": "hatchback_gearbox",
       "name": "Hatchback gearbox",
       "size": [3, 3],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission"],
         "drops": {
@@ -4733,11 +4734,22 @@
           "shiftSimSeconds": 0.25,
           "slipSimSeconds": 1.5
         },
+        "mount": "transaxle_hatchback",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "half_shaft": {
+            "far": "Far half shaft",
+            "near": "Near half shaft"
+          }
+        },
+        "split": {
+          "far": 0.5,
+          "near": 0.5
         }
       },
       "workInProgress": false
@@ -4900,6 +4912,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "gearbox": "Gearbox"
         }
       },
       "workInProgress": false
@@ -5021,12 +5036,14 @@
       "model": "hatchback_half_shaft_near",
       "name": "Hatchback near half shaft",
       "size": [8, 1],
+      "twoHanded": true,
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["shaft"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "hatchback_half_shaft_near",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -5044,11 +5061,12 @@
       "name": "Hatchback far half shaft",
       "size": [2, 1],
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["shaft"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "hatchback_half_shaft_far",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -5434,6 +5452,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "gearbox": "Gearbox"
         }
       },
       "workInProgress": false
@@ -5445,6 +5466,7 @@
       "model": "hoist_gearbox",
       "name": "Hoist truck gearbox",
       "size": [4, 3],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission"],
         "drops": {
@@ -5457,11 +5479,15 @@
           "shift": "automatic",
           "shiftMargin": 0.050000000000000003
         },
+        "mount": "gearbox_light_truck",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "prop_shaft": "Prop shaft"
         }
       },
       "workInProgress": false
@@ -5473,12 +5499,14 @@
       "model": "hoist_prop_shaft",
       "name": "Truck prop shaft",
       "size": [12, 1],
+      "twoHanded": true,
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["shaft"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "shaft_light_truck",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -6605,6 +6633,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "gearbox": "Gearbox"
         }
       },
       "workInProgress": false
@@ -6758,6 +6789,7 @@
       "model": "gearbox_inline",
       "name": "Inline gearbox",
       "size": [4, 3],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission"],
         "drops": {
@@ -6771,11 +6803,15 @@
           "shiftSimSeconds": 0.25,
           "slipSimSeconds": 1.5
         },
+        "mount": "gearbox_longitudinal_car",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "prop_shaft": "Prop shaft"
         }
       },
       "workInProgress": false
@@ -6787,6 +6823,7 @@
       "model": "gearbox_transaxle",
       "name": "Transaxle gearbox",
       "size": [4, 3],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission"],
         "drops": {
@@ -6800,6 +6837,7 @@
           "shiftSimSeconds": 0.25,
           "slipSimSeconds": 1.5
         },
+        "mount": "transaxle_car",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -6816,6 +6854,7 @@
       "model": "gearbox_transaxle",
       "name": "Automatic transaxle gearbox",
       "size": [4, 3],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission"],
         "drops": {
@@ -6828,6 +6867,7 @@
           "shift": "automatic",
           "shiftMargin": 0.050000000000000003
         },
+        "mount": "transaxle_car",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -7209,12 +7249,14 @@
       "model": "prop_shaft_short",
       "name": "Prop shaft",
       "size": [8, 1],
+      "twoHanded": true,
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["shaft"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "prop_shaft_short",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -8044,12 +8086,14 @@
       "model": "light_tactical_vehicle_rear_prop_shaft",
       "name": "Tactical vehicle rear prop shaft",
       "size": [12, 1],
+      "twoHanded": true,
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["shaft"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "shaft_tactical_rear",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -8386,6 +8430,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "gearbox": "Gearbox"
         }
       },
       "workInProgress": false
@@ -8397,6 +8444,7 @@
       "model": "gearbox_truck",
       "name": "Truck gearbox",
       "size": [4, 3],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission"],
         "drops": {
@@ -8426,6 +8474,7 @@
       "model": "gearbox_truck",
       "name": "Truck gearbox with transfer case",
       "size": [4, 3],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission"],
         "coupled": true,
@@ -8441,11 +8490,16 @@
           "slipSimSeconds": 1.5
         },
         "lowRange": 2.7200000000000002,
+        "mount": "gearbox_truck_integral_transfer",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "front_prop_shaft": "Front prop shaft",
+          "rear_prop_shaft": "Rear prop shaft"
         },
         "split": {
           "front": 0.5,
@@ -8586,6 +8640,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "transmission": "Transmission"
         }
       },
       "workInProgress": false
@@ -8964,8 +9021,8 @@
     {
       "buoyancy": "metal",
       "category": "misc",
-      "id": "engine_v8_diesel_heavy_core",
-      "model": "engine_v8_diesel_heavy_core",
+      "id": "engine_v8_diesel_narrow_core",
+      "model": "engine_v8_diesel_narrow_core",
       "name": "Heavy V8 diesel engine",
       "size": [12, 6],
       "vehicle": {
@@ -9119,8 +9176,8 @@
     {
       "buoyancy": "metal",
       "category": "misc",
-      "id": "alternator_heavy",
-      "model": "alternator_heavy",
+      "id": "alternator_plant",
+      "model": "alternator_plant",
       "name": "Heavy alternator",
       "size": [2, 3],
       "vehicle": {
@@ -9141,8 +9198,8 @@
     {
       "buoyancy": "metal",
       "category": "misc",
-      "id": "starter_motor_heavy",
-      "model": "starter_motor_heavy",
+      "id": "starter_motor_plant",
+      "model": "starter_motor_plant",
       "name": "Heavy starter motor",
       "size": [4, 2],
       "vehicle": {
@@ -9163,10 +9220,10 @@
     {
       "buoyancy": "metal",
       "category": "misc",
-      "id": "air_box_heavy",
-      "model": "air_box_heavy",
+      "id": "air_box_plant",
+      "model": "air_box_plant",
       "name": "Heavy air box",
-      "size": [5, 3],
+      "size": [4, 4],
       "vehicle": {
         "capabilities": [],
         "drops": {
@@ -9185,8 +9242,8 @@
     {
       "buoyancy": "metal",
       "category": "misc",
-      "id": "fuel_pump_heavy",
-      "model": "fuel_pump_heavy",
+      "id": "fuel_pump_plant",
+      "model": "fuel_pump_plant",
       "name": "Heavy fuel pump",
       "size": [2, 2],
       "vehicle": {
@@ -9207,10 +9264,10 @@
     {
       "buoyancy": "metal",
       "category": "misc",
-      "id": "drive_belt_heavy",
-      "model": "drive_belt_heavy",
+      "id": "drive_belt_plant",
+      "model": "drive_belt_plant",
       "name": "Heavy drive belt",
-      "size": [8, 6],
+      "size": [6, 5],
       "vehicle": {
         "capabilities": [],
         "drops": {
@@ -9256,6 +9313,7 @@
       "model": "cv9040_transmission",
       "name": "Fighting vehicle transmission",
       "size": [12, 6],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission"],
         "drops": {
@@ -9268,11 +9326,18 @@
           "shift": "automatic",
           "shiftMargin": 0.050000000000000003
         },
+        "mount": "transmission_tracked",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "sprocket": {
+            "far": "Far drive sprocket",
+            "near": "Near drive sprocket"
+          }
         }
       },
       "workInProgress": false
@@ -9550,17 +9615,19 @@
       "model": "track_sprocket_armoured",
       "name": "Track drive sprocket",
       "size": [6, 6],
+      "twoHanded": true,
       "vehicle": {
         "brake": {
           "handbrakeNewtonMetres": 20000,
           "torqueNewtonMetres": 32000
         },
-        "capabilities": [],
+        "capabilities": ["sprocket"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
         "finalDrive": 5.5999999999999996,
+        "mount": "sprocket_armoured",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -10382,6 +10449,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "gearbox": "Gearbox"
         }
       },
       "workInProgress": false
@@ -10503,6 +10573,7 @@
       "model": "classic_4x4_gearbox",
       "name": "4×4 gearbox",
       "size": [4, 3],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission"],
         "drops": {
@@ -10516,11 +10587,15 @@
           "shiftSimSeconds": 0.25,
           "slipSimSeconds": 1.5
         },
+        "mount": "gearbox_classic_4x4",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "transfer_case": "Transfer case"
         }
       },
       "workInProgress": false
@@ -10532,6 +10607,7 @@
       "model": "classic_4x4_transfer_case",
       "name": "4×4 transfer case",
       "size": [4, 3],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission", "structure"],
         "coupled": true,
@@ -10540,11 +10616,16 @@
           "default": "item_drop_wood"
         },
         "lowRange": 2.721311475409836,
+        "mount": "transfer_classic_4x4",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "front_prop_shaft": "Front prop shaft",
+          "rear_prop_shaft": "Rear prop shaft"
         },
         "split": {
           "front": 0.5,
@@ -10560,12 +10641,14 @@
       "model": "classic_4x4_front_shaft",
       "name": "4×4 front prop shaft",
       "size": [8, 1],
+      "twoHanded": true,
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["shaft"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "shaft_classic_front",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -10582,12 +10665,14 @@
       "model": "classic_4x4_rear_shaft",
       "name": "4×4 rear prop shaft",
       "size": [8, 1],
+      "twoHanded": true,
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["shaft"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "shaft_classic_rear",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -11401,6 +11486,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "gearbox": "Gearbox"
         }
       },
       "workInProgress": false
@@ -12261,6 +12349,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "gearbox": "Gearbox"
         }
       },
       "workInProgress": false
@@ -12272,6 +12363,7 @@
       "model": "gearbox_heavy",
       "name": "Heavy gearbox",
       "size": [6, 4],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission"],
         "drops": {
@@ -12285,11 +12377,16 @@
           "shiftSimSeconds": 0.40000000000000002,
           "slipSimSeconds": 1.5
         },
+        "mount": "gearbox_heavy",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "front_prop_shaft": "Front prop shaft",
+          "rear_prop_shaft": "Rear prop shaft"
         }
       },
       "workInProgress": false
@@ -12301,6 +12398,7 @@
       "model": "gearbox_heavy",
       "name": "Automatic heavy gearbox",
       "size": [6, 4],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission"],
         "drops": {
@@ -12313,11 +12411,16 @@
           "shift": "automatic",
           "shiftMargin": 0.050000000000000003
         },
+        "mount": "gearbox_heavy",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "front_prop_shaft": "Front prop shaft",
+          "rear_prop_shaft": "Rear prop shaft"
         }
       },
       "workInProgress": false
@@ -12329,6 +12432,7 @@
       "model": "gearbox_heavy",
       "name": "Automatic heavy gearbox with transfer case",
       "size": [6, 4],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission"],
         "coupled": true,
@@ -12342,11 +12446,16 @@
           "shift": "automatic",
           "shiftMargin": 0.050000000000000003
         },
+        "mount": "gearbox_heavy_integral",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "front_prop_shaft": "Front prop shaft",
+          "rear_prop_shaft": "Rear prop shaft"
         },
         "split": {
           "front": 0.5,
@@ -12833,6 +12942,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "gearbox": "Gearbox"
         }
       },
       "workInProgress": false
@@ -12895,12 +13007,14 @@
       "model": "prop_shaft_long",
       "name": "Long prop shaft",
       "size": [12, 1],
+      "twoHanded": true,
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["shaft"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "prop_shaft_long",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -13142,6 +13256,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "transfer_case": "Transfer case"
         }
       },
       "workInProgress": false
@@ -13675,6 +13792,7 @@
       "model": "cab_over_field_car_transfer_case",
       "name": "Cab-over 4×4 transfer case",
       "size": [4, 3],
+      "twoHanded": true,
       "vehicle": {
         "capabilities": ["transmission", "structure"],
         "coupled": true,
@@ -13683,11 +13801,16 @@
           "default": "item_drop_wood"
         },
         "lowRange": 2.721311475409836,
+        "mount": "transfer_cab_over",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "front_prop_shaft": "Front prop shaft",
+          "rear_prop_shaft": "Rear prop shaft"
         },
         "split": {
           "front": 0.5,
@@ -13703,12 +13826,14 @@
       "model": "cab_over_field_car_front_prop_shaft",
       "name": "Cab-over 4×4 front prop shaft",
       "size": [12, 1],
+      "twoHanded": true,
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["shaft"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "shaft_cab_over_front",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -13726,11 +13851,12 @@
       "name": "Cab-over 4×4 rear prop shaft",
       "size": [3, 1],
       "vehicle": {
-        "capabilities": [],
+        "capabilities": ["shaft"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "mount": "shaft_cab_over_rear",
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -13993,6 +14119,9 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "sites": {
+          "gearbox": "Gearbox"
         }
       },
       "workInProgress": false
@@ -100604,11 +100733,11 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [0.56250000000000011, 1, 0.59375],
-        "min": [-0.62500000000000011, 0, -0.56250000000000011]
+        "max": [0.37500000000000011, 1, 0.59375],
+        "min": [-0.37500000000000011, 0, -0.56250000000000011]
       },
-      "file": "assets/models/engine_v8_diesel_heavy_core.glb",
-      "id": "engine_v8_diesel_heavy_core",
+      "file": "assets/models/engine_v8_diesel_narrow_core.glb",
+      "id": "engine_v8_diesel_narrow_core",
       "itemPresentation": {
         "materials": ["metal", "metal", "metal", "metal"],
         "recipes": ["bare", "painted", "bare", "protected"],
@@ -100619,43 +100748,55 @@
       },
       "parts": {
         "body": {
-          "centreOfMass": [-0.026621759013992337, 0.49714514709090346, 0.0014008889339025836],
+          "centreOfMass": [-0.00053526027030643649, 0.48838527030643647, 0.002937658905392747],
           "collision": [
             {
-              "max": [0.375, 0.1875, 0.5625],
-              "min": [-0.375, 0, -0.5625]
+              "max": [0.1875, 0.1875, 0.5625],
+              "min": [-0.1875, 0, -0.5625]
             },
             {
-              "max": [0.4375, 0.71875, 0.5625],
-              "min": [-0.4375, 0.1875, -0.5625]
+              "max": [0.1875, 0.5625, 0.5625],
+              "min": [-0.1875, 0.1875, -0.5625]
             },
             {
-              "max": [0.40625, 0.90625, 0.53125],
-              "min": [-0.40625, 0.71875, -0.53125]
+              "max": [0.1875, 0.8125, 0.53125],
+              "min": [-0.1875, 0.5625, -0.53125]
             },
             {
-              "max": [0.3125, 1, 0.5],
-              "min": [-0.3125, 0.90625, -0.5]
+              "max": [-0.1875, 0.90625, 0.53125],
+              "min": [-0.3125, 0.5625, -0.53125]
             },
             {
-              "max": [-0.4375, 0.8125, 0.4375],
-              "min": [-0.625, 0.4375, -0.4375]
+              "max": [-0.1875, 1, 0.5],
+              "min": [-0.25, 0.90625, -0.5]
             },
             {
-              "max": [0.5625, 0.6875, 0.4375],
-              "min": [0.4375, 0.5625, -0.4375]
+              "max": [-0.3125, 0.6875, 0.4375],
+              "min": [-0.375, 0.5625, -0.4375]
             },
             {
-              "max": [0.125, 0.3125, 0.59375],
-              "min": [-0.125, 0.09375, 0.5625]
+              "max": [0.3125, 0.90625, 0.53125],
+              "min": [0.1875, 0.5625, -0.53125]
             },
             {
-              "max": [0.09375, 0.59375, 0.59375],
-              "min": [-0.09375, 0.4375, 0.5625]
+              "max": [0.25, 1, 0.5],
+              "min": [0.1875, 0.90625, -0.5]
             },
             {
-              "max": [-0.4375, 0.21875, 0.53125],
-              "min": [-0.53125, 0.1875, 0.375]
+              "max": [0.375, 0.6875, 0.4375],
+              "min": [0.3125, 0.5625, -0.4375]
+            },
+            {
+              "max": [0.09375, 0.3125, 0.59375],
+              "min": [-0.09375, 0.09375, 0.5625]
+            },
+            {
+              "max": [0.0625, 0.53125, 0.59375],
+              "min": [-0.0625, 0.375, 0.5625]
+            },
+            {
+              "max": [-0.1875, 0.375, 0.53125],
+              "min": [-0.3125, 0.3125, 0.40625]
             }
           ],
           "collisionPieces": [
@@ -100665,81 +100806,192 @@
                 [0, 2, 6, 4],
                 [0, 4, 5, 1],
                 [1, 5, 7, 3],
-                [2, 3, 7, 11, 10, 6],
-                [4, 6, 10, 8],
-                [4, 8, 9, 5],
-                [5, 9, 11, 7],
-                [8, 10, 11, 9]
-              ],
-              "vertices": [
-                [0.375, 0, -0.5625],
-                [-0.375, 0, -0.5625],
-                [0.375, 0.125, -0.5625],
-                [-0.375, 0.125, -0.5625],
-                [0.375, 0, 0.5625],
-                [-0.375, 0, 0.5625],
-                [0.375, 0.125, 0.5625],
-                [-0.375, 0.125, 0.5625],
-                [0.09375, 0.09375, 0.59375],
-                [-0.09375, 0.09375, 0.59375],
-                [0.09375, 0.125, 0.59375],
-                [-0.09375, 0.125, 0.59375]
-              ]
-            },
-            {
-              "faces": [
-                [0, 1, 3, 2],
-                [0, 2, 6, 4],
-                [0, 4, 8, 9, 5, 1],
-                [1, 5, 7, 3],
                 [2, 3, 7, 13, 12, 6],
                 [4, 6, 12, 10],
+                [4, 8, 9, 5],
                 [4, 10, 8],
                 [5, 9, 11],
                 [5, 11, 13, 7],
                 [8, 10, 12, 13, 11, 9]
               ],
               "vertices": [
-                [0.375, 0.125, -0.5625],
-                [-0.375, 0.125, -0.5625],
-                [0.375, 0.1875, -0.5625],
-                [-0.375, 0.1875, -0.5625],
-                [0.375, 0.125, 0.5625],
-                [-0.375, 0.125, 0.5625],
-                [0.375, 0.1875, 0.5625],
-                [-0.375, 0.1875, 0.5625],
+                [0.1875, 0, -0.5625],
+                [-0.1875, 0, -0.5625],
+                [0.1875, 0.25, -0.5625],
+                [-0.1875, 0.25, -0.5625],
+                [0.1875, 0, 0.5625],
+                [-0.1875, 0, 0.5625],
+                [0.1875, 0.25, 0.5625],
+                [-0.1875, 0.25, 0.5625],
+                [0.03125, 0.09375, 0.59375],
+                [-0.03125, 0.09375, 0.59375],
                 [0.09375, 0.125, 0.59375],
                 [-0.09375, 0.125, 0.59375],
-                [0.125, 0.15625, 0.59375],
-                [-0.125, 0.15625, 0.59375],
-                [0.125, 0.1875, 0.59375],
-                [-0.125, 0.1875, 0.59375]
+                [0.09375, 0.25, 0.59375],
+                [-0.09375, 0.25, 0.59375]
+              ]
+            },
+            {
+              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
+              "vertices": [
+                [0.1875, 0.25, -0.5625],
+                [-0.1875, 0.25, -0.5625],
+                [0.1875, 0.5, -0.5625],
+                [-0.1875, 0.5, -0.5625],
+                [0.1875, 0.25, 0],
+                [-0.1875, 0.25, 0],
+                [0.1875, 0.5, 0],
+                [-0.1875, 0.5, 0]
               ]
             },
             {
               "faces": [
                 [0, 1, 3, 2],
-                [0, 2, 6, 4],
-                [0, 4, 8, 9, 5, 1],
-                [1, 5, 7, 3],
-                [2, 3, 7, 11, 10, 6],
-                [4, 6, 10, 8],
-                [5, 9, 11, 7],
-                [8, 10, 11, 9]
+                [0, 2, 4, 8, 6],
+                [0, 6, 7, 1],
+                [1, 7, 9, 5, 3],
+                [2, 3, 5, 4],
+                [4, 5, 9, 8],
+                [6, 8, 9, 7]
               ],
               "vertices": [
-                [0.4375, 0.1875, -0.5625],
-                [-0.4375, 0.1875, -0.5625],
-                [0.4375, 0.25, -0.5625],
-                [-0.4375, 0.25, -0.5625],
-                [0.4375, 0.1875, 0.5625],
-                [-0.4375, 0.1875, 0.5625],
-                [0.4375, 0.25, 0.5625],
-                [-0.4375, 0.25, 0.5625],
-                [0.125, 0.1875, 0.59375],
-                [-0.125, 0.1875, 0.59375],
-                [0.125, 0.25, 0.59375],
-                [-0.125, 0.25, 0.59375]
+                [0.1875, 0.5, -0.5625],
+                [0, 0.5, -0.5625],
+                [0.1875, 0.5625, -0.5625],
+                [0, 0.5625, -0.5625],
+                [0.1875, 0.8125, -0.53125],
+                [0, 0.8125, -0.53125],
+                [0.1875, 0.5, 0.53125],
+                [0, 0.5, 0.53125],
+                [0.1875, 0.8125, 0.53125],
+                [0, 0.8125, 0.53125]
+              ]
+            },
+            {
+              "faces": [
+                [0, 1, 3, 2],
+                [0, 2, 4, 8, 6],
+                [0, 6, 7, 1],
+                [1, 7, 9, 5, 3],
+                [2, 3, 5, 4],
+                [4, 5, 9, 8],
+                [6, 8, 9, 7]
+              ],
+              "vertices": [
+                [0, 0.5, -0.5625],
+                [-0.1875, 0.5, -0.5625],
+                [0, 0.5625, -0.5625],
+                [-0.1875, 0.5625, -0.5625],
+                [0, 0.8125, -0.53125],
+                [-0.1875, 0.8125, -0.53125],
+                [0, 0.5, 0.53125],
+                [-0.1875, 0.5, 0.53125],
+                [0, 0.8125, 0.53125],
+                [-0.1875, 0.8125, 0.53125]
+              ]
+            },
+            {
+              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
+              "vertices": [
+                [0.3125, 0.5625, -0.53125],
+                [0.1875, 0.5625, -0.53125],
+                [0.3125, 0.78125, -0.53125],
+                [0.1875, 0.78125, -0.53125],
+                [0.3125, 0.5625, 0.53125],
+                [0.1875, 0.5625, 0.53125],
+                [0.3125, 0.78125, 0.53125],
+                [0.1875, 0.78125, 0.53125]
+              ]
+            },
+            {
+              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
+              "vertices": [
+                [-0.1875, 0.5625, -0.53125],
+                [-0.3125, 0.5625, -0.53125],
+                [-0.1875, 0.78125, -0.53125],
+                [-0.3125, 0.78125, -0.53125],
+                [-0.1875, 0.5625, 0.53125],
+                [-0.3125, 0.5625, 0.53125],
+                [-0.1875, 0.78125, 0.53125],
+                [-0.3125, 0.78125, 0.53125]
+              ]
+            },
+            {
+              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
+              "vertices": [
+                [0.3125, 0.78125, -0.53125],
+                [0.1875, 0.78125, -0.53125],
+                [0.3125, 0.90625, -0.53125],
+                [0.1875, 0.90625, -0.53125],
+                [0.3125, 0.78125, 0.53125],
+                [0.1875, 0.78125, 0.53125],
+                [0.3125, 0.90625, 0.53125],
+                [0.1875, 0.90625, 0.53125]
+              ]
+            },
+            {
+              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
+              "vertices": [
+                [-0.1875, 0.78125, -0.53125],
+                [-0.3125, 0.78125, -0.53125],
+                [-0.1875, 0.90625, -0.53125],
+                [-0.3125, 0.90625, -0.53125],
+                [-0.1875, 0.78125, 0.53125],
+                [-0.3125, 0.78125, 0.53125],
+                [-0.1875, 0.90625, 0.53125],
+                [-0.3125, 0.90625, 0.53125]
+              ]
+            },
+            {
+              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
+              "vertices": [
+                [0.25, 0.90625, -0.5],
+                [0.1875, 0.90625, -0.5],
+                [0.25, 1, -0.5],
+                [0.1875, 1, -0.5],
+                [0.25, 0.90625, 0.5],
+                [0.1875, 0.90625, 0.5],
+                [0.25, 1, 0.5],
+                [0.1875, 1, 0.5]
+              ]
+            },
+            {
+              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
+              "vertices": [
+                [-0.1875, 0.90625, -0.5],
+                [-0.25, 0.90625, -0.5],
+                [-0.1875, 1, -0.5],
+                [-0.25, 1, -0.5],
+                [-0.1875, 0.90625, 0.5],
+                [-0.25, 0.90625, 0.5],
+                [-0.1875, 1, 0.5],
+                [-0.25, 1, 0.5]
+              ]
+            },
+            {
+              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
+              "vertices": [
+                [0.375, 0.5625, -0.4375],
+                [0.3125, 0.5625, -0.4375],
+                [0.375, 0.6875, -0.4375],
+                [0.3125, 0.6875, -0.4375],
+                [0.375, 0.5625, 0.4375],
+                [0.3125, 0.5625, 0.4375],
+                [0.375, 0.6875, 0.4375],
+                [0.3125, 0.6875, 0.4375]
+              ]
+            },
+            {
+              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
+              "vertices": [
+                [-0.3125, 0.5625, -0.4375],
+                [-0.375, 0.5625, -0.4375],
+                [-0.3125, 0.6875, -0.4375],
+                [-0.375, 0.6875, -0.4375],
+                [-0.3125, 0.5625, 0.4375],
+                [-0.375, 0.5625, 0.4375],
+                [-0.3125, 0.6875, 0.4375],
+                [-0.375, 0.6875, 0.4375]
               ]
             },
             {
@@ -100757,49 +101009,48 @@
                 [8, 10, 12, 13, 11, 9]
               ],
               "vertices": [
-                [0.4375, 0.25, -0.5625],
-                [-0.4375, 0.25, -0.5625],
-                [0.4375, 0.375, -0.5625],
-                [-0.4375, 0.375, -0.5625],
-                [0.4375, 0.25, 0.5625],
-                [-0.4375, 0.25, 0.5625],
-                [0.4375, 0.375, 0.5625],
-                [-0.4375, 0.375, 0.5625],
+                [0.1875, 0.25, 0],
+                [-0.1875, 0.25, 0],
+                [0.1875, 0.375, 0],
+                [-0.1875, 0.375, 0],
+                [0.1875, 0.25, 0.5625],
+                [-0.1875, 0.25, 0.5625],
+                [0.1875, 0.375, 0.5625],
+                [-0.1875, 0.375, 0.5625],
                 [0.09375, 0.25, 0.59375],
                 [-0.09375, 0.25, 0.59375],
                 [0.09375, 0.28125, 0.59375],
                 [-0.09375, 0.28125, 0.59375],
-                [0.0625, 0.3125, 0.59375],
-                [-0.0625, 0.3125, 0.59375]
+                [0.03125, 0.3125, 0.59375],
+                [-0.03125, 0.3125, 0.59375]
               ]
             },
             {
               "faces": [
                 [0, 1, 3, 2],
                 [0, 2, 6, 4],
-                [0, 4, 5, 1],
+                [0, 4, 8, 9, 5, 1],
                 [1, 5, 7, 3],
                 [2, 3, 7, 13, 12, 6],
                 [4, 6, 12, 10],
-                [4, 8, 9, 5],
                 [4, 10, 8],
                 [5, 9, 11],
                 [5, 11, 13, 7],
                 [8, 10, 12, 13, 11, 9]
               ],
               "vertices": [
-                [0.4375, 0.375, -0.5625],
-                [-0.4375, 0.375, -0.5625],
-                [0.4375, 0.5, -0.5625],
-                [-0.4375, 0.5, -0.5625],
-                [0.4375, 0.375, 0.5625],
-                [-0.4375, 0.375, 0.5625],
-                [0.4375, 0.5, 0.5625],
-                [-0.4375, 0.5, 0.5625],
-                [0.03125, 0.4375, 0.59375],
-                [-0.03125, 0.4375, 0.59375],
-                [0.0625, 0.46875, 0.59375],
-                [-0.0625, 0.46875, 0.59375],
+                [0.1875, 0.375, 0],
+                [-0.1875, 0.375, 0],
+                [0.1875, 0.5, 0],
+                [-0.1875, 0.5, 0],
+                [0.1875, 0.375, 0.5625],
+                [-0.1875, 0.375, 0.5625],
+                [0.1875, 0.5, 0.5625],
+                [-0.1875, 0.5, 0.5625],
+                [0.03125, 0.375, 0.59375],
+                [-0.03125, 0.375, 0.59375],
+                [0.0625, 0.40625, 0.59375],
+                [-0.0625, 0.40625, 0.59375],
                 [0.0625, 0.5, 0.59375],
                 [-0.0625, 0.5, 0.59375]
               ]
@@ -100807,253 +101058,68 @@
             {
               "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
               "vertices": [
-                [0.4375, 0.5, -0.5625],
-                [-0.4375, 0.5, -0.5625],
-                [0.4375, 0.71875, -0.5625],
-                [-0.4375, 0.71875, -0.5625],
-                [0.4375, 0.5, 0],
-                [-0.4375, 0.5, 0],
-                [0.4375, 0.71875, 0],
-                [-0.4375, 0.71875, 0]
+                [-0.1875, 0.3125, 0.40625],
+                [-0.3125, 0.3125, 0.40625],
+                [-0.1875, 0.375, 0.40625],
+                [-0.3125, 0.375, 0.40625],
+                [-0.1875, 0.3125, 0.53125],
+                [-0.3125, 0.3125, 0.53125],
+                [-0.1875, 0.375, 0.53125],
+                [-0.3125, 0.375, 0.53125]
               ]
             },
             {
-              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
+              "faces": [
+                [0, 1, 3, 2],
+                [0, 2, 5, 4],
+                [0, 4, 7, 8, 1],
+                [1, 8, 10, 6, 3],
+                [2, 3, 6, 5],
+                [4, 5, 9, 7],
+                [5, 6, 10, 9],
+                [7, 9, 10, 8]
+              ],
               "vertices": [
-                [0.40625, 0.71875, -0.53125],
-                [-0.40625, 0.71875, -0.53125],
-                [0.40625, 0.75, -0.53125],
-                [-0.40625, 0.75, -0.53125],
-                [0.40625, 0.71875, 0],
-                [-0.40625, 0.71875, 0],
-                [0.40625, 0.75, 0],
-                [-0.40625, 0.75, 0]
+                [0.1875, 0.5, 0.53125],
+                [0, 0.5, 0.53125],
+                [0.1875, 0.5625, 0.53125],
+                [0, 0.5625, 0.53125],
+                [0.1875, 0.5, 0.5625],
+                [0.1875, 0.5625, 0.5625],
+                [0, 0.5625, 0.5625],
+                [0.03125, 0.5, 0.59375],
+                [0, 0.5, 0.59375],
+                [0.03125, 0.53125, 0.59375],
+                [0, 0.53125, 0.59375]
               ]
             },
             {
-              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
+              "faces": [
+                [0, 1, 3, 2],
+                [0, 2, 5, 9, 7],
+                [0, 7, 8, 4, 1],
+                [1, 4, 6, 3],
+                [2, 3, 6, 5],
+                [4, 8, 10, 6],
+                [5, 6, 10, 9],
+                [7, 9, 10, 8]
+              ],
               "vertices": [
-                [0.40625, 0.75, -0.53125],
-                [-0.40625, 0.75, -0.53125],
-                [0.40625, 0.90625, -0.53125],
-                [-0.40625, 0.90625, -0.53125],
-                [0.40625, 0.75, 0.53125],
-                [-0.40625, 0.75, 0.53125],
-                [0.40625, 0.90625, 0.53125],
-                [-0.40625, 0.90625, 0.53125]
-              ]
-            },
-            {
-              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
-              "vertices": [
-                [0.3125, 0.90625, -0.5],
-                [-0.3125, 0.90625, -0.5],
-                [0.3125, 1, -0.5],
-                [-0.3125, 1, -0.5],
-                [0.3125, 0.90625, 0.5],
-                [-0.3125, 0.90625, 0.5],
-                [0.3125, 1, 0.5],
-                [-0.3125, 1, 0.5]
-              ]
-            },
-            {
-              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
-              "vertices": [
-                [-0.4375, 0.4375, -0.4375],
-                [-0.625, 0.4375, -0.4375],
-                [-0.4375, 0.5, -0.4375],
-                [-0.625, 0.5, -0.4375],
-                [-0.4375, 0.4375, 0.4375],
-                [-0.625, 0.4375, 0.4375],
-                [-0.4375, 0.5, 0.4375],
-                [-0.625, 0.5, 0.4375]
-              ]
-            },
-            {
-              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
-              "vertices": [
-                [-0.4375, 0.5, -0.4375],
-                [-0.53125, 0.5, -0.4375],
-                [-0.4375, 0.75, -0.4375],
-                [-0.53125, 0.75, -0.4375],
-                [-0.4375, 0.5, 0],
-                [-0.53125, 0.5, 0],
-                [-0.4375, 0.75, 0],
-                [-0.53125, 0.75, 0]
-              ]
-            },
-            {
-              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
-              "vertices": [
-                [-0.53125, 0.5, -0.4375],
-                [-0.5625, 0.5, -0.4375],
-                [-0.53125, 0.75, -0.4375],
-                [-0.5625, 0.75, -0.4375],
-                [-0.53125, 0.5, 0.4375],
-                [-0.5625, 0.5, 0.4375],
-                [-0.53125, 0.75, 0.4375],
-                [-0.5625, 0.75, 0.4375]
-              ]
-            },
-            {
-              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
-              "vertices": [
-                [-0.5625, 0.5, -0.4375],
-                [-0.59375, 0.5, -0.4375],
-                [-0.5625, 0.75, -0.4375],
-                [-0.59375, 0.75, -0.4375],
-                [-0.5625, 0.5, 0.4375],
-                [-0.59375, 0.5, 0.4375],
-                [-0.5625, 0.75, 0.4375],
-                [-0.59375, 0.75, 0.4375]
-              ]
-            },
-            {
-              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
-              "vertices": [
-                [-0.59375, 0.5, -0.4375],
-                [-0.625, 0.5, -0.4375],
-                [-0.59375, 0.75, -0.4375],
-                [-0.625, 0.75, -0.4375],
-                [-0.59375, 0.5, 0.4375],
-                [-0.625, 0.5, 0.4375],
-                [-0.59375, 0.75, 0.4375],
-                [-0.625, 0.75, 0.4375]
-              ]
-            },
-            {
-              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
-              "vertices": [
-                [0.5625, 0.5625, -0.4375],
-                [0.4375, 0.5625, -0.4375],
-                [0.5625, 0.6875, -0.4375],
-                [0.4375, 0.6875, -0.4375],
-                [0.5625, 0.5625, 0],
-                [0.4375, 0.5625, 0],
-                [0.5625, 0.6875, 0],
-                [0.4375, 0.6875, 0]
-              ]
-            },
-            {
-              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
-              "vertices": [
-                [-0.4375, 0.75, -0.4375],
-                [-0.625, 0.75, -0.4375],
-                [-0.4375, 0.8125, -0.4375],
-                [-0.625, 0.8125, -0.4375],
-                [-0.4375, 0.75, 0.4375],
-                [-0.625, 0.75, 0.4375],
-                [-0.4375, 0.8125, 0.4375],
-                [-0.625, 0.8125, 0.4375]
-              ]
-            },
-            {
-              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
-              "vertices": [
-                [0.4375, 0.5, 0],
-                [-0.53125, 0.5, 0],
-                [0.4375, 0.71875, 0],
-                [-0.53125, 0.71875, 0],
-                [0.4375, 0.5, 0.4375],
-                [-0.53125, 0.5, 0.4375],
-                [0.4375, 0.71875, 0.4375],
-                [-0.53125, 0.71875, 0.4375]
-              ]
-            },
-            {
-              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
-              "vertices": [
-                [0.5625, 0.5625, 0],
-                [0.4375, 0.5625, 0],
-                [0.5625, 0.6875, 0],
-                [0.4375, 0.6875, 0],
-                [0.5625, 0.5625, 0.4375],
-                [0.4375, 0.5625, 0.4375],
-                [0.5625, 0.6875, 0.4375],
-                [0.4375, 0.6875, 0.4375]
-              ]
-            },
-            {
-              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
-              "vertices": [
-                [0.40625, 0.71875, 0],
-                [-0.40625, 0.71875, 0],
-                [0.40625, 0.75, 0],
-                [-0.40625, 0.75, 0],
-                [0.40625, 0.71875, 0.53125],
-                [-0.40625, 0.71875, 0.53125],
-                [0.40625, 0.75, 0.53125],
-                [-0.40625, 0.75, 0.53125]
-              ]
-            },
-            {
-              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
-              "vertices": [
-                [-0.4375, 0.71875, 0],
-                [-0.53125, 0.71875, 0],
-                [-0.4375, 0.75, 0],
-                [-0.53125, 0.75, 0],
-                [-0.4375, 0.71875, 0.4375],
-                [-0.53125, 0.71875, 0.4375],
-                [-0.4375, 0.75, 0.4375],
-                [-0.53125, 0.75, 0.4375]
-              ]
-            },
-            {
-              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
-              "vertices": [
-                [-0.4375, 0.1875, 0.375],
-                [-0.53125, 0.1875, 0.375],
-                [-0.4375, 0.21875, 0.375],
-                [-0.53125, 0.21875, 0.375],
-                [-0.4375, 0.1875, 0.53125],
-                [-0.53125, 0.1875, 0.53125],
-                [-0.4375, 0.21875, 0.53125],
-                [-0.53125, 0.21875, 0.53125]
-              ]
-            },
-            {
-              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
-              "vertices": [
-                [0.4375, 0.5, 0.4375],
-                [-0.4375, 0.5, 0.4375],
-                [0.4375, 0.71875, 0.4375],
-                [-0.4375, 0.71875, 0.4375],
-                [0.4375, 0.5, 0.5625],
-                [-0.4375, 0.5, 0.5625],
-                [0.4375, 0.71875, 0.5625],
-                [-0.4375, 0.71875, 0.5625]
-              ]
-            },
-            {
-              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
-              "steep": true,
-              "vertices": [
-                [0.09375, 0.5, 0.5625],
-                [-0.09375, 0.5, 0.5625],
-                [0.09375, 0.53125, 0.5625],
-                [-0.09375, 0.53125, 0.5625],
-                [0.09375, 0.5, 0.59375],
-                [-0.09375, 0.5, 0.59375],
-                [0.09375, 0.53125, 0.59375],
-                [-0.09375, 0.53125, 0.59375]
-              ]
-            },
-            {
-              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
-              "vertices": [
-                [0.0625, 0.53125, 0.5625],
-                [-0.0625, 0.53125, 0.5625],
-                [0.0625, 0.59375, 0.5625],
-                [-0.0625, 0.59375, 0.5625],
-                [0.0625, 0.53125, 0.59375],
-                [-0.0625, 0.53125, 0.59375],
-                [0.0625, 0.59375, 0.59375],
-                [-0.0625, 0.59375, 0.59375]
+                [0, 0.5, 0.53125],
+                [-0.1875, 0.5, 0.53125],
+                [0, 0.5625, 0.53125],
+                [-0.1875, 0.5625, 0.53125],
+                [-0.1875, 0.5, 0.5625],
+                [0, 0.5625, 0.5625],
+                [-0.1875, 0.5625, 0.5625],
+                [0, 0.5, 0.59375],
+                [-0.03125, 0.5, 0.59375],
+                [0, 0.53125, 0.59375],
+                [-0.03125, 0.53125, 0.59375]
               ]
             }
           ],
-          "massKg": 1405.2,
+          "massKg": 1414.4000000000001,
           "node": "body:compound",
           "voxelGrain": 0.03125
         }
@@ -101062,11 +101128,11 @@
     {
       "anchors": {},
       "drawnBounds": {
-        "max": [0.093750000000000028, 0.09375, 0.15625],
-        "min": [-0.093750000000000028, -0.09375, -0.12500000000000003]
+        "max": [0.093750000000000028, 0.09375, 0.125],
+        "min": [-0.093750000000000028, -0.09375, -0.093750000000000028]
       },
-      "file": "assets/models/alternator_heavy.glb",
-      "id": "alternator_heavy",
+      "file": "assets/models/alternator_plant.glb",
+      "id": "alternator_plant",
       "itemPresentation": {
         "materials": ["metal", "metal"],
         "recipes": ["protected", "protected"],
@@ -101077,15 +101143,15 @@
       },
       "parts": {
         "body": {
-          "centreOfMass": [0, 0, 0.0062966417910447761],
+          "centreOfMass": [0, 0, 0.0084134615384615381],
           "collision": [
             {
-              "max": [0.09375, 0.09375, 0.125],
-              "min": [-0.09375, -0.09375, -0.125]
+              "max": [0.09375, 0.09375, 0.09375],
+              "min": [-0.09375, -0.09375, -0.09375]
             },
             {
-              "max": [0.0625, 0.0625, 0.15625],
-              "min": [-0.0625, -0.0625, 0.125]
+              "max": [0.0625, 0.0625, 0.125],
+              "min": [-0.0625, -0.0625, 0.09375]
             }
           ],
           "collisionPieces": [
@@ -101103,22 +101169,22 @@
                 [8, 10, 12, 14, 15, 13, 11, 9]
               ],
               "vertices": [
-                [0.0625, -0.09375, -0.125],
-                [-0.0625, -0.09375, -0.125],
-                [0.09375, -0.0625, -0.125],
-                [-0.09375, -0.0625, -0.125],
-                [0.09375, 0.0625, -0.125],
-                [-0.09375, 0.0625, -0.125],
-                [0.0625, 0.09375, -0.125],
-                [-0.0625, 0.09375, -0.125],
-                [0.0625, -0.09375, 0.125],
-                [-0.0625, -0.09375, 0.125],
-                [0.09375, -0.0625, 0.125],
-                [-0.09375, -0.0625, 0.125],
-                [0.09375, 0.0625, 0.125],
-                [-0.09375, 0.0625, 0.125],
-                [0.0625, 0.09375, 0.125],
-                [-0.0625, 0.09375, 0.125]
+                [0.03125, -0.09375, -0.09375],
+                [-0.03125, -0.09375, -0.09375],
+                [0.09375, -0.03125, -0.09375],
+                [-0.09375, -0.03125, -0.09375],
+                [0.09375, 0.03125, -0.09375],
+                [-0.09375, 0.03125, -0.09375],
+                [0.03125, 0.09375, -0.09375],
+                [-0.03125, 0.09375, -0.09375],
+                [0.03125, -0.09375, 0.09375],
+                [-0.03125, -0.09375, 0.09375],
+                [0.09375, -0.03125, 0.09375],
+                [-0.09375, -0.03125, 0.09375],
+                [0.09375, 0.03125, 0.09375],
+                [-0.09375, 0.03125, 0.09375],
+                [0.03125, 0.09375, 0.09375],
+                [-0.03125, 0.09375, 0.09375]
               ]
             },
             {
@@ -101135,6 +101201,14 @@
                 [8, 10, 12, 14, 15, 13, 11, 9]
               ],
               "vertices": [
+                [0.03125, -0.0625, 0.09375],
+                [-0.03125, -0.0625, 0.09375],
+                [0.0625, -0.03125, 0.09375],
+                [-0.0625, -0.03125, 0.09375],
+                [0.0625, 0.03125, 0.09375],
+                [-0.0625, 0.03125, 0.09375],
+                [0.03125, 0.0625, 0.09375],
+                [-0.03125, 0.0625, 0.09375],
                 [0.03125, -0.0625, 0.125],
                 [-0.03125, -0.0625, 0.125],
                 [0.0625, -0.03125, 0.125],
@@ -101142,19 +101216,11 @@
                 [0.0625, 0.03125, 0.125],
                 [-0.0625, 0.03125, 0.125],
                 [0.03125, 0.0625, 0.125],
-                [-0.03125, 0.0625, 0.125],
-                [0.03125, -0.0625, 0.15625],
-                [-0.03125, -0.0625, 0.15625],
-                [0.0625, -0.03125, 0.15625],
-                [-0.0625, -0.03125, 0.15625],
-                [0.0625, 0.03125, 0.15625],
-                [-0.0625, 0.03125, 0.15625],
-                [0.03125, 0.0625, 0.15625],
-                [-0.03125, 0.0625, 0.15625]
+                [-0.03125, 0.0625, 0.125]
               ]
             }
           ],
-          "massKg": 14,
+          "massKg": 12,
           "node": "body:compound",
           "voxelGrain": 0.03125
         }
@@ -101164,10 +101230,10 @@
       "anchors": {},
       "drawnBounds": {
         "max": [0.062500000000000028, 0.0625, 0.15625],
-        "min": [-0.062500000000000028, -0.125, -0.21875]
+        "min": [-0.062500000000000028, -0.125, -0.1875]
       },
-      "file": "assets/models/starter_motor_heavy.glb",
-      "id": "starter_motor_heavy",
+      "file": "assets/models/starter_motor_plant.glb",
+      "id": "starter_motor_plant",
       "itemPresentation": {
         "materials": ["metal", "metal"],
         "recipes": ["painted", "bare"],
@@ -101178,15 +101244,15 @@
       },
       "parts": {
         "body": {
-          "centreOfMass": [0, -0.0099734042553191495, -0.0029920212765957447],
+          "centreOfMass": [0, -0.0099734042553191495, -0.0016622340425531915],
           "collision": [
             {
               "max": [0.0625, 0.0625, 0.15625],
               "min": [-0.0625, -0.0625, -0.15625]
             },
             {
-              "max": [0.03125, 0.03125, -0.15625],
-              "min": [-0.03125, -0.03125, -0.21875]
+              "max": [0.03125, 0.03125, -0.125],
+              "min": [-0.03125, -0.03125, -0.1875]
             },
             {
               "max": [0.03125, -0.0625, 0.125],
@@ -101194,19 +101260,6 @@
             }
           ],
           "collisionPieces": [
-            {
-              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
-              "vertices": [
-                [0.03125, -0.03125, -0.21875],
-                [-0.03125, -0.03125, -0.21875],
-                [0.03125, 0.03125, -0.21875],
-                [-0.03125, 0.03125, -0.21875],
-                [0.03125, -0.03125, -0.1875],
-                [-0.03125, -0.03125, -0.1875],
-                [0.03125, 0.03125, -0.1875],
-                [-0.03125, 0.03125, -0.1875]
-              ]
-            },
             {
               "faces": [
                 [0, 1, 3, 2],
@@ -101229,10 +101282,289 @@
                 [-0.0625, -0.0625, -0.15625],
                 [0.0625, 0.0625, -0.15625],
                 [-0.0625, 0.0625, -0.15625],
-                [0.0625, -0.0625, -0.03125],
-                [-0.0625, -0.0625, -0.03125],
-                [0.0625, 0.0625, -0.03125],
-                [-0.0625, 0.0625, -0.03125]
+                [0.0625, -0.0625, 0.15625],
+                [-0.0625, -0.0625, 0.15625],
+                [0.0625, 0.0625, 0.15625],
+                [-0.0625, 0.0625, 0.15625]
+              ]
+            },
+            {
+              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
+              "vertices": [
+                [0.03125, -0.125, -0.03125],
+                [-0.03125, -0.125, -0.03125],
+                [0.03125, -0.0625, -0.03125],
+                [-0.03125, -0.0625, -0.03125],
+                [0.03125, -0.125, 0.125],
+                [-0.03125, -0.125, 0.125],
+                [0.03125, -0.0625, 0.125],
+                [-0.03125, -0.0625, 0.125]
+              ]
+            }
+          ],
+          "massKg": 14,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.21875000000000006, 0.1875, 0.18750000000000003],
+        "min": [-0.15625000000000006, 0, -0.18750000000000006]
+      },
+      "file": "assets/models/air_box_plant.glb",
+      "id": "air_box_plant",
+      "itemPresentation": {
+        "materials": ["polymer", "polymer"],
+        "recipes": ["plastic", "plastic"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [0.0042134831460674156, 0.091116573033707862, 0],
+          "collision": [
+            {
+              "max": [0.15625, 0.15625, 0.1875],
+              "min": [-0.15625, 0, -0.1875]
+            },
+            {
+              "max": [0.125, 0.1875, 0.1875],
+              "min": [-0.125, 0.15625, -0.1875]
+            },
+            {
+              "max": [0.21875, 0.125, 0.0625],
+              "min": [0.15625, 0.0625, -0.0625]
+            }
+          ],
+          "collisionPieces": [
+            {
+              "faces": [
+                [0, 1, 3, 5, 4, 2],
+                [0, 2, 8, 6],
+                [0, 6, 7, 1],
+                [1, 7, 9, 3],
+                [2, 4, 10, 8],
+                [3, 9, 11, 5],
+                [4, 5, 11, 10],
+                [6, 8, 10, 11, 9, 7]
+              ],
+              "vertices": [
+                [0.15625, 0, -0.1875],
+                [-0.15625, 0, -0.1875],
+                [0.15625, 0.15625, -0.1875],
+                [-0.15625, 0.15625, -0.1875],
+                [0.125, 0.1875, -0.1875],
+                [-0.125, 0.1875, -0.1875],
+                [0.15625, 0, 0.1875],
+                [-0.15625, 0, 0.1875],
+                [0.15625, 0.15625, 0.1875],
+                [-0.15625, 0.15625, 0.1875],
+                [0.125, 0.1875, 0.1875],
+                [-0.125, 0.1875, 0.1875]
+              ]
+            },
+            {
+              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
+              "vertices": [
+                [0.21875, 0.0625, -0.0625],
+                [0.15625, 0.0625, -0.0625],
+                [0.21875, 0.125, -0.0625],
+                [0.15625, 0.125, -0.0625],
+                [0.21875, 0.0625, 0.0625],
+                [0.15625, 0.0625, 0.0625],
+                [0.21875, 0.125, 0.0625],
+                [0.15625, 0.125, 0.0625]
+              ]
+            }
+          ],
+          "massKg": 6,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.0625, 0.09375, 1.3877787807814457e-17],
+        "min": [-0.062500000000000028, -0.0625, -0.125]
+      },
+      "file": "assets/models/fuel_pump_plant.glb",
+      "id": "fuel_pump_plant",
+      "itemPresentation": {
+        "materials": ["metal", "metal"],
+        "recipes": ["protected", "bare"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [0, 0.0028935185185185184, -0.051504629629629629],
+          "collision": [
+            {
+              "max": [0.0625, 0.0625, 0],
+              "min": [-0.0625, -0.0625, -0.09375]
+            },
+            {
+              "max": [0.03125, 0.03125, -0.09375],
+              "min": [-0.03125, -0.03125, -0.125]
+            },
+            {
+              "max": [0.03125, 0.09375, -0.03125],
+              "min": [-0.03125, 0.0625, -0.0625]
+            }
+          ],
+          "collisionPieces": [
+            {
+              "faces": [
+                [0, 1, 3, 2],
+                [0, 2, 6, 4],
+                [0, 4, 5, 1],
+                [1, 5, 7, 3],
+                [2, 3, 7, 9, 8, 6],
+                [4, 6, 14, 12],
+                [4, 12, 13, 5],
+                [5, 13, 15, 7],
+                [6, 8, 10, 14],
+                [7, 15, 11, 9],
+                [8, 9, 11, 10],
+                [10, 11, 15, 14],
+                [12, 14, 15, 13]
+              ],
+              "vertices": [
+                [0.03125, -0.03125, -0.125],
+                [-0.03125, -0.03125, -0.125],
+                [0.03125, 0.03125, -0.125],
+                [-0.03125, 0.03125, -0.125],
+                [0.0625, -0.0625, -0.09375],
+                [-0.0625, -0.0625, -0.09375],
+                [0.0625, 0.0625, -0.09375],
+                [-0.0625, 0.0625, -0.09375],
+                [0.03125, 0.09375, -0.0625],
+                [-0.03125, 0.09375, -0.0625],
+                [0.03125, 0.09375, -0.03125],
+                [-0.03125, 0.09375, -0.03125],
+                [0.0625, -0.0625, 0],
+                [-0.0625, -0.0625, 0],
+                [0.0625, 0.0625, 0],
+                [-0.0625, 0.0625, 0]
+              ]
+            }
+          ],
+          "massKg": 3,
+          "node": "body:compound",
+          "voxelGrain": 0.03125
+        }
+      }
+    },
+    {
+      "anchors": {},
+      "drawnBounds": {
+        "max": [0.125, 0.34375, 0.031250000000000104],
+        "min": [-0.46875, -0.125, -2.7755575615628914e-17]
+      },
+      "file": "assets/models/drive_belt_plant.glb",
+      "id": "drive_belt_plant",
+      "itemPresentation": {
+        "materials": ["polymer"],
+        "recipes": ["rubber"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "body": {
+          "centreOfMass": [-0.13401442307692307, 0.11478365384615385, 0.015625],
+          "collision": [
+            {
+              "max": [0, -0.09375, 0.03125],
+              "min": [-0.0625, -0.125, 0]
+            },
+            {
+              "max": [0.03125, -0.09375, 0.03125],
+              "min": [0, -0.125, 0]
+            },
+            {
+              "max": [0.09375, -0.0625, 0.03125],
+              "min": [0.03125, -0.125, 0]
+            },
+            {
+              "max": [0.125, -0.03125, 0.03125],
+              "min": [0.0625, -0.09375, 0]
+            },
+            {
+              "max": [0.125, 0, 0.03125],
+              "min": [0.09375, -0.03125, 0]
+            },
+            {
+              "max": [0.125, 0.28125, 0.03125],
+              "min": [0.0625, 0, 0]
+            },
+            {
+              "max": [0.09375, 0.3125, 0.03125],
+              "min": [0.0625, 0.28125, 0]
+            },
+            {
+              "max": [0.0625, 0.34375, 0.03125],
+              "min": [0.03125, 0.3125, 0]
+            },
+            {
+              "max": [0.03125, 0.34375, 0.03125],
+              "min": [0, 0.3125, 0]
+            },
+            {
+              "max": [0, 0.34375, 0.03125],
+              "min": [-0.03125, 0.3125, 0]
+            },
+            {
+              "max": [-0.03125, 0.34375, 0.03125],
+              "min": [-0.4375, 0.1875, 0]
+            },
+            {
+              "max": [-0.40625, 0.21875, 0.03125],
+              "min": [-0.4375, 0.1875, 0]
+            },
+            {
+              "max": [-0.4375, 0.1875, 0.03125],
+              "min": [-0.46875, 0.15625, 0]
+            },
+            {
+              "max": [-0.4375, 0.15625, 0.03125],
+              "min": [-0.46875, 0.125, 0]
+            },
+            {
+              "max": [-0.4375, 0.125, 0.03125],
+              "min": [-0.46875, 0.09375, 0]
+            },
+            {
+              "max": [-0.4375, 0.125, 0.03125],
+              "min": [-0.46875, 0.09375, 0]
+            },
+            {
+              "max": [-0.03125, 0.09375, 0.03125],
+              "min": [-0.4375, -0.09375, 0]
+            }
+          ],
+          "collisionPieces": [
+            {
+              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
+              "vertices": [
+                [0.0625, -0.125, 0],
+                [-0.0625, -0.125, 0],
+                [0.0625, -0.09375, 0],
+                [-0.0625, -0.09375, 0],
+                [0.0625, -0.125, 0.03125],
+                [-0.0625, -0.125, 0.03125],
+                [0.0625, -0.09375, 0.03125],
+                [-0.0625, -0.09375, 0.03125]
               ]
             },
             {
@@ -101247,371 +101579,70 @@
                 [6, 8, 10, 11, 9, 7]
               ],
               "vertices": [
-                [0.03125, -0.125, -0.03125],
-                [-0.03125, -0.125, -0.03125],
-                [0.0625, -0.0625, -0.03125],
-                [-0.0625, -0.0625, -0.03125],
-                [0.0625, 0.0625, -0.03125],
-                [-0.0625, 0.0625, -0.03125],
-                [0.03125, -0.125, 0.125],
-                [-0.03125, -0.125, 0.125],
-                [0.0625, -0.0625, 0.125],
-                [-0.0625, -0.0625, 0.125],
-                [0.0625, 0.0625, 0.125],
-                [-0.0625, 0.0625, 0.125]
-              ]
-            },
-            {
-              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
-              "vertices": [
-                [0.0625, -0.0625, 0.125],
-                [-0.0625, -0.0625, 0.125],
-                [0.0625, 0.0625, 0.125],
-                [-0.0625, 0.0625, 0.125],
-                [0.0625, -0.0625, 0.15625],
-                [-0.0625, -0.0625, 0.15625],
-                [0.0625, 0.0625, 0.15625],
-                [-0.0625, 0.0625, 0.15625]
-              ]
-            }
-          ],
-          "massKg": 18,
-          "node": "body:compound",
-          "voxelGrain": 0.03125
-        }
-      }
-    },
-    {
-      "anchors": {},
-      "drawnBounds": {
-        "max": [0.15625000000000006, 0.3125, 0.25],
-        "min": [-0.093750000000000056, 0, -0.25000000000000006]
-      },
-      "file": "assets/models/air_box_heavy.glb",
-      "id": "air_box_heavy",
-      "itemPresentation": {
-        "materials": ["polymer", "polymer"],
-        "recipes": ["plastic", "plastic"],
-        "supply": {
-          "kind": "none"
-        },
-        "wear": "core"
-      },
-      "parts": {
-        "body": {
-          "centreOfMass": [0.00308641975308642, 0.15412808641975309, 0],
-          "collision": [
-            {
-              "max": [0.09375, 0.28125, 0.25],
-              "min": [-0.09375, 0, -0.25]
-            },
-            {
-              "max": [0.09375, 0.3125, 0.21875],
-              "min": [-0.09375, 0.28125, -0.21875]
-            },
-            {
-              "max": [0.15625, 0.1875, 0.0625],
-              "min": [0.09375, 0.09375, -0.0625]
-            }
-          ],
-          "collisionPieces": [
-            {
-              "faces": [
-                [0, 1, 3, 2],
-                [0, 2, 4, 6, 10, 8],
-                [0, 8, 9, 1],
-                [1, 9, 11, 7, 5, 3],
-                [2, 3, 5, 4],
-                [4, 5, 7, 6],
-                [6, 7, 11, 10],
-                [8, 10, 11, 9]
-              ],
-              "vertices": [
-                [0.09375, 0, -0.25],
-                [-0.09375, 0, -0.25],
-                [0.09375, 0.28125, -0.25],
-                [-0.09375, 0.28125, -0.25],
-                [0.09375, 0.3125, -0.21875],
-                [-0.09375, 0.3125, -0.21875],
-                [0.09375, 0.3125, 0.21875],
-                [-0.09375, 0.3125, 0.21875],
-                [0.09375, 0, 0.25],
-                [-0.09375, 0, 0.25],
-                [0.09375, 0.28125, 0.25],
-                [-0.09375, 0.28125, 0.25]
-              ]
-            },
-            {
-              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
-              "vertices": [
-                [0.15625, 0.09375, -0.0625],
-                [0.09375, 0.09375, -0.0625],
-                [0.15625, 0.1875, -0.0625],
-                [0.09375, 0.1875, -0.0625],
-                [0.15625, 0.09375, 0.0625],
-                [0.09375, 0.09375, 0.0625],
-                [0.15625, 0.1875, 0.0625],
-                [0.09375, 0.1875, 0.0625]
-              ]
-            }
-          ],
-          "massKg": 8,
-          "node": "body:compound",
-          "voxelGrain": 0.03125
-        }
-      }
-    },
-    {
-      "anchors": {},
-      "drawnBounds": {
-        "max": [0.0625, 0.09375, 1.3877787807814457e-17],
-        "min": [-0.062500000000000028, -0.0625, -0.15625]
-      },
-      "file": "assets/models/fuel_pump_heavy.glb",
-      "id": "fuel_pump_heavy",
-      "itemPresentation": {
-        "materials": ["metal", "metal"],
-        "recipes": ["protected", "bare"],
-        "supply": {
-          "kind": "none"
-        },
-        "wear": "core"
-      },
-      "parts": {
-        "body": {
-          "centreOfMass": [0, 0.003255208333333333, -0.085286458333333329],
-          "collision": [
-            {
-              "max": [0.0625, 0.0625, 0],
-              "min": [-0.0625, -0.0625, -0.15625]
-            },
-            {
-              "max": [0.0625, 0.0625, -0.125],
-              "min": [-0.0625, -0.0625, -0.15625]
-            },
-            {
-              "max": [0.03125, 0.09375, -0.03125],
-              "min": [-0.03125, 0.0625, -0.09375]
-            }
-          ],
-          "collisionPieces": [
-            {
-              "faces": [
-                [0, 1, 3, 2],
-                [0, 2, 10, 8],
-                [0, 8, 9, 1],
-                [1, 9, 11, 3],
-                [2, 3, 5, 4],
-                [2, 4, 6, 10],
-                [3, 11, 7, 5],
-                [4, 5, 7, 6],
-                [6, 7, 11, 10],
-                [8, 10, 11, 9]
-              ],
-              "vertices": [
-                [0.0625, -0.0625, -0.15625],
-                [-0.0625, -0.0625, -0.15625],
-                [0.0625, 0.0625, -0.15625],
-                [-0.0625, 0.0625, -0.15625],
-                [0.03125, 0.09375, -0.09375],
-                [-0.03125, 0.09375, -0.09375],
-                [0.03125, 0.09375, -0.03125],
-                [-0.03125, 0.09375, -0.03125],
-                [0.0625, -0.0625, 0],
-                [-0.0625, -0.0625, 0],
-                [0.0625, 0.0625, 0],
-                [-0.0625, 0.0625, 0]
-              ]
-            }
-          ],
-          "massKg": 4,
-          "node": "body:compound",
-          "voxelGrain": 0.03125
-        }
-      }
-    },
-    {
-      "anchors": {},
-      "drawnBounds": {
-        "max": [0.15625, 0.4375, 0.031250000000000153],
-        "min": [-0.6875, -0.15625, -3.4694469519536142e-17]
-      },
-      "file": "assets/models/drive_belt_heavy.glb",
-      "id": "drive_belt_heavy",
-      "itemPresentation": {
-        "materials": ["polymer"],
-        "recipes": ["rubber"],
-        "supply": {
-          "kind": "none"
-        },
-        "wear": "core"
-      },
-      "parts": {
-        "body": {
-          "centreOfMass": [-0.21665111940298507, 0.088852611940298504, 0.015625],
-          "collision": [
-            {
-              "max": [0.03125, -0.125, 0.03125],
-              "min": [0, -0.15625, 0]
-            },
-            {
-              "max": [0.09375, -0.09375, 0.03125],
-              "min": [0.03125, -0.125, 0]
-            },
-            {
-              "max": [0.125, -0.03125, 0.03125],
-              "min": [0.09375, -0.09375, 0]
-            },
-            {
-              "max": [0.15625, 0.03125, 0.03125],
-              "min": [0.125, -0.03125, 0]
-            },
-            {
-              "max": [0.15625, 0.34375, 0.03125],
-              "min": [0.0625, 0.03125, 0]
-            },
-            {
-              "max": [0.09375, 0.375, 0.03125],
-              "min": [0.0625, 0.34375, 0]
-            },
-            {
-              "max": [0.09375, 0.40625, 0.03125],
-              "min": [0.03125, 0.375, 0]
-            },
-            {
-              "max": [0.03125, 0.4375, 0.03125],
-              "min": [0, 0.40625, 0]
-            },
-            {
-              "max": [0, 0.4375, 0.03125],
-              "min": [-0.03125, 0.40625, 0]
-            },
-            {
-              "max": [-0.03125, 0.40625, 0.03125],
-              "min": [-0.65625, 0.0625, 0]
-            },
-            {
-              "max": [-0.65625, 0.0625, 0.03125],
-              "min": [-0.6875, 0.03125, 0]
-            },
-            {
-              "max": [-0.65625, 0.03125, 0.03125],
-              "min": [-0.6875, 0, 0]
-            },
-            {
-              "max": [-0.65625, 0, 0.03125],
-              "min": [-0.6875, -0.03125, 0]
-            },
-            {
-              "max": [-0.65625, -0.03125, 0.03125],
-              "min": [-0.6875, -0.0625, 0]
-            },
-            {
-              "max": [-0.625, -0.0625, 0.03125],
-              "min": [-0.65625, -0.09375, 0]
-            },
-            {
-              "max": [0, -0.0625, 0.03125],
-              "min": [-0.625, -0.15625, 0]
-            }
-          ],
-          "collisionPieces": [
-            {
-              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
-              "vertices": [
-                [0.03125, -0.15625, 0],
-                [-0.09375, -0.15625, 0],
-                [0.03125, -0.125, 0],
-                [-0.09375, -0.125, 0],
-                [0.03125, -0.15625, 0.03125],
-                [-0.09375, -0.15625, 0.03125],
-                [0.03125, -0.125, 0.03125],
-                [-0.09375, -0.125, 0.03125]
-              ]
-            },
-            {
-              "faces": [
-                [0, 1, 2, 4, 3],
-                [0, 3, 8, 5],
-                [0, 5, 6, 1],
-                [1, 6, 7, 2],
-                [2, 7, 9, 4],
-                [3, 4, 9, 8],
-                [5, 8, 9, 7, 6]
-              ],
-              "vertices": [
-                [0.09375, -0.125, 0],
-                [0, -0.125, 0],
-                [0, -0.09375, 0],
-                [0.09375, -0.0625, 0],
-                [0.0625, -0.0625, 0],
-                [0.09375, -0.125, 0.03125],
-                [0, -0.125, 0.03125],
-                [0, -0.09375, 0.03125],
-                [0.09375, -0.0625, 0.03125],
-                [0.0625, -0.0625, 0.03125]
-              ]
-            },
-            {
-              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
-              "vertices": [
-                [-0.0625, -0.125, 0],
-                [-0.375, -0.125, 0],
-                [-0.0625, -0.09375, 0],
-                [-0.375, -0.09375, 0],
-                [-0.0625, -0.125, 0.03125],
-                [-0.375, -0.125, 0.03125],
-                [-0.0625, -0.09375, 0.03125],
-                [-0.375, -0.09375, 0.03125]
-              ]
-            },
-            {
-              "faces": [
-                [0, 1, 4, 3, 2],
-                [0, 2, 7, 5],
-                [0, 5, 6, 1],
-                [1, 6, 9, 4],
-                [2, 3, 8, 7],
-                [3, 4, 9, 8],
-                [5, 7, 8, 9, 6]
-              ],
-              "vertices": [
-                [0.125, -0.09375, 0],
                 [0.09375, -0.09375, 0],
-                [0.15625, -0.03125, 0],
-                [0.15625, 0, 0],
-                [0.09375, 0, 0],
-                [0.125, -0.09375, 0.03125],
+                [0.03125, -0.09375, 0],
+                [0.125, -0.0625, 0],
+                [0.03125, -0.0625, 0],
+                [0.125, -0.03125, 0],
+                [0.0625, -0.03125, 0],
                 [0.09375, -0.09375, 0.03125],
-                [0.15625, -0.03125, 0.03125],
-                [0.15625, 0, 0.03125],
-                [0.09375, 0, 0.03125]
+                [0.03125, -0.09375, 0.03125],
+                [0.125, -0.0625, 0.03125],
+                [0.03125, -0.0625, 0.03125],
+                [0.125, -0.03125, 0.03125],
+                [0.0625, -0.03125, 0.03125]
               ]
             },
             {
               "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
               "vertices": [
-                [-0.375, -0.09375, 0],
-                [-0.65625, -0.09375, 0],
-                [-0.375, -0.0625, 0],
-                [-0.65625, -0.0625, 0],
-                [-0.375, -0.09375, 0.03125],
-                [-0.65625, -0.09375, 0.03125],
-                [-0.375, -0.0625, 0.03125],
-                [-0.65625, -0.0625, 0.03125]
+                [-0.03125, -0.09375, 0],
+                [-0.125, -0.09375, 0],
+                [-0.03125, -0.0625, 0],
+                [-0.125, -0.0625, 0],
+                [-0.03125, -0.09375, 0.03125],
+                [-0.125, -0.09375, 0.03125],
+                [-0.03125, -0.0625, 0.03125],
+                [-0.125, -0.0625, 0.03125]
+              ]
+            },
+            {
+              "faces": [
+                [0, 1, 3, 5, 4, 2],
+                [0, 2, 8, 6],
+                [0, 6, 7, 1],
+                [1, 7, 9, 3],
+                [2, 4, 10, 8],
+                [3, 9, 11, 5],
+                [4, 5, 11, 10],
+                [6, 8, 10, 11, 9, 7]
+              ],
+              "vertices": [
+                [-0.125, -0.0625, 0],
+                [-0.21875, -0.0625, 0],
+                [-0.125, -0.03125, 0],
+                [-0.46875, 0.0625, 0],
+                [-0.375, 0.09375, 0],
+                [-0.46875, 0.09375, 0],
+                [-0.125, -0.0625, 0.03125],
+                [-0.21875, -0.0625, 0.03125],
+                [-0.125, -0.03125, 0.03125],
+                [-0.46875, 0.0625, 0.03125],
+                [-0.375, 0.09375, 0.03125],
+                [-0.46875, 0.09375, 0.03125]
               ]
             },
             {
               "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
               "vertices": [
-                [-0.65625, -0.09375, 0],
-                [-0.6875, -0.09375, 0],
-                [-0.65625, 0.0625, 0],
-                [-0.6875, 0.0625, 0],
-                [-0.65625, -0.09375, 0.03125],
-                [-0.6875, -0.09375, 0.03125],
-                [-0.65625, 0.0625, 0.03125],
-                [-0.6875, 0.0625, 0.03125]
+                [0.125, -0.03125, 0],
+                [0.09375, -0.03125, 0],
+                [0.125, 0.09375, 0],
+                [0.09375, 0.09375, 0],
+                [0.125, -0.03125, 0.03125],
+                [0.09375, -0.03125, 0.03125],
+                [0.125, 0.09375, 0.03125],
+                [0.09375, 0.09375, 0.03125]
               ]
             },
             {
@@ -101626,138 +101657,18 @@
                 [6, 9, 10, 11, 8, 7]
               ],
               "vertices": [
-                [0.15625, 0, 0],
-                [0.125, 0, 0],
-                [0.09375, 0.0625, 0],
-                [0.15625, 0.09375, 0],
-                [0.125, 0.125, 0],
-                [0.09375, 0.125, 0],
-                [0.15625, 0, 0.03125],
-                [0.125, 0, 0.03125],
-                [0.09375, 0.0625, 0.03125],
-                [0.15625, 0.09375, 0.03125],
-                [0.125, 0.125, 0.03125],
-                [0.09375, 0.125, 0.03125]
-              ]
-            },
-            {
-              "faces": [
-                [0, 1, 3, 5, 4, 2],
-                [0, 2, 8, 6],
-                [0, 6, 7, 1],
-                [1, 7, 9, 3],
-                [2, 4, 10, 8],
-                [3, 9, 11, 5],
-                [4, 5, 11, 10],
-                [6, 8, 10, 11, 9, 7]
-              ],
-              "vertices": [
-                [-0.625, 0.03125, 0],
-                [-0.65625, 0.03125, 0],
-                [-0.5, 0.09375, 0],
-                [-0.65625, 0.09375, 0],
-                [-0.5, 0.125, 0],
-                [-0.59375, 0.125, 0],
-                [-0.625, 0.03125, 0.03125],
-                [-0.65625, 0.03125, 0.03125],
-                [-0.5, 0.09375, 0.03125],
-                [-0.65625, 0.09375, 0.03125],
-                [-0.5, 0.125, 0.03125],
-                [-0.59375, 0.125, 0.03125]
-              ]
-            },
-            {
-              "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
-              "vertices": [
-                [0.125, 0.125, 0],
-                [0.09375, 0.125, 0],
-                [0.125, 0.25, 0],
-                [0.09375, 0.25, 0],
-                [0.125, 0.125, 0.03125],
-                [0.09375, 0.125, 0.03125],
-                [0.125, 0.25, 0.03125],
-                [0.09375, 0.25, 0.03125]
-              ]
-            },
-            {
-              "faces": [
-                [0, 1, 3, 5, 4, 2],
-                [0, 2, 8, 6],
-                [0, 6, 7, 1],
-                [1, 7, 9, 3],
-                [2, 4, 10, 8],
-                [3, 9, 11, 5],
-                [4, 5, 11, 10],
-                [6, 8, 10, 11, 9, 7]
-              ],
-              "vertices": [
-                [-0.4375, 0.125, 0],
-                [-0.53125, 0.125, 0],
-                [-0.40625, 0.15625, 0],
-                [-0.53125, 0.15625, 0],
-                [-0.40625, 0.1875, 0],
-                [-0.46875, 0.1875, 0],
-                [-0.4375, 0.125, 0.03125],
-                [-0.53125, 0.125, 0.03125],
-                [-0.40625, 0.15625, 0.03125],
-                [-0.53125, 0.15625, 0.03125],
-                [-0.40625, 0.1875, 0.03125],
-                [-0.46875, 0.1875, 0.03125]
-              ]
-            },
-            {
-              "faces": [
-                [0, 1, 3, 6, 5, 4, 2],
-                [0, 2, 9, 7],
-                [0, 7, 8, 1],
-                [1, 8, 10, 3],
-                [2, 4, 11, 9],
-                [3, 10, 13, 6],
-                [4, 5, 12, 11],
-                [5, 6, 13, 12],
-                [7, 9, 11, 12, 13, 10, 8]
-              ],
-              "vertices": [
-                [-0.34375, 0.1875, 0],
-                [-0.4375, 0.1875, 0],
-                [-0.28125, 0.21875, 0],
-                [-0.4375, 0.21875, 0],
-                [-0.25, 0.25, 0],
-                [-0.25, 0.28125, 0],
-                [-0.3125, 0.28125, 0],
-                [-0.34375, 0.1875, 0.03125],
-                [-0.4375, 0.1875, 0.03125],
-                [-0.28125, 0.21875, 0.03125],
-                [-0.4375, 0.21875, 0.03125],
-                [-0.25, 0.25, 0.03125],
-                [-0.25, 0.28125, 0.03125],
-                [-0.3125, 0.28125, 0.03125]
-              ]
-            },
-            {
-              "faces": [
-                [0, 1, 3, 5, 4, 2],
-                [0, 2, 8, 6],
-                [0, 6, 7, 1],
-                [1, 7, 9, 3],
-                [2, 4, 10, 8],
-                [3, 9, 11, 5],
-                [4, 5, 11, 10],
-                [6, 8, 10, 11, 9, 7]
-              ],
-              "vertices": [
-                [0.125, 0.25, 0],
-                [0.09375, 0.25, 0],
-                [0.125, 0.34375, 0],
-                [0.03125, 0.375, 0],
-                [0.09375, 0.40625, 0],
-                [0.03125, 0.40625, 0],
-                [0.125, 0.25, 0.03125],
-                [0.09375, 0.25, 0.03125],
-                [0.125, 0.34375, 0.03125],
-                [0.03125, 0.375, 0.03125],
-                [0.09375, 0.40625, 0.03125],
-                [0.03125, 0.40625, 0.03125]
+                [0.125, 0.09375, 0],
+                [0.09375, 0.09375, 0],
+                [0.0625, 0.15625, 0],
+                [0.125, 0.1875, 0],
+                [0.09375, 0.3125, 0],
+                [0.0625, 0.3125, 0],
+                [0.125, 0.09375, 0.03125],
+                [0.09375, 0.09375, 0.03125],
+                [0.0625, 0.15625, 0.03125],
+                [0.125, 0.1875, 0.03125],
+                [0.09375, 0.3125, 0.03125],
+                [0.0625, 0.3125, 0.03125]
               ]
             },
             {
@@ -101771,62 +101682,85 @@
                 [5, 7, 8, 9, 6]
               ],
               "vertices": [
-                [-0.21875, 0.25, 0],
-                [-0.25, 0.25, 0],
-                [-0.15625, 0.28125, 0],
-                [-0.15625, 0.3125, 0],
-                [-0.25, 0.3125, 0],
-                [-0.21875, 0.25, 0.03125],
-                [-0.25, 0.25, 0.03125],
-                [-0.15625, 0.28125, 0.03125],
-                [-0.15625, 0.3125, 0.03125],
-                [-0.25, 0.3125, 0.03125]
+                [-0.4375, 0.09375, 0],
+                [-0.46875, 0.09375, 0],
+                [-0.40625, 0.15625, 0],
+                [-0.40625, 0.1875, 0],
+                [-0.46875, 0.1875, 0],
+                [-0.4375, 0.09375, 0.03125],
+                [-0.46875, 0.09375, 0.03125],
+                [-0.40625, 0.15625, 0.03125],
+                [-0.40625, 0.1875, 0.03125],
+                [-0.46875, 0.1875, 0.03125]
               ]
             },
             {
               "faces": [
-                [0, 1, 2, 4, 6, 5, 3],
-                [0, 3, 10, 7],
-                [0, 7, 8, 1],
-                [1, 8, 9, 2],
-                [2, 9, 11, 4],
-                [3, 5, 12, 10],
-                [4, 11, 13, 6],
-                [5, 6, 13, 12],
-                [7, 10, 12, 13, 11, 9, 8]
+                [0, 1, 3, 5, 4, 2],
+                [0, 2, 8, 6],
+                [0, 6, 7, 1],
+                [1, 7, 9, 3],
+                [2, 4, 10, 8],
+                [3, 9, 11, 5],
+                [4, 5, 11, 10],
+                [6, 8, 10, 11, 9, 7]
               ],
               "vertices": [
-                [-0.125, 0.3125, 0],
+                [-0.3125, 0.1875, 0],
+                [-0.4375, 0.1875, 0],
+                [-0.25, 0.21875, 0],
+                [-0.4375, 0.21875, 0],
+                [-0.25, 0.25, 0],
+                [-0.34375, 0.25, 0],
+                [-0.3125, 0.1875, 0.03125],
+                [-0.4375, 0.1875, 0.03125],
+                [-0.25, 0.21875, 0.03125],
+                [-0.4375, 0.21875, 0.03125],
+                [-0.25, 0.25, 0.03125],
+                [-0.34375, 0.25, 0.03125]
+              ]
+            },
+            {
+              "faces": [
+                [0, 1, 3, 5, 4, 2],
+                [0, 2, 8, 6],
+                [0, 6, 7, 1],
+                [1, 7, 9, 3],
+                [2, 4, 10, 8],
+                [3, 9, 11, 5],
+                [4, 5, 11, 10],
+                [6, 8, 10, 11, 9, 7]
+              ],
+              "vertices": [
+                [-0.15625, 0.25, 0],
+                [-0.28125, 0.25, 0],
+                [-0.0625, 0.28125, 0],
+                [-0.28125, 0.28125, 0],
+                [-0.0625, 0.3125, 0],
                 [-0.1875, 0.3125, 0],
-                [-0.1875, 0.34375, 0],
-                [0, 0.375, 0],
-                [-0.15625, 0.375, 0],
-                [0, 0.40625, 0],
-                [-0.09375, 0.40625, 0],
-                [-0.125, 0.3125, 0.03125],
-                [-0.1875, 0.3125, 0.03125],
-                [-0.1875, 0.34375, 0.03125],
-                [0, 0.375, 0.03125],
-                [-0.15625, 0.375, 0.03125],
-                [0, 0.40625, 0.03125],
-                [-0.09375, 0.40625, 0.03125]
+                [-0.15625, 0.25, 0.03125],
+                [-0.28125, 0.25, 0.03125],
+                [-0.0625, 0.28125, 0.03125],
+                [-0.28125, 0.28125, 0.03125],
+                [-0.0625, 0.3125, 0.03125],
+                [-0.1875, 0.3125, 0.03125]
               ]
             },
             {
               "faces": [[0, 1, 3, 2], [0, 2, 6, 4], [0, 4, 5, 1], [1, 5, 7, 3], [2, 3, 7, 6], [4, 6, 7, 5]],
               "vertices": [
-                [0.0625, 0.40625, 0],
-                [-0.03125, 0.40625, 0],
-                [0.0625, 0.4375, 0],
-                [-0.03125, 0.4375, 0],
-                [0.0625, 0.40625, 0.03125],
-                [-0.03125, 0.40625, 0.03125],
-                [0.0625, 0.4375, 0.03125],
-                [-0.03125, 0.4375, 0.03125]
+                [0.09375, 0.3125, 0],
+                [-0.09375, 0.3125, 0],
+                [0.09375, 0.34375, 0],
+                [-0.09375, 0.34375, 0],
+                [0.09375, 0.3125, 0.03125],
+                [-0.09375, 0.3125, 0.03125],
+                [0.09375, 0.34375, 0.03125],
+                [-0.09375, 0.34375, 0.03125]
               ]
             }
           ],
-          "massKg": 0.80000000000000004,
+          "massKg": 0.59999999999999998,
           "node": "body:compound",
           "voxelGrain": 0.03125
         }
@@ -184568,6 +184502,18 @@
           },
           "id": "gearbox",
           "part": "hatchback_gearbox",
+          "service": {
+            "mount": "transaxle_hatchback",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "hatchback_gearbox_mount"
+          },
           "supportedBy": ["engine", "gearbox_mount", "torque_stay"]
         },
         {
@@ -184699,7 +184645,7 @@
         {
           "at": [0, 0, 0],
           "drive": {
-            "from": "gearbox"
+            "from": "half_shaft_near"
           },
           "id": "front_strut_near",
           "part": "hatchback_front_strut",
@@ -184720,7 +184666,7 @@
         {
           "at": [0, 0, 0],
           "drive": {
-            "from": "gearbox"
+            "from": "half_shaft_far"
           },
           "id": "front_strut_far",
           "mirror": true,
@@ -184741,14 +184687,48 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "gearbox",
+            "output": "near"
+          },
           "id": "half_shaft_near",
           "part": "hatchback_half_shaft_near",
+          "service": {
+            "mount": "hatchback_half_shaft_near",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "half_shaft",
+            "position": "near",
+            "provider": "hatchback_gearbox"
+          },
           "supportedBy": ["gearbox"]
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "gearbox",
+            "output": "far"
+          },
           "id": "half_shaft_far",
           "part": "hatchback_half_shaft_far",
+          "service": {
+            "mount": "hatchback_half_shaft_far",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "half_shaft",
+            "position": "far",
+            "provider": "hatchback_gearbox"
+          },
           "supportedBy": ["gearbox"]
         },
         {
@@ -185253,6 +185233,18 @@
           },
           "id": "gearbox",
           "part": "hoist_gearbox",
+          "service": {
+            "mount": "gearbox_light_truck",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "hoist_engine"
+          },
           "supportedBy": ["engine", "crossmember_gearbox"]
         },
         {
@@ -185262,6 +185254,18 @@
           },
           "id": "prop_shaft",
           "part": "hoist_prop_shaft",
+          "service": {
+            "mount": "shaft_light_truck",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "prop_shaft",
+            "provider": "hoist_gearbox"
+          },
           "supportedBy": ["gearbox", "rear_axle"]
         },
         {
@@ -185744,6 +185748,18 @@
           },
           "id": "gearbox",
           "part": "gearbox_transaxle_automatic",
+          "service": {
+            "mount": "transaxle_car",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "engine_i4_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -186289,6 +186305,18 @@
           },
           "id": "gearbox",
           "part": "gearbox_transaxle_automatic",
+          "service": {
+            "mount": "transaxle_car",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "engine_i4_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -186836,6 +186864,18 @@
           },
           "id": "gearbox",
           "part": "gearbox_inline",
+          "service": {
+            "mount": "gearbox_longitudinal_car",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "engine_v8_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -186854,6 +186894,18 @@
           },
           "id": "prop_shaft",
           "part": "prop_shaft_short",
+          "service": {
+            "mount": "prop_shaft_short",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "prop_shaft",
+            "provider": "gearbox_inline"
+          },
           "supportedBy": ["gearbox", "rear_axle"]
         },
         {
@@ -187258,6 +187310,18 @@
           "finish": "paint-fde",
           "id": "gearbox",
           "part": "gearbox_truck_4wd",
+          "service": {
+            "mount": "gearbox_truck_integral_transfer",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "engine_i6_diesel"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -187269,6 +187333,18 @@
           "finish": "paint-fde",
           "id": "rear_prop_shaft",
           "part": "light_tactical_vehicle_rear_prop_shaft",
+          "service": {
+            "mount": "shaft_tactical_rear",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "rear_prop_shaft",
+            "provider": "gearbox_truck_4wd"
+          },
           "supportedBy": ["gearbox", "rear_axle"]
         },
         {
@@ -187280,6 +187356,18 @@
           "finish": "paint-fde",
           "id": "front_prop_shaft",
           "part": "prop_shaft_short",
+          "service": {
+            "mount": "prop_shaft_short",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "front_prop_shaft",
+            "provider": "gearbox_truck_4wd"
+          },
           "supportedBy": ["gearbox", "front_axle"]
         },
         {
@@ -187736,45 +187824,45 @@
           "supportedBy": ["turret"]
         },
         {
-          "at": [0.089999999999999997, 0.55000000000000004, 1.1000000000000001],
+          "at": [-0.28000000000000003, 0.55000000000000004, 1.0600000000000001],
           "finish": "paint-olive",
           "id": "engine",
-          "part": "engine_v8_diesel_heavy_core",
+          "part": "engine_v8_diesel_narrow_core",
           "supportedBy": ["belly"]
         },
         {
-          "at": [-0.53000000000000003, 0.75, 1.5550000000000002],
+          "at": [-0.68000000000000005, 0.89000000000000012, 1.5350000000000001],
           "finish": "paint-olive",
           "id": "alternator",
-          "part": "alternator_heavy",
+          "part": "alternator_plant",
           "supportedBy": ["engine"]
         },
         {
-          "at": [-0.43500000000000005, 0.82500000000000007, 0.73500000000000021],
+          "at": [-0.53700000000000003, 0.81500000000000006, 0.66500000000000015],
           "finish": "paint-olive",
           "id": "starter_motor",
-          "part": "starter_motor_heavy",
+          "part": "starter_motor_plant",
           "supportedBy": ["engine"]
         },
         {
-          "at": [-0.68200000000000016, 1.05, 1.1000000000000001],
+          "at": [-0.31000000000000005, 1.3700000000000001, 1.0600000000000001],
           "finish": "paint-olive",
           "id": "air_box",
-          "part": "air_box_heavy",
+          "part": "air_box_plant",
           "supportedBy": ["engine"]
         },
         {
-          "at": [-0.045000000000000012, 1.3700000000000001, 0.55950000000000011],
+          "at": [-0.37, 1.3700000000000001, 0.51950000000000007],
           "finish": "paint-olive",
           "id": "fuel_pump",
-          "part": "fuel_pump_heavy",
+          "part": "fuel_pump_plant",
           "supportedBy": ["engine"]
         },
         {
-          "at": [0.089999999999999997, 0.75, 1.675],
+          "at": [-0.28000000000000003, 0.75, 1.635],
           "finish": "paint-olive",
           "id": "drive_belt",
-          "part": "drive_belt_heavy",
+          "part": "drive_belt_plant",
           "supportedBy": ["engine"]
         },
         {
@@ -187792,6 +187880,18 @@
           "finish": "paint-olive",
           "id": "transmission",
           "part": "cv9040_transmission",
+          "service": {
+            "mount": "transmission_tracked",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "transmission",
+            "provider": "cv9040_hull_belly"
+          },
           "supportedBy": ["belly"]
         },
         {
@@ -187802,7 +187902,7 @@
           "supportedBy": ["roof"]
         },
         {
-          "at": [0.54000000000000004, 0.55000000000000004, 2.1499999999999999],
+          "at": [0.52000000000000002, 0.55000000000000004, 1.24],
           "finish": "paint-olive",
           "id": "driver_seat",
           "part": "front_seat",
@@ -187913,6 +188013,19 @@
           "finish": "paint-olive",
           "id": "sprocket_near",
           "part": "track_sprocket_armoured",
+          "service": {
+            "mount": "sprocket_armoured",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 12
+          },
+          "site": {
+            "key": "sprocket",
+            "position": "near",
+            "provider": "cv9040_transmission"
+          },
           "spin": true,
           "supportedBy": ["transmission"]
         },
@@ -187925,6 +188038,19 @@
           "id": "sprocket_far",
           "mirror": true,
           "part": "track_sprocket_armoured",
+          "service": {
+            "mount": "sprocket_armoured",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 12
+          },
+          "site": {
+            "key": "sprocket",
+            "position": "far",
+            "provider": "cv9040_transmission"
+          },
           "spin": true,
           "supportedBy": ["transmission"]
         },
@@ -188742,6 +188868,18 @@
           "finish": "paint-sand",
           "id": "gearbox",
           "part": "classic_4x4_gearbox",
+          "service": {
+            "mount": "gearbox_classic_4x4",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "classic_4x4_engine"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -188752,6 +188890,18 @@
           "finish": "paint-sand",
           "id": "transfer_case",
           "part": "classic_4x4_transfer_case",
+          "service": {
+            "mount": "transfer_classic_4x4",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "transfer_case",
+            "provider": "classic_4x4_gearbox"
+          },
           "supportedBy": ["gearbox"]
         },
         {
@@ -188846,6 +188996,18 @@
           "finish": "paint-sand",
           "id": "prop_shaft",
           "part": "classic_4x4_rear_shaft",
+          "service": {
+            "mount": "shaft_classic_rear",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "rear_prop_shaft",
+            "provider": "classic_4x4_transfer_case"
+          },
           "supportedBy": ["transfer_case", "rear_axle"]
         },
         {
@@ -188857,6 +189019,18 @@
           "finish": "paint-sand",
           "id": "front_prop_shaft",
           "part": "classic_4x4_front_shaft",
+          "service": {
+            "mount": "shaft_classic_front",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "front_prop_shaft",
+            "provider": "classic_4x4_transfer_case"
+          },
           "supportedBy": ["transfer_case", "front_axle"]
         },
         {
@@ -189401,6 +189575,18 @@
           "finish": "paint-silver",
           "id": "gearbox",
           "part": "gearbox_transaxle",
+          "service": {
+            "mount": "transaxle_car",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "engine_i4_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -190027,6 +190213,18 @@
           "finish": "paint-olive",
           "id": "gearbox",
           "part": "gearbox_inline",
+          "service": {
+            "mount": "gearbox_longitudinal_car",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "engine_i6_petrol_core"
+          },
           "supportedBy": ["engine"]
         },
         {
@@ -190037,6 +190235,18 @@
           "finish": "paint-olive",
           "id": "transfer_case",
           "part": "cab_over_field_car_transfer_case",
+          "service": {
+            "mount": "transfer_cab_over",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "transfer_case",
+            "provider": "cab_over_field_car_frame"
+          },
           "supportedBy": ["frame"]
         },
         {
@@ -190048,6 +190258,18 @@
           "finish": "paint-olive",
           "id": "front_prop_shaft",
           "part": "cab_over_field_car_front_prop_shaft",
+          "service": {
+            "mount": "shaft_cab_over_front",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "front_prop_shaft",
+            "provider": "cab_over_field_car_transfer_case"
+          },
           "supportedBy": ["transfer_case", "front_axle"]
         },
         {
@@ -190059,6 +190281,18 @@
           "finish": "paint-olive",
           "id": "rear_prop_shaft",
           "part": "cab_over_field_car_rear_prop_shaft",
+          "service": {
+            "mount": "shaft_cab_over_rear",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 6
+          },
+          "site": {
+            "key": "rear_prop_shaft",
+            "provider": "cab_over_field_car_transfer_case"
+          },
           "supportedBy": ["transfer_case", "rear_axle"]
         },
         {
@@ -190518,6 +190752,126 @@
       "capability": "structure",
       "id": "mounting_plate",
       "name": "mounting plate mount"
+    },
+    {
+      "capability": "transmission",
+      "id": "transaxle_hatchback",
+      "name": "hatchback transaxle mount"
+    },
+    {
+      "capability": "transmission",
+      "id": "transaxle_car",
+      "name": "car transaxle mount"
+    },
+    {
+      "capability": "transmission",
+      "id": "gearbox_longitudinal_car",
+      "name": "longitudinal car gearbox mount"
+    },
+    {
+      "capability": "transmission",
+      "id": "gearbox_classic_4x4",
+      "name": "4×4 gearbox mount"
+    },
+    {
+      "capability": "transmission",
+      "id": "gearbox_light_truck",
+      "name": "light truck gearbox mount"
+    },
+    {
+      "capability": "transmission",
+      "id": "gearbox_truck_integral_transfer",
+      "name": "truck four-wheel-drive gearbox mount"
+    },
+    {
+      "capability": "transmission",
+      "id": "gearbox_heavy",
+      "name": "heavy gearbox mount"
+    },
+    {
+      "capability": "transmission",
+      "id": "gearbox_heavy_integral",
+      "name": "heavy four-wheel-drive gearbox mount"
+    },
+    {
+      "capability": "transmission",
+      "id": "transmission_tracked",
+      "name": "tracked transmission mount"
+    },
+    {
+      "capability": "transmission",
+      "id": "transfer_classic_4x4",
+      "name": "4×4 transfer case mount"
+    },
+    {
+      "capability": "transmission",
+      "id": "transfer_cab_over",
+      "name": "cab-over transfer case mount"
+    },
+    {
+      "capability": "transmission",
+      "id": "transfer_military",
+      "name": "military transfer case mount"
+    },
+    {
+      "capability": "shaft",
+      "id": "hatchback_half_shaft_near",
+      "name": "hatchback near half shaft mount"
+    },
+    {
+      "capability": "shaft",
+      "id": "hatchback_half_shaft_far",
+      "name": "hatchback far half shaft mount"
+    },
+    {
+      "capability": "shaft",
+      "id": "shaft_light_truck",
+      "name": "light truck prop shaft mount"
+    },
+    {
+      "capability": "shaft",
+      "id": "prop_shaft_short",
+      "name": "short prop shaft mount"
+    },
+    {
+      "capability": "shaft",
+      "id": "prop_shaft_long",
+      "name": "long prop shaft mount"
+    },
+    {
+      "capability": "shaft",
+      "id": "shaft_tactical_rear",
+      "name": "tactical vehicle rear prop shaft mount"
+    },
+    {
+      "capability": "shaft",
+      "id": "shaft_classic_front",
+      "name": "4×4 front prop shaft mount"
+    },
+    {
+      "capability": "shaft",
+      "id": "shaft_classic_rear",
+      "name": "4×4 rear prop shaft mount"
+    },
+    {
+      "capability": "shaft",
+      "id": "shaft_cab_over_front",
+      "name": "cab-over front prop shaft mount"
+    },
+    {
+      "capability": "shaft",
+      "id": "shaft_cab_over_rear",
+      "name": "cab-over rear prop shaft mount"
+    },
+    {
+      "capability": "shaft",
+      "id": "shaft_military_front",
+      "name": "military truck front shaft mount"
+    },
+    {
+      "capability": "sprocket",
+      "id": "sprocket_armoured",
+      "name": "armoured drive sprocket mount"
     }
   ],
   "vehiclePartKinds": [
@@ -190532,9 +190886,24 @@
       "id": "bonnet"
     },
     {
+      "capability": "shaft",
+      "handKilograms": 60,
+      "id": "shaft"
+    },
+    {
+      "capability": "sprocket",
+      "handKilograms": 60,
+      "id": "sprocket"
+    },
+    {
       "capability": "track",
       "handKilograms": 120,
       "id": "track"
+    },
+    {
+      "capability": "transmission",
+      "handKilograms": 60,
+      "id": "transmission"
     },
     {
       "capability": "wheel",

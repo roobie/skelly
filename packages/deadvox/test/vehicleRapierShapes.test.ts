@@ -247,7 +247,7 @@ const run = (car: ParkedCar, source: TerrainSource, pose: BodyPose, steer: (tick
   let speed = 0;
   let topSpeed = 0;
   let worstShare = 0;
-  let { x } = pose.position;
+  let { x, z } = pose.position;
   for (let tick = 0; tick < 6 / STEP_SECONDS; tick++) {
     const step = driven.step({ throttle: 1, steer: steer(tick) });
     const now = Math.hypot(step.velocity.x, step.velocity.z);
@@ -256,10 +256,18 @@ const run = (car: ParkedCar, source: TerrainSource, pose: BodyPose, steer: (tick
     }
     speed = now;
     topSpeed = Math.max(topSpeed, now);
-    ({ x } = step.pose.position);
+    ({ x, z } = step.pose.position);
   }
   driven.port.release();
-  return { distance: x - pose.position.x, topSpeed, worstShare };
+  return { distance: x - pose.position.x, drift: z - pose.position.z, topSpeed, worstShare };
+};
+
+/** `pose` moved across so that the car's side towards negative z is `gap` metres past `face`. */
+const besideFace = (car: ParkedCar, pose: BodyPose, face: number, gap: number): BodyPose => {
+  const driven = driveCar(car, flat(), { registry, pose });
+  const nearest = Math.min(...worldPoints(driven, pose).map((point) => point.z));
+  driven.port.release();
+  return { ...pose, position: { ...pose.position, z: pose.position.z + face + gap - nearest } };
 };
 
 /** A speed, in metres a second, past a crawl: a solver that predicts contacts ahead at speed does so by here. */
@@ -295,8 +303,11 @@ describe('a car passing what its hull does not reach', () => {
       const { position } = pose;
       const z = position.z - (WALL - row) * scale.blockSize;
       const beside = { ...pose, position: { ...position, x: 0, z } };
-      const alone = run(car, flat(), beside, () => 0).distance;
-      const passing = run(car, posts, beside, () => 0);
+      const { distance: alone, drift } = run(car, flat(), beside, () => 0);
+      // A car whose weight sits to one side pulls that way, so the posts stand on the side it pulls away from: it must
+      // not reach them by steering into them.
+      const start = drift > 0 ? besideFace(car, beside, (row + 1) * scale.blockSize, 0.2) : beside;
+      const passing = run(car, posts, start, () => 0);
       // Several posts to go by, fast enough that a prediction at speed would reach them.
       expect.soft(alone, car.blueprint).toBeGreaterThan(6 * spacing * scale.blockSize);
       expect.soft(passing.topSpeed, car.blueprint).toBeGreaterThan(WAY_ON);

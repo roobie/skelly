@@ -36,7 +36,6 @@ export const partServiceRow = (registry: Registry, option: PartServiceOption): C
     },
     ...(option.where ? { where: spareWhereText(option.where, text) } : {}),
     reason: option.refusal,
-    ...(option.somebody ? { somebody: true } : {}),
     components: [],
     qualities: option.qualities.map(({ quality, required, best }) => ({ name: quality, required, best })),
     skills: option.skills.map(({ skill, required, available }) => ({

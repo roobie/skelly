@@ -164,18 +164,21 @@ const fourWheelRegistry = (): Registry => {
       id: 'fixture_4wd',
       fittings: [
         ...factory.fittings.map((fitting) => {
+          // The factory's sites name parts the box rests on or holds up, which the fixture takes it away from.
+          const { site: _site, ...unsited } = fitting;
           if (fitting.id === 'gearbox') {
-            // Roots, so their sites need no part to provide them.
-            return { ...fitting, part: SPLIT_BOX, supportedBy: [], service: service('fixture_gearbox') };
+            // A root, so its place needs no part to provide it.
+            return { ...unsited, part: SPLIT_BOX, supportedBy: [], service: service('fixture_gearbox') };
           }
           if (fitting.id === 'rear_axle') {
             return { ...fitting, drive: { from: 'rear_shaft' } };
           }
-          if (fitting.drive?.from === 'gearbox') {
-            return { ...fitting, drive: { from: 'gearbox', output: 'front' } };
-          }
           // Nothing rests on the fixture's box, which comes out on its own.
-          return { ...fitting, supportedBy: fitting.supportedBy.filter((support) => support !== 'gearbox') };
+          const supportedBy = fitting.supportedBy.filter((support) => support !== 'gearbox');
+          if (fitting.drive?.from === 'gearbox') {
+            return { ...unsited, supportedBy, drive: { from: 'gearbox', output: 'front' } };
+          }
+          return { ...fitting, supportedBy };
         }),
         {
           id: 'rear_shaft',

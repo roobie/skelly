@@ -10,6 +10,7 @@ read_if:
   - you pick a real vehicle as the reference for a new one
   - you change what a fuel tank holds, or fill a parked vehicle's tank
   - you change what an engine burns, when it stops, or why a car refuses to start
+  - you change what "Work on" says a vehicle lacks to drive
   - you change what a start takes from a battery, or how a running engine charges it
   - you fit a part that draws a fuel cap, or change which tank a cap fills
   - you stow a vessel in a vehicle's load-out, or change how full a stowed vessel comes
@@ -312,6 +313,20 @@ neutral, whatever gear is in: one rule, with no stand-in part and no second kind
 brakes letting it roll, and with no wheels for nothing, as it would drop on its belly. See
 `packages/engine/src/core/vehicleRest.ts`, `asksToStart`.
 
+So a running engine can still move nothing, and "Work on" judges that apart from the starter: under the starter's
+refusal it names what a factory build lacks to drive. A car with any driven wheel or track gets no such line, however
+badly it goes, as the line answers only why nothing moves. It names one way back, the shortest verified factory route,
+since a list of every part gone would not say which to fetch first. A route goes through the first carrier the factory's
+drive reaches each wheel or track by, so it is not promised to be the fewest places there could be: finding that would
+take a planner for conversions no factory build makes. Where equally short routes differ only in the wheel or track they
+end at, each is offered. A route counts only if the build as it stands with just those parts added drives by the
+simulation's own judgement, so the line never promises what fitting would not give. Every empty place it names is
+marked in "Work on", one with no work too, saying why nothing is offered there, so a player never hunts for a place the
+screen does not show. A place any one of several would do is marked apart from one that is needed, so no option reads as a
+requirement once the line is out of view. A build from no blueprint has no factory build to go back to. See
+`packages/engine/src/core/vehicleDriveGaps.ts`, `missingForDrive`, and `packages/presentation/src/ui/vehicleSites.ts`,
+`unworkedSites`.
+
 ### A car starts on its battery
 
 A car that has fuel and a flat or missing battery does not start, so a battery is part of what a player salvages and
@@ -416,6 +431,19 @@ costs performance, the cost is what gets solved.
 - **A part too heavy by hand keeps its work and is refused,** saying it takes lifting gear. The work is true of it
   whoever lifts, so what changes with the gear is the refusal alone. The same limit holds for fitting one. See
   `packages/engine/src/core/vehiclePartJob.ts`, `partServiceRefusal`.
+- **Every part that carries the drive interrupts it.** A factory build wires each shaft it shows into the leg it drives,
+  so no part comes off and leaves its wheel turning. Where a part feeds several, what is left of the drive goes to the
+  outputs still connected: a box short of one shaft sends all of it down the other. That is no open differential, which
+  would leave such a car next to no drive. See `packages/engine/src/core/vehicleDriveline.ts`, `admitDrive` and
+  `sharesOf`.
+- **A part on the same mount stands in for the one a place is named by,** so exchanging a box keeps the places that rest
+  on it. See `packages/engine/src/core/vehicleBlueprint.ts`, `vehicleSitesIssues`.
+- **A bulky part of the drive takes both hands,** as nobody carries a gearbox with one. See
+  `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `bulky`.
+- **Drive work waits for a stopped engine.** A player does not undo a drive that is turning, and the job never stops the
+  engine for them. A running engine whose drive is lost some other way goes on idling. A box taken out takes the chosen
+  gear with it, so another box starts in neutral. See `packages/engine/src/core/vehiclePartJob.ts`,
+  `partServiceRefusal`, and `packages/engine/src/core/vehicleInstances.ts`, `forgetGearState`.
 
 ### Parked vehicles hold level ground
 
@@ -696,8 +724,10 @@ shows what the drive does with it; a driver's own clutch input would be a scope 
 answer to it. The speedometer reads what the driven wheels turn the gearbox at, as a mechanical one does, so a spinning
 wheel races it and a locked one stops it (`packages/engine/src/core/vehicleDriveline.ts`, `Powertrain`, `roadSpeed`).
 The fuel needle reads the share of all the tanks that is full, because one needle stands for however many a build fits
-(`packages/engine/src/core/vehicleFuel.ts`, `fuelLevel`). Needles are posed with the rest of the cab, only while the
-car is carried, so a parked and empty car shows them at rest whatever its tanks hold.
+(`packages/engine/src/core/vehicleFuel.ts`, `fuelLevel`). A standing car's fuel needle reads its tanks too, so a player
+can judge a parked car without getting in, and its other needles rest at zero. Its tanks are read again, and
+the needle posed, only once something may have changed them, so rows of parked cars don't scan their tanks every frame
+(`packages/presentation/src/render/vehicles.ts`, `standNeedles`).
 
 The base game drives in first person only (`packages/deadvox/DESIGN.md`, "First person only"). Debugging aids stand
 the camera behind the car, and aim it at the wheel, pedals and gauges
@@ -735,9 +765,9 @@ a slope, and what falls off the roof may land under it.
 - **Start asks what the end will ask.** Where everything the job moves would lie is planned on the car as the job
   leaves it, so no work is spent on a job that has nowhere to put things; see
   `packages/engine/src/core/vehicleLaying.ts`, `planLaying`.
-- **The Work on screen judges the shown site alone, and its rows share verdicts until reach changes,** because
-  judging where a car would go takes long enough to stall the screen. Start, and the job, judge for themselves. A
-  refusal for somebody in the way is asked again while it shows, since they can leave without reach changing.
+- **The Work on screen judges the shown site alone, and judges it again on every update,** because judging where a
+  car would go is costly, and a body walks up or off with nothing else to tell of it. So shapes are kept between
+  judgements and answers are not; see `packages/engine/src/core/vehicleKept.ts`, `KeptGeometry`.
 
 ### Wrecks
 

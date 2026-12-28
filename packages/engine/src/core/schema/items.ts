@@ -95,6 +95,10 @@ const VEHICLE_CAPABILITIES = [
   'throttle_control',
   /** Gears or divides the engine's drive on its way to the wheels; it drives none itself. */
   'transmission',
+  /** Carries the drive from one part to the next. */
+  'shaft',
+  /** The driven wheel a track runs round. */
+  'sprocket',
   /** Makes the drive: an engine. */
   'power',
   'fuel',

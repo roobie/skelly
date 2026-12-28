@@ -9,7 +9,7 @@ const radians = (degrees: number) => (degrees * Math.PI) / 180;
 /** A site the model shows: its id and, when it has one, its anchor. */
 interface AnchoredSite {
   readonly id: string;
-  readonly anchor?: SiteAnchor;
+  readonly anchor?: SiteAnchor | undefined;
 }
 
 // Content turns about the model's fixed X, then Y, then Z axis, which is three.js's intrinsic order 'ZYX'.
@@ -58,6 +58,29 @@ const boxEdges = (size: Triple, edge: number): { centre: Triple; extent: Triple 
   );
 
 /**
+ * The marks' materials, one per colour, kept for as long as the renderer that draws them: a renderer frees a program
+ * with its last material, so one disposed with each draw would link again at the next.
+ */
+export const siteMarkMaterials = () => {
+  const made = new Map<string, MeshLambertMaterial>();
+  return {
+    of(color: string): MeshLambertMaterial {
+      const material = made.get(color) ?? withHeightFog(new MeshLambertMaterial({ color }), 'furniture');
+      made.set(color, material);
+      return material;
+    },
+    dispose(): void {
+      for (const material of made.values()) {
+        material.dispose();
+      }
+      made.clear();
+    },
+  };
+};
+
+export type SiteMarkMaterials = ReturnType<typeof siteMarkMaterials>;
+
+/**
  * The default marking of each anchored site the model draws no socket art for: its pick box's edges, so a site shows
  * on the model with no socket content. Keyed socket art replaces it.
  */
@@ -65,11 +88,12 @@ export const siteMarks = (
   sites: readonly AnchoredSite[],
   frame: Matrix4,
   look: GraphicsTuningDef['siteMark'],
+  materials: Pick<SiteMarkMaterials, 'of'>,
 ): { readonly model: Group; readonly dispose: () => void } => {
   const model = new Group();
   frame.decompose(model.position, model.quaternion, model.scale);
   const geometry = new BoxGeometry(1, 1, 1);
-  const material = withHeightFog(new MeshLambertMaterial({ color: look.color }), 'furniture');
+  const material = materials.of(look.color);
   for (const { id, anchor } of sites) {
     if (!anchor || anchor.socketArt) {
       continue;
@@ -87,9 +111,6 @@ export const siteMarks = (
   }
   return {
     model,
-    dispose: () => {
-      geometry.dispose();
-      material.dispose();
-    },
+    dispose: () => geometry.dispose(),
   };
 };

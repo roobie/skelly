@@ -46,8 +46,8 @@ export interface CraftWorldView {
  * which a site without work has none of.
  */
 export interface CraftPartsView {
-  /** The model's one line about itself; none says nothing. */
-  status?: string | undefined;
+  /** The model's lines about itself, in order; none says nothing. */
+  status: readonly string[];
   workable: readonly WorkSite[];
   others: readonly WorkSite[];
   othersOpen: boolean;
@@ -213,8 +213,9 @@ const slotList = (parts: CraftPartsView, actions: CraftPanelActions, text: Craft
     actions.toggleOthers?.();
   };
   return html`${parts.workable.length > 0 ? list(parts.workable, text.slots, true) : nothing}${
+    // A car has dozens of parts without work, so their list is made only while the group is open.
     parts.others.length > 0
-      ? html`<details class="craft-others" ?open=${parts.othersOpen}><summary @click=${toggle}>${text.otherParts}</summary>${list(parts.others, text.otherParts, false)}</details>`
+      ? html`<details class="craft-others" ?open=${parts.othersOpen}><summary @click=${toggle}>${text.otherParts}</summary>${parts.othersOpen ? list(parts.others, text.otherParts, false) : nothing}</details>`
       : nothing
   }`;
 };
@@ -268,6 +269,7 @@ const slotSection = (parts: CraftPartsView, actions: CraftPanelActions, text: Cr
     ${slot.fault ? html`<div class="craft-gap">${slot.fault.detail ? factDetail(slot.fault.label, slot.fault.detail) : slot.fault.label}</div>` : nothing}
     ${ownLine ? html`<div>${partLine(text, partName(slot.part!.name), slot.part!.condition)}</div>` : nothing}
     ${slot.part || service ? nothing : html`<div>${text.emptySlot}</div>`}
+    ${slot.blocked === undefined ? nothing : html`<div class="craft-gap">${slot.blocked}</div>`}
     ${service ? slotServices(parts, service, { actions, text, part: removal ? partName(service.itemName) : undefined }) : nothing}
   </section>`;
 };
@@ -317,7 +319,7 @@ const partsReviewTemplate = (
   html`<article class="craft-recipe" data-recipe=${parts.service?.id ?? nothing}>
     <div class="craft-review-scroll">
       <div class="craft-parts-pane">${targetTemplate(world, actions, text, parts)}<div class="craft-requirements">
-        ${parts.status === undefined ? nothing : html`<div class="craft-gap craft-status">${parts.status}</div>`}
+        ${parts.status.map((line) => html`<div class="craft-gap craft-status">${line}</div>`)}
         ${slotList(parts, actions, text)}
         ${slotSection(parts, actions, text)}
       </div></div>

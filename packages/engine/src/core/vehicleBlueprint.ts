@@ -328,11 +328,24 @@ export const vehicleSiteIssue = (
 /** A site as both a blueprint fitting and a saved build's site carry it. */
 type SitePlacement = Pick<VehicleFittingDef, 'service' | 'site' | 'supportedBy'>;
 
+/** Whether `part` carries `site` as its provider does: it is the provider, or goes on its mount and provides it too. */
+const standsIn = (registry: Registry, site: NonNullable<VehicleFittingDef['site']>, part: string): boolean => {
+  if (part === site.provider) {
+    return true;
+  }
+  const { mount } = registry.items.get(site.provider)!.vehicle!;
+  return (
+    mount !== undefined &&
+    registry.items.get(part)?.vehicle?.mount === mount &&
+    vehicleSiteIssue(registry, { ...site, provider: part }) === undefined
+  );
+};
+
 /**
  * The one site rule for content and saved builds alike. Each serviceable site resting on a part names the
- * part-provided site it is; the part it names as provider is one it rests on; and no two sites read alike. The
- * blueprint only places parts, so the providing part owns the name. A root rests on nothing, so no part provides its
- * site and it carries none; how long a vacant root's site lasts while another root remains is the #322 builder's
+ * part-provided site it is; the part it names as provider, or one that stands in for it, is one it rests on; and no
+ * two sites read alike. The blueprint only places parts, so the providing part owns the name. A root rests on nothing,
+ * so no part provides its site and it carries none; how long a vacant root's site lasts while another root remains is the #322 builder's
  * question. `partOf` gives the part fitted at a support, or nothing while that support stands empty: a site is refused
  * only when every support is fitted and none is its provider, so an emptied support, such as a strut taken off after
  * its wheel, does not invalidate a reachable build. Returns each issue's site index, path within it and message.
@@ -354,14 +367,21 @@ export const vehicleSitesIssues = (
       return [[i, '.site', issue]];
     }
     const fitted = supportedBy.map(partOf);
-    if (!fitted.includes(site.provider) && fitted.every((part) => part !== undefined)) {
+    if (fitted.every((part) => part !== undefined && !standsIn(registry, site, part))) {
       return [[i, '.site.provider', `no part this site rests on is "${site.provider}"`]];
     }
-    const identity = JSON.stringify([site.provider, site.key, site.position ?? null]);
-    if (seen.has(identity)) {
+    // Alike by the part it names, or by the fitted one that carries it: two providers that stand in for each other are
+    // one place on it.
+    const carriers = supportedBy.filter((_, at) => fitted[at] !== undefined && standsIn(registry, site, fitted[at]));
+    const identities = [{ provider: site.provider }, ...carriers.map((support) => ({ support }))].map((of) =>
+      JSON.stringify([of, site.key, site.position ?? null]),
+    );
+    if (identities.some((identity) => seen.has(identity))) {
       return [[i, '.site', 'another site reads alike; give each repeated site its own position']];
     }
-    seen.add(identity);
+    for (const identity of identities) {
+      seen.add(identity);
+    }
     return [];
   });
 };
@@ -637,15 +657,22 @@ const couplingIssues = (registry: Registry, fittings: readonly VehicleFittingDef
 };
 
 /**
- * Drive links a factory build's parts cannot carry; each fitting is its own site. The fittings are not placed, since a
- * cargo space's body needs the inventory cell size, which the drive does not.
+ * What a fitting's drive and the reach of it are read from, without placing its model: a cargo space's body needs the
+ * inventory cell size, which the drive does not.
  */
-const driveIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
-  const fitted = fittings.map((fitting) => ({
+export const driveFittingOf = (registry: Registry, fitting: VehicleFittingDef) => {
+  const vehicle = registry.items.get(fitting.part)?.vehicle;
+  return {
     id: fitting.id,
     supportedBy: fitting.supportedBy,
-    ...placeDrive(registry.items.get(fitting.part)?.vehicle ?? {}, fitting),
-  }));
+    capabilities: vehicle?.capabilities ?? [],
+    ...placeDrive(vehicle ?? {}, fitting),
+  };
+};
+
+/** Drive links a factory build's parts cannot carry; each fitting is its own site. */
+const driveIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
+  const fitted = fittings.map((fitting) => driveFittingOf(registry, fitting));
   const admission = admitDrive(fitted, fitted);
   return admission.ok
     ? []
@@ -791,7 +818,8 @@ const vehiclePartKind = ({ vehiclePartKinds }: Registry, capabilities: readonly 
 /** Whether the part moves only with lifting gear: its model's mass is over what its kind's row lets hands take. */
 export const needsLiftingGear = (registry: Registry, part: string): boolean => {
   const item = registry.items.get(part)!;
-  const kind = vehiclePartKind(registry, item.vehicle!.capabilities);
+  // What a player offers as a spare need be no vehicle part at all.
+  const kind = item.vehicle && vehiclePartKind(registry, item.vehicle.capabilities);
   return kind !== undefined && modelMassKg({ parts: registry.models.get(item.model!)!.parts! }) > kind.handKilograms;
 };
 
