@@ -1,3 +1,4 @@
+import { actionText } from '@skelly/engine/input';
 import { boxSource, type ConvexPiece, convexPiece } from '@skelly/engine/internal/core/convexQuery.ts';
 import { landingHeight } from '@skelly/engine/internal/core/ledge.ts';
 import type { Body } from '@skelly/engine/internal/core/physics.ts';
@@ -43,13 +44,15 @@ const makeRuntime = ({
 } = {}) => {
   let intent: MoveIntent = { ...IDLE };
   let pitch = 0;
+  let freeLooking = false;
   const refusals: string[] = [];
   const played: string[] = [];
   let gripsTaken = 0;
+  const world = new World();
   const session = createSession({
     registry,
     actorFigureFiles: stackActorFigureFiles(registry),
-    world: new World(),
+    world,
     isSolid,
     isOpaque: isSolid,
     scale: makeScale(0.5),
@@ -64,6 +67,7 @@ const makeRuntime = ({
       pitch: () => pitch,
       walking: () => false,
       descending: () => false,
+      freeLooking: () => freeLooking,
       gripTaken: () => {
         gripsTaken += 1;
       },
@@ -92,6 +96,10 @@ const makeRuntime = ({
   };
   return {
     session,
+    world,
+    lookFreely: () => {
+      freeLooking = true;
+    },
     refusals,
     played,
     gripsTaken: () => gripsTaken,
@@ -393,6 +401,64 @@ describe('climbing a ledge', () => {
     expect(finish()).toBe(true);
     advance(PHYSICS_RATE);
     expect(session.body.pos[1]).toBeCloseTo(1, 1);
+  });
+
+  it('refuses a way down with no room in words about landing', () => {
+    const { session, advance, lookDown, press, refusals } = makeRuntime({
+      spawn: [0, 1 + HIGH, -2.4],
+      // The drop is ahead, under something that hangs too low to get out over it.
+      isSolid: (_x, y, z) => y === 0 || (y >= 1 && y <= HIGH && z >= -3) || (y === HIGH + 3 && z < -3),
+    });
+    lookDown();
+    advance(PHYSICS_RATE);
+    press();
+    advance(holdTicks + 2);
+    expect(session.ledge.climbing).toBe(false);
+    expect(refusals).toEqual([actionText(registry).climb.refused.noLanding]);
+  });
+
+  it('lets go when somebody steps into the way', () => {
+    const { session, grip, finish } = makeRuntime();
+    expect(grip()).toBe(true);
+    session.actors.add(registry.actors.get('shambler')!, [0, 1 + HIGH, -2], [0, 0, 1]);
+    expect(finish()).toBe(true);
+    // Its middle never got past the face.
+    expect(session.body.pos[2]).toBeGreaterThan(-1);
+  });
+
+  it('meets the shape somebody in the way has, not only their box', () => {
+    const { session, grip, finish } = makeRuntime();
+    expect(grip()).toBe(true);
+    // Far to one side by the box, and reaching right across by the shape.
+    session.actors.add(registry.actors.get('shambler')!, [8, 1, 0], [0, 0, 1]);
+    const [, actor] = [...session.actors.store.entries()][0]!;
+    const reaching = { overlapsTerrain: () => false, overlapsTerrainBelow: () => false, overlapsBox: () => true };
+    Object.assign(session.actors, {
+      shapeOf: (body: Body) => (body === actor.body ? reaching : undefined),
+    });
+    expect(finish()).toBe(true);
+    expect(session.body.pos[2]).toBeGreaterThan(-1);
+  });
+
+  it('offers no climb while the look is free of the body', () => {
+    const { session, advance, lookFreely } = makeRuntime();
+    expect(session.climbHint()).toBeDefined();
+    lookFreely();
+    advance();
+    expect(session.climbHint()).toBeUndefined();
+  });
+
+  it('withdraws what it offered once the surroundings change', () => {
+    let roofed = false;
+    const open = platform(HIGH);
+    const { session, world } = makeRuntime({
+      isSolid: (x, y, z) => open(x, y, z) || (roofed && y === HIGH + 2 && z < -1),
+    });
+    const offered = session.climbHint();
+    roofed = true;
+    world.setBlock(40, 1, 40, 1);
+    expect(offered).toBeDefined();
+    expect(session.climbHint()).not.toBe(offered);
   });
 });
 

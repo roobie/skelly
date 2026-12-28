@@ -324,7 +324,8 @@ const findDescent = (query: LedgeQuery, { forward: edge, grip }: Edge): LedgeFou
       ? 'noLanding'
       : routeTo(query, [point.x, y, point.z], { down: true, grip, riseMetres: (feet - y) * blockSize });
   });
-  return found.route ? { route: found.route } : { refusal: found.refusal ?? 'noLanding', lip: grip.lip, down: true };
+  // No room below is still nowhere to land, and the words for no room speak of up.
+  return found.route ? { route: found.route } : { refusal: 'noLanding', lip: grip.lip, down: true };
 };
 
 /** How far ahead something taller than a step stands, when something does within the approach. */

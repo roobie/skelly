@@ -903,8 +903,9 @@ const SWEEP_SAMPLE = 0.1;
 export const bodyBlocked = (body: Body, around: Surroundings): boolean => overlapsSolid(body, around);
 
 /**
- * Whether a body can move in a straight line to `to` without meeting anything. Vehicle pieces are thinner than a
- * sample step, so they are swept exactly; a body that already overlaps something is not clear.
+ * Whether a body can move in a straight line to `to` without meeting anything; a body that already overlaps something
+ * is not clear. Vehicle pieces are thinner than a sample step, so they are swept exactly; blocks and bodies are sampled,
+ * so a corner clipped by less than a step can be passed.
  */
 export const sweptClear = (body: Body, to: Readonly<Vec3>, around: Surroundings): boolean => {
   const delta: Vec3 = [to[0] - body.pos[0], to[1] - body.pos[1], to[2] - body.pos[2]];

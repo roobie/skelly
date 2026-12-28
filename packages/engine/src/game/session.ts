@@ -2032,7 +2032,7 @@ export const createSession = (options: SessionOptions) => {
         maximum: Player.jumpEffects?.maximumMetresPerSimSecond,
       }),
     body: () => body,
-    around: () => ({ isSolid, slopes: physics.slopes, vehicles: physics.vehicles }),
+    around: () => ({ isSolid, slopes: physics.slopes, vehicles: physics.vehicles, shapeOf: actorSystem.shapeOf }),
     others: () => standingActorBodies(),
     actor: () => ({
       carriedKg: inventory.carriedWeight() / 1000,
@@ -4520,7 +4520,13 @@ export const createSession = (options: SessionOptions) => {
   };
 
   /** The hint's last geometry query. */
-  let hinted: { readonly key: string; readonly at: number; readonly found: LedgeFound | undefined } | undefined;
+  let hinted:
+    | { readonly key: string; readonly at: number; readonly around: string; readonly found: LedgeFound | undefined }
+    | undefined;
+  /** Drops the hint's answer and keeps when it was asked, so losing it brings no query any sooner. */
+  const forgetHint = (): void => {
+    hinted &&= { ...hinted, key: '', found: undefined };
+  };
   /** Whether the player stands where a press could ask for a ledge. */
   const ledgeAdmitted = (): boolean =>
     body.onGround &&
@@ -4911,12 +4917,21 @@ export const createSession = (options: SessionOptions) => {
      * each time.
      */
     climbHint: (): string | undefined => {
-      if (!ledgeAdmitted()) {
-        hinted = undefined;
-        return undefined;
-      }
       const look = sampledInput();
       const standing = ledgeStanding(look, look.freeLooking ?? false);
+      if (!(ledgeAdmitted() && standing.mayClimb)) {
+        forgetHint();
+        return undefined;
+      }
+      const around = [
+        world.version,
+        inventory.entities.version,
+        vehicleOccupancy.version,
+        ground.restingVersion,
+      ].join();
+      if (hinted && hinted.around !== around) {
+        forgetHint();
+      }
       const pose = [
         ...body.pos.map((value) => value.toFixed(2)),
         look.yaw.toFixed(2),
@@ -4926,7 +4941,7 @@ export const createSession = (options: SessionOptions) => {
       const key = pose.join();
       const age = hinted ? sim.time - hinted.at : Number.POSITIVE_INFINITY;
       if (age >= HINT_QUERY_SIM_SECONDS && (age >= HINT_REUSE_SIM_SECONDS || key !== hinted?.key)) {
-        hinted = { key, at: sim.time, found: ledge.look(standing) };
+        hinted = { key, at: sim.time, around, found: ledge.look(standing) };
       }
       const hint = hinted?.found && ledge.hint(standing, hinted.found);
       if (!hint) {
