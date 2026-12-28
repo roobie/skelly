@@ -19,7 +19,7 @@ read_if:
   - you author liquid blocks, standing water, basins or lots over water
   - you're authoring or changing exterior door openings, lab-yard perimeters and dressing, or townhouse aftermath scenes (`packages/deadvox/docs/aftermath.md`)
   - you're authoring or changing furniture mounting, appearance, abandoned furniture placement, surface materials, their soft borders or procedural pattern tuning, assigning action noise, or need the isolated look probe
-  - you author vehicle furniture looks, street wreck variants or their collision and model-loading contracts
+  - you park a vehicle in a template, a map piece or a street, or choose its state
   - you model a thing or place one fallen, on its side or in another special pose
   - you author decals or scenario outbreak age
   - you author a scenario, composed asks, anchors, wave schedules or population policy, its start-building rooms or ways down, or move scenario rules from code into content
