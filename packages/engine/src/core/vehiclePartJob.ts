@@ -96,6 +96,24 @@ const coverRefusal = (inventory: Inventory, { site }: PartJob<PlannedVehicleSite
   return shutBehind(vehicle, behind) ? coreMessage(inventory.registry, 'shutAway') : undefined;
 };
 
+/**
+ * Why nothing the player clears away would help: the engine turns the part, or hands cannot lift it. Said before what
+ * rests on the place or covers it.
+ */
+const handsOffRefusal = (
+  { registry, vehicles }: Inventory,
+  { vehicleId, target }: PlannedVehicleSite,
+  item: Item | undefined,
+): string | undefined => {
+  const turning =
+    vehicles.driven(vehicleId)?.powertrain?.running &&
+    vehicles.get(vehicleId)!.sites.some(({ id, drive }) => id === target.id && drive !== undefined);
+  if (turning) {
+    return coreMessage(registry, 'engineRunning');
+  }
+  return item && needsLiftingGear(registry, item.type) ? coreMessage(registry, 'partNeedsLifting') : undefined;
+};
+
 /** Why a part job on a vehicle can't run now, at Start, at each resume and at completion alike. */
 const partServiceRefusal = (
   inventory: Inventory,
@@ -109,18 +127,9 @@ const partServiceRefusal = (
   if (unworkable) {
     return unworkable;
   }
-  const turning =
-    inventory.vehicles.driven(vehicleId)?.powertrain?.running &&
-    inventory.vehicles.get(vehicleId)!.sites.some(({ id, drive }) => id === target.id && drive !== undefined);
-  if (turning) {
-    return coreMessage(registry, 'engineRunning');
-  }
   const item = movedPart(inventory, job, context.work);
-  // Said before what rests on the place or covers it, since nothing the player clears away lets hands lift this.
-  if (item && needsLiftingGear(registry, item.type)) {
-    return coreMessage(registry, 'partNeedsLifting');
-  }
-  const blocked = siteRefusal(inventory, job) ?? coverRefusal(inventory, job);
+  const blocked =
+    handsOffRefusal(inventory, job.site, item) ?? siteRefusal(inventory, job) ?? coverRefusal(inventory, job);
   if (blocked) {
     return blocked;
   }

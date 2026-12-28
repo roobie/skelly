@@ -10,7 +10,6 @@ import { ID_PATTERN } from './schema/primitives.ts';
 import type { VehicleFittingDef } from './schema.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import type { Facing } from './templates.ts';
-import { NEUTRAL_GEAR } from './vehicleDriveline.ts';
 import {
   type PlacedFitting,
   partMoves,
@@ -18,7 +17,7 @@ import {
   supportProblems,
   vehicleSitesIssues,
 } from './vehicleBlueprint.ts';
-import { admitDrive, type DriveTopology, type PowertrainState } from './vehicleDriveline.ts';
+import { admitDrive, type DriveTopology, NEUTRAL_GEAR, type PowertrainState } from './vehicleDriveline.ts';
 import { carriedIssues, copyPose, isRigidPose, type RigidPose } from './vehiclePose.ts';
 
 /** A site's saved service rules: the work an authored site asks for in place of its part's own. */

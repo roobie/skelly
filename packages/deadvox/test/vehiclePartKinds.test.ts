@@ -190,7 +190,9 @@ describe('a part of the drive', () => {
         game.release('drive.starter');
         game.frames(2);
       }
-      expect(game.inventory.vehicles.driven(game.id)?.powertrain?.running).toBe(on);
+      if (game.inventory.vehicles.driven(game.id)?.powertrain?.running !== on) {
+        throw new Error(`The fixture engine did not ${on ? 'start' : 'stop'}`);
+      }
     });
 
   it('comes off and goes back as the same part, losing the drive and leaving the box out of gear', () => {

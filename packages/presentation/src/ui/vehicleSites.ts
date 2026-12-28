@@ -389,9 +389,7 @@ const vacantSite = (
       kind: 'fit_part',
       length: craftTime(timeGameMinutes, craftingText(registry)),
       // No spare to judge, so the place itself says where no hands can fit its part.
-      reason: heavyAt(context, placement.id)
-        ? coreMessage(registry, 'partNeedsLifting')
-        : vehicleText(registry).noPart,
+      reason: heavyAt(context, placement.id) ? coreMessage(registry, 'partNeedsLifting') : vehicleText(registry).noPart,
     });
     return [{ row, start: undefined }];
   });
