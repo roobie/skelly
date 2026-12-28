@@ -2733,6 +2733,8 @@ const startPlayWith = (
     heldActionPress.cancel();
     emotePress.cancel();
     wornLightInput.cancel();
+    // A ring left open would still act when its key comes up.
+    actionMenu.close();
     interactionPress = undefined;
     cancelBackquoteGesture(backquoteGesture);
   };
