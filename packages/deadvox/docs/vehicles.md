@@ -697,8 +697,8 @@ answer to it. The speedometer reads what the driven wheels turn the gearbox at, 
 wheel races it and a locked one stops it (`packages/engine/src/core/vehicleDriveline.ts`, `Powertrain`, `roadSpeed`).
 The fuel needle reads the share of all the tanks that is full, because one needle stands for however many a build fits
 (`packages/engine/src/core/vehicleFuel.ts`, `fuelLevel`). A standing car's fuel needle reads its tanks too, so a player
-can judge a parked car without getting in, and its other needles rest at zero. Its tanks are read again only once
-something may have changed them, so a standing car costs nothing while nothing does
+can judge a parked car without getting in, and its other needles rest at zero. Its tanks are read again, and
+the needle posed, only once something may have changed them, so rows of parked cars don't scan their tanks every frame
 (`packages/presentation/src/render/vehicles.ts`, `standNeedles`).
 
 The base game drives in first person only (`packages/deadvox/DESIGN.md`, "First person only"). Debugging aids stand
