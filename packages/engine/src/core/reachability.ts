@@ -200,6 +200,7 @@ interface BoundServiceWitnessQuery {
   readonly requiredLockedDoorFurniture?: readonly string[] | undefined;
   readonly requiredUnlockedKeyedDoors?: readonly string[] | undefined;
   readonly requiredEmptyVessels?: readonly string[] | undefined;
+  readonly requiredEmptyVehicleTank?: { readonly vIdx: number; readonly fitId: string } | undefined;
   readonly requiredCutTool?: RequiredCutToolTarget | undefined;
   readonly requiredIgniterCycles?:
     | { readonly cycles: number; readonly excludeOneOfItem?: string | undefined; readonly itemId?: string | undefined }
@@ -5610,6 +5611,7 @@ const solveServiceBundleAtView = (params: {
     requiredLockedDoorFurniture: params.query.requiredLockedDoorFurniture,
     requiredUnlockedKeyedDoors: params.query.requiredUnlockedKeyedDoors,
     requiredEmptyVessels: params.query.requiredEmptyVessels,
+    requiredEmptyVehicleTank: params.query.requiredEmptyVehicleTank,
     requiredCutTool: params.query.requiredCutTool,
     requiredIgniterCycles: params.query.requiredIgniterCycles,
     initialPoolOverride: params.initialPoolOverride,
@@ -5654,6 +5656,7 @@ const queryAllowsDirectHousingShortcut = (query: BoundServiceWitnessQuery): bool
   (query.requiredLockedDoorFurniture?.length ?? 0) === 0 &&
   (query.requiredUnlockedKeyedDoors?.length ?? 0) === 0 &&
   (query.requiredEmptyVessels?.length ?? 0) === 0 &&
+  query.requiredEmptyVehicleTank === undefined &&
   query.requiredCutTool === undefined &&
   query.requiredIgniterCycles === undefined;
 
@@ -5678,6 +5681,7 @@ const toSkillServiceTarget = (query: BoundServiceWitnessQuery): SkillServiceTarg
   requiredLockedDoorFurniture: query.requiredLockedDoorFurniture,
   requiredUnlockedKeyedDoors: query.requiredUnlockedKeyedDoors,
   requiredEmptyVessels: query.requiredEmptyVessels,
+  requiredEmptyVehicleTank: query.requiredEmptyVehicleTank,
   requiredCutTool: query.requiredCutTool,
   requiredIgniterCycles: query.requiredIgniterCycles,
 });
@@ -13074,9 +13078,10 @@ const isAccessibleVehicleTankForFuel = (
   if (!(partVessel && partVessel.capacityMicrolitres > 0 && tankHasAnyMountedFiller(fit))) {
     return false;
   }
-  const acceptsFuel = fit.liquid
-    ? fit.liquid.liquid === fuel
-    : partVessel.accepts === 'any' || partVessel.accepts.includes(fuel);
+  const acceptsFuel =
+    (fit.liquid !== undefined && fit.liquid.volumeMicrolitres > EPSILON && fit.liquid.liquid === fuel) ||
+    partVessel.accepts === 'any' ||
+    partVessel.accepts.includes(fuel);
   if (!acceptsFuel) {
     return false;
   }
@@ -14290,15 +14295,17 @@ interface VehicleLiquidFillPath {
   readonly immediate: boolean;
   readonly requiredPeels: readonly { readonly vIdx: number; readonly fitId: string }[];
   readonly survivingFittings: readonly { readonly vIdx: number; readonly fitId: string }[];
+  readonly requiredEmptyTank?: { readonly vIdx: number; readonly fitId: string } | undefined;
 }
 
 const appendFittingLiquidFillPaths = (params: {
   readonly planById: ReadonlyMap<string, VehicleFittingPlan>;
   readonly vIdx: number;
   readonly fit: VehicleFittingPlan;
+  readonly needsEmptyFirst: boolean;
   readonly paths: VehicleLiquidFillPath[];
 }): void => {
-  const { planById, vIdx, fit, paths } = params;
+  const { planById, vIdx, fit, needsEmptyFirst, paths } = params;
   if (fit.shutCoverId !== undefined && !isPlanFittingTransitivelyRemovable(planById, fit.shutCoverId)) {
     return;
   }
@@ -14315,9 +14322,10 @@ const appendFittingLiquidFillPaths = (params: {
     }
     const survivingIds = new Set<string>([fit.id, owner.ownerId]);
     paths.push({
-      immediate: peelIds.size === 0,
+      immediate: peelIds.size === 0 && !needsEmptyFirst,
       requiredPeels: [...peelIds].map((fitId) => ({ vIdx, fitId })),
       survivingFittings: [...survivingIds].map((fitId) => ({ vIdx, fitId })),
+      ...(needsEmptyFirst ? { requiredEmptyTank: { vIdx, fitId: fit.id } } : {}),
     });
   }
 };
@@ -14336,13 +14344,17 @@ const collectVehicleLiquidFillPaths = (
     if (!(partVessel && partVessel.capacityMicrolitres > 0 && tankHasAnyMountedFiller(fit))) {
       continue;
     }
-    const accepts = fit.liquid
-      ? fit.liquid.liquid === liquid
-      : partVessel.accepts === 'any' || partVessel.accepts.includes(liquid);
+    const accepts =
+      (fit.liquid !== undefined && fit.liquid.volumeMicrolitres > EPSILON && fit.liquid.liquid === liquid) ||
+      partVessel.accepts === 'any' ||
+      partVessel.accepts.includes(liquid);
     if (!accepts) {
       continue;
     }
-    appendFittingLiquidFillPaths({ planById, vIdx, fit, paths });
+    const needsEmptyFirst = Boolean(
+      fit.liquid && fit.liquid.volumeMicrolitres > EPSILON && fit.liquid.liquid !== liquid,
+    );
+    appendFittingLiquidFillPaths({ planById, vIdx, fit, needsEmptyFirst, paths });
   }
   paths.sort((a, b) => Number(b.immediate) - Number(a.immediate));
   return paths;
@@ -14366,6 +14378,7 @@ const checkVehicleLiquidFillPath = (params: {
     requiredVehicleOutcomes: [vIdx],
     ...(path.requiredPeels.length > 0 ? { requiredVehiclePeels: path.requiredPeels } : {}),
     ...(path.survivingFittings.length > 0 ? { requiredSurvivingVehicleFittings: path.survivingFittings } : {}),
+    ...(path.requiredEmptyTank ? { requiredEmptyVehicleTank: path.requiredEmptyTank } : {}),
     requiredParts: [vesselId],
     requiredPartRequirements: [{ item: vesselId, minCondition: Number.MIN_VALUE }],
     neededTransferableLiquids: new Set([liquid]),

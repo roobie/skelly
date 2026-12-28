@@ -176,6 +176,8 @@ export interface ConditionalBlockerNode {
   readonly aboveBlockers: readonly number[];
   /** Placed door lock ID carried by this standing blocker piece, when locked/keyed. */
   readonly lockId?: string | undefined;
+  /** Whether the placed door lock carried by this standing blocker starts locked. */
+  readonly lockLocked?: boolean | undefined;
   readonly exclusiveChoices?: readonly ExclusiveTag[] | undefined;
 }
 
@@ -1713,6 +1715,7 @@ interface StandingPieceBox {
   readonly fixed?: true | undefined;
   readonly essential?: true | undefined;
   readonly lockId?: string | undefined;
+  readonly lockLocked?: boolean | undefined;
   readonly exclusiveChoices?: readonly ExclusiveTag[] | undefined;
 }
 
@@ -1853,7 +1856,9 @@ const evaluatePieceRemovability = (
     return {
       furniture: piece.furniture,
       aboveBlockers,
-      ...(piece.lockId === undefined ? {} : { lockId: piece.lockId }),
+      ...(piece.lockId === undefined
+        ? {}
+        : { lockId: piece.lockId, ...(piece.lockLocked ? { lockLocked: true } : {}) }),
       ...(piece.exclusiveChoices && piece.exclusiveChoices.length > 0
         ? { exclusiveChoices: piece.exclusiveChoices }
         : {}),
@@ -4935,7 +4940,9 @@ const collectTaggedPieces = (
         pos: piece.pos,
         size: piece.size,
         ...(piece.summary.fixed ? { fixed: true as const } : {}),
-        ...(piece.summary.lockId === undefined ? {} : { lockId: piece.summary.lockId }),
+        ...(piece.summary.lockId === undefined
+          ? {}
+          : { lockId: piece.summary.lockId, ...(piece.summary.lockLocked ? { lockLocked: true } : {}) }),
         ...(choices.length > 0 ? { exclusiveChoices: choices } : {}),
       },
     });
@@ -7507,7 +7514,9 @@ const collectGuaranteedTaggedPieces = (
         size: piece.size,
         ...(piece.summary.fixed ? { fixed: true as const } : {}),
         ...(essential ? { essential: true as const } : {}),
-        ...(piece.summary.lockId === undefined ? {} : { lockId: piece.summary.lockId }),
+        ...(piece.summary.lockId === undefined
+          ? {}
+          : { lockId: piece.summary.lockId, ...(piece.summary.lockLocked ? { lockLocked: true } : {}) }),
         ...(choices.length > 0 ? { exclusiveChoices: choices } : {}),
       },
     });
@@ -9157,89 +9166,238 @@ const serializeOverflowAllocations = (allocations: readonly ConcreteOverflowAllo
     .sort(compareCodeUnits)
     .join('|');
 
-const collectMatchingFiniteHolders = (
-  demands: ReadonlyMap<string, number>,
-  holders: readonly ConcreteOverflowHolder[],
-): ConcreteOverflowHolder[] => {
-  const demandLiquids: string[] = [];
-  for (const [liquid, vol] of demands) {
-    if (vol > EPSILON) {
-      demandLiquids.push(liquid);
+const computeOverflowHolderSuffixBounds = (
+  holders: readonly ActiveOverflowHolder[],
+  numDemands: number,
+): {
+  readonly suffixTotal: readonly number[];
+  readonly suffixByDemand: readonly (readonly number[])[];
+} => {
+  const n = holders.length;
+  const suffixTotal = new Array<number>(n + 1).fill(0);
+  const suffixByDemand: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(numDemands).fill(0));
+  for (let i = n - 1; i >= 0; i -= 1) {
+    const h = holders[i]!;
+    const unbounded = isUnboundedOverflowHolder(h);
+    const holderCap = unbounded ? Number.POSITIVE_INFINITY : h.count * h.capacity;
+    suffixTotal[i] =
+      suffixTotal[i + 1] === Number.POSITIVE_INFINITY || holderCap === Number.POSITIVE_INFINITY
+        ? Number.POSITIVE_INFINITY
+        : suffixTotal[i + 1]! + holderCap;
+    for (let d = 0; d < numDemands; d += 1) {
+      suffixByDemand[i]![d] = suffixByDemand[i + 1]![d]!;
+    }
+    for (const d of h.compat) {
+      const next = suffixByDemand[i + 1]![d]!;
+      suffixByDemand[i]![d] =
+        next === Number.POSITIVE_INFINITY || holderCap === Number.POSITIVE_INFINITY
+          ? Number.POSITIVE_INFINITY
+          : next + holderCap;
     }
   }
-  const finite: ConcreteOverflowHolder[] = [];
-  for (const h of holders) {
-    if (h.capacity <= 0 || h.count <= 0) {
-      continue;
-    }
-    const compat = matchExtraHolderDemands(h.accepts, demandLiquids);
-    if (compat.length === 0) {
-      continue;
-    }
-    if (h.count === Number.POSITIVE_INFINITY || (!Number.isFinite(h.capacity) && h.count >= compat.length)) {
-      continue;
-    }
-    finite.push(h);
-  }
-  return finite;
+  return { suffixTotal, suffixByDemand };
 };
 
-const collectAlternativeOverflowAssignments = (params: {
-  readonly demands: ReadonlyMap<string, number>;
-  readonly holders: readonly ConcreteOverflowHolder[];
+interface EnumerateOverflowCtx {
+  readonly holders: readonly ActiveOverflowHolder[];
+  readonly demandLiquids: readonly string[];
+  readonly suffixTotal: readonly number[];
+  readonly suffixByDemand: readonly (readonly number[])[];
   readonly baseAllocations: readonly ConcreteOverflowAllocation[];
-  readonly matchingFinite: readonly ConcreteOverflowHolder[];
   readonly maxAssignments: number;
   readonly assignments: (readonly ConcreteOverflowAllocation[])[];
   readonly seenSigs: Set<string>;
-}): boolean => {
-  const { demands, holders, baseAllocations, matchingFinite, maxAssignments, assignments, seenSigs } = params;
-  const finiteIdSet = new Set(matchingFinite.map((h) => h.id));
-  const usedFiniteIds = new Set<string>();
-  for (const alloc of baseAllocations) {
-    if (finiteIdSet.has(alloc.holderId)) {
-      usedFiniteIds.add(alloc.holderId);
-    }
+  readonly budget: { nodes: number; truncated: boolean };
+}
+
+const recordCompleteOverflowAssignment = (
+  ctx: EnumerateOverflowCtx,
+  curAllocs: readonly ConcreteOverflowAllocation[],
+): void => {
+  const full = ctx.baseAllocations.length > 0 ? [...ctx.baseAllocations, ...curAllocs] : [...curAllocs];
+  const sig = serializeOverflowAllocations(full);
+  if (ctx.seenSigs.has(sig)) {
+    return;
   }
-  const unusedFinite = matchingFinite.filter((h) => !usedFiniteIds.has(h.id));
-  if (usedFiniteIds.size === 0) {
-    return false;
+  if (ctx.assignments.length >= ctx.maxAssignments) {
+    ctx.budget.truncated = true;
+    return;
   }
-  let unproven = false;
-  const tryPush = (candidateHolders: readonly ConcreteOverflowHolder[]): void => {
-    if (assignments.length >= maxAssignments) {
-      return;
+  ctx.seenSigs.add(sig);
+  ctx.assignments.push(full);
+};
+
+const enumerateUnboundedOverflowHolder = (params: {
+  readonly ctx: EnumerateOverflowCtx;
+  readonly h: ActiveOverflowHolder;
+  readonly hIdx: number;
+  readonly needy: readonly number[];
+  readonly pos: number;
+  readonly rem: number[];
+  readonly curAllocs: ConcreteOverflowAllocation[];
+}): void => {
+  const { ctx, h, hIdx, needy, pos, rem, curAllocs } = params;
+  if (ctx.budget.truncated) {
+    return;
+  }
+  if (pos >= needy.length) {
+    enumerateOverflowAssignmentsDfs({ ctx, hIdx: hIdx + 1, rem, curAllocs });
+    return;
+  }
+  if (!chargeVesselSearchBudget(ctx.budget)) {
+    return;
+  }
+  const d = needy[pos]!;
+  const vol = rem[d]!;
+  const copies = Number.isFinite(h.capacity) ? Math.max(1, Math.ceil((vol - EPSILON) / h.capacity)) : 1;
+  const nextRemUse = [...rem];
+  nextRemUse[d] = 0;
+  curAllocs.push({ holderId: h.id, liquid: ctx.demandLiquids[d]!, count: copies, volumeMicrolitres: vol });
+  enumerateUnboundedOverflowHolder({ ctx, h, hIdx, needy, pos: pos + 1, rem: nextRemUse, curAllocs });
+  curAllocs.pop();
+  if (!ctx.budget.truncated && ctx.suffixByDemand[hIdx + 1]![d]! >= vol - EPSILON) {
+    enumerateUnboundedOverflowHolder({ ctx, h, hIdx, needy, pos: pos + 1, rem, curAllocs });
+  }
+};
+
+const computeFiniteHolderAllocationBounds = (params: {
+  readonly h: ActiveOverflowHolder;
+  readonly needy: readonly number[];
+  readonly rem: readonly number[];
+  readonly nextSuffixByDemand: readonly number[];
+}): { readonly caps: number[]; readonly lo: number[]; readonly suffixLo: number[] } => {
+  const { h, needy, rem, nextSuffixByDemand } = params;
+  const caps = needy.map((d) => Math.ceil((rem[d]! - EPSILON) / h.capacity));
+  const lo = needy.map((d) => {
+    const after = nextSuffixByDemand[d]!;
+    if (after === Number.POSITIVE_INFINITY || after >= rem[d]! - EPSILON) {
+      return 0;
     }
-    const res = findConcreteLiquidOverflowAssignment({ demands, holders: candidateHolders });
-    if (!res.ok) {
-      unproven = unproven || res.unproven;
-      return;
-    }
-    const sig = serializeOverflowAllocations(res.allocations);
-    if (!seenSigs.has(sig)) {
-      seenSigs.add(sig);
-      assignments.push(res.allocations);
-    }
+    return Math.ceil((rem[d]! - after - EPSILON) / h.capacity);
+  });
+  const suffixLo = new Array<number>(needy.length + 1).fill(0);
+  for (let i = needy.length - 1; i >= 0; i -= 1) {
+    suffixLo[i] = suffixLo[i + 1]! + lo[i]!;
+  }
+  return { caps, lo, suffixLo };
+};
+
+const enumerateFiniteOverflowHolder = (params: {
+  readonly ctx: EnumerateOverflowCtx;
+  readonly h: ActiveOverflowHolder;
+  readonly hIdx: number;
+  readonly needy: readonly number[];
+  readonly bounds: {
+    readonly caps: readonly number[];
+    readonly lo: readonly number[];
+    readonly suffixLo: readonly number[];
   };
-  for (const usedId of usedFiniteIds) {
-    tryPush(holders.filter((h) => h.id !== usedId));
+  readonly pos: number;
+  readonly left: number;
+  readonly rem: number[];
+  readonly curAllocs: ConcreteOverflowAllocation[];
+}): void => {
+  const { ctx, h, hIdx, needy, bounds, pos, left, rem, curAllocs } = params;
+  if (ctx.budget.truncated) {
+    return;
   }
-  let maxPriority = 0;
-  for (const h of holders) {
-    if ((h.priority ?? 0) > maxPriority) {
-      maxPriority = h.priority ?? 0;
+  if (pos >= needy.length) {
+    enumerateOverflowAssignmentsDfs({ ctx, hIdx: hIdx + 1, rem, curAllocs });
+    return;
+  }
+  if (!chargeVesselSearchBudget(ctx.budget)) {
+    return;
+  }
+  const d = needy[pos]!;
+  const loPos = bounds.lo[pos]!;
+  const hi = Math.min(left - bounds.suffixLo[pos + 1]!, bounds.caps[pos]!);
+  if (hi < loPos) {
+    return;
+  }
+  for (let use = hi; use >= loPos; use -= 1) {
+    if (ctx.budget.truncated) {
+      return;
+    }
+    const nextRem = [...rem];
+    if (use > 0) {
+      const vol = Math.min(nextRem[d]!, use * h.capacity);
+      nextRem[d] = Math.max(0, nextRem[d]! - vol);
+      curAllocs.push({ holderId: h.id, liquid: ctx.demandLiquids[d]!, count: use, volumeMicrolitres: vol });
+    }
+    enumerateFiniteOverflowHolder({
+      ctx,
+      h,
+      hIdx,
+      needy,
+      bounds,
+      pos: pos + 1,
+      left: left - use,
+      rem: nextRem,
+      curAllocs,
+    });
+    if (use > 0) {
+      curAllocs.pop();
     }
   }
-  for (const unused of unusedFinite) {
-    tryPush(holders.map((h) => (h.id === unused.id ? { ...h, priority: maxPriority + 1 } : h)));
+};
+
+const enumerateOverflowAssignmentsDfs = (params: {
+  readonly ctx: EnumerateOverflowCtx;
+  readonly hIdx: number;
+  readonly rem: number[];
+  readonly curAllocs: ConcreteOverflowAllocation[];
+}): void => {
+  const { ctx, hIdx, rem, curAllocs } = params;
+  if (ctx.budget.truncated) {
+    return;
   }
-  return unproven;
+  let totalNeed = 0;
+  for (const need of rem) {
+    if (need > EPSILON) {
+      totalNeed += need;
+    }
+  }
+  if (totalNeed <= EPSILON) {
+    recordCompleteOverflowAssignment(ctx, curAllocs);
+    return;
+  }
+  if (!chargeVesselSearchBudget(ctx.budget)) {
+    return;
+  }
+  if (
+    hIdx >= ctx.holders.length ||
+    ctx.suffixTotal[hIdx]! < totalNeed - EPSILON ||
+    !suffixCoversEveryRemainingDemand(rem, ctx.suffixByDemand[hIdx]!)
+  ) {
+    return;
+  }
+  const h = ctx.holders[hIdx]!;
+  const needy = h.compat.filter((d) => rem[d]! > EPSILON);
+  if (needy.length === 0) {
+    enumerateOverflowAssignmentsDfs({ ctx, hIdx: hIdx + 1, rem, curAllocs });
+    return;
+  }
+  if (isUnboundedOverflowHolder(h)) {
+    enumerateUnboundedOverflowHolder({ ctx, h, hIdx, needy, pos: 0, rem, curAllocs });
+    return;
+  }
+  const bounds = computeFiniteHolderAllocationBounds({
+    h,
+    needy,
+    rem,
+    nextSuffixByDemand: ctx.suffixByDemand[hIdx + 1]!,
+  });
+  if (bounds.suffixLo[0]! > h.count) {
+    return;
+  }
+  enumerateFiniteOverflowHolder({ ctx, h, hIdx, needy, bounds, pos: 0, left: h.count, rem, curAllocs });
 };
 
 /**
- * Enumerates up to `maxAssignments` distinct concrete overflow assignments so sequential steps
- * can preserve a general-purpose holder (e.g., universal vehicle tank) for a later liquid instead
- * of committing to a single greedy choice.
+ * Exhaustively enumerates up to `maxAssignments` distinct concrete overflow assignments within
+ * `MAX_VESSEL_ASSIGNMENT_NODES` so sequential steps can preserve arbitrary subsets of holders
+ * (e.g., universal vehicle tanks or multi-liquid sealed receivers) for later liquids, reporting
+ * `unproven: true` whenever the assignment cap or node budget truncates enumeration.
  */
 export const findConcreteLiquidOverflowAssignments = (params: {
   readonly demands: ReadonlyMap<string, number>;
@@ -9251,51 +9409,77 @@ export const findConcreteLiquidOverflowAssignments = (params: {
   readonly unproven: boolean;
   readonly assignments: readonly (readonly ConcreteOverflowAllocation[])[];
 } => {
-  const { demands, holders, maxAssignments = 8, allowFiniteAlternativesToUnbounded = true } = params;
-  const pass0 = findConcreteLiquidOverflowAssignment({ demands, holders });
-  if (!pass0.ok) {
-    return { ok: false, unproven: pass0.unproven, assignments: [] };
-  }
-  if (pass0.allocations.length === 0 || maxAssignments <= 1) {
-    return { ok: true, unproven: false, assignments: [pass0.allocations] };
-  }
-  const matchingFinite = collectMatchingFiniteHolders(demands, holders);
-  const assignments: (readonly ConcreteOverflowAllocation[])[] = [pass0.allocations];
-  const seenSigs = new Set<string>([serializeOverflowAllocations(pass0.allocations)]);
-  let unproven = collectAlternativeOverflowAssignments({
-    demands,
-    holders,
-    baseAllocations: pass0.allocations,
-    matchingFinite,
-    maxAssignments,
-    assignments,
-    seenSigs,
-  });
-  const usedOnlyUnbounded = pass0.allocations.every((a) => !matchingFinite.some((h) => h.id === a.holderId));
-  if (usedOnlyUnbounded && allowFiniteAlternativesToUnbounded && matchingFinite.length > 0) {
-    const finitePass = findConcreteLiquidOverflowAssignment({ demands, holders: matchingFinite });
-    if (finitePass.ok) {
-      const sig = serializeOverflowAllocations(finitePass.allocations);
-      if (!seenSigs.has(sig) && assignments.length < maxAssignments) {
-        seenSigs.add(sig);
-        assignments.push(finitePass.allocations);
-      }
-      unproven =
-        unproven ||
-        collectAlternativeOverflowAssignments({
-          demands,
-          holders: matchingFinite,
-          baseAllocations: finitePass.allocations,
-          matchingFinite,
-          maxAssignments,
-          assignments,
-          seenSigs,
-        });
-    } else {
-      unproven = unproven || finitePass.unproven;
+  const { demands, holders, maxAssignments = 16, allowFiniteAlternativesToUnbounded = true } = params;
+  const demandLiquids: string[] = [];
+  const remNeeds: number[] = [];
+  for (const [liquid, vol] of demands) {
+    if (vol > EPSILON) {
+      demandLiquids.push(liquid);
+      remNeeds.push(vol);
     }
   }
-  return { ok: true, unproven, assignments };
+  if (demandLiquids.length === 0) {
+    return { ok: true, unproven: false, assignments: [[]] };
+  }
+  const activeHolders: ActiveOverflowHolder[] = [];
+  for (const h of holders) {
+    if (h.capacity <= 0 || h.count <= 0) {
+      continue;
+    }
+    const compat = matchExtraHolderDemands(h.accepts, demandLiquids);
+    if (compat.length > 0) {
+      activeHolders.push({
+        id: h.id,
+        capacity: h.capacity,
+        count: h.count,
+        priority: h.priority ?? 0,
+        specificity: holderSpecificity(h.accepts),
+        compat,
+      });
+    }
+  }
+  activeHolders.sort(
+    (a, b) =>
+      b.priority - a.priority ||
+      a.specificity - b.specificity ||
+      b.capacity - a.capacity ||
+      compareCodeUnits(a.id, b.id),
+  );
+  const baseAllocations: ConcreteOverflowAllocation[] = [];
+  let searchHolders = activeHolders;
+  if (!allowFiniteAlternativesToUnbounded) {
+    applyInfiniteOverflowHolders({ holders: activeHolders, demandLiquids, remNeeds, allocations: baseAllocations });
+    if (remNeeds.every((v) => v <= EPSILON)) {
+      return { ok: true, unproven: false, assignments: [baseAllocations] };
+    }
+    searchHolders = activeHolders.filter(
+      (h) => !isUnboundedOverflowHolder(h) && h.compat.some((d) => remNeeds[d]! > EPSILON),
+    );
+  }
+  const { suffixTotal, suffixByDemand } = computeOverflowHolderSuffixBounds(searchHolders, demandLiquids.length);
+  const assignments: (readonly ConcreteOverflowAllocation[])[] = [];
+  const seenSigs = new Set<string>();
+  const budget = { nodes: 0, truncated: false };
+  enumerateOverflowAssignmentsDfs({
+    ctx: {
+      holders: searchHolders,
+      demandLiquids,
+      suffixTotal,
+      suffixByDemand,
+      baseAllocations,
+      maxAssignments: Math.max(1, maxAssignments),
+      assignments,
+      seenSigs,
+      budget,
+    },
+    hIdx: 0,
+    rem: remNeeds,
+    curAllocs: [],
+  });
+  if (assignments.length === 0) {
+    return { ok: false, unproven: budget.truncated, assignments: [] };
+  }
+  return { ok: true, unproven: budget.truncated, assignments };
 };
 
 const testSinglePourableCandidate = (params: {

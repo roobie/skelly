@@ -265,6 +265,8 @@ export interface ConstructiveBundleQuery {
   readonly requiredUnlockedKeyedDoors?: readonly string[] | undefined;
   /** Vessel item ids that must each have a legally spendable empty copy in the satisfied witness state. */
   readonly requiredEmptyVessels?: readonly string[] | undefined;
+  /** Mounted vehicle tank `(vIdx, fitId)` that must be accessible and have at least one empty copy in the witness state. */
+  readonly requiredEmptyVehicleTank?: { readonly vIdx: number; readonly fitId: string } | undefined;
   readonly requiredCutTool?: RequiredCutToolTarget | undefined;
   readonly requiredIgniterCycles?:
     | { readonly cycles: number; readonly excludeOneOfItem?: string | undefined; readonly itemId?: string | undefined }
@@ -384,8 +386,6 @@ type OpKind =
       readonly conditionMaxInclusive: boolean;
       readonly conditionSupport?: ConditionSupport | undefined;
       readonly fitLiquid?: { readonly liquid: string; readonly volumeMicrolitres: number } | undefined;
-      readonly tankEntersPoolAtStart?: boolean | undefined;
-      readonly tankUnlockCoverIds?: readonly string[] | undefined;
       readonly coverUnlocks?: VehicleCoverGatedUnlocks | undefined;
     }
   | { readonly tag: 'firearmShot'; readonly calibre: string }
@@ -576,6 +576,7 @@ interface InternalEnv {
   readonly requiredLockedDoorFurniture?: readonly string[] | undefined;
   readonly requiredUnlockedKeyedDoors?: readonly string[] | undefined;
   readonly requiredEmptyVessels?: ReadonlyMap<string, number> | undefined;
+  readonly requiredEmptyVehicleTank?: { readonly vIdx: number; readonly fitId: string } | undefined;
   readonly requiredCutTool?: RequiredCutToolTarget | undefined;
   readonly requiredIgniterCycles?:
     | { readonly cycles: number; readonly excludeOneOfItem?: string | undefined; readonly itemId?: string | undefined }
@@ -1831,13 +1832,53 @@ const debitSingleVehicleTankOverflowEntry = (
   return nextRem;
 };
 
-const debitVehicleTankOverflow = (s: SearchState, liquid: string, amount: number): void => {
+const vehicleTankKeySpecificity = (index: StaticReachabilityIndex, world: WorldSources, tankKey: string): number => {
+  const sep = tankKey.indexOf(':');
+  if (sep <= 0) {
+    return 1;
+  }
+  const vIdx = Number(tankKey.slice(0, sep));
+  const fitId = tankKey.slice(sep + 1);
+  const veh = world.vehicles[vIdx];
+  if (!veh) {
+    return 1;
+  }
+  const fit = cachedVehicleFittingPlan(index, veh).find((f) => f.id === fitId);
+  const vessel = fit ? index.registry.items.get(fit.part)?.vessel : undefined;
+  if (!vessel) {
+    return 1;
+  }
+  return vessel.accepts === 'any' ? Number.POSITIVE_INFINITY : vessel.accepts.length;
+};
+
+const debitVehicleTankOverflow = (env: InternalEnv, s: SearchState, liquid: string, amount: number): void => {
   if (amount <= EPSILON || s.vehicleTankOverflow.length === 0) {
     return;
   }
+  const specByTank = new Map<string, number>();
+  const getSpec = (tankKey: string): number => {
+    let spec = specByTank.get(tankKey);
+    if (spec === undefined) {
+      spec = vehicleTankKeySpecificity(env.index, env.world, tankKey);
+      specByTank.set(tankKey, spec);
+    }
+    return spec;
+  };
   const matching = s.vehicleTankOverflow
     .filter((e) => e.remainingCount > 0 && e.liquid === liquid)
-    .sort((a, b) => a.volumeMicrolitres - b.volumeMicrolitres);
+    .sort((a, b) => {
+      const aSpec = getSpec(a.tankKey);
+      const bSpec = getSpec(b.tankKey);
+      if (bSpec !== aSpec) {
+        return bSpec > aSpec ? 1 : -1;
+      }
+      if (Math.abs(a.volumeMicrolitres - b.volumeMicrolitres) > EPSILON) {
+        return a.volumeMicrolitres - b.volumeMicrolitres;
+      }
+      const aInf = a.remainingCount === Number.POSITIVE_INFINITY ? 1 : 0;
+      const bInf = b.remainingCount === Number.POSITIVE_INFINITY ? 1 : 0;
+      return aInf - bInf;
+    });
   let rem = amount;
   const splitAdds: VehicleTankOverflowState[] = [];
   for (const e of matching) {
@@ -1864,7 +1905,7 @@ const debitTransferableLiquid = (env: InternalEnv, s: SearchState, liquid: strin
   if (rem > EPSILON) {
     const tankTaken = debitFiniteLiquidPool(s.vehicleTankLiquids, liquid, rem);
     if (tankTaken > EPSILON) {
-      debitVehicleTankOverflow(s, liquid, tankTaken);
+      debitVehicleTankOverflow(env, s, liquid, tankTaken);
     }
   }
   syncLiquidStockKey(s, liquid);
@@ -3957,17 +3998,6 @@ const accessibleVehicleTankCapForLiquid = (
   return cap;
 };
 
-const vehicleTankOverflowVolumeByLiquid = (s: SearchState): Map<string, number> => {
-  const byLiq = new Map<string, number>();
-  for (const e of s.vehicleTankOverflow) {
-    if (e.remainingCount > 0 && e.volumeMicrolitres > EPSILON) {
-      const vol = scaleAmount(e.volumeMicrolitres, e.remainingCount, MAX_LIQUID_MICROLITRES);
-      byLiq.set(e.liquid, addBounded(byLiq.get(e.liquid) ?? 0, vol, MAX_LIQUID_MICROLITRES));
-    }
-  }
-  return byLiq;
-};
-
 const remainingEmptyTankCopies = (mounted: number, usedCopies: number): number => {
   if (mounted !== Number.POSITIVE_INFINITY) {
     return Math.max(0, mounted - usedCopies);
@@ -4045,28 +4075,16 @@ const appendSingleEmptyTankFittingHolders = (params: {
   extraHoldersForTotalCheck.push({ capacity: cap, count: emptyCopies, accepts: partVessel.accepts });
 };
 
-interface AccessibleInitFilledTank {
-  readonly tankKey: string;
-  readonly mounted: number;
-  readonly initLiquid: string;
-  readonly partVessel: NonNullable<ItemDef['vessel']>;
-  readonly multiLiquid: boolean;
-}
-
-const isMultiLiquidTankVessel = (partVessel: NonNullable<ItemDef['vessel']>, initLiquid: string): boolean =>
-  partVessel.accepts === 'any' || partVessel.accepts.some((l) => l !== initLiquid);
-
 const appendSingleVehicleTankOverflowHolders = (params: {
   readonly env: InternalEnv;
   readonly s: SearchState;
   readonly vIdx: number;
   readonly vCount: number;
   readonly targetLiquids: ReadonlyMap<string, number>;
-  readonly initFilledByLiq: Map<string, AccessibleInitFilledTank[]>;
   readonly holders: ConcreteOverflowHolder[];
   readonly extraHoldersForTotalCheck: ExtraLiquidHolder[];
 }): void => {
-  const { env, s, vIdx, vCount, targetLiquids, initFilledByLiq, holders, extraHoldersForTotalCheck } = params;
+  const { env, s, vIdx, vCount, targetLiquids, holders, extraHoldersForTotalCheck } = params;
   const plan = cachedVehicleFittingPlan(env.index, env.world.vehicles[vIdx]!);
   for (const fit of plan) {
     const partVessel = env.index.registry.items.get(fit.part)?.vessel;
@@ -4077,155 +4095,11 @@ const appendSingleVehicleTankOverflowHolders = (params: {
     if (mounted <= 0) {
       continue;
     }
-    const tankKey = `${vIdx}:${fit.id}`;
-    if (fit.liquid) {
-      const initLiquid = fit.liquid.liquid;
-      const list = initFilledByLiq.get(initLiquid) ?? [];
-      list.push({
-        tankKey,
-        mounted,
-        initLiquid,
-        partVessel,
-        multiLiquid: isMultiLiquidTankVessel(partVessel, initLiquid),
-      });
-      initFilledByLiq.set(initLiquid, list);
-      continue;
-    }
     appendSingleEmptyTankFittingHolders({
       s,
-      tankKey,
+      tankKey: `${vIdx}:${fit.id}`,
       mounted,
       partVessel,
-      targetLiquids,
-      holders,
-      extraHoldersForTotalCheck,
-    });
-  }
-};
-
-const allocateInitLiquidAcrossMultiTanks = (params: {
-  readonly s: SearchState;
-  readonly multiTanks: readonly AccessibleInitFilledTank[];
-  readonly initialRemForMulti: number;
-  readonly targetLiquids: ReadonlyMap<string, number>;
-  readonly holders: ConcreteOverflowHolder[];
-  readonly extraHoldersForTotalCheck: ExtraLiquidHolder[];
-}): number => {
-  const { s, multiTanks, initialRemForMulti, targetLiquids, holders, extraHoldersForTotalCheck } = params;
-  let remForMulti = initialRemForMulti;
-  let partialFreeTotal = 0;
-  for (const t of multiTanks) {
-    const cap = t.partVessel.capacityMicrolitres;
-    let occInitCopies = 0;
-    if (remForMulti === Number.POSITIVE_INFINITY) {
-      occInitCopies = t.mounted;
-    } else if (remForMulti > EPSILON) {
-      const capTotal = scaleAmount(cap, t.mounted, MAX_LIQUID_MICROLITRES);
-      const usedVol = Math.min(remForMulti, capTotal);
-      remForMulti = Math.max(0, remForMulti - usedVol);
-      const neededCopies = Math.ceil((usedVol - EPSILON) / cap);
-      occInitCopies = t.mounted === Number.POSITIVE_INFINITY ? neededCopies : Math.min(t.mounted, neededCopies);
-      const partialFree = Math.max(0, scaleAmount(cap, occInitCopies, MAX_LIQUID_MICROLITRES) - usedVol);
-      partialFreeTotal = addBounded(partialFreeTotal, partialFree, MAX_LIQUID_MICROLITRES);
-    }
-    const nonInitMounted = remainingEmptyTankCopies(t.mounted, occInitCopies);
-    if (nonInitMounted > 0) {
-      appendSingleEmptyTankFittingHolders({
-        s,
-        tankKey: t.tankKey,
-        mounted: nonInitMounted,
-        partVessel: t.partVessel,
-        targetLiquids,
-        holders,
-        extraHoldersForTotalCheck,
-      });
-    }
-  }
-  return partialFreeTotal;
-};
-
-const partitionInitFilledTanks = (
-  entries: readonly AccessibleInitFilledTank[],
-): { readonly dedicatedCap: number; readonly multiTanks: AccessibleInitFilledTank[] } => {
-  let dedicatedCap = 0;
-  const multiTanks: AccessibleInitFilledTank[] = [];
-  for (const e of entries) {
-    if (e.multiLiquid) {
-      multiTanks.push(e);
-    } else {
-      dedicatedCap = addBounded(
-        dedicatedCap,
-        scaleAmount(e.partVessel.capacityMicrolitres, e.mounted, MAX_LIQUID_MICROLITRES),
-        MAX_LIQUID_MICROLITRES,
-      );
-    }
-  }
-  return { dedicatedCap, multiTanks };
-};
-
-const splitInitLiquidBetweenDedicatedAndMulti = (
-  initRem: number,
-  dedicatedCap: number,
-): { readonly dedicatedFree: number; readonly remForMulti: number } => {
-  if (dedicatedCap === Number.POSITIVE_INFINITY) {
-    return { dedicatedFree: Number.POSITIVE_INFINITY, remForMulti: 0 };
-  }
-  if (initRem === Number.POSITIVE_INFINITY) {
-    return { dedicatedFree: 0, remForMulti: Number.POSITIVE_INFINITY };
-  }
-  return {
-    dedicatedFree: Math.max(0, dedicatedCap - initRem),
-    remForMulti: Math.max(0, initRem - dedicatedCap),
-  };
-};
-
-const appendSingleInitFilledLiqOverflowHolders = (params: {
-  readonly s: SearchState;
-  readonly liq: string;
-  readonly entries: readonly AccessibleInitFilledTank[];
-  readonly ovCur: number;
-  readonly targetLiquids: ReadonlyMap<string, number>;
-  readonly holders: ConcreteOverflowHolder[];
-  readonly extraHoldersForTotalCheck: ExtraLiquidHolder[];
-}): void => {
-  const { s, liq, entries, ovCur, targetLiquids, holders, extraHoldersForTotalCheck } = params;
-  const totalCur = s.vehicleTankLiquids.get(liq) ?? 0;
-  const initRem =
-    totalCur === Number.POSITIVE_INFINITY
-      ? Number.POSITIVE_INFINITY
-      : Math.max(0, totalCur - (ovCur === Number.POSITIVE_INFINITY ? 0 : ovCur));
-  const { dedicatedCap, multiTanks } = partitionInitFilledTanks(entries);
-  const { dedicatedFree, remForMulti } = splitInitLiquidBetweenDedicatedAndMulti(initRem, dedicatedCap);
-  const partialFree = allocateInitLiquidAcrossMultiTanks({
-    s,
-    multiTanks,
-    initialRemForMulti: remForMulti,
-    targetLiquids,
-    holders,
-    extraHoldersForTotalCheck,
-  });
-  const initTopUpFree = addBounded(dedicatedFree, partialFree, MAX_LIQUID_MICROLITRES);
-  if (targetLiquids.has(liq) && initTopUpFree > EPSILON) {
-    holders.push({ id: `vehTankInit:${liq}`, capacity: initTopUpFree, count: 1, accepts: [liq], priority: 32 });
-    extraHoldersForTotalCheck.push({ capacity: initTopUpFree, count: 1, accepts: [liq] });
-  }
-};
-
-const appendInitFilledTankOverflowHolders = (params: {
-  readonly s: SearchState;
-  readonly initFilledByLiq: ReadonlyMap<string, readonly AccessibleInitFilledTank[]>;
-  readonly targetLiquids: ReadonlyMap<string, number>;
-  readonly holders: ConcreteOverflowHolder[];
-  readonly extraHoldersForTotalCheck: ExtraLiquidHolder[];
-}): void => {
-  const { s, initFilledByLiq, targetLiquids, holders, extraHoldersForTotalCheck } = params;
-  const overflowByLiq = vehicleTankOverflowVolumeByLiquid(s);
-  for (const [liq, entries] of initFilledByLiq) {
-    appendSingleInitFilledLiqOverflowHolders({
-      s,
-      liq,
-      entries,
-      ovCur: overflowByLiq.get(liq) ?? 0,
       targetLiquids,
       holders,
       extraHoldersForTotalCheck,
@@ -4241,7 +4115,6 @@ const appendMountedVehicleTankOverflowHolders = (params: {
   readonly extraHoldersForTotalCheck: ExtraLiquidHolder[];
 }): void => {
   const { env, s, targetLiquids, holders, extraHoldersForTotalCheck } = params;
-  const initFilledByLiq = new Map<string, AccessibleInitFilledTank[]>();
   for (const vIdx of env.cone.coneVehicleOutcomes) {
     const vCount = s.stock.get(`${VEH_OUTCOME_PFX}${vIdx}`) ?? 0;
     if (vCount <= 0) {
@@ -4253,12 +4126,10 @@ const appendMountedVehicleTankOverflowHolders = (params: {
       vIdx,
       vCount,
       targetLiquids,
-      initFilledByLiq,
       holders,
       extraHoldersForTotalCheck,
     });
   }
-  appendInitFilledTankOverflowHolders({ s, initFilledByLiq, targetLiquids, holders, extraHoldersForTotalCheck });
 };
 
 interface GeneratorSinkEntry {
@@ -4689,6 +4560,118 @@ const buildConcreteOverflowHolders = (params: {
   return { holders, extraHoldersForTotalCheck, maxFirestarterCycles };
 };
 
+const fillEmptyEmbeddedDonorSealedFill = (params: {
+  readonly donors: EmbeddedDonorState[];
+  readonly item: string;
+  readonly liquid: string;
+  readonly copies: number;
+  readonly nextVol: number;
+}): void => {
+  const { donors, item, liquid, copies, nextVol } = params;
+  if (copies <= 0 || nextVol <= EPSILON || donors.length === 0) {
+    return;
+  }
+  let left = copies;
+  const added: EmbeddedDonorState[] = [];
+  for (const d of donors) {
+    if (left <= 0) {
+      break;
+    }
+    if (d.item !== item || d.remainingCount <= 0 || d.vesselFill !== undefined) {
+      continue;
+    }
+    const take = d.remainingCount === Number.POSITIVE_INFINITY ? left : Math.min(d.remainingCount, left);
+    if (d.remainingCount !== Number.POSITIVE_INFINITY) {
+      d.remainingCount -= take;
+    }
+    left -= take;
+    added.push({
+      item: d.item,
+      remainingCount: take,
+      liquids: d.liquids,
+      burnShare: d.burnShare,
+      vesselFill: { liquid, volumeMicrolitres: nextVol, pourable: false },
+    });
+  }
+  for (const a of added) {
+    donors.push(a);
+  }
+};
+
+const computeFreeNonDonorCount = (totalAvailable: number, donorCount: number): number => {
+  if (totalAvailable === Number.POSITIVE_INFINITY) {
+    return donorCount === Number.POSITIVE_INFINITY ? 0 : Number.POSITIVE_INFINITY;
+  }
+  const finiteDonors = donorCount === Number.POSITIVE_INFINITY ? totalAvailable : donorCount;
+  return Math.max(0, totalAvailable - finiteDonors);
+};
+
+const splitNonDonorAndDonorCounts = (params: {
+  readonly totalAvailable: number;
+  readonly donorCount: number;
+  readonly fullCopies: number;
+  readonly partialCopies: number;
+}): { readonly donorFull: number; readonly donorPartial: number } => {
+  const { totalAvailable, donorCount, fullCopies, partialCopies } = params;
+  if (donorCount <= 0 || (fullCopies <= 0 && partialCopies <= 0)) {
+    return { donorFull: 0, donorPartial: 0 };
+  }
+  let freeNonDonor = computeFreeNonDonorCount(totalAvailable, donorCount);
+  const nonDonorFull = freeNonDonor === Number.POSITIVE_INFINITY ? fullCopies : Math.min(freeNonDonor, fullCopies);
+  const donorFull = fullCopies - nonDonorFull;
+  if (freeNonDonor !== Number.POSITIVE_INFINITY) {
+    freeNonDonor -= nonDonorFull;
+  }
+  const nonDonorPartial =
+    freeNonDonor === Number.POSITIVE_INFINITY ? partialCopies : Math.min(freeNonDonor, partialCopies);
+  const donorPartial = partialCopies - nonDonorPartial;
+  return { donorFull, donorPartial };
+};
+
+const countPendingSfvCopiesForItem = (pendingSfvAdds: readonly BrokenFilledVesselState[], vId: string): number => {
+  let count = 0;
+  for (const p of pendingSfvAdds) {
+    if (p.item === vId && p.remainingCount > 0) {
+      count = addBounded(count, p.remainingCount);
+    }
+  }
+  return count;
+};
+
+const countEmptyEmbeddedDonorsForItem = (donors: readonly EmbeddedDonorState[], vId: string): number => {
+  let count = 0;
+  for (const d of donors) {
+    if (d.item === vId && d.remainingCount > 0 && d.vesselFill === undefined) {
+      count = addBounded(count, d.remainingCount);
+    }
+  }
+  return count;
+};
+
+const countMatchingSealedEmbeddedDonors = (
+  donors: readonly EmbeddedDonorState[],
+  item: string,
+  liquid: string,
+  oldVol: number,
+): number => {
+  let count = 0;
+  for (const d of donors) {
+    const vf = d.vesselFill;
+    if (
+      d.item === item &&
+      d.remainingCount > 0 &&
+      vf &&
+      !vf.pourable &&
+      !vf.broken &&
+      vf.liquid === liquid &&
+      Math.abs(vf.volumeMicrolitres - oldVol) <= EPSILON
+    ) {
+      count = addBounded(count, d.remainingCount);
+    }
+  }
+  return count;
+};
+
 const applySingleSealedOverflowAllocation = (params: {
   readonly env: InternalEnv;
   readonly target: SearchState;
@@ -4696,20 +4679,49 @@ const applySingleSealedOverflowAllocation = (params: {
   readonly liquid: string;
   readonly volumeMicrolitres: number;
   readonly copies: number;
+  readonly pendingSfvAdds: readonly BrokenFilledVesselState[];
 }): void => {
-  const { env, target, vId, liquid, volumeMicrolitres, copies } = params;
+  const { env, target, vId, liquid, volumeMicrolitres, copies, pendingSfvAdds } = params;
   const cap = env.index.registry.items.get(vId)?.vessel?.capacityMicrolitres ?? 0;
   if (cap <= EPSILON || copies <= 0 || volumeMicrolitres <= EPSILON) {
     return;
   }
+  const pendingForItem = countPendingSfvCopiesForItem(pendingSfvAdds, vId);
+  const freeAvailable = remainingEmptyTankCopies(looseServiceableNonSealedCopies(env, target, vId), pendingForItem);
+  const emptyDonorCount = countEmptyEmbeddedDonorsForItem(target.embeddedDonors, vId);
   let rem = volumeMicrolitres;
-  const fullCopies = Math.min(copies, Math.floor(rem / cap));
+  const fullCopies = Math.min(copies, Math.floor((rem + EPSILON) / cap));
   if (fullCopies > 0) {
     addSealedFilledVessel(target, { item: vId, liquid, volumeMicrolitres: cap, remainingCount: fullCopies });
-    rem -= fullCopies * cap;
+    rem = Math.max(0, rem - fullCopies * cap);
   }
-  if (rem > EPSILON && fullCopies < copies) {
+  const partialCopies = rem > EPSILON && fullCopies < copies ? 1 : 0;
+  if (partialCopies > 0) {
     addSealedFilledVessel(target, { item: vId, liquid, volumeMicrolitres: rem, remainingCount: 1 });
+  }
+  const { donorFull, donorPartial } = splitNonDonorAndDonorCounts({
+    totalAvailable: freeAvailable,
+    donorCount: emptyDonorCount,
+    fullCopies,
+    partialCopies,
+  });
+  if (donorFull > 0) {
+    fillEmptyEmbeddedDonorSealedFill({
+      donors: target.embeddedDonors,
+      item: vId,
+      liquid,
+      copies: donorFull,
+      nextVol: cap,
+    });
+  }
+  if (donorPartial > 0) {
+    fillEmptyEmbeddedDonorSealedFill({
+      donors: target.embeddedDonors,
+      item: vId,
+      liquid,
+      copies: donorPartial,
+      nextVol: rem,
+    });
   }
 };
 
@@ -4727,26 +4739,57 @@ const applyPartialSfvTopUpAllocation = (params: {
     return;
   }
   const cap = env.index.registry.items.get(sfv.item)?.vessel?.capacityMicrolitres ?? 0;
-  const room = cap - sfv.volumeMicrolitres;
+  const oldVol = sfv.volumeMicrolitres;
+  const room = cap - oldVol;
   if (room <= EPSILON) {
     return;
   }
-  const used = sfv.remainingCount === Number.POSITIVE_INFINITY ? copies : Math.min(sfv.remainingCount, copies);
+  const origCount = sfv.remainingCount;
+  const used = origCount === Number.POSITIVE_INFINITY ? copies : Math.min(origCount, copies);
   if (sfv.remainingCount !== Number.POSITIVE_INFINITY) {
     sfv.remainingCount -= used;
   }
   let rem = volumeMicrolitres;
-  const fullTops = Math.min(used, Math.floor(rem / room));
+  const fullTops = Math.min(used, Math.floor((rem + EPSILON) / room));
   if (fullTops > 0) {
     pendingAdds.push({ item: sfv.item, liquid: sfv.liquid, volumeMicrolitres: cap, remainingCount: fullTops });
-    rem -= fullTops * room;
+    rem = Math.max(0, rem - fullTops * room);
   }
-  if (rem > EPSILON && fullTops < used) {
+  const partialTops = rem > EPSILON && fullTops < used ? 1 : 0;
+  const partialVol = oldVol + rem;
+  if (partialTops > 0) {
     pendingAdds.push({
       item: sfv.item,
       liquid: sfv.liquid,
-      volumeMicrolitres: sfv.volumeMicrolitres + rem,
+      volumeMicrolitres: partialVol,
       remainingCount: 1,
+    });
+  }
+  const matchingDonorCount = countMatchingSealedEmbeddedDonors(target.embeddedDonors, sfv.item, sfv.liquid, oldVol);
+  const { donorFull, donorPartial } = splitNonDonorAndDonorCounts({
+    totalAvailable: origCount,
+    donorCount: matchingDonorCount,
+    fullCopies: fullTops,
+    partialCopies: partialTops,
+  });
+  if (donorFull > 0) {
+    drainEmbeddedDonorSealedFill({
+      donors: target.embeddedDonors,
+      item: sfv.item,
+      liquid: sfv.liquid,
+      prevVol: oldVol,
+      copies: donorFull,
+      nextVol: cap,
+    });
+  }
+  if (donorPartial > 0) {
+    drainEmbeddedDonorSealedFill({
+      donors: target.embeddedDonors,
+      item: sfv.item,
+      liquid: sfv.liquid,
+      prevVol: oldVol,
+      copies: donorPartial,
+      nextVol: partialVol,
     });
   }
 };
@@ -4883,8 +4926,6 @@ const applySingleConcreteOverflowAllocation = (params: {
       liquid: alloc.liquid,
       overflowMicrolitres: alloc.volumeMicrolitres,
     });
-  } else if (alloc.holderId.startsWith('vehTankInit:')) {
-    addVehicleTankLiquid(target, alloc.liquid, alloc.volumeMicrolitres);
   } else if (alloc.holderId.startsWith('vehTankPart:')) {
     applyPartialVehicleTankOverflowAllocation({
       env,
@@ -4921,6 +4962,7 @@ const applySingleConcreteOverflowAllocation = (params: {
       liquid: alloc.liquid,
       volumeMicrolitres: alloc.volumeMicrolitres,
       copies: alloc.count,
+      pendingSfvAdds,
     });
   }
   return 0;
@@ -7588,6 +7630,7 @@ interface ConeBuilder {
   readonly seenOpIds: Set<string>;
   readonly expandedKeys: Set<string>;
   readonly drainRegisteredLiquids: Set<string>;
+  readonly tankDrainRegisteredLiquids: Set<string>;
   readonly vesselEmptyingRegisteredItems: Set<string>;
   readonly queue: string[];
   readonly skipRecipeId?: string | undefined;
@@ -7863,6 +7906,7 @@ const createConeBuilder = (params: {
     seenOpIds: new Set<string>(),
     expandedKeys: new Set<string>(),
     drainRegisteredLiquids: new Set<string>(),
+    tankDrainRegisteredLiquids: new Set<string>(),
     vesselEmptyingRegisteredItems: new Set<string>(),
     queue: [],
     skipRecipeId,
@@ -8685,24 +8729,6 @@ const addBoardingTakeApartOpsForItem = (b: ConeBuilder, targetItem: string): voi
   }
 };
 
-const tankUnlockCoversForFitting = (fit: VehicleFittingPlan): readonly string[] => {
-  if (tankHasImmediateMountedFiller(fit) || !tankHasAnyMountedFiller(fit)) {
-    return [];
-  }
-  if (fit.shutCoverId !== undefined) {
-    return fit.fillerOwners?.some((o) => o.shutCoverId === undefined || o.shutCoverId === fit.shutCoverId)
-      ? [fit.shutCoverId]
-      : [];
-  }
-  const covers: string[] = [];
-  for (const owner of fit.fillerOwners ?? []) {
-    if (owner.shutCoverId !== undefined && !covers.includes(owner.shutCoverId)) {
-      covers.push(owner.shutCoverId);
-    }
-  }
-  return covers;
-};
-
 const collectVehiclePeelRawOutputs = (params: {
   readonly cone: ConeData;
   readonly vIdx: number;
@@ -8735,11 +8761,9 @@ const buildVehiclePeelOpKind = (params: {
   readonly blockers: readonly VehicleFittingPlan[];
   readonly unlocks: VehicleCoverGatedUnlocks;
   readonly hasFitLiquid: boolean;
-  readonly tankEntersPoolAtStart: boolean | undefined;
 }): Extract<OpKind, { readonly tag: 'vehiclePeel' }> => {
-  const { vIdx, fit, blockers, unlocks, hasFitLiquid, tankEntersPoolAtStart } = params;
+  const { vIdx, fit, blockers, unlocks, hasFitLiquid } = params;
   const hasCoverUnlocks = unlocks.items.length > 0 || unlocks.liquids.length > 0;
-  const tankUnlockCoverIds = hasFitLiquid ? tankUnlockCoversForFitting(fit) : undefined;
   return {
     tag: 'vehiclePeel',
     vIdx,
@@ -8752,8 +8776,7 @@ const buildVehiclePeelOpKind = (params: {
     conditionMax: fit.conditionMax,
     conditionMaxInclusive: fit.conditionMaxInclusive,
     ...(fit.conditionSupport ? { conditionSupport: fit.conditionSupport } : {}),
-    ...(hasFitLiquid ? { fitLiquid: fit.liquid, tankEntersPoolAtStart } : {}),
-    ...(tankUnlockCoverIds && tankUnlockCoverIds.length > 0 ? { tankUnlockCoverIds } : {}),
+    ...(hasFitLiquid ? { fitLiquid: fit.liquid } : {}),
     ...(hasCoverUnlocks ? { coverUnlocks: unlocks } : {}),
   };
 };
@@ -8798,7 +8821,7 @@ const addVehicleFitAndBlockers = (
   });
   b.cone.ops.push({
     id: opId,
-    kind: buildVehiclePeelOpKind({ vIdx, fit, blockers, unlocks, hasFitLiquid, tankEntersPoolAtStart }),
+    kind: buildVehiclePeelOpKind({ vIdx, fit, blockers, unlocks, hasFitLiquid }),
     inputs: [{ key: vKey, amount: 1 }],
     outputs: addMergedAmounts(rawOutputs),
     qualities: quals,
@@ -8931,8 +8954,8 @@ const tankFittingMatchesLiquidCone = (
   if (!tankHasAnyMountedFiller(fit)) {
     return false;
   }
-  if (fit.liquid && fit.liquid.volumeMicrolitres > 0) {
-    return fit.liquid.liquid === liquid;
+  if (fit.liquid && fit.liquid.volumeMicrolitres > 0 && fit.liquid.liquid === liquid) {
+    return true;
   }
   if (!includeEmptyReceivers) {
     return false;
@@ -8961,12 +8984,27 @@ const registerTankCoverPeels = (
   }
 };
 
+const registerVehicleTankOccupantDrain = (b: ConeBuilder, occupantLiq: string): void => {
+  if (b.tankDrainRegisteredLiquids.has(occupantLiq)) {
+    return;
+  }
+  b.tankDrainRegisteredLiquids.add(occupantLiq);
+  b.cone.coneLiquids.add(occupantLiq);
+  registerPourableVesselReceptaclesForLiquid(b, occupantLiq);
+  registerDrainRecipesForLiquid(b, occupantLiq);
+  registerCompetingPourableLiquidsForTankAccess(b, occupantLiq);
+};
+
 const registerVehicleTankOutcomesForLiquid = (
   b: ConeBuilder,
   liquid: string,
   includeEmptyReceivers = false,
 ): boolean => {
+  if (includeEmptyReceivers) {
+    b.tankDrainRegisteredLiquids.add(liquid);
+  }
   let matchedAny = false;
+  const occupantLiquids: string[] = [];
   for (let vIdx = 0; vIdx < b.world.vehicles.length; vIdx += 1) {
     const veh = b.world.vehicles[vIdx]!;
     const plan = cachedVehicleFittingPlan(b.index, veh);
@@ -8978,11 +9016,22 @@ const registerVehicleTankOutcomesForLiquid = (
       vehMatched = true;
       matchedAny = true;
       registerTankCoverPeels(b, vIdx, plan, fit);
+      if (
+        includeEmptyReceivers &&
+        fit.liquid &&
+        fit.liquid.volumeMicrolitres > EPSILON &&
+        fit.liquid.liquid !== liquid
+      ) {
+        occupantLiquids.push(fit.liquid.liquid);
+      }
     }
     if (vehMatched) {
       b.cone.coneVehicleOutcomes.add(vIdx);
       b.cone.coneVehicleSpecs.add(veh.specKey);
     }
+  }
+  for (const occupantLiq of occupantLiquids) {
+    registerVehicleTankOccupantDrain(b, occupantLiq);
   }
   return matchedAny;
 };
@@ -9879,9 +9928,10 @@ const formatEmbeddedDonor = (e: {
     readonly count: number;
     readonly burnShare: number;
     readonly liquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
+    readonly vesselFill?: EmbeddedDonorVesselFill | undefined;
   };
 }): string =>
-  `${e.item}:${e.donor.count}@${formatCondNum(e.donor.burnShare)}[${e.donor.liquids.map((l) => `${l.liquid}=${l.volumeMicrolitres}`).join(',')}]`;
+  `${e.item}:${e.donor.count}@${formatCondNum(e.donor.burnShare)}${formatDonorVesselFill(e.donor.vesselFill)}[${e.donor.liquids.map((l) => `${l.liquid}=${l.volumeMicrolitres}`).join(',')}]`;
 
 const formatProjectedOptionItem = (
   e: {
@@ -10708,19 +10758,13 @@ const creditLiquidAndSealedVesselDeltas = (params: {
   readonly cone: ConeData;
   readonly s: SearchState;
   readonly pourableLiquids?: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[] | undefined;
-  readonly vehicleTankLiquids?: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[] | undefined;
   readonly sealedFilledVessels?: readonly SealedFilledVesselEntry[] | undefined;
   readonly multiplier: number;
 }): void => {
-  const { cone, s, pourableLiquids, vehicleTankLiquids, sealedFilledVessels, multiplier } = params;
+  const { cone, s, pourableLiquids, sealedFilledVessels, multiplier } = params;
   for (const liq of pourableLiquids ?? []) {
     if (cone.coneLiquids.has(liq.liquid)) {
       addPourableLiquid(s, liq.liquid, scaleAmount(liq.volumeMicrolitres, multiplier, MAX_LIQUID_MICROLITRES));
-    }
-  }
-  for (const liq of vehicleTankLiquids ?? []) {
-    if (cone.coneLiquids.has(liq.liquid)) {
-      addVehicleTankLiquid(s, liq.liquid, scaleAmount(liq.volumeMicrolitres, multiplier, MAX_LIQUID_MICROLITRES));
     }
   }
   for (const sfv of sealedFilledVessels ?? []) {
@@ -10754,11 +10798,10 @@ const creditItemsAndLiquids = (params: {
     readonly conditionSupport?: ConditionSupport | undefined;
   }[];
   readonly pourableLiquids?: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[] | undefined;
-  readonly vehicleTankLiquids?: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[] | undefined;
   readonly sealedFilledVessels?: readonly SealedFilledVesselEntry[] | undefined;
   readonly multiplier: number;
 }): void => {
-  const { env, s, items, pourableLiquids, vehicleTankLiquids, sealedFilledVessels, multiplier } = params;
+  const { env, s, items, pourableLiquids, sealedFilledVessels, multiplier } = params;
   const { index, cone } = env;
   for (const row of items) {
     const total = scaleAmount(row.count, multiplier);
@@ -10787,7 +10830,6 @@ const creditItemsAndLiquids = (params: {
     cone,
     s,
     pourableLiquids,
-    vehicleTankLiquids,
     sealedFilledVessels,
     multiplier,
   });
@@ -11008,6 +11050,43 @@ const creditVariantDamagedFurnitureAndRolls = (
   }
 };
 
+const creditVehicleInitTankEntries = (params: {
+  readonly vIdx: number;
+  readonly plan: readonly VehicleFittingPlan[];
+  readonly count: number;
+  readonly vehicleTankLiquids: Map<string, number>;
+  readonly vehicleTankOverflow: VehicleTankOverflowState[];
+  readonly syncStock?: ((liq: string) => void) | undefined;
+}): void => {
+  const { vIdx, plan, count, vehicleTankLiquids, vehicleTankOverflow, syncStock } = params;
+  if (count <= 0) {
+    return;
+  }
+  for (const fit of plan) {
+    if (
+      fit.shutCoverId !== undefined ||
+      !(fit.liquid && fit.liquid.volumeMicrolitres > EPSILON) ||
+      !tankHasImmediateMountedFiller(fit)
+    ) {
+      continue;
+    }
+    const tankKey = `${vIdx}:${fit.id}`;
+    const liq = fit.liquid.liquid;
+    const vol = fit.liquid.volumeMicrolitres;
+    const existing = vehicleTankOverflow.find(
+      (e) => e.tankKey === tankKey && e.liquid === liq && Math.abs(e.volumeMicrolitres - vol) <= EPSILON,
+    );
+    if (existing) {
+      existing.remainingCount = addBounded(existing.remainingCount, count);
+    } else {
+      vehicleTankOverflow.push({ tankKey, liquid: liq, volumeMicrolitres: vol, remainingCount: count });
+    }
+    const totalVol = scaleAmount(vol, count, MAX_LIQUID_MICROLITRES);
+    vehicleTankLiquids.set(liq, addBounded(vehicleTankLiquids.get(liq) ?? 0, totalVol, MAX_LIQUID_MICROLITRES));
+    syncStock?.(liq);
+  }
+};
+
 const creditVariantVehicles = (
   env: InternalEnv,
   s: SearchState,
@@ -11024,10 +11103,19 @@ const creditVariantVehicles = (
       continue;
     }
     const added = scaleAmount(ve.count, count);
+    const plan = cachedVehicleFittingPlan(index, world.vehicles[vIdx]!);
     if (cone.coneVehicleOutcomes.has(vIdx)) {
       addStock(s.stock, `${VEH_OUTCOME_PFX}${vIdx}`, added);
+      creditVehicleInitTankEntries({
+        vIdx,
+        plan,
+        count: added,
+        vehicleTankLiquids: s.vehicleTankLiquids,
+        vehicleTankOverflow: s.vehicleTankOverflow,
+        syncStock: (liq) => syncLiquidStockKey(s, liq),
+      });
     }
-    for (const fit of cachedVehicleFittingPlan(index, world.vehicles[vIdx]!)) {
+    for (const fit of plan) {
       const vKey = `${VEH_PFX}${vIdx}:${fit.id}`;
       if (fit.removable && cone.coneVehicleKeys.has(vKey)) {
         addStock(s.stock, vKey, added);
@@ -11165,7 +11253,6 @@ const applyVariantPick = (params: {
     s,
     items: variant.items,
     pourableLiquids: variant.pourableLiquids,
-    vehicleTankLiquids: variant.vehicleTankLiquids,
     sealedFilledVessels: variant.sealedFilledVessels,
     multiplier: count,
   });
@@ -11283,6 +11370,9 @@ const syncSeededLiquidStock = (params: {
   for (const sfv of sealedFilledVessels) {
     touchedLiquids.add(sfv.liquid);
   }
+  for (const liq of vehicleTankLiquids.keys()) {
+    touchedLiquids.add(liq);
+  }
   for (const liq of touchedLiquids) {
     let sealed = 0;
     for (const sfv of sealedFilledVessels) {
@@ -11312,12 +11402,14 @@ const seedInitialDirectLiquidMaps = (
   readonly pourableLiquids: Map<string, number>;
   readonly infinitePourableLiquids: Set<string>;
   readonly vehicleTankLiquids: Map<string, number>;
+  readonly vehicleTankOverflow: VehicleTankOverflowState[];
 } => {
-  const { world, state, cone } = env;
+  const { index, world, state, cone } = env;
   const replPourable = state.replenishingPourableLiquids ?? state.replenishingLiquids;
   const pourableLiquids = new Map<string, number>();
   const infinitePourableLiquids = new Set<string>();
   const vehicleTankLiquids = new Map<string, number>();
+  const vehicleTankOverflow: VehicleTankOverflowState[] = [];
   for (const liq of cone.coneLiquids) {
     if (
       replPourable.has(liq) ||
@@ -11329,12 +11421,21 @@ const seedInitialDirectLiquidMaps = (
     if (finiteVol > EPSILON && Number.isFinite(finiteVol)) {
       pourableLiquids.set(liq, finiteVol);
     }
-    const vVol = world.directVehicleTankLiquidVolumeMicrolitres.get(liq) ?? 0;
-    if (vVol > EPSILON) {
-      vehicleTankLiquids.set(liq, vVol);
-    }
   }
-  return { pourableLiquids, infinitePourableLiquids, vehicleTankLiquids };
+  for (const vIdx of cone.coneVehicleOutcomes) {
+    const veh = world.vehicles[vIdx];
+    if (!veh || veh.count <= 0) {
+      continue;
+    }
+    creditVehicleInitTankEntries({
+      vIdx,
+      plan: cachedVehicleFittingPlan(index, veh),
+      count: veh.count,
+      vehicleTankLiquids,
+      vehicleTankOverflow,
+    });
+  }
+  return { pourableLiquids, infinitePourableLiquids, vehicleTankLiquids, vehicleTankOverflow };
 };
 
 const seedInitialItemAndLiquidStock = (
@@ -11344,6 +11445,7 @@ const seedInitialItemAndLiquidStock = (
   readonly pourableLiquids: Map<string, number>;
   readonly infinitePourableLiquids: Set<string>;
   readonly vehicleTankLiquids: Map<string, number>;
+  readonly vehicleTankOverflow: VehicleTankOverflowState[];
   readonly sealedFilledVessels: BrokenFilledVesselState[];
 } => {
   const { world, state, cone } = env;
@@ -11355,7 +11457,8 @@ const seedInitialItemAndLiquidStock = (
       stock.set(`${ITEM_PFX}${itemId}`, cap);
     }
   }
-  const { pourableLiquids, infinitePourableLiquids, vehicleTankLiquids } = seedInitialDirectLiquidMaps(env);
+  const { pourableLiquids, infinitePourableLiquids, vehicleTankLiquids, vehicleTankOverflow } =
+    seedInitialDirectLiquidMaps(env);
   const sealedFilledVessels: BrokenFilledVesselState[] = [];
   seedDirectSealedFilledVessels(env, sealedFilledVessels);
   seedReplenishingCraftedSealedFilledVessels(env, sealedFilledVessels);
@@ -11367,7 +11470,7 @@ const seedInitialItemAndLiquidStock = (
     sealedFilledVessels,
     stock,
   });
-  return { pourableLiquids, infinitePourableLiquids, vehicleTankLiquids, sealedFilledVessels };
+  return { pourableLiquids, infinitePourableLiquids, vehicleTankLiquids, vehicleTankOverflow, sealedFilledVessels };
 };
 
 const seedInitialFurnitureStock = (env: InternalEnv, stock: Map<string, number>): void => {
@@ -11873,6 +11976,44 @@ const collectOverrideSealedFilledVessels = (
   return sealedFilledVessels;
 };
 
+const vtoEntryInConstructiveCone = (
+  cone: ConeData,
+  e: { readonly tankKey: string; readonly liquid: string },
+): boolean => {
+  if (cone.coneLiquids.has(e.liquid) || cone.coneVehicleKeys.has(`${VEH_PFX}${e.tankKey}`)) {
+    return true;
+  }
+  const sep = e.tankKey.indexOf(':');
+  return sep > 0 && cone.coneVehicleOutcomes.has(Number(e.tankKey.slice(0, sep)));
+};
+
+const seedOverrideVehicleTankLiquids = (
+  cone: ConeData,
+  override: ResidualWorldPoolSnapshot,
+  vehicleTankLiquids: Map<string, number>,
+  vehicleTankOverflow: VehicleTankOverflowState[],
+): void => {
+  if (override.vehicleTankOverflow === undefined) {
+    for (const liq of cone.coneLiquids) {
+      const vVol = override.vehicleTankLiquids?.get(liq) ?? 0;
+      if (vVol > EPSILON) {
+        vehicleTankLiquids.set(liq, vVol);
+      }
+    }
+    return;
+  }
+  for (const e of override.vehicleTankOverflow) {
+    if (e.remainingCount > 0 && e.volumeMicrolitres > EPSILON && vtoEntryInConstructiveCone(cone, e)) {
+      vehicleTankOverflow.push({ ...e });
+      const totalVol = scaleAmount(e.volumeMicrolitres, e.remainingCount, MAX_LIQUID_MICROLITRES);
+      vehicleTankLiquids.set(
+        e.liquid,
+        addBounded(vehicleTankLiquids.get(e.liquid) ?? 0, totalVol, MAX_LIQUID_MICROLITRES),
+      );
+    }
+  }
+};
+
 const seedOverrideLiquidMaps = (
   env: InternalEnv,
   override: ResidualWorldPoolSnapshot,
@@ -11880,12 +12021,14 @@ const seedOverrideLiquidMaps = (
   readonly pourableLiquids: Map<string, number>;
   readonly infinitePourableLiquids: Set<string>;
   readonly vehicleTankLiquids: Map<string, number>;
+  readonly vehicleTankOverflow: VehicleTankOverflowState[];
 } => {
   const { state, cone } = env;
   const replPourable = state.replenishingPourableLiquids ?? state.replenishingLiquids;
   const pourableLiquids = new Map<string, number>();
   const infinitePourableLiquids = new Set<string>();
   const vehicleTankLiquids = new Map<string, number>();
+  const vehicleTankOverflow: VehicleTankOverflowState[] = [];
   for (const liq of cone.coneLiquids) {
     const raw =
       override.pourableLiquids?.get(liq) ??
@@ -11896,12 +12039,9 @@ const seedOverrideLiquidMaps = (
     if (Number.isFinite(raw) && raw > EPSILON) {
       pourableLiquids.set(liq, raw);
     }
-    const vVol = override.vehicleTankLiquids?.get(liq) ?? 0;
-    if (vVol > EPSILON) {
-      vehicleTankLiquids.set(liq, vVol);
-    }
   }
-  return { pourableLiquids, infinitePourableLiquids, vehicleTankLiquids };
+  seedOverrideVehicleTankLiquids(cone, override, vehicleTankLiquids, vehicleTankOverflow);
+  return { pourableLiquids, infinitePourableLiquids, vehicleTankLiquids, vehicleTankOverflow };
 };
 
 const seedOverrideItemLiquidAndFurnStock = (
@@ -11912,6 +12052,7 @@ const seedOverrideItemLiquidAndFurnStock = (
   readonly pourableLiquids: Map<string, number>;
   readonly infinitePourableLiquids: Set<string>;
   readonly vehicleTankLiquids: Map<string, number>;
+  readonly vehicleTankOverflow: VehicleTankOverflowState[];
   readonly sealedFilledVessels: BrokenFilledVesselState[];
   readonly freedSealedEmpty: Map<string, number>;
   readonly repairedBrokenFilled: Set<string>;
@@ -11923,7 +12064,10 @@ const seedOverrideItemLiquidAndFurnStock = (
   }
   const freedSealedEmpty = new Map<string, number>(override.freedSealedEmpty ?? []);
   const repairedBrokenFilled = new Set<string>(override.repairedBrokenFilled ?? []);
-  const { pourableLiquids, infinitePourableLiquids, vehicleTankLiquids } = seedOverrideLiquidMaps(env, override);
+  const { pourableLiquids, infinitePourableLiquids, vehicleTankLiquids, vehicleTankOverflow } = seedOverrideLiquidMaps(
+    env,
+    override,
+  );
   const sealedFilledVessels = collectOverrideSealedFilledVessels(cone, override);
   syncSeededLiquidStock({
     coneLiquids: cone.coneLiquids,
@@ -11938,6 +12082,7 @@ const seedOverrideItemLiquidAndFurnStock = (
     pourableLiquids,
     infinitePourableLiquids,
     vehicleTankLiquids,
+    vehicleTankOverflow,
     sealedFilledVessels,
     freedSealedEmpty,
     repairedBrokenFilled,
@@ -12406,6 +12551,7 @@ const seedInitialStateFromOverride = (env: InternalEnv, override: ResidualWorldP
     pourableLiquids,
     infinitePourableLiquids,
     vehicleTankLiquids,
+    vehicleTankOverflow,
     sealedFilledVessels,
     freedSealedEmpty,
     repairedBrokenFilled,
@@ -12433,9 +12579,6 @@ const seedInitialStateFromOverride = (env: InternalEnv, override: ResidualWorldP
     .map((b) => ({ ...b }));
   const dropDamagedOnSpend = computeDropDamagedOnSpend(env);
   const serviceConditionItems = cone.serviceConditionItems.size > 0 ? cone.serviceConditionItems : undefined;
-  const vehicleTankOverflow: VehicleTankOverflowState[] = (override.vehicleTankOverflow ?? [])
-    .filter((e) => e.remainingCount > 0 && e.volumeMicrolitres > EPSILON)
-    .map((e) => ({ ...e }));
   const fixedKeyedDoorCaps = seedTrackedFixedKeyedDoorCaps(cone, override.fixedKeyedDoorCaps);
   return {
     stock,
@@ -12485,7 +12628,7 @@ const seedInitialState = (env: InternalEnv): SearchState | undefined => {
     root = seedInitialStateFromOverride(env, env.initialPoolOverride);
   } else {
     const stock = new Map<string, number>();
-    const { pourableLiquids, infinitePourableLiquids, vehicleTankLiquids, sealedFilledVessels } =
+    const { pourableLiquids, infinitePourableLiquids, vehicleTankLiquids, vehicleTankOverflow, sealedFilledVessels } =
       seedInitialItemAndLiquidStock(env, stock);
     const { extraEmptyVessels, extraServiceableEmptyVessels } = seedDirectEmptyVesselMaps(env);
     seedInitialFurnitureStock(env, stock);
@@ -12510,7 +12653,7 @@ const seedInitialState = (env: InternalEnv): SearchState | undefined => {
       pourableLiquids,
       infinitePourableLiquids,
       vehicleTankLiquids,
-      vehicleTankOverflow: [],
+      vehicleTankOverflow,
       sealedFilledVessels,
       freedSealedEmpty: new Map(),
       extraEmptyVessels,
@@ -12826,149 +12969,6 @@ const creditProducedEmptyVesselExtra = (params: {
   }
 };
 
-const countUnlockedVehicleTankCopies = (params: {
-  readonly env: InternalEnv;
-  readonly s: SearchState;
-  readonly vIdx: number;
-  readonly fitId: string;
-  readonly tankEntersPoolAtStart: boolean | undefined;
-}): number => {
-  const { env, s, vIdx, fitId, tankEntersPoolAtStart } = params;
-  const vCount = s.stock.get(`${VEH_OUTCOME_PFX}${vIdx}`) ?? 0;
-  if (tankEntersPoolAtStart) {
-    return vCount;
-  }
-  const plan = cachedVehicleFittingPlan(env.index, env.world.vehicles[vIdx]!);
-  const fit = plan.find((entry) => entry.id === fitId);
-  if (!(fit?.fillerOwners && fit.fillerOwners.length > 0)) {
-    return 0;
-  }
-  const tankCover = mountedCoverAdjustedCount({ env, s, vIdx, vCount, coverId: fit.shutCoverId });
-  let bestFiller = 0;
-  for (const owner of fit.fillerOwners) {
-    const ownerUnlock = mountedCoverAdjustedCount({ env, s, vIdx, vCount, coverId: owner.shutCoverId });
-    if (ownerUnlock > bestFiller) {
-      bestFiller = ownerUnlock;
-    }
-  }
-  return Math.min(tankCover, bestFiller);
-};
-
-const debitVehicleTankPoolForPeel = (
-  s: SearchState,
-  liquid: string,
-  volumeMicrolitres: number,
-  fromPoolCopies: number,
-): number => {
-  if (fromPoolCopies <= 0) {
-    return 0;
-  }
-  const targetFromPool = scaleAmount(volumeMicrolitres, fromPoolCopies, MAX_LIQUID_MICROLITRES);
-  const curTank = s.vehicleTankLiquids.get(liquid) ?? 0;
-  const ovCur = vehicleTankOverflowVolumeByLiquid(s).get(liquid) ?? 0;
-  const initTankAvail =
-    curTank === Number.POSITIVE_INFINITY
-      ? Number.POSITIVE_INFINITY
-      : Math.max(0, curTank - (ovCur === Number.POSITIVE_INFINITY ? 0 : ovCur));
-  const movedFromPool =
-    initTankAvail === Number.POSITIVE_INFINITY ? targetFromPool : Math.min(initTankAvail, targetFromPool);
-  if (movedFromPool > EPSILON && curTank !== Number.POSITIVE_INFINITY) {
-    const nextTank = Math.max(0, curTank - movedFromPool);
-    if (nextTank <= EPSILON) {
-      s.vehicleTankLiquids.delete(liquid);
-    } else {
-      s.vehicleTankLiquids.set(liquid, nextTank);
-    }
-  }
-  return movedFromPool;
-};
-
-const creditPeeledFitLiquidDestination = (params: {
-  readonly env: InternalEnv;
-  readonly s: SearchState;
-  readonly fitPart: string;
-  readonly liquid: string;
-  readonly volumeMicrolitres: number;
-  readonly movedFromPool: number;
-  readonly fromPoolCopies: number;
-  readonly directCopies: number;
-  readonly totalMoved: number;
-}): void => {
-  const { env, s, fitPart, liquid, volumeMicrolitres, movedFromPool, fromPoolCopies, directCopies, totalMoved } =
-    params;
-  const partVessel = env.index.registry.items.get(fitPart)?.vessel;
-  if (partVessel?.pour !== undefined) {
-    addPourableLiquid(s, liquid, totalMoved);
-    return;
-  }
-  if (!(env.cone.coneItems.has(fitPart) || env.cone.coneLiquids.has(liquid))) {
-    return;
-  }
-  if (movedFromPool > EPSILON) {
-    addSealedFilledVessel(s, {
-      item: fitPart,
-      liquid,
-      volumeMicrolitres:
-        fromPoolCopies > 0 && fromPoolCopies !== Number.POSITIVE_INFINITY
-          ? movedFromPool / fromPoolCopies
-          : volumeMicrolitres,
-      remainingCount: fromPoolCopies,
-    });
-  }
-  if (directCopies > 0) {
-    addSealedFilledVessel(s, {
-      item: fitPart,
-      liquid,
-      volumeMicrolitres,
-      remainingCount: directCopies,
-    });
-  }
-};
-
-const creditVehiclePeelFitLiquid = (
-  env: InternalEnv,
-  s: SearchState,
-  vehiclePeelKind: Extract<OpKind, { readonly tag: 'vehiclePeel' }>,
-  runs: number,
-): void => {
-  if (vehiclePeelKind.fitLiquid === undefined) {
-    return;
-  }
-  const { vIdx, fitId, fitPart, fitLiquid, tankEntersPoolAtStart } = vehiclePeelKind;
-  const { liquid, volumeMicrolitres } = fitLiquid;
-  const unlockedCopies = countUnlockedVehicleTankCopies({ env, s, vIdx, fitId, tankEntersPoolAtStart });
-  const totalPeeledNow = s.stock.get(`${VEH_PEEL_PFX}${vIdx}:${fitId}`) ?? 0;
-  const prevPeeled =
-    runs === Number.POSITIVE_INFINITY || totalPeeledNow === Number.POSITIVE_INFINITY
-      ? 0
-      : Math.max(0, totalPeeledNow - runs);
-  const fromPoolCopies =
-    unlockedCopies === Number.POSITIVE_INFINITY ? runs : Math.max(0, Math.min(runs, unlockedCopies - prevPeeled));
-  let directCopies: number;
-  if (runs === Number.POSITIVE_INFINITY) {
-    directCopies = unlockedCopies === Number.POSITIVE_INFINITY ? 0 : Number.POSITIVE_INFINITY;
-  } else {
-    directCopies = Math.max(0, runs - fromPoolCopies);
-  }
-  const movedFromPool = debitVehicleTankPoolForPeel(s, liquid, volumeMicrolitres, fromPoolCopies);
-  const directMoved = scaleAmount(volumeMicrolitres, directCopies, MAX_LIQUID_MICROLITRES);
-  const totalMoved = addBounded(movedFromPool, directMoved, MAX_LIQUID_MICROLITRES);
-  if (totalMoved > EPSILON) {
-    creditPeeledFitLiquidDestination({
-      env,
-      s,
-      fitPart,
-      liquid,
-      volumeMicrolitres,
-      movedFromPool,
-      fromPoolCopies,
-      directCopies,
-      totalMoved,
-    });
-  }
-  syncLiquidStockKey(s, liquid);
-};
-
 const creditVehicleCoverStaticUnlocks = (
   env: InternalEnv,
   s: SearchState,
@@ -13020,7 +13020,7 @@ const creditVehicleCoverUnlockedTanks = (
   const coverKey = `${VEH_PFX}${vIdx}:${coverId}`;
   for (const fit of plan) {
     if (
-      !(fit.liquid && fit.liquid.volumeMicrolitres > EPSILON && env.cone.coneLiquids.has(fit.liquid.liquid)) ||
+      !(fit.liquid && fit.liquid.volumeMicrolitres > EPSILON) ||
       tankHasImmediateMountedFiller(fit) ||
       !fittingTouchedByCover(fit, coverId)
     ) {
@@ -13039,11 +13039,18 @@ const creditVehicleCoverUnlockedTanks = (
     });
     const newlyUnlocked = computeNewlyUnlockedTankCopies(nextAcc, prevAcc);
     if (newlyUnlocked > 0) {
+      addVehicleTankOverflowEntry(s, {
+        tankKey: `${vIdx}:${fit.id}`,
+        liquid: fit.liquid.liquid,
+        volumeMicrolitres: fit.liquid.volumeMicrolitres,
+        remainingCount: newlyUnlocked,
+      });
       addVehicleTankLiquid(
         s,
         fit.liquid.liquid,
         scaleAmount(fit.liquid.volumeMicrolitres, newlyUnlocked, MAX_LIQUID_MICROLITRES),
       );
+      syncLiquidStockKey(s, fit.liquid.liquid);
     }
   }
 };
@@ -13090,8 +13097,7 @@ const creditProducedItemVesselEffects = (params: {
   const isFilledOutput =
     vehiclePeelKind === undefined
       ? env.index.registry.items.get(itemId)?.vessel?.initialContents.kind === 'filled'
-      : itemId === vehiclePeelKind.fitPart &&
-        (vehiclePeelKind.fitLiquid !== undefined || overflowPeelFill !== undefined);
+      : itemId === vehiclePeelKind.fitPart && overflowPeelFill !== undefined;
   const maxCond = resolveProducedOutputMaxCondition({ itemId, fitPart, fitConditionMax, housingConditionRange });
   creditProducedEmptyVesselExtra({ env, s, itemId, delta, serviceable: maxCond > 0, isFilledOutput });
   if (vehiclePeelKind === undefined) {
@@ -13220,9 +13226,7 @@ const creditOpOutputs = (params: {
     });
   }
   if (vehiclePeelKind !== undefined) {
-    if (overflowPeelFill === undefined) {
-      creditVehiclePeelFitLiquid(env, s, vehiclePeelKind, runs);
-    } else {
+    if (overflowPeelFill !== undefined) {
       creditPeeledOverflowFillToState({
         env,
         s,
@@ -13911,6 +13915,47 @@ const recordInfiniteOpReplenishingDrains = (
   }
 };
 
+const collectDistinctTankOverflowIndices = (
+  entries: readonly VehicleTankOverflowState[],
+  tankKey: string,
+): { readonly distinctOvIndices: number[]; readonly totalOvCopies: number } => {
+  const distinctOvIndices: number[] = [];
+  const seenOv = new Set<string>();
+  let totalOvCopies = 0;
+  for (let i = 0; i < entries.length; i += 1) {
+    const e = entries[i]!;
+    if (e.tankKey !== tankKey || e.remainingCount <= 0 || e.volumeMicrolitres <= EPSILON) {
+      continue;
+    }
+    totalOvCopies = addBounded(totalOvCopies, e.remainingCount);
+    const sig = `${e.liquid}@${canonNum(e.volumeMicrolitres)}`;
+    if (!seenOv.has(sig)) {
+      seenOv.add(sig);
+      distinctOvIndices.push(i);
+    }
+  }
+  return { distinctOvIndices, totalOvCopies };
+};
+
+const computePeelTankBranchFlags = (params: {
+  readonly mountedBefore: number;
+  readonly unlockedBefore: number;
+  readonly totalOvCopies: number;
+  readonly fitLiquid: { readonly liquid: string; readonly volumeMicrolitres: number } | undefined;
+}): { readonly allowCoverGatedFilled: boolean; readonly allowEmpty: boolean } => {
+  const { mountedBefore, unlockedBefore, totalOvCopies, fitLiquid } = params;
+  const emptyUnlockedCopies = remainingEmptyTankCopies(unlockedBefore, totalOvCopies);
+  const accountedCopies =
+    unlockedBefore === Number.POSITIVE_INFINITY || totalOvCopies === Number.POSITIVE_INFINITY
+      ? Number.POSITIVE_INFINITY
+      : Math.max(unlockedBefore, totalOvCopies);
+  const coverGatedCopies = remainingEmptyTankCopies(mountedBefore, accountedCopies);
+  return {
+    allowCoverGatedFilled: coverGatedCopies > 0 && fitLiquid !== undefined,
+    allowEmpty: emptyUnlockedCopies > 0 || (coverGatedCopies > 0 && fitLiquid === undefined),
+  };
+};
+
 const emitVehiclePeelOverflowBranches = (params: {
   readonly env: InternalEnv;
   readonly br: SearchState;
@@ -13921,6 +13966,7 @@ const emitVehiclePeelOverflowBranches = (params: {
   readonly fitCondition: ReturnType<typeof opFitCondition>;
   readonly vehiclePeelKind: Extract<OpKind, { readonly tag: 'vehiclePeel' }>;
   readonly mountedBefore: number;
+  readonly unlockedBefore: number;
   readonly out: SearchState[];
 }): boolean => {
   const {
@@ -13933,31 +13979,31 @@ const emitVehiclePeelOverflowBranches = (params: {
     fitCondition,
     vehiclePeelKind,
     mountedBefore,
+    unlockedBefore,
     out,
   } = params;
   const tankKey = `${vehiclePeelKind.vIdx}:${vehiclePeelKind.fitId}`;
-  const distinctOvIndices: number[] = [];
-  const seenOv = new Set<string>();
-  let totalOvCopies = 0;
-  for (let i = 0; i < br.vehicleTankOverflow.length; i += 1) {
-    const e = br.vehicleTankOverflow[i]!;
-    if (e.tankKey !== tankKey || e.remainingCount <= 0 || e.volumeMicrolitres <= EPSILON) {
-      continue;
-    }
-    totalOvCopies = addBounded(totalOvCopies, e.remainingCount);
-    const sig = `${e.liquid}@${canonNum(e.volumeMicrolitres)}`;
-    if (!seenOv.has(sig)) {
-      seenOv.add(sig);
-      distinctOvIndices.push(i);
-    }
-  }
-  if (distinctOvIndices.length === 0) {
+  const fitLiquid =
+    vehiclePeelKind.fitLiquid && vehiclePeelKind.fitLiquid.volumeMicrolitres > EPSILON
+      ? vehiclePeelKind.fitLiquid
+      : undefined;
+  const { distinctOvIndices, totalOvCopies } = collectDistinctTankOverflowIndices(br.vehicleTankOverflow, tankKey);
+  if (distinctOvIndices.length === 0 && fitLiquid === undefined) {
     return false;
   }
-  const allowNormal = mountedBefore === Number.POSITIVE_INFINITY || mountedBefore > totalOvCopies;
-  for (let idx = 0; idx < distinctOvIndices.length; idx += 1) {
-    const ovIdx = distinctOvIndices[idx]!;
-    const branch = !allowNormal && idx === distinctOvIndices.length - 1 ? br : cloneSearchState(br);
+  const { allowCoverGatedFilled, allowEmpty } = computePeelTankBranchFlags({
+    mountedBefore,
+    unlockedBefore,
+    totalOvCopies,
+    fitLiquid,
+  });
+  let remainingEmits = distinctOvIndices.length + (allowCoverGatedFilled ? 1 : 0) + (allowEmpty ? 1 : 0);
+  const nextBranch = (): SearchState => {
+    remainingEmits -= 1;
+    return remainingEmits > 0 ? cloneSearchState(br) : br;
+  };
+  for (const ovIdx of distinctOvIndices) {
+    const branch = nextBranch();
     const ovEntry = branch.vehicleTankOverflow[ovIdx]!;
     const fill = { liquid: ovEntry.liquid, volumeMicrolitres: ovEntry.volumeMicrolitres };
     if (ovEntry.remainingCount !== Number.POSITIVE_INFINITY) {
@@ -13979,10 +14025,27 @@ const emitVehiclePeelOverflowBranches = (params: {
     });
     out.push(branch);
   }
-  if (allowNormal) {
+  if (allowCoverGatedFilled) {
+    const branch = nextBranch();
     creditOpOutputs({
       env,
-      s: br,
+      s: branch,
+      outputs,
+      runs: 1,
+      chargeShare,
+      energyMicrojoules,
+      fitPart,
+      fitCondition,
+      vehiclePeelKind,
+      overflowPeelFill: fitLiquid,
+    });
+    out.push(branch);
+  }
+  if (allowEmpty) {
+    const branch = nextBranch();
+    creditOpOutputs({
+      env,
+      s: branch,
       outputs,
       runs: 1,
       chargeShare,
@@ -13991,7 +14054,7 @@ const emitVehiclePeelOverflowBranches = (params: {
       fitCondition,
       vehiclePeelKind,
     });
-    out.push(br);
+    out.push(branch);
   }
   return true;
 };
@@ -14003,6 +14066,7 @@ const finalizeSingleExecutedOpBranch = (params: {
   readonly zeroFiniteCost: boolean;
   readonly allInputsInfinite: boolean;
   readonly mountedBefore: number;
+  readonly unlockedBefore: number;
   readonly opMeta: {
     readonly chargeShare: number;
     readonly energyMicrojoules: number | undefined;
@@ -14014,7 +14078,7 @@ const finalizeSingleExecutedOpBranch = (params: {
   };
   readonly out: SearchState[];
 }): void => {
-  const { env, op, br, zeroFiniteCost, allInputsInfinite, mountedBefore, opMeta, out } = params;
+  const { env, op, br, zeroFiniteCost, allInputsInfinite, mountedBefore, unlockedBefore, opMeta, out } = params;
   const outputs = computeDynamicOpOutputs(env, op, br);
   const runs = op.kind.tag === 'recipe' && allInputsInfinite && zeroFiniteCost ? Number.POSITIVE_INFINITY : 1;
   if (runs === Number.POSITIVE_INFINITY && outputsFullySaturatedInState(env, br, op, outputs)) {
@@ -14035,6 +14099,7 @@ const finalizeSingleExecutedOpBranch = (params: {
       fitCondition: opMeta.fitCondition,
       vehiclePeelKind: opMeta.vehiclePeelKind,
       mountedBefore,
+      unlockedBefore,
       out,
     })
   ) {
@@ -14062,8 +14127,9 @@ const finalizeExecutedOpBranches = (params: {
   readonly rawBranches: readonly { readonly state: SearchState; readonly zeroFiniteCost: boolean }[];
   readonly allInputsInfinite: boolean;
   readonly mountedBefore?: number | undefined;
+  readonly unlockedBefore?: number | undefined;
 }): SearchState[] => {
-  const { env, op, rawBranches, allInputsInfinite, mountedBefore = 0 } = params;
+  const { env, op, rawBranches, allInputsInfinite, mountedBefore = 0, unlockedBefore = 0 } = params;
   const out: SearchState[] = [];
   if (op.kind.tag === 'itemRepair') {
     const { itemId, ceiling, gain } = op.kind;
@@ -14082,7 +14148,17 @@ const finalizeExecutedOpBranches = (params: {
     vehiclePeelKind: op.kind.tag === 'vehiclePeel' ? op.kind : undefined,
   };
   for (const { state: br, zeroFiniteCost } of rawBranches) {
-    finalizeSingleExecutedOpBranch({ env, op, br, zeroFiniteCost, allInputsInfinite, mountedBefore, opMeta, out });
+    finalizeSingleExecutedOpBranch({
+      env,
+      op,
+      br,
+      zeroFiniteCost,
+      allInputsInfinite,
+      mountedBefore,
+      unlockedBefore,
+      opMeta,
+      out,
+    });
   }
   return out;
 };
@@ -14106,39 +14182,43 @@ const collectRelevantPieceDisassemblyOutputs = (
   return yieldOutputs;
 };
 
-const decrementBlockerKeyedLockBranches = (
-  env: InternalEnv,
-  start: SearchState,
-  furnId: string,
-  lockId: string | undefined,
-): SearchState[] => {
+const decrementLockedKeyedDoorStock = (
+  stock: Map<string, number>,
+  lkdKey: string,
+  ldfKey: string | undefined,
+): void => {
+  if ((stock.get(lkdKey) ?? 0) > 0) {
+    decrementStockKeyByOne(stock, lkdKey);
+  }
+  if (ldfKey !== undefined && (stock.get(ldfKey) ?? 0) > 0) {
+    decrementStockKeyByOne(stock, ldfKey);
+  }
+};
+
+const decrementBlockerKeyedLock = (params: {
+  readonly env: InternalEnv;
+  readonly start: SearchState;
+  readonly furnId: string;
+  readonly lockId: string | undefined;
+  readonly lockLocked: boolean | undefined;
+}): void => {
+  const { env, start, furnId, lockId, lockLocked } = params;
   if (lockId === undefined) {
-    return [start];
+    return;
   }
   const keyed = `${furnId}\0${lockId}`;
   const lkdKey = `${LOCKKEYED_PFX}${keyed}`;
   const ukdKey = `${UKDOOR_PFX}${keyed}`;
   const ldfKey = env.cone.coneLockedDoorFurniture.has(furnId) ? `${LOCKFURN_PFX}${furnId}` : undefined;
-  const lkd = start.stock.get(lkdKey) ?? 0;
-  const ukd = start.stock.get(ukdKey) ?? 0;
-  if (lkd <= 0 && ukd <= 0) {
-    return [start];
+  if (lockLocked) {
+    decrementLockedKeyedDoorStock(start.stock, lkdKey, ldfKey);
+    return;
   }
-  const branches: SearchState[] = [];
-  if (ukd > 0) {
-    const branch = lkd > 0 ? cloneSearchState(start) : start;
-    decrementStockKeyByOne(branch.stock, ukdKey);
-    branches.push(branch);
+  if ((start.stock.get(ukdKey) ?? 0) > 0) {
+    decrementStockKeyByOne(start.stock, ukdKey);
+  } else if ((start.stock.get(lkdKey) ?? 0) > 0) {
+    decrementLockedKeyedDoorStock(start.stock, lkdKey, ldfKey);
   }
-  if (lkd > 0) {
-    const branch = start;
-    decrementStockKeyByOne(branch.stock, lkdKey);
-    if (ldfKey !== undefined && (branch.stock.get(ldfKey) ?? 0) > 0) {
-      decrementStockKeyByOne(branch.stock, ldfKey);
-    }
-    branches.push(branch);
-  }
-  return branches;
 };
 
 const executeRemoveBlockerOp = (
@@ -14151,23 +14231,28 @@ const executeRemoveBlockerOp = (
   if (!spendKey(start, `${FURN_REM_PFX}${blocker.furniture}`, 1, undefined)) {
     return [];
   }
+  decrementBlockerKeyedLock({
+    env,
+    start,
+    furnId: blocker.furniture,
+    lockId: blocker.lockId,
+    lockLocked: blocker.lockLocked,
+  });
   const out: SearchState[] = [];
-  for (const preClamp of decrementBlockerKeyedLockBranches(env, start, blocker.furniture, blocker.lockId)) {
-    for (const clamped of clampDoorLocksToStandingFurniture(env, preClamp, blocker.furniture)) {
-      if (!stateMeetsAllStaticQualities(env, clamped, work.qualities)) {
-        continue;
-      }
-      const yieldOutputs = collectRelevantPieceDisassemblyOutputs(
-        env,
-        computePieceDisassemblyDynamicRows(env, work, clamped),
-      );
-      if (yieldOutputs.length > 0) {
-        creditOpOutputs({ env, s: clamped, outputs: addMergedAmounts(yieldOutputs), runs: 1 });
-      }
-      clamped.removedBlockers.set(blockerIdx, (clamped.removedBlockers.get(blockerIdx) ?? 0) + 1);
-      syncUnlockedConditionals(env, clamped);
-      out.push(clamped);
+  for (const clamped of clampDoorLocksToStandingFurniture(env, start, blocker.furniture)) {
+    if (!stateMeetsAllStaticQualities(env, clamped, work.qualities)) {
+      continue;
     }
+    const yieldOutputs = collectRelevantPieceDisassemblyOutputs(
+      env,
+      computePieceDisassemblyDynamicRows(env, work, clamped),
+    );
+    if (yieldOutputs.length > 0) {
+      creditOpOutputs({ env, s: clamped, outputs: addMergedAmounts(yieldOutputs), runs: 1 });
+    }
+    clamped.removedBlockers.set(blockerIdx, (clamped.removedBlockers.get(blockerIdx) ?? 0) + 1);
+    syncUnlockedConditionals(env, clamped);
+    out.push(clamped);
   }
   return out;
 };
@@ -14238,6 +14323,21 @@ const inputHasInfiniteEligibleSupply = (env: InternalEnv, s: SearchState, inp: R
   return true;
 };
 
+const vehiclePeelUnlockedBefore = (env: InternalEnv, s: SearchState, op: ConstructiveOp): number => {
+  if (op.kind.tag !== 'vehiclePeel') {
+    return 0;
+  }
+  const peelKind = op.kind;
+  const vCount = s.stock.get(`${VEH_OUTCOME_PFX}${peelKind.vIdx}`) ?? 0;
+  const veh = env.world.vehicles[peelKind.vIdx];
+  if (!(vCount > 0 && veh)) {
+    return 0;
+  }
+  const plan = cachedVehicleFittingPlan(env.index, veh);
+  const fit = plan.find((f) => f.id === peelKind.fitId);
+  return fit ? mountedTankAccessibleCountInState({ env, s, vIdx: peelKind.vIdx, vCount, plan, fit }) : 0;
+};
+
 const executeSingleOp = (env: InternalEnv, s: SearchState, op: ConstructiveOp): SearchState[] => {
   if (!checkSingleOpPreconditions(env, s, op)) {
     return [];
@@ -14250,6 +14350,7 @@ const executeSingleOp = (env: InternalEnv, s: SearchState, op: ConstructiveOp): 
   }
   const mountedBefore =
     op.kind.tag === 'vehiclePeel' ? (s.stock.get(`${VEH_PFX}${op.kind.vIdx}:${op.kind.fitId}`) ?? 0) : 0;
+  const unlockedBefore = vehiclePeelUnlockedBefore(env, s, op);
   const allInputsInfinite = op.inputs.every((inp) => inputHasInfiniteEligibleSupply(env, s, inp));
   let postSpends = spendInputsBranches({
     env,
@@ -14269,7 +14370,14 @@ const executeSingleOp = (env: InternalEnv, s: SearchState, op: ConstructiveOp): 
       expanded.push(...expandSingleOpBranches(env, postSpend, op));
     }
   }
-  return finalizeExecutedOpBranches({ env, op, rawBranches: expanded, allInputsInfinite, mountedBefore });
+  return finalizeExecutedOpBranches({
+    env,
+    op,
+    rawBranches: expanded,
+    allInputsInfinite,
+    mountedBefore,
+    unlockedBefore,
+  });
 };
 
 const creditEmbeddedDonorItemYields = (params: {
@@ -14790,17 +14898,204 @@ const appendSingleFinitePourableOffload = (params: {
   }
 };
 
+const resolveAccessibleTankFitting = (
+  env: InternalEnv,
+  s: SearchState,
+  tankKey: string,
+):
+  | {
+      readonly vIdx: number;
+      readonly fitId: string;
+      readonly plan: readonly VehicleFittingPlan[];
+      readonly fit: VehicleFittingPlan;
+      readonly partVessel: NonNullable<ItemDef['vessel']>;
+    }
+  | undefined => {
+  const sep = tankKey.indexOf(':');
+  if (sep <= 0) {
+    return undefined;
+  }
+  const vIdx = Number(tankKey.slice(0, sep));
+  const fitId = tankKey.slice(sep + 1);
+  const vCount = s.stock.get(`${VEH_OUTCOME_PFX}${vIdx}`) ?? 0;
+  const veh = env.world.vehicles[vIdx];
+  if (!(vCount > 0 && veh)) {
+    return undefined;
+  }
+  const plan = cachedVehicleFittingPlan(env.index, veh);
+  const fit = plan.find((f) => f.id === fitId);
+  const partVessel = fit ? env.index.registry.items.get(fit.part)?.vessel : undefined;
+  if (!(fit && partVessel && partVessel.capacityMicrolitres > 0)) {
+    return undefined;
+  }
+  if (mountedTankAccessibleCountInState({ env, s, vIdx, vCount, plan, fit }) <= 0) {
+    return undefined;
+  }
+  return { vIdx, fitId, plan, fit, partVessel };
+};
+
+const tankAcceptsOtherConeLiquid = (
+  coneLiquids: ReadonlySet<string>,
+  accepts: 'any' | readonly string[],
+  occupiedLiquid: string,
+): boolean => {
+  for (const liq of coneLiquids) {
+    if (liq !== occupiedLiquid && (accepts === 'any' || accepts.includes(liq))) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const tankHasPeelableFillerOwnerInCone = (
+  cone: ConeData,
+  vIdx: number,
+  plan: readonly VehicleFittingPlan[],
+  fit: VehicleFittingPlan,
+): boolean => {
+  for (const o of fit.fillerOwners ?? []) {
+    const oFit = plan.find((f) => f.id === o.ownerId);
+    if (
+      oFit?.removable &&
+      (cone.coneItems.has(oFit.part) || cone.coneVehiclePeels.has(`${VEH_PEEL_PFX}${vIdx}:${o.ownerId}`))
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const isDrainableVehicleTankEntry = (env: InternalEnv, s: SearchState, e: VehicleTankOverflowState): boolean => {
+  if (!(e.remainingCount > 0 && Number.isFinite(e.remainingCount) && e.volumeMicrolitres > EPSILON)) {
+    return false;
+  }
+  if (!env.cone.coneLiquids.has(e.liquid)) {
+    return false;
+  }
+  const resolved = resolveAccessibleTankFitting(env, s, e.tankKey);
+  if (!resolved) {
+    return false;
+  }
+  const { vIdx, fitId, plan, fit, partVessel } = resolved;
+  const req = env.requiredEmptyVehicleTank;
+  if (req !== undefined && req.vIdx === vIdx && req.fitId === fitId) {
+    return true;
+  }
+  if (tankAcceptsOtherConeLiquid(env.cone.coneLiquids, partVessel.accepts, e.liquid)) {
+    return true;
+  }
+  if (fit.removable && env.cone.coneItems.has(fit.part)) {
+    return true;
+  }
+  return tankHasPeelableFillerOwnerInCone(env.cone, vIdx, plan, fit);
+};
+
+const computeLoosePourableRoomForLiquid = (
+  env: InternalEnv,
+  s: SearchState,
+  liquid: string,
+  maxNeeded: number,
+): number => {
+  if (maxNeeded <= EPSILON) {
+    return 0;
+  }
+  const compatible = [...(env.index.fillableVesselsByLiquid.get(liquid) ?? []), ...env.index.anyFillableVessels];
+  for (const candId of compatible) {
+    if (serviceablePourableVesselCount(env, s, candId) === Number.POSITIVE_INFINITY) {
+      return maxNeeded;
+    }
+  }
+  const testAdd = (delta: number): boolean => {
+    const demand = new Map<string, number>(s.pourableLiquids);
+    demand.set(liquid, addBounded(demand.get(liquid) ?? 0, delta, MAX_LIQUID_MICROLITRES));
+    const res = unconsumedVesselCapacityCoversLiquids({
+      index: env.index,
+      liquidSpend: demand,
+      vesselCountAfterSpend: (vId) => serviceablePourableVesselCount(env, s, vId),
+    });
+    if (res.unproven) {
+      env.powerBindingTruncated = true;
+    }
+    return res.ok;
+  };
+  if (testAdd(maxNeeded)) {
+    return maxNeeded;
+  }
+  if (maxNeeded < 1 || !testAdd(1)) {
+    return 0;
+  }
+  let lo = 1;
+  let hi = Math.floor(maxNeeded) - 1;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (testAdd(mid)) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return lo;
+};
+
+const appendVehicleTankDrainToLooseActions = (env: InternalEnv, s: SearchState, out: SearchState[]): void => {
+  if (s.vehicleTankOverflow.length === 0) {
+    return;
+  }
+  const seen = new Set<string>();
+  for (let i = 0; i < s.vehicleTankOverflow.length; i += 1) {
+    const e = s.vehicleTankOverflow[i]!;
+    if (!isDrainableVehicleTankEntry(env, s, e)) {
+      continue;
+    }
+    const sig = `${e.tankKey}\0${e.liquid}@${canonNum(e.volumeMicrolitres)}`;
+    if (seen.has(sig)) {
+      continue;
+    }
+    seen.add(sig);
+    const take = computeLoosePourableRoomForLiquid(env, s, e.liquid, e.volumeMicrolitres);
+    if (take <= EPSILON) {
+      continue;
+    }
+    const next = cloneSearchState(s);
+    const entry = next.vehicleTankOverflow[i]!;
+    entry.remainingCount -= 1;
+    const leftVol = Math.max(0, e.volumeMicrolitres - take);
+    if (leftVol > EPSILON) {
+      addVehicleTankOverflowEntry(next, {
+        tankKey: e.tankKey,
+        liquid: e.liquid,
+        volumeMicrolitres: leftVol,
+        remainingCount: 1,
+      });
+    }
+    compactVehicleTankOverflow(next);
+    debitFiniteLiquidPool(next.vehicleTankLiquids, e.liquid, take);
+    addPourableLiquid(next, e.liquid, take);
+    syncLiquidStockKey(next, e.liquid);
+    out.push(next);
+  }
+};
+
 const appendFinitePourableOffloadActions = (
   env: InternalEnv,
   s: SearchState,
   blockedLiquids: ReadonlySet<string>,
   out: SearchState[],
 ): void => {
+  const hasBlockedDrainableTank = s.vehicleTankOverflow.some(
+    (e) =>
+      isDrainableVehicleTankEntry(env, s, e) &&
+      computeLoosePourableRoomForLiquid(env, s, e.liquid, e.volumeMicrolitres) < e.volumeMicrolitres - EPSILON,
+  );
   for (const [otherLiq, vol] of s.pourableLiquids) {
     if (!(vol > EPSILON && Number.isFinite(vol))) {
       continue;
     }
-    if (blockedLiquids.size === 0 && (s.drainedReplenishingLiquid.get(otherLiq) ?? 0) <= EPSILON) {
+    if (
+      blockedLiquids.size === 0 &&
+      (s.drainedReplenishingLiquid.get(otherLiq) ?? 0) <= EPSILON &&
+      !hasBlockedDrainableTank
+    ) {
       continue;
     }
     appendSingleFinitePourableOffload({ env, s, otherLiq, vol, out });
@@ -15041,6 +15336,7 @@ const expandPourableOffloadActions = (env: InternalEnv, s: SearchState): SearchS
   const blockedLiquids = collectBlockedPourableDemandLiquids(env, s);
   const out: SearchState[] = [];
   appendFinitePourableOffloadActions(env, s, blockedLiquids, out);
+  appendVehicleTankDrainToLooseActions(env, s, out);
   appendReplenishingPourableDrainActions(env, s, blockedLiquids, out);
   return out;
 };
@@ -16525,6 +16821,11 @@ const addVehicleProtectedKeys = (env: InternalEnv, protectedKeys: Set<string>): 
   }
   for (const vKey of env.requiredSurvivingVehicleFittings ?? []) {
     protectedKeys.add(vKey);
+  }
+  if (env.requiredEmptyVehicleTank !== undefined) {
+    const { vIdx, fitId } = env.requiredEmptyVehicleTank;
+    protectedKeys.add(`${VEH_OUTCOME_PFX}${vIdx}`);
+    protectedKeys.add(`${VEH_PFX}${vIdx}:${fitId}`);
   }
 };
 
@@ -18084,6 +18385,52 @@ const vehicleOutcomeRequiresSurvival = (env: InternalEnv, vIdx: number): boolean
   return (env.requiredSurvivingVehicleFittings ?? []).some((k) => k.startsWith(vPfx));
 };
 
+const hasAccessibleEmptyVehicleTankInState = (
+  env: InternalEnv,
+  s: SearchState,
+  target: { readonly vIdx: number; readonly fitId: string },
+): boolean => {
+  const { vIdx, fitId } = target;
+  const vCount = s.stock.get(`${VEH_OUTCOME_PFX}${vIdx}`) ?? 0;
+  if (vCount <= 0) {
+    return false;
+  }
+  const veh = env.world.vehicles[vIdx];
+  if (!veh) {
+    return false;
+  }
+  const plan = cachedVehicleFittingPlan(env.index, veh);
+  const fit = plan.find((f) => f.id === fitId);
+  if (!fit) {
+    return false;
+  }
+  const mounted = mountedTankAccessibleCountInState({ env, s, vIdx, vCount, plan, fit });
+  if (mounted <= 0) {
+    return false;
+  }
+  const tankKey = `${vIdx}:${fitId}`;
+  let usedCopies = 0;
+  for (const e of s.vehicleTankOverflow) {
+    if (e.tankKey === tankKey && e.remainingCount > 0 && e.volumeMicrolitres > EPSILON) {
+      usedCopies = addBounded(usedCopies, e.remainingCount);
+    }
+  }
+  return remainingEmptyTankCopies(mounted, usedCopies) >= 1;
+};
+
+const satisfiesRequiredVehicleOutcomeSurvival = (
+  env: InternalEnv,
+  s: SearchState,
+  outcomes: ReadonlyMap<number, number> | undefined,
+): boolean => {
+  for (const vIdx of outcomes?.keys() ?? []) {
+    if (vehicleOutcomeRequiresSurvival(env, vIdx) && !vehicleOutcomeSurvivesPeels(env, s, vIdx)) {
+      return false;
+    }
+  }
+  return true;
+};
+
 const satisfiesBundleVehicles = (env: InternalEnv, s: SearchState): boolean => {
   const outcomes = env.requiredVehicleOutcomes;
   for (const [vIdx, need] of outcomes ?? []) {
@@ -18096,12 +18443,13 @@ const satisfiesBundleVehicles = (env: InternalEnv, s: SearchState): boolean => {
       return false;
     }
   }
-  for (const vIdx of outcomes?.keys() ?? []) {
-    if (vehicleOutcomeRequiresSurvival(env, vIdx) && !vehicleOutcomeSurvivesPeels(env, s, vIdx)) {
-      return false;
-    }
+  if (!satisfiesRequiredVehicleOutcomeSurvival(env, s, outcomes)) {
+    return false;
   }
-  return true;
+  return (
+    env.requiredEmptyVehicleTank === undefined ||
+    hasAccessibleEmptyVehicleTankInState(env, s, env.requiredEmptyVehicleTank)
+  );
 };
 
 const mapCountsSatisfied = (
@@ -22052,6 +22400,22 @@ const seedSurvivingVehicleOutcomeDeficit = (
   }
 };
 
+const seedRequiredEmptyVehicleTankDeficit = (env: InternalEnv, s: SearchState, addSeed: (k: string) => void): void => {
+  const req = env.requiredEmptyVehicleTank;
+  if (req === undefined || hasAccessibleEmptyVehicleTankInState(env, s, req)) {
+    return;
+  }
+  if ((s.stock.get(`${VEH_OUTCOME_PFX}${req.vIdx}`) ?? 0) < 1) {
+    addSeed(`${VEH_OUTCOME_PFX}${req.vIdx}`);
+  }
+  const tankKey = `${req.vIdx}:${req.fitId}`;
+  for (const e of s.vehicleTankOverflow) {
+    if (e.tankKey === tankKey && e.remainingCount > 0 && e.volumeMicrolitres > EPSILON) {
+      addSeed(`${DRAIN_LIQ_PFX}${e.liquid}`);
+    }
+  }
+};
+
 const seedBundleVehicleDeficits = (env: InternalEnv, s: SearchState, addSeed: (k: string) => void): void => {
   for (const [vIdx, need] of env.requiredVehicleOutcomes ?? []) {
     if ((s.stock.get(`${VEH_OUTCOME_PFX}${vIdx}`) ?? 0) < need) {
@@ -22065,6 +22429,7 @@ const seedBundleVehicleDeficits = (env: InternalEnv, s: SearchState, addSeed: (k
       addSeed(vpKey);
     }
   }
+  seedRequiredEmptyVehicleTankDeficit(env, s, addSeed);
 };
 
 const computeBundleDeficit = (
@@ -22464,6 +22829,11 @@ const dropsRequiredWorldOrLiquids = (env: InternalEnv, cur: SearchState, ch: Sea
       !satisfiesBundleEmptyVessels(env, ch),
   ) ||
   Boolean(
+    env.requiredEmptyVehicleTank &&
+      hasAccessibleEmptyVehicleTankInState(env, cur, env.requiredEmptyVehicleTank) &&
+      !hasAccessibleEmptyVehicleTankInState(env, ch, env.requiredEmptyVehicleTank),
+  ) ||
+  Boolean(
     (env.requiredToolFuel ?? 0) > 0 && hasRequiredToolFuelInState(env, cur) && !hasRequiredToolFuelInState(env, ch),
   ) ||
   Boolean(env.requiredCutTool && satisfiesBundleCutTool(env, cur) && !satisfiesBundleCutTool(env, ch)) ||
@@ -22506,7 +22876,7 @@ const pickBundlePhaseAOpStep = (params: {
 };
 
 const deficitMentionsLiquidOrVessel = (env: InternalEnv, deficit: RecipeDeficit): boolean => {
-  if ((env.requiredEmptyVessels?.size ?? 0) > 0) {
+  if ((env.requiredEmptyVessels?.size ?? 0) > 0 || env.requiredEmptyVehicleTank !== undefined) {
     return true;
   }
   for (const k of deficit.distByKey.keys()) {
@@ -22629,7 +22999,11 @@ const runBundleGreedyPhaseA = (params: {
 };
 
 const bundlePhaseBNeedsPourableOffload = (env: InternalEnv, cur: SearchState): boolean => {
-  if (getConeReplenishingFilledPourableItems(env).length > 0 && env.cone.coneSolidVesselItems.size > 0) {
+  if (
+    (getConeReplenishingFilledPourableItems(env).length > 0 && env.cone.coneSolidVesselItems.size > 0) ||
+    env.requiredEmptyVehicleTank !== undefined ||
+    cur.vehicleTankOverflow.some((e) => isDrainableVehicleTankEntry(env, cur, e))
+  ) {
     return true;
   }
   for (const liq of env.neededLiquidList ?? []) {
@@ -22955,6 +23329,32 @@ const resolveQueryServicePartReqs = (
       (query.requiredServiceParts ?? []).map((item) => ({ item, minCondition: 0 })),
   );
 
+const registerBundleEmptyVehicleTankTarget = (
+  query: ConstructiveBundleQuery,
+  cone: ConeData,
+  builder: ConeBuilder,
+): void => {
+  const req = query.requiredEmptyVehicleTank;
+  if (req === undefined) {
+    return;
+  }
+  const veh = query.world.vehicles[req.vIdx];
+  if (!veh) {
+    return;
+  }
+  cone.coneVehicleOutcomes.add(req.vIdx);
+  cone.coneVehicleSpecs.add(veh.specKey);
+  const plan = cachedVehicleFittingPlan(query.index, veh);
+  const fit = plan.find((f) => f.id === req.fitId);
+  if (!fit) {
+    return;
+  }
+  registerTankCoverPeels(builder, req.vIdx, plan, fit);
+  if (fit.liquid && fit.liquid.volumeMicrolitres > EPSILON) {
+    registerVehicleTankOccupantDrain(builder, fit.liquid.liquid);
+  }
+};
+
 const registerBundleVehicleTargets = (query: ConstructiveBundleQuery, cone: ConeData, builder: ConeBuilder): void => {
   const { index, world } = query;
   for (const vIdx of query.requiredVehicleOutcomes ?? []) {
@@ -22979,6 +23379,7 @@ const registerBundleVehicleTargets = (query: ConstructiveBundleQuery, cone: Cone
     cone.targetWeights.set(vpKey, (cone.targetWeights.get(vpKey) ?? 0) + 1);
     addVehicleFitAndBlockers(builder, vIdx, cachedVehicleFittingPlan(index, veh), fitId);
   }
+  registerBundleEmptyVehicleTankTarget(query, cone, builder);
 };
 
 const registerBundleFurnitureTargets = (params: {
@@ -23642,6 +24043,7 @@ interface PreparedBundleShape {
   readonly reqLockedDoorFurniture: readonly string[];
   readonly reqUnlockedKeyedDoors: readonly string[];
   readonly reqEmptyVessels: ReadonlyMap<string, number>;
+  readonly reqEmptyVehicleTank: { readonly vIdx: number; readonly fitId: string } | undefined;
   readonly reqCutTool: RequiredCutToolTarget | undefined;
   readonly reqIgniterCycles:
     | { readonly cycles: number; readonly excludeOneOfItem?: string | undefined; readonly itemId?: string | undefined }
@@ -23726,6 +24128,7 @@ const buildBundleShapeBaseEnv = (params: {
   requiredLockedDoorFurniture: params.shape.reqLockedDoorFurniture,
   requiredUnlockedKeyedDoors: params.shape.reqUnlockedKeyedDoors,
   requiredEmptyVessels: params.shape.reqEmptyVessels,
+  requiredEmptyVehicleTank: params.shape.reqEmptyVehicleTank,
   requiredCutTool: params.shape.reqCutTool,
   requiredIgniterCycles: params.shape.reqIgniterCycles,
   cablesNeeded: params.cablesNeeded,
@@ -24696,6 +25099,7 @@ export const createConstructiveBundleSession = (session: {
     readonly igKey: string;
     readonly rbfKey: string;
     readonly relKey: string;
+    readonly retKey: string;
   } => {
     const reqCutTool = query.requiredCutTool
       ? {
@@ -24713,7 +25117,9 @@ export const createConstructiveBundleSession = (session: {
     const rbfKey = rbf ? `${rbf.itemId}:${rbf.liquid}` : '';
     const rel = query.requiredEmbeddedLiquidRecovery;
     const relKey = rel ? `${rel.itemId}:${rel.liquid}` : '';
-    return { reqCutTool, cutKey, igKey, rbfKey, relKey };
+    const ret = query.requiredEmptyVehicleTank;
+    const retKey = ret ? `${ret.vIdx}:${ret.fitId}` : '';
+    return { reqCutTool, cutKey, igKey, rbfKey, relKey, retKey };
   };
 
   const normalizeBundleWorldTargets = (query: Omit<ConstructiveBundleQuery, 'index' | 'world' | 'state'>) => {
@@ -24728,13 +25134,14 @@ export const createConstructiveBundleSession = (session: {
     const reqDoorLocks = [...new Set(query.requiredDoorLocks ?? [])].sort(compareCodeUnits);
     const reqLockedDoorFurniture = [...new Set(query.requiredLockedDoorFurniture ?? [])].sort(compareCodeUnits);
     const reqUnlockedKeyedDoors = [...new Set(query.requiredUnlockedKeyedDoors ?? [])].sort(compareCodeUnits);
-    const { reqCutTool, cutKey, igKey, rbfKey, relKey } = formatBundleExtraWorldKeys(query);
-    const worldKey = `${reqLiquids.join(',')}|${neededTransferableLiquids.join(',')}|${rbfKey}|${relKey}|${reqActorTypes.join(',')}|${reqBoardings.join(',')}|${reqDoorLocks.join(',')}|${reqLockedDoorFurniture.join(',')}|${reqUnlockedKeyedDoors.join(',')}|${cutKey}|${igKey}`;
+    const { reqCutTool, cutKey, igKey, rbfKey, relKey, retKey } = formatBundleExtraWorldKeys(query);
+    const worldKey = `${reqLiquids.join(',')}|${neededTransferableLiquids.join(',')}|${rbfKey}|${relKey}|${retKey}|${reqActorTypes.join(',')}|${reqBoardings.join(',')}|${reqDoorLocks.join(',')}|${reqLockedDoorFurniture.join(',')}|${reqUnlockedKeyedDoors.join(',')}|${cutKey}|${igKey}`;
     return {
       reqLiquids,
       neededTransferableLiquids,
       reqRepairedBrokenVessel: query.requiredRepairedBrokenVessel,
       reqEmbeddedLiquidRecovery: query.requiredEmbeddedLiquidRecovery,
+      reqEmptyVehicleTank: query.requiredEmptyVehicleTank,
       reqActorTypes,
       reqBoardings,
       reqDoorLocks,
@@ -24799,6 +25206,7 @@ export const createConstructiveBundleSession = (session: {
       neededTransferableLiquids,
       reqRepairedBrokenVessel,
       reqEmbeddedLiquidRecovery,
+      reqEmptyVehicleTank,
       reqActorTypes,
       reqBoardings,
       reqDoorLocks,
@@ -24842,6 +25250,7 @@ export const createConstructiveBundleSession = (session: {
       neededTransferableLiquids,
       reqRepairedBrokenVessel,
       reqEmbeddedLiquidRecovery,
+      reqEmptyVehicleTank,
       reqActorTypes,
       reqBoardings,
       reqDoorLocks,
@@ -24886,6 +25295,7 @@ export const createConstructiveBundleSession = (session: {
       neededTransferableLiquids,
       reqRepairedBrokenVessel,
       reqEmbeddedLiquidRecovery,
+      reqEmptyVehicleTank,
       reqActorTypes,
       reqBoardings,
       reqDoorLocks,
@@ -24960,6 +25370,7 @@ export const createConstructiveBundleSession = (session: {
       requiredLockedDoorFurniture: reqLockedDoorFurniture,
       requiredUnlockedKeyedDoors: reqUnlockedKeyedDoors,
       requiredEmptyVessels: reqEmptyVessels,
+      requiredEmptyVehicleTank: reqEmptyVehicleTank,
       requiredCutTool: reqCutTool,
       requiredIgniterCycles: reqIgniterCycles,
       cablesNeeded: query.cablesNeeded > 0 ? 1 : 0,
@@ -24995,6 +25406,7 @@ export const createConstructiveBundleSession = (session: {
       reqLockedDoorFurniture,
       reqUnlockedKeyedDoors,
       reqEmptyVessels,
+      reqEmptyVehicleTank,
       reqCutTool,
       reqIgniterCycles,
       neededLiquidList: finiteLiquidList,
@@ -25310,6 +25722,7 @@ const buildBundleInternalEnv = (params: {
     requiredLockedDoorFurniture: [...new Set(query.requiredLockedDoorFurniture ?? [])].sort(compareCodeUnits),
     requiredUnlockedKeyedDoors: [...new Set(query.requiredUnlockedKeyedDoors ?? [])].sort(compareCodeUnits),
     requiredEmptyVessels: reqEmptyVessels,
+    requiredEmptyVehicleTank: query.requiredEmptyVehicleTank,
     requiredCutTool: query.requiredCutTool
       ? {
           itemId: query.requiredCutTool.itemId,
