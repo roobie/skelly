@@ -39,7 +39,10 @@ import {
   vehicleFittingSpecKey,
 } from '@skelly/engine/internal/core/reachabilityIndex.ts';
 import { evaluatePowerState, type StaticPowerNode } from '@skelly/engine/internal/core/reachabilityPower.ts';
-import { findConcreteLiquidOverflowAssignments } from '@skelly/engine/internal/core/reachabilityWorld.ts';
+import {
+  findConcreteLiquidOverflowAssignments,
+  maxAccessibleTankCopiesForOwner,
+} from '@skelly/engine/internal/core/reachabilityWorld.ts';
 import type { ComposedSiteDef } from '@skelly/engine/internal/core/schema/scenarios.ts';
 import type { StartDef } from '@skelly/engine/internal/core/schema/starts.ts';
 import type { CityScenarioDef, SiteLayoutDef } from '@skelly/engine/internal/core/schema.ts';
@@ -34715,13 +34718,21 @@ describe('runtime-faithful capability validation', () => {
     putRecipe(
       registry,
       plainRecipe('fixture_r24_f5_drain_50', 'fixture_r24_f5_tok2', {
-        components: [[{ item: 'fixture_r24_f5_ticket', count: 1 }], [{ liquid: 'diesel', volumeMicrolitres: 50 }]],
+        components: [
+          [{ item: 'fixture_r24_f5_tok1', count: 1 }],
+          [{ item: 'fixture_r24_f5_ticket', count: 1 }],
+          [{ liquid: 'diesel', volumeMicrolitres: 50 }],
+        ],
       }),
     );
     putRecipe(
       registry,
       plainRecipe('fixture_r24_f5_drain_40', 'fixture_r24_f5_tok2', {
-        components: [[{ item: 'fixture_r24_f5_ticket', count: 1 }], [{ liquid: 'diesel', volumeMicrolitres: 40 }]],
+        components: [
+          [{ item: 'fixture_r24_f5_tok1', count: 1 }],
+          [{ item: 'fixture_r24_f5_ticket', count: 1 }],
+          [{ liquid: 'diesel', volumeMicrolitres: 40 }],
+        ],
       }),
     );
     putRecipe(
@@ -34729,11 +34740,7 @@ describe('runtime-faithful capability validation', () => {
       plainRecipe('fixture_r24_f5_step2', 'fixture_r24_f5_out', {
         timeGameMinutes: gameMinutes(10),
         skills: { crafting: 0 },
-        components: [
-          [{ item: 'fixture_r24_f5_tok1', count: 1 }],
-          [{ item: 'fixture_r24_f5_tok2', count: 1 }],
-          [{ item: 'fixture_r24_f5_recv_a', count: 1 }],
-        ],
+        components: [[{ item: 'fixture_r24_f5_tok2', count: 1 }], [{ item: 'fixture_r24_f5_recv_a', count: 1 }]],
       }),
     );
     registry.templates.set('fixture_r24_f5_tpl', {
@@ -34842,6 +34849,7 @@ describe('runtime-faithful capability validation', () => {
     putItem(registry, materialItem('fixture_r24_f7_ticket_100'));
     putItem(registry, materialItem('fixture_r24_f7_ticket_50'));
     putItem(registry, materialItem('fixture_r24_f7_tok_d'));
+    putItem(registry, materialItem('fixture_r24_f7_tok_d50'));
     putItem(registry, materialItem('fixture_r24_f7_tok_a'));
     putItem(registry, materialItem('fixture_r24_f7_out_b'));
     putItem(registry, materialItem('fixture_r24_f7_out_e'));
@@ -34897,8 +34905,22 @@ describe('runtime-faithful capability validation', () => {
     );
     putRecipe(
       registry,
-      plainRecipe('fixture_r24_f7_drain_50', 'fixture_r24_f7_tok_d', {
-        components: [[{ item: 'fixture_r24_f7_ticket_50', count: 1 }], [{ liquid: 'diesel', volumeMicrolitres: 50 }]],
+      plainRecipe('fixture_r24_f7_drain_50', 'fixture_r24_f7_tok_d50', {
+        components: [
+          [{ item: 'fixture_r24_f7_tok_a', count: 1 }],
+          [{ item: 'fixture_r24_f7_ticket_50', count: 1 }],
+          [{ liquid: 'diesel', volumeMicrolitres: 50 }],
+        ],
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_r24_f7_drain_40', 'fixture_r24_f7_tok_d50', {
+        components: [
+          [{ item: 'fixture_r24_f7_tok_a', count: 1 }],
+          [{ item: 'fixture_r24_f7_ticket_50', count: 1 }],
+          [{ liquid: 'diesel', volumeMicrolitres: 40 }],
+        ],
       }),
     );
     putRecipe(
@@ -34927,6 +34949,14 @@ describe('runtime-faithful capability validation', () => {
         timeGameMinutes: gameMinutes(10),
         skills: { crafting: 0 },
         components: [[{ item: 'fixture_r24_f7_tok_a', count: 1 }], [{ item: 'fixture_r24_f7_rep_sealed', count: 1 }]],
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_r24_f7_spend_empty_redrain', 'fixture_r24_f7_out_e', {
+        timeGameMinutes: gameMinutes(10),
+        skills: { crafting: 0 },
+        components: [[{ item: 'fixture_r24_f7_tok_d50', count: 1 }], [{ item: 'fixture_r24_f7_rep_sealed', count: 1 }]],
       }),
     );
     registry.templates.set('fixture_r24_f7_tpl', {
@@ -34983,29 +35013,45 @@ describe('runtime-faithful capability validation', () => {
     expect(twoTickets.executableRecipes.has('fixture_r24_f7_spend_empty')).toBe(true);
     expect(twoTickets.skills.get('crafting') ?? 0).toBeGreaterThanOrEqual(1);
 
-    // Symmetric re-drain check: refilling with 50 uL and draining 50 uL re-credits freedSealedEmpty so spend_empty succeeds.
+    // Symmetric re-drain check: offload_50 must run before drain_50 (gated by tok_a), and drain_50 must re-credit
+    // freedSealedEmpty before spend_empty_redrain (gated by tok_d50).
     const redrainScope = new Set([
       'fixture_r24_f7_make_rep',
       'fixture_r24_f7_drain_100',
-      'fixture_r24_f7_drain_50',
       'fixture_r24_f7_offload_50',
-      'fixture_r24_f7_spend_empty',
+      'fixture_r24_f7_drain_50',
+      'fixture_r24_f7_spend_empty_redrain',
+    ]);
+    const redrainKit = pileKit([
+      { id: 't1', item: 'fixture_r24_f7_ticket_100', count: 1 },
+      { id: 't2', item: 'fixture_r24_f7_ticket_50', count: 1 },
+      { id: 'j', item: 'fixture_r24_f7_jug_50', count: 1 },
     ]);
     const redrain = checkStartReachability(
       registry,
-      minimalStart('r24_f7_redrain', 'site_r24_f7', {
-        recipes: [...redrainScope],
-        kit: pileKit([
-          { id: 't1', item: 'fixture_r24_f7_ticket_100', count: 1 },
-          { id: 't2', item: 'fixture_r24_f7_ticket_50', count: 1 },
-          { id: 'j', item: 'fixture_r24_f7_jug_50', count: 1 },
-        ]),
-      }),
+      minimalStart('r24_f7_redrain', 'site_r24_f7', { recipes: [...redrainScope], kit: redrainKit }),
       { sites: new Set(['site_r24_f7']), recipes: redrainScope },
     );
     expect(redrain.unproven).toEqual([]);
-    expect(redrain.executableRecipes.has('fixture_r24_f7_spend_empty')).toBe(true);
+    expect(redrain.executableRecipes.has('fixture_r24_f7_spend_empty_redrain')).toBe(true);
     expect(redrain.skills.get('crafting') ?? 0).toBeGreaterThanOrEqual(1);
+
+    // Negative control: draining only 40 uL of the 50 uL refilled copy leaves it non-empty, so spend_empty_redrain fails.
+    const redrainShortScope = new Set([
+      'fixture_r24_f7_make_rep',
+      'fixture_r24_f7_drain_100',
+      'fixture_r24_f7_offload_50',
+      'fixture_r24_f7_drain_40',
+      'fixture_r24_f7_spend_empty_redrain',
+    ]);
+    const redrainShort = checkStartReachability(
+      registry,
+      minimalStart('r24_f7_redrain_short', 'site_r24_f7', { recipes: [...redrainShortScope], kit: redrainKit }),
+      { sites: new Set(['site_r24_f7']), recipes: redrainShortScope },
+    );
+    expect(redrainShort.unproven).toEqual([]);
+    expect(redrainShort.executableRecipes.has('fixture_r24_f7_spend_empty_redrain')).toBe(false);
+    expect(redrainShort.skills.get('crafting') ?? 0).toBe(0);
   });
 
   it('branches across distinct embedded donor profiles when allocating overflow into empty sealed vessels', () => {
@@ -35137,5 +35183,1289 @@ describe('runtime-faithful capability validation', () => {
     expect(low.unproven).toEqual([]);
     expect(low.executableRecipes.has('fixture_r24_f8_use_gas_100')).toBe(false);
     expect(low.skills.get('crafting') ?? 0).toBe(0);
+  });
+
+  it('keeps fuel in a tank whose filler was removed unspendable even when another empty compatible tank is accessible', () => {
+    const registry = fresh();
+    setProgression(registry, { practicePerLevel: 10, attributes: undefined });
+    const { car, wheelItem, bareFit, vehBase, tankFillerFit } = fixtureLightVehicleKit(registry, 'fixture_r25_f1_mnt');
+    const cleanEngineFit = car.fittings.find(
+      (f) => registry.items.get(f.part)?.vehicle?.engine?.fuel !== undefined && f.behind === undefined,
+    )!;
+    const fuel = registry.items.get(cleanEngineFit.part)!.vehicle!.engine!.fuel!;
+    const fillerAFitBase = tankFillerFit('tank_a', { id: 'filler_a' });
+    const fillerBFitBase = tankFillerFit('tank_b', { id: 'filler_b' });
+    const baseFillerDef = registry.items.get(fillerAFitBase.part)!;
+    const fillerCap = baseFillerDef.vehicle!.capabilities[0]!;
+    const rawFillerModel = registry.models.get(baseFillerDef.model!)!;
+    const wheelModel = registry.models.get(wheelItem.model!)!;
+    registry.models.set('fixture_r25_f1_filler_model', {
+      ...structuredClone(wheelModel),
+      id: 'fixture_r25_f1_filler_model',
+      fillers: structuredClone(rawFillerModel.fillers),
+    });
+    registry.vehicleMounts.set('fixture_r25_f1_filler_mnt', {
+      id: 'fixture_r25_f1_filler_mnt',
+      name: 'fixture_r25_f1_filler_mnt',
+      capability: fillerCap,
+    });
+    registry.items.set('fixture_r25_f1_filler_a', {
+      ...structuredClone(baseFillerDef),
+      id: 'fixture_r25_f1_filler_a',
+      model: 'fixture_r25_f1_filler_model',
+      vehicle: { ...structuredClone(baseFillerDef.vehicle!), mount: 'fixture_r25_f1_filler_mnt' },
+    });
+    registry.items.set('fixture_r25_f1_filler_b', {
+      ...structuredClone(baseFillerDef),
+      id: 'fixture_r25_f1_filler_b',
+      model: 'fixture_r25_f1_filler_model',
+      vehicle: { ...structuredClone(baseFillerDef.vehicle!), mount: undefined },
+    });
+    registry.items.set('fixture_r25_f1_tank_full', {
+      ...wheelItem,
+      id: 'fixture_r25_f1_tank_full',
+      vehicle: { ...vehBase, mount: undefined, capabilities: ['fuel'], group: undefined },
+      vessel: {
+        capacityMicrolitres: 100,
+        accepts: [fuel],
+        initialContents: { kind: 'filled', liquid: fuel, volumeMicrolitres: 100 },
+      },
+    });
+    registry.items.set('fixture_r25_f1_tank_empty', {
+      ...wheelItem,
+      id: 'fixture_r25_f1_tank_empty',
+      vehicle: { ...vehBase, mount: undefined, capabilities: ['fuel'], group: undefined },
+      vessel: {
+        capacityMicrolitres: 100,
+        accepts: [fuel],
+        initialContents: { kind: 'empty' },
+      },
+    });
+    putItem(
+      registry,
+      materialItem('fixture_r25_f1_wrench', {
+        category: 'tool',
+        tool: { qualities: { fixturer25f1wrench: 1 } },
+      }),
+    );
+    putItem(
+      registry,
+      materialItem('fixture_r25_f1_can', {
+        vessel: {
+          capacityMicrolitres: 100,
+          accepts: [fuel],
+          initialContents: { kind: 'empty' },
+          pour: { incrementMicrolitres: 1, microlitresPerSimSecond: 100 },
+        },
+      }),
+    );
+    putItem(registry, materialItem('fixture_r25_f1_out'));
+    putVehicleBlueprint(registry, {
+      ...car,
+      id: 'fixture_r25_f1_bp',
+      fittings: [
+        { ...cleanEngineFit, id: 'eng', supportedBy: [] },
+        { ...bareFit, id: 'tank_a', part: 'fixture_r25_f1_tank_full', supportedBy: [], service: undefined },
+        { ...bareFit, id: 'tank_b', part: 'fixture_r25_f1_tank_empty', supportedBy: [], service: undefined },
+        {
+          ...fillerAFitBase,
+          id: 'filler_a',
+          part: 'fixture_r25_f1_filler_a',
+          service: {
+            mount: 'fixture_r25_f1_filler_mnt',
+            timeGameMinutes: gameMinutes(1),
+            qualities: { fixturer25f1wrench: 1 },
+          },
+        },
+        {
+          ...fillerBFitBase,
+          id: 'filler_b',
+          part: 'fixture_r25_f1_filler_b',
+          service: undefined,
+        },
+      ],
+    });
+    expect(vehicleContentIssues(registry)).toEqual([]);
+    expect(
+      vehicleFittingPlan(registry, { blueprint: 'fixture_r25_f1_bp' }).find((f) => f.id === 'filler_a')?.removable,
+    ).toBe(true);
+
+    putRecipe(
+      registry,
+      plainRecipe('fixture_r25_f1_make_can', 'fixture_r25_f1_can', {
+        components: [[{ item: 'fixture_r25_f1_filler_a', count: 1 }]],
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_r25_f1_use_fuel', 'fixture_r25_f1_out', {
+        timeGameMinutes: gameMinutes(10),
+        skills: { crafting: 0 },
+        components: [[{ liquid: fuel, volumeMicrolitres: 100 }]],
+      }),
+    );
+    registry.templates.set('fixture_r25_f1_tpl', {
+      id: 'fixture_r25_f1_tpl',
+      lootContext: fixtureLootContext(),
+      size: [1, 1, 1],
+      layers: [['B']],
+      palette: { B: { furniture: 'fixture_box' } },
+    });
+    putValidLayout(
+      registry,
+      simpleLayout('site_r25_f1', 'fixture_r25_f1_tpl', {
+        bounds: { x0: 0, z0: 0, x1: 24, z1: 24 },
+        vehicles: [{ blueprint: 'fixture_r25_f1_bp', placementKey: 'v_r25_f1', position: [12, 0.5, 12], facing: 'n' }],
+      }),
+    );
+
+    const scope = new Set(['fixture_r25_f1_make_can', 'fixture_r25_f1_use_fuel']);
+    // Negative: obtaining the sole loose pourable can consumes tankA's sole filler, so tankA's 100 uL fuel cannot
+    // borrow tankB's accessible capacity.
+    const blocked = checkStartReachability(
+      registry,
+      minimalStart('r25_f1_blocked', 'site_r25_f1', {
+        recipes: [...scope],
+        kit: pileKit([{ id: 'w', item: 'fixture_r25_f1_wrench', count: 1 }]),
+      }),
+      { sites: new Set(['site_r25_f1']), recipes: scope },
+    );
+    expect(blocked.unproven).toEqual([]);
+    expect(blocked.executableRecipes.has('fixture_r25_f1_use_fuel')).toBe(false);
+    expect(blocked.skills.get('crafting') ?? 0).toBe(0);
+
+    // Positive control: starting with the loose can keeps tankA's filler intact, so its 100 uL fuel is spendable.
+    const ok = checkStartReachability(
+      registry,
+      minimalStart('r25_f1_ok', 'site_r25_f1', {
+        recipes: [...scope],
+        kit: pileKit([
+          { id: 'w', item: 'fixture_r25_f1_wrench', count: 1 },
+          { id: 'c', item: 'fixture_r25_f1_can', count: 1 },
+        ]),
+      }),
+      { sites: new Set(['site_r25_f1']), recipes: scope },
+    );
+    expect(ok.unproven).toEqual([]);
+    expect(ok.executableRecipes.has('fixture_r25_f1_use_fuel')).toBe(true);
+    expect(ok.skills.get('crafting') ?? 0).toBeGreaterThanOrEqual(1);
+  });
+
+  it('prevents repeated identical vehicles from lending fillers across copies or bypassing peel order', () => {
+    const registry = fresh();
+    setProgression(registry, { practicePerLevel: 10, attributes: undefined });
+    const { car, wheelItem, bareFit, vehBase, mountId, tankFillerFit } = fixtureLightVehicleKit(
+      registry,
+      'fixture_r25_f2_cov_mnt',
+    );
+    const cleanEngineFit = car.fittings.find(
+      (f) => registry.items.get(f.part)?.vehicle?.engine?.fuel !== undefined && f.behind === undefined,
+    )!;
+    const fuel = registry.items.get(cleanEngineFit.part)!.vehicle!.engine!.fuel!;
+    const fillerFitBase = tankFillerFit('tank1', { id: 'filler1' });
+    const baseFillerDef = registry.items.get(fillerFitBase.part)!;
+    const fillerCap = baseFillerDef.vehicle!.capabilities[0]!;
+    const rawFillerModel = registry.models.get(baseFillerDef.model!)!;
+    const wheelModel = registry.models.get(wheelItem.model!)!;
+    registry.models.set('fixture_r25_f2_filler_model', {
+      ...structuredClone(wheelModel),
+      id: 'fixture_r25_f2_filler_model',
+      fillers: structuredClone(rawFillerModel.fillers),
+    });
+    registry.vehicleMounts.set('fixture_r25_f2_filler_mnt', {
+      id: 'fixture_r25_f2_filler_mnt',
+      name: 'fixture_r25_f2_filler_mnt',
+      capability: fillerCap,
+    });
+    registry.items.set('fixture_r25_f2_cover', {
+      ...wheelItem,
+      id: 'fixture_r25_f2_cover',
+      vehicle: {
+        ...vehBase,
+        mount: mountId,
+        capabilities: ['light'],
+        group: undefined,
+        sites: { upper: 'Upper slot' },
+      },
+    });
+    registry.items.set('fixture_r25_f2_filler', {
+      ...structuredClone(baseFillerDef),
+      id: 'fixture_r25_f2_filler',
+      model: 'fixture_r25_f2_filler_model',
+      vehicle: { ...structuredClone(baseFillerDef.vehicle!), mount: 'fixture_r25_f2_filler_mnt' },
+    });
+    registry.items.set('fixture_r25_f2_tank', {
+      ...wheelItem,
+      id: 'fixture_r25_f2_tank',
+      vehicle: { ...vehBase, mount: undefined, capabilities: ['fuel'], group: undefined },
+      vessel: {
+        capacityMicrolitres: 100,
+        accepts: [fuel],
+        initialContents: { kind: 'filled', liquid: fuel, volumeMicrolitres: 100 },
+      },
+    });
+    putItem(
+      registry,
+      materialItem('fixture_r25_f2_wrench', {
+        category: 'tool',
+        tool: { qualities: { fixturer25f2wrench: 1 } },
+      }),
+    );
+    putItem(
+      registry,
+      materialItem('fixture_r25_f2_filler_tool', {
+        category: 'tool',
+        tool: { qualities: { fixturer25f2ftool: 1 } },
+      }),
+    );
+    putItem(
+      registry,
+      materialItem('fixture_r25_f2_can', {
+        vessel: {
+          capacityMicrolitres: 200,
+          accepts: [fuel],
+          initialContents: { kind: 'empty' },
+          pour: { incrementMicrolitres: 1, microlitresPerSimSecond: 100 },
+        },
+      }),
+    );
+    putItem(registry, materialItem('fixture_r25_f2_out'));
+
+    const registerBp = (id: string, fillerSupportedBy: readonly string[], fillerBehind?: string) =>
+      putVehicleBlueprint(registry, {
+        ...car,
+        id,
+        fittings: [
+          { ...cleanEngineFit, id: 'eng', supportedBy: [] },
+          {
+            ...bareFit,
+            id: 'cov1',
+            part: 'fixture_r25_f2_cover',
+            supportedBy: [],
+            service: {
+              mount: mountId,
+              timeGameMinutes: gameMinutes(1),
+              qualities: { fixturer25f2wrench: 1 },
+            },
+          },
+          {
+            ...bareFit,
+            id: 'tank1',
+            part: 'fixture_r25_f2_tank',
+            behind: 'cov1',
+            supportedBy: [],
+            service: undefined,
+          },
+          {
+            ...fillerFitBase,
+            id: 'filler1',
+            part: 'fixture_r25_f2_filler',
+            ...(fillerBehind === undefined ? {} : { behind: fillerBehind }),
+            supportedBy: [...fillerSupportedBy],
+            ...(fillerSupportedBy.length > 0 ? { site: { provider: 'fixture_r25_f2_cover', key: 'upper' } } : {}),
+            service: {
+              mount: 'fixture_r25_f2_filler_mnt',
+              timeGameMinutes: gameMinutes(1),
+              qualities: { fixturer25f2ftool: 1 },
+            },
+          },
+        ],
+      });
+    // Physically incompatible: removing cov1 requires peeling filler1 first on the same vehicle copy.
+    registerBp('fixture_r25_f2_bp_blocked', ['cov1']);
+    // Compatible control: filler1 is independent of cov1.
+    registerBp('fixture_r25_f2_bp_indep', []);
+    // Blocker-pair check: filler1 is behind cov1, so peeling 1 cov1 + 1 filler1 on 2 copies must leave 0 accessible.
+    registerBp('fixture_r25_f2_bp_behind', [], 'cov1');
+    expect(vehicleContentIssues(registry)).toEqual([]);
+    expect(
+      vehicleFittingPlan(registry, { blueprint: 'fixture_r25_f2_bp_blocked' }).find((f) => f.id === 'cov1')?.blockedBy,
+    ).toContain('filler1');
+    const behindPlan = vehicleFittingPlan(registry, { blueprint: 'fixture_r25_f2_bp_behind' });
+    const behindTank = behindPlan.find((f) => f.id === 'tank1')!;
+    const behindOwner = behindTank.fillerOwners!.find((o) => o.ownerId === 'filler1')!;
+    expect(
+      maxAccessibleTankCopiesForOwner({
+        plan: behindPlan,
+        fit: behindTank,
+        owner: behindOwner,
+        vCount: 2,
+        getMountedCount: (fitId) => (fitId === 'filler1' ? 1 : 2),
+        getCoverMountedCount: (coverId) => (coverId === 'cov1' ? 1 : 2),
+      }),
+    ).toBe(0);
+    expect(
+      maxAccessibleTankCopiesForOwner({
+        plan: behindPlan,
+        fit: behindTank,
+        owner: behindOwner,
+        vCount: 2,
+        getMountedCount: (fitId) => (fitId === 'filler1' ? 1 : 2),
+        getCoverMountedCount: (coverId) => (coverId === 'cov1' ? 0 : 2),
+      }),
+    ).toBe(1);
+
+    putRecipe(
+      registry,
+      plainRecipe('fixture_r25_f2_make_wrench', 'fixture_r25_f2_wrench', {
+        components: [[{ item: 'fixture_r25_f2_filler', count: 1 }]],
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_r25_f2_use_100', 'fixture_r25_f2_out', {
+        timeGameMinutes: gameMinutes(10),
+        skills: { crafting: 0 },
+        components: [[{ liquid: fuel, volumeMicrolitres: 100 }]],
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_r25_f2_use_200', 'fixture_r25_f2_out', {
+        timeGameMinutes: gameMinutes(10),
+        skills: { crafting: 0 },
+        components: [[{ liquid: fuel, volumeMicrolitres: 200 }]],
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_r25_f2_use_200_and_filler', 'fixture_r25_f2_out', {
+        timeGameMinutes: gameMinutes(10),
+        skills: { crafting: 0 },
+        components: [[{ liquid: fuel, volumeMicrolitres: 200 }], [{ item: 'fixture_r25_f2_filler', count: 1 }]],
+      }),
+    );
+    registry.templates.set('fixture_r25_f2_tpl', {
+      id: 'fixture_r25_f2_tpl',
+      lootContext: fixtureLootContext(),
+      size: [1, 1, 1],
+      layers: [['B']],
+      palette: { B: { furniture: 'fixture_box' } },
+    });
+    const makePairSite = (siteId: string, blueprint: string) =>
+      putValidLayout(
+        registry,
+        simpleLayout(siteId, 'fixture_r25_f2_tpl', {
+          bounds: { x0: 0, z0: 0, x1: 32, z1: 32 },
+          vehicles: [
+            { blueprint, placementKey: `${siteId}_v1`, position: [10, 0.5, 16], facing: 'n' },
+            { blueprint, placementKey: `${siteId}_v2`, position: [22, 0.5, 16], facing: 'n' },
+          ],
+        }),
+      );
+    makePairSite('site_r25_f2_blocked', 'fixture_r25_f2_bp_blocked');
+    makePairSite('site_r25_f2_indep', 'fixture_r25_f2_bp_indep');
+
+    const baseTools = pileKit([
+      { id: 'w', item: 'fixture_r25_f2_wrench', count: 1 },
+      { id: 'ft', item: 'fixture_r25_f2_filler_tool', count: 1 },
+      { id: 'c', item: 'fixture_r25_f2_can', count: 1 },
+    ]);
+
+    // Negative: two identical vehicles with filler1 supported by cov1 cannot lend vehicle 2's filler to vehicle 1's tank.
+    const scope100 = new Set(['fixture_r25_f2_use_100']);
+    const blocked = checkStartReachability(
+      registry,
+      minimalStart('r25_f2_blocked', 'site_r25_f2_blocked', { recipes: [...scope100], kit: baseTools }),
+      { sites: new Set(['site_r25_f2_blocked']), recipes: scope100 },
+    );
+    expect(blocked.unproven).toEqual([]);
+    expect(blocked.executableRecipes.has('fixture_r25_f2_use_100')).toBe(false);
+    expect(blocked.skills.get('crafting') ?? 0).toBe(0);
+
+    // Positive control: when filler1 is independent of cov1, both vehicles' tanks open cleanly (200 uL + peeled filler).
+    const scope200Plus = new Set(['fixture_r25_f2_use_200_and_filler']);
+    const indepBoth = checkStartReachability(
+      registry,
+      minimalStart('r25_f2_indep_both', 'site_r25_f2_indep', { recipes: [...scope200Plus], kit: baseTools }),
+      { sites: new Set(['site_r25_f2_indep']), recipes: scope200Plus },
+    );
+    expect(indepBoth.unproven).toEqual([]);
+    expect(indepBoth.executableRecipes.has('fixture_r25_f2_use_200_and_filler')).toBe(true);
+    expect(indepBoth.skills.get('crafting') ?? 0).toBeGreaterThanOrEqual(1);
+
+    // Temporal peel-order check: when one filler1 must be peeled BEFORE crafting the cover wrench, only 1 vehicle still
+    // has its filler when cov1 is peeled, so 100 uL succeeds while 200 uL fails.
+    const orderScope = new Set(['fixture_r25_f2_make_wrench', 'fixture_r25_f2_use_100', 'fixture_r25_f2_use_200']);
+    const noWrenchKit = pileKit([
+      { id: 'ft', item: 'fixture_r25_f2_filler_tool', count: 1 },
+      { id: 'c', item: 'fixture_r25_f2_can', count: 1 },
+    ]);
+    const ordered = checkStartReachability(
+      registry,
+      minimalStart('r25_f2_ordered', 'site_r25_f2_indep', { recipes: [...orderScope], kit: noWrenchKit }),
+      { sites: new Set(['site_r25_f2_indep']), recipes: orderScope },
+    );
+    expect(ordered.unproven).toEqual([]);
+    expect(ordered.executableRecipes.has('fixture_r25_f2_use_100')).toBe(true);
+    expect(ordered.executableRecipes.has('fixture_r25_f2_use_200')).toBe(false);
+  });
+
+  it('enumerates mixed finite and unbounded overflow assignments and enforces overflow search budget without slack blowup', () => {
+    const sigOf = (allocs: readonly { readonly holderId: string; readonly volumeMicrolitres: number }[]) =>
+      allocs
+        .map((a) => `${a.holderId}:${a.volumeMicrolitres}`)
+        .sort()
+        .join(',');
+
+    // R25 #3 unit check: demand 150 with infinite-cap genBurn (prio 50) + finite sealed can_100 (prio 10)
+    // must enumerate BOTH pure burn [genBurn:150] AND mixed [can_100:100, genBurn:50].
+    const mixed = findConcreteLiquidOverflowAssignments({
+      demands: new Map([['diesel', 150]]),
+      holders: [
+        { id: 'genBurn:g1', capacity: Number.POSITIVE_INFINITY, count: 1, accepts: ['diesel'], priority: 50 },
+        { id: 'nonPour:can_100', capacity: 100, count: 1, accepts: ['diesel'], priority: 10 },
+      ],
+    });
+    expect(mixed.ok).toBe(true);
+    expect(mixed.unproven).toBe(false);
+    const mixedSigs = mixed.assignments.map(sigOf);
+    expect(mixedSigs).toContain('genBurn:g1:150');
+    expect(mixedSigs).toContain('genBurn:g1:50,nonPour:can_100:100');
+
+    // R25 #4 unit check 1: cap-1 holder with 1M copies + cap-1M holder on demand 1 must not inflate slack or spin.
+    const noSlackBlowup = findConcreteLiquidOverflowAssignments({
+      demands: new Map([['diesel', 1]]),
+      holders: [
+        { id: 'tiny', capacity: 1, count: 1_000_000, accepts: ['diesel'], priority: 20 },
+        { id: 'huge', capacity: 1_000_000, count: 1, accepts: ['diesel'], priority: 10 },
+      ],
+    });
+    expect(noSlackBlowup.ok).toBe(true);
+    expect(noSlackBlowup.unproven).toBe(false);
+    expect(noSlackBlowup.assignments.map(sigOf)).toContain('tiny:1');
+    expect(noSlackBlowup.assignments.map(sigOf)).toContain('huge:1');
+
+    // R25 #4 unit check 2: adversarial large search respects node budget and flags unproven rather than spinning.
+    const budgeted = findConcreteLiquidOverflowAssignments({
+      demands: new Map([['diesel', 10_000]]),
+      holders: [
+        { id: 'a', capacity: 1, count: 10_000, accepts: ['diesel'], priority: 20 },
+        { id: 'b', capacity: 1, count: 10_000, accepts: ['diesel'], priority: 10 },
+      ],
+      maxAssignments: 10_000,
+    });
+    expect(budgeted.ok).toBe(true);
+    expect(budgeted.unproven).toBe(true);
+    expect(budgeted.assignments.length).toBeLessThan(10_000);
+
+    // R25 #3 end-to-end constructive + skill check: standing generator burns 50 uL while saving 100 uL in a sealed can.
+    const registry = fresh();
+    setProgression(registry, { practicePerLevel: 10, attributes: undefined });
+    const baseGenDev = [...baseline.powerDevices.values()]
+      .filter((d) => d.kind === 'generator')
+      .find((d) => d.tank !== undefined)!;
+    const fuel = baseGenDev.tank!.liquid;
+    putPowerDevice(registry, {
+      ...structuredClone(baseGenDev),
+      id: 'fixture_r25_f3_gdev',
+      tank: { liquid: fuel, capacityLitres: 1 },
+    });
+    putFurniture(registry, {
+      ...registry.furniture.get('fixture_box')!,
+      id: 'fixture_r25_f3_gen',
+      power: { device: 'fixture_r25_f3_gdev', fuelLitres: 0, enabled: true },
+    });
+    putItem(registry, materialItem('fixture_r25_f3_tok1'));
+    putItem(registry, materialItem('fixture_r25_f3_out'));
+    putItem(
+      registry,
+      materialItem('fixture_r25_f3_jug_150', {
+        vessel: {
+          capacityMicrolitres: 150,
+          accepts: [fuel],
+          initialContents: { kind: 'filled', liquid: fuel, volumeMicrolitres: 150 },
+          pour: { incrementMicrolitres: 1, microlitresPerSimSecond: 100 },
+        },
+      }),
+    );
+    putItem(
+      registry,
+      materialItem('fixture_r25_f3_can_100', {
+        vessel: { capacityMicrolitres: 100, accepts: [fuel], initialContents: { kind: 'empty' } },
+      }),
+    );
+    putItem(
+      registry,
+      materialItem('fixture_r25_f3_can_50', {
+        vessel: { capacityMicrolitres: 50, accepts: [fuel], initialContents: { kind: 'empty' } },
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_r25_f3_step1', 'fixture_r25_f3_tok1', {
+        components: [[{ item: 'fixture_r25_f3_jug_150', count: 1 }]],
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_r25_f3_step2', 'fixture_r25_f3_out', {
+        timeGameMinutes: gameMinutes(10),
+        skills: { crafting: 0 },
+        components: [[{ item: 'fixture_r25_f3_tok1', count: 1 }], [{ liquid: fuel, volumeMicrolitres: 100 }]],
+      }),
+    );
+    registry.templates.set('fixture_r25_f3_tpl', {
+      id: 'fixture_r25_f3_tpl',
+      lootContext: fixtureLootContext(),
+      size: [1, 1, 1],
+      layers: [['G']],
+      palette: { G: { furniture: 'fixture_r25_f3_gen' } },
+    });
+    putValidLayout(registry, simpleLayout('site_r25_f3', 'fixture_r25_f3_tpl'));
+    const scope = new Set(['fixture_r25_f3_step1', 'fixture_r25_f3_step2']);
+
+    const saved100 = checkStartReachability(
+      registry,
+      minimalStart('r25_f3_ok', 'site_r25_f3', {
+        recipes: [...scope],
+        kit: pileKit([
+          { id: 'j', item: 'fixture_r25_f3_jug_150', count: 1 },
+          { id: 'c', item: 'fixture_r25_f3_can_100', count: 1 },
+        ]),
+      }),
+      { sites: new Set(['site_r25_f3']), recipes: scope },
+    );
+    expect(saved100.unproven).toEqual([]);
+    expect(saved100.executableRecipes.has('fixture_r25_f3_step2')).toBe(true);
+    expect(saved100.skills.get('crafting') ?? 0).toBeGreaterThanOrEqual(1);
+
+    // Negative control: with only a 50 uL sealed receiver, 100 uL cannot be preserved across step1.
+    const only50 = checkStartReachability(
+      registry,
+      minimalStart('r25_f3_short', 'site_r25_f3', {
+        recipes: [...scope],
+        kit: pileKit([
+          { id: 'j', item: 'fixture_r25_f3_jug_150', count: 1 },
+          { id: 'c', item: 'fixture_r25_f3_can_50', count: 1 },
+        ]),
+      }),
+      { sites: new Set(['site_r25_f3']), recipes: scope },
+    );
+    expect(only50.unproven).toEqual([]);
+    expect(only50.executableRecipes.has('fixture_r25_f3_step2')).toBe(false);
+    expect(only50.skills.get('crafting') ?? 0).toBe(0);
+  });
+
+  it('allows initially filled self-burning non-pourable lamps to burn their initial fuel first and then absorb overflow', () => {
+    const registry = fresh();
+    setProgression(registry, { practicePerLevel: 10, attributes: undefined });
+    const baseFireLight = [...baseline.items.values()].find(
+      (i) => i.light?.liquidFuel !== undefined && i.light.burning?.ignition === 'firestarter',
+    )!;
+    const { burning: _noFire, ...selfIgniteLight } = structuredClone(baseFireLight.light!);
+    const nonBurnLiq = [...baseline.liquids.keys()].find((l) => l !== 'diesel' && l !== 'gasoline')!;
+
+    putItem(registry, {
+      ...structuredClone(baseFireLight),
+      id: 'fixture_r25_f5_lamp_self',
+      vessel: {
+        capacityMicrolitres: 50,
+        accepts: ['diesel', 'gasoline'],
+        initialContents: { kind: 'filled', liquid: 'diesel', volumeMicrolitres: 50 },
+      },
+      light: {
+        ...selfIgniteLight,
+        liquidFuel: { ...structuredClone(baseFireLight.light!.liquidFuel!), accepts: ['diesel', 'gasoline'] },
+      },
+      disassembly: undefined,
+      salvage: undefined,
+    });
+    putItem(registry, {
+      ...structuredClone(baseFireLight),
+      id: 'fixture_r25_f5_lamp_water',
+      vessel: {
+        capacityMicrolitres: 50,
+        accepts: ['diesel', 'gasoline', nonBurnLiq],
+        initialContents: { kind: 'filled', liquid: nonBurnLiq, volumeMicrolitres: 50 },
+      },
+      light: {
+        ...selfIgniteLight,
+        liquidFuel: { ...structuredClone(baseFireLight.light!.liquidFuel!), accepts: ['diesel', 'gasoline'] },
+      },
+      disassembly: undefined,
+      salvage: undefined,
+    });
+    putItem(registry, {
+      ...structuredClone(baseFireLight),
+      id: 'fixture_r25_f5_lamp_fire',
+      vessel: {
+        capacityMicrolitres: 50,
+        accepts: ['diesel'],
+        initialContents: { kind: 'filled', liquid: 'diesel', volumeMicrolitres: 50 },
+      },
+      light: {
+        ...structuredClone(baseFireLight.light!),
+        liquidFuel: { ...structuredClone(baseFireLight.light!.liquidFuel!), accepts: ['diesel'] },
+      },
+      disassembly: undefined,
+      salvage: undefined,
+    });
+    putItem(
+      registry,
+      materialItem('fixture_r25_f5_jug_diesel', {
+        vessel: {
+          capacityMicrolitres: 50,
+          accepts: ['diesel'],
+          initialContents: { kind: 'filled', liquid: 'diesel', volumeMicrolitres: 50 },
+          pour: { incrementMicrolitres: 1, microlitresPerSimSecond: 100 },
+        },
+      }),
+    );
+    putItem(
+      registry,
+      materialItem('fixture_r25_f5_jug_gas', {
+        vessel: {
+          capacityMicrolitres: 50,
+          accepts: ['gasoline'],
+          initialContents: { kind: 'filled', liquid: 'gasoline', volumeMicrolitres: 50 },
+          pour: { incrementMicrolitres: 1, microlitresPerSimSecond: 100 },
+        },
+      }),
+    );
+    putItem(registry, materialItem('fixture_r25_f5_match_1', { igniter: { capacity: 1, perIgnition: 1 } }));
+    putItem(registry, materialItem('fixture_r25_f5_match_2', { igniter: { capacity: 2, perIgnition: 1 } }));
+    putItem(registry, materialItem('fixture_r25_f5_tok'));
+    putItem(registry, materialItem('fixture_r25_f5_out'));
+    putRecipe(
+      registry,
+      plainRecipe('fixture_r25_f5_spend_both', 'fixture_r25_f5_out', {
+        timeGameMinutes: gameMinutes(10),
+        skills: { crafting: 0 },
+        components: [[{ item: 'fixture_r25_f5_jug_diesel', count: 1 }], [{ item: 'fixture_r25_f5_jug_gas', count: 1 }]],
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_r25_f5_spend_one', 'fixture_r25_f5_tok', {
+        timeGameMinutes: gameMinutes(10),
+        skills: { crafting: 0 },
+        components: [[{ item: 'fixture_r25_f5_jug_diesel', count: 1 }]],
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_r25_f5_use_leftover_diesel', 'fixture_r25_f5_out', {
+        timeGameMinutes: gameMinutes(10),
+        skills: { crafting: 0 },
+        components: [[{ item: 'fixture_r25_f5_tok', count: 1 }], [{ liquid: 'diesel', volumeMicrolitres: 50 }]],
+      }),
+    );
+    registry.templates.set('fixture_r25_f5_tpl', {
+      id: 'fixture_r25_f5_tpl',
+      lootContext: fixtureLootContext(),
+      size: [1, 1, 1],
+      layers: [['B']],
+      palette: { B: { furniture: 'fixture_box' } },
+    });
+    putValidLayout(registry, simpleLayout('site_r25_f5', 'fixture_r25_f5_tpl'));
+
+    // Positive: self-igniting lamp filled with burnable diesel empties itself and absorbs both jugs.
+    const bothScope = new Set(['fixture_r25_f5_spend_both']);
+    const selfOk = checkStartReachability(
+      registry,
+      minimalStart('r25_f5_self_ok', 'site_r25_f5', {
+        recipes: [...bothScope],
+        kit: pileKit([
+          { id: 'l', item: 'fixture_r25_f5_lamp_self', count: 1 },
+          { id: 'd', item: 'fixture_r25_f5_jug_diesel', count: 1 },
+          { id: 'g', item: 'fixture_r25_f5_jug_gas', count: 1 },
+        ]),
+      }),
+      { sites: new Set(['site_r25_f5']), recipes: bothScope },
+    );
+    expect(selfOk.unproven).toEqual([]);
+    expect(selfOk.executableRecipes.has('fixture_r25_f5_spend_both')).toBe(true);
+    expect(selfOk.skills.get('crafting') ?? 0).toBeGreaterThanOrEqual(1);
+
+    // Negative 1: lamp filled with non-burnable liquid cannot self-empty to absorb overflow.
+    const waterBlocked = checkStartReachability(
+      registry,
+      minimalStart('r25_f5_water', 'site_r25_f5', {
+        recipes: [...bothScope],
+        kit: pileKit([
+          { id: 'l', item: 'fixture_r25_f5_lamp_water', count: 1 },
+          { id: 'd', item: 'fixture_r25_f5_jug_diesel', count: 1 },
+          { id: 'g', item: 'fixture_r25_f5_jug_gas', count: 1 },
+        ]),
+      }),
+      { sites: new Set(['site_r25_f5']), recipes: bothScope },
+    );
+    expect(waterBlocked.unproven).toEqual([]);
+    expect(waterBlocked.executableRecipes.has('fixture_r25_f5_spend_both')).toBe(false);
+    expect(waterBlocked.skills.get('crafting') ?? 0).toBe(0);
+
+    // Negative 2 & Positive 2: firestarter-gated filled lamp needs 2 ignition cycles (1 to self-empty + 1 for overflow).
+    const oneScope = new Set(['fixture_r25_f5_spend_one']);
+    const oneMatch = checkStartReachability(
+      registry,
+      minimalStart('r25_f5_m1', 'site_r25_f5', {
+        recipes: [...oneScope],
+        kit: pileKit([
+          { id: 'l', item: 'fixture_r25_f5_lamp_fire', count: 1 },
+          { id: 'd', item: 'fixture_r25_f5_jug_diesel', count: 1 },
+          { id: 'm', item: 'fixture_r25_f5_match_1', count: 1 },
+        ]),
+      }),
+      { sites: new Set(['site_r25_f5']), recipes: oneScope },
+    );
+    expect(oneMatch.unproven).toEqual([]);
+    expect(oneMatch.executableRecipes.has('fixture_r25_f5_spend_one')).toBe(false);
+    expect(oneMatch.skills.get('crafting') ?? 0).toBe(0);
+
+    const twoMatches = checkStartReachability(
+      registry,
+      minimalStart('r25_f5_m2', 'site_r25_f5', {
+        recipes: [...oneScope],
+        kit: pileKit([
+          { id: 'l', item: 'fixture_r25_f5_lamp_fire', count: 1 },
+          { id: 'd', item: 'fixture_r25_f5_jug_diesel', count: 1 },
+          { id: 'm', item: 'fixture_r25_f5_match_2', count: 1 },
+        ]),
+      }),
+      { sites: new Set(['site_r25_f5']), recipes: oneScope },
+    );
+    expect(twoMatches.unproven).toEqual([]);
+    expect(twoMatches.executableRecipes.has('fixture_r25_f5_spend_one')).toBe(true);
+    expect(twoMatches.skills.get('crafting') ?? 0).toBeGreaterThanOrEqual(1);
+
+    // Negative 3: burning the initial 50 uL diesel to empty the lamp actually consumes that diesel.
+    const leftoverScope = new Set(['fixture_r25_f5_spend_one', 'fixture_r25_f5_use_leftover_diesel']);
+    const leftover = checkStartReachability(
+      registry,
+      minimalStart('r25_f5_leftover', 'site_r25_f5', {
+        recipes: [...leftoverScope],
+        kit: pileKit([
+          { id: 'l', item: 'fixture_r25_f5_lamp_self', count: 1 },
+          { id: 'd', item: 'fixture_r25_f5_jug_diesel', count: 1 },
+        ]),
+      }),
+      { sites: new Set(['site_r25_f5']), recipes: leftoverScope },
+    );
+    expect(leftover.unproven).toEqual([]);
+    expect(leftover.executableRecipes.has('fixture_r25_f5_spend_one')).toBe(true);
+    expect(leftover.executableRecipes.has('fixture_r25_f5_use_leftover_diesel')).toBe(false);
+  });
+
+  it('debits infinite sealed empty credit and updates donor receiver profiles during embedded liquid recovery', () => {
+    const registry = fresh();
+    setProgression(registry, { practicePerLevel: 10, attributes: undefined });
+    putItem(registry, materialItem('fixture_r25_f6_ticket'));
+    putItem(registry, materialItem('fixture_r25_f6_tok'));
+    putItem(registry, materialItem('fixture_r25_f6_scrap'));
+    putItem(registry, materialItem('fixture_r25_f6_out'));
+    putItem(
+      registry,
+      materialItem('fixture_r25_f6_rep_sealed', {
+        vessel: {
+          capacityMicrolitres: 100,
+          accepts: ['diesel', 'gasoline'],
+          initialContents: { kind: 'filled', liquid: 'diesel', volumeMicrolitres: 100 },
+        },
+      }),
+    );
+    putItem(
+      registry,
+      materialItem('fixture_r25_f6_donor_gas', {
+        disassembly: {
+          timeGameMinutes: gameMinutes(1),
+          skill: 'crafting',
+          yields: [{ item: 'fixture_r25_f6_scrap', count: 1, fractions: ALWAYS_FULL_FRACTIONS, rounding: 'ceil' }],
+          liquidRecovery: { fractions: ALWAYS_FULL_FRACTIONS, rounding: 'floor' },
+        },
+      }),
+    );
+    putRecipe(registry, plainRecipe('fixture_r25_f6_make_rep', 'fixture_r25_f6_rep_sealed', { components: [] }));
+    putRecipe(
+      registry,
+      plainRecipe('fixture_r25_f6_drain_diesel', 'fixture_r25_f6_tok', {
+        components: [[{ item: 'fixture_r25_f6_ticket', count: 1 }], [{ liquid: 'diesel', volumeMicrolitres: 100 }]],
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_r25_f6_use_gas_200', 'fixture_r25_f6_out', {
+        timeGameMinutes: gameMinutes(10),
+        skills: { crafting: 0 },
+        components: [[{ liquid: 'gasoline', volumeMicrolitres: 200 }]],
+      }),
+    );
+    registry.templates.set('fixture_r25_f6_tpl', {
+      id: 'fixture_r25_f6_tpl',
+      lootContext: fixtureLootContext(),
+      size: [1, 1, 1],
+      layers: [['B']],
+      palette: { B: { furniture: 'fixture_box' } },
+    });
+    putValidLayout(
+      registry,
+      simpleLayout('site_r25_f6_credit', 'fixture_r25_f6_tpl', {
+        buildings: [
+          {
+            template: 'fixture_r25_f6_tpl',
+            position: [1, 0, 1],
+            rotation: 0,
+            fixedLoot: [
+              {
+                at: [0, 0, 0],
+                items: [
+                  {
+                    item: 'fixture_r25_f6_donor_gas',
+                    count: 2,
+                    craftedLiquids: [{ liquid: 'gasoline', volumeMicrolitres: 200 }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+
+    // Subcase A: recovering 2x 100 uL gasoline into a replenishing sealed vessel requires 2 freed empty credits, not 1.
+    const creditScope = new Set([
+      'fixture_r25_f6_make_rep',
+      'fixture_r25_f6_drain_diesel',
+      'fixture_r25_f6_use_gas_200',
+    ]);
+    const oneCredit = checkStartReachability(
+      registry,
+      minimalStart('r25_f6_c1', 'site_r25_f6_credit', {
+        recipes: [...creditScope],
+        kit: pileKit([{ id: 't', item: 'fixture_r25_f6_ticket', count: 1 }]),
+      }),
+      { sites: new Set(['site_r25_f6_credit']), recipes: creditScope },
+    );
+    expect(oneCredit.unproven).toEqual([]);
+    expect(oneCredit.executableRecipes.has('fixture_r25_f6_use_gas_200')).toBe(false);
+    expect(oneCredit.skills.get('crafting') ?? 0).toBe(0);
+
+    const twoCredits = checkStartReachability(
+      registry,
+      minimalStart('r25_f6_c2', 'site_r25_f6_credit', {
+        recipes: [...creditScope],
+        kit: pileKit([{ id: 't', item: 'fixture_r25_f6_ticket', count: 2 }]),
+      }),
+      { sites: new Set(['site_r25_f6_credit']), recipes: creditScope },
+    );
+    expect(twoCredits.unproven).toEqual([]);
+    expect(twoCredits.executableRecipes.has('fixture_r25_f6_use_gas_200')).toBe(true);
+    expect(twoCredits.skills.get('crafting') ?? 0).toBeGreaterThanOrEqual(1);
+
+    // Subcase B: recovering diesel into sealed_donor updates donor vesselFill AND branches across donor profiles.
+    putItem(
+      registry,
+      materialItem('fixture_r25_f6_opener', {
+        category: 'tool',
+        tool: { qualities: { fixturer25f6open: 1 } },
+      }),
+    );
+    putItem(
+      registry,
+      materialItem('fixture_r25_f6_donor_src', {
+        disassembly: {
+          timeGameMinutes: gameMinutes(1),
+          skill: 'crafting',
+          yields: [{ item: 'fixture_r25_f6_opener', count: 1, fractions: ALWAYS_FULL_FRACTIONS, rounding: 'ceil' }],
+          liquidRecovery: { fractions: ALWAYS_FULL_FRACTIONS, rounding: 'floor' },
+        },
+      }),
+    );
+    putItem(
+      registry,
+      materialItem('fixture_r25_f6_sealed_donor', {
+        vessel: { capacityMicrolitres: 100, accepts: ['diesel'], initialContents: { kind: 'empty' } },
+        disassembly: {
+          timeGameMinutes: gameMinutes(1),
+          skill: 'crafting',
+          qualities: { fixturer25f6open: 1 },
+          yields: [{ item: 'fixture_r25_f6_scrap', count: 1, fractions: ALWAYS_FULL_FRACTIONS, rounding: 'ceil' }],
+          liquidRecovery: { fractions: ALWAYS_FULL_FRACTIONS, rounding: 'floor' },
+        },
+      }),
+    );
+    putItem(
+      registry,
+      materialItem('fixture_r25_f6_gas_can', {
+        vessel: {
+          capacityMicrolitres: 200,
+          accepts: ['gasoline'],
+          initialContents: { kind: 'empty' },
+          pour: { incrementMicrolitres: 1, microlitresPerSimSecond: 100 },
+        },
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_r25_f6_use_both_80', 'fixture_r25_f6_out', {
+        timeGameMinutes: gameMinutes(10),
+        skills: { crafting: 0 },
+        components: [[{ liquid: 'diesel', volumeMicrolitres: 100 }], [{ liquid: 'gasoline', volumeMicrolitres: 80 }]],
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_r25_f6_use_both_100', 'fixture_r25_f6_out', {
+        timeGameMinutes: gameMinutes(10),
+        skills: { crafting: 0 },
+        components: [[{ liquid: 'diesel', volumeMicrolitres: 100 }], [{ liquid: 'gasoline', volumeMicrolitres: 100 }]],
+      }),
+    );
+    const makeRecvDonorSite = (siteId: string, firstGas: number, secondGas: number) =>
+      putValidLayout(
+        registry,
+        simpleLayout(siteId, 'fixture_r25_f6_tpl', {
+          buildings: [
+            {
+              template: 'fixture_r25_f6_tpl',
+              position: [1, 0, 1],
+              rotation: 0,
+              fixedLoot: [
+                {
+                  at: [0, 0, 0],
+                  items: [
+                    {
+                      item: 'fixture_r25_f6_donor_src',
+                      count: 1,
+                      craftedLiquids: [{ liquid: 'diesel', volumeMicrolitres: 200 }],
+                    },
+                    {
+                      item: 'fixture_r25_f6_sealed_donor',
+                      count: 1,
+                      liquidContents: { kind: 'empty' },
+                      craftedLiquids: [{ liquid: 'gasoline', volumeMicrolitres: firstGas }],
+                    },
+                    {
+                      item: 'fixture_r25_f6_sealed_donor',
+                      count: 1,
+                      liquidContents: { kind: 'empty' },
+                      craftedLiquids: [{ liquid: 'gasoline', volumeMicrolitres: secondGas }],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        }),
+      );
+    makeRecvDonorSite('site_r25_f6_high_first', 200, 80);
+    makeRecvDonorSite('site_r25_f6_both_low', 80, 80);
+    const gasCanKit = pileKit([{ id: 'gc', item: 'fixture_r25_f6_gas_can', count: 1 }]);
+
+    // Positive: high-yield donor listed first stays empty when diesel recovery routes into the low-yield donor.
+    const scope100 = new Set(['fixture_r25_f6_use_both_100']);
+    const highFirst = checkStartReachability(
+      registry,
+      minimalStart('r25_f6_hf', 'site_r25_f6_high_first', { recipes: [...scope100], kit: gasCanKit }),
+      { sites: new Set(['site_r25_f6_high_first']), recipes: scope100 },
+    );
+    expect(highFirst.unproven).toEqual([]);
+    expect(highFirst.executableRecipes.has('fixture_r25_f6_use_both_100')).toBe(true);
+    expect(highFirst.skills.get('crafting') ?? 0).toBeGreaterThanOrEqual(1);
+
+    // Negative: when both sealed_donor copies hold 40 uL gasoline, sealing one with recovered diesel blocks it from
+    // disassembly so only 40 uL gasoline (< 80 uL) can be recovered while retaining 100 uL diesel.
+    const scope80 = new Set(['fixture_r25_f6_use_both_80']);
+    const bothLow = checkStartReachability(
+      registry,
+      minimalStart('r25_f6_bl', 'site_r25_f6_both_low', { recipes: [...scope80], kit: gasCanKit }),
+      { sites: new Set(['site_r25_f6_both_low']), recipes: scope80 },
+    );
+    expect(bothLow.unproven).toEqual([]);
+    expect(bothLow.executableRecipes.has('fixture_r25_f6_use_both_80')).toBe(false);
+    expect(bothLow.skills.get('crafting') ?? 0).toBe(0);
+  });
+
+  it('branches ordinary vs donor sealed receiver assignments when multiple liquids overflow into the same item type', () => {
+    const registry = fresh();
+    setProgression(registry, { practicePerLevel: 10, attributes: undefined });
+    const thirdLiq = [...baseline.liquids.keys()].find((l) => l !== 'diesel' && l !== 'gasoline')!;
+    putItem(registry, materialItem('fixture_r25_f7_scrap'));
+    putItem(registry, materialItem('fixture_r25_f7_tok_d'));
+    putItem(registry, materialItem('fixture_r25_f7_tok_g'));
+    putItem(registry, materialItem('fixture_r25_f7_out'));
+    putItem(
+      registry,
+      materialItem('fixture_r25_f7_opener', {
+        category: 'tool',
+        tool: { qualities: { fixturer25f7open: 1 } },
+      }),
+    );
+    putItem(
+      registry,
+      materialItem('fixture_r25_f7_jug_diesel', {
+        vessel: {
+          capacityMicrolitres: 50,
+          accepts: ['diesel'],
+          initialContents: { kind: 'filled', liquid: 'diesel', volumeMicrolitres: 50 },
+          pour: { incrementMicrolitres: 1, microlitresPerSimSecond: 100 },
+        },
+      }),
+    );
+    putItem(
+      registry,
+      materialItem('fixture_r25_f7_jug_gas', {
+        vessel: {
+          capacityMicrolitres: 50,
+          accepts: ['gasoline'],
+          initialContents: { kind: 'filled', liquid: 'gasoline', volumeMicrolitres: 50 },
+          pour: { incrementMicrolitres: 1, microlitresPerSimSecond: 100 },
+        },
+      }),
+    );
+    putItem(
+      registry,
+      materialItem('fixture_r25_f7_third_can', {
+        vessel: {
+          capacityMicrolitres: 200,
+          accepts: [thirdLiq],
+          initialContents: { kind: 'empty' },
+          pour: { incrementMicrolitres: 1, microlitresPerSimSecond: 100 },
+        },
+      }),
+    );
+    putItem(
+      registry,
+      materialItem('fixture_r25_f7_vessel_x', {
+        vessel: { capacityMicrolitres: 100, accepts: ['diesel', 'gasoline'], initialContents: { kind: 'empty' } },
+        disassembly: {
+          timeGameMinutes: gameMinutes(1),
+          skill: 'crafting',
+          qualities: { fixturer25f7open: 1 },
+          yields: [{ item: 'fixture_r25_f7_scrap', count: 1, fractions: ALWAYS_FULL_FRACTIONS, rounding: 'ceil' }],
+          liquidRecovery: { fractions: ALWAYS_FULL_FRACTIONS, rounding: 'floor' },
+        },
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_r25_f7_make_opener', 'fixture_r25_f7_opener', {
+        components: [[{ item: 'fixture_r25_f7_jug_diesel', count: 1 }], [{ item: 'fixture_r25_f7_jug_gas', count: 1 }]],
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_r25_f7_drain_diesel', 'fixture_r25_f7_tok_d', {
+        components: [[{ liquid: 'diesel', volumeMicrolitres: 50 }]],
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_r25_f7_drain_gas', 'fixture_r25_f7_tok_g', {
+        components: [[{ liquid: 'gasoline', volumeMicrolitres: 50 }]],
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_r25_f7_use_third_100', 'fixture_r25_f7_out', {
+        timeGameMinutes: gameMinutes(10),
+        skills: { crafting: 0 },
+        components: [[{ liquid: thirdLiq, volumeMicrolitres: 100 }]],
+      }),
+    );
+    registry.templates.set('fixture_r25_f7_tpl', {
+      id: 'fixture_r25_f7_tpl',
+      lootContext: fixtureLootContext(),
+      size: [1, 1, 1],
+      layers: [['B']],
+      palette: { B: { furniture: 'fixture_box' } },
+    });
+    putValidLayout(
+      registry,
+      simpleLayout('site_r25_f7', 'fixture_r25_f7_tpl', {
+        buildings: [
+          {
+            template: 'fixture_r25_f7_tpl',
+            position: [1, 0, 1],
+            rotation: 0,
+            fixedLoot: [
+              {
+                at: [0, 0, 0],
+                items: [
+                  {
+                    item: 'fixture_r25_f7_vessel_x',
+                    count: 1,
+                    liquidContents: { kind: 'empty' },
+                  },
+                  {
+                    item: 'fixture_r25_f7_vessel_x',
+                    count: 1,
+                    liquidContents: { kind: 'empty' },
+                    craftedLiquids: [{ liquid: thirdLiq, volumeMicrolitres: 200 }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    const kit = pileKit([
+      { id: 'd', item: 'fixture_r25_f7_jug_diesel', count: 1 },
+      { id: 'g', item: 'fixture_r25_f7_jug_gas', count: 1 },
+      { id: 'c', item: 'fixture_r25_f7_third_can', count: 1 },
+    ]);
+
+    // Positive 1: placing diesel (first transition) into the donor copy and gasoline into the ordinary copy frees it.
+    const dieselOkScope = new Set([
+      'fixture_r25_f7_make_opener',
+      'fixture_r25_f7_drain_diesel',
+      'fixture_r25_f7_use_third_100',
+    ]);
+    const dieselOk = checkStartReachability(
+      registry,
+      minimalStart('r25_f7_diesel_ok', 'site_r25_f7', { recipes: [...dieselOkScope], kit }),
+      { sites: new Set(['site_r25_f7']), recipes: dieselOkScope },
+    );
+    expect(dieselOk.unproven).toEqual([]);
+    expect(dieselOk.executableRecipes.has('fixture_r25_f7_use_third_100')).toBe(true);
+    expect(dieselOk.skills.get('crafting') ?? 0).toBeGreaterThanOrEqual(1);
+
+    // Positive 2: placing diesel into the ordinary copy and gasoline (second transition) into the donor copy frees it.
+    const gasOkScope = new Set([
+      'fixture_r25_f7_make_opener',
+      'fixture_r25_f7_drain_gas',
+      'fixture_r25_f7_use_third_100',
+    ]);
+    const gasOk = checkStartReachability(
+      registry,
+      minimalStart('r25_f7_gas_ok', 'site_r25_f7', { recipes: [...gasOkScope], kit }),
+      { sites: new Set(['site_r25_f7']), recipes: gasOkScope },
+    );
+    expect(gasOk.unproven).toEqual([]);
+    expect(gasOk.executableRecipes.has('fixture_r25_f7_use_third_100')).toBe(true);
+    expect(gasOk.skills.get('crafting') ?? 0).toBeGreaterThanOrEqual(1);
+
+    // Negative control: without either drain recipe, neither diesel nor gasoline can free the donor copy.
+    const noDrainScope = new Set(['fixture_r25_f7_make_opener', 'fixture_r25_f7_use_third_100']);
+    const blocked = checkStartReachability(
+      registry,
+      minimalStart('r25_f7_blocked', 'site_r25_f7', { recipes: [...noDrainScope], kit }),
+      { sites: new Set(['site_r25_f7']), recipes: noDrainScope },
+    );
+    expect(blocked.unproven).toEqual([]);
+    expect(blocked.executableRecipes.has('fixture_r25_f7_use_third_100')).toBe(false);
+    expect(blocked.skills.get('crafting') ?? 0).toBe(0);
+  });
+
+  it('branches across distinct embedded donor profiles when spending an item copy as a solid ingredient', () => {
+    const registry = fresh();
+    setProgression(registry, { practicePerLevel: 10, attributes: undefined });
+    putItem(registry, materialItem('fixture_r25_f8_scrap'));
+    putItem(registry, materialItem('fixture_r25_f8_out'));
+    putItem(
+      registry,
+      materialItem('fixture_r25_f8_opener', {
+        category: 'tool',
+        tool: { qualities: { fixturer25f8open: 1 } },
+      }),
+    );
+    putItem(
+      registry,
+      materialItem('fixture_r25_f8_gas_can', {
+        vessel: {
+          capacityMicrolitres: 200,
+          accepts: ['gasoline'],
+          initialContents: { kind: 'empty' },
+          pour: { incrementMicrolitres: 1, microlitresPerSimSecond: 100 },
+        },
+      }),
+    );
+    putItem(
+      registry,
+      materialItem('fixture_r25_f8_donor_part', {
+        disassembly: {
+          timeGameMinutes: gameMinutes(1),
+          skill: 'crafting',
+          qualities: { fixturer25f8open: 1 },
+          yields: [{ item: 'fixture_r25_f8_scrap', count: 1, fractions: ALWAYS_FULL_FRACTIONS, rounding: 'ceil' }],
+          liquidRecovery: { fractions: ALWAYS_FULL_FRACTIONS, rounding: 'floor' },
+        },
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_r25_f8_make_opener', 'fixture_r25_f8_opener', {
+        components: [[{ item: 'fixture_r25_f8_donor_part', count: 1 }]],
+      }),
+    );
+    putRecipe(
+      registry,
+      plainRecipe('fixture_r25_f8_use_gas_100', 'fixture_r25_f8_out', {
+        timeGameMinutes: gameMinutes(10),
+        skills: { crafting: 0 },
+        components: [[{ liquid: 'gasoline', volumeMicrolitres: 100 }]],
+      }),
+    );
+    registry.templates.set('fixture_r25_f8_tpl', {
+      id: 'fixture_r25_f8_tpl',
+      lootContext: fixtureLootContext(),
+      size: [1, 1, 1],
+      layers: [['B']],
+      palette: { B: { furniture: 'fixture_box' } },
+    });
+    const makeSite = (siteId: string, firstGas: number, secondGas: number) =>
+      putValidLayout(
+        registry,
+        simpleLayout(siteId, 'fixture_r25_f8_tpl', {
+          buildings: [
+            {
+              template: 'fixture_r25_f8_tpl',
+              position: [1, 0, 1],
+              rotation: 0,
+              fixedLoot: [
+                {
+                  at: [0, 0, 0],
+                  items: [
+                    {
+                      item: 'fixture_r25_f8_donor_part',
+                      count: 1,
+                      craftedLiquids: [{ liquid: 'gasoline', volumeMicrolitres: firstGas }],
+                    },
+                    {
+                      item: 'fixture_r25_f8_donor_part',
+                      count: 1,
+                      craftedLiquids: [{ liquid: 'gasoline', volumeMicrolitres: secondGas }],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        }),
+      );
+    // Low-yield listed first so dropping from the end would discard the high-yield donor.
+    makeSite('site_r25_f8_low_first', 50, 200);
+    makeSite('site_r25_f8_high_first', 200, 50);
+    makeSite('site_r25_f8_both_low', 50, 50);
+    const scope = new Set(['fixture_r25_f8_make_opener', 'fixture_r25_f8_use_gas_100']);
+    const kit = pileKit([{ id: 'g', item: 'fixture_r25_f8_gas_can', count: 1 }]);
+
+    const lowFirst = checkStartReachability(
+      registry,
+      minimalStart('r25_f8_lf', 'site_r25_f8_low_first', { recipes: [...scope], kit }),
+      { sites: new Set(['site_r25_f8_low_first']), recipes: scope },
+    );
+    expect(lowFirst.unproven).toEqual([]);
+    expect(lowFirst.executableRecipes.has('fixture_r25_f8_use_gas_100')).toBe(true);
+    expect(lowFirst.skills.get('crafting') ?? 0).toBeGreaterThanOrEqual(1);
+
+    const highFirst = checkStartReachability(
+      registry,
+      minimalStart('r25_f8_hf', 'site_r25_f8_high_first', { recipes: [...scope], kit }),
+      { sites: new Set(['site_r25_f8_high_first']), recipes: scope },
+    );
+    expect(highFirst.unproven).toEqual([]);
+    expect(highFirst.executableRecipes.has('fixture_r25_f8_use_gas_100')).toBe(true);
+    expect(highFirst.skills.get('crafting') ?? 0).toBeGreaterThanOrEqual(1);
+
+    const bothLow = checkStartReachability(
+      registry,
+      minimalStart('r25_f8_bl', 'site_r25_f8_both_low', { recipes: [...scope], kit }),
+      { sites: new Set(['site_r25_f8_both_low']), recipes: scope },
+    );
+    expect(bothLow.unproven).toEqual([]);
+    expect(bothLow.executableRecipes.has('fixture_r25_f8_use_gas_100')).toBe(false);
+    expect(bothLow.skills.get('crafting') ?? 0).toBe(0);
   });
 });

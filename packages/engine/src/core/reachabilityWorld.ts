@@ -9181,27 +9181,31 @@ const computeOverflowHolderSuffixBounds = (
 ): {
   readonly suffixTotal: readonly number[];
   readonly suffixByDemand: readonly (readonly number[])[];
-  readonly maxFutureFiniteCap: readonly (readonly number[])[];
+  readonly maxFutureInfPriority: readonly (readonly number[])[];
 } => {
   const n = holders.length;
   const suffixTotal = new Array<number>(n + 1).fill(0);
   const suffixByDemand: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(numDemands).fill(0));
-  const maxFutureFiniteCap: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(numDemands).fill(0));
+  const maxFutureInfPriority: number[][] = Array.from({ length: n + 1 }, () =>
+    new Array<number>(numDemands).fill(Number.NEGATIVE_INFINITY),
+  );
   for (let i = n - 1; i >= 0; i -= 1) {
     const h = holders[i]!;
     const holderCap = isUnboundedOverflowHolder(h) ? Number.POSITIVE_INFINITY : h.count * h.capacity;
     suffixTotal[i] = addBoundedOverflowCap(suffixTotal[i + 1]!, holderCap);
     for (let d = 0; d < numDemands; d += 1) {
       suffixByDemand[i]![d] = suffixByDemand[i + 1]![d]!;
-      maxFutureFiniteCap[i]![d] = maxFutureFiniteCap[i + 1]![d]!;
+      maxFutureInfPriority[i]![d] = maxFutureInfPriority[i + 1]![d]!;
     }
-    const finiteCap = Number.isFinite(h.capacity) ? h.capacity : 0;
+    const infPrio = Number.isFinite(h.capacity) ? Number.NEGATIVE_INFINITY : h.priority;
     for (const d of h.compat) {
       suffixByDemand[i]![d] = addBoundedOverflowCap(suffixByDemand[i + 1]![d]!, holderCap);
-      maxFutureFiniteCap[i]![d] = Math.max(maxFutureFiniteCap[i]![d]!, finiteCap);
+      if (infPrio > maxFutureInfPriority[i]![d]!) {
+        maxFutureInfPriority[i]![d] = infPrio;
+      }
     }
   }
-  return { suffixTotal, suffixByDemand, maxFutureFiniteCap };
+  return { suffixTotal, suffixByDemand, maxFutureInfPriority };
 };
 
 interface OverflowHolderPick {
@@ -9216,7 +9220,7 @@ interface EnumerateOverflowCtx {
   readonly origDemands: readonly number[];
   readonly suffixTotal: readonly number[];
   readonly suffixByDemand: readonly (readonly number[])[];
-  readonly maxFutureFiniteCap: readonly (readonly number[])[];
+  readonly maxFutureInfPriority: readonly (readonly number[])[];
   readonly baseAllocations: readonly ConcreteOverflowAllocation[];
   readonly maxAssignments: number;
   readonly assignments: (readonly ConcreteOverflowAllocation[])[];
@@ -9345,7 +9349,7 @@ const emitCartesianOverflowVariants = (params: {
     return;
   }
   for (const variant of perDemand[dIdx]!) {
-    if (ctx.budget.truncated) {
+    if (ctx.budget.truncated || !chargeVesselSearchBudget(ctx.budget)) {
       return;
     }
     const prevLen = acc.length;
@@ -9369,6 +9373,9 @@ const recordCompleteOverflowPicks = (ctx: EnumerateOverflowCtx, curPicks: readon
   emitCartesianOverflowVariants({ ctx, perDemand, dIdx: 0, acc: [] });
 };
 
+const isUnboundedInfiniteCapHolder = (h: ActiveOverflowHolder): boolean =>
+  !Number.isFinite(h.capacity) && h.count >= h.compat.length;
+
 const canAnyRemainingHolderAddOverflowSlack = (params: {
   readonly ctx: EnumerateOverflowCtx;
   readonly hIdx: number;
@@ -9379,15 +9386,11 @@ const canAnyRemainingHolderAddOverflowSlack = (params: {
   const { ctx, hIdx, remCap, maxCap, hasInf } = params;
   for (let j = hIdx; j < ctx.holders.length; j += 1) {
     const hj = ctx.holders[j]!;
-    if (!Number.isFinite(hj.capacity) || isUnboundedOverflowHolder(hj)) {
+    if (!Number.isFinite(hj.capacity)) {
       continue;
     }
     for (const d of hj.compat) {
-      if (hasInf[d]) {
-        continue;
-      }
-      const maxAllowedSlack = Math.max(maxCap[d]!, hj.capacity, ctx.maxFutureFiniteCap[j + 1]![d]!);
-      if (remCap[d]! + maxAllowedSlack - EPSILON >= hj.capacity) {
+      if (!hasInf[d] && remCap[d]! + maxCap[d]! - EPSILON >= hj.capacity) {
         return true;
       }
     }
@@ -9419,18 +9422,11 @@ const enumerateUnboundedOverflowHolder = (params: {
   }
   const d = needy[pos]!;
   const vol = remCap[d]!;
-  const copies = copiesNeededForOverflow(vol, h.capacity);
   const nextRem = [...remCap];
-  const nextMax = [...maxCap];
   const nextInf = [...hasInf];
-  if (Number.isFinite(h.capacity)) {
-    nextRem[d] = vol - copies * h.capacity;
-    nextMax[d] = Math.max(nextMax[d]!, h.capacity);
-  } else {
-    nextRem[d] = 0;
-    nextInf[d] = true;
-  }
-  curPicks.push({ holderIdx: hIdx, dIdx: d, copies });
+  nextRem[d] = 0;
+  nextInf[d] = true;
+  curPicks.push({ holderIdx: hIdx, dIdx: d, copies: 1 });
   enumerateUnboundedOverflowHolder({
     ctx,
     h,
@@ -9438,7 +9434,7 @@ const enumerateUnboundedOverflowHolder = (params: {
     needy,
     pos: pos + 1,
     remCap: nextRem,
-    maxCap: nextMax,
+    maxCap,
     hasInf: nextInf,
     curPicks,
   });
@@ -9454,15 +9450,17 @@ const computeFiniteHolderAllocationBounds = (params: {
   readonly remCap: readonly number[];
   readonly maxCap: readonly number[];
   readonly nextSuffixByDemand: readonly number[];
-  readonly nextMaxFutureCap: readonly number[];
 }): { readonly caps: number[]; readonly lo: number[]; readonly suffixLo: number[] } => {
-  const { h, candidates, remCap, maxCap, nextSuffixByDemand, nextMaxFutureCap } = params;
+  const { h, candidates, remCap, maxCap, nextSuffixByDemand } = params;
   const caps = candidates.map((d) => {
     const need = remCap[d]!;
     if (!Number.isFinite(h.capacity)) {
       return need > EPSILON ? 1 : 0;
     }
-    const maxAllowedSlack = Math.max(maxCap[d]!, h.capacity, nextMaxFutureCap[d]!);
+    const maxAllowedSlack = need > EPSILON ? Math.max(maxCap[d]!, h.capacity) : maxCap[d]!;
+    if (need + maxAllowedSlack - EPSILON < h.capacity) {
+      return 0;
+    }
     return Math.max(0, Math.floor((need + maxAllowedSlack - EPSILON) / h.capacity));
   });
   const lo = candidates.map((d) => {
@@ -9503,6 +9501,9 @@ const applyFiniteOverflowHolderUse = (params: {
   readonly curPicks: OverflowHolderPick[];
 }): void => {
   const { ctx, h, hIdx, candidates, bounds, pos, left, d, use, remCap, maxCap, hasInf, curPicks } = params;
+  if (ctx.budget.truncated || !chargeVesselSearchBudget(ctx.budget)) {
+    return;
+  }
   const nextRem = [...remCap];
   const nextMax = [...maxCap];
   const nextInf = [...hasInf];
@@ -9523,7 +9524,7 @@ const applyFiniteOverflowHolderUse = (params: {
     candidates,
     bounds,
     pos: pos + 1,
-    left: left - use,
+    left: left === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : left - use,
     remCap: nextRem,
     maxCap: nextMax,
     hasInf: nextInf,
@@ -9559,16 +9560,16 @@ const enumerateFiniteOverflowHolder = (params: {
     enumerateOverflowAssignmentsDfs({ ctx, hIdx: hIdx + 1, remCap, maxCap, hasInf, curPicks });
     return;
   }
-  if (!chargeVesselSearchBudget(ctx.budget)) {
-    return;
-  }
   const d = candidates[pos]!;
   const loPos = bounds.lo[pos]!;
-  const hi = Math.min(left - bounds.suffixLo[pos + 1]!, bounds.caps[pos]!);
+  const maxByLeft = left === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : left - bounds.suffixLo[pos + 1]!;
+  const hi = Math.min(maxByLeft, bounds.caps[pos]!);
   if (hi < loPos) {
     return;
   }
-  if (remCap[d]! > EPSILON) {
+  const preferLowUse =
+    remCap[d]! <= EPSILON || (Number.isFinite(h.capacity) && ctx.maxFutureInfPriority[hIdx + 1]![d]! > h.priority);
+  if (!preferLowUse) {
     for (let use = hi; use >= loPos && !ctx.budget.truncated; use -= 1) {
       applyFiniteOverflowHolderUse({
         ctx,
@@ -9616,7 +9617,7 @@ const enumerateOverflowAssignmentsDfs = (params: {
   readonly curPicks: OverflowHolderPick[];
 }): void => {
   const { ctx, hIdx, remCap, maxCap, hasInf, curPicks } = params;
-  if (ctx.budget.truncated) {
+  if (ctx.budget.truncated || !chargeVesselSearchBudget(ctx.budget)) {
     return;
   }
   let totalNeed = 0;
@@ -9632,9 +9633,6 @@ const enumerateOverflowAssignmentsDfs = (params: {
     recordCompleteOverflowPicks(ctx, curPicks);
     return;
   }
-  if (!chargeVesselSearchBudget(ctx.budget)) {
-    return;
-  }
   if (
     hIdx >= ctx.holders.length ||
     ctx.suffixTotal[hIdx]! < totalNeed - EPSILON ||
@@ -9643,7 +9641,7 @@ const enumerateOverflowAssignmentsDfs = (params: {
     return;
   }
   const h = ctx.holders[hIdx]!;
-  if (isUnboundedOverflowHolder(h)) {
+  if (isUnboundedInfiniteCapHolder(h)) {
     const needy = h.compat.filter((d) => remCap[d]! > EPSILON && !hasInf[d]);
     if (needy.length === 0) {
       enumerateOverflowAssignmentsDfs({ ctx, hIdx: hIdx + 1, remCap, maxCap, hasInf, curPicks });
@@ -9659,11 +9657,7 @@ const enumerateOverflowAssignmentsDfs = (params: {
     if (remCap[d]! > EPSILON) {
       return true;
     }
-    if (!Number.isFinite(h.capacity)) {
-      return false;
-    }
-    const maxAllowedSlack = Math.max(maxCap[d]!, h.capacity, ctx.maxFutureFiniteCap[hIdx + 1]![d]!);
-    return remCap[d]! + maxAllowedSlack - EPSILON >= h.capacity;
+    return Number.isFinite(h.capacity) && remCap[d]! + maxCap[d]! - EPSILON >= h.capacity;
   });
   if (candidates.length === 0) {
     enumerateOverflowAssignmentsDfs({ ctx, hIdx: hIdx + 1, remCap, maxCap, hasInf, curPicks });
@@ -9675,7 +9669,6 @@ const enumerateOverflowAssignmentsDfs = (params: {
     remCap,
     maxCap,
     nextSuffixByDemand: ctx.suffixByDemand[hIdx + 1]!,
-    nextMaxFutureCap: ctx.maxFutureFiniteCap[hIdx + 1]!,
   });
   if (bounds.suffixLo[0]! > h.count) {
     return;
@@ -9702,28 +9695,10 @@ const enumerateOverflowAssignmentsDfs = (params: {
  * receiver holds partial slack, reporting `unproven: true` whenever the assignment cap or node
  * budget truncates enumeration.
  */
-export const findConcreteLiquidOverflowAssignments = (params: {
-  readonly demands: ReadonlyMap<string, number>;
-  readonly holders: readonly ConcreteOverflowHolder[];
-  readonly maxAssignments?: number | undefined;
-  readonly allowFiniteAlternativesToUnbounded?: boolean | undefined;
-}): {
-  readonly ok: boolean;
-  readonly unproven: boolean;
-  readonly assignments: readonly (readonly ConcreteOverflowAllocation[])[];
-} => {
-  const { demands, holders, maxAssignments = 16, allowFiniteAlternativesToUnbounded = true } = params;
-  const demandLiquids: string[] = [];
-  const remNeeds: number[] = [];
-  for (const [liquid, vol] of demands) {
-    if (vol > EPSILON) {
-      demandLiquids.push(liquid);
-      remNeeds.push(vol);
-    }
-  }
-  if (demandLiquids.length === 0) {
-    return { ok: true, unproven: false, assignments: [[]] };
-  }
+const buildActiveOverflowHolders = (
+  holders: readonly ConcreteOverflowHolder[],
+  demandLiquids: readonly string[],
+): ActiveOverflowHolder[] => {
   const activeHolders: ActiveOverflowHolder[] = [];
   for (const h of holders) {
     if (h.capacity <= 0 || h.count <= 0) {
@@ -9748,9 +9723,40 @@ export const findConcreteLiquidOverflowAssignments = (params: {
       b.capacity - a.capacity ||
       compareCodeUnits(a.id, b.id),
   );
+  return activeHolders;
+};
+
+export const findConcreteLiquidOverflowAssignments = (params: {
+  readonly demands: ReadonlyMap<string, number>;
+  readonly holders: readonly ConcreteOverflowHolder[];
+  readonly maxAssignments?: number | undefined;
+  readonly allowFiniteAlternativesToUnbounded?: boolean | undefined;
+}): {
+  readonly ok: boolean;
+  readonly unproven: boolean;
+  readonly assignments: readonly (readonly ConcreteOverflowAllocation[])[];
+} => {
+  const { demands, holders, maxAssignments = 16, allowFiniteAlternativesToUnbounded = true } = params;
+  const demandLiquids: string[] = [];
+  const remNeeds: number[] = [];
+  for (const [liquid, vol] of demands) {
+    if (vol > EPSILON) {
+      demandLiquids.push(liquid);
+      remNeeds.push(vol);
+    }
+  }
+  if (demandLiquids.length === 0) {
+    return { ok: true, unproven: false, assignments: [[]] };
+  }
+  const activeHolders = buildActiveOverflowHolders(holders, demandLiquids);
   const baseAllocations: ConcreteOverflowAllocation[] = [];
-  let searchHolders = activeHolders;
-  if (!allowFiniteAlternativesToUnbounded) {
+  let searchHolders: ActiveOverflowHolder[];
+  if (allowFiniteAlternativesToUnbounded) {
+    // Finite-capacity holders run before infinite-capacity holders so mixed finite+infinite assignments are enumerated.
+    const finiteCapHolders = activeHolders.filter((h) => Number.isFinite(h.capacity));
+    const infCapHolders = activeHolders.filter((h) => !Number.isFinite(h.capacity));
+    searchHolders = [...finiteCapHolders, ...infCapHolders];
+  } else {
     applyInfiniteOverflowHolders({ holders: activeHolders, demandLiquids, remNeeds, allocations: baseAllocations });
     if (remNeeds.every((v) => v <= EPSILON)) {
       return { ok: true, unproven: false, assignments: [baseAllocations] };
@@ -9760,7 +9766,7 @@ export const findConcreteLiquidOverflowAssignments = (params: {
     );
   }
   const origDemands = [...remNeeds];
-  const { suffixTotal, suffixByDemand, maxFutureFiniteCap } = computeOverflowHolderSuffixBounds(
+  const { suffixTotal, suffixByDemand, maxFutureInfPriority } = computeOverflowHolderSuffixBounds(
     searchHolders,
     demandLiquids.length,
   );
@@ -9774,7 +9780,7 @@ export const findConcreteLiquidOverflowAssignments = (params: {
       origDemands,
       suffixTotal,
       suffixByDemand,
-      maxFutureFiniteCap,
+      maxFutureInfPriority,
       baseAllocations,
       maxAssignments: Math.max(1, maxAssignments),
       assignments,
@@ -10049,20 +10055,50 @@ export const collectSinglePourableVesselReceipts = (params: {
 export interface OpenedVehicleTankState {
   opened: number;
   peeledOpened: number;
+  ownerPeeledAfterOpen?: Record<string, number> | undefined;
 }
 
-export const isFittingBlockedBy = (plan: readonly VehicleFittingPlan[], fitId: string, coverId: string): boolean => {
-  const byId = new Map<string, VehicleFittingPlan>();
-  for (const f of plan) {
-    byId.set(f.id, f);
-  }
+export const cloneOpenedVehicleTankState = (s: OpenedVehicleTankState): OpenedVehicleTankState => ({
+  opened: s.opened,
+  peeledOpened: s.peeledOpened,
+  ...(s.ownerPeeledAfterOpen ? { ownerPeeledAfterOpen: { ...s.ownerPeeledAfterOpen } } : {}),
+});
+
+export const serializeOpenedVehicleTankState = (s: OpenedVehicleTankState): string => {
+  const base = `${s.opened}/${s.peeledOpened}`;
+  const owners = s.ownerPeeledAfterOpen
+    ? Object.entries(s.ownerPeeledAfterOpen)
+        .filter(([, cnt]) => cnt > 0)
+        .sort(([a], [b]) => compareCodeUnits(a, b))
+        .map(([id, cnt]) => `${id}:${cnt}`)
+        .join(';')
+    : '';
+  return owners.length > 0 ? `${base}/${owners}` : base;
+};
+
+interface TankOwnerDagInfo {
+  readonly compatible: boolean;
+  readonly mustMounted: readonly VehicleFittingPlan[];
+  readonly mustRemoved: readonly VehicleFittingPlan[];
+  readonly blockedPairs: readonly { readonly mountedId: string; readonly coverId: string }[];
+}
+
+interface PlanBlockerGraph {
+  readonly byId: ReadonlyMap<string, VehicleFittingPlan>;
+  readonly blockedByTransitive: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly tankOwnerDagCache: Map<string, TankOwnerDagInfo>;
+}
+
+const PLAN_BLOCKER_GRAPH_CACHE = new WeakMap<readonly VehicleFittingPlan[], PlanBlockerGraph>();
+
+const computeTransitiveBlockers = (
+  byId: ReadonlyMap<string, VehicleFittingPlan>,
+  fitId: string,
+): ReadonlySet<string> => {
   const visited = new Set<string>();
   const stack = [...(byId.get(fitId)?.blockedBy ?? [])];
   while (stack.length > 0) {
     const id = stack.pop()!;
-    if (id === coverId) {
-      return true;
-    }
     if (visited.has(id)) {
       continue;
     }
@@ -10074,11 +10110,190 @@ export const isFittingBlockedBy = (plan: readonly VehicleFittingPlan[], fitId: s
       }
     }
   }
-  return false;
+  return visited;
 };
+
+const getPlanBlockerGraph = (plan: readonly VehicleFittingPlan[]): PlanBlockerGraph => {
+  const cached = PLAN_BLOCKER_GRAPH_CACHE.get(plan);
+  if (cached) {
+    return cached;
+  }
+  const byId = new Map<string, VehicleFittingPlan>();
+  for (const f of plan) {
+    byId.set(f.id, f);
+  }
+  const blockedByTransitive = new Map<string, ReadonlySet<string>>();
+  for (const f of plan) {
+    blockedByTransitive.set(f.id, computeTransitiveBlockers(byId, f.id));
+  }
+  const graph: PlanBlockerGraph = { byId, blockedByTransitive, tankOwnerDagCache: new Map() };
+  PLAN_BLOCKER_GRAPH_CACHE.set(plan, graph);
+  return graph;
+};
+
+export const findVehicleFittingInPlan = (
+  plan: readonly VehicleFittingPlan[],
+  fitId: string,
+): VehicleFittingPlan | undefined => getPlanBlockerGraph(plan).byId.get(fitId);
+
+export const isFittingBlockedBy = (plan: readonly VehicleFittingPlan[], fitId: string, coverId: string): boolean =>
+  getPlanBlockerGraph(plan).blockedByTransitive.get(fitId)?.has(coverId) ?? false;
 
 export const fittingTouchedByCover = (fit: VehicleFittingPlan, coverId: string): boolean =>
   fit.shutCoverId === coverId || (fit.fillerOwners?.some((owner) => owner.shutCoverId === coverId) ?? false);
+
+const collectRequiredCoversForTankOwner = (
+  fit: VehicleFittingPlan,
+  owner: NonNullable<VehicleFittingPlan['fillerOwners']>[number],
+): string[] => {
+  const covers: string[] = [];
+  if (fit.shutCoverId !== undefined) {
+    covers.push(fit.shutCoverId);
+  }
+  if (owner.shutCoverId !== undefined && owner.shutCoverId !== fit.shutCoverId) {
+    covers.push(owner.shutCoverId);
+  }
+  return covers;
+};
+
+const isTankOwnerCompatibleInGraph = (
+  graph: PlanBlockerGraph,
+  mustStay: readonly string[],
+  mustRemove: readonly string[],
+): boolean => {
+  for (const u of mustStay) {
+    for (const r of mustRemove) {
+      if (u === r || graph.blockedByTransitive.get(r)?.has(u)) {
+        return false;
+      }
+    }
+  }
+  return true;
+};
+
+const collectBlockedMountedCoverPairs = (
+  graph: PlanBlockerGraph,
+  mustMounted: readonly VehicleFittingPlan[],
+  mustRemoved: readonly VehicleFittingPlan[],
+): { readonly mountedId: string; readonly coverId: string }[] => {
+  const blockedPairs: { readonly mountedId: string; readonly coverId: string }[] = [];
+  for (const w of mustMounted) {
+    const blockedSet = graph.blockedByTransitive.get(w.id);
+    if (!blockedSet) {
+      continue;
+    }
+    for (const b of mustRemoved) {
+      if (blockedSet.has(b.id)) {
+        blockedPairs.push({ mountedId: w.id, coverId: b.id });
+      }
+    }
+  }
+  return blockedPairs;
+};
+
+const getTankOwnerDagInfo = (
+  plan: readonly VehicleFittingPlan[],
+  fit: VehicleFittingPlan,
+  owner: NonNullable<VehicleFittingPlan['fillerOwners']>[number],
+): TankOwnerDagInfo => {
+  const graph = getPlanBlockerGraph(plan);
+  const key = `${fit.id}\0${owner.ownerId}\0${owner.shutCoverId ?? ''}`;
+  const cached = graph.tankOwnerDagCache.get(key);
+  if (cached) {
+    return cached;
+  }
+  const mustStay = owner.ownerId === fit.id ? [fit.id] : [fit.id, owner.ownerId];
+  const mustRemove = collectRequiredCoversForTankOwner(fit, owner);
+  const compatible = isTankOwnerCompatibleInGraph(graph, mustStay, mustRemove);
+  const isBlocked = (a: string, b: string): boolean => graph.blockedByTransitive.get(a)?.has(b) ?? false;
+  const mustMounted = compatible ? plan.filter((f) => mustStay.some((u) => f.id === u || isBlocked(f.id, u))) : [];
+  const mustRemoved = compatible ? plan.filter((f) => mustRemove.some((r) => f.id === r || isBlocked(r, f.id))) : [];
+  const blockedPairs = compatible ? collectBlockedMountedCoverPairs(graph, mustMounted, mustRemoved) : [];
+  const info: TankOwnerDagInfo = { compatible, mustMounted, mustRemoved, blockedPairs };
+  graph.tankOwnerDagCache.set(key, info);
+  return info;
+};
+
+export const isTankOwnerPhysicallyCompatible = (
+  plan: readonly VehicleFittingPlan[],
+  fit: VehicleFittingPlan,
+  owner: NonNullable<VehicleFittingPlan['fillerOwners']>[number],
+): boolean => getTankOwnerDagInfo(plan, fit, owner).compatible;
+
+const applyMustRemovedCoverBounds = (params: {
+  readonly mustRemoved: readonly VehicleFittingPlan[];
+  readonly vCount: number;
+  readonly initialBound: number;
+  readonly getCoverMountedCount: (coverId: string) => number | undefined;
+  readonly ignoreInfiniteCoverFull: boolean;
+}): { readonly bound: number; readonly coverById: Map<string, number> } => {
+  const { mustRemoved, vCount, initialBound, getCoverMountedCount, ignoreInfiniteCoverFull } = params;
+  const coverById = new Map<string, number>();
+  let bound = initialBound;
+  for (const b of mustRemoved) {
+    if (!b.removable) {
+      return { bound: 0, coverById };
+    }
+    const mb = getCoverMountedCount(b.id);
+    if (mb === undefined) {
+      return { bound: 0, coverById };
+    }
+    coverById.set(b.id, mb);
+    if (vCount === Number.POSITIVE_INFINITY) {
+      if (!ignoreInfiniteCoverFull && mb === Number.POSITIVE_INFINITY) {
+        return { bound: 0, coverById };
+      }
+    } else {
+      bound = Math.min(bound, Math.max(0, vCount - mb));
+    }
+  }
+  return { bound, coverById };
+};
+
+export const maxAccessibleTankCopiesForOwner = (params: {
+  readonly plan: readonly VehicleFittingPlan[];
+  readonly fit: VehicleFittingPlan;
+  readonly owner: NonNullable<VehicleFittingPlan['fillerOwners']>[number];
+  readonly vCount: number;
+  readonly getMountedCount: (fitId: string, removable: boolean) => number;
+  readonly getCoverMountedCount: (coverId: string) => number | undefined;
+  readonly ignoreInfiniteCoverFull?: boolean | undefined;
+}): number => {
+  const { plan, fit, owner, vCount, getMountedCount, getCoverMountedCount, ignoreInfiniteCoverFull = false } = params;
+  if (vCount <= 0) {
+    return 0;
+  }
+  const dag = getTankOwnerDagInfo(plan, fit, owner);
+  if (!dag.compatible) {
+    return 0;
+  }
+  const needMountedMap = dag.blockedPairs.length > 0 && vCount !== Number.POSITIVE_INFINITY;
+  const mountedById = needMountedMap ? new Map<string, number>() : undefined;
+  let bound = vCount;
+  for (const w of dag.mustMounted) {
+    const mw = getMountedCount(w.id, w.removable);
+    mountedById?.set(w.id, mw);
+    bound = Math.min(bound, mw);
+  }
+  if (bound <= 0 || dag.mustRemoved.length === 0) {
+    return Math.max(0, bound);
+  }
+  const { bound: coverBound, coverById } = applyMustRemovedCoverBounds({
+    mustRemoved: dag.mustRemoved,
+    vCount,
+    initialBound: bound,
+    getCoverMountedCount,
+    ignoreInfiniteCoverFull,
+  });
+  bound = coverBound;
+  if (vCount === Number.POSITIVE_INFINITY || bound <= 0 || !mountedById) {
+    return Math.max(0, bound);
+  }
+  for (const pair of dag.blockedPairs) {
+    bound = Math.min(bound, Math.max(0, mountedById.get(pair.mountedId)! - coverById.get(pair.coverId)!));
+  }
+  return Math.max(0, bound);
+};
 
 export interface EmbeddedDonorProfileLike {
   readonly item: string;
@@ -10091,6 +10306,7 @@ export interface EmbeddedDonorProfileLike {
 export interface EmbeddedDonorFillTransition {
   readonly copies: number;
   readonly nextFill: EmbeddedDonorVesselFill | undefined;
+  readonly drop?: boolean | undefined;
 }
 
 export interface EmbeddedDonorProfileGroup {
@@ -10257,6 +10473,8 @@ export const planEmbeddedDonorProfileTransitions = <T extends EmbeddedDonorProfi
   readonly donors: readonly T[];
   readonly matches: (d: T) => boolean;
   readonly transitions: readonly EmbeddedDonorFillTransition[];
+  readonly nonDonorCount?: number | undefined;
+  readonly preferNonDonorFirst?: boolean | undefined;
   readonly maxBranches?: number | undefined;
 }): {
   readonly groups: readonly EmbeddedDonorProfileGroup[];
@@ -10264,14 +10482,31 @@ export const planEmbeddedDonorProfileTransitions = <T extends EmbeddedDonorProfi
   readonly plans: readonly (readonly EmbeddedDonorTransitionStep[])[];
   readonly truncated: boolean;
 } => {
-  const { donors, matches, transitions, maxBranches = MAX_DONOR_PROFILE_BRANCHES } = params;
+  const {
+    donors,
+    matches,
+    transitions,
+    nonDonorCount = 0,
+    preferNonDonorFirst = true,
+    maxBranches = MAX_DONOR_PROFILE_BRANCHES,
+  } = params;
   const activeTransitions = transitions.filter((t) => t.copies > 0);
   if (activeTransitions.length === 0 || donors.length === 0) {
     return { groups: [], activeTransitions: [], plans: [], truncated: false };
   }
-  const groups = groupMatchingEmbeddedDonors(donors, matches);
-  if (groups.length === 0) {
+  const donorGroups = groupMatchingEmbeddedDonors(donors, matches);
+  if (donorGroups.length === 0) {
     return { groups: [], activeTransitions: [], plans: [], truncated: false };
+  }
+  const nonDonorGroup: EmbeddedDonorProfileGroup | undefined =
+    nonDonorCount > 0 ? { key: '\0nonDonor', indices: [], totalCount: nonDonorCount } : undefined;
+  let groups: EmbeddedDonorProfileGroup[];
+  if (!nonDonorGroup) {
+    groups = donorGroups;
+  } else if (preferNonDonorFirst) {
+    groups = [nonDonorGroup, ...donorGroups];
+  } else {
+    groups = [...donorGroups, nonDonorGroup];
   }
   const needCounts = computeDonorTransitionNeedCounts(groups, activeTransitions);
   if (needCounts.every((n) => n <= 0)) {
@@ -10306,9 +10541,13 @@ const applySingleDonorTransitionStep = <T extends EmbeddedDonorProfileLike>(para
   readonly indices: readonly number[];
   readonly copies: number;
   readonly nextFill: EmbeddedDonorFillTransition['nextFill'];
+  readonly drop: boolean;
   readonly added: T[];
 }): void => {
-  const { donors, indices, copies, nextFill, added } = params;
+  const { donors, indices, copies, nextFill, drop, added } = params;
+  if (indices.length === 0) {
+    return;
+  }
   let left = copies;
   for (const idx of indices) {
     if (left <= 0) {
@@ -10323,6 +10562,9 @@ const applySingleDonorTransitionStep = <T extends EmbeddedDonorProfileLike>(para
       d.remainingCount -= take;
     }
     left -= take;
+    if (drop) {
+      continue;
+    }
     const nextDonor: EmbeddedDonorProfileLike = {
       item: d.item,
       remainingCount: take,
@@ -10343,12 +10585,13 @@ export const applyEmbeddedDonorTransitionPlan = <T extends EmbeddedDonorProfileL
   const { donors, groups, activeTransitions, plan } = params;
   const added: T[] = [];
   for (const step of plan) {
-    const { nextFill } = activeTransitions[step.transitionIdx]!;
+    const tr = activeTransitions[step.transitionIdx]!;
     applySingleDonorTransitionStep({
       donors,
       indices: groups[step.groupIdx]!.indices,
       copies: step.copies,
-      nextFill,
+      nextFill: tr.nextFill,
+      drop: Boolean(tr.drop),
       added,
     });
   }

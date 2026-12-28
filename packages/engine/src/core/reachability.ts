@@ -79,6 +79,7 @@ import {
   extractGuaranteedComposedSite,
   extractWorldSources,
   hasUnoccupiedPourableVesselForLiquid,
+  isTankOwnerPhysicallyCompatible,
   itemCanBeBrokenInWorld,
   replenishingCellCoversDrain,
   unconsumedVesselCapacityCoversLiquids,
@@ -13090,8 +13091,11 @@ const isAccessibleVehicleTankForFuel = (
   if (fit.shutCoverId !== undefined && !isPlanFittingTransitivelyRemovable(planById, fit.shutCoverId)) {
     return false;
   }
+  const plan = [...planById.values()];
   return (fit.fillerOwners ?? []).some(
-    (owner) => owner.shutCoverId === undefined || isPlanFittingTransitivelyRemovable(planById, owner.shutCoverId),
+    (owner) =>
+      isTankOwnerPhysicallyCompatible(plan, fit, owner) &&
+      (owner.shutCoverId === undefined || isPlanFittingTransitivelyRemovable(planById, owner.shutCoverId)),
   );
 };
 
@@ -14312,8 +14316,12 @@ const appendFittingLiquidFillPaths = (params: {
   if (fit.shutCoverId !== undefined && !isPlanFittingTransitivelyRemovable(planById, fit.shutCoverId)) {
     return;
   }
+  const plan = [...planById.values()];
   for (const owner of fit.fillerOwners ?? []) {
-    if (owner.shutCoverId !== undefined && !isPlanFittingTransitivelyRemovable(planById, owner.shutCoverId)) {
+    if (
+      !isTankOwnerPhysicallyCompatible(plan, fit, owner) ||
+      (owner.shutCoverId !== undefined && !isPlanFittingTransitivelyRemovable(planById, owner.shutCoverId))
+    ) {
       continue;
     }
     const peelIds = new Set<string>();
