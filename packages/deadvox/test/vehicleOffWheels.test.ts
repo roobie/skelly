@@ -20,7 +20,7 @@ import {
   projectBuild,
 } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import type { Item } from '@skelly/engine/inventory';
-import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
+import { decodeSave } from '@skelly/engine/save';
 import { vehicleSiteName } from '@skelly/engine/vehicles';
 import type { Vec3 } from '@skelly/engine/world';
 import { contentLookup } from '@skelly/presentation/ui';
