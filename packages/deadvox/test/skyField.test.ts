@@ -1,11 +1,11 @@
 import process from 'node:process';
 import { AuthoredSite } from '@skelly/engine/internal/core/authoredSite.ts';
+import { registerLayoutVehicles, resolveLayoutVehicles } from '@skelly/engine/internal/core/layoutVehicles.ts';
 import { ScenarioCitySite } from '@skelly/engine/internal/core/scenarioCity.ts';
 import type { Site } from '@skelly/engine/internal/core/site.ts';
 import { authoredSkyBoxes } from '@skelly/engine/internal/core/skyField.ts';
 import type { SkyBounds } from '@skelly/engine/internal/core/skylight.ts';
 import { captureSky, growSky, SKY_SHELL, skyDependencyBounds } from '@skelly/engine/internal/core/skySnapshot.ts';
-import { registerLayoutVehicles, resolveLayoutVehicles } from '@skelly/engine/internal/game/layoutVehicles.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { buildSkyResult, SkyFields } from '@skelly/engine/sky';
 import { VehicleOccupancy } from '@skelly/engine/vehicles';

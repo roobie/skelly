@@ -3,6 +3,12 @@
 
 import type { Registry } from '@skelly/engine/content';
 import { batteryCapacityMicrojoules, batteryEnergy } from '@skelly/engine/internal/core/consumable.ts';
+import {
+  type LayoutVehicle,
+  type ParkingSite,
+  registerLayoutVehicles,
+  resolveLayoutVehicles,
+} from '@skelly/engine/internal/core/layoutVehicles.ts';
 import { parkedVehicleIssues } from '@skelly/engine/internal/core/parkedVehicles.ts';
 import { VehicleStateSchema } from '@skelly/engine/internal/core/schema/items.ts';
 import { compileTemplate, placedVehicles } from '@skelly/engine/internal/core/templates.ts';
@@ -16,12 +22,6 @@ import {
   vehiclePartBoxesAt,
 } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { drawVehicleState, type HandSet } from '@skelly/engine/internal/core/vehicleState.ts';
-import {
-  type LayoutVehicle,
-  type ParkingSite,
-  registerLayoutVehicles,
-  resolveLayoutVehicles,
-} from '@skelly/engine/internal/game/layoutVehicles.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
 import { starterRefusal } from '@skelly/engine/vehicles';

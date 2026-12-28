@@ -1,20 +1,20 @@
 import type { ModelBox } from '@skelly/thing-core/schema';
-import { BlockEntities } from '../core/blockEntities.ts';
-import { worldOpaque, worldSolid } from '../core/collision.ts';
-import type { Registry } from '../core/content.ts';
-import type { Vec3 } from '../core/coords.ts';
-import { type FactoryVehicleInputs, type FactoryVehicleSpec, Inventory } from '../core/inventory.ts';
-import type { SolidAt } from '../core/raycast.ts';
-import type { LayoutVehicle } from '../core/schema.ts';
-import type { SkyBounds } from '../core/skylight.ts';
-import type { TerrainRead } from '../core/terrainRead.ts';
-import { VehicleParts } from '../core/vehicleParts.ts';
-import { carriedWith } from '../core/vehiclePose.ts';
-import { cellsOfBox, vehiclePartBoxesAt, vehiclePartReach, vehiclePartSwing } from '../core/vehicleProjection.ts';
-import { restedOrigin } from '../core/vehicleSettling.ts';
-import { drawVehicleState } from '../core/vehicleState.ts';
+import { BlockEntities } from './blockEntities.ts';
+import { worldOpaque, worldSolid } from './collision.ts';
+import type { Registry } from './content.ts';
+import type { Vec3 } from './coords.ts';
+import { type FactoryVehicleInputs, type FactoryVehicleSpec, Inventory } from './inventory.ts';
+import type { SolidAt } from './raycast.ts';
+import type { LayoutVehicle } from './schema.ts';
+import type { SkyBounds } from './skylight.ts';
+import type { TerrainRead } from './terrainRead.ts';
+import { VehicleParts } from './vehicleParts.ts';
+import { carriedWith } from './vehiclePose.ts';
+import { cellsOfBox, vehiclePartBoxesAt, vehiclePartReach, vehiclePartSwing } from './vehicleProjection.ts';
+import { restedOrigin } from './vehicleSettling.ts';
+import { drawVehicleState } from './vehicleState.ts';
 
-export type { LayoutVehicle } from '../core/schema.ts';
+export type { LayoutVehicle } from './schema.ts';
 
 export const layoutVehiclePlacements = (vehicles: readonly LayoutVehicle[], blockSize: number) =>
   vehicles.map(({ position, ...vehicle }) => ({
