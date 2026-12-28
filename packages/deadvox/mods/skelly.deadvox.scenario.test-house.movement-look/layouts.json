@@ -795,6 +795,52 @@
         "rollDegrees": 12,
         "wallMarginMetres": 0.02
       },
+      "ledge": {
+        "effort": {
+          "bodyMassKg": 70,
+          "freeRise": 1,
+          "loadKg": 25,
+          "staminaPerMetre": 40
+        },
+        "footprint": {
+          "corners": 3,
+          "inset": 0.69999999999999996,
+          "seam": 0.050000000000000003
+        },
+        "gap": 0.34999999999999998,
+        "holdSimSeconds": 0.16,
+        "lookDownDegrees": 35,
+        "maxDescent": 1.75,
+        "maxRiseCrouching": 1.2,
+        "maxRiseStanding": 1.75,
+        "noise": {
+          "grip": {
+            "radiusMetres": 6,
+            "sound": "player_strain"
+          },
+          "settle": {
+            "radiusMetres": 4,
+            "sound": "player_landing_hard"
+          }
+        },
+        "pushOff": {
+          "jumpSpeedShare": 0.75,
+          "outwardMetresPerSimSecond": 2.2000000000000002,
+          "stamina": 8,
+          "windowSimSeconds": 0.17999999999999999
+        },
+        "time": {
+          "baseSimSeconds": 0.20000000000000001,
+          "descentFactor": 0.80000000000000004,
+          "perMetreSimSeconds": 0.59999999999999998,
+          "shares": {
+            "brace": 0.14999999999999999,
+            "cross": 0.29999999999999999,
+            "rise": 0.45000000000000001,
+            "settle": 0.10000000000000001
+          }
+        }
+      },
       "load": {
         "handlingScale": 0.5,
         "heavy": 40000,
