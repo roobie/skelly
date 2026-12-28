@@ -1,9 +1,10 @@
 import type { Registry } from '@skelly/engine/content';
 import type { GridSize, Item } from '@skelly/engine/inventory';
 import { realSeconds } from '@skelly/engine/sim';
-import type { Camera, Object3D } from 'three';
+import type { Camera, Material, Object3D } from 'three';
 import { AmbientLight, DirectionalLight, Group, Mesh, OrthographicCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import { fabricGrain } from './fabricGrain.ts';
+import type { RealClock } from './frameBudget.ts';
 import { GpuPrograms } from './gpuPrograms.ts';
 import { itemLook } from './itemLook.ts';
 import { applyItemStateLook, disposeItemState } from './itemStateLook.ts';
@@ -34,7 +35,10 @@ export interface PicturePainter {
   paint: (model: Object3D, pose: ReferencePose, width: number, height: number) => string;
   /** Draws the model at a pose and returns the drawn surface; read it before the next paint or view. */
   view: (model: Object3D, pose: ReferencePose, width: number, height: number) => CanvasImageSource;
-  /** Prepares the programs that drawing `standIns` takes. A painter with no programs has none to prepare. */
+  /**
+   * Prepares the programs that drawing `standIns` takes, and frees their geometry once done. A painter with no programs
+   * has none to prepare.
+   */
   warmUp?: (standIns: readonly Mesh[]) => PictureWarmUp;
   dispose: () => void;
 }
@@ -138,12 +142,24 @@ export const surfaceRect = (
 };
 
 /**
+ * The longest a warm-up holds loading on the GPU. Ten seconds is the usual limit of a person's attention on a wait, and
+ * this one only spares the first picture a shorter wait of its own.
+ */
+const WARM_UP_WAIT_LIMIT_REAL_SECONDS = realSeconds(10);
+/**
+ * Frames that look before the limit counts: a fence or a link changes only between frames, so after one long frame or a
+ * hidden tab a single look says nothing.
+ */
+const WARM_UP_LOOKS = 10;
+
+/**
  * A separate reference scene keeps pictures independent of world light and handling motion. The engine's walk never
  * reaches it, so the painter installs the patches that belong to a model's own surface; the world's light patches stay
  * out, since the reference scene has no world to light it.
  */
 export const referencePainter = (
   createRenderer: () => PictureRenderer = () => new WebGLRenderer({ alpha: true, antialias: true }),
+  now: RealClock = () => performance.now(),
 ): PicturePainter => {
   let renderer: PictureRenderer | undefined;
   let disposed = false;
@@ -186,58 +202,95 @@ export const referencePainter = (
     painter.setSize(1, 1);
     inReferenceScene(all, (scene) => painter.render(scene, viewCamera(all, PICTURE_POSE, 1, 1)));
   };
+  /** Frees what the warm-up holds: its fence and its stand-ins. */
+  let releaseWarmUp: (() => void) | undefined;
   // One program's compile a frame, then the link checks the world's programs get, then one draw of everything, which
-  // is when a driver finishes the programs. Nothing is kept of a warm-up that stops early: a picture draws as before.
+  // is when a driver finishes the programs. It is best effort: whatever it gives up on, a picture does for itself.
   const warmUp = (standIns: readonly Mesh[]): PictureWarmUp => {
     // The budget paces link checks only without parallel compilation, where nothing is warmed.
     const programs = new GpuPrograms(realSeconds(0));
+    /** Gone once the warm-up has finished or given up. */
+    let pending: readonly Mesh[] | undefined = standIns;
     let next = 0;
-    let finished = false;
     let fence: WebGLSync | null = null;
+    let caughtUp = false;
+    let deadline = 0;
+    let looks = 0;
+    const context = (): WebGL2RenderingContext => renderer!.getContext!() as WebGL2RenderingContext;
+    const dropFence = (): void => {
+      if (fence) {
+        context().deleteSync(fence);
+        fence = null;
+      }
+    };
+    const release = (): void => {
+      dropFence();
+      // Geometry holds no program, unlike the materials, which stay with whoever made them.
+      for (const geometry of new Set(pending?.map((mesh) => mesh.geometry))) {
+        geometry.dispose();
+      }
+      pending = undefined;
+    };
+    const outOfTime = (): boolean => {
+      looks += 1;
+      return looks > WARM_UP_LOOKS && now() >= deadline;
+    };
     // A link check waits for all the GPU process has yet to do, even for a program that reports itself linked. A fence
-    // says when that is done without waiting for it.
-    const caughtUp = (painter: WebGLRenderer): boolean => {
-      const gl = painter.getContext() as WebGL2RenderingContext;
+    // says when that is done without waiting for it. True once there is nothing left for the warm-up to wait for.
+    const waitForGpu = (): boolean => {
+      const gl = context();
       if (!fence) {
         fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
         gl.flush();
+        deadline = now() + WARM_UP_WAIT_LIMIT_REAL_SECONDS * 1000;
+        return !fence;
+      }
+      const status = gl.getSyncParameter(fence, gl.SYNC_STATUS);
+      if (status === gl.SIGNALED) {
+        caughtUp = true;
+        dropFence();
         return false;
       }
-      return gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED;
+      // Any answer but these two is a query that failed.
+      return status !== gl.UNSIGNALED || outOfTime();
     };
-    const advance = (painter: WebGLRenderer): boolean => {
-      const standIn = standIns[next];
+    /** One frame's work; true once the warm-up has finished or given up. */
+    const advance = (painter: WebGLRenderer, meshes: readonly Mesh[]): boolean => {
+      const standIn = meshes[next];
       if (standIn) {
         next += 1;
         inReferenceScene(standIn, (scene) => painter.compile(scene, viewCamera(standIn, PICTURE_POSE, 1, 1)));
         return false;
       }
-      if (!(caughtUp(painter) && programs.step(painter))) {
-        return false;
+      if (!caughtUp) {
+        return waitForGpu();
       }
-      drawAll(painter, standIns);
-      finished = true;
+      if (!programs.step(painter)) {
+        return outOfTime();
+      }
+      drawAll(painter, meshes);
       return true;
     };
-    const step = (): boolean => {
-      if (finished || disposed) {
+    const makeRenderer = (): boolean => {
+      try {
+        renderer = createRenderer();
+        return false;
+      } catch {
+        // No second context to be had: that is for the first picture to report, not for loading to fail on.
         return true;
       }
-      if (!renderer) {
-        try {
-          renderer = createRenderer();
-        } catch {
-          // No second context to be had: that is for the first picture to report, not for loading to fail on.
-          finished = true;
-        }
-        return finished;
-      }
-      if (cannotWarm(renderer)) {
-        finished = true;
-        return true;
-      }
-      return advance(renderer as WebGLRenderer);
     };
+    const step = (): boolean => {
+      if (!pending) {
+        return true;
+      }
+      const done = renderer ? cannotWarm(renderer) || advance(renderer as WebGLRenderer, pending) : makeRenderer();
+      if (done) {
+        release();
+      }
+      return done;
+    };
+    releaseWarmUp = release;
     return {
       step,
       get completed() {
@@ -263,6 +316,7 @@ export const referencePainter = (
         return;
       }
       disposed = true;
+      releaseWarmUp?.();
       retained.dispose();
       renderer?.dispose();
       renderer?.forceContextLoss();
@@ -275,6 +329,11 @@ export class ItemPictures {
   /** The materials of the site marks drawn through `view`. */
   readonly siteMarkMaterials = siteMarkMaterials();
   private workWarmUp: PictureWarmUp | undefined;
+  /**
+   * The warm-up's own materials, kept while the painter lives: a renderer frees a program with its last material, and
+   * a form with no wear is drawn in these.
+   */
+  private standInMaterials: Material[] = [];
   private readonly cache = new Map<string, string>();
   private readonly flames = new ModelFlames('picture-light-flame');
 
@@ -329,6 +388,7 @@ export class ItemPictures {
     }
     if (!this.workWarmUp) {
       const parts = partPictureWarmUp().children as Mesh[];
+      this.standInMaterials = parts.map((part) => part.material as Material);
       const mark = new Mesh(parts[0]!.geometry, this.siteMarkMaterials.of(markColor));
       this.workWarmUp = this.painter.warmUp([...parts, mark]);
     }
@@ -346,6 +406,11 @@ export class ItemPictures {
     this.disposed = true;
     this.cache.clear();
     this.siteMarkMaterials.dispose();
+    for (const material of this.standInMaterials) {
+      material.dispose();
+    }
+    this.standInMaterials = [];
+    this.workWarmUp = undefined;
     this.painter.dispose();
     this.flames.dispose();
   }
