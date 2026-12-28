@@ -16,9 +16,18 @@ import { decodeSave } from '@skelly/engine/save';
 import { PHYSICS_RATE } from '@skelly/engine/session';
 import { offSide } from '@skelly/engine/sim';
 import { countText, fillText } from '@skelly/engine/text';
-import { type CarModel, carModelOf, copyVehicleWorkPlacement, vehicleFillers } from '@skelly/engine/vehicles';
+import {
+  type CarModel,
+  carModelOf,
+  copyVehicleWorkPlacement,
+  IDLE_INPUT,
+  vehicleFillers,
+} from '@skelly/engine/vehicles';
 import type { Vec3 } from '@skelly/engine/world';
+import { VehicleMeshes } from '@skelly/presentation/internal/render/vehicles.ts';
 import { contentLookup } from '@skelly/presentation/ui';
+import { readDrawnCar } from '@skelly/presentation/vehicles';
+import { Group, type Matrix4, Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { buildFixtureRegistry } from './economyFixtures.ts';
 import { parkedVehicleSources } from './fixtures/parkedVehicles.ts';
@@ -192,6 +201,74 @@ describe('what a fuel gauge reads', () => {
     expect(fuelLevel(registry, tanks)).toBeCloseTo(10_000_000 / capacity);
     expect(fuelLevel(registry, empty)).toBe(0);
     expect(fuelLevel(registry, [])).toBe(0);
+  });
+});
+
+/** A standing 4×4 drawn with a stand-in for each part, and where the drawing has its fuel needle. */
+const drawnNeedle = (game: DriveGame) => {
+  const rendered = new VehicleMeshes(
+    registry,
+    {
+      has: () => true,
+      part: (name: string) => Object.assign(new Group(), { name }),
+      partLook: () => undefined,
+    } as never,
+    scale.blockSize,
+  );
+  const car = readDrawnCar(registry, vehicleOf(game), scale.blockSize);
+  const { fittingId } = car.cab.gauges.find(({ indicates }) => indicates.quantity === 'fuel_level')!;
+  const { item } = vehicleOf(game).fittings.find(({ id }) => id === fittingId)!;
+  const { model } = registry.items.get(item.type)!;
+  /** The needle's posing group, round the holder round its model. */
+  const posing = () => rendered.groupFor(game.id)!.getObjectByName(model!)!.parent!.parent!;
+  const draw = (): Matrix4 => {
+    rendered.sync(game.inventory, game.session.sim.time);
+    return posing().matrix.clone();
+  };
+  return { rendered, car, draw, posing };
+};
+
+/** Matches the elements of a matrix that stands a part as `pose` does. */
+const samePoseAs = (pose: Matrix4) => pose.elements.map((value) => expect.closeTo(value, 9));
+
+describe('a standing car’s fuel needle', () => {
+  it('follows a pour into its tank, in the same drawing, to where a mover’s carry has it', () => {
+    const game = driveGame({ blueprint: 'classic_4x4', litres: 0 });
+    const { rendered, car, draw, posing } = drawnNeedle(game);
+    onTestFinished(() => rendered.dispose());
+    const empty = draw();
+    const drawing = rendered.groupFor(game.id);
+
+    walkToCap(game).pour();
+    const filled = draw();
+
+    expect(filled.equals(empty), 'the needle has turned').toBe(false);
+    expect(rendered.groupFor(game.id)).toBe(drawing);
+
+    const parked = { position: new Vector3(), rotation: new Quaternion() };
+    const shows = { wheels: [], steer: 0, input: IDLE_INPUT, clutchEngagement: 1, speed: 0 };
+    rendered.carry(game.id, car.carryAt(parked, shows));
+    expect(posing().matrix.elements).toEqual(samePoseAs(filled));
+    rendered.carry(game.id, undefined);
+    expect(posing().matrix.elements).toEqual(samePoseAs(filled));
+  });
+
+  it('follows what an engine left running burns, which changes neither the build nor the inventory', () => {
+    const game = driveGame({ blueprint: 'classic_4x4', litres: 10 });
+    sit(game);
+    holdStarter(game);
+    getOut(game);
+    const { rendered, draw } = drawnNeedle(game);
+    onTestFinished(() => rendered.dispose());
+    const before = draw();
+    const { version } = game.inventory;
+    const build = vehicleOf(game);
+
+    game.frames(600);
+
+    expect(running(game)).toBe(true);
+    expect([game.inventory.version, vehicleOf(game)]).toEqual([version, build]);
+    expect(draw().equals(before), 'the needle has turned').toBe(false);
   });
 });
 

@@ -126,6 +126,23 @@ const beamsByPart = (beams: readonly SuspensionBeam[]): ReadonlyMap<string, Susp
     return parts;
   }, new Map<string, SuspensionBeam[]>());
 
+/**
+ * The needles of a standing build for the share of its tanks that is full, every other quantity at zero. Each matrix is
+ * the one `carryOf` moves that needle by, so nothing jumps as a mover takes the car or lets it go. It is reused, so it
+ * holds only until the next call.
+ */
+export const standingNeedlesOf = (parked: ParkedPlacement, gauges: CabModel['gauges']) => {
+  const fromParked = parkedMatrix(parked);
+  const toParked = fromParked.clone().invert();
+  const needles = gauges.map((gauge) => ({ gauge, posed: motionMatrix(gauge.motion, fromParked, toParked) }));
+  return (fuel: number): readonly (readonly [string, Matrix4])[] =>
+    needles.map(({ gauge, posed }) => {
+      // biome-ignore lint/style/useNamingConvention: the released quantity's name.
+      posed.poseAt(gaugeClock(gauge, { speed: 0, fuel_level: fuel }));
+      return [gauge.fittingId, posed.matrix] as const;
+    });
+};
+
 /** What the cab shows on one drawn frame. */
 export interface CabState {
   /** The steering the contact model last applied. */

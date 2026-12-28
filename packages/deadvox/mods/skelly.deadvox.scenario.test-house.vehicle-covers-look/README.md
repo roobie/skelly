@@ -22,11 +22,11 @@ Press F on a cover to open or shut it.
 3. Take the truck's spare wheel down from between the cab and the bed: keep your hands empty and press F on it.
 4. Carry it to the empty front wheel place and fit it: aim at a part of the truck there that doesn't open, such as
    its body, press F and pick the wheel place marked **Empty**. The tools must be on you or in reach.
-5. Get into each 4×4 and read the fuel needle, then look at it from outside through the window.
+5. Read each 4×4's fuel needle from outside through the window, then get in and read it from the seat, and get out.
 
 Judge:
 
 - whether each cover reads as the thing it is, shut and open, and swings without cutting through its neighbours;
 - whether the truck's spare sits in its carrier, and whether the empty carrier reads as a place a wheel goes;
 - whether the fuel needle can be read from the seat, and the part-filled tank told from the empty one;
-- whether a needle that rests while nobody sits in the car is acceptable.
+- whether the needle stays where it was as you get in and out.
