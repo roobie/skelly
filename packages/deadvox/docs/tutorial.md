@@ -34,9 +34,9 @@ has yet to see. See `mods/skelly.deadvox.scenario.tutorial/guidance.libsonnet`, 
 `packages/presentation/src/presentation/guidedSteps.ts`, `GuidedSteps`.
 
 Action labels need live bindings because outcome nouns alone leave newcomers without
-the means to act. Help uses the shared controls card rather than a second manual that
-can drift. See `packages/presentation/src/ui/guidedSteps.ts`, `mountGuidance`, and
-`packages/presentation/src/presentation/controls.ts`, `mountControlsCard`.
+the means to act. Help opens the controls page on the step's own actions rather than
+keeping a second manual that can drift. See `packages/presentation/src/ui/guidedSteps.ts`,
+`mountGuidance`, and `packages/presentation/src/presentation/controls.ts`, `controlsPageHref`.
 
 Completed outcomes, not requests or pressed buttons, are the teaching evidence.
 Remembering early outcomes prevents lesson order from stranding someone who already

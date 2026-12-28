@@ -17,6 +17,7 @@
     "./workers": "./src/workers.ts",
     "./style.css": "./src/ui/style.css",
     "./sounds.css": "./src/ui/sounds.css",
+    "./controls.css": "./src/ui/controls.css",
     "./internal/*": {
       "skelly-test": "./src/*"
     }

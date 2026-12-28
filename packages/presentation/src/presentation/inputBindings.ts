@@ -1,4 +1,5 @@
 import {
+  BINDINGS_STORAGE_KEY,
   type Binding,
   BindingRegistry,
   type Chord,
@@ -34,8 +35,11 @@ const browserStorage = (): PreferenceStorage | undefined => {
   try {
     return globalThis.window.localStorage;
   } catch {
-    // Browser preferences must not veto play when storage access is denied.
-    return undefined;
+    // Denied storage must not veto play, but a change made over it must be refused rather than look stored.
+    const denied = () => {
+      throw new Error('Browser storage is denied');
+    };
+    return { getItem: () => null, setItem: denied, removeItem: denied };
   }
 };
 export interface KeyboardState {
@@ -217,8 +221,8 @@ export class KeyboardInput {
   /** Steps an open action menu; false when none is open, so the key keeps its binding. */
   choiceStep: (direction: number) => boolean = () => false;
   capture: ((chord: Chord | string | undefined) => void) | undefined;
-  /** What a mouse press lands on; a locked menu pointer replaces the canvas with the element under its cursor. */
-  pointerTarget: (event: MouseEvent) => EventTarget | null = (event) => event.target;
+  /** Whether a mouse press during capture is the chord; one on a page control operates the control instead. */
+  capturesPointer: (event: MouseEvent) => boolean = (event) => !pageControl(event.target);
   readonly registry: BindingRegistry;
   constructor(registry: BindingRegistry) {
     this.registry = registry;
@@ -668,7 +672,7 @@ export class KeyboardInput {
     const pointerModifiers = (event: MouseEvent) => this.reconcileModifiers(event);
     // A press on a control (Cancel, Reset, another binding) operates that control rather than being captured.
     const pointerCapture = (event: MouseEvent) => {
-      if (this.capture && !pageControl(this.pointerTarget(event))) {
+      if (this.capture && this.capturesPointer(event)) {
         this.pressPointer(event.button, event);
         event.preventDefault();
         event.stopPropagation();
@@ -784,6 +788,17 @@ const browserKeyboardLayout: KeyboardLayoutSource = () =>
   (
     globalThis.navigator as Navigator & { keyboard?: { getLayoutMap: () => Promise<ReadonlyMap<string, string>> } }
   )?.keyboard?.getLayoutMap();
-/** A page's keyboard over the given default keys, keeping the player's preferences in browser storage. */
-export const createKeyboardInput = (defaults: readonly Binding[]): KeyboardInput =>
-  new KeyboardInput(new BindingRegistry(defaults, browserStorage(), browserKeyboardLayout));
+/**
+ * A page's keyboard over the given default keys, keeping the player's preferences in browser storage and taking in
+ * what another tab writes there.
+ */
+export const createKeyboardInput = (defaults: readonly Binding[]): KeyboardInput => {
+  const registry = new BindingRegistry(defaults, browserStorage(), browserKeyboardLayout);
+  globalThis.window?.addEventListener('storage', ({ key }) => {
+    // A null key is a cleared store.
+    if (key === null || key === BINDINGS_STORAGE_KEY) {
+      registry.reload();
+    }
+  });
+  return new KeyboardInput(registry);
+};

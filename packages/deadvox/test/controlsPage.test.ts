@@ -1,0 +1,393 @@
+import {
+  BINDINGS_STORAGE_KEY,
+  BindingRegistry,
+  bindingIsDebugOnly,
+  bindingsFromControls,
+  debugSpawnActorRow,
+  type InputContext,
+  isTimed,
+  type PreferenceStorage,
+} from '@skelly/engine/input';
+import { DEBUG_ONLY_CONTEXTS } from '@skelly/engine/internal/core/inputActions.ts';
+import { bindingConflict } from '@skelly/engine/internal/game/bindingRegistry.ts';
+import {
+  ACTION_TEXT,
+  controlKeyUses,
+  controlRows,
+  controlsPageAddress,
+  controlsPageHref,
+  searchControlRows,
+} from '@skelly/presentation/internal/presentation/controls.ts';
+import { createKeyboardInput, KeyboardInput } from '@skelly/presentation/internal/presentation/inputBindings.ts';
+import { Window } from 'happy-dom';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { INPUT_BINDINGS } from '../src/product/controls.ts';
+import { baseRegistry, baseScreenText } from './baseRegistry.ts';
+
+const contextWordSeparator = /[^a-z0-9-]+/;
+const dom = new Window();
+for (const key of [
+  'document',
+  'HTMLElement',
+  'Element',
+  'Node',
+  'Event',
+  'MouseEvent',
+  'KeyboardEvent',
+  'Document',
+  'DocumentFragment',
+] as const) {
+  Object.defineProperty(globalThis, key, { configurable: true, value: dom[key] });
+}
+Object.defineProperty(globalThis, 'window', { configurable: true, value: dom });
+// The page and `KeyboardInput.install` listen on the global object, which is the DOM window in a browser.
+for (const key of ['addEventListener', 'removeEventListener'] as const) {
+  Object.defineProperty(globalThis, key, { configurable: true, value: dom[key].bind(dom) });
+}
+const { mountControlsPage } = await import('@skelly/presentation/internal/ui/controlsPage.ts');
+const text = baseScreenText().controlsPage;
+const groupTitle = (group: string): string => `group ${group}`;
+
+afterAll(() => dom.happyDOM.abort());
+afterEach(() => {
+  // The page's own listeners go with a reload; here they only need their capture ended.
+  dom.dispatchEvent(new dom.Event('blur'));
+  document.body.replaceChildren();
+});
+
+const memoryStorage = () => {
+  let saved: string | null = null;
+  return {
+    getItem: () => saved,
+    setItem: (_key: string, value: string) => {
+      saved = value;
+    },
+    removeItem: () => {
+      saved = null;
+    },
+  };
+};
+
+const open = ({
+  registry = new BindingRegistry(INPUT_BINDINGS),
+  debug = false,
+  actions = [] as readonly string[],
+} = {}) => {
+  const root = document.createElement('main');
+  document.body.append(root);
+  const keyboard = new KeyboardInput(registry);
+  if (debug) {
+    registry.setDebugRun();
+  }
+  mountControlsPage({ root, text, keyboard, address: { fromGame: true, debug, actions } });
+  const row = (id: string) => root.querySelector<HTMLElement>(`[data-input-action="${id}"]`);
+  const listed = () =>
+    [...root.querySelectorAll<HTMLElement>('[data-input-action]')].map(({ dataset }) => dataset.inputAction!);
+  const notice = (id: string) => row(id)?.querySelector('[role="status"]')?.textContent?.trim() ?? '';
+  const change = (id: string) => row(id)!.querySelector<HTMLButtonElement>('[data-alternative="0"]')!.click();
+  return { root, registry, keyboard, row, listed, notice, change };
+};
+
+const pair = () =>
+  INPUT_BINDINGS.flatMap((first, index) => INPUT_BINDINGS.slice(index + 1).map((second) => ({ first, second }))).find(
+    ({ first, second }) => {
+      const [firstChord] = first.defaults;
+      const [secondChord] = second.defaults;
+      return (
+        !(bindingIsDebugOnly(first) || bindingIsDebugOnly(second)) &&
+        first.gate === second.gate &&
+        first.contexts.some((context) => second.contexts.includes(context) && !DEBUG_ONLY_CONTEXTS.has(context)) &&
+        firstChord !== undefined &&
+        secondChord !== undefined &&
+        (firstChord.code !== secondChord.code || firstChord.modifier !== secondChord.modifier)
+      );
+    },
+  )!;
+
+const debugKeyCollision = () => {
+  const debugGate = INPUT_BINDINGS.find(
+    (binding) => bindingIsDebugOnly(binding) && INPUT_BINDINGS.some((candidate) => candidate.gate === binding.id),
+  )!;
+  const debugChord = debugGate.defaults[0]!;
+  const ordinary = INPUT_BINDINGS.filter((binding) => !bindingIsDebugOnly(binding)).find((binding) => {
+    const [chord] = binding.defaults;
+    if (
+      !chord ||
+      (chord.code === debugChord.code && chord.modifier === debugChord.modifier) ||
+      !binding.contexts.some((context) => debugGate.contexts.includes(context))
+    ) {
+      return false;
+    }
+    const candidate = new Map([[binding.id, [debugChord, ...binding.defaults.slice(1)]]]);
+    const issue = bindingConflict(INPUT_BINDINGS, candidate);
+    return (
+      issue?.includes(binding.description) &&
+      issue.includes(debugGate.description) &&
+      bindingConflict(INPUT_BINDINGS, candidate, false) === undefined
+    );
+  });
+  return { ordinary: ordinary!, debug: debugGate };
+};
+
+const fixture = (id: string, description: string, code: string) => ({
+  id,
+  description,
+  contexts: ['play'] as const,
+  commands: [{ id, kind: 'press' }] as const,
+  defaults: [{ code }],
+});
+
+describe('control rows', () => {
+  it('gives every action outside the development tools a name and task, and every timed one a gesture', () => {
+    const player = INPUT_BINDINGS.filter((binding) => !(binding.debug || bindingIsDebugOnly(binding)));
+
+    expect(player.filter(({ id }) => !ACTION_TEXT[id]).map(({ id }) => id)).toEqual([]);
+    expect(player.filter((binding) => isTimed(binding) && !ACTION_TEXT[binding.id]?.gesture)).toEqual([]);
+  });
+
+  it('derives keys from the effective registry, with one row per action', () => {
+    const registry = new BindingRegistry([fixture('fixture.action', 'Fixture action', 'KeyJ')]);
+    const keysOf = () => controlRows(registry).find(({ id }) => id === 'fixture.action')?.keys;
+
+    expect(keysOf()).toEqual(['J']);
+    expect(registry.rebind('fixture.action', [{ code: 'KeyK' }])).toBeUndefined();
+    expect(keysOf()).toEqual(['K']);
+    const ids = controlRows(new BindingRegistry(INPUT_BINDINGS)).map(({ id }) => id);
+    expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
+  });
+
+  it('keeps debug-only actions and contexts out of an ordinary run', () => {
+    const registry = new BindingRegistry(INPUT_BINDINGS);
+    const debugOnly = INPUT_BINDINGS.filter(bindingIsDebugOnly);
+    const ordinary = controlRows(registry);
+    const debug = controlRows(registry, true);
+
+    expect(debugOnly.length).toBeGreaterThan(0);
+    expect(ordinary.filter(({ id }) => debugOnly.some((binding) => binding.id === id))).toEqual([]);
+    expect(debugOnly.filter(({ id }) => !debug.some((row) => row.id === id))).toEqual([]);
+    expect(ordinary.flatMap(({ contexts }) => contexts).filter((context) => DEBUG_ONLY_CONTEXTS.has(context))).toEqual(
+      [],
+    );
+  });
+
+  it('finds by name, group, gesture and key, by case-insensitive substring only', () => {
+    const rows = controlRows(
+      new BindingRegistry([
+        fixture('firearm.reload', 'Load the magazine', 'KeyR'),
+        fixture('fixture.ready', 'Ready to aim', 'KeyQ'),
+      ]),
+    );
+    const found = (query: string) => searchControlRows(rows, query, groupTitle).map(({ id }) => id);
+
+    expect(found('THE MAG')).toContain('firearm.reload');
+    expect(found('rack')).toContain('firearm.reload');
+    expect(found('group fight')).toContain('firearm.reload');
+    expect(found('q')).toContain('fixture.ready');
+    expect(found('relad')).toEqual([]);
+    expect(found('   ')).toHaveLength(rows.length);
+  });
+
+  it('resolves authored guidance topics to game controls rather than browser rows', () => {
+    const guides = [...baseRegistry().layouts.values()].flatMap((layout) => (layout.guidance ? [layout.guidance] : []));
+    expect(guides.length).toBeGreaterThan(0);
+    const ids = new Set(controlRows(new BindingRegistry(INPUT_BINDINGS)).map(({ id }) => id));
+    for (const step of guides.flatMap((guide) => guide.steps)) {
+      expect(step.topics.length).toBeGreaterThan(0);
+      expect(step.topics.filter((id) => !ids.has(id) || id.startsWith('browser.'))).toEqual([]);
+    }
+  });
+
+  it('draws on a key every action bound to it on that tab', () => {
+    const registry = new BindingRegistry(INPUT_BINDINGS);
+    const rows = controlRows(registry);
+    for (const binding of INPUT_BINDINGS.filter((candidate) => !(bindingIsDebugOnly(candidate) || candidate.debug))) {
+      const drawn = (['foot', 'driving', 'menus'] as const).flatMap((tab) =>
+        registry
+          .chords(binding.id)
+          .flatMap((chord) => controlKeyUses(registry, rows, tab).get(chord.code) ?? [])
+          .filter(({ row }) => row.id === binding.id),
+      );
+      expect(drawn.length, binding.id).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('controls page', () => {
+  it('labels a keyed debug spawn row by its actor content name after load', () => {
+    const typeId = 'fixture_roamer';
+    const { id } = debugSpawnActorRow(typeId, typeId);
+    const controls = [
+      { id: 'debug.gate', keys: [{ code: 'F2' }] },
+      { id, keys: [{ code: 'Numpad1' }] },
+    ];
+    const registry = new BindingRegistry(bindingsFromControls({ controls }));
+    const { row } = open({ registry, debug: true });
+    for (const name of ['Fixture first name', 'Fixture second name']) {
+      registry.setSpawnActorNames([{ id: typeId, name }]);
+      expect(row(id)?.textContent).toContain(name);
+    }
+  });
+
+  it('has a development tools tab and rows only for a debug run', () => {
+    const debugOnly = INPUT_BINDINGS.filter(bindingIsDebugOnly);
+    const ordinary = open();
+    const debug = open({ debug: true });
+
+    expect(ordinary.root.querySelector('[data-tab="debug"]')).toBeNull();
+    expect(debugOnly.filter(({ id }) => ordinary.row(id))).toEqual([]);
+    expect(debug.root.querySelector('[data-tab="debug"]')).not.toBeNull();
+    expect(debugOnly.filter(({ id }) => !debug.row(id))).toEqual([]);
+  });
+
+  it('opens a tutorial topic on its own actions, with the whole list one click away', () => {
+    const topic = ['movement.forward', 'world.interact'];
+    const address = controlsPageAddress(new URL(controlsPageHref({ actions: topic }), 'https://example.test/').search);
+    expect(address).toEqual({ fromGame: true, debug: false, actions: topic });
+
+    const { root, listed } = open({ actions: address.actions });
+    expect(new Set(listed())).toEqual(new Set(topic));
+    root.querySelector<HTMLButtonElement>('[data-show-all]')!.click();
+    expect(listed().length).toBeGreaterThan(topic.length);
+  });
+
+  it('leaves the binding unchanged when a capture is cancelled, and takes a mouse button pressed elsewhere', () => {
+    const { root, registry, keyboard, change } = open();
+    const binding = pair().first;
+    const free = [1, 2, 3, 4].find(
+      (button) => !INPUT_BINDINGS.some((candidate) => candidate.defaults.some(({ code }) => code === `Mouse${button}`)),
+    )!;
+    const press = (target: Element, button: number) =>
+      target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button }));
+
+    change(binding.id);
+    const cancel = root.querySelector<HTMLButtonElement>('[data-cancel]')!;
+    press(cancel, 0);
+    cancel.click();
+    expect(keyboard.capture).toBeUndefined();
+    expect(registry.chords(binding.id)[0]).toEqual(binding.defaults[0]);
+
+    change(binding.id);
+    press(root.querySelector('header')!, 0);
+    expect(registry.chords(binding.id)[0]).toEqual(binding.defaults[0]);
+    press(root.querySelector('header')!, free);
+    expect(registry.chords(binding.id)[0]).toEqual({ code: `Mouse${free}` });
+  });
+
+  it('says a clash beside the row, keeps capturing and names no debug-only context', () => {
+    const { first, second } = pair();
+    const { registry, keyboard, notice, change } = open();
+
+    change(first.id);
+    keyboard.capture?.(second.defaults[0]!);
+
+    expect(registry.chords(first.id)[0]).toEqual(first.defaults[0]);
+    expect(keyboard.capture).toBeDefined();
+    const words = notice(first.id).toLowerCase().split(contextWordSeparator);
+    expect(notice(first.id)).not.toBe('');
+    expect([...DEBUG_ONLY_CONTEXTS].filter((context: InputContext) => words.includes(context))).toEqual([]);
+  });
+
+  it('says a change that could not be stored, and does not make it', () => {
+    const storage: PreferenceStorage = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('full');
+      },
+      removeItem: () => {
+        throw new Error('full');
+      },
+    };
+    const registry = new BindingRegistry([fixture('fixture.action', 'Fixture action', 'KeyJ')], storage);
+    const { keyboard, notice, change } = open({ registry });
+
+    change('fixture.action');
+    keyboard.capture?.({ code: 'KeyK' });
+
+    expect(registry.chords('fixture.action')).toEqual([{ code: 'KeyJ' }]);
+    expect(notice('fixture.action')).not.toBe('');
+    expect(notice('fixture.action')).not.toBe(text.saved);
+    expect(registry.reset()).toBeDefined();
+  });
+
+  it('lets an ordinary action take a debug-only key without naming the debug control', () => {
+    const { ordinary, debug } = debugKeyCollision();
+    const { registry, keyboard, notice, change } = open();
+
+    change(ordinary.id);
+    keyboard.capture?.(debug.defaults[0]!);
+
+    expect(registry.chords(ordinary.id)[0]).toEqual(debug.defaults[0]);
+    expect(notice(ordinary.id)).not.toBe('');
+    expect(notice(ordinary.id)).not.toContain(debug.description);
+  });
+});
+
+describe('stored bindings', () => {
+  const two = [fixture('fixture.first', 'First', 'KeyJ'), fixture('fixture.second', 'Second', 'KeyK')];
+
+  it('takes a change and a reset made by another page into a live registry', () => {
+    dom.localStorage.clear();
+    const live = createKeyboardInput(two).registry;
+    const elsewhere = new BindingRegistry(two, dom.localStorage);
+    const announced: boolean[] = [];
+    live.subscribe((bindingsChanged) => announced.push(bindingsChanged));
+    const heard = () => dom.dispatchEvent(new dom.StorageEvent('storage', { key: BINDINGS_STORAGE_KEY }));
+
+    expect(elsewhere.rebind('fixture.first', [{ code: 'KeyL' }])).toBeUndefined();
+    heard();
+    expect(live.chords('fixture.first')).toEqual([{ code: 'KeyL' }]);
+    expect(live.label('fixture.first')).toBe('L');
+    // The same keys written again cancel no held input.
+    heard();
+    expect(elsewhere.reset()).toBeUndefined();
+    heard();
+    expect(live.chords('fixture.first')).toEqual([{ code: 'KeyJ' }]);
+    expect(announced).toEqual([true, false, true]);
+  });
+
+  it('keeps two actions that traded keys, however the page loads them', () => {
+    const storage = memoryStorage();
+    const page = new BindingRegistry(two, storage);
+    const live = new BindingRegistry(two, storage);
+    expect(page.rebind('fixture.first', [{ code: 'KeyL' }])).toBeUndefined();
+    expect(page.rebind('fixture.second', [{ code: 'KeyJ' }])).toBeUndefined();
+    expect(page.rebind('fixture.first', [{ code: 'KeyK' }])).toBeUndefined();
+
+    live.reload();
+    for (const registry of [live, new BindingRegistry(two, storage)]) {
+      expect(registry.chords('fixture.first')).toEqual([{ code: 'KeyK' }]);
+      expect(registry.chords('fixture.second')).toEqual([{ code: 'KeyJ' }]);
+      expect(registry.diagnostics).toEqual([]);
+    }
+  });
+
+  it('reports an ordinary binding that takes a debug-only key when a debug run loads preferences', () => {
+    const { ordinary, debug } = debugKeyCollision();
+    const storage = memoryStorage();
+    const chords = [debug.defaults[0]!, ...ordinary.defaults.slice(1)];
+    expect(new BindingRegistry(INPUT_BINDINGS, storage).rebind(ordinary.id, chords, false)).toBeUndefined();
+
+    const debugRun = new BindingRegistry(INPUT_BINDINGS, storage);
+    debugRun.setDebugRun();
+
+    expect(debugRun.chords(ordinary.id)).toEqual(ordinary.defaults);
+    expect(debugRun.diagnostics.join()).toContain(ordinary.description);
+    expect(debugRun.diagnostics.join()).toContain(debug.description);
+  });
+
+  it('keeps a set-aside ordinary binding through an unrelated debug-run rebind, and clears it on reset', () => {
+    const { ordinary, debug } = debugKeyCollision();
+    const storage = memoryStorage();
+    const chords = [debug.defaults[0]!, ...ordinary.defaults.slice(1)];
+    expect(new BindingRegistry(INPUT_BINDINGS, storage).rebind(ordinary.id, chords, false)).toBeUndefined();
+    const debugRun = new BindingRegistry(INPUT_BINDINGS, storage);
+    debugRun.setDebugRun();
+    const unrelated = INPUT_BINDINGS.find((binding) => binding.id !== ordinary.id && binding.defaults[0])!;
+    expect(debugRun.rebind(unrelated.id, debugRun.chords(unrelated.id))).toBeUndefined();
+
+    expect(new BindingRegistry(INPUT_BINDINGS, storage).chords(ordinary.id)).toEqual(chords);
+
+    expect(debugRun.reset()).toBeUndefined();
+    expect(new BindingRegistry(INPUT_BINDINGS, storage).chords(ordinary.id)).toEqual(ordinary.defaults);
+  });
+});
