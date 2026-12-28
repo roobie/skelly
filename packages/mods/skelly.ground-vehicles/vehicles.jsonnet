@@ -1241,7 +1241,7 @@ local cabOverBeam(wheel, arch) = {
       idleLitresPerSimHour: 0.6,
       litresPerKilowattHour: 0.28,
     }),
-    // Its differential is open, so each half shaft takes its own share.
+    // Each half shaft has an output of its own, so either one missing cuts its own wheel.
     gearbox('hatchback_gearbox', 'Hatchback gearbox', [3, 3], { ratios: [3.6, 2.05, 1.36, 1.0, 0.8], reverseRatio: 3.3 } + byHand)
     + { vehicle+: { split: { near: 0.5, far: 0.5 } } } + fitsAs('transaxle_hatchback') + holds({ half_shaft: { near: 'Near half shaft', far: 'Far half shaft' } }),
     part('hatchback_radiator', 'Hatchback radiator', [10, 4], []) + { vehicle+: { group: 'radiator' } },

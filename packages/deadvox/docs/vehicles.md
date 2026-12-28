@@ -432,8 +432,14 @@ costs performance, the cost is what gets solved.
   whoever lifts, so what changes with the gear is the refusal alone. The same limit holds for fitting one. See
   `packages/engine/src/core/vehiclePartJob.ts`, `partServiceRefusal`.
 - **Every part that carries the drive interrupts it.** A factory build wires each shaft it shows into the leg it drives,
-  so no part comes off and leaves its wheel turning. A box that feeds two shafts splits between them as an open
-  differential does. See `packages/engine/src/core/vehicleDriveline.ts`, `admitDrive`.
+  so no part comes off and leaves its wheel turning. Where a part feeds several, what is left of the drive goes to the
+  outputs still connected: a box short of one shaft sends all of it down the other. That is no open differential, which
+  would leave such a car next to no drive. See `packages/engine/src/core/vehicleDriveline.ts`, `admitDrive` and
+  `sharesOf`.
+- **A part on the same mount stands in for the one a place is named by,** so exchanging a box keeps the places that rest
+  on it. See `packages/engine/src/core/vehicleBlueprint.ts`, `vehicleSitesIssues`.
+- **A bulky part of the drive takes both hands,** as nobody carries a gearbox with one. See
+  `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `bulky`.
 - **Drive work waits for a stopped engine.** A player does not undo a drive that is turning, and the job never stops the
   engine for them. A running engine whose drive is lost some other way goes on idling. A box taken out takes the chosen
   gear with it, so another box starts in neutral. See `packages/engine/src/core/vehiclePartJob.ts`,
