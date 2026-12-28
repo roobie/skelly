@@ -16,6 +16,8 @@ import {
   type CarGame,
   carGame,
   getOut,
+  job,
+  loaded,
   planFor,
   putOn,
   run,
@@ -231,6 +233,20 @@ describe('a part of the drive', () => {
     putOn(game, places.toReversed(), taken);
     expect(places.map((place) => fittedAt(game, place))).toEqual(places.map((place) => taken.get(place)));
     expect(drives(game)).toBe(true);
+  });
+
+  it('starts a box fitted to a car nobody had tried to start in neutral, also after a load', async () => {
+    // Nothing on the saloon rests on its gearbox, so a build can stand without one.
+    const game = carGame('saloon', undefined, { absent: ['gearbox'] });
+    expect(game.inventory.vehicles.driven(game.id)?.powertrain).toBeUndefined();
+    const [x, y, z] = game.inventory.dropFeet()!;
+    const spare = game.inventory.create('gearbox_transaxle');
+    expect(game.inventory.add(spare, { kind: 'pile', pos: [x, y, z] })).toBe(true);
+    job(game, 'gearbox', spare);
+    const later = carGame('saloon', undefined, { restore: await loaded(game.capture()) });
+    run(later, () => later.inventory.vehicles.stands(later.id));
+    atTheKey(later, true);
+    expect(later.inventory.vehicles.driven(later.id)!.powertrain!.gear).toBe(0);
   });
 
   it('is left alone while the engine runs, at the start and on taking the job up again', () => {

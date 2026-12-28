@@ -52,6 +52,7 @@ import {
   gap,
   getOut,
   lean,
+  loaded,
   middle,
   planFor,
   putOn,
@@ -91,14 +92,6 @@ const trackRaised = (content: Registry): Registry => ({
 });
 /** The two wheels a car can still drive on, one at each end. */
 const KEPT = ['front_wheel_near', 'rear_wheel_far'];
-
-const loaded = async (snapshot: SaveSnapshot): Promise<SaveSnapshot> =>
-  (
-    await decodeSave(await encodeFixture(snapshot), {
-      version: formatVersion,
-      contentLookup: (...query) => contentLookup(registry, ...query),
-    })
-  ).snapshot as SaveSnapshot;
 
 /** The wheels and tracks still on the car, by what the fitted parts can do. */
 const wheelsOn = ({ inventory, id }: CarGame) =>

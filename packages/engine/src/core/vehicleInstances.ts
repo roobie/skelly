@@ -846,21 +846,25 @@ export class VehicleInstances {
         })
         .map(({ item }) => item.uid)
         .join();
-    const state = this.drives.get(id);
-    if (state?.powertrain && boxes(before) !== boxes(after)) {
-      this.drives.set(id, {
-        ...state,
-        powertrain: {
-          ...state.powertrain,
-          gear: NEUTRAL_GEAR,
-          low: false,
-          shifting: 0,
-          slipped: 0,
-          engagement: 0,
-          pullingAway: false,
-        },
-      });
+    if (boxes(before) === boxes(after)) {
+      return;
     }
+    // Written for a car nobody has tried to start too: its first powertrain would otherwise come up in first gear.
+    const state = this.drives.get(id) ?? { handbrake: false };
+    this.drives.set(id, {
+      ...state,
+      powertrain: {
+        running: false,
+        starterHeld: 0,
+        ...state.powertrain,
+        gear: NEUTRAL_GEAR,
+        low: false,
+        shifting: 0,
+        slipped: 0,
+        engagement: 0,
+        pullingAway: false,
+      },
+    });
   }
 
   /**
