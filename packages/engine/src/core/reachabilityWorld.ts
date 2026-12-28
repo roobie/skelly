@@ -8419,13 +8419,17 @@ const expandClampGroupStep = (params: {
   const hi = Math.min(left, caps[pos]!);
   if (pos === needy.length - 1) {
     const fin = [...vec];
-    fin[d] = Math.min(maxNeeds[d]!, fin[d]! + hi * g.capacity);
+    if (hi > 0) {
+      fin[d] = Math.min(maxNeeds[d]!, fin[d]! + hi * g.capacity);
+    }
     pushVec(fin);
     return;
   }
   for (let use = hi; use >= 0 && !clampState.truncated; use -= 1) {
     const nxt = [...vec];
-    nxt[d] = Math.min(maxNeeds[d]!, nxt[d]! + use * g.capacity);
+    if (use > 0) {
+      nxt[d] = Math.min(maxNeeds[d]!, nxt[d]! + use * g.capacity);
+    }
     expandClampGroupStep({ ...params, pos: pos + 1, left: left - use, vec: nxt });
   }
 };
@@ -8462,7 +8466,9 @@ const expandClampFrontierForGroup = (params: {
       pushVec([...cur]);
       continue;
     }
-    const caps = needy.map((d) => Math.ceil((maxNeeds[d]! - cur[d]! - EPSILON) / g.capacity));
+    const caps = needy.map((d) =>
+      Number.isFinite(g.capacity) ? Math.ceil((maxNeeds[d]! - cur[d]! - EPSILON) / g.capacity) : 1,
+    );
     if (g.count >= caps.reduce((a, b) => a + b, 0)) {
       const filled = [...cur];
       for (const d of needy) {
@@ -9166,43 +9172,51 @@ const serializeOverflowAllocations = (allocations: readonly ConcreteOverflowAllo
     .sort(compareCodeUnits)
     .join('|');
 
+const addBoundedOverflowCap = (a: number, b: number): number =>
+  a === Number.POSITIVE_INFINITY || b === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : a + b;
+
 const computeOverflowHolderSuffixBounds = (
   holders: readonly ActiveOverflowHolder[],
   numDemands: number,
 ): {
   readonly suffixTotal: readonly number[];
   readonly suffixByDemand: readonly (readonly number[])[];
+  readonly maxFutureFiniteCap: readonly (readonly number[])[];
 } => {
   const n = holders.length;
   const suffixTotal = new Array<number>(n + 1).fill(0);
   const suffixByDemand: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(numDemands).fill(0));
+  const maxFutureFiniteCap: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(numDemands).fill(0));
   for (let i = n - 1; i >= 0; i -= 1) {
     const h = holders[i]!;
-    const unbounded = isUnboundedOverflowHolder(h);
-    const holderCap = unbounded ? Number.POSITIVE_INFINITY : h.count * h.capacity;
-    suffixTotal[i] =
-      suffixTotal[i + 1] === Number.POSITIVE_INFINITY || holderCap === Number.POSITIVE_INFINITY
-        ? Number.POSITIVE_INFINITY
-        : suffixTotal[i + 1]! + holderCap;
+    const holderCap = isUnboundedOverflowHolder(h) ? Number.POSITIVE_INFINITY : h.count * h.capacity;
+    suffixTotal[i] = addBoundedOverflowCap(suffixTotal[i + 1]!, holderCap);
     for (let d = 0; d < numDemands; d += 1) {
       suffixByDemand[i]![d] = suffixByDemand[i + 1]![d]!;
+      maxFutureFiniteCap[i]![d] = maxFutureFiniteCap[i + 1]![d]!;
     }
+    const finiteCap = Number.isFinite(h.capacity) ? h.capacity : 0;
     for (const d of h.compat) {
-      const next = suffixByDemand[i + 1]![d]!;
-      suffixByDemand[i]![d] =
-        next === Number.POSITIVE_INFINITY || holderCap === Number.POSITIVE_INFINITY
-          ? Number.POSITIVE_INFINITY
-          : next + holderCap;
+      suffixByDemand[i]![d] = addBoundedOverflowCap(suffixByDemand[i + 1]![d]!, holderCap);
+      maxFutureFiniteCap[i]![d] = Math.max(maxFutureFiniteCap[i]![d]!, finiteCap);
     }
   }
-  return { suffixTotal, suffixByDemand };
+  return { suffixTotal, suffixByDemand, maxFutureFiniteCap };
 };
+
+interface OverflowHolderPick {
+  readonly holderIdx: number;
+  readonly dIdx: number;
+  readonly copies: number;
+}
 
 interface EnumerateOverflowCtx {
   readonly holders: readonly ActiveOverflowHolder[];
   readonly demandLiquids: readonly string[];
+  readonly origDemands: readonly number[];
   readonly suffixTotal: readonly number[];
   readonly suffixByDemand: readonly (readonly number[])[];
+  readonly maxFutureFiniteCap: readonly (readonly number[])[];
   readonly baseAllocations: readonly ConcreteOverflowAllocation[];
   readonly maxAssignments: number;
   readonly assignments: (readonly ConcreteOverflowAllocation[])[];
@@ -9210,21 +9224,175 @@ interface EnumerateOverflowCtx {
   readonly budget: { nodes: number; truncated: boolean };
 }
 
-const recordCompleteOverflowAssignment = (
+const copiesNeededForOverflow = (vol: number, cap: number): number => {
+  if (vol <= EPSILON) {
+    return 0;
+  }
+  return Number.isFinite(cap) ? Math.ceil((vol - EPSILON) / cap) : 1;
+};
+
+const partitionSingleDemandOverflowPicks = (
   ctx: EnumerateOverflowCtx,
-  curAllocs: readonly ConcreteOverflowAllocation[],
-): void => {
-  const full = ctx.baseAllocations.length > 0 ? [...ctx.baseAllocations, ...curAllocs] : [...curAllocs];
-  const sig = serializeOverflowAllocations(full);
-  if (ctx.seenSigs.has(sig)) {
+  dIdx: number,
+  picks: readonly OverflowHolderPick[],
+): {
+  readonly finPicks: OverflowHolderPick[];
+  readonly infPick: OverflowHolderPick | undefined;
+  readonly totFinCap: number;
+} => {
+  const finPicks: OverflowHolderPick[] = [];
+  let infPick: OverflowHolderPick | undefined;
+  let totFinCap = 0;
+  for (const p of picks) {
+    if (p.dIdx !== dIdx || p.copies <= 0) {
+      continue;
+    }
+    const h = ctx.holders[p.holderIdx]!;
+    if (Number.isFinite(h.capacity)) {
+      finPicks.push(p);
+      totFinCap += p.copies * h.capacity;
+    } else {
+      infPick = p;
+    }
+  }
+  return { finPicks, infPick, totFinCap };
+};
+
+const buildFullFiniteOverflowAllocs = (params: {
+  readonly ctx: EnumerateOverflowCtx;
+  readonly liquid: string;
+  readonly finPicks: readonly OverflowHolderPick[];
+  readonly partialIdx?: number | undefined;
+  readonly slack?: number | undefined;
+}): ConcreteOverflowAllocation[] => {
+  const { ctx, liquid, finPicks, partialIdx, slack = 0 } = params;
+  return finPicks.map((p, idx) => {
+    const h = ctx.holders[p.holderIdx]!;
+    const fullVol = p.copies * h.capacity;
+    return {
+      holderId: h.id,
+      liquid,
+      count: p.copies,
+      volumeMicrolitres: idx === partialIdx ? fullVol - slack : fullVol,
+    };
+  });
+};
+
+const expandSingleDemandOverflowPicks = (
+  ctx: EnumerateOverflowCtx,
+  dIdx: number,
+  picks: readonly OverflowHolderPick[],
+): ConcreteOverflowAllocation[][] => {
+  const need = ctx.origDemands[dIdx]!;
+  if (need <= EPSILON) {
+    return [[]];
+  }
+  const liquid = ctx.demandLiquids[dIdx]!;
+  const { finPicks, infPick, totFinCap } = partitionSingleDemandOverflowPicks(ctx, dIdx, picks);
+  if (infPick !== undefined) {
+    const infVol = need - totFinCap;
+    if (infVol <= EPSILON) {
+      return [];
+    }
+    const allocs = buildFullFiniteOverflowAllocs({ ctx, liquid, finPicks });
+    allocs.push({
+      holderId: ctx.holders[infPick.holderIdx]!.id,
+      liquid,
+      count: infPick.copies,
+      volumeMicrolitres: infVol,
+    });
+    return [allocs];
+  }
+  const slack = totFinCap - need;
+  if (slack < -EPSILON) {
+    return [];
+  }
+  if (slack <= EPSILON) {
+    return [buildFullFiniteOverflowAllocs({ ctx, liquid, finPicks })];
+  }
+  const variants: ConcreteOverflowAllocation[][] = [];
+  for (let pIdx = finPicks.length - 1; pIdx >= 0; pIdx -= 1) {
+    const partialHolder = ctx.holders[finPicks[pIdx]!.holderIdx]!;
+    if (partialHolder.capacity > slack + EPSILON) {
+      variants.push(buildFullFiniteOverflowAllocs({ ctx, liquid, finPicks, partialIdx: pIdx, slack }));
+    }
+  }
+  return variants;
+};
+
+const emitCartesianOverflowVariants = (params: {
+  readonly ctx: EnumerateOverflowCtx;
+  readonly perDemand: readonly (readonly (readonly ConcreteOverflowAllocation[])[])[];
+  readonly dIdx: number;
+  readonly acc: ConcreteOverflowAllocation[];
+}): void => {
+  const { ctx, perDemand, dIdx, acc } = params;
+  if (ctx.budget.truncated) {
     return;
   }
-  if (ctx.assignments.length >= ctx.maxAssignments) {
-    ctx.budget.truncated = true;
+  if (dIdx >= perDemand.length) {
+    const full = ctx.baseAllocations.length > 0 ? [...ctx.baseAllocations, ...acc] : [...acc];
+    const sig = serializeOverflowAllocations(full);
+    if (ctx.seenSigs.has(sig)) {
+      return;
+    }
+    if (ctx.assignments.length >= ctx.maxAssignments) {
+      ctx.budget.truncated = true;
+      return;
+    }
+    ctx.seenSigs.add(sig);
+    ctx.assignments.push(full);
     return;
   }
-  ctx.seenSigs.add(sig);
-  ctx.assignments.push(full);
+  for (const variant of perDemand[dIdx]!) {
+    if (ctx.budget.truncated) {
+      return;
+    }
+    const prevLen = acc.length;
+    for (const a of variant) {
+      acc.push(a);
+    }
+    emitCartesianOverflowVariants({ ctx, perDemand, dIdx: dIdx + 1, acc });
+    acc.length = prevLen;
+  }
+};
+
+const recordCompleteOverflowPicks = (ctx: EnumerateOverflowCtx, curPicks: readonly OverflowHolderPick[]): void => {
+  const perDemand: ConcreteOverflowAllocation[][][] = [];
+  for (let d = 0; d < ctx.origDemands.length; d += 1) {
+    const variants = expandSingleDemandOverflowPicks(ctx, d, curPicks);
+    if (variants.length === 0) {
+      return;
+    }
+    perDemand.push(variants);
+  }
+  emitCartesianOverflowVariants({ ctx, perDemand, dIdx: 0, acc: [] });
+};
+
+const canAnyRemainingHolderAddOverflowSlack = (params: {
+  readonly ctx: EnumerateOverflowCtx;
+  readonly hIdx: number;
+  readonly remCap: readonly number[];
+  readonly maxCap: readonly number[];
+  readonly hasInf: readonly boolean[];
+}): boolean => {
+  const { ctx, hIdx, remCap, maxCap, hasInf } = params;
+  for (let j = hIdx; j < ctx.holders.length; j += 1) {
+    const hj = ctx.holders[j]!;
+    if (!Number.isFinite(hj.capacity) || isUnboundedOverflowHolder(hj)) {
+      continue;
+    }
+    for (const d of hj.compat) {
+      if (hasInf[d]) {
+        continue;
+      }
+      const maxAllowedSlack = Math.max(maxCap[d]!, hj.capacity, ctx.maxFutureFiniteCap[j + 1]![d]!);
+      if (remCap[d]! + maxAllowedSlack - EPSILON >= hj.capacity) {
+        return true;
+      }
+    }
+  }
+  return false;
 };
 
 const enumerateUnboundedOverflowHolder = (params: {
@@ -9233,60 +9401,93 @@ const enumerateUnboundedOverflowHolder = (params: {
   readonly hIdx: number;
   readonly needy: readonly number[];
   readonly pos: number;
-  readonly rem: number[];
-  readonly curAllocs: ConcreteOverflowAllocation[];
+  readonly remCap: number[];
+  readonly maxCap: number[];
+  readonly hasInf: boolean[];
+  readonly curPicks: OverflowHolderPick[];
 }): void => {
-  const { ctx, h, hIdx, needy, pos, rem, curAllocs } = params;
+  const { ctx, h, hIdx, needy, pos, remCap, maxCap, hasInf, curPicks } = params;
   if (ctx.budget.truncated) {
     return;
   }
   if (pos >= needy.length) {
-    enumerateOverflowAssignmentsDfs({ ctx, hIdx: hIdx + 1, rem, curAllocs });
+    enumerateOverflowAssignmentsDfs({ ctx, hIdx: hIdx + 1, remCap, maxCap, hasInf, curPicks });
     return;
   }
   if (!chargeVesselSearchBudget(ctx.budget)) {
     return;
   }
   const d = needy[pos]!;
-  const vol = rem[d]!;
-  const copies = Number.isFinite(h.capacity) ? Math.max(1, Math.ceil((vol - EPSILON) / h.capacity)) : 1;
-  const nextRemUse = [...rem];
-  nextRemUse[d] = 0;
-  curAllocs.push({ holderId: h.id, liquid: ctx.demandLiquids[d]!, count: copies, volumeMicrolitres: vol });
-  enumerateUnboundedOverflowHolder({ ctx, h, hIdx, needy, pos: pos + 1, rem: nextRemUse, curAllocs });
-  curAllocs.pop();
+  const vol = remCap[d]!;
+  const copies = copiesNeededForOverflow(vol, h.capacity);
+  const nextRem = [...remCap];
+  const nextMax = [...maxCap];
+  const nextInf = [...hasInf];
+  if (Number.isFinite(h.capacity)) {
+    nextRem[d] = vol - copies * h.capacity;
+    nextMax[d] = Math.max(nextMax[d]!, h.capacity);
+  } else {
+    nextRem[d] = 0;
+    nextInf[d] = true;
+  }
+  curPicks.push({ holderIdx: hIdx, dIdx: d, copies });
+  enumerateUnboundedOverflowHolder({
+    ctx,
+    h,
+    hIdx,
+    needy,
+    pos: pos + 1,
+    remCap: nextRem,
+    maxCap: nextMax,
+    hasInf: nextInf,
+    curPicks,
+  });
+  curPicks.pop();
   if (!ctx.budget.truncated && ctx.suffixByDemand[hIdx + 1]![d]! >= vol - EPSILON) {
-    enumerateUnboundedOverflowHolder({ ctx, h, hIdx, needy, pos: pos + 1, rem, curAllocs });
+    enumerateUnboundedOverflowHolder({ ctx, h, hIdx, needy, pos: pos + 1, remCap, maxCap, hasInf, curPicks });
   }
 };
 
 const computeFiniteHolderAllocationBounds = (params: {
   readonly h: ActiveOverflowHolder;
-  readonly needy: readonly number[];
-  readonly rem: readonly number[];
+  readonly candidates: readonly number[];
+  readonly remCap: readonly number[];
+  readonly maxCap: readonly number[];
   readonly nextSuffixByDemand: readonly number[];
+  readonly nextMaxFutureCap: readonly number[];
 }): { readonly caps: number[]; readonly lo: number[]; readonly suffixLo: number[] } => {
-  const { h, needy, rem, nextSuffixByDemand } = params;
-  const caps = needy.map((d) => Math.ceil((rem[d]! - EPSILON) / h.capacity));
-  const lo = needy.map((d) => {
-    const after = nextSuffixByDemand[d]!;
-    if (after === Number.POSITIVE_INFINITY || after >= rem[d]! - EPSILON) {
+  const { h, candidates, remCap, maxCap, nextSuffixByDemand, nextMaxFutureCap } = params;
+  const caps = candidates.map((d) => {
+    const need = remCap[d]!;
+    if (!Number.isFinite(h.capacity)) {
+      return need > EPSILON ? 1 : 0;
+    }
+    const maxAllowedSlack = Math.max(maxCap[d]!, h.capacity, nextMaxFutureCap[d]!);
+    return Math.max(0, Math.floor((need + maxAllowedSlack - EPSILON) / h.capacity));
+  });
+  const lo = candidates.map((d) => {
+    const need = remCap[d]!;
+    if (need <= EPSILON) {
       return 0;
     }
-    return Math.ceil((rem[d]! - after - EPSILON) / h.capacity);
+    const after = nextSuffixByDemand[d]!;
+    if (after === Number.POSITIVE_INFINITY || after >= need - EPSILON) {
+      return 0;
+    }
+    return copiesNeededForOverflow(need - after, h.capacity);
   });
-  const suffixLo = new Array<number>(needy.length + 1).fill(0);
-  for (let i = needy.length - 1; i >= 0; i -= 1) {
+  const suffixLo = new Array<number>(candidates.length + 1).fill(0);
+  for (let i = candidates.length - 1; i >= 0; i -= 1) {
     suffixLo[i] = suffixLo[i + 1]! + lo[i]!;
   }
   return { caps, lo, suffixLo };
 };
 
-const enumerateFiniteOverflowHolder = (params: {
+const applyFiniteOverflowHolderUse = (params: {
   readonly ctx: EnumerateOverflowCtx;
   readonly h: ActiveOverflowHolder;
   readonly hIdx: number;
-  readonly needy: readonly number[];
+  readonly candidates: readonly number[];
   readonly bounds: {
     readonly caps: readonly number[];
     readonly lo: readonly number[];
@@ -9294,71 +9495,141 @@ const enumerateFiniteOverflowHolder = (params: {
   };
   readonly pos: number;
   readonly left: number;
-  readonly rem: number[];
-  readonly curAllocs: ConcreteOverflowAllocation[];
+  readonly d: number;
+  readonly use: number;
+  readonly remCap: readonly number[];
+  readonly maxCap: readonly number[];
+  readonly hasInf: readonly boolean[];
+  readonly curPicks: OverflowHolderPick[];
 }): void => {
-  const { ctx, h, hIdx, needy, bounds, pos, left, rem, curAllocs } = params;
+  const { ctx, h, hIdx, candidates, bounds, pos, left, d, use, remCap, maxCap, hasInf, curPicks } = params;
+  const nextRem = [...remCap];
+  const nextMax = [...maxCap];
+  const nextInf = [...hasInf];
+  if (use > 0) {
+    if (Number.isFinite(h.capacity)) {
+      nextRem[d] = nextRem[d]! - use * h.capacity;
+      nextMax[d] = Math.max(nextMax[d]!, h.capacity);
+    } else {
+      nextRem[d] = 0;
+      nextInf[d] = true;
+    }
+    curPicks.push({ holderIdx: hIdx, dIdx: d, copies: use });
+  }
+  enumerateFiniteOverflowHolder({
+    ctx,
+    h,
+    hIdx,
+    candidates,
+    bounds,
+    pos: pos + 1,
+    left: left - use,
+    remCap: nextRem,
+    maxCap: nextMax,
+    hasInf: nextInf,
+    curPicks,
+  });
+  if (use > 0) {
+    curPicks.pop();
+  }
+};
+
+const enumerateFiniteOverflowHolder = (params: {
+  readonly ctx: EnumerateOverflowCtx;
+  readonly h: ActiveOverflowHolder;
+  readonly hIdx: number;
+  readonly candidates: readonly number[];
+  readonly bounds: {
+    readonly caps: readonly number[];
+    readonly lo: readonly number[];
+    readonly suffixLo: readonly number[];
+  };
+  readonly pos: number;
+  readonly left: number;
+  readonly remCap: number[];
+  readonly maxCap: number[];
+  readonly hasInf: boolean[];
+  readonly curPicks: OverflowHolderPick[];
+}): void => {
+  const { ctx, h, hIdx, candidates, bounds, pos, left, remCap, maxCap, hasInf, curPicks } = params;
   if (ctx.budget.truncated) {
     return;
   }
-  if (pos >= needy.length) {
-    enumerateOverflowAssignmentsDfs({ ctx, hIdx: hIdx + 1, rem, curAllocs });
+  if (pos >= candidates.length) {
+    enumerateOverflowAssignmentsDfs({ ctx, hIdx: hIdx + 1, remCap, maxCap, hasInf, curPicks });
     return;
   }
   if (!chargeVesselSearchBudget(ctx.budget)) {
     return;
   }
-  const d = needy[pos]!;
+  const d = candidates[pos]!;
   const loPos = bounds.lo[pos]!;
   const hi = Math.min(left - bounds.suffixLo[pos + 1]!, bounds.caps[pos]!);
   if (hi < loPos) {
     return;
   }
-  for (let use = hi; use >= loPos; use -= 1) {
-    if (ctx.budget.truncated) {
-      return;
+  if (remCap[d]! > EPSILON) {
+    for (let use = hi; use >= loPos && !ctx.budget.truncated; use -= 1) {
+      applyFiniteOverflowHolderUse({
+        ctx,
+        h,
+        hIdx,
+        candidates,
+        bounds,
+        pos,
+        left,
+        d,
+        use,
+        remCap,
+        maxCap,
+        hasInf,
+        curPicks,
+      });
     }
-    const nextRem = [...rem];
-    if (use > 0) {
-      const vol = Math.min(nextRem[d]!, use * h.capacity);
-      nextRem[d] = Math.max(0, nextRem[d]! - vol);
-      curAllocs.push({ holderId: h.id, liquid: ctx.demandLiquids[d]!, count: use, volumeMicrolitres: vol });
-    }
-    enumerateFiniteOverflowHolder({
+    return;
+  }
+  for (let use = loPos; use <= hi && !ctx.budget.truncated; use += 1) {
+    applyFiniteOverflowHolderUse({
       ctx,
       h,
       hIdx,
-      needy,
+      candidates,
       bounds,
-      pos: pos + 1,
-      left: left - use,
-      rem: nextRem,
-      curAllocs,
+      pos,
+      left,
+      d,
+      use,
+      remCap,
+      maxCap,
+      hasInf,
+      curPicks,
     });
-    if (use > 0) {
-      curAllocs.pop();
-    }
   }
 };
 
 const enumerateOverflowAssignmentsDfs = (params: {
   readonly ctx: EnumerateOverflowCtx;
   readonly hIdx: number;
-  readonly rem: number[];
-  readonly curAllocs: ConcreteOverflowAllocation[];
+  readonly remCap: number[];
+  readonly maxCap: number[];
+  readonly hasInf: boolean[];
+  readonly curPicks: OverflowHolderPick[];
 }): void => {
-  const { ctx, hIdx, rem, curAllocs } = params;
+  const { ctx, hIdx, remCap, maxCap, hasInf, curPicks } = params;
   if (ctx.budget.truncated) {
     return;
   }
   let totalNeed = 0;
-  for (const need of rem) {
+  for (const need of remCap) {
     if (need > EPSILON) {
       totalNeed += need;
     }
   }
-  if (totalNeed <= EPSILON) {
-    recordCompleteOverflowAssignment(ctx, curAllocs);
+  if (
+    totalNeed <= EPSILON &&
+    (hIdx >= ctx.holders.length || !canAnyRemainingHolderAddOverflowSlack({ ctx, hIdx, remCap, maxCap, hasInf }))
+  ) {
+    recordCompleteOverflowPicks(ctx, curPicks);
     return;
   }
   if (!chargeVesselSearchBudget(ctx.budget)) {
@@ -9367,37 +9638,69 @@ const enumerateOverflowAssignmentsDfs = (params: {
   if (
     hIdx >= ctx.holders.length ||
     ctx.suffixTotal[hIdx]! < totalNeed - EPSILON ||
-    !suffixCoversEveryRemainingDemand(rem, ctx.suffixByDemand[hIdx]!)
+    !suffixCoversEveryRemainingDemand(remCap, ctx.suffixByDemand[hIdx]!)
   ) {
     return;
   }
   const h = ctx.holders[hIdx]!;
-  const needy = h.compat.filter((d) => rem[d]! > EPSILON);
-  if (needy.length === 0) {
-    enumerateOverflowAssignmentsDfs({ ctx, hIdx: hIdx + 1, rem, curAllocs });
+  if (isUnboundedOverflowHolder(h)) {
+    const needy = h.compat.filter((d) => remCap[d]! > EPSILON && !hasInf[d]);
+    if (needy.length === 0) {
+      enumerateOverflowAssignmentsDfs({ ctx, hIdx: hIdx + 1, remCap, maxCap, hasInf, curPicks });
+      return;
+    }
+    enumerateUnboundedOverflowHolder({ ctx, h, hIdx, needy, pos: 0, remCap, maxCap, hasInf, curPicks });
     return;
   }
-  if (isUnboundedOverflowHolder(h)) {
-    enumerateUnboundedOverflowHolder({ ctx, h, hIdx, needy, pos: 0, rem, curAllocs });
+  const candidates = h.compat.filter((d) => {
+    if (hasInf[d]) {
+      return false;
+    }
+    if (remCap[d]! > EPSILON) {
+      return true;
+    }
+    if (!Number.isFinite(h.capacity)) {
+      return false;
+    }
+    const maxAllowedSlack = Math.max(maxCap[d]!, h.capacity, ctx.maxFutureFiniteCap[hIdx + 1]![d]!);
+    return remCap[d]! + maxAllowedSlack - EPSILON >= h.capacity;
+  });
+  if (candidates.length === 0) {
+    enumerateOverflowAssignmentsDfs({ ctx, hIdx: hIdx + 1, remCap, maxCap, hasInf, curPicks });
     return;
   }
   const bounds = computeFiniteHolderAllocationBounds({
     h,
-    needy,
-    rem,
+    candidates,
+    remCap,
+    maxCap,
     nextSuffixByDemand: ctx.suffixByDemand[hIdx + 1]!,
+    nextMaxFutureCap: ctx.maxFutureFiniteCap[hIdx + 1]!,
   });
   if (bounds.suffixLo[0]! > h.count) {
     return;
   }
-  enumerateFiniteOverflowHolder({ ctx, h, hIdx, needy, bounds, pos: 0, left: h.count, rem, curAllocs });
+  enumerateFiniteOverflowHolder({
+    ctx,
+    h,
+    hIdx,
+    candidates,
+    bounds,
+    pos: 0,
+    left: h.count,
+    remCap,
+    maxCap,
+    hasInf,
+    curPicks,
+  });
 };
 
 /**
- * Exhaustively enumerates up to `maxAssignments` distinct concrete overflow assignments within
- * `MAX_VESSEL_ASSIGNMENT_NODES` so sequential steps can preserve arbitrary subsets of holders
- * (e.g., universal vehicle tanks or multi-liquid sealed receivers) for later liquids, reporting
- * `unproven: true` whenever the assignment cap or node budget truncates enumeration.
+ * Exhaustively enumerates up to `maxAssignments` distinct extremal concrete overflow assignments
+ * within `MAX_VESSEL_ASSIGNMENT_NODES` so sequential steps can preserve arbitrary subsets of
+ * holders (e.g., universal vehicle tanks or multi-liquid sealed receivers) and choose which
+ * receiver holds partial slack, reporting `unproven: true` whenever the assignment cap or node
+ * budget truncates enumeration.
  */
 export const findConcreteLiquidOverflowAssignments = (params: {
   readonly demands: ReadonlyMap<string, number>;
@@ -9456,7 +9759,11 @@ export const findConcreteLiquidOverflowAssignments = (params: {
       (h) => !isUnboundedOverflowHolder(h) && h.compat.some((d) => remNeeds[d]! > EPSILON),
     );
   }
-  const { suffixTotal, suffixByDemand } = computeOverflowHolderSuffixBounds(searchHolders, demandLiquids.length);
+  const origDemands = [...remNeeds];
+  const { suffixTotal, suffixByDemand, maxFutureFiniteCap } = computeOverflowHolderSuffixBounds(
+    searchHolders,
+    demandLiquids.length,
+  );
   const assignments: (readonly ConcreteOverflowAllocation[])[] = [];
   const seenSigs = new Set<string>();
   const budget = { nodes: 0, truncated: false };
@@ -9464,8 +9771,10 @@ export const findConcreteLiquidOverflowAssignments = (params: {
     ctx: {
       holders: searchHolders,
       demandLiquids,
+      origDemands,
       suffixTotal,
       suffixByDemand,
+      maxFutureFiniteCap,
       baseAllocations,
       maxAssignments: Math.max(1, maxAssignments),
       assignments,
@@ -9473,8 +9782,10 @@ export const findConcreteLiquidOverflowAssignments = (params: {
       budget,
     },
     hIdx: 0,
-    rem: remNeeds,
-    curAllocs: [],
+    remCap: remNeeds,
+    maxCap: new Array<number>(demandLiquids.length).fill(0),
+    hasInf: new Array<boolean>(demandLiquids.length).fill(false),
+    curPicks: [],
   });
   if (assignments.length === 0) {
     return { ok: false, unproven: budget.truncated, assignments: [] };
@@ -9733,4 +10044,315 @@ export const collectSinglePourableVesselReceipts = (params: {
   }
   out.sort((a, b) => b.received - a.received || compareCodeUnits(a.vesselId, b.vesselId));
   return { candidates: out, unproven };
+};
+
+export interface OpenedVehicleTankState {
+  opened: number;
+  peeledOpened: number;
+}
+
+export const isFittingBlockedBy = (plan: readonly VehicleFittingPlan[], fitId: string, coverId: string): boolean => {
+  const byId = new Map<string, VehicleFittingPlan>();
+  for (const f of plan) {
+    byId.set(f.id, f);
+  }
+  const visited = new Set<string>();
+  const stack = [...(byId.get(fitId)?.blockedBy ?? [])];
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (id === coverId) {
+      return true;
+    }
+    if (visited.has(id)) {
+      continue;
+    }
+    visited.add(id);
+    const f = byId.get(id);
+    if (f) {
+      for (const b of f.blockedBy) {
+        stack.push(b);
+      }
+    }
+  }
+  return false;
+};
+
+export const fittingTouchedByCover = (fit: VehicleFittingPlan, coverId: string): boolean =>
+  fit.shutCoverId === coverId || (fit.fillerOwners?.some((owner) => owner.shutCoverId === coverId) ?? false);
+
+export interface EmbeddedDonorProfileLike {
+  readonly item: string;
+  remainingCount: number;
+  readonly liquids: readonly { readonly liquid: string; readonly volumeMicrolitres: number }[];
+  readonly burnShare: number;
+  readonly vesselFill?: EmbeddedDonorVesselFill | undefined;
+}
+
+export interface EmbeddedDonorFillTransition {
+  readonly copies: number;
+  readonly nextFill: EmbeddedDonorVesselFill | undefined;
+}
+
+export interface EmbeddedDonorProfileGroup {
+  readonly key: string;
+  readonly indices: readonly number[];
+  readonly totalCount: number;
+}
+
+export interface EmbeddedDonorTransitionStep {
+  readonly groupIdx: number;
+  readonly transitionIdx: number;
+  readonly copies: number;
+}
+
+export const MAX_DONOR_PROFILE_BRANCHES = 16;
+
+const embeddedDonorProfileSignature = (d: EmbeddedDonorProfileLike): string => {
+  const liqs = d.liquids
+    .map((l) => `${l.liquid}@${Math.round(l.volumeMicrolitres * 1000)}`)
+    .sort(compareCodeUnits)
+    .join(',');
+  return `${Math.round(d.burnShare * 1e6)}|${liqs}`;
+};
+
+const addDonorCountBounded = (a: number, b: number): number =>
+  a === Number.POSITIVE_INFINITY || b === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : a + b;
+
+const groupMatchingEmbeddedDonors = <T extends EmbeddedDonorProfileLike>(
+  donors: readonly T[],
+  matches: (d: T) => boolean,
+): EmbeddedDonorProfileGroup[] => {
+  const byKey = new Map<string, { readonly indices: number[]; totalCount: number }>();
+  for (let i = 0; i < donors.length; i += 1) {
+    const d = donors[i]!;
+    if (d.remainingCount <= 0 || !matches(d)) {
+      continue;
+    }
+    const key = embeddedDonorProfileSignature(d);
+    const prev = byKey.get(key);
+    if (prev) {
+      prev.indices.push(i);
+      prev.totalCount = addDonorCountBounded(prev.totalCount, d.remainingCount);
+    } else {
+      byKey.set(key, { indices: [i], totalCount: d.remainingCount });
+    }
+  }
+  return [...byKey.entries()]
+    .sort(([a], [b]) => compareCodeUnits(a, b))
+    .map(([key, g]) => ({ key, indices: g.indices, totalCount: g.totalCount }));
+};
+
+interface DonorTransitionEnumCtx {
+  readonly groups: readonly EmbeddedDonorProfileGroup[];
+  readonly needCounts: readonly number[];
+  readonly maxBranches: number;
+  readonly plans: (readonly EmbeddedDonorTransitionStep[])[];
+  truncated: boolean;
+}
+
+const computeDonorSuffixCap = (remCaps: readonly number[], gIdx: number): number => {
+  let suffixCap = 0;
+  for (let j = gIdx + 1; j < remCaps.length; j += 1) {
+    suffixCap = addDonorCountBounded(suffixCap, remCaps[j]!);
+  }
+  return suffixCap;
+};
+
+const computeDonorTakeBounds = (
+  remCaps: readonly number[],
+  gIdx: number,
+  remNeed: number,
+): { readonly lo: number; readonly hi: number } => {
+  const suffixCap = computeDonorSuffixCap(remCaps, gIdx);
+  const capHere = remCaps[gIdx]!;
+  return {
+    lo: suffixCap === Number.POSITIVE_INFINITY ? 0 : Math.max(0, remNeed - suffixCap),
+    hi: capHere === Number.POSITIVE_INFINITY ? remNeed : Math.min(remNeed, capHere),
+  };
+};
+
+const withDecrementedDonorCap = (remCaps: readonly number[], gIdx: number, take: number): number[] => {
+  const nextCaps = [...remCaps];
+  const capHere = remCaps[gIdx]!;
+  if (capHere !== Number.POSITIVE_INFINITY) {
+    nextCaps[gIdx] = capHere - take;
+  }
+  return nextCaps;
+};
+
+const enumerateDonorTransitionStep = (params: {
+  readonly ctx: DonorTransitionEnumCtx;
+  readonly tIdx: number;
+  readonly gIdx: number;
+  readonly remNeed: number;
+  readonly remCaps: number[];
+  readonly curSteps: EmbeddedDonorTransitionStep[];
+}): void => {
+  const { ctx, tIdx, gIdx, remNeed, remCaps, curSteps } = params;
+  if (ctx.truncated) {
+    return;
+  }
+  if (tIdx >= ctx.needCounts.length) {
+    if (ctx.plans.length >= ctx.maxBranches) {
+      ctx.truncated = true;
+    } else {
+      ctx.plans.push([...curSteps]);
+    }
+    return;
+  }
+  if (remNeed <= 0) {
+    const nextT = tIdx + 1;
+    enumerateDonorTransitionStep({
+      ctx,
+      tIdx: nextT,
+      gIdx: 0,
+      remNeed: ctx.needCounts[nextT] ?? 0,
+      remCaps,
+      curSteps,
+    });
+    return;
+  }
+  if (gIdx >= ctx.groups.length) {
+    return;
+  }
+  const { lo, hi } = computeDonorTakeBounds(remCaps, gIdx, remNeed);
+  for (let take = hi; take >= lo && !ctx.truncated; take -= 1) {
+    if (take > 0) {
+      curSteps.push({ groupIdx: gIdx, transitionIdx: tIdx, copies: take });
+    }
+    enumerateDonorTransitionStep({
+      ctx,
+      tIdx,
+      gIdx: gIdx + 1,
+      remNeed: remNeed - take,
+      remCaps: withDecrementedDonorCap(remCaps, gIdx, take),
+      curSteps,
+    });
+    if (take > 0) {
+      curSteps.pop();
+    }
+  }
+};
+
+const computeDonorTransitionNeedCounts = (
+  groups: readonly EmbeddedDonorProfileGroup[],
+  activeTransitions: readonly EmbeddedDonorFillTransition[],
+): number[] => {
+  let remBudget = 0;
+  for (const g of groups) {
+    remBudget = addDonorCountBounded(remBudget, g.totalCount);
+  }
+  const needCounts: number[] = [];
+  for (const t of activeTransitions) {
+    const assign = remBudget === Number.POSITIVE_INFINITY ? t.copies : Math.min(t.copies, remBudget);
+    needCounts.push(assign);
+    if (remBudget !== Number.POSITIVE_INFINITY) {
+      remBudget -= assign;
+    }
+  }
+  return needCounts;
+};
+
+export const planEmbeddedDonorProfileTransitions = <T extends EmbeddedDonorProfileLike>(params: {
+  readonly donors: readonly T[];
+  readonly matches: (d: T) => boolean;
+  readonly transitions: readonly EmbeddedDonorFillTransition[];
+  readonly maxBranches?: number | undefined;
+}): {
+  readonly groups: readonly EmbeddedDonorProfileGroup[];
+  readonly activeTransitions: readonly EmbeddedDonorFillTransition[];
+  readonly plans: readonly (readonly EmbeddedDonorTransitionStep[])[];
+  readonly truncated: boolean;
+} => {
+  const { donors, matches, transitions, maxBranches = MAX_DONOR_PROFILE_BRANCHES } = params;
+  const activeTransitions = transitions.filter((t) => t.copies > 0);
+  if (activeTransitions.length === 0 || donors.length === 0) {
+    return { groups: [], activeTransitions: [], plans: [], truncated: false };
+  }
+  const groups = groupMatchingEmbeddedDonors(donors, matches);
+  if (groups.length === 0) {
+    return { groups: [], activeTransitions: [], plans: [], truncated: false };
+  }
+  const needCounts = computeDonorTransitionNeedCounts(groups, activeTransitions);
+  if (needCounts.every((n) => n <= 0)) {
+    return { groups, activeTransitions, plans: [], truncated: false };
+  }
+  if (groups.length === 1) {
+    const singlePlan = needCounts
+      .map((copies, transitionIdx) => ({ groupIdx: 0, transitionIdx, copies }))
+      .filter((s) => s.copies > 0);
+    return { groups, activeTransitions, plans: [singlePlan], truncated: false };
+  }
+  const ctx: DonorTransitionEnumCtx = {
+    groups,
+    needCounts,
+    maxBranches: Math.max(1, maxBranches),
+    plans: [],
+    truncated: false,
+  };
+  enumerateDonorTransitionStep({
+    ctx,
+    tIdx: 0,
+    gIdx: 0,
+    remNeed: needCounts[0]!,
+    remCaps: groups.map((g) => g.totalCount),
+    curSteps: [],
+  });
+  return { groups, activeTransitions, plans: ctx.plans, truncated: ctx.truncated };
+};
+
+const applySingleDonorTransitionStep = <T extends EmbeddedDonorProfileLike>(params: {
+  readonly donors: T[];
+  readonly indices: readonly number[];
+  readonly copies: number;
+  readonly nextFill: EmbeddedDonorFillTransition['nextFill'];
+  readonly added: T[];
+}): void => {
+  const { donors, indices, copies, nextFill, added } = params;
+  let left = copies;
+  for (const idx of indices) {
+    if (left <= 0) {
+      break;
+    }
+    const d = donors[idx]!;
+    if (d.remainingCount <= 0) {
+      continue;
+    }
+    const take = d.remainingCount === Number.POSITIVE_INFINITY ? left : Math.min(d.remainingCount, left);
+    if (d.remainingCount !== Number.POSITIVE_INFINITY) {
+      d.remainingCount -= take;
+    }
+    left -= take;
+    const nextDonor: EmbeddedDonorProfileLike = {
+      item: d.item,
+      remainingCount: take,
+      liquids: d.liquids,
+      burnShare: d.burnShare,
+      ...(nextFill === undefined ? {} : { vesselFill: { ...nextFill } }),
+    };
+    added.push(nextDonor as T);
+  }
+};
+
+export const applyEmbeddedDonorTransitionPlan = <T extends EmbeddedDonorProfileLike>(params: {
+  readonly donors: T[];
+  readonly groups: readonly EmbeddedDonorProfileGroup[];
+  readonly activeTransitions: readonly EmbeddedDonorFillTransition[];
+  readonly plan: readonly EmbeddedDonorTransitionStep[];
+}): void => {
+  const { donors, groups, activeTransitions, plan } = params;
+  const added: T[] = [];
+  for (const step of plan) {
+    const { nextFill } = activeTransitions[step.transitionIdx]!;
+    applySingleDonorTransitionStep({
+      donors,
+      indices: groups[step.groupIdx]!.indices,
+      copies: step.copies,
+      nextFill,
+      added,
+    });
+  }
+  for (const a of added) {
+    donors.push(a);
+  }
 };
