@@ -56,6 +56,7 @@ interface StartOverrides {
   readonly density?: number | null;
   readonly startTimeGameTimeOfDay?: string;
   readonly viewRadiusM?: number;
+  readonly startSeat?: string;
   readonly placement?: StartPlacement;
   readonly fixtureShadowMeasurement?: FixtureShadowMeasurement;
   readonly supportLoss?: readonly CellPosition[];

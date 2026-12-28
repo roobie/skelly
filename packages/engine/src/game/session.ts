@@ -1097,10 +1097,12 @@ const prepareSessionResources = (
 
 /** Puts a new game's player at the wheel of the vehicle its start seats them in; a load keeps its own seat. */
 const seatAtStart = (
-  placementKey: string | undefined,
+  { startState }: SessionOptions,
+  restored: boolean,
   vehicles: Inventory['vehicles'],
   sit: (vehicleId: number) => SitOutcome,
 ): void => {
+  const placementKey = restored ? undefined : startState?.def.startSeat;
   if (placementKey === undefined) {
     return;
   }
@@ -5109,7 +5111,7 @@ export const createSession = (options: SessionOptions) => {
     },
     restored !== undefined,
   );
-  seatAtStart(restored ? undefined : options.startState?.def.startSeat, inventory.vehicles, session.seat.sit);
+  seatAtStart(options, restored !== undefined, inventory.vehicles, session.seat.sit);
   return session;
 };
 
