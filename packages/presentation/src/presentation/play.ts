@@ -320,7 +320,7 @@ import {
 } from './thirdPersonOrbit.ts';
 import { TierNotice } from './tierNotice.ts';
 import { finishLoadingFrame, WorldLoading } from './worldLoading.ts';
-import { type PressPlace, pressPlace, pressStands, type WorldPress } from './worldPress.ts';
+import { type PressPlace, pressPlace, pressStands, type SeatTap, seatTap, type WorldPress } from './worldPress.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -2834,29 +2834,43 @@ const startPlayWith = (
     return fromSeat && session.seat.aimed(fromSeat);
   };
   const pressedFrom = (): PressPlace => pressPlace(session.seat.occupied, seatAim() !== undefined);
-  const pressedNow = (): WorldPress => ({ target: interactionTargetAt(), place: pressedFrom() });
-  /**
-   * A tap from a seat that leans back from the instrument looked through, or takes up the one looked toward; false
-   * when it does neither. It changes only the view, so nothing of it is a command of the game.
-   */
-  const leanedToInstrument = (): boolean => {
-    if (session.seat.observing) {
-      session.seat.stopObserving();
-      return true;
+  const seatTapAt = (target: InteractionTarget | undefined): SeatTap | undefined => {
+    if (!session.seat.occupied) {
+      return undefined;
     }
     const look = seatAim();
-    return look !== undefined && session.seat.observe(look);
+    const picked = look && session.seat.instrumentAimed(look);
+    return seatTap({
+      observing: session.seat.observing !== undefined,
+      worksDoor: target?.kind === 'doorway' && Boolean(session.seat.doorway(target)?.closures.length),
+      toward: picked && {
+        aim: { eye: [...look.eye], direction: [...look.direction] },
+        fittingId: picked.fittingId,
+      },
+    });
+  };
+  const pressedAt = (target: InteractionTarget | undefined): WorldPress => ({
+    target,
+    place: pressedFrom(),
+    tap: seatTapAt(target),
+  });
+  const pressedNow = (): WorldPress => pressedAt(interactionTargetAt());
+  /** Takes up or leaves an instrument; false for a tap that does neither. */
+  const leaned = (tap: SeatTap | undefined): boolean => {
+    if (tap?.kind === 'leanBack') {
+      session.seat.stopObserving();
+    } else if (tap?.kind === 'lookThrough') {
+      session.seat.observe(tap.aim);
+    }
+    return tap?.kind === 'leanBack' || tap?.kind === 'lookThrough';
   };
   /**
-   * What the use key does from a seat: a tap takes up or leaves an instrument; else it acts on what is aimed at and
-   * nothing else: at a doorway of the player's own a tap works its door, if it has one, and a hold gets out through
-   * it; at another seat a hold moves there.
+   * What the use key does from a seat: a tap takes up or leaves an instrument, which changes only the view and so is
+   * no command of the game; else it acts on what is aimed at and nothing else: at a doorway of the player's own a tap
+   * works its door, if it has one, and a hold gets out through it; at another seat a hold moves there.
    */
-  const seatedPayload = (
-    target: InteractionTarget | undefined,
-    mode: 'pocket' | 'wield',
-  ): ReplayActionPayload | undefined => {
-    if (mode === 'pocket' && leanedToInstrument()) {
+  const seatedPayload = ({ target, tap }: WorldPress, mode: 'pocket' | 'wield'): ReplayActionPayload | undefined => {
+    if (mode === 'pocket' && leaned(tap)) {
       return undefined;
     }
     const { occupied } = session.seat;
@@ -2868,7 +2882,7 @@ const startPlayWith = (
       return undefined;
     }
     const { vehicleId, seat, owner, opening } = target;
-    if (mode === 'pocket' && !session.seat.doorway(target)?.closures.length) {
+    if (mode === 'pocket' && tap?.kind !== 'door') {
       return undefined;
     }
     return { kind: 'vehicle.doorway', vehicleId, seat, owner, opening, act: mode === 'wield' ? 'leave' : 'door' };
@@ -3287,7 +3301,7 @@ const startPlayWith = (
       return;
     }
     placementPicking.end();
-    const payload = session.seat.occupied ? seatedPayload(target, mode) : footPayload(target, mode);
+    const payload = session.seat.occupied ? seatedPayload(press, mode) : footPayload(target, mode);
     if (!payload) {
       return;
     }
@@ -3949,23 +3963,24 @@ const startPlayWith = (
     }
     const stands = driver?.prompt;
     if (stands === undefined) {
-      return instrumentHint();
+      return undefined;
     }
     if (stands !== 'engineOff') {
       return coreMessage(registry, stands);
     }
     return fillHint(screenText.vehicle[stands], { starter: keyCap(inputBindings, 'drive.starter') });
   };
-  /** What a tap does about the instruments: lean back from one, or look through the one looked toward. */
-  const instrumentHint = (): HintText | undefined => {
+  /** What a tap does about the instruments, shown beside whatever else the seat offers. */
+  const instrumentOffer = (tap: SeatTap | undefined): HintText | undefined => {
     const key = keyCap(inputBindings, 'world.interact');
-    if (session.seat.observing) {
+    if (tap?.kind === 'leanBack') {
       return fillHint(screenText.vehicle.leanBack, { key });
     }
-    const look = seatAim();
-    const toward = look && session.seat.instrumentAimed(look);
     const vehicleId = session.seat.occupied?.vehicleId;
-    const part = toward && vehicleId !== undefined ? partName(vehicleId, toward.fittingId) : undefined;
+    if (tap?.kind !== 'lookThrough' || vehicleId === undefined) {
+      return undefined;
+    }
+    const part = partName(vehicleId, tap.fittingId);
     return part ? fillHint(screenText.vehicle.lookThrough, { key, part }) : undefined;
   };
   /** The things aimed at that may hold a menu open; a carried piece leaves only a body's. */
@@ -4022,7 +4037,10 @@ const startPlayWith = (
     const { target, carry, pick } = seen;
     syncTargetMenus(target, pick === undefined, carry !== undefined);
     syncHeldActionMenu(sim.paused);
-    const interactionHint = shownHint(target, carry, pick);
+    // While the key is down, what it was pressed on is what is named.
+    const held =
+      interactionPress && pressStands(interactionPress.place, pressedFrom()) ? interactionPress : pressedAt(target);
+    const interactionHint = shownHint(session.seat.occupied ? held.target : target, carry, pick);
     drawActionMenu(visible.interaction && input.locked && !debugTools?.buildOn);
     return playPromptText(
       {
@@ -4030,7 +4048,7 @@ const startPlayWith = (
         notice,
         noticeUntil,
         interactionHint,
-        itemActionHint: undefined,
+        itemActionHint: instrumentOffer(held.tap),
         interruption: compression.interruption,
         resting: rest.action !== undefined,
       },
