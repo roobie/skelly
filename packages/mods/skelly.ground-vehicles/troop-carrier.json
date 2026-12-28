@@ -640,6 +640,18 @@
           "finish": "paint-olive",
           "id": "gearbox",
           "part": "gearbox_heavy_automatic_4wd",
+          "service": {
+            "mount": "gearbox_heavy_integral",
+            "qualities": {
+              "jacking": 1,
+              "wrenching": 1
+            },
+            "timeGameMinutes": 20
+          },
+          "site": {
+            "key": "gearbox",
+            "provider": "engine_v8_turbo_diesel"
+          },
           "supportedBy": ["engine"]
         },
         {

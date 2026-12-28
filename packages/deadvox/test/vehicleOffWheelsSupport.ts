@@ -8,12 +8,14 @@ import { refusalText } from '@skelly/engine/internal/core/coreText.ts';
 import { applyPose } from '@skelly/engine/internal/core/vehiclePose.ts';
 import { buildFramePose, parkedBoxes, projectBuild } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import type { Item } from '@skelly/engine/inventory';
-import type { SaveSnapshot } from '@skelly/engine/save';
+import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { copyVehicleWorkPlacement } from '@skelly/engine/vehicles';
 import type { Vec3 } from '@skelly/engine/world';
+import { contentLookup } from '@skelly/presentation/ui';
 import { Ray, World } from '../src/core/rapier.ts';
 import { patchOf } from '../src/vehicleMotion/terrainSurfaces.ts';
 import { ownDoorway } from './seatDoorwaySupport.ts';
+import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 import { type DriveGame, driveGame, type Floor, ORIGIN, registry, scale } from './vehicleDriveReplaySupport.ts';
 import { colliderDescsOf } from './vehicleTestSupport.ts';
 
@@ -97,6 +99,15 @@ export const carGame = (
   return { ...game, layTools, inHand };
 };
 export type CarGame = ReturnType<typeof carGame>;
+
+/** `snapshot` as a written and read save gives it back. */
+export const loaded = async (snapshot: SaveSnapshot): Promise<SaveSnapshot> =>
+  (
+    await decodeSave(await encodeFixture(snapshot), {
+      version: formatVersion,
+      contentLookup: (...query) => contentLookup(registry, ...query),
+    })
+  ).snapshot as SaveSnapshot;
 
 const vehicleOf = (game: Pick<DriveGame, 'inventory' | 'id'>) => game.inventory.vehicles.get(game.id)!;
 

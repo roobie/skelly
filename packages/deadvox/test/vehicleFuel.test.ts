@@ -6,6 +6,7 @@
 
 import type { ItemDef } from '@skelly/engine/content';
 import { actionText } from '@skelly/engine/input';
+import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { batteryCapacityMicrojoules, batteryEnergy } from '@skelly/engine/internal/core/consumable.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { parkedVehicleIssues } from '@skelly/engine/internal/core/parkedVehicles.ts';
@@ -23,6 +24,7 @@ import {
   IDLE_INPUT,
   vehicleFillers,
   vehiclePartPoses,
+  vehicleSiteName,
 } from '@skelly/engine/vehicles';
 import type { Vec3 } from '@skelly/engine/world';
 import { VehicleMeshes } from '@skelly/presentation/internal/render/vehicles.ts';
@@ -393,6 +395,34 @@ const withAllThatRests = (ids: readonly string[]): string[] => {
   return all;
 };
 
+/** A place of the fixture build as "Work on" names it: by its site, or else by its part. */
+const placeName = (id: string): string => {
+  const { site, part } = registry.vehicleBlueprints.get(SMALLEST_DRIVABLE)!.fittings.find((each) => each.id === id)!;
+  return site ? vehicleSiteName(registry, site) : registry.items.get(part)!.name;
+};
+const vehicleText = claimed(registry.ui, 'interface')!.screenText.vehicle;
+/** The line naming what a build lacks to drive, of places listed in turn. */
+const noDrive = (...places: string[]): string =>
+  fillText(vehicleText.noDrive, {
+    parts: places.reduce((list, part) => fillText(vehicleText.partList, { list, part })),
+  });
+const either = (...places: string[]): string =>
+  places.reduce((list, part) => fillText(vehicleText.partChoice, { list, part }));
+
+/** The places the fixture build drives by: the struts that carry its drive, and the wheels on them. */
+const driveStruts = registry.vehicleBlueprints
+  .get(SMALLEST_DRIVABLE)!
+  .fittings.filter(({ part, drive }) => drive !== undefined && registry.items.get(part)!.vehicle!.finalDrive)
+  .map(({ id }) => id);
+const drivenWheels = registry.vehicleBlueprints
+  .get(SMALLEST_DRIVABLE)!
+  .fittings.filter(
+    ({ part, supportedBy }) =>
+      registry.items.get(part)!.vehicle!.capabilities.includes('wheel') &&
+      supportedBy.some((support) => driveStruts.includes(support)),
+  )
+  .map(({ id }) => id);
+
 /** A build without its gearbox, whose engine so turns no wheel. */
 const gearbox = withAllThatRests(fittingsOf((part) => part.gearbox !== undefined));
 
@@ -435,7 +465,6 @@ describe('parts taken off a car whose engine runs', () => {
   const fitted = registry.vehicleBlueprints.get('hatchback')!.fittings;
   const having = (test: (fitting: (typeof fitted)[number]) => boolean) => fitted.filter(test).map(({ id }) => id);
   const wheels = having(({ part }) => registry.items.get(part)!.vehicle!.capabilities.includes('wheel'));
-  const driveStruts = having(({ drive, service }) => drive !== undefined && service !== undefined);
   const batteries = having(({ part }) => registry.items.get(part)!.vehicle!.capabilities.includes('battery'));
   const modelOf = (game: DriveGame): CarModel => carModelOf(registry, vehicleOf(game));
 
@@ -445,28 +474,50 @@ describe('parts taken off a car whose engine runs', () => {
       ids: wheels,
       gone: (game: DriveGame) => modelOf(game).wheels.length === 0,
       reason: 'engineOff',
+      lines: [noDrive(either(...drivenWheels.map(placeName)))],
+      needed: [],
+      options: drivenWheels,
+      refit: drivenWheels.slice(0, 1),
     },
     {
       lost: 'every link from its gearbox to a wheel',
       ids: driveStruts,
       gone: (game: DriveGame) => !drivesWheels(modelOf(game)),
       reason: 'engineOff',
+      lines: [noDrive(placeName(driveStruts[0]!), placeName(drivenWheels[0]!))],
+      needed: [driveStruts[0]!, drivenWheels[0]!],
+      options: [],
+      refit: [driveStruts[0]!, drivenWheels[0]!],
     },
     {
       lost: 'its battery',
       ids: batteries,
       gone: (game: DriveGame) => batteriesOf(registry, vehicleOf(game)).length === 0,
       reason: 'noBattery',
+      lines: [],
+      needed: [],
+      options: [],
+      refit: [],
     },
-  ])('leave the starter able to switch it off, on a car that lost $lost', ({ ids, gone, reason }) => {
+  ])('leave the starter able to switch it off, on a car that lost $lost', (each) => {
+    const { ids, gone, reason, lines, needed, options, refit } = each;
     const game = runningUnattended();
+    const whole = [...vehicleOf(game).fittings];
     takeOff(game, ids);
     expect(gone(game)).toBe(true);
     sit(game);
     expect(running(game)).toBe(true);
     // A running engine is never refused: the key only switches it off.
     expect(promptOf(game)).toBeUndefined();
-    expect(listedVehicle(game.inventory, game.id).status).toBeUndefined();
+    const listed = listedVehicle(game.inventory, game.id);
+    expect(listed.status).toEqual(lines);
+    const markedAs = (label: string) =>
+      listed.sites
+        .filter(({ fault }) => fault?.label === label)
+        .map(({ id }) => id)
+        .sort();
+    expect(markedAs(vehicleText.missingForDrive)).toEqual([...needed].sort());
+    expect(markedAs(vehicleText.driveOption)).toEqual([...options].sort());
     holdStarter(game);
     expect(running(game)).toBe(false);
     expect(game.notices).toEqual([]);
@@ -476,6 +527,22 @@ describe('parts taken off a car whose engine runs', () => {
     const after = left(game);
     game.frames(120);
     expect(left(game)).toBe(after);
+    // Fitted back, the places no longer keep it from driving.
+    for (const id of refit) {
+      const fitting = whole.find((part) => part.id === id)!;
+      expect(
+        game.inventory.vehicleTransfer({
+          vehicleId: game.id,
+          fittingId: id,
+          itemUid: fitting.item.uid,
+          placement: copyVehicleWorkPlacement(fitting),
+          kind: 'install',
+        }),
+      ).toBeUndefined();
+    }
+    if (refit.length > 0) {
+      expect(listedVehicle(game.inventory, game.id).status).toEqual([]);
+    }
   });
 
   it('leave a handbrake let go under the starter to free the car, its engine running on until the starter stops it', () => {
@@ -718,11 +785,27 @@ describe('a starter the car refuses', () => {
   const batteries = fittingsWith('battery');
   const flat = Object.fromEntries(batteries.map((id) => [id, 0]));
 
+  const gearboxName = placeName(gearboxes[0]!);
+  // The shafts rest on the box, so a build without it lacks them, and one of them is on the way to a wheel.
+  const boxAndShaft = [gearboxName, placeName('half_shaft_near')];
+
   it.each([
     { car: 'whole, with fuel', absent: [], litres: undefined, reason: undefined },
-    { car: 'no wheels, engine or fuel', absent: [...wheels, ...engines], litres: 0, reason: 'noEngine' },
-    { car: 'no engine or fuel', absent: engines, litres: 0, reason: 'noEngine' },
-    { car: 'no gearbox or battery', absent: [...gearboxes, ...batteries], litres: 0, reason: 'noBattery' },
+    {
+      car: 'no wheels, engine or fuel',
+      absent: [...wheels, ...engines],
+      litres: 0,
+      reason: 'noEngine',
+      drive: noDrive(...boxAndShaft, placeName(drivenWheels[0]!)),
+    },
+    { car: 'no engine or fuel', absent: engines, litres: 0, reason: 'noEngine', drive: noDrive(...boxAndShaft) },
+    {
+      car: 'no gearbox or battery',
+      absent: [...gearboxes, ...batteries],
+      litres: 0,
+      reason: 'noBattery',
+      drive: noDrive(...boxAndShaft),
+    },
     { car: 'no battery or tank', absent: [...batteries, ...tanks], litres: 0, reason: 'noBattery' },
     { car: 'a flat battery and no tank', absent: tanks, charge: flat, litres: 0, reason: 'flatBattery' },
     { car: 'no tank', absent: tanks, litres: 0, reason: 'noFuelTank' },
@@ -735,7 +818,8 @@ describe('a starter the car refuses', () => {
       sit(game);
       const words = reason && coreMessage(registry, reason);
       expect(promptOf(game)).toBe(reason ?? 'engineOff');
-      expect(listedVehicle(game.inventory, game.id).status).toBe(words);
+      const lines = [words, 'drive' in car ? car.drive : undefined].filter((line) => line !== undefined);
+      expect(listedVehicle(game.inventory, game.id).status).toEqual(lines);
       holdStarter(game);
       expect(game.notices).toEqual(words === undefined ? [] : [words]);
       expect(running(game)).toBe(reason === undefined);
