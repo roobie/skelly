@@ -124,10 +124,12 @@ type SiteSession = Pick<Session, 'inventory'> & {
 
 /**
  * The box of a build's one fitting. It costs a projection, which changes with that part and the build's placement and
- * never with the player, so one is kept for each place of the build last asked about.
+ * never with the player, so one is kept for each place of the build last asked about. An add-on's place is named for
+ * its part, so places the build no longer has go when it is built on.
  */
 const keptBoxes = (registry: Registry, blockSize: number) => {
   let of = 0;
+  let builtAt = 0;
   const places = new Map<string, { shape: string; box: ReturnType<VehicleSiteSource['box']> }>();
   const measured = (vehicleId: number, vehicle: Parameters<typeof projectVehicleParts>[2]) => {
     const [placed] = projectVehicleParts(registry, vehicleId, vehicle, blockSize);
@@ -142,14 +144,30 @@ const keptBoxes = (registry: Registry, blockSize: number) => {
       size: min.map((value, axis) => max[axis]! - value) as unknown as Triple,
     };
   };
-  return (vehicleId: number, vehicle: Parameters<typeof projectVehicleParts>[2]) => {
+  const follow = (vehicleId: number, { fittings, sites }: VehicleView, built: number): void => {
+    if (of !== vehicleId) {
+      places.clear();
+    } else if (builtAt !== built) {
+      const had = new Set([...fittings, ...sites].map(({ id }) => id));
+      for (const id of places.keys()) {
+        if (!had.has(id)) {
+          places.delete(id);
+        }
+      }
+    }
+    of = vehicleId;
+    builtAt = built;
+  };
+  /** `vehicle` is the build `vehicleId`, as of `built`, with only the fitting to measure. */
+  return (
+    vehicleId: number,
+    vehicle: Parameters<typeof projectVehicleParts>[2],
+    { build, built }: { build: VehicleView; built: number },
+  ) => {
     const [fitting] = vehicle.fittings;
     const { id, item } = fitting!;
     const shape = JSON.stringify([vehicle.origin, vehicle.facing, { ...fitting, item: [item.type, item.cargo] }]);
-    if (of !== vehicleId) {
-      of = vehicleId;
-      places.clear();
-    }
+    follow(vehicleId, build, built);
     let kept = places.get(id);
     if (kept?.shape !== shape) {
       kept = { shape, box: measured(vehicleId, vehicle) };
@@ -207,7 +225,11 @@ export const vehicleSiteSource = (
         ? { ...fitted, supportedBy: [] }
         : { id: placement.id, ...copyVehicleWorkPlacement(placement), supportedBy: [], item };
       // The part alone, placed as it would be in the build, so an empty place is marked where the part would stand.
-      return boxOf(vehicleId, { ...vehicle, fittings: [fitting] });
+      return boxOf(
+        vehicleId,
+        { ...vehicle, fittings: [fitting] },
+        { build: vehicle, built: inventory.vehicles.builtRevision },
+      );
     },
     refusal: (vehicleId) => {
       const running = inventory.vehicles.driven(vehicleId)?.powertrain?.running;
