@@ -1,0 +1,22 @@
+// The survivor starts with a one-handed revolver and an empty off hand. Behind them lie a two-handed hammer and two
+// prepacked packs, a moderate load and one too heavy to climb with.
+local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
+local ground = 21;
+local onGround(x) = { kind: 'pile', pos: [x, ground, 0] };
+local pack(id, x, blocks) = [{ id: id, item: 'hiking_backpack', destination: onGround(x) }] + [
+  { id: id + '_ballast' + i, item: 'climbing_ballast', destination: { kind: 'pocket', parent: id, pocket: 0 } }
+  for i in std.range(1, blocks)
+];
+local start = kit.fixture + kit.notSiteDefault;
+{
+  starts: [start + {
+    id: 'climbinglook',
+    site: 'climbingLook',
+    startTimeGameTimeOfDay: kit.day.noonGameTimeOfDay,
+    viewRadiusM: 64,
+    kit: start.kit + [
+      { id: 'revolver', item: 'revolver_357', destination: { kind: 'hand', role: 'dominant' } },
+      { id: 'hammer', item: 'sledgehammer', destination: onGround(-4) },
+    ] + pack('moderate_pack', 4, 2) + pack('heavy_pack', 8, 4),
+  }],
+}

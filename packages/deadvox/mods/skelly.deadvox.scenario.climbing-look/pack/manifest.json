@@ -1,0 +1,41 @@
+{
+  "dependencies": [
+    "skelly.basic-recipes",
+    "skelly.containers",
+    "skelly.deadvox.site-generation",
+    "skelly.firearms",
+    "skelly.ground-vehicles",
+    "skelly.hand-tools",
+    "skelly.light-sources",
+    "skelly.manufactured-blocks",
+    "skelly.medicine",
+    "skelly.melee",
+    "skelly.natural-world",
+    "skelly.packaged-foods",
+    "skelly.wearables"
+  ],
+  "files": [
+    {
+      "kind": "content",
+      "path": "items.json"
+    },
+    {
+      "kind": "content",
+      "path": "layouts.json"
+    },
+    {
+      "kind": "content",
+      "path": "starts.json"
+    },
+    {
+      "kind": "content",
+      "path": "templates.json"
+    }
+  ],
+  "id": "skelly.deadvox.scenario.climbing-look",
+  "optIn": true,
+  "overrides": [],
+  "product": false,
+  "tier": "scenario",
+  "version": "1"
+}
