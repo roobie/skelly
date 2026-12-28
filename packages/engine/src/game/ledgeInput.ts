@@ -54,7 +54,8 @@ export interface LedgePorts {
   /** Whether the hand that does not hold the dominant item is free to take a grip. */
   readonly handFree: () => boolean;
   readonly stamina: () => { readonly amount: number; readonly maximum: number; readonly mayStart: boolean };
-  readonly spend: (amount: number) => void;
+  /** Spends all of `amount` or nothing, and returns what was spent. */
+  readonly spend: (amount: number) => number;
   /** Starts the change to crouching and returns how long it takes, in sim seconds. */
   readonly crouch: () => number;
   readonly grip: () => void;
@@ -210,10 +211,11 @@ export class LedgeInput {
     }
     const { route } = now;
     const quote = this.quote(route);
-    const stanceSeconds = route.stance === 'crouching' && standing.stance === 'standing' ? this.ports.crouch() : 0;
-    if (quote.stamina > 0) {
-      this.ports.spend(quote.stamina);
+    if (quote.stamina > 0 && this.ports.spend(quote.stamina) < quote.stamina) {
+      this.ports.refused('tooTired');
+      return { kind: 'consumed' };
     }
+    const stanceSeconds = route.stance === 'crouching' && standing.stance === 'standing' ? this.ports.crouch() : 0;
     const body = this.ports.body();
     body.vel = [0, 0, 0];
     this.ports.grip();
@@ -272,7 +274,8 @@ export class LedgeInput {
       return gesture.pressed ? this.tick(dt, { ...gesture, released: false }, standing) : STILL;
     }
     const around = { ...this.ports.around(), bodies: this.ports.others() };
-    if (!(this.supported(standing, traversal.route) && traversal.advance(body, dt, around))) {
+    const held = this.ports.handFree() && this.supported(standing, traversal.route);
+    if (!(held && traversal.advance(body, dt, around))) {
       this.drop();
       this.state = { kind: 'consumed' };
       return { jump: false, moved: false };

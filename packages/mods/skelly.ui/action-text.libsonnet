@@ -79,6 +79,7 @@
     wrongSide: "The door's on the other side",
     seated: "I'm already sitting",
     trapped: 'The trap has my leg',
+    climbing: "I'm still climbing",
     stillMoving: "It's still moving",
   },
   hints: {

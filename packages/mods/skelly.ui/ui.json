@@ -313,6 +313,7 @@
           "unpack": "Unpack {item}"
         },
         "vehicleParts": {
+          "climbing": "I'm still climbing",
           "doorMoving": "The door's still moving",
           "doorShut": "The door's shut",
           "inTheWay": {

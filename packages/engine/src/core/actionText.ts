@@ -123,6 +123,8 @@ export const ActionTextSchema = strictObject({
     seated: Line,
     /** Why the player will not get into a seat: a trap holds them. */
     trapped: Line,
+    /** Why the player will not get into a seat: they are part way up or down a ledge. */
+    climbing: Line,
     /** Why the player will not get out of a seat, or leave the driver's: the vehicle is moving. */
     stillMoving: Line,
   }),

@@ -191,6 +191,7 @@ const fixture = (
   blueprint: string | undefined = firstSeated,
   spawn?: Vec3,
   absent?: readonly string[],
+  walls: readonly Vec3[] = [],
 ) => {
   if (!blueprint) {
     throw new Error('The fixture content has no build with a driver seat');
@@ -207,6 +208,9 @@ const fixture = (
       world.addChunk(floor);
       world.addChunk(new Chunk(cx, 1, cz));
     }
+  }
+  for (const [x, y, z] of walls) {
+    world.setBlock(x, y, z, SOLID);
   }
   const parked = placedExtent(blueprint);
   // The player starts beside the build's middle, where it takes the wheel.
@@ -276,7 +280,11 @@ const fixture = (
   const walk = (forward: boolean): void => {
     steps = forward ? { ...IDLE, forward: 1 } : IDLE;
   };
-  return { session, world, id, parts, run, carry, blocked, near, start, parked, snapshot, pressStance, walk };
+  /** Holds the jump key down. */
+  const holdJump = (): void => {
+    steps = { ...IDLE, jump: true };
+  };
+  return { session, world, id, parts, run, carry, blocked, near, start, parked, snapshot, pressStance, walk, holdJump };
 };
 
 /** A tap on the player's own doorway. */
@@ -2090,5 +2098,20 @@ describe('the doorways of a seat, worked and left by from it', () => {
     expect(openIds(f)).toEqual(before);
     expect(f.session.seat.occupied).toEqual({ vehicleId: f.id, fittingId: wheel });
     expect(f.session.seat.door(own), 'the same press, named rightly').toBe('operating');
+  });
+});
+
+describe('a player on a climb', () => {
+  it('is admitted into no seat until it ends', () => {
+    const wall = [-12, -11, -10, -9].flatMap((x) =>
+      [1, 2, 3].flatMap((y) => [6, 7].map((z): Vec3 => [x, y, z])),
+    );
+    const f = fixture(undefined, firstSeated, [-10, 1, 8.8], undefined, wall);
+    const driver = f.session.seat.driverOf(f.id)!;
+    f.run();
+    f.holdJump();
+    f.run();
+    expect(f.session.ledge.climbing).toBe(true);
+    expect(f.session.seat.admission(f.id, driver)).toMatchObject({ kind: 'refused', cause: 'climbing' });
   });
 });

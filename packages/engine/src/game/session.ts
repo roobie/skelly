@@ -156,6 +156,7 @@ import {
   bodyOverlapsTerrain,
   bodyOverlapsVehicles,
   CONTACT_SKIN,
+  observeGroundEntries,
   type PhysicsParams,
   stepBody,
   terrainHits,
@@ -606,6 +607,8 @@ export interface SessionControls {
   useDominant?: () => void;
   /** Held-trigger sampling, including release/inactive ticks, for debug firearm cadence. */
   heldDominantUse?: (time: number, pressed: boolean, held: boolean) => void;
+  /** A climb has taken its grip: end every gesture still held, so letting go of it part way does nothing. */
+  gripTaken?: () => void;
   /** Right mouse requests firearm readiness; input gates this while a menu or lock owns the pointer. */
   readyHeld?: () => boolean;
   /** Whether this firearm may fire now: raised, and input reaches the world. Absent, a raised gun is ready. */
@@ -1209,6 +1212,9 @@ export const createSession = (options: SessionOptions) => {
     // Getting in would carry the player off from the trap that holds them.
     if (traps.holds(undefined)) {
       return 'trapped';
+    }
+    if (ledge.climbing) {
+      return 'climbing';
     }
     if (!seatInReach(vehicleId, fittingId)) {
       return 'tooFar';
@@ -2036,9 +2042,12 @@ export const createSession = (options: SessionOptions) => {
     }),
     handFree: () => {
       const held = inventory.hands[dominantSide(character)];
+      // A swing in the air is a hand's work; a held charge is only a gesture, which taking the grip ends.
+      const swing = playerCombat.activeMeleeAction;
       return !(
         inventory.hands[offSide(character)] ||
         (held && defOf(registry, held.type).twoHanded) ||
+        (swing && swing.chargeHeldSimSeconds === undefined) ||
         entities.carrying() ||
         traps.holds(undefined) ||
         queue.busy ||
@@ -2051,14 +2060,16 @@ export const createSession = (options: SessionOptions) => {
       const { amount, maximum } = sim.body.exertion;
       return { amount, maximum, mayStart: sim.body.canExert() };
     },
-    spend: (amount) => {
-      sim.body.spendExertion(sim.needs, amount, 'full');
-    },
+    spend: (amount) => sim.body.spendExertion(sim.needs, amount, 'full'),
     crouch: () => {
       stanceController.request('crouch', false);
       return stanceController.transition?.durationSimSeconds ?? 0;
     },
-    grip: () => playLedgeNoise(Player.ledge.noise.grip),
+    grip: () => {
+      playerCombat.cancelCharge();
+      controls.gripTaken?.();
+      playLedgeNoise(Player.ledge.noise.grip);
+    },
     settle: () => playLedgeNoise(Player.ledge.noise.settle),
     refused: (reason) => (options.refusal ?? options.notice)(text.climb.refused[reason]),
   });
@@ -3635,24 +3646,30 @@ export const createSession = (options: SessionOptions) => {
       return { jump: held, moved: false };
     }
     const look = sampledInput();
+    // A climb sets the player down by its own movement, so walking's ground entry is watched around it.
+    const contacts: Vec3[] = [];
+    const entered = observeGroundEntries(body, isSolid, { ...physics, onGroundEntry: (cell) => contacts.push(cell) });
     const tick = ledge.tick(dt, gesture, ledgeStanding(look, look.freeLooking ?? false));
+    if (tick.moved) {
+      entered?.();
+      resolvePlayerContacts(contacts);
+    }
     return { ...tick, jump: tick.jump && !stanceController.transition && playerStance !== 'prone' };
   };
+
+  /** Where the body stood before the tick, and what the jump binding then did with it. */
+  interface Footing {
+    readonly wasGrounded: boolean;
+    readonly previousPosition: Vec3;
+    readonly ledgeTick: LedgeTick;
+  }
 
   const advancePlayerBody = (
     dt: number,
     time: number,
     resolved: MoveIntent,
-    step: {
-      readonly gesture: JumpGesture;
-      readonly admitted: boolean;
-      readonly water: ReturnType<typeof waterAtFeet>;
-    },
+    { water, wasGrounded, previousPosition, ledgeTick }: Footing & { readonly water: ReturnType<typeof waterAtFeet> },
   ): void => {
-    const wasGrounded = body.onGround;
-    const previousPosition: Vec3 = [...body.pos];
-    const { water } = step;
-    const ledgeTick = ledgeStep(dt, step, { held: resolved.jump, water: water !== undefined });
     if (ledgeTick.moved) {
       footstepClock = advanceFootsteps(footstepClock, 'still', 0, senseTuning.footsteps).clock;
       refuseThrowForLadder();
@@ -4021,6 +4038,18 @@ export const createSession = (options: SessionOptions) => {
   const advancePlayerMovement = (dt: number, time: number, step: ReturnType<typeof preparePlayerStep>): void => {
     const { intent, handling, readyGait, water } = step;
     const carrying = entities.carrying() !== undefined;
+    // Who moves the body is settled first, so one tick never both climbs and sprints or recovers. A body off its feet
+    // is let go of by `moveBodyOffFoot`.
+    const offFoot = playerSeat.occupied !== undefined || debug?.()?.noclip === true;
+    const wasGrounded = body.onGround;
+    const previousPosition: Vec3 = [...body.pos];
+    const jump = stanceAllowsJump(intent, water);
+    const ledgeTick: LedgeTick = offFoot
+      ? { jump: false, moved: false }
+      : ledgeStep(dt, step, { held: jump, water: water !== undefined });
+    if (ledgeTick.moved) {
+      sprinting = false;
+    }
     survival.setSprinting(sprinting);
     if (carrying) {
       advanceCarriedFurnitureStamina(dt, intent);
@@ -4029,12 +4058,13 @@ export const createSession = (options: SessionOptions) => {
     } else if (sprinting) {
       sim.body.spendExertion(sim.needs, bodyTuning.exertion.sprintPerSimSecond * dt, 'partial');
     }
-    sim.body.recoverResources(gameSecondsOver(sim.clock, dt, time), simSeconds(dt), sim.needs, exerting(carrying));
+    const working = exerting(carrying) || ledgeTick.moved;
+    sim.body.recoverResources(gameSecondsOver(sim.clock, dt, time), simSeconds(dt), sim.needs, working);
     const readyFirearm = primaryFirearm();
     const readyMovementFactor =
       readyGait && readyFirearm ? firearms.stanceEffectsFor(readyFirearm.uid).readyMovementFactor : 1;
     const pacedIntent = movementPace(
-      { ...intent, sprint: sprinting, jump: stanceAllowsJump(intent, water), inWater: Boolean(water) },
+      { ...intent, sprint: sprinting, jump, inWater: Boolean(water) },
       {
         grams: inventory.carriedWeight(),
         handling,
@@ -4056,7 +4086,7 @@ export const createSession = (options: SessionOptions) => {
       Player,
     );
     if (!moveBodyOffFoot(dt, pacedIntent)) {
-      advancePlayerBody(dt, time, pacedIntent, step);
+      advancePlayerBody(dt, time, pacedIntent, { water, wasGrounded, previousPosition, ledgeTick });
       leanAmount = limitLean(leanAmount);
     }
     advanceFloorLockedDrag();

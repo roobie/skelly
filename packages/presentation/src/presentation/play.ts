@@ -1476,6 +1476,7 @@ const startPlayWith = (
     actorReady: (x, z) => engine.simulationWorld.ready(x, z),
     controls: Object.assign(debugGunPose.guard(silenceAvatar(spectator.guard(router.controls), cameraDetached)), {
       drive: () => driver?.driveKeys,
+      gripTaken: () => cancelHeldInput(),
     }),
     // The session works in blocks; playback is in metres.
     audio: {

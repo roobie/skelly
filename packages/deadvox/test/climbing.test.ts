@@ -1,14 +1,13 @@
 import { boxSource, type ConvexPiece, convexPiece } from '@skelly/engine/internal/core/convexQuery.ts';
 import { landingHeight } from '@skelly/engine/internal/core/ledge.ts';
 import type { Body } from '@skelly/engine/internal/core/physics.ts';
-import { InputReplayRecorder } from '@skelly/engine/internal/game/inputReplay.ts';
+import { DEFAULT_REPLAY_START_STATE, InputReplayRecorder } from '@skelly/engine/internal/game/inputReplay.ts';
 import { InputReplayPlayer } from '@skelly/engine/internal/game/inputReplayPlayer.ts';
 import { type JumpGesture, LedgeInput } from '@skelly/engine/internal/game/ledgeInput.ts';
 import type { SaveSnapshot } from '@skelly/engine/save';
 import {
   createSession,
   createSimulationStepper,
-  DEFAULT_REPLAY_START_STATE,
   IDLE,
   type InputRecording,
   PHYSICS_RATE,
@@ -20,6 +19,7 @@ import { makeScale, type SolidAt, type Vec3, World } from '@skelly/engine/world'
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
+import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import type { MoveIntent } from './playerFixture.ts';
 import { solidsOver } from './vehicleHullSupport.ts';
 
@@ -44,6 +44,8 @@ const makeRuntime = ({
   let intent: MoveIntent = { ...IDLE };
   let pitch = 0;
   const refusals: string[] = [];
+  const played: string[] = [];
+  let gripsTaken = 0;
   const session = createSession({
     registry,
     actorFigureFiles: stackActorFigureFiles(registry),
@@ -62,9 +64,12 @@ const makeRuntime = ({
       pitch: () => pitch,
       walking: () => false,
       descending: () => false,
+      gripTaken: () => {
+        gripsTaken += 1;
+      },
       ...(sample ? { sampleAtPlayerTick: sample } : {}),
     },
-    audio: { play: () => undefined },
+    audio: { play: (sound) => played.push(sound.event) },
     notice: () => undefined,
     refusal: (text) => {
       refusals.push(text);
@@ -88,6 +93,8 @@ const makeRuntime = ({
   return {
     session,
     refusals,
+    played,
+    gripsTaken: () => gripsTaken,
     advance,
     press,
     release,
@@ -191,6 +198,66 @@ describe('climbing a ledge', () => {
     expect(session.body.pos[2]).toBeLessThan(-1);
     advance(PHYSICS_RATE / 2);
     expect(session.body.onGround).toBe(true);
+  });
+
+  it('pays for the climb alone on the tick it starts, with no sprint or recovery beside it', () => {
+    const paid = (sprinting: boolean): number => {
+      const { session, advance, drive, intent, stamina } = makeRuntime({ spawn: [0, 1, 30] });
+      drive({ ...intent(), forward: 1, sprint: true });
+      advance(10 * PHYSICS_RATE);
+      drive({ ...intent(), sprint: sprinting, jump: true, jumpPressed: true });
+      let before = stamina();
+      for (let tick = 0; tick < PHYSICS_RATE && !session.ledge.climbing; tick++) {
+        before = stamina();
+        advance();
+      }
+      expect(session.ledge.climbing).toBe(true);
+      return before - stamina();
+    };
+    const plain = makeRuntime();
+    const rested = plain.stamina();
+    plain.grip();
+    const cost = rested - plain.stamina();
+    expect(paid(true)).toBeCloseTo(cost, 6);
+    expect(paid(false)).toBeCloseTo(cost, 6);
+  });
+
+  it('starts no climb while a swing is still in the air', () => {
+    const { session, refusals, press, advance, stamina } = makeRuntime();
+    const before = stamina();
+    press();
+    advance(holdTicks - 2);
+    session.playerCombat.beginMeleeSwing({
+      origin: session.chest(),
+      direction: [0, 0, -1],
+      weapon: FISTS_MELEE,
+      profile: 'fists',
+      twoHanded: false,
+      hands: { right: null, left: null },
+    });
+    advance(3);
+    expect(session.ledge.climbing).toBe(false);
+    expect(refusals).toHaveLength(1);
+    expect(stamina()).toBe(before);
+  });
+
+  it('tells the input owner to end held gestures once, when the grip is taken', () => {
+    const { gripsTaken, grip, finish } = makeRuntime();
+    expect(grip()).toBe(true);
+    expect(finish()).toBe(true);
+    expect(gripsTaken()).toBe(1);
+  });
+
+  it('treads on what lies where a climb sets the player down', () => {
+    const { session, played, grip, finish } = makeRuntime();
+    for (const x of [-1, 0]) {
+      for (const z of [-3, -2]) {
+        session.inventory.add(session.inventory.create('glass_shards'), { kind: 'pile', pos: [x, 1 + HIGH, z] });
+      }
+    }
+    expect(grip()).toBe(true);
+    expect(finish()).toBe(true);
+    expect(played.filter((event) => event === 'glass_crunch')).toHaveLength(1);
   });
 
   it('lets go on release and falls without pushing off', () => {
@@ -353,7 +420,7 @@ const deck = box([-4, 1, -6], [4, 4, -1.12]);
 const panel = box([-4, 3, -1.12], [4, 4, -1]);
 
 /** The jump binding over vehicle pieces a case may change under the climber. */
-const makeGrip = () => {
+const makeGrip = ({ affordable = true } = {}) => {
   const body = standingBody();
   let solids = solidsOver([deck, panel]);
   let amount = 100;
@@ -370,8 +437,8 @@ const makeGrip = () => {
     handFree: () => true,
     stamina: () => ({ amount, maximum: 100, mayStart: true }),
     spend: (spent) => {
-      amount -= spent;
-      return spent;
+      amount -= affordable ? spent : 0;
+      return affordable ? spent : 0;
     },
     crouch: () => 0,
     grip: () => undefined,
@@ -408,6 +475,13 @@ describe('the grip on a ledge', () => {
     tick();
     expect(ledge.climbing).toBe(false);
     expect(body.pos[1]).toBeLessThan(4);
+  });
+
+  it('starts no climb that could not be paid for in full', () => {
+    const { ledge, tick, press } = makeGrip({ affordable: false });
+    press();
+    tick({}, holdTicks);
+    expect(ledge.climbing).toBe(false);
   });
 
   it('starts no climb on a grip taken away while the press waits', () => {

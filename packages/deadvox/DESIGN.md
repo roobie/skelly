@@ -2506,6 +2506,10 @@ and the survivor. It is paid once at the start and not refunded, stamina does no
 descent is free. A skill that eases climbing has a place in the quote and is neutral until it exists. See
 `packages/engine/src/core/ledgeEffort.ts`, `ledgeQuote`.
 
+The hands finish what they are doing first, so a swing in the air refuses the climb. Taking the grip ends every gesture
+still held, since its release would otherwise act in the middle of the climb. A climb sets the player down as walking
+would, so what lies there is trodden on, though nothing is landed on hard.
+
 A climb is not saved, and a recording that starts drops one in the live game. A save taken part way holds the body
 where it is, so a load is an ordinary stand or fall; a saved half-climb would have to be checked against a world that
 may have changed under it. See `packages/presentation/src/presentation/play.ts`, `startInputRecorder`.
