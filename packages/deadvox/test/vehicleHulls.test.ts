@@ -1,5 +1,6 @@
 import {
   type ConvexSource,
+  convexPiece,
   piecesOf,
   rayConvex,
   sweepBox,
@@ -7,8 +8,9 @@ import {
 } from '@skelly/engine/internal/core/convexQuery.ts';
 import { modelBodyParts } from '@skelly/engine/internal/core/modelMass.ts';
 import { VehicleOccupancy } from '@skelly/engine/internal/core/vehicleOccupancy.ts';
-import { applyPose, IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
+import { applyPose, IDENTITY_POSE, invertPose, type RigidPose } from '@skelly/engine/internal/core/vehiclePose.ts';
 import {
+  blockingBoxes,
   blockingHulls,
   type HullId,
   type PlacedHull,
@@ -18,9 +20,13 @@ import { Inventory } from '@skelly/engine/inventory';
 import { seatedPose, VehicleParts } from '@skelly/engine/vehicles';
 import type { Vec3 } from '@skelly/engine/world';
 import type { MotionStage } from '@skelly/motion/motion';
-import { describe, expect, it } from 'vitest';
+import type { ModelBox } from '@skelly/thing-core/schema';
+import { describe, expect, it, vi } from 'vitest';
 import { kitModel, registry as kitRegistry, kitType, near, slot } from './stowedKitSupport.ts';
-import { hullRegistry, parkHulls } from './vehicleHullSupport.ts';
+import { hullRegistry, parkHulls, wedgeAt } from './vehicleHullSupport.ts';
+
+// Preparing a piece is what a query is meant to spare, so it is counted.
+vi.mock(import('@skelly/engine/internal/core/convexQuery.ts'), { spy: true });
 
 const BLOCK = 0.5;
 type Facing = 'n' | 'e' | 's' | 'w';
@@ -32,8 +38,12 @@ const worldOf = (origin: Readonly<Vec3>, facing: Facing, [x, y, z]: Readonly<Vec
   return [origin[0] * BLOCK + turnedX, origin[1] * BLOCK + y, origin[2] * BLOCK + turnedZ];
 };
 
-const fixture = (facing: Facing = 'e', origin: Vec3 = [3, 7, -2], swing?: readonly MotionStage[]) => {
-  const registry = hullRegistry(1, swing);
+const fixture = (
+  facing: Facing = 'e',
+  origin: Vec3 = [3, 7, -2],
+  swing?: readonly MotionStage[],
+  registry = hullRegistry(1, swing),
+) => {
   const inventory = new Inventory(registry);
   const id = parkHulls(inventory, `hulls.${facing}`, origin, facing);
   const build = () => inventory.vehicles.get(id)!;
@@ -242,6 +252,31 @@ describe('querying the pieces of standing builds', () => {
     expect(new Set(wide.map(({ id }) => JSON.stringify(id))).size).toBe(wide.length);
   });
 
+  it('prepares only the builds a query comes near, and answers in the same order whichever were prepared first', () => {
+    // Where the first build's first piece stands, asked of another copy so that nothing here is prepared by asking.
+    const at = centre(everyHull(fixture('e'))[0]!);
+    const f = crowd();
+    // Over the first build, in its columns and far above it.
+    parkHulls(f.inventory, 'hulls.above', [3, 207, -2]);
+    const parts = VehicleParts.of(f.registry, f.vehicles, BLOCK);
+    vi.mocked(convexPiece).mockClear();
+    const local = parts.hullsNear(at, at);
+    const preparedNear = vi.mocked(convexPiece).mock.calls.length;
+
+    for (const [, { origin }] of [...f.vehicles.records].reverse()) {
+      const there = origin.map((value) => value * BLOCK) as Vec3;
+      parts.hullsNear(there, there);
+    }
+    const wide = parts.hullsNear([-1e5, -1e5, -1e5], [1e5, 1e5, 1e5]);
+    const preparedAll = vi.mocked(convexPiece).mock.calls.length;
+
+    expect(local.length).toBeGreaterThan(0);
+    expect(preparedAll, 'each piece is prepared once').toBe(wide.length);
+    expect(preparedNear, 'only the build at the query').toBe(wide.filter(({ id }) => id.vehicleId === f.id).length);
+    expect(preparedNear).toBeLessThan(preparedAll);
+    expect(wide.map(({ id }) => id)).toEqual(everyHull(f).map(({ id }) => id));
+  });
+
   it('keeps the first piece of equal contacts, so a tie never depends on the order the index was walked', () => {
     const registry = hullRegistry(2);
     const inventory = new Inventory(registry);
@@ -303,6 +338,69 @@ describe('keeping the pieces as the builds change', () => {
 
     f.vehicles.setOpen(f.registry, f.id, near.id, false);
     expect(occupancy.overlappingHulls(onTop(shut))).toEqual([shut.id]);
+  });
+
+  it('finds pieces that stick out past the collision boxes, wherever opening or turning the build takes them', () => {
+    const registry = hullRegistry();
+    /** Gives each of the model's parts one more piece, far above its first box as `placed` stands it. */
+    const stickOut = (modelId: string, placed: RigidPose) => {
+      for (const part of Object.values(modelBodyParts(registry.models.get(modelId)!))) {
+        const [box] = (part.collision ?? []) as readonly ModelBox[];
+        if (box) {
+          const [x, y, z] = applyPose(placed, box.min);
+          const above = applyPose(invertPose(placed), [x, y + 10, z]);
+          Object.assign(part, { collisionPieces: [...piecesOf(part), wedgeAt(above, 0.2)] });
+        }
+      }
+    };
+    stickOut('fixture_rack_model', IDENTITY_POSE);
+    // The kit is seated turned, so up for it is not its model's up.
+    stickOut(kitModel, seatedPose(registry, { owner: 'fixture_rack', slot: slot.id, item: kitType, mirror: false }));
+    const f = fixture('n', [3, 7, -2], undefined, registry);
+    const occupancy = VehicleOccupancy.of(f.registry, f.vehicles, BLOCK);
+    /** The near door's pieces and its kit's that no collision box of the build reaches up to. */
+    const sticking = (): PlacedHull[] => {
+      const parts = f.parts();
+      const top = Math.max(...parts.flatMap(blockingBoxes).map(({ max }) => max[1]));
+      return parts
+        .filter(({ fittingId }) => fittingId === near.id)
+        .flatMap(blockingHulls)
+        .filter(({ piece }) => piece.bounds.min[1] > top);
+    };
+    const found = (hulls: readonly PlacedHull[]) => {
+      for (const hull of hulls) {
+        expect(occupancy.overlappingHulls(onTop(hull))).toContainEqual(hull.id);
+      }
+    };
+    const clear = (hulls: readonly PlacedHull[]) => {
+      for (const hull of hulls) {
+        expect(occupancy.overlappingHulls(onTop(hull))).toEqual([]);
+      }
+    };
+
+    const shut = sticking();
+    expect(shut.map(({ id }) => id.slot)).toContain(undefined);
+    expect(shut.map(({ id }) => id.slot)).toContain(slot.id);
+    found(shut);
+
+    f.vehicles.setOpen(f.registry, f.id, near.id, true);
+    const open = sticking();
+    expect(open).toHaveLength(shut.length);
+    const left = shut.filter((hull, at) => Math.hypot(...centre(hull).map((v, i) => v - centre(open[at]!)[i]!)) > 0.1);
+    expect(left.length, 'opening moves some of them').toBeGreaterThan(0);
+    found(open);
+    clear(left);
+
+    const [cos, sin] = [Math.cos(Math.PI / 6), Math.sin(Math.PI / 6)];
+    f.vehicles.carry(f.id, {
+      pose: { rotation: [cos, 0, sin, 0, 1, 0, -sin, 0, cos], translation: [0, 0, 40] },
+      moving: false,
+    });
+    f.vehicles.settle(() => true);
+    const turned = sticking();
+    expect(turned).toHaveLength(shut.length);
+    found(turned);
+    clear(open);
   });
 
   it('drops a build that ends and brings it back when a saved state returns', () => {
