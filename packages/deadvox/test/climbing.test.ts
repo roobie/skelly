@@ -44,6 +44,7 @@ const makeRuntime = ({
 } = {}) => {
   let intent: MoveIntent = { ...IDLE };
   let pitch = 0;
+  let heading = yaw;
   let freeLooking = false;
   const refusals: string[] = [];
   const played: string[] = [];
@@ -63,7 +64,7 @@ const makeRuntime = ({
     controls: {
       active: () => true,
       intent: () => intent,
-      yaw: () => yaw,
+      yaw: () => heading,
       pitch: () => pitch,
       walking: () => false,
       descending: () => false,
@@ -97,6 +98,9 @@ const makeRuntime = ({
   return {
     session,
     world,
+    turnAside: () => {
+      heading += Math.PI / 2;
+    },
     lookFreely: () => {
       freeLooking = true;
     },
@@ -266,6 +270,56 @@ describe('climbing a ledge', () => {
     expect(grip()).toBe(true);
     expect(finish()).toBe(true);
     expect(played.filter((event) => event === 'glass_crunch')).toHaveLength(1);
+  });
+
+  it('drops the press when the player turns away while it waits, without jumping', () => {
+    const { session, advance, press, turnAside, stamina } = makeRuntime();
+    const before = stamina();
+    press();
+    advance(3);
+    turnAside();
+    advance(holdTicks + 2);
+    expect(session.ledge.climbing).toBe(false);
+    expect(session.body.pos[1]).toBeCloseTo(1, 2);
+    expect(stamina()).toBe(before);
+  });
+
+  it('gives no push off to a press that comes too late', () => {
+    const { session, advance, grip, release, press, stamina } = makeRuntime();
+    expect(grip()).toBe(true);
+    advance(30);
+    release();
+    advance(Math.ceil(tuning.ledge.pushOff.windowSimSeconds * PHYSICS_RATE) + 1);
+    const before = stamina();
+    press();
+    advance();
+    expect(session.body.vel[2]).toBeCloseTo(0, 6);
+    expect(stamina()).toBeGreaterThanOrEqual(before);
+  });
+
+  it('brings a player who had to crouch to their knees on a low top', () => {
+    const open = platform(HIGH);
+    const { session, grip, finish, advance } = makeRuntime({
+      isSolid: (x, y, z) => open(x, y, z) || (y === HIGH + 4 && z < -1),
+    });
+    expect(grip()).toBe(true);
+    expect(finish()).toBe(true);
+    advance(PHYSICS_RATE);
+    expect(session.stance).toBe('crouching');
+    expect(session.body.pos[1]).toBeCloseTo(1 + HIGH, 1);
+  });
+
+  it('leaves the body clear of everything when let go while still getting down to crouch', () => {
+    const open = platform(HIGH);
+    const roofed: SolidAt = (x, y, z) => open(x, y, z) || (y === HIGH + 4 && z < -1);
+    const { session, grip, release, advance } = makeRuntime({ isSolid: roofed });
+    expect(grip()).toBe(true);
+    advance(2);
+    release();
+    advance(2 * PHYSICS_RATE);
+    expect(session.ledge.climbing).toBe(false);
+    expect(session.body.pos[1]).toBeCloseTo(1, 1);
+    expect(session.body.pos[2]).toBeGreaterThan(-1);
   });
 
   it('lets go on release and falls without pushing off', () => {
@@ -486,10 +540,10 @@ const deck = box([-4, 1, -6], [4, 4, -1.12]);
 const panel = box([-4, 3, -1.12], [4, 4, -1]);
 
 /** The jump binding over vehicle pieces a case may change under the climber. */
-const makeGrip = ({ affordable = true } = {}) => {
+const makeGrip = ({ affordable = true, stamina = 100, carried = (): number => 0 } = {}) => {
   const body = standingBody();
   let solids = solidsOver([deck, panel]);
-  let amount = 100;
+  let amount = stamina;
   const ledge = new LedgeInput({
     tuning: () => tuning.ledge,
     blockSize: BLOCK_METRES,
@@ -499,7 +553,7 @@ const makeGrip = ({ affordable = true } = {}) => {
     body: () => body,
     around: () => ({ isSolid: floor, vehicles: solids }),
     others: () => [],
-    actor: () => ({ carriedKg: 0, bodyMassKg: tuning.bodyMassKg, loadPace: 1, injuryPace: 1 }),
+    actor: () => ({ carriedKg: carried(), bodyMassKg: tuning.bodyMassKg, loadPace: 1, injuryPace: 1 }),
     handFree: () => true,
     stamina: () => ({ amount, maximum: 100, mayStart: true }),
     spend: (spent) => {
@@ -522,6 +576,10 @@ const makeGrip = ({ affordable = true } = {}) => {
     ledge,
     tick,
     press: () => tick({ pressed: true }),
+    refused: (): string | undefined => {
+      const hint = ledge.hint(standing);
+      return hint?.kind === 'refused' ? hint.reason : undefined;
+    },
     become: (pieces: readonly ConvexPiece[], build = 0) => {
       solids = solidsOver(pieces, 45, build);
     },
@@ -541,6 +599,17 @@ describe('the grip on a ledge', () => {
     tick();
     expect(ledge.climbing).toBe(false);
     expect(body.pos[1]).toBeLessThan(4);
+  });
+
+  it('turns from short of breath to too laden as the load grows, never back', () => {
+    let carriedKg = 0;
+    const { refused } = makeGrip({ stamina: 1, carried: () => carriedKg });
+    const reasons = [0, 5, 10, 20, 40, 80, 160, 320].map((kg) => {
+      carriedKg = kg;
+      return refused();
+    });
+    const changes = reasons.filter((reason, index) => reason !== reasons[index - 1]);
+    expect(changes).toEqual(['tooTired', 'tooLaden']);
   });
 
   it('starts no climb that could not be paid for in full', () => {
