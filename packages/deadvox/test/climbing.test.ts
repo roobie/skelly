@@ -568,7 +568,11 @@ const makeGrip = ({ affordable = true, stamina = 100, carried = (): number => 0 
   const standing = { yaw: 0, pitch: 0, stance: 'standing' as const, mayClimb: true };
   const tick = (edges: Partial<JumpGesture> = {}, count = 1) => {
     for (let i = 0; i < count; i++) {
-      ledge.tick(1 / PHYSICS_RATE, { held: true, pressed: false, released: false, cancelled: false, ...edges }, standing);
+      ledge.tick(
+        1 / PHYSICS_RATE,
+        { held: true, pressed: false, released: false, cancelled: false, ...edges },
+        standing,
+      );
     }
   };
   return {

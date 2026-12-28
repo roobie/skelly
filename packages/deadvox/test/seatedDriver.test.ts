@@ -191,7 +191,6 @@ const fixture = (
   blueprint: string | undefined = firstSeated,
   spawn?: Vec3,
   absent?: readonly string[],
-  walls: readonly Vec3[] = [],
 ) => {
   if (!blueprint) {
     throw new Error('The fixture content has no build with a driver seat');
@@ -208,9 +207,6 @@ const fixture = (
       world.addChunk(floor);
       world.addChunk(new Chunk(cx, 1, cz));
     }
-  }
-  for (const [x, y, z] of walls) {
-    world.setBlock(x, y, z, SOLID);
   }
   const parked = placedExtent(blueprint);
   // The player starts beside the build's middle, where it takes the wheel.
@@ -2103,10 +2099,13 @@ describe('the doorways of a seat, worked and left by from it', () => {
 
 describe('a player on a climb', () => {
   it('is admitted into no seat until it ends', () => {
-    const wall = [-12, -11, -10, -9].flatMap((x) =>
-      [1, 2, 3].flatMap((y) => [6, 7].map((z): Vec3 => [x, y, z])),
-    );
-    const f = fixture(undefined, firstSeated, [-10, 1, 8.8], undefined, wall);
+    const f = fixture(undefined, firstSeated, [-10, 1, 8.8]);
+    for (const x of [-12, -11, -10, -9]) {
+      for (const y of [1, 2, 3]) {
+        f.world.setBlock(x, y, 6, SOLID);
+        f.world.setBlock(x, y, 7, SOLID);
+      }
+    }
     const driver = f.session.seat.driverOf(f.id)!;
     f.run();
     f.holdJump();

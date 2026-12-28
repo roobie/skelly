@@ -3657,6 +3657,12 @@ export const createSession = (options: SessionOptions) => {
     return { ...tick, jump: tick.jump && !stanceController.transition && playerStance !== 'prone' };
   };
 
+  /** `ledgeStep` for a body on its feet; one seated or flying is let go of by `moveBodyOffFoot`. */
+  const ledgeStepOnFoot = (...args: Parameters<typeof ledgeStep>): LedgeTick =>
+    playerSeat.occupied !== undefined || debug?.()?.noclip === true
+      ? { jump: false, moved: false }
+      : ledgeStep(...args);
+
   /** Where the body stood before the tick, and what the jump binding then did with it. */
   interface Footing {
     readonly wasGrounded: boolean;
@@ -4035,22 +4041,9 @@ export const createSession = (options: SessionOptions) => {
   /** Work that keeps the body's resources from recovering. */
   const exerting = (carrying: boolean): boolean => carrying || aim.breathHeld || sprinting || ledge.climbing;
 
-  const advancePlayerMovement = (dt: number, time: number, step: ReturnType<typeof preparePlayerStep>): void => {
-    const { intent, handling, readyGait, water } = step;
+  /** Charges the step's effort and lets stamina recover; a climb is effort, though it was paid for at its start. */
+  const settleMovementExertion = (dt: number, time: number, intent: MoveIntent, climbed: boolean): void => {
     const carrying = entities.carrying() !== undefined;
-    // Who moves the body is settled first, so one tick never both climbs and sprints or recovers. A body off its feet
-    // is let go of by `moveBodyOffFoot`.
-    const offFoot = playerSeat.occupied !== undefined || debug?.()?.noclip === true;
-    const wasGrounded = body.onGround;
-    const previousPosition: Vec3 = [...body.pos];
-    const jump = stanceAllowsJump(intent, water);
-    const ledgeTick: LedgeTick = offFoot
-      ? { jump: false, moved: false }
-      : ledgeStep(dt, step, { held: jump, water: water !== undefined });
-    if (ledgeTick.moved) {
-      sprinting = false;
-    }
-    survival.setSprinting(sprinting);
     if (carrying) {
       advanceCarriedFurnitureStamina(dt, intent);
     } else if (aim.breathHeld) {
@@ -4058,8 +4051,22 @@ export const createSession = (options: SessionOptions) => {
     } else if (sprinting) {
       sim.body.spendExertion(sim.needs, bodyTuning.exertion.sprintPerSimSecond * dt, 'partial');
     }
-    const working = exerting(carrying) || ledgeTick.moved;
+    const working = exerting(carrying) || climbed;
     sim.body.recoverResources(gameSecondsOver(sim.clock, dt, time), simSeconds(dt), sim.needs, working);
+  };
+
+  const advancePlayerMovement = (dt: number, time: number, step: ReturnType<typeof preparePlayerStep>): void => {
+    const { intent, handling, readyGait, water } = step;
+    // Who moves the body is settled first, so one tick never both climbs and sprints or recovers.
+    const wasGrounded = body.onGround;
+    const previousPosition: Vec3 = [...body.pos];
+    const jump = stanceAllowsJump(intent, water);
+    const ledgeTick = ledgeStepOnFoot(dt, step, { held: jump, water: water !== undefined });
+    if (ledgeTick.moved) {
+      sprinting = false;
+    }
+    survival.setSprinting(sprinting);
+    settleMovementExertion(dt, time, intent, ledgeTick.moved);
     const readyFirearm = primaryFirearm();
     const readyMovementFactor =
       readyGait && readyFirearm ? firearms.stanceEffectsFor(readyFirearm.uid).readyMovementFactor : 1;
@@ -4527,6 +4534,14 @@ export const createSession = (options: SessionOptions) => {
   const forgetHint = (): void => {
     hinted &&= { ...hinted, key: '', found: undefined };
   };
+  /** The revision of what a ledge can be made of; an answer found under another is forgotten. */
+  const hintSurroundings = (): string => {
+    const around = [world.version, entities.version, vehicleOccupancy.version, ground.restingVersion].join();
+    if (hinted && hinted.around !== around) {
+      forgetHint();
+    }
+    return around;
+  };
   /** Whether the player stands where a press could ask for a ledge. */
   const ledgeAdmitted = (): boolean =>
     body.onGround &&
@@ -4923,15 +4938,7 @@ export const createSession = (options: SessionOptions) => {
         forgetHint();
         return undefined;
       }
-      const around = [
-        world.version,
-        inventory.entities.version,
-        vehicleOccupancy.version,
-        ground.restingVersion,
-      ].join();
-      if (hinted && hinted.around !== around) {
-        forgetHint();
-      }
+      const around = hintSurroundings();
       const pose = [
         ...body.pos.map((value) => value.toFixed(2)),
         look.yaw.toFixed(2),

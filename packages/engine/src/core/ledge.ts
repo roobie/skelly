@@ -174,9 +174,7 @@ export const landingHeight = (query: LedgeQuery, point: Point, near: number): nu
   const top = Math.max(middle, ...corners);
   const lift = bodyAt(query, point, top + grade * body.halfWidth + seam, query.heights.crouching);
   const from = bodyBlocked(lift, around) ? bodyAt(query, point, top + 2 * CONTACT_SKIN, lift.height) : lift;
-  const rest = bodyBlocked(from, around)
-    ? top + CONTACT_SKIN
-    : restingHeight(from, from.pos[1] - top + seam, around);
+  const rest = bodyBlocked(from, around) ? top + CONTACT_SKIN : restingHeight(from, from.pos[1] - top + seam, around);
   return rest !== undefined && rest <= highest ? rest : undefined;
 };
 
@@ -296,7 +294,7 @@ const edgeBelow = (query: LedgeQuery): Edge | undefined => {
   for (let sample = 0; sample <= APPROACH_SAMPLES; sample += 1) {
     const forward = (reach * sample) / APPROACH_SAMPLES;
     const point = ahead(query, forward);
-    const floor = grip.lip[1];
+    const [, floor] = grip.lip;
     const top = floor + stepHeight + CONTACT_SKIN;
     const bottom = floor - stepHeight - 4 * CONTACT_SKIN;
     const next = contactAt(query, point, top, bottom);
