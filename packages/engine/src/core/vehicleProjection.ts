@@ -311,7 +311,7 @@ interface WorldPieces {
   readonly frame: VehicleFittingTransform;
   readonly carried: RigidPose | undefined;
   readonly pose: RigidPose;
-  /** By run (`runsOfSources`); a run not yet asked for is absent. */
+  /** By run (`setOfSources`); a run not yet asked for is absent. */
   readonly runs: (ConvexPiece[] | undefined)[];
 }
 
@@ -509,13 +509,19 @@ interface SourceRun {
   readonly bounds: ModelBox;
 }
 
-/** Each set of placed pieces in runs, by the array: placed geometry is never changed in place. */
-const sourceRuns = new WeakMap<readonly ConvexSource[], readonly SourceRun[]>();
+/** A set of placed pieces in runs, and the box holding them all where the set was placed; absent for an empty set. */
+interface SourceSet {
+  readonly runs: readonly SourceRun[];
+  readonly bounds: ModelBox | undefined;
+}
 
-const runsOfSources = (pieces: readonly ConvexSource[]): readonly SourceRun[] => {
-  let held = sourceRuns.get(pieces);
+/** By the array: placed geometry is never changed in place. */
+const sourceSets = new WeakMap<readonly ConvexSource[], SourceSet>();
+
+const setOfSources = (pieces: readonly ConvexSource[]): SourceSet => {
+  let held = sourceSets.get(pieces);
   if (!held) {
-    held = Array.from({ length: Math.ceil(pieces.length / RUN_PIECES) }, (_, run) => {
+    const runs = Array.from({ length: Math.ceil(pieces.length / RUN_PIECES) }, (_, run) => {
       const sources = pieces.slice(run * RUN_PIECES, (run + 1) * RUN_PIECES);
       const min: Vec3 = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
       const max: Vec3 = [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY];
@@ -529,14 +535,16 @@ const runsOfSources = (pieces: readonly ConvexSource[]): readonly SourceRun[] =>
       }
       return { sources, bounds: { min, max } };
     });
-    sourceRuns.set(pieces, held);
+    const bounds = runs.length === 0 ? undefined : boundsOf(runs.flatMap((run) => boxCorners(run.bounds)));
+    held = { runs, bounds };
+    sourceSets.set(pieces, held);
   }
   return held;
 };
 
 /**
  * The world box of each set of pieces, moved as `worldHulls` moves them: a rigid move of a box's corners holds all it
- * carries.
+ * carries. One box a set is moved, so the runs' own are moved only for a build a query comes near.
  */
 const worldPieceBounds = (
   rig: VehicleRig,
@@ -545,7 +553,7 @@ const worldPieceBounds = (
 ): ModelBox | undefined => {
   const boxes = worldBoxes(
     rig,
-    sets.flatMap((pieces) => runsOfSources(pieces).map(({ bounds }) => bounds)),
+    sets.flatMap((pieces) => setOfSources(pieces).bounds ?? []),
     pose,
   );
   return boxes.length === 0 ? undefined : boundsOf(boxes.flatMap(boxCorners));
@@ -576,11 +584,11 @@ const posedPieces = (
   };
   return {
     all: () => {
-      all ??= runsOfSources(pieces).flatMap(runAt);
+      all ??= setOfSources(pieces).runs.flatMap(runAt);
       return all;
     },
     runs: (slot) =>
-      runsOfSources(pieces).map((run, at) => ({
+      setOfSources(pieces).runs.map((run, at) => ({
         slot,
         first: at * RUN_PIECES,
         bounds: worldBoxes(rig, [run.bounds], pose)[0]!,
@@ -628,7 +636,10 @@ const rigBuild = (registry: Registry, vehicles: VehicleInstances, blockSize: num
 /** Each projected part's runs, held beside it: functions on it would make two projections of one build differ. */
 const runsByPart = new WeakMap<VehiclePartProjection, () => HullRun[]>();
 
-/** A projected part's `hulls`, then each kit's in slot order, in stretches that are prepared only when read. */
+/**
+ * A projected part's `hulls`, then each kit's in slot order, in stretches that are prepared only when read. It takes
+ * only the very objects a projection returned: a copy of one has no runs, and throws.
+ */
 export const hullRunsOf = (part: VehiclePartProjection): readonly HullRun[] => runsByPart.get(part)!();
 
 /** Projects only occupied fittings: vacant service sites have neither a model nor a part pick shape. */

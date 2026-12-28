@@ -253,21 +253,42 @@ describe('querying the pieces of standing builds', () => {
   });
 
   it('prepares only the pieces a query comes near, and answers in the same order whichever were prepared first', () => {
-    // Enough pieces to a part that each is prepared in more than one go.
-    const many = () => hullRegistry(20);
-    // Where the first build's first piece stands, asked of another copy so that nothing here is prepared by asking.
-    const at = centre(everyHull(fixture('e', undefined, undefined, many()))[0]!);
-    const f = crowd(many());
-    // Over the first build, in its columns and far above it.
-    parkHulls(f.inventory, 'hulls.above', [3, 207, -2]);
+    /** How many pieces stand together at each end: more than are prepared in one go, and a whole number of goes. */
+    const group = 48;
+    // The racks' one array of pieces: `group` at a box, then `group` far above it.
+    const twoEnded = () => {
+      const registry = hullRegistry();
+      const [first, ...rest] = Object.values(modelBodyParts(registry.models.get('fixture_rack_model')!)).filter(
+        (part) => (part.collision ?? []).length > 0,
+      );
+      const { min } = first!.collision![0] as ModelBox;
+      const wedges = (at: Readonly<Vec3>) => Array.from({ length: group }, () => wedgeAt(at, 0.2));
+      Object.assign(first!, { collisionPieces: [...wedges(min), ...wedges([min[0], min[1] + 10, min[2]])] });
+      for (const part of rest) {
+        Object.assign(part, { collisionPieces: [] });
+      }
+      return registry;
+    };
+    const stood = () => {
+      const f = crowd(twoEnded());
+      // Over the first build, in its columns and far above it.
+      parkHulls(f.inventory, 'hulls.above', [3, 207, -2]);
+      return f;
+    };
+    // Where the pieces stand, asked of another copy so that nothing here is prepared by asking.
+    const twin = everyHull(stood());
+    const f = stood();
+    const nearOwn = ({ id }: PlacedHull) => id.vehicleId === f.id && id.fittingId === near.id && id.slot === undefined;
     const parts = VehicleParts.of(f.registry, f.vehicles, BLOCK);
+    // At the end that comes later in the array, so that it is prepared before the earlier one.
+    const later = centre(twin.find((hull) => nearOwn(hull) && hull.id.piece === group)!);
     vi.mocked(convexPiece).mockClear();
-    const local = parts.hullsNear(at, at);
+    const local = parts.hullsNear(later, later);
     const preparedNear = vi.mocked(convexPiece).mock.results.map(({ value }) => value);
 
-    for (const [, { origin }] of [...f.vehicles.records].reverse()) {
-      const there = origin.map((value) => value * BLOCK) as Vec3;
-      parts.hullsNear(there, there);
+    for (const [vehicleId] of [...f.vehicles.records].reverse()) {
+      const there = centre(twin.find(({ id }) => id.vehicleId === vehicleId)!);
+      expect(parts.hullsNear(there, there).length).toBeGreaterThan(0);
     }
     const wide = parts.hullsNear([-1e5, -1e5, -1e5], [1e5, 1e5, 1e5]);
     const preparedAll = vi.mocked(convexPiece).mock.calls.length;
@@ -279,7 +300,12 @@ describe('querying the pieces of standing builds', () => {
       preparedNear.every((piece) => ofFirst.includes(piece)),
       'none of another build',
     ).toBe(true);
-    expect(preparedNear.length, 'nor all of the one at the query').toBeLessThan(ofFirst.length);
+    const otherEnd = wide.filter((hull) => nearOwn(hull) && hull.id.piece < group);
+    expect(otherEnd).toHaveLength(group);
+    expect(
+      otherEnd.filter(({ piece }) => preparedNear.includes(piece)),
+      'none from the far end of the same array',
+    ).toEqual([]);
     expect(wide.map(({ id }) => id)).toEqual(everyHull(f).map(({ id }) => id));
   });
 
